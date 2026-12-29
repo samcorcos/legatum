@@ -22,7 +22,8 @@ import type { Faction, PeaceProposal, PlayerView, Resource, ResourceTerm, TeamId
 import { Icon } from '../../../ui/index';
 import { PageNav, Portrait, TreatyMark } from './parts';
 import { SettlementPage } from './SettlementPage';
-import { answerWindow, settlementFront, warFront } from '../../../limitedWars';
+import { answerWindow, askFront, settlementFront, warFront } from '../../../limitedWars';
+import { useAsking } from '../../shared';
 
 /** What would it take? and Use their price put Offer deal under the finger that tapped them: it ignores taps for this long after. */
 const SWAP_GUARD_MS = 400;
@@ -38,10 +39,14 @@ type DealPageProps = {
 /** Limited wars: while a city is occupied, Peace is about cities, on its own page. */
 export function DealPage(props: DealPageProps) {
   const front = settlementFront(props.view, props.team, props.offer);
-  return front ? <SettlementPage view={props.view} front={front} offer={props.offer} onClose={props.onClose} /> : <TermsPage {...props} />;
+  const [asking, setAsking] = useAsking(props.team);
+  const open = props.offer ? undefined : askFront(props.view, props.team);
+  if (front) return <SettlementPage view={props.view} front={front} offer={props.offer} onClose={props.onClose} />;
+  return open && asking ? <SettlementPage view={props.view} front={open} onClose={props.onClose} onBack={() => setAsking(false)} />
+    : <TermsPage {...props} ask={open && (() => setAsking(true))} />;
 }
 
-function TermsPage({ view, team, kind, gold, gpt, resources, offer: theirs, onClose }: DealPageProps) {
+function TermsPage({ view, team, kind, gold, gpt, resources, offer: theirs, onClose, ask }: DealPageProps & { ask?: () => void }) {
   const d = useDealDraft(view, team, { kind, gold, gpt, resources, offer: theirs });
   const name = dealName(view, team);
   const they = dealSubject(view, team);
@@ -102,6 +107,7 @@ function TermsPage({ view, team, kind, gold, gpt, resources, offer: theirs, onCl
       </div>}
       {!peaceOnly && whyLines.length > 0 && <p className="m-vr-why" data-testid="deal-kinds-why">{whyLines.join(' ')}</p>}
       {d.engineBlocked && !(atWar && whyLines.length && d.kind !== 'Peace') && <p className="m-vr-why" data-testid="deal-blocked">{d.engineBlocked}</p>}
+      {ask && d.kind === 'Peace' && <div className="m-chips m-dl-add"><button type="button" className="m-chip" data-testid="deal-ask-city" onClick={() => { ask(); feel.select(); }}>+ Ask for a city</button></div>}
       {d.deals ? <>
         <Side title="You give" treaty={!!d.kind && d.kind !== 'Trade'} faction={face(view.team)} testId="deal-you-give" food={d.ourFood} gold={Math.max(0, d.gold)} gpt={Math.max(0, d.gpt)} resources={d.ours} addable={d.ourAddable} goldForecast={d.goldForecast} gptForecast={d.gptForecast}
           onGold={d.gold < 0 || (!d.gold && (!d.goldBoth || (!d.connected && d.kind !== 'Peace'))) ? null : (n) => d.setGold(n)} onGpt={d.gpt < 0 || (!d.gpt && (!d.goldBoth || (!d.connected))) ? null : (n) => d.setGpt(n)} onResource={(r, n) => d.setResource(r, n)}

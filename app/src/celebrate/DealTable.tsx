@@ -7,7 +7,7 @@ import { DEAL_GOLD_STEP, DEAL_GPT_STEP, FOOD_DEAL_TURNS, GPT_DEAL_TURNS, MAX_DEA
 import { kindReasons, useDealDraft, type DealDraft, type DealSide, type DealVerdict } from '../dealDraft';
 import { relationWith, treatyLabel } from '../diplomacy';
 import { empireTitle } from '../empires';
-import { answerWindow, warFront } from '../limitedWars';
+import { answerWindow, askFront, warFront } from '../limitedWars';
 import { withThe } from '../resources';
 import { treatyDefinition } from '../treaties';
 import { pluralName, upperFirst, verbFor } from '../plural';
@@ -19,6 +19,8 @@ import { Terms } from '../ui/DiplomacyPanel';
 import { GoldStepper } from '../ui/GoldStepper';
 import { TreatyEmblem } from '../ui/ringMedallion';
 import { armyLine, People, Plate, Top } from './PeaceTalks';
+import { SettlementTable } from './SettlementTable';
+import { useAsking } from '../ui/useAsking';
 import './dealTable.css';
 import { keepNameTogether } from '../ui/nameWrap';
 
@@ -167,9 +169,17 @@ export function useTermErrors() {
   };
 }
 
-export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt = 0, initialFood = 0, initialResources, close }: {
+type DealTableProps = {
   view: PlayerView; team: TeamId; initialKind?: TreatyKind | null; initialGold?: number; initialGpt?: number; initialFood?: number; initialResources?: ResourceTerm[]; close(): void;
-}) {
+};
+export function DealTable(props: DealTableProps) {
+  const [asking, setAsking] = useAsking(props.team);
+  const front = askFront(props.view, props.team);
+  return front && asking ? <SettlementTable view={props.view} front={front} close={props.close} back={() => setAsking(false)} />
+    : <TermsTable {...props} ask={front && (() => setAsking(true))} />;
+}
+
+function TermsTable({ view, team, initialKind, initialGold = 0, initialGpt = 0, initialFood = 0, initialResources, close, ask }: DealTableProps & { ask?: () => void }) {
   const d = useDealDraft(view, team, { kind: initialKind, gold: initialGold, gpt: initialGpt, food: initialFood, resources: initialResources });
   const { kind, action, engineBlocked, blocked, deals } = d;
   const terms = useTermErrors();
@@ -221,6 +231,8 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
           </div>
           {shared.length > 0 && <p id="dt-kinds-why" className="dt-kinds-why" data-testid="deal-kinds-why">{shared.map((r) => r.text).join(' ')}</p>}
         </div>
+
+        {ask && kind === 'Peace' && <button type="button" className="dt-add-btn" data-testid="deal-ask-city" onClick={ask}>+ Ask for a city</button>}
 
         {deals ? <div className="dt-sides">
           <Side {...d.sides.ours} crest={<EmpireMark view={view} team={view.team} size={25} />} title="You give" testId="deal-you-give" goldSync={goldSync} onInvalidChange={onInvalidChange} />

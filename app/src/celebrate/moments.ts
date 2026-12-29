@@ -142,11 +142,12 @@ export function treatyMoment(events: readonly Event[], index: number, viewer: Pl
   }
   const peace = kind === 'Peace' ? events.slice(index + 1).flatMap((x) => x.type === 'PeaceEstablished' ? [x.relation] : [])
     .find((r) => [r.a, r.b].includes(other) && [r.a, r.b].includes(after.team)) : undefined;
-  const effect = kind === 'Peace' ? (peace ? `No War between you through turn ${peace.guarantee_until - 1}.` : 'The war between you is over.')
+  const imposed = !!p.settlement?.imposed, onUs = imposed && p.to === after.team;
+  const effect = onUs ? 'All your cities were occupied, so you couldn’t refuse.' : kind === 'Peace' ? (peace ? `No War between you through turn ${peace.guarantee_until - 1}.` : 'The war between you is over.')
     : kind === 'Alliance' ? 'You defend each other, share sight and cross each other’s borders.'
     : kind === 'Trade' ? 'Trade terms are now active; borders and relations are unchanged.'
     : 'Your units may enter each other’s land.';
-  const title = `${kind === 'OpenBorders' ? 'Open Borders' : kind === 'Trade' ? 'Trade deal' : kind} with ${name}`;
+  const title = onUs ? `Peace imposed by ${name}` : imposed ? `Peace imposed on ${name}` : `${kind === 'OpenBorders' ? 'Open Borders' : kind === 'Trade' ? 'Trade deal' : kind} with ${name}`;
   // The Alliance upkeep that starts now, priced as Diplomacy prices it (one Gold a turn per city, minimum one). Why it is
   // waived stays in Diplomacy: at 1000x600 a second line is cut off by the card.
   const upkeep = kind !== 'Alliance' || isNoGoldPlayer(after) ? undefined : upkeepWaiver(after, other) ? 0 : allianceTerms(after.cities.filter((c) => c.owner === viewer && !isOccupied(c)).length).upkeep;

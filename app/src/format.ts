@@ -152,6 +152,8 @@ export interface ReportContext {
   /** A tile by the nearest known city ("2 tiles NE of Brasslock"), or null when none is near. */
   place?(hex: Hex): string | null;
   treatyKind?(id: number): 'Alliance' | null;
+  /** Limited wars: whether the viewer may impose Peace on this team now, or this team on the viewer. */
+  imposing?(team: number): 'ours' | 'theirs' | null;
   /** Whether the viewer's team has an Alliance with this team (before or after the turn). */
   allied?(team: number): boolean;
   /** Wars still open after a pair signs Peace. */
@@ -240,6 +242,10 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     // An empire this seat has not met is "an unknown empire" in every line, as in Civ (`unmetTeam`).
     empireName: (team) => (unmetTeam(after, team) ? UNKNOWN_EMPIRE : empireTitle(after, team)),
     treatyKind: (id) => treaties.get(id) ?? null,
+    imposing: (t) => {
+      const front = after.diplomacy?.limited?.wars?.find((w) => w.enemy === t);
+      return front?.impose ? 'ours' : front?.imposed_on ? 'theirs' : null;
+    },
     ownCityAt: (hex) => after.cities.find((c) => c.owner === after.me && hexEq(c.pos, hex))?.name ?? null,
     allied: (t) => [before, after].some((v) => v?.diplomacy?.relations.some((r) =>
       r.state === 'Alliance' && ((r.a === after.team && r.b === t) || (r.b === after.team && r.a === t)))),
@@ -1311,11 +1317,17 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     }
     case 'WarWearied': {
+      const enemy = e.a === ctx.teamId ? e.b : e.a, by = [e.a, e.b].includes(ctx.teamId ?? -1) ? ctx.imposing?.(enemy) : null;
       const who = e.tired === ctx.teamId ? 'Your people are' : `${empire(e.tired)} ${pluralName(label(e.tired)) ? 'are' : 'is'}`;
-      return diplomacyLine(`${who} tired of War: Peace ${between(e.a, e.b)} comes at the end of turn ${e.ends_turn}`, { weight: 2 });
+      return diplomacyLine(`${who} tired of War: Peace ${between(e.a, e.b)} comes at the end of turn ${e.ends_turn}${
+        by ? ` · ${by === 'ours' ? 'you' : 'they'} may impose it now` : ''}`, { weight: 2, ...(by ? { openInboxTeam: enemy } : {}) });
     }
     case 'ProposalCreated': return diplomacyLine(`${offerFrom(e.proposal)}${dealGold(e.proposal)} · ${answerWords(e.proposal)} by turn ${e.proposal.respond_by}`, { weight: 1, details: peaceDetails(e.proposal), ...(ctx.teamId === e.proposal.to ? { openInboxTeam: e.proposal.from } : {}) });
     case 'ProposalAccepted': case 'ProposalRejected': case 'ProposalWithdrawn': case 'ProposalExpired':
+      if (e.type === 'ProposalAccepted' && e.proposal.settlement?.imposed) {
+        const { from, to } = e.proposal, us = to === ctx.teamId;
+        return diplomacyLine(`${from === ctx.teamId ? 'you' : empire(from)} imposed Peace on ${us ? 'you' : empire(to)}${us ? ': all your cities were occupied, so you couldn’t refuse' : ''} · turn ${e.effective_turn}`, { weight: 2, tone: us ? 'bad' : 'neutral', details: peaceDetails(e.proposal, true) });
+      }
       return diplomacyLine(`${offer(e.proposal)} ${e.type === 'ProposalRejected' ? 'declined' : e.type.slice(8).toLowerCase()}${e.type === 'ProposalAccepted' && e.proposal.kind === 'Peace' && e.proposal.required_teams?.length ? ` · ended ${peaceWar(e.proposal)}` : ''} · turn ${e.effective_turn}`, { weight: 1, details: e.type === 'ProposalAccepted' ? peaceDetails(e.proposal, true) : [] });
     case 'ProposalInvalidated': return diplomacyLine(e.reason === COUNTERED ? `${offerFrom(e.proposal)} answered with a counter-offer` : `${offer(e.proposal)} ended: ${rename(e.reason)}`, { weight: 1 });
     case 'OrderSuperseded': return diplomacyLine(`${possessive(ctx, e.decision.player)} diplomatic order was dropped; ${whom(ctx, e.decision.winner)} gave the order that was used`, {

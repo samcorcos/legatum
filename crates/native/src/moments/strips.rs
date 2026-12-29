@@ -8,7 +8,7 @@ use super::{Moment, STORY, empire};
 use legatum_client::diplomacy::empire_name;
 use legatum_client::pickers::item_name;
 use legatum_client::report::{cap, with_the};
-use legatum_core::diplomacy::TreatyKind;
+use legatum_core::diplomacy::{PeaceProposal, TreatyKind};
 use legatum_core::event_visibility::VisibleEvent;
 use legatum_core::events::{RuinReward, TileContestRule};
 use legatum_core::resources;
@@ -116,10 +116,11 @@ fn treaty(
     after: &PlayerView,
     events: &[VisibleEvent],
     i: usize,
-    from: TeamId,
-    to: TeamId,
-    kind: TreatyKind,
+    p: &PeaceProposal,
 ) -> Option<Strip> {
+    let (from, to, kind) = (p.from, p.to, p.kind);
+    let imposed = p.settlement.as_ref().is_some_and(|s| s.imposed);
+    let on_us = imposed && after.team == to;
     let other = match after.team {
         t if t == from => to,
         t if t == to => from,
@@ -171,6 +172,7 @@ fn treaty(
         }
     }
     let line = line.unwrap_or_else(|| match (kind, quiet_until) {
+        _ if on_us => "All your cities were occupied, so you couldn’t refuse.".into(),
         (TreatyKind::Peace, Some(turn)) => format!("No War between you through turn {turn}."),
         (TreatyKind::Peace, None) => "The war between you is over.".into(),
         (TreatyKind::Alliance, _) => {
@@ -186,7 +188,11 @@ fn treaty(
         TreatyKind::Trade => "Trade deal",
     };
     Some(Strip {
-        title: format!("{treaty} with {name}"),
+        title: match (imposed, on_us) {
+            (true, true) => format!("Peace imposed by {name}"),
+            (true, false) => format!("Peace imposed on {name}"),
+            _ => format!("{treaty} with {name}"),
+        },
         line,
         tone: "good",
         art: None,
@@ -409,7 +415,7 @@ pub fn strips(
         }
         match event {
             Event::ProposalAccepted { proposal: p, .. } => {
-                out.extend(treaty(after, events, i, p.from, p.to, p.kind));
+                out.extend(treaty(after, events, i, p));
             }
             Event::TileBuyLost {
                 city: id,

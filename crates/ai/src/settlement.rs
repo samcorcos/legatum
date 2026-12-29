@@ -482,7 +482,7 @@ impl Planner<'_> {
     /// The best settlement for us that the enemy should sign too, or any we can impose: for each
     /// side, its most valuable occupations first.
     fn best_settlement(&self, front: &WarFront) -> Option<Vec<CityId>> {
-        let (v, enemy) = (self.view(), front.enemy);
+        let v = self.view();
         // The earliest they can sign; an imposed Peace comes this turn.
         let at = v.turn + u32::from(!front.impose);
         let (us, them) = (

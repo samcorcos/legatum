@@ -15,6 +15,11 @@ export function settlementFront(view: PlayerView, team: TeamId, offer?: Pick<Pea
   const front = warFront(view, team);
   return front && (!view.diplomacy.deals || !!offer?.settlement?.claims.length || (front.cities ?? []).some((c) => c.holder !== c.legal)) ? front : undefined;
 }
+/** The War with `team` when its Peace may still ask for a city though none is occupied: the ordinary deal links to the peace table. */
+export function askFront(view: PlayerView, team: TeamId): WarFront | undefined {
+  const front = warFront(view, team);
+  return front?.cities?.length ? front : undefined;
+}
 /** The AI empire that answers a settlement for `team` (settlement.rs `settles_for_team`), if it has one. */
 export const settlementSpeaker = (view: PlayerView, team: TeamId) => empireMembers(view, team).find((p) => p.alive && !p.is_human);
 export const isOccupied = (c: Pick<CityView, 'occupied_from'>): boolean => c.occupied_from != null;

@@ -1,0 +1,76 @@
+// @vitest-environment happy-dom
+// Limited wars (Beta): imposing Peace, and asking for a city when none is occupied, on the desktop table and the phone page.
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { FixtureClient, meetAll } from '../test/fixtureEngine';
+import { DealPage } from '../mobile/pages/race/DealPage';
+import { useGame } from '../store';
+import type { ClaimView, PlayerView, WarFront } from '../types';
+import { PeaceTalks } from './PeaceTalks';
+
+let container: HTMLDivElement, root: Root, view: PlayerView;
+const tired = { total: 40, turns: 40, units: 0, cities: 0 };
+const city = (id: number, legal: number, holder: number): ClaimView => ({ city: id, name: `City ${id}`, legal, holder, points: 1, kept: legal !== holder });
+const war = (front: Partial<WarFront>) => {
+  view.diplomacy.relations = [{ a: 0, b: 1, state: 'War', effective_turn: 1, guarantee_until: 0, version: 0, war_id: 1, declarers: [0] }];
+  view.diplomacy.actions = [{ order: { type: 'ProposeTreaty', to: 1, kind: 'Peace' }, effective_turn: 3, blocked_reason: null } as never];
+  view.diplomacy.proposals = [];
+  view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, conquests: [], wars: [{ enemy: 1, mine: tired, theirs: tired, joiners: [], enemy_joiners: [], cities: [], ...front }] };
+};
+beforeEach(async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  container = document.body.appendChild(document.createElement('div')); root = createRoot(container);
+  useGame.setState(useGame.getInitialState(), true);
+  const client = new FixtureClient();
+  await client.newGame(await client.standardSetup('700040', 'India', 'Byzantium', 'Ada', 'Bo'));
+  meetAll(client.debugState());
+  view = client.view(0);
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0 });
+});
+afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
+const tid = (id: string) => container.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!;
+const desktop = () => { useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Peace' } }); act(() => root.render(<PeaceTalks />)); };
+const phone = () => act(() => root.render(<DealPage view={view} team={1} kind="Peace" onClose={() => {}} />));
+const shells = [['desktop', desktop], ['phone', phone]] as const;
+
+it.each(shells)('%s: imposes Peace on the cities you occupy, whatever the offer slot says', (_, open) => {
+  war({ impose: true, cities: [city(10, 1, 0), city(11, 1, 0), city(12, 0, 1), city(13, 1, 1)] });
+  view.diplomacy.actions[0]!.blocked_reason = 'You already have an open offer with them';
+  open();
+  expect(container.textContent).toContain('You can impose Peace: they can’t refuse.');
+  expect(container.textContent).toContain('You get back City 12.');
+  expect(tid('settle-12')).toBeNull();
+  expect(tid('settle-more')).toBeNull();
+  expect(tid('deal-verdict')).toBeNull();
+  act(() => tid('settle-11').querySelectorAll('button')[1]!.click());
+  expect(tid('settlement-propose').textContent).toBe('Impose Peace');
+  act(() => tid('settlement-propose').click());
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [10], impose: true }]);
+});
+
+it.each(shells)('%s: tells the beaten side, whose own offer stays an ordinary one', (_, open) => {
+  war({ imposed_on: true, cities: [city(12, 0, 1)] });
+  open();
+  expect(tid('settle-impose').textContent).toMatch(/may impose Peace this turn\. You can’t refuse\./);
+  expect(tid('settlement-propose').textContent).toBe('Offer Peace');
+  act(() => tid('settlement-propose').click());
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [12] }]);
+});
+
+it.each(shells)('%s: asks for a city though none is occupied', (_, open) => {
+  view.diplomacy.deals = true;
+  war({ cities: [city(13, 1, 1)] });
+  open();
+  act(() => tid('deal-ask-city').click());
+  act(() => tid('settle-13').querySelector('button')!.click());
+  act(() => tid('settlement-propose').click());
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [13] }]);
+});
+
+it.each(shells)('%s: has no such button with nothing to ask for', (_, open) => {
+  view.diplomacy.deals = true;
+  war({});
+  open();
+  expect(tid('deal-ask-city')).toBeNull();
+});

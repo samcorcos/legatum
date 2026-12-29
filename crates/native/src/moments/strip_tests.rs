@@ -158,6 +158,23 @@ fn a_treaty_signed_is_one_strip() {
     );
     assert_eq!(s.shown[0].line, "No War between you through turn 21.");
     assert!(s.shown[0].title.starts_with("Peace with "));
+
+    // Theirs to impose: the strip says why it could not be refused.
+    let mut imposed = accepted(TreatyKind::Peace);
+    let Event::ProposalAccepted { proposal, .. } = &mut imposed else {
+        unreachable!()
+    };
+    proposal.settlement = Some(legatum_core::limited_wars::Settlement {
+        cities: Vec::new(),
+        claims: Vec::new(),
+        imposed: true,
+    });
+    let s = told(&before, &view, &[imposed, peace.clone()], &[]);
+    assert!(s.shown[0].title.starts_with("Peace imposed by "));
+    assert_eq!(
+        s.shown[0].line,
+        "All your cities were occupied, so you couldn’t refuse."
+    );
     assert_eq!(s.told(), [0, 1]);
     let gold = Event::GoldGiven {
         from: rival,
