@@ -239,7 +239,10 @@ says whether it is on.
   only for the shortfall beyond ordinary spare. If a later deal that passes all boundary checks and settles in the same
   boundary pass needs ordinary spare beyond its own expiring leases, it reclaims that ordinary spare on demand by
   replacing unreplaced expiring leases from earlier same-pass deals (LIFO); deals that fail boundary checks (Gold, GPT,
-  Food, road, war, or supply) never reclaim spare or alter an earlier buyer's leases. `DiplomacyView` exposes `renewable_import_spare` and `renewable_export_credit`
+  Food, road, war, or supply) never reclaim spare or alter an earlier buyer's leases. If reclaiming an expiring import
+  leaves an intervening same-pass export by that buyer short of domestic demand (`resources::export_shortfall_after_settlement`),
+  `resolve_boundary` rolls back the pass and retries with the latest affected export invalidated so neither settlement
+  order can over-commit a supplier. `DiplomacyView` exposes `renewable_import_spare` and `renewable_export_credit`
   (omitted when empty) for pairs with expiring leases. After `update_supply` at the turn boundary,
   `diplomacy::emit_expiring_lease_warnings` inspects actually-delivered transfers (`effective_resource_transfers`) so
   blocked, levied, or empty contracts never warn, and emits team-private

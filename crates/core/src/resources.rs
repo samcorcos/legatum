@@ -912,6 +912,36 @@ pub(crate) fn renewable_exportable_spare_with_reclaim(
         .clamp(0, own_if_replaced)
 }
 
+/// True when `supplier`'s committed exports of `resource` exceed what its own non-levied deposits,
+/// delivered imports, and domestic demand can support after boundary settlement (e.g., when a later
+/// same-pass deal reclaims an expiring import that an intervening export relied on).
+pub(crate) fn export_shortfall_after_settlement(
+    state: &GameState,
+    supplier: PlayerId,
+    resource: Resource,
+) -> bool {
+    if levied(state, supplier, resource) {
+        return true;
+    }
+    let exported: i32 = committed_leases(state)
+        .filter(|deal| deal.from == supplier && deal.resource == resource)
+        .map(|deal| deal.amount)
+        .sum();
+    let own = deposits_only(state, supplier, resource) - exported;
+    if own < 0 {
+        return true;
+    }
+    let imported: i32 = resource_transfers(state, None)
+        .into_iter()
+        .filter(|(_, to, r, _, _)| *to == supplier && *r == resource)
+        .map(|(_, _, _, amount, _)| amount)
+        .sum();
+    let used =
+        in_use(state, supplier, resource) + reserved(state, supplier, resource, None).len() as i32;
+    own + imported + synthetic_supply(state, supplier, resource, &state.player(supplier).supply)
+        < used
+}
+
 /// Extra export capacity `supplier` unlocks specifically when renewing expiring leases to
 /// `receiver` for `resource`, over and above ordinary `exportable_spare`.
 pub(crate) fn renewal_credit(

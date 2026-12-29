@@ -2757,22 +2757,37 @@ pub fn resolve_boundary(
         return;
     };
     // A paid Alliance can cause a war that cuts its own road or a road required
-    // by an earlier Peace. Only these coupled acceptances need a checkpoint.
+    // by an earlier Peace, and concurrent strategic resource acceptances can reclaim an expiring
+    // import that an intervening same-pass export relied on. Checkpoint only when either can occur.
     let accepting_bundle = d.proposals.iter().filter(|p| bundled_trade(p)).any(|p| {
         orders.values().flat_map(|os| os.iter()).any(|o| {
             matches!(o, Order::RespondToProposal { proposal, accept: true, .. } if *proposal == p.id)
         })
     });
-    let checkpoint = accepting_bundle.then(|| after.clone());
+    let accepted_resource_deals = d
+        .proposals
+        .iter()
+        .filter(|p| !p.resources.is_empty())
+        .filter(|p| {
+            orders.values().flat_map(|os| os.iter()).any(|o| {
+                matches!(o, Order::RespondToProposal { proposal, accept: true, .. } if *proposal == p.id)
+            })
+        })
+        .count();
+    let checkpoint = (accepting_bundle || accepted_resource_deals >= 2).then(|| after.clone());
     let start = events.len();
-    let mut blocked = BTreeMap::new();
+    let mut blocked: BTreeMap<ProposalId, String> = BTreeMap::new();
     while let Some((id, reason)) =
         resolve_boundary_pass(before, after, orders, pre_sale, events, &blocked)
     {
-        // Reject one more indivisible bundle on each retry. Roll back *all*
-        // consequences, including payments, calls, treaty IDs and report events.
+        // Reject one more indivisible bundle or invalidated intervening export on each retry.
+        // Roll back *all* consequences, including payments, calls, treaty IDs and report events.
         assert!(blocked.insert(id, reason).is_none());
-        after.clone_from(checkpoint.as_ref().expect("accepted commercial treaty"));
+        after.clone_from(
+            checkpoint
+                .as_ref()
+                .expect("accepted commercial treaty or concurrent resource deals"),
+        );
         events.truncate(start);
     }
 }
@@ -2802,8 +2817,8 @@ fn resolve_boundary_pass(
     orders: &BTreeMap<PlayerId, &[Order]>,
     pre_sale: Option<&GameState>,
     events: &mut Vec<Event>,
-    blocked: &BTreeMap<ProposalId, &'static str>,
-) -> Option<(ProposalId, &'static str)> {
+    blocked: &BTreeMap<ProposalId, String>,
+) -> Option<(ProposalId, String)> {
     let mut funding = pre_sale.cloned();
     let mut d = after.diplomacy.take()?;
     let mut bundles: Vec<Bundle> = Vec::new();
@@ -3060,7 +3075,7 @@ fn resolve_boundary_pass(
         .map(Some)
         .chain(std::iter::once(None))
         .chain(commerce.into_iter().map(Some));
-    let mut settled_ordinary: Vec<SettledOrdinaryRenewable> = Vec::new();
+    let mut resource_tracker = ResourceSettlementTracker::default();
     for action in actions {
         let Some((player, team, other, order)) = action else {
             // Defenders join at once and the aggressors' allies are called.
@@ -3083,7 +3098,7 @@ fn resolve_boundary_pass(
                 fund.diplomacy = Some(d.clone());
                 for bundle in bundles.iter().rev() {
                     if !crate::roads::commercial_connected(fund, bundle.proposer, bundle.accepter) {
-                        return Some((bundle.id, NO_TRADE_ROUTE));
+                        return Some((bundle.id, NO_TRADE_ROUTE.to_owned()));
                     }
                     if let Some(sale) = &bundle.food {
                         fund.diplomacy
@@ -3092,7 +3107,7 @@ fn resolve_boundary_pass(
                             .food_deals
                             .truncate(bundle.prior_sales);
                         if crate::food::exportable(fund, sale.from, sale.to) < sale.food_per_turn {
-                            return Some((bundle.id, FOOD_SHORTFALL));
+                            return Some((bundle.id, FOOD_SHORTFALL.to_owned()));
                         }
                     }
                 }
@@ -3250,8 +3265,8 @@ fn resolve_boundary_pass(
                 }
                 let r = d.relation(p.from, p.to).expect("validated pair");
                 let overtaken = unilateral.contains(&pair(p.from, p.to));
-                let reason = if let Some(&reason) = blocked.get(&p.id) {
-                    Some(reason.to_owned())
+                let reason = if let Some(reason) = blocked.get(&p.id) {
+                    Some(reason.clone())
                 } else if overtaken || r.version != p.relation_version {
                     Some("Relationship changed or a unilateral exit was ordered".to_string())
                 } else if !after.player(p.proposer).alive {
@@ -3277,7 +3292,7 @@ fn resolve_boundary_pass(
                         &mut d,
                         &p,
                         player,
-                        &settled_ordinary,
+                        &resource_tracker.settled_ordinary,
                     )
                 });
                 if let Some(reason) = reason {
@@ -3305,7 +3320,7 @@ fn resolve_boundary_pass(
                         &mut d,
                         &p,
                         player,
-                        &settled_ordinary,
+                        &resource_tracker.settled_ordinary,
                     );
                     if let Some(reason) = short {
                         events.push(Event::ProposalInvalidated {
@@ -3326,6 +3341,7 @@ fn resolve_boundary_pass(
                     }
                     let ended = make_peace(&mut d, p.from, p.to, effective_turn);
                     let res_terms = p.resources.clone();
+                    let pid = p.id;
                     let proposer = p.proposer;
                     events.push(Event::ProposalAccepted {
                         proposal: p,
@@ -3337,10 +3353,9 @@ fn resolve_boundary_pass(
                     add_deal_resources(
                         funding.as_mut().unwrap_or(after),
                         &mut d,
-                        proposer,
-                        player,
+                        (pid, proposer, player),
                         &res_terms,
-                        &mut settled_ordinary,
+                        &mut resource_tracker,
                     );
                     for relation in ended {
                         let (ta, tb) = (relation.a, relation.b);
@@ -3387,6 +3402,7 @@ fn resolve_boundary_pass(
                 d.proposals.remove(i);
                 if p.kind == TreatyKind::Trade {
                     let res_terms = p.resources.clone();
+                    let pid = p.id;
                     let proposer = p.proposer;
                     events.push(Event::ProposalAccepted {
                         proposal: p,
@@ -3398,10 +3414,9 @@ fn resolve_boundary_pass(
                     add_deal_resources(
                         funding.as_mut().unwrap_or(after),
                         &mut d,
-                        proposer,
-                        player,
+                        (pid, proposer, player),
                         &res_terms,
-                        &mut settled_ordinary,
+                        &mut resource_tracker,
                     );
                     continue;
                 }
@@ -3410,6 +3425,7 @@ fn resolve_boundary_pass(
                     d.meet(a, b);
                     d.open_borders.insert((a, b));
                     let res_terms = p.resources.clone();
+                    let pid = p.id;
                     let proposer = p.proposer;
                     events.push(Event::ProposalAccepted {
                         proposal: p,
@@ -3421,10 +3437,9 @@ fn resolve_boundary_pass(
                     add_deal_resources(
                         funding.as_mut().unwrap_or(after),
                         &mut d,
-                        proposer,
-                        player,
+                        (pid, proposer, player),
                         &res_terms,
-                        &mut settled_ordinary,
+                        &mut resource_tracker,
                     );
                     events.push(Event::BordersOpened {
                         a,
@@ -3466,6 +3481,7 @@ fn resolve_boundary_pass(
                 r.security = Some(security);
                 let relation = r.clone();
                 let res_terms = p.resources.clone();
+                let pid = p.id;
                 let proposer = p.proposer;
                 events.push(Event::ProposalAccepted {
                     proposal: p,
@@ -3477,10 +3493,9 @@ fn resolve_boundary_pass(
                 add_deal_resources(
                     funding.as_mut().unwrap_or(after),
                     &mut d,
-                    proposer,
-                    player,
+                    (pid, proposer, player),
                     &res_terms,
-                    &mut settled_ordinary,
+                    &mut resource_tracker,
                 );
                 events.push(Event::TreatyActivated { relation });
                 // The next Alliance must see the wars this one brings its partners into.
@@ -3579,6 +3594,41 @@ fn resolve_boundary_pass(
                 d.proposals.push(p);
             }
             _ => unreachable!(),
+        }
+    }
+    if !resource_tracker.reclaimed_from.is_empty() {
+        // If reclaiming an expiring import left a buyer's intervening same-pass export short of
+        // domestic demand, roll back the pass and invalidate the latest affected export on retry
+        // so settlement order never over-commits any supplier.
+        let fund = funding.as_mut().unwrap_or(after);
+        fund.diplomacy = Some(std::mem::replace(
+            &mut d,
+            DiplomacyState::new(std::iter::empty()),
+        ));
+        let mut invalidated: Option<(ProposalId, String)> = None;
+        for (idx, exp) in resource_tracker.settled_exports.iter().enumerate().rev() {
+            if resource_tracker
+                .reclaimed_from
+                .get(&(exp.supplier, exp.resource))
+                .is_some_and(|&min_idx| idx >= min_idx)
+                && crate::resources::export_shortfall_after_settlement(
+                    fund,
+                    exp.supplier,
+                    exp.resource,
+                )
+            {
+                let faction = crate::data::faction_name(fund.player(exp.supplier).faction);
+                let rname = crate::resources::name(exp.resource);
+                invalidated = Some((
+                    exp.id,
+                    format!("{faction} could not supply {} {rname}", exp.amount),
+                ));
+                break;
+            }
+        }
+        d = fund.diplomacy.take().expect("diplomacy");
+        if let Some(fail) = invalidated {
+            return Some(fail);
         }
     }
     end_warring_alliances(&mut d, after, effective_turn, events);
@@ -3809,6 +3859,21 @@ struct SettledOrdinaryRenewable {
     to: PlayerId,
     resource: crate::resources::Resource,
     ordinary_used: i32,
+    export_cursor: usize,
+}
+
+struct SettledResourceExport {
+    id: ProposalId,
+    supplier: PlayerId,
+    resource: crate::resources::Resource,
+    amount: i32,
+}
+
+#[derive(Default)]
+struct ResourceSettlementTracker {
+    settled_ordinary: Vec<SettledOrdinaryRenewable>,
+    settled_exports: Vec<SettledResourceExport>,
+    reclaimed_from: BTreeMap<(PlayerId, crate::resources::Resource), usize>,
 }
 
 /// How much ordinary spare from earlier already-settled same-pass deals for `(supplier, resource)`
@@ -3903,11 +3968,11 @@ fn consume_expiring_leases(
 fn add_deal_resources(
     fund: &mut GameState,
     d: &mut DiplomacyState,
-    proposer: PlayerId,
-    accepter: PlayerId,
+    deal_parties: (ProposalId, PlayerId, PlayerId),
     terms: &[ResourceTerm],
-    settled_ordinary: &mut Vec<SettledOrdinaryRenewable>,
+    tracker: &mut ResourceSettlementTracker,
 ) {
+    let (proposal_id, proposer, accepter) = deal_parties;
     let boundary_window = LEASE_RENEWAL_WINDOW.saturating_sub(1);
     for term in terms {
         if term.amount == 0 {
@@ -3937,7 +4002,7 @@ fn add_deal_resources(
             );
         }
         if remaining_to_replace > 0 {
-            for entry in settled_ordinary.iter_mut().rev() {
+            for entry in tracker.settled_ordinary.iter_mut().rev() {
                 if remaining_to_replace <= 0 {
                     break;
                 }
@@ -3951,6 +4016,13 @@ fn add_deal_resources(
                 let cap = remaining_to_replace.min(entry.ordinary_used);
                 let taken =
                     consume_expiring_leases(d, from, entry.to, term.resource, boundary_window, cap);
+                if taken > 0 {
+                    tracker
+                        .reclaimed_from
+                        .entry((entry.to, term.resource))
+                        .and_modify(|min_idx| *min_idx = (*min_idx).min(entry.export_cursor))
+                        .or_insert(entry.export_cursor);
+                }
                 entry.ordinary_used -= taken;
                 remaining_to_replace -= taken;
             }
@@ -3964,11 +4036,12 @@ fn add_deal_resources(
                     && deal.turns_left <= boundary_window
             });
             if has_expiring {
-                settled_ordinary.push(SettledOrdinaryRenewable {
+                tracker.settled_ordinary.push(SettledOrdinaryRenewable {
                     from,
                     to,
                     resource: term.resource,
                     ordinary_used,
+                    export_cursor: tracker.settled_exports.len(),
                 });
             }
         }
@@ -3978,6 +4051,12 @@ fn add_deal_resources(
             resource: term.resource,
             amount,
             turns_left: RESOURCE_DEAL_TURNS,
+        });
+        tracker.settled_exports.push(SettledResourceExport {
+            id: proposal_id,
+            supplier: from,
+            resource: term.resource,
+            amount,
         });
     }
 }
