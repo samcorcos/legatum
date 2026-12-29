@@ -123,6 +123,38 @@ impl Way {
             [0, 1].map(|n| (b[n] - a[n]) / far),
         )
     }
+
+    /// Whether this road still follows the same path around `gone`.
+    fn same_around(&self, other: &Self, gone: f32, trail: f32) -> bool {
+        if self.long <= 0. || other.long <= 0. || gone < 0. || gone > self.long.min(other.long) {
+            return false;
+        }
+        [
+            gone - trail - 8.,
+            gone - trail,
+            gone - trail * 0.5,
+            gone,
+            gone + 4.,
+            gone + trail,
+        ]
+        .into_iter()
+        .all(|s| {
+            apart(
+                self.at(s.clamp(0., self.long)),
+                other.at(s.clamp(0., other.long)),
+            ) <= 0.05
+        })
+    }
+}
+
+/// Rear wheel offset behind the load's centre (`tools/art/caravans`), in tabletop units.
+fn trail(model: &str) -> f32 {
+    match model {
+        "wagon" => 2.24 * 4.4,
+        "lorry" => 1.45 * 4.4,
+        "semi" => 3. * 3.9,
+        _ => 0.,
+    }
 }
 
 fn apart(a: [f32; 2], b: [f32; 2]) -> f32 {
@@ -184,6 +216,7 @@ impl Caravans {
         }
         let old = std::mem::replace(&mut self.routes, routes);
         let next = std::mem::take(&mut self.next);
+        let mut ways = std::mem::take(&mut self.ways);
         // Whoever is on a road that goods still take goes on as before. In a new era the old kind leaves no more, and
         // those on their way end their trip as they are.
         let place: Vec<Option<usize>> = (old.iter().enumerate())
@@ -207,10 +240,16 @@ impl Caravans {
             w.route = goes_on.unwrap_or(0);
             goes_on.is_some()
         });
+        self.ways = (0..self.routes.len()).map(|_| Way::default()).collect();
         self.next = vec![-1.; self.routes.len()];
         for (k, n) in place.into_iter().enumerate() {
-            if let Some(n) = n.filter(|_| old[k].load > 0) {
-                self.next[n] = next[k];
+            if let Some(n) = n {
+                if let Some(way) = ways.get_mut(k) {
+                    self.ways[n] = std::mem::take(way);
+                }
+                if old[k].load > 0 {
+                    self.next[n] = next[k];
+                }
             }
         }
         self.stale = true;
@@ -234,10 +273,17 @@ impl Caravans {
                 course(r.path[k], before, near(k + 1))
             }))
         };
-        self.ways = self.routes.iter().map(way).collect();
+        let old_ways = std::mem::replace(&mut self.ways, self.routes.iter().map(way).collect());
         for w in &mut self.out {
-            w.previous_rear = None;
-            w.rear = None;
+            let trail = trail(self.routes[w.route].kind().0);
+            let same = trail > 0.
+                && old_ways
+                    .get(w.route)
+                    .is_some_and(|old| old.same_around(&self.ways[w.route], w.gone, trail));
+            if !same {
+                w.previous_rear = None;
+                w.rear = None;
+            }
         }
         self.every = (self.routes.iter())
             .map(|r| match r.load {
@@ -485,14 +531,8 @@ impl Caravans {
             let model = route.kind().0;
             // Keep the centre on the booked lane, including over narrow bridges.
             // Pull the rear axle behind it, letting the nose swing out on turns.
-            // Rear wheel offsets from tools/art/caravans, in tabletop units.
             let at = place(w.gone);
-            let trail = match model {
-                "wagon" => 2.24 * 4.4,
-                "lorry" => 1.45 * 4.4,
-                "semi" => 3. * 3.9,
-                _ => 0.,
-            };
+            let trail = trail(model);
             let direction = if trail > 0. {
                 let back = w.previous_rear.unwrap_or_else(|| place(w.gone - trail));
                 // As it pulls aside, aim farther ahead to keep the nose in its own lane.
@@ -1180,5 +1220,216 @@ mod tests {
         }
         assert!(near > 33. && near < 37., "{near}");
         assert!(far > 186. - 13. && far < 186. - 9., "{far}");
+    }
+
+    #[test]
+    fn redrawing_an_unchanged_road_keeps_caravan_heading_steady() {
+        let gates = BTreeMap::new();
+        let bend = |t: u32, _: Option<u32>, _: Option<u32>| match t {
+            0 => vec![[0., 0.]],
+            1 => vec![[80., 0.]],
+            2 => vec![[140., 80.]],
+            3 => vec![[200., 160.]],
+            _ => vec![[0., 200.], [62. * (t % 10) as f32, 200.]],
+        };
+        let later_changed = |t: u32, b: Option<u32>, a: Option<u32>| match t {
+            3 => vec![[220., 110.]],
+            _ => bend(t, b, a),
+        };
+        for era in [3, 5, 7] {
+            let setup = || {
+                let mut c = Caravans::default();
+                c.set(vec![route(0, 3, 1, era)]);
+                c.lay(bend);
+                c.out = vec![Walker::new(0, 50., &c.ways[0])];
+                c.out[0].lane = LANE[0];
+                c.next.fill(1e6);
+                c
+            };
+            let (mut steady, mut redrawn) = (setup(), setup());
+            let speed = steady.routes[0].kind().1;
+            for step in 0..=90 {
+                let t = step as f32 * 0.5 / speed;
+                if step == 64 {
+                    redrawn.stir();
+                    redrawn.lay(bend);
+                } else if step == 68 {
+                    // Surviving route shifts index and load changes on a new turn.
+                    redrawn.set(vec![route(10, 12, 5, era), route(0, 3, 2, era)]);
+                    redrawn.lay(bend);
+                } else if step == 72 {
+                    // Only a hex far ahead of the walker moves; the local bend is unchanged.
+                    redrawn.stir();
+                    redrawn.lay(later_changed);
+                } else if step == 76 {
+                    // Era advances while the old load finishes its trip on the same road.
+                    redrawn.set(vec![route(0, 3, 2, era + 1)]);
+                    redrawn.lay(later_changed);
+                }
+                steady.go(t);
+                redrawn.go(t);
+                let want = steady.shown(&[], &gates).next().unwrap();
+                let got = redrawn.shown(&[], &gates).next().unwrap();
+                assert_eq!(got, want, "era {era} step {step}");
+                if matches!(step, 64 | 68 | 72 | 76) {
+                    // Repeated paused draws (including another unchanged redraw while paused)
+                    // never steer again or jump.
+                    redrawn.go(t);
+                    assert_eq!(
+                        redrawn.shown(&[], &gates).next(),
+                        Some(want),
+                        "paused redraw era {era} step {step}"
+                    );
+                    redrawn.stir();
+                    if step < 72 {
+                        redrawn.lay(bend);
+                    } else {
+                        redrawn.lay(later_changed);
+                    }
+                    redrawn.go(t);
+                    assert_eq!(
+                        redrawn.shown(&[], &gates).next(),
+                        Some(want),
+                        "repeated paused redraw era {era} step {step}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn moving_a_road_on_redraw_drops_stale_rear_axle() {
+        let gates = BTreeMap::new();
+        let original = |t: u32, _: Option<u32>, _: Option<u32>| match t {
+            0 => vec![[0., 0.]],
+            1 => vec![[80., 0.]],
+            _ => vec![[140., 80.]],
+        };
+        let shifted = |t: u32, _: Option<u32>, _: Option<u32>| match t {
+            0 => vec![[0., 25.]],
+            1 => vec![[80., 25.]],
+            _ => vec![[140., 105.]],
+        };
+        let flipped = |t: u32, _: Option<u32>, _: Option<u32>| match t {
+            0 => vec![[0., 0.]],
+            1 => vec![[80., 0.]],
+            _ => vec![[140., -80.]],
+        };
+        let lengthened_before = |t: u32, _: Option<u32>, _: Option<u32>| match t {
+            0 => vec![[0., 0.], [40., 18.]],
+            1 => vec![[80., 0.]],
+            _ => vec![[140., 80.]],
+        };
+        let check_moved = |era: u8,
+                           start_gone: f32,
+                           steps: usize,
+                           before: &dyn Fn(u32, Option<u32>, Option<u32>) -> Vec<[f32; 2]>,
+                           after: &dyn Fn(u32, Option<u32>, Option<u32>) -> Vec<[f32; 2]>,
+                           label: &str| {
+            let mut c = Caravans::default();
+            c.set(vec![route(0, 2, 1, era)]);
+            c.lay(before);
+            c.out = vec![Walker::new(0, start_gone, &c.ways[0])];
+            c.out[0].lane = LANE[0];
+            c.next.fill(1e6);
+            let speed = c.routes[0].kind().1;
+            let mut t = 0.;
+            for step in 0..=steps {
+                t = step as f32 * 0.5 / speed;
+                c.go(t);
+                c.shown(&[], &gates).next().unwrap();
+            }
+            let (gone, lane) = (c.out[0].gone, c.out[0].lane);
+            c.stir();
+            c.lay(after);
+            let mut fresh = Caravans::default();
+            fresh.set(vec![route(0, 2, 1, era)]);
+            fresh.lay(after);
+            fresh.out = vec![Walker::new(0, gone, &fresh.ways[0])];
+            fresh.out[0].lane = lane;
+            fresh.next.fill(1e6);
+            let want = fresh.shown(&[], &gates).next().unwrap();
+            c.go(t);
+            assert_eq!(c.shown(&[], &gates).next(), Some(want), "{label} era {era}");
+            c.go(t);
+            assert_eq!(
+                c.shown(&[], &gates).next(),
+                Some(want),
+                "{label} paused era {era}"
+            );
+        };
+        let hex_road = |junction: bool| {
+            move |t: u32, _: Option<u32>, _: Option<u32>| match t {
+                0 => vec![[-120., 0.]],
+                1 => {
+                    let bits = (1 << 3) | (1 << 1) | u8::from(junction);
+                    let mut pts = super::super::bridges::course(0, 1, bits, 3, None, [0.; 2]);
+                    if junction {
+                        pts.extend(
+                            super::super::bridges::course(0, 1, bits, 1, None, [0.; 2])
+                                .into_iter()
+                                .rev(),
+                        );
+                    }
+                    pts
+                }
+                _ => vec![[90., 155.]],
+            }
+        };
+        let (bend_hex, junction_hex) = (hex_road(false), hex_road(true));
+        for era in [3, 5, 7] {
+            check_moved(era, 50., 64, &original, &shifted, "shifted");
+            check_moved(era, 50., 64, &original, &flipped, "flipped");
+            check_moved(era, 50., 64, &original, &lengthened_before, "lengthened");
+            check_moved(era, 95., 60, &bend_hex, &junction_hex, "junction");
+        }
+    }
+
+    #[test]
+    fn wide_town_gate_stays_steady_and_hidden_across_redraw() {
+        let gates = BTreeMap::from([(0, 42.)]);
+        let road = |t: u32, _: Option<u32>, _: Option<u32>| match t {
+            0 => vec![[0., 0.], [24., 6.]],
+            1 => vec![[50., 0.]],
+            2 => vec![[110., 45.]],
+            _ => vec![[170., 90.]],
+        };
+        for era in [3, 5, 7] {
+            let setup = || {
+                let mut c = Caravans::default();
+                c.set(vec![route(0, 3, 1, era)]);
+                c.lay(road);
+                c.out = vec![Walker::new(0, 10., &c.ways[0])];
+                c.next.fill(1e6);
+                c
+            };
+            let (mut steady, mut redrawn) = (setup(), setup());
+            let speed = steady.routes[0].kind().1;
+            let mut first_visible = f32::MAX;
+            for step in 0..=120 {
+                let t = step as f32 * 0.5 / speed;
+                // Redraw inside the gate, emerging through the gate, and mid-turn just outside it.
+                if matches!(step, 30 | 56 | 84) {
+                    redrawn.stir();
+                    redrawn.lay(road);
+                }
+                steady.go(t);
+                redrawn.go(t);
+                let want = steady.shown(&[], &gates).next().unwrap();
+                let got = redrawn.shown(&[], &gates).next().unwrap();
+                assert_eq!(got, want, "era {era} step {step}");
+                if got.scale > 0. {
+                    first_visible = first_visible.min(got.rolled);
+                }
+                if matches!(step, 30 | 56 | 84) {
+                    redrawn.go(t);
+                    assert_eq!(redrawn.shown(&[], &gates).next(), Some(want));
+                }
+            }
+            assert!(
+                first_visible > 34. && first_visible < 36.,
+                "era {era}: {first_visible}"
+            );
+        }
     }
 }
