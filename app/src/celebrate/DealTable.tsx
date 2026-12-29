@@ -7,6 +7,7 @@ import { DEAL_GOLD_STEP, DEAL_GPT_STEP, FOOD_DEAL_TURNS, GPT_DEAL_TURNS, MAX_DEA
 import { kindReasons, useDealDraft, type DealDraft, type DealSide, type DealVerdict } from '../dealDraft';
 import { relationWith, treatyLabel } from '../diplomacy';
 import { empireTitle } from '../empires';
+import { answerWindow, warFront } from '../limitedWars';
 import { withThe } from '../resources';
 import { treatyDefinition } from '../treaties';
 import { pluralName, upperFirst, verbFor } from '../plural';
@@ -181,6 +182,7 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
   const send = useRef<HTMLButtonElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const name = empireTitle(view, team);
+  const front = kind === 'Peace' ? warFront(view, team) : undefined;
   const atWar = relationWith(view, team)?.state === 'War';
   const armies = atWar ? armyLine(view, team) : null;
   useEffect(() => { (effectiveBlocked ? cancel.current : send.current)?.focus({ preventScroll: true }); }, [team]);
@@ -249,7 +251,7 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
             {deals && <button type="button" className={`btn ${canAsk && d.answer === 'more' ? 'primary' : 'quiet'}`} data-testid="deal-suggest" disabled={!canAsk} onClick={takeIt}>What would it take?</button>}
             <button ref={send} className={`btn ${proposeTone}`} data-testid="deal-propose" disabled={!!effectiveBlocked} onClick={propose}>Propose deal</button>
           </div>
-          {action && !engineBlocked && <p className="pt-deal-window" data-testid="deal-window">Sent when you end the turn; {withThe(name)} {pluralName(name) ? 'have' : 'has'} up to 3 turns to answer. If they accept, it can start on turn {action.effective_turn}.</p>}
+          {action && !engineBlocked && <p className="pt-deal-window" data-testid="deal-window">Sent when you end the turn{front ? `. ${answerWindow(front, withThe(name))}` : `; ${withThe(name)} ${pluralName(name) ? 'have' : 'has'} up to 3 turns to answer.`} If they accept, it can start on turn {action.effective_turn}.</p>}
         </footer>
       </section>
       <People view={view} team={team} />

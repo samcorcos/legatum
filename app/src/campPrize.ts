@@ -1,6 +1,7 @@
 // What walking into an empty Barbarian camp gives this player (core `barbarians::clear_camps`), for the cards that say it.
 import { CAMP_CLEAR_GOLD } from './barbarians';
 import { isNoGoldPlayer } from './data';
+import { ownedCityCount } from './limitedWars';
 import { siteBlocker } from './settlement';
 import type { Hex, PlayerView, UnitKind } from './types';
 
@@ -12,7 +13,7 @@ import type { Hex, PlayerView, UnitKind } from './types';
 export function campPrize(view: PlayerView, camp: Hex, kind?: UnitKind): 'city' | string | null {
   const me = view.players.find((p) => p.id === view.me);
   if (view.players.some((p) => p.faction === 'Celts' && p.team === me?.team)) return null;
-  if (isNoGoldPlayer(view)) return view.cities.some((c) => c.owner === view.me) ? `${CAMP_CLEAR_GOLD} Food in your nearest city` : null;
+  if (isNoGoldPlayer(view)) return ownedCityCount(view) > 0 ? `${CAMP_CLEAR_GOLD} Food in your nearest city` : null;
   if (me?.faction === 'Rome' && kind !== 'Scout' && !view.rule_experiments?.faction_rules_off?.includes('rome_barbarian_bonus')) {
     const blocker = siteBlocker(view, camp);
     // A site that failed before is still legal: the camp becomes a city if nothing hidden stands in the way.

@@ -25,6 +25,11 @@ const ordinary = city(13, 1);
 const capitalLineOf = (v: PlayerView, c: CityView) => { const mark = capitalMark(v, c); return mark && capitalLine(v, mark); };
 
 describe('capital mark', () => {
+  it('says nobody scores an occupied capital until Peace (Limited wars)', () => {
+    expect(capitalLineOf(view(), { ...captured, owner: 0, occupied_from: 1 })).toBe("Byzantium's original capital. A captor that keeps it at Peace scores 1 VP.");
+    expect(capitalLineOf(view(), city(1, 1, { original_capital: true, original_capital_of: 0, occupied_from: 0 }))).toBe('Your original capital. A captor that keeps it at Peace scores 1 VP.');
+  });
+
   it('marks an original capital held by its founder, in the founder ink', () => {
     const star = capitalStar(view(), held)!;
     expect(star).toEqual({ ink: playerInk(1), scored: false });

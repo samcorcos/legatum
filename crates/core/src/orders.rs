@@ -41,6 +41,14 @@ pub enum Order {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         resources: Vec<crate::diplomacy::ResourceTerm>,
     },
+    /// Limited wars (Beta, `limited_wars`): offer Peace with city terms, in the Peace slot. The
+    /// listed cities change legal owner: an occupied one stays with its occupier, any other goes to
+    /// the proposer. Every other occupied city between the two teams goes home.
+    ProposeSettlement {
+        to: TeamId,
+        #[serde(default)]
+        cities: Vec<CityId>,
+    },
     /// Join (`join`) or leave the coalition pact against `against`, the race panel's coalition
     /// target (rules 97, `diplomacy::pact`). Takes effect at the turn boundary; one per turn.
     Coalition {

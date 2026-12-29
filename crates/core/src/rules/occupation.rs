@@ -124,7 +124,8 @@ pub fn ranged_refusal(state: &GameState, unit: &Unit) -> Option<String> {
 }
 
 /// The civ a military unit of `me` would be locked against by ending a move in `city`: its own
-/// captured city at war with the recorded civ, or a hostile city it would capture (none for a
+/// captured city at war with the recorded civ, or a hostile city it would capture (by its legal
+/// owner in the limited wars beta, and none unless at War with that empire; none for a
 /// city its own team is retaking, as in `battle::capture_city`). For the views and forecasts.
 pub fn entering_lock(state: &GameState, me: PlayerId, city: &City) -> Option<PlayerId> {
     if city.owner == me {
@@ -136,5 +137,6 @@ pub fn entering_lock(state: &GameState, me: PlayerId, city: &City) -> Option<Pla
         && city
             .occupied_from
             .is_none_or(|prev| state.team_of(me) != state.team_of(prev)))
-    .then_some(city.owner)
+    .then(|| crate::limited_wars::legal_owner(state, city))
+    .filter(|legal| *legal == city.owner || state.at_war(me, *legal))
 }

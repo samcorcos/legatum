@@ -738,7 +738,8 @@ impl Planner<'_> {
         }
         // Every way found to each city that counts.
         let reach: Vec<(usize, &Vec<usize>)> = (0..own.len())
-            .filter(|&i| i != start && (d != Deed::Road || Some(own[i].id) == home))
+            .filter(|&i| i != start && own[i].occupied_from.is_none())
+            .filter(|&i| d != Deed::Road || Some(own[i].id) == home)
             .flat_map(|i| best[i].iter().flatten().map(move |hubs| (i, hubs)))
             .collect();
         let need = match d {

@@ -212,6 +212,7 @@ impl OpponentAssessments {
                             .iter()
                             .filter(|other| {
                                 other.id != city.id
+                                    && other.occupied_from.is_none()
                                     && other.pos.distance(city.pos) <= data::INDIA_NETWORK_RADIUS
                             })
                             .count() as u32

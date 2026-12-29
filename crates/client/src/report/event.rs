@@ -442,6 +442,8 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         | Event::WarDeclared { .. }
         | Event::WarJoined { .. }
         | Event::PeaceEstablished { .. }
+        | Event::WarSettled { .. }
+        | Event::WarWearied { .. }
         | Event::CallToArms { .. }
         | Event::CallAnswered { .. }
         | Event::CallLapsed { .. }
@@ -2351,6 +2353,70 @@ fn both(a: &str, b: &str) -> String {
     format!("{a}{comma} and {b}")
 }
 
+/// Limited wars: whose each city is once a War is settled.
+fn settled_line(
+    ctx: &Ctx,
+    ceded: &[legatum_core::limited_wars::SettledCity],
+    returned: &[legatum_core::limited_wars::SettledCity],
+) -> ReportLine {
+    use legatum_core::limited_wars::SettledCity;
+    let groups = |rows: &[SettledCity]| {
+        let mut out: Vec<(PlayerId, Vec<String>)> = Vec::new();
+        for r in rows {
+            match out.iter_mut().find(|(p, _)| *p == r.to) {
+                Some((_, names)) => names.push(r.name.clone()),
+                None => out.push((r.to, vec![r.name.clone()])),
+            }
+        }
+        out
+    };
+    let listed = |names: &[String]| match names {
+        [first @ .., last] if !first.is_empty() => format!("{} and {last}", first.join(", ")),
+        _ => names.concat(),
+    };
+    let mut parts: Vec<String> = groups(ceded)
+        .into_iter()
+        .map(|(to, names)| {
+            let verb = if names.len() == 1 {
+                "belongs"
+            } else {
+                "belong"
+            };
+            format!("{} now {verb} to {}", listed(&names), ctx.whom(to))
+        })
+        .collect();
+    parts.extend(groups(returned).into_iter().map(|(to, names)| {
+        let verb = if names.len() == 1 { "goes" } else { "go" };
+        format!("{} {verb} back to {}", listed(&names), ctx.whom(to))
+    }));
+    let won = ceded.iter().any(|r| ctx.mine(r.to)) || returned.iter().any(|r| ctx.mine(r.to));
+    let lost =
+        ceded.iter().any(|r| ctx.mine(r.legal)) || returned.iter().any(|r| ctx.mine(r.holder));
+    let mut players: Vec<PlayerId> = Vec::new();
+    for r in ceded.iter().chain(returned) {
+        for p in [r.legal, r.holder, r.to] {
+            if !players.contains(&p) {
+                players.push(p);
+            }
+        }
+    }
+    line(
+        Category::Diplomacy,
+        cap(&format!("War settled: {}", parts.join(" · "))),
+    )
+    .at(ceded
+        .first()
+        .or(returned.first())
+        .and_then(|r| ctx.city_pos(r.city)))
+    .players(players)
+    .weight(2)
+    .tone(match (won, lost) {
+        (true, false) => Tone::Good,
+        (false, true) => Tone::Bad,
+        _ => Tone::Neutral,
+    })
+}
+
 /// A diplomacy event: treaties and offers are named by the empires involved, never by their ids.
 fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
     let is_own = |t: TeamId| ctx.is_own_team(t);
@@ -2360,6 +2426,37 @@ fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
     };
     let bad_if = |bad: bool| if bad { Tone::Bad } else { Tone::Neutral };
     Some(match e {
+        Event::WarSettled {
+            ceded, returned, ..
+        } => settled_line(ctx, ceded, returned),
+        Event::WarWearied {
+            a,
+            b,
+            tired,
+            ends_turn,
+        } => {
+            let who = if is_own(*tired) {
+                "Your people are".into()
+            } else {
+                let name = ctx.empire(*tired);
+                format!(
+                    "{name} {}",
+                    if plural_name(&ctx.empire_label(*tired)) {
+                        "are"
+                    } else {
+                        "is"
+                    }
+                )
+            };
+            dip(
+                &[*a, *b],
+                format!(
+                    "{who} tired of War: Peace {} comes at the end of turn {ends_turn}",
+                    ctx.between(*a, *b)
+                ),
+            )
+            .weight(2)
+        }
         Event::TreatyActivated { relation: r } => dip(
             &[r.a, r.b],
             format!(

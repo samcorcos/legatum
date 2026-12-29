@@ -57,6 +57,14 @@ fn betrayed(view: &PlayerView, by: TeamId, against: TeamId) -> bool {
         .any(|b| b.by == by && b.against == against)
 }
 
+/// Whether `to` refused our last `kind` offer, or let it lapse, too recently to ask again.
+pub(crate) fn recently_refused(view: &PlayerView, to: TeamId, kind: TreatyKind) -> bool {
+    view.diplomacy
+        .peace_cooldowns
+        .iter()
+        .any(|c| c.from == view.team && c.to == to && c.kind == kind && view.turn < c.retry_turn)
+}
+
 /// Offers to a team with a human player are staggered so at most one new AI offer reaches
 /// it per turn. AI empires plan independently from the same public state, so each alive
 /// AI-controlled team gets its own turn slot (turn mod count, in team order).
@@ -231,7 +239,8 @@ pub fn treaty_upkeep(v: &PlayerView, kind: TreatyKind, partner: TeamId) -> i32 {
     if kind == TreatyKind::Alliance && v.alliance_upkeep_waived_by(v.team, partner).is_some() {
         return 0;
     }
-    kind.upkeep_for_cities(v.cities.iter().filter(|c| c.owner == v.me).count())
+    let owned = |c: &&legatum_core::view::CityView| c.owner == v.me && c.occupied_from.is_none();
+    kind.upkeep_for_cities(v.cities.iter().filter(owned).count())
 }
 
 /// Hexes from our nearest city (or unit, before we have a city) to their nearest known city or
@@ -392,7 +401,7 @@ fn order_counterparty(v: &PlayerView, order: &Order) -> Option<TeamId> {
     match order {
         Order::DeclareWar { against, .. } => Some(*against),
         Order::BreakTreaty { with, .. } => Some(*with),
-        Order::ProposeTreaty { to, .. } => Some(*to),
+        Order::ProposeTreaty { to, .. } | Order::ProposeSettlement { to, .. } => Some(*to),
         Order::RespondToProposal { proposal, .. } | Order::WithdrawProposal { proposal } => {
             let d = &v.diplomacy;
             d.proposals
@@ -827,9 +836,23 @@ impl Planner<'_> {
             } else {
                 base.ok()
             };
+            // Limited wars: a Peace that settles cities is judged by its cities.
+            let agreed = self
+                .settlement_answer(p, other)
+                .unwrap_or_else(|| score.is_some_and(|s| s >= 0));
+            let signs = agreed && self.diplomatic_action_legal(&accept);
+            if signs && p.kind == TreatyKind::Peace {
+                self.note_signed(p, other);
+            }
+            if (p.settlement.is_some() && !self.settles_for_team())
+                || (!agreed && self.settlement_left_open(p, other))
+            {
+                handled.insert(other);
+                continue;
+            }
             let order = Order::RespondToProposal {
                 proposal: p.id,
-                accept: self.diplomatic_action_legal(&accept) && score.is_some_and(|s| s >= 0),
+                accept: signs,
                 explanation: explanation
                     .map(|details| self.explain_response(p, other, base, score, &accept, details)),
             };
@@ -930,6 +953,28 @@ impl Planner<'_> {
             })
             .map(|p| v.diplomacy.counterparty(p, v.team))
             .collect();
+        if v.diplomacy.limited.is_some() {
+            for &enemy in &wars {
+                if handled.contains(&enemy) {
+                    continue;
+                }
+                if let Some(order) = self.settlement_offer(enemy) {
+                    if let Order::ProposeSettlement { cities, .. } = &order {
+                        self.note_offered(enemy, cities);
+                    }
+                    decisions.push(order);
+                    handled.insert(enemy);
+                } else if v.cities.iter().any(|c| {
+                    c.occupied_from.is_some_and(|legal| {
+                        [(v.team, enemy), (enemy, v.team)]
+                            .contains(&(v.team_of(c.owner), v.team_of(legal)))
+                    })
+                }) {
+                    // An ordinary Peace would give every city back.
+                    handled.insert(enemy);
+                }
+            }
+        }
         let mut offers = Vec::new();
         let mut declarations = Vec::new();
         // Deals (rules 61): Open Borders partners that have become a threat.
@@ -999,9 +1044,7 @@ impl Planner<'_> {
                     {
                         continue;
                     }
-                    if v.diplomacy.peace_cooldowns.iter().any(|c| {
-                        c.from == v.team && c.to == to && c.kind == kind && v.turn < c.retry_turn
-                    }) {
+                    if recently_refused(v, to, kind) {
                         continue;
                     }
                     if kind == TreatyKind::Peace && !self.wants_peace(to) {
@@ -2387,30 +2430,40 @@ impl Planner<'_> {
     /// <=60% on Hard — strictest tier vs <75% repair in `byzantium.rs` and <80% war veto in
     /// `win_plan.rs`) with enemies beside it that outweigh local defense is about to fall.
     pub(crate) fn collapsing(&self) -> bool {
+        self.ctx
+            .own_cities
+            .iter()
+            .any(|c| self.falling(c, self.byz_capital_riders(c) > 0, || self.local_defense(c)))
+    }
+
+    /// `collapsing` for one city, ours or a teammate's: `riders` if a Byzantine empire's other
+    /// cities fall with it, `defense` the military power beside it.
+    pub(crate) fn falling(
+        &self,
+        c: &legatum_core::view::CityView,
+        riders: bool,
+        defense: impl FnOnce() -> i32,
+    ) -> bool {
         let v = self.view();
-        let hard_byz = self.faction == legatum_core::Faction::Byzantium
-            && self.difficulty == legatum_core::AiDifficulty::Hard;
-        self.ctx.own_cities.iter().any(|c| {
-            let byz_walls_failing = hard_byz
-                && self.byz_capital_riders(c) > 0
-                && c.walls_max_hp > 0
-                && c.walls_hp * 5 <= c.walls_max_hp * 3;
-            let radius = if byz_walls_failing { 3 } else { 2 };
-            (c.hp * 2 <= c.max_hp || byz_walls_failing)
-                && self
-                    .ctx
-                    .enemy_units
-                    .iter()
-                    .filter(|e| {
-                        e.military
-                            && !e.owner.is_barbarian()
-                            && v.at_war(v.me, e.owner)
-                            && e.pos.distance(c.pos) <= radius
-                    })
-                    .map(|e| crate::analysis::threat_power(v, e))
-                    .sum::<i32>()
-                    > self.local_defense(c)
-        })
+        let byz_walls_failing = riders
+            && self.difficulty == legatum_core::AiDifficulty::Hard
+            && c.walls_max_hp > 0
+            && c.walls_hp * 5 <= c.walls_max_hp * 3;
+        let radius = if byz_walls_failing { 3 } else { 2 };
+        (c.hp * 2 <= c.max_hp || byz_walls_failing)
+            && self
+                .ctx
+                .enemy_units
+                .iter()
+                .filter(|e| {
+                    e.military
+                        && !e.owner.is_barbarian()
+                        && v.at_war(v.me, e.owner)
+                        && e.pos.distance(c.pos) <= radius
+                })
+                .map(|e| crate::analysis::threat_power(v, e))
+                .sum::<i32>()
+                > defense()
     }
 
     /// Diagnostics (`PeaceDiagnosis::danger`): the cities `endangered` weighs.
@@ -4448,6 +4501,7 @@ mod multifront_tests {
 
     fn peace_proposal_from(from: TeamId, gold: i32) -> legatum_core::diplomacy::PeaceProposal {
         legatum_core::diplomacy::PeaceProposal {
+            settlement: None,
             id: legatum_core::diplomacy::ProposalId(1),
             kind: TreatyKind::Peace,
             from,

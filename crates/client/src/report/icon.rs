@@ -109,7 +109,10 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         | E::CallToArms { .. }
         | E::CallAnswered { .. }
         | E::CallLapsed { .. } => "unit-spearman",
-        E::PeaceEstablished { .. } | E::TreatyActivated { .. } => "treaty-peace",
+        E::PeaceEstablished { .. }
+        | E::TreatyActivated { .. }
+        | E::WarSettled { .. }
+        | E::WarWearied { .. } => "treaty-peace",
         E::TreatyEnded { .. }
         | E::TreatyBreached { .. }
         | E::AllianceBetrayed { .. }

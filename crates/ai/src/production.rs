@@ -1425,7 +1425,7 @@ impl Planner<'_> {
         }
         for (ci, c) in cities {
             let d = c.detail.as_ref().expect("own city detail");
-            if self.view().rule_experiments.provinces
+            if self.view().rule_experiments.outposts()
                 && d.disposition != legatum_core::CityDisposition::Annexed
             {
                 continue;
@@ -2709,7 +2709,7 @@ impl Planner<'_> {
         let mut active_raze_cities = Vec::new();
         for (i, city) in self.ctx.own_cities.iter().enumerate() {
             let Some(detail) = &city.detail else { continue };
-            if self.view().rule_experiments.provinces
+            if self.view().rule_experiments.outposts()
                 && detail.disposition != legatum_core::CityDisposition::Annexed
             {
                 continue;
@@ -2738,7 +2738,7 @@ impl Planner<'_> {
                 && !city.original_capital
                 && self.held_points(city) == 0
                 && !data::has_building(&detail.buildings, BuildingKind::Forge)
-                && self.ctx.own_cities.len() as i32 > data::GERMANY_GOAL_CITIES
+                && self.titled_cities().count() as i32 > data::GERMANY_GOAL_CITIES
                 && self.factories_missing() == 1
                 && self.view().standings.iter().any(|s| {
                     let short = s.target.saturating_sub(s.vp);

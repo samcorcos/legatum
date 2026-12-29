@@ -787,6 +787,10 @@ pub fn describe(state: &GameState, order: &Order) -> (String, String) {
             "Diplomacy".into(),
             format!("propose {kind:?} to {}", team(to)),
         ),
+        Order::ProposeSettlement { to, cities } => (
+            "Diplomacy".into(),
+            format!("offer to settle {} cities with {}", cities.len(), team(to)),
+        ),
         Order::RespondToProposal {
             proposal, accept, ..
         } => {

@@ -32,6 +32,7 @@ pub mod improvements;
 pub mod industry;
 pub mod kind_set;
 pub mod landmarks;
+pub mod limited_wars;
 pub mod los;
 pub mod mapgen;
 pub mod missions;
@@ -197,7 +198,8 @@ pub mod rules;
 /// 192: Industry (#3954) reveals Coal at Machinery. Gunpowder unlocks Munitions Works, each supplying up to two gunpowder infantry or artillery units at one Niter and one Coal apiece.
 /// 193: Industry bombers require Munitions alongside Machines (#3954).
 /// 194: Industry Chip Fabs supply advanced units in pairs. Nuclear Fission waives the Fab's extra Oil (#3954).
-pub const RULES_VERSION: u32 = 194;
+/// 195: Limited wars (Beta, #4041, `RuleExperiments::limited_wars`, off by default): a captured city is occupied until a Peace settles who owns it (`Order::ProposeSettlement`, `PeaceProposal::settlement`, `Event::WarSettled`), War weariness costs Gold and ends long Wars (`Event::WarWearied`), and recent conquests make a team the coalition pact's target. Save shape gains `DiplomacyState::limited`, omitted when empty; games without the beta play as in 194.
+pub const RULES_VERSION: u32 = 195;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
@@ -242,6 +244,8 @@ mod eras_tests;
 mod faction_rules_tests;
 #[cfg(test)]
 mod keshig_tests;
+#[cfg(test)]
+mod limited_wars_tests;
 #[cfg(test)]
 mod modern_era_tests;
 #[cfg(test)]

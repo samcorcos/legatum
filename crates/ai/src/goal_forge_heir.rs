@@ -24,19 +24,17 @@ impl Planner<'_> {
     }
 
     pub(crate) fn factories_missing(&self) -> usize {
-        self.ctx
-            .own_cities
-            .iter()
+        self.titled_cities()
             .filter(|c| !self.city_has_factory(c))
             .count()
     }
 
     fn foundries_held_or_bought(&self) -> i32 {
-        self.ctx.own_cities.len() as i32 - self.factories_missing() as i32
+        self.titled_cities().count() as i32 - self.factories_missing() as i32
     }
 
     fn foundry_goal_target(&self) -> i32 {
-        (self.ctx.own_cities.len() as i32).max(data::GERMANY_GOAL_CITIES)
+        (self.titled_cities().count() as i32).max(data::GERMANY_GOAL_CITIES)
     }
 
     fn foundries_to_goal(&self) -> i32 {
@@ -60,7 +58,7 @@ impl Planner<'_> {
 
     /// Goal value of expansion before the minimum Foundry cities, as a negative cost.
     pub(crate) fn factory_goal_expansion_cost(&self) -> i32 {
-        if !self.forge_open() || self.ctx.own_cities.len() as i32 >= data::GERMANY_GOAL_CITIES {
+        if !self.forge_open() || self.titled_cities().count() as i32 >= data::GERMANY_GOAL_CITIES {
             return 0;
         }
         -LAST_FACTORY_VALUE_PER_VP
@@ -130,7 +128,7 @@ impl Planner<'_> {
         self.faction == Faction::Germany
             && self.germany_goal_on()
             && building == BuildingKind::Forge
-            && self.ctx.own_cities.len() as i32 >= data::GERMANY_GOAL_CITIES
+            && self.titled_cities().count() as i32 >= data::GERMANY_GOAL_CITIES
             && self.foundries_held_or_bought() == self.foundry_goal_target() - 1
             && self
                 .ctx

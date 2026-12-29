@@ -941,6 +941,18 @@ fn capital_lines(view: &PlayerView, city: &CityView) -> Option<(String, String)>
         p.capitals_taken.iter().any(|(id, _)| *id == city.id)
     };
     let pair = |a: &str, b: String| Some((a.to_string(), b));
+    // Limited wars: nobody scores an occupied city until Peace gives it an owner.
+    if city.occupied_from.is_some() {
+        let whose = if founder == view.me {
+            "Your".to_string()
+        } else {
+            cap(&possessive_of(&self::empire(view, founder)))
+        };
+        return pair(
+            "Original capital: occupied until Peace",
+            format!("{whose} original capital. A captor that keeps it at Peace scores 1 VP."),
+        );
+    }
     if founder == view.me {
         return pair(
             "Your original capital: a rival scores 1 VP holding it",
@@ -1237,7 +1249,10 @@ fn first_tap(
 
 /// What a Celtic capture does to the city: whether it burns, and the line (TS `celticCapture`).
 fn celtic_capture(view: &PlayerView, city: &CityView) -> Option<(bool, String)> {
-    if my_faction(view) != Some(Faction::Celts) || city.founder == Some(view.me) {
+    if my_faction(view) != Some(Faction::Celts)
+        || city.founder == Some(view.me)
+        || legatum_core::forecast::returns_home(view, city)
+    {
         return None;
     }
     Some(if city.original_capital {

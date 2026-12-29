@@ -1211,6 +1211,14 @@ impl Brain for SearchBrain {
         )
     }
 
+    fn would_settle(
+        &self,
+        view: &PlayerView,
+        offer: &legatum_core::diplomacy::PeaceProposal,
+    ) -> Option<bool> {
+        self.inner.would_settle(view, offer)
+    }
+
     /// Quote a deal including Food per turn, signed like Gold per turn.
     #[allow(clippy::too_many_arguments)]
     fn suggest_deal_gold_with_food(

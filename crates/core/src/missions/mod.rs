@@ -429,7 +429,8 @@ pub fn home_among(cities: impl Iterator<Item = HomeCandidate>) -> Option<CityId>
 
 /// `home_among` `p`'s cities.
 pub fn home(state: &GameState, p: PlayerId) -> Option<&City> {
-    home_among(state.cities_of(p).map(|c| HomeCandidate {
+    let own = crate::limited_wars::owned_cities(state, p);
+    home_among(own.map(|c| HomeCandidate {
         city: c.id,
         is_capital: c.is_capital,
         first_capital: c.original_capital && c.founder == p,
@@ -443,7 +444,7 @@ pub fn home_in_view(view: &crate::view::PlayerView) -> Option<CityId> {
     home_among(
         view.cities
             .iter()
-            .filter(|c| c.owner == view.me)
+            .filter(|c| c.owner == view.me && c.occupied_from.is_none())
             .map(|c| HomeCandidate {
                 city: c.id,
                 is_capital: c.is_capital,
@@ -538,6 +539,9 @@ pub fn city_blocker(state: &GameState, p: PlayerId, slot: Slot, city: CityId) ->
     let Some(c) = state.cities.get(&city).filter(|c| c.owner == p) else {
         return Some("No such city of yours".into());
     };
+    if crate::limited_wars::is_occupied(state, c) {
+        return Some(crate::limited_wars::occupied_refusal(&c.name));
+    }
     if record(state, p, slot).is_some_and(|r| r.scoring && !(r.active && r.city == city)) {
         return Some("Already done".into());
     }
@@ -747,7 +751,11 @@ fn progress(
 ) -> DeedProgress {
     let of = DeedProgress::of;
     let counted = r.counts.get(index).copied().unwrap_or(0) as i32;
-    let Some(c) = state.cities.get(&r.city).filter(|c| c.owner == p) else {
+    let Some(c) = state
+        .cities
+        .get(&r.city)
+        .filter(|c| crate::limited_wars::owns(state, p, c))
+    else {
         return of(0, 1);
     };
     match deed {
@@ -794,8 +802,7 @@ fn progress(
             of(counted, n as i32)
         }
         Deed::Link(n) => of(
-            state
-                .cities_of(p)
+            crate::limited_wars::owned_cities(state, p)
                 .filter(|o| o.id != c.id && joined(state, p, c.pos, o.pos, sight))
                 .count() as i32,
             n,
@@ -1063,15 +1070,20 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
             };
             // The city it was first done in is back, so there is no need to do it again.
             let home = r.done_in.as_ref().map(|(city, _)| *city);
-            if r.active && home.is_some_and(|h| state.cities.get(&h).is_some_and(|c| c.owner == p))
-            {
+            let owns = |city: &CityId| {
+                (state.cities.get(city)).is_some_and(|c| crate::limited_wars::owns(state, p, c))
+            };
+            if r.active && home.as_ref().is_some_and(owns) {
                 let freed = auto::project_city(state, p, slot);
                 stop(state, p, slot);
                 auto::release(state, freed, None, &mut started);
             }
             let mut r = record(state, p, slot).expect("still there").clone();
             let freed = auto::project_city(state, p, slot);
-            let owned = state.cities.get(&r.city).is_some_and(|c| c.owner == p);
+            let owned = state
+                .cities
+                .get(&r.city)
+                .is_some_and(|c| crate::limited_wars::owns(state, p, c));
             if r.active {
                 if !owned {
                     news.push(Event::MissionLost {

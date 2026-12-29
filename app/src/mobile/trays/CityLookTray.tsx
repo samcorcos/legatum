@@ -29,6 +29,7 @@ import './city.css';
 
 /** An original capital's scoring rule in a few words; the full sentence (capitalLine) is a tap away. */
 function capitalShort(mark: CapitalMark, watching: boolean): string {
+  if (mark.occupied) return 'Original capital: occupied until Peace';
   if (watching) return 'Original capital: 1 VP to a rival who holds it';
   if (mark.own) return 'Your original capital: a rival scores 1 VP holding it';
   if (mark.teammate) return "Your teammate's original capital";

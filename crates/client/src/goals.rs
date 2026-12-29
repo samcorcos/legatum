@@ -390,13 +390,19 @@ pub fn goal_row(view: &PlayerView, orders: &[Order]) -> Option<GoalRow> {
         && tomb.is_some_and(|t| t.tomb.is_some())
         && let Some(standing) = view.royal_tombs.iter().find(|g| g.of == view.me)
     {
-        let held = standing.holder == view.me;
+        let mine = standing.holder == view.me;
+        // A tomb in a city the army only occupies (Limited wars) waits for a Peace.
+        let occupied = mine
+            && (view.cities.iter()).any(|c| c.id == standing.city && c.occupied_from.is_some());
+        let held = mine && !occupied;
         return Some(GoalRow::Standing {
             goal_name: words.name.into(),
             held,
             at: standing.at,
             line: if held {
                 format!("It stands in {}", standing.name)
+            } else if occupied {
+                format!("{} is occupied: keep it in a Peace first.", standing.name)
             } else {
                 let holder = empire_if_met(view, standing.holder);
                 format!(
@@ -527,7 +533,11 @@ pub fn goal_plate(
     let a = &view.actions;
     let when = "It happens when the turn ends. You can cancel it until then.".to_string();
     let own_cities = || {
-        let mut c: Vec<_> = view.cities.iter().filter(|c| c.owner == view.me).collect();
+        let mut c: Vec<_> = view
+            .cities
+            .iter()
+            .filter(|c| c.owner == view.me && c.occupied_from.is_none())
+            .collect();
         c.sort_by_key(|c| c.id);
         c
     };

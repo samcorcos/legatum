@@ -37,6 +37,7 @@ export function diplomaticTeams(event: Event): TeamId[] {
   if ('call' in event) return [event.call.ally, event.call.team];
   switch (event.type) {
     case 'TreatyEnded':
+    case 'WarWearied':
     case 'BordersOpened':
     case 'BordersClosed': return [event.a, event.b];
     case 'TreatyBreached': return [event.by, event.with];
@@ -138,7 +139,7 @@ export function diplomacySlot(view: PlayerView, order: Order): TeamId | `call:${
 export function otherTeam(view: PlayerView, order: Order): TeamId | null {
   if (order.type === 'BreakTreaty') return order.with;
   if (order.type === 'DeclareWar') return order.against;
-  if (order.type === 'ProposeTreaty') return order.to;
+  if (order.type === 'ProposeTreaty' || order.type === 'ProposeSettlement') return order.to;
   if (order.type === 'RespondToProposal' || order.type === 'WithdrawProposal') {
     const call = answeredCall(view, order);
     if (call) return call.ally;
@@ -193,9 +194,9 @@ export function offerSettledBy(view: PlayerView, queued: { order: Order }[], p: 
 }
 
 /** Your queued counter-offer to incoming offer `p`: an offer to its sender, which replaces theirs. */
-export function counterTo(view: PlayerView, queued: { order: Order }[], p: { id: number; kind?: TreatyKind | null; from: TeamId; to: TeamId }): Extract<Order, { type: 'ProposeTreaty' }> | undefined {
+export function counterTo(view: PlayerView, queued: { order: Order }[], p: { id: number; kind?: TreatyKind | null; from: TeamId; to: TeamId }): Extract<Order, { type: 'ProposeTreaty' | 'ProposeSettlement' }> | undefined {
   const other = proposalCounterparty(view, p, view.team);
-  return queued.map((q) => q.order).find((o): o is Extract<Order, { type: 'ProposeTreaty' }> => o.type === 'ProposeTreaty' && o.to === other);
+  return queued.map((q) => q.order).find((o): o is Extract<Order, { type: 'ProposeTreaty' | 'ProposeSettlement' }> => (o.type === 'ProposeTreaty' || o.type === 'ProposeSettlement') && o.to === other);
 }
 
 /** The queued war or exit toward its sender that ends incoming offer `p`, whatever the reply. */
@@ -311,6 +312,9 @@ export function sameDiplomaticAction(a: Order,b: Order): boolean {
   if(a.type==='RespondToProposal'&&b.type==='RespondToProposal')return a.proposal===b.proposal&&a.accept===b.accept;
   // One offer per pair: the same treaty offered with other Gold is the same action (deals).
   if(a.type==='ProposeTreaty'&&b.type==='ProposeTreaty')return a.to===b.to&&a.kind===b.kind;
+  // Limited wars: a Peace naming cities is still the pair's one Peace offer.
+  if(a.type==='ProposeSettlement'&&(b.type==='ProposeSettlement'||(b.type==='ProposeTreaty'&&b.kind==='Peace')))return a.to===b.to;
+  if(b.type==='ProposeSettlement'&&a.type==='ProposeTreaty'&&a.kind==='Peace')return a.to===b.to;
   return JSON.stringify(a)===JSON.stringify(b);
 }
 

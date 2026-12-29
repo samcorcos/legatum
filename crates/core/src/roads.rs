@@ -1559,6 +1559,7 @@ mod tests {
         }
         let (turn, d) = (s.turn, s.diplomacy.as_mut().unwrap());
         d.proposals.push(PeaceProposal {
+            settlement: None,
             explanation: None,
             id: ProposalId(900),
             kind: TreatyKind::Trade,

@@ -5,6 +5,7 @@ import { isGreatWork, sameItem } from '../data';
 import type { CityId, CityView, DeedProgress, MissionCity, MissionStatus, MissionView, Order, PlayerId, PlayerView, ProductionItem } from '../types';
 import { productionQueue } from '../orders';
 import { HOLD_TURNS } from '../victoryHold';
+import { isOccupied } from '../limitedWars';
 import { CHAPTERS, ROUTES, missionText, type MissionText, type MissionTreeText } from './catalog';
 
 /** The first chapter whose missions score only while their city is held (the tree's `held`, for the map, which draws before the words load). */
@@ -109,10 +110,12 @@ export function missionNode(view: PlayerView, player: PlayerId, text: MissionTex
   const found = viewOf(view, player, text), order = player === view.me ? missionOrder(orders, text) : undefined;
   const v = found && order ? laid(view, found, order) : found;
   const d = player === view.me && v?.status === 'active' && text.treasury !== undefined ? v.deeds?.[text.treasury] : undefined, gold = view.economy.gold;
-  const at = text.great_deed, lost = at !== undefined && v?.status === 'active' && v.deeds?.[at]?.done === false ? view.royal_tombs?.find((t) => t.of === player && t.holder !== player) : undefined;
+  const at = text.great_deed, tomb = at !== undefined && v?.status === 'active' && v.deeds?.[at]?.done === false ? view.royal_tombs?.find((t) => t.of === player) : undefined;
+  const occupied = tomb?.holder === player && view.cities.some((c) => c.id === tomb.city && isOccupied(c));
+  const lost = tomb && (occupied || tomb.holder !== player) ? tomb : undefined;
   const muster = v?.muster;
   const say = (words: readonly string[]) => lost || muster ? words.map((w, i) => {
-    if (lost && i === at) return `Retake ${lost.name} and its Royal Tomb`;
+    if (lost && i === at) return occupied ? `Keep ${lost.name} in a Peace for its Royal Tomb` : `Retake ${lost.name} and its Royal Tomb`;
     if (muster && i === muster[0] && !v?.deeds?.[i]?.done) return `${w} (${muster[1]})`;
     return w;
   }) : words;

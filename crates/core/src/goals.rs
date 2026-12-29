@@ -213,7 +213,24 @@ pub fn standing_city(state: &GameState, p: PlayerId) -> Option<&crate::state::Ci
         GoalRule::Tomb => tomb_city(state, p),
         _ => None,
     }
-    .filter(|c| c.owner == p)
+    .filter(|c| crate::limited_wars::owns(state, p, c))
+}
+
+/// The city `p` only occupies (Limited wars) that holds its Diwan, Station, Colonia or tomb: the
+/// deed is not its own again before a Peace gives it the city.
+fn occupied_site(state: &GameState, p: PlayerId) -> Option<&crate::state::City> {
+    let hall = || {
+        crate::landmarks::site(state, p, BuildingKind::YamRelayStation)
+            .and_then(|(at, _)| state.map.get(at)?.city)
+    };
+    let id = match rule(state, p) {
+        GoalRule::Hall => hall().or(state.player(p).hall_city),
+        GoalRule::Diwan => state.player(p).diwan_city,
+        GoalRule::Colonia => state.player(p).colonia_city,
+        GoalRule::Tomb => state.player(p).tomb_city,
+        _ => None,
+    };
+    (state.cities.get(&id?)).filter(|c| c.owner == p && crate::limited_wars::is_occupied(state, c))
 }
 
 /// Whether the goal's condition holds, also while the goal is switched off.
@@ -224,19 +241,21 @@ pub fn met(state: &GameState, p: PlayerId) -> bool {
         GoalRule::Hoard => player.gold >= rule_target(GoalRule::Hoard),
         // Actions: the action itself sets `faction_goal_done`.
         GoalRule::Broadcast | GoalRule::Retire => player.faction_goal_done,
-        GoalRule::Diwan => diwan_holder(state, p) == Some(p),
+        GoalRule::Diwan => diwan_holder(state, p) == Some(p) && occupied_site(state, p).is_none(),
         GoalRule::Walls => constantinople_walls_city(state, p).is_some(),
         GoalRule::Factories => {
-            let cities = state.cities_of(p).count() as i32;
+            let cities = crate::limited_wars::owned_cities(state, p).count() as i32;
             cities >= data::GERMANY_GOAL_CITIES && factory_cities(state, p) == cities
         }
         GoalRule::Wild => {
             let (with_camp, owned) = wild_camp_cities(state, p);
             owned >= 1 && with_camp == owned
         }
-        GoalRule::Hall => hall_holder(state, p) == Some(p),
-        GoalRule::Colonia => colonia_holder(state, p) == Some(p),
-        GoalRule::Tomb => tomb_holder(state, p) == Some(p),
+        GoalRule::Hall => hall_holder(state, p) == Some(p) && occupied_site(state, p).is_none(),
+        GoalRule::Colonia => {
+            colonia_holder(state, p) == Some(p) && occupied_site(state, p).is_none()
+        }
+        GoalRule::Tomb => tomb_holder(state, p) == Some(p) && occupied_site(state, p).is_none(),
         GoalRule::ImperialGranaries => {
             inca_net_food(state, p) >= rule_target(GoalRule::ImperialGranaries)
         }
@@ -246,8 +265,7 @@ pub fn met(state: &GameState, p: PlayerId) -> bool {
 /// Inca, The Imperial Granaries: total net Food surplus per turn across all owned cities
 /// (after population upkeep and Mit'a army Food upkeep).
 pub fn inca_net_food(state: &GameState, p: PlayerId) -> i32 {
-    state
-        .cities_of(p)
+    crate::limited_wars::owned_cities(state, p)
         .filter(|c| c.resistance == 0 && !crate::provinces::is_unannexed_outpost(state, c))
         .map(|c| crate::economy::city_totals(state, c).food - data::FOOD_PER_POP * c.population)
         .sum()
@@ -263,7 +281,7 @@ pub fn wild_camp_cities(state: &GameState, p: PlayerId) -> (i32, i32) {
         .collect();
     let mut with_camp = 0;
     let mut owned = 0;
-    for c in state.cities_of(p) {
+    for c in crate::limited_wars::owned_cities(state, p) {
         owned += 1;
         if camps
             .iter()
@@ -277,8 +295,7 @@ pub fn wild_camp_cities(state: &GameState, p: PlayerId) -> (i32, i32) {
 
 /// Cities of `p` with a Ruhr Foundry standing, including cities in resistance.
 pub fn factory_cities(state: &GameState, p: PlayerId) -> i32 {
-    state
-        .cities_of(p)
+    crate::limited_wars::owned_cities(state, p)
         .filter(|c| data::has_building(&c.buildings, BuildingKind::Forge))
         .count() as i32
 }
@@ -287,8 +304,7 @@ pub fn factory_cities(state: &GameState, p: PlayerId) -> i32 {
 /// standing: the goal's condition. A capture destroys them (`rules::battle::capture_one`), so no
 /// other empire ever holds them.
 pub fn constantinople_walls_city(state: &GameState, p: PlayerId) -> Option<&crate::state::City> {
-    state
-        .cities_of(p)
+    crate::limited_wars::owned_cities(state, p)
         .find(|c| c.has_constantinople_walls() && crate::economy::is_own_original_capital(c))
 }
 
@@ -451,7 +467,7 @@ pub fn tomb_working(state: &GameState, p: PlayerId) -> bool {
 /// Where `p`'s tomb would stand if the work finished now: its capital, else its largest city
 /// (lowest id on a tie).
 pub fn tomb_site(state: &GameState, p: PlayerId) -> Option<CityId> {
-    let own = || state.cities.values().filter(|c| c.owner == p);
+    let own = || crate::limited_wars::owned_cities(state, p);
     own()
         .find(|c| c.is_capital)
         .or_else(|| own().max_by_key(|c| (c.population, std::cmp::Reverse(c.id))))
@@ -613,8 +629,17 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
     if player.faction_goal_done && !live && kind != GoalKind::Held {
         return None;
     }
+    let occupied = occupied_site(state, p);
     let (value, target, label) = match rule {
         GoalRule::None => unreachable!("no goal has no view"),
+        _ if let Some(c) = occupied => {
+            let turns = if rule == GoalRule::Tomb {
+                TOMB_TURNS as i32
+            } else {
+                1
+            };
+            (0, turns, crate::limited_wars::occupied_refusal(&c.name))
+        }
         GoalRule::Hoard => {
             let target = rule_target(GoalRule::Hoard);
             (
@@ -648,7 +673,7 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
         }
         GoalRule::Factories => {
             let factories = factory_cities(state, p);
-            let cities = state.cities_of(p).count() as i32;
+            let cities = crate::limited_wars::owned_cities(state, p).count() as i32;
             let target = cities.max(data::GERMANY_GOAL_CITIES);
             (
                 factories,

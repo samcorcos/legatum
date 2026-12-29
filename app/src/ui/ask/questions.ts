@@ -12,6 +12,7 @@ import { distance } from '../../hex';
 import { tombOnAfterOrders } from '../../goalCities';
 import { missionsOpen, savingWarning } from '../../missions/model';
 import { counted } from '../../plural';
+import { isOccupied } from '../../limitedWars';
 import { isProvinceManagedMember } from '../../provinces';
 import { fixClause, suppliesAny } from '../../resources';
 import { isScoreGame, scoreTurnLimit, thousands } from '../../score';
@@ -176,7 +177,8 @@ function siege(c: AskContext): Answer {
 function capture({ view: v }: AskContext): Answer {
   const text = ['Attack until its health is 0, then move a melee or horse unit in. Archers and other ranged units can’t take a city. If it has Walls, they take the hits first.'];
   text.push(factionOf(v) === 'Celts' ? 'You burn captured cities, except original capitals and cities you founded.'
-    : 'A captured city loses half its people. One you founded keeps them all. It makes nothing for 6 turns.');
+    : v.diplomacy.limited ? 'A captured city loses half its people. You occupy it until Peace settles who owns it, and it makes nothing until then.'
+      : 'A captured city loses half its people. One you founded keeps them all. It makes nothing for 6 turns.');
   const foes = v.cities.filter((c) => c.owner !== v.me && c.visible && atWar(v, c.owner)).sort((x, y) => x.hp - y.hp || x.id - y.id);
   if (foes[0]) text.push(`You are at War with the owner of ${foes[0].name}. It has ${foes[0].hp} health${foes[0].walls ? ' and Walls' : ' and no Walls'}.`);
   return { text, show: foes[0] && openCity(foes[0]), next: ['siege', 'war', 'heal'] };
@@ -203,7 +205,7 @@ function food({ view: v, orders, city }: AskContext): Answer {
     const { surplus, growth, taken, razing } = plannedGrowth(v, city, orders);
     const turns = growth?.state === 'growing' ? growth.turns : null, grows = turns ? ` It grows in ${counted(turns, 'turn')}.` : '';
     const tomb = tombOnAfterOrders(v, orders);
-    text.push(v.rule_experiments?.provinces && isUnannexedOutpost(city) ? `${city.name} is an outpost. It doesn’t grow until you annex it.`
+    text.push(isOccupied(city) ? `${city.name} is occupied. It doesn’t grow until Peace settles who owns it.` : v.rule_experiments?.provinces && isUnannexedOutpost(city) ? `${city.name} is an outpost. It doesn’t grow until you annex it.`
       : growth?.state === 'resisting' ? `${city.name} doesn’t grow until its resistance ends.`
       : razing ? `${city.name} doesn’t grow while you raze it.`
       : surplus < 0 ? `${city.name} needs ${-surplus} more Food per turn to feed its people.${growth?.state === 'starving' ? ' It will lose population.' : ''}`
@@ -319,7 +321,7 @@ function defend(c: AskContext): Answer {
   const name = itemName(wallsItem, faction);
   const text = [`Build ${name} and keep a unit inside. A city with ${name} shoots at enemies in range. One without can’t.`];
   if (!v.research.known.includes('Masonry')) return { text: [...text, `Research ${techName('Masonry', isIndustryMode(v))} first to build ${name}.`], show: tech('Masonry'), next };
-  const open = ownCities(v).filter((x) => !x.walls && !onTheWay(c, x, wallsItem));
+  const open = ownCities(v).filter((x) => !x.walls && !isOccupied(x) && !onTheWay(c, x, wallsItem));
   const can = open.find((x) => !x.detail!.walls_blocked && startable(c, x).some((o) => sameItem(o.item, wallsItem)));
   text.push(open.length ? `${counted(open.length, 'city', 'cities')} of yours ${open.length === 1 ? 'has' : 'have'} none: ${list(open.length > 4 ? [...open.slice(0, 3).map((c) => c.name), `${open.length - 3} more`] : open.map((c) => c.name))}.`
     : `All your cities have ${name}, or have them on the way.`);

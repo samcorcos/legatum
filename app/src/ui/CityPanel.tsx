@@ -68,6 +68,7 @@ import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { useCoarsePointer } from './useCoarsePointer';
 import { ammoniaPlant, cityCorridors, cityHasWorkingFactory, cityHasWorkingForge, corridorCityName, formatSupplyNeeds, isIndustryMode, unitIndustrySupplyKinds } from '../industry';
 import { CityDispositionSection, CityProvinceSection } from './CityProvinces';
+import { isOccupied } from '../limitedWars';
 import { foodEaten, isProvinceManagedMember } from '../provinces';
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
@@ -1168,7 +1169,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       {autoSelect}
     </div>}
   </div>;
-  const unannexedOutpost = Boolean(view.rule_experiments?.provinces && city.owner === view.me && d.disposition && d.disposition !== 'Annexed');
+  const unannexedOutpost = Boolean((view.rule_experiments?.provinces || isOccupied(city)) && city.owner === view.me && d.disposition && d.disposition !== 'Annexed');
   const provinceManaged = isProvinceManagedMember(view, city, orders);
   const provinceProps = { view, city, orders, faction: owner?.faction, noGold, producing, razeTurns, observerActive };
   const tombFinishes = tombStopped && !!producing && buildTurns === 1;

@@ -9,7 +9,7 @@ import { celebrationFrame, type MapCelebration } from '../celebrate/mapEffect';
 import { noteMapDraw } from '../frameTelemetry';
 import { noteGameMapDrawn } from '../perfTelemetry';
 import type { CityPlan } from './orderMarks';
-import type { BuildingKind, CityBuildFocus, CityView, Faction, Hex, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
+import type { BuildingKind, CityBuildFocus, CityView, Faction, Hex, PlayerId, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
 import { growthProgress, productionProgress, type GrowthProgress } from '../cityProgress';
 import type { GoalPreview } from '../goalActions';
 import { isWaterTerrain, itemIcon, itemName, sameItem, unitClass } from '../data';
@@ -83,6 +83,7 @@ import { isOut, middleOf, seenIn, type AirLook } from './airFlights';
 import { standardBox, traceStandard } from './unitStandard';
 import { bySeal, badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceHeight, pieceRank, pieceRect, pieceSpot, restingBadges, shotStart, townBox, townCore, townPlate, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
 import { townLook, type TownLook } from './cityOrigin';
+import { occupiedLand } from './occupied';
 import { unworkedClaimIndexes } from './unworkedClaims';
 import { cityRing, clearOfTown, TOWN_GAP, wallTierOf } from './cityArt';
 
@@ -552,6 +553,8 @@ interface ViewRenderCache {
   ruinTiles: { index: number; visible: boolean; x: number; y: number }[];
   wonderUnits: UnitView[];
   unworkedClaims: Set<number>;
+  /** Limited wars: land held by an army that doesn't own it. */
+  occupied: { legal: PlayerId; tiles: Set<number> }[];
   byTile: Map<string, TileUnitStack>;
   unitsByRow: UnitView[];
   unitsAtTile: Map<number, number>;
@@ -647,6 +650,7 @@ function viewCacheOf(view: PlayerView): ViewRenderCache {
     ruinTiles,
     wonderUnits,
     unworkedClaims: unworkedClaimIndexes(view, W, H),
+    occupied: occupiedLand(view, W, H),
     byTile,
     unitsByRow,
     unitsAtTile,
@@ -1910,6 +1914,38 @@ function drawLandMarks(ctx: CanvasRenderingContext2D, inp: RenderInput, z: numbe
   if (inp.air?.rings.length) {
     drawAirRings(ctx, inp.air, W, H, inp.seatColor, px);
     airLabels?.();
+  }
+
+  // Limited wars: occupied land keeps the occupier's tint, under bold stripes in the colour of the empire it belongs to.
+  for (const { legal, tiles } of vc.occupied) {
+    const theirs = mapPlayerColor(legal);
+    ctx.save();
+    ctx.beginPath();
+    for (const i of tiles) hexPath(ctx, centerX(i, W), centerY(i, W), HEX_SIZE);
+    ctx.clip();
+    ctx.strokeStyle = rgba(theirs, 0.55);
+    ctx.lineWidth = HEX_SIZE * 0.16;
+    ctx.beginPath();
+    // One set of lines for the whole map, so stripes run unbroken from tile to tile.
+    const step = HEX_SIZE * 0.5;
+    for (const i of tiles) {
+      const cx = centerX(i, W), cy = centerY(i, W), r = HEX_SIZE;
+      const from = Math.ceil((cx + cy - 2 * r) / step), to = Math.floor((cx + cy + 2 * r) / step);
+      for (let k = from; k <= to; k++) {
+        const sum = k * step;
+        ctx.moveTo(sum - (cy + r), cy + r);
+        ctx.lineTo(sum - (cy - r), cy - r);
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+    ctx.beginPath();
+    tracePolylines(ctx, boundary(tiles, (i) => tiles.has(i), W, H, HEX_SIZE * 0.95));
+    ctx.strokeStyle = rgba(theirs, 0.95);
+    ctx.lineWidth = 2 * px;
+    ctx.setLineDash([6 * px, 4 * px]);
+    ctx.stroke();
+    ctx.setLineDash([]);
   }
 
   // Population is territory: tiles an own city has claimed beyond its work radius are owned but

@@ -99,13 +99,21 @@ export interface CoalitionTarget extends RivalWin { lead: number }
 export function coalitionTarget(view: PlayerView): CoalitionTarget | null {
   const leader = raceLead(view);
   const near = nearestRival(view);
-  const rival = near ?? (leader && leader.lead >= COALITION_LEAD ? rivalWin(view, leader.team) : null);
+  // Limited wars: a conqueror unites its neighbours before a mere leader does, as in the core's `pact_target`.
+  const conqueror = view.diplomacy?.pact?.conquest != null ? view.diplomacy.pact.target : null;
+  const rival = near ?? (conqueror !== null ? rivalWin(view, conqueror) : leader && leader.lead >= COALITION_LEAD ? rivalWin(view, leader.team) : null);
   if (!rival || relationWith(view, rival.team)?.state === 'Alliance') return null;
   return { ...rival, lead: leader?.team === rival.team ? leader.lead : 0 };
 }
 
 /** "The Swiss lead the race by 3 VP." / "The Swiss are 2 VP from winning." (peoples are plural, as in the alarms' headlines). */
 export function coalitionLine(view: PlayerView, r: CoalitionTarget): string {
+  const conquest = pactAgainst(view, r.team)?.conquest;
+  if (r.left > NEAR_VP && conquest != null) {
+    const name = headNameIfMet(view, r.team).replace(/^(the|an) /, (m) => m[0]!.toUpperCase() + m.slice(1));
+    const memory = view.diplomacy.limited?.memory ?? 0;
+    return `${name} ${unmetTeam(view, r.team) ? 'has' : 'have'} ${conquest} conquests in ${memory} turns.`;
+  }
   if (r.left > NEAR_VP) {
     const name = unmetTeam(view, r.team) ? 'An unknown empire' : headNameIfMet(view, r.team).replace(/^the /, 'The ');
     return `${name} ${unmetTeam(view, r.team) ? 'leads' : 'lead'} the race by ${r.lead} VP.`;

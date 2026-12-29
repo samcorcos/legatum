@@ -11,6 +11,7 @@ import { proposalCounterparty, queueDiplomacy, treatyLabel, withLocalDiplomacy }
 import { callHeadline, callLines, callOutlook, goldTerm, goToNextAnswer, offerForecast, offerHeadline, respondToCall, respondToOffer, type ForYou } from '../diplomacyTerms';
 import { describeLocation, empireLocation, empireMembers, empireTitle } from '../empires';
 import { answerDecision } from '../notice';
+import { settlementFront } from '../limitedWars';
 import { peaceScope } from '../peaceScope';
 import { possessiveName, upperFirst, verbFor } from '../plural';
 import { withThe } from '../resources';
@@ -110,7 +111,13 @@ export function AnswerTable({ view, offer, asked, chain, close }: {
   const backAt = useRef(-Infinity);
   const back = () => { backAt.current = performance.now(); d.reset(); terms.clear(); setEditing(false); };
   const decideLater = () => { if (!tooSoon(offer.id) && performance.now() - backAt.current >= SWAP_GUARD_MS) close(); };
-  const counter = () => { if (!tooSoon(offer.id)) setEditing(true); };
+  // Limited wars: while a city is occupied, a counter-offer moves cities, on the peace table.
+  const settling = !!settlementFront(view, team, offer);
+  const counter = () => {
+    if (tooSoon(offer.id)) return;
+    if (settling) useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team, kind: 'Peace' } });
+    else setEditing(true);
+  };
   const takeIt = () => { d.takeIt(); terms.syncGold(); };
   useAnswerKeys(editing ? {} : { a: () => answer(accept), d: () => answer(decline), c: counter });
 

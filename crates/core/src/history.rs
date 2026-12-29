@@ -299,8 +299,7 @@ pub fn record(
         let p = s.players[i].id;
         // Turns recorded before this sample; a series shorter than this was added mid-game.
         let n = e.vp.len();
-        let (cities, population) = s
-            .cities_of(p)
+        let (cities, population) = crate::limited_wars::owned_cities(s, p)
             .fold((0u32, 0i32), |(n, pop), c| (n + 1, pop + c.population));
         e.vp.push(scoring::vp_total(s, p));
         e.cities.push(cities);

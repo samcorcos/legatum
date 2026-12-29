@@ -270,7 +270,7 @@ pub fn other_team(view: &PlayerView, order: &Order) -> Option<TeamId> {
     match order {
         Order::BreakTreaty { with, .. } => Some(*with),
         Order::DeclareWar { against, .. } => Some(*against),
-        Order::ProposeTreaty { to, .. } => Some(*to),
+        Order::ProposeTreaty { to, .. } | Order::ProposeSettlement { to, .. } => Some(*to),
         Order::RespondToProposal { proposal, .. } | Order::WithdrawProposal { proposal } => {
             if let Some(call) = view.diplomacy.calls.iter().find(|c| c.id == *proposal) {
                 return Some(call.ally);

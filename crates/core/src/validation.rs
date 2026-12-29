@@ -357,8 +357,17 @@ fn check_references(state: &GameState) -> Result<(), String> {
         }
     }
     if let Some(d) = &state.diplomacy {
-        if d.proposals.iter().any(|p| !player(p.proposer))
-            || d.replies.iter().any(|r| !player(r.proposal.proposer))
+        if d.proposals.iter().any(|p| {
+            !player(p.proposer)
+                || p.settlement.as_ref().is_some_and(|s| {
+                    s.claims
+                        .iter()
+                        .any(|c| !player(c.legal) || !player(c.holder))
+                        || s.cities
+                            .iter()
+                            .any(|id| !s.claims.iter().any(|c| c.city == *id))
+                })
+        }) || d.replies.iter().any(|r| !player(r.proposal.proposer))
             || d.superseded
                 .iter()
                 .any(|s| !player(s.player) || !player(s.winner))

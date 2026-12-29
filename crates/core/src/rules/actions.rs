@@ -91,7 +91,10 @@ pub fn retire_blocker(state: &GameState, p: PlayerId, unit: UnitId) -> Option<St
             goals::SPARTA_RETIRE_LEVEL
         ));
     }
-    let Some(city) = state.city_at(u.pos).filter(|c| c.owner == p) else {
+    let Some(city) = state
+        .city_at(u.pos)
+        .filter(|c| crate::limited_wars::owns(state, p, c))
+    else {
         return Some("A veteran retires in one of your cities with an Agoge".into());
     };
     if !data::has_building(&city.buildings, BuildingKind::Agoge) {
@@ -121,21 +124,22 @@ pub fn wild_blocker(state: &GameState, p: PlayerId) -> Option<String> {
             ));
         }
     }
-    if state.cities_of(p).next().is_none() {
+    if crate::limited_wars::owned_cities(state, p).next().is_none() {
         return Some("Raising warbands needs a city to raise its camps in".into());
     }
     if crate::rules::barbarians::rite_plan(state, p).is_empty() {
-        let camps = state
-            .cities_of(p)
+        let camps = crate::limited_wars::owned_cities(state, p)
             .filter(|c| crate::rules::barbarians::has_camp(state, c.id))
             .count();
-        return Some(if camps == state.cities_of(p).count() {
-            "Every city already has a wild camp".into()
-        } else if camps == 0 {
-            "No city has a free tile for a new wild camp".into()
-        } else {
-            "Your cities without a wild camp have no free tile for one".into()
-        });
+        return Some(
+            if camps == crate::limited_wars::owned_cities(state, p).count() {
+                "Every city already has a wild camp".into()
+            } else if camps == 0 {
+                "No city has a free tile for a new wild camp".into()
+            } else {
+                "Your cities without a wild camp have no free tile for one".into()
+            },
+        );
     }
     None
 }
@@ -591,8 +595,7 @@ pub fn view(state: &GameState, me: PlayerId) -> ActionsView {
             retired: player.veterans_retired,
             target: goals::SPARTA_RETIRE_COUNT as u8,
             level: goals::SPARTA_RETIRE_LEVEL,
-            shrines: state
-                .cities_of(me)
+            shrines: crate::limited_wars::owned_cities(state, me)
                 .filter(|c| data::has_building(&c.buildings, BuildingKind::Agoge))
                 .map(|c| c.id)
                 .collect(),

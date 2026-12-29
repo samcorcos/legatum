@@ -53,6 +53,8 @@ struct CityKey {
     freeze: Option<PlayerId>,
     /// Conquest disposition (`provinces::CityDisposition`): `Occupied`/`Pending` outposts yield 0.
     disposition: crate::provinces::CityDisposition,
+    /// Limited wars: held but not owned, so it pays nothing.
+    occupied: bool,
     /// The owner's decadence, the cut taken from every yield when enabled.
     decadence: i32,
     buildings: KindSet<BuildingKind>,
@@ -72,8 +74,8 @@ struct CityKey {
     /// Whether each `squatted` hex is held by Barbarians (vs a rival empire), matching
     /// `economy::yields_base`'s denial explanation note.
     squatted_barbarian: Vec<bool>,
-    /// The owner's cities (id, position, capital), in id order.
-    empire: Vec<(CityId, Hex, bool)>,
+    /// The owner's cities (`empire_key`), in id order.
+    empire: Vec<(CityId, Hex, bool, bool)>,
 }
 
 /// Terrain, resource and improvement of a tile a city's yields read: its centre and the tiles
@@ -130,6 +132,7 @@ impl CityKey {
             && self.resistance == city.resistance
             && self.freeze == crate::rules::occupation::city_freeze(state, city)
             && self.disposition == city.disposition
+            && self.occupied == crate::limited_wars::is_occupied(state, city)
             && self.decadence == crate::scoring::decadence_percent(state, owner.id)
             && self.buildings == city.buildings
             && self.idle
@@ -147,9 +150,11 @@ impl CityKey {
                 .iter()
                 .copied()
                 .eq(city_wonders_iter(state, city, wonders))
-            && self.empire.iter().copied().eq(state
-                .cities_of(city.owner)
-                .map(|c| (c.id, c.pos, c.is_capital)))
+            && self
+                .empire
+                .iter()
+                .copied()
+                .eq(state.cities_of(city.owner).map(|c| empire_key(state, c)))
             && {
                 let squatted = economy::denied_near_from(city, denials);
                 debug_assert_eq!(squatted, economy::denied_near(state, city));
@@ -181,6 +186,7 @@ impl CityKey {
             resistance: city.resistance,
             freeze: crate::rules::occupation::city_freeze(state, city),
             disposition: city.disposition,
+            occupied: crate::limited_wars::is_occupied(state, city),
             decadence: crate::scoring::decadence_percent(state, owner.id),
             buildings: city.buildings.clone(),
             idle: crate::resources::idle_tiers_in(state.setup.rule_experiments, owner, city),
@@ -198,10 +204,16 @@ impl CityKey {
             squatted_barbarian,
             empire: state
                 .cities_of(city.owner)
-                .map(|c| (c.id, c.pos, c.is_capital))
+                .map(|c| empire_key(state, c))
                 .collect(),
         }
     }
+}
+
+/// What another city of the empire changes here; one only occupied links no Indian network.
+fn empire_key(state: &GameState, c: &City) -> (CityId, Hex, bool, bool) {
+    let occupied = crate::limited_wars::is_occupied(state, c);
+    (c.id, c.pos, c.is_capital, occupied)
 }
 
 /// (population, resistance > 0, the build when it is an industry project).

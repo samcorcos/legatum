@@ -13,6 +13,7 @@ import { forecastModel, forecastStrip } from './forecastModel';
 import { distance, hexEq } from './hex';
 import { pluralPeople } from './plural';
 import { allianceCost, allyWarLabel, pactLaunchLine, pactLaunchTeams, pledgesWithWar, waiverNote } from './rivalWin';
+import { ownedCityCount } from './limitedWars';
 import { withThe } from './resources';
 import type { useGame } from './store';
 import { allianceTerms } from './treaties';
@@ -22,8 +23,10 @@ import type { DiplomaticAction, Order, PlayerView, TeamId } from './types';
 export function warFacts(view: PlayerView, team: TeamId): string[] {
   const relation = relationWith(view, team);
   const owns = (id: number, t: number) => view.players.find((p) => p.id === id)?.team === t;
-  const held = view.cities.filter((c) => c.visible && c.founder !== undefined && owns(c.owner, view.team) && owns(c.founder, team));
-  const lost = view.cities.filter((c) => c.visible && c.founder !== undefined && owns(c.owner, team) && owns(c.founder, view.team));
+  // Limited wars: an occupied city is still its owner's, and the peace table lists it.
+  const cities = view.cities.filter((c) => c.occupied_from == null);
+  const held = cities.filter((c) => c.visible && c.founder !== undefined && owns(c.owner, view.team) && owns(c.founder, team));
+  const lost = cities.filter((c) => c.visible && c.founder !== undefined && owns(c.owner, team) && owns(c.founder, view.team));
   const unmet = unmetTeam(view, team);
   const them = unmet ? 'An unknown empire' : empireTitle(view, team);
   const plural = !unmet && (empireMembers(view, team).length > 1 || pluralPeople(them));
@@ -92,7 +95,7 @@ export function warPlateTerms(view: PlayerView, team: TeamId, { attackText, alli
     ...warLines(action, view).map((line) => line.text),
     ...(action.cost > 0 ? [`Breaking the Alliance costs ${action.cost} Gold.`] : []),
     ...(action.cost === 0 ? [allies.length ? 'The war costs no Gold.' : 'Costs no Gold.'] : []),
-    ...(action.betrayal ? [`Betrayal: ${withThe(empireTitle(view, team))} will refuse an Alliance for ${allianceTerms(view.cities.filter((c) => c.owner === view.me).length).betrayalTurns} turns.`] : []),
+    ...(action.betrayal ? [`Betrayal: ${withThe(empireTitle(view, team))} will refuse an Alliance for ${allianceTerms(ownedCityCount(view)).betrayalTurns} turns.`] : []),
     ...(relationWith(view, team)?.state === 'Alliance' ? ['The Alliance ends: no more shared sight or open borders.'] : []),
   ] : [];
   const { offers, waiver } = ok ? allianceOfferLines(view, allies) : { offers: [], waiver: null };

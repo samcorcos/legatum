@@ -100,6 +100,9 @@ struct Cli {
     /// blueprint, opt-in city manual override, and Annex/Occupy/Raze conquest disposition.
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     provinces: bool,
+    /// Enable Limited wars (#4041): occupation until Peace, conquest backlash and war weariness.
+    #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
+    limited_wars: bool,
     /// Diplomatic deals (`GameSetup::deals`) are on by default, as in the app. This flag is kept for
     /// older commands and conflicts with `--proxy-start war`.
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
@@ -723,6 +726,9 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
     }
     if cli.provinces {
         rule_experiments.provinces = true;
+    }
+    if cli.limited_wars {
+        rule_experiments.limited_wars = true;
     }
     // The legacy all-war start has no diplomacy, so it runs without deals.
     let deals = cli.proxy_start != Some(proxy_benchmark::ProxyStart::War);

@@ -308,7 +308,7 @@ fn diplomatic_other_team(
     match order {
         Order::DeclareWar { against, .. } => Some(*against),
         Order::BreakTreaty { with, .. } => Some(*with),
-        Order::ProposeTreaty { to, .. } => Some(*to),
+        Order::ProposeTreaty { to, .. } | Order::ProposeSettlement { to, .. } => Some(*to),
         Order::RespondToProposal { proposal, .. } | Order::WithdrawProposal { proposal } => {
             let p = view
                 .diplomacy

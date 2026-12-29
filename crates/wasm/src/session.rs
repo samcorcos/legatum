@@ -296,6 +296,7 @@ fn stand_in_may_order(order: &Order) -> bool {
         Order::DeclareWar { .. }
             | Order::BreakTreaty { .. }
             | Order::ProposeTreaty { .. }
+            | Order::ProposeSettlement { .. }
             | Order::Coalition { .. }
             | Order::RespondToProposal { .. }
             | Order::WithdrawProposal { .. }

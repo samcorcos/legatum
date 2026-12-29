@@ -1639,7 +1639,7 @@ fn analyze_sites_with_travel(
                     );
                 }
                 if faction == Faction::India {
-                    let linked = own.iter().filter(|c| c.pos.distance(pos) <= INDIA_NETWORK_RADIUS).count() as i32;
+                    let linked = own.iter().filter(|c| c.occupied_from.is_none() && c.pos.distance(pos) <= INDIA_NETWORK_RADIUS).count() as i32;
                     if linked > 0 && !view.rule_experiments.rule_off(FactionRule::IndiaNetwork) {
                         let percent = linked * INDIA_NETWORK_PERCENT_PER_CITY;
                         let food = (potential_yields.food * percent + 50) / 100;

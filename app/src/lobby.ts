@@ -49,12 +49,16 @@ export interface Lobby {
   blitzApplied?: { mapSize: MapSizeId; empires: number };
   /** Provinces & Outposts (Beta) opt-in rule experiment (#3333). Standard games only. */
   provinces?: boolean;
+  /** Limited wars (Beta) opt-in rule experiment (#4041). Standard games only. */
+  limitedWars?: boolean;
   colonies?: boolean;
 }
 
 export const MIN_SEATS = 2;
 /** Plain-language summary of Provinces & Outposts (Beta), shared by desktop and phone lobbies. */
 export const PROVINCES_DESCRIPTION = 'Seats manage local builds via standing programmes; conquered cities choose Annex, Occupy, or Raze.';
+/** Plain-language summary of Limited wars (Beta), shared by desktop and phone lobbies. */
+export const LIMITED_WARS_DESCRIPTION = 'Captured cities stay occupied until Peace settles them. Heavy conquest unites neighbours, and long wars end by themselves.';
 /**
  * A level a seat can be recorded with. Players are offered Easy, Normal and Hard.
  */
@@ -252,7 +256,7 @@ export function setMapSize(l: Lobby, size: MapSizeId): Lobby {
 export function setBlitz(l: Lobby, on: boolean): Lobby {
   if (on === !!l.blitz) return l;
   const next = applyLobbyChange(l, { m: 'set_blitz', on });
-  return on ? { ...next, provinces: false, colonies: false } : { ...next, blitz: false };
+  return on ? { ...next, provinces: false, colonies: false, limitedWars: false } : { ...next, blitz: false };
 }
 
 export function setColonies(l: Lobby, on: boolean): Lobby {
@@ -270,6 +274,14 @@ export function setProvinces(l: Lobby, on: boolean): Lobby {
   if (want === !!l.provinces) return l;
   const next = applyLobbyChange(l, { m: 'set_provinces', on: want });
   return want ? next : { ...next, provinces: false };
+}
+
+/** Toggle Limited wars (Beta) (`crates/client/src/lobby.rs::set_limited_wars`). Standard games only. */
+export function setLimitedWars(l: Lobby, on: boolean): Lobby {
+  const want = on && !l.blitz;
+  if (want === !!l.limitedWars) return l;
+  const next = applyLobbyChange(l, { m: 'set_limited_wars', on: want });
+  return want ? next : { ...next, limitedWars: false };
 }
 
 function sizeFits(size: MapSizeId, players: number): boolean {

@@ -12,6 +12,7 @@ import { arrivalText } from './eraResearch';
 import { BreakdownTable, Tip, YieldSourceTable } from './index';
 import { YIELD_KEYS, YIELD_LABEL } from './bits';
 import { Amount, Amounts } from './Amounts';
+import { isOccupied } from '../limitedWars';
 import type { AmountUnit } from './amountParts';
 import { WhereToBuild } from './WhereToBuild';
 
@@ -64,7 +65,7 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
   const said = line?.kind === 'none' && (tomb || free.length === 0);
   // "Needs a Bank first" is not said twice (the Where to build line may give it as the reason), nor when every city has a Bank.
   const needs = unlock.predecessor ? `Needs ${withArticle(itemName({ kind: 'Building', building: unlock.predecessor }, faction))} first` : null;
-  const own = view.cities.filter((c) => c.owner === view.me && c.detail);
+  const own = view.cities.filter((c) => c.owner === view.me && c.detail && !isOccupied(c));
   const needsMet = !!unlock.predecessor && own.length > 0 && own.every((c) => hasBuilding(c.detail!.buildings, unlock.predecessor!));
   const showNeeds = !!needs && !needsMet && (!!unlock.locked_note || line?.reason !== needs);
   // "Compare all cities" above already gives each city's build turns or its reason, so under it the forecasts keep

@@ -13980,7 +13980,7 @@
   "romeBarbarianBonusPercent": 50,
   "russiaConscriptPenaltyPercent": 10,
   "russiaConscriptionCostPercent": 50,
-  "saveVersion": 194,
+  "saveVersion": 195,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
