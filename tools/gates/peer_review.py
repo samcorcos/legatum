@@ -60,7 +60,7 @@ OUTSIDE_FENCE = re.compile(
     r"|vite[^/]*\.ts|playwright[^/]*\.ts|wrangler\.toml|requirements[^/]*\.txt|pyproject\.toml)$"
     r"|(^|/)[^/]*([Rr]elay|[Ss]ocket|[Uu]pload|[Tt]elemetry)[^/]*$")
 DESIGN = "legatum-design-reviewer"
-OUTSIDE = frozenset()  # identity() result for an outside PR: no agent family authored it
+OUTSIDE = frozenset()  # identity() result for an outside PR; declared_families() still names its contributors
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -187,7 +187,10 @@ def parse_comment(comment):
 
 
 def identity(pr, repository):
-    """Return agent authors, OUTSIDE for an outside PR, or None when maintainer approval is required."""
+    """Return the contributors, OUTSIDE for an outside PR, or None when the attribution is missing or inconsistent.
+
+    An `author:human` label declares a person's work: the branch may then have any name, the other
+    author labels name every family that helped, and the maintainer confirms it with a human PASS."""
     if pr["base"]["repo"]["full_name"] != repository or pr["base"]["ref"] != "master":
         raise ValueError("Only pull requests targeting this repository's master are supported")
     if not SHA.fullmatch(pr["head"]["sha"]) or not SHA.fullmatch(pr["base"]["sha"]):
@@ -198,12 +201,23 @@ def identity(pr, repository):
     labels = {x["name"] for x in pr["labels"]}
     authors = {label.removeprefix("author:") for label in labels if label.startswith("author:")}
     prefix, separator, suffix = pr["head"]["ref"].partition("/")
-    if not authors or not authors <= FAMILIES or prefix not in authors or not separator or not suffix:
+    if not authors or not authors <= FAMILIES | {"human"}:
+        return None
+    if "human" not in authors and (prefix not in authors or not separator or not suffix):
         return None
     return authors
 
 
-def evaluate(comments, sha, authors, required):
+def declared_families(pr):
+    """Agent families a PR names in its author labels or branch prefix."""
+    names = {x["name"].removeprefix("author:") for x in pr["labels"] if x["name"].startswith("author:")}
+    return (names | {pr["head"]["ref"].partition("/")[0]}) & FAMILIES
+
+
+def evaluate(comments, sha, authors, required, needs_human=False):
+    """Every PR needs a peer PASS from an agent family outside `authors`, or from at least two
+    distinct agent families on the current head when every family contributed. `needs_human` adds
+    the maintainer's PASS to that; a human PASS never replaces it."""
     latest = {}
     for comment in comments:
         parsed = parse_comment(comment)
@@ -220,17 +234,20 @@ def evaluate(comments, sha, authors, required):
     failures = [f"{family}/{role}" for (family, role), (_, verdict) in latest.items() if verdict == "FAIL"]
     missing = [role for role in sorted(required) if not any(
         r == role and verdict == "PASS" for (_, r), (_, verdict) in latest.items())]
-    peer = any(role == "peer" and (family == "human" or (authors is not None and family not in authors))
-               and verdict == "PASS"
-               for (family, role), (_, verdict) in latest.items())
+    peers = {family for (family, role), (_, verdict) in latest.items() if role == "peer" and verdict == "PASS"}
+    eligible = FAMILIES - authors
     reasons = []
     if failures:
         reasons.append("Outstanding failures: " + ", ".join(sorted(failures)))
     if missing:
         reasons.append("Missing specialist verdicts: " + ", ".join(missing))
-    if not peer:
-        reasons.append("Missing explicit human peer approval" if authors is None
-                       else "Missing different-family peer or explicit human approval")
+    if not eligible:
+        if len(peers & FAMILIES) < 2:
+            reasons.append("All agent families contributed; missing peer PASS from at least two different families")
+    elif not peers & eligible:
+        reasons.append(f"Missing peer PASS from a family that did not contribute ({' or '.join(sorted(eligible))})")
+    if needs_human and "human" not in peers:
+        reasons.append("Missing human peer PASS from the maintainer")
     return reasons
 
 
@@ -491,10 +508,12 @@ def evaluate_pr(api, number, classify=required_roles, expected_sha=None, pr=None
         fenced = fence(pr, number) if authors is OUTSIDE else []
         if fenced and pr["user"]["login"] in DEPENDABOT_LOGINS and dependabot_ok(api, pr, number):
             fenced = []
-        if fenced:
-            authors = None
         comments = api.comments(number)
-        reasons = evaluate(comments, sha, authors, required)
+        reasons = evaluate(comments, sha, declared_families(pr), required,
+                           needs_human=bool(fenced) or "author:human" in labels)
+        if authors is None:
+            reasons.insert(0, "Unclear authorship: use a <family>/<task> branch with an author:<family> label per "
+                              "contributor, or add author:human for a person's work")
         if reasons and fenced:
             reasons.append("Outside PR changes maintainer-only paths: " + ", ".join(fenced[:20]))
     # Recheck even when waiting for reviews, so a concurrent close never stamps a failure.
