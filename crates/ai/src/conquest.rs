@@ -546,11 +546,12 @@ mod tests {
             .city(5, ME, off(3, 16), 3)
             .build();
         v.diplomacy.legacy = false;
+        let rival = v.team_of(ENEMY);
         v.diplomacy
             .relations
             .push(legatum_core::diplomacy::Relation {
                 a: v.team,
-                b: v.team_of(ENEMY),
+                b: rival,
                 state: legatum_core::diplomacy::RelationState::War,
                 effective_turn: 1,
                 guarantee_until: 0,
@@ -562,10 +563,9 @@ mod tests {
         let target = |v: &PlayerView| {
             let mut p = hard(v);
             p.decisions = crate::DecisionParams::builtin_for(Faction::Germany);
-            p.conquest_city()
+            p.conquest_city().map(|c| (c.id, c.owner))
         };
-        let first = target(&v).expect("a reachable rival city");
-        let player = v.city(first).unwrap().owner;
+        let (first, player) = target(&v).expect("a reachable rival city");
         for towns in 0..20 {
             v.byzantine_capitals = vec![legatum_core::buy_city::CapitalFallView {
                 player,
