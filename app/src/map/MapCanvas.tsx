@@ -1386,10 +1386,10 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         const r = e.getBoundingClientRect();
         return { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height, climb: e.matches('.m-turn, .m-notes > *') };
       });
-      // The table's plates step out from under what is really painted there: the sidebar's own box is mostly clear map.
+      // Measure the visible panels for map notices. The sidebar itself is mostly clear map.
       const faces = '.topbar, .report, .moment-lane, .advisor-card, .d-chrome, .minimap, .map-lenses, .leader-ribbon, .sidebar-scroll > *, .hud-bottom-right > *, .left-dock > *, .m-top, .m-shell .m-fl';
       panelFaces.current = [...document.querySelectorAll(faces)].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height)
-        // Above the bar along the top there is no screen: a plate is no better off there than under it.
+        // Above the bar along the top there is no screen: a notice is no better off there than under it.
         .map((r) => ({ x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height }))
         .map((r) => r.y > 0 ? r : { ...r, y: r.y - 200, h: r.h + 200 });
       if (cam.current.table) dirty.current = true;
@@ -1411,9 +1411,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     let lastFonts = -1;
     let reported = '';
     let lastCam: Camera = { x: NaN, y: NaN, zoom: NaN };
-    // When the view last moved, for the plates on the 3D table: they take their best places once it rests.
+    // When the view last moved, for labels on the 3D table: they take their best places once it rests.
     let movedAt = -Infinity;
-    let platesWait = false;
+    let labelsWait = false;
     let settled: ReturnType<typeof setTimeout> | undefined;
     let hadFullMotion = false;
     let lastIdle = -Infinity;
@@ -1555,7 +1555,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       }
       if (onTable && !Number.isNaN(lastCam.x) && movedSince(cam.current)) movedAt = t;
       const viewMoves = onTable && t - movedAt < VIEW_RESTS_MS;
-      if (platesWait && !viewMoves) dirty.current = true;
+      if (labelsWait && !viewMoves) dirty.current = true;
       // A mark that lies on the leaned table has no box of its own to repaint.
       if (onTable && (hoverDirty.current || orderConfirmLive || confirmClean)) dirty.current = true;
       const hoverMoved = hoverDirty.current && !dirty.current;
@@ -1805,7 +1805,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       pinHits.current = seenPins ?? [];
       const c = cam.current;
       const camMoved = movedSince(c);
-      platesWait = viewMoves;
+      labelsWait = viewMoves;
       if (!pulseOnly || camMoved) placeCompass();
       if (camMoved) {
         lastCam = { ...c };

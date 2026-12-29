@@ -81,7 +81,7 @@ import { drawAirCandidates, drawAirLabels, drawAirOffscreen, drawAirRings, drawT
 import { shownPlane } from './aircraftHud';
 import { isOut, middleOf, seenIn, type AirLook } from './airFlights';
 import { standardBox, traceStandard } from './unitStandard';
-import { bySeal, badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceHeight, pieceRank, pieceSpot, restingBadges, shotStart, townBox, townCore, townPlate, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
+import { bySeal, badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceHeight, pieceRank, pieceRect, pieceSpot, restingBadges, shotStart, townBox, townCore, townPlate, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
 import { townLook, type TownLook } from './cityOrigin';
 import { unworkedClaimIndexes } from './unworkedClaims';
 import { cityRing, clearOfTown, TOWN_GAP, wallTierOf } from './cityArt';
@@ -155,7 +155,7 @@ const rectsMeet = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.
 
 /**
  * Opacity multiplier for a zoomed-in city banner when visible units stand behind it.
- * A unit on the city's own tile sits below the banner and does not fade it; hovering or
+ * In 2D the garrison sits below its banner. In 3D pass null to include it. Hovering or
  * selecting an overlapped unit fades the banner further so the unit reads clearly.
  */
 export function bannerUnitOverlapAlpha(
@@ -234,7 +234,7 @@ export interface RenderInput {
   /** The Royal Tomb order given this turn: true builds, false pauses, null none. */
   tombOrder?: boolean | null;
   cam: Camera;
-  /** The view is on its way: on the 3D table a town's plate keeps its side until it rests. */
+  /** The view is on its way: on the 3D table labels keep their places until it rests. */
   viewMoves?: boolean;
   width: number;
   height: number;
@@ -691,7 +691,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const solidTowns = table ? inp.modeledCities : undefined, solidWorks = table ? inp.modeledImprovements : undefined, solidLandmarks = table ? inp.modeledLandmarks : undefined;
   // As the board has them. A plate may name another owner for a while (`bannerView`), whose age may not be this one's.
   const looks = new Map(solidTowns && view.cities.filter((c) => solidTowns.has(tileIndex(c.pos, view.width, view.height))).map((c) => [c.id, townLook(view, c)] as const));
-  // On the table, what banners fade over and medallions avoid.
+  // On the table, what medallions and wonder labels avoid.
   const plane = table ? shownPlane(inp, true) : null, planeAlarm = !!plane && view.cities.some((c) => siege.has(c.id) && hexEq(c.pos, plane.pos));
   const pieces = table && !isFar(hexPx) ? restingBadges(view, cam, w, h, vc.factionOf, vc.byTile, plane) : [];
   const { banners, bannerCovers, liftCovers } = (() => {
@@ -1242,6 +1242,11 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       const mine = u.owner === view.me, target = !!strengthCue?.targets.has(u.id);
       const focused = chosen(u) || inp.hover != null && hexEq(u.pos, inp.hover);
       const { foot, front, badge } = spot;
+      // Use this frame's pose so the fade follows a moving miniature.
+      if (!far) {
+        const flag = badgeRect(badge, r, u, faction, mine, !!leftMark(view, u));
+        drawnUnits.push({ id: u.id, pos: u.pos, rect: pieceRect(spot, flag, z) });
+      }
       if (inp.cues?.length) unitStands.set(u.id, { ...badge, top: standardBox(r, pieceRank(u, faction)).top });
       const tile = tileIndex(u.pos, W, H);
       unitBottoms.set(tile, Math.max(unitBottoms.get(tile) ?? 0, front.y - S2(u.pos).y + 4));
@@ -1451,7 +1456,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       const motion = bannerMotion?.get(c.id);
       // A 3D garrison can project above its own roofs, unlike a flat counter.
       const overlapAlpha = route.some((r) => rectsMeet(cover, r)) ? BANNER_FOCUS_ALPHA
-        : bannerUnitOverlapAlpha(cover, table ? null : c.pos, c.id === inp.selectedCity, table ? pieces : drawnUnits, inp.hover, table ? inp.selectedUnit ?? selAir : inp.selectedUnit, touchBanners);
+        : bannerUnitOverlapAlpha(cover, table ? null : c.pos, c.id === inp.selectedCity, drawnUnits, inp.hover, inp.selectedUnit ?? (table ? selAir : null), touchBanners);
       const baseAlpha = alpha * (motion?.alpha ?? 1);
       const drawAlpha = baseAlpha * overlapAlpha;
       if (drawAlpha <= 0.01) continue;

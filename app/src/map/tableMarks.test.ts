@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { BUILDING_NAME } from '../data';
 import { hexToPixel, tileIndex } from '../hex';
-import type { BuildingKind, Faction, Hex, PlayerView, UnitView } from '../types';
+import type { BuildingKind, Faction, PlayerView, UnitView } from '../types';
 import { CITY_TIERS, cityTier, type CityTier } from './cityArt';
 import type { TownLook } from './cityOrigin';
 import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, sealRadius, townStack } from './grid';

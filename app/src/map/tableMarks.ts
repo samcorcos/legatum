@@ -181,7 +181,7 @@ export const bySeal = (p: Point, hexPx: number, air = false, alarm = false): Poi
   return { x: p.x + (air && alarm ? -r * 0.85 - ALARM - BADGES_APART / 2 : r * 0.8 + 3 - (air ? BADGES_APART : 0)), y: p.y + r * 0.7 + 3 };
 };
 
-/** Where each unit's badge stands with everyone at rest, and that of the `plane` shown over its city: what a town's plate fades over and its far name avoids. `alarm` as in `bySeal`, for the `plane`. */
+/** Where each unit's badge stands with everyone at rest, and that of the `plane` shown over its city: what nearby labels avoid. `alarm` as in `bySeal`, for the `plane`. */
 export function restingBadges(view: PlayerView, cam: Camera, w: number, h: number, factions: ReadonlyMap<number, Faction>, stacks: ReadonlyMap<string, { sorted: readonly UnitView[] }>, plane: UnitView | null = null, alarm = false): PieceBox[] {
   const hexPx = HEX_SIZE * cam.zoom, r = badgeRadius(hexPx);
   const towns = new Set(view.cities.map((c) => `${c.pos.q},${c.pos.r}`));
@@ -194,8 +194,8 @@ export function restingBadges(view: PlayerView, cam: Camera, w: number, h: numbe
     if (towns.has(key) && isFar(hexPx)) { const p = hexToPixel(u.pos, HEX_SIZE); spot.badge = bySeal(worldToScreen(cam, w, h, p.x, p.y), hexPx, u === plane, alarm); }
     if (spot.foot.x < -100 || spot.foot.x > w + 100 || spot.foot.y < -100 || spot.foot.y > h + 200) return;
     // Your own units always keep the room for an order, so that giving one does not change the overlap.
-    const badge = badgeRect(spot.badge, r, u, factions.get(u.owner), u.owner === view.me, !!leftMark(view, u)), half = PIECE_BASE * cam.zoom, x = Math.min(badge.x, spot.foot.x - half);
-    out.push({ pos: u.pos, id: u.id, badge, rect: { x, y: badge.y, w: Math.max(badge.x + badge.w, spot.foot.x + half) - x, h: spot.front.y - badge.y } });
+    const badge = badgeRect(spot.badge, r, u, factions.get(u.owner), u.owner === view.me, !!leftMark(view, u));
+    out.push({ pos: u.pos, id: u.id, badge, rect: pieceRect(spot, badge, cam.zoom) });
   };
   const over = plane && `${plane.pos.q},${plane.pos.r}`, beside = over ? stacks.get(over)?.sorted.length ?? 0 : 0;
   for (const [key, { sorted }] of stacks) sorted.forEach((u, i) => box(u, key, sorted.length > 1 ? i : key === over ? BESIDE_AIR : null));
@@ -204,6 +204,12 @@ export function restingBadges(view: PlayerView, cam: Camera, w: number, h: numbe
 }
 
 interface PieceBox { pos: Hex; rect: Rect; badge: Rect; id: number }
+
+/** The full silhouette from the top of the standard to the front of the base. */
+export function pieceRect({ foot, front }: ReturnType<typeof pieceSpot>, badge: Rect, zoom: number): Rect {
+  const half = PIECE_BASE * zoom, x = Math.min(badge.x, foot.x - half);
+  return { x, y: badge.y, w: Math.max(badge.x + badge.w, foot.x + half) - x, h: front.y - badge.y };
+}
 
 /** Only the skyline sets the anchor. A garrison or a passing unit can change opacity, never position. */
 export function townPlate(town: Rect, tower: Rect | null, size: Pick<Rect, 'w' | 'h'>, alarm = false): Rect {
