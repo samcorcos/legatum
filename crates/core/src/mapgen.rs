@@ -288,7 +288,17 @@ fn add_frontier(home: Map, seed: u64) -> Map {
     for i in 0..sites.len() / 7 {
         let j = rng.range(0, sites.len() as i64 - 1) as usize;
         let pos = sites.swap_remove(j);
-        map.get_mut(pos).unwrap().resource = Some(prizes[i % prizes.len()]);
+        let resource = prizes[i % prizes.len()];
+        let tile = map.get_mut(pos).unwrap();
+        let terrains = crate::resources::stats(resource).terrains;
+        if !terrains.contains(&tile.terrain) {
+            tile.terrain = if terrains.contains(&Terrain::Hills) {
+                Terrain::Hills
+            } else {
+                Terrain::Plains
+            };
+        }
+        tile.resource = Some(resource);
     }
     for i in 0..map.len() {
         let pos = map.hex_at(i);

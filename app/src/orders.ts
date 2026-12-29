@@ -17,7 +17,7 @@ import type {
   VeteranPerk,
 } from './types';
 import { sentOfferGold } from './deals';
-import { RULES, UNIT_NAME, itemName, sameItem, techName } from './data';
+import { isWaterTerrain, RULES, UNIT_NAME, itemName, sameItem, techName } from './data';
 import { isIndustryMode } from './industry';
 import { hexEq, tileIndex, toOffset } from './hex';
 import { atWar, diplomaticCost, joinLapse, offerLabel, queuedWarTeams, teamName, treatyLabel, withQueuedWars } from './diplomacy';
@@ -350,7 +350,7 @@ export function coord(h: { q: number; r: number }): string {
 /** Scouts, civilians and units embarked on Coast can sleep but do not fortify. */
 export function canUnitFortify(view: PlayerView, unit: UnitView): boolean {
   return unit.military && unit.kind !== 'Scout'
-    && view.tiles[tileIndex(unit.pos, view.width, view.height)]?.terrain !== 'Coast';
+    && !isWaterTerrain(view.tiles[tileIndex(unit.pos, view.width, view.height)]?.terrain);
 }
 
 /** One sentence for a Fortify, Sleep or Heal order, pending or standing: the unit card, the order list and the tile card all use it. */

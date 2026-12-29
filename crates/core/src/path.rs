@@ -51,7 +51,7 @@ pub fn find_path_by_step(
     let scaled = |_: usize, bi: usize, a: Hex, b: Hex| {
         cost(a, b).map(|c| {
             c * STEP_SCALE - i32::from(map.tiles[bi].is_road())
-                + i32::from(map.tiles[bi].terrain == crate::types::Terrain::Coast)
+                + i32::from(!map.tiles[bi].terrain.is_land())
         })
     };
     run_search(map, from, to, start, goal, &scaled, hscale)
@@ -123,7 +123,7 @@ pub fn find_path_by_index_dir_within(
     let scaled = |ai: usize, bi: usize, dir: usize| {
         cost(ai, bi, dir).map(|c| {
             c * STEP_SCALE - i32::from(map.tiles[bi].is_road())
-                + i32::from(map.tiles[bi].terrain == crate::types::Terrain::Coast)
+                + i32::from(!map.tiles[bi].terrain.is_land())
         })
     };
     run_search_indexed(map, from, to, start, goal, &scaled, hscale, max_f)
@@ -1323,7 +1323,7 @@ pub fn route_around_friends_indexed_dir(
         cost,
         |bi| {
             let t = &map.tiles[bi];
-            (t.is_road(), t.terrain == crate::types::Terrain::Coast)
+            (t.is_road(), !t.terrain.is_land())
         },
         blocked,
         passable,

@@ -580,6 +580,9 @@ describe('one decision at a time', () => {
     expect(advisorWhy({ type: 'SetResearch', tech: 'ScientificMethod' }, beta)).toBe('Scientific Method adds 10% Science in cities with a University.');
     expect(advisorWhy({ type: 'SetResearch', tech: 'Penicillin' }, beta)).toBe('Penicillin helps your resting land units heal faster.');
     expect(advisorWhy({ type: 'SetResearch', tech: 'Semiconductors' }, beta)).toBe('Semiconductors shows Silicon on the map.');
+    const colonies = { ...view, research: { ...view.research, ocean_tech: 'Banking' as const } };
+    expect(advisorWhy({ type: 'SetResearchQueue', techs: ['Banking'] }, colonies))
+      .toBe('With Sailing and Banking, send Settlers east across the ocean. Colonies manage their own production.');
     expect(advisorWhy({ type: 'SetResearch', tech: 'Sailing' }, view)).toBe('Sailing lets your land units cross Coast tiles.');
     expect(advisorWhy({ type: 'SetResearchQueue', techs: ['Sailing'] }, view)).toBe('Sailing lets your land units cross Coast tiles.');
     expect(advisorSuggestion({ ...ctx([], null, [{ type: 'SetResearch', tech: 'Sailing' }]), techOpen: true }, ['welcome'], [])?.why)

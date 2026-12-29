@@ -521,6 +521,39 @@ fn equal_arrival_turn_prefers_land_over_shorter_mp_coast_route() {
 }
 
 #[test]
+fn colonies_ocean_embarkation_blocks_ranged_orders_and_forecasts() {
+    let mut s = two_player_map(10, 6, Terrain::Grassland);
+    s.setup.rule_experiments.colonies = true;
+    s.player_mut(P0)
+        .techs
+        .extend([TechId::Sailing, TechId::Banking]);
+    for r in &mut s.diplomacy.as_mut().unwrap().relations {
+        r.state = RelationState::War;
+    }
+    let from = h(3, 2);
+    let target = h(4, 2);
+    s.map.get_mut(from).unwrap().terrain = Terrain::Ocean;
+    let unit = spawn_unit(&mut s, P0, UnitKind::Archer, from);
+    spawn_unit(&mut s, P1, UnitKind::Spearman, target);
+    reveal_all(&mut s);
+    assert!(s.can_cross_ocean(P0));
+    assert!(
+        validate_orders(&s, P0, &[Order::RangedAttack { unit, target }])
+            .iter()
+            .any(|e| e.message.contains("Embarked units"))
+    );
+    assert!(
+        legatum_core::forecast_attack_mode(
+            &player_view(&s, P0),
+            unit,
+            target,
+            legatum_core::AttackMode::Ranged
+        )
+        .is_none()
+    );
+}
+
+#[test]
 fn embarked_ranged_units_cannot_shoot_but_melee_and_disembarked_shots_work() {
     let mut s = two_player_map(10, 6, Terrain::Grassland);
     s.players[0].faction = Faction::Mongols;

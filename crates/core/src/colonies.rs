@@ -60,6 +60,7 @@ mod tests {
             s.width = w;
             s.rule_experiments.colonies = false;
             let (home, original) = mapgen::generate(&s);
+            assert_eq!(starts.len(), n);
             assert_eq!(starts, original);
             for row in 0..h {
                 let i = (row * map.width) as usize;
@@ -116,6 +117,10 @@ mod tests {
         let w = s.map.width - WIDTH;
         let from = Hex::from_offset(w - 1, 12);
         let to = Hex::from_offset(w + 10, 12);
+        let iron = crate::resources::Resource::Iron;
+        s.map.get_mut(to).unwrap().resource = Some(iron);
+        s.player_mut(p).techs.insert(TechId::IronWorking);
+        let before = crate::resources::remaining_deposit_supply(&s, p, iron);
         for x in w - 1..=w + 10 {
             let i = s.map.index(Hex::from_offset(x, 12)).unwrap();
             s.player_mut(p).explored.set(i);
@@ -136,6 +141,7 @@ mod tests {
         (s, _) = crate::resolve_turn(&s, &orders);
         let id = s.cities.values().find(|c| c.pos == to).unwrap().id;
         assert_eq!(s.cities[&id].population, 2);
+        assert!(crate::resources::remaining_deposit_supply(&s, p, iron) > before);
         let first = s.cities[&id].producing.unwrap();
         for _ in 0..30 {
             (s, _) = crate::resolve_turn(&s, &Default::default());

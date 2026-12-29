@@ -5057,10 +5057,10 @@ impl Planner<'_> {
                     if t.scouts == 0 && explore && !threatened {
                         200 + self.decisions.scout_priority_bonus
                             + if ctx.view.can_cross_ocean(ctx.me)
-                                && ctx.frontier.iter().any(|h| {
-                                    h.to_offset().0
-                                        >= ctx.view.width - legatum_core::colonies::WIDTH - 8
-                                })
+                                && !ctx
+                                    .own_cities
+                                    .iter()
+                                    .any(|c| c.detail.as_ref().is_some_and(|d| d.colony))
                             {
                                 600
                             } else {

@@ -1,4 +1,3 @@
-import { isWaterTerrain } from './data';
 // What a ranged unit could shoot at this turn, from the player's own knowledge (core
 // `battle::ranged_target` / `ranged_camp`). Kept free of the store so orders.ts and the unit card can
 // ask it without an import cycle; commands.ts re-exports the target tests.
@@ -6,7 +5,7 @@ import type { Hex, PlayerView, UnitView } from './types';
 import { atWar, canEnter } from './diplomacy';
 import { distance, hexEq, tileIndex } from './hex';
 import { shotBlockReason } from './los';
-import { attacksInMelee } from './data';
+import { isWaterTerrain, attacksInMelee } from './data';
 
 function enemyMilitaryAt(v: PlayerView, h: Hex): boolean {
   return v.units.some((u) => hexEq(u.pos, h) && u.military && atWar(v, u.owner));

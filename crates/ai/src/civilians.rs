@@ -2131,7 +2131,42 @@ impl Planner<'_> {
             }
     }
 
+    /// By midgame the starting Scout is often gone. Use one unassigned
+    /// field unit in that case, leaving garrisons and threatened units alone.
+    fn explore_east(&mut self) {
+        let ctx = &self.ctx;
+        if !self.view().can_cross_ocean(ctx.me)
+            || ctx
+                .own_cities
+                .iter()
+                .any(|c| c.detail.as_ref().is_some_and(|d| d.colony))
+        {
+            return;
+        }
+        let explorer = ctx
+            .own_units
+            .iter()
+            .copied()
+            .filter(|u| {
+                (u.kind == UnitKind::Scout || crate::composition::charges(u.kind))
+                    && u.hp >= 70
+                    && !self.has_acted(u.id)
+                    && !self.unit_protected_by_allocation(u.id)
+                    && !ctx.own_cities.iter().any(|c| c.pos == u.pos)
+                    && self.unit_exposure_key(u, u.pos).0 == 0
+            })
+            .max_by_key(|u| (u.pos.to_offset().0, u.max_moves));
+        if let Some(s) = explorer
+            && let Some(t) = self.choose_frontier(s, &[])
+            && let Some(to) = self.campaign_approach(s, t)
+            && to != s.pos
+        {
+            self.move_or_hold(s, to);
+        }
+    }
+
     pub fn plan_scouts(&mut self) {
+        self.explore_east();
         let scouts: Vec<&UnitView> = self
             .ctx
             .own_units
@@ -2149,21 +2184,6 @@ impl Planner<'_> {
             if !self.has_acted(s.id) && self.unit_exposure_key(s, s.pos).0 > 0 && !self.retreat(s) {
                 self.unit_order(s.id, Order::SkipUnit { unit: s.id });
             }
-        }
-        // Send one healthy scout east before assigning sentry duty.
-        if self.view().can_cross_ocean(self.ctx.me)
-            && !self
-                .ctx
-                .own_cities
-                .iter()
-                .any(|c| c.detail.as_ref().is_some_and(|d| d.colony))
-            && let Some(s) = scouts.iter().find(|s| !self.has_acted(s.id))
-            && let Some(t) = self.choose_frontier(s, &targets)
-            && let Some(to) = self.campaign_approach(s, t)
-            && to != s.pos
-        {
-            targets.push(t);
-            self.move_or_hold(s, to);
         }
         // A known leader fighting on another front is a short opportunity. Send one
         // Scout to open a legal city route before ordinary sentry posts occupy both.
@@ -2456,10 +2476,8 @@ impl Planner<'_> {
                 Some(f) => f.score(self, h, d),
                 None => crate::exploration::frontier_score(ctx, h, d, self.decisions.ruin_bonus),
             };
-            if ctx.view.can_cross_ocean(ctx.me)
-                && h.to_offset().0 >= ctx.view.width - legatum_core::colonies::WIDTH - 8
-            {
-                cost -= 100 + 4 * h.to_offset().0;
+            if ctx.view.can_cross_ocean(ctx.me) {
+                cost -= 12 * h.to_offset().0;
             }
             if self.decisions.approach_scout > 0
                 && self.view().turn <= self.decisions.approach_scout_turn as u32

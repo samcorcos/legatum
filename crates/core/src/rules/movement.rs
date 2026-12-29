@@ -1414,6 +1414,8 @@ const TILE_ROAD: u16 = 1 << 6;
 const TILE_COAST: u16 = 1 << 7;
 const TILE_ROUGH: u16 = 1 << 8;
 const TILE_COST_SHIFT: u32 = 9;
+// The cached cost occupies three bits. Ocean is water with a second research gate.
+const TILE_OCEAN: u16 = 1 << (TILE_COST_SHIFT + 3);
 
 const OCC_MOVER: u8 = 1 << 0;
 const OCC_STAYING: u8 = 1 << 1;
@@ -1467,6 +1469,9 @@ impl MovementBorderCache {
             }
             if !t.terrain.is_land() {
                 bits |= TILE_COAST;
+                if t.terrain == Terrain::Ocean {
+                    bits |= TILE_OCEAN;
+                }
             } else if matches!(t.terrain, Terrain::Hills | Terrain::Forest) {
                 bits |= TILE_ROUGH;
             }
@@ -1876,12 +1881,11 @@ fn next_step(
             let tb = self.tile_info[bi];
             if self.can_embark
                 && (tb & TILE_COAST) != 0
-                && (self.state.map.tiles[bi].terrain == Terrain::Coast
-                    || self.state.can_cross_ocean(self.unit.owner))
+                && (tb & TILE_OCEAN == 0 || self.state.can_cross_ocean(self.unit.owner))
             {
                 return Some(1);
             }
-            let base = i32::from(tb >> TILE_COST_SHIFT);
+            let base = i32::from((tb >> TILE_COST_SHIFT) & 7);
             if base == 0 {
                 // Impassable terrain is cached for all players. Price only Swiss
                 // crossings and a hostile peak at the very end of a pursuit.
@@ -2028,8 +2032,10 @@ fn next_step(
         for &si in reserved_soft {
             dyn_flags[si] |= ROUTE_BIT_SOFT;
         }
-        let unit_bits =
-            u64::from(can_embark) | (u64::from(is_chariot) << 1) | (u64::from(ignores_rough) << 2);
+        let unit_bits = u64::from(can_embark)
+            | (u64::from(is_chariot) << 1)
+            | (u64::from(ignores_rough) << 2)
+            | (u64::from(state.can_cross_ocean(owner)) << 3);
         let cache_key = (start_idx as u64)
             | ((goto_idx as u64) << 8)
             | ((moves_left as u64) << 16)
@@ -5094,8 +5100,8 @@ mod tests {
 
         // Static tile_info change clears cached entries.
         let mut changed_info = tile_info;
-        changed_info[2] |= TILE_ROAD;
-        cache.sync_static(4, 4, true, &changed_info);
+        changed_info[2] |= TILE_OCEAN;
+        cache.sync_static(4, 4, false, &changed_info);
         assert_eq!(cache.lookup(key, &dyn_flags), None);
     }
 }

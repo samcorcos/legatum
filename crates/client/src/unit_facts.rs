@@ -357,7 +357,14 @@ fn notes(view: &PlayerView, unit: &UnitView) -> Vec<String> {
     }
     let tile = view.tile(unit.pos);
     if tile.is_some_and(|t| matches!(t.terrain, Some(Terrain::Coast | Terrain::Ocean))) {
-        notes.push("Embarked on Coast: no terrain defence or fortification bonus.".into());
+        let water = if tile.is_some_and(|t| t.terrain == Some(Terrain::Ocean)) {
+            "Ocean"
+        } else {
+            "Coast"
+        };
+        notes.push(format!(
+            "Embarked on {water}: no terrain defence or fortification bonus."
+        ));
     }
     if !can_enter(view, unit.kind, tile.and_then(|t| t.owner), false) {
         notes.push(

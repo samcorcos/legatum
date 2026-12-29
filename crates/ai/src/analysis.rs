@@ -633,7 +633,8 @@ impl<'a> Ctx<'a> {
         let mut out = Vec::new();
         for (i, &p) in packed.iter().enumerate() {
             if (p & legatum_core::view::PACKED_EXPLORED) == 0
-                || (p >> legatum_core::view::PACKED_COST_SHIFT) == 0
+                || ((p >> legatum_core::view::PACKED_COST_SHIFT) == 0
+                    && !(v.can_cross_ocean(v.me) && (p & legatum_core::view::PACKED_COAST) != 0))
             {
                 continue;
             }

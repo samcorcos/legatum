@@ -1,4 +1,3 @@
-import { isWaterTerrain } from './data';
 // Where known enemies can catch a unit that is walking away (the p881 horseman, 2026-10-11).
 //
 // Every unit takes one step per movement round whatever its moves (core `rules/movement.rs`), and a
@@ -11,7 +10,7 @@ import { isWaterTerrain } from './data';
 import type { Hex, PlayerView, UnitView } from './types';
 import { neighbors, tileIndex } from './hex';
 import { isThreat } from './diplomacy';
-import { canCrossMountains, COAST_MOVES, unitTileMoveCost } from './data';
+import { isWaterTerrain, canCrossMountains, COAST_MOVES, unitTileMoveCost } from './data';
 
 /** Steps from `unit` to every explored, passable tile within `limit` steps (breadth-first; terrain cost is ignored: a round is one step). */
 function stepField(view: PlayerView, unit: UnitView, limit: number, canEmbark: boolean, canCrossOcean: boolean): Map<number, number> {

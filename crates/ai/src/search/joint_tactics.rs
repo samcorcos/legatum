@@ -429,10 +429,7 @@ fn find_theaters(
 /// (zero non-Swiss drift pre- or post-`Currency`).
 #[inline]
 fn arena_land_passable(state: &GameState, owner: PlayerId, pos: Hex) -> bool {
-    state
-        .map
-        .get(pos)
-        .is_some_and(|t| t.terrain != Terrain::Coast)
+    state.map.get(pos).is_some_and(|t| t.terrain.is_land())
         && state.tile_move_cost_for(owner, pos).is_some()
 }
 
@@ -1347,12 +1344,7 @@ fn fast_tactical_orders_inner(
         .filter(|u| u.owner == me && is_combat_unit(u.kind))
     {
         let stats = data::unit_stats_for(faction, u.kind);
-        if stats.ranged <= 0
-            || state
-                .map
-                .get(u.pos)
-                .is_some_and(|t| t.terrain == legatum_core::Terrain::Coast)
-        {
+        if stats.ranged <= 0 || state.map.get(u.pos).is_some_and(|t| !t.terrain.is_land()) {
             continue;
         }
         let walled_garrison = own_cities.contains(&u.pos)
@@ -1781,12 +1773,7 @@ fn fast_tactical_orders_state_v2(
         .filter(|u| u.owner == me && is_combat_unit(u.kind))
     {
         let stats = state.unit_stats_of(u);
-        if stats.ranged <= 0
-            || state
-                .map
-                .get(u.pos)
-                .is_some_and(|t| t.terrain == legatum_core::Terrain::Coast)
-        {
+        if stats.ranged <= 0 || state.map.get(u.pos).is_some_and(|t| !t.terrain.is_land()) {
             continue;
         }
         let walled_garrison = is_own_city(u.pos)
@@ -3588,11 +3575,7 @@ fn best_ranged_fire_hex(
             *h != u.pos
                 && claimed.is_none_or(|c| !c.contains(h))
                 && h.distance(target) <= u.range
-                && arena
-                    .state
-                    .map
-                    .get(*h)
-                    .is_some_and(|t| t.terrain != Terrain::Coast)
+                && arena.state.map.get(*h).is_some_and(|t| t.terrain.is_land())
                 && legatum_core::los::ranged_clear_with_tech(
                     u.kind,
                     knows_steel,

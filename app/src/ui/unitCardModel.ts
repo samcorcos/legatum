@@ -1,4 +1,3 @@
-import { isWaterTerrain } from '../data';
 // The unit card's orders and status, worked out once for every surface that shows a unit (the desktop card, the
 // old phone sheet and the phone tray), so they never disagree about what a unit can do.
 import { coarsePointer } from './useCoarsePointer';
@@ -10,7 +9,7 @@ import { hexEq, tileIndex } from '../hex';
 import { comingTurnMoves, moveBonusSource } from '../path';
 import { cityFireIsLethal, unitCityFireText, upgradeSaves } from '../cityFire';
 import { hasRangedShot } from '../rangedTargets';
-import { canAutoExplore, attacksInMelee, UNIT_STATS, itemName } from '../data';
+import { isWaterTerrain, canAutoExplore, attacksInMelee, UNIT_STATS, itemName } from '../data';
 import { canUnitFortify, describeOrder, errorsWhere, orderUnit, pendingPromoteOrder, pendingRenameOrder, pendingUnitOrder, sleepOrderText } from '../orders';
 import { healBlocker, healForecast } from '../commands';
 import { playerInk } from '../theme';

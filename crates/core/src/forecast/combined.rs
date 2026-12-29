@@ -160,8 +160,8 @@ fn crossable_friendly_military(
 }
 
 /// Movement cost for `u` stepping from `from` to `to`, using the same unit-aware Coast
-/// entry/exit and river crossing rules as `GameState::unit_edge_cost` (Currency required to enter
-/// Coast, disembarking from Coast onto passable land costs 1, Ocean remains impassable, and
+/// entry/exit and river crossing rules as `GameState::unit_edge_cost` (Sailing for Coast, plus Banking
+/// for Ocean in Colonies, disembarking onto passable land costs 1, and
 /// unbridged land-to-land river edges add +1 move unless roads exist on both sides).
 fn step_move_cost(view: &PlayerView, u: &UnitView, from: Hex, to: Hex, target: Hex) -> Option<i32> {
     let tile = view.tile(to)?;

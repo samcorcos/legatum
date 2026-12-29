@@ -318,6 +318,7 @@ mod tests {
     #[test]
     #[ignore = "Two full games for the Colonies playtest"]
     fn colonies_race_under_fog() {
+        let mut colonies = 0;
         for seed in [42, 4035] {
             let mut setup = GameSetup::all_ai(seed);
             setup.width = legatum_core::colonies::map_width(setup.width, true);
@@ -369,8 +370,9 @@ mod tests {
                 "seed {seed} opened {opened:?} landed {landed:?} end {}",
                 state.turn
             );
-            assert!(state.cities.values().any(|c| state.overseas(c.pos)));
+            colonies += usize::from(state.cities.values().any(|c| state.overseas(c.pos)));
         }
+        assert_eq!(colonies, 2);
     }
 
     #[test]

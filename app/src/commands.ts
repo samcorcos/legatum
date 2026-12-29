@@ -1,4 +1,3 @@
-import { isWaterTerrain } from './data';
 // Player commands shared by the map, the action bar and keyboard shortcuts.
 import { coarsePointer } from './ui/useCoarsePointer';
 import { pledgesWithWar } from './rivalWin';
@@ -11,7 +10,7 @@ import { shotBlockReason } from './los';
 import { hasRangedShot, rangedEnemyAt, shootsOnTap } from './rangedTargets';
 import { cityFireIsLethal, lethalCityName, upgradeSaves } from './cityFire';
 import { feel } from './feel';
-import { attacksInMelee, canAutoExplore } from './data';
+import { isWaterTerrain, attacksInMelee, canAutoExplore } from './data';
 import { joinRoute, previewPath, shelterNotice, suresToClear } from './path';
 import { isExploring } from './automation';
 import { foundCityUnitBlocker } from './settlement';

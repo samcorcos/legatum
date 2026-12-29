@@ -1449,7 +1449,7 @@ pub(crate) fn found_city_at(
         at: pos,
         veteran: military_founder,
     });
-    if legionary {
+    if legionary || state.overseas(pos) {
         settle_territory(state, id, events);
     }
     if state.player(owner).techs.contains(&TechId::CodeOfLaws) {

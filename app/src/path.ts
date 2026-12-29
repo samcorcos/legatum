@@ -1,10 +1,9 @@
-import { isWaterTerrain } from './data';
 // Client-side A* for the move preview. Mirrors crates/core/src/path.rs (ties on hex order) but
 // only walks tiles this player has explored; the core pathfinds for real every turn.
 import type { BattleForecast, Hex, Order, PlayerView, UnitView } from './types';
 import { directionTo, distance, hexAt, hexEq, neighbors, tileIndex } from './hex';
 import { atWar, borderSteps, canEnter, neutralBlocker, relationWith } from './diplomacy';
-import { COAST_MOVES, RAILWAY_MOVES, ROAD_MOVES, attacksInMelee, canEmbarkCoast, chariotStepCost, itemName, alpinePassesEnabled, canCrossMountains, tileMoveCost, unitTileMoveCost, UNIT_STATS } from './data';
+import { isWaterTerrain, COAST_MOVES, RAILWAY_MOVES, ROAD_MOVES, attacksInMelee, canEmbarkCoast, chariotStepCost, itemName, alpinePassesEnabled, canCrossMountains, tileMoveCost, unitTileMoveCost, UNIT_STATS } from './data';
 import type { MoveBonus } from './moveWords';
 import { empireOfPlayer } from './empires';
 import { enemyReach } from './enemyReach';

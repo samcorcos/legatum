@@ -1,8 +1,7 @@
-import { isWaterTerrain } from './data';
 // Mirror of crates/core/src/los.rs. Keep integer interpolation and tie order identical.
 import type { Hex, Terrain, UnitKind, PlayerView } from './types';
 import { distance, hexCompare, hexEq, tileIndex } from './hex';
-import { firesIndirect, unitClass } from './data';
+import { isWaterTerrain, firesIndirect, unitClass } from './data';
 import { placeName } from './empires';
 
 const SCALE = 1024;
