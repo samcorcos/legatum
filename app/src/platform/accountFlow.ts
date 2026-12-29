@@ -277,8 +277,11 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
     if (activeAction.current && activeAction.current.session !== session) {
       activeAction.current = null;
     }
-    if (session) void refreshCloudSaves().then(() => setRefreshed(session));
-    else setCode('');
+    if (session) {
+      void refreshCloudSaves().then(() => {
+        if (getAccountSession() === session) setRefreshed(session);
+      });
+    } else setCode('');
   }, [session]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sendCode = async () => {

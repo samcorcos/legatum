@@ -864,14 +864,22 @@ export async function deleteAccount(): Promise<{ ok: true } | { ok: false; error
       headers: { Authorization: `Bearer ${current.token}` },
     });
     const still = isCurrentSession(gen, current.account.id);
+    // A server sign-out advances the generation once. A later login, even to
+    // this same account, owns its own notice and must not be changed here.
+    const ownNotice = sessionGeneration === gen + 1 &&
+      snapshot.deletion?.kind === 'notice' && snapshot.deletion.id === id;
     // Deleted, even if a refresh or an upload was refused first and signed out here meanwhile.
     if (resp.ok) {
       if (still) setSession(null, true);
-      else if (snapshot.deletion?.id === id) setDeletion();
+      else if (ownNotice) setDeletion();
       forgetAccountGames(id);
       return { ok: true };
     }
-    if (!still) return { ok: false, error: 'Your session changed.' };
+    if (!still) {
+      // A refused first attempt settles only the doubt it introduced.
+      if (ownNotice && !previous && resp.status >= 400 && resp.status < 500 && resp.status !== 401) setDeletion();
+      return { ok: false, error: 'Your session changed.' };
+    }
     if (resp.status === 401) {
       const error = previous ? MAYBE_DELETED : 'You were signed out. Sign in again to delete your account.';
       if (!previous) setDeletion();
@@ -1660,9 +1668,6 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
     const data = (await resp.json()) as { saves?: CloudSaveSummary[] };
     // Re-check session generation AFTER reading the body so an account switch between headers and body never leaks saves.
     if (!isCurrentSession(gen, current.account.id)) return null;
-    // Asked after that deletion got no answer, and answered: the account was still there then. A list asked for
-    // earlier proves nothing.
-    if (doubt?.kind === 'uncertain' && snapshot.deletion === doubt) setDeletion();
     if (!Array.isArray(data.saves)) {
       await finishRefreshOnUploadChain(gen, current.account.id, () => {
         updateSnapshot({
@@ -1674,6 +1679,9 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
       });
       return null;
     }
+    // Asked after that deletion got no answer, and answered: the account was still there then. A list asked for
+    // earlier proves nothing.
+    if (doubt?.kind === 'uncertain' && snapshot.deletion === doubt) setDeletion();
     const fetchedSaves = data.saves;
     // Reconcile newer PUT/DELETE mutations on uploadChain before publishing cloudSaves or pruning kept turns.
     await finishRefreshOnUploadChain(gen, current.account.id, () => {

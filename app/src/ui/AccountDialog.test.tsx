@@ -242,6 +242,30 @@ describe('AccountDialog', () => {
     resetAccountStateForTest();
   };
 
+  it('keeps the current deletion warning when the previous sign-in finishes refreshing', async () => {
+    signIn();
+    let finish!: (response: Response) => void;
+    globalThis.fetch = vi.fn(async () => Response.json({ saves: [] }))
+      .mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve; }));
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await settled(() => expect(finish).toBeDefined());
+    await act(async () => button('Sign out').click());
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({
+      token: 'testB', account: { id: 'B', email: 'b@example.invalid' },
+    }));
+    await act(async () => { await accounts.verifySignInCode('b@example.invalid', '123456'); });
+    await settled(() => expect(getAccountSnapshot().lastList).toBe('loaded'));
+    await act(async () => button('Delete account').click());
+    vi.mocked(fetch).mockRejectedValueOnce(new Error('offline'));
+    await act(async () => button('Delete permanently').click());
+    await act(async () => button('Cancel').click());
+    expect(alertText()).toBe(accounts.DELETE_UNCONFIRMED);
+    await act(async () => finish(Response.json({ saves: [] })));
+    expect(getAccountSession()?.account.id).toBe('B');
+    expect(getAccountSnapshot().deletion?.kind).toBe('uncertain');
+    expect(alertText()).toBe(accounts.DELETE_UNCONFIRMED);
+  });
+
   it('counts clipped games until the last row is fully visible', async () => {
     signIn();
     const saves = Array.from({ length: 6 }, (_, i) => ({

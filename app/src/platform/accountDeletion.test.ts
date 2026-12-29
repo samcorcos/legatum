@@ -104,3 +104,50 @@ it('keeps doubt in memory with blocked storage', async () => {
   await store.refreshCloudSaves();
   expect(store.getAccountSnapshot().deletion?.kind).toBe('notice');
 });
+
+it('a malformed list cannot settle a deletion after reload', async () => {
+  const store = await reload();
+  request.mockRejectedValueOnce(new Error('offline'));
+  await store.deleteAccount();
+  const reopened = await reload();
+  request.mockResolvedValueOnce(Response.json({}));
+  await reopened.refreshCloudSaves();
+  expect(reopened.getAccountSnapshot().lastList).toBe('refused');
+  expect((await reload()).getAccountSnapshot().deletion?.kind).toBe('uncertain');
+});
+
+it.each([false, true])('a late refusal after a list 401 preserves only earlier doubt (%s)', async earlier => {
+  const store = await reload();
+  if (earlier) {
+    request.mockRejectedValueOnce(new Error('offline'));
+    await store.deleteAccount();
+  }
+  let finish!: (response: Response) => void;
+  request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const pending = store.deleteAccount();
+  await store.refreshCloudSaves();
+  expect(store.getAccountSnapshot().deletion?.kind).toBe('notice');
+  finish(reply(403));
+  await pending;
+  expect((await reload()).getAccountSnapshot().deletion?.kind).toBe(earlier ? 'notice' : undefined);
+});
+
+it.each([200, 403])('a late %i leaves a later sign-in’s notice intact even for the same account', async status => {
+  const store = await reload();
+  let finish!: (response: Response) => void;
+  request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const pending = store.deleteAccount();
+  await store.refreshCloudSaves();
+  request.mockResolvedValueOnce(Response.json(JSON.parse(session('one')))).mockResolvedValueOnce(reply(200));
+  await store.verifySignInCode('player@example.invalid', '123456');
+  await vi.waitFor(() => expect(store.getAccountSnapshot().lastList).toBe('loaded'));
+  request.mockRejectedValueOnce(new Error('offline'));
+  await store.deleteAccount();
+  await store.refreshCloudSaves();
+  const notice = store.getAccountSnapshot().deletion;
+  expect(notice?.kind).toBe('notice');
+  finish(reply(status));
+  await pending;
+  expect(store.getAccountSnapshot().deletion).toBe(notice);
+  expect((await reload()).getAccountSnapshot().deletion?.kind).toBe('notice');
+});
