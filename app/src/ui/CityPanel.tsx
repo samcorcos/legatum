@@ -1012,7 +1012,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const head = !queue.length && missing[0] ? listOptions.find(o => sameItem(o.item, missing[0]!)) : undefined;
     // Core projects the standing head as continuing. Moving it in a pending plan
     // makes it a new start, subject to the same refusal as its Build button.
-    const restart = sameItem(path[0], d?.producing) && !sameItem(queue[0], d?.producing)
+    const restart = sameItem(path[0], d?.producing) && !sameItem(queue[0] ?? missing[0], d?.producing)
       ? listUnavailable.find(u => sameItem(u.item, path[0])) : undefined;
     const blocked = head?.resource_blocker ? { item: head.item, reason: head.resource_blocker } : restart ?? locked.queue_blocker;
     const full = queue.length + missing.length > 50;

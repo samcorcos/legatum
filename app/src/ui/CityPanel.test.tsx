@@ -1934,6 +1934,10 @@ it('names the blocked ancestor and rechecks it when a continuing build is moved'
   detail.unavailable.at(-1)!.queue_blocker = { item: factory, reason: 'Requires population 6 (currently 3)' };
   act(() => root.render(<CityPanel city={city} view={view} />));
   expect(container.querySelector('.upgrade-reason')!.textContent).toContain('Factory · Requires population 6');
+  // Clearing and re-adding the Forge in one turn still continues the standing build.
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="production-stop"]')!.click());
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [] }]);
+  expect(container.querySelector('.upgrade-reason')!.textContent).toContain('Factory · Requires population 6');
   act(() => container.querySelector<HTMLButtonElement>('[data-item="u:Spearman"] button.prod')!.click());
   expect(container.querySelector('.upgrade-reason')!.textContent).toContain('Forge · Requires population 4');
 });
