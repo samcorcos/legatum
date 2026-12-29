@@ -934,7 +934,7 @@ mod tests {
                 c.set(vec![route(0, 2, 1, era)]);
                 c.ways = vec![Way::new([[0., 0.], [80., 0.], [140., side * 80.]])];
                 c.out = vec![Walker::new(0, 40., &c.ways[0])];
-                let mut last = None;
+                let mut last: Option<[f32; 2]> = None;
                 for step in 0..=200 {
                     let gone = 40. + step as f32 * 0.5;
                     c.out[0].gone = gone;
