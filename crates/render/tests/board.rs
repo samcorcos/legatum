@@ -4146,12 +4146,12 @@ fn roof_fires_stay_behind_the_garrison() {
         .filter(|&(x, y, p)| flame(p) && !flame(smoke.get_pixel(x, y)))
         .collect();
     assert!(hot.len() > 35, "only {} flame pixels", hot.len());
-    // Step directly in front of the first roof.
-    let row = [
+    // Step left from the normal garrison position, in front of the western roof.
+    let row: [f32; legatum_render::board::POSE] = [
         0.,
         tile as f32,
-        x - 13.,
-        y + 11.,
+        x - 16.,
+        y,
         0.,
         0.,
         0.,
@@ -4159,6 +4159,8 @@ fn roof_fires_stay_behind_the_garrison() {
         1.,
         0.,
         0.,
+        x,
+        y,
         x,
         y,
         0.,
