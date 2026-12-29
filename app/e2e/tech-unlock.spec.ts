@@ -219,6 +219,8 @@ for (const size of SIZES) test.describe(`tech unlock ${size.width}x${size.height
     // No earlier first-contact card: on tall screens the report would already be showing.
     const state = researchFixture('India');
     meetAll(state);
+    // Keep the unlock alone. Later tile claims would pause the advisor during research.
+    for (const city of state.cities) city.population = 1;
     state.players[0].research = 'Currency';
     state.players[0].science = 5000;
     await openGame(page, coreFixture(state), { turn: 2, hints: true, seenHints: ['welcome'] });
