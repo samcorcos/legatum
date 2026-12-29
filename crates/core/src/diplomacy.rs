@@ -3055,15 +3055,13 @@ fn resolve_boundary_pass(
         }
     }
     // The separator also runs when there are no commercial orders.
-    let mut actions: Vec<Option<(PlayerId, TeamId, TeamId, Order)>> = valid
+    let actions = valid
         .into_iter()
         .map(Some)
         .chain(std::iter::once(None))
-        .chain(commerce.into_iter().map(Some))
-        .collect();
-    for action_idx in 0..actions.len() {
-        let action = actions[action_idx].take();
-        let later_actions = &actions[action_idx + 1..];
+        .chain(commerce.into_iter().map(Some));
+    let mut settled_ordinary: Vec<SettledOrdinaryRenewable> = Vec::new();
+    for action in actions {
         let Some((player, team, other, order)) = action else {
             // Defenders join at once and the aggressors' allies are called.
             for (aggressor, victim) in began.drain(..) {
@@ -3274,7 +3272,13 @@ fn resolve_boundary_pass(
                     if p.kind == TreatyKind::Peace {
                         return None;
                     }
-                    deal_short_at_boundary(funding.as_mut().unwrap_or(after), &mut d, &p, player)
+                    deal_short_at_boundary(
+                        funding.as_mut().unwrap_or(after),
+                        &mut d,
+                        &p,
+                        player,
+                        &settled_ordinary,
+                    )
                 });
                 if let Some(reason) = reason {
                     d.proposals.remove(i);
@@ -3301,6 +3305,7 @@ fn resolve_boundary_pass(
                         &mut d,
                         &p,
                         player,
+                        &settled_ordinary,
                     );
                     if let Some(reason) = short {
                         events.push(Event::ProposalInvalidated {
@@ -3335,7 +3340,7 @@ fn resolve_boundary_pass(
                         proposer,
                         player,
                         &res_terms,
-                        later_actions,
+                        &mut settled_ordinary,
                     );
                     for relation in ended {
                         let (ta, tb) = (relation.a, relation.b);
@@ -3396,7 +3401,7 @@ fn resolve_boundary_pass(
                         proposer,
                         player,
                         &res_terms,
-                        later_actions,
+                        &mut settled_ordinary,
                     );
                     continue;
                 }
@@ -3419,7 +3424,7 @@ fn resolve_boundary_pass(
                         proposer,
                         player,
                         &res_terms,
-                        later_actions,
+                        &mut settled_ordinary,
                     );
                     events.push(Event::BordersOpened {
                         a,
@@ -3475,7 +3480,7 @@ fn resolve_boundary_pass(
                     proposer,
                     player,
                     &res_terms,
-                    later_actions,
+                    &mut settled_ordinary,
                 );
                 events.push(Event::TreatyActivated { relation });
                 // The next Alliance must see the wars this one brings its partners into.
@@ -3796,78 +3801,112 @@ fn add_deal_gpt(d: &mut DiplomacyState, deal: Option<(PlayerId, PlayerId, i32)>)
     });
 }
 
-/// Ordinary spare supply that later same-turn accepted proposals by `supplier` for `resource`
-/// require beyond their own boundary renewal credit, so an earlier renewable deal does not consume
-/// ordinary spare that a validated concurrent non-renewable deal depends on.
-fn reserved_ordinary_for_later_accepts(
-    fund: &GameState,
-    later_actions: &[Option<(PlayerId, TeamId, TeamId, Order)>],
+/// Ordinary spare consumed by an earlier deal settled in this boundary pass whose buyer still
+/// holds expiring leases from the same supplier; a later valid same-pass deal may reclaim that
+/// ordinary spare on demand by replacing those unreplaced expiring leases.
+struct SettledOrdinaryRenewable {
+    from: PlayerId,
+    to: PlayerId,
+    resource: crate::resources::Resource,
+    ordinary_used: i32,
+}
+
+/// How much ordinary spare from earlier already-settled same-pass deals for `(supplier, resource)`
+/// can be reclaimed by replacing those earlier buyers' remaining expiring leases. Excludes
+/// `exclude_receiver`, whose own expiring leases are already counted directly as renewal credit.
+fn reclaimable_ordinary_spare(
+    d: &DiplomacyState,
+    settled: &[SettledOrdinaryRenewable],
     supplier: PlayerId,
+    exclude_receiver: PlayerId,
     resource: crate::resources::Resource,
     boundary_window: u32,
 ) -> i32 {
-    let Some(d) = fund.diplomacy.as_ref() else {
-        return 0;
-    };
-    let ordinary_spare = crate::resources::exportable_spare(fund, supplier, resource);
-    let mut needed = 0i32;
-    for action in later_actions {
-        let Some((
-            accepter,
-            _,
-            _,
-            Order::RespondToProposal {
-                proposal,
-                accept: true,
-                ..
-            },
-        )) = action
-        else {
-            continue;
-        };
-        let Some(p) = d.proposals.iter().find(|p| p.id == *proposal) else {
-            continue;
-        };
-        for term in &p.resources {
-            if term.resource != resource || term.amount == 0 {
-                continue;
-            }
-            let (from, to, amt) = if term.amount > 0 {
-                (p.proposer, *accepter, term.amount)
-            } else {
-                (*accepter, p.proposer, -term.amount)
-            };
-            if from != supplier {
-                continue;
-            }
-            let credit = (crate::resources::renewable_exportable_spare_with_window(
-                fund,
-                supplier,
-                to,
-                resource,
-                None,
-                boundary_window,
-            ) - ordinary_spare)
-                .max(0);
-            needed = needed.saturating_add((amt - credit).max(0));
+    let mut by_buyer: BTreeMap<PlayerId, i32> = BTreeMap::new();
+    for entry in settled {
+        if entry.from == supplier
+            && entry.to != exclude_receiver
+            && entry.resource == resource
+            && entry.ordinary_used > 0
+        {
+            *by_buyer.entry(entry.to).or_insert(0) += entry.ordinary_used;
         }
     }
-    needed
+    let mut total = 0i32;
+    for (buyer, used) in by_buyer {
+        let expiring: i32 = d
+            .resource_deals
+            .iter()
+            .filter(|deal| {
+                deal.from == supplier
+                    && deal.to == buyer
+                    && deal.resource == resource
+                    && deal.turns_left > 0
+                    && deal.turns_left <= boundary_window
+            })
+            .map(|deal| deal.amount)
+            .sum();
+        total = total.saturating_add(used.min(expiring));
+    }
+    total
+}
+
+/// Consume up to `max_take` units from expiring `(from, to, resource)` leases (shortest
+/// `turns_left` first) and return the amount actually consumed.
+fn consume_expiring_leases(
+    d: &mut DiplomacyState,
+    from: PlayerId,
+    to: PlayerId,
+    resource: crate::resources::Resource,
+    boundary_window: u32,
+    max_take: i32,
+) -> i32 {
+    if max_take <= 0 {
+        return 0;
+    }
+    let mut expiring: Vec<(u32, usize)> = d
+        .resource_deals
+        .iter()
+        .enumerate()
+        .filter(|(_, deal)| {
+            deal.from == from
+                && deal.to == to
+                && deal.resource == resource
+                && deal.turns_left > 0
+                && deal.turns_left <= boundary_window
+        })
+        .map(|(idx, deal)| (deal.turns_left, idx))
+        .collect();
+    expiring.sort_unstable();
+    let mut taken = 0i32;
+    for (_, idx) in expiring {
+        if taken >= max_take {
+            break;
+        }
+        let take = d.resource_deals[idx].amount.min(max_take - taken);
+        d.resource_deals[idx].amount -= take;
+        taken += take;
+    }
+    if taken > 0 {
+        d.resource_deals.retain(|deal| deal.amount > 0);
+    }
+    taken
 }
 
 /// Record new active 30-turn strategic resource supply leases upon deal acceptance.
-/// Ordinary spare (after reserving units needed by other validated same-turn acceptances) funds
-/// the new lease first; only the remaining shortfall atomically consumes expiring leases
-/// (`1 <= turns_left < LEASE_RENEWAL_WINDOW` after the boundary tick, i.e.
-/// `2..=LEASE_RENEWAL_WINDOW` during planning; shortest `turns_left` first) for the exact same
-/// `(from, to, resource)` pair.
+/// Ordinary spare funds the new lease first; only the remaining shortfall atomically consumes
+/// expiring leases (`1 <= turns_left < LEASE_RENEWAL_WINDOW` after the boundary tick, i.e.
+/// `2..=LEASE_RENEWAL_WINDOW` during planning; shortest `turns_left` first) for `(from, to,
+/// resource)`. If a later settled deal in the same boundary pass needs ordinary spare beyond its
+/// own expiring leases, it reclaims that ordinary spare on demand from earlier same-pass deals
+/// whose buyers still hold expiring leases (LIFO).
 fn add_deal_resources(
     fund: &mut GameState,
     d: &mut DiplomacyState,
     proposer: PlayerId,
     accepter: PlayerId,
     terms: &[ResourceTerm],
-    later_actions: &[Option<(PlayerId, TeamId, TeamId, Order)>],
+    settled_ordinary: &mut Vec<SettledOrdinaryRenewable>,
 ) {
     let boundary_window = LEASE_RENEWAL_WINDOW.saturating_sub(1);
     for term in terms {
@@ -3884,40 +3923,54 @@ fn add_deal_resources(
             DiplomacyState::new(std::iter::empty()),
         ));
         let ordinary_spare = crate::resources::exportable_spare(fund, from, term.resource);
-        let later_reserved = reserved_ordinary_for_later_accepts(
-            fund,
-            later_actions,
-            from,
-            term.resource,
-            boundary_window,
-        );
         *d = fund.diplomacy.take().expect("diplomacy");
-        let available_ordinary = (ordinary_spare - later_reserved).max(0);
-        let mut remaining_to_replace = (amount - available_ordinary).max(0);
+        let ordinary_used = amount.min(ordinary_spare);
+        let mut remaining_to_replace = (amount - ordinary_used).max(0);
         if remaining_to_replace > 0 {
-            let mut expiring: Vec<(u32, usize)> = d
-                .resource_deals
-                .iter()
-                .enumerate()
-                .filter(|(_, deal)| {
-                    deal.from == from
-                        && deal.to == to
-                        && deal.resource == term.resource
-                        && deal.turns_left > 0
-                        && deal.turns_left <= boundary_window
-                })
-                .map(|(idx, deal)| (deal.turns_left, idx))
-                .collect();
-            expiring.sort_unstable();
-            for (_, idx) in expiring {
+            remaining_to_replace -= consume_expiring_leases(
+                d,
+                from,
+                to,
+                term.resource,
+                boundary_window,
+                remaining_to_replace,
+            );
+        }
+        if remaining_to_replace > 0 {
+            for entry in settled_ordinary.iter_mut().rev() {
                 if remaining_to_replace <= 0 {
                     break;
                 }
-                let take = d.resource_deals[idx].amount.min(remaining_to_replace);
-                d.resource_deals[idx].amount -= take;
-                remaining_to_replace -= take;
+                if entry.from != from
+                    || entry.to == to
+                    || entry.resource != term.resource
+                    || entry.ordinary_used <= 0
+                {
+                    continue;
+                }
+                let cap = remaining_to_replace.min(entry.ordinary_used);
+                let taken =
+                    consume_expiring_leases(d, from, entry.to, term.resource, boundary_window, cap);
+                entry.ordinary_used -= taken;
+                remaining_to_replace -= taken;
             }
-            d.resource_deals.retain(|deal| deal.amount > 0);
+        }
+        if ordinary_used > 0 {
+            let has_expiring = d.resource_deals.iter().any(|deal| {
+                deal.from == from
+                    && deal.to == to
+                    && deal.resource == term.resource
+                    && deal.turns_left > 0
+                    && deal.turns_left <= boundary_window
+            });
+            if has_expiring {
+                settled_ordinary.push(SettledOrdinaryRenewable {
+                    from,
+                    to,
+                    resource: term.resource,
+                    ordinary_used,
+                });
+            }
         }
         d.resource_deals.push(ActiveResourceDeal {
             from,
@@ -4078,6 +4131,7 @@ fn deal_short_at_boundary(
     d: &mut DiplomacyState,
     p: &PeaceProposal,
     player: PlayerId,
+    settled_ordinary: &[SettledOrdinaryRenewable],
 ) -> Option<String> {
     let deal = deal_payment(p, player);
     if let Some(error) = deal_short(fund, deal) {
@@ -4105,7 +4159,7 @@ fn deal_short_at_boundary(
         Some(FOOD_SHORTFALL.to_owned())
     } else {
         deal_gpt_short(&market, deal_gpt_payment(p, player))
-            .or_else(|| deal_resources_short(&market, p, player))
+            .or_else(|| deal_resources_short(&market, p, player, settled_ordinary))
     };
     drop(market);
     *d = fund.diplomacy.take().expect("diplomacy");
@@ -4415,7 +4469,9 @@ fn deal_resources_short(
     state: &GameState,
     p: &PeaceProposal,
     accepter: PlayerId,
+    settled_ordinary: &[SettledOrdinaryRenewable],
 ) -> Option<String> {
+    let boundary_window = LEASE_RENEWAL_WINDOW.saturating_sub(1);
     for term in &p.resources {
         if term.amount == 0 {
             continue;
@@ -4428,17 +4484,28 @@ fn deal_resources_short(
         let sp = state.player(supplier);
         let rp = state.player(receiver);
         let rname = crate::resources::name(term.resource);
+        let reclaimable = state.diplomacy.as_ref().map_or(0, |d| {
+            reclaimable_ordinary_spare(
+                d,
+                settled_ordinary,
+                supplier,
+                receiver,
+                term.resource,
+                boundary_window,
+            )
+        });
         if !sp.alive
             || !rp.alive
             || !crate::resources::known_to(state.setup.rule_experiments, term.resource, &sp.techs)
             || !crate::resources::known_to(state.setup.rule_experiments, term.resource, &rp.techs)
-            || crate::resources::renewable_exportable_spare_with_window(
+            || crate::resources::renewable_exportable_spare_with_reclaim(
                 state,
                 supplier,
                 receiver,
                 term.resource,
                 None,
-                LEASE_RENEWAL_WINDOW.saturating_sub(1),
+                boundary_window,
+                reclaimable,
             ) < amount
         {
             return Some(format!(

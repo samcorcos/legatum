@@ -235,8 +235,11 @@ says whether it is on.
   by the supplier's current non-levied deposits and domestic usage, so pillaged mines or other buyers' leases are
   never over-committed). At boundary resolution (after `turns_left` decrements by 1, so planning `6 -> 5` is outside
   the window and only `1..=4` remain eligible), `add_deal_resources` funds the new 30-turn lease from ordinary
-  `exportable_spare` first and consumes expiring `(from, to, resource)` leases (shortest-`turns_left` first) only for
-  the shortfall beyond ordinary spare. `DiplomacyView` exposes `renewable_import_spare` and `renewable_export_credit`
+  `exportable_spare` first and consumes the buyer's expiring `(from, to, resource)` leases (shortest-`turns_left` first)
+  only for the shortfall beyond ordinary spare. If a later deal that passes all boundary checks and settles in the same
+  boundary pass needs ordinary spare beyond its own expiring leases, it reclaims that ordinary spare on demand by
+  replacing unreplaced expiring leases from earlier same-pass deals (LIFO); deals that fail boundary checks (Gold, GPT,
+  Food, road, war, or supply) never reclaim spare or alter an earlier buyer's leases. `DiplomacyView` exposes `renewable_import_spare` and `renewable_export_credit`
   (omitted when empty) for pairs with expiring leases. After `update_supply` at the turn boundary,
   `diplomacy::emit_expiring_lease_warnings` inspects actually-delivered transfers (`effective_resource_transfers`) so
   blocked, levied, or empty contracts never warn, and emits team-private

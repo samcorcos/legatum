@@ -856,6 +856,26 @@ pub(crate) fn renewable_exportable_spare_with_window(
     viewer: Option<PlayerId>,
     max_turns_left: u32,
 ) -> i32 {
+    renewable_exportable_spare_with_reclaim(
+        state,
+        supplier,
+        receiver,
+        resource,
+        viewer,
+        max_turns_left,
+        0,
+    )
+}
+
+pub(crate) fn renewable_exportable_spare_with_reclaim(
+    state: &GameState,
+    supplier: PlayerId,
+    receiver: PlayerId,
+    resource: Resource,
+    viewer: Option<PlayerId>,
+    max_turns_left: u32,
+    reclaimable_other_expiring: i32,
+) -> i32 {
     if levied(state, supplier, resource) {
         return 0;
     }
@@ -869,10 +889,11 @@ pub(crate) fn renewable_exportable_spare_with_window(
             }
         }
     }
-    if expiring_to_receiver == 0 {
+    let freed = expiring_to_receiver + reclaimable_other_expiring.max(0);
+    if freed == 0 {
         return exportable_spare_inner(state, supplier, resource, viewer);
     }
-    let other_exported = all_exported - expiring_to_receiver;
+    let other_exported = (all_exported - freed).max(0);
     let own_if_replaced = (deposits_only(state, supplier, resource) - other_exported).max(0);
     if own_if_replaced == 0 {
         return 0;
