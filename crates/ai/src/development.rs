@@ -139,7 +139,7 @@ impl Planner<'_> {
                     .iter()
                     .find(|c| c.pos == u.pos && self.exposed_city(c))?;
                 let next = data::unit_stats(u.kind).upgrades_to?;
-                let tech = data::unit_stats(next).requires?;
+                let tech = data::unit_requires(self.view().rule_experiments, next)?;
                 if !self.view().research.known.contains(&tech) {
                     return None;
                 }

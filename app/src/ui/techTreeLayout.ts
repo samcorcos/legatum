@@ -1,3 +1,4 @@
+import { treeTechs } from '../data';
 import type { TechId, TechOption } from '../types';
 
 export const TREE_CARD_WIDTH = 288;
@@ -17,16 +18,17 @@ export function treeMetrics(visibleHeight: number): TreeMetrics {
   return { top: TREE_TOP, rowStep, cardHeight: rowStep - ROW_GAP };
 }
 
-// Presentation order only. Requirements come exclusively from the core catalog.
+// Presentation order only, for both trees: each game reads the row without the technologies its tree leaves out.
+// Requirements come exclusively from the core catalog.
 const ROWS: TechId[][] = [
   ['Irrigation', 'Masonry', 'BronzeWorking', 'Currency', 'Writing', 'Sailing'],
   ['Mathematics', 'IronWorking', 'Horsemanship', 'CodeOfLaws', 'Philosophy', 'Engineering'],
   ['Feudalism', 'Machinery', 'Chivalry', 'CropRotation', 'Education', 'Guilds'],
-  ['Gunpowder', 'MilitaryEngineering', 'Metallurgy', 'Banking', 'PrintingPress'],
+  ['Gunpowder', 'PikeAndShot', 'MilitaryEngineering', 'Metallurgy', 'Banking', 'PrintingPress', 'ScientificMethod'],
   ['Rifling', 'Cannonry', 'MilitaryScience', 'Industrialization', 'Railways', 'SteamPower'],
-  ['ReplaceableParts', 'Steel', 'Combustion', 'Flight', 'Electricity', 'AssemblyLine'],
-  ['MassMobilisation', 'Rocketry', 'ArmouredWarfare', 'AirPower', 'Electronics', 'Refrigeration'],
-  ['MechanisedWarfare', 'GuidedMissiles', 'CompositeArmour', 'JetEngines', 'GreenRevolution'],
+  ['ReplaceableParts', 'Steel', 'Combustion', 'Flight', 'Electricity', 'AssemblyLine', 'Automobile'],
+  ['MassMobilisation', 'Rocketry', 'ArmouredWarfare', 'AirPower', 'Electronics', 'Refrigeration', 'Penicillin'],
+  ['MechanisedWarfare', 'Semiconductors', 'GuidedMissiles', 'CompositeArmour', 'JetEngines', 'GreenRevolution'],
   ['Robotics', 'AutonomousSystems', 'FusionPower', 'StealthTechnology', 'RecursiveAi'],
 ];
 export interface TreePosition { x: number; y: number; era: number; column: number }
@@ -34,14 +36,16 @@ export interface PrerequisiteLink { from: TechId; to: TechId; points: [number, n
 
 /** Era bands retain their historical order. A prerequisite within an era creates a real additional
  * column; there are no arbitrary horizontal offsets. Edges use row/column gutters, never card interiors. */
-export function techTreeLayout(catalog: readonly TechOption[], metrics: TreeMetrics = treeMetrics(0)) {
+export function techTreeLayout(catalog: readonly TechOption[], metrics: TreeMetrics = treeMetrics(0), industry = false) {
   const { top: TOP, rowStep: ROW_STEP, cardHeight: H } = metrics;
   const positions = new Map<TechId, TreePosition>();
   const bands: { era: number; x: number; width: number; techs: TechId[] }[] = [];
   const byId = new Map(catalog.map(t => [t.tech, t]));
+  const tree = new Set(treeTechs(industry));
   let nextColumn = 0;
   for (const era of [...new Set(catalog.map(t => t.era))].sort((a, b) => a - b)) {
-    const rank = (t: TechOption) => { const at = ROWS[era]?.indexOf(t.tech) ?? -1; return at < 0 ? 99 : at; };
+    const order = (ROWS[era] ?? []).filter((id) => tree.has(id));
+    const rank = (t: TechOption) => { const at = order.indexOf(t.tech); return at < 0 ? 99 : at; };
     const techs = catalog.filter(t => t.era === era).sort((a, b) => rank(a) - rank(b));
     const start = nextColumn;
     const visiting = new Set<TechId>();

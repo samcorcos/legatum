@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
-import { TECHS, TECH_NAME } from './data';
+import { TECH_NAME, treeTechs } from './data';
 import { TECH_QUOTE } from './techQuotes';
+
+const TECHS = [...new Set([...treeTechs(false), ...treeTechs(true)])];
 
 it('every technology has its own one-line quote, with no attribution', () => {
   expect(Object.keys(TECH_QUOTE).sort()).toEqual([...TECHS].sort());

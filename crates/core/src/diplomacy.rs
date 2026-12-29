@@ -2071,8 +2071,8 @@ pub(crate) fn view_detail_with_public(
                     let counts = spare.get(&p.id)?;
                     let mut s = BTreeMap::new();
                     for r in crate::resources::Resource::STRATEGIC {
-                        if crate::resources::known_to(r, viewer_techs)
-                            && crate::resources::known_to(r, &p.techs)
+                        if crate::resources::known_to(state.setup.rule_experiments, r, viewer_techs)
+                            && crate::resources::known_to(state.setup.rule_experiments, r, &p.techs)
                         {
                             s.insert(r, counts[r as usize]);
                         }
@@ -3934,11 +3934,14 @@ fn check_resource_terms_propose(
             ));
         }
         let rname = crate::resources::name(term.resource);
-        if !crate::resources::known_to(term.resource, proposer_techs) {
+        if !crate::resources::known_to(state.setup.rule_experiments, term.resource, proposer_techs)
+        {
             return Err(format!("You have not revealed {rname} yet"));
         }
         let other_knows = state.players.iter().any(|p| {
-            p.team == other && p.alive && crate::resources::known_to(term.resource, &p.techs)
+            p.team == other
+                && p.alive
+                && crate::resources::known_to(state.setup.rule_experiments, term.resource, &p.techs)
         });
         if !other_knows {
             return Err(format!(
@@ -3966,7 +3969,11 @@ fn check_resource_terms_propose(
         let best_public = state
             .players
             .iter()
-            .filter(|p| p.team == other && p.alive && crate::resources::known_to(res, &p.techs))
+            .filter(|p| {
+                p.team == other
+                    && p.alive
+                    && crate::resources::known_to(state.setup.rule_experiments, res, &p.techs)
+            })
             .map(|p| public_spare(p.id, res))
             .max()
             .unwrap_or(0);
@@ -3984,9 +3991,9 @@ fn check_resource_terms_propose(
         .filter(|p| {
             p.team == other
                 && p.alive
-                && terms
-                    .iter()
-                    .all(|t| crate::resources::known_to(t.resource, &p.techs))
+                && terms.iter().all(|t| {
+                    crate::resources::known_to(state.setup.rule_experiments, t.resource, &p.techs)
+                })
                 && requested
                     .iter()
                     .all(|&(res, need)| public_spare(p.id, res) >= need)
@@ -4011,10 +4018,12 @@ fn check_resource_terms_accept(
     let accepter_techs = &state.player(accepter).techs;
     for term in &p.resources {
         let rname = crate::resources::name(term.resource);
-        if !crate::resources::known_to(term.resource, accepter_techs) {
+        if !crate::resources::known_to(state.setup.rule_experiments, term.resource, accepter_techs)
+        {
             return Err(format!("You have not revealed {rname} yet"));
         }
-        if !crate::resources::known_to(term.resource, proposer_techs) {
+        if !crate::resources::known_to(state.setup.rule_experiments, term.resource, proposer_techs)
+        {
             return Err(format!(
                 "{} not revealed {rname} yet",
                 with_has(crate::data::faction_name(state.player(p.proposer).faction))
@@ -4053,8 +4062,8 @@ fn deal_resources_short(
         let rname = crate::resources::name(term.resource);
         if !sp.alive
             || !rp.alive
-            || !crate::resources::known_to(term.resource, &sp.techs)
-            || !crate::resources::known_to(term.resource, &rp.techs)
+            || !crate::resources::known_to(state.setup.rule_experiments, term.resource, &sp.techs)
+            || !crate::resources::known_to(state.setup.rule_experiments, term.resource, &rp.techs)
             || crate::resources::exportable_spare(state, supplier, term.resource) < amount
         {
             return Some(format!(

@@ -6,7 +6,7 @@ import type { BattleForecast, UnitView } from '../types';
 import { neighbors } from '../hex';
 import { ownerName } from '../barbarians';
 import { damage, exactOdds, siegeCover, wallDamagePercent } from '../combat';
-import { BUILT_IN_SIEGE_NOTE, builtInSiege, itemName } from '../data';
+import { attacksInMelee, BUILT_IN_SIEGE_NOTE, builtInSiege, itemName, UNIT_KINDS, unitStatsFor } from '../data';
 import { forecastModel } from './ForecastCard';
 import { healthSplit } from '../forecastModel';
 import { Game } from '../wasm-pkg/legatum.js';
@@ -222,6 +222,13 @@ it('explains city entry for ranged units even when using a move attack', async (
   // A Keshig charges and captures; only its shot cannot.
   expect(cityEntryWarning({ kind: 'Cataphract' })).toContain('clear every enemy unit');
   expect(cityEntryWarning({ kind: 'Cataphract' }, true)).toBe("A shot can't take a city. Charge it to capture it.");
+});
+
+it('no Celtic unit can both shoot and charge to sack a city', async () => {
+  const { cityEntryWarning } = await import('./forecastWarnings');
+  expect(UNIT_KINDS.filter((kind) => attacksInMelee(kind) && unitStatsFor('Celts', kind).ranged > 0)).toEqual([]);
+  expect(cityEntryWarning({ kind: 'Archer' }, true, true)).toBe('Only a melee unit can sack this city.');
+  expect(cityEntryWarning({ kind: 'Cataphract' }, false, true)).toBe('To sack this city, your unit must survive and clear every enemy unit in it.');
 });
 
 describe('G18 combat warnings', () => {

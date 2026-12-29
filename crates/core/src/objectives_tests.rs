@@ -105,7 +105,7 @@ fn the_first_empire_to_enter_an_era_opens_it_for_everyone_and_future_ages_stay_h
     know_eras_before(&mut s, P0, 1);
     run(&mut s);
     // P1 is still in the Ancient era but sees and holds the Classical Age.
-    assert_eq!(s.player(P1).techs.len(), 0);
+    assert_eq!(crate::eras::era_of(&s, P1), 0);
     assert!(s.player(P1).eras.contains_key(&2));
     assert_eq!(s.player(P1).eras[&2].entered, s.turn);
     assert_eq!(player_view_eras(&s, P1), vec![2]);
@@ -121,7 +121,7 @@ fn the_first_empire_to_enter_an_era_opens_it_for_everyone_and_future_ages_stay_h
     // Nothing of the Medieval Age, in either view or on the wire.
     let medieval: Vec<String> = era_objectives(&s.setup, 3)
         .iter()
-        .map(|o| o.text(3, 3, 100))
+        .map(|o| o.text(3, 3, Default::default()))
         .collect();
     for who in [P0, P1] {
         let json = serde_json::to_string(&crate::player_view(&s, who)).unwrap();
@@ -1041,9 +1041,14 @@ fn the_scale_knob_moves_gold_and_science_prices_only() {
             );
         }
     }
+    let mut big = setup(1);
+    big.rule_experiments.apply("objective-scale=150").unwrap();
     for card in age_pool(2) {
         for era in 2..=data::era_count() {
-            let (base, scaled) = (card.price(era, era, 100), card.price(era, era, 150));
+            let (base, scaled) = (
+                card.price(era, era, Default::default()),
+                card.price(era, era, big.rule_experiments),
+            );
             match (&base, &scaled) {
                 (Price::Gold { amount: b }, Price::Gold { amount: n })
                 | (Price::Science { amount: b }, Price::Science { amount: n }) => {
@@ -1375,7 +1380,7 @@ fn breach_text_is_the_short_rule() {
     // The card says the short rule; the Guide holds the detail about Walls broken earlier in
     // the same war.
     assert_eq!(
-        Objective::Breach.text(2, 2, 100),
+        Objective::Breach.text(2, 2, Default::default()),
         "Breach: capture a city with Walls"
     );
 }

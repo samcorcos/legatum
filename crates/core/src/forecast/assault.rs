@@ -14,7 +14,7 @@ use crate::types::*;
 use crate::view::{CityView, PlayerView, UnitView};
 use serde::{Deserialize, Serialize};
 
-/// Another of the viewer's units already ordered to attack the same tile this turn.
+/// An attack queued on the tile. The selected shot may appear here to mark its queue position.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AlongsideAttack {
     pub unit: UnitId,
@@ -106,6 +106,9 @@ pub struct CityAssaultForecast {
     pub capture_chance: u32,
     /// A melee attack is among the pooled ones, so a fallen city can be taken.
     pub can_capture: bool,
+    /// Gold if melee takes the city after ranged fire. Omitted if no city remains to sack.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sack_gold: Option<i32>,
     /// Each pooled attack's part, this one first, then the others as queued; a strike the Air
     /// Defence stops is listed with `intercepted` and no damage.
     #[serde(default)]
@@ -248,6 +251,7 @@ fn alongside_hit(
 
 /// One simulated turn: what is left of each defender and what the primary attacker suffers.
 struct Outcome {
+    population: i32,
     city: i32,
     walls: i32,
     garrison: Option<i32>,
@@ -266,24 +270,42 @@ struct Outcome {
 fn run(
     hits: &[Hit],
     primary: usize,
-    city_hp: i32,
-    walls_hp: i32,
+    target: &CityView,
+    queue: &[AlongsideAttack],
     defenders: &Defenders,
 ) -> Outcome {
-    let mut city = city_hp;
-    let mut walls = walls_hp;
+    let mut city = target.hp;
+    let mut walls = target.walls_hp;
+    let mut population = target.population;
     let mut g = defenders.garrison;
     let mut sup: Vec<i32> = defenders.supporters.iter().map(|(_, hp)| *hp).collect();
     let (mut captured, mut carried_total, mut reply) = (false, 0, 0);
     let mut shares: Vec<(UnitId, i32, i32, i32)> = hits.iter().map(|h| (h.unit, 0, 0, 0)).collect();
     for ranged in [true, false] {
-        let stage: Vec<(usize, &Hit)> = hits
+        let mut stage: Vec<(usize, &Hit)> = hits
             .iter()
             .enumerate()
             .filter(|(_, h)| h.ranged == ranged)
             .collect();
         if stage.is_empty() {
             continue;
+        }
+        if ranged {
+            // Resolution fires queued shots, then aircraft by id. A new shot joins the end
+            // of the ground queue. Keep share indices in display order (selected first).
+            stage.sort_by_key(|(_, h)| {
+                if h.air {
+                    (true, h.unit.0 as usize)
+                } else {
+                    (
+                        false,
+                        queue
+                            .iter()
+                            .position(|a| a.unit == h.unit)
+                            .unwrap_or(queue.len()),
+                    )
+                }
+            });
         }
         let city_before = city;
         let garrison_alive_before = g.is_some_and(|hp| hp > 0);
@@ -292,6 +314,11 @@ fn run(
         // the garrison or on an emptied city) is shared evenly among the living defenders, the
         // remainder to the garrison, each share judged against the unit that takes it.
         for (i, h) in &stage {
+            // As in battle::apply, a garrison shields for the whole volley. Ground shots
+            // at a city already empty before the stage are held until after melee.
+            if ranged && city == 0 && !garrison_alive_before && (city_before > 0 || h.air) {
+                population -= crate::rules::bombard::POPULATION_PER_HIT;
+            }
             let direct_g = defenders
                 .garrison
                 .map(|_| combat::damage(h.to_garrison, h.garrison_defense, ROLL_MIN));
@@ -321,6 +348,7 @@ fn run(
             }
             living.extend((0..sup.len()).filter(|k| sup[*k] > 0).map(Some));
             let n = living.len() as i32;
+            let mut overkill = living.is_empty();
             for (k, who) in living.into_iter().enumerate() {
                 let part = past / n + if k == 0 { past % n } else { 0 };
                 match who {
@@ -331,6 +359,7 @@ fn run(
                             carried_total += share.min(hp.max(0));
                         }
                         dealt_past += share.min(hp.max(0));
+                        overkill |= share > hp;
                         g = Some(hp - share);
                     }
                     Some(s) => {
@@ -338,9 +367,20 @@ fn run(
                         let direct = combat::damage(attack, defense, ROLL_MIN);
                         let share = combat::carried_share(direct, part, base);
                         dealt_past += share.min(sup[s].max(0));
+                        overkill |= share > sup[s];
                         sup[s] -= share;
                     }
                 }
+            }
+            // Rule 147: only aircraft spill past a fallen city's last defender.
+            if h.air
+                && city_before == 0
+                && garrison_alive_before
+                && overkill
+                && g.is_some_and(|hp| hp <= 0)
+                && sup.iter().all(|hp| *hp <= 0)
+            {
+                population -= crate::rules::bombard::POPULATION_PER_HIT;
             }
             shares[*i].3 += dealt_past;
         }
@@ -397,6 +437,7 @@ fn run(
         captured = falls && stage.iter().any(|(i, h)| h.hp > share_of(*i));
     }
     Outcome {
+        population,
         city,
         walls,
         garrison: g.map(|hp| hp.max(0)),
@@ -524,7 +565,7 @@ pub fn forecast_city_assault_supported(
             hits.push(h.clone());
         }
     }
-    let out = run(&hits, primary, city.hp, city.walls_hp, &defenders);
+    let out = run(&hits, primary, city, alongside, &defenders);
     // An attack that never lands has no share.
     let share_of = |unit: UnitId| {
         out.shares
@@ -567,6 +608,11 @@ pub fn forecast_city_assault_supported(
         reply: out.reply,
         capture_chance: percent(out.captured),
         can_capture,
+        sack_gold: if can_capture {
+            super::sack_gold(view, city, out.population)
+        } else {
+            None
+        },
         shares: std::iter::once((att.id, att.kind, ranged, false))
             .chain(others.iter().map(|h| (h.unit, h.kind, h.ranged, h.air)))
             .map(|(unit, kind, ranged, air)| {

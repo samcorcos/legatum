@@ -77,6 +77,12 @@ fn between(k: u32, rows: vec2u, part: f32) -> mat3x4f {
 fn pose(k: u32, s: Stand) -> mat3x4f {
     let gun = s.blend.z != 0u;
     let part = f32(s.blend.y)/255.;
+    if gun && s.tint.x == 0. {
+        // Where the march left it, then as the shot or the fall moves it.
+        let left = between(k,s.blend.zw,part);
+        let moving = between(k,s.rows,s.owner.w);
+        return mat4x4f(left[0],left[1],left[2],vec4f(0.,0.,0.,1.))*moving;
+    }
     if gun && k == 2u {
         // Turn about the axle first, then follow the carriage through recoil or a fall.
         let wheel = between(k,s.blend.zw,part);
@@ -107,6 +113,9 @@ fn rounds(axle: vec4f, s: Stand) -> f32 {
     let ground = u32(s.tint.x*255.+.5)+256u*u32(s.tint.y*255.+.5);
     return f32((ground*u32(axle.w))&65535u)/65536.+s.turn*axle.x*axle.w/2048.;
 }
+// How far a front wheel turns, in radians, and how soon: all the way at a lean of 1 in so many.
+const LOCK: f32 = .5;
+const STEERS: f32 = 18.;
 // A wheel first turns about its axle by the ground under it, then goes where its bone does (`march::Gait::mount`). As the piece
 // turns on its spot, one side goes forward and the other back.
 fn wheel(k: u32, s: Stand) -> mat3x4f {
@@ -123,7 +132,17 @@ fn wheel(k: u32, s: Stand) -> mat3x4f {
         vec4(0.,c,n,axle.y-c*axle.y-n*axle.z),
         vec4(0.,-n,c,axle.z+n*axle.y-c*axle.z),
         vec4(0.,0.,0.,1.));
-    return spin*pose(u32(part.x),s);
+    if part.z == 0. { return spin*pose(u32(part.x),s); }
+    // It steers into the corner that the piece leans out of (`lean`), about its own middle.
+    let into = clamp(STEERS*dot(s.tip,turned(vec3(1.,0.,0.),s.turn).xy),-1.,1.)*LOCK*part.z;
+    let e = cos(into);
+    let f = sin(into);
+    let steered = mat4x4f(
+        vec4(e,f,0.,axle.x-e*axle.x-f*axle.y),
+        vec4(-f,e,0.,axle.y+f*axle.x-e*axle.y),
+        vec4(0.,0.,1.,0.),
+        vec4(0.,0.,0.,1.));
+    return spin*steered*pose(u32(part.x),s);
 }
 // A track keeps its shape, and its paint runs along it by the same ground: how far back in the sheet a corner looks.
 fn run(h: Hold, s: Stand) -> vec2f {

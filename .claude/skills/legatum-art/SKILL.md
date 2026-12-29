@@ -23,7 +23,7 @@ Don't copy those rules here; extend them there and keep this skill to direction 
 
 ## The house style
 
-- **Map art (2026-12-21).** 2D remains the default. The live site offers a 3D map as a choice (`docs/design/decisions/2026-12/25-players-can-choose-the-3d-map.md`), drawn with models by the shared Rust renderer. Keep a single asset pipeline across platforms. Every map renderer picks unit art through one shared function in `unitArt.ts` (owner, origin, barbarians), never a seat's colour faction (art review, PR 139). Adding third-party art adds a row to `app/src/assets/PROVENANCE.md`, a `PROVENANCE-*.md` beside the file, and a line in LICENSE-ART, THIRD_PARTY_NOTICES, the README licence line and the Guide Credits in the same change; LICENSE-ART describes only files that exist (art review, PR 265). The atlas rule below governs the map.
+- **Map art (2026-12-21).** The live site opens in the 3D map since 2026-12-28 (`docs/design/decisions/2026-12/28-3d-is-the-default-map.md`), and 2D is a choice in Settings, the fallback, and the only map on phones and in the installed apps. The 3D map is drawn with models by the shared Rust renderer. Keep a single asset pipeline across platforms. Every map renderer picks unit art through one shared function in `unitArt.ts` (owner, origin, barbarians), never a seat's colour faction (art review, PR 139). Adding third-party art adds a row to `app/src/assets/PROVENANCE.md`, a `PROVENANCE-*.md` beside the file, and a line in LICENSE-ART, THIRD_PARTY_NOTICES, the README licence line and the Guide Credits in the same change; LICENSE-ART describes only files that exist (art review, PR 265). The atlas rule below governs the map.
 - **No disc under a 3D town (user, 2026-12-27):** "this is not what cities or towns look like". A town stands in its hex's own ground, worn with a ragged edge, its houses along the roads that enter the hex and clear of the river. No two alike, none round. Units keep their round stone bases. Decision: `docs/design/decisions/2026-12/27-3d-towns-stand-in-the-land.md`. Its Walls follow it the same way: an uneven six-cornered line with a tower on each corner, gates where roads enter, clear of the river, and the hex's own ground inside, never a ring (`27-3d-walls-follow-the-town.md`).
 - **A town on the 3D board grows with its population (art review of #3203, 2026-12-25):** its outermost Walls stay inside its own hex, also at the largest size.
 - **Check what stands in for a 3D piece (same review):** withhold the packs and look at the map. Every piece without its model must still show as something.
@@ -147,7 +147,7 @@ Don't copy those rules here; extend them there and keep this skill to direction 
 - Rejected: an era-metal ring on unit bases, and a raw strength number on every base (user, 2026-10-11).
 - Rejected: construction and payoff animation rounds 1 and 2 (generic scaffold, image reveals, sunbursts) (user, 2026-10-24).
 - Rejected: Landship as a name on screen; it shows as "Early Tank", painted as a WWI rhomboid tank (user, 2026-11-14).
-- Superseded twice: "no real-time 3D, units as rendered sprite sheets" (2026-11-22) gave way to a real-time 3D map (2026-11-25), which was removed on 2026-12-02. The December 21 experiment keeps 2D as the default.
+- Superseded twice: "no real-time 3D, units as rendered sprite sheets" (2026-11-22) gave way to a real-time 3D map (2026-11-25), which was removed on 2026-12-02. The December 21 experiment became the default map on 2026-12-28.
 - Superseded: the fantasy and sci-fi directions (Japan insects, Mongol elves, relay-star iconography) by the historical re-theme (user, 2026-10-10).
 - Superseded: engraved-ink-only improvement drawings by painted improvements (user, 2026-10-25).
 - Rejected: a damaged-Walls ring and per-damage ring stages (#1183, 2026-12-10). Standing Walls draw the ring intact until broken; the Walls bar already shows the number, and a damaged ring would be a whole new family (era x size tier x bastion x Constantinople).
@@ -172,7 +172,7 @@ Run the consistency audit (`references/process-and-audit.md`) once per release (
 
 | File | Open it when |
 | --- | --- |
-| `references/3d-models.md` | Building, fixing or reviewing any 3D model for the optional 3D map |
+| `references/3d-models.md` | Building, fixing or reviewing any 3D model for the 3D map |
 | `references/process-and-audit.md` | Running the consistency audit or checking the finished-art rule and audit history |
 | `references/decisions-2026-10.md` | Working on resource medallions, landmarks, improvements, icons, reward emblems, lenses, the far tier, portraits' use, the Courier Hall rose or roads |
 | `references/direction-terrain-units.md` | Working on city or unit miniatures, terrain features and organic terrain, wonder map art, era distinctness, siege props |

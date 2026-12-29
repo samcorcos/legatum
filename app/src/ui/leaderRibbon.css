@@ -63,7 +63,7 @@
 }
 
 .lr-medallion:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring, var(--ink));
   outline-offset: 1px;
 }
 
@@ -181,8 +181,7 @@
   cursor: pointer;
   flex: none;
 }
-.lr-unmet:hover,
-.lr-unmet:focus-visible {
+.lr-unmet:hover {
   background: var(--panel-2);
   border-color: var(--accent);
   color: var(--ink);
@@ -192,7 +191,7 @@
   color: var(--ink);
 }
 .lr-unmet:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring, var(--ink));
   outline-offset: 1px;
 }
 .lr-unmet-ring {
@@ -239,8 +238,7 @@
   cursor: pointer;
   white-space: nowrap;
 }
-.lr-ctrl-btn:hover,
-.lr-ctrl-btn:focus-visible {
+.lr-ctrl-btn:hover {
   border-color: var(--accent);
   color: var(--accent);
 }

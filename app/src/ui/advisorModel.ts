@@ -44,7 +44,7 @@ export const PROVINCE_ADVISOR_SKIP_ORDERS: ReadonlySet<Order['type']> = new Set(
   'SetProvinceSeat',
   'SetCityProvinceOverride',
 ]);
-export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'move' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyConfirm' | 'buyCity' | 'buyItem' | 'automate' | 'provinceOverride' | 'provinceProgramme' | 'conquestDisposition' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'ageCardPay' | 'ageCard' | 'openCity' | 'stripOrder' | 'makeDeal' | 'giveGold' | 'goalAction' | 'missions' | 'missionTree' | 'mission' | 'wonders'; value?: string } | null;
+export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'ask' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'move' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyConfirm' | 'buyCity' | 'buyItem' | 'automate' | 'provinceOverride' | 'provinceProgramme' | 'conquestDisposition' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'ageCardPay' | 'ageCard' | 'openCity' | 'stripOrder' | 'makeDeal' | 'giveGold' | 'goalAction' | 'missions' | 'missionTree' | 'mission' | 'wonders'; value?: string } | null;
 export interface AdvisorStep { instruction: string; key?: string; target: AdvisorTarget }
 export interface Suggestion { id: string; title: string; why: string; /** A second, quieter line: how a rule works, for the first showings. */ detail?: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean;
   /** Map tiles the card names (an enemy army): its placement keeps them in view where it can. */
@@ -123,7 +123,7 @@ function opensWar(v: PlayerView, plan: Order[], o: Order): boolean {
 const factionOf = (v: PlayerView) => v.players.find((p) => p.id === v.me)?.faction ?? 'Switzerland';
 const otherSide = (v: PlayerView, owner: number) => owner !== v.me && v.players.find((p) => p.id === owner)?.team !== v.team;
 // Match the technologies the Hard planner prioritizes under threat (`crates/ai/src/research.rs::is_military_tech`).
-const DEFENCE_TECHS = new Set<TechId>(['Masonry', 'Mathematics', 'Feudalism', 'Machinery', 'Chivalry', 'Gunpowder', 'Metallurgy', 'MilitaryEngineering', 'Rifling', 'MilitaryScience', 'Cannonry', 'ReplaceableParts', 'Combustion', 'Steel', 'Flight', 'Robotics', 'StealthTechnology']);
+const DEFENCE_TECHS = new Set<TechId>(['Masonry', 'Mathematics', 'Feudalism', 'Machinery', 'Chivalry', 'Gunpowder', 'PikeAndShot', 'Metallurgy', 'MilitaryEngineering', 'Rifling', 'MilitaryScience', 'Cannonry', 'ReplaceableParts', 'Combustion', 'Automobile', 'Steel', 'Flight', 'Robotics', 'StealthTechnology']);
 function researchWhy(order: Extract<Order, { type: 'SetResearch' | 'SetResearchQueue' }>, view: PlayerView): string {
   const tech = order.type === 'SetResearch' ? order.tech : order.techs[0];
   if (!tech) return RESEARCH_FALLBACK;
@@ -136,9 +136,12 @@ function researchWhy(order: Extract<Order, { type: 'SetResearch' | 'SetResearchQ
     && view.cities.some((c) => c.owner === p.id && ownCities(view).some((own) => distance(c.pos, own.pos) <= 12)));
   const label = techName(tech, industry);
   if (military && (nearArmy || ahead)) return `${nearArmy ? 'A foreign military unit is near one of your cities' : 'A rival is ahead in research'}: ${label} unlocks ${military.label}.`;
-  const resource = revealedByTech(tech)[0];
+  const resource = revealedByTech(tech, industry)[0];
   if (resource) return `${label} shows ${resource} on the map.`;
   if (tech === EMBARK_TECH) return `${label} lets your land units cross Coast tiles.`;
+  // Industry's two technologies with nothing to build say what they do.
+  if (tech === 'ScientificMethod') return `${label} adds 10% Science in cities with a University.`;
+  if (tech === 'Penicillin') return `${label} helps your resting land units heal faster.`;
   const unlock = unlocks.find((u) => u.kind !== 'Effect' && !u.locked);
   if (!unlock) return RESEARCH_FALLBACK;
   const main = unlock.yields.find(([key]) => key === 'food' || key === 'production' || key === 'gold' || key === 'science');
@@ -685,9 +688,9 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     }
   }
   if (!decisions.length && learned(practice, 'endTurn') && !ctx.touch && !ctx.shell && !ctx.phone &&
-      !ctx.techOpen && !ctx.placingBuild && !seen.includes('commandBar') && v.cities.length >= 3) {
+      !ctx.techOpen && !ctx.placingBuild && !seen.includes('commandBar')) {
     return { id: 'commandBar', title: 'Ask a question', why: 'The command bar answers questions about your game. It also finds a city or screen by name.',
-      steps: [{ instruction: 'Press ⌘K on Mac or Ctrl+K, then type a question or a city name.', target: control('menu') }], current: 0, acknowledge: true };
+      steps: [{ instruction: 'Click Ask, or press ⌘K on Mac or Ctrl+K.', target: control('ask') }], current: 0, acknowledge: true };
   }
   if (decisions.length || learned(practice, 'endTurn')) return null;
   const solo = ctx.humans <= 1 && !ctx.remote; // Matches the turn button's label (SeatBar).

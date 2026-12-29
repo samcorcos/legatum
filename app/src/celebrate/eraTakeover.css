@@ -60,7 +60,7 @@
 .et-arrow { align-self: center; font: 400 20px/1 var(--display); color: var(--accent); margin-top: -10px; }
 
 /* The controls are there from the first moments: only the panels above them take their time. */
-.et-foot { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 10px clamp(14px, 3vw, 44px) 14px; color: var(--et-paper); animation: et-rise 400ms 350ms ease-out backwards; }
+.et-foot { --focus-ring: var(--et-paper); position: relative; display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 10px clamp(14px, 3vw, 44px) 14px; color: var(--et-paper); animation: et-rise 400ms 350ms ease-out backwards; }
 .et-rule-line { margin: 0; font: 400 12.5px/1.4 var(--sans); max-width: 78ch; text-shadow: 0 1px 8px rgb(0 0 0 / .7); }
 .et-rule-line b { color: var(--et-gold); font-weight: 700; }
 .et-buttons { flex: none; display: flex; align-items: center; gap: 10px; }
@@ -123,10 +123,14 @@
 .moment-lane.reduced .era-takeover *::after, .era-takeover.reduced *, .era-takeover.reduced *::before, .era-takeover.reduced *::after { animation: none !important; }
 
 /* The era's film plays over everything first; the card's own entrance waits under it (paused) and runs once it ends. */
-.et-cine { --et-paper: #f3ead6; --et-gold: #e4cf98; position: absolute; inset: 0; z-index: 5; background: #000; color: var(--et-paper); cursor: pointer; animation: et-in 400ms ease-out backwards; }
+.et-cine { --focus-ring: var(--et-paper); --et-paper: #f3ead6; --et-gold: #e4cf98; position: absolute; inset: 0; z-index: 5; background: #000; color: var(--et-paper); cursor: pointer; animation: et-in 400ms ease-out backwards; }
 .et-cine video { display: block; width: 100%; height: 100%; object-fit: cover; }
 .et-cine .btn { display: inline-flex; flex: none; align-items: center; gap: 8px; min-height: 40px; padding: 6px 16px; font: 600 14px var(--sans); letter-spacing: 0; text-transform: none; color: var(--et-paper); background: rgb(14 10 5 / .78); border: 1px solid rgb(243 234 214 / .7); opacity: 1; }
 .et-cine .btn:hover, .et-cine .btn:focus-visible { background: rgb(14 10 5 / .92); border-color: var(--et-paper); }
+/* The film can be bright or dark. Keep the two edges within the 6px gap between actions. */
+@media (orientation: landscape) {
+  .et-cine .btn:focus-visible { outline-offset: 2px; box-shadow: 0 0 0 6px var(--frame); }
+}
 .et-cine .btn .kbd { color: inherit; border-color: currentColor; background: transparent; }
 .era-takeover.filming > :not(.et-cine), .era-takeover.filming > :not(.et-cine) * { animation-play-state: paused; }
 

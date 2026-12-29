@@ -1,0 +1,21 @@
+{
+  "type": "Boeing B-52D Stratofortress",
+  "note": "Feet. Lengths run back from the nose, heights up from the ground line. The drawing gives its own figures for most; the rest is measured on it. The painting shows no outer wing tanks, so there are none.",
+  "sources": [
+    "https://commons.wikimedia.org/wiki/File:Boeing_B-52D_Stratofortress_3-view_line_drawing.png",
+    "https://aerospaceweb.org/aircraft/bomber/b52/",
+    "https://aero-web.org/specs/boeing/b-52d.htm",
+    "https://commons.wikimedia.org/wiki/File:B-52D_dropping_bombs.jpg"
+  ],
+  "length": 156.58,
+  "origin": 80,
+  "parts": {
+    "fuselage": {"long": 156.58, "span": 9.83, "high": 13.15, "foot": 4.33},
+    "wing": {"span": 185, "back": 112.5},
+    "tailplane": {"span": 52, "front": 121, "back": 149.9},
+    "fin": {"front": 120, "back": 151.4, "top": 48.3},
+    "inner pods": {"middle": 34.17, "span": 7.5, "long": 15.18, "front": 39.6},
+    "outer pods": {"middle": 60, "span": 7.5, "long": 15.18, "front": 59.4},
+    "bay doors": {"front": 48, "back": 76}
+  }
+}

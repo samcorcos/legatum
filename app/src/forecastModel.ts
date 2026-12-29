@@ -6,6 +6,7 @@ import { ownerName as ownerNameOf } from './barbarians';
 import { factionIfMet, unmetPlayer } from './empires';
 import type { BattleForecast, CityAssaultForecast, CombinedUnitForecast, Hex, Order, PlayerView, UnitView } from './types';
 import { attacksInMelee, itemName } from './data';
+import { assaultAlongside } from './map/battlePreview';
 import { capitalMark } from './capitalMark';
 import { cityFireStatus } from './format';
 import { defenderAt, exactOdds, damage } from './combat';
@@ -294,9 +295,14 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const through = intercept && f.air_defence_teammate && !pooledCity && !combined
     ? { walls: throughWalls, health: Math.min(f.defender_hp, Math.max(0, f.expected_damage_to_defender - throughWalls)) }
     : undefined;
-  // A Celtic capture burns the city (core `rules/battle.rs`). Only a Celtic melee forecast on a city that can burn carries
-  // `sack_gold`, so even a lone shot needs the faction rule to explain what a melee unit would do.
-  const sacked = f.sack_gold != null || (!!city && celticSack(view, city, unit.owner));
+  // An omitted pool amount is authoritative (including on older hosts). While it loads,
+  // never quote the lone melee amount if another attack could change it.
+  const sackGold = assault ? assault.sack_gold
+    : !ranged && f.sack_gold != null && !mates.length && !assaultAlongside(view, unit.id, target, orders).some((a) => a.unit !== unit.id)
+      ? f.sack_gold : undefined;
+  const sacked = sackGold != null || (!!city && celticSack(view, city, unit.owner));
+  const takenNow = assault ? assault.can_capture && assault.capture_chance >= 100
+    : !ranged && win >= 100 && /capture/.test(winLabel);
   const baseHeadline = forecastHeadline({
     win, loss, winLabel, unitLabel, defName, cityName: city?.name ?? null,
     youLose, theyLose: !city && combined ? ownDefLoss : f.defender_hp - defAfter, ranged,
@@ -410,7 +416,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     risk: headline.kind === 'loss' ? null : risk,
     hpAfter, peak, aftermath, lockWarning, rebelWarning,
     // The words say "sack".
-    sacked,
+    sacked, sackGold, takenNow,
     // A city you founded comes home with its full population when you retake it (#2105).
     home: !!city && homecoming(city, unit, ranged),
     homeLine: city ? homecomingLine(city, unit, ranged) : null,
@@ -587,14 +593,14 @@ export interface ForecastStrip {
 }
 
 export function forecastStrip(f: BattleForecast, m: ReturnType<typeof forecastModel>, o: { ranged: boolean; air?: boolean; reachTurns?: number; canShoot?: boolean; doomed?: boolean; bombard?: { title: string; detail: string } | null }): ForecastStrip {
-  const verb: ForecastStrip['verb'] = o.air ? 'Strike' : f.bombard ? 'Bombard' : o.ranged ? 'Ranged Attack' : 'Attack';
-  if (f.bombard && o.bombard) return { mark: 'bombard', title: o.bombard.title, tone: 'good', line: o.bombard.detail, you: null, them: null, strength: null, verb };
+  const verb: ForecastStrip['verb'] = o.air ? 'Strike' : f.bombard && m.sackGold == null ? 'Bombard' : o.ranged ? 'Ranged Attack' : 'Attack';
+  if (f.bombard && o.bombard && m.sackGold == null) return { mark: 'bombard', title: o.bombard.title, tone: 'good', line: o.bombard.detail, you: null, them: null, strength: null, verb };
   if (!o.ranged && o.reachTurns && o.reachTurns > 1) {
     return { mark: 'later', title: laterAttackTitle(!!o.canShoot), tone: 'even', line: o.doomed ? null : laterAttackText(m.unitLabel, m.city ? m.city.name : `the enemy ${m.defName}`, o.reachTurns), you: null, them: null, strength: null, verb: 'Move' };
   }
   const lost = m.loss >= 100;
   // A Celtic capture sacks the city (rules 160: the core sends no sack for an original capital, which cannot burn).
-  const sack = m.city && m.win >= 100 && /capture/.test(m.winLabel) && f.sack_gold != null ? (f.sack_gold > 0 ? `The city burns: +${f.sack_gold} Gold.` : 'The city burns.') : null;
+  const sack = m.city && m.takenNow && m.sackGold != null ? (m.sackGold > 0 ? `The city burns: +${m.sackGold} Gold.` : 'The city burns.') : null;
   // A city you founded comes home whole (#2105): said with the capture, or as "If you take it" when it holds, as on the desktop card.
   const home = m.city && m.home
     ? m.win >= 100 && /capture/.test(m.winLabel) ? 'It keeps its full population (you founded it).' : m.homeLine

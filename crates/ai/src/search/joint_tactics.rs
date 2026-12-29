@@ -11895,7 +11895,7 @@ mod tests {
             st.turn = 140;
             st.player_mut(PlayerId(0))
                 .techs
-                .insert(TechId::AutonomousSystems);
+                .insert(TechId::Semiconductors);
             let my_city = place_test_city(&mut st, PlayerId(0), off(3, 6));
             st.cities
                 .get_mut(&my_city)

@@ -1952,6 +1952,15 @@ impl Board {
                 let ([a, b], part) = clip.at(p.rolled / clip.stride);
                 blend = [0, part, a as u8, b as u8];
             }
+            // The belts and wheels of a pack that rests where its march left it stay there too, under a shot or a fall.
+            let belts = !gun
+                && gait.is_none()
+                && loaded.idle.is_none()
+                && clip.is_some_and(|c| c != "march");
+            if let Some(clip) = march.filter(|_| belts) {
+                let ([a, b], part) = clip.at(p.rolled / clip.stride);
+                blend = [0, part, a as u8, b as u8];
+            }
             let (rows, part) = match (clip, march) {
                 (Some("march") | None, Some(clip))
                     if loaded.idle.is_none() && !gun && gait.is_none() =>
@@ -1995,11 +2004,14 @@ impl Board {
                 };
                 if gait.is_some() {
                     [body.tint[0], body.tint[1]] = march::rolled(p.rolled);
+                } else if belts {
+                    body.tint[0] = 0;
                 }
-                if idle.is_some() {
+                // A boat asks for its frames with the swell below, and for none where that can't be seen.
+                if idle.is_some() && piece != "ship" {
                     let middle = [x, y, at[2] + model.high / 2.];
                     if sees(middle, model.radius.hypot(model.high / 2.)) {
-                        let flies = loaded.flight.is_some();
+                        let flies = flight::flies(&name);
                         let rate = if flies { flight::rate(near(middle)) } else { 4 };
                         self.ambient = self.ambient.max(rate);
                     }
@@ -2757,7 +2769,13 @@ mod tests {
         }
         .make(d)
         .create_view(&Default::default());
-        for name in ["unit-foot", "unit-howitzer", "unit-drones"] {
+        for name in [
+            "unit-foot",
+            "unit-howitzer",
+            "unit-drones",
+            "unit-jet-bomber",
+            "unit-stealth-bomber",
+        ] {
             board
                 .install_pack(d, q, name, &pack::files(name), &|_, _, _| Ok(()))
                 .unwrap();
@@ -2796,6 +2814,21 @@ mod tests {
             (0, false, true)
         );
         assert!(board.discs.list.is_empty());
+        // From far off nobody could see an aircraft lean, whether its clip is made here or comes with its pack.
+        let land = serde_json::json!({"format": packets::FORMAT, "seat": 0, "size": [8, 8],
+            "tiles": vec![("Plains",true,0);64], "wonders": []});
+        board.update(d, &land.to_string()).unwrap();
+        for kind in ["CombatDrone", "JetBomber", "StealthBomber"] {
+            let units = serde_json::json!([0, [{"id": 1, "kind":kind, "color":[20,80,100,255]}]]);
+            board.update_units(&units.to_string()).unwrap();
+            for (zoom, asked) in [(0.5, 0), (1., 4)] {
+                board.pose_units(&[0., 34., x, y, 0., 0., 0., 0., 0., 0., 0., x, y, 0., 0.]);
+                board.set_view([x, y], zoom, 90., 0., [128., 128.]).unwrap();
+                board.draw(d, q, &screen, [128, 128], 8.);
+                assert!(!board.crowds[0].is_empty(), "{kind} at {zoom}");
+                assert_eq!(board.ambient(), asked, "{kind} at {zoom}");
+            }
+        }
     }
 
     #[test]

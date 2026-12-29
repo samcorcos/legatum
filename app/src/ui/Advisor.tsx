@@ -87,7 +87,8 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
   const top = pages[pages.length - 1] ?? null;
   const onTop = (selector: string) => { const e = top?.querySelector<HTMLElement>(selector); return e && e.getClientRects().length ? e : null; };
   switch (target.name) {
-    case 'menu': return first('.game .menu > button');
+    case 'menu': return first('.game .menu > .icon-btn');
+    case 'ask': return first('.game .menu > .ask-top');
     case 'research': return first('.topbar .research-chip', '[data-advisor-target="research"]');
     // An Age card in the Victory race: its Pay button, else the card, else the race itself (the card may be folded away).
     case 'ageCardPay':

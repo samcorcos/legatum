@@ -20,6 +20,7 @@
 .naming.still .naming-record .tally-mark { animation: none; }
 .naming-none { font: italic 500 13px/1 var(--sans); color: #c9bda799; }
 .naming-unit { margin: 0; font: 500 13px/1.4 var(--sans); color: #c9bda7; }
+.naming footer, .naming-rename { --focus-ring: #eadfc9; }
 .naming footer { display: flex; justify-content: center; gap: 12px; margin-top: 6px; }
 .naming footer .btn, .naming-rename .btn { min-height: 44px; padding: 8px 24px; }
 .naming .btn.quiet { color: #eadfc9; }

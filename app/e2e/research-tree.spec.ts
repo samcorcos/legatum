@@ -8,7 +8,7 @@ import { openGame } from './autosave';
 import { setMapSeed } from './mapSeed';
 import { loadFixture } from './tour/helpers';
 import { dismissInterstitials, endPlanning } from './turnActions';
-import { RULES, TECHS, TECH_ERA, eraTechs } from '../src/data';
+import { RULES, TECHS, TECH_ERA, eraTechs, treeTechs } from '../src/data';
 import { coreFixture } from '../src/test/coreFixture';
 import { researchFixture } from '../src/test/researchFixture';
 import type { useGame } from '../src/store';
@@ -19,8 +19,9 @@ const SIZES = [{ width: 1000, height: 600 }, { width: 1440, height: 900 }];
 const out = fileURLToPath(new URL('../test-results/research-tree/', import.meta.url));
 const KNOWN: TechId[] = ['Irrigation', 'BronzeWorking', 'Masonry', 'Currency', 'Writing', 'Mathematics', 'Engineering', 'IronWorking', 'CodeOfLaws', 'Philosophy', 'Feudalism', 'Education', 'CropRotation'];
 
-async function load(page: Page, known: TechId[] = KNOWN) {
+async function load(page: Page, known: TechId[] = KNOWN, industry = false) {
   const f = researchFixture('Switzerland');
+  if (industry) f.setup = { ...f.setup, industry: true, rule_experiments: { ...f.setup.rule_experiments, industry: true } } as never;
   f.players[0].techs = [...known];
   f.players[0].science = 60;
   f.players[1].techs = [...known, 'Chivalry'];
@@ -384,3 +385,28 @@ test.describe('benefit ledger across eras', () => {
     });
   }
 });
+
+for (const size of SIZES) {
+  test(`Industry (Beta) shows its own tree at ${size.width}x${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await load(page, KNOWN, true);
+    const tree = page.getByTestId('tech-tree');
+    const cards = tree.locator('.tree-node');
+    await expect.poll(() => cards.evaluateAll((nodes) => nodes.map((el) => el.getAttribute('data-tech')).sort()))
+      .toEqual([...treeTechs(true)].sort());
+    const scroller = page.locator('.tree-scroll');
+    expect(await scroller.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    for (const card of await cards.all()) {
+      expect(await card.locator('.tn-benefits').evaluate((el) => el.scrollHeight - el.clientHeight), await card.getAttribute('data-tech') ?? '').toBeLessThanOrEqual(1);
+    }
+    for (const tech of ['PikeAndShot', 'ScientificMethod', 'Automobile', 'Penicillin', 'Semiconductors']) {
+      const node = tree.locator(`.tree-node[data-tech="${tech}"]`);
+      await node.scrollIntoViewIfNeeded();
+      await node.click();
+      // One benefit keeps the same picture column as several.
+      const art = page.locator('.tree-inspector .benefit-ledger .era-unlock-art').first();
+      expect((await art.boundingBox())?.width, tech).toBe(60);
+      await shot(page, size, `industry-${tech}`);
+    }
+  });
+}

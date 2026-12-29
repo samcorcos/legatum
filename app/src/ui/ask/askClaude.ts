@@ -41,7 +41,7 @@ export interface Fact { id: string; question: string; text: string; can_show: bo
 /** What Claude is told about the game: the bar's written answers, all on this player's screen already, and a line on where the game stands. */
 export function factsFor(c: AskContext): Fact[] {
   const { view: v } = c, faction = v.players.find((p) => p.id === v.me)?.faction;
-  const known = v.research.known.map((t) => TECH_NAME[t]).join(', ');
+  const known = v.research.known.filter((t) => !v.research.skipped?.includes(t)).map((t) => TECH_NAME[t]).join(', ');
   return [
     { id: 'game', question: 'Where does my game stand?', text: `${faction ? `You play ${factionName(faction)}. ` : ''}It is turn ${v.turn}. You know these technologies: ${known || 'none yet'}.`, can_show: false },
     ...QUESTIONS.map((q) => { const a = q.answer(c); return { id: q.id, question: q.ask(c), text: a.text.join(' '), can_show: !!a.show }; }),

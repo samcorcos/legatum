@@ -4,7 +4,7 @@
 // a route shown the sides facing away from the unit are tried first, so the card never hides the line it
 // is forecasting; otherwise right, left, below, above, in that order. Only when every side covers the unit
 // or a panel (or, with a tile picker open, too many of its lit tiles) does it leave the hex: to the top or bottom strip of the map above or below it, a lane clear
-// of a panel, flush beside the unit, or a side edge, whichever covers least by weight (ties in that order).
+// of a panel, flush beside the unit, or a side edge, whichever covers least by weight. Among equal scores in each group, prefer the shortest gap, then the order above.
 export type Box = { left: number; top: number; right: number; bottom: number };
 
 export interface CardObstacles {
@@ -26,6 +26,11 @@ export interface CardObstacles {
 }
 
 const UNIT = 2000, CONTROLS = 400, PANEL = 100, BANNER = 50, SOFT = 30, PICK = 20, ROUTE = 10, NEAR = 0.4;
+
+const hits = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+const covered = (a: Box, b: Box) => hits(a, b) ? (Math.min(a.right, b.right) - Math.max(a.left, b.left)) * (Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)) / ((b.right - b.left) * (b.bottom - b.top)) : 0;
+// Edge to edge, 0 where the boxes touch.
+const apart = (a: Box, b: Box) => Math.hypot(Math.max(0, a.left - b.right, b.left - a.right), Math.max(0, a.top - b.bottom, b.top - a.bottom));
 
 export function placeCard(
   hex: { x: number; y: number; r: number },
@@ -74,11 +79,7 @@ export function placeCard(
   const maxAt = Math.max(...ordered.map((s) => s.at.length));
   const beside = Array.from({ length: maxAt }, (_, k) => ordered.flatMap((s) => (s.at[k] ? [s.at[k]] : []))).flat();
   const box = (c: { left: number; top: number }) => ({ left: c.left, top: c.top, right: c.left + size.width, bottom: c.top + size.height });
-  const hits = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-  const covered = (a: Box, b: Box) => hits(a, b) ? (Math.min(a.right, b.right) - Math.max(a.left, b.left)) * (Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)) / ((b.right - b.left) * (b.bottom - b.top)) : 0;
   const inside = (b: Box) => b.left >= area.left && b.right <= area.right && b.top >= area.top && b.bottom <= area.bottom;
-  // Edge to edge, 0 where the boxes touch.
-  const apart = (a: Box, b: Box) => Math.hypot(Math.max(0, a.left - b.right, b.left - a.right), Math.max(0, a.top - b.bottom, b.top - a.bottom));
   const cost = (c: { left: number; top: number }) => {
     const b = box(c);
     const n = (list: Box[] | undefined) => (list ?? []).filter((x) => hits(b, x)).length;
@@ -86,11 +87,15 @@ export function placeCard(
   };
   const pick = (list: { left: number; top: number }[]) => {
     let best: { left: number; top: number } | undefined;
-    let bestCost = Infinity;
+    let bestCost = Infinity, bestGap = Infinity;
     for (const c of list.filter((c) => inside(box(c)) && !hits(box(c), hexBox))) {
       const k = cost(c);
-      if (k < bestCost) { best = c; bestCost = k; }
-      if (k === 0) break;
+      if (k > bestCost) continue;
+      // A clear spot slid to the map edge can be hundreds of pixels farther than one just clear of a panel.
+      // Fractional camera positions can put equal gaps a rounding error apart. Keep the preferred side within half a pixel.
+      const distance = Math.max(gap, apart(box(c), hexBox));
+      if (k < bestCost || distance < bestGap - 0.5) { best = c; bestCost = k; bestGap = distance; }
+      if (bestCost === 0 && bestGap < gap + 0.5) break;
     }
     return { best, cost: bestCost };
   };
@@ -100,4 +105,44 @@ export function placeCard(
   const far = near.cost >= PANEL ? pick(edges) : { best: undefined, cost: Infinity };
   const best = far.cost < near.cost ? far.best : near.best;
   return best ?? { left: clampX(beside[0].left), top: clampY(beside[0].top) };
+}
+
+// Only the desktop battle hover opts in, after its width has been chosen (#3867).
+// Keep the original obstacles by identity: an equal score could hide a different city.
+export function closerForecast(
+  at: { left: number; top: number },
+  hex: { x: number; y: number; r: number },
+  size: { width: number; height: number },
+  area: Box,
+  avoid: Box[],
+  more: CardObstacles,
+) {
+  const { width, height } = size;
+  const target = { left: hex.x - hex.r, right: hex.x + hex.r, top: hex.y - hex.r, bottom: hex.y + hex.r };
+  const original = { ...at, right: at.left + width, bottom: at.top + height };
+  const limit = apart(original, target) - hex.r;
+  if (limit < 0 || !more.banners?.length) return at;
+  // A clipped edge can still leave the name readable (Bern at x=600). Protect
+  // the centre of each banner separately, using only the supplied rectangles.
+  const names = more.banners.map((b) => ({ ...b, left: (b.left + b.right) / 2, right: (b.left + b.right) / 2 }));
+  const clear = [...avoid, ...more.banners, ...names, ...(more.soft ?? []), ...(more.route?.tiles ?? []), ...(more.picks ?? [])]
+    .filter((b) => !hits(original, b));
+  if (more.unit && !hits(original, more.unit)) clear.push(more.unit);
+  const lowest = area.bottom - height - 8;
+  if (lowest < area.top + 8) return at;
+  const centre = Math.max(area.top + 8, Math.min(lowest, hex.y - height / 2));
+  const lanes = more.banners.flatMap((b) => [b.right + 10, b.left - width - 10])
+    .filter((x) => x >= area.left + 8 && x + width <= area.right - 8);
+  let best = at, bestGap = Infinity;
+  for (const top of [centre, area.top + 8, lowest]) {
+    for (const left of lanes) {
+      const b = { left, top, right: left + width, bottom: top + height };
+      const distance = apart(b, target);
+      if (distance > limit || distance >= bestGap - 0.5 || hits(b, target)) continue;
+      if (clear.some((o) => hits(b, o)) || more.controls?.some((o) => covered(b, o) > covered(original, o))) continue;
+      best = { left, top };
+      bestGap = distance;
+    }
+  }
+  return best;
 }

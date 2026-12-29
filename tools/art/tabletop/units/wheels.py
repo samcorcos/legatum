@@ -35,8 +35,9 @@ ACROSS, UP, BORE = 0.163, 0.172, 0.068
 TAIL, LIP, FRONT, LOW = -0.55, 1.5, 2.45, 0.2  # along the tubes from the pivot: the ends of the case and the mouths; the lowest row
 WIDE, TOP = 5 * ACROSS + 0.045, LOW + 3 * UP + 0.12
 
-# Bones: the stone, the truck on its springs, the tubes, ten rockets, then the six wheels, left and right by turns.
-TRUCK, TUBES, ROCKET, SALVO, ROLLS = 1, 2, 3, 10, 13
+# Bones: the stone, the truck on its springs, the tubes, ten rockets, the six wheels, left and right by turns, then the hood.
+TRUCK, TUBES, ROCKET, SALVO, ROLLS, HOOD = 1, 2, 3, 10, 13, 19
+BURST = 1  # the wheel whose tyre bursts when the truck is lost: the front right
 FIRED = [(9, 3), (0, 3), (7, 2), (2, 2), (5, 3), (8, 1), (1, 1), (6, 0), (3, 0), (4, 2)]  # the tubes that fire, as (across, up)
 
 
@@ -68,6 +69,17 @@ def plan(z, wide, y0, y1, r, fine):
         for a in np.radians(np.linspace(a0, a0 + 90, n)):
             out.append([cx * (wide - r) + r * math.cos(a), (y1 - r if cy > 0 else y0 + r) + r * math.sin(a), z])
     return np.array(out)
+
+
+def opens(b, lid, skin, foot, inside):
+    """Part a skin into what stays on `b` and what lifts off with `lid`: its faces that lie wholly above `foot`. The lid gets an
+    inside, painted from the chart `inside`, which nobody sees until it opens. The halves keep the light of the whole, so that no seam shows while it is shut."""
+    up = skin.get("p")[..., 2].min(1) > foot
+    for to, own in ((b, ~up), (lid, up)):
+        to.put(*(skin.get(k)[own] for k in skin.KEYS))
+    p, n = skin.get("p")[up], skin.get("n")[up]
+    # Two centimetres thick: on the very same place the inside would show instead of the outside.
+    lid.put((p - 0.02 * n)[:, ::-1], -n[:, ::-1], "paint", inside, ring=bake.LID)
 
 
 def both(b, side):
@@ -131,13 +143,41 @@ def cab(b, fine):
 
 
 NOSE = 3.06
+HINGE = np.array([0, COWL - 0.08, 2.03])  # the hood opens from the front, on hinges under the windscreen
 
 
-def bonnet(b, fine):
+def bay(b, fine):
+    """What the open hood uncovers: a dark well with the engine in it."""
+    y0, y1 = COWL - 0.03, NOSE - 0.01
+    well = Metres()
+    if fine:
+        rim = [[(-w, y, z), (-w + 0.1, y, 1.3), (w - 0.1, y, 1.3), (w, y, z)] for y, w, z in ((y0, 0.78, 1.66), (y1, 0.55, 1.36))]
+        well.loft(rim, "dark", 20, chart="black")
+        well.mesh([(-0.76, y0, 1.3), (0.76, y0, 1.3), (0.7, y0, 1.94), (-0.7, y0, 1.94)], [(0, 1, 2), (0, 2, 3)], "dark", 20, "black")
+        # The block between its two banks of cylinders, and the round air cleaner on top.
+        well.box((0.34, 0.86, 0.3), (0, 2.42, 1.46), fine, "steel", chart="iron")
+        for s in (-1, 1):
+            well.box((0.2, 0.8, 0.16), (s * 0.3, 2.42, 1.56), fine, "steel", turn=turned(1, s * 40), chart="olive")
+        well.round([(0.19, 1.6), (0.19, 1.74), (0, 1.76)], 10, (0, 2.3, 0), chart="olive")
+    else:
+        # From afar a dark gutter and the wall behind it are enough.
+        well.loft([[(-w, y, z), (0, y, 1.3), (w, y, z)] for y, w, z in ((y0, 0.78, 1.66), (y1, 0.55, 1.36))], "dark", 20, chart="black")
+        well.mesh([(-0.78, y0, 1.66), (0.78, y0, 1.66), (0, y0, 2.0)], [(0, 1, 2)], "dark", 20, "black")
+    well.rows["ring"] = [np.full(len(r), bake.LID) for r in well.rows["ring"]]
+    b.take(well, ring=bake.LID)
+
+
+def bonnet(b, lid, fine):
     # From afar the grille is only painted, so the bonnet itself reaches as far as its frame.
     end = NOSE if fine else NOSE + 0.07
     rows = [(COWL - 0.08, 0.8, 2.03), (2.26, 0.76, 2.02), (2.75, 0.66, 1.94), (2.95, 0.6, 1.86), (3.02, 0.585, 1.8), (end, 0.565, 1.72)]
-    b.loft([arch(y, w, z, 1.18, fine) for y, w, z in (rows if fine else [rows[0], rows[2], rows[5]])][::-1], crease=50)
+    skin = Metres()
+    skin.loft([arch(y, w, z, 1.18, fine) for y, w, z in (rows if fine else [rows[0], rows[2], rows[5]])][::-1], crease=50)
+    if whole_(fine):
+        b.take(skin)
+    else:
+        opens(b, lid, skin, 1.19, "olive")
+        bay(b, fine)
     face = arch(end, 0.565, 1.72, 1.06, fine)
     b.mesh(face, [(0, k, k + 1) for k in range(1, len(face) - 1)], "dark" if fine else "paint", 30)
     if fine:
@@ -187,7 +227,7 @@ def lamp(b, at, r, fine):
     b.round([(0.9 * r, 0.22 * r), (0.5 * r, 0.42 * r), (0, 0.5 * r)] if fine == WHOLE else [(1.0 * r, 0.25 * r), (0, 0.45 * r)], n, at, AHEAD, "lamp", chart="front")
 
 
-def chassis(b, fine):
+def chassis(b, lid, fine):
     whole = fine == WHOLE
     for s in (-1, 1):
         b.box((0.09, 6.75, 0.24), (s * 0.41, 0.0, 0.98), fine, "dark")
@@ -262,7 +302,7 @@ def chassis(b, fine):
     # The spare wheel stands upright behind the cab.
     spare(b, fine)
     cab(b, fine)
-    bonnet(b, fine)
+    bonnet(b, lid, fine)
     mount(b, fine)
 
 
@@ -456,30 +496,6 @@ def sway(t, beat, decay):
     return np.where(t > 0, np.sin(math.tau * beat * np.maximum(t, 0)) * np.exp(-decay * np.maximum(t, 0)), 0)
 
 
-def blaze(o, turn, at, wide, tall, lean=(0, 0)):
-    """A flame that waits somewhere, its foot at `o` and pointing along the y of `turn`, moved to stand at `at`, so many
-    times as wide and as tall, leaning by so many degrees to its front and side."""
-    m = np.eye(4)
-    m[:3, :3] = turned(0, lean[0]) @ turned(1, lean[1]) @ np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0.0]]) @ np.diag([wide, tall, wide]) @ np.asarray(turn, float).T
-    m[:3, 3] = np.asarray(at, float) - m[:3, :3] @ o
-    return m
-
-
-def flicker(t, k):
-    """How high the k-th flame of a wreck stands: it catches after the blast and then leaps about."""
-    return float(ease(t, 0.12 + 0.05 * k, 0.4 + 0.05 * k)) * (1 + 0.22 * math.sin(math.tau * (4.3 * t + 0.37 * k)) + 0.1 * math.sin(math.tau * (9.1 * t + 0.61 * k)))
-
-
-def licks(t, k):
-    """How far the k-th flame leans, blown back by the wind and leaping about."""
-    return 14 * math.sin(math.tau * (3.1 * t + 0.29 * k)) + 12, 16 * math.sin(math.tau * (2.3 * t + 0.43 * k)) + (-14, 12, 0, 18, -20)[k % 5]
-
-
-# Where it burns: metres, then how wide and how tall. A fire of six tongues out of the engine, and one of four behind the cab.
-FIRES = [((0.0, 2.35, 1.6), 9, 1.9), ((0.28, 2.45, 1.6), 7, 1.25), ((-0.28, 2.4, 1.6), 7, 1.55), ((0.14, 2.05, 1.62), 7, 1.6), ((-0.2, 2.0, 1.62), 6, 1.2),
-         ((0.05, 2.65, 1.55), 5, 0.9), ((0.35, 0.35, 1.5), 9, 1.9), ((0.05, 0.3, 1.5), 8, 1.5), ((0.62, 0.3, 1.5), 7, 1.2), ((0.3, 0.1, 1.5), 7, 1.6)]
-
-
 def tube(k):
     """Where the k-th rocket stands in its tube, in the pose of rest."""
     i, j = FIRED[k]
@@ -488,14 +504,13 @@ def tube(k):
 
 def poses():
     """Every bone in every row, in map units from the ground up. Row 0 is the model as it was built."""
-    out = np.tile(np.eye(4), (ROWS["idle"][0] + ROWS["idle"][1], ROLLS + 6, 1, 1))
+    out = np.tile(np.eye(4), (ROWS["idle"][0] + ROWS["idle"][1], HOOD + 1, 1, 1))
     low = STONE * np.array([0, 0, 1])
     pivot, seat = PIVOT * SCALE + low, np.array([0, -1.0, 0.9]) * SCALE + low  # the truck rocks about its springs
-    aim = turned(0, RISE) @ [0, 1, 0]
-    away = 1e-2 * np.eye(3)
+    aim, hinge = turned(0, RISE) @ [0, 1, 0], HINGE * SCALE + low
 
     def put(row, truck, raised, flown=None):
-        out[row, TRUCK] = truck
+        out[row, TRUCK] = out[row, HOOD] = truck
         out[row, TUBES] = truck @ spin(0, raised, pivot)
         for k in range(SALVO):
             far, size = (0, 1) if flown is None else flown[k]
@@ -538,29 +553,29 @@ def poses():
     first, count = ROWS["fall"]
     for i in range(count):
         t = i / (count - 1)
-        # The blast lifts one side, the springs give way, and the tubes drop askew.
-        jump = 1.5 * math.sin(math.pi * min(t / 0.35, 1)) * (t < 0.35)
-        heel = -7 * ease(t, 0, 0.16) + 11 * ease(t, 0.16, 0.5) - 1.6 * sway(np.array(t - 0.5), 3, 7)
-        nose = 4 * ease(t, 0, 0.2) - 6.5 * ease(t, 0.2, 0.55)
-        sink = -1.1 * ease(t, 0.25, 0.55)
-        truck = spin(0, nose, seat, [0, 0, jump + sink]) @ spin(1, heel, seat)
-        put(first + i, truck, 6 * ease(t, 0, 0.18) - 38 * ease(t, 0.2, 0.62) + 3 * sway(np.array(t - 0.62), 3, 8))
-        out[first + i, TUBES] = out[first + i, TUBES] @ spin(1, 6 * ease(t, 0.3, 0.65), pivot)
-        for k in range(SALVO):
-            home = np.eye(4)
-            home[:3, :3], home[:3, 3] = away, (tube(k) * SCALE + low) * 0.99
-            out[first + i, ROCKET + k] = out[first + i, TUBES] @ home
-        for k, (at, wide, tall) in enumerate(FIRES):
-            # The rockets' own flames, turned upright: a rocket's burns backward from its foot.
-            high = max(flicker(t, k), 0.01)
-            up = turned(0, RISE) @ np.diag([1, -1, -1.0])
-            foot = (tube(k) + turned(0, RISE) @ [0, 0.5, 0]) * SCALE + low
-            out[first + i, ROCKET + k] = truck @ blaze(foot, up, np.array(at) * SCALE + low, wide * min(high, 1), tall * high, licks(t, k))
+        # The blast lifts it and springs the hood; the front right tyre is gone, so it sags onto that corner while the tubes drop
+        # askew. The map fades a lost machine from a third of the way on, so most of this is over by the middle.
+        jump = 1.3 * math.sin(math.pi * min(t / 0.24, 1))
+        heel = 3 * ease(t, 0, 0.1) - 9 * ease(t, 0.1, 0.38) + 1.3 * sway(np.array(t - 0.38), 3, 7)
+        nose = 2.5 * ease(t, 0, 0.1) - 5.5 * ease(t, 0.1, 0.4) + 0.9 * sway(np.array(t - 0.4), 3, 7)
+        truck = spin(0, nose, seat, [0, 0, jump - 0.15 * ease(t, 0.2, 0.4)]) @ spin(1, heel, seat)
+        put(first + i, truck, 4 * ease(t, 0, 0.1) - 40 * ease(t, 0.1, 0.44) + 3 * sway(np.array(t - 0.44), 3, 8))
+        askew = spin(2, 9 * ease(t, 0.08, 0.44), pivot) @ spin(1, -5 * ease(t, 0.15, 0.46), pivot)
+        out[first + i, TUBES:ROLLS] = truck @ askew @ np.linalg.inv(truck) @ out[first + i, TUBES:ROLLS]
+        # The hood flies up past its stay, falls back on it and hangs a little crooked.
+        out[first + i, HOOD] = truck @ spin(2, 4 * ease(t, 0.02, 0.2), hinge) @ spin(0, 66 * ease(t, 0, 0.17) - 12 * ease(t, 0.17, 0.4) + 4 * sway(np.array(t - 0.4), 3, 7), hinge)
         for k in range(6):
-            # Burst tyres: the wheels sink, the front ones most, and lean.
             x, y = TRACK * (1, -1)[k % 2], AXLES[k // 2]
-            lean = (5, -5, 3, -2, 0, -5)[k] * ease(t, 0.15, 0.5)
-            out[first + i, ROLLS + k] = spin(1, lean, np.array([x, y, 0.15]) * SCALE + low, [0, 0, -(1.5, 1, 0.6, 0.5, 0.5, 0.5)[k] * ease(t, 0.25, 0.55)])
+            flat = float(ease(t, 0.04, 0.3))
+            foot = np.array([x, y, 0]) * SCALE + low
+            if k == BURST:
+                # Its rim comes down on the crushed tyre, which spreads, and the wheel is knocked aside.
+                spread = np.eye(4)
+                spread[0, 0] = 1 + 0.2 * flat
+                spread[0, 3] = -0.2 * flat * foot[0]
+                out[first + i, ROLLS + k] = spin(2, 13 * flat, foot, [0, 0, -1.15 * flat]) @ spin(1, -6 * flat, foot) @ spread
+            else:
+                out[first + i, ROLLS + k] = spin(1, (3, 0, 1, -2, 0, -2)[k] * flat, foot, [0, 0, -0.12 * flat])
 
     first, count = ROWS["idle"]
     for i in range(count):
@@ -609,10 +624,11 @@ def charts():
 
 def vehicle(fine, sets):
     truck, tubes, wheel, plain, bore, flame = sets
-    frame, load, one, fire = Metres(), launcher(fine).grown(), bake.tyre(fine, R * SCALE, HALF * SCALE, [(a * SCALE, c * SCALE) for a, c in HUB], 18), rocket(fine).grown()
-    chassis(frame, fine)
+    frame, lid, load, one, fire = Metres(), Metres(), launcher(fine).grown(), bake.tyre(fine, R * SCALE, HALF * SCALE, [(a * SCALE, c * SCALE) for a, c in HUB], 18), rocket(fine).grown()
+    chassis(frame, lid, fine)
     frame.grown()
     if fine != WHOLE:
+        lid.grown().lay(truck + plain)
         frame.lay(truck + plain)
         load.lay(tubes + plain + bore)
         one.lay(wheel)
@@ -620,6 +636,8 @@ def vehicle(fine, sets):
     b = Body()
     lean = turned(0, RISE)
     b.take(frame, bone=TRUCK)
+    if fine != WHOLE:
+        b.take(lid, bone=HOOD)
     b.take(load, PIVOT * SCALE, lean, bone=TUBES)
     for k in range(SALVO) if fine != WHOLE else ():
         b.take(fire, tube(k) * SCALE, lean, bone=ROCKET + k)

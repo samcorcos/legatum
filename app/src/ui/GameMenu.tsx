@@ -1,3 +1,4 @@
+import { AskIcon } from './ask/AskLink';
 import { AskRing } from './ask/AskRing';
 import { CommandBar, useCommandBar } from './CommandBar';
 import type { MenuAction } from './commandActions';
@@ -158,6 +159,7 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
   const godView = useGame(isGodView);
   const watching = useGame((s) => s.observer.active);
   const readOnly = useGame(isReadOnlyObserver);
+  const over = useGame((s) => !!s.views?.[s.seat]?.finished);
   const liveFeedbackEnabled = useGame((s) => s.liveFeedbackEnabled);
   const setLiveFeedbackEnabled = useGame((s) => s.setLiveFeedbackEnabled);
   // In an online game only the host is offered it: the notes go in the game record, which the host's browser keeps.
@@ -230,12 +232,13 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
         if (open && to instanceof Node && !e.currentTarget.contains(to)) setOpenDialog('none');
       }}
     >
+      {!readOnly && !over && <button type="button" className="ask-top" aria-label="Ask a question" title="Ask a question (⌘K / Ctrl+K)" onClick={() => { setOpenDialog('none'); commands.open?.(); }}><AskIcon />Ask</button>}
       <button ref={trigger} className="icon-btn" onClick={() => setOpenDialog((cur) => (cur === 'menu' ? 'none' : 'menu'))} aria-label="Menu" title="Menu" aria-expanded={open} aria-controls={open ? 'game-menu' : undefined}>
         <svg width="18" height="18" viewBox="0 0 18 18">
           <path d="M3 5h12M3 9h12M3 13h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
         </svg>
       </button>
-      {commands.visible && <CommandBar close={commands.close} places={{ menu: setOpenDialog, sidebar: (page) => showSidebar(page, openRail), actions }} />}
+      {commands.visible && <CommandBar close={commands.close} ask={commands.ask} places={{ menu: setOpenDialog, sidebar: (page) => showSidebar(page, openRail), actions }} />}
       <AskRing />
       {loadFile.question}
       {openDialog === 'earlier' && turn !== undefined && <EarlierTurnDialog campaign={currentCampaign()} current={turn} onClose={() => setOpenDialog('none')} />}

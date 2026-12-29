@@ -643,16 +643,18 @@ pub(crate) fn supply_summary_with_raw(
     }
 
     let munitions_works_count = munitions_cities.len() as i32 * MUNITIONS_PER_WORKS;
-    let niter_supply_known = if resources::known_to(Resource::Niter, &p.techs) {
-        niter_supply
-    } else {
-        0
-    };
-    let coal_available = if resources::known_to(Resource::Coal, &p.techs) {
-        coal_supply
-    } else {
-        0
-    };
+    let niter_supply_known =
+        if resources::known_to(state.setup.rule_experiments, Resource::Niter, &p.techs) {
+            niter_supply
+        } else {
+            0
+        };
+    let coal_available =
+        if resources::known_to(state.setup.rule_experiments, Resource::Coal, &p.techs) {
+            coal_supply
+        } else {
+            0
+        };
     // Conservative headroom for NEW builds/orders: subtract ALL direct demand (including idle).
     let niter_new_avail = (niter_supply_known - direct_niter_used - direct_niter_reserved).max(0);
     let munitions_new_cap = munitions_works_count
@@ -683,11 +685,12 @@ pub(crate) fn supply_summary_with_raw(
         munitions_new_cap.max(munitions_covered + munitions_spare_for_new.max(0));
 
     let factory_count = factory_cities.len() as i32 * MACHINES_PER_FACTORY;
-    let oil_available = if resources::known_to(Resource::Oil, &p.techs) {
-        oil_supply
-    } else {
-        0
-    };
+    let oil_available =
+        if resources::known_to(state.setup.rule_experiments, Resource::Oil, &p.techs) {
+            oil_supply
+        } else {
+            0
+        };
     let steel_new_avail = (steel_supply - steel_direct_used - steel_reserved).max(0);
     let machines_new_cap = factory_count.min(steel_new_avail).min(oil_available);
     let machines_spare_for_new = machines_new_cap - machines_used - machines_reserved;
@@ -781,14 +784,14 @@ pub(crate) fn existing_material_covered(
     let has_supply = match material {
         ManufacturedGood::Steel => summary.steel_supply >= 1,
         ManufacturedGood::Munitions => {
-            resources::known_to(Resource::Niter, &p.techs)
-                && resources::known_to(Resource::Coal, &p.techs)
+            resources::known_to(state.setup.rule_experiments, Resource::Niter, &p.techs)
+                && resources::known_to(state.setup.rule_experiments, Resource::Coal, &p.techs)
                 && summary.munitions_works_count >= 1
                 && summary.coal_available >= 1
                 && summary.niter_supply >= 1
         }
         ManufacturedGood::Machines => {
-            resources::known_to(Resource::Oil, &p.techs)
+            resources::known_to(state.setup.rule_experiments, Resource::Oil, &p.techs)
                 && summary.factory_count >= 1
                 && summary.oil_available >= 1
                 && summary.steel_supply >= 1
@@ -809,7 +812,7 @@ pub(crate) fn steel_shortage<R: Reason>(
     supply: Option<&resources::ViewSupply>,
 ) -> Option<R> {
     let p = state.player(player);
-    if !resources::known_to(Resource::Iron, &p.techs) {
+    if !resources::known_to(state.setup.rule_experiments, Resource::Iron, &p.techs) {
         return Some(R::word(|| {
             "Needs Steel: Iron Working reveals Iron and unlocks the Forge.".into()
         }));
@@ -842,12 +845,12 @@ pub(crate) fn munitions_shortage<R: Reason>(
     supply: Option<&resources::ViewSupply>,
 ) -> Option<R> {
     let p = state.player(player);
-    if !resources::known_to(Resource::Niter, &p.techs) {
+    if !resources::known_to(state.setup.rule_experiments, Resource::Niter, &p.techs) {
         return Some(R::word(|| {
             "Needs Munitions: Gunpowder reveals Niter on the map.".into()
         }));
     }
-    if !resources::known_to(Resource::Coal, &p.techs) {
+    if !resources::known_to(state.setup.rule_experiments, Resource::Coal, &p.techs) {
         return Some(R::word(|| {
             "Needs Munitions: Industrialization reveals Coal and unlocks the Munitions Works."
                 .into()
@@ -970,7 +973,7 @@ pub(crate) fn machines_shortage<R: Reason>(
     supply: Option<&resources::ViewSupply>,
 ) -> Option<R> {
     let p = state.player(player);
-    if !resources::known_to(Resource::Oil, &p.techs) {
+    if !resources::known_to(state.setup.rule_experiments, Resource::Oil, &p.techs) {
         return Some(R::word(|| {
             "Needs Machines: Combustion reveals Oil on the map.".into()
         }));
@@ -1089,7 +1092,7 @@ pub(crate) fn existing_material_blocker(
             _ => "Needs 1 Munitions: this unit is unsupplied.".into(),
         },
         ManufacturedGood::Machines => {
-            if !resources::known_to(Resource::Oil, &p.techs) {
+            if !resources::known_to(state.setup.rule_experiments, Resource::Oil, &p.techs) {
                 "Needs Machines: Combustion reveals Oil on the map.".into()
             } else {
                 match rec.and_then(|r| r.bottleneck) {

@@ -493,8 +493,9 @@ impl BuildingKind {
     ];
 }
 
-/// A technology. Declaration order is research order: five or six per era, nine eras
-/// (`crate::eras`). Add a Future-era technology by following the note in `crate::eras`.
+/// A technology. Declaration order is research order, grouped by nine eras (`crate::eras`).
+/// Standard and Industry (Beta) each leave a few out; every empire starts knowing those
+/// (`crate::data::skipped_techs`). Add a Future-era technology by following the note in `crate::eras`.
 ///
 /// Saves written before the era overhaul name the old technologies; they load as the nearest new
 /// one (`TechId::from_name`), so a game in progress continues.
@@ -519,10 +520,12 @@ pub enum TechId {
     Education,
     CropRotation,
     Gunpowder,
+    PikeAndShot,
     Metallurgy,
     MilitaryEngineering,
     Banking,
     PrintingPress,
+    ScientificMethod,
     Rifling,
     MilitaryScience,
     /// Displayed as "Ballistics"; the old Pikeman technology of that name is `Feudalism` now, so
@@ -533,6 +536,7 @@ pub enum TechId {
     Railways,
     ReplaceableParts,
     Combustion,
+    Automobile,
     Steel,
     AssemblyLine,
     Flight,
@@ -542,12 +546,14 @@ pub enum TechId {
     ArmouredWarfare,
     AirPower,
     Electronics,
+    Penicillin,
     Refrigeration,
     MechanisedWarfare,
     CompositeArmour,
     GuidedMissiles,
     JetEngines,
     GreenRevolution,
+    Semiconductors,
     AutonomousSystems,
     Robotics,
     FusionPower,
@@ -556,7 +562,7 @@ pub enum TechId {
 }
 
 impl TechId {
-    pub const ALL: [TechId; 51] = [
+    pub const ALL: [TechId; 56] = [
         TechId::Irrigation,
         TechId::BronzeWorking,
         TechId::Masonry,
@@ -576,10 +582,12 @@ impl TechId {
         TechId::Education,
         TechId::CropRotation,
         TechId::Gunpowder,
+        TechId::PikeAndShot,
         TechId::Metallurgy,
         TechId::MilitaryEngineering,
         TechId::Banking,
         TechId::PrintingPress,
+        TechId::ScientificMethod,
         TechId::Rifling,
         TechId::MilitaryScience,
         TechId::Cannonry,
@@ -588,6 +596,7 @@ impl TechId {
         TechId::Railways,
         TechId::ReplaceableParts,
         TechId::Combustion,
+        TechId::Automobile,
         TechId::Steel,
         TechId::AssemblyLine,
         TechId::Flight,
@@ -597,12 +606,14 @@ impl TechId {
         TechId::ArmouredWarfare,
         TechId::AirPower,
         TechId::Electronics,
+        TechId::Penicillin,
         TechId::Refrigeration,
         TechId::MechanisedWarfare,
         TechId::CompositeArmour,
         TechId::GuidedMissiles,
         TechId::JetEngines,
         TechId::GreenRevolution,
+        TechId::Semiconductors,
         TechId::AutonomousSystems,
         TechId::Robotics,
         TechId::FusionPower,
@@ -633,10 +644,12 @@ impl TechId {
             "Education" => TechId::Education,
             "CropRotation" => TechId::CropRotation,
             "Gunpowder" => TechId::Gunpowder,
+            "PikeAndShot" => TechId::PikeAndShot,
             "Metallurgy" => TechId::Metallurgy,
             "MilitaryEngineering" => TechId::MilitaryEngineering,
             "Banking" => TechId::Banking,
             "PrintingPress" => TechId::PrintingPress,
+            "ScientificMethod" => TechId::ScientificMethod,
             "Rifling" => TechId::Rifling,
             "MilitaryScience" => TechId::MilitaryScience,
             "Cannonry" => TechId::Cannonry,
@@ -646,6 +659,7 @@ impl TechId {
             "Railways" => TechId::Railways,
             "ReplaceableParts" => TechId::ReplaceableParts,
             "Combustion" => TechId::Combustion,
+            "Automobile" => TechId::Automobile,
             "Steel" => TechId::Steel,
             "AssemblyLine" => TechId::AssemblyLine,
             "Flight" => TechId::Flight,
@@ -655,12 +669,14 @@ impl TechId {
             "ArmouredWarfare" => TechId::ArmouredWarfare,
             "AirPower" => TechId::AirPower,
             "Electronics" => TechId::Electronics,
+            "Penicillin" => TechId::Penicillin,
             "Refrigeration" => TechId::Refrigeration,
             "MechanisedWarfare" => TechId::MechanisedWarfare,
             "CompositeArmour" => TechId::CompositeArmour,
             "GuidedMissiles" => TechId::GuidedMissiles,
             "JetEngines" => TechId::JetEngines,
             "GreenRevolution" => TechId::GreenRevolution,
+            "Semiconductors" => TechId::Semiconductors,
             "AutonomousSystems" => TechId::AutonomousSystems,
             "Robotics" => TechId::Robotics,
             "FusionPower" => TechId::FusionPower,

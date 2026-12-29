@@ -82,8 +82,8 @@ export function FactionPager({ value, choices = ROSTER_CHOICES, seat, onPick, on
             {card.goal && !seat.missions && <li className="m-pager-goal"><Icon name="vp" size={20} /><span><b>{card.goal.name}</b> · <Amounts text={card.goal.terms} /></span></li>}
             {locked && <li><Icon name="mark-lock" size={20} /><span>A paid faction. AI empires can play it.</span></li>}
           </ul>
-          {f !== 'Random' && <button type="button" className="m-link m-pager-rules" onClick={() => useGuide.getState().show('factions')}>{RULES_LINK}</button>}
         </div>
+        {f !== 'Random' && <button type="button" className="m-link m-pager-rules" onClick={() => useGuide.getState().show('factions')}>{RULES_LINK}</button>}
         <button type="button" className="m-go" disabled={locked} data-testid="pager-play" onClick={() => { touchHaptic('select'); onPick(f); }}>{verb}</button>
       </section>
     </main>

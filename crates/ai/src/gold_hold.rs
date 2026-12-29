@@ -43,7 +43,7 @@ impl Planner<'_> {
                 || v.research.current == Some(t)
                     && v.research.turns_left.is_some_and(|n| n <= SPIKE_TURNS)
         };
-        let halve = known(TechId::MilitaryEngineering);
+        let halve = known(data::upgrade_discount_tech(v.rule_experiments));
         let spike: i32 = self
             .ctx
             .own_units
@@ -53,7 +53,7 @@ impl Planner<'_> {
                 let mut kind = u.kind;
                 let mut total = 0;
                 while let Some(to) = data::unit_stats(kind).upgrades_to {
-                    if !data::unit_stats(to).requires.is_none_or(due) {
+                    if !data::unit_requires(v.rule_experiments, to).is_none_or(due) {
                         break;
                     }
                     let cost = legatum_core::rules::units::upgrade_cost_for(self.faction, kind)?;

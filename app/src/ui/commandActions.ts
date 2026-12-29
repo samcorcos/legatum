@@ -47,7 +47,7 @@ const pressable = (button: HTMLButtonElement) => button.isConnected && button.ch
 function cardActions(current: () => boolean): (Destination & { command?: string })[] {
   return [...document.querySelectorAll<HTMLButtonElement>('.unit-panel button, .city-panel button, .goal-action button')].flatMap((button) => {
     const label = nameOf(button);
-    if (button.matches('.ask-city') || button.closest('[role="alertdialog"]') || !/\p{L}{2}/u.test(label) || !pressable(button)) return [];
+    if (button.matches('.ask-link') || button.closest('[role="alertdialog"]') || !/\p{L}{2}/u.test(label) || !pressable(button)) return [];
     const on = isOn(button);
     const off = on || isOff(button);
     const why = on ? 'Already chosen. To change it, use the button on the card.' : off ? button.getAttribute('aria-description') || text(document.getElementById(button.getAttribute('aria-describedby') ?? '')) || "You can't do this now." : '';

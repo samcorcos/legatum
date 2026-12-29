@@ -1,3 +1,4 @@
+import { AskNudge } from './ask/AskLink';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './bits';
 import { coalitionTarget, PACT_AGAINST_YOU_RULE, pactAgainstYouLine } from '../rivalWin';
@@ -177,6 +178,7 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
               <button type="button" className="link" onClick={() => { setRivalsOpen(false); set({ diplomacyOpen: true }); }}>
                 Diplomacy{incoming ? ` (${incoming})` : ''}
               </button>
+              <AskNudge id="win" when={!victoryClosed && !scored && raceModel!.rows.some((r) => r.isMine && r.vp === 0)} />
             </footer>
           )}
         </div>

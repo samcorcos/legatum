@@ -362,8 +362,16 @@ pub(crate) fn pick_free_techs(
             .copied()
             .filter(|t| !picks.contains(t))
             .filter(|t| allowed.as_ref().is_none_or(|a| a.contains(t)))
-            .filter(|t| legatum_core::eras::researchable_with(&initial_known, *t))
-            .max_by_key(|t| (value(*t), data::tech_stats(*t).cost, std::cmp::Reverse(*t)));
+            .filter(|t| {
+                legatum_core::eras::researchable_with(view.rule_experiments, &initial_known, *t)
+            })
+            .max_by_key(|t| {
+                (
+                    value(*t),
+                    data::tech_stats(view.rule_experiments, *t).cost,
+                    std::cmp::Reverse(*t),
+                )
+            });
         let Some(tech) = best else { break };
         picks.push(tech);
     }

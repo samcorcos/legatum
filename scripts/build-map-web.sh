@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the optional 3D map (crates/map-web) beside the engine it was built with, in app/src/wasm-pkg/map.
+# Build the 3D map (crates/map-web) beside the engine it was built with, in app/src/wasm-pkg/map.
 # scripts/build-wasm.sh builds the engine alone and clears that folder, so run this after it (or build in parallel
 # with --map-only and run --write-receipt once both artifacts are unpacked into app/src/wasm-pkg).
 # Usage: scripts/build-map-web.sh                  build it and write map.sha256 receipt

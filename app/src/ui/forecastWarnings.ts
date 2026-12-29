@@ -193,7 +193,7 @@ export function cityShotTarget(view: PlayerView, city: CityView): UnitView | nul
 /** A capture by this empire burns the city (core `battle.rs::capture_city`): the Celts sack every city they take, except one
  * they founded (it comes home) and an original capital (it cannot burn). The words then say "sack", never "capture". */
 export function celticSack(view: PlayerView, city: Pick<CityView, 'founder' | 'original_capital'>, captor: PlayerId): boolean {
-  return view.players.find((p) => p.id === captor)?.faction === 'Celts' && city.founder !== captor && !city.original_capital;
+  return view.players.find((p) => p.id === captor)?.faction === 'Celts' && !view.rule_experiments?.faction_rules_off?.includes('celts_no_keep') && city.founder !== captor && !city.original_capital;
 }
 
 /**
@@ -561,7 +561,6 @@ export function homecomingLine(city: { name: string; owner: number; founder?: nu
 /** `shot`: the forecast is for a shot, which never takes a city even from a unit that can charge (the Keshig). */
 export function cityEntryWarning(unit: Pick<UnitView, 'kind'>, shot = false, sacks = false): string {
   if (sacks) {
-    if (shot && attacksInMelee(unit.kind)) return "Charge to sack this city. A shot won't do it.";
     return attacksInMelee(unit.kind) ? 'To sack this city, your unit must survive and clear every enemy unit in it.'
       : "Only a melee unit can sack this city.";
   }

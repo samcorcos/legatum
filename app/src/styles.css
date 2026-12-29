@@ -896,7 +896,7 @@ dialog.settings-modal {
   border: 1px solid var(--control-border);
 }
 .seed input:focus {
-  border-color: var(--accent);
+  border-color: var(--ink);
 }
 .seed input.bad {
   border-color: var(--bad);
@@ -3373,6 +3373,12 @@ dialog.settings-modal {
   /* The walled whole fight was still about 19 px over at 1000x600: it drops two lines that repeat numbers shown beside them, the "−N Walls"
      under "Walls 100 → 68" and the attacker's city-fire/attack split (the city-fire and shared-counterattack lines say it). */
   .forecast:has(.forecast-assault):has(.fside-walls-bar) :is([data-testid='forecast-defender-walls'] + .fside-delta, .fside-split) { display: none; }
+  /* Give the 300px card the same text width as the 320px card. One extra line under Alpine Redoubt
+     otherwise pushes the last strength modifier out of the card at 1000x600 (#2539). */
+  .forecast[data-narrow]:has(.forecast-assault-shares):has(.fside-walls-bar) {
+    :is(.forecast-assault, .forecast-risk, .forecast-shield) { margin-inline: 6px; }
+    :is(.forecast-head, .forecast-vp, .forecast-sides, .forecast-bd, .forecast-foot) { padding-inline: 6px; }
+  }
 }
 /* A capture card (the occupation warning shows) already states the capture and the lock, and is the tallest card: the standing notes, the
    "How city fire works" fold and the plain Walls line (the strength table shows Walls) yield at every height so it stays whole in the window.
@@ -4140,8 +4146,8 @@ dialog.gameover::backdrop {
   font: 600 18px/1 var(--body);
   cursor: pointer;
 }
-.toast-close:focus-visible {
-  outline: 3px solid var(--accent);
+:root .toast-close:focus-visible {
+  outline: 3px solid var(--focus-ring, var(--ink));
   outline-offset: 2px;
 }
 .toast.inline {
@@ -4186,7 +4192,7 @@ dialog.gameover::backdrop {
 
 /* Shared keyboard focus stays outside decorative notches. The map ring sits inside the viewport. */
 :root :focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 3px solid var(--focus-ring, var(--ink));
   outline-offset: 3px;
 }
 :root .btn.primary:focus-visible,
@@ -4198,18 +4204,18 @@ dialog.gameover::backdrop {
    faint hairline: a full-viewport 3px red frame read as an alarm (pre-launch UX review, 2026-11-21). */
 :root .map-canvas:focus-visible,
 :root .map-wrap[data-rust-map]:focus-visible {
-  outline: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--focus-ring, var(--ink)) 40%, transparent);
   outline-offset: -2px;
 }
 /* Esc closed this chip's explanation: the focus frame shows even when a click gave it focus. */
 :root .tip-trigger[data-esc-focus] {
-  outline: 3px solid var(--accent);
+  outline: 3px solid var(--focus-ring, var(--ink));
   outline-offset: 3px;
 }
 /* Top-bar supply chips sit tight against neighbouring chips and the army icon, so keep their focus frame inside. */
 :root .topbar .supply-stat:focus-visible,
 :root .topbar .supply-stat[data-esc-focus] {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring, var(--ink));
   outline-offset: -2px;
 }
 .player-badge {
@@ -4385,7 +4391,7 @@ dialog.gameover::backdrop {
 .upgrade-queue:disabled { cursor: not-allowed; color: var(--muted); border-style: dashed; background: transparent; opacity: .6; }
 .unit-better { margin: 0 0 2px 10px; padding-left: 8px; border-left: 1px solid var(--rule-2); }
 .upgrade-children { margin-left: 9px; padding-left: 7px; border-left: 1px solid var(--rule); }
-.upgrade-queue:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.upgrade-queue:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 1px; }
 .production-choice > .tip-trigger { min-width: 0; }
 .production-choice .prod { min-height: 56px; height: 100%; padding: 5px 6px; gap: 2px 5px; border: 1px solid var(--rule-2); grid-template-columns: 18px minmax(0, 1fr) auto; }
 .prod-icons { position: relative; display: block; width: 20px; height: 20px; }
@@ -4414,7 +4420,7 @@ dialog.gameover::backdrop {
 .production-choice .production-more .more-toggle { float: right; margin-left: 8px; white-space: nowrap; color: var(--accent); font: 600 11px/18px var(--sans); text-decoration: underline; text-underline-offset: 2px; }
 .production-choice .production-more .more-toggle::before { content: '▸ '; display: inline-block; white-space: pre; text-decoration: none; }
 .production-choice .production-more[open] .more-toggle::before { content: '▾ '; }
-.production-choice .production-more > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.production-choice .production-more > summary:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: -2px; }
 .production-choice .production-more .more-open { display: none; }
 .production-choice .production-more[open] .more-open { display: inline; }
 .production-choice .production-more[open] .more-closed { display: none; }
@@ -4581,7 +4587,7 @@ dialog.gameover::backdrop {
 .cp-great-works .prod-unavailable-toggle { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; margin: 4px 0 8px; padding: 6px 10px; border: 1px solid var(--rule-2); border-radius: 3px; background: var(--field); color: var(--ink-2); font: 600 12px/1.3 var(--sans); text-align: left; cursor: pointer; }
 .cp-great-works .prod-unavailable-toggle::before { content: ''; flex: none; border-left: 5px solid currentColor; border-block: 4px solid transparent; transition: transform 0.15s; }
 .cp-great-works .prod-unavailable-toggle[aria-expanded='true']::before { transform: rotate(90deg); }
-.cp-great-works .prod-unavailable-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cp-great-works .prod-unavailable-toggle:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: -2px; }
 @media (hover: hover) { .cp-great-works .prod-unavailable-toggle:hover { color: var(--accent); border-color: var(--accent); } }
 .cp-great-works .prod-unavailable-list { padding-bottom: 8px; }
 .city-panel.city-placement { overflow: visible; padding: 14px 16px; max-height: none; background: var(--panel); border: 2px solid var(--gilt); box-shadow: 0 8px 32px rgba(24, 18, 8, 0.35); }

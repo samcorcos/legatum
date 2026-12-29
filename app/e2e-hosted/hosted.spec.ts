@@ -6,6 +6,7 @@
 // lands in the real bucket, and checks that the game was sent.
 import { readFileSync } from 'node:fs';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { flatMap } from '../e2e/fixtures';
 import { setMapSeed } from '../e2e/mapSeed';
 import filmManifest from '../src/assets/cinematics/manifest.json' with { type: 'json' };
 const filmUrls = new Set(Object.values(filmManifest.films).map((film) => film.url));
@@ -21,6 +22,7 @@ type GameWindow = Window & {
 
 // Every test stands alone and only reads dist, so they may run side by side (LEGATUM_HOSTED_WORKERS).
 test.describe.configure({ mode: 'parallel' });
+test.beforeEach(({ page }) => page.addInitScript(flatMap));
 
 /** The game-upload Worker the build under test was built with, if any (scripts/build-web.sh). */
 const gamesOrigin = process.env.LEGATUM_GAMES_URL ? new URL(process.env.LEGATUM_GAMES_URL).origin : null;

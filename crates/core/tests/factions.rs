@@ -1559,34 +1559,54 @@ fn germany_industry_runs_each_turn_without_completion_or_purchase() {
 /// least something". A faction researches only technologies that give it something in the era it
 /// researches them; any other technology is skipped (known from the start). A new skip must be a
 /// reviewed design choice, so the list of skips is pinned here.
+/// The technologies of Industry's own tree that a people skips there.
+const INDUSTRY_SKIPS: [(Faction, TechId); 4] = [
+    (Faction::Aztecs, TechId::Chivalry),
+    (Faction::Egypt, TechId::FusionPower),
+    (Faction::Inca, TechId::Currency),
+    (Faction::Inca, TechId::Banking),
+];
+
 #[test]
 fn no_faction_ever_researches_a_tech_that_gives_it_nothing() {
-    let rules = Default::default();
-    let mut skips = Vec::new();
-    for f in Faction::ALL {
-        for tech in TechId::ALL {
-            if data::tech_skipped(rules, f, tech) {
-                skips.push((f, tech));
-                continue;
+    let standard = legatum_core::experiments::RuleExperiments::default();
+    let industry = legatum_core::experiments::RuleExperiments {
+        industry: true,
+        ..standard
+    };
+    for (rules, expected) in [
+        (
+            standard,
+            vec![
+                (Faction::Aztecs, TechId::Chivalry),
+                (Faction::Egypt, TechId::BronzeWorking),
+                (Faction::Egypt, TechId::AssemblyLine),
+                (Faction::Inca, TechId::Currency),
+                (Faction::Inca, TechId::Banking),
+            ],
+        ),
+        (industry, INDUSTRY_SKIPS.to_vec()),
+    ] {
+        let mut skips = Vec::new();
+        for f in Faction::ALL {
+            for tech in TechId::ALL
+                .into_iter()
+                .filter(|t| legatum_core::eras::in_tree(rules, *t))
+            {
+                if data::tech_skipped(rules, f, tech) {
+                    skips.push((f, tech));
+                    continue;
+                }
+                // Researched in its own era: every unskipped technology must still help.
+                let era = legatum_core::eras::era_of_tech(tech);
+                assert!(
+                    data::tech_has_player_benefit(rules, f, era, tech),
+                    "{f:?} would research {tech:?} for nothing in era {era}: give it a benefit or skip it"
+                );
             }
-            // Researched in its own era: every unskipped technology must still help.
-            let era = legatum_core::eras::era_of_tech(tech);
-            assert!(
-                data::tech_has_player_benefit(rules, f, era, tech),
-                "{f:?} would research {tech:?} for nothing in era {era}: give it a benefit or skip it"
-            );
         }
+        assert_eq!(skips, expected, "industry {}", rules.industry);
     }
-    assert_eq!(
-        skips,
-        vec![
-            (Faction::Aztecs, TechId::Chivalry),
-            (Faction::Egypt, TechId::BronzeWorking),
-            (Faction::Egypt, TechId::AssemblyLine),
-            (Faction::Inca, TechId::Currency),
-            (Faction::Inca, TechId::Banking),
-        ]
-    );
     // The Nile takes all Production, so Egypt's cards drop the lines that only add Production
     // (a Deep Mine's Gold and cheaper land units still help it).
     for tech in TechId::ALL {
@@ -1615,17 +1635,20 @@ fn a_new_game_gives_each_faction_its_skipped_techs() {
     setup.players[1].faction = Faction::India;
     setup.players[2].faction = Faction::Mongols;
     let s = game::try_new_game(&setup).unwrap();
-    assert_eq!(
-        s.player(P).techs.iter().copied().collect::<Vec<_>>(),
-        vec![TechId::BronzeWorking, TechId::AssemblyLine]
-    );
-    assert!(s.player(PlayerId(1)).techs.is_empty());
-    assert!(s.player(PlayerId(2)).techs.is_empty());
+    // Beside the technologies that only Industry (Beta) plays, known to everyone.
+    let own = |techs: Vec<TechId>| -> Vec<TechId> {
+        let in_tree = |t: &TechId| legatum_core::eras::in_tree(Default::default(), *t);
+        techs.into_iter().filter(in_tree).collect()
+    };
+    let known = |s: &GameState, p| own(s.player(p).techs.iter().copied().collect());
+    assert_eq!(known(&s, P), [TechId::BronzeWorking, TechId::AssemblyLine]);
+    assert!(known(&s, PlayerId(1)).is_empty());
+    assert!(known(&s, PlayerId(2)).is_empty());
     // Egypt's research screen counts five Ancient technologies, without Bronze Working.
     let v = legatum_core::view::player_view(&s, P);
     assert_eq!(
-        v.research.skipped,
-        vec![TechId::BronzeWorking, TechId::AssemblyLine]
+        own(v.research.skipped.clone()),
+        [TechId::BronzeWorking, TechId::AssemblyLine]
     );
     assert_eq!(
         (v.research.era, v.research.era_total, v.research.era_known),
@@ -1642,7 +1665,7 @@ fn a_new_game_gives_each_faction_its_skipped_techs() {
     // Egypt never researched it, so it gives no one a diffusion discount.
     assert_eq!(
         economy::tech_cost(&s, PlayerId(1), TechId::BronzeWorking).total,
-        data::tech_stats(TechId::BronzeWorking).cost
+        data::tech_stats(Default::default(), TechId::BronzeWorking).cost
     );
     // Off the Nile, Egypt builds Workshops and researches Bronze Working like everyone else.
     let mut classic = setup.clone();
@@ -1650,20 +1673,17 @@ fn a_new_game_gives_each_faction_its_skipped_techs() {
         .rule_experiments
         .faction_rules_off
         .insert(legatum_core::experiments::FactionRule::EgyptNile);
-    assert!(
-        game::try_new_game(&classic)
-            .unwrap()
-            .player(P)
-            .techs
-            .is_empty()
-    );
+    assert!(known(&game::try_new_game(&classic).unwrap(), P).is_empty());
 }
 
 #[test]
 fn research_cards_show_only_what_helps_the_faction() {
     let rules = Default::default();
     for f in Faction::ALL {
-        for tech in TechId::ALL {
+        for tech in TechId::ALL
+            .into_iter()
+            .filter(|t| legatum_core::eras::in_tree(rules, *t))
+        {
             // Chivalry lost Castle; without the proposed Gold bonus, Aztecs skip it. Horsemanship
             // also adds Production to Pastures, so the Aztecs research it.
             let has = data::tech_has_benefit(rules, f, tech);

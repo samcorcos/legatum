@@ -264,7 +264,7 @@ impl<'a> Planner<'a> {
         let halved = v
             .research
             .known
-            .contains(&legatum_core::TechId::MilitaryEngineering);
+            .contains(&data::upgrade_discount_tech(v.rule_experiments));
         let mut refits: Vec<(i32, UnitId)> = force
             .iter()
             .filter(|u| !data::has_siege(u.kind, u.siege))
@@ -275,7 +275,7 @@ impl<'a> Planner<'a> {
                         .then_some((cost, u.id));
                 }
                 let next = data::unit_stats(u.kind).upgrades_to?;
-                let requires = data::unit_stats(next).requires?;
+                let requires = data::unit_requires(v.rule_experiments, next)?;
                 if !data::built_in_siege(next) || soon != Some(requires) {
                     return None;
                 }

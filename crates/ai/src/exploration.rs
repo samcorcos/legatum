@@ -15,8 +15,7 @@ pub const EXPLORE_MIN_HP: i32 = 60;
 pub fn camp_safe_distance(view: &PlayerView) -> i32 {
     use legatum_core::rules::barbarians::{MELEE_LINE, RANGED_LINE, ROAM_RADIUS};
     let known = |k: UnitKind| {
-        legatum_core::data::design_stats(k)
-            .requires
+        legatum_core::data::unit_requires(view.rule_experiments, k)
             .is_some_and(|t| view.research.known.contains(&t))
     };
     let reach = MELEE_LINE

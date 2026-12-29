@@ -4,7 +4,7 @@ Refs #2353. The 3D map is now a tabletop: `plans/tabletop.md` is its plan. This 
 
 ## Checks for the first integration
 
-- Start a generated game and continue an existing late-game save in separate browser contexts. Visit without choosing 3D first. Verify the browser requests no optional renderer code or textures.
+- Start a generated game and continue an existing late-game save in separate browser contexts. Visit with 2D chosen. Verify the browser requests no optional renderer code or textures.
 - With 3D chosen, keep the existing map mounted through startup. Check panning, zoom, unit and city selection, a queued order, forecast, playback and a turn in both views. Compare picks and overlay targets at the same camera and viewport.
 - Switch repeatedly, including during loading. Change seat and verify that old units, shadows and territory disappear before another frame. Check unseen and remembered tiles separately.
 - Force import failure, unavailable WebGPU and device loss. The same game must keep responding in 2D. Check the built app under the hosted content security policy.
@@ -12,7 +12,7 @@ Refs #2353. The 3D map is now a tabletop: `plans/tabletop.md` is its plan. This 
 
 ## Reproduce locally
 
-Install the wasm32 target, wasm-pack and the web dependencies as usual, then run `LEGATUM_WEB_MAP=1 scripts/build-web.sh`. Open a desktop match in a browser with WebGPU and choose **Menu → Settings → Map view → 3D**, or start at `/?map3d=1`. Inspect `canvas.map-canvas` for `data-map-status="active"`. The browser saves a choice made in Settings; `?map3d=1` saves nothing. Returning to 2D cancels startup. A failed start or lost GPU returns the game to 2D until 3D is chosen again in Settings or the page is reloaded, and leaves the saved choice alone. The Map view row shows in Settings, on the title screen too. A phone's settings have no such row.
+Install the wasm32 target, wasm-pack and the web dependencies as usual, then run `LEGATUM_WEB_MAP=1 scripts/build-web.sh`. Open a desktop match in a browser with WebGPU: it starts in 3D unless 2D is chosen under **Menu → Settings → Map view**, and `/?map3d=1` starts in 3D whatever is chosen. Inspect `canvas.map-canvas` for `data-map-status="active"`. The browser saves a choice made in Settings; `?map3d=1` saves nothing. Returning to 2D cancels startup. A failed start or lost GPU returns the game to 2D until 3D is chosen again in Settings or the page is reloaded, and leaves the saved choice alone. The Map view row shows in Settings, on the title screen too. A phone's settings have no such row.
 
 For the hosted test, run `cd app && LEGATUM_WEB_MAP=1 npm run e2e:hosted -- mapSurface` on that build. It needs a working Chromium GPU adapter. Without the variable, the same file checks that an ordinary build holds no part of 3D and requests none.
 
@@ -23,7 +23,7 @@ The models are in `assets/tabletop/`, one folder a pack. `scripts/build-map-web.
 ## Which builds hold it
 
 - The table (`board`, `view`) and the rest of the renderer's 3D code sit behind the `landscape` feature of `crates/render`. Only `crates/map-web` turns it on. Test it with `cargo test -p legatum-render --features landscape`; the ordinary lint and test commands skip it.
-- The live site holds it: `LEGATUM_WEB_MAP: 1` in `.github/workflows/deploy-web.yml`. With 0 there, the next deploy's newest version has 2D alone; open tabs and the earlier builds the site still serves keep 3D. The page asks for nothing of 3D until the player chooses it.
+- The live site holds it: `LEGATUM_WEB_MAP: 1` in `.github/workflows/deploy-web.yml`. With 0 there, the next deploy's newest version has 2D alone; open tabs and the earlier builds the site still serves keep 3D. The page asks for nothing of 3D while the player has 2D chosen.
 - `scripts/build-web.sh` leaves 3D out unless `LEGATUM_WEB_MAP=1`, and stops if a site built without it holds any 3D file. In such a build the setting, the saved choice and `?map3d=1` do nothing.
 - `tools/release/app-dist.sh` always builds the installed apps without it. Phones never offer it.
 - `scripts/build-map-web.sh` records digests of the engine and the 3D map together, and the web build refuses a missing or mixed pair. Vite names both renderer files by content, so an open tab keeps the pair it was built with.

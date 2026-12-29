@@ -140,8 +140,7 @@
   font: 500 12px/1.35 var(--sans);
   overflow-wrap: break-word;
 }
-.right-sidebar summary:hover,
-.right-sidebar summary:focus-visible {
+.right-sidebar summary:hover {
   color: color-mix(in srgb, var(--accent) 90%, black);
 }
 
@@ -168,6 +167,8 @@
   gap: 8px;
   padding: 4px 9px 4px 6px;
 }
+/* Keep the ring inside the scrolling sidebar. */
+.right-sidebar .goal-chip > summary:focus-visible { outline-offset: -3px; }
 .right-sidebar details.sidebar-goal.goal-chip > summary::-webkit-details-marker {
   display: none;
 }

@@ -23,7 +23,7 @@
 .wtb-act { min-height: 28px; padding: 3px 8px; border: 1px solid var(--rule-2); background: var(--field); font: 600 11px/1 var(--sans); color: var(--ink); white-space: nowrap; cursor: pointer; }
 .wtb-row:first-child .wtb-act:first-child { border-color: var(--accent); color: var(--accent); }
 @media (hover: hover) { .wtb-act:hover { border-color: var(--accent); color: var(--accent); } }
-.wtb-act:focus-visible, .wtb-city:focus-visible, .wtb > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.wtb-act:focus-visible, .wtb-city:focus-visible, .wtb > summary:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 1px; }
 .cp-great-works .wtb { margin: 4px 0 6px; border: 1px solid var(--rule-2); }
 /* Keep the city rows anchored when the one-line summary changes from the fastest city
    to the longer in-progress message after Build here. */

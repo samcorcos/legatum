@@ -496,7 +496,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         // A tech reveal can produce one event per supplying city. Tell the discovery once,
         // using the viewer's fog-filtered map for the survey rather than hidden deposits.
         if (e.player !== viewer) break;
-        const discovered = events.some((x) => x.type === 'TechResearched' && x.player === e.player && revealedByTech(x.tech).includes(e.resource));
+        const discovered = events.some((x) => x.type === 'TechResearched' && x.player === e.player && revealedByTech(x.tech, isIndustryMode(after)).includes(e.resource));
         if (!discovered || events.slice(0, i).some((x) => x.type === 'ResourcesRevealed' && x.player === e.player && x.resource === e.resource)) break;
         const ownCities = after.cities.filter((c) => c.owner === e.player);
         const deposits = after.tiles.flatMap((tile, index) => tile.explored && tile.resource === e.resource ? [{ tile, hex: hexAt(index, after.width) }] : []);
