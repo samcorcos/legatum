@@ -517,7 +517,7 @@ fn drawn(
     let ends = |r: &Caravan| (city(r.path[0]), city(*r.path.last().unwrap()), r.load);
     let trades = trades(A, legs, leases);
     let mut rows: Vec<_> = (caravans(s, A, &sight, &own, &trades, &known).iter())
-        .map(ends)
+        .map(|s| ends(&s.caravan))
         .collect();
     rows.sort_unstable();
     rows
@@ -874,4 +874,136 @@ fn every_partys_view_agrees_with_settlement() {
     }
     let tame = odd < 50 || cut < 20 || offered < 50;
     assert!(!tame, "{odd} {cut} {offered}");
+}
+
+/// A long, straight road with one productive city. A and B have explored the
+/// whole road, C only sees it when a scout is present.
+fn caravan_road(buyer: PlayerId) -> GameState {
+    let (mut s, _) = fixture(&[A, buyer], &[0; 2]);
+    let first = Hex::from_offset(3, 5);
+    let last = Hex::from_offset(25, 5);
+    s.cities.get_mut(&CityId(2)).unwrap().pos = last;
+    let rich = s.cities.get_mut(&CityId(1)).unwrap();
+    rich.population = 1;
+    rich.buildings.insert(crate::types::BuildingKind::Granary);
+    for h in first.neighbors() {
+        let t = s.map.get_mut(h).unwrap();
+        (t.owner, t.city) = (Some(A), Some(CityId(1)));
+        t.terrain_improvement = Some(crate::types::ImprovementKind::Farm);
+    }
+    roads::connect(&mut s.map, first, &[last]);
+    for i in 0..s.map.len() {
+        s.player_mut(A).explored.set(i);
+        s.player_mut(B).explored.set(i);
+    }
+    s
+}
+
+#[test]
+fn caravans_show_a_trade_once_and_only_its_visible_stretches() {
+    use crate::{UnitKind, game::spawn_unit, view};
+    let mut s = caravan_road(B);
+    s.player_mut(A).techs.extend(TechId::ALL);
+    contract(&mut s, A, B, 3);
+    let at = |x| Hex::from_offset(x, 5);
+    let scout = spawn_unit(&mut s, C, UnitKind::Scout, at(9));
+    let other = spawn_unit(&mut s, C, UnitKind::Scout, at(19));
+    let public = view::public_view(&s);
+    let watching = view::player_view_with(&s, C, &public);
+    let routes = &watching.caravans;
+    assert_eq!(routes.len(), 2, "{routes:?}");
+    let payload = serde_json::to_value(&watching).unwrap();
+    for (x, route) in [9, 19].into_iter().zip(routes) {
+        let path: Vec<_> = (3..=25)
+            .map(|x| s.map.index(at(x)).unwrap() as u32)
+            .filter(|&i| {
+                watching.tiles[i as usize].visible && s.map.hex_at(i as usize).distance(at(x)) < 5
+            })
+            .collect();
+        assert!(path.len() >= 2);
+        assert_eq!(route.path, path);
+    }
+    let era = s.era_of(A);
+    assert_ne!(era, s.era_of(B));
+    assert_eq!(
+        payload["caravans"],
+        serde_json::json!([
+            {"path": routes[0].path, "load": 4, "era": era},
+            {"path": routes[1].path, "load": 4, "era": era}
+        ])
+    );
+    for party in [A, B] {
+        let own = view::player_view_with(&s, party, &public).caravans;
+        assert_eq!(own, crate::player_view(&s, party).caravans);
+        assert_eq!(own.len(), 1);
+        assert_eq!((own[0].path.len(), own[0].load), (23, 3));
+    }
+    assert!(
+        view::player_view_detail(&s, C, &public, view::ViewDetail::Decisions)
+            .caravans
+            .is_empty()
+    );
+    let mut blocked = s.clone();
+    transit_war(&mut blocked, A, C);
+    assert!(crate::player_view(&blocked, C).caravans.is_empty());
+    s.units.remove(&scout);
+    s.units.remove(&other);
+    for i in 0..s.map.len() {
+        s.player_mut(C).explored.set(i);
+    }
+    let fog = crate::player_view(&s, C);
+    assert!(serde_json::to_value(fog).unwrap().get("caravans").is_none());
+    assert_eq!(view::observer_view_for(&s, C).caravans[0].path.len(), 23);
+}
+
+#[test]
+fn caravans_show_teammates_sharing_food_and_leave_idle_roads_empty() {
+    let mut s = caravan_road(A);
+    s.player_mut(C).team = s.team_of(A);
+    let own = crate::player_view(&s, A);
+    assert_eq!(own.caravans.len(), 1);
+    let ally = crate::player_view(&s, C);
+    assert_eq!(ally.caravans.len(), 2);
+    for route in &ally.caravans {
+        assert!(route.path.iter().all(|&i| ally.tiles[i as usize].visible));
+        assert!(
+            own.caravans[0]
+                .path
+                .windows(route.path.len())
+                .any(|part| part == route.path)
+        );
+    }
+    s.cities.get_mut(&CityId(1)).unwrap().resistance = 1;
+    assert!(crate::player_view(&s, C).caravans.is_empty());
+}
+
+#[test]
+fn caravans_show_a_foreign_lease_only_while_goods_are_delivered() {
+    use crate::{UnitKind, diplomacy::ActiveResourceDeal, game::spawn_unit, resources::Resource};
+    let mut s = caravan_road(B);
+    for p in [A, B] {
+        s.player_mut(p)
+            .techs
+            .extend([TechId::BronzeWorking, TechId::IronWorking]);
+    }
+    let source = Hex::from_offset(3, 5);
+    let tile = s.map.get_mut(source).unwrap();
+    (tile.owner, tile.city, tile.resource) = (Some(A), Some(CityId(1)), Some(Resource::Iron));
+    s.diplomacy
+        .as_mut()
+        .unwrap()
+        .resource_deals
+        .push(ActiveResourceDeal {
+            from: A,
+            to: B,
+            resource: Resource::Iron,
+            amount: 1,
+            turns_left: 10,
+        });
+    spawn_unit(&mut s, C, UnitKind::Scout, Hex::from_offset(11, 5));
+    let traffic = crate::player_view(&s, C).caravans;
+    assert_eq!(traffic.len(), 1);
+    assert_eq!(traffic[0].load, 10);
+    s.map.get_mut(source).unwrap().resource = None;
+    assert!(crate::player_view(&s, C).caravans.is_empty());
 }

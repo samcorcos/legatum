@@ -1751,6 +1751,27 @@ fn food_offers(
     (commercial_partners, exportable_food)
 }
 
+/// A seat's own delivered leases, positive for imports and negative for exports.
+pub(crate) fn signed_leases(
+    me: PlayerId,
+    transfers: &[(PlayerId, PlayerId, crate::resources::Resource, i32, u32)],
+) -> Vec<(PlayerId, crate::resources::Resource, i32)> {
+    transfers
+        .iter()
+        .filter_map(|&(from, to, resource, delivered, _)| {
+            if delivered <= 0 {
+                None
+            } else if to == me {
+                Some((from, resource, delivered))
+            } else if from == me {
+                Some((to, resource, -delivered))
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
 pub(crate) fn view_detail_with_public(
     given: &GameState,
     state: &GameState,
@@ -1947,20 +1968,7 @@ pub(crate) fn view_detail_with_public(
     // share authoritative transfer counts across different viewers.
     let transfers = crate::resources::effective_resource_transfers_visible(state, me);
     let carried = d.deal_start.is_some();
-    let effective_resource_transfers = transfers
-        .iter()
-        .filter_map(|&(from, to, resource, delivered, _)| {
-            if delivered <= 0 {
-                None
-            } else if to == me {
-                Some((from, resource, delivered))
-            } else if from == me {
-                Some((to, resource, -delivered))
-            } else {
-                None
-            }
-        })
-        .collect();
+    let effective_resource_transfers = signed_leases(me, &transfers);
     let spare_from = |state: &GameState, transfers: &[_]| match public {
         Some(pub_dip) => {
             let visible_spare;
