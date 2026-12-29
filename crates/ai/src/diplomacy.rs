@@ -2430,30 +2430,40 @@ impl Planner<'_> {
     /// <=60% on Hard — strictest tier vs <75% repair in `byzantium.rs` and <80% war veto in
     /// `win_plan.rs`) with enemies beside it that outweigh local defense is about to fall.
     pub(crate) fn collapsing(&self) -> bool {
+        self.ctx
+            .own_cities
+            .iter()
+            .any(|c| self.falling(c, self.byz_capital_riders(c) > 0, || self.local_defense(c)))
+    }
+
+    /// `collapsing` for one city, ours or a teammate's: `riders` if a Byzantine empire's other
+    /// cities fall with it, `defense` the military power beside it.
+    pub(crate) fn falling(
+        &self,
+        c: &legatum_core::view::CityView,
+        riders: bool,
+        defense: impl FnOnce() -> i32,
+    ) -> bool {
         let v = self.view();
-        let hard_byz = self.faction == legatum_core::Faction::Byzantium
-            && self.difficulty == legatum_core::AiDifficulty::Hard;
-        self.ctx.own_cities.iter().any(|c| {
-            let byz_walls_failing = hard_byz
-                && self.byz_capital_riders(c) > 0
-                && c.walls_max_hp > 0
-                && c.walls_hp * 5 <= c.walls_max_hp * 3;
-            let radius = if byz_walls_failing { 3 } else { 2 };
-            (c.hp * 2 <= c.max_hp || byz_walls_failing)
-                && self
-                    .ctx
-                    .enemy_units
-                    .iter()
-                    .filter(|e| {
-                        e.military
-                            && !e.owner.is_barbarian()
-                            && v.at_war(v.me, e.owner)
-                            && e.pos.distance(c.pos) <= radius
-                    })
-                    .map(|e| crate::analysis::threat_power(v, e))
-                    .sum::<i32>()
-                    > self.local_defense(c)
-        })
+        let byz_walls_failing = riders
+            && self.difficulty == legatum_core::AiDifficulty::Hard
+            && c.walls_max_hp > 0
+            && c.walls_hp * 5 <= c.walls_max_hp * 3;
+        let radius = if byz_walls_failing { 3 } else { 2 };
+        (c.hp * 2 <= c.max_hp || byz_walls_failing)
+            && self
+                .ctx
+                .enemy_units
+                .iter()
+                .filter(|e| {
+                    e.military
+                        && !e.owner.is_barbarian()
+                        && v.at_war(v.me, e.owner)
+                        && e.pos.distance(c.pos) <= radius
+                })
+                .map(|e| crate::analysis::threat_power(v, e))
+                .sum::<i32>()
+                > defense()
     }
 
     /// Diagnostics (`PeaceDiagnosis::danger`): the cities `endangered` weighs.

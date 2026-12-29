@@ -6,11 +6,13 @@
 //! would unite its neighbours, and a loser signs when that brings cities home.
 //!
 //! Nothing here is reached unless `DiplomacyView::limited` is set.
+use crate::analysis::{attack_power, defense_power};
 use crate::scripted::Planner;
 use legatum_core::diplomacy::{PeaceProposal, TreatyKind};
+use legatum_core::experiments::FactionRule;
 use legatum_core::limited_wars::{CONQUEST_TARGET, ClaimView, WEARY_PER_TURN, WarFront};
 use legatum_core::view::{CityView, PlayerPublic};
-use legatum_core::{CityId, Order, PlayerId, TeamId};
+use legatum_core::{CityId, Faction, Order, PlayerId, TeamId, UnitKind};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -467,10 +469,36 @@ impl Planner<'_> {
         best.map(|(_, cities)| cities.into_iter().collect())
     }
 
-    /// Peace would hand the War to a team about to win, or to the runaway the others fight.
+    /// Peace would hand the War to a team about to win, or to the runaway the others fight
+    /// (`runaway_refuses_peace`, but any city of the team about to fall lifts it).
     fn settlement_vetoed(&self, enemy: TeamId) -> bool {
         crate::hold::rival_hold_of(self.view(), enemy).is_some()
-            || self.runaway_refuses_peace(enemy)
+            || (self.runaway_leads(enemy) && !self.team_collapsing())
+    }
+
+    /// `collapsing` for the whole team: its speaker answers for every city and defender it has.
+    fn team_collapsing(&self) -> bool {
+        let v = self.view();
+        let ours = |p: PlayerId| v.team_of(p) == v.team;
+        v.cities.iter().filter(|c| ours(c.owner)).any(|c| {
+            // The fall of Constantinople, for whichever empire is Byzantium.
+            let riders = v.faction_of(c.owner) == Faction::Byzantium
+                && self.rule_on(FactionRule::ByzantiumCollapse)
+                && c.is_capital
+                && v.cities.iter().any(|o| o.owner == c.owner && o.id != c.id);
+            self.falling(c, riders, || {
+                v.units
+                    .iter()
+                    .filter(|u| {
+                        ours(u.owner)
+                            && u.military
+                            && u.kind != UnitKind::Scout
+                            && u.pos.distance(c.pos) <= 2
+                    })
+                    .map(|u| defense_power(v, u).max(attack_power(v, u)))
+                    .sum()
+            })
+        })
     }
 
     /// The answer to a Peace offer that settles cities, or any offer once we are tired. `None`

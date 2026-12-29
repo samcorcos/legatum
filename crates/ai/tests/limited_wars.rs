@@ -109,8 +109,18 @@ fn take(s: &mut GameState, city: CityId, by: PlayerId) {
 }
 
 fn signs(s: &GameState, who: PlayerId, from: PlayerId, cities: &[CityId]) -> Option<bool> {
+    signs_at(s, who, from, cities, AiDifficulty::Hard)
+}
+
+fn signs_at(
+    s: &GameState,
+    who: PlayerId,
+    from: PlayerId,
+    cities: &[CityId],
+    level: AiDifficulty,
+) -> Option<bool> {
     let (s, offer) = limited_wars::draft_offer(s, from, s.team_of(who), cities)?;
-    brain(&s, who, AiDifficulty::Hard).would_settle(&player_view(&s, who), &offer)
+    brain(&s, who, level).would_settle(&player_view(&s, who), &offer)
 }
 
 fn offered(s: &GameState, who: PlayerId) -> Option<Vec<CityId>> {
@@ -952,13 +962,73 @@ fn a_team_trades_either_empires_town_for_a_capital() {
         let sparta = capital(&s, D);
         take(&mut s, sparta, C);
         let asked = if theirs == B { b[1] } else { towns[0] };
-        let quote = signs(&s, B, C, &[asked]);
-        let s = resolve_turn(&s, &[(C, keep(&s, B, &[asked]))].into()).0;
-        assert_eq!(quote, Some(true), "{theirs:?}");
+        let sent = resolve_turn(&s, &[(C, keep(&s, B, &[asked]))].into()).0;
         for level in LEVELS {
-            let s = answered(&s, &[B, D], level);
+            let quote = signs_at(&s, B, C, &[asked], level);
+            assert_eq!(quote, Some(true), "{level:?}, {theirs:?}");
+            let s = answered(&sent, &[B, D], level);
             assert_eq!(s.cities[&asked].owner, C, "{level:?}, {theirs:?}");
             assert_eq!(s.cities[&sparta].owner, D, "{level:?}, {theirs:?}");
         }
+    }
+}
+
+#[test]
+fn a_teammates_falling_town_and_its_defenders_count_as_ours() {
+    // Hard AIs fight a runaway on, unless a city of the team is about to fall.
+    for owner in [B, D] {
+        for near in [None, Some(B), Some(D)] {
+            let World { mut s, .. } = seats(true, &[2, 1]);
+            at_war(&mut s, B, C, 30);
+            legatum_core::missions::fixture::score(&mut s, C, 3);
+            let falling = city(&mut s, owner, 31, 21);
+            let asked = city(&mut s, D, 26, 19);
+            let sparta = capital(&s, D);
+            take(&mut s, sparta, C);
+            s.cities.get_mut(&falling).unwrap().hp = 60;
+            spawn_unit(&mut s, C, UnitKind::Horseman, at(30, 21));
+            for who in [B, C, D] {
+                s.player_mut(who).gold = 100;
+            }
+            for who in [B, D] {
+                let x = if near == Some(who) { 32 } else { 15 };
+                if near.is_some() {
+                    spawn_unit(&mut s, who, UnitKind::Spearman, at(x, 20));
+                    spawn_unit(&mut s, who, UnitKind::Spearman, at(x, 21));
+                }
+            }
+            let sent = resolve_turn(&s, &[(C, keep(&s, B, &[asked]))].into()).0;
+            for level in LEVELS {
+                let case = format!("{owner:?}'s town, defended by {near:?}, {level:?}");
+                let peace = level != AiDifficulty::Hard || near.is_none();
+                assert_eq!(signs_at(&s, B, C, &[asked], level), Some(peace), "{case}");
+                let after = answered(&sent, &[B, D], level);
+                assert_eq!(after.cities[&sparta].owner == D, peace, "{case}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_teammates_constantinople_counts_as_ours() {
+    for byzantine in [None, Some(B), Some(D)] {
+        let World { mut s, .. } = seats(true, &[2, 1]);
+        at_war(&mut s, B, C, 30);
+        legatum_core::missions::fixture::score(&mut s, C, 3);
+        let town = city(&mut s, D, 26, 19);
+        take(&mut s, town, C);
+        if let Some(who) = byzantine {
+            s.player_mut(who).faction = Faction::Byzantium;
+            city(&mut s, D, 31, 21);
+        }
+        let seat = capital(&s, byzantine.unwrap_or(D));
+        let c = s.cities.get_mut(&seat).unwrap();
+        c.buildings.insert(BuildingKind::Walls);
+        c.walls_damage = 60;
+        let pos = c.pos;
+        let beside = pos.neighbors()[0];
+        spawn_unit(&mut s, C, UnitKind::Horseman, beside);
+        let quote = signs(&s, B, C, &[]);
+        assert_eq!(quote, Some(byzantine.is_some()), "{byzantine:?}");
     }
 }
