@@ -16,6 +16,10 @@ const fx = assaultFixture();
 const destruction = destructionFixture();
 // The largest pooled case (#2114 review): four Spearmen, an Archer and two Bombers on Berea. Aircraft are not map
 // units, so the two Bombers go into the save's hangars as text (the save holds u64 bitsets JSON.parse would round).
+const liberation = assaultFixture(true);
+const occupied = liberation.fixture.cities.find((c) => c.id === liberation.walled.city)!;
+Object.assign(occupied, { buildings: [], wallsLevel: 0, hp: 0, founder: 0 });
+const liberationSave = coreFixture(liberation.fixture).replace(`"id":${occupied.id},"owner":${occupied.owner},"founder":0`, '$&,"occupied_from":0');
 const big = assaultFixture(true);
 const BOMBERS = [900, 901];
 const bigSave = coreFixture(big.fixture).replace(/"next_unit_id":\d+/, '"next_unit_id":901')
@@ -44,7 +48,7 @@ const siegeSave = coreFixture(siege.fixture);
 const shots = process.env.ASSAULT_SHOTS ? path.resolve(process.env.ASSAULT_SHOTS) : path.resolve('../.progress/art/assault');
 
 test.beforeEach(async ({ page }, info) => {
-  const save = info.title.includes('short city name') ? coreFixture(short.fixture)
+  const save = info.title.includes('free Berea') ? liberationSave : info.title.includes('short city name') ? coreFixture(short.fixture)
     : info.title.startsWith('five attacks') ? (info.title.includes('Celtic sack') ? celticSave : sackSave) : null;
   if (save) {
     test.setTimeout(120_000);
@@ -152,6 +156,17 @@ for (const [kind, c] of [['unwalled', fx.open], ['walled', fx.walled]] as const)
 }
 
 for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
+  test(`an Archer can free Berea at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const c = liberation.walled;
+    await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), c.archer);
+    await revealDone(page);
+    await hoverAssault(page, c);
+    await expect(page.getByTestId('forecast-assault-capture')).toHaveText('Berea returns to you unless a replacement arrives.');
+    await expectNothingCut(page.locator('.forecast'));
+    await page.screenshot({ path: path.join(shots, `liberation-${width}.png`) });
+  });
+
   test(`shots kill the last population before the Spearman arrives at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.evaluate(({ id, orders }) => {

@@ -14,6 +14,7 @@ import { thousands } from '../score';
 import type { AirPick, CityView, Hex, Order, PlayerView } from '../types';
 
 import { Amounts } from './Amounts';
+import { liberationLine } from './forecastWarnings';
 import { strikeOutcome } from '../forecastModel';
 import { Bar, BreakdownTable, Icon, Tip } from './index';
 import { Action, UnitBadge } from './UnitAction';
@@ -259,6 +260,8 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
                     // Both outcomes, as on the card (#2539): what this strike alone does if the Air Defence meets another first.
                     ? <> (your strength {t.forecast.air_defence.striker_strength} against {t.forecast.air_defence.interceptor_strength}). If not: <Amounts text={strikeOutcome({ ...t.forecast, ...t.forecast.landed }, view.cities.some((c) => hexEq(c.pos, t.at)), itemName({ kind: 'Building', building: 'Walls' }, factionIfMet(view, t.spot.owner)))} /></>
                     : <> · your strength {t.forecast.air_defence.striker_strength} against {t.forecast.air_defence.interceptor_strength}</>}</>
+                  : t.forecast.air_assault?.city_destroyed ? 'Destroys the city'
+                  : t.forecast.liberated_to != null ? liberationLine(view, t.name, t.forecast.liberated_to)
                   : <><Amounts text={strikeOutcome(t.forecast, view.cities.some((c) => hexEq(c.pos, t.at)), itemName({ kind: 'Building', building: 'Walls' }, factionIfMet(view, t.spot.owner)))} />{t.forecast.win_chance < 100 && t.forecast.city_hp_percent != null ? ` · ${name}s deal ${t.forecast.city_hp_percent}% damage to city health` : ''}</>}</span>
               </button>
             </li>);

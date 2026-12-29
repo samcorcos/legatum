@@ -72,6 +72,8 @@ interface AssaultGarrison {
  * the garrison). Numbers come from core; the card only words them.
  */
 export interface CityAssaultForecast {
+  liberated_to?: PlayerId;
+  garrison_at_risk?: boolean;
   /** Gold if melee takes the city after ranged fire. Older hosts omit this. */
   sack_gold?: number;
   /** Attacks pooled, this one included. */
@@ -1508,6 +1510,7 @@ export interface EmpireHistory {
 
 export type Chronicle =
   | { kind: 'Founded'; turn: number; player: PlayerId; city: string }
+  | { kind: 'Liberated'; turn: number; by: PlayerId; from: PlayerId; city: string }
   | { kind: 'Captured'; turn: number; by: PlayerId; from: PlayerId; city: string }
   | { kind: 'Razed'; turn: number; by: PlayerId; from: PlayerId; city: string; ordered?: boolean; bombed?: boolean }
   | { kind: 'War'; turn: number; a: TeamId; b: TeamId; by?: TeamId | null }
@@ -1710,6 +1713,7 @@ export type Event =
   | { type: 'CityGrew'; city: CityId; owner: PlayerId; population: number }
   | { type: 'CityStarved'; city: CityId; owner: PlayerId; population: number }
   /** `decisive` (also on `CityRazed`): your team's blow took the last city of an empire eliminated this turn. Core decides it from the full log. */
+  | { type: 'CityLiberated'; city: CityId; from: PlayerId; to: PlayerId; at: Hex }
   | { type: 'CityCaptured'; city: CityId; from: PlayerId; to: PlayerId; bounty?: number; decisive?: true }
   | { type: 'AthensCityCaptured'; city: CityId; from: PlayerId; to: PlayerId }
   | { type: 'WallsBreached'; city: CityId; owner: PlayerId; by?: PlayerId | null }
@@ -1803,6 +1807,10 @@ export type Event =
 // ---- forecast.rs ----
 
 export interface BattleForecast {
+  /** City forecast including other accepted strikes, attached by warForecast for the air picker. */
+  air_assault?: CityAssaultForecast;
+  liberated_to?: PlayerId;
+  garrison_at_risk?: boolean;
   ranged: boolean;
   attacker_strength: Breakdown;
   defender_strength: Breakdown;

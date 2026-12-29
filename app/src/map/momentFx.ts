@@ -133,7 +133,7 @@ export function buildMomentPlan(events: readonly Event[], before: PlayerView | n
   events.forEach((e, i) => {
     if (e.type === 'CityFounded' && visible(e.at)) {
       founds.push({ city: e.city, at: e.at, owner: e.owner, tile: tileIndex(e.at, W, H), t: foundAt + Math.min(founds.length * STAGGER, STAGGER_CAP), seed: 11 + i * 7 });
-    } else if (e.type === 'CityCaptured') {
+    } else if (e.type === 'CityCaptured' || e.type === 'CityLiberated') {
       const c = cityOf(e.city);
       if (!c || !visible(c.pos)) return;
       flips.push({ city: e.city, at: c.pos, from: e.from, to: e.to, t: captureAt?.(c.pos) ?? start });

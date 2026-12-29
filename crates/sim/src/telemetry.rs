@@ -2288,6 +2288,36 @@ mod tests {
     }
 
     #[test]
+    fn a_return_counts_as_an_exchange_but_not_a_capture() {
+        let mut observer = Collector::default();
+        let city = legatum_core::CityId(1);
+        let (a, b) = (PlayerId(0), PlayerId(2));
+        let take = Event::CityCaptured {
+            city,
+            from: b,
+            to: a,
+            bounty: None,
+        };
+        observer.observe_event(3, &take);
+        observer.observe_event(
+            6,
+            &Event::CityLiberated {
+                city,
+                from: a,
+                to: b,
+                at: legatum_core::Hex::from_offset(0, 0),
+            },
+        );
+        observer.observe_event(8, &take);
+        assert_eq!(observer.city_combat.contested_city_wars, 1);
+        assert_eq!(observer.city_combat.repeated_city_wars, 1);
+        observer.observe_resolved_turn(13, &state());
+        assert_eq!(observer.city_combat.captures_observed, 1);
+        assert_eq!(observer.city_combat.held_after_ten, 0);
+        assert_eq!(observer.capture_checks.len(), 1);
+    }
+
+    #[test]
     fn missions_snapshot_each_living_seat_once_even_if_the_branch_is_locked() {
         use legatum_core::missions::{self, Slot};
         let setup = GameSetup::all_ai(5300001);

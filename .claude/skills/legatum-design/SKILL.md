@@ -15,6 +15,8 @@ Current principles and decisions, one line each with date and who. The user's fu
 
 ## Principles the user holds
 
+- **Holding a captured city** (Sam, 2026-12-29, #4111). The lock stays. If the garrison dies, replace it by the end of movement or the city goes back. This supersedes the lock-only decision of 2026-11-09. See `docs/design/decisions/2026-12/29-occupied-city-garrison-loss.md`.
+
 - **Mission actions** (Sam, 2026-12-29, #4020, #4022). Obsolete unit purchases for VP are busywork — require current-era or newer units. Enduring faction-identity and non-arbitrary ambition rules live in `docs/design/principles-of-victory.md` (Principles 2 and 4).
 
 - **Mission rewards** (Sam, 2026-12-29, #3968). Show what a prize helps the same city do later, when the player earns it. Sam suspects the new AI explains the low number of late missions finished. Leave pacing alone pending better evidence.

@@ -162,6 +162,10 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   FlowerWars: [['yours', ev({ type: 'FlowerWars', city: 1, owner: 0, population: 3 }), 'good'], ['theirs', ev({ type: 'FlowerWars', city: 1, owner: 2, population: 3 }), 'neutral']],
   CityGrew: [['yours', ev({ type: 'CityGrew', city: 1, owner: 0, population: 3 }), 'good']],
   CityStarved: [['yours', ev({ type: 'CityStarved', city: 1, owner: 0, population: 2 }), 'bad']],
+  CityLiberated: [
+    ['lost', ev({ type: 'CityLiberated', city: 1, from: 0, to: 2, at: { q: 1, r: 1 } }), 'bad'],
+    ['returned', ev({ type: 'CityLiberated', city: 1, from: 2, to: 0, at: { q: 1, r: 1 } }), 'good'],
+  ],
   CityCaptured: [
     ['yours lost', ev({ type: 'CityCaptured', city: 1, from: 0, to: 2 }), 'bad'],
     ['you took it', ev({ type: 'CityCaptured', city: 1, from: 2, to: 0 }), 'good'],

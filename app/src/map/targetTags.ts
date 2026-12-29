@@ -36,7 +36,15 @@ export function warForecast(client: Pick<GameClient, 'forecast'> & Partial<Pick<
   return {
     view: withQueuedWars(view, wars),
     forecast: (unit, at, mode, pending) => {
-      const f = wars.length > 0 ? client.forecast(view.me, unit, at, mode, pending, wars) : client.forecast(view.me, unit, at, mode, pending);
+      let f = wars.length > 0 ? client.forecast(view.me, unit, at, mode, pending, wars) : client.forecast(view.me, unit, at, mode, pending);
+      if (f && assault && view.aircraft?.some((a) => a.id === unit)
+        && view.units.some((u) => u.occupation_lock != null && hexEq(u.pos, at))) {
+        const queue = assaultAlongside(view, unit, at, accepted);
+        if (queue.some((a) => a.unit !== unit)) {
+          const pooled = assault(unit, at, mode, queue, pending);
+          if (pooled) f = { ...f, air_assault: pooled, liberated_to: pooled.liberated_to };
+        }
+      }
       if (!f?.air_defence) return f;
       const teammate = teammateMayMeetDefence(view, unit, at) || undefined;
       if (airDefenceSpent(view, accepted, unit, at)) return { ...f, air_defence: undefined, air_defence_spent: true, air_defence_teammate: teammate };
