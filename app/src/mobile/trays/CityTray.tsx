@@ -151,6 +151,8 @@ export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView
       <button type="button" className="m-link" disabled={view.finished} onClick={() => useGame.getState().editOrders((list) => withoutCityDisposition(list, city.id))}>Undo</button></p>
     : unannexed && disp === 'Pending' ? <p className="m-line warn" data-testid="city-disposition-prompt">
       <button type="button" className="m-link" onClick={() => { onPage(); feel.select(); }}>Conquered: choose Annex, Occupy, or Raze<span aria-hidden="true"> ›</span></button></p>
+    : isOccupied(city) ? <p className="m-line" data-testid="city-occupied-status">
+      <button type="button" className="m-link" onClick={() => { onPage(); feel.select(); }}>Occupied until Peace<span aria-hidden="true"> ›</span></button></p>
     : unannexed && disp === 'Occupied' ? <p className="m-line" data-testid="city-outpost-status">
       <button type="button" className="m-link" onClick={() => { onPage(); feel.select(); }}>Occupied outpost ({garrisoned ? 'garrisoned' : 'ungarrisoned'}): Annex or Raze<span aria-hidden="true"> ›</span></button></p>
     : occupied ? <p className="m-line warn" data-testid="city-occupied">{occupied}</p>
@@ -164,7 +166,7 @@ export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView
     : !now.item && now.provinceSeatName ? <p className="m-line" data-testid="city-province-status">{now.provinceSeatName} picks at turn end</p>
     : null;
   const title = unannexed
-    ? (disp === 'Pending' ? (pendingDisp ? `${city.name} · ${pendingDisp.disposition}` : `Decide ${city.name}`) : `${city.name} · outpost`)
+    ? (disp === 'Pending' ? (pendingDisp ? `${city.name} · ${pendingDisp.disposition}` : `Decide ${city.name}`) : `${city.name} · ${isOccupied(city) ? 'occupied' : 'outpost'}`)
     : now.choose ? `Choose what ${city.name} builds`
     : now.provinceSeatName && !now.item ? `${city.name} · province`
     : automated && !now.item ? `${city.name} · automated` : city.name;

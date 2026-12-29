@@ -63,7 +63,6 @@ export function CityDispositionSection({ view, city, orders, noGold, razeTurns, 
   if (occupied) {
     const enemy = view.players.find((p) => p.id === city.occupied_from)?.team;
     return <section className="cp-block cp-disposition" data-testid="occupied-city-card" aria-label={`${city.name} is occupied`}>
-      <div className="cp-prov-kicker">Occupied city</div>
       <p className="cp-prov-note">{occupied}</p>
       {!observerActive && enemy !== undefined && <div className="cp-prov-actions">
         <button type="button" className="btn primary" data-testid="occupied-peace" disabled={view.finished}

@@ -325,9 +325,7 @@ pub fn impose_blocker(
         return Some("Peace can’t be imposed while either side holds its victory target");
     }
     if !overrun(city_count(state, to, team)) {
-        return Some(
-            "You can impose Peace only once every city they own is occupied, one of them by you",
-        );
+        return Some("First occupy every city they own, at least one of them yourself");
     }
     if city_count(state, team, to).1 == 0 {
         return Some("You need a free city of your own to impose Peace");

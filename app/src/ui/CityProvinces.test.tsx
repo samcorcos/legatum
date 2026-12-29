@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CityList } from './CityList';
 import { CityPanel } from './CityPanel';
 import { CitiesOverview } from './CitiesOverview';
 import { endTurnPrimaryLabel } from './EndTurnConfirmation';
@@ -257,6 +258,12 @@ describe('Provinces & Conquest Disposition UI', () => {
     expect(container.querySelector('.cp-kicker')!.textContent).toBe('Occupied city');
     expect(container.textContent).not.toMatch(/outpost/i);
     expect(bannerMeters(city, 'Germany')).toEqual([expect.objectContaining({ text: 'Occupied', paused: true })]);
+    act(() => root.render(<CityList view={view} />));
+    expect(container.querySelector('.city-list-production')!.textContent).toBe('Occupied');
+    act(() => root.render(<CityTray city={city} view={view} act={{} as never} onDetail={() => {}} onPage={() => {}} />));
+    expect(container.querySelector('[data-testid="city-tray-title"]')!.textContent).toBe(`${city.name} · occupied`);
+    expect(container.textContent).toContain('Occupied until Peace');
+    expect(container.textContent).not.toMatch(/outpost|annex/i);
   });
 
   it('requires inline Raze loss confirmation with Keep it focus, Escape cancel, and Undo on both Pending and Occupied cards', async () => {

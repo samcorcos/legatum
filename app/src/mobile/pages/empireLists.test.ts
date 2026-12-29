@@ -65,6 +65,7 @@ describe('the phone city list: what needs you', () => {
     expect(doingOf(empty, false, false, { disposition: 'Pending', pendingDisposition: null })).toEqual({ item: null, text: 'Choose disposition', turns: null, bad: true });
     expect(doingOf(empty, false, false, { disposition: 'Pending', pendingDisposition: 'Occupy' })).toEqual({ item: null, text: 'Occupy', turns: null, bad: false });
     expect(doingOf(empty, false, false, { disposition: 'Occupied', pendingDisposition: null })).toEqual({ item: null, text: 'Outpost', turns: null, bad: false });
+    expect(doingOf(empty, false, false, { disposition: 'Occupied', pendingDisposition: null, occupied: true })).toEqual({ item: null, text: 'Occupied', turns: null, bad: false });
     expect(doingOf(empty, false, false, { disposition: 'Occupied', pendingDisposition: 'Annex' })).toEqual({ item: null, text: 'Annex', turns: null, bad: false });
     expect(doingOf(empty, false, false, { disposition: 'Annexed', provinceManaged: true })).toEqual({ item: null, text: 'Province', turns: null, bad: false });
   });
