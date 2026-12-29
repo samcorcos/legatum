@@ -573,8 +573,9 @@ pub enum Event {
         tired: TeamId,
         ends_turn: u32,
     },
-    /// Public: the fall of Constantinople. `captor` took Byzantium `player`'s capital and with it
-    /// every city in `cities` (each also reported as its own capture or sack).
+    /// Public: the fall of Constantinople (`buy_city::collapse`). `captor` took Byzantium
+    /// `player`'s capital, so the empire fell and barbarians hold the ruins of `cities` (each also
+    /// reported as its own `CityRazed`, by barbarians).
     CapitalFell {
         player: PlayerId,
         captor: PlayerId,

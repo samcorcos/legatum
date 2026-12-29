@@ -484,6 +484,7 @@ pub fn resolve_turn(
                 )
             })
         });
+    let byzantine_capitals = crate::buy_city::capitals(&s);
     movement::resolve_movement_with_standby_dirty(
         &mut s,
         &plan.automation_paths,
@@ -499,6 +500,9 @@ pub fn resolve_turn(
     barbarians::clear_camps(&mut s, &mut events);
     // 4.5. Pillaging: surviving raiders pillage their tile before cities/supply resolve.
     units::resolve_pillage(&mut s, &plan.pillage, &mut events);
+    // 4.6. The fall of Constantinople, once every army stands where it ends the turn: a town
+    // entered this turn is its captor's, and no Settler can found a city for a fallen Byzantium.
+    crate::buy_city::collapse(&mut s, &byzantine_capitals, &mut events);
     // 5. Found cities.
     for settler in units::found_city_candidates(&s, &plan.found, &mut events) {
         let owner = s.units[&settler].owner;
@@ -714,6 +718,7 @@ fn tactical_phases(
     let mut plan = unit_phases_before_cities(s, &orders, events);
     let mut sleeping_threats = units::sleeping_threats(s);
     let held = air::resolve_ranged_phase(s, &orders, std::mem::take(&mut plan.ranged), events);
+    let byzantine_capitals = crate::buy_city::capitals(s);
     movement::resolve_movement_with_standby_dirty(
         s,
         &plan.automation_paths,
@@ -729,6 +734,7 @@ fn tactical_phases(
     if !plan.pillage.is_empty() {
         units::resolve_pillage(s, &plan.pillage, events);
     }
+    crate::buy_city::collapse(s, &byzantine_capitals, events);
     if !plan.found.is_empty() {
         let _ = units::found_city_candidates(s, &plan.found, events);
     }

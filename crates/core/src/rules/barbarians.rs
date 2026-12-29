@@ -59,7 +59,7 @@ use crate::events::Event;
 use crate::hex::Hex;
 use crate::los;
 use crate::rng::{Rng, purpose};
-use crate::state::{City, GameState, Map};
+use crate::state::{City, GameState, Map, Unit};
 use crate::types::*;
 use crate::visibility;
 use serde::{Deserialize, Serialize};
@@ -1104,9 +1104,21 @@ pub fn call_the_wild(
     plan
 }
 
-/// Raise one camp of `p`'s rite at `pos`, with its guard and scout: the camp Call the warbands
-/// and a Celtic sack both raise. A game with barbarians off gets its camp state here.
+/// Raise one camp of `p`'s rite at `pos`: the camp Call the warbands and a Celtic sack both raise.
 fn raise_rite_camp(state: &mut GameState, p: PlayerId, pos: Hex, events: &mut Vec<Event>) {
+    raise_camp(state, pos, Some(p), Vec::new(), None, events);
+}
+
+/// Raise a camp at `pos` with its guard and scout, and any `raiders` and `raid` it starts with. A
+/// game with barbarians off gets its camp state here. Returns its id.
+fn raise_camp(
+    state: &mut GameState,
+    pos: Hex,
+    rite: Option<PlayerId>,
+    raiders: Vec<UnitId>,
+    raid: Option<Raid>,
+    events: &mut Vec<Event>,
+) -> u32 {
     let mut barb = state.barbarians.take().unwrap_or_default();
     let (melee, _) = unit_kinds(state);
     let id = barb.next_camp_id;
@@ -1119,16 +1131,102 @@ fn raise_rite_camp(state: &mut GameState, p: PlayerId, pos: Hex, events: &mut Ve
         founded_turn: state.turn,
         guard: Some(guard),
         scout,
-        raiders: Vec::new(),
+        raiders,
         scout_report: None,
-        raid: None,
+        raid,
         next_raid_turn: 0,
         next_spawn_turn: state.turn + CAMP_SPAWN_INTERVAL,
-        rite: Some(p),
+        rite,
         plunder: 0,
     });
     state.barbarians = Some(barb);
     events.push(Event::BarbarianCampSpawned { camp: id, at: pos });
+    id
+}
+
+/// A town the fall of Constantinople leaves behind (`buy_city::collapse`): it is destroyed, and an
+/// ordinary camp stands where it stood and sends one ordinary raid at `captor`'s nearest city. The
+/// town's garrison marches out as the first of the `RAID_SIZE` raiders. There is no raid on an
+/// empire barbarians spare (the Celts), and no camp with barbarians off or while another empire's
+/// unit stands on the tile.
+pub fn scatter_town(
+    state: &mut GameState,
+    town: CityId,
+    captor: PlayerId,
+    events: &mut Vec<Event>,
+) {
+    let (from, at) = (state.cities[&town].owner, state.cities[&town].pos);
+    super::cities::remove_city(state, town, events);
+    let camp = state.barbarians.is_some() && state.units_at(at).all(|u| u.owner == from);
+    if camp {
+        let garrison: Vec<UnitId> = state
+            .units_at(at)
+            .filter(|u| is_military(u.kind) && u.kind != UnitKind::Scout)
+            .map(|u| u.id)
+            .collect();
+        let mut raiders = Vec::new();
+        for id in garrison {
+            if let Some(h) = place_near(state, at, true) {
+                let u = state.units.get_mut(&id).expect("garrison");
+                turn_barbarian(u);
+                u.pos = h;
+                raiders.push(id);
+                events.push(Event::UnitMoved {
+                    unit: id,
+                    owner: PlayerId::BARBARIAN,
+                    from: at,
+                    to: h,
+                });
+            }
+        }
+        let target = state
+            .cities_of(captor)
+            .filter(|_| !spares(state, captor))
+            .min_by_key(|c| (c.pos.distance(at), c.id))
+            .map(|c| (c.id, c.pos));
+        let raid = target.map(|(city, _)| Raid {
+            city,
+            to_spawn: RAID_SIZE.saturating_sub(raiders.len() as u8),
+            next_spawn_turn: state.turn,
+            until_turn: state.turn + RAID_TURNS,
+        });
+        let id = raise_camp(state, at, None, raiders, raid, events);
+        if let Some((city, pos)) = target {
+            events.push(Event::BarbarianRaidLaunched {
+                camp: id,
+                city,
+                owner: captor,
+                direction: direction(pos, at).into(),
+            });
+        }
+    }
+    events.push(Event::CityRazed {
+        city: town,
+        from,
+        by: PlayerId::BARBARIAN,
+        at,
+        original_capital: false,
+        sack_gold: None,
+        camp: camp.then_some(at),
+        ordered: false,
+        bombed: false,
+    });
+}
+
+/// `u` changes sides where it stands, with every order it had cleared.
+fn turn_barbarian(u: &mut Unit) {
+    u.owner = PlayerId::BARBARIAN;
+    u.goto = None;
+    u.path.clear();
+    u.path_stop_on_block = false;
+    u.automation = None;
+    u.standing_order = None;
+    u.needs_orders = false;
+    u.blocked_turns = 0;
+    u.attack_target = None;
+    u.fortify = 0;
+    u.attack_revealed_to.clear();
+    u.attack_revealed_turn = None;
 }
 
 /// How far from a sacked city's site its warband camp may stand.
@@ -1238,16 +1336,7 @@ pub fn burn_city(state: &mut GameState, city: CityId, unit: UnitId, events: &mut
     };
     let (from, at, original_capital) = (victim.owner, victim.pos, victim.original_capital);
     let gold = BURN_GOLD_PER_POP * victim.population.max(1);
-    super::air::lose_city_aircraft(state, city, events);
-    state.cities.remove(&city);
-    for t in state.map.tiles.iter_mut().filter(|t| t.city == Some(city)) {
-        t.city = None;
-        t.owner = None;
-        t.improved = false;
-        t.terrain_improvement = None;
-        t.pillaged = false;
-        t.landmark = None;
-    }
+    super::cities::remove_city(state, city, events);
     add_plunder(state, unit, at, gold);
     end_raid(state, unit, at);
     events.push(Event::CityRazed {
@@ -1362,18 +1451,7 @@ pub fn raise_rebels(state: &mut GameState, p: PlayerId) -> Vec<UnitId> {
     let mut uprisings = Vec::new();
     for id in &rebels {
         let u = state.units.get_mut(id).expect("rebel");
-        u.owner = PlayerId::BARBARIAN;
-        u.goto = None;
-        u.path.clear();
-        u.path_stop_on_block = false;
-        u.automation = None;
-        u.standing_order = None;
-        u.needs_orders = false;
-        u.blocked_turns = 0;
-        u.attack_target = None;
-        u.fortify = 0;
-        u.attack_revealed_to.clear();
-        u.attack_revealed_turn = None;
+        turn_barbarian(u);
         let pos = u.pos;
         if let Some((city, _)) = targets.iter().min_by_key(|(c, h)| (h.distance(pos), *c)) {
             uprisings.push((*id, *city));

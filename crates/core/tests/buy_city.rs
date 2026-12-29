@@ -1,4 +1,4 @@
-//! Byzantium's Buy a city and the fall of Constantinople (`buy_city`, rules 85).
+//! Byzantium's Buy a city and the fall of Constantinople (`buy_city`).
 use legatum_core::buy_city;
 use legatum_core::diplomacy::RelationState;
 use legatum_core::experiments::FactionRule;
@@ -322,102 +322,364 @@ fn order_json_roundtrips_cleanly() {
 
 // The fall of Constantinople.
 
-/// Byzantium with two more cities; the seller (now at War with it) captures the capital.
+/// Byzantium with two more cities, at War with everyone, everyone at War with everyone, and the
+/// capital about to fall: `SELLER`'s Spearman at (4,5) walks in this turn. Barbarians are on.
 fn collapse_world(rules_off: &[FactionRule]) -> (GameState, Vec<CityId>) {
     let mut w = world_with(rules_off);
-    let a = city(&mut w.s, BYZ, h(3, 9), 4);
+    w.s.setup.barbarians = true;
+    w.s.barbarians = Some(Default::default());
+    let a = city(&mut w.s, BYZ, h(3, 10), 4);
     let b = city(&mut w.s, BYZ, h(3, 1), 6);
     for r in &mut w.s.diplomacy.as_mut().unwrap().relations {
         r.state = RelationState::War;
     }
+    storm(&mut w.s, w.byz_capital, SELLER, h(4, 5));
     (w.s, vec![w.byz_capital, a, b])
 }
 
+/// `city` stands open and a Spearman of `by` at `from` walks into it this turn.
+fn storm(s: &mut GameState, city: CityId, by: PlayerId, from: Hex) -> UnitId {
+    s.cities.get_mut(&city).unwrap().hp = 0;
+    let unit = spawn_unit(s, by, UnitKind::Spearman, from);
+    s.units.get_mut(&unit).unwrap().goto = Some(s.cities[&city].pos);
+    unit
+}
+
+fn camps(s: &GameState) -> Vec<Hex> {
+    let mut all: Vec<Hex> = s
+        .barbarians
+        .iter()
+        .flat_map(|b| b.camps.iter().map(|c| c.pos))
+        .collect();
+    all.sort();
+    all
+}
+
+fn sorted(mut all: Vec<Hex>) -> Vec<Hex> {
+    all.sort();
+    all
+}
+
 #[test]
-fn taking_byzantiums_capital_takes_every_byzantine_city() {
-    let (mut s, cities) = collapse_world(&[]);
-    let mut events = Vec::new();
-    rules::battle::capture_city(&mut s, cities[0], SELLER, &mut events);
-    for c in &cities {
-        assert_eq!(s.cities[c].owner, SELLER);
-        assert_eq!(
-            s.cities[c].resistance,
-            data::CAPTURE_RESISTANCE_TURNS,
-            "an ordinary capture"
-        );
+fn the_other_towns_become_camps_that_raid_the_conqueror() {
+    let (s, cities) = collapse_world(&[]);
+    assert_eq!(player_view(&s, SELLER).byzantine_capitals[0].towns, 2);
+    let (next, events) = step(&s, &[]);
+    assert_eq!(next.cities[&cities[0]].owner, SELLER);
+    assert!(cities[1..].iter().all(|c| !next.cities.contains_key(c)));
+    assert!(!next.player(BYZ).alive);
+    assert_eq!(camps(&next), sorted(vec![h(3, 10), h(3, 1)]));
+    for camp in &next.barbarians.as_ref().unwrap().camps {
+        let raid = camp.raid.as_ref().expect("it raids at once");
+        assert_eq!(raid.city, cities[0], "the conqueror's nearest city");
+        assert_eq!(camp.raiders.len() + usize::from(raid.to_spawn), 3);
+        assert!(!camp.raiders.is_empty(), "the first raider is out");
+        assert_eq!(camp.rite, None);
+        let guard = camp.guard.expect("a guard");
+        assert_eq!(next.units[&guard].pos, camp.pos);
     }
-    assert_eq!(
-        s.cities[&cities[2]].population, 3,
-        "half population, as any capture"
-    );
     assert!(events.iter().any(|e| matches!(
         e,
         Event::CapitalFell { player: BYZ, captor: SELLER, cities: c, .. } if c == &cities[1..]
     )));
-    let captures = events
-        .iter()
-        .filter(|e| matches!(e, Event::CityCaptured { .. }))
-        .count();
-    assert_eq!(captures, 3);
+    let count = |f: &dyn Fn(&Event) -> bool| events.iter().filter(|e| f(e)).count();
+    assert_eq!(count(&|e| matches!(e, Event::CityCaptured { .. })), 1);
+    assert_eq!(
+        count(&|e| matches!(
+            e,
+            Event::CityRazed { from: BYZ, by, camp: Some(at), at: ruins, sack_gold: None, .. }
+                if by.is_barbarian() && at == ruins
+        )),
+        2
+    );
+    assert_eq!(
+        count(&|e| matches!(e, Event::BarbarianRaidLaunched { owner: SELLER, .. })),
+        2
+    );
+    assert_eq!(count(&|e| matches!(e, Event::PlayerEliminated { .. })), 1);
+    let (again, same) = step(&s, &[]);
+    assert_eq!((next.hash(), events), (again.hash(), same));
 }
 
 #[test]
-fn no_refuge_saves_the_empire_since_the_heir_was_retired() {
+fn a_towns_garrison_is_the_first_of_its_raiders_and_the_field_army_turns_rebel() {
     let (mut s, cities) = collapse_world(&[]);
-    spawn_unit(&mut s, BYZ, UnitKind::HeirToTheThrone, h(3, 1));
-    let mut events = Vec::new();
-    rules::battle::capture_city(&mut s, cities[0], SELLER, &mut events);
-    assert!(cities.iter().all(|c| s.cities[c].owner == SELLER));
+    let garrison = spawn_unit(&mut s, BYZ, UnitKind::Spearman, h(3, 10));
+    s.units.get_mut(&garrison).unwrap().xp = 7;
+    let field = spawn_unit(&mut s, BYZ, UnitKind::Archer, h(8, 12));
+    let scout = spawn_unit(&mut s, BYZ, UnitKind::Scout, h(3, 1));
+    let settler = spawn_unit(&mut s, BYZ, UnitKind::Settler, h(3, 1));
+    let (next, _) = step(&s, &[]);
+    let state = next.barbarians.as_ref().unwrap();
+    let camp = state.camps.iter().find(|c| c.pos == h(3, 10)).unwrap();
+    assert_eq!(camp.raiders[0], garrison);
+    assert_eq!(next.units[&garrison].xp, 7, "the same soldiers");
+    assert!(next.units[&garrison].owner.is_barbarian());
+    let raid = camp.raid.as_ref().unwrap();
+    assert_eq!(camp.raiders.len() + usize::from(raid.to_spawn), 3);
+    assert!(next.units[&field].owner.is_barbarian());
+    assert_eq!(state.uprisings.get(&field), Some(&cities[0]));
+    assert!(!next.units.contains_key(&scout) && !next.units.contains_key(&settler));
+}
+
+#[test]
+fn aircraft_are_lost_with_the_towns() {
+    let (mut s, cities) = collapse_world(&[]);
+    let id = s.alloc_unit_id();
+    s.aircraft.push(legatum_core::state::Aircraft {
+        id,
+        kind: UnitKind::Fighter,
+        city: cities[1],
+        hp: 100,
+        xp: 0,
+        promotions: Vec::new(),
+        name: None,
+        record: Default::default(),
+    });
+    let (next, events) = step(&s, &[]);
+    assert!(next.aircraft.is_empty());
     assert!(
         events
             .iter()
-            .any(|e| matches!(e, Event::CapitalFell { player: BYZ, .. }))
+            .any(|e| matches!(e, Event::UnitDestroyed { unit, .. } if *unit == id))
     );
 }
 
 #[test]
-fn a_celtic_captor_sacks_every_non_capital_byzantine_city() {
+fn a_town_entered_the_same_turn_is_its_captors_whatever_the_unit_ids() {
+    for town_first in [false, true] {
+        let (mut s, cities) = collapse_world(&[]);
+        if town_first {
+            // The same two marches with the ids the other way round.
+            s.units.retain(|_, u| u.owner != SELLER);
+            storm(&mut s, cities[1], THIRD, h(4, 10));
+            storm(&mut s, cities[0], SELLER, h(4, 5));
+        } else {
+            storm(&mut s, cities[1], THIRD, h(4, 10));
+        }
+        // Rome keeps what it takes: only the Celts would sack it.
+        s.player_mut(THIRD).faction = Faction::Rome;
+        let (next, events) = step(&s, &[]);
+        assert_eq!(next.cities[&cities[0]].owner, SELLER, "{town_first}");
+        assert_eq!(next.cities[&cities[1]].owner, THIRD, "{town_first}");
+        assert_eq!(camps(&next), vec![h(3, 1)], "{town_first}");
+        assert!(events.iter().any(
+            |e| matches!(e, Event::CapitalFell { cities: lost, .. } if lost[..] == cities[2..])
+        ));
+        let raids = &next.barbarians.as_ref().unwrap().camps[0].raid;
+        assert_eq!(raids.as_ref().unwrap().city, cities[0], "{town_first}");
+    }
+}
+
+#[test]
+fn every_army_keeps_the_towns_it_already_holds() {
     let (mut s, cities) = collapse_world(&[]);
-    let mut events = Vec::new();
-    rules::battle::capture_city(&mut s, cities[0], THIRD, &mut events);
-    assert_eq!(
-        s.cities.get(&cities[0]).map(|c| c.owner),
-        Some(THIRD),
-        "original capital is kept"
+    s.player_mut(THIRD).faction = Faction::Rome;
+    rules::battle::capture_city(&mut s, cities[1], THIRD, &mut Vec::new());
+    rules::battle::capture_city(&mut s, cities[2], SELLER, &mut Vec::new());
+    let (next, _) = step(&s, &[]);
+    assert_eq!(next.cities[&cities[1]].owner, THIRD);
+    assert_eq!(next.cities[&cities[2]].owner, SELLER);
+    assert!(camps(&next).is_empty());
+    assert!(!next.player(BYZ).alive);
+}
+
+#[test]
+fn the_celts_keep_constantinople_and_barbarians_send_them_no_raid() {
+    let (mut s, cities) = collapse_world(&[]);
+    s.units.retain(|_, u| u.owner != SELLER);
+    storm(&mut s, cities[0], THIRD, h(4, 5));
+    let gold = s.player(THIRD).gold;
+    let (next, events) = step(&s, &[]);
+    assert_eq!(next.cities[&cities[0]].owner, THIRD);
+    assert_eq!(camps(&next).len(), 2);
+    assert!(
+        next.barbarians
+            .as_ref()
+            .unwrap()
+            .camps
+            .iter()
+            .all(|c| c.raid.is_none())
     );
     assert!(
-        cities[1..].iter().all(|c| !s.cities.contains_key(c)),
-        "non-capital cities are burned"
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::BarbarianRaidLaunched { .. }))
     );
-    let razed = events
-        .iter()
-        .filter(|e| matches!(e, Event::CityRazed { by: THIRD, .. }))
-        .count();
-    assert_eq!(razed, 2);
+    // Nothing was sacked: no Gold per population for the lost towns (6 Gold a turn is upkeep).
+    assert!(next.player(THIRD).gold < gold + 60);
+}
+
+#[test]
+fn rome_founds_cities_on_the_camps_it_clears() {
+    let (mut s, _) = collapse_world(&[]);
+    s.player_mut(SELLER).faction = Faction::Rome;
+    let (mut next, _) = step(&s, &[]);
+    for camp in next.barbarians.as_ref().unwrap().camps.clone() {
+        next.units.retain(|_, u| u.pos != camp.pos);
+        spawn_unit(&mut next, SELLER, UnitKind::Spearman, camp.pos);
+    }
+    let before = next.cities_of(SELLER).count();
+    let gold = next.player(SELLER).gold;
+    rules::barbarians::clear_camps(&mut next, &mut Vec::new());
+    assert!(camps(&next).is_empty());
+    assert_eq!(next.cities_of(SELLER).count(), before + 2);
+    assert!(
+        next.cities_of(SELLER)
+            .filter(|c| c.founder == SELLER)
+            .filter(|c| [h(3, 1), h(3, 10)].contains(&c.pos))
+            .all(|c| c.population == 1)
+    );
+    assert_eq!(next.player(SELLER).gold, gold, "a city, not the Gold");
+}
+
+#[test]
+fn anyone_else_clears_a_camp_for_the_ordinary_gold() {
+    let (s, _) = collapse_world(&[]);
+    let (mut next, _) = step(&s, &[]);
+    for camp in next.barbarians.as_ref().unwrap().camps.clone() {
+        next.units.retain(|_, u| u.pos != camp.pos);
+        spawn_unit(&mut next, SELLER, UnitKind::Spearman, camp.pos);
+    }
+    let gold = next.player(SELLER).gold;
+    rules::barbarians::clear_camps(&mut next, &mut Vec::new());
+    assert_eq!(next.player(SELLER).gold, gold + 2 * 50);
+}
+
+#[test]
+fn another_peoples_first_capital_goes_home_or_to_the_conqueror() {
+    for founder_alive in [true, false] {
+        let (mut s, cities) = collapse_world(&[]);
+        let celtic = s.cities_of(THIRD).next().unwrap().id;
+        rules::battle::capture_city(&mut s, celtic, BYZ, &mut Vec::new());
+        if founder_alive {
+            city(&mut s, THIRD, h(20, 11), 2);
+        } else {
+            s.player_mut(THIRD).alive = false;
+        }
+        let (next, events) = step(&s, &[]);
+        let owner = if founder_alive { THIRD } else { SELLER };
+        assert_eq!(next.cities[&celtic].owner, owner, "{founder_alive}");
+        assert_eq!(next.cities[&celtic].is_capital, founder_alive);
+        assert_eq!(next.cities[&celtic].occupied_from, None);
+        assert_eq!(camps(&next).len(), 2, "{founder_alive}");
+        assert_eq!(
+            events
+                .iter()
+                .any(|e| matches!(e, Event::WarSettled { returned, .. } if returned.len() == 1)),
+            founder_alive
+        );
+        // The conqueror holds two rivals' first capitals only when nobody is left to take one back.
+        let held = 1 + usize::from(!founder_alive);
+        assert_eq!(
+            next.cities_of(SELLER)
+                .filter(|c| c.original_capital && c.founder != SELLER)
+                .count(),
+            held
+        );
+        assert_eq!(next.cities[&cities[0]].owner, SELLER);
+    }
+}
+
+#[test]
+fn founding_a_city_that_turn_does_not_save_byzantium() {
+    let (mut s, _) = collapse_world(&[]);
+    let settler = spawn_unit(&mut s, BYZ, UnitKind::Settler, h(9, 11));
+    let found = Order::FoundCity { unit: settler };
+    let (next, _) = step(&s, &[(BYZ, vec![found.clone()])]);
+    assert!(!next.player(BYZ).alive);
+    assert_eq!(next.cities_of(BYZ).count(), 0);
+    // The same order works on any other turn.
+    s.units.retain(|_, u| u.owner != SELLER);
+    let (next, _) = step(&s, &[(BYZ, vec![found])]);
+    assert_eq!(next.cities_of(BYZ).count(), 4);
+}
+
+#[test]
+fn a_teammate_survives_the_fall_and_its_units_keep_a_town_from_becoming_a_camp() {
+    let (mut s, cities) = collapse_world(&[]);
+    s.player_mut(THIRD).team = s.team_of(BYZ);
+    let ally = spawn_unit(&mut s, THIRD, UnitKind::Spearman, h(3, 10));
+    let settler = spawn_unit(&mut s, THIRD, UnitKind::Settler, h(3, 1));
+    let (next, _) = step(&s, &[]);
+    assert!(next.player(THIRD).alive && !next.player(BYZ).alive);
+    assert!(cities[1..].iter().all(|c| !next.cities.contains_key(c)));
+    assert_eq!(next.units[&ally].owner, THIRD);
+    assert_eq!(next.units[&settler].owner, THIRD);
+    assert!(camps(&next).is_empty());
+}
+
+#[test]
+fn with_barbarians_off_the_towns_are_simply_gone() {
+    let (mut s, cities) = collapse_world(&[]);
+    s.setup.barbarians = false;
+    s.barbarians = None;
+    let (next, events) = step(&s, &[]);
+    assert!(cities[1..].iter().all(|c| !next.cities.contains_key(c)));
+    assert!(next.barbarians.is_none());
+    assert!(next.units.values().all(|u| !u.owner.is_barbarian()));
+    assert!(
+        events
+            .iter()
+            .all(|e| !matches!(e, Event::CityRazed { camp: Some(_), .. }))
+    );
 }
 
 #[test]
 fn switched_off_only_the_capital_falls() {
-    let (mut s, cities) = collapse_world(&[FactionRule::ByzantiumCollapse]);
-    rules::battle::capture_city(&mut s, cities[0], SELLER, &mut Vec::new());
-    assert_eq!(s.cities[&cities[0]].owner, SELLER);
-    assert_eq!(s.cities[&cities[1]].owner, BYZ);
-    assert_eq!(s.cities[&cities[2]].owner, BYZ);
-    assert!(player_view(&s, SELLER).byzantine_capitals.is_empty());
+    let (s, cities) = collapse_world(&[FactionRule::ByzantiumCollapse]);
+    let (next, _) = step(&s, &[]);
+    assert_eq!(next.cities[&cities[0]].owner, SELLER);
+    assert_eq!(next.cities[&cities[1]].owner, BYZ);
+    assert_eq!(next.cities[&cities[2]].owner, BYZ);
+    assert!(player_view(&next, SELLER).byzantine_capitals.is_empty());
 }
 
 #[test]
-fn a_collapse_in_battle_is_deterministic_and_eliminates_an_empire_left_with_nothing() {
+fn two_byzantiums_fall_apart_from_each_other() {
     let (mut s, cities) = collapse_world(&[]);
-    s.cities.get_mut(&cities[0]).unwrap().hp = 0;
-    let spear = spawn_unit(&mut s, SELLER, UnitKind::Spearman, h(4, 5));
-    s.units.get_mut(&spear).unwrap().goto = Some(h(3, 5));
-    let (a, ea) = step(&s, &[]);
-    let (b, eb) = step(&s, &[]);
-    assert_eq!(a.hash(), b.hash());
-    assert_eq!(ea, eb);
-    assert!(cities.iter().all(|c| a.cities[c].owner == SELLER), "{ea:?}");
-    assert!(!a.player(BYZ).alive, "no city left");
+    s.player_mut(THIRD).faction = Faction::Byzantium;
+    let other = city(&mut s, THIRD, h(20, 11), 4);
+    let theirs = s.capital_of(THIRD).unwrap().id;
+    let (next, _) = step(&s, &[]);
+    assert!(!next.player(BYZ).alive && next.player(THIRD).alive);
+    assert_eq!(next.cities[&other].owner, THIRD);
+    // Each takes the other's capital: only the first to fall does.
+    s.units.retain(|_, u| u.owner != SELLER);
+    storm(&mut s, cities[0], THIRD, h(4, 5));
+    storm(&mut s, theirs, BYZ, h(19, 2));
+    let (next, events) = step(&s, &[]);
+    let fell = |e: &&Event| matches!(e, Event::CapitalFell { .. });
+    assert_eq!(events.iter().filter(fell).count(), 1);
+    assert_ne!(next.player(BYZ).alive, next.player(THIRD).alive);
+}
+
+#[test]
+fn a_lost_town_beyond_sight_is_not_shown_but_the_fall_is_public() {
+    let (s, cities) = collapse_world(&[]);
+    let (next, events) = step(&s, &[]);
+    let (before, after) = (player_view(&s, THIRD), player_view(&next, THIRD));
+    let told = serde_json::to_string(&legatum_core::event_visibility::visible_events(
+        &events, &before, &after,
+    ))
+    .unwrap();
+    assert!(told.contains("CapitalFell"));
+    assert!(!told.contains("CityRazed"), "{told}");
+    // The conqueror is credited for the capital, not barbarians for the last town.
+    let (before, after) = (player_view(&s, SELLER), player_view(&next, SELLER));
+    let told: serde_json::Value = serde_json::to_value(
+        legatum_core::event_visibility::visible_events(&events, &before, &after),
+    )
+    .unwrap();
+    let decisive: Vec<_> = told
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["decisive"] == serde_json::json!(true))
+        .collect();
+    assert_eq!(decisive.len(), 1);
+    assert_eq!(decisive[0]["type"], "CityCaptured");
+    assert_eq!(decisive[0]["city"], serde_json::json!(cities[0].0));
 }
 
 #[test]

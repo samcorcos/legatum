@@ -557,6 +557,46 @@ pub(crate) fn release_occupations(state: &mut GameState, p: PlayerId, events: &m
     }
 }
 
+/// The fall of Constantinople: nobody is left to sign a Peace with, so each army that occupies one
+/// of `fallen`'s cities owns it at once, at the points a Peace would have cost.
+pub(crate) fn annex_fallen(state: &mut GameState, fallen: PlayerId, events: &mut Vec<Event>) {
+    if !enabled(state) {
+        return;
+    }
+    let next_turn = state.turn + 1;
+    let mut ceded = Vec::new();
+    for c in state.cities.values_mut() {
+        if c.occupied_from != Some(fallen) {
+            continue;
+        }
+        let points = city_points(c);
+        c.occupied_from = None;
+        ceded.push((
+            SettledCity {
+                city: c.id,
+                name: c.name.clone(),
+                legal: fallen,
+                holder: c.owner,
+                to: c.owner,
+            },
+            points,
+        ));
+    }
+    for (row, points) in &ceded {
+        let team = state.team_of(row.to);
+        if let Some(d) = state.diplomacy.as_mut() {
+            add_points(d, team, next_turn, *points);
+        }
+    }
+    if !ceded.is_empty() {
+        events.push(Event::WarSettled {
+            ceded: ceded.into_iter().map(|(row, _)| row).collect(),
+            returned: Vec::new(),
+            forced: false,
+        });
+    }
+}
+
 fn add_points(d: &mut DiplomacyState, team: TeamId, turn: u32, points: i32) {
     d.limited.conquests.push(Conquest { team, turn, points });
 }

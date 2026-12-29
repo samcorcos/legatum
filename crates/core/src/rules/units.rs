@@ -2065,13 +2065,19 @@ pub fn check_elimination(state: &mut GameState, events: &mut Vec<Event>) {
             state.cities_of(p).next().is_none()
         };
         if fallen {
-            crate::limited_wars::release_occupations(state, p, events);
-            state.player_mut(p).alive = false;
-            let rebels = super::barbarians::raise_rebels(state, p).len() as u32;
-            state.units.retain(|_, u| u.owner != p);
-            events.push(Event::PlayerEliminated { player: p, rebels });
+            eliminate(state, p, events);
         }
     }
+}
+
+/// `p` falls: the cities its army only occupies go home, its army turns rebel and the rest of
+/// its units are gone.
+pub(crate) fn eliminate(state: &mut GameState, p: PlayerId, events: &mut Vec<Event>) {
+    crate::limited_wars::release_occupations(state, p, events);
+    state.player_mut(p).alive = false;
+    let rebels = super::barbarians::raise_rebels(state, p).len() as u32;
+    state.units.retain(|_, u| u.owner != p);
+    events.push(Event::PlayerEliminated { player: p, rebels });
 }
 
 /// The same breakdown drives resting resolution and the owning player's forecast.

@@ -1630,3 +1630,100 @@ fn a_fallen_empires_offer_frees_its_teams_slot_at_once() {
     ));
     assert!(validate_orders(&s, d, &[offer(&s, C, &[])]).is_empty());
 }
+
+/// B is Byzantium at War with A and C, and A takes its capital this turn.
+fn falling_byzantium() -> World {
+    let mut w = world_with(
+        true,
+        [Faction::Switzerland, Faction::Byzantium, Faction::Athens],
+    );
+    w.s.setup.barbarians = true;
+    w.s.barbarians = Some(Default::default());
+    war(&mut w.s, C, B);
+    let at = w.s.cities[&w.b[0]].pos;
+    w.s.cities.get_mut(&w.b[0]).unwrap().hp = 0;
+    let unit = spawn_unit(&mut w.s, A, UnitKind::Spearman, at.neighbors()[0]);
+    w.s.units.get_mut(&unit).unwrap().goto = Some(at);
+    w
+}
+
+#[test]
+fn the_fall_of_constantinople_gives_each_army_the_towns_it_occupies() {
+    let mut w = falling_byzantium();
+    take(&mut w.s, w.b[1], A);
+    take(&mut w.s, w.b[2], C);
+    let field = spawn_unit(&mut w.s, B, UnitKind::Archer, Hex::from_offset(14, 17));
+    let (s, events) = turn(&w.s, &[]);
+    assert!(!s.player(B).alive);
+    for (city, owner) in [(w.b[0], A), (w.b[1], A), (w.b[2], C)] {
+        let c = &s.cities[&city];
+        assert_eq!((c.owner, c.occupied_from), (owner, None));
+    }
+    assert!(!s.cities.contains_key(&w.b[3]));
+    // The capital is 2 points and a town 1, each counted once.
+    let points = |p| crate::limited_wars::conquest_points(&s, s.team_of(p));
+    assert_eq!((points(A), points(C)), (3, 1));
+    let settled: Vec<usize> = events
+        .iter()
+        .filter_map(|e| match e {
+            Event::WarSettled { ceded, .. } => Some(ceded.len()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(settled, [3]);
+    // The rebels still know which cities were taken from them.
+    let rebels = &s.barbarians.as_ref().unwrap().uprisings;
+    assert_eq!(rebels.get(&field), Some(&w.b[2]));
+    let (next, _) = turn(&s, &[]);
+    assert_eq!(next.cities[&w.b[2]].owner, C, "it stays put");
+}
+
+#[test]
+fn a_city_byzantium_only_occupies_goes_home_when_it_falls() {
+    let mut w = falling_byzantium();
+    take(&mut w.s, w.a[1], B);
+    let (s, _) = turn(&w.s, &[]);
+    let c = &s.cities[&w.a[1]];
+    assert_eq!((c.owner, c.occupied_from), (A, None));
+    assert_eq!(
+        crate::limited_wars::conquest_points(&s, s.team_of(A)),
+        2,
+        "only the capital"
+    );
+}
+
+#[test]
+fn an_offer_naming_a_fallen_byzantiums_cities_lapses() {
+    let mut w = world_with(
+        true,
+        [
+            Faction::Switzerland,
+            Faction::Byzantium,
+            Faction::Athens,
+            Faction::Germany,
+        ],
+    );
+    add_city(&mut w.s, PlayerId(3), Hex::from_offset(30, 4), 5);
+    take(&mut w.s, w.b[1], A);
+    let offer = Order::ProposeSettlement {
+        to: w.s.team_of(B),
+        cities: vec![w.b[1]],
+    };
+    let (mut s, _) = turn(&w.s, &[(A, offer)]);
+    let sign = answer(&s, true);
+    let at = s.cities[&w.b[0]].pos;
+    s.cities.get_mut(&w.b[0]).unwrap().hp = 0;
+    let unit = spawn_unit(&mut s, A, UnitKind::Spearman, at.neighbors()[0]);
+    s.units.get_mut(&unit).unwrap().goto = Some(at);
+    // The living teammate signs it the turn Byzantium falls.
+    let (next, _) = turn(&s, &[(PlayerId(3), sign)]);
+    assert!(!next.player(B).alive && next.player(PlayerId(3)).alive);
+    assert!(at_war(&next, A, PlayerId(3)), "the War goes on without it");
+    assert!(next.diplomacy.as_ref().unwrap().proposals.is_empty());
+    assert_eq!(next.cities[&w.b[1]].owner, A);
+    assert_eq!(
+        crate::limited_wars::conquest_points(&next, next.team_of(A)),
+        3,
+        "each city once"
+    );
+}
