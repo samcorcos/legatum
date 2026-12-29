@@ -13,25 +13,25 @@ import { allDone, cannotBegin, cityOf, inTheWay, projectHolds, standWords, WONDE
 import { Deeds, MissionArt, PrizeArt, StateMark } from './parts';
 import { pickCity } from './state';
 
-/** Go to a city on the map, from any missions screen. */
+/** Open a mission's city and point it out on the map: with only the camera moved, the panel of another city stayed open and took the builds (#4029). */
 export function showMissionCity(view: PlayerView, node: MissionNode): void {
   const city = view.cities.find((c) => c.id === node.view?.city);
   if (!city) return;
   const s = useGame.getState();
   s.set({ vpExpanded: false, diplomacyOpen: false, diplomacyTeam: null });
-  s.jumpTo(city.pos, true);
+  s.select({ kind: 'city', id: city.id });
+  s.jumpTo(city.pos, true, true);
   feel.select();
 }
 
 /** Open the mission's city at the world wonders it can build. */
 export function chooseWonder(view: PlayerView, node: MissionNode): void {
   showMissionCity(view, node);
-  useGame.getState().select({ kind: 'city', id: node.view!.city! });
   setTimeout(() => WONDER_LIST.map((s) => document.querySelector(s)).find(Boolean)?.scrollIntoView({ block: 'center', inline: 'center' }), 60);
 }
 
 /** What it gives beside its VP, large, whether or not it is yours to win yet, with one line under it. */
-export function PrizeRow({ prize, faction, rule }: { prize: PrizeText; faction: Faction; rule?: string }) {
+export function PrizeRow({ prize, faction, rule = prize.rule }: { prize: PrizeText; faction: Faction; rule?: string }) {
   return <div className="ms-prize" data-testid="mission-prize"><PrizeArt prize={prize} faction={faction} size={56} />
     <span><b>{prize.name}</b>{rule && <small>{rule}</small>}</span></div>;
 }

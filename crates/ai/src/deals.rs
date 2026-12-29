@@ -157,6 +157,15 @@ impl DealRefusalReason {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TreatyVeto {
     Public(DealRefusalReason),
+    /// Unaffordable positive-upkeep Alliance on a non-bankrupt, baseline-solvent empire.
+    /// Can be rescued in `deal_response_with_veto` by at least `floor_gold`
+    /// (`TREATY_RUNWAY_TURNS * upkeep`, purely public) in upfront lump-sum Gold.
+    /// `base_score` is the Alliance score without the +50 unaffordable surcharge
+    /// (still including ordinary upkeep).
+    NeedsUpkeepFunding {
+        floor_gold: i32,
+        base_score: i32,
+    },
     Private,
 }
 
@@ -164,7 +173,7 @@ impl TreatyVeto {
     pub(crate) fn public_reason(self) -> Option<DealRefusalReason> {
         match self {
             Self::Public(reason) => Some(reason),
-            Self::Private => None,
+            Self::NeedsUpkeepFunding { .. } | Self::Private => None,
         }
     }
 }
@@ -1107,6 +1116,18 @@ impl Planner<'_> {
         other: TeamId,
         score: Option<i32>,
     ) -> Option<i32> {
+        self.deal_response_score_with_veto(p, other, score.ok_or(TreatyVeto::Private))
+    }
+
+    /// Live incoming deal evaluation preserving `TreatyVeto` from `response_base_score` so
+    /// upfront lump-sum Gold can rescue `TreatyVeto::NeedsUpkeepFunding` through the same path
+    /// as `suggest_deal_gold_with_food`.
+    pub(crate) fn deal_response_score_with_veto(
+        &self,
+        p: &PeaceProposal,
+        other: TeamId,
+        base: Result<i32, TreatyVeto>,
+    ) -> Option<i32> {
         // A real offer binds its proposer. A teammate's road or another
         // network's harvest cannot satisfy it. Team quotes have no proposer
         // yet and the host checks the selected pair before quoting.
@@ -1129,7 +1150,6 @@ impl Planner<'_> {
                 return Some(-100);
             }
         }
-        let base = score.ok_or(TreatyVeto::Private);
         match self.deal_response_with_veto(p, other, base, (p.from == other).then_some(p.proposer))
         {
             Ok(s) => Some(s),
@@ -1269,6 +1289,21 @@ impl Planner<'_> {
                 }
                 if pays_us < 0 || lump_pays_us < 0 {
                     return Ok(-100);
+                }
+                // Upfront cash alone can rescue an otherwise-unaffordable Alliance for a
+                // baseline-solvent empire; promised GPT, Food, and goods can fail or pause
+                // if routes close or the payer goes insolvent, so they count only toward
+                // value once `floor_gold` (20 * current upkeep, purely public) is paid upfront.
+                if let Err(TreatyVeto::NeedsUpkeepFunding {
+                    floor_gold,
+                    base_score,
+                }) = base
+                {
+                    return if lump_pays_us >= floor_gold {
+                        Ok(base_score + pays_us.max(0) / GOLD_PER_POINT)
+                    } else {
+                        Err(TreatyVeto::Private)
+                    };
                 }
             }
             TreatyKind::OpenBorders => {
@@ -4327,13 +4362,26 @@ mod tests {
             }
         );
 
-        // 2. Unaffordable Alliance upkeep is private target income/upkeep: must return None.
+        // 2. Unaffordable Alliance upkeep on an already-insolvent or bankrupt empire is private
+        //    target income/upkeep: must return None (even at MAX_DEAL_GOLD).
         let mut v_poor = player_view(&s, PlayerId(0));
         v_poor.economy.gold = 0;
-        v_poor.economy.gold_per_turn.total = 0;
+        v_poor.economy.gold_per_turn.total = -1;
         let mut p_poor = planner(&v_poor);
         assert_eq!(
             p_poor.suggest_deal_gold(TeamId(1), TreatyKind::Alliance, 0, 999, 500),
+            DealSuggestion::Refused { reason: None }
+        );
+        let mut v_bankrupt = player_view(&s, PlayerId(0));
+        v_bankrupt.economy.gold = 0;
+        v_bankrupt.economy.gold_per_turn.total = 0;
+        v_bankrupt.economy.bankruptcy = Some(legatum_core::forecast::BankruptcyForecast {
+            gold: Default::default(),
+            disband: None,
+        });
+        let mut p_bankrupt = planner(&v_bankrupt);
+        assert_eq!(
+            p_bankrupt.suggest_deal_gold(TeamId(1), TreatyKind::Alliance, 0, 999, 500),
             DealSuggestion::Refused { reason: None }
         );
 
@@ -6032,6 +6080,555 @@ mod tests {
         assert!(
             sym_score.is_some_and(|sc| sc >= 0),
             "buyer must accept its own Step 2b renewal terms even when seller has ordinary spare, got {sym_score:?}"
+        );
+    }
+
+    #[test]
+    fn alliance_upkeep_funding_rescue_uses_public_floor_hides_private_income_and_matches_live() {
+        use legatum_core::AiDifficulty;
+
+        // Build a 3-player connected state where Team 0 owns 3 cities (upkeep = 3, public floor = 60).
+        let mut s = three_player_state(false);
+        for pos in [Hex::from_offset(4, 10), Hex::from_offset(4, 14)] {
+            let settler = spawn_unit(&mut s, PlayerId(0), UnitKind::Settler, pos);
+            rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        }
+        visibility::update_explored(&mut s);
+
+        // Give Team 0 and Team 1 a shared enemy (Team 2) so base_score > 0 (floor = 60 binds).
+        let d = s.diplomacy.as_mut().unwrap();
+        for r in &mut d.relations {
+            if r.between(TeamId(0), TeamId(2)) || r.between(TeamId(1), TeamId(2)) {
+                r.state = RelationState::War;
+                r.effective_turn = 10;
+            }
+        }
+        let base_view = player_view(&s, PlayerId(0));
+        assert_eq!(
+            crate::diplomacy::treaty_upkeep(&base_view, TreatyKind::Alliance, TeamId(1)),
+            3
+        );
+        assert!(
+            base_view
+                .diplomacy
+                .commercial_partners
+                .contains(&PlayerId(1)),
+            "fixture must connect P0 and P1 for paid Alliance terms"
+        );
+
+        // 1. Privacy invariance: identical public facts (treasury=5, 3 cities => upkeep=3, floor=60)
+        //    with three distinct private incomes (0, 1, 2 GPT — all !affordable and baseline-solvent)
+        //    produce the EXACT same quote (60 Gold) and identical live explanation.
+        let mut explanations = Vec::new();
+        for private_gpt in [0, 1, 2] {
+            let mut v = base_view.clone();
+            v.economy.gold = 5;
+            v.economy.gold_per_turn.total = private_gpt;
+            assert!(
+                !crate::diplomacy::treaty_cost(&v, TreatyKind::Alliance, TeamId(1)).affordable,
+                "gpt={private_gpt} must fail ordinary 20-turn runway with upkeep=3"
+            );
+            let mut q = planner(&v);
+            assert_eq!(
+                q.suggest_deal_gold(TeamId(1), TreatyKind::Alliance, 0, 500, 500),
+                DealSuggestion::Accepted {
+                    gold: 60,
+                    affordable: true,
+                },
+                "floor=60 must bind identically across private gpt={private_gpt}"
+            );
+
+            // Live same-state parity at 60 (accept) vs 59 (decline) and explanation audit.
+            for (offer_gold, expect_accept) in [(60, true), (59, false)] {
+                let mut v_live = v.clone();
+                v_live.diplomacy.proposals.push(PeaceProposal {
+                    id: ProposalId(77),
+                    kind: TreatyKind::Alliance,
+                    from: TeamId(1),
+                    to: TeamId(0),
+                    proposer: PlayerId(1),
+                    created_turn: v_live.turn,
+                    respond_by: v_live.turn + 2,
+                    relation_version: 0,
+                    gold: offer_gold,
+                    gold_per_turn: 0,
+                    food_per_turn: 0,
+                    resources: Vec::new(),
+                    consents: Vec::new(),
+                    needs: vec![TeamId(0)],
+                    required_teams: vec![TeamId(1), TeamId(0)],
+                    explanation: None,
+                });
+                v_live
+                    .diplomacy
+                    .actions
+                    .push(legatum_core::diplomacy::DiplomaticAction {
+                        order: Order::RespondToProposal {
+                            proposal: ProposalId(77),
+                            accept: true,
+                            explanation: None,
+                        },
+                        effective_turn: v_live.turn + 1,
+                        cost: 0,
+                        upkeep: 3,
+                        betrayal: false,
+                        blocked_reason: None,
+                        new_wars: Vec::new(),
+                        calls: Vec::new(),
+                        also_agree: Vec::new(),
+                    });
+                v_live
+                    .diplomacy
+                    .actions
+                    .push(legatum_core::diplomacy::DiplomaticAction {
+                        order: Order::RespondToProposal {
+                            proposal: ProposalId(77),
+                            accept: false,
+                            explanation: None,
+                        },
+                        effective_turn: v_live.turn + 1,
+                        cost: 0,
+                        upkeep: 0,
+                        betrayal: false,
+                        blocked_reason: None,
+                        new_wars: Vec::new(),
+                        calls: Vec::new(),
+                        also_agree: Vec::new(),
+                    });
+                let mut live = planner(&v_live);
+                live.plan_diplomacy();
+                let resp = live
+                    .orders
+                    .iter()
+                    .find_map(|o| match o {
+                        Order::RespondToProposal {
+                            proposal,
+                            accept,
+                            explanation,
+                        } if *proposal == ProposalId(77) => Some((*accept, explanation.clone())),
+                        _ => None,
+                    })
+                    .expect("AI must answer incoming Alliance proposal");
+                assert_eq!(
+                    resp.0, expect_accept,
+                    "live accept at gold={offer_gold}, gpt={private_gpt}"
+                );
+                let exp = resp.1.expect("Alliance reply carries explanation");
+                if expect_accept {
+                    let upkeep_lines = exp
+                        .reasons
+                        .iter()
+                        .filter(|r| r.starts_with("Upkeep cost:"))
+                        .count();
+                    let deal_lines = exp
+                        .reasons
+                        .iter()
+                        .filter(|r| r.starts_with("Deal terms:"))
+                        .count();
+                    assert_eq!(
+                        upkeep_lines, 1,
+                        "Upkeep cost must appear once: {:?}",
+                        exp.reasons
+                    );
+                    assert_eq!(
+                        deal_lines, 1,
+                        "Deal terms must appear once: {:?}",
+                        exp.reasons
+                    );
+                    assert!(
+                        !exp.reasons
+                            .iter()
+                            .any(|r| r.contains("Our plans or treasury prevent")),
+                        "rescued Alliance must not print refusal note: {:?}",
+                        exp.reasons
+                    );
+                    assert!(exp.score.is_some_and(|sc| sc >= 0));
+                    explanations.push(exp);
+                } else {
+                    assert_eq!(exp.score, None);
+                    assert!(
+                        exp.reasons
+                            .iter()
+                            .any(|r| r == "Our plans or treasury prevent this agreement"),
+                        "unfunded Alliance must show generic refusal note: {:?}",
+                        exp.reasons
+                    );
+                    assert!(
+                        !exp.reasons.iter().any(|r| r.starts_with("Upkeep cost:")),
+                        "unfunded Alliance must not leak terms: {:?}",
+                        exp.reasons
+                    );
+                }
+            }
+        }
+        assert_eq!(explanations[0], explanations[1]);
+        assert_eq!(explanations[1], explanations[2]);
+
+        // 2. Promised GPT never lowers the upfront cash floor below 20 * upkeep (60),
+        //    even when 10 GPT (+240 lump value) easily clears any score gap.
+        let mut v_gpt = base_view.clone();
+        v_gpt.economy.gold = 5;
+        v_gpt.economy.gold_per_turn.total = 0;
+        let mut q_gpt = planner(&v_gpt);
+        assert_eq!(
+            q_gpt.suggest_deal_gold(TeamId(1), TreatyKind::Alliance, 10, 500, 500),
+            DealSuggestion::Accepted {
+                gold: 60,
+                affordable: true,
+            },
+            "promised GPT cannot reduce cash funding floor below 20 * upkeep"
+        );
+
+        // 3. When negative base_score requires MORE than 60g (no shared enemy), quote is
+        //    max(floor, -10 * base_score), NEVER floor + (-10 * base_score).
+        let mut s_peace = three_player_state(false);
+        for pos in [Hex::from_offset(4, 10), Hex::from_offset(4, 14)] {
+            let settler = spawn_unit(&mut s_peace, PlayerId(0), UnitKind::Settler, pos);
+            rules::cities::found_city(&mut s_peace, settler, &mut vec![]).unwrap();
+        }
+        visibility::update_explored(&mut s_peace);
+        let mut v_neg = player_view(&s_peace, PlayerId(0));
+        v_neg.economy.gold = 500;
+        v_neg.economy.gold_per_turn.total = 10;
+        let DealSuggestion::Accepted {
+            gold: ordinary_price,
+            ..
+        } = planner(&v_neg).suggest_deal_gold(TeamId(1), TreatyKind::Alliance, 0, 999, 500)
+        else {
+            panic!("solvent AI must quote ordinary Alliance price");
+        };
+        assert!(
+            ordinary_price > 60,
+            "fixture should have ordinary score price > 60, got {ordinary_price}"
+        );
+        v_neg.economy.gold = 5;
+        v_neg.economy.gold_per_turn.total = 0;
+        assert_eq!(
+            planner(&v_neg).suggest_deal_gold(TeamId(1), TreatyKind::Alliance, 0, 999, 500),
+            DealSuggestion::Accepted {
+                gold: ordinary_price,
+                affordable: true,
+            },
+            "must take max(floor, ordinary_price) and never double-charge upkeep"
+        );
+        // With GPT helping cover the negative score above floor=60, cash quote drops to max(60, ...).
+        assert_eq!(
+            planner(&v_neg).suggest_deal_gold(TeamId(1), TreatyKind::Alliance, 10, 999, 500),
+            DealSuggestion::Accepted {
+                gold: 60,
+                affordable: true,
+            },
+            "GPT covers score gap above floor while cash floor stays at 60"
+        );
+
+        // 4. Disconnected pair refuses rescue even with 500 Gold.
+        let mut v_no_route = base_view.clone();
+        v_no_route.economy.gold = 5;
+        v_no_route.economy.gold_per_turn.total = 0;
+        v_no_route.diplomacy.commercial_partners.clear();
+        assert_eq!(
+            planner(&v_no_route).suggest_deal_gold(TeamId(1), TreatyKind::Alliance, 0, 500, 500),
+            DealSuggestion::Refused { reason: None }
+        );
+
+        // 5. Deals off refuses rescue.
+        let mut v_no_deals = base_view.clone();
+        v_no_deals.economy.gold = 5;
+        v_no_deals.economy.gold_per_turn.total = 0;
+        v_no_deals.diplomacy.deals = false;
+        assert_eq!(
+            planner(&v_no_deals).suggest_deal_gold(TeamId(1), TreatyKind::Alliance, 0, 500, 500),
+            DealSuggestion::Refused { reason: None }
+        );
+
+        // 6. Works across Easy, Normal, and Hard difficulties.
+        for diff in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+            let mut v_diff = base_view.clone();
+            v_diff.economy.gold = 5;
+            v_diff.economy.gold_per_turn.total = 0;
+            let mut p_diff =
+                Planner::new(&v_diff, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+            p_diff.difficulty = diff;
+            // Skip Easy lapse seed if it hits NoAnswer; otherwise must quote 60.
+            let got = p_diff.suggest_deal_gold(TeamId(1), TreatyKind::Alliance, 0, 500, 500);
+            if diff == AiDifficulty::Easy && got == DealSuggestion::NoAnswer {
+                continue;
+            }
+            assert_eq!(
+                got,
+                DealSuggestion::Accepted {
+                    gold: 60,
+                    affordable: true,
+                },
+                "difficulty {diff:?} must support upfront Alliance funding rescue"
+            );
+        }
+
+        // 7. Waived upkeep (shared war against near-victory team) keeps 0-Gold ordinary acceptance.
+        let mut v_waived = base_view.clone();
+        v_waived.economy.gold = 0;
+        v_waived.economy.gold_per_turn.total = 0;
+        if let Some(st) = v_waived
+            .standings
+            .iter_mut()
+            .find(|st| st.team == TeamId(2))
+        {
+            st.vp = st.target.saturating_sub(1);
+        }
+        assert_eq!(
+            crate::diplomacy::treaty_upkeep(&v_waived, TreatyKind::Alliance, TeamId(1)),
+            0
+        );
+        assert_eq!(
+            planner(&v_waived).suggest_deal_gold(TeamId(1), TreatyKind::Alliance, 0, 500, 500),
+            DealSuggestion::Accepted {
+                gold: 0,
+                affordable: true,
+            }
+        );
+
+        // 8. Moneyless Inca proposer refuses paid rescue.
+        let mut v_inca = base_view.clone();
+        v_inca.economy.gold = 5;
+        v_inca.economy.gold_per_turn.total = 0;
+        if let Some(p) = v_inca.players.iter_mut().find(|p| p.team == TeamId(1)) {
+            p.faction = Faction::Inca;
+        }
+        assert_eq!(
+            planner(&v_inca).suggest_deal_gold(TeamId(1), TreatyKind::Alliance, 0, 500, 500),
+            DealSuggestion::Refused { reason: None }
+        );
+
+        // 9. Competing offers: an earlier accepted Alliance from Team 2 sorts ahead of Team 1's
+        //    `NeedsUpkeepFunding` offer, commits `budget.held`, and raises Team 1's threshold
+        //    identically in both `suggest_deal_gold` and live `plan_diplomacy`.
+        let mut s_comp = s_peace.clone();
+        let pid_t2 = push_incoming(&mut s_comp, 10, TeamId(2), TreatyKind::Alliance, 500);
+        let mut v_comp = player_view(&s_comp, PlayerId(0));
+        v_comp.economy.gold = 5;
+        v_comp.economy.gold_per_turn.total = 0;
+        let DealSuggestion::Accepted {
+            gold: second_price, ..
+        } = planner(&v_comp).suggest_deal_gold(TeamId(1), TreatyKind::Alliance, 0, 999, 500)
+        else {
+            panic!("competing NeedsUpkeepFunding Alliance must still quote a price");
+        };
+        assert!(
+            second_price > ordinary_price,
+            "earlier accepted Alliance must raise competing quote ({ordinary_price} -> {second_price})"
+        );
+        for (offer_gold, expect_accept) in [(second_price, true), (second_price - 1, false)] {
+            let mut s_live = s_comp.clone();
+            let pid_t1 =
+                push_incoming(&mut s_live, 11, TeamId(1), TreatyKind::Alliance, offer_gold);
+            let mut v_live = player_view(&s_live, PlayerId(0));
+            v_live.economy.gold = 5;
+            v_live.economy.gold_per_turn.total = 0;
+            let mut live = planner(&v_live);
+            live.plan_diplomacy();
+            assert_eq!(
+                response_accept(&live.orders, pid_t2),
+                Some(true),
+                "earlier Team 2 offer must accept first"
+            );
+            assert_eq!(
+                response_accept(&live.orders, pid_t1),
+                Some(expect_accept),
+                "competing live answer must match quoted threshold {second_price} at {offer_gold}"
+            );
+        }
+    }
+
+    #[test]
+    fn alliance_rejected_reply_hides_private_income_on_forced_refusal_and_keeps_genuine_minus_100()
+    {
+        use crate::Brain;
+
+        // Reproduce GPT-6.3's privacy test through real core `resolve_turn` and
+        // `ScriptedBrain::orders`: connected 3-city recipient (treasury=5, upkeep=3) receives an
+        // Alliance offer paying 59 Gold while asking the AI for 5 GPT. Vary the recipient's real
+        // core Gold/turn across 0, 1, and 2 (all !affordable, baseline-solvent) via unit upkeep so
+        // core's own `afford_gpt` produces distinct private `blocked_reason` messages on
+        // `RespondToProposal { accept: true }`. The proposer's retained reply explanation MUST stay
+        // byte-for-byte identical and never leak spare GPT.
+        let mut retained = Vec::new();
+        for target_gpt in [0, 1, 2] {
+            let mut s = three_player_state(false);
+            for pos in [Hex::from_offset(4, 10), Hex::from_offset(4, 14)] {
+                let settler = spawn_unit(&mut s, PlayerId(0), UnitKind::Settler, pos);
+                rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+            }
+            s.player_mut(PlayerId(0)).gold = 5;
+            s.player_mut(PlayerId(1)).gold = 500;
+            // Adjust Player 0's real core GPT to `target_gpt` by spawning Swordsmen (1 GPT upkeep
+            // each) on safe tiles, verifying real core `economy.gold_per_turn.total == target_gpt`.
+            let base_gpt = legatum_core::economy::player_income(&s, PlayerId(0))
+                .gold
+                .total;
+            assert!(
+                base_gpt >= target_gpt,
+                "fixture base GPT ({base_gpt}) must be >= {target_gpt}"
+            );
+            let mut units_needed = base_gpt - target_gpt;
+            for x in 1..10 {
+                for y in 1..18 {
+                    if units_needed == 0 {
+                        break;
+                    }
+                    let h = Hex::from_offset(x, y);
+                    if s.cities.values().all(|c| c.pos != h) && s.units.values().all(|u| u.pos != h)
+                    {
+                        spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h);
+                        let now = legatum_core::economy::player_income(&s, PlayerId(0))
+                            .gold
+                            .total;
+                        if now == target_gpt {
+                            units_needed = 0;
+                        } else if now < target_gpt {
+                            panic!("overshot target_gpt={target_gpt} to {now}");
+                        } else {
+                            units_needed = now - target_gpt;
+                        }
+                    }
+                }
+            }
+            visibility::update_explored(&mut s);
+            let pid = push_incoming(&mut s, 90, TeamId(1), TreatyKind::Alliance, 59);
+            s.diplomacy
+                .as_mut()
+                .unwrap()
+                .proposals
+                .iter_mut()
+                .find(|p| p.id == pid)
+                .unwrap()
+                .gold_per_turn = -5;
+
+            let v0 = player_view(&s, PlayerId(0));
+            assert_eq!(v0.economy.gold_per_turn.total, target_gpt);
+            assert_eq!(
+                crate::diplomacy::treaty_upkeep(&v0, TreatyKind::Alliance, TeamId(1)),
+                3
+            );
+            assert!(
+                !crate::diplomacy::treaty_cost(&v0, TreatyKind::Alliance, TeamId(1)).affordable
+            );
+            assert!(
+                v0.diplomacy.actions.iter().any(|a| {
+                    matches!(
+                        a.order,
+                        Order::RespondToProposal {
+                            proposal,
+                            accept: true,
+                            ..
+                        } if proposal == pid
+                    ) && a
+                        .blocked_reason
+                        .as_deref()
+                        .is_some_and(|r| r.contains("Gold a turn"))
+                }),
+                "fixture must exercise core's real private afford_gpt blocked_reason at gpt={target_gpt}"
+            );
+
+            let mut brain = crate::ScriptedBrain::new(Faction::Rome, 7, PlayerId(0));
+            let orders0 = brain.orders(&v0);
+            let mut all_orders = std::collections::BTreeMap::new();
+            all_orders.insert(PlayerId(0), orders0);
+            let (after, _) = rules::resolve_turn(&s, &all_orders);
+            let v1 = player_view(&after, PlayerId(1));
+            let reply = v1
+                .diplomacy
+                .replies
+                .iter()
+                .find(|r| r.proposal.id == pid)
+                .expect("proposer must retain declined Alliance reply");
+            assert!(!reply.accepted);
+            let exp = reply
+                .proposal
+                .explanation
+                .clone()
+                .expect("declined Alliance reply carries explanation");
+            assert_eq!(exp.score, Some(-100));
+            assert!(
+                exp.reasons
+                    .iter()
+                    .any(|r| r == "Our plans or treasury prevent this agreement"),
+                "unfunded forced refusal must carry generic refusal note: {:?}",
+                exp.reasons
+            );
+            assert!(
+                exp.reasons
+                    .iter()
+                    .any(|r| r == "Deal terms force refusal: -100"),
+                "forced refusal must carry forced-refusal term: {:?}",
+                exp.reasons
+            );
+            assert!(
+                !exp.reasons
+                    .iter()
+                    .any(|r| r.contains("to spare") || r.contains("spare Gold income")),
+                "shared reply must never leak private spare GPT: {:?}",
+                exp.reasons
+            );
+            retained.push(exp);
+        }
+        assert_eq!(retained[0], retained[1]);
+        assert_eq!(retained[1], retained[2]);
+
+        // Genuine total of -100 on a funded rescue (base_score = -106, gold = 60 => -100) must
+        // keep `"Deal terms: +6"` rather than collapsing into `"Deal terms force refusal: -100"`.
+        let mut s_gen = three_player_state(false);
+        for pos in [Hex::from_offset(4, 10), Hex::from_offset(4, 14)] {
+            let settler = spawn_unit(&mut s_gen, PlayerId(0), UnitKind::Settler, pos);
+            rules::cities::found_city(&mut s_gen, settler, &mut vec![]).unwrap();
+        }
+        visibility::update_explored(&mut s_gen);
+        let pid_gen = push_incoming(&mut s_gen, 91, TeamId(1), TreatyKind::Alliance, 60);
+        let mut v_gen = player_view(&s_gen, PlayerId(0));
+        v_gen.economy.gold = 5;
+        v_gen.economy.gold_per_turn.total = 0;
+        // Make Team 1 the leader (-80) and bump held alliances so base_score lands cleanly negative,
+        // then test `explain_response` directly with base = NeedsUpkeepFunding { 60, -106 }.
+        let p_gen = planner(&v_gen);
+        let prop = v_gen
+            .diplomacy
+            .proposals
+            .iter()
+            .find(|p| p.id == pid_gen)
+            .unwrap();
+        let accept = Order::RespondToProposal {
+            proposal: pid_gen,
+            accept: true,
+            explanation: None,
+        };
+        let mut details = crate::diplomacy::AllianceExplanation::default();
+        details.terms.push(("Base score", -10));
+        details.terms.push(("Alliance with the leader", -80));
+        details.terms.push(("Wars we give up", -13));
+        details.terms.push(("Upkeep cost", -3));
+        let exp_gen = p_gen.explain_response(
+            prop,
+            TeamId(1),
+            Err(TreatyVeto::NeedsUpkeepFunding {
+                floor_gold: 60,
+                base_score: -106,
+            }),
+            Some(-100),
+            &accept,
+            details,
+        );
+        assert_eq!(exp_gen.score, Some(-100));
+        assert!(
+            exp_gen.reasons.iter().any(|r| r == "Deal terms: +6"),
+            "genuine -100 total must keep Deal terms: +6, got {:?}",
+            exp_gen.reasons
+        );
+        assert!(
+            !exp_gen
+                .reasons
+                .iter()
+                .any(|r| r.starts_with("Deal terms force refusal")),
+            "genuine -100 total must not be mislabeled as forced refusal: {:?}",
+            exp_gen.reasons
         );
     }
 }

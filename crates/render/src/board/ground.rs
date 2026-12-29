@@ -220,7 +220,17 @@ impl Ground {
             .pipeline(d, into)
         };
         let pipes = Pipes {
-            ground: draw("ground", Some("ground_color"), &hexes, false),
+            // The ground heightfield triangles wind CCW in the left-handed eye projection.
+            // Keep ground_sun two-sided so explored-boundary mountain back-slopes still cast shadows.
+            ground: Draw {
+                module: &module,
+                groups: &[light, &layouts[0], &layouts[1], &crops.layout],
+                vertex: "ground",
+                fragment: Some("ground_color"),
+                buffers: &hexes,
+                strip: false,
+            }
+            .pipeline_culled(d, Into::Picture, wgpu::FrontFace::Ccw),
             ground_sun: unlit("ground_sun", None, &hexes, false, Into::Sun),
             skirt: draw("skirt", Some("veil_color"), &edges, true),
             floor: draw("floor_of_fog", Some("veil_color"), &[], true),
@@ -746,6 +756,20 @@ mod tests {
             assert!((area - 62.35383 * 54.).abs() < 1., "{area}");
             let far = corners.iter().map(|c| c[0].abs()).fold(0., f32::max);
             assert!((far - 31.176_915).abs() < 0.001, "{far}");
+        }
+    }
+
+    #[test]
+    fn hex_triangles_wind_consistently_for_backface_culling() {
+        for n in CUTS {
+            let (corners, order) = hex(n);
+            for t in order.as_chunks::<3>().0 {
+                let [a, b, c] = t.map(|k| corners[k as usize]);
+                // In left-handed (x east, y south) ground coordinates, negative 2D cross product
+                // projects CCW in View::matrix for eye-pass backface culling.
+                let cross = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+                assert!(cross < -1e-3, "n={n} tri={t:?} cross={cross}");
+            }
         }
     }
 }

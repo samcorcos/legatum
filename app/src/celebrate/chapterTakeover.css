@@ -18,7 +18,8 @@
 .ch-body footer .btn.primary { color: var(--ink); border-color: #5a4217; background: linear-gradient(180deg, #f4dc94, #d6ae52); }
 /* A scored mission's painting and history, in the VP takeover's right column. */
 .vp-mission .ms-art { aspect-ratio: 3 / 2; border-bottom: 1px solid var(--ink); }
-/* A short window: the painting gives way, so Continue stays inside it with the longest history. */
-@media (max-height: 800px) { .vp-mission .ms-art { aspect-ratio: auto; height: 150px; } }
+/* Reserve room for a long prize hint, history and Continue. At 640px the victory track itself compacts. */
+@media (max-height: 800px) { .vp-mission .ms-art { aspect-ratio: auto; height: clamp(76px, 100vh - 578px, 150px); } }
+@media (max-height: 640px) { .vp-mission .ms-art { height: 114px; } }
 .vp-mission .ms-prize { margin: 10px 14px 0; }
 .vp-mission p { margin: 0; padding: 10px 14px 12px; font: 500 17px/1.32 var(--display); }
