@@ -20,6 +20,20 @@ Every design decision is tested against these pillars:
 
 **Platform and seats:** Web first (static web app; installed desktop and iPhone apps wrap the same build and play offline; see [ARCHITECTURE.md](../../ARCHITECTURE.md)). The design target is two humans on a permanent team plus 6 AI empires, played in 3–6 hours; solo (defaulting to five AI opponents on a Standard map; Blitz defaults to four empires on a Small map) and other seat counts (2–8) are supported. Personal project, built so a commercial release stays possible.
 
+## Principles charters
+
+Maintainer-owned, enduring philosophy for each major vertical lives here. When the game contradicts a principle, fix the game.
+
+| Charter | Read it when changing |
+| --- | --- |
+| [Principles of Design](principles-of-design.md) | Art, map readability, screens, forecasts, rules text |
+| [Principles of Diplomacy](principles-of-diplomacy.md) | Treaties, alliances, coalitions, reputation, starting or ending wars |
+| [Principles of Economy](principles-of-economy.md) | Resources, production, industry chains, trade, growth |
+| [Principles of Empire Management](principles-of-empire-management.md) | Turn size, scaling decisions, automation, delegation, advice |
+| [Principles of Factions](principles-of-factions.md) | A people's broken rules, drawbacks, asymmetry, balance |
+| [Principles of Victory](principles-of-victory.md) | Missions, scoring, victory conditions, pacing |
+| [Principles of Warfare](principles-of-warfare.md) | One-on-one combat, unit counters, terrain, defences, occupation |
+
 ### What makes the next era worth playing?
 
 Let the outputs of one era become the inputs to the next. Give players a reason to imagine what they could do with what they just built. Victory principles live in [Principles of Victory](principles-of-victory.md); see [the Russia playtest and two questions for evaluating a goal](decisions/2026-12/27-investment-and-victory.md).
@@ -52,12 +66,7 @@ These are out by default. A feature comes back only if playtests show the game f
 
 **Roster (13 historical peoples):** Switzerland, India, Byzantium, Germany, Celts, Mongols, Sparta, Athens, Aztecs, Egypt, Rome, Russia, and Inca (Russia and Inca ship with the Beta tag). Full faction designs, histories and validation checklists live in [`.claude/skills/legatum-factions/SKILL.md`](../../.claude/skills/legatum-factions/SKILL.md) and [`.claude/skills/legatum-rules/references/factions.md`](../../.claude/skills/legatum-rules/references/factions.md).
 
-**How factions are designed:** TI4-style asymmetry with compensating drawbacks, grounded in each people's historical story. Every people gets:
-
-- One or more core rules it bends that nobody else can
-- A special unit, and for most peoples a special building (a unique building for every people remains a long-term goal)
-- A 16-mission historical tree (for most peoples including a signature great deed; see Victory)
-- A real, load-bearing drawback that pays for its signature strength
+**How factions are designed:** enduring asymmetry and balance philosophy lives in [Principles of Factions](principles-of-factions.md). Every people gets a special unit, for most peoples a special building (a unique building for every people remains a long-term goal), and a 16-mission historical tree (for most peoples including a signature great deed; see Victory).
 
 **Balance target:** in AI-vs-AI simulations, the best faction wins at most 1.5× as often as the worst (pillar 7). Inside that band, distinctiveness beats evenness.
 

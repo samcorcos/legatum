@@ -630,28 +630,40 @@ impl Planner<'_> {
         15 + slow * ALLY_SLOW_WEIGHT / 100
     }
 
+    /// Whether we are already at War with `target` or can legally declare War on it without
+    /// breaching an Alliance (`pact::standing_members` / `pact::launch` use `breach: false`).
+    pub(crate) fn can_fight_coalition_target(&self, target: TeamId) -> bool {
+        let v = self.view();
+        v.teams_at_war(v.team, target)
+            || self.diplomatic_action_legal(&Order::DeclareWar {
+                against: target,
+                breach: false,
+            })
+    }
+
     /// Coalition pact (rules 97, gene `coalition_pact`): pledge to the pact against the race
     /// panel's coalition target by a seeded draw, drawn afresh each turn, whose percent is half
     /// our wariness of it. A rising lead raises the chance smoothly, so there is no line to sit
-    /// under. Hard only.
+    /// under. Hard only. Never pledge while unable to declare War (e.g., under truce), whether or
+    /// not the pact has launched, so we never join and immediately drop out on the next turn.
     pub(crate) fn coalition_pledge(&self) -> Option<Order> {
         let v = self.view();
         let pact = v.diplomacy.pact.as_ref()?;
-        // Limited wars: a neighbour of a conqueror knows who is next, at every difficulty.
-        if pact.conquest.is_some()
-            && !pact.members.contains(&v.team)
-            && pact.join_blocked.is_none()
-            && pact.neighbour
+        if pact.members.contains(&v.team)
+            || pact.join_blocked.is_some()
+            || !self.can_fight_coalition_target(pact.target)
+            || (v.teams_at_war(v.team, pact.target) && self.wants_peace(pact.target))
         {
+            return None;
+        }
+        // Limited wars: a neighbour of a conqueror knows who is next, at every difficulty.
+        if pact.conquest.is_some() && pact.neighbour {
             return Some(Order::Coalition {
                 against: pact.target,
                 join: true,
             });
         }
-        if self.difficulty != AiDifficulty::Hard
-            || pact.members.contains(&v.team)
-            || pact.join_blocked.is_some()
-        {
+        if self.difficulty != AiDifficulty::Hard {
             return None;
         }
         let chance = (self.wariness(v.team, pact.target) / 2).clamp(0, 100);
@@ -1980,6 +1992,117 @@ mod tests {
                 .any(|r| r.starts_with("Coalition against a runaway leader: +")),
             "bloc reason missing or folded: {:?}",
             finished.reasons
+        );
+    }
+
+    #[test]
+    fn coalition_pledge_blocked_under_truce_and_guarded_in_limited_wars() {
+        let mut v = peaceful_pincer_view(20, 2000);
+        let target = v.team_of(ENEMY);
+        standings(&mut v, [(0, 2), (2, 7), (3, 2)]);
+        v.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            target,
+            members: Vec::new(),
+            launched: None,
+            strength: 0,
+            target_strength: 2000,
+            launch_percent: 100,
+            conquest: None,
+            neighbour: false,
+            join_blocked: None,
+            parts: Vec::new(),
+        });
+        let declare_action = |blocked: Option<&str>| DiplomaticAction {
+            new_wars: Vec::new(),
+            calls: Vec::new(),
+            also_agree: Vec::new(),
+            order: Order::DeclareWar {
+                against: target,
+                breach: false,
+            },
+            effective_turn: 20,
+            cost: 0,
+            blocked_reason: blocked.map(str::to_string),
+            upkeep: 0,
+            betrayal: false,
+        };
+
+        // 1. Under truce BEFORE pact.launched: pledge is blocked.
+        v.diplomacy.actions = vec![declare_action(Some("Peace holds through turn 20"))];
+        assert_eq!(
+            planner(&v, 4).coalition_pledge(),
+            None,
+            "must not pledge before launch while under truce"
+        );
+
+        // 2. Under truce AFTER pact.launched: pledge is still blocked.
+        v.diplomacy.pact.as_mut().unwrap().launched = Some(19);
+        assert_eq!(
+            planner(&v, 4).coalition_pledge(),
+            None,
+            "must not pledge after launch while under truce"
+        );
+
+        // 3. Limited Wars branch (even on Normal difficulty): blocked under truce, allowed once clear.
+        {
+            let pact = v.diplomacy.pact.as_mut().unwrap();
+            pact.conquest = Some(8);
+            pact.neighbour = true;
+            pact.launched = None;
+        }
+        let mut normal_blocked = planner(&v, 4);
+        normal_blocked.difficulty = AiDifficulty::Normal;
+        assert_eq!(
+            normal_blocked.coalition_pledge(),
+            None,
+            "Limited Wars branch must also obey truce guard"
+        );
+
+        // Next turn (truce expired): DeclareWar is unblocked -> Limited Wars pledges immediately.
+        v.turn = 21;
+        v.diplomacy.actions = vec![declare_action(None)];
+        let mut normal_clear = planner(&v, 4);
+        normal_clear.difficulty = AiDifficulty::Normal;
+        assert_eq!(
+            normal_clear.coalition_pledge(),
+            Some(Order::Coalition {
+                against: target,
+                join: true,
+            }),
+            "Limited Wars branch pledges once truce expires"
+        );
+
+        // 4. Hard AI regular branch: allowed once truce expires on turn 21.
+        {
+            let pact = v.diplomacy.pact.as_mut().unwrap();
+            pact.conquest = None;
+            pact.neighbour = false;
+            pact.launched = Some(19);
+        }
+        assert_eq!(
+            planner(&v, 4).coalition_pledge(),
+            Some(Order::Coalition {
+                against: target,
+                join: true,
+            }),
+            "Hard AI pledges once truce expires"
+        );
+
+        // 5. Already at War with pact.target: DeclareWar is blocked ("Already at War"),
+        //    but `teams_at_war` half preserves coalition pledge!
+        for r in &mut v.diplomacy.relations {
+            if r.between(v.team, target) {
+                r.state = RelationState::War;
+            }
+        }
+        v.diplomacy.actions = vec![declare_action(Some("Already at War"))];
+        assert_eq!(
+            planner(&v, 4).coalition_pledge(),
+            Some(Order::Coalition {
+                against: target,
+                join: true,
+            }),
+            "existing belligerent must still be able to join the coalition pact"
         );
     }
 }

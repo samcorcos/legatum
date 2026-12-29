@@ -496,8 +496,16 @@ pub struct PlanMemory {
     pub posture: Option<Posture>,
     /// Genes `war_pressure` and `war_siege`: per enemy team, the last turn our units attacked it
     /// (from our own orders), so a war nobody prosecutes can be told from one that fights.
+    /// Last turn our units attacked each active enemy team (used by `war_pressure` and `quiet_war_front`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub war_fights: BTreeMap<TeamId, u32>,
+    /// Previous turn's quiet/active status `(turn, was_quiet)` for each active enemy team.
+    /// Recorded before this turn's orders resolve so a freshly-arrived next-turn Peace proposal
+    /// honors turn-before-arrival quotes on both sides: a quiet `0 Gold` quote waives winning
+    /// tribute if our own unit advances, and an active front stays eligible to pay its quoted
+    /// losing tribute if the enemy unit steps back or leaves sight.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub front_states: BTreeMap<TeamId, (u32, bool)>,
 }
 
 /// A searched lean on the scripted knobs, held until the next search (Hard+Search only).
@@ -1168,6 +1176,25 @@ impl Planner<'_> {
         crate::hold::rival_hold_of(self.view(), team).is_some()
             || self.contain_leader() == Some(team)
             || self.diplomatic_target() == Some(team)
+    }
+
+    /// Record each active war enemy's quiet/active front status on this turn (before this turn's
+    /// orders resolve) so a freshly-arrived next-turn Peace proposal honors both winning quiet
+    /// quotes (if our own units advance) and losing active quotes (if enemy units step back or
+    /// leave sight).
+    pub(crate) fn note_front_states(&mut self) {
+        let turn = self.view().turn;
+        let at_war = self.active_war_teams();
+        let states_now: Vec<(TeamId, bool)> = at_war
+            .iter()
+            .copied()
+            .map(|t| (t, self.quiet_war_front(t)))
+            .collect();
+        let fronts = &mut self.campaigns.plan.front_states;
+        for (t, quiet) in states_now {
+            fronts.insert(t, (turn, quiet));
+        }
+        fronts.retain(|t, _| at_war.contains(t));
     }
 
     /// Record which enemy teams this turn's orders attack (a shot or a move onto a tile holding
