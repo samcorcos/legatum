@@ -54,16 +54,3 @@ export function SettlementTerms({ view, draft: d, name, asking = false }: { view
       <p className="st-note" data-testid="settle-no-deal">{d.impose && 'If you wait: '}{noDealText(view, d.front, d.blocked || d.unchanged || d.impose ? undefined : d.cities)}</p></section>
   </div>;
 }
-
-/** When the terms take effect or can be answered. */
-export const IMPOSE_WHEN = 'Peace comes when you end the turn, unless one of their cities is won back first.';
-
-const lowerThe = (name: string) => name.replace(/^The /, 'the ');
-
-/** Their answer to the cities on the table: an AI empire's is live, a player's is their own. */
-export function settlementVerdict(d: SettlementDraft, they: string): { tone: 'yes' | 'no' | 'muted'; text: string } | null {
-  if (d.unchanged || d.impose) return null;
-  return d.answer === 'yes' ? { tone: 'yes', text: `${they} would sign this now.` }
-    : d.answer === 'no' ? { tone: 'no', text: `${they} won’t sign this now.` }
-      : d.answer === 'human' ? { tone: 'muted', text: `A player leads ${lowerThe(they)}: they answer for themselves.` } : null;
-}

@@ -2,9 +2,9 @@
 import { useEffect } from 'react';
 import { dealName, dealSubject } from '../../../dealDraft';
 import { feel } from '../../../feel';
-import { useSettlementDraft } from '../../../settlementDraft';
+import { IMPOSE_WHEN, settlementVerdict, useSettlementDraft } from '../../../settlementDraft';
 import type { PeaceProposal, PlayerView, WarFront } from '../../../types';
-import { IMPOSE_WHEN, settlementVerdict, SettlementTerms } from '../../shared';
+import { SettlementTerms } from '../../shared';
 import { PageNav } from './parts';
 
 export function SettlementPage({ view, front, offer, onClose, onBack }: { view: PlayerView; front: WarFront; offer?: PeaceProposal; onClose(sent: boolean): void; /** Opened from the deal page to ask for a city. */ onBack?(): void }) {

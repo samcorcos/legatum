@@ -13,4 +13,8 @@ User, 29 December 2026: “The end-of-war negotiations are going to be really im
 
 **Why not only wait for the deadline.** Letting the winner give cities back when the War runs out, two turns later, was played on the same 48 maps. It did about as well: neither choice clearly changed how many losers lived or how often a second front opened. Imposing was kept because it is what he asked for, and the winner acts on the turn it wins. If the rule ever has to shrink, that is the simpler version.
 
+**The occupied-city look is approved.** User, 29 December 2026, after seeing the Limited wars map in 2D and 3D: “yes, the stripes look good to me for occupied cities”. That is a dashed border in the holder's colour, with stripes in the legal owner's colour. Don't restyle it.
+
+**The desktop peace table is temporary.** The same day he rejected its look (“this view feels more like a prototype than a final product”). A redesign of every desktop negotiation screen is separate work, so this change adds only what the new rules need there. The rules and wording live in `app/src/settlementDraft.ts` and `app/src/limitedWars.ts` for the redesign to reuse.
+
 **What would change it:** beaten empires with several cities are usually wiped out by these terms, or most winners stop at exactly two conquests whatever their neighbours' strength.

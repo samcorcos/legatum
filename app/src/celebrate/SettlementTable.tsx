@@ -2,12 +2,12 @@
 // the occupied ones, and any other city you dare ask for. With an offer of theirs open it is your counter-offer.
 import { useRef } from 'react';
 import { answerWindow } from '../limitedWars';
-import { useSettlementDraft } from '../settlementDraft';
+import { IMPOSE_WHEN, settlementVerdict, useSettlementDraft } from '../settlementDraft';
 import { empireTitle } from '../empires';
 import { upperFirst } from '../plural';
 import { withThe } from '../resources';
 import type { PeaceProposal, PlayerView, WarFront } from '../types';
-import { IMPOSE_WHEN, settlementVerdict, SettlementTerms } from '../ui/SettlementTerms';
+import { SettlementTerms } from '../ui/SettlementTerms';
 import { keepNameTogether } from '../ui/nameWrap';
 import { Verdict } from './DealTable';
 import { armyLine, People, Plate, Top } from './PeaceTalks';
