@@ -2,6 +2,7 @@
 // triangle and a comparison with the unit they replace, buildings with what they give and why you want them,
 // effects with a real icon (an upgrade shows both miniatures). Numbers come from the rules data and the view's
 // unlock forecast, never from prose here; the flavour lines live in unlockLore.ts.
+import { unitSupplyLine } from '../resources';
 import {
   BUILDING_STATS, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, RULES, WALLS_FIRE_RULE, CLASS_NAME, KESHIG_SHOT_LIMIT, MOUNTED_MOVES, NO_CLASS_BONUS, hasUnlimitedAirRange, UNIT_NAME, UNIT_STATS, attacksInMelee, buildingBlurb, buildingCardStats, missionBuilding,
   effectiveUnitCost, familyNames, itemName, pluralUnit, unitClass, unitEraTier, isGreatWork, unitStatsFor,
@@ -41,6 +42,7 @@ export interface UnitHover {
   era: string;
   flavour: string;
   matchup: UnitMatchup | null;
+  supply: string | null;
   /** The unit's own rule line when it is no part of the triangle (siege, air, scout, settler). */
   rule: string | null;
   stats: HoverStat[];
@@ -119,7 +121,7 @@ const deltaPercent = (now: number, was: number): HoverStat['delta'] => {
   return { text: `${pct > 0 ? '+' : '−'}${Math.abs(pct)}%`, tone: pct > 0 ? 'good' : 'bad' };
 };
 
-function unitHover(entry: TechCardUnlock, unit: UnitKind, faction: Faction): UnitHover {
+function unitHover(entry: TechCardUnlock, unit: UnitKind, faction: Faction, industry: boolean): UnitHover {
   const u = entry.unlock;
   const name = entry.label;
   const now = unitStatsFor(faction, unit);
@@ -152,7 +154,8 @@ function unitHover(entry: TechCardUnlock, unit: UnitKind, faction: Faction): Uni
     era: eraName(unitEraTier(unit)),
     flavour: PIECE_LORE[name] ?? UNIT_LORE[unit],
     matchup: unitMatchup(cls, bow, unitEraTier(unit) >= RULES.triangleEndsAtEraTier),
-    rule: entry.supply ? [entry.supply, rule].filter(Boolean).join(' · ') : rule,
+    supply: entry.locked ? null : unitSupplyLine(unit, faction, industry, { canBuy: u?.buy_cost != null }),
+    rule,
     stats,
     replaces: prevKind ? { kind: prevKind, name: itemName({ kind: 'Unit', unit: prevKind }, faction) } : null,
     upgradeCost: u?.upgrade_cost ?? null,
@@ -271,7 +274,7 @@ function effectHover(entry: TechCardUnlock, faction: Faction, industry = false):
 /** The hovercard for one unlock entry of a tech card. */
 export function unlockHover(entry: TechCardUnlock, faction: Faction, missions = false, industry = false): UnlockHover {
   const item = entry.unlock?.item;
-  if (item?.kind === 'Unit') return unitHover(entry, item.unit, faction);
+  if (item?.kind === 'Unit') return unitHover(entry, item.unit, faction, industry);
   if (item?.kind === 'Building') return buildingHover(entry, item.building, faction, missions);
   return effectHover(entry, faction, industry);
 }

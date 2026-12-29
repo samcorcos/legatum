@@ -169,10 +169,9 @@ struct Hit {
     vs_supporters: Vec<(i32, i32)>,
 }
 
-/// The defending units: the garrison (HP) and the supporters (unit id, HP).
-struct Defenders {
-    garrison: Option<i32>,
-    supporters: Vec<(UnitId, i32)>,
+struct Defenders<'a> {
+    garrison: Option<&'a UnitView>,
+    supporters: &'a [&'a UnitView],
 }
 
 fn hit_for(
@@ -295,18 +294,19 @@ struct Outcome {
 
 /// Simulate the ranged and melee stages; `primary` is the primary attacker's index in `hits`.
 fn run(
-    hits: &[Hit],
+    view: &PlayerView,
+    hits: &mut [Hit],
     primary: usize,
     target: &CityView,
     queue: &[AlongsideAttack],
-    defenders: &Defenders,
+    defenders: &Defenders<'_>,
 ) -> Outcome {
     let mut city = target.hp;
     let mut walls = target.walls_hp;
     let mut population = target.population;
     let mut held = Vec::new();
-    let mut g = defenders.garrison;
-    let mut sup: Vec<i32> = defenders.supporters.iter().map(|(_, hp)| *hp).collect();
+    let mut g = defenders.garrison.map(|u| u.hp);
+    let mut sup: Vec<i32> = defenders.supporters.iter().map(|u| u.hp).collect();
     let (mut captured, mut carried_total, mut reply) = (false, 0, 0);
     let mut shares: Vec<_> = hits
         .iter()
@@ -354,9 +354,8 @@ fn run(
                     held.push(*i);
                 }
             }
-            let direct_g = defenders
-                .garrison
-                .map(|_| combat::damage(h.to_garrison, h.garrison_defense, ROLL_MIN));
+            let direct_g = garrison_alive_before
+                .then(|| combat::damage(h.to_garrison, h.garrison_defense, ROLL_MIN));
             let to_city = || combat::damage(h.to_city, h.city_defense, ROLL_MIN);
             let (base, past, empties) = if city > 0 || walls > 0 {
                 let d = combat::damage_to_city_hp(h.city_percent, to_city());
@@ -423,6 +422,48 @@ fn run(
             break;
         }
         if ranged {
+            // Resolution plans all melee hits from one new snapshot, after the volley
+            // and city fire. Held shots have not landed and intercepted strikes are absent.
+            if stage.len() > held.len() && stage.len() < hits.len() {
+                let mut projected = target.clone();
+                projected.hp = city;
+                projected.population = population;
+                projected.walls_hp = walls;
+                if walls == 0 {
+                    projected.walls = false;
+                    projected.walls_level = 0;
+                    projected.citadel = false;
+                    projected.star_fort = false;
+                }
+                let wounded = |u: &UnitView, hp| UnitView { hp, ..u.clone() };
+                let guard = defenders
+                    .garrison
+                    .zip(g)
+                    .filter(|(_, hp)| *hp > 0)
+                    .map(|(u, hp)| wounded(u, hp));
+                let units: Vec<_> = defenders
+                    .supporters
+                    .iter()
+                    .zip(&sup)
+                    .map(|(u, hp)| wounded(u, *hp))
+                    .collect();
+                let backers: Vec<_> = units.iter().collect();
+                for h in hits.iter_mut().filter(|h| !h.ranged) {
+                    let u = view
+                        .units
+                        .iter()
+                        .find(|u| u.id == h.unit)
+                        .expect("visible melee attacker");
+                    *h = hit_for(
+                        view,
+                        &projected,
+                        &wounded(u, h.hp),
+                        false,
+                        guard.as_ref(),
+                        &backers,
+                    );
+                }
+            }
             continue;
         }
         let strongest = stage.iter().copied().max_by_key(|(_, h)| {
@@ -581,8 +622,8 @@ pub fn forecast_city_assault_supported(
     });
     let shot_at = |unit: UnitId| shot.filter(|(id, _)| *id == unit).map_or(0, |(_, d)| d);
     let defenders = Defenders {
-        garrison: garrison.map(|u| u.hp),
-        supporters: backers.iter().map(|u| (u.id, u.hp)).collect(),
+        garrison,
+        supporters: &backers,
     };
     // A melee attacker the shot destroys never attacks; a ranged strike still lands.
     let left = forecast.attacker_hp - shot_at(att.id);
@@ -608,7 +649,7 @@ pub fn forecast_city_assault_supported(
             hits.push(h.clone());
         }
     }
-    let out = run(&hits, primary, city, alongside, &defenders);
+    let out = run(view, &mut hits, primary, city, alongside, &defenders);
     let percent = |yes: bool| if yes { 100 } else { 0 };
     let attacks = 1 + others.len() as u32;
     let can_capture = !ranged || others.iter().any(|h| !h.ranged);
@@ -619,17 +660,15 @@ pub fn forecast_city_assault_supported(
         walls_hp: city.walls_hp,
         walls_hp_after: out.walls,
         walls_break_chance: percent(city.walls_hp > 0 && out.walls <= 0),
-        garrison: garrison
-            .zip(defenders.garrison)
-            .map(|(u, hp)| AssaultGarrison {
-                unit: u.id,
-                owner: u.owner,
-                kind: u.kind,
-                hp,
-                hp_after: out.garrison.unwrap_or(0),
-                destroyed_chance: percent(out.garrison.is_some_and(|hp| hp <= 0)),
-                carried: out.carried,
-            }),
+        garrison: garrison.map(|u| AssaultGarrison {
+            unit: u.id,
+            owner: u.owner,
+            kind: u.kind,
+            hp: u.hp,
+            hp_after: out.garrison.unwrap_or(0),
+            destroyed_chance: percent(out.garrison.is_some_and(|hp| hp <= 0)),
+            carried: out.carried,
+        }),
         supporters: backers
             .iter()
             .enumerate()

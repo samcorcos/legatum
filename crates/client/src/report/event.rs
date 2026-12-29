@@ -16,7 +16,9 @@ use legatum_core::data::{
 use legatum_core::diplomacy::pact::PactChange;
 use legatum_core::diplomacy::{PeaceProposal, Relation, RelationState, TreatyKind, WarCall};
 use legatum_core::event_visibility::VisibleEvent;
-use legatum_core::events::{Defender, FoodReward, PursuitOutcome, RuinReward, TileContestRule};
+use legatum_core::events::{
+    Defender, FoodReward, PursuitOutcome, RuinReward, ShortageReason, TileContestRule,
+};
 use legatum_core::goals::{INCA_GRANARIES_NET_FOOD, SAKOKU_TURNS, SWISS_HOARD_GOLD, TOMB_TURNS};
 use legatum_core::resources::{self, Resource};
 use legatum_core::rules::movement::{
@@ -371,15 +373,6 @@ impl Ctx<'_> {
             };
             unit.map(|u| u.pos).or_else(plane)
         })
-    }
-
-    /// The turn a Levy stops taking this resource, while it takes some.
-    fn levy_until(&self, resource: Resource) -> Option<u32> {
-        let v = self.after;
-        let supply = v.supply.iter().find(|s| s.resource == resource)?;
-        let levy = v.players.iter().find(|p| p.id == v.me)?.levy.as_ref()?;
-        (levy.resources.contains(&resource) && supply.supplied.parts.iter().any(|(_, n)| *n > 0))
-            .then_some(levy.until + 1)
     }
 
     /// "a Hills tile (+2 Production)", when the player knows the tile.
@@ -2121,12 +2114,13 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             .tone(tone)
         }
         Event::SupplyShortage {
+            reason,
             player,
             resource,
             idle,
             supplied,
             used,
-        } => shortage_line(ctx, *player, *resource, *idle, *supplied, *used),
+        } => shortage_line(ctx, *player, *resource, *idle, *supplied, *used, *reason),
         Event::SteelShortage {
             player,
             idle,
@@ -2573,6 +2567,7 @@ fn shortage_line(
     idle: u32,
     supplied: i32,
     used: u32,
+    reason: Option<ShortageReason>,
 ) -> ReportLine {
     let name = resources::name(resource);
     let news = if ctx.mine(player) { 2 } else { 0 };
@@ -2608,12 +2603,21 @@ fn shortage_line(
     } else {
         format!("Short of {name}: {idle} buildings or units are idle")
     };
-    let levy = ctx.levy_until(resource).filter(|_| ctx.is_me(player));
-    let text = match levy {
-        Some(until) => {
-            format!("{short}, because the Levy takes all your {name} until turn {until}.{users}")
+    let text = match reason {
+        Some(ShortageReason::Levy { free_turn }) => format!(
+            "{short}, because the Levy takes all your {name} until turn {free_turn}.{users}"
+        ),
+        Some(ShortageReason::Undelivered) => {
+            format!("{short} ({used} needed).{users} Your delivery did not arrive.")
         }
-        None => {
+        Some(ShortageReason::LeasedOut) => {
+            format!("{short} ({used} needed).{users} All your {name} is leased out.")
+        }
+        Some(ShortageReason::InactiveDeposits) => {
+            format!("{short} ({used} needed).{users} Your {name} deposits give no supply now.")
+        }
+        None if supplied == 0 => format!("{short}.{users} 0 {name} available, {used} needed."),
+        Some(ShortageReason::NoDeposit) | None => {
             let have = if supplied > 0 {
                 format!("{supplied} {name}")
             } else {

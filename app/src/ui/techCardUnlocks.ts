@@ -1,8 +1,7 @@
 import { BUILDING_NAME, UNIT_NAME, industryBuildingLine, industryProduct, isGreatWork, itemKey, itemName, pluralUnit, buildingIconName, techCardEffectsFor, unitIconName } from '../data';
 import type { BuildingKind, Faction, ResearchView, TechId, TechUnlock, UnitKind } from '../types';
 import { YIELD_KEYS, YIELD_LABEL, type YieldKey } from './yieldKeys';
-import { formatSupplyNeeds, unitIndustrySupplyKinds } from '../industry';
-import { revealedByTech, unitNeed } from '../resources';
+import { revealedByTech, unitNeed, unitSupplyLine } from '../resources';
 import { parseUpgradeDetail, parseUpgradeEffect } from './unlockCardModel';
 
 const NAMED_ICONS: [string, string][] = [
@@ -78,9 +77,9 @@ export function techCardUnlocks(research: ResearchView, tech: TechId, faction: F
     // The Nile: Egypt has no Production, so a building's or wonder's Production is not shown to it.
     yields: YIELD_KEYS.filter((k) => unlock.yields[k] && !(k === 'production' && faction === 'Egypt') && !(k === 'gold' && faction === 'Inca')).map((k) => [k, unlock.yields[k]]),
     unlock,
-    supply: !industry || unlock.locked_note ? null
-      : unlock.item.kind === 'Unit' ? formatSupplyNeeds(unitIndustrySupplyKinds(unlock.item.unit))
-      : unlock.item.kind === 'Building' && industryProduct(unlock.item.building) ? industryBuildingLine(unlock.item.building, faction, research.known)
+    supply: unlock.locked_note ? null
+      : unlock.item.kind === 'Unit' ? unitSupplyLine(unlock.item.unit, faction, industry)
+      : industry && unlock.item.kind === 'Building' && industryProduct(unlock.item.building) ? industryBuildingLine(unlock.item.building, faction, research.known)
       : null,
     strength: unlock.unit_ranged ? `${unlock.unit_ranged} ranged` : unlock.unit_strength ? `${unlock.unit_strength} strength` : unlock.city_strength ? `+${unlock.city_strength} city strength` : null,
     upgradeFrom: null,
@@ -120,7 +119,11 @@ export function techCardUnlocks(research: ResearchView, tech: TechId, faction: F
     const supply = /^(\w+) .+? use (Iron|Niter|Coal|Oil|Silicon)\b/.exec(label);
     const users = supply ? items.filter((item) => item.unlock?.item.kind === 'Unit' && unitNeed(item.unlock.item.unit) === supply[2] && item.label.startsWith(`${supply[1]} `)) : [];
     if (supply && users.length) {
-      for (const row of users) if (!row.supply) row.notes.push(`uses ${supply[2]}`);
+      // The unlock celebration also reads this note. Don't repeat it on the research row.
+      if (!industry) for (const row of users) {
+        row.notes.push(`uses ${supply[2]}`);
+        row.supply = null;
+      }
       continue;
     }
     effects.push(effect(label));

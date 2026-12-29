@@ -733,3 +733,117 @@ fn an_air_defence_duel_has_the_turns_lines_and_damage() {
         }
     }
 }
+
+#[test]
+fn melee_uses_the_city_and_garrison_left_by_the_volley() {
+    use crate::Order;
+    use crate::rules::test_support::{city, game, hex, unit};
+    // City, guard, attacker, city fire, counterattack. Equality is lethal.
+    for (hp, guard, start, fire, reply) in [
+        (45, 0, 23, 0, 24),
+        (45, 0, 24, 0, 24),
+        (45, 0, 25, 0, 24),
+        (0, 41, 31, 0, 28),
+        (0, 35, 28, 0, 28),
+        (0, 35, 29, 0, 28),
+        (0, 10, 25, 0, 0),
+        (25, 0, 63, 38, 24),
+    ] {
+        let mut s = game(&[0, 1]);
+        city(&mut s, 0, hex(1, 1), 2);
+        let to = hex(5, 4);
+        let c = city(&mut s, 1, to, 3);
+        let target = s.cities.get_mut(&c).unwrap();
+        target.hp = hp;
+        if fire > 0 {
+            target.buildings.insert(BuildingKind::Walls);
+            target.walls_level = 1;
+            target.walls_damage = 99;
+        }
+        let spear = unit(&mut s, 0, Spearman, hex(4, 4));
+        s.units.get_mut(&spear).unwrap().hp = start;
+        let bow = unit(&mut s, 0, Archer, hex(3, 4));
+        let g = (guard > 0).then(|| {
+            let id = unit(&mut s, 1, Spearman, to);
+            s.units.get_mut(&id).unwrap().hp = guard;
+            id
+        });
+        visibility::update_explored(&mut s);
+        let orders = vec![
+            Order::RangedAttack {
+                unit: bow,
+                target: to,
+            },
+            Order::MoveUnit { unit: spear, to },
+        ];
+        assert!(crate::rules::validate_orders(&s, P0, &orders).is_empty());
+        let (next, _) = crate::resolve_turn(&s, &[(P0, orders)].into());
+        let after = next.units.get(&spear).map_or(0, |u| u.hp);
+        assert_eq!(
+            after,
+            (start - fire - reply).max(0),
+            "city {hp}, guard {guard}, spear {start}"
+        );
+        assert_eq!(next.cities[&c].owner == P0, after > 0);
+        let queue = [
+            AlongsideAttack {
+                unit: bow,
+                mode: AttackMode::Ranged,
+            },
+            AlongsideAttack {
+                unit: spear,
+                mode: AttackMode::Melee,
+            },
+        ];
+        for a in queue {
+            let predict =
+                |s| forecast_city_assault(&player_view(s, P0), a.unit, to, a.mode, &queue).unwrap();
+            let f = predict(&s);
+            assert_eq!(f.reply, if a.unit == spear { reply } else { 0 });
+            assert_eq!(f.capture_chance, if after > 0 { 100 } else { 0 });
+            if let Some(id) = g {
+                assert_eq!(f.garrison.as_ref().unwrap().hp_after, 0);
+                let mut hidden = s.clone();
+                hidden.units.get_mut(&id).unwrap().xp = 15;
+                assert_eq!(f, predict(&hidden));
+            }
+        }
+    }
+}
+
+#[test]
+fn each_volley_uses_one_strength_snapshot() {
+    use crate::Order;
+    use crate::rules::test_support::{city, game, hex, unit};
+    let mut s = game(&[0, 1]);
+    s.players[0].gold = 100; // Keep upkeep from disbanding one of the four attackers.
+    city(&mut s, 0, hex(1, 1), 2);
+    let to = hex(5, 4);
+    let c = city(&mut s, 1, to, 3);
+    let mut orders = Vec::new();
+    let mut queue = Vec::new();
+    for (i, kind) in [Archer, Archer, Spearman, Spearman].into_iter().enumerate() {
+        let unit = unit(&mut s, 0, kind, to.neighbor(i));
+        let mode = if kind == Archer {
+            orders.push(Order::RangedAttack { unit, target: to });
+            AttackMode::Ranged
+        } else {
+            orders.push(Order::MoveUnit { unit, to });
+            AttackMode::Melee
+        };
+        queue.push(AlongsideAttack { unit, mode });
+    }
+    visibility::update_explored(&mut s);
+    assert!(crate::rules::validate_orders(&s, P0, &orders).is_empty());
+    let (next, _) = crate::resolve_turn(&s, &[(P0, orders)].into());
+    let view = player_view(&s, P0);
+    for a in &queue {
+        let f = forecast_city_assault(&view, a.unit, to, a.mode, &queue).unwrap();
+        assert_eq!(f.city_hp_after, next.cities[&c].hp);
+        for ranged in [true, false] {
+            let hits: Vec<_> = f.shares.iter().filter(|h| h.ranged == ranged).collect();
+            assert_eq!(hits[0].city_hp, hits[1].city_hp);
+        }
+        assert_eq!(f.reply, 100 - next.units[&a.unit].hp);
+    }
+}

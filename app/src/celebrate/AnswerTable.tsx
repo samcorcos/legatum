@@ -79,7 +79,7 @@ const whereabouts = (view: PlayerView, team: TeamId) => describeLocation(empireL
 export function AnswerTable({ view, offer, asked, chain, close }: {
   view: PlayerView; offer: PeaceProposal;
   /** Terms asked for from Quick deals or the leader screen: the card opens on them as a counter-offer. */
-  asked?: { kind?: TreatyKind | null; gold?: number; gpt?: number; resources?: ResourceTerm[] };
+  asked?: { kind?: TreatyKind | null; gold?: number; gpt?: number; food?: number; resources?: ResourceTerm[] };
   /** Go on to the next offer after answering; an offer that opened by itself doesn't. */
   chain: boolean; close(): void;
 }) {

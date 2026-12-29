@@ -3,8 +3,11 @@
 // A row for each pose, three texels a bone.
 @group(3) @binding(1) var poses: texture_2d<f32>;
 
-// How far a town's fires spread from its middle, east and south: `towns::FIRE`.
-const FIRE = vec2f(28.8,16.4);
+// One of the roofs picked in towns::fires, from the middle of the town.
+fn roof_at(fires: u32, i: u32) -> vec2f {
+    let one = fires>>(3u+9u*i);
+    return (vec2(f32(one&31u)/31.,f32((one>>5u)&15u)/15.)-.5)*60.;
+}
 // `works::PILLAGED`: not a town's fires, but a work burnt from end to end.
 const PILLAGED = 7u;
 // `scatter::TREE`: a tree, which burns with nothing and shows the page's marks.
@@ -237,14 +240,6 @@ fn rides(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+leant(turned(p*s.at.w,s.
 @vertex fn bending_sun(c: Corner, h: Hold, s: Stand) -> @builtin(position) vec4f {
     return board.sun_view*vec4(rides(vec4(c.p,1.)*bent(h,s),s),1.);
 }
-fn speck(p: vec2f) -> f32 {
-    let i = floor(p);
-    let f = p-i;
-    let s = f*f*(3.-2.*f);
-    let a = mix(chance(i),chance(i+vec2(1.,0.)),s.x);
-    return mix(a,mix(chance(i+vec2(0.,1.)),chance(i+vec2(1.,1.)),s.x),s.y);
-}
-fn chance(p: vec2f) -> f32 { return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.547); }
 // How black the fires have left a place, `at` from the town's middle.
 fn charred(fires: u32, at: vec3f) -> f32 {
     let grown = fires&7u;
@@ -255,8 +250,7 @@ fn charred(fires: u32, at: vec3f) -> f32 {
     let ragged = 3.2*(speck(at.xy*.55)-.5)+1.6*(speck(at.xy*1.7+at.z)-.5);
     var black = 0.;
     for (var i = 0u; i < max(grown,2u)-1u; i++) {
-        let one = fires>>(3u+9u*i);
-        let spot = vec2(f32(one&31u)/31.-.5,f32((one>>5u)&15u)/15.-.3)*FIRE;
+        let spot = roof_at(fires,i);
         let far = distance(at.xy,spot)+ragged;
         black = max(black,1.-smoothstep(.45,1.,far/select(7.5,5.,grown == 1u)));
     }
@@ -276,8 +270,7 @@ fn firelight(fires: u32, at: vec3f, n: vec3f, paint: vec3f, black: f32) -> vec3f
     if grown < 2u || grown == PILLAGED { return vec3(0.); }
     var light = 0.;
     for (var i = 0u; i < grown-1u; i++) {
-        let one = fires>>(3u+9u*i);
-        let to = vec3(vec2(f32(one&31u)/31.-.5,f32((one>>5u)&15u)/15.-.3)*FIRE,2.5)-at;
+        let to = vec3(roof_at(fires,i),2.5)-at;
         let far = length(to);
         light += max(dot(n,to)/far+.25,0.)*(1.-smoothstep(2.,11.,far));
     }

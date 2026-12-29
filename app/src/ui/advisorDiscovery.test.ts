@@ -1010,6 +1010,7 @@ describe('feature discovery', () => {
     });
     expect(advice!.why).toContain('available prices');
     expect(advice!.why).toContain('Click a price to open that deal');
+    expect(advice!.why).toContain('set the amount of Food');
     expect(advice!.steps[0].instruction).toContain('open Quick deals');
     expect(discoverySuggestion({ ...ctx, touch: true, canSuggestDeal: true }, afterDeals, [], {})!.steps[0].instruction).toContain('tap Quick deals');
     // The phone's race page calls the tab Deals in a missions game (RacePage.tsx), Quick deals in an older one.

@@ -43,6 +43,8 @@ pub struct Lot {
     /// How far from the middle its maker set it: a fountain or a column stood on the square.
     from: f32,
     house: bool,
+    #[serde(skip)]
+    pub(super) roof: Option<[f32; 3]>,
     #[serde(default)]
     pub kind: Option<Kind>,
     /// How many corners its near mesh has.
@@ -66,6 +68,29 @@ pub fn lots(pack: &Pack) -> Result<Vec<Lot>, String> {
         // Near and far: the far mesh goes a little further here and there.
         let own = model.levels.iter().map(|l| &l.corners);
         let own = own.flat_map(|r| &pack.corners[r.start as usize..r.end as usize]);
+        // A lot can include a garden or even be just trees. Find the ridge from the
+        // highest straight walls, once per model. The centre of the lot may be a yard.
+        let near = &model.levels[0].corners;
+        let corners = &pack.corners[near.start as usize..near.end as usize];
+        let walls = corners
+            .iter()
+            .filter(|c| c.position[2] > 0.5 && c.normal[2] == 0)
+            .map(|c| c.position);
+        if walls.clone().take(8).count() == 8
+            && let Some([a, b, high]) = walls.clone().max_by(|a, b| a[2].total_cmp(&b[2]))
+            && high > 2.
+        {
+            let ridge = walls.filter(|&[x, y, z]| z > high - 0.15 && (x - a).hypot(y - b) < 7.);
+            let [x, y, n] = ridge.fold([0.; 3], |[u, v, n], [x, y, _]| [u + x, v + y, n + 1.]);
+            // Even the middle of the tallest walls can be an open courtyard.
+            // Snap to a real upward-facing surface on the same building.
+            let distance = |[u, v, z]: [f32; 3]| (u - x / n).hypot(v - y / n).hypot(z - high);
+            lot.roof = corners
+                .iter()
+                .filter(|c| c.normal[2] > 0 && c.position[2] >= high * 0.75)
+                .map(|c| c.position)
+                .min_by(|a, b| distance(*a).total_cmp(&distance(*b)));
+        }
         lot.reach = std::array::from_fn(|k| {
             let (sin, cos) = (k as f32 * TAU / 16.).sin_cos();
             let ground = own.clone().map(|c| [c.position[0], c.position[1]]);
@@ -318,6 +343,15 @@ impl Place {
                 && off < p.half[1] + q.half[0] * sin + q.half[1] * cos + apart
         };
         near(self, other) && near(other, self)
+    }
+
+    /// Stand level on the highest ground under the lot, so the garden clears the slope.
+    pub fn foot(&self, ground: &dyn Fn([f32; 2]) -> f32) -> f32 {
+        self.corners(0.)
+            .into_iter()
+            .chain([self.at])
+            .map(ground)
+            .fold(0., f32::max)
     }
 
     /// Where a place on its model lies, counted from the middle of the hex.
@@ -1377,6 +1411,41 @@ mod tests {
                     None => Some(p.lot) == greatest(&lots, look),
                 });
                 assert!(stands, "{look:?} {tile}");
+            }
+        }
+    }
+
+    #[test]
+    fn fires_stand_on_roofs_in_every_age() {
+        for age in 0..9 {
+            for people in towns::SIZES {
+                let look = (towns::look(age, people), age, people);
+                let pack = Pack::read(&pack::files(&towns::pack(look.0))).unwrap();
+                let lots = lots(&pack).unwrap();
+                for lot in &lots {
+                    let Some([x, y, z]) = lot.roof else { continue };
+                    let level = &pack.models[&lot.model].levels[0];
+                    let part = |r: &std::ops::Range<u32>| r.start as usize..r.end as usize;
+                    let mesh = (
+                        pack.corners[part(&level.corners)].to_vec(),
+                        pack.indices[part(&level.indices)].to_vec(),
+                    );
+                    assert!(
+                        flags::top(&mesh, [x, y]).is_some_and(|h| h >= z - 0.01),
+                        "{look:?} {}",
+                        lot.model
+                    );
+                }
+                let site = site(&lots, 12, look, 0, &|_| f32::MAX);
+                let town = of(&lots, look, &site);
+                let houses: Vec<_> = town
+                    .places
+                    .iter()
+                    .map(|p| (&lots[p.lot].model[..], *p))
+                    .collect();
+                let roofs = towns::roofs(&houses, &lots, site.scale, &|_| 3.);
+                assert_eq!(roofs.len(), 3, "{look:?} {roofs:?}");
+                assert!(roofs.iter().all(|p| p[2] > 3.));
             }
         }
     }

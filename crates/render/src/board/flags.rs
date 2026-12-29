@@ -230,7 +230,7 @@ const BACK: f32 = 16.;
 const WIND: [f32; 2] = [0.966, -0.259];
 
 /// How high the highest surface of a mesh lies over a place.
-fn top((corners, indices): &(Vec<Corner>, Vec<u16>), [x, y]: [f32; 2]) -> Option<f32> {
+pub(super) fn top((corners, indices): &(Vec<Corner>, Vec<u16>), [x, y]: [f32; 2]) -> Option<f32> {
     let over = |t: &[u16; 3]| {
         let [a, b, c] = [0, 1, 2].map(|k| corners[t[k] as usize].position);
         let whole = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);

@@ -5,7 +5,7 @@
 import { pursuingGift } from './missions/model';
 import { useState } from 'react';
 import {
-  clampDealFood, FOOD_DEAL_TURNS, MAX_DEAL_FOOD, roadTo, ROAD_REQUIRED, eligibleTeamRecipients, clampDealGold, clampDealGpt, clampDealResource, dealsOn, freeExportableResource, freeGold, freeGpt, giftRecipient, MAX_DEAL_RESOURCE, mutuallyRevealedResources, renewalExportCreditForTeam,
+  clampDealFood, foodCapacity, FOOD_DEAL_TURNS, MAX_DEAL_FOOD, roadTo, ROAD_REQUIRED, eligibleTeamRecipients, clampDealGold, clampDealGpt, clampDealResource, dealsOn, freeExportableResource, freeGold, freeGpt, giftRecipient, MAX_DEAL_RESOURCE, mutuallyRevealedResources, renewalExportCreditForTeam,
   offerGoldForecast, offerGptForecast, offerResourcesForecast, theirExportableResource, withDealTerms, type DealForecast,
 } from './deals';
 import { actionLines, type ForYou } from './diplomacyTerms';
@@ -150,11 +150,11 @@ export function kindReasons(kinds: DealDraft['kinds']): { kinds: TreatyKind[]; t
   return [...whys].map(([why, ks]) => ({ kinds: ks, text: /^At War\b/.test(why) ? why : `${ks.map(treatyLabel).join(', ')}: ${why}` }));
 }
 
-export function useDealDraft(view: PlayerView, team: TeamId, init: { kind?: TreatyKind | null; gold?: number; gpt?: number; resources?: ResourceTerm[];
+export function useDealDraft(view: PlayerView, team: TeamId, init: { kind?: TreatyKind | null; gold?: number; gpt?: number; food?: number; resources?: ResourceTerm[];
   /** Their open offer to you: the table opens on its terms unless others are asked for. */ offer?: PeaceProposal } = {}): DealDraft {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const theirs0 = init.offer ? offerTerms(view, init.offer) : null;
-  const opensOnTheirs = !!theirs0 && !init.gold && !init.gpt && !init.resources?.length && (!init.kind || init.kind === theirs0.kind);
+  const opensOnTheirs = !!theirs0 && !init.gold && !init.gpt && !init.food && !init.resources?.length && (!init.kind || init.kind === theirs0.kind);
   const [kind, setKind] = useState<TreatyKind | null>(() => {
     if (opensOnTheirs) return theirs0.kind;
     const asked = init.kind ? proposeAction(view, team, init.kind) : undefined;
@@ -164,7 +164,7 @@ export function useDealDraft(view: PlayerView, team: TeamId, init: { kind?: Trea
   const [gold, setGold] = useState(() => (opensOnTheirs ? theirs0.gold : !isNoGoldPlayer(view) && giftRecipient(view, team) !== null ? clampDealGold(init.gold ?? 0) : 0));
   const [gpt, setGpt] = useState(() => (opensOnTheirs ? theirs0.gpt : clampDealGpt(init.gpt ?? 0)));
   const [resources, setResources] = useState<ResourceTerm[]>(() => (opensOnTheirs ? theirs0.resources : normalizeResources(init.resources)));
-  const [food, setFood] = useState(opensOnTheirs ? theirs0.food : 0);
+  const [food, setFood] = useState(() => opensOnTheirs ? theirs0.food : clampDealFood(init.food ?? 0));
   const connected = roadTo(view, team);
   const [quote, retry] = useDealQuote(view, team, kind, gpt, resources, food);
   const action = kind ? proposeAction(view, team, kind) : undefined;
@@ -175,8 +175,7 @@ export function useDealDraft(view: PlayerView, team: TeamId, init: { kind?: Trea
   const partners = eligibleTeamRecipients(view, team, resources);
   // This draft replaces the order for this team. Other buyers may use entirely
   // separate harvests. Core checks competing orders against the actual roads.
-  const spareFood = Math.min(MAX_DEAL_FOOD, Math.max(0, ...partners.map((p) =>
-    view.diplomacy.exportable_food?.find(([id]) => id === p.id)?.[1] ?? 0)));
+  const spareFood = foodCapacity(view, partners);
   const foodForecast: DealForecast | null = food === 0 ? null : {
     tone: food > 0 ? 'cost' : 'gain',
     text: `You ${food > 0 ? 'supply' : 'get'} ${Math.abs(food)} Food a turn for ${FOOD_DEAL_TURNS} turns.`,

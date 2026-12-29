@@ -3435,6 +3435,56 @@ mod tests {
     }
 
     #[test]
+    fn shortage_reason_survives_rejoin_only_for_the_owner_and_full_observer() {
+        use legatum_core::{UnitKind, game::spawn_unit};
+        for observer in [false, true] {
+            let mut host = if observer {
+                ffa_two_human_host()
+            } else {
+                two_seat_host()
+            };
+            let (a, ra) = peer(&mut host);
+            let (b, rb) = peer(&mut host);
+            join_as(&mut host, a, 0, "Ada");
+            join_as(&mut host, b, 1, "Bo");
+            if observer {
+                eliminate_player(&mut host, PlayerId(1));
+            }
+            let state = &mut host.game.as_mut().unwrap().session.state;
+            let pos = state
+                .units
+                .values()
+                .find(|u| u.owner == PlayerId(0))
+                .unwrap()
+                .pos;
+            spawn_unit(state, PlayerId(0), UnitKind::Pikeman, pos);
+            host.message(a, ready(&host, true)).unwrap();
+            if !observer {
+                host.message(b, ready(&host, true)).unwrap();
+            }
+            for (seat, id, receiver, name) in [(0, a, ra, "Ada"), (1, b, rb, "Bo")] {
+                let live = last_of_type(&drain(&receiver), "turn");
+                host.disconnect(id);
+                let (new, rx) = peer(&mut host);
+                join_as(&mut host, new, seat, name);
+                let report = &last_of_type(&drain(&rx), "welcome")["last_turn"];
+                assert_eq!(report["events"], live["events"]);
+                let shortage = report["events"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|e| e["type"] == "SupplyShortage" && e["player"] == 0)
+                    .unwrap();
+                if seat == 0 || observer {
+                    assert_eq!(shortage["reason"]["kind"], "NoDeposit");
+                } else {
+                    assert!(shortage.get("reason").is_none());
+                }
+            }
+        }
+    }
+
+    #[test]
     fn rejoin_recovers_only_the_latest_report_for_the_same_credential() {
         let mut host = two_seat_host();
         let (a, ra) = peer(&mut host);
