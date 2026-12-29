@@ -22,7 +22,7 @@
 
 use crate::allocation::{OperationAllocation, ProductionConstraint};
 use crate::search::value_fn::PositionFeatures;
-use legatum_core::diplomacy::TreatyKind;
+use legatum_core::diplomacy::{RelationState, TreatyKind};
 use legatum_core::experiments::FactionRule;
 use legatum_core::resources::Resource;
 use legatum_core::rules::is_military;
@@ -663,26 +663,44 @@ fn refine_diplomacy(
         );
     }
 
-    // B. Accept favorable peace on VP hold, losing 2+ wars, threatened Constantinople, or Mongol
-    // multi-front war; veto new wars if Constantinople Walls <80% (earliest tier vs <75% repair
-    // in `byzantium` and <=60% peace in `diplomacy`).
-    let byz_cap_threatened = faction == Faction::Byzantium
+    // B. Accept favorable peace on VP hold, losing 2+ wars, or threatened Constantinople; veto new
+    // wars if Constantinople Walls <80% (earliest tier vs <75% repair in `byzantium` and <=60%
+    // peace in `diplomacy`). Single pass over own cities computes `byz_cap_threatened`,
+    // `active_war_danger`, and `own_cap_collapsing` without duplicating city/unit scans.
+    let byz_collapse_on = faction == Faction::Byzantium
         && !view
             .rule_experiments
             .rule_off(FactionRule::ByzantiumCollapse)
-        && base.own_cities >= 2
-        && view.cities.iter().any(|c| {
-            c.owner == view.me
-                && c.is_capital
-                && ((c.walls_max_hp > 0 && c.walls_hp * 5 < c.walls_max_hp * 4)
-                    || view.units.iter().any(|u| {
-                        u.military
-                            && u.kind != UnitKind::Scout
-                            && !u.owner.is_barbarian()
-                            && view.at_war(view.me, u.owner)
-                            && u.pos.distance(c.pos) <= 6
-                    }))
-        });
+        && base.own_cities >= 2;
+    let mut byz_cap_threatened = false;
+    let mut own_cap_collapsing = false;
+    let mut active_war_danger = ctx.threatened_cities > 0;
+    for c in view.cities.iter().filter(|c| c.owner == view.me) {
+        let damaged_hp = c.hp * 5 < c.max_hp.max(1) * 4;
+        let damaged_walls = c.walls_max_hp > 0 && c.walls_hp * 5 < c.walls_max_hp * 4;
+        let min_enemy_dist = view
+            .units
+            .iter()
+            .filter(|u| {
+                u.military
+                    && u.kind != UnitKind::Scout
+                    && !u.owner.is_barbarian()
+                    && view.at_war(view.me, u.owner)
+            })
+            .map(|u| u.pos.distance(c.pos))
+            .min();
+        if damaged_hp || damaged_walls || min_enemy_dist.is_some_and(|d| d <= 5) {
+            active_war_danger = true;
+        }
+        if c.is_capital {
+            if damaged_hp || damaged_walls || min_enemy_dist.is_some_and(|d| d <= 3) {
+                own_cap_collapsing = true;
+            }
+            if byz_collapse_on && (damaged_walls || min_enemy_dist.is_some_and(|d| d <= 6)) {
+                byz_cap_threatened = true;
+            }
+        }
+    }
     if byz_cap_threatened {
         for o in orders.iter() {
             if let Order::DeclareWar { against, .. } = *o {
@@ -703,23 +721,16 @@ fn refine_diplomacy(
     if !vetoed_targets.is_empty() {
         strip_vetoed_cross_border_moves(view, &vetoed_targets, orders);
     }
-    let dogpile_peace = matches!(
-        faction,
-        Faction::Mongols
-            | Faction::Rome
-            | Faction::Inca
-            | Faction::Sparta
-            | Faction::Byzantium
-            | Faction::Aztecs
-            | Faction::Switzerland
-            | Faction::Germany
-            | Faction::Russia
-            | Faction::Celts
-            | Faction::India
-    ) && ctx.active_wars >= 2
-        && (base.values[6] < 0 || ctx.threatened_cities > 0);
+    let enemy_teams: BTreeSet<TeamId> = view
+        .players
+        .iter()
+        .filter(|p| p.alive && p.team != view.team && view.teams_at_war(view.team, p.team))
+        .map(|p| p.team)
+        .collect();
+    let dogpile_peace = enemy_teams.len() >= 2 && active_war_danger;
     let override_decline = byz_cap_threatened || dogpile_peace;
-    if ctx.my_hold || (ctx.active_wars >= 2 && base.values[6] < 0) || override_decline {
+    let self_collapsing = ctx.threatened_cities > 0 || byz_cap_threatened || own_cap_collapsing;
+    if ctx.my_hold || override_decline {
         let already_responded: BTreeSet<_> = orders
             .iter()
             .filter_map(|o| match o {
@@ -731,6 +742,7 @@ fn refine_diplomacy(
             .collect();
         for prop in &view.diplomacy.proposals {
             if prop.kind != TreatyKind::Peace
+                || prop.settlement.is_some()
                 || prop.to != view.team
                 || prop.from == view.team
                 || already_responded.contains(&prop.id)
@@ -746,9 +758,37 @@ fn refine_diplomacy(
                 continue;
             }
             let proposer_standing = view.standings.iter().find(|s| s.team == prop.from);
-            let proposer_vp_threat = proposer_standing
-                .is_some_and(|s| s.victory_hold.is_some() || (s.vp as i32) + 3 >= ctx.vp_target);
+            let proposer_vp_threat = proposer_standing.is_some_and(|s| {
+                s.victory_hold.is_some() || (s.vp as i32) + 3 >= (s.target as i32).max(1)
+            }) || view
+                .diplomacy
+                .pact
+                .as_ref()
+                .is_some_and(|p| p.target == prop.from);
             if proposer_vp_threat {
+                continue;
+            }
+            let ally_endangered_by_proposer = view.diplomacy.relations.iter().any(|r| {
+                r.state == RelationState::Alliance && (r.a == view.team || r.b == view.team) && {
+                    let ally = if r.a == view.team { r.b } else { r.a };
+                    ally != prop.from
+                        && view.players.iter().any(|p| p.alive && p.team == ally)
+                        && view.teams_at_war(ally, prop.from)
+                        && view.cities.iter().any(|c| {
+                            view.team_of(c.owner) == ally
+                                && view.units.iter().any(|u| {
+                                    u.military
+                                        && u.kind != UnitKind::Scout
+                                        && !u.owner.is_barbarian()
+                                        && view.team_of(u.owner) == prop.from
+                                        && (u.pos.distance(c.pos) <= 5
+                                            || (c.hp * 5 < c.max_hp.max(1) * 4
+                                                && u.pos.distance(c.pos) <= 6))
+                                })
+                        })
+                }
+            });
+            if ally_endangered_by_proposer && !self_collapsing {
                 continue;
             }
             orders.retain(
@@ -2124,6 +2164,273 @@ mod tests {
         let mut one_v = dv.clone();
         one_v.diplomacy.relations.retain(|r| r.between(me_t, t2));
         assert!(!accepted(&one_v), "1v1 war control keeps prior decline");
+    }
+
+    #[test]
+    fn dogpile_peace_parity_settlement_same_team_neutral_leader_pact_and_ally_guards() {
+        use legatum_core::diplomacy::{PeaceProposal, ProposalId, Relation, RelationState};
+        use legatum_core::{CityId, Faction, PlayerId};
+
+        let make_base = |faction: Faction| {
+            let e2 = PlayerId(3);
+            let mut dv = ViewBuilder::new(28, 18)
+                .faction(faction)
+                .city(1, ME, Hex::new(4, 6), 5)
+                .city(10, ENEMY, Hex::new(14, 6), 5)
+                .city(11, e2, Hex::new(14, 12), 5)
+                .unit(90, ENEMY, UnitKind::Cataphract, Hex::new(6, 6))
+                .build();
+            let mut p2 = dv.players.iter().find(|p| p.id == ENEMY).unwrap().clone();
+            (p2.id, p2.team, dv.turn, dv.diplomacy.legacy) = (e2, TeamId(3), 85, false);
+            dv.players.push(p2);
+            let (me_t, t1, t2) = (dv.team, dv.team_of(ENEMY), dv.team_of(e2));
+            dv.diplomacy.relations = [t1, t2]
+                .map(|o| Relation {
+                    a: me_t.min(o),
+                    b: me_t.max(o),
+                    state: RelationState::War,
+                    effective_turn: 70,
+                    guarantee_until: 0,
+                    version: 1,
+                    security: None,
+                    war_id: Some(1),
+                    declarers: vec![o],
+                })
+                .into();
+            *dv.standings = [(me_t, ME), (t1, ENEMY), (t2, e2)]
+                .map(|(team, p)| TeamStanding {
+                    team,
+                    members: vec![p],
+                    vp: 2,
+                    target: 10,
+                    victory_hold: None,
+                })
+                .into();
+            let pid = ProposalId(99);
+            dv.diplomacy.proposals.push(PeaceProposal {
+                settlement: None,
+                explanation: None,
+                id: pid,
+                kind: TreatyKind::Peace,
+                from: t2,
+                to: me_t,
+                proposer: e2,
+                created_turn: 85,
+                respond_by: 90,
+                relation_version: 1,
+                gold: 0,
+                gold_per_turn: 0,
+                food_per_turn: 0,
+                resources: Vec::new(),
+                consents: vec![t2],
+                needs: vec![me_t],
+                required_teams: vec![t2, me_t],
+            });
+            (dv, pid)
+        };
+
+        let accepted = |v: &PlayerView, pid: ProposalId, with_prior_decline: bool| {
+            let init = if with_prior_decline {
+                vec![Order::RespondToProposal {
+                    proposal: pid,
+                    accept: false,
+                    explanation: None,
+                }]
+            } else {
+                Vec::new()
+            };
+            refine_turn(
+                &mut WinPlanMemory::default(),
+                v,
+                init,
+                &OperationAllocation::default(),
+            )
+            .iter()
+            .any(|o| matches!(o, Order::RespondToProposal { proposal, accept: true, .. } if *proposal == pid))
+        };
+
+        // 1. Athens & Egypt parity (previously omitted from hardcoded 11-faction list).
+        for fac in [Faction::Athens, Faction::Egypt] {
+            let (dv, pid) = make_base(fac);
+            assert!(
+                accepted(&dv, pid, true),
+                "{fac:?} must share dogpile_peace parity on a genuine 2-team war"
+            );
+        }
+
+        // 2. Limited Wars settlement (`prop.settlement.is_some()`) is NEVER silently accepted,
+        // even under `dogpile_peace`, `ctx.my_hold`, or `byz_cap_threatened`.
+        let (mut dv_settle, pid) = make_base(Faction::Byzantium);
+        let mut extra_city = dv_settle.cities[0].clone();
+        extra_city.id = CityId(2);
+        extra_city.is_capital = false;
+        extra_city.pos = Hex::new(2, 10);
+        dv_settle.cities.push(extra_city);
+        dv_settle
+            .players
+            .iter_mut()
+            .find(|p| p.id == ME)
+            .unwrap()
+            .cities = 2;
+        dv_settle.standings[0].victory_hold = Some(VictoryHold {
+            turns_held: 2,
+            turns_needed: 10,
+        });
+        // Verify Byzantium capital emergency accepts ordinary Peace first...
+        assert!(accepted(&dv_settle, pid, true));
+        // ...and skips once `settlement` is present (both with and without prior decline).
+        dv_settle.diplomacy.proposals[0].settlement = Some(Default::default());
+        assert!(
+            !accepted(&dv_settle, pid, true),
+            "settlement peace must not override prior decline"
+        );
+        assert!(
+            !accepted(&dv_settle, pid, false),
+            "settlement peace must not be auto-accepted even on VP hold + byz_cap_threatened"
+        );
+
+        // 3. Two enemy players on the SAME team count as 1 enemy team (NOT >= 2 teams).
+        let (mut dv_same_team, pid) = make_base(Faction::Athens);
+        let t1 = dv_same_team.team_of(ENEMY);
+        dv_same_team
+            .players
+            .iter_mut()
+            .find(|p| p.id == PlayerId(3))
+            .unwrap()
+            .team = t1;
+        dv_same_team
+            .diplomacy
+            .relations
+            .retain(|r| r.between(dv_same_team.team, t1));
+        dv_same_team.diplomacy.proposals[0].from = t1;
+        dv_same_team.diplomacy.proposals[0].consents = vec![t1];
+        dv_same_team.diplomacy.proposals[0].required_teams = vec![t1, dv_same_team.team];
+        assert!(
+            !accepted(&dv_same_team, pid, true),
+            "two players on the same enemy team must not trigger 2-team dogpile_peace"
+        );
+
+        // 4. Neutral military leader (`base.values[6] < 0`) with no active-war danger does NOT
+        // trigger `dogpile_peace`.
+        let (mut dv_neutral, pid) = make_base(Faction::Athens);
+        dv_neutral.units.retain(|u| u.id != UnitId(90)); // remove nearby enemy threat
+        for p in &mut dv_neutral.players {
+            p.army = if p.id == ME { 300 } else { 150 };
+        }
+        let mut neutral = dv_neutral.players[1].clone();
+        neutral.id = PlayerId(4);
+        neutral.team = TeamId(4);
+        neutral.army = 2000; // huge unrelated neutral military leader -> base.values[6] < 0
+        dv_neutral.players.push(neutral);
+        dv_neutral.standings.push(TeamStanding {
+            team: TeamId(4),
+            members: vec![PlayerId(4)],
+            vp: 2,
+            target: 10,
+            victory_hold: None,
+        });
+        assert!(
+            !accepted(&dv_neutral, pid, true),
+            "unrelated neutral military leader must not trigger dogpile_peace without active-war danger"
+        );
+
+        // 5. Proposer that is `pact.target` is never overridden.
+        let (mut dv_pact, pid) = make_base(Faction::Athens);
+        dv_pact.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            target: TeamId(3),
+            members: vec![dv_pact.team],
+            launched: None,
+            strength: 200,
+            target_strength: 200,
+            launch_percent: 100,
+            conquest: None,
+            neighbour: true,
+            join_blocked: None,
+            parts: Vec::new(),
+        });
+        assert!(
+            !accepted(&dv_pact, pid, true),
+            "pact.target proposer must never be overridden to accept peace"
+        );
+
+        // 6. Direct ally visibly endangered by `prop.from` blocks override unless we ourselves are
+        // collapsing (`ctx.threatened_cities > 0` or capital threatened).
+        let (mut dv_ally, pid) = make_base(Faction::Athens);
+        // Move our capital to (1, 1) (safe) and add a non-capital frontier city at (4, 6) with
+        // ENEMY's unit at distance 5 (9, 6): active_war_danger=true, ctx.threatened_cities=0,
+        // own_capital_threatened=false -> NOT self_collapsing.
+        dv_ally.cities[0].is_capital = false;
+        let mut cap = dv_ally.cities[0].clone();
+        cap.id = CityId(2);
+        cap.is_capital = true;
+        cap.pos = Hex::new(1, 1);
+        dv_ally.cities.push(cap);
+        dv_ally
+            .units
+            .iter_mut()
+            .find(|u| u.id == UnitId(90))
+            .unwrap()
+            .pos = Hex::new(9, 6);
+        let ally_p = PlayerId(4);
+        let ally_t = TeamId(4);
+        let mut ally_pub = dv_ally.players[1].clone();
+        ally_pub.id = ally_p;
+        ally_pub.team = ally_t;
+        dv_ally.players.push(ally_pub);
+        dv_ally.standings.push(TeamStanding {
+            team: ally_t,
+            members: vec![ally_p],
+            vp: 2,
+            target: 10,
+            victory_hold: None,
+        });
+        let mut ally_city = dv_ally.cities[1].clone();
+        ally_city.id = CityId(20);
+        ally_city.owner = ally_p;
+        ally_city.pos = Hex::new(20, 12);
+        dv_ally.cities.push(ally_city);
+        let mut prop_unit = dv_ally.units[0].clone();
+        prop_unit.id = UnitId(91);
+        prop_unit.owner = PlayerId(3); // prop.from = TeamId(3)
+        prop_unit.pos = Hex::new(22, 12); // dist 2 from ally's city
+        dv_ally.units.push(prop_unit);
+        dv_ally.diplomacy.relations.push(Relation {
+            a: dv_ally.team.min(ally_t),
+            b: dv_ally.team.max(ally_t),
+            state: RelationState::Alliance,
+            effective_turn: 40,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: None,
+            declarers: Vec::new(),
+        });
+        dv_ally.diplomacy.relations.push(Relation {
+            a: ally_t.min(TeamId(3)),
+            b: ally_t.max(TeamId(3)),
+            state: RelationState::War,
+            effective_turn: 70,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: Some(2),
+            declarers: vec![TeamId(3)],
+        });
+        assert!(
+            !accepted(&dv_ally, pid, true),
+            "must not override decline to abandon a direct ally visibly endangered by prop.from"
+        );
+        // Once we ourselves are collapsing (`ctx.threatened_cities > 0`), override is allowed.
+        dv_ally
+            .units
+            .iter_mut()
+            .find(|u| u.id == UnitId(90))
+            .unwrap()
+            .pos = Hex::new(6, 6);
+        assert!(
+            accepted(&dv_ally, pid, true),
+            "when we ourselves are collapsing (threatened city <=3), override is permitted"
+        );
     }
 
     #[test]

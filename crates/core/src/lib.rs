@@ -201,7 +201,8 @@ pub mod rules;
 /// 195: Limited wars (Beta, #4041, `RuleExperiments::limited_wars`, off by default): a captured city is occupied until a Peace settles who owns it (`Order::ProposeSettlement`, `PeaceProposal::settlement`, `Event::WarSettled`), War weariness costs Gold and ends long Wars (`Event::WarWearied`), and recent conquests make a team the coalition pact's target. Save shape gains `DiplomacyState::limited`, omitted when empty; games without the beta play as in 194.
 /// 196: A unit or building a mission hands over is counted for supply the turn it arrives (#4056). `EmpireHistory::score` records each empire's score every turn in a `score_victory` game (#2235), omitted when empty.
 /// 197: An occupied city returns when its garrison is killed and not replaced by the end of movement (#4111).
-pub const RULES_VERSION: u32 = 197;
+/// 198: A city freed for an ally or teammate returns to its owner at once, and the unit that freed it may stay as a guard until it leaves (#4135). `CityLiberated::by` and `Chronicle::Liberated::freed_by` are omitted when empty.
+pub const RULES_VERSION: u32 = 198;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

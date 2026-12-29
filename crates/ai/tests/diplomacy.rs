@@ -1198,3 +1198,752 @@ fn ally_deterrence_without_defenders_produces_identical_orders() {
         "when target has no defensive allies in new_wars, orders must be bit-identical"
     );
 }
+
+fn four_team_coalition_game() -> GameState {
+    let mut s = flat_game(
+        88,
+        36,
+        24,
+        Terrain::Grassland,
+        &[
+            Faction::Athens,
+            Faction::Switzerland,
+            Faction::India,
+            Faction::Mongols,
+        ],
+    );
+    s.turn = 40;
+    found_cities(
+        &mut s,
+        &[
+            (PlayerId(0), h(4, 6)),
+            (PlayerId(1), h(14, 6)),
+            (PlayerId(2), h(24, 6)),
+            (PlayerId(3), h(14, 14)),
+        ],
+    );
+    for city in s.cities.values_mut() {
+        city.buildings.insert(BuildingKind::Walls);
+    }
+    for (pid, pos) in [
+        (PlayerId(0), h(5, 6)),
+        (PlayerId(0), h(4, 7)),
+        (PlayerId(0), h(14, 12)),
+        (PlayerId(1), h(15, 6)),
+        (PlayerId(1), h(14, 7)),
+        (PlayerId(2), h(23, 6)),
+        (PlayerId(3), h(14, 13)),
+    ] {
+        spawn_unit(&mut s, pid, UnitKind::Spearman, pos);
+    }
+    for col in 4..=14 {
+        s.map.get_mut(h(col, 6)).unwrap().road = 1;
+    }
+    for p in &mut s.players {
+        p.gold = 400;
+    }
+    visibility::update_explored(&mut s);
+    let teams = s.teams();
+    s.diplomacy.as_mut().unwrap().meet_all(&teams);
+    let rel = relation_mut(&mut s, 0, 1);
+    rel.state = RelationState::Alliance;
+    rel.effective_turn = 25;
+    rel.security = Some(diplomacy::SecurityTreaty {
+        id: 1,
+        started_turn: 25,
+        protected_until: 35,
+        coalition_target: Some(TeamId(2)),
+    });
+    s
+}
+
+#[test]
+fn coalition_alliance_rolls_over_to_new_third_party_threat_and_preserves_runaway_and_bankruptcy_exits()
+ {
+    let s = four_team_coalition_game();
+    let leaves_ally = |v: &PlayerView| {
+        ScriptedBrain::with_difficulty(Faction::Athens, 88, PlayerId(0), AiDifficulty::Hard)
+            .orders(v)
+            .iter()
+            .any(|o| {
+                matches!(
+                    o,
+                    Order::BreakTreaty {
+                        with: TeamId(1),
+                        agreement: diplomacy::Agreement::Security,
+                    }
+                )
+            })
+    };
+
+    // 1. Old target (Team 2) fell below 60 pressure and Team 3 is NOT a threat -> dissolves.
+    let mut v_quiet = player_view(&s, PlayerId(0));
+    for st in &mut v_quiet.standings {
+        st.target = 10;
+        st.vp = 2;
+    }
+    assert!(
+        leaves_ally(&v_quiet),
+        "when old coalition target lapses and no third-party threat exists, alliance dissolves"
+    );
+
+    // 2. Old target (Team 2) fell below 60, was eliminated, or was overtaken, while Team 3 is a
+    // living third-party threat (8/10 VP coalition target) -> alliance rolls over instead of breaking!
+    let mut v_overtaken = v_quiet.clone();
+    for st in &mut v_overtaken.standings {
+        st.vp = match st.team {
+            TeamId(2) => 5,
+            TeamId(3) => 8,
+            _ => 2,
+        };
+    }
+    assert!(
+        !leaves_ally(&v_overtaken),
+        "alliance must roll over when new living third-party threat Team 3 overtakes Team 2"
+    );
+
+    // 3. Even when Team 2 is eliminated, alliance rolls over onto Team 3.
+    let mut v_old_dead = v_overtaken.clone();
+    v_old_dead
+        .players
+        .iter_mut()
+        .find(|p| p.team == TeamId(2))
+        .unwrap()
+        .alive = false;
+    assert!(
+        !leaves_ally(&v_old_dead),
+        "alliance must roll over onto Team 3 even after original target Team 2 is eliminated"
+    );
+
+    // 4. Both partners fighting Team 3 rolls over even if Team 3's VP is moderate.
+    let mut s_war = s.clone();
+    for &ally in &[0u8, 1u8] {
+        let r = relation_mut(&mut s_war, ally, 3);
+        r.state = RelationState::War;
+        r.effective_turn = 36;
+        r.war_id = Some(9);
+        r.declarers = vec![TeamId(3)];
+    }
+    let mut v_war = player_view(&s_war, PlayerId(0));
+    for st in &mut v_war.standings {
+        st.target = 10;
+        st.vp = if st.team == TeamId(3) { 8 } else { 2 };
+    }
+    assert!(
+        !leaves_ally(&v_war),
+        "alliance must roll over when both partners are fighting the new threat Team 3"
+    );
+
+    // 5. Bankruptcy STILL exits even when Team 3 is a threat.
+    let mut v_bankrupt = v_overtaken.clone();
+    v_bankrupt.economy.bankruptcy = Some(legatum_core::forecast::BankruptcyForecast {
+        gold: legatum_core::Breakdown::default(),
+        disband: None,
+    });
+    assert!(
+        leaves_ally(&v_bankrupt),
+        "bankruptcy exit must still fire even when a rollover threat exists"
+    );
+
+    // 6. Partner-is-runaway STILL exits!
+    let mut v_partner_runaway = v_quiet.clone();
+    for st in &mut v_partner_runaway.standings {
+        st.vp = if st.team == TeamId(1) { 8 } else { 2 };
+    }
+    assert!(
+        leaves_ally(&v_partner_runaway),
+        "partner becoming the runaway must still dissolve the alliance"
+    );
+
+    // 7. Partner allied with the new threat Team 3 cannot credibly oppose Team 3 -> exits!
+    let mut s_partner_allied_threat = s.clone();
+    let r13 = relation_mut(&mut s_partner_allied_threat, 1, 3);
+    r13.state = RelationState::Alliance;
+    r13.effective_turn = 30;
+    r13.security = Some(diplomacy::SecurityTreaty {
+        id: 2,
+        started_turn: 30,
+        protected_until: 40,
+        coalition_target: None,
+    });
+    let mut v_bad_partner = player_view(&s_partner_allied_threat, PlayerId(0));
+    for st in &mut v_bad_partner.standings {
+        st.target = 10;
+        st.vp = if st.team == TeamId(3) { 8 } else { 2 };
+    }
+    assert!(
+        leaves_ally(&v_bad_partner),
+        "partner allied to the new threat Team 3 cannot roll over the coalition"
+    );
+
+    // 8. Negative control (Principles 4 & 7): contact + sufficient army strength + zero helper
+    // reach (partner >16 hexes from Team 3, both at Peace with Team 3) must NOT roll over!
+    let mut s_far_partner = s.clone();
+    for c in s_far_partner
+        .cities
+        .values_mut()
+        .filter(|c| c.owner == PlayerId(3))
+    {
+        c.pos = h(33, 22);
+    }
+    for u in s_far_partner
+        .units
+        .values_mut()
+        .filter(|u| u.owner == PlayerId(3))
+    {
+        u.pos = h(33, 21);
+    }
+    // Give Team 0 a reachable military unit beside Team 3 while Team 1 stays >16 hexes away
+    // with plenty of army strength and full contact (`met_all`).
+    spawn_unit(
+        &mut s_far_partner,
+        PlayerId(0),
+        UnitKind::Spearman,
+        h(31, 22),
+    );
+    visibility::update_explored(&mut s_far_partner);
+    let mut v_far_partner = player_view(&s_far_partner, PlayerId(0));
+    assert!(v_far_partner.diplomacy.met.contains(&TeamId(3)));
+    set_armies(
+        &mut v_far_partner,
+        &[(PlayerId(0), 200), (PlayerId(1), 200), (PlayerId(3), 200)],
+    );
+    for st in &mut v_far_partner.standings {
+        st.target = 10;
+        st.vp = if st.team == TeamId(3) { 8 } else { 2 };
+    }
+    assert!(
+        leaves_ally(&v_far_partner),
+        "contact + strength without partner helper reach must NOT preserve a lapsed coalition Alliance"
+    );
+
+    // 9. Negative control: blocked path (`!reachable_war_target`) for our side must NOT roll over
+    // even with contact, sufficient strength, and a nearby partner.
+    let mut s_blocked = s.clone();
+    // Surround Team 3's city at (14, 14) with impassable Mountains so our units have zero path.
+    for n in h(14, 14).neighbors() {
+        if let Some(t) = s_blocked.map.get_mut(n) {
+            t.terrain = Terrain::Mountains;
+        }
+        if let Some(idx) = s_blocked.map.index(n) {
+            s_blocked.players[0].explored.set(idx);
+        }
+    }
+    for u in s_blocked.units.values_mut().filter(|u| u.pos == h(14, 13)) {
+        u.pos = h(14, 14);
+    }
+    visibility::update_explored(&mut s_blocked);
+    let mut v_blocked = player_view(&s_blocked, PlayerId(0));
+    assert!(v_blocked.diplomacy.met.contains(&TeamId(3)));
+    for st in &mut v_blocked.standings {
+        st.target = 10;
+        st.vp = if st.team == TeamId(3) { 8 } else { 2 };
+    }
+    assert!(
+        leaves_ally(&v_blocked),
+        "contact alone must not override a failed path check on coalition rollover"
+    );
+}
+
+#[test]
+fn alliance_exit_hysteresis_blocks_5_turns_symmetrically_with_victory_hold_escape_hatch() {
+    let mut s = four_team_coalition_game();
+    s.setup.deals = true;
+    // Execute a genuine core voluntary BreakTreaty(Security) on turn 40 so effective_turn = 41,
+    // guarantee_until = 0.
+    let (mut s_after_exit, _) = resolve_player(
+        &s,
+        PlayerId(0),
+        vec![Order::BreakTreaty {
+            with: TeamId(1),
+            agreement: diplomacy::Agreement::Security,
+        }],
+    );
+    let r01 = s_after_exit
+        .diplomacy
+        .as_ref()
+        .unwrap()
+        .relation(TeamId(0), TeamId(1))
+        .unwrap();
+    assert_eq!(r01.state, RelationState::Peace);
+    assert_eq!(r01.effective_turn, 41);
+    assert_eq!(r01.guarantee_until, 0);
+
+    // Make Team 3 an 8/10 VP coalition target so normally Team 0 and Team 1 would eagerly re-ally.
+    let make_view_at_turn = |base: &GameState, turn: u32, hold_on_t3: bool, t1_fights_t3: bool| {
+        let mut st = base.clone();
+        st.turn = turn;
+        if t1_fights_t3 {
+            let r = relation_mut(&mut st, 1, 3);
+            r.state = RelationState::War;
+            r.effective_turn = 38;
+            r.war_id = Some(5);
+            r.declarers = vec![TeamId(3)];
+        }
+        let mut v = player_view(&st, PlayerId(0));
+        for standing in &mut v.standings {
+            standing.target = 10;
+            standing.vp = if standing.team == TeamId(3) {
+                if hold_on_t3 { 10 } else { 8 }
+            } else {
+                2
+            };
+            standing.victory_hold = (hold_on_t3 && standing.team == TeamId(3)).then_some(
+                legatum_core::view::VictoryHold {
+                    turns_held: 2,
+                    turns_needed: 10,
+                },
+            );
+        }
+        (st, v)
+    };
+
+    let brain =
+        || ScriptedBrain::with_difficulty(Faction::Athens, 88, PlayerId(0), AiDifficulty::Hard);
+
+    // Turns 41..=45 (`turn - 41 < 5`): outgoing offers, incoming responses, AND quotes are blocked.
+    for t in 41..=45 {
+        let (_, v_out) = make_view_at_turn(&s_after_exit, t, false, false);
+        assert!(
+            !brain().orders(&v_out).iter().any(|o| matches!(
+                o,
+                Order::ProposeTreaty {
+                    to: TeamId(1),
+                    kind: TreatyKind::Alliance,
+                    ..
+                }
+            )),
+            "turn {t}: outgoing Alliance offer must be blocked by 5-turn exit hysteresis"
+        );
+        assert_eq!(
+            brain().suggest_deal_gold(&v_out, TeamId(1), TreatyKind::Alliance, 0, 999, 500),
+            legatum_ai::DealSuggestion::Refused { reason: None },
+            "turn {t}: Alliance quote must be refused during 5-turn exit hysteresis"
+        );
+
+        // Incoming Alliance proposal from Team 1 is also declined even with 999 Gold sweetener.
+        let mut v_in = v_out.clone();
+        let pid = ProposalId(500);
+        v_in.diplomacy.proposals.push(diplomacy::PeaceProposal {
+            settlement: None,
+            explanation: None,
+            id: pid,
+            kind: TreatyKind::Alliance,
+            from: TeamId(1),
+            to: TeamId(0),
+            proposer: PlayerId(1),
+            created_turn: t,
+            respond_by: t + 2,
+            relation_version: r01.version,
+            gold: 999,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: Vec::new(),
+            consents: vec![TeamId(1)],
+            needs: vec![TeamId(0)],
+            required_teams: vec![TeamId(1), TeamId(0)],
+        });
+        v_in.diplomacy.actions.push(diplomacy::DiplomaticAction {
+            order: Order::RespondToProposal {
+                proposal: pid,
+                accept: true,
+                explanation: None,
+            },
+            cost: 0,
+            upkeep: 0,
+            betrayal: false,
+            effective_turn: t + 1,
+            new_wars: Vec::new(),
+            calls: Vec::new(),
+            also_agree: Vec::new(),
+            blocked_reason: None,
+        });
+        v_in.diplomacy.actions.push(diplomacy::DiplomaticAction {
+            order: Order::RespondToProposal {
+                proposal: pid,
+                accept: false,
+                explanation: None,
+            },
+            cost: 0,
+            upkeep: 0,
+            betrayal: false,
+            effective_turn: t + 1,
+            new_wars: Vec::new(),
+            calls: Vec::new(),
+            also_agree: Vec::new(),
+            blocked_reason: None,
+        });
+        assert!(
+            brain().orders(&v_in).iter().any(|o| matches!(
+                o,
+                Order::RespondToProposal {
+                    proposal,
+                    accept: false,
+                    ..
+                } if *proposal == pid
+            )),
+            "turn {t}: incoming Alliance must be declined during 5-turn exit hysteresis"
+        );
+    }
+
+    // Turn 46 (`46 - 41 == 5`): hysteresis expires and re-allying is permitted again.
+    let (_, v_t46) = make_view_at_turn(&s_after_exit, 46, false, false);
+    let q46 = brain().suggest_deal_gold(&v_t46, TeamId(1), TreatyKind::Alliance, 0, 999, 500);
+    assert!(
+        matches!(q46, legatum_ai::DealSuggestion::Accepted { .. }),
+        "turn 46: Alliance quote must reopen once 5 turns have elapsed after exit, got {q46:?}"
+    );
+
+    // Narrow Victory Hold escape hatch during hysteresis (turn 42):
+    // - If Team 3 holds a Victory Hold and Team 1 is NOT fighting/opposing Team 3 -> still blocked.
+    let (_, v_hold_idle) = make_view_at_turn(&s_after_exit, 42, true, false);
+    assert_eq!(
+        brain().suggest_deal_gold(&v_hold_idle, TeamId(1), TreatyKind::Alliance, 0, 999, 500),
+        legatum_ai::DealSuggestion::Refused { reason: None },
+        "Victory Hold escape hatch requires partner to be fighting or opposing the holder"
+    );
+    // - If Team 3 holds a Victory Hold AND Team 1 is fighting Team 3 -> immediate re-allying allowed!
+    let (_, v_hold_fighting) = make_view_at_turn(&s_after_exit, 42, true, true);
+    assert!(
+        matches!(
+            brain().suggest_deal_gold(
+                &v_hold_fighting,
+                TeamId(1),
+                TreatyKind::Alliance,
+                0,
+                999,
+                500
+            ),
+            legatum_ai::DealSuggestion::Accepted { .. }
+        ),
+        "Victory Hold escape hatch must allow immediate re-allying when partner fights the holder"
+    );
+
+    // Post-war Peace (`guarantee_until == effective_turn + PEACE_TRUCE_TURNS`) is NEVER blocked
+    // by Alliance exit hysteresis, nor is initial turn-1 Peace (`effective_turn == 1`).
+    s_after_exit.turn = 42;
+    let r = relation_mut(&mut s_after_exit, 0, 1);
+    r.state = RelationState::Peace;
+    r.effective_turn = 41;
+    r.guarantee_until = 41 + diplomacy::PEACE_TRUCE_TURNS;
+    let (_, v_post_war) = make_view_at_turn(&s_after_exit, 42, false, false);
+    assert!(
+        matches!(
+            brain().suggest_deal_gold(&v_post_war, TeamId(1), TreatyKind::Alliance, 0, 999, 500),
+            legatum_ai::DealSuggestion::Accepted { .. }
+        ),
+        "ordinary post-war Peace (guarantee_until == effective_turn + PEACE_TRUCE_TURNS) must not trigger Alliance exit hysteresis"
+    );
+
+    let r = relation_mut(&mut s_after_exit, 0, 1);
+    r.effective_turn = 1;
+    r.guarantee_until = 0;
+    let (_, v_initial) = make_view_at_turn(&s_after_exit, 42, false, false);
+    assert!(
+        matches!(
+            brain().suggest_deal_gold(&v_initial, TeamId(1), TreatyKind::Alliance, 0, 999, 500),
+            legatum_ai::DealSuggestion::Accepted { .. }
+        ),
+        "initial turn-1 Peace must not trigger Alliance exit hysteresis"
+    );
+
+    // Forced dissolution via core `end_warring_alliances` (a chain whose members went to war
+    // with each other) also sets `state = Peace, effective_turn = turn (> 1)` without a fresh
+    // Peace truce, so it triggers the exact same 5-turn hysteresis until turn + 5.
+    let mut s_forced = four_team_coalition_game();
+    s_forced.setup.deals = true;
+    // Alliance chain 0-1-2: Team 1 is allied with both Team 0 and Team 2; Team 0 and Team 2
+    // simultaneously go to war at turn 40 -> `end_warring_alliances` dissolves 0-1 and 1-2.
+    let r12 = relation_mut(&mut s_forced, 1, 2);
+    r12.state = RelationState::Alliance;
+    r12.effective_turn = 25;
+    r12.security = Some(diplomacy::SecurityTreaty {
+        id: 2,
+        started_turn: 25,
+        protected_until: 35,
+        coalition_target: None,
+    });
+    let r02 = relation_mut(&mut s_forced, 0, 2);
+    r02.state = RelationState::War;
+    r02.effective_turn = 40;
+    r02.war_id = Some(99);
+    r02.declarers = vec![TeamId(0)];
+    let (s_after_forced, events) = resolve_player(&s_forced, PlayerId(0), Vec::new());
+    assert!(
+        events.iter().any(|e| matches!(
+            e,
+            Event::TreatyEnded { a, b, reason, .. }
+                if (*a == TeamId(0) && *b == TeamId(1) || *a == TeamId(1) && *b == TeamId(0))
+                    && reason.contains("went to war with each other")
+        )),
+        "expected core end_warring_alliances to dissolve Team 0-1 Alliance: {events:?}"
+    );
+    let r01_forced = s_after_forced
+        .diplomacy
+        .as_ref()
+        .unwrap()
+        .relation(TeamId(0), TeamId(1))
+        .unwrap();
+    assert_eq!(r01_forced.state, RelationState::Peace);
+    assert!(r01_forced.effective_turn > 1);
+    assert!(r01_forced.guarantee_until < r01_forced.effective_turn + diplomacy::PEACE_TRUCE_TURNS);
+    let (_, v_forced_blocked) =
+        make_view_at_turn(&s_after_forced, r01_forced.effective_turn + 2, false, false);
+    assert_eq!(
+        brain().suggest_deal_gold(
+            &v_forced_blocked,
+            TeamId(1),
+            TreatyKind::Alliance,
+            0,
+            999,
+            500
+        ),
+        legatum_ai::DealSuggestion::Refused { reason: None },
+        "forced dissolution via end_warring_alliances must trigger 5-turn Alliance hysteresis"
+    );
+    let (_, v_forced_clear) =
+        make_view_at_turn(&s_after_forced, r01_forced.effective_turn + 5, false, false);
+    assert!(
+        matches!(
+            brain().suggest_deal_gold(
+                &v_forced_clear,
+                TeamId(1),
+                TreatyKind::Alliance,
+                0,
+                999,
+                500
+            ),
+            legatum_ai::DealSuggestion::Accepted { .. }
+        ),
+        "forced dissolution hysteresis must clear after 5 turns"
+    );
+}
+
+#[test]
+fn sparta_expedition_target_cannot_buy_past_alliance_exit_hysteresis() {
+    use legatum_ai::{DealRefusalReason, DealSuggestion};
+
+    let build_sparta_state = |with_war_02: bool| {
+        let mut s = sparta_three_empire_game(true, h(24, 15));
+        s.players[1].faction = Faction::Rome;
+        for p in &mut s.players {
+            p.gold = 1200;
+        }
+        roads::connect(&mut s.map, h(4, 6), &[h(11, 6)]);
+        for col in 4..=11 {
+            let pos = h(col, 6);
+            if let Some(idx) = s.map.index(pos) {
+                s.players[0].explored.set(idx);
+                s.players[1].explored.set(idx);
+            }
+        }
+        spawn_unit(&mut s, PlayerId(0), UnitKind::Scout, h(9, 6));
+        visibility::update_explored(&mut s);
+        s.turn = 159;
+        let r01 = relation_mut(&mut s, 0, 1);
+        r01.state = RelationState::Alliance;
+        r01.effective_turn = 143;
+        r01.security = Some(diplomacy::SecurityTreaty {
+            id: 1,
+            started_turn: 143,
+            protected_until: 153,
+            coalition_target: None,
+        });
+        if with_war_02 {
+            let r02 = relation_mut(&mut s, 0, 2);
+            r02.state = RelationState::War;
+            r02.effective_turn = 132;
+            r02.war_id = Some(1);
+            r02.declarers = vec![TeamId(0)];
+        }
+        s
+    };
+
+    let sparta_brain =
+        || ScriptedBrain::with_difficulty(Faction::Sparta, 99, PlayerId(0), AiDifficulty::Hard);
+
+    // 1. Real core turn resolution: T159 Sparta breaks Security with Rome as Team 2 offers Peace
+    // for 300 Gold; T160 Rome proposes a legal paid Alliance (976 Gold + 1 GPT); T161 Hard Sparta
+    // must decline and Team 0-1 must remain at Peace (no paid bypass of 5-turn hysteresis).
+    let s159 = build_sparta_state(true);
+    let mut orders159 = common::skip_all_units(&s159);
+    orders159
+        .entry(PlayerId(0))
+        .or_default()
+        .push(Order::BreakTreaty {
+            with: TeamId(1),
+            agreement: diplomacy::Agreement::Security,
+        });
+    orders159
+        .entry(PlayerId(2))
+        .or_default()
+        .push(Order::ProposeTreaty {
+            to: TeamId(0),
+            kind: TreatyKind::Peace,
+            gold: 300,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: Vec::new(),
+        });
+    assert_valid(&s159, PlayerId(0), orders159.get(&PlayerId(0)).unwrap());
+    assert_valid(&s159, PlayerId(2), orders159.get(&PlayerId(2)).unwrap());
+    let (s160, _) = resolve_turn(&s159, &orders159);
+    let r01_160 = s160
+        .diplomacy
+        .as_ref()
+        .unwrap()
+        .relation(TeamId(0), TeamId(1))
+        .unwrap();
+    assert_eq!(r01_160.state, RelationState::Peace);
+    assert_eq!(r01_160.effective_turn, 160);
+    assert_eq!(r01_160.guarantee_until, 0);
+
+    let mut brain = sparta_brain();
+    let v160 = player_view(&s160, PlayerId(0));
+    let sparta_orders_160 = brain.orders(&v160);
+    let mut orders160 = common::skip_all_units(&s160);
+    orders160.insert(PlayerId(0), sparta_orders_160.clone());
+    orders160
+        .entry(PlayerId(1))
+        .or_default()
+        .push(Order::ProposeTreaty {
+            to: TeamId(0),
+            kind: TreatyKind::Alliance,
+            gold: 976,
+            gold_per_turn: 1,
+            food_per_turn: 0,
+            resources: Vec::new(),
+        });
+    assert_valid(&s160, PlayerId(0), orders160.get(&PlayerId(0)).unwrap());
+    assert_valid(&s160, PlayerId(1), orders160.get(&PlayerId(1)).unwrap());
+    let (s161, events160) = resolve_turn(&s160, &orders160);
+    let v161 = player_view(&s161, PlayerId(0));
+    let rome_prop = v161
+        .diplomacy
+        .proposals
+        .iter()
+        .find(|p| p.kind == TreatyKind::Alliance && p.from == TeamId(1))
+        .unwrap_or_else(|| {
+            panic!(
+                "Rome's 976g + 1 GPT Alliance proposal must be pending on T161\nsparta_orders_160={sparta_orders_160:?}\nr01_161={:?}\nproposals={:?}\nevents160={events160:?}",
+                s161.diplomacy.as_ref().unwrap().relation(TeamId(0), TeamId(1)),
+                v161.diplomacy.proposals,
+            )
+        });
+    let sparta_orders_161 = brain.orders(&v161);
+    assert!(
+        sparta_orders_161.iter().any(|o| matches!(
+            o,
+            Order::RespondToProposal { proposal, accept: false, .. } if *proposal == rome_prop.id
+        )),
+        "Sparta must decline expedition target's paid Alliance inside 5-turn hysteresis: {sparta_orders_161:?}"
+    );
+    let mut orders161 = common::skip_all_units(&s161);
+    orders161.insert(PlayerId(0), sparta_orders_161);
+    let (s162, _) = resolve_turn(&s161, &orders161);
+    assert_eq!(
+        s162.diplomacy
+            .as_ref()
+            .unwrap()
+            .relation(TeamId(0), TeamId(1))
+            .unwrap()
+            .state,
+        RelationState::Peace,
+        "Alliance must NOT reform at T162 inside the 5-turn window"
+    );
+
+    // 2. Quote path on the simpler control (no 0-2 war) immediately after T159 break:
+    //    - Inside the 5-turn window (T160): private refusal even with 1 GPT + 999 Gold.
+    //    - Public refusal precedence (`BrokenPact` and `NearVictory`) still wins ahead of private.
+    //    - After the 5-turn window expires (T165): legitimate priced -100 expedition score accepts
+    //      at 976 Gold + 1 GPT (`+100` deal terms).
+    //    - Victory Hold exception inside the 5-turn window (T161, Team 2 holding victory and
+    //      Team 1 at war with Team 2): allows the priced -100 expedition quote (976 Gold + 1 GPT).
+    let s_ctrl_159 = build_sparta_state(false);
+    let (s_ctrl_160, _) = resolve_player(
+        &s_ctrl_159,
+        PlayerId(0),
+        vec![Order::BreakTreaty {
+            with: TeamId(1),
+            agreement: diplomacy::Agreement::Security,
+        }],
+    );
+    let v_ctrl_160 = player_view(&s_ctrl_160, PlayerId(0));
+    assert_eq!(
+        sparta_brain().suggest_deal_gold(&v_ctrl_160, TeamId(1), TreatyKind::Alliance, 1, 999, 999),
+        DealSuggestion::Refused { reason: None },
+        "expedition target must get private refusal for 1 GPT + up to 999g inside 5-turn window"
+    );
+
+    // Public refusal precedence: BrokenPact beats private hysteresis.
+    let mut v_betray = v_ctrl_160.clone();
+    v_betray.diplomacy.betrayals.push(diplomacy::Betrayal {
+        by: TeamId(1),
+        against: TeamId(0),
+        turn: 158,
+        until: 180,
+    });
+    assert_eq!(
+        sparta_brain().suggest_deal_gold(&v_betray, TeamId(1), TreatyKind::Alliance, 1, 999, 999),
+        DealSuggestion::Refused {
+            reason: Some(DealRefusalReason::BrokenPact),
+        },
+        "BrokenPact public refusal must retain precedence over private hysteresis on expedition target"
+    );
+
+    // Public refusal precedence: NearVictory beats private hysteresis.
+    let mut v_near = v_ctrl_160.clone();
+    for st in &mut v_near.standings {
+        st.target = 10;
+        st.vp = if st.team == TeamId(1) { 8 } else { 2 };
+    }
+    assert_eq!(
+        sparta_brain().suggest_deal_gold(&v_near, TeamId(1), TreatyKind::Alliance, 1, 999, 999),
+        DealSuggestion::Refused {
+            reason: Some(DealRefusalReason::NearVictory),
+        },
+        "NearVictory public refusal must retain precedence over private hysteresis on expedition target"
+    );
+
+    // Expiry (T165 = effective_turn 160 + 5): legitimate -100 expedition score accepts at 976g + 1 GPT.
+    let mut s_expired = s_ctrl_160.clone();
+    s_expired.turn = 165;
+    let v_expired = player_view(&s_expired, PlayerId(0));
+    assert_eq!(
+        sparta_brain().suggest_deal_gold(&v_expired, TeamId(1), TreatyKind::Alliance, 1, 999, 999),
+        DealSuggestion::Accepted {
+            gold: 976,
+            affordable: true,
+        },
+        "after 5-turn hysteresis expires, Sparta expedition target must restore legitimate 976g + 1 GPT quote"
+    );
+
+    // Victory Hold escape hatch inside the 5-turn window (T161): Team 2 holds victory and Rome is
+    // fighting Team 2 -> hysteresis escapes and restores the legitimate priced 976g + 1 GPT quote.
+    let mut s_hold = s_ctrl_160.clone();
+    s_hold.turn = 161;
+    let r12 = relation_mut(&mut s_hold, 1, 2);
+    r12.state = RelationState::War;
+    r12.effective_turn = 155;
+    let mut v_hold = player_view(&s_hold, PlayerId(0));
+    for st in &mut v_hold.standings {
+        st.target = 10;
+        if st.team == TeamId(2) {
+            st.vp = 10;
+            st.victory_hold = Some(legatum_core::view::VictoryHold {
+                turns_held: 3,
+                turns_needed: 10,
+            });
+        } else {
+            st.vp = 2;
+        }
+    }
+    assert_eq!(
+        sparta_brain().suggest_deal_gold(&v_hold, TeamId(1), TreatyKind::Alliance, 1, 999, 999),
+        DealSuggestion::Accepted {
+            gold: 976,
+            affordable: true,
+        },
+        "Victory Hold escape hatch must still lift hysteresis on Sparta's expedition target"
+    );
+}
