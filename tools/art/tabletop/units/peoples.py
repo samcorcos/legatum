@@ -552,8 +552,10 @@ class Man(Pack):
             keys[name] = {i: pole for i in range(48)}
         self.clips['march'] = self.perform(bar, keys, 48, bodies=[self.body('march', i) for i in range(48)])
 
-    def falls(self, bar, flop=((-7.6, -2.4, 3.2), (-.3, -.4, -.8)), thing=None):
-        """The old fall with a hand that lets go: the weapon drops beside him and the arm goes down after it."""
+    def falls(self, bar, flop=((-7.6, -2.4, 3.2), (-.3, -.4, -.8)), thing=None, held=None, d=None):
+        """The old fall with a hand that lets go: the weapon drops beside him and the arm goes down after it. With `held` = (go, land) he
+        grips it through row `go`, and weapon and hand lie still by row `land`: before 0.66 of the clip, where the board starts to sink him."""
+        go, land = held or (9, 27)
         count = self.list['clips']['fall']['count']
         bodies = [self.body('fall', i) for i in range(count)]
         self.settle(bodies)
@@ -561,12 +563,12 @@ class Man(Pack):
         end = bodies[-1]
         rows = self.perform(bar, {'r': {0: still['r'], 6: still['r'] + [-.6, -1, 1], 24: flop[0], 30: flop[0]},
                                   'pr': {0: still['pr'], 24: flop[1], 30: flop[1]},
-                                  'hold': {0: 1, 9: 1, 16: 0, 30: 0},
+                                  'hold': {0: 1, go: 1, land if held else 16: 0, 30: 0},
+                                  'd': {0: still['d'], go: d, 30: d} if d else {},
                                   'l': {0: still['l'], 10: still['l'] + [1.4, 1, 2.4], 26: (6.3, -2.4, -7), 30: (6.3, -2.4, -7)},
                                   'lt': {0: (0, 0, 0), 12: (0, 0, 0), 26: (-20, 15, 34), 30: (-20, 15, 34)},
                                   'pl': {0: still['pl'], 12: still['pl'], 26: (1, 0, -.3), 30: (1, 0, -.3)}},
                             count, bodies=bodies)
-        go, land = 9, 27
         start, bar = rows[go, WEAPON].copy(), bar if thing is None else thing
         grip = at(start, self.rig.grips['r'])
         lie = at(end[4], self.J['upperarm_r']) * [1, 1, 0] + [-6, -3, .6]
@@ -676,35 +678,6 @@ def spear(butt, tip, head, thick, wide, wood, iron, side, sides=6, gloss=110):
 
 
 MADDER, NAVY, FOX = (150, 42, 36), ((26, 34, 64), (74, 88, 136)), ((96, 50, 28), (160, 94, 54))
-
-
-def clutched(k, rows, bar, let=23, butt=25, tip=28):
-    """His fall with the javelin fast in his fist until the arm strikes the ground at row `let`. It goes on down out of the hand: the
-    butt strikes at row `butt`, the tip at `tip`, and it lies where the shared fall lays it. No bounce: the board sinks him by then."""
-    rig, lies = k.rig, rows[-1, WEAPON].copy()
-    grip, elbow, wrist = rig.grips['r'], k.J['lowerarm_r'], k.J['hand_r']
-    points = track({0: aimed(bar), 8: (2, 24), 16: (-14, 16), let: (-24, 7)}, len(rows))
-    for i, m in enumerate(rows[:tip + 1]):
-        place = at(m[B['hand_r']], grip)
-        pole = at(m[B['lowerarm_r']], elbow) - (at(m[4], k.J['upperarm_r']) + at(m[B['hand_r']], wrist)) / 2
-        firm = rig.swung(m, 'r', place, bar, aim(*points[min(i, let)]), pole)
-        if i > let:  # The empty hand eases over to how it lies.
-            firm = part_way(firm, m[B['hand_r']][:, :3], step(let, tip, i))
-        rig.now = i
-        rig.hand(m, 'r', place, firm, pole, [WEAPON] if i <= let else [])
-    start = rows[let, WEAPON].copy()
-    ends = [grip - bar * 14, grip + bar * 20]
-    first, last = ([at(m, e) for e in ends] for m in (start, lies))
-    for i in range(let + 1, len(rows)):
-        t, u = min((i - let) / (tip - let), 1), min((i - let) / (butt - let), 1)
-        a, b = (p + (q - p) * t for p, q in zip(first, last))
-        a[2] = first[0][2] + (last[0][2] - first[0][2]) * u
-        b[2] = first[1][2] + (last[1][2] - first[1][2]) * t ** 1.5
-        way = unit(b - a)
-        turn = part_way(start[:, :3], lies[:, :3], t)
-        turn = onto(turn @ bar, way) @ turn
-        rows[i, WEAPON] = about(turn, grip, a + way * 14)
-    return rows
 
 
 def peltast():
@@ -881,7 +854,7 @@ def peltast():
         strike[i, WEAPON] = np.c_[held[i, :, :3] * size, at(held[i], grips['r']) - held[i, :, :3] @ grips['r'] * size]
     k.clips['strike'] = strike
     k.marches(way, (-4.6, -.6, 5.2), (2, 17), (5, 4, -4.6))
-    k.clips['fall'] = clutched(k, k.falls(way), way)
+    k.clips['fall'] = k.falls(way, held=(21, 25), d=(4, 46))
     for c in k.clips:
         k.clips[c] = k.cloaked(k.clips[c], 21, np.array([.8, -3.4, 30 + LEGS]), np.array([.9, -4.2, 18 + LEGS]), c == 'march', down=c == 'fall')
     k.finish()

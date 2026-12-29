@@ -1,14 +1,17 @@
 ## 2026-12-29: A weapon let go in mid-fall floats beside the hand (Refs #3745)
 
-The 3D Peltast's javelin left his fist at row 9 of 40, while he still stood. Hand and javelin then sank side by side, up to 7.6 units apart,
-and it seemed to hang in the air beside his wrist.
+`falls` in `peoples.py` let every weapon go at row 9 of 40, while the man still stood. Hand and weapon then sank side by side. The Peltast's
+javelin was up to 7.6 units from its grip and seemed to hang in the air.
 
-- **Let go when the hand stops, not when he starts to fall.** While the arm still drops, a loose thing falls at the same pace and looks hung on a
-  thread. The arm strikes at row 23. Held until then, the javelin goes on down out of the hand: butt first, then the tip.
-- **Leave time before the sinking.** The board fades and lowers the fallen from 0.66 of the clip. The release has to be read before that, and nothing may
-  move after it: a tip that bounced there stood out of the grass alone for a frame, the rest of the javelin already below.
-- **Measure the grip, not the picture:** the distance between the grip's place on the hand and on the weapon, row by row, in the packed file.
-  It is zero through row 23 now. `shafts.py peltast` shows that the shaft crosses nothing on the way.
-- **The new javelin late in his throw is another fault.** It stays in his hand there, but grows from nothing over three rows (0.76 to 0.81).
-  Drawing it from the spare ones in his shield hand would cure it. It isn't changed here.
-- `falls` in `peoples.py` still lets go at row 9 for the Gaesatae, the Warak'aq and the Eagle Warrior. `clutched` is the Peltast's own.
+- **Hold on until the hand is nearly down, in the one pass that solves the arm.** `falls(held=(go, land), d=...)` moves the grip, the release and the
+  landing together. The Peltast lets go at row 21, with the hand still falling, and javelin and hand come to rest by row 25. Moving the release
+  alone fails: the hand had already eased off by then. A second pass over the finished arm wasn't needed.
+- **Everything has to lie still before 0.66 of the clip** (row 25.7 of 40), where the board starts to fade and sink the fallen. The first try moved
+  on to row 28 and its butt slid 1.8 units over the grass.
+- **Watch the wrist.** Held at the standing angle, the javelin bent it to 70 degrees, and the empty hand then turned 33 degrees in one row. With the
+  head tipped up to 46 degrees as he goes down (`d`), that is 40 and 22.
+- **Measure from skin to surface.** The distance between two grip points also grows when a shaft slides through the fist. The Eagle Warrior's was
+  4.4 units while his club still touched the hand. And follow every bone of the thing: the Warak'aq's sling hangs 15 units below the hand on
+  three more of them, and would go into the ground if he held on as long.
+- The Gaesatae's spear has the same fault and still lets go at row 9. A unit that doesn't pass `held` keeps its old fall to the byte.
+- **The new javelin late in his throw is another fault.** It stays in the hand there, but grows from nothing over three rows (0.76 to 0.81).
