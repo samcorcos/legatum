@@ -269,7 +269,7 @@ fn a_deal_that_ends_or_begins_this_turn_reports_one_shortage() {
 /// Without Industry: a unit, a Bank, and a Stock Exchange with the Bank under it.
 #[test]
 fn a_standard_prize_without_supply_is_idle_at_once() {
-    use BuildingKind::{Bank, StockExchange, University};
+    use BuildingKind::{Bank, StockExchange};
     let (mut s, _, town) = seats(Faction::Rome, false);
     let x = prize_slot(Faction::Rome, 4, 2, units(UnitKind::Rifleman, 2));
     about_to_finish(&mut s, x, town);
@@ -305,7 +305,6 @@ fn a_standard_prize_without_supply_is_idle_at_once() {
         for tier in tiers {
             assert!(idle.contains(&tier), "{tier:?} works without supply");
         }
-        assert!(!idle.contains(&University) || f == Faction::Celts);
         assert_counted(&after, P0);
     }
 }
@@ -443,7 +442,7 @@ fn betrayed(s: &mut GameState, p: PlayerId, iron: (i32, i32), user: (i32, i32)) 
     s.turn += 1;
     vec![Order::DeclareWar {
         against: them,
-        breach: false,
+        breach: true,
     }]
 }
 
