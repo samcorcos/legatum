@@ -231,7 +231,7 @@ it('renders a loading view with Back and error alert instead of a blank screen w
   expect(useGame.getState().screen).toBe('title');
 });
 
-it('a game with Mission trees shows each people’s tree in place of its goal; any other game keeps the goal', () => {
+it('shows each people’s mission tree, or its goal in a game started under the old scoring', () => {
   const rows = () => [...host.querySelectorAll('.join-rule b')].map((b) => b.textContent);
   expect(rows()).toContain('Goal:');
   expect(rows()).not.toContain('Missions:');

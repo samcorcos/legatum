@@ -19,7 +19,7 @@ export type PursueMission = Extract<Order, { type: 'PursueMission' }>;
 /** A mission's mark wherever a point or a city wears one. */
 export const MISSION_ICON = 'mark-mission';
 export const sameSlot = (a: Slot, b: Slot): boolean => a.chapter === b.chapter && a.route === b.route;
-/** The beta is on: missions score in place of Age cards and faction goals. */
+/** The game plays missions, as every new game does: they score in place of Age cards and faction goals. */
 export const missionsOn = (view: Pick<PlayerView, 'rule_experiments'> | null | undefined): boolean => !!view?.rule_experiments?.missions;
 
 /** What a people's great deed (its old faction goal) scores by itself: nothing in a missions game, where it is only a deed. */

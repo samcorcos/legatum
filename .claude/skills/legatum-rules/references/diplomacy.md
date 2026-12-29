@@ -98,7 +98,18 @@ The Diplomacy action and an attack that requires a declaration open the same ful
 
 **War**: declaring against a team at plain Peace is a **surprise war** — effective immediately,
 same turn, before ranged fire/movement; a unit can be ordered into enemy territory with the
-declaration in one submission (G20). **At Peace a unit cannot enter the other empire's territory**
+declaration in one submission (G20). Order validation (`rules::project_unit_orders_before_cities`,
+`rules::units::validate_unit_order`) projects each valid surprise declaration together with its
+immediate direct defensive joins (`DiplomacyState::declare_wars`, excluding delayed Alliance
+breaches and optional offensive calls) onto `ranged_state` (for ranged fire, pillage and air
+strikes) and onto a separate lazy war view (`OrderCheckViews::at_war` via
+`forecast::project_wars_on_view`, keeping `plain` isolated for auto-explore and leaving
+disband/upgrade/city `after_units` unprojected). Explicit paths (`MoveUnitPath`) check that
+projected war view — opening closed borders of both the surprise target and its direct defenders
+while refusing paths through a known visible unit or city of either the direct target or a
+defensive entrant where resolution does (Mongols excepted), and refusing explicit-path egress
+from newly opened wartime land into a peaceful third party's closed borders just as resolution
+does — while `MoveUnit` accepts either the plain view or the projected war view plus `declared`. **At Peace a unit cannot enter the other empire's territory**
 (except with Open Borders when deals are on, below, or across a Yam Relay Station holder's land via `goals::holds_open_road`, §8; Mongol Scout and civilian Peace passage was removed 2026-11-06); allies may, but not into a closed country (§8, Sakoku). Only an Alliance shares vision.
 The AI uses that same opening turn for ranged attacks and eligible melee attacks. Its combat
 forecast projects valid surprise declarations before planning the assault
@@ -174,7 +185,7 @@ You are told whether your own running deals arrive (user, 2026-12-28, #3695). Th
 
 Sam approved the first slice of "more ways to deal with other empires than war or peace" on 2026-11-25. Everything here
 needs `GameSetup::deals` (serde default false, omitted when false); off, each deal is refused with
-`diplomacy::DEALS_OFF` ("Deals are off in this game") and nothing else changes: simulations without `--deals` or missions, the hill climb, old saves,
+`diplomacy::DEALS_OFF` ("Deals are off in this game") and nothing else changes: simulations with `--proxy-start war` (every other simulation has deals on), the hill climb, old saves,
 tapes and fixtures serialize and resolve exactly as before. The app turns it on for new games. `DiplomacyView::deals`
 says whether it is on.
 
@@ -377,7 +388,7 @@ says whether it is on.
     `ceil(ask / trade_gpt_value(1))` GPT (when bounded by `1..=MAX_DEAL_GPT` and the buyer's public economy proxy
     covers it); and multi-unit surplus is spread across distinct buyers with at most one trade offer per buyer per
     3-turn window.
-  - The proxies (`proxy_playbook/` v6–v8, sim benchmarks where deals are off unless `--deals` or missions are set) still decline Open Borders, offers that ask
+  - The proxies (`proxy_playbook/` v6–v8, sim benchmarks; deals are on except with `--proxy-start war`) still decline Open Borders, offers that ask
     them for Gold, and resource leases.
   - **"What would it take?" quote** (`crates/ai/src/deals.rs::suggest_deal_gold`, `suggest_deal_gold_with_resources`, `suggest_deal_gold_with_food`,
     `crates/wasm/src/lib.rs::suggest_deal_gold`, `suggest_trade_gold`, `app/src/ui/dealQuotes.ts`): read-only valuation

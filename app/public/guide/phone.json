@@ -174,7 +174,7 @@
     },
     {
      "k": "p",
-     "t": "You cannot attack a rival you are at Peace with. Declaring War while at Peace is a surprise war. It takes effect at once, so an attack ordered with it resolves the same turn. Attacking an empire you are at Peace with asks first: Declare War, or Keep the Peace. Signing Peace after War starts a 10-turn truce between the two teams. Neither may declare War on the other or be pulled back into that war by an ally until the shown end turn has passed. Permanent teammates share vision and victory. To give Gold to a teammate, tap them under Your team in the Victory race. It arrives next turn, after this turn's purchases, and you can give at most the Gold you had at the start of the turn. A Gold Age card is also paid before gifts. Alliances with other teams do not combine victory scores."
+     "t": "You cannot attack a rival you are at Peace with. Declaring War while at Peace is a surprise war. It takes effect at once, so an attack ordered with it resolves the same turn. Attacking an empire you are at Peace with asks first: Declare War, or Keep the Peace. Signing Peace after War starts a 10-turn truce between the two teams. Neither may declare War on the other or be pulled back into that war by an ally until the shown end turn has passed. Permanent teammates share vision and victory. To give Gold to a teammate, tap them under Your team in the Victory race. It arrives next turn, after this turn's purchases, and you can give at most the Gold you had at the start of the turn. Alliances with other teams do not combine victory scores."
     },
     {
      "k": "p",
@@ -262,7 +262,7 @@
     },
     {
      "k": "p",
-     "t": "Some games saved earlier have barbarians off. In those, the Celtic goal Raise the Warbands still raises camps. Borders never disperse those camps, and Celtic players get no Gold for clearing them."
+     "t": "Some games saved earlier have barbarians off. In those, Raise the Warbands still raises camps. Borders never disperse those camps, and Celtic players get no Gold for clearing them."
     }
    ]
   },
@@ -276,7 +276,7 @@
     },
     {
      "k": "p",
-     "t": "From the planning turn after capture, open a city you hold but did not found, other than an original capital (original capitals cannot be razed), and tap Raze this city. While Raze is on, growth is paused and the city loses 1 population each turn after combat and ownership changes. You gain 10 Gold per population removed (0 for the Inca), and the city is destroyed at 0 population, which releases its tiles. Stop razing stops further losses without restoring lost population; recapturing the city clears Raze and cancels that turn’s loss and Gold payout. World wonders and faction goal buildings in the city are destroyed when it reaches 0 population, along with any VP they give. Anyone who can see the city sees its razing countdown. The Celts instead burn cities automatically on capture for a stronger sack, except original capitals and cities they founded."
+     "t": "From the planning turn after capture, open a city you hold but did not found, other than an original capital (original capitals cannot be razed), and tap Raze this city. While Raze is on, growth is paused and the city loses 1 population each turn after combat and ownership changes. You gain 10 Gold per population removed (0 for the Inca), and the city is destroyed at 0 population, which releases its tiles. Stop razing stops further losses without restoring lost population; recapturing the city clears Raze and cancels that turn’s loss and Gold payout. World wonders, an Imperial Diwan and a Yam Relay Station in the city are destroyed when it reaches 0 population, along with any VP they give. Anyone who can see the city sees its razing countdown. The Celts instead burn cities automatically on capture for a stronger sack, except original capitals and cities they founded."
     },
     {
      "k": "h",
@@ -336,7 +336,7 @@
     },
     {
      "k": "p",
-     "t": "Instead of building, a city can run a project. A Gold project turns 25% of the city’s Production into Gold each turn, a Science project turns 10% into Science, and a Food project turns 25% into Food. Germany’s Gold and Science projects pay more: 50% and 25%. A Gold, Science or Food project never finishes: it runs until you pick something else. Its output appears in the city yield breakdown and forecasts."
+     "t": "Instead of building, a city can run a project. A Gold project turns 25% of the city’s Production into Gold each turn, a Science project turns 10% into Science, and a Food project turns 25% into Food. Germany’s Gold and Science projects pay more: 50% and 25%. A Gold, Science or Food project never finishes: it runs until you pick something else. A project your city runs for a mission stops by itself. Its output appears in the city yield breakdown and forecasts."
     },
     {
      "k": "p",
@@ -348,7 +348,7 @@
     },
     {
      "k": "p",
-     "t": "Your manual queue goes first. Once it empties, the city chooses investments that can pay off in the time left. When no worthwhile investment remains, it runs a Gold project. You can turn Automate off at any time."
+     "t": "Your manual queue goes first, and so does a mission’s work. Once it empties, the city chooses investments that can pay off in the time left. When no worthwhile investment remains, it runs a Gold project. You can turn Automate off at any time."
     },
     {
      "k": "p",
@@ -1050,7 +1050,7 @@
     },
     {
      "k": "p",
-     "t": "A sack also raises a Celtic warband camp, with its guard and scout, on a free tile within 3 tiles of the ruins, in unowned land or Celtic territory. A tile in the territory of a Celtic city that has no camp yet comes first, so a sack can finish **Raise the Warbands** for that city. The camp counts toward the goal only if it stands in a Celtic city’s territory. If there is no such tile, there is no camp."
+     "t": "A sack also raises a Celtic warband camp, with its guard and scout, on a free tile within 3 tiles of the ruins, in unowned land or Celtic territory. A tile in the territory of a Celtic city that has no camp yet comes first, so a sack can finish **Raise the Warbands** for that city. The camp counts toward it only if it stands in a Celtic city’s territory. If there is no such tile, there is no camp."
     },
     {
      "k": "p",
@@ -1154,7 +1154,7 @@
     },
     {
      "k": "p",
-     "t": "**Bombardment.** Once a city is at 0 health with nobody inside, each ranged shot or air strike on it kills 1 population. The hit on its last population destroys the city. Nothing is captured or looted, and the hit earns no experience. A unit inside takes the hits first, so move one in to protect the people. An air strike that kills that unit with damage left over also kills 1 population, and so does every air strike after it that turn. Fighters and an Air Defence stop strikes. A shot waits until units have moved, so a unit that moves in first takes it, and your own unit walking in captures the city first. An air strike lands before anyone moves. A shot or air strike also destroys an empty barbarian camp, but pays no Gold: walk in to claim the reward."
+     "t": "**Bombardment.** Once a city is at 0 health with nobody inside, each ranged shot or air strike on it kills 1 population. The hit on its last population destroys the city. Nothing is captured or looted, and the hit earns no experience. A unit inside takes the hits first, so move one in to protect the people. An air strike that kills that unit with damage left over also kills 1 population, and so does every air strike after it that turn. Fighters and an Air Defence stop strikes. At a city already at 0 health with nobody inside, a shot waits until units have moved. An enemy moving in takes the hit. Your own unit walking in captures the city first. An air strike lands before anyone moves. A shot or air strike also destroys an empty barbarian camp, but pays no Gold: walk in to claim the reward."
     },
     {
      "k": "p",
@@ -1292,75 +1292,51 @@
     },
     {
      "k": "h",
-     "t": "World Ages · 1 VP or 2 VP per Age, kept for good"
+     "t": "Missions · 1 VP each"
     },
     {
      "k": "p",
-     "t": "**One card per Age.** The first empire to enter an era begins that era’s Age. If several enter it on the same turn, a random draw picks the first. From that turn every empire sees the Age’s one card, drawn at random. A kind comes again only in the last Age, and never right after itself."
+     "t": "Your people have two missions for each Age, from the Classical Age to the Future Age. The Missions page shows them once the Classical Age begins."
     },
     {
      "k": "p",
-     "t": "**A card is a price.** Pay it and you keep its VP for good. Nothing scores by accident: you choose whether to pay, and when. Every empire can pay the same card, once each."
+     "t": "**Opening.** An Age’s two missions open when the Age begins, if you have finished either mission of the Age before. You can still do the one you skipped. You can score both."
     },
     {
      "k": "p",
-     "t": "**Pay.** A new Age’s score check offers to pay its card. Later, tap **Age card** under your row in the Victory race. Payment happens when the turn ends. You can pay one Age card per turn."
+     "t": "**Beginning.** Choose a mission, then one of your cities that fits it. If you have no capital, your first capital counts as one while you hold it, or else your largest city. It is free and takes no unit. The city starts on it at once. You can work on two missions at a time, each in its own city."
     },
     {
      "k": "p",
-     "t": "**1 VP or 2 VP.** The cards of the Classical, Medieval, Renaissance, Industrial, Machine and World War Ages are worth 1 VP. The cards of the Modern and Future Ages are worth 2 VP and cost more."
+     "t": "**What the city does.** It builds what the mission asks for first, and its old build waits next in the queue. If you pick another build yourself, the city finishes that first and then goes back to the mission. A project you pick yourself runs until you change it, and the mission waits. Automate chooses nothing there while the mission has work for the city. Marching, fighting, treaties, Gold and the choice of a world wonder are up to you."
     },
     {
      "k": "p",
-     "t": "**Prices can rise.** A card never expires. Its price can rise with each new Age. Once you start paying, the price stays fixed."
+     "t": "**Deeds.** Buildings, roads and improvements the city already has count. Growth, turns, Gold saved and new units count from the turn the mission begins. New units are the ones that city trains or buys, wherever they go next. Growth, Gold and new units stay counted once you reach the number. Gold from gifts, deals and prizes never counts as saved. If you get any, the total you must reach goes up by the same amount. Gifts are Gold you send another empire, not Gold paid in a deal. If that empire’s team gives your team Gold, it is taken off what you have given."
     },
     {
      "k": "p",
-     "t": "**Rivals see it.** Every payment is public: the Score ledger lists the Ages each empire has scored. An empire that has just paid is weaker for a while."
+     "t": "**Moving and stopping.** You can move a mission to another city or stop it at any time. Its count starts over, but what you built stays."
     },
     {
      "k": "p",
-     "t": "There are seven kinds of card. Five are paid:"
-    },
-    {
-     "k": "li",
-     "t": "**Tribute.** Pay Gold: 320 in the Classical Age, then 450, 600, 760, 920, 1080, 1240, 1400 in each later Age. For 2 VP: 1900, 2100. The risk: an empty treasury buys no defenders. The Inca use no Gold, so they pay the same amount in Food: their cities give their surplus Food to it and don't grow until it is paid."
-    },
-    {
-     "k": "li",
-     "t": "**Treatise.** Spend Science equal to the cost of the Age’s two dearest technologies (three for 2 VP). Stored Science is taken at once. Then all your Science goes to the card. The risk: your research waits until it is paid."
-    },
-    {
-     "k": "li",
-     "t": "**Triumph.** Retire military units with 3 or more promotions, including aircraft: 1 unit in the Classical or Medieval Age, 2 units after that. For 2 VP: 4 units in the Modern or Future Age. You choose the units. The risk: your best units are gone for good."
-    },
-    {
-     "k": "li",
-     "t": "**Levy.** Give up all your supply of the Age’s strategic resource for 30 turns (every strategic resource for 2 VP). You need a deposit in your land and at least 2 units that use it (3 for 2 VP). The risk: units without supply fight 25% weaker."
-    },
-    {
-     "k": "li",
-     "t": "**Emigration.** Your largest cities each lose half their people: 1 city in the Classical or Medieval Age, 2 cities after that. For 2 VP: 4 cities in the Modern or Future Age. Only cities of 4 or more people count. The risk: those cities work fewer tiles."
+     "t": "**Scoring.** A mission scores when all its deeds are done, but never on the turn it begins. Missions from before the Industrial Age are kept for good. From the Industrial Age on, a mission scores only while you hold its city. If you lose the city, retake it or do the mission again in another. If the mission built a Royal Tomb, an Imperial Diwan or a Yam Relay Station, the city to hold is the one it stands in."
     },
     {
      "k": "p",
-     "t": "Two are not paid. They score by themselves when the turn ends:"
-    },
-    {
-     "k": "li",
-     "t": "**Breach.** Capture a city with Walls, or one whose Walls your team broke during this war (2 cities for 2 VP)."
-    },
-    {
-     "k": "li",
-     "t": "**Humble the mighty.** Capture a city from an empire ahead of you on VP (2 cities for 2 VP). If you tie for first, only other leaders count. If you lead outright, anyone in second place counts. Use VP at the start of the turn."
+     "t": "**Prizes.** Each mission also gives a prize: Gold, units or a building. You get it once. If you lose the city, you keep the Gold and units, but a building goes with the city. If the building already stands in the city, or there is no free tile for the units, you get their Production cost in Gold. The Inca get it in Food."
     },
     {
      "k": "p",
-     "t": "Breach and Humble the mighty count only captures made after the Age begins, and never a capital or wonder city. For Humble the mighty, at 6–6–5 VP, the two leaders can score against each other. Neither can score against the team on 5 VP."
+     "t": "**World wonders.** One of your missions asks for a world wonder. Build it in that mission’s city, from the city’s build list, where you also pick its tile. You can have one world wonder at a time. Other empires building one doesn’t stop you."
     },
     {
      "k": "p",
-     "t": "For Breach, breaking a city’s Walls keeps it eligible for your team during the same war. Capturing the city or signing Peace clears that remembered breach. Rebuilding Walls also clears the remembered breach, though standing Walls still count."
+     "t": "**Fine points.** Open Borders or an Alliance with 2 rival teams means all of them if fewer remain. An enemy counts as destroyed only if your own units or city fought it that turn. Barbarians count as enemy units. Retaking a city you founded does not count as a capture."
+    },
+    {
+     "k": "p",
+     "t": "Every empire sees which missions its rivals have begun and scored. Open a rival’s missions from its portrait on the Missions page."
     },
     {
      "k": "h",
@@ -1416,19 +1392,11 @@
     },
     {
      "k": "p",
-     "t": "The Library of Alexandria needs a Library in its city, and the Highland Park Ford Plant a Factory. For the Suez Canal, own two Banks and build it in one of them. Each can be completed only once in the world. Each empire may complete at most one, and can build or queue only one at a time. All give their builder 1 VP while held. World wonders must be built with Production (surplus Food for Egypt)."
+     "t": "The Library of Alexandria needs a Library in its city, and the Highland Park Ford Plant a Factory. For the Suez Canal, own two Banks and build it in one of them."
     },
     {
      "k": "p",
-     "t": "A world wonder stands on an owned land tile within three tiles of the city, but not on the city itself. Its row in the build list names the tile. Open it to choose another. The tile gives up its yield and improvement, stays with the city even when population falls, and changes hands with the city on capture. The canals are built on one land tile like any wonder; they do not carry units or open sea routes."
-    },
-    {
-     "k": "p",
-     "t": "If two cities finish the same wonder on the same turn, the one with more Production left over gets it; an exact tie is a random draw. When another empire finishes first, your city stops building it and asks what to build next. Half the Production put into it (Food for Egypt) comes back as Gold (nothing for the Inca)."
-    },
-    {
-     "k": "p",
-     "t": "Capturing a rival’s completed wonder denies their 1 VP without awarding VP to the captor. Recapturing your own wonder restores your 1 VP; a Celtic sack or a Raze destroys it. Once you finish a world wonder, you can never finish another, even if you lose it. If a city switches to another build, it keeps its wonder progress for that tile. Choose the same tile again to resume it, until someone finishes the wonder. Capturing a city clears its queue and all its kept Production."
+     "t": "You build a world wonder for the mission that asks for it, in that mission’s city. It is built with Production (surplus Food for Egypt), on an owned land tile within three tiles of the city. The tile gives up its yield and improvement. A world wonder scores no VP by itself: the mission does."
     },
     {
      "k": "h4",
@@ -1624,87 +1592,51 @@
     },
     {
      "k": "h",
-     "t": "Faction goals"
+     "t": "Great deeds"
     },
     {
      "k": "p",
-     "t": "Every faction has a goal worth 2 VP. Sparta’s, Athens’, the Aztecs’ and Russia’s goals are earned once and kept for good. India’s, the Mongols’, Rome’s and Egypt’s goals go to whoever holds a particular prize, even a rival. Byzantium scores while its Walls of Constantinople stand in its first capital. Other goals score only while their condition holds. Switzerland’s Reserve, for example, scores only while its treasury holds the target amount."
+     "t": "Most peoples have one mission that asks for a great deed: something only they can do. A great deed can be done only while that mission is under way, and it scores through the mission."
     },
     {
      "k": "p",
-     "t": "**Rome:** A full-health melee veteran (level 1 or higher) can found a city; the unit is consumed. Rome cannot train or buy Settlers. Captured Settlers still work. Roman units gain +50% combat strength against barbarians. Clearing a camp with a Roman combat unit (not a Scout) founds a city on a valid site instead of paying Gold. Barbarians spawn extra camps on Rome’s frontier and prefer raiding Roman cities. A Legionary replaces the Phalangite and starts its new city at population 2. A Castrum replaces Walls; upgrading a melee unit in its city restores 50 health, up to full health, once per order. Founding follows combat, so a wounded founder stays a unit."
+     "t": "**Colonia Victrix (Rome):** found a city with a level 2 melee veteran within 2 tiles of land a rival owns. A teammate’s land does not count. The site is judged from the borders on the turn the city is founded. Only one stands at a time. The Settle lens rings each site that counts in gold. If no site you know counts yet, explore within 2 tiles of a rival’s land."
     },
     {
      "k": "p",
-     "t": "**Russia:** Mass Conscription halves the Production and Gold cost of land military units (melee, ranged and mounted; Scouts and Aircraft are unaffected). Every land military unit requires city population 2 or more and consumes 1 population on training or purchase, and fights at −10% combat strength. Russia’s capital starts at population 2, so it can train a land military unit on turn 1; cities Russia founds later start at population 1. The Cossack replaces Cavalry and gains +20% combat strength when fighting in or next to Russian territory. The Zemstvo replaces the Mill and yields +4 Food and +1 Production. Scorched Earth (requires at least 20 tile improvements) destroys every tile improvement you own for +2 permanent VP."
+     "t": "**The Royal Tomb (Egypt):** 15 turns of work. Build it from its row over the turn button. While the work is on, your cities make no progress on builds, and a city grows only if it already has enough Food stored. A build that already has all the progress it needs still finishes. Gold and Science still come in, and you can still buy with Gold. A city short of Food still starves. You may pause at any time and carry on later. If the city with the tomb is razed or sacked, the tomb is gone and you may build another from the start."
     },
     {
      "k": "p",
-     "t": "**Colonia Victrix (Rome):** goes to whoever holds its city. Found a city with a level 3 melee veteran within 2 tiles of land a rival owns: it is your Colonia Victrix at once. A teammate’s land does not count. The site is judged from the borders on the turn the city is founded, so a site counts only once a rival’s border has grown that close. Only one stands at a time; while it stands, your veterans found ordinary cities."
+     "t": "**The Imperial Diwan (India):** build a Revenue Office in every city you own to unlock it."
     },
     {
      "k": "p",
-     "t": "Select a level 3 melee veteran; the Settle lens rings each site that founds it in gold, and on such a site its Found city button shows +2 VP. If no site you know counts yet, explore within 2 tiles of a rival’s land."
+     "t": "**Honour the Veterans (Sparta):** build an Agoge and retire 3 veterans of level 3 or higher there. When a veteran stands in a city with an Agoge, the row over the turn button offers “Retire a veteran”. Each one leaves your army for good."
     },
     {
      "k": "p",
-     "t": "Every empire sees where the Colonia Victrix stands, even through fog. Whoever holds its city scores 2 VP; capturing it takes the points, and retaking it brings them back. If it is razed or sacked, the points are gone and Rome may found another."
+     "t": "**Raise the Warbands (Celts):** raise a warband camp in the territory of each of your cities that has none, on the farthest free tile. Each camp costs 6 Gold a turn. After that, you wait 10 turns before you can raise them again. A warband camp is a barbarian camp with a guard and a scout: it raids your rivals and never you. Borders never disperse it, and its tile yields nothing. A rival that clears one takes the usual Gold reward."
     },
     {
      "k": "p",
-     "t": "**The Royal Tomb (Egypt):** goes to whoever holds its city. Build the Royal Tomb from its row over the turn button. While the work is on, your cities make no progress on builds. A build that already has all the progress it needs still finishes. A city grows only if it already has enough Food stored. Each city loses its Production and its Food beyond what its people eat; its breakdown shows it. Gold and Science still come in, and you can still buy with Gold. A city short of Food still starves."
+     "t": "**Ruhr Foundries (Germany):** have a Ruhr Foundry in every city you own, with at least 4 cities."
     },
     {
      "k": "p",
-     "t": "After 15 turns of work the tomb stands at your capital, or at your largest city if you have no capital, and your cities build and grow again. You may pause at any time: the count is kept, and resuming carries on from it. Once the tomb stands, every empire sees it on the World map."
+     "t": "**The Walls of Constantinople (Byzantium):** only your first capital can build them. They cost 600 Production, need Engineering and cannot be bought. They replace the city’s Walls and fire at enemies like Walls. Their Walls bar is bigger than ordinary Walls and grows with your era: 1500 in the Classical era, 3000 in the Industrial era and 5000 in the Future era. The bar grows when your era does, but the damage stays."
     },
     {
      "k": "p",
-     "t": "Whoever holds the tomb’s city scores 2 VP; capturing it takes the points, and retaking it brings them back. If the city is razed or sacked, the tomb is gone and Egypt may build another from the start."
+     "t": "The bar never mends while the city is under attack. Once 5 full turns pass with no hit on the city, it mends 10% of the full bar at the end of each turn. Breached Walls of Constantinople rise again the same way, starting at 10%. If the city is captured, they are destroyed."
     },
     {
      "k": "p",
-     "t": "A faction goal’s action is a row over the turn button when it can be taken: Athens can Share the Learning, the Celts can raise warbands, the Aztecs can kindle the New Fire, Egypt can build or resume the Royal Tomb, and Sparta can retire a veteran. Tap the row to see what it gains and costs, then confirm; it happens when the turn ends. To pause the Royal Tomb, choose it in the Menu. Share the Learning gives every rival outside Athens’ team 3 free technologies, chosen by the rival. A rival that captures an Athenian city also gains one free technology Athens knows that the captor lacks, once per city for each empire. Picks left after an era is finished carry into the next era. A free technology choice you receive stays on your list until you choose."
+     "t": "**The Yam Network (Mongols):** build the Yam Relay Station on an owned land tile within three tiles of its city. It replaces that tile’s yield and improvement, and costs 600 Production, or Gold. Finishing it lays roads between every city on the map and the station’s city, including enemy cities (see Roads). Whoever holds its tile opens their land at Peace to all empires’ units. Capturing the city takes the tile and the open road; a Celtic sack destroys the station. When the holder changes, units standing on land that has just closed must move out."
     },
     {
      "k": "p",
-     "t": "**The Imperial Diwan (India):** Indian cities may be founded three tiles apart and get +1 Food; each nearby Indian city adds 5% Food and Production. A Revenue Office replaces the Market and keeps +3 Gold; a city with an Office pays no city upkeep. Corruption cuts all yields by 10% per tile beyond radius four from the capital, capped at 100%, with a minimum of 3 Production."
-    },
-    {
-     "k": "p",
-     "t": "Build a Revenue Office in every city you own to unlock the Imperial Diwan. Whoever holds the city with the Diwan scores 2 VP; capturing it transfers the points."
-    },
-    {
-     "k": "p",
-     "t": "**The New Fire (Aztecs):** offer 30 population in one rite for 2 VP, kept for good. The biggest cities give population first, every city keeps at least 1, and borders shrink with population. Its page lists each city’s population loss before you order it."
-    },
-    {
-     "k": "p",
-     "t": "**Honour the Veterans (Sparta):** kept for good. Promote veterans to level 3 or higher, build an Agoge, and retire 3 of them there. When a veteran stands in a city with an Agoge, the row over the turn button offers \"Retire a veteran\". Each retired veteran leaves your army for good, and your progress is kept. The last one scores 2 VP. Rivals see only that the goal is done, and a retired army is a thinner one."
-    },
-    {
-     "k": "p",
-     "t": "**Raise the Warbands (Celts):** you lose the VP whenever a city has no camp. The Celts can raise a warband camp in each Celtic city’s territory that has none, on the farthest free tile. Each camp costs the Celts 6 Gold a turn. After that, the Celts wait 10 turns before they can raise the warbands again. A camp cleared during the wait stays gone until then. A warband camp is an ordinary barbarian camp with a guard and a scout: it raids your rivals and never the Celts. Borders never disperse it, and its tile yields nothing. The Celts score 2 VP while every city they own has a warband camp in its territory. They lose the VP the turn a camp is cleared, and a city founded afterwards has none until the Celts raise one. A rival that clears a camp takes the usual Gold reward; the Celts get none for clearing their own."
-    },
-    {
-     "k": "p",
-     "t": "**Ruhr Foundries (Germany):** Germany scores 2 VP while every city it owns has a Ruhr Foundry, with at least 4 cities. The Ruhr Foundry replaces the Forge at Iron Working and gives +6 Production when supplied with Iron. Germany loses the VP below 4 cities or if any city lacks a Foundry. It regains the VP when every city has one again."
-    },
-    {
-     "k": "p",
-     "t": "**The Walls of Constantinople (Byzantium):** Byzantium scores 2 VP while they stand in its first capital. Only that city can build them, not a later capital. They cost 600 Production, need Engineering and cannot be bought. They replace the city’s Walls and fire at enemies like Walls. Their Walls bar is bigger than ordinary Walls and grows with your era: 1500 in the Classical era, 3000 in the Industrial era and 5000 in the Future era. The bar grows when your era does, but the damage stays."
-    },
-    {
-     "k": "p",
-     "t": "The bar never mends while the city is under attack. Once 5 full turns pass with no hit on the city, it mends 10% of the full bar at the end of each turn. Breached Walls of Constantinople rise again the same way, starting at 10%. If the city is captured, they are destroyed: the captor gets no VP and no Walls, and Byzantium must build them again if it retakes the city."
-    },
-    {
-     "k": "p",
-     "t": "**The Yam Network (Mongols):** follows the Yam Relay Station’s tile. It stands on an owned land tile within three tiles of its city. Its row in the build list names the tile. Open it to choose another. The station replaces that tile’s yield and improvement. It costs 600 Production, or Gold. Each Mongol empire gets one and can rebuild it if destroyed. Finishing it lays roads between every city on the map and the station’s city, including enemy cities (see Roads). Whoever holds its tile scores 2 VP and opens their land at Peace to all empires’ units. Capturing the city takes the tile, points and open road; a Celtic sack destroys the station. When the holder changes, units standing on land that has just closed must move out."
-    },
-    {
-     "k": "p",
-     "t": "Your team score is the sum of its members’ faction goals, scored Age cards, held rival original capitals, and held world wonders. You lose points when you lose a held goal, capital or wonder."
+     "t": "Your team score is the sum of its members’ scored missions and held rival original capitals. You lose points when you lose the city of a held mission or a held capital."
     },
     {
      "k": "h",
@@ -1722,7 +1654,7 @@
    "blocks": [
     {
      "k": "p",
-     "t": "Every faction is playable, with a rule it bends and a weakness that pays for it. Every faction goal scores 2 VP."
+     "t": "Every faction is playable, with a rule it bends and a weakness that pays for it."
     },
     {
      "k": "p",
@@ -1778,7 +1710,7 @@
     },
     {
      "k": "p",
-     "t": "Goal: The Reserve: Keep 5,000 Gold in your treasury. You lose the 2 VP while it is below that, and regain it once it recovers (+2 VP while held)."
+     "t": "Missions: **Three valleys the whole world trusts**. Can three valleys hold the passes, grow rich on the traffic and end up keeping the peace?"
     },
     {
      "k": "h",
@@ -1806,7 +1738,7 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Revenue Office replaces the Market and keeps +3 Gold. Its city pays no city upkeep, but still counts toward the empire's city total. Build one in every owned city to unlock the Imperial Diwan; whoever holds its city scores 2 VP."
+     "t": "**Strength:** Revenue Office replaces the Market and keeps +3 Gold. Its city pays no city upkeep, but still counts toward the empire's city total."
     },
     {
      "k": "p",
@@ -1826,7 +1758,7 @@
     },
     {
      "k": "p",
-     "t": "Goal: The Imperial Diwan: Every city you own needs a Revenue Office before you can build the Imperial Diwan. Whoever holds its city scores 2 VP; capture transfers the points (+2 VP while you hold the Imperial Diwan)."
+     "t": "Missions: **One empire, many courts**. The farther the court, the less of it reaches the treasury. How far can one ruler be heard?"
     },
     {
      "k": "h",
@@ -1862,7 +1794,7 @@
     },
     {
      "k": "p",
-     "t": "Goal: The Walls of Constantinople: Build them in your first capital (600 Production, cannot be bought). You hold 2 VP while they stand. Their Walls bar grows with each era. After 5 turns without an attack they mend 10% of the bar each turn, and breached Walls rise again. If the city is captured they are destroyed: the captor gains nothing, and you must rebuild them if you retake it."
+     "t": "Missions: **The queen of cities**. Everything hangs on one city. How far beyond its walls will you dare to build?"
     },
     {
      "k": "h",
@@ -1902,7 +1834,7 @@
     },
     {
      "k": "p",
-     "t": "Goal: Ruhr Foundries: Have a Ruhr Foundry in every city you own, with at least 4 cities, to hold 2 VP (+2 VP while held)."
+     "t": "Missions: **Iron, trade and learning**. Can you feed the towns that supply your workshops and still give their inventors time to experiment?"
     },
     {
      "k": "h",
@@ -1942,7 +1874,7 @@
     },
     {
      "k": "p",
-     "t": "Goal: Raise the Warbands: Raise a warband camp in the territory of each Celtic city. You can do it again 10 turns later. Barbarians don't attack the Celts, so the camps raid your rivals only. Each camp costs 6 Gold a turn. You hold the VP while every city has one (+2 VP while held)."
+     "t": "Missions: **The edge of the map**. You sack the cities you take. What will you build that is worth staying for?"
     },
     {
      "k": "h",
@@ -1990,7 +1922,7 @@
     },
     {
      "k": "p",
-     "t": "Goal: The Yam Network: Build the Yam Relay Station on a chosen tile, one per empire. It replaces that tile's yield and improvement, and lays roads to every city on the map. Whoever holds its tile scores the VP, and every empire's units may cross that holder's land at Peace. Capture the city and both follow you. If the station is destroyed, it can be rebuilt (+2 VP while you hold the Yam Relay Station)."
+     "t": "Missions: **The roads of the khan**. Who will guard the roads when your riders have gone on ahead?"
     },
     {
      "k": "h",
@@ -2026,7 +1958,7 @@
     },
     {
      "k": "p",
-     "t": "Goal: Honour the Veterans: Promote 3 veterans to level 3 or higher, build an Agoge, and retire them there. Each one leaves your army for good (+2 VP once, kept for good)."
+     "t": "Missions: **The wall of men**. You have the best soldiers in Greece and never enough of them. What is worth losing one for?"
     },
     {
      "k": "h",
@@ -2074,7 +2006,7 @@
     },
     {
      "k": "p",
-     "t": "Goal: Share the Learning: Share your learning once: every living empire outside your team gains 3 free technologies of its choice, at once (+2 VP once, kept for good)."
+     "t": "Missions: **An education to Greece**. Every lesson you share makes a rival stronger. How much can Athens give away and still lead?"
     },
     {
      "k": "h",
@@ -2106,7 +2038,7 @@
     },
     {
      "k": "p",
-     "t": "Goal: The New Fire: Offer 30 population in one rite, biggest cities first; every city keeps 1. Cities and borders shrink (+2 VP once, kept for good)."
+     "t": "Missions: **Out of the lake**. Everything was won from the water or from a neighbour. What will you keep when both turn on you?"
     },
     {
      "k": "h",
@@ -2150,7 +2082,7 @@
     },
     {
      "k": "p",
-     "t": "Goal: The Royal Tomb: While you build it, none of your cities builds or grows. After 15 turns of work it stands at your capital. Whoever holds that city scores 2 VP."
+     "t": "Missions: **The gift of the river**. Every loaf can feed a family or raise a wall, never both. What will Egypt go hungry for?"
     },
     {
      "k": "h",
@@ -2202,7 +2134,7 @@
     },
     {
      "k": "p",
-     "t": "Goal: Colonia Victrix: Found a city with a level 3 melee veteran within 2 tiles of a rival's land. Whoever holds that city scores 2 VP."
+     "t": "Missions: **A city of soldiers**. How many of your best soldiers can you spare to build the next Rome?"
     },
     {
      "k": "h",
@@ -2254,7 +2186,7 @@
     },
     {
      "k": "p",
-     "t": "Goal: Scorched Earth: Destroy every tile improvement your empire owns (requires at least 20 standing improvements) to score 2 permanent VP (+2 VP once, kept for good)."
+     "t": "Missions: **The gathering of the lands**. Every unit you raise is a family that will not till the frontier. Who will live there?"
     },
     {
      "k": "h",
@@ -2302,7 +2234,7 @@
     },
     {
      "k": "p",
-     "t": "Goal: The Imperial Granaries: Make at least 100 surplus Food a turn across your cities, after feeding your people and army (+2 VP while held)."
+     "t": "Missions: **Four parts, one road**. An army eats every day it stands. How much land can you hold with storehouses and no coin?"
     }
    ]
   },

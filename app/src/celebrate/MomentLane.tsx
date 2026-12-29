@@ -239,7 +239,7 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
         // Return takes the primary and Esc puts it off; neither reaches End Turn or the map, and neither drops the cards queued behind.
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dismiss(); }
         else if (e.key === 'Enter' && plain && !typing && !(target?.closest('button, a[href], summary') && !target.closest(IN_LANE))) {
-          e.preventDefault(); e.stopPropagation(); dismiss(); if (card) activateUnlock(card); else if (eraUp) activateEraUp(eraUp); else if (active.chapter) momentPrimary(active).act(); else if (active.meeting) showMeetingPlace(active.meeting); else if (active.naming) showNamedUnit(active.naming); else if (active.wonder || active.naturalWonder) momentPrimary(active).act();
+          e.preventDefault(); e.stopPropagation(); dismiss(); if (card) activateUnlock(card); else if (eraUp) activateEraUp(eraUp); else if (active.chapter) momentPrimary(active).act(); else if (active.meeting) showMeetingPlace(active.meeting); else if (active.naming) showNamedUnit(active.naming); else if (active.wonder || active.naturalWonder || active.eliminated) momentPrimary(active).act();
         } else if ((e.key === 't' || e.key === 'T') && plain && !typing && (card?.chooseNext || eraUp?.primary === 'research')) dismiss(); // the game opens the tech panel
       };
       window.addEventListener('keydown', held, true);
@@ -346,7 +346,7 @@ export function momentPresentation(card: Moment | null, plate: boolean, deferred
   if (card.naming) return { kind: 'naming', card };
   if (card.raid) return { kind: 'raid', card };
   if (card.meeting) return { kind: 'meeting', card };
-  if (card.wonder || card.naturalWonder) return { kind: 'wonder', card };
+  if (card.wonder || card.naturalWonder || card.eliminated) return { kind: 'wonder', card };
   if (card.vp) return { kind: 'vp', card };
   return { kind: 'card', card };
 }
@@ -384,7 +384,7 @@ export function MomentLane({ phone }: { phone?: PhoneMoments }) {
     if (ribbon) observer.observe(ribbon);
     return () => { observer.disconnect(); game.style.removeProperty('--moment-lane-height'); game.style.removeProperty('--moment-lane-drop'); };
   }, [card, collapsed]);
-  const renderCard = (c: Moment) => <MomentCardFilm key={c.id} card={c} dismiss={dismiss}><article key={c.id} className={`moment-card ${c.tier} ${c.partner ? 'partner' : ''} ${c.loss ? 'loss' : ''} ${c.keepDetails ? 'keep-details' : ''} ${c.wonder || c.naturalWonder ? 'moment-world-wonder' : ''}`} role={c.wonder || c.naturalWonder ? 'dialog' : undefined} aria-modal={c.wonder || c.naturalWonder ? true : undefined} data-tier={c.tier} data-game-overlay={c.wonder || c.naturalWonder ? 'wonder' : undefined} aria-label={c.title} onClick={(e) => { if (!c.wonder && !c.naturalWonder && !(e.target as Element).closest('button, a, summary')) dismiss(); }}>
+  const renderCard = (c: Moment) => <MomentCardFilm key={c.id} card={c} dismiss={dismiss}><article key={c.id} className={`moment-card ${c.tier} ${c.partner ? 'partner' : ''} ${c.loss ? 'loss' : ''} ${c.keepDetails ? 'keep-details' : ''} ${c.wonder || c.naturalWonder || c.eliminated ? 'moment-world-wonder' : ''}`} role={c.wonder || c.naturalWonder || c.eliminated ? 'dialog' : undefined} aria-modal={c.wonder || c.naturalWonder || c.eliminated ? true : undefined} data-tier={c.tier} data-game-overlay={c.wonder || c.naturalWonder || c.eliminated ? 'wonder' : undefined} aria-label={c.title} onClick={(e) => { if (!c.wonder && !c.naturalWonder && !c.eliminated && !(e.target as Element).closest('button, a, summary')) dismiss(); }}>
         <button className="moment-dismiss" aria-label="Dismiss celebration" onClick={dismiss}><Icon name="ui-cross" size={14} /></button>
         {(c.kicker ?? (c.partner ? 'From your ally' : null)) && <div className="moment-kicker">{c.kicker ?? 'From your ally'}</div>}
         <div className="moment-body">
@@ -450,6 +450,6 @@ function MomentCardFilm({ card, dismiss, children }: { card: Moment; dismiss: ()
     if (!card.noReward || e.target !== e.currentTarget || e.currentTarget.closest('[data-settling="true"]')) return;
     e.stopPropagation(); dismiss();
   };
-  if (card.wonder || card.naturalWonder) return <MomentFilm moment={card}><div className="world-wonder-backdrop" data-game-overlay="wonder" onClick={outside}>{children}</div></MomentFilm>;
+  if (card.wonder || card.naturalWonder || card.eliminated) return <MomentFilm moment={card} dismiss={dismiss}><div className="world-wonder-backdrop" data-game-overlay="wonder" onClick={outside}>{children}</div></MomentFilm>;
   return children;
 }

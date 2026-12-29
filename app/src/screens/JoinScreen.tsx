@@ -30,7 +30,8 @@ export function JoinScreen() {
     const t = setInterval(() => refresh(), 2500);
     return () => clearInterval(t);
   }, [refresh]);
-  const missions = !!net?.status.missions;
+  // A game under way under the old scoring keeps its goals; every new game plays missions.
+  const missions = !net?.status.has_game || !!net.status.missions;
   // Draws again once the engine's words are in.
   useMissionTree(missions ? net?.status.seats[0]?.faction : undefined);
   const phase: JoinUiPhase = net ? { kind: 'ready' } : { kind: 'loading' };

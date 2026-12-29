@@ -1,19 +1,22 @@
 #!/usr/bin/env bash
 # Faction-rule ablation census: for one faction, a paired census of "control" against each of the
-# faction's rules switched off (legatum-sim --rule-off), same seeds, then a report.
+# faction's rules switched off (legatum-sim --rule-off), using six-player random full-roster Hard
+# games (`--players 6 --random-all-factions --difficulty hard`, no forced or excluded civilizations)
+# with the same seeds and seat assignments in every arm, then a report.
 #
 #   tools/sim/ablate.sh <faction> [--games 4096] [--seed 9311003] [--rules a,b] [--threads N]
 #                       [--no-build] [--control-dir RUN] [--out-runs DIR] [--dry-run] [--date YYYY-MM-DD]
 #
-# <faction>     germany, switzerland, india, byzantium, celts, mongols, sparta, athens or aztecs. The rules
-#               are the faction's rows in the `faction_rules!` table of crates/core/src/experiments.rs
-#               (`python3 -I tools/sim/ablate_report.py rules <faction>` lists them).
+# <faction>     any faction in the `faction_rules!` table of crates/core/src/experiments.rs
+#               (`python3 -I tools/sim/ablate_report.py rules <faction>` lists its rules).
 # --rules       only these rules (snake_case names, comma-separated); default every rule of the faction.
-# --threads     threads passed to legatum-sim (default 4; for large multi-thousand-game sweeps, run paired
-#               batches on GitHub Actions via `.github/workflows/ai-bench.yml` and pass them to ablate_report.py).
+# --threads     threads passed to legatum-sim (default 4).
 # --no-build    use the binary already in ${CARGO_TARGET_DIR:-target}/release/legatum-sim.
-# --control-dir reuse a control run of the SAME binary and seeds (a run dir containing slice-*/out/*.json(.gz)).
-# --out-runs    directory for per-arm sim outputs (default a temporary directory removed on exit).
+# --control-dir reuse a compatible control run (`--players 6 --random-all-factions --difficulty hard`,
+#               clean checkout provenance matching current full HEAD, same seeds and games; validated
+#               before any arm runs; `meta.source` records run-time git status, not binary identity).
+# --out-runs    directory for per-arm sim outputs (default a temporary directory removed on exit;
+#               must be outside the repository or gitignored so outputs do not dirty checkout status).
 # --dry-run     build nothing and run no games: print each arm's legatum-sim command and stop.
 #
 # Report: docs/sim-results/faction-ablation/<faction>-<date>/README.md (tools/sim/ablate_report.py).
@@ -39,6 +42,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$faction" ] || { echo "usage: tools/sim/ablate.sh <faction> [options] (see --help)" >&2; exit 2; }
+case "$games" in ''|*[!0-9]*|0) echo "ablate: --games must be a positive integer" >&2; exit 2;; esac
+case "$seed" in ''|*[!0-9]*) echo "ablate: --seed must be a non-negative integer" >&2; exit 2;; esac
 faction="$(printf '%s' "$faction" | tr 'A-Z' 'a-z')"
 
 table="$(python3 -I tools/sim/ablate_report.py rules "$faction")"   # exits with the valid factions on a typo
@@ -55,9 +60,34 @@ if [ -n "$rules" ]; then
   done
 fi
 [ -n "$names" ] || { echo "ablate: no rules selected" >&2; exit 2; }
+
+if [ -n "$out_runs" ]; then
+  python3 -I - "$root" "$out_runs" <<'PY'
+import os, subprocess, sys
+root = os.path.realpath(sys.argv[1])
+target = os.path.realpath(os.path.join(root, sys.argv[2]))
+if os.path.commonpath([root, target]) == root:
+    rel = os.path.relpath(target, root)
+    probe = "slice-0/out/probe.json" if rel == "." else os.path.join(rel, "slice-0", "out", "probe.json")
+    if subprocess.run(["git", "check-ignore", "-q", "--no-index", probe], cwd=root).returncode != 0:
+        sys.exit(
+            f"ablate: --out-runs ({sys.argv[2]}) is inside the repo and not gitignored; "
+            "arm outputs would dirty git status between runs. Use an external or gitignored path."
+        )
+PY
+fi
+
+full_commit="$(git rev-parse HEAD)"
+if [ -n "$control_dir" ]; then
+  python3 -I tools/sim/ablate_report.py validate --control "$control_dir" \
+    --commit "$full_commit" --seed "$seed" --games "$games"
+fi
+if [ "$dry" = 0 ] && [ -n "$(git status --porcelain --untracked-files=normal)" ]; then
+  echo "ablate: checkout is dirty; commit or clean untracked files before running ablations" >&2
+  exit 1
+fi
 echo "ablate: $faction: control + $(echo $names | wc -w | tr -d ' ') rules:$names"
 
-commit="$(git rev-parse --short=9 HEAD)"; git diff --quiet HEAD -- 2>/dev/null || commit="$commit-dirty"
 target_dir="${CARGO_TARGET_DIR:-target}"
 sim_bin="$target_dir/release/legatum-sim"
 if [ "$build" = 1 ] && [ "$dry" = 0 ]; then
@@ -69,7 +99,9 @@ fi
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 runs_root="${out_runs:-$tmp/runs}"
-mkdir -p "$runs_root"
+if [ "$dry" = 0 ]; then
+  mkdir -p "$runs_root"
+fi
 
 # run_arm <arm> [sim args...]: write arm results under $runs_root/<arm>/slice-0/out/.
 run_arm() {
@@ -77,12 +109,13 @@ run_arm() {
   local label="ablate-$faction-$arm"
   local arm_dir="$runs_root/$arm"
   local slice_out="$arm_dir/slice-0/out"
-  local cmd=("$sim_bin" --players 8 --difficulty hard --games "$games" --seed "$seed"
+  local cmd=("$sim_bin" --players 6 --random-all-factions --difficulty hard --games "$games" --seed "$seed"
     --threads "$threads" --label "$label" --out-dir "$slice_out" "$@")
   if [ "$dry" = 1 ]; then
     printf 'dry-run %s: %s\n' "$arm" "${cmd[*]}"
     return 0
   fi
+  [ ! -e "$slice_out" ] || { echo "ablate: $slice_out already exists; choose a fresh --out-runs directory" >&2; return 1; }
   mkdir -p "$slice_out"
   "${cmd[@]}" > "$tmp/$arm.log" 2>&1 || {
     echo "ablate: $arm FAILED; see $tmp/$arm.log" >&2
@@ -103,6 +136,6 @@ mkdir -p "$out"
 args=()
 for n in $names; do args+=(--arm "$n=$(cat "$tmp/$n.dir")"); done
 python3 -I tools/sim/ablate_report.py report --faction "$faction" --control "$control_dir" "${args[@]}" \
-  --out "$out/README.md" --commit "$commit" --seed "$seed" --games "$games" --date "$date"
-python3 tools/sim/freshness.py stamp --commit "$commit" "$out/README.md"
+  --out "$out/README.md" --commit "$full_commit" --seed "$seed" --games "$games" --date "$date"
+python3 tools/sim/freshness.py stamp --commit "$full_commit" "$out/README.md"
 echo "ablate: wrote $out/README.md"

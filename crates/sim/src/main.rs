@@ -99,8 +99,8 @@ struct Cli {
     /// blueprint, opt-in city manual override, and Annex/Occupy/Raze conquest disposition.
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     provinces: bool,
-    /// Enable diplomatic deals (`GameSetup::deals`, rules 61): Gold in treaty offers, Gold gifts,
-    /// Open Borders, and resource/food/GPT trade deals (matches the live app default).
+    /// Diplomatic deals (`GameSetup::deals`) are on by default, as in the app. This flag is kept for
+    /// older commands and conflicts with `--proxy-start war`.
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     deals: bool,
     /// Optional design levers, saved in setups and tapes.
@@ -686,7 +686,11 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
     {
         return Err("assigned diversity checks require --strategies or --strategy-matchups".into());
     }
-    let mut rule_experiments = legatum_core::experiments::RuleExperiments::default();
+    // Every game plays mission trees, as the lobby sets up.
+    let mut rule_experiments = legatum_core::experiments::RuleExperiments {
+        missions: true,
+        ..Default::default()
+    };
     for flag in &cli.rules_experiment {
         rule_experiments.apply(flag)?;
     }
@@ -702,11 +706,11 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
     if cli.provinces {
         rule_experiments.provinces = true;
     }
-    if (cli.deals || rule_experiments.missions)
-        && cli.proxy_start == Some(proxy_benchmark::ProxyStart::War)
-    {
+    // The legacy all-war start has no diplomacy, so its missions run without deals.
+    let deals = cli.proxy_start != Some(proxy_benchmark::ProxyStart::War);
+    if cli.deals && !deals {
         return Err(
-            "diplomatic deals (--deals or --rules-experiment missions) conflict with --proxy-start war (legacy all-war disables diplomacy)"
+            "diplomatic deals (--deals) conflict with --proxy-start war (legacy all-war disables diplomacy)"
                 .into(),
         );
     }
@@ -724,7 +728,7 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
     let opts = RunOpts {
         lobby,
         barbarians: cli.barbarians.unwrap_or(cli.proxy.is_none()),
-        deals: cli.deals,
+        deals,
         safety_cap: cli.safety_cap,
         turn_limit: cli
             .turn_limit
@@ -790,11 +794,7 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
         } else {
             cli.brain.name()
         },
-        if opts.deals || opts.rule_experiments.missions {
-            ", deals"
-        } else {
-            ""
-        },
+        if opts.deals { ", deals" } else { "" },
         if cli.determinism { ", determinism" } else { "" }
     );
 
@@ -1847,9 +1847,6 @@ mod tests {
 
     #[test]
     fn cli_deals_flag_parses_validates_and_records_metadata() {
-        let default = Cli::try_parse_from(["legatum-sim"]).unwrap();
-        assert!(!default.deals);
-
         let enabled = Cli::try_parse_from(["legatum-sim", "--deals"]).unwrap();
         assert!(enabled.deals);
 
@@ -1879,7 +1876,10 @@ mod tests {
                 .contains("--proxy-start war")
         );
 
-        let missions_proxy_war = Cli::try_parse_from([
+        // Every game plays missions with deals on, except the all-war start, which has no diplomacy.
+        let war_dir = std::env::temp_dir().join(format!("legatum-sim-war-{}", std::process::id()));
+        fs::create_dir_all(&war_dir).unwrap();
+        let plain_proxy_war = Cli::try_parse_from([
             "legatum-sim",
             "--players",
             "8",
@@ -1887,20 +1887,16 @@ mod tests {
             "0",
             "--proxy-start",
             "war",
-            "--rules-experiment",
-            "missions",
             "--games",
             "1",
             "--safety-cap",
             "2",
+            "--out-dir",
+            war_dir.to_str().unwrap(),
         ])
         .unwrap();
-        assert!(!missions_proxy_war.deals);
-        assert!(
-            run(&missions_proxy_war, 1)
-                .unwrap_err()
-                .contains("--proxy-start war")
-        );
+        assert_eq!(run(&plain_proxy_war, 1).unwrap(), ExitCode::SUCCESS);
+        let _ = fs::remove_dir_all(&war_dir);
 
         for incompatible in [
             ["--replay", "game.tape"],
@@ -1996,16 +1992,14 @@ mod tests {
         assert!(md_text.contains("Diplomatic deals (`GameSetup::deals`): on."));
         let _ = fs::remove_dir_all(&dir);
 
-        // Missions-only run (without --deals) must keep deals enabled in both setup and RunMeta
-        // without attributing it to an explicit `--deals` CLI flag.
-        let missions_dir =
-            std::env::temp_dir().join(format!("legatum-sim-missions-deals-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&missions_dir);
-        fs::create_dir_all(&missions_dir).unwrap();
-        let cli_missions = Cli::try_parse_from([
+        // A run with no flags plays missions with deals on, in both setup and RunMeta, without
+        // attributing it to an explicit `--deals` CLI flag.
+        let plain_dir =
+            std::env::temp_dir().join(format!("legatum-sim-plain-deals-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&plain_dir);
+        fs::create_dir_all(&plain_dir).unwrap();
+        let cli_plain = Cli::try_parse_from([
             "legatum-sim",
-            "--rules-experiment",
-            "missions",
             "--players",
             "2",
             "--map-size",
@@ -2017,30 +2011,34 @@ mod tests {
             "--safety-cap",
             "2",
             "--label",
-            "missions-deals",
+            "plain-deals",
             "--out-dir",
-            missions_dir.to_str().unwrap(),
+            plain_dir.to_str().unwrap(),
         ])
         .unwrap();
-        assert!(!cli_missions.deals);
-        assert_eq!(run(&cli_missions, 1).unwrap(), ExitCode::SUCCESS);
-        let m_json_entry = fs::read_dir(&missions_dir)
+        assert!(!cli_plain.deals);
+        assert_eq!(run(&cli_plain, 1).unwrap(), ExitCode::SUCCESS);
+        let m_json_entry = fs::read_dir(&plain_dir)
             .unwrap()
             .filter_map(Result::ok)
             .find(|e| e.path().extension().is_some_and(|ext| ext == "json"))
-            .expect("missions json report written");
-        let m_md_entry = fs::read_dir(&missions_dir)
+            .expect("json report written");
+        let m_md_entry = fs::read_dir(&plain_dir)
             .unwrap()
             .filter_map(Result::ok)
             .find(|e| e.path().extension().is_some_and(|ext| ext == "md"))
-            .expect("missions md report written");
+            .expect("md report written");
         let m_report: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(m_json_entry.path()).unwrap()).unwrap();
         assert_eq!(m_report["meta"]["deals"], json!(true));
         assert_eq!(m_report["meta"]["first_setup"]["deals"], json!(true));
+        assert_eq!(
+            m_report["meta"]["first_setup"]["rule_experiments"]["missions"],
+            json!(true)
+        );
         let m_md_text = fs::read_to_string(m_md_entry.path()).unwrap();
         assert!(m_md_text.contains("Diplomatic deals (`GameSetup::deals`): on."));
         assert!(!m_md_text.contains("--deals"));
-        let _ = fs::remove_dir_all(&missions_dir);
+        let _ = fs::remove_dir_all(&plain_dir);
     }
 }

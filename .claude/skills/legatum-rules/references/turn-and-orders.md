@@ -33,7 +33,7 @@ city orders (spending free picks first), and `PlayerView.actions` (`ActionsView`
 
 **City pins (no rules change).** A player can pin tiles for future cities (N, `app/src/mapPins.ts`). A pin is a private note kept in that browser for each game and player: never an order, never in the game state, a save or a tape, and never sent to teammates, rivals or the AI.
 
-**Missions (`Order::PursueMission{chapter, route, city}`, rules 177, Beta switch).** Begins, moves or (no city) stops a mission; free, applied with the city orders in phase 1. Details: `missions.md`.
+**Missions (`Order::PursueMission{chapter, route, city}`, rules 177).** Begins, moves or (no city) stops a mission; free, applied with the city orders in phase 1. Details: `missions.md`.
 
 **Co-op Gold gifts (rules 50, Sam 2026-11-22; `Order::GiveGold{to,amount}`, `rules/gifts.rs`).** An empire gives Gold to a
 living teammate (same team, not itself, not Barbarians). Validation (`validate_gifts`): each gift at least 1, all of a

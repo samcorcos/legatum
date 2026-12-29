@@ -715,7 +715,7 @@ describe('upgrade and buy tips follow the Hard plan', () => {
       steps: [{ target: { kind: 'tile', hex: city.pos } }, { instruction: `Click Buy beside ${name}.`, target: { kind: 'control', name: 'buyItem', value: itemKey(option.item) } }] });
     const rich = { ...v, economy: { ...v.economy, gold: 1250 } };
     expect(strategyTip(rich, {}, false, null, [], null, {}, [], [])?.why).toMatch(/^You have 1,250 Gold\. /);
-    expect(strategyTip(v, {}, false, null, [], null, {}, [], [])).toMatchObject({ id: 'tip:gold', steps: [{}, { instruction: 'Buy what it needs most.' }] });
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], [])).toMatchObject({ id: 'tip:gold', steps: [{}, { instruction: 'Buy what the city needs most.' }] });
     // A purchase already ordered this turn: nothing to nag about.
     expect(strategyTip(v, {}, false, null, plan, null, {}, [], plan)?.id).not.toBe('tip:gold');
   });

@@ -136,7 +136,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(sheet.locator('.sl-row.k-goal td:not(.mine) .sl-token, .sl-row.k-heldGoal td:not(.mine) .sl-token').first()).toBeVisible();
     await page.mouse.move(5, size.height - 5);
     await shot(page, size, '79e-vp-token-card-rival-8-empires');
-    // Your own goal's meter comes from the core: your goal's line carries it.
+    // Your goal's line carries its meter.
     const own = await ledgerGoal(page, { mine: true });
     await expect(own.locator('.vh-meter')).toHaveCount(1);
     await shot(page, size, '79f-vp-token-card-own-goal-8-empires');
@@ -189,6 +189,9 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const stage = (held: boolean) => page.evaluate((held) => {
       const store = (window as unknown as GameWindow).legatum, st = store.getState();
       const v = structuredClone(st.views![st.seat]);
+      // Goals of their own belong to games started before missions were the standard.
+      delete v.missions;
+      v.rule_experiments = { ...v.rule_experiments, missions: undefined };
       v.players = v.players.map((p) => (p.id === v.me ? { ...p, faction: 'Switzerland' as const, faction_goal_done: held, vp_sources: held ? [[{ kind: 'FactionGoal' as const, of: v.me }, 2] as [{ kind: 'FactionGoal'; of: number }, number]] : [] } : p));
       // The HUD shows the same Gold and the same 2 VP as the card.
       v.economy = { ...v.economy, gold: held ? 5040 : 4760 };
