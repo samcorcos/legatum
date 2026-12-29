@@ -3549,7 +3549,9 @@ fn resolve_boundary_pass(
     if !replaced_leases.is_empty() {
         // After all deals in this pass have settled, any ordinary spare still remaining on a
         // supplier funds its renewals in settlement order by restoring replaced expiring leases
-        // (longest turns_left first), never exceeding live exportable_spare.
+        // in place into their original `resource_deals` slots (longest turns_left first, ties by
+        // earliest slot), preserving cross-buyer delivery seniority and never exceeding live
+        // `exportable_spare`. Compact remaining zero-amount slots once after restoration.
         let fund = funding.as_mut().unwrap_or(after);
         fund.diplomacy = Some(std::mem::replace(
             &mut d,
@@ -3560,7 +3562,7 @@ fn resolve_boundary_pass(
             if spare <= 0 {
                 continue;
             }
-            for (turns_left, taken) in entry.replaced.into_iter().rev() {
+            for (turns_left, idx, taken) in entry.replaced.into_iter().rev() {
                 if spare <= 0 {
                     break;
                 }
@@ -3575,39 +3577,12 @@ fn resolve_boundary_pass(
                 if restore <= 0 {
                     continue;
                 }
-                let deals = &mut fund.diplomacy.as_mut().expect("diplomacy").resource_deals;
-                if let Some(existing) = deals.iter_mut().find(|deal| {
-                    deal.from == entry.from
-                        && deal.to == entry.to
-                        && deal.resource == entry.resource
-                        && deal.turns_left == turns_left
-                }) {
-                    existing.amount += restore;
-                } else {
-                    let pos = deals
-                        .iter()
-                        .position(|deal| {
-                            deal.from == entry.from
-                                && deal.to == entry.to
-                                && deal.resource == entry.resource
-                                && deal.turns_left == RESOURCE_DEAL_TURNS
-                        })
-                        .unwrap_or(deals.len());
-                    deals.insert(
-                        pos,
-                        ActiveResourceDeal {
-                            from: entry.from,
-                            to: entry.to,
-                            resource: entry.resource,
-                            amount: restore,
-                            turns_left,
-                        },
-                    );
-                }
+                fund.diplomacy.as_mut().expect("diplomacy").resource_deals[idx].amount += restore;
                 spare -= restore;
             }
         }
         d = fund.diplomacy.take().expect("diplomacy");
+        d.resource_deals.retain(|deal| deal.amount > 0);
     }
     end_warring_alliances(&mut d, after, effective_turn, events);
     close_lapsed_borders(&mut d, after, effective_turn, events);
@@ -3829,17 +3804,21 @@ fn add_deal_gpt(d: &mut DiplomacyState, deal: Option<(PlayerId, PlayerId, i32)>)
     });
 }
 
-/// Expiring leases replaced during boundary settlement, recorded shortest-`turns_left`-first so
-/// any ordinary spare remaining after all same-pass deals settle can restore them longest-first.
+/// Expiring leases replaced during boundary settlement, recorded shortest-`turns_left`-first
+/// (ties by latest slot index) with their stable `resource_deals` row indices so any ordinary
+/// spare remaining after all same-pass deals settle restores them in place (longest-`turns_left`
+/// first, ties by earliest slot) without disturbing cross-buyer delivery seniority.
 struct ReplacedExpiringLease {
     from: PlayerId,
     to: PlayerId,
     resource: crate::resources::Resource,
-    replaced: Vec<(u32, i32)>,
+    replaced: Vec<(u32, usize, i32)>,
 }
 
 /// Consume up to `max_take` units from expiring `(from, to, resource)` leases (shortest
-/// `turns_left` first) and return the `(turns_left, taken)` slices consumed.
+/// `turns_left` first, ties by latest slot index) and return the `(turns_left, row_idx, taken)`
+/// slices consumed. Zero-amount rows stay in place until end-of-pass compaction so row indices
+/// remain stable for in-place restoration.
 fn consume_expiring_leases(
     d: &mut DiplomacyState,
     from: PlayerId,
@@ -3847,11 +3826,11 @@ fn consume_expiring_leases(
     resource: crate::resources::Resource,
     boundary_window: u32,
     max_take: i32,
-) -> Vec<(u32, i32)> {
+) -> Vec<(u32, usize, i32)> {
     if max_take <= 0 {
         return Vec::new();
     }
-    let mut expiring: Vec<(u32, usize)> = d
+    let mut expiring: Vec<(u32, std::cmp::Reverse<usize>, usize)> = d
         .resource_deals
         .iter()
         .enumerate()
@@ -3859,25 +3838,23 @@ fn consume_expiring_leases(
             deal.from == from
                 && deal.to == to
                 && deal.resource == resource
+                && deal.amount > 0
                 && deal.turns_left > 0
                 && deal.turns_left <= boundary_window
         })
-        .map(|(idx, deal)| (deal.turns_left, idx))
+        .map(|(idx, deal)| (deal.turns_left, std::cmp::Reverse(idx), idx))
         .collect();
     expiring.sort_unstable();
     let mut taken_total = 0i32;
     let mut slices = Vec::new();
-    for (turns_left, idx) in expiring {
+    for (turns_left, _, idx) in expiring {
         if taken_total >= max_take {
             break;
         }
         let take = d.resource_deals[idx].amount.min(max_take - taken_total);
         d.resource_deals[idx].amount -= take;
         taken_total += take;
-        slices.push((turns_left, take));
-    }
-    if taken_total > 0 {
-        d.resource_deals.retain(|deal| deal.amount > 0);
+        slices.push((turns_left, idx, take));
     }
     slices
 }

@@ -5362,3 +5362,135 @@ fn later_buyer_cannot_displace_earlier_buyer_when_spare_is_restored_at_pass_end(
         "all 8 of B's Tanks must stay supplied"
     );
 }
+
+#[test]
+fn restored_expiring_lease_preserves_delivery_seniority_across_buyers() {
+    // Astra Round 8 regression: A has 6 Oil (2 deposits), no domestic demand, and existing
+    // outgoing rows in insertion order: B (2 Oil, 5t -> 4t after tick), C (2 Oil, 13t -> 12t).
+    // Accepting A->B for 2 restores both old B units from spare in place, keeping row order
+    // [B4, C12, B30] (never [C12, B4, B30]). Losing one 3-Oil deposit must then deliver 2 Oil
+    // to senior buyer B and 1 Oil to C.
+    let mut setup = make_industry_setup(9130, 20, 20, 3);
+    setup.deals = true;
+    setup.players[0].faction = Faction::Rome; // A (supplier)
+    setup.players[1].faction = Faction::Egypt; // B (senior buyer)
+    setup.players[2].faction = Faction::Athens; // C (junior buyer)
+    let mut s = blank_game(&setup, Map::new(20, 20, Terrain::Grassland));
+    let (a, b, c) = (PlayerId(0), PlayerId(1), PlayerId(2));
+    for p in &mut s.players {
+        p.techs = TechId::ALL.into_iter().collect();
+        p.gold = 2000;
+    }
+    let (c0, c1, c2) = (CityId(1), CityId(2), CityId(3));
+    s.cities
+        .insert(c0, bare_city(1, a, Hex::from_offset(3, 4), true, 8));
+    s.cities
+        .insert(c1, bare_city(2, b, Hex::from_offset(7, 4), true, 8));
+    s.cities
+        .insert(c2, bare_city(3, c, Hex::from_offset(11, 4), true, 8));
+    s.next_city_id = 4;
+    for cid in [c0, c1, c2] {
+        claim_ring(&mut s, cid);
+    }
+    s.map.roaded = true;
+    for col in 3..11 {
+        let h1 = Hex::from_offset(col, 4);
+        let h2 = Hex::from_offset(col + 1, 4);
+        s.map.get_mut(h1).unwrap().road |= (1 << 6) | (1 << 0);
+        s.map.get_mut(h2).unwrap().road |= (1 << 6) | (1 << 3);
+    }
+    let dep1 = Hex::from_offset(3, 5);
+    let dep2 = Hex::from_offset(2, 4);
+    put_deposit(&mut s, a, c0, dep1, Resource::Oil);
+    put_deposit(&mut s, a, c0, dep2, Resource::Oil);
+    for (pid, row, col_off) in [(a, 3, 0), (b, 3, 1), (c, 5, 0)] {
+        for base_col in [3, 6, 9] {
+            spawn_unit(
+                &mut s,
+                pid,
+                UnitKind::Scout,
+                Hex::from_offset(base_col + col_off, row),
+            );
+        }
+    }
+    {
+        let d = s.diplomacy.as_mut().unwrap();
+        d.meet(TeamId(0), TeamId(1));
+        d.meet(TeamId(0), TeamId(2));
+        d.meet(TeamId(1), TeamId(2));
+        // Before proposal turn: 6t -> 5t at acceptance planning -> 4t after accept boundary tick;
+        // 14t -> 13t at acceptance planning -> 12t after accept boundary tick.
+        d.resource_deals.push(crate::diplomacy::ActiveResourceDeal {
+            from: a,
+            to: b,
+            resource: Resource::Oil,
+            amount: 2,
+            turns_left: 6,
+        });
+        d.resource_deals.push(crate::diplomacy::ActiveResourceDeal {
+            from: a,
+            to: c,
+            resource: Resource::Oil,
+            amount: 2,
+            turns_left: 14,
+        });
+    }
+    resources::update_supply(&mut s, &mut Vec::new());
+    crate::visibility::update_explored(&mut s);
+
+    let mut o1 = BTreeMap::new();
+    o1.insert(
+        b,
+        vec![crate::orders::Order::ProposeTreaty {
+            to: TeamId(0),
+            kind: crate::diplomacy::TreatyKind::Trade,
+            gold: 100,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: vec![crate::diplomacy::ResourceTerm {
+                resource: Resource::Oil,
+                amount: -2,
+            }],
+        }],
+    );
+    let (s, _) = resolve_turn(&s, &o1);
+    let pid = s.diplomacy.as_ref().unwrap().proposals[0].id;
+    let mut o2 = BTreeMap::new();
+    o2.insert(
+        a,
+        vec![crate::orders::Order::RespondToProposal {
+            proposal: pid,
+            accept: true,
+            explanation: None,
+        }],
+    );
+    let (mut s, _) = resolve_turn(&s, &o2);
+
+    let rows: Vec<(PlayerId, i32, u32)> = s
+        .diplomacy
+        .as_ref()
+        .unwrap()
+        .resource_deals
+        .iter()
+        .map(|deal| (deal.to, deal.amount, deal.turns_left))
+        .collect();
+    assert_eq!(
+        rows,
+        vec![(b, 2, 4), (c, 2, 12), (b, 2, 30)],
+        "restored expiring lease must stay in its original row ahead of C's junior lease"
+    );
+
+    // Lose one 3-Oil deposit: A now has 3 Oil total -> senior B gets 2, junior C gets 1.
+    s.map.get_mut(dep2).unwrap().resource = None;
+    resources::update_supply(&mut s, &mut Vec::new());
+    assert_eq!(
+        resources::supplied(&s, b, Resource::Oil),
+        2,
+        "senior buyer B must keep 2 Oil after deposit loss"
+    );
+    assert_eq!(
+        resources::supplied(&s, c, Resource::Oil),
+        1,
+        "junior buyer C must receive the remaining 1 Oil after deposit loss"
+    );
+}
