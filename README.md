@@ -72,17 +72,17 @@ These clips and pictures are recorded from the running game.
 </p>
 
 <p align="center">
-  <img src="docs/media/loop-era.webp" alt="The Industrial Age begins: its new Age card, the older cards still unpaid with their prices, and where every empire stands in the race." width="880">
-  <br><sub>A new Age takes over the screen: its new card, the older cards still unpaid and their prices, and where every empire stands.</sub>
+  <img src="docs/media/loop-era.webp" alt="A new era fills the screen: the Industrial Era, with its new units and buildings, then the two missions its Age opens." width="880">
+  <br><sub>A new era takes over the screen: what it brings, how your cities change, and the two missions it opens.</sub>
 </p>
 
 <table align="center">
   <tr>
-    <td width="50%"><img src="docs/media/loop-race.webp" alt="The Victory race opens into the Score ledger: every way to score, and which of eight empires holds each point." width="100%"></td>
+    <td width="50%"><img src="docs/media/loop-race.webp" alt="The strip of leaders on the map opens into the Score ledger: every empire’s missions and rival capitals, and its victory points." width="100%"></td>
     <td width="50%"><img src="docs/media/loop-research.webp" alt="The research tree in the Machine Age: each technology with what it unlocks, and a panel with what you gain." width="100%"></td>
   </tr>
   <tr>
-    <td valign="top"><sub><b>The race is always visible.</b> Who holds which wonder, who has scored which Age, and one ledger for every point in the game.</sub></td>
+    <td valign="top"><sub><b>The race is always visible.</b> Every empire’s score is on the map, and one ledger shows where each point came from.</sub></td>
     <td valign="top"><sub>The research tree shows what every technology unlocks, and the side panel says what you gain.</sub></td>
   </tr>
   <tr>

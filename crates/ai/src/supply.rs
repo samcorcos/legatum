@@ -25,15 +25,10 @@ pub(crate) fn item_need_for_view(view: &PlayerView, item: ProductionItem) -> Opt
     }
 }
 
-/// The view with production options that have no supply removed from own cities (blocked
-/// by core, or needing a resource our own Levy holds), so no brain chooses a Pikeman it has no
-/// Iron for. Borrowed unchanged when none is blocked.
+/// The view with production options that have no supply (blocked by core) removed from own
+/// cities, so no brain chooses a Pikeman it has no Iron for. Borrowed unchanged when none is blocked.
 pub(crate) fn affordable(view: &PlayerView) -> Cow<'_, PlayerView> {
-    let held = levied(view);
-    let unsupplied = |o: &legatum_core::view::ProductionOption| {
-        o.resource_blocker.is_some()
-            || item_need_for_view(view, o.item).is_some_and(|r| held.contains(&r))
-    };
+    let unsupplied = |o: &legatum_core::view::ProductionOption| o.resource_blocker.is_some();
     let blocked = view
         .cities
         .iter()
@@ -49,17 +44,6 @@ pub(crate) fn affordable(view: &PlayerView) -> Cow<'_, PlayerView> {
         }
     }
     Cow::Owned(view)
-}
-
-/// The resources our own Levy holds (`PlayerPublic::levy`): they supply nothing until it
-/// ends, so nothing new that needs one is built, bought or upgraded into.
-fn levied(view: &PlayerView) -> Vec<Resource> {
-    view.players
-        .iter()
-        .find(|p| p.id == view.me)
-        .and_then(|p| p.levy.as_ref())
-        .map(|l| l.resources.clone())
-        .unwrap_or_default()
 }
 
 fn city(view: &PlayerView, id: legatum_core::CityId) -> Option<&CityView> {
@@ -122,20 +106,9 @@ pub(crate) fn power(u: &UnitView) -> i32 {
         / data::UNIT_HP
 }
 
-/// Spare supply per resource, as the view shows it; none of a resource our Levy holds.
+/// Spare supply per resource, as the view shows it.
 pub(crate) fn spare(view: &PlayerView) -> BTreeMap<Resource, i32> {
-    let held = levied(view);
-    view.supply
-        .iter()
-        .map(|s| {
-            let spare = if held.contains(&s.resource) {
-                s.spare.min(0)
-            } else {
-                s.spare
-            };
-            (s.resource, spare)
-        })
-        .collect()
+    view.supply.iter().map(|s| (s.resource, s.spare)).collect()
 }
 
 /// The supply an aircraft's upgrade newly takes: the resource of the form it becomes (the newest
@@ -213,7 +186,7 @@ fn diplomatic_other_team(
 
 /// Teams that `orders` will put us at immediate (surprise) War with before upgrades, purchases,
 /// and production resolve — using core's typed `view.diplomacy.actions` preview (which already
-/// enforces legality, Sakoku, peace guarantees, alliance conflicts, `effective_turn`, and
+/// enforces legality, peace guarantees, alliance conflicts, `effective_turn`, and
 /// defensive ally `new_wars`) and `chosen_orders` first-order-per-pair precedence.
 fn immediate_war_teams(view: &PlayerView, orders: &[Order]) -> Vec<legatum_core::TeamId> {
     let Some(my_team) = view
@@ -272,7 +245,6 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource,
     // capped by what surviving outgoing nominal leases reallocate from our own deposit supply.
     let war_teams = immediate_war_teams(view, orders);
     if !war_teams.is_empty() {
-        let held = levied(view);
         let my_team = view
             .players
             .iter()
@@ -301,24 +273,21 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource,
                     exported_before += -delta;
                 }
             }
-            let newly_blocked_deposit_supply: i32 = if !held.contains(&res) {
-                s.deposits
-                    .iter()
-                    .filter(|d| {
-                        !d.blocked
-                            && d.supply > 0
-                            && !view.cities.iter().any(|c| c.pos == d.hex)
-                            && view
-                                .units
-                                .iter()
-                                .any(|u| u.pos == d.hex && u.military && is_war_player(u.owner))
-                    })
-                    .map(|d| d.supply)
-                    .sum()
-            } else {
-                0
-            };
-            let freed_export = if exported_before > 0 && !held.contains(&res) {
+            let newly_blocked_deposit_supply: i32 = s
+                .deposits
+                .iter()
+                .filter(|d| {
+                    !d.blocked
+                        && d.supply > 0
+                        && !view.cities.iter().any(|c| c.pos == d.hex)
+                        && view
+                            .units
+                            .iter()
+                            .any(|u| u.pos == d.hex && u.military && is_war_player(u.owner))
+                })
+                .map(|d| d.supply)
+                .sum();
+            let freed_export = if exported_before > 0 {
                 let deposit_supply_before =
                     (s.supplied.total - imported_before + exported_before).max(0);
                 let deposit_supply_after =
@@ -648,70 +617,6 @@ mod tests {
         assert!(within_budget(&view, vec![siege]).is_empty());
     }
 
-    /// Our own Levy on Iron: whatever spare the view shows, nothing new takes Iron, and no
-    /// city is offered an item that needs it.
-    #[test]
-    fn a_levy_in_force_leaves_no_spare_of_its_resources() {
-        let mut view = ViewBuilder::new(20, 20)
-            .known_techs(&[legatum_core::TechId::IronWorking])
-            .city(1, ME, off(4, 4), 3)
-            .unit(1, ME, UnitKind::Spearman, off(4, 4))
-            .build();
-        view.supply.push(resources::SupplyView {
-            resource: Resource::Iron,
-            revealed_by: None,
-            revealed: true,
-            supplied: Breakdown {
-                total: 3,
-                parts: vec![],
-            },
-            deposits: vec![],
-            used: Breakdown {
-                total: 1,
-                parts: vec![],
-            },
-            idle: vec![],
-            undelivered: Vec::new(),
-            held: vec![],
-            spare: 2,
-        });
-        view.units[0].siege_offer = Some(
-            SiegeOffer {
-                price: Breakdown {
-                    total: 160,
-                    parts: vec![],
-                },
-                blocker: None,
-                waits_for_gold: false,
-            }
-            .into(),
-        );
-        let needs_iron = |v: &PlayerView| {
-            v.cities[0]
-                .detail
-                .as_ref()
-                .unwrap()
-                .options
-                .iter()
-                .filter(|o| resources::item_need(o.item) == Some(Resource::Iron))
-                .count()
-        };
-        let siege = Order::UpgradeSiege { unit: UnitId(1) };
-        assert_eq!(resources::siege_need(), Some(Resource::Iron));
-        assert!(needs_iron(&view) > 0, "the fixture offers an Iron unit");
-        assert_eq!(
-            within_budget(&view, vec![siege.clone()]),
-            vec![siege.clone()]
-        );
-        let me = view.players.iter().position(|p| p.id == ME).unwrap();
-        view.players[me].levy = Some(legatum_core::objectives::Levy {
-            until: 50,
-            resources: vec![Resource::Iron],
-        });
-        assert!(within_budget(&view, vec![siege]).is_empty());
-        assert_eq!(needs_iron(&affordable(&view)), 0);
-    }
-
     #[test]
     fn siege_purchase_cannot_spend_iron_reserved_by_a_unit_upgrade() {
         let mut view = ViewBuilder::new(12, 12)
@@ -856,17 +761,12 @@ mod tests {
             held: vec![],
             spare: 0,
         });
-        // Add a post-Fusion Stock Exchange option (core sets supply_need = None) and levy Oil.
+        // Add a post-Fusion Stock Exchange option (core sets supply_need = None) at 0 spare Oil.
         let mut opt = view.cities[0].detail.as_ref().unwrap().options[0].clone();
         opt.item = stock_exchange;
         opt.supply_need = None;
         opt.resource_blocker = None;
         view.cities[0].detail.as_mut().unwrap().options.push(opt);
-        let me = view.players.iter().position(|p| p.id == ME).unwrap();
-        view.players[me].levy = Some(legatum_core::objectives::Levy {
-            until: 50,
-            resources: vec![Resource::Oil],
-        });
         assert!(
             affordable(&view).cities[0]
                 .detail
@@ -875,9 +775,8 @@ mod tests {
                 .options
                 .iter()
                 .any(|o| o.item == stock_exchange),
-            "post-Fusion Stock Exchange must not be filtered out by an Oil levy"
+            "post-Fusion Stock Exchange must not be filtered out for want of Oil"
         );
-        view.players[me].levy = None;
 
         // At 0 spare Oil, post-Fusion Stock Exchange production and buy both pass.
         let set_se = Order::SetProduction {

@@ -4,6 +4,8 @@ Rules proposed by UI reviews (8.9.6, strategic supply, 8.9.7, Mercenary Companie
 
 Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current rules are in SKILL.md; where this file disagrees with SKILL.md, SKILL.md wins.
 
+**Scoring words here are history.** Since rules 191 (2026-12-29) missions and rivals' first capitals are the only VP. Era objectives, Age cards, faction goals as a score, VP and races for wonders (Great Works), crowns and Sakoku no longer exist; read an entry about them for its reasoning, not as a rule.
+
 ## From the 8.9.6 UI review (2026-10-19)
 - **A card's headline, list and button agree** about whether there is something to do: never "No targets" over a non-empty target list. Test such cards in every state (at Peace, no sight, nothing in range).
 - **A forecast that cancels a penalty names what is cancelled and what still applies.** "No Walls penalty" never sits beside a red "Walls: …" line; the city's shots are "City fire", so "Walls" only means the building.

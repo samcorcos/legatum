@@ -68,7 +68,6 @@ const MemoAlarmScreen = lazyPanel(
   () => import('../celebrate/AlarmScreen').then((m) => ({ default: m.AlarmScreen })),
 );
 import { MissionPicker } from '../missions/MissionPicker';
-import { missionsOn } from '../missions/model';
 import { LiveFeedbackPill } from '../ui/LiveFeedbackPill';
 
 import { PingControl } from '../ui/PingControl';
@@ -82,7 +81,6 @@ import { SeatBar } from '../ui/SeatBar';
 import { TurnReport } from '../ui/TurnReport';
 import { DeclareWarPrompt } from '../ui/DeclareWarPrompt';
 import { GoalActionDialog, useGoalActionKey } from '../ui/GoalActions';
-import { AgePayDialog } from '../ui/ageCard/AgePayDialog';
 import { FreeTechPicker, FreeTechsPrompt } from '../ui/FreeTechs';
 import { PromotionModal } from '../ui/PromotionModal';
 import { DecisionNotice } from '../ui/DecisionNotice';
@@ -219,7 +217,7 @@ const SelectionDock = memo(function SelectionDock() {
 /** Choosing a mission's city, over the map (the phone shell mounts its own at the foot). */
 const MissionPick = memo(function MissionPick() {
   const view = useGame((s) => s.views?.[s.seat] ?? null);
-  return view && missionsOn(view) ? <MissionPicker view={view} /> : null;
+  return view ? <MissionPicker view={view} /> : null;
 });
 
 const BusyOverlay = memo(function BusyOverlay() {
@@ -323,7 +321,6 @@ export function GameScreen({ phone }: { phone: boolean }) {
       {!observerActive && !mobile && <MemoGoalActionDialog />}
       {/* The phone shell has its own Pay plate (mobile/moments/PayPlate.tsx) and free-technology page
           (mobile/pages/research/FreeTechPage.tsx). */}
-      {!observerActive && !mobile && <AgePayDialog />}
       {!observerActive && !mobile && <MemoFreeTechPicker />}
       {/* The phone shell draws these notices as its own (mobile/shell/Notices.tsx): G17's undo, the autosave failure,
           a refused order and the engine at work. Live feedback and the observer bar never show in the shell. */}

@@ -85,7 +85,7 @@ const dirtyOverlayPatch = {
   diplomacyTeam: 2,
   diplomacyTakeover: { mode: 'war' as const, team: 2 },
   vpExpanded: true,
-  goalDialog: 'Swarm' as const,
+  goalDialog: 'Broadcast' as const,
   goalDialogUnit: 7,
   freeTechsOpen: true,
   freeTechsPrompted: { 0: 3 },

@@ -102,6 +102,7 @@ test('the advisor points at Join the coalition the first time it appears', async
 });
 
 /** Stage a rival 2 VP from winning with two empires at War with it whom you may offer an Alliance. */
+// gate-allow: part of the name stageNear, not the removed tip
 async function stageNear(page: Page) {
   return page.evaluate(() => {
     const store = (window as unknown as GameWindow).legatum, s = store.getState();
@@ -125,6 +126,7 @@ async function stageNear(page: Page) {
 for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]] as const) test(`the War plate says a shared upkeep waiver once at ${width}x${height}`, async ({ page }) => {
   await page.setViewportSize({ width, height });
   await open(page);
+  // gate-allow: part of the name stageNear, not the removed tip
   const { leader, custom, fresh } = await stageNear(page);
   await page.evaluate(({ leader, allies }) => {
     const store = (window as unknown as GameWindow).legatum, s = store.getState();
@@ -143,6 +145,7 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
 for (const [width, height] of [[1000, 600], [1440, 900]] as const) test(`already at War, the strip says a shared waiver once, until every Alliance is offered at ${width}x${height}`, async ({ page }) => {
   await page.setViewportSize({ width, height });
   await open(page);
+  // gate-allow: part of the name stageNear, not the removed tip
   const { leader, custom, fresh } = await stageNear(page);
   await page.evaluate(({ leader, allies }) => {
     const store = (window as unknown as GameWindow).legatum, s = store.getState();
@@ -185,6 +188,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) test(`already
 for (const mixed of [false, true]) test(`already at War, one waived Alliance offer${mixed ? ' beside a paid offer' : ''} says no upkeep for now`, async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 600 });
   await open(page);
+  // gate-allow: part of the name stageNear, not the removed tip
   const { leader, custom, fresh } = await stageNear(page);
   await page.evaluate(({ leader, ally, other, mixed }) => {
     const store = (window as unknown as GameWindow).legatum, s = store.getState();
@@ -212,6 +216,7 @@ for (const mixed of [false, true]) test(`already at War, one waived Alliance off
 test('joining from the near-victory alarm keeps an Alliance offer you already set', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page);
+  // gate-allow: part of the name stageNear, not the removed tip
   const { leader, custom, fresh } = await stageNear(page);
   // An Alliance offer with the player's own terms is already queued to one of the leader's enemies.
   const terms = { type: 'ProposeTreaty' as const, to: custom, kind: 'Alliance' as const, gold: 7 };

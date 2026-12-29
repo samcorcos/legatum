@@ -332,8 +332,7 @@ pub struct ActiveFoodDeal {
 }
 
 /// An active strategic resource supply lease from a signed diplomatic deal (`RESOURCE_DEAL_TURNS`
-/// turns). Transfers supply from `from` to `to` while both empires are alive, not at War, and
-/// `from` is not under a Levy for `resource`.
+/// turns). Transfers supply from `from` to `to` while both empires are alive and not at War.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ActiveResourceDeal {
     pub from: PlayerId,
@@ -817,10 +816,7 @@ impl GameState {
         land_owner.is_none_or(|o| {
             self.same_team(mover, o)
                 || self.at_war(mover, o)
-                // A closed country (Sakoku) lets nobody in at Peace: no Alliance passage, no
-                // Mongol couriers, no open road. Its own team still crosses (above).
                 || (!mover.is_barbarian()
-                    && !crate::goals::is_closed(self, o)
                     && (self.allied(mover, o)
                         || self.borders_open(mover, o)
                         || crate::goals::holds_open_road(self, o)))
@@ -906,129 +902,6 @@ pub fn allied_teams(state: &GameState, team: TeamId) -> Vec<TeamId> {
     })
 }
 
-/// Why a Sakoku vow can't ride with these orders: it resolves after the turn's declarations and
-/// Alliance signatures were checked against an open country, so it may not be ordered with one
-/// (accepting Peace, or any other treaty, is fine).
-pub fn vow_conflict(state: &GameState, orders: &[Order]) -> Option<String> {
-    let kind_of = |proposal: &crate::diplomacy::ProposalId| {
-        state.diplomacy.as_ref().and_then(|d| {
-            d.proposals
-                .iter()
-                .find(|p| p.id == *proposal)
-                .map(|p| p.kind)
-        })
-    };
-    let borders =
-        "A closed country can't open its borders: close it on a turn without signing Open Borders";
-    orders.iter().find_map(|o| match o {
-        Order::DeclareWar { .. } => Some(
-            "A closed country can't declare war: close it on a turn without a declaration"
-                .to_string(),
-        ),
-        Order::ProposeTreaty {
-            kind: TreatyKind::Alliance,
-            ..
-        } => Some(
-            "A closed country can't join an Alliance: close it on a turn without signing one"
-                .to_string(),
-        ),
-        Order::ProposeTreaty {
-            kind: TreatyKind::OpenBorders,
-            ..
-        } => Some(borders.to_string()),
-        Order::RespondToProposal {
-            proposal,
-            accept: true,
-            ..
-        } => match kind_of(proposal) {
-            Some(TreatyKind::Alliance) => Some(
-                "A closed country can't join an Alliance: close it on a turn without signing one"
-                    .to_string(),
-            ),
-            Some(TreatyKind::OpenBorders) => Some(borders.to_string()),
-            _ => None,
-        },
-        _ => None,
-    })
-}
-
-/// Japan's Sakoku vow (`goals::GoalRule::Sakoku`) on a diplomatic order: a closed country can't
-/// declare war, and no Alliance or Open Borders can be proposed or signed by a team with a
-/// closed member, or with a team that has one. Peace, leaving an Alliance and the teammate's own war are not
-/// touched: the vow binds the closed empire, and teams are not Alliances.
-fn closed_refusal(
-    state: &GameState,
-    proposals: &[PeaceProposal],
-    player: PlayerId,
-    team: TeamId,
-    other: TeamId,
-    order: &Order,
-) -> Option<String> {
-    let alliance = match order {
-        Order::DeclareWar { .. } => {
-            return crate::goals::is_closed(state, player).then(|| {
-                "You have closed the country (Sakoku): it can't declare war. Reopen it first"
-                    .to_string()
-            });
-        }
-        // Joining an ally's war is a declaration of one's own.
-        Order::RespondToProposal {
-            proposal,
-            accept: true,
-            ..
-        } if state
-            .diplomacy
-            .as_ref()
-            .is_some_and(|d| d.call(*proposal).is_some()) =>
-        {
-            return crate::goals::is_closed(state, player).then(|| {
-                "You have closed the country (Sakoku): it can't join a war. Reopen it first"
-                    .to_string()
-            });
-        }
-        Order::ProposeTreaty { kind, .. } => Some(*kind),
-        Order::RespondToProposal {
-            proposal,
-            accept: true,
-            ..
-        } => proposals.iter().find(|p| p.id == *proposal).map(|p| p.kind),
-        _ => None,
-    };
-    let what = match alliance {
-        Some(TreatyKind::Alliance) => "join an Alliance",
-        Some(TreatyKind::OpenBorders) => "open its borders",
-        _ => return None,
-    };
-    // An unmet team's closure stays hidden: the proposer gets the ordinary first-contact refusal.
-    let met = state.diplomacy.as_ref().is_none_or(|d| d.met(team, other));
-    [team, other]
-        .into_iter()
-        .filter(|t| *t == team || met)
-        .find(|t| crate::goals::team_closed(state, *t))
-        .map(|t| {
-            // The vow is one empire's, so name that empire, not its whole team; the reader's own
-            // vow reads "You".
-            let who = if crate::goals::is_closed(state, player) && t == team {
-                "You have".to_string()
-            } else {
-                with_has(&closed_label(state, t))
-            };
-            format!("{who} closed the country (Sakoku): a closed country can't {what}")
-        })
-}
-
-/// The members of `team` that have closed the country, named as `empire_label` names them.
-fn closed_label(state: &GameState, team: TeamId) -> String {
-    let mut names = Vec::<String>::new();
-    for id in state.team_members(team) {
-        let name = member_label(state, id);
-        if crate::goals::is_closed(state, id) && state.player(id).alive && !names.contains(&name) {
-            names.push(name);
-        }
-    }
-    names.join(" & ")
-}
-
 pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result<(), String> {
     let d = state
         .diplomacy
@@ -1038,9 +911,6 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
     let other = other_team(state, team, order)?;
     if other == team {
         return Err("Permanent teammates cannot negotiate or declare war".into());
-    }
-    if let Some(reason) = closed_refusal(state, &d.proposals, player, team, other, order) {
-        return Err(reason);
     }
     if !state.team_alive(team) || !state.team_alive(other) {
         return Err("Both teams must survive to complete diplomacy".into());
@@ -2858,10 +2728,7 @@ fn resolve_boundary_pass(
     let mut valid = Vec::new();
     for ((team, OrderSlot { other, .. }), (player, order)) in chosen {
         let result = check_order(before, player, &order).and_then(|()| {
-            // A vow taken this turn closes the country before a treaty could be signed.
-            if let Some(reason) = closed_refusal(after, &d.proposals, player, team, other, &order) {
-                Err(reason)
-            } else if after.finished {
+            if after.finished {
                 Err("The game ended before diplomacy could activate".into())
             } else if !after.team_alive(team) || !after.team_alive(other) {
                 Err("A team was eliminated before diplomacy could activate".into())
@@ -3913,7 +3780,7 @@ fn add_deal_resources(
 /// Emit team-private `Event::ResourceLeaseExpiring` warnings when an actually-delivering
 /// strategic resource lease reaches `LEASE_RENEWAL_WINDOW` turns left and letting all leases
 /// ending within `<= LEASE_RENEWAL_WINDOW` turns lapse would leave the buyer short of current
-/// demand. Non-delivering contracts (blocked road, empty or levied supplier) never warn.
+/// demand. Non-delivering contracts (blocked road or empty supplier) never warn.
 pub fn emit_expiring_lease_warnings(state: &GameState, events: &mut Vec<Event>) {
     if state.diplomacy.is_none() {
         return;
@@ -4442,14 +4309,11 @@ pub(crate) fn cancel_lapsed_gpt_deals_in(d: &mut DiplomacyState, state: &GameSta
     d.food_deals = food;
 }
 
-/// Cancel active strategic resource leases when either empire is eliminated, their teams are at
-/// War, or the supplier is under a Levy for that resource.
+/// Cancel active strategic resource leases when either empire is eliminated or their teams are at
+/// War.
 pub(crate) fn cancel_lapsed_resource_deals_in(d: &mut DiplomacyState, state: &GameState) {
     let mut deals = std::mem::take(&mut d.resource_deals);
-    deals.retain(|deal| {
-        d.contract_live(state, deal.from, deal.to, deal.turns_left)
-            && !crate::resources::levied(state, deal.from, deal.resource)
-    });
+    deals.retain(|deal| d.contract_live(state, deal.from, deal.to, deal.turns_left));
     d.resource_deals = deals;
 }
 

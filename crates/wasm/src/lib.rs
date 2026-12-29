@@ -2492,20 +2492,18 @@ mod tests {
     #[test]
     fn legacy_plain_and_experimental_hard_saves_and_tapes_load_and_replay() {
         use std::collections::BTreeMap;
-        // Historical Rules 106 setups (before #1022): plain Hard (no `experimental` key) and
-        // opt-in Hard (experimental) (`"experimental":true`). Preserve their initial hashes.
-        // The three turns use current rules and AI for Switzerland and India, so their
-        // pins can change with gameplay. Replay and save/load must agree on each hash.
+        // Setups from before #1022: plain Hard (no `experimental` key) and opt-in Hard
+        // (`"experimental":true`). The pins change with the rules and the AI. Replay and save/load must agree on each hash.
         for (legacy_experimental, pinned_initial, pinned_turn3) in [
             (
                 false,
-                14_832_841_764_768_960_693u64,
-                22_125_347_310_535_228u64,
+                17_719_473_730_926_279_738u64,
+                704_437_555_000_634_966u64,
             ),
             (
                 true,
-                17_176_623_332_618_027_137u64,
-                581_635_368_404_823_264u64,
+                13_792_778_385_975_039_398u64,
+                8_709_935_804_228_699_914u64,
             ),
         ] {
             let mut setup = GameSetup::all_ai(7_100_010);
@@ -2528,7 +2526,7 @@ mod tests {
             let initial_hash = legacy_state.hash();
             assert_eq!(
                 initial_hash, pinned_initial,
-                "canonical initial_hash must match Rules 106 historical pin (experimental={legacy_experimental})"
+                "initial_hash must match its pin (experimental={legacy_experimental})"
             );
             let mut legacy_brains: BTreeMap<_, Box<dyn legatum_ai::Brain>> = legacy_state
                 .players
@@ -2646,8 +2644,7 @@ mod tests {
             })
             .expect("a capital's mission with a project");
         let rival = Faction::ALL.into_iter().find(|f| *f != faction).unwrap();
-        let mut setup = GameSetup::standard(7, [faction, rival]);
-        setup.rule_experiments.missions = true;
+        let setup = GameSetup::standard(7, [faction, rival]);
         let mut game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
         let state = &mut game.session.state;
         let me = legatum_core::PlayerId(0);
@@ -2665,9 +2662,7 @@ mod tests {
             .0;
         }
         let city = state.cities.values().find(|c| c.owner == me).unwrap().id;
-        for era in 2..=slot.age() {
-            state.players[0].eras.insert(era, Default::default());
-        }
+        state.world_age = state.world_age.max(slot.age());
         state.players[0].techs.extend(
             legatum_core::TechId::ALL
                 .into_iter()
@@ -3703,8 +3698,8 @@ mod tests {
 mod bicycle_two_tests {
     use super::*;
     use legatum_core::{
-        BuildingKind, ProductionItem, TeamId, TechId, Terrain, UnitKind, VpSource, data,
-        game::spawn_unit, rules::cities::found_city,
+        BuildingKind, ProductionItem, TeamId, TechId, Terrain, UnitKind, data, game::spawn_unit,
+        rules::cities::found_city,
     };
     #[test]
     fn all_great_work_orders_views_and_completion_credit_round_trip_through_json() {
@@ -3714,6 +3709,7 @@ mod bicycle_two_tests {
             for (i, p) in setup.players.iter_mut().enumerate() {
                 p.team = TeamId(i as u8);
                 p.is_human = true;
+                p.faction = Faction::Rome;
             }
             let mut g = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
             let s = &mut g.session.state;
@@ -3740,6 +3736,9 @@ mod bicycle_two_tests {
             }
             s.cities.get_mut(&ids[0]).unwrap().production_stored =
                 data::building_stats(building).cost - 1;
+            assert!(legatum_core::missions::fixture::begin_wonder(
+                s, ids[0], building
+            ));
             let tile = Hex::from_offset(6, 5);
             let order = serde_json::json!([{"type":"SetProduction","city":ids[0].0,"item":{"kind":"Wonder","building":building,"tile":tile}}]);
             assert_eq!(g.validate_json(0, &order.to_string()).unwrap(), "[]");
@@ -3773,11 +3772,6 @@ mod bicycle_two_tests {
                     .unwrap()
                     .building,
                 building
-            );
-            assert!(
-                view.players[0]
-                    .vp_sources
-                    .contains(&(VpSource::GreatWork { of: PlayerId(0) }, 1))
             );
             assert!(!view.cities.iter().filter_map(|c|c.detail.as_ref()).flat_map(|d|&d.options).any(|o|matches!(o.item,ProductionItem::Wonder{building:b,..} if data::is_great_work(b))));
         }

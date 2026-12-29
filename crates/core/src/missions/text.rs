@@ -337,7 +337,7 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
     }
 }
 
-/// The faction goal (`goals`) as a deed.
+/// The people's great deed (`goals`) as a deed.
 fn great_deed(own: &str, subject: &str, faction: Faction) -> String {
     match goals::default_rule(faction) {
         goals::GoalRule::Hoard => format!(
@@ -372,7 +372,7 @@ fn great_deed(own: &str, subject: &str, faction: Faction) -> String {
         goals::GoalRule::Colonia => {
             format!(
                 "Found a Colonia Victrix with a level {} melee veteran within {} tiles of rival land",
-                goals::MISSION_COLONIA_LEVEL,
+                goals::COLONIA_LEVEL,
                 goals::COLONIA_BORDER_REACH
             )
         }
@@ -384,10 +384,7 @@ fn great_deed(own: &str, subject: &str, faction: Faction) -> String {
             "Make {} more Food a turn than {own} cities and army eat",
             goals::INCA_GRANARIES_NET_FOOD
         ),
-        goals::GoalRule::Swarm
-        | goals::GoalRule::ScorchedEarth
-        | goals::GoalRule::Sakoku
-        | goals::GoalRule::None => String::new(),
+        goals::GoalRule::None => String::new(),
     }
 }
 
@@ -407,7 +404,7 @@ pub struct MissionText {
     /// The same two lists for a rival reading this tree: "their capital" for "your capital".
     pub rival_site: Vec<String>,
     pub rival_deeds: Vec<String>,
-    /// Which of `deeds` is the people's great deed (its old faction goal), if one is.
+    /// Which of `deeds` is the people's great deed, if one is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub great_deed: Option<usize>,
     /// Which of `deeds` is a saving of Gold, if one is: the screens warn where Gold is spent.

@@ -1,5 +1,4 @@
-// The one-time goal actions (the Swarm (the Aztecs' New Fire), Japan's Sakoku vow, the Athens' broadcast, the Celts' Call the
-// Wild, Sparta's retirement of a veteran) and a received broadcast's free-technology
+// The one-time great deeds (Athens' broadcast, the Celts' warbands, Sparta's retirement of a veteran) and a received broadcast's free-technology
 // picks, as the UI reads them. Rules live in the core (`rules::actions`); this is only what the screens need around them: the
 // pending order, the preview rows and the picker's selection rules.
 import { TECH_ERA } from './data';
@@ -32,41 +31,15 @@ export const pendingRetire = (orders: readonly Order[], unit: UnitId): Order | u
 export const clearRetire = (orders: Order[], unit: UnitId): Order[] =>
   orders.filter((o) => !(o.type === 'Action' && o.action.action === 'RetireVeteran' && o.action.unit === unit));
 
-/** What the map marks while a goal action is weighed: the New Fire's shrinking cities and released tiles, the warbands's cities and camps, the cities where a veteran may retire. */
+/** What the map marks while a great deed is weighed: the warbands' cities and camps, the cities where a veteran may retire. */
 export interface GoalPreview {
   cities: Hex[];
-  released: Hex[];
   /** Where Call the warbands would raise its camps. */
   camps: Hex[];
   /** Valid places for a one-time unit action (Agoge cities for a retiring veteran). */
   places: Hex[];
 }
-const NO_PREVIEW: GoalPreview = { cities: [], released: [], camps: [], places: [] };
-
-export interface SwarmRow {
-  city: CityView;
-  lost: number;
-  /** Population after the sacrifice. */
-  population: number;
-  /** The territory tiles it would release (core `released_tiles`). */
-  tiles: Hex[];
-}
-
-/** the New Fire's per-city preview from the core's view, with each city named. */
-export function swarmRows(view: PlayerView): SwarmRow[] {
-  const swarm = view.actions?.swarm;
-  if (!swarm) return [];
-  return swarm.cities.flatMap((c) => {
-    const city = view.cities.find((x) => x.id === c.city);
-    return city ? [{ city, lost: c.lost, population: c.population, tiles: c.tiles }] : [];
-  });
-}
-
-/** Everything the map marks while the New Fire is being weighed: the cities that shrink and the tiles they release. */
-export function swarmPreview(view: PlayerView): GoalPreview | null {
-  const rows = swarmRows(view);
-  return rows.length ? { ...NO_PREVIEW, cities: rows.map((r) => r.city.pos), released: rows.flatMap((r) => r.tiles) } : null;
-}
+const NO_PREVIEW: GoalPreview = { cities: [], camps: [], places: [] };
 
 export interface WildRow {
   city: CityView;
@@ -112,25 +85,6 @@ export function retirePreview(view: PlayerView, unit: UnitView | null, weighing:
 export function retireProgress(view: PlayerView): { retired: number; target: number; after: number } | null {
   const r = view.actions?.retire;
   return r ? { retired: r.retired, target: r.target, after: Math.min(r.target, r.retired + 1) } : null;
-}
-
-/** Total population the viewer's cities hold now, and after the New Fire. */
-export function swarmTotals(view: PlayerView): { before: number; after: number } {
-  const before = view.cities.filter((c) => c.owner === view.me).reduce((n, c) => n + c.population, 0);
-  return { before, after: before - swarmRows(view).reduce((n, r) => n + r.lost, 0) };
-}
-
-/**
- * What closing the country (Sakoku) takes from research: the technologies the viewer could research now that other empires already
- * know, and the Science the diffusion discount saves on them (the sum of the "Tech diffusion" part of each price).
- */
-export function sakokuDiffusion(view: PlayerView): { techs: number; science: number } {
-  let techs = 0, science = 0;
-  for (const t of view.research.available) {
-    const saved = -t.cost.parts.filter(([label]) => label.startsWith('Tech diffusion')).reduce((n, [, amount]) => n + amount, 0);
-    if (saved > 0) { techs++; science += saved; }
-  }
-  return { techs, science };
 }
 
 /** How many technologies the picker asks for: the pending grant, or how many eligible technologies are currently open. */

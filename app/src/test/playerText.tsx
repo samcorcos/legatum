@@ -3,10 +3,10 @@
 // from data joins this list in the same change.
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
-  BUILDING_KINDS, CLASS_NOTE, DECADENCE_FOOD_RULE, FACTIONS, FACTION_GOAL, FACTION_INFO,
-  IMPROVEMENT_KINDS, GREAT_WORK_RULE, POWER_RULE, SWARM_GOAL,
-  TECH_NAME, UNIT_KINDS, treeTechs, availableToFaction, decadenceCurveText,
-  factionExcludedBuilding, factionGoalTerms, greatWorkRules, itemCardText,
+  BUILDING_KINDS, CLASS_NOTE, DECADENCE_FOOD_RULE, FACTIONS, FACTION_INFO, GREAT_DEED,
+  IMPROVEMENT_KINDS, POWER_RULE,
+  TECH_NAME, UNIT_KINDS, type GreatDeed, treeTechs, availableToFaction, decadenceCurveText,
+  factionExcludedBuilding, itemCardText,
   itemDescription, itemName, itemSummary, techCardEffectsFor,
 } from '../data';
 import { unlockSentence } from '../celebrate/unlockCard';
@@ -17,7 +17,7 @@ import { notMetText, offerLabel, treatyLabel } from '../diplomacy';
 import { CITY_HEAL_RULE, CITY_STRIKE_RULE, contextFromViews, formatEvents } from '../format';
 import { FixtureClient } from './fixtureEngine';
 import { htmlBlocks } from './textArtifacts';
-import { hallCardText } from '../ui/goalText';
+import { HALL_CARD_TEXT } from '../ui/goalText';
 import { FactionSheetView } from '../ui/FactionPicker';
 import { GUIDE_SECTIONS, GuideContent } from '../ui/GuideContent';
 import { tileDefenceText } from '../ui/TileCard';
@@ -98,19 +98,19 @@ export function techText(): TextGroup[] {
   return out;
 }
 
-/** Every faction's info, sheet, goal and rule lines. */
+/** Every faction's info, sheet, great deed and rule lines. */
 export function factionText(): TextGroup[] {
   const out: TextGroup[] = [];
   for (const f of FACTIONS) {
     const info = FACTION_INFO[f];
     const sheet = FACTION_SHEETS[f];
-    out.push({ label: `${f} info`, blocks: [info.name, info.motto, info.rule, info.ability, info.unique, info.goal, info.weakness, factionGoalTerms(f)] });
+    out.push({ label: `${f} info`, blocks: [info.name, info.motto, info.rule, info.ability, info.unique, info.weakness] });
     out.push({ label: `${f} sheet`, blocks: [sheet.identity, sheet.lore, sheet.lose, sheet.counteredBy, ...sheet.pairs.flatMap((p) => [p.strength, p.price ?? ''])].filter((line): line is string => !!line) });
   }
-  for (const [name, goal] of [...Object.entries(FACTION_GOAL), ['Swarm', SWARM_GOAL]] as const) {
-    out.push({ label: `goal ${name}`, blocks: [goal.name, goal.rule(), goal.detail(), goal.liveNote ?? '', goal.action ?? '', goal.unitAction ?? '', goal.heldItem ?? ''].filter(Boolean) });
+  for (const [name, deed] of Object.entries(GREAT_DEED) as [Faction, GreatDeed][]) {
+    out.push({ label: `great deed ${name}`, blocks: [deed.name, deed.rule(), deed.action ?? '', deed.unitAction ?? ''].filter(Boolean) });
   }
-  out.push({ label: 'faction rules', blocks: [hallCardText(), ...Object.values(CLASS_NOTE)] });
+  out.push({ label: 'faction rules', blocks: [HALL_CARD_TEXT, ...Object.values(CLASS_NOTE)] });
   return out;
 }
 
@@ -127,8 +127,7 @@ export function guideText(): TextGroup[] {
 /** Decadence, eras, Great Works and the combat rules shown in tooltips. */
 export function victoryText(): TextGroup[] {
   return [
-    { label: 'victory rules', blocks: [POWER_RULE, DECADENCE_FOOD_RULE, decadenceCurveText(), GREAT_WORK_RULE] },
-    ...[undefined, ...FACTIONS].map((f) => ({ label: `great work rules ${f ?? ''}`, blocks: [greatWorkRules(f)] })),
+    { label: 'victory rules', blocks: [POWER_RULE, DECADENCE_FOOD_RULE, decadenceCurveText()] },
     { label: 'combat rules', blocks: [CITY_STRIKE_RULE, CITY_HEAL_RULE] },
   ];
 }
@@ -140,9 +139,8 @@ export async function wallsText(): Promise<TextGroup[]> {
   client.endTurn({});
   const view = client.view(0);
   const events: Event[] = [
-    { type: 'FactionGoalCompleted', player: 0, faction: 'Byzantium', vp: 2 },
-    { type: 'FactionGoalCompleted', player: 0, faction: 'Byzantium', vp: 2, again: true },
-    { type: 'FactionGoalLost', player: 0, faction: 'Byzantium', vp: 2 },
+    { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'WallsOfConstantinople', again: false },
+    { type: 'GreatWorkLost', player: 0, of: 0, building: 'WallsOfConstantinople' },
   ];
   const lines = events.flatMap((e) => formatEvents([e], contextFromViews(view, view)).flatMap((l) => [l.text, ...(l.details ?? [])]));
   return [{ label: 'Byzantium Walls of Constantinople', blocks: lines }];
@@ -163,7 +161,7 @@ export function diplomacyText(): TextGroup[] {
 /** The turn report of a real WASM game: every line player 0 would read over its first `turns` turns, all seats played by the AI. */
 export async function reportText(turns = 60): Promise<TextGroup[]> {
   const client = new FixtureClient();
-  await client.newGame(await client.standardSetup('908103', 'Sparta', 'Switzerland', 'Ada', 'Bo'));
+  await client.newGame(await client.standardSetup('908104', 'Sparta', 'Switzerland', 'Ada', 'Bo'));
   for (const p of client.debugState().players) {
     p.isHuman = false;
     client.debugState().setup.players[p.id].is_human = false;

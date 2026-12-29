@@ -1,7 +1,6 @@
-import { missionsOn } from '../missions/model';
 import { eraName, eraNumeral, techTurns } from '../ui/eraResearch';
 import { isIndustryMode } from '../industry';
-import { BUILDING_STATS, FACTION_PIECES, RULES, buildingCardStats, buildingMinPopulation, nileWonder, GREAT_WORK_VP, GERMANY_FACTORY_NOTE, techName, greatWorkRequirement, isGreatWork, itemDescription, itemSummary, itemIcon, itemKey, itemName, sameItem, theName, uniquePieceGain } from '../data';
+import { BUILDING_STATS, FACTION_PIECES, buildingCardStats, buildingMinPopulation, nileWonder, GERMANY_FACTORY_NOTE, techName, greatWorkRequirement, isGreatWork, itemDescription, itemSummary, itemIcon, itemKey, itemName, sameItem, theName, uniquePieceGain } from '../data';
 import { addsText, onlyAddsRules, pieceComparison, standardText } from '../pieceCompare';
 import { TECH_QUOTE } from '../techQuotes';
 import { techCardUnlocks, techUnlockSummary } from '../ui/techCardUnlocks';
@@ -63,8 +62,8 @@ const stripReplacement = (text: string) => text.replace(/^[^:]+ replaces [^:]+:\
 const statesRule = (line: string, rule: string) => line.toLowerCase().includes(rule.toLowerCase().split(/\s+/).slice(0, 4).join(' '));
 
 /** What a building or unit does, in one plain sentence, in the faction's own words and numbers. */
-export function unlockSentence(item: ProductionItem, faction: Faction, missions = false, industry = false): string {
-  const sentence = plainSentence(item, faction, undefined, missions, industry);
+export function unlockSentence(item: ProductionItem, faction: Faction, industry = false): string {
+  const sentence = plainSentence(item, faction, undefined, industry);
   // A faction piece also says how it differs from the standard item it replaces.
   const c = pieceComparison(faction, item);
   if (!c) return sentence;
@@ -73,18 +72,18 @@ export function unlockSentence(item: ProductionItem, faction: Faction, missions 
   // Revenue Office pays no upkeep) keeps the full comparison, so the card never drops a benefit.
   const unique = FACTION_PIECES[faction];
   if (onlyAddsRules(c) && unique && sameItem(item, unique.item) && c.rules.every((r) => statesRule(sentence, r.text))) {
-    return plainSentence(item, faction, `same as ${theName(c.against)}`, missions, industry);
+    return plainSentence(item, faction, `same as ${theName(c.against)}`, industry);
   }
   return c.mode === 'adds' ? `${sentence}. ${addsText(c).replace(/\.$/, '')}` : `${sentence}. ${standardText(c)}`;
 }
 
 const WONDER_YIELDS = [['food', 'Food'], ['production', 'Production'], ['gold', 'Gold'], ['science', 'Science']] as const;
 
-/** A world wonder's card line, built from its stat line and requirement: "Build it on a chosen tile: +1 Food in its city, and its builder scores +1 VP while holding it. Needs a Library in the same city." */
-export function wonderSentence(building: BuildingKind, faction: Faction, missions = false): string {
+/** A world wonder's card line, built from its stat line and requirement: "Build it for a mission, on a chosen tile: +1 Science in its city. Needs a Library in the same city." */
+export function wonderSentence(building: BuildingKind, faction: Faction): string {
   const yields = buildingCardStats(faction, building).yields as Partial<Record<(typeof WONDER_YIELDS)[number][0], number>>;
   const gain = nileWonder(faction, building) ? '0 Production' : WONDER_YIELDS.filter(([k]) => (yields[k] ?? 0) > 0).map(([k, name]) => `+${yields[k]} ${name}`).join(', ');
-  const base = missions ? `Build it for a mission, on a chosen tile: ${gain} in its city.` : `Build it on a chosen tile: ${gain ? `${gain} in its city, and ` : ''}its builder scores +${GREAT_WORK_VP} VP while holding it.`;
+  const base = `Build it for a mission, on a chosen tile: ${gain} in its city.`;
   const req = greatWorkRequirement(building);
   if (!req) return base;
   const [needs, count] = req;
@@ -92,17 +91,17 @@ export function wonderSentence(building: BuildingKind, faction: Faction, mission
   return `${base} Needs ${withArticle(name)} in the same city${count > 1 ? ` and ${count === 2 ? 'a second' : `${count - 1} more`} in another city` : ''}.`;
 }
 
-/** A faction goal building is built where its rule says, not "in any city", and its blurb opens with who may build it, so the card states its own line: where or when to build it and its VP (growth and mending live in the Guide). */
-const GOAL_BUILDING_LINE: Partial<Record<BuildingKind, (missions: boolean) => string>> = {
-  ImperialDiwan: (missions) => `Build the Imperial Diwan once every city you own has a Revenue Office: ${missions ? 'it can count toward a mission' : `whoever holds its city scores ${RULES.factionGoals.India.vp} VP`}`,
-  WallsOfConstantinople: (missions) => `Build the Walls of Constantinople in your first capital: stronger Walls, ${missions ? 'and they can count toward a mission' : `worth ${RULES.factionGoals.Byzantium.vp} VP while they stand`}`,
+/** A great deed's building is built where its rule says, not "in any city", and its blurb opens with who may build it, so the card states its own line: where or when to build it (growth and mending live in the Guide). */
+const GOAL_BUILDING_LINE: Partial<Record<BuildingKind, string>> = {
+  ImperialDiwan: 'Build the Imperial Diwan once every city you own has a Revenue Office: it can count toward a mission',
+  WallsOfConstantinople: 'Build the Walls of Constantinople in your first capital: stronger Walls, and they can count toward a mission',
 };
 
-function plainSentence(item: ProductionItem, faction: Faction, sameAs?: string, missions = false, industry = false): string {
+function plainSentence(item: ProductionItem, faction: Faction, sameAs?: string, industry = false): string {
   const name = itemName(item, faction);
-  const description = itemDescription(item, faction, industry, missions);
+  const description = itemDescription(item, faction, industry);
   if (item.kind === 'Project' || item.kind === 'Improvement') return description;
-  if (item.kind === 'Building' && GOAL_BUILDING_LINE[item.building]) return GOAL_BUILDING_LINE[item.building]!(missions);
+  if (item.kind === 'Building' && GOAL_BUILDING_LINE[item.building]) return GOAL_BUILDING_LINE[item.building]!;
   // A faction's unique piece is structured data (numbers and rule sentences), never prose to strip.
   const minPopulation = item.kind === 'Building' ? buildingMinPopulation(item.building, industry) : 0;
   if (industry && item.kind === 'Building') {
@@ -135,7 +134,7 @@ function plainSentence(item: ProductionItem, faction: Faction, sameAs?: string, 
     return `Build ${withArticle(name)} in any city: ${gain}`;
   }
   if (item.kind === 'Unit') return `Train ${withArticle(name)} in any city: ${stripReplacement(firstSentence(description))}`;
-  if (isGreatWork(item.building)) return wonderSentence(item.building, faction, missions);
+  if (isGreatWork(item.building)) return wonderSentence(item.building, faction);
   const stats = BUILDING_STATS[item.building];
   // An upgrade's description is built from its fields ("+3 Production. Upgrades your Workshop. Needs 4 population."), so its first sentence is the gain.
   const upgrade = stats.predecessor;
@@ -174,7 +173,7 @@ export function unlockCardFor(view: PlayerView, tech: TechId): UnlockCard {
     const best = bestCity(view, unlock.item);
     const locked = unlock.locked_note ?? null;
     return { key: itemKey(unlock.item), name: unlock.name, item: unlock.item, tech, faction, icon: itemIcon(unlock.item, faction), kind: unlock.item.kind, cost: locked ? null : best?.cost ?? unlock.cost,
-      turns: best?.turns ?? null, inCity: best?.city.name ?? null, sentence: locked ?? unlockSentence(unlock.item, faction, missionsOn(view), isIndustryMode(view)), locked, upgradeFrom: entry.upgradeFrom, notes: entry.notes, upgrades: [] };
+      turns: best?.turns ?? null, inCity: best?.city.name ?? null, sentence: locked ?? unlockSentence(unlock.item, faction, isIndustryMode(view)), locked, upgradeFrom: entry.upgradeFrom, notes: entry.notes, upgrades: [] };
   });
   const target = items.map((u) => ({ u, best: bestCity(view, u.item) })).find((x) => x.best);
   const current = view.research.current;

@@ -244,7 +244,6 @@ mod alliance_visibility {
                 from: fallen,
                 to: us,
                 bounty: None,
-                walled: false,
             },
             Event::PlayerEliminated {
                 player: fallen,

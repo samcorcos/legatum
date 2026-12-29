@@ -176,7 +176,7 @@ it('explains another people’s own building, and says you can’t build it', ()
 it('finds each of your missions once the Classical Age opens them, and opens it', () => {
   const view = useGame.getState().views![0]!;
   const enter = (era: number) => {
-    useGame.setState({ views: [{ ...view, eras: [{ era, name: '', objectives: [], entered_by: [0], scored_by: [] }], rule_experiments: { ...view.rule_experiments, missions: true } } as typeof view] });
+    useGame.setState({ views: [{ ...view, world_age: era }] });
     rows = [...destinations(useGame.getState(), () => {}, () => {}), ...guideTopics()];
   };
   enter(1);

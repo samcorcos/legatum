@@ -230,7 +230,7 @@ impl TurnFrameTime {
     }
 }
 
-/// The last era in a turn play time's 1-based `era` (`objectives::era_of`): Future.
+/// The last era in a turn play time's 1-based `era` (`eras::era_of`): Future.
 const LAST_ERA_1_BASED: u8 = legatum_core::eras::ERA_COUNT as u8;
 
 /// Counts from a single human planning a turn. No event stream or user-supplied strings.
@@ -921,7 +921,7 @@ mod tests {
         let other_city = found(PlayerId(1), 12);
 
         capture_city(&mut state, capital, PlayerId(0), &mut events);
-        scoring::update(&mut state, &mut events);
+        scoring::refresh(&mut state);
 
         assert!(state.finished);
         assert_eq!(state.winner, Some(TeamId(0)));
@@ -936,7 +936,7 @@ mod tests {
         setup.players.truncate(2);
         setup.turn_limit = Some(1);
         let mut state = legatum_core::new_game(&setup);
-        scoring::update(&mut state, &mut Vec::new());
+        scoring::refresh(&mut state);
 
         assert!(state.finished);
         assert_eq!(state.winner, Some(TeamId(0)));
@@ -1300,7 +1300,7 @@ mod tests {
         setup.turn_limit = Some(1);
         let mut session = Session::new(&setup, |_| BrainKind::Scripted);
         // Guarantee seat 0 wins cleanly at the turn limit with a valid state.
-        session.state.players[0].faction_goal_done = true;
+        legatum_core::missions::fixture::score(&mut session.state, PlayerId(0), 1);
         session.step(&OrderMap::new());
         assert!(session.state.finished);
         assert_eq!(session.state.winner, Some(TeamId(0)));

@@ -157,9 +157,21 @@ clip('forecast', async (page) => {
   await film.stop();
 });
 
-/** The public race: the panel, then the score ledger with every way to score and who holds it. */
+/** The turn-203 save predates missions: the missions each empire has finished (`Slot::key`), one of the Swiss still under way. */
+const FINISHED: Record<number, number[]> = { 0: [1, 3, 4, 6], 1: [2, 3, 5], 2: [1, 2, 4, 5, 7], 3: [2, 4], 4: [1, 3, 6], 5: [2, 5], 6: [1, 2, 3, 6], 7: [1, 4, 5] };
+function withMissions(g: any) {
+  const cities: any[] = Array.isArray(g.cities) ? g.cities : Object.values(g.cities);
+  for (const [p, keys] of Object.entries(FINISHED)) {
+    const own = cities.filter((c) => c.owner === +p);
+    const record = (c: any) => ({ city: c.id, city_name: c.name, base_population: 1, counts: [] });
+    g.players[+p].missions = Object.fromEntries(keys.map((key, i) => { const turn = 40 + 28 * i + 3 * +p; return [key, { ...record(own[i % own.length]), started: turn - 15, done: turn, scoring: true }]; }));
+    if (+p === 0) g.players[0].missions[7] = { ...record(own[0]), base_population: own[0].population, started: 196, active: true };
+  }
+}
+
+/** The public race: the panel, then the score ledger with every empire's points and missions. */
 clip('race', async (page) => {
-  await load(page, save(LATE));
+  await load(page, save(LATE, { patch: withMissions }));
   const home = await worldOf(page, { q: 9, r: 23 });
   await settle(page, { ...home, zoom: 1.0 });
   const film = await Film.start(page, 'race');
@@ -204,7 +216,7 @@ clip('research', async (page) => {
   await film.stop();
 });
 
-/** A technology lands and a new era begins: the last technology of the era is one turn from done on the turn-117 save. */
+/** A technology lands, a new era begins and its two missions open: the last technology of the era is one turn from done on the turn-117 save. */
 clip('era', async (page) => {
   const s = save(MID, { patch: (g) => {
     const p = g.players[0];
@@ -221,18 +233,19 @@ clip('era', async (page) => {
   const home = await worldOf(page, { q: 8, r: 23 });
   await settle(page, { ...home, zoom: 1.0 });
   await resolveTurn(page, s.turn);
-  // A veteran's promotion card can come first: clear it before filming. Then the new Age's score sheet, and Continue
-  // (Return) opens the era takeover.
-  for (let i = 0; i < 4 && (await page.locator('.promo-modal').count()); i++) { await page.keyboard.press('Escape'); await page.clock.runFor(300); }
-  // The Age sheet is taller than the 1440x810 recording window: film it as a 1600x900 window would show it.
-  await page.evaluate(() => { document.documentElement.style.zoom = '0.9'; });
-  await page.clock.runFor(300);
+  // A veteran's promotion or the first Settler's introduction can come first: clear them before filming.
+  await until(page, async () => {
+    if (await page.getByTestId('era-takeover').count()) return true;
+    if (await page.locator('.promo-modal, .unit-intro, .moment-card').count()) await page.keyboard.press('Escape');
+    return false;
+  }, 'the era takeover');
   const film = await Film.start(page, 'era');
-  await film.frames(150);
-  await film.still('era-tech');
-  await page.keyboard.press('Enter');
-  await film.frames(330);
+  await film.frames(260);
   await film.still('era');
+  // The new Age's two missions follow the era card.
+  await page.keyboard.press('Escape');
+  await film.frames(170);
+  await film.still('era-missions');
   await film.stop();
 });
 

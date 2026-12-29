@@ -1158,7 +1158,7 @@ pub fn how_to_win(view: &PlayerView) -> Suggestion {
         id: "howToWin".into(),
         title: "How to win".into(),
         why: format!(
-            "Get {target} victory points (VP){team} and keep them for {hold} turns. If nobody does by turn {}, the most VP then wins. Score VP by paying Age cards, taking rival capitals, building world wonders and meeting your faction goal.",
+            "Get {target} victory points (VP){team} and keep them for {hold} turns. If nobody does by turn {}, the most VP then wins. Score VP by completing missions and taking rival capitals.",
             view.turn_limit
                 .unwrap_or(legatum_core::data::DEFAULT_TURN_LIMIT)
         ),

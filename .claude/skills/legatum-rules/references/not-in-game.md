@@ -21,7 +21,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Road-laying units / tile-by-tile road building | **Absent** — roads come only from the Yam Relay Station (§8) and the Roadworks / Inca Tambos building (`roads::extend_roadworks`) |
 | Military Engineer, Forts | **Removed 2026-10-22** — Siege is an Iron-supply upgrade (0 Gold since rules 75) on a pre-Industrial land military unit (§4); units laying roads or building Forts are roadmap only |
 | City-states | **Absent** |
-| Tech trading | **Absent** — only passive diffusion (−10% per other living empire that knows it, max −50%); a closed country (Sakoku) gets none |
+| Tech trading | **Absent** — only passive diffusion (−10% per other living empire that knows it, max −50%) |
 | Tech boosts (Eurekas) | **Removed 2026-10-17** — a technology's price depends only on the table and diffusion |
 | Endless / repeatable technologies | **Absent** — after all technologies are known, Science converts to Gold, Food or Production at 50% (Eras and technologies) |
 | Relocating/moving a city | **Absent** |
@@ -44,4 +44,4 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | A conquest requirement for winning by VP | **Absent**: no rule demands a captured city for the ten-turn VP hold (§6). A separate win by capitals exists: the only team still holding an original capital of its own wins (rules 37, §6) |
 | A game that never ends | **Absent for deciding a winner since rules 62**: with no configured turn limit the game ends at turn 500 (`data::DEFAULT_TURN_LIMIT`), most VP wins, a tie draws (§6); a Blitz game ends after turn 40 on score. **Exception (rules 76, #649):** after a local single-player victory, the living winner may choose **One more turn** (online since #855: the host chooses for everyone when a living human's team won) to continue playing past victory and the turn limit while preserving the original result |
 | Decadence | **Off by default** — only the opt-in `decadence-slope` experiment turns it on (§6) |
-| A playable Japan | **Absent** — Sakoku is reserved and `Japan` is only a save alias of India (§8) |
+| A playable Japan | **Absent** — `Japan` is only a save alias of India (§8) |

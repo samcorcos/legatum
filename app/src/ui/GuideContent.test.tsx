@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createRoot } from 'react-dom/client';
 import { act } from 'react';
 import { expect, it } from 'vitest';
-import { DECADENCE_FOOD_RULE, RULES, UNIT_NAME, UNIT_STATS, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, decadencePercent, tileRingPercent } from '../data';
+import { DECADENCE_FOOD_RULE, FACTION_INFO, RULES, UNIT_NAME, UNIT_STATS, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, decadencePercent, tileRingPercent } from '../data';
 import { TREATY_DEFINITION, allianceTerms } from '../treaties';
 import { eraResource } from '../resources';
 import { useGame } from '../store';
@@ -277,6 +277,8 @@ it('teaches missions as the way to score, and none of the scoring they replaced'
   doc.innerHTML = renderToStaticMarkup(<GuideContent section="victory" />);
   const missions = doc.querySelector('[data-testid="guide-missions"]')!.textContent!;
   for (const part of ['Opening.', 'Beginning.', 'Deeds.', 'Scoring.', 'Prizes.', 'World wonders.']) expect(missions).toContain(part);
+  expect(renderToStaticMarkup(<GuideContent section="cities" />)).not.toMatch(/Tribute/i);
+  expect(FACTION_INFO.Inca.weakness).not.toMatch(/Tribute/i);
   expect(doc.textContent).not.toMatch(/Age card|World Ages|faction goal|Tribute|Humble the mighty/i);
 });
 
@@ -336,72 +338,4 @@ it('explains healing and Egypt’s research by the rules of the game being playe
   } finally {
     useGame.setState({ views, seat });
   }
-});
-
-/** The Guide beside a game started before missions were the standard. */
-const oldGame = (section: 'victory' | 'turns', phone = false) => {
-  const { views, seat } = useGame.getState();
-  useGame.setState({ seat: 0, views: [{ rule_experiments: {} } as PlayerView] });
-  const host = document.createElement('div'), root = createRoot(host);
-  act(() => root.render(<GuideContent section={section} phone={phone} />));
-  const html = host.innerHTML.replace(/&nbsp;/g, '\u00a0');
-  act(() => root.unmount());
-  useGame.setState({ views, seat });
-  return html;
-};
-
-it('in a game started under the old scoring, says what scores there and teaches no missions', () => {
-  const victory = oldGame('victory');
-  expect(victory).toContain('members’ faction goals, scored Age cards, held rival original capitals, and held world wonders');
-  expect(victory).not.toContain('guide-missions');
-  expect(victory).not.toMatch(/Great deeds|scored missions/);
-});
-
-it('in a game started under the old scoring, explains Breach continuing eligibility after breaking Walls, capital/wonder exclusions, and Peace/rebuild resets', () => {
-  const victory = oldGame('victory');
-  expect(victory).toContain('Capture a city with Walls, or one whose Walls your team broke during this war');
-  expect(victory).toContain('Breach and Humble the mighty count only captures made after the Age begins, and never a capital or wonder city.');
-  expect(victory).toContain('For Breach, breaking a city’s Walls keeps it eligible for your team during the same war.');
-  expect(victory).toContain('Capturing the city or signing Peace clears that remembered breach.');
-  expect(victory).toContain('Rebuilding Walls also clears the remembered breach, though standing Walls still count.');
-});
-
-it('in a game started under the old scoring, teaches Age cards as prices: Pay, the seven kinds, 1 VP and 2 VP Ages, rising prices and public payments', () => {
-  const victory = oldGame('victory');
-  const doc = document.createElement('div');
-  doc.innerHTML = victory;
-  const text = (sel: string) => doc.querySelector(sel)?.textContent ?? '';
-  const page = doc.textContent ?? '';
-  expect(text('[data-testid="guide-age-cards"]')).toContain('One card per Age.');
-  expect(page).toContain('A card is a price. Pay it and you keep its VP for good.');
-  expect(page).toContain('Press Pay on the card in the Victory race.');
-  expect(page).toContain('You can pay one Age card per turn.');
-  expect(page).toContain('A card never expires. Its price can rise with each new Age. Once you start paying, the price stays fixed.');
-  expect(page).toContain('Every payment is public.');
-  expect(page).toContain('The cards of the Classical, Medieval, Renaissance, Industrial, Machine and World War Ages are worth 1 VP.');
-  expect(page).toContain('The cards of the Modern and Future Ages are worth 2 VP and cost more.');
-  expect(page).toContain('There are seven kinds of card. Five are paid:');
-  const kinds = [...doc.querySelectorAll('[data-testid="guide-age-kinds"] li b')].map(b => b.textContent);
-  expect(kinds).toEqual(['Tribute.', 'Treatise.', 'Triumph.', 'Levy.', 'Emigration.']);
-  for (const li of doc.querySelectorAll('[data-testid="guide-age-kinds"] li')) expect(li.textContent).toContain('The risk:');
-  expect(page).toContain('Breach. Capture a city with Walls');
-  expect(page).toContain('For Humble the mighty, at 6–6–5 VP, the two leaders can score against each other. Neither can score against the team on 5 VP.');
-  expect(page).toContain('Humble the mighty. Capture a city from an empire ahead of you on VP');
-  expect(page).toContain('for 30 turns');
-  // The older rules are gone: no card is held, and the cut kinds are not taught.
-  const ages = page.slice(page.indexOf('One card per Age.'), page.indexOf('Original capitals'));
-  expect(ages.length).toBeGreaterThan(500);
-  for (const gone of ['Monument', 'Patrons', 'Prosperity', 'Frontier', 'Dominion', 'Veterans', 'hold the card', 'holding']) {
-    expect(ages).not.toContain(gone);
-  }
-});
-
-it('names the phone race page’s own tab for deals in both chapters, in a missions game and an older one', () => {
-  const plain = (html: string) => html.replace(/<[^>]*>/g, '');
-  const phone = (section: 'turns' | 'victory') => plain(renderToStaticMarkup(<GuideContent section={section} phone />));
-  expect(phone('turns')).toContain('open the Victory race and tap Deals. Tap a price to open that deal.');
-  expect(phone('turns')).not.toMatch(/Quick deals|Propose and Customize/);
-  expect(phone('victory')).toContain('open Deals in the Victory race');
-  expect(plain(oldGame('turns', true))).toContain('open the Victory race and tap Quick deals. Tap a price to open that deal.');
-  expect(plain(oldGame('victory', true))).toContain('Quick deals is the Victory race’s third tab');
 });

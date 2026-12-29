@@ -131,13 +131,13 @@ extension NativeGame {
     /// both widths in full).
     func showWidestTopBars() async {
         let gold: [String: Any] = ["unit": "gold", "figure": "8,888", "income": "−1,234", "income_bad": true, "warn": true]
-        let race: [String: Any] = ["you": "18", "of": "/20", "rival": ["seal": "faction-mongols", "vp": 17], "card": false]
+        let race: [String: Any] = ["you": "18", "of": "/20", "rival": ["seal": "faction-mongols", "vp": 17]]
         func bar(_ race: [String: Any]) -> [String: Any] { ["top": ["treasury": gold, "race": race]] }
         var cases: [Snapshot] = []
         for change: [String: Any] in [
             [:],
             ["hold": ["who": "You win", "when": "in 4 turns"]],
-            ["hold": ["who": "wins", "when": "in 4 turns"], "card": true],
+            ["hold": ["who": "wins", "when": "in 4 turns"]],
         ] {
             if let made = await madeUp("lists-long.current.legatum", bar(race.merging(change) { $1 })) { cases.append(made) }
         }

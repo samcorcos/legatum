@@ -134,6 +134,10 @@ fn relay_forecast_requires_the_full_paid_project() {
             .unwrap()
             .buildings
             .insert(BuildingKind::Library);
+        // Only a people whose missions ask for the Great Library may build it.
+        if !missions::fixture::begin_wonder(&mut s, id, BuildingKind::GreatLibrary) {
+            continue;
+        }
         let item = building(BuildingKind::GreatLibrary);
         let quote = research::tech_unlocks(&s, P)
             .into_iter()
@@ -169,11 +173,6 @@ fn relay_forecast_requires_the_full_paid_project() {
                 .contains(&BuildingKind::GreatLibrary)
         );
         cities::produce(&mut s, id, 1, &mut Vec::new());
-        scoring::update(&mut s, &mut Vec::new());
-        assert!(scoring::vp(&s, P).iter().any(|(source, vp)| matches!(
-            source,
-            VpSource::GreatWork { of: P }
-        ) && *vp == scoring::GREAT_WORK_VP));
     }
 }
 

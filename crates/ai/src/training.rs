@@ -3067,7 +3067,6 @@ mod tests {
             producing: None,
             production_banked: Vec::new(),
             production_queue: Vec::new(),
-            wonder_lost: None,
             build_automation: None,
             last_auto_pick: None,
             auto_queued: None,

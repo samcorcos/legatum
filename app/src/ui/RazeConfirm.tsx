@@ -4,7 +4,7 @@
 import { useEffect } from 'react';
 import { RULES } from '../data';
 import { tombOnAfterOrders } from '../goalCities';
-import { projectedPopulationForRaze, razeLossLines, razeLosses, razeWorkText } from '../razeLosses';
+import { projectedPopulationForRaze, razeLossLines, razeLosses } from '../razeLosses';
 import { useGame } from '../store';
 import type { CityView, Order, PlayerView } from '../types';
 
@@ -48,7 +48,6 @@ export function RazeConfirm({ view, city, orders, noGold, onCancel, onConfirm, d
   const razeGold = projectedPop * RULES.razeGoldPerPopulation;
   const losses = razeLosses(view, city, orders, client);
   const lossLines = razeLossLines(losses);
-  const razeWorks = [...losses.works, ...losses.goals].map(razeWorkText);
 
   return (
     <div className="raze-confirm" role="alertdialog" aria-label={`Raze ${city.name}?`} aria-modal="true" data-testid="raze-confirm">
@@ -62,7 +61,7 @@ export function RazeConfirm({ view, city, orders, noGold, onCancel, onConfirm, d
       {lossLines.length > 0 && (
         <ul className="raze-loses">
           {lossLines.map((line, i) => (
-            <li key={line} className={i < razeWorks.length ? 'raze-vp' : undefined}>{line}</li>
+            <li key={line} className={i < losses.works.length ? 'raze-vp' : undefined}>{line}</li>
           ))}
         </ul>
       )}

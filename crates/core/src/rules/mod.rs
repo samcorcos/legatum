@@ -57,7 +57,7 @@ pub fn is_military(kind: UnitKind) -> bool {
 }
 
 /// Where a one-off Gold reward goes for an empire that uses no Gold (the Inca, rules 144): the
-/// same amount as Food, one Food per Gold (the Inca Tribute's rate), into its city nearest
+/// same amount as Food, one Food per Gold, into its city nearest
 /// `at` (ties to the lowest city id). `None` for any other empire, a zero reward, or no city.
 pub fn gold_as_food_target(
     state: &GameState,
@@ -285,32 +285,7 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
         orders,
     );
     errors.extend(city_errors);
-    // An Age card is paid after the turn's city purchases and before city offers and aircraft
-    // upgrades, so it is checked once against the state the purchases leave (their Gold, the
-    // units they add), and what follows sees the Gold the payment leaves.
-    errors.extend(actions::validate_actions_with(
-        state,
-        &after_cities,
-        player,
-        orders,
-    ));
-    let mut after_cities = after_cities;
-    for (index, order) in orders.iter().enumerate() {
-        let Order::Action {
-            action: crate::orders::Action::PayAgeCard { era, .. },
-        } = order
-        else {
-            continue;
-        };
-        if errors.iter().any(|e| e.index == index) {
-            continue;
-        }
-        if let Some((_, crate::objectives::Price::Gold { amount })) =
-            crate::objectives::price_for(&after_cities, player, *era)
-        {
-            after_cities.player_mut(player).gold -= amount as i32;
-        }
-    }
+    errors.extend(actions::validate_actions(state, player, orders));
     errors.extend(gifts::validate_gifts(state, player, orders));
     // A city offer is paid after the turn's purchases, so it sees the Gold they leave.
     errors.extend(crate::buy_city::validate_orders(
@@ -399,7 +374,7 @@ pub fn resolve_turn(
     if s.finished {
         return (s, events);
     }
-    let capture_vp = crate::objectives::CaptureVpSnapshot::new(state);
+    let capitals = scoring::capital_holders(state);
     let turn_start: crate::flat_map::FlatMap<UnitId, Hex> =
         state.units.values().map(|u| (u.id, u.pos)).collect();
     // A landmark already in starting sight pays through this first turn's visible report.
@@ -565,7 +540,6 @@ pub fn resolve_turn(
     crate::roads::extend(&mut s, &mut events);
     crate::roads::extend_roadworks_after_production(&mut s, &events);
     crate::resources::announce(&resource_sources, &s, &mut events);
-    crate::objectives::lift_levies(&mut s, &mut events);
     crate::resources::update_supply(&mut s, &mut events);
     let need_seen_mid = units::has_sleeping_units(&s);
     let seen_mid = visibility::update_explored_and_seen(&mut s, need_seen_mid, true);
@@ -603,7 +577,7 @@ pub fn resolve_turn(
     }
     // 11. Scoring, then diplomacy (so an eliminated team or ended game cannot activate treaties,
     // and coalition dissolution sees final VP standings).
-    scoring::update_with_capture_snapshot(&mut s, &mut events, &capture_vp);
+    scoring::update(&mut s, &mut events, &capitals);
     let had_resource_deals = s
         .diplomacy
         .as_ref()
@@ -948,7 +922,6 @@ pub(crate) mod test_support {
             auto_queued: None,
             production_banked: Vec::new(),
             production_queue_notified: Default::default(),
-            wonder_lost: None,
             last_purchase_turn: None,
             buildings: Default::default(),
             walls_level: 0,

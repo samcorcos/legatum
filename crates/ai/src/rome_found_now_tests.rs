@@ -476,6 +476,7 @@ fn hard_rome_opportunistically_founds_colonia_at_ten_cities_only_when_found_now_
     let (a, _) = sites(&base);
     // Level-3 veteran on a qualifying Colonia border site founds even at 10 cities (+2 VP).
     let mut v10 = at_peace(veteran(rome(10), 1, a, 100).build());
+    crate::fixture::begin_great_deed(&mut v10);
     v10.units
         .iter_mut()
         .find(|u| u.id == UnitId(1))

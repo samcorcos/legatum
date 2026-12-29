@@ -58,7 +58,6 @@ import { drawCorridorCutMarkers, drawCorridorLines } from './corridorOverlay';
 import { layFlat, worldToScreen, type Camera, type Point } from './view';
 export type { Camera } from './view';
 export { worldToScreen } from './view';
-import { drawClosedLand } from './sakokuLand';
 import { drawStationBadge, drawStationLand, stationBadgeAt, stationSites } from './yamRelayStation';
 import { type BadgeSpot, drawBehindTowns, drawWonderArt, drawWonderBadges, wonderBoxes } from './wonderArt';
 import { deathPos, hpAt, type CombatPlan, type FxDeath, type FxGhost, type FxUnitMotion, type Pt } from './combatFx';
@@ -969,8 +968,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
 
   // The Yam Relay Station's rhumb lines and compass-rose plaque: above the roads, below banners and units.
   if (!table) drawStationLand(ctx, view, S2, hexPx, w, h);
-  // A closed country (Sakoku): its palisade border.
-  if (!table) drawClosedLand(ctx, view, S2, hexPx, w, h);
 
   // Vignette. The 3D map's fog runs to the edge of the screen, all in one light.
   if (!table && S.vignette > 0) {
@@ -1995,23 +1992,8 @@ function drawLandMarks(ctx: CanvasRenderingContext2D, inp: RenderInput, z: numbe
 
   if (inp.rangedTiles) drawTargets(ctx, view, inp.rangedTiles, S, px, table);
 
-  // Great Migration: released tiles in a translucent red wash with a dashed edge, the shrinking cities
-  // in a heavier red ring (legatum-ui: special actions show where they act; overlays stay translucent).
+  // A great deed's cities in a heavier red ring (legatum-ui: special actions show where they act).
   if (inp.goalPreview) {
-    if (inp.goalPreview.released.length) {
-      ctx.beginPath();
-      for (const hx of inp.goalPreview.released) {
-        const p = hxCenter(hx);
-        hexPath(ctx, p.x, p.y, HEX_SIZE * 0.92);
-      }
-      ctx.fillStyle = rgba(S.tone.bad, 0.2);
-      ctx.fill();
-      ctx.strokeStyle = rgba(S.tone.bad, 0.7);
-      ctx.lineWidth = 1.5 * px;
-      ctx.setLineDash([4 * px, 3 * px]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
     if (inp.goalPreview.cities.length && !inp.goalPreview.camps.length) {
       ctx.beginPath();
       for (const hx of inp.goalPreview.cities) {
@@ -2172,7 +2154,6 @@ export function drawTablePage(ctx: CanvasRenderingContext2D, inp: RenderInput, s
   drawLandMarks(ctx, { ...inp, hover: null }, z, undefined, true);
   screenT();
   drawStationLand(ctx, view, at, hexPx, w, h);
-  drawClosedLand(ctx, view, at, hexPx, w, h);
   const unit = inp.selectedUnit !== null ? view.units.find((u) => u.id === inp.selectedUnit) : undefined;
   const plane = inp.selectedAir != null ? view.aircraft?.find((a) => a.id === inp.selectedAir) : undefined;
   const town = view.cities.find((c) => c.id === (plane ? plane.city : inp.selectedCity));

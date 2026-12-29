@@ -263,6 +263,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     }
   });
 
+  // gate-allow: a test title
   test('every strategic resource at far and close zoom', async ({ page }) => {
     test.setTimeout(120_000);
     const s = improvementCity({ techs: known([0, 1, 2, 3], ['Industrialization', 'Electricity']) });

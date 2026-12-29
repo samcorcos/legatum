@@ -297,12 +297,12 @@ impl Planner<'_> {
                 self.ctx.me,
             ) / 4
             + 400 * self.sack_camp_vp(city)
-            + self.hoard_denial_value(city)
+            + self.mission_denial_value(city)
             + self.greece_captive_tech_value(city)
             + 100 * (self.capital_capture_vp(city) + self.capital_race_vp(city))
                 // The fall of Constantinople: the capital takes every Byzantine city.
                 + self.byz_collapse_value(city)
-            + self.swarm_weakness_value(city)
+            + self.weakness_value(city)
             + self.flower_wars_campaign_value(city)
             + self.roman_strike_promotion_value(&force, siege.turns)
             + 400 * self.conquest_victory_value(city))

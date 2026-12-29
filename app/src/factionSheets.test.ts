@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FACTIONS, FACTION_GOAL, FACTION_INFO } from './data';
+import { FACTIONS, FACTION_INFO } from './data';
 import { FACTION_SHEETS, sheetCards } from './factionSheets';
 import { iconUrl } from './icons';
 import { leaderPortraitUrl } from './brand/ornaments';
@@ -52,7 +52,6 @@ describe('faction sheets', () => {
     expect(FACTION_SHEETS.Mongols.pairs[1].strength).toContain('Horse-mounted units cost 33% less Production and Gold.');
     expect(FACTION_SHEETS.Athens.lore).toBe('Classical Athens was known for civic debate and learning. In play, Athenian scholarship brings quick discoveries at a cost to its treasury.');
     expect(FACTION_SHEETS.Athens.lore).not.toContain('excluded many residents');
-    expect(FACTION_GOAL.Mongols.detail()).toContain('Yam Relay Station');
   });
 
   it('shows Rome’s two faction-wide strengths and its unit and building as cards', () => {

@@ -100,7 +100,6 @@ function decisionRow(view: PlayerView, d: PendingDecision, i: number, alarms: re
       }
       case 'research': return { key, icon: 'yield-science', subject: 'Research', rest: 'needs a choice', sub: 'Choose what to research' };
       case 'freeTechs': return { key, icon: 'yield-science', subject: d.label, sub: 'A rival shared a technology' };
-      case 'goal': return { key, icon: 'vp', subject: d.title, sub: d.line };
       case 'diplomacy': {
         const call = view.diplomacy?.calls?.find((c) => c.id === d.id);
         if (call) return { key, icon: 'treaty-offer', subject: upperFirst(withThe(teamName(view, call.ally))), rest: `${verbFor(teamName(view, call.ally), 'call')} you to war`, sub: `Against ${withThe(teamName(view, call.target))} · answer by turn ${call.respond_by}` };

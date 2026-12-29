@@ -1,7 +1,7 @@
 // The thumb zone when nothing is selected: the turn medallion (what still needs you) and one plaque that walks to
 // the next decision and becomes End turn only when nothing is left (02-spec.md, section 5).
 import { connectionWord, turnHeld } from '../../connectionWords';
-import { goalShortName, nextWords } from '../../decisionWords';
+import { nextWords } from '../../decisionWords';
 import { endTurn } from '../../gameOutcome';
 import { feel } from '../../feel';
 import { canResolveToEnd, isSeatEliminated, useGame } from '../../store';
@@ -69,7 +69,6 @@ export function CommandCluster({ onOpenTurn }: { onOpenTurn: () => void }) {
   const net = useGame((s) => (s.client?.kind === 'remote' ? s.net : null));
   const siegeSeen = useGame((s) => s.siegeSeen);
   const airHeld = useGame((s) => s.airHeld);
-  const goalDecisionSeen = useGame((s) => s.goalDecisionSeen);
   const report = useGame((s) => s.report);
   const alarms = useCityAlarms();
   if (!view) return null;
@@ -77,7 +76,7 @@ export function CommandCluster({ onOpenTurn }: { onOpenTurn: () => void }) {
   const disconnected = remote && net.conn !== 'open';
   const eliminated = isSeatEliminated(view, spectator);
   const canAdvance = canResolveToEnd(view, net, spectator);
-  const decisions = eliminated || view.finished ? [] : pendingDecisions(view, orders[seat] ?? [], errors[seat] ?? [], { humans, orders, errors, siegeSeen, airHeld, seat, report, goalDecisionSeen, selection });
+  const decisions = eliminated || view.finished ? [] : pendingDecisions(view, orders[seat] ?? [], errors[seat] ?? [], { humans, orders, errors, siegeSeen, airHeld, seat, report, selection });
   // The plaque keeps to the most urgent kind of decision; walking wraps within it (the desktop turn bar's rule).
   const { next, wrap } = nextStep(decisions, selection, view);
   const waitingOn = (net?.seats ?? []).filter((x) => x.seat !== net?.mySeat && !x.ready && view.players.find((p) => p.id === x.player)?.alive !== false).length;
@@ -124,8 +123,6 @@ export function CommandCluster({ onOpenTurn }: { onOpenTurn: () => void }) {
     case 'decision': {
       const d = resolved.decision;
       const w = nextWords(view, d, d.kind === 'siege' ? alarms.find((a) => a.cityId === d.id)?.forecast.short : undefined);
-      // A faction act by its name alone: "Enact Scorched Earth" was cut at 320 (#2131).
-      if (d.kind === 'goal') w.what = goalShortName(d.action);
       plaque = <button type="button" className="m-fl m-next" data-advisor-target="turn-next" aria-label={`Next decision: ${w.what}`} disabled={resolved.disabled}
         onClick={() => { useGame.getState().nextDecision(resolved.wrap); feel.select(); }}>
         {w.art ? <img src={w.art} alt="" width={44} height={44} draggable={false} /> : <span className="m-next-art"><Glyph name={w.icon ?? 'mark-move'} size={22} /></span>}

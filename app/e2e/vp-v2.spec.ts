@@ -1,6 +1,6 @@
 import { SIZES as TOUR_SIZES, expectRaceWhole, loadFixture, meetEveryone, stageHallReport } from './tour/helpers';
 import { revealSidebar } from './sidebarAssertions';
-// VP v2, score ledger holdings/scroll, VP scored takeover, and desktop score check.
+// The victory race, score ledger holdings and scroll, and the VP scored takeover.
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './fixtures';
@@ -9,7 +9,7 @@ import type { useGame } from '../src/store';
 import { coreFixture } from '../src/test/coreFixture';
 import { FixtureClient, createState, makeStandardSetup } from '../src/test/fixtureEngine';
 import { progressFixture } from '../src/test/progressFixture';
-import { withV2, withWorldAges, type V2Options } from '../src/test/vpV2Fixture';
+import { withRace, type RaceOptions } from '../src/test/raceFixture';
 import { decadencePercent } from '../src/data';
 import { endPlanning } from './turnActions';
 import { chooseCapitalProduction } from './opening';
@@ -35,10 +35,10 @@ async function startEightEmpires(page: Page, addAi = 0) {
   await expect(page.locator('.loading-screen')).toHaveCount(0);
 }
 
-/** Stage v2 numbers on the live view (render only). */
-async function stage(page: Page, options: V2Options = {}) {
+/** Stage race numbers on the live view (render only). */
+async function stage(page: Page, options: RaceOptions = {}) {
   const base = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return structuredClone(s.views![s.seat]); });
-  const view: PlayerView = withV2(base, options);
+  const view: PlayerView = withRace(base, options);
   await page.evaluate((v) => { const store = (window as unknown as GameWindow).legatum, s = store.getState(); store.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) }); }, view);
   await expect(page.getByRole('region', { name: 'Victory race', exact: true })).toBeVisible();
 }
@@ -50,64 +50,15 @@ async function shot(page: Page, name: string, size: { width: number }) {
   if (shots) await page.screenshot({ path: join(shots, `${name}-${size.width}.png`) });
 }
 
-test.describe('VP v2 and ledger holdings', () => {
-test.beforeEach(async ({ page }) => { await page.addInitScript(() => { try { localStorage.setItem('legatum.dev.no-era-hud', '1'); } catch { /* storage blocked */ } }); });
+test.describe('race and ledger holdings', () => {
 
 for (const size of SIZES) {
-  test.describe(`VP v2 at ${size.width}x${size.height}`, () => {
+  test.describe(`victory race at ${size.width}x${size.height}`, () => {
     test.use({ viewport: size });
-
-    test('the ledger lists each begun Age’s card, scorers and your progress', async ({ page }) => {
-      await startEightEmpires(page);
-      await page.getByTestId('leader-ribbon-ledger').click();
-      const sheet = page.getByTestId('objective-sheet');
-      // A new game plays missions: its ledger has no row for Age cards or for wonders of their own.
-      await expect(sheet.locator('.sl-row.k-work, .sl-row.k-era')).toHaveCount(0);
-      await expect(sheet).not.toContainText(/Developed Empire|Six Technologies|Twenty Population|Most Populous|Most Territory/);
-      await page.keyboard.press('Escape');
-      await stage(page, { era: 2, scored: [] });
-      await page.getByTestId('leader-ribbon-ledger').click();
-      const era2 = sheet.locator('.sl-row[data-row="era-2"]');
-      await expect(era2.locator('.sl-status')).toContainText('open to every empire');
-      if (await era2.locator('button').getAttribute('aria-expanded') === 'false') await era2.locator('button').click();
-      await expect(sheet.locator('#sl-detail-era-2')).toContainText('300 of 450 Gold');
-      await expect(sheet.locator('#sl-detail-era-2 .vh-marker')).toHaveCount(1);
-      await expect(sheet).not.toContainText(/fastest|recommend|suggest/i);
-      const fit = await sheet.evaluate((el) => {
-        const r = el.getBoundingClientRect(), body = el.querySelector('.sl-body')!;
-        return { inside: r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1, noHorizontal: body.scrollWidth - body.clientWidth <= 1 };
-      });
-      expect(fit).toEqual({ inside: true, noHorizontal: true });
-      await shot(page, 'objectives-sheet', size);
-      await page.keyboard.press('Escape');
-      await stage(page, { era: 3, scored: [2] });
-      await page.getByTestId('leader-ribbon-ledger').click();
-      await expect(sheet.locator('.sl-row[data-row="era-2"] .sl-status')).toContainText('scored');
-      await expect(sheet.locator('.sl-row[data-row="era-2"] td.mine .sl-token')).toHaveCount(1);
-      await page.keyboard.press('Escape');
-      await stage(page, { era: 7, scored: [2, 3, 4] });
-      await page.getByTestId('leader-ribbon-ledger').click();
-      // Six Ages have begun in the staged view.
-      await expect(sheet.locator('.sl-row.k-era')).toHaveCount(6);
-      const future = sheet.locator('.sl-row[data-row="era-7"]');
-      await expect(future.locator('.sl-name')).toContainText('World War');
-      const futureButton = future.locator('button');
-      if (await futureButton.getAttribute('aria-expanded') === 'false') await futureButton.click();
-      await expect(sheet.locator('#sl-detail-era-7 .vh-obj')).toHaveCount(3);
-      const reach = await sheet.locator('.sl-body').evaluate((body) => {
-        const lastRow = body.querySelector('.sl-row[data-row="era-7"]')!;
-        lastRow.scrollIntoView({ block: 'end' });
-        const r = body.getBoundingClientRect(), last = lastRow.getBoundingClientRect();
-        return last.bottom <= r.bottom + 1 && last.top >= r.top - 1 && body.scrollWidth - body.clientWidth <= 1;
-      });
-      expect(reach).toBe(true);
-      await shot(page, 'objectives-sheet-six-eras', size);
-    });
 
     test('a held VP adds no Gold line', async ({ page }) => {
       await startEightEmpires(page);
-      await stage(page, { era: 2, scored: [] });
-      await expect(page.getByTestId('objective-progress')).toHaveCount(0);
+      await stage(page, { era: 2 });
       // Holding live VP does not add a Gold breakdown line.
       await page.locator('.gold-stat').click();
       await expect(page.locator('.tip-bubble .bd-row').filter({ hasText: /^Overreach:/ })).toHaveCount(0);
@@ -117,7 +68,7 @@ for (const size of SIZES) {
 
     test('a lead over the average empire shows as a lead chip and a decadence chip in the race, a note in the Gold breakdown and a list in the sheet', async ({ page }) => {
       await startEightEmpires(page);
-      await stage(page, { era: 2, scored: [], lead: 60, rivalLead: 120 });
+      await stage(page, { era: 2, lead: 60, rivalLead: 120 });
       // A new game has met nobody; a rival's chips show only in a met rival's row.
       await meetEveryone(page);
       const race = page.getByRole('region', { name: 'Victory race', exact: true });
@@ -212,30 +163,24 @@ for (const size of SIZES) {
   }
 
   for (const size of SIZES) {
-    for (const scenario of [{ name: '2 empires', start: twoEmpires, rows: 2, oneStepGoal: true }, { name: '8 empires', start: (p: Page) => startEightEmpires(p, 2), rows: 8, oneStepGoal: false }]) {
+    for (const scenario of [{ name: '2 empires', start: twoEmpires, rows: 2 }, { name: '8 empires', start: (p: Page) => startEightEmpires(p, 2), rows: 8 }]) {
       test.describe(`ledger holdings, ${scenario.name} at ${size.width}x${size.height}`, () => {
         test.use({ viewport: size });
 
-        test('each way to score shows its holder, empty socket and your goal progress', async ({ page }) => {
+        test('each way to score shows its holder, an empty socket and the missions behind it', async ({ page }) => {
           await scenario.start(page);
           await stageHoldings(page);
           const sheet = await openLedgerFromRace(page);
           await expect(sheet.locator('.sl-col')).toHaveCount(scenario.rows);
           await expect(sheet.locator('.sl-col.mine')).toHaveCount(1);
-          const work = sheet.locator('.sl-row[data-row="GreatWork"]');
-          await expect(work.locator('td.mine .sl-token')).toHaveCount(1);
-          await expect(work.locator('td:not(.mine) .sl-socket')).toHaveCount(scenario.rows - 1);
-          // One-step goals (Athens's Share the Learning in progressFixture) show plain words, never a 0/1 bar (#2428 / #3158).
-          const myGoalCell = sheet.locator('.sl-row[data-row="goal"] td.mine, .sl-row[data-row="held-goal"] td.mine');
-          if (scenario.oneStepGoal) {
-            await expect(myGoalCell.locator('.sl-public')).toBeVisible();
-            await expect(myGoalCell.locator('.sl-public')).toHaveText('The Learning is not shared yet');
-            await expect(myGoalCell.locator('[role="progressbar"]')).toHaveCount(0);
-          } else {
-            await expect(myGoalCell.locator('[role="progressbar"]')).toBeVisible();
-          }
-          await expect(sheet.locator('.sl-row.k-era .sl-token').first()).toBeVisible();
-          await expect(sheet.locator('.sl-row.k-era .sl-socket').first()).toBeVisible();
+          // gate-allow: the Score ledger still has rows
+          const kept = sheet.locator('.sl-row[data-row="missions-kept"]'), held = sheet.locator('.sl-row[data-row="missions-held"]');
+          await expect(kept.locator('.sl-token')).toHaveCount(2);
+          await expect(kept.locator('.sl-socket')).toHaveCount(scenario.rows - 2);
+          await expect(held.locator('td.mine .sl-token')).toHaveCount(1);
+          await expect(held.locator('td:not(.mine) .sl-socket')).toHaveCount(scenario.rows - 1);
+          await kept.locator('button').click();
+          await expect(sheet.locator('#sl-detail-missions-kept li.me .sl-goal-state')).toHaveText('1 VP');
           await expect(sheet).not.toContainText(/fastest|recommend|suggest/i);
         });
 
@@ -287,14 +232,11 @@ test.describe('score ledger scroll and VP scored takeover', () => {
         expect(await head.evaluate((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })).toBe(true);
       }
       await body.evaluate((el) => { el.scrollTop = 0; });
-      await expect(sheet.locator('.sl-row.k-goal')).toHaveCount(1);
-      await expect(sheet.locator('.sl-row.k-heldGoal')).toHaveCount(1);
+      await expect(sheet.locator('.sl-row.k-mission')).toHaveCount(2);
       await expect(sheet.locator('.sl-row.k-capital')).toHaveCount(1);
-      await expect(sheet.locator('.sl-row.k-work')).toHaveCount(1);
-      await expect(sheet.locator('.sl-row.k-era')).toHaveCount(2);
-      await expect(sheet.locator('.sl-row.k-work .sl-socket').first()).toBeVisible();
-      await expect(sheet.locator('.sl-row.k-era .sl-socket').first()).toBeVisible();
-      const last = sheet.locator('.sl-row.k-era').last();
+      await expect(sheet.locator('.sl-row.k-mission .sl-token').first()).toBeVisible();
+      await expect(sheet.locator('.sl-row.k-capital .sl-socket').first()).toBeVisible();
+      const last = sheet.locator('.sl-row').last();
       await last.scrollIntoViewIfNeeded();
       const bounds = await Promise.all([last.boundingBox(), body.boundingBox()]);
       expect(bounds[0]!.y + bounds[0]!.height).toBeLessThanOrEqual(bounds[1]!.y + bounds[1]!.height + 1);
@@ -345,82 +287,10 @@ test.describe('score ledger scroll and VP scored takeover', () => {
   }
 });
 
-test.describe('desktop score check', () => {
+test.describe('crowded score track', () => {
   test.use({ viewport: { width: 1000, height: 600 }, reducedMotion: 'reduce' });
 
-  for (const advisor of [true, false]) test(`six tied empires leave the score sheet clear with the advisor ${advisor ? 'on' : 'off'}`, async ({ page }) => {
-    const setup = makeStandardSetup('1801', 'Sparta', 'India', 'Ada', 'Rival');
-    setup.players = setup.players.slice(0, 6).map((p, team) => ({ ...p, team, is_human: team === 0 }));
-    const client = new FixtureClient();
-    await client.newGame(setup);
-    const view = client.view(0);
-    await loadFixture(page, client.save(), view.turn, advisor);
-    const ages = withWorldAges(view);
-    view.eras = ages.eras.map((era) => ({ ...era, scored_by: [] }));
-    view.objective_progress = ages.objective_progress;
-    await page.evaluate((v) => (window as unknown as GameWindow).legatum.getState().set({ views: [v], techOpen: false }), view);
-    await stageHallReport(page, [{ type: 'AgeBegan', era: 3, first: view.me }]);
-
-    const check = page.getByTestId('score-check');
-    const go = check.getByRole('button', { name: /Continue/ });
-    await expect(check.locator('[data-vp="0"] .sc-piece')).toHaveCount(6);
-    await expect(check.getByTestId('score-coach')).toHaveCount(advisor ? 1 : 0);
-    await page.evaluate(() => document.fonts.ready);
-    await expect(go).toBeInViewport({ ratio: 1 });
-    const sheet = check.getByTestId('score-sheet');
-    const footer = (await check.locator('.sc-foot').boundingBox())!;
-    const box = (await sheet.boundingBox())!;
-    expect(box.y + box.height).toBeLessThanOrEqual(footer.y);
-    const rows = sheet.locator('[data-line]');
-    await expect(rows).toHaveCount(3);
-    for (const row of await rows.all()) {
-      await expect(row).toBeInViewport({ ratio: 1 });
-      await expect(row.locator('.sc-open')).toBeInViewport({ ratio: 1 });
-      const bounds = (await row.boundingBox())!;
-      expect(bounds.y + bounds.height).toBeLessThanOrEqual(footer.y);
-    }
-    await go.click();
-    await expect(check).toHaveCount(0);
-  });
-
-  for (const size of SIZES) for (const stage of ['early', 'race'] as const) test(`a pair against six solo rivals, ${stage}: its own target on the check, and the whole sheet in view (${size.width}x${size.height})`, async ({ page }, testInfo) => {
-    await page.setViewportSize(size);
-    const setup = makeStandardSetup('1801', 'Sparta', 'India', 'Ada', 'Rival');
-    setup.players = Array.from({ length: 8 }, (_, i) => ({ ...setup.players[i % setup.players.length]!, team: Math.max(0, i - 1), is_human: i === 0 }));
-    const client = new FixtureClient();
-    await client.newGame(setup);
-    const view = client.view(0);
-    const advisor = stage === 'early';
-    await loadFixture(page, client.save(), view.turn, advisor);
-    const ages = withWorldAges(view);
-    view.eras = ages.eras.map((era) => ({ ...era, scored_by: [] }));
-    view.objective_progress = ages.objective_progress;
-    view.standings = view.standings.map((s, i) => ({ ...s, target: 10 * s.members.length, vp: stage === 'early' ? 0 : s.members.length > 1 ? 11 : i < 5 ? 6 : 3 }));
-    await page.evaluate((v) => (window as unknown as GameWindow).legatum.getState().set({ views: [v], techOpen: false }), view);
-    await stageHallReport(page, [{ type: 'AgeBegan', era: 3, first: view.me }]);
-
-    const check = page.getByTestId('score-check');
-    if (!advisor) await expect(check.locator('.sc-rule')).toContainText('Hold 20 VP for 10 turns to win.');
-    if (stage === 'early') await expect(check.locator('[data-vp="0"] .sc-piece')).toHaveCount(8);
-    else {
-      await expect(check.locator('li[data-vp="11"] .sc-piece')).toHaveCount(2);
-      await expect(check.locator('li[data-vp="12"] .sc-piece')).toHaveCount(4);
-      await expect(check.locator('li[data-vp="12"] .track-tag')).toHaveText('6/10');
-      await expect(check.locator('li[data-vp="6"] .track-tag')).toHaveText('3/10');
-      await expect(check.locator('.sc-standing')).toContainText('Your team: 11 VP, 5th of 7.');
-    }
-    await page.evaluate(() => document.fonts.ready);
-    await page.screenshot({ path: testInfo.outputPath('pair-score-check.png') });
-    expect(await check.getByTestId('score-sheet').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
-    const footer = (await check.locator('.sc-foot').boundingBox())!;
-    for (const row of await check.getByTestId('score-sheet').locator('[data-line]').all()) {
-      await expect(row).toBeInViewport({ ratio: 1 });
-      const bounds = (await row.boundingBox())!;
-      expect(bounds.y + bounds.height).toBeLessThanOrEqual(footer.y);
-    }
-  });
-
-  for (const size of SIZES) for (const scene of ['three scores', 'a pair tied with six', 'a pair tied with one'] as const) test(`${scene} on one space keep their own tags and the sheet in view (${size.width}x${size.height})`, async ({ page }, testInfo) => {
+  for (const size of SIZES) for (const scene of ['three scores', 'a pair tied with six', 'a pair tied with one'] as const) test(`${scene} on one space keep their own tags (${size.width}x${size.height})`, async ({ page }, testInfo) => {
     await page.setViewportSize(size);
     const pairView = scene !== 'three scores', six = scene === 'a pair tied with six';
     const setup = makeStandardSetup('1801', 'Sparta', 'India', 'Ada', 'Rival');
@@ -430,9 +300,6 @@ test.describe('desktop score check', () => {
     await client.newGame(setup);
     const view = client.view(0);
     await loadFixture(page, client.save(), view.turn, false);
-    const ages = withWorldAges(view);
-    view.eras = ages.eras.map((era) => ({ ...era, scored_by: [] }));
-    view.objective_progress = ages.objective_progress;
     view.standings = view.standings.map((s) => ({ ...s, target: 10 * s.members.length, vp: pairView ? (s.members.length > 1 ? 12 : six || s.team === 1 ? 6 : s.team < 5 ? 4 : 0) : s.members.length < 2 ? 5 : s.team === 4 ? 10 : 11 }));
     await page.evaluate((v) => (window as unknown as GameWindow).legatum.getState().set({ views: [v], techOpen: false }), view);
     const whole = async (track: Locator, screen: Locator) => {
@@ -444,15 +311,6 @@ test.describe('desktop score check', () => {
       await expect(track).toBeInViewport({ ratio: 1 });
       await expect(screen.getByRole('button', { name: /^Continue/ })).toBeInViewport({ ratio: 1 });
     };
-    await stageHallReport(page, [{ type: 'AgeBegan', era: 3, first: view.me }]);
-    const check = page.getByTestId('score-check');
-    await expect(check).toBeVisible();
-    await page.evaluate(() => document.fonts.ready);
-    await page.screenshot({ path: testInfo.outputPath('check.png') });
-    await whole(check.getByTestId('score-track'), check);
-    const sheet = check.getByTestId('score-sheet');
-    expect(await sheet.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
-    await check.getByRole('button', { name: /Continue/ }).click();
     await stageHallReport(page, [
       { type: 'CityCaptured', city: 9, from: 2, to: 0 },
       { type: 'CapitalTaken', captor: 0, capital: 9, name: 'Karakorum' },

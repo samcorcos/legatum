@@ -2,8 +2,7 @@ import type { AssaultShare, BattleForecast, BombardForecast, CityAssaultForecast
 import { verbFor } from '../plural';
 import { isAircraft } from '../airText';
 import { damage } from '../combat';
-import { attacksInMelee, costYield, isGreatWork, itemName, pluralUnit, sameItem, wallLevelLabel } from '../data';
-import { wonderLostDecision, wonderRaceWarning } from '../wonderRace';
+import { attacksInMelee, costYield, itemName, pluralUnit, sameItem, wallLevelLabel } from '../data';
 import { Game } from '../engineGame';
 import { effectiveProduction } from '../orders';
 import { atWar, barbariansSpareMe, isThreat } from '../diplomacy';
@@ -476,10 +475,6 @@ export function cityProductionWarning(city: CityView, orders: Order[] = [], fact
   const producing = effectiveProduction(orders, city.id, detail.producing);
   if (!sameItem(producing, detail.producing) && (producing || detail.producing)) return null;
   if (view && cityAutomationPreview(view, orders)?.unchosen_cities.includes(city.id)) return AUTOMATION_NO_CHOICE;
-  // A lost wonder race names itself, never the next queue item (user, 2026-11-07, Thun T92).
-  if (!producing && view && detail.wonder_lost && !orders.some((o) => (o.type === 'SetProductionQueue' || o.type === 'SetProduction') && o.city === city.id)) {
-    return wonderLostDecision(view, city, detail, faction);
-  }
   if (!producing && detail.production_queue?.length && !orders.some((o) => o.type === 'SetProductionQueue' && o.city === city.id)) {
     return waitingQueueText(detail, city.name, faction);
   }
@@ -487,16 +482,10 @@ export function cityProductionWarning(city: CityView, orders: Order[] = [], fact
   const focus = view ? cityAutomationFocus(city.id, view, orders) : detail.build_automation;
   const stall = productionStallText(detail.production_stall, producing, faction);
   if (stall) return stall;
-  // A met rival's wonder build and pace are public (`projects::great_work_views`): warn before the race is lost.
-  if (view && producing?.kind === 'Wonder' && isGreatWork(producing.building)) {
-    const own = detail.options.find((o) => sameItem(o.item, producing))?.turns ?? null;
-    const race = wonderRaceWarning(view, city.name, producing.building, own);
-    if (race) return race;
-  }
   return focus || (view && provinceWillScheduleBuild(view, city, orders)) ? null : idleProductionWarning(detail);
 }
 
-/** Bring a city that lost a wonder race, then the one wasting the most production, to the front of the Choose production CTA. */
+/** Bring the city wasting the most production to the front of the Choose production CTA. */
 export function idleCitiesNeedingProduction(view: PlayerView, orders: Order[]): CityView[] {
   // While Egypt works on the Royal Tomb no city builds, so none asks for a build.
   if (tombOnAfterOrders(view, orders)) return [];
@@ -505,8 +494,7 @@ export function idleCitiesNeedingProduction(view: PlayerView, orders: Order[]): 
   // Multi-turn razes and cities with a queued Stop still produce, so only skip final-turn razes.
   return view.cities.filter((c) => c.owner === view.me && c.detail && c.occupation_lock == null && !isUnannexedOutpost(c) && !provinceWillScheduleBuild(view, c, orders) && !isRazingFinalTurn(c, orders, tombOnAfterOrders(view, orders), view) && (unchosen.has(c.id)
     || (!cityAutomationFocus(c.id, view, orders) && !effectiveProduction(orders, c.id, c.detail.producing))))
-    .sort((a, b) => Number(!!b.detail?.wonder_lost) - Number(!!a.detail?.wonder_lost)
-      || (b.detail?.idle_production_waste ?? 0) - (a.detail?.idle_production_waste ?? 0) || a.id - b.id);
+    .sort((a, b) => (b.detail?.idle_production_waste ?? 0) - (a.detail?.idle_production_waste ?? 0) || a.id - b.id);
 }
 
 /** How close a visible enemy soldier must be for the reinforcement note: one step to reach, one to strike. */

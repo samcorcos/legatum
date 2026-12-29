@@ -5,7 +5,7 @@ import { openRivals } from '../rivalsDrawer';
 import { coreFixture } from '../../src/test/coreFixture';
 import { roadsFixture } from '../../src/test/roadsFixture';
 import { hallFixture } from '../../src/test/hallFixture';
-import { SIZES, closeLedger, closeReportIfOpen, dismissCelebrations, expectRaceWhole, frameHall, hexPoint, ledgerGoal, loadFixture, openHall, selectThing, shot, stageHallReport, type GameWindow } from './helpers';
+import { SIZES, closeReportIfOpen, dismissCelebrations, expectRaceWhole, frameHall, hexPoint, loadFixture, openHall, selectThing, shot, stageHallReport, type GameWindow } from './helpers';
 
 // Each test starts from its own save, so tests can run on separate workers.
 test.describe.configure({ mode: 'parallel' });
@@ -15,7 +15,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
 
 
 
-  // Faction goals 5: the Mongols' Yam Relay Station (Portolan rose landmark, build card, held goal, capture).
+  // Faction goals 5: the Mongols' Yam Relay Station (Portolan rose landmark, build card, capture).
   test('Yam Relay Station: held in your own cities (a walled one too), at normal and far zoom', async ({ page }) => {
     test.setTimeout(150_000);
     const f = await openHall(page, 'own');
@@ -32,21 +32,6 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(built).toContainText('Yam Relay Station');
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '95d-hall-city-card-built');
-    // Your goal's line in the Score ledger says you hold the Station.
-    await expect(await ledgerGoal(page, { mine: true })).toContainText('You hold the Yam Relay Station');
-    await shot(page, size, '95e-hall-race-token-card');
-    await closeLedger(page);
-    await page.mouse.move(5, size.height / 2);
-    // The goal slip on the objectives sheet says where it stands and shows it on the map.
-    await page.getByRole('region', { name: 'Victory race', exact: true }).getByRole('button', { name: 'Score ledger', exact: true }).click();
-    const sheet = page.getByTestId('objective-sheet');
-    await expect(sheet).toBeVisible();
-    await sheet.locator('.sl-row.k-heldGoal button').click();
-    const locate = sheet.locator('#sl-detail-held-goal .sl-goals li.me').getByRole('button', { name: 'Show on map' });
-    await expect(locate).toBeVisible();
-    await shot(page, size, '95f-hall-goal-slip');
-    await locate.click();
-    await expect(sheet).toBeHidden();
   });
 
   test('Yam Relay Station roads: drawn from the rose city at both zooms, on the tile card and in a move preview', async ({ page }) => {
@@ -112,7 +97,8 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await frameHall(page, f.hallPos, 1.25);
     await openRivals(page);
     const rivals = page.getByTestId('leader-ribbon-popover');
-    await expect(rivals.locator('.rv-row')).toHaveCount(3);
+    // You, and the two empires not met yet on one line.
+    await expect(rivals.locator('.rv-row')).toHaveCount(2);
     await expectRaceWhole(page);
     await rivals.getByRole('button', { name: 'Close Rivals table' }).click();
     await expect(rivals).toBeHidden();
@@ -124,10 +110,6 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(page.getByTestId('open-road-note')).toBeVisible();
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '95k-hall-open-road-unit');
-    await page.mouse.move(5, size.height / 2);
-    await page.getByRole('region', { name: 'Victory race', exact: true }).getByRole('button', { name: 'Score ledger', exact: true }).click();
-    await expect(page.getByTestId('objective-sheet')).toBeVisible();
-    await shot(page, size, '95l-hall-rival-goal-slip');
   });
 
   test('Yam Relay Station: captured by you, the moment and the report line', async ({ page }) => {
@@ -137,17 +119,12 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await shot(page, size, '95m-hall-captured-map');
     await stageHallReport(page, [
       { type: 'CityCaptured', city: f.b, from: f.glassSeat, to: 0 },
-      { type: 'FactionGoalLost', player: f.glassSeat, faction: 'Mongols', vp: 2 },
-      { type: 'FactionGoalCompleted', player: 0, faction: 'Mongols', vp: 2, again: true },
     ]);
-    const award = page.getByRole('dialog', { name: /^VP scored: \+2\./ });
-    await expect(award.getByTestId('vp-how')).toHaveText('You took the Yam Relay Station in Sarai.');
+    await expect(page.locator('.moment-card').first()).toContainText('Sarai');
     await shot(page, size, '95n-hall-capture-moment');
-    await award.getByRole('button', { name: /^Continue/ }).click();
-    await expect(award).toBeHidden();
     await dismissCelebrations(page);
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ reportOpen: true }));
-    await expect(page.getByRole('complementary', { name: 'Turn report' })).toContainText('You took the Yam Relay Station');
+    await expect(page.getByRole('complementary', { name: 'Turn report' })).toContainText('You captured Sarai');
     await shot(page, size, '95o-hall-capture-report');
   });
 
@@ -158,14 +135,13 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await shot(page, size, '95p-hall-lost-map');
     await stageHallReport(page, [
       { type: 'CityCaptured', city: f.b, from: 0, to: f.otherSeat },
-      { type: 'FactionGoalLost', player: 0, faction: 'Mongols', vp: 2 },
-      { type: 'FactionGoalCompleted', player: f.otherSeat, faction: 'Mongols', vp: 2, again: true },
+      { type: 'MissionLost', player: 0, chapter: 4, route: 2, name: 'Sarai', vp: 1 },
     ]);
-    await expect(page.locator('.moment-card').first()).toContainText('The Yam Relay Station is taken from you');
+    await expect(page.locator('.moment-card').first()).toContainText('Sarai');
     await shot(page, size, '95q-hall-lost-moment');
     await dismissCelebrations(page);
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ reportOpen: true }));
-    await expect(page.getByRole('complementary', { name: 'Turn report' })).toContainText('took the Yam Relay Station');
+    await expect(page.getByRole('complementary', { name: 'Turn report' })).toContainText('You lost Sarai and its mission');
     await shot(page, size, '95r-hall-lost-report');
     await closeReportIfOpen(page);
     await selectThing(page, 'city', f.a);
@@ -185,7 +161,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const card = page.locator('.city-panel .production-choice[data-item^="w:YamRelayStation:"]').first();
     await card.scrollIntoViewIfNeeded();
     await expect(card.locator('.prod-cost')).toContainText(/\d{3}/);
-    await expect(card).toContainText('It lays roads to every city on the map, and whoever holds its tile scores 2 VP.');
+    await expect(card).toContainText('It lays roads to every city on the map, and it can count toward a mission.');
     await expect(card.locator('.btn-buy')).toBeVisible();
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '95t-hall-build-card-available');
@@ -247,11 +223,11 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await shot(page, size, '95t5-hall-placed-panel-top');
     await stageHallReport(page, [
       { type: 'ProductionCompleted', city: f.b, owner: 0, item: { kind: 'Wonder', building: 'YamRelayStation', tile: { q: f.hallPos.q + 1, r: f.hallPos.r } } },
-      { type: 'FactionGoalCompleted', player: 0, faction: 'Mongols', vp: 2 },
+      { type: 'MissionCompleted', player: 0, chapter: 4, route: 2, city: f.b, name: 'Sarai', vp: 1 },
     ]);
-    const award = page.getByRole('dialog', { name: /^VP scored: \+2\./ });
-    await expect(award.getByRole('heading', { name: 'The Yam Network' })).toBeVisible();
-    await expect(award.getByTestId('vp-how')).toHaveText('You built the Yam Relay Station.');
+    const award = page.getByRole('dialog', { name: /^VP scored: \+1\./ });
+    await expect(award.getByRole('heading', { name: 'Carry the khan’s pass' })).toBeVisible();
+    await expect(award.getByTestId('vp-how')).toHaveText('You completed this mission in Sarai.');
     await shot(page, size, '95u-hall-built-moment');
     const context = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });
     try {

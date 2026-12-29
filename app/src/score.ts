@@ -12,6 +12,9 @@ export const SCORE_PARTS: readonly ScorePart[] = ['Cities', 'Buildings', 'Techno
 
 export const isScoreGame = (view: Pick<PlayerView, 'players'>): boolean => view.players.some((p) => !!p.score?.length);
 
+/** The points one VP adds in a score game (Blitz); undefined in a standard game. */
+export const scoreVpOf = (view: Pick<PlayerView, 'players'>): number | undefined => (isScoreGame(view) ? RULES.blitz.score.Vp : undefined);
+
 export const playerScore = (p: Pick<PlayerPublic, 'score'>): number => (p.score ?? []).reduce((sum, [, , points]) => sum + points, 0);
 
 /** A score game's turn counter turns to the warning colour for its last 5 turns (turn 36 of 40 on). */

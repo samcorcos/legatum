@@ -291,9 +291,6 @@ pub const VP_HOLD_TURNS: u32 = 10;
 pub const DEFAULT_TURN_LIMIT: u32 = 500;
 pub const MAP_WIDTH: i32 = 48;
 pub const MAP_HEIGHT: i32 = 32;
-/// Every faction goal is worth exactly this (user rule, 2026-10-06): goals are tuned by their
-/// threshold or cost, never their VP (`goals::spec`).
-pub const FACTION_GOAL_VP: u32 = 2;
 
 #[derive(Clone, Copy)]
 pub struct UnitStats {

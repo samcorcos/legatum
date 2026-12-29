@@ -16,11 +16,9 @@ async function whole(control: Locator) {
 export async function expectSidebarGlance(page: Page) {
   const sidebar = page.getByRole('complementary', { name: 'Empire sidebar' });
   await expect(sidebar).toBeVisible();
-  for (const selector of ['.race-headline', '.sidebar-objective', '.sidebar-goal > summary, .sidebar-goal-action .goal-action-btn', '.cta']) {
+  for (const selector of ['.race-headline', '.sidebar-goal > summary, .sidebar-goal-action .goal-action-btn', '.cta']) {
     const el = sidebar.locator(selector);
     if (!await el.count() || !await el.isVisible()) continue;
-    // A short window may need to scroll to the next-Age objective.
-    if (selector === '.sidebar-objective') await el.evaluate(x => x.scrollIntoView({ block: 'center' }));
     await whole(el);
     await sidebar.locator('.sidebar-scroll').evaluate(el => { el.scrollTop = 0; });
   }
@@ -31,7 +29,7 @@ export async function expectSidebarGlance(page: Page) {
     expect(mini.x).toBeGreaterThanOrEqual(0);
     expect(mini.y + mini.height).toBeLessThanOrEqual(await page.evaluate(() => innerHeight + 1));
   }
-  const overflows = await sidebar.evaluate(el => [...el.querySelectorAll<HTMLElement>('p, summary, .agc-name, .agc-tab-name, .agc-fact, .agc-reveal, .cta-label, .cta-sub, .sidebar-section-link, .goal-action-note, .goal-action-why, .siege-title, .siege-who, .siege-forecast')].filter(x => x.checkVisibility() && x.clientWidth > 0 && x.scrollWidth > x.clientWidth + 1).map(x => `${x.className}: ${x.scrollWidth}/${x.clientWidth}`));
+  const overflows = await sidebar.evaluate(el => [...el.querySelectorAll<HTMLElement>('p, summary, .cta-label, .cta-sub, .sidebar-section-link, .goal-action-note, .goal-action-why, .siege-title, .siege-who, .siege-forecast')].filter(x => x.checkVisibility() && x.clientWidth > 0 && x.scrollWidth > x.clientWidth + 1).map(x => `${x.className}: ${x.scrollWidth}/${x.clientWidth}`));
   expect(overflows, 'no horizontally clipped sidebar text').toEqual([]);
   const ledgerBtn = page.locator('[data-testid="leader-ribbon-ledger"], .vp .vhc-head button.link').first();
   if (await ledgerBtn.count()) await expect(ledgerBtn).not.toContainText(/\d|wins? in/);
@@ -82,7 +80,7 @@ export async function expectSidebarReachable(page: Page) {
   expect(await scroll.evaluate(el => getComputedStyle(el).overflowY)).toBe('auto');
   expect(await scroll.evaluate(el => getComputedStyle(el).scrollbarWidth)).not.toBe('none');
   if (await scroll.evaluate(el => el.scrollHeight > el.clientHeight + 1)) {
-    const wheelTarget = scroll.locator('.sidebar-objective, .hud-card, .sidebar-goal').first();
+    const wheelTarget = scroll.locator('.hud-card, .sidebar-goal').first();
     await wheelTarget.hover();
     // Reset after hover so Playwright's scroll-into-view during hover cannot satisfy the wheel check.
     await scroll.evaluate(el => { el.scrollTop = 0; });
@@ -153,7 +151,7 @@ export async function expectSlimRail(page: Page) {
     const rail = root.getBoundingClientRect();
     const out: string[] = [];
     const name = (el: Element) => `${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`;
-    const rows = root.querySelectorAll<HTMLElement>('.race-headline, .sidebar-alerts > summary, .sidebar-objective, .sidebar-goal > summary, .sidebar-turn-more > summary, .rivals .rv-row, .turn-details > .ph, .cta, .cta-sub, .cta .kbd, .sidebar-more');
+    const rows = root.querySelectorAll<HTMLElement>('.race-headline, .sidebar-alerts > summary, .sidebar-goal > summary, .sidebar-turn-more > summary, .rivals .rv-row, .turn-details > .ph, .cta, .cta-sub, .cta .kbd, .sidebar-more');
     for (const el of rows) {
       if (!el.checkVisibility()) continue;
       const b = el.getBoundingClientRect();

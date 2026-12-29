@@ -3,7 +3,6 @@
 // celebration vignette a timed card carries (a city founded, a camp cleared, a ruin explored). No JSX.
 import { resourceArtUrl } from '../icons';
 import { unitMiniatureUrl } from '../unitArt';
-import { buildingArtSlug, slugUrl } from '../unlockArt';
 import type { Emblem, Moment } from './moments';
 
 const vignettes: Partial<Record<Emblem, string>> = {
@@ -20,9 +19,7 @@ export function vignetteFor(card: Moment): string | null {
   return name ? vignetteFiles[`../assets/art/celebrations/${name}-104.png`] ?? null : null;
 }
 
-/** The card's own painting, at 256 px: its art, else its resource, unit or building. */
+/** The card's own painting, at 256 px: its art, else its resource or unit. */
 export function momentPicture(card: Moment): string | null {
-  return card.art ?? (card.resource ? resourceArtUrl(card.resource, 256) : null) ?? (card.unit ? unitMiniatureUrl(card.unit.kind, card.unit.faction) : null)
-    ?? (card.artSlug ? slugUrl(card.artSlug, 256) : null)
-    ?? (card.building ? slugUrl(buildingArtSlug(card.building, card.faction), 256) ?? slugUrl(buildingArtSlug(card.building), 256) : null);
+  return card.art ?? (card.resource ? resourceArtUrl(card.resource, 256) : null) ?? (card.unit ? unitMiniatureUrl(card.unit.kind, card.unit.faction) : null);
 }

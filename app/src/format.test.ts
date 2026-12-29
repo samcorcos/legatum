@@ -3,7 +3,6 @@ import { FixtureClient } from './test/fixtureEngine';
 import { tileIndex } from './hex';
 import type { Event, Faction, PlayerView, ProductionItem, UnitKind } from './types';
 import { BUILDING_KINDS, itemName, TECHS, UNIT_KINDS } from './data';
-import { withWorldAges } from './test/vpV2Fixture';
 import {
   keepTurns,
   cityStrengthRule,
@@ -21,7 +20,6 @@ import {
   groupLines,
   movementPaths,
   plainOrderError,
-  objectiveCloseLines,
   settlerSiteLines,
   upkeepText,
   type ReportContext,
@@ -78,9 +76,6 @@ it('says "the" before a people in lines about its cities and units', () => {
   expect(text(captured)).toMatch(/^You captured Tithe Station from the Mongols/);
   expect(text({ ...captured, from: 0, to: 2 } as Event)).toMatch(/^The Inca captured Tithe Station from you/);
   expect(text({ type: 'UnitDestroyed', unit: 7, owner: 1, unit_kind: 'Spearman', at: { q: 2, r: 2 } } as unknown as Event)).toMatch(/^The Mongols' Spearman was destroyed/);
-  // A spectator reads the loser's name after a full stop.
-  const lost = { type: 'WonderRaceLost', owner: 1, player: 1, winner: 3, building: 'GreatLibrary', city: 1, production: 30, gold: 15, active: true } as unknown as Event;
-  expect(formatEvent(lost, { ...c, me: 9, team: [], watching: true }).text).toContain('. The Mongols got 15 Gold back');
   expect(text({ type: 'CityFounded', city: 1, owner: 3, name: 'Roma', at: { q: 2, r: 2 } } as unknown as Event)).toBe('Rome founded Roma');
 });
 
@@ -174,8 +169,6 @@ it('reports Walls fortification upgrades by upgrade count and distinguishes repa
   };
   expect(formatEvent({ type: 'ProductionCompleted', city: 1, owner: 0, item }, repairCtx).text)
     .toBe('Tithe Station repaired its Walls');
-  const wonder = formatEvent({ type: 'MegaprojectStarted', city: 1, owner: 0, building: 'MaribDam' }, ctx);
-  expect(wonder.details).toEqual(['Only one empire can complete this world wonder. Its builder scores +1 VP while holding it.']);
 });
 
 const battle: Event = {
@@ -347,12 +340,6 @@ describe('split counterattack reports', () => {
     expect(lines.map((l) => l.text)).toEqual([
       "Hollow Crown's Spearman held at Tessitura (12 health left) against a combined assault by your Spartan Hoplite and Pikeman; the attackers shared its counterattack: −11, −10",
     ]);
-  });
-
-  it('says what brings a lost goal back', () => {
-    const lost = (faction: Faction, player: number) => formatEvents([{ type: 'FactionGoalLost', player, faction, vp: 2 } as Event], context)[0].text;
-    expect(lost('Germany', context.me)).toMatch(/ until you have a Ruhr Foundry in every city again \(at least 4 cities\)$/);
-    expect(lost('Inca', 2)).toMatch(/ until they make at least 100 surplus Food a turn again$/);
   });
 
   it('reports a city that fell with its garrison in one combined line', () => {
@@ -676,45 +663,24 @@ describe('event formatting', () => {
     // Your own era-up can be told again from its report line; a rival's cannot.
     expect(formatEvent({ type: 'EraEntered', player: 0, era: 2, first: true }, named).reopenEra).toEqual({ era: 2, first: true });
     expect(formatEvent({ type: 'EraEntered', player: 2, era: 2, first: true }, named).reopenEra).toBeUndefined();
-    // No objectives posted (a legacy-rules game, or an era the view does not name): the era's own name, 1-based, as research names it.
     expect(formatEvent({ type: 'EraEntered', player: 2, era: 3, first: true }, named)).toMatchObject({
-      text: 'Hollow Crown entered the Medieval era first', category: 'science', weight: 2,
+      text: 'Hollow Crown entered the Medieval era first', category: 'victory', weight: 2,
     });
-    expect(formatEvent({ type: 'EraObjectiveScored', player: 2, era: 2, slot: 0, objective: 'Tribute: pay 320 Gold' }, named)).toMatchObject({
-      text: 'Hollow Crown scored the Classical Age with Tribute: pay 320 Gold: +1 VP', tone: 'neutral', weight: 2,
+    // The first empire's entry opens the Age for everyone.
+    expect(formatEvent({ type: 'EraEntered', player: 2, era: 2, first: true }, named).text).toBe('Hollow Crown entered the Classical era first');
+    expect(formatEvent({ type: 'AgeBegan', era: 2, first: 2 }, named)).toMatchObject({
+      text: 'The Classical Age began: Hollow Crown entered the Classical era first.', category: 'victory',
     });
-    expect(formatEvent({ type: 'EraObjectiveScored', player: 0, era: 2, slot: 0, objective: 'Tribute: pay 320 Gold' }, named).tone).toBe('good');
-    // A World Age game: the first empire's entry opens the Age for everyone, and a scored card is named.
-    const age = { ...named, ageCard: (_era: number, slot: number) => (slot === 1 ? { kind: 'Tribute' } : { kind: 'Breach' }) };
-    expect(formatEvent({ type: 'EraEntered', player: 2, era: 2, first: true }, age).text).toBe('Hollow Crown entered the Classical era first');
-    expect(formatEvent({ type: 'AgeBegan', era: 2, first: 2 }, age)).toMatchObject({
-      text: 'The Classical Age began: Hollow Crown entered the Classical era first. Its card is open to every empire.', openLedger: true, category: 'victory',
-      reopenEra: { era: 2, first: false, age: 2 },
-    });
-    expect(formatEvent({ type: 'AgeBegan', era: 2, first: 0 }, age)).toMatchObject({
-      text: 'The Classical Age began: You entered the Classical era first. Its card is open to every empire.', reopenEra: { era: 2, first: true, age: 0 },
+    expect(formatEvent({ type: 'AgeBegan', era: 2, first: 0 }, named)).toMatchObject({
+      text: 'The Classical Age began: You entered the Classical era first.', reopenEra: { era: 2, first: true },
     });
     // One line about it: the first empire's own entry line folds into the Age line.
-    const texts = (evs: Event[]) => formatEvents(evs, age).map((l) => l.text);
+    const texts = (evs: Event[]) => formatEvents(evs, named).map((l) => l.text);
     expect(texts([{ type: 'EraEntered', player: 2, era: 2, first: true }, { type: 'AgeBegan', era: 2, first: 2 }])).toEqual([
-      'The Classical Age began: Hollow Crown entered the Classical era first. Its card is open to every empire.']);
+      'The Classical Age began: Hollow Crown entered the Classical era first.']);
     expect(texts([{ type: 'EraEntered', player: 2, era: 2, first: false }, { type: 'AgeBegan', era: 2, first: 0 }])).toEqual([
-      'Hollow Crown entered the Classical era', 'The Classical Age began: You entered the Classical era first. Its card is open to every empire.']);
-    expect(formatEvent({ type: 'EraEntered', player: 2, era: 2, first: false }, age).text).toBe('Hollow Crown entered the Classical era');
-    // Every payment is public: the line says the VP and what the empire gave up, in your words for your own.
-    expect(formatEvent({ type: 'EraObjectiveScored', player: 0, era: 2, slot: 1, objective: 'Tribute: pay 320 Gold', vp: 1, how: 'Paid 320 Gold' }, age).text).toBe('You scored the Classical Age with Tribute: +1 VP (paid 320 Gold)');
-    expect(formatEvent({ type: 'EraObjectiveScored', player: 2, era: 2, slot: 1, objective: 'Levy: give up every strategic resource for 30 turns', vp: 2, how: 'Gave up every strategic resource for 30 turns' }, age).text)
-      .toBe('Hollow Crown scored the Classical Age with Levy: +2 VP (gave up every strategic resource for 30 turns)');
-    expect(formatEvent({ type: 'EraObjectiveScored', player: 2, era: 2, slot: 1, objective: 'Emigration: your largest city loses half its people', vp: 1, how: '6 people left its largest city' }, age).text)
-      .toBe('Hollow Crown scored the Classical Age with Emigration: +1 VP (6 people left its largest city)');
-    // A rival's score is one line with its name; a capture card scores by itself.
-    expect(formatEvent({ type: 'EraObjectiveScored', player: 2, era: 2, slot: 0, objective: 'Breach: capture a city with Walls' }, age)).toMatchObject({ text: 'Hollow Crown scored the Classical Age with Breach: +1 VP', category: 'victory', weight: 2 });
-    expect(formatEvent({ type: 'EraObjectiveScored', player: 0, era: 2, slot: 0, objective: 'Breach: capture a city with Walls' }, age).text).toBe('You scored the Classical Age with Breach: +1 VP');
-    // A Treatise and a Levy are public while they last, and a Levy's end is reported.
-    expect(formatEvent({ type: 'TreatiseBegun', player: 2, era: 2, price: 360, paid: 120 }, age).text).toBe('Hollow Crown began the Treatise of the Classical Age: 120 of 360 Science paid. Its research waits until the rest is paid.');
-    expect(formatEvent({ type: 'TreatiseBegun', player: 0, era: 2, price: 360, paid: 120 }, age).text).toBe('You began the Treatise of the Classical Age: 120 of 360 Science paid. Your research waits until the rest is paid.');
-    expect(formatEvent({ type: 'LevyEnded', player: 2 }, age).text).toBe("Hollow Crown's Levy ended. Its strategic resources supply its units again.");
-    expect(formatEvent({ type: 'LevyEnded', player: 0 }, age)).toMatchObject({ text: 'Your Levy ended. Your strategic resources supply your units again.', tone: 'good' });
+      'Hollow Crown entered the Classical era', 'The Classical Age began: You entered the Classical era first.']);
+    expect(formatEvent({ type: 'EraEntered', player: 2, era: 2, first: false }, named).text).toBe('Hollow Crown entered the Classical era');
   });
 
   it('cities read naturally', () => {
@@ -769,7 +735,6 @@ describe('event formatting', () => {
     expect(groups.map((g) => g.category)).toEqual(['victory', 'combat', 'cities']);
   });
 });
-
 
 it('reports research advancement and a finished queue as the next decision', () => {
   expect(formatEvent({ type: 'ResearchQueueAdvanced', player: 0, next: 'Writing' }, ctx).text).toBe('Next research: Writing');
@@ -969,8 +934,6 @@ it('reads the supply events: found, short and restored', () => {
     expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 2, supplied: 0, used: 2, reason }, ctx).text)
       .toBe(`Short of Coal: 2 buildings or units are idle${explanation}`);
   }
-  // #1656: under the Levy the report blames the Levy, not a missing deposit or Mine.
-  expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 2, supplied: 0, used: 2, reason: { kind: 'Levy', free_turn: 170 } }, ctx).text).toBe('Short of Coal: 2 buildings or units are idle, because the Levy takes all your Coal until turn 170.');
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Iron', idle: 0, supplied: 8, used: 8 }, ctx)).toMatchObject({ text: 'Iron supply restored', tone: 'good' });
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Oil', idle: 0, supplied: 3, used: 1 }, { ...ctx, me: -1, team: [], watching: true }).text).toBe("Ana's Oil supply is restored");
   expect(formatEvent({ type: 'SteelShortage', player: 0, idle: 1, supplied: 0, used: 1 }, ctx)).toMatchObject({
@@ -1002,7 +965,7 @@ it('reads the supply events: found, short and restored', () => {
   });
   expect(formatEvent({ type: 'SteelShortage', player: 0, idle: 0, supplied: 1, used: 1 }, ctx)).toMatchObject({ text: 'Steel supply restored', tone: 'good' });
   expect(formatEvent({ type: 'SteelShortage', player: 0, idle: 0, supplied: 1, used: 1 }, { ...ctx, me: -1, team: [], watching: true }).text).toBe("Ana's Steel supply is restored");
-  // The last user was lost: nothing came back, so no restoration claim (with or without a Levy).
+  // The last user was lost: nothing came back, so no restoration claim.
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 0, supplied: 0, used: 0 }, ctx).text).toBe('No building or unit uses Coal any more');
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 0, supplied: 2, used: 0 }, ctx).text).not.toContain('restored');
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Oil', idle: 1, supplied: 1, used: 2 }, { ...ctx, idleSupplyNames: () => ['Bomber'] }).text).toContain('Short of Oil: 1 building or unit is idle. Idle: Bomber.');
@@ -1059,79 +1022,7 @@ describe('upkeepText', () => {
   });
 });
 
-describe('Byzantium’s Walls of Constantinople in the report', () => {
-  // Players: 0 You (India), 1 Ben (your Byzantium partner), 2 Hollow Crown (a rival Byzantium).
-  const faction = (id: number) => (id === 1 || id === 2 ? 'Byzantium' : 'India') as Faction;
-  const c: ReportContext = { ...ctx, playerFaction: faction };
-  const lost = (player: number): Event => ({ type: 'FactionGoalLost', player, faction: 'Byzantium', vp: 2 });
-  const got = (player: number, again?: boolean): Event => ({ type: 'FactionGoalCompleted', player, faction: 'Byzantium', vp: 2, ...(again ? { again } : {}) });
-  const lines = (events: Event[], context = c) => formatEvents(events, context).map((l) => [l.text, l.tone]);
-
-  it('words building, rebuilding and losing them with their city', () => {
-    expect(lines([got(1)])).toEqual([['Ben built the Walls of Constantinople (+2 VP while they stand)', 'good']]);
-    expect(lines([got(1, true)])).toEqual([['Ben rebuilt the Walls of Constantinople (+2 VP while they stand)', 'good']]);
-    expect(lines([lost(1)])).toEqual([['Ben lost the Walls of Constantinople (−2 VP): they were destroyed when the city fell. Retake it and rebuild them to score again', 'bad']]);
-    expect(lines([lost(2)])).toEqual([['Hollow Crown lost the Walls of Constantinople (−2 VP): they were destroyed when the city fell', 'good']]);
-  });
-});
-
-describe('legacy Sakoku losses in the report', () => {
-  const lost = (player: number): Event => ({ type: 'FactionGoalLost', player, faction: 'India', vp: 2 });
-  const reopened = (player: number): Event => ({ type: 'SakokuReopened', player, turns: 40 });
-  const lines = (events: Event[]) => formatEvents(events, ctx).map((l) => [l.text, l.tone]);
-
-  it('names the cause when an enemy unit breaks the vow', () => {
-    expect(lines([lost(2)])[0][1]).toBe('good');
-  });
-
-  it('keeps only the reopen line when India gave the VP up by reopening', () => {
-    expect(lines([lost(0), reopened(0)])).toHaveLength(1);
-    expect(lines([lost(0), reopened(0)])[0][0]).toContain('You reopened the country after 40 turns closed');
-  });
-});
-
-it('reports the Imperial Diwan as built or transferred with its city', () => {
-  const gained: Event = { type: 'FactionGoalCompleted', player: 0, faction: 'India', vp: 2 };
-  const built: Event = { type: 'ProductionCompleted', city: 1, owner: 0, item: { kind: 'Building', building: 'ImperialDiwan' } };
-  expect(formatEvents([built, gained], ctx).find((line) => line.text.includes('Imperial Diwan') && line.category === 'victory')?.text).toContain('built the Imperial Diwan in');
-  const captured: Event = { type: 'CityCaptured', city: 1, from: 2, to: 0 };
-  const lost: Event = { type: 'FactionGoalLost', player: 2, faction: 'India', vp: 2 };
-  const lines = formatEvents([captured, lost, gained], ctx).filter((line) => line.text.includes('Imperial Diwan') && line.category === 'victory');
-  expect(lines).toHaveLength(1);
-  expect(lines[0].text).toContain('took the Imperial Diwan in');
-});
-
-describe('the Mongols’ Yam Relay Station in the report', () => {
-  // Players: 0 You (India), 1 Ben (your Mongols partner), 2 Hollow Crown (rival), 3 Saint Veyra (rival). City 1 is Tithe Station.
-  const faction = (id: number) => (id === 1 ? 'Mongols' : 'India') as Faction;
-  const c: ReportContext = { ...ctx, playerFaction: faction };
-  const lost = (player: number): Event => ({ type: 'FactionGoalLost', player, faction: 'Mongols', vp: 2 });
-  const got = (player: number, again?: boolean): Event => ({ type: 'FactionGoalCompleted', player, faction: 'Mongols', vp: 2, ...(again ? { again } : {}) });
-  const taken = (from: number, to: number): Event => ({ type: 'CityCaptured', city: 1, from, to });
-  const built = (owner: number): Event => ({ type: 'ProductionCompleted', city: 1, owner, item: { kind: 'Building', building: 'YamRelayStation' } });
-  const goal = (events: Event[], context = c) => formatEvents(events, context).filter((l) => l.category === 'victory').map((l) => [l.text, l.tone]);
-
-  it('words the moment the Station is built, from the viewer’s side', () => {
-    expect(goal([built(0), got(0)])).toEqual([['You built the Yam Relay Station in Tithe Station: every empire may cross your land at Peace now (+2 VP)', 'good']]);
-    expect(goal([built(1), got(1)])).toEqual([['Ben built the Yam Relay Station in Tithe Station: their land is open to every empire at Peace', 'good']]);
-    expect(goal([got(2)])).toEqual([['Hollow Crown built the Yam Relay Station: their land is open to every empire at Peace', 'neutral']]);
-  });
-
-  it('is one line per capture: the open road and the points move together, in the viewer’s tone', () => {
-    expect(goal([taken(2, 0), lost(2), got(0)])).toEqual([['You took the Yam Relay Station in Tithe Station from Hollow Crown: the open road is yours now, and every empire crosses your land at Peace (+2 VP)', 'good']]);
-    expect(goal([taken(1, 2), lost(1), got(2)])).toEqual([['Hollow Crown took the Yam Relay Station in Tithe Station from Ben: the open road and the points went with the city. Retake it to get them back', 'bad']]);
-    expect(goal([taken(0, 2), lost(0), got(2)])).toEqual([['Hollow Crown took the Yam Relay Station in Tithe Station from you: the open road and the points went with the city. Retake it to get them back (−2 VP)', 'bad']]);
-    expect(goal([taken(2, 3), lost(2), got(3)])).toEqual([['Saint Veyra took the Yam Relay Station in Tithe Station: every empire may now cross Saint Veyra\'s land at Peace', 'neutral']]);
-    expect(goal([taken(255, 0), got(0, true)])[0][0]).toBe('You took the Yam Relay Station back from the barbarians in Tithe Station (+2 VP)');
-  });
-
-  it('says a razed Hall is gone and can be built again; with no raze, nobody scores until the city is retaken', () => {
-    const razed = (from: number): Event => ({ type: 'CityRazed', city: 1, from, by: 3, at: { q: 2, r: 2 } });
-    expect(goal([razed(0), lost(0)])).toEqual([['Your Yam Relay Station is gone: its city was sacked, and the open road with it. It can be built again (−2 VP)', 'bad']]);
-    expect(goal([razed(2), lost(2)])[0][1]).toBe('neutral');
-    expect(goal([lost(1)])).toEqual([['Ben lost the Yam Relay Station: nobody scores until its city is retaken (−2 VP)', 'bad']]);
-  });
-
+describe('razed cities in the report', () => {
   it('reports a Celtic sack and the Gold carried off', () => {
     const event: Event = { type: 'CityRazed', city: 1, from: 2, by: 0, at: { q: 2, r: 2 }, sack_gold: 175 };
     expect(formatEvent(event, ctx).text).toContain("sacked Hollow Crown's city at this tile and carried off 175 Gold");
@@ -1176,33 +1067,6 @@ describe('the Mongols’ Yam Relay Station in the report', () => {
     const bare: Event = { type: 'CityRazed', city: 1, from: 2, by: 0, at: { q: 2, r: 2 } };
     expect(formatEvent(bare, ctx).text).toBe("You sacked Hollow Crown's city at this tile");
   });
-});
-
-describe('objectiveCloseLines', () => {
-  it('names an Age card the turn its price first becomes payable, as a good, notable report line', async () => {
-    const client = new FixtureClient();
-    await client.newGame(await client.standardSetup('42', 'India', 'Byzantium', 'Ada', 'Bo'));
-    const base = structuredClone(client.view(0));
-    const after = withWorldAges(base);
-    const before = withWorldAges(base);
-    before.objective_progress = before.objective_progress.map((p) => (p.era === 2 ? { ...p, current: 400, ready: false } : p));
-    const lines = objectiveCloseLines(before, after);
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatchObject({ category: 'victory', tone: 'good', weight: 2, players: [after.me] });
-    expect(lines[0].text).toBe('You can pay the Classical Age’s Tribute: 450 Gold for 1 VP');
-    expect(lines[0].details[0]).toBe('Pay it from the Age card in the Victory race. The VP is kept for good. Next Age: 600 Gold.');
-    // The next turn it is still payable: the line does not repeat.
-    expect(objectiveCloseLines(after, after)).toEqual([]);
-  });
-});
-
-it('the Royal Tomb standing wears its engraved emblem on the report line, for its owner and for rivals', () => {
-  const faction = (id: number) => (id === 2 ? 'Egypt' : 'India') as Faction;
-  const c: ReportContext = { ...ctx, playerFaction: faction };
-  const own: ReportContext = { ...ctx, playerFaction: (id) => (id === 0 ? 'Egypt' : 'India') };
-  const stands = (player: number): Event => ({ type: 'FactionGoalCompleted', player, faction: 'Egypt', vp: 2 });
-  expect(formatEvents([stands(2)], c).find((l) => l.category === 'victory')).toMatchObject({ icon: 'emblem-tomb' });
-  expect(formatEvents([stands(0)], own).find((l) => l.category === 'victory')).toMatchObject({ icon: 'emblem-tomb' });
 });
 
 it('city strength counts City, Population and Walls only: Walls upgrades add to the Walls bar, not strength (core city_defense_covered_rules, rules 62)', () => {
@@ -1432,7 +1296,6 @@ describe('air strike volleys and bombardment city destruction (#1719)', () => {
   });
 });
 
-
 describe('your losses (#2097)', () => {
   const bd = (total: number) => ({ total, parts: [['Base', total]] as [string, number][] });
   const hit = (over: Partial<Extract<Event, { type: 'Battle' }>> = {}): Event => ({
@@ -1522,18 +1385,6 @@ describe('single death and tile per fight (#2153)', () => {
     expect(lines).toHaveLength(1);
     expect(lines[0].text).toMatch(/ Your .+ was destroyed\.$/);
   });
-});
-
-it("the report's goal city lines name its people only once you have met them (#2805)", () => {
-  const unmet: ReportContext = { ...ctx, empireOf: () => 'an unknown empire', unmetFaction: (f) => f === 'Egypt' };
-  const met: ReportContext = { ...ctx, empireOf: (id) => (id === 2 ? 'Egypt' : 'Rome'), unmetFaction: () => false };
-  const lost: Event = { type: 'FactionGoalLost', player: 2, faction: 'Egypt', vp: 2 };
-  const razed: Event = { type: 'CityRazed', city: 1, owner: 3, from: 2, at: { q: 2, r: 2 }, population: 1, gold: 0 } as unknown as Event;
-  const text = (c: ReportContext, events: Event[] = []) => formatEvent(lost, { ...c, events: [lost, ...events] }).text;
-  expect(text(unmet)).toMatch(/^An unknown empire lost the Royal Tomb: /);
-  expect(text(unmet, [razed])).toBe('The Royal Tomb is gone: Tithe Station was razed. Its empire may build another');
-  expect(text(met)).toMatch(/^Egypt lost Egypt's Royal Tomb: /);
-  expect(text(met, [razed])).toBe("Egypt's Royal Tomb is gone: Tithe Station was razed. Egypt may build another");
 });
 
 it('keeps a count, a turn and a dot with its neighbour on one line', () => {

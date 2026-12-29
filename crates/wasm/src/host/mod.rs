@@ -769,8 +769,6 @@ impl Host {
             turn: self.game.as_ref().map_or(0, |g| g.session.state.turn),
             seats: self.game.as_ref().map_or_else(Vec::new, Game::seat_status),
             is_local,
-            missions: (self.game.as_ref())
-                .is_some_and(|g| legatum_core::missions::enabled(&g.session.state)),
             staging: self.room.as_ref().map(|room| room.state(false)),
         }
     }
@@ -2198,7 +2196,6 @@ mod tests {
         let setup = room.setup();
         assert!(setup.industry);
         assert!(setup.rule_experiments.provinces);
-        assert!(setup.rule_experiments.missions);
         let state = room.state(false);
         assert!(state.config.provinces);
     }

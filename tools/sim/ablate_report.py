@@ -425,6 +425,12 @@ ALWAYS_ON = {
 }
 
 
+def great_deed_turn(game, seat):
+    """The turn `seat` finished the mission that asks for its great deed, or None."""
+    slots = (game["telemetry"].get("missions") or {}).get("slots", [])
+    return next((s.get("completed") for s in slots if s["seat"] == seat and s.get("great_deed")), None)
+
+
 def first_applies(rule, games, faction):
     """What telemetry says about when a rule first applies, from the control run's faction seats."""
     rows = seats(games, faction)
@@ -442,10 +448,10 @@ def first_applies(rule, games, faction):
         return f"{label}, median T{median(got):.0f} ({100 * len(got) // n}% of seats reach it)" if got else "never researched"
     if rule == "germany_double_supply":
         return "from the first revealed strategic deposit"
-    if rule.endswith("_goal") and rule != "germany_goal":
-        turns = [(g.get("telemetry") or {}).get("faction_goal_turns", {}).get(str(p["id"])) for g, p in rows.values()]
+    if rule.endswith("_goal"):
+        turns = [great_deed_turn(g, p["id"]) for g, p in rows.values()]
         got = [t for t in turns if t is not None]
-        return f"first scores median T{median(got):.0f} ({100 * len(got) // n}% of seats ever hold it)" if got else "never scored"
+        return f"great deed's mission done median T{median(got):.0f} ({100 * len(got) // n}% of seats)" if got else "never done"
     if rule in ("celts_sack", "celts_no_keep"):
         sacks = [(g.get("telemetry") or {}).get("celts_razes", {}).get(str(p["id"]), 0) for g, p in rows.values()]
         return f"first capture; {100 * sum(1 for x in sacks if x) // n}% of seats sack at least once ({statistics.mean(sacks):.1f} per seat)"
@@ -457,10 +463,6 @@ def first_applies(rule, games, faction):
         return f"T1, ends on entering the Medieval era (median T{median(got):.0f})" if got else "T1, never ends"
     if rule in ALWAYS_ON:
         return "T1 (always on)"
-    if rule == "germany_goal":
-        turns = [(g.get("telemetry") or {}).get("faction_goal_turns", {}).get(str(p["id"])) for g, p in rows.values()]
-        got = [t for t in turns if t is not None]
-        return f"first scores median T{median(got):.0f} ({100 * len(got) // n}% of seats ever hold it)" if got else "never scored"
     if rule == "germany_industry_projects":
         used = [sum(((g.get("telemetry") or {}).get("germany_project_city_turns") or {}).values()) for g, _ in rows.values()]
         share = 100 * sum(1 for u in used if u) // n

@@ -35,7 +35,6 @@ pub mod landmarks;
 pub mod los;
 pub mod mapgen;
 pub mod missions;
-pub mod objectives;
 pub mod orders;
 pub mod path;
 pub mod projects;
@@ -194,8 +193,9 @@ pub mod rules;
 /// 188: Aircraft upgrades use empire Machines supply without requiring a Factory at the base (#3988).
 /// 189: Muster counts only units of the empire’s current era or later (#4020).
 /// 190: Spread rival human capitals in generated games (#3994).
-/// 191: Industry (#3954) reveals Coal at Machinery. Gunpowder unlocks Munitions Works, each supplying up to two gunpowder infantry or artillery units at one Niter and one Coal apiece.
-pub const RULES_VERSION: u32 = 191;
+/// 191: Missions are the only scoring besides rival capitals (#3872). World Age cards, the faction goals as VP, the New Fire, Scorched Earth and Sakoku goals, wonder VP and wonder races are removed, with their orders, events, view and save fields, and so are the `missions` and `objective-scale` experiments. `GameState::world_age` replaces `Player::eras`. The great deeds the mission trees ask for keep their rules. A game with missions plays as before.
+/// 192: Industry (#3954) reveals Coal at Machinery. Gunpowder unlocks Munitions Works, each supplying up to two gunpowder infantry or artillery units at one Niter and one Coal apiece.
+pub const RULES_VERSION: u32 = 192;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

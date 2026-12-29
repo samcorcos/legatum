@@ -5,9 +5,8 @@ import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { listedGameName } from './listedName';
 import { setMapSeed } from './mapSeed';
-import { stageOldScoring } from './vpStage';
+import { stageGreatDeed } from './vpStage';
 import type { GameWindow } from './tour/helpers';
-import { withWorldAges } from '../src/test/vpV2Fixture';
 
 const SIZES = [{ width: 390, height: 664 }, { width: 320, height: 568 }] as const;
 const SHOTS = process.env.LEGATUM_SHOTS;
@@ -29,13 +28,6 @@ async function startGame(page: Page, people?: string, advisor = false) {
   await expect(page.locator('.m-shell')).toBeAttached({ timeout: 60_000 });
   await expect.poll(async () => (await state(page)).turn).toBe(1);
   await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
-}
-
-/** Stage a ready Age card (the Tribute, 1 VP) on the live view, render only; returns the view it replaced. */
-async function stageVp(page: Page) {
-  const base = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return structuredClone(s.views![s.seat]!); });
-  await page.evaluate((v) => { const s = (window as unknown as GameWindow).legatum.getState(); s.set({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) }); }, withWorldAges(base));
-  return base;
 }
 
 /** The control at a point is the one we mean to tap (nothing covers it). */
@@ -195,39 +187,16 @@ for (const size of SIZES) test.describe(`Turn and menu leftovers at ${size.width
     await expect(pageEl).toHaveCount(0);
   });
 
-  test('VP available is a row, and an armed end button says so in ink with the row kept in view', async ({ page }) => {
-    test.setTimeout(120_000);
-    await startGame(page);
-    await stageVp(page);
-    await page.locator('.m-turn').tap();
-    const sheet = page.getByTestId('this-turn-sheet');
-    const row = sheet.getByTestId('points-row');
-    await expect(row).toContainText('+1 VP available');
-    await expect(row).toContainText('Pay the Tribute');
-    const anyway = sheet.getByTestId('phone-end-anyway');
-    await anyway.tap();
-    await expect(anyway).toHaveText('Tap again to end turn');
-    const vp = sheet.getByTestId('end-turn-why-vp');
-    await expect(vp).toHaveText('+1 VP available: pay the Tribute.');
-    // An opportunity, not a problem: ink, and no accent line beside it when nobody is away.
-    expect(await vp.evaluate((el) => { const probe = document.createElement('i'); probe.style.color = 'var(--ink)'; el.after(probe); const c = getComputedStyle(probe).color; probe.remove(); return getComputedStyle(el).color === c; })).toBe(true);
-    await expect(sheet.getByTestId('end-turn-why')).toHaveCount(0);
-    // The foot grew: the row it is about is still in view above it.
-    await expect.poll(async () => { const r = (await row.boundingBox())!, f = (await vp.boundingBox())!; return r.y >= 0 && r.y + r.height <= f.y + 1; }).toBe(true);
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/vp-waiting-${size.width}.png` });
-  });
-
   test('the faction goal is a This turn row, and its confirm is a plate with one filled button', async ({ page }) => {
     test.setTimeout(150_000);
     await startGame(page, 'Egypt');
-    // The tomb a game under the old scoring offers from turn 1 (a missions game offers it once a mission asks for it).
-    await stageOldScoring(page, { value: 0, target: 15, label: '15 turns of work, not started', live: false, done: false }, true);
+    // The tomb, as a mission that asks for it offers it.
+    await stageGreatDeed(page, { value: 0, target: 15, label: '15 turns of work, not started', live: false, done: false }, true);
     await page.locator('.m-turn').tap();
     const sheet = page.getByTestId('this-turn-sheet');
     const row = sheet.getByTestId('goal-row');
     await expect(row).toHaveAttribute('data-goal-row', 'action');
     await expect(row.locator('b')).toHaveText('Build the Royal Tomb');
-    await expect(row).toContainText(/\+\d+ VP/);
     await expect(row.locator('small')).toHaveText('15 turns of work, not started');
     expect((await row.locator('.m-row').boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await expect(page.locator('.m-legacy-extras .goal-action')).toHaveCount(0);
@@ -239,9 +208,7 @@ for (const size of SIZES) test.describe(`Turn and menu leftovers at ${size.width
     await expect(page.locator('dialog.goal-dialog')).toHaveCount(0);
     await expect(plate.locator('h1')).toHaveText('Build the Royal Tomb?');
     await expect(plate.getByTestId('goal-lines')).toContainText(/building and growing for 15 turns/);
-    await expect(plate.getByTestId('goal-lines')).toContainText(/Once built: \+\d+ VP while you hold /);
-    // The kicker names the goal; the VP is said once, in the gain line.
-    await expect(plate.locator('.m-goal-kick')).not.toContainText('VP');
+    await expect(plate.getByTestId('goal-lines')).toContainText(/Counts toward your mission: ./);
     // Not now is the safe choice: ink, not red.
     expect(await plate.getByTestId('goal-not-now').evaluate((el) => { const probe = document.createElement('i'); probe.style.color = 'var(--ink-2)'; el.after(probe); const c = getComputedStyle(probe).color; probe.remove(); return getComputedStyle(el).color === c; })).toBe(true);
     await expect(plate.getByTestId('goal-cities')).toContainText('Memphis');
@@ -279,53 +246,6 @@ for (const size of SIZES) test.describe(`Turn and menu leftovers at ${size.width
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/goal-ordered-${size.width}.png` });
     await row.getByRole('button', { name: 'Cancel the order' }).tap();
     await expect(row).toHaveAttribute('data-goal-row', 'action');
-  });
-
-  test('a faction act: the Next plaque names it whole, and the advisor rings the closed Turn medallion, then the goal row', async ({ page }) => {
-    test.setTimeout(150_000);
-    await startGame(page, 'Russia', true);
-    await stageOldScoring(page);
-    // Scorched Earth ready, its VP enough to reach the target (the window the decision and the tip use).
-    await page.evaluate(() => {
-      const store = (window as unknown as GameWindow).legatum, s = store.getState(), views = s.views!.slice(), v = structuredClone(views[s.seat]!);
-      v.actions = { ...(v.actions ?? {}), scorched_earth: { required: 6, standing: 9, improvements: 9, strategic_deposits: 0, blocker: null } } as typeof v.actions;
-      const mine = v.standings.find((t) => t.team === v.team)!;
-      mine.vp = mine.target - 1;
-      // Strategy tips start on turn 3 (advisorTips.ts::strategyTip).
-      v.turn = 3;
-      views[s.seat] = v;
-      store.setState({ views });
-    });
-    // The decision: the Next plaque names the act whole at 320 (it was cut to "Enact Scorched Ear…"), and the advisor's
-    // one line names the plaque.
-    const next = page.locator('.m-next');
-    await expect(next.locator('b')).toHaveText('Scorched Earth');
-    expect(await next.locator('b').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-    const card = page.getByTestId('advisor');
-    await expect(card).toContainText('Tap Scorched Earth.');
-    const oneLine = () => card.locator('.advisor-step').evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
-    expect(await oneLine()).toBeLessThanOrEqual(1);
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/goal-decision-${size.width}.png` });
-
-    // Once the decision is put off, the tip: its ring sits on the closed Turn medallion, then on the goal row.
-    await card.getByRole('button', { name: 'Not now' }).tap();
-    await expect(card).toHaveAttribute('data-advisor-control', 'goalAction');
-    // gate-allow: the shell goal tip still reads 'Tap Turn N' without a clock; the source now builds it from turnClock.
-    await expect(card).toContainText('Tap Turn 3 for +2\u00a0VP.');
-    expect(await oneLine()).toBeLessThanOrEqual(1);
-    const ring = page.getByTestId('advisor-ring');
-    const inside = (sel: string) => ring.evaluate((el, sel) => {
-      const r = el.getBoundingClientRect(), t = document.querySelector(sel)!.getBoundingClientRect();
-      return Math.abs((r.left + r.right) / 2 - (t.left + t.right) / 2) < 4 && Math.abs((r.top + r.bottom) / 2 - (t.top + t.bottom) / 2) < 4;
-    }, sel);
-    await expect.poll(() => inside('.m-turn')).toBe(true);
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/goal-tip-closed-${size.width}.png` });
-    await page.locator('.m-turn').tap();
-    // Put off, the act still stands in This turn as its decision row (or, once the offer is seen, the goal row).
-    const rowSel = '[data-testid="goal-row"] button.m-row, [data-goal-decision] button.m-row';
-    await expect(page.locator(rowSel)).toBeVisible();
-    await expect.poll(() => inside(rowSel)).toBe(true);
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/goal-tip-open-${size.width}.png` });
   });
 
   test('a turn that will not finish is a plate: the safe choice first and filled, the destructive one says what it does', async ({ page }) => {
@@ -486,21 +406,6 @@ for (const size of SIZES) test.describe(`Online seats and the away review at ${s
     await host.keyboard.press('Escape');
     await expect(sheet).toHaveCount(0);
 
-    // A player away and VP available: two reasons, one line each (the problem in the accent, the opportunity in ink).
-    const unstaged = await stageVp(host);
-    await host.locator('.m-turn').tap();
-    await anyway.tap();
-    await expect(anyway).toHaveText('Tap again to be ready');
-    const awayWhy = sheet.getByTestId('end-turn-why'), vpWhy = sheet.getByTestId('end-turn-why-vp');
-    await expect(awayWhy).toContainText('Alice is not connected');
-    await expect(awayWhy).not.toContainText('VP');
-    await expect(vpWhy).toHaveText('+1 VP available: pay the Tribute.');
-    expect((await awayWhy.boundingBox())!.y + (await awayWhy.boundingBox())!.height).toBeLessThanOrEqual((await vpWhy.boundingBox())!.y + 1);
-    expect(await awayWhy.evaluate((el) => getComputedStyle(el).color)).not.toBe(await vpWhy.evaluate((el) => getComputedStyle(el).color));
-    if (SHOTS) await host.screenshot({ path: `${SHOTS}/online-away-vp-${size.width}.png` });
-    await host.keyboard.press('Escape');
-    await expect(sheet).toHaveCount(0);
-    await host.evaluate((v) => { const s = (window as unknown as GameWindow).legatum.getState(); s.set({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) }); }, unstaged);
 
     // Ready on the plaque, with nothing left to decide, opens This turn already armed with the reason: no dialog.
     await clearDecisions(host);

@@ -878,40 +878,38 @@ describe('celebration lane state machine safety (#3251)', () => {
     outside.remove();
   });
 
-  it('keeps Wonder race lost refund details visible without lore on desktop and includes the refund on the phone strip (#2650)', () => {
+  it('keeps mission recovery instructions visible on desktop and phone', () => {
     const report = useGame.getState().report!;
     const base = report.moments![0][0];
     const lost = {
       ...base,
-      id: 'wrl-1',
+      id: 'lost-mission-1',
       tier: 'major' as const,
-      kicker: 'Wonder race lost',
-      title: 'Marib Dam',
-      place: 'Thebes',
-      effect: 'India completed it first',
+      kicker: 'A mission is lost',
+      title: 'The Royal Tomb',
+      effect: '−1 VP · Thebes is no longer yours',
       gains: undefined,
       lore: '',
       keepDetails: true as const,
-      details: ['You got 70 Gold back, half the 140 Food Thebes had put into it.', 'Choose what Thebes builds next.'],
+      details: ['Retake Thebes to get the VP back, or do the mission in another city.'],
       loss: true,
-      emblem: 'greatwork' as const,
+      emblem: 'milestone' as const,
     };
     useGame.setState({ report: { ...report, moments: [[lost]] } });
     render();
     const card = host.querySelector('.moment-card')!;
     expect(card.classList.contains('keep-details')).toBe(true);
     expect(card.querySelector('.moment-lore')).toBeNull();
-    expect(card.querySelector('.moment-details')!.textContent).toContain('70 Gold back');
-    expect(card.textContent!.match(/completed/gi)?.length).toBe(1);
+    expect(card.querySelector('.moment-details')!.textContent).toContain('Retake Thebes');
+    expect(card.textContent!.match(/no longer yours/gi)?.length).toBe(1);
 
-    // On the phone strip, the refund is shown right after the loss line without styling the refund as a red penalty,
-    // and keep-details lifts the 3-line clamp so queued wonder refunds fit at 320x568.
+    // Only the loss is red. The recovery instructions stay readable on short screens.
     act(() => root.render(<CelebrationProvider><MomentLane phone={{ draws: () => true, Plate: PhoneMoment }} /></CelebrationProvider>));
     const strip = host.querySelector('[data-testid="moment-strip"]')!;
     expect(strip.classList.contains('keep-details')).toBe(true);
-    expect(strip.textContent).toContain('India completed it first.');
-    expect(strip.textContent).toContain('You got 70 Gold back, half the 140 Food Thebes had put into it.');
-    expect(strip.querySelector('small .m-neg')!.textContent).toBe('India completed it first.');
+    expect(strip.textContent).toContain('−1 VP · Thebes is no longer yours.');
+    expect(strip.textContent).toContain('Retake Thebes to get the VP back, or do the mission in another city.');
+    expect(strip.querySelector('small .m-neg')!.textContent).toBe('−1 VP · Thebes is no longer yours.');
     const phoneCss = readFileSync(join(__dirname, '../mobile/moments/moments.css'), 'utf8');
     expect(phoneCss).toMatch(/\.m-moment-strip\.keep-details \.m-ms-text small \{[^}]*-webkit-line-clamp:\s*unset/);
   });

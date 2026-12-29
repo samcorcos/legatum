@@ -45,8 +45,6 @@ export interface ServerStatus {
   seats: SeatStatus[];
   /** The host's own connection (relayed guests always see false). */
   is_local: boolean;
-  /** The running game has Mission trees. Sent only when on. */
-  missions?: boolean;
   /** Staging room (plans/game-protocol.md); presence of the field advertises support. */
   staging?: StagingState | null;
 }

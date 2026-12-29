@@ -106,7 +106,7 @@ impl Planner<'_> {
             return 0;
         }
         let income = self.view().economy.gold_per_turn.total;
-        let vp = self.pending_goal_vp() as i32;
+        let vp = legatum_core::missions::MISSION_VP as i32;
         if income <= 0 {
             return vp * 100;
         }

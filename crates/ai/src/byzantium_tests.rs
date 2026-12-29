@@ -199,8 +199,8 @@ fn the_capital_guard_grows_with_the_empire() {
 }
 
 #[test]
-fn byzantium_builds_the_walls_of_constantinople_and_rivals_value_breaching_them() {
-    // Our original capital: the Walls of Constantinople are the goal's 2 VP (core refuses them
+fn byzantium_builds_the_walls_of_constantinople_once() {
+    // Our original capital: the Walls of Constantinople are its great deed (core refuses them
     // anywhere else, so the option only appears there).
     let v = empire(3);
     let p = planner(&v);
@@ -211,23 +211,6 @@ fn byzantium_builds_the_walls_of_constantinople_and_rivals_value_breaching_them(
     built.constantinople_walls = true;
     assert_eq!(p.constantinople_walls_value(&built, 8), 0);
     assert_eq!(p.constantinople_walls_value(capital, -1), 0);
-    // Our own walls are nothing to deny.
-    assert_eq!(p.constantinople_walls_denial(&built), 0);
-
-    // A rival of a Byzantium whose capital stands behind the Walls: taking the city ends the
-    // goal, so the capture is worth the goal's VP on top of the collapse.
-    let byz = PlayerId(3);
-    let mut r = ViewBuilder::new(40, 24)
-        .city(1, ME, off(4, 4), 3)
-        .city(30, byz, off(20, 4), 3)
-        .build();
-    r.players[3].faction = Faction::Byzantium;
-    r.cities[1].constantinople_walls = true;
-    let rival = planner(&r);
-    assert_eq!(rival.constantinople_walls_denial(&r.cities[1]), 2 * 100);
-    assert_eq!(rival.capture_goal_swing(&r.cities[1]).1, 2);
-    r.cities[1].constantinople_walls = false;
-    assert_eq!(planner(&r).constantinople_walls_denial(&r.cities[1]), 0);
 }
 
 #[test]
@@ -1223,7 +1206,6 @@ fn air_upgrade_respects_byzantium_city_buy_gold_floor() {
 fn a_city_bought_for_a_conquest_mission_is_worth_more() {
     use legatum_core::missions::{Deed, DeedProgress, MissionView, Slot, Status};
     let mut v = buyer_view(400, 1000);
-    v.rule_experiments.missions = true;
     let conquers = |d: &Deed| matches!(d, Deed::Conquer(_));
     let Some(slot) = Slot::all().find(|s| s.mission(Faction::Byzantium).deeds.iter().any(conquers))
     else {

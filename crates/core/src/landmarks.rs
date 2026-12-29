@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 pub struct Landmark {
     pub building: BuildingKind,
     pub city: CityId,
-    /// The empire that built this work or faction goal.
+    /// The empire that built this work or great deed.
     pub of: PlayerId,
 }
 
@@ -235,7 +235,7 @@ mod tests {
     }
 
     #[test]
-    fn celtic_sack_destroys_the_site_and_its_held_points() {
+    fn celtic_sack_destroys_the_site() {
         let mut s = test_game(&[(Faction::Athens, 0), (Faction::Celts, 1)]);
         let id = found(&mut s, P0, at(5, 5));
         s.cities.get_mut(&id).unwrap().original_capital = false;
@@ -247,18 +247,8 @@ mod tests {
             .insert(BuildingKind::GreatLibrary);
         complete(&mut s, id, BuildingKind::GreatLibrary, at(6, 5));
         s.player_mut(P0).great_work_completed = Some(BuildingKind::GreatLibrary);
-        assert!(
-            crate::scoring::vp(&s, P0)
-                .iter()
-                .any(|(src, _)| matches!(src, VpSource::GreatWork { .. }))
-        );
         crate::rules::battle::capture_city(&mut s, id, P1, &mut Vec::new());
         assert!(s.map.get(at(6, 5)).unwrap().landmark.is_none());
-        assert!(
-            !crate::scoring::vp(&s, P1)
-                .iter()
-                .any(|(src, _)| matches!(src, VpSource::GreatWork { .. }))
-        );
     }
 
     #[test]
@@ -278,11 +268,6 @@ mod tests {
             .insert(BuildingKind::GreatLibrary);
         complete(&mut s, first, BuildingKind::GreatLibrary, tile);
         s.player_mut(P0).great_work_completed = Some(BuildingKind::GreatLibrary);
-        assert!(
-            crate::scoring::vp(&s, P0)
-                .iter()
-                .any(|(src, _)| matches!(src, VpSource::GreatWork { .. }))
-        );
         crate::rules::cities::settle_territory(&mut s, first, &mut Vec::new());
         assert!(s.map.get(tile).unwrap().landmark.is_some());
         assert_eq!(s.map.get(tile).unwrap().city, Some(first));
@@ -292,11 +277,6 @@ mod tests {
                 .buildings
                 .contains(&BuildingKind::GreatLibrary)
         );
-        assert!(
-            crate::scoring::vp(&s, P0)
-                .iter()
-                .any(|(src, _)| matches!(src, VpSource::GreatWork { .. }))
-        );
         crate::rules::battle::capture_city(&mut s, first, P1, &mut Vec::new());
         assert_eq!(s.map.get(tile).unwrap().city, Some(first));
         assert_eq!(s.map.get(tile).unwrap().owner, Some(P1));
@@ -304,16 +284,6 @@ mod tests {
             s.cities[&first]
                 .buildings
                 .contains(&BuildingKind::GreatLibrary)
-        );
-        assert!(
-            !crate::scoring::vp(&s, P0)
-                .iter()
-                .any(|(src, _)| matches!(src, VpSource::GreatWork { of: P0 }))
-        );
-        assert!(
-            !crate::scoring::vp(&s, P1)
-                .iter()
-                .any(|(src, _)| matches!(src, VpSource::GreatWork { of: P0 }))
         );
     }
 

@@ -10,7 +10,8 @@ export function coreFixture(s: MState): string {
   // Every empire starts knowing the technologies its game's tree leaves out (core `data::skipped_techs`).
   const leftOut = (s.setup as { rule_experiments?: { industry?: boolean } }).rule_experiments?.industry ? RULES.industry.techsLeftOut : RULES.techsLeftOut;
   return JSON.stringify({
-    save_version: RULES.saveVersion,
+    save_version: RULES.saveVersion, mission_edition: 2,
+    world_age: s.world_age ?? 1,
     ...(s.barbarians ? { barbarians: s.barbarians } : {}),
     diplomacy: s.diplomacy,
     setup: s.setup, turn: s.turn, winner: s.winner, finished: s.finished,
@@ -42,9 +43,7 @@ export function coreFixture(s: MState): string {
         gold: p.gold, science_stored: p.science, researching: p.research, research_queue: p.research_queue, techs: [...new Set([...p.techs, ...leftOut])],
         explored: { len: s.terrain.length, words }, tile_memory, ruins_explored: 0,
         settlers_trained: p.settlersTrained, military_purchases: p.militaryPurchases ?? 0, science_history: p.scienceHistory,
-        ...(p.eras ? { eras: p.eras } : {}), faction_goal_done: p.factionGoalDone,
-        ...(p.factionGoalReachedBefore ? { faction_goal_reached_before: true } : {}),
-        ...(p.goalHolder !== undefined && p.goalHolder !== null ? { goal_holder: p.goalHolder } : {}),
+        faction_goal_done: p.factionGoalDone,
         ...(p.hallCity !== undefined && p.hallCity !== null ? { hall_city: p.hallCity } : {}),
         ...(p.diwanCity !== undefined && p.diwanCity !== null ? { diwan_city: p.diwanCity } : {}),
         ...(p.coloniaCity !== undefined && p.coloniaCity !== null ? { colonia_city: p.coloniaCity } : {}),
@@ -54,9 +53,8 @@ export function coreFixture(s: MState): string {
         ...(p.citiesBought ? { cities_bought: p.citiesBought } : {}),
         ...(p.freeTechsPending ? { free_techs_pending: p.freeTechsPending } : {}),
         ...(p.veteransRetired ? { veterans_retired: p.veteransRetired } : {}),
-        ...(p.sakokuTurns !== undefined && p.sakokuTurns !== null ? { sakoku_turns: p.sakokuTurns } : {}),
-        ...(p.goalRule ? { goal_rule: p.goalRule } : {}),
         ...(p.freeTechsFrom !== undefined && p.freeTechsFrom !== null ? { free_techs_from: p.freeTechsFrom } : {}),
+        ...(p.missions && Object.keys(p.missions).length ? { missions: p.missions } : {}),
         great_work_completed: p.greatWorkCompleted ?? null,
         ...(p.greatWorkHolder !== undefined ? { great_work_holder: p.greatWorkHolder } : {}),
         // Core omits an empty supply record list and a false `idle`.

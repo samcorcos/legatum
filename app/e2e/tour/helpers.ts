@@ -96,30 +96,6 @@ export async function openLedger(page: Page) {
   return sheet;
 }
 
-/** Close the Score ledger. */
-export async function closeLedger(page: Page) {
-  await page.getByRole('button', { name: 'Close score ledger' }).click();
-  await expect(page.getByTestId('objective-sheet')).toHaveCount(0);
-}
-
-/**
- * A faction goal's line in the Score ledger (every way to score lives there since the rivals table replaced the
- * sidebar's VP tokens): opens the ledger and expands the faction-goals row, kept or held, whose list has the goal.
- * `mine` picks your own goal; otherwise the first line containing `name`.
- */
-export async function ledgerGoal(page: Page, goal: { mine: true } | { name: string | RegExp }): Promise<Locator> {
-  const sheet = await openLedger(page);
-  for (const id of ['held-goal', 'goal']) {
-    const btn = sheet.locator(`tr[data-row="${id}"] .sl-row-btn`);
-    if (await btn.getAttribute('aria-expanded') !== 'true') await btn.click();
-    const lines = sheet.locator(`#sl-detail-${id} .sl-goals > li`);
-    await expect(lines.first()).toBeVisible();
-    const line = 'mine' in goal ? lines.and(sheet.locator('li.me')) : lines.filter({ hasText: goal.name });
-    if (await line.count()) { await line.first().scrollIntoViewIfNeeded(); return line.first(); }
-  }
-  throw new Error(`no faction goal line for ${JSON.stringify('mine' in goal ? 'mine' : String(goal.name))} in the Score ledger`);
-}
-
 /** The primary stays outside scrolling content, even with expanded turn details. */
 export async function expectDockWhole(page: Page) {
   const cta = page.locator('.seatbar .cta');

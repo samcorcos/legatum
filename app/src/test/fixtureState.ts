@@ -4,7 +4,6 @@ import type {
   CityId,
   Faction,
   GameSetup,
-  GoalRule,
   Hex,
   PlayerId,
   ProductionItem,
@@ -92,6 +91,19 @@ export interface MCity {
 }
 
 
+/** Core `missions::MissionRecord`, the fields a fixture sets. */
+export interface MMission {
+  city: CityId;
+  city_name: string;
+  started: number;
+  base_population: number;
+  base_gold?: number;
+  active?: boolean;
+  done?: number;
+  scoring?: boolean;
+  counts: number[];
+}
+
 export interface MPlayer {
   id: PlayerId;
   name: string;
@@ -107,15 +119,12 @@ export interface MPlayer {
   science: number;
   settlersTrained: number;
   militaryPurchases?: number;
-  /** Scored Age cards in a core save. */
-  eras?: Record<number, { entered: number; scored?: { turn: number; slot: number } }>;
+  /** Missions begun, by the core's `Slot::key`: `(chapter - 1) * 2 + route`. */
+  missions?: Record<number, MMission>;
   greatWorkCompleted?: BuildingKind;
   greatWorkHolder?: PlayerId | null;
+  /** The great deed stands done for the mission that asks for it. */
   factionGoalDone: boolean;
-  /** The goal has scored at least once (a Live goal regained is not a first completion). */
-  factionGoalReachedBefore?: boolean;
-  /** Core `Player::goal_holder`: who scored this empire's held goal (its holder) at the last scoring. */
-  goalHolder?: PlayerId | null;
   /** Core `Player::hall_city`: Mongols's Yam Relay Station city. The Station exists only while that city still stands with the building (`hallCity` in rules). */
   hallCity?: CityId | null;
   /** Core `Player::diwan_city`: India's Imperial Diwan city, including after capture. */
@@ -136,10 +145,6 @@ export interface MPlayer {
   freeTechsFrom?: PlayerId | null;
   /** Sparta goal, Honour the Fallen: veterans retired so far (core `veterans_retired`). */
   veteransRetired?: number;
-  /** Reserved Japan Sakoku vow (core `Player::sakoku_turns`): turn ends spent closed; absent or null while the country is open. */
-  sakokuTurns?: number | null;
-  /** A goal rule other than the faction's own (core `Player::goal_rule`; scenarios and tests). */
-  goalRule?: GoalRule;
   /** Science generated in each of the last 5 turns (Most Advanced title). */
   scienceHistory: number[];
   /** 1 = explored by this player's own units and cities. Teams share (union) in views. */
@@ -159,6 +164,8 @@ export interface MState {
   diplomacy: import('../types').DiplomacyView & { contacts?: [number, number][] | null; next_proposal_id: number; next_war_id: number; next_treaty_id: number };
   setup: GameSetup;
   turn: number;
+  /** The latest era any empire has entered, from 1 (core `GameState::world_age`); absent is 1. It opens the missions of each Age. */
+  world_age?: number;
   width: number;
   height: number;
   terrain: Terrain[];

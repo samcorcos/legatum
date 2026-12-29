@@ -1,8 +1,6 @@
 use super::*;
 use crate::economy;
-use crate::events::Event;
 use crate::rules::cities::tests::{P0, P1, P2, at, found, test_game};
-use crate::scoring;
 
 fn factory() -> ProductionItem {
     ProductionItem::Building {
@@ -16,10 +14,9 @@ fn walls_item() -> ProductionItem {
     }
 }
 
-fn run(state: &mut GameState) -> Vec<Event> {
-    let mut ev = Vec::new();
-    scoring::update(state, &mut ev);
-    ev
+/// P0 with its great deed's mission under way in its first city.
+fn begin(state: &mut GameState) {
+    crate::missions::fixture::begin_great_deed(state, P0);
 }
 
 /// The viewer's own meter: `(value, target)`.
@@ -46,16 +43,6 @@ fn forge(state: &mut GameState) -> Vec<CityId> {
         give_factory(state, *id);
     }
     ids
-}
-
-fn goal_vp(state: &GameState, p: PlayerId) -> Vec<PlayerId> {
-    scoring::vp(state, p)
-        .into_iter()
-        .filter_map(|(src, _)| match src {
-            VpSource::FactionGoal { of } => Some(of),
-            _ => None,
-        })
-        .collect()
 }
 
 // ---------- Germany's Ruhr Foundries goal ----------
@@ -94,64 +81,30 @@ fn germany_goal_requires_every_city_with_at_least_four_cities() {
     for id in &ids {
         give_factory(&mut s, *id);
     }
-    run(&mut s);
-    assert!(!s.player(P0).faction_goal_done);
+    begin(&mut s);
+    assert!(!met(&s, P0));
     assert_eq!(pv(&s), (3, 4));
 
-    // A fourth city with a Ruhr Foundry completes the live goal.
+    // A fourth city with a Ruhr Foundry meets the goal.
     let fourth = found(&mut s, P0, at(14, 2));
     ids.push(fourth);
     give_factory(&mut s, fourth);
-    let ev = run(&mut s);
-    assert!(s.player(P0).faction_goal_done);
-    assert!(ev.iter().any(|e| matches!(
-        e,
-        Event::FactionGoalCompleted {
-            player: P0,
-            faction: Faction::Germany,
-            vp: 2,
-            again: false
-        }
-    )));
-    assert_eq!(goal_vp(&s, P0), vec![P0]);
+    assert!(met(&s, P0));
     assert_eq!(pv(&s), (4, 4));
 
-    // A fifth city without a Foundry breaks the live goal until it builds one.
+    // A fifth city without a Foundry breaks it until it builds one.
     let fifth = found(&mut s, P0, at(6, 10));
+    assert!(!met(&s, P0));
     assert_eq!(pv(&s), (4, 5));
-    let ev = run(&mut s);
-    assert!(
-        ev.iter()
-            .any(|e| matches!(e, Event::FactionGoalLost { player: P0, .. }))
-    );
-    assert!(!s.player(P0).faction_goal_done);
-    assert!(goal_vp(&s, P0).is_empty());
-
-    // Building a Ruhr Foundry in the fifth city restores the goal.
     give_factory(&mut s, fifth);
-    let ev = run(&mut s);
-    assert!(s.player(P0).faction_goal_done);
+    assert!(met(&s, P0));
     assert_eq!(pv(&s), (5, 5));
-    assert!(ev.iter().any(|e| matches!(
-        e,
-        Event::FactionGoalCompleted {
-            player: P0,
-            again: true,
-            ..
-        }
-    )));
 
     // Dropping below 4 cities breaks the goal even when every remaining city has a Foundry.
     s.cities.remove(&ids[1]);
     s.cities.remove(&fifth);
-    let ev = run(&mut s);
-    assert!(!s.player(P0).faction_goal_done);
+    assert!(!met(&s, P0));
     assert_eq!(pv(&s), (3, 4));
-    assert!(
-        ev.iter()
-            .any(|e| matches!(e, Event::FactionGoalLost { player: P0, .. }))
-    );
-    assert!(goal_vp(&s, P0).is_empty());
 }
 
 #[test]
@@ -162,23 +115,18 @@ fn a_captured_factory_counts_only_for_a_germany() {
         (Faction::India, 2),
     ]);
     let ids = forge(&mut s);
-    run(&mut s);
-    assert!(s.player(P0).faction_goal_done);
+    assert!(met(&s, P0));
     // A rival Germany takes one: it keeps the Foundry, and the victim drops below 4 cities.
     s.cities.get_mut(&ids[0]).unwrap().owner = P1;
     for i in 0..3 {
         let c = found(&mut s, P1, at(2 + 4 * i, 17));
         give_factory(&mut s, c);
     }
-    run(&mut s);
-    assert!(!s.player(P0).faction_goal_done);
-    assert!(
-        s.player(P1).faction_goal_done,
-        "the captured Ruhr Foundry counts"
-    );
+    assert!(!met(&s, P0));
+    assert!(met(&s, P1), "the captured Ruhr Foundry counts");
     // In India's hands it does nothing: they have no Germany goal to satisfy.
     s.cities.get_mut(&ids[1]).unwrap().owner = P2;
-    assert!(!reached(&s, P2));
+    assert!(!met(&s, P2));
 }
 
 // ---------- the Walls of Constantinople ----------
@@ -206,6 +154,7 @@ fn only_byzantium_builds_the_walls_only_in_its_first_capital_and_never_buys_them
     let other = found(&mut s, P0, at(10, 10));
     s.player_mut(P0).techs.insert(TechId::Engineering);
     s.player_mut(P0).gold = 100_000;
+    begin(&mut s);
     assert!(s.cities[&capital].original_capital);
     assert!(economy::can_produce(&s, &s.cities[&capital], walls_item()));
     let why = economy::production_blocker(&s, &s.cities[&other], walls_item(), true).unwrap();
@@ -225,11 +174,12 @@ fn only_byzantium_builds_the_walls_only_in_its_first_capital_and_never_buys_them
 }
 
 #[test]
-fn the_walls_score_while_they_stand_and_a_capture_destroys_them_for_good() {
+fn the_walls_count_while_they_stand_and_a_capture_destroys_them_for_good() {
     let mut s = test_game(&[(Faction::Byzantium, 0), (Faction::India, 1)]);
     let capital = found(&mut s, P0, at(3, 3));
     found(&mut s, P1, at(12, 12));
     s.player_mut(P0).techs.insert(TechId::Engineering);
+    begin(&mut s);
     assert_eq!(pv(&s), (0, 1));
     s.cities.get_mut(&capital).unwrap().producing = Some(walls_item());
     let mut ev = Vec::new();
@@ -239,39 +189,18 @@ fn the_walls_score_while_they_stand_and_a_capture_destroys_them_for_good() {
     // They raise the city's Walls at once, at the era's level and full strength.
     assert_eq!(c.wall_tier(), 1);
     assert_eq!(c.walls_hp(), crate::combat::CONSTANTINOPLE_WALLS_HP[0]);
-    let ev = run(&mut s);
-    assert_eq!(goal_vp(&s, P0), vec![P0]);
+    assert!(met(&s, P0));
     assert_eq!(pv(&s), (1, 1));
-    assert!(ev.iter().any(|e| matches!(
-        e,
-        Event::FactionGoalCompleted {
-            player: P0,
-            faction: Faction::Byzantium,
-            vp: 2,
-            ..
-        }
-    )));
-    // India takes the city: the Walls are destroyed and nobody scores them.
+    // India takes the city: the Walls are destroyed and count for nobody.
     s.cities.get_mut(&capital).unwrap().hp = 0;
     crate::rules::battle::capture_city(&mut s, capital, P1, &mut Vec::new());
     let c = &s.cities[&capital];
     assert!(!c.has_constantinople_walls());
     assert_eq!((c.wall_tier(), c.walls_hp()), (0, 0));
-    let ev = run(&mut s);
-    assert!(goal_vp(&s, P0).is_empty());
-    assert!(goal_vp(&s, P1).is_empty());
-    assert!(ev.iter().any(|e| matches!(
-        e,
-        Event::FactionGoalLost {
-            player: P0,
-            faction: Faction::Byzantium,
-            ..
-        }
-    )));
+    assert!(!met(&s, P0) && !met(&s, P1));
     // Retaken, the city has no Walls of Constantinople until Byzantium builds them again.
     s.cities.get_mut(&capital).unwrap().owner = P0;
-    run(&mut s);
-    assert!(goal_vp(&s, P0).is_empty());
+    assert!(!met(&s, P0));
     assert!(economy::can_produce(&s, &s.cities[&capital], walls_item()));
 }
 
@@ -301,6 +230,8 @@ fn transfer_hall_city(state: &mut GameState, city: CityId, owner: PlayerId) {
 
 /// Build P0's Station in `city` the way production completes it.
 fn raise_hall(state: &mut GameState, city: CityId) {
+    let owner = state.cities[&city].owner;
+    crate::missions::fixture::begin_great_deed(state, owner);
     let item = hall_at(state, city);
     state.cities.get_mut(&city).unwrap().producing = Some(item);
     let mut ev = Vec::new();
@@ -333,6 +264,7 @@ fn one_hall_per_mongols_empire_rebuilt_only_if_it_no_longer_exists() {
     let a = found(&mut s, P0, at(3, 3));
     let b = found(&mut s, P0, at(10, 10));
     found(&mut s, P1, at(12, 3));
+    begin(&mut s);
     assert!(economy::can_produce(&s, &s.cities[&a], hall_at(&s, a)));
     // Another city already building one blocks the second.
     let a_hall = hall_at(&s, a);
@@ -370,6 +302,7 @@ fn a_station_on_unclaimed_land_names_its_tile_from_a_city() {
     let a = found(&mut s, P0, at(3, 3));
     let b = found(&mut s, P0, at(8, 3));
     found(&mut s, P1, at(12, 12));
+    begin(&mut s);
     raise_hall(&mut s, a);
     let site = hall_at(&s, a);
     // The city is razed but the Station's tile keeps its landmark, owned by nobody.
@@ -405,6 +338,7 @@ fn a_station_on_unclaimed_land_names_its_tile_from_a_city() {
 /// P0's Station, built in a city that is then razed around it: its tile stands, owned by nobody.
 fn unclaimed_station(s: &mut GameState) -> crate::Hex {
     let a = found(s, P0, at(3, 3));
+    begin(s);
     raise_hall(s, a);
     let ProductionItem::Wonder { tile, .. } = hall_at(s, a) else {
         unreachable!()
@@ -472,58 +406,27 @@ fn a_code_of_laws_claim_on_an_unclaimed_station_holds_it() {
 }
 
 #[test]
-fn the_hall_scores_for_the_owner_of_its_city_and_moves_with_it() {
+fn the_hall_belongs_to_the_owner_of_its_city_and_moves_with_it() {
     let mut s = test_game(&[(Faction::Mongols, 0), (Faction::India, 1)]);
     let a = found(&mut s, P0, at(3, 3));
     found(&mut s, P1, at(12, 12));
+    begin(&mut s);
     assert_eq!(pv(&s), (0, 1));
-    let ev = run(&mut s);
-    assert!(goal_vp(&s, P0).is_empty() && ev.is_empty());
+    assert!(!met(&s, P0));
     raise_hall(&mut s, a);
-    let ev = run(&mut s);
-    assert_eq!(goal_vp(&s, P0), vec![P0]);
-    assert_eq!(scoring::vp_total(&s, P0), 2);
+    assert!(met(&s, P0));
     assert_eq!(pv(&s), (1, 1));
-    assert!(ev.iter().any(|e| matches!(
-        e,
-        Event::FactionGoalCompleted {
-            player: P0,
-            faction: Faction::Mongols,
-            vp: 2,
-            again: false
-        }
-    )));
-    // A rival takes the city: both the points and the open road go with it.
+    // A rival takes the city: the open road goes with it.
     transfer_hall_city(&mut s, a, P1);
-    let ev = run(&mut s);
-    assert!(goal_vp(&s, P0).is_empty());
-    assert_eq!(goal_vp(&s, P1), vec![P0]);
-    assert!(!s.player(P0).faction_goal_done);
+    assert_eq!(hall_holder(&s, P0), Some(P1));
+    assert!(!met(&s, P0));
     assert_eq!(pv(&s), (0, 1));
-    assert!(ev.iter().any(|e| matches!(
-        e,
-        Event::FactionGoalLost {
-            player: P0,
-            faction: Faction::Mongols,
-            ..
-        }
-    )));
-    assert!(ev.iter().any(|e| matches!(
-        e,
-        Event::FactionGoalCompleted {
-            player: P1,
-            faction: Faction::Mongols,
-            again: true,
-            ..
-        }
-    )));
     assert!(holds_open_road(&s, P1) && !holds_open_road(&s, P0));
     // Retaken.
     transfer_hall_city(&mut s, a, P0);
-    run(&mut s);
-    assert_eq!(goal_vp(&s, P0), vec![P0]);
-    assert!(goal_vp(&s, P1).is_empty());
-    // Razed: nobody scores until Mongols builds another.
+    assert!(met(&s, P0));
+    assert!(!holds_open_road(&s, P1));
+    // Razed: nobody holds it until the Mongols build another.
     s.cities.remove(&a);
     for tile in &mut s.map.tiles {
         if tile.city == Some(a) {
@@ -532,8 +435,7 @@ fn the_hall_scores_for_the_owner_of_its_city_and_moves_with_it() {
             tile.landmark = None;
         }
     }
-    run(&mut s);
-    assert!(goal_vp(&s, P0).is_empty() && goal_vp(&s, P1).is_empty());
+    assert_eq!(hall_holder(&s, P0), None);
     assert!(!holds_open_road(&s, P0));
 }
 

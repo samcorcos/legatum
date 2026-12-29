@@ -427,7 +427,7 @@ test.describe('reward emblems', () => {
   const EXPECTED: Record<string, string | null> = {
     camp: 'camp', 'ruin-gold': 'ruin', 'ruin-science': 'ruin', 'ruin-population': 'ruin', 'ruin-scout': 'ruin',
     captured: 'captured', lost: 'captured', founded: 'founded', growth: 'growth',
-    greatwork: 'greatwork', goal: null, 'tech-partner': 'tech',
+    greatwork: 'greatwork', 'tech-partner': 'tech',
   };
   const VIGNETTES: Record<string, string> = {
     camp: 'camp-cleared', 'ruin-gold': 'ruin-explored', 'ruin-science': 'ruin-explored',
@@ -454,7 +454,7 @@ test.describe('reward emblems', () => {
             for (const tier of Object.keys(DURATION)) DURATION[tier] = 120_000;
             await rewardFixture(kind);
           }, kind);
-          const card = kind === 'goal' ? page.getByTestId('vp-takeover') : page.locator('.moment-card');
+          const card = page.locator('.moment-card');
           await expect(card).toBeVisible();
           await page.waitForTimeout(900);
           const want = EXPECTED[kind];
@@ -464,12 +464,6 @@ test.describe('reward emblems', () => {
           }
           if (want) await expect(card.locator(`[data-emblem="${want}"]`)).toBeVisible();
           else await expect(card.locator('[data-emblem]')).toHaveCount(0);
-          if (kind === 'goal') {
-            await expect(card.getByRole('heading', { name: 'The Imperial Diwan' })).toBeVisible();
-            await expect(card.locator('.vp-seal')).toHaveText('+3');
-            await expect(card.getByTestId('vp-track').getByRole('img', { name: 'India' })).toBeVisible();
-            await expect(card.getByRole('button', { name: /^Continue/ })).toBeInViewport();
-          }
           const vignette = card.locator('.moment-vignette');
           if (VIGNETTES[kind]) {
             await expect(vignette).toHaveAttribute('src', new RegExp(`moment-${VIGNETTES[kind]}-104\\.png`));

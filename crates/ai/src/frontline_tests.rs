@@ -132,6 +132,7 @@ fn the_swiss_hoard_savings_are_spendable_while_the_plan_fights_a_war() {
         .city(2, ME, Hex::from_offset(12, 5), 5)
         .city(3, ENEMY, Hex::from_offset(24, 5), 5)
         .build();
+    crate::fixture::begin_great_deed(&mut v);
     v.turn = 80;
     v.economy.gold_per_turn.total = 50;
     v.players[ME.0 as usize].faction_goal_done = false;

@@ -231,8 +231,6 @@ mod tests {
             sack_gold: None,
             camp: None,
             ordered,
-            prize: false,
-            walled: false,
         };
         assert!(sacked_from(&raze(false), PlayerId(0)));
         assert!(!sacked_from(&raze(true), PlayerId(0)));
@@ -265,7 +263,6 @@ mod tests {
             from: PlayerId(0),
             to: PlayerId(2),
             bounty: None,
-            walled: false,
         };
         let hit = Event::Battle {
             attacker: UnitId(999).into(),

@@ -47,34 +47,28 @@ fn early_game(seed: u64) -> GameState {
     state
 }
 
-fn give_current_vp(state: &mut GameState, player: PlayerId, eras: u8) {
-    let turn = state.turn;
-    let p = state.player_mut(player);
-    p.faction_goal_done = true;
-    for era in 2..2 + eras {
-        p.eras.insert(
-            era,
-            legatum_core::objectives::EraRecord {
-                entered: turn,
-                scored: Some(legatum_core::objectives::EraScore { turn, slot: 0 }),
-                ..Default::default()
-            },
-        );
+/// Give `player` `vp` from finished missions: the early ones for good, the rest held in its
+/// capital.
+fn give_current_vp(state: &mut GameState, player: PlayerId, vp: u32) {
+    use legatum_core::missions::{HELD_FROM, Slot};
+    let early = Slot::all().filter(|s| s.chapter < HELD_FROM).count() as u32;
+    legatum_core::missions::fixture::score(state, player, vp.min(early));
+    let record = state
+        .player(player)
+        .missions
+        .values()
+        .next()
+        .expect("a finished mission")
+        .clone();
+    for slot in Slot::all()
+        .filter(|s| s.held())
+        .take(vp.saturating_sub(early) as usize)
+    {
+        state
+            .player_mut(player)
+            .missions
+            .insert(slot.key(), record.clone());
     }
-    // Great Work VP is held by an owned landmark tile.
-    let city = state.cities_of(player).next().expect("capital").id;
-    state
-        .map
-        .tiles
-        .iter_mut()
-        .find(|tile| tile.owner == Some(player) && tile.landmark.is_none())
-        .expect("owned tile")
-        .landmark = Some(legatum_core::landmarks::Landmark {
-        building: legatum_core::BuildingKind::GreatLibrary,
-        city,
-        of: player,
-    });
-    state.player_mut(player).great_work_completed = Some(legatum_core::BuildingKind::GreatLibrary);
 }
 
 /// An unowned land tile and a neighbour, far from every city and unit.
@@ -429,9 +423,8 @@ fn hard_goes_to_war_against_a_rival_counting_down_to_victory() {
         })
     };
     assert!(!declares(&state), "no reason for war at turn 5");
-    // Eight Age card points (six 1 VP cards and the Modern Era's 2 VP card), the 1 VP Great Work
-    // and its 2 VP goal reach the current 10-VP target (11 VP total).
-    give_current_vp(&mut state, RIVAL, 7);
+    // Past the current 10-VP target.
+    give_current_vp(&mut state, RIVAL, 11);
     assert_eq!(legatum_core::scoring::team_vp(&state, rival), 11);
     state.vp_holds.insert(rival, 2);
     assert!(
@@ -471,8 +464,8 @@ fn hard_contains_a_runaway_leader_before_its_hold_and_marches_on_it() {
         spawn_unit(&mut state, ME, UnitKind::Spearman, *h);
     }
     state = resolve_turn(&state, &BTreeMap::new()).0;
-    // The rival leads on 7 of 10: four 1-VP Age cards, 1-VP Great Work and its 2-VP goal.
-    give_current_vp(&mut state, RIVAL, 4);
+    // The rival leads on 7 of 10.
+    give_current_vp(&mut state, RIVAL, 7);
     assert_eq!(legatum_core::scoring::team_vp(&state, rival), 7);
     // A treasury that funds the war.
     state.player_mut(ME).gold = 400;

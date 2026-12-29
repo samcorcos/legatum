@@ -333,7 +333,7 @@ for (const size of [{ width: 720, height: 600 }, { width: 760, height: 600 }, { 
   });
 });
 
-// Late in a game the race sidebar's rival portraits and Age cards reach the middle of a narrow window (#2504).
+// Late in a game the race sidebar's rival portraits reach the middle of a narrow window (#2504).
 for (const size of [{ width: 720, height: 600 }, { width: 800, height: 600 }, { width: 820, height: 1180 }]) test(`late in a game at ${size.width}x${size.height} the advisor uses the free side of the map`, async ({ page }) => {
   await page.setViewportSize(size);
   await openSaveFile(page, 'sidebar-mid-t117.current.legatum.gz', { waitTurn: 117, timeout: 60_000, hints: true, seenHints: ['welcome'] });
@@ -363,7 +363,7 @@ for (const size of [{ width: 720, height: 600 }, { width: 800, height: 600 }, { 
       start ||= now;
       const c = document.querySelector('.advisor-card')!.getBoundingClientRect();
       positions.add([c.x, c.y].join());
-      for (const q of ['.leader-ribbon', '.sidebar-goal', '.age-cards', '.turn-action-dock', '.minimap', '.city-panel']) {
+      for (const q of ['.leader-ribbon', '.sidebar-goal', '.turn-action-dock', '.minimap', '.city-panel']) {
         const r = document.querySelector(`.game ${q}`)?.getBoundingClientRect();
         if (r && r.width > 0 && c.left < r.right && c.right > r.left && c.top < r.bottom && c.bottom > r.top) covered.add(q);
       }
@@ -425,7 +425,7 @@ test('the turn-117 advisor leaves the selection and race clear when its step fit
       await page.waitForTimeout(400);
       const sample = () => card.evaluate((el) => {
         const r = el.getBoundingClientRect();
-        const covered = [...document.querySelectorAll('.unit-panel, .city-panel, .leader-ribbon, .age-cards, .sidebar-goal, .minimap, .turn-action-dock')]
+        const covered = [...document.querySelectorAll('.unit-panel, .city-panel, .leader-ribbon, .sidebar-goal, .minimap, .turn-action-dock')]
           .filter((e) => {
             const b = e.getBoundingClientRect();
             return b.width && b.height && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;

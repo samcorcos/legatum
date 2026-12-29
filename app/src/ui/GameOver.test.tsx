@@ -825,7 +825,7 @@ it('in an all-AI observer game, shows seat 0 empire name instead of You in final
 it('paints the latest Age when the winner skipped an old technology (issue 2108)', () => {
   const view = useGame.getState().views![0];
   // The core keeps an empire's era at the first era with a technology it does not know.
-  const late = { ...view, players: view.players.map((p) => ({ ...p, era: 1 })), eras: [{ ...view.eras[0], era: 1 }, { ...view.eras[0], era: 6 }] };
+  const late = { ...view, players: view.players.map((p) => ({ ...p, era: 1 })), world_age: 6 };
   act(() => useGame.setState({ views: [late] }));
   const painted = host.querySelector<HTMLImageElement>('.gr-art img')!.getAttribute('src');
   expect(painted).toBe(eraArt(5)!.small);

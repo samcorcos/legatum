@@ -159,7 +159,7 @@ test('the turn button counts the selected last idle unit, then the selected idle
   await expect(page.getByTestId('turn-number')).toHaveText('2');
 });
 
-type QueuedCard = { testId: 'era-takeover' | 'score-check' | 'meeting-takeover'; people?: string; era?: string; label: string };
+type QueuedCard = { testId: 'era-takeover' | 'meeting-takeover'; people?: string; era?: string; label: string };
 
 async function mountInterstitialQueue(page: Page, queue: QueuedCard[]) {
   await page.goto('about:blank');
@@ -180,13 +180,6 @@ async function mountInterstitialQueue(page: Page, queue: QueuedCard[]) {
       if (card.people) el.setAttribute('data-people', card.people);
       if (card.era) el.setAttribute('data-era', card.era);
       el.textContent = card.label;
-      if (card.testId === 'score-check') {
-        const btn = document.createElement('button');
-        btn.setAttribute('data-primary-action', '');
-        btn.textContent = 'Continue';
-        btn.addEventListener('click', advance);
-        el.appendChild(btn);
-      }
       lane.appendChild(el);
     };
     const advance = () => {
@@ -208,7 +201,7 @@ async function mountInterstitialQueue(page: Page, queue: QueuedCard[]) {
   }, queue);
 }
 
-test('dismissInterstitials drains consecutive meetings and era/score-to-meeting queues', async ({ page }) => {
+test('dismissInterstitials drains consecutive meetings and era-to-meeting queues', async ({ page }) => {
   await mountInterstitialQueue(page, [
     { testId: 'meeting-takeover', people: 'rome', label: 'You meet Rome' },
     { testId: 'meeting-takeover', people: 'sparta', label: 'You meet Sparta' },
@@ -221,13 +214,11 @@ test('dismissInterstitials drains consecutive meetings and era/score-to-meeting 
 
   await mountInterstitialQueue(page, [
     { testId: 'era-takeover', era: '2', label: 'The Classical era begins' },
-    { testId: 'score-check', era: '2', label: 'Score check: the Classical Age begins' },
     { testId: 'meeting-takeover', people: 'egypt', label: 'You meet Egypt' },
   ]);
   await dismissInterstitials(page);
   expect(await page.evaluate(() => (window as unknown as { __dismissed: string[] }).__dismissed)).toEqual([
     'era-takeover:2',
-    'score-check:2',
     'meeting-takeover:egypt',
   ]);
 });

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { FACTIONS, FACTION_GOAL, FACTION_INFO, FACTION_PIECES, HORSE_MOUNTED, availableToFaction } from './data';
+import { FACTIONS, FACTION_INFO, FACTION_PIECES, HORSE_MOUNTED, availableToFaction } from './data';
 import { coopVsAiSetup } from './gameSetup';
 import { FactionSheetView } from './ui/FactionPicker';
 import { GuideContent } from './ui/GuideContent';
@@ -10,8 +10,6 @@ import { leaderPortraitUrl } from './brand/ornaments';
 it('Aztecs use the existing portrait and teach Flower Wars, armour and their missions without inventing a unique piece', () => {
   expect(leaderPortraitUrl('Aztecs')).toContain('people-aztecs-360.jpg');
   expect(FACTION_PIECES.Aztecs).toBeNull();
-  expect(FACTION_GOAL.Aztecs.name).toBe('The New Fire');
-  expect(FACTION_GOAL.Aztecs.icon).toBe('goal-new-fire');
   const sheet = renderToStaticMarkup(<FactionSheetView faction="Aztecs" sheetId="aztecs" />);
   expect(sheet).toContain('Flower Wars');
   expect(sheet).toContain('train horse-mounted units.');

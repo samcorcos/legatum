@@ -141,7 +141,7 @@ for (const size of SIZES) test.describe(`desktop frame at ${size.width}×${size.
     expect(await body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   });
 
-  test('mid game with VP available from Age cards (turn 117) the strip still fits and research keeps its name', async ({ page }) => {
+  test('mid game (turn 117) the strip still fits and research keeps its name', async ({ page }) => {
     test.setTimeout(150_000);
     const save = readSaveFile('sidebar-mid-t117.current.legatum.gz');
     await seedSave(page, save);
@@ -149,7 +149,6 @@ for (const size of SIZES) test.describe(`desktop frame at ${size.width}×${size.
     await page.getByRole('button', { name: /^Continue/ }).click();
     await expect(page.getByTestId('desk-turn-block')).toBeVisible({ timeout: 90_000 });
     await expect(page.locator('.loading-screen')).toHaveCount(0);
-    await expect(page.locator('.d-strip [data-testid="point-ready"]')).toBeVisible();
     await expect.poll(() => page.locator('.d-strip').evaluate((el) => {
       const left = el.querySelector('.d-strip-left')!, name = el.querySelector('.d-research-name')!;
       return el.scrollWidth <= el.clientWidth && left.scrollWidth <= left.clientWidth + 1 && name.scrollWidth <= name.clientWidth && name.clientWidth > 0;

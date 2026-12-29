@@ -30,7 +30,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Workshop | 60 | +2 Production | Bronze Working |
 | Market | 60 | +3 Gold (Athens +1 Gold) | Currency |
 | Revenue Office (India's Market) | 60 | +3 Gold; waives its city's upkeep (rules 65) | Currency |
-| Imperial Diwan (India) | 300 | Held goal: its city holder scores 2 VP; build once every owned city has a Revenue Office | Currency |
+| Imperial Diwan (India) | 300 | India's great deed; build once every owned city has a Revenue Office | Currency |
 | Walls | 100 (rule experiment `walls-cost=N` overrides this base price; the Swiss Alpine Redoubt adds 20, so it costs 120 by default) | +10 city strength (+15 Swiss; scaled by era); **the city fires** (only walled cities do, §4) | Masonry |
 | Library | 80 | +3 Science (Athens Lyceum 70 Prod, +5 Science) | Writing |
 | Roadworks (Inca Tambos: 70 Prod, +1 Food, 10/14 hex range, +10 heal in city) | 140 (`data::ROADWORKS_COST`) | +1 Gold, flat; roads | Engineering. Any faction, buyable with Gold like any building, no per-empire limit. Every resolution after the Yam Relay Station, `roads::extend_roadworks_after_production` links cities of any empire within 8 hexes, or 12 with Railways (Tambos 10 / 14), including cities founded later. A new building also tries once to bypass foreign land between its owner's cities (rules 186, see `movement.md`). The Gold is the building's flat yield, not per connection (the Hall's roads give none). Roads persist when the building's city is razed or captured; a captor's Roadworks keeps linking. Rivals use the roads: mobility for both sides, no border opened. AI production priority is described in §10; the frozen proxy AIs never build it |
@@ -45,17 +45,17 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Research Lab (`ResearchLab`) | 360 | +6 Science; population 8; uses 1 Oil (keeps the University's Iron; Fusion Power waives the Oil) | Electronics |
 | Supermarket (`Supermarket`) | 360 | +4 Food (the Food line's third tier, after Granary and Mill); no strategic supply | Green Revolution |
 | Factory | 440 | +5 Production; population 6; adds 1 Coal and keeps the Forge's Iron (idle without either; Fusion Power waives the Coal) | Industrialization |
-| Yam Relay Station (`YamRelayStation`, Mongols) | 600 (`data::YAM_RELAY_STATION_COST`) | Held goal (2 VP) on a chosen wonder tile; lays global road network and opens the holder's land at Peace | — (turn 1) |
-| Walls of Constantinople (`WallsOfConstantinople`, Byzantium) | 600 (`data::CONSTANTINOPLE_WALLS_COST`) | Live goal (2 VP); only in Byzantium's original capital, never bought; 10× ordinary Walls HP bar, auto-scales and passively recovers | Engineering |
-| Marib Dam (`MaribDam`, Masonry, Ancient) | 360 | +1 Food | World wonder, +1 VP for its builder while held (`scoring::GREAT_WORK_VP`) |
-| Library of Alexandria (`GreatLibrary`, Philosophy, Classical) | 400 | +1 Science | World wonder, +1 VP for its builder while held (`scoring::GREAT_WORK_VP`); needs a Library in its city |
-| Grand Canal (`GrandCanal`, Guilds, Medieval) | 400 | +2 Gold (Inca: +2 Food) | World wonder, +1 VP for its builder while held (`scoring::GREAT_WORK_VP`) |
-| Venetian Arsenal (`VenetianArsenal`, Military Engineering, Renaissance) | 600 | +2 Production | World wonder, +1 VP for its builder while held (`scoring::GREAT_WORK_VP`) |
-| Suez Canal (`SuezCanal`, Steam Power, Industrial) | 600 | +2 Gold | World wonder, +1 VP for its builder while held (`scoring::GREAT_WORK_VP`); needs two Banks, including one in its city |
-| Highland Park Ford Plant (`HighlandParkFordPlant`, Assembly Line, Machine Age) | 720 | +3 Production | World wonder, +1 VP for its builder while held (`scoring::GREAT_WORK_VP`); needs a Factory in its city |
-| Bletchley Park (`BletchleyPark`, Electronics, World War) | 780 | +3 Science | World wonder, +1 VP for its builder while held (`scoring::GREAT_WORK_VP`) |
-| Kennedy Space Center (`KennedySpaceCenter`, Guided Missiles, Modern) | 840 | +3 Science | World wonder, +1 VP for its builder while held (`scoring::GREAT_WORK_VP`) |
-| Fab 18 (`Fab18`, Robotics, Future) | 900 | +4 Production | World wonder, +1 VP for its builder while held (`scoring::GREAT_WORK_VP`) |
+| Yam Relay Station (`YamRelayStation`, Mongols) | 600 (`data::YAM_RELAY_STATION_COST`) | The Mongols' great deed, on a chosen wonder tile; lays global road network and opens the holder's land at Peace | — (turn 1) |
+| Walls of Constantinople (`WallsOfConstantinople`, Byzantium) | 600 (`data::CONSTANTINOPLE_WALLS_COST`) | Byzantium's great deed; only in its original capital, never bought; 10× ordinary Walls HP bar, auto-scales and passively recovers | Engineering |
+| Marib Dam (`MaribDam`, Masonry, Ancient) | 360 | +1 Food | World wonder |
+| Library of Alexandria (`GreatLibrary`, Philosophy, Classical) | 400 | +1 Science | World wonder; needs a Library in its city |
+| Grand Canal (`GrandCanal`, Guilds, Medieval) | 400 | +2 Gold (Inca: +2 Food) | World wonder |
+| Venetian Arsenal (`VenetianArsenal`, Military Engineering, Renaissance) | 600 | +2 Production | World wonder |
+| Suez Canal (`SuezCanal`, Steam Power, Industrial) | 600 | +2 Gold | World wonder; needs two Banks, including one in its city |
+| Highland Park Ford Plant (`HighlandParkFordPlant`, Assembly Line, Machine Age) | 720 | +3 Production | World wonder; needs a Factory in its city |
+| Bletchley Park (`BletchleyPark`, Electronics, World War) | 780 | +3 Science | World wonder |
+| Kennedy Space Center (`KennedySpaceCenter`, Guided Missiles, Modern) | 840 | +3 Science | World wonder |
+| Fab 18 (`Fab18`, Robotics, Future) | 900 | +4 Production | World wonder |
 
 **Disbanding aircraft (Rules 129, #1338).** Use Disband in the Air Wing or Shift+X on a selected aircraft. The aircraft leaves before city purchases, razes and rebases (`rules/units.rs::apply_unit_orders`). That frees its hangar slot and returns any Oil or Silicon it used to the owner’s supply. A raze does not count an aircraft already disbanded as a loss (`rules/cities.rs::projected_raze_lost_aircraft`; a guest in an online game asks the host, and until it answers the raze confirm says any aircraft still based there would be lost). Disband cannot be combined with another order for that aircraft in the same turn.
 

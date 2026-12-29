@@ -90,14 +90,6 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'menu': return first('.game .menu > .icon-btn');
     case 'ask': return first('.game .menu > .ask-top');
     case 'research': return first('.topbar .research-chip', '[data-advisor-target="research"]');
-    // An Age card in the Victory race: its Pay button, else the card, else the race itself (the card may be folded away).
-    case 'ageCardPay':
-    case 'ageCard': {
-      const card = target.value ? `[data-advisor="age-card"][data-era="${target.value}"]` : null;
-      // A named card never falls back to another card's Pay button: only to that card, then the race.
-      const pay = target.name === 'ageCardPay' ? (card ? [`${card} [data-advisor="age-card-pay"]`] : ['[data-advisor="age-card-pay"]']) : [];
-      return first(...pay, ...(card ? [card] : ['[data-advisor="age-card"]']), '.game .panel.vp .leader-ribbon', '.game .panel.vp .rivals', '[data-advisor-target="race"]');
-    }
     case 'turn': return target.value === 'end'
       ? first('.seatbar .cta', '[data-advisor-target="turn-end"]')
       : first('.seatbar .cta', '[data-advisor-target="turn-next"]', '[data-advisor-target="turn-end"]');
@@ -168,7 +160,6 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'openCity': return first('[data-testid="unit-open-city"] button');
     // A one-time faction act: its button in the faction goal; on the phone shell its row in This turn (or the goal's
     // decision row, which stands in for it), else the This turn plaque while the sheet is closed; else the VP chip.
-    case 'goalAction': return first('[data-goal-action] .goal-action-btn', '[data-testid="goal-row"] button.m-row', '[data-goal-decision] button.m-row', '.m-turn', '[data-testid="point-ready"]');
     // The sidebar's line for a mission that can begin; on the phone shell its row in This turn, else the turn plaque.
     case 'missions': return first('[data-testid="mission-ready"]', '[data-testid="sidebar-missions"]', '[data-testid="turn-missions"]', '.m-turn');
     // The first lesson names See all, so it rings that, not the line for a mission that can begin.
@@ -395,9 +386,6 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
   }
   // Improve's rows (Upgrade, Siege) sit right under their heading in a small window: the ring lies on the button's edge.
   if (el?.closest('.improve-row')) return { x: r.left - 2, y: r.top - 2, width: r.width + 4, height: r.height + 4, tile: false, inset: true };
-  // An Age card's Pay button fills its card under the card's last line: the ring is drawn on the button, not around it,
-  // light on the gilt fill with a gilt line just outside it (#2147).
-  if (target.name === 'ageCardPay' && el?.matches('.agc-pay')) return { x: r.left, y: r.top, width: r.width, height: r.height, tile: false, inset: true, onFill: true };
   // The ring stays on screen: a control at the window's edge (a phone's End turn) gets a thinner gap on that side.
   const pad = 6, edge = 3;
   const left = Math.max(edge, r.x - pad), top = Math.max(edge, r.y - pad);
@@ -1044,8 +1032,8 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
           const atSlot = inColumn(rects, slot);
           return !atSlot.length || !!topsFor(atSlot).find(clearOf(atSlot));
         };
-        // The edges belong to the free map: never slide over the Victory race sidebar, Age cards, This Turn, minimap, an open unit or city panel, or the connection banner.
-        const panelElements = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .ms-side, .game .age-cards, .game .turn-action-dock, .game .turn-details, .d-rail, .minimap, .unit-panel, .city-panel, .game .conn-banner')];
+        // The edges belong to the free map: never slide over the Victory race sidebar, This Turn, minimap, an open unit or city panel, or the connection banner.
+        const panelElements = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .ms-side, .game .turn-action-dock, .game .turn-details, .d-rail, .minimap, .unit-panel, .city-panel, .game .conn-banner')];
         const panels = panelElements.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
         const coversPanel = innerWidth <= 960 && cardCovers(panels, fallback);
         let relaxedCities = false;

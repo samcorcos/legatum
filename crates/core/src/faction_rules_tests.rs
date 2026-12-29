@@ -5,7 +5,7 @@ use crate::experiments::{FactionRule, FactionRuleSet, RuleExperiments, RuleKind}
 use crate::rules::cities::tests::{P0, P1, at, found, test_game};
 use crate::{
     BuildingKind, Faction, GameState, IndustryProject, ProductionItem, TechId, UnitKind, data,
-    goals, scoring,
+    goals,
 };
 
 fn off(rule: FactionRule) -> RuleExperiments {
@@ -345,48 +345,6 @@ fn german_deposits_double_base_and_mine_supply_and_switch_off_independently() {
     assert_eq!(resources::supplied(&s, P1, Resource::Iron), 0);
 }
 
-#[test]
-fn goal_off_scores_nothing_and_shows_no_meter() {
-    let mut s = german();
-    for i in 0..5 {
-        let c = found(&mut s, P0, at(2 + 4 * (i % 4), 2 + 8 * (i / 4)));
-        s.cities
-            .get_mut(&c)
-            .unwrap()
-            .buildings
-            .insert(BuildingKind::Forge);
-    }
-    let goal_vp = |s: &GameState| -> u32 {
-        scoring::vp(s, P0)
-            .into_iter()
-            .filter(|(src, _)| matches!(src, crate::VpSource::FactionGoal { .. }))
-            .map(|(_, vp)| vp)
-            .sum()
-    };
-    scoring::update(&mut s, &mut Vec::new());
-    assert!(s.player(P0).faction_goal_done && goals::view(&s, P0).is_some());
-    assert_eq!(goal_vp(&s), 2);
-
-    s.setup.rule_experiments = off(FactionRule::GermanyGoal);
-    scoring::update(&mut s, &mut Vec::new());
-    assert!(
-        !s.player(P0).faction_goal_done,
-        "the live goal is lost at once"
-    );
-    assert_eq!(goal_vp(&s), 0);
-    assert!(goals::view(&s, P0).is_none());
-    assert_eq!(
-        goals::spec_in(s.setup.rule_experiments, Faction::Germany).vp,
-        0
-    );
-    assert_eq!(goals::spec(Faction::Germany).vp, 2);
-    // Rivals' goals are not affected by Germany's switch.
-    assert_eq!(
-        goals::spec_in(s.setup.rule_experiments, Faction::India).vp,
-        2
-    );
-}
-
 fn building_key(s: data::BuildingStats) -> (i32, crate::Yields, i32, bool) {
     (s.cost, s.yields, s.city_strength, s.war_building)
 }
@@ -419,7 +377,7 @@ fn an_empty_set_changes_nothing() {
 
 use crate::combat;
 use crate::rules::test_support::{hex, unit};
-use crate::{PlayerId, Terrain, VpSource};
+use crate::{PlayerId, Terrain};
 
 fn state_of(faction: Faction, rule: Option<FactionRule>) -> GameState {
     let mut s = test_game(&[(faction, 0), (Faction::Athens, 1)]);
@@ -861,7 +819,7 @@ fn aztecs_no_horses_off_lets_them_train_riders() {
 // ---------- every goal ----------
 
 #[test]
-fn every_goal_switch_zeroes_its_vp_and_blocks_its_action() {
+fn every_goal_switch_closes_its_great_deed() {
     use crate::goals::{self, GoalRule};
     let pairs = [
         (
@@ -888,29 +846,19 @@ fn every_goal_switch_zeroes_its_vp_and_blocks_its_action() {
             FactionRule::AthensGoal,
             GoalRule::Broadcast,
         ),
-        (Faction::Aztecs, FactionRule::AztecsGoal, GoalRule::Swarm),
     ];
     for (faction, rule, goal) in pairs {
         assert_eq!(goals::goal_switch(goal), Some(rule));
         assert_eq!(goals::default_rule(faction), goal);
         let rules = off(rule);
-        assert_eq!(goals::spec_in(rules, faction).vp, 0, "{rule}");
-        assert_eq!(goals::spec(faction).vp, 2);
-        for other in Faction::ALL.into_iter().filter(|f| *f != faction) {
-            assert_eq!(
-                goals::spec_in(rules, other).vp,
-                goals::spec(other).vp,
-                "{rule} leaves {other:?}"
-            );
-        }
         let mut s = state_of(faction, None);
         found(&mut s, P0, at(5, 5));
+        assert!(goals::switched_off(&s, P0), "no mission yet");
+        crate::missions::fixture::begin_great_deed(&mut s, P0);
         assert!(!goals::switched_off(&s, P0));
         s.setup.rule_experiments = rules;
         assert!(goals::switched_off(&s, P0), "{rule}");
         assert!(goals::view(&s, P0).is_none(), "{rule}");
-        assert!(!goals::reached(&s, P0), "{rule}");
-        assert_eq!(goals::held_by(&s, P0), None, "{rule}");
     }
 }
 
@@ -920,13 +868,9 @@ fn goal_actions_refuse_while_their_goal_is_off() {
     let blocked = |faction, rule| {
         let mut s = state_of(faction, Some(rule));
         found(&mut s, P0, at(5, 5));
+        crate::missions::fixture::begin_great_deed(&mut s, P0);
         s
     };
-    let s = blocked(Faction::Aztecs, FactionRule::AztecsGoal);
-    assert_eq!(
-        actions::swarm_blocker(&s, P0).as_deref(),
-        Some(crate::goals::SWITCHED_OFF)
-    );
     let s = blocked(Faction::Athens, FactionRule::AthensGoal);
     assert_eq!(
         actions::broadcast_blocker(&s, P0).as_deref(),
@@ -943,37 +887,6 @@ fn goal_actions_refuse_while_their_goal_is_off() {
         actions::retire_blocker(&s, P0, u).as_deref(),
         Some(crate::goals::SWITCHED_OFF)
     );
-}
-
-#[test]
-fn the_swiss_hoard_scores_only_while_its_goal_is_on() {
-    let score = |rule: Option<FactionRule>| {
-        let mut s = state_of(Faction::Switzerland, rule);
-        found(&mut s, P0, at(5, 5));
-        s.player_mut(P0).gold = crate::goals::SWISS_HOARD_GOLD + 50;
-        scoring::update(&mut s, &mut Vec::new());
-        scoring::vp(&s, P0)
-            .into_iter()
-            .any(|(src, _)| matches!(src, VpSource::FactionGoal { .. }))
-    };
-    assert!(score(None));
-    assert!(!score(Some(FactionRule::SwissGoal)));
-}
-
-#[test]
-fn the_walls_of_constantinople_score_only_while_their_goal_is_on() {
-    let reached = |rule: Option<FactionRule>| {
-        let mut s = state_of(Faction::Byzantium, rule);
-        let c = found(&mut s, P0, at(5, 5));
-        s.cities
-            .get_mut(&c)
-            .unwrap()
-            .buildings
-            .insert(BuildingKind::WallsOfConstantinople);
-        crate::goals::reached(&s, P0)
-    };
-    assert!(reached(None));
-    assert!(!reached(Some(FactionRule::ByzantiumGoal)));
 }
 
 #[test]

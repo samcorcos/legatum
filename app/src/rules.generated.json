@@ -1498,7 +1498,7 @@
   "cityUpkeepRateCap": 5,
   "classBonusPercent": 40,
   "coloniaBorderReach": 2,
-  "coloniaLevel": 3,
+  "coloniaLevel": 2,
   "constantinopleWallsHp": [
     1000,
     1500,
@@ -6746,92 +6746,79 @@
       "kind": "Permanent",
       "label": "learning shared",
       "rule": "Broadcast",
-      "target": 1,
-      "vp": 2
+      "target": 1
     },
     "Aztecs": {
       "kind": "Permanent",
-      "label": "population to spare",
-      "rule": "Swarm",
-      "target": 30,
-      "vp": 2
+      "label": "no great deed",
+      "rule": "None",
+      "target": 0
     },
     "Byzantium": {
       "kind": "Live",
       "label": "Walls of Constantinople standing",
       "rule": "Walls",
-      "target": 1,
-      "vp": 2
+      "target": 1
     },
     "Celts": {
       "kind": "Live",
       "label": "cities with a wild camp",
       "rule": "Wild",
-      "target": 1,
-      "vp": 2
+      "target": 1
     },
     "Egypt": {
       "kind": "Held",
       "label": "Royal Tomb held",
       "rule": "Tomb",
-      "target": 1,
-      "vp": 2
+      "target": 1
     },
     "Germany": {
       "kind": "Live",
       "label": "Ruhr Foundries",
       "rule": "Factories",
-      "target": 4,
-      "vp": 2
+      "target": 4
     },
     "Inca": {
       "kind": "Live",
       "label": "net Food surplus per turn",
       "rule": "ImperialGranaries",
-      "target": 100,
-      "vp": 2
+      "target": 100
     },
     "India": {
       "kind": "Held",
       "label": "Imperial Diwan held",
       "rule": "Diwan",
-      "target": 1,
-      "vp": 2
+      "target": 1
     },
     "Mongols": {
       "kind": "Held",
       "label": "Yam Relay Station held",
       "rule": "Hall",
-      "target": 1,
-      "vp": 2
+      "target": 1
     },
     "Rome": {
       "kind": "Held",
       "label": "Colonia Victrix held",
       "rule": "Colonia",
-      "target": 1,
-      "vp": 2
+      "target": 1
     },
     "Russia": {
       "kind": "Permanent",
-      "label": "tile improvements",
-      "rule": "ScorchedEarth",
-      "target": 20,
-      "vp": 2
+      "label": "no great deed",
+      "rule": "None",
+      "target": 0
     },
     "Sparta": {
       "kind": "Permanent",
       "label": "veterans retired",
       "rule": "Retire",
-      "target": 3,
-      "vp": 2
+      "target": 3
     },
     "Switzerland": {
       "kind": "Live",
       "label": "Gold in the treasury",
       "rule": "Hoard",
-      "target": 5000,
-      "vp": 2
+      "target": 5000
     }
   },
   "factionNames": {
@@ -12991,7 +12978,6 @@
   "maxWallTier": 9,
   "mechanisedInfantryMoves": 3,
   "meleeVsMountedLabel": "Melee line against mounted (+40%)",
-  "missionColoniaLevel": 2,
   "mongolWallsReason": "The Mongols never build Walls",
   "mongolsHorseCostPercent": 67,
   "mountedCityLabel": "Mounted against a city (−33%)",
@@ -13784,8 +13770,7 @@
   "romeBarbarianBonusPercent": 50,
   "russiaConscriptPenaltyPercent": 10,
   "russiaConscriptionCostPercent": 50,
-  "russiaScorchedEarthMinImprovements": 20,
-  "saveVersion": 191,
+  "saveVersion": 192,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
@@ -23790,7 +23775,6 @@
     },
     "unsuppliedStrengthPercent": 25
   },
-  "swarmPopulation": 30,
   "swissInterestThreshold": 100,
   "swissTollPopulation": 2,
   "tambosCost": 70,

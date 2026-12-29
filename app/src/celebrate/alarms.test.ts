@@ -365,20 +365,20 @@ describe('near-victory alarm', () => {
   it('ranks just below the hold, names what scored, and states the rule', () => {
     const after = at(1, 8);
     const hold = at(2, 10, after);
-    const scored: Event = { type: 'EraObjectiveScored', player: named(1).id, era: 2, slot: 1, objective: 'Gain 4 cities' };
+    const scored: Event = { type: 'MissionCompleted', player: named(1).id, chapter: 1, route: 1, city: 1, name: 'Tver', vp: 1 };
     const alarms = alarmsForTurn([{ type: 'VictoryHoldStarted', team: 2, vp: 10, target: 10, turns_needed: 10 }, scored], at(2, 9, at(1, 7)), hold);
     expect(alarms.map((a) => a.kind)).toEqual(['victoryHold', 'victoryNear']);
     const facts = nearFacts(alarms[1], hold).map((f) => f.text);
-    expect(facts.some((t) => /Gain 4 cities/.test(t))).toBe(true);
-    expect(facts.at(-1)).toBe('Rival capitals and some faction goals score for whoever holds them. Capture a city to take or deny the VP it holds.');
+    expect(facts.some((t) => /completed a mission/.test(t))).toBe(true);
+    expect(facts.at(-1)).toBe('Rival capitals and later missions score only while held. Capture a city to take or deny the VP it holds.');
   });
 
   it('lists VP as yours on your own alarm and as theirs on a rival\'s, when nothing scored this turn', () => {
     for (const [team, whose] of [[0, 'Your'], [1, 'Their']] as const) {
       const after = at(team, 8);
-      after.players = after.players.map((p) => (p.team === team ? { ...p, vp_sources: [[{ kind: 'EraObjective' }, 5]] as unknown as typeof p.vp_sources } : p));
+      after.players = after.players.map((p) => (p.team === team ? { ...p, vp_sources: [[{ kind: 'Mission', chapter: 1, route: 1 }, 5]] as unknown as typeof p.vp_sources } : p));
       const own = nearFacts(near(at(team, 7), after)[0], after).map((f) => f.text).find((t) => t.includes(' VP: '));
-      expect(own).toMatch(new RegExp(`^${whose} VP: \\d+ from Age cards\\.$`));
+      expect(own).toMatch(new RegExp(`^${whose} VP: \\d+ from missions\\.$`));
     }
   });
 
@@ -534,13 +534,12 @@ describe('phoneAlarmFacts', () => {
     const hit = (attacker: number, damage: number): Event => ({ type: 'Battle', attacker, attacker_owner: 2, defender: { kind: 'City', city: 77, owner: 1 }, at: { q: 3, r: 3 },
       attacker_strength: { total: 20, parts: [] }, defender_strength: { total: 15, parts: [] }, damage_to_attacker: 7, damage_to_defender: damage,
       attacker_roll: 100, defender_roll: 100, attacker_hp_after: 93, defender_hp_after: 0, ranged: false, meeting: false } as Event);
-    const events: Event[] = [hit(901, 30), hit(902, 25), hit(903, 20), { type: 'CityCaptured', city: 77, from: 1, to: 2 }, { type: 'GreatWorkLost', player: 1, of: 1, building: 'GreatLibrary', vp: 1 }];
+    const events: Event[] = [hit(901, 30), hit(902, 25), hit(903, 20), { type: 'CityCaptured', city: 77, from: 1, to: 2 }, { type: 'CapitalLost', player: 1, capital: 77, name: 'Brasslock' }];
     const lost = alarmsForTurn(events, city, city).find((a) => a.kind === 'cityLost')!;
     // The report's own words: one assault line, its battles, then the capture rule.
     expect(lost.line.text).toMatch(/fell to a combined assault by .*The attackers shared its counterattack: −7 each$/);
     expect(lost.line.details).toHaveLength(4);
-    expect(lost.vpLost).toMatch(/^You lose 1 VP: its world wonder went with it\. Retake the city/);
-    expect(lost.vpRetake).toBe(true);
+    expect(lost.vpLost).toMatch(/^You lose 1 VP: it was a rival capital you held\. Retake the city/);
     expect(texts(city, lost)).toEqual([lost.vpLost]);
     // The leader screen still lists the assault line and its battles; "retake" is said once there too.
     const desk = alarmFacts(city, lost).map((f) => f.text);
@@ -550,12 +549,6 @@ describe('phoneAlarmFacts', () => {
     // Without a VP line, what to do stays.
     const plain = alarmsForTurn([{ type: 'CityCaptured', city: 77, from: 1, to: 2 }], city, city)[0];
     expect(texts(city, plain)).toEqual([plain.line.text, 'Retake it to win back its territory and yields.']);
-    // A faction goal that stood there may be gone with it, so its VP line promises nothing back: the plain line stays.
-    const goal = alarmsForTurn([{ type: 'CityCaptured', city: 77, from: 1, to: 2 }, { type: 'FactionGoalLost', player: 1, faction: 'Switzerland', vp: 2 } as Event], city, city)
-      .find((a) => a.kind === 'cityLost')!;
-    expect(goal.vpLost).not.toMatch(/retake/i);
-    expect(goal.vpRetake).toBe(false);
-    expect(phoneAlarmFacts(city, goal).map((f) => f.text)).toContain('Retake it to win back its territory and yields.');
   });
 
   it('keeps a war\'s allies line and drops the rules and the line that says the war again', () => {

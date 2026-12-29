@@ -177,6 +177,7 @@ fn late_invasion_prepares_for_a_visible_peace_army_but_not_before_turn_120() {
             .cities
             .remove(0),
     );
+    crate::fixture::begin_great_deed(&mut v);
     let mut active = planner(&v, 100);
     assert!(active.saving_for_goal());
     assert_eq!(active.ordinary_gold_reserve(), 5000);

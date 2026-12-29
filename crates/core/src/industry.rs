@@ -858,9 +858,7 @@ pub(crate) fn munitions_shortage<R: Reason>(
                 "No Munitions to spare: build another Munitions Works.".into()
             }
         } else if niter_avail < needed {
-            if let Some(text) = resources::levy_text_for(state, player, Resource::Niter, supply) {
-                format!("Needs 1 Munitions: {text}")
-            } else if let Some(text) =
+            if let Some(text) =
                 resources::undelivered_clause(state, player, Resource::Niter, supply)
             {
                 if niter_avail == 0 {
@@ -873,7 +871,7 @@ pub(crate) fn munitions_shortage<R: Reason>(
                     "Needs 1 Munitions: you have no spare Niter. {}",
                     resources::fix_clause(
                         Resource::Niter,
-                        resources::supplied_ignoring_levy(state, player, Resource::Niter) > 0,
+                        resources::domestic_supply(state, player, Resource::Niter) > 0,
                         resources::mine_supply_gain_for(
                             state.setup.rule_experiments,
                             p.faction,
@@ -897,8 +895,6 @@ pub(crate) fn munitions_shortage<R: Reason>(
                     )
                 )
             }
-        } else if let Some(text) = resources::levy_text_for(state, player, Resource::Coal, supply) {
-            format!("Needs 1 Munitions: {text}")
         } else if let Some(text) =
             resources::undelivered_clause(state, player, Resource::Coal, supply)
         {
@@ -912,7 +908,7 @@ pub(crate) fn munitions_shortage<R: Reason>(
                 "Needs 1 Munitions: you have no Coal yet. {}",
                 resources::fix_clause(
                     Resource::Coal,
-                    resources::supplied_ignoring_levy(state, player, Resource::Coal) > 0,
+                    resources::domestic_supply(state, player, Resource::Coal) > 0,
                     resources::mine_supply_gain_for(
                         state.setup.rule_experiments,
                         p.faction,
@@ -984,8 +980,6 @@ pub(crate) fn machines_shortage<R: Reason>(
             } else {
                 format!("No Machines to spare: all Steel in use. Build another working {forge}.")
             }
-        } else if let Some(text) = resources::levy_text_for(state, player, Resource::Oil, supply) {
-            format!("Needs 1 Machines: {text}")
         } else if let Some(text) =
             resources::undelivered_clause(state, player, Resource::Oil, supply)
         {
@@ -999,7 +993,7 @@ pub(crate) fn machines_shortage<R: Reason>(
                 "Needs 1 Machines: you have no Oil yet. {}",
                 resources::fix_clause(
                     Resource::Oil,
-                    resources::supplied_ignoring_levy(state, player, Resource::Oil) > 0,
+                    resources::domestic_supply(state, player, Resource::Oil) > 0,
                     resources::mine_supply_gain_for(
                         state.setup.rule_experiments,
                         p.faction,
@@ -1083,10 +1077,6 @@ pub(crate) fn existing_material_blocker(
                     }
                     Some(SupplyBottleneck::Oil) => {
                         if let Some(text) =
-                            resources::levy_text_for(state, player, Resource::Oil, supply)
-                        {
-                            format!("Needs 1 Machines: {text}")
-                        } else if let Some(text) =
                             resources::undelivered_clause(state, player, Resource::Oil, supply)
                         {
                             format!("Needs 1 Machines: {text}.")
@@ -1095,8 +1085,7 @@ pub(crate) fn existing_material_blocker(
                                 "Needs 1 Machines: this unit has no Oil. {}",
                                 resources::fix_clause(
                                     Resource::Oil,
-                                    resources::supplied_ignoring_levy(state, player, Resource::Oil)
-                                        > 0,
+                                    resources::domestic_supply(state, player, Resource::Oil) > 0,
                                     resources::mine_supply_gain_for(
                                         state.setup.rule_experiments,
                                         p.faction,

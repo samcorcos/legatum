@@ -31,9 +31,9 @@ fn cases() -> Vec<Case> {
     // Pin the decoded current-state hashes for these three recorded starts. Rules 53
     // adds a saved Walls level, which changes the JSON text behind the state hash.
     let repinned = [
-        "6099617646510314758",
-        "4299266802670235796",
-        "14918727558907771340",
+        "4554858042060715527",
+        "16675395079412014725",
+        "10743178741057756317",
     ];
     let hashes: Vec<String> = fixture
         .cases

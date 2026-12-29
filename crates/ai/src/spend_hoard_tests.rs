@@ -6,7 +6,8 @@ use legatum_core::{AiDifficulty, CityId, Order, PlayerView, ProductionItem, Unit
 /// The designer's 8.9.24 Swiss seat at T140 (Flight known one turn, 4,358 Gold, at War with
 /// three empires, routed plan Peace), with the seat's Hard memory warmed over T1 to T139.
 fn swiss_140() -> (PlayerView, ScriptedBrain) {
-    let view: PlayerView = load(include_bytes!("fixtures/swiss-1102/T140-p0.view.json.gz"));
+    let mut view: PlayerView = load(include_bytes!("fixtures/swiss-1102/T140-p0.view.json.gz"));
+    crate::fixture::begin_great_deed(&mut view);
     let seed =
         legatum_core::rng::Rng::derive(2_131_664_801_707_819, &[legatum_core::rng::purpose::AI, 0])
             .next_u64();

@@ -4,7 +4,7 @@ import { openGame, openSave, readSaveFile } from '../autosave';
 import { test, expect } from '../fixtures';
 import { SIZES, shot, type GameWindow } from './helpers';
 import type { ReportLine } from '../../src/format';
-import { withV2 } from '../../src/test/vpV2Fixture';
+import { withRace } from '../../src/test/raceFixture';
 import { wallsFixture } from '../../src/test/wallsFixture';
 import { coreFixture } from '../../src/test/coreFixture';
 import { endPlanning } from '../turnActions';
@@ -50,24 +50,19 @@ for (const size of SIZES) for (const state of ['early', 'mid', 'holding', 'rival
     await openSave(page, save, { waitTurn: state === 'early' ? 20 : state === 'mid' ? 117 : 203, timeout: 90_000 });
     if (state === 'holding' || state === 'rival') {
       const base = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat]; });
-      const v = withV2(base, { era: 7, scored: [2, 3, 4, 5, 6] });
+      const v = withRace(base, { era: 7 });
       v.turn = 199; v.finished = false; v.winner = null;
       v.research = { ...v.research, era: 6, era_name: 'Future', era_known: 1, current: null, queue: [], schedule: [], turns_left: null };
       const me = v.players.find(p => p.id === v.me)!;
       me.faction = 'Sparta';
-      v.faction_goal = { value: 0, target: 3, label: '0 of 3 veterans retired', done: false, live: false };
       v.actions = { ...v.actions, retire: { retired: 0, target: 3, level: 4, shrines: [], veterans: v.units.filter(u => u.owner === v.me).slice(0, 2).map(u => ({ unit: u.id, level: 4, blocker: 'Needs a city with an Agoge' })) } };
       const holder = v.standings.find(s => state === 'holding' ? s.team === v.team : s.team !== v.team)!;
       const owner = holder.members[0];
-      v.great_works = (v.great_works ?? []).map(w => w.player === owner ? { ...w, completed: 'GreatLibrary' } : w);
-      v.eras!.forEach(e => { e.entered_by = [...new Set([...e.entered_by, owner])]; e.scored_by = e.era < 7 ? [...e.scored_by.filter(x => x.player !== owner), { player: owner, slot: 0, turn: 190 }] : []; });
+      const scored = ([[1, 1], [1, 2], [2, 1], [2, 2], [3, 1], [3, 2], [4, 1], [5, 1]] as const).map(([chapter, route]): typeof me.vp_sources[number] => [{ kind: 'Mission', chapter, route }, 1]);
       v.players.forEach(p => {
-        p.vp_sources = v.eras!.filter(e => e.scored_by.some(x => x.player === p.id)).map(e => [{ kind: 'EraObjective', era: e.era }, 1]);
-        if (p.id === owner) {
-          p.era = 7;
-          p.vp_sources.push([{ kind: 'GreatWork', of: owner }, 2]);
-        }
-        p.vp = p.vp_sources.reduce((n, [, points]) => n + points, 0);
+        p.vp_sources = p.id === owner ? scored : scored.slice(0, 2);
+        if (p.id === owner) p.era = 7;
+        p.vp = p.vp_sources.length;
       });
       v.standings.forEach(s => { s.victory_hold = s === holder ? { turns_held: state === 'holding' ? 1 : 7, turns_needed: 10 } : null; s.vp = v.players.filter(p => s.members.includes(p.id)).reduce((n, p) => n + p.vp, 0); });
       const lines: ReportLine[] = Array.from({ length: 15 }, (_, i) => ({ category: 'cities', text: i === 0 ? 'A city was attacked' : 'Production completed', details: [], at: null, players: [v.me], weight: 1, tone: i === 0 ? 'bad' : 'good' }));

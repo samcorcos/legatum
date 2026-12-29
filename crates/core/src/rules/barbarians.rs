@@ -1238,8 +1238,6 @@ pub fn burn_city(state: &mut GameState, city: CityId, unit: UnitId, events: &mut
         return;
     };
     let (from, at, original_capital) = (victim.owner, victim.pos, victim.original_capital);
-    let prize = crate::objectives::prize_city(victim);
-    let walled = crate::objectives::walled_for_capture(state, victim, PlayerId::BARBARIAN);
     let gold = BURN_GOLD_PER_POP * victim.population.max(1);
     super::air::lose_city_aircraft(state, city, events);
     state.cities.remove(&city);
@@ -1263,8 +1261,6 @@ pub fn burn_city(state: &mut GameState, city: CityId, unit: UnitId, events: &mut
         camp: None,
         ordered: false,
         bombed: false,
-        prize,
-        walled,
     });
 }
 

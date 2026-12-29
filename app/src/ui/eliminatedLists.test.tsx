@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
+import { useMissionsUi } from '../missions/state';
 import { DiplomacyPanel } from './DiplomacyPanel';
 import { VpTrack } from './VpTrack';
 import { ObjectiveSheet } from './ObjectiveSheet';
@@ -51,14 +52,13 @@ it('the race lists only living empires, with no War badge for the eliminated one
 
 it('the score ledger skips the eliminated empire', () => {
   useGame.setState({ vpExpanded: true });
+  useMissionsUi.setState({ tab: 'ledger' });
   act(() => root.render(<ObjectiveSheet />));
   const sheet = document.body.querySelector('.vh-sheet')!;
   expect(sheet).not.toBeNull();
   expect(sheet.textContent).not.toContain(dead);
   expect(sheet.textContent).not.toContain('AI 5');
   expect(sheet.querySelectorAll('.sl-cols .sl-col')).toHaveLength(5);
-  // The dead empire alone had completed a Great Work: nobody living has.
-  expect(sheet.querySelector('.sl-row[data-row="GreatLibrary"]')).toBeNull();
 });
 
 it('the score ledger writes a people with "the" in its tooltips', () => {
@@ -66,10 +66,10 @@ it('the score ledger writes a people with "the" in its tooltips', () => {
   const rival = view.players.find((p) => p.alive && p.team !== view.team && p.team !== ELIMINATED.team)!;
   const players = view.players.map((p) => (p.id === rival.id ? { ...p, faction: 'Mongols' as const, name: 'Mongols' } : p));
   useGame.setState({ views: [{ ...view, players }], vpExpanded: true });
+  useMissionsUi.setState({ tab: 'ledger' });
   act(() => root.render(<ObjectiveSheet />));
   const labels = [...document.body.querySelectorAll('.vh-sheet [aria-label]')].map((el) => el.getAttribute('aria-label')!);
   expect(labels).toContain("The Mongols hold no rival's first capital");
-  expect(labels.some((l) => l.startsWith('The Mongols’ goal: '))).toBe(true);
   expect(labels.filter((l) => /^Mongols(’| (hold|have|has|are|scored)\b)/.test(l))).toEqual([]);
 });
 

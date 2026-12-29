@@ -128,7 +128,10 @@ mod supply_race_cap_tests {
             .iter()
             .filter(|(name, _)| {
                 name.starts_with("capture at ")
-                    || matches!(name.as_str(), "VP hold closeout" | "rival's next objective")
+                    || matches!(
+                        name.as_str(),
+                        "VP hold closeout" | "rival's mission under way"
+                    )
             })
             .map(|(_, value)| *value)
             .max()
@@ -184,19 +187,6 @@ mod capture_vp_accounting_tests {
     fn athens_germany_capture_does_not_suspend_the_foundry_goal() {
         let view: PlayerView = fixture(include_bytes!("fixtures/athens-1025/T219-p2.view.json.gz"));
         let city = view.cities.iter().find(|c| c.id == CityId(40)).unwrap();
-        let goal = view.players[2]
-            .vp_sources
-            .iter()
-            .find(|(source, _)| {
-                matches!(
-                    source,
-                    legatum_core::VpSource::FactionGoal {
-                        of: legatum_core::PlayerId(2)
-                    }
-                )
-            })
-            .map(|(_, vp)| *vp);
-        assert_eq!(goal, Some(2));
         assert!(
             city.detail.is_none(),
             "enemy buildings are private in the actual view"
@@ -216,12 +206,11 @@ mod capture_vp_accounting_tests {
 mod late_capture_value_tests {
     use super::*;
     use crate::fixture::{ENEMY, ME, ViewBuilder};
-    use legatum_core::BuildingKind;
     use legatum_core::diplomacy::Relation;
-    use legatum_core::landmarks::Landmark;
+    use legatum_core::missions::{HELD_FROM, MissionView, Status};
     use legatum_core::view::TeamStanding;
 
-    fn late_view(celts: bool, work: bool) -> PlayerView {
+    fn late_view(celts: bool, held: bool) -> PlayerView {
         let mut view = ViewBuilder::new(30, 18)
             .city(1, ME, Hex::new(5, 8), 5)
             .city(2, ENEMY, Hex::new(17, 8), 4)
@@ -267,13 +256,23 @@ mod late_capture_value_tests {
         if celts {
             view.players[ME.0 as usize].faction = Faction::Celts;
         }
-        if work {
-            let tile = view.index(Hex::new(18, 8)).unwrap();
-            view.tiles[tile].owner = Some(ENEMY);
-            view.tiles[tile].landmark = Some(Landmark {
-                building: BuildingKind::GreatLibrary,
-                city: CityId(2),
-                of: ENEMY,
+        if held {
+            view.missions.push(MissionView {
+                player: ENEMY,
+                chapter: HELD_FROM,
+                route: 1,
+                status: Status::Scored,
+                blocker: None,
+                city: Some(CityId(2)),
+                city_name: None,
+                since: None,
+                prize_given: false,
+                muster: None,
+                prize_use: None,
+                deeds: vec![],
+                stand_in: None,
+                next: None,
+                cities: vec![],
             });
             view.standings[1].vp = 6;
             view.players[ENEMY.0 as usize].vp = 6;
@@ -329,7 +328,7 @@ mod late_capture_value_tests {
     }
 
     #[test]
-    fn a_transferred_world_work_starts_a_valuable_hold_at_nine_vp() {
+    fn a_captured_capital_starts_a_valuable_hold_at_nine_vp() {
         let view = late_view(false, true);
         let old = priced(&view, 0);
         let new = priced(&view, 100);
@@ -1523,7 +1522,7 @@ impl Planner<'_> {
             let target = (self.ctx.own_cities.len() as i32).max(data::GERMANY_GOAL_CITIES);
             let needed = (target - foundries).max(0);
             return if needed > 0 {
-                -(data::FACTION_GOAL_VP as i32 * 100) / needed
+                -(crate::goal_actions::GREAT_DEED_WEIGHT as i32 * 100) / needed
             } else {
                 0
             };
@@ -1775,9 +1774,9 @@ impl Planner<'_> {
                     terms.push(("mission raids".into(), p * raid / 100));
                 }
             }
-            let objective_denial = self.rival_objective_denial(city);
-            if objective_denial > 0 {
-                terms.push(("rival's next objective".into(), p * objective_denial / 100));
+            let mission_denial = self.rival_mission_denial(city);
+            if mission_denial > 0 {
+                terms.push(("rival's mission under way".into(), p * mission_denial / 100));
             }
             if self.decisions.vp_hold_break > 0
                 && base.team(owner).is_some_and(|t| t.hold_left.is_some())
@@ -1817,7 +1816,7 @@ impl Planner<'_> {
                             "VP hold closeout"
                                 | "elimination path"
                                 | "coalition city prize"
-                                | "rival's next objective"
+                                | "rival's mission under way"
                                 | "break the hold"
                         )
                 })

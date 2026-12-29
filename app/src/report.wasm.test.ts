@@ -284,7 +284,6 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   CapitalFell: (p) => ({ player: p.player(false), captor: p.player(), capital: p.city(), cities: Array.from({ length: p.int(2) }, () => p.city()) }),
   ProductionCompleted: (p) => ({ city: p.city(), owner: p.player(false), item: p.item() }),
   MegaprojectStarted: (p) => ({ city: p.city(), owner: p.player(false), building: p.building() }),
-  WonderRaceLost: (p) => ({ city: p.city(), owner: p.player(false), winner: p.player(false), building: p.building(), production: p.of([0, 1240]), gold: p.of([0, 620]), active: p.chance() }),
   TechResearched: (p) => ({ player: p.player(false), tech: p.tech() }),
   EraEntered: (p) => ({ player: p.player(false), era: 1 + p.int(9), first: p.chance() }),
   ResearchQueueAdvanced: (p) => ({ player: p.player(false), next: p.chance() ? p.tech() : null }),
@@ -303,19 +302,9 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
       { kind: 'FreeScout' as const, unit: p.unit() },
     ]),
   }),
-  GreatWorkCompleted: (p) => ({ player: p.player(false), of: p.player(false), building: p.building(), vp: 1, again: p.chance() }),
-  GreatWorkLost: (p) => ({ player: p.player(false), of: p.player(false), building: p.building(), vp: 1 }),
-  EraObjectiveScored: (p) => ({ player: p.player(false), era: 1 + p.int(9), slot: p.int(1), objective: p.of(['Tribute: pay 320 Gold', 'Humble the mighty']), vp: 1 + p.int(1), how: p.of(['', 'Paid 320 Gold', 'Its army took its rival\'s city, not bits']) }),
-  TreatiseBegun: (p) => ({ player: p.player(false), era: 1 + p.int(9), price: 400, paid: 120 }),
-  TributeBegun: (p) => ({ player: p.player(false), era: 1 + p.int(9), price: 200 }),
-  LevyEnded: (p) => ({ player: p.player(false) }),
+  GreatWorkCompleted: (p) => ({ player: p.player(false), of: p.player(false), building: p.building(), again: p.chance() }),
+  GreatWorkLost: (p) => ({ player: p.player(false), of: p.player(false), building: p.building() }),
   AgeBegan: (p) => ({ era: 1 + p.int(9), first: p.player(false) }),
-  FactionGoalCompleted: (p) => ({ player: p.player(false), faction: p.of(FACTIONS), vp: 2, ...(p.chance() ? { again: true } : {}) }),
-  FactionGoalLost: (p) => ({ player: p.player(false), faction: p.of(FACTIONS), vp: 2 }),
-  SwarmUnleashed: (p) => ({ player: p.player(false), cities: Array.from({ length: 1 + p.int(1) }, () => ({ city: p.city(), lost: 2, population: 3, tiles: p.int(2) })) }),
-  ScorchedEarth: (p) => ({ player: p.player(false), improvements_destroyed: 1 + p.int(4), strategic_destroyed: p.int(2) }),
-  SakokuClosed: (p) => ({ player: p.player(false) }),
-  SakokuReopened: (p) => ({ player: p.player(false), turns: 1 + p.int(4) }),
   TombStarted: (p) => ({ player: p.player(false), turns: p.of([0, 5, 14, 20]) }),
   TombPaused: (p) => ({ player: p.player(false), turns: 5 }),
   TombRaised: (p) => ({ player: p.player(false), city: p.city(), name: 'Memphis', at: p.tile() }),
@@ -337,7 +326,7 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   ResourceLeaseExpiring: (p) => ({ player: p.player(false), from: p.player(false), resource: p.of(['Iron', 'Oil'] as Resource[]), amount: 1 + p.int(3), turns_left: 1 + p.int(5) }),
   SupplyShortage: (p) => {
     const idle = p.int(4), supplied = p.int(2);
-    const reason = idle && !supplied ? p.of([undefined, { kind: 'Levy', free_turn: 170 }, { kind: 'Undelivered' },
+    const reason = idle && !supplied ? p.of([undefined, { kind: 'Undelivered' },
       { kind: 'LeasedOut' }, { kind: 'InactiveDeposits' }, { kind: 'NoDeposit' }] as const) : undefined;
     return { player: p.player(false), resource: p.of(['Iron', 'Coal'] as Resource[]), idle, supplied, used: p.int(3), reason };
   },
@@ -370,12 +359,12 @@ const build = (type: Type, p: Chooser): Event => ({ type, ...BUILD[type](p) }) a
 /** The events lines fold together or read from one another. */
 const LINKED: Type[] = ['Battle', 'Battle', 'Battle', 'Battle', 'Battle', 'UnitDestroyed', 'UnitDestroyed', 'CityCaptured', 'UnitMoved', 'UnitMoved', 'MoveBlocked', 'MoveBlocked',
   'CityRazed', 'CityBombarded', 'CityReinforced', 'UnitUpgraded', 'BarbarianScoutSpotted', 'SettlerCaptured', 'WarDeclared', 'WarJoined', 'TreatyActivated'];
-const GOALS: Type[] = ['FactionGoalCompleted', 'FactionGoalCompleted', 'FactionGoalLost', 'FactionGoalLost', 'CityCaptured', 'CityRazed', 'CityFounded', 'TombRaised', 'ProductionCompleted',
-  'SakokuReopened', 'EraEntered', 'AgeBegan', 'ProposalAccepted', 'GoldGiven'];
+const GOALS: Type[] = ['MissionCompleted', 'MissionLost', 'CityCaptured', 'CityRazed', 'CityFounded', 'TombRaised', 'ProductionCompleted',
+  'EraEntered', 'AgeBegan', 'ProposalAccepted', 'GoldGiven'];
 
 const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
-/** Views a fixture seldom has: nobody met, a teammate, twin factions, an ally, idle supply under a Levy. */
+/** Views a fixture seldom has: nobody met, a teammate, twin factions, an ally, idle supply. */
 function variants(before: PlayerView, after: PlayerView): { name: string; before: PlayerView | null; after: PlayerView }[] {
   const edit = (name: string, change: (v: PlayerView) => void) => {
     const views = { name, before: copy(before), after: copy(after) };
@@ -395,16 +384,15 @@ function variants(before: PlayerView, after: PlayerView): { name: string; before
       v.diplomacy.relations = [...v.diplomacy.relations.filter((r) => r.a !== a || r.b !== b),
         { a, b, state: 'Alliance', effective_turn: 1, guarantee_until: 0, version: 1, war_id: null, declarers: [], security: { id: 1, started_turn: 1, protected_until: 11 } }];
     }),
-    ...(['Iron', 'Coal'] as Resource[]).map((resource) => edit(`${resource} short, a Levy on it`, (v) => {
+    ...(['Iron', 'Coal'] as Resource[]).map((resource) => edit(`${resource} short, all of it leased out`, (v) => {
       const city = v.cities.find((c) => c.owner === v.me);
       const unit = v.units.find((u) => u.owner === v.me);
       if (unit) unit.unsupplied = resource;
       const supply = v.supply?.find((s) => s.resource === resource);
       if (supply) {
-        supply.supplied = { total: 0, parts: [['Deposit', 2], ['Levy', -2]] };
+        supply.supplied = { total: 0, parts: [['Deposit', 2], ['Exported to Rome (20 turns)', -2]] };
         supply.idle = [...(unit ? [UNIT_NAME[unit.kind]] : []), ...(city ? [`Forge in ${city.name}`] : []), 'Bank in Nowhere', 'Pikeman'];
       }
-      v.players.find((p) => p.id === v.me)!.levy = { until: v.turn + 5, resources: [resource] };
     })),
   ];
 }

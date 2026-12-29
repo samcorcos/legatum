@@ -15,8 +15,8 @@ import UIKit
 struct MomentInfo: Decodable, Equatable {
     /// Its place in this session's queue: a new id is a new moment.
     let id: Int
-    /// "vp", "unit", "natural" (a natural wonder), "raid" (its film only), "war", "ally_war", "breach", "alliance_ended", "era", "age", "meeting", "tech", "wonder", "wonder_lost",
-    /// "city_lost", "hold", "fallen", "victory", "defeat" or "draw".
+    /// "vp", "unit", "natural" (a natural wonder), "raid" (its film only), "war", "ally_war", "breach", "alliance_ended", "era", "age", "meeting", "tech", "wonder",
+    /// "city_lost", "wonder_lost", "hold", "fallen", "victory", "defeat" or "draw".
     let kind: String
     let kicker: String
     let title: String
@@ -29,7 +29,6 @@ struct MomentInfo: Decodable, Equatable {
     let film: String?
     let at: HexPos?
     let vp: MomentVpInfo?
-    let card: MomentCardInfo?
     /// A point scored: the next one within reach.
     let next: MomentNextInfo?
     let standings: [MomentStandingInfo]
@@ -48,7 +47,7 @@ struct MomentInfo: Decodable, Equatable {
     let army: [MomentArmyInfo]
     /// The filled button's words.
     let primary: String
-    /// "research", "production", "race", "pay" (queue the Age card's payment), "show" (the map, where it happened),
+    /// "research", "production", "race", "show" (the map, where it happened),
     /// "game_report" or "title"; nil puts the moment away.
     let action: String?
     /// The quiet button beside it.
@@ -112,9 +111,7 @@ struct MomentArmyInfo: Decodable, Equatable {
 struct MomentVpInfo: Decodable, Equatable {
     let have: Int
     let target: Int
-    /// The new Age card's VP, ringed until paid.
-    let fresh: Int
-    /// The VP this plate is about, counted in `have` already; 0 on the score check.
+    /// The VP this plate is about, counted in `have` already.
     let gained: Int
     /// A score game: the points those add.
     let score: Int?
@@ -122,23 +119,12 @@ struct MomentVpInfo: Decodable, Equatable {
     let who: String
 }
 
-struct MomentCardInfo: Decodable, Equatable {
-    let name: String
-    let text: String
-    let vp: Int
-    let paid: Bool
-    /// What paying it now leaves you with.
-    let risk: String?
-    /// "Replaces your payment for the Tribute." when another Age's payment is queued.
-    let replaces: String?
-}
-
 struct MomentNextInfo: Decodable, Equatable {
-    /// "Tribute".
+    /// "Take a rival’s original capital".
     let title: String
-    /// "Medieval Age card · You have 120 of 450 Gold".
+    /// "Rival capitals · Nearest known: ...".
     let text: String
-    /// "1 VP".
+    /// "1 VP each".
     let worth: String
 }
 
@@ -156,17 +142,12 @@ struct MomentStandingInfo: Decodable, Equatable {
 }
 
 extension NativeGame {
-    /// The filled button: put the moment away and do what it says. One haptic each: leaving has its own, paying
-    /// gets the order's (`Feel.after`), the rest a light tap.
+    /// The filled button: put the moment away and do what it says. One haptic each: leaving has its
+    /// own, the rest a light tap.
     func momentPrimary(_ moment: MomentInfo) {
         switch moment.action {
         case "title":
             backToTitle()
-        case "pay":
-            // A quick second Continue does not pay the card behind it.
-            guard !isSettling else { return }
-            momentToMap()
-            send(["m": "dismiss_moment", "id": moment.id, "act": true])
         case "show":
             momentShow(moment)
         default:
@@ -226,7 +207,7 @@ extension NativeGame {
         send(["m": "show_end"])
     }
 
-    /// The moment's haptic as it comes on screen (docs/design/haptics.md: greatWork, cityLost, vpLost, eliminated,
+    /// The moment's haptic as it comes on screen (docs/design/haptics.md: greatWork, cityLost, eliminated,
     /// victory, defeat); a good moment that is not the end is a firm tap. Its sound came with the turn (`Feel.turn`).
     static func momentFeel(_ moment: MomentInfo) {
         switch moment.kind {
@@ -242,9 +223,9 @@ extension NativeGame {
         case "fallen":
             Feel.notify(.error)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.thump(.heavy) }
-        case "city_lost", "raid":
+        case "city_lost", "wonder_lost", "raid":
             Feel.notify(.error)
-        case "wonder_lost", "breach":
+        case "breach":
             Feel.notify(.warning)
         case "alliance_ended":
             if moment.isLoss { Feel.notify(.warning) } else { Feel.thump(.medium) }
@@ -707,9 +688,6 @@ struct MomentPlate: View {
             if !moment.army.isEmpty {
                 MomentArmies(army: moment.army)
             }
-            if let card = moment.card {
-                MomentCardRow(card: card)
-            }
             if let next = moment.next {
                 MomentPanelRow(title: "Next: \(next.title)", text: next.text, worth: next.worth)
             }
@@ -809,7 +787,7 @@ struct MomentPlate: View {
     }
 }
 
-/// Your VP as the target's boxes: gold for what you hold, the new Age card ringed in gold, the rest open (dashed).
+/// Your VP as the target's boxes: gold for what you hold, the rest open (dashed).
 struct MomentBoxes: View {
     let vp: MomentVpInfo
 
@@ -817,7 +795,6 @@ struct MomentBoxes: View {
         let target = max(1, vp.target)
         let have = min(vp.have, target)
         let old = max(0, have - vp.gained)
-        let fresh = min(vp.fresh, target - have)
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
                 ForEach(0..<target, id: \.self) { i in
@@ -826,10 +803,6 @@ struct MomentBoxes: View {
                         // The ones just scored stand out by a dark edge.
                         box.fill(Atlas.vp)
                             .overlay(box.stroke(i >= old ? Atlas.ink : .clear, lineWidth: 2))
-                            .frame(height: 22)
-                    } else if i < have + fresh {
-                        box.fill(Atlas.paper)
-                            .overlay(box.stroke(Atlas.vp, lineWidth: 2))
                             .frame(height: 22)
                     } else {
                         box.fill(Atlas.paper)
@@ -867,21 +840,10 @@ private struct MomentFramed: ViewModifier {
     }
 }
 
-/// The new Age's card as one panel: its name, its rule and whether you can pay it, what paying it leaves you with.
-struct MomentCardRow: View {
-    let card: MomentCardInfo
-
-    var body: some View {
-        MomentPanelRow(title: "Age card: \(card.name)", text: card.text, more: [card.risk, card.replaces],
-                       worth: "+\(card.vp) VP")
-    }
-}
-
-/// One card worth VP as a framed panel: its name, a line or more under it, and its VP on the right.
+/// One way to VP as a framed panel: its name, a line under it, and its VP on the right.
 struct MomentPanelRow: View {
     let title: String
     let text: String
-    var more: [String?] = []
     let worth: String
 
     var body: some View {
@@ -890,11 +852,9 @@ struct MomentPanelRow: View {
                 Text(title)
                     .font(Atlas.title(17))
                     .foregroundColor(Atlas.ink)
-                ForEach([text] + more.compactMap { $0 }, id: \.self) { line in
-                    Text(line)
-                        .font(Atlas.body(14))
-                        .foregroundColor(Atlas.muted)
-                }
+                Text(text)
+                    .font(Atlas.body(14))
+                    .foregroundColor(Atlas.muted)
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)

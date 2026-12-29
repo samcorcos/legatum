@@ -594,20 +594,10 @@ describe('siege tip', () => {
     // All of it leased out: it has a deposit, so the tip asks for another or a Mine.
     v.supply = [iron({ supplied: { total: 0, parts: [['Iron near Rome', 1], ['Leased out', -1]] } })];
     expect(strategyTip(v, {})?.steps[0].instruction).toBe('Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron.');
-    // A Levy takes any new Iron too: nothing to do until it ends.
-    const me = v.players.find((p) => p.id === v.me)!;
-    me.levy = { until: 60, resources: ['Iron'] };
-    expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
-    v.supply = [iron({ supplied: { total: 0, parts: [] } })];
-    expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
-    me.levy = null;
     // Outside your borders the engine names the territory, never the Iron: with none to spare the tip still asks
-    // for Iron, and stays quiet under a Levy, instead of sending the unit home for nothing.
+    // for Iron, instead of sending the unit home for nothing.
     unit.siege_offer = { price: { total: 0, parts: [] }, blocker: 'Siege is equipped only in your own territory' };
-    expect(strategyTip(v, {})).toMatchObject({ title: 'Get Iron to equip Siege', steps: [{ instruction: 'Bring an Iron deposit inside your borders.' }] });
-    me.levy = { until: 60, resources: ['Iron'] };
-    expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
-    me.levy = null;
+    expect(strategyTip(v, {})).toMatchObject({ title: 'Get Iron to equip Siege', steps: [{ instruction: 'Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron.' }] });
     v.supply = [iron({ supplied: { total: 1, parts: [['Iron near Rome', 1]] }, spare: 1 })];
     expect(strategyTip(v, {})).toMatchObject({ title: 'Equip Siege at home', steps: [{ target: { kind: 'tile', hex: unit.pos } }, { target: { kind: 'tile', hex: city.pos } }] });
     walled.walls_breached = true;
@@ -1097,12 +1087,12 @@ describe('tip rationing state machine', () => {
       status: 'cooling-down',
       untilTurn: 10 + TIP_COOLDOWN.gold * 2,
     });
-    // Inter-tip gap blocks ordinary tips, while card/goal/limit bypass the gap.
+    // Inter-tip gap blocks ordinary tips, while limit bypasses it.
     expect(tipRationState({ army: 10, '#army': 1 }, 'gold', 'gold', 10 + TIP_GAP - 1)).toEqual({
       status: 'gap-blocked',
       untilTurn: 10 + TIP_GAP,
     });
-    expect(tipRationState({ army: 10, '#army': 1 }, 'card:1', 'card', 10 + TIP_GAP - 1)).toEqual({ status: 'ready' });
+    expect(tipRationState({ army: 10, '#army': 1 }, 'limit', 'limit', 10 + TIP_GAP - 1)).toEqual({ status: 'ready' });
     expect(tipRationState({ army: 10, '#army': 1 }, 'gold', 'gold', 10 + TIP_GAP)).toEqual({ status: 'ready' });
   });
 

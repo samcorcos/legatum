@@ -5,7 +5,7 @@
 
 use super::{Category, Ctx};
 use crate::icons::{building_icon, item_icon, unit_icon};
-use legatum_core::{Event, Faction};
+use legatum_core::Event;
 
 /// TS `CATEGORY_ICON`: for a line with no icon of its own.
 pub fn category_icon(category: Category) -> &'static str {
@@ -24,25 +24,6 @@ pub fn category_icon(category: Category) -> &'static str {
     }
 }
 
-/// TS `FACTION_GOAL[faction].icon`.
-fn goal_icon(faction: Faction) -> &'static str {
-    use Faction as F;
-    match faction {
-        F::Egypt => "goal-royal-tomb",
-        F::Aztecs | F::Russia => "goal-new-fire",
-        F::Switzerland => "yield-gold",
-        F::India => "building-imperialdiwan",
-        F::Byzantium => "building-wallsofconstantinople",
-        F::Germany => "building-foundry",
-        F::Celts => "ui-camp",
-        F::Mongols => "building-yamrelaystation",
-        F::Sparta => "building-agoge",
-        F::Athens => "building-lyceum",
-        F::Rome => "goal-colonia",
-        F::Inca => "yield-food",
-    }
-}
-
 /// The icon of one event's own line; None to use its category's.
 pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
     use Event as E;
@@ -50,9 +31,7 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         E::CityCaptured { .. } | E::CityBought { .. } | E::CapitalFell { .. } => "emblem-captured",
         E::CityRazed { by, .. } if ctx.mine(*by) => "emblem-captured",
         E::CityRazed { .. } => "ui-alert",
-        E::CityRazeTick { .. } | E::SwarmUnleashed { .. } | E::ScorchedEarth { .. } => {
-            "goal-new-fire"
-        }
+        E::CityRazeTick { .. } => "goal-new-fire",
         E::Battle { ranged: true, .. } => "unit-archer",
         E::Battle { .. } => "unit-spearman",
         E::UnitDestroyed {
@@ -74,7 +53,7 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         E::UnitHealed { .. } => "mark-heal",
         E::CityFounded { .. } => "emblem-founded",
         E::FlowerWars { .. } | E::CityGrew { .. } => "emblem-growth",
-        E::CityStarved { .. } | E::TributeBegun { .. } => "yield-food",
+        E::CityStarved { .. } => "yield-food",
         E::ProductionCompleted { item, owner, .. } => {
             return Some(item_icon(item, ctx.faction(*owner)));
         }
@@ -94,9 +73,9 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
             (_, _, true) => "yield-food",
             _ => "yield-gold",
         },
-        E::WonderRaceLost { building, .. }
-        | E::GreatWorkCompleted { building, .. }
-        | E::GreatWorkLost { building, .. } => return Some(building_icon(*building, None)),
+        E::GreatWorkCompleted { building, .. } | E::GreatWorkLost { building, .. } => {
+            return Some(building_icon(*building, None));
+        }
         E::MegaprojectStarted { .. } => "emblem-greatwork",
         E::TechResearched { .. } | E::FreeTechsChosen { .. } => "emblem-tech",
         E::EraEntered { era, .. } | E::AgeBegan { era, .. } => {
@@ -107,34 +86,7 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
                 .map_or_else(|| (at + 1).to_string(), |n| (*n).into());
             return Some(format!("era-numeral:{numeral}"));
         }
-        E::TreatiseBegun { .. } => "yield-science",
         E::CapitalTaken { .. } | E::CapitalLost { .. } => "vp",
-        E::FactionGoalCompleted { player, .. } | E::FactionGoalLost { player, .. }
-            if ctx.faction(*player).is_none() =>
-        {
-            "vp"
-        }
-        // The tomb standing wears its own emblem; one taken with its city keeps the goal's mark.
-        E::FactionGoalCompleted {
-            faction: Faction::Egypt,
-            player,
-            ..
-        } if !ctx
-            .complete()
-            .any(|x| matches!(x, E::CityCaptured { to, .. } if to == player)) =>
-        {
-            "emblem-tomb"
-        }
-        E::FactionGoalCompleted { faction, .. } => goal_icon(*faction),
-        E::FactionGoalLost { faction, .. } => match faction {
-            Faction::Byzantium
-            | Faction::Mongols
-            | Faction::Rome
-            | Faction::Egypt
-            | Faction::India => goal_icon(*faction),
-            _ => "ui-trend-down",
-        },
-        E::SakokuClosed { .. } | E::SakokuReopened { .. } => "ui-sakoku",
         E::TombStarted { .. } | E::TombPaused { .. } | E::TombRaised { .. } => "goal-royal-tomb",
         E::SignalBroadcast { .. } => "building-lyceum",
         E::RoadsLaid { .. } => "building-yamrelaystation",
@@ -172,8 +124,6 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         E::MissionLost { .. } => "ui-trend-down",
         E::MissionBegun { .. }
         | E::MissionCompleted { .. }
-        | E::EraObjectiveScored { .. }
-        | E::LevyEnded { .. }
         | E::GameWon { .. }
         | E::GameDrawn { .. }
         | E::VictoryHoldStarted { .. } => "emblem-milestone",

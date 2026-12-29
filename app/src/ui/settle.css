@@ -20,6 +20,6 @@
 
 /* Bars and the race's pips move only while a turn opens; any other change (another city, another technology) is immediate.
    `data-settle` is set by watchTurns, on a desktop game screen only. */
-:root[data-settle='still'] :is(.pbar-fill, .research-progress > span, .vh-meter-bar i, .d-meter i) { transition: none; }
-:root[data-settle='on'] :is(.pbar-fill, .research-progress > span, .vh-meter-bar i, .d-meter i) { transition: width .4s ease-out; }
+:root[data-settle='still'] :is(.pbar-fill, .research-progress > span, .d-meter i) { transition: none; }
+:root[data-settle='on'] :is(.pbar-fill, .research-progress > span, .d-meter i) { transition: width .4s ease-out; }
 :root[data-settle='on'] .vh-pips i { transition: background-color .4s ease-out, box-shadow .4s ease-out; }

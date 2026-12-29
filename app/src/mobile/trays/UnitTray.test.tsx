@@ -110,10 +110,10 @@ it('Rome: a Colonia veteran is told once to heal, then that no site is known', (
     return text;
   };
   const wounded = page(55, []);
-  expect(wounded).toContain('Can found your Colonia Victrix (+2 VP) once at full health.');
+  expect(wounded).toContain('Can found your Colonia Victrix once at full health.');
   expect(wounded.match(/full health/g)).toHaveLength(1);
-  expect(page(100, [])).toContain("(+2 VP). No site known yet: it must be within 2 tiles of a rival's land.");
-  expect(page(100, [{ colonia: true }])).toContain('(+2 VP): the Settle lens rings the sites.');
+  expect(page(100, [])).toContain("Colonia Victrix. No site known yet: it must be within 2 tiles of a rival's land.");
+  expect(page(100, [{ colonia: true }])).toContain('Colonia Victrix: the Settle lens rings the sites.');
 });
 
 it('draws a bonus move in gilt, apart from the ink moves of the allowance', () => {

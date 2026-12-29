@@ -1112,15 +1112,10 @@ fn sweep_all_screens(session: &mut ClientSession, view: &PlayerView, label: &str
         json!({"m": "cancel_gift", "team": 250}),
         json!({"m": "cancel_diplomacy", "team": 250}),
         json!({"m": "cancel_answer", "proposal": 999_999}),
-        // Team & Age cards.
+        // Team.
         json!({"m": "open_teammate", "player": 250}),
         json!({"m": "give_gold_to", "to": 250, "amount": 50}),
         json!({"m": "cancel_gift_to", "to": 250}),
-        json!({"m": "open_age_pay", "era": 0}),
-        json!({"m": "open_age_pay", "era": 255}),
-        json!({"m": "pick_veteran", "unit": 999_999}),
-        json!({"m": "pay_age_card"}),
-        json!({"m": "cancel_age_payment"}),
         json!({"m": "close_page"}),
         // Economy goal & misc.
         json!({"m": "open_goal"}),

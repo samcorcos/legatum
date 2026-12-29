@@ -1070,11 +1070,7 @@ fn schedule_member_builds_with_planning(
             }
             continue;
         }
-        if c.producing.is_some()
-            || !c.production_queue.is_empty()
-            || c.province_manual_override
-            || c.wonder_lost.is_some()
-        {
+        if c.producing.is_some() || !c.production_queue.is_empty() || c.province_manual_override {
             continue;
         }
         let Some(seat_id) = governing_seat(state, c) else {
@@ -1100,7 +1096,7 @@ fn schedule_member_builds_with_planning(
 }
 
 /// Standing programmes under which core's provincial scheduler will select a legal paid build
-/// for `city` when `city` is currently idle (`producing.is_none()`, empty queue, no `wonder_lost`).
+/// for `city` when `city` is currently idle (`producing.is_none()`, empty queue).
 /// Evaluates regardless of `city.province_manual_override` so callers can preview what the
 /// province would schedule if the player returns a manual city to provincial management.
 /// Fog-safe: reads only `city`, its own Seat, and `city`'s own visible worked territory.
@@ -1108,7 +1104,6 @@ pub fn scheduled_programmes_for_city(state: &GameState, city: &City) -> Vec<Prov
     if !enabled(state)
         || city.producing.is_some()
         || !city.production_queue.is_empty()
-        || city.wonder_lost.is_some()
         || governing_seat(state, city).is_none()
     {
         return Vec::new();

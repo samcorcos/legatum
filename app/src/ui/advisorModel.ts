@@ -1,6 +1,6 @@
 /** The advisor explains one decision from a Hard plan made from this seat's own view. */
 import { isIndustryMode } from '../industry';
-import { missionsOn, missionsOpen, missionWork } from '../missions/model';
+import { missionsOpen, missionWork } from '../missions/model';
 import { create } from 'zustand';
 import { aimSteps } from './advisorAim';
 import { DISCOVERY_IDS, discoverySuggestion } from './advisorDiscovery';
@@ -44,7 +44,7 @@ export const PROVINCE_ADVISOR_SKIP_ORDERS: ReadonlySet<Order['type']> = new Set(
   'SetProvinceSeat',
   'SetCityProvinceOverride',
 ]);
-export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'ask' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'move' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyConfirm' | 'buyCity' | 'buyItem' | 'automate' | 'provinceOverride' | 'provinceProgramme' | 'conquestDisposition' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'ageCardPay' | 'ageCard' | 'openCity' | 'stripOrder' | 'makeDeal' | 'giveGold' | 'goalAction' | 'missions' | 'missionTree' | 'mission' | 'wonders'; value?: string } | null;
+export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'ask' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'move' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyConfirm' | 'buyCity' | 'buyItem' | 'automate' | 'provinceOverride' | 'provinceProgramme' | 'conquestDisposition' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'openCity' | 'stripOrder' | 'makeDeal' | 'giveGold' | 'missions' | 'missionTree' | 'mission' | 'wonders'; value?: string } | null;
 export interface AdvisorStep { instruction: string; key?: string; target: AdvisorTarget }
 export interface Suggestion { id: string; title: string; why: string; /** A second, quieter line: how a rule works, for the first showings. */ detail?: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean;
   /** Map tiles the card names (an enemy army): its placement keeps them in view where it can. */
@@ -423,7 +423,7 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
   return action ? { ...base, title: action.title, steps: [first, { instruction: action.instruction, key: ctx.touch ? undefined : action.key, target: action.target }] } : null;
 }
 
-/** The early lesson on winning: the target, the hold, the last turn and the four ways to score. */
+/** The early lesson on winning: the target, the hold, the last turn and the ways to score. */
 export function howToWin(v: PlayerView, shell = false): Suggestion {
   const mine = v.standings.find((s) => s.team === v.team);
   const target = mine?.target ?? 10, team = (mine?.members.length ?? 1) > 1 ? ' with your team' : '';
@@ -434,9 +434,7 @@ export function howToWin(v: PlayerView, shell = false): Suggestion {
   return { id: 'howToWin', title: 'How to win', current: 0, acknowledge: true,
     why: `Get ${target} victory points (VP)${team} and keep them for ${HOLD_TURNS} turns. If nobody does by turn ${effectiveTurnLimit(v.turn_limit)}, the most VP then wins.`,
     // The phone shell rings the race pill, so its line names that control first.
-    steps: [{ instruction: missionsOn(v) ? `${shell && missionsOpen(v) ? 'Tap the Victory race to see your missions. ' : ''}${missionsOpen(v) ? `Missions and rival capitals score VP.${shell ? '' : ' “See all” opens your mission tree.'}` : 'Rival capitals score VP now. Missions open in the Classical Age.'}`
-      : shell ? 'Tap the Victory race to see the score. Score VP by paying Age cards, taking rival capitals, building world wonders and meeting your faction goal.'
-      : 'Score VP by paying Age cards, taking rival capitals, building world wonders and meeting your faction goal. The Victory race shows the score.', target: control(missionsOn(v) && !shell ? 'missionTree' : 'race') }] };
+    steps: [{ instruction: `${shell && missionsOpen(v) ? 'Tap the Victory race to see your missions. ' : ''}${missionsOpen(v) ? `Missions and rival capitals score VP.${shell ? '' : ' “See all” opens your mission tree.'}` : 'Rival capitals score VP now. Missions open in the Classical Age.'}`, target: control(!shell ? 'missionTree' : 'race') }] };
 }
 
 /** A new era's most useful choices, read from the Hard plan and the view's own unlocks. */
@@ -514,7 +512,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     detail: 'Drag the map, or use WASD or the arrow keys, to look around. Scroll to zoom.', steps: [], current: 0, acknowledge: true };
   // It names the map's controls, so it waits while Research covers them; the phone's turn medallion names the report's row.
   if (v.turn > 1 && welcomeSeen && !seen.includes('report') && !ctx.techOpen) return { id: 'report', title: 'Read the Turn report', why: 'The Turn report lists battles, discoveries and failed orders.', steps: [{ instruction: ctx.shell || ctx.phone ? `${ctx.touch ? 'Tap' : 'Click'} ${ctx.turnClock ? 'the turn medallion' : `Turn ${v.turn}`}, then Last turn.` : ctx.touch ? 'Tap This Turn, then Turn report.' : 'Press L to open the Turn report.', key: ctx.touch ? undefined : 'L', target: null }], current: 0, acknowledge: true };
-  // How to win, early: before the first score check, so a new player knows what VP are for.
+  // How to win, early, so a new player knows what VP are for.
   // It targets the Victory race on the map, so it waits while Research covers the screen.
   if (v.turn >= 3 && !v.continued_after_victory && seen.includes('report') && !seen.includes('howToWin') && !ctx.techOpen) return howToWin(v, !!ctx.shell);
   const rawPlan = ctx.plan === undefined ? advisorOrders(v) : ctx.plan;
@@ -573,15 +571,12 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     if (d.kind === 'treasury' && !ctx.techOpen && d.target && ctx.selection?.kind === d.target.kind && ctx.selection.id === d.target.id) {
       return null;
     }
-    // A one-time faction act opens its dialog first, as the advisor's goal tip says ("Click Enact Scorched Earth, then confirm.").
-    // The shell's plate names its order on its one filled button, and the toast stays one line at 320 (#2131).
-    const confirmAct = !ctx.shell && d.kind === 'goal' && (d.action === 'ScorchedEarth' || d.action === 'Swarm' || d.action === 'Broadcast');
     const peace = d.kind === 'diplomacy' && v.diplomacy.proposals.some((p) => p.id === d.id && (p.kind ?? 'Peace') === 'Peace');
     // Inside Research the turn's button is under the takeover: name only what is on screen, its Close.
     return { id, title: peace ? 'Answer the peace talks' : 'Answer this first', why: d.label, current: 0,
       steps: [ctx.techOpen
         ? { instruction: ctx.phone ? 'Tap Done to leave Research.' : `${ctx.touch ? 'Tap' : 'Click'} Close to leave Research.`, key: ctx.touch ? undefined : 'Esc', target: control('closeResearch') }
-        : { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${ctx.turnLabel ?? d.label}${confirmAct ? ', then confirm' : ''}.`, target: control('turn') }] };
+        : { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${ctx.turnLabel ?? d.label}.`, target: control('turn') }] };
   }
   const garrison = ownUnits(v).find((u) => u.occupation_lock != null);
   if (garrison && !seen.includes('garrisonLock') && !ctx.techOpen && !ctx.selection) {

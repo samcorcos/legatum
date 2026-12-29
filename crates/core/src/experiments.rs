@@ -102,8 +102,8 @@ faction_rules! {
     AthensGoal => ("athens_goal", Athens, Strength),
     AztecsFlowerWars => ("aztecs_flower_wars", Aztecs, Strength),
     AztecsNoHorses => ("aztecs_no_horses", Aztecs, Drawback),
-    AztecsGoal => ("aztecs_goal", Aztecs, Strength),
-    AztecsEagleWarrior => ("aztecs_eagle_warrior", Aztecs, Strength),
+    // Keep bit 50 vacant: retired New Fire goal.
+    AztecsEagleWarrior = 51 => ("aztecs_eagle_warrior", Aztecs, Strength),
     CeltsGaesatae => ("celts_gaesatae", Celts, Strength),
     AthensPeltast => ("athens_peltast", Athens, Strength),
     IndiaWarElephant => ("india_war_elephant", India, Strength),
@@ -146,14 +146,14 @@ faction_rules! {
     MongolsStartHorseman => ("mongols_start_horseman", Mongols, Strength),
     // Russia (rules 125, #1217): Mass Conscription halves land military Production/Gold cost and
     // consumes 1 population (pop >= 2 gate); Cossack (+20% in/adjacent own territory); Zemstvo
-    // (+4 Food, +1 Production); Scorched Earth goal.
+    // (+4 Food, +1 Production).
     RussiaConscription => ("russia_conscription", Russia, Strength),
     RussiaCossack => ("russia_cossack", Russia, Strength),
     RussiaZemstvo => ("russia_zemstvo", Russia, Strength),
-    RussiaGoal => ("russia_goal", Russia, Strength),
+    // Keep bit 79 vacant: retired Scorched Earth goal.
     // Inca Mit'a moneyless economy (rules 126, #1218): 0 Gold, 0 Gold upgrades and
     // upkeep, army upkeep paid in Food (-3 Food/turn per military unit beyond 2).
-    IncaMita => ("inca_mita", Inca, Strength),
+    IncaMita = 80 => ("inca_mita", Inca, Strength),
     // Inca Warak'aq (rules 127, #1300; terrain mobility broadened empire-wide in rules 157, #2000):
     // replaces Archer; gains +20% ranged strength when attacking from Hills (and retains Hills/Forest
     // 1-move cost as fallback if `IncaTerrainMobility` is ablated off).
@@ -161,7 +161,7 @@ faction_rules! {
     // Inca Tambos (rules 126, #1218): replaces Roadworks; 70 Prod, 10/14 hex range, +1 Food,
     // +10 HP/turn healing in city.
     IncaTambos => ("inca_tambos", Inca, Strength),
-    // Inca Imperial Granaries goal (rules 126, #1218): hold +100 net Food surplus per turn (Live, 2 VP).
+    // Inca Imperial Granaries goal (rules 126, #1218): hold +100 net Food surplus per turn (Live).
     IncaGoal => ("inca_goal", Inca, Strength),
     // Inca start with a Warak'aq instead of a Spearman (rules 157, #2000): the starting escort in
     // `game::try_new_game` is a Warak'aq (Archer) alongside the Scout.
@@ -306,6 +306,8 @@ impl<'de> Deserialize<'de> for FactionRuleSet {
                     | "sparta_kill_heal"
                     | "byzantium_companies"
                     | "byzantium_levy"
+                    | "aztecs_goal"
+                    | "russia_goal"
             ) {
                 continue;
             }
@@ -373,10 +375,6 @@ pub struct RuleExperiments {
     /// Overrides the solo VP target (`solo_vp_target`); a team's target is this times its members.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vp_target: Option<u8>,
-    /// World Age posted prices (a Tribute's Gold, a Treatise's Science), in percent of the
-    /// written prices (`objectives::Objective::price`; default `DEFAULT_OBJECTIVE_SCALE`).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub objective_scale: Option<u16>,
     /// The Nile: Egypt's Food in percent of normal (default `EGYPT_NILE_FOOD_PERCENT`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub egypt_nile_food: Option<u16>,
@@ -402,10 +400,6 @@ pub struct RuleExperiments {
     /// contestable road production corridors.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub industry: bool,
-    /// Mission trees (#3430): on in every new game the app, a room or the simulator starts, in place
-    /// of Age cards and standalone faction goals.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub missions: bool,
     /// Industry (Beta) Slice 2 (#3333): Provinces, standing programmes, paid Pattern blueprint,
     /// opt-in city manual override, and Annex/Occupy/Raze conquest disposition.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -427,10 +421,6 @@ pub const POWER_WINDOW_TURNS: u8 = 50;
 /// percent of every income (user, 2026-10-17: proportional to how far ahead each empire is; the mean
 /// since 2026-10-18). Zero disables the rule; positive values have no maximum.
 pub const DEFAULT_DECADENCE_SLOPE: u16 = 0;
-/// World Age Gold and Science prices are the ones written in `objectives`, so 100 percent.
-/// `objective-scale` can vary them in VP pacing batches.
-pub const DEFAULT_OBJECTIVE_SCALE: u16 = 100;
-
 /// The Nile adds 50% Food (maintainer, 2026-11-28); no Production and surplus-Food construction remain.
 pub const EGYPT_NILE_FOOD_PERCENT: u16 = 150;
 /// Build progress per 100 surplus Food: one per Food (designer, 2026-11-21, after the view fix:
@@ -585,20 +575,13 @@ impl RuleExperiments {
         ((l * c + 50) / 100).min(i64::from(i32::MAX)) as i32
     }
 
-    /// The solo VP target is the number of eras plus four, capped at 10. It is one above the
-    /// permanent VP ceiling until that cap; with nine eras, the cap of 10 binds (eight objectives,
-    /// a faction goal and a Great Work could reach 12), as it did with eight. The `vp-target` knob
-    /// overrides it.
+    /// The solo VP target is the number of eras plus four, capped at 10 (with nine eras the cap
+    /// binds). The `vp-target` knob overrides it.
     pub fn solo_vp_target(self) -> u32 {
         self.vp_target.map_or_else(
             || (u32::from(crate::data::era_count()) + 4).min(10),
             u32::from,
         )
-    }
-
-    /// World Age Gold and Science prices in percent of the written prices.
-    pub fn objective_scale_percent(self) -> u16 {
-        self.objective_scale.unwrap_or(DEFAULT_OBJECTIVE_SCALE)
     }
 
     /// Shared CLI parser; reject misspelled or out-of-range experiments before simulating.
@@ -615,7 +598,6 @@ impl RuleExperiments {
             "start-met" => self.start_met = true,
             "score-victory" => self.score_victory = true,
             "industry" => self.industry = true,
-            "missions" => self.missions = true,
             "provinces" => self.provinces = true,
             _ => {
                 let (name, value) = flag
@@ -632,9 +614,6 @@ impl RuleExperiments {
                         self.decadence_slope = (value != DEFAULT_DECADENCE_SLOPE).then_some(value)
                     }
                     ("vp-target", 1..=60) => self.vp_target = Some(value as u8),
-                    ("objective-scale", 50..=1000) => {
-                        self.objective_scale = (value != DEFAULT_OBJECTIVE_SCALE).then_some(value)
-                    }
                     ("walls-cost", 1..=1000) => self.walls_cost = (value != 100).then_some(value),
                     ("egypt-nile-food", 100..=400) => {
                         self.egypt_nile_food = (value != EGYPT_NILE_FOOD_PERCENT).then_some(value)
@@ -656,7 +635,7 @@ impl RuleExperiments {
                     }
                     _ => {
                         return Err(format!(
-                            "unknown or out-of-range experiment: {flag} (tech costs 1..100, settlers 0..8, commerce 2..8, decadence 0..1000, VP 1..60, objectives 50..1000, walls 1..1000, Egypt Nile Food 100..400, build 25..400, projects 1..100)"
+                            "unknown or out-of-range experiment: {flag} (tech costs 1..100, settlers 0..8, commerce 2..8, decadence 0..1000, VP 1..60, walls 1..1000, Egypt Nile Food 100..400, build 25..400, projects 1..100)"
                         ));
                     }
                 }
@@ -771,7 +750,7 @@ mod tests {
             serde_json::to_string(&r).unwrap(),
             r#"{"frontier_cities":false,"market_plunder":false,"wall_masonry":false}"#
         );
-        for flag in ["tech-cost-percent=65", "start-settlers=2", "missions"] {
+        for flag in ["tech-cost-percent=65", "start-settlers=2"] {
             r.apply(flag).unwrap();
         }
         assert_eq!(

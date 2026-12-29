@@ -1,4 +1,4 @@
-// A missions game (Mission trees, #3430) made from a checked-in late save: missions switched on, the human's people
+// A missions game (Mission trees, #3430) made from a checked-in late save: the human's people
 // changed, and some missions already begun or done. The game's JSON holds u64 words a JavaScript number would round, so
 // its text is edited in place and never re-serialized.
 import type { Page } from '@playwright/test';
@@ -18,6 +18,13 @@ export const LATE: Record<number, MissionRecord> = {
 /** India (an empire the human has met in this save) with two missions of its own. */
 export const RIVAL: Record<number, MissionRecord> = { [key(1, 1)]: done(2, 'Delhi'), [key(2, 1)]: active(2, 'Delhi', 3, [0, 0, 0]) };
 
+/** The save's text with these missions given to `seat`, and the World Age that opens them. */
+export function withMissions(game: string, seat: number, missions: Record<number, MissionRecord>, worldAge: number): string {
+  let at = game.indexOf('"players":[{') + '"players":['.length;
+  for (let i = 0; i < seat; i++) at += objectAt(game, at).length + 1;
+  return `${game.slice(0, at)}{"missions":${JSON.stringify(missions)},${game.slice(at + 1)}`.replace(/"world_age":\d+/, `"world_age":${worldAge}`);
+}
+
 /** The text of one `{...}` that opens at `from`, by its braces (strings hold none in a save). */
 const objectAt = (text: string, from: number) => { let depth = 0, i = from; do { if (text[i] === '{') depth++; else if (text[i] === '}') depth--; i++; } while (depth); return text.slice(from, i); };
 
@@ -25,8 +32,7 @@ export function missionSave({ faction = 'Russia', deals = false, missions = LATE
   const file = JSON.parse(readSaveFile('p892-race-panel-t203.current.legatum.gz')) as { game: string };
   let game = file.game;
   const setup = game.indexOf('"setup":{');
-  // The edition of the trees (`missions::EDITION`): a missions game without it is refused.
-  game = `${game.slice(0, setup)}"mission_edition":2,"setup":{"deals":${deals},"rule_experiments":{"missions":true},${game.slice(setup + 9).replace('"faction":"Switzerland"', `"faction":"${faction}"`)}`;
+  game = `${game.slice(0, setup)}"setup":{"deals":${deals},${game.slice(setup + 9).replace('"faction":"Switzerland"', `"faction":"${faction}"`)}`;
   // The only road goes to the Mongols. Put them at Peace so Trade is available in the deals fixture.
   if (deals) {
     const start = game.indexOf('{"a":0,"b":6,');

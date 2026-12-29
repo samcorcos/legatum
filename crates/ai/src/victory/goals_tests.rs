@@ -40,6 +40,7 @@ fn india_commits_a_safe_city_to_the_diwan_after_all_offices() {
         .unit(1, ME, UnitKind::Spearman, off(4, 4))
         .unit(2, ME, UnitKind::Spearman, off(9, 4))
         .build();
+    crate::fixture::begin_great_deed(&mut view);
     view.turn = 120;
     view.players[0].faction_goal_done = false;
     let diwan = ProductionItem::Building {
@@ -102,6 +103,7 @@ fn hard_india_routes_final_missing_offices_through_faction_goal() {
         .unit(3, ME, UnitKind::Spearman, off(12, 4))
         .unit(4, ME, UnitKind::Spearman, off(4, 5))
         .build();
+    crate::fixture::begin_great_deed(&mut view);
     view.turn = 120;
     view.players[0].faction_goal_done = false;
     view.research.known.push(TechId::Currency);

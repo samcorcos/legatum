@@ -1,7 +1,7 @@
 use super::*;
 use crate::fixture::{ENEMY, ME, ViewBuilder, off, planner};
-use legatum_core::view::PlayerView;
-use legatum_core::{AiDifficulty, CityId, Hex, TeamId, UnitKind, VpSource};
+use legatum_core::view::{GoalCityView, PlayerView};
+use legatum_core::{AiDifficulty, CityId, Hex, PlayerId, TeamId, UnitKind};
 
 const ROME: PlayerId = PlayerId(3);
 
@@ -38,52 +38,6 @@ fn hard(v: &PlayerView) -> Planner<'_> {
 }
 
 #[test]
-fn a_rivals_colonia_or_tomb_city_is_worth_its_two_vp_swing() {
-    let mut v = world();
-    // A rival holds Rome's Colonia (it captured it): capturing it moves the 2 VP to us.
-    v.colonias = vec![goal_city(ROME, ENEMY, 5, off(20, 10))];
-    let p = hard(&v);
-    assert_eq!(p.goal_city_in_city_value(city(&v, 5)), 200);
-    assert_eq!(p.goal_city_swing(city(&v, 5)), (2, 2));
-    assert_eq!(p.capture_goal_swing(city(&v, 5)), (2, 2));
-    assert!(p.hoard_denial_value(city(&v, 5)) >= 200);
-    // Another city of the same rival carries nothing.
-    assert_eq!(p.goal_city_in_city_value(city(&v, 6)), 0);
-    // A royal tomb is priced the same way.
-    v.colonias.clear();
-    v.royal_tombs = vec![goal_city(ENEMY, ENEMY, 6, off(26, 16))];
-    let p = hard(&v);
-    assert_eq!(p.goal_city_in_city_value(city(&v, 6)), 200);
-    assert_eq!(p.capture_goal_swing(city(&v, 6)), (2, 2));
-    // Gene off: an ordinary city again.
-    let mut off_gene = hard(&v);
-    off_gene.decisions.goal_city_capture = 0;
-    assert_eq!(off_gene.goal_city_in_city_value(city(&v, 6)), 0);
-    assert_eq!(off_gene.capture_goal_swing(city(&v, 6)), (0, 0));
-}
-
-#[test]
-fn the_founder_values_retaking_its_own_goal_city_higher() {
-    let mut v = world();
-    v.players[0].faction = Faction::Rome;
-    v.colonias = vec![goal_city(ME, ENEMY, 5, off(20, 10))];
-    assert_eq!(hard(&v).goal_city_in_city_value(city(&v, 5)), 500);
-    // A goal city we hold is no capture target of ours.
-    v.colonias = vec![goal_city(ROME, ME, 1, off(4, 4))];
-    assert_eq!(hard(&v).goal_city_in_city_value(city(&v, 1)), 0);
-}
-
-#[test]
-fn a_holder_scoring_a_rome_or_egypt_goal_is_a_reason_for_war() {
-    let mut v = world();
-    v.players[2].vp_sources = vec![(VpSource::FactionGoal { of: ROME }, 2)];
-    assert_eq!(hard(&v).held_goal_denial(TeamId(2)), 200);
-    // A Switzerland's hoard is not a city goal.
-    v.players[3].faction = Faction::Switzerland;
-    assert_eq!(hard(&v).held_goal_denial(TeamId(2)), 0);
-}
-
-#[test]
 fn we_garrison_and_defend_a_goal_city_we_hold_first() {
     let mut v = world();
     v.players[0].faction = Faction::Egypt;
@@ -102,35 +56,26 @@ fn we_garrison_and_defend_a_goal_city_we_hold_first() {
     let mut captured = world();
     captured.royal_tombs = vec![goal_city(ENEMY, ME, 1, off(4, 4))];
     assert!(hard(&captured).holds_goal_city(city(&captured, 1)));
-    // Hard Rome also guards its own Colonia Victrix; Normal keeps legacy behavior.
+    // The Colonia scores for good, so it needs no guard of its own.
     let mut rome = world();
     rome.players[0].faction = Faction::Rome;
     rome.colonias = vec![goal_city(ME, ME, 1, off(4, 4))];
-    assert!(hard(&rome).holds_goal_city(city(&rome, 1)));
-    assert!(!planner(&rome, 7).holds_goal_city(city(&rome, 1)));
-    // With missions the Colonia scores for good, so it needs no guard of its own.
-    rome.rule_experiments.missions = true;
     assert!(!hard(&rome).holds_goal_city(city(&rome, 1)));
 }
 
 #[test]
-fn a_working_egypt_is_weak_and_its_tomb_city_about_to_score() {
+fn a_working_egypt_is_weak() {
     let mut v = world();
     v.players[2].faction = Faction::Egypt;
     let p = hard(&v);
     assert_eq!(p.tomb_weakness_value(city(&v, 5)), 0, "not working");
-    assert_eq!(p.tomb_site_denial(city(&v, 5)), 0);
     v.players[2].tomb_work = true;
     v.players[2].tomb_turns = 5;
     let p = hard(&v);
     // Ten turns without builds left in every city.
     assert_eq!(p.tomb_weakness_value(city(&v, 5)), 40);
     assert_eq!(p.tomb_weakness_value(city(&v, 6)), 40);
-    assert_eq!(p.swarm_weakness_value(city(&v, 6)), 40);
-    // Its capital (city 5) is where the tomb will stand: a Great Work under construction.
-    assert_eq!(p.tomb_site_denial(city(&v, 5)), 100 + 200 * 5 / 15);
-    assert_eq!(p.tomb_site_denial(city(&v, 6)), 0);
-    assert!(p.rival_objective_denial(city(&v, 5)) >= 166);
+    assert_eq!(p.weakness_value(city(&v, 6)), 40);
     // Our own cities are never targets.
     assert_eq!(p.tomb_weakness_value(city(&v, 1)), 0);
 }

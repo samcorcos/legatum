@@ -4,227 +4,11 @@ use crate::rules::{resolve_turn, validate_orders};
 
 const A: PlayerId = PlayerId(0);
 const B: PlayerId = PlayerId(1);
-/// The population the New Fire sacrifices and the promotion level a retiring veteran needs.
-const SWARM: i32 = goals::AZTEC_NEW_FIRE_POPULATION;
+/// The promotion level a retiring veteran needs.
 const RETIRE_LEVEL: u8 = goals::SPARTA_RETIRE_LEVEL;
 
 fn act(action: Action) -> Order {
     Order::Action { action }
-}
-
-fn aztecs_game(pops: &[i32]) -> (GameState, Vec<CityId>) {
-    let mut s = game(&[0, 1]);
-    s.player_mut(A).faction = Faction::Aztecs;
-    // Aztecs use the Swarm rule by default.
-    let ids = pops
-        .iter()
-        .enumerate()
-        .map(|(i, p)| city(&mut s, 0, hex(1 + 3 * i as i32, 2), *p))
-        .collect();
-    // A rival city, so neither empire is eliminated by the turn.
-    city(&mut s, 1, hex(10, 8), 3);
-    (s, ids)
-}
-
-#[test]
-fn swarm_plan_takes_from_the_biggest_city_one_at_a_time() {
-    // Two big cities and a smaller one 6 below them: the big ones level down to it (6 taken each),
-    // then all three give an equal share of what is left of the sacrifice.
-    let (s, ids) = aztecs_game(&[21, 21, 15]);
-    let share = (SWARM - 12) / 3;
-    assert_eq!(
-        (SWARM - 12) % 3,
-        0,
-        "the rest of the sacrifice splits three ways"
-    );
-    assert_eq!(
-        goals::swarm_plan(&s, A),
-        vec![(ids[0], 6 + share), (ids[1], 6 + share), (ids[2], share)]
-    );
-}
-
-#[test]
-fn swarm_plan_levels_ties_toward_the_lower_city_id_and_keeps_one() {
-    let (s, ids) = aztecs_game(&[10, 10, 1]);
-    // Spare is 18: short of the sacrifice, and the one-population city is untouched.
-    let plan = goals::swarm_plan(&s, A);
-    assert_eq!(plan.iter().map(|(_, l)| l).sum::<i32>(), 18);
-    assert!(plan.iter().all(|(c, _)| *c != ids[2]));
-    assert_eq!(plan, vec![(ids[0], 9), (ids[1], 9)]);
-    // Odd split: the lower id keeps its extra population taken first.
-    let (s, ids) = aztecs_game(&[SWARM + 2, 1]);
-    assert_eq!(goals::swarm_plan(&s, A), vec![(ids[0], SWARM)]);
-    let (s, ids) = aztecs_game(&[SWARM, SWARM]);
-    // Plenty spare: both levelled down together, evenly.
-    let plan = goals::swarm_plan(&s, A);
-    assert_eq!(plan.iter().map(|(_, l)| l).sum::<i32>(), SWARM);
-    assert_eq!(plan, vec![(ids[0], SWARM / 2), (ids[1], SWARM / 2)]);
-}
-
-#[test]
-fn swarm_needs_enough_spare_population_and_the_aztecs() {
-    // Two cities that together spare 2 short of the sacrifice.
-    let (s, _) = aztecs_game(&[SWARM / 2, SWARM / 2]);
-    let errs = validate_orders(&s, A, &[act(Action::Swarm)]);
-    assert_eq!(errs.len(), 1);
-    assert!(
-        errs[0]
-            .message
-            .contains(&format!("can spare {}", SWARM - 2)),
-        "{}",
-        errs[0].message
-    );
-    // Exactly the sacrifice spare is enough.
-    let (s, _) = aztecs_game(&[SWARM / 2 + 1, SWARM / 2 + 1]);
-    assert!(validate_orders(&s, A, &[act(Action::Swarm)]).is_empty());
-    // Another faction can't.
-    let mut other = s.clone();
-    other.player_mut(A).faction = Faction::India;
-    other.player_mut(A).goal_rule = None;
-    assert!(
-        validate_orders(&other, A, &[act(Action::Swarm)])[0]
-            .message
-            .contains("goal is the New Fire")
-    );
-    // A second Swarm is refused once the goal is done.
-    let mut done = s.clone();
-    done.player_mut(A).faction_goal_done = true;
-    assert!(
-        validate_orders(&done, A, &[act(Action::Swarm)])[0]
-            .message
-            .contains("already")
-    );
-    // Two in one turn: the second is flagged.
-    let errs = validate_orders(&s, A, &[act(Action::Swarm), act(Action::Swarm)]);
-    assert_eq!(errs.len(), 1);
-    assert_eq!(errs[0].index, 1);
-}
-
-/// Two big Aztec cities (and a small one) with the territory their population claims: one
-/// grown tile per population above 1.
-fn grown_aztecs_game() -> (GameState, Vec<CityId>) {
-    let mut s = game(&[0, 1]);
-    s.player_mut(A).faction = Faction::Aztecs;
-    let spots = [
-        (hex(2, 2), SWARM / 2 + 1),
-        (hex(9, 7), SWARM / 2 + 1),
-        (hex(5, 8), 1),
-    ];
-    let mut ids = Vec::new();
-    for (at, pop) in spots {
-        ids.push(city(&mut s, 0, at, pop));
-    }
-    city(&mut s, 1, hex(10, 1), 3);
-    for id in &ids {
-        let (pos, pop) = (s.cities[id].pos, s.cities[id].population);
-        for h in pos.within(8) {
-            if s.cities[id].grown_tiles.len() >= (pop - 1) as usize {
-                break;
-            }
-            if let Some(t) = s.map.get_mut(h)
-                && t.owner.is_none()
-            {
-                t.owner = Some(A);
-                t.city = Some(*id);
-                s.cities.get_mut(id).unwrap().grown_tiles.push(h);
-            }
-        }
-    }
-    (s, ids)
-}
-
-#[test]
-fn swarm_resolution_takes_population_releases_territory_and_scores_for_good() {
-    let (s, ids) = grown_aztecs_game();
-    for id in &ids {
-        assert_eq!(
-            s.cities[id].grown_tiles.len(),
-            (s.cities[id].population - 1) as usize
-        );
-    }
-    let before_tiles: usize = ids.iter().map(|id| s.cities[id].grown_tiles.len()).sum();
-    let mut events = Vec::new();
-    let mut now = s.clone();
-    apply_actions(&mut now, A, &[act(Action::Swarm)], &mut events);
-    let plan = goals::swarm_plan(&s, A);
-    for (id, lost) in &plan {
-        assert_eq!(now.cities[id].population, s.cities[id].population - lost);
-        // Population is territory: grown tiles follow population, borders shrink at once.
-        assert_eq!(
-            now.cities[id].grown_tiles.len(),
-            (now.cities[id].population - 1) as usize
-        );
-    }
-    assert_eq!(
-        now.cities[&ids[2]].population, 1,
-        "a one-population city is untouched"
-    );
-    assert!(now.cities[&ids[0]].population == 1 && now.cities[&ids[1]].population == 1);
-    let after_tiles: usize = ids.iter().map(|id| now.cities[id].grown_tiles.len()).sum();
-    assert_eq!(before_tiles - after_tiles, SWARM as usize);
-    let swarm = events
-        .iter()
-        .find_map(|e| match e {
-            Event::SwarmUnleashed { player, cities } if *player == A => Some(cities.clone()),
-            _ => None,
-        })
-        .expect("swarm event");
-    assert_eq!(swarm.iter().map(|c| c.lost).sum::<i32>(), SWARM);
-    assert_eq!(
-        swarm.iter().map(|c| c.tiles).sum::<u32>() as usize,
-        SWARM as usize
-    );
-    assert!(
-        events
-            .iter()
-            .any(|e| matches!(e, Event::TileReleased { .. }))
-    );
-    // Through a whole turn: the goal scores 2 VP, for good.
-    let (next, turn_events) = resolve_turn(&s, &orders(0, vec![act(Action::Swarm)]));
-    assert!(next.player(A).faction_goal_done);
-    assert!(
-        turn_events.iter().any(
-            |e| matches!(e, Event::FactionGoalCompleted { player, vp: 2, .. } if *player == A)
-        )
-    );
-    let goal_vp = |st: &GameState| -> u32 {
-        crate::scoring::vp(st, A)
-            .iter()
-            .filter(|(src, _)| matches!(src, crate::VpSource::FactionGoal { .. }))
-            .map(|(_, v)| v)
-            .sum()
-    };
-    assert_eq!((goal_vp(&s), goal_vp(&next)), (0, 2));
-    let mut later = next.clone();
-    for c in later.cities.values_mut().filter(|c| c.owner == A) {
-        c.population = 40;
-    }
-    let (later, _) = resolve_turn(&later, &no_orders());
-    assert!(later.player(A).faction_goal_done);
-    assert_eq!(goal_vp(&later), 2);
-}
-
-#[test]
-fn swarm_view_previews_each_city_and_matches_resolution() {
-    let (s, _) = grown_aztecs_game();
-    let swarm = view(&s, A).swarm.expect("swarm view");
-    assert!(swarm.blocker.is_none());
-    assert_eq!(swarm.spare, SWARM);
-    assert_eq!(swarm.cities.len(), 2);
-    let mut next = s.clone();
-    apply_actions(&mut next, A, &[act(Action::Swarm)], &mut Vec::new());
-    for c in &swarm.cities {
-        assert_eq!(next.cities[&c.city].population, c.population);
-        let released = s.cities[&c.city].grown_tiles.len() - next.cities[&c.city].grown_tiles.len();
-        assert_eq!(released, c.tiles.len());
-        for h in &c.tiles {
-            assert!(
-                next.map.get(*h).unwrap().owner.is_none(),
-                "preview tile is released"
-            );
-        }
-    }
-    assert!(view(&next, A).swarm.is_none(), "done: nothing to preview");
 }
 
 fn signal_game() -> GameState {
@@ -234,6 +18,7 @@ fn signal_game() -> GameState {
     city(&mut s, 1, hex(10, 1), 3);
     city(&mut s, 2, hex(1, 8), 3);
     city(&mut s, 3, hex(10, 8), 3);
+    crate::missions::fixture::begin_great_deed(&mut s, A);
     s
 }
 
@@ -275,10 +60,12 @@ fn broadcast_needs_a_rival_and_the_athens() {
     let mut s = game(&[0, 0]);
     s.player_mut(A).faction = Faction::Athens;
     city(&mut s, 0, hex(1, 1), 3);
+    crate::missions::fixture::begin_great_deed(&mut s, A);
     let errs = validate_orders(&s, A, &[act(Action::Broadcast)]);
     assert!(errs[0].message.contains("No rival"), "{}", errs[0].message);
     let mut s = signal_game();
     s.player_mut(A).faction = Faction::Switzerland;
+    crate::missions::fixture::begin_great_deed(&mut s, A);
     assert!(
         validate_orders(&s, A, &[act(Action::Broadcast)])[0]
             .message
@@ -465,7 +252,7 @@ fn the_view_shows_the_broadcast_and_the_prompt() {
     let b = v.broadcast.expect("broadcast view");
     assert!(b.blocker.is_none());
     assert_eq!(b.receivers, vec![B, PlayerId(2), PlayerId(3)]);
-    assert!(v.free_techs.is_none() && v.swarm.is_none());
+    assert!(v.free_techs.is_none());
     let (next, _) = resolve_turn(&s, &orders(0, vec![act(Action::Broadcast)]));
     assert!(view(&next, A).broadcast.is_none());
     let prompt = view(&next, B).free_techs.expect("prompt");
@@ -487,6 +274,7 @@ fn sparta_game() -> (GameState, CityId, CityId) {
         .insert(BuildingKind::Agoge);
     let plain = city(&mut s, 0, hex(8, 2), 3);
     city(&mut s, 1, hex(10, 8), 3);
+    crate::missions::fixture::begin_great_deed(&mut s, A);
     (s, agoge, plain)
 }
 
@@ -539,6 +327,7 @@ fn retiring_needs_a_veteran_of_the_retire_level_standing_in_an_agoge_city() {
     assert!(retire_blocker(&s, A, rival).unwrap().contains("not yours"));
     let mut other = s.clone();
     other.player_mut(A).faction = Faction::Celts;
+    crate::missions::fixture::begin_great_deed(&mut other, A);
     assert!(
         retire_blocker(&other, A, ok)
             .unwrap()
@@ -557,7 +346,7 @@ fn three_retirements_complete_the_goal_for_good() {
     let vets: Vec<_> = (0..4).map(|i| veteran(&mut s, at, 4 + (i % 2))).collect();
     let healthy = veteran(&mut s, at, 0);
     s.units.get_mut(&vets[0]).unwrap().hp = 40;
-    // Two retire: progress, no VP yet, the units are gone, nothing heals the survivors.
+    // Two retire: progress, the units are gone, nothing heals the survivors.
     let (s2, events) = resolve_turn(&s, &orders(0, vec![retire(vets[0]), retire(vets[1])]));
     assert!(!s2.units.contains_key(&vets[0]) && !s2.units.contains_key(&vets[1]));
     assert!(s2.units.contains_key(&vets[2]) && s2.units.contains_key(&healthy));
@@ -585,13 +374,9 @@ fn three_retirements_complete_the_goal_for_good() {
     assert_eq!((g.value, g.target, g.done), (2, 3, false));
     assert_eq!(g.label, "2 of 3 veterans retired");
     // The third completes it, permanently.
-    let (s3, events) = resolve_turn(&s2, &orders(0, vec![retire(vets[2])]));
+    let (s3, _) = resolve_turn(&s2, &orders(0, vec![retire(vets[2])]));
     assert_eq!(s3.player(A).veterans_retired, 3);
     assert!(s3.player(A).faction_goal_done);
-    assert!(events.iter().any(|e| matches!(
-        e,
-        Event::FactionGoalCompleted { player, again: false, .. } if *player == A
-    )));
     assert!(
         goals::view(&s3, A).is_none(),
         "a permanent goal has no meter once done"
@@ -686,6 +471,7 @@ fn celts_game() -> (GameState, Vec<CityId>) {
         }
     }
     city(&mut s, 1, hex(10, 1), 3);
+    crate::missions::fixture::begin_great_deed(&mut s, A);
     (s, ids)
 }
 
@@ -826,6 +612,7 @@ fn a_second_call_fills_only_cities_missing_a_camp() {
         &[act(Action::CallTheWild), act(Action::CallTheWild)],
     );
     assert_eq!(errs.iter().map(|e| e.index).collect::<Vec<_>>(), vec![1]);
+    crate::missions::fixture::begin_great_deed(&mut s, B);
     assert!(
         validate_orders(&s, B, &[act(Action::CallTheWild)])[0]
             .message
@@ -851,18 +638,13 @@ fn a_rite_camp_survives_borders_and_stays_outside_the_natural_target() {
 }
 
 #[test]
-fn the_celts_hold_two_vp_while_every_city_has_a_camp_and_lose_them_when_one_is_cleared() {
+fn the_celts_meet_the_deed_while_every_city_has_a_camp_and_not_once_one_is_cleared() {
     let (mut s, ids) = celts_game();
-    assert!(!goals::reached(&s, A));
-    let (called, events) = resolve_turn(&s, &orders(0, vec![act(Action::CallTheWild)]));
-    assert!(called.player(A).faction_goal_done, "held at the turn's end");
-    assert!(events.iter().any(|e| matches!(
-        e,
-        Event::FactionGoalCompleted { player, again: false, .. } if *player == A
-    )));
+    assert!(!goals::met(&s, A));
+    let (called, _) = resolve_turn(&s, &orders(0, vec![act(Action::CallTheWild)]));
     let g = goals::view(&called, A).expect("a live goal always has a meter");
-    assert_eq!((g.value, g.target, g.live, g.done), (2, 2, true, true));
-    // A rival's soldier clears one camp: the rival gets the Gold, the Celts lose the VP.
+    assert_eq!((g.value, g.target, g.live), (2, 2, true));
+    // A rival's soldier clears one camp: the rival gets the Gold, the Celts lack one again.
     s = called;
     let camp = s.barbarians.as_ref().unwrap().camps[0].clone();
     let gold = s.player(B).gold;
@@ -881,14 +663,9 @@ fn the_celts_hold_two_vp_while_every_city_has_a_camp_and_lose_them_when_one_is_c
         "the rival gets the normal reward"
     );
     assert!(after.player(B).gold >= gold + reward);
-    assert!(!after.player(A).faction_goal_done);
-    assert!(events.iter().any(|e| matches!(
-        e,
-        Event::FactionGoalLost { player, .. } if *player == A
-    )));
     let g = goals::view(&after, A).unwrap();
-    assert_eq!((g.value, g.target, g.done), (1, 2, false));
-    // The call waits 10 turns after the last one, so the VP stay lost until then.
+    assert_eq!((g.value, g.target), (1, 2));
+    // The call waits 10 turns after the last one, so the deed stays unmet until then.
     let called_on = after
         .player(A)
         .wild_called_turn
@@ -903,16 +680,12 @@ fn the_celts_hold_two_vp_while_every_city_has_a_camp_and_lose_them_when_one_is_c
     let mut after = after;
     while after.turn < called_on + goals::WILD_COOLDOWN_TURNS {
         after = resolve_turn(&after, &no_orders()).0;
-        assert!(!after.player(A).faction_goal_done);
+        assert!(!goals::met(&after, A));
     }
     assert!(wild_blocker(&after, A).is_none());
-    // Calling again raises one in every city and the goal is held again ("again").
-    let (again, events) = resolve_turn(&after, &orders(0, vec![act(Action::CallTheWild)]));
-    assert!(again.player(A).faction_goal_done);
-    assert!(events.iter().any(|e| matches!(
-        e,
-        Event::FactionGoalCompleted { player, again: true, .. } if *player == A
-    )));
+    // Calling again raises one in every city and the deed is met again.
+    let (again, _) = resolve_turn(&after, &orders(0, vec![act(Action::CallTheWild)]));
+    assert!(goals::met(&again, A));
     let _ = ids;
 }
 
@@ -945,11 +718,12 @@ fn a_celts_empire_with_one_city_can_hold_the_goal_and_one_without_cities_cannot(
         t.city = Some(id);
     }
     city(&mut s, 1, hex(10, 1), 3);
-    assert!(!goals::reached(&s, A));
+    crate::missions::fixture::begin_great_deed(&mut s, A);
+    assert!(!goals::met(&s, A));
     apply_actions(&mut s, A, &[act(Action::CallTheWild)], &mut Vec::new());
-    assert!(goals::reached(&s, A), "no minimum city count");
+    assert!(goals::met(&s, A), "no minimum city count");
     s.cities.remove(&id);
-    assert!(!goals::reached(&s, A), "no city, no goal");
+    assert!(!goals::met(&s, A), "no city, no goal");
 }
 
 #[test]
@@ -980,13 +754,14 @@ fn a_young_city_with_only_its_ring_still_gets_a_camp_next_to_it() {
     s.player_mut(A).faction = Faction::Celts;
     let id = city(&mut s, 0, hex(5, 5), 1);
     city(&mut s, 1, hex(10, 1), 3);
+    crate::missions::fixture::begin_great_deed(&mut s, A);
     let plan = crate::rules::barbarians::rite_plan(&s, A);
     assert_eq!(plan.len(), 1);
     assert_eq!(plan[0].0, id);
     assert_eq!(s.cities[&id].pos.distance(plan[0].1), 1);
     assert_ne!(plan[0].1, s.cities[&id].pos);
     apply_actions(&mut s, A, &[act(Action::CallTheWild)], &mut Vec::new());
-    assert!(goals::reached(&s, A));
+    assert!(goals::met(&s, A));
     // The second call adds no redundant camp to the same young city.
     apply_actions(&mut s, A, &[act(Action::CallTheWild)], &mut Vec::new());
     assert_eq!(camps(&s).len(), 1);

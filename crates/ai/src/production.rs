@@ -439,7 +439,6 @@ pub struct SettlerGates {
 
 /// Gene `aztecs_playbook` bits (see `params.rs`).
 pub(crate) const AZTEC_WALLS: i32 = 1;
-pub(crate) const AZTEC_CLOSER: i32 = 2;
 pub(crate) const AZTEC_LEAN_ARMY: i32 = 4;
 /// Field units beyond one per city an Aztec war wants under `AZTEC_LEAN_ARMY` (the shared
 /// `army_war_extra` is 1 since 2026-11-06, 5 before).
@@ -2731,7 +2730,7 @@ impl Planner<'_> {
                 && self.forge_open()
                 && self.goal_pending()
                 && !city.original_capital
-                && crate::raze::held_vp_at_city(self.view(), city) == 0
+                && self.held_points(city) == 0
                 && !data::has_building(&detail.buildings, BuildingKind::Forge)
                 && self.ctx.own_cities.len() as i32 > data::GERMANY_GOAL_CITIES
                 && self.factories_missing() == 1
@@ -2739,7 +2738,7 @@ impl Planner<'_> {
                     let short = s.target.saturating_sub(s.vp);
                     s.team == self.view().team
                         && short > 0
-                        && short <= legatum_core::goals::spec(self.faction).vp
+                        && short <= crate::goal_actions::GREAT_DEED_WEIGHT
                 })
             {
                 // Hard Germany (#1351): raze a captured non-capital 0-VP Forge-less city on its
@@ -4702,23 +4701,6 @@ impl Planner<'_> {
                                     3
                                 }
                             && opt.improvement.as_ref().is_some_and(|i| i.gain.food > 0));
-                    let russia_goal_push = if self.faction == Faction::Russia
-                        && self.goal_pending()
-                        && self
-                            .view()
-                            .actions
-                            .scorched_earth
-                            .as_ref()
-                            .is_some_and(|se| se.standing < se.required)
-                    {
-                        if self.difficulty == AiDifficulty::Hard && self.view().turn >= 60 {
-                            160
-                        } else {
-                            65
-                        }
-                    } else {
-                        0
-                    };
                     let oil_well_push = if self.difficulty == AiDifficulty::Hard
                         && (self.decisions.air_offense & 2) != 0
                         && opt.improvement.as_ref().and_then(|i| i.resource)
@@ -4741,8 +4723,7 @@ impl Planner<'_> {
                     };
                     let base = self.improvement_value(opt);
                     if base > 0 {
-                        base + russia_goal_push
-                            + oil_well_push
+                        base + oil_well_push
                             + inca_mita_imp
                             + if food_support {
                                 self.decisions.settler_chain_priority * 3
@@ -5437,7 +5418,7 @@ impl Planner<'_> {
                         && (t.army < minimum
                             || self.hall_unguarded(c)
                             || self.goal_city_unguarded(c)
-                            || ((self.wonder_guard_city(c) || self.own_original_capital(c))
+                            || ((self.held_points(c) > 0 || self.own_original_capital(c))
                                 && !self
                                     .ctx
                                     .own_units
@@ -6052,7 +6033,7 @@ impl Planner<'_> {
                             if self.hall_guard_city(c)
                                 || self.diwan_guard_city(c)
                                 || self.goal_city_guard(c)
-                                || self.wonder_guard_city(c)
+                                || self.held_points(c) > 0
                                 || self.own_original_capital(c)
                             {
                                 // A goal's city keeps its points behind walls, and so does the
@@ -6087,7 +6068,7 @@ impl Planner<'_> {
                                 && !(self.difficulty == AiDifficulty::Hard
                                     && cities < 5
                                     && self.view().turn < 80)
-                                && self.missing_great_work() > 0
+                                && crate::missions::commission(self.view()).is_some()
                                 && self
                                     .work_plan()
                                     .is_some_and(|p| p.host == c.id && p.building == building)
@@ -6155,9 +6136,8 @@ impl Planner<'_> {
             || v.players.iter().any(|p| p.alive && rival_has_air(p.id));
         let key_city = c.is_capital
             || self.own_original_capital(c)
-            || crate::missions::prized(self.view(), c) > 0
-            || self.goal_city_guard(c)
-            || self.wonder_guard_city(c);
+            || self.held_points(c) > 0
+            || self.goal_city_guard(c);
         let unwalled_air_bonus = if self.mongol_horde() && (war_in_range || rival_in_range) {
             250
         } else {
@@ -7467,7 +7447,6 @@ impl Planner<'_> {
         // until several supporting buildings have been completed.
         if self.faction == Faction::Switzerland
             && !self.goal_pending()
-            && self.work_plan_open()
             && let Some(plan) = self.work_plan()
             && plan.turns <= self.turns_remaining()
         {
@@ -8100,6 +8079,7 @@ mod bombardment_purchase_tests {
             .gold(300)
             .city(1, ME, Hex::from_offset(5, 5), 8)
             .build();
+        crate::fixture::begin_wonder(&mut view, CityId(1));
         view.turn = 70;
         view.turn_limit = None;
         view.cities[0]
@@ -8974,6 +8954,7 @@ mod india_office_tests {
             .city(1, ME, off(4, 4), 3)
             .city(2, ME, off(9, 4), 3)
             .build();
+        crate::fixture::begin_great_deed(&mut view);
         view.turn = 120;
         view.players[0].faction_goal_done = false;
         let city = &view.cities[1];
@@ -9266,6 +9247,7 @@ mod swiss_market_priority_tests {
             .faction(Faction::Switzerland)
             .city(1, ME, off(5, 5), 2)
             .build();
+        crate::fixture::begin_great_deed(&mut view);
         view.players[0].faction_goal_done = false;
         let params = DecisionParams {
             swiss_market_priority: 300,
@@ -9971,13 +9953,14 @@ mod swiss_playbook_tests {
     /// with Iron Working values a Settler at 0 instead of the goal bonus (idle Settlers).
     #[test]
     fn germanys_foundry_goal_bonus_never_bypasses_the_settler_gates() {
-        let view = ViewBuilder::new(30, 20)
+        let mut view = ViewBuilder::new(30, 20)
             .faction(Faction::Germany)
             .known_techs(&[TechId::IronWorking])
             .city(1, ME, off(6, 6), 6)
             .city(2, ME, off(14, 6), 6)
             .city(3, ME, off(6, 14), 6)
             .build();
+        crate::fixture::begin_great_deed(&mut view);
         let mut p = Planner::new(
             &view,
             Knobs::for_faction(Faction::Germany),
@@ -11809,6 +11792,7 @@ mod coastal_fish_tests {
             .faction(Faction::Germany)
             .city(1, ME, off(6, 6), 4)
             .build();
+        crate::fixture::begin_great_deed(&mut v);
         v.turn = 120;
         v.players[0].faction_goal_done = true;
         v.standings.push(legatum_core::view::TeamStanding {
@@ -11880,6 +11864,7 @@ mod coastal_fish_tests {
             .city(5, ME, off(15, 4), 4)
             .city(6, ME, off(18, 4), 2)
             .build();
+        crate::fixture::begin_great_deed(&mut v);
         for c in &mut v.cities[0..5] {
             c.detail
                 .as_mut()
@@ -12039,6 +12024,7 @@ mod coastal_fish_tests {
             .known_techs(&[legatum_core::TechId::Irrigation])
             .city(1, ME, off(6, 6), 3)
             .build();
+        crate::fixture::begin_wonder(&mut v, CityId(1));
         v.turn = 25;
         assert!(v.rule_experiments.inca_mita());
 
@@ -12157,6 +12143,7 @@ mod coastal_fish_tests {
             ])
             .city(1, ME, off(6, 6), 3)
             .build();
+        crate::fixture::begin_wonder(&mut v, CityId(1));
         v.turn = 25;
 
         let tally = Tally {

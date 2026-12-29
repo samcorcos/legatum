@@ -6,7 +6,7 @@ import { CALENDAR_NOTE, effectiveTurnLimit, showsTurnLimit, calendarLabel, decad
 import { isIndustryMode } from '../industry';
 import { effectiveResearchQueue, pendingResearchQueue, researchGoal } from '../orders';
 import { firstScienceForecast } from '../research';
-import { allResearched, eraName, eraNumeral, queueSchedule, researchProgress, treatiseNotice, treatisePause, unpaidTreatise, withOrderedTreatise } from './eraResearch';
+import { allResearched, eraName, eraNumeral, queueSchedule } from './eraResearch';
 import { BreakdownTable, Icon, Tip, YieldIcon } from './index';
 import { signed } from './bits';
 import { GameMenu } from './GameMenu';
@@ -26,7 +26,6 @@ import { connectionTip, connectionWord, retrying } from '../connectionWords';
 import { empireOfPlayer } from '../empires';
 import './eraChip.css';
 import { Fill, Roll } from './settle';
-import { PointReadyChip } from './ageCard/PointReadyChip';
 import { counted } from '../plural';
 import { isScoreGame, LAST_TURNS_WARNING, thousands } from '../score';
 
@@ -40,12 +39,11 @@ import { isScoreGame, LAST_TURNS_WARNING, thousands } from '../score';
  * An online game's connection keeps only its coloured mark from the 'online' step (a banner over the map says when the
  * seat is taken or the game is reconnecting; its tooltip says every state).
  * The steps after 'words' are for desktop windows of 700 to about 860 px (#2535): the connection mark closes up, the
- * treasury warning drops its coin and an Age card you can't pay yet leaves the bar (the sidebar shows it); then
- * "+1 VP available" keeps only its gilt "+1"; then the calendar year goes, and the turn number stays.
+ * treasury warning drops its coin; then the calendar year goes, and the turn number stays.
  * The research cell truncates only after the last step. Measured, not media queries, because what the
  * bar holds varies (0 to 6 supply chips, the treasury warning, a one- or two-line research plan).
  */
-const TOP_BAR_COMPACTION = ['counts', 'cities', 'tomb', 'warning', 'tight', 'era', 'brand', 'online', 'incomes', 'hoard', 'art', 'names', 'label', 'eraname', 'erachip', 'words', 'marks', 'point', 'year'] as const;
+const TOP_BAR_COMPACTION = ['counts', 'cities', 'tomb', 'warning', 'tight', 'era', 'brand', 'online', 'incomes', 'hoard', 'art', 'names', 'label', 'eraname', 'erachip', 'words', 'marks', 'year'] as const;
 
 const compactSteps = TOP_BAR_COMPACTION.map((key, i) => ({
   key, value: TOP_BAR_COMPACTION.slice(0, i + 1).join(' '),
@@ -118,12 +116,7 @@ export function TopBar() {
   // With nothing queued, a goal fills the queue when the turn ends: nothing to choose.
   const goal = researchGoal(orders ?? [], r);
   const complete = allResearched(r);
-  // A Treatise ordered this turn takes stored Science before research does, so every date counts it.
-  const forecastView = withOrderedTreatise(view, orders ?? [], errors ?? []);
-  const notice = treatiseNotice(forecastView);
-  // While a Treatise takes all Science, the chip shows the pause in place of the progress bar.
-  const pause = treatisePause(forecastView);
-  const forecasts = queueSchedule(forecastView.research, queue, e.science_per_turn.total, view.turn, unpaidTreatise(forecastView));
+  const forecasts = queueSchedule(r, queue, e.science_per_turn.total, view.turn);
   const mePublic = view.players.find((p) => p.id === view.me);
   const decadence = decadenceRules(view.rule_experiments).decadenceSlope > 0 ? mePublic?.decadence_percent ?? 0 : 0;
   const queued = e.gold - gold;
@@ -185,8 +178,7 @@ export function TopBar() {
             <>
               <BreakdownTable b={e.science_per_turn} title="Science per turn" />
               {decadence > 0 && mePublic && <DecadenceNote percent={decadence} lead={mePublic.lead_percent ?? 0} />}
-              <div className="bd-note"><Amount n={r.progress} unit="Science" /> {notice ? 'stored; it goes to your Treatise first.' : 'stored toward research.'}</div>
-              {notice && <div className="bd-note">{notice}</div>}
+              <div className="bd-note"><Amount n={r.progress} unit="Science" /> stored toward research.</div>
               {noScience && <div className="bd-note"><Amounts text={noScience} /></div>}
             </>
           }
@@ -210,16 +202,15 @@ export function TopBar() {
         </Tip>
         <div className="research-slot">
           <button className={`research-chip ${researching || goal || complete ? '' : 'needs'}`}
-            title={notice ?? (!researching && goal ? `Heading for ${techName(goal, isIndustryMode(view))}` : undefined)} onClick={() => set({ techOpen: true })}>
+            title={!researching && goal ? `Heading for ${techName(goal, isIndustryMode(view))}` : undefined} onClick={() => set({ techOpen: true })}>
             <span className="research-label">Research</span>
             {researching ? <span className="research-chip-plan">
-              {pause && <span className="research-chip-pause" data-testid="research-chip-pause">Treatise <small>{pause.resumes === null ? noScience ? 'No Science yet' : 'Needs Science' : `until T${pause.resumes}`}</small></span>}
-              {forecasts.slice(0, pause ? 1 : 2).map((f, i, shown) => <span key={f.tech}><span className="research-queue-number">{i + 1}</span> {techName(f.tech, isIndustryMode(view))} <small>{f.arrivalTurn === null ? noScience ? 'No Science yet' : 'Needs Science' : `T${f.arrivalTurn}`}</small>{i === shown.length - 1 && queue.length > shown.length && ` +${queue.length - shown.length}`}</span>)}
+              {forecasts.slice(0, 2).map((f, i, shown) => <span key={f.tech}><span className="research-queue-number">{i + 1}</span> {techName(f.tech, isIndustryMode(view))} <small>{f.arrivalTurn === null ? noScience ? 'No Science yet' : 'Needs Science' : `T${f.arrivalTurn}`}</small>{i === shown.length - 1 && queue.length > shown.length && ` +${queue.length - shown.length}`}</span>)}
             </span> : <b>{goal ? `Heading for ${techName(goal, isIndustryMode(view))}` : complete ? 'Every technology is known' : readOnly ? 'Idle' : 'Choose a technology'}</b>}
             {pending !== null && <span className="pending-dot" aria-label="Pending until Ready" />}
             {/* Progress toward the current technology, as the city panel shows production. */}
-            {!pause && researching === r.current && r.current && r.cost ? <span className="research-progress" aria-hidden="true">
-              <Fill subject={researching} share={Math.min(1, Math.max(0, researchProgress(forecastView) / r.cost))} />
+            {researching === r.current && r.current && r.cost ? <span className="research-progress" aria-hidden="true">
+              <Fill subject={researching} share={Math.min(1, Math.max(0, r.progress / r.cost))} />
             </span> : null}
           </button>
         </div>
@@ -232,7 +223,6 @@ export function TopBar() {
             <span className="net-word">{connectionWord(net)}</span>
           </Tip>
         )}
-        {!godView && !readOnly && <PointReadyChip view={view} orders={orders ?? []} errors={errors ?? []} />}
         <Tip content={<>{turnTip}<TrainingTip /></>} className="turn">
           <b className="turn-year" data-testid="turn-year">{calendarLabel(shownTurn)}</b>
           <span className="turn-meta">

@@ -197,11 +197,7 @@ impl Plan {
             return plan;
         }
         for p in &state.players {
-            if !p.alive
-                || viewer.is_some_and(|v| v != p.id)
-                || p.food_tribute.is_some()
-                || p.tomb_work
-            {
+            if !p.alive || viewer.is_some_and(|v| v != p.id) || p.tomb_work {
                 continue;
             }
             let mut components = None;
@@ -367,7 +363,7 @@ impl Plan {
         };
         // A public endpoint receives a promised shipment even if its private
         // production choice prevents growth. Keep the debit (and reservation)
-        // on the seller. A city spending its surplus on Tribute, a Tomb or
+        // on the seller. A city spending its surplus on a Tomb or
         // Egyptian construction can never turn imports into progress.
         let mut destinations: BTreeMap<_, _> =
             endpoints(to).into_iter().map(|l| (l, None)).collect();

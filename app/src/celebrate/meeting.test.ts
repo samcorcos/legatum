@@ -41,7 +41,7 @@ describe('first contact', () => {
     expect(whereLine({ at: { q: 0, r: 0 }, kind: 'unit', name: 'Scout', tiles: 0, direction: 'N', from: 'Athenai' })).toBe('Their Scout was seen in Athenai.');
   });
 
-  it('plays every meeting after the era-up and score check, and never folds one away', () => {
+  it('plays every meeting after the era-up, and never folds one away', () => {
     const base = { owner: 0, faction: 'Rome', partner: false, at: null, title: '', effect: '', lore: '', details: [], deltas: [] } as const;
     const card = (id: string, extra: Partial<Moment>): Moment => ({ ...base, id, eventIndex: Number(id.length), tier: 'major', ...extra }) as Moment;
     const meets = meetingsForTurn(viewWith([]), viewWith([1, 2]), 50);

@@ -800,14 +800,6 @@ fn zero_supply_reports_the_first_applicable_cause_only_when_idle_changes() {
         .resource_deals
         .push(lease.clone());
     check(s.clone(), LeasedOut);
-    let levy = objectives::Levy {
-        resources: vec![Resource::Iron],
-        until: 29,
-    };
-    let mut levied = s.clone();
-    levied.player_mut(p).levy = Some(levy.clone());
-    // The Levy suspends exports, so these two Iron would be available.
-    check(levied, Levy { free_turn: 30 });
     let mut missing = s.clone();
     missing
         .diplomacy
@@ -824,7 +816,6 @@ fn zero_supply_reports_the_first_applicable_cause_only_when_idle_changes() {
     spawn_unit(&mut s, PlayerId::BARBARIAN, UnitKind::Spearman, h(3, 2));
     check(s.clone(), LeasedOut);
     s.map.get_mut(h(2, 2)).unwrap().resource = None;
-    s.player_mut(p).levy = Some(levy);
     check(s, InactiveDeposits);
 }
 
@@ -936,7 +927,7 @@ fn trade_resource_lease_transfers_for_thirty_turns_and_idles_users_on_expiry() {
 }
 
 #[test]
-fn resource_lease_cancels_on_war_levy_and_never_mints_or_reexports() {
+fn resource_lease_cancels_on_war_and_never_mints_or_reexports() {
     let mut s = game(3, true);
     for p in &mut s.players {
         p.techs.insert(TechId::IronWorking);
@@ -982,23 +973,6 @@ fn resource_lease_cancels_on_war_levy_and_never_mints_or_reexports() {
     lost.map.tiles[idx].owner = None;
     assert_eq!(resources::supplied(&lost, PlayerId(0), Resource::Iron), 0);
     assert_eq!(resources::supplied(&lost, PlayerId(1), Resource::Iron), 0);
-
-    // If P0 is under a Levy for Iron, lease cancels at boundary and P1 gets 0.
-    let mut levied = s.clone();
-    levied.player_mut(PlayerId(0)).levy = Some(legatum_core::objectives::Levy {
-        resources: vec![Resource::Iron],
-        until: levied.turn + 20,
-    });
-    assert_eq!(resources::supplied(&levied, PlayerId(1), Resource::Iron), 0);
-    let (after_levy, _) = step(&levied, &[]);
-    assert!(
-        after_levy
-            .diplomacy
-            .as_ref()
-            .unwrap()
-            .resource_deals
-            .is_empty()
-    );
 
     // Declaring surprise War cancels the resource lease immediately.
     let (after_war, _) = step(&s, &[(0, vec![war(1)])]);

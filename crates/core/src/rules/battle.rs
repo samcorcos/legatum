@@ -1512,10 +1512,6 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
             return;
         };
         let (from, at) = (victim.owner, victim.pos);
-        let (prize, walled) = (
-            crate::objectives::prize_city(victim),
-            crate::objectives::walled_for_capture(state, victim, captor),
-        );
         let takes = !rules.rule_off(FactionRule::CeltsSack);
         let sack_gold = if takes {
             crate::economy::celts_sack_gold(victim.population)
@@ -1553,8 +1549,6 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
             camp,
             ordered: false,
             bombed: false,
-            prize,
-            walled,
         });
         if let Some(from) = captive_from {
             events.push(Event::AthensCityCaptured {
@@ -1588,10 +1582,6 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
         state.player(captor).faction,
     );
     // Record walled status before Mongols strip Walls and before clearing siege breach state.
-    let walled = state
-        .cities
-        .get(&city)
-        .is_some_and(|c| crate::objectives::walled_for_capture(state, c, captor));
     // The captor takes the city, not its aircraft: they are lost with it.
     super::air::lose_city_aircraft(state, city, events);
     // Occupation lock: the new record is the civ just taken from; none for a city its captor's
@@ -1665,7 +1655,6 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
     c.producing = None;
     c.production_queue.clear();
     c.production_queue_notified.clear();
-    c.wonder_lost = None;
     c.bought = None;
     c.is_capital = false;
     c.resistance = CAPTURE_RESISTANCE_TURNS;
@@ -1710,7 +1699,6 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
         from,
         to: captor,
         bounty: (bounty > 0).then_some(bounty),
-        walled,
     });
     if let Some(from) = captive_from {
         events.push(Event::AthensCityCaptured {

@@ -2,7 +2,7 @@ use super::*;
 use crate::fixture::{ENEMY, ME, ViewBuilder, assert_valid, off};
 use crate::{Brain, Knobs, ScriptedBrain};
 use legatum_core::view::{PlayerView, TeamStanding};
-use legatum_core::{AiDifficulty, CityId, Hex, Order, PlayerId, TeamId, UnitId, VpSource};
+use legatum_core::{AiDifficulty, CityId, Hex, Order, PlayerId, TeamId, UnitId};
 
 fn is_hall(item: ProductionItem) -> bool {
     matches!(
@@ -73,6 +73,7 @@ fn mongols(turn: u32, vp: u32, target: u32) -> PlayerView {
             .unit(20 + i as u32, ME, UnitKind::Spearman, off(c + 1, r));
     }
     let mut v = b.build();
+    crate::fixture::begin_great_deed(&mut v);
     v.turn = turn * 2;
     v.players[0].faction_goal_done = false;
     v.standings = standings(vp, target).into();
@@ -132,22 +133,14 @@ fn the_hall_waits_for_expansion_to_finish() {
 }
 
 #[test]
-fn the_hall_waits_until_its_two_vp_decide_something() {
-    // Far from the target and not late: the exposure is not worth 2 VP yet.
-    let far = mongols(70, 4, 16);
-    assert!(!planner(&far).hall_wanted());
-    // Within reach of the target (with the lead the Station earns while built): it pays.
-    let near = mongols(70, 12, 16);
-    assert!(planner(&near).hall_wanted());
-    // Late in the game the points are banked whatever the race looks like.
-    let late = mongols(100, 4, 16);
-    assert!(planner(&late).hall_wanted());
-    // Too late to build and still hold: never.
-    let mut over = mongols(147, 12, 16);
-    over.turn_limit = Some(150);
-    assert!(!planner(&over).hall_wanted());
+fn the_hall_waits_for_the_mission_that_asks_for_it() {
+    let v = mongols(70, 4, 16);
+    assert!(planner(&v).hall_wanted());
+    let mut idle = v.clone();
+    idle.missions.clear();
+    assert!(!planner(&idle).hall_wanted());
     // Only the Mongols builds it.
-    let mut other = mongols(70, 12, 16);
+    let mut other = v.clone();
     other.players[0].faction = Faction::Switzerland;
     assert!(!planner(&other).hall_wanted());
 }
@@ -234,7 +227,7 @@ fn one_hall_only_and_never_a_second_while_it_stands_in_a_rivals_hands() {
 }
 
 #[test]
-fn the_brain_starts_the_hall_in_the_chosen_city_and_not_before_it_pays() {
+fn the_brain_starts_the_hall_in_the_chosen_city() {
     let v = mongols(70, 12, 16);
     let site = planner(&v).hall_site().unwrap().id;
     let item = hall_item(&v, site);
@@ -242,16 +235,6 @@ fn the_brain_starts_the_hall_in_the_chosen_city_and_not_before_it_pays() {
     assert!(
         orders.contains(&Order::SetProduction { city: site, item })
             || orders.contains(&Order::BuyItem { city: site, item }),
-        "{orders:?}"
-    );
-    // Far from the target and not late: no Station.
-    let far = mongols(70, 4, 16);
-    let orders = brain(&far);
-    assert!(
-        !orders.iter().any(|o| matches!(
-            o,
-            Order::SetProduction { item, .. } | Order::BuyItem { item, .. } if is_hall(*item)
-        )),
         "{orders:?}"
     );
 }
@@ -289,9 +272,8 @@ fn the_goal_pass_buys_the_hall_when_the_gold_is_there() {
 fn a_hall_under_construction_stays_the_plan_when_the_race_moves_on() {
     let mut v = mongols(70, 12, 16);
     let site = planner(&v).hall_site().unwrap().id;
-    // Far from the target and not late, but the city is already building it: finish it.
+    // The city is already building it: finish it.
     let mut racing = mongols(70, 4, 16);
-    assert!(!planner(&racing).hall_wanted());
     let racing_item = hall_item(&racing, site);
     for c in &mut racing.cities {
         if c.id == site {
@@ -393,105 +375,6 @@ fn a_threatened_hall_city_is_answered_before_a_busier_one() {
         guard_to.unwrap().distance(off(4, 14)) <= 2,
         "the Station city is answered first: {guard_to:?} (without the Station {plain_to:?})"
     );
-}
-
-// ---------- rivals: capturing the Station city ----------
-
-/// A rival view: me (an Sparta) beside two equal enemy cities, the second holding a Station.
-fn rival_view() -> PlayerView {
-    let mut v = ViewBuilder::new(40, 24)
-        .faction(Faction::Sparta)
-        .city(1, ME, off(4, 6), 4)
-        .city(2, ME, off(4, 14), 4)
-        .city(3, ENEMY, off(14, 6), 4)
-        .city(4, ENEMY, off(14, 14), 4)
-        .build();
-    v.players[2].faction = Faction::Mongols;
-    v.players[0].faction_goal_done = false;
-    v
-}
-
-#[test]
-fn capturing_a_hall_city_is_worth_its_two_vp_swing() {
-    let mut v = rival_view();
-    assert_eq!(planner(&v).hall_in_city_value(&v.cities[3]), 0);
-    set_hall(&mut v, ENEMY, ENEMY, 4);
-    let p = planner(&v);
-    let swing = p.hall_in_city_value(&v.cities[3]);
-    assert!(swing > 0);
-    assert_eq!(p.capture_goal_swing(&v.cities[3]), (2, 2));
-    assert_eq!(p.hold_city_points(&v.cities[3]), 2);
-    let mut old = planner(&v);
-    old.decisions.vp_hold_break = 0;
-    assert_eq!(old.hold_city_points(&v.cities[3]), 0);
-    assert_eq!(p.capture_goal_swing(&v.cities[2]), (0, 0));
-    assert_eq!(p.hall_in_city_value(&v.cities[2]), 0, "another city");
-    assert!(p.hoard_denial_value(&v.cities[3]) >= swing);
-    // A team-mate's Station is not ours to take.
-    let mut mate = v.clone();
-    mate.courier_halls[0].holder = PlayerId(1);
-    assert_eq!(planner(&mate).hall_in_city_value(&mate.cities[3]), 0);
-    // A Celts razes the city and the Station with it: it only denies.
-    let mut celts = v.clone();
-    celts.players[0].faction = Faction::Celts;
-    assert_eq!(planner(&celts).capture_goal_swing(&celts.cities[3]), (0, 2));
-    assert!(planner(&celts).hall_in_city_value(&celts.cities[3]) < swing);
-    assert!(planner(&celts).hall_in_city_value(&celts.cities[3]) > 0);
-    // Retaking our own Station is worth more than taking a stranger's.
-    let mut retake = v.clone();
-    retake.players[0].faction = Faction::Mongols;
-    retake.courier_halls[0].of = ME;
-    assert!(planner(&retake).hall_in_city_value(&retake.cities[3]) > swing);
-}
-
-#[test]
-fn the_hard_conquest_nomination_prefers_the_hall_city() {
-    let mut v = rival_view();
-    // City 3 is a hair easier, so without a Station it is the objective.
-    v.cities[2].strength = 10;
-    v.cities[3].strength = 14;
-    assert_eq!(hard(&v).conquest_city().map(|c| c.id), Some(CityId(3)));
-    set_hall(&mut v, ENEMY, ENEMY, 4);
-    assert_eq!(hard(&v).conquest_city().map(|c| c.id), Some(CityId(4)));
-}
-
-#[test]
-fn a_captor_that_holds_the_hall_is_a_war_target_for_its_points() {
-    let mut v = rival_view();
-    // The Station is the Mongols PlayerId(3)'s, held by the enemy captor ENEMY.
-    v.players[3].faction = Faction::Mongols;
-    v.players[2].faction = Faction::Switzerland;
-    set_hall(&mut v, PlayerId(3), ENEMY, 4);
-    let enemy_team = v.team_of(ENEMY);
-    assert_eq!(planner(&v).held_goal_denial(enemy_team), 0);
-    v.players[2].vp_sources = vec![(VpSource::FactionGoal { of: PlayerId(3) }, 2)];
-    let denial = planner(&v).held_goal_denial(enemy_team);
-    assert!(denial > 0);
-    // The Mongols whose Station it was prices the war that retakes it higher.
-    let mut owner = v.clone();
-    owner.players[0].faction = Faction::Mongols;
-    owner.players[3].faction = Faction::Switzerland;
-    owner.players[0].faction = Faction::Mongols;
-    owner.courier_halls[0].of = ME;
-    owner.players[2].vp_sources = vec![(VpSource::FactionGoal { of: ME }, 2)];
-    owner.players[0].faction = Faction::Mongols;
-    assert!(planner(&owner).held_goal_denial(enemy_team) > 0);
-}
-
-#[test]
-fn the_mongols_retakes_its_hall_city_rather_than_rebuilding() {
-    let mut v = rival_view();
-    v.players[0].faction = Faction::Mongols;
-    v.players[2].faction = Faction::Sparta;
-    v.cities[2].strength = 10;
-    v.cities[3].strength = 14;
-    v.turn = 70;
-    v.standings = standings(12, 16).into();
-    assert_eq!(hard(&v).conquest_city().map(|c| c.id), Some(CityId(3)));
-    set_hall(&mut v, ME, ENEMY, 4);
-    let p = hard(&v);
-    assert_eq!(p.conquest_city().map(|c| c.id), Some(CityId(4)));
-    assert!(!p.hall_wanted());
 }
 
 // ---------- rivals: staging against the holder's open land ----------
@@ -670,10 +553,6 @@ fn a_game_with_no_limit_has_no_last_turn_to_miss() {
     }
     v.turn_limit = None;
     assert!(planner(&v).hall_wanted());
-    // A real turn limit still ends the game: 50 turns do not fit 40 turns from the end.
-    let mut limited = v.clone();
-    limited.turn_limit = Some(840);
-    assert!(!planner(&limited).hall_wanted());
 }
 
 #[test]

@@ -219,18 +219,6 @@ it('draws the ring on an Improve button\'s edge, so it stays off the heading abo
   expect(ring.classList.contains('advisor-ring--inset')).toBe(true);
 });
 
-it('draws the ring on an Age card\'s Pay button, not around it, so it stays off the line above (issue 2147)', () => {
-  render(<div data-advisor="age-card" data-era="2"><p>Lose a city and pay again.</p><button className="agc-pay" data-advisor="age-card-pay">Pay 320 Gold</button></div>);
-  const button = screen.getByText('Pay 320 Gold');
-  vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 300, 240, 34));
-  vi.spyOn(document, 'elementFromPoint').mockReturnValue(button);
-  render(<AdvisorRing target={{ kind: 'control', name: 'ageCardPay', value: '2' }} still />);
-  const ring = screen.getByTestId('advisor-ring');
-  expect([ring.style.top, ring.style.height]).toEqual(['300px', '34px']);
-  expect(ring.classList.contains('advisor-ring--inset')).toBe(true);
-  expect(ring.classList.contains('advisor-ring--on-fill')).toBe(true);
-});
-
 it('points at the "Also" list when the build it recommends is folded inside it', () => {
   document.body.innerHTML = '<div class="city-panel"><details class="unit-line"><summary>Also: Spearman</summary><div class="production-choice" data-item="u:Spearman"><button class="prod">Build</button></div></details></div>';
   expect(control('build', 'u:Spearman')?.tagName).toBe('SUMMARY');
@@ -664,12 +652,11 @@ it("on the desktop frame the ring lands on the strip's faces, and a control insi
   faces.setAttribute('data-advisor-target', 'race');
   const control = (name: string, value?: string) => ({ kind: 'control', name, value } as Parameters<typeof targetElement>[0]);
   const says = (name: string, instruction: string, value?: string) => stepInstruction({ instruction, target: control(name, value) }, targetElement(control(name, value)));
-  for (const name of ['race', 'diplomacy', 'coalition', 'rivalRow', 'ageCard']) expect(targetElement(control(name, '1'))).toBe(faces);
+  for (const name of ['race', 'diplomacy', 'coalition', 'rivalRow']) expect(targetElement(control(name, '1'))).toBe(faces);
   // The race itself is the faces: the line stays as it is.
-  expect(says('race', 'Click the Victory race to track your Breach card.')).toBe('Click the Victory race to track your Breach card.');
+  expect(says('race', 'Click the Victory race to see who leads.')).toBe('Click the Victory race to see who leads.');
   // What lives inside the race is reached through them.
   expect(says('rivalRow', 'Click Rome in the leader ribbon to open Diplomacy.', '1')).toBe('Click the faces at the top right. Click Rome in the leader ribbon to open Diplomacy.');
-  expect(says('ageCardPay', 'Click Pay on the Classical card in the Victory race.', '1')).toBe('Click the faces at the top right. Click Pay on the Classical card in the Victory race.');
   expect(says('coalition', 'Open the Victory race, then tap Join the coalition.')).toBe('Tap the faces at the top right. Open the Victory race, then tap Join the coalition.');
   faces.remove();
 });
@@ -1117,14 +1104,14 @@ it('stays at the free edge when the centre would dodge a city into a panel (#389
   setMapProjector(({ q }) => cities[q]?.point ?? null);
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     if (this.matches('.leader-ribbon')) return new DOMRect(407, 76, 297, 86);
-    if (this.matches('.age-cards')) return new DOMRect(455, 414, 249, 178);
+    if (this.matches('.ms-side')) return new DOMRect(455, 414, 249, 178);
     if (this.matches('.minimap')) return new DOMRect(16, 76, 100, 50);
     if (this.matches('.advisor-card')) return new DOMRect((parseFloat(this.style.left) || 360) - 140, parseFloat(this.style.top) || 76, 280, 151);
     return new DOMRect();
   });
   try {
     useGame.setState({ views: [{ ...view, cities }] });
-    render(<div className="game"><div className="leader-ribbon" /><div className="age-cards" /><div className="minimap" /><Advisor /></div>);
+    render(<div className="game"><div className="leader-ribbon" /><div className="ms-side" /><div className="minimap" /><Advisor /></div>);
     const card = screen.getByTestId('advisor');
     for (let i = 0; i < 5; i++) {
       expect(card.getBoundingClientRect()).toMatchObject({ left: 16, top: 174 });

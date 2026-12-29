@@ -45,6 +45,8 @@ describe.skipIf(!available)('Bicycle victory routes through the WASM app boundar
     const cost = BUILDING_STATS[building].cost;
     saved.cities[ids[0]].production_stored = cost - 1;
     for (const tile of saved.map.tiles) if (tile.owner === 1) tile.owner = 0;
+    // Germany's Industrial mission asks this city for a world wonder.
+    saved.players[0].missions = { 15: { city: ids[0], city_name: saved.cities[ids[0]].name, started: saved.turn, base_population: 8, active: true, counts: [0, 0] } };
     client.load(JSON.stringify(saved).replace(/"u64:(\d+)"/g, '$1'));
     const view = client.view(0), city = view.cities.find((c) => c.id === ids[0])!;
     const unlock = view.research.unlocks.find((u) => u.item.kind === 'Building' && u.item.building === building)!;
@@ -76,7 +78,6 @@ describe.skipIf(!available)('Bicycle victory routes through the WASM app boundar
       client.load(client.save());
       const after = client.view(0);
       expect(after.great_works![0].completed).toBe(building as BuildingKind);
-      expect(after.players[0].vp_sources).toContainEqual([{ kind: 'GreatWork', of: 0 }, 1]);
       expect(client.validate(0, [{ type: 'SetProduction', city: ids[1] as CityId, item }])).toHaveLength(1);
     } finally {
       act(() => root.unmount()); container.remove(); vi.unstubAllGlobals();

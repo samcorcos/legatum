@@ -10,7 +10,7 @@ import { openGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { siegeFixture } from '../src/test/siegeFixture';
 import { setMapSeed } from './mapSeed';
-import { stageOldScoring } from './vpStage';
+import { stageGreatDeed } from './vpStage';
 import type { GameWindow } from './tour/helpers';
 
 const SIZES = [{ width: 390, height: 664 }, { width: 320, height: 568 }] as const;
@@ -54,8 +54,8 @@ async function startTurnOne(page: Page) {
   await expect(page.locator('.m-shell')).toHaveAttribute('data-bottom', 'command');
 }
 
-/** The Swiss start under the old scoring, where the Reserve is the faction goal from turn 1 (a missions game shows it once a mission asks for it). */
-const stageReserve = (page: Page) => stageOldScoring(page, { value: 60, target: 5000, label: '60 of 5,000 Gold', live: true, done: false });
+/** The Swiss start with the Reserve under way, as a mission that asks for it shows it. */
+const stageReserve = (page: Page) => stageGreatDeed(page, { value: 60, target: 5000, label: '60 of 5,000 Gold', live: true, done: false });
 
 const selectCapital = (page: Page) => page.evaluate(() => {
   const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;

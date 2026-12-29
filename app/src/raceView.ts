@@ -4,11 +4,10 @@
 import { MISSION_ICON } from './missions/model';
 import { relationWith, warDeclaration } from './diplomacy';
 import { declaredWarTeams, UNKNOWN_EMPIRE } from './empires';
-import { RULES } from './data';
 import { pluralName, upperFirst } from './plural';
 import { withThe } from './resources';
-import type { Faction, Order, OrderError, PlayerView } from './types';
-import { type Progress, type VpEmpire, type VpModel, type VpRow } from './vpModel';
+import type { Order, OrderError, PlayerView } from './types';
+import { type VpEmpire, type VpModel, type VpRow } from './vpModel';
 
 /** What a race row says about the relation with its empire: a pin on the roundel, the words in its tooltip and name. */
 export interface RowRelation { kind: 'war' | 'peace' | 'alliance'; declared?: boolean; isNew?: boolean; text: string; title: string }
@@ -65,59 +64,22 @@ export function holdHeadline(row: VpRow): string {
 /** One way an empire scores, in words: its icon, what it is, what it holds or has done, its VP, and your own progress. */
 export interface LedgerLine {
   key: string;
-  kind: 'goal' | 'work' | 'capital' | 'age' | 'mission';
+  kind: 'capital' | 'mission';
   icon: string;
   label: string;
   value: string;
   vp: number;
-  /** Your own faction goal under way: the meter only you can see. */
-  progress?: Progress;
 }
 
-/**
- * Each way an empire scores, as lines: its faction goals (scored, then its own if not yet), world wonders held or under
- * way, rival capitals and Ages. An unmet empire has none: only its VP is public.
- */
-/** How a held goal is lost: the Reserve below its Gold (core `goals::spec`), the rest when their city or work is taken. */
-function lostHow(faction: Faction | undefined): string {
-  if (faction === 'Switzerland') return `lost below ${RULES.factionGoals.Switzerland.target.toLocaleString('en-US')} Gold`;
-  return 'can be lost';
-}
-
-/** Who holds a goal, after "held by": "you", "Rome", "the Mongols". */
-function holderWords(e: VpEmpire | undefined): string {
-  if (!e) return 'another empire';
-  if (e.isMe) return 'you';
-  return e.unmet ? UNKNOWN_EMPIRE : withThe(e.name);
-}
-
+/** Each way an empire scores, as lines: its missions and the rival capitals it holds. An unmet empire has none: only its VP is public. */
 export function ledgerLines(model: VpModel, e: VpEmpire): LedgerLine[] {
   if (e.unmet) return [];
   const lines: LedgerLine[] = [];
-  const goals = e.held.filter((s) => s.kind === 'goal');
-  const g = e.goal;
-  const ownScored = goals.some((s) => s.id === g.id);
-  for (const s of goals) lines.push({ key: s.id, kind: 'goal', icon: s.icon, label: s.only && s.only !== e.id ? 'Held goal' : 'Faction goal', value: `${s.name}${s.live || s.held ? ` · held, ${lostHow(s.faction)}` : ' · done'}`, vp: s.vp });
   const missions = model.missions.filter((s) => s.owners.includes(e.id));
   for (const s of missions) lines.push({ key: s.id, kind: 'mission', icon: s.icon, label: s.name, value: [s.facts[0]?.label, s.terms].filter(Boolean).join(' · '), vp: s.vp });
-  if (model.missionsOn && !missions.length) lines.push({ key: 'missions', kind: 'mission', icon: MISSION_ICON, label: 'Missions', value: 'None scored yet', vp: 0 });
-  if (!ownScored && !model.missionsOn) {
-    const done = g.owners.length > 0;
-    const progress = e.isMe && !done ? g.progress : undefined;
-    // Your progress line already says it isn't done.
-    const status = done ? ` · held by ${holderWords(model.empires.find((x) => x.id === g.owners[0]))}` : progress ? '' : ' · not yet';
-    lines.push({ key: g.id, kind: 'goal', icon: g.icon, label: 'Faction goal', value: `${g.name}${status}`, vp: 0, ...(progress ? { progress } : {}) });
-  }
-  for (const s of model.works) {
-    const f = s.facts.find((x) => x.id === e.id);
-    if (s.owners.includes(e.id)) lines.push({ key: s.id, kind: 'work', icon: s.icon, label: 'World wonder', value: f?.label ?? s.name, vp: s.vp });
-    else if (f?.label) lines.push({ key: s.id, kind: 'work', icon: s.icon, label: 'World wonder', value: `Building ${f.label}`, vp: 0 });
-  }
-  if (!model.missionsOn && !model.works.some((s) => s.owners.includes(e.id) || s.facts.some((f) => f.id === e.id && f.label))) lines.push({ key: 'work', kind: 'work', icon: 'vp', label: 'World wonder', value: 'None', vp: 0 });
+  if (!missions.length) lines.push({ key: 'missions', kind: 'mission', icon: MISSION_ICON, label: 'Missions', value: 'None scored yet', vp: 0 });
   const caps = model.capitals.find((c) => c.owner === e.id)?.names ?? [];
   lines.push({ key: 'caps', kind: 'capital', icon: 'city', label: 'Rival capitals', value: caps.length ? caps.join(', ') : 'None held', vp: caps.length });
-  const ages = model.eras.filter((s) => s.era!.scored.includes(e.id));
-  if (model.eras.length) lines.push({ key: 'ages', kind: 'age', icon: 'milestone-six-techs', label: 'Ages', value: ages.length ? ages.map((s) => s.era!.eraName).join(', ') : 'None scored yet', vp: ages.reduce((n, s) => n + s.vp, 0) });
   return lines;
 }
 

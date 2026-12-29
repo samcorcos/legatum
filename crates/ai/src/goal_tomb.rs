@@ -1,13 +1,13 @@
 //! Egypt's goal, the royal tomb (`legatum_core::goals::GoalRule::Tomb`), in the AI: when Egypt
 //! starts the work, when it pauses and resumes it, and which city it guards first.
 //!
-//! The work is an on/off action with a public count, like the reserved Sakoku vow
-//! (`goal_sakoku.rs`). While it is on, no Egyptian city builds or grows for up to
+//! The work is an on/off action with a public count, kept across
+//! pauses. While it is on, no Egyptian city builds or grows for up to
 //! `goals::TOMB_TURNS` turn ends (Gold and Science go on, and so do Gold purchases); then the
-//! tomb stands in the capital (else the largest city), worth 2 VP to whoever holds that city.
+//! tomb stands in the capital (else the largest city), worth its mission to whoever holds that city.
 //! So the work is the moment Egypt is weakest and rivals can see it. Decisions, all from the
 //! fogged view:
-//! - **start** when the 2 VP decide something (the rite test of `goal_actions::rite_pays`, with
+//! - **start** when the mission decides something (the rite test of `goal_actions::rite_pays`, with
 //!   the lead the team earns while the work runs, as the Courier Hall's build), the work can
 //!   finish with time to hold its points, no enemy army stands near a city, and the would-be
 //!   tomb city (`TombView::site`) is garrisoned. A count already started is finished whenever it
@@ -25,15 +25,15 @@
 //! one thing that cannot wait 15 turns is the garrison, which the start test requires and the
 //! production planner builds first in the site city (`goal_city_unguarded`).
 
-use crate::goal_actions::{hold_turns, is_late, last_turn, standing};
+use crate::goal_actions::{GREAT_DEED_WEIGHT, hold_turns, is_late, last_turn, standing};
 use legatum_core::orders::Action;
 use legatum_core::rules::actions::TombView;
-use legatum_core::{CityId, PlayerView, UnitKind, goals};
+use legatum_core::{CityId, PlayerView, UnitKind};
 
-/// Share of the game after which the tomb's 2 VP are banked on Easy/Normal (the Courier
+/// Share of the game after which the tomb is banked on Easy/Normal (the Courier
 /// Hall's window: both cost a stretch of the empire's output for a held city).
 pub(crate) const TOMB_LATE_PERCENT: u32 = 60;
-/// Share of the game after which Hard Egypt banks the tomb's 2 VP even before the closer
+/// Share of the game after which Hard Egypt banks the tomb even before the closer
 /// window (in turn-limited games, or in open-ended games once Egypt is in genuine VP
 /// contention).
 pub(crate) const TOMB_HARD_LATE_PERCENT: u32 = 75;
@@ -113,9 +113,9 @@ pub(crate) fn tomb_garrison(view: &PlayerView, site: CityId) -> (usize, bool) {
     (guards.count(), on_tile)
 }
 
-/// The 2 VP take the team to its target when the tomb stands (with the lead it earns meanwhile).
+/// The tomb takes the team to its target when the tomb stands (with the lead it earns meanwhile).
 fn tomb_decides_the_game(view: &PlayerView) -> bool {
-    let points = goals::spec_for(goals::GoalRule::Tomb).vp;
+    let points = GREAT_DEED_WEIGHT;
     standing(view).is_some_and(|(vp, target)| vp < target && vp + points + TOMB_LEAD_VP >= target)
 }
 
@@ -123,7 +123,7 @@ fn tomb_decides_the_game(view: &PlayerView) -> bool {
 /// empire-wide production does not invite an imminent invasion from just outside 5 hexes.
 const NON_DECISIVE_CLEAR_HEXES: i32 = 8;
 
-/// The tomb's 2 VP are worth 15 turns of the empire's output now: they take the team to its
+/// The tomb is worth 15 turns of the empire's output now: they take the team to its
 /// target with time to hold it, or the game is late enough to bank them (on Hard: 75% and, in
 /// open-ended games, VP contention so we do not freeze a trailing empire to paint a 2-VP
 /// target on our capital); and the work can still finish before the game ends. A count
@@ -145,7 +145,7 @@ pub(crate) fn tomb_wanted(view: &PlayerView, hard: bool) -> bool {
     if t.turns > 0 {
         return true;
     }
-    let points = goals::spec_for(goals::GoalRule::Tomb).vp;
+    let points = GREAT_DEED_WEIGHT;
     let late = if hard {
         is_late(view, TOMB_HARD_LATE_PERCENT) && (view.turn_limit.is_some() || vp * 2 >= target)
     } else {
@@ -158,7 +158,7 @@ pub(crate) fn tomb_wanted(view: &PlayerView, hard: bool) -> bool {
 }
 
 /// The work may start now: wanted, no enemy army on the approaches, and the tomb city held by
-/// its garrison (one unit is enough when the 2 VP decide the game, or very late). On Hard,
+/// its garrison (one unit is enough when the tomb decides the game, or very late). On Hard,
 /// when the tomb does not immediately decide the game, require wider clear approaches, Walls
 /// on the tomb city, and at least 3 own cities so freezing empire-wide production does not
 /// hand rivals a free 2-VP capital.
@@ -240,16 +240,6 @@ pub(crate) fn tomb_guard_site(view: &PlayerView, hard: bool) -> Option<CityId> {
     (t.working || tomb_wanted(view, hard))
         .then_some(t.site)
         .flatten()
-}
-
-/// Public: the city a rival Egypt's tomb would stand in if its work finished now (its capital,
-/// else its largest known city), while the work is on.
-pub(crate) fn rival_tomb_site(view: &PlayerView, of: legatum_core::PlayerId) -> Option<CityId> {
-    let own = || view.cities.iter().filter(|c| c.owner == of);
-    own()
-        .find(|c| c.is_capital)
-        .or_else(|| own().max_by_key(|c| (c.population, std::cmp::Reverse(c.id))))
-        .map(|c| c.id)
 }
 
 #[cfg(test)]

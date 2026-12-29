@@ -351,16 +351,6 @@ fn remove_capitals(server: &Running, seats: &[PlayerId]) {
 }
 
 #[test]
-fn the_status_says_a_running_game_has_missions_only_when_it_does() {
-    let root = Disk::new();
-    let server = Running::start(&root);
-    assert!(server.create(&setup()).get("missions").is_none());
-    let mut on = setup();
-    on.rule_experiments.missions = true;
-    assert_eq!(server.create(&on)["missions"], true);
-}
-
-#[test]
 fn two_seats_resolve_native_turn_with_private_views_and_restartable_autosave() {
     let root = Disk::new();
     let server = Running::start(&root);
@@ -368,8 +358,6 @@ fn two_seats_resolve_native_turn_with_private_views_and_restartable_autosave() {
     assert_eq!(status["mode"], "server");
     assert_eq!(status["is_local"], true);
     assert_eq!(status["has_game"], false);
-    // Only a running game with Mission trees says so; an older guest ignores it.
-    assert!(status.get("missions").is_none());
     assert_eq!(status["seats"], json!([]));
     let status = server.create(&setup());
     assert_eq!(status["turn"], 1);
@@ -903,7 +891,6 @@ fn raze_aircraft_preserves_fog_when_free_tech_reveal_makes_raze_uncertain() {
                     auto_queued: None,
                     production_banked: Vec::new(),
                     production_queue_notified: Default::default(),
-                    wonder_lost: None,
                     last_purchase_turn: None,
                     buildings: Default::default(),
                     walls_level: 0,
@@ -973,8 +960,9 @@ fn raze_aircraft_preserves_fog_when_free_tech_reveal_makes_raze_uncertain() {
         });
         legatum_core::resources::update_supply(&mut s, &mut Vec::new());
         legatum_core::visibility::update_explored(&mut s);
-        legatum_core::scoring::update(&mut s, &mut Vec::new());
+        legatum_core::scoring::refresh(&mut s);
 
+        legatum_core::missions::fixture::begin_great_deed(&mut s, p1);
         for turn_idx in 0..4 {
             let mut orders: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
             if turn_idx == 0 {
@@ -1481,7 +1469,6 @@ fn raze_aircraft_preserves_fog_under_egypt_royal_tomb_r14() {
                         auto_queued: None,
                         production_banked: Vec::new(),
                         production_queue_notified: Default::default(),
-                        wonder_lost: None,
                         last_purchase_turn: None,
                         buildings: Default::default(),
                         walls_level: 0,
@@ -1551,8 +1538,11 @@ fn raze_aircraft_preserves_fog_under_egypt_royal_tomb_r14() {
             });
             legatum_core::resources::update_supply(&mut s, &mut Vec::new());
             legatum_core::visibility::update_explored(&mut s);
-            legatum_core::scoring::update(&mut s, &mut Vec::new());
+            legatum_core::scoring::refresh(&mut s);
 
+            for p in [p_egypt, p_other] {
+                legatum_core::missions::fixture::begin_great_deed(&mut s, p);
+            }
             for turn_idx in 0..4 {
                 let mut orders: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
                 if turn_idx == 0 {
@@ -2049,7 +2039,6 @@ fn raze_confirmation_uses_planning_visibility_for_road_corridor_blockers_r16() {
                     auto_queued: None,
                     production_banked: Vec::new(),
                     production_queue_notified: Default::default(),
-                    wonder_lost: None,
                     last_purchase_turn: None,
                     buildings: Default::default(),
                     walls_level: 0,
@@ -3577,7 +3566,6 @@ fn raze_confirmation_resumed_import_fog_control_r18() {
                     auto_queued: None,
                     production_banked: Vec::new(),
                     production_queue_notified: Default::default(),
-                    wonder_lost: None,
                     last_purchase_turn: None,
                     buildings: Default::default(),
                     walls_level: 0,

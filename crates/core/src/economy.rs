@@ -2116,24 +2116,14 @@ pub fn tech_known_by(state: &GameState, p: crate::types::PlayerId, tech: TechId)
 /// empire that knows it, up to `TECH_DIFFUSION_MAX`).
 pub fn tech_cost(state: &GameState, p: crate::types::PlayerId, tech: TechId) -> Breakdown {
     let base = data::tech_stats(state.setup.rule_experiments, tech).cost;
-    // A closed country (Sakoku) learns nothing from abroad: no diffusion discount.
-    let closed = crate::goals::is_closed(state, p);
-    let others = if closed {
-        0
-    } else {
-        tech_known_by(state, p, tech)
-    };
+    let others = tech_known_by(state, p, tech);
     let pct = (others * TECH_DIFFUSION_PER_EMPIRE).min(TECH_DIFFUSION_MAX);
     // Round the discounted cost, not the discount.
     let discounted = base * (100 - pct) / 100;
     let mut b = Breakdown::default();
     b.add("Listed cost", base);
     b.add(
-        if closed {
-            "Tech diffusion (the country is closed)".to_string()
-        } else {
-            format!("Tech diffusion ({others} empires know it)")
-        },
+        format!("Tech diffusion ({others} empires know it)"),
         discounted - base,
     );
     // Education: scholars read abroad. A technology another empire knows costs a further 5% of
@@ -2166,18 +2156,16 @@ pub fn tech_cost(state: &GameState, p: crate::types::PlayerId, tech: TechId) -> 
 }
 
 /// Total science cost of `tech` for `p` without allocating `Breakdown::parts`, given precomputed
-/// `others = tech_known_by(state, p, tech)` (ignored when closed) and `extra_cities`.
+/// `others = tech_known_by(state, p, tech)` and `extra_cities`.
 pub(crate) fn tech_cost_total(
     state: &GameState,
     p: crate::types::PlayerId,
     tech: TechId,
-    closed: bool,
-    others_known: i32,
+    others: i32,
     has_education: bool,
     extra_cities: i32,
 ) -> i32 {
     let base = data::tech_stats(state.setup.rule_experiments, tech).cost;
-    let others = if closed { 0 } else { others_known };
     let pct = (others * TECH_DIFFUSION_PER_EMPIRE).min(TECH_DIFFUSION_MAX);
     let mut total = base * (100 - pct) / 100;
     if others > 0 && has_education {
@@ -3124,43 +3112,11 @@ pub fn great_work_done(state: &GameState, owner: PlayerId) -> bool {
     state.player(owner).great_work_completed.is_some()
 }
 
-/// Why `owner` can never build this world wonder: another empire completed it, or `owner`
-/// already completed its one. `None` while it is still open to `owner` (it may be blocked for now).
-/// The builder is named only once `owner`'s team has met it (first-contact rule).
-pub fn great_work_closed<R: Reason>(
-    state: &GameState,
-    owner: PlayerId,
-    building: BuildingKind,
-) -> Option<R> {
-    // A missions game has no race for wonders: each empire may raise its own.
-    if !crate::missions::enabled(state)
-        && let Some(winner) = state
-            .players
-            .iter()
-            .find(|p| p.great_work_completed == Some(building))
-    {
-        return Some(R::word(|| {
-            let met = state
-                .diplomacy
-                .as_ref()
-                .is_none_or(|d| d.met(state.team_of(owner), winner.team));
-            format!(
-                "{} was completed by {}; only one can stand in the world",
-                data::building_name(building),
-                if met {
-                    data::faction_name(winner.faction)
-                } else {
-                    "an unknown empire"
-                }
-            )
-        }));
-    }
-    if great_work_done(state, owner) {
-        return Some(R::word(|| {
-            "This empire has already completed its world wonder".into()
-        }));
-    }
-    None
+/// Why `owner` can never build another world wonder: it already completed its one. `None` while one
+/// is still open to it (it may be blocked for now).
+pub fn great_work_closed<R: Reason>(state: &GameState, owner: PlayerId) -> Option<R> {
+    great_work_done(state, owner)
+        .then(|| R::word(|| "This empire has already completed its world wonder".into()))
 }
 
 /// City requirements independent of research, also used by unlock forecasts.
@@ -3286,7 +3242,7 @@ impl ProductionCheckEnv for CoreProductionEnv<'_> {
         fertilizer_food(self.state, self.city) != 0
     }
     fn great_work_blocker<R: Reason>(&self, building: BuildingKind) -> Option<R> {
-        if let Some(closed) = great_work_closed::<R>(self.state, self.city.owner, building) {
+        if let Some(closed) = great_work_closed::<R>(self.state, self.city.owner) {
             return Some(closed);
         }
         if let Some(reason) = match self.mission {

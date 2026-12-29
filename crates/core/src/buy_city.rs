@@ -163,28 +163,9 @@ pub fn guards(state: &GameState, c: &City) -> i32 {
         .count() as i32
 }
 
-/// Whether the city holds a goal's held VP: a landmark (a Great Work or goal building) on its
-/// land, or the city of a held goal (Imperial Diwan, Yam Relay Station, Colonia Victrix, royal
-/// tomb), or that of a mission that scores while its city is held. The Walls of Constantinople stand in an original capital, which is never for sale.
+/// Whether a mission scores while this city is held (`missions::scores_for_holding`).
 pub fn holds_goal_vp(state: &GameState, c: &City) -> bool {
-    // In a missions game a goal's or a wonder's city holds no VP by itself: only missions do.
-    if state.setup.rule_experiments.missions {
-        return crate::missions::scores_for_holding(state, c.id);
-    }
-    if state.map.tiles.iter().any(|t| {
-        t.landmark
-            .is_some_and(|l| l.city == c.id || t.city == Some(c.id))
-    }) {
-        return true;
-    }
-    state.players.iter().any(|p| {
-        !crate::goals::switched_off(state, p.id)
-            && (crate::goals::hall_city(state, p.id).is_some_and(|h| h.id == c.id)
-                || crate::goals::colonia_city(state, p.id).is_some_and(|h| h.id == c.id)
-                || crate::goals::tomb_city(state, p.id).is_some_and(|h| h.id == c.id)
-                || (p.diwan_city == Some(c.id)
-                    && data::has_building(&c.buildings, BuildingKind::ImperialDiwan)))
-    })
+    crate::missions::scores_for_holding(state, c.id)
 }
 
 /// The price of `c` for `buyer` now, line by line (parts sum to the total).
@@ -666,7 +647,6 @@ pub fn transfer_city(state: &mut GameState, city: CityId, to: PlayerId, events: 
     c.build_automation = None;
     c.last_auto_pick = None;
     c.auto_queued = None;
-    c.wonder_lost = None;
     c.production_queue_notified.clear();
     for t in &mut state.map.tiles {
         if t.city == Some(city) {

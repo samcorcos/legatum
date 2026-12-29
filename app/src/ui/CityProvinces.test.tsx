@@ -577,7 +577,7 @@ describe('Provinces & Conquest Disposition UI', () => {
     expect(genuineClear).toEqual([{ type: 'SetProductionQueue', city: member.id, queue: [] }]);
     expect(provinceWillScheduleBuild(view, member, genuineClear)).toBe(false);
 
-    // 3. Returning a saved manual member with idle_production_waste > 0 suppresses the contradictory waste warning.
+    // 2. Returning a saved manual member with idle_production_waste > 0 suppresses the contradictory waste warning.
     member.detail!.province_manual_override = true;
     const returnOrders: Order[] = [{ type: 'SetCityProvinceOverride', city: member.id, manual: false }];
     expect(provinceWillScheduleBuild(view, member, returnOrders)).toBe(true);
@@ -670,30 +670,9 @@ describe('Provinces & Conquest Disposition UI', () => {
     expect(useGame.getState().orders[0]).toEqual([{ type: 'SetCityAutomation', city: seat.id, focus: 'Economy' }]);
   });
 
-  it('preserves explicit Resume after a lost wonder race, clears Economy automation on Return to province, and keeps phone tray/page from asking managed cities for a build', async () => {
+  it('clears Economy automation on Return to province, and keeps phone tray/page from asking managed cities for a build', async () => {
     const { view, city } = await setupView();
-    const walls = { kind: 'Building' as const, building: 'Walls' as const };
-    // 1. Resume after a lost wonder race: resubmitting the waiting queue emits an explicit SetProductionQueue.
-    expect(setProductionQueue([], city.id, [walls], [walls])).toEqual([
-      { type: 'SetProductionQueue', city: city.id, queue: [walls] },
-    ]);
-    const wonderLostCity: CityView = {
-      ...city,
-      detail: {
-        ...city.detail!,
-        producing: null,
-        production_queue: [walls],
-        wonder_lost: { turn: 10, winner: 1, building: 'GrandCanal', production: 30, gold: 15 },
-      },
-    };
-    view.cities = [wonderLostCity];
-    act(() => root.render(<CityPanel city={wonderLostCity} view={view} />));
-    const resumeBtn = container.querySelector<HTMLButtonElement>('[data-testid="wonder-lost-queue"] button')!;
-    expect(resumeBtn.textContent).toContain('Resume');
-    act(() => { resumeBtn.click(); });
-    expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: wonderLostCity.id, queue: [walls] }]);
-
-    // 2. Returning a manually overridden member that had Economy automation clears SetCityAutomation.
+    // 1. Returning a manually overridden member that had Economy automation clears SetCityAutomation.
     const seat: CityView = {
       ...city,
       id: 90,
@@ -734,7 +713,7 @@ describe('Provinces & Conquest Disposition UI', () => {
     expect(useGame.getState().orders[0]).toContainEqual({ type: 'SetCityProvinceOverride', city: member.id, manual: false });
     expect(useGame.getState().orders[0]).toContainEqual({ type: 'SetCityAutomation', city: member.id, focus: null });
 
-    // 3. Phone CityTray and CityPage on province-managed Agra say "Delhi picks at turn end", never "Choose what Agra builds".
+    // 2. Phone CityTray and CityPage on province-managed Agra say "Delhi picks at turn end", never "Choose what Agra builds".
     member.detail!.province_manual_override = false;
     member.detail!.build_automation = null;
     useGame.setState({ orders: [[]] });

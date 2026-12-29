@@ -221,35 +221,6 @@ fn a_shot_takes_no_counterattack_and_an_attack_next_turn_claims_no_fight() {
     assert!(later.line.unwrap().contains(" next turn and attacks then."));
 }
 
-/// A goal that lives in the city is the first thing "Why?" says of a charge that could take it; a shot takes nothing.
-#[test]
-fn a_goal_city_says_the_points_a_capture_takes() {
-    let (s, soldier, to) = siege(false);
-    let mut view = view_of(s, 0);
-    let town = view.cities.iter().find(|c| c.pos == to).unwrap().clone();
-    view.royal_tombs.push(legatum_core::view::GoalCityView {
-        of: town.owner,
-        holder: town.owner,
-        city: town.id,
-        at: to,
-        name: town.name.clone(),
-    });
-    let u = view.units.iter().find(|u| u.id == soldier).unwrap();
-    let said = |mode| {
-        let f = forecast_attack_mode(&view, soldier, to, mode).expect("a forecast");
-        let c = fight_card(&view, u, to, &f, None, 0);
-        c.why.notes.into_iter().find(|n| n.key == "goal-tomb")
-    };
-    let goal = said(AttackMode::Melee).expect("the goal's points");
-    let start = format!(
-        "+{} VP while you hold {}: ",
-        crate::goals::goal_vp(Faction::Egypt),
-        town.name
-    );
-    assert!(goal.text.starts_with(&start) && goal.text.ends_with(" Royal Tomb"));
-    assert_eq!(goal.tone, Tone::Vp);
-}
-
 /// Mid-sentence, a people takes "the" (#2883).
 #[test]
 fn taking_a_last_city_names_the_people_it_eliminates() {

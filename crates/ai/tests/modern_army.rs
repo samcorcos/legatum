@@ -3,7 +3,9 @@ mod common;
 
 use common::load_gz;
 use legatum_ai::{AiParams, Brain, ScriptedBrain};
-use legatum_core::{AiDifficulty, CityId, Faction, Order, PlayerView, ProductionItem, UnitKind};
+use legatum_core::{
+    AiDifficulty, CityId, Faction, Order, PlayerView, ProductionItem, UnitKind, missions,
+};
 
 fn view(turn: u32) -> PlayerView {
     let bytes: &[u8] = match turn {
@@ -12,6 +14,19 @@ fn view(turn: u32) -> PlayerView {
         _ => panic!("unsupported turn"),
     };
     load_gz(bytes)
+}
+
+/// The recorded seat saves for its Reserve, which takes a mission that asks for it.
+fn begin_hoard(view: &mut PlayerView) {
+    let slot = missions::Slot::all()
+        .find(|s| s.has_great_deed(Faction::Switzerland))
+        .unwrap();
+    let city = view.cities.iter().find(|c| c.owner == view.me).unwrap().id;
+    let mission = serde_json::json!({
+        "player": view.me, "chapter": slot.chapter, "route": slot.route,
+        "status": missions::Status::Active, "city": city,
+    });
+    view.missions.push(serde_json::from_value(mission).unwrap());
 }
 
 fn orders(view: &PlayerView, turn: u32, gene: i32) -> Vec<Order> {
@@ -91,6 +106,7 @@ fn swiss_t141_stops_ordering_spearmen_with_modern_army() {
 #[test]
 fn swiss_t150_refits_obsolete_spearmen_from_reserved_gold() {
     let mut view = view(150);
+    begin_hoard(&mut view);
     // Keep the old Spearmen's refits available so the test isolates the hoard
     // reserve from competition with the rest of the army's upgrade orders.
     for unit in view

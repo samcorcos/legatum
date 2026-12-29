@@ -3,7 +3,6 @@
 // target that goes where it happened. The foot ends the turn early on a second tap, with no dialog.
 // Someone watching AI empires has no turn to take: for them the sheet is the Turn report alone.
 import { withoutOrderAt } from '../../missions/plan';
-import { missionsOn } from '../../missions/model';
 import { MissionRows } from './MissionRows';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { endTurn } from '../../gameOutcome';
@@ -28,8 +27,6 @@ import { woundedNearEnemies } from '../../ui/forecastWarnings';
 import { Glyph } from '../../ui/glyph';
 import { Icon } from '../../ui/index';
 import { useTwoTap } from '../kit/useTwoTap';
-import { openPoints } from '../shared';
-import { availableWords, pointsAvailable } from '../../pointsAvailable';
 import { useCityAlarms } from '../../ui/useCityAlarms';
 import { nextWords } from '../../decisionWords';
 import { decisionRows, reportSections, where, type Row } from './turnRows';
@@ -80,7 +77,6 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
   const net = useGame((s) => (s.client?.kind === 'remote' ? s.net : null));
   const siegeSeen = useGame((s) => s.siegeSeen);
   const airHeld = useGame((s) => s.airHeld);
-  const goalDecisionSeen = useGame((s) => s.goalDecisionSeen);
   const selection = useGame((s) => s.selection);
   const latest = useGame((s) => s.report);
   const report = useGame(viewedReport);
@@ -131,19 +127,11 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
     window.addEventListener('keydown', esc);
     return () => window.removeEventListener('keydown', esc);
   }, []);
-  // VP you could still score this turn (pointsAvailable.ts): an Age card to pay is a row below, a faction act its goal
-  // row, and an armed end button says it in ink, one line under the away line (an opportunity, not a problem).
-  const points = view && !view.finished && !isSeatEliminated(view, spectator) ? pointsAvailable(view, orders[seat] ?? [], errors[seat] ?? []) : null;
-  const pointsWhy = points && points.vp > 0
-    ? `${availableWords(points.vp)}: ${points.sources.map((p) => `${p.title.charAt(0).toLowerCase()}${p.title.slice(1)}`).join(' and ')}.` : null;
-  // The reason lines grow the foot when the end button arms: keep the row they are about in view (the away seat, else
-  // the Age card's row, else the faction act's goal row or decision row).
-  const whyShown = (armed || review) && !ready && !!view && !view.finished && (away.length > 0 || !!pointsWhy);
+  // The reason lines grow the foot when the end button arms: keep the away seat they are about in view.
+  const whyShown = (armed || review) && !ready && !!view && !view.finished && away.length > 0;
   useLayoutEffect(() => {
     if (!whyShown) return;
-    const el = sheet.current;
-    const target = away.length ? el?.querySelector('[data-seats] [data-away]')
-      : el?.querySelector('[data-testid="points-row"]') ?? el?.querySelector('[data-testid="goal-row"]') ?? el?.querySelector('[data-goal-decision]');
+    const target = sheet.current?.querySelector('[data-seats] [data-away]');
     target?.scrollIntoView({ block: 'nearest' });
   }, [whyShown]);
   if (!view || !ctx) return null;
@@ -154,9 +142,8 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
   const seatOrders = orders[seat] ?? [];
   const planned = withLocalDiplomacy(view, humans, orders, errors);
   // Listed in the order Next visits them (class by class, then nearest first), so the first row is where Next goes.
-  const decisions = eliminated || view.finished ? [] : queueOrder(pendingDecisions(view, seatOrders, errors[seat] ?? [], { humans, orders, errors, siegeSeen, airHeld, seat, report: latest, goalDecisionSeen, selection }), view);
+  const decisions = eliminated || view.finished ? [] : queueOrder(pendingDecisions(view, seatOrders, errors[seat] ?? [], { humans, orders, errors, siegeSeen, airHeld, seat, report: latest, selection }), view);
   const rows = decisionRows(view, decisions, alarms);
-  const card = points?.sources.find((p) => p.kind === 'age') ?? null;
   const wounded = eliminated ? [] : woundedNearEnemies(view);
   // Joins that a plan settles first: the closed row must not promise them.
   const lapsed = seatOrders.filter((o) => joinWontHappen(o, planned)).length;
@@ -179,7 +166,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
   const goLine = (l: ReportLine) => {
     const s = useGame.getState();
     if (l.reopenTech) { close(); s.reopenUnlock(l.reopenTech); return; }
-    if (l.reopenEra) { close(); s.reopenEra(l.reopenEra.era, l.reopenEra.first, l.reopenEra.age); return; }
+    if (l.reopenEra) { close(); s.reopenEra(l.reopenEra.era, l.reopenEra.first); return; }
     if (l.openInboxTeam !== undefined) { close(); s.set({ diplomacyOpen: true, diplomacyTeam: l.openInboxTeam }); return; }
     if (l.renewLease && view.diplomacy?.deals) {
       const partnerTeam = view.players.find((p) => p.id === l.renewLease!.from && p.alive)?.team;
@@ -245,10 +232,8 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
       onClick={() => { if (asks) { endTap(); return; } if (tooSoon()) return; close(); readyAndPass(); }}>{live ? 'Tap again to be ready' : solo ? 'End turn' : 'Ready'}</button>;
   }
   // Why the second tap is asked for: who is away and what that means for their empires (legatum-ui, dropped players).
-  // One line each: the problem (a player away, the host reconnecting) in the accent, the opportunity (VP available) in ink.
   const asking = hot && !view.finished && !eliminated && !ready;
   const why = asking ? (disconnected ? noConnectionReason(net) : away.length ? awayLine(away, 'turn') : null) : null;
-  const whyVp = asking && !disconnected ? pointsWhy : null;
 
   const clock = remote && !view.finished && net.turnSecondsLeft != null
     ? disconnected ? 'Timer unavailable' : `${isPaused(net) ? 'Paused with ' : ''}${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')} left` : null;
@@ -279,7 +264,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
         {!latest && rows.length > 0 && <h3 className="m-sec" data-testid="need-count">{needLabel}</h3>}
         {rows.length === 0 && <p className="m-empty">Nothing needs you this turn.</p>}
         {rows.length > 0 && <ul className="m-rows" aria-label="Still needs you">
-          {rows.map((r, i) => <li key={r.key} data-goal-decision={decisions[r.decision]?.kind === 'goal' ? '' : undefined}>
+          {rows.map((r, i) => <li key={r.key}>
             <button type="button" className={`m-row${r.alarm ? ' alarm' : ''}`} disabled={busy || ready} onClick={() => go(i)}>
               <Art row={r} />
               <span className="m-row-text"><span className="m-row-line"><b>{r.subject}</b>{r.rest ? ` ${r.rest}` : ''}</span>{r.sub && <small><Amounts text={keepTurns(r.sub)} /></small>}</span>
@@ -287,13 +272,6 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
             </button>
           </li>)}
         </ul>}
-        {card && <ul className="m-rows" aria-label="VP available"><li data-testid="points-row">
-          <button type="button" className="m-row" disabled={busy || ready} onClick={() => { close(); openPoints(card); feel.select(); }}>
-            <span className="m-row-art m-emblem good"><Icon name="vp" size={22} /></span>
-            <span className="m-row-text"><span className="m-row-line"><b>{availableWords(card.vp)}</b></span><small>{card.title}</small></span>
-            <Icon name="ui-chevron-down" size={14} className="m-chev" />
-          </button>
-        </li></ul>}
         {wounded.length > 0 && <>
           <h3 className="m-sec">Worth a look</h3>
           <ul className="m-rows">{wounded.map(({ unit }) => <li key={unit.id}>
@@ -306,7 +284,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
           </li>)}</ul>
         </>}
         <MissionRows view={view} onLeave={close} />
-        <ul className="m-rows" aria-label={missionsOn(view) ? 'For your mission' : 'Your faction goal'}><GoalTurnRow view={view} decisions={decisions} onLeave={close} /></ul>
+        <ul className="m-rows" aria-label="For your mission"><GoalTurnRow view={view} onLeave={close} /></ul>
         {extras}
         {seatOrders.length + automated.length > 0 && <div className="m-orders">
           <button type="button" className="m-row quiet" aria-expanded={ordersOpen} onClick={() => setOrdersOpen(!ordersOpen)}>
@@ -344,7 +322,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
         {everyone && !godView && !watching && <button type="button" className="m-link m-more" onClick={() => setEveryone(false)}>Only your team's news</button>}
       </div>}
 
-      {foot && <footer className="m-sheet-foot">{why && <p className="m-foot-why" role="status" data-testid="end-turn-why">{why}</p>}{whyVp && <p className="m-foot-why m-why-ink" role="status" data-testid="end-turn-why-vp">{whyVp}</p>}{foot}</footer>}
+      {foot && <footer className="m-sheet-foot">{why && <p className="m-foot-why" role="status" data-testid="end-turn-why">{why}</p>}{foot}</footer>}
     </section>
   </>;
 }

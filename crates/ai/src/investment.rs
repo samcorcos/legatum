@@ -85,20 +85,15 @@ pub(crate) struct Commission {
     pub begun: bool,
 }
 
-/// The wonder worth building now. In a missions game a wonder is only ever the work of a mission.
+/// The wonder worth building now: a wonder is only ever the work of a mission.
 pub(crate) fn work_plan(ctx: &Ctx<'_>, threat: &[i32]) -> Option<WorkPlan> {
-    let commission = if ctx.view.rule_experiments.missions {
-        Some(crate::missions::commission(ctx.view)?)
-    } else {
-        None
-    };
-    commissioned_plan(ctx, threat, commission)
+    commissioned_plan(ctx, threat, crate::missions::commission(ctx.view)?)
 }
 
 pub(crate) fn commissioned_plan(
     ctx: &Ctx<'_>,
     threat: &[i32],
-    commission: Option<Commission>,
+    commission: Commission,
 ) -> Option<WorkPlan> {
     let view = ctx.view;
     if view
@@ -117,20 +112,10 @@ pub(crate) fn commissioned_plan(
         Some((c.id, i))
     });
     let faction = view.faction_of(ctx.me);
-    let met = &view.diplomacy.met;
     let mut best: Option<WorkPlan> = None;
     let mut best_score = i32::MIN;
     for building in data::GREAT_WORKS {
-        if commission.is_some_and(|w| w.which.is_some_and(|b| b != building)) {
-            continue;
-        }
-        // Missions have no race for wonders: a rival's never closes ours.
-        if commission.is_none()
-            && view
-                .great_works
-                .iter()
-                .any(|w| w.completed == Some(building))
-        {
+        if commission.which.is_some_and(|b| b != building) {
             continue;
         }
         let item = ProductionItem::Building { building };
@@ -181,8 +166,9 @@ pub(crate) fn commissioned_plan(
                 .filter(|b| !data::has_building(&d.buildings, *b))
                 .collect();
             // With the technology and support already in place, a missing production option
-            // means this city cannot start the wonder (for example, the world race is over).
-            if commission.is_none_or(|w| w.begun && w.city == city.id)
+            // means this city cannot start the wonder.
+            if commission.begun
+                && commission.city == city.id
                 && research.is_empty()
                 && steps.is_empty()
                 && !d.options.iter().any(|o| {
@@ -308,7 +294,7 @@ pub(crate) fn commissioned_plan(
                 && d.resistance <= 0
                 && !data::has_building(&d.buildings, building)
                 && committed.is_none_or(|(id, _)| id == city.id)
-                && commission.is_none_or(|w| w.city == city.id);
+                && commission.city == city.id;
             candidates.push((city.id, delay, finish, steps, host_ok));
         }
         for host in candidates.iter().filter(|c| c.4) {
@@ -320,29 +306,10 @@ pub(crate) fn commissioned_plan(
             support.truncate(count - 1);
             let ready = support.iter().map(|c| c.1).max().unwrap_or(0).max(host.1);
             let turns = tech_ready(building).max(ready) + host.2;
-            let rival_eta = view
-                .great_works
-                .iter()
-                .filter(|w| {
-                    commission.is_none() && w.player != ctx.me && w.building == Some(building)
-                })
-                .filter(|w| {
-                    view.players
-                        .iter()
-                        .any(|p| p.id == w.player && met.contains(&p.team))
-                })
-                .map(|w| (w.cost - w.progress).max(0) / w.production_per_turn.max(1))
-                .min();
-            // A known rival's faster public Production makes this commitment a bad bet.
-            if rival_eta.is_some_and(|eta| eta + 2 < turns) {
-                continue;
-            }
             let effect = data::building_stats(building).yields;
             let value = 200 + 12 * (effect.food + effect.production + effect.gold + effect.science);
-            let race_cost = rival_eta.map_or(0, |eta| 80 / (eta - turns).max(1));
-            // A mission pays its VP whichever wonder stands, so there speed comes first.
-            let pace = if commission.is_some() { 10 } else { 2 };
-            let score = value - turns * pace - race_cost;
+            // A mission pays its VP whichever wonder stands, so speed comes first.
+            let score = value - turns * 10;
             if score > best_score {
                 best_score = score;
                 let steps = std::iter::once(host)
@@ -372,16 +339,7 @@ impl Planner<'_> {
             .as_ref()
     }
 
-    /// Whether the plan steers research, production and purchases yet. A mission's does at once.
-    pub(crate) fn work_plan_open(&self) -> bool {
-        self.view().rule_experiments.missions
-            || self.view().turn >= self.decisions.work_plan_turn as u32
-    }
-
     pub(crate) fn work_bonus(&self, city: CityId, building: BuildingKind) -> i32 {
-        if !self.work_plan_open() {
-            return 0;
-        }
         self.work_plan().map_or(0, |plan| {
             if plan.turns > self.turns_remaining() {
                 return 0;
@@ -416,6 +374,7 @@ mod tests {
                 .city(1, ME, Hex::from_offset(5, 5), 8)
                 .city(2, ME, Hex::from_offset(12, 5), 8)
                 .build();
+            crate::fixture::begin_wonder(&mut v, CityId(1));
             let required = data::great_work_requirement(building).map(|(required, _)| required);
             for city in &mut v.cities {
                 let d = city.detail.as_mut().unwrap();
@@ -482,6 +441,7 @@ mod tests {
             .city(1, ME, Hex::from_offset(5, 5), 8)
             .city(2, ME, Hex::from_offset(12, 5), 8)
             .build();
+        crate::fixture::begin_wonder(&mut v, CityId(1));
         for city in &mut v.cities {
             city.detail.as_mut().unwrap().buildings = vec![BuildingKind::Bank];
         }
@@ -509,6 +469,7 @@ mod tests {
             )
             .city(1, ME, Hex::from_offset(5, 5), 6)
             .build();
+        crate::fixture::begin_wonder(&mut v, CityId(1));
         let d = v.cities[0].detail.as_mut().unwrap();
         d.buildings = vec![BuildingKind::Forge];
         for o in &mut d.options {

@@ -1,5 +1,5 @@
 //! This turn on the native screens (#2731), as the web phone's `sheets/ThisTurnSheet.tsx`: what still needs you with
-//! its picture, what is worth a look (a city under attack, wounded units beside enemies, an Age card to pay), and
+//! its picture, what is worth a look (a city under attack, wounded units beside enemies), and
 //! every order given, each with its ×. And Undo for a few seconds after an order the map draws no mark for. A child
 //! module of the session, like `this_turn.rs`.
 
@@ -507,8 +507,8 @@ impl ClientSession {
         }
     }
 
-    /// What asks for no order but should be seen: cities in danger, a treasury running out, wounded units beside
-    /// enemies, and an Age card that can be paid.
+    /// What asks for no order but should be seen: cities in danger, a treasury running out, and wounded units beside
+    /// enemies.
     fn look_rows(&self) -> Vec<TurnRow> {
         let view = &self.view;
         if view.finished {
@@ -585,18 +585,6 @@ impl ClientSession {
                 }),
                 go: json!({ "m": "select_unit", "unit": u.id }),
                 pos: Some(u.pos),
-            });
-        }
-        if let Some(card) = super::team::race_card(view, &self.plan.orders).filter(|c| !c.queued) {
-            rows.push(TurnRow {
-                id: "age card".into(),
-                picture: icon("vp"),
-                alarm: false,
-                subject: format!("+{} VP available", card.vp),
-                rest: None,
-                sub: Some(card.line),
-                go: json!({ "m": "open_age_pay", "era": card.era }),
-                pos: None,
             });
         }
         rows

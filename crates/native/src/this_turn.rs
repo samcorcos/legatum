@@ -56,8 +56,6 @@ pub struct RaceMark {
     pub rival: Option<RivalMark>,
     /// Someone holds the target: it takes the figures' place.
     pub hold: Option<HoldMark>,
-    /// An Age card can be paid now.
-    pub card: bool,
     pub spoken: String,
 }
 
@@ -85,7 +83,7 @@ pub struct ResearchMark {
     pub percent: i32,
     /// "4", the turns left; "!" with nothing chosen; "Free" with free technologies to choose.
     pub badge: Option<String>,
-    /// "turns", "paused" (a Treatise takes all Science; the badge counts until research resumes), "choose", "goal" (nothing
+    /// "turns", "choose", "goal" (nothing
     /// queued, but a research goal fills the queue) or "free".
     pub state: &'static str,
     pub spoken: String,
@@ -129,7 +127,6 @@ pub struct GoldPage {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ReservePage {
-    pub vp: u32,
     pub rule: String,
     pub status: String,
     pub value: i32,
@@ -312,7 +309,7 @@ fn hold_when(left: u32) -> String {
     }
 }
 
-fn race_mark(view: &PlayerView, orders: &[legatum_core::Order]) -> RaceMark {
+fn race_mark(view: &PlayerView) -> RaceMark {
     let rows = race(view);
     let scoring = is_score_game(view);
     let mine = rows.iter().find(|r| r.you);
@@ -333,7 +330,6 @@ fn race_mark(view: &PlayerView, orders: &[legatum_core::Order]) -> RaceMark {
             legatum_client::diplomacy::empire_name(view, r.team)
         }
     };
-    let card = crate::session::team::race_card(view, orders).is_some_and(|c| !c.queued);
     let (you, of) = match mine {
         Some(r) if scoring => (
             thousands(r.score.unwrap_or(0) as i32),
@@ -383,9 +379,6 @@ fn race_mark(view: &PlayerView, orders: &[legatum_core::Order]) -> RaceMark {
     } else if rows.iter().filter(|r| r.rank == 1).count() == 1 {
         spoken.push_str("; you lead");
     }
-    if card {
-        spoken.push_str("; an Age card is ready to pay");
-    }
     RaceMark {
         you,
         of,
@@ -397,7 +390,6 @@ fn race_mark(view: &PlayerView, orders: &[legatum_core::Order]) -> RaceMark {
                 vp: r.vp,
             }),
         hold,
-        card,
         spoken,
     }
 }
@@ -465,17 +457,9 @@ impl ClientSession {
             };
         };
         let name = legatum_core::data::tech_name_in(view.rule_experiments, tech);
-        // A Treatise being paid takes the stored Science first, then all of each turn's.
-        let owed = view
-            .players
-            .iter()
-            .find(|p| p.id == view.me)
-            .and_then(|p| p.treatise.as_ref())
-            .map(|t| i64::from(t.price) - i64::from(t.paid));
-        let stored = i64::from(view.research.progress);
         let percent = match view.research.cost {
             Some(cost) if view.research.current == Some(tech) => {
-                percent((stored - owed.unwrap_or(0)).max(0), cost.into())
+                percent(view.research.progress.into(), cost.into())
             }
             _ => 0,
         };
@@ -486,27 +470,6 @@ impl ClientSession {
                 badge: Some("Free".into()),
                 state: "free",
                 spoken: "Research: free technologies to choose".into(),
-            };
-        }
-        if let Some(owed) = owed {
-            let science = i64::from(view.economy.science_per_turn.total);
-            let wait = if stored >= owed {
-                Some(1)
-            } else {
-                (science > 0).then(|| ((owed - stored + science - 1) / science) as i32)
-            };
-            return ResearchMark {
-                picture,
-                percent,
-                badge: wait.map(|n| n.to_string()),
-                state: "paused",
-                spoken: format!(
-                    "Research paused for your Treatise{}: {name}",
-                    wait.map_or(String::new(), |n| format!(
-                        ", resumes turn {}",
-                        view.turn + n as u32
-                    ))
-                ),
             };
         }
         let left = self.research_turns_left();
@@ -650,7 +613,6 @@ impl ClientSession {
             kicker: format!("{} a turn", signed(e.gold_per_turn.total)),
             warning,
             reserve: reserve(view, gold).map(|(value, target)| ReservePage {
-                vp: legatum_client::goals::goal_vp(Faction::Switzerland),
                 rule: format!("Keep {} Gold in your treasury.", thousands(target)),
                 status: format!(
                     "{}: {} of {}",
@@ -676,7 +638,7 @@ impl ClientSession {
             turn_limit: is_score_game(view)
                 .then(|| view.turn_limit.unwrap_or(legatum_core::blitz::TURN_LIMIT)),
             treasury: treasury(view, &self.plan.orders),
-            race: race_mark(view, &self.plan.orders),
+            race: race_mark(view),
             research: self.research_mark(),
             next: self.next_card(decisions),
             gold_page: (self.page == Some(Page::Gold)).then(|| self.gold_page()),
@@ -894,24 +856,8 @@ mod tests {
     }
 
     #[test]
-    fn a_treatise_pauses_research_and_nothing_chosen_asks() {
+    fn nothing_chosen_asks_for_research() {
         let mut s = load("p892-blue-rects-t117");
-        s.view.research.progress = 10;
-        s.view.economy.science_per_turn.total = 20;
-        let me = s.view.me;
-        let p = s.view.players.iter_mut().find(|p| p.id == me).unwrap();
-        p.treatise = Some(legatum_core::objectives::Treatise {
-            era: 2,
-            price: 100,
-            paid: 40,
-        });
-        let r = top(&s).research;
-        assert_eq!(r.state, "paused");
-        // 60 owed, 10 stored, 20 a turn: three turns.
-        assert_eq!(r.badge.as_deref(), Some("3"));
-        assert_eq!(r.percent, 0);
-        s.view.economy.science_per_turn.total = 0;
-        assert_eq!(top(&s).research.badge, None);
         s.view.research.current = None;
         s.view.research.queue.clear();
         let r = top(&s).research;

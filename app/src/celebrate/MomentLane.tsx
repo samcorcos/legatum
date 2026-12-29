@@ -8,7 +8,6 @@ import { cancelCelebrationFeedback, feel, useCombatFx } from '../feel';
 import { contextFromViews, formatEvent } from '../format';
 import { createContext, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react';
 import { pendingAlarms, useGame, type TurnReport } from '../store';
-import type { Event as GameEvent } from '../types';
 import { CrestMedallion } from '../brand/ornaments';
 import { RingMedallion, TreatyEmblem } from '../ui/ringMedallion';
 import { playerColor } from '../theme';
@@ -24,7 +23,6 @@ import { chooseResearch, momentPrimary, FILM_SETTLE_MS } from './momentActions';
 import { DURATION, heldMoment, momentsForTurn, planMoments, treatyUpkeep, type Counter, type Moment } from './moments';
 import { UnlockMomentCard, activateUnlock } from './UnlockMoment';
 import { EraUpTakeover, activateEraUp } from './EraUpTakeover';
-import { ScoreCheck } from './ScoreCheck';
 import { ChapterTakeover } from './ChapterTakeover';
 import { VpTakeover } from './VpTakeover';
 import { MeetingTakeover, showMeetingPlace } from './MeetingTakeover';
@@ -103,13 +101,8 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   const batch = useMemo(() => {
     // An era-up takeover or unlock card reopened from its report line plays alone, apart from the turn's own story.
     if (reopenedEra && view && !view.finished) {
-      // An Age's line replays the score check, after the opener's own era-up; an era line replays the era-up.
-      const { era, first, age } = reopenedEra;
-      const events: GameEvent[] = age != null
-        ? [...(first ? [{ type: 'EraEntered' as const, player: view.me, era, first: true }] : []), { type: 'AgeBegan' as const, era, first: age }]
-        : [{ type: 'EraEntered', player: view.me, era, first }];
-      // The view is today's, so a replayed score check shows the score now and says so (UI review, 2026-11-22).
-      return planMoments(momentsForTurn(events, view.me, null, view, 'replay'));
+      const { era, first } = reopenedEra;
+      return planMoments(momentsForTurn([{ type: 'EraEntered', player: view.me, era, first }], view.me, null, view));
     }
     if (reopened && view && !view.finished) {
       const [again] = momentsForTurn([{ type: 'TechResearched', player: view.me, tech: reopened }], view.me, null, view);
@@ -126,10 +119,6 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
     // A reopened card is asked for, so it never holds the report back.
     if (!alarmUp && !fightsFirst) setPlay({ report, seat, client, index: 0, started: performance.now(), released: !!useGame.getState().unlockReopen || !!useGame.getState().eraReopen });
   }, [report, seat, client, alarmUp, reopenSeq, fightsFirst]);
-  const playRef = useRef(play);
-  playRef.current = play;
-  const shownCount = useRef(0);
-  shownCount.current = batch.shown.length;
   const current = !alarmUp && !fightsFirst && play?.report === report && play?.seat === seat && play?.client === client;
   // Research picked while a held card waited (behind the research screen) settles the card's "Choose research".
   const researchChosen = useGame((s) => { const v = s.views?.[s.seat]; return !!v && isResearchChosen(s.orders[s.seat] ?? [], v.research); });
@@ -172,8 +161,6 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   const dismiss = useCallback(() => {
     // A reopened card stands alone: closing it ends that story, never replays the turn's.
     if (useGame.getState().unlockReopen || useGame.getState().eraReopen) {
-      // A reopened Age plays its era-up and score check in turn, then ends.
-      if (playRef.current && playRef.current.index + 1 < shownCount.current) { setPlay((p) => p ? { ...p, index: p.index + 1, started: performance.now(), released: true } : p); return; }
       useGame.getState().set({ unlockReopen: null, eraReopen: null }); setPlay((p) => p ? { ...p, index: END, released: true } : p); return;
     }
     setPlay((p) => p ? { ...p, index: p.index + 1, started: performance.now(), released: true } : p);
@@ -333,7 +320,6 @@ export type MomentPresentation =
   | { kind: 'plate'; card: Moment }
   | { kind: 'unlock'; card: Moment }
   | { kind: 'eraUp'; card: Moment }
-  | { kind: 'scoreCheck'; card: Moment }
   | { kind: 'chapter'; card: Moment }
   | { kind: 'unitIntro'; card: Moment }
   | { kind: 'naming'; card: Moment }
@@ -349,7 +335,6 @@ export function momentPresentation(card: Moment | null, plate: boolean, deferred
   if (plate) return { kind: 'plate', card };
   if (card.unlock) return { kind: 'unlock', card };
   if (card.eraUp) return { kind: 'eraUp', card };
-  if (card.scoreCheck) return { kind: 'scoreCheck', card };
   if (card.chapter) return { kind: 'chapter', card };
   if (card.unitIntro) return { kind: 'unitIntro', card };
   if (card.naming) return { kind: 'naming', card };
@@ -437,7 +422,6 @@ export function MomentLane({ phone }: { phone?: PhoneMoments }) {
       {presentation.kind === 'eraUp' && <EraUpTakeover key={presentation.card.id} moment={presentation.card} dismiss={dismiss} />}
       {presentation.kind === 'vp' && <VpTakeover key={presentation.card.id} moment={presentation.card} dismiss={dismiss} />}
       {presentation.kind === 'chapter' && <ChapterTakeover key={presentation.card.id} moment={presentation.card} dismiss={dismiss} />}
-      {presentation.kind === 'scoreCheck' && <ScoreCheck key={presentation.card.id} moment={presentation.card} dismiss={dismiss} />}
       {presentation.kind === 'unitIntro' && <UnitIntro key={presentation.card.id} card={presentation.card.unitIntro!} dismiss={dismiss} />}
       {presentation.kind === 'naming' && <NamingCeremony key={presentation.card.id} card={presentation.card.naming!} dismiss={dismiss} />}
       {presentation.kind === 'raid' && <RaidFilm key={presentation.card.id} moment={presentation.card} campaign={filmScope} dismiss={dismiss} onFilmDone={markFilmDone} />}

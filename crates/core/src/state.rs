@@ -624,17 +624,6 @@ pub struct BankedProduction {
     pub progress: i32,
 }
 
-/// A rival completed the world wonder this city was actively building
-/// (`rules/cities.rs::resolve_wonder_race`): `production` banked on it, `gold` refunded.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct WonderLoss {
-    pub turn: u32,
-    pub winner: PlayerId,
-    pub building: BuildingKind,
-    pub production: i32,
-    pub gold: i32,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct City {
     /// The last turn the city took damage in battle; it doesn't heal at the end of that turn.
@@ -671,11 +660,6 @@ pub struct City {
     /// Retained items whose current blockage has already been reported. Survives save/load.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub production_queue_notified: BTreeSet<ProductionItem>,
-    /// The wonder race this city lost while building the wonder. The city stops and asks its
-    /// owner to choose; its queue waits until its next production phase, which clears this, as
-    /// does any production order or a capture.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wonder_lost: Option<WonderLoss>,
     #[serde(default)]
     pub last_purchase_turn: Option<u32>,
     #[serde(default)]
@@ -1213,43 +1197,26 @@ pub struct Player {
     /// after the turn's Power is recorded, so yields read one number and cost nothing to look up.
     #[serde(default, skip_serializing_if = "is_zero_i32")]
     pub decadence_percent: i32,
-    /// VP v2: fights this empire has won so far (`objectives`), counted from the game start.
-    #[serde(
-        default,
-        skip_serializing_if = "crate::objectives::FightStats::is_zero"
-    )]
-    pub fight: crate::objectives::FightStats,
-    /// VP v2: each era this empire has entered, from the second on (`objectives`).
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub eras: BTreeMap<u8, crate::objectives::EraRecord>,
     /// Mission trees: the missions this empire has begun, by `missions::Slot::key`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub missions: BTreeMap<u8, crate::missions::MissionRecord>,
     /// Permanently chosen on completion; captured buildings never populate this field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub great_work_completed: Option<BuildingKind>,
-    /// Last holder scored for this empire's Great Work.
+    /// Who held this empire's world wonder at the last turn end.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub great_work_holder: Option<PlayerId>,
-    /// The empire's own faction goal scores for it now (`goals`): a Permanent goal once earned,
-    /// a Live goal while its condition holds.
+    /// The empire's great deed is done, for a deed that is an action done once
+    /// (`goals::GoalRule::Broadcast`, `goals::GoalRule::Retire`).
     pub faction_goal_done: bool,
-    /// The goal has scored at least once (a Live goal regained is not a first completion).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub faction_goal_reached_before: bool,
-    /// Who scored this empire's Held goal at the last scoring (`goals::held_by`): the city's or
-    /// the landmark's holder. Used to report each change of hands once.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub goal_holder: Option<PlayerId>,
-    /// Mongols only: the city its Yam Relay Station was built in. The Station is a Held goal: the city
-    /// can change hands (the Station goes with it and so does the goal), and razing it destroys the
-    /// Station (`goals::hall_city` checks the city still stands with the Station in it).
+    /// Mongols only: the city its Yam Relay Station was built in. The city can change hands (the
+    /// Station goes with it), and razing it destroys the Station (`goals::hall_city` checks the city still stands with the Station in it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hall_city: Option<CityId>,
     /// India's Imperial Diwan stays with its city when captured.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diwan_city: Option<CityId>,
-    /// Rome's Colonia Victrix: the city a veteran of `goals::colonia_level` founded beside a rival's border. It
+    /// Rome's Colonia Victrix: the city a veteran of `goals::COLONIA_LEVEL` founded beside a rival's border. It
     /// stays the Colonia when captured (`goals::colonia_city`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colonia_city: Option<CityId>,
@@ -1265,10 +1232,6 @@ pub struct Player {
     /// (`goals::tomb_city`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tomb_city: Option<CityId>,
-    /// Russia's Scorched Earth (`Action::ScorchedEarth`, `goals::GoalRule::ScorchedEarth`):
-    /// whether the one-time action has been used.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub scorched_earth_used: bool,
     /// Free technologies a rival's Share the Signal broadcast left this empire to choose
     /// (`Action::ChooseFreeTechs`). The prompt persists across turns; nothing auto-picks.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
@@ -1284,20 +1247,11 @@ pub struct Player {
     /// knew when its city was captured). Empty means unrestricted (e.g. Share the Learning).
     #[serde(default, skip_serializing_if = "KindSet::is_empty")]
     pub free_techs_pool: KindSet<TechId>,
-    /// Sparta goal, Honour the Fallen: veterans retired in Agoge cities so far
-    /// (`Action::RetireVeteran`). Progress is kept; the goal is done at
+    /// Sparta, Honour the Veterans: veterans retired in Agoge cities so far
+    /// (`Action::RetireVeteran`). Progress is kept; the deed is done at
     /// `goals::SPARTA_RETIRE_COUNT`.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
     pub veterans_retired: u8,
-    /// Japan's Sakoku vow (`Action::Sakoku`, `goals::GoalRule::Sakoku`): `Some(n)` while the
-    /// country is closed, with the turn ends it has stayed closed (0 on the turn the vow is
-    /// taken). Public: the closed state and the countdown are on every empire's view.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sakoku_turns: Option<u32>,
-    /// A goal rule other than the faction's own (`goals::rule`). Scenarios and tests set it;
-    /// `None` means the faction's default (`goals::default_rule`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub goal_rule: Option<crate::goals::GoalRule>,
     /// Strategic supply users (Forges, Factories, Pikemen), sorted by user, with since when
     /// each has used supply and whether it is idle (`resources::update_supply`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1307,18 +1261,6 @@ pub struct Player {
     /// Empty and omitted outside `industry` mode.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub industry_supply: Vec<crate::industry::IndustrySupplyRecord>,
-    /// A Treatise Age card being paid: Science goes to it instead of research
-    /// (`objectives::Treatise`, `rules::cities::process_research`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub treatise: Option<crate::objectives::Treatise>,
-    /// The Inca's Tribute Age card being paid in Food (`objectives::Price::Food`): their cities'
-    /// surplus Food goes to it instead of growth until it is paid (`rules::cities::process_cities`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub food_tribute: Option<crate::objectives::Treatise>,
-    /// A Levy Age card in force: the listed resources supply nothing until it ends
-    /// (`objectives::Levy`, `resources::supplied`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub levy: Option<crate::objectives::Levy>,
     /// Number of rival cities Byzantium has bought (`buy_city`, `Order::BuyCity`). Each prior
     /// purchase raises future city prices by `buy_city::PRIOR_PURCHASE_PERCENT`%.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
@@ -1372,6 +1314,10 @@ pub struct GameState {
     /// (`Event::EraEntered`). Ancient has none: everyone starts there.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub era_firsts: BTreeMap<u8, PlayerId>,
+    /// The newest World Age (1-based), which opens a chapter of missions for everyone: the highest
+    /// era any living empire has reached at a turn end (`eras::open_ages`). Only ever rises.
+    #[serde(default = "first_age", skip_serializing_if = "is_first_age")]
+    pub world_age: u8,
     /// Aircraft (`rules::air`), each in one city's hangar; ordered by id. They are not map units:
     /// they never stand on a tile, are never garrison, and are lost with their city.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1387,9 +1333,17 @@ pub struct GameState {
     /// `resolve_turn`). Empty until a turn resolves; during play a view gets `GameHistory::during_play`.
     #[serde(default, skip_serializing_if = "crate::history::GameHistory::is_empty")]
     pub history: crate::history::GameHistory,
-    /// Which mission trees this game plays (`missions::EDITION`); 0, and omitted, without missions.
-    #[serde(default, skip_serializing_if = "is_zero")]
+    /// Which mission trees this game plays (`missions::EDITION`).
+    #[serde(default)]
     pub mission_edition: u32,
+}
+
+fn first_age() -> u8 {
+    1
+}
+
+fn is_first_age(age: &u8) -> bool {
+    *age <= 1
 }
 
 thread_local! {
@@ -1548,34 +1502,24 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     science_history: Vec::new(),
     power_history: Vec::new(),
     decadence_percent: 0,
-    fight: crate::objectives::FightStats::ZERO,
-    eras: BTreeMap::new(),
     missions: Default::default(),
     great_work_completed: None,
     great_work_holder: None,
     faction_goal_done: false,
-    goal_holder: None,
     hall_city: None,
     diwan_city: None,
     colonia_city: None,
     tomb_work: false,
     tomb_turns: 0,
     tomb_city: None,
-    scorched_earth_used: false,
-    faction_goal_reached_before: false,
     free_techs_pending: 0,
     free_techs_from: None,
     free_techs_captured: None,
     free_techs_pool: KindSet::new(),
     veterans_retired: 0,
-    sakoku_turns: None,
-    goal_rule: None,
     // Barbarians have no economy: no supply.
     supply: Vec::new(),
     industry_supply: Vec::new(),
-    treatise: None,
-    food_tribute: None,
-    levy: None,
     cities_bought: 0,
     wild_called_turn: None,
 });

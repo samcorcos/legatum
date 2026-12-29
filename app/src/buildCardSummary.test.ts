@@ -48,19 +48,19 @@ it('the Inca Tambos card gives Food, not Gold, and describes only the Tambos', (
 
 it('the Inca Grand Canal card says Food, as core gives it, and other empires keep Gold', () => {
   const canal: ProductionItem = { kind: 'Wonder', building: 'GrandCanal', tile: { q: 0, r: 0 } };
-  expect(itemSummary(canal, 'Inca')).toBe('World wonder: +2 Food and +1 VP (builder only)');
+  expect(itemSummary(canal, 'Inca')).toBe('World wonder: +2 Food');
   expect(itemDescription(canal, 'Inca')).toContain('+2 Food');
   expect(itemDescription(canal, 'Inca')).not.toContain('Gold');
   expect(itemSummary(canal, 'Rome')).toContain('+2 Gold');
 });
 
-it.each(['VenetianArsenal', 'Fab18'] as const)('shows the Nile cancelling %s Production while preserving the builder point', (building) => {
+it.each(['VenetianArsenal', 'Fab18'] as const)('shows the Nile cancelling %s Production', (building) => {
   const item: ProductionItem = { kind: 'Wonder', building, tile: { q: 0, r: 0 } };
   expect(itemSummary(item, 'Egypt')).toContain('0 Production in Egypt');
   expect(wonderSentence(building, 'Egypt')).toContain('0 Production in its city');
-  expect(itemDescription(item, 'Egypt')).toContain('The Nile gives Egypt no Production');
+  expect(itemDescription(item, 'Egypt')).toContain('0 Production in Egypt');
   for (const line of [itemSummary(item, 'Egypt'), itemDescription(item, 'Egypt'), wonderSentence(building, 'Egypt'), wonderTileText(building, 'Egypt')]) {
-    expect(line).toContain('+1 VP');
+    expect(line).not.toContain('VP');
     expect(line).not.toMatch(/\+\d+ Production/);
   }
   expect(itemSummary(item, 'Rome')).toContain(building === 'Fab18' ? '+4 Production' : '+2 Production');

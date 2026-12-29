@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TECHS, TECH_ERA } from './data';
-import { clearAction, clearRetire, freeTechTarget, pendingAction, pendingRetire, pickState, retireEntry, retirePlaces, retirePreview, retireProgress, setAction, swarmPreview, swarmRows, swarmTotals, togglePick, wildPreview, wildRows } from './goalActions';
+import { clearAction, clearRetire, freeTechTarget, pendingAction, pendingRetire, pickState, retireEntry, retirePlaces, retirePreview, retireProgress, setAction, togglePick, wildPreview, wildRows } from './goalActions';
 import type { Order, PlayerView, TechId } from './types';
 
 const view = (patch: Partial<PlayerView> = {}) => ({
@@ -11,10 +11,6 @@ const view = (patch: Partial<PlayerView> = {}) => ({
   ],
   research: { known: ['BronzeWorking'] },
   actions: {
-    swarm: { population: 50, spare: 49, blocker: null, cities: [
-      { city: 1, lost: 27, population: 3, tiles: [{ q: 2, r: 1 }, { q: 3, r: 1 }] },
-      { city: 2, lost: 23, population: -1, tiles: [{ q: 6, r: 5 }] },
-    ] },
     free_techs: { pending: 3, from: 1, choices: [] },
   },
   ...patch,
@@ -23,13 +19,13 @@ const view = (patch: Partial<PlayerView> = {}) => ({
 describe('goal action orders', () => {
   it('replaces and clears the pending action of its kind only', () => {
     const base: Order[] = [{ type: 'SetResearch', tech: 'BronzeWorking' }];
-    const swarm = setAction(base, { action: 'Swarm' });
-    expect(swarm).toHaveLength(2);
-    expect(setAction(swarm, { action: 'Swarm' })).toHaveLength(2);
-    expect(setAction(swarm, { action: 'Broadcast' })).toHaveLength(3);
-    expect(pendingAction(swarm, 'Swarm')).toBeTruthy();
-    expect(pendingAction(swarm, 'Broadcast')).toBeUndefined();
-    expect(clearAction(swarm, 'Swarm')).toEqual(base);
+    const tomb = setAction(base, { action: 'Tomb', build: true });
+    expect(tomb).toHaveLength(2);
+    expect(setAction(tomb, { action: 'Tomb', build: true })).toHaveLength(2);
+    expect(setAction(tomb, { action: 'Broadcast' })).toHaveLength(3);
+    expect(pendingAction(tomb, 'Tomb')).toBeTruthy();
+    expect(pendingAction(tomb, 'Broadcast')).toBeUndefined();
+    expect(clearAction(tomb, 'Tomb')).toEqual(base);
   });
 });
 
@@ -59,7 +55,7 @@ describe('retiring veterans and calling the warbands', () => {
   it('marks the Agoge cities only for a selected veteran or while the confirm is open', () => {
     const v = withActions({ retire: { retired: 0, target: 3, level: 4, shrines: [1, 2], veterans: [{ unit: 5, level: 4, blocker: null }] } });
     const unit = (id: number) => ({ id }) as never;
-    expect(retirePreview(v, unit(5), false)).toEqual({ cities: [], released: [], camps: [], places: [{ q: 1, r: 1 }, { q: 5, r: 5 }] });
+    expect(retirePreview(v, unit(5), false)).toEqual({ cities: [], camps: [], places: [{ q: 1, r: 1 }, { q: 5, r: 5 }] });
     expect(retirePreview(v, unit(9), false)).toBeNull();
     expect(retirePreview(v, null, false)).toBeNull();
     expect(retirePreview(v, null, true)?.places).toHaveLength(2);
@@ -70,18 +66,8 @@ describe('retiring veterans and calling the warbands', () => {
   it('previews the camps the call raises, city by city, and marks them on the map', () => {
     const v = withActions({ wild: { blocker: null, with_camp: 0, cities: 2, sites: [{ city: 1, at: { q: 1, r: 4 } }, { city: 2, at: { q: 5, r: 8 } }, { city: 99, at: { q: 0, r: 0 } }] } });
     expect(wildRows(v).map((r) => [r.city.name, r.hexes])).toEqual([['Hive', 3], ['Cell', 3]]);
-    expect(wildPreview(v)).toEqual({ cities: [{ q: 1, r: 1 }, { q: 5, r: 5 }], released: [], camps: [{ q: 1, r: 4 }, { q: 5, r: 8 }], places: [] });
+    expect(wildPreview(v)).toEqual({ cities: [{ q: 1, r: 1 }, { q: 5, r: 5 }], camps: [{ q: 1, r: 4 }, { q: 5, r: 8 }], places: [] });
     expect(wildPreview(view())).toBeNull();
-  });
-});
-
-describe('the The New Fire preview', () => {
-  it('names each city with its loss and tiles, and totals the population', () => {
-    const v = view();
-    expect(swarmRows(v).map((r) => [r.city.name, r.lost, r.tiles.length])).toEqual([['Hive', 27, 2], ['Cell', 23, 1]]);
-    expect(swarmPreview(v)).toEqual({ cities: [{ q: 1, r: 1 }, { q: 5, r: 5 }], released: [{ q: 2, r: 1 }, { q: 3, r: 1 }, { q: 6, r: 5 }], camps: [], places: [] });
-    expect(swarmTotals(v)).toEqual({ before: 52, after: 2 });
-    expect(swarmPreview(view({ actions: {} }))).toBeNull();
   });
 });
 

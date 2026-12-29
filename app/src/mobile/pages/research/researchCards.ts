@@ -68,9 +68,9 @@ export function queueLast(r: Pick<ResearchView, 'catalog' | 'known'>, queue: rea
 /** When a technology that is not queued would arrive if it were researched now, route included; null with no Science.
  *  `needs` counts that same route (every unknown technology ahead of it, queued or not), so the date and the count it
  *  quotes (`turn 422, counting the 16 it needs`) always describe one route. */
-export function arrivalIfStarted(r: ResearchView, tech: TechId, science: number, turn: number, owed: number | null): { turns: number | null; arrival: number | null; needs: number } {
+export function arrivalIfStarted(r: ResearchView, tech: TechId, science: number, turn: number): { turns: number | null; arrival: number | null; needs: number } {
   const route = queueThrough(r, [], tech);
-  const slot = queueSchedule(r, route, science, turn, owed).at(-1);
+  const slot = queueSchedule(r, route, science, turn).at(-1);
   return { turns: slot?.turns ?? null, arrival: slot?.arrivalTurn ?? null, needs: route.length - 1 };
 }
 

@@ -81,6 +81,7 @@ fn hoard_view(done: bool) -> legatum_core::goals::FactionGoalView {
 fn a_held_hoard_is_the_ordinary_reserve_and_a_deficit_raises_it() {
     let hoard = legatum_core::goals::SWISS_HOARD_GOLD;
     let mut v = endgame();
+    crate::fixture::begin_great_deed(&mut v);
     v.players[0].faction_goal_done = true;
     v.faction_goal = Some(hoard_view(true));
     v.economy.gold = hoard + 30;
@@ -242,6 +243,7 @@ fn winning_cash_goal_survives_harassment_but_does_not_sacrifice_a_falling_city()
 #[test]
 fn endgame_cash_goal_is_not_spent_again_on_each_bombardment_turn() {
     let mut v = endgame();
+    crate::fixture::begin_great_deed(&mut v);
     v.players[0].faction_goal_done = false;
     v.economy.gold_per_turn.total = 40;
     v.units = ViewBuilder::new(24, 16)
@@ -280,38 +282,6 @@ fn endgame_cash_goal_is_not_spent_again_on_each_bombardment_turn() {
         city: CityId(1),
         item: PIKEMAN
     }));
-}
-
-#[test]
-fn relay_uses_safe_city_even_if_the_fastest_city_is_threatened() {
-    let mut v = ViewBuilder::new(24, 16)
-        .known_techs(&TechId::ALL)
-        .city(1, ME, off(3, 8), 8)
-        .city(2, ME, off(14, 8), 8)
-        .unit(90, ENEMY, UnitKind::Pikeman, off(2, 8))
-        .build();
-    for c in &mut v.cities {
-        let d = c.detail.as_mut().unwrap();
-        d.buildings.push(BuildingKind::Library);
-        d.options.retain(|o| o.item == RELAY);
-        d.yields.total.production = if c.id == CityId(1) { 20 } else { 10 };
-    }
-    let orders = ScriptedBrain::new(Faction::Switzerland, 7, ME).orders(&v);
-    assert!(orders.contains(&Order::SetProduction {
-        city: CityId(2),
-        item: RELAY
-    }));
-    assert!(!orders.contains(&Order::SetProduction {
-        city: CityId(1),
-        item: RELAY
-    }));
-    set_work_completed(&mut v, true);
-    assert!(
-        !ScriptedBrain::new(Faction::Switzerland, 7, ME)
-            .orders(&v)
-            .iter()
-            .any(|o| matches!(o, Order::SetProduction { item, .. } if *item == RELAY))
-    );
 }
 
 #[test]

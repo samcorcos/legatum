@@ -146,7 +146,7 @@ fn before_queue(
     news: &[Event],
 ) -> Option<ProductionItem> {
     let c = state.cities.get(&city)?;
-    if !enabled(state) || c.owner.is_barbarian() {
+    if c.owner.is_barbarian() {
         return None;
     }
     wanted(state, c.owner, city, sight, news)

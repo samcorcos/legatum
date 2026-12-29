@@ -1,5 +1,4 @@
 use legatum_core::experiments::{FactionRule, FactionRuleSet};
-use legatum_core::orders::Action;
 use legatum_core::*;
 use std::collections::BTreeMap;
 
@@ -278,100 +277,6 @@ fn zemstvo_replaces_mill_with_4_food_and_1_prod_and_respects_ablation() {
 }
 
 #[test]
-fn scorched_earth_requires_20_improvements_destroys_all_grants_2_permanent_vp_once() {
-    let mut s = test_game(&[(Faction::Russia, 0), (Faction::Germany, 1)]);
-    let c1 = found(&mut s, P0, Hex::from_offset(4, 4), 2);
-    let c2 = found(&mut s, P0, Hex::from_offset(10, 4), 2);
-    let _c_de = found(&mut s, P1, Hex::from_offset(14, 10), 2);
-    s.player_mut(P0).techs.insert(TechId::IronWorking);
-
-    let c1_pos = s.cities[&c1].pos;
-    let c2_pos = s.cities[&c2].pos;
-    let mut owned_tiles: Vec<Hex> = Vec::new();
-    for idx in 0..s.map.tiles.len() {
-        let h = s.map.hex_at(idx);
-        if h == c1_pos || h == c2_pos {
-            continue;
-        }
-        if owned_tiles.len() < 20 && h.distance(c1_pos) <= 4 {
-            let t = s.map.get_mut(h).unwrap();
-            t.owner = Some(P0);
-            t.city = Some(c1);
-            owned_tiles.push(h);
-        }
-    }
-    assert_eq!(owned_tiles.len(), 20);
-    for (i, &h) in owned_tiles.iter().take(19).enumerate() {
-        let t = s.map.get_mut(h).unwrap();
-        t.improved = true;
-        if i < 2 {
-            t.resource = Some(Resource::Iron);
-            t.terrain_improvement = None;
-        } else {
-            t.terrain_improvement = Some(ImprovementKind::Farm);
-        }
-    }
-    assert!(rules::actions::scorched_earth_blocker(&s, P0).is_some());
-
-    {
-        let t = s.map.get_mut(owned_tiles[19]).unwrap();
-        t.improved = true;
-        t.terrain_improvement = Some(ImprovementKind::Mine);
-    }
-    assert!(rules::actions::scorched_earth_blocker(&s, P0).is_none());
-
-    let view = player_view(&s, P0);
-    let se = view.actions.scorched_earth.expect("ScorchedEarthView");
-    assert_eq!(se.required, goals::RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS);
-    assert_eq!(se.improvements, 20);
-    assert_eq!(se.strategic_deposits, 2);
-    assert!(se.blocker.is_none());
-
-    let mut orders = BTreeMap::new();
-    orders.insert(
-        P0,
-        vec![Order::Action {
-            action: Action::ScorchedEarth,
-        }],
-    );
-    orders.insert(P1, vec![]);
-    let (s, events) = step(s, orders);
-
-    assert_eq!(
-        s.map
-            .tiles
-            .iter()
-            .filter(|t| t.owner == Some(P0) && (t.improved || t.terrain_improvement.is_some()))
-            .count(),
-        0
-    );
-    assert!(s.player(P0).scorched_earth_used);
-    assert!(s.player(P0).faction_goal_done);
-    assert!(goals::reached(&s, P0));
-    assert!(events.iter().any(|e| matches!(
-        e,
-        Event::ScorchedEarth {
-            player,
-            improvements_destroyed: 20,
-            strategic_destroyed: 2
-        } if *player == P0
-    )));
-    assert!(events.iter().any(|e| matches!(
-        e,
-        Event::FactionGoalCompleted { player, faction: Faction::Russia, vp: 2, again: false }
-            if *player == P0
-    )));
-    let goal_vp: u32 = scoring::vp(&s, P0)
-        .iter()
-        .filter(|(src, _)| matches!(src, VpSource::FactionGoal { .. }))
-        .map(|(_, n)| *n)
-        .sum();
-    assert_eq!(goal_vp, 2);
-
-    assert!(rules::actions::scorched_earth_blocker(&s, P0).is_some());
-}
-
-#[test]
 fn russia_ablation_switches_work() {
     let mut s = test_game(&[(Faction::Russia, 0), (Faction::Germany, 1)]);
     let c = found(&mut s, P0, Hex::from_offset(4, 4), 1);
@@ -381,16 +286,12 @@ fn russia_ablation_switches_work() {
     };
 
     s.setup.rule_experiments.faction_rules_off =
-        FactionRuleSet::from_iter([FactionRule::RussiaConscription, FactionRule::RussiaGoal]);
+        FactionRuleSet::from_iter([FactionRule::RussiaConscription]);
     assert_eq!(
         economy::production_cost(&s, P0, spear),
         data::unit_stats(UnitKind::Spearman).cost
     );
     assert!(economy::production_blocker(&s, &s.cities[&c], spear, true).is_none());
-    assert_eq!(
-        rules::actions::scorched_earth_blocker(&s, P0).as_deref(),
-        Some(goals::SWITCHED_OFF)
-    );
 }
 
 #[test]
@@ -481,109 +382,6 @@ fn cossack_grouped_city_assault_matches_resolution_as_attacker_and_defender() {
 }
 
 #[test]
-fn scorched_earth_preview_and_execution_match_with_pillaged_tiles_and_mismatched_strategic_improvements()
- {
-    let mut s = test_game(&[(Faction::Russia, 0), (Faction::Germany, 1)]);
-    let c1 = found(&mut s, P0, Hex::from_offset(4, 4), 2);
-    let _c_de = found(&mut s, P1, Hex::from_offset(14, 10), 2);
-    s.player_mut(P0).techs.insert(TechId::IronWorking);
-    s.player_mut(P0).techs.insert(TechId::Combustion);
-
-    let c1_pos = s.cities[&c1].pos;
-    let mut owned_tiles: Vec<Hex> = Vec::new();
-    for idx in 0..s.map.tiles.len() {
-        let h = s.map.hex_at(idx);
-        if h == c1_pos {
-            continue;
-        }
-        if owned_tiles.len() < 21 && h.distance(c1_pos) <= 4 {
-            let t = s.map.get_mut(h).unwrap();
-            t.owner = Some(P0);
-            t.city = Some(c1);
-            owned_tiles.push(h);
-        }
-    }
-    assert_eq!(owned_tiles.len(), 21);
-
-    // Tile 0: intact Iron Mine (counts as standing, total, AND strategic supply lost).
-    {
-        let t = s.map.get_mut(owned_tiles[0]).unwrap();
-        t.resource = Some(Resource::Iron);
-        t.improved = true;
-        t.terrain_improvement = None;
-    }
-    // Tile 1: Farm over revealed Oil (mismatched terrain improvement: counts as standing & total,
-    // does NOT supply Oil so must NOT count as strategic supply lost).
-    {
-        let t = s.map.get_mut(owned_tiles[1]).unwrap();
-        t.resource = Some(Resource::Oil);
-        t.improved = true;
-        t.terrain_improvement = Some(ImprovementKind::Farm);
-    }
-    // Tile 2: pillaged Iron Mine (does NOT count as standing or strategic supply lost,
-    // DOES count in total improvements destroyed on execution).
-    {
-        let t = s.map.get_mut(owned_tiles[2]).unwrap();
-        t.resource = Some(Resource::Iron);
-        t.improved = true;
-        t.pillaged = true;
-        t.terrain_improvement = None;
-    }
-    // Tiles 3..=19 (17 tiles): standing Farms -> 19 standing total (blocked), 20 total improved.
-    for &h in &owned_tiles[3..20] {
-        let t = s.map.get_mut(h).unwrap();
-        t.improved = true;
-        t.terrain_improvement = Some(ImprovementKind::Farm);
-    }
-    assert!(rules::actions::scorched_earth_blocker(&s, P0).is_some());
-    let view_blocked = player_view(&s, P0);
-    let se_blocked = view_blocked.actions.scorched_earth.expect("view");
-    assert_eq!(se_blocked.standing, 19);
-    assert_eq!(se_blocked.improvements, 20);
-    assert_eq!(se_blocked.strategic_deposits, 1);
-
-    // Tile 20: 20th standing Farm -> now 20 standing, 21 total (including pillaged), 1 strategic supply.
-    {
-        let t = s.map.get_mut(owned_tiles[20]).unwrap();
-        t.improved = true;
-        t.terrain_improvement = Some(ImprovementKind::Farm);
-    }
-    let view_ok = player_view(&s, P0);
-    let se_ok = view_ok.actions.scorched_earth.expect("view");
-    assert_eq!(se_ok.standing, 20);
-    assert_eq!(se_ok.improvements, 21);
-    assert_eq!(se_ok.strategic_deposits, 1);
-    assert!(se_ok.blocker.is_none());
-
-    let mut orders = BTreeMap::new();
-    orders.insert(
-        P0,
-        vec![Order::Action {
-            action: Action::ScorchedEarth,
-        }],
-    );
-    orders.insert(P1, vec![]);
-    let (after, events) = step(s, orders);
-    assert!(events.iter().any(|e| matches!(
-        e,
-        Event::ScorchedEarth {
-            player,
-            improvements_destroyed: 21,
-            strategic_destroyed: 1
-        } if *player == P0
-    )));
-    assert_eq!(
-        after
-            .map
-            .tiles
-            .iter()
-            .filter(|t| t.owner == Some(P0) && (t.improved || t.pillaged))
-            .count(),
-        0
-    );
-}
-
-#[test]
 fn conscription_purchase_only_shrinks_and_never_claims_new_tiles_on_underclaimed_city() {
     let mut s = test_game(&[(Faction::Russia, 0), (Faction::Germany, 1)]);
     // Pop 4 city with 0 grown tiles (under-claimed, e.g. boxed in earlier and now surrounded by free land).
@@ -608,83 +406,6 @@ fn conscription_purchase_only_shrinks_and_never_claims_new_tiles_on_underclaimed
     // Population dropped 4 -> 3, and NO new tile was claimed early during purchase resolution.
     assert_eq!(s.cities[&c].population, 3);
     assert_eq!(s.cities[&c].grown_tiles.len(), 0);
-}
-
-#[test]
-fn scorched_earth_validation_checks_post_city_projected_state_after_conscript_purchase() {
-    let mut s = test_game(&[(Faction::Russia, 0), (Faction::Germany, 1)]);
-    let c1 = found(&mut s, P0, Hex::from_offset(4, 4), 2);
-    let _c_de = found(&mut s, P1, Hex::from_offset(14, 10), 2);
-    s.player_mut(P0).gold = 500;
-
-    // Advance one turn so c1 claims its 1 grown tile at pop 2.
-    s.cities.get_mut(&c1).unwrap().food_stored = 0;
-    let mut empty = BTreeMap::new();
-    empty.insert(P0, vec![]);
-    empty.insert(P1, vec![]);
-    let (mut s, _) = step(s, empty);
-    assert_eq!(s.cities[&c1].population, 2);
-    assert_eq!(s.cities[&c1].grown_tiles.len(), 1);
-    let grown_hex = s.cities[&c1].grown_tiles[0];
-
-    // Give Russia exactly 20 standing owned improvements, INCLUDING `grown_hex`.
-    let c1_pos = s.cities[&c1].pos;
-    let mut count = 0;
-    {
-        let t = s.map.get_mut(grown_hex).unwrap();
-        t.improved = true;
-        t.terrain_improvement = Some(ImprovementKind::Farm);
-        count += 1;
-    }
-    for idx in 0..s.map.tiles.len() {
-        if count >= 20 {
-            break;
-        }
-        let h = s.map.hex_at(idx);
-        if h == c1_pos || h == grown_hex {
-            continue;
-        }
-        if h.distance(c1_pos) <= 4 {
-            let t = s.map.get_mut(h).unwrap();
-            t.owner = Some(P0);
-            t.city = Some(c1);
-            t.improved = true;
-            t.terrain_improvement = Some(ImprovementKind::Farm);
-            count += 1;
-        }
-    }
-    assert_eq!(count, 20);
-    // Standalone Scorched Earth is valid at turn start.
-    assert!(
-        validate_orders(
-            &s,
-            P0,
-            &[Order::Action {
-                action: Action::ScorchedEarth
-            }]
-        )
-        .is_empty()
-    );
-
-    // Combined with buying a conscript Spearman in c1 (drops pop 2 -> 1, releasing `grown_hex`),
-    // only 19 standing improvements remain post-purchase, so validation MUST reject Scorched Earth!
-    let combined = vec![
-        Order::BuyItem {
-            city: c1,
-            item: ProductionItem::Unit {
-                unit: UnitKind::Spearman,
-            },
-        },
-        Order::Action {
-            action: Action::ScorchedEarth,
-        },
-    ];
-    let errs = validate_orders(&s, P0, &combined);
-    assert!(
-        errs.iter()
-            .any(|e| e.index == 1 && e.message.contains("19")),
-        "expected Scorched Earth validation error after conscript purchase releases 20th tile, got {errs:?}"
-    );
 }
 
 #[test]

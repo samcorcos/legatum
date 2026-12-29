@@ -4,7 +4,7 @@
 import { useMemo } from 'react';
 import { isFighter } from '../airText';
 import { itemName } from '../data';
-import { coloniaRingKey, isColoniaFounder } from '../goalCities';
+import { COLONIA_RING_KEY, isColoniaFounder } from '../goalCities';
 import { tileIndex } from '../hex';
 import { settlementSite } from '../settlement';
 import { useGame } from '../store';
@@ -28,7 +28,7 @@ export function MapLensBar({ view, ownSel, lens, phone, desk, onInspect }: { vie
     hasCoverage={lens.lens === 'air' && !!lens.lensTiles.length} players={view?.players ?? []} me={view?.me} lens={lens.lens} collapsed={!!selection || desk} docked={!phone && !desk} shell={phone}
     onChange={(next) => { clearTouch(); useGame.getState().setPinMode(false); lens.setLens(next); }}
     pins={canPin && key ? { on: lens.pinning, count: pins.length, toggle: () => { clearTouch(); useGame.getState().setPinMode(!lens.pinning); }, clear: () => editPins(key, () => []) } : undefined} sites={lens.sites} settlerId={settleUnit?.id ?? null}
-    founderInHand={!!settleUnit && ownSel?.id === settleUnit.id} coloniaFounder={!!view && !!settleUnit && isColoniaFounder(view, settleUnit.id)} ringKey={coloniaRingKey(view)}
+    founderInHand={!!settleUnit && ownSel?.id === settleUnit.id} coloniaFounder={!!view && !!settleUnit && isColoniaFounder(view, settleUnit.id)} ringKey={COLONIA_RING_KEY}
     founderName={settleUnit ? itemName({ kind: 'Unit', unit: settleUnit.kind }, view?.players.find((p) => p.id === settleUnit.owner)?.faction) : undefined}
     onInspect={(hex) => {
       useGame.getState().jumpTo(hex);

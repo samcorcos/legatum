@@ -383,6 +383,18 @@ impl Planner<'_> {
             / 100
     }
 
+    /// A technology of a later era than our public one enters that era, which can begin the next
+    /// Age.
+    fn era_entry_bonus(&self, tech: TechId) -> i32 {
+        let v = self.view();
+        let mine = v.players.iter().find(|p| p.id == v.me).map_or(1, |p| p.era);
+        if legatum_core::data::era_index(tech) > mine {
+            self.decisions.era_entry_percent
+        } else {
+            0
+        }
+    }
+
     /// Fixed per technology and seat, so a re-evaluation never flips equal technologies.
     fn stable_jitter(&self, tech: TechId) -> i32 {
         // Keep existing jitter keys when inserting technologies into earlier eras: these take the
@@ -665,10 +677,9 @@ impl Planner<'_> {
             }
             _ => 0,
         };
-        let work_priority = if self.work_plan_open()
-            && self
-                .work_plan()
-                .is_some_and(|p| p.research.contains(&tech) && p.turns <= self.turns_remaining())
+        let work_priority = if self
+            .work_plan()
+            .is_some_and(|p| p.research.contains(&tech) && p.turns <= self.turns_remaining())
         {
             350
         } else {
@@ -693,8 +704,6 @@ impl Planner<'_> {
         } else {
             0
         };
-        // In a missions game only the mission's own wonder counts, through `work_priority`.
-        let great_work = !self.view().rule_experiments.missions && self.missing_great_work() > 0;
         faction_priority
             + foundation
             + self.goal_tech_priority(tech)
@@ -789,10 +798,8 @@ impl Planner<'_> {
                     40 + k.expansion + k.economy / 4 + k.science / 4 + self.decisions.law_tech_bonus
                 }
                 TechId::Philosophy => {
-                    // The Great Library is worth 2 VP.
-                    20 + k.science / 2
-                        + self.ctx.own_cities.len() as i32 * 12
-                        + if great_work { 40 + k.science / 2 } else { 0 }
+                    // The Great Library is a wonder a mission can ask for.
+                    20 + k.science / 2 + self.ctx.own_cities.len() as i32 * 12
                 }
                 TechId::Feudalism => {
                     20 + k.military / 2
@@ -812,11 +819,7 @@ impl Planner<'_> {
                     100 + k.military + k.economy / 4 + if arms_race { 120 } else { 0 }
                 }
                 // The Grand Canal and +1 Production per Workshop family.
-                TechId::Guilds => {
-                    60 + k.economy / 2
-                        + self.ctx.own_cities.len() as i32 * 8
-                        + if great_work { 35 } else { 0 }
-                }
+                TechId::Guilds => 60 + k.economy / 2 + self.ctx.own_cities.len() as i32 * 8,
                 TechId::Chivalry => {
                     20 + k.military / 2 + if arms_race || threatened { 90 } else { 0 }
                 }
@@ -835,9 +838,7 @@ impl Planner<'_> {
                 }
                 TechId::Banking => {
                     // Commerce has its own paid Great Work finish (the Grand Bazaar).
-                    80 + k.economy
-                        + if broke { 120 } else { 0 }
-                        + if great_work { 40 + k.economy / 2 } else { 0 }
+                    80 + k.economy + if broke { 120 } else { 0 }
                 }
                 TechId::Industrialization => {
                     100 + k.economy + k.military / 2 + self.decisions.industry_tech_bonus
@@ -882,10 +883,7 @@ impl Planner<'_> {
                     } else {
                         0
                     };
-                    35 + k.economy / 2
-                        + self.ctx.own_cities.len() as i32 * 6
-                        + if great_work { 35 } else { 0 }
-                        + steam_iron
+                    35 + k.economy / 2 + self.ctx.own_cities.len() as i32 * 6 + steam_iron
                 }
                 TechId::Railways => 35 + k.aggression / 2 + k.economy / 4,
                 TechId::MilitaryScience => {
@@ -905,11 +903,7 @@ impl Planner<'_> {
                             * 8
                 }
                 // The Highland Park Ford Plant and Factories +2 Production.
-                TechId::AssemblyLine => {
-                    45 + k.economy
-                        + self.ctx.own_cities.len() as i32 * 8
-                        + if great_work { 35 } else { 0 }
-                }
+                TechId::AssemblyLine => 45 + k.economy + self.ctx.own_cities.len() as i32 * 8,
                 TechId::Combustion => 45 + k.military / 2 + k.economy / 2,
                 // The Stock Exchange, the Gold line's third building.
                 // The Stock Exchange and +1 Science per University family.

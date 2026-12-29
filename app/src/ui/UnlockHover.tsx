@@ -2,7 +2,6 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { createPortal } from 'react-dom';
 import type { Faction, ProductionItem } from '../types';
 import { costInFactionYield, costYield } from '../data';
-import { missionsOn } from '../missions/model';
 import { isIndustryMode } from '../industry';
 import { useGame } from '../store';
 import { unitPanelUrl, unitThumbUrl } from '../unitArt';
@@ -158,9 +157,8 @@ export function UnlockItem({ entry, faction, className, children }: { entry: Tec
 function UnlockCard({ id, anchor, mode, layoutTick, entry, faction, onClose }: { id: string; anchor: { current: HTMLElement | null }; mode: Exclude<Mode, null>; layoutTick: number; entry: TechCardUnlock; faction: Faction; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number; side: string } | null>(null);
-  const missions = useGame((s) => missionsOn(s.views?.[s.seat]));
   const industry = useGame((s) => isIndustryMode(s.views?.[s.seat]));
-  const hover = unlockHover(entry, faction, missions, industry);
+  const hover = unlockHover(entry, faction, industry);
   useLayoutEffect(() => {
     const el = ref.current, row = anchor.current;
     if (!el || !row) return;

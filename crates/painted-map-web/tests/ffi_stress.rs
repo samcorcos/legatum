@@ -654,7 +654,7 @@ fn overlay_aggregate_dash_work_is_bounded_across_many_cross_map_orders() {
 
 #[test]
 fn large_dense_observer_payload_above_32_mib_is_accepted() {
-    // Regression (Finding 4): a real 128x128 late-game observer_view_for with 300 cities and full
+    // Regression (Finding 4): a real 128x128 late-game observer_view_for with 320 cities and full
     // production options exceeds the old 32 MiB cap (~37+ MiB) and must be accepted cleanly.
     let mut setup = GameSetup::standard(2026, [Faction::Athens, Faction::Sparta]);
     setup.players.truncate(2);
@@ -669,7 +669,7 @@ fn large_dense_observer_payload_above_32_mib_is_accepted() {
     let mut founded = 0usize;
     'outer: for row in (2..126).step_by(6) {
         for col in (2..126).step_by(6) {
-            if founded >= 300 {
+            if founded >= 320 {
                 break 'outer;
             }
             let owner = PlayerId((founded % 2) as u8);
@@ -684,7 +684,7 @@ fn large_dense_observer_payload_above_32_mib_is_accepted() {
             }
         }
     }
-    assert_eq!(founded, 300, "expected 300 founded cities on 128x128 map");
+    assert_eq!(founded, 320, "expected 320 founded cities on 128x128 map");
 
     let view = observer_view_for(&state, PlayerId(0));
     assert_eq!(view.tiles.len(), 128 * 128);
@@ -695,11 +695,11 @@ fn large_dense_observer_payload_above_32_mib_is_accepted() {
     let json = serde_json::to_string(&view).unwrap();
     assert!(
         json.len() > 32 * 1024 * 1024,
-        "expected 300-city late-game observer JSON > 32 MiB, got {} bytes",
+        "expected 320-city late-game observer JSON > 32 MiB, got {} bytes",
         json.len()
     );
     let parsed = parse_view(&json).expect("valid large observer payload must be accepted");
-    assert_eq!(parsed.cities.len(), 300);
+    assert_eq!(parsed.cities.len(), 320);
     assert_eq!(parsed.width, 128);
     assert_eq!(parsed.height, 128);
 }

@@ -83,7 +83,7 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
         if (x < map.left || x >= map.right || y < map.top || y >= map.bottom) return 0;
         // The sidebar is transparent between its floating cards. Only count surfaces crossing the selected tile's band.
         const islands = document.querySelectorAll('.unit-panel, .topbar, .minimap, .lens-legend, .map-lenses, .advisor-card, '
-          + '.right-sidebar :is(.leader-ribbon, .lr-popover, .sidebar-goal, .sidebar-objective, .hud-card, .turn-details, .turn-action-dock)');
+          + '.right-sidebar :is(.leader-ribbon, .lr-popover, .sidebar-goal, .hud-card, .turn-details, .turn-action-dock)');
         let left = map.left, right = map.right;
         for (const island of islands) {
           const b = island.getBoundingClientRect();

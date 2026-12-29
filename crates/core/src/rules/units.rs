@@ -1064,23 +1064,6 @@ fn allied_city_destination(view: &PlayerView, player: PlayerId, to: Hex) -> Resu
     Ok(())
 }
 
-/// The reason a route is closed, naming a closed country (Sakoku) when `at` lies in one.
-fn closed_borders(view: &PlayerView, what: &str, at: Hex) -> String {
-    if let Some(owner) = view
-        .tile(at)
-        .and_then(|t| t.owner)
-        .filter(|o| view.is_closed(*o))
-    {
-        let name = view
-            .players
-            .iter()
-            .find(|p| p.id == owner)
-            .map_or("A rival", |p| p.name.as_str());
-        return format!("{what}: {name} has closed the country to foreign units at Peace");
-    }
-    what.to_string()
-}
-
 fn with_declarations(view: &PlayerView, declares: impl Fn(TeamId) -> bool) -> PlayerView {
     let mut at_war = view.clone();
     for r in &mut at_war.diplomacy.relations {
@@ -1141,7 +1124,7 @@ fn check_known_path(
             return Err("route must use explored, passable terrain".into());
         }
         if !view.can_step_borders(view.me, kind, prev, h) {
-            return Err(closed_borders(view, "route crosses closed borders", h));
+            return Err("route crosses closed borders".into());
         }
         let enemy = |owner: PlayerId| view.at_war(view.me, owner);
         if view.faction_of(view.me) != Faction::Mongols
@@ -1189,11 +1172,7 @@ fn check_known_move(view: &PlayerView, kind: UnitKind, from: Hex, to: Hex) -> Re
     // find_path uses Map only for coordinates/dimensions. Every movement cost comes
     // from PlayerView, with unknown intermediate tiles treated as potentially passable.
     if view.movement_path(view.me, kind, from, to).is_none() {
-        return Err(closed_borders(
-            view,
-            "destination cannot be reached with the current borders",
-            to,
-        ));
+        return Err("destination cannot be reached with the current borders".into());
     }
     Ok(())
 }
@@ -2078,8 +2057,6 @@ pub fn check_elimination(state: &mut GameState, events: &mut Vec<Event>) {
         }
         if state.cities_of(p).next().is_none() {
             state.player_mut(p).alive = false;
-            // An unpaid Food Tribute dies with the empire: no VP, nothing returned.
-            state.player_mut(p).food_tribute = None;
             let rebels = super::barbarians::raise_rebels(state, p).len() as u32;
             state.units.retain(|_, u| u.owner != p);
             events.push(Event::PlayerEliminated { player: p, rebels });

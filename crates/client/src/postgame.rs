@@ -440,17 +440,6 @@ impl<'a> InputRef<'a> {
         self.players.iter().find(|p| p.id == owner).map(|p| p.team)
     }
 
-    fn faction_of(&self, owner: PlayerId) -> Faction {
-        if owner.is_barbarian() {
-            return Faction::India;
-        }
-        self.players
-            .iter()
-            .find(|p| p.id == owner)
-            .expect("known player")
-            .faction
-    }
-
     fn series_for(&self, id: PlayerId) -> Option<&EmpireSeriesRef<'a>> {
         self.empires.get(usize::from(id.0))
     }
@@ -1292,11 +1281,7 @@ fn tell(c: &Chronicle, input: &InputRef<'_>, neutral: bool) -> Told {
             city,
         } => {
             let yours = mine(*player);
-            let text = format!(
-                "{} completed {} in {city} (+1 VP)",
-                name(*player),
-                the(*building)
-            );
+            let text = format!("{} completed {} in {city}", name(*player), the(*building));
             (*turn, "GreatWork", vec![*player], text, yours, tone(yours))
         }
         Chronicle::Wonder {
@@ -1307,34 +1292,6 @@ fn tell(c: &Chronicle, input: &InputRef<'_>, neutral: bool) -> Told {
             let yours = mine(*player);
             let text = format!("{} discovered {}", name(*player), wonder.name());
             (*turn, "Wonder", vec![*player], text, yours, tone(yours))
-        }
-        Chronicle::Objective {
-            turn,
-            player,
-            era,
-            objective,
-        } => {
-            let yours = mine(*player);
-            let text = format!(
-                "{} scored the {} with {} (+{} VP)",
-                name(*player),
-                in_sentence(*era, "Age"),
-                objective.split(':').next().unwrap_or_default(),
-                legatum_core::objectives::card_vp(*era)
-            );
-            (*turn, "Objective", vec![*player], text, yours, tone(yours))
-        }
-        Chronicle::Goal { turn, player } => {
-            let yours = mine(*player);
-            let goal = crate::ledger::goal_name(input.faction_of(*player));
-            let who_name = name(*player);
-            let whose = match who_name.as_str() {
-                "You" => "your",
-                _ if plural_people(&name_of(input, *player, neutral)) => "their",
-                _ => "its",
-            };
-            let text = format!("{who_name} completed {whose} goal: {goal}");
-            (*turn, "Goal", vec![*player], text, yours, tone(yours))
         }
         Chronicle::Eliminated { turn, player } => {
             let yours = mine(*player);
@@ -1438,10 +1395,7 @@ fn tell(c: &Chronicle, input: &InputRef<'_>, neutral: bool) -> Told {
                 Chronicle::Era { .. } => "emblem-tech",
                 Chronicle::GreatWork { .. } => "emblem-greatwork",
                 Chronicle::Wonder { .. } => "emblem-ruin",
-                Chronicle::Objective { .. }
-                | Chronicle::Goal { .. }
-                | Chronicle::Won { .. }
-                | Chronicle::Drawn { .. } => "emblem-milestone",
+                Chronicle::Won { .. } | Chronicle::Drawn { .. } => "emblem-milestone",
                 Chronicle::Eliminated { .. } => "ui-cross",
                 Chronicle::HoldStarted { .. } | Chronicle::HoldBroken { .. } => "vp",
             },
@@ -1464,7 +1418,6 @@ fn tell(c: &Chronicle, input: &InputRef<'_>, neutral: bool) -> Told {
                 | Chronicle::HoldStarted { .. }
                 | Chronicle::HoldBroken { .. }
                 | Chronicle::GreatWork { .. }
-                | Chronicle::Goal { .. }
                 | Chronicle::Era { first: true, .. }
         ),
         battle: matches!(
@@ -1476,12 +1429,10 @@ fn tell(c: &Chronicle, input: &InputRef<'_>, neutral: bool) -> Told {
             Chronicle::Eliminated { player, .. } if !neutral && *player == input.me => 0,
             Chronicle::Captured { .. }
             | Chronicle::Razed { ordered: false, .. }
-            | Chronicle::Objective { .. }
             | Chronicle::Eliminated { .. }
             | Chronicle::HoldStarted { .. }
             | Chronicle::HoldBroken { .. }
-            | Chronicle::GreatWork { .. }
-            | Chronicle::Goal { .. } => {
+            | Chronicle::GreatWork { .. } => {
                 if yours {
                     1
                 } else {
@@ -2203,21 +2154,9 @@ mod tests {
     }
 
     #[test]
-    fn age_card_vp_and_teammate_vs_own_razed_city() {
+    fn teammate_vs_own_razed_city() {
         let mut h = base_history();
         h.chronicle = vec![
-            Chronicle::Objective {
-                turn: 5,
-                player: PlayerId(1),
-                era: 5,
-                objective: "Tribute: pay 900 Gold".into(),
-            },
-            Chronicle::Objective {
-                turn: 5,
-                player: PlayerId(1),
-                era: 8,
-                objective: "Tribute: pay 1900 Gold".into(),
-            },
             razed(5, 1, 2, "Sparta", false, false),
             razed(5, 1, 2, "Beta", false, true),
             razed(5, 1, 0, "Bern", false, false),
@@ -2234,14 +2173,6 @@ mod tests {
         assert_eq!(
             pairs,
             [
-                (
-                    "The Mongols scored the Industrial Age with Tribute (+1 VP)",
-                    "neutral"
-                ),
-                (
-                    "The Mongols scored the Modern Age with Tribute (+2 VP)",
-                    "neutral"
-                ),
                 ("The Mongols sacked Sparta, a city of Sparta", "against"),
                 (
                     "The Mongols bombarded Beta to ruins (a city of Sparta)",
@@ -2328,24 +2259,9 @@ mod tests {
     }
 
     #[test]
-    fn plural_people_verbs_and_goal_pronouns() {
+    fn plural_people_take_a_plural_verb() {
         let mut h = base_history();
-        h.chronicle = vec![
-            elim(5, 1),
-            elim(5, 2),
-            Chronicle::Goal {
-                turn: 5,
-                player: PlayerId(1),
-            },
-            Chronicle::Goal {
-                turn: 5,
-                player: PlayerId(2),
-            },
-            Chronicle::Goal {
-                turn: 5,
-                player: PlayerId(0),
-            },
-        ];
+        h.chronicle = vec![elim(5, 1), elim(5, 2)];
         let v = finished_view(
             &[Faction::Switzerland, Faction::Inca, Faction::Athens],
             Some(h),
@@ -2358,9 +2274,6 @@ mod tests {
             .collect();
         assert_eq!(texts[0], "The Inca were eliminated");
         assert_eq!(texts[1], "Athens was eliminated");
-        assert!(texts[2].starts_with("The Inca completed their goal: "));
-        assert!(texts[3].starts_with("Athens completed its goal: "));
-        assert!(texts[4].starts_with("You completed your goal: "));
     }
 
     #[test]

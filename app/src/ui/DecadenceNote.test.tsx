@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
-import { withV2 } from '../test/vpV2Fixture';
+import { withRace } from '../test/raceFixture';
 import { decadencePercent } from '../data';
 import type { CityYields, PlayerView } from '../types';
 import { YieldSourceTable } from './bits';
@@ -17,7 +17,7 @@ beforeEach(async () => {
   const client = new FixtureClient();
   await client.newGame(await client.standardSetup('42', 'India', 'Byzantium', 'Ada', 'Bo'));
   client.endTurn({});
-  view = withV2(structuredClone(client.view(0)), { era: 2, lead: 60 });
+  view = withRace(structuredClone(client.view(0)), { era: 2, lead: 60 });
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
@@ -54,12 +54,12 @@ it('Food has no decadence line: its hover points to the growth bar instead', () 
   expect(host.textContent).not.toContain('Decadence −');
   expect(host.querySelector('[data-testid="decadence-food-pointer"]')!.textContent).toBe('Decadence also slows growth: see the city’s growth bar.');
   expect(host.querySelector('[data-testid="decadence-note"]')).toBeNull();
-  act(() => useGame.setState({ views: [withV2(structuredClone(view), { era: 2 })] }));
+  act(() => useGame.setState({ views: [withRace(structuredClone(view), { era: 2 })] }));
   expect(host.querySelector('[data-testid="decadence-food-pointer"]')).toBeNull();
 });
 
 it('no decadence in the view still names the rate from the line itself', () => {
-  const flat = withV2(structuredClone(view), { era: 2 });
+  const flat = withRace(structuredClone(view), { era: 2 });
   act(() => useGame.setState({ views: [flat] }));
   act(() => root.render(<YieldSourceTable yields={yields()} k="production" />));
   expect(host.querySelector('[data-testid="decadence-note"]')!.textContent).toContain(`cut by ${pct}%`);

@@ -1102,9 +1102,6 @@ dialog.settings-modal {
 :is(.topbar[data-compact~='tomb'] .tomb-readout, .tomb-readout.is-short) .tomb-long { display: none; }
 .tomb-readout { position: relative; padding-bottom: 4px; }
 .tomb-readout::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(to right, var(--gilt, #8f6f1c) var(--tomb-done, 0%), var(--rule-2, #cbbd9c) var(--tomb-done, 0%)); }
-.faction-goal-progress { display: grid; gap: 3px; padding: 4px 8px; border-left: 3px solid var(--gilt); background: color-mix(in srgb, var(--gilt) 10%, var(--panel)); font: 600 11px/1.25 var(--sans); color: var(--ink); cursor: help; }
-.faction-goal-meter { display: block; height: 4px; overflow: hidden; border-radius: 2px; background: color-mix(in srgb, var(--gilt) 20%, var(--panel)); box-shadow: inset 0 0 0 1px var(--rule); }
-.faction-goal-meter i { display: block; height: 100%; background: var(--gilt); }
 /* Strategic supply: one chip per revealed resource after Science, spare / supplied. */
 .supplies { display: flex; align-items: center; height: 100%; gap: 2px; }
 .supply-stat.supply-era { box-shadow: inset 0 -3px var(--gilt); }
@@ -1168,12 +1165,9 @@ dialog.settings-modal {
   .topbar[data-compact~='words'] .research-chip.needs::after { display: none; }
   .topbar[data-compact~='words'] .turn-meta { gap: 0; }
   /* The narrowest desktop windows. The connection mark closes up, the warning drops its coin (it stands beside the
-     Gold total) and an Age card you can't pay yet leaves the bar (the sidebar shows it). */
+     Gold total). */
   .topbar[data-compact~='marks'] .net { padding-inline: 4px; }
-  .topbar[data-compact~='marks'] :is(.gold-warning .amt-icon, .vp-ready-chip.quiet) { display: none; }
-  /* "+1 VP available" keeps its gilt "+1": still a button, with the words in its tooltip and label. */
-  .topbar[data-compact~='point'] .vp-ready-chip em { display: none; }
-  .topbar[data-compact~='point'] .vp-ready-chip { padding-inline: 4px; }
+  .topbar[data-compact~='marks'] .gold-warning .amt-icon { display: none; }
   .topbar[data-compact~='year'] .turn-year { display: none; }
   /* The city glyph is 15px wide; 4px gutters plus the border keep a 24px hit area. */
   .topbar[data-compact~='cities'] .tb-nav-cities { padding-inline: 4px; letter-spacing: 0; }
@@ -4475,9 +4469,6 @@ dialog.gameover::backdrop {
 .production-choice.wonder-site .prod-name .prod-where { white-space: normal; overflow-wrap: anywhere; }
 .production-choice .production-blocker.prod-buy-why { padding: 3px 8px 1px; font-weight: 500; }
 .cp-great-works .hint { cursor: help; text-wrap: balance; }
-/* The mark says the hint has more to read (pillar 9). */
-/* Upright and a size up from the italic hint, so it reads as a mark, not as a letter of the sentence. */
-.cp-great-works .hint .hint-tip-mark { color: var(--accent); font: normal 600 16px/1 var(--sans); }
 /* A faction piece's difference from the standard item it replaces: only the changes, green when better, the cost colour when worse. */
 .prod-vs { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin-top: 2px; font: 600 12px/1.3 var(--sans); }
 .prod-vs-label { color: var(--ink-2); font-weight: 500; }
@@ -4527,9 +4518,7 @@ dialog.gameover::backdrop {
 .cp-banked .lbl { margin-right: 4px; }
 .cp-now-tag { font: 600 11px/1.2 var(--sans); color: var(--bad); }
 .cp-now-tag.starts { color: var(--ink-2); }
-.cp-resume { margin: 6px 0 2px; }
 /* The queue's icon-button sizing (.production-queue button) must not squeeze this labelled button. */
-.production-queue .cp-resume .btn { display: inline-flex; width: auto; height: auto; min-width: 0; min-height: 28px; padding: 3px 14px 1px; color: var(--btn-ink); background: var(--btn-bg); border-color: var(--btn-border); }
 .queue-badge.queue-count { border-radius: 10px; padding: 0 5px; }
 /* Why the card just clicked can't be built. */
 .production-notice { grid-column: 1 / -1; padding: 4px 8px; border: 1px solid var(--rule-2); border-top: 0; font: 600 12px/1.35 var(--sans); }
@@ -4567,9 +4556,6 @@ dialog.gameover::backdrop {
 .research-chip-plan > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .research-chip-plan small { color: var(--muted); }
 .research-chip-plan .research-queue-number { min-width: 16px; height: 16px; font-size: 10px; }
-/* A Treatise taking all Science: the pause reads first, in bold chip ink (a chosen pause, not an alarm), in place of the progress bar. */
-.research-chip-pause { font-weight: 600; }
-.research-chip-pause small { font-weight: 400; }
 
 /* Disabled controls stay readable: a disabled label still says what is unavailable (and often
    why), so instead of fading the whole control, it loses its fill and emphasis and keeps muted
@@ -4608,15 +4594,6 @@ dialog.gameover::backdrop {
 
 .city-panel .cp-head { position: sticky; top: 0; z-index: 3; background: var(--panel); border-bottom: 1px solid var(--rule); }
 .cp-great-works > .cp-great-works-head { display: block; margin: 0; padding: 10px 0 5px; font: 600 10px/1.3 var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--label-color); }
-.cp-great-works .wonder-locked { opacity: 0.68; }
-.cp-great-works .wonder-locked .prod { grid-column: 1 / -1; min-height: 42px; cursor: not-allowed; border-style: dashed; }
-.cp-great-works .wonder-locked .prod-go { color: var(--muted); }
-.cp-great-works .prod-unavailable-toggle { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; margin: 4px 0 8px; padding: 6px 10px; border: 1px solid var(--rule-2); border-radius: 3px; background: var(--field); color: var(--ink-2); font: 600 12px/1.3 var(--sans); text-align: left; cursor: pointer; }
-.cp-great-works .prod-unavailable-toggle::before { content: ''; flex: none; border-left: 5px solid currentColor; border-block: 4px solid transparent; transition: transform 0.15s; }
-.cp-great-works .prod-unavailable-toggle[aria-expanded='true']::before { transform: rotate(90deg); }
-.cp-great-works .prod-unavailable-toggle:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: -2px; }
-@media (hover: hover) { .cp-great-works .prod-unavailable-toggle:hover { color: var(--accent); border-color: var(--accent); } }
-.cp-great-works .prod-unavailable-list { padding-bottom: 8px; }
 .city-panel.city-placement { overflow: visible; padding: 14px 16px; max-height: none; background: var(--panel); border: 2px solid var(--gilt); box-shadow: 0 8px 32px rgba(24, 18, 8, 0.35); }
 .city-placement-kicker { margin: 0 0 7px; font: 700 11px/1.3 var(--sans); letter-spacing: 0.12em; text-transform: uppercase; color: var(--label-color); }
 .city-placement-instruction { margin: 0; font: 700 19px/1.25 var(--sans); color: var(--ink); text-wrap: pretty; }

@@ -11,13 +11,11 @@ use super::production_page::class_line;
 use super::this_turn::{Sum, sum};
 use super::{ClientSession, Named, Picker};
 use crate::art::{Picture, benefits, large, tech_art};
-use legatum_client::age_cards::{Status, age_cards};
 use legatum_client::purchase::research_goal;
 use legatum_core::data::{DEFAULT_TURN_LIMIT, tech_name_in};
 use legatum_core::eras::{era_name, research_path, researchable_with};
 use legatum_core::experiments::RuleExperiments;
 use legatum_core::kind_set::KindSet;
-use legatum_core::objectives::Price;
 use legatum_core::research::TechUnlock;
 use legatum_core::view::{PlayerView, TechOption};
 use legatum_core::{Faction, Order, ProductionItem, TechId};
@@ -90,8 +88,6 @@ pub struct Now {
     pub tech: TechId,
     pub name: String,
     pub picture: Picture,
-    /// "Researching now", or "Paused" while a Treatise takes all Science.
-    pub head: &'static str,
     /// "3 turns · done turn 12"
     pub line: String,
     pub stored: i32,
@@ -165,10 +161,8 @@ pub struct ResearchPage {
     pub known: usize,
     pub total: usize,
     pub now: Option<Now>,
-    /// A Treatise takes all Science: the first in the queue waits.
-    pub paused: bool,
     pub heading_for: Option<HeadingFor>,
-    /// Why research waits: a Treatise being paid, no Science.
+    /// Why research waits: no Science.
     pub notes: Vec<String>,
     /// Every queued technology in order, the one researched now first.
     pub queue: Vec<TechCard>,
@@ -251,13 +245,11 @@ fn without(view: &PlayerView, queue: &[TechId], tech: TechId) -> Vec<TechId> {
     legal(view, queue.iter().copied().filter(|t| *t != tech))
 }
 
-/// Today's Science for the forecasts, with this turn's Treatise order applied (`withOrderedTreatise`).
+/// Today's Science for the forecasts.
 struct Forecast<'a> {
     view: &'a PlayerView,
     science: i32,
     stored: i32,
-    /// Science the running Treatise still needs, taken before research; None with none.
-    owed: Option<i32>,
     last_turn: u32,
 }
 
@@ -266,75 +258,33 @@ fn div_up(a: i32, b: i32) -> i32 {
 }
 
 impl<'a> Forecast<'a> {
-    fn new(view: &'a PlayerView, orders: &[Order]) -> Self {
-        let mut stored = view.research.progress;
-        let mut owed = view
-            .players
-            .iter()
-            .find(|p| p.id == view.me)
-            .and_then(|p| p.treatise.as_ref())
-            .map(|t| t.price as i32 - t.paid as i32);
-        let ordered = age_cards(view, orders)
-            .into_iter()
-            .find(|c| c.status == Status::Queued)
-            .and_then(|c| match c.price {
-                Some(Price::Science { amount }) => Some(amount as i32),
-                _ => None,
-            });
-        if let (None, Some(price)) = (owed, ordered) {
-            let bank = stored.max(0);
-            if bank >= price {
-                stored = bank - price;
-            } else {
-                (stored, owed) = (0, Some(price - bank));
-            }
-        }
+    fn new(view: &'a PlayerView) -> Self {
         Forecast {
             view,
             science: view.economy.science_per_turn.total,
-            stored,
-            owed,
+            stored: view.research.progress,
             last_turn: view.turn_limit.unwrap_or(DEFAULT_TURN_LIMIT),
-        }
-    }
-
-    /// `treatiseTurns`: how long the Treatise still takes all Science; 0 with none, None if it never fills.
-    fn treatise_turns(&self) -> Option<i32> {
-        match self.owed {
-            None => Some(0),
-            Some(owed) if self.stored >= owed => Some(1),
-            Some(owed) => (self.science > 0).then(|| div_up(owed - self.stored, self.science)),
         }
     }
 
     /// `queueSchedule`: the turns from now until each is known, at most one a turn; None with no Science.
     fn schedule(&self, queue: &[TechId]) -> Vec<Option<i32>> {
-        let floor = self.treatise_turns().map(|t| t + 1);
         // One a turn at the earliest: the last turn given, None once one never arrives.
         let mut last = Some(0);
-        let mut sum = self.owed.unwrap_or(0) - self.stored;
+        let mut sum = -self.stored;
         queue
             .iter()
             .map(|t| {
                 sum += option(self.view, *t).map_or(0, |o| o.cost.total);
-                let needed = match floor {
-                    Some(floor) if sum <= 0 => Some(floor),
-                    Some(floor) if self.science > 0 => Some(floor.max(div_up(sum, self.science))),
-                    _ => None,
+                let needed = if sum <= 0 {
+                    Some(1)
+                } else {
+                    (self.science > 0).then(|| div_up(sum, self.science).max(1))
                 };
                 last = needed.zip(last).map(|(needed, last)| needed.max(last + 1));
                 last
             })
             .collect()
-    }
-
-    /// What the first in the queue is doing.
-    fn first_word(&self) -> &'static str {
-        if self.owed.is_some() {
-            "Paused"
-        } else {
-            "Researching now"
-        }
     }
 
     fn ends_first(&self, turns: i32) -> bool {
@@ -526,11 +476,7 @@ fn detail(
     };
     let when = match (state, order) {
         (TechState::Known, _) => "You know this technology.".into(),
-        (_, Some(1)) => format!(
-            "{} · {}",
-            f.first_word(),
-            or_none(schedule[0], &|t| f.both(t))
-        ),
+        (_, Some(1)) => format!("Researching now · {}", or_none(schedule[0], &|t| f.both(t))),
         (_, Some(n)) => format!(
             "{} · {}",
             queued_words(n),
@@ -604,22 +550,6 @@ fn detail(
 
 fn notes(f: &Forecast) -> Vec<String> {
     let mut out = Vec::new();
-    if f.owed.is_some() {
-        out.push(match f.treatise_turns() {
-            None => "Your Treatise takes all Science. Research waits until it is paid.".into(),
-            Some(n) => {
-                let long = if n == 1 {
-                    "this turn".into()
-                } else {
-                    format!("for {n} more turns")
-                };
-                let resumes = f.view.turn + n as u32;
-                format!(
-                    "Your Treatise takes all Science {long}. Research resumes on turn {resumes}."
-                )
-            }
-        });
-    }
     if f.science <= 0 {
         out.push(no_science(f.view).into());
     }
@@ -674,7 +604,7 @@ fn research_page(
     advised: Option<TechId>,
 ) -> ResearchPage {
     const NUMERALS: [&str; 9] = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"];
-    let f = Forecast::new(view, orders);
+    let f = Forecast::new(view);
     let schedule = f.schedule(queue);
     let mut eras: Vec<EraList> = Vec::new();
     for (era, numeral) in (0..).zip(NUMERALS) {
@@ -713,9 +643,8 @@ fn research_page(
         tech: c.tech,
         name: c.name.clone(),
         picture: large(c.picture.clone()),
-        head: f.first_word(),
         line: schedule[0].map_or_else(|| NO_SCIENCE.into(), |t| alone(f.both(t))),
-        stored: (f.stored - f.owed.unwrap_or(0)).clamp(0, c.cost),
+        stored: f.stored.clamp(0, c.cost),
         cost: c.cost,
     });
     let summary = match schedule.last() {
@@ -734,7 +663,6 @@ fn research_page(
         known,
         total,
         now,
-        paused: f.owed.is_some(),
         heading_for,
         notes: notes(&f),
         queue: queued,
@@ -1009,13 +937,13 @@ mod tests {
             page(&mut s, "queue_tech", *t);
         }
         call(&mut s, json!({ "m": "end_turn" }));
-        let f = Forecast::new(&s.view, &[]);
+        let f = Forecast::new(&s.view);
         let engine: Vec<Option<i32>> = s.view.research.schedule.iter().map(|x| x.turns).collect();
         assert_eq!(engine.len(), 3);
         assert_eq!(f.schedule(&s.view.research.queue), engine);
     }
 
-    /// A Treatise takes Science first, and no date is given without Science or after the last turn.
+    /// No date is given without Science or after the last turn.
     #[test]
     fn what_holds_research_up_is_said() {
         let s = session(Faction::Switzerland);
@@ -1023,31 +951,8 @@ mod tests {
         let tech = view.research.available[0].tech;
         let cost = view.research.available[0].cost.total;
         (view.economy.science_per_turn.total, view.research.progress) = (10, 0);
-        let plain = Forecast::new(&view, &[]).schedule(&[tech])[0].unwrap();
+        let plain = Forecast::new(&view).schedule(&[tech])[0].unwrap();
         assert_eq!(plain, div_up(cost, 10));
-        let me = view.me;
-        let mut paying = view.clone();
-        let p = paying.players.iter_mut().find(|p| p.id == me).unwrap();
-        p.treatise = Some(legatum_core::objectives::Treatise {
-            era: 1,
-            price: 50,
-            paid: 20,
-        });
-        let page = research_page(&paying, &[], &[tech], None, None);
-        assert_eq!((page.now.unwrap().head, page.paused), ("Paused", true));
-        let reading = research_page(&paying, &[], &[tech], Some(tech), None);
-        assert!(reading.open.unwrap().when.starts_with("Paused · "));
-        assert_eq!(
-            page.notes,
-            [format!(
-                "Your Treatise takes all Science for 3 more turns. Research resumes on turn {}.",
-                view.turn + 3
-            )]
-        );
-        assert_eq!(
-            Forecast::new(&paying, &[]).schedule(&[tech]),
-            [Some((plain + 3).max(4))]
-        );
         view.turn_limit = Some(view.turn);
         let page = research_page(&view, &[], &[tech], None, None);
         assert_eq!(page.summary, "1 queued · after the game ends");

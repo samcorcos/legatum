@@ -17,7 +17,7 @@ The goal is that on Hard the user usually doesn't win, through better AI decisio
 - **Signature use:** did the user exploit the faction's strength better than the AI does with that faction? Compare with the same faction's AI in the same game when there is one.
 - **What did the drawback cost him? (outside review, 2026-11-22; every review)** For the faction he played, name its drawback and say what it cost him in this game, with a number or an event (a turn, a Gold amount, a skipped or delayed build). The review found that four drawbacks (India, Germany, Switzerland, Athens) do not bite a human player. If it cost him nothing, say that plainly and add the game to that faction's tally; do this before proposing any rule change to the faction.
 - **Signature as a target:** did the AIs attack what the faction's goal hangs on (the Swiss capital and hoard, the Heir, the Courier Hall)?
-- **The hold:** once he started the 10-turn hold, what would have broken it (a thin crown, the capital, the goal, a public camp or Great Work tile) and did any AI try? Count rival units within 3 tiles of each removable VP source per hold turn (`py/camps.py` in coach-8925-celts).
+- **The hold:** once he started the 10-turn hold, what would have broken it (a held rival capital, or the city of a mission from the Industrial Age on) and did any AI try? Count rival units within 3 tiles of each removable VP source per hold turn (`py/camps.py` in coach-8925-celts).
 - **Diplomacy coherence:** peace and war flips, alliances that did nothing, wars declared without an army, peace signed with the leader.
 - **Decision comparison and takeover analysis (updated 2026-12-25, #3161):** the legacy decision-audit/takeover-gap runner stack (decision_audit, seat_run, and tools/decision-audit/) was retired on 2026-12-25 and superseded by `tools/sim/human_bench.py` (backed by `crates/sim/examples/audit_states.rs`), `crates/sim/examples/p881_trace.rs`, and hosted `.github/workflows/ai-bench.yml` runs. Historical decision-diff records remain in `docs/playtests/diffs/` (`docs/playtests/diffs/README.md`). Across 23 historical games (`patterns-2026-11.md`) his edge was founding sooner, army routes and targets, garrisons and escorts, and spending the hoard decisively (not waiting instead of declaring, or more Settlers alone). Report the gates, final unit orders, and Peace desire/score diagnostics that explain any gap; a selected Peace plan is not a signed treaty, and a frequent gate alone is not causal proof. Keep raw saves and tapes outside Git.
 - **The counter and the playbook, every win (user, 2026-11-05):** after his easy 8.9.25 Celts win every fix taught rivals to counter him and none taught AI Celts to play his plan (AI Celts stayed 5.9%). Every review of a win ends with both: rival counters and his faction's playbook for Hard (agent §4d).
@@ -81,7 +81,7 @@ Check each review against these, add evidence to the reference table, and update
 - Obsolete armies (army quality before operations): Open.
 - Hard stops expanding at War; he keeps settling behind Walls: Open.
 - Blind to the leader: no known city, no war: Open.
-- His closing VP is a rival's public VP object (Great Work, goal unit): Open.
+- His closing VP is a rival's public VP object (a held mission's city, a rival's first capital): Open.
 - The faction kit is a multiplier the AI never gets to use: Open.
 - His veteran army of the faction's unique unit; Hard never fields it: Open.
 

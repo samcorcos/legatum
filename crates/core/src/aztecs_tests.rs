@@ -1,4 +1,4 @@
-use crate::{Faction, GameSetup, PlayerId, ProductionItem, UnitKind, data};
+use crate::{Faction, GameSetup, ProductionItem, UnitKind, data};
 
 #[test]
 fn aztecs_no_horses_but_modern_armour_is_available() {
@@ -27,10 +27,6 @@ fn aztecs_save_round_trip_and_old_faction_ids_are_stable() {
     let saved = serde_json::to_string(&state).unwrap();
     let restored: crate::GameState = serde_json::from_str(&saved).unwrap();
     assert_eq!(state, restored);
-    assert_eq!(
-        crate::goals::rule(&restored, PlayerId(0)),
-        crate::goals::GoalRule::Swarm
-    );
     for f in Faction::ALL {
         assert_eq!(serde_json::to_string(&f).unwrap(), format!("\"{f:?}\""));
     }

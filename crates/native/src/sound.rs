@@ -17,7 +17,7 @@ use legatum_core::diplomacy::{RelationState, TreatyKind};
 use legatum_core::events::{Attacker, Defender, RuinReward};
 use legatum_core::orders::{Action, Order};
 use legatum_core::view::PlayerView;
-use legatum_core::{Event, Faction, Hex, PlayerId, ProductionItem, Terrain, UnitKind};
+use legatum_core::{Event, Hex, PlayerId, ProductionItem, Terrain, UnitKind};
 use serde::{Deserialize, Serialize};
 
 use crate::moments::Moment;
@@ -144,8 +144,7 @@ fn told_by(feel: &str, m: &Moment) -> bool {
     match feel {
         "techComplete" => matches!(m.kind, "era" | "tech"),
         "greatWork" => matches!(m.kind, "wonder" | "vp") || (m.kind == "hold" && m.tone == "good"),
-        "cityLost" => m.kind == "city_lost",
-        "vpLost" => m.kind == "wonder_lost",
+        "cityLost" => m.kind == "city_lost" || (m.kind == "wonder_lost" && m.captured),
         "warDeclared" => {
             matches!(m.kind, "war" | "ally_war") || (m.kind == "hold" && m.tone != "good")
         }
@@ -219,20 +218,10 @@ fn calls_of(e: &Event, view: &PlayerView, known: &[Warning]) -> Vec<&'static str
         } else {
             "buildingComplete"
         }),
-        Event::EraObjectiveScored { player, .. } => one(*player == me, "greatWork"),
         Event::MissionCompleted { player, again, .. } if *player == me => {
             Some(if *again { "vpGained" } else { "greatWork" })
         }
         Event::MissionLost { player, vp, .. } => one(*player == me && *vp > 0, "vpLost"),
-        Event::FactionGoalCompleted {
-            player, vp, again, ..
-        }
-        | Event::GreatWorkCompleted {
-            player, vp, again, ..
-        } if *player == me && *vp > 0 => Some(if *again { "vpGained" } else { "greatWork" }),
-        Event::FactionGoalLost { player, .. } | Event::GreatWorkLost { player, .. } => {
-            one(*player == me, "vpLost")
-        }
         Event::CityStarved { city, owner, .. } => one(
             *owner == me && !known.contains(&Warning::Starving(city.0)),
             "warning",
@@ -396,9 +385,6 @@ fn stings(
                 }
                 _ => None,
             },
-            Event::EraObjectiveScored { player, .. } if *player == me => {
-                Some(("greatWork", Tier::Major))
-            }
             // Your living unit or aircraft earning its name: the great-work lift, voiced by the major sting
             // (`app/src/celebrate/naming.ts` and `app/src/celebrate/feedback.ts`).
             Event::UnitNamed { unit, owner, .. }
@@ -410,30 +396,6 @@ fn stings(
                             .any(|a| a.id == *unit && a.owner == me)) =>
             {
                 Some(("greatWork", Tier::Major))
-            }
-            Event::FactionGoalCompleted {
-                player,
-                faction,
-                again,
-                ..
-            } if *player == me => {
-                let taken = match faction {
-                    // The Colonia and the Royal Tomb stand in a city, and are taken with it.
-                    Faction::Rome | Faction::Egypt => events
-                        .iter()
-                        .any(|x| matches!(x, Event::CityCaptured { to, .. } if *to == me)),
-                    Faction::Mongols => {
-                        *again
-                            || events.iter().any(|x| {
-                                matches!(x, Event::FactionGoalLost { faction: f, .. } if f == faction)
-                            })
-                    }
-                    _ => *again,
-                };
-                Some((
-                    "greatWork",
-                    if taken { Tier::Major } else { Tier::Legendary },
-                ))
             }
             Event::ProposalAccepted { proposal: p, .. }
                 if p.from == after.team || p.to == after.team =>
@@ -457,7 +419,7 @@ fn stings(
     out
 }
 
-/// The sting of a city the player took; None when another card tells it (a capital's points, a station, a goal city), so
+/// The sting of a city the player took; None when another card tells it (a capital's point), so
 /// the capture keeps its own sound.
 fn capture_sting(
     events: &[Event],
@@ -466,19 +428,11 @@ fn capture_sting(
     from: PlayerId,
 ) -> Option<Tier> {
     let me = after.me;
-    let goal_city = after
-        .colonias
-        .iter()
-        .chain(&after.royal_tombs)
-        .any(|g| g.city == city);
     let told = events.iter().any(|x| match x {
         Event::CapitalTaken { capital, .. } => *capital == city,
         Event::CapitalFell {
             capital, cities, ..
         } => *capital == city || cities.contains(&city),
-        Event::FactionGoalCompleted {
-            player, faction, ..
-        } => goal_city && *player == me && matches!(faction, Faction::Rome | Faction::Egypt),
         _ => false,
     });
     if told || after.courier_halls.iter().any(|h| h.city == city) {

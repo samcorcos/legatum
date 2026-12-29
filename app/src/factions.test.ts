@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FACTIONS, FACTION_INFO, FACTION_PIECES, factionGoalVp, itemDescription, itemName, techCardEffectsFor, unitStatsFor, RULES } from './data';
+import { FACTIONS, FACTION_INFO, FACTION_PIECES, itemDescription, itemName, techCardEffectsFor, unitStatsFor, RULES } from './data';
 import { iconUrl } from './icons';
 import { buildSetup, newLobby, setSlot } from './lobby';
 
@@ -23,14 +23,13 @@ describe('faction content and setup', () => {
     expect(legionary).toContain('84 Gold');
     expect(legionary).toContain('33 strength');
   });
-  it('has complete unique-piece, rule, goal, weakness and heraldry data for every stable ID', () => {
+  it('has complete unique-piece, rule, weakness and heraldry data for every stable ID', () => {
     expect(FACTIONS).toEqual(['Switzerland', 'India', 'Byzantium', 'Germany', 'Celts', 'Mongols', 'Sparta', 'Athens', 'Aztecs', 'Egypt', 'Rome', 'Russia', 'Inca']);
     for (const f of FACTIONS) {
       const info = FACTION_INFO[f];
-      for (const field of ['name', 'motto', 'ability', 'goal', 'weakness'] as const) expect(info[field].length).toBeGreaterThan(0);
+      for (const field of ['name', 'motto', 'ability', 'weakness'] as const) expect(info[field].length).toBeGreaterThan(0);
       expect(info.rule).toContain(info.unique);
       expect(info.rule).toContain(info.weakness);
-      expect(info.goal).toContain(f === 'Egypt' || f === 'Rome' ? `Whoever holds that city scores ${factionGoalVp(f)} VP` : f === 'Byzantium' ? `You hold ${factionGoalVp(f)} VP while they stand` : f === 'India' ? `Whoever holds its city scores ${factionGoalVp(f)} VP` : `+${factionGoalVp(f)} ${f === 'Switzerland' || f === 'Germany' || f === 'Celts' || f === 'Inca' ? 'VP while held' : f === 'Mongols' ? 'VP while you hold the Yam Relay Station' : 'VP once, kept for good'}`);
       const piece = FACTION_PIECES[f];
       if (piece) expect(itemName(piece.item, f)).toBe(piece.name);
       expect(iconUrl(`faction-${f.toLowerCase()}`)).toBeTruthy();
@@ -42,7 +41,6 @@ describe('faction content and setup', () => {
     expect(new Set(FACTIONS.map((f) => FACTION_INFO[f].crest)).size).toBe(FACTIONS.length);
     expect(FACTION_INFO.Germany.name).toBe('Germany');
     expect(FACTION_INFO.Mongols.name).toBe('Mongols');
-    expect(FACTION_INFO.Rome.goal).toMatch(/^Colonia Victrix: Found a city with a level 3 melee veteran within 2 tiles/);
     expect(FACTION_INFO.Rome.crest).toContain('crest-rome-512.png');
     expect(FACTION_INFO.Rome.glyph).toContain('glyph-rome.svg');
     expect(FACTION_INFO.Rome.weakness).toContain('cannot train or buy Settlers');
@@ -70,19 +68,12 @@ describe('faction content and setup', () => {
     expect(FACTION_INFO.Germany.ability).toContain('Your Gold and Science projects pay more');
     expect(FACTION_INFO.Sparta.unique).toContain('20 strength');
     expect(FACTION_INFO.Sparta.ability).toContain('Spartan Veteran');
-    expect(FACTION_INFO.Sparta.goal).toContain('+2 VP once, kept for good');
-    expect(FACTION_INFO.Sparta.goal).toContain('retire them there');
-    expect(FACTION_INFO.Sparta.goal).toContain('Agoge');
-    expect(FACTION_INFO.Celts.goal).toContain('the territory of each Celtic city');
     expect(FACTION_INFO.Sparta.weakness).toContain('50% more Production');
-    expect(FACTION_INFO.Byzantium.goal).toContain('You hold 2 VP while they stand');
     expect(FACTION_INFO.Switzerland.ability).toContain('Each city earns +1 Gold for every 2 population. Every 100 Gold in your treasury earns +1 Gold a turn in interest.');
     expect(FACTION_INFO.Switzerland.rule).not.toMatch(/pair|max 5|up to \+5|per 100 Gold held/i);
     expect(FACTION_INFO.India.weakness).not.toContain('send no Gold');
     expect(FACTION_INFO.India.weakness).toContain('10% per tile beyond 4');
     expect(FACTION_INFO.India.ability).toContain('Cities can be founded 3 tiles apart.');
-    expect(FACTION_INFO.Switzerland.goal).toContain('Keep 5,000 Gold in your treasury');
-    expect(FACTION_INFO.Switzerland.goal).toContain('You lose the 2 VP while it is below that, and regain it once it recovers');
     expect(FACTION_INFO.Germany.weakness).toBe('Each Production building in a German city costs 1 Food.');
     expect(unitStatsFor('Germany', 'Horseman').moves).toBe(unitStatsFor('India', 'Horseman').moves);
     expect(itemDescription({ kind: 'Unit', unit: 'Horseman' }, 'Germany')).toContain('4 moves.');
@@ -101,7 +92,6 @@ describe('faction content and setup', () => {
       expect(description).toContain('also earns +2 Gold');
       expect(description).toContain('once for the Market and its upgrades');
     }
-    expect(FACTION_INFO.Athens.goal).toContain('+2 VP once, kept for good');
     // Starting promoted is every Spartan unit's rule, not the Hoplite's; its own difference is the phalanx (pieceCompare).
     expect(itemDescription(FACTION_PIECES.Sparta.item, 'Sparta')).toContain('Spartan Hoplite replaces Spearman');
     expect(itemDescription(FACTION_PIECES.Sparta.item, 'Sparta')).not.toContain('starts promoted');

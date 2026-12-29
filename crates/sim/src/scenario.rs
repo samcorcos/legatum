@@ -218,14 +218,11 @@ fn metric_value_bounds(
     let max_cities = map_tiles.max(i128::from(start.cities.len() as u64));
     let max_population = max_cities * i128::from(legatum_core::validation::MAX_POPULATION);
     // Any single empire's VP in `legatum_core::scoring::vp_total` sums:
-    // - Great Works (at most 1 per landmark tile on the map)
-    // - Era objectives (at most 256 u8 era keys, max 2 VP each)
+    // - Missions (one of each in its tree)
     // - Held rival original capitals (at most 1 per city on the map)
-    // - Faction goals (at most 1 per player in the match)
-    let max_vp = map_tiles * i128::from(legatum_core::scoring::GREAT_WORK_VP)
-        + 256 * 2
-        + max_cities * i128::from(legatum_core::scoring::CAPITAL_VP)
-        + i128::from(start.players.len() as u64) * i128::from(legatum_core::data::FACTION_GOAL_VP);
+    let max_vp = legatum_core::missions::Slot::all().count() as i128
+        * i128::from(legatum_core::missions::MISSION_VP)
+        + max_cities * i128::from(legatum_core::scoring::CAPITAL_VP);
 
     match metric {
         Metric::ObjectiveMet | Metric::OwnCity(_) => (0, 1),

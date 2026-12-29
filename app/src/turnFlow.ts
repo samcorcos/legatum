@@ -12,17 +12,14 @@ import { freeTechTarget } from './goalActions';
 import { citiesUnderAttack } from './siege';
 import { aircraftNeedingOrders, type Hold } from './airWing';
 import { hasUnlimitedAirRange, isFighter, strikeRange } from './airText';
-import { goalDecisionText, readyGoalAction } from './goalDecision';
 import { missionWork, wonderWaits } from './missions/model';
 import { AUTOMATION_NO_CHOICE, cityAutomationPreview } from './automation';
 import { tombOnAfterOrders } from './goalCities';
 import { pluralName, verbFor } from './plural';
 import { withThe } from './resources';
-import { coloniaSiteKnown } from './settlement';
 import { hasAnsweredDisposition, isUnannexedOutpost } from './provinces';
 
 export type DecisionTarget = { kind: 'unit' | 'city' | 'siege' | 'promotion'; id: number; disposition?: true } | { kind: 'air'; id: number; city?: number } | { kind: 'research' } | { kind: 'freeTechs' } | { kind: 'diplomacy'; id: number; team: number; /** A call to arms, not an offer. */ call?: true }
-  | { kind: 'goal'; action: 'Swarm' | 'Sakoku' | 'Broadcast' | 'CallTheWild' | 'Retire' | 'Colonia' | 'ScorchedEarth'; title: string; line: string; act?: string }
   | { kind: 'treasury'; target: { kind: 'unit' | 'city'; id: number } | null };
 /** `issue`: why the unit's queued order fails; `fix`: that as one sentence naming the unit. */
 /** `healed`: a unit whose Heal order ended at full health in the turn that just resolved. */
@@ -52,15 +49,15 @@ function waitingReason(city: CityView, item: ProductionItem, faction?: Faction):
 export const WONDER_CHOICE = 'Start the wonder';
 /**
  * An idle city chooses a build; a waiting queue says what it waits for. Null when its queue starts by
- * itself: nothing to decide, unless the city lost a wonder race and waits for its owner's choice.
+ * itself: nothing to decide.
  */
 function cityDecisionLabel(view: PlayerView, city: CityView, orders: Order[]): string | null {
   const waiting = productionQueue(orders, city.id, city.detail?.producing ?? null, city.detail?.production_queue)[0];
   // Its mission gives it work by itself.
-  if (!waiting && !city.detail?.wonder_lost && missionWork(view, city.id, orders)) return null;
+  if (!waiting && missionWork(view, city.id, orders)) return null;
   const faction = view.players.find((p) => p.id === city.owner)?.faction;
   const blocked = waiting ? waitingReason(city, waiting, faction) : null;
-  if (waiting && !blocked && !city.detail?.wonder_lost) return null;
+  if (waiting && !blocked) return null;
   return blocked ?? (wonderWaits(view, city.id, orders) ? `${WONDER_CHOICE} in ${city.name}` : `Choose what ${city.name} builds`);
 }
 
@@ -129,7 +126,7 @@ export function offerDecisionLabel(view: PlayerView, p: PeaceProposal): string {
   return `${peaceScope(view, p).title}${gold} · answer by turn ${p.respond_by}`;
 }
 
-export function pendingDecisions(view: PlayerView, orders: Order[], errors: OrderError[] = [], local?: { humans: number[]; orders: Order[][]; errors: OrderError[][]; siegeSeen?: Record<number, { turn: number; cities: number[] }>; airHeld?: Record<number, Hold>; seat?: number; report?: LocalReport; goalDecisionSeen?: Record<number, boolean>; selection?: { kind: string; id?: number } | null }): PendingDecision[] {
+export function pendingDecisions(view: PlayerView, orders: Order[], errors: OrderError[] = [], local?: { humans: number[]; orders: Order[][]; errors: OrderError[][]; siegeSeen?: Record<number, { turn: number; cities: number[] }>; airHeld?: Record<number, Hold>; seat?: number; report?: LocalReport; selection?: { kind: string; id?: number } | null }): PendingDecision[] {
   const healed = healedUnits(view, local);
   if (view.finished || view.players.find((p) => p.id === view.me)?.alive === false) return [];
   const valid = orders.filter((_, i) => !errors.some((e) => e.index === i));
@@ -168,8 +165,6 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
     // A rival's broadcast left free technologies to choose: the prompt persists until they are chosen.
     ...siegeDecisions(view, local?.siegeSeen?.[view.me]),
     ...pendingDispositionDecisions,
-    ...[readyGoalAction(view, valid, local?.goalDecisionSeen ?? {}, local?.selection?.kind === 'unit' ? local.selection.id ?? null : null)].filter((g): g is NonNullable<typeof g> => !!g)
-      .map((g): PendingDecision => { const t = goalDecisionText(g.kind, g.vp, g.kind === 'Colonia' ? coloniaSiteKnown(view) : null, g.again); return { kind: 'goal', action: g.kind, title: t.title, line: t.line, act: t.act, label: `${t.title}: ${t.line}` }; }),
     ...(view.actions?.free_techs && !valid.some((o) => o.type === 'Action' && o.action.action === 'ChooseFreeTechs')
       ? [{ kind: 'freeTechs' as const, label: `Choose ${freeTechTarget(view)} free ${freeTechTarget(view) === 1 ? 'technology' : 'technologies'}` }] : []),
     ...view.units

@@ -1,4 +1,4 @@
-// Rows This turn adds under the decisions (docs/design/phone-native/02-spec.md, section 9): the faction goal's action and,
+// Rows This turn adds under the decisions (docs/design/phone-native/02-spec.md, section 9): a great deed's action and,
 // online, each player's seat. Each is the spec's row: a picture, three to six words with the subject in bold, a second
 // line with where or the one fact that matters. The rules are shared with desktop (goalActionModel.ts, onlineSeats.ts).
 import { leaderPortraitUrl } from '../../brand/ornaments';
@@ -7,10 +7,9 @@ import { empireOfPlayer, unmetPlayer } from '../../empires';
 import { feel } from '../../feel';
 import { clearAction } from '../../goalActions';
 import { goalRow } from '../../goalActionModel';
-import { forMission, missionsOn } from '../../missions/model';
+import { forMission } from '../../missions/model';
 import { seatRows, type SeatRow } from '../../onlineSeats';
 import { useGame } from '../../store';
-import type { PendingDecision } from '../../turnFlow';
 import type { PlayerView } from '../../types';
 import { Icon } from '../../ui/index';
 import { Portrait } from '../kit/Page';
@@ -20,22 +19,17 @@ import './turn.css';
 const Emblem = ({ icon, done }: { icon: string; done?: boolean }) =>
   <span className={`m-row-art m-emblem${done ? ' good' : ''}`}><Icon name={icon} size={22} /></span>;
 
-/**
- * The faction goal's one-time action as one row: a tap opens its plate (mobile/sheets/GoalPlate.tsx), where it is
- * ordered. Hidden while the goal is a decision row above it (the same tap, said once).
- */
-export function GoalTurnRow({ view, decisions, onLeave }: { view: PlayerView; decisions: readonly PendingDecision[]; onLeave: () => void }) {
+/** A great deed's one-time action as one row: a tap opens its plate (mobile/sheets/GoalPlate.tsx), where it is ordered. */
+export function GoalTurnRow({ view, onLeave }: { view: PlayerView; onLeave: () => void }) {
   const orders = useGame((s) => s.orders[s.seat]);
   const busy = useGame((s) => !!s.busy || !!s.ready[s.seat]);
   const row = goalRow(view, orders ?? []);
-  if (!row || decisions.some((d) => d.kind === 'goal' && d.action !== 'Colonia')) return null;
-  const seen = () => ({ goalDecisionSeen: { ...useGame.getState().goalDecisionSeen, [view.me]: true } });
-  const vp = row.vp > 0 && <span className="m-row-vp"> · +{row.vp} VP</span>;
+  if (!row) return null;
   if (row.type === 'standing') {
     return <li data-testid="goal-row" data-goal-row="standing">
       <button type="button" className="m-row" onClick={() => { onLeave(); useGame.getState().jumpTo(row.at, true); feel.select(); }}>
         <Emblem icon={row.icon} done={row.held} />
-        <span className="m-row-text"><span className="m-row-line"><b>{row.goalName}</b>{vp}</span><small>{row.line}</small></span>
+        <span className="m-row-text"><span className="m-row-line"><b>{row.goalName}</b></span><small>{row.line}</small></span>
         <Icon name="ui-chevron-down" size={14} className="m-chev" />
       </button>
     </li>;
@@ -44,13 +38,13 @@ export function GoalTurnRow({ view, decisions, onLeave }: { view: PlayerView; de
     const label = row.again ? 'Retire another veteran' : 'Retire a veteran';
     const sub = row.why ?? `${row.retired} of ${row.target} veterans retired`;
     if (row.unit === null) return <li data-testid="goal-row" data-goal-row="retire">
-      <div className="m-row"><Emblem icon={row.icon} /><span className="m-row-text"><span className="m-row-line"><b>{row.goalName}</b>{vp}</span><small>{sub}</small></span></div>
+      <div className="m-row"><Emblem icon={row.icon} /><span className="m-row-text"><span className="m-row-line"><b>{row.goalName}</b></span><small>{sub}</small></span></div>
     </li>;
     const unit = row.unit;
     return <li data-testid="goal-row" data-goal-row="retire">
-      <button type="button" className="m-row" disabled={busy} onClick={() => { onLeave(); useGame.getState().set({ ...seen(), goalDialog: 'RetireVeteran', goalDialogUnit: unit }); feel.select(); }}>
+      <button type="button" className="m-row" disabled={busy} onClick={() => { onLeave(); useGame.getState().set({ goalDialog: 'RetireVeteran', goalDialogUnit: unit }); feel.select(); }}>
         <Emblem icon={row.icon} />
-        <span className="m-row-text"><span className="m-row-line"><b>{label}</b>{vp}</span><small>{row.retired} of {row.target} veterans retired</small></span>
+        <span className="m-row-text"><span className="m-row-line"><b>{label}</b></span><small>{row.retired} of {row.target} veterans retired</small></span>
         <Icon name="ui-chevron-down" size={14} className="m-chev" />
       </button>
     </li>;
@@ -65,16 +59,15 @@ export function GoalTurnRow({ view, decisions, onLeave }: { view: PlayerView; de
       </div>
     </li>;
   }
-  const scores = row.scores ? vp : null;
   if (row.why) {
     return <li data-testid="goal-row" data-goal-row="blocked">
-      <div className="m-row"><Emblem icon={row.icon} /><span className="m-row-text"><span className="m-row-line"><b>{row.label}</b>{scores}</span><small>{row.why}</small></span></div>
+      <div className="m-row"><Emblem icon={row.icon} /><span className="m-row-text"><span className="m-row-line"><b>{row.label}</b></span><small>{row.why}</small></span></div>
     </li>;
   }
   return <li data-testid="goal-row" data-goal-row="action">
-    <button type="button" className="m-row" disabled={busy} onClick={() => { onLeave(); useGame.getState().set({ ...seen(), goalDialog: row.dialog }); feel.select(); }}>
+    <button type="button" className="m-row" disabled={busy} onClick={() => { onLeave(); useGame.getState().set({ goalDialog: row.dialog }); feel.select(); }}>
       <Emblem icon={row.icon} />
-      <span className="m-row-text"><span className="m-row-line"><b>{row.label}</b>{scores}</span><small>{goalProgress(view, row.kind) ?? row.progress ?? (missionsOn(view) ? forMission(view) : `${row.goalName}: your faction goal`)}</small></span>
+      <span className="m-row-text"><span className="m-row-line"><b>{row.label}</b></span><small>{goalProgress(view, row.kind) ?? row.progress ?? forMission(view)}</small></span>
       <Icon name="ui-chevron-down" size={14} className="m-chev" />
     </button>
   </li>;

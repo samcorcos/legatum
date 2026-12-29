@@ -4,6 +4,8 @@ Tribute, Sparta healing, Swiss interest, unique pieces, the Keshig, Celtic hunte
 
 Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current rules are in SKILL.md; where this file disagrees with SKILL.md, SKILL.md wins.
 
+**Scoring words here are history.** Since rules 191 (2026-12-29) missions and rivals' first capitals are the only VP. Era objectives, Age cards, faction goals as a score, VP and races for wonders (Great Works), crowns and Sakoku no longer exist; read an entry about them for its reasoning, not as a rule.
+
 ## Byzantium implemented (2026-10-10, branch `claude/bought-peace`)
 
 **(Superseded 2026-10-22: bought peace and its tribute price were deleted for Mercenary Companies.) Tribute price (user, 2026-10-11):** "I have no idea. We will need to playtest it. We should probably base it on [the] size of the army, not in terms of income given that income can vary wildly." The price already scales with the payee's army (10% of its armed units' Production value, doubling per repeat). Keep it, and tune from playtests rather than an income yardstick.

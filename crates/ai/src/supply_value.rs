@@ -152,12 +152,6 @@ pub(crate) fn plant_value(view: &PlayerView, orders: &[legatum_core::Order]) -> 
     };
     if !niter.revealed
         || view
-            .players
-            .iter()
-            .find(|p| p.id == view.me)
-            .and_then(|p| p.levy.as_ref())
-            .is_some_and(|l| l.resources.contains(&Resource::Niter))
-        || view
             .cities
             .iter()
             .any(|c| c.owner == view.me && effective_city_producing(c, orders) == Some(plant))

@@ -3,7 +3,7 @@ import { unlockSentence } from './unlockCard';
 
 it('explains Egypt’s industrial buildings without promising Production', () => {
   for (const building of ['Workshop', 'Forge', 'Factory'] as const) {
-    const line = unlockSentence({ kind: 'Building', building }, 'Egypt', true, true);
+    const line = unlockSentence({ kind: 'Building', building }, 'Egypt', true);
     expect(line).toContain('0 Production');
     if (building === 'Forge') expect(line).toContain('3 or more');
   }
@@ -18,7 +18,7 @@ it('shows what each converter needs and makes', () => {
     ['Forge', '3 or more', '1 Iron → 1 Steel'],
   ] as const) {
     for (const faction of ['India', 'Germany'] as const) {
-      const line = unlockSentence({ kind: 'Building', building }, faction, true, true);
+      const line = unlockSentence({ kind: 'Building', building }, faction, true);
       expect(line).toContain(site);
       expect(line).toContain(recipe);
       expect(line).not.toContain('in any city');

@@ -18,7 +18,7 @@ function ctaDecision(decisions: PendingDecision[], selection: Parameters<typeof 
 export function unitCardLeads(decisions: PendingDecision[], selection: Parameters<typeof nextDecision>[1], view?: PlayerView): boolean {
   const next = ctaDecision(decisions, selection, view);
   if (!next) return false;
-  return !(next.kind === 'siege' || next.kind === 'diplomacy' || next.kind === 'treasury' || next.kind === 'goal' || (next.kind === 'unit' && !!next.issue));
+  return !(next.kind === 'siege' || next.kind === 'diplomacy' || next.kind === 'treasury' || (next.kind === 'unit' && !!next.issue));
 }
 
 /** Whether an online game's connection is over, so no unit card, aircraft card, rival city action or promotion popup competes with the banner's primary. */
@@ -34,11 +34,10 @@ export function useUnitCardLeads(): boolean {
   const humans = useGame((s) => s.humans);
   const siegeSeen = useGame((s) => s.siegeSeen);
   const airHeld = useGame((s) => s.airHeld);
-  const goalDecisionSeen = useGame((s) => s.goalDecisionSeen);
   const report = useGame((s) => s.report);
   const ready = useGame((s) => s.ready[s.seat]);
   const over = useConnectionOver();
   if (over) return false;
   if (!view || ready) return true;
-  return unitCardLeads(pendingDecisions(view, orders[seat] ?? [], errors[seat] ?? [], { humans, orders, errors, siegeSeen, airHeld, seat, report, goalDecisionSeen }), selection, view);
+  return unitCardLeads(pendingDecisions(view, orders[seat] ?? [], errors[seat] ?? [], { humans, orders, errors, siegeSeen, airHeld, seat, report }), selection, view);
 }

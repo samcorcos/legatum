@@ -1,4 +1,4 @@
-import { RULES, START_GOLD, factionGoalVp } from '../data';
+import { RULES, START_GOLD } from '../data';
 import { coreFixture } from './coreFixture';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -7,7 +7,7 @@ import { BUILDING_NAME, BUILDING_STATS, FACTIONS, GREAT_WORKS, TECHS, UNIT_KINDS
 import { fromOffset, hexEq, neighbors, within } from '../hex';
 import type { Breakdown, BuildingKind, Event, Order, ProductionItem, TechId, UnitKind } from '../types';
 import { WasmClient } from '../wasmClient';
-import { FixtureClient } from './fixtureEngine';
+import { FixtureClient, beginWonder } from './fixtureEngine';
 import { developmentForecast, keepAliveCity } from './fixtureEngine';
 import { buildingBlocker, buyCost, canProduce, cityYields, growthThreshold, IDLE_PRODUCTION_CAP, idxOf, productionCost, swissInterest, upkeepBreakdown } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
@@ -70,6 +70,7 @@ function greatWorkFixture(building: BuildingKind) {
     c.buildings = required ? [required] : [];
     c.producing = null;
   }
+  beginWonder(result.s, 0, a.id);
   return { ...result, item: { kind: 'Wonder', building, tile: within(a.pos, 1).find((h) => !hexEq(h, a.pos))! } as const };
 }
 
@@ -242,9 +243,11 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     expect(updated.walls_level).toBe(6);
   });
 
-  it.each(['Switzerland', 'India', 'Mongols'] as const)('the city option list never quotes a price for a Great Work (%s)', (faction) => {
+  it.each(['Switzerland', 'India', 'Athens'] as const)('the city option list never quotes a price for a Great Work (%s)', (faction) => {
     const { s, a, item } = greatWorkFixture('HighlandParkFordPlant');
     s.players[0].faction = s.setup.players[0].faction = faction;
+    s.players[0].missions = {};
+    beginWonder(s, 0, a.id);
     const core = makeCore();
     core.load(coreFixture(s));
     const option = core.view(0).cities.find((c) => c.id === a.id)!.detail!.options.find((o) => o.item.kind === 'Wonder' && o.item.building === item.building && hexEq(o.item.tile, item.tile))!;
@@ -322,33 +325,6 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     expect(forecast.turns_to_grow).toBe(1);
     const played = play(s, [{}]);
     expect(played.state.cities.find((c) => c.id === a.id)!.population).toBe(3);
-  });
-
-  // The Swarm, Sakoku and the Athens' broadcast are actions: fixtureClient/actions.wasm.test.ts.
-  it.each(['Mongols'] as const)('%s earns its Yam Relay Station goal award once', (faction) => {
-    const { s, a } = fixture();
-    s.players[0].faction = faction;
-    s.players[0].techs = ['Philosophy'];
-    const count = 3;
-    s.cities = Array.from({ length: count }, (_, i) => ({
-      ...a, id: i + 1, pos: fromOffset(2 + i * 8, 2),
-      buildings: i === 1 ? ['YamRelayStation' as const] : [],
-      producing: null, population: 1, prod: 0, isCapital: i === 0, originalCapital: i === 0,
-    }));
-    s.nextCityId = count;
-    s.players[0].hallCity = 2;
-    s.owner.fill(-1);
-    s.tileCity.fill(-1);
-    for (const c of s.cities) for (const h of within(c.pos, 1)) {
-      s.owner[idxOf(s, h)] = 0;
-      s.tileCity[idxOf(s, h)] = c.id;
-    }
-    keepAliveCity(s, 2, fromOffset(19, 19));
-    const result = play(s, [{}, {}]);
-    expect(result.reports.flat().filter((e) => e.type === 'FactionGoalCompleted')).toEqual([
-      { type: 'FactionGoalCompleted', player: 0, faction, vp: factionGoalVp(faction) },
-    ]);
-    expect(result.core.view(0).standings.map((t) => t.vp)).toEqual([factionGoalVp(faction), 0]);
   });
 
   it('pays the visible capital Production and Science on the founding turn for every faction', () => {
@@ -650,7 +626,7 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     expect(purchases(events)).toHaveLength(1);
   });
 
-  it.each(GREAT_WORKS)('starting %s announces its actual route once and reserves the empire slot', (building) => {
+  it.each(GREAT_WORKS)('starting %s announces it once, and only the mission’s city may build it', (building) => {
     const { s, a, b, item } = greatWorkFixture(building);
     const production = cityYields(s, a, item).total.production;
     const { reports: [events], state } = play(s, [{ 0: [
@@ -662,7 +638,7 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
       { type: 'MegaprojectStarted', city: a.id, owner: 0, building },
     ]);
     expect(failures(events)).toEqual([
-      { type: 'OrderFailed', player: 0, reason: `B cannot produce ${BUILDING_NAME[building]}: World wonder under construction in A; only one per empire` },
+      { type: 'OrderFailed', player: 0, reason: `B cannot produce ${BUILDING_NAME[building]}: Begin the mission “Revive the Games” in this city first` },
     ]);
     expect(state.cities[0].producing).toEqual(item);
     expect(state.cities[0].prod).toBe(a.prod + production);
@@ -701,18 +677,17 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     expect(state.cities[0].bought).toBeNull();
   });
 
-  it.each(GREAT_WORKS)('%s completes with held VP and stays locked after save/load', (building) => {
+  it.each(GREAT_WORKS)('%s completes once and stays locked after save/load', (building) => {
     const { s, a, b, item } = greatWorkFixture(building);
     a.prod = productionCost(s, 0, item) - 1;
-    const { reports, nativeReports, state, core } = play(s, [
+    const { reports, nativeReports, state } = play(s, [
       { 0: [{ type: 'SetProduction', city: a.id, item }] },
       { 0: [{ type: 'SetProduction', city: b.id, item }] },
     ]);
     expect(reports.flatMap(completions)).toEqual([{ type: 'ProductionCompleted', city: a.id, owner: 0, item }]);
     expect(nativeReports.flat().filter((e) => e.type === 'GreatWorkCompleted')).toEqual([
-      { type: 'GreatWorkCompleted', player: 0, of: 0, building, vp: 1, again: false },
+      { type: 'GreatWorkCompleted', player: 0, of: 0, building, again: false },
     ]);
-    expect(core.view(0).players[0].vp_sources).toContainEqual([{ kind: 'GreatWork', of: 0 }, 1]);
     expect(failures(reports[1])).toHaveLength(1);
     expect(state.players[0].greatWorkCompleted).toBe(building);
   });

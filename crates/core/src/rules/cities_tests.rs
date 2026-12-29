@@ -1780,6 +1780,11 @@ fn megaproject_start_is_announced_once() {
     let c = found(&mut s, P0, at(5, 5));
     s.player_mut(P0).techs.insert(TechId::Philosophy);
     city_mut(&mut s, c).buildings.insert(BuildingKind::Library);
+    assert!(crate::missions::fixture::begin_wonder(
+        &mut s,
+        c,
+        BuildingKind::GreatLibrary
+    ));
     let order = Order::SetProduction {
         city: c,
         item: ProductionItem::Wonder {
@@ -3915,6 +3920,11 @@ fn great_work_reservation_names_city_and_distinguishes_queued_from_started() {
         building: BuildingKind::SuezCanal,
         tile: at(6, 5),
     };
+    assert!(crate::missions::fixture::begin_wonder(
+        &mut s,
+        b,
+        BuildingKind::VenetianArsenal
+    ));
     city_mut(&mut s, a).name = "Northstar".into();
     city_mut(&mut s, a).production_queue = vec![work];
     assert_eq!(
@@ -4991,43 +5001,6 @@ fn a_second_city_of_the_leading_empire_cannot_buy_ahead_of_a_better_rival_bid() 
         Event::TileBuyLost { city, owner, winner, winner_city, .. }
             if *city == b2 && *owner == P1 && *winner == P0 && *winner_city == a
     )));
-}
-
-#[test]
-fn a_same_turn_world_wonder_race_goes_to_more_overflow_then_to_a_seeded_draw() {
-    let mut s = two_players();
-    let a = found(&mut s, P0, at(5, 5));
-    let b = found(&mut s, P1, at(14, 14));
-    let pyramids = ProductionItem::Building {
-        building: BuildingKind::MaribDam,
-    };
-    let cost_a = economy::city_production_cost(&s, city(&s, a), pyramids);
-    let cost_b = economy::city_production_cost(&s, city(&s, b), pyramids);
-    for (id, cost) in [(a, cost_a), (b, cost_b)] {
-        let c = city_mut(&mut s, id);
-        c.producing = Some(pyramids);
-        c.production_stored = cost - 10;
-    }
-    let yields = |pa: i32, pb: i32| {
-        BTreeMap::from([(a, Yields::new(0, pa, 0, 0)), (b, Yields::new(0, pb, 0, 0))])
-    };
-    // The higher city id finishes with more overflow: it goes first, whatever the seed.
-    for seed in 0..10 {
-        s.dice_seed = Some(seed);
-        assert_eq!(wonder_race_order(&s, &yields(12, 20)), vec![b, a]);
-        assert_eq!(wonder_race_order(&s, &yields(20, 12)), vec![a, b]);
-        // Only one city finishes: no race, id order.
-        assert_eq!(wonder_race_order(&s, &yields(5, 20)), vec![a, b]);
-    }
-    // Exactly equal overflow: a seeded draw, so either city can win.
-    let firsts: BTreeSet<CityId> = (0..40)
-        .map(|seed| {
-            s.dice_seed = Some(seed);
-            wonder_race_order(&s, &yields(15, 15))[0]
-        })
-        .collect();
-    assert_eq!(firsts, BTreeSet::from([a, b]));
-    // `resolve_wonder_race` then hands the losers their refund, as before.
 }
 
 #[test]

@@ -1,4 +1,4 @@
-//! Read-only observations of the two held-city faction goals (Rules 51): Rome's Colonia Victrix
+//! Read-only observations of the two held-city great deeds (Rules 51): Rome's Colonia Victrix
 //! and Egypt's royal tomb, one record per Rome or Egypt seat. They never touch orders, RNG, saves
 //! or hashes.
 
@@ -25,27 +25,17 @@ pub struct GoalCityTelemetry {
     /// At the end: the seat holds its goal city; a rival holds it.
     pub held_at_end: bool,
     pub rival_holds_at_end: bool,
-    /// Rome: first resolved turn the seat had a melee unit of the founding level (`goals::colonia_level`) while the Colonia was open.
+    /// Rome: first resolved turn the seat had a melee unit of the founding level (`goals::COLONIA_LEVEL`) while the Colonia was open.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub founder_turn: Option<u32>,
-    /// Rome: resolved turns with a melee unit of the founding level (`goals::colonia_level`) and the Colonia open.
+    /// Rome: resolved turns with a melee unit of the founding level (`goals::COLONIA_LEVEL`) and the Colonia open.
     #[serde(default)]
     pub founder_turns: u32,
     /// Rome: of those, turns on which no legal Colonia site existed anywhere on the map (full
     /// information, reachability ignored): a veteran had nowhere to found it.
     #[serde(default)]
     pub no_site_turns: u32,
-    /// Rome: first resolved turn the seat had a melee unit one level below the founding one while the Colonia was open
-    /// (the Colonia's founder in waiting).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub level2_turn: Option<u32>,
-    /// Rome: resolved turns with at least one melee unit one level below the founding one and the Colonia open.
-    #[serde(default)]
-    pub level2_turns: u32,
-    /// Rome: distinct melee units seen one level below it while the Colonia was open.
-    #[serde(default)]
-    pub level2_units: u32,
-    /// Rome: turns on which every melee unit of the founding level (`goals::colonia_level`) was held in a captured city by the
+    /// Rome: turns on which every melee unit of the founding level (`goals::COLONIA_LEVEL`) was held in a captured city by the
     /// occupation lock (it cannot leave to found).
     #[serde(default)]
     pub founder_locked_turns: u32,
@@ -67,7 +57,6 @@ pub struct GoalCityTelemetry {
 pub struct Observer {
     seats: BTreeMap<u8, GoalCityTelemetry>,
     last: BTreeMap<u8, (Option<legatum_core::CityId>, Option<PlayerId>)>,
-    level2_seen: std::collections::BTreeSet<legatum_core::UnitId>,
 }
 
 /// Whether a legal site beside a rival's border exists anywhere for `p` now.
@@ -168,7 +157,7 @@ impl Observer {
                 t.work_turns += 1;
             }
             if player.alive && goals::colonia_open(state, p) {
-                let needed = goals::colonia_level(state.setup.rule_experiments);
+                let needed = goals::COLONIA_LEVEL;
                 let melee = || {
                     state.units.values().filter(|u| {
                         u.owner == p && data::unit_class(u.kind) == Some(UnitClass::Melee)
@@ -177,17 +166,6 @@ impl Observer {
                 let level = |u: &legatum_core::state::Unit| {
                     legatum_core::rules::promotion::level_for(player.faction, u.xp)
                 };
-                let mut level2 = false;
-                for u in melee().filter(|u| level(u) == needed - 1) {
-                    level2 = true;
-                    if self.level2_seen.insert(u.id) {
-                        t.level2_units += 1;
-                    }
-                }
-                if level2 {
-                    t.level2_turns += 1;
-                    t.level2_turn.get_or_insert(resolved_turn);
-                }
                 let founders: Vec<_> = melee().filter(|u| level(u) >= needed).collect();
                 if !founders.is_empty()
                     && founders
@@ -277,9 +255,10 @@ mod tests {
     }
 
     #[test]
-    fn a_roman_level_three_veteran_is_counted_with_or_without_a_site() {
+    fn a_roman_founder_is_counted_with_or_without_a_site() {
         let (mut state, _) = game();
         let rome = PlayerId(1);
+        legatum_core::missions::fixture::begin_great_deed(&mut state, rome);
         let mut o = Observer::default();
         o.observe_initial(&state);
         o.observe_resolved_turn(1, &state);
@@ -289,26 +268,10 @@ mod tests {
             .values_mut()
             .find(|u| u.owner == rome && data::unit_class(u.kind) == Some(UnitClass::Melee))
             .expect("a Roman melee unit at start");
-        unit.xp = (0..1000)
-            .find(|xp| legatum_core::rules::promotion::level_for(Faction::Rome, *xp) == 2)
-            .unwrap();
-        o.observe_resolved_turn(2, &state);
-        o.observe_resolved_turn(3, &state);
-        let t = &o.finish()[&1];
-        assert_eq!(
-            (t.level2_turn, t.level2_turns, t.level2_units),
-            (Some(2), 2, 1)
-        );
-        assert_eq!(t.founder_turns, 0);
-        let unit = state
-            .units
-            .values_mut()
-            .find(|u| u.owner == rome && data::unit_class(u.kind) == Some(UnitClass::Melee))
-            .unwrap();
         unit.xp = 1000;
-        o.observe_resolved_turn(4, &state);
+        o.observe_resolved_turn(2, &state);
         let t = &o.finish()[&1];
-        assert_eq!((t.founder_turn, t.founder_turns), (Some(4), 1));
+        assert_eq!((t.founder_turn, t.founder_turns), (Some(2), 1));
         assert_eq!(t.founder_locked_turns, 0, "not in a captured city");
         // At the start no rival land reaches ring 2, so no Colonia site exists yet.
         assert_eq!(t.no_site_turns, 1);

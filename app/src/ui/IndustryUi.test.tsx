@@ -129,6 +129,7 @@ function makeView(over: Partial<PlayerView> = {}): PlayerView {
   return {
     me: 0,
     team: 0,
+    world_age: 1,
     turn: 90,
     turn_limit: 250,
     width: 8,
@@ -162,8 +163,6 @@ function makeView(over: Partial<PlayerView> = {}): PlayerView {
     rule_experiments: { industry: true },
     diplomacy: { queued: [], legacy: false, relations: [], proposals: [], superseded: [], peace_cooldowns: [], actions: [] },
     research: { era: 5, era_name: 'Machine Age', era_total: 6, era_known: 2, era_firsts: [], schedule: [], current: null, progress: 0, cost: null, turns_left: null, known: ['Industrialization', 'Combustion'], available: [], catalog: [], unlocks: [] },
-    eras: [],
-    objective_progress: [],
     standings: [{ team: 0, members: [0], vp: 3, target: 10 }],
     winner: null,
     finished: false,
@@ -1024,7 +1023,7 @@ describe('Industry (Beta) Web UI', () => {
     expect(siegeRule(true)).toContain('using 1 Steel supply');
     expect(siegeRule(true)).toContain('frees the Steel');
     const mathSiege = techCardUnlocks(base.research, 'Mathematics', 'Germany', true).find((e) => e.label.includes('Siege'))!;
-    const hover = unlockHover(mathSiege, 'Germany', false, true);
+    const hover = unlockHover(mathSiege, 'Germany', true);
     expect(hover.type === 'effect' && hover.why).toContain('using 1 Steel.');
   });
 });

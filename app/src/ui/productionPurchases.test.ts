@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { GameClient } from '../client';
 import { itemKey, sameItem, TECHS, treeTechs } from '../data';
 import { fromOffset, neighbors } from '../hex';
-import { FixtureClient } from '../test/fixtureEngine';
+import { FixtureClient, beginWonder } from '../test/fixtureEngine';
 import { idxOf } from '../test/fixtureEngine';
 import { connectForTrade, createState, makeStandardSetup, spawnUnit } from '../test/fixtureEngine';
 import type { MCity } from '../test/fixtureState';
@@ -334,6 +334,7 @@ describe('purchase previews', () => {
     const site = idxOf(s, relay.kind === 'Wonder' ? relay.tile : city.pos);
     s.terrain[site] = 'Grassland'; s.owner[site] = city.owner; s.tileCity[site] = city.id;
     if (s.wonder) s.wonder[site] = null;
+    beginWonder(s, 0, city.id);
     const option = previews(remote(), client.view(0), [disband]).get(itemKey(relay));
     expect(option).toMatchObject({ cost: null, reason: 'Library of Alexandria cannot be bought' });
     expect(client.validate(0, [disband, { type: 'BuyItem', city: city.id, item: relay }])).toHaveLength(1);

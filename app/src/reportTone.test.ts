@@ -20,14 +20,6 @@ const ctx: ReportContext = {
   cityPos: (id) => (id === 1 ? { q: 2, r: 2 } : null),
   place: () => 'Beacon',
 };
-it('uses the VP mark until the player meets the empire that gained or lost a goal', () => {
-  for (const type of ['FactionGoalCompleted', 'FactionGoalLost'] as const) {
-    const event = { type, player: 2, faction: 'Egypt', vp: 2 } as const;
-    expect(formatEvents([event], { ...ctx, playerFaction: () => undefined })[0].icon).toBe('vp');
-    expect(formatEvents([event], { ...ctx, playerFaction: () => 'Egypt' })[0].icon).toBe(type === 'FactionGoalCompleted' ? 'emblem-tomb' : 'goal-royal-tomb');
-  }
-});
-
 const at: Hex = { q: 3, r: 1 };
 const ev = (e: Record<string, unknown>) => e as unknown as Event;
 const relation = (over: Record<string, unknown> = {}) => ({ a: 0, b: 2, state: 'War', effective_turn: 13, guarantee_until: 0, version: 1, security: null, war_id: 1, declarers: [2], ...over });
@@ -207,7 +199,6 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   MissionBegun: [['you begin one', ev({ type: 'MissionBegun', player: 0, chapter: 1, route: 1, city: 1, name: 'Tver' }), 'neutral']],
   MissionCompleted: [['yours', ev({ type: 'MissionCompleted', player: 0, chapter: 1, route: 1, city: 1, name: 'Tver', vp: 1 }), 'good'], ['a rival’s', ev({ type: 'MissionCompleted', player: 2, chapter: 1, route: 1, city: 4, name: 'Kiev', vp: 1 }), 'neutral']],
   MissionLost: [['yours', ev({ type: 'MissionLost', player: 0, chapter: 4, route: 1, name: 'Tver', vp: 2 }), 'bad'], ['a rival’s', ev({ type: 'MissionLost', player: 2, chapter: 4, route: 1, name: 'Kiev', vp: 2 }), 'good']],
-  WonderRaceLost: [['your refund', ev({ type: 'WonderRaceLost', city: 1, owner: 0, winner: 2, building: 'MaribDam', production: 140, gold: 70 }), 'bad']],
   EraEntered: [
     ['yours', ev({ type: 'EraEntered', player: 0, era: 2, first: true }), 'good'],
     ['theirs', ev({ type: 'EraEntered', player: 2, era: 2, first: false }), 'neutral'],
@@ -256,42 +247,11 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   ],
   RuinExplored: [['yours', ev({ type: 'RuinExplored', unit: 7, owner: 0, at, reward: { kind: 'Science', amount: 25, research: null } }), 'good']],
   WonderDiscovered: [['yours', ev({ type: 'WonderDiscovered', owner: 0, at, wonder: 'VictoriaFalls', gold: 40, science: 0 }), 'good']],
-  GreatWorkCompleted: [['you hold it', ev({ type: 'GreatWorkCompleted', player: 0, of: 2, building: 'GreatLibrary', vp: 2, again: false }), 'good']],
+  GreatWorkCompleted: [['you hold it', ev({ type: 'GreatWorkCompleted', player: 0, of: 2, building: 'GreatLibrary', again: false }), 'good']],
   GreatWorkLost: [['you lost it', ev({ type: 'GreatWorkLost', player: 0, of: 0, building: 'GreatLibrary', vp: 2 }), 'bad']],
   AgeBegan: [
     ['yours', ev({ type: 'AgeBegan', era: 2, first: 0 }), 'good'],
     ['theirs', ev({ type: 'AgeBegan', era: 2, first: 2 }), 'neutral'],
-  ],
-  EraObjectiveScored: [
-    ['your VP', ev({ type: 'EraObjectiveScored', player: 0, era: 2, slot: 0, objective: 'Tribute: pay 320 Gold', vp: 1, how: 'Paid 320 Gold' }), 'good'],
-    ['theirs', ev({ type: 'EraObjectiveScored', player: 2, era: 2, slot: 0, objective: 'Tribute: pay 320 Gold', vp: 1, how: 'Paid 320 Gold' }), 'neutral'],
-  ],
-  TreatiseBegun: [
-    ['yours', ev({ type: 'TreatiseBegun', player: 0, era: 2, price: 360, paid: 120 }), 'neutral'],
-    ['theirs', ev({ type: 'TreatiseBegun', player: 2, era: 2, price: 360, paid: 120 }), 'neutral'],
-  ],
-  TributeBegun: [
-    ['yours', ev({ type: 'TributeBegun', player: 0, era: 2, price: 320 }), 'neutral'],
-    ['theirs', ev({ type: 'TributeBegun', player: 2, era: 2, price: 320 }), 'neutral'],
-  ],
-  LevyEnded: [
-    ['yours', ev({ type: 'LevyEnded', player: 0 }), 'good'],
-    ['theirs', ev({ type: 'LevyEnded', player: 2 }), 'neutral'],
-  ],
-  FactionGoalCompleted: [
-    ['yours', ev({ type: 'FactionGoalCompleted', player: 0, faction: 'India', vp: 2 }), 'good'],
-    ['regained', ev({ type: 'FactionGoalCompleted', player: 0, faction: 'Switzerland', vp: 2, again: true }), 'good'],
-    ['theirs', ev({ type: 'FactionGoalCompleted', player: 2, faction: 'Switzerland', vp: 2 }), 'neutral'],
-    ['your Colonia', ev({ type: 'FactionGoalCompleted', player: 0, faction: 'Rome', vp: 2 }), 'good'],
-    ['a rival Royal Tomb', ev({ type: 'FactionGoalCompleted', player: 2, faction: 'Egypt', vp: 2 }), 'neutral'],
-  ],
-  FactionGoalLost: [
-    ['you spent below the hoard', ev({ type: 'FactionGoalLost', player: 0, faction: 'Switzerland', vp: 2 }), 'bad'],
-    ['a rival did', ev({ type: 'FactionGoalLost', player: 2, faction: 'Switzerland', vp: 2 }), 'good'],
-    ['a camp of yours fell', ev({ type: 'FactionGoalLost', player: 0, faction: 'Celts', vp: 2 }), 'bad'],
-    ['the Celts lost it', ev({ type: 'FactionGoalLost', player: 2, faction: 'Celts', vp: 2 }), 'good'],
-    ['you lost a Colonia you held', ev({ type: 'FactionGoalLost', player: 0, faction: 'Rome', vp: 2 }), 'bad'],
-    ['a rival lost the Royal Tomb', ev({ type: 'FactionGoalLost', player: 2, faction: 'Egypt', vp: 2 }), 'neutral'],
   ],
   TombStarted: [
     ['yours', ev({ type: 'TombStarted', player: 0, turns: 0 }), 'neutral'],
@@ -309,22 +269,6 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   WildCalled: [
     ['yours', ev({ type: 'WildCalled', player: 0, camps: 3 }), 'good'],
     ['theirs', ev({ type: 'WildCalled', player: 2, camps: 3 }), 'neutral'],
-  ],
-  SakokuClosed: [
-    ['yours', ev({ type: 'SakokuClosed', player: 0 }), 'neutral'],
-    ['theirs', ev({ type: 'SakokuClosed', player: 2 }), 'neutral'],
-  ],
-  SakokuReopened: [
-    ['yours', ev({ type: 'SakokuReopened', player: 0, turns: 12 }), 'neutral'],
-    ['theirs', ev({ type: 'SakokuReopened', player: 2, turns: 12 }), 'good'],
-  ],
-  SwarmUnleashed: [
-    ['yours', ev({ type: 'SwarmUnleashed', player: 0, cities: [{ city: 1, lost: 20, population: 5, tiles: 20 }] }), 'good'],
-    ['theirs', ev({ type: 'SwarmUnleashed', player: 2, cities: [{ city: 5, lost: 20, population: 5, tiles: 20 }] }), 'neutral'],
-  ],
-  ScorchedEarth: [
-    ['yours', ev({ type: 'ScorchedEarth', player: 0, improvements_destroyed: 20, strategic_destroyed: 2 }), 'good'],
-    ['theirs', ev({ type: 'ScorchedEarth', player: 2, improvements_destroyed: 20, strategic_destroyed: 2 }), 'neutral'],
   ],
   SignalBroadcast: [
     ['yours', ev({ type: 'SignalBroadcast', from: 0, receivers: [2], techs_each: 3 }), 'good'],
@@ -540,11 +484,11 @@ describe('victory hold lines', () => {
 
 describe('wonder lines', () => {
   it('agree with the viewer: you hold it, a rival holds it', () => {
-    const done = (player: number, again = false) => ev({ type: 'GreatWorkCompleted', player, of: player, building: 'GreatLibrary', vp: 2, again });
+    const done = (player: number, again = false) => ev({ type: 'GreatWorkCompleted', player, of: player, building: 'GreatLibrary', again });
     const [mine] = formatEvents([done(0)], ctx);
-    expect(mine.text).toMatch(/^You hold the .+ \(\+2 VP\)$/);
+    expect(mine.text).toMatch(/^You hold the [^(]+$/);
     const [rival] = formatEvents([done(2)], ctx);
-    expect(rival.text).toMatch(/^P2 holds the .+ \(\+2 VP\)$/);
+    expect(rival.text).toMatch(/^P2 holds the [^(]+$/);
     expect(formatEvents([done(0, true)], ctx)[0].text).toMatch(/^You retook the /);
   });
 });

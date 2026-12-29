@@ -253,14 +253,12 @@ export function buildMomentPlan(events: readonly Event[], before: PlayerView | n
     const seal = (kind: SealKind, player: number, vp: number, t: number) => {
       const c = capitalOf(player);
       if (!c) return;
-      // One seal per empire for its VP this turn: five objectives read as "+5 VP", not five stamps on one city.
+      // One seal per empire for its VP this turn: two missions read as "+2 VP", not two stamps on one city.
       const same = kind === 'vp' ? seals.find((x) => x.kind === 'vp' && x.owner === player) : undefined;
       if (same) { same.vp += vp; return; }
       seals.push({ kind, at: c.pos, owner: player, vp, t: t + Math.min(seals.filter((x) => x.kind === kind).length * STAGGER, STAGGER_CAP), seed: 71 + i * 3, slot: 0 });
     };
-    if (e.type === 'EraObjectiveScored') seal('vp', e.player, 1, scoreAt);
-    else if (e.type === 'FactionGoalCompleted' || e.type === 'MissionCompleted') seal('vp', e.player, e.vp, scoreAt);
-    else if (e.type === 'GreatWorkCompleted' && e.vp > 0) seal('vp', e.player, e.vp, scoreAt);
+    if (e.type === 'MissionCompleted') seal('vp', e.player, e.vp, scoreAt);
     else if (e.type === 'CapitalTaken') { seal('vp', e.captor, 1, scoreAt); capitals.push({ city: e.capital, t: (seals.find((x) => x.kind === 'vp' && x.owner === e.captor)?.t ?? scoreAt) + CAPITAL_STAR_LAND }); }
     else if (e.type === 'TreatyActivated' || e.type === 'WarDeclared' || e.type === 'PeaceEstablished') {
       const kind: SealKind = e.type === 'WarDeclared' ? 'war' : e.relation.state === 'Alliance' ? 'alliance' : 'peace';
