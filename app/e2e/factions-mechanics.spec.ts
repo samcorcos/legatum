@@ -127,7 +127,7 @@ test.describe('Celts', () => {
       await page.mouse.move(point.x, point.y);
       return forecast.isVisible();
     }).toBe(true);
-    await expect(forecast.getByTestId('forecast-sack')).toHaveText('It burns: +180 Gold (60 for each population).');
+    await expect(forecast.getByTestId('forecast-sack')).toHaveText('The city burns for +180 Gold (60 per population).');
     await endPlanning(page);
     await expect(page.getByTestId('turn-number')).toHaveText('2');
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ reportOpen: true }));
