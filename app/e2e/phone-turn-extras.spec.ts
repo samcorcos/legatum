@@ -197,7 +197,6 @@ for (const size of SIZES) test.describe(`Turn and menu leftovers at ${size.width
     const row = sheet.getByTestId('goal-row');
     await expect(row).toHaveAttribute('data-goal-row', 'action');
     await expect(row.locator('b')).toHaveText('Build the Royal Tomb');
-    await expect(row).toContainText(/\+\d+ VP/);
     await expect(row.locator('small')).toHaveText('15 turns of work, not started');
     expect((await row.locator('.m-row').boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await expect(page.locator('.m-legacy-extras .goal-action')).toHaveCount(0);
@@ -209,9 +208,7 @@ for (const size of SIZES) test.describe(`Turn and menu leftovers at ${size.width
     await expect(page.locator('dialog.goal-dialog')).toHaveCount(0);
     await expect(plate.locator('h1')).toHaveText('Build the Royal Tomb?');
     await expect(plate.getByTestId('goal-lines')).toContainText(/building and growing for 15 turns/);
-    await expect(plate.getByTestId('goal-lines')).toContainText(/Once built: \+\d+ VP while you hold /);
-    // The kicker names the goal; the VP is said once, in the gain line.
-    await expect(plate.locator('.m-goal-kick')).not.toContainText('VP');
+    await expect(plate.getByTestId('goal-lines')).toContainText(/Counts toward your mission: ./);
     // Not now is the safe choice: ink, not red.
     expect(await plate.getByTestId('goal-not-now').evaluate((el) => { const probe = document.createElement('i'); probe.style.color = 'var(--ink-2)'; el.after(probe); const c = getComputedStyle(probe).color; probe.remove(); return getComputedStyle(el).color === c; })).toBe(true);
     await expect(plate.getByTestId('goal-cities')).toContainText('Memphis');

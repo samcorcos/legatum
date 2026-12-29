@@ -7,7 +7,7 @@ import { test, expect } from '../fixtures';
 import { disableHints } from '../autosave';
 import { endPlanning } from '../turnActions';
 import { coreFixture } from '../../src/test/coreFixture';
-import { wildCalledState, wildCoreSave, wildState } from '../../src/test/goalActionsFixture';
+import { wildCalledState, wildCoreSave } from '../../src/test/goalActionsFixture';
 import { siegeFixture } from '../../src/test/siegeFixture';
 import { BARBARIAN, newBarbarians, refreshVision, spawnUnit } from '../../src/test/fixtureEngine';
 import { neighbors, tileIndex, hexEq } from '../../src/hex';
@@ -277,34 +277,6 @@ for (const size of SIZES) test.describe(`celts barbarian peace ${size.name}`, ()
       await row.scrollIntoViewIfNeeded();
       await page.mouse.move(5, size.height / 2);
       await shot(page, size, '02-fresh-celts-turn1-goal-row');
-    }
-  });
-
-  for (const short of [10, 3] as const) test(`Celts ${short} VP short: the dock ${short === 3 ? 'offers' : 'does not offer'} the warbands`, async ({ page }) => {
-    const state = wildState();
-    await loadFixture(page, coreFixture(state), state.turn);
-    await page.evaluate((short) => {
-      const g = (window as unknown as GameWindow).legatum;
-      const s = g.getState();
-      const views = s.views!.map((v) => ({ ...v, standings: v.standings.map((t) => t.team === v.team ? { ...t, vp: t.target - short } : t) }));
-      g.setState({ views });
-    }, short);
-    const cta = page.locator('.right-sidebar .cta');
-    if (short === 3) {
-      await expect(cta).toContainText('Raise the Warbands');
-      await expect(cta).not.toHaveClass(/stepped/);
-    } else await expect(cta).not.toContainText('Raise the Warbands');
-    await page.mouse.move(5, size.height / 2);
-    await shot(page, size, `0${short === 3 ? 4 : 3}-celts-${short}-short-dock`);
-    const row = page.locator('[data-goal-action="CallTheWild"]');
-    await expect(row.locator('.goal-action-btn')).toBeEnabled();
-    await row.scrollIntoViewIfNeeded();
-    await page.mouse.move(5, size.height / 2);
-    await shot(page, size, `0${short === 3 ? 4 : 3}b-celts-${short}-short-goal-row`);
-    if (short === 3) {
-      await cta.click();
-      await expect(page.locator('dialog[data-goal-dialog="CallTheWild"][open]')).toBeVisible();
-      await shot(page, size, '05-celts-near-victory-confirm');
     }
   });
 });

@@ -10,7 +10,7 @@ import { coreFixture } from '../../src/test/coreFixture';
 import { improvementCity } from '../../src/test/improvementsFixture';
 import { wallsFixture } from '../../src/test/wallsFixture';
 import { forgeWallsFixture } from '../../src/test/forgeWallsFixture';
-import { broadcastCoreSave, broadcastState, freeTechsCoreSave, retireCoreSave, wildClearedCoreSave, wildCoreSave, wildState } from '../../src/test/goalActionsFixture';
+import { broadcastCoreSave, freeTechsCoreSave, retireCoreSave, wildClearedCoreSave, wildCoreSave, wildState } from '../../src/test/goalActionsFixture';
 import { researchFixture } from '../../src/test/researchFixture';
 import { SIZES, centred, dismissCelebrations, expectDockWhole, expectRaceWhole, frameHall, loadFixture, openReport, parkMouse, primaries, selectThing, shot, showMoment, stageHallReport, type GameWindow } from './helpers';
 
@@ -209,7 +209,6 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       await p.locator('.unit-panel button.act', { hasText: /^Retire this veteran/ }).click();
       const d2 = p.locator('dialog[data-goal-dialog="RetireVeteran"][open]');
       await expect(d2.getByTestId('retire-progress-line')).toHaveText('3 of 3');
-      await expect(d2).toContainText('the last veteran owed');
       await p.mouse.move(5, size.height / 2);
       await shot(p, size, '93e-retire-last-veteran-confirm');
       await d2.getByRole('button', { name: 'Retire this veteran' }).click();
@@ -340,34 +339,6 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       await row.scrollIntoViewIfNeeded();
       await page.mouse.move(5, size.height / 2);
       await shot(page, size, '02-fresh-athens-turn1-goal-row');
-    }
-  });
-
-  for (const short of [3, 2] as const) test(`Athens ${short} VP short: the dock ${short === 2 ? 'offers' : 'does not offer'} Share the Learning`, async ({ page }) => {
-    const state = broadcastState();
-    await loadFixture(page, coreFixture(state), state.turn);
-    await page.evaluate((short) => {
-      const g = (window as unknown as GameWindow).legatum;
-      const s = g.getState();
-      const views = s.views!.map((v) => ({ ...v, standings: v.standings.map((t) => t.team === v.team ? { ...t, vp: t.target - short } : t) }));
-      g.setState({ views });
-    }, short);
-    const cta = page.locator('.right-sidebar .cta');
-    if (short === 2) {
-      await expect(cta).toContainText('Share the Learning');
-      await expect(cta).not.toHaveClass(/stepped/);
-    } else await expect(cta).not.toContainText('Share the Learning');
-    await page.mouse.move(5, size.height / 2);
-    await shot(page, size, `0${short === 2 ? 4 : 3}-athens-${short}-short-dock`);
-    const row = page.locator('[data-goal-action="Broadcast"]');
-    await expect(row.locator('.goal-action-btn')).toBeEnabled();
-    await row.scrollIntoViewIfNeeded();
-    await page.mouse.move(5, size.height / 2);
-    await shot(page, size, `0${short === 2 ? 4 : 3}b-athens-${short}-short-goal-row`);
-    if (short === 2) {
-      await cta.click();
-      await expect(page.locator('dialog[data-goal-dialog="Broadcast"][open]')).toBeVisible();
-      await shot(page, size, '05-athens-near-victory-confirm');
     }
   });
 

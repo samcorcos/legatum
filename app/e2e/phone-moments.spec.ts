@@ -182,14 +182,14 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     const { game, turn } = postGameSave(f);
     await boot(page, JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn, names: ['Player 1'], savedAt: new Date().toISOString(), game }), { enabled: false, seen: [] });
     // Stage the end the words describe: the recorded games were scored under older rules, so the winner is given
-    // the target it held, in the standings and over its last ten turns of history.
+    // the target it held, in the standings and over its last ten turns of history, and the others the VP they had.
     await page.evaluate(() => {
       const s = (window as unknown as GameWindow).legatum.getState();
       s.set({ views: s.views!.map((v) => {
         const won = v.standings.find((t) => t.team === v.winner)!;
         const lead = won.members[0]!;
         const empires = v.history!.empires.map((e, id) => id !== lead ? e : { ...e, vp: e.vp.map((x, i) => (i >= e.vp.length - 10 ? won.target : x)) });
-        return { ...v, standings: v.standings.map((t) => (t === won ? { ...t, vp: t.target } : t)), history: { ...v.history!, empires } };
+        return { ...v, standings: v.standings.map((t) => ({ ...t, vp: t === won ? t.target : empires[t.members[0]!]!.vp.at(-1)! })), history: { ...v.history!, empires } };
       }) });
     });
     const plate = await checkPlate(page, 'end-plate', size, f === 'swiss-win' ? 'victory' : 'defeat');
