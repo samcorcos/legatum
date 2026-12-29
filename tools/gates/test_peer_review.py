@@ -148,21 +148,33 @@ class VerdictTests(unittest.TestCase):
         row["labels"].append({"name": "author:claude"})
         self.assertEqual(gate.identity(row, REPOSITORY), {"chatgpt", "claude"})
 
-    def test_human_approval_still_requires_specialists_and_no_failures(self):
+    def test_human_approval_never_replaces_an_independent_family(self):
         human = comment("human")
         self.assertEqual(gate.parse_comment(human), ("human", HEAD, {"peer": "PASS"}))
-        for authors in [None, {"chatgpt", "gemini", "claude"}]:
-            self.assertEqual(gate.evaluate([human], HEAD, authors, set()), [])
-            self.assertIn("Missing specialist", gate.evaluate([human], HEAD, authors, {DOCS})[0])
-            rows = [human, comment("chatgpt", f"{DOCS}: PASS", number=2)]
-            self.assertEqual(gate.evaluate(rows, HEAD, authors, {DOCS}), [])
-            rows.append(comment("gemini", "peer: FAIL", number=3))
-            self.assertIn("Outstanding failures", gate.evaluate(rows, HEAD, authors, {DOCS})[0])
-        self.assertTrue(gate.evaluate([comment()], HEAD, None, set()))
+        for authors in [{"chatgpt"}, {"chatgpt", "claude"}, gate.OUTSIDE]:
+            self.assertIn("Missing peer PASS", gate.evaluate([human], HEAD, authors, set())[0])
+            for needs_human in [False, True]:
+                self.assertEqual(gate.evaluate([human, comment(number=2)], HEAD, authors, set(), needs_human), [])
+        # A contributing family, a stale verdict or no eligible family leaves it blocked.
+        for family, sha in [("chatgpt", HEAD), ("claude", HEAD), ("gemini", BASE)]:
+            rows = [human, comment(family, number=2, sha=sha)]
+            self.assertIn("(gemini)", gate.evaluate(rows, HEAD, {"chatgpt", "claude"}, set())[0])
+        everyone = [human] + [comment(f, number=n) for n, f in enumerate(sorted(gate.FAMILIES), 2)]
+        self.assertIn("Every agent family contributed", gate.evaluate(everyone, HEAD, set(gate.FAMILIES), set())[0])
+
+    def test_needed_human_approval_adds_to_peer_and_specialists(self):
+        human, peer = comment("human"), comment(number=2)
+        self.assertIn("Missing human peer PASS", gate.evaluate([peer], HEAD, set(), set(), True)[0])
+        stale = comment("human", sha=BASE)
+        self.assertIn("Missing human peer PASS", gate.evaluate([stale, peer], HEAD, set(), set(), True)[0])
+        self.assertIn("Missing specialist", gate.evaluate([human, peer], HEAD, set(), {DOCS}, True)[0])
+        rows = [human, peer, comment("chatgpt", f"{DOCS}: PASS", number=3)]
+        self.assertEqual(gate.evaluate(rows, HEAD, set(), {DOCS}, True), [])
+        rows.append(comment("claude", "peer: FAIL", number=4))
+        self.assertIn("Outstanding failures", gate.evaluate(rows, HEAD, set(), {DOCS}, True)[0])
         human["user"]["login"] = "outside-user"
         self.assertIsNone(gate.parse_comment(human))
-        self.assertTrue(gate.evaluate([human], HEAD, None, set()))
-        self.assertTrue(gate.evaluate([comment("human", sha=BASE)], HEAD, None, set()))
+        self.assertTrue(gate.evaluate([human, peer], HEAD, set(), set(), True))
 
 
 class EvaluationTests(unittest.TestCase):
@@ -272,9 +284,30 @@ class EvaluationTests(unittest.TestCase):
             with patch("builtins.print") as log:
                 self.assertFalse(gate.run(api, 381, lambda *_: set(), fenced))
             self.assertIn("maintainer-only paths: app/package.json", log.call_args.args[0])
-        api = FakeAPI([comment("human", f"peer: PASS\n{DOCS}: PASS\n{gate.DESIGN}: PASS")])
-        api.initial["head"]["repo"]["full_name"] = "outside/fork"
-        self.assertTrue(gate.run(api, 381, lambda *_: {DOCS}, fenced))
+        human = comment("human", f"peer: PASS\n{DOCS}: PASS\n{gate.DESIGN}: PASS")
+        for rows, passes in [([human], False), ([human, comment(number=2)], True)]:
+            api = FakeAPI(rows)
+            api.initial["head"]["repo"]["full_name"] = "outside/fork"
+            self.assertEqual(gate.run(api, 381, lambda *_: {DOCS}, fenced), passes)
+
+    def test_unclear_authorship_needs_the_maintainer_and_an_undeclared_family(self):
+        for branch, labels, reviewer, passes in [
+            ("fix/task", [], "gemini", True),
+            ("fix/task", ["author:gemini"], "gemini", False),
+            ("gemini/task", [], "gemini", False),
+            ("gemini/task", ["author:claude"], "chatgpt", True),
+            ("gemini/task", ["author:unknown"], "claude", True),
+        ]:
+            with self.subTest(branch=branch, labels=labels, reviewer=reviewer):
+                for rows, expected in [([comment(reviewer)], False), ([comment("human")], False),
+                                       ([comment(reviewer), comment("human", number=2)], passes)]:
+                    api = FakeAPI(rows)
+                    api.initial["head"]["ref"] = branch
+                    api.initial["labels"] = [{"name": name} for name in labels]
+                    with patch("builtins.print") as log:
+                        self.assertEqual(gate.run(api, 381, lambda *_: set()), expected)
+                    if not expected:
+                        self.assertIn("Unclear authorship", log.call_args.args[0])
 
     def test_outside_pr_outside_fence_takes_any_family_peer(self):
         both = f"peer: PASS\n{DOCS}: PASS\n{gate.DESIGN}: PASS"
@@ -287,7 +320,7 @@ class EvaluationTests(unittest.TestCase):
             api.initial["head"]["repo"]["full_name"] = "outside/fork"
             api.initial["user"]["login"] = "outside-user"
             api.initial["labels"] = []
-            self.assertTrue(gate.run(api, 381, lambda *_: {DOCS}, lambda *_: []))
+            self.assertEqual(gate.run(api, 381, lambda *_: {DOCS}, lambda *_: []), family != "human")
         api = FakeAPI([comment("claude")])
         api.initial["head"]["repo"]["full_name"] = "outside/fork"
         self.assertFalse(gate.run(api, 381, lambda *_: {DOCS}, lambda *_: []))

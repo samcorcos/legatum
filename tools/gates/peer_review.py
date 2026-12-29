@@ -187,7 +187,7 @@ def parse_comment(comment):
 
 
 def identity(pr, repository):
-    """Return agent authors, OUTSIDE for an outside PR, or None when maintainer approval is required."""
+    """Return agent authors, OUTSIDE for an outside PR, or None when the attribution is missing or inconsistent."""
     if pr["base"]["repo"]["full_name"] != repository or pr["base"]["ref"] != "master":
         raise ValueError("Only pull requests targeting this repository's master are supported")
     if not SHA.fullmatch(pr["head"]["sha"]) or not SHA.fullmatch(pr["base"]["sha"]):
@@ -203,7 +203,15 @@ def identity(pr, repository):
     return authors
 
 
-def evaluate(comments, sha, authors, required):
+def declared_families(pr):
+    """Agent families a PR names in its author labels or branch prefix, even when identity() rejects them."""
+    names = {x["name"].removeprefix("author:") for x in pr["labels"] if x["name"].startswith("author:")}
+    return (names | {pr["head"]["ref"].partition("/")[0]}) & FAMILIES
+
+
+def evaluate(comments, sha, authors, required, needs_human=False):
+    """Every PR needs a peer PASS from an agent family outside `authors`. `needs_human` adds the
+    maintainer's PASS to that; a human PASS never replaces it."""
     latest = {}
     for comment in comments:
         parsed = parse_comment(comment)
@@ -220,17 +228,20 @@ def evaluate(comments, sha, authors, required):
     failures = [f"{family}/{role}" for (family, role), (_, verdict) in latest.items() if verdict == "FAIL"]
     missing = [role for role in sorted(required) if not any(
         r == role and verdict == "PASS" for (_, r), (_, verdict) in latest.items())]
-    peer = any(role == "peer" and (family == "human" or (authors is not None and family not in authors))
-               and verdict == "PASS"
-               for (family, role), (_, verdict) in latest.items())
+    peers = {family for (family, role), (_, verdict) in latest.items() if role == "peer" and verdict == "PASS"}
+    eligible = FAMILIES - authors
     reasons = []
     if failures:
         reasons.append("Outstanding failures: " + ", ".join(sorted(failures)))
     if missing:
         reasons.append("Missing specialist verdicts: " + ", ".join(missing))
-    if not peer:
-        reasons.append("Missing explicit human peer approval" if authors is None
-                       else "Missing different-family peer or explicit human approval")
+    if not eligible:
+        reasons.append("Every agent family contributed, so none can review independently: "
+                       "move the change to a new PR that one family leaves to another")
+    elif not peers & eligible:
+        reasons.append(f"Missing peer PASS from a family that did not contribute ({' or '.join(sorted(eligible))})")
+    if needs_human and "human" not in peers:
+        reasons.append("Missing human peer PASS from the maintainer")
     return reasons
 
 
@@ -491,10 +502,12 @@ def evaluate_pr(api, number, classify=required_roles, expected_sha=None, pr=None
         fenced = fence(pr, number) if authors is OUTSIDE else []
         if fenced and pr["user"]["login"] in DEPENDABOT_LOGINS and dependabot_ok(api, pr, number):
             fenced = []
-        if fenced:
-            authors = None
         comments = api.comments(number)
-        reasons = evaluate(comments, sha, authors, required)
+        unattributed = authors is None
+        reasons = evaluate(comments, sha, declared_families(pr) if unattributed else authors, required,
+                           needs_human=unattributed or bool(fenced))
+        if reasons and unattributed:
+            reasons.append("Unclear authorship: use a <family>/<task> branch with a matching author:<family> label")
         if reasons and fenced:
             reasons.append("Outside PR changes maintainer-only paths: " + ", ".join(fenced[:20]))
     # Recheck even when waiting for reviews, so a concurrent close never stamps a failure.
