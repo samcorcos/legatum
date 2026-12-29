@@ -109,6 +109,7 @@ dialog.gameover.go-reveal {
 /* Leave room for a second line of explanation above eight standings and two wrapped scores. */
 @media (min-width: 700px) and (max-height: 640px) {
   .gr-stage { overflow-y: auto; }
+  .gameover.go-end .gr-title { font-size: clamp(42px, 8vh, 52px); }
   .gameover.go-end .gr-row { padding-block: 1px; }
   .gameover.go-end .gr-actions { margin-top: 8px; }
 }
