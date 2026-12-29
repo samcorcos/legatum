@@ -385,7 +385,8 @@ pub fn visible_events(
                 | Event::ProductionCompleted { city, owner, .. } => {
                     teammates.contains(owner) || cities.contains(city)
                 }
-                Event::CityCaptured { city, from, to, .. } => {
+                Event::CityCaptured { city, from, to, .. }
+                | Event::CityLiberated { city, from, to, .. } => {
                     teammates.contains(from) || teammates.contains(to) || cities.contains(city)
                 }
                 Event::SpartaConquest { player, .. } => teammates.contains(player),

@@ -496,6 +496,7 @@ pub fn resolve_turn(
         initial_public_dirty,
         &mut events,
     );
+    occupation::return_unrelieved(&mut s, &mut events);
     barbarians::clear_camps(&mut s, &mut events);
     // 4.5. Pillaging: surviving raiders pillage their tile before cities/supply resolve.
     units::resolve_pillage(&mut s, &plan.pillage, &mut events);
@@ -726,6 +727,7 @@ fn tactical_phases(
         remember,
         events,
     );
+    occupation::return_unrelieved(s, events);
     if !plan.pillage.is_empty() {
         units::resolve_pillage(s, &plan.pillage, events);
     }
@@ -1014,6 +1016,7 @@ pub(crate) mod test_support {
             held,
             &mut events,
         );
+        occupation::return_unrelieved(&mut s, &mut events);
         let _ = units::found_city_candidates(&s, &plan.found, &mut events);
         units::heal_and_fortify(&mut s);
         units::wake_healed(&mut s, &mut events);
