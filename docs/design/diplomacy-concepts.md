@@ -32,8 +32,8 @@ Live rules live in [`.claude/skills/legatum-rules/references/diplomacy.md`](../.
 
 ### 5. Limited wars and conquest backlash
 - **Principles served:** 2 (Audience), 3 (Limited wars).
-- **Current approach:** Off-by-default Limited wars beta (`RuleExperiments::limited_wars`, [`29-limited-wars.md`](decisions/2026-12/29-limited-wars.md)): occupied cities remain legally owned until Peace names what changes hands, war weariness forces Peace at exhaustion, and annexing 3 conquest points makes the conqueror the coalition target. *(Note: the visible 3-point threshold is an intentional beta experiment monitored for players parking at 2 points.)*
-- **Evidence:** Beta in design/implementation (#4041); the 2026-12-16 uploaded-games baseline ([`16-alliances-balance-of-power.md`](decisions/2026-12/16-alliances-balance-of-power.md)) found only 9% and 8% of human empires facing two or three+ enemy teams lost a city net over 30 turns (vs. 35% and 53% for AI defenders), with 82% human favourite conversion vs. 16% for AIs.
+- **Current approach:** Off-by-default Limited wars beta (`RuleExperiments::limited_wars`, [`29-limited-wars.md`](decisions/2026-12/29-limited-wars.md)): occupied cities remain legally owned until Peace names what changes hands, war-weariness exhaustion starts a two-turn countdown to forced Peace, and annexing 3 conquest points qualifies a team for coalition targeting (victory holders and near-winners still take priority; otherwise the qualifying team with the most conquest points is targeted). *(Note: the visible 3-point threshold is an intentional beta experiment monitored for players parking at 2 points.)*
+- **Evidence:** Shipped as an opt-in beta in #4048 (#4041); the 2026-12-16 uploaded-games baseline ([`16-alliances-balance-of-power.md`](decisions/2026-12/16-alliances-balance-of-power.md)) found only 9% and 8% of human empires facing two or three+ enemy teams lost a city net over 30 turns (vs. 35% and 53% for AI defenders), with 82% human favourite conversion vs. 16% for AIs.
 - **What would change our mind:** Fewer than half of 3-conquest treaties drawing a second front within 5 turns, wars still exceeding 30 turns, or players systematically parking at 2 conquest points to dodge coalitions.
 
 ### 6. Market-rate deals and natural-language coordination
@@ -45,7 +45,7 @@ Live rules live in [`.claude/skills/legatum-rules/references/diplomacy.md`](../.
 ### 7. Coalition transit and border passage
 - **Principles served:** 1 (Balance), 7 (Geography & resources).
 - **Current approach:** Because live `OpenBorders` carries no truce and closing borders or declaring war does not expel units inside territory, Trojan-horse-safe AI guards blocked 329/337 coalition transit requests in #4061. Future coalition transit work should evaluate a core-rules RFC (such as unit expulsion on border close or war start) rather than more AI Open Borders workarounds.
-- **Evidence:** Wave 2 X-ray (#4061) found 19/19 uncontested late-game victory holds had a neutral empire sitting between the coalition and the holder, while AI-only Open Borders produced 0 incremental attacks.
+- **Evidence:** In #4061, in all 19 observed non-declarations where a seat knew a city and was free to declare during a victory hold, a neutral empire lay between that seat and the holder; in the two paired follow-ups, granting passage added no attacks on the target.
 - **What would change our mind:** Evidence that expulsion creates worse teleportation/encirclement exploits than the transit problem it solves.
 
 ## Coupled-systems map
