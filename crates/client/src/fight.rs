@@ -909,7 +909,7 @@ pub fn fight_card(
             .count(),
         _ => 0,
     };
-    let pooled_reply = mates > 0 || destroyed;
+    let pooled_reply = destroyed || (!ranged && assault.is_some_and(|a| a.attacks > 1));
     let full_counter = fire.map_or(f.expected_damage_to_attacker, |x| x.attack);
     let counter = match assault {
         Some(a) if pooled_reply => a.reply,
@@ -1020,7 +1020,7 @@ pub fn fight_card(
         Some(x) if (pooled_reply && loss > 0) || (!pooled_reply && x.can_die) => Some(format!(
             "Your {label} will be destroyed (city fire included)."
         )),
-        None if mates > 0 && loss > 0 => Some(format!(
+        None if pooled_reply && loss > 0 => Some(format!(
             "Your {label} will be destroyed: it loses {counter} health to the counterattack."
         )),
         None if mates == 0 && !ranged && loss > 0 => {

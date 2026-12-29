@@ -1467,7 +1467,7 @@ export interface PlayerView {
   royal_tombs?: GoalCityView[];
   /** Where each Royal Tomb under construction will stand (core `goals::tomb_site`), one per empire whose work is on (public). `holder` is the city's owner. */
   tomb_sites?: GoalCityView[];
-  /** Your goods on the roads this turn, for the 3D map: the tiles from the sender's city to the receiver's, Food a turn (or as much as leased resources count for), and the sender's era, 0-based. */
+  /** 3D road traffic in travel order. Own deliveries have the full known path and load. Other traffic has only visible stretches and a coarse rate. The sender’s era is 0-based. */
   caravans?: { path: number[]; load: number; era: number }[];
   /** Your team's aircraft, each in one city's hangar (never on the map). */
   aircraft?: AircraftView[];

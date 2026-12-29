@@ -1549,9 +1549,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       const idleRate = Math.max(idleInView || spriteIdleActive ? IDLE_FPS : 0, modelRate);
       const idleTick = idleLife && idleRate > 0 && t - lastIdle > 1000 / idleRate;
       if (idleTick) lastIdle = t;
-      // Damaged cities smoulder while Map animations are on (about 20 frames a second is enough for smoke).
+      // The painted map needs about 20 frames a second for smoke. The 3D board runs its own clock.
       let smoulderTick = false;
-      if (!still && t - lastSmoulder > 50) {
+      if (!onTable && !still && t - lastSmoulder > 50) {
         lastSmoulder = t;
         smoulderTick = hasVisibleSmoulder(f.view.cities, cam.current, size.current.w, size.current.h);
       }
