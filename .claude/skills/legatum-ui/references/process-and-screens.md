@@ -4,7 +4,7 @@ Verification process, tour rules, held goals, painted units, Byzantium screens, 
 
 Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current rules are in SKILL.md; where this file disagrees with SKILL.md, SKILL.md wins.
 
-**Scoring words here are history.** Since rules 186 (2026-12-28) missions and rivals' first capitals are the only VP. Era objectives, Age cards, faction goals as a score, VP and races for wonders (Great Works), crowns and Sakoku no longer exist; read an entry about them for its reasoning, not as a rule.
+**Scoring words here are history.** Since rules 187 (2026-12-28) missions and rivals' first capitals are the only VP. Era objectives, Age cards, faction goals as a score, VP and races for wonders (Great Works), crowns and Sakoku no longer exist; read an entry about them for its reasoning, not as a rule.
 
 ## Process
 - Text added inside the forecast card (`.forecast` is overflow-hidden with a capped height) joins the short-window trimming rule beside `.forecast-note`, or is checked by hand at 1000x600 (6.3 review: the walls/city-fire math sat at zero margin).

@@ -538,7 +538,7 @@ pub fn resolve_turn(
     crate::eras::draw_same_turn_firsts(&mut s, &mut events);
     cities::process_borders(&mut s, &mut events);
     crate::roads::extend(&mut s, &mut events);
-    crate::roads::extend_roadworks(&mut s);
+    crate::roads::extend_roadworks_after_production(&mut s, &events);
     crate::resources::announce(&resource_sources, &s, &mut events);
     crate::resources::update_supply(&mut s, &mut events);
     let need_seen_mid = units::has_sleeping_units(&s);

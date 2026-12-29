@@ -514,7 +514,11 @@ mod tests {
         let mut s = session(Faction::Switzerland);
         let city = open_capital(&mut s).cities[0].id;
         let mut s = crate::session::edited(&mut s, |st| {
-            legatum_core::missions::fixture::begin_wonder(st, city, BuildingKind::MaribDam);
+            assert!(legatum_core::missions::fixture::begin_wonder(
+                st,
+                city,
+                BuildingKind::MaribDam
+            ));
         });
         let mut found = None;
         for _ in 0..60 {
@@ -543,8 +547,13 @@ mod tests {
         }
         let dam = found.expect("Masonry opens the Marib Dam");
         assert!(dam.sites.len() > 1);
-        assert_eq!(dam.sites[0].item, dam.item);
-        let other = dam.sites.last().unwrap().clone();
+        // The advisor can select a site without reordering the list.
+        assert!(dam.sites.iter().any(|site| site.item == dam.item));
+        let other = dam
+            .sites
+            .into_iter()
+            .find(|site| site.item != dam.item)
+            .unwrap();
         let build = json!({ "m": "build", "city": city, "item": other.item }).to_string();
         assert_eq!(s.call(&build).unwrap().notice, None);
         let (rows, current) = picker(&mut s, city);

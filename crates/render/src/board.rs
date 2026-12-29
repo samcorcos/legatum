@@ -192,6 +192,7 @@ struct Town {
     /// The land under it has changed since.
     stale: bool,
     plan: plan::Plan,
+    roofs: Vec<[f32; 3]>,
     yard: Vec<[u8; 4]>,
 }
 
@@ -844,6 +845,7 @@ impl Board {
                                 of,
                                 stale: false,
                                 plan,
+                                roofs: Vec::new(),
                                 yard,
                             }
                         }
@@ -937,7 +939,7 @@ impl Board {
         let [x, y] = geom::center(tile as i32 % w, tile as i32 / w);
         let middle = self.land.at(x, y);
         let ground = |[a, b]: [f32; 2]| self.land.at(x + a, y + b) - middle;
-        if let (Some(city), Some(own)) = (city, self.towns.get(&tile)) {
+        if let (Some(city), Some(own)) = (city, self.towns.get_mut(&tile)) {
             let (from, roads) = (town(city), self.roads[tile as usize]);
             let lots = &self.lots[&from];
             let cleared = self.cleared.get(&tile).map_or(&[][..], |c| c);
@@ -960,6 +962,7 @@ impl Board {
             let rises = |spot| flags::roof(&from, &houses, scale, spot).is_some_and(fresh);
             let poles = spots.into_iter().map(|spot| (spot, rises(spot)));
             self.flags.set(tile, poles.collect());
+            own.roofs = towns::roofs(&houses, lots, scale, &ground);
             let more: Vec<_> = towns::works(age(city), city.walls, roads).collect();
             if more.is_empty() {
                 self.models.raze(d, &rings);
@@ -2133,7 +2136,7 @@ impl Board {
             self.ambient = self.ambient.max(8);
         }
         self.discs.send(d, q);
-        self.campfires.light(d, q, &self.fires);
+        self.campfires.light(d, q, &mut self.fires, &view);
         self.hexes(d, q, &view, density, &sees, &sun.sees());
         let uniform = self.view_uniform(&view, &sun, density, seconds);
         q.write_buffer(&self.light.uniform, 0, bytemuck::bytes_of(&uniform));
@@ -2638,6 +2641,27 @@ impl Board {
                 city.tile as i32 / land.width(),
             );
             let at = [x, y, land.at(x, y)];
+            let Some(town) = self.towns.get(&city.tile) else {
+                continue;
+            };
+            let roofs = towns::damaged(&town.roofs, city.burnt);
+            let rows = towns::fires(roofs, city.burnt);
+            // The city seal takes over below 22 pixels (grid.ts). Remembered towns keep only the soot.
+            if !roofs.is_empty()
+                && live(city.tile)
+                && view.zoom * geom::HEX_SIZE >= 22.
+                && sees(at, 60.)
+            {
+                for &[dx, dy, z] in roofs {
+                    self.fires.push(campfire::Fire::roof(
+                        [x + dx, y + dy, at[2] + z],
+                        city.burnt > 1,
+                    ));
+                }
+                if self.drawn > 0. {
+                    self.ambient = self.ambient.max(campfire::RATE);
+                }
+            }
             let windows = self.windows.of(city.tile).map(|n| n as i16);
             for name in [built_town(city.tile), built_walls(city.tile)] {
                 let Some((pack, own)) = models.find(&name) else {
@@ -2656,7 +2680,7 @@ impl Board {
                     let at = [x, y, at[2] - down];
                     // Low roofs and walls spread wide: they turn finer by how large the map shows, not by their height.
                     let body = Stand {
-                        rows: towns::fires(city.id, city.burnt),
+                        rows,
                         tip: windows,
                         ..Stand::new(at, 0., live(city.tile))
                     };

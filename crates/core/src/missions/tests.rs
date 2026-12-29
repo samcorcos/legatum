@@ -1167,6 +1167,33 @@ fn swiss() -> (GameState, CityId) {
 }
 
 #[test]
+fn the_athens_lyceum_prize_bypasses_a_foreign_road() {
+    let (mut s, capital, town) = game();
+    s.player_mut(P0).faction = Faction::Athens;
+    let (from, to) = (s.cities[&town].pos, s.cities[&capital].pos);
+    s.map.get_mut(at(8, 4)).unwrap().owner = Some(P1);
+    roads::connect(&mut s.map, from, &[to]);
+    let connected = |s: &GameState| {
+        let paths = roads::CommercialSight::default().components(s, P0, P0);
+        paths[s.map.index(from).unwrap()] == paths[s.map.index(to).unwrap()]
+    };
+    assert!(!connected(&s));
+    let lyceum = slot(1, 2);
+    begin(&mut s, lyceum, town);
+    let city = s.cities.get_mut(&town).unwrap();
+    city.buildings.insert(BuildingKind::Library);
+    city.population += 2;
+    s.player_mut(P0)
+        .missions
+        .get_mut(&lyceum.key())
+        .unwrap()
+        .counts[2] = 6;
+    update(&mut s, &mut Vec::new());
+    assert!(s.cities[&town].buildings.contains(&BuildingKind::Roadworks));
+    assert!(connected(&s));
+}
+
+#[test]
 fn a_prize_is_handed_over_or_paid_in_gold() {
     let (mut s, town) = swiss();
     let works = Prize::Building {

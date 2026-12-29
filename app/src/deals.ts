@@ -18,6 +18,12 @@ export const FOOD_DEAL_TURNS = 30;
 export const LEASE_RENEWAL_WINDOW = 5;
 export const ROAD_REQUIRED = 'Trade requires a road connection that avoids enemy territory';
 
+/** The seller sees their own limit for each road network. A buyer never sees a rival's harvest. */
+export function foodCapacity(view: PlayerView, partners: readonly { id: PlayerId }[]): number {
+  return Math.min(MAX_DEAL_FOOD, Math.max(0, ...partners.map((p) =>
+    view.diplomacy.exportable_food?.find(([id]) => id === p.id)?.[1] ?? 0)));
+}
+
 export function roadTo(view: PlayerView, team: TeamId): boolean {
   const partners = view.diplomacy.commercial_partners;
   return !partners || view.players.some((p) => p.team === team && p.alive && partners.includes(p.id));

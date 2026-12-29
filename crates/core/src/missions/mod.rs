@@ -1151,6 +1151,21 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
     }
     auto::tend(state, &running, &mut started);
     events.extend(started);
+    // Mission prizes arrive after the road phase. Lay these roads once all
+    // missions have been judged, so player order cannot affect their deeds.
+    for event in &news {
+        if let Event::MissionCompleted {
+            city,
+            prize:
+                Some(Prize::Building {
+                    building: BuildingKind::Roadworks,
+                }),
+            ..
+        } = event
+        {
+            roads::extend_from(state, *city, true);
+        }
+    }
     events.extend(news);
 }
 

@@ -13,7 +13,7 @@ In a game with `score_victory` (every Blitz game, `setup.md`), the turn limit is
 
 ### Victory points
 
-VP come from two places only, in every game (rules 186, #3872):
+VP come from two places only, in every game (rules 187, #3872):
 
 - **Missions**, 1 VP each: `missions.md`.
 - **Rival original capitals**, 1 VP each while an empire holds them (below).
