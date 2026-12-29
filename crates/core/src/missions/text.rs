@@ -234,9 +234,8 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
             )
         }
         Deed::Veterans { level, units } => format!(
-            "Station {} in or next to the city, each with at least {}",
-            count(units, "military unit", "military units"),
-            count(i32::from(level), "promotion", "promotions")
+            "Station {} of promotion level {level} or higher in or next to the city",
+            count(units, "military unit", "military units")
         ),
         Deed::Peace(n) => format!("Stay out of War for {n} turns in a row"),
         Deed::Friends(n) => format!(

@@ -1316,7 +1316,7 @@
     },
     {
      "k": "p",
-     "t": "**Deeds.** Buildings, roads and improvements the city already has count. Growth, turns, Gold saved and new units count from the turn the mission begins. New units are the ones that city trains or buys, wherever they go next. Growth, Gold and new units stay counted once you reach the number. Gold from gifts, deals and prizes never counts as saved. If you get any, the total you must reach goes up by the same amount. Gifts are Gold you send another empire, not Gold paid in a deal. If that empire’s team gives your team Gold, it is taken off what you have given."
+     "t": "**Deeds.** Buildings, roads and improvements the city already has count. A unit counts at its promotion level even before you choose its perk. Growth, turns, Gold saved and new units count from the turn the mission begins. New units are the ones that city trains or buys, wherever they go next. Growth, Gold and new units stay counted once you reach the number. Gold from gifts, deals and prizes never counts as saved. If you get any, the total you must reach goes up by the same amount. Gifts are Gold you send another empire, not Gold paid in a deal. If that empire’s team gives your team Gold, it is taken off what you have given."
     },
     {
      "k": "p",
