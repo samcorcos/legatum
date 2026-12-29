@@ -451,7 +451,7 @@ mod tests {
                 let turn = DMat3::from_cols(v(0), v(4), v(8)).transpose();
                 (turn, dvec3(m[3].into(), m[7].into(), m[11].into()))
             };
-            let row = |r: &[f32]| r.chunks_exact(12).map(part).collect();
+            let row = |r: &[f32]| r.as_chunks::<12>().0.iter().map(|m| part(m)).collect();
             poses.chunks_exact(width).map(row).collect()
         };
         let mix = |a: &[Part], z: &[Part], k: f64| -> Vec<Part> {
