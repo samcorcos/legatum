@@ -317,8 +317,10 @@ describe('the tech unlock card', () => {
     if (way === 'button') click('.moment-card.unlock .btn.primary');
     else key('Enter');
     expect(useGame.getState().techOpen).toBe(true);
+    expect(host.querySelector('.report')).toBeNull();
     act(() => useGame.setState({ techOpen: false }));
     expect(!!host.querySelector('.report')).toBe(way !== 'automatic');
+    expect(useGame.getState().heldReportRequest).toBeUndefined();
   });
 
   it('T dismisses it while the game opens the tech panel', async () => {

@@ -14,7 +14,10 @@ export const FILM_SETTLE_MS = 600;
 
 /** Open the research screen (a card's "Choose research"). */
 export function chooseResearch(): void {
-  useGame.getState().set({ reportOpen: false, techOpen: true });
+  // Drop automatic news, but keep the report the player asked for behind this card.
+  const { reportOpen, report, seat, heldReportRequest, set } = useGame.getState();
+  const requested = heldReportRequest?.report === report && heldReportRequest.seat === seat;
+  set({ reportOpen: reportOpen && requested, techOpen: true });
 }
 
 /** The era-up's primary action (Return): open the research screen when nothing is set, else nothing. */

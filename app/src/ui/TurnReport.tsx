@@ -87,8 +87,9 @@ const SHORT_QUERY = '(max-height: 800px)';
 function useReportHeldBack(embedded = false): boolean {
   const { active, holding } = useCelebration();
   const reopened = useGame((s) => !!s.unlockReopen || !!s.eraReopen);
+  const researching = useGame((s) => s.techOpen && s.heldReportRequest?.report === s.report && s.heldReportRequest.seat === s.seat);
   const short = useWindowIs(SHORT_QUERY);
-  return holding || (short && !embedded && !reopened && !!active && active.tier !== 'minor');
+  return researching || holding || (short && !embedded && !reopened && !!active && active.tier !== 'minor');
 }
 
 /** Drawer with a turn's events, grouped and filterable, steppable through recent turns; click a line to jump there. */
@@ -154,6 +155,10 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
     const frame = requestAnimationFrame(() => document.querySelector(`.report-group[data-category="${reportFocus}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'instant' }));
     return () => cancelAnimationFrame(frame);
   }, [open, reportFocus, report]);
+  // The request is spent once the drawer shows or the player closes it.
+  useEffect(() => {
+    if ((open || !requested) && useGame.getState().heldReportRequest) set({ heldReportRequest: undefined });
+  }, [open, requested, set]);
   // A closed report reopens on the latest turn, and its arrow leaves the map.
   useEffect(() => {
     if (!requested) set({ reportTurn: null, reportArrow: null });

@@ -193,7 +193,13 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   const holding = alarmUp || (current ? !!active && play.index === 0 && !play.released : batch.shown.length > 0);
   useEffect(() => {
     // The report is asked for and opens once the story lets it; the fight or the card on screen stays.
-    const ask = (e: Event) => { if (asksForHeldReport(e)) { e.preventDefault(); e.stopPropagation(); useGame.getState().set({ reportOpen: true }); } };
+    const ask = (e: Event) => {
+      if (!asksForHeldReport(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const { report, seat, set } = useGame.getState();
+      if (report) set({ reportOpen: true, heldReportRequest: { report, seat } });
+    };
     // A card stepped aside for a replay still ends as it would on screen: the map taken or the report opened, not Skip.
     const active = settled;
     if (!active) {
