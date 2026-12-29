@@ -42,15 +42,29 @@ function wrapSave(game: string, turn: number): string {
   });
 }
 
-async function openSave(page: Page, saveJson: string) {
+async function openSave(page: Page, saveJson: string, url = '/?client=wasm') {
   await page.addInitScript(() => {
     if (!location.protocol.startsWith('http')) return;
     localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
   });
   await seedSave(page, saveJson);
-  await page.goto('/?client=wasm');
+  await page.goto(url);
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.locator('.loading-screen')).toHaveCount(0, { timeout: 90_000 });
+}
+
+async function selectBomber(page: Page, base?: number) {
+  await page.evaluate((base) => {
+    const s = (window as unknown as GameWindow).legatum.getState();
+    const v = s.views![s.seat]!;
+    const city = base ?? v.cities.find((c) => c.owner === v.me)!.id;
+    const plane = { id: 951, kind: 'Bomber', city, owner: v.me, hp: 100,
+      unsupplied_steel: true, unsupplied_manufactured: 'Machines', also_unsupplied: 'Munitions' } as const;
+    const next: PlayerView = { ...v, aircraft: [plane], industry: { ...v.industry!,
+      machines_used: 3, machines_idle: 2, munitions_used: 2, munitions_supply: 1, munitions_idle: 1 } };
+    s.set({ views: s.views!.map((old, i) => i === s.seat ? next : old) });
+    s.select({ kind: 'air', id: plane.id }, true);
+  }, base);
 }
 
 test.beforeAll(async () => {
@@ -556,16 +570,7 @@ for (const vp of VIEWPORTS) {
       await expect(page.getByTestId('unit-strength-was')).toContainText('was 52: no Machines');
       await shot(page, `industry-unit-unsupplied-${vp.name}`);
 
-      await page.evaluate((city) => {
-        const s = (window as unknown as GameWindow).legatum.getState();
-        const v = s.views![s.seat]!;
-        const plane = { id: 951, kind: 'Bomber', city, owner: v.me, hp: 100,
-          unsupplied_steel: true, unsupplied_manufactured: 'Machines', also_unsupplied: 'Munitions' } as const;
-        const next: PlayerView = { ...v, aircraft: [plane], industry: { ...v.industry!,
-          machines_used: 3, machines_idle: 2, munitions_used: 2, munitions_supply: 1, munitions_idle: 1 } };
-        s.set({ views: s.views!.map((old, i) => i === s.seat ? next : old) });
-        s.select({ kind: 'air', id: plane.id }, true);
-      }, staged.donorId);
+      await selectBomber(page, staged.donorId);
       const wing = page.getByTestId('air-wing');
       await expect(wing).toContainText('Uses 1 Machines · 1 Munitions');
       await expect(wing.getByTestId('unit-unsupplied-steel')).toContainText('−25%: no Machines and Munitions supply');
@@ -577,7 +582,22 @@ for (const vp of VIEWPORTS) {
       await shot(page, `industry-hangar-${vp.name}`);
       await wing.getByRole('button', { name: 'Disband', exact: true }).hover();
       await expect(page.getByRole('tooltip')).toContainText('Frees a hangar slot, 1 Machines and 1 Munitions');
+    });
 
+    test('the narrow desktop frame keeps aircraft stats and supplies inside the card', async ({ page }) => {
+      await openSave(page, germanyIndustrySave, '/?client=wasm&desk=1');
+      await expect(page.getByTestId('desk-turn-block')).toBeVisible();
+      await selectBomber(page);
+      const wing = page.getByTestId('air-wing');
+      await expect(wing).toContainText('Uses 1 Machines · 1 Munitions');
+      expect(await wing.evaluate((card) => {
+        const { left, right } = card.getBoundingClientRect();
+        return [...card.querySelectorAll('.up-stat')].every((stat) => {
+          const box = stat.getBoundingClientRect();
+          return box.left >= left && box.right <= right && stat.scrollWidth <= stat.clientWidth;
+        });
+      })).toBe(true);
+      await shot(page, `industry-desk-hangar-${vp.name}`);
     });
 
     if (vp.name === '1440x900') {

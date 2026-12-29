@@ -24,6 +24,10 @@
 :root:root .game.desk-game .left-dock { top: 40px; bottom: 134px; left: 8px; width: 284px; }
 .desk-game .left-dock > * { max-height: 100%; }
 .desk-game .left-dock > .unit-panel { width: 264px; }
+/* The compact row fits three stats only when the short-window layout hides their icons. */
+@media (min-height: 701px) {
+  .game.desk-game .refined-unit-panel .up-stats:has(> .up-stat-wide) { grid-template-columns: 1fr 1fr; }
+}
 .desk-game .unit-panel .up-head { padding-top: 6px; }
 .desk-game .unit-panel .unit-panel-body { padding-top: 2px; padding-bottom: 2px; }
 :root .desk-game .city-panel .cp-meta { flex-wrap: wrap; gap: 2px 8px; }
