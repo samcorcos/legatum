@@ -27,6 +27,11 @@ const MOST: f32 = 60.;
 const FULL: f32 = 0.8;
 /// How far right of the road's middle one keeps, and how far while another comes by.
 const LANE: [f32; 2] = [1.4, 4.2];
+/// How quickly the passing steering look-ahead eases in and out (share of `trail` per second).
+const LOOK_RATE: f32 = 0.8;
+/// Continuous-time relaxation rate (1/s) pulling the rear-axle anchor from the look-ahead point
+/// back toward the load's centre, keeping steering smooth across frame rates when passing mid-turn.
+const ANCHOR_RELAX: f32 = 3.45;
 /// Between the middles of two that follow each other, past half the length of both.
 const GAP: f32 = 4.;
 /// The longest a frame may count for: after a pause nobody jumps ahead.
@@ -170,6 +175,10 @@ struct Walker {
     ahead: [f32; 2],
     /// How far right of the road's middle it keeps.
     lane: f32,
+    /// Eased passing look-ahead share in `0..=1`, initialized lazily from `lane`.
+    look: Option<f32>,
+    /// Duration of the last advancing step, so paused redraws reuse the same steering blend.
+    step: f32,
     /// Only advance the steering reference when time passes. Drawing twice at
     /// the same instant must never feed the first draw back into the second.
     previous_rear: Option<[f32; 2]>,
@@ -281,6 +290,8 @@ impl Caravans {
                     .get(w.route)
                     .is_some_and(|old| old.same_around(&self.ways[w.route], w.gone, trail));
             if !same {
+                w.look = None;
+                w.step = 0.;
                 w.previous_rear = None;
                 w.rear = None;
             }
@@ -489,7 +500,14 @@ impl Caravans {
                     lane = lane.max(LANE[0] + near * (wide + extra));
                 }
             }
+            let prev_look = w.look.unwrap_or_else(|| smooth(LANE[0], LANE[1], w.lane));
             w.lane += (lane - w.lane).clamp(-4. * passed, 4. * passed);
+            let target_look = smooth(LANE[0], LANE[1], w.lane);
+            w.look = Some(
+                prev_look
+                    + (target_look - prev_look).clamp(-LOOK_RATE * passed, LOOK_RATE * passed),
+            );
+            w.step = passed;
             w.previous_rear = w.rear;
             w.gone += passed * speed;
         }
@@ -534,16 +552,23 @@ impl Caravans {
             let at = place(w.gone);
             let trail = trail(model);
             let direction = if trail > 0. {
-                let back = w.previous_rear.unwrap_or_else(|| place(w.gone - trail));
-                // As it pulls aside, aim farther ahead to keep the nose in its own lane.
-                let front = place(w.gone + trail * smooth(LANE[0], LANE[1], w.lane));
+                let look = w.look.unwrap_or_else(|| smooth(LANE[0], LANE[1], w.lane));
+                let lead = trail * look;
+                // Anchor the rear axle between the centre and the look-ahead target so easing
+                // into a pass mid-bend turns smoothly across frame rates instead of snapping.
+                let blend = (-ANCHOR_RELAX * w.step).exp();
+                let back = w
+                    .previous_rear
+                    .unwrap_or_else(|| place(w.gone + blend * lead - trail));
+                let front = place(w.gone + lead);
                 let distance = apart(front, back);
                 let axis = if distance > 0.01 {
                     [0, 1].map(|i| (front[i] - back[i]) / distance)
                 } else {
                     w.ahead
                 };
-                w.rear = Some([0, 1].map(|i| at[i] - trail * axis[i]));
+                let anchor = [0, 1].map(|i| at[i] + blend * (front[i] - at[i]));
+                w.rear = Some([0, 1].map(|i| anchor[i] - trail * axis[i]));
                 axis
             } else {
                 let front = place(w.gone + 2.);
@@ -578,6 +603,8 @@ impl Walker {
             at,
             ahead,
             lane: LANE[1],
+            look: None,
+            step: 0.,
             previous_rear: None,
             rear: None,
         }
@@ -1488,6 +1515,256 @@ mod tests {
             assert!(
                 first_visible > 34. && first_visible < 36.,
                 "era {era}: {first_visible}"
+            );
+        }
+    }
+
+    #[test]
+    fn passing_on_a_sharp_bend_eases_heading_swing() {
+        use super::super::bridges;
+        let gates = BTreeMap::new();
+        let diff_deg = |a: f32, b: f32| {
+            let mut d = (a - b).rem_euclid(std::f32::consts::TAU);
+            if d > std::f32::consts::PI {
+                d -= std::f32::consts::TAU;
+            }
+            d.abs().to_degrees()
+        };
+        let measure = |substeps: usize| {
+            let mut worst_60 = [0f32; 3];
+            let mut worst_60_junc = [0f32; 3];
+            let mut worst_120 = [0f32; 3];
+            let mut worst_120_junc = [0f32; 3];
+            let mut worst_120_half_sec = [0f32; 3];
+            for exit in [1, 2, 4, 5] {
+                for junction in [false, true] {
+                    let bits = (1 << 3) | (1 << exit) | u8::from(junction);
+                    let course = |e| bridges::course(0, 1, bits, e, None, [0.; 2]);
+                    let mut road = course(3);
+                    if junction {
+                        road.extend(course(exit).into_iter().rev());
+                    }
+                    let [x, y] = *road.last().unwrap();
+                    road.insert(0, [-200., 0.]);
+                    road.push([x * 6., y * 6.]);
+                    for (ia, a) in [3, 5, 7].into_iter().enumerate() {
+                        for (ib, b) in [3, 5, 7].into_iter().enumerate() {
+                            let mut c = Caravans::default();
+                            c.set(vec![route(0, 2, 1, a), route(2, 0, 1, b)]);
+                            c.ways = vec![
+                                Way::new(road.iter().copied()),
+                                Way::new(road.iter().rev().copied()),
+                            ];
+                            c.next.fill(1e6);
+                            let offsets: Vec<i32> = if substeps == 1 {
+                                (-25..=25).collect()
+                            } else {
+                                (-12..=12).step_by(3).collect()
+                            };
+                            for offset in offsets {
+                                let meet = c.ways[0].long / 2. + offset as f32 * 4.;
+                                c.out = (0..2)
+                                    .map(|k| {
+                                        let end = if k == 0 { meet } else { c.ways[k].long - meet };
+                                        let mut w = Walker::new(
+                                            k,
+                                            (end - 5. * c.routes[k].kind().1).max(50.),
+                                            &c.ways[k],
+                                        );
+                                        w.lane = LANE[0];
+                                        w
+                                    })
+                                    .collect();
+                                c.clock = 0.;
+                                let mut history: [Vec<f32>; 2] = [vec![], vec![]];
+                                let dt = 1. / (RATE as f32 * substeps as f32);
+                                'run: for frame in 1..=110 {
+                                    let mut shown = Vec::new();
+                                    for sub in 1..=substeps {
+                                        let t = ((frame - 1) * substeps + sub) as f32 * dt;
+                                        c.go(t);
+                                        shown = c.shown(&[], &gates).collect();
+                                        if shown.len() < 2 {
+                                            break 'run;
+                                        }
+                                    }
+                                    for (k, (idx, s)) in
+                                        [(ia, shown[0]), (ib, shown[1])].into_iter().enumerate()
+                                    {
+                                        if let Some(&prev) = history[k].last() {
+                                            let step_deg = diff_deg(s.turn, prev);
+                                            let slot = match (exit == 1 || exit == 5, junction) {
+                                                (true, false) => &mut worst_60[idx],
+                                                (true, true) => &mut worst_60_junc[idx],
+                                                (false, false) => &mut worst_120[idx],
+                                                (false, true) => &mut worst_120_junc[idx],
+                                            };
+                                            *slot = slot.max(step_deg);
+                                        }
+                                        if history[k].len() >= 6
+                                            && !(exit == 1 || exit == 5)
+                                            && !junction
+                                        {
+                                            let half_sec_deg =
+                                                diff_deg(s.turn, history[k][history[k].len() - 6]);
+                                            worst_120_half_sec[idx] =
+                                                worst_120_half_sec[idx].max(half_sec_deg);
+                                        }
+                                        history[k].push(s.turn);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            (
+                worst_60,
+                worst_60_junc,
+                worst_120,
+                worst_120_junc,
+                worst_120_half_sec,
+            )
+        };
+        let (w60, w60j, w120, w120j, w120_half) = measure(1);
+        let (_, _, w120_60fps, w120j_60fps, _) = measure(5);
+        eprintln!(
+            "12fps [wagon, lorry, semi]: 60={w60:.2?} 60j={w60j:.2?} 120={w120:.2?} 120j={w120j:.2?} 0.5s={w120_half:.2?}"
+        );
+        eprintln!("60fps [wagon, lorry, semi]: 120={w120_60fps:.2?} 120j={w120j_60fps:.2?}");
+        for (i, model) in ["wagon", "lorry", "semi"].into_iter().enumerate() {
+            assert!(w60[i] <= 3.0, "{model} 60 deg bend: {:.2}", w60[i]);
+            assert!(w60j[i] <= 8.5, "{model} 60 deg junction: {:.2}", w60j[i]);
+            assert!(w120[i] <= 9.0, "{model} 120 deg bend: {:.2}", w120[i]);
+            assert!(
+                w120j[i] <= 25.0,
+                "{model} 120 deg junction: {:.2}",
+                w120j[i]
+            );
+            assert!(
+                w120_half[i] <= 50.0,
+                "{model} 120 deg bend over 0.5 s: {:.2}",
+                w120_half[i]
+            );
+            assert!(
+                w120_60fps[i] <= 9.5,
+                "{model} 120 deg bend at 60 fps: {:.2}",
+                w120_60fps[i]
+            );
+            assert!(
+                w120j_60fps[i] <= 26.0,
+                "{model} 120 deg junction at 60 fps: {:.2}",
+                w120j_60fps[i]
+            );
+        }
+    }
+
+    #[test]
+    fn passing_mid_bend_preserves_paused_and_redraw_continuity() {
+        use super::super::bridges;
+        let gates = BTreeMap::new();
+        let make_road = |shift_y: f32| {
+            let bits = (1 << 3) | (1 << 2);
+            let mut road = bridges::course(0, 1, bits, 3, None, [0.; 2]);
+            let [x, y] = *road.last().unwrap();
+            road.insert(0, [-200., 0.]);
+            road.push([x * 6., y * 6.]);
+            for p in &mut road {
+                p[1] += shift_y;
+            }
+            road
+        };
+        let road = make_road(0.);
+        let moved_road = make_road(20.);
+        let lay_from = |pts: &[[f32; 2]]| {
+            let pts = pts.to_vec();
+            move |t: u32, _: Option<u32>, after: Option<u32>| match (t, after) {
+                (0, Some(1)) => pts.clone(),
+                (2, Some(1)) => pts.iter().rev().copied().collect(),
+                _ => vec![],
+            }
+        };
+        for era in [3, 5, 7] {
+            let setup = || {
+                let mut c = Caravans::default();
+                c.set(vec![route(0, 2, 1, era), route(2, 0, 1, era)]);
+                c.lay(lay_from(&road));
+                c.next.fill(1e6);
+                let meet = c.ways[0].long / 2.;
+                c.out = (0..2)
+                    .map(|k| {
+                        let end = if k == 0 { meet } else { c.ways[k].long - meet };
+                        let mut w =
+                            Walker::new(k, (end - 5. * c.routes[k].kind().1).max(50.), &c.ways[k]);
+                        w.lane = LANE[0];
+                        w
+                    })
+                    .collect();
+                c.clock = 0.;
+                c
+            };
+            let (mut steady, mut redrawn) = (setup(), setup());
+            let mut saw_mid_ramp = false;
+            let mut last_t = 0.;
+            for frame in 1..=80 {
+                let t = frame as f32 / RATE as f32;
+                last_t = t;
+                steady.go(t);
+                redrawn.go(t);
+                let want: Vec<Shown> = steady.shown(&[], &gates).collect();
+                let got: Vec<Shown> = redrawn.shown(&[], &gates).collect();
+                assert_eq!(got, want, "era {era} frame {frame}");
+                let ramping = redrawn
+                    .out
+                    .iter()
+                    .any(|w| w.look.is_some_and(|l| l > 0.05 && l < 0.95));
+                if ramping && !saw_mid_ramp {
+                    saw_mid_ramp = true;
+                    // Repeated paused draw at the exact mid-pass instant never drifts.
+                    redrawn.go(t);
+                    assert_eq!(
+                        redrawn.shown(&[], &gates).collect::<Vec<_>>(),
+                        want,
+                        "paused mid-pass era {era} frame {frame}"
+                    );
+                    // Redrawing an unchanged road mid-pass preserves look-ahead and heading.
+                    redrawn.stir();
+                    redrawn.lay(lay_from(&road));
+                    redrawn.go(t);
+                    assert_eq!(
+                        redrawn.shown(&[], &gates).collect::<Vec<_>>(),
+                        want,
+                        "unchanged redraw mid-pass era {era} frame {frame}"
+                    );
+                }
+            }
+            assert!(saw_mid_ramp, "era {era} never ramped look-ahead mid-bend");
+            // Moving the road mid-trip drops stale rear axle, look-ahead, and step.
+            let snap: Vec<(usize, f32, f32)> = redrawn
+                .out
+                .iter()
+                .map(|w| (w.route, w.gone, w.lane))
+                .collect();
+            redrawn.stir();
+            redrawn.lay(lay_from(&moved_road));
+            let mut fresh = Caravans::default();
+            fresh.set(vec![route(0, 2, 1, era), route(2, 0, 1, era)]);
+            fresh.lay(lay_from(&moved_road));
+            fresh.next.fill(1e6);
+            fresh.out = snap
+                .into_iter()
+                .map(|(r, gone, lane)| {
+                    let mut w = Walker::new(r, gone, &fresh.ways[r]);
+                    w.lane = lane;
+                    w
+                })
+                .collect();
+            let want_moved: Vec<Shown> = fresh.shown(&[], &gates).collect();
+            redrawn.go(last_t);
+            assert_eq!(
+                redrawn.shown(&[], &gates).collect::<Vec<_>>(),
+                want_moved,
+                "moved redraw mid-pass era {era}"
             );
         }
     }
