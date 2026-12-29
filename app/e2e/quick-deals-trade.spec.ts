@@ -117,6 +117,23 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
       await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/quick-deals-sell-lump-${width}x${height}.png` });
     }
 
+    const iron = panel.getByRole('spinbutton', { name: 'Iron to sell' });
+    await iron.fill('0');
+    await expect(panel.getByRole('alert')).toContainText('whole number');
+    await expect(panel.getByTestId('trade-res-propose')).toHaveCount(0);
+    await iron.fill('2');
+    await expect(iron).toHaveValue('2');
+    await panel.getByTestId('trade-res-food').click();
+    const food = panel.getByRole('spinbutton', { name: 'Food a turn to sell' });
+    await expect(food).toHaveValue('1');
+    await panel.getByRole('button', { name: '1 Food more' }).click();
+    await expect(food).toHaveValue('2');
+    await expect(panel.getByTestId('trade-sell-panel')).toContainText('Food a turn for 30 turns');
+    if (process.env.LEGATUM_SHOTS) {
+      await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/quick-deals-food-${width}x${height}.png` });
+    }
+    await panel.getByTestId('trade-res-iron').click();
+
     // Switch to Gold/turn (30t)
     await panel.getByTestId('trade-pay-gpt').click();
     if (process.env.LEGATUM_SHOTS) {
@@ -131,6 +148,14 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     if (process.env.LEGATUM_SHOTS) {
       await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/quick-deals-buy-lump-${width}x${height}.png` });
     }
+
+    await panel.getByTestId('trade-res-food').click();
+    await panel.getByRole('spinbutton', { name: 'Food a turn to buy' }).fill('3');
+    await expect(panel.getByTestId('trade-known-deposits')).toHaveCount(0);
+    if (process.env.LEGATUM_SHOTS) {
+      await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/quick-deals-buy-food-${width}x${height}.png` });
+    }
+    await panel.getByTestId('trade-res-niter').click();
 
     // Click Customize on the first Buy row -> opens Deal Table pre-filled with Trade + Niter
     const customize = panel.getByTestId('trade-res-customize').first();

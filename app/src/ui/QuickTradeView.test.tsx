@@ -583,3 +583,53 @@ it('Find Oil pre-filters Buy to Oil even with 0 sellers, hides unmet deposit own
   expect(container.textContent).toContain('2 renewable Oil (replaces expiring lease)');
   expect(container.querySelector('[data-testid=trade-res-show-road]')).toBeTruthy();
 });
+
+it('re-quotes the selected quantity, preserves queued sales and shows conflicting Food orders', async () => {
+  const { view } = await start();
+  view.diplomacy.exportable_food = [[1, 4], [2, 5]];
+  view.diplomacy.spare_supply = { 0: { Coal: 4 }, 1: { Coal: 0 }, 2: { Coal: 0 } };
+  const suggestTradeGold = vi.fn((_me, to, _kind, _gpt, resources, food) => ({
+    acceptable: true, gold: food ? -51 : resources[0].amount === 1 ? -10 : to === 1 ? -13 : -18, affordable: true,
+  }));
+  const prev = useGame.getState().client!;
+  useGame.setState({ client: Object.assign(Object.create(Object.getPrototypeOf(prev)), prev, { suggestTradeGold }) });
+  render(true);
+  act(() => tabButton('Quick deals')!.click());
+  const press = (id: string) => act(() => container.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click());
+  const more = () => act(() => container.querySelector<HTMLButtonElement>('.trade-res-hint .gold-step:last-of-type')!.click());
+  const row = (team: number) => container.querySelector<HTMLTableRowElement>(`[data-testid=trade-res-row][data-team="${team}"]`)!;
+  press('quick-deals-tab-sell');
+  more();
+  expect(row(2).textContent).toContain('+18 Gold');
+  press('trade-res-propose');
+  expect(useGame.getState().orders[0][0]).toMatchObject({ to: 2, gold: -18, resources: [{ resource: 'Coal', amount: 2 }] });
+  more();
+  expect(row(2).textContent).toContain('Replaces your queued');
+  expect(row(2).textContent).toContain('2 Coal');
+  press('trade-res-food');
+  more();
+  press('trade-res-propose');
+  press('trade-res-propose');
+  expect(useGame.getState().orders[0]).toEqual([1, 2].map((to) => ({ type: 'ProposeTreaty', kind: 'Trade', to, gold: -51, food_per_turn: 2 })));
+  act(() => { useGame.setState({ errors: [[{ index: 1, message: 'Not enough Food for both offers.' }]] }); });
+  expect(row(2).querySelector('[role=alert]')?.textContent).toBe('Not enough Food for both offers.');
+  expect(row(1).querySelector('[role=alert]')).toBeNull();
+});
+
+it('carries the Buy amount and price into Customize without disclosing rival Food supply', async () => {
+  const { view } = await start();
+  const prev = useGame.getState().client!;
+  const suggestTradeGold = vi.fn((_from, _to, _kind, _gpt, _terms, food) => ({ acceptable: true, gold: food === -2 ? 49 : 31, affordable: true }));
+  useGame.setState({ client: Object.assign(Object.create(Object.getPrototypeOf(prev)), prev, { suggestTradeGold }) });
+  render(true);
+  act(() => tabButton('Quick deals')!.click());
+  const press = (id: string) => act(() => container.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click());
+  press('quick-deals-tab-buy');
+  press('trade-res-food');
+  act(() => container.querySelector<HTMLButtonElement>('[aria-label="1 Food more"]')!.click());
+  expect(container.querySelector('.trade-spare-tag')).toBeNull();
+  expect(suggestTradeGold).toHaveBeenCalledWith(view.me, 1, 'Trade', 0, [], -2);
+  press('trade-res-customize');
+  expect(table()!.querySelector<HTMLInputElement>('[data-testid=deal-you-give] input')!.value).toBe('49');
+  expect(table()!.querySelector<HTMLInputElement>('[data-testid=deal-they-give] input')!.value).toBe('2');
+});

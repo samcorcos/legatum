@@ -231,3 +231,44 @@ describe('buildResourceTradeRows without a road', () => {
     expect(asked).toEqual([2]);
   });
 });
+
+describe('Quick deals quantities', () => {
+  it('quotes the whole lease to one eligible seller and keeps smaller sellers visible', () => {
+    const view = makeView();
+    view.players.push({ ...view.players[1], id: 3 });
+    view.diplomacy.spare_supply = { 0: { Coal: 0 }, 1: { Coal: 1 }, 2: { Coal: 2 }, 3: { Coal: 4 } };
+    const seen: number[] = [];
+    const rows = buildResourceTradeRows(view, [], { suggestTradeGold: (_, to, kind, gpt, terms) => {
+      seen.push(to);
+      expect([kind, gpt, terms]).toEqual(['Trade', 0, [{ resource: 'Coal', amount: -3 }]]);
+      return { acceptable: true, gold: 72, affordable: true };
+    } }, 'buy', 'Coal', 'lump', undefined, undefined, 3);
+    expect(seen).toEqual([3]);
+    expect(rows[0]).toMatchObject({ team: 1, gold: 72, canQuickOffer: true });
+    expect(rows[1]).toMatchObject({ team: 2, reason: 'They have only 2 spare Coal.', canQuickOffer: false });
+  });
+
+  it('uses the connected Food limit per seat, including every Gold-a-turn probe', () => {
+    const view = makeView();
+    view.players.push({ ...view.players[1], id: 3 });
+    view.diplomacy.commercial_partners = [1, 2, 3];
+    view.diplomacy.exportable_food = [[1, 1], [2, 2], [3, 5]];
+    const rows = buildResourceTradeRows(view, [], { suggestTradeGold: (_, to, kind, gpt = 0, terms, food) => {
+      expect([to, kind, terms, food]).toEqual([3, 'Trade', [], 4]);
+      return { acceptable: true, gold: -80 - gpt * 24, affordable: true };
+    } }, 'sell', 'Food', 'gpt', undefined, undefined, 4);
+    expect(rows[0]).toMatchObject({ team: 1, gpt: -3, canQuickOffer: true });
+    expect(rows[1]).toMatchObject({ team: 2, reason: 'You can supply up to 2 Food a turn.', canQuickOffer: false });
+  });
+
+  it('allows barter but never quotes Gold when either empire uses none', () => {
+    for (const id of [0, 1]) {
+      const view = makeView();
+      view.players[id].faction = 'Inca';
+      view.diplomacy.met = [0, 1];
+      const [row] = buildResourceTradeRows(view, [], { suggestTradeGold: () => { throw Error('Gold quote'); } }, 'buy', 'Food', 'lump');
+      expect(row).toMatchObject({ gold: null, canOpenDeal: true, canQuickOffer: false });
+      expect(row.reason).toContain('no Gold');
+    }
+  });
+});

@@ -163,10 +163,10 @@ export function useTermErrors() {
   };
 }
 
-export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt = 0, initialResources, close }: {
-  view: PlayerView; team: TeamId; initialKind?: TreatyKind | null; initialGold?: number; initialGpt?: number; initialResources?: ResourceTerm[]; close(): void;
+export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt = 0, initialFood = 0, initialResources, close }: {
+  view: PlayerView; team: TeamId; initialKind?: TreatyKind | null; initialGold?: number; initialGpt?: number; initialFood?: number; initialResources?: ResourceTerm[]; close(): void;
 }) {
-  const d = useDealDraft(view, team, { kind: initialKind, gold: initialGold, gpt: initialGpt, resources: initialResources });
+  const d = useDealDraft(view, team, { kind: initialKind, gold: initialGold, gpt: initialGpt, food: initialFood, resources: initialResources });
   const { kind, action, engineBlocked, blocked, deals } = d;
   const terms = useTermErrors();
   const { errors: termErrors, goldSync, onInvalidChange } = terms;

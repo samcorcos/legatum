@@ -715,7 +715,7 @@ dialog.diplomacy-takeover::backdrop {
 .trade-pay-btn:last-child { border-right: 0; }
 .trade-pay-btn:hover:not(.on) { background: var(--panel-2); color: var(--ink); }
 .trade-pay-btn.on { background: var(--ink); color: var(--panel); }
-.trade-res-hint { margin: 0 !important; font-size: 13px; }
+.trade-res-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
 .trade-res-grid { min-width: 560px; }
 .trade-empire-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .trade-spare-tag { font: 600 12px/1.2 var(--sans); color: var(--ink-2); }
