@@ -506,7 +506,8 @@ impl<'a> Mason<'a> {
         (0..BEHIND[0] * BEHIND[1]).map(move |k| {
             let (out, k) = (k / BEHIND[1], k % BEHIND[1]);
             let (out, off) = (18.6 + 0.5 * out as f32, 0.06 * k.div_ceil(2) as f32);
-            let side = -0.5 * PI + if (k + first) % 2 == 0 { off } else { -off };
+            let left = (k + first).is_multiple_of(2);
+            let side = -0.5 * PI + if left { off } else { -off };
             [out * side.cos(), out * side.sin()]
         })
     }
