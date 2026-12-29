@@ -106,7 +106,7 @@ function plainSentence(item: ProductionItem, faction: Faction, sameAs?: string, 
   // A faction's unique piece is structured data (numbers and rule sentences), never prose to strip.
   const minPopulation = item.kind === 'Building' ? buildingMinPopulation(item.building, industry) : 0;
   if (industry && item.kind === 'Building') {
-    const summary = itemSummary(item, faction, true);
+    const summary = itemSummary(item, faction, true).replace(/\.$/, '');
     switch (item.building) {
       case 'FertilizerWorks':
         return `Build a Fertilizer Works in a city with a Mill and a working Farm. ${summary}`;
@@ -114,6 +114,11 @@ function plainSentence(item: ProductionItem, faction: Faction, sameAs?: string, 
         return `Build a Haber–Bosch Plant. ${summary}`;
       case 'MunitionsWorks':
         return `Build a Munitions Works in a city of ${minPopulation} or more. ${summary}`;
+      case 'Factory': {
+        const from = itemName({ kind: 'Building', building: 'Forge' }, faction);
+        if (faction === 'Germany') return `Add a Factory to a Ruhr Foundry city of ${minPopulation} or more. ${summary}`;
+        return `Upgrade ${withArticle(from)} to a Factory in a city of ${minPopulation} or more. ${summary}`;
+      }
       case 'Forge':
         return `Upgrade a Workshop to ${withArticle(name)} in a city of ${minPopulation} or more. ${summary}`;
     }

@@ -14,6 +14,7 @@ it('shows what each converter needs and makes', () => {
     ['FertilizerWorks', 'Mill and a working Farm', '1 Niter → +2 Food'],
     ['HaberBoschPlant', 'working Factory', '1 Steel → 2 Niter'],
     ['MunitionsWorks', '4 or more', '1 Niter + 1 Coal → 1 Munitions'],
+    ['Factory', '6 or more', '1 Steel + 1 Oil → 1 Machines'],
     ['Forge', '3 or more', '1 Iron → 1 Steel'],
   ] as const) {
     for (const faction of ['India', 'Germany'] as const) {
@@ -21,6 +22,7 @@ it('shows what each converter needs and makes', () => {
       expect(line).toContain(site);
       expect(line).toContain(recipe);
       expect(line).not.toContain('in any city');
+      expect(line).not.toContain('..');
     }
   }
 });

@@ -65,6 +65,7 @@ test('Research: an ordered queue advances through saved turns', async ({ page },
   await startSolo(page, '737373');
   await chooseCapitalProduction(page);
   await endTurn(page, 2);
+  await skipCelebrations(page);
   if (await page.getByRole('button', { name: 'Close report', exact: true }).isVisible()) await page.getByRole('button', { name: 'Close report', exact: true }).click();
   await page.locator('.topbar .research-chip').click();
   const dialog = page.getByRole('dialog', { name: 'Research', exact: true });
