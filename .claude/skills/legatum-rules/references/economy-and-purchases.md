@@ -115,7 +115,7 @@ increment 1, the Production line). Nothing is stored and nothing is paid:
   the map". Upgrades: "upgrading to Pikeman: no Iron to spare: …".
   The top-bar supply alert is red only for an active shortage, a build/upgrade currently blocked by supply, or an import that hasn’t arrived; an upgrade whose technology is still unknown does not make a 0/0 chip red.
 - **Short of supply, the newest users go idle** (`update_supply`, run near the end of resolution, after
-  borders and the ResourcesRevealed announcement; run again after razing takes a citizen, and after scoring and diplomacy
+  borders and the ResourcesRevealed announcement; run again after razing takes a citizen, after a Limited wars settlement, and after scoring and diplomacy
   when a resource deal stood before or after diplomacy. With no such deal, only an empire whose mission just handed over
   a unit or building is counted again there, #4056): each empire keeps `Player::supply`, one `SupplyRecord` per
   user (`SupplyUser::Building{city, building}` or `Unit{unit}`, sorted) with `since` = the turn the empire
