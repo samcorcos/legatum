@@ -11,7 +11,7 @@ import { unitCardUrl } from '../../unitArt';
 import { classRule } from '../../unitNotes';
 import { Amounts } from '../../ui/Amounts';
 import { Icon, Tip } from '../../ui/index';
-import { occupationLead } from '../../ui/forecastWarnings';
+import { guardLine, occupationLead } from '../../ui/forecastWarnings';
 import { useUnitCard } from '../../ui/unitCardModel';
 import { MAX_MOVE_PIPS, MovePips } from '../shared';
 import { bankruptcyTarget, splitOrbs, unitOrbs, type Orb } from './unitOrbs';
@@ -90,6 +90,7 @@ export function UnitTray({ unit, view, onMore }: { unit: UnitView; view: PlayerV
     : m.broken ? <p className="m-line warn" role="alert">{m.why}</p>
     : pending && m.status ? <p className="m-line" data-testid="phone-order-status">{m.status}</p>
     : m.locked ? <p className="m-line">{occupationLead(view, unit)}</p>
+    : guardLine(view, unit) ? <p className="m-line" data-testid="phone-guard">{guardLine(view, unit)}</p>
     : null;
   return shell(<>
     {head}

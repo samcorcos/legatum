@@ -386,7 +386,7 @@ pub trait Brain: Send {
         self.add_air_orders(&view, &mut orders);
         let mut orders = supply::within_budget(&view, orders);
         route_around_own_locked_cities(&view, &mut orders);
-        drop_stays_in_allied_cities(&view, &mut orders);
+        drop_stops_in_allied_cities(&view, &mut orders);
         drop_leaving_orders_of_locked_units(&view, &mut orders);
         drop_purchases_in_frozen_cities(&view, &mut orders);
         orders
@@ -401,28 +401,15 @@ pub trait Brain: Send {
     }
 }
 
-/// A unit standing in an ally's city must move out: a Skip or Sleep there is refused, so it is
-/// left without an order (free Alliances put units in allied cities more often). A move that
-/// ends in an ally's city is refused too (it may be crossed, never stopped in), so it is dropped.
-pub(crate) fn drop_stays_in_allied_cities(view: &PlayerView, orders: &mut Vec<Order>) {
-    let ally_city_at = |at: legatum_core::Hex| {
-        view.cities.iter().any(|c| {
-            c.pos == at && !view.same_team(view.me, c.owner) && view.allied(view.me, c.owner)
-        })
-    };
-    let in_ally_city = |id: legatum_core::UnitId| {
-        view.units.iter().any(|u| {
-            u.id == id
-                && view.cities.iter().any(|c| {
-                    c.pos == u.pos
-                        && !view.same_team(view.me, c.owner)
-                        && view.allied(view.me, c.owner)
-                })
-        })
-    };
+/// A move that ends in an ally's city is refused (it may be crossed, never stopped in), so it is
+/// dropped. A unit that freed the city stands in it already and may stay.
+pub(crate) fn drop_stops_in_allied_cities(view: &PlayerView, orders: &mut Vec<Order>) {
     orders.retain(|o| match o {
-        Order::SkipUnit { unit } | Order::SleepUnit { unit, .. } => !in_ally_city(*unit),
-        Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } => !ally_city_at(*to),
+        Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } => {
+            !view.cities.iter().any(|c| {
+                c.pos == *to && !view.same_team(view.me, c.owner) && view.allied(view.me, c.owner)
+            })
+        }
         _ => true,
     });
 }

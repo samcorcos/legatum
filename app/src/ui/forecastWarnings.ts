@@ -106,6 +106,14 @@ export function occupationLead(view: PlayerView, unit: UnitView): string | null 
   return `Garrisoning ${occupiedCityName(view, unit)} until Peace with ${withThe(ownerName(view, unit.occupation_lock))}.`;
 }
 
+/** Your unit standing guard in an ally's city it freed. Null for any other unit. */
+export function guardLine(view: PlayerView, unit: UnitView): string | null {
+  if (unit.owner !== view.me) return null;
+  const city = view.cities.find((c) => hexEq(c.pos, unit.pos));
+  if (!city || view.players.find((p) => p.id === city.owner)?.team === view.team) return null;
+  return `Guards ${city.name}. If it leaves, it can't come back.`;
+}
+
 /** The muted line under the lead: the reason, and what the lock costs. */
 export function occupationNote(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;

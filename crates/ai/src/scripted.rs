@@ -1455,7 +1455,7 @@ impl ScriptedBrain {
             &orders,
         );
         let before = trace.before(&orders);
-        crate::drop_stays_in_allied_cities(view, &mut orders);
+        crate::drop_stops_in_allied_cities(view, &mut orders);
         trace.stage(
             "allied-stay",
             "stay or path move ends in an allied city",

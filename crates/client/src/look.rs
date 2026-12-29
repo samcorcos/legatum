@@ -1560,6 +1560,16 @@ pub fn unit_look(view: &PlayerView, unit: UnitId) -> Option<UnitLook> {
             format!("Fortified: +{} defence", u.fortify),
         ));
     }
+    if let Some(c) = view
+        .cities
+        .iter()
+        .find(|c| u.owner == view.me && c.pos == u.pos && !view.same_team(view.me, c.owner))
+    {
+        lines.push(line(
+            Tone::Plain,
+            format!("Guards {}. If it leaves, it can't come back.", c.name),
+        ));
+    }
     if let Some(against) = u.occupation_lock {
         let city = view
             .cities

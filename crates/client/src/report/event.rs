@@ -976,7 +976,12 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             },
         )
         .at(Some(*at))
-        .players([Some(*from), Some(*to), *by].into_iter().flatten())
+        .players(
+            [Some(*from), Some(*to), *by]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>(),
+        )
         .weight(2)
         .tone(ctx.swing(*to, *from)),
         Event::CityCaptured {

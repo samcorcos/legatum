@@ -977,6 +977,7 @@ fn only_a_friend_of_the_living_empire_still_at_war_frees_it() {
 #[test]
 fn peace_signed_the_same_turn_comes_after_the_city_is_freed() {
     let mut f = held(&[0, 1, 2]);
+    city(&mut f.s, 1, hex(9, 1), 2);
     let (a, b) = (f.s.team_of(PlayerId(0)), f.s.team_of(PlayerId(1)));
     let propose = Order::ProposeTreaty {
         to: a,
@@ -1162,4 +1163,50 @@ fn the_forecast_says_whom_the_city_goes_back_to() {
         let told = forecast_attack_mode(&at_war, f.friend, at, AttackMode::Melee).unwrap();
         assert_eq!(told.liberated_to, None);
     }
+}
+
+#[test]
+fn only_the_unit_that_freed_the_city_may_stay_and_only_until_it_leaves() {
+    let f = held(&[0, 1, 2]);
+    let at = f.s.cities[&f.city].pos;
+    let (mut s, _) = resolve_turn(&f.s, &walk_in(&f));
+    let second = unit(&mut s, 2, UnitKind::Pikeman, at.neighbor(3));
+    let enter = |u| Order::MoveUnit { unit: u, to: at };
+    let refused = |s: &GameState, u| {
+        let said = validate_orders(s, PlayerId(2), &[enter(u)]);
+        assert!(said[0].message.contains("can't stop there"), "{said:?}");
+    };
+    // It holds for as long as it likes, and no other unit takes its place.
+    let hold = Order::SleepUnit {
+        unit: f.friend,
+        until_healed: false,
+    };
+    (s, _) = resolve_turn(&s, &orders(2, vec![hold]));
+    for _ in 0..4 {
+        refused(&s, second);
+        s.units.get_mut(&second).unwrap().goto = Some(at);
+        (s, _) = resolve_turn(&s, &Default::default());
+        assert_eq!(s.units[&f.friend].pos, at);
+        assert_ne!(s.units[&second].pos, at);
+        assert_eq!(s.cities[&f.city].owner, PlayerId(1));
+    }
+    // Once out, it is any other allied unit: it may pass through and never stop.
+    let away = Order::MoveUnit {
+        unit: f.friend,
+        to: at.neighbor(1),
+    };
+    (s, _) = resolve_turn(&s, &orders(2, vec![away]));
+    assert_eq!(s.units[&f.friend].pos, at.neighbor(1));
+    for id in [f.friend, second] {
+        refused(&s, id);
+        s.units.get_mut(&id).unwrap().goto = Some(at);
+    }
+    (s, _) = resolve_turn(&s, &Default::default());
+    assert_ne!(s.units[&f.friend].pos, at);
+    assert_ne!(s.units[&second].pos, at);
+    // A guard that dies is not replaced either.
+    let (mut s, _) = resolve_turn(&f.s, &walk_in(&f));
+    let second = unit(&mut s, 2, UnitKind::Pikeman, at.neighbor(3));
+    s.units.remove(&f.friend);
+    refused(&s, second);
 }

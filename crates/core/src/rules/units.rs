@@ -732,17 +732,6 @@ pub(crate) fn validate_unit_order(
             data::unit_name_for(state.player(player).faction, u.kind)
         ));
     }
-    if let Some(city) = state
-        .city_at(u.pos)
-        .filter(|c| state.allied(c.owner, u.owner))
-        && !matches!(order, Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } if *to != u.pos)
-    {
-        return Err(format!(
-            "{} is in allied city {}; it must move out this turn",
-            data::unit_name_for(state.made_by(u), u.kind),
-            city.name
-        ));
-    }
     if let Some(reason) = occupation_refusal(state, u, order) {
         return Err(reason);
     }
