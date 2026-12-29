@@ -645,8 +645,18 @@ fn observe_events(
             }
         }
         if let Event::PlayerEliminated { player, .. } = event {
+            let with_capital = |town: &legatum_core::CityId| {
+                events[..index].iter().find_map(|e| match e {
+                    Event::CapitalFell { captor, cities, .. } if cities.contains(town) => {
+                        Some(captor.0)
+                    }
+                    _ => None,
+                })
+            };
             let by = events[..index].iter().rev().find_map(|event| match event {
                 Event::CityCaptured { from, to, .. } if from == player => Some(to.0),
+                // The towns that turned barbarian with a capital are its captor's doing.
+                Event::CityRazed { city, .. } if with_capital(city).is_some() => with_capital(city),
                 Event::CityRazed {
                     from,
                     by,
@@ -880,6 +890,7 @@ fn play_with_brains(
     let mut team_vp_turn_100 = BTreeMap::new();
     let mut telemetry = Collector::new();
     telemetry.observe_initial(&s.state);
+    telemetry.capital_falls.observe_initial(&s.state);
     telemetry.proxy =
         proxy.map(|(seat, version)| crate::proxy_benchmark::Game::new(seat, &s.state, version));
     let mut vp_race = crate::vp_race::Observer::default();
@@ -1025,6 +1036,7 @@ fn play_with_brains(
             &mut early_war_captures,
             &mut eliminations,
         );
+        telemetry.capital_falls.observe(turn, &s.state, &events);
         if let Some(metrics) = &mut telemetry.proxy {
             metrics.observe(turn, &s.state, &events);
         }

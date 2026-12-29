@@ -3,7 +3,7 @@
 use legatum_core::events::Defender;
 use legatum_core::{Event, GameState, Hex, PlayerId};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// "Early" losses: before this resolved turn.
 pub const EARLY_TURN: u32 = 50;
@@ -106,6 +106,9 @@ pub struct BarbarianTelemetry {
     /// Cities barbarians burned before `EARLY_TURN`.
     #[serde(default)]
     pub early_cities_burned: u32,
+    /// Towns that turned barbarian with Constantinople: nobody burned them.
+    #[serde(skip)]
+    pub scattered: BTreeSet<legatum_core::CityId>,
 }
 
 impl BarbarianTelemetry {
@@ -153,7 +156,10 @@ impl BarbarianTelemetry {
             Event::CityCaptured { to, .. } if to.is_barbarian() => {
                 *self.cities_lost_by_era.entry(world_era).or_default() += 1;
             }
-            Event::CityRazed { by, .. } if by.is_barbarian() => {
+            Event::CapitalFell { cities, .. } => self.scattered.extend(cities),
+            Event::CityRazed { by, city, .. }
+                if by.is_barbarian() && !self.scattered.contains(city) =>
+            {
                 *self.cities_lost_by_era.entry(world_era).or_default() += 1;
                 if early {
                     self.early_cities_burned += 1;
