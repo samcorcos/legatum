@@ -313,6 +313,36 @@ it('a scene says Skip until its first frame, and clicking Continue closes a live
   expect(s.onContinue).not.toHaveBeenCalled();
   act(() => button.click());
   expect(s.onContinue).toHaveBeenCalledTimes(1);
+  expect(s.done).not.toHaveBeenCalled();
+});
+
+it('a scene that dispatches playing at currentTime=0 shows Continue and calls onContinue (not done) on click, while guarding early Enter', () => {
+  const s = scene();
+  const button = host.querySelector<HTMLButtonElement>('.et-skip')!;
+  expect(button.textContent).toMatch(/^Skip/);
+  act(() => { s.video.dispatchEvent(new Event('playing')); });
+  expect(button.textContent).toMatch(/^Continue/);
+  // Early Enter inside the settle window must neither dismiss nor fall back to the still card.
+  s.later(100);
+  s.press('Enter');
+  expect(s.onContinue).not.toHaveBeenCalled();
+  expect(s.done).not.toHaveBeenCalled();
+  // Explicit click on Continue ends the scene via onContinue without falling back to done.
+  act(() => button.click());
+  expect(s.onContinue).toHaveBeenCalledTimes(1);
+  expect(s.done).not.toHaveBeenCalled();
+});
+
+it('a scene that dispatches waiting at currentTime=0.1 before playing/timeupdate stays Skip and falls back to done (not onContinue)', () => {
+  const s = scene();
+  const button = host.querySelector<HTMLButtonElement>('.et-skip')!;
+  s.video.currentTime = 0.1;
+  act(() => { s.video.dispatchEvent(new Event('waiting')); });
+  expect(button.textContent).toMatch(/^Skip/);
+  s.later(100);
+  act(() => button.click());
+  expect(s.done).toHaveBeenCalledTimes(1);
+  expect(s.onContinue).not.toHaveBeenCalled();
 });
 
 it('a scene whose film never shows gives way to the card', () => {
