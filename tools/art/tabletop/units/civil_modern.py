@@ -704,9 +704,29 @@ def scout_clips(pack):
                turns([(0, still), (.42, to((.2, .5, .85), (0, -.85, .5))), (.66, to((.3, .1, .95), (0, -1, .1))), (1, to((.3, .1, .95), (0, -1, .1)))], t))
         worn(row, keys([(0, 0), (.2, 4), (.45, -12), (.6, -6), (.78, 11), (1, 11)], t)[0], k)
 
+    foot_ = STAFF[0][0]
+
+    def struck(row, t):
+        # The map shoves and leans him back already. His knees take the weight, his left shoulder gives and his arm comes down before his
+        # chest. The renderer still blends him with his standing until .1 and again from .8, so he is deepest and done between the two.
+        p.body(row, keys([(0, 0, 0, 0), (.16, .3, -.5, -2.6), (.26, .3, -.5, -2.9), (.48, .1, 0, -1.3), (.68, 0, 0, -.25), (.82, 0, 0, 0), (1, 0, 0, 0)], t),
+               keys([(0, 0, 0, 0), (.16, -1, 2, -5), (.28, 0, 2, -4), (.55, 0, 0, 1), (.82, 0, 0, 0), (1, 0, 0, 0)], t),
+               keys([(0, 0, 0, 0), (.15, -4, 7, -21), (.28, 0, 4, -14), (.54, 0, -1, 3), (.82, 0, 0, 0), (1, 0, 0, 0)], t),
+               keys([(0, 0, 0, 0), (.15, -3, -7, 13), (.3, 2, -3, 8), (.58, 1, 0, -2), (.82, 0, 0, 0), (1, 0, 0, 0)], t))
+        p.leg(row, 'l')
+        p.leg(row, 'r')
+        # He hangs on to the staff, which tips about its foot on the stone.
+        turn = tip(*keys([(0, 0, 0), (.17, -4, 1.5), (.3, -3.5, 1.2), (.56, .6, -.3), (.82, 0, 0), (1, 0, 0)], t))
+        p.hold(row, [20], staff, turn, foot_ + turn @ (staff - foot_), [('r', 0)])
+        guard = to((-.55, .3, .8), (.1, -.9, .4))
+        p.free(row, 'l', keys([(0, *wrist), (.16, 2.6, 9.2, 34.2), (.26, 2.9, 9.2, 33.8), (.82, *wrist), (1, *wrist)], t),
+               turns([(0, still), (.16, guard), (.26, guard), (.82, still), (1, still)], t), keys([(0, 0), (.16, 70), (.26, 70), (.8, 0), (1, 0)], t)[0])
+        worn(row, keys([(0, 0), (.1, 2), (.34, -11), (.6, 2.5), (.84, 0), (1, 0)], t)[0])
+
     p.clip('march', 48, .9, go, True, stride=35.94)
     p.clip('strike', 64, 1.1, blow, hit=.35)
     p.clip('fall', 44, .7, drop)
+    p.clip('hit', 24, .62, struck)
     p.write(pack)
 
 
