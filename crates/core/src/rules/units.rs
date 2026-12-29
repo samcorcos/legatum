@@ -1335,7 +1335,7 @@ fn check_move(
     }
     let can_embark = state.can_embark_coast(owner);
     // A combat-only endpoint must never connect regions on opposite sides of a ridge.
-    if state.map.len() <= 256 || attack_peak {
+    if state.map.len() <= 256 || attack_peak || state.can_cross_ocean(owner) {
         let end = state.map.index(to).expect("on map");
         let reachable = path::find_path_by_index(&state.map, from, to, |_, bi| {
             if attack_peak && bi == end {
@@ -1381,11 +1381,7 @@ pub fn reset_turn(state: &mut GameState) {
             } else {
                 data::ROAD_MOVES
             }
-        } else if state
-            .map
-            .get(u.pos)
-            .is_some_and(|t| t.terrain == Terrain::Coast)
-        {
+        } else if state.map.get(u.pos).is_some_and(|t| !t.terrain.is_land()) {
             data::COAST_MOVES
         } else {
             0

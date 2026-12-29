@@ -1,3 +1,4 @@
+import { isWaterTerrain } from './data';
 // What a ranged unit could shoot at this turn, from the player's own knowledge (core
 // `battle::ranged_target` / `ranged_camp`). Kept free of the store so orders.ts and the unit card can
 // ask it without an import cycle; commands.ts re-exports the target tests.
@@ -27,7 +28,7 @@ export function emptyCampAt(v: PlayerView, h: Hex): boolean {
 function canShoot(view: PlayerView, unit: UnitView): boolean {
   if (unit.owner !== view.me || unit.ranged <= 0 || unit.moves_left <= 0 || unit.occupation_lock != null) return false;
   const tile = view.tiles[tileIndex(unit.pos, view.width, view.height)];
-  return !!tile && tile.terrain !== 'Coast' && canEnter(view, unit.kind, tile.owner ?? null);
+  return !!tile && !isWaterTerrain(tile.terrain) && canEnter(view, unit.kind, tile.owner ?? null);
 }
 
 /**

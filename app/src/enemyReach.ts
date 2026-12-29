@@ -1,3 +1,4 @@
+import { isWaterTerrain } from './data';
 // Where known enemies can catch a unit that is walking away (the p881 horseman, 2026-10-11).
 //
 // Every unit takes one step per movement round whatever its moves (core `rules/movement.rs`), and a
@@ -13,7 +14,7 @@ import { isThreat } from './diplomacy';
 import { canCrossMountains, COAST_MOVES, unitTileMoveCost } from './data';
 
 /** Steps from `unit` to every explored, passable tile within `limit` steps (breadth-first; terrain cost is ignored: a round is one step). */
-function stepField(view: PlayerView, unit: UnitView, limit: number, canEmbark: boolean): Map<number, number> {
+function stepField(view: PlayerView, unit: UnitView, limit: number, canEmbark: boolean, canCrossOcean: boolean): Map<number, number> {
   const steps = new Map<number, number>();
   const start = tileIndex(unit.pos, view.width, view.height);
   if (start < 0) return steps;
@@ -25,7 +26,7 @@ function stepField(view: PlayerView, unit: UnitView, limit: number, canEmbark: b
       for (const h of neighbors(from)) {
         const i = tileIndex(h, view.width, view.height);
         const tile = view.tiles[i];
-        const passable = tile?.terrain === 'Coast' ? canEmbark : unitTileMoveCost(view, tile?.terrain, tile?.road, unit.owner) !== null;
+        const passable = tile?.terrain === 'Ocean' ? canCrossOcean : tile?.terrain === 'Coast' ? canEmbark : unitTileMoveCost(view, tile?.terrain, tile?.road, unit.owner) !== null;
         if (i < 0 || steps.has(i) || !tile?.explored || !passable) continue;
         steps.set(i, step);
         next.push(h);
@@ -50,16 +51,18 @@ export function enemyReach(view: PlayerView): EnemyReach {
   // visibly embarked on Coast right now.
   const visiblyEmbarkedOwners = new Set(
     view.units
-      .filter((u) => view.tiles[tileIndex(u.pos, view.width, view.height)]?.terrain === 'Coast')
+      .filter((u) => isWaterTerrain(view.tiles[tileIndex(u.pos, view.width, view.height)]?.terrain))
       .map((u) => u.owner),
   );
+  const visiblyOceanGoing = new Set(view.units.filter((u) =>
+    view.tiles[tileIndex(u.pos, view.width, view.height)]?.terrain === 'Ocean').map((u) => u.owner));
   const fields = enemies.map((u) => {
-    const onCoast = view.tiles[tileIndex(u.pos, view.width, view.height)]?.terrain === 'Coast';
+    const onCoast = isWaterTerrain(view.tiles[tileIndex(u.pos, view.width, view.height)]?.terrain);
     const moves = u.max_moves + (onCoast ? COAST_MOVES : 0);
     return {
       owner: u.owner,
       moves,
-      steps: stepField(view, u, Math.max(0, moves - 1), visiblyEmbarkedOwners.has(u.owner)),
+      steps: stepField(view, u, Math.max(0, moves - 1), visiblyEmbarkedOwners.has(u.owner), visiblyOceanGoing.has(u.owner)),
     };
   });
   return {

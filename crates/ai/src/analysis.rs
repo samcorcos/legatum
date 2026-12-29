@@ -417,7 +417,7 @@ impl<'a> Ctx<'a> {
     /// Whether tile `i` is explored, enterable, passable land (excluding Coast even after embark).
     #[inline]
     pub(crate) fn is_passable_land(&self, i: usize) -> bool {
-        self.move_costs[i] != 0 && self.view.tiles[i].terrain != Some(Terrain::Coast)
+        self.move_costs[i] != 0 && self.view.tiles[i].terrain.is_some_and(Terrain::is_land)
     }
 
     /// Connected land-only component id of tile `i` (lazy after embark; reuses `move_region`
@@ -450,6 +450,7 @@ impl<'a> Ctx<'a> {
             && std::ptr::eq(self.view.tiles.as_ptr(), p.view.tiles.as_ptr())
             && self.entry == p.entry
             && can_embark == p.view.can_embark_coast(p.view.me)
+            && self.view.can_cross_ocean(self.view.me) == p.view.can_cross_ocean(p.view.me)
             && self.view.can_cross_mountains(self.view.me) == p.view.can_cross_mountains(p.view.me)
         {
             if let Some(lr) = p.land_region.get() {

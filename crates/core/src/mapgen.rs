@@ -1,6 +1,6 @@
 //! Procedural planet generation (story S2).
 //!
-//! One continent per planet. Elevation is integer fractal value noise minus an elliptical edge
+//! One home continent, plus an eastern frontier in the Colonies beta. Elevation is integer fractal value noise minus an elliptical edge
 //! falloff; the sea level is the percentile that makes `LAND_PERCENT` of the tiles land. Mountain
 //! ridges come from "ridged" noise and are placed one tile at a time, skipping any tile whose
 //! mountain would split a passable land region. Climate (tundra, desert, forest, grassland,
@@ -113,6 +113,16 @@ pub fn try_generate_counted_with_options(
     options: StartOptions,
 ) -> Result<((Map, Vec<Hex>), u64), String> {
     crate::validation::check_setup(setup)?;
+    if setup.rule_experiments.colonies {
+        if setup.blitz || setup.width < crate::colonies::WIDTH + 8 {
+            return Err("Colonies needs a Standard game with room for both continents".into());
+        }
+        let mut home = setup.clone();
+        home.width -= crate::colonies::WIDTH;
+        home.rule_experiments.colonies = false;
+        let ((map, starts), attempt) = try_generate_counted_with_options(&home, options)?;
+        return Ok(((add_frontier(map, setup.seed), starts), attempt));
+    }
     for attempt in 0..MAX_ATTEMPTS {
         if let Some(result) = try_generate(setup, options, attempt) {
             return Ok((result, attempt));
@@ -238,6 +248,61 @@ fn try_generate(setup: &GameSetup, options: StartOptions, attempt: u64) -> Optio
     validate(&map, &starts).ok()?;
     crate::resources::placement::validate_rivals(&map, &starts, setup).ok()?;
     Some((map, starts))
+}
+
+/// Keep the home seed intact. Grow a connected landmass down a wandering spine.
+/// Both margins include deep water even where the two coastlines come closest.
+fn add_frontier(home: Map, seed: u64) -> Map {
+    use crate::resources::Resource::*;
+    let (w, h) = (crate::colonies::WIDTH, home.height);
+    let mut map = Map::new(home.width + w, h, Terrain::Ocean);
+    for (old, new) in home
+        .tiles
+        .chunks(home.width as usize)
+        .zip(map.tiles.chunks_mut(map.width as usize))
+    {
+        new[..old.len()].clone_from_slice(old);
+    }
+    let noise = fractal_noise(seed, 0, 9, w, h, 4_000, 3);
+    let mut rng = Rng::derive(seed, &[purpose::MAPGEN, 10]);
+    let mut sites = Vec::new();
+    for y in 2..h - 2 {
+        let row = (y * w) as usize;
+        let taper = (5 - y.min(h - 1 - y)).max(0);
+        let left = 3 + taper + (noise[row] * 5 / 1000) as i32;
+        let right = w - 3 - taper - (noise[row + w as usize - 1] * 5 / 1000) as i32;
+        for x in left.min(10)..=right.max(10) {
+            let pos = Hex::from_offset(home.width + x, y);
+            let tile = map.get_mut(pos).unwrap();
+            tile.terrain = match rng.range(0, 99) {
+                0..=24 => Terrain::Forest,
+                25..=44 => Terrain::Hills,
+                45..=69 => Terrain::Plains,
+                _ => Terrain::Grassland,
+            };
+            sites.push(pos);
+        }
+    }
+    // Scatter deposits without replacement. Keep late reveals mixed with visible prizes.
+    let prizes = [Iron, Copper, Coal, Niter, Copper, Oil, Copper, Silicon];
+    for i in 0..sites.len() / 7 {
+        let j = rng.range(0, sites.len() as i64 - 1) as usize;
+        let pos = sites.swap_remove(j);
+        map.get_mut(pos).unwrap().resource = Some(prizes[i % prizes.len()]);
+    }
+    for i in 0..map.len() {
+        let pos = map.hex_at(i);
+        if pos.to_offset().0 >= home.width
+            && map.tiles[i].terrain == Terrain::Ocean
+            && pos
+                .neighbors()
+                .iter()
+                .any(|&p| map.get(p).is_some_and(|t| t.terrain.is_land()))
+        {
+            map.tiles[i].terrain = Terrain::Coast;
+        }
+    }
+    map
 }
 
 /// Terrain for a land tile from its climate inputs (all 0..=1000 except latitude 0..=100).

@@ -1,3 +1,4 @@
+import { isWaterTerrain } from './data';
 // Client-side A* for the move preview. Mirrors crates/core/src/path.rs (ties on hex order) but
 // only walks tiles this player has explored; the core pathfinds for real every turn.
 import type { BattleForecast, Hex, Order, PlayerView, UnitView } from './types';
@@ -173,7 +174,7 @@ export function peakAttackCost(view: PlayerView, mover: Pick<Mover, 'kind' | 'ma
 }
 
 function pricedStep(view: PlayerView, h: Hex, from: Hex | undefined, cost: number, chariotMoves?: number): number {
-  if (from && view.tiles[tileIndex(from, view.width, view.height)]?.terrain === 'Coast') return 1;
+  if (from && isWaterTerrain(view.tiles[tileIndex(from, view.width, view.height)]?.terrain)) return 1;
   const river = from && hasUnbridgedRiver(view, from, h) ? 1 : 0;
   return (chariotMoves === undefined ? cost : chariotStepCost(cost, chariotMoves)!) + river;
 }
@@ -189,7 +190,7 @@ function viewCost(view: PlayerView, mover?: Mover, target?: Hex): CostFn {
     if (!t.explored || neutralBlocker(view, h)) return null;
     const cost = unitTileMoveCost(view, t.terrain, t.road, mover?.owner);
     if (cost === null) return mover && target && hexEq(h, target) ? peakAttackCost(view, mover, h, from) : null;
-    if (t.terrain === 'Coast') return 1;
+    if (isWaterTerrain(t.terrain)) return 1;
     const terrainCost = ignoresRough && (t.terrain === 'Hills' || t.terrain === 'Forest') ? 1 : cost;
     return pricedStep(view, h, from, terrainCost, chariot ? mover.max_moves : undefined);
   };
@@ -204,7 +205,7 @@ function viewRoads(view: PlayerView): ((h: Hex) => boolean) | undefined {
 /** Coast predicate for `findPath`: equal-cost routes prefer land over Coast once Currency is known. */
 function viewCoast(view: PlayerView, owner?: number): ((h: Hex) => boolean) | undefined {
   if (!canEmbarkCoast(view, owner)) return undefined;
-  return (h) => view.tiles[tileIndex(h, view.width, view.height)]?.terrain === 'Coast';
+  return (h) => isWaterTerrain(view.tiles[tileIndex(h, view.width, view.height)]?.terrain);
 }
 
 /**
@@ -669,7 +670,7 @@ export function roadMoves(view: PlayerView, owner = view.me): number {
 /** The start-of-turn bonus of a unit where it stands. Only an embarked unit stands on Coast, so that needs no tech check. */
 export function standingBonus(view: PlayerView, at: Hex, owner?: number): number {
   const tile = view.tiles[tileIndex(at, view.width, view.height)];
-  return tile?.road ? roadMoves(view, owner) : tile?.terrain === 'Coast' ? COAST_MOVES : 0;
+  return tile?.road ? roadMoves(view, owner) : isWaterTerrain(tile?.terrain) ? COAST_MOVES : 0;
 }
 
 export function pathTurns(path: Hex[], cost: CostFn, maxMoves: number, movesLeft = maxMoves, from?: Hex, roads?: (h: Hex) => boolean, roadBonus = ROAD_MOVES, crossable?: (h: Hex) => boolean, coast?: (h: Hex) => boolean): PathStep[] {
@@ -723,7 +724,7 @@ export function moveBonusSource(view: PlayerView, unit: UnitView): MoveBonus {
     const railways = knowsRailways(view, unit.owner);
     return railways === null ? 'maybeRailway' : railways ? 'railway' : 'road';
   }
-  return tile?.terrain === 'Coast' ? 'coast' : null;
+  return isWaterTerrain(tile?.terrain) ? 'coast' : null;
 }
 
 /** "+1 move" / "+2 moves (Railways)": the extra moves a unit gets for starting a turn on a road, from the same rule the planner uses. */

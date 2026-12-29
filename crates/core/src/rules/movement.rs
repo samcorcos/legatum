@@ -1465,7 +1465,7 @@ impl MovementBorderCache {
             if t.is_road() {
                 bits |= TILE_ROAD;
             }
-            if t.terrain == Terrain::Coast {
+            if !t.terrain.is_land() {
                 bits |= TILE_COAST;
             } else if matches!(t.terrain, Terrain::Hills | Terrain::Forest) {
                 bits |= TILE_ROUGH;
@@ -1783,16 +1783,14 @@ fn next_step(
                 }
                 if direct_cost == 2
                     && (state.map.tiles[start_idx].river & (1u8 << dir)) == 0
-                    && state.map.tiles[start_idx].terrain != Terrain::Coast
+                    && state.map.tiles[start_idx].terrain.is_land()
                     && goto_tile.terrain.move_cost() == Some(2)
                     && !goto_tile.is_road()
                     && (!state.can_embark_coast(owner)
-                        || !goto.neighbors().into_iter().any(|nb| {
-                            state
-                                .map
-                                .get(nb)
-                                .is_some_and(|t| t.terrain == Terrain::Coast)
-                        }))
+                        || !goto
+                            .neighbors()
+                            .into_iter()
+                            .any(|nb| state.map.get(nb).is_some_and(|t| !t.terrain.is_land())))
                 {
                     return Some(StepRoute::Single(goto));
                 }
@@ -1876,7 +1874,11 @@ fn next_step(
                 return None;
             }
             let tb = self.tile_info[bi];
-            if self.can_embark && (tb & TILE_COAST) != 0 {
+            if self.can_embark
+                && (tb & TILE_COAST) != 0
+                && (self.state.map.tiles[bi].terrain == Terrain::Coast
+                    || self.state.can_cross_ocean(self.unit.owner))
+            {
                 return Some(1);
             }
             let base = i32::from(tb >> TILE_COST_SHIFT);

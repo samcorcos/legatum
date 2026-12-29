@@ -456,7 +456,7 @@ pub fn strength_marks(view: &PlayerView, sel: &UnitView) -> Vec<StrengthMark> {
     }
     let on_coast = view
         .tile(sel.pos)
-        .is_some_and(|t| t.terrain == Some(Terrain::Coast));
+        .is_some_and(|t| matches!(t.terrain, Some(Terrain::Coast | Terrain::Ocean)));
     let can_shoot = sel.ranged > 0 && !on_coast;
     let in_range = |u: &UnitView| u.pos.distance(sel.pos) <= sel.range.max(1);
     let targets: Vec<&UnitView> = if sel.ranged > 0

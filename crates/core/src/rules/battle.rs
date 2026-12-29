@@ -1084,11 +1084,7 @@ fn ranged_reach(
     if !state.unit_in_open_land(u) {
         return Err("Cannot attack from closed foreign territory".into());
     }
-    if state
-        .map
-        .get(u.pos)
-        .is_some_and(|t| t.terrain == Terrain::Coast)
-    {
+    if state.map.get(u.pos).is_some_and(|t| !t.terrain.is_land()) {
         return Err("Embarked units cannot make ranged attacks".into());
     }
     let stats = state.unit_stats_of(u);
@@ -1603,6 +1599,10 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
                 .is_none_or(|prev| state.team_of(captor) != state.team_of(prev)))
         .then_some(c.owner)
     });
+    let colony = state
+        .cities
+        .get(&city)
+        .is_some_and(|c| state.overseas(c.pos));
     let Some(c) = state.cities.get_mut(&city) else {
         return;
     };
@@ -1638,12 +1638,15 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
     c.province_programme = None;
     c.province_pattern.clear();
     c.province_manual_override = false;
-    c.disposition =
-        if state.setup.rule_experiments.provinces && c.founder != captor && !c.original_capital {
-            crate::provinces::CityDisposition::Pending
-        } else {
-            crate::provinces::CityDisposition::Annexed
-        };
+    c.disposition = if state.setup.rule_experiments.provinces
+        && !colony
+        && c.founder != captor
+        && !c.original_capital
+    {
+        crate::provinces::CityDisposition::Pending
+    } else {
+        crate::provinces::CityDisposition::Annexed
+    };
     c.build_automation = None;
     c.last_auto_pick = None;
     c.auto_queued = None;

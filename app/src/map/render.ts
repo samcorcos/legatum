@@ -2204,7 +2204,7 @@ export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFoc
     out.push(production.state === 'idle'
       // An automated or province-managed idle city chooses at Ready: never show the red "Build" prompt.
       ? auto ? { kind: 'production', fraction: 0, text: 'Auto', paused: true, icon: auto.icon, inkIcon: true }
-        : provinceManaged ? { kind: 'production', fraction: 0, text: 'Province', paused: true, icon: 'building-workshop', inkIcon: true }
+        : provinceManaged ? { kind: 'production', fraction: 0, text: c.detail?.colony ? 'Colony' : 'Province', paused: true, icon: 'building-workshop', inkIcon: true }
         : { kind: 'production', fraction: 0, text: 'Build', bad: true, icon: null }
       : {
         kind: 'production', fraction: q24(production.needed > 0 ? production.stored / production.needed : 0),

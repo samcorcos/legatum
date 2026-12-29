@@ -1,3 +1,4 @@
+import { isWaterTerrain } from './data';
 // Mirror of crates/core/src/los.rs. Keep integer interpolation and tie order identical.
 import type { Hex, Terrain, UnitKind, PlayerView } from './types';
 import { distance, hexCompare, hexEq, tileIndex } from './hex';
@@ -43,7 +44,7 @@ export const lineOfSight = (from: Hex, to: Hex, terrain: (h: Hex) => Terrain | n
 const strikesFromAir = (kind: UnitKind | undefined) => kind !== undefined && unitClass(kind) === 'Air';
 
 export const rangedClear = (kind: UnitKind, from: Hex, to: Hex, terrain: (h: Hex) => Terrain | null | undefined, knowsSteel = false, walledGarrison = false) =>
-  (!strikesFromAir(kind) && terrain(from) === 'Coast')
+  (!strikesFromAir(kind) && isWaterTerrain(terrain(from)))
     ? false
     : walledGarrison || strikesFromAir(kind) || (firesIndirect(kind) && knowsSteel) || lineOfSight(from, to, terrain);
 
@@ -56,7 +57,7 @@ export const viewTerrain = (view: PlayerView) => (h: Hex): Terrain | null => {
 };
 
 export function shotBlockReason(view: PlayerView, from: Hex, to: Hex, kind?: UnitKind, owner = view.me): string | null {
-  if (!strikesFromAir(kind) && viewTerrain(view)(from) === 'Coast') {
+  if (!strikesFromAir(kind) && isWaterTerrain(viewTerrain(view)(from))) {
     return 'Embarked units cannot make ranged attacks. Disembark onto land first.';
   }
   if (walledGarrisonAt(view, owner, from) || strikesFromAir(kind) || (kind !== undefined && firesIndirect(kind) && view.research.known.includes('Steel'))) return null;

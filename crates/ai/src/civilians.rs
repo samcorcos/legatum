@@ -948,7 +948,7 @@ impl Planner<'_> {
             || (site_quality >= quality_floor
                 && site
                     .nearest_city
-                    .is_none_or(|home| home <= self.decisions.settler_max_site_distance));
+                    .is_none_or(|home| home <= self.expedition_range()));
         if !preferred {
             settler_note(s.id, || {
                 format!("found here: not preferred (quality {})", site.quality)
@@ -1239,7 +1239,9 @@ impl Planner<'_> {
     /// Keep land-only route searches optimistic under fog, including Swiss passes.
     fn settler_land_cost(&self, s: &UnitView, h: Hex) -> Option<i32> {
         let map = self.movement_map();
-        if map.get(h)?.terrain == legatum_core::Terrain::Mountains {
+        if map.get(h)?.terrain == legatum_core::Terrain::Mountains
+            || (self.view().can_cross_ocean(s.owner) && !map.get(h)?.terrain.is_land())
+        {
             self.view().tile_move_cost_for(s.owner, h)
         } else {
             map.move_cost(h)
@@ -1809,7 +1811,7 @@ impl Planner<'_> {
                 || (quality.is_some_and(|score| score >= self.decisions.settler_min_site_score)
                     && site
                         .nearest_city
-                        .is_none_or(|home| home <= self.decisions.settler_max_site_distance));
+                        .is_none_or(|home| home <= self.expedition_range()));
             if !preferred {
                 if self.decision_trace.is_some() {
                     let mut row =
@@ -2118,6 +2120,17 @@ impl Planner<'_> {
         })
     }
 
+    /// The eastern landmass is public setup information. Its sites and hazards
+    /// still have to be discovered and evaluated from our own view.
+    pub(crate) fn expedition_range(&self) -> i32 {
+        self.decisions.settler_max_site_distance
+            + if self.view().can_cross_ocean(self.ctx.me) {
+                legatum_core::colonies::WIDTH
+            } else {
+                0
+            }
+    }
+
     pub fn plan_scouts(&mut self) {
         let scouts: Vec<&UnitView> = self
             .ctx
@@ -2136,6 +2149,21 @@ impl Planner<'_> {
             if !self.has_acted(s.id) && self.unit_exposure_key(s, s.pos).0 > 0 && !self.retreat(s) {
                 self.unit_order(s.id, Order::SkipUnit { unit: s.id });
             }
+        }
+        // Send one healthy scout east before assigning sentry duty.
+        if self.view().can_cross_ocean(self.ctx.me)
+            && !self
+                .ctx
+                .own_cities
+                .iter()
+                .any(|c| c.detail.as_ref().is_some_and(|d| d.colony))
+            && let Some(s) = scouts.iter().find(|s| !self.has_acted(s.id))
+            && let Some(t) = self.choose_frontier(s, &targets)
+            && let Some(to) = self.campaign_approach(s, t)
+            && to != s.pos
+        {
+            targets.push(t);
+            self.move_or_hold(s, to);
         }
         // A known leader fighting on another front is a short opportunity. Send one
         // Scout to open a legal city route before ordinary sentry posts occupy both.
@@ -2428,6 +2456,11 @@ impl Planner<'_> {
                 Some(f) => f.score(self, h, d),
                 None => crate::exploration::frontier_score(ctx, h, d, self.decisions.ruin_bonus),
             };
+            if ctx.view.can_cross_ocean(ctx.me)
+                && h.to_offset().0 >= ctx.view.width - legatum_core::colonies::WIDTH - 8
+            {
+                cost -= 100 + 4 * h.to_offset().0;
+            }
             if self.decisions.approach_scout > 0
                 && self.view().turn <= self.decisions.approach_scout_turn as u32
                 && self

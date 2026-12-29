@@ -1,3 +1,4 @@
+import { isWaterTerrain } from '../data';
 // The unit card's orders and status, worked out once for every surface that shows a unit (the desktop card, the
 // old phone sheet and the phone tray), so they never disagree about what a unit can do.
 import { coarsePointer } from './useCoarsePointer';
@@ -71,7 +72,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView, peek = false) {
   const barbarianStrengthKey = barbariansSpareMe(view) && strengthTargets.some((u) => isBarbarian(u.owner));
   const onlyBarbarianStrength = barbarianStrengthKey && strengthTargets.every((u) => isBarbarian(u.owner));
   const unitTile = view.tiles[tileIndex(unit.pos, view.width, view.height)];
-  const onWater = unitTile?.terrain === 'Coast';
+  const onWater = isWaterTerrain(unitTile?.terrain);
   const ground = unitTile?.terrain;
   const canFortify = canUnitFortify(view, unit);
   const closed = mine && !canEnter(view, unit.kind, unitTile?.owner ?? null);

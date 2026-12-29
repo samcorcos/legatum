@@ -1248,7 +1248,14 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         }
         Event::TechResearched { player, tech } => {
             let unlocks = if is_me(*player) {
-                ctx.tech_unlocks(*tech)
+                let mut unlocks = ctx.tech_unlocks(*tech);
+                if ctx.after.rule_experiments.colonies
+                    && matches!(*tech, legatum_core::colonies::OCEAN_TECH | TechId::Sailing)
+                    && ctx.after.can_cross_ocean(*player)
+                {
+                    unlocks.push("Ocean travel. Explore east to found self-managing colonies".into());
+                }
+                unlocks
             } else {
                 Vec::new()
             };

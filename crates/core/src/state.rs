@@ -1641,7 +1641,9 @@ impl GameState {
         if t.terrain == Terrain::Mountains && self.can_cross_mountains(owner) {
             return Some(crate::data::mountain_cost(t.road != 0));
         }
-        if t.terrain == Terrain::Coast && self.can_embark_coast(owner) {
+        if (t.terrain == Terrain::Coast && self.can_embark_coast(owner))
+            || (t.terrain == Terrain::Ocean && self.can_cross_ocean(owner))
+        {
             return Some(1);
         }
         self.map.move_cost_at(index)
@@ -1665,14 +1667,8 @@ impl GameState {
     }
 
     fn priced_step(&self, u: &Unit, from: Hex, to: Hex, base: i32) -> Option<i32> {
-        if self
-            .map
-            .get(from)
-            .is_some_and(|t| t.terrain == Terrain::Coast)
-            || self
-                .map
-                .get(to)
-                .is_some_and(|t| t.terrain == Terrain::Coast)
+        if self.map.get(from).is_some_and(|t| !t.terrain.is_land())
+            || self.map.get(to).is_some_and(|t| !t.terrain.is_land())
         {
             return Some(1);
         }

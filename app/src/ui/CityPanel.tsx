@@ -1216,7 +1216,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
           </> : waitingQueue && queue[0] ? <>
             <span className="cp-now-item"><ItemArt item={queue[0]} faction={owner?.faction} size={16} /><span className="cp-now-name">{meterName(queue[0])}</span></span>
             <span className={`cp-now-tag${headStarts ? ' starts' : ''}`}>{waitingTag(d) ?? 'waiting'}</span>
-          </> : null}{stopBuild}</span>}
+          </> : null}{!d.colony && stopBuild}</span>}
           turns={<span className={`cp-now-turns${tombStopped || egyptBuilding ? ' wrap' : ''}`}>
             {tombStopped ? (producing ? <>{storedProduction}/{buildChanged ? option?.cost ?? '—' : d.production_cost ?? option?.cost ?? '—'} so far · {tombFinishes ? '1 turn' : 'waits for the Royal\u00a0Tomb'}</> : 'Nothing queued') : <>
             {producing && pendingQueue && <><span className="pending-dot" aria-hidden="true" /><span className="pending-label" title="Pending until Ready">pending</span>{' '}</>}
@@ -1262,7 +1262,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         {pendingBuy && <div className="production-switch" data-testid="pending-purchase" role="status"><Amounts text={pendingBuyText!} />{' '}<button className="btn quiet" aria-label={`Cancel buying ${placedName(pendingBuy.item)}`} disabled={view.finished} onClick={() => editOrders((ord) => toggleBuy(ord, city.id, pendingBuy.item))}>Cancel</button></div>}
         {egyptBuilding && !tombStopped && <div className="production-switch" data-testid="egypt-construction" role="status">{nileSurplus > 0 ? `${city.name}'s ${nileSurplus} surplus Food goes into the ${producing ? placedName(producing) : 'build'} this turn${growth?.state === 'growing' ? '' : `, so ${city.name} doesn't grow`}.` : `${city.name} has no surplus Food to build with this turn.`}{growOption && nileSurplus > 0 && <>{' '}<button className="btn quiet" data-testid="egypt-grow-instead" disabled={view.finished} onClick={() => buildNow(growOption.item)}>Grow instead →</button></>}</div>}
         {isGrow(producing) && queue[1] && !tombStopped && <div className="production-switch" data-testid="egypt-grow-queue" role="status">{`Grow once, then start the next item (${itemName(queue[1], owner?.faction)}).`}</div>}
-        {parkedText && <div className="production-choose" data-testid="production-choose"><b>Choose a new build.</b> <Amounts text={parkedText} /></div>}
+        {!d.colony && parkedText && <div className="production-choose" data-testid="production-choose"><b>Choose a new build.</b> <Amounts text={parkedText} /></div>}
         {productionWarning && <Tip as="div" className={headStarts && productionWarning.endsWith('starts by itself when the turn ends.') ? 'production-switch' : 'production-warning'} content={FORECAST_ASSUMPTIONS}><Amounts text={productionWarning} /></Tip>}
         {shownBanks.length > 0 && <Tip as="div" className="cp-banked" content="Your city keeps this progress for later. Switch an active unit to a newer form to carry its progress over.">
           <span data-testid="city-banked"><span className="lbl">Kept</span> {shownBanks.map((b) => `${placedName(b.item)}\u00a0${ofCost(b.progress, b.item)}`).join(' · ')}</span>
@@ -1297,7 +1297,10 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       {!observerActive && city.owner === view.me && !unannexedOutpost && !provinceManaged && !occupiedLine && !effectiveRazing && !view.finished && <AskCity key={city.id}
         view={view} cityId={city.id} orders={orders} surplus={surplus} faction={faction} yields={yields} idle={d.idle_yields ?? d.yields} queue={queue} producing={producing}
         turns={buildTurns} warning={productionWarning} options={d.resistance > 0 ? [] : [...listOptions.filter(o => o.item.kind === 'Building'), ...directImprovementOptions, ...terrainPlaceCards]} />}
-      <CityDispositionSection {...provinceProps} />
+      {d.colony ? <section className="cp-block" data-testid="colony-status">
+        <b>Colony · Automatic development</b>
+        <p>Local production improves deposits for your empire and builds the town. Send troops to defend it. Normal city upkeep and Settler costs apply.</p>
+      </section> : <CityDispositionSection {...provinceProps} />}
       {!unannexedOutpost && !provinceManaged && !idleChoice && automationRow}
       {city.owner === view.me && based.length > 0 && <div className="city-hangar" aria-label={`City hangar: ${based.length} of ${hangarCap} slots used`} data-testid="city-hangar">
         {/* A capacity of 2 or 3 is a slot count: one slot per place, filled with the aircraft's icon and a health tick, empty slots outlined. */}
@@ -1360,12 +1363,12 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         {city.owner === view.me && <button className="link cp-compare" onClick={() => useGame.getState().set({ citiesOpen: true })}>Compare cities <kbd>C</kbd></button>}
       </div>
       {/* A building city (or an abstracted Province member, whose picker is hidden) has no picker header, so the tile purchase sits right under the tile count. */}
-      {!unannexedOutpost && (!idleChoice || provinceManaged) && !occupiedLine && buyTile('territory')}
+      {!d.colony && !unannexedOutpost && (!idleChoice || provinceManaged) && !occupiedLine && buyTile('territory')}
 
-      {!unannexedOutpost && <CityProvinceSection {...provinceProps} />}
+      {!d.colony && !unannexedOutpost && <CityProvinceSection {...provinceProps} />}
       {!unannexedOutpost && nowBlock}
 
-      {!observerActive && !unannexedOutpost && <>
+      {!d.colony && !observerActive && !unannexedOutpost && <>
       {/* The production queue: its own section under "Now producing", never hidden on manual cities; hidden when empty on abstracted Province members. */}
       {city.owner === view.me && !(provinceManaged && queue.length === 0) && <section className="cp-block production-queue" data-testid="production-queue" aria-label="Production queue">
         {/* The first item is the one in "Now producing" above, so it is not listed twice; the rows start at #2 and the up arrow on #2 swaps it in. */}
@@ -1442,7 +1445,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
           </>}
       </section>}
 
-      {razeControl}
+      {!d.colony && razeControl}
       {occupiedLine ? <><p className="hint warn" data-testid="city-occupied">{occupiedLine}. Food, Gold and Science continue.</p></> : provinceManaged ? null : <>
       <div className="cp-block production-choose-block">
         {/* How Build and Queue differ is one hover away, so the choices start right under the title. */}

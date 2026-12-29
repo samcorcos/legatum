@@ -136,6 +136,9 @@ impl Planner<'_> {
     /// programme. Reads core's authoritative fog-safe `CityDetail::province_scheduled_programmes`
     /// preview directly instead of re-approximating scheduler eligibility.
     pub(crate) fn province_will_schedule_city(&self, city: &CityView) -> bool {
+        if city.detail.as_ref().is_some_and(|d| d.colony) {
+            return true;
+        }
         let v = self.view();
         if !v.rule_experiments.provinces {
             return false;
@@ -310,6 +313,64 @@ mod tests {
             "expected Industrialize when safe and lacking Workshop, got {:?}",
             p2.orders
         );
+    }
+
+    #[test]
+    #[ignore = "Two full games for the Colonies playtest"]
+    fn colonies_race_under_fog() {
+        for seed in [42, 4035] {
+            let mut setup = GameSetup::all_ai(seed);
+            setup.width = legatum_core::colonies::map_width(setup.width, true);
+            setup.industry = true;
+            setup.rule_experiments.colonies = true;
+            setup.rule_experiments.missions = true;
+            setup.barbarians = true;
+            let mut state = new_game(&setup);
+            let mut brains: Vec<_> = setup
+                .players
+                .iter()
+                .enumerate()
+                .map(|(i, p)| {
+                    ScriptedBrain::with_difficulty(
+                        p.faction,
+                        seed + i as u64,
+                        PlayerId(i as u8),
+                        AiDifficulty::Hard,
+                    )
+                })
+                .collect();
+            let mut opened = None;
+            let mut landed = None;
+            while !state.finished && state.turn <= 180 {
+                let mut orders = BTreeMap::new();
+                for (i, b) in brains.iter_mut().enumerate() {
+                    let p = PlayerId(i as u8);
+                    if !state.player(p).alive {
+                        continue;
+                    }
+                    if state.can_cross_ocean(p) {
+                        opened.get_or_insert(state.turn);
+                    }
+                    if state.units.values().any(|u| {
+                        u.owner == p
+                            && state.overseas(u.pos)
+                            && state.map.get(u.pos).unwrap().terrain.is_land()
+                    }) {
+                        landed.get_or_insert(state.turn);
+                    }
+                    orders.insert(p, b.plan(&player_view(&state, p)));
+                }
+                (state, _) = resolve_turn(&state, &orders);
+                if state.cities.values().any(|c| state.overseas(c.pos)) {
+                    break;
+                }
+            }
+            eprintln!(
+                "seed {seed} opened {opened:?} landed {landed:?} end {}",
+                state.turn
+            );
+            assert!(state.cities.values().any(|c| state.overseas(c.pos)));
+        }
     }
 
     #[test]

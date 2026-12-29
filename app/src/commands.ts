@@ -1,3 +1,4 @@
+import { isWaterTerrain } from './data';
 // Player commands shared by the map, the action bar and keyboard shortcuts.
 import { coarsePointer } from './ui/useCoarsePointer';
 import { pledgesWithWar } from './rivalWin';
@@ -592,7 +593,7 @@ export function toggleRangedMode() {
   const u = selectedOwnUnit();
   if (!u || u.ranged <= 0 || (st().mode !== 'ranged' && lockedRangedRefusal(u))) return;
   const v = seatView();
-  if (st().mode !== 'ranged' && v && v.tiles[tileIndex(u.pos, v.width, v.height)]?.terrain === 'Coast') {
+  if (st().mode !== 'ranged' && v && isWaterTerrain(v.tiles[tileIndex(u.pos, v.width, v.height)]?.terrain)) {
     refuse('Embarked units cannot make ranged attacks');
     return;
   }

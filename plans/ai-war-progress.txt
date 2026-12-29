@@ -512,3 +512,5 @@ Card-search-loop result (Codex, not yet verified by the lead): Hold Biel hit the
 2026-12-28 (ChatGPT, #3890 / PR #3899): Hard reserves incoming garrisons before filling other threatened centres, protects city marches from optional guard duty and leaves campaign musters, settler escorts and Scouts out of speculative ring recruitment. The first candidate failed the human gate. Revision passed with 123/224 checkpoints against 127/224, defense unchanged and Sparta Next Door down four wins. T13 on the Hard city-fire tape now leaves Mongol Scout 9 on its scouting route. Hosted results on the PR and issue.
 
 2026-12-28 (ChatGPT, #3888 / PR #3900): Retained current Hard Gift payments. Neither full payment nor a 10 Gold minimum met the city-loss criterion in 30-pair pilots. See docs/learnings/2026-12/28-hard-gift-payments.md.
+
+2026-12-29 (ChatGPT, #4035): Colonies beta gives the fog-limited planner a reason to research Sailing and Banking, scout the eastern frontier, and consider a longer journey to settle known safe sites. Existing escort logic handles distant targets. Two-seed playtest in colonies_race_under_fog.
