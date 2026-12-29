@@ -612,8 +612,19 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
     let chosen = &filled(lots, chosen, site)[..];
     let reach = site.room.reach;
     let mut town = Mason::new(lots, site);
+    let half = |lot: usize| lots[lot].half.map(|h| h * site.scale);
+    let area = |lot: usize| 4. * half(lot)[0] * half(lot)[1];
+    // The landmark of a large town takes its place before anything else, and one for when a road comes through that.
+    let greatest = chosen.iter().copied().filter(|&l| lots[l].house);
+    let greatest = greatest.max_by(|&a, &b| area(a).total_cmp(&area(b)).then(b.cmp(&a)));
+    let greatest = greatest.filter(|_| site.room.wide());
+    let mark = greatest.and_then(|lot| town.landmark(lot, 0, None));
+    let spare = mark.filter(|p| town.across(p) > 0).and_then(|p| {
+        let next = |roads| town.landmark(p.lot, roads, Some(&p));
+        next(ALL).or_else(|| next(town.across(&p)))
+    });
     if site.room.wide() {
-        // No bay lies behind its middle, where its greatest building stands, and no green.
+        // No bay lies behind its middle, where its landmark stands, and no green is on that.
         let mut edges = (0..99).map(|n| [0, 1].map(|k| town.dice(23, 2 * n + k) * TAU));
         town.edge = edges.find(|&edge| bays([0., -1.], edge) > 0.93);
         // One to three, so that no large town is one even spread of roofs.
@@ -624,15 +635,14 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
             );
             let green = [far * a.cos(), far * a.sin()];
             let wide = 3.5 + 3.5 * town.dice(26, n);
-            let behind = green[0].hypot(green[1] + 28.) < wide + 7.;
-            (green.map(|v| if behind { -v } else { v }), wide)
+            let near = |p: &Place| p.distance(green) < wide;
+            let across = mark.iter().chain(&spare).any(near);
+            (green.map(|v| if across { -v } else { v }), wide)
         };
         town.greens = (0..1 + (3. * town.dice(27, 0)) as usize)
             .map(green)
             .collect();
     }
-    let half = |lot: usize| lots[lot].half.map(|h| h * site.scale);
-    let area = |lot: usize| 4. * half(lot)[0] * half(lot)[1];
     let built: f32 = chosen
         .iter()
         .filter(|&&l| lots[l].house)
@@ -663,16 +673,7 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
     let mut lanes: Vec<Vec<[f32; 2]>> = (lanes.iter())
         .map(|way| way.iter().map(|[x, y]| [x + sx, y + sy]).collect())
         .collect();
-    // The landmark of a large town takes its place before anything else, and one for when a road comes through that. Streets end
-    // at both.
-    let greatest = chosen.iter().copied().filter(|&l| lots[l].house);
-    let greatest = greatest.max_by(|&a, &b| area(a).total_cmp(&area(b)).then(b.cmp(&a)));
-    let greatest = greatest.filter(|_| site.room.wide());
-    let mark = greatest.and_then(|lot| town.landmark(lot, 0, None));
-    let spare = mark.filter(|p| town.across(p) > 0).and_then(|p| {
-        let next = |roads| town.landmark(p.lot, roads, Some(&p));
-        next(ALL).or_else(|| next(town.across(&p)))
-    });
+    // They end at the landmark.
     for place in mark.iter().chain(&spare) {
         for way in &mut lanes {
             let parts = way.split(|&at| place.distance(at) < 2. * LANE);
