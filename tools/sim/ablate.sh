@@ -10,12 +10,13 @@
 # <faction>     any faction in the `faction_rules!` table of crates/core/src/experiments.rs
 #               (`python3 -I tools/sim/ablate_report.py rules <faction>` lists its rules).
 # --rules       only these rules (snake_case names, comma-separated); default every rule of the faction.
-# --threads     threads passed to legatum-sim (default 4; for large multi-thousand-game sweeps, run paired
-#               batches on GitHub Actions via `.github/workflows/ai-bench.yml` and pass them to ablate_report.py).
+# --threads     threads passed to legatum-sim (default 4).
 # --no-build    use the binary already in ${CARGO_TARGET_DIR:-target}/release/legatum-sim.
 # --control-dir reuse a compatible control run (`--players 6 --random-all-factions --difficulty hard`,
-#               same binary, seeds and games; validated before any arm runs).
-# --out-runs    directory for per-arm sim outputs (default a temporary directory removed on exit).
+#               clean checkout provenance matching current full HEAD, same seeds and games; validated
+#               before any arm runs; `meta.source` records run-time git status, not binary identity).
+# --out-runs    directory for per-arm sim outputs (default a temporary directory removed on exit;
+#               must be outside the repository or gitignored so outputs do not dirty checkout status).
 # --dry-run     build nothing and run no games: print each arm's legatum-sim command and stop.
 #
 # Report: docs/sim-results/faction-ablation/<faction>-<date>/README.md (tools/sim/ablate_report.py).
@@ -59,12 +60,34 @@ if [ -n "$rules" ]; then
   done
 fi
 [ -n "$names" ] || { echo "ablate: no rules selected" >&2; exit 2; }
+
+if [ -n "$out_runs" ]; then
+  python3 -I - "$root" "$out_runs" <<'PY'
+import os, subprocess, sys
+root = os.path.realpath(sys.argv[1])
+target = os.path.realpath(os.path.join(root, sys.argv[2]))
+if os.path.commonpath([root, target]) == root:
+    rel = os.path.relpath(target, root)
+    probe = "slice-0/out/probe.json" if rel == "." else os.path.join(rel, "slice-0", "out", "probe.json")
+    if subprocess.run(["git", "check-ignore", "-q", "--no-index", probe], cwd=root).returncode != 0:
+        sys.exit(
+            f"ablate: --out-runs ({sys.argv[2]}) is inside the repo and not gitignored; "
+            "arm outputs would dirty git status between runs. Use an external or gitignored path."
+        )
+PY
+fi
+
+full_commit="$(git rev-parse HEAD)"
 if [ -n "$control_dir" ]; then
-  python3 -I tools/sim/ablate_report.py validate --control "$control_dir" --seed "$seed" --games "$games"
+  python3 -I tools/sim/ablate_report.py validate --control "$control_dir" \
+    --commit "$full_commit" --seed "$seed" --games "$games"
+fi
+if [ "$dry" = 0 ] && [ -n "$(git status --porcelain --untracked-files=normal)" ]; then
+  echo "ablate: checkout is dirty; commit or clean untracked files before running ablations" >&2
+  exit 1
 fi
 echo "ablate: $faction: control + $(echo $names | wc -w | tr -d ' ') rules:$names"
 
-commit="$(git rev-parse --short=9 HEAD)"; git diff --quiet HEAD -- 2>/dev/null || commit="$commit-dirty"
 target_dir="${CARGO_TARGET_DIR:-target}"
 sim_bin="$target_dir/release/legatum-sim"
 if [ "$build" = 1 ] && [ "$dry" = 0 ]; then
@@ -92,6 +115,7 @@ run_arm() {
     printf 'dry-run %s: %s\n' "$arm" "${cmd[*]}"
     return 0
   fi
+  [ ! -e "$slice_out" ] || { echo "ablate: $slice_out already exists; choose a fresh --out-runs directory" >&2; return 1; }
   mkdir -p "$slice_out"
   "${cmd[@]}" > "$tmp/$arm.log" 2>&1 || {
     echo "ablate: $arm FAILED; see $tmp/$arm.log" >&2
@@ -112,6 +136,6 @@ mkdir -p "$out"
 args=()
 for n in $names; do args+=(--arm "$n=$(cat "$tmp/$n.dir")"); done
 python3 -I tools/sim/ablate_report.py report --faction "$faction" --control "$control_dir" "${args[@]}" \
-  --out "$out/README.md" --commit "$commit" --seed "$seed" --games "$games" --date "$date"
-python3 tools/sim/freshness.py stamp --commit "$commit" "$out/README.md"
+  --out "$out/README.md" --commit "$full_commit" --seed "$seed" --games "$games" --date "$date"
+python3 tools/sim/freshness.py stamp --commit "$full_commit" "$out/README.md"
 echo "ablate: wrote $out/README.md"
