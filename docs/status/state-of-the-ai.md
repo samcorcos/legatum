@@ -388,7 +388,7 @@ STALE = last ran before a rules change that affects what it measures. `RULES_VER
 
 ## 6. How to keep this page true
 
-1. Same change as every AI landing: edit the section 1 numbers, add the item to section 2 or 3, add one ledger row (`tools/ai-quality/ledger.py`).
+1. Same change as every AI landing: add an entry under **Current status and recent landings**, add the item to section 2 or 3, and add one ledger row (`tools/ai-quality/ledger.py`).
 2. After every `RULES_VERSION` bump: mark the section 5 rows that predate it STALE, or rerun them.
 3. Before any AI work: read this page, then `legatum-coach` and `ideas.md`. A proposal that matches a section 3 row needs new evidence.
 4. Fix the sources that this page found wrong: the 16.2% in `plans/ai-war.md`, `plans/ai-war-status.json` (last updated 10-31), and `ideas.md` status cells.

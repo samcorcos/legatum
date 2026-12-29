@@ -164,10 +164,7 @@ unit, and reserves room for two ranged units in a five-unit force (one garrison 
 field troops). Ancient research follows `BronzeWorking`, `Irrigation`, `Currency`, `Masonry`,
 then `Writing`, before switching to the Rush research weights in later eras. Legal options,
 income, emergency defense, immediate victory opportunities and fog still apply. Later
-production retains a bounded field contingent and mixed composition. The policy avoids early
-pacts with observed nearby rivals, chooses attainable nearby cities when declaring war, and
-gives a funded war 24 turns before routine peace consideration; endangered empires can still
-seek peace. Spearman, Archer, and Horseman are all available from turn 1.
+production retains a bounded field contingent and mixed composition. The policy refuses an early Alliance with an observed rival within 14 hexes, chooses attainable nearby cities when declaring war, and waits 48 turns (other policies 8) before the routine age-and-strength Peace check; endangered empires can still seek Peace. Spearman, Archer, and Horseman are all available from turn 1.
 These are scripted decisions, not extra resources or changes to ordinary faction AI.
 The 2026-09-28 study found more early attacks but worse placements after this revision.
 Treat it as an experimental opening, not a validated stronger opponent or proof of competent
@@ -193,7 +190,8 @@ legatum-sim --players 8 --strategy-matchups --games 540 --seed 972001 \
   unless rebuilt. The rule uses actual infrastructure, never an assigned strategy label.
 - `wall-masonry`: Walls add eight city strength, on top of the existing faction-specific
   Walls contributions (such as Alpine Redoubt or Castrum). This applies to city HP defense
-  against melee and ranged attacks, including siege; it does not strengthen the unit garrison.
+  against melee and ranged attacks, except from attackers whose Siege covers the Walls; it
+  does not strengthen the unit garrison.
 - `early-siege` *(historical, removed from `RuleExperiments::apply`)*: in the 2026-09-28
   study, unlocked an earlier standalone siege unit; today Siege is an upgrade unlocked at
   Mathematics for pre-Industrial land military units.
