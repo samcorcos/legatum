@@ -121,7 +121,7 @@ mod tests {
     use serde_json::{Value, json};
 
     /// A later game with long lists: 45 units (hurt, named, sleeping, moving, with nothing to do), a Biplane, and eight
-    /// cities, two of them idle and one that lost a wonder race. The screenshot tour draws it too.
+    /// cities, including idle cities. The screenshot tour draws it too.
     const LONG: &str = include_str!("../../wasm/tests/fixtures/saves/lists-long.current.legatum");
 
     fn session() -> ClientSession {

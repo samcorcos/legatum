@@ -76,7 +76,7 @@ export default function PhoneMoment({ card, dismiss, onFilmDone, reduced, more }
 /**
  * A timed moment (a city founded, a treaty signed, a camp cleared, a city grown): one strip in the shell's notices column,
  * its picture, the title and what it gave, for a few seconds (the lane's timing). Never a card over the map: a tap on it
- * takes its one action (the place it happened, or the city that must choose), × puts it away, and the turn report keeps
+ * takes its one action (show the place it happened or open its chapter), × puts it away, and the turn report keeps
  * every line.
  */
 function MomentStrip({ card, dismiss, more }: { card: Moment; dismiss(): void; more?: PhoneMomentProps['more'] }) {
@@ -96,7 +96,7 @@ function MomentStrip({ card, dismiss, more }: { card: Moment; dismiss(): void; m
     feel.select();
     const s = useGame.getState();
     // The place wins over a turn report that is due: its sheet would cover the map.
-    if (card.at && card.choose === undefined) { s.set({ reportOpen: false }); s.jumpTo(card.at, true); } else primary.act();
+    if (card.at) { s.set({ reportOpen: false }); s.jumpTo(card.at, true); } else primary.act();
     dismiss();
   };
   // Under a title too long to share its row the count wraps onto a row of its own: its target then grows downward only,

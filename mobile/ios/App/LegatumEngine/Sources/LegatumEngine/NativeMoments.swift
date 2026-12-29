@@ -16,7 +16,7 @@ struct MomentInfo: Decodable, Equatable {
     /// Its place in this session's queue: a new id is a new moment.
     let id: Int
     /// "vp", "unit", "natural" (a natural wonder), "raid" (its film only), "war", "ally_war", "breach", "alliance_ended", "era", "age", "meeting", "tech", "wonder",
-    /// "city_lost", "hold", "fallen", "victory", "defeat" or "draw".
+    /// "city_lost", "wonder_lost", "hold", "fallen", "victory", "defeat" or "draw".
     let kind: String
     let kicker: String
     let title: String
@@ -60,7 +60,7 @@ struct MomentInfo: Decodable, Equatable {
 
     var isLoss: Bool { tone == "bad" }
     /// A loss drains its painting; a warning (a war, a rival at its target) keeps its color.
-    var losesColor: Bool { ["city_lost", "fallen", "defeat"].contains(kind) }
+    var losesColor: Bool { ["city_lost", "wonder_lost", "fallen", "defeat"].contains(kind) }
     /// A quiet button to the place it happened, when the filled one does not go there itself.
     var quietPlace: HexPos? { later == nil && action != "show" ? at : nil }
     /// Some quiet button shows beside the filled one.
@@ -207,7 +207,7 @@ extension NativeGame {
         send(["m": "show_end"])
     }
 
-    /// The moment's haptic as it comes on screen (docs/design/haptics.md: greatWork, cityLost, vpLost, eliminated,
+    /// The moment's haptic as it comes on screen (docs/design/haptics.md: greatWork, cityLost, eliminated,
     /// victory, defeat); a good moment that is not the end is a firm tap. Its sound came with the turn (`Feel.turn`).
     static func momentFeel(_ moment: MomentInfo) {
         switch moment.kind {
@@ -223,7 +223,7 @@ extension NativeGame {
         case "fallen":
             Feel.notify(.error)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.thump(.heavy) }
-        case "city_lost", "raid":
+        case "city_lost", "wonder_lost", "raid":
             Feel.notify(.error)
         case "breach":
             Feel.notify(.warning)

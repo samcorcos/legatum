@@ -105,8 +105,6 @@ usual (`state.rs::City::switch_production`, `production_for`; used by
   one (`rules/cities.rs::bank_is_stale`, `prune_stale_banks`). Units never become obsolete
   here (`production_blocker` checks only tech and the Settler's population), so a unit's bank
   never goes stale and remains with that unit.
-- **A lost world wonder race** stops the city for a choice (§World wonder race); its queue waits
-  one production phase, then resumes.
 - **The active build becoming impossible** (a Settler's city fell to pop 1, a world wonder lost
   its support) banks its progress and reports "X can no longer produce Y: reason; its N
   Production stays banked"; the city asks for a new choice (`rules/cities.rs::produce`).

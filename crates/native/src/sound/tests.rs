@@ -560,14 +560,19 @@ fn told_by_only_matches_real_moment_kinds() {
             .clone()
     };
 
+    // Losing a wonder never accounts for a separate mission VP loss.
+    let mut loss = find(&wonder_lost, "wonder_lost");
+    assert!(!told_by("cityLost", &loss));
+    loss.captured = true;
+    assert!(!told_by("vpLost", &loss));
     let matched = [
+        ("cityLost", loss),
         ("techComplete", find(&era, "era")),
         ("techComplete", find(&tech_m, "tech")),
         ("greatWork", find(&wonder, "wonder")),
         ("greatWork", find(&vp, "vp")),
         ("greatWork", find(&hold_good, "hold")),
         ("cityLost", find(&city_lost, "city_lost")),
-        ("vpLost", find(&wonder_lost, "wonder_lost")),
         ("warDeclared", find(&war_m, "war")),
         ("warDeclared", find(&ally_war, "ally_war")),
         ("warDeclared", find(&hold_bad, "hold")),

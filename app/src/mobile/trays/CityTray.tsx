@@ -142,7 +142,7 @@ export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView
   const buying = orders.find((o): o is Extract<Order, { type: 'BuyItem' }> => o.type === 'BuyItem' && o.city === city.id);
   const close = () => useGame.getState().select(null);
   // One line, the most pressing: what just happened with Undo (G17; the floating notice steps back while the tray is
-  // up), frozen, refused, being razed, under attack, a purchase waiting for the turn's end, a wonder race lost, a captured city to keep or raze.
+  // up), frozen, refused, being razed, under attack, a purchase waiting for the turn's end, a captured city to keep or raze.
   const line: ReactNode = notice ? <p className="m-line m-buying" role="status" data-testid="city-notice"><span>{notice.text}</span>
       <button type="button" className="m-link" onClick={undoNotice}>Undo</button></p>
     : unannexed && pendingDisp ? <p className="m-line m-buying" role="status" data-testid="city-disposition-queued">

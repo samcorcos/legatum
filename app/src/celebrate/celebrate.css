@@ -231,7 +231,7 @@
 .moment-card.unlock:has(.unlock-foot .btn:nth-child(3)) { width: min(640px, calc(100vw - 32px)); }
 .unlock-foot .btn .kbd { margin-left: 0; }
 
-/* Short windows (the 1000x600 laptop): the gains stay, the explanatory lines go to the turn report; cards marked keep-details (such as a lost wonder race's refund) stay visible. */
+/* Short windows (the 1000x600 laptop): the gains stay, the explanatory lines go to the turn report; cards marked keep-details (such as how to recover a mission) stay visible. */
 @media (max-height: 700px) and (min-width: 961px) {
   .moment-card:not(.keep-details) .moment-details { display: none; }
   /* The Losses card (#2097): a smaller title, and its list scrolls past three rows. */

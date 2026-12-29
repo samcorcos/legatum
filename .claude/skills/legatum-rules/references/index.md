@@ -17,7 +17,7 @@ The reference was one file, `game-rules.md`, until 2026-11-22. It is now one fil
 | `research-and-eras.md` | The nine eras, the tech tree and its gates, research costs, game length and pacing |
 | `units.md` | Unit stats and costs, the land triangle, Outriders, indirect fire and built-in Siege, Future-era units, one unit per class per era |
 | `air.md` | Aircraft, strikes, recon, rebase, disband, hangars, Air Defence, aircraft promotion, aircraft sight |
-| `wonders.md` | The world wonder race, wonder tiles and held wonder VP, natural wonders |
+| `wonders.md` | Mission requirements for world wonders, wonder tiles and natural wonders |
 | `cities-and-production.md` | Food sharing over roads, City and Settler rules (Settler needs population 2), population is territory, borders, city automation, banked production, hidden faction-useless items, tile improvements |
 | `economy-and-purchases.md` | Upkeep, buying items (`BuyItem`) and tiles (`BuyTile`), treasury bounds, resources, strategic supply; the `no_purchase_under_threat` experiment |
 | `combat.md` | Damage formula, melee, pursuit, split counterattacks, ranged, Walls and Siege, city shield, city strike, capture, the Celtic sack, Greece's captives, original-capital VP (held, rules 50), Raze, the occupation lock, fortify and heal, promotions |

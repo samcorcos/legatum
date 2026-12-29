@@ -88,8 +88,6 @@ export interface Moment {
   goalMark?: string;
   /** The city a wonder card is about, shown under its title (the kicker names the event). */
   place?: string;
-  /** The event leaves this city without a build: the card's primary is Choose production there. */
-  choose?: number;
   /** Keep `.moment-details` visible on short windows (1000x600) and include the lead detail on the phone strip. */
   keepDetails?: true;
   /**

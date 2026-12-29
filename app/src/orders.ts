@@ -154,7 +154,7 @@ export function setProductionQueue(
 ): Order[] {
   const kept = keptUnderMission(orders, city), rest = orders.filter((o) => !isProductionOrder(o, city) || kept.has(o));
   // Reverting an initially empty queue drops the redundant empty-queue order so core's provincial
-  // scheduler still runs; non-empty queues (such as Resume after a lost wonder race) always emit
+  // scheduler still runs; non-empty queues always emit
   // an explicit SetProductionQueue so the waiting head starts.
   if (standing?.length === 0 && queue.length === 0 && !kept.size) {
     return rest;

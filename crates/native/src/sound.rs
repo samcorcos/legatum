@@ -144,8 +144,7 @@ fn told_by(feel: &str, m: &Moment) -> bool {
     match feel {
         "techComplete" => matches!(m.kind, "era" | "tech"),
         "greatWork" => matches!(m.kind, "wonder" | "vp") || (m.kind == "hold" && m.tone == "good"),
-        "cityLost" => m.kind == "city_lost",
-        "vpLost" => m.kind == "wonder_lost",
+        "cityLost" => m.kind == "city_lost" || (m.kind == "wonder_lost" && m.captured),
         "warDeclared" => {
             matches!(m.kind, "war" | "ally_war") || (m.kind == "hold" && m.tone != "good")
         }
