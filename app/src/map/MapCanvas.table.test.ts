@@ -12,11 +12,11 @@ import type { Event, Hex, PlayerView } from '../types';
 import { centerOnWorld } from './camera';
 import { HEX_SIZE } from './grid';
 import { IDLE_FPS } from './idleLife';
-import { MapCanvas } from './MapCanvas';
+import { classifySurfaceReason, MapCanvas, settlerFoundTile } from './MapCanvas';
 import { drawCityPins } from './pinDraw';
 import { createMapSurface, type MapSurface } from './mapSurface';
 import { playedBoard } from './playedBoard';
-import { draw } from './render';
+import { draw, perf } from './render';
 import { dragged, NORMAL, setStance, useStance } from './stance';
 import { TableControls } from './TableControls';
 import { tableStandIn } from './tableStandIn';
@@ -55,7 +55,7 @@ beforeEach(async () => {
     return this.matches('.map-wrap, .map-canvas') ? new DOMRect(0, 0, W, H) : new DOMRect(0, 0, 0, 0);
   });
   const noop = () => {};
-  const ctx = { save: noop, restore: noop, setTransform: noop, resetTransform: noop, clearRect: noop, beginPath: noop, rect: noop, clip: noop, fillRect: noop };
+  const ctx = { save: noop, restore: noop, setTransform: noop, resetTransform: noop, clearRect: noop, beginPath: noop, rect: noop, clip: noop, fillRect: noop, drawImage: noop };
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) { return this.classList.contains('map-canvas') ? ctx : null; } as never);
   const client = new FixtureClient();
   await client.newGame(await client.standardSetup('42', 'India', 'Byzantium', 'Ada', 'Bo'));
@@ -1048,4 +1048,157 @@ it('lifts the painted veil off new land in 2D only', () => {
   // What was found in 3D has aged by then.
   now += 1000; frame(); frame();
   expect(find()).toBe(true);
+});
+
+it('repaints the 2D overlay unclipped on plain 3D hover and order-confirm ripples without submitting a 3D frame', () => {
+  const units = new Map([[own.id, { x: 0, y: 0 }]]);
+  const wonders = new Set([42]);
+  const flyers = new Map([[99, { solid: true, share: 0.5 }]]);
+  const present = vi.spyOn(surface, 'draw').mockImplementation((input) => {
+    input.modeledUnits = units;
+    input.modeledWonders = wonders;
+    input.flyers = flyers;
+    return true;
+  });
+  rest();
+  perf.reset();
+  present.mockClear();
+  vi.mocked(draw).mockClear();
+  const clip = vi.spyOn(map.getContext('2d')!, 'clip');
+
+  // Hover across two non-Settler tiles on a leaned table, then leave the canvas.
+  const a = hook().toScreen({ q: 7, r: 9 }), b = hook().toScreen({ q: 7, r: 10 });
+  press('pointermove', a.x, a.y);
+  frame();
+  press('pointermove', b.x, b.y);
+  frame();
+  act(() => { map.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })); });
+  frame();
+
+  expect(present).not.toHaveBeenCalled();
+  expect(clip).not.toHaveBeenCalled();
+  expect(vi.mocked(draw)).toHaveBeenCalledTimes(3);
+  expect(vi.mocked(draw).mock.lastCall![1]).toMatchObject({ hover: null, modeledUnits: units, modeledWonders: wonders, flyers });
+  expect(perf.surfaceFrames).toBe(0);
+  expect(perf.surfaceReasons.hover).toBe(0);
+  expect(perf.overlayOnlyFrames).toBe(3);
+
+  // Queue a move order: the initial order change draws 3D once, then the expanding and clearing confirm ripple stays on the 2D overlay.
+  const dest = { q: 7, r: 9 };
+  act(() => {
+    const s = useGame.getState();
+    useGame.setState({ orders: [[{ type: 'MoveUnit', unit: own.id, to: dest }], ...s.orders.slice(1)] });
+  });
+  frame();
+  expect(present).toHaveBeenCalledTimes(1);
+  present.mockClear();
+  vi.mocked(draw).mockClear();
+  const beforeOverlay = perf.overlayOnlyFrames;
+  // Advance through the confirm ripple and its clear frame.
+  for (let i = 0; i < 6; i++) { now += 90; frame(); }
+  expect(present).not.toHaveBeenCalled();
+  expect(clip).not.toHaveBeenCalled();
+  expect(vi.mocked(draw).mock.calls.length).toBeGreaterThan(0);
+  expect(perf.overlayOnlyFrames).toBeGreaterThan(beforeOverlay);
+});
+
+it('still submits a 3D frame when a selected Settler hover changes its TablePage founding ring, or during recording / deferred retry', () => {
+  const present = vi.spyOn(surface, 'draw');
+  const [view] = useGame.getState().views!;
+  const settlerView: PlayerView = {
+    ...view,
+    units: view.units.map((u) => u.id === own.id ? { ...u, kind: 'Settler', military: false } : u),
+  };
+  act(() => useGame.setState({ views: [settlerView] }));
+  rest();
+  perf.reset();
+  present.mockClear();
+
+  // Moving the pointer over a reachable tile moves the Settler founding ring on TablePage -> must draw 3D.
+  const a = hook().toScreen({ q: 7, r: 9 }), b = hook().toScreen({ q: 7, r: 10 });
+  press('pointermove', a.x, a.y);
+  frame();
+  expect(present).toHaveBeenCalledTimes(1);
+  expect(perf.surfaceReasons.hover).toBe(1);
+
+  press('pointermove', b.x, b.y);
+  frame();
+  expect(present).toHaveBeenCalledTimes(2);
+  expect(perf.surfaceReasons.hover).toBe(2);
+
+  // Leaving the canvas clears the founding ring -> must draw 3D.
+  act(() => { map.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })); });
+  frame();
+  expect(present).toHaveBeenCalledTimes(3);
+  expect(perf.surfaceReasons.hover).toBe(3);
+
+  // With FoundCity already queued, the founding ring stays fixed on the Settler's tile -> hover stays overlay-only.
+  act(() => {
+    const s = useGame.getState();
+    useGame.setState({ orders: [[{ type: 'FoundCity', unit: own.id }], ...s.orders.slice(1)] });
+  });
+  frame();
+  present.mockClear();
+  press('pointermove', a.x, a.y);
+  frame();
+  expect(present).not.toHaveBeenCalled();
+
+  // Recording mode always submits 3D even on overlay-only hover.
+  map.setAttribute('data-map-recording', '');
+  press('pointermove', b.x, b.y);
+  frame();
+  expect(present).toHaveBeenCalledTimes(1);
+  map.removeAttribute('data-map-recording');
+
+  // A hover must never swallow a deferred 3D frame retry.
+  present.mockReturnValueOnce('defer');
+  act(() => hook().redraw());
+  frame();
+  expect(perf.surfaceDeferred).toBe(1);
+  present.mockReturnValue(true);
+  present.mockClear();
+  press('pointermove', a.x, a.y);
+  frame();
+  expect(present).toHaveBeenCalledTimes(1);
+});
+
+it('attributes 3D surface frame reasons across load, camera, turn, idle, and hover', () => {
+  expect(classifySurfaceReason({ load: true, turn: true, camera: true, anim: true, hover: true, idle: true })).toBe('load');
+  expect(classifySurfaceReason({ load: false, turn: true, camera: true, anim: false, hover: false, idle: false })).toBe('turn');
+  expect(classifySurfaceReason({ load: false, turn: false, camera: true, anim: false, hover: true, idle: false })).toBe('camera');
+  expect(classifySurfaceReason({ load: false, turn: false, camera: false, anim: true, hover: false, idle: true })).toBe('anim');
+  expect(classifySurfaceReason({ load: false, turn: false, camera: false, anim: false, hover: true, idle: true })).toBe('hover');
+  expect(classifySurfaceReason({ load: false, turn: false, camera: false, anim: false, hover: false, idle: true })).toBe('idle');
+  expect(classifySurfaceReason({ load: false, turn: false, camera: false, anim: false, hover: false, idle: false })).toBe('other');
+
+  const [view] = useGame.getState().views!;
+  const settler = { ...view.units.find((u) => u.id === own.id)!, kind: 'Settler' as const };
+  expect(settlerFoundTile(view, settler, new Map(), [{ hex: { q: 7, r: 9 } }])).toBe(tileIndex({ q: 7, r: 9 }, view.width, view.height));
+  expect(settlerFoundTile(view, settler, new Map([[settler.id, 'found']]), [{ hex: { q: 7, r: 9 } }])).toBe(tileIndex(settler.pos, view.width, view.height));
+  expect(settlerFoundTile(view, settler, new Map(), null)).toBe(-1);
+
+  rest();
+  perf.reset();
+  // Camera pan -> camera
+  key('keydown', 'd');
+  frame();
+  key('keyup', 'd');
+  rest();
+  expect(perf.surfaceReasons.camera).toBeGreaterThan(0);
+
+  // Idle ambient tick -> idle
+  perf.reset();
+  surface.board.ambient = 8;
+  now += 200;
+  frame();
+  surface.board.ambient = 0;
+  expect(perf.surfaceReasons.idle).toBe(1);
+  expect(perf.surfaceFrames).toBe(1);
+
+  // New view -> turn
+  perf.reset();
+  act(() => useGame.setState({ views: [{ ...view, turn: view.turn + 1 }] }));
+  frame();
+  expect(perf.surfaceReasons.turn).toBe(1);
+  expect(perf.surfaceFrames).toBe(1);
 });
