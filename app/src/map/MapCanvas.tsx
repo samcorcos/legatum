@@ -201,6 +201,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const bannerHits = useRef<ReturnType<typeof draw>['bannerHits']>([]);
   const liftedHits = useRef<ReturnType<typeof draw>['liftedHits']>([]);
   const unitHits = useRef<ReturnType<typeof draw>['unitHits']>([]);
+  const pinHits = useRef<ReturnType<typeof draw>['pinHits']>([]);
   const playedFrom = useRef<PlayerView | undefined>(undefined);
   const cam = useRef<Camera>({ x: 0, y: 0, zoom: 0.9 });
   // How the 3D table stands belongs to the view: a look at the 2D map and back keeps it, as it keeps the place and the zoom.
@@ -603,6 +604,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       bannerHits.current = [];
       liftedHits.current = [];
       unitHits.current = [];
+      pinHits.current = [];
       // On seat or match replacement, even the transparent marks belong to
       // the previous player. Wipe them before the browser can composite again.
       for (const target of [canvas, flights]) {
@@ -1271,6 +1273,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       hexAt: (x: number, y: number) => targetAtScreen(x, y),
       /** The 3D table's unit badges as last drawn. */
       get unitBadges() { return unitHits.current; },
+      /** The city pins as last drawn. */
+      get cityPins() { return pinHits.current; },
       /** While a turn plays back on the 3D table: this seat's view before it, which the board may still show. */
       get playedFrom() { return playedFrom.current; },
       /** Frame timing: { frames, drawMs, maxMs, workMs } since the last reset(). */
@@ -1749,7 +1753,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         const { view, modeledCities, modeledImprovements, modeledLandmarks, modeledUnits, paintedUnits, paintedWoods, ruinsOnTheirWay } = input;
         standing.current = underlay ? { view, modeledCities, modeledImprovements, modeledLandmarks, modeledUnits, paintedUnits, paintedWoods, ruinsOnTheirWay } : null;
       } else if (underlay) Object.assign(input, standing.current);
-      const { pending, platesSlide, labelRects, bannerRects, bannerHits: hits, liftedHits: lifted, unitHits: badges, idle: idleSeen, spriteIdle: spriteIdleSeen, ring, ambient, ribbonIds } = draw(ctx, input);
+      const { pending, platesSlide, labelRects, bannerRects, bannerHits: hits, liftedHits: lifted, unitHits: badges, pinHits: seenPins, idle: idleSeen, spriteIdle: spriteIdleSeen, ring, ambient, ribbonIds } = draw(ctx, input);
       if (!pulseOnly) {
         if (!underlay) retired3d.current = false;
         const inspecting = underlay && cam.current.zoom > MAX_ZOOM;
@@ -1795,6 +1799,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       bannerHits.current = hits ?? [];
       liftedHits.current = lifted ?? [];
       unitHits.current = badges ?? [];
+      pinHits.current = seenPins ?? [];
       const c = cam.current;
       const camMoved = movedSince(c);
       platesWait = viewMoves;
@@ -1975,6 +1980,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   // above its own hex) wins first, then the hex underneath (except while picking a tile or a plane's target).
   // City title banners are full pass-through so overhanging banners never capture clicks, orders, or hover.
   const targetAtScreen = (sx: number, sy: number): Hex => {
+    // While pinning, a pin's own picture means its tile, wherever the tilted table stands it.
+    const pin = useGame.getState().pinMode && pinHits.current.findLast(({ rect: r }) => sx >= r.x && sx <= r.x + r.w && sy >= r.y && sy <= r.y + r.h);
+    if (pin) return pin.hex;
     if (pickerOpen()) return hexAtScreen(sx, sy);
     return badgeAt(sx, sy)?.hex ?? liftedHits.current.findLast(({ rect: r }) => sx >= r.x && sx <= r.x + r.w && sy >= r.y && sy <= r.y + r.h)?.hex
       ?? hexAtScreen(sx, sy);

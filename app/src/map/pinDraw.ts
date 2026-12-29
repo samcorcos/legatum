@@ -5,13 +5,17 @@ import { tintedIcon } from '../icons';
 import { ATLAS } from './style';
 
 export interface CityPin { hex: Hex; blocked: boolean }
+/** Where a pin is on the screen. On the tilted 3D table its head can stand over the tile behind, and a click on it still means its own. */
+export interface PinHit { hex: Hex; rect: { x: number; y: number; w: number; h: number } }
 
-export function drawCityPins(ctx: CanvasRenderingContext2D, pins: readonly CityPin[], occupied: (hex: Hex) => boolean, toScreen: (hex: Hex) => { x: number; y: number }, hexPx: number): void {
+export function drawCityPins(ctx: CanvasRenderingContext2D, pins: readonly CityPin[], occupied: (hex: Hex) => boolean, toScreen: (hex: Hex) => { x: number; y: number }, hexPx: number): PinHit[] {
+  const hits: PinHit[] = [];
   for (const { hex, blocked } of pins) {
-    // A unit there would hide it: a smaller pin stands at its foot, on the side no badge uses, still inside the tile, so a click on it lands there.
+    // A unit there would hide it: a smaller pin stands at its foot, on the side no badge uses.
     const at = toScreen(hex), aside = occupied(hex);
     const r = Math.max(5, Math.min(15, hexPx * (aside ? 0.25 : 0.34)));
     const x = at.x + (aside ? hexPx * 0.48 : 0), cy = at.y + (aside ? hexPx * 0.26 : -r * 0.85), tip = cy + r * 1.75;
+    hits.push({ hex, rect: { x: x - r, y: cy - r, w: r * 2, h: tip - cy + r } });
     ctx.save();
     ctx.beginPath();
     // The head's arc, open at the foot, closed by the two straight sides that meet at the point.
@@ -32,4 +36,5 @@ export function drawCityPins(ctx: CanvasRenderingContext2D, pins: readonly CityP
     if (icon) ctx.drawImage(icon, x - px / 2, cy - px / 2, px, px);
     ctx.restore();
   }
+  return hits;
 }

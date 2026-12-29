@@ -73,7 +73,7 @@ import { drawConstructionSites } from './constructionFx';
 import { constructionStage, sitesOf, type ConstructionSite } from './constructionSites';
 import { CONSTRUCTION_ANIMATION, buildPhases, repairedWallsHp } from './momentFx';
 import { drawPingGhost, drawPings, type PingMark } from './pingDraw';
-import { drawCityPins, type CityPin } from './pinDraw';
+import { drawCityPins, type CityPin, type PinHit } from './pinDraw';
 import { drawMarchDust, drawMomentFx, drawMomentGround, drawRevealed, revealAt, type MomentView } from './momentFxDraw';
 import { drawImproveHot, drawImproveTiles, drawKeptChip, drawPlaceTiles, drawPriceChips, drawQueuedBuys } from './pickerDraw';
 import { type ConfirmMark, drawConfirmMark } from './confirmMark';
@@ -623,7 +623,7 @@ function viewCacheOf(view: PlayerView): ViewRenderCache {
 // ---- main draw ----
 
 /** Draw a frame, returning visible label bounds and whether terrain needs another frame. */
-export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending: boolean; platesSlide: boolean; labelRects: Rect[]; bannerRects: Rect[]; bannerHits: { city: CityView; rect: Rect; cover: Rect; parts: Rect[]; far: boolean }[]; liftedHits: { hex: Hex; rect: Rect }[]; unitHits: { id: number; hex: Hex; rect: Rect }[]; idle: boolean; spriteIdle: boolean; ring: SelectionRing | null; ambient: Rect[]; ribbonIds: number[] } {
+export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending: boolean; platesSlide: boolean; labelRects: Rect[]; bannerRects: Rect[]; bannerHits: { city: CityView; rect: Rect; cover: Rect; parts: Rect[]; far: boolean }[]; liftedHits: { hex: Hex; rect: Rect }[]; unitHits: { id: number; hex: Hex; rect: Rect }[]; pinHits: PinHit[]; idle: boolean; spriteIdle: boolean; ring: SelectionRing | null; ambient: Rect[]; ribbonIds: number[] } {
   const t0 = performance.now();
   const { view, cam, width: w, height: h, dpr } = inp;
   const look: LookId = 'atlas';
@@ -1420,7 +1420,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     if (open > 0) drawVeteranName(ctx, layout, open);
   }
 
-  if (inp.cityPins?.length) drawCityPins(ctx, inp.cityPins, (h) => vc.byTile.has(`${h.q},${h.r}`), S2, hexPx);
+  const pinHits = drawCityPins(ctx, inp.cityPins ?? [], (h) => vc.byTile.has(`${h.q},${h.r}`), S2, hexPx);
 
   // Team pings sit above the tokens and under every city banner. Armed, the hovered tile shows a ghost ring.
   if (inp.pings?.length) drawPings(ctx, inp.pings, S2, hexPx, S.tone.vellum, !!inp.reducedMotion);
@@ -1778,7 +1778,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       const parts = b.far ? [b.cover] : [rect, { x: at.x - under / 2, y: rect.y + rect.h, w: under, h: b.cover.h - rect.h }];
       return { city: b.c, rect, cover: b.cover, parts, far: !!b.far };
     }),
-    liftedHits, unitHits,
+    liftedHits, unitHits, pinHits,
     idle: idleLive > 0, spriteIdle: spriteIdleVisible, ring, ambient, ribbonIds };
 }
 

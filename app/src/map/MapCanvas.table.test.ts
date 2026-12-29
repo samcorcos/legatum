@@ -13,6 +13,7 @@ import { centerOnWorld } from './camera';
 import { HEX_SIZE } from './grid';
 import { IDLE_FPS } from './idleLife';
 import { MapCanvas } from './MapCanvas';
+import { drawCityPins } from './pinDraw';
 import { createMapSurface, type MapSurface } from './mapSurface';
 import { playedBoard } from './playedBoard';
 import { draw } from './render';
@@ -751,6 +752,27 @@ it('a badge picks its own unit, whatever hex is behind it', () => {
   expect(useGame.getState().selection).toEqual({ kind: 'unit', id: other.id });
   click(p.x - 22, p.y);
   expect(useGame.getState().selection).toEqual({ kind: 'unit', id: own.id });
+});
+
+it("while pinning, a click on a pin's picture means the pin's tile, whatever hex is behind it", () => {
+  const pinned = { q: 11, r: 10 };
+  stand({ lean: 20, turn: 0 });
+  // The real marker: on open ground, then beside the unit on its tile.
+  for (const occupied of [false, true]) {
+    const p = hook().toScreen(pinned);
+    const hits = drawCityPins(new Proxy({}, { get: (_, k) => k === 'getTransform' ? () => ({ a: 1 }) : () => {}, set: () => true }) as never,
+      [{ hex: pinned, blocked: false }], () => occupied, () => p, HEX_SIZE * hook().camera.zoom);
+    vi.mocked(draw).mockReturnValue({ ...drawn, pinHits: hits } as never);
+    act(() => {
+      useGame.setState({ selection: null, pinMode: false });
+      hook().redraw();
+    });
+    frame();
+    const { x, y, w, h } = hits[0].rect, head = { x: x + w / 2, y: y + (occupied ? h - 2 : 2) };
+    expect(hook().hexAt(head.x, head.y)).not.toEqual(pinned);
+    act(() => useGame.setState({ pinMode: true }));
+    expect(hook().hexAt(head.x, head.y)).toEqual(pinned);
+  }
 });
 
 const armed = { kind: 'Spearman' as const, military: true };
