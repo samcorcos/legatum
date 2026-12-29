@@ -321,7 +321,7 @@ test('Strategic Industry shows all five Farms and the cost of ammonia in the cit
 
 test('Queue after Forge explains the Factory population gate before submission', async ({ page }) => {
   const panel = await openCity(page, c => Object.assign(c, {
-    population: 4, buildings: ['Workshop'], producing: null, prod: 0, productionQueue: [],
+    population: 4, buildings: ['Workshop'], producing: { kind: 'Unit', unit: 'Spearman' }, prod: 0, productionQueue: [],
   }), 2, f => { f.players[0].techs = TECHS.slice(0, TECHS.indexOf('Industrialization') + 1); });
   const button = panel.getByRole('button', { name: 'Queue Factory after Forge' });
   await expect(button).toHaveAttribute('aria-disabled', 'true');
