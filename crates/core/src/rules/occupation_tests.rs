@@ -768,3 +768,398 @@ fn capture_risk_depends_only_on_visible_shooters_and_a_live_lock() {
     v.units.retain(|u| u.id != shooter);
     assert!(!risk(&v));
 }
+
+// ---- A friend's city, freed (#4135): `freed_for`, `give_back`, `dismiss_guards` ----
+
+fn relate(s: &mut GameState, a: u8, b: u8, state: RelationState) {
+    let (a, b) = (s.team_of(PlayerId(a)), s.team_of(PlayerId(b)));
+    let r = (s.diplomacy.as_mut().unwrap().relations.iter_mut())
+        .find(|r| (r.a, r.b) == crate::diplomacy::pair(a, b))
+        .unwrap();
+    r.state = state;
+}
+
+/// Player 0 holds player 1's city (8 people once, 4 now; its first capital) at 0 health with a dying
+/// garrison, a Settler, a plane and a raze under way. Player 2, player 1's ally (or teammate),
+/// has a Pikeman beside it.
+struct Freeing {
+    s: GameState,
+    city: CityId,
+    friend: UnitId,
+}
+
+fn held(teams: &[u8]) -> Freeing {
+    let mut s = game(teams);
+    if s.team_of(PlayerId(1)) != s.team_of(PlayerId(2)) {
+        relate(&mut s, 1, 2, RelationState::Alliance);
+    }
+    let at = hex(5, 5);
+    let id = city(&mut s, 1, at, 8);
+    city(&mut s, 0, hex(1, 1), 2);
+    city(&mut s, 2, hex(1, 9), 2);
+    capture_city(&mut s, id, PlayerId(0), &mut vec![]);
+    let c = s.cities.get_mut(&id).unwrap();
+    c.hp = 0;
+    c.razing = true;
+    c.resistance = 0;
+    let guard = unit(&mut s, 0, UnitKind::Spearman, at);
+    s.units.get_mut(&guard).unwrap().hp = 1;
+    unit(&mut s, 0, UnitKind::Settler, at);
+    air::base_new(&mut s, id, UnitKind::Bomber);
+    let friend = unit(&mut s, 2, UnitKind::Pikeman, at.neighbor(2));
+    Freeing {
+        s,
+        city: id,
+        friend,
+    }
+}
+
+fn walk_in(f: &Freeing) -> std::collections::BTreeMap<PlayerId, Vec<Order>> {
+    orders(
+        2,
+        vec![Order::MoveUnit {
+            unit: f.friend,
+            to: f.s.cities[&f.city].pos,
+        }],
+    )
+}
+
+fn liberations(events: &[Event]) -> Vec<(PlayerId, PlayerId, Option<PlayerId>)> {
+    events
+        .iter()
+        .filter_map(|e| match e {
+            Event::CityLiberated { from, to, by, .. } => Some((*from, *to, *by)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn captures(events: &[Event]) -> usize {
+    events
+        .iter()
+        .filter(|e| matches!(e, Event::CityCaptured { .. } | Event::CityRazed { .. }))
+        .count()
+}
+
+#[test]
+fn a_friend_frees_the_city_whole_in_every_mode() {
+    for (limited, provinces) in [(false, false), (true, false), (false, true)] {
+        for teams in [&[0u8, 1, 2][..], &[0, 1, 1]] {
+            for faction in [Faction::Celts, Faction::Sparta, Faction::Mongols] {
+                let mut f = held(teams);
+                f.s.setup.rule_experiments.limited_wars = limited;
+                f.s.setup.rule_experiments.provinces = provinces;
+                f.s.players[2].faction = faction;
+                let hurt = unit(&mut f.s, 2, UnitKind::Pikeman, hex(5, 7));
+                f.s.units.get_mut(&hurt).unwrap().hp = 40;
+                let gold = f.s.player(PlayerId(2)).gold;
+                let at = f.s.cities[&f.city].pos;
+                let (next, events) = resolve_tactical_turn(&f.s, &walk_in(&f));
+                let c = &next.cities[&f.city];
+                assert_eq!(c.owner, PlayerId(1), "{events:#?}");
+                assert_eq!((c.occupied_from, c.resistance, c.razing), (None, 0, false));
+                assert_eq!(c.population, 4, "only the first capture costs people");
+                assert!(c.is_capital, "its first capital again");
+                assert_eq!(c.disposition, crate::provinces::CityDisposition::Annexed);
+                assert_eq!(next.map.get(at).unwrap().owner, Some(PlayerId(1)));
+                assert_eq!(
+                    liberations(&events),
+                    vec![(PlayerId(0), PlayerId(1), Some(PlayerId(2)))]
+                );
+                assert_eq!(captures(&events), 0);
+                // No reward: no sack Gold, no Spartan healing.
+                assert_eq!(next.player(PlayerId(2)).gold, gold);
+                assert!(next.units[&hurt].hp < 100);
+                assert!(
+                    !events
+                        .iter()
+                        .any(|e| matches!(e, Event::SpartaConquest { .. }))
+                );
+                // The freeing unit stands guard, unlocked; the Settler is its prize; the plane is lost.
+                assert_eq!(next.units[&f.friend].pos, at);
+                assert!(occupation::lock(&next, &next.units[&f.friend]).is_none());
+                assert!(
+                    next.units
+                        .values()
+                        .all(|u| u.pos != at || u.owner == PlayerId(2))
+                );
+                assert!(next.aircraft.is_empty());
+            }
+        }
+    }
+}
+
+#[test]
+fn a_full_turn_frees_it_once_and_tells_the_friend() {
+    let f = held(&[0, 1, 2]);
+    let (next, events) = resolve_turn(&f.s, &walk_in(&f));
+    assert_eq!(next.cities[&f.city].owner, PlayerId(1));
+    assert!(next.player(PlayerId(1)).alive, "its only city is back");
+    assert_eq!(liberations(&events).len(), 1);
+    assert_eq!(next.units[&f.friend].pos, f.s.cities[&f.city].pos);
+    assert!(next.history.chronicle.iter().any(|e| matches!(
+        e,
+        crate::history::Chronicle::Liberated {
+            by: PlayerId(1),
+            from: PlayerId(0),
+            freed_by: Some(PlayerId(2)),
+            ..
+        }
+    )));
+    let log = crate::event_visibility::visible_events(
+        &events,
+        &crate::player_view(&f.s, PlayerId(2)),
+        &crate::player_view(&next, PlayerId(2)),
+    );
+    assert_eq!(
+        log.iter()
+            .filter(|e| matches!(e.as_event(), Some(Event::CityLiberated { .. })))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn a_shot_followed_by_a_friends_entry_returns_the_city_once() {
+    let mut f = held(&[0, 1, 2]);
+    let at = f.s.cities[&f.city].pos;
+    let archer = unit(&mut f.s, 1, UnitKind::Archer, at.neighbor(5));
+    let mut os = walk_in(&f);
+    os.insert(
+        PlayerId(1),
+        vec![Order::RangedAttack {
+            unit: archer,
+            target: at,
+        }],
+    );
+    let (next, events) = resolve_tactical_turn(&f.s, &os);
+    assert_eq!(next.cities[&f.city].owner, PlayerId(1));
+    assert_eq!(liberations(&events).len(), 1, "{events:#?}");
+}
+
+#[test]
+fn only_a_friend_of_the_living_empire_still_at_war_frees_it() {
+    // (what changes, still freed)
+    type Change = fn(&mut GameState);
+    let cases: [(Change, bool); 5] = [
+        (|_| {}, true),
+        (|s| relate(s, 1, 2, RelationState::Peace), false),
+        (|s| relate(s, 1, 2, RelationState::War), false),
+        (|s| s.player_mut(PlayerId(1)).alive = false, false),
+        // Signed: the record is cleared at the end of that turn, and the city is the holder's.
+        (
+            |s| {
+                relate(s, 0, 1, RelationState::Peace);
+                occupation::clear_released(s);
+            },
+            false,
+        ),
+    ];
+    for (i, (change, freed)) in cases.into_iter().enumerate() {
+        let mut f = held(&[0, 1, 2]);
+        change(&mut f.s);
+        let v = crate::player_view(&f.s, PlayerId(2));
+        let c = v.cities.iter().find(|c| c.id == f.city).unwrap();
+        assert_eq!(c.freed_for, freed.then_some(PlayerId(1)), "case {i}");
+        assert_eq!(c.occupation_lock.is_none(), freed, "case {i}");
+        let mut events = vec![];
+        capture_city(&mut f.s, f.city, PlayerId(2), &mut events);
+        let owner = if freed { PlayerId(1) } else { PlayerId(2) };
+        assert_eq!(f.s.cities[&f.city].owner, owner, "case {i}");
+        assert_eq!(captures(&events), usize::from(!freed), "case {i}");
+        // The owner taking back its own city is an ordinary capture still.
+        let own = held(&[0, 1, 2]).s;
+        let c = &own.cities[&f.city];
+        assert_eq!(occupation::freed_for(&own, c, PlayerId(1)), None);
+    }
+}
+
+#[test]
+fn peace_signed_the_same_turn_comes_after_the_city_is_freed() {
+    let mut f = held(&[0, 1, 2]);
+    let (a, b) = (f.s.team_of(PlayerId(0)), f.s.team_of(PlayerId(1)));
+    let propose = Order::ProposeTreaty {
+        to: a,
+        kind: crate::diplomacy::TreatyKind::Peace,
+        gold: 0,
+        gold_per_turn: 0,
+        food_per_turn: 0,
+        resources: vec![],
+    };
+    assert_eq!(
+        validate_orders(&f.s, PlayerId(1), std::slice::from_ref(&propose)),
+        vec![]
+    );
+    (f.s, _) = resolve_turn(&f.s, &orders(1, vec![propose]));
+    let id = f.s.diplomacy.as_ref().unwrap().proposals[0].id;
+    let mut os = walk_in(&f);
+    os.insert(
+        PlayerId(0),
+        vec![Order::RespondToProposal {
+            proposal: id,
+            accept: true,
+            explanation: None,
+        }],
+    );
+    // The first turn healed nothing that matters: the garrison is still dying at 0 city health.
+    f.s.cities.get_mut(&f.city).unwrap().hp = 0;
+    let (next, events) = resolve_turn(&f.s, &os);
+    assert!(!next.diplomacy.as_ref().unwrap().at_war(a, b));
+    assert_eq!(next.cities[&f.city].owner, PlayerId(1), "{events:#?}");
+    // Nobody fights the city's owner any more, so the guard has left.
+    assert_ne!(next.units[&f.friend].pos, next.cities[&f.city].pos);
+}
+
+#[test]
+fn a_foreign_capital_comes_back_as_an_ordinary_city() {
+    let mut f = held(&[0, 1, 2, 3]);
+    // Player 3 founded it; player 1 had taken it before player 0 did.
+    f.s.cities.get_mut(&f.city).unwrap().founder = PlayerId(3);
+    let (next, _) = resolve_tactical_turn(&f.s, &walk_in(&f));
+    let c = &next.cities[&f.city];
+    assert_eq!((c.owner, c.is_capital), (PlayerId(1), false));
+}
+
+#[test]
+fn lost_and_freed_again_pays_nobody_twice() {
+    let mut f = held(&[0, 1, 2]);
+    f.s.players[0].faction = Faction::Athens;
+    f.s.players[1].faction = Faction::Switzerland;
+    f.s.player_mut(PlayerId(1)).gold = 500;
+    f.s.player_mut(PlayerId(0))
+        .techs
+        .insert(crate::TechId::Masonry);
+    for _ in 0..2 {
+        let v = crate::player_view(&f.s, PlayerId(2));
+        let c = v.cities.iter().find(|c| c.id == f.city).unwrap();
+        assert!(!c.greece_captive_tech && c.capture_bounty.is_none());
+        let before = f.s.player(PlayerId(2)).clone();
+        let people = f.s.cities[&f.city].population;
+        let mut events = vec![];
+        capture_city(&mut f.s, f.city, PlayerId(2), &mut events);
+        assert_eq!((liberations(&events).len(), captures(&events)), (1, 0));
+        assert_eq!(f.s.cities[&f.city].population, people);
+        assert_eq!(f.s.player(PlayerId(2)), &before, "no technology, no Gold");
+        capture_city(&mut f.s, f.city, PlayerId(0), &mut vec![]);
+    }
+}
+
+#[test]
+fn the_guard_defends_the_city_and_leaves_when_told() {
+    let f = held(&[0, 1, 2]);
+    let at = f.s.cities[&f.city].pos;
+    let (mut s, _) = resolve_tactical_turn(&f.s, &walk_in(&f));
+    let foe = unit(&mut s, 0, UnitKind::Spearman, at.neighbor(5));
+    let strike = orders(0, vec![Order::MoveUnit { unit: foe, to: at }]);
+    let (hit, events) = resolve_tactical_turn(&s, &strike);
+    assert!(events.iter().any(|e| matches!(e, Event::Battle { .. })));
+    assert_eq!(hit.cities[&f.city].owner, PlayerId(1), "{events:#?}");
+    // If it dies, the enemy walks in.
+    s.units.get_mut(&f.friend).unwrap().hp = 1;
+    let (lost, _) = resolve_tactical_turn(&s, &strike);
+    assert_eq!(lost.cities[&f.city].owner, PlayerId(0));
+    // It may hold, or leave like any unit in an allied city.
+    let hold = Order::SleepUnit {
+        unit: f.friend,
+        until_healed: false,
+    };
+    assert_eq!(validate_orders(&s, PlayerId(2), &[hold]), vec![]);
+    let away = Order::MoveUnit {
+        unit: f.friend,
+        to: at.neighbor(1),
+    };
+    assert!(validate_orders(&s, PlayerId(2), std::slice::from_ref(&away)).is_empty());
+    let (out, _) = resolve_tactical_turn(&s, &orders(2, vec![away]));
+    assert_eq!(out.units[&f.friend].pos, at.neighbor(1));
+}
+
+#[test]
+fn a_guard_at_peace_with_an_enemy_of_the_city_steps_outside() {
+    // Its own Peace with the invader; a second enemy it never fought; the Alliance gone.
+    let changes: [&[(u8, u8, RelationState)]; 4] = [
+        &[(0, 2, RelationState::Peace)],
+        &[(2, 3, RelationState::Peace)],
+        &[(1, 2, RelationState::War)],
+        &[(0, 1, RelationState::Peace), (1, 3, RelationState::Peace)],
+    ];
+    for (i, change) in changes.into_iter().enumerate() {
+        let f = held(&[0, 1, 2, 3]);
+        let at = f.s.cities[&f.city].pos;
+        let (mut s, _) = resolve_tactical_turn(&f.s, &walk_in(&f));
+        occupation::dismiss_guards(&mut s, &mut vec![]);
+        assert_eq!(
+            s.units[&f.friend].pos, at,
+            "it stays while it fights them all"
+        );
+        for (a, b, r) in change {
+            relate(&mut s, *a, *b, *r);
+        }
+        occupation::dismiss_guards(&mut s, &mut vec![]);
+        assert_eq!(s.units[&f.friend].pos.distance(at), 1, "case {i}");
+        if i < 2 {
+            let foe = PlayerId(if i == 0 { 0 } else { 3 });
+            let taker = unit(&mut s, foe.0, UnitKind::Horseman, hex(8, 5));
+            let march = orders(
+                foe.0,
+                vec![Order::MoveUnit {
+                    unit: taker,
+                    to: at,
+                }],
+            );
+            let (mut now, _) = resolve_tactical_turn(&s, &march);
+            for _ in 0..3 {
+                now = resolve_tactical_turn(&now, &no_orders()).0;
+            }
+            assert_eq!(now.cities[&f.city].owner, foe, "case {i}: it can be taken");
+        }
+    }
+}
+
+#[test]
+fn the_owner_relieves_the_guard() {
+    let f = held(&[0, 1, 2]);
+    let at = f.s.cities[&f.city].pos;
+    let (mut s, _) = resolve_tactical_turn(&f.s, &walk_in(&f));
+    let relief = unit(&mut s, 1, UnitKind::Spearman, at.neighbor(5));
+    let march = Order::MoveUnit {
+        unit: relief,
+        to: at,
+    };
+    assert!(validate_orders(&s, PlayerId(1), std::slice::from_ref(&march)).is_empty());
+    let (next, events) = resolve_turn(&s, &orders(1, vec![march]));
+    assert_eq!(next.units[&relief].pos, at, "{events:#?}");
+    assert_eq!(
+        next.units[&f.friend].pos,
+        at.neighbor(5),
+        "they change places"
+    );
+}
+
+#[test]
+fn the_forecast_says_whom_the_city_goes_back_to() {
+    use crate::forecast::{AttackMode, forecast_attack_mode, sacks_city};
+    for celts in [false, true] {
+        let mut f = held(&[0, 1, 2]);
+        if celts {
+            f.s.players[2].faction = Faction::Celts;
+        }
+        let at = f.s.cities[&f.city].pos;
+        let v = crate::player_view(&f.s, PlayerId(2));
+        let told = forecast_attack_mode(&v, f.friend, at, AttackMode::Melee).unwrap();
+        assert_eq!(told.liberated_to, Some(PlayerId(1)));
+        assert!(told.sack_gold.is_none() && !told.garrison_at_risk);
+        let c = v.cities.iter().find(|c| c.id == f.city).unwrap();
+        assert!(!sacks_city(&v, c));
+        let (next, _) = resolve_tactical_turn(&f.s, &walk_in(&f));
+        assert_eq!(Some(next.cities[&f.city].owner), told.liberated_to);
+        // Limited wars: any empire at Peace frees it, unless War on the owner is queued.
+        f.s.setup.rule_experiments.limited_wars = true;
+        relate(&mut f.s, 1, 2, RelationState::Peace);
+        let mut at_war = crate::player_view(&f.s, PlayerId(2));
+        let told = forecast_attack_mode(&at_war, f.friend, at, AttackMode::Melee).unwrap();
+        assert_eq!(told.liberated_to, Some(PlayerId(1)));
+        crate::forecast::project_wars_on_view(&mut at_war, &[f.s.team_of(PlayerId(1))]);
+        let told = forecast_attack_mode(&at_war, f.friend, at, AttackMode::Melee).unwrap();
+        assert_eq!(told.liberated_to, None);
+    }
+}

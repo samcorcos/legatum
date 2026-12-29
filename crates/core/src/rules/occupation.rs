@@ -16,7 +16,7 @@
 //! growth are untouched (unlike capture resistance, which zeroes every yield).
 
 use crate::state::{City, GameState, Unit};
-use crate::types::{PlayerId, StandingOrder, UnitId};
+use crate::types::{CityId, PlayerId, StandingOrder, UnitId};
 
 /// The city that holds `unit` and the civ it was taken from, while the lock applies.
 pub fn lock<'a>(state: &'a GameState, unit: &Unit) -> Option<(&'a City, PlayerId)> {
@@ -108,32 +108,45 @@ pub(super) fn give_back(
 
 /// End of turn, after diplomacy: a friend's unit guards the city it freed only while its owner is
 /// at War with everyone the city's owner is at War with. Otherwise it steps outside, so no enemy
-/// of the city ever finds its gates held by a unit it may not attack.
+/// of the city ever finds its gates held by a unit it may not attack. A unit of the city's team
+/// that waits beside it with orders to go in relieves the guard: they change places.
 pub fn dismiss_guards(state: &mut GameState, events: &mut Vec<crate::Event>) {
-    let leaving: Vec<UnitId> = state
+    let guards: Vec<(UnitId, bool, Option<UnitId>)> = state
         .units
         .values()
         .filter(|u| !u.owner.is_barbarian())
-        .filter(|u| {
-            let Some(c) = state
-                .map
-                .get(u.pos)
-                .and_then(|t| state.cities.get(&t.city?))
-                .filter(|c| c.pos == u.pos && !state.same_team(c.owner, u.owner))
-            else {
-                return false;
-            };
+        .filter_map(|u| {
+            let c = state.cities.get(&state.map.get(u.pos)?.city?)?;
+            if c.pos != u.pos || state.same_team(c.owner, u.owner) {
+                return None;
+            }
             let mut enemies = state
                 .players
                 .iter()
                 .filter(|p| p.alive && state.at_war(p.id, c.owner))
                 .peekable();
-            enemies.peek().is_none() || enemies.any(|p| !state.at_war(p.id, u.owner))
+            let leaves = enemies.peek().is_none() || enemies.any(|p| !state.at_war(p.id, u.owner));
+            let relief = state
+                .units
+                .values()
+                .find(|r| {
+                    r.goto == Some(c.pos)
+                        && r.pos.distance(c.pos) == 1
+                        && super::is_military(r.kind) == super::is_military(u.kind)
+                        && state.same_team(r.owner, c.owner)
+                })
+                .map(|r| r.id);
+            Some((u.id, leaves, relief))
         })
-        .map(|u| u.id)
         .collect();
-    for id in leaving {
-        crate::buy_city::step_outside(state, id, events);
+    for (guard, leaves, relief) in guards {
+        if let Some(relief) = relief {
+            let (gates, outside) = (state.units[&guard].pos, state.units[&relief].pos);
+            crate::buy_city::put(state, guard, outside, events);
+            crate::buy_city::put(state, relief, gates, events);
+        } else if leaves {
+            crate::buy_city::step_outside(state, guard, events);
+        }
     }
 }
 

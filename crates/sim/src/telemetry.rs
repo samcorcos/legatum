@@ -846,7 +846,9 @@ impl Collector {
                 self.capture_checks.push((turn + 10, *city, *to));
                 self.changed_hands(*city, *from, *to);
             }
-            Event::CityLiberated { city, from, to, at, .. } => {
+            Event::CityLiberated {
+                city, from, to, at, ..
+            } => {
                 self.sieges.remove(at);
                 self.changed_hands(*city, *from, *to);
             }

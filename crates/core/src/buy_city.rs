@@ -610,7 +610,7 @@ pub fn transfer_city(state: &mut GameState, city: CityId, to: PlayerId, events: 
 }
 
 /// Set `id` down on `dest`, with no orders.
-fn put(state: &mut GameState, id: UnitId, dest: Hex, events: &mut Vec<Event>) {
+pub(crate) fn put(state: &mut GameState, id: UnitId, dest: Hex, events: &mut Vec<Event>) {
     let u = state.units.get_mut(&id).expect("unit");
     let (owner, from) = (u.owner, u.pos);
     u.pos = dest;
@@ -646,7 +646,12 @@ pub(crate) fn step_outside(state: &mut GameState, id: UnitId, events: &mut Vec<E
 }
 
 /// [`transfer_city`], leaving the units in the city where they are.
-pub(crate) fn hand_over(state: &mut GameState, city: CityId, to: PlayerId, events: &mut Vec<Event>) {
+pub(crate) fn hand_over(
+    state: &mut GameState,
+    city: CityId,
+    to: PlayerId,
+    events: &mut Vec<Event>,
+) {
     let Some(c) = state.cities.get(&city) else {
         return;
     };

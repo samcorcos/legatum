@@ -42,10 +42,10 @@ describe('a Celtic capture', () => {
     expect(celticCapture(view('Sparta'), city())).toBeNull();
     expect(celticCapture(view('Celts'), city({ owner: 1 }))).toBeNull();
     expect(celticCapture(view('Celts'), city({ founder: 1 }))).toBeNull();
-    // Limited wars: one freed for an owner you are not at War with goes home whole.
+    // A friend's city goes home whole, unless you declared War on that friend this turn.
     expect(celticCapture(view('Celts'), city({ occupied_from: 1 }))).toBeNull();
-    expect(celticCapture(view('Celts', 'Peace'), city({ occupied_from: 2 }))).toBeNull();
-    expect(celticCapture(view('Celts'), city({ occupied_from: 2 }))).toMatchObject({ burns: true });
+    expect(celticCapture(view('Celts', 'Peace'), city({ freed_for: 2 }))).toBeNull();
+    expect(celticCapture(view('Celts'), city({ freed_for: 2 }))).toMatchObject({ burns: true });
   });
 });
 

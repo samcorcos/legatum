@@ -1012,11 +1012,19 @@ pub fn fight_card(
         .or_else(|| risk.clone())
         .or_else(|| (others > 0).then(|| "These numbers are for this attack alone.".into()));
 
+    // A friend's city goes back to them, so nothing a capture brings applies.
+    let freed_for = city
+        .filter(|_| captures && !destroyed)
+        .and_then(|c| legatum_core::forecast::freed_for(view, c))
+        .map(|home| with_the(&empire_if_met(view, home)));
     let homecoming = !destroyed
-        && !ranged
-        && charges
+        && captures
+        && freed_for.is_none()
         && city.is_some_and(|c| c.owner != unit.owner && c.founder == Some(unit.owner));
-    let home_line = city.filter(|_| homecoming).map(|c| {
+    let home_line = city.filter(|_| homecoming || freed_for.is_some()).map(|c| {
+        if let Some(home) = &freed_for {
+            return format!("If you take it, {} returns to {home}.", c.name);
+        }
         format!(
             "If you take it, {} keeps its full population (you founded it).",
             c.name
@@ -1037,6 +1045,9 @@ pub fn fight_card(
         } else {
             "The city burns.".into()
         }),
+        _ if freed_for.is_some() && taken_now => freed_for
+            .as_ref()
+            .map(|home| format!("It returns to {home}.")),
         _ if homecoming && taken_now => {
             Some("It keeps its full population (you founded it).".into())
         }
@@ -1246,7 +1257,7 @@ pub fn fight_card(
         })
     };
     if let Some(c) = city.filter(|_| !destroyed) {
-        if !ranged && capture_scores(view, c) {
+        if !ranged && freed_for.is_none() && capture_scores(view, c) {
             let text = if view.rule_experiments.limited_wars {
                 format!("+1 VP if you keep {} at Peace", c.name)
             } else {
@@ -1260,6 +1271,7 @@ pub fn fight_card(
         if captures
             && c.owner != unit.owner
             && !sacked
+            && freed_for.is_none()
             && let Some(text) = upkeep_line(view)
         {
             note("upkeep", text, Tone::Bad, "yield-gold");

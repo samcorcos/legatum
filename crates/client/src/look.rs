@@ -1466,6 +1466,10 @@ fn pressing_line(
     if let Some(p) = owner.filter(|p| p.team == view.team) {
         return say(line(Tone::Plain, format!("Managed by {}", p.name)));
     }
+    if let Some(home) = legatum_core::forecast::freed_for(view, city) {
+        let home = with_the(&empire(view, home));
+        return say(line(Tone::Good, format!("Taking it returns it to {home}")));
+    }
     if city.greece_captive_tech {
         return say(line(Tone::Good, "Take it: +1 free technology"));
     }

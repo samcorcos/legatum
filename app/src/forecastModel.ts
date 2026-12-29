@@ -3,7 +3,9 @@
 // (map/targetTags.ts, mobile/trays/ForecastStrip.tsx), so they never disagree. Combat has no roll (rules 103): each
 // chance is 0 or 100.
 import { ownerName as ownerNameOf } from './barbarians';
-import { factionIfMet, unmetPlayer } from './empires';
+import { empireIfMet, factionIfMet, unmetPlayer } from './empires';
+import { freedFor } from './foreignCity';
+import { withThe } from './resources';
 import type { BattleForecast, CityAssaultForecast, CombinedUnitForecast, Hex, Order, PlayerView, UnitView } from './types';
 import { attacksInMelee, itemName } from './data';
 import { assaultAlongside } from './map/battlePreview';
@@ -373,6 +375,9 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const exposed = (assault ?? f).garrison_at_risk;
   const lockWarning = exposed ? 'Visible ranged units can kill your new garrison next turn. Send relief or lose the city.'
     : !rebelWarning && !sacked && city && assault?.can_capture && assault.capture_chance > 0 ? occupationLockWarning(view, unit, city) : null;
+  // A friend's city goes back to them, so nothing a capture brings applies (core `forecast::freed_for`).
+  const freed = city && !destroyed && !ranged && attacksInMelee(unit.kind) ? freedFor(view, city) : null;
+  const freedTo = freed === null ? null : withThe(empireIfMet(view, freed));
   const elsewhereName = elsewhere ? itemName({ kind: 'Unit', unit: elsewhere.kind }, view.players.find((p) => p.id === elsewhere.owner)?.faction) : null;
   const combinedReplyingCount = combinedMe
     ? combined!.attacks.filter((a) => a.attack_kind === 'Melee' && a.damage_to_attacker > 0).length
@@ -426,7 +431,9 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     sacked, sackGold, takenNow,
     // A city you founded comes home with its full population when you retake it (#2105).
     home: !destroyed && !!city && homecoming(city, unit, ranged),
-    homeLine: !destroyed && city ? homecomingLine(city, unit, ranged) : null,
+    /** Whom this attack frees the city for, by name; null for an ordinary capture. */
+    freedTo,
+    homeLine: destroyed || !city ? null : freedTo ? `If you take it, ${city.name} returns to ${freedTo}.` : homecomingLine(city, unit, ranged),
     fortify: fortified > 0 && unfortified !== null && defUnit
       ? { bonus: fortified, win: unfortified, shoots: defUnit.ranged > 0 }
       : null,
@@ -458,8 +465,9 @@ export function assaultText(m: ReturnType<typeof forecastModel>, view: PlayerVie
   // The defender's column has its health already, unless it shows a strike an Air Defence stops while other attacks land.
   const summary = assaultSummary(m.assault, m.city.name, garrisonName, home, m.sacked, m.defAfter === m.assault.city_hp_after);
   if (m.assault.liberated_to != null) {
-    summary.capture = liberationLine(view, m.city.name, m.assault.liberated_to);
-    summary.captureTone = m.assault.liberated_to === view.me ? 'good' : 'plain';
+    const freed = capturedNow(m);
+    summary.capture = liberationLine(view, m.city.name, m.assault.liberated_to, freed);
+    summary.captureTone = freed || m.assault.liberated_to === view.me ? 'good' : 'plain';
   }
   // A fallen city's garrison is that column itself, so it gets no second row (#2682).
   const own = !!g && m.defUnit?.id === g.unit && m.defAfter === g.hp_after;
@@ -614,9 +622,8 @@ export function forecastStrip(f: BattleForecast, m: ReturnType<typeof forecastMo
   // A Celtic capture sacks the city (rules 160: the core sends no sack for an original capital, which cannot burn).
   const sack = m.city && m.takenNow && m.sackGold != null ? (m.sackGold > 0 ? `The city burns: +${m.sackGold} Gold.` : 'The city burns.') : null;
   // A city you founded comes home whole (#2105): said with the capture, or as "If you take it" when it holds, as on the desktop card.
-  const home = m.city && m.home
-    ? m.win >= 100 && /capture/.test(m.winLabel) ? 'It keeps its full population (you founded it).' : m.homeLine
-    : null;
+  const taken = m.win >= 100 && /capture/.test(m.winLabel);
+  const home = taken && m.freedTo ? `It returns to ${m.freedTo}.` : taken && m.home ? 'It keeps its full population (you founded it).' : m.homeLine;
   // Why a strike on a defended city fails or gets through. A stopped one the aircraft survives has it as its title.
   const airDefence = airDefenceSpentText(f) ?? (m.intercepted && (lost || f.air_defence_teammate) ? m.headline.detail : null);
   const cityHeld = !!m.city && !(m.defUnit && m.defUnit.military);

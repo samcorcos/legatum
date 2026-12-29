@@ -1560,8 +1560,10 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         tone: toneFor(e.owner, false),
       });
     case 'CityLiberated':
-      return line(mine(e.from) ? 'losses' : 'combat', `${ctx.cityName(e.city)} returned to ${whom(ctx, e.to)} after the occupying garrison fell`, {
-        at: e.at, players: [e.from, e.to], weight: 2,
+      return line(mine(e.from) ? 'losses' : 'combat', e.by !== undefined
+        ? `${who(ctx, e.by)} freed ${ctx.cityName(e.city)} and returned it to ${whom(ctx, e.to)}`
+        : `${ctx.cityName(e.city)} returned to ${whom(ctx, e.to)} after the occupying garrison fell`, {
+        at: e.at, players: [e.from, e.to, ...(e.by !== undefined ? [e.by] : [])], weight: 2,
         tone: mine(e.to) ? 'good' : mine(e.from) ? 'bad' : 'neutral',
       });
     case 'CityCaptured': {

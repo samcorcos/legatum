@@ -49,7 +49,7 @@ export function feedbackForTurn(events: readonly Event[], viewer: PlayerView, pr
       case 'CityFounded': if (e.owner === viewer.me) calls.add('cityFounded'); break;
       case 'CityLiberated':
       case 'CityCaptured':
-        if (e.to === viewer.me) calls.add('cityCaptured');
+        if (e.to === viewer.me || (e.type === 'CityLiberated' && e.by === viewer.me)) calls.add('cityCaptured');
         if (e.from === viewer.me) calls.add('cityLost');
         break;
       case 'TechResearched': case 'EraEntered': if (e.player === viewer.me) calls.add('techComplete'); break;

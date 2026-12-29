@@ -195,8 +195,8 @@ export function cityShotTarget(view: PlayerView, city: CityView): UnitView | nul
 
 /** A capture by this empire burns the city (core `battle.rs::capture_city`): the Celts sack every city they take, except one
  * they founded (it comes home) and an original capital (it cannot burn). The words then say "sack", never "capture". */
-export function celticSack(view: PlayerView, city: Pick<CityView, 'founder' | 'original_capital' | 'occupied_from'>, captor: PlayerId): boolean {
-  return !returnsHome(view, city, captor) && view.players.find((p) => p.id === captor)?.faction === 'Celts' && !view.rule_experiments?.faction_rules_off?.includes('celts_no_keep') && city.founder !== captor && !city.original_capital;
+export function celticSack(view: PlayerView, city: Pick<CityView, 'founder' | 'original_capital' | 'occupied_from' | 'freed_for'>, captor: PlayerId): boolean {
+  return !returnsHome(view, city) && view.players.find((p) => p.id === captor)?.faction === 'Celts' && !view.rule_experiments?.faction_rules_off?.includes('celts_no_keep') && city.founder !== captor && !city.original_capital;
 }
 
 /**
@@ -220,8 +220,10 @@ export function garrisonHeadline(f: BattleForecast, view: PlayerView, cityName: 
   return `${cityName} has fallen: you fight its ${name} garrison (${g.hp} health), and destroying it ${sacks ? 'sacks' : 'captures'} the city.`;
 }
 
-export function liberationLine(view: PlayerView, city: string, to: PlayerId): string {
+/** Whom the city goes back to. `freed`: your unit takes it for them; otherwise its garrison falls to a shot. */
+export function liberationLine(view: PlayerView, city: string, to: PlayerId, freed = false): string {
   const who = to === view.me ? 'you' : withThe(empireIfMet(view, to));
+  if (freed) return `You free ${city}. It returns to ${who}.`;
   return `${city} returns to ${who} unless a replacement arrives.`;
 }
 
@@ -548,15 +550,15 @@ export function reinforcementNote(view: PlayerView, unit: Pick<UnitView, 'owner'
  * A city you founded comes home with all its population when you retake it (core `battle.rs::capture_city`): say so,
  * or the player assumes the usual halving (#2105). False for any other city or attack.
  */
-export function homecoming(city: { owner: number; founder?: number | null }, unit: Pick<UnitView, 'kind' | 'owner'>, shot = false): boolean {
-  return !shot && attacksInMelee(unit.kind) && city.owner !== unit.owner && city.founder === unit.owner;
+export function homecoming(city: { owner: number; founder?: number | null; freed_for?: number | null }, unit: Pick<UnitView, 'kind' | 'owner'>, shot = false): boolean {
+  return !shot && attacksInMelee(unit.kind) && city.owner !== unit.owner && city.founder === unit.owner && city.freed_for == null;
 }
 
 /**
  * The homecoming as its own line, for when this attack does not take the city this turn. A capture this turn says it
  * inside the capture line instead (`assaultSummary`'s `homecoming`). Null for any other city or attack.
  */
-export function homecomingLine(city: { name: string; owner: number; founder?: number | null }, unit: Pick<UnitView, 'kind' | 'owner'>, shot = false, capturedNow = false): string | null {
+export function homecomingLine(city: { name: string; owner: number; founder?: number | null; freed_for?: number | null }, unit: Pick<UnitView, 'kind' | 'owner'>, shot = false, capturedNow = false): string | null {
   if (capturedNow || !homecoming(city, unit, shot)) return null;
   return `If you take it, ${city.name} keeps its full population (you founded it).`;
 }
