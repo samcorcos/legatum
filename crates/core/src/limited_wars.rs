@@ -838,6 +838,7 @@ pub fn settle(before: &GameState, state: &mut GameState, events: &mut Vec<Event>
             });
         }
         crate::rules::units::check_elimination(state, events);
+        crate::diplomacy::bury_teams(state, next_turn, events);
         crate::resources::update_supply(state, events);
     }
     if let Some(mut d) = state.diplomacy.take() {

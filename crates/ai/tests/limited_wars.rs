@@ -13,6 +13,8 @@ use legatum_core::*;
 const A: PlayerId = PlayerId(0);
 const B: PlayerId = PlayerId(1);
 const C: PlayerId = PlayerId(2);
+const D: PlayerId = PlayerId(3);
+const LEVELS: [AiDifficulty; 3] = [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard];
 
 /// A (strong) is at War with B, whose capital and three cities stand beside it; C is B's other neighbor.
 struct World {
@@ -32,22 +34,28 @@ fn world(limited: bool) -> World {
 
 /// `allied`: C is on B's team.
 fn world_with(limited: bool, allied: bool) -> World {
+    seats(limited, if allied { &[1] } else { &[2] })
+}
+
+/// `teams`: the seat whose team C, then D (a city beside C's), plays on.
+fn seats(limited: bool, teams: &[usize]) -> World {
     let mut setup = GameSetup::all_ai(11);
     setup.width = 36;
     setup.height = 24;
     setup.barbarians = false;
     setup.rule_experiments.limited_wars = limited;
     setup.rule_experiments.start_met = true;
-    setup.players.truncate(3);
-    for (p, f) in setup
-        .players
-        .iter_mut()
-        .zip([Faction::Rome, Faction::Germany, Faction::Athens])
-    {
+    setup.players.truncate(2 + teams.len());
+    for (p, f) in setup.players.iter_mut().zip([
+        Faction::Rome,
+        Faction::Germany,
+        Faction::Athens,
+        Faction::Sparta,
+    ]) {
         p.faction = f;
     }
-    if allied {
-        setup.players[2].team = setup.players[1].team;
+    for (i, seat) in teams.iter().enumerate() {
+        setup.players[2 + i].team = setup.players[*seat].team;
     }
     let mut s = blank_game(&setup, Map::new(36, 24, Terrain::Grassland));
     s.turn = 40;
@@ -57,6 +65,9 @@ fn world_with(limited: bool, allied: bool) -> World {
         .map(|(x, y)| city(&mut s, B, x, y))
         .to_vec();
     city(&mut s, C, 27, 11);
+    if teams.len() > 1 {
+        city(&mut s, D, 31, 16);
+    }
     for p in &mut s.players {
         for i in 0..s.map.tiles.len() {
             p.explored.set(i);
@@ -478,5 +489,108 @@ fn an_ai_does_not_sign_away_a_teammates_last_city() {
             assert!(s.player(B).alive, "{level:?}, allied {allied}");
             assert_eq!(s.cities[&b[3]].owner, B, "{level:?}, allied {allied}");
         }
+    }
+}
+
+/// `a` and `b` at War since `since`, with no losses.
+fn at_war(s: &mut GameState, a: PlayerId, b: PlayerId, since: u32) {
+    let teams = pair(s.team_of(a), s.team_of(b));
+    let d = s.diplomacy.as_mut().unwrap();
+    let mut relations = d.relations.iter_mut();
+    let relation = relations.find(|r| (r.a, r.b) == teams).unwrap();
+    relation.state = RelationState::War;
+    d.limited.tolls.push(WarToll {
+        a: teams.0,
+        b: teams.1,
+        since,
+        units_lost: [0; 2],
+        cities_destroyed: [0; 2],
+        countdown: None,
+    });
+    d.limited.tolls.sort_by_key(|t| (t.a, t.b));
+}
+
+fn keep(s: &GameState, to: PlayerId, cities: &[CityId]) -> Vec<Order> {
+    vec![Order::ProposeSettlement {
+        to: s.team_of(to),
+        cities: cities.to_vec(),
+    }]
+}
+
+fn sign(s: &GameState) -> Vec<Order> {
+    vec![Order::RespondToProposal {
+        proposal: s.diplomacy.as_ref().unwrap().proposals[0].id,
+        accept: true,
+        explanation: None,
+    }]
+}
+
+#[test]
+fn an_ai_never_signs_the_last_capital_to_any_rival() {
+    // Berlin is the last capital but one, whoever took the third.
+    for (winner, loser) in [(A, C), (C, A)] {
+        let World { mut s, b } = world(true);
+        city(&mut s, C, 31, 16);
+        at_war(&mut s, A, C, 30);
+        let mut cities = s.cities.values();
+        let capital = cities
+            .find(|c| c.original_capital && c.founder == loser)
+            .unwrap();
+        let (capital, pos) = (capital.id, capital.pos);
+        take(&mut s, capital, winner);
+        s = resolve_turn(&s, &[(winner, keep(&s, loser, &[capital]))].into()).0;
+        s = resolve_turn(&s, &[(loser, sign(&s))].into()).0;
+        assert_eq!(s.cities[&capital].occupied_from, None);
+        // B has never seen it: that it no longer stands is public.
+        let mut explored = legatum_core::bitset::BitSet::new(s.map.tiles.len());
+        for i in (0..s.map.tiles.len()).filter(|i| s.map.hex_at(*i).distance(pos) > 2) {
+            explored.set(i);
+        }
+        s.player_mut(B).explored = explored;
+        take(&mut s, b[0], A);
+        let quote = signs(&s, B, A, &b[..1]);
+        s = resolve_turn(&s, &[(A, keep(&s, B, &b[..1]))].into()).0;
+        assert_eq!(quote, Some(false), "{winner:?}");
+        for level in LEVELS {
+            let orders = brain(&s, B, level).orders(&player_view(&s, B));
+            let (s, _) = resolve_turn(&s, &[(B, orders)].into());
+            assert_eq!(s.winner, None, "{level:?}, {winner:?}");
+            assert_eq!(s.cities[&b[0]].occupied_from, Some(B), "{level:?}");
+        }
+    }
+}
+
+#[test]
+fn two_settlements_signed_together_never_end_an_empire() {
+    for level in LEVELS {
+        // Both offers wait for one answer; then with both Wars at their deadline.
+        let World { mut s, b } = seats(true, &[2, 1]);
+        at_war(&mut s, B, C, 30);
+        s.diplomacy.as_mut().unwrap().limited.tolls[0].units_lost = [0; 2];
+        for (i, c) in b.iter().enumerate() {
+            take(&mut s, *c, [A, C][i / 2]);
+        }
+        s = resolve_turn(&s, &Default::default()).0;
+        let offers = [(A, keep(&s, B, &b[..2])), (C, keep(&s, B, &b[2..]))];
+        s = resolve_turn(&s, &offers.into()).0;
+        assert_eq!(s.diplomacy.as_ref().unwrap().proposals.len(), 2);
+        let answers = [B, D].map(|p| (p, brain(&s, p, level).orders(&player_view(&s, p))));
+        s = resolve_turn(&s, &answers.into()).0;
+        assert!(s.player(B).alive, "{level:?}");
+
+        let World { mut s, b } = seats(true, &[2, 1]);
+        at_war(&mut s, B, C, 1);
+        s.diplomacy.as_mut().unwrap().limited.tolls[0].since = 1;
+        for (c, by) in b.iter().zip([A, A, C]) {
+            take(&mut s, *c, by);
+        }
+        s = resolve_turn(&s, &Default::default()).0;
+        // Taken after the announcement: waiting brings it home.
+        take(&mut s, b[3], C);
+        s = resolve_turn(&s, &[(C, keep(&s, B, &b[2..]))].into()).0;
+        let answers = [B, D].map(|p| (p, brain(&s, p, level).orders(&player_view(&s, p))));
+        s = resolve_turn(&s, &answers.into()).0;
+        assert_eq!(s.cities[&b[3]].owner, B, "{level:?}");
+        assert!(s.player(B).alive, "{level:?}");
     }
 }

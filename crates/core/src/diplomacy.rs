@@ -4895,6 +4895,40 @@ pub(crate) fn pay(
         effective_turn,
     });
 }
+/// Limited wars: a settlement can end an empire after the boundary has run, so end what it still
+/// had with others now, before anyone plans or pays for it.
+pub(crate) fn bury_teams(state: &mut GameState, turn: u32, events: &mut Vec<Event>) {
+    let Some(mut d) = state.diplomacy.take() else {
+        return;
+    };
+    end_dead_alliances(&mut d, state, turn, events);
+    close_lapsed_borders(&mut d, state, turn, events);
+    cancel_lapsed_gpt_deals_in(&mut d, state);
+    cancel_lapsed_resource_deals_in(&mut d, state);
+    for p in std::mem::take(&mut d.proposals) {
+        if state.team_alive(p.from) && state.team_alive(p.to) {
+            d.proposals.push(p);
+        } else {
+            events.push(Event::ProposalInvalidated {
+                proposal: proposal_for_event(&d, p),
+                effective_turn: turn,
+                reason: "A team was eliminated".into(),
+            });
+        }
+    }
+    for call in std::mem::take(&mut d.calls) {
+        match call_void_reason(state, &d, &call) {
+            None => d.calls.push(call),
+            Some(reason) => events.push(Event::CallLapsed {
+                call,
+                effective_turn: turn,
+                reason,
+            }),
+        }
+    }
+    state.diplomacy = Some(d);
+}
+
 /// Alliances end when either team is eliminated.
 fn end_dead_alliances(
     d: &mut DiplomacyState,

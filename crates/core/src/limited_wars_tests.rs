@@ -1538,3 +1538,48 @@ fn the_celts_free_a_city_unless_at_war_with_its_owner() {
         assert_eq!(points, i32::from(enemy));
     }
 }
+
+#[test]
+fn a_dead_empires_alliance_ends_with_it() {
+    for signed in [true, false] {
+        let World { mut s, b, .. } = world();
+        for city in &b {
+            take(&mut s, *city, A);
+        }
+        let teams = pair(s.team_of(B), s.team_of(C));
+        let turn_now = s.turn;
+        let d = s.diplomacy.as_mut().unwrap();
+        let mut relations = d.relations.iter_mut();
+        let r = relations.find(|r| (r.a, r.b) == teams).unwrap();
+        r.state = RelationState::Alliance;
+        r.security = Some(crate::diplomacy::SecurityTreaty {
+            id: 1,
+            started_turn: turn_now,
+            protected_until: turn_now + 10,
+            coalition_target: None,
+        });
+        let s = if signed {
+            settle(&s, A, B, &b).0
+        } else {
+            toll(&mut s, A, B).countdown = Some(Countdown {
+                ends_turn: turn_now,
+                tired: teams.0,
+                held: b
+                    .iter()
+                    .map(|city| Claim {
+                        city: *city,
+                        legal: B,
+                        holder: A,
+                    })
+                    .collect(),
+            });
+            turn(&s, &[]).0
+        };
+        assert!(!s.player(B).alive, "signed {signed}");
+        let d = s.diplomacy.as_ref().unwrap();
+        let r = d.relations.iter().find(|r| (r.a, r.b) == teams).unwrap();
+        assert_ne!(r.state, RelationState::Alliance, "signed {signed}");
+        assert_eq!(r.security, None, "signed {signed}");
+        assert_eq!(economy::treaty_upkeep(&s, C).total, 0, "signed {signed}");
+    }
+}

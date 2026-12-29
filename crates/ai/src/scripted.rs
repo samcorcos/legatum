@@ -1250,7 +1250,9 @@ impl ScriptedBrain {
             .map_or_else(|| copy.campaigns.clone(), |(_, memory)| memory.clone());
         copy.planning_campaigns = Some((affordable.turn, starting_campaigns.clone()));
         copy.campaigns = starting_campaigns;
-        let p = copy.planner_through_plan(&affordable, false);
+        let mut p = copy.planner_through_plan(&affordable, false);
+        // Offers already waiting are answered first.
+        p.prepare_and_answer_incoming(None);
         p.settlement_answer(offer, offer.from)
     }
 
@@ -2038,6 +2040,8 @@ pub(crate) struct Planner<'a> {
     pub gold_left: i32,
     /// Outgoing Gold per turn committed this turn by accepted incoming demands or outgoing offers.
     pub gpt_committed: i32,
+    /// Limited wars: the cities our treaties signed or offered this turn move, by enemy.
+    pub(crate) settled: BTreeMap<legatum_core::TeamId, crate::settlement::Titles>,
     /// Per-turn grain commitments from proposals answered in this pass.
     pub(crate) food_sold: i32,
     pub(crate) food_bought: i32,
@@ -2378,6 +2382,7 @@ impl<'a> Planner<'a> {
             rome_founders_now: BTreeSet::new(),
             gold_left: view.economy.gold,
             gpt_committed: 0,
+            settled: BTreeMap::new(),
             resource_committed: BTreeMap::new(),
             food_sold: 0,
             food_bought: 0,

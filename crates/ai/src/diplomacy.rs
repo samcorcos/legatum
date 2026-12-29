@@ -840,7 +840,15 @@ impl Planner<'_> {
             let agreed = self
                 .settlement_answer(p, other)
                 .unwrap_or_else(|| score.is_some_and(|s| s >= 0));
-            if !agreed && self.settlement_left_open(p, other) {
+            if agreed && let Some(s) = &p.settlement {
+                self.note_settled(other, &s.cities);
+            }
+            // One AI answers for a team, so two never sign treaties that together ruin it.
+            let mut team = v.players.iter().filter(|q| q.team == v.team);
+            let speaks = team.find(|q| q.alive && !q.is_human).map(|q| q.id);
+            if (p.settlement.is_some() && speaks.is_some_and(|q| q != v.me))
+                || (!agreed && self.settlement_left_open(p, other))
+            {
                 handled.insert(other);
                 continue;
             }
@@ -953,6 +961,9 @@ impl Planner<'_> {
                     continue;
                 }
                 if let Some(order) = self.settlement_offer(enemy) {
+                    if let Order::ProposeSettlement { cities, .. } = &order {
+                        self.note_settled(enemy, cities);
+                    }
                     decisions.push(order);
                     handled.insert(enemy);
                 } else if v.cities.iter().any(|c| {
