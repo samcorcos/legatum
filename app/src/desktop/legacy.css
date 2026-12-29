@@ -41,8 +41,8 @@
 :root .d-strip .supply-stat :is(.supply-art, .supply-glyph, .icon:not(.supply-alert .icon)) { width: 18px; height: 18px; }
 :root .d-strip .supply-stat :is(b, .supply-name) { font: 600 12px/1 var(--sans); }
 .d-strip .supply-stat b { font-variant-numeric: tabular-nums; }
-.d-strip[data-compact~='names'] .supply-stat:not(.supply-short) .supply-name { display: none; }
-.d-strip[data-compact~='spare'] .supply-stat .supply-name, .d-strip[data-compact~='spare'] .supply-idle { display: none; }
+.d-strip[data-compact~='names'] .supply-name { display: none; }
+.d-strip[data-compact~='spare'] .supply-idle { display: none; }
 :root .d-strip[data-compact~='spare'] .supply-stat b { font-size: 0; }
 :root .d-strip[data-compact~='spare'] .supply-stat b::after { content: attr(data-spare); font-size: 12px; }
 :root .d-strip[data-compact~='spare'] .supply-stat:is(.supply-steel, .supply-munitions, .supply-machines) b { font-size: 12px; }
