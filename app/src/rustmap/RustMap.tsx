@@ -8,6 +8,7 @@
 // and the Yields icons. If it cannot run, `onFail` puts the ordinary map back.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fromOffset, hexEq, hexToPixel, pixelToHex, tileIndex } from '../hex';
+import { withDeclaredWars } from '../empires';
 import { knownBounds } from '../map/knownBounds';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { Hex } from '../types';
@@ -111,7 +112,8 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
   const forecastTick = useGame((s) => s.forecastTick);
   const readOnly = useGame(isReadOnlyObserver);
   const allPings = useGame((s) => s.pings);
-  const bounds = useMemo(() => view && knownBounds(view, readOnly, pingsFor(view, allPings)), [view, readOnly, allPings]);
+  const bounds = useMemo(() => view && knownBounds(withDeclaredWars(view, orders, orderErrors), readOnly, pingsFor(view, allPings)),
+    [view, orders, orderErrors, readOnly, allPings]);
   const navigation = useRef(bounds);
   navigation.current = bounds;
   const still = useReducedMotion();

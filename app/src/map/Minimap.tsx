@@ -89,8 +89,11 @@ export function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) 
     | { phase: 'pressed'; pointerId: number; start: { x: number; y: number } }
     | { phase: 'dragging'; pointerId: number }
   >({ phase: 'idle' });
+  const orders = useGame((st) => st.orders[st.seat]);
+  const orderErrors = useGame((st) => st.errors[st.seat]);
+  const marks = useMemo(() => hideUnmetLandmarks(withDeclaredWars(view, orders, orderErrors)), [view, orders, orderErrors]);
   const observer = useGame(isReadOnlyObserver);
-  const { w, h, scale, minX, minY } = useMemo(() => liveLayout(view, maxW, maxH, observer), [view, maxW, maxH, observer]);
+  const { w, h, scale, minX, minY } = useMemo(() => liveLayout(marks, maxW, maxH, observer), [marks, maxW, maxH, observer]);
   const layout = useMemo(() => ({ w, h, scale, minX, minY }), [w, h, scale, minX, minY]);
 
   useEffect(() => {
@@ -111,11 +114,10 @@ export function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) 
     const { view, dpr } = latest.current;
     if (shown !== view || next.me !== view.me || next.width !== view.width || next.height !== view.height
       || next.players.length !== view.players.length || next.players.some((p, i) => p.faction !== view.players[i].faction)) return;
+    // The next turn has resolved this turn’s declarations and has no queued orders yet.
     const layout = liveLayout(next, maxW, maxH, observer);
     nextBase.current = { tiles: next.tiles, me: next.me, layout, dpr, base: minimapBase(next, layout, dpr) };
   }), [maxW, maxH, observer]);
-  const orders = useGame((st) => st.orders[st.seat]);
-  const orderErrors = useGame((st) => st.errors[st.seat]);
   // A War queued on an unmet empire recolours its territory at once (#2805).
   const declaredUnmetKey = declaredWarTeams(orders, orderErrors).filter((t) => unmetTeam(view, t)).join(',');
   const base = useMemo(() => {
@@ -135,7 +137,6 @@ export function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) 
   const alarms = useMemo(() => new Map(cityAlarms.map((a) => [a.cityId, a.kind] as const)), [cityAlarms]);
   const allPings = useGame((st) => st.pings);
   const pingMarks = useMemo(() => pingsFor(view, allPings).map((p) => ({ hex: p.hex, color: mapPlayerColor(p.from) })), [view, allPings]);
-  const marks = useMemo(() => hideUnmetLandmarks(view, withDeclaredWars(view, orders, orderErrors)), [view, orders, orderErrors]);
   const latest = useRef({ view, marks, base, layout, dpr, alarms, pingMarks });
   latest.current = { view, marks, base, layout, dpr, alarms, pingMarks };
   useEffect(() => {

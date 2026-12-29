@@ -1,3 +1,5 @@
+import { hideUnmetLandmarks } from '../empires';
+import { landmarksOf } from './landmarks';
 import { goalCities, tombSites } from '../goalCities';
 import { hexToPixel } from '../hex';
 import type { Hex, PlayerView } from '../types';
@@ -23,7 +25,10 @@ export function knownBounds(view: PlayerView, observer: boolean, pings: readonly
     const { x, y } = hexToPixel(hex, HEX_SIZE);
     include(x, y);
   }
-  for (const goal of [...goalCities(view), ...tombSites(view)]) mark(goal.at);
+  // A hidden mark must not give away its position by shifting the frame.
+  const shown = hideUnmetLandmarks(view);
+  for (const goal of [...goalCities(shown), ...tombSites(shown)]) mark(goal.at);
+  for (const landmark of landmarksOf(shown)) mark(landmark.hex);
   for (const ping of pings) mark(ping.hex);
   if (left === Infinity) include(0, 0);
   const pad = 14 * HEX_SIZE;

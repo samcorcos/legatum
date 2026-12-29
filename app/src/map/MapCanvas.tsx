@@ -635,9 +635,6 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const retireWeighing = useGame((s) => s.goalDialog === 'RetireVeteran');
 
   const readOnly = useGame(isReadOnlyObserver);
-  const bounds = useMemo(() => view && knownBounds(view, readOnly, livePings), [view, readOnly, livePings]);
-  const navigation = useRef(bounds);
-  navigation.current = bounds;
   const selUnit = useMemo(() => {
     if (!view || selection?.kind !== 'unit') return null;
     return view.units.find((u) => u.id === selection.id) ?? null;
@@ -736,6 +733,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     }
     return next;
   }, [view, orders, orderErrors]);
+  const bounds = useMemo(() => drawnView && knownBounds(drawnView, readOnly, livePings), [drawnView, readOnly, livePings]);
+  const navigation = useRef(bounds);
+  navigation.current = bounds;
   const confirmTargets = useMemo(
     () => (view ? queuedConfirmTargets(orders, orderErrors, (h) => !!enemyAt(view, h)) : []),
     [view, orders, orderErrors],

@@ -1,3 +1,4 @@
+import { withDeclaredWars } from '../empires';
 import { knownBounds } from './knownBounds';
 import { clampCamera } from './gestures';
 import { compassAnchor } from './compass';
@@ -199,6 +200,45 @@ describe('live exploration frame', () => {
       const middle = sample(width / 2, height / 2);
       expect(middle.pixels).toHaveLength(2);
       for (const x of [0, width - 2]) for (const y of [0, height - 1]) expect(sample(x, y)).toEqual(middle);
+    }
+  });
+
+  function distantStart(): PlayerView {
+    const v = fixture();
+    v.width = 48;
+    v.height = 24;
+    v.tiles = Array.from({ length: v.width * v.height }, () => ({ ...v.tiles[0], explored: false, visible: false }));
+    tile(v, 47, 23).explored = true;
+    v.diplomacy = { met: [], strangers: [1], relations: [] } as unknown as PlayerView['diplomacy'];
+    return v;
+  }
+
+  it.each(['colonias', 'royal_tombs', 'tomb_sites'] as const)('frames %s only after contact or a valid queued War', (kind) => {
+    const v = distantStart(), before = knownBounds(v, false);
+    const goal = { ...v, [kind]: [{ at: at(2, 2), of: 1, holder: 1, city: 1, name: 'Roma' }] };
+    const war = [{ type: 'DeclareWar' as const, against: 1 }];
+    expect(knownBounds(goal, false)).toEqual(before);
+    expect(knownBounds(withDeclaredWars(goal, war, [{ index: 0 }]), false)).toEqual(before);
+    const met = knownBounds({ ...goal, diplomacy: { ...v.diplomacy!, met: [1] } }, false);
+    expect(met.minX).toBeLessThan(before.minX);
+    expect(knownBounds(withDeclaredWars(goal, war), false)).toEqual(met);
+  });
+
+  it('centres a public wonder in fog in both views while hiding an unmet Relay Station', () => {
+    const v = distantStart(), before = knownBounds(v, false);
+    const site = (building: 'GreatLibrary' | 'YamRelayStation') => {
+      const next = { ...v, tiles: v.tiles.slice() };
+      const i = tileIndex(at(2, 2), v.width, v.height);
+      next.tiles[i] = { ...v.tiles[i], owner: 1, landmark: { building, city: 1, of: 1 } };
+      return next;
+    };
+    expect(knownBounds(site('YamRelayStation'), false)).toEqual(before);
+    const wonder = knownBounds(site('GreatLibrary'), false);
+    const target = hexToPixel(at(2, 2), HEX_SIZE);
+    for (const table of [undefined, { lean: 50, turn: 0, board: new Board(tableStandIn(v.width, v.height)) }]) {
+      const camera = { ...target, zoom: 1, table };
+      clampCamera(camera, wonder, { w: 1000, h: 600 });
+      expect(camera).toMatchObject(target);
     }
   });
 
