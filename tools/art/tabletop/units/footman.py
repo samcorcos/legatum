@@ -436,8 +436,8 @@ def around(rows, n, power=2.35):
     return np.array(out)
 
 
-def legs(level, box, foot, greaves=None):
-    """Bare legs from under the skirt, and feet. One patch serves both sides."""
+def legs(level, box, foot, greaves=None, boots=False):
+    """Bare legs from under the skirt, and feet. One patch serves both sides. Under high boots the farther copies end inside them."""
     out, n = [], [12, 8, 5][level]
     for s, x in (('l', 1), ('r', -1)):
         hip = HIPS + [HIP * x, 0, 0]
@@ -446,6 +446,8 @@ def legs(level, box, foot, greaves=None):
                 (-10.3, 1.2, 1.35, 1.3, .1), (-11.8, 1.33, 1.2, 1.75, 0), (-13.3, 1.28, 1.15, 1.65, 0), (-15.2, .92, .98, 1.1, 0),
                 (-17, .72, .78, .85, 0), (-18.4, .82, .8, 1.0, 0)]
         rows = rows if level == 0 else [rows[i] for i in ((0, 2, 3, 5, 7, 8, 9) if level == 1 else (0, 3, 5, 8, 9))]
+        if boots and level:
+            rows = [r for r in rows if r[0] > -12]
         if greaves:  # Only what shows of a leg in greaves.
             rows = [r for r in rows if r[0] > -10.4 or r[0] < -16.5]
         P = []
@@ -488,12 +490,14 @@ def legs(level, box, foot, greaves=None):
     return out
 
 
-def head(level, box, beard=0., most=9.):
-    """The face and throat from ear to ear, or as far as `most` where a closed helmet hides the rest, for the plain stance. Paint by (sideways along the skin, height over the chin's joint)."""
+def head(level, box, beard=0., most=9., spots=None):
+    """The face and throat from ear to ear, or as far as `most` where a closed helmet hides the rest, for the plain stance.
+    `spots` are the columns to one side and the rows, for a copy that has fewer. Paint by (sideways along the skin, height over the chin's joint)."""
     s = [np.array([0, .16, .34, .56, .82, 1.12, 1.5, 2.1, 2.9, 3.9]), np.array([0, .3, .75, 1.3, 2.3, 3.9]), np.array([0, .9, 3.9])][level]
-    s = np.r_[-s[:0:-1], s]
     z = [np.array([4.9, 4.1, 3.45, 3.08, 2.8, 2.52, 2.26, 1.9, 1.62, 1.36, 1.18, .98, .8, .62, .4, .05, -.35, -.62, -1.4]),
          np.array([4.9, 3.7, 3.08, 2.55, 1.9, 1.45, 1.12, .78, .2, -.45, -1.4]), np.array([4.9, 3.1, 2.4, 1.4, .5, -.4, -1.4])][level]
+    s, z = map(np.array, spots or (s, z))
+    s = np.r_[-s[:0:-1], s]
     if most < 9:
         s, z = s[np.abs(s) <= most], z[(z < 3.6) & (z > -.4)]
     S, Z = np.meshgrid(s, z)

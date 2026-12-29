@@ -307,22 +307,25 @@ def lined(out, rows, level, box, columns, up):
         out.append(grid(P, box, hanging(P), vs=np.array([.9, .8]), inside=P[:, :-1].mean(1), inward=True))
 
 
-def round_shield(level, sheet, radius, tall=1., paint=None, iron=BRONZE, size=(210, 210)):
-    """Boards, a hide rim and a metal boss. He holds a bar across the hollow behind the boss."""
+def round_shield(level, sheet, radius, tall=1., paint=None, iron=BRONZE, size=(210, 210), light=False):
+    """Boards, a hide rim and a metal boss. He holds a bar across the hollow behind the boss.
+    `light`: the farther copies keep the outline and the bulge, and leave out the steps in the rim."""
+    light = light and level > 0
     front, back = sheet.patch('boards', *size, paint or planks(71)), sheet.patch('behind', 150, 150, planks(75, (128, 82, 46), across_=False))
     n, one = pick(level, 28, 16, 10), {SHIELD: 1.}
-    out = [flat_dish(radius, [(0, 1.62), (.5, 1.5), (.9, 1.24), (.93, 1.38), (1., 1.24), (1.005, .98)] if level < 2 else [(0, 1.62), (1., 1.2)], n, front, one),
-           flat_dish(radius, [(0, 1.25), (.9, .92), (1.005, .98)] if level < 2 else [(0, 1.15), (1., 1.18)], n, back, one, back=True)]
+    out = [flat_dish(radius, [(0, 1.62), (.5, 1.5), (.9, 1.24), (.93, 1.38), (1., 1.24), (1.005, .98)] if level < 2 and not light else [(0, 1.62), (.55, 1.47), (.93, 1.38), (1.005, .98)] if level < 2 else [(0, 1.62), (1., 1.2)], n, front, one),
+           flat_dish(radius, [(0, 1.25), (.9, .92), (1.005, .98)] if level < 2 and not light else [(0, 1.25), (1.005, .98)] if level < 2 else [(0, 1.15), (1., 1.18)], n, back, one, back=True)]
     for m in out:
         m.v['p'][:, 2] *= tall
     boss = sheet.patch('boss', 60, 40, metal(iron, 73, .14, 1.35, .7))
     a = pick(level, 14, 9, 6)
-    rows = [(2.05, 1.5), (1.95, 1.78), (1.35, 1.85), (1.28, 2.2), (.9, 2.75), (.4, 3.02)] if level == 0 else [(1.95, 1.6), (1.3, 1.9), (.7, 2.85)]
+    rows = [(2.05, 1.5), (1.95, 1.78), (1.35, 1.85), (1.28, 2.2), (.9, 2.75), (.4, 3.02)] if level == 0 else [(1.95, 1.6), (1.3, 1.9), (.7, 2.85)][::2 if light and level == 2 else 1]
     rings = [ring(np.array([0, y, 0]), np.array([1., 0, 0]), np.array([0, 0, 1.]), r, r, a) for r, y in rows]
     out.append(grid(closed(rings, (False, True)), boss, one, vs=np.linspace(1, 0, len(rings) + 1), inside=[0, 1., 0], gloss=100))
     if level < 2:
         bar = sheet.patch('bar', 24, 60, leather(29, (120, 78, 44)))
-        out.append(tube([[-3.4, .95, 0], [-2., .25, 0], [0, 0, 0], [2., .25, 0], [3.4, .95, 0]], [(.4, .4), (.42, .4), (.45, .45), (.42, .4), (.4, .4)], 5, bar, one))
+        n = 2 if light else 1
+        out.append(tube([[-3.4, .95, 0], [-2., .25, 0], [0, 0, 0], [2., .25, 0], [3.4, .95, 0]][::n], [(.4, .4), (.42, .4), (.45, .45), (.42, .4), (.4, .4)][::n], 4 if light else 5, bar, one))
     return out
 
 
@@ -349,8 +352,8 @@ def levy_clips(man):
 CAP = HIPS + HEAD_AT  # Helmets are drawn from the joint of the head.
 
 
-def soldier_head(level, sheet, beard, most=9.):
-    return [F.head(level, sheet.patch('face', 200, 170, F.face(.3, beard)), .7 if beard else 0., most)]
+def soldier_head(level, sheet, beard, most=9., spots=None):
+    return [F.head(level, sheet.patch('face', 200, 170, F.face(.3, beard)), .7 if beard else 0., most, spots)]
 
 
 def bowl(level, box, hem, wide, front, back, top, crown, columns=(26, 15, 9), steps=(8, 5, 4), swell=None, gloss=130):
@@ -369,8 +372,9 @@ def bowl(level, box, hem, wide, front, back, top, crown, columns=(26, 15, 9), st
     return grid(np.array(P), box, {'Head': 1.}, vs=ts, inside=CAP + [0, .2, crown - .5], gloss=gloss), np.array(P[-1])
 
 
-def cheek(level, box, side, rows, wide=2.28, lift=.0):
-    """A cheek piece on its hinge: rows of (height, rear edge, front edge), laid round the jaw."""
+def cheek(level, box, side, rows, wide=2.28, lift=.0, thick=2):
+    """A cheek piece on its hinge: rows of (height, rear edge, front edge), laid round the jaw. Its edge
+    has thickness in the copies nearer than `thick`."""
     rows = rows if level == 0 else rows[::2] if level == 1 else [rows[0], rows[len(rows) // 2], rows[-1]]
     P, k = [], pick(level, 5, 3, 2)
     for z, a, b in rows:
@@ -380,23 +384,24 @@ def cheek(level, box, side, rows, wide=2.28, lift=.0):
         P.append(np.stack([side * x, y + .2, np.full(k, z)], 1) + CAP)
     P = np.array(P)
     out = [grid(P, box, {'Head': 1.}, inside=CAP + [0, 0, 1.5], gloss=120)]
-    if level < 2:  # Its edge has thickness.
+    if level < thick:
         loop = np.concatenate([P[0], P[1:, -1], P[-1, -2::-1], P[-2::-1, 0]])
         out.append(grid(np.array([loop, loop + (CAP + [0, .3, 1.5] - loop) * [.1, .1, .0]]), box, {'Head': 1.}, vs=np.array([.02, .0]), inside=loop.mean(0)))
     return out
 
 
-def crest(level, box, inner, high, start, stop, thick, middle=(.2, 2.9)):
+def crest(level, box, inner, high, start, stop, thick, middle=(.2, 2.9), light=False):
     """What stands along the middle of a helmet, from ahead (0 degrees) over the top (90) to behind. `inner` is the skull's half
     length and height there, and `high` how far it stands up for the share of the way."""
-    t = np.linspace(0, 1, pick(level, 15, 9, 5))
+    t = np.linspace(0, 1, pick(level, 15, 8 if light else 9, 5))
     a = np.radians(start + (stop - start) * t)
     h = high(t)
     P = []
     for x, k in ((-thick * .5, 0), (-thick, .5), (-thick * .6, .92), (0, 1), (thick * .6, .92), (thick, .5), (thick * .5, 0)):
         P.append(np.stack([np.full(len(a), x), middle[0] + (inner[0] + h * k) * np.cos(a), middle[1] + (inner[1] + h * k) * np.sin(a)], 1) + CAP)
     P = np.array(P).transpose(1, 0, 2)
-    return grid(P, box, {'Head': 1.}, us=[0, .5, .9, 1, .9, .5, 0], inside=P[:, [0, 6]].mean(1) + (P[:, 3] - P[:, 0]) * .4)
+    mid, some = P[:, [0, 6]].mean(1) + (P[:, 3] - P[:, 0]) * .4, [0, 1, 3, 5, 6] if light and level else slice(None)
+    return grid(P[:, some], box, {'Head': 1.}, us=np.array([0, .5, .9, 1, .9, .5, 0])[some], inside=mid)
 
 
 def strips(many, colour, tip, seed, end=.8, stud=True, trim=None):
@@ -445,12 +450,12 @@ def flaps(level, box, rows, many, bones=hanging, gap=.16, seed=0):
     return F.Mesh(v, np.concatenate([m.f + a for m, a in zip(out, at)]), np.concatenate([m.w for m in out]))
 
 
-def greaves(level, box):
+def greaves(level, box, light=False):
     """Bronze shells sprung round the shins: a knee cap with its rim, the calf's muscles, and a seam behind."""
-    out, n = [], pick(level, 12, 8, 5)
+    out, n = [], pick(level, 12, 7 if light else 8, 5)
     rows = [(-8.0, 1.52, 1.8, 1.1, .2), (-8.35, 1.6, 1.98, 1.2, .2), (-9.3, 1.56, 2.02, 1.35, .2), (-10.2, 1.46, 1.68, 1.5, .1), (-11.8, 1.55, 1.52, 1.98, 0), (-13.4, 1.5, 1.45, 1.88, 0),
             (-15.2, 1.16, 1.24, 1.36, 0), (-16.7, .98, 1.05, 1.12, 0), (-17.1, 1.08, 1.16, 1.22, 0)]
-    rows = rows if level == 0 else [rows[i] for i in ((0, 2, 3, 4, 6, 8) if level == 1 else (0, 3, 5, 8))]
+    rows = rows if level == 0 else [rows[i] for i in ((0, 2, 4, 6, 8) if light else (0, 2, 3, 4, 6, 8), (0, 4, 8) if light else (0, 3, 5, 8))[level - 1]]
     for s, x in (('l', 1), ('r', -1)):
         P = []
         for z, wide, front, back, mid in rows:
@@ -481,9 +486,9 @@ def greave_paint(u, v):
     return mix(out, tone(BRONZE, .3), smooth(np.minimum(u, 1 - u), .022, .01))
 
 
-def scarf(level, box, bones, high, wide, front, back, thick, dip, knot=None):
+def scarf(level, box, bones, high, wide, front, back, thick, dip, knot=None, columns=(18, 11, 7), sides=(7, 5, 4)):
     """Cloth wound round the neck, higher behind than ahead, and what hangs from its knot."""
-    n, m = pick(level, 18, 11, 7), pick(level, 7, 5, 4)
+    n, m = columns[level], sides[level]
     a = np.linspace(-np.pi, np.pi, n + 1)
     a[-1] = -np.pi
     c = np.cos(a)
@@ -500,7 +505,7 @@ def scarf(level, box, bones, high, wide, front, back, thick, dip, knot=None):
     return made
 
 
-def yoke(level, box, side, wide=(1.75, 4.5), tie=8.6, low=8.9, lift=.18, start=0.):
+def yoke(level, box, side, wide=(1.75, 4.5), tie=8.6, low=8.9, lift=.18, start=0., thick=2):
     """A stiff shoulder piece of a linen cuirass, from the back over the shoulder to where it is tied on the chest."""
     f = np.linspace(start, 1, pick(level, 13, 8, 5) if not start else pick(level, 7, 4, 3))
     way = np.array([(-2.95, low), (-3.05, 10.6), (-2.6, 12.1), (-1.2, 13.0), (.3, 13.05), (1.75, 12.45), (2.75, 11.1), (3.1, 9.9), (3.3, tie)])  # Ahead, height.
@@ -517,7 +522,7 @@ def yoke(level, box, side, wide=(1.75, 4.5), tie=8.6, low=8.9, lift=.18, start=0
     w = w * (1 - arm)[..., None]
     w[..., B['upperarm_l' if side > 0 else 'upperarm_r']] += arm
     out = [grid(P, box, w, inside=mid)]
-    if level < 2:
+    if level < thick:
         rim = np.array([P[2], P[2] - way[2] * (lift + .15)])
         out.append(grid(rim, box, w[[2, 2]], vs=np.array([1., .985]), inside=mid))
     return out
@@ -861,21 +866,23 @@ def baldric(level, box, spots, wide, bones=on_trunk):
 
 def phalangite(man, level, sheet):
     buff, tan = (214, 186, 136), (164, 118, 68)
-    plain = soldier_head(level, sheet, None)
+    # What his helmet, scarf and belt hide is left out of the farther copies.
+    plain = soldier_head(level, sheet, None, spots=[None, ([0, .3, .8, 2.1, 3.9], [3.1, 2.5, 1.9, 1.4, .9, .2, -.45, -1.4]), ([0, .9, 3.9], [3.1, 2.4, 1.4, .5, -.4, -1.4])][level])
     plain += F.legs(level, sheet.patch('leg', 130, 210, F.leg_paint), sheet.patch('foot', 84, 150, sandal((104, 60, 36))), True)
-    plain += greaves(level, sheet.patch('greave', 130, 150, greave_paint))
-    plain.append(F.neck(min(level + 1, 2), sheet.patch('neck', 60, 40, lambda u, v: tone(F.SKIN, .92 - .2 * v))))
+    plain += greaves(level, sheet.patch('greave', 130, 150, greave_paint), True)
+    throat = sheet.patch('neck', 60, 40, lambda u, v: tone(F.SKIN, .92 - .2 * v))
+    plain += [F.neck(level + 1, throat)] if level < 2 else []
     hem = lambda far: 3.4 - .35 * smooth(far, .08, .26) - .55 * smooth(far, .3, .5) - 1.55 * smooth(far, .52, .78)  # noqa: E731
     brass = sheet.patch('helmet', 230, 120, helmet_paint(BRASS, 51))
-    cap, edge = bowl(level, brass, hem, 2.28, 2.85, 2.72, 6.15, 3.0, (22, 13, 8), (8, 5, 3))
+    cap, edge = bowl(level, brass, hem, 2.28, 2.85, 2.72, 6.15, 3.0, (22, 12, 8), (8, 5, 3))
     far = np.abs(np.linspace(-1, 1, len(edge)))
-    plain += [cap, brim(level, brass, edge, .16 + .4 * smooth(far, .32, .2) + .55 * smooth(far, .7, .9), .06 + .25 * smooth(far, .7, .9))]
+    plain += [cap, brim(2 if level else 0, brass, edge, .16 + .4 * smooth(far, .32, .2) + .55 * smooth(far, .7, .9), .06 + .25 * smooth(far, .7, .9))]
     plate = sheet.patch('cheek', 60, 70, cheek_paint(BRASS, 53))
     for side in (-1, 1):
-        plain += cheek(level, plate, side, [(3.0, -.9, .9), (2.2, -1.1, 1.25), (1.5, -.95, 1.0), (.8, -.6, 1.6), (.1, -.1, 1.85), (-.45, .5, 1.55)])
-    plain += fringe(level, sheet, (56, 38, 26))
+        plain += cheek(level, plate, side, [(3.0, -.9, .9), (2.2, -1.1, 1.25), (1.5, -.95, 1.0), (.8, -.6, 1.6), (.1, -.1, 1.85), (-.45, .5, 1.55)], thick=1)
+    plain += fringe(2 if level else 0, sheet, (56, 38, 26))
     ridge = sheet.patch('comb', 40, 160, lambda u, v: tone(BRASS, 1.1 + .4 * np.cos(v * 150) * smooth(u, .2, .4) + .5 * smooth(u, .85, 1) - .4 * bump(u, .18, .06)))
-    plain.append(crest(level, ridge, (2.6, 3.0), lambda t: .1 + 1.25 * smooth(t, 0, .35) * smooth(t, 1.02, .7), 28, 205, .22, (.2, 3.05)))
+    plain.append(crest(level, ridge, (2.6, 3.0), lambda t: .1 + 1.25 * smooth(t, 0, .35) * smooth(t, 1.02, .7), 28, 205, .22, (.2, 3.05), True))
 
     def chest(u, v):
         """Layers of linen glued stiff, quilted, laced shut under his left arm, with a bronze band under the breast."""
@@ -900,7 +907,7 @@ def phalangite(man, level, sheet):
         return mix(out, tone(BRASS, 1.35 - 1.4 * d), smooth(d, .24, .18))
 
     for s in (-1, 1) if level < 2 else ():
-        plain += yoke(level, sheet.patch('yoke', 200, 60, flap), s, (1.75, 3.95))
+        plain += yoke(level, sheet.patch('yoke', 200, 60, flap), s, (1.75, 3.95), thick=1)
     under = [(2.1, 4.5, 3.2, 3.0), (-.8, 5.0, 3.6, 3.5), (-3.8, 5.4, 4.0, 3.95), (-6.6, 5.7, 4.3, 4.3)]
     plain += wrap(level, sheet, 'skirt', RED, under, 44, (300, 100), columns=(40, 13, 9), folds=12, strips_=True)
     low = sheet.patch('strips', 330, 90, strips(18, buff, BRASS, 23, .84, True, tan))
@@ -908,10 +915,10 @@ def phalangite(man, level, sheet):
     if level == 0:
         plain.append(flaps(level, low, [(2.25, 4.75, 3.45, 3.25), (.9, 5.25, 3.85, 3.7), (-1.3, 5.75, 4.3, 4.2)], 17))
     belt = sheet.patch('belt', 200, 24, leather(12, (104, 60, 36), 22))
-    P = around([(3.1, 4.5, 3.2, 3.0), (3., 4.72, 3.42, 3.2), (2.1, 4.92, 3.62, 3.42), (2., 4.7, 3.4, 3.2)] if level < 2 else [(3.1, 4.7, 3.4, 3.2), (2., 4.9, 3.6, 3.4)], pick(level, 18, 12, 8), 2.6)
+    P = around([(3.1, 4.5, 3.2, 3.0), (3., 4.72, 3.42, 3.2), (2.1, 4.92, 3.62, 3.42), (2., 4.7, 3.4, 3.2)] if level == 0 else [(3.1, 4.7, 3.4, 3.2), (2., 4.9, 3.6, 3.4)], pick(level, 18, 12, 8), 2.6)
     plain.append(grid(P, belt, on_trunk(P)))
     red = sheet.patch('scarf', 90, 200, lambda u, v: cloth(RED, 5, 57, 1.)(u, v))
-    plain += scarf(level, red, on_trunk, 13.35, 2.75, 2.35, 2.55, .8, 1.5)
+    plain += scarf(level, red, on_trunk, 13.35, 2.75, 2.35, 2.55, .8, 1.5, columns=(18, 10, 6), sides=(7, 4, 3))
     # The shield hangs from this strap too, or he could not spare his left hand for the pike.
     if level < 2:
         plain.append(baldric(level, sheet.patch('strap', 200, 24, leather(27, (96, 54, 32))), [(8.6, 72, .3), (10.4, 40, .3), (11.7, -20, .3), (12.3, -80, .5), (11.9, -140, .4), (10.4, -200, .3), (8.4, -262, .3)], .85))
@@ -922,10 +929,10 @@ def phalangite(man, level, sheet):
         limb += F.fist(man, s, level, sheet.patch('fist', 130, 80, F.fist_paint), .46)
         limb.append(red_sleeve(man, s, level, sheet, -.17))  # Over the cuirass's shoulder.
     pike = [(-21., .03), (-20.6, .34), (-18.4, .5), (-17., .62), (-16.9, .5), (0, .46), (30., .4), (43.4, .34), (43.5, .46), (45., .4), (46., .8, .22), (49., .03, .02)]
-    pike = pike if level == 0 else [pike[i] for i in (0, 2, 5, 8, 10, 11)]
+    pike = pike if level == 0 else [pike[i] for i in (0, 2, 8, 10, 11)]
     limb += in_frame(man, WEAPON, [shaft(sheet, 'pike', [(0, IRON), (.057, (126, 76, 44)), (.922, IRON), (.96, (190, 194, 200))], 81, pike, level)])
     pelta = [(0, 1.75), (.45, 1.6), (.75, 1.1), (.9, .55), (.97, .42), (1., .22)]
-    limb += in_frame(man, SHIELD, strapped(level, sheet, 5.6, pelta, [(0, 1.35), (.7, .75), (.95, .1), (1., .2)], sheet.patch('pelta', 170, 170, pelta_paint), sheet.patch('hide', 110, 110, hide),
+    limb += in_frame(man, SHIELD, strapped(level, sheet, 5.6, pelta, [(0, 1.35), (.7, .75), (.95, .1), (1., .2)] if level == 0 else [(0, 1.35), (.7, .75), (1., .2)], sheet.patch('pelta', 170, 170, pelta_paint), sheet.patch('hide', 110, 110, hide),
                                            shield_up(man), (0, 1.55, .1), cord=False, gloss=120))
     return plain + limb
 
@@ -1235,14 +1242,15 @@ def ragged(n, seed, deep, level):
 
 def raider(man, level, sheet):
     dark = (58, 38, 26)
-    plain = [F.head(level, sheet.patch('face', 200, 170, F.face(.12, dark)), 1.35)]
+    plain = [F.head(level, sheet.patch('face', 200, 170, F.face(.12, dark)), 1.35,
+                    spots=[None, ([0, .3, .8, 2.1, 3.9], [4.9, 3.7, 3., 2.5, 1.9, 1.4, .9, .2, -.6]), ([0, .9, 3.9], [4.9, 3.1, 2.4, 1.4, .5, -.4])][level])]  # Hood and collar hide the rest.
     pelt, wool, hide_ = sheet.patch('pelt', 330, 260, fur(61, 15, 34)), (96, 82, 66), (92, 58, 36)
     # A hood of the same pelt, drawn up over long hair.
-    n = pick(level, 24, 14, 9)
+    n = pick(level, 24, 12, 8)
     a = np.linspace(-np.pi, np.pi, n + 1)
     far = np.abs(a) / np.pi  # 0 ahead.
     edge = 4.35 - .4 * smooth(far, .1, .2) - 4.2 * smooth(far, .2, .33) - .9 * smooth(far, .5, .8)
-    steps, P = np.linspace(0, 1, pick(level, 8, 5, 4)), []
+    steps, P = np.linspace(0, 1, pick(level, 8, 4, 4)), []
     for i, t in enumerate(steps):
         z = 5.64 + (edge - 5.64) * t ** 1.15
         g = .55 + .22 * np.sin(np.pi * t) - .1 * (t == 1) + (.12 * (np.arange(n + 1) % 2) - .06) * (level == 0 and 0 < t < 1)
@@ -1263,10 +1271,10 @@ def raider(man, level, sheet):
         out = mix(out, tone(hide_, .45), .85 * bump(x, .1 + .09 * np.abs(np.sin(y * 4)), .035) * smooth(y, 3.4, 3.1) * smooth(y, .3, .6))
         return np.where((v > .975)[..., None], tone((58, 38, 26), 1.), out)
 
-    legs = F.legs(level, sheet.patch('leg', 110, 170, trousers), sheet.patch('foot', 84, 150, boot))
+    legs = F.legs(level, sheet.patch('leg', 110, 170, trousers), sheet.patch('foot', 84, 150, boot), boots=True)
     plain += legs
     shaft_ = sheet.patch('shaft', 110, 110, boot_paint(hide_))
-    m = pick(level, 11, 8, 5)
+    m = pick(level, 11, 7, 5)
     for s, x in (('l', 1), ('r', -1)):
         rows = [(-11.4, 1.72, 1.6, 2.05), (-13.4, 1.6, 1.42, 1.98), (-15.2, 1.24, 1.28, 1.45), (-17., 1.1, 1.15, 1.25), (-18.7, 1.16, 1.25, 1.35)]
         cuff = [(-10.7, 1.5, 1.4, 1.8), (-10.6, 1.95, 1.85, 2.25), (-11.4, 2.15, 2.05, 2.5), (-12.3, 1.95, 1.9, 2.3)]
@@ -1304,12 +1312,12 @@ def raider(man, level, sheet):
     plain.append(made)
     lined(plain, skirt, level, hem, (20, 10, 8), 1.5)
     belt = sheet.patch('belt', 200, 28, leather(12, (84, 50, 32), 0))
-    P = around([(3.4, 4.3, 3.15, 3.), (3.3, 4.6, 3.45, 3.3), (2.1, 4.7, 3.55, 3.4), (1.95, 4.35, 3.2, 3.05)] if level < 2 else [(3.4, 4.55, 3.4, 3.2), (2., 4.65, 3.5, 3.3)], pick(level, 18, 11, 8))
+    P = around([(3.4, 4.3, 3.15, 3.), (3.3, 4.6, 3.45, 3.3), (2.1, 4.7, 3.55, 3.4), (1.95, 4.35, 3.2, 3.05)] if level == 0 else [(3.4, 4.55, 3.4, 3.2), (2., 4.65, 3.5, 3.3)], pick(level, 18, 11, 8))
     plain.append(grid(P, belt, on_trunk(P)))
     if level < 2:  # A plain bronze ring for a buckle, and the end of the belt pulled through it.
-        t = np.linspace(0, 2 * np.pi, 9)
+        t = np.linspace(0, 2 * np.pi, pick(level, 9, 6))
         spots = np.array([HIPS + [.9 * np.sin(q), 3.62 - .1 * np.abs(np.sin(q)), 2.7 + .8 * np.cos(q)] for q in t])
-        plain.append(tube(spots, .17, 4, sheet.patch('ring', 30, 20, metal(BRONZE, 73)), {'pelvis': .5, 'spine_01': .5}, ends=(False, False), look=[0, 1., 0], gloss=90))
+        plain.append(tube(spots, .17, pick(level, 4, 3), sheet.patch('ring', 30, 20, metal(BRONZE, 73)), {'pelvis': .5, 'spine_01': .5}, ends=(False, False), look=[0, 1., 0], gloss=90))
         way = [HIPS + q for q in ([-.4, 3.6, 2.7], [-1.1, 4.0, 1.4], [-1.3, 4.4, -1.8])]
         plain.append(tube(way, [(.42, .14), (.4, .13), (.34, .1)], 4, belt, {'pelvis': .8, 'thigh_r': .2}, look=[0, 1., 0], power=4, start=45))
     plain += pelts(level, sheet, pelt)
@@ -1332,9 +1340,9 @@ def raider(man, level, sheet):
         rows = rows if level == 0 else [rows[i] for i in ((0, 2, 3, 5) if level == 1 else (0, 1, 3))]
         limb.append(sleeve(man, s, level, sheet.patch('sleeve', 150, 70, cloth(linen, 7, 47, .9, hem=(.93, .05), trim=(126, 40, 30))), rows, (13, 8, 6), 5, .06))
     spear = [(-20.4, .3), (-20.2, .5), (0, .54), (13., .48), (13.1, .62), (15.4, .5), (16.4, 1.2, .26), (18.6, .85, .2), (21.4, .03, .02)]
-    spear = spear if level == 0 else [spear[i] for i in (1, 2, 4, 6, 8)]
+    spear = spear if level == 0 else [spear[i] for i in (1, 4, 6, 8)]
     limb += in_frame(man, WEAPON, [shaft(sheet, 'spear', [(0, (150, 104, 58)), (.80, (112, 114, 118)), (.88, (150, 152, 156))], 81, spear, level)])
-    limb += in_frame(man, SHIELD, round_shield(level, sheet, 7., 1.5, raider_boards, (112, 114, 118), (190, 270)))
+    limb += in_frame(man, SHIELD, round_shield(level, sheet, 7., 1.5, raider_boards, (112, 114, 118), (190, 270), True))
     return plain + limb
 
 
@@ -1383,7 +1391,8 @@ def pelts(level, sheet, box):
     mid = HIPS + [0, 6., 0] + np.outer([r[0] for r in rows], [0, 0, 1.])
     out.append(grid(P, box, W, vs=np.linspace(.05, 1, len(rows)), inside=mid))
     if level < 2:  # The skin side.
-        inner = grid(P + (HIPS - P) * [.035, .035, 0], sheet.patch('skinside', 60, 60, lambda u, v: tone((150, 116, 82), .9 + .4 * (noise(66, u.shape, (6, 6)) - .5))), W, inside=mid, inward=True)
+        k = min(level, 1)  # The collar hides the top of it.
+        inner = grid((P + (HIPS - P) * [.035, .035, 0])[k:], sheet.patch('skinside', 60, 60, lambda u, v: tone((150, 116, 82), .9 + .4 * (noise(66, u.shape, (6, 6)) - .5))), W[k:], inside=mid[k:], inward=True)
         out.append(inner)
     m = pick(level, 28, 15, 9)
     b = np.linspace(-np.pi, np.pi, m + 1)
