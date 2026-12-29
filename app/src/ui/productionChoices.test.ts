@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { industryForecast, nestBuildingUpgrades, progressText, unavailableText, unitLines, withUnavailable } from './productionChoices';
+import { industryForecast, nestBuildingUpgrades, progressText, queueEditBlocker, unavailableText, unitLines, withUnavailable } from './productionChoices';
+import { itemName } from '../data';
 import type { ProductionItem, ProductionOption, UnavailableOption, UnitKind } from '../types';
 it('forecasts every worked Farm and the Machines and road capacity lost to synthetic Niter', () => {
   const works = { item: { kind: 'Building', building: 'FertilizerWorks' }, fertilizer_food: 12,
@@ -120,4 +121,89 @@ it('leads a unit line with the newest unit the city can start, the one short of 
 it('names what takes the Food instead of telling a city to work more of it', () => {
   expect(unavailableText(settler, 'Thebes', 1, { state: 'stagnant', turns: null }, 'Settler', 'the Royal Tomb takes its Food').line)
     .toBe('Needs 2 population · Thebes is not growing: the Royal Tomb takes its Food');
+});
+
+it('blocks queue moves and removes that strand dependent buildings while preserving legal edits', () => {
+  const spear: ProductionItem = { kind: 'Unit', unit: 'Spearman' };
+  const scout: ProductionItem = { kind: 'Unit', unit: 'Scout' };
+  const granary: ProductionItem = { kind: 'Building', building: 'Granary' };
+  const mill: ProductionItem = { kind: 'Building', building: 'Mill' };
+  const works: ProductionItem = { kind: 'Building', building: 'FertilizerWorks' };
+  const walls: ProductionItem = { kind: 'Building', building: 'Walls' };
+  const upWalls: ProductionItem = { kind: 'Building', building: 'UpgradeWalls' };
+  const musket: ProductionItem = { kind: 'Unit', unit: 'Musketman' };
+  const forge: ProductionItem = { kind: 'Building', building: 'Forge' };
+  const ctx = {
+    producing: null as ProductionItem | null,
+    options: [
+      { item: spear } as ProductionOption,
+      { item: scout } as ProductionOption,
+      { item: granary } as ProductionOption,
+      { item: mill } as ProductionOption,
+      { item: walls } as ProductionOption,
+      { item: musket, resource_blocker: 'No Niter to spare: all 1 in use.', supply_need: 'Niter' } as ProductionOption,
+    ],
+    unavailable: [
+      { item: works, cost: 220, reason: 'Requires Mill', prerequisite_building: 'Mill', production_banked: 0 },
+      { item: upWalls, cost: 240, reason: 'Build Walls first.', prerequisite_building: 'Walls', production_banked: 0 },
+      settler,
+    ] as UnavailableOption[],
+    nameOf: (item: ProductionItem) => itemName(item, 'India'),
+  };
+
+  // Mill -> Fertilizer Works: moving before or removing Mill is blocked; unrelated reordering stays legal.
+  const q1 = [spear, mill, scout, works];
+  expect(queueEditBlocker(ctx, q1, [mill, spear, scout, works], { kind: 'move' })).toBeNull();
+  expect(queueEditBlocker(ctx, q1, [spear, scout, mill, works], { kind: 'move' })).toBeNull();
+  expect(queueEditBlocker(ctx, q1, [spear, mill, works, scout], { kind: 'move' })).toBeNull();
+  expect(queueEditBlocker(ctx, q1, [spear, scout, works], { kind: 'remove', index: 1 }))
+    .toBe('Fertilizer Works needs Mill. Remove Fertilizer Works first.');
+  expect(queueEditBlocker(ctx, q1, [spear, mill, scout], { kind: 'remove', index: 3 })).toBeNull();
+
+  const q2 = [mill, works];
+  expect(queueEditBlocker(ctx, q2, [works, mill], { kind: 'move' })).toBe('Fertilizer Works needs Mill first.');
+  expect(queueEditBlocker(ctx, q2, [works], { kind: 'remove', index: 0 }))
+    .toBe('Fertilizer Works needs Mill. Remove Fertilizer Works first.');
+
+  // 3-tier chain: Granary -> Mill -> Fertilizer Works.
+  const chainCtx = {
+    ...ctx,
+    options: ctx.options.filter((o) => o.item !== mill),
+    unavailable: [
+      ...ctx.unavailable,
+      { item: mill, cost: 180, reason: 'Requires Granary', prerequisite_building: 'Granary' as const, production_banked: 0 },
+    ],
+  };
+  const q3 = [granary, mill, works];
+  expect(queueEditBlocker(chainCtx, q3, [mill, granary, works], { kind: 'move' })).toBe('Mill needs Granary first.');
+  expect(queueEditBlocker(chainCtx, q3, [granary, works, mill], { kind: 'move' })).toBe('Fertilizer Works needs Mill first.');
+  expect(queueEditBlocker(chainCtx, q3, [mill, works], { kind: 'remove', index: 0 })).toBe('Mill needs Granary. Remove Mill first.');
+  expect(queueEditBlocker(chainCtx, q3, [granary, works], { kind: 'remove', index: 1 })).toBe('Fertilizer Works needs Mill. Remove Fertilizer Works first.');
+  expect(queueEditBlocker(chainCtx, q3, [granary, mill], { kind: 'remove', index: 2 })).toBeNull();
+
+  // Walls -> Upgrade Walls.
+  expect(queueEditBlocker(ctx, [walls, upWalls], [upWalls, walls], { kind: 'move' })).toBe('Upgrade Walls needs Walls first.');
+  expect(queueEditBlocker(ctx, [walls, upWalls], [upWalls], { kind: 'remove', index: 0 }))
+    .toBe('Upgrade Walls needs Walls. Remove Upgrade Walls first.');
+
+  // Supply-blocked unit cannot be moved to or left at the head.
+  expect(queueEditBlocker(ctx, [spear, musket], [musket, spear], { kind: 'move' }))
+    .toBe('Musketman can’t start yet: needs Niter.');
+  expect(queueEditBlocker(ctx, [spear, musket], [musket], { kind: 'remove', index: 0 }))
+    .toBe('Musketman can’t start yet: needs Niter. Remove Musketman first.');
+
+  // Continuing building at head cannot move back if it can no longer start fresh.
+  const continuingCtx = {
+    ...ctx,
+    producing: forge,
+    unavailable: [...ctx.unavailable, { item: forge, cost: 320, reason: 'Requires population 4 (currently 3)', production_banked: 0 }],
+  };
+  expect(queueEditBlocker(continuingCtx, [forge, spear], [spear, forge], { kind: 'move' }))
+    .toBe('Forge can’t move back: needs 4 population.');
+  expect(queueEditBlocker(continuingCtx, [forge, spear], [spear], { kind: 'remove', index: 0 })).toBeNull();
+
+  // Stale item cleanup never deadlocks when two stale items sit in the queue.
+  expect(queueEditBlocker(ctx, [spear, settler.item, settler.item], [spear, settler.item], { kind: 'remove', index: 1 })).toBeNull();
+  expect(queueEditBlocker(ctx, [spear, settler.item], [settler.item, spear], { kind: 'move' }))
+    .toBe('Settler can’t be built here: needs 2 population. Remove Settler first.');
 });

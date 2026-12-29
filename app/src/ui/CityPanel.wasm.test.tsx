@@ -7,8 +7,12 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { WasmClient } from '../wasmClient';
 import { useGame } from '../store';
 import { CityPanel } from './CityPanel';
+import { TECHS } from '../data';
+import { neighbors, tileIndex } from '../hex';
 import type { Faction } from '../types';
 import { withoutArchive } from '../test/saveFixture';
+import { coreFixture } from '../test/coreFixture';
+import { wallsFixture } from '../test/wallsFixture';
 
 const available = existsSync(fileURLToPath(new NodeURL('../wasm-pkg/legatum.js', import.meta.url)));
 let makeClient: () => WasmClient;
@@ -161,5 +165,63 @@ describe.skipIf(!available)('production controls on the Rust engine', () => {
       expect(container.querySelector('.purchase-status')?.textContent).toContain('to spend');
       expect(buy.getAttribute('aria-describedby')).toMatch(/^purchase-status-/);
     }
+  });
+
+  it('matches engine legality for Mill and Fertilizer Works queue moves and removes', async () => {
+    const setup = wallsFixture();
+    const f = setup.fixture;
+    Object.assign(f.setup, { industry: true, rule_experiments: { industry: true } });
+    f.players[0].techs = TECHS.slice(0, TECHS.indexOf('Industrialization') + 1);
+    const rawCity = f.cities.find((c) => c.id === setup.own)!;
+    Object.assign(rawCity, { population: 8, buildings: ['Granary'], producing: { kind: 'Unit', unit: 'Spearman' }, prod: 0, productionQueue: [] });
+    f.resource ??= f.terrain.map(() => null);
+    f.improved ??= f.terrain.map(() => 0);
+    const farmTile = tileIndex(neighbors(rawCity.pos)[0]!, f.width, f.height);
+    f.terrain[farmTile] = 'Grassland';
+    f.owner[farmTile] = 0;
+    f.tileCity[farmTile] = rawCity.id;
+    f.resource[farmTile] = 'Wheat';
+    f.improved[farmTile] = 1;
+
+    const client = makeClient();
+    client.load(coreFixture(f));
+    const view = client.view(0);
+    const city = view.cities.find((c) => c.id === setup.own)!;
+    const spear = { kind: 'Unit', unit: 'Spearman' } as const;
+    const mill = { kind: 'Building', building: 'Mill' } as const;
+    const works = { kind: 'Building', building: 'FertilizerWorks' } as const;
+    const queue = [spear, mill, works];
+    expect(client.validate(0, [{ type: 'SetProductionQueue', city: city.id, queue }])).toEqual([]);
+    // Confirm the engine itself rejects stranding Fertilizer Works before/without Mill.
+    expect(client.validate(0, [{ type: 'SetProductionQueue', city: city.id, queue: [spear, works, mill] }]).length).toBeGreaterThan(0);
+    expect(client.validate(0, [{ type: 'SetProductionQueue', city: city.id, queue: [spear, works] }]).length).toBeGreaterThan(0);
+    expect(client.validate(0, [{ type: 'SetProductionQueue', city: city.id, queue: [works] }]).length).toBeGreaterThan(0);
+
+    useGame.setState({ client, humans: [0], views: [view], seat: 0, orders: [[{ type: 'SetProductionQueue', city: city.id, queue }]], errors: [[]], ready: [false] });
+    act(() => root.render(<CityPanel city={city} view={view} />));
+
+    // Blocked moves and remove keep orders valid and explain why in place.
+    for (const label of ['Move Mill down', 'Move Fertilizer Works up', 'Remove Mill from queue']) {
+      expect(button(label).getAttribute('aria-disabled')).toBe('true');
+      act(() => button(label).click());
+      expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue }]);
+      expect(container.querySelector('[data-testid="queue-edit-notice"]')?.textContent).toContain('Fertilizer Works needs Mill');
+    }
+
+    // Legal reorder (Mill before Spearman) and legal stop of Spearman stay valid in the real engine.
+    act(() => button('Move Mill up').click());
+    expect(client.validate(0, useGame.getState().orders[0])).toEqual([]);
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [mill, spear, works] }]);
+
+    // Stopping Mill while Fertilizer Works stays queued is blocked; removing Fertilizer Works first unblocks it.
+    const stop = container.querySelector<HTMLButtonElement>('[data-testid="production-stop"]')!;
+    expect(stop.getAttribute('aria-disabled')).toBe('true');
+    act(() => stop.click());
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [mill, spear, works] }]);
+    act(() => button('Remove Fertilizer Works from queue').click());
+    expect(client.validate(0, useGame.getState().orders[0])).toEqual([]);
+    act(() => container.querySelector<HTMLButtonElement>('[data-testid="production-stop"]')!.click());
+    expect(client.validate(0, useGame.getState().orders[0])).toEqual([]);
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [spear] }]);
   });
 });

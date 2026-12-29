@@ -1842,3 +1842,68 @@ it('names the blocked ancestor and rechecks it when a continuing build is moved'
   act(() => container.querySelector<HTMLButtonElement>('[data-item="u:Spearman"] button.prod')!.click());
   expect(container.querySelector('.upgrade-reason')!.textContent).toContain('Forge · Requires population 4');
 });
+
+it('guards blocked desktop queue moves and removes in place while preserving legal reordering', async () => {
+  const { city, view } = await renderCity('India', 0, 6);
+  const spear = { kind: 'Unit', unit: 'Spearman' } as const;
+  const scout = { kind: 'Unit', unit: 'Scout' } as const;
+  const mill = { kind: 'Building', building: 'Mill' } as const;
+  const works = { kind: 'Building', building: 'FertilizerWorks' } as const;
+  const baseOpt = city.detail!.options.find((o) => o.item.kind === 'Building' && o.item.building === 'Granary')!;
+  city.detail!.options.push({ ...baseOpt, item: mill, cost: 180 });
+  city.detail!.unavailable.push({ item: works, cost: 220, reason: 'Requires Mill', prerequisite_building: 'Mill', production_banked: 0 });
+  const initialQueue = [spear, mill, works];
+  useGame.setState({ orders: [[{ type: 'SetProductionQueue', city: city.id, queue: initialQueue }]] });
+  act(() => root.render(<CityPanel city={city} view={view} />));
+
+  const btn = (label: string) => container.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
+  const currentQueue = () => (useGame.getState().orders[0].find((o) => o.type === 'SetProductionQueue') as { queue: unknown[] } | undefined)?.queue;
+
+  // Blocked edits carry aria-disabled, aria-description, a Tip wrapper, and refuse clicks with an in-place notice.
+  for (const [label, expected] of [
+    ['Move Mill down', 'Fertilizer Works needs Mill first.'],
+    ['Move Fertilizer Works up', 'Fertilizer Works needs Mill first.'],
+    ['Remove Mill from queue', 'Fertilizer Works needs Mill. Remove Fertilizer Works first.'],
+  ] as const) {
+    const el = btn(label);
+    expect(el.getAttribute('aria-disabled')).toBe('true');
+    expect(el.getAttribute('aria-description')).toBe(expected);
+    expect(el.getAttribute('title')).toBeNull();
+    expect(el.closest('.tip-trigger')).not.toBeNull();
+    act(() => el.click());
+    expect(currentQueue()).toEqual(initialQueue);
+    expect(container.querySelector('[data-testid="queue-edit-notice"]')?.textContent).toContain(expected);
+  }
+
+  // Legal reorder: moving Mill up ahead of Spearman succeeds and clears the notice.
+  expect(btn('Move Mill up').getAttribute('aria-disabled')).toBeNull();
+  act(() => btn('Move Mill up').click());
+  expect(currentQueue()).toEqual([mill, spear, works]);
+  expect(container.querySelector('[data-testid="queue-edit-notice"]')).toBeNull();
+
+  // Moving Spearman down behind Fertilizer Works is also legal (Mill stays first), then stopping Mill is blocked.
+  act(() => btn('Move Spearman down').click());
+  expect(currentQueue()).toEqual([mill, works, spear]);
+  const stopMill = container.querySelector<HTMLButtonElement>('[data-testid="production-stop"]')!;
+  expect(stopMill.getAttribute('aria-disabled')).toBe('true');
+  expect(stopMill.getAttribute('aria-description')).toBe('Fertilizer Works needs Mill. Remove Fertilizer Works first.');
+  act(() => stopMill.click());
+  expect(currentQueue()).toEqual([mill, works, spear]);
+  expect(container.querySelector('[data-testid="queue-edit-notice"]')?.textContent)
+    .toContain('Fertilizer Works needs Mill. Remove Fertilizer Works first.');
+
+  // Removing Fertilizer Works unblocks stopping Mill.
+  act(() => btn('Remove Fertilizer Works from queue').click());
+  expect(currentQueue()).toEqual([mill, spear]);
+  expect(container.querySelector<HTMLButtonElement>('[data-testid="production-stop"]')!.getAttribute('aria-disabled')).toBeNull();
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="production-stop"]')!.click());
+  expect(currentQueue()).toEqual([spear]);
+
+  // Also works in online play without invoking client.validate.
+  const validate = vi.fn(() => []);
+  const remote = { ...useGame.getState().client!, kind: 'remote' as const, validate };
+  useGame.setState({ client: remote, orders: [[{ type: 'SetProductionQueue', city: city.id, queue: [scout, mill, works] }]] });
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(btn('Remove Mill from queue').getAttribute('aria-disabled')).toBe('true');
+  expect(validate).not.toHaveBeenCalled();
+});
