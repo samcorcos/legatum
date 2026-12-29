@@ -2,7 +2,7 @@
 import { act, lazy, Suspense } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { worldBounds } from '../map/render';
+import { knownBounds } from '../map/knownBounds';
 import { hexToPixel } from '../hex';
 import { useGame } from '../store';
 import { useMapTouch } from '../map/mapTouch';
@@ -131,12 +131,12 @@ it.each([
   expect(onFail).toHaveBeenCalledOnce();
 });
 
-it('keeps the camera on the world', () => {
+it('keeps the camera inside the padded known area', () => {
   show();
   const { camera, redraw } = (window as unknown as { legatumRustMap: { camera: { x: number; y: number }; redraw(): void } }).legatumRustMap;
   Object.assign(camera, { x: 1e6, y: -1e6 });
   redraw();
-  const world = worldBounds(view);
+  const world = knownBounds(view, false);
   expect(camera.x).toBeLessThanOrEqual(world.maxX);
   expect(camera.y).toBeGreaterThanOrEqual(world.minY - 40);
   expect(FakeWorker.last.sent.at(-1)).toMatchObject({ type: 'camera', x: camera.x, y: camera.y });
