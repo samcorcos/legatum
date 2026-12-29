@@ -1020,6 +1020,51 @@ fn recovered_walls_do_not_protect_an_entering_guard() {
 }
 
 #[test]
+fn single_bomber_overkill_requires_empty_walls() {
+    use crate::Order;
+    use crate::rules::test_support::{resolve_units, unit};
+
+    for walls in [true, false] {
+        let (mut s, home, c) = recovered_walls(1);
+        let city = s.cities.get_mut(&c).unwrap();
+        if !walls {
+            city.buildings.clear();
+            city.walls_level = 0;
+        }
+        let target = city.pos;
+        let guard = unit(&mut s, 1, Spearman, target);
+        s.units.get_mut(&guard).unwrap().hp = 10;
+        unit(&mut s, 0, Scout, target.neighbor(3)); // Spot the garrison.
+        crate::rules::air::base_new(&mut s, home, Bomber);
+        let plane = s.aircraft.last().unwrap().id;
+        visibility::update_explored(&mut s);
+
+        let orders = vec![Order::AirStrike { plane, target }];
+        assert!(crate::rules::validate_orders(&s, P0, &orders).is_empty());
+        let f = forecast_air_strike(&player_view(&s, P0), plane, target).unwrap();
+        let (next, events) = resolve_units(&s, &[(P0, orders)].into());
+        assert!(!next.units.contains_key(&guard));
+        let mut bombards = events
+            .iter()
+            .filter(|e| matches!(e, Event::CityBombarded { .. }));
+        if walls {
+            let city = &next.cities[&c];
+            assert_eq!((city.hp, city.walls_hp(), city.population), (0, 1000, 1));
+            assert!(f.spill.is_none());
+        } else {
+            assert!(!next.cities.contains_key(&c));
+            let spill = f.spill.unwrap();
+            assert!(spill.destroys);
+            assert_eq!(spill.population_lost, 1);
+            assert!(matches!(bombards.next(), Some(Event::CityBombarded {
+                city, population_lost: 1, population_left: 0, overkill: 1, ..
+            }) if *city == c));
+        }
+        assert!(bombards.next().is_none());
+    }
+}
+
+#[test]
 fn recovered_walls_stop_air_overkill_and_held_shots_use_the_surviving_population() {
     use crate::Order;
     use crate::rules::test_support::{resolve_units, unit};
