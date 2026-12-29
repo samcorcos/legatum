@@ -131,11 +131,11 @@ describe.skipIf(!available)('the iPhone forecast card says what the web phone sa
     }
   });
 
-  it('keeps city fire but drops the lethal counterattack when the volley destroys the city', () => {
+  it.each([35, 5])('counts only city fire against a %i HP Spearman when the volley destroys the city', (hp) => {
     const { fixture, open, city, shots } = destructionFixture();
     city.buildings = ['Walls'];
     city.wallsLevel = 1;
-    fixture.units.find((u) => u.id === open.first)!.hp = 35;
+    fixture.units.find((u) => u.id === open.first)!.hp = hp;
     // Leave one health on the Walls so the city fires and the first Archer breaks through.
     client.load(coreFixture(fixture).replace('"walls_level":1,"hp":5', '"walls_level":1,"walls_damage":99,"hp":5'));
     const view = client.view(0);
@@ -143,13 +143,14 @@ describe.skipIf(!available)('the iPhone forecast card says what the web phone sa
     const f = client.forecast(0, unit.id, city.pos, 'Melee')!;
     const fire = cityFireOutcome(f, 'India', unit.kind)!;
     expect(fire.canDie).toBe(true);
-    expect(fire.fire).toBeLessThan(unit.hp);
+    const lost = hp === 5;
+    expect(fire.fire >= hp).toBe(lost);
     const a = client.assault(0, unit.id, city.pos, 'Melee', assaultAlongside(view, unit.id, city.pos, shots))!;
     expect(a.city_destroyed).toBe(true);
     const card = phone(call(view, unit, city.pos, f, a));
     expect(card).toEqual(web(f, false, view, unit, city.pos, a, []));
-    expect(card.warn).toBeNull();
-    expect(card.you?.after).toBe(unit.hp - fire.fire);
+    expect(card.warn).toEqual(lost ? expect.stringContaining('will be destroyed (city fire included)') : null);
+    expect(card.you).toMatchObject({ lost, after: Math.max(0, hp - fire.fire) });
   });
 
   it('uses the post-volley Celtic reward for either land selection, including held shots', () => {

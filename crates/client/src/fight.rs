@@ -1557,7 +1557,7 @@ pub fn fight_card(
             hp: f.attacker_hp,
             after: if lost { 0 } else { hp_after },
             max: data::UNIT_HP,
-            lost,
+            lost: loss >= 100,
             walls: None,
             unit: Some((unit.kind, my_faction)),
             barbarian: false,
