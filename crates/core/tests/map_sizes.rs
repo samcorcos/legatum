@@ -197,9 +197,12 @@ fn options_are_deterministic_and_team_ids_are_only_labels() {
             }
             for player in &mut setup.players {
                 player.team = TeamId(100 - player.team.0);
-                player.is_human = !player.is_human;
+                player.is_human = false;
                 player.difficulty = AiDifficulty::Hard;
             }
+            assert_eq!(default, generate(&setup));
+            setup.players[0].is_human = true;
+            setup.players[4].is_human = true;
             assert_eq!(default, generate(&setup));
         }
     }
@@ -230,4 +233,57 @@ fn opting_out_can_separate_teammates() {
         separated,
         "opting out must actually disable teammate proximity"
     );
+}
+
+#[test]
+fn human_rivals_get_the_widest_subset_even_after_faction_swaps() {
+    for seed in 0..9 {
+        for humans in 2..=3 {
+            let mut s = setup(seed, 48, 32, 6);
+            let seats = [1, 4, 5];
+            s.players[0].is_human = false;
+            for (i, &seat) in seats[..humans].iter().enumerate() {
+                s.players[seat].is_human = true;
+                s.players[seat].faction =
+                    [Faction::India, Faction::Rome, Faction::Mongols][(i + seed as usize) % 3];
+            }
+            let ((map, starts), retries) = generate_counted(&s);
+            assert_eq!(
+                ((map.clone(), starts.clone()), retries),
+                generate_counted(&s)
+            );
+            check_quality(&map, &starts, &s);
+            let gap = |i: usize, j: usize, k: usize| {
+                let d = starts[i].distance(starts[j]);
+                if humans == 2 {
+                    d
+                } else {
+                    d.min(starts[i].distance(starts[k]))
+                        .min(starts[j].distance(starts[k]))
+                }
+            };
+            let actual = gap(seats[0], seats[1], seats[2]);
+            for i in 0..6 {
+                for j in 0..i {
+                    for k in 0..6 {
+                        assert!(actual >= gap(i, j, k), "seed {seed}, {humans} humans");
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn rival_humans_on_teams_keep_their_allies_nearby() {
+    for seed in 0..6 {
+        let mut s = setup(seed, 40, 26, 4);
+        for (i, p) in s.players.iter_mut().enumerate() {
+            p.team = TeamId((i % 2) as u8);
+            p.is_human = i < 2 || seed % 2 == 0;
+        }
+        let (map, starts) = generate(&s);
+        check_teams(&starts, &s);
+        check_quality(&map, &starts, &s);
+    }
 }

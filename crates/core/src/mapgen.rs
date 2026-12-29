@@ -572,6 +572,68 @@ fn faction_start_score(
     }
 }
 
+/// Positions in the current (possibly shuffled) seat order.
+fn human_rivals(seats: &[usize], setup: &GameSetup) -> Vec<(usize, usize)> {
+    let mut pairs = Vec::new();
+    for (i, &seat) in seats.iter().enumerate() {
+        let player = &setup.players[seat];
+        if player.is_human {
+            for (j, &other) in seats[..i].iter().enumerate() {
+                let rival = &setup.players[other];
+                if rival.is_human && player.team != rival.team {
+                    pairs.push((i, j));
+                }
+            }
+        }
+    }
+    pairs
+}
+
+fn human_gap(pairs: &[(usize, usize)], at: impl Fn(usize) -> Hex) -> i32 {
+    pairs
+        .iter()
+        .map(|&(i, j)| at(i).distance(at(j)))
+        .min()
+        .unwrap_or(0)
+}
+
+/// In a free-for-all every other seat is a rival, so reassigning sites preserves
+/// quality. At most eight seats means at most 70 subsets of the requested size.
+fn spread_humans(starts: &mut [Hex], setup: &GameSetup, pairs: &[(usize, usize)]) {
+    let mut best = human_gap(pairs, |i| starts[i]);
+    let humans = setup
+        .players
+        .iter()
+        .enumerate()
+        .fold(0usize, |mask, (i, p)| mask | ((p.is_human as usize) << i));
+    let mut selected = humans;
+    for mask in 0usize..1 << starts.len() {
+        if mask.count_ones() != humans.count_ones() {
+            continue;
+        }
+        let mut gap = i32::MAX;
+        for i in 0..starts.len() {
+            if mask & (1 << i) == 0 {
+                continue;
+            }
+            for j in 0..i {
+                if mask & (1 << j) != 0 {
+                    gap = gap.min(starts[i].distance(starts[j]));
+                }
+            }
+        }
+        if gap > best {
+            selected = mask;
+            best = gap;
+        }
+    }
+    let count = starts.len();
+    let indices = |mask: usize| (0..count).filter(move |i| mask & (1 << i) != 0);
+    for (human, ai) in indices(humans & !selected).zip(indices(selected & !humans)) {
+        starts.swap(human, ai);
+    }
+}
+
 /// Reassign only already-picked start locations so factions with mechanic-backed terrain or
 /// frontier needs prefer their best matching site (India, Rome, Mongols).
 /// Keeps the search's quality and ally-spacing guarantees after every seat swap, so this pass
@@ -580,6 +642,7 @@ fn assign_faction_starts(map: &Map, starts: &mut [Hex], setup: &GameSetup, optio
     use crate::types::Faction;
     let seats: Vec<_> = (0..starts.len()).collect();
     let ruins: Vec<_> = map.hexes().filter(|&h| map.get(h).unwrap().ruin).collect();
+    let pairs = human_rivals(&seats, setup);
     let mut assigned = vec![false; starts.len()];
     let order = [Faction::India, Faction::Rome, Faction::Mongols];
     for target_faction in order {
@@ -593,6 +656,7 @@ fn assign_faction_starts(map: &Map, starts: &mut [Hex], setup: &GameSetup, optio
             let mut candidates: Vec<_> =
                 (0..starts.len()).filter(|&seat| !assigned[seat]).collect();
             candidates.sort_by_key(|&seat| (std::cmp::Reverse(scores[seat]), seat));
+            let gap = human_gap(&pairs, |i| starts[i]);
             for seat in candidates {
                 starts.swap(player, seat);
                 let qualities: Vec<_> = (0..starts.len())
@@ -604,7 +668,10 @@ fn assign_faction_starts(map: &Map, starts: &mut [Hex], setup: &GameSetup, optio
                     .is_some_and(|low| *low >= START_MIN_QUALITY)
                     && qualities.iter().max().unwrap() - qualities.iter().min().unwrap()
                         <= START_MAX_QUALITY_SPREAD;
-                if band_ok && layout_ok(starts.len(), |i| starts[i], &seats, setup, options) {
+                if band_ok
+                    && human_gap(&pairs, |i| starts[i]) >= gap
+                    && layout_ok(starts.len(), |i| starts[i], &seats, setup, options)
+                {
                     break;
                 }
                 starts.swap(player, seat);
@@ -730,6 +797,14 @@ fn pick_starts(
         shuffle(group, &mut rng);
     }
     let seats: Vec<_> = groups.into_iter().flatten().collect();
+    let pairs = human_rivals(&seats, setup);
+    let ordered: Vec<_> = (0..seats.len()).collect();
+    let rivals = human_rivals(&ordered, setup);
+    let free_for_all = setup
+        .players
+        .iter()
+        .enumerate()
+        .all(|(i, p)| setup.players[..i].iter().all(|q| p.team != q.team));
     let band = START_MAX_QUALITY_SPREAD - RIVAL_QUALITY_RANGE;
     let highest = candidates.iter().map(|c| c.quality).max()?;
     // Prefer a fresh map with the full floor over weakening a crowded map. Only after
@@ -742,6 +817,8 @@ fn pick_starts(
         0
     };
     for floor in (minimum_floor..=START_MIN_PRODUCTION_UNITS).rev() {
+        let mut best = None;
+        let mut widest = 0;
         for low in (START_MIN_QUALITY..=highest).rev().step_by(6) {
             let pool: Vec<_> = candidates
                 .iter()
@@ -754,13 +831,27 @@ fn pick_starts(
             let mut chosen = Vec::new();
             let mut budget = START_SEARCH_BUDGET;
             if search_starts(&pool, &seats, setup, options, &mut chosen, &mut budget) {
-                improve_starts(&pool, &seats, setup, options, &mut chosen);
+                improve_starts(&pool, &seats, setup, options, &mut chosen, &pairs);
                 let mut starts = vec![Hex::new(0, 0); seats.len()];
                 for (&seat, candidate) in seats.iter().zip(chosen) {
                     starts[seat] = candidate.hex;
                 }
-                return Some(starts);
+                if pairs.is_empty() {
+                    return Some(starts);
+                }
+                if free_for_all {
+                    spread_humans(&mut starts, setup, &rivals);
+                }
+                let gap = human_gap(&rivals, |i| starts[i]);
+                if gap > widest {
+                    widest = gap;
+                    best = Some(starts);
+                }
             }
+        }
+        // Keep the higher quality band on ties. Never relax the production floor for distance.
+        if best.is_some() {
+            return best;
         }
     }
     None
@@ -907,7 +998,7 @@ fn layout_ok(
     true
 }
 
-/// Once a feasible band is found, minimize actual max-minus-min (including nearest rivals),
+/// Within a feasible band, maximize rival human spacing, then minimize actual max-minus-min (including nearest rivals),
 /// breaking equal spreads by the worst score, then total quality. A fixed number of passes
 /// bounds work identically on native and WASM; no wall-clock or floating-point decisions.
 fn improve_starts(
@@ -916,15 +1007,22 @@ fn improve_starts(
     setup: &GameSetup,
     options: StartOptions,
     chosen: &mut [StartCandidate],
+    pairs: &[(usize, usize)],
 ) {
-    let mut rank = layout_rank(chosen, seats, setup);
+    let score = |sites: &[StartCandidate]| {
+        (
+            std::cmp::Reverse(human_gap(pairs, |i| sites[i].hex)),
+            layout_rank(sites, seats, setup),
+        )
+    };
+    let mut rank = score(chosen);
     for _ in 0..4 {
         let mut changed = false;
         for i in 0..chosen.len() {
             let mut best = chosen[i];
             for &candidate in pool {
                 chosen[i] = candidate;
-                let next_rank = layout_rank(chosen, seats, setup);
+                let next_rank = score(chosen);
                 if next_rank < rank
                     && layout_ok(chosen.len(), |j| chosen[j].hex, seats, setup, options)
                 {
@@ -1077,6 +1175,28 @@ mod tests {
 
     fn setup(seed: u64) -> GameSetup {
         GameSetup::standard(seed, [Faction::Switzerland, Faction::India])
+    }
+
+    #[test]
+    fn spread_humans_maximizes_the_closest_pair_before_faction_preferences() {
+        let mut s = GameSetup::all_ai(4);
+        s.players.truncate(5);
+        let sites = [0, 7, 15, 23, 31].map(|q| Hex::new(q, 4));
+        for seat in [1, 3, 2] {
+            s.players[seat].is_human = true;
+            if seat == 1 {
+                continue;
+            }
+            let pairs = human_rivals(&[0, 1, 2, 3, 4], &s);
+            let mut starts = sites;
+            spread_humans(&mut starts, &s, &pairs);
+            assert_eq!(
+                human_gap(&pairs, |i| starts[i]),
+                if seat == 3 { 31 } else { 15 }
+            );
+            starts.sort();
+            assert_eq!(starts, sites);
+        }
     }
 
     #[test]

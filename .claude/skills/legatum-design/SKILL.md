@@ -5,6 +5,8 @@ description: This skill should be used whenever proposing or evaluating Legatum 
 
 # Legatum design: how we think
 
+Rival human capitals get room to expand before faction preferences apply. Keep teammates together ([#3994](https://github.com/samcorcos/legatum/issues/3994), `docs/design/decisions/2026-12/29-human-starts.md`).
+
 For anything about factions, also load `legatum-factions` (the faction method, current designs and lessons).
 
 The source of truth for decisions is the design doc's decisions log, `docs/design/decisions/` (see CLAUDE.md). This skill holds the *reasoning style* and the rejected ideas. Load `legatum-rules` too: every idea must work in this game's actual rules.
