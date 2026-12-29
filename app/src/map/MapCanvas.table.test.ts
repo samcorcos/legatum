@@ -918,13 +918,13 @@ it('draws the flat map in the same frame the renderer fails, and never asks it a
 });
 
 it('falls back to the last shown pan when the device is lost before the final drag frame', () => {
-  press('pointerdown', 600, 400);
-  press('pointermove', 708, 427);
+  const drag = MOVERS['a drag'];
+  drag.go(false);
   frame();
   const { x, y, zoom } = hook().camera;
   vi.spyOn(surface, 'draw').mockReturnValue('defer');
-  press('pointermove', 720, 430);
-  press('pointerup', 720, 430);
+  drag.go(true);
+  drag.end();
   rest();
   expect(hook().camera.x).not.toBe(x);
   vi.spyOn(console, 'warn').mockImplementation(() => {});
