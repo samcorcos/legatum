@@ -864,7 +864,7 @@ export function MachinesTip({ view, orders = [], errors = [] }: { view: PlayerVi
   const queued: UsedEntry[] = pending ? pending.machinesEntries : [];
   const bottleneck = (() => {
     if (!oilRevealed) return 'Combustion reveals Oil on the map so Steel and Oil can make Machines.';
-    if (factoryCount === 0 && oilSupply === 0) return 'Needs both a working Factory and an Oil deposit inside your borders.';
+    if (factoryCount === 0 && oilSupply === 0) return 'Secure Oil to run the Factory.';
     if (factoryCount === 0) return 'Build a working Factory (1 Steel + 1 Oil → 1 Machines).';
     const min = Math.min(factoryCount, steelForMachines, oilSupply);
     const fMin = factoryCount === min;
@@ -883,6 +883,7 @@ export function MachinesTip({ view, orders = [], errors = [] }: { view: PlayerVi
       {short && <Icon name="ui-alert" size={12} className="ui-mark" />}
       {short ? `Short of Machines: needs ${machinesUsed}, supplies ${machinesSupply}` : machinesSupply === 0 && machinesUsed === 0 ? 'No Machines yet' : `Machines · ${spare} spare of ${machinesSupply}`}
     </div>
+    <div className="bd-note"><Amounts text="Build a Factory. After Combustion, each working Factory turns 1 Steel + 1 Oil into 1 Machines on demand." /></div>
     <div className="bd-note">{industryUse('Machines', view.research.known)}</div>
     <div className="bd">
       <div className="bd-title">Machines supply</div>
@@ -917,7 +918,6 @@ export function MachinesTip({ view, orders = [], errors = [] }: { view: PlayerVi
     {short
       ? <div className="bd-row neg supply-totals"><span>Needs {machinesUsed}, supplies {machinesSupply}</span><b>Short by {Math.max(1, machinesUsed - machinesSupply)}</b></div>
       : <div className="bd-row bd-total"><span>Spare</span><span>{Math.max(0, spare)}</span></div>}
-    <div className="bd-note"><Amounts text="Each working Factory turns 1 Steel + 1 Oil → 1 Machines on demand." /></div>
   </div>;
 }
 
