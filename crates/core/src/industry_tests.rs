@@ -1743,6 +1743,7 @@ fn partial_restoration_preserves_remaining_shortage_and_emits_only_restored_even
             idle: 0,
             supplied: 3,
             used: 1,
+            reason: None,
         } if *player == p0
     )));
     let uv_b = player_view(&silicon_back, p0)
