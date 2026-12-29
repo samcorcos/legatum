@@ -1,4 +1,4 @@
-import { coloniaRingKey, COLONIA_SITE_RULE } from '../goalCities';
+import { COLONIA_RING_KEY, COLONIA_SITE_RULE } from '../goalCities';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { Hex, PlayerPublic } from '../types';
@@ -15,7 +15,7 @@ import './lenses.css';
  * shows only the "Lens: X" toggle (as on phones) until the selection is cleared.
  * `docked`: integrated along the top edge of the bottom-left Minimap on desktop/tablet (#992 Stage 1).
  * `shell`: the phone shell's Lens medallion, a short sheet when open (styled in mobile/shell/shared.css). */
-export function LensSwitcher({ hasFighters, hasCoverage, lens, onChange, sites, onInspect, settlerId, players, me, collapsed = false, docked = false, coloniaFounder = false, ringKey = coloniaRingKey(null), founderName = 'Settler', founderInHand = true, shell = false }: {
+export function LensSwitcher({ hasFighters, hasCoverage, lens, onChange, sites, onInspect, settlerId, players, me, collapsed = false, docked = false, coloniaFounder = false, ringKey = COLONIA_RING_KEY, founderName = 'Settler', founderInHand = true, shell = false }: {
   shell?: boolean;
   hasFighters?: boolean;
   hasCoverage?: boolean;

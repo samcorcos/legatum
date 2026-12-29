@@ -4,8 +4,6 @@
 // (one section per agreement, a row per empire that would agree, its price from your side). A row opens the empire's
 // page; a price opens the deal table filled in. The dock holds the one action the race calls for, when there is one.
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { ageCards, priceWords } from '../../../ageCards';
-import { recommendedCard } from '../../../pointsAvailable';
 import { dealsOn } from '../../../deals';
 import { isNoGoldPlayer } from '../../../data';
 import { empireTitle, unmetTeam, withDeclaredWars } from '../../../empires';
@@ -21,7 +19,6 @@ import { HOLD_TURNS } from '../../../victoryHold';
 import { buildVpModel, type VpEmpire, type VpModel, type VpRow } from '../../../vpModel';
 import { coalitionMove, openDeclareWar, openJoinCoalition, useCoalitionAllies } from '../../../warPrompt';
 import { useTradeRows } from '../../../ui/dealQuotes';
-import { useAgePay } from '../../../ui/ageCard/payDialog';
 import { Icon } from '../../../ui/index';
 import { ScoreParts } from '../../../ui/ScoreParts';
 import { isScoreGame, ledgerName, ordinal, teamScores, thousands } from '../../../score';
@@ -30,7 +27,6 @@ import { AnsweredLine, EndedNote, useEnded } from './OfferSheet';
 import { DealNotes, DealPrice, PageNav, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
 import { possessiveName, upperFirst, verbFor } from '../../../plural';
 import { withThe } from '../../../resources';
-import { missionsOn } from '../../../missions/model';
 import { PhoneMissions } from './PhoneMissions';
 import { ledgerEmpires, ledgerRows, quickDealSections, inScoreRaceOrder, raceItems, type DealSection } from './raceRows';
 
@@ -60,7 +56,7 @@ export function RacePage({ view, tab, onTab, onClose, onAnswer, under }: {
   const model = useMemo(() => buildVpModel(watching ? view : withDeclaredWars(view, orders, errors), { neutral: watching }), [view, orders, errors, watching]);
   const mine = model.rows.find((r) => r.isMine);
   const showDeals = !watching && !view.diplomacy.legacy && dealsOn(view);
-  const missions = missionsOn(view) && !watching;
+  const missions = !watching;
   const current: RaceTab = (tab === 'deals' && !showDeals) || (tab === 'missions' && !missions) ? 'race' : tab;
   const [ledgerAt, setLedgerAt] = useState(0);
   const target = mine?.target ?? model.rows[0]?.target ?? 10;
@@ -87,11 +83,8 @@ export function RacePage({ view, tab, onTab, onClose, onAnswer, under }: {
 function RaceList({ view, model, watching, onLedger }: { view: PlayerView; model: VpModel; watching: boolean; onLedger: (i: number) => void }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const errors = useGame((s) => s.errors[s.seat]) ?? [];
-  const readOnly = useGame(isReadOnlyObserver);
   const newWars = useGame((s) => s.report?.alarms?.[s.seat]);
   const live = !view.finished && !view.continued_after_victory;
-  // Your Age card you have not paid: a second line on your row, with Pay reopening the New Age plate.
-  const card = !readOnly && live ? recommendedCard(view, ageCards(view, orders, errors).filter((c) => c.paid)) : null;
   // A score game: one list, best score first; each row says its rank and score, yours and the leader's the parts too.
   const scores = isScoreGame(view) ? teamScores(view, { neutral: watching }) : null;
   const items = scores ? inScoreRaceOrder(raceItems(model, { foldUnmet: false, watching }), scores) : raceItems(model, { watching });
@@ -128,10 +121,6 @@ function RaceList({ view, model, watching, onLedger }: { view: PlayerView; model
           aria-label={`${name}: ${sc ? `${ordinal(sc.rank)}, score ${thousands(sc.score)}` : `${row.vp} of ${row.target} VP`}${rel ? `, ${rel.text}` : ''}${holding ? `, ${holdWords(row)}` : ''}`}
           onClick={() => (opens === 'empire' ? openEmpire(row.team) : onLedger(ledgerEmpires(model).findIndex((p) => p.row === row)))}>{body}</button>
           : <div className="m-vr-row" data-testid={`race-row-${row.team}`}>{body}</div>}
-        {row.isMine && card && card.price && <div className="m-vr-age" data-advisor="age-card" data-era={card.era} data-testid="race-age-card">
-          <span>Age card: <b className="m-neg">{priceWords(card.price)}</b> for +{card.vp} VP</span>
-          <button type="button" className="m-btn m-vr-pay" data-advisor="age-card-pay" data-testid="race-age-pay" onClick={() => { useAgePay.getState().open(card.era); feel.select(); }}>Pay</button>
-        </div>}
       </li>;
     })}
   </ol>;
@@ -209,11 +198,8 @@ function LedgerPage({ model, row, e, gold }: { model: VpModel; row: VpRow; e: Vp
     <ul className="m-rows m-vr-ways" aria-label={`${who}: ways to score`}>
       {lines.map((l) => <li key={l.key} className="m-row" data-testid={`ledger-line-${l.kind}`}>
         <span className="m-row-art m-emblem"><Icon name={l.icon} size={20} /></span>
-        <span className="m-row-text"><span className="m-row-line"><b>{l.label}</b></span><small>{l.value}</small>{l.progress && <small data-testid="ledger-progress">{l.progress.label}</small>}</span>
-        {/* The progress line gives the count, or what a full bar still waits for. A goal of one step has nothing to measure. */}
-        {l.progress ? l.progress.target > 1 && <span className="m-vr-meter" aria-hidden="true">
-          <i style={{ width: `${Math.min(100, (l.progress.value / l.progress.target) * 100)}%` }} />
-        </span> : l.vp > 0 ? <b className="m-vr-plus">+{l.vp}</b> : null}
+        <span className="m-row-text"><span className="m-row-line"><b>{l.label}</b></span><small>{l.value}</small></span>
+        {l.vp > 0 && <b className="m-vr-plus">+{l.vp}</b>}
       </li>)}
     </ul>
     {gold && <p className="m-vr-gold"><Icon name="yield-gold" size={14} /> <b>{e.gold.toLocaleString('en-US')}</b> Gold in the treasury</p>}

@@ -12,10 +12,7 @@ import { HoldStrips, rowRelation, type RowRelation } from './VpHoldings';
 import { RivalsTable } from './RivalsTable';
 import { isScoreGame, ledgerName, scoreTurnLimit } from '../score';
 import { LeaderRibbon } from './LeaderRibbon';
-import { SidebarAgeCards } from './EraObjectives';
-import { SidebarFactionGoal } from './FactionGoalProgress';
 import { useRowsBelow } from './useRowsBelow';
-import { missionsOn } from '../missions/model';
 import { SidebarMissions } from '../missions/SidebarMissions';
 import { openLedger } from '../missions/state';
 
@@ -199,9 +196,9 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
           <CoalitionStrip view={view} rival={rival} />
         </div>
       )}
-      {missionsOn(view) && !rivalsOpen && showGoal && <SidebarMissions view={view} />}
-      {!missionsOn(view) && !rivalsOpen && showGoal && !finished && !readOnly && <SidebarFactionGoal view={view} />}
-      {!missionsOn(view) && !rivalsOpen && !finished && !readOnly && model && <SidebarAgeCards view={view} />}
+      {!rivalsOpen && showGoal && <SidebarMissions view={view} />}
+      
+      
       {empiresBelow > 0 && <button type="button" className="sidebar-more" data-testid="sidebar-more" onClick={() => sidebarScroll.current?.scrollBy({ top: sidebarScroll.current.clientHeight * 0.8, behavior: 'smooth' })}>+{empiresBelow} more {empiresBelow === 1 ? 'empire' : 'empires'}</button>}
     </div>
   </>;

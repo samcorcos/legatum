@@ -20,7 +20,7 @@ import { Kbd } from '../ui/index';
 /** The turn limit joins the turn number only this close to it. */
 const FINAL_TURNS = 25;
 const CHIPS = 3;
-const KIND: Record<PendingDecision['kind'], string> = { unit: 'Unit', air: 'Aircraft', promotion: 'Promote', city: 'Production', research: 'Research', freeTechs: 'Research', diplomacy: 'Diplomacy', goal: 'Goal', siege: 'Under attack', treasury: 'Out of Gold' };
+const KIND: Record<PendingDecision['kind'], string> = { unit: 'Unit', air: 'Aircraft', promotion: 'Promote', city: 'Production', research: 'Research', freeTechs: 'Research', diplomacy: 'Diplomacy', siege: 'Under attack', treasury: 'Out of Gold' };
 const keyOf = (d: PendingDecision) => `${d.kind}-${'id' in d ? d.id : 'action' in d ? d.action : ''}`;
 
 /** What the turn still waits for, in the order Return walks it, and the one the turn block names. */
@@ -32,10 +32,9 @@ function useTurn(view: PlayerView) {
   const selection = useGame((s) => s.selection);
   const siegeSeen = useGame((s) => s.siegeSeen);
   const airHeld = useGame((s) => s.airHeld);
-  const goalDecisionSeen = useGame((s) => s.goalDecisionSeen);
   const report = useGame((s) => s.report);
   // An eliminated seat never gets the frame (GameScreen keeps observers on the older layout).
-  const decisions = pendingDecisions(view, orders[seat] ?? [], errors[seat] ?? [], { humans, orders, errors, siegeSeen, airHeld, seat, report, goalDecisionSeen, selection });
+  const decisions = pendingDecisions(view, orders[seat] ?? [], errors[seat] ?? [], { humans, orders, errors, siegeSeen, airHeld, seat, report, selection });
   // The turn block names what a click on it opens: the store's own rule (`nextStep`). The Return key still walks the
   // whole list, so it can differ when this label wraps (issue 2076).
   const { next, wrap } = nextStep(decisions, selection, view);

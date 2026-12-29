@@ -11,7 +11,6 @@ import { factionIfMet } from './empires';
 import {
   airDefenceSpentText, assaultText, capturedNow, capturePointFor, combinedSummary, healthSplit, laterAttackText, laterAttackTitle, tradeMark, type forecastModel,
 } from './forecastModel';
-import { goalCityCaptureLine, goalCityCaptures, GOAL_CITY_ICON } from './goalCities';
 import { distance } from './hex';
 import { captureHoldLine } from './holdSources';
 import { forecastEraHeadline, outclasses } from './map/unitEra';
@@ -87,7 +86,6 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
 
   // What a capture scores, first: it can decide the attack.
   if (city && !o.ranged && capturePointFor(view, city, unit.owner)) note('capital-vp', `+1 VP while you hold ${city.name}`, 'vp', 'vp');
-  if (city && !o.ranged && !sacks) for (const { g, vp } of goalCityCaptures(view, city.id, unit.owner)) note(`goal-${g.kind}`, goalCityCaptureLine(view, g, vp), 'vp', GOAL_CITY_ICON[g.kind]);
   if (city && melee) note('hold', captureHoldLine(view, city), 'vp', 'vp');
   if (city) note('homecoming', homecomingLine(city, unit, o.ranged, capturedNow(m)), 'good', 'city');
   if (city && melee && city.owner !== unit.owner && !sacks) note('upkeep', captureUpkeepForecast(view), 'bad', 'yield-gold');

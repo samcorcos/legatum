@@ -1,7 +1,7 @@
 import { fromOffset, within } from '../hex';
 import { coreFixture } from './coreFixture';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
-import { resolveFixture } from './fixtureEngine';
+import { beginGreatDeed, resolveFixture } from './fixtureEngine';
 import { thresholdsFor } from '../promotion';
 import { idxOf, refreshVision } from './fixtureEngine';
 import type { Faction, TechId } from '../types';
@@ -39,45 +39,6 @@ function base(seed: string, human: Faction, ai: { faction: Faction; name: string
   return s;
 }
 
-/** Aztecs with 54 population to spare and four cities of different sizes, ready for the New Fire. */
-export function swarmState(): MState {
-  const s = base('710101', 'Aztecs', [{ faction: 'Celts', name: 'AI 2' }]);
-  city(s, 0, 8, 7, 'Hive', 26, true);
-  city(s, 0, 16, 10, 'Spore', 22);
-  city(s, 0, 9, 15, 'Cell', 9);
-  city(s, 0, 21, 16, 'Seed', 1);
-  city(s, 1, 26, 4, 'Greenwatch', 4, true);
-  spawnUnit(s, 0, 'Scout', fromOffset(12, 9), false);
-  s.turn = 120;
-  refreshVision(s);
-  return s;
-}
-
-/**
- * A legacy Sakoku scenario with four cities and two rivals, at Peace. `turns` is the vow (null: the country is open).
- */
-export function sakokuState(turns: number | null = null, enemyInLand = false): MState {
-  const s = base('710106', 'India', [{ faction: 'Celts', name: 'AI 2' }, { faction: 'Mongols', name: 'AI 3' }]);
-  const hive = city(s, 0, 8, 7, 'Hive', 12, true);
-  city(s, 0, 14, 9, 'Spore', 8);
-  city(s, 0, 9, 14, 'Cell', 6);
-  city(s, 1, 26, 4, 'Greenwatch', 4, true);
-  city(s, 2, 25, 17, 'Waystation', 4, true);
-  spawnUnit(s, 0, 'Spearman', hive.pos, false);
-  spawnUnit(s, 0, 'Scout', fromOffset(12, 9), false);
-  s.players[0].goalRule = 'Sakoku';
-  s.players[0].sakokuTurns = turns;
-  if (turns !== null && turns >= 30) { s.players[0].factionGoalDone = true; s.players[0].factionGoalReachedBefore = true; }
-  if (enemyInLand) {
-    for (const r of s.diplomacy?.relations ?? []) if (r.a === 0 && r.b === 1) r.state = 'War';
-    const at = hive.grownTiles[0] ?? fromOffset(9, 8);
-    spawnUnit(s, 1, 'Spearman', at, false);
-  }
-  s.turn = turns === null ? 60 : 90;
-  refreshVision(s);
-  return s;
-}
-
 /** Egypt with two cities and a rival: the Royal Tomb's work is `turns` along, on (`working`) or not. */
 export function tombState(turns = 0, working = false): MState {
   const s = base('710108', 'Egypt', [{ faction: 'Celts', name: 'AI 2' }]);
@@ -88,29 +49,7 @@ export function tombState(turns = 0, working = false): MState {
   s.players[0].tombTurns = turns;
   s.players[0].tombWork = working;
   s.turn = 80;
-  refreshVision(s);
-  return s;
-}
-
-/**
- * A Celtic human at war with a closed India (an AI) whose vow is held: a Celtic Spearman already stands inside Indian land,
- * so the held VP is gone (`parked`), or a rival Spearman waits outside (`!parked`) and the VP is held.
- */
-function sakokuRivalState(parked = true): MState {
-  const s = base('710107', 'Celts', [{ faction: 'India', name: 'AI 2' }]);
-  const home = city(s, 0, 6, 6, 'Greenhold', 6, true);
-  const hive = city(s, 1, 17, 10, 'Hive', 10, true);
-  city(s, 1, 22, 15, 'Spore', 6);
-  spawnUnit(s, 0, 'Spearman', home.pos, false);
-  spawnUnit(s, 0, 'Scout', fromOffset(9, 8), false);
-  for (const r of s.diplomacy?.relations ?? []) if (r.a === 0 && r.b === 1) r.state = 'War';
-  s.players[1].sakokuTurns = 40;
-  s.players[1].goalRule = 'Sakoku';
-  const inside = hive.grownTiles[0] ?? fromOffset(18, 10);
-  if (parked) spawnUnit(s, 0, 'Spearman', inside, false);
-  s.players[1].factionGoalDone = true;
-  s.players[1].factionGoalReachedBefore = true;
-  s.turn = 100;
+  beginGreatDeed(s, 0);
   refreshVision(s);
   return s;
 }
@@ -124,6 +63,7 @@ export function broadcastState(): MState {
   city(s, 2, 24, 17, 'Waystation', 4, true);
   spawnUnit(s, 0, 'Scout', fromOffset(12, 9), false);
   s.turn = 90;
+  beginGreatDeed(s, 0);
   // Athens has met the Celts and not the Mongols: the confirm names one receiver and hides the other.
   s.diplomacy!.contacts = [[0, 1]];
   refreshVision(s);
@@ -143,7 +83,6 @@ export function freeTechsState(): MState {
   s.players[0].techs = [...KNOWN];
   s.players[0].freeTechsPending = 3;
   s.players[0].freeTechsFrom = 1;
-  s.players[1].factionGoalDone = true;
   s.turn = 91;
   refreshVision(s);
   return s;
@@ -167,6 +106,7 @@ export function retireState(retired = 0): MState {
   s.players[0].veteransRetired = retired;
   if (retired >= 3) s.players[0].factionGoalDone = true;
   s.turn = 130;
+  beginGreatDeed(s, 0);
   refreshVision(s);
   return s;
 }
@@ -178,20 +118,20 @@ export function wildState(): MState {
   for (const c of cities) for (const h of within(c.pos, 3)) { const i = idxOf(s, h); if (s.owner[i] < 0 || s.tileCity[i] === c.id) { s.owner[i] = 0; s.tileCity[i] = c.id; } }
   city(s, 1, 26, 4, 'Waystation', 4, true);
   spawnUnit(s, 0, 'Spearman', fromOffset(8, 8), false);
-  // Every milestone is already claimed, so a turn's report holds only what the rite did.
-s.turn = 100;
+  s.turn = 100;
+  beginGreatDeed(s, 0);
   refreshVision(s);
   return s;
 }
 
-/** The Celts after the call: a camp in every city (guards and scouts too) and the live goal held. */
+/** The Celts after the call: a camp in every city (guards and scouts too) and the great deed done. */
 export function wildCalledState(): MState {
   const s = wildState();
   s.barbarians = { camps: [], next_camp_id: 0, last_camp_turn: 0, known: {} };
   return resolveFixture(s, { 0: [{ type: 'Action', action: { action: 'CallTheWild' } }] });
 }
 
-/** The Celts's camp in Greenhold's land has just lost its guard to a rival soldier standing on it: the next turn clears it, the rival is paid and the Celts lose the VP. */
+/** The Celts's camp in Greenhold's land has just lost its guard to a rival soldier standing on it: the next turn clears it, and the rival is paid. */
 function wildClearedState(): MState {
   const s = wildCalledState();
   const camp = s.barbarians!.camps[0];
@@ -206,36 +146,8 @@ function wildClearedState(): MState {
   return s;
 }
 
-/** Russia with 20 standing tile improvements (including an improved Iron deposit), ready for Scorched Earth. */
-export function scorchedEarthState(): MState {
-  const s = base('710108', 'Russia', [{ faction: 'Celts', name: 'AI 2' }]);
-  const moscow = city(s, 0, 8, 7, 'Moscow', 12, true);
-  const novgorod = city(s, 0, 16, 10, 'Novgorod', 12);
-  city(s, 1, 26, 4, 'Greenwatch', 4, true);
-  s.players[0].techs = ['IronWorking'];
-  s.resource = new Array(s.width * s.height).fill(null);
-  s.improved = new Array(s.width * s.height).fill(0);
-  const centers = new Set([idxOf(s, moscow.pos), idxOf(s, novgorod.pos)]);
-  let count = 0;
-  for (let i = 0; i < s.owner.length && count < 20; i++) {
-    if (s.owner[i] !== 0 || centers.has(i)) continue;
-    if (count === 0) {
-      s.terrain[i] = 'Hills';
-      s.resource[i] = 'Iron';
-    }
-    s.improved[i] = 1;
-    count++;
-  }
-  spawnUnit(s, 0, 'Scout', fromOffset(12, 9), false);
-  s.turn = 100;
-  refreshVision(s);
-  return s;
-}
-
 export const retireCoreSave = (retired = 0) => coreFixture(retireState(retired));
 export const wildCoreSave = () => coreFixture(wildState());
 export const wildClearedCoreSave = () => coreFixture(wildClearedState());
-export const sakokuRivalCoreSave = (parked = true) => coreFixture(sakokuRivalState(parked));
-export const sakokuCoreSave = (turns: number | null = null, enemyInLand = false) => coreFixture(sakokuState(turns, enemyInLand));
 export const broadcastCoreSave = () => coreFixture(broadcastState());
 export const freeTechsCoreSave = () => coreFixture(freeTechsState());

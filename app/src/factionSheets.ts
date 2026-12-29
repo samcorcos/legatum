@@ -6,7 +6,7 @@
 import {
   FLOWER_WARS, AZTEC_NO_HORSES, BUILDING_STATS, INDIA_CAPITAL_RADIUS, INDIA_NETWORK_PERCENT_PER_CITY, INDIA_NETWORK_RADIUS, INDIA_YIELD_PERCENT_PER_HEX,
   GERMANY_PROJECT_GOLD_PERCENT, GERMANY_PROJECT_SCIENCE_PERCENT, PROJECT_GOLD_PERCENT, PROJECT_SCIENCE_PERCENT, EGYPT_NILE_BUILD_PERCENT,
-  KESHIG_KIND, RULES, BYZANTIUM_BUY_CITY, BYZANTIUM_COLLAPSE, BYZANTIUM_COLLAPSE_DETAIL, byzantiumBuyCityDetail, SPECIAL_UNIT, TECH_NAME, UNIT_NAME, UNIT_STATS, specialUnitEdge, specialUnitName, factionGoalVp, itemName, swissInterestRule, swissTollRule, SWISS_CHEAP_BUYS, SWISS_CAPTURE_RULE, SWISS_PASSES, unitStatsFor,
+  KESHIG_KIND, RULES, BYZANTIUM_BUY_CITY, BYZANTIUM_COLLAPSE, BYZANTIUM_COLLAPSE_DETAIL, byzantiumBuyCityDetail, SPECIAL_UNIT, TECH_NAME, UNIT_NAME, UNIT_STATS, specialUnitEdge, specialUnitName, itemName, swissInterestRule, swissTollRule, SWISS_CHEAP_BUYS, SWISS_CAPTURE_RULE, SWISS_PASSES, unitStatsFor,
 } from './data';
 import { pieceAgainst } from './pieceCompare';
 import type { BuildingKind, Faction, ProductionItem, TechId } from './types';
@@ -179,7 +179,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     pairs: [
       { strength: `A city gains ${INDIA_NETWORK_PERCENT_PER_CITY}% Food and Production for every other Indian city within ${INDIA_NETWORK_RADIUS} tiles.`, price: `Cities lose ${INDIA_YIELD_PERCENT_PER_HEX}% of their yields for every tile beyond ${INDIA_CAPITAL_RADIUS} from your capital.`, priceDetail: `Corruption cuts all four yields by ${INDIA_YIELD_PERCENT_PER_HEX}% per tile beyond ${INDIA_CAPITAL_RADIUS} from the capital. At ${indiaZeroAt} tiles its Food, Gold and Science reach zero, though Production never falls below 3.`, strengthIcon: 'city', priceIcon: 'capital' },
       { strength: 'Your cities can be just 3 tiles apart, and each gets +1 Food.', strengthDetail: 'Cities can be founded 3 tiles apart, closer than anyone else. Every city gets +1 Food.', strengthIcon: 'yield-food' },
-      { strength: 'Revenue Office replaces the Market. Build one in every city to unlock the Imperial Diwan.', strengthDetail: `Revenue Office replaces the Market and keeps +3 Gold. Its city pays no city upkeep, but still counts toward the empire's city total.`, goalDetail: `Build one in every owned city to unlock the Imperial Diwan; whoever holds its city scores ${factionGoalVp('India')} VP.`, strengthIcon: 'building-market-india', onCard: true },
+      { strength: 'Revenue Office replaces the Market. Build one in every city to unlock the Imperial Diwan.', strengthDetail: `Revenue Office replaces the Market and keeps +3 Gold. Its city pays no city upkeep, but still counts toward the empire's city total.`, goalDetail: 'Build one in every owned city to unlock the Imperial Diwan.', strengthIcon: 'building-market-india', onCard: true },
       specialRow('India', 'unit-warelephant'),
     ],
     counteredBy: 'Capture the Imperial Diwan, and India loses its points. Contest the compact city network.',

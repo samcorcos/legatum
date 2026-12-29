@@ -35,8 +35,6 @@ import { addAutomatedOrders, addCityAutomatedOrders, automatedUnits, hasAutomate
 import { airOrderPlane, nextUnitNeedingOrders } from './orders';
 import { peacefulRangedAt } from './diplomacy';
 import { topDecision, nextDecision, pendingDecisions, type PendingDecision } from './turnFlow';
-import { pendingRetire } from './goalActions';
-import { coloniaFounder, seenGoalsAfterTurn } from './goalDecision';
 import { aircraftNeedingOrders, effectiveRange, isFighter, settleHealing, withAirHealing, spotsIn, type Hold } from './airWing';
 import { releasedGarrison, type ReleasedUnit } from './releasedGarrison';
 import { movementPaths, turnLines, type HoldCard, type ReportLine, type EventCategory } from './format';
@@ -395,13 +393,11 @@ export interface State {
   resolvingToEnd: boolean;
   vpExpanded: boolean;
   /** The goal action being confirmed (the Great Migration or the broadcast): the dialog, and the map's preview of what it does. */
-  goalDialog: 'Swarm' | 'Sakoku' | 'SakokuReopen' | 'Broadcast' | 'CallTheWild' | 'RetireVeteran' | 'Tomb' | 'TombPause' | 'ScorchedEarth' | null;
+  goalDialog: 'Broadcast' | 'CallTheWild' | 'RetireVeteran' | 'Tomb' | 'TombPause' | null;
   /** The veteran whose retirement the confirm weighs (`goalDialog === 'RetireVeteran'`). */
   goalDialogUnit: number | null;
   /** Per player, the first ready faction-goal decision was opened or deferred. */
-  goalDecisionSeen: Record<number, boolean>;
   /** Per seat, the VP on offer (`pointsKey`) the end-turn check last flagged: a new chance to score asks once. */
-  pointsFlagged: Record<number, string>;
   /** The free-technology picker is open. */
   freeTechsOpen: boolean;
   /** The turn the free-technology prompt last opened for each seat's player: it reopens every turn until the choice is made. */
@@ -719,8 +715,6 @@ export function resetSessionUi(): Partial<State> {
     alarmStep: {},
     siegeSeen: {},
     airHeld: {},
-    goalDecisionSeen: {},
-    pointsFlagged: {},
     freeTechsPrompted: {},
     promotionModalDismissed: {},
     outcomeDismissed: false,
@@ -1700,7 +1694,6 @@ export const useGame = create<State>((set, get) => {
       views: next,
       airHeld: settleHealing(get().airHeld, next, prev),
       unitIntros,
-      goalDecisionSeen: seenGoalsAfterTurn(prev, get().goalDecisionSeen),
       unlockReopen: null,
       eraReopen: null,
       alarmSeen: [],
@@ -2396,8 +2389,6 @@ export const useGame = create<State>((set, get) => {
     vpExpanded: false,
     goalDialog: null,
     goalDialogUnit: null,
-    goalDecisionSeen: {},
-    pointsFlagged: {},
     freeTechsOpen: false,
     freeTechsPrompted: {},
     promotionModalOpen: false,
@@ -3152,17 +3143,6 @@ export const useGame = create<State>((set, get) => {
         // choice only (`commands.ts::releaseHeldUnit` lets go), so the card and the phone's tray show the unit named.
         get().select({ kind: view.aircraft?.some((a) => a.id === decision.id) ? 'air' : 'unit', id: decision.id }, true, true);
         set({ promotionModalOpen: true, ...mapToolFields({ kind: 'idle' }) });
-      }
-      else if (decision.kind === 'goal') {
-        set({ goalDecisionSeen: { ...s.goalDecisionSeen, [view.me]: true } });
-        if (decision.action === 'Colonia') {
-          // The veteran himself: selecting him opens the Settle lens, where gilt rings mark the sites.
-          const founder = coloniaFounder(view, seatOrders);
-          if (founder !== null) get().select({ kind: 'unit', id: founder }, true);
-        } else if (decision.action === 'Retire') {
-          const veteran = view.actions?.retire?.veterans.find((v) => !v.blocker && !pendingRetire(seatOrders, v.unit));
-          if (veteran) set({ goalDialog: 'RetireVeteran', goalDialogUnit: veteran.unit });
-        } else set({ goalDialog: decision.action });
       }
       else if (decision.kind === 'siege') get().select({ kind: 'city', id: decision.id }, true);
       else if (decision.kind === 'air') openAircraft(decision.id);

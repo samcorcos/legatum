@@ -3,7 +3,7 @@ import type { Walk } from './unitPoses';
 import { chooseMap, mapFailed, previewEnabled, useMapDisplay } from '../platform/mapDisplay';
 import { setRendererMode } from '../perfTelemetry';
 import { setMapProjector } from './screenPos';
-import { retirePreview, swarmPreview, wildPreview } from '../goalActions';
+import { retirePreview, wildPreview } from '../goalActions';
 import { useCelebration } from '../celebrate/MomentLane';
 import { useOpeningFilmUp } from '../celebrate/openingFilm';
 import { drawCounterFlights, EFFECT_MS, FLIGHT_MS, type MapCelebration } from '../celebrate/mapEffect';
@@ -625,9 +625,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     for (const id of [...ribbonWait.current]) if (!here.has(id)) ribbonWait.current.delete(id);
     ribbonLast.current = { seat, units: view.units };
   }
-  // A goal action, while it is weighed or ordered: the Great Migration's shrinking cities and released tiles,
-  // the warbands's cities and camps. A veteran's retirement marks the valid Agoge cities (below).
-  const swarmOpen = useGame((s) => s.goalDialog === 'Swarm' || !!(s.orders[s.seat] ?? []).find((o) => o.type === 'Action' && o.action.action === 'Swarm'));
+  // A great deed, while it is weighed or ordered: the warbands' cities and camps. A veteran's retirement marks the valid Agoge cities (below).
   const wildOpen = useGame((s) => s.goalDialog === 'CallTheWild' || !!(s.orders[s.seat] ?? []).find((o) => o.type === 'Action' && o.action.action === 'CallTheWild'));
   const retireWeighing = useGame((s) => s.goalDialog === 'RetireVeteran');
 
@@ -639,10 +637,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const ownSel = selUnit && view && !view.finished && !readOnly && selUnit.owner === view.me ? selUnit : null;
   const goalPreview = useMemo(() => {
     if (!view || view.finished) return null;
-    if (swarmOpen) return swarmPreview(view);
     if (wildOpen) return wildPreview(view);
     return retirePreview(view, ownSel, retireWeighing);
-  }, [swarmOpen, wildOpen, retireWeighing, view, ownSel]);
+  }, [wildOpen, retireWeighing, view, ownSel]);
   const mapLens = useMapLens(view, ownSel, seat, orders);
   const { lens, overlays, scoreUnit, siteAt, lensTiles, overlayTiles } = mapLens;
   const { inspectedSite, blockedSiteNote } = useSettleCard(view, mapLens, touchInfo?.hex ?? (tileHoverReady ? hover?.hex : null), hover?.hex);

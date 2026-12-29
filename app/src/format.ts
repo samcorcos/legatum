@@ -1,8 +1,7 @@
-import { thousands } from './score';
 import { victorySuffix } from './victoryReason';
 import { continuingWars } from './peaceScope';
 import { treatyNoun } from './deals';
-import { RESOURCE_INFO, fixClause, idleCountText, idleEntries, levyClause, levyUntil, withThe } from './resources';
+import { RESOURCE_INFO, fixClause, idleCountText, idleEntries, withThe } from './resources';
 import { WONDER_INFO, wonderBonusSentence } from './wonders';
 import { diplomaticTeams, offerLabel } from './diplomacy';
 import { COUNTERED } from './offerStatus';
@@ -15,30 +14,24 @@ import { improvementName, improvementTitle } from './improvements';
 import type { Breakdown, CityView, Event, Faction, Hex, MissionPrize, PlayerId, PlayerView, ProductionItem, Resource, TechId, UnitKind, UpkeepPreview } from './types';
 import { techCardUnlocks, techUnlockSummary } from './ui/techCardUnlocks';
 import { eraName } from './ui/eraResearch';
-import { cardName, nextPriceLine } from './ageCards';
 import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_REPAIR_PER_TURN, cityCanFire } from './combat';
-import { ageName, BUILDING_NAME, UNIT_STATS, unitIconName, FACTION_GOAL, RULES, CAPTURE_RESISTANCE_TURNS, eraScaled, factionGoalTarget, UNIT_NAME, itemName, pluralUnit, techName, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer, resourceRevealedBy } from './data';
+import { ageName, BUILDING_NAME, UNIT_STATS, unitIconName, GREAT_DEED, RULES, CAPTURE_RESISTANCE_TURNS, eraScaled, UNIT_NAME, itemName, pluralUnit, techName, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer, resourceRevealedBy } from './data';
 import { isIndustryMode } from './industry';
-import { newlyPayable, priceForVp } from './eraObjectives';
 import { unseated } from './capitalMark';
 import { bearing, empireIfMet, empireNameOf, empireOfPlayer, empireTitle, placeName, possessiveOf, UNKNOWN_EMPIRE, unmetFaction, unmetPlayer, unmetTeam } from './empires';
 import { CAMP_CLEAR_GOLD, isBarbarian } from './barbarians';
 import { STRENGTH_PERCENT, perkName, perkSummary } from './promotion';
 import { distance, hexEq } from './hex';
 import { releasedGarrison } from './releasedGarrison';
-import { sakokuTarget } from './sakoku';
-import { GOAL_CITY_ICON, GOAL_CITY_TITLE, goalCityKindOf } from './goalCities';
 import { allocateCityDamage, cityHits, forceText, fromText, type CityStrikeAllocation } from './siege';
 import { foundCityBlocker } from './settlement';
 import { claimedTile, growthUnlocks } from './milestones';
 import { eventIcon } from './reportIcons';
 import { HOLD_TURNS, holdRule, turnsWord } from './victoryHold';
 import { isAircraft, isDogfight, isFighter, readyNotice } from './airText';
-import { wonderLostLine } from './wonderRace';
 import { renameSeats } from './buyCity';
 import { pluralName, pluralPeople, upperFirst, verbFor } from './plural';
 import { missionText, prizeGiven } from './missions/catalog';
-import { missionsOn } from './missions/model';
 
 /** Core `MOVE_STOPPED_PREFIX`: the MoveBlocked reason that stops a move after repeated blocked turns. */
 export const MOVE_STOPPED_PREFIX = 'move stopped after 2 blocked turns: ';
@@ -131,16 +124,10 @@ export interface ReportContext {
   team: PlayerId[];
   playerName(id: PlayerId | null): string;
   playerFaction?(id: PlayerId): Faction | undefined;
-  /** Mission trees: an Age has no card to open. */
-  missions?: boolean;
   /** Industry (Beta) composable material chains mode. */
   industry?: boolean;
   /** The viewer uses no Gold (the Inca's Mit'a): rewards are paid as Food. */
   noGold?: boolean;
-  /** An era's name from the core ("Consolidation"), for the era events. */
-  eraName?(era: number): string | undefined;
-  /** World Ages: the rule behind one of an Age's cards (undefined in a game without them). */
-  ageCard?(era: number, slot: number): { kind: string; [field: string]: unknown } | undefined;
   /** The buildings and units your own finished technology unlocked, in your faction's names. */
   techUnlocks?(tech: TechId): string[];
   teamName?(team: number): string;
@@ -197,8 +184,6 @@ export interface ReportContext {
   unitKindBefore?(id: number): UnitKind | null;
   /** Names of the idle users, including aircraft in hangars, for the shortage report. */
   idleSupplyNames?(resource: Resource): string[];
-  /** While your Levy takes this resource, the turn it stops (the shortage report blames the Levy, not a missing deposit). */
-  levyUntil?(resource: Resource): number | null;
   /** What a city's new population unlocked ("Settler"), from the post-turn view's forecasts. */
   growthUnlocks?(city: number, population: number): string | null;
   /** A claimed border tile's terrain and yields as its owner works it, when the viewer knows it. */
@@ -228,13 +213,10 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     me: after.me,
     unitKindBefore: (id) => kindsBefore.get(id) ?? null,
     // An unmet empire's faction stays hidden: its units and buildings take their generic names.
-    missions: missionsOn(after),
     industry: isIndustryMode(after),
     playerFaction: (id) => (unmetPlayer(after, id) ? undefined : players.get(id)?.faction),
     unmetFaction: (faction) => unmetFaction(after, faction),
     noGold: isNoGoldPlayer(after),
-    eraName: (era) => after.eras?.find((x) => x.era === era)?.name,
-    ageCard: (era, slot) => after.eras?.find((x) => x.era === era)?.objectives.find((o) => o.slot === slot)?.objective,
     techUnlocks: (tech) => techCardUnlocks(after.research, tech, players.get(after.me)?.faction ?? 'India').filter((u) => u.kind !== 'Effect').map(techUnlockSummary),
     team,
     teamId: after.team,
@@ -283,10 +265,6 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     idleSupplyNames: (resource) => {
       const supply = after.supply?.find((x) => x.resource === resource);
       return supply ? idleEntries(after, supply).map((x) => x.label) : [];
-    },
-    levyUntil: (resource) => {
-      const supply = after.supply?.find((x) => x.resource === resource);
-      return supply ? levyUntil(after, supply) : null;
     },
     growthUnlocks: (city, population) => growthUnlocks(after, city, population),
     claimedTile: (tile, owner) => claimedTile(after, tile, players.get(owner)?.faction),
@@ -894,110 +872,6 @@ function missionParts(e: { player: PlayerId; chapter: number; route: number; nam
   return { met, gave: prizeGiven(text, e.prize), title: name ? `: ${name}` : '', place: met && e.name ? ` in ${e.name}` : '', lost: met && e.name ? e.name : 'a city' };
 }
 
-type GoalEvent = Extract<Event, { type: 'FactionGoalCompleted' | 'FactionGoalLost' }>;
-
-/** The Byzantium's live goal: the Walls of Constantinople stand in its first capital, and fall with it. */
-function wallsGoalLine(e: GoalEvent, ctx: ReportContext): ReportLine {
-  const mine = (p: PlayerId) => p === ctx.me || ctx.team.includes(p);
-  const base = { players: [e.player], weight: 2 as const, icon: 'building-wallsofconstantinople' };
-  if (e.type === 'FactionGoalLost') {
-    return line('victory', `${who(ctx, e.player)} lost the Walls of Constantinople (−${e.vp} VP): they were destroyed when the city fell${mine(e.player) ? '. Retake it and rebuild them to score again' : ''}`, {
-      ...base, tone: mine(e.player) ? 'bad' : 'good',
-    });
-  }
-  return line('victory', `${who(ctx, e.player)} ${e.again ? 'rebuilt' : 'built'} the Walls of Constantinople (+${e.vp} VP while they stand)`, {
-    ...base, tone: mine(e.player) ? 'good' : 'neutral',
-  });
-}
-
-/**
- * Mongols's held goal: the Yam Relay Station. A capture is one line from the new holder's gain, with the
- * old holder's loss folded in (see `formatEvents`); a Station built has no loss beside it; a loss with
- * no new holder is its city sacked (or taken by barbarians). The city's name comes from the capture
- * or completion event when the viewer saw one.
- */
-function hallGoalLine(e: GoalEvent, ctx: ReportContext): ReportLine {
-  const mine = (p: PlayerId) => p === ctx.me || ctx.team.includes(p);
-  const subject = (p: PlayerId) => (p === ctx.me ? 'You' : who(ctx, p));
-  const events = ctx.events ?? [];
-  const built = (p: PlayerId) => events.find((x): x is Extract<Event, { type: 'ProductionCompleted' }> => x.type === 'ProductionCompleted' && x.owner === p && (x.item.kind === 'Building' || x.item.kind === 'Wonder') && x.item.building === 'YamRelayStation');
-  const base = { weight: 2, icon: 'building-yamrelaystation' } as const;
-  if (e.type === 'FactionGoalLost') {
-    const razed = events.find((x): x is Extract<Event, { type: 'CityRazed' }> => x.type === 'CityRazed' && x.from === e.player);
-    const lost = mine(e.player) ? ` (−${e.vp} VP)` : '';
-    const text = razed
-      ? `${e.player === ctx.me ? 'Your' : `${possessiveOf(who(ctx, e.player))}`} Yam Relay Station is gone: its city was sacked${mine(e.player) ? ', and the open road with it. It can be built again' : ''}`
-      : `${subject(e.player)} lost the Yam Relay Station: nobody scores until its city is retaken`;
-    return line('victory', `${text}${lost}`, { ...base, players: [e.player], at: razed?.at, tone: mine(e.player) ? 'bad' : 'neutral' });
-  }
-  const taker = e.player;
-  const gain = mine(taker) ? ` (+${e.vp} VP)` : '';
-  const cap = events.find((x): x is Extract<Event, { type: 'CityCaptured' }> => x.type === 'CityCaptured' && x.to === taker);
-  const city = cap?.city ?? built(taker)?.city;
-  const where = city === undefined ? '' : ` in ${ctx.cityName(city)}`;
-  const opts = { ...base, players: cap ? [taker, cap.from] : [taker], ...(city === undefined ? {} : { at: ctx.cityPos(city) }) };
-  if (!cap) {
-    if (taker === ctx.me) return line('victory', `You built the Yam Relay Station${where}: every empire may cross your land at Peace now${gain}`, { ...opts, tone: 'good' });
-    return line('victory', `${who(ctx, taker)} built the Yam Relay Station${where}: their land is open to every empire at Peace`, { ...opts, tone: mine(taker) ? 'good' : 'neutral' });
-  }
-  const from = cap.from;
-  if (isBarbarian(from)) return line('victory', `${subject(taker)} took the Yam Relay Station back from the barbarians${where}${gain}`, { ...opts, tone: mine(taker) ? 'good' : 'neutral' });
-  if (mine(taker)) return line('victory', `${subject(taker)} took the Yam Relay Station${where} from ${whom(ctx, from)}: the open road is ${taker === ctx.me ? 'yours' : 'your team’s'} now, and every empire crosses ${taker === ctx.me ? 'your' : 'its'} land at Peace${gain}`, { ...opts, tone: 'good' });
-  if (mine(from)) return line('victory', `${subject(taker)} took the Yam Relay Station${where} from ${from === ctx.me ? 'you' : whom(ctx, from)}: the open road and the points went with the city. Retake it to get them back${from === ctx.me ? ' (−' + e.vp + ' VP)' : ''}`, { ...opts, tone: 'bad' });
-  return line('victory', `${who(ctx, taker)} took the Yam Relay Station${where}: every empire may now cross ${possessiveOf(who(ctx, taker))} land at Peace`, { ...opts, tone: 'neutral' });
-}
-
-/**
- * Rome's Colonia Victrix and Egypt's Royal Tomb: held goals in a city. A capture is one line from
- * the new holder's gain, with the old holder's loss folded in (see `formatEvents`); a founding is
- * the Colonia's first line (the tomb's `TombRaised` folds into this one); a loss with no new
- * holder is its city razed.
- */
-function goalCityGoalLine(e: GoalEvent, ctx: ReportContext): ReportLine {
-  const kind = goalCityKindOf(e.faction)!;
-  const title = GOAL_CITY_TITLE[kind];
-  const mine = (p: PlayerId) => p === ctx.me || ctx.team.includes(p);
-  const ours = ctx.playerFaction?.(ctx.me) === e.faction;
-  const unmet = !ours && !!ctx.unmetFaction?.(e.faction);
-  // "your Colonia Victrix" for Rome itself, "Rome's Colonia Victrix" for everyone else, "the Colonia Victrix" before you have met Rome.
-  const whose = ours ? `your ${title}` : unmet ? `the ${title}` : `${possessiveOf(e.faction)} ${title}`;
-  const events = ctx.events ?? [];
-  const base = { weight: 2, icon: GOAL_CITY_ICON[kind] } as const;
-  if (e.type === 'FactionGoalLost') {
-    const razed = events.find((x): x is Extract<Event, { type: 'CityRazed' }> => x.type === 'CityRazed' && x.from === e.player);
-    const lost = mine(e.player) ? ` (−${e.vp} VP)` : '';
-    const verb = kind === 'colonia' ? 'found' : 'build';
-    const again = ours ? `${cap(verb)} another` : `${unmet ? 'Its empire' : e.faction} may ${verb} another`;
-    const text = razed
-      ? `${cap(whose)} is gone: ${ctx.cityName(razed.city)} was razed. ${again}`
-      : `${who(ctx, e.player)} lost ${whose}: nobody scores until its city is retaken`;
-    return line('victory', `${text}${lost}`, { ...base, players: [e.player], ...(razed ? { at: razed.at } : {}), tone: mine(e.player) ? 'bad' : 'neutral' });
-  }
-  const taker = e.player;
-  const gain = mine(taker) ? ` (+${e.vp} VP while you hold it)` : '';
-  const captured = events.find((x): x is Extract<Event, { type: 'CityCaptured' }> => x.type === 'CityCaptured' && x.to === taker);
-  if (!captured) {
-    const founded = kind === 'colonia' ? events.find((x): x is Extract<Event, { type: 'CityFounded' }> => x.type === 'CityFounded' && x.owner === taker) : undefined;
-    const raised = kind === 'tomb' ? events.find((x): x is Extract<Event, { type: 'TombRaised' }> => x.type === 'TombRaised' && x.player === taker) : undefined;
-    const name = founded?.name ?? raised?.name;
-    const where = founded?.at ?? raised?.at;
-    const text = kind === 'colonia'
-      ? (taker === ctx.me ? `You founded ${name ?? 'a city'}: it is your Colonia Victrix${gain}` : `${who(ctx, taker)} founded its Colonia Victrix${name ? ` at ${name}` : ''}: ${e.vp} VP to whoever holds it`)
-      : (taker === ctx.me ? `The Royal Tomb stands in ${name ?? 'your capital'}: your cities build and grow again${gain}` : `${possessiveOf(who(ctx, taker))} Royal Tomb stands${name ? ` in ${name}` : ''}: ${e.vp} VP to whoever holds it`);
-    // The tomb standing wears its engraved reward emblem, like its card; the progress lines keep the goal mark.
-    return line('victory', text, { ...base, ...(kind === 'tomb' ? { icon: 'emblem-tomb' } : {}), players: [taker], ...(where ? { at: where } : {}), tone: mine(taker) ? 'good' : 'neutral' });
-  }
-  const from = captured.from;
-  const city = ctx.cityName(captured.city);
-  const opts = { ...base, players: [taker, from], at: ctx.cityPos(captured.city) };
-  if (mine(taker)) {
-    const text = ours && taker === ctx.me ? `You retook your ${title}, ${city}` : `${who(ctx, taker)} took ${whose}, ${city}, from ${whom(ctx, from)}`;
-    return line('victory', `${text}${gain}`, { ...opts, tone: 'good' });
-  }
-  if (mine(from)) return line('victory', `${who(ctx, taker)} took ${whose}, ${city}: retake the city to score again${from === ctx.me ? ` (−${e.vp} VP)` : ''}`, { ...opts, tone: 'bad' });
-  return line('victory', `${who(ctx, taker)} took ${whose}, ${city}, from ${whom(ctx, from)}: ${who(ctx, taker)} now scores the ${e.vp} VP`, { ...opts, tone: 'neutral' });
-}
-
 /** Format one event, with its report icon. UnitMoved steps are collapsed by `formatEvents`. */
 type ByzantineEvent = Extract<Event, { type: 'CityBought' | 'CapitalFell' }>;
 
@@ -1027,18 +901,13 @@ function buyCityLine(e: ByzantineEvent, ctx: ReportContext, mine: (p: PlayerId) 
   }
 }
 
-/** What a one-time act scored: nothing in a missions game, where it is only a deed. */
-const actVp = (ctx: ReportContext): string => (ctx.missions ? '' : ' (+2 VP, kept for good)');
-
 /** Rules and reasons that end in advice to a player, without the advice. */
 const plainFor = (text: string) => text
   .replace('declaring war on an empire you owe Gold a turn to is', 'declaring war on an empire while paying it Gold each turn is')
   .replace(' Order it again to attack next turn.', '').replace('; move a melee unit in', '')
-  .replace(/: retake its city to score again$/, ': nobody scores until its city is retaken')
   .replace('Kill it before it reaches its camp, or raiders will follow.', 'If it reaches its camp, raiders will follow.')
   .replace(/Destroy its guard, then move a military unit onto the camp for (.+?)\. /, 'A military unit that moves onto the camp after its guard falls earns $1. ')
   .replace('Clear the camp to stop future raids.', 'Clearing the camp stops future raids.')
-  .replace(' Capture it for its 2 VP.', ' Whoever holds it scores its 2 VP.')
   .replace(/^at Peace: foreign city occupied$/, 'A city is in the way, and its owner is at Peace with this unit’s empire')
   .replace(/^at Peace: (.+)$/, '$1 is in the way, and the two are at Peace');
 
@@ -1079,10 +948,6 @@ function watcherLine(e: Event, l: ReportLine, ctx: ReportContext): ReportLine {
 
 export function formatEvent(e: Event, ctx: ReportContext): ReportLine {
   const l = ctx.watching ? watcherLine(e, formatEventLine(e, ctx), ctx) : formatEventLine(e, ctx);
-  // Some goal lines supply their own emblem, so mask it before falling back to eventIcon.
-  if ((e.type === 'FactionGoalCompleted' || e.type === 'FactionGoalLost') && ctx.playerFaction && !ctx.playerFaction(e.player)) {
-    return { ...l, icon: 'vp' };
-  }
   return l.icon ? l : { ...l, icon: eventIcon(e, (p) => ctx.playerFaction?.(p), (p) => ctx.team.includes(p)) };
 }
 
@@ -1100,20 +965,17 @@ export function victoryNearLine(near: HoldCard, ctx: ReportContext): ReportLine 
   const subject = own ? ((ctx.teamPlayers?.(near.team).length ?? 1) > 1 ? 'Your team is' : 'You are') : `${named} ${pluralName(label) ? 'are' : 'is'}`;
   return line('victory', `${subject} ${near.target - near.vp} VP from victory: ${near.vp} of ${near.target}`, {
     weight: 2, tone: own ? 'good' : ally ? 'neutral' : 'bad', icon: 'vp', empire: near.team,
-    details: [nearRule(own ? 'self' : ally ? 'ally' : 'rival', ctx.missions)],
+    details: [nearRule(own ? 'self' : ally ? 'ally' : 'rival')],
     reopenHold: { ...near, near: true },
   });
 }
 
-/** What stops a team near its target, from rules that exist: some of its VP are held, and held VP moves with the city that holds it; a captured wonder only denies its builder's point. */
-const NEAR_RULE = 'Rival capitals and some faction goals score for whoever holds them. Capture a city to take or deny the VP it holds.';
-
-/** The same in a missions game, where no goal scores. */
-const NEAR_RULE_MISSIONS = 'Rival capitals and later missions score only while held. Capture a city to take or deny the VP it holds.';
+/** What losing a rival's city does to its VP, on a rival's near-victory card and alarm. */
+const NEAR_RULE = 'Rival capitals and later missions score only while held. Capture a city to take or deny the VP it holds.';
 
 /** `NEAR_RULE` for a rival; for your own team or an ally, what they stand to lose, since neither is yours to attack. */
-export function nearRule(stance: 'self' | 'ally' | 'rival', missions = false): string {
-  if (stance === 'rival') return missions ? NEAR_RULE_MISSIONS : NEAR_RULE;
+export function nearRule(stance: 'self' | 'ally' | 'rival'): string {
+  if (stance === 'rival') return NEAR_RULE;
   const who = stance === 'self' ? 'you' : 'they';
   return `If ${who} lose a city that holds VP, ${who} lose that VP.`;
 }
@@ -1745,12 +1607,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         at: ctx.cityPos(e.city),
         players: [e.owner],
         weight: 2,
-        details: ctx.missions ? [] : ['Only one empire can complete this world wonder. Its builder scores +1 VP while holding it.'],
-      });
-    case 'WonderRaceLost':
-      // One wording with the city's decision and the moment card (`wonderRace.ts`).
-      return line('cities', wonderLostLine(who(ctx, e.winner), e.building, ctx.cityName(e.city), e.production, e.gold, e.active ?? true, ctx.playerFaction?.(e.owner), who(ctx, e.owner)), {
-        players: [e.owner], at: ctx.cityPos(e.city), weight: 2, tone: mine(e.owner) ? 'bad' : 'good',
+        details: [],
       });
     case 'TechResearched':
       // Your own tech names what it unlocked (as growth does) and reopens its unlock card from the report.
@@ -1861,10 +1718,9 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'EraEntered': {
       // Public, 1-based era (2 Classical .. 9 Future), sent the turn the previous era's last technology landed: every
       // player sees it, the first empire into an era is a notable line for all; the Age it begins has its own line (`AgeBegan`).
-      const named = ctx.eraName?.(e.era);
-      const era = named ?? eraName(e.era - 1);
+      const era = eraName(e.era - 1);
       const text = `${e.player === ctx.me ? 'You' : who(ctx, e.player)} entered the ${era} era${e.first ? ' first' : ''}`;
-      return line(named ? 'victory' : 'science', text, {
+      return line('victory', text, {
         players: [e.player],
         weight: e.first || mine(e.player) ? 2 : 1,
         tone: toneFor(e.player),
@@ -1874,48 +1730,18 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     }
     case 'AgeBegan': {
       // World Ages: the engine's one announcement of an Age. It names no player, so every report filter shows it. It stands in for the first empire's `EraEntered` line (`formatEvents`).
-      const era = ctx.eraName?.(e.era) ?? eraName(e.era - 1);
+      const era = eraName(e.era - 1);
       const mineFirst = e.first === ctx.me;
-      return line('victory', `The ${ageName(era)} began: ${mineFirst ? 'You' : who(ctx, e.first)} entered the ${era} era first.${ctx.missions ? '' : ' Its card is open to every empire.'}`, {
-        players: [], weight: 2, tone: toneFor(e.first), ...(ctx.missions ? {} : { openLedger: true,
-        // Every player can see the Age's score check again (the opener its own era-up first).
-        reopenEra: { era: e.era, first: mineFirst, age: e.first } }),
+      return line('victory', `The ${ageName(era)} began: ${mineFirst ? 'You' : who(ctx, e.first)} entered the ${era} era first.`, {
+        players: [], weight: 2, tone: toneFor(e.first), 
       });
     }
-    case 'EraObjectiveScored': {
-      const name = ctx.eraName?.(e.era);
-      const card = ctx.ageCard?.(e.era, e.slot);
-      // Every payment is public: the line says what the empire gave up ("Paid 320 Gold"), in the viewer's words for its own.
-      const said = e.how ? (e.player === ctx.me ? e.how.replace(/\bits\b/g, 'your') : e.how) : '';
-      const how = said ? ` (${said.charAt(0).toLowerCase()}${said.slice(1)})` : '';
-      return line('victory', `${who(ctx, e.player)} scored ${name ? `the ${ageName(name)}` : `Age ${e.era}`} with ${card ? cardName(e.objective) : e.objective}: +${e.vp ?? 1} VP${how}`, {
-        players: [e.player], weight: 2, tone: toneFor(e.player),
-      });
-    }
-    case 'TreatiseBegun': {
-      const name = ctx.eraName?.(e.era);
-      const own = e.player === ctx.me;
-      return line('victory', `${who(ctx, e.player)} began the Treatise of ${name ? `the ${ageName(name)}` : `Age ${e.era}`}: ${thousands(e.paid)} of ${thousands(e.price)} Science paid. ${own ? 'Your' : 'Its'} research waits until the rest is paid.`, {
-        players: [e.player], weight: 1, tone: 'neutral',
-      });
-    }
-    case 'TributeBegun': {
-      const name = ctx.eraName?.(e.era);
-      const own = e.player === ctx.me;
-      return line('victory', `${who(ctx, e.player)} began paying the Tribute of ${name ? `the ${ageName(name)}` : `Age ${e.era}`}: ${thousands(e.price)} Food. ${own ? 'Your' : 'Its'} cities don't grow until it is paid.`, {
-        players: [e.player], weight: 1, tone: 'neutral',
-      });
-    }
-    case 'LevyEnded':
-      return line('victory', e.player === ctx.me ? 'Your Levy ended. Your strategic resources supply your units again.' : `${possessive(ctx, e.player)} Levy ended. Its strategic resources supply its units again.`, {
-        players: [e.player], weight: 1, tone: toneFor(e.player),
-      });
     case 'GreatWorkCompleted':
-      return line('victory', `${who(ctx, e.player)} ${e.again ? 'retook' : e.player === ctx.me ? 'hold' : verbFor(who(ctx, e.player), 'hold')} ${theName(BUILDING_NAME[e.building])}${e.vp ? ` (+${e.vp} VP)` : ''}`, {
+      return line('victory', `${who(ctx, e.player)} ${e.again ? 'retook' : e.player === ctx.me ? 'hold' : verbFor(who(ctx, e.player), 'hold')} ${theName(BUILDING_NAME[e.building])}`, {
         players: [e.player], weight: 2, tone: toneFor(e.player),
       });
     case 'GreatWorkLost':
-      return line('victory', `${who(ctx, e.player)} lost ${theName(BUILDING_NAME[e.building])}${e.vp ? ` (−${e.vp} VP)` : ''}`, {
+      return line('victory', `${who(ctx, e.player)} lost ${theName(BUILDING_NAME[e.building])}`, {
         players: [e.player], weight: 2, tone: mine(e.player) ? 'bad' : 'good',
       });
     case 'MissionBegun': {
@@ -1935,66 +1761,6 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         players: [e.player], weight: 2, tone: mine(e.player) ? 'bad' : 'good', openLedger: true,
       });
     }
-    case 'FactionGoalCompleted':
-      if (goalCityKindOf(e.faction)) return goalCityGoalLine(e, ctx);
-      if (e.faction === 'Byzantium') return wallsGoalLine(e, ctx);
-      if (e.faction === 'Mongols') return hallGoalLine(e, ctx);
-      if (e.faction === 'India') {
-        const captured = ctx.events?.find((x): x is Extract<Event, { type: 'CityCaptured' }> => x.type === 'CityCaptured' && x.to === e.player);
-        const built = ctx.events?.find((x): x is Extract<Event, { type: 'ProductionCompleted' }> => x.type === 'ProductionCompleted' && x.owner === e.player && x.item.kind === 'Building' && x.item.building === 'ImperialDiwan');
-        const city = captured?.city ?? built?.city;
-        const place = city === undefined ? '' : ` in ${ctx.cityName(city)}`;
-        return line('victory', `${who(ctx, e.player)} ${captured ? 'took' : 'built'} the Imperial Diwan${place} (+${e.vp} VP while holding its city)`, {
-          players: [e.player], weight: 2, tone: toneFor(e.player), icon: 'building-imperialdiwan',
-        });
-      }
-      return line('victory', `${who(ctx, e.player)} ${e.again ? 'regained' : 'completed'} ${FACTION_GOAL[e.faction].name} (+${e.vp} VP)`, {
-        players: [e.player],
-        weight: 2,
-        tone: toneFor(e.player),
-      });
-    case 'FactionGoalLost':
-      if (goalCityKindOf(e.faction)) return goalCityGoalLine(e, ctx);
-      if (e.faction === 'Byzantium') return wallsGoalLine(e, ctx);
-      if (e.faction === 'Mongols') return hallGoalLine(e, ctx);
-      if (e.faction === 'India') return line('victory', `${who(ctx, e.player)} lost the Imperial Diwan (−${e.vp} VP): retake its city to score again`, {
-        players: [e.player], weight: 2, tone: mine(e.player) ? 'bad' : 'good', icon: 'building-imperialdiwan',
-      });
-      if (e.faction === 'Celts') {
-        return line('victory', `${who(ctx, e.player)} lost ${FACTION_GOAL.Celts.name} (−${e.vp} VP): a city has no wild camp left${mine(e.player) ? '. Raise the Warbands again to raise one in every city' : ''}`, {
-          players: [e.player],
-          weight: 2,
-          tone: mine(e.player) ? 'bad' : 'good',
-        });
-      }
-      // Say what brings the VP back: "until you hold 5,000 Gold again".
-      const regain = e.faction === 'Switzerland' ? `hold ${factionGoalTarget('Switzerland').toLocaleString('en-US')} Gold again`
-        : e.faction === 'Germany' ? `have a Ruhr Foundry in every city again (at least ${factionGoalTarget('Germany')} cities)`
-        : e.faction === 'Inca' ? `make at least ${factionGoalTarget('Inca')} surplus Food a turn again` : undefined;
-      return line('victory', `${who(ctx, e.player)} lost ${FACTION_GOAL[e.faction].name} (−${e.vp} VP) until ${regain ? `${e.player === ctx.me ? 'you' : 'they'} ${regain}` : 'its condition holds again'}`, {
-        players: [e.player],
-        weight: 2,
-        // A rival losing its goal is good for you; your own loss is bad.
-        tone: mine(e.player) ? 'bad' : 'good',
-      });
-    case 'SwarmUnleashed': {
-      const lost = e.cities.reduce((n, c) => n + c.lost, 0), tiles = e.cities.reduce((n, c) => n + c.tiles, 0);
-      const cities = e.cities.map((c) => `${ctx.cityName(c.city)} −${c.lost}`).join(', ');
-      return line('victory', `${who(ctx, e.player)} kindled the New Fire: ${lost} population sacrificed across ${e.cities.length} ${e.cities.length === 1 ? 'city' : 'cities'}, ${tiles} ${tiles === 1 ? 'tile' : 'tiles'} released${mine(e.player) ? actVp(ctx) : ': its cities are thin'}`, {
-        players: [e.player],
-        weight: 2,
-        tone: mine(e.player) ? 'good' : 'neutral',
-        details: [cities],
-      });
-    }
-    case 'ScorchedEarth': {
-      const strat = e.strategic_destroyed > 0 ? ` (${e.strategic_destroyed} strategic supply ${e.strategic_destroyed === 1 ? 'bonus' : 'bonuses'} lost until rebuilt)` : '';
-      return line('victory', `${who(ctx, e.player)} enacted Scorched Earth: ${e.improvements_destroyed} tile ${e.improvements_destroyed === 1 ? 'improvement' : 'improvements'} destroyed${strat}${mine(e.player) ? actVp(ctx) : ': its countryside lies bare'}`, {
-        players: [e.player],
-        weight: 2,
-        tone: mine(e.player) ? 'good' : 'neutral',
-      });
-    }
     case 'TombStarted': {
       const left = Math.max(0, RULES.tombTurns - e.turns);
       return line('victory', e.player === ctx.me
@@ -2010,33 +1776,14 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         players: [e.player], weight: 2, tone: 'neutral', icon: 'goal-royal-tomb',
       });
     case 'TombRaised':
-      // The goal's own line (`FactionGoalCompleted`) names the city and the points; this one stands alone only without it.
       return line('victory', e.player === ctx.me ? `The Royal Tomb stands in ${e.name}: your cities build and grow again` : `${possessiveOf(who(ctx, e.player))} Royal Tomb stands in ${e.name}`, {
         at: e.at, players: [e.player], weight: 2, tone: mine(e.player) ? 'good' : 'neutral', icon: 'goal-royal-tomb',
-      });
-    case 'SakokuClosed': {
-      const turns = sakokuTarget();
-      return line('victory', mine(e.player)
-        ? `You closed the country (Sakoku): no war, no Alliances, no tech diffusion, and nobody may cross your land at Peace${ctx.missions ? '' : `. After ${turns} turns closed, you hold +2 VP`}`
-        : `${who(ctx, e.player)} closed the country (Sakoku): it can't declare war or ally, learns nothing from abroad, and nobody may cross its land at Peace${ctx.missions ? '' : `. After ${turns} turns closed it holds 2 VP`}`, {
-        players: [e.player],
-        weight: 2,
-        tone: 'neutral',
-      });
-    }
-    case 'SakokuReopened':
-      return line('victory', mine(e.player)
-        ? `You reopened the country after ${e.turns} ${e.turns === 1 ? 'turn' : 'turns'} closed: ${ctx.missions ? 'the count restarts' : 'Sakoku and its VP are lost, and the count restarts'}`
-        : `${who(ctx, e.player)} reopened the country after ${e.turns} ${e.turns === 1 ? 'turn' : 'turns'} closed: ${ctx.missions ? '' : 'its Sakoku VP is gone, and '}it can declare war and ally again`, {
-        players: [e.player],
-        weight: 2,
-        tone: mine(e.player) ? 'neutral' : 'good',
       });
     case 'SignalBroadcast': {
       const names = e.receivers.map((r) => who(ctx, r));
       const received = e.receivers.includes(ctx.me);
       const text = e.from === ctx.me
-        ? `You shared learning: ${names.length ? `${names.join(', ')} each gain` : 'nobody gains'} ${e.techs_each} free technologies of their choice${actVp(ctx)}`
+        ? `You shared learning: ${names.length ? `${names.join(', ')} each gain` : 'nobody gains'} ${e.techs_each} free technologies of their choice`
         : received
           ? `${who(ctx, e.from)} shared learning: you gain ${e.techs_each} free technologies of your choice. Choose them.`
           : `${who(ctx, e.from)} shared learning: ${names.length ? `${names.join(', ')} each gain` : 'nobody gains'} ${e.techs_each} free technologies`;
@@ -2050,7 +1797,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const city = ctx.cityName(e.city);
       return line('victory', mine(e.owner)
         ? `The Yam Network: roads now link every city to ${city}`
-        : `${who(ctx, e.owner)} built the Yam Relay Station: roads now link every city to ${city}.${ctx.missions ? '' : ' Capture it for its 2 VP.'}`, {
+        : `${who(ctx, e.owner)} built the Yam Relay Station: roads now link every city to ${city}.`, {
         players: [e.owner],
         at: e.at,
         weight: 2,
@@ -2060,7 +1807,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     }
     case 'VeteranRetired': {
       const last = e.retired >= e.of, name = unitName(ctx, e.unit, e.player, e.kind);
-      return line('victory', `${who(ctx, e.player)} retired a ${name} with honour in ${ctx.cityName(e.city)}: ${e.retired} of ${e.of} toward ${FACTION_GOAL.Sparta.name}${last ? actVp(ctx) : ''}`, {
+      return line('victory', `${who(ctx, e.player)} retired a ${name} with honour in ${ctx.cityName(e.city)}: ${e.retired} of ${e.of} toward ${GREAT_DEED.Sparta.name}`, {
         players: [e.player],
         weight: last ? 2 : 1,
         tone: 'good',
@@ -2069,7 +1816,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'WildCalled':
       return line('victory', e.player === ctx.me || ctx.team.includes(e.player)
         ? `${e.player === ctx.me ? 'You' : who(ctx, e.player)} called the warbands: ${e.camps} wild ${e.camps === 1 ? 'camp now stands' : 'camps now stand'} in ${e.camps === 1 ? 'your territory' : 'your cities'}`
-        : `${who(ctx, e.player)} called the warbands: ${e.camps} wild ${e.camps === 1 ? 'camp now stands' : 'camps now stand'} in its land. Clearing one ${ctx.missions ? 'pays' : 'takes its VP away, and pays'} the usual Gold`, {
+        : `${who(ctx, e.player)} called the warbands: ${e.camps} wild ${e.camps === 1 ? 'camp now stands' : 'camps now stand'} in its land. Clearing one pays the usual Gold`, {
         players: [e.player],
         weight: 2,
         tone: e.player === ctx.me || ctx.team.includes(e.player) ? 'good' : 'neutral',
@@ -2125,7 +1872,6 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'SupplyShortage': {
       const name = RESOURCE_INFO[e.resource].name;
       const idleNames = mine(e.player) ? ctx.idleSupplyNames?.(e.resource) ?? [] : [];
-      const levy = e.player === ctx.me ? ctx.levyUntil?.(e.resource) ?? null : null;
       const users = idleNames.length > 0
         ? ` Idle: ${idleNames.slice(0, 3).join(', ')}${idleNames.length > 3 ? `, and ${idleNames.length - 3} more` : ''}.`
         : '';
@@ -2133,10 +1879,6 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       if (e.idle === 0 && e.used === 0) return line('economy', `No building or unit uses ${name} any more`, { players: [e.player], weight: 0, tone: 'neutral' });
       return e.idle === 0
         ? line('economy', `${name} supply restored`, { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player) })
-        : levy !== null
-        ? line('economy', `Short of ${name}: ${idleCountText(e.idle)}, because ${levyClause(e.resource, levy).replace(/^T/, 't')}${users}`, {
-          at: ctx.idleSupplyAt?.(e.resource) ?? null, players: [e.player], weight: 2, tone: toneFor(e.player, false),
-        })
         : line('economy', `Short of ${name}: ${idleCountText(e.idle)}.${users} You have ${e.supplied > 0 ? `${e.supplied} ${name}` : `no ${name}`} and need ${e.used}. ${fixClause(e.resource, e.supplied > 0, ctx.playerFaction?.(e.player))}`, {
           at: ctx.idleSupplyAt?.(e.resource) ?? null, players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false),
         });
@@ -2427,11 +2169,6 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
   const captured = new Set(events.flatMap((x) => (x.type === 'CityCaptured' ? [x.city] : [])));
   const mine = (p: PlayerId) => p === ctx.me || ctx.team.includes(p);
   for (const e of events) {
-    // A hand-over of the Imperial Diwan is one line, from the new holder's gain.
-    // The tomb's goal line says it stands, so its TombRaised line folds into it.
-    if (e.type === 'TombRaised' && events.some((x) => x.type === 'FactionGoalCompleted' && x.faction === 'Egypt' && x.player === e.player)) continue;
-    if (e.type === 'FactionGoalLost' && (e.faction === 'Mongols' || e.faction === 'India' || e.faction === 'Rome' || e.faction === 'Egypt') && events.some((x) => x.type === 'FactionGoalCompleted' && x.faction === e.faction)) continue;
-    if (e.type === 'FactionGoalLost' && events.some((x) => x.type === 'SakokuReopened' && x.player === e.player)) continue;
     // The Age line tells who entered the era first, so the first empire's own entry line folds into it.
     if (e.type === 'EraEntered' && e.first && events.some((x) => x.type === 'AgeBegan' && x.era === e.era)) continue;
     // When bombardment destroys a city, CityRazed carries the loss in one line.
@@ -2642,18 +2379,6 @@ export function releasedGarrisonLines(before: PlayerView | null, after: PlayerVi
   });
 }
 
-/**
- * Age cards whose price you can pay as of this turn: "You can pay the Medieval Age's Tribute: 450 Gold for 1 VP".
- * Only the turn a card first becomes payable.
- */
-export function objectiveCloseLines(before: PlayerView | null, after: PlayerView): ReportLine[] {
-  return newlyPayable(before, after).map((c) => line('victory',
-    `You can pay the ${c.age}’s ${c.name}: ${priceForVp(c)}`, {
-      players: [after.me], weight: 2, tone: 'good',
-      details: [['Pay it from the Age card in the Victory race. The VP is kept for good.', nextPriceLine(c) ? `${nextPriceLine(c)}.` : ''].filter(Boolean).join(' ')],
-    }));
-}
-
 /** One turn's report lines. A watcher's name every empire, are good or bad news for nobody, and leave out what only a player can act on. */
 export function turnLines(events: Event[], before: PlayerView | null, after: PlayerView, watching: boolean): ReportLine[] {
   if (watching) {
@@ -2662,7 +2387,7 @@ export function turnLines(events: Event[], before: PlayerView | null, after: Pla
     return formatEvents(events.filter((e) => e.type !== 'OrderFailed'), watcherContext(before ?? after, after)).map((l) => ({ ...l, tone: 'neutral', hp: plain(l.hp) }));
   }
   const ctx = contextFromViews(before ?? after, after);
-  return [...formatEvents(events, ctx), ...releasedGarrisonLines(before, after, ctx), ...settlerSiteLines(before, after, ctx), ...(before ? objectiveCloseLines(before, after) : [])];
+  return [...formatEvents(events, ctx), ...releasedGarrisonLines(before, after, ctx), ...settlerSiteLines(before, after, ctx)];
 }
 
 export type ReportFilter = 'mine' | 'team' | 'all';

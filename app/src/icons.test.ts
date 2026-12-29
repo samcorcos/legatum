@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDING_NAME, FACTION_GOAL, FACTIONS, GREAT_WORK_ICON, IMPROVEMENT_KINDS, buildingIconName, itemIcon, unitIconName, UNIT_STATS } from './data';
+import { BUILDING_NAME, FACTIONS, GREAT_DEED, GREAT_WORK_ICON, IMPROVEMENT_KINDS, buildingIconName, itemIcon, unitIconName, UNIT_STATS } from './data';
 import { iconUrl, resourceArtUrl } from './icons';
 import type { BuildingKind, ProductionItem, UnitKind } from './types';
 
@@ -62,7 +62,7 @@ describe('icon set', () => {
   });
 
   it('draws every faction goal (the score check boxes show them)', () => {
-    for (const f of FACTIONS) expect(iconUrl(FACTION_GOAL[f].icon), `${f}: ${FACTION_GOAL[f].icon}`).not.toBeNull();
+    for (const deed of Object.values(GREAT_DEED)) expect(iconUrl(deed.icon), `${deed.name}: ${deed.icon}`).not.toBeNull();
   });
 
   it('has the icons the UI swaps in for text glyphs and map order badges', () => {

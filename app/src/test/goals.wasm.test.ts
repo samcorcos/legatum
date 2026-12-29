@@ -6,7 +6,7 @@ import type { Faction } from '../types';
 import { fromOffset, within } from '../hex';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from './coreFixture';
-import { newBarbarians } from './fixtureEngine';
+import { beginGreatDeed, newBarbarians } from './fixtureEngine';
 import { BARBARIAN, idxOf, refreshVision } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
@@ -42,7 +42,6 @@ function load(s: MState) {
   return core;
 }
 
-const goalEvents = (events: { type: string }[]) => events.filter((e) => e.type.startsWith('FactionGoal'));
 
 describe.skipIf(!available)('faction goal WASM behavior', () => {
   beforeAll(async () => {
@@ -51,39 +50,20 @@ describe.skipIf(!available)('faction goal WASM behavior', () => {
     makeCore = () => new WasmClient(mod.Game);
   });
 
-  it('Switzerland hoard is live: gained, lost below the hoard, regained with `again`', () => {
-    const phases: { gold: number; done: boolean; before: boolean; expected: object | null }[] = [];
+  it('Switzerland’s Reserve stands while the Gold does, once a mission asks for it', () => {
     const hoard = RULES.factionGoals.Switzerland.target;
-    expect(RULES.factionGoals.Switzerland.kind).toBe('Live');
-    phases.push(
-      { gold: hoard + 100, done: false, before: false, expected: { type: 'FactionGoalCompleted', player: 0, faction: 'Switzerland', vp: 2 } },
-      { gold: hoard + 100, done: true, before: true, expected: null },
-      { gold: hoard - 100, done: true, before: true, expected: { type: 'FactionGoalLost', player: 0, faction: 'Switzerland', vp: 2 } },
-      { gold: hoard + 100, done: false, before: true, expected: { type: 'FactionGoalCompleted', player: 0, faction: 'Switzerland', vp: 2, again: true } },
-      { gold: hoard - 100, done: false, before: true, expected: null },
-    );
-    for (const phase of phases) {
+    for (const asked of [true, false]) for (const gold of [hoard + 100, hoard - 100]) {
       const s = fixture('Switzerland', 'Mongols');
       city(s, 0, 4, 4); city(s, 1, 16, 16);
-      s.players[0].gold = phase.gold; s.players[0].factionGoalDone = phase.done; s.players[0].factionGoalReachedBefore = phase.before;
+      s.players[0].gold = gold;
+      if (asked) beginGreatDeed(s, 0);
       const core = load(s);
-      expect(core.view(0).faction_goal).toMatchObject({ target: hoard, value: Math.min(hoard, phase.gold), live: true, done: phase.done });
-      expect(goalEvents(core.endTurn({}).events)).toEqual(phase.expected ? [phase.expected] : []);
-      // The goal and its VP are held exactly while the Gold is.
-      const held = phase.gold >= hoard, me = core.view(0).players[0];
-      expect(me.faction_goal_done).toBe(held);
-      expect(me.vp_sources).toEqual(held ? [[{ kind: 'FactionGoal', of: 0 }, 2]] : []);
+      core.endTurn({});
+      const me = core.view(0).players[0];
+      expect(me.faction_goal_done, `${asked} ${gold}`).toBe(asked && gold >= hoard);
+      // The deed scores nothing by itself: its mission has more to do.
+      expect(me.vp_sources).toEqual([]);
     }
-  });
-
-  it('a Permanent goal is never lost and vp_sources are typed', () => {
-    const s = fixture('India', 'Mongols');
-    city(s, 0, 4, 4); city(s, 1, 16, 16);
-    s.players[0].goalRule = 'Swarm'; s.players[0].factionGoalDone = true; s.players[0].factionGoalReachedBefore = true;
-    const core = load(s);
-    expect(goalEvents(core.endTurn({}).events)).toEqual([]);
-    expect(core.view(0).players[0].vp_sources).toEqual([[{ kind: 'FactionGoal', of: 0 }, 2]]);
-    expect(core.view(0).faction_goal ?? null).toBeNull();
   });
 
   it('every faction goal starts unmet and says whether it can be lost, as its rule does', () => {

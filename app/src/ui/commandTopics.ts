@@ -5,7 +5,7 @@ import {
 import { perkName, perkSummary } from '../promotion';
 import { MACHINES_RULE, MUNITIONS_RULE, RESOURCES, STEEL_RULE, RESOURCE_INFO, improvementUseless, isStrategic, nileYields, resourceBenefitLines, revealHint } from '../resources';
 import { missionTree } from '../missions/catalog';
-import { missionsOn, missionsOpen } from '../missions/model';
+import { missionsOpen } from '../missions/model';
 import { openMissions } from '../missions/state';
 import type { State } from '../store';
 import type { ProductionItem, TechId, Terrain, VeteranPerk } from '../types';
@@ -27,7 +27,7 @@ export function topics(s: State): Destination[] {
   const faction = view?.players.find((p) => p.id === view.me)?.faction;
   if (!view || !faction) return [];
   const { research } = view;
-  const industry = !!view.industry, missions = missionsOn(view);
+  const industry = !!view.industry;
   const topic = (label: string, detail: string, aliases: string, text: string[], go: () => void): Destination =>
     ({ label, detail, aliases, text: text.map(sentence), topic: true, go });
   const guide = (section: GuideSection, heading: string) => () => useGuide.getState().show(section, heading);
@@ -65,7 +65,7 @@ export function topics(s: State): Destination[] {
       if (named.has(name) || !availableToPlayer(people, it, industry)) continue;
       named.add(name);
       const own = name === mine, standard = it.kind === 'Unit' ? UNIT_NAME[it.unit] : it.kind === 'Building' ? BUILDING_NAME[it.building] : name;
-      const summary = itemSummary(it, people, industry, missions), full = itemDescription(it, people, industry, missions);
+      const summary = itemSummary(it, people, industry), full = itemDescription(it, people, industry);
       rows.push(topic(name, name === standard ? detail : `${detail} · ${FACTION_INFO[people].name}`, own ? `${standard} ${aliases}` : '', [
         // An improvement's description leaves out what it gives.
         ...(it.kind === 'Building' && TWO_LINES.has(it.building) ? [summary, full] : it.kind !== 'Improvement' ? [full] : improvementUseless(people, it.improvement) ? [`Gives you nothing: you have no ${people === 'Inca' ? 'Gold' : 'Production'}`] : [summary, full]),
@@ -85,7 +85,7 @@ export function topics(s: State): Destination[] {
   for (const project of ['Gold', 'Science', 'Food', 'Grow'] as const) item({ kind: 'Project', project }, 'City project', '', null, guide('cities', 'Growth and production'));
 
   // The tree is hidden until its first Age.
-  if (missions && missionsOpen(view)) missionTree(faction)?.missions.forEach((m) => rows.push(
+  if (missionsOpen(view)) missionTree(faction)?.missions.forEach((m) => rows.push(
     topic(m.name, 'Mission · ' + ageName(m.age_name), 'deed', [`${m.vp} VP. Its city: ${m.site.join('; ') || 'any city of yours'}`, ...m.deeds,
       ...(m.held ? ['Scores only while you hold the city'] : [])],
       () => openMissions({ slot: { chapter: m.chapter, route: m.route } }))));

@@ -162,7 +162,7 @@ function unitHover(entry: TechCardUnlock, unit: UnitKind, faction: Faction): Uni
   };
 }
 
-function buildingHover(entry: TechCardUnlock, building: BuildingKind, faction: Faction, missions: boolean): BuildingHover {
+function buildingHover(entry: TechCardUnlock, building: BuildingKind, faction: Faction): BuildingHover {
   const u = entry.unlock;
   const stats = buildingCardStats(faction, building);
   const yields = YIELD_KEYS.filter((k) => stats.yields[k]).map((k): [YieldKey, number] => [k, stats.yields[k] as number]);
@@ -171,7 +171,7 @@ function buildingHover(entry: TechCardUnlock, building: BuildingKind, faction: F
     type: 'building', kind: building, name: entry.label,
     tag: stats.warBuilding ? 'War building' : 'Building',
     flavour: PIECE_LORE[entry.label] ?? BUILDING_LORE[building],
-    why: missions && building === 'Agoge' ? 'Units trained here start one level higher, and veterans retire here for a mission.' : missions && isGreatWork(building) ? 'One of your missions may ask for it.' : missionBuilding({ kind: 'Building', building }, missions)?.summary ?? BUILDING_WHY[building],
+    why: building === 'Agoge' ? 'Units trained here start one level higher, and veterans retire here for a mission.' : isGreatWork(building) ? 'One of your missions may ask for it.' : missionBuilding({ kind: 'Building', building })?.summary ?? BUILDING_WHY[building],
     yields,
     cityStrength: stats.cityStrength,
     upgradesFrom: family ? itemName({ kind: 'Building', building: family }, faction) : null,
@@ -180,7 +180,7 @@ function buildingHover(entry: TechCardUnlock, building: BuildingKind, faction: F
     buyCost: u?.buy_cost ?? null,
     locked: entry.locked,
     // Walls and the piece that replaces them differ in strength: the line carries the faction's own number.
-    rule: building === 'Walls' ? `+${stats.cityStrength} city strength; ${WALLS_FIRE_RULE}` : missionBuilding({ kind: 'Building', building }, missions, faction)?.blurb ?? buildingBlurb(faction, building),
+    rule: building === 'Walls' ? `+${stats.cityStrength} city strength; ${WALLS_FIRE_RULE}` : missionBuilding({ kind: 'Building', building }, faction)?.blurb ?? buildingBlurb(faction, building),
     piece: pieceComparison(faction, { kind: 'Building', building }),
   };
 }
@@ -268,9 +268,9 @@ function effectHover(entry: TechCardUnlock, faction: Faction, industry = false):
 }
 
 /** The hovercard for one unlock entry of a tech card. */
-export function unlockHover(entry: TechCardUnlock, faction: Faction, missions = false, industry = false): UnlockHover {
+export function unlockHover(entry: TechCardUnlock, faction: Faction, industry = false): UnlockHover {
   const item = entry.unlock?.item;
   if (item?.kind === 'Unit') return unitHover(entry, item.unit, faction);
-  if (item?.kind === 'Building') return buildingHover(entry, item.building, faction, missions);
+  if (item?.kind === 'Building') return buildingHover(entry, item.building, faction);
   return effectHover(entry, faction, industry);
 }

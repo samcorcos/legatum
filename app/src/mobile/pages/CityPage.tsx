@@ -16,8 +16,7 @@ import { plannedGrowth } from '../../citiesOverview';
 import { claimSummary, territoryCounts } from '../../cityProgress';
 import { tileBuyState } from '../../cityTileBuy';
 import { isGrow, isNoGoldPlayer, itemName, RULES } from '../../data';
-import { empireIfMet, empireOfPlayer } from '../../empires';
-import { withThe } from '../../resources';
+import { empireOfPlayer } from '../../empires';
 import { feel } from '../../feel';
 import { cityDefenceTip, cityFireStatus, cityHealStatus } from '../../format';
 import { WALLS_STONE } from '../../map/siegeMark';
@@ -50,7 +49,7 @@ import type { CityView, Order, PlayerView } from '../../types';
 import { Icon, Tip, YieldIcon } from '../../ui/index';
 import { purchasePreviews } from '../../ui/productionPurchases';
 import { cityOccupiedLine, cityProductionWarning } from '../../ui/forecastWarnings';
-import { lockedWonders, otherWonderSite, ownWonder, yamRelayHint } from '../../wonderLocks';
+import { ownWonder, yamRelayHint } from '../../wonderLocks';
 import { WONDER_INFO, WONDER_PERCENT, cityWonders, wonderArt, wonderYieldWord } from '../../wonders';
 import { LineIcon } from '../kit/lineIcons';
 import { buildCards, cityNow, KIND_WORD, itemLabel, type BuildCard, type CardKind } from '../trays/cityCards';
@@ -135,13 +134,11 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const growOption = egyptBuilding ? d.options.find((o) => isGrow(o.item) && (!o.yields || o.yields.total.food > 2 * city.population)) : undefined;
   // The catalogue by kind, each folded to its best few (units by upgrade line; an older unit only in the open list,
   // after its line's lead). A kind with a single build joins the others under "Other builds".
-  // The world wonders this city can't start and the one you built close the World wonders group, which then stands
-  // even with one card or none; the Mongols' Yam Relay line closes Buildings (the old panel's locked list and hint).
-  const locked = occupied || unannexed ? [] : lockedWonders(view, city);
+  // The one you built closes the World wonders group, which then stands even with one card or none; the Mongols' Yam
+  // Relay line closes Buildings.
   const built = occupied || unannexed ? null : ownWonder(view);
   const yam = occupied || unannexed ? null : yamRelayHint(view, city);
-  const otherWonder = otherWonderSite(view, city);
-  const wonderRows = locked.length > 0 || !!built;
+  const wonderRows = !!built;
   const byKind = new Map<CardKind, BuildCard[]>();
   for (const c of cards) byKind.set(c.kind, [...(byKind.get(c.kind) ?? []), c]);
   if (wonderRows && !byKind.has('wonder')) byKind.set('wonder', []);
@@ -213,16 +210,6 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   };
   const yamRow = yam && <Row key="yam" testId="city-yam" art={<ItemPicture item={{ kind: 'Building', building: 'YamRelayStation' }} faction={faction} size={40} className="m-row-art" />} line={<b>Yam Relay Station</b>} sub={yam} />;
   const wonderExtra = <>
-    {locked.length > 0 && (open.has('locked') ? locked.map((w) => <li key={w.building} data-testid="wonder-locked" data-wonder={w.building}><div className="m-row quiet">
-      <ItemPicture item={{ kind: 'Building', building: w.building }} faction={faction} size={40} className="m-row-art" />
-      <span className="m-row-text"><span className="m-row-line"><b>{w.name}</b> · <YieldIcon k="production" size={13} />{w.cost}</span><small>{w.blocker}</small></span>
-    </div></li>)
-      : <li><button type="button" className="m-row" data-testid="city-page-locked" onClick={() => setOpen(new Set([...open, 'locked']))}>
-        <span className="m-row-art m-emblem"><Icon name="mark-lock" size={18} /></span>
-        <span className="m-row-text"><span className="m-row-line"><b>{locked.length} world wonder{locked.length === 1 ? '' : 's'}</b> you can't build yet</span>
-          <small>{otherWonder ? `${otherWonder.city.name} ${otherWonder.now ? 'is building' : 'has queued'} ${itemName({ kind: 'Building', building: otherWonder.building }, faction)}` : 'Tap to see what each needs'}</small></span>
-        <Icon name="ui-chevron-down" size={16} />
-      </button></li>)}
     {built && <Row testId="wonder-limit-used" art={<ItemPicture item={{ kind: 'Building', building: built }} faction={faction} size={40} className="m-row-art" />} line={<>You built <b>{itemName({ kind: 'Building', building: built }, faction)}</b></>}
       sub="Each empire builds one world wonder" />}
   </>;
@@ -479,8 +466,6 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
             sub="Kept for when you build it again" />}
           {now.banked.length > 0 && <Row testId="city-banked" art={<Emblem><YieldIcon k="production" size={18} /></Emblem>} line={<b>Kept for later</b>}
             sub={now.banked.map((b) => `${b.name}: ${b.progress}${b.cost === null ? '' : ` of ${b.cost}`} kept${b.why ? ` (${b.why.charAt(0).toLowerCase()}${b.why.slice(1)})` : ''}`).join(' · ')} />}
-          {d.wonder_lost && !now.item && act.queue.length > 0 && <Row art={<Emblem><Icon name="ui-alert" size={18} /></Emblem>} line={<><b>{itemName({ kind: 'Building', building: d.wonder_lost.building }, faction)}</b> lost to {withThe(empireIfMet(view, d.wonder_lost.winner))}</>}
-            sub={`Resume ${itemLabel(view, city, act.queue[0]!)}`} onClick={done ? undefined : act.resume} />}
           {growOption && <Row advisor="egyptGrow" testId="egypt-grow-instead" art={<ItemPicture item={growOption.item} faction={faction} size={40} className="m-row-art" />} line={<b>Grow instead</b>}
             sub={`Surplus Food goes into the ${act.producing ? itemName(act.producing, faction) : 'build'} now`} onClick={done ? undefined : () => act.build(growOption.item)} end={<Chev />} />}
           {!occupied && !provinceMember && <li data-testid="city-automate"><button type="button" className="m-row m-switch-row" role="switch" data-advisor-target="automate" aria-checked={automated} disabled={done}

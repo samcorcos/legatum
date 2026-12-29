@@ -24,7 +24,6 @@ import { momentPrimary, FILM_SETTLE_MS } from './momentActions';
 import { DURATION, heldMoment, momentsForTurn, planMoments, treatyUpkeep, type Counter, type Moment } from './moments';
 import { UnlockMomentCard, activateUnlock } from './UnlockMoment';
 import { EraUpTakeover, activateEraUp } from './EraUpTakeover';
-import { ScoreCheck } from './ScoreCheck';
 import { ChapterTakeover } from './ChapterTakeover';
 import { VpTakeover } from './VpTakeover';
 import { MeetingTakeover, showMeetingPlace } from './MeetingTakeover';
@@ -103,13 +102,12 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   const batch = useMemo(() => {
     // An era-up takeover or unlock card reopened from its report line plays alone, apart from the turn's own story.
     if (reopenedEra && view && !view.finished) {
-      // An Age's line replays the score check, after the opener's own era-up; an era line replays the era-up.
+      // An Age's line replays its new missions, after the opener's own era-up; an era line replays the era-up.
       const { era, first, age } = reopenedEra;
       const events: GameEvent[] = age != null
         ? [...(first ? [{ type: 'EraEntered' as const, player: view.me, era, first: true }] : []), { type: 'AgeBegan' as const, era, first: age }]
         : [{ type: 'EraEntered', player: view.me, era, first }];
-      // The view is today's, so a replayed score check shows the score now and says so (UI review, 2026-11-22).
-      return planMoments(momentsForTurn(events, view.me, null, view, 'replay'));
+      return planMoments(momentsForTurn(events, view.me, null, view));
     }
     if (reopened && view && !view.finished) {
       const [again] = momentsForTurn([{ type: 'TechResearched', player: view.me, tech: reopened }], view.me, null, view);
@@ -324,7 +322,6 @@ export type MomentPresentation =
   | { kind: 'plate'; card: Moment }
   | { kind: 'unlock'; card: Moment }
   | { kind: 'eraUp'; card: Moment }
-  | { kind: 'scoreCheck'; card: Moment }
   | { kind: 'chapter'; card: Moment }
   | { kind: 'unitIntro'; card: Moment }
   | { kind: 'naming'; card: Moment }
@@ -340,7 +337,6 @@ export function momentPresentation(card: Moment | null, plate: boolean, deferred
   if (plate) return { kind: 'plate', card };
   if (card.unlock) return { kind: 'unlock', card };
   if (card.eraUp) return { kind: 'eraUp', card };
-  if (card.scoreCheck) return { kind: 'scoreCheck', card };
   if (card.chapter) return { kind: 'chapter', card };
   if (card.unitIntro) return { kind: 'unitIntro', card };
   if (card.naming) return { kind: 'naming', card };
@@ -428,7 +424,6 @@ export function MomentLane({ phone }: { phone?: PhoneMoments }) {
       {presentation.kind === 'eraUp' && <EraUpTakeover key={presentation.card.id} moment={presentation.card} dismiss={dismiss} />}
       {presentation.kind === 'vp' && <VpTakeover key={presentation.card.id} moment={presentation.card} dismiss={dismiss} />}
       {presentation.kind === 'chapter' && <ChapterTakeover key={presentation.card.id} moment={presentation.card} dismiss={dismiss} />}
-      {presentation.kind === 'scoreCheck' && <ScoreCheck key={presentation.card.id} moment={presentation.card} dismiss={dismiss} />}
       {presentation.kind === 'unitIntro' && <UnitIntro key={presentation.card.id} card={presentation.card.unitIntro!} dismiss={dismiss} />}
       {presentation.kind === 'naming' && <NamingCeremony key={presentation.card.id} card={presentation.card.naming!} dismiss={dismiss} />}
       {presentation.kind === 'raid' && <RaidFilm key={presentation.card.id} moment={presentation.card} campaign={filmScope} dismiss={dismiss} onFilmDone={markFilmDone} />}

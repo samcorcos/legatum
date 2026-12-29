@@ -1,5 +1,5 @@
 // The race panel's chips and hold strips: the public facts a rivals-table row carries beside its name
-// (a closed country, Egypt's tomb work, lead and decadence, a fallen capital) and the countdown strips of
+// (Egypt's tomb work, lead and decadence, a fallen capital) and the countdown strips of
 // a team holding its VP target. Every way to score, token by token, lives in the Score ledger.
 import { openLedger } from '../missions/state';
 import type { PlayerView } from '../types';
@@ -8,13 +8,11 @@ import { Star } from '../brand/ornaments';
 import { DECADENCE_FOOD_RULE, POWER_RULE, decadenceCurveText, decadenceRules, type DecadenceRules } from '../data';
 import { Icon } from './bits';
 import { Tip } from './Tip';
-import { sakokuChip, sakokuLine } from '../sakoku';
 import { tombChip, tombPublicLine, tombShort } from '../goalCities';
 import { possessiveName } from '../plural';
 import { empireVars } from './vpParts';
 import type { VpEmpire, VpModel, VpRow } from '../vpModel';
 import './vpHoldings.css';
-import './ageCard/ageCard.css';
 
 /** Whether a team still holds an original capital of its own: a star and the word, never colour alone. Public, like every row's VP. */
 export function CapitalChip({ row, nameOf }: { row: VpRow; nameOf: (e: VpEmpire) => string }) {
@@ -27,27 +25,6 @@ export function CapitalChip({ row, nameOf }: { row: VpRow; nameOf: (e: VpEmpire)
     aria-label={`${who}: original capital ${row.capitalStands ? 'standing' : 'fallen'}`}>
     <Star size={9} />{row.capitalStands ? 'Capital' : 'Capital fallen'}
   </span></Tip>;
-}
-
-/** A legacy Sakoku scenario's public vow, with its countdown and full rule. */
-export function ClosedChip({ members }: { members: VpEmpire[] }) {
-  const closed = members.filter((m) => m.sakoku);
-  if (!closed.length) return null;
-  return <>{closed.map((m) => {
-    const st = m.sakoku!;
-    const title = `${m.isMe ? 'You have' : `${m.name} has`} closed the country (Sakoku): ${(() => { const l = sakokuLine(st); return l.charAt(0).toLowerCase() + l.slice(1); })()}. While closed it can't declare war or ally, learns nothing from abroad, and nobody may cross its land at Peace.`;
-    return <Tip key={m.id} hoverOnly content={title}><span className={`vhc-closed${st.holding ? ' holding' : st.left === 0 ? ' blocked' : ''}`} data-testid="closed-chip" data-owner={m.id}
-      aria-label={`${m.isMe ? 'Your country is' : `${m.name} is`} closed: ${sakokuLine(st)}`}>
-      <Icon name="ui-sakoku" size={11} />{sakokuChip(st)}
-    </span></Tip>;
-  })}</>;
-}
-
-/** A Levy an empire is under after paying an Age card (public): a plain label, with the resource and the last turn in the tooltip. */
-export function AgeEffectChips({ members }: { members: VpEmpire[] }) {
-  return <>{members.flatMap((m) => (m.effects ?? []).filter((e) => e.kind === 'levy').map((e) =>
-    <Tip key={`${m.id}-${e.kind}`} hoverOnly content={e.title}><span className={`vhc-age-effect is-${e.kind}`} data-testid="age-effect-chip" data-owner={m.id} data-kind={e.kind}
-      aria-label={`${m.isMe ? 'You' : m.name}: ${e.title}`}>{e.label}</span></Tip>))}</>;
 }
 
 /** Egypt's public Royal Tomb work on its race row: the count toward the tomb, and whether the work is on (its cities stopped) or paused. */

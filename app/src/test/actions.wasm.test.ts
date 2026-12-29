@@ -7,7 +7,7 @@ import type { Faction, GameAction, Order, TechId } from '../types';
 import { distance, fromOffset, within } from '../hex';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from './coreFixture';
-import { BARBARIAN, idxOf, refreshVision } from './fixtureEngine';
+import { BARBARIAN, beginGreatDeed, idxOf, refreshVision } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import { thresholdsFor } from '../promotion';
 import type { MCity, MState } from './fixtureState';
@@ -54,9 +54,7 @@ function pair(s: MState) {
 
 const action = (a: GameAction): Order => ({ type: 'Action', action: a });
 const messages = (core: WasmClient, player: number, orders: Order[]) => core.validate(player, orders).map((e) => e.message);
-const GOAL_VP = { kind: 'FactionGoal', of: 0 };
 
-const SWARM = RULES.swarmPopulation;
 const RETIRE_LEVEL = RULES.spartaRetireLevel;
 
 describe.skipIf(!available)('one-time actions core behavior', () => {
@@ -73,53 +71,6 @@ describe.skipIf(!available)('one-time actions core behavior', () => {
     return s;
   }
 
-  it('previews the New Fire city by city, tiles included', () => {
-    const core = pair(aztecs());
-    const view = core.view(0).actions!.swarm!;
-    expect(view.blocker).toBeNull();
-    expect(view.cities.reduce((n, c) => n + c.lost, 0)).toBe(SWARM);
-    // One tile goes with each population lost, and every city keeps at least 1 population.
-    for (const c of view.cities) { expect(c.tiles).toHaveLength(c.lost); expect(c.population).toBeGreaterThanOrEqual(1); }
-    expect(core.view(0).faction_goal).toMatchObject({ value: SWARM, target: SWARM, done: false, live: false });
-    expect(core.view(1).actions).toEqual({ swarm: null, sakoku: null, broadcast: null, free_techs: null, retire: null, wild: null });
-  });
-
-  it('explains why the New Fire is not available', () => {
-    const s = fixture(['Aztecs', 'Mongols']);
-    // Two equal cities that together can spare one population short of the offering.
-    const size = Math.floor(SWARM / 2);
-    city(s, 0, 4, 4, size); city(s, 0, 12, 4, size); city(s, 1, 20, 20, 3);
-    const core = pair(s);
-    const blocker = core.view(0).actions!.swarm!.blocker;
-    expect(blocker).toContain(`can spare ${2 * (size - 1)}`);
-    const order = [action({ action: 'Swarm' })];
-    expect(messages(core, 0, order)).toEqual([blocker]);
-    expect(messages(core, 1, order)).toEqual([expect.stringContaining('goal is the New Fire')]);
-    expect(messages(core, 0, [...order, ...order])).toEqual([blocker, 'That action is already ordered this turn']);
-  });
-
-  it('resolves the New Fire as previewed: population, territory, goal and report', () => {
-    const s = aztecs(), core = pair(s);
-    const orders: Record<number, Order[]> = { 0: [action({ action: 'Swarm' })] };
-    expect(core.validate(0, orders[0])).toEqual([]);
-    const preview = core.view(0).actions!.swarm!.cities;
-    const b = core.endTurn(orders);
-    const swarm = b.events.find((e) => e.type === 'SwarmUnleashed');
-    expect(swarm).toBeTruthy();
-    expect(b.events.filter((e) => e.type === 'TileReleased')).toHaveLength(SWARM);
-    const cv = core.view(0);
-    for (const c of preview) {
-      expect(cv.cities.find((x) => x.id === c.city)!.population).toBe(c.population);
-      for (const h of c.tiles) expect(cv.tiles[idxOf(s, h)].owner, `${h.q},${h.r}`).toBeNull();
-    }
-    expect(cv.players[0].vp_sources).toEqual([[GOAL_VP, 2]]);
-    expect(cv.faction_goal ?? null).toBeNull();
-    expect(cv.actions!.swarm ?? null).toBeNull();
-    // Permanent: it stays after the cities regrow.
-    for (let i = 0; i < 3; i++) core.endTurn({});
-    expect(core.view(0).players[0].faction_goal_done).toBe(true);
-  });
-
   it('lists all five horse cards as unavailable and rejects production, queue and purchase', () => {
     const s = aztecs(); s.players[0].techs = [...TECHS];
     const core = pair(s), home = core.view(0).cities.find((c) => c.owner === 0)!;
@@ -133,14 +84,13 @@ describe.skipIf(!available)('one-time actions core behavior', () => {
       ] as Order[]) expect(core.validate(0, [order])[0].message).toContain(AZTEC_NO_HORSES);
     }
     expect(core.view(0).players[0].faction).toBe('Aztecs');
-    const restored = makeCore(); restored.load(core.save());
-    expect(restored.view(0).actions?.swarm?.population).toBe(SWARM);
   });
 
   function signal(rival: Faction[] = ['Celts']) {
     const s = fixture(['Athens', ...rival] as Faction[]);
     city(s, 0, 4, 4, 3);
     rival.forEach((_, i) => city(s, i + 1, 18, 4 + 6 * i, 3));
+    beginGreatDeed(s, 0);
     return s;
   }
 
@@ -155,14 +105,14 @@ describe.skipIf(!available)('one-time actions core behavior', () => {
     const orders: Record<number, Order[]> = { 0: [action({ action: 'Broadcast' })] };
     const b = core.endTurn(orders);
     expect(b.events.find((e) => e.type === 'SignalBroadcast')).toMatchObject({ from: 0, receivers: [1, 2], techs_each: 3 });
-    expect(b.events.find((e) => e.type === 'FactionGoalCompleted')).toMatchObject({ player: 0, faction: 'Athens' });
+    expect(core.view(0).players[0].faction_goal_done).toBe(true);
     for (const me of [1, 2]) {
       const prompt = core.view(me).actions!.free_techs!;
       expect(prompt).toMatchObject({ pending: 3, from: 0 });
       // Neither rival knows anything yet, so every Ancient technology is on offer.
       expect(prompt.choices).toEqual(TECHS.filter((t) => TECH_ERA[t] === 0));
     }
-    expect(core.view(0).actions).toEqual({ swarm: null, sakoku: null, broadcast: null, free_techs: null, retire: null, wild: null });
+    expect(core.view(0).actions).toEqual({ broadcast: null, free_techs: null, retire: null, wild: null });
     // Nothing is chosen for a human, however many turns pass.
     for (let i = 0; i < 3; i++) core.endTurn({});
     expect(core.view(1).actions!.free_techs!.pending).toBe(3);
@@ -212,6 +162,7 @@ describe.skipIf(!available)('one-time actions core behavior', () => {
     const ids = levels.map((level) => { const u = spawnUnit(s, 0, 'Spearman', agoge.pos, false); u.xp = xp(level); return u.id; });
     const away = spawnUnit(s, 0, 'Spearman', plain.pos, false); away.xp = xp(5);
     const scout = spawnUnit(s, 0, 'Scout', agoge.pos, false);
+    beginGreatDeed(s, 0);
     return { s, agoge, plain, ids, away: away.id, scout: scout.id };
   }
   const retire = (unit: number) => action({ action: 'RetireVeteran', unit });
@@ -245,7 +196,7 @@ describe.skipIf(!available)('one-time actions core behavior', () => {
     expect(core.validate(1, [retire(ids[0])])[0].message).toContain('Only Sparta');
   });
 
-  it('retires three veterans: units, events, progress and the permanent goal', () => {
+  it('retires three veterans: units, events, progress and the finished deed', () => {
     const { s, ids, away, scout } = sparta([4, 5, 6, 4]);
     const core = pair(s);
     const first: Record<number, Order[]> = { 0: [retire(ids[0]), retire(ids[1])] };
@@ -259,10 +210,9 @@ describe.skipIf(!available)('one-time actions core behavior', () => {
     expect(cv.faction_goal).toMatchObject({ value: 2, target: 3, done: false });
     const second: Record<number, Order[]> = { 0: [retire(ids[2])] };
     const b2 = core.endTurn(second);
-    expect(b2.events.find((e) => e.type === 'FactionGoalCompleted')).toMatchObject({ player: 0, faction: 'Sparta' });
+    expect(b2.events.filter((e) => e.type === 'VeteranRetired')).toHaveLength(1);
     cv = core.view(0);
-    expect(cv.players[0].vp_sources).toEqual([[GOAL_VP, 2]]);
-    expect(cv.faction_goal ?? null).toBeNull();
+    expect(cv.players[0].faction_goal_done).toBe(true);
     expect(cv.actions!.retire ?? null).toBeNull();
     expect(messages(core, 0, [retire(ids[3])])).toEqual([expect.stringContaining('already complete')]);
   });
@@ -275,12 +225,13 @@ describe.skipIf(!available)('one-time actions core behavior', () => {
     for (const c of cities) for (const h of within(c.pos, 3)) { const i = idxOf(s, h); if (s.owner[i] < 0 || s.tileCity[i] === c.id) { s.owner[i] = 0; s.tileCity[i] = c.id; } }
     s.setup.barbarians = barbarians;
     if (barbarians) s.barbarians = { camps: [], next_camp_id: 0, last_camp_turn: 0, known: {} }; else delete s.barbarians;
+    beginGreatDeed(s, 0);
     return { s, cities };
   }
   const call = () => action({ action: 'CallTheWild' });
 
   for (const barbarians of [false, true]) {
-    it(`calls the warbands with barbarians ${barbarians ? 'on' : 'off'}: camps, guards, events and the live goal`, () => {
+    it(`calls the warbands with barbarians ${barbarians ? 'on' : 'off'}: camps, guards, events and the deed`, () => {
       const { s, cities } = celts(barbarians);
       const core = pair(s);
       const w = core.view(0).actions!.wild!;
@@ -293,7 +244,6 @@ describe.skipIf(!available)('one-time actions core behavior', () => {
       const orders: Record<number, Order[]> = { 0: [call()] };
       const b = core.endTurn(orders);
       expect(b.events.find((e) => e.type === 'WildCalled')).toMatchObject({ player: 0, camps: 2 });
-      expect(b.events.find((e) => e.type === 'FactionGoalCompleted')).toMatchObject({ player: 0, faction: 'Celts' });
       const cv = core.view(0);
       // The camps rise on the previewed sites, each with a guard on it and a scout beside it.
       const sites = w.sites.map((x) => x.at);
@@ -302,7 +252,6 @@ describe.skipIf(!available)('one-time actions core behavior', () => {
       expect(cv.units.filter((u) => u.kind === 'Spearman').map((u) => u.pos)).toEqual(sites);
       expect(cv.units.filter((u) => u.kind === 'Scout').map((u, i) => distance(u.pos, sites[i]))).toEqual([1, 1]);
       expect(cv.faction_goal).toMatchObject({ value: 2, target: 2, live: true, done: true });
-      expect(cv.players[0].vp_sources).toEqual([[GOAL_VP, 2]]);
       expect(cv.actions!.wild).toMatchObject({ with_camp: 2, sites: [], blocker: expect.stringContaining('again in') });
       // Natural camps never join them with barbarians off; borders never disperse them.
       for (let i = 0; i < 4; i++) core.endTurn({});
@@ -331,7 +280,7 @@ describe.skipIf(!available)('one-time actions core behavior', () => {
     for (const u of [raider, natural]) expect(pos(u.id)).not.toEqual(u.pos);
   });
 
-  it('pays nothing for clearing a camp the rite raised, and the goal follows a cleared camp', () => {
+  it('pays nothing for clearing a camp the rite raised, and the deed follows a cleared camp', () => {
     const { s, cities } = celts(true);
     // Two rite camps (one per city), standing in the territory they were raised for.
     const spots = [fromOffset(5, 8), fromOffset(15, 8)];

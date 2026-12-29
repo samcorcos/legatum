@@ -89,19 +89,4 @@ describe.skipIf(!available)('faction goal progress: core behavior', () => {
       expect(core.view(1).faction_goal?.label).not.toBe(part.label);
     });
   }
-
-  it('is null once the goal is done, and typed sources name what scored', () => {
-    const s = fixture('India');
-    city(s, 1, 36, 36, 2, [], true);
-    s.players[0].goalRule = 'Swarm';
-    s.players[0].factionGoalDone = true;
-    s.players[0].greatWorkCompleted = 'GreatLibrary';
-    const workTile = idxOf(s, fromOffset(36, 36));
-    s.owner[workTile] = 0;
-    s.landmark = Array(s.terrain.length).fill(null);
-    s.landmark[workTile] = { building: 'GreatLibrary', city: 1, of: 0 };
-    const core = load(s);
-    expect(core.view(0).faction_goal ?? null).toBeNull();
-    expect(core.view(0).players[0].vp_sources).toEqual([[{ kind: 'GreatWork', of: 0 }, 1], [{ kind: 'FactionGoal', of: 0 }, 2]]);
-  });
 });

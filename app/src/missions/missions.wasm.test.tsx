@@ -8,8 +8,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ageCards } from '../ageCards';
 import { heldMoment, momentsForTurn } from '../celebrate/moments';
 import { ageName, FACTIONS, itemCardText, itemDescription, itemSummary, UNIT_STATS } from '../data';
-import { coloniaRingKey } from '../goalCities';
-import { hallCardText } from '../ui/goalText';
+import { COLONIA_RING_KEY } from '../goalCities';
+import { HALL_CARD_TEXT } from '../ui/goalText';
 import { contextFromViews, formatEvents, nearRule } from '../format';
 import { unlockHover, type BuildingHover } from '../ui/unlockCardModel';
 import { goalRow } from '../goalActionModel';
@@ -379,7 +379,7 @@ describe('the great deed', () => {
 
 describe('what missions replace', () => {
   it('no word about a people’s own act, building or city promises VP', () => {
-    const said: string[] = [coloniaRingKey(view), hallCardText(true)];
+    const said: string[] = [COLONIA_RING_KEY, HALL_CARD_TEXT];
     for (const f of FACTIONS) said.push(goalRuleIn(view, f));
     expect(goalRuleIn(view, 'Rome')).toContain('level 2 melee veteran');
     expect(goalRuleIn(null, 'Rome')).toContain('level 3 melee veteran');

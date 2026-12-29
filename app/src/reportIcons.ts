@@ -1,7 +1,7 @@
 // Icons for the turn report: one per category (the header medallion) and one per event (the line's
 // own medallion), all from the existing sets. A line without a specific icon falls back to its
 // category's, so every line has one.
-import { buildingIconName, FACTION_GOAL, itemIcon, SWARM_GOAL, unitIconName } from './data';
+import { buildingIconName, itemIcon, unitIconName } from './data';
 import { eraNumeral } from './ui/eraResearch';
 import type { Faction, Event } from './types';
 import type { EventCategory } from './format';
@@ -29,7 +29,6 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     case 'TileBuyLost': return 'ui-alert';
     case 'CityLooted': case 'CityBombarded': return 'ui-alert';
     case 'TilePillaged': return mine?.(e.raider) ? (e.healed > 0 ? 'mark-heal' : e.food ? 'yield-food' : 'yield-gold') : 'ui-alert';
-    case 'WonderRaceLost': return buildingIconName(e.building);
     case 'AircraftRebased': return unitIconName(e.kind, faction?.(e.owner));
     case 'UnitUpgraded': return unitIconName(e.to, faction?.(e.owner));
     case 'MegaprojectStarted': return 'emblem-greatwork';
@@ -37,20 +36,11 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     case 'GreatWorkCompleted': case 'GreatWorkLost': return buildingIconName(e.building);
     // The era's numeral seal, as on the era banner and the takeover.
     case 'EraEntered': case 'AgeBegan': return `era-numeral:${eraNumeral(e.era - 1)}`;
-    case 'EraObjectiveScored': return 'emblem-milestone';
     case 'MissionBegun': case 'MissionCompleted': return 'emblem-milestone';
     case 'MissionLost': return 'ui-trend-down';
-    case 'TreatiseBegun': return 'yield-science';
-    case 'TributeBegun': return 'yield-food';
-    case 'LevyEnded': return 'emblem-milestone';
     case 'CapitalTaken': return 'vp';
     case 'GoldGiven': return 'yield-gold';
     case 'CapitalLost': return 'vp';
-    case 'FactionGoalCompleted': return FACTION_GOAL[e.faction]?.icon ?? 'emblem-milestone';
-    case 'FactionGoalLost': return e.faction === 'Byzantium' ? 'building-wallsofconstantinople' : e.faction === 'Mongols' ? 'building-yamrelaystation' : e.faction === 'Rome' ? 'goal-colonia' : e.faction === 'Egypt' ? 'goal-royal-tomb' : 'ui-trend-down';
-    case 'SwarmUnleashed': return SWARM_GOAL.icon;
-    case 'ScorchedEarth': return 'goal-new-fire';
-    case 'SakokuClosed': case 'SakokuReopened': return 'ui-sakoku';
     case 'TombStarted': case 'TombPaused': case 'TombRaised': return 'goal-royal-tomb';
     case 'SignalBroadcast': return 'building-lyceum';
     case 'RoadsLaid': return 'building-yamrelaystation';

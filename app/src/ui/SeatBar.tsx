@@ -1,7 +1,5 @@
 import { withoutOrderAt } from '../missions/plan';
 import { isPaused } from '../pause';
-import { GoalActionRow } from './GoalActions';
-import { FactionGoalProgressLine } from './FactionGoalProgress';
 import { keepTurns } from '../format';
 import { AUTOMATION_NO_CHOICE, automatedUnits } from '../automation';
 import { orderUnit, setUnitOrder } from '../orders';
@@ -27,8 +25,7 @@ import { CrestMedallion, PanelHead } from '../brand/ornaments';
 import { CityList } from './CityList';
 import { AirWatch } from './AirWatch';
 import { OpenSeatButton, RemoveSeatButton } from './HostSeatButtons';
-import { BUILDING_NAME, itemName } from '../data';
-import { empireIfMet } from '../empires';
+import { itemName } from '../data';
 import { withThe } from '../resources';
 import { bankruptcyWarning, FORECAST_ASSUMPTIONS, idleProductionWarning, woundedNearEnemies } from './forecastWarnings';
 import { useReducedMotion } from './useReducedMotion';
@@ -45,7 +42,6 @@ import { OrderText } from './OrderText';
 import { SiegeAlerts } from './SiegeAlerts';
 import { TradeAlerts } from './TradeAlerts';
 import { useCityAlarms } from './useCityAlarms';
-import { missionsOn } from '../missions/model';
 
 class OrderListBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -111,7 +107,6 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
   const net = useGame((s) => s.net);
   const siegeSeen = useGame((s) => s.siegeSeen);
   const airHeld = useGame((s) => s.airHeld);
-  const goalDecisionSeen = useGame((s) => s.goalDecisionSeen);
   const alarms = useCityAlarms();
   // Pillar 9: one Return on screen. A moment card or an interstitial on screen owns Return, so the
   // turn's call to action steps back and drops its key chip until it closes.
@@ -158,7 +153,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
   const controller = remote && net && canResolveToEnd(view, null, spectator) ? observerController(net) : null;
   const waitingOn = (net?.seats ?? []).filter((x) => x.seat !== net?.mySeat && !x.ready && view.players.find((p) => p.id === x.player)?.alive !== false).map((x) => x.name);
   const automated = eliminated ? [] : automatedUnits(view, seatOrders).filter((u) => !seatOrders.some((o) => orderUnit(o) === u.id));
-  const decisions = eliminated ? [] : pendingDecisions(view, seatOrders, seatErrors, { humans, orders, errors, siegeSeen, airHeld, seat, report, goalDecisionSeen, selection });
+  const decisions = eliminated ? [] : pendingDecisions(view, seatOrders, seatErrors, { humans, orders, errors, siegeSeen, airHeld, seat, report, selection });
   const needing = decisions.filter((d) => d.kind === 'unit' || d.kind === 'air');
   // Name all outstanding work, including the selection. Keep the CTA's navigation
   // within that priority; Return still cycles through the whole decision list.
@@ -215,8 +210,6 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
   } else if (next?.kind === 'treasury') {
     const kind = view.economy.bankruptcy?.disband?.kind;
     cta = { label: 'Treasury runs dry', sub: `Lose ${kind ? itemName({ kind: 'Unit', unit: kind }, view.players.find((p) => p.id === view.me)?.faction) : 'a unit'} next turn`, onClick: goToPending, kind: 'todo' };
-  } else if (next?.kind === 'goal') {
-    cta = { label: next.title, sub: next.line, act: next.act, onClick: goToPending, kind: 'todo' };
   } else if (next?.kind === 'unit' || next?.kind === 'air') {
     cta = { label: next.kind === 'unit' && next.issue ? 'Fix order' : needing.length === 1 ? '1 unit needs orders' : `${needing.length} units need orders`,
       // The label already says to fix it; the sub says what is wrong, in one sentence.
@@ -231,7 +224,6 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
       label: 'Choose production',
       sub: automationNeedsChoice ? `${nextCity.name} · ${AUTOMATION_NO_CHOICE}`
         : next?.kind === 'city' && next.refused ? `${nextCity.name} · ${next.refused}`
-        : nextCity.detail?.wonder_lost ? `${nextCity.name} · ${BUILDING_NAME[nextCity.detail.wonder_lost.building]} lost to ${withThe(empireIfMet(view, nextCity.detail.wonder_lost.winner))}`
         : `${nextCity.name}${idleProductionWarning(nextCity.detail) ? ` · ${nextCity.detail!.idle_production_waste} Production wasted next turn` : ''}`,
       onClick: goToPending,
       kind: 'todo',
@@ -282,7 +274,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
       {/* A city under attack is the turn's first concern: its card leads the body, outside the collapsed details. */}
       <SiegeAlerts />
       <TradeAlerts view={view} />
-      {!race && !missionsOn(view) && <><GoalActionRow /><FactionGoalProgressLine view={view} /></>}
+      
       <details className="sidebar-turn-more" open={!race || hostCanOpenSeat || undefined}><summary hidden={!race}>Turn details · {counted(shownOrders(seatOrders) + automated.length, 'order')}</summary>
       <AirWatch view={view} />
       {remote && net && <OnlineSeats />}

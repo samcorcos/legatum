@@ -52,11 +52,11 @@ export function stateFromCore(save: string): MState {
     alive: p.alive, gold: p.gold, science: p.science_stored, research: p.researching,
     research_queue: p.research_queue ?? [], techs: p.techs, settlersTrained: p.settlers_trained,
     militaryPurchases: p.military_purchases, eras: p.eras, factionGoalDone: p.faction_goal_done,
-    factionGoalReachedBefore: p.faction_goal_reached_before, goalHolder: p.goal_holder,
+    missions: p.missions,
     hallCity: p.hall_city, diwanCity: p.diwan_city, coloniaCity: p.colonia_city,
     tombWork: p.tomb_work, tombTurns: p.tomb_turns, tombCity: p.tomb_city, freeTechsPending: p.free_techs_pending,
     freeTechsFrom: p.free_techs_from, veteransRetired: p.veterans_retired,
-    sakokuTurns: p.sakoku_turns, goalRule: p.goal_rule, scienceHistory: p.science_history ?? [],
+    scienceHistory: p.science_history ?? [],
     greatWorkCompleted: p.great_work_completed,
     explored: p.tile_memory.map((t: unknown) => t ? 1 : 0),
     aggressive: !p.is_human, start: cities.find((c) => c.owner === p.id && c.isCapital)?.pos ?? { q: 0, r: 0 },
@@ -144,6 +144,30 @@ export function loadFixturePair(s: MState, makeCore: () => WasmClient) {
 }
 
 /** Resolve an arranged scene in Rust; callers may copy only the derived field they need. */
+/** The mission that asks for each people's great deed: its chapter and route, and how many deeds it has. */
+const GREAT_DEED_MISSION: Partial<Record<Faction, [chapter: number, route: number, deeds: number]>> = {
+  Rome: [2, 2, 2], Athens: [4, 1, 2], Byzantium: [4, 1, 2], Celts: [4, 1, 2], Germany: [4, 1, 3], Mongols: [4, 2, 2],
+  Sparta: [5, 1, 2], Egypt: [6, 2, 3], Inca: [7, 1, 3], Switzerland: [7, 1, 3], India: [7, 2, 3],
+};
+/** Puts the mission that asks for `player`'s great deed under way in `cityId` (its first city), so the deed can be done. */
+export function beginGreatDeed(s: MState, player: number, cityId?: number): void {
+  const p = s.players[player]!, slot = GREAT_DEED_MISSION[p.faction];
+  const city = s.cities.find((c) => c.owner === player && (cityId === undefined || c.id === cityId));
+  if (!slot || !city) throw new Error(`${p.faction} has no great deed to begin`);
+  p.missions = { ...p.missions, [(slot[0] - 1) * 2 + slot[1]]: { city: city.id, city_name: city.name, started: s.turn, base_population: city.population, base_gold: p.gold, active: true, counts: Array<number>(slot[2]).fill(0) } };
+}
+/** Gives `player` `n` VP from early missions, which nobody can take away. */
+export function scoreMissions(s: MState, player: number, n: number): void {
+  const p = s.players[player]!, city = s.cities.find((c) => c.owner === player), missions = { ...p.missions };
+  let left = n;
+  for (let key = 1; left > 0; key++) {
+    if (missions[key]) continue;
+    missions[key] = { city: city?.id ?? 0, city_name: city?.name ?? '', started: 1, base_population: 1, done: 1, scoring: true, counts: [] };
+    left--;
+  }
+  p.missions = missions;
+}
+
 export function resolveFixture(s: MState, orders: Record<number, Order[]> = {}): MState {
   const client = new FixtureClient();
   client.load(coreFixture(s));

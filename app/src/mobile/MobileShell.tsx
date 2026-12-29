@@ -7,7 +7,6 @@ import { MissionPicker } from '../missions/MissionPicker';
 import { useMissionsUi } from '../missions/state';
 import { AskBar, useActivePlayClock, useCelebration, useLoadFromFile, useStoryHolds, useStoryWaits } from './shared';
 import { NamePlate } from './moments/NamePlate';
-import { PayLayer } from './moments/PayPlate';
 import { RivalNotice } from './moments/RivalNotice';
 import { AccountPage } from './pages/AccountPage';
 import { EarlierTurnPage } from './pages/EarlierTurnPage';
@@ -132,7 +131,7 @@ export default function MobileShell() {
   // A page over the map (the race, Research) ends any aim, an aircraft's as a land unit's (the map drops that on the tap).
   useEffect(() => { if ((racing || research) && useGame.getState().air.what) useGame.getState().set({ air: { plane: null, what: null, hover: null } }); }, [racing, research]);
   useActivePlayClock();
-  const { active, reduced } = useCelebration();
+  const { active } = useCelebration();
   // `players`: the away plaque opens This turn scrolled to the away seat's row.
   const openTurn = useCallback((focus: 'players' | null = null) => {
     useGame.getState().select(null); useGame.getState().set(focus ? { citiesOpen: false, reportOpen: false } : { citiesOpen: false });
@@ -301,8 +300,6 @@ export default function MobileShell() {
       {research && <ResearchPage />}
       {/* Free technologies to choose, in the Research page's language (pages/research/FreeTechPage.tsx). */}
       <FreeTechLayer view={view} />
-      {/* Paying an Age card, from the New Age plate, the Race page or the ledger (moments/PayPlate.tsx). */}
-      <PayLayer view={view} reduced={reduced} />
       {loadFile.question}
       {!readOnly && <AskBar />}
       {menuDialog === 'settings' && <SettingsPage onClose={() => setMenuDialog(null)} onAccount={() => setMenuDialog('account')} />}

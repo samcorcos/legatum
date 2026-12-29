@@ -133,35 +133,6 @@ describe('sorting', () => {
   });
 });
 
-describe('the Inca Food Tribute', () => {
-  it('names the Tribute instead of "Not growing" for a city whose surplus goes to it', () => {
-    const view = fixtureView();
-    const plain = cityRows(view, []);
-    const me = view.players.find((p) => p.id === view.me)!;
-    me.food_tribute = { era: 2, price: 320, paid: 0 };
-    const paying = cityRows(view, []);
-    paying.forEach((r, i) => {
-      const before = plain[i];
-      if (r.growth?.state !== 'resisting' && r.growth?.state !== 'starving' && r.growth?.state !== 'shortage') expect(r.growthText).toBe('Tribute');
-      else expect(r.growthText).toBe(before.growthText);
-    });
-    expect(paying.some((r) => r.growthText === 'Tribute')).toBe(true);
-  });
-});
-
-describe('the Inca Food Tribute with a pending build', () => {
-  it('forecasts no growth for a previewed build, even with Food banked past the threshold', () => {
-    const view = fixtureView();
-    const geneva = view.cities.find((c) => c.name === 'Geneva')!;
-    geneva.detail!.food_stored = geneva.detail!.growth_threshold + 5;
-    const choose: Order[] = [{ type: 'SetProduction', city: geneva.id, item: { kind: 'Unit', unit: 'Scout' } }];
-    expect(cityRows(view, choose).find((r) => r.name === 'Geneva')!.growth?.state).toBe('growing');
-    view.players.find((p) => p.id === view.me)!.food_tribute = { era: 2, price: 320, paid: 0 };
-    const paying = cityRows(view, choose).find((r) => r.name === 'Geneva')!;
-    expect(paying.growth?.state).not.toBe('growing');
-  });
-});
-
 it('says what a building Egyptian city does with its surplus Food, as its panel does', async () => {
   const client = new FixtureClient();
   await client.newGame(await client.standardSetup('42', 'Egypt', 'India', 'Ada', 'Bo'));
@@ -224,8 +195,7 @@ describe('a Royal Tomb order given this turn', () => {
 it('says Paused for a city being razed, whatever else would take its Food', () => {
   const view = fixtureView();
   const city = view.cities.find((c) => c.name === 'Geneva')!;
-  view.players.find((p) => p.id === view.me)!.food_tribute = { era: 2, price: 320, paid: 0 };
   const text = (orders: Order[]) => cityRows(view, orders).find((r) => r.id === city.id)!.growthText;
-  expect(text([])).toBe('Tribute');
+  expect(text([])).not.toBe('Paused');
   expect(text([{ type: 'Raze', city: city.id, razing: true }])).toBe('Paused');
 });

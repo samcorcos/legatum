@@ -35,7 +35,7 @@ describe.skipIf(!available)('WASM VP hold behavior', () => {
   });
 
   it('starts a hold on the turn the target is reached: event and public view field', () => {
-    const { step, standing, core } = play({ teams: THREES, cities: { 0: 4 }, bonusEra: [0] });
+    const { step, standing, core } = play({ teams: THREES, cities: { 0: 4 }, bonus: [0] });
     expect(standing(0).victory_hold ?? null).toBeNull();
     const out = step();
     expect(relevant(out.events)).toEqual([expect.objectContaining({ type: 'VictoryHoldStarted', team: 0, target: standing(0).target, turns_needed: 10 })]);
@@ -47,7 +47,7 @@ describe.skipIf(!available)('WASM VP hold behavior', () => {
 
   it('wins after holding for 10 turn ends', () => {
     const needed = 10;
-    const { step, standing } = play({ teams: THREES, cities: { 0: 4 }, bonusEra: [0] });
+    const { step, standing } = play({ teams: THREES, cities: { 0: 4 }, bonus: [0] });
     for (let turn = 1; turn < needed; turn++) {
       const out = step();
       expect(out.finished).toBe(false);
@@ -87,7 +87,7 @@ describe.skipIf(!available)('WASM VP hold behavior', () => {
   });
 
   it('teams completing the same turn: the higher VP wins', () => {
-    const { step, standing } = play({ teams: THREES, holds: { 0: 9, 1: 9 }, cities: { 0: 4 }, bonusEra: [0, 1, 3] });
+    const { step, standing } = play({ teams: THREES, holds: { 0: 9, 1: 9 }, cities: { 0: 4 }, bonus: [0, 1, 3] });
     const out = step();
     expect(standing(0).vp).toBeGreaterThan(standing(1).vp);
     expect(out.winner).toBe(0);
@@ -96,7 +96,7 @@ describe.skipIf(!available)('WASM VP hold behavior', () => {
 
   it('teams completing the same turn on equal VP: the larger population wins', () => {
     // Both teams hold an extra scored Age card: equal VP, 4 against 3 population.
-    const { step, standing } = play({ teams: THREES, holds: { 0: 9, 1: 9 }, cities: { 0: 4, 3: 3 }, bonusEra: [0, 3] });
+    const { step, standing } = play({ teams: THREES, holds: { 0: 9, 1: 9 }, cities: { 0: 4, 3: 3 }, bonus: [0, 3] });
     const out = step();
     expect(standing(0).vp).toBe(standing(1).vp);
     expect(out.winner).toBe(0);
@@ -104,7 +104,7 @@ describe.skipIf(!available)('WASM VP hold behavior', () => {
   });
 
   it('teams completing the same turn on equal VP and population draw', () => {
-    const { step, standing } = play({ teams: THREES, holds: { 0: 9, 1: 9 }, cities: { 0: 3, 3: 3 }, bonusEra: [0, 3] });
+    const { step, standing } = play({ teams: THREES, holds: { 0: 9, 1: 9 }, cities: { 0: 3, 3: 3 }, bonus: [0, 3] });
     expect(standing(0).vp).toBe(standing(1).vp);
     const out = step();
     expect(out.finished).toBe(true);
@@ -113,7 +113,7 @@ describe.skipIf(!available)('WASM VP hold behavior', () => {
   });
 
   it('a hold carried through a save and load keeps counting', () => {
-    const { step, standing, core } = play({ teams: THREES, cities: { 0: 4 }, bonusEra: [0] });
+    const { step, standing, core } = play({ teams: THREES, cities: { 0: 4 }, bonus: [0] });
     step(); step(); step();
     core.load(core.save());
     expect(standing(0).victory_hold).toEqual({ turns_held: 3, turns_needed: 10 });

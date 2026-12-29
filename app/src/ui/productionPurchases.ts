@@ -577,7 +577,6 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
   }
   const mePlayer = (view.players ?? []).find((p) => p.id === view.me);
   const faction = mePlayer?.faction;
-  const leviedResources = new Set<Resource>(mePlayer?.levy?.resources ?? []);
   const germanyDoubleSupply = faction === 'Germany'
     && !view.rule_experiments?.faction_rules_off?.includes('germany_double_supply');
   const steamIronBonus = (r: Resource) =>
@@ -612,7 +611,6 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
     const remStart = new Map(startExported);
     for (const deal of resourceDeals) {
       if (deal.from !== view.me || deal.turns_left <= 0 || deal.amount <= 0 || !isStrategic(deal.resource)) continue;
-      if (leviedResources.has(deal.resource)) continue;
       const target = (view.players ?? []).find((p) => p.id === deal.to);
       if (!target?.alive || atWar(view, deal.to)) continue;
       const toFaction = FACTION_INFO[target.faction]?.name ?? target.faction;
@@ -882,7 +880,6 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
         if (
           r && isStrategic(r)
           && view.supply?.find((s) => s.resource === r)?.revealed
-          && !leviedResources.has(r)
           && !tileOccupiedByEnemy(o.tile)
           && !depositSuppressed(c)
         ) {
@@ -916,7 +913,6 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
           t && r && isStrategic(r)
           && impKind === improvementKindFor(r)
           && view.supply?.find((s) => s.resource === r)?.revealed
-          && !leviedResources.has(r)
           && (t.owner === view.me || boughtTiles.has(tk))
           && !minedTiles.has(tk)
           && !tileOccupiedByEnemy(impTile)
@@ -945,7 +941,7 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
             runningDiverted.add(c.id);
             runningSteelDelta -= 1;
           }
-          if (runningFactories.has(c.id) && !hadPlantBefore && !leviedResources.has('Niter')) {
+          if (runningFactories.has(c.id) && !hadPlantBefore) {
             addSupplyGain('Niter', NITER_PER_PLANT, 'Queued: Synthetic ammonia (Haber–Bosch)');
           }
         }

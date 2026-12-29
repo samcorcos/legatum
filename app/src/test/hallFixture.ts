@@ -53,9 +53,7 @@ export function hallFixture(mode: HallMode) {
     B.buildings = mode === 'ownWalled' ? ['Walls', 'YamRelayStation'] : ['YamRelayStation'];
     B.population = 6;
     f.players[g].hallCity = B.id;
-    f.players[g].goalHolder = holderOf(mode);
     f.players[g].factionGoalDone = holderOf(mode) === g;
-    f.players[g].factionGoalReachedBefore = true;
     if (holderOf(mode) !== g) {
       B.owner = holderOf(mode);
       for (let i = 0; i < f.owner.length; i++) if (f.tileCity[i] === B.id) f.owner[i] = B.owner;

@@ -75,15 +75,15 @@ export function goalCitiesFixture(mode: GoalCityMode) {
   if (colonia) {
     P.coloniaCity = V!.id;
     const holder = mode === 'romeLost' || third ? o : g;
-    P.goalHolder = holder; P.factionGoalDone = holder === g; P.factionGoalReachedBefore = true;
+    P.factionGoalDone = holder === g;
     V!.population = 3;
     if (holder !== g) { V!.owner = holder; for (let i = 0; i < f.owner.length; i++) if (f.tileCity[i] === V!.id) f.owner[i] = holder; }
   }
   if (mode === 'egyptWork' || mode === 'egyptRival') { P.tombWork = true; P.tombTurns = 6; }
   if (mode === 'egyptPaused' || mode === 'egyptRivalPaused') { P.tombWork = false; P.tombTurns = 6; }
-  if (mode === 'tombRival' || mode === 'egyptHeld') { P.tombCity = A.id; P.goalHolder = g; P.factionGoalDone = true; P.factionGoalReachedBefore = true; }
+  if (mode === 'tombRival' || mode === 'egyptHeld') { P.tombCity = A.id; P.factionGoalDone = true; }
   if (mode === 'tombLost') {
-    P.tombCity = A.id; P.goalHolder = o; P.factionGoalDone = false; P.factionGoalReachedBefore = true;
+    P.tombCity = A.id; P.factionGoalDone = false;
     A.owner = o; A.isCapital = false; B.isCapital = true;
     for (let i = 0; i < f.owner.length; i++) if (f.tileCity[i] === A.id) f.owner[i] = o;
   }

@@ -16,7 +16,6 @@ import { isUnannexedOutpost } from './forecastWarnings';
 import { effectiveProvinceSeat, isProvinceManagedMember } from '../provinces';
 import { pendingSpend } from './productionPurchases';
 import { incomingOffers, isThreat, unqueuedTeams } from '../diplomacy';
-import { missionsOn } from '../missions/model';
 import { distance, hexEq, neighbors, tileIndex } from '../hex';
 import { altKeyName } from '../platform/altKey';
 import { reachTiles } from '../map/reach';
@@ -79,38 +78,6 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   const safe = (pos: { q: number; r: number }) => !v.units.some((u) => u.military && isThreat(v, u.owner) && distance(pos, u.pos) <= 6);
   const cities = v.cities.filter((c) => c.owner === v.me);
   const cityOrder = (id: number) => ctx.orders.some((o) => 'city' in o && o.city === id && (o.type === 'SetProduction' || o.type === 'SetProductionQueue'));
-  // Age cards score nothing in a missions game.
-  if (!ctx.placingBuild && !missionsOn(v) && available('breachWalls')) {
-    const breachActive = v.objective_progress?.some((p) =>
-      p.entered
-      && !p.era_scored
-      && p.current < p.target
-      && v.eras?.some((era) =>
-        era.era === p.era
-        && era.objectives.some((o) => o.slot === p.slot && o.objective?.kind === 'Breach')));
-    if (breachActive) {
-      const breachedCity = v.cities.find((c) =>
-        c.visible
-        && c.walls_breached
-        && !c.walls
-        && !c.is_capital
-        && !c.original_capital
-        && (c.great_works?.length ?? 0) === 0
-        && v.players.some((p) => p.id === c.owner && p.team !== v.team));
-      if (breachedCity) {
-        return lesson(
-          'breachWalls',
-          `${breachedCity.name} still counts for Breach`,
-          `Your team broke ${breachedCity.name}’s ${itemName({ kind: 'Building', building: 'Walls' }, v.players.find((p) => p.id === breachedCity.owner)?.faction)}. Capturing it still counts for Breach during this war.`,
-          [
-            { instruction: `${click} ${breachedCity.name} to inspect the breached target.`, target: { kind: 'tile', hex: breachedCity.pos } },
-            { instruction: `${click} the Victory race to track your Breach card.`, target: control('race') },
-          ],
-          0,
-        );
-      }
-    }
-  }
   // The 3D map, once its player has made a first move. Only while it is on screen, so its buttons are too.
   if (!ctx.selection && !ctx.placingBuild && ctx.tableView && v.turn >= 2 && available('tableView')) return lesson('tableView', 'Turn and tilt the map',
     'You can look at the 3D map from above or from the side.',

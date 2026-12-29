@@ -10,7 +10,7 @@ import { cityFireIsLethal, upgradeSaves } from '../../cityFire';
 import { cityOccupiedLine, isUnannexedOutpost, occupationRefusal } from '../forecastWarnings';
 import { distance } from '../../hex';
 import { tombOnAfterOrders } from '../../goalCities';
-import { missionsOn, missionsOpen, savingWarning } from '../../missions/model';
+import { missionsOpen, savingWarning } from '../../missions/model';
 import { counted } from '../../plural';
 import { isProvinceManagedMember } from '../../provinces';
 import { fixClause, suppliesAny } from '../../resources';
@@ -202,7 +202,6 @@ function food({ view: v, orders, city }: AskContext): Answer {
       : razing ? `${city.name} doesn’t grow while you raze it.`
       : surplus < 0 ? `${city.name} needs ${-surplus} more Food per turn to feed its people.${growth?.state === 'starving' ? ' It will lose population.' : ''}`
       : tomb ? `The Royal Tomb takes your surplus Food. Pause work on it to let ${city.name} store Food again.${grows}`
-      : v.players.find((p) => p.id === v.me)?.food_tribute ? `${city.name} doesn’t grow until you have paid the Tribute. It takes your surplus Food.`
       : taken ? `Surplus Food also pays for builds in Egypt. Choose Grow in ${city.name} to put it into population.`
       : `${city.name} has ${surplus} Food per turn left after feeding its people.${grows}`);
   }
@@ -275,8 +274,7 @@ function win({ view: v }: AskContext): Answer {
   if (isScoreGame(v)) return { text: [`If nobody wins earlier, the team with the highest score after turn ${scoreTurnLimit()} wins. Cities, buildings, technologies, people and VP all add to your score.`], show: race, next: ['settle', 'production', 'capture'] };
   const mine = v.standings.find((s) => s.team === v.team), lead = [...v.standings].filter((s) => s.team !== v.team).sort((x, y) => y.vp - x.vp || x.team - y.team)[0];
   const rule = holdRule(mine?.target ?? 0, mine?.victory_hold?.turns_needed ?? HOLD_TURNS), hold = holdOf(v, v.team);
-  const text = [...(mine ? [rule] : []), missionsOn(v) ? missionsOpen(v) ? 'Missions and rival capitals score VP.' : 'Rival capitals score VP now. Missions open in the Classical Age.'
-    : 'Your faction goal, Age cards, world wonders and rivals’ original capitals give VP.'];
+  const text = [...(mine ? [rule] : []), missionsOpen(v) ? 'Missions and rival capitals score VP.' : 'Rival capitals score VP now. Missions open in the Classical Age.'];
   if (mine) text.push(`You have ${mine.vp} of ${mine.target} VP.${lead ? ` The best rival has ${lead.vp} of ${lead.target}.` : ''}`);
   if (hold) text.push(`You have held your target for ${counted(hold.held, 'turn')} of ${hold.needed}.`);
   return { text, show: race, next: ['next', 'capture', 'settle'] };

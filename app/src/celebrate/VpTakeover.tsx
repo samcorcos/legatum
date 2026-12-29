@@ -7,7 +7,6 @@ import { PrizeRow } from '../missions/MissionCard';
 import { MissionArt } from '../missions/parts';
 import { TrackPile } from './TrackPile';
 import './eraTakeover.css';
-import './scoreCheck.css';
 import './vpTakeover.css';
 import './chapterTakeover.css';
 
@@ -74,13 +73,13 @@ export function VpTakeover({ moment, dismiss }: { moment: Moment; dismiss(): voi
               </div>
             </div>
           </div>
-          {card.mission && <aside className="vp-side"><section className="sc-panel vp-mission" data-testid="vp-mission">
+          {card.mission && <aside className="vp-side"><section className="vp-panel vp-mission" data-testid="vp-mission">
             <MissionArt faction={card.mission.faction} text={card.mission.text} eager seal={84} />
             {card.mission.prize && <PrizeRow prize={card.mission.prize} faction={card.mission.faction} />}
             <p>{card.mission.text.history}</p>
           </section></aside>}
           {card.next && <aside className="vp-side">
-            <section className={`sc-panel vp-next${card.next.ready ? ' ready' : ''}`} aria-label="Next point" data-testid="vp-next">
+            <section className="vp-panel vp-next" aria-label="Next point" data-testid="vp-next">
               <header className="vp-next-head">
                 <span>Next point</span>
                 <span className="vp-next-worth">{card.next.worth}</span>
@@ -88,23 +87,20 @@ export function VpTakeover({ moment, dismiss }: { moment: Moment; dismiss(): voi
               <div className="vp-next-body">
                 <div className="vp-next-eyebrow">
                   <span>{card.next.eyebrow}</span>
-                  {card.next.ready && <span className="vp-next-ready">Ready</span>}
                 </div>
                 <h3>{card.next.title}</h3>
-                {card.next.rule && <p>{card.next.rule}</p>}
-                {card.next.status && <small>{card.next.status}</small>}
+                <p>{card.next.rule}</p>
               </div>
-              {card.also && <div className="vp-also">{card.also}</div>}
             </section>
           </aside>}
         </div>
-        <section className="sc-panel vp-track-panel" aria-label="The victory race">
+        <section className="vp-panel vp-track-panel" aria-label="The victory race">
           <div className="vp-track-head">
             <span>Victory race</span>
           </div>
           <ol className="vp-track" aria-label="The victory race" data-testid="vp-track" style={{ gridTemplateColumns: `repeat(${Math.max(1, card.track.length - 1)}, minmax(0, 1fr)) minmax(max-content, 1.4fr)` }}>
             {card.track.map((s) => <li key={s.vp} className={`${s.vp === card.total ? 'mine' : ''} ${s.vp === card.target ? 'win' : ''}`} data-vp={s.vp}>
-              <TrackPile space={s} prefix="vp" size={CREST} ours={(p) => s.vp === card.total && card.ours.includes(p.id)} />
+              <TrackPile space={s} size={CREST} ours={(p) => s.vp === card.total && card.ours.includes(p.id)} />
               <span className="vp-space">{s.vp === card.target ? `${s.vp} · Win` : s.vp}</span>
             </li>)}
           </ol>

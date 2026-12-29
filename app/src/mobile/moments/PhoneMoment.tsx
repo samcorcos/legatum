@@ -1,12 +1,11 @@
 // The held moments a phone draws as plates (docs/design/phone-native/02-spec.md, section 12): world and natural
-// wonders, the era-up and the Age's score check, first contact, a first unit and a veteran's name. The moment lane
+// wonders, the era-up, first contact, a first unit and a veteran's name. The moment lane
 // (celebrate/MomentLane.tsx) still owns the queue, the keys and the timing; this only draws the card it hands over.
 // Every plate is closed by its own controls (a held card), except a natural wonder with nothing to claim, which a tap
 // on its painting also closes.
 import { openMissions } from '../../missions/state';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ageCards } from '../../ageCards';
 import { deedStory } from '../../battleRecord';
 import { CrestMedallion, largePortraitUrl, leaderPortraitUrl } from '../../brand/ornaments';
 import { activateEraUp, activateUnlock, asTheirs, chooseResearch, momentPrimary, showMeetingPlace, showNamedUnit, whereLine } from '../../celebrate/momentActions';
@@ -22,10 +21,9 @@ import { filmUrl } from '../../celebrate/filmManifest';
 import { GREETING } from '../../celebrate/greetings';
 import { treatyUpkeep, type Moment } from '../../celebrate/moments';
 import type { NamingCard } from '../../celebrate/naming';
-import type { ScoreCheckCard } from '../../celebrate/scoreCheckCards';
 import { unitIntroCopy, unitScene, unitSceneCaption, type UnitIntroCard } from '../../celebrate/unitIntroModel';
 import { renameUnit } from '../../commands';
-import { ageName, costInFactionYield, costYield, FACTION_INFO, itemName } from '../../data';
+import { costInFactionYield, costYield, FACTION_INFO, itemName } from '../../data';
 import { relationWith } from '../../diplomacy';
 import { empireNameOf } from '../../empires';
 import { FACTION_SHEETS } from '../../factionSheets';
@@ -36,22 +34,19 @@ import { useGame } from '../../store';
 import { playerColor } from '../../theme';
 import type { Faction, PlayerView, UnitKind } from '../../types';
 import { unitMiniatureUrl, unitPanelUrl } from '../../unitArt';
-import { HOLD_TURNS } from '../../victoryHold';
 import { buildingArtSlug, itemArtUrl, slugUrl, unlockEntryArt } from '../../unlockArt';
 import { worldWonderHistory } from '../../wonderHistory';
 import { WONDER_INFO } from '../../wonders';
 import { missionPainting } from '../../missions/catalog';
 import { PrizeRow } from '../../missions/MissionCard';
 import { MissionArt } from '../../missions/parts';
-import { useAgePay } from '../../ui/ageCard/payDialog';
-import { useAdvisor } from '../../ui/advisorModel';
 import { useGuide } from '../../ui/guideState';
 import { Amounts } from '../../ui/Amounts';
 import { Icon } from '../../ui/index';
 import { Cinematic, keepNameTogether } from '../shared';
 import { RecordTally } from '../../ui/TallyMarks';
 import { eraPic, Plate, PlateButton, PlateFilm, PlateLink, type Pic } from './Plate';
-import { eraBrings, eraProgress, eraTitle, naturalWonderLines, unitLines, vpBoxes, wonderKicker } from './plateText';
+import { eraBrings, eraProgress, eraTitle, naturalWonderLines, unitLines, wonderKicker } from './plateText';
 import './moments.css';
 
 export interface PhoneMomentProps { card: Moment; dismiss(): void; onFilmDone?(): void; reduced: boolean; /** Cards folded into the turn report, and the way there. */ more?: { count: number; open(): void } }
@@ -70,7 +65,6 @@ export default function PhoneMoment({ card, dismiss, onFilmDone, reduced, more }
   if (card.unlock) return <UnlockPlate key={card.id} moment={card} dismiss={dismiss} reduced={reduced} />;
   if (card.vp && !card.wonder) return <VpPlate key={card.id} moment={card} dismiss={dismiss} reduced={reduced} />;
   if (card.chapter) return <ChapterPlate key={card.id} card={card} dismiss={dismiss} reduced={reduced} />;
-  if (card.scoreCheck) return <AgePlate key={card.id} card={card.scoreCheck} dismiss={dismiss} reduced={reduced} />;
   if (card.eraUp) return <EraPlate key={card.id} card={card.eraUp} dismiss={dismiss} reduced={reduced} />;
   if (card.meeting) return <ContactPlate key={card.id} moment={card} dismiss={dismiss} reduced={reduced} />;
   if (card.unitIntro) return <UnitPlate key={card.id} card={card.unitIntro} dismiss={dismiss} reduced={reduced} />;
@@ -218,7 +212,7 @@ function VpPlate({ moment, dismiss, reduced }: { moment: Moment; dismiss(): void
     {card.hold && <p className="m-plate-lines one warn" role="alert">{card.hold}</p>}
     {card.next && <div className="m-age-card" data-testid="vp-next">
       <Icon name="vp" size={24} />
-      <p><b>Next: {card.next.title}</b><small>{[card.next.eyebrow, card.next.status || card.next.rule].filter(Boolean).join(' · ')}</small></p>
+      <p><b>Next: {card.next.title}</b><small>{[card.next.eyebrow, card.next.rule].filter(Boolean).join(' · ')}</small></p>
       <b className="m-age-vp">{card.next.worth}</b>
     </div>}
   </Plate>;
@@ -316,66 +310,6 @@ function EraPlate({ card, dismiss, reduced }: { card: EraUpCard; dismiss(): void
       </ul>
     </Plate>
   </PlateFilm>;
-}
-
-/** The capital star the map draws, always filled (the desktop score sheet's mark). */
-const StarGlyph = () => <svg width={12} height={12} viewBox="-6 -6 12 12" aria-hidden="true"><path d="M0 -5.4L1.6 -1.6L5.4 0L1.6 1.6L0 5.4L-1.6 1.6L-5.4 0L-1.6 -1.6Z" fill="currentColor" /></svg>;
-
-/** The advisor's score-sheet note shows on this many score checks (the desktop check counts the same lessons). */
-const SCORE_HELP = ['scoreHelp1', 'scoreHelp2'];
-
-/**
- * A new Age's score check (spec section 12, `age`): the Age's painting and name, your VP as the target's boxes with the
- * new card outlined, where you stand, the Age card as one row, then Pay the price when it can be paid now. The boxes
- * stamp in on opening (none under reduced motion or with animations off); it fits whole at 320x568.
- */
-function AgePlate({ card, dismiss, reduced }: { card: ScoreCheckCard; dismiss(): void; reduced: boolean }) {
-  const view = useGame((s) => s.views?.[s.seat] ?? null);
-  const orders = useGame((s) => s.orders[s.seat]);
-  const errors = useGame((s) => s.errors[s.seat]);
-  const coached = useAdvisor((s) => (s.enabled ? SCORE_HELP.filter((id) => !s.seen.includes(id))[0] ?? null : null));
-  const [coach] = useState(coached);
-  const markSeen = useAdvisor((s) => s.markSeen);
-  useEffect(() => { if (coach) markSeen(coach); }, [coach, markSeen]);
-  const fresh = card.board.fresh;
-  // Pay the price only for a card that can be paid now: the plate the race and the ledger open (`AgePayDialog`).
-  const payable = !!view && !!fresh && !fresh.paid && !card.replay
-    && ageCards(view, orders ?? [], errors ?? []).some((c) => c.era === fresh.era && c.paid && c.status === 'ready');
-  const boxes = vpBoxes(card);
-  // A card never expires but its price can rise with each Age: the old price is shown crossed out (the Guide says so).
-  const risen = card.board.unpaid.find((c) => c.was);
-  const rises = card.board.unpaid.filter((c) => c.was).length;
-  const vp = card.track.flatMap((s) => s.pieces).find((p) => p.isMine)?.vp ?? 0;
-  const close = () => { feel.select(); dismiss(); };
-  // The first press anywhere on the check finishes its tally, as on a computer (the press still reaches a button).
-  const [skipped, setSkipped] = useState(false);
-  return <Plate testId="score-check" label={`Score check: the ${ageName(card.name)} begins`} reduced={reduced || skipped} onPress={skipped ? undefined : () => setSkipped(true)} className="age" art={eraPic(card.era - 1)}
-    kicker={card.replay ? `The score now · turn ${card.turn}` : `Age ${card.numeral} · turn ${card.turn}`} title={`The ${ageName(card.name)}`}
-    actions={payable ? <>
-      <PlateLink testId="age-not-now" onClick={close}>Not now</PlateLink>
-      <PlateButton testId="age-pay" onClick={() => { feel.select(); dismiss(); useAgePay.getState().open(fresh!.era); }}>Pay the price</PlateButton>
-    </> : <PlateButton testId="age-continue" onClick={close}>Continue</PlateButton>}>
-    <div className="m-vp-boxes" role="img" aria-label={`You hold ${vp} of ${card.target} VP`} data-testid="score-boxes">
-      {boxes.map((b, i) => <span key={i} className={`m-vp-box ${b.state}`} title={b.title} style={{ ['--i' as string]: i, flexGrow: b.span }}>
-        {b.state !== 'open' && (b.face.star ? <StarGlyph /> : b.face.icon ? <Icon name={b.face.icon} size={14} /> : b.face.mark)}
-      </span>)}
-    </div>
-    <p className="m-plate-lines one" data-testid="score-standing">{card.standing} {card.leader}</p>
-    {card.hold && <p className="m-plate-lines one warn" role="alert">{card.hold}</p>}
-    {fresh && <div className={`m-age-card${fresh.paid ? ' paid' : ''}`} data-testid="age-new-card">
-      <Icon name="vp" size={24} />
-      <p><b>Age card: {fresh.name}</b><small>{fresh.paid ? 'Paid. Yours for good.' : `${fresh.rule} ${fresh.status}.`}</small></p>
-      <b className="m-age-vp">+{fresh.vp} VP</b>
-    </div>}
-    {risen && <p className="m-plate-lines one" data-testid="age-risen">{rises > 1 ? 'Older cards cost more now' : 'An older card costs more now'}: <b>{risen.name}</b> <span className="sr-only">was </span><s>{risen.was}</s> <span className="sr-only">now </span>{risen.price}{rises > 1 ? `, and ${rises - 1} more` : ''}.</p>}
-    {coach ? <div className="m-plate-coach" data-testid="score-coach" aria-label="Advisor">
-      <b>How to win</b>
-      {card.scoreVp
-        ? <span>Each VP adds <b>{card.scoreVp}</b> to your score. Each box is 1 VP; filled ones are yours.{fresh && !fresh.paid ? ' Pay the Age card to score it.' : ''}</span>
-        : <span>Hold <b>{card.target} VP</b> for <b>{HOLD_TURNS} turns</b>. Each box is 1 VP; filled ones are yours.{fresh && !fresh.paid ? ' Pay the Age card to score it.' : ''}</span>}
-    </div> : card.scoreVp ? <p className="m-plate-lines one">Each VP adds <b>{card.scoreVp}</b> to your score.</p>
-      : <p className="m-plate-lines one">Hold <b>{card.target} VP</b> for <b>{HOLD_TURNS} turns</b> to win.</p>}
-  </Plate>;
 }
 
 /**

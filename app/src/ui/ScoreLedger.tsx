@@ -1,12 +1,10 @@
-// The score ledger (round 3 of "Every Way to Score", design mockup): one table answers the four
-// questions a player opens this screen with. Who's winning: the empires are the columns, in rank
-// order, with their VP. How close am I: your column is gilt wherever it falls. What's my next point:
-// every way to score is a row, and your cell says held, open or not reached, with your progress
-// where only you can see it. What can I take: the world wonder rows show who builds and holds each. A row expands in place for its rule and the public facts behind it; nothing here
-// recommends a route (user, 2026-10-06).
-import { GREAT_WORK_VP, RULES, ageName } from '../data';
+// The score ledger: one table answers the questions a player opens this screen with. Who's winning: the empires are the
+// columns, in rank order, with their VP. How close am I: your column is gilt wherever it falls. How do they score: the
+// two ways, missions and rival capitals, are the rows, split by what is kept for good and what can be lost. A row
+// expands in place for its rule and the public facts behind it; nothing here recommends a route (user, 2026-10-06).
+import { RULES } from '../data';
 import { isScoreGame, ledgerName } from '../score';
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { holdBreakdown, lossToReset } from '../holdSources';
 import { useGame } from '../store';
 import { Icon } from './bits';
@@ -15,81 +13,26 @@ import { Amount } from './Amounts';
 import { Glyph } from './ringMedallion';
 import { CrestMedallion, Star, roman } from '../brand/ornaments';
 import { PortraitRoundel } from './premium';
-import { EmpireCrest, EraObjectives, FAMILY_ICON, Meter, VpPips, VpSeal, empireVars, subjectOf } from './vpParts';
+import { EmpireCrest, VpPips, VpSeal, empireVars, subjectOf } from './vpParts';
 import { holdWords } from '../raceView';
 import { keepNameTogether } from './nameWrap';
-import { TWO_VP_AGE } from '../ageCards';
-import { type Source, type VpEmpire, type VpModel, type VpRow } from '../vpModel';
-import { pluralName, possessiveName, verbFor } from '../plural';
-import { withThe } from '../resources';
-import type { ObjectiveFamily, PlayerView } from '../types';
+import { type VpEmpire, type VpModel, type VpRow } from '../vpModel';
+import { pluralName, verbFor } from '../plural';
+import type { PlayerView } from '../types';
 import './scoreLedger.css';
 
-const fmt = (n: number) => n.toLocaleString('en-US');
-
-/** Whose goal a tooltip names: "Your", "Rome’s", "The Mongols’". */
-const whoseOf = (e: VpEmpire) => (e.isMe ? 'Your' : possessiveName(subjectOf(e)));
-/** Who holds a goal, after "Held by". */
-const holderName = (e?: VpEmpire) => (!e ? 'another empire' : e.isMe ? 'you' : e.unmet ? 'an unknown empire' : withThe(e.name));
-
 /** A point marker: the empire's ink and the source's icon. */
-function Token({ e, icon, of, title, dim }: { e: VpEmpire; icon: string; of?: VpEmpire; title?: string; dim?: boolean }) {
-  const token = <span className={`sl-token${e.isMe ? ' mine' : ''}${dim ? ' dim' : ''}`} style={empireVars(e)} role="img" aria-label={title}>
-    <Glyph name={icon} size={13} />
-    {of && of.id !== e.id && <span className="sl-token-of"><EmpireCrest e={of} size={11} /></span>}
-  </span>;
-  return title ? <Tip hoverOnly content={title}>{token}</Tip> : token;
+function Token({ e, icon, title }: { e: VpEmpire; icon: string; title: string }) {
+  return <Tip hoverOnly content={title}><span className={`sl-token${e.isMe ? ' mine' : ''}`} style={empireVars(e)} role="img" aria-label={title}><Glyph name={icon} size={13} /></span></Tip>;
 }
 
-function Socket({ title, faint }: { title?: string; faint?: boolean }) {
-  const socket = <span className={`sl-socket${faint ? ' faint' : ''}`} role="img" aria-label={title} />;
-  return title ? <Tip hoverOnly content={title}>{socket}</Tip> : socket;
-}
-
-function WorkCell({ s, e }: { s: Source; e: VpEmpire }) {
-  const f = s.facts.find((x) => x.id === e.id);
-  if (s.owners.includes(e.id)) return <div className="sl-cell"><Token e={e} icon={s.icon} title={`${e.isMe ? 'You' : e.name}: ${f?.label ?? 'world wonder'} · +${s.vp} VP`} /><small className="sl-under">{f?.label}</small></div>;
-  if (f?.label) {
-    const [name, prog] = f.label.split(/ (?=\d)/);
-    return <div className="sl-cell"><Socket title={`${subjectOf(e)} ${e.isMe || pluralName(e.name) ? 'are' : 'is'} building the ${f.label}`} /><small className="sl-under">{name}<span className="sl-building"> {prog}</span></small></div>;
-  }
-  return <div className="sl-cell"><Socket title={`${subjectOf(e)} ${e.isMe || pluralName(e.name) ? 'have' : 'has'} no world wonder`} /></div>;
-}
-
-/** Your goal's progress in its cell: a small bar, or its words when it has one step (as `Meter` in the opened row). Omitted while the row is open, since the opened row says it. */
-function MiniMeter({ goal: { name, progress: p }, open }: { goal: VpEmpire['goal']; open: boolean }) {
-  if (!p) return null;
-  if (p.target <= 1) return open ? null : <small className="sl-public">{p.label}</small>;
-  return <span className="sl-mini-meter" role="progressbar" aria-valuemin={0} aria-valuemax={p.target} aria-valuenow={Math.min(p.value, p.target)} aria-label={`${name}: ${p.label}`}><i style={{ width: `${Math.min(100, (p.value / p.target) * 100)}%` }} /><b>{fmt(Math.min(p.value, p.target))}/{fmt(p.target)}</b></span>;
-}
-
-/** The faction goal row: each empire's own goal (and any held goal its colours score for). */
-function GoalCell({ model, e, held, open }: { model: VpModel; e: VpEmpire; held: boolean; open: boolean }) {
-  const scoring = e.held.filter((s) => s.kind === 'goal' && Boolean(s.live || s.held) === held);
-  const g = e.goal;
-  const ownGoalHere = Boolean(g.live || g.held) === held;
-  if (!ownGoalHere && !scoring.length) return <div className="sl-cell"><span className="sl-empty">—</span></div>;
-  const of = (s: Source) => model.empires.find((x) => x.id === s.only);
-  if (scoring.length) {
-    const ownScored = scoring.some((s) => s.id === g.id);
-    return <div className="sl-cell">
-      <span className="sl-tokens">{scoring.map((s) => <Token key={s.id} e={e} icon={s.icon} of={of(s)} title={`${e.isMe ? 'You' : e.name}: ${s.name} · +${s.vp} VP${s.live || s.held ? ' · held, can be lost' : ''}`} />)}{ownGoalHere && !ownScored && <Socket title={`${whoseOf(e)} goal: ${g.name}. ${g.rule}. ${g.holdNote ?? 'Not yet scored'}`} />}</span>
-      <small className="sl-under">{scoring.map((s) => s.name).join(', ')}</small>
-      {e.isMe && ownGoalHere && !ownScored && <MiniMeter goal={g} open={open} />}
-    </div>;
-  }
-  const publicLine = g.facts[0]?.label;
-  return <div className="sl-cell" title={`${whoseOf(e)} goal: ${g.name}. ${g.rule}`}>
-    <Socket title={`${whoseOf(e)} goal: ${g.name}. ${g.rule}. ${g.holdNote ?? 'Not yet scored'}`} />
-    <small className="sl-under">{g.name}</small>
-    {e.isMe && <MiniMeter goal={g} open={open} />}
-    {!e.isMe && publicLine && <small className="sl-public">{publicLine.replace(/ \(public count\)$/, '')}</small>}
-  </div>;
+function Socket({ title }: { title: string }) {
+  return <Tip hoverOnly content={title}><span className="sl-socket" role="img" aria-label={title} /></Tip>;
 }
 
 /** A missions row: what this empire's missions score now, kept or held. */
 function MissionCell({ model, e, held }: { model: VpModel; e: VpEmpire; held: boolean }) {
-  const mine = model.missions.filter((m) => m.owners.includes(e.id) && Boolean(m.held) === held);
+  const mine = model.missions.filter((m) => m.owners.includes(e.id) && m.live === held);
   if (!mine.length) return <div className="sl-cell"><Socket title={`${subjectOf(e)}: no mission scored here yet`} /></div>;
   return <div className="sl-cell"><span className="sl-tokens"><Token e={e} icon={mine[0]!.icon} title={mine.map((m) => `${m.name} · +${m.vp} VP`).join('\n')} />{mine.length > 1 && <b className="sl-times">×{mine.length}</b>}</span><small className="sl-under">+{mine.reduce((n, m) => n + m.vp, 0)} VP</small></div>;
 }
@@ -106,62 +49,20 @@ function CapitalCell({ model, e }: { model: VpModel; e: VpEmpire }) {
   </div>;
 }
 
-function EraCell({ s, e }: { s: Source; e: VpEmpire }) {
-  const info = s.era!;
-  const who = subjectOf(e);
-  // One check for the token and the row's status word: has this empire scored the Age (`info.scored`)?
-  // The card it used names the token; a save whose card is no longer drawn gets the Age's own mark.
-  if (!info.scored.includes(e.id)) return <div className="sl-cell"><Socket title={`${who} ${e.isMe || pluralName(e.name) ? 'have' : 'has'} not scored the ${ageName(info.eraName)} yet`} /></div>;
-  const scoredWith = info.objectives.find((o) => o.scorers.includes(e.id));
-  if (!scoredWith) return <div className="sl-cell"><Token e={e} icon={s.icon} title={`${who} scored the ${ageName(info.eraName)}`} /></div>;
-  return <div className="sl-cell"><Token e={e} icon={FAMILY_ICON[scoredWith.family as ObjectiveFamily]} title={`${who} scored the ${ageName(info.eraName)} with: ${scoredWith.text}`} /></div>;
-}
-
-/** An Age's status for the viewer, in one line. */
-function eraLine(s: Source): string {
-  return s.era!.myScored ? 'You scored this Age.' : 'Pay this card’s price to take its VP. It never expires, but the price rises each time a new Age begins.';
-}
-
 /** One line for the empires a detail list leaves out because you haven't met them. */
 function UnmetNote({ model }: { model: VpModel }) {
   const n = model.empires.filter((e) => e.unmet).length;
   return n ? <p className="sl-detail-note">{n === 1 ? '1 empire' : `${n} empires`} not met yet. Explore to meet them.</p> : null;
 }
 
-function RowDetail({ model, s, kind }: { model: VpModel; s?: Source; kind: Row['kind'] }) {
-  if (kind === 'mission') return <div className="sl-detail"><ul className="sl-goals">{model.empires.filter((e) => !e.unmet).map((e) => {
-    const mine = model.missions.filter((m) => m.owners.includes(e.id) && Boolean(m.held) === Boolean(s?.held));
+function RowDetail({ model, row }: { model: VpModel; row: Row }) {
+  if (row.kind === 'mission') return <div className="sl-detail"><ul className="sl-goals">{model.empires.filter((e) => !e.unmet).map((e) => {
+    const mine = model.missions.filter((m) => m.owners.includes(e.id) && m.live === row.held);
     return <li key={e.id} className={e.isMe ? 'me' : ''} style={empireVars(e)}><CrestMedallion faction={e.faction} color={e.ink} size={18} />
       <div><span className="sl-goal-title"><b>{e.isMe ? 'You' : e.name}</b></span><span className="sl-goal-rule">{mine.map((m) => m.name).join(', ') || 'None yet'}</span></div>
       <span className={`sl-goal-state${mine.length ? ' done' : ''}`}>{mine.reduce((n, m) => n + m.vp, 0)} VP</span></li>;
   })}</ul><UnmetNote model={model} /></div>;
-  if (kind === 'goal' || kind === 'heldGoal') {
-    return <div className="sl-detail">
-      <p className="sl-detail-rule">{kind === 'heldGoal' ? 'These faction goals score 2 VP while their condition or item is held; they can be lost.' : 'These faction goals score 2 VP once and are kept for good.'}</p>
-      <ul className="sl-goals">
-        {model.empires.filter((e) => !e.unmet && Boolean(e.goal.live || e.goal.held) === (kind === 'heldGoal')).map((e) => {
-          const g = e.goal;
-          const done = g.owners.length > 0;
-          const measured = e.isMe && !!g.progress && !done;
-          return <li key={e.id} className={e.isMe ? 'me' : ''} style={empireVars(e)}>
-            <CrestMedallion faction={e.faction} color={e.ink} size={18} />
-            <div>
-              <span className="sl-goal-title"><b>{e.isMe ? 'Your goal' : e.name}: {g.name}</b><VpSeal vp={g.vp} className="inline sl-seal" /></span>
-              <span className="sl-goal-rule">{g.rule}.{g.live && !g.held ? ' Lost the turn it stops holding.' : ''}</span>
-              {/* Your own progress line already says why nobody holds it. */}
-              {g.held && g.holdNote && !measured && <span className="sl-goal-note">{g.holdNote}</span>}
-              {measured && <Meter p={g.progress!} color={e.ink} />}
-              {g.heldAt && <button type="button" className="link sl-locate" onClick={() => { useGame.getState().set({ vpExpanded: false }); useGame.getState().jumpTo(g.heldAt!); }}>Show on map</button>}
-            </div>
-            <span className={`sl-goal-state${done ? ' done' : ''}`}>{done ? (g.held ? `Held by ${holderName(model.empires.find((x) => x.id === g.owners[0]))}` : 'Done') : 'Not yet'}</span>
-          </li>;
-        })}
-      </ul>
-      <UnmetNote model={model} />
-    </div>;
-  }
-  if (kind === 'capital') {
-    return <div className="sl-detail">
+  return <div className="sl-detail">
       <p className="sl-detail-rule">Hold a rival's first capital: 1 VP while you hold it. Original capitals cannot be razed; you lose the point if anyone takes the city.</p>
       <ul className="sl-goals">
         {model.empires.filter((e) => !e.unmet).map((e) => {
@@ -175,51 +76,12 @@ function RowDetail({ model, s, kind }: { model: VpModel; s?: Source; kind: Row['
       </ul>
       <UnmetNote model={model} />
     </div>;
-  }
-  if (!s) return null;
-  if (kind === 'work') {
-    const building = s.facts.filter((f) => f.label && !s.owners.includes(f.id));
-    return <div className="sl-detail">
-      <p className="sl-detail-rule">{s.rule}</p>
-      <p className="sl-detail-note">A world wonder gives its builder {GREAT_WORK_VP} VP while they hold it. Capturing it takes that VP away, and the captor scores nothing.{building.length ? ` Known builders: ${building.map((f) => `${model.empires.find((e) => e.id === f.id)?.name} (${f.label})`).join(', ')}.` : ' No known wonder is under construction.'}</p>
-    </div>;
-  }
-  const info = s.era!;
-  // The capital and wonder exception belongs only to the two capture cards.
-  const captureCard = info.objectives.some((o) => o.kind === 'HumbleTheMighty' || o.kind === 'Breach');
-  return <div className={`sl-detail sl-era${info.myScored ? ' scored' : ''}`}>
-    <p className="sl-detail-rule">{eraLine(s)} <span className="sl-detail-fine">{`${info.myScored ? '' : 'Every payment is public. '}${captureCard ? 'Humble the mighty and Breach are not paid: the captures score by themselves, and capitals and wonder cities never count.' : ''}`}</span></p>
-    <EraObjectives model={model} s={s} />
-  </div>;
 }
 
-type Row = { id: string; kind: 'work' | 'goal' | 'heldGoal' | 'capital' | 'era' | 'mission'; name: ReactNode; rule: string; vp: number; s?: Source; numeral?: string; dim?: boolean; status?: string; /** In place of the seal, for a row whose sources differ in VP. */ vpText?: string };
-
-/** The viewer's standing in an Age, as one or two words beside its name. */
-function eraStatusWord(s: Source): string {
-  return s.era!.myScored ? 'scored' : 'open to every empire';
-}
-
-function rowsOf(model: VpModel): { kept: Row[]; held: Row[]; eras: Row[] } {
-  const missionRow = (held: boolean): Row[] => (model.missionsOn ? [{ id: held ? 'missions-held' : 'missions-kept', kind: 'mission', name: 'Missions', rule: held ? 'Lost if the city is lost' : 'Kept once scored', vp: 1, s: { held } as unknown as Source }] : []);
-  const goals = !model.missionsOn;
-  const kept: Row[] = [
-    ...missionRow(false),
-    ...model.works.filter((s) => !s.live && !s.held).map((s): Row => ({ id: s.id, kind: 'work', name: s.name, rule: 'Complete a world wonder', vp: s.vp, s })),
-    ...(goals ? [{ id: 'goal', kind: 'goal', name: 'Faction goals', rule: 'Kept once scored', vp: 2 } as const] : []),
-  ];
-  const held: Row[] = [
-    ...model.works.filter((s) => s.live || s.held).map((s): Row => ({ id: s.id, kind: 'work', name: s.name, rule: s.rule, vp: s.vp, s })),
-    ...missionRow(true),
-    ...(goals ? [{ id: 'held-goal', kind: 'heldGoal', name: 'Faction goals', rule: 'Lost when the condition or item is lost', vp: 2 } as const] : []),
-    { id: 'capitals-held', kind: 'capital', name: 'Rival capitals', rule: "Hold a rival's first capital: 1 VP while you hold it", vp: 1 },
-  ];
-  const eras: Row[] = model.eras.map((s): Row => ({
-    id: s.id, kind: 'era', name: s.era!.eraName, numeral: roman(s.era!.era), rule: '', vp: s.vp, s,
-    dim: s.era!.entered.length === 0 && s.owners.length === 0, status: eraStatusWord(s),
-  }));
-  return { kept, held, eras };
-}
+type Row = { id: string; kind: 'capital' | 'mission'; held: boolean; name: string; rule: string };
+const MISSIONS_KEPT: Row = { id: 'missions-kept', kind: 'mission', held: false, name: 'Missions', rule: 'Kept once scored' };
+const MISSIONS_HELD: Row = { id: 'missions-held', kind: 'mission', held: true, name: 'Missions', rule: 'Lost if the city is lost' };
+const CAPITALS: Row = { id: 'capitals-held', kind: 'capital', held: true, name: 'Rival capitals', rule: "Hold a rival's first capital: 1 VP while you hold it" };
 
 /** The column head: the empire, its VP, a 10-pip track, the hold countdown and decadence when they apply. */
 function ColumnHead({ row, e, span, showDecadence }: { row: VpRow; e: VpEmpire; span: number; showDecadence: boolean }) {
@@ -262,34 +124,13 @@ function HoldDetails({ view, row, close }: { view: PlayerView; row: VpRow; close
 }
 
 export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; turn: number; close: () => void; closeRef: React.RefObject<HTMLButtonElement | null> }) {
-  // The Age in focus is the newest one you have not scored: every empire can score it from the turn it begins. It opens
-  // with the ledger, so its card is in view.
-  const current = [...model.eras].reverse().find((s) => !s.era!.myScored);
-  const [open, setOpen] = useState<string | null>(() => current?.id ?? null);
+  const [open, setOpen] = useState<string | null>(null);
   const toggle = (id: string) => setOpen((o) => (o === id ? null : id));
-  const body = useRef<HTMLDivElement>(null);
   const view = useGame((s) => s.views?.[s.seat]);
   const live = view && !view.finished && !view.continued_after_victory;
   const countdowns = live && model.holds.map((row) => <HoldDetails key={row.team} view={view} row={row} close={close} />);
-  // The ledger opens on the open Age, so its cards and claims are in view, not below the held rows.
-  useEffect(() => {
-    if (!current || (live && model.holds.length)) return;
-    // The sheet's dialog opens in its own effect, which runs after this one: until then the body has no layout, so wait a frame.
-    const frame = requestAnimationFrame(() => {
-      const box = body.current;
-      const row = box?.querySelector<HTMLElement>(`[data-row="${current.id}"]`);
-      if (!box || !row) return;
-      // Scroll so the Ages heading is the first thing under the column heads.
-      const sections = [...box.querySelectorAll<HTMLElement>('tr.sl-section')].filter((t) => t.offsetTop <= row.offsetTop);
-      const lastSection = sections[sections.length - 1];
-      const top = lastSection ? lastSection.offsetTop : row.offsetTop;
-      box.scrollTop = Math.max(0, top - (box.querySelector('thead')?.getBoundingClientRect().height ?? 0));
-    });
-    return () => cancelAnimationFrame(frame);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const columns = model.rows.flatMap((row) => row.members.map((e) => ({ row, e })));
   const n = columns.length;
-  const { kept, held, eras } = rowsOf(model);
   const target = (model.rows.find((r) => r.isMine) ?? model.rows[0])?.target ?? 10;
 
   const renderRow = (r: Row) => {
@@ -297,37 +138,32 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
     const cells = columns.map(({ e }) => {
       let cell: ReactNode;
       if (e.unmet) cell = <div className="sl-cell" title="Not met yet"><span className="sl-unknown-cell"><EmpireCrest e={e} size={18} /></span></div>;
-      else if (r.kind === 'work') cell = <WorkCell s={r.s!} e={e} />;
-      else if (r.kind === 'mission') cell = <MissionCell model={model} e={e} held={Boolean(r.s?.held)} />;
-      else if (r.kind === 'capital') cell = <CapitalCell model={model} e={e} />;
-      else if (r.kind === 'goal' || r.kind === 'heldGoal') cell = <GoalCell model={model} e={e} held={r.kind === 'heldGoal'} open={isOpen} />;
-      else cell = <EraCell s={r.s!} e={e} />;
+      else if (r.kind === 'mission') cell = <MissionCell model={model} e={e} held={r.held} />;
+      else cell = <CapitalCell model={model} e={e} />;
       return <td key={e.id} className={`${e.isMe ? 'mine' : ''}${e.id === columns[0]?.e.id ? ' first' : ''}${e.unmet ? ' unmet' : ''}`} style={e.unmet ? undefined : empireVars(e)}>{cell}</td>;
     });
     return <Fragment key={r.id}>
-      <tr key={r.id} className={`sl-row k-${r.kind}${isOpen ? ' open' : ''}${r.dim ? ' dim' : ''}`} data-row={r.id}>
+      <tr key={r.id} className={`sl-row k-${r.kind}${isOpen ? ' open' : ''}`} data-row={r.id}>
         <th scope="row" className="sl-label">
-          <button type="button" className="sl-row-btn" aria-expanded={isOpen} aria-controls={`sl-detail-${r.id}`} onClick={() => toggle(r.id)} title={r.rule || undefined}>
+          <button type="button" className="sl-row-btn" aria-expanded={isOpen} aria-controls={`sl-detail-${r.id}`} onClick={() => toggle(r.id)} title={r.rule}>
             <span className="sl-chev" aria-hidden="true"><i className="sl-chev-fallback" /></span>
-            {r.numeral && <span className="sl-numeral">{r.numeral}</span>}
             <span className="sl-label-text">
-              <span className="sl-name">{r.name} {r.vpText ? <small className="sl-status">{r.vpText}</small> : <VpSeal vp={r.vp} className="inline sl-seal" />}{r.status && <span className="sl-status">{r.status}</span>}</span>
-              {r.rule && <span className="sl-rule">{r.rule}</span>}
+              <span className="sl-name">{r.name} <VpSeal vp={1} className="inline sl-seal" /></span>
+              <span className="sl-rule">{r.rule}</span>
             </span>
           </button>
         </th>
         {cells}
       </tr>
-      {isOpen && <tr key={`${r.id}-detail`} className="sl-row-detail" id={`sl-detail-${r.id}`}><td colSpan={n + 1}><RowDetail model={model} s={r.s} kind={r.kind} /></td></tr>}
+      {isOpen && <tr key={`${r.id}-detail`} className="sl-row-detail" id={`sl-detail-${r.id}`}><td colSpan={n + 1}><RowDetail model={model} row={r} /></td></tr>}
     </Fragment>;
   };
 
   const subs = {
-    kept: model.missionsOn ? 'Classical, Medieval and Renaissance missions' : 'Faction goals +2 each',
-    held: model.missionsOn ? 'You lose these points if you lose the city.' : 'You lose these points if you lose the city, tile or goal. Faction goals +2. World wonders and rival capitals +1.',
-    eras: `+1 each, +2 from the ${TWO_VP_AGE} · kept for good · pay an Age’s card any time after it begins`,
+    kept: 'Classical, Medieval and Renaissance missions',
+    held: 'You lose these points if you lose the city.',
   };
-  const canLose = model.missionsOn ? 'Rival capitals, and missions from the Industrial Age on, can be lost.' : 'World wonders, rival capitals and goals can be lost; Age points stay earned.';
+  const canLose = 'Rival capitals, and missions from the Industrial Age on, can be lost.';
   const head = <header className="sl-head">
     <div>
       <span className="sl-kick"><Star size={8} /> Victory points · turn {turn}</span>
@@ -339,12 +175,11 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
     <button ref={closeRef} type="button" className="btn quiet vh-close" onClick={close} aria-label={view && isScoreGame(view) ? 'Close VP ledger' : 'Close score ledger'}>Close <kbd className="kbd">Esc</kbd></button>
   </header>;
 
-
   const section = (title: string, sub: string, icon: string) => <tr className="sl-section"><th scope="colgroup" colSpan={n + 1}><span className="sl-sec"><Icon name={icon} size={11} />{title}<span className="sl-sec-sub">{sub}</span></span><span className="sl-sec-rule" /></th></tr>;
 
   return <>
     {head}
-    <div className="sl-body" ref={body}>
+    <div className="sl-body">
       {countdowns}
       <table className="sl-table">
         <thead>
@@ -355,11 +190,9 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
         </thead>
         <tbody>
           {section('Kept for good', subs.kept, 'vp')}
-          {kept.map(renderRow)}
+          {renderRow(MISSIONS_KEPT)}
           {section('Held', subs.held, 'vp')}
-          {held.map(renderRow)}
-          {!model.missionsOn && section('Ages', subs.eras, 'milestone-six-techs')}
-          {eras.map(renderRow)}
+          {[MISSIONS_HELD, CAPITALS].map(renderRow)}
         </tbody>
       </table>
     </div>

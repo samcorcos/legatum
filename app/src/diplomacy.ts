@@ -113,13 +113,11 @@ export function peacefulRangedAt(v: PlayerView, h: Hex): { kind: 'unit' | 'city'
 /** Own team, War, an Alliance (passage), Open Borders (deals), or the land of a Yam Relay Station's holder (open to every empire). */
 export function canEnter(view: PlayerView, _kind: UnitKind, owner: number | null, city = false): boolean {
   const team = owner === null ? undefined : view.players.find((p) => p.id === owner)?.team;
-  // A closed country (Sakoku) lets nobody in at Peace: no Alliance, no courier passage, no open road.
-  const closed = owner !== null && view.players.some((p) => p.id === owner && p.sakoku_turns !== undefined && p.sakoku_turns !== null);
   const allied = team !== undefined && relationWith(view, team)?.state === 'Alliance';
   if (city && team !== undefined && team !== view.team && !atWar(view, owner!)) return false;
   return owner === null || team === view.team || atWar(view, owner)
-    || (!closed && (allied || (team !== undefined && bordersOpen(view, team))
-      || (view.courier_halls ?? []).some((h) => h.holder === owner)));
+    || allied || (team !== undefined && bordersOpen(view, team))
+    || (view.courier_halls ?? []).some((h) => h.holder === owner);
 }
 export function neutralBlocker(view: PlayerView, at: Hex): boolean {
   return (view.units ?? []).some((u) => hexEq(u.pos, at)

@@ -2,18 +2,14 @@
 // These are injected visual fixtures, not gameplay examples.
 import type { Faction } from '../types';
 import { coreFixture } from './coreFixture';
-import { createState, makeStandardSetup } from './fixtureEngine';
+import { createState, makeStandardSetup, scoreMissions } from './fixtureEngine';
 import type { MState } from './fixtureState';
 
 export type GameOverKind = 'victory' | 'team-victory' | 'rival-victory' | 'defeat';
 
 const AI: Faction[] = ['Switzerland', 'Germany', 'Celts', 'Mongols', 'Sparta', 'Athens'];
 
-function award(s: MState, p: number, goal: boolean, eras = 6) {
-  s.players[p].factionGoalDone = goal;
-  s.players[p].eras = Object.fromEntries(Array.from({ length: eras }, (_, i) => [i + 2, { entered: 1, scored: { turn: 40 + i, slot: 0 } }]));
-}
-
+/** A world wonder built for a mission: it stands on the map and is on the final list. */
 function heldWork(s: MState, p: number) {
   s.players[p].greatWorkCompleted = 'GreatLibrary';
   s.players[p].greatWorkHolder = p;
@@ -31,25 +27,25 @@ function gameOverState(kind: GameOverKind): MState {
   for (const p of s.players) { p.gold = 300; p.explored.fill(1); }
   const ids = Object.fromEntries(s.players.map((p) => [p.faction, p.id]));
   if (kind === 'team-victory') {
-    award(s, 0, true);
-    award(s, 1, true);
-    award(s, ids.Celts, false, 3);
-    award(s, ids.Sparta, true, 1);
+    scoreMissions(s, 0, 10);
+    scoreMissions(s, 1, 10);
+    scoreMissions(s, ids.Celts, 3);
+    scoreMissions(s, ids.Sparta, 3);
     heldWork(s, 0);
     s.finished = true; s.winner = 0;
   } else if (kind === 'victory') {
-    award(s, 0, true);
-    award(s, ids.Celts, true, 3);
-    award(s, ids.Switzerland, false, 2);
+    scoreMissions(s, 0, 10);
+    scoreMissions(s, ids.Celts, 5);
+    scoreMissions(s, ids.Switzerland, 2);
     s.finished = true; s.winner = 0;
   } else if (kind === 'rival-victory') {
-    award(s, ids.Celts, true);
-    award(s, 0, false, 3);
+    scoreMissions(s, ids.Celts, 10);
+    scoreMissions(s, 0, 3);
     s.finished = true; s.winner = s.players[ids.Celts].team;
   } else {
-    award(s, ids.Celts, true, 3);
-    award(s, ids.Switzerland, false, 2);
-    award(s, ids.Germany, true, 1);
+    scoreMissions(s, ids.Celts, 5);
+    scoreMissions(s, ids.Switzerland, 2);
+    scoreMissions(s, ids.Germany, 3);
     s.players[0].alive = false;
     s.units = s.units.filter((u) => u.owner !== 0);
     s.cities = s.cities.filter((c) => c.owner !== 0);

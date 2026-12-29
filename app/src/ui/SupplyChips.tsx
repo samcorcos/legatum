@@ -6,7 +6,7 @@
 import { AskNudge } from './ask/AskLink';
 import { coarsePointer } from './useCoarsePointer';
 import { useRef } from 'react';
-import { RESOURCE_INFO, STRATEGIC_RESOURCES, UNSUPPLIED_STRENGTH_PERCENT, aWorks, depositHolders, empireHolds, eraResource, fixClause, heldEntries, idleCountText, idleEntries, levyClause, levyUntil, resourceUsersThisEra, resourceUsers, revealHint, suppliesAny, supplyAtWork, supplyRuleText, usedEntries, type IdleEntry, type UsedEntry } from '../resources';
+import { RESOURCE_INFO, STRATEGIC_RESOURCES, UNSUPPLIED_STRENGTH_PERCENT, aWorks, depositHolders, empireHolds, eraResource, fixClause, heldEntries, idleCountText, idleEntries, resourceUsersThisEra, resourceUsers, revealHint, suppliesAny, supplyAtWork, supplyRuleText, usedEntries, type IdleEntry, type UsedEntry } from '../resources';
 import type { Breakdown, Faction, Hex, Order, OrderError, PlayerView, Resource, SupplyView } from '../types';
 
 import { placeName } from '../empires';
@@ -132,13 +132,12 @@ function inactiveDepositAdvice(s: SupplyView, view?: Pick<PlayerView, 'cities'>)
 }
 
 /** The one-line hover text: the sum, and what is idle when short. */
-export function supplySummary(s: SupplyView, levy: number | null = null, view?: Pick<PlayerView, 'cities'>, queued = 0, freed = 0): string {
+export function supplySummary(s: SupplyView, view?: Pick<PlayerView, 'cities'>, queued = 0, freed = 0): string {
   const name = RESOURCE_INFO[s.resource].name;
   if (!s.revealed) return revealHint(s.resource, s.revealed_by);
   const idle = s.idle?.length ?? 0;
   if (idle > 0) return `${name}: needs ${s.used.total}, supplies ${s.supplied.total}, so ${idleCountText(idle)}`;
   if (s.supplied.total === 0) {
-    if (levy !== null) return `${name}: the Levy takes all your ${name} until turn ${levy}`;
     if (suppliesAny(s)) return `${name}: all of it is leased out`;
     const inactive = inactiveDepositAdvice(s, view);
     if (inactive) return `${name}: ${inactive.text.charAt(0).toLowerCase()}${inactive.text.slice(1).replace(/\.$/, '')}`;
@@ -187,7 +186,6 @@ export function spareText(
   s: SupplyView,
   era: number | undefined,
   faction?: string,
-  levy: number | null = null,
   industryOrView: boolean | Pick<PlayerView, 'cities' | 'industry' | 'rule_experiments'> = false,
   viewArg?: Pick<PlayerView, 'cities'>,
 ): string {
@@ -196,7 +194,6 @@ export function spareText(
   const users = era === undefined ? resourceUsers(s.resource, faction, industry) ?? 'buildings and units' : resourceUsersThisEra(s.resource, era, faction, industry);
   const list = asChoice(users.replace(/^your /, ''));
   if (s.spare > 0) return s.spare === 1 ? `Enough for one more of these: ${list}.` : `Enough for ${s.spare} more ${list}, in any mix.`;
-  if (levy !== null) return levyClause(s.resource, levy);
   const inactive = inactiveDepositAdvice(s, view);
   if (inactive) return inactive.text;
   return fixClause(s.resource, suppliesAny(s), faction);
@@ -231,7 +228,6 @@ function UsedRow({ e, className }: { e: UsedEntry; className?: string }) {
 export function SupplyTip({ cut = [], s, idleEntries: entries, used, view, missing, era }: { /** Goods a deal promises that don't arrive, a sentence each. */ cut?: string[]; s: SupplyView; idleEntries?: IdleEntry[]; used?: { users: UsedEntry[]; held: UsedEntry[]; queued?: UsedEntry[] }; view?: Pick<PlayerView, 'cities' | 'players' | 'me' | 'industry' | 'rule_experiments'>; missing?: MissingNote; era?: number }) {
   const faction = view?.players.find((p) => p.id === view.me)?.faction;
   const industry = isIndustryMode(view);
-  const levy = view ? levyUntil(view, s) : null;
   const name = RESOURCE_INFO[s.resource].name;
   if (!s.revealed) return <div className="bd supply-tip supply-reveal-tip"><div className="bd-title">{revealHint(s.resource, s.revealed_by)}</div><div className="bd-note supply-users">Used for this era: {resourceUsersThisEra(s.resource, era ?? 0, faction, industry)}.</div></div>;
   const idle = s.idle ?? [];
@@ -278,7 +274,7 @@ export function SupplyTip({ cut = [], s, idleEntries: entries, used, view, missi
       : !none && !missing && <div className="bd-row bd-total"><span>Spare</span><span>{Math.max(0, s.spare)}</span></div>}
     {missing && idle.length > 0 && <div className="bd-note">{idleRule}</div>}
     {/* With no deposit, the line below already says the fix. */}
-    {!missing && idle.length === 0 && !noDeposit && <div className="bd-note supply-users supply-spare-note"><Amounts text={spareText(s, era, faction, levy, industry, view)} /></div>}
+    {!missing && idle.length === 0 && !noDeposit && <div className="bd-note supply-users supply-spare-note"><Amounts text={spareText(s, era, faction, industry, view)} /></div>}
     {!noDeposit
       ? <BreakdownTable b={depositRows(s, view, faction)} title={`${name} supplied`} unit="supplied" plain signedLabels={signedRows(s)} />
       : noDepositLine && <div className="bd-note">{noDepositLine}</div>}
@@ -299,16 +295,13 @@ export function SupplyIcon({ resource, size }: { resource: string; size: number 
 
 const viewerFaction = (view: Pick<PlayerView, 'players' | 'me'>): Faction | undefined => view.players.find((p) => p.id === view.me)?.faction;
 
-/** Why a supply is 0 although a source gives some: a Levy or a lease takes it all. Null when nothing gives any. */
-export const takenText = (view: Pick<PlayerView, 'players' | 'me'>, s: SupplyView): string | null => {
-  const levy = levyUntil(view, s);
-  return levy !== null ? levyClause(s.resource, levy) : suppliesAny(s) ? `All your ${RESOURCE_INFO[s.resource].name} is leased out.` : null;
-};
+/** Why a supply is 0 although a source gives some: a lease takes it all. Null when nothing gives any. */
+export const takenText = (s: SupplyView): string | null => suppliesAny(s) ? `All your ${RESOURCE_INFO[s.resource].name} is leased out.` : null;
 
 /** The missing-resource alert for one resource, as the tooltip and the hover line say it. */
 export function missingNote(view: PlayerView, s: SupplyView): MissingNote {
   const r = s.resource;
-  const taken = takenText(view, s);
+  const taken = takenText(s);
   const inactive = taken === null ? inactiveDepositAdvice(s, view) : null;
   return {
     users: `${(resourceUsers(r, viewerFaction(view), isIndustryMode(view)) ?? 'your buildings and units').replace(/^./, (c) => c.toUpperCase())} need it.`,
@@ -319,7 +312,7 @@ export function missingNote(view: PlayerView, s: SupplyView): MissingNote {
 
 /** The same in one line: "Missing Niter: your gunpowder units and Banks need it. Switzerland holds 1 Niter deposit you have seen." */
 const missingLine = (view: PlayerView, s: SupplyView): string =>
-  `${missingText(s.resource, viewerFaction(view), isIndustryMode(view))} ${takenText(view, s) ?? inactiveDepositAdvice(s, view)?.text ?? holdersText(view, s.resource)}`;
+  `${missingText(s.resource, viewerFaction(view), isIndustryMode(view))} ${takenText(s) ?? inactiveDepositAdvice(s, view)?.text ?? holdersText(view, s.resource)}`;
 
 /** The viewer's era resource: from the research view's 0-based era, the same era the era chip shows. */
 const eraResourceOf = (view: Pick<PlayerView, 'research'>): Resource | null => eraResource(view.research.era);
@@ -360,7 +353,7 @@ export function supplyChip(view: PlayerView, s: SupplyView, orders: readonly Ord
     ? pending.entries.filter((e) => e.resource === s.resource).map((e) => ({ label: e.label, count: e.delta, targets: e.targets }))
     : [];
   const tip = <SupplyTip cut={undeliveredLines(view, s)} s={effective} idleEntries={idleEntries(view, effective)} used={{ users: usedEntries(view, effective), held, queued }} view={view} era={view.research.era} missing={missing ? missingNote(view, effective) : undefined} />;
-  const summary = `${undeliveredLines(view, s).map((l) => `${l} `).join('')}${missing ? missingLine(view, effective) : `${supplySummary(effective, levyUntil(view, effective), view, queuedCount, freedCount)}.`} ${coarsePointer() ? 'Tap to see what uses it.' : CLICK_HINT}`;
+  const summary = `${undeliveredLines(view, s).map((l) => `${l} `).join('')}${missing ? missingLine(view, effective) : `${supplySummary(effective, view, queuedCount, freedCount)}.`} ${coarsePointer() ? 'Tap to see what uses it.' : CLICK_HINT}`;
   return { cut, name, short, missing, tip, summary, idle: isShort(effective) ? effective.idle!.length : 0, spare: Math.max(0, effective.spare), supplied: effective.supplied.total, fraction: supplyFraction(effective) };
 }
 

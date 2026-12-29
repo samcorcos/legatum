@@ -75,9 +75,8 @@ export interface CityRow {
 
 const plural = (n: number) => `${n} turn${n === 1 ? '' : 's'}`;
 
-function growthText(g: GrowthProgress | null, tribute: boolean, taken: string | undefined): string {
+function growthText(g: GrowthProgress | null, taken: string | undefined): string {
   if (!g) return '—';
-  if (tribute && g.state !== 'starving' && g.state !== 'resisting' && g.state !== 'shortage') return 'Tribute';
   switch (g.state) {
     case 'growing': return g.turns === null ? '—' : plural(g.turns);
     case 'starving': return g.turns === null ? 'Starving' : `Starving: −1 in ${plural(g.turns)}`;
@@ -106,21 +105,19 @@ export function plannedGrowth(view: PlayerView, standing: CityView, orders: read
   const planned = changed ? (producing ? option?.yields ?? d.yields : d.idle_yields ?? d.yields) : d.yields;
   const surplus = planned.total.food - foodEaten(city);
   const raze = razeStep(city, orders), razing = raze === 'starting' || raze === 'on';
-  const tribute = !!view.players.find((p) => p.id === city.owner)?.food_tribute;
   const growth = growthProgress(city, changed || razing !== !!city.razing ? {
-    turnsToGrow: d.resistance > 0 || tribute ? null : d.food_stored + surplus >= d.growth_threshold ? 1 : surplus > 0 ? Math.max(1, Math.ceil((d.growth_threshold - d.food_stored) / surplus)) : null,
+    turnsToGrow: d.resistance > 0 ? null : d.food_stored + surplus >= d.growth_threshold ? 1 : surplus > 0 ? Math.max(1, Math.ceil((d.growth_threshold - d.food_stored) / surplus)) : null,
     surplus, razing,
   } : undefined);
   /** Turns to finish what it builds; null with no output, or stalled. */
   const turns = changed ? (option && option.turns > 0 ? option.turns : null) : d.production_stall ? null : d.turns_to_complete;
   const taken = growth?.state === 'stagnant' && !razing
-    ? foodTakenBy(city.name, { tomb: tombOnAfterOrders(view, orders), tribute, build: !!producing && nileBuildFood(planned) > 0 }) : null;
+    ? foodTakenBy(city.name, { tomb: tombOnAfterOrders(view, orders), build: !!producing && nileBuildFood(planned) > 0 }) : null;
   return { producing, changed, option, planned, surplus, growth, taken, razing, turns, city };
 }
 
 /** One row per city of yours, with the pending orders applied the way the city panel applies them. */
 export function cityRows(view: PlayerView, orders: Order[]): CityRow[] {
-  const tribute = !!view.players.find((p) => p.id === view.me)?.food_tribute;
   return view.cities.filter((c) => c.owner === view.me && c.detail).map((standing) => {
     const { producing, changed, option, planned, surplus, growth, taken, razing, turns, city } = plannedGrowth(view, standing, orders);
     const d = city.detail!;
@@ -155,7 +152,7 @@ export function cityRows(view: PlayerView, orders: Order[]): CityRow[] {
     return {
       id: city.id, name: city.name, isCapital: city.is_capital, population: city.population,
       growth: unannexed ? null : growth,
-      growthText: unannexed ? (disposition === 'Pending' ? 'Decide' : 'Outpost') : razing ? 'Paused' : growthText(growth, tribute && d.resistance === 0, taken?.word),
+      growthText: unannexed ? (disposition === 'Pending' ? 'Decide' : 'Outpost') : razing ? 'Paused' : growthText(growth, taken?.word),
       growthBad: unannexed ? false : (growth?.state === 'starving' || growth?.state === 'shortage'),
       foodNet: unannexed ? 0 : surplus,
       food: unannexed ? 0 : yields.food,

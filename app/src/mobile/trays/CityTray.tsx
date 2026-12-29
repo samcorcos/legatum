@@ -9,12 +9,10 @@ import { advisorOrders, cityAutomationFocus } from '../../automation';
 import { advisorBuildPick } from '../../cityBuildPick';
 import { plannedGrowth } from '../../citiesOverview';
 import { cityAfterTombOrder } from '../../tombForecast';
-import { itemKey, itemName, sameItem } from '../../data';
-import { empireIfMet } from '../../empires';
+import { itemKey, sameItem } from '../../data';
 import { feel } from '../../feel';
 import { undoNotice } from '../../notice';
 import { errorsWhere, isProductionOrder, refusalLine } from '../../orders';
-import { withThe } from '../../resources';
 import { foodEaten, isUnannexedOutpost, outpostGarrisoned, pendingDispositionOrder, withoutCityDisposition } from '../../provinces';
 import { razeOffered, razeStep } from '../../razeOrders';
 import { missionAt, wonderToChoose } from '../../missions/model';
@@ -160,8 +158,6 @@ export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView
     : alarm ? <p className={`m-line ${alarm.kind === 'attack' ? 'warn' : 'closing'}`} data-testid="city-alarm">{alarm.kind === 'attack' ? `${city.name} is under attack` : `Army closing on ${city.name}`}</p>
     : buying ? <p className="m-line m-buying" data-testid="pending-purchase"><span>Buying <b>{itemLabel(view, city, buying.item)}</b> at turn end</span>
       <button type="button" className="m-link" disabled={view.finished} onClick={() => act.cancelBuy(buying.item)}>Cancel</button></p>
-    : now.raceLost ? <p className="m-line m-buying warn" data-testid="city-race-lost"><span><b>{itemName({ kind: 'Building', building: now.raceLost.building }, faction)}</b> lost to {withThe(empireIfMet(view, now.raceLost.winner))}</span>
-      {now.item && !automated && <button type="button" className="m-link" data-testid="race-lost-resume" aria-label={`Resume ${now.name}`} disabled={view.finished} onClick={act.resume}>Resume</button>}</p>
     : razeOffered(city) === 'yes' && razeStep(city, orders) === 'off' ? <p className="m-line" data-testid="city-captured-status">
       <button type="button" className="m-link" onClick={() => { onPage(); feel.select(); }}>Captured: keep or raze on its page<span aria-hidden="true"> ›</span></button></p>
     : !now.item && now.provinceSeatName ? <p className="m-line" data-testid="city-province-status">{now.provinceSeatName} picks at turn end</p>
