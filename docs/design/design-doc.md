@@ -22,7 +22,7 @@ Target: 8 empires per game (2 humans + 6 AIs), Mac first, Windows and Linux from
 
 ### What makes the next era worth playing?
 
-Let the outputs of one era become the inputs to the next. Give players a reason to imagine what they could do with what they just built. Victory should feel like the culmination of that work. A good ambition is worth pursuing in its own right and inconvenient enough to change the player’s plan. See [the Russia playtest and two questions for evaluating a goal](decisions/2026-12/27-investment-and-victory.md).
+Let the outputs of one era become the inputs to the next. Give players a reason to imagine what they could do with what they just built. Victory principles live in [Principles of Victory](principles-of-victory.md); see [the Russia playtest and two questions for evaluating a goal](decisions/2026-12/27-investment-and-victory.md).
 
 ### A world that feels alive
 
@@ -40,7 +40,7 @@ These are out by default. A feature comes back only if playtests show the game f
 | Spies / espionage | Micromanagement with little strategic payoff | Agreed |
 | District placement puzzles | Spreadsheet-style adjacency optimization | Agreed |
 | Amenities | A second happiness system on top of the first | Agreed |
-| Loyalty | Overlaps with internal pressure (see Victory) | Agreed |
+| Loyalty | Adds city-flipping bookkeeping instead of direct conquest and occupation | Agreed |
 | Shared ally planning UI | Teammates sit side by side | Agreed |
 | Worker / builder units | Moving workers to improve tiles is pure chores | Proposed |
 | Hand-routed trade units | Replaced by automatic trade between connected systems | Proposed |
@@ -96,11 +96,10 @@ Every system exists to force one of these choices. A mechanic that doesn't sharp
 
 | Tradeoff | The pull | The cost |
 | --- | --- | --- |
-| War vs peace | Land, cities, Strongest Army | Lost trade, broken trust, upkeep, 3 turns of resistance, coalitions against the leader; with sticky alliances, *when* to break is itself the decision |
+| War vs peace | Land, cities, strategic leverage | Lost trade, broken promises, upkeep, resistance, coalitions against the leader; with sticky alliances, *when* to break is itself the decision |
 | Where production goes | Growth, economy, science, military or wonders | Every turn, each city picks one |
-| Wide vs tall | More cities, land and titles | Rising settler costs, upkeep, distance penalties, harder to defend |
-| Now vs later | Buy now, research the quick payoff, rush the megaproject | Saving compounds; long techs open better options; rushing invites sabotage |
-| Which race to run | Titles pull in opposite directions | You can't hold them all; choose 2–3, pivot as rivals move |
+| Wide vs tall | More cities, land and resources | Rising settler costs, upkeep, distance penalties, harder to defend |
+| Now vs later | Buy now, research the quick payoff, pursue an ambition early | Saving compounds; long techs open better options; reaching early makes you a target |
 | Security vs greed | Garrisons and walls keep what you have | Every defender is growth not built; simultaneous turns force guessing |
 | Cooperation vs competition | Teammates specialize; allies trade | Allies are still rivals for victory |
 
@@ -168,15 +167,14 @@ A team wins by reaching its victory-point target (10 VP for each member) and hol
 
 Missions have been the standard way to score since 2026-12-28 ([decision](decisions/2026-12/28-missions-are-the-standard-game.md)). They replaced contested titles, Age cards, faction goals and VP for world wonders. How trees are written: [missions/README.md](missions/README.md).
 
-Points should never feel contrived: each one grows out of a people's own history and is inconvenient enough to change the player's plan.
+Enduring scoring philosophy lives in [Principles of Victory](principles-of-victory.md).
 
 **Anti-snowball mechanics:**
 
-- **Internal pressure grows with size.** Large empires face unrest, factions and possible secession. This also gives the late game real problems to solve instead of chores.
-- **Coalitions.** AI empires gang up on whoever leads the track.
+- **Alliances and coalitions.** Rivals unite against a runaway ([Principles of Diplomacy](principles-of-diplomacy.md), [decision](decisions/2026-12/16-alliances-balance-of-power.md)).
 - **Tech diffusion.** Research is cheaper for tech your neighbors already have.
 
-**No surprise endings.** Megaprojects that give milestone points announce themselves to everyone when started, take several turns and can be sabotaged.
+**No surprise endings.** The race is public and winning claims stand on the map where rivals can march on them ([Principles of Victory](principles-of-victory.md)).
 
 **Setup options:** map size, permanent teams, AI level and Blitz (a 40-turn game decided on score).
 

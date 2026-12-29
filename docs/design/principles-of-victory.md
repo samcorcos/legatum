@@ -1,0 +1,57 @@
+# Principles of Victory
+
+These are the enduring principles behind how Legatum is won. They guide how goals, scoring, AI, and interfaces should evolve, and they stay constant as the scoring rules change. When the game contradicts a principle, fix the game. Living details belong in [`missions/README.md`](missions/README.md). Only the maintainer changes this file.
+
+**Victory is the culmination of the civilization you built.** It teaches you to choose an ambition, bend an empire toward it, and finish it while rivals try to stop you.
+
+1. **The ending grows out of everything before it.**
+   The cities, roads, and armies of one age should be what makes the next ambition possible, up to the last.
+   - *Teaches:* build now for the ending you want.
+   - *Settles:* never pay a player to stop caring about their empire. A sacrifice belongs only when it saves something they value more.
+
+2. **An ambition is worth wanting before it is worth points.**
+   A player should be able to say why they want it without mentioning the score. The deed itself must feel non-arbitrary, flavourful, and true to the empire's moment.
+   - *Teaches:* pursue what your empire needs to become, and let the score record it.
+   - *Settles:* when nobody wants a goal, give it a better reason or a better consequence, not more points. Never attach points to contrived chores or anachronisms.
+
+3. **A point must change the plan.**
+   A good goal is inconvenient: it asks for the place, the moment, or the risk you would not have chosen.
+   - *Teaches:* decide what you will delay or leave exposed to get what you want.
+   - *Settles:* never score what an empire merely holds or would have done anyway. A fee is no substitute: it costs something without posing a dilemma.
+
+4. **You can name the people from the plays alone.**
+   Take away the names, art, and history, and what the player does should still give the faction away.
+   - *Teaches:* win as this people, not as a generic empire in its colours.
+   - *Settles:* a new story on the same chore is the same chore. Peoples differ in what they do to score, not in how much it counts.
+
+5. **The race is public.**
+   Everyone can see who is ahead, what earned it, and when the end is near.
+   - *Teaches:* read your rivals' ambitions as closely as their armies.
+   - *Settles:* no secret or sudden wins. Show the standings and the threat, and leave the player to work out the answer.
+
+6. **A lead is something rivals can march on.**
+   The claims that decide the game stand somewhere on the map, where others can reach them.
+   - *Teaches:* winning makes you a target, so prepare your defence first.
+   - *Settles:* stop a runaway by giving rivals something to take, never by taxing the leader or propping up the weak. Empires may fall. The end should still be a contest between great powers.
+
+7. **Many roads lead to victory, and all of them cross a rival's.**
+   Conquerors, builders, and dealmakers can all win. None of them can do it by ignoring everyone else.
+   - *Teaches:* choose your road for your people, your land, and your neighbours, and change it when they change.
+   - *Settles:* when everyone takes the same road, strengthen its counters and the alternatives. When a road never meets a rival, put something contested on it.
+
+8. **When nothing is left to decide, end the game.**
+   The last stretch is a last stand. It exists so rivals can still act and the leader can still fail.
+   - *Teaches:* time your bid for when you can survive the answer.
+   - *Settles:* cut the mopping-up. Making a decided game longer never makes it closer.
+
+## The retelling test
+
+*Would the winner tell this as the story of their empire, and would the losers agree they had a chance to stop it?*
+
+Ask it of every goal, every source of points, and every way the game can end.
+
+## When principles collide
+
+- **Keeping what you built vs. an open race (1 & 6):** early achievements are yours to keep. The claims that finish the game must be defended.
+- **Different peoples vs. a fair race (4 & 7):** keep the deeds different and their worth equal. Fix an unfair road by changing what it asks, never by making it everyone's road.
+- **Inconvenience vs. tedium (3):** the choice should be hard and the upkeep easy. Once the player has committed, the empire does the chores.
