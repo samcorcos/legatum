@@ -387,13 +387,7 @@ impl Planner<'_> {
     }
 
     // Serial production competes for the queue. Passive counters run concurrently.
-    fn mission_cost(
-        &self,
-        c: &CityView,
-        s: Slot,
-        progress: &[DeedProgress],
-        gift_gold: i32,
-    ) -> Option<i32> {
+    fn mission_cost(&self, c: &CityView, s: Slot, progress: &[DeedProgress]) -> Option<i32> {
         let v = self.view();
         let detail = c.detail.as_ref()?;
         let rivals = v
@@ -520,7 +514,7 @@ impl Planner<'_> {
                     let saved = p.saved.unwrap_or(p.have);
                     (p.need - saved).max(0) / v.economy.gold_per_turn.total.max(3)
                 }
-                Deed::Gift(_) => (n - gift_gold).max(0) / v.economy.gold_per_turn.total.max(3),
+                Deed::Gift(_) => n / v.economy.gold_per_turn.total.max(3),
                 // Each citizen needs more Food than the last, and the first may be nearly fed.
                 Deed::Grow(_) => growth(n),
                 Deed::Work(..) => {
@@ -874,16 +868,6 @@ impl Planner<'_> {
                     .contains(&legatum_core::diplomacy::pair(v.team, v.team_of(o))))
     }
 
-    fn mission_city_exposed(&self, capital_only: bool) -> bool {
-        self.ctx.own_cities.iter().enumerate().any(|(i, c)| {
-            (!capital_only || c.is_capital) && self.ctx.threat[i] > self.local_defense(c)
-        })
-    }
-
-    pub(crate) fn mission_defence_needed(&self) -> bool {
-        self.active_defend_operation().is_some() || self.mission_city_exposed(false)
-    }
-
     /// Begin, move and stop missions: at most `MAX_UNDER_WAY` at once, one in each city.
     pub(crate) fn choose_missions(&mut self) {
         let v = self.view();
@@ -899,7 +883,7 @@ impl Planner<'_> {
             let s = slot(m);
             if m.status == Status::Active {
                 let city = self.ctx.own_cities.iter().find(|c| Some(c.id) == m.city);
-                let left = city.and_then(|c| self.mission_cost(c, s, &m.deeds, self.gift_credit));
+                let left = city.and_then(|c| self.mission_cost(c, s, &m.deeds));
                 // Briefly losing sight of a raider is not a reason to reset a kill
                 // counter. Hold a quiet site through a normal chapter's fighting window.
                 let defend = city.is_some_and(|c| c.hp * 2 >= c.max_hp)
@@ -915,16 +899,7 @@ impl Planner<'_> {
                         });
                 // An old mission with a deed still at zero takes longer than its forecast says.
                 let age = m.since.map_or(0, |t| v.turn.saturating_sub(t)) as i32;
-                let idle = s
-                    .mission(self.faction)
-                    .deeds
-                    .iter()
-                    .zip(&m.deeds)
-                    .any(|(d, p)| {
-                        !p.done
-                            && p.have == 0
-                            && !(matches!(d, Deed::Gift(_)) && self.gift_credit > 0)
-                    });
+                let idle = m.deeds.iter().any(|p| !p.done && p.have == 0);
                 let late = if idle {
                     (age - 25).max(0)
                 } else {
@@ -942,7 +917,7 @@ impl Planner<'_> {
                 if host.deeds.is_empty() {
                     continue;
                 }
-                let cost = self.mission_cost(c, s, &host.deeds, 0);
+                let cost = self.mission_cost(c, s, &host.deeds);
                 let Some(cost) = cost else { continue };
                 let offer = Offer {
                     slot: s,
@@ -995,7 +970,7 @@ impl Planner<'_> {
                     .filter(|h| h.blocker.is_none())
                     .filter_map(|h| {
                         let c = self.ctx.own_cities.iter().find(|c| c.id == h.city)?;
-                        Some((self.mission_cost(c, s, &h.deeds, 0)?, h.city))
+                        Some((self.mission_cost(c, s, &h.deeds)?, h.city))
                     })
                     .min()
             });
@@ -1041,9 +1016,14 @@ impl Planner<'_> {
             // Keep later upgrades and air purchases from consuming the accumulated treasury on
             // quiet turns. Under siege the emergency passes may spend what we earn, not the
             // hoard, unless the capital itself is in danger.
-            let floor = if self.mission_city_exposed(true) {
+            let exposed = |capital: bool| {
+                self.ctx.own_cities.iter().enumerate().any(|(i, c)| {
+                    (!capital || c.is_capital) && self.ctx.threat[i] > self.local_defense(c)
+                })
+            };
+            let floor = if exposed(true) {
                 0
-            } else if self.mission_defence_needed() {
+            } else if self.active_defend_operation().is_some() || exposed(false) {
                 v.economy.gold - v.economy.gold_per_turn.total.max(0)
             } else {
                 v.economy.gold

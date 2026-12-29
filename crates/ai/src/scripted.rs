@@ -2019,8 +2019,6 @@ pub(crate) struct Planner<'a> {
     pub city_buy_savings: i32,
     /// Gold kept toward an open Tribute card (`age_cards.rs`).
     pub age_card_savings: i32,
-    /// This turn's eligible Gift progress for mission forecasts. Never a spending floor.
-    pub(crate) gift_credit: i32,
     /// Hard-only: narrow closing-only Gold floor for an unpaid winning Tribute or downstream
     /// multi-card closing Tribute when no own city is threatened or endangered (`age_cards.rs`).
     pub closing_tribute_reserve: i32,
@@ -2357,7 +2355,6 @@ impl<'a> Planner<'a> {
             air_front_known: Default::default(),
             city_buy_savings: 0,
             age_card_savings: 0,
-            gift_credit: 0,
             closing_tribute_reserve: 0,
             closing_tribute_era: None,
             defend_buy_cities: BTreeSet::new(),
