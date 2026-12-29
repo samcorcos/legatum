@@ -41,7 +41,8 @@ export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: Pe
     return says == null ? 'unknown' : says ? 'yes' : 'no';
   }, [client, view, lead?.id, key]);
   const blocked = view.finished ? 'The game is over' : action?.blocked_reason ?? (action ? null : 'Peace can’t be offered now');
-  const unchanged = !!theirs && [...theirs].sort((a, b) => a - b).join(',') === key;
+  // A plain Peace offer moves no city.
+  const unchanged = !!offer && [...(theirs ?? [])].sort((a, b) => a - b).join(',') === key;
   return {
     front, held, lost, others, cities, answer, action, blocked, unchanged,
     toggle: (city) => setCities((now) => (now.includes(city) ? now.filter((c) => c !== city) : [...now, city])),
