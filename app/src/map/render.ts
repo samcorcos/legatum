@@ -1674,7 +1674,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
           if (live && !inp.modeledUnits.has(s.attacker)) return null;
           u = live ?? inp.fx!.plan.ghosts.get(s.attacker);
           if (!u || !live && inp.paintedUnits?.has(s.attacker)) return null;
-          posed = contactPlace(view, inp.fx!.plan, s) ?? undefined;
+          posed = contactPlace(inp, s) ?? undefined;
         } else {
           // One who falls later in the turn shoots too: he is among the ghosts, and posed only where this seat may see him.
           // Engines and drones are not in the unit's own hands.

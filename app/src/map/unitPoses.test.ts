@@ -8,7 +8,7 @@ import type { RenderInput } from './render';
 import { POSE_WIDTH } from './poseWidth';
 import { pieceHeight, pieceSpot, restingBadges } from './tableMarks';
 import { tableStandIn } from './tableStandIn';
-import { unitPoser, type Walk } from './unitPoses';
+import { contactPlace, unitPoser, type Walk } from './unitPoses';
 import { Board } from './view';
 
 const hex = (i: number) => hexAt(i, 16);
@@ -870,4 +870,91 @@ it('shows the same blow at a moment however the replay got there', () => {
       expect(times.map(t => of(one(f.at(t), 4)))).toEqual(on);
     }
   }
+});
+
+it('matches pose at contact when the attacker arrived beside a partner the round before', () => {
+  for (const stepMs of [200, 280]) {
+    const t0 = 1500, step = { t0, t1: t0 + stepMs * 0.94, path: [pt(32), pt(33)], from: pt(32), to: pt(33) };
+    const clash = { ...plan().clashes[0]!, attacker: 5, defender: null, from: pt(33), to: pt(34), t: t0 + stepMs * 1.5, stepMs, lunge: true, guns: true };
+    const p = bare({ stepMs, clashes: [clash], moves: new Map([[5, [step]]]) });
+    const f = frame(p, 0, v => { v.units = [unit(5, 'Musketman', 0, 33), settler(9, 0, 33)]; });
+    const run = player();
+    for (let t = 1400; t < clash.t; t += 1000 / 60) run.show(f.at(t), 1000 / 60);
+    const atClash = f.at(clash.t), posed = run.show(atClash, clash.t % (1000 / 60) || 1000 / 60).get(5)!;
+    const contact = contactPlace(atClash, clash)!;
+    expect(Math.hypot(contact.x - posed.x, contact.y - posed.y), `stepMs=${stepMs}`).toBeLessThan(0.5);
+    const still = Object.assign(f.at(clash.t), { reducedMotion: true });
+    const posedStill = one(still, 5)!, contactStill = contactPlace(still, clash)!;
+    expect(Math.hypot(contactStill.x - posedStill.x, contactStill.y - posedStill.y), `reducedMotion stepMs=${stepMs}`).toBeLessThan(0.01);
+  }
+});
+
+it('matches pose at contact when a selected aircraft stands over the attacker\'s city', () => {
+  const clash = { ...plan().clashes[0]!, attacker: 5, defender: null, from: pt(33), to: pt(34), t: 1700, lunge: true, guns: true };
+  const p = bare({ clashes: [clash] });
+  const f = frame(p, 0, v => {
+    v.units = [unit(5, 'Musketman', 0, 33)];
+    v.cities = [{ id: 70, pos: hex(33), owner: 0, visible: true, population: 10 }] as never;
+    v.aircraft = [{ id: 7, kind: 'Bomber', owner: 0, city: 70, hp: 100 }] as never;
+  });
+  const input = Object.assign(f.at(clash.t), { selectedAir: 7 });
+  const posed = one(input, 5)!;
+  const contact = contactPlace(input, clash)!;
+  expect(Math.hypot(contact.x - posed.x, contact.y - posed.y)).toBeLessThan(0.01);
+  // While the selected aircraft is out flying its strike at contact, it no longer shifts the garrison aside.
+  const flying = bare({ clashes: [clash], shots: [{ ...plan().shots[0]!, kind: 'bombs', craft: 'Bomber', shooter: 7, launch: 1700 }] });
+  const ff = frame(flying, 0, v => {
+    v.units = [unit(5, 'Musketman', 0, 33)];
+    v.cities = [{ id: 70, pos: hex(33), owner: 0, visible: true, population: 10 }] as never;
+    v.aircraft = [{ id: 7, kind: 'Bomber', owner: 0, city: 70, hp: 100 }] as never;
+  });
+  const flyIn = Object.assign(ff.at(clash.t), { selectedAir: 7 });
+  const posedFly = one(flyIn, 5)!, contactFly = contactPlace(flyIn, clash)!;
+  expect(Math.hypot(contactFly.x - posedFly.x, contactFly.y - posedFly.y)).toBeLessThan(0.01);
+  expect(Math.hypot(contact.x - contactFly.x, contact.y - contactFly.y)).toBeGreaterThan(15);
+});
+
+it('keeps two legal passers through one hex apart from each other and from the units there', () => {
+  const mk = (stepMs: number, to: number, clashR: number, moves: [number, ReturnType<typeof glide>[]][]) =>
+    bare({ stepMs, clashes: [{ ...plan().clashes[0]!, attacker: 5, defender: null, from: pt(33), to: pt(to), t: 1500 + clashR * stepMs + stepMs * 0.5, stepMs, lunge: true }], moves: new Map(moves) });
+  const step = (tiles: number[], t0: number, stepMs: number) => ({ t0, t1: t0 + stepMs * (tiles.length - 1) - stepMs * 0.06, path: tiles.map(pt), from: pt(tiles[0]!), to: pt(tiles.at(-1)!) });
+  const cases: { name: string; p: CombatPlan; units: UnitView[] }[] = [
+    // Simultaneous head-on and crossing hops across 33 (legal swap / distinct landings at fast stepMs=200).
+    { name: 'head-on hops 49<->16 at 200 ms',
+      p: mk(200, 34, 1, [[1, [step([49, 16], 1700, 200)]], [30, [step([16, 49], 1700, 200)]]]),
+      units: [unit(1, 'Horseman', 0, 16), unit(30, 'Horseman', 0, 49), unit(5, 'Musketman', 0, 33), settler(9, 0, 33)] },
+    { name: 'head-on corner hops 32<->17 at 200 ms',
+      p: mk(200, 34, 1, [[1, [step([32, 17], 1700, 200)]], [30, [step([17, 32], 1700, 200)]]]),
+      units: [unit(1, 'Horseman', 0, 17), settler(30, 0, 32), unit(5, 'Musketman', 0, 33), settler(9, 0, 33)] },
+    { name: 'crossing hops 49->17 & 16->49 at 200 ms',
+      p: mk(200, 34, 1, [[1, [step([49, 17], 1700, 200)]], [30, [step([16, 49], 1700, 200)]]]),
+      units: [unit(1, 'Horseman', 0, 17), settler(30, 0, 49), unit(5, 'Musketman', 0, 33), settler(9, 0, 33)] },
+    // Military + civilian hopping across 33 onto the same legal destination 34 (rejoin ramp must not drag through partner).
+    { name: 'military + civilian hops onto shared 34 at 200 ms',
+      p: mk(200, 49, 0, [[1, [step([32, 34], 1900, 200)]], [30, [step([48, 34], 1900, 200)]]]),
+      units: [unit(1, 'Horseman', 0, 34), settler(30, 0, 34), unit(5, 'Musketman', 0, 33), settler(9, 0, 33)] },
+    // Two staggered hops whose YIELD_MS/REJOIN_MS windows overlap with reverse keeper/yielder order (must not cache a cyclic solve).
+    { name: 'staggered mutual-dependency hops 49->16 & 16->48 at 200 ms',
+      p: mk(200, 34, 2, [[1, [step([16, 48], 1900, 200)]], [30, [step([49, 16], 1500, 200)]]]),
+      units: [unit(1, 'Horseman', 0, 48), settler(30, 0, 16), unit(5, 'Musketman', 0, 33), settler(9, 0, 33)] },
+    // Civilian walks 17->33->49 from round 0, military hops 16->49 in round 2 (solo military 5 lunges on 33).
+    { name: 'civilian walk + military hop onto shared 49',
+      p: mk(280, 34, 1, [[1, [step([17, 33, 49], 1500, 280)]], [30, [step([16, 49], 1500 + 560, 280)]]]),
+      units: [settler(1, 0, 49), unit(30, 'Horseman', 0, 49), unit(5, 'Musketman', 0, 33)] },
+    // Two civilians walking staggered through 33 to distinct destinations (30 enters 33 as 1 leaves 33).
+    { name: 'staggered civilian walks through 33',
+      p: mk(280, 34, 1, [[1, [step([17, 33, 49], 1500, 280)]], [30, [step([16, 33, 48], 1500 + 280, 280)]]]),
+      units: [settler(1, 0, 49), settler(30, 0, 48), unit(5, 'Musketman', 0, 33)] },
+  ];
+  const worst: string[] = [];
+  for (const c of cases) {
+    const ids = c.units.map(u => u.id);
+    for (const { t, rows } of played(c.p, c.units, 1200, 3400)) {
+      for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+        const a = ids[i]!, b = ids[j]!, d = apart(rows.get(a)!, rows.get(b)!);
+        if (!(d > 15)) worst.push(`${c.name}: ${a}-${b}=${d.toFixed(2)}@${t.toFixed(0)}`);
+      }
+    }
+  }
+  expect(worst.slice(0, 20), `${worst.length} failures`).toEqual([]);
 });
