@@ -6,9 +6,9 @@ use legatum_core::{Hex, Order, PlayerView, TeamId, UnitKind};
 use std::collections::BTreeSet;
 
 #[derive(Default)]
-struct AllianceExplanation {
+pub(crate) struct AllianceExplanation {
     notes: Vec<String>,
-    terms: Vec<(&'static str, i32)>,
+    pub(crate) terms: Vec<(&'static str, i32)>,
 }
 
 impl AllianceExplanation {
@@ -1377,7 +1377,7 @@ impl Planner<'_> {
             && self.diplomatic_campaign(other).is_some()
     }
 
-    fn explain_response(
+    pub(crate) fn explain_response(
         &self,
         proposal: &legatum_core::diplomacy::PeaceProposal,
         other: TeamId,
@@ -1388,7 +1388,15 @@ impl Planner<'_> {
     ) -> legatum_core::diplomacy::DecisionExplanation {
         use crate::deals::{DealRefusalReason, TreatyVeto};
         let v = self.view();
-        if matches!(base, Err(TreatyVeto::NeedsUpkeepFunding { .. })) && score.is_none() {
+        // A forced refusal replaces the entire treaty score. An ordinary offer can
+        // also total -100, so check whether the deal would refuse a neutral treaty.
+        let forced_refusal = score == Some(-100)
+            && v.diplomacy.deals
+            && self.deal_response_score(proposal, other, Some(0)) == Some(-100);
+        let rescued = matches!(base, Err(TreatyVeto::NeedsUpkeepFunding { .. }))
+            && score.is_some()
+            && !forced_refusal;
+        if matches!(base, Err(TreatyVeto::NeedsUpkeepFunding { .. })) && !rescued {
             details.notes.clear();
             details.terms.clear();
         }
@@ -1396,12 +1404,21 @@ impl Planner<'_> {
             "Proposer victory progress: {}%",
             progress(v, other)
         ));
-        if let Some(reason) = v
-            .diplomacy
-            .actions
-            .iter()
-            .find(|a| legatum_core::diplomacy::same_action(&a.order, order))
-            .and_then(|a| a.blocked_reason.clone())
+        // Only forward structural alliance blocks (war conflict, truce, Sakoku, etc.) when
+        // the offer has no economic deal terms; economic acceptance errors can reveal private
+        // spare GPT, Food surplus, unrevealed resources, or fogged route visibility.
+        let public_blocked = !forced_refusal
+            && proposal.gold == 0
+            && proposal.gold_per_turn == 0
+            && proposal.food_per_turn == 0
+            && proposal.resources.is_empty();
+        if public_blocked
+            && let Some(reason) = v
+                .diplomacy
+                .actions
+                .iter()
+                .find(|a| legatum_core::diplomacy::same_action(&a.order, order))
+                .and_then(|a| a.blocked_reason.clone())
         {
             details.notes.push(reason);
         }
@@ -1412,7 +1429,7 @@ impl Planner<'_> {
             Err(TreatyVeto::Public(DealRefusalReason::BrokenPact)) => {
                 details.notes.push("They broke an alliance with us".into())
             }
-            Err(TreatyVeto::NeedsUpkeepFunding { .. }) if score.is_some() => {}
+            Err(TreatyVeto::NeedsUpkeepFunding { .. }) if rescued => {}
             Err(_) => details
                 .notes
                 .push("Our plans or treasury prevent this agreement".into()),
@@ -1420,17 +1437,10 @@ impl Planner<'_> {
         }
         let effective_base = match base {
             Ok(b) => Some(b),
-            Err(TreatyVeto::NeedsUpkeepFunding { base_score, .. }) if score.is_some() => {
-                Some(base_score)
-            }
+            Err(TreatyVeto::NeedsUpkeepFunding { base_score, .. }) if rescued => Some(base_score),
             Err(_) => None,
         };
-        // A forced refusal replaces the entire treaty score. An ordinary offer can
-        // also total -100, so check whether the deal would refuse a neutral treaty.
-        if score == Some(-100)
-            && v.diplomacy.deals
-            && self.deal_response_score(proposal, other, Some(0)) == Some(-100)
-        {
+        if forced_refusal {
             details.terms.clear();
             details.terms.push(("Deal terms force refusal", -100));
         } else if let (Some(base), Some(score)) = (effective_base, score) {

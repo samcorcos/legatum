@@ -2348,9 +2348,62 @@ mod tests {
             "Alliance quote with positive GPT above sender available_gpt ({avail}) must refuse: {over_gpt}"
         );
 
-        // Cash-tight baseline-solvent AI (treasury=0, gpt>=0, 1 city => floor=20) quotes an
-        // upfront lump-sum Alliance when connected, and refuses when disconnected.
+        // Make PlayerId(2) genuinely fail `treaty_cost.affordable` while staying baseline-solvent
+        // (treasury=0, gpt==0, upkeep>=1): spawn Spearmen (1 GPT upkeep each) until P2's real core
+        // GPT is 0, then explicitly assert the solvency and non-affordability preconditions.
+        let spawn_free_spearman = |state: &mut legatum_core::GameState, owner: PlayerId| {
+            let spot = (0..state.map.width)
+                .flat_map(|x| {
+                    (0..state.map.height).map(move |y| legatum_core::Hex::from_offset(x, y))
+                })
+                .find(|&h| {
+                    state.map.get(h).is_some_and(|t| {
+                        matches!(
+                            t.terrain,
+                            legatum_core::Terrain::Grassland | legatum_core::Terrain::Plains
+                        )
+                    }) && state.cities.values().all(|c| c.pos != h)
+                        && state.units.values().all(|u| u.pos != h)
+                })
+                .expect("free land tile");
+            legatum_core::game::spawn_unit(state, owner, legatum_core::UnitKind::Spearman, spot);
+        };
         game.session.state.player_mut(PlayerId(2)).gold = 0;
+        let mut guard = 0;
+        while legatum_core::economy::player_income(&game.session.state, PlayerId(2))
+            .gold
+            .total
+            > 0
+        {
+            guard += 1;
+            assert!(guard < 64, "failed to bring P2 GPT to 0");
+            spawn_free_spearman(&mut game.session.state, PlayerId(2));
+        }
+        let ai_view = legatum_core::ai_view(&game.session.state, PlayerId(2));
+        let p2_cities = ai_view
+            .cities
+            .iter()
+            .filter(|c| c.owner == PlayerId(2))
+            .count();
+        let upkeep = legatum_core::diplomacy::TreatyKind::Alliance.upkeep_for_cities(p2_cities);
+        assert!(upkeep > 0, "P2 must have positive Alliance upkeep");
+        assert!(
+            ai_view
+                .alliance_upkeep_waived_by(ai_view.team, TeamId(0))
+                .is_none(),
+            "P2 Alliance upkeep must not be waived"
+        );
+        assert_eq!(ai_view.economy.gold, 0);
+        assert_eq!(ai_view.economy.gold_per_turn.total, 0);
+        assert!(
+            ai_view.economy.bankruptcy.is_none(),
+            "P2 must be baseline-solvent and non-bankrupt"
+        );
+        assert!(
+            ai_view.economy.gold + 20 * (ai_view.economy.gold_per_turn.total - upkeep).min(0) < 0,
+            "P2 must fail ordinary 20-turn Alliance affordability so rescue path runs"
+        );
+
         let connected_quote: Value =
             serde_json::from_str(&game.suggest_deal_gold_json(0, 2, "Alliance", 0).unwrap())
                 .unwrap();
@@ -2360,8 +2413,66 @@ mod tests {
             "connected baseline-solvent AI must accept upfront upkeep rescue: {connected_quote}"
         );
         assert!(
-            connected_quote["gold"].as_i64().unwrap() >= 20,
-            "quoted upfront Gold must cover at least 20 * upkeep: {connected_quote}"
+            connected_quote["gold"].as_i64().unwrap() >= i64::from(20 * upkeep),
+            "quoted upfront Gold must cover at least 20 * upkeep ({}): {connected_quote}",
+            20 * upkeep
+        );
+
+        // Mixed-team paid Alliance: Rome + Inca on Team 0 proposing to cash-tight Athens (P2)
+        // gives Rome the rescue quote and refuses Inca.
+        let mut mixed_setup = GameSetup::standard(19, [Faction::Rome, Faction::Inca]);
+        mixed_setup.deals = true;
+        mixed_setup.players[0].team = TeamId(0);
+        mixed_setup.players[1].team = TeamId(0);
+        mixed_setup.players[2].faction = Faction::Athens;
+        mixed_setup.players[2].team = TeamId(1);
+        let mut mixed =
+            Game::from_setup_json(&json::setup_to_value(&mixed_setup).to_string()).unwrap();
+        mixed.session.state.turn = 20;
+        mixed
+            .session
+            .state
+            .diplomacy
+            .as_mut()
+            .unwrap()
+            .meet(TeamId(0), TeamId(1));
+        mixed.session.state.player_mut(PlayerId(0)).gold = 500;
+        mixed.session.state.player_mut(PlayerId(2)).gold = 0;
+        connect_trade_partners(&mut mixed.session.state);
+        while legatum_core::economy::player_income(&mixed.session.state, PlayerId(2))
+            .gold
+            .total
+            > 0
+        {
+            spawn_free_spearman(&mut mixed.session.state, PlayerId(2));
+        }
+        let mixed_ai_view = legatum_core::ai_view(&mixed.session.state, PlayerId(2));
+        let mixed_upkeep = legatum_core::diplomacy::TreatyKind::Alliance.upkeep_for_cities(
+            mixed_ai_view
+                .cities
+                .iter()
+                .filter(|c| c.owner == PlayerId(2))
+                .count(),
+        );
+        assert_eq!(mixed_ai_view.economy.gold, 0);
+        assert_eq!(mixed_ai_view.economy.gold_per_turn.total, 0);
+        assert!(mixed_ai_view.economy.gold + 20 * (-mixed_upkeep) < 0);
+        let rome_ally: Value =
+            serde_json::from_str(&mixed.suggest_deal_gold_json(0, 2, "Alliance", 0).unwrap())
+                .unwrap();
+        assert_eq!(
+            rome_ally["acceptable"],
+            Value::Bool(true),
+            "Rome on a mixed team with Inca must still get paid Alliance rescue: {rome_ally}"
+        );
+        assert!(rome_ally["gold"].as_i64().unwrap() >= i64::from(20 * mixed_upkeep));
+        let inca_ally: Value =
+            serde_json::from_str(&mixed.suggest_deal_gold_json(1, 2, "Alliance", 0).unwrap())
+                .unwrap();
+        assert_eq!(
+            inca_ally["acceptable"],
+            Value::Bool(false),
+            "Inca proposer on a mixed team must be refused paid Alliance rescue: {inca_ally}"
         );
 
         // Removing roads breaks the commercial route: paid Alliance rescue must now refuse.

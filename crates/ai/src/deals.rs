@@ -6399,74 +6399,14 @@ mod tests {
             DealSuggestion::Refused { reason: None }
         );
 
-        // 9. Competing offers: an ordinary affordable incoming Alliance from Team 2 sorts ahead
-        //    of a `NeedsUpkeepFunding` offer from Team 1, commits `budget.held`, and raises
-        //    Team 1's price identically in both `suggest_deal_gold` and live `plan_diplomacy`.
-        let mut v_comp = player_view(&s_peace, PlayerId(0));
+        // 9. Competing offers: an earlier accepted Alliance from Team 2 sorts ahead of Team 1's
+        //    `NeedsUpkeepFunding` offer, commits `budget.held`, and raises Team 1's threshold
+        //    identically in both `suggest_deal_gold` and live `plan_diplomacy`.
+        let mut s_comp = s_peace.clone();
+        let pid_t2 = push_incoming(&mut s_comp, 10, TeamId(2), TreatyKind::Alliance, 500);
+        let mut v_comp = player_view(&s_comp, PlayerId(0));
         v_comp.economy.gold = 5;
         v_comp.economy.gold_per_turn.total = 0;
-        let DealSuggestion::Accepted {
-            gold: solo_price, ..
-        } = planner(&v_comp).suggest_deal_gold(TeamId(1), TreatyKind::Alliance, 0, 999, 500)
-        else {
-            panic!("solo NeedsUpkeepFunding Alliance must quote a price");
-        };
-        // Add an earlier already-funded Alliance proposal from Team 2 (with Team 2 also
-        // connected and paying 500g so Team 0 accepts it first in `prepare_and_answer_incoming`).
-        v_comp.diplomacy.proposals.push(PeaceProposal {
-            id: ProposalId(10),
-            kind: TreatyKind::Alliance,
-            from: TeamId(2),
-            to: TeamId(0),
-            proposer: PlayerId(2),
-            created_turn: v_comp.turn,
-            respond_by: v_comp.turn + 2,
-            relation_version: 0,
-            gold: 500,
-            gold_per_turn: 0,
-            food_per_turn: 0,
-            resources: Vec::new(),
-            consents: Vec::new(),
-            needs: vec![TeamId(0)],
-            required_teams: vec![TeamId(2), TeamId(0)],
-            explanation: None,
-        });
-        v_comp
-            .diplomacy
-            .actions
-            .push(legatum_core::diplomacy::DiplomaticAction {
-                order: Order::RespondToProposal {
-                    proposal: ProposalId(10),
-                    accept: true,
-                    explanation: None,
-                },
-                effective_turn: v_comp.turn + 1,
-                cost: 0,
-                upkeep: 3,
-                betrayal: false,
-                blocked_reason: None,
-                new_wars: Vec::new(),
-                calls: Vec::new(),
-                also_agree: Vec::new(),
-            });
-        v_comp
-            .diplomacy
-            .actions
-            .push(legatum_core::diplomacy::DiplomaticAction {
-                order: Order::RespondToProposal {
-                    proposal: ProposalId(10),
-                    accept: false,
-                    explanation: None,
-                },
-                effective_turn: v_comp.turn + 1,
-                cost: 0,
-                upkeep: 0,
-                betrayal: false,
-                blocked_reason: None,
-                new_wars: Vec::new(),
-                calls: Vec::new(),
-                also_agree: Vec::new(),
-            });
         let DealSuggestion::Accepted {
             gold: second_price, ..
         } = planner(&v_comp).suggest_deal_gold(TeamId(1), TreatyKind::Alliance, 0, 999, 500)
@@ -6474,81 +6414,221 @@ mod tests {
             panic!("competing NeedsUpkeepFunding Alliance must still quote a price");
         };
         assert!(
-            second_price > solo_price,
-            "earlier accepted Alliance must raise competing quote ({solo_price} -> {second_price})"
+            second_price > ordinary_price,
+            "earlier accepted Alliance must raise competing quote ({ordinary_price} -> {second_price})"
         );
         for (offer_gold, expect_accept) in [(second_price, true), (second_price - 1, false)] {
-            let mut v_live = v_comp.clone();
-            v_live.diplomacy.proposals.push(PeaceProposal {
-                id: ProposalId(11),
-                kind: TreatyKind::Alliance,
-                from: TeamId(1),
-                to: TeamId(0),
-                proposer: PlayerId(1),
-                created_turn: v_live.turn,
-                respond_by: v_live.turn + 2,
-                relation_version: 0,
-                gold: offer_gold,
-                gold_per_turn: 0,
-                food_per_turn: 0,
-                resources: Vec::new(),
-                consents: Vec::new(),
-                needs: vec![TeamId(0)],
-                required_teams: vec![TeamId(1), TeamId(0)],
-                explanation: None,
-            });
-            v_live
-                .diplomacy
-                .actions
-                .push(legatum_core::diplomacy::DiplomaticAction {
-                    order: Order::RespondToProposal {
-                        proposal: ProposalId(11),
-                        accept: true,
-                        explanation: None,
-                    },
-                    effective_turn: v_live.turn + 1,
-                    cost: 0,
-                    upkeep: 3,
-                    betrayal: false,
-                    blocked_reason: None,
-                    new_wars: Vec::new(),
-                    calls: Vec::new(),
-                    also_agree: Vec::new(),
-                });
-            v_live
-                .diplomacy
-                .actions
-                .push(legatum_core::diplomacy::DiplomaticAction {
-                    order: Order::RespondToProposal {
-                        proposal: ProposalId(11),
-                        accept: false,
-                        explanation: None,
-                    },
-                    effective_turn: v_live.turn + 1,
-                    cost: 0,
-                    upkeep: 0,
-                    betrayal: false,
-                    blocked_reason: None,
-                    new_wars: Vec::new(),
-                    calls: Vec::new(),
-                    also_agree: Vec::new(),
-                });
+            let mut s_live = s_comp.clone();
+            let pid_t1 =
+                push_incoming(&mut s_live, 11, TeamId(1), TreatyKind::Alliance, offer_gold);
+            let mut v_live = player_view(&s_live, PlayerId(0));
+            v_live.economy.gold = 5;
+            v_live.economy.gold_per_turn.total = 0;
             let mut live = planner(&v_live);
             live.plan_diplomacy();
-            let accepted = live.orders.iter().any(|o| {
-                matches!(
-                    o,
-                    Order::RespondToProposal {
-                        proposal,
-                        accept: true,
-                        ..
-                    } if *proposal == ProposalId(11)
-                )
-            });
             assert_eq!(
-                accepted, expect_accept,
+                response_accept(&live.orders, pid_t2),
+                Some(true),
+                "earlier Team 2 offer must accept first"
+            );
+            assert_eq!(
+                response_accept(&live.orders, pid_t1),
+                Some(expect_accept),
                 "competing live answer must match quoted threshold {second_price} at {offer_gold}"
             );
         }
+    }
+
+    #[test]
+    fn alliance_rejected_reply_hides_private_income_on_forced_refusal_and_keeps_genuine_minus_100()
+    {
+        use crate::Brain;
+
+        // Reproduce GPT-6.3's privacy test through real core `resolve_turn` and
+        // `ScriptedBrain::orders`: connected 3-city recipient (treasury=5, upkeep=3) receives an
+        // Alliance offer paying 59 Gold while asking the AI for 5 GPT. Vary the recipient's real
+        // core Gold/turn across 0, 1, and 2 (all !affordable, baseline-solvent) via unit upkeep so
+        // core's own `afford_gpt` produces distinct private `blocked_reason` messages on
+        // `RespondToProposal { accept: true }`. The proposer's retained reply explanation MUST stay
+        // byte-for-byte identical and never leak spare GPT.
+        let mut retained = Vec::new();
+        for target_gpt in [0, 1, 2] {
+            let mut s = three_player_state(false);
+            for pos in [Hex::from_offset(4, 10), Hex::from_offset(4, 14)] {
+                let settler = spawn_unit(&mut s, PlayerId(0), UnitKind::Settler, pos);
+                rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+            }
+            s.player_mut(PlayerId(0)).gold = 5;
+            s.player_mut(PlayerId(1)).gold = 500;
+            // Adjust Player 0's real core GPT to `target_gpt` by spawning Swordsmen (1 GPT upkeep
+            // each) on safe tiles, verifying real core `economy.gold_per_turn.total == target_gpt`.
+            let base_gpt = legatum_core::economy::player_income(&s, PlayerId(0))
+                .gold
+                .total;
+            assert!(
+                base_gpt >= target_gpt,
+                "fixture base GPT ({base_gpt}) must be >= {target_gpt}"
+            );
+            let mut units_needed = base_gpt - target_gpt;
+            for x in 1..10 {
+                for y in 1..18 {
+                    if units_needed == 0 {
+                        break;
+                    }
+                    let h = Hex::from_offset(x, y);
+                    if s.cities.values().all(|c| c.pos != h) && s.units.values().all(|u| u.pos != h)
+                    {
+                        spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h);
+                        let now = legatum_core::economy::player_income(&s, PlayerId(0))
+                            .gold
+                            .total;
+                        if now == target_gpt {
+                            units_needed = 0;
+                        } else if now < target_gpt {
+                            panic!("overshot target_gpt={target_gpt} to {now}");
+                        } else {
+                            units_needed = now - target_gpt;
+                        }
+                    }
+                }
+            }
+            visibility::update_explored(&mut s);
+            let pid = push_incoming(&mut s, 90, TeamId(1), TreatyKind::Alliance, 59);
+            s.diplomacy
+                .as_mut()
+                .unwrap()
+                .proposals
+                .iter_mut()
+                .find(|p| p.id == pid)
+                .unwrap()
+                .gold_per_turn = -5;
+
+            let v0 = player_view(&s, PlayerId(0));
+            assert_eq!(v0.economy.gold_per_turn.total, target_gpt);
+            assert_eq!(
+                crate::diplomacy::treaty_upkeep(&v0, TreatyKind::Alliance, TeamId(1)),
+                3
+            );
+            assert!(
+                !crate::diplomacy::treaty_cost(&v0, TreatyKind::Alliance, TeamId(1)).affordable
+            );
+            assert!(
+                v0.diplomacy.actions.iter().any(|a| {
+                    matches!(
+                        a.order,
+                        Order::RespondToProposal {
+                            proposal,
+                            accept: true,
+                            ..
+                        } if proposal == pid
+                    ) && a
+                        .blocked_reason
+                        .as_deref()
+                        .is_some_and(|r| r.contains("Gold a turn"))
+                }),
+                "fixture must exercise core's real private afford_gpt blocked_reason at gpt={target_gpt}"
+            );
+
+            let mut brain = crate::ScriptedBrain::new(Faction::Rome, 7, PlayerId(0));
+            let orders0 = brain.orders(&v0);
+            let mut all_orders = std::collections::BTreeMap::new();
+            all_orders.insert(PlayerId(0), orders0);
+            let (after, _) = rules::resolve_turn(&s, &all_orders);
+            let v1 = player_view(&after, PlayerId(1));
+            let reply = v1
+                .diplomacy
+                .replies
+                .iter()
+                .find(|r| r.proposal.id == pid)
+                .expect("proposer must retain declined Alliance reply");
+            assert!(!reply.accepted);
+            let exp = reply
+                .proposal
+                .explanation
+                .clone()
+                .expect("declined Alliance reply carries explanation");
+            assert_eq!(exp.score, Some(-100));
+            assert!(
+                exp.reasons
+                    .iter()
+                    .any(|r| r == "Our plans or treasury prevent this agreement"),
+                "unfunded forced refusal must carry generic refusal note: {:?}",
+                exp.reasons
+            );
+            assert!(
+                exp.reasons
+                    .iter()
+                    .any(|r| r == "Deal terms force refusal: -100"),
+                "forced refusal must carry forced-refusal term: {:?}",
+                exp.reasons
+            );
+            assert!(
+                !exp.reasons
+                    .iter()
+                    .any(|r| r.contains("to spare") || r.contains("spare Gold income")),
+                "shared reply must never leak private spare GPT: {:?}",
+                exp.reasons
+            );
+            retained.push(exp);
+        }
+        assert_eq!(retained[0], retained[1]);
+        assert_eq!(retained[1], retained[2]);
+
+        // Genuine total of -100 on a funded rescue (base_score = -106, gold = 60 => -100) must
+        // keep `"Deal terms: +6"` rather than collapsing into `"Deal terms force refusal: -100"`.
+        let mut s_gen = three_player_state(false);
+        for pos in [Hex::from_offset(4, 10), Hex::from_offset(4, 14)] {
+            let settler = spawn_unit(&mut s_gen, PlayerId(0), UnitKind::Settler, pos);
+            rules::cities::found_city(&mut s_gen, settler, &mut vec![]).unwrap();
+        }
+        visibility::update_explored(&mut s_gen);
+        let pid_gen = push_incoming(&mut s_gen, 91, TeamId(1), TreatyKind::Alliance, 60);
+        let mut v_gen = player_view(&s_gen, PlayerId(0));
+        v_gen.economy.gold = 5;
+        v_gen.economy.gold_per_turn.total = 0;
+        // Make Team 1 the leader (-80) and bump held alliances so base_score lands cleanly negative,
+        // then test `explain_response` directly with base = NeedsUpkeepFunding { 60, -106 }.
+        let p_gen = planner(&v_gen);
+        let prop = v_gen
+            .diplomacy
+            .proposals
+            .iter()
+            .find(|p| p.id == pid_gen)
+            .unwrap();
+        let accept = Order::RespondToProposal {
+            proposal: pid_gen,
+            accept: true,
+            explanation: None,
+        };
+        let mut details = crate::diplomacy::AllianceExplanation::default();
+        details.terms.push(("Base score", -10));
+        details.terms.push(("Alliance with the leader", -80));
+        details.terms.push(("Wars we give up", -13));
+        details.terms.push(("Upkeep cost", -3));
+        let exp_gen = p_gen.explain_response(
+            prop,
+            TeamId(1),
+            Err(TreatyVeto::NeedsUpkeepFunding {
+                floor_gold: 60,
+                base_score: -106,
+            }),
+            Some(-100),
+            &accept,
+            details,
+        );
+        assert_eq!(exp_gen.score, Some(-100));
+        assert!(
+            exp_gen.reasons.iter().any(|r| r == "Deal terms: +6"),
+            "genuine -100 total must keep Deal terms: +6, got {:?}",
+            exp_gen.reasons
+        );
+        assert!(
+            !exp_gen
+                .reasons
+                .iter()
+                .any(|r| r.starts_with("Deal terms force refusal")),
+            "genuine -100 total must not be mislabeled as forced refusal: {:?}",
+            exp_gen.reasons
+        );
     }
 }
