@@ -325,6 +325,12 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
       await expect(panel.locator('button.primary')).toContainText(kind === 'Scout' ? 'Auto-explore' : kind === 'Settler' ? 'Found City' : 'Move');
       await expectReasonsFit(page);
       await shot(page, size, `role-${kind.toLowerCase()}`);
+      if (kind === 'Scout') {
+        const card = (await panel.boundingBox())!;
+        const map = (await page.locator('.minimap').boundingBox())!;
+        expect(map.x).toBe(card.x);
+        expect(map.y - card.y - card.height).toBeCloseTo(12, 0);
+      }
       const fit = await panel.evaluate((el) => {
         const body = el.querySelector('.unit-panel-body')!;
         return { scroll: body.scrollHeight, client: body.clientHeight };
