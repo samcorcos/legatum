@@ -10,7 +10,7 @@ import { FakeSocket } from '../test/fakeSocket';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { Order, PlayerView } from '../types';
 import { cityAfterMission } from './model';
-import { beginIn, stopIn, withoutMission } from './plan';
+import { beginIn, isWonderRelease, stopIn, withoutMission, withoutOrderAt } from './plan';
 
 describe('through real turns', () => {
   const game = () => { const c = new FixtureClient(); c.load((JSON.parse(missionSave()) as { game: string }).game); return c; };
@@ -68,8 +68,15 @@ describe('through real turns', () => {
       expect(row.build?.turns).toBeGreaterThan(0);
       expect(cityPlansFor(view, picked).get(id)?.city.detail?.options.some((o) => sameItem(o.item, item))).toBe(true);
       if (id === b!.city) {
+        const release = picked.findIndex((o) => isWonderRelease(picked, view, o));
+        expect(release).toBeGreaterThan(0);
+        expect(client.validate(0, withoutOrderAt(picked, view, release))).toEqual([]);
         const unit = cityOf(view, a!.city).options.find((o) => o.item.kind === 'Unit' && !o.resource_blocker)!.item;
         picked = setProductionQueue(picked, a!.city, [unit]);
+        expect(client.validate(0, picked)).toEqual([]);
+        const edit = picked.findIndex((o) => o.type === 'SetProductionQueue' && o.city === a!.city);
+        expect(isWonderRelease(picked, view, picked[edit]!)).toBe(false);
+        picked = withoutOrderAt(picked, view, edit);
       }
       expect(client.validate(0, picked)).toEqual([]);
       expect(client.validate(0, withoutMission(JSON.parse(JSON.stringify(picked)), view, slot))).toEqual([]);
