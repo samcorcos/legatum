@@ -197,6 +197,16 @@ for (const vp of VIEWPORTS) {
         await page.setViewportSize({ width: vp.width, height: vp.height });
       }
 
+      // An engine from before scores were kept each turn: a stand-in series that ends on each empire's real score.
+      await page.evaluate(() => {
+        const s = (window as unknown as GameWindow).legatum.getState();
+        s.set({ views: s.views!.map((v) => (v.history!.empires.some((e) => e.score?.length) ? v : { ...v, history: { ...v.history!,
+          empires: v.history!.empires.map((e, id) => {
+            const end = v.players.find((p) => p.id === id)!.score!.reduce((sum, [, , points]) => sum + points, 0), last = e.vp.length - 1;
+            return { ...e, score: e.vp.map((_, i) => Math.round((end * (0.1 + 0.9 * (i / last) ** (1 + id / 4))) / 10) * 10) };
+          }) } })) });
+      });
+
       // The report ranks empires by the score that decided the game, and draws no VP target.
       await dialog.getByRole('button', { name: /game report/i }).click();
       const numbers = async (cells: string) => (await page.locator(cells).allInnerTexts()).map((t) => Number(t.replace(/\D/g, '')));
@@ -208,11 +218,33 @@ for (const vp of VIEWPORTS) {
         await shot(page, `blitz-report-summary-${vp.name}`);
         await page.locator('[data-part="time"]').click();
         await expect(page.getByTestId('report-chart').locator('.target')).toHaveCount(0);
+        // The score leads, VP is one tap away, and every measure keeps a 44 px target down to the smallest phone.
+        await expect(page.getByTestId('report-metric')).toHaveText('Score');
         await shot(page, `blitz-report-time-${vp.name}`);
+        const measures = page.locator('.m-gr-metrics button');
+        for (const width of [320, 360, 390, 430, vp.width]) {
+          await page.setViewportSize({ width, height: width === 320 ? 568 : vp.height });
+          for (const b of await measures.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect))) {
+            expect(Math.min(b.width, b.height), `measure button at ${width}`).toBeGreaterThanOrEqual(44);
+            expect(b.right, `measure button inside ${width}`).toBeLessThanOrEqual(width);
+          }
+          if (width === 320) await shot(page, 'blitz-report-time-320x568');
+        }
+        await page.getByRole('radio', { name: 'VP', exact: true }).click();
+        await expect(page.getByTestId('report-metric')).toHaveText('VP');
+        await shot(page, `blitz-report-time-vp-${vp.name}`);
       } else {
         await expect(page.getByTestId('postgame-report')).toBeVisible();
         await expect(page.locator('.hc-target')).toHaveCount(0);
+        const chart = page.getByRole('img', { name: 'Score of every empire over the game' });
         await shot(page, `blitz-report-race-${vp.name}`);
+        const box = (await chart.boundingBox())!;
+        await page.mouse.move(box.x + box.width * 0.55, box.y + box.height * 0.4);
+        await expect(page.locator('.hc-readout-unit')).toHaveText('Score');
+        await shot(page, `blitz-report-race-hover-${vp.name}`);
+        // At the last turn the chart says each empire's final score, as the legend does.
+        await chart.press('End');
+        expect((await numbers('.hc-readout-row b')).sort((a, b) => b - a)).toEqual((await numbers('.pg-legend .pg-key b')).sort((a, b) => b - a));
         await page.locator('[role="tab"][data-tab="stats"]').click();
         await expect(page.locator('.pg-table thead')).toContainText('Score');
         const scores = await numbers('.pg-table tbody td:nth-of-type(1)');

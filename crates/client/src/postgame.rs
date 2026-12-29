@@ -924,10 +924,11 @@ fn measures(
 fn has_whole_scores(input: &InputRef<'_>, last_turn: u32) -> bool {
     let turns = (last_turn + 1).saturating_sub(input.first_turn) as usize;
     turns > 0
-        && input
-            .players
-            .iter()
-            .all(|p| input.series_for(p.id).is_some_and(|s| s.score.len() == turns))
+        && input.players.iter().all(|p| {
+            input
+                .series_for(p.id)
+                .is_some_and(|s| s.score.len() == turns)
+        })
 }
 
 /// Whether the score decided a score game: not one that ended early on a VP hold or the last capital.
@@ -1888,6 +1889,115 @@ mod tests {
             !run("Player 1 holds the last capital: every rival's capital has fallen")
                 .decided_on_score
         );
+    }
+
+    /// A finished score game of three empires, six turns, as the web sends it: `scores` per empire.
+    fn scored_report(
+        scores: [&[u32]; 3],
+        chronicle: Vec<Chronicle>,
+        winner: Option<u8>,
+    ) -> GameReport {
+        let history = |vp: u32, score: &[u32]| PostGameEmpireHistory {
+            vp: vec![vp; 6],
+            score: score.to_vec(),
+            ..Default::default()
+        };
+        let input = PostGameInput {
+            me: PlayerId(0),
+            team: TeamId(0),
+            finished: true,
+            winner: winner.map(TeamId),
+            players: [Faction::Switzerland, Faction::Mongols, Faction::Sparta]
+                .into_iter()
+                .enumerate()
+                .map(|(i, faction)| PostGamePlayer {
+                    id: PlayerId(i as u8),
+                    name: format!("Player {}", i + 1),
+                    faction,
+                    team: TeamId(i as u8),
+                    alive: i != 2,
+                    score: vec![(ScorePart::Cities, 1, scores[i].last().copied().unwrap_or(0))],
+                })
+                .collect(),
+            standings: (0..3)
+                .map(|i| PostGameStanding {
+                    members: vec![PlayerId(i)],
+                    target: 10,
+                })
+                .collect(),
+            history: Some(PostGameHistory {
+                first_turn: 1,
+                empires: vec![
+                    history(0, scores[0]),
+                    history(1, scores[1]),
+                    history(0, scores[2]),
+                ],
+                chronicle,
+            }),
+        };
+        let input = InputRef::from_input(&input).unwrap();
+        build_report(&input, false, true, NO_INK).unwrap()
+    }
+
+    const ZERO_VP_WINNER: [&[u32]; 3] = [
+        &[100, 200, 350, 500, 700, 900],
+        &[150, 300, 400, 500, 550, 600],
+        &[100, 120, 90, 0, 0, 0],
+    ];
+    const BY_SCORE: &str = "Player 1 has the highest score (900) at the turn limit";
+
+    #[test]
+    fn score_leads_the_measures_when_it_decided_the_game() {
+        let r = scored_report(
+            ZERO_VP_WINNER,
+            vec![elim(4, 2), won(6, 0, BY_SCORE)],
+            Some(0),
+        );
+        let score = &r.measures[0];
+        assert_eq!(
+            (score.label, score.target, score.high),
+            ("Score", None, 900)
+        );
+        assert_eq!(
+            score.note,
+            "The score decided the game. Score at the end of each turn"
+        );
+        assert!(score.spoken.ends_with(" The score decided the game."));
+        // The winner never had a VP: its score still climbs. The fallen empire's line stops on the turn it fell.
+        assert_eq!(score.lines[0].values, [100, 200, 350, 500, 700, 900]);
+        assert_eq!(score.lines[2].values, [100, 120, 90, 0]);
+        assert_eq!(r.measures[1].label, "VP");
+        assert!(r.measures[1].lines.iter().any(|l| l.values == [0; 6]));
+    }
+
+    #[test]
+    fn vp_leads_without_a_whole_score_series_or_after_an_early_win() {
+        let labels = |r: &GameReport| r.measures.iter().map(|m| m.label).collect::<Vec<_>>();
+        let by_score = || vec![won(6, 0, BY_SCORE)];
+        let mut short = ZERO_VP_WINNER;
+        short[1] = &[300, 400, 500, 550, 600];
+        let mut none = ZERO_VP_WINNER;
+        none[2] = &[];
+        for scores in [short, none, [&[], &[], &[]]] {
+            let r = scored_report(scores, by_score(), Some(0));
+            assert!(r.decided_on_score);
+            assert_eq!(labels(&r), ["VP"]);
+        }
+        for reason in [
+            "Player 1 held 10 of 10 VP for 10 turns",
+            "Player 1 holds the last capital: every rival's capital has fallen",
+        ] {
+            let r = scored_report(ZERO_VP_WINNER, vec![won(6, 0, reason)], Some(0));
+            assert_eq!((labels(&r), r.target), (vec!["VP"], Some(10)));
+        }
+    }
+
+    #[test]
+    fn a_drawn_score_game_is_told_by_score() {
+        // `Chronicle::Drawn` keeps no reason, so every draw in a score game counts as one on score.
+        let r = scored_report(ZERO_VP_WINNER, vec![Chronicle::Drawn { turn: 6 }], None);
+        assert!(r.decided_on_score && r.target.is_none());
+        assert_eq!(r.measures[0].label, "Score");
     }
 
     #[test]

@@ -9,6 +9,7 @@ import { eraArt } from '../celebrate/eraArt';
 import type { TeamTrack } from '../vp';
 import { saveFile, useGame } from '../store';
 import { FixtureClient } from '../test/fixtureEngine';
+import { scoreGame } from '../test/scoreGameFixture';
 import { coopVsAiSetup } from '../gameSetup';
 import { FakeSocket } from '../test/fakeSocket';
 import { useCombatFx } from '../feel';
@@ -866,6 +867,64 @@ it('in a Blitz score game, the report legend lists final scores in score order a
   act(() => useGame.setState({ views: [held] }));
   expect(report.textContent).toContain('Target 10 VP');
   expect(report.querySelector('.pg-note')!.textContent).toMatch(/^Final scores are on the right\./);
+});
+
+it('charts score over time when it decided the game, and VP when it did not or a score is missing', () => {
+  const base = useGame.getState().views![0]!;
+  const report = () => host.querySelector('[data-testid="postgame-report"]')!;
+  const chart = () => report().querySelector('.hc svg')!;
+  const open = (view: typeof base) => act(() => useGame.setState({ views: [view], outcomeDismissed: false, outcomeStage: 'report' }));
+  const lineOf = (view: typeof base, id: number) => report().querySelector(`.hc-line path[stroke="${postGame(view)!.empires.find((e) => e.id === id)!.ink}"]`)!.getAttribute('d')!;
+  const readout = () => {
+    key(chart() as unknown as HTMLElement, 'Home');
+    key(chart() as unknown as HTMLElement, 'ArrowRight');
+    return { unit: report().querySelector('.hc-readout-unit')!.textContent, rows: [...report().querySelectorAll('.hc-readout-row b')].map((b) => b.textContent) };
+  };
+
+  // The winner never held a VP. Its score line climbs, joined point to point, and the empire that fell on turn 2 stops there.
+  const byScore = scoreGame(base);
+  open(byScore);
+  expect(chart().getAttribute('aria-label')).toBe('Score of every empire over the game');
+  expect(lineOf(byScore, 0).match(/L/g)).toHaveLength(3);
+  expect(lineOf(byScore, 0)).not.toMatch(/[HV]/);
+  expect(lineOf(byScore, 2).match(/L/g)).toHaveLength(1);
+  expect(report().querySelector('.hc-target')).toBeNull();
+  expect(report().querySelector('.pg-note')!.textContent).toMatch(/^The score decided the game\. Score at the end of each turn\..*every empire’s score on that turn/);
+  expect(report().querySelector('.pg-legend .pg-key b')!.textContent).toBe('900');
+  const shown = readout();
+  expect(shown.unit).toBe('Score');
+  expect(shown.rows).toContain('300');
+
+  // A draw in a score game was on score too.
+  open(scoreGame(base, { reason: null }));
+  expect(chart().getAttribute('aria-label')).toBe('Score of every empire over the game');
+
+  // One short series, or none: VP, in steps, and said to be VP.
+  for (const drop of [1, null]) {
+    const view = scoreGame(base, { drop });
+    open(view);
+    expect(chart().getAttribute('aria-label')).toBe('VP of every empire over the game');
+    expect(lineOf(view, 1)).toMatch(/H.*V/);
+    expect(report().querySelector('.pg-note')!.textContent).toMatch(/^The score decided the game; final scores are on the right\. The chart shows VP at the end of each turn\./);
+    expect(readout().unit).toBe('VP');
+  }
+
+  // Won early on VP or capitals: the VP race it was won on, with its target.
+  for (const reason of ['Ada held 10 of 10 VP for 10 turns', 'Ada holds the last capital: every rival’s capital has fallen']) {
+    const view = scoreGame(base, { reason });
+    open(view);
+    expect(chart().getAttribute('aria-label')).toBe('VP of every empire over the game');
+    expect(report().querySelector('.pg-note')!.textContent).toMatch(/^Final scores are on the right\./);
+    expect(report().querySelector('.hc-target') !== null).toBe(postGame(view)!.target !== null);
+  }
+
+  // Teammates keep a line each, and the legend still ranks every empire by its own score.
+  const mates = { ...byScore, players: byScore.players.map((p) => (p.id === 1 ? { ...p, team: byScore.players[0]!.team } : p)),
+    standings: byScore.standings.filter((s) => !s.members.includes(1)).map((s) => (s.members.includes(0) ? { ...s, members: [0, 1] } : s)) };
+  open(mates);
+  expect(chart().getAttribute('aria-label')).toBe('Score of every empire over the game');
+  expect(report().querySelectorAll('.hc-line')).toHaveLength(mates.players.length);
+  expect(report().querySelectorAll('.hc-line.mine')).toHaveLength(2);
 });
 
 it('lists the winner above you when the win was not on VP', () => {
