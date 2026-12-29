@@ -6,7 +6,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type Re
 import { useCoarsePointer } from './useCoarsePointer';
 import { keepNameTogether } from './nameWrap';
 import { Star } from '../brand/ornaments';
-import { METRICS, drawnLength, growthMetrics, seriesOf, timelineByEra, type Metric, type PostGame, type ReportEmpire, type StatRow } from '../postgame';
+import { METRICS, drawnLength, growthMetrics, raceMetric, seriesOf, timelineByEra, type Metric, type PostGame, type ReportEmpire, type StatRow } from '../postgame';
 import { playerColor } from '../theme';
 import type { PlayerId, PlayerPublic, PlayerView } from '../types';
 import { Amounts } from './Amounts';
@@ -65,14 +65,17 @@ function Legend({ empires, values, focus, onFocus, unit, live }: { empires: Repo
 
 function lines(pg: PostGame, view: PlayerView, metric: Metric): ChartLine[] {
   const h = view.history!;
-  // An empire you have not met has no line but its VP.
-  return pg.empires.filter((e) => !e.unmet || metric === 'vp').map((empire) => ({ empire, values: seriesOf(h, metric, empire.id), drawn: drawnLength(pg, h, empire.id) }));
+  // An empire you have not met has no line but the race's.
+  return pg.empires.filter((e) => !e.unmet || metric === 'vp' || metric === 'score').map((empire) => ({ empire, values: seriesOf(h, metric, empire.id), drawn: drawnLength(pg, h, empire.id) }));
 }
 
 export function RaceTab({ pg, view, focus, onFocus }: { pg: PostGame; view: PlayerView; focus: PlayerId | null; onFocus(id: PlayerId | null): void }) {
   const [box, height] = useHeight(180);
   const touch = useCoarsePointer();
-  const data = useMemo(() => lines(pg, view, 'vp'), [pg, view]);
+  const metric = raceMetric(pg, view.history!);
+  const showScore = metric === 'score';
+  const m = METRICS[metric];
+  const data = useMemo(() => lines(pg, view, metric), [pg, view, metric]);
   const finalVp = (id: PlayerId) => seriesOf(view.history!, 'vp', id).at(-1) ?? 0;
   const live = !view.finished;
   const finalScores = useMemo(() => new Map(pg.stats.map((r) => [r.empire.id, r.score])), [pg.stats]);
@@ -80,14 +83,14 @@ export function RaceTab({ pg, view, focus, onFocus }: { pg: PostGame; view: Play
     <div className="pg-tab pg-race" role="tabpanel" aria-label="Victory race">
       <div className="pg-plot">
         <div className="pg-chart" ref={box}>
-          <HistoryChart first={pg.firstTurn} last={pg.lastTurn} lines={data} eras={pg.eras} target={pg.target} step height={height}
-            label="VP of every empire over the game" unit="VP" markers={live ? undefined : pg.markers} focus={focus} onFocus={onFocus} />
+          <HistoryChart first={pg.firstTurn} last={pg.lastTurn} lines={data} eras={pg.eras} target={showScore ? null : pg.target} step={!showScore} height={height}
+            label={`${m.label} of every empire over the game`} unit={m.short} markers={live ? undefined : pg.markers} focus={focus} onFocus={onFocus} />
         </div>
         <Legend empires={pg.empires} values={pg.scored ? (id) => finalScores.get(id) ?? 0 : finalVp} focus={focus} onFocus={onFocus} unit={pg.scored ? 'score' : 'VP'} live={live} />
       </div>
       <p className="pg-note">
-        {live ? `${pg.scored ? 'Scores are on the right. The chart shows ' : ''}VP at the end of each turn.` : pg.decidedOnScore ? 'The score decided the game; final scores are on the right. The chart shows VP at the end of each turn.'
-          : pg.scored ? 'Final scores are on the right. The chart shows VP at the end of each turn.' : 'VP at the end of each turn.'} Bands are the eras, from the turn the first empire {live ? 'you know ' : ''}entered each one. {!live && 'Marks below: wars declared, cities captured. '}{touch ? 'Touch the chart for every empire’s VP on that turn; tap an empire to pick out its line.' : 'Point at the chart for every empire\'s VP on that turn; click an empire on the right to pick out its line.'}
+        {showScore ? `${live ? '' : 'The score decided the game. '}${m.note}.` : live ? `${pg.scored ? 'Scores are on the right. The chart shows ' : ''}VP at the end of each turn.` : pg.decidedOnScore ? 'The score decided the game; final scores are on the right. The chart shows VP at the end of each turn.'
+          : pg.scored ? 'Final scores are on the right. The chart shows VP at the end of each turn.' : 'VP at the end of each turn.'} Bands are the eras, from the turn the first empire {live ? 'you know ' : ''}entered each one. {!live && 'Marks below: wars declared, cities captured. '}{touch ? `Touch the chart for every empire’s ${showScore ? 'score' : 'VP'} on that turn; tap an empire to pick out its line.` : `Point at the chart for every empire’s ${showScore ? 'score' : 'VP'} on that turn; click an empire on the right to pick out its line.`}
       </p>
     </div>
   );

@@ -1453,6 +1453,8 @@ export interface EmpireHistory {
   production?: number[];
   /** Map tiles owned after the turn; absent for a game recorded before it was kept. */
   territory?: number[];
+  /** Score after the turn; only a score game (Blitz) records it. */
+  score?: number[];
 }
 
 export type Chronicle =

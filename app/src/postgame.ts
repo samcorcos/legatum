@@ -9,9 +9,10 @@ import { playerInk } from './theme';
 import type { Chronicle, Faction, GameHistory, PlayerId, PlayerView, TeamId } from './types';
 import { clientCall } from './wasmClient';
 
-export type Metric = 'vp' | 'cities' | 'territory' | 'population' | 'production' | 'science' | 'techs' | 'gold' | 'army';
+export type Metric = 'score' | 'vp' | 'cities' | 'territory' | 'population' | 'production' | 'science' | 'techs' | 'gold' | 'army';
 
 export const METRICS: Record<Metric, { label: string; short: string; icon: string; note: string }> = {
+  score: { label: 'Score', short: 'Score', icon: 'ui-statistics', note: 'Score at the end of each turn' },
   vp: { label: 'VP', short: 'VP', icon: 'vp', note: 'VP at the end of each turn' },
   cities: { label: 'Cities', short: 'Cities', icon: 'city', note: 'Cities held at the end of each turn' },
   territory: { label: 'Territory', short: 'Tiles', icon: 'improvement-pasture', note: 'Tiles owned at the end of each turn' },
@@ -41,7 +42,7 @@ export interface ReportEmpire {
   winner: boolean;
   alive: boolean;
   fell?: number;
-  /** Not met yet: only its VP is shown, under no name. */
+  /** Not met yet: only its line on the race chart is shown, under no name. */
   unmet?: boolean;
 }
 
@@ -128,6 +129,15 @@ type RustGameReport = Pick<PostGame, 'target' | 'partial' | 'neutral' | 'empires
 /** One series of one empire, cut short after it fell (a fallen empire's line ends where it died). */
 export function seriesOf(history: GameHistory, metric: Metric, id: PlayerId): number[] {
   return history.empires[id]?.[metric] ?? [];
+}
+
+/**
+ * What the race chart plots: the score when it decides the game and every empire has one for every recorded turn,
+ * otherwise VP. A missing score is never drawn as 0.
+ */
+export function raceMetric(pg: PostGame, history: GameHistory): 'score' | 'vp' {
+  const turns = pg.lastTurn - pg.firstTurn + 1;
+  return pg.decidedOnScore && turns > 0 && pg.empires.every((e) => seriesOf(history, 'score', e.id).length === turns) ? 'score' : 'vp';
 }
 
 /** The last index of a series to draw: an eliminated empire's line stops at the turn it fell. */

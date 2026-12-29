@@ -273,6 +273,9 @@ pub struct PostGameEmpireHistory {
     pub production: Vec<i32>,
     #[serde(default)]
     pub territory: Vec<u32>,
+    /// Score after the turn. Only a score game records it.
+    #[serde(default)]
+    pub score: Vec<u32>,
 }
 
 struct PlayerRef<'a> {
@@ -295,6 +298,7 @@ struct EmpireSeriesRef<'a> {
     era: &'a [u8],
     production: &'a [i32],
     territory: &'a [u32],
+    score: &'a [u32],
 }
 
 impl<'a> From<&'a EmpireHistory> for EmpireSeriesRef<'a> {
@@ -310,6 +314,8 @@ impl<'a> From<&'a EmpireHistory> for EmpireSeriesRef<'a> {
             era: &e.era,
             production: &e.production,
             territory: &e.territory,
+            // The core does not record a score series yet (#4056 adds `EmpireHistory::score`).
+            score: &[],
         }
     }
 }
@@ -327,6 +333,7 @@ impl<'a> From<&'a PostGameEmpireHistory> for EmpireSeriesRef<'a> {
             era: &e.era,
             production: &e.production,
             territory: &e.territory,
+            score: &e.score,
         }
     }
 }
@@ -756,7 +763,13 @@ fn empires(input: &InputRef<'_>, last_turn: u32, score_game: bool, neutral: bool
 
 /// Each measure's label, icon, note and series, in the switcher's order (TS `METRICS`, `GROWTH_METRICS`).
 type Series = fn(&EmpireSeriesRef<'_>) -> Vec<i64>;
-const MEASURES: [(&str, &str, &str, Series); 9] = [
+const MEASURES: [(&str, &str, &str, Series); 10] = [
+    (
+        "Score",
+        "ui-statistics",
+        "Score at the end of each turn",
+        |s| ints(s.score),
+    ),
     ("VP", "vp", "VP at the end of each turn", |s| ints(s.vp)),
     (
         "Cities",
@@ -823,12 +836,16 @@ fn measures(
         others.retain(|id| *id != input.me);
     }
     others.sort();
+    let by_score = on_score && has_whole_scores(input, last_turn);
     let style = |id: PlayerId| others.iter().position(|o| *o == id).map_or(0, |i| i + 1);
     MEASURES
         .iter()
         .enumerate()
         .filter_map(|(i, (label, icon, note, of))| {
-            let vp = i == 0;
+            let (score, vp) = (i == 0, i == 1);
+            if score && !by_score {
+                return None;
+            }
             // A game recorded before this series was kept has none.
             if !vp && input.empires.iter().all(|s| of(s).is_empty()) {
                 return None;
@@ -868,13 +885,13 @@ fn measures(
             }
             if let Some(target) = target {
                 spoken.push_str(&format!(" The target was {target} VP."));
-            } else if vp && on_score {
+            } else if (score || vp) && on_score {
                 spoken.push_str(" The score decided the game.");
             }
             Some(Measure {
                 label,
                 icon,
-                note: if vp && on_score {
+                note: if (score || vp) && on_score {
                     format!("The score decided the game. {note}")
                 } else {
                     (*note).into()
@@ -901,6 +918,16 @@ fn measures(
             })
         })
         .collect()
+}
+
+/// Whether every empire has a score for every recorded turn (TS `raceMetric`): a chart never draws a missing score as 0.
+fn has_whole_scores(input: &InputRef<'_>, last_turn: u32) -> bool {
+    let turns = (last_turn + 1).saturating_sub(input.first_turn) as usize;
+    turns > 0
+        && input
+            .players
+            .iter()
+            .all(|p| input.series_for(p.id).is_some_and(|s| s.score.len() == turns))
 }
 
 /// Whether the score decided a score game: not one that ended early on a VP hold or the last capital.
