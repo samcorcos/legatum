@@ -484,7 +484,7 @@ impl Planner<'_> {
         // Terms naming a city we can't place are not terms we understand.
         let known = cities
             .iter()
-            .all(|id| front.cities.iter().any(|c| c.city == *id) || self.owns(*id));
+            .all(|id| front.cities.iter().any(|c| c.city == *id) || self.holds(*id));
         // A quote is answered next turn, one turn wearier.
         let wait = p.created_turn.saturating_sub(self.view().turn);
         let front = self.offered_front(p, other)?;
@@ -517,8 +517,12 @@ impl Planner<'_> {
             })
     }
 
-    fn owns(&self, city: CityId) -> bool {
-        self.ctx.own_cities.iter().any(|c| c.id == city)
+    /// Whether `city` is our team's: its speaker may trade a teammate's town.
+    fn holds(&self, city: CityId) -> bool {
+        let v = self.view();
+        v.cities
+            .iter()
+            .any(|c| c.id == city && v.team_of(c.owner) == v.team)
     }
 
     /// The settlement to offer `enemy` this turn.

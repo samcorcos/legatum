@@ -709,17 +709,16 @@ fn two_offers_together_stop_before_the_neighbours_unite() {
     }
 }
 
-/// Whether a rival has won and who of B's living team has died after `orders` and `idle` empty turns.
-fn ruin(s: &GameState, orders: BTreeMap<PlayerId, Vec<Order>>, idle: u32) -> (bool, Vec<PlayerId>) {
+/// Whether a rival has won and who of B's living team has died after `turns` of orders.
+fn ruin(s: &GameState, turns: &[BTreeMap<PlayerId, Vec<Order>>]) -> (bool, Vec<PlayerId>) {
     let team = s.team_of(B);
     let ours = s.players.iter().filter(|p| p.team == team && p.alive);
     let ours: Vec<PlayerId> = ours.map(|p| p.id).collect();
-    let mut s = resolve_turn(s, &orders).0;
-    for _ in 0..idle {
-        s = resolve_turn(&s, &Default::default()).0;
-    }
-    let dead = ours.into_iter().filter(|p| !s.player(*p).alive).collect();
-    (s.winner.is_some_and(|w| w != team), dead)
+    let end = turns
+        .iter()
+        .fold(s.clone(), |s, orders| resolve_turn(&s, orders).0);
+    let dead = ours.into_iter().filter(|p| !end.player(*p).alive).collect();
+    (end.winner.is_some_and(|w| w != team), dead)
 }
 
 /// Signs every offer `from` sent that `which` picks.
@@ -857,7 +856,8 @@ fn no_answer_ruins_a_team_that_waiting_spares() {
                 let orders = others.entry(who).or_default();
                 orders.push(Order::WithdrawProposal { proposal });
             }
-            let waited = ruin(&s, others.clone(), 3);
+            let idle = BTreeMap::new;
+            let waited = ruin(&s, &[others.clone(), idle(), idle(), idle()]);
             for (level, all) in LEVELS.iter().zip(&answers) {
                 let mut orders = others.clone();
                 for (p, all) in all {
@@ -868,27 +868,25 @@ fn no_answer_ruins_a_team_that_waiting_spares() {
                     signed += o.iter().filter(yes).count();
                     orders.insert(*p, o);
                 }
-                let after = ruin(&s, orders, 3);
+                let after = ruin(&s, &[orders, idle(), idle(), idle()]);
                 if worse(&after, &waited) {
                     bad.push((case, "answer", *level, after, waited.clone()));
                 }
             }
         }
         // The team's own offers, whether everyone signs them or nobody does.
-        let silent = ruin(&s, Default::default(), 4);
+        let idle = BTreeMap::new;
+        let silent = ruin(&s, &[idle(), idle(), idle(), idle(), idle()]);
         for (level, all) in LEVELS.iter().zip(&answers) {
             let mut orders = all.clone();
             for o in orders.values_mut() {
                 o.retain(|o| matches!(o, Order::ProposeSettlement { .. }));
             }
-            let s = resolve_turn(&s, &orders).0;
-            if s.winner.is_some() {
-                continue;
-            }
-            let sent = sign_offers(&s, team, |p| p.created_turn == s.turn);
-            offered += sent.values().flatten().count();
-            for replies in [sent, BTreeMap::new()] {
-                let after = ruin(&s, replies, 3);
+            let sent = resolve_turn(&s, &orders).0;
+            let signed = sign_offers(&sent, team, |p| p.created_turn == sent.turn);
+            offered += signed.values().flatten().count();
+            for replies in [signed, idle()] {
+                let after = ruin(&s, &[orders.clone(), replies, idle(), idle(), idle()]);
                 if worse(&after, &silent) {
                     bad.push((case, "offer", *level, after, silent.clone()));
                 }
@@ -941,6 +939,26 @@ fn an_ai_does_not_stake_its_last_city_on_a_treaty_that_can_lapse() {
             }
             let s = resolve_turn(&s, &orders).0;
             assert!(s.player(B).alive, "{level:?}, withdrawn {withdrawn}");
+        }
+    }
+}
+
+#[test]
+fn a_team_trades_either_empires_town_for_a_capital() {
+    for theirs in [B, D] {
+        let World { mut s, b } = seats(true, &[2, 1]);
+        at_war(&mut s, B, C, 30);
+        let towns = [(31, 21), (26, 19)].map(|(x, y)| city(&mut s, D, x, y));
+        let sparta = capital(&s, D);
+        take(&mut s, sparta, C);
+        let asked = if theirs == B { b[1] } else { towns[0] };
+        let quote = signs(&s, B, C, &[asked]);
+        let s = resolve_turn(&s, &[(C, keep(&s, B, &[asked]))].into()).0;
+        assert_eq!(quote, Some(true), "{theirs:?}");
+        for level in LEVELS {
+            let s = answered(&s, &[B, D], level);
+            assert_eq!(s.cities[&asked].owner, C, "{level:?}, {theirs:?}");
+            assert_eq!(s.cities[&sparta].owner, D, "{level:?}, {theirs:?}");
         }
     }
 }
