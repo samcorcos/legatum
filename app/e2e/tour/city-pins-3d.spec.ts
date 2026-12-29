@@ -1,11 +1,17 @@
-// City pins on the 3D table, the default where there is a graphics card (a machine without one skips this): a pin's head
-// stands over the tile behind it, and a click there still means the pin.
+// City pins on the 3D table, the default where there is a graphics card: a pin's head stands over the tile behind it, and a
+// click there still means the pin. Needs a site built with LEGATUM_WEB_MAP=1, Chromium and a graphics card; skipped otherwise.
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { test, expect } from '../fixtures';
 import { wallsFixture } from '../../src/test/wallsFixture';
 import { coreFixture } from '../../src/test/coreFixture';
 import type { Hex } from '../../src/types';
 import { hexPoint, loadFixture, parkMouse, shot, SIZES, type GameWindow } from './helpers';
 
+// Known before a browser starts, so no other engine is asked for a Chromium channel.
+const engine = process.env.LEGATUM_E2E_BROWSER ?? 'chromium';
+test.skip(engine === 'firefox' || engine === 'webkit', 'the 3D run needs Chromium');
+test.skip(!existsSync(fileURLToPath(new URL('../../dist/map-gpu', import.meta.url))), 'the site was built without the 3D map');
 test.use({ channel: 'chromium', launchOptions: { args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist'] } });
 
 interface PinMap { hexAt(x: number, y: number): Hex; cityPins: { hex: Hex; rect: { x: number; y: number; w: number; h: number } }[]; camera: { zoom: number }; redraw(): void }
