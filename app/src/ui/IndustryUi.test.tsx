@@ -407,10 +407,10 @@ describe('Industry (Beta) Web UI', () => {
     expect(nowNoFactory.rows[0]?.note).toBe('Needs a working Factory');
     expect(waitReason(munichWithQueue, { kind: 'Unit', unit: 'AutonomousArmour' })).toBe('needs Machines');
 
-    // Phone web Guide uses phone setup paths rather than desktop "Advanced settings".
+    // The phone Guide teaches production directly.
     const phoneGuideHtml = renderToStaticMarkup(<GuideContent section="cities" phone />);
-    expect(phoneGuideHtml).toContain('More options → Optional rules');
-    expect(phoneGuideHtml).toContain('Game settings → Optional rules');
+    expect(phoneGuideHtml).toContain('1 Iron → 1 Steel');
+    expect(phoneGuideHtml).not.toContain('Turn on Industry');
     expect(phoneGuideHtml).not.toContain('Advanced settings');
   });
 

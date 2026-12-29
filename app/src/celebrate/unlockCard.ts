@@ -1,7 +1,7 @@
 import { missionsOn } from '../missions/model';
 import { eraName, eraNumeral, techTurns } from '../ui/eraResearch';
 import { isIndustryMode } from '../industry';
-import { BUILDING_STATS, FACTION_PIECES, RULES, buildingCardStats, buildingMinPopulation, nileWonder, GREAT_WORK_VP, GERMANY_FACTORY_NOTE, techName, greatWorkRequirement, isGreatWork, itemDescription, itemIcon, itemKey, itemName, sameItem, theName, uniquePieceGain } from '../data';
+import { BUILDING_STATS, FACTION_PIECES, RULES, buildingCardStats, buildingMinPopulation, nileWonder, GREAT_WORK_VP, GERMANY_FACTORY_NOTE, techName, greatWorkRequirement, isGreatWork, itemDescription, itemSummary, itemIcon, itemKey, itemName, sameItem, theName, uniquePieceGain } from '../data';
 import { addsText, onlyAddsRules, pieceComparison, standardText } from '../pieceCompare';
 import { TECH_QUOTE } from '../techQuotes';
 import { techCardUnlocks, techUnlockSummary } from '../ui/techCardUnlocks';
@@ -105,6 +105,19 @@ function plainSentence(item: ProductionItem, faction: Faction, sameAs?: string, 
   if (item.kind === 'Building' && GOAL_BUILDING_LINE[item.building]) return GOAL_BUILDING_LINE[item.building]!(missions);
   // A faction's unique piece is structured data (numbers and rule sentences), never prose to strip.
   const minPopulation = item.kind === 'Building' ? buildingMinPopulation(item.building, industry) : 0;
+  if (industry && item.kind === 'Building') {
+    const summary = itemSummary(item, faction, true);
+    switch (item.building) {
+      case 'FertilizerWorks':
+        return `Build a Fertilizer Works in a city with a Mill and a working Farm. ${summary}`;
+      case 'HaberBoschPlant':
+        return `Build a Haber–Bosch Plant. ${summary}`;
+      case 'MunitionsWorks':
+        return `Build a Munitions Works in a city of ${minPopulation} or more. ${summary}`;
+      case 'Forge':
+        return `Upgrade a Workshop to ${withArticle(name)} in a city of ${minPopulation} or more. ${summary}`;
+    }
+  }
   const unique = FACTION_PIECES[faction];
   if (unique && sameItem(item, unique.item)) {
     const gain = uniquePieceGain(faction, sameAs);

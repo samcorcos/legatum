@@ -287,9 +287,9 @@ it('lists the nine world wonders one per line, in era order', () => {
   expect(lines[2]).toBe('Medieval: the Grand Canal (Guilds, +2 Gold, or +2 Food for the Inca).');
 });
 
-it('says barbarian guns fire over terrain once camps know Steel', () => {
+it('says barbarian guns fire over terrain once camps know Indirect Fire', () => {
   const turns = renderToStaticMarkup(<GuideContent section="turns" />);
-  expect(turns).toContain('Once half know Steel, their Howitzers and later guns fire over hills, forests and mountains at units they can see, like yours.');
+  expect(turns).toContain('Once half know Indirect Fire, their Howitzers and later guns fire over hills, forests and mountains at units they can see, like yours.');
 });
 
 it('speaks to a touch screen in touch words: no keys, no clicks, no hover', async () => {
