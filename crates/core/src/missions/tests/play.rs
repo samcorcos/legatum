@@ -418,6 +418,64 @@ fn a_mission_only_offers_wonders_the_city_can_place() {
 }
 
 #[test]
+fn mission_wonder_forecasts_keep_progress_on_the_exact_tile() {
+    let (mut base, capital, town) = game();
+    let f = Faction::Mongols;
+    base.player_mut(P0).faction = f;
+    base.player_mut(P0).techs.extend(TechId::ALL);
+    let x = mission_with(f, |d| matches!(d, Deed::Wonder(_)));
+    open_age(&mut base, x.age());
+    for prior in x.needs() {
+        finish(&mut base, prior, capital);
+    }
+    let sites = landmarks::candidates(&base, &base.cities[&town], BuildingKind::GrandCanal);
+    assert!(sites.len() > 2);
+    for &saved in &sites[..2] {
+        let mut s = base.clone();
+        s.cities.get_mut(&town).unwrap().bank(saved, 160);
+        let v = crate::view::player_view(&s, P0);
+        let host = v
+            .missions
+            .iter()
+            .find(|m| m.player == P0 && m.chapter == x.chapter && m.route == x.route)
+            .unwrap()
+            .cities
+            .iter()
+            .find(|c| c.city == town)
+            .unwrap();
+        let mut shown = Vec::new();
+        for group in &host.wonders {
+            let o = &group.option;
+            let forecast = |item| (item, o.production_banked, o.production_stored, o.turns);
+            shown.push(forecast(o.item));
+            shown.extend(group.other_sites.iter().map(|site| {
+                forecast(ProductionItem::Wonder {
+                    building: BuildingKind::GrandCanal,
+                    tile: site.tile,
+                })
+            }));
+        }
+        begin(&mut s, x, town);
+        let active = crate::view::player_view(&s, P0);
+        let detail = active
+            .cities
+            .iter()
+            .find(|c| c.id == town)
+            .unwrap()
+            .detail
+            .as_ref()
+            .unwrap();
+        let actual: Vec<_> = detail
+            .options
+            .iter()
+            .filter(|o| sites.contains(&o.item))
+            .map(|o| (o.item, o.production_banked, o.production_stored, o.turns))
+            .collect();
+        assert_eq!(shown, actual, "{saved:?}");
+    }
+}
+
+#[test]
 fn moving_the_mission_releases_the_old_wonder_before_the_new_build() {
     let (mut s, capital, town) = game();
     let other = found(&mut s, P0, at(12, 12));

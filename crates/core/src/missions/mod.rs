@@ -1458,7 +1458,7 @@ pub(crate) fn each_vp(state: &GameState, p: PlayerId, mut add: impl FnMut(VpSour
     }
 }
 
-/// A wonder's production figures are shared by its sites. The first site is in the option.
+/// Sites with a shared forecast. A site with saved progress gets its own option.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MissionWonder {
     pub option: crate::view::ProductionOption,

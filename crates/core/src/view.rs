@@ -5203,11 +5203,17 @@ fn city_detail(
             if data::is_great_work(b)
                 && economy::wonder_building_allowed_at_era(state, c, b, Some((slot, from)), era)
             {
-                let mut sites = crate::landmarks::candidates(state, c, b).into_iter();
-                if let Some(first) = sites.next() {
+                // Progress belongs to the exact tile. Share only consecutive fresh sites
+                // so the picker keeps map order and each resumed build has its own forecast.
+                let sites = crate::landmarks::candidates(state, c, b);
+                let fresh =
+                    |item: &ProductionItem| c.producing != Some(*item) && c.banked(*item) == 0;
+                for group in sites.chunk_by(|a, b| fresh(a) && fresh(b)) {
                     host.wonders.push(crate::missions::MissionWonder {
-                        option: option(first),
-                        other_sites: sites
+                        option: option(group[0]),
+                        other_sites: group[1..]
+                            .iter()
+                            .copied()
                             .filter_map(|item| match item {
                                 ProductionItem::Wonder { tile, .. } => site(tile),
                                 _ => None,
