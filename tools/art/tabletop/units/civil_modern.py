@@ -708,21 +708,21 @@ def scout_clips(pack):
 
     def struck(row, t):
         # The map shoves and leans him back already. His knees take the weight, his left shoulder gives and his arm comes down as a guard.
-        # Most of it is over by .3, 190 ms: a second blow, or his death, starts from the standing pose again.
-        k = keys([(0, 0), (.13, 1), (.18, 1), (.31, .2), (.5, .08), (.82, 0), (1, 0)], t)[0]
-        p.body(row, k * np.array([.3, -.4, -2.6]), k * np.array([-1, 2, -5]), k * np.array([-3, 7, -20]), k * np.array([-2, -7, 12]))
+        # He comes up out of his knees first, and the arm goes back to his brow last.
+        k, a = keys([(0, 0), (.13, 1), (.22, .97), (.48, .5), (.72, .1), (.88, 0), (1, 0)], t)[0], keys([(0, 0), (.14, 1), (.4, .95), (.64, .5), (.88, 0), (1, 0)], t)[0]
+        p.body(row, k * np.array([.3, -.4, -3.6]), k * np.array([-1, 2, -5]), k * np.array([-3, 8, -26]), k * np.array([-2, -7, 14]))
         p.leg(row, 'l')
         p.leg(row, 'r')
         # He hangs on to the staff, which tips about its foot on the stone. That arm is nearly straight, and its elbow would change sides as
         # his chest turns past it: so the elbow goes with the line from shoulder to hand.
-        end, shoulder = about(tip(-4 * k, 1.5 * k), foot_, foot_), at(row[B['spine_03']], J['upperarm_r'])
+        end, shoulder = about(tip(-4.5 * k, 1.5 * k), foot_, foot_), at(row[B['spine_03']], J['upperarm_r'])
         now = at(end, J['hand_r']) - shoulder
         axis = np.cross(unit(along), unit(now))
         side = turned(axis / max(np.linalg.norm(axis), 1e-9) * np.arctan2(np.linalg.norm(axis), unit(along) @ unit(now)))
         row[20] = p.limb(row, ('upperarm', 'lowerarm', 'hand'), 'r', about(side, J['upperarm_r'], shoulder), end)
         guard = to((-.8, .35, .5), (.1, -1, .05))
-        p.free(row, 'l', wrist + (np.array([3., 8.4, 35.]) - wrist) * k, between(still, guard, k), 55 * k)
-        worn(row, keys([(0, 0), (.08, 1.5), (.23, -6), (.31, -4), (.5, 1.5), (.82, 0), (1, 0)], t)[0])
+        p.free(row, 'l', wrist + (np.array([3.4, 9.6, 31.8]) - wrist) * a, between(still, guard, a), 60 * a)
+        worn(row, keys([(0, 0), (.1, 1.5), (.35, -9), (.64, 2.5), (.9, 0), (1, 0)], t)[0])
 
     p.clip('march', 48, .9, go, True, stride=35.94)
     p.clip('strike', 64, 1.1, blow, hit=.35)
