@@ -188,9 +188,10 @@
 .m-gr-dot:empty::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--rule-2); }
 .m-gr-val { font-size: 15px; font-variant-numeric: lining-nums tabular-nums; }
 /* The segmented control's look (`.m-seg`), one icon per segment at the 44 px floor. */
-/* Seven segments of 44 px fit at 320 px: the row reaches 10 px into the page's side margins, with no inner gaps. */
-.m-gr-metrics { display: flex; margin: 2px -10px 0; border: 1px solid var(--rule-2); border-radius: 23px; }
-:root .m-report .m-gr-metrics button { flex: 1 1 0; min-width: 0; min-height: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px; background: none; color: var(--ink-2);
+/* Seven segments of 44 px fit at 320 px: the row reaches 10 px into the page's side margins, with no inner gaps. With
+   more, GameReportPage.tsx sets `--cols` to half of them, for two rows. */
+.m-gr-metrics { display: grid; grid-template-columns: repeat(var(--cols), 1fr); margin: 2px -10px 0; border: 1px solid var(--rule-2); border-radius: 23px; }
+:root .m-report .m-gr-metrics button { min-width: 0; min-height: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px; background: none; color: var(--ink-2);
   display: grid; place-items: center; cursor: pointer; }
 :root .m-report .m-gr-metrics button.on { color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); background: var(--tip-bg); }
 .m-gr-chart { margin: 0 0 6px; }

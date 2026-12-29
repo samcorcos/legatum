@@ -2,10 +2,10 @@
 // Game report, in three parts, each one screen: Summary (the final standings and your story), Over time (one measure
 // at a time, full width) and Battles (the wars and the cities that changed hands). Every number is one the core
 // recorded (`postgame.ts`, shared with the desktop report).
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { leaderPortraitUrl } from '../../brand/ornaments';
 import { feel } from '../../feel';
-import { growthMetrics, liveCharts, METRICS, seriesOf, type Metric, type PostGame } from '../../postgame';
+import { drawnLength, growthMetrics, liveCharts, METRICS, raceMetric, seriesOf, type Metric, type PostGame } from '../../postgame';
 import { endTurn } from '../../gameOutcome';
 import type { PlayerId, PlayerView } from '../../types';
 import { Glyph } from '../../ui/glyph';
@@ -92,25 +92,32 @@ function Summary({ pg, endedOn }: { pg: PostGame; endedOn: number | null }) {
 
 /** One measure at a time, full width: every empire's line, yours drawn heavier, the final values listed under it. */
 function OverTime({ pg, view }: { pg: PostGame; view: PlayerView }) {
-  const metrics: Metric[] = useMemo(() => ['vp', ...growthMetrics(view.history!)], [view]);
-  const [metric, setMetric] = useState<Metric>('vp');
+  const race = raceMetric(pg, view.history!);
+  const metrics: Metric[] = useMemo(() => [...new Set<Metric>([race, 'vp']), ...growthMetrics(view.history!)], [race, view]);
+  const [picked, setMetric] = useState<Metric | null>(null);
+  const metric = picked && metrics.includes(picked) ? picked : race;
+  const isRace = metric === 'vp' || metric === 'score';
   const [focus, setFocus] = useState<PlayerId | null>(null);
   const h = view.history!;
   const live = !view.finished;
-  // An empire you have not met has no line but its VP, and no row: one line counts them.
-  const lines = pg.empires.filter((e) => !e.unmet || metric === 'vp').map((e) => ({ e, values: seriesOf(h, metric, e.id) }));
+  // An empire you have not met has no line but the race's, and no row: one line counts them.
+  const lines = pg.empires.filter((e) => !e.unmet || isRace).map((e) => {
+    const values = seriesOf(h, metric, e.id);
+    // A fallen empire's line stops on the turn it fell.
+    return { e, values, drawn: values.slice(0, drawnLength(pg, h, e.id)) };
+  });
   const unmet = pg.empires.filter((e) => e.unmet).length;
   const W = 360, H = 200, pad = 4;
   const turns = Math.max(1, pg.lastTurn - pg.firstTurn);
   const target = metric === 'vp' ? pg.target : null;
-  const max = Math.max(1, target ?? 0, ...lines.flatMap((l) => l.values));
+  const max = Math.max(1, target ?? 0, ...lines.flatMap((l) => l.drawn));
   const x = (i: number) => pad + ((W - 2 * pad) * i) / turns;
   const y = (v: number) => H - pad - ((H - 2 * pad) * v) / max;
   const path = (values: number[]) => values.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join('');
   const final = (values: number[]) => values.at(-1) ?? 0;
   return <>
-    {/* One row of icons (seven fit at 320 px); the chosen measure is named over the chart. */}
-    <div className="m-gr-metrics" role="radiogroup" aria-label="Measure">
+    {/* Icons only, in two rows when one would make them narrower than 44 px; the chosen measure is named over the chart. */}
+    <div className="m-gr-metrics" role="radiogroup" aria-label="Measure" style={{ '--cols': metrics.length > 7 ? Math.ceil(metrics.length / 2) : metrics.length } as CSSProperties}>
       {metrics.map((m) => <button key={m} type="button" role="radio" aria-checked={metric === m} aria-label={METRICS[m].label} className={metric === m ? 'on' : undefined} onClick={() => { feel.select(); setMetric(m); }}>
         <Glyph name={METRICS[m].icon} size={20} /></button>)}
     </div>
@@ -119,10 +126,10 @@ function OverTime({ pg, view }: { pg: PostGame; view: PlayerView }) {
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${METRICS[metric].label} of every empire over the game`}>
         <line x1={pad} x2={W - pad} y1={H - pad} y2={H - pad} className="axis" />
         {target ? <line x1={pad} x2={W - pad} y1={y(target)} y2={y(target)} className="target" /> : null}
-        {lines.filter((l) => !l.e.mine).map((l) => <path key={l.e.id} d={path(l.values)} stroke={l.e.ink} className={focus !== null && focus !== l.e.id ? 'dim' : undefined} />)}
-        {lines.filter((l) => l.e.mine).sort((a, b) => Number(a.e.id === view.me) - Number(b.e.id === view.me)).map((l) => <path key={l.e.id} d={path(l.values)} stroke={l.e.ink} className={`mine${focus !== null && focus !== l.e.id ? ' dim' : ''}`} />)}
+        {lines.filter((l) => !l.e.mine).map((l) => <path key={l.e.id} d={path(l.drawn)} stroke={l.e.ink} className={focus !== null && focus !== l.e.id ? 'dim' : undefined} />)}
+        {lines.filter((l) => l.e.mine).sort((a, b) => Number(a.e.id === view.me) - Number(b.e.id === view.me)).map((l) => <path key={l.e.id} d={path(l.drawn)} stroke={l.e.ink} className={`mine${focus !== null && focus !== l.e.id ? ' dim' : ''}`} />)}
       </svg>
-      <figcaption><span>Turn {pg.firstTurn}</span><span>{target ? `VP each turn · target ${target}` : `${metric === 'vp' && pg.decidedOnScore && !live ? 'The score decided the game. ' : ''}${METRICS[metric].note}`}</span><span>Turn {pg.lastTurn}</span></figcaption>
+      <figcaption><span>Turn {pg.firstTurn}</span><span>{target ? `VP each turn · target ${target}` : `${isRace && pg.decidedOnScore && !live ? 'The score decided the game. ' : ''}${METRICS[metric].note}`}</span><span>Turn {pg.lastTurn}</span></figcaption>
     </figure>
     <ol className="m-gr-rows compact" aria-label={live ? 'Now' : 'At the end'}>
       {lines.filter((l) => !l.e.unmet).sort((a, b) => final(b.values) - final(a.values)).map((l) => <li key={l.e.id} className={l.e.mine ? 'mine' : undefined}>
