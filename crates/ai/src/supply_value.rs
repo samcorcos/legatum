@@ -313,10 +313,11 @@ fn demand_with(view: &PlayerView, resource: Resource, prospects: bool) -> Option
             .filter_map(|c| c.detail.as_ref())
             .filter(|d| !d.buildings.contains(&BuildingKind::MunitionsWorks))
             .count();
-        let (works, committed) = view.industry.as_ref().map_or((0, 0), |ind| {
+        let (works, committed, idle) = view.industry.as_ref().map_or((0, 0, 0), |ind| {
             (
                 ind.munitions_cities.len(),
                 ind.munitions_used + ind.munitions_reserved,
+                ind.munitions_idle,
             )
         });
         let capacity = (works + prospective) as i32 * legatum_core::industry::MUNITIONS_PER_WORKS;
@@ -333,8 +334,13 @@ fn demand_with(view: &PlayerView, resource: Resource, prospects: bool) -> Option
             .find(|s| s.resource == partner && s.revealed)
             .map_or(0, |s| s.spare)
             .max(1);
+        // Raw spare already charges both inputs to every soldier, even if the Works is idle.
+        // Price the missing input for those soldiers separately. Idle raw users (e.g. a
+        // Fertilizer Works) have already been counted above.
+        let missing = (-supply.spare - supply.idle.len() as i32).clamp(0, idle);
+        let restore = missing.min((capacity - (committed - idle)).max(0));
         let slots = (capacity - committed).clamp(0, matching);
-        aircraft.extend(std::iter::repeat_n(12, slots as usize));
+        aircraft.extend(std::iter::repeat_n(12, (restore + slots) as usize));
     }
     if prospects
         && resource == Resource::Oil
@@ -1335,6 +1341,37 @@ mod tests {
         assert_eq!(needs(6, 0), (0, 6));
         assert_eq!(needs(0, 6), (6, 0));
         assert_eq!(needs(6, 3), (0, 3));
+    }
+
+    #[test]
+    fn industry_full_works_seeks_only_inputs_missing_from_its_army() {
+        let mut v = ready_view(1);
+        v.rule_experiments.industry = true;
+        v.cities[0]
+            .detail
+            .as_mut()
+            .unwrap()
+            .buildings
+            .push(BuildingKind::MunitionsWorks);
+        // Two Musketmen still count against both raw supplies when idle. They only
+        // appear in the manufactured idle count, never in the raw idle lists.
+        for (coal, niter) in [(0, 2), (2, 0), (0, 0), (1, 2), (2, 2), (6, 0)] {
+            v.industry = Some(legatum_core::industry::IndustryView {
+                munitions_cities: vec![legatum_core::CityId(1)],
+                munitions_used: 2,
+                munitions_idle: 2 - coal.min(niter),
+                ..Default::default()
+            });
+            v.supply = vec![
+                supply(Resource::Coal, coal, 2),
+                supply(Resource::Niter, niter, 2),
+            ]
+            .into();
+            for (resource, amount) in [(Resource::Coal, coal), (Resource::Niter, niter)] {
+                assert_eq!(unmet(&v, resource), (2 - amount).max(0));
+                assert_eq!(own_gain(&v, resource, 1) > 0, amount < 2);
+            }
+        }
     }
 
     #[test]
