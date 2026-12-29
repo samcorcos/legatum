@@ -72,6 +72,21 @@ it('warns of an empire’s last city, and under Limited wars only when a Celtic 
   expect(lastCityWarning(view, target)).toBeNull();
 });
 
+it('says what taking Constantinople gives and costs, Limited wars or not', () => {
+  const foe = view.players.find((p) => p.team !== view.team)!;
+  const target = { ...city, id: 900, name: 'Constantinople', owner: foe.id, founder: foe.id, original_capital: true, occupied_from: undefined } as CityView;
+  view.cities.push(target);
+  foe.cities = 4;
+  expect(lastCityWarning(view, target)).toBeNull();
+  view.byzantine_capitals = [{ player: foe.id, capital: 900, towns: 3 }];
+  expect(lastCityWarning(view, target)).toMatch(/^Taking Constantinople eliminates .+\. You keep it, but 3 other cities become barbarian camps and raid you\.$/);
+  view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0 };
+  view.cities.push({ ...target, id: 901, owner: view.me, occupied_from: foe.id });
+  expect(lastCityWarning(view, target)).toContain('You keep it and the city you occupy, but 3 other cities');
+  view.players.find((p) => p.id === view.me)!.faction = 'Celts';
+  expect(lastCityWarning(view, target)).toMatch(/3 other cities become barbarian camps\.$/);
+});
+
 describe('bankruptcy warnings', () => {
   it('names the unit with its faction name and nearest owned city without leaking entity ids', () => {
     view.economy.gold_per_turn.total = -7;

@@ -318,3 +318,34 @@ fn a_captured_citys_peace_names_only_an_empire_you_have_met() {
         "{line}"
     );
 }
+
+/// TS `lastCityWarning` and `capitalFallLine`, in the same words.
+#[test]
+fn taking_constantinople_says_what_is_kept_and_what_turns_barbarian() {
+    let mut s = game_with(
+        &[0, 1],
+        &[Faction::Switzerland, Faction::Byzantium],
+        RelationState::War,
+    );
+    let to = hex(7, 5);
+    let capital = city(&mut s, 1, to);
+    city(&mut s, 1, hex(12, 9));
+    city(&mut s, 1, hex(16, 5));
+    let c = s.cities.get_mut(&capital).unwrap();
+    (c.hp, c.is_capital, c.original_capital) = (1, true, true);
+    let soldier = unit(&mut s, 0, UnitKind::Spearman, to.neighbor(3));
+    let warn = |s: &GameState| {
+        let (c, ..) = card(s, soldier, to, AttackMode::Melee, &[]);
+        c.warn.expect("the fall")
+    };
+    let raided = "You keep it, but 2 other cities become barbarian camps and raid you.";
+    assert!(warn(&s).ends_with(raided), "{}", warn(&s));
+    s.setup.rule_experiments.limited_wars = true;
+    assert!(warn(&s).ends_with(raided), "{}", warn(&s));
+    s.players[0].faction = Faction::Celts;
+    assert!(
+        warn(&s).ends_with("You keep it, but 2 other cities become barbarian camps."),
+        "{}",
+        warn(&s)
+    );
+}

@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 198 (2026-12-29).** The fall of Constantinople (#4123, `factions.md`): the conqueror keeps the capital and the Byzantine cities it already holds, and every other Byzantine city becomes a barbarian camp that raids it, instead of all of them passing to the conqueror. `CapitalFell::cities` now lists the towns that turned barbarian. `CapitalFallView` gains `towns`. The save shape is unchanged. Earlier saves and tapes require their matching engine.
+
 **Rules 196 (2026-12-29).** A unit or building handed over by a mission is counted for supply on the turn it arrives (#4056, see `missions.md`). Before, it went uncounted for a turn unless some empire had a resource deal. In a game decided on score, `EmpireHistory` gains `score`, one sample per turn, omitted when empty and never filled in later (#2235, see `victory-and-scoring.md`). Standard saves keep their shape. Earlier saves and tapes require their matching engine.
 
 **Rules 195 (2026-12-29).** Limited wars (Beta, #4041), off by default: see `diplomacy.md` "Limited wars". New `Order::ProposeSettlement`, `PeaceProposal::settlement`, `DiplomacyState::limited`, `Event::WarSettled` and `Event::WarWearied`. A game without the beta plays as in 194.

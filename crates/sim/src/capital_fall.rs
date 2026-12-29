@@ -145,3 +145,47 @@ impl Observer {
         self.falls.iter().map(|(f, _)| f.clone()).collect()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_fall_records_what_the_captor_holds_then_and_twenty_turns_later() {
+        let mut state = legatum_core::new_game(&legatum_core::GameSetup::all_ai(2));
+        let (byz, captor) = (PlayerId(0), PlayerId(1));
+        let base = state.cities.values().next().unwrap().clone();
+        let mut add = |id: u32, owner, q| {
+            let mut c = base.clone();
+            (c.id, c.owner, c.founder, c.pos) = (CityId(id), owner, byz, Hex::new(q, 5));
+            state.cities.insert(c.id, c);
+        };
+        add(901, byz, 5);
+        add(902, byz, 15);
+        add(903, captor, 25);
+        let mut o = Observer::default();
+        o.observe_initial(&state);
+        let before = count(&state, captor, state.cities.values().map(|c| c.owner));
+        state.cities.get_mut(&CityId(901)).unwrap().owner = captor;
+        let town = state.cities.remove(&CityId(902)).unwrap();
+        let fell = Event::CapitalFell {
+            player: byz,
+            captor,
+            capital: CityId(901),
+            cities: vec![CityId(902)],
+        };
+        o.observe(50, &state, &[fell]);
+        state.cities.insert(CityId(904), {
+            let mut c = town;
+            (c.id, c.owner, c.founder) = (CityId(904), captor, captor);
+            c
+        });
+        o.observe(50 + LATER, &state, &[]);
+        let r = &o.finish()[0];
+        assert_eq!((r.towns, r.taken_first), (1, 1));
+        assert_eq!(r.before, before);
+        assert_eq!(r.after.captor, before.captor + 1);
+        assert_eq!(r.later.unwrap().captor, before.captor + 2);
+        assert_eq!(r.sites.unwrap().captor_team, 1);
+    }
+}
