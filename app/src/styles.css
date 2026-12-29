@@ -3373,9 +3373,9 @@ dialog.settings-modal {
   /* The walled whole fight was still about 19 px over at 1000x600: it drops two lines that repeat numbers shown beside them, the "−N Walls"
      under "Walls 100 → 68" and the attacker's city-fire/attack split (the city-fire and shared-counterattack lines say it). */
   .forecast:has(.forecast-assault):has(.fside-walls-bar) :is([data-testid='forecast-defender-walls'] + .fside-delta, .fside-split) { display: none; }
-  /* Give the 300px card the same text width as the 320px card. One extra line under Alpine Redoubt
-     otherwise pushes the last strength modifier out of the card at 1000x600 (#2539). */
-  .forecast[data-narrow]:has(.forecast-assault-shares):has(.fside-walls-bar) {
+  /* Use narrow side margins even at normal desktop width. With seven attacks and long names,
+     extra lines would push the last strength modifier out of the card at 1000x600 (#2539, #3903). */
+  .forecast:not(.map-touch-card *):has(.forecast-assault-shares):has(.fside-walls-bar) {
     :is(.forecast-assault, .forecast-risk, .forecast-shield) { margin-inline: 6px; }
     :is(.forecast-head, .forecast-vp, .forecast-sides, .forecast-bd, .forecast-foot) { padding-inline: 6px; }
   }
