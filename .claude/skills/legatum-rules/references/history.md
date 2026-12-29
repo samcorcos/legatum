@@ -5,9 +5,11 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 198 (2026-12-29).** A city freed from the empire that took it returns at once to its owner when the captor is an ally or teammate (#4135, see `combat.md`). The freeing unit may stay as a guard until it leaves. Adds the optional `CityLiberated::by` and `Chronicle::Liberated::freed_by`. No new required save fields.
+**Rules 199 (2026-12-29).** A city freed from the empire that took it returns at once to its owner when the captor is an ally or teammate (#4135, see `combat.md`). The freeing unit may stay as a guard until it leaves. Adds the optional `CityLiberated::by` and `Chronicle::Liberated::freed_by`. No new required save fields.
 
-**Rules 197 (2026-12-29).** An occupied city returns when its garrison dies and nobody replaces it by the end of movement (#4111, see `combat.md`). Adds `Event::CityLiberated` and `Chronicle::Liberated`. No new required save fields. Normal play rejects earlier versions.
+**Rules 198 (2026-12-29).** An occupied city returns when its garrison dies and nobody replaces it by the end of movement (#4111, see `combat.md`). Adds `Event::CityLiberated` and `Chronicle::Liberated`. No new required save fields. Normal play rejects earlier versions.
+
+**Rules 197 (2026-12-29).** A building can be neither started nor bought over an idle tier below it (#3967, see `economy-and-purchases.md`). Before, buying skipped the check, and so did a building with no need of its own: every Factory in Industry, and any tier Fusion Power had freed. A coalition pact's declaration now replaces a member's own offer, or refusal of an offer, to the target (#4088, see `diplomacy.md`). Before, a junk offer from the target could keep a member out of the War. Save shape unchanged. Earlier saves and tapes require their matching engine.
 
 **Rules 196 (2026-12-29).** A unit or building handed over by a mission is counted for supply on the turn it arrives (#4056, see `missions.md`). Before, it went uncounted for a turn unless some empire had a resource deal. In a game decided on score, `EmpireHistory` gains `score`, one sample per turn, omitted when empty and never filled in later (#2235, see `victory-and-scoring.md`). Standard saves keep their shape. Earlier saves and tapes require their matching engine.
 

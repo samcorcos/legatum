@@ -701,8 +701,9 @@ mod tests {
         // Rules 194: Military Microchips, Chip Fab and Nuclear Fission (#3954).
         // Rules 195: Limited wars (Beta, #4041): new diplomacy fields, omitted when empty.
         // Rules 196: Mission prizes count for supply the turn they arrive; score history in Blitz (#4056, #2235).
-        // Rules 197: A slain occupation garrison can return a city. No new required fields.
-        // Rules 198: A city freed for a friend goes back to them. New event fields, omitted when empty.
+        // Rules 197: No building over an idle tier; pact declarations replace junk diplomacy (#3967, #4088).
+        // Rules 198: A slain occupation garrison can return a city. No new required fields.
+        // Rules 199: A city freed for a friend goes back to them. New event fields, omitted when empty.
         assert_eq!(legatum_core::RULES_VERSION, 198);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
