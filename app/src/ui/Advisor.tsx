@@ -16,7 +16,7 @@ import { useForecastAim } from '../map/forecastAim';
 import { useMapTouch } from '../map/mapTouch';
 import { tileOnScreen } from '../map/screenPos';
 import { perkName } from '../promotion';
-import { currentCampaign, useGame } from '../store';
+import { currentCampaign, hasHeldReportRequest, useGame } from '../store';
 import { isPaused } from '../pause';
 import type { GameClient } from '../client';
 import type { Hex, PlayerView, VeteranPerk } from '../types';
@@ -770,7 +770,7 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
   const gamePaused = useGame((s) => isPaused(s.net));
   // The phone shell's empire page keeps the card up: a diplomacy tip's second step rings its Make a deal or Give Gold.
   // While pinning, a map click pins a tile, so a lesson that asks for one would mislead.
-  const paused = useGame((s) => s.pinMode || !!s.busy || !!s.endTurnConfirmation || s.reportOpen || (s.diplomacyOpen && !shell) || !!s.ready[s.seat] ||
+  const paused = useGame((s) => s.pinMode || !!s.busy || !!s.endTurnConfirmation || (s.reportOpen && !(s.techOpen && hasHeldReportRequest(s))) || (s.diplomacyOpen && !shell) || !!s.ready[s.seat] ||
     (s.client?.kind === 'remote' && s.net?.conn !== 'open'));
   const [blockingOverlay, setBlockingOverlay] = useState(false);
   useEffect(() => {

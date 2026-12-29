@@ -7,7 +7,7 @@ import { endPlanning } from './turnActions';
 import { auditLayout } from './layoutAudit';
 import { coreFixture } from '../src/test/coreFixture';
 import { researchFixture } from '../src/test/researchFixture';
-import { spawnUnit, refreshVision } from '../src/test/fixtureEngine';
+import { meetAll, spawnUnit, refreshVision } from '../src/test/fixtureEngine';
 import { fromOffset } from '../src/hex';
 import { TECHS, TECH_ERA } from '../src/data';
 import type { useGame } from '../src/store';
@@ -213,6 +213,27 @@ for (const size of SIZES) test.describe(`tech unlock ${size.width}x${size.height
     await page.keyboard.press('Escape');
     await expect(page.locator('dialog.tech-modal')).toHaveCount(0);
     await expect(card(page)).toBeVisible();
+  });
+
+  test('Turn report requested behind an unlock waits through Choose research', async ({ page }) => {
+    // No earlier first-contact card: on tall screens the report would already be showing.
+    const state = researchFixture('India');
+    meetAll(state);
+    state.players[0].research = 'Currency';
+    state.players[0].science = 5000;
+    await openGame(page, coreFixture(state), { turn: 2 });
+    await endPlanning(page);
+    await expect(card(page)).toBeVisible();
+    const toggle = page.locator('.last-turn:visible').first();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await toggle.click();
+    await expect(page.locator('.report')).toHaveCount(0);
+    await card(page).getByRole('button', { name: /^Choose research/ }).click();
+    await page.locator('dialog.tech-modal .tree-node.available').first().click();
+    await expect(page.getByTestId('tree-order-badge').first()).toHaveText('1');
+    await page.getByRole('button', { name: 'Close research' }).click();
+    await expect(page.locator('.report')).toBeVisible();
+    await page.screenshot({ path: `test-results/report-after-research-${size.width}x${size.height}.png`, animations: 'disabled' });
   });
 
   test('Choose research closes the card and opens the tech panel', async ({ page }) => {
