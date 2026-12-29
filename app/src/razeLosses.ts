@@ -9,7 +9,7 @@ import { tileIndex } from './hex';
 import { effectiveProduction } from './orders';
 import { counted } from './plural';
 import { GOAL_CITY_FACTION, GOAL_CITY_TITLE, goalCitiesAt } from './goalCities';
-import { cityAfterTombOrder } from './tombForecast';
+import { cityAfterOrders } from './tombForecast';
 import type { BuildingKind, CityView, Faction, Order, PlayerView, ProductionOption } from './types';
 
 export interface RazeLosses {
@@ -58,7 +58,7 @@ export function projectedPopulationForRaze(
     const consumesPop = opt ? !!opt.consumes_population : (o.item.kind === 'Unit' && o.item.unit === 'Settler');
     if (consumesPop && pop >= 2) pop -= 1;
   }
-  const effectiveCity = view && 'owner' in city ? cityAfterTombOrder(view, city as CityView, orders) : city;
+  const effectiveCity = view && 'owner' in city ? cityAfterOrders(view, city as CityView, orders) : city;
   const production = (o: ProductionOption) => tombStopped ? 0 : o.yields.total.production;
   const nextTurn = (o: ProductionOption) => tombStopped ? o.production_stored >= o.cost : o.turns === 1;
   const d = effectiveCity.detail;
@@ -83,7 +83,7 @@ export function projectedPopulationForRaze(
           };
           for (const other of ownCities) {
             if (other.id >= effectiveCity.id) break;
-            const otherEff = cityAfterTombOrder(view, other, orders);
+            const otherEff = cityAfterOrders(view, other, orders);
             if (!otherEff.detail || otherEff.detail.resistance > 0 || otherEff.occupation_lock != null || otherEff.population < 2) continue;
             const otherProd = effectiveProduction([...orders], otherEff.id, otherEff.detail.producing);
             if (otherProd?.kind !== 'Unit' || otherProd.unit !== 'Settler') continue;

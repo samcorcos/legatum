@@ -1,6 +1,6 @@
 # Wonders
 
-**Starting a mission wonder (#3981).** On the turn you begin or move a mission, you can choose its wonder and place it in the assigned city. The mission order goes before the production order. The usual technology, building and tile requirements still apply. Stopping or moving the mission removes its wonder from the old city's queue.
+For when to choose a wonder and what happens on moving or stopping its mission, see [Mission trees](missions.md).
 
 Part of the Legatum rules reference (index: `index.md`). Answers: How do world wonders, wonder tiles, held wonder VP and natural wonders work?
 Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the original section headings are kept inside.

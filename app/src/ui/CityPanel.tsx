@@ -1,4 +1,4 @@
-import { cityAfterMission, cityMissionLines, handPickNote, missionTag, missionThen, MISSION_ICON, projectHolds, savingWarning, wonderAskedIn } from '../missions/model';
+import { cityMissionLines, handPickNote, missionTag, missionThen, MISSION_ICON, projectHolds, savingWarning, wonderAskedIn } from '../missions/model';
 import { openMissions } from '../missions/state';
 import { AskCity } from './ask/AskCity';
 import { bearing, empireIfMet, empireOfPlayer, hideUnmetLandmarks, UNKNOWN_EMPIRE, unmetPlayer, withDeclaredWars } from '../empires';
@@ -45,7 +45,7 @@ import { captureBounty } from '../foreignCity';
 import { foodTakenBy, GOAL_CITY_ICON, goalCitiesAt, goalCityLine, tombCityNote, tombOnAfterOrders } from '../goalCities';
 import { plannedGrowth } from '../citiesOverview';
 import { blockerChip, shortReason } from '../whereToBuild';
-import { cityAfterTombOrder, yieldsAfterTombOrder } from '../tombForecast';
+import { cityAfterOrders, yieldsAfterTombOrder } from '../tombForecast';
 import { ClassLabel, classSentence, classWord } from './ClassLabel';
 import './CityPanel.css';
 import { industryForecast, isPermanentlyUnavailable, missingForQueue, heldProgress, nestBuildingUpgrades, progressText, siteOption, unavailableText, unitLines, withUnavailable, type BuildingLineNode } from './productionChoices';
@@ -97,7 +97,7 @@ const NO_ORDERS: Order[] = [];
 
 export function CityPanel({ city: standing, view }: { city: CityView; view: PlayerView }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS;
-  const city = useMemo(() => cityAfterTombOrder(view, cityAfterMission(view, standing, orders), orders), [view, standing, orders]);
+  const city = useMemo(() => cityAfterOrders(view, standing, orders), [view, standing, orders]);
   const [razeConfirmCity, setRazeConfirmCity] = useState<number | null>(null);
   const razeConfirm = razeConfirmCity === city.id;
   const razeButton = useFocusBack();

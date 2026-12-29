@@ -363,3 +363,103 @@ fn starting_a_mission_offers_the_same_wonder_sites_as_an_active_mission() {
         assert_eq!(offered, actual, "{f:?}");
     }
 }
+
+#[test]
+fn a_mission_only_offers_wonders_the_city_can_place() {
+    let (mut s, capital, town) = game();
+    let f = Faction::Egypt;
+    let x = mission_with(f, |d| matches!(d, Deed::Wonder(_)));
+    s.player_mut(P0).faction = f;
+    open_age(&mut s, x.age());
+    for prior in x.needs() {
+        finish(&mut s, prior, capital);
+    }
+    s.map.get_mut(at(13, 4)).unwrap().terrain = Terrain::Hills;
+    let offered = |s: &GameState| {
+        crate::view::player_view(s, P0)
+            .missions
+            .iter()
+            .find(|m| m.player == P0 && m.chapter == x.chapter && m.route == x.route)
+            .unwrap()
+            .cities
+            .iter()
+            .find(|c| c.city == town)
+            .unwrap()
+            .wonders
+            .len()
+    };
+    for id in [capital, town] {
+        s.cities
+            .get_mut(&id)
+            .unwrap()
+            .buildings
+            .insert(BuildingKind::Bank);
+    }
+    assert_eq!(offered(&s), 0, "missing Steam Power");
+    s.player_mut(P0).techs.extend(TechId::ALL);
+    assert_eq!(offered(&s), 1);
+    let mut blocked = s.clone();
+    blocked
+        .cities
+        .get_mut(&town)
+        .unwrap()
+        .buildings
+        .remove(&BuildingKind::Bank);
+    assert_eq!(offered(&blocked), 0, "missing Bank");
+    let mut completed = s.clone();
+    completed.player_mut(P0).great_work_completed = Some(BuildingKind::SuezCanal);
+    assert_eq!(offered(&completed), 0, "already completed");
+    for tile in &mut s.map.tiles {
+        if tile.city == Some(town) {
+            tile.city = None;
+        }
+    }
+    assert_eq!(offered(&s), 0, "no site");
+}
+
+#[test]
+fn moving_the_mission_releases_the_old_wonder_before_the_new_build() {
+    let (mut s, capital, town) = game();
+    let other = found(&mut s, P0, at(12, 12));
+    let f = Faction::Mongols;
+    s.player_mut(P0).faction = f;
+    s.player_mut(P0).techs.extend(TechId::ALL);
+    let x = mission_with(f, |d| matches!(d, Deed::Wonder(_)));
+    open_age(&mut s, x.age());
+    for prior in x.needs() {
+        finish(&mut s, prior, capital);
+    }
+    begin(&mut s, x, town);
+    let old = landmarks::candidates(&s, &s.cities[&town], BuildingKind::GrandCanal)[0];
+    s.cities.get_mut(&town).unwrap().producing = Some(old);
+    let v = crate::view::player_view(&s, P0);
+    let host = v
+        .missions
+        .iter()
+        .find(|m| m.player == P0 && m.chapter == x.chapter && m.route == x.route)
+        .unwrap()
+        .cities
+        .iter()
+        .find(|c| c.city == other)
+        .unwrap();
+    let item = host.wonders[0].option.item;
+    let orders = vec![
+        Order::PursueMission {
+            chapter: x.chapter,
+            route: x.route,
+            city: Some(other),
+        },
+        Order::SetProductionQueue {
+            city: town,
+            queue: vec![],
+        },
+        Order::SetProductionQueue {
+            city: other,
+            queue: vec![item],
+        },
+    ];
+    assert!(validate_orders(&s, P0, &orders).is_empty());
+    let (next, _) = resolve_turn(&s, &BTreeMap::from([(P0, orders)]));
+    assert_ne!(next.cities[&town].producing, Some(old));
+    assert_eq!(next.cities[&other].producing, Some(item));
+}

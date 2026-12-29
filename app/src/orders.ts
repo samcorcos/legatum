@@ -162,7 +162,12 @@ export function setProductionQueue(
     return rest;
   }
   const buy = rest.findIndex((o) => isPurchase(o, city));
-  const index = buy < 0 ? rest.length : buy;
+  // A move releases the old city's wonder before the destination starts it. Editing
+  // that release must not move it behind the destination's queue.
+  const replaced = orders.findLastIndex((o) => isProductionOrder(o, city) && !kept.has(o));
+  // Everything after the last replacement survives in rest.
+  const position = replaced < 0 ? rest.length : rest.length - (orders.length - replaced - 1);
+  const index = buy < 0 ? position : Math.min(position, buy);
   return [...rest.slice(0, index), { type: 'SetProductionQueue', city, queue }, ...rest.slice(index)];
 }
 
