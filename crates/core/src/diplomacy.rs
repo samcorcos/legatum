@@ -4895,9 +4895,9 @@ pub(crate) fn pay(
         effective_turn,
     });
 }
-/// Limited wars: a settlement can end an empire after the boundary has run, so end what it still
-/// had with others now, before anyone plans or pays for it.
-pub(crate) fn bury_teams(state: &mut GameState, turn: u32, events: &mut Vec<Event>) {
+/// Limited wars: settlements move cities and can end an empire after the boundary has run, so end
+/// the treaties and offers that no longer stand now, before anyone plans or pays for them.
+pub(crate) fn tidy_after_settlements(state: &mut GameState, turn: u32, events: &mut Vec<Event>) {
     let Some(mut d) = state.diplomacy.take() else {
         return;
     };
@@ -4906,14 +4906,19 @@ pub(crate) fn bury_teams(state: &mut GameState, turn: u32, events: &mut Vec<Even
     cancel_lapsed_gpt_deals_in(&mut d, state);
     cancel_lapsed_resource_deals_in(&mut d, state);
     for p in std::mem::take(&mut d.proposals) {
-        if state.team_alive(p.from) && state.team_alive(p.to) {
-            d.proposals.push(p);
+        let reason = if state.team_alive(p.from) && state.team_alive(p.to) {
+            // Nor can anyone sign an offer whose proposer fell or whose cities just went home.
+            crate::limited_wars::stale(state, &p, &BTreeSet::new())
         } else {
-            events.push(Event::ProposalInvalidated {
+            Some("A team was eliminated".into())
+        };
+        match reason {
+            None => d.proposals.push(p),
+            Some(reason) => events.push(Event::ProposalInvalidated {
                 proposal: proposal_for_event(&d, p),
                 effective_turn: turn,
-                reason: "A team was eliminated".into(),
-            });
+                reason,
+            }),
         }
     }
     for call in std::mem::take(&mut d.calls) {

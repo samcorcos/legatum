@@ -2040,8 +2040,8 @@ pub(crate) struct Planner<'a> {
     pub gold_left: i32,
     /// Outgoing Gold per turn committed this turn by accepted incoming demands or outgoing offers.
     pub gpt_committed: i32,
-    /// Limited wars: the cities our treaties signed or offered this turn move, by enemy.
-    pub(crate) settled: BTreeMap<legatum_core::TeamId, crate::settlement::Titles>,
+    /// Limited wars: our treaties signed or offered this turn, by enemy.
+    pub(crate) settled: BTreeMap<legatum_core::TeamId, crate::settlement::Settled>,
     /// Per-turn grain commitments from proposals answered in this pass.
     pub(crate) food_sold: i32,
     pub(crate) food_bought: i32,

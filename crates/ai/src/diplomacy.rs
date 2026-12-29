@@ -840,13 +840,11 @@ impl Planner<'_> {
             let agreed = self
                 .settlement_answer(p, other)
                 .unwrap_or_else(|| score.is_some_and(|s| s >= 0));
-            if agreed && let Some(s) = &p.settlement {
-                self.note_settled(other, &s.cities);
+            let signs = agreed && self.diplomatic_action_legal(&accept);
+            if signs && p.kind == TreatyKind::Peace {
+                self.note_signed(p, other);
             }
-            // One AI answers for a team, so two never sign treaties that together ruin it.
-            let mut team = v.players.iter().filter(|q| q.team == v.team);
-            let speaks = team.find(|q| q.alive && !q.is_human).map(|q| q.id);
-            if (p.settlement.is_some() && speaks.is_some_and(|q| q != v.me))
+            if (p.settlement.is_some() && !self.settles_for_team())
                 || (!agreed && self.settlement_left_open(p, other))
             {
                 handled.insert(other);
@@ -854,7 +852,7 @@ impl Planner<'_> {
             }
             let order = Order::RespondToProposal {
                 proposal: p.id,
-                accept: self.diplomatic_action_legal(&accept) && agreed,
+                accept: signs,
                 explanation: explanation
                     .map(|details| self.explain_response(p, other, base, score, &accept, details)),
             };
@@ -962,7 +960,7 @@ impl Planner<'_> {
                 }
                 if let Some(order) = self.settlement_offer(enemy) {
                     if let Order::ProposeSettlement { cities, .. } = &order {
-                        self.note_settled(enemy, cities);
+                        self.note_offered(enemy, cities);
                     }
                     decisions.push(order);
                     handled.insert(enemy);

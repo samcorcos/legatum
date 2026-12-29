@@ -9,6 +9,7 @@ use legatum_core::limited_wars::{self, Conquest, WarToll};
 use legatum_core::rules::battle::capture_city;
 use legatum_core::state::{GameSetup, GameState, Map};
 use legatum_core::*;
+use std::collections::BTreeMap;
 
 const A: PlayerId = PlayerId(0);
 const B: PlayerId = PlayerId(1);
@@ -593,4 +594,316 @@ fn two_settlements_signed_together_never_end_an_empire() {
         assert_eq!(s.cities[&b[3]].owner, B, "{level:?}");
         assert!(s.player(B).alive, "{level:?}");
     }
+}
+
+fn capital(s: &GameState, by: PlayerId) -> CityId {
+    let mut cities = s.cities.values();
+    let capital = cities.find(|c| c.founder == by && c.original_capital);
+    capital.unwrap().id
+}
+
+/// The game after every AI in `who` has answered.
+fn answered(s: &GameState, who: &[PlayerId], level: AiDifficulty) -> GameState {
+    let plan = |p: &PlayerId| (*p, brain(s, *p, level).orders(&player_view(s, *p)));
+    resolve_turn(s, &who.iter().map(plan).collect()).0
+}
+
+#[test]
+fn a_win_only_a_later_deadline_prevents_is_refused() {
+    let World { mut s, b } = world(true);
+    city(&mut s, C, 31, 16);
+    at_war(&mut s, A, C, 30);
+    at_war(&mut s, B, C, 14);
+    let (rome, athens) = (capital(&s, A), capital(&s, C));
+    take(&mut s, rome, C);
+    s = resolve_turn(&s, &[(C, keep(&s, A, &[rome]))].into()).0;
+    s = resolve_turn(&s, &[(A, sign(&s))].into()).0;
+    take(&mut s, b[0], A);
+    take(&mut s, athens, B);
+    let quote = signs(&s, B, A, &b[..1]);
+    s = resolve_turn(&s, &[(A, keep(&s, B, &b[..1]))].into()).0;
+    assert_eq!(quote, Some(false));
+    for level in LEVELS {
+        let s = answered(&s, &[B], level);
+        assert_eq!(s.winner, None, "{level:?}");
+        assert_eq!(s.cities[&b[0]].occupied_from, Some(B), "{level:?}");
+    }
+}
+
+/// B holds C's town while A holds all of B.
+fn overrun_with_a_prize(since: u32) -> (World, CityId) {
+    let World { mut s, b } = seats(true, &[2, 1]);
+    s.diplomacy.as_mut().unwrap().limited.tolls[0].units_lost = [0; 2];
+    at_war(&mut s, B, C, since);
+    let prize = city(&mut s, C, 30, 7);
+    take(&mut s, prize, B);
+    for c in &b {
+        take(&mut s, *c, A);
+    }
+    (World { s, b }, prize)
+}
+
+#[test]
+fn an_ai_does_not_count_on_a_city_it_has_yet_to_get() {
+    for level in LEVELS {
+        // The town comes with the deadline the turn after, then only if C signs B's own offer.
+        for (since, asks) in [(1, false), (30, true)] {
+            let (World { s, b }, prize) = overrun_with_a_prize(since);
+            let mut orders = vec![(A, keep(&s, B, &b))];
+            if asks {
+                orders.push((B, keep(&s, C, &[prize])));
+            }
+            let s = resolve_turn(&s, &orders.into_iter().collect()).0;
+            let s = answered(&s, &[B, D], level);
+            assert!(s.player(B).alive, "{level:?}, since {since}");
+        }
+        // Signed on the day the town is due, B lives on there.
+        let (World { s, b }, prize) = overrun_with_a_prize(1);
+        let s = resolve_turn(&s, &Default::default()).0;
+        let s = resolve_turn(&s, &[(A, keep(&s, B, &b))].into()).0;
+        let s = answered(&s, &[B, D], level);
+        assert!(s.player(B).alive, "{level:?}");
+        assert_eq!(s.cities[&prize].owner, B, "{level:?}");
+    }
+}
+
+#[test]
+fn a_city_promised_to_one_enemy_counts_when_answering_another() {
+    for level in LEVELS {
+        let World { mut s, b } = seats(true, &[2, 1]);
+        s.diplomacy.as_mut().unwrap().limited.tolls[0].units_lost = [0; 2];
+        at_war(&mut s, B, C, 30);
+        let sparta = capital(&s, D);
+        take(&mut s, sparta, A);
+        for c in &b[..3] {
+            take(&mut s, *c, C);
+        }
+        let offers = [(A, keep(&s, B, &b[3..])), (C, keep(&s, B, &b[..3]))];
+        s = resolve_turn(&s, &offers.into()).0;
+        assert_eq!(s.diplomacy.as_ref().unwrap().proposals.len(), 2);
+        let s = answered(&s, &[B, D], level);
+        assert!(s.player(B).alive && s.player(D).alive, "{level:?}");
+    }
+}
+
+#[test]
+fn two_offers_together_stop_before_the_neighbours_unite() {
+    for level in LEVELS {
+        let World { mut s, b } = world(true);
+        let second = city(&mut s, C, 31, 16);
+        at_war(&mut s, A, C, 30);
+        for c in [b[1], b[2], second] {
+            take(&mut s, c, A);
+        }
+        // Both offers at once, then one after the other.
+        for _ in 0..2 {
+            s = answered(&s, &[A], level);
+            let open = &s.diplomacy.as_ref().unwrap().proposals;
+            let asked: usize = open
+                .iter()
+                .filter_map(|p| p.settlement.as_ref())
+                .map(|t| t.cities.len())
+                .sum();
+            assert!(asked < 3, "{level:?}: {open:?}");
+        }
+    }
+}
+
+/// Who of B's team is dead, and whether a rival has won, after `orders` and three idle turns.
+fn ruin(s: &GameState, orders: BTreeMap<PlayerId, Vec<Order>>) -> (bool, Vec<PlayerId>) {
+    let mut s = resolve_turn(s, &orders).0;
+    for _ in 0..3 {
+        s = resolve_turn(&s, &Default::default()).0;
+    }
+    let team = s.team_of(B);
+    let ours = s.players.iter().filter(|p| p.team == team);
+    let dead = ours.filter(|p| !p.alive).map(|p| p.id).collect();
+    (s.winner.is_some_and(|w| w != team), dead)
+}
+
+/// Random occupations, deadlines and offers: no answer or offer ruins a team that waiting would have
+/// spared.
+#[test]
+fn no_answer_ruins_a_team_that_waiting_spares() {
+    use legatum_core::rng::Rng;
+    let (mut signed, mut offered, mut bad) = (0, 0, Vec::new());
+    // Each of the first seven once ended badly.
+    for case in [1422, 1752, 3360, 3816, 4591, 5236, 21527]
+        .into_iter()
+        .chain(0..25)
+    {
+        let mut rng = Rng::new(case);
+        let mut roll = |n: u32| rng.range(0, i64::from(n) - 1) as u32;
+        let World { mut s, .. } = seats(true, [&[2, 1][..], &[2, 3], &[2, 2]][roll(3) as usize]);
+        for (p, x, y) in [(C, 31, 6), (D, 31, 21)] {
+            if roll(2) == 0 {
+                city(&mut s, p, x, y);
+            }
+        }
+        s.diplomacy.as_mut().unwrap().limited.tolls[0].units_lost = [0; 2];
+        s.diplomacy.as_mut().unwrap().limited.tolls[0].since = [1, 7, 14, 30][roll(4) as usize];
+        for (a, b) in [(A, C), (B, C), (A, D), (B, D), (C, D)] {
+            let new = !s
+                .diplomacy
+                .as_ref()
+                .unwrap()
+                .at_war(s.team_of(a), s.team_of(b));
+            if s.team_of(a) != s.team_of(b) && new && roll(3) > 0 {
+                at_war(&mut s, a, b, [1, 7, 14, 30][roll(4) as usize]);
+            }
+        }
+        let seize = |s: &mut GameState, roll: &mut dyn FnMut(u32) -> u32, one_in: u32| {
+            for id in s.cities.keys().copied().collect::<Vec<_>>() {
+                let c = &s.cities[&id];
+                if c.occupied_from.is_some() || roll(one_in) > 0 {
+                    continue;
+                }
+                let by = PlayerId(roll(4) as u8);
+                let d = s.diplomacy.as_ref().unwrap();
+                if s.player(by).alive && d.at_war(s.team_of(by), s.team_of(c.owner)) {
+                    take(s, id, by);
+                }
+            }
+        };
+        seize(&mut s, &mut roll, 2);
+        s = resolve_turn(&s, &Default::default()).0;
+        if s.winner.is_some() {
+            continue;
+        }
+        seize(&mut s, &mut roll, 4);
+        // Everyone at War offers something.
+        for _ in 0..1 + roll(2) {
+            let mut offers = BTreeMap::new();
+            let teams: Vec<TeamId> = s.teams();
+            for p in [A, C, D, B] {
+                for to in &teams {
+                    if *to == s.team_of(p)
+                        || !s.diplomacy.as_ref().unwrap().at_war(*to, s.team_of(p))
+                    {
+                        continue;
+                    }
+                    let team = s.team_of(p);
+                    let mut cities = Vec::new();
+                    for c in s.cities.values() {
+                        let legal = c.occupied_from.unwrap_or(c.owner);
+                        let (l, h) = (s.team_of(legal), s.team_of(c.owner));
+                        let between = (l == team && h == *to) || (l == *to && h == team);
+                        if (between && roll(4) > 0) || (l == *to && h == *to && roll(5) == 0) {
+                            cities.push(c.id);
+                        }
+                    }
+                    let offer = Order::ProposeSettlement { to: *to, cities };
+                    if roll(3) > 0
+                        && validate_orders(&s, p, std::slice::from_ref(&offer)).is_empty()
+                    {
+                        offers.entry(p).or_insert_with(Vec::new).push(offer);
+                    }
+                }
+            }
+            s = resolve_turn(&s, &offers).0;
+        }
+        if s.winner.is_some() || !s.player(B).alive {
+            continue;
+        }
+        let team = s.team_of(B);
+        let ai: Vec<PlayerId> = s
+            .players
+            .iter()
+            .filter(|p| p.team == team && p.alive)
+            .map(|p| p.id)
+            .collect();
+        // The others sign our own offers, or none.
+        for theirs in [false, true] {
+            let mut others = BTreeMap::new();
+            for p in s
+                .diplomacy
+                .as_ref()
+                .unwrap()
+                .proposals
+                .iter()
+                .filter(|p| theirs && p.from == team)
+            {
+                let who = s
+                    .players
+                    .iter()
+                    .find(|q| q.team == p.to && q.alive)
+                    .unwrap()
+                    .id;
+                let yes = Order::RespondToProposal {
+                    proposal: p.id,
+                    accept: true,
+                    explanation: None,
+                };
+                others.entry(who).or_insert_with(Vec::new).push(yes);
+            }
+            let waited = ruin(&s, others.clone());
+            for level in LEVELS {
+                let mut orders = others.clone();
+                for p in &ai {
+                    let mut o = brain(&s, *p, level).orders(&player_view(&s, *p));
+                    o.retain(|o| matches!(o, Order::RespondToProposal { .. }));
+                    signed += o
+                        .iter()
+                        .filter(|o| matches!(o, Order::RespondToProposal { accept: true, .. }))
+                        .count();
+                    orders.insert(*p, o);
+                }
+                let (lost, dead) = ruin(&s, orders);
+                if waited.0 || waited.1.len() == ai.len() {
+                    continue;
+                }
+                if lost || dead.iter().any(|p| !waited.1.contains(p)) {
+                    bad.push((case, theirs, level, lost, dead, waited.clone()));
+                }
+            }
+        }
+        // The team's own offers, if everyone signs them.
+        for level in LEVELS {
+            let mut orders = BTreeMap::new();
+            for p in &ai {
+                let mut o = brain(&s, *p, level).orders(&player_view(&s, *p));
+                o.retain(|o| matches!(o, Order::ProposeSettlement { .. }));
+                orders.insert(*p, o);
+            }
+            let s = resolve_turn(&s, &orders).0;
+            if s.winner.is_some() {
+                continue;
+            }
+            let (mut all, mut gained) = (BTreeMap::new(), 0);
+            for p in s.diplomacy.as_ref().unwrap().proposals.iter() {
+                if p.from != team || p.created_turn != s.turn {
+                    continue;
+                }
+                let who = s.players.iter().find(|q| q.team == p.to && q.alive);
+                let yes = Order::RespondToProposal {
+                    proposal: p.id,
+                    accept: true,
+                    explanation: None,
+                };
+                all.entry(who.unwrap().id)
+                    .or_insert_with(Vec::new)
+                    .push(yes);
+                gained += 1;
+            }
+            offered += gained;
+            let waited = ruin(&s, Default::default());
+            let (lost, dead) = ruin(&s, all);
+            if !waited.0
+                && waited.1.len() < ai.len()
+                && (lost || dead.iter().any(|p| !waited.1.contains(p)))
+            {
+                bad.push((case, true, level, lost, dead, waited));
+            }
+        }
+    }
+    assert!(
+        signed > 50 && offered > 0,
+        "{signed} signed, {offered} offered"
+    );
+    assert!(
+        bad.is_empty(),
+        "{} {:#?}",
+        bad.len(),
+        &bad[..bad.len().min(6)]
+    );
 }

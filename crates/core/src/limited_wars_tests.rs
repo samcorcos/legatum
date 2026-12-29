@@ -23,16 +23,20 @@ struct World {
     a: Vec<CityId>,
 }
 
-fn world_with(on: bool, factions: [Faction; 3]) -> World {
+/// A fourth empire plays on B's team.
+fn world_with<const N: usize>(on: bool, factions: [Faction; N]) -> World {
     let mut setup = GameSetup::all_ai(7);
     setup.width = 36;
     setup.height = 24;
     setup.barbarians = false;
     setup.rule_experiments.limited_wars = on;
     setup.rule_experiments.start_met = true;
-    setup.players.truncate(3);
+    setup.players.truncate(N);
     for (p, f) in setup.players.iter_mut().zip(factions) {
         p.faction = f;
+    }
+    if N > 3 {
+        setup.players[3].team = setup.players[1].team;
     }
     let mut s = blank_game(&setup, Map::new(36, 24, Terrain::Grassland));
     let a = vec![
@@ -1582,4 +1586,47 @@ fn a_dead_empires_alliance_ends_with_it() {
         assert_eq!(r.security, None, "signed {signed}");
         assert_eq!(economy::treaty_upkeep(&s, C).total, 0, "signed {signed}");
     }
+}
+
+#[test]
+fn a_fallen_empires_offer_frees_its_teams_slot_at_once() {
+    let mut w = world_with(
+        true,
+        [
+            Faction::Switzerland,
+            Faction::Germany,
+            Faction::Athens,
+            Faction::Sparta,
+        ],
+    );
+    let d = PlayerId(3);
+    add_city(&mut w.s, d, Hex::from_offset(24, 18), 4);
+    for city in &w.b {
+        take(&mut w.s, *city, A);
+    }
+    war(&mut w.s, B, C);
+    let town = add_city(&mut w.s, C, Hex::from_offset(30, 6), 4);
+    take(&mut w.s, town, B);
+    let offer = |s: &GameState, to, cities: &[CityId]| Order::ProposeSettlement {
+        to: s.team_of(to),
+        cities: cities.to_vec(),
+    };
+    let (s, _) = turn(
+        &w.s,
+        &[(A, offer(&w.s, B, &w.b)), (B, offer(&w.s, C, &[town]))],
+    );
+    let open = &s.diplomacy.as_ref().unwrap().proposals;
+    let to_b = open.iter().find(|p| p.proposer == A).unwrap().id;
+    let sign = Order::RespondToProposal {
+        proposal: to_b,
+        accept: true,
+        explanation: None,
+    };
+    let (s, events) = turn(&s, &[(B, sign)]);
+    assert!(!s.player(B).alive && s.player(d).alive);
+    assert!(s.diplomacy.as_ref().unwrap().proposals.is_empty());
+    assert!(events.iter().any(
+        |e| matches!(e, Event::ProposalInvalidated { proposal, .. } if proposal.proposer == B)
+    ));
+    assert!(validate_orders(&s, d, &[offer(&s, C, &[])]).is_empty());
 }
