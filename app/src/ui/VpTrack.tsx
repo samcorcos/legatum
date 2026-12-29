@@ -207,8 +207,8 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
         </div>
       )}
       {!rivalsOpen && showGoal && <SidebarMissions view={view} />}
-      
-      
+
+
       {empiresBelow > 0 && <button type="button" className="sidebar-more" data-testid="sidebar-more" onClick={() => sidebarScroll.current?.scrollBy({ top: sidebarScroll.current.clientHeight * 0.8, behavior: 'smooth' })}>+{empiresBelow} more {empiresBelow === 1 ? 'empire' : 'empires'}</button>}
     </div>
   </>;

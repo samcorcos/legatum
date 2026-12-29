@@ -89,7 +89,7 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
   if (unlock.unit_strength) benefits.push(`${unlock.unit_strength} strength`);
   if (unlock.unit_ranged) benefits.push(`${unlock.unit_ranged} ranged, ${unlock.item.kind === 'Unit' && hasUnlimitedAirRange(unlock.item.unit) ? 'strikes anywhere on the map' : `range ${unlock.unit_range}`}${unlock.item.kind === 'Unit' && isAircraft(unlock.item.unit) ? '' : `, ${unlock.unit_moves} moves`}`);
   if (unlock.siege_bonus) benefits.push(`+${unlock.siege_bonus} ranged against city health`);
-  
+
   const noGold = isNoGoldPlayer(view);
   // No yield or strength to list, so what it does is its short rule.
   if (unlock.item.kind === 'Building' && (unlock.item.building === 'Agoge' || unlock.item.building === 'AirDefence')) benefits.push(itemDescription(unlock.item, faction));

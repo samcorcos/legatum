@@ -274,7 +274,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
       {/* A city under attack is the turn's first concern: its card leads the body, outside the collapsed details. */}
       <SiegeAlerts />
       <TradeAlerts view={view} />
-      
+
       <details className="sidebar-turn-more" open={!race || hostCanOpenSeat || undefined}><summary hidden={!race}>Turn details · {counted(shownOrders(seatOrders) + automated.length, 'order')}</summary>
       <AirWatch view={view} />
       {remote && net && <OnlineSeats />}

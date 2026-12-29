@@ -155,7 +155,7 @@ describe('a tech card states a unit once', () => {
     for (const industry of [false, true]) {
       const row = techCardUnlocks(view, tech, 'India', industry).find((u) => u.label === 'Tank')!;
       expect(row.supply).toBe(industry ? 'Uses 1 Machines' : 'Uses 1 Oil');
-      expect(unlockHover(row, 'India', false, industry)).toMatchObject({ supply: industry ? expect.stringMatching(/Uses 1 Machines.*working Factory.*1 Steel.*1 Oil/) : row.supply });
+      expect(unlockHover(row, 'India', industry)).toMatchObject({ supply: industry ? expect.stringMatching(/Uses 1 Machines.*working Factory.*1 Steel.*1 Oil/) : row.supply });
     }
   });
 
@@ -165,7 +165,7 @@ describe('a tech card states a unit once', () => {
     const row = techCardUnlocks(view, tech, 'India', true).find((u) => u.label === 'Stealth Fighter')!;
     expect(row.supply).toBe('Uses 1 Machines · 1 Silicon');
     expect(row.notes.join(' ')).not.toContain('Silicon');
-    expect(unlockHover(row, 'India', false, true)).toMatchObject({
+    expect(unlockHover(row, 'India', true)).toMatchObject({
       supply: expect.stringContaining(row.supply!), rule: expect.any(String),
     });
   });
