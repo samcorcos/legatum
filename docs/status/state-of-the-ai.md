@@ -2,6 +2,7 @@
 
 # State of the AI (index)
 
+- **Hard peacetime city guards (#3890, 2026-12-28).** When a peaceful neighbour could attack, Hard assigns garrisons to threatened cities before recruiting nearby guards. It counts guards already staying beside each city, leaves two spaces for purchases and keeps Scouts, campaign musters and paired settler escorts out of optional ring duty (`hard_defense.rs::stage_supported_defence`). [Regression tests and tradeoffs](../learnings/2026-12/28-peacetime-city-guards.md).
 - **Industry's own technology tree (#3784, rules 184, 2026-12-28).** The AI values Pike and Shot, Scientific Method, Automobile, Penicillin and Semiconductors (`research.rs`), and every lookup of what a unit, building or resource needs reads the game's own tree. In Standard its choices are unchanged.
 - **Swiss Alpine Passes (#3353, 2026-12-27).** Swiss armies and Settlers can route over ridges. Rival defense considers that route. Attacks against military units on peaks do not reserve an impassable destination. [First usage measurements](../design/decisions/2026-12/27-swiss-alpine-passes.md).
 - **Designer vs Hard, last 10 finished games:** 10/10 (100% as of 2026-11-09; source: `~/LegatumData/archive/index.jsonl`; run `python3 tools/decision-audit/designer_win_rate.py --write` to refresh).
