@@ -285,3 +285,5 @@
 .m-plate-missions .ms-art { flex: none; width: 66px; height: 44px; border: 1px solid var(--ink); }
 .m-plate-missions b { display: block; font: 600 18px/1.1 var(--display); }
 .m-plate-missions small { font: 600 13px/1.2 var(--sans); color: var(--y-gold); }
+/* A fallen empire: its people greyed, as on the desktop card. */
+.m-plate.fallen .m-plate-fig { filter: grayscale(1); }

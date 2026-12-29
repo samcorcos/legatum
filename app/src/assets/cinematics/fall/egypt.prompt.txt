@@ -1,0 +1,19 @@
+# Empire fall cinematic: egypt (#3700)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
+# Date: 2026-12-28
+# Delivery: https://cinematics.playlegatum.com/fall/egypt/028b0dc17b1720d7794db5a478a2302088385861011ffbed52f0ad6146afc63e.mp4
+# SHA-256: 028b0dc17b1720d7794db5a478a2302088385861011ffbed52f0ad6146afc63e
+# Bytes: 5027568
+# Format: 1920x1080, 24 fps, 8.043 s, H.264 CRF 20 yuv420p + AAC 96k +faststart
+
+## Prompt
+Full-frame 16:9 edge-to-edge live-action historical cinema, single uninterrupted continuous sweeping aerial crane shot, zero cuts, zero text, zero watermarks, zero letterboxing. Triumphant golden morning sunlight breaks through thinning wisps of pale smoke over a monumental ancient Egyptian sandstone temple pylon, twin granite obelisks, and colonnaded courtyard beside the gleaming Nile River lined with swaying date palms, with great golden pyramids rising on the desert plateau beyond. The massive cedar-and-bronze temple gates stand wide open in stillness as a weathered gold-and-lapis linen banner slowly lowers down a tall cedar flagpole beside the pylon, while a flock of white ibises lifts off the riverbanks and soars upward across the sunlit sandstone into the bright open sky. Sweeping, celebratory, definitive sense of a long war finally won and peace returning, with zero soldiers, zero modern objects, zero readable letters. Natural ambient audio only: warm desert breeze rustling date palms, fluttering bird wings, soft Nile water lapping stone quays. No music, no voices, no speech.
+
+## Final Cut Command
+# Source: Google Flow Omni 1.2 Flash 720p Original, Lanczos-scaled to 1920x1080.
+ffmpeg -y -i raw_720p.mp4 \
+  -vf "scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 20 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart egypt.mp4

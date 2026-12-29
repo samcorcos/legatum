@@ -2092,6 +2092,8 @@ pub(crate) struct Planner<'a> {
     pub(crate) defend_upgrade_units: BTreeSet<UnitId>,
     pub(crate) plan_refusal: Option<crate::campaign::CampaignRefusal>,
     pub campaign_withdraw: Vec<UnitId>,
+    /// This turn's campaign muster includes troops already holding at their post.
+    pub(crate) mustering: BTreeSet<UnitId>,
     /// Hard's goal-driven plan routes war, peace and purchases (`plan.rs`).
     pub plan_routing: bool,
     /// Rollout-only policy level (`ScriptedBrain::fast`).
@@ -2300,6 +2302,7 @@ impl<'a> Planner<'a> {
             defend_upgrade_units: BTreeSet::new(),
             plan_refusal: None,
             campaign_withdraw: Vec::new(),
+            mustering: BTreeSet::new(),
             plan_routing: false,
             search: None,
             op_ranker: None,

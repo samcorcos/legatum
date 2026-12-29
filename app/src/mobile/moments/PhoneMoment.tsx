@@ -69,7 +69,7 @@ export default function PhoneMoment({ card, dismiss, onFilmDone, reduced, more }
   if (card.meeting) return <ContactPlate key={card.id} moment={card} dismiss={dismiss} reduced={reduced} />;
   if (card.unitIntro) return <UnitPlate key={card.id} card={card.unitIntro} dismiss={dismiss} reduced={reduced} />;
   if (card.naming) return <NamingPlate key={card.id} card={card.naming} dismiss={dismiss} reduced={reduced} />;
-  if (card.wonder || card.naturalWonder) return <RevealPlate key={card.id} card={card} dismiss={dismiss} reduced={reduced} />;
+  if (card.wonder || card.naturalWonder || card.eliminated) return <RevealPlate key={card.id} card={card} dismiss={dismiss} reduced={reduced} />;
   return <MomentStrip key={card.id} card={card} dismiss={dismiss} more={more} />;
 }
 
@@ -263,12 +263,13 @@ export function RevealPlate({ card, dismiss, reduced }: PhoneMomentProps) {
   // A wonder's piece has no file over 256 px: drawn at 128 px at most, sharp on a dense screen.
   const pieceAt = (size: 128 | 256) => world ? slugUrl(buildingArtSlug(world, card.faction), size) ?? slugUrl(buildingArtSlug(world), size) : null;
   const building = pieceAt(128);
-  const film = reduced ? null : world ? filmUrl(`wonders/${world}`) : card.naturalWonder ? filmUrl(`natural-wonders/${WONDER_INFO[card.naturalWonder].slug}`) : null;
+  const film = reduced ? null : world ? filmUrl(`wonders/${world}`) : card.naturalWonder ? filmUrl(`natural-wonders/${WONDER_INFO[card.naturalWonder].slug}`) : card.eliminated ? filmUrl(`fall/${card.eliminated.toLowerCase()}`) : null;
   const go = () => { feel.select(); momentPrimary(card).act(); dismiss(); };
-  return <PlateFilm id={card} url={film} {...filmCaption(card)} testId="moment-film">
-    <Plate testId="reveal-plate" label={card.title} reduced={reduced} className={world ? 'world' : 'natural'}
-      art={world ? eraPic(myEra(view)) : card.art ? { src: card.art } : null}
-      figure={building ? { src: building, x2: pieceAt(256), kind: 'building' } : null}
+  const portrait = card.eliminated && leaderPortraitUrl(card.eliminated);
+  return <PlateFilm id={card} url={film} {...filmCaption(card)} scene={card.eliminated ? { onContinue: () => { feel.select(); dismiss(); } } : undefined} testId="moment-film">
+    <Plate testId="reveal-plate" label={card.title} reduced={reduced} className={world ? 'world' : card.eliminated ? 'fallen' : 'natural'}
+      art={world || card.eliminated ? eraPic(myEra(view)) : card.art ? { src: card.art } : null}
+      figure={building ? { src: building, x2: pieceAt(256), kind: 'building' } : portrait ? { src: portrait, x2: largePortraitUrl(card.eliminated!), kind: 'portrait' } : null}
       kicker={world ? wonderKicker(card) : card.kicker} title={card.title}
       onBackdrop={card.noReward ? () => { feel.select(); dismiss(); } : undefined}
       actions={<>
@@ -282,7 +283,7 @@ export function RevealPlate({ card, dismiss, reduced }: PhoneMomentProps) {
           <p className="m-plate-lines">{history.summary}</p>
         </> : <p className="m-plate-lines">{card.effect}</p>}
       </div>
-        : <ul className="m-plate-rows">{naturalWonderLines(card).map((line, i) => <li key={line} className={i === 0 && !card.noReward ? 'gain' : undefined}>{line}</li>)}</ul>}
+        : <ul className="m-plate-rows">{(card.eliminated ? [card.effect, ...card.details] : naturalWonderLines(card)).map((line, i) => <li key={line} className={i === 0 && !card.noReward ? 'gain' : undefined}>{line}</li>)}</ul>}
     </Plate>
   </PlateFilm>;
 }

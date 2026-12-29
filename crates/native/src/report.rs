@@ -95,12 +95,7 @@ pub fn report(
     turn: u32,
     events: &[VisibleEvent],
 ) -> Report {
-    let event = |l: &ReportLine| {
-        l.event.and_then(|i| match &events[i] {
-            VisibleEvent::Complete(e) => Some(e),
-            VisibleEvent::Spatial(_) => None,
-        })
-    };
+    let event = |l: &ReportLine| l.event.and_then(|i| events[i].as_event());
     let mut lines = format_events(before, view, events);
     lines.retain(|l| {
         let ours = l.players.is_empty() || l.players.contains(&view.me);

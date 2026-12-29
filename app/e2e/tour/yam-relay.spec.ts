@@ -97,7 +97,8 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await frameHall(page, f.hallPos, 1.25);
     await openRivals(page);
     const rivals = page.getByTestId('leader-ribbon-popover');
-    await expect(rivals.locator('.rv-row')).toHaveCount(3);
+    // You, and the two empires not met yet on one line.
+    await expect(rivals.locator('.rv-row')).toHaveCount(2);
     await expectRaceWhole(page);
     await rivals.getByRole('button', { name: 'Close Rivals table' }).click();
     await expect(rivals).toBeHidden();
