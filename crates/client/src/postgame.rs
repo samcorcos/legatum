@@ -2004,7 +2004,10 @@ mod tests {
         }
         let r = game_report(&v, NO_INK).unwrap();
         assert_eq!(r.measures[0].label, "Score");
-        assert_eq!(r.measures[0].lines[0].values, ZERO_VP_WINNER[0]);
+        assert_eq!(
+            r.measures[0].lines[0].values,
+            [100, 200, 350, 500, 700, 900]
+        );
     }
 
     #[test]
