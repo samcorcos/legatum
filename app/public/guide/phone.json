@@ -178,6 +178,10 @@
     },
     {
      "k": "p",
+     "t": "**Units inside.** You can’t declare War on an empire while you or a teammate have units in its territory. The territory of an ally who would defend it counts too. Move the units out first, or disband them. The same goes for joining an ally’s War or a coalition’s, and for an Alliance that would start a War. A unit that their borders grew over doesn’t count until it moves."
+    },
+    {
+     "k": "p",
      "t": "Every game starts with the teams you set in the lobby, and no Alliances. To put AI empires on one side, put them on one team. Some games saved earlier have AI empires allied in pairs. Those are ordinary Alliances: they cost upkeep, share no VP and end like any Alliance."
     },
     {

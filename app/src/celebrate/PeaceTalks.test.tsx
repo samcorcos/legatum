@@ -531,3 +531,31 @@ it('phone Answer -> Close in Quick deals and Empire page marks the Peace offer s
   act(() => host.querySelector<HTMLButtonElement>('[data-testid="empire-answer"]')!.click());
   expect(host.querySelector('[data-testid="offer-sheet"]')).not.toBeNull();
 });
+
+// Rules 198: the plate shows the War your units hold up, whose they are, and how to get to them.
+it('lists your units and your teammate\u2019s that hold up a declaration, and shows one on the map', () => {
+  client.debugState().diplomacy!.proposals = [];
+  const relation = client.debugState().diplomacy!.relations.find((r) => r.a === 0 && r.b === 1)!;
+  Object.assign(relation, { state: 'Peace', war_id: null, guarantee_until: 0, declarers: [] });
+  const met = client.view(0);
+  const war = met.diplomacy.actions.find((a) => a.order.type === 'DeclareWar')!;
+  const reason = 'You can\u2019t declare War while you have units in their territory';
+  const mine = met.units.find((u) => u.owner === met.me)!;
+  const mate = met.players.find((p) => p.team === met.team && p.id !== met.me)!;
+  const theirs = { ...mine, id: 999, owner: mate.id };
+  const view: PlayerView = { ...met, units: [...met.units, theirs], diplomacy: { ...met.diplomacy,
+    actions: met.diplomacy.actions.map((a) => (a === war ? { ...a, blocked_reason: reason } : a)),
+    units_inside: [{ order: war.order, units: [mine.id, theirs.id] }] } };
+  const confirm = vi.fn();
+  act(() => root.render(<WarPlate view={view} team={1} onConfirm={confirm} onClose={() => {}} />));
+  expect(host.textContent).toContain(`${reason}.`);
+  const declare = [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Declare War')!;
+  expect(declare.disabled).toBe(true);
+  const rows = [...host.querySelectorAll('[data-testid="units-inside"] li')].map((li) => li.textContent);
+  expect(rows).toHaveLength(2);
+  expect(rows[0]).toMatch(/^Your /);
+  expect(rows[1]).not.toMatch(/^Your /);
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="units-inside"] button')!.click());
+  expect(useGame.getState().focus?.hex).toEqual(mine.pos);
+  expect(confirm).not.toHaveBeenCalled();
+});
