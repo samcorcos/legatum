@@ -219,7 +219,8 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
         let place = peak.map(|l| Place::new(l, at, nature.turn, lots[l].half));
         let open = place.is_none_or(|p| town.room(&p));
         let edge = wide && at[0].hypot(at[1]) > reach * bays(at, nature.edge);
-        let way = place.map_or(0., |p| town.in_the_way(&p));
+        // Not worth asking where it can't stand.
+        let way = place.filter(|_| open).map_or(0., |p| town.in_the_way(&p));
         let road = wide && place.is_some_and(|p| town.across(&p) > 0);
         let count = |yes: bool, much: f32| if yes { much } else { 0. };
         let cost = way + count(!open, 1e4) + count(road, 20.) + count(edge, 0.3);
@@ -228,8 +229,7 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
     let best = if wide {
         town.best(cost)
     } else {
-        let sides = (0..4).filter_map(|k| cost(hall(k)));
-        sides.min_by(|a, b| a.0.total_cmp(&b.0))
+        least((0..4).filter_map(|k| cost(hall(k))))
     };
     let (_, (centre, nature)) = best.unwrap();
     let many = (2. * reach / STEP[1]) as i32 + 1;
