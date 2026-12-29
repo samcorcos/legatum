@@ -4,9 +4,10 @@ import { FACTIONS, FACTION_GOAL, FACTION_INFO, FACTION_PIECES, HORSE_MOUNTED, av
 import { coopVsAiSetup } from './gameSetup';
 import { FactionSheetView } from './ui/FactionPicker';
 import { GuideContent } from './ui/GuideContent';
+import { missionTree } from './missions/catalog';
 import { leaderPortraitUrl } from './brand/ornaments';
 
-it('Aztecs use the existing portrait and teach Flower Wars, armour and the New Fire without inventing a unique piece', () => {
+it('Aztecs use the existing portrait and teach Flower Wars, armour and their missions without inventing a unique piece', () => {
   expect(leaderPortraitUrl('Aztecs')).toContain('people-aztecs-360.jpg');
   expect(FACTION_PIECES.Aztecs).toBeNull();
   expect(FACTION_GOAL.Aztecs.name).toBe('The New Fire');
@@ -14,7 +15,7 @@ it('Aztecs use the existing portrait and teach Flower Wars, armour and the New F
   const sheet = renderToStaticMarkup(<FactionSheetView faction="Aztecs" sheetId="aztecs" />);
   expect(sheet).toContain('Flower Wars');
   expect(sheet).toContain('train horse-mounted units.');
-  expect(sheet).toContain('Offer 30 population');
+  expect(sheet).toContain(missionTree('Aztecs')!.title);
   expect(FACTION_INFO.Aztecs.rule).not.toContain('Unique piece:');
   const guide = renderToStaticMarkup(<GuideContent section="factions" />);
   expect(guide).toContain('Flower Wars');

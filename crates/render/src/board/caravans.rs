@@ -7,7 +7,7 @@
 use super::{packets::Sight, relief::smooth, scatter};
 use crate::noise::{hash3, neighbor_index};
 use serde::Deserialize;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const PACK: &str = "caravans";
 /// How often a second they ask to be drawn. At the normal zoom that is about a point each time, and twice as often cost
@@ -427,17 +427,18 @@ impl Caravans {
             // front reaches the corner and keep them open until the rear clears.
             let way = &self.ways[w.route];
             let bend = if model != "packhorse" {
-                let [a, b] = [w.gone - half, w.gone + half].map(|s| way.on(s).1);
-                smooth(0., 0.5, 1. - along(a, b))
+                let [a, b] = [w.gone - 3. * half, w.gone + 3. * half].map(|s| way.on(s).1);
+                smooth(0., 0.1, 1. - along(a, b))
             } else {
                 0.
             };
             let mut lane = LANE[1] - smooth(20., 45., town) * wide;
             for o in before.iter().filter(|o| o.gone >= 0.) {
-                if along(o.ahead, w.ahead) < -0.3 {
+                // Around a hairpin they can still be nearly parallel on approach.
+                if along(o.ahead, w.ahead) < -0.3 + 0.9 * bend {
                     let room = half + self.routes[o.route].kind().2 + GAP;
-                    let near = 1. - smooth(room, 1.6 * room, apart(o.at, w.at));
-                    lane = lane.max(LANE[0] + near * (wide + 2.5 * bend));
+                    let near = 1. - smooth(room, (1.6 + 0.9 * bend) * room, apart(o.at, w.at));
+                    lane = lane.max(LANE[0] + near * (wide + 5. * bend));
                 }
             }
             w.lane += (lane - w.lane).clamp(-4. * passed, 4. * passed);
@@ -447,8 +448,13 @@ impl Caravans {
         self.place();
     }
 
-    /// Everyone on the roads, round the pieces that stand there.
-    pub fn shown(&mut self, pieces: &[scatter::Stand]) -> impl Iterator<Item = Shown> {
+    /// Everyone on the roads, round the pieces that stand there. `gates` is how far out the gates of the towns are that go
+    /// past their own hex: one comes out of those only there, or it would drive over the houses.
+    pub fn shown(
+        &mut self,
+        pieces: &[scatter::Stand],
+        gates: &BTreeMap<u32, f32>,
+    ) -> impl Iterator<Item = Shown> {
         let (routes, ways) = (&self.routes, &self.ways);
         self.out.iter_mut().filter(|w| w.gone >= 0.).map(move |w| {
             let (route, way) = (&routes[w.route], &ways[w.route]);
@@ -499,12 +505,21 @@ impl Caravans {
                 let (at, front) = (place(w.gone), place(w.gone + 2.));
                 (at, [0, 1].map(|i| front[i] - at[i]))
             };
+            let out = |town: Option<&u32>, far: f32| match town.and_then(|t| gates.get(t)) {
+                // A town that close to the next goes no farther than the side between them.
+                Some(gate) => {
+                    let gate = gate.min(way.long / 2. - 1.);
+                    smooth(gate - 8., gate, far)
+                }
+                None => smooth(SHUT, 26., far),
+            };
             Shown {
                 at,
                 turn: direction[1].atan2(direction[0]),
                 model,
                 rolled: w.gone,
-                scale: smooth(SHUT, 26., w.gone.min(way.long - w.gone)),
+                scale: out(route.path.first(), w.gone)
+                    .min(out(route.path.last(), way.long - w.gone)),
             }
         })
     }
@@ -873,7 +888,11 @@ mod tests {
             c.set(vec![route(0, 9, 40, before)]);
             c.lay(course);
             let old = route(0, 9, 40, before).kind().0;
-            let count = |c: &mut Caravans, model| c.shown(&[]).filter(|s| s.model == model).count();
+            let count = |c: &mut Caravans, model| {
+                c.shown(&[], &BTreeMap::new())
+                    .filter(|s| s.model == model)
+                    .count()
+            };
             let out = count(&mut c, old);
             assert!(out > 5);
             for load in [40, 30] {
@@ -936,29 +955,69 @@ mod tests {
     }
 
     #[test]
-    fn passing_on_a_bend_keeps_the_cab_clear_of_the_wagon() {
-        let mut c = Caravans::default();
-        c.set(vec![route(0, 2, 1, 3), route(2, 0, 1, 7)]);
-        c.lay(|t, _, _| vec![[[0., 0.], [100., 0.], [150., -86.6]][t as usize]]);
-        c.next.fill(1e6);
-        c.out = vec![
-            Walker::new(0, 72., &c.ways[0]),
-            Walker::new(1, 48., &c.ways[1]),
-        ];
-        let mut closest = f32::INFINITY;
-        for frame in 1..100 {
-            c.go(frame as f32 / 12.);
-            let mut shown = c.shown(&[]);
-            let (wagon, semi) = (shown.next().unwrap(), shown.next().unwrap());
-            let point = |p: Shown, x: f32| [p.at[0] + x * p.turn.cos(), p.at[1] + x * p.turn.sin()];
-            for back in -12..=0 {
-                for front in 9..=15 {
-                    closest =
-                        closest.min(apart(point(wagon, back as f32), point(semi, front as f32)));
+    fn passing_on_a_bend_keeps_wheeled_loads_apart() {
+        let gates = BTreeMap::new();
+        // A one-hex arc with a straight approach and exit, in both directions.
+        for (degrees, radius) in [(60, 60.), (120, 30.)] {
+            for side in [-1., 1.] {
+                let mut road = vec![[0., 0.]];
+                for k in 0..=degrees {
+                    let angle = (k as f32).to_radians();
+                    road.push([
+                        100. + radius * angle.sin(),
+                        side * radius * (1. - angle.cos()),
+                    ]);
+                }
+                let [x, y] = *road.last().unwrap();
+                let angle = (degrees as f32).to_radians();
+                road.push([x + 100. * angle.cos(), y + side * 100. * angle.sin()]);
+                for a in [3, 5, 7] {
+                    for b in [3, 5, 7] {
+                        let mut c = Caravans::default();
+                        c.set(vec![route(0, 2, 1, a), route(2, 0, 1, b)]);
+                        c.ways = vec![
+                            Way::new(road.iter().copied()),
+                            Way::new(road.iter().rev().copied()),
+                        ];
+                        c.next.fill(1e6);
+                        let [ha, hb] = [0, 1].map(|i| c.routes[i].kind().2);
+                        for offset in -12..=12 {
+                            let meet = c.ways[0].long / 2. + offset as f32 * 4.;
+                            c.out = (0..2)
+                                .map(|k| {
+                                    let end = if k == 0 { meet } else { c.ways[k].long - meet };
+                                    Walker::new(k, end - 5. * c.routes[k].kind().1, &c.ways[k])
+                                })
+                                .collect();
+                            c.clock = 0.;
+                            for frame in 1..=90 {
+                                c.go(frame as f32 / 12.);
+                                let mut shown = c.shown(&[], &gates);
+                                let (p, q) = (shown.next().unwrap(), shown.next().unwrap());
+                                if apart(p.at, q.at) > 40. {
+                                    continue;
+                                }
+                                // Closest distance from each end to the other centre line.
+                                let gap = |p: Shown, q: Shown, hp: f32, hq: f32| {
+                                    let (sin, cos) = q.turn.sin_cos();
+                                    let d = [
+                                        p.at[0] + hp * p.turn.cos() - q.at[0],
+                                        p.at[1] + hp * p.turn.sin() - q.at[1],
+                                    ];
+                                    let x = along(d, [cos, sin]).clamp(-hq, hq);
+                                    apart(d, [cos * x, sin * x])
+                                };
+                                let clear = gap(p, q, ha, hb)
+                                    .min(gap(p, q, -ha, hb))
+                                    .min(gap(q, p, hb, ha))
+                                    .min(gap(q, p, -hb, ha));
+                                assert!(clear > 6.6, "{a} {b} {side} {offset} {frame}: {clear}");
+                            }
+                        }
+                    }
                 }
             }
         }
-        assert!(closest > 7., "only {closest} between the centrelines");
     }
 
     #[test]
@@ -973,7 +1032,7 @@ mod tests {
                 for step in 0..=300 {
                     let gone = 40. + step as f32 * 0.5;
                     c.out[0].gone = gone;
-                    let p = c.shown(&[]).next().unwrap();
+                    let p = c.shown(&[], &BTreeMap::new()).next().unwrap();
                     let (sin, cos) = p.turn.sin_cos();
                     let axle = [p.at[0] - rear * cos, p.at[1] - rear * sin];
                     if step == 0 {
@@ -1008,7 +1067,7 @@ mod tests {
         let mut last: Option<Shown> = None;
         for k in 1..800 {
             c.go(k as f32 / 24.);
-            let Some(now) = c.shown(&piece).next() else {
+            let Some(now) = c.shown(&piece, &BTreeMap::new()).next() else {
                 break;
             };
             assert!(
@@ -1046,5 +1105,27 @@ mod tests {
         ] {
             assert!(read(seat, bad.clone()).is_err(), "{bad}");
         }
+    }
+
+    /// Out of a town that goes past its hex one comes at the gate, not among the houses.
+    #[test]
+    fn a_wide_town_shows_nobody_inside_its_gate() {
+        let mut c = Caravans::default();
+        c.set(vec![Route {
+            path: vec![0, 1, 2, 3],
+            load: 30,
+            era: 3,
+        }]);
+        c.lay(|t, _, _| vec![[62. * t as f32, 0.]]);
+        let gates = BTreeMap::from([(0, 42.)]);
+        let (mut near, mut far) = (f32::MAX, 0f32);
+        for k in 1..=(120 * RATE as usize) {
+            c.go(k as f32 / RATE as f32);
+            for s in c.shown(&[], &gates).filter(|s| s.scale > 0.) {
+                (near, far) = (near.min(s.at[0]), far.max(s.at[0]));
+            }
+        }
+        assert!(near > 33. && near < 37., "{near}");
+        assert!(far > 186. - 13. && far < 186. - 9., "{far}");
     }
 }

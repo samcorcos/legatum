@@ -558,7 +558,7 @@ fn setup_for_game(seed: u64, index: usize, opts: &RunOpts) -> GameSetup {
     }
     setup.rule_experiments = opts.rule_experiments;
     // Gift, Friends and Abroad require the diplomatic options in the missions lobby.
-    setup.deals = opts.deals || opts.rule_experiments.missions;
+    setup.deals = opts.deals;
     setup.industry = opts.rule_experiments.industry;
     setup.barbarians = opts.barbarians;
     setup.turn_limit = opts.turn_limit;
@@ -1597,7 +1597,7 @@ mod tests {
     }
 
     #[test]
-    fn missions_lobby_enables_deals_and_mirrors_the_ignore_policy_only() {
+    fn a_mirrored_lobby_mirrors_the_ignore_policy_only() {
         let mut opts = standard_opts();
         let base = super::setup_for(3430, &opts);
         opts.tuning.ignore_missions[0] = true;
@@ -1605,6 +1605,7 @@ mod tests {
         opts.lobby.players = 6;
         opts.lobby.mirror = true;
         opts.rule_experiments.missions = true;
+        opts.deals = true;
         let first = super::resolve_game_plan(0, 3430, &opts);
         let other = super::resolve_game_plan(1, 3430, &opts);
         assert!(first.setup.deals && !first.setup.ai_alliances);

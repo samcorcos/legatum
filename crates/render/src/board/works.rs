@@ -100,9 +100,11 @@ const WORN: [(&str, u8); 16] = [
     ("deep-quartz-mine", 15),
     ("camp", 105),
 ];
-/// The side of a yard's map, over [`ROUND`] units of ground round the hex's middle.
-pub const YARD: u32 = 48;
+/// The side of a yard's map, over so many units of ground round the hex's middle: [`ROUND`] for a work, [`TOWN`] for a town.
+pub const YARD: u32 = 72;
 const ROUND: f32 = 72.;
+/// A town's trodden edge goes a little past its last house.
+pub const TOWN: f32 = 2. * (super::towns::MOST + 5.);
 
 /// How many of the maps are the works'. A town's own come after them.
 pub const YARDS: usize = WORN.len();
@@ -110,11 +112,12 @@ pub const YARDS: usize = WORN.len();
 /// The map of one yard: how far off each place lies from what stands there, how dark its earth is, and how far off the line of
 /// a town's Walls lies.
 pub fn yard(
+    round: f32,
     dark: u8,
     far: impl Fn([f32; 2]) -> f32,
     walls: impl Fn([f32; 2]) -> f32,
 ) -> Vec<[u8; 4]> {
-    let at = |k: u32| ((k as f32 + 0.5) / YARD as f32 - 0.5) * ROUND;
+    let at = |k: u32| ((k as f32 + 0.5) / YARD as f32 - 0.5) * round;
     (0..YARD * YARD)
         .map(|k| {
             let place = [at(k % YARD), at(k / YARD)];
@@ -215,7 +218,7 @@ impl Feet {
                     _ => self.distance(model, 0., [x, y]),
                 }
             };
-            yard(dark, far, |_| f32::MAX)
+            yard(ROUND, dark, far, |_| f32::MAX)
         };
         WORN.into_iter().flat_map(map).collect()
     }
@@ -269,6 +272,15 @@ mod tests {
     const NONE: (u8, [f32; 2]) = (0, [0.; 2]);
 
     #[test]
+    fn the_shader_reads_a_towns_map_as_wide_as_it_is() {
+        let shader = include_str!("ground.wgsl");
+        assert!(
+            shader.contains(&format!("const ROUND = {TOWN}.;")),
+            "{TOWN}"
+        );
+    }
+
+    #[test]
     fn a_work_turns_away_from_roads_and_rivers() {
         let feet = yard();
         for tile in 0..40 {
@@ -318,12 +330,12 @@ mod tests {
         let side = YARD as usize;
         assert_eq!(maps.len(), WORN.len() * side * side);
         let mine = worn("mine", 0.) as usize / 8;
-        // Two texels to three units: the yard lies 16 rows north of the middle, and not on the hill behind it.
+        // A texel to a unit: the yard lies 24 rows north of the middle, and not on the hill behind it.
         let at = |k: usize, x: usize, y: usize| maps[(k * side + y) * side + x][0];
-        assert!(at(mine, 24, 8) < 70 && at(mine, 24, 24) == 255);
-        assert!(at(mine, 24, 4) > 150);
+        assert!(at(mine, 36, 12) < 70 && at(mine, 36, 36) == 255);
+        assert!(at(mine, 36, 6) > 150);
         // The others have no model in this pack.
-        assert_eq!(at(0, 24, 6), 255);
+        assert_eq!(at(0, 36, 9), 255);
         let turned = |k: u16| worn("mine", k as f32 * FRAC_PI_3) % 8;
         assert!((0..6).all(|k| turned(k) == k + 1));
         assert_eq!(

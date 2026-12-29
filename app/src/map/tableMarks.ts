@@ -6,9 +6,10 @@ import { hexEq, hexToPixel, tileIndex } from '../hex';
 import { rankLevel } from '../rankInsignia';
 import type { BuildingKind, Faction, Hex, PlayerView, UnitKind, UnitView } from '../types';
 import type { LookId } from '../brand/look';
-import type { CityTier } from './cityArt';
+import { CITY_TIERS } from './cityArt';
+import type { TownLook } from './cityOrigin';
 import type { Rect } from './compass';
-import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, CITY_UNIT_DROP, HEX_SIZE, isFar, pieceOffset, sealRadius } from './grid';
+import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, isFar, pieceOffset, sealRadius, townStack } from './grid';
 import { ELEPHANT_ASIDE, elephantWithGear, isRigid, unitPiece } from './unitModel';
 import { TOKEN_INK } from './sprites';
 import { ATLAS, mapPlayerColor } from './style';
@@ -69,10 +70,25 @@ export function weaponSpot(stand: Point, { from, to }: { from: Point; to: Point 
 }
 /** Half the width of a piece's base, in world units. */
 const PIECE_BASE = 12;
-/** Half the width of a solid town, and how high its roofs are, as its models are made (the town packs' `radius` and `high`). */
-const TOWN_RADIUS = 22, TOWN_HIGH = 9;
-/** How large the board draws those models for each size of city (`scale` in crates/render/src/board/towns.rs). */
-export const TOWN_SCALE: Record<CityTier, number> = { hamlet: 0.9, town: 1.05, city: 1.19, metropolis: 1.32 };
+/** Which row of the two tables below each age has, Ancient first. */
+const TOWN_ROW = [0, 0, 0, 0, 1, 1, 2, 3, 4] as const;
+/** How far a solid town goes from the middle of its hex, by age, then size (smallest first), open and with Walls (`REACH` in crates/render/src/board/towns.rs). */
+export const TOWN_REACH: readonly (readonly (readonly [number, number])[])[] = [
+  [[22, 29], [28, 35], [38, 44], [47, 51]],
+  [[22, 29], [28, 35], [38, 44], [49, 53]],
+  [[22, 29], [28, 35], [40, 46], [51, 55]],
+  [[22, 29], [28, 35], [41, 47], [54, 57]],
+  [[22, 29], [28, 35], [42, 48], [57, 60]],
+];
+/** How high its tallest roof is, the same way. */
+const TOWN_HIGH = [[7, 7, 9, 11], [10, 13, 18, 22], [10, 18, 30, 46], [10, 22, 40, 62], [10, 24, 44, 69]] as const;
+/** How high the houses at its edge are, in every age, and the share of its reach within which its tallest buildings stand. From there the roofs fall off to the edge. */
+const HOUSE = 7, CORE = 0.35;
+const townRow = (age: number) => TOWN_ROW[Math.max(0, Math.min(TOWN_ROW.length - 1, age))]!;
+/** How far this town goes from the middle of its hex. */
+export const townReach = ({ age, size, walled }: TownLook) => TOWN_REACH[townRow(age)]![CITY_TIERS.indexOf(size)]![walled ? 1 : 0];
+/** Half the width of the standing picture of a remembered town, and how high it is. */
+const PICTURE = { half: 22, high: 34 };
 
 /** The room under a badge for the end of its cloth, kept free on every unit, so that it never covers a head and the badge never jumps. */
 const HEM_ROOM = 7;
@@ -172,8 +188,7 @@ export function restingBadges(view: PlayerView, cam: Camera, w: number, h: numbe
   const out: PieceBox[] = [];
   const box = (u: UnitView, key: string, slot: number | null) => {
     const at = hexToPixel(u.pos, HEX_SIZE);
-    if (slot !== null) { const o = pieceOffset(slot); at.x += o.x; at.y += o.y; }
-    if (towns.has(key)) at.y += HEX_SIZE * CITY_UNIT_DROP;
+    if (slot !== null) { const o = (towns.has(key) ? townStack : pieceOffset)(slot); at.x += o.x; at.y += o.y; }
     if (slot === null && u.kind === 'Knight' && elephantWithGear(view, unitPiece(view, u), tileIndex(u.pos, view.width, view.height))) { at.x += ELEPHANT_ASIDE.x; at.y += ELEPHANT_ASIDE.y; }
     const spot = pieceSpot(cam, w, h, at, pieceHeight(view, u, factions.get(u.owner)));
     if (towns.has(key) && isFar(hexPx)) { const p = hexToPixel(u.pos, HEX_SIZE); spot.badge = bySeal(worldToScreen(cam, w, h, p.x, p.y), hexPx, u === plane, alarm); }
@@ -204,8 +219,8 @@ const CLEARLY = 0.3;
 const GRAZE = 4;
 /** As near as this, in px, to another town, a plate that stands off seems to name that one. */
 const NAMES = 12;
-/** The town a plate names on the screen, and the room the plate needs: whole with its bars first, then in each form it may shrink to. One that need not show (`must`) goes without a plate where there is no room near its town. One that must stays whole while it can, and shrinks or goes only for want of any other place. One that `asks` for something comes out from under a panel in full, and one under attack (`alarm`) makes way for no other plate. */
-export interface PlateRoom { id: number; pos: Hex; town: Rect; forms: readonly { w: number; h: number }[]; must: boolean; asks?: boolean; alarm?: boolean }
+/** The town a plate names on the screen, with the `tower` that rises over its houses, and the room the plate needs: whole with its bars first, then in each form it may shrink to. One that need not show (`must`) goes without a plate where there is no room near its town. One that must stays whole while it can, and shrinks or goes only for want of any other place. One that `asks` for something comes out from under a panel in full, and one under attack (`alarm`) makes way for no other plate. */
+export interface PlateRoom { id: number; pos: Hex; town: Rect; tower?: Rect | null; forms: readonly { w: number; h: number }[]; must: boolean; asks?: boolean; alarm?: boolean }
 /** What a plate keeps clear of: a unit's piece with its badge, or a natural wonder with its. The whole piece counts as much as a badge while the player has it in hand (`held`). */
 export interface PieceBox { pos: Hex; rect: Rect; badge: Rect; held?: boolean }
 const GAP = 3;
@@ -216,7 +231,7 @@ const apart = (a: Rect, b: Rect) => Math.hypot(Math.max(b.x - a.x - a.w, a.x - b
 const weight = (r: PlateRoom) => r.alarm ? 2 : r.must ? 1 : 0;
 
 /**
- * Puts each town's plate against its own town, and out of the way: no plate covers a unit's badge, a natural wonder or another
+ * Puts each town's plate against its own town, over the top of its skyline, and out of the way: no plate covers a unit's badge, a natural wonder or another
  * plate while there is anywhere else to go, and none that stands off lies by another town, which it would seem to name. The first in `rooms` choose first, so give the plates that must show first, and of those the ones that matter most. `sides`
  * remembers the choice. While the view `moves`, a plate goes along with its town and changes neither its side nor its form, whatever it passes over;
  * once the view `rests`, it changes to one that is better by a clear margin, or that brings it closer or shows more of it; and then, the view
@@ -226,8 +241,9 @@ const weight = (r: PlateRoom) => r.alarm ? 2 : r.must ? 1 : 0;
  */
 export function placePlates(rooms: readonly PlateRoom[], units: readonly PieceBox[], sides: Map<number, PlateSide | null>, panels: readonly Rect[] = [], motion: 'moves' | 'rests' | 'still' = 'rests', built: readonly Rect[] = []): Map<number, Rect & { form: number }> {
   const placed = new Map<number, Rect & { form: number }>();
-  const around = rooms.map(({ pos, town }) => {
-    const garrison = units.filter((u) => hexEq(u.pos, pos)).map((u) => u.rect);
+  const around = rooms.map(({ pos, town, tower }) => {
+    // Its towers are one more piece that stands in the town.
+    const garrison = [...units.filter((u) => hexEq(u.pos, pos)).map((u) => u.rect), ...(tower ? [tower] : [])];
     return { garrison, top: Math.min(town.y, ...garrison.map((r) => r.y)), bottom: Math.max(town.y + town.h, ...garrison.map((r) => r.y + r.h)) };
   });
   const put = (i: number, s: PlateSide): Rect & { form: number } => {
@@ -250,7 +266,7 @@ export function placePlates(rooms: readonly PlateRoom[], units: readonly PieceBo
     // One that must show does not make way for one that need not, which comes after it and goes elsewhere.
     const plates = rooms.flatMap((o) => { const p = o.id !== id && weight(o) >= mine ? placed.get(o.id) : undefined; return p && shared(reach, p) > 0 ? [p] : []; });
     const alarms = rooms.flatMap((o) => { const p = weight(o) > mine && mine ? placed.get(o.id) : undefined; return p ? [p] : []; });
-    const towns = rooms.filter((o) => o.id !== id && shared(reach, o.town) > 0).map((o) => o.town);
+    const towns = rooms.flatMap((o) => o.id === id ? [] : o.tower ? [o.town, o.tower] : [o.town]).filter((t) => shared(reach, t) > 0);
     const over = panels.some((p) => part(p, town) > 0.75) ? [] : panels.filter((p) => shared(reach, p) > 0);
     /** How much the plate hides with `room` round it, by the share of each piece and town under it. A badge, a panel or a plate under it counts for more than all the rest. Past `enough` it stops counting. */
     const cost = (side: PlateSide, room = 0, enough = Infinity) => {
@@ -345,7 +361,7 @@ function leaves({ from, to }: { from: Point; to: Point }, r: Rect): number | nul
   return a <= b ? b : null;
 }
 
-/** The line from a town to a plate that stands off from it, or null. It starts at the town's walls, so it crosses no house, and past any piece of the town's `garrison`. */
+/** The line from a town to a plate that stands off from it, or null. It starts at the town's walls, so it crosses no house, and past any piece of the town's `garrison` and its towers. */
 export function plateStem(town: Rect, plate: Rect, garrison: readonly Rect[]): { from: Point; to: Point } | null {
   const from = { x: town.x + town.w / 2, y: town.y + town.h / 2 };
   const to = { x: Math.max(plate.x, Math.min(plate.x + plate.w, from.x)), y: Math.max(plate.y, Math.min(plate.y + plate.h, from.y)) };
@@ -366,17 +382,25 @@ export function drawPlateStem(ctx: CanvasRenderingContext2D, { from, to }: NonNu
   }
 }
 
-/** What a town covers for a mark beside it. The corners of its box are bare ground, as the town is round. */
-export function townCore(cam: Camera, w: number, h: number, pos: Hex, size: CityTier | null): Rect {
-  const { x, y, w: wide, h: high } = townBox(cam, w, h, pos, size);
+/** What a town's houses cover for a wonder's label beside it: a town never goes past its own hex towards a wonder, and its houses there thin out before the edge. The corners of its box are bare ground, as the town is round. */
+export function townCore(cam: Camera, w: number, h: number, pos: Hex, look: TownLook | null): Rect {
+  const { x, y, w: wide, h: high } = townBox(cam, w, h, pos, look, 0.8 * HEX_SIZE);
   return { x: x + wide * 0.1, y, w: wide * 0.8, h: high };
 }
 
-/** The screen box of a town: a solid one of its size, or the standing picture of one that is remembered (null). */
-export function townBox(cam: Camera, w: number, h: number, pos: Hex, size: CityTier | null): Rect {
-  const scale = size ? TOWN_SCALE[size] : 1, high = size ? TOWN_HIGH * scale : 34;
+/** The screen box of a town's houses, or of the standing picture of one that is remembered (null). It goes no further than `most` from its middle. What stands higher in the middle is its `townTower`. */
+export function townBox(cam: Camera, w: number, h: number, pos: Hex, look: TownLook | null, most = Infinity): Rect {
+  const reach = Math.min(most, look ? townReach(look) : PICTURE.half), high = look ? HOUSE : PICTURE.high;
   const p = hexToPixel(pos, HEX_SIZE), foot = worldToScreen(cam, w, h, p.x, p.y), roof = worldToScreen(cam, w, h, p.x, p.y, high);
-  const half = TOWN_RADIUS * scale * cam.zoom, deep = half * Math.sin(cam.table!.lean * Math.PI / 180);
+  const half = reach * cam.zoom, deep = half * Math.sin(cam.table!.lean * Math.PI / 180);
   // The far wall is drawn smaller the lower the view, which the plate's own gap takes up.
   return { x: foot.x - half, y: roof.y - deep, w: 2 * half, h: foot.y + deep - roof.y + deep };
+}
+
+/** What of a town's tallest buildings shows over the `town` box of its houses, or null where the houses at its far edge reach as high on the screen: in every low town, and from straight above. */
+export function townTower(cam: Camera, w: number, h: number, pos: Hex, look: TownLook | null, town: Rect): Rect | null {
+  if (!look) return null;
+  const p = hexToPixel(pos, HEX_SIZE), top = worldToScreen(cam, w, h, p.x, p.y, TOWN_HIGH[townRow(look.age)]![CITY_TIERS.indexOf(look.size)]);
+  const half = CORE * townReach(look) * cam.zoom, y = top.y - half * Math.sin(cam.table!.lean * Math.PI / 180);
+  return y < town.y ? { x: top.x - half, y, w: 2 * half, h: town.y - y } : null;
 }

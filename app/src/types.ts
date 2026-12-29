@@ -1415,7 +1415,7 @@ export interface MissionView {
 export interface PlayerView {
   /** Watched, not played (AI against AI, or a spectator's whole-map view): omitted when false. */
   observer?: boolean;
-  /** Mission trees (Beta, #3430): absent or empty with the beta off. */
+  /** Missions (#3430): absent or empty in a game saved before they were the standard. */
   missions?: MissionView[];
   /** Provinces (#3333): this empire's provincial Seats, member cities, paid Patterns, and catch-up forecasts. */
   provinces?: ProvinceView[];
@@ -2029,7 +2029,7 @@ export interface RuleSwitches {
   industry?: boolean;
   /** Beta: Provinces & Outposts (#3333). */
   provinces?: boolean;
-  /** Beta: Mission trees (#3430). */
+  /** Missions (#3430): on in every new game. */
   missions?: boolean;
 }
 

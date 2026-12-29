@@ -13,3 +13,7 @@
 - Zoomed out, the badges of all units in a city hang at one spot, the lower right of its seal, and the aircraft's lay over them. It has the lower left now (`bySeal`), 32 px away, so that
   a mark on either side of a badge still fits between them. Under siege it hangs farther out, because the seal's alarm moves to the lower left when the city's name is above. A garrison and a Settler still share their spot there.
 - The town's plate knew nothing of the shown aircraft, so its badge lay over the growth bar. `restingBadges` counts it now, and the plate makes way as for any unit in hand.
+- In a city whose units stand among the houses (2026-12-29), the pair stands aslant (`townStack`), so the aircraft behind two has a place of its own there, 31 units
+  out at the upper left: that was the nearest of all places that cleared every pack by a unit or more. The houses under its stone make way (`Garrison::takes`). In a
+  smaller town the units stand before the houses, so the board puts it behind the town's middle, whichever way the view is turned (`Board::feet`). The houses under it make way there too, anew as
+  the view turns.

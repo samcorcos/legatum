@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { FACTIONS } from './data';
 import {
   addSlot, buildSetup, gameLine, mapSizeLabel, newLobby, notes, problems, removeSlot, setBlitz, setDifficulty,
-  setIndustry, setMapSize, setMissions, setProvinces, setSlot, activeCount, type Lobby, type MapSizeId, type Slot,
+  setIndustry, setMapSize, setProvinces, setSlot, activeCount, type Lobby, type MapSizeId, type Slot,
 } from './lobby';
 import { sharedTeams, teamCount, teamLabels, sheetTeams, watchingAll } from './lobbySeats';
 import { opponentsSummary } from './mobile/pregame/OpponentsPage';
@@ -52,7 +52,6 @@ function applyTs(l: Lobby, c: Change): Lobby {
     case 'set_blitz': return setBlitz(l, c.on as boolean);
     case 'set_industry': return setIndustry(l, c.on as boolean);
     case 'set_provinces': return setProvinces(l, c.on as boolean);
-    case 'set_missions': return setMissions(l, c.on as boolean);
     case 'set_seed': return { ...l, seed: (c.seed as string).trim() };
     case 'teams_off': return { ...l, slots: l.slots.map((s, i) => ({ ...s, team: i })) };
     default: throw new Error(c.m);
@@ -68,7 +67,7 @@ function rng(seed: number) {
 function randomChange(l: Lobby, pick: (n: number) => number): Change {
   const seat = pick(l.slots.length);
   const factions = ['Random', ...FACTIONS];
-  switch (pick(14)) {
+  switch (pick(13)) {
     case 0: return { m: 'add_slot' };
     case 1: return { m: 'remove_slot', seat };
     case 2: return { m: 'set_difficulty', level: (['Easy', 'Normal', 'Hard'] as const)[pick(3)] };
@@ -81,7 +80,6 @@ function randomChange(l: Lobby, pick: (n: number) => number): Change {
     case 9: return { m: 'teams_off' };
     case 10: return { m: 'set_industry', on: pick(2) === 1 };
     case 11: return { m: 'set_provinces', on: pick(2) === 1 };
-    case 12: return { m: 'set_missions', on: pick(2) === 1 };
     default: return { m: 'set_seed', seed: pick(5) ? String(pick(1_000_000)) : ' 42 ' };
   }
 }
@@ -141,8 +139,6 @@ describe.skipIf(!available)('the Rust game setup agrees with the TypeScript lobb
       expectSame(ts, page);
     };
     // Map size changes preserve enabled experiments.
-    step({ m: 'set_missions', on: true });
-    expect(buildSetup(ts, OWN_EVERYTHING).rule_experiments?.missions).toBe(true);
     step({ m: 'set_industry', on: true });
     expect(buildSetup(ts, OWN_EVERYTHING).industry).toBe(true);
     step({ m: 'set_provinces', on: true });
@@ -158,12 +154,11 @@ describe.skipIf(!available)('the Rust game setup agrees with the TypeScript lobb
     // Switching to Blitz clears all flags and blocks re-enabling them.
     step({ m: 'set_blitz', on: true });
     expect(buildSetup(ts, OWN_EVERYTHING).industry).toBeFalsy();
-    expect(buildSetup(ts, OWN_EVERYTHING).rule_experiments).toBeUndefined();
+    expect(buildSetup(ts, OWN_EVERYTHING).rule_experiments).toMatchObject({ missions: true });
     step({ m: 'set_industry', on: true });
     step({ m: 'set_provinces', on: true });
-    step({ m: 'set_missions', on: true });
     expect(buildSetup(ts, OWN_EVERYTHING).industry).toBeFalsy();
-    expect(buildSetup(ts, OWN_EVERYTHING).rule_experiments).toBeUndefined();
+    expect(buildSetup(ts, OWN_EVERYTHING).rule_experiments).toMatchObject({ missions: true });
     // Switching back to Standard re-allows enabling them.
     step({ m: 'set_blitz', on: false });
     step({ m: 'set_provinces', on: true });

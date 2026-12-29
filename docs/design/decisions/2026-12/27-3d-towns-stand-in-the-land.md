@@ -25,3 +25,5 @@ the plan in issue #3443: ground and layout together, then the Walls.
 **What stays.** Units keep their round stone bases: they are pieces, a town is a place. The 2D map does not change.
 
 **Replaces in part** `24-3d-map-is-a-tabletop.md` (solid towns on a board) and `23-3d-cities-use-the-paintings.md`.
+
+**Changed in part** by `28-3d-houses-are-one-size.md`: a town may now grow past its hex, and houses are one size.

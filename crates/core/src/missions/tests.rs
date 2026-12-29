@@ -570,7 +570,7 @@ fn one_mission_at_a_time_in_a_city() {
     assert!(city_blocker(&s, P0, slot(1, 1), town).is_some());
 }
 
-/// The order goes through a real turn; the same order in a game without the beta is refused.
+/// The order goes through a real turn; the same order in a game without missions is refused.
 #[test]
 fn the_order_begins_moves_and_stops_a_mission() {
     let (mut s, _, town) = game();

@@ -5,6 +5,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { FACTIONS } from '../../data';
+import { missionTree } from '../../missions/catalog';
 import { AMOUNT_ICON, RESOURCE_UNITS, splitAmounts } from '../../ui/amountParts';
 import { peopleCard, ROSTER_CHOICES, RULES_LINK } from './peopleCard';
 
@@ -26,7 +27,7 @@ const peoples = ROSTER_CHOICES.map((f) => {
     note: card.note && pieces(card.note),
     strengths: card.strengths.map(pieces),
     price: card.price && pieces(card.price),
-    goal: card.goal && { name: card.goal.name, terms: pieces(card.goal.terms) },
+    missions: f === 'Random' ? null : missionTree(f)!.title,
   };
 });
 const live = { version: 1, source: 'app/src/mobile/pregame/peopleCard.ts', rules: RULES_LINK, peoples };
@@ -38,22 +39,20 @@ describe('the native people cards', () => {
     expect(readFileSync(FILE, 'utf8'), 'app/public/guide/peoples.json is out of date: run PEOPLES_WRITE=1 npx vitest run src/mobile/pregame/peopleCardExport.test.ts').toBe(text);
   });
 
-  it('give every people an identity, a motto, a strength, a price and a goal with its VP', () => {
+  it('give every people an identity, a motto, a strength, a price and its missions', () => {
     expect(peoples.map((p) => p.id).sort()).toEqual(['Random', ...FACTIONS].sort());
     for (const p of peoples.filter((c) => c.id !== 'Random')) {
       expect(p.identity && p.motto, p.id).toBeTruthy();
       expect(p.strengths.length, p.id).toBeGreaterThan(0);
       expect(p.price, p.id).not.toBeNull();
-      expect(p.goal?.terms.some((t) => t.icon === 'vp'), p.id).toBe(true);
-      // The goal's name alone explains nothing: its line opens with what to do, then what it scores.
-      expect(p.goal?.terms.map((t) => t.t).join(''), p.id).toMatch(/^[A-Z][a-z]+ .+\. \+2\sVP .+\.$/);
+      expect(p.missions, p.id).toBeTruthy();
     }
   });
 
   it('read as the same sentences, with icons the app has', () => {
     for (const f of ROSTER_CHOICES) {
       const card = peopleCard(f);
-      for (const line of [...card.strengths, card.price ?? '', card.goal?.terms ?? '']) {
+      for (const line of [...card.strengths, card.price ?? '']) {
         const spoken = pieces(line).map((p) => p.t).join('');
         expect(spoken.replace(/\s/g, ' ')).toBe(line.replace(/\s/g, ' '));
         for (const { icon } of pieces(line)) {

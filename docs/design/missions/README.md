@@ -1,8 +1,8 @@
 # Mission trees
 
-Issue [#3430](https://github.com/samcorcos/legatum/issues/3430). Opt-in beta for Standard games. Why it exists: `docs/design/decisions/2026-12/27-investment-and-victory.md`.
+Issue [#3430](https://github.com/samcorcos/legatum/issues/3430). How every game is scored, since 2026-12-28 (`docs/design/decisions/2026-12/28-missions-are-the-standard-game.md`). Why it exists: `docs/design/decisions/2026-12/27-investment-and-victory.md`.
 
-Missions replace Age cards and the standalone faction goal as the way to earn VP. Captured capitals are the only other way: a world wonder is now the work of a mission and scores nothing by itself. The target (10 VP for each player) and the ten-turn hold do not change. Why it has this shape: `docs/design/decisions/2026-12/27-two-missions-each-age.md`.
+Missions are the way to earn VP. Captured capitals are the only other way: a world wonder is the work of a mission and scores nothing by itself. The target (10 VP for each player) and the ten-turn hold do not change. Why it has this shape: `docs/design/decisions/2026-12/27-two-missions-each-age.md`.
 
 ## How it plays
 

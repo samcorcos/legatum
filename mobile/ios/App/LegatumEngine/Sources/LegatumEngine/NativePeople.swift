@@ -23,11 +23,6 @@ struct PeopleBook: Decodable {
 
 /// What one people's tile and card say.
 struct PeopleWords: Decodable, Identifiable {
-    struct Goal: Decodable {
-        let name: String
-        let terms: [LinePiece]
-    }
-
     let id: String
     let name: String
     let identity: String
@@ -38,7 +33,8 @@ struct PeopleWords: Decodable, Identifiable {
     let note: [LinePiece]?
     let strengths: [[LinePiece]]
     let price: [LinePiece]?
-    let goal: Goal?
+    /// The title of its mission tree; none for Random.
+    let missions: String?
     /// The filled button for your own seat, and for any other.
     let play: String
     let choose: String
@@ -57,7 +53,7 @@ struct PieceLine: View {
     let pieces: [LinePiece]
     /// What the line is, for VoiceOver only ("Weakness: "): its mark is hidden there.
     let kind: String
-    /// Shown first, in bold ("The Reserve").
+    /// Shown first, in bold (a mission tree's title).
     let lead: String?
     @State private var icons: [String: UIImage]
 
@@ -263,7 +259,7 @@ struct PeoplePicker: View {
     }
 }
 
-/// A people's card: the large painting, name, motto, two strengths, the price, the goal with its VP and the way to the
+/// A people's card: the large painting, name, motto, two strengths, the price, the missions and the way to the
 /// full rules. A swipe on the painting or the name looks at the next people; only the button chooses.
 struct PeopleCardPage: View {
     let book: PeopleBook
@@ -389,8 +385,8 @@ struct PeopleCardPage: View {
             if let price = people.price {
                 row(GameIcon(name: "ui-trend-down", size: 20), Atlas.bad, PieceLine(pieces: price, kind: "Weakness: "))
             }
-            if let goal = people.goal {
-                row(GameIcon(name: "vp", size: 20), Atlas.vp, PieceLine(pieces: goal.terms, kind: "Goal: ", lead: goal.name))
+            if let missions = people.missions {
+                row(GameIcon(name: "vp", size: 20), Atlas.vp, PieceLine(pieces: [LinePiece(t: "Missions", n: nil, icon: nil)], lead: missions))
             }
             if people.id != "Random" {
                 RowSeparator()

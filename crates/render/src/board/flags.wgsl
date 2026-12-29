@@ -1,4 +1,4 @@
-// The pennants over the towns, after light.wgsl and wind.wgsl: a pole and a long cloth that narrows to its end.
+// The pennants over the towns, after light.wgsl, windows.wgsl and wind.wgsl: a pole and a long cloth that narrows to its end.
 const POLE = 6.;
 const LONG = 6.9;
 // Half the height of the cloth at the pole and at its end.
@@ -15,6 +15,8 @@ struct Flag {
     @location(2) @interpolate(flat) color: vec4f,
     // How much of it shows, whether it is cloth, and the light on its folds.
     @location(3) own: vec3f,
+    // Its town's windows.
+    @location(4) @interpolate(flat) windows: vec2u,
 }
 // The middle of the cloth, `u` of the way along, from the top of its pole. `wind` is the push where the pole stands. Cloth that
 // hangs still has none.
@@ -32,7 +34,7 @@ fn cloth(u: f32, foot: vec2f, wind: vec2f, live: bool) -> vec4f {
     let out = LONG*u*cos(down);
     return vec4(way*out+vec2(-way.y,way.x)*flap*wave,-LONG*u*sin(down)*(.55+.45*u)+.3*flap*wave,cos(phase)*min(3.*u,1.));
 }
-@vertex fn flag(@builtin(vertex_index) i: u32, @location(0) at: vec4f, @location(1) color: vec4f, @location(2) size: f32) -> Flag {
+@vertex fn flag(@builtin(vertex_index) i: u32, @location(0) at: vec4f, @location(1) color: vec4f, @location(2) size: f32, @location(3) windows: vec2u) -> Flag {
     let foot = at.xyz;
     let live = color.w > .5;
     var p: vec3f;
@@ -61,7 +63,7 @@ fn cloth(u: f32, foot: vec2f, wind: vec2f, live: bool) -> vec4f {
         own.y = 1.;
         own.z = middle.w;
     }
-    return Flag(board.view*vec4(p,1.),p,n,color,own);
+    return Flag(board.view*vec4(p,1.),p,n,color,own,windows);
 }
 @fragment fn flag_color(v: Flag) -> @location(0) vec4f {
     // Dyed wool, not paint: a little greyer than the colour on the page.
@@ -72,5 +74,5 @@ fn cloth(u: f32, foot: vec2f, wind: vec2f, live: bool) -> vec4f {
     if v.color.w < .5 { c = mix(.85*c,washed(c),.4); }
     // Thin cloth takes some of the sky from above, whichever way it faces.
     let n = normalize(normalize(v.n)+vec3(0.,0.,.45*v.own.y));
-    return vec4(lit(c,n,v.p,v.clip.xy,.9,.03,1.),v.own.x);
+    return vec4(lit(c,n,v.p,v.clip.xy,.9,.03,1.),v.own.x*(1.-window(v.p,v.p.z-100.,v.windows)));
 }

@@ -1,4 +1,5 @@
-import { cityRow } from './cityOrigin';
+import { CITY_TIERS } from './cityArt';
+import { cityRow, townLook } from './cityOrigin';
 import { ownerColor } from './unitModel';
 import { expect, it } from 'vitest';
 import type { PlayerView } from '../types';
@@ -34,4 +35,16 @@ it('knows a remembered town by what the view holds, and nothing of one on unexpl
   expect(cityRow(v, { ...v.cities[0], visible: false }, 44)).toEqual([44, 14, 3, 1, 'Byzantium', 2, 0, 0, ownerColor(v, 0)]);
   v.tiles[44].explored = false;
   expect(cityRow(v, v.cities[0], 44)).toBeUndefined();
+});
+
+it('gives the marks the age and size it sends the renderer', () => {
+  const v = scene(), c = v.cities[0]!;
+  for (const [era, population, look] of [[1, 3, { age: 0, size: 'hamlet' }], [6, 8, { age: 5, size: 'city' }], [9, 30, { age: 8, size: 'metropolis' }]] as const) {
+    v.players[0]!.era = era;
+    const row = cityRow(v, { ...c, population }, 44)!, as = townLook(v, { ...c, population });
+    expect(as).toEqual({ ...look, walled: true });
+    expect([row[2], row[3]]).toEqual([CITY_TIERS.indexOf(as.size), as.age + 1]);
+  }
+  expect(townLook(v, { ...c, walls: false }).walled).toBe(false);
+  expect(townLook(v, { ...c, walls: false, walls_building: true }).walled).toBe(true);
 });

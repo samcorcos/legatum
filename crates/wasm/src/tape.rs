@@ -314,6 +314,24 @@ mod tests {
     use super::*;
     use legatum_core::{CityId, Hex, Order, PlayerId, ProductionItem, UnitId, UnitKind};
 
+    /// A Blitz game recorded before missions were the standard starts without them on replay.
+    #[test]
+    fn a_blitz_tape_replays_with_the_missions_setting_it_was_recorded_with() {
+        for missions in [false, true] {
+            let mut setup = GameSetup::all_ai(7);
+            setup.blitz = true;
+            setup.rule_experiments.missions = missions;
+            let tape = Tape {
+                version: TAPE_VERSION,
+                initial_hash: 0,
+                turns: vec![],
+                setup,
+            };
+            let state = tape.try_initial_state().unwrap();
+            assert_eq!(legatum_core::missions::enabled(&state), missions);
+        }
+    }
+
     fn sample() -> Tape {
         let mut orders = OrderMap::new();
         orders.insert(
