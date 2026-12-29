@@ -130,12 +130,12 @@ Enduring philosophy for scaling decisions, automation, and advice lives in [Prin
 
 ## War
 
-War is fought directly on the hex map under simultaneous turns, where positioning, terrain, logistics and diplomacy decide campaigns (the previous Player Campaigns iteration was removed on 2026-12-28; see [decision](decisions/2026-12/28-player-campaigns-removed.md) and [Principles of Empire Management](principles-of-empire-management.md)).
+Enduring combat and campaign philosophy lives in [Principles of Warfare](principles-of-warfare.md). War is fought directly on the hex map under simultaneous turns, where positioning, terrain, unit counters, occupation, and diplomacy decide campaigns (the previous Player Campaigns iteration was removed on 2026-12-28; see [decision](decisions/2026-12/28-player-campaigns-removed.md) and [Principles of Empire Management](principles-of-empire-management.md)).
 
 - **Terrain and fortifications matter:** Hills, Forest, Rivers, Mountains, Walls and Siege equipment shape choke points and assaults.
 - **Combined arms across eras:** melee, ranged, mounted, Siege, and late-game air power (Fighters, Bombers and Air Defence) counter one another.
 - **Strategic supply chains:** Industry manufacturing chains (Steel, Munitions, Machines, Microchips) and contestable resource tiles tie military capacity to territory and roads.
-- **Battle forecasts before committing:** expected damage, losses and city capture odds are computed by the core engine before you submit orders (see Legibility).
+- **Battle forecasts before committing:** exact damage, losses and city capture outcomes are computed by the core engine before you submit orders (see Legibility).
 - **Diplomacy and coalitions:** sticky alliances, occupation locks and balance-of-power coalitions shape when wars open and how they settle ([Principles of Diplomacy](principles-of-diplomacy.md)).
 
 ## Victory and anti-snowball
@@ -175,7 +175,7 @@ A new player should never make an obviously bad decision because the game hid th
 
 - **Every number breaks down on hover.** "+11 Science = 2 Capital + 2 Citizens + 3 Library + 4 University."
 - **Every choice shows its forecast,** computed by running the real simulation, not by a hand-written estimate.
-- **Battle forecasts** before you commit an attack: expected damage, losses and city capture odds.
+- **Battle forecasts** before you commit an attack: exact damage, losses and city capture outcomes.
 - **An optional advisor** flags clearly bad moves and teaches optional controls in one line without issuing orders.
 - **Turn reports** explain what happened and why (see Simultaneous turns).
 
