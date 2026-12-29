@@ -240,15 +240,23 @@ impl Planner<'_> {
         i64::from(u.hp) * 1000 / i64::from(worst.max(1))
     }
 
-    /// Bring a garrison and reserves to the threatened city before the enemy can hit it.
-    /// No forecast assumes a peaceful rival's unsubmitted orders; this only stages visible
-    /// defenders against a legal declaration or an army already at war.
-    fn stage_supported_defence(
+    /// Reserve every threatened centre before any city recruits optional guards.
+    fn stage_supported_defence(&mut self, staging: &[(&CityView, Vec<&UnitView>)]) {
+        let mut claimed = BTreeSet::new();
+        for (city, attackers) in staging {
+            self.stage_garrison(city, attackers, &mut claimed);
+        }
+        let nearby: Vec<_> = staging.iter().map(|(city, _)| city.pos).collect();
+        for (city, attackers) in staging {
+            self.stage_city_ring(city, attackers, &mut claimed, &nearby);
+        }
+    }
+
+    fn stage_garrison(
         &mut self,
         city: &CityView,
         attackers: &[&UnitView],
         claimed: &mut BTreeSet<UnitId>,
-        nearby: &[legatum_core::Hex],
     ) {
         let terrain = self
             .view()
@@ -311,6 +319,20 @@ impl Planner<'_> {
                 claimed.insert(u.id);
             }
         }
+    }
+
+    fn stage_city_ring(
+        &mut self,
+        city: &CityView,
+        attackers: &[&UnitView],
+        claimed: &mut BTreeSet<UnitId>,
+        nearby: &[legatum_core::Hex],
+    ) {
+        let terrain = self
+            .view()
+            .tile(city.pos)
+            .and_then(|t| t.terrain)
+            .unwrap_or(legatum_core::Terrain::Plains);
         // Gene `rome_opening_finish`: against a neighbour still at peace the garrison stays,
         // and the opening march is not recalled.
         if self.rome_finish()
@@ -787,11 +809,7 @@ impl Planner<'_> {
                 forecast = next;
             }
         }
-        let nearby: Vec<_> = staging.iter().map(|(city, _)| city.pos).collect();
-        let mut claimed = BTreeSet::new();
-        for (city, imminent) in staging {
-            self.stage_supported_defence(city, &imminent, &mut claimed, &nearby);
-        }
+        self.stage_supported_defence(&staging);
     }
 
     fn replace_supported_order(&mut self, unit: legatum_core::UnitId, order: Order) {
@@ -1792,13 +1810,57 @@ mod tests {
     }
 
     #[test]
+    fn empty_city_gets_the_only_reinforcement_before_either_ring() {
+        use crate::Brain;
+        let west = Hex::new(6, 6);
+        let east = Hex::new(10, 6);
+        for (west_id, east_id) in [(1, 2), (2, 1)] {
+            for kind in [UnitKind::Spearman, UnitKind::Horseman] {
+                let mut v = ViewBuilder::new(24, 16)
+                    .city(west_id, ME, west, 3)
+                    .city(east_id, ME, east, 3)
+                    .unit(1, ME, UnitKind::Spearman, west)
+                    .unit(2, ME, kind, Hex::new(8, 6))
+                    .unit(3, ENEMY, UnitKind::Spearman, Hex::new(8, 8))
+                    .build();
+                allow_declaration(&mut v);
+                let orders = crate::fixture::brain(&v, 7, AiDifficulty::Hard).plan(&v);
+                crate::fixture::assert_valid(&v, &orders);
+                assert!(orders.iter().any(|o| matches!(o,
+                    Order::MoveUnit { unit: UnitId(2), to } | Order::MoveUnitPath { unit: UnitId(2), to, .. } if *to == east)), "{orders:?}");
+                for turn in 0..4 {
+                    let mut p = planner(&v);
+                    if turn == 0 {
+                        p.orders.push(Order::MoveUnit {
+                            unit: UnitId(2),
+                            to: east,
+                        });
+                    }
+                    p.supported_defence_orders();
+                    for order in p.orders {
+                        if let Order::MoveUnit {
+                            unit: UnitId(2),
+                            to,
+                        } = order
+                        {
+                            v.units[1].pos = to;
+                        }
+                    }
+                    assert_eq!(v.units[1].pos, east);
+                    v.turn += 1;
+                }
+            }
+        }
+    }
+
+    #[test]
     fn two_threatened_cities_keep_their_guards_in_either_order() {
         let west = Hex::new(6, 6);
         let east = Hex::new(10, 6);
-        for reverse in [false, true] {
+        for (west_id, east_id) in [(1, 2), (2, 1)] {
             let mut v = ViewBuilder::new(24, 16)
-                .city(1, ME, west, 3)
-                .city(2, ME, east, 3)
+                .city(west_id, ME, west, 3)
+                .city(east_id, ME, east, 3)
                 .unit(1, ME, UnitKind::Spearman, west)
                 .unit(2, ME, UnitKind::Spearman, east)
                 .unit(3, ME, UnitKind::Spearman, Hex::new(7, 6))
@@ -1806,9 +1868,6 @@ mod tests {
                 .unit(5, ME, UnitKind::Spearman, Hex::new(3, 6))
                 .unit(6, ENEMY, UnitKind::Spearman, Hex::new(8, 8))
                 .build();
-            if reverse {
-                v.cities.reverse();
-            }
             allow_declaration(&mut v);
             for turn in 0..6 {
                 let mut p = planner(&v);
@@ -1882,12 +1941,7 @@ mod tests {
             unit: UnitId(5),
             to: reserved,
         });
-        p.stage_supported_defence(
-            &v.cities[0],
-            &[&v.units[3]],
-            &mut BTreeSet::new(),
-            &[v.cities[0].pos],
-        );
+        p.stage_supported_defence(&[(&v.cities[0], vec![&v.units[3]])]);
         assert!(p.orders.contains(&scout));
         assert!(
             p.orders
@@ -1911,21 +1965,11 @@ mod tests {
         }
         let mut v = b.build();
         let mut p = planner(&v);
-        p.stage_supported_defence(
-            &v.cities[0],
-            &[&v.units[3]],
-            &mut BTreeSet::new(),
-            &[v.cities[0].pos],
-        );
+        p.stage_supported_defence(&[(&v.cities[0], vec![&v.units[3]])]);
         assert!(p.orders.is_empty(), "{:?}", p.orders);
         v.units.remove(0);
         let mut p = planner(&v);
-        p.stage_supported_defence(
-            &v.cities[0],
-            &[&v.units[2]],
-            &mut BTreeSet::new(),
-            &[v.cities[0].pos],
-        );
+        p.stage_supported_defence(&[(&v.cities[0], vec![&v.units[2]])]);
         assert_eq!(
             p.orders,
             [Order::MoveUnit {
@@ -2450,7 +2494,7 @@ mod tests {
             if !founder_known {
                 p.roman_founder = None;
             }
-            p.stage_supported_defence(&city, &[&enemy], &mut BTreeSet::new(), &[city.pos]);
+            p.stage_supported_defence(&[(&city, vec![&enemy])]);
             p.orders.contains(&Order::FoundCity { unit: UnitId(1) })
         };
         assert!(!run(false), "without the exemption the stand recalls it");
