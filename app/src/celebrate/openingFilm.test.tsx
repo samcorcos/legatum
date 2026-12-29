@@ -78,4 +78,7 @@ it('resolves openingFilmReady true immediately when no film is warming, on canpl
   expect(result).toBe(true);
   // Timeout skips warm-up so a slow connection never competes with the film.
   await expect(openingFilmReady(undefined, 1)).resolves.toBe(false);
+  // A film that already failed before openingFilmReady() runs resolves immediately instead of timing out.
+  Object.defineProperty(video, 'error', { value: { code: 2 }, configurable: true });
+  await expect(openingFilmReady(undefined, 60_000)).resolves.toBe(true);
 });

@@ -104,8 +104,8 @@ impl Casters {
             min_filter: wgpu::FilterMode::Nearest,
             ..Default::default()
         });
-        let parts = [include_str!("light.wgsl"), include_str!("casters.wgsl")];
-        let module = gpu::module(d, "casters", &parts);
+        let code = casters_wgsl();
+        let module = gpu::module(d, "casters", &[&code]);
         let pipe = |fragment| {
             let draw = Draw {
                 module: &module,

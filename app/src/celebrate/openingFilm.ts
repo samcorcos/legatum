@@ -48,7 +48,7 @@ export function warmOpeningFilm(): void {
  */
 export function openingFilmReady(signal?: AbortSignal, maxWaitMs = 4000): Promise<boolean> {
   if (signal?.aborted) return Promise.resolve(false);
-  if (!film || film.readyState >= 4) return Promise.resolve(true);
+  if (!film || film.readyState >= 4 || film.error) return Promise.resolve(true);
   const target = film;
   return new Promise((resolve) => {
     let settled = false;

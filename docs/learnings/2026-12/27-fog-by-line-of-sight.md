@@ -2,7 +2,7 @@
 
 On the 3D map (#3396) three surfaces lie under the fog of war: known land's own edge, a skirt that hangs from it, and a floor.
 Their heights come from known land, so shading any of them by its own position, slope or shadow would draw that shape through
-the fog. `fog` in `crates/render/src/board/ground.wgsl` follows the line of sight on to two fixed flat sheets and reads its cloud
+the fog. `fog` in `crates/render/src/board/ground_shared.wgsl` follows the line of sight on to two fixed flat sheets and reads its cloud
 there, so all three show one unbroken picture and the seams vanish at every lean.
 
 - The size of a pixel comes from the distance, not from `dpdx`: a derivative jumps where one surface ends and the next begins,
