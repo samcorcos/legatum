@@ -320,10 +320,21 @@ fn demand_with(view: &PlayerView, resource: Resource, prospects: bool) -> Option
             )
         });
         let capacity = (works + prospective) as i32 * legatum_core::industry::MUNITIONS_PER_WORKS;
-        aircraft.extend(std::iter::repeat_n(
-            12,
-            (capacity - committed).max(0) as usize,
-        ));
+        // A Works needs a pair. Keep an incentive to find the first deposit,
+        // but let an empire trade surplus Coal for missing Niter (and vice versa).
+        let partner = if resource == Resource::Coal {
+            Resource::Niter
+        } else {
+            Resource::Coal
+        };
+        let matching = view
+            .supply
+            .iter()
+            .find(|s| s.resource == partner && s.revealed)
+            .map_or(0, |s| s.spare)
+            .max(1);
+        let slots = (capacity - committed).clamp(0, matching);
+        aircraft.extend(std::iter::repeat_n(12, slots as usize));
     }
     if prospects
         && resource == Resource::Oil
@@ -1303,6 +1314,27 @@ mod tests {
         // Prospective demand values Oil for Machines and Coal for Munitions before Flight.
         assert!(own_gain(&v, Resource::Oil, 2) > 0);
         assert!(own_gain(&v, Resource::Coal, 2) > 0);
+    }
+
+    #[test]
+    fn industry_can_trade_surplus_for_the_missing_works_input() {
+        let mut v = ready_view(5);
+        v.rule_experiments.industry = true;
+        v.research
+            .known
+            .extend([TechId::Machinery, TechId::Gunpowder]);
+        let mut needs = |coal, niter| {
+            v.supply = vec![
+                supply(Resource::Coal, coal, 0),
+                supply(Resource::Niter, niter, 0),
+            ]
+            .into();
+            (unmet(&v, Resource::Coal), unmet(&v, Resource::Niter))
+        };
+        assert_eq!(needs(0, 0), (1, 1));
+        assert_eq!(needs(6, 0), (0, 6));
+        assert_eq!(needs(0, 6), (6, 0));
+        assert_eq!(needs(6, 3), (0, 3));
     }
 
     #[test]
