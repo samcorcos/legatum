@@ -646,7 +646,16 @@ describe('the screens', () => {
     expect(host.querySelector('input')?.value).toBe('35');
     await card(v, [{ type: 'DeclareWar', against: ally.team }]);
     expect(choices()).toBeNull();
-    expect(host.textContent).toContain('declaring War');
+    expect(host.textContent).toContain('War');
+    // A surprise war against another team brings this otherwise eligible recipient in as a defender.
+    const war = { type: 'DeclareWar', against: 99 } as const;
+    const defending: PlayerView = { ...v, diplomacy: { ...v.diplomacy, actions: [
+      { order: war, effective_turn: v.turn, cost: 0, blocked_reason: null, new_wars: [{ team: ally.team, enemy: v.team }] },
+    ] } };
+    await card(defending, [war]);
+    expect(choices()).toBeNull();
+    await card(defending);
+    expect(choices()?.options.length).toBe(2);
     await card({ ...v, diplomacy: { ...v.diplomacy, met: [] } });
     expect(host.textContent).toContain('Meet another team first');
     expect(choices()).toBeNull();

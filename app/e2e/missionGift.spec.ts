@@ -24,23 +24,31 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, 
     await expect(amount).toHaveValue('60');
     await card.getByTestId('give-gold').click();
     await expect(card.getByTestId('gift-queued')).toContainText('60');
+    await who.selectOption({ index: 3 });
+    await expect(card.getByRole('status')).toContainText('queued at least 100 Gold');
+    await expect(card.getByRole('alert')).toHaveCount(0);
+    await expect(amount).toHaveCount(0);
+    if (process.env.LEGATUM_SHOTS) await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/covered-${size.width}.png` });
+    await who.selectOption({ index: 2 });
     await card.getByText('Cancel', { exact: true }).click();
     await who.selectOption({ index: 1 });
     await card.getByText('Cancel', { exact: true }).click();
     await expect(card.getByTestId('give-gold')).toBeEnabled();
   });
-});
 
-test('a one-sided Trade explains how to give a mission gift without blocking the deal', async ({ page }) => {
-  await openMissionGame(page, { deals: true, faction: 'Switzerland', missions: { [key(1, 2)]: active(35, 'Basel', 2, [0, 0, 0]) } });
-  await page.evaluate(() => {
-    const game = (window as unknown as { legatum: { getState(): { set(values: object): void } } }).legatum.getState();
-    // This save has a road to the Mongols.
-    game.set({ diplomacyTakeover: { mode: 'deal', team: 6, kind: 'Trade', gold: 100 } });
+  test('a one-sided Trade explains how to give a mission gift without blocking the deal', async ({ page }) => {
+    await openMissionGame(page, { phone, deals: true, faction: 'Switzerland', missions: { [key(1, 2)]: active(35, 'Basel', 2, [0, 0, 0]) } });
+    await page.evaluate(() => {
+      const game = (window as unknown as { legatum: { getState(): { set(values: object): void } } }).legatum.getState();
+      // This save has a road to the Mongols.
+      game.set({ diplomacyTakeover: { mode: 'deal', team: 6, kind: 'Trade', gold: 100 } });
+    });
+    const table = page.getByTestId(phone ? 'deal-page' : 'deal-table'), hint = table.getByText(/Use Give Gold instead/);
+    await expect(hint).toBeVisible();
+    await hint.scrollIntoViewIfNeeded();
+    await expect(hint).toBeInViewport();
+    if (process.env.LEGATUM_SHOTS) await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/3885-deal-${size.width}.png` });
+    await table.getByTestId('deal-they-give').getByRole('button', { name: '+ Gold a turn' }).click();
+    await expect(hint).toHaveCount(0);
   });
-  const table = page.getByTestId('deal-table'), hint = table.getByText(/Use Give Gold instead/);
-  await expect(hint).toBeVisible();
-  if (process.env.LEGATUM_SHOTS) await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/3885-deal.png` });
-  await table.getByTestId('deal-they-give').getByRole('button', { name: '+ Gold a turn' }).click();
-  await expect(hint).toHaveCount(0);
 });
