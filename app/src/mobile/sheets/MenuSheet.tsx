@@ -126,7 +126,7 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
         sub="Voice notes saved with this game" value={liveFeedbackEnabled ? 'On' : 'Off'}
         onTap={go(() => setLiveFeedbackEnabled(!liveFeedbackEnabled))} />;
       case 'account': return <Row key={id} testid="menu-account" icon={line('account')} label={account.label} sub={account.sub} onTap={dialog('account')} />;
-      case 'ask': return <Row key={id} testid="menu-ask" icon={line('guide')} label="Ask a question" sub="Answers from your own game" onTap={go(() => requestAnimationFrame(openAsk))} />;
+      case 'ask': return <Row key={id} testid="menu-ask" icon={line('guide')} label="Ask a question" sub="Answers from your own game" onTap={go(() => requestAnimationFrame(() => openAsk()))} />;
       case 'guide': return <Row key={id} testid="menu-guide" icon={line('guide')} label="How to Play" sub="The rulebook" onTap={go(openGuide)} />;
       case 'feedback': return <Row key={id} testid="menu-feedback" icon={line('feedback')} label="Send feedback" sub="Ideas and problems, posted publicly" onTap={dialog('feedback')} />;
       case 'research': return <Row key={id} icon={<Icon name="milestone-six-techs" size={20} />} label="Research" sub={`${possessiveOf(empireOfPlayer(view, view.me))} technologies`} onTap={go(() => s().set({ techOpen: true }))} />;

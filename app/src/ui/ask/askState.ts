@@ -8,7 +8,8 @@ import type { Show } from './questions';
 /** `ring`: what "Show me" points at, until the next click or key. */
 export const useAsk = create<{ production: ProductionFacts | null; ring: AdvisorTarget }>(() => ({ production: null, ring: null }));
 export const ASK_EVENT = 'legatum:ask';
-export const openAsk = () => { window.dispatchEvent(new Event(ASK_EVENT)); };
+/** Opens the bar, on the answer to one of its written questions if `id` names it. */
+export const openAsk = (id?: string) => { window.dispatchEvent(new CustomEvent(ASK_EVENT, { detail: id })); };
 
 /** Opens the place an answer names and points at its control. It never clicks one that gives an order. */
 export function show({ go, ring }: Show) {

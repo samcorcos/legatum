@@ -177,6 +177,24 @@ it('offers an upgrade to a unit under lethal city fire only when it saves the un
   expect(answer('upgrade', c).show).toBeDefined();
 });
 
+it('says why no unit can upgrade yet, the selected unit first', () => {
+  const c = cities(), unit = (kind: 'Spearman' | 'Archer', id: number) => ({ ...soldier(c, { id, kind }), pos: c.city!.pos, upgrade_to: UNIT_STATS[kind].upgradesTo, upgrade_cost: 10, upgrade_supply_blocker: null } as never);
+  c.view.units = [unit('Archer', 901), unit('Spearman', 902)];
+  c.view.research.known = [];
+  const says = () => answer('upgrade', c).text.at(-1);
+  expect(says()).toMatch(/^Your Archer .* can’t become .* yet\. Research .* first\.$/);
+  c.local = { ...useGame.getState(), selection: { kind: 'unit', id: 902 } } as never;
+  expect(says()).toMatch(/^Your Spearman .* can’t become .* yet\. Research .* first\.$/);
+  // Another that can upgrade is offered after it.
+  c.view.economy.gold = 500;
+  c.view.supply = c.view.supply?.map((s) => ({ ...s, revealed: true, spare: 5 }));
+  c.view.research.known = [UNIT_STATS[UNIT_STATS.Archer.upgradesTo!].requires!];
+  const both = answer('upgrade', c);
+  expect(both.text[1]).toMatch(/^Your Spearman .* can’t become .* yet\./);
+  expect(both.text[2]).toMatch(/^Your Archer .* can become .* now/);
+  expect(both.show).toBeDefined();
+});
+
 it('says who chooses the builds of an outpost or a province’s city, and never sends you back to it', () => {
   const c = cities(), seat = c.city!;
   c.view.rule_experiments = { ...c.view.rule_experiments, provinces: true } as never;

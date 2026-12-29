@@ -18,16 +18,21 @@ const blockers = 'dialog[open]:not([data-dismissible]):not(.command-bar), [data-
 
 export function useCommandBar(openMenu: (page: MenuPage | 'none') => void) {
   const [seat, setSeat] = useState<string | null>(null);
+  // The question a link asked for the player, if one opened the bar.
+  const [ask, setAsk] = useState<string | null>(null);
   // The turn and Ready belong to it: a bar left open over a new turn closes, or its Enter would answer the wrong one.
   const available = useGame((s) => !s.busy && !s.place && !!s.views?.[s.seat] && !s.views[s.seat]?.finished && !isReadOnlyObserver(s) ? [s.seat, s.views[s.seat]!.turn, !!s.ready[s.seat]].join() : null);
   const close = () => setSeat(null);
-  const open = () => {
+  const openOn = (id: unknown) => {
     if (available === null || document.querySelector(blockers)) return;
     openMenu('none');
     setSeat(available);
+    setAsk(QUESTIONS.find((q) => q.id === id)?.id ?? null);
     useAdvisor.getState().markSeen('commandBar');
   };
+  const open = () => openOn(null);
   useEffect(() => {
+    const link = (e: Event) => openOn((e as CustomEvent).detail);
     if (seat !== available) close();
     const key = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || e.altKey || e.shiftKey || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'k') return;
@@ -38,10 +43,10 @@ export function useCommandBar(openMenu: (page: MenuPage | 'none') => void) {
       if (!e.repeat) { if (seat === null) open(); else close(); }
     };
     window.addEventListener('keydown', key, true);
-    window.addEventListener(ASK_EVENT, open);
-    return () => { window.removeEventListener('keydown', key, true); window.removeEventListener(ASK_EVENT, open); };
+    window.addEventListener(ASK_EVENT, link);
+    return () => { window.removeEventListener('keydown', key, true); window.removeEventListener(ASK_EVENT, link); };
   }, [available, seat]);
-  return { open: available !== null ? open : null, visible: seat !== null && seat === available, close };
+  return { open: available !== null ? open : null, visible: seat !== null && seat === available, close, ask };
 }
 
 /** The seat's own view, as the questions read it. */
@@ -71,13 +76,13 @@ function idsOf(rows: Destination[]): string[] {
 }
 
 /** `places`: the desktop's screens, settings and names. Without it (a phone) the bar only answers questions. */
-export function CommandBar({ close, places }: { close(): void; places?: { menu(page: MenuPage): void; sidebar(page: 'turn' | 'race'): void; actions?: readonly MenuAction[] } }) {
+export function CommandBar({ close, places, ask = null }: { close(): void; ask?: string | null; places?: { menu(page: MenuPage): void; sidebar(page: 'turn' | 'race'): void; actions?: readonly MenuAction[] } }) {
   const input = useRef<HTMLInputElement>(null);
   const { dialogProps } = useModalDialog({ onClose: close, initialFocus: places ? input : undefined, restoreFocus: true, backdrop: 'pointerdown', trapKeys: true });
   const [query, setQuery] = useState('');
   // The row the player moved to. Rows come and go under it (the Guide arrives, another tab turns Claude off), and Enter must not take another.
   const [picked, setPicked] = useState<string | null>(null);
-  const [asked, setAsked] = useState<string | null>(null);
+  const [asked, setAsked] = useState<string | null>(ask);
   // A question typed for Claude: waiting for the player's yes (`consent`: the view it was asked in), for the reply, or answered (null: it couldn't be, and `trouble` says why).
   const [typedAsk, setTypedAsk] = useState<{ text: string; reply?: Reply | null; trouble?: string; consent?: PlayerView } | null>(null);
   const latest = useRef(0);
@@ -227,7 +232,7 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
 /** The phone's way in: no screens or settings, only questions. */
 export function AskBar() {
   const bar = useCommandBar(noMenu);
-  return <>{bar.visible && <CommandBar close={bar.close} />}<AskRing /></>;
+  return <>{bar.visible && <CommandBar close={bar.close} ask={bar.ask} />}<AskRing /></>;
 }
 const noMenu = () => {};
 /** The question as typed is already the heading, so its written twin is not repeated. */

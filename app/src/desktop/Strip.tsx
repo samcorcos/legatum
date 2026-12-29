@@ -13,6 +13,7 @@ import { isReadOnlyObserver, useGame } from '../store';
 import type { PlayerView } from '../types';
 import { buildVpModel, type VpRow } from '../vpModel';
 import { Amounts } from '../ui/Amounts';
+import { AskNudge } from '../ui/ask/AskLink';
 import { thousands } from '../score';
 import { signed } from '../ui/bits';
 import { DecadenceNote } from '../ui/DecadenceNote';
@@ -50,6 +51,7 @@ function Treasury({ view }: { view: PlayerView }) {
         {queued > 0 && <div className="bd-note" data-testid="queued-gold-note">Treasury {thousands(e.gold)} · queued this turn −{thousands(queued)} · left to spend {thousands(gold)}</div>}
         <Decadence view={view} />
         <div className="bd-note" data-testid="desert-note">If your treasury cannot pay your upkeep, a unit deserts.</div>
+        <AskNudge id="gold" when={e.gold_per_turn.total < 0} />
       </>}>
       {warn && <Icon name="ui-alert" size={13} label="Treasury warning" />}
       <YieldIcon k="gold" size={15} />

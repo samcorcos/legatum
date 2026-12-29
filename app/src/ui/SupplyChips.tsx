@@ -3,6 +3,7 @@
 // unit and building by building (each with Show on map, which steps through a group), what builds in progress hold,
 // what is idle, what is spare and what the spare can still pay for, and which deposits supply it. A shortage shows
 // an alert mark and the idle count, never colour alone. The numbers and every line come from the core's `SupplyView`.
+import { AskNudge } from './ask/AskLink';
 import { coarsePointer } from './useCoarsePointer';
 import { useRef } from 'react';
 import { RESOURCE_INFO, STRATEGIC_RESOURCES, UNSUPPLIED_STRENGTH_PERCENT, aWorks, depositHolders, empireHolds, eraResource, fixClause, heldEntries, idleCountText, idleEntries, levyClause, levyUntil, resourceUsersThisEra, resourceUsers, revealHint, suppliesAny, supplyAtWork, supplyRuleText, usedEntries, type IdleEntry, type UsedEntry } from '../resources';
@@ -373,7 +374,7 @@ export function SupplyChips({ view, orders, errors }: { view: PlayerView; orders
   return <div className="supplies">
     {chips.map((s) => {
       const { cut, name, short, missing, tip, summary, idle, spare, fraction } = supplyChip(view, s, orders, errors);
-      return <Tip key={s.resource} rich content={tip} summary={summary}
+      return <Tip key={s.resource} rich content={<>{tip}<AskNudge id="iron" when={s.resource === 'Iron' && spare <= 0} /></>} summary={summary}
         className={`stat supply-stat supply-${s.resource.toLowerCase()}${s.resource === mine ? ' supply-era' : ''}${short || missing ? ' supply-short' : ''}${missing ? ' supply-missing' : ''}`}>
         <SupplyIcon resource={s.resource} size={24} />
         <span className="supply-name">{name}</span>

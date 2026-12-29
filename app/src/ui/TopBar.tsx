@@ -16,6 +16,7 @@ import { itemName } from '../data';
 import { bankruptcyWarning, FORECAST_ASSUMPTIONS } from './forecastWarnings';
 import { ScienceHoverSummary } from './ScienceHover';
 import { Amount, Amounts, Quantity } from './Amounts';
+import { AskNudge } from './ask/AskLink';
 import { CitiesButton } from './CitiesOverview';
 import { HoardReadout, TombReadout } from './FactionGoalProgress';
 import { DecadenceNote } from './DecadenceNote';
@@ -167,7 +168,7 @@ export function TopBar() {
           <span className="obs-seat-badge" data-testid="obs-team-fog-badge">Observing · Team vision</span>
         )}
         {view.players.find((p) => p.id === view.me)?.faction !== 'Inca' && (
-          <Tip content={<><BreakdownTable b={e.gold_per_turn} title="Gold per turn" />{goldNotes}</>} summary={goldSummary ? `Gold per turn: ${e.gold_per_turn.total} · ${goldSummary}` : undefined} className="stat gold-stat">
+          <Tip content={<><BreakdownTable b={e.gold_per_turn} title="Gold per turn" />{goldNotes}<AskNudge id="gold" when={e.gold_per_turn.total < 0} /></>} summary={goldSummary ? `Gold per turn: ${e.gold_per_turn.total} · ${goldSummary}` : undefined} className="stat gold-stat">
             <YieldIcon k="gold" size={16} />
             <b data-celebration-counter="gold"><Roll value={gold} format={thousands} /><CounterDelta counter="gold" /></b>
             <HoardReadout view={view} gold={gold} />
