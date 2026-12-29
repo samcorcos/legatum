@@ -22,6 +22,7 @@ import { Kbd } from '../ui/bits';
 import { Terms } from '../ui/DiplomacyPanel';
 import { PortraitFrame } from '../ui/premium';
 import { TreatyEmblem } from '../ui/ringMedallion';
+import { UnitsInside, unitsInside } from '../ui/UnitsInside';
 import { useCoarsePointer } from '../ui/useCoarsePointer';
 import './answerTable.css';
 
@@ -178,7 +179,8 @@ export function AnswerTable({ view, offer, asked, chain, close }: {
             <AnswerButton primary={futile && d.canAcceptTheirs} data-testid="answer-back" onClick={back}>Back to their offer</AnswerButton>
           </div>
         </> : <>
-          {accept?.blocked_reason && <p className="pt-blocked" data-testid="answer-blocked">Can’t accept now: {sentence(accept.blocked_reason)}</p>}
+          {accept?.blocked_reason && <p className="pt-blocked" data-testid="answer-blocked">{unitsInside(view, accept).length ? '' : 'Can’t accept now: '}{sentence(accept.blocked_reason)}</p>}
+          <UnitsInside view={view} action={accept} />
           <p className="dt-note" data-testid="answer-note">Answer by turn {offer.respond_by}. Sending a counter-offer ends their offer.</p>
           <div className="pt-actions">
             {accept && <AnswerButton primary={!accept.blocked_reason} hotkey="A" disabled={!!accept.blocked_reason} data-testid="answer-accept" onClick={() => answer(accept)}>Accept</AnswerButton>}
@@ -207,6 +209,7 @@ export function CallTable({ view, call, close }: { view: PlayerView; call: WarCa
     respondToCall(call, a, planned);
   };
   const canJoin = !ended && !!join;
+  const inside = unitsInside(view, join).length > 0;
   useAnswerKeys({ a: canJoin ? () => answer(join) : undefined, d: () => answer(decline) });
   const ally = withThe(empireTitle(view, call.ally));
   return <Plate view={view} team={call.ally} mode="deal" label={callHeadline(call, view)} onClose={close}>
@@ -220,7 +223,8 @@ export function CallTable({ view, call, close }: { view: PlayerView; call: WarCa
         </div>
       </div></div>
       <footer className="pt-deal-foot dt-foot">
-        {join?.blocked_reason && <p className="pt-blocked" data-testid="answer-blocked">Can’t join now: {sentence(join.blocked_reason)}</p>}
+        {join?.blocked_reason && <p className="pt-blocked" data-testid="answer-blocked">{inside ? '' : 'Can’t join now: '}{sentence(join.blocked_reason)}</p>}
+        {!ended && <UnitsInside view={view} action={join} />}
         <p className="dt-note" data-testid="answer-note">Answer by turn {call.respond_by}. If you don’t answer, you decline.</p>
         <div className="pt-actions">
           {canJoin && <AnswerButton primary={!line} hotkey="A" disabled={!!join.blocked_reason} data-testid="answer-accept" onClick={() => answer(join)}>Join {possessiveName(ally)} war</AnswerButton>}

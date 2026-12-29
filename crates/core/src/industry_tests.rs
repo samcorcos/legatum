@@ -3880,7 +3880,10 @@ fn failed_concurrent_purchase_never_trims_renewing_buyers_expiring_lease_in_eith
             }],
         );
         let (mut s, _) = resolve_turn(&s, &o1);
-        if !fail_by_war {
+        if fail_by_war {
+            // Its Scout stands in the seller's land, where it would hold up the War.
+            s.units.retain(|_, u| u.owner != new_buyer);
+        } else {
             s.player_mut(new_buyer).gold = 0;
         }
         let proposals = &s.diplomacy.as_ref().unwrap().proposals;

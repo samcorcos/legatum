@@ -7,6 +7,7 @@ import { useGame } from '../store';
 import type { PlayerView, TeamId } from '../types';
 import { PortraitFrame } from '../ui/premium';
 import { ToneIcon } from '../ui/bits';
+import { UnitsInside, unitsInside } from '../ui/UnitsInside';
 import { EmpireCrest } from '../ui/vpParts';
 import { closeTips } from '../ui/Tip';
 import { usePeaceOffer, type PeaceTalksScreen } from '../usePeaceOffer';
@@ -144,21 +145,22 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
   const armies = armyLine(view, team, armyTeams);
   const title = unmet ? UNKNOWN_EMPIRE : keepNameTogether(withThe(empireTitle(view, team)));
   const cut = title.search(/\s·\s/);
-  const actions = <div className="pt-actions">{action && !action.blocked_reason && <button className="btn primary" onClick={onConfirm}>{confirmLabel}</button>}
+  const inside = unitsInside(view, action).length > 0;
+  const actions = <div className="pt-actions">{action && (!action.blocked_reason || inside) && <button className="btn primary" disabled={inside} onClick={onConfirm}>{confirmLabel}</button>}
     <button ref={keep} className="btn quiet" onClick={onClose}>Keep the Peace</button></div>;
   return <Plate view={view} team={team} mode="war" onClose={onClose}>
     <Top view={view} team={team} war />
     <main className="pt-main"><People view={view} team={team} /><div className="pt-content">
       <h1>Declare War on {cut > 0 ? <>{title.slice(0, cut)}<span className="pt-name-suffix">{title.slice(cut)}</span></> : title}?</h1>
       {lead && <blockquote>“{WAR_REPLY[lead.faction]}”</blockquote>}
-      <section className="pt-war-box"><h2>What happens</h2>{lines.map((line) => <p key={line}>{line}</p>)}
+      {inside ? <section className="pt-war-box"><p>{action!.blocked_reason}.</p><UnitsInside view={view} action={action} /></section> : <section className="pt-war-box"><h2>What happens</h2>{lines.map((line) => <p key={line}>{line}</p>)}
         {launch && <p className="pt-war-bad" data-testid="war-coalition-launch"><ToneIcon tone="bad" size={11} /> {launch}</p>}
         {terms.offers.map((l) => <p key={l.text} data-testid="war-alliance-offer">{l.text}{l.cost ? <>: <span className="pt-cost">{l.cost}</span>.</> : '.'}</p>)}
         {terms.offersWaiver && <p data-testid="war-alliance-waiver">{terms.offersWaiver}</p>}
         {terms.pledge && <p data-testid="war-coalition-pledge">{terms.pledge}</p>}
         {armies && <p className="pt-army">{armies}</p>}
-      </section>
-      {action?.blocked_reason && <p className="pt-blocked">{action.blocked_reason}</p>}
+      </section>}
+      {action?.blocked_reason && !inside && <p className="pt-blocked">{action.blocked_reason}</p>}
       {!action && <p className="pt-blocked">War is unavailable now.</p>}
       {actions}
     </div></main>

@@ -16,6 +16,7 @@ import { isReadOnlyObserver, useGame } from '../../../store';
 import { ALLIANCE_SHARES, treatyDefinition } from '../../../treaties';
 import type { DiplomaticAction, PeaceProposal, PlayerView, TeamId, TreatyKind, WarCall } from '../../../types';
 import { Icon } from '../../../ui/index';
+import { UnitsInside, unitsInside } from '../../../ui/UnitsInside';
 import { firstSentences } from './DealPage';
 import { Portrait, QueuedLine, TreatyMark, useJustQueued } from './parts';
 
@@ -99,6 +100,7 @@ export function OfferSheet({ view, id, onClose, onCounter }: { view: PlayerView;
   const terms: ForYou[] = ended ? [] : call ? callLines(call, view, forecast()) : offerForecast(p!, view, accept)
     // Trade: the definition above already says what its notes say.
     .filter((t) => !(t.tone === 'note' && kind === 'Trade' && t.text !== 'No terms specified'));
+  const inside = unitsInside(view, accept).length > 0;
   const live = !view.finished && !readOnly;
   const answer = (a: NonNullable<typeof accept>) => {
     const f = forecast();
@@ -126,9 +128,10 @@ export function OfferSheet({ view, id, onClose, onCounter }: { view: PlayerView;
             <span className="sr-only">{t.tone === 'cost' ? 'Cost: ' : t.tone === 'gain' ? 'Gain: ' : ''}</span>{t.text}
           </li>)}
         </ul>}
-        {!ended && <p className="m-mut m-offer-when">{accept?.blocked_reason ? null : `${planned ? 'Answer' : 'Takes effect when you end the turn · answer'} by turn ${call?.respond_by ?? p!.respond_by}`}</p>}
+        {!ended && <p className="m-mut m-offer-when">{accept?.blocked_reason && !inside ? null : `${planned || inside ? 'Answer' : 'Takes effect when you end the turn · answer'} by turn ${call?.respond_by ?? p!.respond_by}`}</p>}
         {p && !ended && !answered && <p className="m-mut m-offer-when" data-testid="offer-counter-note">Sending a counter-offer ends their offer.</p>}
-        {!ended && accept?.blocked_reason && <p className="m-vr-why" data-testid="offer-blocked">Can’t {call ? 'join' : 'accept'} now: {accept.blocked_reason}</p>}
+        {!ended && accept?.blocked_reason && <p className="m-vr-why" data-testid="offer-blocked">{inside ? `${accept.blocked_reason}.` : <>Can’t {call ? 'join' : 'accept'} now: {accept.blocked_reason}</>}</p>}
+        {!ended && <UnitsInside view={view} action={accept} />}
       </div>
       {live && !(offerEnded && !answered) && <footer className="m-sheet-foot m-offer-foot">
         {answered ? <AnsweredLine view={view} action={answered} name={(yes) => (call ? queuedCallText(yes, call, view) : `${yes ? 'Accept' : 'Decline'} ${treatyName(p!)}`)} testId="offer-queued" focus={just} explained />

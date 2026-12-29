@@ -1120,4 +1120,66 @@ mod tests {
         state.vp_holds.insert(team(LEADER), 1);
         assert_eq!(pact_target(&state), Some(team(LEADER)), "a live hold first");
     }
+
+    /// A member with units inside the target's land can't declare, so the launch goes on without
+    /// it: it adds no strength and no War, other members' views don't change, and it can pledge
+    /// again once it is clear.
+    #[test]
+    fn a_member_with_units_inside_is_left_out_of_the_launch() {
+        let state = race();
+        let (mut next, _) = turn(&state, &[join(A), join(B)]);
+        army(&mut next, LEADER, 25, 1);
+        army(&mut next, A, 4, 3);
+        army(&mut next, B, 20, 3);
+        let seen_by_a = |s: &GameState| {
+            crate::view::player_view(s, A)
+                .diplomacy
+                .pact
+                .clone()
+                .unwrap()
+        };
+        let clear = next.clone();
+        // One of B's units stands in the leader's first ring.
+        let id = *next.units.iter().find(|(_, u)| u.owner == B).unwrap().0;
+        next.units.get_mut(&id).unwrap().pos = Hex::from_offset(13, 5);
+        assert_eq!(
+            next.map.get(Hex::from_offset(13, 5)).unwrap().owner,
+            Some(LEADER)
+        );
+        assert_eq!(
+            seen_by_a(&next).parts,
+            seen_by_a(&clear).parts,
+            "the others aren't told"
+        );
+        let mine = crate::view::player_view(&next, B)
+            .diplomacy
+            .pact
+            .clone()
+            .unwrap();
+        assert!(
+            mine.parts.iter().any(|p| p.team == team(B) && !p.counted),
+            "B sees why it doesn't count"
+        );
+        let d = next.diplomacy.as_ref().unwrap();
+        assert!(
+            launch_due(&next, d, d.pact.as_ref().unwrap()).is_none(),
+            "A alone can't launch on strength"
+        );
+        // A victory hold launches it without B.
+        next.vp_holds.insert(team(LEADER), 1);
+        let (after, _) = turn(&next, &[]);
+        let d = after.diplomacy.as_ref().unwrap();
+        assert!(d.at_war(team(A), team(LEADER)) && !d.at_war(team(B), team(LEADER)));
+        // Clear of the land, B can go to War like anyone.
+        let mut out = after.clone();
+        out.units.get_mut(&id).unwrap().pos = Hex::from_offset(20, 9);
+        let (out, _) = turn(&out, &[join(B)]);
+        let (out, _) = turn(&out, &[]);
+        assert!(
+            out.diplomacy
+                .as_ref()
+                .unwrap()
+                .at_war(team(B), team(LEADER))
+        );
+    }
 }

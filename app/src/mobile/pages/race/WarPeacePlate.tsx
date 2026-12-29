@@ -18,6 +18,7 @@ import { useGame } from '../../../store';
 import type { Order, PeaceProposal, PlayerView, TeamId } from '../../../types';
 import { armyRows, warFacts, warPlateTerms } from '../../../warPlate';
 import { Icon } from '../../../ui/index';
+import { UnitsInside, unitsInside } from '../../../ui/UnitsInside';
 import { Portrait } from './parts';
 
 /** "At Peace since turn 12", "Allied since turn 40", "At War since turn 8". */
@@ -94,11 +95,12 @@ export function WarPeacePlate({ view, team, attackText, confirmLabel = 'Declare 
   const name = unmetTeam(view, team) ? UNKNOWN_EMPIRE : withThe(empireTitle(view, team));
   const atWar = relationWith(view, team)?.state === 'War';
   const ok = !!t.action && !t.action.blocked_reason;
+  const inside = unitsInside(view, t.action).length > 0;
   const unavailable = atWar ? `You are already at War with ${name}.` : t.action?.blocked_reason ?? 'War is unavailable now.';
   return <Plate view={view} team={team} label={`Declare War on ${name}?`} title={`Declare War on ${name}?`} testId="war-plate" armyTeams={t.armyTeams}
     dock={<>
       <button ref={keep} type="button" className="m-btn grow" data-testid="war-keep" onClick={() => { onClose(); feel.select(); }}>Keep the Peace</button>
-      {ok && <button type="button" className="m-btn pri grow m-war-go" data-testid="war-declare" onClick={() => { onConfirm(); feel.commit(); }}>{confirmLabel}</button>}
+      {(ok || inside) && <button type="button" className="m-btn pri grow m-war-go" data-testid="war-declare" disabled={!ok} onClick={() => { onConfirm(); feel.commit(); }}>{confirmLabel}</button>}
     </>}>
     <ul className="m-war-rows" aria-label="What happens">
       {/* The war's start, then what it costs; "Costs no Gold." is a plain fact, not a cost. */}
@@ -108,7 +110,8 @@ export function WarPeacePlate({ view, team, attackText, confirmLabel = 'Declare 
       {t.offersWaiver && <Row icon="yield-gold" testId="war-alliance-waiver">{t.offersWaiver}</Row>}
       {t.pledge && <Row icon="ui-check" testId="war-coalition-pledge">{t.pledge}</Row>}
     </ul>
-    {!ok && <p className="m-vr-why" data-testid="war-blocked">{unavailable}</p>}
+    {!ok && <p className="m-vr-why" data-testid="war-blocked">{unavailable}{inside && '.'}</p>}
+    <UnitsInside view={view} action={t.action} />
   </Plate>;
 }
 
