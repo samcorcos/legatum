@@ -750,11 +750,13 @@ META_TECH_ERA: dict[str, int] = {
     **{t: 0 for t in ("Irrigation", "BronzeWorking", "Masonry", "Sailing", "Currency", "Writing")},
     **{t: 1 for t in ("Mathematics", "Engineering", "IronWorking", "Horsemanship", "CodeOfLaws", "Philosophy")},
     **{t: 2 for t in ("Feudalism", "Machinery", "Guilds", "Chivalry", "Education", "CropRotation")},
-    **{t: 3 for t in ("Gunpowder", "Metallurgy", "MilitaryEngineering", "Banking", "PrintingPress")},
+    **{t: 3 for t in ("Gunpowder", "PikeAndShot", "Metallurgy", "MilitaryEngineering", "Banking", "PrintingPress",
+                         "ScientificMethod")},
     **{t: 4 for t in ("Rifling", "MilitaryScience", "Cannonry", "Industrialization", "SteamPower", "Railways")},
-    **{t: 5 for t in ("ReplaceableParts", "Combustion", "Steel", "AssemblyLine", "Flight", "Electricity")},
-    **{t: 6 for t in ("MassMobilisation", "Rocketry", "ArmouredWarfare", "AirPower", "Electronics", "Refrigeration")},
-    **{t: 7 for t in ("MechanisedWarfare", "CompositeArmour", "GuidedMissiles", "JetEngines", "GreenRevolution")},
+    **{t: 5 for t in ("ReplaceableParts", "Combustion", "Automobile", "Steel", "AssemblyLine", "Flight", "Electricity")},
+    **{t: 6 for t in ("MassMobilisation", "Rocketry", "ArmouredWarfare", "AirPower", "Electronics", "Refrigeration",
+                         "Penicillin")},
+    **{t: 7 for t in ("MechanisedWarfare", "CompositeArmour", "Semiconductors", "NuclearFission", "GuidedMissiles", "JetEngines", "GreenRevolution")},
     **{t: 8 for t in ("AutonomousSystems", "Robotics", "FusionPower", "StealthTechnology", "RecursiveAi")},
 }
 META_TECHS = tuple(META_TECH_ERA)

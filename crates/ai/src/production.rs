@@ -439,7 +439,6 @@ pub struct SettlerGates {
 
 /// Gene `aztecs_playbook` bits (see `params.rs`).
 pub(crate) const AZTEC_WALLS: i32 = 1;
-pub(crate) const AZTEC_CLOSER: i32 = 2;
 pub(crate) const AZTEC_LEAN_ARMY: i32 = 4;
 /// Field units beyond one per city an Aztec war wants under `AZTEC_LEAN_ARMY` (the shared
 /// `army_war_extra` is 1 since 2026-11-06, 5 before).
@@ -733,8 +732,7 @@ impl Planner<'_> {
         let mut refit = 0;
         let mut next = kind;
         while let Some(to) = data::unit_stats(next).upgrades_to {
-            if !data::unit_stats(to)
-                .requires
+            if !data::unit_requires(v.rule_experiments, to)
                 .is_none_or(|t| v.research.known.contains(&t))
             {
                 break;
@@ -912,9 +910,9 @@ impl Planner<'_> {
         }
         self.ctx.own_units.iter().any(|u| {
             composition::is_combat(u.kind)
-                && data::unit_stats(u.kind)
-                    .upgrades_to
-                    .is_some_and(|to| data::unit_stats(to).requires == Some(tech))
+                && data::unit_stats(u.kind).upgrades_to.is_some_and(|to| {
+                    data::unit_requires(self.view().rule_experiments, to) == Some(tech)
+                })
         })
     }
 
@@ -1880,6 +1878,12 @@ impl Planner<'_> {
         if !v.rule_experiments.industry {
             return false;
         }
+        if legatum_core::industry::unit_microchips_need(unit) {
+            let budget = crate::supply::AirBudget::after(v, orders);
+            return !budget.can_add_chip()
+                || (legatum_core::industry::unit_munitions_need(unit)
+                    && budget.spare_munitions() < 1);
+        }
         let (spare, machines_spare) = crate::supply::spare_after_with_machines(v, orders);
         if legatum_core::industry::unit_machines_need(unit) {
             if machines_spare < 1 {
@@ -2461,7 +2465,7 @@ impl Planner<'_> {
                 if ctx.own_cities.is_empty() {
                     return false;
                 }
-                let max_dist = self.decisions.settler_max_site_distance;
+                let max_dist = self.expedition_range();
                 let min_score = self.decisions.settler_min_site_score;
                 let w = ctx.view.width;
                 let h_dim = ctx.view.height;
@@ -2500,7 +2504,7 @@ impl Planner<'_> {
             if ctx.own_cities.is_empty() {
                 return Vec::new();
             }
-            let max_dist = self.decisions.settler_max_site_distance;
+            let max_dist = self.expedition_range();
             let min_score = self.decisions.settler_min_site_score;
             let min_gap = ctx
                 .view
@@ -2732,7 +2736,7 @@ impl Planner<'_> {
                 && self.forge_open()
                 && self.goal_pending()
                 && !city.original_capital
-                && crate::raze::held_vp_at_city(self.view(), city) == 0
+                && self.held_points(city) == 0
                 && !data::has_building(&detail.buildings, BuildingKind::Forge)
                 && self.ctx.own_cities.len() as i32 > data::GERMANY_GOAL_CITIES
                 && self.factories_missing() == 1
@@ -2740,7 +2744,7 @@ impl Planner<'_> {
                     let short = s.target.saturating_sub(s.vp);
                     s.team == self.view().team
                         && short > 0
-                        && short <= legatum_core::goals::spec(self.faction).vp
+                        && short <= crate::goal_actions::GREAT_DEED_WEIGHT
                 })
             {
                 // Hard Germany (#1351): raze a captured non-capital 0-VP Forge-less city on its
@@ -3206,6 +3210,7 @@ impl Planner<'_> {
                 building,
                 BuildingKind::Factory
                     | BuildingKind::MunitionsWorks
+                    | BuildingKind::ChipFab
                     | BuildingKind::FertilizerWorks
                     | BuildingKind::HaberBoschPlant
             ) || (matches!(building, BuildingKind::Workshop | BuildingKind::Forge)
@@ -4613,6 +4618,54 @@ impl Planner<'_> {
         }
     }
 
+    /// Start one converter before its first units unlock. Add another as the army
+    /// fills the last slot, provided the inputs can feed it.
+    fn converter_value(&self, c: &CityView, threatened: bool, building: BuildingKind) -> i32 {
+        use legatum_core::industry;
+        let Some(ind) = &self.view().industry else {
+            return 0;
+        };
+        let item = ProductionItem::Building { building };
+        let pending = self.ctx.own_cities.iter().filter(|other| {
+            other.id != c.id
+                && (crate::supply_value::effective_city_producing(other, &self.orders) == Some(item)
+                    || self.orders.iter().any(|o| matches!(o, Order::BuyItem { city, item: bought } if *city == other.id && *bought == item)))
+        }).count();
+        let (capacity, demand, supported) =
+            if building == BuildingKind::ChipFab {
+                let demand = ind.microchips_used + ind.microchips_reserved;
+                let fabs = (ind.chip_fab_cities.len() + pending) as i32;
+                // A fighter or bomber can hand its Machine to the first Fab on upgrade.
+                let release =
+                    i32::from(self.view().aircraft.iter().any(|a| {
+                        a.owner == self.view().me && industry::unit_machines_need(a.kind)
+                    }));
+                let mut inputs = ind.fab_inputs(release);
+                inputs.fabs = fabs + 1;
+                (
+                    fabs * industry::MICROCHIPS_PER_FAB,
+                    demand,
+                    inputs.capacity(),
+                )
+            } else {
+                (
+                    (ind.munitions_cities.len() + pending) as i32 * industry::MUNITIONS_PER_WORKS,
+                    ind.munitions_used + ind.munitions_reserved,
+                    ind.niter_for_munitions.min(ind.coal_available),
+                )
+            };
+        let k = self.knobs;
+        if capacity >= supported || capacity - demand > 1 {
+            0
+        } else if threatened {
+            320 + k.military * 2
+        } else if capacity == 0 {
+            1400 + k.military * 4 + k.economy * 2
+        } else {
+            650 + k.military * 3 + k.economy * 2
+        }
+    }
+
     fn item_base_value(&self, ci: usize, c: &CityView, opt: &ProductionOption, t: &Tally) -> i32 {
         let k = self.knobs;
         let ctx = &self.ctx;
@@ -4674,23 +4727,6 @@ impl Planner<'_> {
                                     3
                                 }
                             && opt.improvement.as_ref().is_some_and(|i| i.gain.food > 0));
-                    let russia_goal_push = if self.faction == Faction::Russia
-                        && self.goal_pending()
-                        && self
-                            .view()
-                            .actions
-                            .scorched_earth
-                            .as_ref()
-                            .is_some_and(|se| se.standing < se.required)
-                    {
-                        if self.difficulty == AiDifficulty::Hard && self.view().turn >= 60 {
-                            160
-                        } else {
-                            65
-                        }
-                    } else {
-                        0
-                    };
                     let oil_well_push = if self.difficulty == AiDifficulty::Hard
                         && (self.decisions.air_offense & 2) != 0
                         && opt.improvement.as_ref().and_then(|i| i.resource)
@@ -4713,8 +4749,7 @@ impl Planner<'_> {
                     };
                     let base = self.improvement_value(opt);
                     if base > 0 {
-                        base + russia_goal_push
-                            + oil_well_push
+                        base + oil_well_push
                             + inca_mita_imp
                             + if food_support {
                                 self.decisions.settler_chain_priority * 3
@@ -4874,7 +4909,7 @@ impl Planner<'_> {
                         let c_region = self.ctx.move_region[ci_self];
                         let w = self.ctx.view.width;
                         let h_dim = self.ctx.view.height;
-                        let max_dist = self.decisions.settler_max_site_distance;
+                        let max_dist = self.expedition_range();
                         let min_score = self.decisions.settler_min_site_score;
                         let mut visited = vec![false; self.ctx.view.tiles.len()];
                         for home in &self.ctx.own_cities {
@@ -5057,6 +5092,16 @@ impl Planner<'_> {
                             .any(|e| !e.visible && ctx.reachable(c.pos, e.pos));
                     if t.scouts == 0 && explore && !threatened {
                         200 + self.decisions.scout_priority_bonus
+                            + if ctx.view.can_cross_ocean(ctx.me)
+                                && !ctx
+                                    .own_cities
+                                    .iter()
+                                    .any(|c| c.detail.as_ref().is_some_and(|d| d.colony))
+                            {
+                                600
+                            } else {
+                                0
+                            }
                     } else {
                         0
                     }
@@ -5226,7 +5271,9 @@ impl Planner<'_> {
                         return 0;
                     }
                     if self.decisions.modernization_value == 0
-                        && composition::obsolete(unit, |t| self.view().research.known.contains(&t))
+                        && composition::obsolete(self.view().rule_experiments, unit, |t| {
+                            self.view().research.known.contains(&t)
+                        })
                     {
                         return 0;
                     }
@@ -5397,7 +5444,7 @@ impl Planner<'_> {
                         && (t.army < minimum
                             || self.hall_unguarded(c)
                             || self.goal_city_unguarded(c)
-                            || ((self.wonder_guard_city(c) || self.own_original_capital(c))
+                            || ((self.held_points(c) > 0 || self.own_original_capital(c))
                                 && !self
                                     .ctx
                                     .own_units
@@ -5616,42 +5663,8 @@ impl Planner<'_> {
                             opt.fertilizer_food.unwrap_or_default()
                                 * if threatened { 30 } else { 90 }
                         }
-                        B::MunitionsWorks => {
-                            if !self.view().rule_experiments.industry {
-                                0
-                            } else {
-                                let ind = self.view().industry.as_ref();
-                                let mw_count = ind.map_or(0, |i| i.munitions_cities.len());
-                                let mw_building = self
-                                    .ctx
-                                    .own_cities
-                                    .iter()
-                                    .filter(|city| {
-                                        city.detail.as_ref().is_some_and(|cd| {
-                                            cd.producing
-                                                == Some(ProductionItem::Building {
-                                                    building: BuildingKind::MunitionsWorks,
-                                                })
-                                        })
-                                    })
-                                    .count();
-                                let mw_total = mw_count + mw_building;
-                                let niter_avail = ind.map_or(0, |i| i.niter_for_munitions);
-                                let coal_avail = ind.map_or(0, |i| i.coal_available);
-                                let cap_inputs = niter_avail.min(coal_avail) as usize;
-                                let tight = ind.is_some_and(|i| i.munitions_spare() <= 1);
-                                if cap_inputs == 0 && mw_total >= 1 {
-                                    40
-                                } else if !threatened && mw_total == 0 && cap_inputs > 0 {
-                                    1100 + k.military * 4 + k.economy * 2
-                                } else if !threatened && (mw_total < cap_inputs.min(3) || tight) {
-                                    650 + k.military * 3 + k.economy * 2
-                                } else if mw_total < cap_inputs.min(3) {
-                                    320 + k.military * 2
-                                } else {
-                                    60
-                                }
-                            }
+                        B::MunitionsWorks | B::ChipFab => {
+                            self.converter_value(c, threatened, building)
                         }
                         BuildingKind::Mill | BuildingKind::Supermarket => {
                             let inca_granaries = self.no_gold()
@@ -5741,7 +5754,7 @@ impl Planner<'_> {
                                     }
                                     BuildingKind::Forge => {
                                         // Forges supply Steel from Iron Working (Classical) on,
-                                        // unlocking Siege, Crossbowmen, Knights, Artillery and
+                                        // unlocking Siege, Crossbowmen, mounted units and
                                         // later Factories.
                                         let forges_total = self
                                             .ctx
@@ -6048,7 +6061,7 @@ impl Planner<'_> {
                             if self.hall_guard_city(c)
                                 || self.diwan_guard_city(c)
                                 || self.goal_city_guard(c)
-                                || self.wonder_guard_city(c)
+                                || self.held_points(c) > 0
                                 || self.own_original_capital(c)
                             {
                                 // A goal's city keeps its points behind walls, and so does the
@@ -6083,7 +6096,7 @@ impl Planner<'_> {
                                 && !(self.difficulty == AiDifficulty::Hard
                                     && cities < 5
                                     && self.view().turn < 80)
-                                && self.missing_great_work() > 0
+                                && crate::missions::commission(self.view()).is_some()
                                 && self
                                     .work_plan()
                                     .is_some_and(|p| p.host == c.id && p.building == building)
@@ -6151,9 +6164,8 @@ impl Planner<'_> {
             || v.players.iter().any(|p| p.alive && rival_has_air(p.id));
         let key_city = c.is_capital
             || self.own_original_capital(c)
-            || crate::missions::prized(self.view(), c) > 0
-            || self.goal_city_guard(c)
-            || self.wonder_guard_city(c);
+            || self.held_points(c) > 0
+            || self.goal_city_guard(c);
         let unwalled_air_bonus = if self.mongol_horde() && (war_in_range || rival_in_range) {
             250
         } else {
@@ -6726,7 +6738,7 @@ impl Planner<'_> {
                 .view()
                 .research
                 .known
-                .contains(&legatum_core::TechId::MilitaryEngineering)
+                .contains(&data::upgrade_discount_tech(self.view().rule_experiments))
             {
                 (cost * 3 + 3) / 4
             } else {
@@ -7463,7 +7475,6 @@ impl Planner<'_> {
         // until several supporting buildings have been completed.
         if self.faction == Faction::Switzerland
             && !self.goal_pending()
-            && self.work_plan_open()
             && let Some(plan) = self.work_plan()
             && plan.turns <= self.turns_remaining()
         {
@@ -8012,6 +8023,73 @@ mod bombardment_purchase_tests {
     use legatum_core::Hex;
 
     #[test]
+    fn gunpowder_prioritizes_one_works_then_expands_only_with_demand_and_inputs() {
+        use legatum_core::industry::IndustryView;
+        let mut v = ViewBuilder::new(30, 20)
+            .known_techs(&[
+                legatum_core::TechId::Machinery,
+                legatum_core::TechId::Gunpowder,
+            ])
+            .city(1, ME, Hex::new(5, 5), 5)
+            .city(2, ME, Hex::new(12, 5), 5)
+            .build();
+        v.rule_experiments.industry = true;
+        v.industry = Some(IndustryView {
+            niter_for_munitions: 8,
+            coal_available: 8,
+            ..Default::default()
+        });
+        let value = |view: &PlayerView, orders| {
+            let mut p = Planner::new(view, Knobs::for_faction(Faction::India), Faction::India, 1);
+            p.orders = orders;
+            p.converter_value(&view.cities[0], false, BuildingKind::MunitionsWorks)
+        };
+        let first = value(&v, vec![]);
+        assert!(first > 0);
+        let start = Order::SetProduction {
+            city: CityId(2),
+            item: ProductionItem::Building {
+                building: BuildingKind::MunitionsWorks,
+            },
+        };
+        assert_eq!(value(&v, vec![start]), 0);
+        let ind = v.industry.as_mut().unwrap();
+        ind.munitions_cities = vec![CityId(2), CityId(3), CityId(4)];
+        ind.munitions_used = 5;
+        let fourth = value(&v, vec![]);
+        assert!(fourth > 0 && fourth < first);
+        v.industry.as_mut().unwrap().coal_available = 6;
+        assert_eq!(value(&v, vec![]), 0);
+    }
+
+    #[test]
+    fn chip_fab_needs_batch_inputs_and_can_reuse_a_fighters_machine() {
+        let mut v = ViewBuilder::new(30, 20)
+            .known_techs(&[legatum_core::TechId::Semiconductors])
+            .city(1, ME, Hex::new(5, 5), 8)
+            .aircraft(1, UnitKind::Fighter, 1)
+            .build();
+        v.rule_experiments.industry = true;
+        v.industry = Some(legatum_core::industry::IndustryView {
+            machines_used: 1,
+            factory_cities: vec![CityId(1)],
+            steel_supply: 1,
+            silicon_available: 1,
+            oil_available: 1,
+            ..Default::default()
+        });
+        let value = |view: &PlayerView| {
+            let p = Planner::new(view, Knobs::for_faction(Faction::India), Faction::India, 1);
+            p.converter_value(&view.cities[0], false, BuildingKind::ChipFab)
+        };
+        assert_eq!(value(&v), 0);
+        v.industry.as_mut().unwrap().nuclear_fission = true;
+        assert!(value(&v) > 0);
+        v.industry.as_mut().unwrap().chip_fab_cities.push(CityId(2));
+        assert_eq!(value(&v), 0);
+    }
+
+    #[test]
     fn roadworks_value_prioritizes_warlike_factions_and_a_campaign_target_link() {
         use crate::campaign::Campaign;
         use legatum_core::{CityId, UnitId};
@@ -8056,6 +8134,7 @@ mod bombardment_purchase_tests {
             .gold(300)
             .city(1, ME, Hex::from_offset(5, 5), 8)
             .build();
+        crate::fixture::begin_wonder(&mut view, CityId(1));
         view.turn = 70;
         view.turn_limit = None;
         view.cities[0]
@@ -8930,6 +9009,7 @@ mod india_office_tests {
             .city(1, ME, off(4, 4), 3)
             .city(2, ME, off(9, 4), 3)
             .build();
+        crate::fixture::begin_great_deed(&mut view);
         view.turn = 120;
         view.players[0].faction_goal_done = false;
         let city = &view.cities[1];
@@ -9222,6 +9302,7 @@ mod swiss_market_priority_tests {
             .faction(Faction::Switzerland)
             .city(1, ME, off(5, 5), 2)
             .build();
+        crate::fixture::begin_great_deed(&mut view);
         view.players[0].faction_goal_done = false;
         let params = DecisionParams {
             swiss_market_priority: 300,
@@ -9927,13 +10008,14 @@ mod swiss_playbook_tests {
     /// with Iron Working values a Settler at 0 instead of the goal bonus (idle Settlers).
     #[test]
     fn germanys_foundry_goal_bonus_never_bypasses_the_settler_gates() {
-        let view = ViewBuilder::new(30, 20)
+        let mut view = ViewBuilder::new(30, 20)
             .faction(Faction::Germany)
             .known_techs(&[TechId::IronWorking])
             .city(1, ME, off(6, 6), 6)
             .city(2, ME, off(14, 6), 6)
             .city(3, ME, off(6, 14), 6)
             .build();
+        crate::fixture::begin_great_deed(&mut view);
         let mut p = Planner::new(
             &view,
             Knobs::for_faction(Faction::Germany),
@@ -11765,6 +11847,7 @@ mod coastal_fish_tests {
             .faction(Faction::Germany)
             .city(1, ME, off(6, 6), 4)
             .build();
+        crate::fixture::begin_great_deed(&mut v);
         v.turn = 120;
         v.players[0].faction_goal_done = true;
         v.standings.push(legatum_core::view::TeamStanding {
@@ -11836,6 +11919,7 @@ mod coastal_fish_tests {
             .city(5, ME, off(15, 4), 4)
             .city(6, ME, off(18, 4), 2)
             .build();
+        crate::fixture::begin_great_deed(&mut v);
         for c in &mut v.cities[0..5] {
             c.detail
                 .as_mut()
@@ -11995,6 +12079,7 @@ mod coastal_fish_tests {
             .known_techs(&[legatum_core::TechId::Irrigation])
             .city(1, ME, off(6, 6), 3)
             .build();
+        crate::fixture::begin_wonder(&mut v, CityId(1));
         v.turn = 25;
         assert!(v.rule_experiments.inca_mita());
 
@@ -12113,6 +12198,7 @@ mod coastal_fish_tests {
             ])
             .city(1, ME, off(6, 6), 3)
             .build();
+        crate::fixture::begin_wonder(&mut v, CityId(1));
         v.turn = 25;
 
         let tally = Tally {
@@ -12411,7 +12497,7 @@ mod coastal_fish_tests {
             rifle.buy_cost = Some(300);
             rifle.buy_block = None;
             rifle.resource_blocker = None;
-            rifle.supply_need = Some(Resource::Coal);
+            rifle.supply_need = None;
             d.options = vec![rifle];
         }
         v.supply = vec![legatum_core::resources::SupplyView {
@@ -12623,7 +12709,7 @@ mod coastal_fish_tests {
             musket.buy_cost = Some(220);
             musket.buy_block = None;
             musket.resource_blocker = None;
-            musket.supply_need = Some(Resource::Niter);
+            musket.supply_need = None;
             let mut rifle = tpl.clone();
             rifle.item = ProductionItem::Unit {
                 unit: UnitKind::Rifleman,
@@ -12633,7 +12719,7 @@ mod coastal_fish_tests {
             rifle.buy_cost = Some(300);
             rifle.buy_block = None;
             rifle.resource_blocker = None;
-            rifle.supply_need = Some(Resource::Coal);
+            rifle.supply_need = None;
             let mut factory = tpl;
             factory.item = ProductionItem::Building {
                 building: BuildingKind::Factory,
@@ -12643,7 +12729,7 @@ mod coastal_fish_tests {
             factory.buy_cost = Some(480);
             factory.buy_block = None;
             factory.resource_blocker = None;
-            factory.supply_need = Some(Resource::Coal);
+            factory.supply_need = None;
             d.options = vec![musket, rifle, factory];
         }
         v.supply = vec![
@@ -12787,7 +12873,7 @@ mod coastal_fish_tests {
                 musket.buy_cost = Some(220);
                 musket.buy_block = None;
                 musket.resource_blocker = None;
-                musket.supply_need = Some(Resource::Niter);
+                musket.supply_need = None;
                 let mut rifle = tpl;
                 rifle.item = ProductionItem::Unit {
                     unit: UnitKind::Rifleman,
@@ -12797,7 +12883,7 @@ mod coastal_fish_tests {
                 rifle.buy_cost = Some(300);
                 rifle.buy_block = None;
                 rifle.resource_blocker = None;
-                rifle.supply_need = Some(Resource::Coal);
+                rifle.supply_need = None;
                 d.options = vec![musket, rifle];
             }
             // City 2 is the sole Forge-equipped city with a 1-turn Factory option.
@@ -12814,7 +12900,7 @@ mod coastal_fish_tests {
                 factory.buy_cost = Some(480);
                 factory.buy_block = None;
                 factory.resource_blocker = None;
-                factory.supply_need = Some(Resource::Coal);
+                factory.supply_need = None;
                 d.options = vec![factory];
             }
             v.supply = vec![

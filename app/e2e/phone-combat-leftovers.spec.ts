@@ -8,8 +8,9 @@ import { test, expect } from './fixtures';
 import { seedSave, readSaveFile } from './autosave';
 import type { GameWindow } from './tour/helpers';
 import type { Hex } from '../src/types';
-import { assaultFixture } from '../src/test/assaultFixture';
+import { assaultFixture, destructionFixture } from '../src/test/assaultFixture';
 import { coreFixture } from '../src/test/coreFixture';
+import { wallsFixture } from '../src/test/wallsFixture';
 import { airWarCoreSave, warPromptCoreSave } from '../src/test/warPromptFixture';
 
 const SIZES = [{ width: 390, height: 664 }, { width: 320, height: 568 }] as const;
@@ -72,6 +73,30 @@ async function phoneRules(page: Page, selector: string) {
 }
 
 test.describe.configure({ mode: 'parallel' });
+test.describe('Phone Why? at 320×568', () => {
+  test.use({ viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true });
+
+  test('a two-line loss headline stays above the capture score (#2696)', async ({ page }) => {
+    const { fixture, walled, nearWalled } = wallsFixture();
+    // The Swiss defence destroys the Spearman, making the headline wrap.
+    fixture.players[2].faction = fixture.setup.players[2].faction = 'Sparta';
+    fixture.players[1].faction = fixture.setup.players[1].faction = 'Switzerland';
+    await boot(page, fixtureSave(coreFixture(fixture), 2), 2);
+    await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), nearWalled);
+    const at = await reveal(page, fixture.cities.find((c) => c.id === walled)!.pos);
+    await page.touchscreen.tap(at.x, at.y);
+    await page.getByTestId('strip-why').tap();
+    const why = page.getByTestId('forecast-why');
+    await expect(why.getByTestId('why-note-capital-vp')).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const gap = await why.evaluate((el) => {
+      const title = el.querySelector('h2')!.getBoundingClientRect();
+      return el.querySelector('.m-sheet-body')!.getBoundingClientRect().top - title.bottom;
+    });
+    expect(gap, 'space below the loss headline').toBeGreaterThanOrEqual(0);
+  });
+});
+
 for (const size of SIZES) test.describe(`Phone combat leftovers at ${size.width}×${size.height}`, () => {
   test.use({ viewport: { width: size.width, height: size.height }, hasTouch: true, isMobile: true });
 
@@ -127,6 +152,29 @@ for (const size of SIZES) test.describe(`Phone combat leftovers at ${size.width}
     await why.getByTestId('forecast-why-close').tap();
     await expect(why).toHaveCount(0);
     await expect(strip).toBeVisible();
+  });
+
+  test('the tag, strip and Why agree when shots kill the last population', async ({ page }) => {
+    test.setTimeout(120_000);
+    const { fixture, open, city, shots } = destructionFixture();
+    await boot(page, fixtureSave(coreFixture(fixture), 2), 2);
+    await page.evaluate(({ id, shots }) => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      s.editOrders((o) => [...o, ...shots]);
+      s.select({ kind: 'unit', id }, true);
+    }, { id: open.first, shots });
+    const at = await reveal(page, open.pos);
+    await expect.poll(() => page.evaluate((pos) => (window as unknown as MapWindow).legatumMap.targetTags
+      ?.find(({ hex }) => hex.q === pos.q && hex.r === pos.r)?.text, open.pos)).toBe('✕');
+    await page.touchscreen.tap(at.x, at.y);
+    const strip = page.getByTestId('forecast-strip');
+    await expect(strip).toContainText(`Destroys ${city.name}`);
+    const result = 'Kills its last population. Nothing is captured.';
+    await expect(strip.getByTestId('strip-line')).toHaveText(result);
+    await snap(page, size.width, 'destruction-strip');
+    await strip.getByTestId('strip-why').tap();
+    await expect(page.getByTestId('why-assault')).toContainText(result);
+    await snap(page, size.width, 'destruction-why');
   });
 
   for (const fallen of [false, true]) test(`Why? with several attacks on a garrisoned ${fallen ? 'city on 0 health' : 'capital'}: no line covers another, and the numbers add up (#2682)`, async ({ page }) => {

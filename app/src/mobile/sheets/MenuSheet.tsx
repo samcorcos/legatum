@@ -74,6 +74,7 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
   const [moreOpen, setMoreOpen] = useState(false);
   const [armed, setArmed] = useState(false);
   const disarm = useRef<number | undefined>(undefined);
+  const armedAt = useRef(0);
   const lastMore = useRef<HTMLLIElement>(null);
   // The earliest turn Load an earlier turn can go back to, so its line says what is true in this game.
   const [earliest, setEarliest] = useState<number | null | undefined>(undefined);
@@ -101,7 +102,7 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
   const listed = room ? listedRoomName(room) : null;
   const signedIn = !!session && accountsEnabled();
   const { rows, more } = menuRows({
-    kind, hostHere, turn: view.turn, godView, watching, accounts: accountsEnabled(), listed: !!listed, hash: !!hash, pause: pausable, ask: !readOnly && !view.finished, feedback: canSendFeedback(),
+    kind, hostHere, finished: view.finished, turn: view.turn, godView, watching, accounts: accountsEnabled(), listed: !!listed, hash: !!hash, pause: pausable, ask: !readOnly && !view.finished, feedback: canSendFeedback(),
     liveFeedback: !readOnly && (kind !== 'remote' || hostHere) && speechRecognitionSupported(),
   });
   // God view is nobody's: no empire's name or portrait in the head.
@@ -126,7 +127,7 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
         sub="Voice notes saved with this game" value={liveFeedbackEnabled ? 'On' : 'Off'}
         onTap={go(() => setLiveFeedbackEnabled(!liveFeedbackEnabled))} />;
       case 'account': return <Row key={id} testid="menu-account" icon={line('account')} label={account.label} sub={account.sub} onTap={dialog('account')} />;
-      case 'ask': return <Row key={id} testid="menu-ask" icon={line('guide')} label="Ask a question" sub="Answers from your own game" onTap={go(() => requestAnimationFrame(openAsk))} />;
+      case 'ask': return <Row key={id} testid="menu-ask" icon={line('guide')} label="Ask a question" sub="Answers from your own game" onTap={go(() => requestAnimationFrame(() => openAsk()))} />;
       case 'guide': return <Row key={id} testid="menu-guide" icon={line('guide')} label="How to Play" sub="The rulebook" onTap={go(openGuide)} />;
       case 'feedback': return <Row key={id} testid="menu-feedback" icon={line('feedback')} label="Send feedback" sub="Ideas and problems, posted publicly" onTap={dialog('feedback')} />;
       case 'research': return <Row key={id} icon={<Icon name="milestone-six-techs" size={20} />} label="Research" sub={`${possessiveOf(empireOfPlayer(view, view.me))} technologies`} onTap={go(() => s().set({ techOpen: true }))} />;
@@ -152,13 +153,16 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
       </li>;
       case 'exit': return <Row key={id} testid="menu-exit" className="quiet" icon={line('exit')} label="Exit to title" onTap={go(() => s().goto('title'))} />;
       case 'leave': return <Row key={id} testid="menu-leave" className="quiet" icon={line('exit')} label="Leave the game" sub="Frees your seat" onTap={go(() => s().leaveOnline())} />;
+      case 'close': return <Row key={id} testid="menu-close" className="quiet" icon={line('exit')} label="Close the game" onTap={go(() => s().leaveOnline())} />;
       case 'end': return <Row key={id} testid="menu-end" className={`quiet${armed ? ' armed' : ''}`} icon={line('exit')}
-        label={armed ? 'Tap again to end the game' : 'End the game for everyone'}
-        sub={armed ? 'Everyone goes back to the title. It cannot be resumed.' : 'Everyone goes back to the title'}
+        label={armed ? 'Tap again to end the game' : kind === 'remote' ? 'End the game for everyone' : 'End game'}
+        sub={armed ? 'It cannot be resumed.' : kind === 'remote' ? 'Everyone sees the game report' : 'See the game report'}
         onTap={() => {
-          // Ending everyone's game asks first, as the desktop menu does: here the first tap arms it, the second ends it.
-          if (!armed) { setArmed(true); feel.select(); window.clearTimeout(disarm.current); disarm.current = window.setTimeout(() => setArmed(false), 4000); return; }
-          onClose(); s().leaveOnline(); feel.commit();
+          // Ending a game asks first, as the desktop menu does: here the first tap arms it, the second ends it.
+          if (!armed) { setArmed(true); armedAt.current = performance.now(); feel.select(); window.clearTimeout(disarm.current); disarm.current = window.setTimeout(() => setArmed(false), 4000); return; }
+          // The second half of a double tap is not an answer.
+          if (performance.now() - armedAt.current < 350) return;
+          onClose(); s().endGame(); feel.commit();
         }} />;
     }
   };

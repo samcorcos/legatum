@@ -150,13 +150,7 @@ impl Tape {
                                 kind.as_deref().unwrap_or("<missing>")
                             );
                         }
-                        // ClaimObjective was an Action payload before the World Age
-                        // Veterans card replaced it. It cannot be decoded by today's
-                        // Action enum and has no current-rule equivalent.
-                        let removed_objective = kind.as_deref() == Some("Action")
-                            && order.pointer("/action/action").and_then(Value::as_str)
-                                == Some("ClaimObjective");
-                        known && !removed_objective && !contains_removed_building_item(order)
+                        known && !removed_action(order) && !contains_removed_building_item(order)
                     });
                 }
             }
@@ -170,6 +164,17 @@ impl Tape {
             turns: t.turns,
         })
     }
+}
+
+/// Whether an order takes an action that left the game: it cannot be decoded and has no equivalent
+/// in the current rules, so a reader of an older recording drops it.
+pub fn removed_action(order: &Value) -> bool {
+    let action = order.pointer("/action/action").and_then(Value::as_str);
+    order.get("type").and_then(Value::as_str) == Some("Action")
+        && matches!(
+            action,
+            Some("ClaimObjective" | "PayAgeCard" | "Swarm" | "ScorchedEarth" | "Sakoku")
+        )
 }
 
 fn contains_removed_building_item(value: &Value) -> bool {
@@ -314,6 +319,24 @@ mod tests {
     use super::*;
     use legatum_core::{CityId, Hex, Order, PlayerId, ProductionItem, UnitId, UnitKind};
 
+    /// Replays use the recorded rules even when the new-game defaults change.
+    #[test]
+    fn a_blitz_tape_keeps_its_recorded_industry_rules() {
+        for industry in [false, true] {
+            let mut setup = GameSetup::all_ai(7);
+            setup.blitz = true;
+            setup.industry = industry;
+            let tape = Tape {
+                version: TAPE_VERSION,
+                initial_hash: 0,
+                turns: vec![],
+                setup,
+            };
+            let state = tape.try_initial_state().unwrap();
+            assert_eq!(state.setup.rule_experiments.industry, industry);
+        }
+    }
+
     fn sample() -> Tape {
         let mut orders = OrderMap::new();
         orders.insert(
@@ -424,10 +447,12 @@ mod tests {
     }
 
     #[test]
-    fn retired_claim_objective_action_does_not_prevent_tape_load() {
+    fn a_removed_action_does_not_prevent_tape_load() {
         let mut json: Value = serde_json::from_str(&sample().to_json()).unwrap();
         json["turns"][0]["orders"]["0"] = serde_json::json!([
             { "type": "Action", "action": { "action": "ClaimObjective", "card": 0, "era": 6 } },
+            { "type": "Action", "action": { "action": "PayAgeCard", "era": 6, "units": [4] } },
+            { "type": "Action", "action": { "action": "Swarm" } },
             { "type": "SleepUnit", "unit": 3 }
         ]);
         let tape = Tape::from_json(&json.to_string()).unwrap();
@@ -706,36 +731,6 @@ mod tests {
         let back = Tape::from_json(&tape.to_json()).unwrap();
         assert_eq!(back.turns[0].orders[&PlayerId(0)], orders);
         assert_eq!(back, tape);
-    }
-
-    /// The Pay order (rules 99) with and without a Triumph's units survives a tape, in the wire
-    /// shape the app sends.
-    #[test]
-    fn a_pay_age_card_order_survives_a_tape_round_trip() {
-        let orders = vec![
-            Order::Action {
-                action: legatum_core::orders::Action::PayAgeCard {
-                    era: 3,
-                    units: Vec::new(),
-                },
-            },
-            Order::Action {
-                action: legatum_core::orders::Action::PayAgeCard {
-                    era: 6,
-                    units: vec![UnitId(4), UnitId(9), UnitId(11)],
-                },
-            },
-        ];
-        let wire: Vec<Order> = serde_json::from_str(
-            r#"[{"type":"Action","action":{"action":"PayAgeCard","era":3}},
-                {"type":"Action","action":{"action":"PayAgeCard","era":6,"units":[4,9,11]}}]"#,
-        )
-        .unwrap();
-        assert_eq!(wire, orders);
-        let mut tape = sample();
-        tape.turns[0].orders.insert(PlayerId(0), orders.clone());
-        let back = Tape::from_json(&tape.to_json()).unwrap();
-        assert_eq!(back.turns[0].orders[&PlayerId(0)], orders);
     }
 
     #[test]

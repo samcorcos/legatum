@@ -15,6 +15,10 @@ fn check_fixture(index: usize, seed: u64) {
     let tape = Tape::from_json(TAPES[index]).expect("committed tape parses");
     let mut setup = GameSetup::all_ai(seed);
     setup.turn_limit = Some(40);
+    // The simulator enables deals and Industry by default.
+    setup.deals = true;
+    setup.industry = true;
+    setup.rule_experiments.industry = true;
     // Check the established seeded shuffle across the original nine-faction pool.
     // The tape's initial and per-turn hashes pin the concrete roster; repin regenerates it.
     let mut factions: [Faction; 9] = Faction::ALL[..9].try_into().unwrap();

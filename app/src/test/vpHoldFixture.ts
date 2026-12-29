@@ -1,9 +1,9 @@
 // Shared fixture for the VP hold rule (core `scoring::update_vp_holds`): a team wins by VP only after holding its
 // target for `data::VP_HOLD_TURNS` consecutive turn ends. At the fixture's four-per-seat target, teams of three
-// get 11 VP from faction goals and scored Age cards; a scored fourth-Age card supplies the last point.
+// have 11 VP from finished missions; one more mission supplies the last point.
 import { fromOffset, within } from '../hex';
 import { idxOf } from './fixtureEngine';
-import { createState, keepAliveCity, makeStandardSetup, spawnUnit } from './fixtureEngine';
+import { createState, keepAliveCity, makeStandardSetup, scoreMissions, spawnUnit } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 
 export interface HoldSpec {
@@ -17,10 +17,10 @@ export interface HoldSpec {
   reach?: Record<number, number>;
   /** Players who start with no city at all (just a Spearman): they are eliminated at the first turn end. */
   noSettler?: number[];
-  /** Players without the usual scored Age card. */
+  /** Players with one mission fewer than usual. */
   oneShort?: number[];
-  /** Players with another scored Age card (the last point for a team of three). */
-  bonusEra?: number[];
+  /** Players with one mission more (the last point for a team of three). */
+  bonus?: number[];
 }
 
 export function holdFixture(spec: HoldSpec): MState {
@@ -40,12 +40,6 @@ export function holdFixture(spec: HoldSpec): MState {
   for (const p of s.players) {
     p.techs = [];
     p.explored.fill(0);
-    p.eras = { 2: { entered: 1, scored: { turn: 1, slot: 0 } } };
-    if (p.id % 3 < 2 && !spec.oneShort?.includes(p.id)) p.eras[3] = { entered: 1, scored: { turn: 1, slot: 0 } };
-    if (spec.bonusEra?.includes(p.id)) p.eras[4] = { entered: 1, scored: { turn: 1, slot: 0 } };
-    // A permanent goal that is done: it scores from the flag whatever the faction.
-    p.goalRule = 'Swarm';
-    p.factionGoalDone = true;
     const col = 3 + 6 * (p.id % 3), row = 3 + 6 * Math.floor(p.id / 3), at = fromOffset(col, row);
     if (spec.noSettler?.includes(p.id)) { spawnUnit(s, p.id, 'Spearman', fromOffset(col, row + 2), false); continue; }
     const population = spec.cities?.[p.id];
@@ -61,5 +55,6 @@ export function holdFixture(spec: HoldSpec): MState {
       s.tileCity[idxOf(s, h)] = city.id;
     }
   }
+  for (const { id } of s.players) scoreMissions(s, id, (id % 3 < 2 && !spec.oneShort?.includes(id) ? 4 : 3) + (spec.bonus?.includes(id) ? 1 : 0));
   return s;
 }

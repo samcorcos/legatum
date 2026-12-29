@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Build the packs of the Ancient and the late cities of the 3D map: `assets/tabletop/town-{ancient,machine,world-war,modern,future}`.
+
+    python3 tools/art/tabletop/cities/build.py [age ...]
+
+Each age is a module here with its paint (`WALLS`, `COLOURS`) and its `LOTS`: what stands on one plot, which the planner lays
+along the streets (`crates/render/src/board/plan.rs`). A lot is (name, kind, half, make):
+  kind  `block`   a building the planner picks by its height: tall in the centre, low at the edge
+        `peak`    the one landmark of a city: `peak-0` to `peak-3`, by the city's size
+        `park`, `garden`   open ground, a whole block or a quarter of one
+        `works`   factories, together on one side of the city
+        `house`, `green`   in the Ancient Age, whose houses stand along lanes and not on a grid; its `SQUARE` stands on the square
+  half  FULL, HALF or QUARTER of `kit.py`, or any other for a `house` or a `green`. Nothing may stand out past it, trees and roofs too.
+  make  make(mesh, dice): builds it. It is called once for the near copy and once for the far one, with the same dice.
+Where one pack serves two ages, its `EARLY` lots stand only in the first and its `LATE` ones only in the second
+(`chosen` in `towns.rs`). Its `LESS` lots stand only at the smaller of each two sizes, and its `MORE` ones only at the larger.
+The city's Walls come from the packs these replaced: `rings/`."""
+import importlib
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parent)]
+from kit import FULL, HALF, QUARTER, Mesh, Sheet  # noqa: E402
+from pack import pack  # noqa: E402
+
+AGES = ['ancient', 'machine', 'world_war', 'modern', 'future']
+RINGS = {'ancient': 'ancient', 'machine': 'machine', 'world_war': 'modern', 'modern': 'contemporary', 'future': 'contemporary'}
+# The most triangles a lot may have, near and far. A large city has some 25 halves of towers and 100 quarters.
+MOST = {'peak': (900, 260), FULL: (420, 130), HALF: (190, 60), QUARTER: (62, 30), 'house': (600, 110), 'green': (110, 40)}
+
+
+def ring(age, sheet, crop):
+    """The wall and the gate of an age, with their paint moved to its place on the new sheet."""
+    kept = np.load(HERE / 'rings' / f'{RINGS[age]}.npz')
+    out = {}
+    for name in ('wall', 'gate'):
+        out[name] = []
+        for level in '01':
+            own = {k: kept[f'{name}{level}-{k}'] for k in ('pos', 'normal', 'open', 'uv', 'extra', 'tris')}
+            x, y = own['uv'].T
+            own['uv'] = np.stack([x * crop.width / sheet.size[0], (sheet.extra_at + y * crop.height) / sheet.size[1]], 1)
+            out[name].append(own)
+    return out
+
+
+def build(age, out):
+    art = importlib.import_module(age)
+    crop = Image.open(HERE / 'rings' / f'{RINGS[age]}.webp').convert('RGB')
+    sheet = Sheet(art.WALLS, art.COLOURS, crop)
+    models, lots = {}, []
+    for k, (name, kind, half, make) in enumerate(art.LOTS):
+        levels = []
+        for far in (False, True):
+            mesh = Mesh(sheet, far, getattr(art, 'LOW', 90))
+            make(mesh, np.random.default_rng([k, 7]))
+            levels.append(mesh.level())
+        size = [len(level['tris']) for level in levels]
+        free = kind in ('house', 'green')
+        most = MOST[kind if kind == 'peak' or free else half]
+        assert size[0] <= most[0] and size[1] <= most[1], f'{age} {name}: {size} triangles, at most {most}'
+        reach = np.abs(np.concatenate([level['pos'] for level in levels])[:, :2]).max(0)
+        assert (reach <= np.array(half) + 0.02).all(), f'{age} {name} stands out past its plot: {reach.round(2)}'
+        assert len(name) < 16 and name not in models, name
+        models[name] = levels if size[1] < size[0] else levels[:1]
+        part = next((p for p in ('early', 'late', 'less', 'more') if name in getattr(art, p.upper(), ())), 'town')
+        off = 9.0 if free and name != art.SQUARE else 0.0
+        own = dict(model=name, part=part, half=list(half), house=kind in ('block', 'house'), **{'from': off})
+        lots.append(own if free else own | dict(kind=kind))
+    models |= ring(age, sheet, crop)
+    pack(out, models, sheet.image, lossy=90, lots=lots)
+
+
+if __name__ == '__main__':
+    root = HERE.parents[3] / 'assets/tabletop'
+    for age in sys.argv[1:] or AGES:
+        build(age, root / f'town-{age.replace("_", "-")}')

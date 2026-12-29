@@ -279,10 +279,6 @@ impl GameRecord {
 pub struct WonderStats {
     /// Named completions persist in the chronicle after capture or destruction.
     pub completions: Vec<WonderCompletion>,
-    /// Number of held wonder sources for each empire, in player-id order at game end.
-    pub held_by_empire: Vec<u32>,
-    /// Current wonder VP scored by the winning team at game end.
-    pub winner_vp: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -332,19 +328,6 @@ impl Dist {
             max: *v.last()?,
         })
     }
-}
-
-/// How often a faction goal's VP was first awarded, and when (`faction_goal_turns`).
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
-pub struct GoalProgress {
-    /// Seats of this faction in non-panicked games whose record carries telemetry,
-    /// including eliminated empires and games that stopped at a cap.
-    pub seats: u32,
-    /// Seats that were awarded the goal's VP before the game ended.
-    pub reached: u32,
-    pub rate: f64,
-    /// The turn the goal was first awarded, over the seats that reached it.
-    pub turns: Option<Dist>,
 }
 
 /// Rome's Colonia Victrix and Egypt's royal tomb over every seat of that faction
@@ -447,7 +430,6 @@ pub struct Summary {
     pub by_brain: BTreeMap<String, WinRate>,
     pub by_difficulty: BTreeMap<AiDifficulty, WinRate>,
     pub by_faction_difficulty: BTreeMap<Faction, BTreeMap<AiDifficulty, WinRate>>,
-    pub goal_progress: BTreeMap<Faction, GoalProgress>,
     /// Rome and Egypt only: their held goal cities in detail.
     pub goal_cities: BTreeMap<Faction, GoalCitySummary>,
     pub winner_vp: Option<Dist>,
@@ -541,7 +523,6 @@ pub fn summarize(records: &[GameRecord]) -> Summary {
     let mut winner_vp = Vec::new();
     let mut lengths = Vec::new();
     let mut lengths_by_outcome: BTreeMap<Outcome, Vec<u32>> = BTreeMap::new();
-    let mut goal_turns: BTreeMap<Faction, Vec<u32>> = BTreeMap::new();
     // Per faction: established, founder and work-start turns.
     let mut goal_city_turns: BTreeMap<Faction, [Vec<u32>; 3]> = BTreeMap::new();
     let (mut seats, mut cities, mut techs, mut elims) = (0u64, 0u64, 0u64, 0u64);
@@ -583,38 +564,32 @@ pub fn summarize(records: &[GameRecord]) -> Summary {
             let f = s.by_faction.entry(p.faction).or_default();
             f.seats += 1;
             f.wins += won as u32;
-            if let Some(t) = &r.telemetry {
-                let goal = s.goal_progress.entry(p.faction).or_default();
-                goal.seats += 1;
-                if let Some(turn) = t.faction_goal_turns.get(&p.id) {
-                    goal.reached += 1;
-                    goal_turns.entry(p.faction).or_default().push(*turn);
+            if let Some(t) = &r.telemetry
+                && let Some(g) = t.goal_cities.get(&p.id)
+            {
+                let c = s.goal_cities.entry(p.faction).or_default();
+                let turns = goal_city_turns.entry(p.faction).or_default();
+                c.seats += 1;
+                if let Some(turn) = g.established_turn {
+                    c.established += 1;
+                    turns[0].push(turn);
                 }
-                if let Some(g) = t.goal_cities.get(&p.id) {
-                    let c = s.goal_cities.entry(p.faction).or_default();
-                    let turns = goal_city_turns.entry(p.faction).or_default();
-                    c.seats += 1;
-                    if let Some(turn) = g.established_turn {
-                        c.established += 1;
-                        turns[0].push(turn);
-                    }
-                    c.scored += u32::from(g.first_scored_turn.is_some());
-                    c.held_at_end += u32::from(g.held_at_end);
-                    c.rival_holds_at_end += u32::from(g.rival_holds_at_end);
-                    c.changed_hands += u32::from(g.holder_changes > 0 || g.rival_held_turns > 0);
-                    if let Some(turn) = g.founder_turn {
-                        c.founder_seats += 1;
-                        turns[1].push(turn);
-                    }
-                    c.founder_turns += u64::from(g.founder_turns);
-                    c.no_site_turns += u64::from(g.no_site_turns);
-                    if let Some(turn) = g.work_started_turn {
-                        c.work_seats += 1;
-                        turns[2].push(turn);
-                    }
-                    c.work_turns += u64::from(g.work_turns);
-                    c.work_pauses += u64::from(g.work_pauses);
+                c.scored += u32::from(g.first_scored_turn.is_some());
+                c.held_at_end += u32::from(g.held_at_end);
+                c.rival_holds_at_end += u32::from(g.rival_holds_at_end);
+                c.changed_hands += u32::from(g.holder_changes > 0 || g.rival_held_turns > 0);
+                if let Some(turn) = g.founder_turn {
+                    c.founder_seats += 1;
+                    turns[1].push(turn);
                 }
+                c.founder_turns += u64::from(g.founder_turns);
+                c.no_site_turns += u64::from(g.no_site_turns);
+                if let Some(turn) = g.work_started_turn {
+                    c.work_seats += 1;
+                    turns[2].push(turn);
+                }
+                c.work_turns += u64::from(g.work_turns);
+                c.work_pauses += u64::from(g.work_pauses);
             }
             let b = s.by_brain.entry(p.brain.clone()).or_default();
             b.seats += 1;
@@ -645,14 +620,6 @@ pub fn summarize(records: &[GameRecord]) -> Summary {
         if r.winner_team.is_some() {
             winner_vp.push(team_vp);
         }
-    }
-    for (f, goal) in &mut s.goal_progress {
-        goal.rate = if goal.seats == 0 {
-            0.0
-        } else {
-            f64::from(goal.reached) / f64::from(goal.seats)
-        };
-        goal.turns = Dist::of(goal_turns.remove(f).unwrap_or_default());
     }
     for (f, [established, founder, work]) in goal_city_turns {
         let c = s.goal_cities.entry(f).or_default();
@@ -1062,6 +1029,13 @@ pub fn render_markdown(meta: &RunMeta, s: &Summary, records: &[GameRecord]) -> S
             "Games seat the cyclic rosters of eight over every faction (`--all-factions`), \
              one roster per eight games, turned one seat per game, so every faction plays \
              every seat equally often"
+        } else if meta
+            .command
+            .iter()
+            .any(|arg| arg == "--random-all-factions")
+        {
+            "Games draw distinct factions uniformly at random without replacement from all \
+             factions (`--random-all-factions`) using each game's seed"
         } else {
             "Seat factions follow the recorded command below; with no faction option, \
              the seeded default draws distinct factions from the original nine"
@@ -1098,7 +1072,12 @@ pub fn render_markdown(meta: &RunMeta, s: &Summary, records: &[GameRecord]) -> S
         }
     }
     if let Some(proxy) = &s.proxy {
-        o += &crate::proxy_benchmark::render(proxy, meta.proxy);
+        let players = meta.first_setup.players.len();
+        let random_roster = meta
+            .command
+            .iter()
+            .any(|arg| arg == "--random-all-factions");
+        o += &crate::proxy_benchmark::render(proxy, meta.proxy, players, random_roster);
     }
     if meta.strategy_matchups {
         o += "Strategy tournament: 10 unordered pairs, two mirrored eight-seat games per pair. Game i uses seed first_seed + floor(i/2), wrapping in u64; pair floor(i/2) modulo 10, in Strategy::ALL order. Alternating seats use each bias; the second game swaps every seat, holding map and faction assignment fixed. These are free-for-all games, not two allied teams.\n\n";
@@ -1114,9 +1093,28 @@ pub fn render_markdown(meta: &RunMeta, s: &Summary, records: &[GameRecord]) -> S
         o += &format!("| {} | {n} | {} |\n", k.label(), pct(*n, s.games));
     }
 
-    o += "\n## Win rate by faction\n\nPer seat: wins / seats of that faction. \
-          With 8 single-empire teams, an even game is 12.5% per seat.\n\n\
-          | Faction | Seats | Wins | Win rate |\n| --- | --- | --- | --- |\n";
+    let seats = meta.first_setup.players.len();
+    let distinct_teams = meta
+        .first_setup
+        .players
+        .iter()
+        .map(|p| p.team)
+        .collect::<std::collections::BTreeSet<_>>()
+        .len();
+    let even_note = if seats > 0 && distinct_teams == seats {
+        format!(
+            " With {seats} single-empire teams, an even game is {:.1}% per seat.",
+            100.0 / seats as f64
+        )
+    } else if distinct_teams > 0 {
+        format!(" With {seats} seats across {distinct_teams} teams.")
+    } else {
+        String::new()
+    };
+    o += &format!(
+        "\n## Win rate by faction\n\nPer seat: wins / seats of that faction.{even_note}\n\n\
+         | Faction | Seats | Wins | Win rate |\n| --- | --- | --- | --- |\n"
+    );
     for (f, w) in &s.by_faction {
         o += &format!(
             "| {f:?} | {} | {} | {:.1}% |\n",
@@ -1161,33 +1159,12 @@ pub fn render_markdown(meta: &RunMeta, s: &Summary, records: &[GameRecord]) -> S
         }
     }
 
-    o += "\n## Faction goal progress\n\nPer seat: how often the faction goal's VP was first awarded before the game ended \
-          (a goal that can later be lost still counts once), and the turn of that first award (over the seats that reached it). Seats are all initial \
-          empires of non-panicked games with telemetry, including eliminated empires and cap stops.\n\n\
-          | Faction | Seats | Reached | Goal rate | Min | P10 | Median turn | P90 | Max |\n\
-          | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n";
-    for (f, g) in &s.goal_progress {
-        let turns = match &g.turns {
-            Some(d) => format!(
-                "{} | {} | {} | {} | {}",
-                d.min, d.p10, d.median, d.p90, d.max
-            ),
-            None => "- | - | - | - | -".into(),
-        };
-        o += &format!(
-            "| {f:?} | {} | {} | {:.1}% | {turns} |\n",
-            g.seats,
-            g.reached,
-            100.0 * g.rate
-        );
-    }
-
     if !s.goal_cities.is_empty() {
         let median =
             |d: &Option<Dist>| d.as_ref().map_or("-".to_string(), |d| d.median.to_string());
         o += "\n## Goal cities (Rome's Colonia, Egypt's tomb)\n\nPer seat of the faction: its goal city \
               stood (median first turn), the seat scored it, held it at the end, a rival held it at the \
-              end, it changed hands. Rome: seats with a melee unit of the founding level (3, or 2 with missions) while the Colonia was open \
+              end, it changed hands. Rome: seats with a melee unit of the founding level (2) while the Colonia was open \
               (median first turn) and the share of those seat-turns with no legal Colonia site on the \
               map. Egypt: seats that started the work (median first start), work turns and pauses per \
               starting seat.\n\n\
@@ -1543,70 +1520,6 @@ mod tests {
     }
 
     #[test]
-    fn goal_progress_counts_seats_and_turns_per_faction() {
-        let metrics = |goal: Option<u32>| {
-            let state = legatum_core::new_game(&GameSetup::all_ai(1));
-            let mut t = crate::telemetry::Collector::default().finish(&state, 0);
-            t.faction_goal_turns.extend(goal.map(|turn| (0u8, turn)));
-            t
-        };
-        let mut recs = vec![
-            game(0, Some(0), Outcome::Vp, 100),
-            game(1, Some(0), Outcome::Vp, 120),
-            game(2, Some(1), Outcome::Vp, 150),
-            game(3, None, Outcome::Draw, 150),
-            GameRecord::panicked(4, 99, "boom".into(), 5),
-        ];
-        // India (player 0) reaches its goal on turns 80 and 120 and misses in the third game;
-        // the fourth record carries no telemetry and the fifth panicked.
-        recs[0].telemetry = Some(metrics(Some(80)));
-        recs[1].telemetry = Some(metrics(Some(120)));
-        recs[2].telemetry = Some(metrics(None));
-        let s = summarize(&recs);
-        let india = &s.goal_progress[&Faction::India];
-        assert_eq!((india.seats, india.reached), (3, 2));
-        assert!((india.rate - 2.0 / 3.0).abs() < 1e-9);
-        let d = india.turns.clone().unwrap();
-        assert_eq!((d.min, d.max), (80, 120));
-        let byzantium = &s.goal_progress[&Faction::Byzantium];
-        assert_eq!(
-            (byzantium.seats, byzantium.reached, byzantium.turns.clone()),
-            (3, 0, None)
-        );
-        let meta = RunMeta {
-            label: "t".into(),
-            date: "2026-10-06".into(),
-            started_at: "2026-10-06T00:00:00Z".into(),
-            games: 5,
-            first_seed: "0".into(),
-            threads: 2,
-            brain: "mixed".into(),
-            strategies: vec![],
-            strategy_matchups: false,
-            all_factions: false,
-            deals: false,
-            rival_search: None,
-            difficulty_rotation: None,
-            proxy: None,
-            proxy_version: None,
-            safety_cap: 600,
-            turn_limit: Some(150),
-            determinism: true,
-            wall_ms: 2000,
-            source: SourceRevision::default(),
-            command: vec![],
-            first_setup: GameSetup::all_ai(0),
-        };
-        let md = render_markdown(&meta, &s, &recs);
-        assert!(md.contains("## Faction goal progress"));
-        assert!(md.contains("| India | 3 | 2 | 66.7% | 80 |"), "{md}");
-        assert!(
-            md.contains("| Byzantium | 3 | 0 | 0.0% | - | - | - | - | - |"),
-            "{md}"
-        );
-    }
-
-    #[test]
     fn summarize_aggregates_fabricated_records() {
         let mut recs = vec![
             game(0, Some(0), Outcome::Vp, 100),
@@ -1878,5 +1791,57 @@ mod tests {
             mirrored_md.contains("[Easy, Normal, Hard][(1 - s + 1) % 3]"),
             "{mirrored_md}"
         );
+    }
+
+    #[test]
+    fn faction_win_rate_header_derives_even_share_from_lobby_and_guards_teams() {
+        let mut setup_6p = GameSetup::all_ai(1);
+        setup_6p.players.truncate(6);
+        let mut meta = RunMeta {
+            label: "t".into(),
+            date: "2026-12-29".into(),
+            started_at: "2026-12-29T00:00:00Z".into(),
+            games: 1,
+            first_seed: "1".into(),
+            threads: 1,
+            brain: "scripted".into(),
+            strategies: vec![],
+            strategy_matchups: false,
+            all_factions: false,
+            deals: false,
+            rival_search: None,
+            difficulty_rotation: None,
+            proxy: None,
+            proxy_version: None,
+            safety_cap: 1,
+            turn_limit: None,
+            determinism: false,
+            wall_ms: 10,
+            source: SourceRevision::default(),
+            command: vec![],
+            first_setup: setup_6p,
+        };
+        let recs = vec![game(0, Some(0), Outcome::Conquest, 10)];
+        let md_6p = render_markdown(&meta, &summarize(&recs), &recs);
+        assert!(
+            md_6p.contains("With 6 single-empire teams, an even game is 16.7% per seat."),
+            "{md_6p}"
+        );
+        assert!(!md_6p.contains("12.5%"));
+
+        // Non-solo teams (4 seats across 2 teams) must not claim single-empire teams or 25.0%.
+        let mut setup_teamed = GameSetup::all_ai(1);
+        setup_teamed.players.truncate(4);
+        setup_teamed.players[0].team = legatum_core::TeamId(0);
+        setup_teamed.players[1].team = legatum_core::TeamId(0);
+        setup_teamed.players[2].team = legatum_core::TeamId(1);
+        setup_teamed.players[3].team = legatum_core::TeamId(1);
+        meta.first_setup = setup_teamed;
+        let md_teamed = render_markdown(&meta, &summarize(&recs), &recs);
+        assert!(
+            md_teamed.contains("With 4 seats across 2 teams."),
+            "{md_teamed}"
+        );
+        assert!(!md_teamed.contains("single-empire teams"));
     }
 }

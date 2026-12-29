@@ -521,10 +521,10 @@ fn the_tour_meets_switzerland() {
     sample(&m);
 }
 
-/// The turn's technologies share one plate, a row each, and give way when wonders fill the turn.
+/// The turn's technologies share one plate, a row each.
 #[test]
 fn a_full_turn_leaves_the_technology_to_the_report() {
-    let (view, rival, _) = setup();
+    let (view, _, _) = setup();
     let before = turn_before(&view, true);
     let found = |tech| Event::TechResearched {
         player: view.me,
@@ -535,12 +535,6 @@ fn a_full_turn_leaves_the_technology_to_the_report() {
         .into_iter()
         .filter(|t| *t != TechId::Irrigation && !view.research.skipped.contains(t));
     let techs: [TechId; 4] = std::array::from_fn(|_| can.next().unwrap());
-    let kinds = |events: &[Event]| -> Vec<&'static str> {
-        moments(&before, &view, events)
-            .iter()
-            .map(|m| m.kind)
-            .collect()
-    };
     let all = moments(&before, &view, &techs.map(found));
     assert_eq!(
         (all.len(), all[0].kind, all[0].unlocks.len()),
@@ -552,7 +546,12 @@ fn a_full_turn_leaves_the_technology_to_the_report() {
     );
     // A row says its first benefit as the Research page does, then how many more this people can have.
     for (row, tech) in all[0].unlocks.iter().zip(techs) {
-        let gives = crate::art::benefits(&view.research.unlocks, tech, Faction::Egypt);
+        let gives = crate::art::benefits(
+            view.rule_experiments,
+            &view.research.unlocks,
+            tech,
+            Faction::Egypt,
+        );
         let can: Vec<_> = gives
             .iter()
             .filter(|b| b.unlock.is_none_or(|u| u.locked_note.is_none()))
@@ -569,20 +568,4 @@ fn a_full_turn_leaves_the_technology_to_the_report() {
         "1 more technology in the turn report."
     );
     assert_eq!(all[0].action, Some("research"));
-    let lost = |building| Event::WonderRaceLost {
-        city: view.cities[0].id,
-        owner: view.me,
-        winner: rival,
-        building,
-        production: 0,
-        gold: 0,
-        active: false,
-    };
-    let full = [
-        found(TechId::Masonry),
-        lost(BuildingKind::GreatLibrary),
-        lost(BuildingKind::MaribDam),
-        lost(BuildingKind::GrandCanal),
-    ];
-    assert_eq!(kinds(&full), ["wonder_lost"; 3]);
 }

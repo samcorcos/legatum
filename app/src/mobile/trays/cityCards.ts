@@ -6,7 +6,7 @@ import { isAircraft } from '../../airText';
 import { bearing } from '../../empires';
 import { CLASS_NAME, isNoGoldPlayer, costInFactionYield, costYield, isWallsWork, hasUnlimitedAirRange, isGreatWork, isGrow, itemKey, itemName, itemSummary, MAX_WALL_UPGRADES, sameItem, siegeBonusOf, unitClass, unitStatsFor, WALL_UPGRADE_BONUS_PERCENT, wallsRepairing, wallsUpgradeName } from '../../data';
 import { plannedGrowth } from '../../citiesOverview';
-import { cityAfterTombOrder } from '../../tombForecast';
+import { cityAfterOrders } from '../../tombForecast';
 import { projectRate } from '../../cityProgress';
 import { tombOnAfterOrders } from '../../goalCities';
 import { tileIndex } from '../../hex';
@@ -16,10 +16,10 @@ import { formatSupplyNeeds, isIndustryMode, unitIndustrySupplyKinds } from '../.
 import { nileYields } from '../../resources';
 import { foodEaten, isUnannexedOutpost, provinceForSeat, provinceWillScheduleBuild } from '../../provinces';
 import { shortReason } from '../../whereToBuild';
-import type { CityView, Faction, ImprovementKind, Order, OrderError, PlayerView, ProductionItem, ProductionOption, UnavailableOption, WonderLoss } from '../../types';
+import type { CityView, Faction, ImprovementKind, Order, OrderError, PlayerView, ProductionItem, ProductionOption, UnavailableOption } from '../../types';
 import { hallStands } from '../../ui/goalText';
 import { industryForecast, isPermanentlyUnavailable, progressWord, siteOption, unavailableText, unitLines, upgradeChain } from '../../ui/productionChoices';
-import { missionsOn, missionTag, missionThen, missionWork } from '../../missions/model';
+import { cityAfterMission, missionTag, missionThen, missionWork } from '../../missions/model';
 import { liveResourceBlocker, pendingSupply } from '../../ui/productionPurchases';
 
 export type CardKind = 'unit' | 'building' | 'improvement' | 'wonder' | 'project';
@@ -151,7 +151,7 @@ export function itemLabel(view: PlayerView, city: CityView, item: ProductionItem
 /** The build cards in the tray's order: the advisor's pick, what is being made, what can start, what waits for supply,
  * then what is not available yet. Built and never-available items are left out (the city page has the rest). */
 export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
-  const { view, city, orders, errors } = ctx;
+  const { view, orders, errors } = ctx, city = cityAfterMission(view, ctx.city, orders);
   const d = city.detail;
   if (!d) return [];
   const faction = factionOf(view, city.owner);
@@ -286,11 +286,8 @@ export interface CityNow {
   status: string;
   /** What follows it, for the Now row's second line: "then Forge", "then Forge and 2 more". */
   next: string | null;
-  /** The head waits (for supply, or a lost wonder race): it is not being built this turn. */
+  /** The head waits (for supply): it is not being built this turn. */
   waiting: boolean;
-  /** A rival completed the wonder this city was building, and you have not chosen what it builds next, even with a queue
-   * waiting behind it. As the desktop panel's `raceLost`, except that it is null while Egypt works on the Royal Tomb. */
-  raceLost: WonderLoss | null;
   /** The choice was changed this turn and starts at Ready. */
   changed: boolean;
   /** Choosing a build is the city's decision now. */
@@ -319,7 +316,7 @@ export interface CityNow {
 
 /** What is being made, how far along, and the queue after it (the old panel's Now producing and Next in queue). */
 export function cityNow(ctx: CityCtx, automated = false): CityNow {
-  const { view, orders } = ctx, city = cityAfterTombOrder(view, ctx.city, orders);
+  const { view, orders } = ctx, city = cityAfterOrders(view, ctx.city, orders);
   const d = city.detail!;
   const faction = factionOf(view, city.owner);
   const list = [...orders];
@@ -329,8 +326,6 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
   const waiting = !producing && queue.length > 0;
   const item = producing ?? queue[0] ?? null;
   const tomb = city.owner === view.me && tombOnAfterOrders(view, orders);
-  const ordered = orders.some((o) => (o.type === 'SetProductionQueue' || o.type === 'SetProduction') && o.city === city.id);
-  const raceLost = !producing && !ordered && !tomb ? d.wonder_lost ?? null : null;
   const walls = !!d.walls_blocked && isWallsWork(producing);
   const status = !item ? '' : tomb ? 'Waits for the Royal Tomb' : walls ? 'Under attack' : waiting ? `Waiting: ${waitReason(city, item)}`
     : item.kind === 'Project' ? rateParts(projectRate(item.project, yields, faction, city.population, d)).text
@@ -397,7 +392,7 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
   const setAside = changed && old && old.kind !== 'Project' && d.production_stored > 0 && !sameItem(old, item)
     ? { name: itemLabel(view, city, old), progress: costInFactionYield(faction ?? 'India', d.production_stored) } : null;
   return {
-    item, name: item ? itemLabel(view, city, item) : '', next, stored, cost: cost === null ? null : costInFactionYield(faction ?? 'India', cost), status, waiting, raceLost, changed,
+    item, name: item ? itemLabel(view, city, item) : '', next, stored, cost: cost === null ? null : costInFactionYield(faction ?? 'India', cost), status, waiting, changed,
     choose: city.owner === view.me && !item && !mission && !automated && !occupied && !unannexed && !provinceManaged,
     provinceSeatName, queue, rows, tomb, underAttack: walls && !tomb, level: queue[0] && isUpgradeWalls(queue[0]) ? level(1) : '', banked, setAside, mission, then: tag ? missionThen(view, city.id, orders, item) : null,
   };
@@ -488,12 +483,12 @@ export function detailFacts(card: BuildCard, view: PlayerView, city: CityView, o
     const gain = o?.improvement && nileYields(faction, o.improvement.gain);
     for (const k of ['food', 'production', 'gold', 'science'] as const) if (gain?.[k]) tiles.push({ key: k, icon: k, yieldIcon: k, value: `+${gain[k]}`, word: k.charAt(0).toUpperCase() + k.slice(1), tip: `+${gain[k]} ${k.charAt(0).toUpperCase() + k.slice(1)} on this tile when built.` });
   } else if (item.kind === 'Wonder') {
-    classLine = isGreatWork(item.building) ? missionsOn(view) ? 'World wonder · for your mission' : 'World wonder · one in the world' : 'Built on a tile';
+    classLine = isGreatWork(item.building) ? 'World wonder · for your mission' : 'Built on a tile';
   } else if (item.kind === 'Project') classLine = sameItem(missionWork(view, city.id, orders)?.next, item) ? 'Project · stops by itself' : 'Project · runs until you change it';
   const wallsName = itemName({ kind: 'Building', building: 'Walls' }, faction);
   const industry = isIndustryMode(view);
   const effect = isUpgradeWalls(item) ? (wallsRepairing(city, view.players.find((p) => p.id === city.owner)?.era ?? 1) ? `Repairs the ${wallsName} to ${city.walls_max_hp}` : `+${WALL_UPGRADE_BONUS_PERCENT}% ${wallsName} health, up to +${MAX_WALL_UPGRADES * WALL_UPGRADE_BONUS_PERCENT}%`)
-    : itemSummary(item, faction, industry, missionsOn(view)) + (item.kind === 'Unit' && unitClass(item.unit) === 'Air' && siegeBonusOf(item.unit) > 0 ? `. +${siegeBonusOf(item.unit)} against city health` : '');
+    : itemSummary(item, faction, industry, view.research?.known) + (item.kind === 'Unit' && unitClass(item.unit) === 'Air' && siegeBonusOf(item.unit) > 0 ? `. +${siegeBonusOf(item.unit)} against city health` : '');
   return { classLine, tiles: tiles.slice(0, 5), effect: (o && industryForecast(o, city.id, view.industry)) ?? effect };
 }
 

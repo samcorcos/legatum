@@ -20,7 +20,7 @@ permissions:
   contents: read
   issues: read
   pull-requests: read
-  checks: write
+  statuses: write
 
 concurrency:
   # All event types for a PR or merge group share one queue. Read current state when a run starts.

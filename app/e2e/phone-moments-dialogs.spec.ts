@@ -18,7 +18,7 @@ const SIZES = [{ width: 390, height: 664 }, { width: 320, height: 568 }] as cons
 const out = path.resolve('test-results/phone-moments-dialogs');
 const late = () => readSaveFile('p892-race-panel-t203.current.legatum.gz');
 /** The desktop surfaces this lane replaced: none may mount under the shell. */
-const DESKTOP = 'dialog.age-pay, dialog.free-tech-picker, [data-testid="free-techs-prompt"], [data-testid="alarm-screen"], [data-testid="people-intro"], [data-testid="era-notice"], [data-testid="point-notice"], .moment-card, .vp-takeover, .era-takeover, .moment-more';
+const DESKTOP = 'dialog.free-tech-picker, [data-testid="free-techs-prompt"], [data-testid="alarm-screen"], [data-testid="people-intro"], [data-testid="era-notice"], [data-testid="point-notice"], .moment-card, .vp-takeover, .era-takeover, .moment-more';
 
 async function boot(page: Page) {
   await seedSave(page, late());
@@ -100,87 +100,6 @@ test.describe.configure({ mode: 'parallel' });
 
 for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
   test.use({ viewport: size, hasTouch: true, isMobile: true, deviceScaleFactor: 2, reducedMotion: 'reduce' });
-
-  test('the Race page pays an Age card on the phone Pay plate', async ({ page }) => {
-    test.setTimeout(150_000);
-    await boot(page);
-    // An Age card you have not paid, ready now: a Gold price you can afford.
-    await editView(page, `
-      const era = [...v.eras].sort((a, b) => b.era - a.era).find((e) => e.objectives[0] && !e.scored_by.some((x) => x.player === v.me)) ?? v.eras.at(-1);
-      era.scored_by = era.scored_by.filter((x) => x.player !== v.me);
-      const o = era.objectives[0];
-      o.family = 'Pay'; o.price = { price: 'Gold', amount: 300 }; o.text = 'Tribute: Pay 300 Gold.'; o.name = 'Tribute';
-      v.objective_progress = (v.objective_progress ?? []).filter((p) => !(p.era === era.era && p.slot === o.slot));
-      v.objective_progress.push({ era: era.era, slot: o.slot, ready: true, current: Math.max(v.economy.gold, 400), target: 300 });
-      for (const p of v.players) if (p.id === v.me) { p.age_payment = null; p.levy = null; p.treatise = null; p.food_tribute = null; }
-    `);
-    await tapClear(page, page.locator('.m-race'));
-    const pay = page.getByTestId('race-age-pay');
-    await expect(pay).toBeVisible();
-    await tapClear(page, pay);
-    const plate = page.getByTestId('pay-plate');
-    await expect(plate).toHaveAttribute('data-ready', 'true');
-    await check(page, plate, size, 'pay');
-    await expect(plate.getByTestId('pay-trade')).toContainText('You pay');
-    await expect(plate.getByTestId('pay-trade')).toContainText('You get');
-    const go = plate.getByTestId('pay-confirm');
-    const box = (await go.boundingBox())!;
-    expect(box.y, 'the primary is in thumb reach').toBeGreaterThan(size.height * 0.6);
-    expect(box.y + box.height).toBeLessThanOrEqual(size.height);
-    expect(await plate.locator('.m-plate-body').evaluate((el) => el.scrollHeight - el.clientHeight), 'the plate fits whole').toBeLessThanOrEqual(1);
-    // Not now only closes it; Pay queues the order.
-    await tapClear(page, plate.getByTestId('pay-not-now'));
-    await expect(plate).toHaveCount(0);
-    await tapClear(page, pay);
-    await expect(plate).toHaveAttribute('data-ready', 'true');
-    await tapClear(page, plate.getByTestId('pay-confirm'));
-    await expect(plate).toHaveCount(0);
-    await expect.poll(async () => (await orders(page)).some((o) => o.type === 'Action' && o.action.action === 'PayAgeCard')).toBe(true);
-  });
-
-  test("a Triumph's veterans are the kit's switch rows, never a native box", async ({ page }) => {
-    test.setTimeout(150_000);
-    await boot(page);
-    // A Triumph ready now: retire two of three veterans with 2 promotions (ageCards.ts reads them from the progress).
-    await editView(page, `
-      const era = [...v.eras].sort((a, b) => b.era - a.era).find((e) => e.objectives[0] && !e.scored_by.some((x) => x.player === v.me)) ?? v.eras.at(-1);
-      era.scored_by = era.scored_by.filter((x) => x.player !== v.me);
-      const o = era.objectives[0];
-      o.family = 'Pay'; o.price = { price: 'Veterans', units: 2, level: 2 }; o.text = 'Triumph: Retire 2 units with 2 promotions.'; o.name = 'Triumph';
-      const mine = v.units.filter((u) => u.owner === v.me).slice(0, 3);
-      // The save has fewer veterans of yours: copies of one stand in (their own ids), enough to choose two of three.
-      // They are hurt differently, so their rows can be told apart (#2131).
-      for (let i = 0; mine.length < 3; i++) { const c = { ...structuredClone(mine[0]), id: 90000 + i, hp: 60 + i * 15 }; v.units.push(c); mine.push(c); }
-      v.objective_progress = (v.objective_progress ?? []).filter((p) => !(p.era === era.era && p.slot === o.slot));
-      v.objective_progress.push({ era: era.era, slot: o.slot, ready: true, current: 3, target: 2, veterans: mine.map((u) => u.id) });
-      for (const p of v.players) if (p.id === v.me) { p.age_payment = null; p.levy = null; p.treatise = null; p.food_tribute = null; }
-    `);
-    await tapClear(page, page.locator('.m-race'));
-    await tapClear(page, page.getByTestId('race-age-pay'));
-    const plate = page.getByTestId('pay-plate');
-    const pick = plate.getByTestId('pay-veterans');
-    await expect(pick).toBeVisible();
-    await check(page, plate, size, 'pay-triumph', { primary: false });
-    // Three veterans to choose from still leave Pay in view at 320, with nothing scrolled.
-    const pay = (await plate.getByTestId('pay-confirm').boundingBox())!;
-    expect(pay.y + pay.height, 'Pay in view').toBeLessThanOrEqual(size.height);
-    expect(await plate.evaluate((root) => [root, ...root.querySelectorAll<HTMLElement>('*')].some((el) => el.scrollTop > 0)), 'nothing scrolled').toBe(false);
-    await expect(pick.locator('input')).toHaveCount(0);
-    const rows = pick.getByRole('switch');
-    await expect(rows).toHaveCount(3);
-    // Rows that share a name differ in their second line: where each stands and its health (#2131).
-    const subs = await rows.locator('small').allTextContents();
-    expect(new Set(subs).size, subs.join(' | ')).toBe(3);
-    await expect(rows.nth(0)).toHaveAttribute('aria-checked', 'true');
-    await expect(rows.nth(1)).toHaveAttribute('aria-checked', 'true');
-    // Two chosen of two: the third waits until one is put back.
-    await expect(rows.nth(2)).toBeDisabled();
-    await tapClear(page, rows.nth(0));
-    await expect(rows.nth(0)).toHaveAttribute('aria-checked', 'false');
-    await tapClear(page, rows.nth(2));
-    await expect(rows.nth(2)).toHaveAttribute('aria-checked', 'true');
-    await expect(pick).toContainText('2 of 2 chosen');
-  });
 
   test('free technologies are chosen on the phone page, announced by the medallion', async ({ page }) => {
     test.setTimeout(150_000);
@@ -350,7 +269,7 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
       attacker_strength: { total: 30, parts: [] }, defender_strength: { total: 25, parts: [] }, damage_to_attacker: 7, damage_to_defender: damage,
       attacker_roll: 100, defender_roll: 100, attacker_hp_after: 93, defender_hp_after: 0, ranged: false, meeting: false }) as unknown as Event;
     const events: Event[] = [...attackers.map((u, i) => hit(u.id, 40 - i * 5)), { type: 'CityCaptured', city: city.id, from: v.me, to: rival.id },
-      { type: 'GreatWorkLost', player: v.me, of: v.me, building: 'GreatLibrary', vp: 1 }];
+      { type: 'MissionLost', player: v.me, chapter: 4, route: 1, name: city.name, vp: 1 }];
     const alarms = alarmsForTurn(events, v, v);
     const lost = alarms.find((a) => a.kind === 'cityLost')!;
     expect(lost.line.text).toMatch(/combined assault.*The attackers shared its counterattack: /);
@@ -384,8 +303,8 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
 
     v = await view(page);
     const mine = v.standings.find((s) => s.team === v.team)!;
-    await stage(page, { moments: [blank(v, { title: 'Tribute', vp: { name: 'Tribute', how: 'You paid 300 Gold.', keep: 'Kept for good. Nobody can take it.', amount: 1, total: mine.vp + 1, target: mine.target,
-      teammate: null, track: [], ours: [v.me], next: { eyebrow: 'Faction goal', worth: '1 VP', title: 'The Reserve', rule: 'Hold 2000 Gold.', status: 'You have 900 of 2000 Gold', ready: false }, also: null, hold: null } })] });
+    await stage(page, { moments: [blank(v, { title: 'The Reserve', vp: { name: 'The Reserve', how: 'You completed this mission in Bern.', keep: 'Kept for good. Nobody can take it.', amount: 1, total: mine.vp + 1, target: mine.target,
+      teammate: null, track: [], ours: [v.me], next: { eyebrow: 'Next mission', worth: '1 VP', title: 'The Reserve', rule: 'Hold 2000 Gold.' }, hold: null } })] });
     plate = page.getByTestId('vp-plate');
     await expect(plate).toHaveAttribute('data-ready', 'true');
     await check(page, plate, size, 'vp');
@@ -561,7 +480,7 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     await boot(page);
     const v = await view(page);
     const rival = v.players.find((p) => p.team !== v.team && p.alive && (v.diplomacy.met ?? []).includes(p.team))!;
-    const events: Event[] = [{ type: 'GreatWorkCompleted', player: rival.id, of: rival.id, building: 'GreatLibrary', vp: 1, again: false }];
+    const events: Event[] = [{ type: 'MissionCompleted', player: rival.id, chapter: 1, route: 1, city: v.cities[0]!.id, name: 'Delhi', vp: 1 }];
     await stage(page, { events });
     const line = page.getByTestId('rival-point');
     // Focus stops the line's 9 s clock, so the measuring below cannot outlast it under load; a tap still opens the race.

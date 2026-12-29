@@ -1,6 +1,6 @@
 ## 2026-12-27: the 3D Tank is rebuilt from its painting, by a script in the repository (#3477)
 
-- `tools/art/tabletop/tank/build.py` makes the whole pack with NumPy and Pillow, and `--check` compares it with the one checked in. The
+- (Replaced on 2026-12-28 by `tools/art/tabletop/units/tank.py`; see `28-3d-tracks-that-run.md`.) `tools/art/tabletop/tank/build.py` made the whole pack with NumPy and Pillow, and `--check` compares it with the one checked in. The
   same bytes came out with NumPy's newer processor features on and off. Pillow's WebP encoder writes `paint.webp`, so another version of
   it may give another file: compare with Pillow 10.2 (libwebp 1.3.2) and NumPy 1.26.
 - **Shared corners pay for the shape.** The old Tank gave almost every triangle its own corners (flat shading), so the pack was heavy
@@ -27,7 +27,6 @@
 - The far copy is what players mostly see at 1.25x. Paint carries its louvres, track shoes and wheel holes; the outline carries the rest.
 - **A plain screen never draws the near copy at 2.4x.** It needs 3.4 device pixels a map unit (`PIECES_FINE`), so test pictures and
   timings of it need a device scale of 2, or a zoom above 3.4.
-- The tracks stay still: the Tank has no `march` clip, and turning wheels need shared renderer work (#3476).
 - **Measure contrast at the size the map draws.** At 1.25x the pixels blend light into dark: the first paint measured 104 when drawn
   large and 89 in the running game, under the pass of 100.5. `measure.py` now draws at map size too. Its estimates for the shipped Tank
   and the first paint came within 1 to 7 of the game's.

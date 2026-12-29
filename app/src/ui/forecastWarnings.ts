@@ -2,8 +2,7 @@ import type { AssaultShare, BattleForecast, BombardForecast, CityAssaultForecast
 import { verbFor } from '../plural';
 import { isAircraft } from '../airText';
 import { damage } from '../combat';
-import { attacksInMelee, costYield, isGreatWork, itemName, pluralUnit, sameItem, wallLevelLabel } from '../data';
-import { wonderLostDecision, wonderRaceWarning } from '../wonderRace';
+import { attacksInMelee, costYield, itemName, pluralUnit, sameItem, wallLevelLabel } from '../data';
 import { Game } from '../engineGame';
 import { effectiveProduction } from '../orders';
 import { atWar, barbariansSpareMe, isThreat } from '../diplomacy';
@@ -193,14 +192,14 @@ export function cityShotTarget(view: PlayerView, city: CityView): UnitView | nul
 /** A capture by this empire burns the city (core `battle.rs::capture_city`): the Celts sack every city they take, except one
  * they founded (it comes home) and an original capital (it cannot burn). The words then say "sack", never "capture". */
 export function celticSack(view: PlayerView, city: Pick<CityView, 'founder' | 'original_capital'>, captor: PlayerId): boolean {
-  return view.players.find((p) => p.id === captor)?.faction === 'Celts' && city.founder !== captor && !city.original_capital;
+  return view.players.find((p) => p.id === captor)?.faction === 'Celts' && !view.rule_experiments?.faction_rules_off?.includes('celts_no_keep') && city.founder !== captor && !city.original_capital;
 }
 
 /**
  * The forecast headline for attacking a garrisoned city (core `combat::city_tile_defender`): who
  * takes the damage, and what a win does. Null when the target city has no visible garrison.
  */
-export function garrisonHeadline(f: BattleForecast, view: PlayerView, cityName: string, ranged: boolean, air = false): string | null {
+export function garrisonHeadline(f: BattleForecast, view: PlayerView, cityName: string, ranged: boolean, air = false, sacks = false): string | null {
   const g = f.garrison;
   if (!g) return null;
   const name = itemName({ kind: 'Unit', unit: g.kind }, factionIfMet(view, g.owner));
@@ -208,14 +207,16 @@ export function garrisonHeadline(f: BattleForecast, view: PlayerView, cityName: 
     // The short rule only: how a hit carries over is in the Guide, and the longer form pushed the card's foot off a 1000x600 window (#2539).
     return `${cityName} takes damage first, then its ${name} garrison.`
       // A ranged attacker's card says it can't capture once, in its foot (`cityEntryWarning`); twice also cut the card at 1000x600 (#2539).
-      + (ranged ? '' : ' A melee attacker captures if the garrison falls.');
+      + (ranged ? '' : sacks ? ' A melee attacker sacks the city if the garrison falls.' : ' A melee attacker captures if the garrison falls.');
   }
   if (ranged) {
     const noun = air || f.spill?.destroys ? 'strike' : 'shot';
     return `${cityName} has fallen: this ${noun} hits its ${name} garrison (${g.hp} health).`;
   }
-  return `${cityName} has fallen: you fight its ${name} garrison (${g.hp} health), and destroying it captures the city.`;
+  return `${cityName} has fallen: you fight its ${name} garrison (${g.hp} health), and destroying it ${sacks ? 'sacks' : 'captures'} the city.`;
 }
+
+export const CITY_DESTROYED = 'Kills its last population. Nothing is captured.';
 
 /** One line of the combined card: a thing that takes damage, its HP before and after (all numbers come from core's `CityAssaultForecast`). */
 export interface AssaultRow { key: 'city' | 'garrison'; label: string; hp: number; after: number; note?: string }
@@ -251,8 +252,11 @@ export function assaultSummary(a: CityAssaultForecast, cityName: string, garriso
     : a.city_hp_after > 0 ? `${cityName} keeps ${a.city_hp_after} health` : '';
   let capture: string;
   let captureTone: 'good' | 'bad' | 'plain';
-  if (!a.can_capture) {
-    capture = `A shot cannot capture a city.${untouched ? ` ${cityName}'s ${untouched}.` : left ? ` After this turn ${left}.` : ''}`;
+  if (a.city_destroyed) {
+    capture = CITY_DESTROYED;
+    captureTone = 'plain';
+  } else if (!a.can_capture) {
+    capture = `A shot cannot ${sacked ? 'sack' : 'capture'} a city.${untouched ? ` ${cityName}'s ${untouched}.` : left ? ` After this turn ${left}.` : ''}`;
     captureTone = 'plain';
   } else if (a.capture_chance >= 100) {
     capture = homecoming ? `${cityName} is captured this turn, with its full population.` : `${cityName} is ${taken} this turn.`;
@@ -279,7 +283,7 @@ export function assaultShareLines(a: CityAssaultForecast, cityName: string, labe
   const behind = a.garrison ? 'the garrison' : 'the defenders';
   const captured = a.can_capture && a.capture_chance >= 100;
   const melee = (x: AssaultShare) => !x.ranged && !x.air;
-  const dealt = (x: AssaultShare) => x.walls + x.city_hp + (x.defenders ?? 0) > 0;
+  const dealt = (x: AssaultShare) => x.walls + x.city_hp + (x.defenders ?? 0) + (x.population ?? 0) > 0;
   // The unit that walks in: the first melee attack left with nothing to hit, else the first melee attack.
   const taker = !captured ? undefined : shares.find((x) => melee(x) && !dealt(x)) ?? shares.find(melee);
   const ordered = [...shares.filter((x) => !melee(x)), ...shares.filter(melee)];
@@ -292,6 +296,7 @@ export function assaultShareLines(a: CityAssaultForecast, cityName: string, labe
       x.walls > 0 ? `−${x.walls} ${walls}` : null,
       x.city_hp > 0 ? `−${x.city_hp} city health` : null,
       (x.defenders ?? 0) > 0 ? `−${x.defenders} health to ${behind}` : null,
+      x.population ? `−${x.population} population` : null,
       x === taker ? 'takes the city' : null,
     ].filter((p): p is string => p !== null);
     lines.push(`${label(x)}: ${parts.join(', ')}`);
@@ -470,10 +475,6 @@ export function cityProductionWarning(city: CityView, orders: Order[] = [], fact
   const producing = effectiveProduction(orders, city.id, detail.producing);
   if (!sameItem(producing, detail.producing) && (producing || detail.producing)) return null;
   if (view && cityAutomationPreview(view, orders)?.unchosen_cities.includes(city.id)) return AUTOMATION_NO_CHOICE;
-  // A lost wonder race names itself, never the next queue item (user, 2026-11-07, Thun T92).
-  if (!producing && view && detail.wonder_lost && !orders.some((o) => (o.type === 'SetProductionQueue' || o.type === 'SetProduction') && o.city === city.id)) {
-    return wonderLostDecision(view, city, detail, faction);
-  }
   if (!producing && detail.production_queue?.length && !orders.some((o) => o.type === 'SetProductionQueue' && o.city === city.id)) {
     return waitingQueueText(detail, city.name, faction);
   }
@@ -481,16 +482,10 @@ export function cityProductionWarning(city: CityView, orders: Order[] = [], fact
   const focus = view ? cityAutomationFocus(city.id, view, orders) : detail.build_automation;
   const stall = productionStallText(detail.production_stall, producing, faction);
   if (stall) return stall;
-  // A met rival's wonder build and pace are public (`projects::great_work_views`): warn before the race is lost.
-  if (view && producing?.kind === 'Wonder' && isGreatWork(producing.building)) {
-    const own = detail.options.find((o) => sameItem(o.item, producing))?.turns ?? null;
-    const race = wonderRaceWarning(view, city.name, producing.building, own);
-    if (race) return race;
-  }
   return focus || (view && provinceWillScheduleBuild(view, city, orders)) ? null : idleProductionWarning(detail);
 }
 
-/** Bring a city that lost a wonder race, then the one wasting the most production, to the front of the Choose production CTA. */
+/** Bring the city wasting the most production to the front of the Choose production CTA. */
 export function idleCitiesNeedingProduction(view: PlayerView, orders: Order[]): CityView[] {
   // While Egypt works on the Royal Tomb no city builds, so none asks for a build.
   if (tombOnAfterOrders(view, orders)) return [];
@@ -499,8 +494,7 @@ export function idleCitiesNeedingProduction(view: PlayerView, orders: Order[]): 
   // Multi-turn razes and cities with a queued Stop still produce, so only skip final-turn razes.
   return view.cities.filter((c) => c.owner === view.me && c.detail && c.occupation_lock == null && !isUnannexedOutpost(c) && !provinceWillScheduleBuild(view, c, orders) && !isRazingFinalTurn(c, orders, tombOnAfterOrders(view, orders), view) && (unchosen.has(c.id)
     || (!cityAutomationFocus(c.id, view, orders) && !effectiveProduction(orders, c.id, c.detail.producing))))
-    .sort((a, b) => Number(!!b.detail?.wonder_lost) - Number(!!a.detail?.wonder_lost)
-      || (b.detail?.idle_production_waste ?? 0) - (a.detail?.idle_production_waste ?? 0) || a.id - b.id);
+    .sort((a, b) => (b.detail?.idle_production_waste ?? 0) - (a.detail?.idle_production_waste ?? 0) || a.id - b.id);
 }
 
 /** How close a visible enemy soldier must be for the reinforcement note: one step to reach, one to strike. */
@@ -559,7 +553,11 @@ export function homecomingLine(city: { name: string; owner: number; founder?: nu
 }
 
 /** `shot`: the forecast is for a shot, which never takes a city even from a unit that can charge (the Keshig). */
-export function cityEntryWarning(unit: Pick<UnitView, 'kind'>, shot = false): string {
+export function cityEntryWarning(unit: Pick<UnitView, 'kind'>, shot = false, sacks = false): string {
+  if (sacks) {
+    return attacksInMelee(unit.kind) ? 'To sack this city, your unit must survive and clear every enemy unit in it.'
+      : "Only a melee unit can sack this city.";
+  }
   if (shot && attacksInMelee(unit.kind)) return "A shot can't take a city. Charge it to capture it.";
   return !attacksInMelee(unit.kind) ? "Ranged units can't capture cities; move a melee unit in to take it."
     : 'To capture the city, your unit must survive and clear every enemy unit in it.';

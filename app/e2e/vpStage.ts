@@ -1,32 +1,29 @@
 // Shared by the victory-holdings specs: give the empires something to hold, in the store only.
 import { expect, type Page } from '@playwright/test';
 import type { useGame } from '../src/store';
-import { withV2 } from '../src/test/vpV2Fixture';
+import type { PlayerView, VpSource } from '../src/types';
+import { withRace } from '../src/test/raceFixture';
 import { openRivals } from './rivalsDrawer';
 
 type GameWindow = Window & { legatum: typeof useGame };
 
 /**
- * Give the empires something to hold (render only), in VP v2 terms: you hold the Great Work (held)
- * and the era you scored (kept for good); the first rival holds its goal and scored era II too; era III is entered by a rival
- * and scored by nobody.
+ * Give the empires something to hold (render only): you scored a Classical mission (kept for good) and an Industrial
+ * one (held while you keep its city); the first rival scored a Classical mission.
  */
-export async function stageHoldings(page: Page, { oneCardPerAge = false }: { oneCardPerAge?: boolean } = {}) {
+export async function stageHoldings(page: Page) {
   const base = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return structuredClone(s.views![s.seat]); });
-  const v = withV2(base, { era: 2, scored: [2] });
+  const v = withRace(base, { era: 2 });
   // These ledger cases inspect every empire's named holdings. Meeting each team is part of
   // the staged view; an unmet rival deliberately shows only a question mark in the live UI.
   v.diplomacy.met = [...new Set(v.players.map((p) => p.team))].filter((t) => t !== v.team);
-  // `withV2` stages three cards per Age so list tests see several lines; a real game draws one.
-  if (oneCardPerAge) {
-    v.eras = v.eras.map((e) => ({ ...e, objectives: e.objectives.slice(0, 1) }));
-    const kept = new Set(v.eras.flatMap((e) => e.objectives.map((o) => `${e.era}:${o.slot}`)));
-    v.objective_progress = v.objective_progress.filter((p) => kept.has(`${p.era}:${p.slot}`));
-  }
   const rival = v.players.find((p) => p.team !== v.team && p.alive)!;
-  v.great_works = (v.great_works ?? []).map((w) => w.player === v.me ? { ...w, completed: 'GreatLibrary' } : w);
-  v.players = v.players.map((p) => p.id === v.me ? { ...p, vp: p.vp + 2, vp_sources: [...p.vp_sources, [{ kind: 'GreatWork' as const, of: v.me }, 2] as [{ kind: 'GreatWork'; of: number }, number]] } : p.id === rival.id ? { ...p, faction_goal_done: true } : p);
-  v.standings = v.standings.map((row) => row.members.includes(v.me) ? { ...row, vp: row.vp + 2 } : row);
+  const scored: Record<number, [number, number][]> = { [v.me]: [[1, 1], [4, 1]], [rival.id]: [[1, 1]] };
+  v.players = v.players.map((p) => {
+    const missions = (scored[p.id] ?? []).map(([chapter, route]): [VpSource, number] => [{ kind: 'Mission', chapter, route }, 1]);
+    return { ...p, vp: p.vp + missions.length, vp_sources: [...p.vp_sources, ...missions] };
+  });
+  v.standings = v.standings.map((row) => ({ ...row, vp: row.vp + row.members.reduce((n, id) => n + (scored[id]?.length ?? 0), 0) }));
   await page.evaluate((view) => {
     const store = (window as unknown as GameWindow).legatum, s = store.getState();
     store.setState({ views: s.views!.map((x, i) => (i === s.seat ? view : x)), seat: s.seat });
@@ -34,6 +31,19 @@ export async function stageHoldings(page: Page, { oneCardPerAge = false }: { one
   // Your row in the rivals table shows the staged points.
   await openRivals(page);
   await expect(page.locator('.rivals .rv-row.mine .rv-vp b')).toHaveText(String(v.standings.find((row) => row.members.includes(v.me))!.vp));
+}
+
+/** Offer your people's great deed in the live view, as a mission that asks for it does. Render only. */
+export async function stageGreatDeed(page: Page, goal: PlayerView['faction_goal'], tomb = false) {
+  const [chapter, route] = tomb ? [6, 2] : [7, 1]; // the Royal Tomb's mission, or the Reserve's
+  await page.evaluate(({ goal, tomb, chapter, route }) => {
+    const store = (window as unknown as GameWindow).legatum, s = store.getState();
+    store.setState({ views: s.views!.map((x, i) => (i !== s.seat ? x : {
+      ...x, faction_goal: goal, world_age: Math.max(x.world_age, chapter + 1),
+      missions: [...(x.missions ?? []).filter((m) => m.player !== x.me || m.chapter !== chapter || m.route !== route), { player: x.me, chapter, route, status: 'active' as const, city: x.cities.find((c) => c.owner === x.me)!.id }],
+      ...(tomb ? { actions: { ...x.actions, tomb: { working: false, turns: 0, target: 15, site: x.cities.find((c) => c.owner === x.me)!.id, tomb: null, blocker: null } } } : {}),
+    } as typeof x)) });
+  }, { goal, tomb, chapter, route });
 }
 
 /** Stage the hold-to-win countdown (render only): the first rival has held its target 7 of 10 turns; with `mine`, so have you, 9 of 10. */

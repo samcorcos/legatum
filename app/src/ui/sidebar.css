@@ -1,5 +1,5 @@
 /* Right-side floating HUD islands (#992 Stage 2): top-right Civ 6 Leader Ribbon + slim Faction Goal chip
-   (plus revealed Age cards) and standalone bottom-right Turn Action dock. The wrapper stays transparent and
+   and standalone bottom-right Turn Action dock. The wrapper stays transparent and
    click-through so the right edge of the map opens up completely. */
 .game .right-sidebar {
   position: absolute;
@@ -82,7 +82,7 @@
   pointer-events: auto;
 }
 
-/* Floating surface cards under the ribbon (holds, coalition alerts, Age cards) */
+/* Floating surface cards under the ribbon (holds, coalition alerts) */
 .right-sidebar .hud-card {
   width: min(312px, calc(100vw - 32px));
   background: var(--panel);
@@ -140,8 +140,7 @@
   font: 500 12px/1.35 var(--sans);
   overflow-wrap: break-word;
 }
-.right-sidebar summary:hover,
-.right-sidebar summary:focus-visible {
+.right-sidebar summary:hover {
   color: color-mix(in srgb, var(--accent) 90%, black);
 }
 
@@ -168,6 +167,8 @@
   gap: 8px;
   padding: 4px 9px 4px 6px;
 }
+/* Keep the ring inside the scrolling sidebar. */
+.right-sidebar .goal-chip > summary:focus-visible { outline-offset: -3px; }
 .right-sidebar details.sidebar-goal.goal-chip > summary::-webkit-details-marker {
   display: none;
 }
@@ -179,53 +180,6 @@
 }
 .right-sidebar details.sidebar-goal.goal-chip[open] > summary::after {
   content: '▴';
-}
-.right-sidebar .goal-chip-head {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-.right-sidebar .goal-chip-name {
-  font: 600 12px/1.2 var(--sans);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.right-sidebar .goal-chip-meta {
-  font: 600 11px/1.2 var(--sans);
-  color: var(--ink-2);
-  white-space: nowrap;
-  font-variant-numeric: lining-nums tabular-nums;
-}
-.right-sidebar .goal-chip.is-done {
-  border-color: var(--gilt, var(--accent));
-}
-.right-sidebar .goal-chip-body {
-  padding: 6px 10px 8px;
-  border-top: 1px solid var(--rule-2);
-  display: grid;
-  gap: 5px;
-}
-.right-sidebar .goal-chip-body p {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.35;
-}
-.right-sidebar .goal-chip-links {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 12px;
-}
-.right-sidebar .goal-chip-links .link {
-  font-size: 13px;
-}
-@media (hover: hover) {
-  .right-sidebar .goal-chip-links .link:hover {
-    color: var(--accent);
-    border-bottom-color: var(--accent);
-  }
 }
 .right-sidebar .sidebar-goal-action.goal-chip {
   width: min(296px, calc(100vw - 32px));
@@ -243,19 +197,6 @@
 .right-sidebar .sidebar-goal-action .goal-action-head { display: flex; }
 .right-sidebar .sidebar-goal-action .goal-action-btn { white-space: normal; text-align: left; }
 
-/* Age cards (only mounted once Classical era / Age cards exist) */
-.right-sidebar .sidebar-objective.age-cards {
-  margin: 0;
-  width: min(296px, calc(100vw - 32px));
-  padding: 8px 10px;
-  background: var(--panel);
-  color: var(--ink);
-  border: 1px solid var(--rule);
-  box-shadow: 0 3px 14px #211b1724;
-  pointer-events: auto;
-}
-.sidebar-section-link { display: flex; justify-content: space-between; align-items: center; gap: 6px; width: 100%; font: 600 15px var(--display); }
-h3.sidebar-section-link { margin: 0 0 4px; }
 
 /* Bottom-right standalone Turn Action island + non-quiet Turn details */
 .right-sidebar .hud-bottom-right {
@@ -349,8 +290,7 @@ h3.sidebar-section-link { margin: 0 0 4px; }
 }
 
 /* Siege alerts inside bottom-right turn details. The full card is for windows with room for it; under 1200px tall,
-   siege.css's two-line card applies instead, so the race column above keeps its height (#2320), a countdown,
-   an open Age card and the "Scored" line included (#2462). */
+   siege.css's two-line card applies instead, so the race column above keeps its height (#2320), a countdown included (#2462). */
 .right-sidebar .siege-alerts { padding: 5px 0; }
 .right-sidebar .siege-card { border: 0; border-left: 2px solid var(--siege); background: none; padding: 6px 8px; gap: 5px; }
 @media (min-height: 1200px) {
@@ -373,7 +313,7 @@ h3.sidebar-section-link { margin: 0 0 4px; }
   .right-sidebar .vhc-hold-text b { font-size: 19px; }
   .right-sidebar .turn-action-dock .cta { min-height: 48px; }
 }
-/* Two full countdowns and an Age card fit together only from about 780px tall. */
+/* Two full countdowns fit only from about 780px tall. */
 @media (max-height: 780px) {
   /* Two teams holding: one line each, so the second's turns are never cut. The rest is a tap away in the Score ledger. */
   .right-sidebar .vhc-hold:not(:only-child) { grid-template-columns: 14px 1fr auto; column-gap: 5px; }
@@ -382,12 +322,12 @@ h3.sidebar-section-link { margin: 0 0 4px; }
   .right-sidebar .vhc-hold:not(:only-child) .vhc-reset { grid-column: 3; margin-top: 0; }
 }
 
-/* ...and with a city alert below them, up to 1080px while an Age card is open or there is a second city alert: they need the room (#2462). */
+/* ...and with a city alert below them, up to 1080px while there is a second city alert: it needs the room (#2462). */
 @media (max-height: 1080px) {
-  .right-sidebar:has(.siege-alerts):has(.agc, .siege-row) .vhc-hold:not(:only-child) { grid-template-columns: 14px 1fr auto; column-gap: 5px; }
-  .right-sidebar:has(.siege-alerts):has(.agc, .siege-row) .vhc-hold:not(:only-child) .vhc-hold-text b { font-size: 14px; }
-  .right-sidebar:has(.siege-alerts):has(.agc, .siege-row) .vhc-hold:not(:only-child) :is(.vhc-hold-text small, .vhc-hold-meter, .vhc-reset-why) { display: none; }
-  .right-sidebar:has(.siege-alerts):has(.agc, .siege-row) .vhc-hold:not(:only-child) .vhc-reset { grid-column: 3; margin-top: 0; }
+  .right-sidebar:has(.siege-alerts):has(.siege-row) .vhc-hold:not(:only-child) { grid-template-columns: 14px 1fr auto; column-gap: 5px; }
+  .right-sidebar:has(.siege-alerts):has(.siege-row) .vhc-hold:not(:only-child) .vhc-hold-text b { font-size: 14px; }
+  .right-sidebar:has(.siege-alerts):has(.siege-row) .vhc-hold:not(:only-child) :is(.vhc-hold-text small, .vhc-hold-meter, .vhc-reset-why) { display: none; }
+  .right-sidebar:has(.siege-alerts):has(.siege-row) .vhc-hold:not(:only-child) .vhc-reset { grid-column: 3; margin-top: 0; }
 }
 
 /* Narrow desktop (700-960px): compact Turn Action width so plenty of map stays open beside minimap */

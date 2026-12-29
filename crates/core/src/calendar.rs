@@ -89,10 +89,13 @@ const TECH_REAL_YEARS: &[(TechId, i32)] = &[
     (TechId::Education, 1088),
     (TechId::Banking, 1397),
     (TechId::PrintingPress, 1440),
+    (TechId::PikeAndShot, 1503),
+    (TechId::ScientificMethod, 1620),
     (TechId::Industrialization, 1769),
     (TechId::Railways, 1825),
     (TechId::Steel, 1856),
     (TechId::Combustion, 1876),
+    (TechId::Automobile, 1886),
     (TechId::Electricity, 1879),
     (TechId::ReplaceableParts, 1800),
     (TechId::Flight, 1903),
@@ -100,6 +103,9 @@ const TECH_REAL_YEARS: &[(TechId, i32)] = &[
     (TechId::ArmouredWarfare, 1916),
     (TechId::Rocketry, 1926),
     (TechId::JetEngines, 1939),
+    (TechId::Penicillin, 1928),
+    (TechId::Semiconductors, 1947),
+    (TechId::NuclearFission, 1938),
 ];
 
 /// The year a technology really arrived, if it is listed above.

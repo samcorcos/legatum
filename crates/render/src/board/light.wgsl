@@ -8,6 +8,8 @@ struct Board {
     reach: vec4f,
     // Where the page's marks lie: left, top, width and height. Nothing when the width is 0.
     marks: vec4f,
+    // The balls round the pieces that tall towns make way for (windows.wgsl).
+    windows: array<vec4f,64>,
 }
 @group(0) @binding(0) var<uniform> board: Board;
 @group(0) @binding(1) var dark: texture_depth_2d;
@@ -40,12 +42,19 @@ fn sun_on(p: vec3f, n: vec3f, at: vec2f) -> f32 {
     let steep = min(sqrt(1.-nl*nl)/nl,3.);
     // Close reads overlap, and only wide ones have to be turned about.
     let turn = 6.2831853*dither(at)*smoothstep(2.5,6.,wide/board.shadow_texel);
+    let inv_z = 1./board.reach.z;
+    let base_z = q.z-(.1+steep*board.shadow_texel)*inv_z;
+    let dz_dr = steep*wide*inv_z;
+    let r_uv = wide*board.reach.xy;
+    var dir = vec2(cos(turn),sin(turn));
+    // Golden angle 2.3999632 rad: incremental rotation avoids 30 trig calls per fragment.
+    const GA_C = -0.73736888;
+    const GA_S = 0.67549029;
     var s = 0.;
     for (var i = 0; i < 16; i++) {
-        let a = turn+2.3999632*f32(i);
-        let r = sqrt((f32(i)+.5)/16.)*wide;
-        let clear = .1+steep*(r+board.shadow_texel);
-        s += textureSampleCompareLevel(dark,dark_sampler,uv+vec2(cos(a),sin(a))*r*board.reach.xy,q.z-clear/board.reach.z);
+        let r = sqrt((f32(i)+.5)/16.);
+        s += textureSampleCompareLevel(dark,dark_sampler,uv+dir*(r*r_uv),base_z-r*dz_dr);
+        dir = vec2(dir.x*GA_C-dir.y*GA_S,dir.x*GA_S+dir.y*GA_C);
     }
     return s/16.;
 }

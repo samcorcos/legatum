@@ -429,10 +429,7 @@ fn find_theaters(
 /// (zero non-Swiss drift pre- or post-`Currency`).
 #[inline]
 fn arena_land_passable(state: &GameState, owner: PlayerId, pos: Hex) -> bool {
-    state
-        .map
-        .get(pos)
-        .is_some_and(|t| t.terrain != Terrain::Coast)
+    state.map.get(pos).is_some_and(|t| t.terrain.is_land())
         && state.tile_move_cost_for(owner, pos).is_some()
 }
 
@@ -452,7 +449,7 @@ fn record_unit_shortage(
     kind: UnitKind,
     siege: bool,
     unsupplied: Option<legatum_core::resources::Resource>,
-    unsupplied_mfg: Option<legatum_core::industry::ManufacturedGood>,
+    unsupplied_mfg: [Option<legatum_core::industry::ManufacturedGood>; 2],
     unsupplied_siege_steel: bool,
     unsupplied_steel: bool,
 ) {
@@ -474,7 +471,7 @@ fn record_unit_shortage(
             });
         }
     }
-    if let Some(material) = unsupplied_mfg {
+    for material in unsupplied_mfg.into_iter().flatten() {
         ind_supply.push(legatum_core::industry::IndustrySupplyRecord {
             user: SupplyUser::Unit { unit: id },
             material,
@@ -482,7 +479,8 @@ fn record_unit_shortage(
             idle: true,
             bottleneck: None,
         });
-    } else if unsupplied_steel && !unsupplied_siege_steel {
+    }
+    if unsupplied_mfg[0].is_none() && unsupplied_steel && !unsupplied_siege_steel {
         let material = legatum_core::industry::unit_manufactured_need(kind)
             .unwrap_or(legatum_core::industry::ManufacturedGood::Steel);
         ind_supply.push(legatum_core::industry::IndustrySupplyRecord {
@@ -570,7 +568,7 @@ impl Arena {
 
         // A non-combatant's land is opened in the arena only when BOTH combatants may legally
         // enter it (Alliance, Open Borders, Yam Relay Station / CourierHall, or co-belligerent war
-        // passage, respecting Sakoku). Opened tiles have `tile.owner = None` (unpillageable per
+        // passage). Opened tiles have `tile.owner = None` (unpillageable per
         // `pillage_blocker`, exact `HEAL_FIELD` parity per `resting_heal`).
         let mutually_passable = |o: PlayerId| {
             !o.is_barbarian()
@@ -584,6 +582,9 @@ impl Arena {
             0,
             "Window::around must produce an even row offset to preserve odd-r river directions"
         );
+        // Ocean marks walls in this local map. Represent known, navigable deep
+        // water as Coast, which has the same movement and combat rules.
+        let ocean_open = view.can_cross_ocean(me);
         let mut map = Map::new(w, h, Terrain::Ocean);
         for r in 0..h {
             for c in 0..w {
@@ -603,7 +604,11 @@ impl Arena {
                     if closed_neutral {
                         tile.terrain = Terrain::Ocean;
                     } else {
-                        tile.terrain = terrain;
+                        tile.terrain = if ocean_open && terrain == Terrain::Ocean {
+                            Terrain::Coast
+                        } else {
+                            terrain
+                        };
                         if terrain.is_land() {
                             tile.river = tv.river & 0x3f;
                         }
@@ -652,6 +657,8 @@ impl Arena {
         }
         setup.legacy_all_war = true;
         setup.barbarians = false;
+        // Local coordinates have no continental boundary.
+        setup.rule_experiments.colonies = false;
         setup.width = w;
         setup.height = h;
 
@@ -713,7 +720,7 @@ impl Arena {
                     u.kind,
                     u.siege,
                     u.unsupplied,
-                    u.unsupplied_manufactured,
+                    [u.unsupplied_manufactured, u.also_unsupplied],
                     u.unsupplied_siege_steel,
                     u.unsupplied_steel,
                 );
@@ -961,7 +968,7 @@ impl Arena {
                 a.kind,
                 false,
                 a.unsupplied,
-                a.unsupplied_manufactured,
+                [a.unsupplied_manufactured, a.also_unsupplied],
                 false,
                 a.unsupplied_steel,
             );
@@ -1351,7 +1358,7 @@ fn fast_tactical_orders_inner(
             || state
                 .map
                 .get(u.pos)
-                .is_some_and(|t| t.terrain == legatum_core::Terrain::Coast)
+                .is_some_and(|t| state.setup.rule_experiments.embarked_on(t.terrain))
         {
             continue;
         }
@@ -1785,7 +1792,7 @@ fn fast_tactical_orders_state_v2(
             || state
                 .map
                 .get(u.pos)
-                .is_some_and(|t| t.terrain == legatum_core::Terrain::Coast)
+                .is_some_and(|t| state.setup.rule_experiments.embarked_on(t.terrain))
         {
             continue;
         }
@@ -2906,6 +2913,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
         air_recons,
         air_contacts,
         history,
+        world_age,
     } = src;
     let legatum_core::state::Map {
         width: _,
@@ -2917,6 +2925,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
     } = map;
     dst.dice_seed = *src_dice_seed;
     dst.turn = *turn;
+    dst.world_age = *world_age;
     dst.map.tiles.clone_from(tiles);
     dst.map.road_hub = *road_hub;
     dst.map.roaded = *roaded;
@@ -2982,33 +2991,23 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             science_history,
             power_history,
             decadence_percent,
-            fight,
-            eras,
             missions,
             great_work_completed,
             great_work_holder,
             faction_goal_done,
-            faction_goal_reached_before,
-            goal_holder,
             hall_city,
             diwan_city,
             colonia_city,
             tomb_work,
             tomb_turns,
             tomb_city,
-            scorched_earth_used,
             free_techs_pending,
             free_techs_from,
             free_techs_captured,
             free_techs_pool,
             veterans_retired,
-            sakoku_turns,
-            goal_rule,
             supply,
             industry_supply,
-            treatise,
-            food_tribute,
-            levy,
             cities_bought,
             wild_called_turn,
         } = sp;
@@ -3023,26 +3022,20 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
         dp.settlers_trained = *settlers_trained;
         dp.military_purchases = *military_purchases;
         dp.decadence_percent = *decadence_percent;
-        dp.fight = *fight;
         dp.great_work_completed = *great_work_completed;
         dp.great_work_holder = *great_work_holder;
         dp.faction_goal_done = *faction_goal_done;
-        dp.faction_goal_reached_before = *faction_goal_reached_before;
-        dp.goal_holder = *goal_holder;
         dp.hall_city = *hall_city;
         dp.diwan_city = *diwan_city;
         dp.colonia_city = *colonia_city;
         dp.tomb_work = *tomb_work;
         dp.tomb_turns = *tomb_turns;
         dp.tomb_city = *tomb_city;
-        dp.scorched_earth_used = *scorched_earth_used;
         dp.free_techs_pending = *free_techs_pending;
         dp.free_techs_from = *free_techs_from;
         dp.free_techs_captured = *free_techs_captured;
         dp.free_techs_pool = free_techs_pool.clone();
         dp.veterans_retired = *veterans_retired;
-        dp.sakoku_turns = *sakoku_turns;
-        dp.goal_rule = *goal_rule;
         dp.cities_bought = *cities_bought;
         dp.wild_called_turn = *wild_called_turn;
         if dp.explored != *explored {
@@ -3067,23 +3060,11 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             dp.power_history.clone_from(power_history);
         }
         dp.missions.clone_from(missions);
-        if !dp.eras.is_empty() || !eras.is_empty() {
-            dp.eras.clone_from(eras);
-        }
         if !dp.supply.is_empty() || !supply.is_empty() {
             dp.supply.clone_from(supply);
         }
         if !dp.industry_supply.is_empty() || !industry_supply.is_empty() {
             dp.industry_supply.clone_from(industry_supply);
-        }
-        if dp.treatise != *treatise {
-            dp.treatise.clone_from(treatise);
-        }
-        if dp.food_tribute != *food_tribute {
-            dp.food_tribute.clone_from(food_tribute);
-        }
-        if dp.levy != *levy {
-            dp.levy.clone_from(levy);
         }
     }
     debug_assert_eq!(dst, src, "arena scratch reset diverged from arena state");
@@ -3588,11 +3569,7 @@ fn best_ranged_fire_hex(
             *h != u.pos
                 && claimed.is_none_or(|c| !c.contains(h))
                 && h.distance(target) <= u.range
-                && arena
-                    .state
-                    .map
-                    .get(*h)
-                    .is_some_and(|t| t.terrain != Terrain::Coast)
+                && arena.state.map.get(*h).is_some_and(|t| t.terrain.is_land())
                 && legatum_core::los::ranged_clear_with_tech(
                     u.kind,
                     knows_steel,
@@ -11479,9 +11456,7 @@ mod tests {
         st.turn = 90;
         st.player_mut(PlayerId(0)).techs.insert(TechId::Combustion);
         st.player_mut(PlayerId(1)).techs.insert(TechId::Gunpowder);
-        st.player_mut(PlayerId(1))
-            .techs
-            .insert(TechId::Industrialization);
+        st.player_mut(PlayerId(1)).techs.insert(TechId::Machinery);
         let _my_city = place_test_city(&mut st, PlayerId(0), off(3, 6));
         let foe_city = place_test_city(&mut st, PlayerId(1), off(11, 6));
         st.cities
@@ -11581,7 +11556,8 @@ mod tests {
 
     #[test]
     fn arena_imports_visible_combatant_rival_land_shortages_only() {
-        use legatum_core::resources::{self, Resource, SupplyRecord, SupplyUser};
+        use legatum_core::industry::{IndustrySupplyRecord, ManufacturedGood};
+        use legatum_core::resources::{self, SupplyUser};
         use legatum_core::rules::battle;
         use legatum_core::{GameSetup, player_view};
 
@@ -11606,6 +11582,7 @@ mod tests {
         let _scout = place_test_unit(&mut st, PlayerId(0), UnitKind::Scout, off(8, 6));
         let foe_musket = place_test_unit(&mut st, PlayerId(1), UnitKind::Musketman, off(7, 6));
         let foe_tank = place_test_unit(&mut st, PlayerId(1), UnitKind::Tank, off(7, 5));
+        let foe_drone = place_test_unit(&mut st, PlayerId(1), UnitKind::CombatDrone, off(9, 5));
         // Adjacent to my_musket so neutral_knight is strictly visible in `view.units`.
         let neutral_knight = place_test_unit(&mut st, PlayerId(2), UnitKind::Knight, off(6, 5));
         legatum_core::rules::air::base_new(&mut st, foe_city, UnitKind::Bomber);
@@ -11620,24 +11597,18 @@ mod tests {
         let mut marked_neutral = 0;
         for u in &mut view.units {
             if u.owner == PlayerId(1) {
-                if u.kind == UnitKind::Tank {
-                    u.unsupplied = None;
-                    u.unsupplied_manufactured = Some(legatum_core::ManufacturedGood::Machines);
-                    u.unsupplied_steel = true;
-                } else {
-                    u.unsupplied = Some(Resource::Niter);
-                    u.unsupplied_manufactured = None;
-                    u.unsupplied_steel = false;
-                }
+                u.unsupplied = None;
+                u.unsupplied_manufactured = legatum_core::industry::unit_manufactured_need(u.kind);
+                u.unsupplied_steel = u.unsupplied_manufactured.is_some();
                 marked_rivals += 1;
             } else if u.id == neutral_knight {
                 u.unsupplied = None;
-                u.unsupplied_manufactured = Some(legatum_core::ManufacturedGood::Steel);
+                u.unsupplied_manufactured = Some(ManufacturedGood::Steel);
                 u.unsupplied_steel = true;
                 marked_neutral += 1;
             }
         }
-        assert_eq!(marked_rivals, 2, "both rival land units must be marked");
+        assert_eq!(marked_rivals, 3, "all rival land units must be marked");
         assert_eq!(
             marked_neutral, 1,
             "visible non-combatant unit must be marked so exclusion is non-vacuous"
@@ -11654,9 +11625,8 @@ mod tests {
             });
         }
         assert!(
-            view.units
-                .iter()
-                .any(|u| u.id == my_musket && u.unsupplied == Some(Resource::Niter)),
+            view.units.iter().any(|u| u.id == my_musket
+                && u.unsupplied_manufactured == Some(ManufacturedGood::Munitions)),
             "own Musketman must be unsupplied so the import path is exercised non-vacuously"
         );
 
@@ -11678,32 +11648,39 @@ mod tests {
         );
 
         // Own shortage stays strictly in player(0) — zero leaked rival IDs.
+        assert!(arena.state.player(PlayerId(0)).supply.is_empty());
         assert_eq!(
-            arena.state.player(PlayerId(0)).supply,
-            vec![SupplyRecord {
+            arena.state.player(PlayerId(0)).industry_supply,
+            vec![IndustrySupplyRecord {
                 user: SupplyUser::Unit { unit: my_musket },
-                resource: Resource::Niter,
+                material: ManufacturedGood::Munitions,
                 since: 0,
                 idle: true,
+                bottleneck: None,
             }]
         );
-        assert!(arena.state.player(PlayerId(0)).industry_supply.is_empty());
 
         // Visible combatant rival land shortages imported deterministically into player(1).
         assert_eq!(
-            resources::unit_unsupplied(&arena.state, &arena.state.units[&foe_musket]),
-            Some(Resource::Niter)
+            resources::unit_unsupplied_manufactured(&arena.state, &arena.state.units[&foe_drone])
+                .map(|(g, _)| g),
+            Some(ManufacturedGood::Microchips)
+        );
+        assert_eq!(
+            resources::unit_unsupplied_manufactured(&arena.state, &arena.state.units[&foe_musket])
+                .map(|(g, _)| g),
+            Some(ManufacturedGood::Munitions)
         );
         assert_eq!(
             resources::unit_unsupplied_manufactured(&arena.state, &arena.state.units[&foe_tank])
                 .map(|(g, _)| g),
-            Some(legatum_core::ManufacturedGood::Machines)
+            Some(ManufacturedGood::Machines)
         );
         assert!(resources::unit_unsupplied_steel(
             &arena.state,
             &arena.state.units[&foe_tank]
         ));
-        assert!(!resources::unit_unsupplied_steel(
+        assert!(resources::unit_unsupplied_steel(
             &arena.state,
             &arena.state.units[&foe_musket]
         ));
@@ -11732,8 +11709,14 @@ mod tests {
         scratch.player_mut(PlayerId(1)).industry_supply.clear();
         reset_arena_state(&mut scratch, &arena.state, 7);
         assert_eq!(
-            resources::unit_unsupplied(&scratch, &scratch.units[&foe_musket]),
-            Some(Resource::Niter)
+            resources::unit_unsupplied_manufactured(&scratch, &scratch.units[&foe_drone])
+                .map(|(g, _)| g),
+            Some(ManufacturedGood::Microchips)
+        );
+        assert_eq!(
+            resources::unit_unsupplied_manufactured(&scratch, &scratch.units[&foe_musket])
+                .map(|(g, _)| g),
+            Some(ManufacturedGood::Munitions)
         );
         assert!(resources::unit_unsupplied_steel(
             &scratch,
@@ -11744,17 +11727,13 @@ mod tests {
         let mut st_core = st.clone();
         st_core.player_mut(PlayerId(0)).supply.clear();
         st_core.player_mut(PlayerId(0)).industry_supply.clear();
-        let mut view_core = player_view(&st_core, PlayerId(0));
+        let view_core = player_view(&st_core, PlayerId(0));
         // Ensure rival Musketman is genuinely unsupplied in core and view.
         assert_eq!(
-            resources::unit_unsupplied(&st_core, &st_core.units[&foe_musket]),
-            Some(Resource::Niter)
+            resources::unit_unsupplied_manufactured(&st_core, &st_core.units[&foe_musket])
+                .map(|(g, _)| g),
+            Some(ManufacturedGood::Munitions)
         );
-        for u in &mut view_core.units {
-            if u.id == my_musket {
-                u.unsupplied = None;
-            }
-        }
         let arena_core = Arena::from_view(&view_core, &theater, 1, 6);
         let core_fight = battle::plan_fight(
             &st_core,
@@ -11875,8 +11854,7 @@ mod tests {
             assert_eq!(arena_plan.damage_to_attacker, real_plan.damage_to_attacker);
         }
 
-        // 2. AutonomousArmour under `rules.industry = true` with Silicon (unit_need_in satisfied)
-        //    and NO Oil -> short ONLY on `SupplyUser::Machines` Oil!
+        // 2. Autonomous Armour with Silicon but no Chip Fab lacks Microchips.
         {
             let mut setup = GameSetup::all_ai(93);
             setup.players.truncate(2);
@@ -11895,7 +11873,7 @@ mod tests {
             st.turn = 140;
             st.player_mut(PlayerId(0))
                 .techs
-                .insert(TechId::AutonomousSystems);
+                .insert(TechId::Semiconductors);
             let my_city = place_test_city(&mut st, PlayerId(0), off(3, 6));
             st.cities
                 .get_mut(&my_city)
@@ -11911,7 +11889,7 @@ mod tests {
             assert_eq!(resources::unit_unsupplied(&st, &st.units[&my_armour]), None);
             assert_eq!(
                 resources::unit_unsupplied_manufactured(&st, &st.units[&my_armour]).map(|(g, _)| g),
-                Some(legatum_core::ManufacturedGood::Machines)
+                Some(legatum_core::ManufacturedGood::Microchips)
             );
             legatum_core::visibility::update_explored(&mut st);
             let view = player_view(&st, PlayerId(0));
@@ -11930,7 +11908,7 @@ mod tests {
             );
             assert_eq!(
                 arena.state.player(PlayerId(0)).industry_supply[0].material,
-                legatum_core::ManufacturedGood::Machines
+                legatum_core::ManufacturedGood::Microchips
             );
             assert!(arena.state.player(PlayerId(0)).industry_supply[0].idle);
             let real_plan = battle::plan_fight(
@@ -11971,12 +11949,15 @@ mod tests {
                     tile.owner = Some(PlayerId(0));
                     tile.resource = Some(Resource::Oil);
                 }
-                if with_factory {
-                    for (pos, res) in [(off(3, 5), Resource::Iron), (off(3, 7), Resource::Coal)] {
-                        let tile = map.get_mut(pos).unwrap();
-                        tile.owner = Some(PlayerId(0));
-                        tile.resource = Some(res);
-                    }
+                // Keep Munitions supplied on both sides of the comparison. Only Machines vary.
+                for (pos, res) in [
+                    (off(3, 5), Resource::Iron),
+                    (off(3, 7), Resource::Coal),
+                    (off(4, 6), Resource::Niter),
+                ] {
+                    let tile = map.get_mut(pos).unwrap();
+                    tile.owner = Some(PlayerId(0));
+                    tile.resource = Some(res);
                 }
                 for (pos, res) in [(off(12, 6), Resource::Niter), (off(12, 7), Resource::Coal)] {
                     let tile = map.get_mut(pos).unwrap();
@@ -11995,10 +11976,16 @@ mod tests {
                         .insert(TechId::Industrialization);
                 }
                 st.player_mut(PlayerId(1)).techs.insert(TechId::Gunpowder);
-                st.player_mut(PlayerId(1))
-                    .techs
-                    .insert(TechId::Industrialization);
+                st.player_mut(PlayerId(1)).techs.insert(TechId::Machinery);
                 let my_city = place_test_city(&mut st, PlayerId(0), off(3, 6));
+                st.player_mut(PlayerId(0))
+                    .techs
+                    .extend([TechId::Gunpowder, TechId::Machinery]);
+                st.cities
+                    .get_mut(&my_city)
+                    .unwrap()
+                    .buildings
+                    .insert(legatum_core::BuildingKind::MunitionsWorks);
                 if with_factory {
                     st.cities
                         .get_mut(&my_city)
@@ -12812,6 +12799,26 @@ mod tests {
         };
         let arena = Arena::from_view(&view, &theater, st.setup.seed, ARENA_WINDOW);
 
+        // Unlocking the real ocean must not open fog or neutral borders in the cutout.
+        let mut beta = view.clone();
+        beta.rule_experiments.colonies = true;
+        beta.research.known.extend([
+            legatum_core::TechId::Sailing,
+            legatum_core::colonies::OCEAN_TECH,
+        ]);
+        let sea = off(9, 7);
+        let sea_index = beta.index(sea).unwrap();
+        beta.tiles[sea_index].terrain = Some(Terrain::Ocean);
+        let local = Arena::from_view(&beta, &theater, st.setup.seed, ARENA_WINDOW);
+        for pos in [neut_b, fog_b] {
+            let at = local.to_arena(pos).unwrap();
+            assert!(!local.state.overseas(at));
+            assert_eq!(local.state.tile_move_cost_for(beta.me, at), None);
+        }
+        let water = local.to_arena(sea).unwrap();
+        assert_eq!(local.state.tile_move_cost_for(beta.me, water), Some(1));
+        assert_eq!(local.state.map.get(water).unwrap().terrain, Terrain::Coast);
+
         // 1. Interior river edge preserved symmetrically.
         let (ia, ib) = (arena.to_arena(in_a).unwrap(), arena.to_arena(in_b).unwrap());
         assert!(arena.state.map.has_river_between(ia, ib));
@@ -13267,7 +13274,7 @@ mod tests {
         st.turn = 60;
         let t = |p: u8| st.team_of(PlayerId(p));
         // P0 at war with P1.
-        let (t0, t1, t2, t3, t4) = (t(0), t(1), t(2), t(3), t(4));
+        let (t0, t1, t2, t3) = (t(0), t(1), t(2), t(3));
         set_test_war(&mut st, t0, t1);
         let dip = st.diplomacy.as_mut().unwrap();
         // P2: mutual Open Borders with BOTH P0 and P1.
@@ -13278,12 +13285,6 @@ mod tests {
         // P3: one-sided Open Borders (P0 only, NOT P1).
         dip.open_borders
             .insert(legatum_core::diplomacy::pair(t0, t3));
-        // P4: mutual Open Borders with P0 & P1, BUT under Sakoku (closed!).
-        dip.open_borders
-            .insert(legatum_core::diplomacy::pair(t0, t4));
-        dip.open_borders
-            .insert(legatum_core::diplomacy::pair(t1, t4));
-        st.player_mut(PlayerId(4)).sakoku_turns = Some(5);
 
         let _my_city = place_test_city(&mut st, PlayerId(0), off(4, 6));
         let _foe_city = place_test_city(&mut st, PlayerId(1), off(11, 6));
@@ -13306,9 +13307,6 @@ mod tests {
         // (8,5): P3 one-sided OB -> CLOSED (Ocean).
         let onesided_hex = off(8, 5);
         st.map.get_mut(onesided_hex).unwrap().owner = Some(PlayerId(3));
-        // (8,7): P4 Sakoku-closed -> CLOSED (Ocean).
-        let sakoku_hex = off(8, 7);
-        st.map.get_mut(sakoku_hex).unwrap().owner = Some(PlayerId(4));
         // (6,5): Unowned Plains tile holding a Barbarian -> UNTOUCHED (remains Plains!).
         let barb_unowned_hex = off(6, 5);
         st.map.get_mut(barb_unowned_hex).unwrap().owner = None;
@@ -13343,7 +13341,6 @@ mod tests {
         assert_eq!(tile_at(p2_unit_hex).terrain, Terrain::Ocean);
         assert_eq!(tile_at(off(8, 3)).terrain, Terrain::Ocean); // P2 non-combatant city
         assert_eq!(tile_at(onesided_hex).terrain, Terrain::Ocean);
-        assert_eq!(tile_at(sakoku_hex).terrain, Terrain::Ocean);
         assert_eq!(
             tile_at(barb_unowned_hex).terrain,
             Terrain::Plains,
@@ -13431,7 +13428,7 @@ mod tests {
         }
         let _my_city = place_test_city(&mut st, PlayerId(0), off(3, 6));
         let _foe_city = place_test_city(&mut st, PlayerId(1), off(12, 6));
-        // P4 holds a Yam Relay Station (CourierHall) -> open to every empire unless Sakoku!
+        // P4 holds a Yam Relay Station (CourierHall) -> open to every empire.
         let p4_city = place_test_city(&mut st, PlayerId(4), off(14, 2));
         st.cities
             .get_mut(&p4_city)
@@ -13447,15 +13444,11 @@ mod tests {
         let cobell_nb = cobell_hex.neighbor(0); // East neighbor (8,5), unowned Plains
         let alliance_hex = off(7, 7);
         let courier_hex = off(8, 7);
-        let closed_nb = cobell_hex.neighbor(5); // NW neighbor, closed neutral P4 once Sakoku hits
         st.map.get_mut(cobell_hex).unwrap().owner = Some(PlayerId(2));
         st.map.get_mut(alliance_hex).unwrap().owner = Some(PlayerId(3));
         st.map.get_mut(courier_hex).unwrap().owner = Some(PlayerId(4));
-        // Paint river between opened `cobell_hex` and playable `cobell_nb`, plus between
-        // `cobell_hex` and `closed_nb` (owned by P4).
-        st.map.get_mut(closed_nb).unwrap().owner = Some(PlayerId(4));
+        // Paint river between opened `cobell_hex` and playable `cobell_nb`.
         st.map.set_river_edge(cobell_hex, 0);
-        st.map.set_river_edge(cobell_hex, 5);
 
         let n = st.map.len();
         for i in 0..n {
@@ -13488,35 +13481,6 @@ mod tests {
                 arena_open.to_arena(cobell_nb).unwrap()
             ),
             "river edge between opened co-belligerent tile and playable land neighbor must be preserved"
-        );
-
-        // Now P4 enters Sakoku -> Yam Relay Station tiles close to Ocean, and river edge into
-        // `closed_nb` is stripped while river edge into playable `cobell_nb` stays intact!
-        st.player_mut(PlayerId(4)).sakoku_turns = Some(5);
-        let view_sakoku = player_view(&st, PlayerId(0));
-        let arena_sakoku = Arena::from_view(&view_sakoku, &theater, 1, 6);
-        assert_eq!(
-            arena_sakoku
-                .state
-                .map
-                .get(arena_sakoku.to_arena(courier_hex).unwrap())
-                .unwrap()
-                .terrain,
-            Terrain::Ocean
-        );
-        assert!(
-            !arena_sakoku.state.map.has_river_between(
-                arena_sakoku.to_arena(cobell_hex).unwrap(),
-                arena_sakoku.to_arena(closed_nb).unwrap()
-            ),
-            "river edge pointing into Sakoku-closed Ocean tile must be stripped"
-        );
-        assert!(
-            arena_sakoku.state.map.has_river_between(
-                arena_sakoku.to_arena(cobell_hex).unwrap(),
-                arena_sakoku.to_arena(cobell_nb).unwrap()
-            ),
-            "river edge into playable land neighbor must stay preserved"
         );
     }
 

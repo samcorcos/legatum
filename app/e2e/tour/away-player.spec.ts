@@ -1,6 +1,6 @@
 // Screen tour, an online game with another player away while a Hard AI plays for them: the seat list, the banner and
 // the advisor. Staged in the store, render only. Run alone with `npx playwright test e2e/tour/away-player`.
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { coreFixture } from '../../src/test/coreFixture';
 import { improvementCity } from '../../src/test/improvementsFixture';
@@ -232,4 +232,72 @@ for (const size of BANNER_SIZES) test(`a long name stays inside the paused and a
     expect.soft(out.past, 'the words stay inside the banner').toBeLessThanOrEqual(0);
     expect.soft(Math.min(out.left, out.right), 'and the banner inside the window').toBeGreaterThanOrEqual(0);
   }
+});
+
+// A button can fit while its text spills out. Only the name on the plaque may be ellipsized.
+async function wordsFit(part: Locator) {
+  const edges = await part.evaluate((el) => {
+    const box = el.getBoundingClientRect(), range = document.createRange();
+    range.selectNodeContents(el.classList.contains('m-away') ? el.lastChild! : el);
+    const words = range.getBoundingClientRect();
+    return Math.min(box.left, innerWidth - box.right, words.left - box.left, box.right - words.right);
+  });
+  expect.soft(edges, part.toString()).toBeGreaterThanOrEqual(-1);
+}
+
+for (const size of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) test(`a long name fits This turn and the Tomb rail at ${size.width}`, async ({ page }) => {
+  await loadFixture(page, coreFixture(diplomacyState(12, { strangers: true })), 12);
+  await page.setViewportSize(size);
+  await select(page, null);
+  await stage(page, 'open', { name: LONG, host: true });
+  const plaque = page.getByTestId('away-plaque');
+  await expect(plaque).toHaveText(`${LONG} away`);
+  await page.evaluate(() => document.fonts.ready);
+  await wordsFit(plaque);
+  await page.evaluate(() => {
+    const store = (window as unknown as GameWindow).legatum, s = store.getState(), views = structuredClone(s.views!), v = views[s.seat]!;
+    v.players.find((p) => p.id === v.me)!.faction = 'Egypt';
+    v.actions = { ...v.actions, tomb: { working: true, turns: 14, target: 15 } } as typeof v.actions;
+    store.setState({ views });
+  });
+  const tomb = page.locator('.m-extras .m-tomb');
+  await expect(tomb).toHaveText('14/15');
+  await wordsFit(tomb);
+  await wordsFit(plaque);
+  await plaque.click();
+  const row = page.getByTestId('online-seat-1');
+  await expect(row.locator('b')).toHaveText(LONG);
+  await expect(row.locator('.m-seat-status')).toHaveText('Away · AI plays');
+  await wordsFit(row.locator('.m-row-text'));
+  await row.getByRole('button', { name: `Open ${LONG}'s seat` }).click();
+  await expect(row.locator('small')).toContainText(LONG);
+  await wordsFit(row.locator('.m-row-text'));
+  await page.getByTestId('phone-end-anyway').click();
+  const why = page.getByTestId('end-turn-why');
+  await expect(why).toContainText(`${LONG}'s empire`);
+  await wordsFit(why);
+  await page.keyboard.press('Escape');
+
+  // A second away player replaces the name with a count. The paused banner sits above both controls.
+  await page.evaluate(() => {
+    const store = (window as unknown as GameWindow).legatum, net = store.getState().net!;
+    store.setState({ net: { ...net, pausedBy: 'Ana', seats: [...net.seats, { ...net.seats[1]!, seat: 2, player: 2, name: 'Bo' }] } });
+  });
+  await expect(plaque).toHaveText('2 players away');
+  await expect(page.getByTestId('paused-banner')).toBeVisible();
+  await wordsFit(plaque);
+  await wordsFit(tomb);
+  await plaque.click({ trial: true });
+  await tomb.click({ trial: true });
+});
+
+test('the narrow advisor leaves the paused game banner clear', async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 600 });
+  await loadFixture(page, coreFixture(improvementCity({ improved: true })), 12, true);
+  await stage(page, 'open', { pausedBy: 'Ben' });
+  await select(page, 'city');
+  const card = page.getByTestId('advisor'), banner = page.getByTestId('paused-banner');
+  await expect(card).toBeVisible();
+  await expect(banner).toBeVisible();
+  await expect.poll(async () => apart((await card.boundingBox())!, (await banner.boundingBox())!)).toBe(true);
 });

@@ -88,7 +88,7 @@ export async function unlockCelebrationFixture(buildable = true, researching = t
   window.__feelLog = [];
 }
 
-const REWARD_KINDS = ['camp', 'ruin-gold', 'ruin-science', 'ruin-population', 'ruin-scout', 'captured', 'lost', 'founded', 'growth', 'greatwork', 'goal', 'tech-partner'] as const;
+const REWARD_KINDS = ['camp', 'ruin-gold', 'ruin-science', 'ruin-population', 'ruin-scout', 'captured', 'lost', 'founded', 'growth', 'greatwork', 'mission', 'tech-partner'] as const;
 type RewardKind = (typeof REWARD_KINDS)[number];
 
 /** One card per reward kind, for the emblem tour: each kind's own event on a founded India capital (or a Byzantium one when the kind needs it). */
@@ -112,7 +112,7 @@ export async function rewardFixture(kind: RewardKind): Promise<void> {
     founded: [{ type: 'CityFounded', city: city.id, owner: 0, name: city.name, at }],
     growth: [{ type: 'CityGrew', city: city.id, owner: 0, population: 2 }],
     greatwork: [{ type: 'ProductionCompleted', city: city.id, owner: 0, item: { kind: 'Building', building: 'HighlandParkFordPlant' } }],
-    goal: [{ type: 'FactionGoalCompleted', player: 0, faction: 'India', vp: 3 }],
+    mission: [{ type: 'MissionCompleted', player: 0, chapter: 1, route: 1, city: city.id, name: city.name, vp: 1 }],
     'tech-partner': [{ type: 'TechResearched', player: 1, tech: 'BronzeWorking' }],
   };
   const events = table[kind];

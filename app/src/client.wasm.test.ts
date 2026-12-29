@@ -33,9 +33,6 @@ import { classWords, rankLine, statTiles } from './mobile/pages/unitFacts';
 import { strengthBonus } from './promotion';
 import { upgradeGain, upgradeStepBreakdown } from './ui/UnitImprovements';
 import { classRule, siegeNote } from './unitNotes';
-import { ageCards, paymentWords, riskLine, type AgeCard } from './ageCards';
-import { firstVeterans, payBlocker, payRows, vpAfter } from './ui/ageCard/payDialog';
-import { recommendedCard, turnsToScore } from './pointsAvailable';
 import type { DealSuggestion, Faction, Hex, Order, PlayerView, ResourceTerm, TreatyKind, UnitKind, UnitView } from './types';
 import { cityExposedLine } from './bombard';
 import { capitalLine, capitalMark, replacementKickerLine } from './capitalMark';
@@ -44,7 +41,7 @@ import { cityFireStatus } from './format';
 import { goalCitiesAt, goalCityLine } from './goalCities';
 import { chipSupplies, depositRows, missingNote, noDepositText, spareText, supplyChip } from './ui/SupplyChips';
 import { pendingSupply } from './ui/productionPurchases';
-import { heldEntries, idleEntries, levyUntil, resourceBenefitLines, supplyAtWork, supplyRuleText, usedEntries } from './resources';
+import { heldEntries, idleEntries, resourceBenefitLines, supplyAtWork, supplyRuleText, usedEntries } from './resources';
 
 const pkg = new URL('./wasm-pkg/legatum.js', import.meta.url);
 const available = existsSync(fileURLToPath(pkg));
@@ -184,7 +181,7 @@ function compareDiplomacy(view: PlayerView, verdicts: boolean, seen: { coalition
   const ledger = call<{ pages: { name: string; lines: unknown[] }[]; unmet: number }>(view, { m: 'ledger' });
   expect(ledger.pages.map((p) => ({ name: p.name, lines: p.lines })), 'ledger').toEqual(ledgerEmpires(model).map((p) => ({
     name: p.e.isMe ? 'You' : p.e.name,
-    lines: ledgerRows(model, p.e).map((l) => ({ kind: l.kind, label: l.label, value: l.value, vp: l.vp, ...(l.progress ? { progress: l.progress } : {}) })),
+    lines: ledgerRows(model, p.e).map((l) => ({ kind: l.kind, label: l.label, value: l.value, vp: l.vp })),
   })));
   seen.lines += ledger.pages.reduce((n, p) => n + p.lines.length, 0);
   expect(ledger.unmet).toEqual(model.empires.filter((e) => e.unmet).length);
@@ -211,7 +208,7 @@ function webFacts(view: PlayerView, u: UnitView) {
   if (isHorseMounted(kind)) notes.push(HARRYING_HEADLINE);
   if (u.siege || builtInSiege(kind)) notes.push(siegeNote(view, u));
   if (firesIndirect(kind)) notes.push(ARTILLERY_HEADLINE);
-  if (mine && tile?.terrain === 'Coast') notes.push('Embarked on Coast: no terrain defence or fortification bonus.');
+  if (mine && (tile?.terrain === 'Coast' || tile?.terrain === 'Ocean')) notes.push(`Embarked on ${tile.terrain}: no terrain defence or fortification bonus.`);
   if (mine && !canEnter(view, kind, tile?.owner ?? null)) notes.push('Closed foreign territory: no attacks, healing or fortification. Every move must bring it closer to an exit.');
   if (mine && u.military && u.fortify > 0) notes.push(`Resting defence +${u.fortify}.`);
   const price = u.upgrade_breakdown;
@@ -503,7 +500,6 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
         const faction = view.players.find((p) => p.id === view.me)?.faction;
         const ts = chipSupplies(view).map((s) => {
           const chip = supplyChip(view, s);
-          const levy = levyUntil(view, s);
           return {
             chip: { resource: s.resource, name: chip.name, short: chip.short, missing: chip.missing, summary: chip.summary.replace(/ (Click|Tap) to see what uses it\.$/, ''), idle: chip.idle },
             atWork: supplyAtWork(s),
@@ -512,7 +508,7 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
             held: heldEntries(view, s),
             idle: idleEntries(view, s),
             spare: Math.max(0, s.spare),
-            spareText: spareText(s, view.research.era, faction, levy, view),
+            spareText: spareText(s, view.research.era, faction, view),
             deposits: depositRows(s, view, faction),
             signed: ['Germany: deposits supply double', ...s.supplied.parts.slice(s.deposits?.length ?? 0).map(([label]) => label)],
             noDeposit: noDepositText(s, chip.missing),
@@ -561,7 +557,6 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
           const ts = supplies.map((s) => {
             const effective = pending.effectiveSupply(s);
             const chip = supplyChip(view, s, orders, errs);
-            const levy = levyUntil(view, effective);
             const rawHeld = heldEntries(view, effective);
             const held = pending.replacedCities.size
               ? rawHeld.filter((e) => !e.targets.some((t) => t.kind === 'city' && pending.replacedCities.has(t.id)))
@@ -578,7 +573,7 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
               ...(queued.length ? { queued } : {}),
               idle: idleEntries(view, effective),
               spare: Math.max(0, effective.spare),
-              spareText: spareText(effective, view.research.era, faction, levy, view),
+              spareText: spareText(effective, view.research.era, faction, view),
               deposits: depositRows(effective, view, faction),
               signed: ['Germany: deposits supply double', ...effective.supplied.parts.slice(effective.deposits?.length ?? 0).map(([label]) => label)],
               noDeposit: noDepositText(effective, chip.missing),
@@ -649,29 +644,12 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
 
   it('compared a coalition move on some save', () => { expect(coalitionMoves).toBeGreaterThan(0); });
 
-  // Age cards and paying one (`crates/client/src/age_cards.rs`), and Gold to a teammate (`diplomacy::gift_teammates`).
-  it('Age cards, their Pay plate and gifts to a teammate match', () => {
-    let cards = 0;
+  // Gold to a teammate (`diplomacy::gift_teammates`).
+  it('gifts to a teammate match', () => {
     let mates = 0;
     for (const save of list) {
       for (const view of views(save.text)) {
         const orders: Order[] = [];
-        const ts = ageCards(view, orders);
-        const rust = call<{ cards: { card: AgeCard; rows: unknown; vp: unknown; risk: string; words: string; first: number[]; blocker: string | null; turns: number | null }[]; recommended: number | null }>(view, { m: 'age_cards', orders });
-        expect(rust.cards.map((c) => c.card), `${save.name} cards (player ${view.me})`).toEqual(ts);
-        rust.cards.forEach((r, i) => {
-          const c = ts[i];
-          const first = firstVeterans(c);
-          expect(r.rows, `${c.name} rows`).toEqual(payRows(view, c));
-          expect(r.vp).toEqual(vpAfter(view, c));
-          expect(r.risk).toEqual(riskLine(c));
-          expect(r.words).toEqual(paymentWords(c));
-          expect(r.first).toEqual(first);
-          expect(r.blocker).toEqual(payBlocker(c, first));
-          expect(r.turns).toEqual(turnsToScore(view, c));
-          cards++;
-        });
-        expect(rust.recommended, `${save.name} recommended card`).toEqual(recommendedCard(view, ts.filter((c) => c.paid), null)?.era ?? null);
         // Gifts: who can take one, and the forecast of 50 Gold; a finished game as if it went on too, so the team
         // game's last turn counts.
         for (const v of [view, { ...view, finished: false }]) {
@@ -683,7 +661,6 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
         }
       }
     }
-    expect(cards, 'Age cards compared').toBeGreaterThan(0);
     expect(mates, 'teammates compared').toBeGreaterThan(0);
   }, 300_000);
 
@@ -747,8 +724,8 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
     expect(oilTip.spareText).toContain('Early Tanks or Biplanes');
     expect(oilTip.spareText).not.toContain('Stock Exchanges');
     const faction = indView.players.find((p) => p.id === indView.me)?.faction;
-    expect(ironTip.spareText).toBe(spareText(indView.supply![0]!, indView.research.era, faction, null, true));
-    expect(oilTip.spareText).toBe(spareText(indView.supply![1]!, indView.research.era, faction, null, true));
+    expect(ironTip.spareText).toBe(spareText(indView.supply![0]!, indView.research.era, faction, true));
+    expect(oilTip.spareText).toBe(spareText(indView.supply![1]!, indView.research.era, faction, true));
 
     // Oil chip short warning parity: Steel/Factory-limited Machines must NOT mark Oil short,
     // while genuinely Oil-limited Machines MUST mark Oil short in both Rust and web.

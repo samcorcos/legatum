@@ -24,7 +24,7 @@ export { winReason } from '../gameOutcome';
 /**
  * The end of a game (legatum-ui "The end of a game is an event"): a staged reveal of who won and how, then the
  * post-game report (the VP race, empires over time, the timeline and the statistics). An empire eliminated while
- * the game goes on sees the Defeat reveal only: rivals' records stay hidden until the game is over. One native
+ * the game goes on sees the Defeat reveal only; the report waits for the end. One native
  * modal holds both stages, so focus, Esc and the Tab loop behave the same throughout.
  */
 export function GameOver() {
@@ -72,7 +72,7 @@ export function GameOver() {
   const [filmDoneFor, setFilmDoneFor] = useState<string | null>(null);
   const filmEnded = useRef(0);
   const filmScope = useFilmScope();
-  const filmKind: MomentFilm | null = observerActive ? null : defeated ? 'defeat' : view?.finished && view.winner !== null
+  const filmKind: MomentFilm | null = observerActive || view?.ended_early ? null : defeated ? 'defeat' : view?.finished && view.winner !== null
     ? (view.winner === view.team ? 'victory' : 'defeat') : null;
   const filmToken = filmKind ? `${filmScope}:${filmKind}` : null;
   const filmDone = filmToken !== null && filmDoneFor === filmToken;
@@ -123,7 +123,7 @@ export function GameOver() {
     <dialog {...dialogProps} className={`modal gameover go-end ${reporting ? 'go-report' : 'go-reveal'} ${won || (observerActive && !draw) ? 'won' : draw ? 'draw' : 'lost'} ${film ? 'go-filming' : ''}`}
       aria-labelledby={film ? undefined : titleId} aria-label={film ? title : undefined}
       data-stage={film ? 'film' : reporting ? 'report' : 'reveal'}>
-      {film ? <Cinematic key={filmToken} src={film} title={title} kicker={kicker} done={endFilm} testId={`${filmKind}-cinematic`} /> : reporting && pg ? (
+      {film ? <Cinematic key={filmToken} src={film} title={title} kicker={kicker} note={reason ?? finish} done={endFilm} testId={`${filmKind}-cinematic`} /> : reporting && pg ? (
         <PostGameReport view={view} pg={pg} titleId={titleId} title={title} ribbon={ribbon} reason={reason} kicker={kicker} hero={hero} tone={tone}
           onTitle={toTitle} onMap={dismiss} onReplay={replay} onContinue={canContinue ? continueAfterVictory : undefined} />
       ) : (

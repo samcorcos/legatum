@@ -85,7 +85,7 @@ const dirtyOverlayPatch = {
   diplomacyTeam: 2,
   diplomacyTakeover: { mode: 'war' as const, team: 2 },
   vpExpanded: true,
-  goalDialog: 'Swarm' as const,
+  goalDialog: 'Broadcast' as const,
   goalDialogUnit: 7,
   freeTechsOpen: true,
   freeTechsPrompted: { 0: 3 },
@@ -101,6 +101,7 @@ const dirtyOverlayPatch = {
   siegeSeen: { 0: { turn: 2, cities: [1] } },
   airHeld: { 0: { turn: 2, planes: [9] } },
   pingMode: true,
+  pinMode: true,
   mode: 'ranged' as const,
   place: { city: 1, building: 'MaribDam' as const, intent: 'build' as const, pick: null },
   air: { plane: 9, what: 'strike' as const, hover: { q: 1, r: 1 } },
@@ -117,6 +118,7 @@ describe('MapTool mutual exclusion and transitions', () => {
 
     expect(activeMapTool(mapToolFields({ kind: 'idle' }))).toEqual({ kind: 'idle' });
     expect(activeMapTool(mapToolFields({ kind: 'ping' }))).toEqual({ kind: 'ping' });
+    expect(activeMapTool(mapToolFields({ kind: 'pin' }))).toEqual({ kind: 'pin' });
     expect(activeMapTool(mapToolFields({ kind: 'ranged' }))).toEqual({ kind: 'ranged' });
     expect(activeMapTool(mapToolFields({ kind: 'move' }))).toEqual({ kind: 'move' });
     expect(activeMapTool(mapToolFields({ kind: 'place', place }))).toEqual({ kind: 'place', place });
@@ -128,6 +130,7 @@ describe('MapTool mutual exclusion and transitions', () => {
     // normalizeMapToolPatch clears every competing tool when entering a new explicit tool or intentional pick.
     expect(normalizeMapToolPatch({ place })).toEqual({
       pingMode: false,
+      pinMode: false,
       mode: 'normal',
       place,
       air: IDLE_AIR,
@@ -135,6 +138,7 @@ describe('MapTool mutual exclusion and transitions', () => {
     });
     expect(normalizeMapToolPatch({ air })).toEqual({
       pingMode: false,
+      pinMode: false,
       mode: 'normal',
       place: null,
       air,
@@ -142,6 +146,7 @@ describe('MapTool mutual exclusion and transitions', () => {
     });
     expect(normalizeMapToolPatch({ improve: improvePick })).toEqual({
       pingMode: false,
+      pinMode: false,
       mode: 'normal',
       place: null,
       air: IDLE_AIR,
@@ -204,6 +209,7 @@ describe('MapTool mutual exclusion and transitions', () => {
     expect(s()).toMatchObject({
       selection: { kind: 'city', id: 1 },
       pingMode: false,
+      pinMode: false,
       mode: 'normal',
       place: null,
       air: IDLE_AIR,
@@ -257,6 +263,7 @@ describe('Centralized session & transient UI resets', () => {
       siegeSeen: {},
       airHeld: {},
       pingMode: false,
+      pinMode: false,
       mode: 'normal',
       place: null,
       air: IDLE_AIR,
@@ -295,6 +302,7 @@ describe('Centralized session & transient UI resets', () => {
       freeTechsOpen: false,
       promotionModalOpen: false,
       pingMode: false,
+      pinMode: false,
       mode: 'normal',
       place: null,
       air: IDLE_AIR,
@@ -331,6 +339,7 @@ describe('Centralized session & transient UI resets', () => {
       freeTechsOpen: false,
       promotionModalOpen: false,
       pingMode: false,
+      pinMode: false,
       mode: 'normal',
       place: null,
       air: IDLE_AIR,
@@ -354,6 +363,7 @@ describe('Centralized session & transient UI resets', () => {
       freeTechsOpen: false,
       promotionModalOpen: false,
       pingMode: false,
+      pinMode: false,
       mode: 'normal',
       place: null,
       air: IDLE_AIR,
@@ -446,6 +456,7 @@ describe('Centralized session & transient UI resets', () => {
       freeTechsOpen: false,
       promotionModalOpen: false,
       pingMode: false,
+      pinMode: false,
       mode: 'normal',
       place: null,
       air: IDLE_AIR,
@@ -465,6 +476,7 @@ describe('Centralized session & transient UI resets', () => {
       freeTechsOpen: false,
       promotionModalOpen: false,
       pingMode: false,
+      pinMode: false,
       mode: 'normal',
       place: null,
       air: IDLE_AIR,

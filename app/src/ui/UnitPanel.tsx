@@ -1,3 +1,4 @@
+import { AskNudge, facesWalls } from './ask/AskLink';
 import { recordLine } from '../battleRecord';
 import { possessiveName } from '../plural';
 import { unseated } from '../capitalMark';
@@ -29,15 +30,14 @@ import { Star } from '../brand/ornaments';
 import { unitEra } from '../map/unitEra';
 import { EraTab } from './EraTab';
 import { coloniaSiteKnown } from '../settlement';
-import { COLONIA_REACH, coloniaSiteLead, isColoniaFounder } from '../goalCities';
+import { COLONIA_REACH, COLONIA_SITE_LEAD, isColoniaFounder } from '../goalCities';
 import { UnitImprovements } from './UnitImprovements';
 import { cityUpkeepForecast } from './cityUpkeepForecast';
 export { upgradeCheck, upgradeStepBreakdown } from './UnitImprovements';
 import { RingMedallion } from './ringMedallion';
 import './unitPanel.css';
 import { Amounts } from './Amounts';
-import { FACTION_GOAL } from '../data';
-import { goalVpIn } from '../missions/model';
+import { GREAT_DEED } from '../data';
 import { clearRetire } from '../goalActions';
 import { isTopRank } from '../rankInsignia';
 import { RankMark } from './RankMark';
@@ -78,7 +78,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
   const rangedAction = (primary: boolean) => (
     <Action label="Ranged Attack" primary={primary} disabled={closed || onWater} reason={closed ? "Leave closed foreign territory before attacking" : onWater ? "Embarked units cannot make ranged attacks" : undefined} hotkey="R" active={mode === 'ranged' || pending?.type === 'RangedAttack'} onClick={toggleRangedMode} tip={bow ? `Shoot a target ${unit.range === 1 ? 'next to' : `within ${unit.range} tiles of`} this ${fromLabel}, from where it stands: no return fire, and it never moves. A shot cannot take a city. Right-click the target instead to charge it. One order a turn.` : `Pick a target within ${unit.range} tiles. Only if the unit doesn't move this turn.`} />);
   return (
-    <div className="panel unit-panel refined-unit-panel paper-grain" style={{ ['--pc' as string]: col }}>
+    <div className="panel unit-panel refined-unit-panel paper-grain" data-unit-kind={unit.kind} style={{ ['--pc' as string]: col }}>
       <div className="up-head">
         <UnitBadge unit={unit} faction={madeBy} />
         <div className="up-title">
@@ -111,7 +111,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
               <Tip as="span" content="A unit's third promotion earns a name from this record."><RecordTally record={unit.record} /></Tip>
             </p>
           )}
-          {mine && isColoniaFounder(view, unit.id) && <p className="up-colonia" data-testid="unit-colonia"><Icon name="goal-colonia" size={14} /> Can found your Colonia Victrix{coloniaHere ? ' here' : ''}{goalVpIn(view, 'Rome') > 0 && ` (+${goalVpIn(view, 'Rome')} VP)`}{coloniaHere ? '' : unit.hp < 100 ? (foundOffered ? '' : ' once at full health') : coloniaSiteKnown(view) === false ? `. No site known yet: it must be within ${COLONIA_REACH} tiles of a rival's land.` : ': gilt rings on the Settle lens mark the sites'}</p>}
+          {mine && isColoniaFounder(view, unit.id) && <p className="up-colonia" data-testid="unit-colonia"><Icon name="goal-colonia" size={14} /> Can found your Colonia Victrix{coloniaHere ? ' here' : ''}{coloniaHere ? '' : unit.hp < 100 ? (foundOffered ? '' : ' once at full health') : coloniaSiteKnown(view) === false ? `. No site known yet: it must be within ${COLONIA_REACH} tiles of a rival's land.` : ': gilt rings on the Settle lens mark the sites'}</p>}
         </div>
         {status && <div className={`up-status ${broken ? 'bad' : pending ? 'pending' : exploring || unit.goto || standing || quiet ? 'standing' : ''}`}><Amounts text={status} />{broken && ' · won’t resolve'}</div>}
         {locked && <p className="up-status-why up-lock" data-testid="occupation-lock"><Icon name="mark-lock" size={14} className="ui-mark" /> {occupationLead(view, unit)}</p>}
@@ -120,6 +120,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
         {cityFire && <p className="up-status-why up-city-fire" role={doomed ? 'alert' : undefined} data-testid="unit-city-fire"><Icon name="ui-alert" size={12} className="ui-mark" /> {fireLine}</p>}
         {(() => {
           const mfg = unsuppliedManufacturedGood(unit);
+          if (unit.also_unsupplied && mfg) return <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied-steel"><Icon name="ui-alert" size={12} className="ui-mark" /> −{UNSUPPLIED_STRENGTH_PERCENT}%: short of {unsuppliedShortageName(unit)}.</p>;
           if (unit.unsupplied && mfg) return <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied"><Icon name="ui-alert" size={12} className="ui-mark" /> Idle: short of {unit.unsupplied} and {mfg} ({unsuppliedConverterHint(mfg)}). It fights {UNSUPPLIED_STRENGTH_PERCENT}% weaker until supply returns.</p>;
           if (unit.unsupplied) return <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied"><Icon name="ui-alert" size={12} className="ui-mark" /> Idle: you are short of {unit.unsupplied}. It fights {UNSUPPLIED_STRENGTH_PERCENT}% weaker until supply returns.</p>;
           if (mfg) return <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied-steel"><Icon name="ui-alert" size={12} className="ui-mark" /> −{UNSUPPLIED_STRENGTH_PERCENT}%: no {mfg} supply — {unsuppliedConverterHint(mfg)}.</p>;
@@ -166,6 +167,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
           <span data-testid="strength-key">Map: <b className={onlyBarbarianStrength ? undefined : 'bad'}>▲</b> stronger · <b className={onlyBarbarianStrength ? undefined : 'good'}>▼</b> weaker{barbarianStrengthKey && ' · barbarians don\'t attack you'}</span>
         </Tip>}
       </div>
+      <AskNudge id="siege" when={mine && facesWalls(view, unit)} />
       {mine && !over && (
         <div className="actions">
           {primaryImprovement && improvements}
@@ -176,7 +178,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
           {foundOffered && (
             <Action label={foundLabel} hotkey="B" primary={lead === 'found' && !quiet} active={pending?.type === 'FoundCity'} onClick={foundCitySelected}
               disabled={!!foundBlocked} reason={foundBlocked ?? undefined}
-              tip={coloniaHere ? `${coloniaSiteLead(view)} This veteran is used up.` : unit.kind === 'Settler' ? `Found a city here, on land you or nobody owns. Cities need ${minCityGap(owner?.faction ?? 'Athens')} tiles between them.` : `Found a city here and consume this level-${unit.level} veteran. Fighting happens first: if this unit is wounded or killed, the city does not appear, and a surviving unit stays. A Legionary starts the city at population 2.`} />
+              tip={coloniaHere ? `${COLONIA_SITE_LEAD} This veteran is used up.` : unit.kind === 'Settler' ? `Found a city here, on land you or nobody owns. Cities need ${minCityGap(owner?.faction ?? 'Athens')} tiles between them.` : `Found a city here and consume this level-${unit.level} veteran. Fighting happens first: if this unit is wounded or killed, the city does not appear, and a surviving unit stays. A Legionary starts the city at population 2.`} />
           )}
           {readyToFound && cityUpkeepForecast(view) && <div className="prod-upkeep paid" data-testid="found-city-upkeep"><Amounts text={cityUpkeepForecast(view)!} /></div>}
           {unit.pillage && (() => {
@@ -212,7 +214,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
           <div className="unit-orders">
             <div className={`act-pair${healOffered ? ' has-heal' : ''}`}>
               {!locked && <Action label={canFortify ? 'Fortify' : 'Sleep'} icon={canFortify ? 'fortify' : 'mark-sleep'} hotkey="F" active={standing === 'Sleep'} onClick={sleepSelected}
-                tip={`Stay here${canFortify ? ', healing and fortifying' : ', healing and resting'}, until you give another order or an enemy military unit newly comes into sight within this unit's movement range. Enemies already that close when you choose this order do not wake it again.${onWater ? ' No fortification bonus on Coast.' : ''}${closed ? ' No fortification or healing in closed foreign territory.' : ''}${unit.ranged > 0 ? ' A unit that is waiting does not fire.' : ''}`} />}
+                tip={`Stay here${canFortify ? ', healing and fortifying' : ', healing and resting'}, until you give another order or an enemy military unit newly comes into sight within this unit's movement range. Enemies already that close when you choose this order do not wake it again.${onWater ? ' No fortification bonus while embarked.' : ''}${closed ? ' No fortification or healing in closed foreign territory.' : ''}${unit.ranged > 0 ? ' A unit that is waiting does not fire.' : ''}`} />}
               {healOffered && <Action label="Heal" icon="mark-heal" hotkey="H" active={standing === 'Heal'} onClick={healSelected} disabled={!!healBlocked && standing !== 'Heal'} describedBy={healBlocked ? healReasonId : undefined}
                 tip={<>
                   <p>Rests until at full health, then asks for orders again. {healForecastText ?? 'It heals nothing where it stands.'}</p>
@@ -236,7 +238,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
       )}
       {/* Contextual notes stay in the scrolling side panel. */}
       <div className="up-hints">
-        {onWater && <div className="hint" data-testid="embarked-note">Embarked on Coast: no terrain defence or fortification bonus.</div>}
+        {onWater && <div className="hint" data-testid="embarked-note">Embarked on {ground}: no terrain defence or fortification bonus.</div>}
         {isHorseMounted(unit.kind as UnitKind) && <div className="hint" data-testid="harrying-note">{HARRYING_HEADLINE}</div>}
         {(unit.siege || builtInSiege(unit.kind as UnitKind)) && <div className="hint" data-testid="siege-note">{siegeNote(view, unit)}</div>}
         {firesIndirect(unit.kind) && <div className="hint">{ARTILLERY_HEADLINE}</div>}
@@ -263,16 +265,16 @@ function RetireAction({ unit, view, retiring, blocker }: { unit: UnitView; view:
   const jumpTo = useGame((s) => s.jumpTo);
   const editOrders = useGame((s) => s.editOrders);
   const r = view.actions!.retire!;
-  const goal = FACTION_GOAL.Sparta, vp = goalVpIn(view, 'Sparta');
+  const goal = GREAT_DEED.Sparta;
   const agoge = view.cities.find((c) => r.shrines.includes(c.id));
   const reason = blocker && (agoge
     ? <>{blocker.split(':')[0]}. The map marks the cities where he can retire. <button className="link" onClick={() => jumpTo(agoge.pos)}>Show on map</button></>
     : 'Build an Agoge first: veterans retire in a city that has one.');
-  return <div className="unit-retire"><Action label={goal.unitAction ?? 'Retire this veteran'} active={retiring} disabled={!!blocker && !retiring} reason={retiring ? undefined : reason ?? undefined}
+  return <div className="unit-retire"><Action label={goal.unitAction} active={retiring} disabled={!!blocker && !retiring} reason={retiring ? undefined : reason ?? undefined}
     onClick={() => (retiring ? editOrders((o) => clearRetire(o, unit.id)) : set({ goalDialog: 'RetireVeteran', goalDialogUnit: unit.id }))}
-    summary={retiring ? 'Leaves the army for good when the turn ends. Choose it again to cancel.' : blocker ? undefined : `${r.retired + 1} of ${r.target} toward ${goal.name}${vp ? ` (+${vp} VP when the last is retired)` : ''}.`}
+    summary={retiring ? 'Leaves the army for good when the turn ends. Choose it again to cancel.' : blocker ? undefined : `${r.retired + 1} of ${r.target} toward ${goal.name}.`}
     tip={<>
-      <p>{goal.name}: retire {r.target} veterans (promotion level {r.level} or higher) in a city with an Agoge. Each leaves your army for good{vp ? `; the ${vp} VP is kept once the last is retired` : ''}.</p>
+      <p>{goal.name}: retire {r.target} veterans (promotion level {r.level} or higher) in a city with an Agoge. Each leaves your army for good.</p>
       <p>{r.retired} of {r.target} retired so far.</p>
     </>} /></div>;
 }

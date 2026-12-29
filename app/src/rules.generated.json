@@ -32,6 +32,7 @@
     "AirDefence": "Air Defence",
     "Bank": "Bank",
     "BletchleyPark": "Bletchley Park",
+    "ChipFab": "Chip Fab",
     "Fab18": "Fab 18",
     "Factory": "Factory",
     "FertilizerWorks": "Fertilizer Works",
@@ -109,6 +110,18 @@
         "gold": 0,
         "production": 0,
         "science": 3
+      }
+    },
+    "ChipFab": {
+      "cityStrength": 0,
+      "cost": 400,
+      "requires": "Semiconductors",
+      "warBuilding": false,
+      "yields": {
+        "food": 0,
+        "gold": 0,
+        "production": 0,
+        "science": 0
       }
     },
     "Fab18": {
@@ -294,7 +307,7 @@
     "MunitionsWorks": {
       "cityStrength": 0,
       "cost": 200,
-      "requires": "Industrialization",
+      "requires": "Gunpowder",
       "warBuilding": false,
       "yields": {
         "food": 0,
@@ -1498,7 +1511,7 @@
   "cityUpkeepRateCap": 5,
   "classBonusPercent": 40,
   "coloniaBorderReach": 2,
-  "coloniaLevel": 3,
+  "coloniaLevel": 2,
   "constantinopleWallsHp": [
     1000,
     1500,
@@ -1613,6 +1626,18 @@
           "gold": 0,
           "production": 0,
           "science": 3
+        }
+      },
+      "ChipFab": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Semiconductors",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "Fab18": {
@@ -1798,7 +1823,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -2013,6 +2038,18 @@
           "science": 3
         }
       },
+      "ChipFab": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Semiconductors",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Fab18": {
         "cityStrength": 0,
         "cost": 900,
@@ -2196,7 +2233,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -2411,6 +2448,18 @@
           "science": 3
         }
       },
+      "ChipFab": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Semiconductors",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Fab18": {
         "cityStrength": 0,
         "cost": 900,
@@ -2594,7 +2643,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -2809,6 +2858,18 @@
           "science": 3
         }
       },
+      "ChipFab": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Semiconductors",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Fab18": {
         "cityStrength": 0,
         "cost": 900,
@@ -2992,7 +3053,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -3207,6 +3268,18 @@
           "science": 3
         }
       },
+      "ChipFab": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Semiconductors",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Fab18": {
         "cityStrength": 0,
         "cost": 900,
@@ -3390,7 +3463,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -3605,6 +3678,18 @@
           "science": 3
         }
       },
+      "ChipFab": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Semiconductors",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Fab18": {
         "cityStrength": 0,
         "cost": 900,
@@ -3788,7 +3873,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -4003,6 +4088,18 @@
           "science": 3
         }
       },
+      "ChipFab": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Semiconductors",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Fab18": {
         "cityStrength": 0,
         "cost": 900,
@@ -4186,7 +4283,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -4401,6 +4498,18 @@
           "science": 3
         }
       },
+      "ChipFab": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Semiconductors",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Fab18": {
         "cityStrength": 0,
         "cost": 900,
@@ -4584,7 +4693,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -4799,6 +4908,18 @@
           "science": 3
         }
       },
+      "ChipFab": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Semiconductors",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Fab18": {
         "cityStrength": 0,
         "cost": 900,
@@ -4982,7 +5103,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -5197,6 +5318,18 @@
           "science": 3
         }
       },
+      "ChipFab": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Semiconductors",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Fab18": {
         "cityStrength": 0,
         "cost": 900,
@@ -5380,7 +5513,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -5593,6 +5726,18 @@
           "gold": 0,
           "production": 0,
           "science": 3
+        }
+      },
+      "ChipFab": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Semiconductors",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "Fab18": {
@@ -5778,7 +5923,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -5993,6 +6138,18 @@
           "science": 3
         }
       },
+      "ChipFab": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Semiconductors",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Fab18": {
         "cityStrength": 0,
         "cost": 900,
@@ -6176,7 +6333,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -6391,6 +6548,18 @@
           "science": 3
         }
       },
+      "ChipFab": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Semiconductors",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Fab18": {
         "cityStrength": 0,
         "cost": 900,
@@ -6574,7 +6743,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -6746,92 +6915,79 @@
       "kind": "Permanent",
       "label": "learning shared",
       "rule": "Broadcast",
-      "target": 1,
-      "vp": 2
+      "target": 1
     },
     "Aztecs": {
       "kind": "Permanent",
-      "label": "population to spare",
-      "rule": "Swarm",
-      "target": 30,
-      "vp": 2
+      "label": "no great deed",
+      "rule": "None",
+      "target": 0
     },
     "Byzantium": {
       "kind": "Live",
       "label": "Walls of Constantinople standing",
       "rule": "Walls",
-      "target": 1,
-      "vp": 2
+      "target": 1
     },
     "Celts": {
       "kind": "Live",
       "label": "cities with a wild camp",
       "rule": "Wild",
-      "target": 1,
-      "vp": 2
+      "target": 1
     },
     "Egypt": {
       "kind": "Held",
       "label": "Royal Tomb held",
       "rule": "Tomb",
-      "target": 1,
-      "vp": 2
+      "target": 1
     },
     "Germany": {
       "kind": "Live",
       "label": "Ruhr Foundries",
       "rule": "Factories",
-      "target": 4,
-      "vp": 2
+      "target": 4
     },
     "Inca": {
       "kind": "Live",
       "label": "net Food surplus per turn",
       "rule": "ImperialGranaries",
-      "target": 100,
-      "vp": 2
+      "target": 100
     },
     "India": {
       "kind": "Held",
       "label": "Imperial Diwan held",
       "rule": "Diwan",
-      "target": 1,
-      "vp": 2
+      "target": 1
     },
     "Mongols": {
       "kind": "Held",
       "label": "Yam Relay Station held",
       "rule": "Hall",
-      "target": 1,
-      "vp": 2
+      "target": 1
     },
     "Rome": {
       "kind": "Held",
       "label": "Colonia Victrix held",
       "rule": "Colonia",
-      "target": 1,
-      "vp": 2
+      "target": 1
     },
     "Russia": {
       "kind": "Permanent",
-      "label": "tile improvements",
-      "rule": "ScorchedEarth",
-      "target": 20,
-      "vp": 2
+      "label": "no great deed",
+      "rule": "None",
+      "target": 0
     },
     "Sparta": {
       "kind": "Permanent",
       "label": "veterans retired",
       "rule": "Retire",
-      "target": 3,
-      "vp": 2
+      "target": 3
     },
     "Switzerland": {
       "kind": "Live",
       "label": "Gold in the treasury",
       "rule": "Hoard",
-      "target": 5000,
-      "vp": 2
+      "target": 5000
     }
   },
   "factionNames": {
@@ -11906,6 +12062,1121 @@
     "Howitzer",
     "RocketArtillery"
   ],
+  "industry": {
+    "microchipsPerFab": 2,
+    "munitionsPerWorks": 2,
+    "requires": {
+      "Arquebusier": "PikeAndShot",
+      "Artillery": "MassMobilisation",
+      "EarlyTank": "Automobile",
+      "MainBattleTank": "MechanisedWarfare",
+      "Musketman": "PikeAndShot",
+      "VenetianArsenal": "Metallurgy"
+    },
+    "revealedBy": {
+      "Coal": "Machinery",
+      "Silicon": "Semiconductors"
+    },
+    "techBenefit": {
+      "Athens": {
+        "Automobile": true,
+        "CompositeArmour": false,
+        "MilitaryEngineering": false,
+        "NuclearFission": true,
+        "Penicillin": true,
+        "PikeAndShot": true,
+        "Rocketry": false,
+        "ScientificMethod": true,
+        "Semiconductors": true
+      },
+      "Aztecs": {
+        "Automobile": true,
+        "CompositeArmour": false,
+        "MilitaryEngineering": false,
+        "NuclearFission": true,
+        "Penicillin": true,
+        "PikeAndShot": true,
+        "Rocketry": false,
+        "ScientificMethod": true,
+        "Semiconductors": true
+      },
+      "Byzantium": {
+        "Automobile": true,
+        "CompositeArmour": false,
+        "MilitaryEngineering": false,
+        "NuclearFission": true,
+        "Penicillin": true,
+        "PikeAndShot": true,
+        "Rocketry": false,
+        "ScientificMethod": true,
+        "Semiconductors": true
+      },
+      "Celts": {
+        "Automobile": true,
+        "CompositeArmour": false,
+        "MilitaryEngineering": false,
+        "NuclearFission": true,
+        "Penicillin": true,
+        "PikeAndShot": true,
+        "Rocketry": false,
+        "ScientificMethod": true,
+        "Semiconductors": true
+      },
+      "Egypt": {
+        "AssemblyLine": true,
+        "Automobile": true,
+        "BronzeWorking": true,
+        "CompositeArmour": false,
+        "FusionPower": false,
+        "MilitaryEngineering": false,
+        "NuclearFission": true,
+        "Penicillin": true,
+        "PikeAndShot": true,
+        "Rocketry": false,
+        "ScientificMethod": true,
+        "Semiconductors": true
+      },
+      "Germany": {
+        "Automobile": true,
+        "CompositeArmour": false,
+        "MilitaryEngineering": false,
+        "NuclearFission": true,
+        "Penicillin": true,
+        "PikeAndShot": true,
+        "Rocketry": false,
+        "ScientificMethod": true,
+        "Semiconductors": true
+      },
+      "Inca": {
+        "Automobile": true,
+        "CompositeArmour": false,
+        "MilitaryEngineering": false,
+        "NuclearFission": true,
+        "Penicillin": true,
+        "PikeAndShot": true,
+        "Rocketry": false,
+        "ScientificMethod": true,
+        "Semiconductors": true
+      },
+      "India": {
+        "Automobile": true,
+        "CompositeArmour": false,
+        "MilitaryEngineering": false,
+        "NuclearFission": true,
+        "Penicillin": true,
+        "PikeAndShot": true,
+        "Rocketry": false,
+        "ScientificMethod": true,
+        "Semiconductors": true
+      },
+      "Mongols": {
+        "Automobile": true,
+        "CompositeArmour": false,
+        "MilitaryEngineering": false,
+        "NuclearFission": true,
+        "Penicillin": true,
+        "PikeAndShot": true,
+        "Rocketry": false,
+        "ScientificMethod": true,
+        "Semiconductors": true
+      },
+      "Rome": {
+        "Automobile": true,
+        "CompositeArmour": false,
+        "MilitaryEngineering": false,
+        "NuclearFission": true,
+        "Penicillin": true,
+        "PikeAndShot": true,
+        "Rocketry": false,
+        "ScientificMethod": true,
+        "Semiconductors": true
+      },
+      "Russia": {
+        "Automobile": true,
+        "CompositeArmour": false,
+        "MilitaryEngineering": false,
+        "NuclearFission": true,
+        "Penicillin": true,
+        "PikeAndShot": true,
+        "Rocketry": false,
+        "ScientificMethod": true,
+        "Semiconductors": true
+      },
+      "Sparta": {
+        "Automobile": true,
+        "CompositeArmour": false,
+        "MilitaryEngineering": false,
+        "NuclearFission": true,
+        "Penicillin": true,
+        "PikeAndShot": true,
+        "Rocketry": false,
+        "ScientificMethod": true,
+        "Semiconductors": true
+      },
+      "Switzerland": {
+        "Automobile": true,
+        "CompositeArmour": false,
+        "MilitaryEngineering": false,
+        "NuclearFission": true,
+        "Penicillin": true,
+        "PikeAndShot": true,
+        "Rocketry": false,
+        "ScientificMethod": true,
+        "Semiconductors": true
+      }
+    },
+    "techCardEffects": {
+      "Athens": {
+        "Automobile": [
+          "Cavalry can upgrade to Early Tanks"
+        ],
+        "Banking": [
+          "Production Gold purchases cost 10% less",
+          "Upgrade Gold costs −50%"
+        ],
+        "Combustion": [
+          "Oil Wells +1 Gold"
+        ],
+        "CompositeArmour": [],
+        "FusionPower": [
+          "+5 Production in every city"
+        ],
+        "Gunpowder": [],
+        "MassMobilisation": [
+          "Trench Infantry can upgrade to Infantry",
+          "Howitzers can upgrade to Artillery",
+          "Aircraft heal 10 more in their hangar"
+        ],
+        "MechanisedWarfare": [
+          "Infantry can upgrade to Mechanised Infantry: 3 moves",
+          "Tanks can upgrade to Main Battle Tanks"
+        ],
+        "MilitaryEngineering": [],
+        "NuclearFission": [
+          "Chip Fabs no longer need extra Oil. Machines still need Oil."
+        ],
+        "Penicillin": [
+          "Resting land units heal 10 more in your territory",
+          "Resting land units heal 5 more outside your territory"
+        ],
+        "PikeAndShot": [
+          "Pikemen can upgrade to Musketmen",
+          "Crossbowmen can upgrade to Arquebusiers"
+        ],
+        "ReplaceableParts": [
+          "Riflemen can upgrade to Trench Infantry"
+        ],
+        "Rocketry": [],
+        "ScientificMethod": [
+          "+10% Science in cities with a University"
+        ],
+        "StealthTechnology": [
+          "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
+          "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
+          "Hangars hold 3 aircraft"
+        ],
+        "SteamPower": [
+          "Mines on a resource +1 Production",
+          "Improved Iron deposits supply +2 Iron"
+        ]
+      },
+      "Aztecs": {
+        "Banking": [
+          "Production Gold purchases cost 10% less",
+          "Upgrade Gold costs −50%"
+        ],
+        "CompositeArmour": [],
+        "FusionPower": [
+          "+5 Production in every city"
+        ],
+        "Gunpowder": [],
+        "MassMobilisation": [
+          "Trench Infantry can upgrade to Infantry",
+          "Howitzers can upgrade to Artillery",
+          "Aircraft heal 10 more in their hangar"
+        ],
+        "MechanisedWarfare": [
+          "Infantry can upgrade to Mechanised Infantry: 3 moves",
+          "Tanks can upgrade to Main Battle Tanks"
+        ],
+        "MilitaryEngineering": [],
+        "NuclearFission": [
+          "Chip Fabs no longer need extra Oil. Machines still need Oil."
+        ],
+        "Penicillin": [
+          "Resting land units heal 10 more in your territory",
+          "Resting land units heal 5 more outside your territory"
+        ],
+        "PikeAndShot": [
+          "Pikemen can upgrade to Musketmen",
+          "Crossbowmen can upgrade to Arquebusiers"
+        ],
+        "ReplaceableParts": [
+          "Riflemen can upgrade to Trench Infantry"
+        ],
+        "Rocketry": [],
+        "ScientificMethod": [
+          "+10% Science in cities with a University"
+        ],
+        "StealthTechnology": [
+          "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
+          "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
+          "Hangars hold 3 aircraft"
+        ],
+        "SteamPower": [
+          "Mines on a resource +1 Production",
+          "Improved Iron deposits supply +2 Iron"
+        ]
+      },
+      "Byzantium": {
+        "Automobile": [
+          "Cavalry can upgrade to Early Tanks"
+        ],
+        "Banking": [
+          "Production Gold purchases cost 10% less",
+          "Upgrade Gold costs −50%"
+        ],
+        "Combustion": [
+          "Oil Wells +1 Gold"
+        ],
+        "CompositeArmour": [],
+        "FusionPower": [
+          "+5 Production in every city"
+        ],
+        "Gunpowder": [],
+        "MassMobilisation": [
+          "Trench Infantry can upgrade to Infantry",
+          "Howitzers can upgrade to Artillery",
+          "Aircraft heal 10 more in their hangar"
+        ],
+        "MechanisedWarfare": [
+          "Infantry can upgrade to Mechanised Infantry: 3 moves",
+          "Tanks can upgrade to Main Battle Tanks"
+        ],
+        "MilitaryEngineering": [],
+        "NuclearFission": [
+          "Chip Fabs no longer need extra Oil. Machines still need Oil."
+        ],
+        "Penicillin": [
+          "Resting land units heal 10 more in your territory",
+          "Resting land units heal 5 more outside your territory"
+        ],
+        "PikeAndShot": [
+          "Pikemen can upgrade to Musketmen",
+          "Crossbowmen can upgrade to Arquebusiers"
+        ],
+        "ReplaceableParts": [
+          "Riflemen can upgrade to Trench Infantry"
+        ],
+        "Rocketry": [],
+        "ScientificMethod": [
+          "+10% Science in cities with a University"
+        ],
+        "StealthTechnology": [
+          "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
+          "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
+          "Hangars hold 3 aircraft"
+        ],
+        "SteamPower": [
+          "Mines on a resource +1 Production",
+          "Improved Iron deposits supply +2 Iron"
+        ]
+      },
+      "Celts": {
+        "Automobile": [
+          "Cavalry can upgrade to Early Tanks"
+        ],
+        "Banking": [
+          "Production Gold purchases cost 10% less",
+          "Upgrade Gold costs −50%"
+        ],
+        "Combustion": [
+          "Oil Wells +1 Gold"
+        ],
+        "CompositeArmour": [],
+        "FusionPower": [
+          "+5 Production in every city"
+        ],
+        "Gunpowder": [],
+        "MassMobilisation": [
+          "Trench Infantry can upgrade to Infantry",
+          "Howitzers can upgrade to Artillery",
+          "Aircraft heal 10 more in their hangar"
+        ],
+        "MechanisedWarfare": [
+          "Infantry can upgrade to Mechanised Infantry: 3 moves",
+          "Tanks can upgrade to Main Battle Tanks"
+        ],
+        "MilitaryEngineering": [],
+        "NuclearFission": [
+          "Chip Fabs no longer need extra Oil. Machines still need Oil."
+        ],
+        "Penicillin": [
+          "Resting land units heal 10 more in your territory",
+          "Resting land units heal 5 more outside your territory"
+        ],
+        "PikeAndShot": [
+          "Pikemen can upgrade to Musketmen",
+          "Crossbowmen can upgrade to Arquebusiers"
+        ],
+        "ReplaceableParts": [
+          "Riflemen can upgrade to Trench Infantry"
+        ],
+        "Rocketry": [],
+        "ScientificMethod": [
+          "+10% Science in cities with a University"
+        ],
+        "StealthTechnology": [
+          "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
+          "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
+          "Hangars hold 3 aircraft"
+        ],
+        "SteamPower": [
+          "Mines on a resource +1 Production",
+          "Improved Iron deposits supply +2 Iron"
+        ]
+      },
+      "Egypt": {
+        "Automobile": [
+          "Cavalry can upgrade to Early Tanks"
+        ],
+        "Banking": [
+          "Production Gold purchases cost 10% less",
+          "Upgrade Gold costs −50%"
+        ],
+        "Combustion": [
+          "Oil Wells +1 Gold"
+        ],
+        "CompositeArmour": [],
+        "FusionPower": [],
+        "Gunpowder": [],
+        "MassMobilisation": [
+          "Trench Infantry can upgrade to Infantry",
+          "Howitzers can upgrade to Artillery",
+          "Aircraft heal 10 more in their hangar"
+        ],
+        "MechanisedWarfare": [
+          "Infantry can upgrade to Mechanised Infantry: 3 moves",
+          "Tanks can upgrade to Main Battle Tanks"
+        ],
+        "MilitaryEngineering": [],
+        "NuclearFission": [
+          "Chip Fabs no longer need extra Oil. Machines still need Oil."
+        ],
+        "Penicillin": [
+          "Resting land units heal 10 more in your territory",
+          "Resting land units heal 5 more outside your territory"
+        ],
+        "PikeAndShot": [
+          "Pikemen can upgrade to Musketmen",
+          "Crossbowmen can upgrade to Arquebusiers"
+        ],
+        "ReplaceableParts": [
+          "Riflemen can upgrade to Trench Infantry"
+        ],
+        "Rocketry": [],
+        "ScientificMethod": [
+          "+10% Science in cities with a University"
+        ],
+        "StealthTechnology": [
+          "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
+          "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
+          "Hangars hold 3 aircraft"
+        ],
+        "SteamPower": [
+          "Improved Iron deposits supply +2 Iron"
+        ]
+      },
+      "Germany": {
+        "Automobile": [
+          "Cavalry can upgrade to Early Tanks"
+        ],
+        "Banking": [
+          "Production Gold purchases cost 10% less",
+          "Upgrade Gold costs −50%"
+        ],
+        "Combustion": [
+          "Oil Wells +1 Gold"
+        ],
+        "CompositeArmour": [],
+        "FusionPower": [
+          "+5 Production in every city"
+        ],
+        "Gunpowder": [],
+        "MassMobilisation": [
+          "Trench Infantry can upgrade to Infantry",
+          "Howitzers can upgrade to Artillery",
+          "Aircraft heal 10 more in their hangar"
+        ],
+        "MechanisedWarfare": [
+          "Infantry can upgrade to Mechanised Infantry: 3 moves",
+          "Tanks can upgrade to Main Battle Tanks"
+        ],
+        "MilitaryEngineering": [],
+        "NuclearFission": [
+          "Chip Fabs no longer need extra Oil. Machines still need Oil."
+        ],
+        "Penicillin": [
+          "Resting land units heal 10 more in your territory",
+          "Resting land units heal 5 more outside your territory"
+        ],
+        "PikeAndShot": [
+          "Pikemen can upgrade to Musketmen",
+          "Crossbowmen can upgrade to Arquebusiers"
+        ],
+        "ReplaceableParts": [
+          "Riflemen can upgrade to Trench Infantry"
+        ],
+        "Rocketry": [],
+        "ScientificMethod": [
+          "+10% Science in cities with a University"
+        ],
+        "StealthTechnology": [
+          "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
+          "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
+          "Hangars hold 3 aircraft"
+        ],
+        "SteamPower": [
+          "Mines on a resource +1 Production",
+          "Improved Iron deposits supply +4 Iron"
+        ]
+      },
+      "Inca": {
+        "Automobile": [
+          "Cavalry can upgrade to Early Tanks"
+        ],
+        "Combustion": [],
+        "CompositeArmour": [],
+        "FusionPower": [
+          "+5 Production in every city"
+        ],
+        "Gunpowder": [],
+        "MassMobilisation": [
+          "Trench Infantry can upgrade to Infantry",
+          "Howitzers can upgrade to Artillery",
+          "Aircraft heal 10 more in their hangar"
+        ],
+        "MechanisedWarfare": [
+          "Infantry can upgrade to Mechanised Infantry: 3 moves",
+          "Tanks can upgrade to Main Battle Tanks"
+        ],
+        "NuclearFission": [
+          "Chip Fabs no longer need extra Oil. Machines still need Oil."
+        ],
+        "Penicillin": [
+          "Resting land units heal 10 more in your territory",
+          "Resting land units heal 5 more outside your territory"
+        ],
+        "PikeAndShot": [
+          "Pikemen can upgrade to Musketmen",
+          "Crossbowmen can upgrade to Arquebusiers"
+        ],
+        "ReplaceableParts": [
+          "Riflemen can upgrade to Trench Infantry"
+        ],
+        "Rocketry": [],
+        "ScientificMethod": [
+          "+10% Science in cities with a University"
+        ],
+        "StealthTechnology": [
+          "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
+          "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
+          "Hangars hold 3 aircraft"
+        ],
+        "SteamPower": [
+          "Mines on a resource +1 Production",
+          "Improved Iron deposits supply +2 Iron"
+        ]
+      },
+      "India": {
+        "Automobile": [
+          "Cavalry can upgrade to Early Tanks"
+        ],
+        "Banking": [
+          "Production Gold purchases cost 10% less",
+          "Upgrade Gold costs −50%"
+        ],
+        "Combustion": [
+          "Oil Wells +1 Gold"
+        ],
+        "CompositeArmour": [],
+        "FusionPower": [
+          "+5 Production in every city"
+        ],
+        "Gunpowder": [],
+        "MassMobilisation": [
+          "Trench Infantry can upgrade to Infantry",
+          "Howitzers can upgrade to Artillery",
+          "Aircraft heal 10 more in their hangar"
+        ],
+        "MechanisedWarfare": [
+          "Infantry can upgrade to Mechanised Infantry: 3 moves",
+          "Tanks can upgrade to Main Battle Tanks"
+        ],
+        "MilitaryEngineering": [],
+        "NuclearFission": [
+          "Chip Fabs no longer need extra Oil. Machines still need Oil."
+        ],
+        "Penicillin": [
+          "Resting land units heal 10 more in your territory",
+          "Resting land units heal 5 more outside your territory"
+        ],
+        "PikeAndShot": [
+          "Pikemen can upgrade to Musketmen",
+          "Crossbowmen can upgrade to Arquebusiers"
+        ],
+        "ReplaceableParts": [
+          "Riflemen can upgrade to Trench Infantry"
+        ],
+        "Rocketry": [],
+        "ScientificMethod": [
+          "+10% Science in cities with a University"
+        ],
+        "StealthTechnology": [
+          "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
+          "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
+          "Hangars hold 3 aircraft"
+        ],
+        "SteamPower": [
+          "Mines on a resource +1 Production",
+          "Improved Iron deposits supply +2 Iron"
+        ]
+      },
+      "Mongols": {
+        "Automobile": [
+          "Cavalry can upgrade to Early Tanks"
+        ],
+        "Banking": [
+          "Production Gold purchases cost 10% less",
+          "Upgrade Gold costs −50%"
+        ],
+        "Combustion": [
+          "Oil Wells +1 Gold"
+        ],
+        "CompositeArmour": [],
+        "FusionPower": [
+          "+5 Production in every city"
+        ],
+        "Gunpowder": [],
+        "MassMobilisation": [
+          "Trench Infantry can upgrade to Infantry",
+          "Howitzers can upgrade to Artillery",
+          "Aircraft heal 10 more in their hangar"
+        ],
+        "MechanisedWarfare": [
+          "Infantry can upgrade to Mechanised Infantry: 3 moves",
+          "Tanks can upgrade to Main Battle Tanks"
+        ],
+        "MilitaryEngineering": [],
+        "NuclearFission": [
+          "Chip Fabs no longer need extra Oil. Machines still need Oil."
+        ],
+        "Penicillin": [
+          "Resting land units heal 10 more in your territory",
+          "Resting land units heal 5 more outside your territory"
+        ],
+        "PikeAndShot": [
+          "Pikemen can upgrade to Musketmen",
+          "Crossbowmen can upgrade to Arquebusiers"
+        ],
+        "ReplaceableParts": [
+          "Riflemen can upgrade to Trench Infantry"
+        ],
+        "Rocketry": [],
+        "ScientificMethod": [
+          "+10% Science in cities with a University"
+        ],
+        "StealthTechnology": [
+          "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
+          "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
+          "Hangars hold 3 aircraft"
+        ],
+        "SteamPower": [
+          "Mines on a resource +1 Production",
+          "Improved Iron deposits supply +2 Iron"
+        ]
+      },
+      "Rome": {
+        "Automobile": [
+          "Cavalry can upgrade to Early Tanks"
+        ],
+        "Banking": [
+          "Production Gold purchases cost 10% less",
+          "Upgrade Gold costs −50%"
+        ],
+        "Combustion": [
+          "Oil Wells +1 Gold"
+        ],
+        "CompositeArmour": [],
+        "FusionPower": [
+          "+5 Production in every city"
+        ],
+        "Gunpowder": [],
+        "MassMobilisation": [
+          "Trench Infantry can upgrade to Infantry",
+          "Howitzers can upgrade to Artillery",
+          "Aircraft heal 10 more in their hangar"
+        ],
+        "MechanisedWarfare": [
+          "Infantry can upgrade to Mechanised Infantry: 3 moves",
+          "Tanks can upgrade to Main Battle Tanks"
+        ],
+        "MilitaryEngineering": [],
+        "NuclearFission": [
+          "Chip Fabs no longer need extra Oil. Machines still need Oil."
+        ],
+        "Penicillin": [
+          "Resting land units heal 10 more in your territory",
+          "Resting land units heal 5 more outside your territory"
+        ],
+        "PikeAndShot": [
+          "Pikemen can upgrade to Musketmen",
+          "Crossbowmen can upgrade to Arquebusiers"
+        ],
+        "ReplaceableParts": [
+          "Riflemen can upgrade to Trench Infantry"
+        ],
+        "Rocketry": [],
+        "ScientificMethod": [
+          "+10% Science in cities with a University"
+        ],
+        "StealthTechnology": [
+          "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
+          "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
+          "Hangars hold 3 aircraft"
+        ],
+        "SteamPower": [
+          "Mines on a resource +1 Production",
+          "Improved Iron deposits supply +2 Iron"
+        ]
+      },
+      "Russia": {
+        "Automobile": [
+          "Cavalry can upgrade to Early Tanks"
+        ],
+        "Banking": [
+          "Production Gold purchases cost 10% less",
+          "Upgrade Gold costs −50%"
+        ],
+        "Combustion": [
+          "Oil Wells +1 Gold"
+        ],
+        "CompositeArmour": [],
+        "FusionPower": [
+          "+5 Production in every city"
+        ],
+        "Gunpowder": [],
+        "MassMobilisation": [
+          "Trench Infantry can upgrade to Infantry",
+          "Howitzers can upgrade to Artillery",
+          "Aircraft heal 10 more in their hangar"
+        ],
+        "MechanisedWarfare": [
+          "Infantry can upgrade to Mechanised Infantry: 3 moves",
+          "Tanks can upgrade to Main Battle Tanks"
+        ],
+        "MilitaryEngineering": [],
+        "NuclearFission": [
+          "Chip Fabs no longer need extra Oil. Machines still need Oil."
+        ],
+        "Penicillin": [
+          "Resting land units heal 10 more in your territory",
+          "Resting land units heal 5 more outside your territory"
+        ],
+        "PikeAndShot": [
+          "Pikemen can upgrade to Musketmen",
+          "Crossbowmen can upgrade to Arquebusiers"
+        ],
+        "ReplaceableParts": [
+          "Riflemen can upgrade to Trench Infantry"
+        ],
+        "Rocketry": [],
+        "ScientificMethod": [
+          "+10% Science in cities with a University"
+        ],
+        "StealthTechnology": [
+          "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
+          "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
+          "Hangars hold 3 aircraft"
+        ],
+        "SteamPower": [
+          "Mines on a resource +1 Production",
+          "Improved Iron deposits supply +2 Iron"
+        ]
+      },
+      "Sparta": {
+        "Automobile": [
+          "Cavalry can upgrade to Early Tanks"
+        ],
+        "Banking": [
+          "Production Gold purchases cost 10% less",
+          "Upgrade Gold costs −50%"
+        ],
+        "Combustion": [
+          "Oil Wells +1 Gold"
+        ],
+        "CompositeArmour": [],
+        "FusionPower": [
+          "+5 Production in every city"
+        ],
+        "Gunpowder": [],
+        "MassMobilisation": [
+          "Trench Infantry can upgrade to Infantry",
+          "Howitzers can upgrade to Artillery",
+          "Aircraft heal 10 more in their hangar"
+        ],
+        "MechanisedWarfare": [
+          "Infantry can upgrade to Mechanised Infantry: 3 moves",
+          "Tanks can upgrade to Main Battle Tanks"
+        ],
+        "MilitaryEngineering": [],
+        "NuclearFission": [
+          "Chip Fabs no longer need extra Oil. Machines still need Oil."
+        ],
+        "Penicillin": [
+          "Resting land units heal 10 more in your territory",
+          "Resting land units heal 5 more outside your territory"
+        ],
+        "PikeAndShot": [
+          "Pikemen can upgrade to Musketmen",
+          "Crossbowmen can upgrade to Arquebusiers"
+        ],
+        "ReplaceableParts": [
+          "Riflemen can upgrade to Trench Infantry"
+        ],
+        "Rocketry": [],
+        "ScientificMethod": [
+          "+10% Science in cities with a University"
+        ],
+        "StealthTechnology": [
+          "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
+          "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
+          "Hangars hold 3 aircraft"
+        ],
+        "SteamPower": [
+          "Mines on a resource +1 Production",
+          "Improved Iron deposits supply +2 Iron"
+        ]
+      },
+      "Switzerland": {
+        "Automobile": [
+          "Cavalry can upgrade to Early Tanks"
+        ],
+        "Banking": [
+          "Production Gold purchases cost 10% less",
+          "Upgrade Gold costs −50%"
+        ],
+        "Combustion": [
+          "Oil Wells +1 Gold"
+        ],
+        "CompositeArmour": [],
+        "FusionPower": [
+          "+5 Production in every city"
+        ],
+        "Gunpowder": [],
+        "MassMobilisation": [
+          "Trench Infantry can upgrade to Infantry",
+          "Howitzers can upgrade to Artillery",
+          "Aircraft heal 10 more in their hangar"
+        ],
+        "MechanisedWarfare": [
+          "Infantry can upgrade to Mechanised Infantry: 3 moves",
+          "Tanks can upgrade to Main Battle Tanks"
+        ],
+        "MilitaryEngineering": [],
+        "NuclearFission": [
+          "Chip Fabs no longer need extra Oil. Machines still need Oil."
+        ],
+        "Penicillin": [
+          "Resting land units heal 10 more in your territory",
+          "Resting land units heal 5 more outside your territory"
+        ],
+        "PikeAndShot": [
+          "Pikemen can upgrade to Musketmen",
+          "Crossbowmen can upgrade to Arquebusiers"
+        ],
+        "ReplaceableParts": [
+          "Riflemen can upgrade to Trench Infantry"
+        ],
+        "Rocketry": [],
+        "ScientificMethod": [
+          "+10% Science in cities with a University"
+        ],
+        "StealthTechnology": [
+          "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
+          "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
+          "Hangars hold 3 aircraft"
+        ],
+        "SteamPower": [
+          "Mines on a resource +1 Production",
+          "Improved Iron deposits supply +2 Iron"
+        ]
+      }
+    },
+    "techs": {
+      "ArmouredWarfare": {
+        "cost": 720,
+        "prerequisites": [
+          "Automobile",
+          "Steel"
+        ]
+      },
+      "AssemblyLine": {
+        "cost": 480,
+        "prerequisites": [
+          "ReplaceableParts"
+        ]
+      },
+      "AutonomousSystems": {
+        "cost": 1350,
+        "prerequisites": [
+          "MechanisedWarfare",
+          "GuidedMissiles",
+          "Semiconductors"
+        ]
+      },
+      "Banking": {
+        "cost": 212,
+        "prerequisites": [
+          "Currency",
+          "CodeOfLaws",
+          "Gunpowder"
+        ]
+      },
+      "Cannonry": {
+        "cost": 356,
+        "prerequisites": [
+          "PikeAndShot",
+          "Mathematics",
+          "Industrialization"
+        ]
+      },
+      "Combustion": {
+        "cost": 460,
+        "prerequisites": [
+          "Industrialization",
+          "MilitaryScience"
+        ]
+      },
+      "Electricity": {
+        "cost": 495,
+        "prerequisites": [
+          "Industrialization",
+          "Education",
+          "Combustion"
+        ]
+      },
+      "Flight": {
+        "cost": 488,
+        "prerequisites": [
+          "Combustion",
+          "Engineering"
+        ]
+      },
+      "GreenRevolution": {
+        "cost": 920,
+        "prerequisites": [
+          "CropRotation",
+          "Combustion",
+          "Education"
+        ]
+      },
+      "GuidedMissiles": {
+        "cost": 880,
+        "prerequisites": [
+          "MassMobilisation",
+          "Semiconductors"
+        ]
+      },
+      "Gunpowder": {
+        "cost": 200,
+        "prerequisites": [
+          "Machinery",
+          "IronWorking",
+          "Feudalism"
+        ]
+      },
+      "JetEngines": {
+        "cost": 900,
+        "prerequisites": [
+          "Flight",
+          "AirPower",
+          "Semiconductors"
+        ]
+      },
+      "MassMobilisation": {
+        "cost": 680,
+        "prerequisites": [
+          "ReplaceableParts",
+          "MilitaryScience",
+          "Steel"
+        ]
+      },
+      "MechanisedWarfare": {
+        "cost": 940,
+        "prerequisites": [
+          "ArmouredWarfare",
+          "MassMobilisation"
+        ]
+      },
+      "Metallurgy": {
+        "cost": 208,
+        "prerequisites": [
+          "IronWorking",
+          "Machinery",
+          "Gunpowder",
+          "Chivalry"
+        ]
+      },
+      "PrintingPress": {
+        "cost": 216,
+        "prerequisites": [
+          "Writing",
+          "Machinery",
+          "Education"
+        ]
+      },
+      "Railways": {
+        "cost": 376,
+        "prerequisites": [
+          "SteamPower"
+        ]
+      },
+      "ReplaceableParts": {
+        "cost": 455,
+        "prerequisites": [
+          "Industrialization",
+          "Rifling",
+          "Combustion"
+        ]
+      },
+      "Rifling": {
+        "cost": 344,
+        "prerequisites": [
+          "PikeAndShot",
+          "Metallurgy",
+          "Industrialization"
+        ]
+      },
+      "StealthTechnology": {
+        "cost": 1470,
+        "prerequisites": [
+          "JetEngines",
+          "AutonomousSystems"
+        ]
+      },
+      "Steel": {
+        "cost": 474,
+        "prerequisites": [
+          "Metallurgy",
+          "Industrialization",
+          "Combustion",
+          "Cannonry"
+        ]
+      }
+    },
+    "techsLeftOut": [
+      "MilitaryEngineering",
+      "Rocketry",
+      "CompositeArmour"
+    ],
+    "unitNeeds": {
+      "Archer": [],
+      "Arquebusier": [
+        "Munitions"
+      ],
+      "Artillery": [
+        "Munitions"
+      ],
+      "AutonomousArmour": [
+        "Microchips"
+      ],
+      "Biplane": [
+        "Machines"
+      ],
+      "Bomber": [
+        "Machines",
+        "Munitions"
+      ],
+      "Cataphract": [],
+      "Cavalry": [
+        "Steel"
+      ],
+      "CombatDrone": [
+        "Microchips"
+      ],
+      "CompositeArcher": [],
+      "Crossbowman": [
+        "Steel"
+      ],
+      "Cuirassier": [
+        "Steel"
+      ],
+      "EarlyTank": [
+        "Machines"
+      ],
+      "FieldCannon": [
+        "Munitions"
+      ],
+      "Fighter": [
+        "Machines"
+      ],
+      "Horseman": [],
+      "Howitzer": [
+        "Munitions"
+      ],
+      "HunterKiller": [
+        "Machines"
+      ],
+      "Infantry": [
+        "Munitions"
+      ],
+      "JetBomber": [
+        "Microchips",
+        "Munitions"
+      ],
+      "JetFighter": [
+        "Microchips"
+      ],
+      "Knight": [
+        "Steel"
+      ],
+      "MainBattleTank": [
+        "Machines"
+      ],
+      "MechanisedInfantry": [
+        "Machines"
+      ],
+      "Musketman": [
+        "Munitions"
+      ],
+      "Phalangite": [],
+      "Pikeman": [],
+      "Rifleman": [
+        "Munitions"
+      ],
+      "RocketArtillery": [
+        "Microchips",
+        "Munitions"
+      ],
+      "Scout": [],
+      "Settler": [],
+      "Spearman": [],
+      "StealthBomber": [
+        "Microchips",
+        "Munitions"
+      ],
+      "StealthFighter": [
+        "Microchips"
+      ],
+      "Tank": [
+        "Machines"
+      ],
+      "TrenchInfantry": [
+        "Munitions"
+      ]
+    }
+  },
   "jetBomberRange": 16,
   "jetFighterStrikeRange": 6,
   "keshig": {
@@ -11917,7 +13188,6 @@
   "maxWallTier": 9,
   "mechanisedInfantryMoves": 3,
   "meleeVsMountedLabel": "Melee line against mounted (+40%)",
-  "missionColoniaLevel": 2,
   "mongolWallsReason": "The Mongols never build Walls",
   "mongolsHorseCostPercent": 67,
   "mountedCityLabel": "Mounted against a city (−33%)",
@@ -12710,8 +13980,7 @@
   "romeBarbarianBonusPercent": 50,
   "russiaConscriptPenaltyPercent": 10,
   "russiaConscriptionCostPercent": 50,
-  "russiaScorchedEarthMinImprovements": 20,
-  "saveVersion": 183,
+  "saveVersion": 194,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
@@ -12813,6 +14082,18 @@
           "gold": 0,
           "production": 0,
           "science": 3
+        }
+      },
+      "ChipFab": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Semiconductors",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "Fab18": {
@@ -12998,7 +14279,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -13213,6 +14494,18 @@
           "science": 3
         }
       },
+      "ChipFab": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Semiconductors",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Fab18": {
         "cityStrength": 0,
         "cost": 900,
@@ -13396,7 +14689,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -13611,6 +14904,18 @@
           "science": 3
         }
       },
+      "ChipFab": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Semiconductors",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Fab18": {
         "cityStrength": 0,
         "cost": 900,
@@ -13794,7 +15099,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -14009,6 +15314,18 @@
           "science": 3
         }
       },
+      "ChipFab": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Semiconductors",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Fab18": {
         "cityStrength": 0,
         "cost": 900,
@@ -14192,7 +15509,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -14407,6 +15724,18 @@
           "science": 3
         }
       },
+      "ChipFab": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Semiconductors",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Fab18": {
         "cityStrength": 0,
         "cost": 900,
@@ -14590,7 +15919,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -14805,6 +16134,18 @@
           "science": 3
         }
       },
+      "ChipFab": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Semiconductors",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Fab18": {
         "cityStrength": 0,
         "cost": 900,
@@ -14988,7 +16329,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -15203,6 +16544,18 @@
           "science": 3
         }
       },
+      "ChipFab": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Semiconductors",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Fab18": {
         "cityStrength": 0,
         "cost": 900,
@@ -15386,7 +16739,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -15601,6 +16954,18 @@
           "science": 3
         }
       },
+      "ChipFab": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Semiconductors",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Fab18": {
         "cityStrength": 0,
         "cost": 900,
@@ -15784,7 +17149,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -15999,6 +17364,18 @@
           "science": 3
         }
       },
+      "ChipFab": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Semiconductors",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Fab18": {
         "cityStrength": 0,
         "cost": 900,
@@ -16182,7 +17559,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -16397,6 +17774,18 @@
           "science": 3
         }
       },
+      "ChipFab": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Semiconductors",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Fab18": {
         "cityStrength": 0,
         "cost": 900,
@@ -16580,7 +17969,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -16795,6 +18184,18 @@
           "science": 3
         }
       },
+      "ChipFab": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Semiconductors",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Fab18": {
         "cityStrength": 0,
         "cost": 900,
@@ -16978,7 +18379,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -17193,6 +18594,18 @@
           "science": 3
         }
       },
+      "ChipFab": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Semiconductors",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Fab18": {
         "cityStrength": 0,
         "cost": 900,
@@ -17376,7 +18789,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -17591,6 +19004,18 @@
           "science": 3
         }
       },
+      "ChipFab": {
+        "cityStrength": 0,
+        "cost": 400,
+        "requires": "Semiconductors",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Fab18": {
         "cityStrength": 0,
         "cost": 900,
@@ -17774,7 +19199,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -22716,7 +24141,6 @@
     },
     "unsuppliedStrengthPercent": 25
   },
-  "swarmPopulation": 30,
   "swissInterestThreshold": 100,
   "swissTollPopulation": 2,
   "tambosCost": 70,
@@ -22728,6 +24152,7 @@
       "AirPower": true,
       "ArmouredWarfare": true,
       "AssemblyLine": true,
+      "Automobile": false,
       "AutonomousSystems": true,
       "Banking": true,
       "BronzeWorking": true,
@@ -22762,7 +24187,10 @@
       "Metallurgy": true,
       "MilitaryEngineering": true,
       "MilitaryScience": true,
+      "NuclearFission": false,
+      "Penicillin": false,
       "Philosophy": true,
+      "PikeAndShot": false,
       "PrintingPress": true,
       "Railways": true,
       "RecursiveAi": true,
@@ -22772,6 +24200,8 @@
       "Robotics": true,
       "Rocketry": true,
       "Sailing": true,
+      "ScientificMethod": false,
+      "Semiconductors": false,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -22781,6 +24211,7 @@
       "AirPower": true,
       "ArmouredWarfare": true,
       "AssemblyLine": true,
+      "Automobile": false,
       "AutonomousSystems": true,
       "Banking": true,
       "BronzeWorking": true,
@@ -22815,7 +24246,10 @@
       "Metallurgy": true,
       "MilitaryEngineering": true,
       "MilitaryScience": true,
+      "NuclearFission": false,
+      "Penicillin": false,
       "Philosophy": true,
+      "PikeAndShot": false,
       "PrintingPress": true,
       "Railways": true,
       "RecursiveAi": true,
@@ -22825,6 +24259,8 @@
       "Robotics": true,
       "Rocketry": true,
       "Sailing": true,
+      "ScientificMethod": false,
+      "Semiconductors": false,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -22834,6 +24270,7 @@
       "AirPower": true,
       "ArmouredWarfare": true,
       "AssemblyLine": true,
+      "Automobile": false,
       "AutonomousSystems": true,
       "Banking": true,
       "BronzeWorking": true,
@@ -22868,7 +24305,10 @@
       "Metallurgy": true,
       "MilitaryEngineering": true,
       "MilitaryScience": true,
+      "NuclearFission": false,
+      "Penicillin": false,
       "Philosophy": true,
+      "PikeAndShot": false,
       "PrintingPress": true,
       "Railways": true,
       "RecursiveAi": true,
@@ -22878,6 +24318,8 @@
       "Robotics": true,
       "Rocketry": true,
       "Sailing": true,
+      "ScientificMethod": false,
+      "Semiconductors": false,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -22887,6 +24329,7 @@
       "AirPower": true,
       "ArmouredWarfare": true,
       "AssemblyLine": true,
+      "Automobile": false,
       "AutonomousSystems": true,
       "Banking": true,
       "BronzeWorking": true,
@@ -22921,7 +24364,10 @@
       "Metallurgy": true,
       "MilitaryEngineering": true,
       "MilitaryScience": true,
+      "NuclearFission": false,
+      "Penicillin": false,
       "Philosophy": true,
+      "PikeAndShot": false,
       "PrintingPress": true,
       "Railways": true,
       "RecursiveAi": true,
@@ -22931,6 +24377,8 @@
       "Robotics": true,
       "Rocketry": true,
       "Sailing": true,
+      "ScientificMethod": false,
+      "Semiconductors": false,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -22940,6 +24388,7 @@
       "AirPower": true,
       "ArmouredWarfare": true,
       "AssemblyLine": false,
+      "Automobile": false,
       "AutonomousSystems": true,
       "Banking": true,
       "BronzeWorking": false,
@@ -22974,7 +24423,10 @@
       "Metallurgy": true,
       "MilitaryEngineering": true,
       "MilitaryScience": true,
+      "NuclearFission": false,
+      "Penicillin": false,
       "Philosophy": true,
+      "PikeAndShot": false,
       "PrintingPress": true,
       "Railways": true,
       "RecursiveAi": true,
@@ -22984,6 +24436,8 @@
       "Robotics": true,
       "Rocketry": true,
       "Sailing": true,
+      "ScientificMethod": false,
+      "Semiconductors": false,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -22993,6 +24447,7 @@
       "AirPower": true,
       "ArmouredWarfare": true,
       "AssemblyLine": true,
+      "Automobile": false,
       "AutonomousSystems": true,
       "Banking": true,
       "BronzeWorking": true,
@@ -23027,7 +24482,10 @@
       "Metallurgy": true,
       "MilitaryEngineering": true,
       "MilitaryScience": true,
+      "NuclearFission": false,
+      "Penicillin": false,
       "Philosophy": true,
+      "PikeAndShot": false,
       "PrintingPress": true,
       "Railways": true,
       "RecursiveAi": true,
@@ -23037,6 +24495,8 @@
       "Robotics": true,
       "Rocketry": true,
       "Sailing": true,
+      "ScientificMethod": false,
+      "Semiconductors": false,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -23046,6 +24506,7 @@
       "AirPower": true,
       "ArmouredWarfare": true,
       "AssemblyLine": true,
+      "Automobile": false,
       "AutonomousSystems": true,
       "Banking": false,
       "BronzeWorking": true,
@@ -23080,7 +24541,10 @@
       "Metallurgy": true,
       "MilitaryEngineering": true,
       "MilitaryScience": true,
+      "NuclearFission": false,
+      "Penicillin": false,
       "Philosophy": true,
+      "PikeAndShot": false,
       "PrintingPress": true,
       "Railways": true,
       "RecursiveAi": true,
@@ -23090,6 +24554,8 @@
       "Robotics": true,
       "Rocketry": true,
       "Sailing": true,
+      "ScientificMethod": false,
+      "Semiconductors": false,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -23099,6 +24565,7 @@
       "AirPower": true,
       "ArmouredWarfare": true,
       "AssemblyLine": true,
+      "Automobile": false,
       "AutonomousSystems": true,
       "Banking": true,
       "BronzeWorking": true,
@@ -23133,7 +24600,10 @@
       "Metallurgy": true,
       "MilitaryEngineering": true,
       "MilitaryScience": true,
+      "NuclearFission": false,
+      "Penicillin": false,
       "Philosophy": true,
+      "PikeAndShot": false,
       "PrintingPress": true,
       "Railways": true,
       "RecursiveAi": true,
@@ -23143,6 +24613,8 @@
       "Robotics": true,
       "Rocketry": true,
       "Sailing": true,
+      "ScientificMethod": false,
+      "Semiconductors": false,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -23152,6 +24624,7 @@
       "AirPower": true,
       "ArmouredWarfare": true,
       "AssemblyLine": true,
+      "Automobile": false,
       "AutonomousSystems": true,
       "Banking": true,
       "BronzeWorking": true,
@@ -23186,7 +24659,10 @@
       "Metallurgy": true,
       "MilitaryEngineering": true,
       "MilitaryScience": true,
+      "NuclearFission": false,
+      "Penicillin": false,
       "Philosophy": true,
+      "PikeAndShot": false,
       "PrintingPress": true,
       "Railways": true,
       "RecursiveAi": true,
@@ -23196,6 +24672,8 @@
       "Robotics": true,
       "Rocketry": true,
       "Sailing": true,
+      "ScientificMethod": false,
+      "Semiconductors": false,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -23205,6 +24683,7 @@
       "AirPower": true,
       "ArmouredWarfare": true,
       "AssemblyLine": true,
+      "Automobile": false,
       "AutonomousSystems": true,
       "Banking": true,
       "BronzeWorking": true,
@@ -23239,7 +24718,10 @@
       "Metallurgy": true,
       "MilitaryEngineering": true,
       "MilitaryScience": true,
+      "NuclearFission": false,
+      "Penicillin": false,
       "Philosophy": true,
+      "PikeAndShot": false,
       "PrintingPress": true,
       "Railways": true,
       "RecursiveAi": true,
@@ -23249,6 +24731,8 @@
       "Robotics": true,
       "Rocketry": true,
       "Sailing": true,
+      "ScientificMethod": false,
+      "Semiconductors": false,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -23258,6 +24742,7 @@
       "AirPower": true,
       "ArmouredWarfare": true,
       "AssemblyLine": true,
+      "Automobile": false,
       "AutonomousSystems": true,
       "Banking": true,
       "BronzeWorking": true,
@@ -23292,7 +24777,10 @@
       "Metallurgy": true,
       "MilitaryEngineering": true,
       "MilitaryScience": true,
+      "NuclearFission": false,
+      "Penicillin": false,
       "Philosophy": true,
+      "PikeAndShot": false,
       "PrintingPress": true,
       "Railways": true,
       "RecursiveAi": true,
@@ -23302,6 +24790,8 @@
       "Robotics": true,
       "Rocketry": true,
       "Sailing": true,
+      "ScientificMethod": false,
+      "Semiconductors": false,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -23311,6 +24801,7 @@
       "AirPower": true,
       "ArmouredWarfare": true,
       "AssemblyLine": true,
+      "Automobile": false,
       "AutonomousSystems": true,
       "Banking": true,
       "BronzeWorking": true,
@@ -23345,7 +24836,10 @@
       "Metallurgy": true,
       "MilitaryEngineering": true,
       "MilitaryScience": true,
+      "NuclearFission": false,
+      "Penicillin": false,
       "Philosophy": true,
+      "PikeAndShot": false,
       "PrintingPress": true,
       "Railways": true,
       "RecursiveAi": true,
@@ -23355,6 +24849,8 @@
       "Robotics": true,
       "Rocketry": true,
       "Sailing": true,
+      "ScientificMethod": false,
+      "Semiconductors": false,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -23364,6 +24860,7 @@
       "AirPower": true,
       "ArmouredWarfare": true,
       "AssemblyLine": true,
+      "Automobile": false,
       "AutonomousSystems": true,
       "Banking": true,
       "BronzeWorking": true,
@@ -23398,7 +24895,10 @@
       "Metallurgy": true,
       "MilitaryEngineering": true,
       "MilitaryScience": true,
+      "NuclearFission": false,
+      "Penicillin": false,
       "Philosophy": true,
+      "PikeAndShot": false,
       "PrintingPress": true,
       "Railways": true,
       "RecursiveAi": true,
@@ -23408,6 +24908,8 @@
       "Robotics": true,
       "Rocketry": true,
       "Sailing": true,
+      "ScientificMethod": false,
+      "Semiconductors": false,
       "StealthTechnology": true,
       "SteamPower": true,
       "Steel": true,
@@ -23425,6 +24927,7 @@
       "AssemblyLine": [
         "Factories +2 Production"
       ],
+      "Automobile": [],
       "AutonomousSystems": [
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
@@ -23538,9 +25041,12 @@
         "Cuirassiers can upgrade to Cavalry",
         "Land units cost 10% less Production"
       ],
+      "NuclearFission": [],
+      "Penicillin": [],
       "Philosophy": [
         "+1 Science in every city"
       ],
+      "PikeAndShot": [],
       "PrintingPress": [
         "+1 Science per Library family",
         "+1 Gold per Market family"
@@ -23573,6 +25079,8 @@
       "Sailing": [
         "Units can embark onto Coast"
       ],
+      "ScientificMethod": [],
+      "Semiconductors": [],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
@@ -23597,6 +25105,7 @@
       "AssemblyLine": [
         "Factories +2 Production"
       ],
+      "Automobile": [],
       "AutonomousSystems": [
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
@@ -23704,9 +25213,12 @@
       "MilitaryScience": [
         "Land units cost 10% less Production"
       ],
+      "NuclearFission": [],
+      "Penicillin": [],
       "Philosophy": [
         "+1 Science in every city"
       ],
+      "PikeAndShot": [],
       "PrintingPress": [
         "+1 Science per Library family",
         "+1 Gold per Market family"
@@ -23739,6 +25251,8 @@
       "Sailing": [
         "Units can embark onto Coast"
       ],
+      "ScientificMethod": [],
+      "Semiconductors": [],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
@@ -23763,6 +25277,7 @@
       "AssemblyLine": [
         "Factories +2 Production"
       ],
+      "Automobile": [],
       "AutonomousSystems": [
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
@@ -23876,9 +25391,12 @@
         "Cuirassiers can upgrade to Cavalry",
         "Land units cost 10% less Production"
       ],
+      "NuclearFission": [],
+      "Penicillin": [],
       "Philosophy": [
         "+1 Science in every city"
       ],
+      "PikeAndShot": [],
       "PrintingPress": [
         "+1 Science per Library family",
         "+1 Gold per Market family"
@@ -23911,6 +25429,8 @@
       "Sailing": [
         "Units can embark onto Coast"
       ],
+      "ScientificMethod": [],
+      "Semiconductors": [],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
@@ -23935,6 +25455,7 @@
       "AssemblyLine": [
         "Factories +2 Production"
       ],
+      "Automobile": [],
       "AutonomousSystems": [
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
@@ -24048,9 +25569,12 @@
         "Cuirassiers can upgrade to Cavalry",
         "Land units cost 10% less Production"
       ],
+      "NuclearFission": [],
+      "Penicillin": [],
       "Philosophy": [
         "+1 Science in every city"
       ],
+      "PikeAndShot": [],
       "PrintingPress": [
         "+1 Science per Library family",
         "+1 Gold per Market family"
@@ -24083,6 +25607,8 @@
       "Sailing": [
         "Units can embark onto Coast"
       ],
+      "ScientificMethod": [],
+      "Semiconductors": [],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
@@ -24105,6 +25631,7 @@
         "Early Tanks can upgrade to Tanks"
       ],
       "AssemblyLine": [],
+      "Automobile": [],
       "AutonomousSystems": [
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
@@ -24209,9 +25736,12 @@
         "Cuirassiers can upgrade to Cavalry",
         "Land units cost 10% less Production"
       ],
+      "NuclearFission": [],
+      "Penicillin": [],
       "Philosophy": [
         "+1 Science in every city"
       ],
+      "PikeAndShot": [],
       "PrintingPress": [
         "+1 Science per Library family",
         "+1 Gold per Market family"
@@ -24243,6 +25773,8 @@
       "Sailing": [
         "Units can embark onto Coast"
       ],
+      "ScientificMethod": [],
+      "Semiconductors": [],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
@@ -24265,6 +25797,7 @@
       "AssemblyLine": [
         "Factories +2 Production"
       ],
+      "Automobile": [],
       "AutonomousSystems": [
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
@@ -24378,9 +25911,12 @@
         "Cuirassiers can upgrade to Cavalry",
         "Land units cost 10% less Production"
       ],
+      "NuclearFission": [],
+      "Penicillin": [],
       "Philosophy": [
         "+1 Science in every city"
       ],
+      "PikeAndShot": [],
       "PrintingPress": [
         "+1 Science per Library family",
         "+1 Gold per Market family"
@@ -24413,6 +25949,8 @@
       "Sailing": [
         "Units can embark onto Coast"
       ],
+      "ScientificMethod": [],
+      "Semiconductors": [],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
@@ -24437,6 +25975,7 @@
       "AssemblyLine": [
         "Factories +2 Production"
       ],
+      "Automobile": [],
       "AutonomousSystems": [
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
@@ -24544,9 +26083,12 @@
         "Cuirassiers can upgrade to Cavalry",
         "Land units cost 10% less Production"
       ],
+      "NuclearFission": [],
+      "Penicillin": [],
       "Philosophy": [
         "+1 Science in every city"
       ],
+      "PikeAndShot": [],
       "PrintingPress": [
         "+1 Science per Library family"
       ],
@@ -24578,6 +26120,8 @@
       "Sailing": [
         "Units can embark onto Coast"
       ],
+      "ScientificMethod": [],
+      "Semiconductors": [],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
@@ -24602,6 +26146,7 @@
       "AssemblyLine": [
         "Factories +2 Production"
       ],
+      "Automobile": [],
       "AutonomousSystems": [
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
@@ -24715,9 +26260,12 @@
         "Cuirassiers can upgrade to Cavalry",
         "Land units cost 10% less Production"
       ],
+      "NuclearFission": [],
+      "Penicillin": [],
       "Philosophy": [
         "+1 Science in every city"
       ],
+      "PikeAndShot": [],
       "PrintingPress": [
         "+1 Science per Library family",
         "+1 Gold per Market family"
@@ -24750,6 +26298,8 @@
       "Sailing": [
         "Units can embark onto Coast"
       ],
+      "ScientificMethod": [],
+      "Semiconductors": [],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
@@ -24774,6 +26324,7 @@
       "AssemblyLine": [
         "Factories +2 Production"
       ],
+      "Automobile": [],
       "AutonomousSystems": [
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
@@ -24887,9 +26438,12 @@
         "Cuirassiers can upgrade to Cavalry",
         "Land units cost 10% less Production"
       ],
+      "NuclearFission": [],
+      "Penicillin": [],
       "Philosophy": [
         "+1 Science in every city"
       ],
+      "PikeAndShot": [],
       "PrintingPress": [
         "+1 Science per Library family",
         "+1 Gold per Market family"
@@ -24922,6 +26476,8 @@
       "Sailing": [
         "Units can embark onto Coast"
       ],
+      "ScientificMethod": [],
+      "Semiconductors": [],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
@@ -24946,6 +26502,7 @@
       "AssemblyLine": [
         "Factories +2 Production"
       ],
+      "Automobile": [],
       "AutonomousSystems": [
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
@@ -25059,9 +26616,12 @@
         "Cuirassiers can upgrade to Cavalry",
         "Land units cost 10% less Production"
       ],
+      "NuclearFission": [],
+      "Penicillin": [],
       "Philosophy": [
         "+1 Science in every city"
       ],
+      "PikeAndShot": [],
       "PrintingPress": [
         "+1 Science per Library family",
         "+1 Gold per Market family"
@@ -25094,6 +26654,8 @@
       "Sailing": [
         "Units can embark onto Coast"
       ],
+      "ScientificMethod": [],
+      "Semiconductors": [],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
@@ -25118,6 +26680,7 @@
       "AssemblyLine": [
         "Factories +2 Production"
       ],
+      "Automobile": [],
       "AutonomousSystems": [
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
@@ -25231,9 +26794,12 @@
         "Cuirassiers can upgrade to Cavalry",
         "Land units cost 10% less Production"
       ],
+      "NuclearFission": [],
+      "Penicillin": [],
       "Philosophy": [
         "+1 Science in every city"
       ],
+      "PikeAndShot": [],
       "PrintingPress": [
         "+1 Science per Library family",
         "+1 Gold per Market family"
@@ -25266,6 +26832,8 @@
       "Sailing": [
         "Units can embark onto Coast"
       ],
+      "ScientificMethod": [],
+      "Semiconductors": [],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
@@ -25290,6 +26858,7 @@
       "AssemblyLine": [
         "Factories +2 Production"
       ],
+      "Automobile": [],
       "AutonomousSystems": [
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
@@ -25403,9 +26972,12 @@
         "Cuirassiers can upgrade to Cavalry",
         "Land units cost 10% less Production"
       ],
+      "NuclearFission": [],
+      "Penicillin": [],
       "Philosophy": [
         "+1 Science in every city"
       ],
+      "PikeAndShot": [],
       "PrintingPress": [
         "+1 Science per Library family",
         "+1 Gold per Market family"
@@ -25438,6 +27010,8 @@
       "Sailing": [
         "Units can embark onto Coast"
       ],
+      "ScientificMethod": [],
+      "Semiconductors": [],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
@@ -25462,6 +27036,7 @@
       "AssemblyLine": [
         "Factories +2 Production"
       ],
+      "Automobile": [],
       "AutonomousSystems": [
         "Rocket Artillery can upgrade to Combat Drones",
         "Main Battle Tanks can upgrade to Autonomous Armour"
@@ -25575,9 +27150,12 @@
         "Cuirassiers can upgrade to Cavalry",
         "Land units cost 10% less Production"
       ],
+      "NuclearFission": [],
+      "Penicillin": [],
       "Philosophy": [
         "+1 Science in every city"
       ],
+      "PikeAndShot": [],
       "PrintingPress": [
         "+1 Science per Library family",
         "+1 Gold per Market family"
@@ -25610,6 +27188,8 @@
       "Sailing": [
         "Units can embark onto Coast"
       ],
+      "ScientificMethod": [],
+      "Semiconductors": [],
       "StealthTechnology": [
         "Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city",
         "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
@@ -25647,10 +27227,12 @@
     "Education",
     "CropRotation",
     "Gunpowder",
+    "PikeAndShot",
     "Metallurgy",
     "MilitaryEngineering",
     "Banking",
     "PrintingPress",
+    "ScientificMethod",
     "Rifling",
     "MilitaryScience",
     "Cannonry",
@@ -25659,6 +27241,7 @@
     "Railways",
     "ReplaceableParts",
     "Combustion",
+    "Automobile",
     "Steel",
     "AssemblyLine",
     "Flight",
@@ -25668,12 +27251,15 @@
     "ArmouredWarfare",
     "AirPower",
     "Electronics",
+    "Penicillin",
     "Refrigeration",
     "MechanisedWarfare",
     "CompositeArmour",
     "GuidedMissiles",
     "JetEngines",
     "GreenRevolution",
+    "Semiconductors",
+    "NuclearFission",
     "AutonomousSystems",
     "Robotics",
     "FusionPower",
@@ -25704,6 +27290,15 @@
       "name": "Assembly Line",
       "prerequisites": [
         "ReplaceableParts"
+      ]
+    },
+    "Automobile": {
+      "cost": 468,
+      "era": 5,
+      "name": "Automobile",
+      "prerequisites": [
+        "Combustion",
+        "MilitaryScience"
       ]
     },
     "AutonomousSystems": {
@@ -26010,12 +27605,37 @@
         "Industrialization"
       ]
     },
+    "NuclearFission": {
+      "cost": 900,
+      "era": 7,
+      "name": "Nuclear Fission",
+      "prerequisites": [
+        "Electronics"
+      ]
+    },
+    "Penicillin": {
+      "cost": 700,
+      "era": 6,
+      "name": "Penicillin",
+      "prerequisites": [
+        "ScientificMethod",
+        "Electricity"
+      ]
+    },
     "Philosophy": {
       "cost": 68,
       "era": 1,
       "name": "Philosophy",
       "prerequisites": [
         "Writing"
+      ]
+    },
+    "PikeAndShot": {
+      "cost": 204,
+      "era": 3,
+      "name": "Pike and Shot",
+      "prerequisites": [
+        "Gunpowder"
       ]
     },
     "PrintingPress": {
@@ -26100,6 +27720,22 @@
       "name": "Sailing",
       "prerequisites": []
     },
+    "ScientificMethod": {
+      "cost": 220,
+      "era": 3,
+      "name": "Scientific Method",
+      "prerequisites": [
+        "PrintingPress"
+      ]
+    },
+    "Semiconductors": {
+      "cost": 860,
+      "era": 7,
+      "name": "Semiconductors",
+      "prerequisites": [
+        "Electronics"
+      ]
+    },
     "StealthTechnology": {
       "cost": 1470,
       "era": 8,
@@ -26136,6 +27772,14 @@
       "prerequisites": []
     }
   },
+  "techsLeftOut": [
+    "PikeAndShot",
+    "ScientificMethod",
+    "Automobile",
+    "Penicillin",
+    "Semiconductors",
+    "NuclearFission"
+  ],
   "terrainYields": {
     "Coast": {
       "food": 1,

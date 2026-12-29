@@ -8,7 +8,6 @@ import { cancelCelebrationFeedback, feel, useCombatFx } from '../feel';
 import { contextFromViews, formatEvent } from '../format';
 import { createContext, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react';
 import { pendingAlarms, useGame, type TurnReport } from '../store';
-import type { Event as GameEvent } from '../types';
 import { CrestMedallion } from '../brand/ornaments';
 import { RingMedallion, TreatyEmblem } from '../ui/ringMedallion';
 import { playerColor } from '../theme';
@@ -20,11 +19,10 @@ import { PortraitFrame } from '../ui/premium';
 import { EmpireCrest, VpSeal } from '../ui/vpParts';
 import { momentPicture, vignetteFor } from './momentArt';
 import { RewardEmblem } from './RewardEmblem';
-import { momentPrimary, FILM_SETTLE_MS } from './momentActions';
+import { chooseResearch, momentPrimary, FILM_SETTLE_MS } from './momentActions';
 import { DURATION, heldMoment, momentsForTurn, planMoments, treatyUpkeep, type Counter, type Moment } from './moments';
 import { UnlockMomentCard, activateUnlock } from './UnlockMoment';
 import { EraUpTakeover, activateEraUp } from './EraUpTakeover';
-import { ScoreCheck } from './ScoreCheck';
 import { ChapterTakeover } from './ChapterTakeover';
 import { VpTakeover } from './VpTakeover';
 import { MeetingTakeover, showMeetingPlace } from './MeetingTakeover';
@@ -103,13 +101,8 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   const batch = useMemo(() => {
     // An era-up takeover or unlock card reopened from its report line plays alone, apart from the turn's own story.
     if (reopenedEra && view && !view.finished) {
-      // An Age's line replays the score check, after the opener's own era-up; an era line replays the era-up.
-      const { era, first, age } = reopenedEra;
-      const events: GameEvent[] = age != null
-        ? [...(first ? [{ type: 'EraEntered' as const, player: view.me, era, first: true }] : []), { type: 'AgeBegan' as const, era, first: age }]
-        : [{ type: 'EraEntered', player: view.me, era, first }];
-      // The view is today's, so a replayed score check shows the score now and says so (UI review, 2026-11-22).
-      return planMoments(momentsForTurn(events, view.me, null, view, 'replay'));
+      const { era, first } = reopenedEra;
+      return planMoments(momentsForTurn([{ type: 'EraEntered', player: view.me, era, first }], view.me, null, view));
     }
     if (reopened && view && !view.finished) {
       const [again] = momentsForTurn([{ type: 'TechResearched', player: view.me, tech: reopened }], view.me, null, view);
@@ -126,10 +119,6 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
     // A reopened card is asked for, so it never holds the report back.
     if (!alarmUp && !fightsFirst) setPlay({ report, seat, client, index: 0, started: performance.now(), released: !!useGame.getState().unlockReopen || !!useGame.getState().eraReopen });
   }, [report, seat, client, alarmUp, reopenSeq, fightsFirst]);
-  const playRef = useRef(play);
-  playRef.current = play;
-  const shownCount = useRef(0);
-  shownCount.current = batch.shown.length;
   const current = !alarmUp && !fightsFirst && play?.report === report && play?.seat === seat && play?.client === client;
   // Research picked while a held card waited (behind the research screen) settles the card's "Choose research".
   const researchChosen = useGame((s) => { const v = s.views?.[s.seat]; return !!v && isResearchChosen(s.orders[s.seat] ?? [], v.research); });
@@ -172,8 +161,6 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   const dismiss = useCallback(() => {
     // A reopened card stands alone: closing it ends that story, never replays the turn's.
     if (useGame.getState().unlockReopen || useGame.getState().eraReopen) {
-      // A reopened Age plays its era-up and score check in turn, then ends.
-      if (playRef.current && playRef.current.index + 1 < shownCount.current) { setPlay((p) => p ? { ...p, index: p.index + 1, started: performance.now(), released: true } : p); return; }
       useGame.getState().set({ unlockReopen: null, eraReopen: null }); setPlay((p) => p ? { ...p, index: END, released: true } : p); return;
     }
     setPlay((p) => p ? { ...p, index: p.index + 1, started: performance.now(), released: true } : p);
@@ -193,7 +180,13 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   const holding = alarmUp || (current ? !!active && play.index === 0 && !play.released : batch.shown.length > 0);
   useEffect(() => {
     // The report is asked for and opens once the story lets it; the fight or the card on screen stays.
-    const ask = (e: Event) => { if (asksForHeldReport(e)) { e.preventDefault(); e.stopPropagation(); useGame.getState().set({ reportOpen: true }); } };
+    const ask = (e: Event) => {
+      if (!asksForHeldReport(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const { report, seat, set } = useGame.getState();
+      if (report) set({ reportOpen: true, heldReportRequest: { report, seat } });
+    };
     // A card stepped aside for a replay still ends as it would on screen: the map taken or the report opened, not Skip.
     const active = settled;
     if (!active) {
@@ -239,8 +232,11 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
         // Return takes the primary and Esc puts it off; neither reaches End Turn or the map, and neither drops the cards queued behind.
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dismiss(); }
         else if (e.key === 'Enter' && plain && !typing && !(target?.closest('button, a[href], summary') && !target.closest(IN_LANE))) {
-          e.preventDefault(); e.stopPropagation(); dismiss(); if (card) activateUnlock(card); else if (eraUp) activateEraUp(eraUp); else if (active.chapter) momentPrimary(active).act(); else if (active.meeting) showMeetingPlace(active.meeting); else if (active.naming) showNamedUnit(active.naming); else if (active.wonder || active.naturalWonder) momentPrimary(active).act();
-        } else if ((e.key === 't' || e.key === 'T') && plain && !typing && (card?.chooseNext || eraUp?.primary === 'research')) dismiss(); // the game opens the tech panel
+          e.preventDefault(); e.stopPropagation(); dismiss(); if (card) activateUnlock(card); else if (eraUp) activateEraUp(eraUp); else if (active.chapter) momentPrimary(active).act(); else if (active.meeting) showMeetingPlace(active.meeting); else if (active.naming) showNamedUnit(active.naming); else if (active.wonder || active.naturalWonder || active.eliminated) momentPrimary(active).act();
+        } else if ((e.key === 't' || e.key === 'T') && plain && !e.isComposing && !typing && (card?.chooseNext || eraUp?.primary === 'research')) {
+          // Open research before the card releases the requested report to the drawer.
+          e.preventDefault(); e.stopPropagation(); dismiss(); chooseResearch();
+        }
       };
       window.addEventListener('keydown', held, true);
       window.addEventListener('keydown', ask, true);
@@ -324,7 +320,6 @@ export type MomentPresentation =
   | { kind: 'plate'; card: Moment }
   | { kind: 'unlock'; card: Moment }
   | { kind: 'eraUp'; card: Moment }
-  | { kind: 'scoreCheck'; card: Moment }
   | { kind: 'chapter'; card: Moment }
   | { kind: 'unitIntro'; card: Moment }
   | { kind: 'naming'; card: Moment }
@@ -340,13 +335,12 @@ export function momentPresentation(card: Moment | null, plate: boolean, deferred
   if (plate) return { kind: 'plate', card };
   if (card.unlock) return { kind: 'unlock', card };
   if (card.eraUp) return { kind: 'eraUp', card };
-  if (card.scoreCheck) return { kind: 'scoreCheck', card };
   if (card.chapter) return { kind: 'chapter', card };
   if (card.unitIntro) return { kind: 'unitIntro', card };
   if (card.naming) return { kind: 'naming', card };
   if (card.raid) return { kind: 'raid', card };
   if (card.meeting) return { kind: 'meeting', card };
-  if (card.wonder || card.naturalWonder) return { kind: 'wonder', card };
+  if (card.wonder || card.naturalWonder || card.eliminated) return { kind: 'wonder', card };
   if (card.vp) return { kind: 'vp', card };
   return { kind: 'card', card };
 }
@@ -384,7 +378,7 @@ export function MomentLane({ phone }: { phone?: PhoneMoments }) {
     if (ribbon) observer.observe(ribbon);
     return () => { observer.disconnect(); game.style.removeProperty('--moment-lane-height'); game.style.removeProperty('--moment-lane-drop'); };
   }, [card, collapsed]);
-  const renderCard = (c: Moment) => <MomentCardFilm key={c.id} card={c} dismiss={dismiss}><article key={c.id} className={`moment-card ${c.tier} ${c.partner ? 'partner' : ''} ${c.loss ? 'loss' : ''} ${c.keepDetails ? 'keep-details' : ''} ${c.wonder || c.naturalWonder ? 'moment-world-wonder' : ''}`} role={c.wonder || c.naturalWonder ? 'dialog' : undefined} aria-modal={c.wonder || c.naturalWonder ? true : undefined} data-tier={c.tier} data-game-overlay={c.wonder || c.naturalWonder ? 'wonder' : undefined} aria-label={c.title} onClick={(e) => { if (!c.wonder && !c.naturalWonder && !(e.target as Element).closest('button, a, summary')) dismiss(); }}>
+  const renderCard = (c: Moment) => <MomentCardFilm key={c.id} card={c} dismiss={dismiss}><article key={c.id} className={`moment-card ${c.tier} ${c.partner ? 'partner' : ''} ${c.loss ? 'loss' : ''} ${c.keepDetails ? 'keep-details' : ''} ${c.wonder || c.naturalWonder || c.eliminated ? 'moment-world-wonder' : ''}`} role={c.wonder || c.naturalWonder || c.eliminated ? 'dialog' : undefined} aria-modal={c.wonder || c.naturalWonder || c.eliminated ? true : undefined} data-tier={c.tier} data-game-overlay={c.wonder || c.naturalWonder || c.eliminated ? 'wonder' : undefined} aria-label={c.title} onClick={(e) => { if (!c.wonder && !c.naturalWonder && !c.eliminated && !(e.target as Element).closest('button, a, summary')) dismiss(); }}>
         <button className="moment-dismiss" aria-label="Dismiss celebration" onClick={dismiss}><Icon name="ui-cross" size={14} /></button>
         {(c.kicker ?? (c.partner ? 'From your ally' : null)) && <div className="moment-kicker">{c.kicker ?? 'From your ally'}</div>}
         <div className="moment-body">
@@ -428,7 +422,6 @@ export function MomentLane({ phone }: { phone?: PhoneMoments }) {
       {presentation.kind === 'eraUp' && <EraUpTakeover key={presentation.card.id} moment={presentation.card} dismiss={dismiss} />}
       {presentation.kind === 'vp' && <VpTakeover key={presentation.card.id} moment={presentation.card} dismiss={dismiss} />}
       {presentation.kind === 'chapter' && <ChapterTakeover key={presentation.card.id} moment={presentation.card} dismiss={dismiss} />}
-      {presentation.kind === 'scoreCheck' && <ScoreCheck key={presentation.card.id} moment={presentation.card} dismiss={dismiss} />}
       {presentation.kind === 'unitIntro' && <UnitIntro key={presentation.card.id} card={presentation.card.unitIntro!} dismiss={dismiss} />}
       {presentation.kind === 'naming' && <NamingCeremony key={presentation.card.id} card={presentation.card.naming!} dismiss={dismiss} />}
       {presentation.kind === 'raid' && <RaidFilm key={presentation.card.id} moment={presentation.card} campaign={filmScope} dismiss={dismiss} onFilmDone={markFilmDone} />}
@@ -450,6 +443,6 @@ function MomentCardFilm({ card, dismiss, children }: { card: Moment; dismiss: ()
     if (!card.noReward || e.target !== e.currentTarget || e.currentTarget.closest('[data-settling="true"]')) return;
     e.stopPropagation(); dismiss();
   };
-  if (card.wonder || card.naturalWonder) return <MomentFilm moment={card}><div className="world-wonder-backdrop" data-game-overlay="wonder" onClick={outside}>{children}</div></MomentFilm>;
+  if (card.wonder || card.naturalWonder || card.eliminated) return <MomentFilm moment={card} dismiss={dismiss}><div className="world-wonder-backdrop" data-game-overlay="wonder" onClick={outside}>{children}</div></MomentFilm>;
   return children;
 }

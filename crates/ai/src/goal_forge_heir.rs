@@ -2,18 +2,15 @@
 //! (which replaced the Heir in rules 81; the module keeps its old name). Both are valued against
 //! their VP and opportunity cost; rivals price denial from public facts.
 
+use crate::goal_actions::GREAT_DEED_WEIGHT;
 use crate::scripted::Planner;
 use legatum_core::resources::Resource;
 use legatum_core::view::CityView;
 use legatum_core::{
-    AiDifficulty, BuildingKind, Faction, Order, ProductionItem, TeamId, TechId, VpSource, data,
-    goals,
+    AiDifficulty, BuildingKind, Faction, Order, ProductionItem, TechId, data, goals,
 };
 
 const LAST_FACTORY_VALUE_PER_VP: i32 = 1500;
-/// Denial value of a VP Byzantium's goal would lose: a capture of Constantinople destroys the
-/// Walls and their 2 VP (the captor gains none of them).
-const WALLS_DENIAL_VALUE_PER_VP: i32 = 100;
 /// What the Walls of Constantinople are worth to build, per VP of the goal: the Heir's old
 /// training value, since both are Byzantium's whole goal.
 const WALLS_BUILD_VALUE_PER_VP: i32 = 1500;
@@ -72,7 +69,7 @@ impl Planner<'_> {
             / data::GERMANY_GOAL_CITIES
     }
 
-    /// Share of the held 2 VP earned by each Foundry and its prerequisites (Workshop/Granary).
+    /// Share of the great deed's weight earned by each Foundry and its prerequisites (Workshop/Granary).
     pub(crate) fn factory_goal_stage_value(
         &self,
         c: &CityView,
@@ -142,35 +139,10 @@ impl Planner<'_> {
                 .any(|c| c.id == city.id && !self.city_has_factory(c))
     }
 
-    /// A held goal is certain to fall if Germany has exactly `GERMANY_GOAL_CITIES` cities. With
-    /// more cities, taking one moves Germany closer to the threshold.
-    pub(crate) fn forge_denial_value(&self, city: &CityView) -> i32 {
-        if city
-            .detail
-            .as_ref()
-            .is_some_and(|d| !data::has_building(&d.buildings, BuildingKind::Forge))
-        {
-            return 0;
-        }
-        let Some(owner) = self.view().players.iter().find(|p| {
-            p.id == city.owner
-                && p.faction == Faction::Germany
-                && holds_goal(p.vp_sources.as_slice(), city.owner)
-        }) else {
-            return 0;
-        };
-        let cities = owner.cities as i32;
-        let target = data::GERMANY_GOAL_CITIES;
-        50 * goals::spec_in(self.view().rule_experiments, Faction::Germany).vp as i32
-            * target
-            * target
-            / cities.max(target).pow(2)
-    }
-
     // ---------- Byzantium: the Walls of Constantinople ----------
 
     /// The Walls of Constantinople are worth building in `c` (core already refuses them outside
-    /// our own original capital): the goal's 2 VP for as long as the city holds, and a bar that
+    /// our own original capital): the great deed for as long as the city holds, and a bar that
     /// buys the capital time while the fall of Constantinople hangs on it. Not when they would
     /// finish too late to score.
     pub(crate) fn constantinople_walls_value(&self, c: &CityView, turns: i32) -> i32 {
@@ -181,7 +153,7 @@ impl Planner<'_> {
         {
             return 0;
         }
-        let base = goals::spec(Faction::Byzantium).vp as i32 * WALLS_BUILD_VALUE_PER_VP;
+        let base = GREAT_DEED_WEIGHT as i32 * WALLS_BUILD_VALUE_PER_VP;
         // Hard Byzantium: defer the 600-Production Walls of Constantinople until Constantinople
         // can finish it in <= 12 turns (or turn >= 150) so a 24-turn build at T95-T118 does not
         // freeze midgame expansion, Science, Gold, and army infrastructure; once ready or started,
@@ -203,49 +175,6 @@ impl Planner<'_> {
         }
         base
     }
-
-    /// What taking `city` denies through the Walls of Constantinople: their goal VP, which the
-    /// capture destroys. Public (`CityView::constantinople_walls`); 0 for our own team's city.
-    pub(crate) fn constantinople_walls_denial(&self, city: &CityView) -> i32 {
-        if self.view().rule_experiments.missions
-            || !city.constantinople_walls
-            || self.view().team_of(city.owner) == self.view().team
-        {
-            return 0;
-        }
-        goals::spec(Faction::Byzantium).vp as i32 * WALLS_DENIAL_VALUE_PER_VP
-    }
-
-    /// Denial value of making war on `team`: it scores a faction goal a capture would end or take
-    /// (the Walls of Constantinople, the Yam Relay Station, a goal city). Public: `vp_sources` carries `FactionGoal { of }`
-    /// for the holder.
-    pub(crate) fn held_goal_denial(&self, against: TeamId) -> i32 {
-        let v = self.view();
-        v.players
-            .iter()
-            .filter(|p| v.team_of(p.id) == against)
-            .flat_map(|p| p.vp_sources.iter())
-            .map(|(src, _)| match src {
-                VpSource::FactionGoal { of }
-                    if v.players
-                        .iter()
-                        .any(|q| q.id == *of && q.faction == Faction::Byzantium) =>
-                {
-                    goals::spec(Faction::Byzantium).vp as i32 * WALLS_DENIAL_VALUE_PER_VP
-                }
-                VpSource::FactionGoal { of } => {
-                    self.hall_goal_denial(*of) + self.goal_city_goal_denial(*of)
-                }
-                _ => 0,
-            })
-            .sum()
-    }
-}
-
-fn holds_goal(sources: &[(VpSource, u32)], of: legatum_core::PlayerId) -> bool {
-    sources
-        .iter()
-        .any(|(src, _)| matches!(src, VpSource::FactionGoal { of: o } if *o == of))
 }
 
 #[cfg(test)]

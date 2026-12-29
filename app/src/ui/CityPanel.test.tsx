@@ -6,10 +6,11 @@ import { CityPanel } from './CityPanel';
 import { CityList } from './CityList';
 import { signed, TileFocusNote } from './bits';
 import { TileCard } from './TileCard';
-import { FixtureClient } from '../test/fixtureEngine';
+import { fromOffset } from '../hex';
+import { FixtureClient, beginGreatDeed, beginWonder, keepAliveCity } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import { neighbors, tileIndex } from '../hex';
-import { FIRST_GROWTH, TECHS, greatWorkRules, upgradeWallsCost } from '../data';
+import { FIRST_GROWTH, TECHS, upgradeWallsCost } from '../data';
 import { projectRate } from '../cityProgress';
 import { WALLS_UNDER_ATTACK_NOTE } from '../format';
 import { TILE_RELEASE_RULE } from './cityTerritoryText';
@@ -91,7 +92,7 @@ it('shows Raze toggle countdown, confirms turning it on, allows stopping, and ex
   expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).not.toContain('1 VP');
   expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain('+30 Gold in all.');
   // Nothing else to lose: the city is named once, with no list. Return keeps the city.
-  expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain(`Raze ${city.name}? It loses 1 population a turn and is destroyed in 3 turns.`);
+  expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain(`Raze ${city.name}? Growth stops. It loses 1 population a turn and is destroyed in 3 turns.`);
   expect(document.activeElement).toBe(container.querySelector('[data-testid="raze-keep"]'));
   // Keep it, and Escape, give the keyboard back to Raze city rather than dropping it on the page.
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="raze-keep"]')!.click());
@@ -1203,6 +1204,7 @@ it('tells an Egyptian city with no surplus Food to buy the Royal Granary, not to
 
 it('says a city working on the Royal Tomb still grows on Food it stored, and still starves', async () => {
   const { client, city: c } = await renderCity('Egypt', undefined, 2);
+  beginGreatDeed(client.debugState(), 0);
   const show = (food: number) => {
     const state = client.debugState();
     state.players[0].tombWork = true;
@@ -1465,8 +1467,14 @@ async function greatWorkCity(faction: 'Switzerland' | 'India' | 'Egypt') {
   const city = state.cities.find((c) => c.owner === 0)!;
   city.population = 8;
   city.buildings = ['Factory'];
+  // Egypt's mission asks for the Suez Canal, which needs a Bank in two cities.
+  if (faction === 'Egypt') {
+    city.buildings.push('Bank');
+    keepAliveCity(state, 0, fromOffset(0, 0)).buildings = ['Bank'];
+  }
   state.players[0].techs = [...TECHS];
   state.players[0].gold = 100_000;
+  beginWonder(state, 0, city.id);
   const view = client.view(0);
   const c = view.cities.find((x) => x.id === city.id)!;
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
@@ -1475,10 +1483,10 @@ async function greatWorkCity(faction: 'Switzerland' | 'India' | 'Egypt') {
 }
 
 it.each([
-  ['Switzerland', 'Production'],
-  ['India', 'Production'],
-  ['Egypt', 'Food'],
-] as const)('%s sees world wonders as %s only', async (faction, buildYield) => {
+  ['Switzerland'],
+  ['India'],
+  ['Egypt'],
+] as const)('%s sees its world wonders to build, never to buy', async (faction) => {
   await greatWorkCity(faction);
   const section = container.querySelector('.cp-great-works')!;
   expect(section.querySelector(':scope > summary')).toBeNull();
@@ -1486,95 +1494,17 @@ it.each([
   const buildableCount = section.querySelectorAll('.production-choice.wonder-site').length;
   expect(buildableCount).toBeGreaterThan(0);
   expect(section.querySelectorAll('.production-choice')).toHaveLength(buildableCount);
-  expect(section.querySelectorAll('.wonder-locked')).toHaveLength(0);
-  const toggle = section.querySelector<HTMLButtonElement>('.prod-unavailable-toggle')!;
-  expect(toggle).not.toBeNull();
-  expect(toggle.getAttribute('aria-expanded')).toBe('false');
-  expect(toggle.textContent).toBe(`Unavailable wonders (${9 - buildableCount})`);
   expect(section.querySelectorAll('.hint')).toHaveLength(1);
-  expect(greatWorkRules(faction)).toContain(`half the ${buildYield} you put in becomes Gold`);
-  expect(section.textContent).toContain(`Wonders are built with ${buildYield} only`);
-  // The hint says "once in the world" for every card, and its mark shows it has a tooltip.
-  expect(section.querySelector('.hint .hint-tip-mark')).not.toBeNull();
   for (const card of section.querySelectorAll('.production-choice')) expect(card.textContent).not.toContain('one in the world');
   expect(section.querySelectorAll('.btn-buy')).toHaveLength(0);
   expect(section.querySelectorAll('.prod-buy-why')).toHaveLength(0);
   expect(section.querySelectorAll('.queue-add').length).toBe(buildableCount);
-  act(() => toggle.click());
-  expect(toggle.getAttribute('aria-expanded')).toBe('true');
-  expect(section.querySelectorAll('.production-choice')).toHaveLength(9);
-  expect(section.querySelectorAll('.wonder-locked')).toHaveLength(9 - buildableCount);
-  expect(section.querySelectorAll('.queue-add').length).toBe(buildableCount);
 });
 
-it('greatWorkRules reflects no-Gold refund loss for Inca', () => {
-  expect(greatWorkRules('Inca')).toContain('you lose the Production you put in');
-  expect(greatWorkRules('Inca')).not.toContain('Gold');
-});
-
-it('collapses unavailable wonders by default and reveals their blockers when expanded while keeping Settler inline', async () => {
-  await renderCity('India');
-  const section = container.querySelector('.cp-great-works')!;
-  expect(section.querySelectorAll('.production-choice')).toHaveLength(0);
-  expect(section.querySelectorAll('.wonder-locked')).toHaveLength(0);
-  const toggle = section.querySelector<HTMLButtonElement>('.prod-unavailable-toggle')!;
-  expect(toggle.getAttribute('aria-expanded')).toBe('false');
-  expect(toggle.textContent).toBe('Unavailable wonders (9)');
-  // Actionable unit blocker (Settler needing 2 population) stays visible inline.
-  const settler = container.querySelector('.production-choice[data-item="u:Settler"]')!;
-  expect(settler.getAttribute('data-unavailable')).toBe('true');
-  expect(settler.querySelector('.prod-unavailable')?.textContent).toMatch(/Needs 2 population/);
-  act(() => toggle.click());
-  expect(toggle.getAttribute('aria-expanded')).toBe('true');
-  expect(section.querySelectorAll('.production-choice')).toHaveLength(9);
-  expect(section.querySelectorAll('.wonder-locked')).toHaveLength(9);
-  expect(section.querySelector('[data-wonder="MaribDam"] .prod-unavailable')?.textContent).toContain('Needs Masonry');
-});
-
-it('hides a wonder another empire completed, while keeping buildable wonders inline', async () => {
-  const { client, city } = await greatWorkCity('India');
-  const baseView = client.view(0);
-  const rival = baseView.players.find((p) => p.id !== 0)!;
-  const updatedCity = baseView.cities.find((c) => c.id === city.id)!;
-  const cityAfterRival: CityView = {
-    ...updatedCity,
-    detail: {
-      ...updatedCity.detail!,
-      options: updatedCity.detail!.options.filter((o) => !(o.item.kind === 'Wonder' && o.item.building === 'MaribDam')),
-    },
-  };
-  const view: PlayerView = {
-    ...baseView,
-    cities: baseView.cities.map((c) => (c.id === city.id ? cityAfterRival : c)),
-    great_works: [...(baseView.great_works ?? []).filter((w) => w.player !== rival.id), { player: rival.id, completed: 'MaribDam', building: null, city: null, progress: 0, cost: 0, production_per_turn: 0, turns: null, blocker: null }],
-  };
-  act(() => useGame.setState({ views: [view] }));
-  act(() => root.render(<CityPanel city={cityAfterRival} view={view} />));
-
-  const section = container.querySelector('.cp-great-works')!;
-  expect(section.querySelectorAll('.production-choice.wonder-site').length).toBeGreaterThan(0);
-  expect(section.querySelector('[data-wonder="MaribDam"]')).toBeNull();
-  const toggle = section.querySelector<HTMLButtonElement>('.prod-unavailable-toggle');
-  if (toggle) act(() => toggle.click());
-  // It can never be built, so it is not listed at all, not even behind the disclosure.
-  expect(section.querySelector('[data-wonder="MaribDam"]')).toBeNull();
-  expect(section.textContent).not.toContain('Marib Dam');
-});
-
-it('summarizes when another city is building a wonder, and hides every wonder once the empire built its one', async () => {
+it('hides every wonder once the empire built its one', async () => {
   const { client, city } = await greatWorkCity('India');
   const baseView = client.view(0);
   const updatedCity = baseView.cities.find((c) => c.id === city.id)!;
-  const otherCity: CityView = {
-    ...updatedCity,
-    id: updatedCity.id + 100,
-    name: 'Athens',
-    detail: {
-      ...updatedCity.detail!,
-      producing: { kind: 'Wonder', building: 'GreatLibrary', tile: updatedCity.pos },
-      production_queue: [],
-    },
-  };
   const cityWithoutWonders: CityView = {
     ...updatedCity,
     detail: {
@@ -1582,17 +1512,6 @@ it('summarizes when another city is building a wonder, and hides every wonder on
       options: updatedCity.detail!.options.filter((o) => o.item.kind !== 'Wonder'),
     },
   };
-  const buildingView: PlayerView = { ...baseView, cities: [cityWithoutWonders, otherCity] };
-  act(() => useGame.setState({ views: [buildingView] }));
-  act(() => root.render(<CityPanel city={cityWithoutWonders} view={buildingView} />));
-
-  const section = container.querySelector('.cp-great-works')!;
-  expect(section.querySelectorAll('.production-choice')).toHaveLength(0);
-  const toggle = section.querySelector<HTMLButtonElement>('.prod-unavailable-toggle')!;
-  expect(toggle.textContent).toBe('Unavailable wonders (9) · Athens is building Library of Alexandria');
-  act(() => toggle.click());
-  expect(section.querySelector('[data-wonder="MaribDam"] .prod-unavailable')?.textContent).toContain('Athens');
-
   // Once the empire completes its world wonder, no other wonder is listed: one line says why.
   const completedView: PlayerView = {
     ...baseView,
@@ -1629,7 +1548,7 @@ it.each(fortNames)('names the %s fort in the queue and disabled Buy controls', a
   expect(useGame.getState().orders[0]).toEqual([]);
 });
 
-it('the Raze confirm of a city holding a world wonder lists what burns, with the VP', async () => {
+it('the Raze confirm of a city holding a world wonder lists what burns', async () => {
   const { city, view } = await renderCity();
   city.original_capital = false;
   city.detail!.captured = true;
@@ -1642,7 +1561,7 @@ it('the Raze confirm of a city holding a world wonder lists what burns, with the
   expect(container.querySelector('[data-testid="city-raze"]')!.textContent).not.toContain('Marib Dam');
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!.click());
   const confirm = container.querySelector('[data-testid="raze-confirm"]')!;
-  expect([...confirm.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['the Marib Dam (−1 VP)', '2 buildings: Granary, Workshop']);
+  expect([...confirm.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['the Marib Dam', '2 buildings: Granary, Workshop']);
   const confirmButton = confirm.querySelector('[data-testid="raze-confirm-go"]')!;
   expect(confirmButton.textContent).toBe(`Raze ${city.name}`);
   expect(confirmButton.className).toContain('danger');
@@ -1709,10 +1628,17 @@ it('while the Royal Tomb stops the city, build cards do not say "No output" (#26
   const turns = () => [...container.querySelectorAll('.production-choice .prod-turns')].map((x) => x.textContent);
   show();
   expect(turns()).toContain('No output');
+  beginGreatDeed(client.debugState(), 0);
   client.debugState().players[0].tombWork = true;
   show();
   expect(container.querySelector('.cp-choose-title')!.textContent).toBe('Queue for after the Royal Tomb');
   expect(turns()).not.toContain('No output');
+
+  const mine = client.debugState().cities.find((x) => x.id === c.id)!;
+  mine.producing = { kind: 'Building', building: 'Granary' };
+  mine.productionQueue = [{ kind: 'Unit', unit: 'Scout' }];
+  show();
+  expect(container.querySelector('.queue-turns')!.textContent).toBe('waits for the Royal\u00a0Tomb');
 });
 
 it('labels each military unit in the production list with its class, and Scouts and Settlers with none', async () => {
@@ -1721,25 +1647,6 @@ it('labels each military unit in the production list with its class, and Scouts 
   expect(label('Spearman')).toBe('Melee line');
   expect(label('Archer')).toBe('Ranged');
   expect(label('Scout')).toBeNull();
-});
-
-it('while the Inca Food Tribute runs, a city at zero surplus names the Tribute and never says it grows', async () => {
-  const { city, view } = await renderCity('Inca');
-  const d = city.detail!;
-  // Food exactly at upkeep, with more banked than the next growth needs.
-  d.yields = { ...d.yields, total: { ...d.yields.total, food: 2 * city.population } };
-  d.food_stored = d.growth_threshold + 5;
-  d.turns_to_grow = null;
-  view.players.find((p) => p.id === view.me)!.food_tribute = { era: 2, price: 320, paid: 40 };
-  act(() => root.render(<CityPanel city={city} view={view} />));
-  expect(container.querySelector('[data-testid="city-growth"] .pbar-foot-right')!.textContent).toContain('Tribute');
-  const growth = [...container.querySelectorAll<HTMLElement>('.tip-trigger')].find((el) => el.querySelector('[data-testid="city-growth"]'))!;
-  act(() => growth.click());
-  const tip = document.querySelector('[aria-label="Breakdown"]')!.textContent!;
-  expect(tip).toContain("Until the Tribute is paid");
-  expect(tip).not.toContain('Grows at');
-  // No surplus this turn: nothing is shown going to the Tribute.
-  expect(tip).not.toContain('Goes to the Tribute');
 });
 
 it('replaces the Now producing turn count with a blocked state when Walls, Walls upgrades or Alpine Redoubt are under attack, and restores it once clear', async () => {
@@ -1890,3 +1797,48 @@ it('scopes razeConfirm and placementReturnScroll by city.id so switching cities 
   expect(panelB.scrollTop).not.toBe(240);
 });
 
+
+it('checks supply for an upgrade chain only when its first missing building starts now', async () => {
+  const { city, view } = await renderCity('Switzerland');
+  const granary = city.detail!.options.find(o => o.item.kind === 'Building' && o.item.building === 'Granary')!;
+  granary.resource_blocker = 'Needs 1 Iron';
+  const mill = { kind: 'Building', building: 'Mill' } as const;
+  city.detail!.unavailable.push({ item: mill, cost: 180, reason: 'Requires Granary', prerequisite_building: 'Granary', production_banked: 0 });
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  const action = () => container.querySelector<HTMLButtonElement>('.upgrade-queue')!;
+  expect(action().getAttribute('aria-disabled')).toBe('true');
+  act(() => action().click());
+  expect(useGame.getState().orders[0]).toEqual([]);
+  act(() => container.querySelector<HTMLButtonElement>('[data-item="u:Spearman"] button.prod')!.click());
+  expect(action().getAttribute('aria-disabled')).toBeNull();
+  act(() => action().click());
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id,
+    queue: [{ kind: 'Unit', unit: 'Spearman' }, granary.item, mill] }]);
+});
+
+it('names the blocked ancestor and rechecks it when a continuing build is moved', async () => {
+  const { city, view } = await renderCity('India', 0, 3);
+  const forge = { kind: 'Building', building: 'Forge' } as const;
+  const factory = { kind: 'Building', building: 'Factory' } as const;
+  const reason = 'Requires population 4 (currently 3)';
+  const detail = city.detail!;
+  detail.unavailable.push(
+    { item: forge, cost: 320, reason, production_banked: 0 },
+    { item: factory, cost: 440, reason: 'Requires Forge', prerequisite_building: 'Forge', production_banked: 0,
+      queue_blocker: { item: forge, reason } });
+  const button = () => container.querySelector<HTMLButtonElement>('[aria-label="Queue Factory after Forge"]')!;
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.querySelector('.upgrade-reason')!.textContent).toContain('Forge · Requires population 4');
+  act(() => button().click());
+  expect(useGame.getState().orders[0]).toEqual([]);
+  detail.producing = forge;
+  detail.unavailable.at(-1)!.queue_blocker = { item: factory, reason: 'Requires population 6 (currently 3)' };
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.querySelector('.upgrade-reason')!.textContent).toContain('Factory · Requires population 6');
+  // Clearing and re-adding the Forge in one turn still continues the standing build.
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="production-stop"]')!.click());
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [] }]);
+  expect(container.querySelector('.upgrade-reason')!.textContent).toContain('Factory · Requires population 6');
+  act(() => container.querySelector<HTMLButtonElement>('[data-item="u:Spearman"] button.prod')!.click());
+  expect(container.querySelector('.upgrade-reason')!.textContent).toContain('Forge · Requires population 4');
+});

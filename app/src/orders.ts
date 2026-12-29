@@ -17,7 +17,7 @@ import type {
   VeteranPerk,
 } from './types';
 import { sentOfferGold } from './deals';
-import { RULES, UNIT_NAME, itemName, sameItem, techName } from './data';
+import { isWaterTerrain, RULES, UNIT_NAME, itemName, sameItem, techName } from './data';
 import { isIndustryMode } from './industry';
 import { hexEq, tileIndex, toOffset } from './hex';
 import { atWar, diplomaticCost, joinLapse, offerLabel, queuedWarTeams, teamName, treatyLabel, withQueuedWars } from './diplomacy';
@@ -32,11 +32,9 @@ import { eligibleUpgradeTarget, pendingSpend } from './ui/productionPurchases';
 import { hasRangedShot } from './rangedTargets';
 import { isKnownOrderKind } from './orderDecoding';
 import { peaceScope, peaceScopeForAction } from './peaceScope';
-import { ageCards, paymentWords } from './ageCards';
 import { perkName } from './promotion';
 import { sweepNext } from './sweep';
 import { missionText } from './missions/catalog';
-import { missionsOn } from './missions/model';
 
 export const UNIT_ACTIONS = new Set<Order['type']>([
   'SetAutomation',
@@ -156,13 +154,18 @@ export function setProductionQueue(
 ): Order[] {
   const kept = keptUnderMission(orders, city), rest = orders.filter((o) => !isProductionOrder(o, city) || kept.has(o));
   // Reverting an initially empty queue drops the redundant empty-queue order so core's provincial
-  // scheduler still runs; non-empty queues (such as Resume after a lost wonder race) always emit
+  // scheduler still runs; non-empty queues always emit
   // an explicit SetProductionQueue so the waiting head starts.
   if (standing?.length === 0 && queue.length === 0 && !kept.size) {
     return rest;
   }
   const buy = rest.findIndex((o) => isPurchase(o, city));
-  const index = buy < 0 ? rest.length : buy;
+  // A move releases the old city's wonder before the destination starts it. Editing
+  // that release must not move it behind the destination's queue.
+  const replaced = orders.findLastIndex((o) => isProductionOrder(o, city) && !kept.has(o));
+  // Everything after the last replacement survives in rest.
+  const position = replaced < 0 ? rest.length : rest.length - (orders.length - replaced - 1);
+  const index = buy < 0 ? position : Math.min(position, buy);
   return [...rest.slice(0, index), { type: 'SetProductionQueue', city, queue }, ...rest.slice(index)];
 }
 
@@ -275,7 +278,7 @@ export function unitsNeedingOrders(view: PlayerView, orders: Order[]): UnitView[
         if (orders.length > 0) {
           spend ??= pendingSpend(view, orders, []);
           const bal = spend.available({ type: 'UpgradeUnit', unit: u.id }, orders.length);
-          const liveTarget = eligibleUpgradeTarget(u, view, bal.gold, bal.supply, bal.machines, bal.steel, bal.munitions);
+          const liveTarget = eligibleUpgradeTarget(u, view, bal.gold, bal.supply, bal.machines, bal.steel, bal.munitions, bal.microchips);
           if (!upgradeSaves(view, u, liveTarget)) return false;
         } else if (!upgradeSaves(view, u)) {
           return false;
@@ -350,7 +353,7 @@ export function coord(h: { q: number; r: number }): string {
 /** Scouts, civilians and units embarked on Coast can sleep but do not fortify. */
 export function canUnitFortify(view: PlayerView, unit: UnitView): boolean {
   return unit.military && unit.kind !== 'Scout'
-    && view.tiles[tileIndex(unit.pos, view.width, view.height)]?.terrain !== 'Coast';
+    && !isWaterTerrain(view.tiles[tileIndex(unit.pos, view.width, view.height)]?.terrain);
 }
 
 /** One sentence for a Fortify, Sleep or Heal order, pending or standing: the unit card, the order list and the tile card all use it. */
@@ -380,9 +383,6 @@ export function joinWontHappen(o: Order, view: PlayerView): boolean {
   const call = o?.type === 'RespondToProposal' && o.accept && view.diplomacy.calls?.find((c) => c.id === o.proposal);
   return !!call && !!joinLapse(view, call);
 }
-
-/** What a one-time act scores, after its order's line: in a missions game it is only a deed of a mission. */
-const actVp = (view: PlayerView): string => (missionsOn(view) ? '' : ' · +2 VP, permanent');
 
 /** A short human description of an order, for the pending orders list. `orders`: this turn's, so an attack on a War they declare reads as one (#2813). A Join is weighed against `view.diplomacy.queued`, so pass a view with the team's plans in it (`withLocalDiplomacy`). */
 export function describeOrder(o: Order, view: PlayerView, orders: readonly Order[] = []): string {
@@ -534,20 +534,11 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
     }
     case 'Action':
       switch (o.action.action) {
-        case 'Swarm': return `Kindle the New Fire: offer ${view.actions?.swarm?.population ?? 50} population${actVp(view)}`;
-        case 'Sakoku': return o.action.close
-          ? 'Close the country (Sakoku): no war, no Alliances, no tech diffusion' + (missionsOn(view) ? '' : ' · +2 VP after 30 turns closed')
-          : (missionsOn(view) ? 'Reopen the country: the Sakoku count is lost' : 'Reopen the country: the Sakoku count and its VP are lost');
         case 'Tomb': return o.action.build
           ? `Build the Royal Tomb: no city builds or grows while the work is on · ${view.actions?.tomb?.turns ?? 0} of ${view.actions?.tomb?.target ?? RULES.tombTurns} turns done`
           : `Pause the Royal Tomb: cities build and grow again · ${view.actions?.tomb?.turns ?? 0} of ${view.actions?.tomb?.target ?? RULES.tombTurns} turns kept`;
-        case 'Broadcast': return `Share the Learning: every rival gains ${view.actions?.broadcast?.techs_each ?? 3} free technologies of its choice${actVp(view)}`;
+        case 'Broadcast': return `Share the Learning: every rival gains ${view.actions?.broadcast?.techs_each ?? 3} free technologies of its choice`;
         case 'RetireVeteran': return `${unit(o.action.unit)}: retire with honour · ${(view.actions?.retire?.retired ?? 0) + 1} of ${view.actions?.retire?.target ?? 3} toward Honour the Veterans`;
-        case 'PayAgeCard': {
-          const era = o.action.era;
-          const card = ageCards(view).find((c) => c.era === era);
-          return card ? `${paymentWords(card)} · when the turn ends` : 'Pay an Age card · when the turn ends';
-        }
         case 'CallTheWild': return `Raise the Warbands: a warband camp in the territory of ${view.actions?.wild?.sites.length ?? 'every'} ${view.actions?.wild?.sites.length === 1 ? 'city' : 'cities'}`;
         case 'ChooseFreeTechs': return `Take free ${o.action.techs.length === 1 ? 'technology' : 'technologies'}: ${o.action.techs.map((t) => techName(t, isIndustryMode(view))).join(', ')}`;
       }

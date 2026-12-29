@@ -1,5 +1,5 @@
 // What the phone's Race page lists (docs/design/phone-native/02-spec.md, section 11): one row per team in rank order with
-// unmet 0-VP rivals folded into one "?" row, the Score ledger's four ways to score for one empire, and Quick deals as one
+// unmet 0-VP rivals folded into one "?" row, the Score ledger's ways to score for one empire, and Quick deals as one
 // section per agreement. Pure: the page draws these.
 import { ledgerLines, type LedgerLine } from '../../../raceView';
 import type { TradeRow } from '../../../quickTrade';
@@ -49,8 +49,8 @@ export function ledgerEmpires(model: VpModel): { row: VpRow; e: VpEmpire }[] {
   return [...all.filter((x) => x.e.isMe), ...all.filter((x) => !x.e.isMe && !x.e.unmet)];
 }
 
-const ORDER: Record<LedgerLine['kind'], number> = { age: 0, mission: 0, work: 1, capital: 2, goal: 3 };
-/** An empire's ways to score in the spec's order: Ages, world wonders, rival capitals, then its faction goal. */
+const ORDER: Record<LedgerLine['kind'], number> = { mission: 0, capital: 1 };
+/** An empire's ways to score in the spec's order: missions, then rival capitals. */
 export function ledgerRows(model: VpModel, e: VpEmpire): LedgerLine[] {
   return ledgerLines(model, e).map((l, i) => ({ l, i })).sort((a, b) => ORDER[a.l.kind] - ORDER[b.l.kind] || a.i - b.i).map((x) => x.l);
 }

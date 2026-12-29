@@ -159,7 +159,7 @@ impl OperationAllocation {
 
     /// Whether `order` is a discretionary Gold purchase that `enforce_gold_floor` may cancel.
     /// Non-discretionary orders — diplomacy (`ProposeTreaty`, `RespondToProposal`, `GiveGold`),
-    /// World Age cards (`Action::PayAgeCard`), and `BuyCity` — are never cancelled.
+    /// and `BuyCity` — are never cancelled.
     pub(crate) fn is_discretionary_gold_order(order: &Order) -> bool {
         matches!(
             order,
@@ -174,7 +174,7 @@ impl OperationAllocation {
     /// Drop the most-recent discretionary Gold purchases (`BuyItem`, `BuyTile`, `UpgradeUnit`,
     /// `UpgradeSiege`, `UpgradeAircraft`) if total spend would breach an explicit
     /// `gold_floor > 0`. Returns each dropped `(Order, gold_cost)` so callers can emit trace
-    /// refusal entries. Never cancels diplomacy, gifts, age cards, or `BuyCity`.
+    /// refusal entries. Never cancels diplomacy, gifts, or `BuyCity`.
     pub(crate) fn enforce_gold_floor(
         &self,
         view: &PlayerView,
@@ -269,14 +269,10 @@ pub(crate) mod tests {
             | Order::UpgradeAircraft { plane, .. } => *plane == uid,
             Order::Action { action } => match action {
                 Action::RetireVeteran { unit } => *unit == uid,
-                Action::PayAgeCard { units, .. } => units.contains(&uid),
-                Action::Swarm
-                | Action::Sakoku { .. }
-                | Action::Tomb { .. }
+                Action::Tomb { .. }
                 | Action::Broadcast
                 | Action::ChooseFreeTechs { .. }
-                | Action::CallTheWild
-                | Action::ScorchedEarth => false,
+                | Action::CallTheWild => false,
             },
             Order::DeclareWar { .. }
             | Order::BreakTreaty { .. }
@@ -1524,12 +1520,6 @@ pub(crate) mod tests {
             Order::Action {
                 action: Action::RetireVeteran { unit: UnitId(10) },
             },
-            Order::Action {
-                action: Action::PayAgeCard {
-                    era: 2,
-                    units: vec![UnitId(10)],
-                },
-            },
             Order::AirStrike {
                 plane: UnitId(30),
                 target: off(8, 5),
@@ -1693,6 +1683,7 @@ pub(crate) mod tests {
             .unit(91, ME, UnitKind::Spearman, off(3, 10))
             .unit(10, ME, UnitKind::Spearman, off(3, 3))
             .build();
+        crate::fixture::begin_great_deed(&mut v);
         v.turn = 200;
         v.turn_limit = None;
         v.players[0].faction_goal_done = false;
@@ -1755,84 +1746,6 @@ pub(crate) mod tests {
         assert!(
             sb_violations.is_empty(),
             "Sparta SearchBrain retired/ordered protected veteran 10: {sb_violations:?}\norders={sb_orders:?}"
-        );
-    }
-
-    #[test]
-    fn triumph_age_card_skips_protected_veterans() {
-        use crate::fixture::{age_card, set_armies};
-        use legatum_core::objectives::Objective;
-        use legatum_core::orders::Action;
-
-        let mut v = ViewBuilder::new(30, 16)
-            .city(1, ME, off(4, 8), 6)
-            .walled(1)
-            .city(2, ENEMY, off(12, 8), 5)
-            .unit(10, ME, UnitKind::Pikeman, off(4, 8))
-            .unit(11, ME, UnitKind::Pikeman, off(5, 9))
-            .unit(12, ME, UnitKind::Spearman, off(3, 9))
-            .unit(13, ME, UnitKind::Pikeman, off(3, 7))
-            .build();
-        v.diplomacy.legacy = false;
-        age_card(&mut v, 2, Objective::Triumph, 3, 1);
-        v.objective_progress[0].veterans = vec![UnitId(10), UnitId(11), UnitId(12)];
-        set_armies(&mut v, &[(ME, 400), (ENEMY, 200)]);
-
-        // Control: weakest field veteran UnitId(12) IS retired by Triumph.
-        let mut ctl = full_hard(Faction::India, 7);
-        let ctl_orders = ctl.orders(&v);
-        assert!(
-            ctl_orders.contains(&Order::Action {
-                action: Action::PayAgeCard {
-                    era: 2,
-                    units: vec![UnitId(12)],
-                },
-            }),
-            "control Triumph must retire unprotected veteran 12: {ctl_orders:?}"
-        );
-
-        // Protect UnitId(12) only: Triumph skips 12 and uses unprotected UnitId(11) instead.
-        let mut alloc_one = OperationAllocation::default();
-        alloc_one.protected_units.insert(UnitId(12));
-        let mut prot_one = full_hard(Faction::India, 7);
-        prot_one.set_allocation(alloc_one.clone());
-        let orders_one = prot_one.orders(&v);
-        assert!(
-            orders_one.contains(&Order::Action {
-                action: Action::PayAgeCard {
-                    era: 2,
-                    units: vec![UnitId(11)],
-                },
-            }),
-            "Triumph should pick unprotected fallback veteran 11 when 12 is protected: {orders_one:?}"
-        );
-        assert!(
-            audit_final_order_ownership(&v, &orders_one, &alloc_one).is_empty(),
-            "protected veteran 12 violated: {:?}",
-            audit_final_order_ownership(&v, &orders_one, &alloc_one)
-        );
-
-        // Protect ALL 3 Triumph candidates: Triumph is NOT paid at all.
-        let mut alloc_all = OperationAllocation::default();
-        for id in [10, 11, 12] {
-            alloc_all.protected_units.insert(UnitId(id));
-        }
-        let mut prot_all = full_hard(Faction::India, 7);
-        prot_all.set_allocation(alloc_all.clone());
-        let orders_all = prot_all.orders(&v);
-        assert!(
-            !orders_all.iter().any(|o| matches!(
-                o,
-                Order::Action {
-                    action: Action::PayAgeCard { .. }
-                }
-            )),
-            "Triumph must not fire when all candidate veterans are protected: {orders_all:?}"
-        );
-        assert!(
-            audit_final_order_ownership(&v, &orders_all, &alloc_all).is_empty(),
-            "protected Triumph veterans violated: {:?}",
-            audit_final_order_ownership(&v, &orders_all, &alloc_all)
         );
     }
 

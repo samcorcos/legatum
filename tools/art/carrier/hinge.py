@@ -8,8 +8,9 @@ is moved, twisted or fixed to another bone fails.
 import math
 import struct
 
-WIDE = (7.5, 8.5)  # both run the full width of the opening
-SILL = (4.092, -11.748, 6.2110)  # the hull floor's rear corners, at +x and -x
+WIDE = (6.1, 6.35)  # both run the full width of the opening
+SILL = (3.1104, -13.2624, 6.228)  # the hull floor's rear corners, at +x and -x
+HULL, RAMP = 1, 4  # the bones they hang on
 INSIDE = 0.02  # how far the rod's middle may stand outside the ramp's side
 
 
@@ -80,7 +81,7 @@ def check(manifest, data):
         for piece in pieces(points, faces):
             x, y, z = (max(c) - min(c) for c in zip(*(points[k] for k in piece)))
             if WIDE[0] < x < WIDE[1]:
-                if 5 < y < 8:
+                if 4 < y < 6:
                     ramps.append(piece)
                 elif y < 1 and z < 1:
                     rods.append(piece)
@@ -90,7 +91,8 @@ def check(manifest, data):
         assert all(sills), f"copy {copy}: no hull floor at the hinge"
         for k in [*ramp, *rod, *sills[0], *sills[1]]:
             held = {bone for bone, share in zip(skin[k][:4], skin[k][4:]) if share}
-            assert held == {1}, f"copy {copy}: a corner of the ramp, hinge or sill hangs on bones {held}, not the hull"
+            own = RAMP if k in ramp else HULL
+            assert held == {own}, f"copy {copy}: a corner of the ramp, hinge or sill hangs on bones {held}, not on {own}"
 
         def end(piece, side):
             far = max(side * points[k][0] for k in piece)

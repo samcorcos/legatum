@@ -9,7 +9,7 @@ import { hexEq, tileIndex } from '../hex';
 import { comingTurnMoves, moveBonusSource } from '../path';
 import { cityFireIsLethal, unitCityFireText, upgradeSaves } from '../cityFire';
 import { hasRangedShot } from '../rangedTargets';
-import { canAutoExplore, attacksInMelee, UNIT_STATS, itemName } from '../data';
+import { isWaterTerrain, canAutoExplore, attacksInMelee, UNIT_STATS, itemName } from '../data';
 import { canUnitFortify, describeOrder, errorsWhere, orderUnit, pendingPromoteOrder, pendingRenameOrder, pendingUnitOrder, sleepOrderText } from '../orders';
 import { healBlocker, healForecast } from '../commands';
 import { playerInk } from '../theme';
@@ -20,7 +20,7 @@ import { useAdvisor } from './advisorModel';
 import { strengthBonus } from '../promotion';
 import { attackableEnemies } from '../map/unitEra';
 import { foundCityUnitBlocker, isFounderCandidate, isReadyFounder, settlementSite } from '../settlement';
-import { coloniaFoundLabel, isColoniaFounder } from '../goalCities';
+import { COLONIA_FOUND_LABEL, isColoniaFounder } from '../goalCities';
 import { siegeBlocker, upgradeCheck } from './UnitImprovements';
 import { pendingSpend } from './productionPurchases';
 import { pendingRetire, retireEntry } from '../goalActions';
@@ -71,7 +71,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView, peek = false) {
   const barbarianStrengthKey = barbariansSpareMe(view) && strengthTargets.some((u) => isBarbarian(u.owner));
   const onlyBarbarianStrength = barbarianStrengthKey && strengthTargets.every((u) => isBarbarian(u.owner));
   const unitTile = view.tiles[tileIndex(unit.pos, view.width, view.height)];
-  const onWater = unitTile?.terrain === 'Coast';
+  const onWater = isWaterTerrain(unitTile?.terrain);
   const ground = unitTile?.terrain;
   const canFortify = canUnitFortify(view, unit);
   const closed = mine && !canEnter(view, unit.kind, unitTile?.owner ?? null);
@@ -132,7 +132,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView, peek = false) {
   const siegeBalance = spend.available(siegeOrder, siegeAt < 0 ? orders?.length ?? 0 : siegeAt);
   const gold = upgradeBalance.gold;
   const siegeGold = siegeBalance.gold;
-  const upgrade = upgradeCheck(unit, view, gold, upgradeBalance.supply, upgradeBalance.machines, upgradeBalance.steel, upgradeBalance.munitions);
+  const upgrade = upgradeCheck(unit, view, gold, upgradeBalance.supply, upgradeBalance.machines, upgradeBalance.steel, upgradeBalance.munitions, upgradeBalance.microchips);
   const liveUpgradeTarget = upgrade && (!upgrade.blocker || upgradeAt >= 0) && upgrade.cost !== null ? upgrade.to : null;
   // Or an upgrade: it lands before the shot, and the new kind's defense can survive it (core `unit_phases_before_cities`).
   // Independent of the shot: a ranged unit can have both, and then chooses (one order a turn).
@@ -170,7 +170,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView, peek = false) {
   const foundBlocked = canFound ? foundCityUnitBlocker(view, unit, peek) : null;
   // Rome's Colonia Victrix: a level 3 melee veteran on a site that counts founds it, and the button says so.
   const coloniaHere = canFound && !foundBlocked && coloniaSiteHere(view, unit);
-  const foundLabel = coloniaHere ? coloniaFoundLabel(view) : 'Found City';
+  const foundLabel = coloniaHere ? COLONIA_FOUND_LABEL : 'Found City';
   // Heal is offered to a damaged unit (or one already healing, to stop it); where nothing heals it says why, right under the row.
   const healBlocked = mine ? healBlocker(unit) : null;
   const healOffered = mine && !exploring && (unit.hp < 100 || standing === 'Heal');

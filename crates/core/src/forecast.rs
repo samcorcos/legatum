@@ -139,7 +139,7 @@ pub struct BattleForecast {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bombard: Option<BombardForecast>,
     /// Overkill carried over (rules 147, `rules::bombard`): this air strike kills the visible
-    /// garrison of a city at 0 HP with damage to spare, so it also kills population as if the
+    /// garrison of a city at 0 HP and 0 Walls HP with damage to spare, so it kills population as if the
     /// city stood empty (the city is destroyed by the strike that kills its last). Counted alone:
     /// another strike that kills the garrison first leaves this one the same result. Omitted for
     /// every other attack.
@@ -476,7 +476,10 @@ fn is_enemy(view: &PlayerView, owner: PlayerId) -> bool {
 pub fn forecast_attack(view: &PlayerView, attacker: UnitId, target: Hex) -> Option<BattleForecast> {
     let att = view.units.iter().find(|u| u.id == attacker)?;
     let mode = if att.ranged > 0
-        && view.tile(att.pos).and_then(|t| t.terrain) != Some(Terrain::Coast)
+        && view
+            .tile(att.pos)
+            .and_then(|t| t.terrain)
+            .is_none_or(|t| !view.rule_experiments.embarked_on(t))
         && (crate::data::has_unlimited_air_range(att.kind) || att.pos.distance(target) <= att.range)
         && los::ranged_clear_with_tech(
             att.kind,
@@ -578,6 +581,7 @@ pub(crate) fn aircraft_strike_unit(
         upgrade_supply_needs: Vec::new(),
         unsupplied: a.unsupplied,
         unsupplied_manufactured: a.unsupplied_manufactured,
+        also_unsupplied: a.also_unsupplied,
         unsupplied_siege_steel: false,
         unsupplied_steel: a.unsupplied_steel,
         unsupplied_loss: (a.unsupplied.is_some() || a.unsupplied_steel)
@@ -594,15 +598,14 @@ pub(crate) fn aircraft_strike_unit(
     })
 }
 
-/// Rules 147: an air strike whose damage outlasts the visible garrison of a fallen city kills
-/// population too (`rules::battle::Carry::spill`). Combat has no roll, so this is exact for the
-/// strike alone.
+/// Recovered Walls leave the garrison exposed but stop air overkill from reaching the
+/// population (`rules::battle::carried_damage`, rules 147).
 fn spill_forecast(view: &PlayerView, f: &BattleForecast, target: Hex) -> Option<BombardForecast> {
     let g = f.garrison.as_ref().filter(|g| !g.shielded)?;
     let city = view
         .cities
         .iter()
-        .find(|c| c.pos == target && c.hp <= 0 && is_enemy(view, c.owner))?;
+        .find(|c| c.pos == target && c.hp <= 0 && c.walls_hp <= 0 && is_enemy(view, c.owner))?;
     let damage = combat::damage(
         f.attacker_strength.total,
         f.defender_strength.total,
@@ -684,7 +687,9 @@ pub fn ranged_shot_clear(view: &PlayerView, att: &crate::view::UnitView, target:
         && att.pos != target
         && att.ranged > 0
         && (crate::data::unit_class(att.kind) == Some(crate::UnitClass::Air)
-            || tile.terrain != Some(Terrain::Coast))
+            || tile
+                .terrain
+                .is_none_or(|t| !view.rule_experiments.embarked_on(t)))
         && (crate::data::has_unlimited_air_range(att.kind) || att.pos.distance(target) <= att.range)
         && los::ranged_clear_with_tech(
             att.kind,
@@ -725,6 +730,24 @@ pub fn forecast_attack_mode_quiet(
     forecast_attack_mode_inner::<false>(view, attacker, target, mode)
 }
 
+/// Conditional on taking the city. A disabled reward still burns it, unlike a disabled burn.
+fn sack_gold(view: &PlayerView, city: &crate::view::CityView, population: i32) -> Option<i32> {
+    let rules = view.rule_experiments;
+    if population <= 0
+        || view.faction_of(view.me) != Faction::Celts
+        || rules.rule_off(FactionRule::CeltsNoKeep)
+        || city.founder == Some(view.me)
+        || city.original_capital
+    {
+        return None;
+    }
+    Some(if rules.rule_off(FactionRule::CeltsSack) {
+        0
+    } else {
+        crate::economy::celts_sack_gold(population)
+    })
+}
+
 fn forecast_attack_mode_inner<const PARTS: bool>(
     view: &PlayerView,
     attacker: UnitId,
@@ -759,23 +782,9 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
         .cities
         .iter()
         .find(|c| c.pos == target && is_enemy(view, c.owner));
-    let att_faction = view.faction_of(att.owner);
-    let sack_gold = if !ranged
-        && att_faction == Faction::Celts
-        && !view.rule_experiments.rule_off(FactionRule::CeltsNoKeep)
-    {
-        let takes = !view.rule_experiments.rule_off(FactionRule::CeltsSack);
-        city.filter(|c| c.founder != Some(att.owner) && !c.original_capital)
-            .map(|c| {
-                if takes {
-                    crate::economy::celts_sack_gold(c.population)
-                } else {
-                    0
-                }
-            })
-    } else {
-        None
-    };
+    let sack_gold = city
+        .filter(|_| !ranged)
+        .and_then(|c| sack_gold(view, c, c.population));
     let city_strike = city.and_then(|c| forecast_city_strike_inner::<PARTS>(view, c, att, att.pos));
     // One military unit per tile; lowest id if the view somehow holds more.
     let enemy_unit = view
@@ -1237,6 +1246,67 @@ mod tests {
         let v = view0(&mut s);
         let ranged = forecast_attack_mode(&v, r, at(6, 5), AttackMode::Ranged).unwrap();
         assert_eq!(ranged.sack_gold, None);
+    }
+
+    #[test]
+    fn pooled_sack_uses_only_visible_defences_and_valid_melee_attempts() {
+        let mut s = test_state(24, 16);
+        s.player_mut(P0).faction = Faction::Celts;
+        let to = at(7, 5);
+        let c = add_city(&mut s, P2, to, 4);
+        let city = s.cities.get_mut(&c).unwrap();
+        city.original_capital = false;
+        city.buildings.insert(crate::BuildingKind::Walls);
+        let spear = spawn_unit(&mut s, P0, UnitKind::Spearman, to.neighbor(1));
+        s.units.get_mut(&spear).unwrap().hp = 1;
+        let archer = spawn_unit(&mut s, P0, UnitKind::Archer, to.neighbor(2));
+        let second = spawn_unit(&mut s, P0, UnitKind::Archer, to.neighbor(3));
+        let enemy = spawn_unit(&mut s, P2, UnitKind::Spearman, to.neighbor(4));
+        let view = view0(&mut s);
+        let forecast = |v: &PlayerView, queue: &[AlongsideAttack]| {
+            forecast_city_assault(v, archer, to, AttackMode::Ranged, queue).unwrap()
+        };
+        let shot = AlongsideAttack {
+            unit: second,
+            mode: AttackMode::Ranged,
+        };
+        let charge = AlongsideAttack {
+            unit: spear,
+            mode: AttackMode::Melee,
+        };
+        let rejected = AlongsideAttack {
+            unit: enemy,
+            mode: AttackMode::Melee,
+        };
+        for queue in [&[][..], &[shot], &[shot, rejected]] {
+            assert_eq!(forecast(&view, queue).sack_gold, None);
+        }
+        let f = forecast(&view, &[charge, charge, shot, shot, rejected]);
+        assert_eq!(f.attacks, 3);
+        assert!(f.can_capture && f.capture_chance == 0);
+        let city = view.cities.iter().find(|city| city.id == c).unwrap();
+        assert_eq!(city_strike_target(&view, city), Some(spear));
+        let stopped = f.shares.iter().find(|a| a.unit == spear).unwrap();
+        assert_eq!(
+            (stopped.walls, stopped.city_hp, stopped.defenders),
+            (0, 0, 0)
+        );
+        assert_eq!(f.sack_gold, Some(240));
+        s.units.get_mut(&enemy).unwrap().path = vec![to];
+        let private = view0(&mut s);
+        assert_eq!(
+            serde_json::to_string(&view).unwrap(),
+            serde_json::to_string(&private).unwrap()
+        );
+        // Treasuries are public, but neither a rival's Gold nor its private route
+        // changes the projected reward.
+        s.player_mut(P2).gold += 500;
+        for v in [private, view0(&mut s)] {
+            assert_eq!(
+                serde_json::to_string(&f).unwrap(),
+                serde_json::to_string(&forecast(&v, &[charge, shot])).unwrap()
+            );
+        }
     }
 
     #[test]

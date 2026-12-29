@@ -12,10 +12,40 @@ use crate::hex::Hex;
 use crate::kind_set::KindSet;
 use crate::orders::{Order, OrderError};
 use crate::rng;
-use crate::state::{City, GameState, WonderLoss};
+use crate::state::{City, GameState};
 use crate::types::*;
 use crate::visibility;
 use std::collections::{BTreeMap, BTreeSet};
+
+/// Validate and install one queue entry for the next entry's prerequisite checks.
+/// Only the actual head pays start costs, checked separately on the original city.
+pub(crate) fn project_queue_item(
+    state: &GameState,
+    projected: &mut City,
+    item: ProductionItem,
+    continuing: bool,
+) -> Option<String> {
+    if let Some(reason) = economy::production_blocker(state, projected, item, !continuing) {
+        return Some(reason);
+    }
+    match item {
+        // Each queued Upgrade Walls counts toward the +50% cap, so a plan can hold
+        // the city's remaining stacks (Walls first when they are not built yet).
+        ProductionItem::Building {
+            building: BuildingKind::UpgradeWalls,
+        } => {
+            if projected.walls_upgrades < data::MAX_WALL_UPGRADES {
+                projected.walls_upgrades += 1;
+            }
+            projected.walls_damage = 0;
+        }
+        ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } => {
+            economy::install_building(projected, building);
+        }
+        _ => {}
+    }
+    None
+}
 
 /// Production stored with an empty production plan stops accumulating here.
 pub const IDLE_PRODUCTION_CAP: i32 = 60;
@@ -94,11 +124,15 @@ fn is_city_order(order: &Order) -> bool {
 }
 
 fn owned_city(state: &GameState, player: PlayerId, city: CityId) -> Result<&City, String> {
-    state
+    let c = state
         .cities
         .get(&city)
         .filter(|c| c.owner == player)
-        .ok_or_else(|| "No such city of yours".into())
+        .ok_or("No such city of yours")?;
+    if state.overseas(c.pos) {
+        return Err("Colonies manage their own development".into());
+    }
+    Ok(c)
 }
 
 /// Share the exact refusal with the owner's view, AI and order validation.
@@ -243,12 +277,7 @@ fn check_order(
             let c = owned_city(state, player, city)?;
             // A mission's work runs ahead of the player's own 50, so a full queue can be longer.
             let standing = c.production_queue.len() + usize::from(c.producing.is_some());
-            let most = if crate::missions::enabled(state) {
-                standing.max(50)
-            } else {
-                50
-            };
-            if queue.len() > most {
+            if queue.len() > standing.max(50) {
                 return Err("A production queue can contain at most 50 items".into());
             }
             let mut projected = c.clone();
@@ -258,9 +287,7 @@ fn check_order(
             let mut wonder_tiles = BTreeSet::new();
             for (index, item) in queue.iter().copied().enumerate() {
                 let continuing = index == 0 && c.producing == Some(item);
-                if let Some(reason) =
-                    economy::production_blocker(state, &projected, item, !continuing)
-                {
+                if let Some(reason) = project_queue_item(state, &mut projected, item, continuing) {
                     return Err(format!(
                         "Queue item {}: {} cannot produce {}: {reason}",
                         index + 1,
@@ -295,23 +322,6 @@ fn check_order(
                 {
                     return Err("A wonder tile can only be queued once".into());
                 }
-                match item {
-                    // Each queued Upgrade Walls counts toward the +50% cap, so a plan can hold
-                    // the city's remaining stacks (Walls first when they are not built yet).
-                    ProductionItem::Building {
-                        building: BuildingKind::UpgradeWalls,
-                    } => {
-                        if projected.walls_upgrades < data::MAX_WALL_UPGRADES {
-                            projected.walls_upgrades += 1;
-                        }
-                        projected.walls_damage = 0;
-                    }
-                    ProductionItem::Building { building }
-                    | ProductionItem::Wonder { building, .. } => {
-                        economy::install_building(&mut projected, building);
-                    }
-                    _ => {}
-                }
             }
         }
         Order::BuyItem { city, item } => {
@@ -342,7 +352,9 @@ fn check_order(
             let rules = state.setup.rule_experiments;
             return Err(if p.techs.contains(&tech) {
                 format!("{} is already researched", data::tech_name_in(rules, tech))
-            } else if let Some(blocker) = crate::eras::research_blocker(&p.techs, tech) {
+            } else if let Some(blocker) =
+                crate::eras::research_blocker(state.setup.rule_experiments, &p.techs, tech)
+            {
                 crate::eras::blocker_message_in(rules, tech, &blocker, false)
             } else {
                 format!(
@@ -364,7 +376,9 @@ fn check_order(
                         "{name} appears more than once in the research queue"
                     ));
                 }
-                if let Some(blocker) = crate::eras::queue_blocker(&p.techs, techs, i) {
+                if let Some(blocker) =
+                    crate::eras::queue_blocker(state.setup.rule_experiments, &p.techs, techs, i)
+                {
                     return Err(crate::eras::blocker_message_in(
                         rules, *tech, &blocker, true,
                     ));
@@ -434,7 +448,6 @@ fn apply_order(
         Order::SetProduction { city, item } => {
             let egypt = egypt_building(state, &state.cities[&city], item);
             let c = state.cities.get_mut(&city).expect("checked");
-            c.wonder_lost = None;
             c.auto_queued = None;
             c.last_auto_pick = None;
             c.production_queue.clear();
@@ -460,9 +473,6 @@ fn apply_order(
             picked,
         } => {
             let c = state.cities.get_mut(&city).expect("checked");
-            if focus.is_some() {
-                c.wonder_lost = None;
-            }
             if c.build_automation != focus {
                 if c.auto_queued.is_some() && c.production_queue.last().copied() == c.auto_queued {
                     c.production_queue.pop();
@@ -484,7 +494,6 @@ fn apply_order(
                 .first()
                 .is_some_and(|item| egypt_building(state, &state.cities[&city], *item));
             let c = state.cities.get_mut(&city).expect("checked");
-            c.wonder_lost = None;
             c.auto_queued = None;
             c.last_auto_pick = None;
             let next = queue.first().copied();
@@ -662,8 +671,8 @@ fn validate_city_orders_with_manual(
     let begins = orders
         .iter()
         .any(|o| matches!(o, Order::PursueMission { .. }));
-    let owned_visible = (deals || (begins && crate::missions::enabled(state)))
-        .then(|| crate::visibility::visible_tiles(state, state.team_of(player)));
+    let owned_visible =
+        (deals || begins).then(|| crate::visibility::visible_tiles(state, state.team_of(player)));
     validate_city_orders_with_manual_visible(state, player, orders, owned_visible.as_ref())
 }
 
@@ -744,9 +753,8 @@ pub fn projected_raze_lost_aircraft(
     // (mirrors `resolve_turn`).
     crate::provinces::resolve_unanswered_pending(&mut sim, &mut Vec::new());
     // Phase 1 actions resolve after purchases and before rebases/cities (`rules::resolve_turn`):
-    // reuse the engine's validated action phase so Royal Tomb, PayAgeCard (Food Tribute,
-    // Emigration, Levy, Triumph, Gold Tribute, Treatise), Swarm, Scorched Earth, RetireVeteran,
-    // ChooseFreeTechs, and CallTheWild all match turn resolution identically.
+    // reuse the engine's validated action phase so Royal Tomb, RetireVeteran,
+    // ChooseFreeTechs and CallTheWild all match turn resolution identically.
     super::actions::apply_actions(&mut sim, player, &prospective, &mut Vec::new());
     // Phase 2 rebases and aircraft upgrades resolve in deterministic aircraft-id order BEFORE
     // ordinary city production (so a size-2 razing city completing a Settler still accepts an
@@ -1157,8 +1165,6 @@ pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) -> 
                 camp: None,
                 ordered: true,
                 bombed: false,
-                prize: false,
-                walled: false,
             });
         } else {
             shrink_territory(state, city, events);
@@ -1338,7 +1344,6 @@ pub fn found_city(
     state.units.remove(&settler);
     let id = found_city_at(state, owner, pos, military_founder, legionary, events);
     if colonia {
-        // Scoring reports it this turn end (`scoring::check_held_goal`), publicly.
         state.player_mut(owner).colonia_city = Some(id);
     }
     Ok(id)
@@ -1372,7 +1377,11 @@ pub(crate) fn found_city_at(
             founder: owner,
             name: name.clone(),
             pos,
-            population: if legionary { 2 } else { 1 },
+            population: if legionary || state.overseas(pos) {
+                2
+            } else {
+                1
+            },
             food_stored: 0,
             production_stored: 0,
             producing: None,
@@ -1383,7 +1392,6 @@ pub(crate) fn found_city_at(
             auto_queued: None,
             production_banked: Vec::new(),
             production_queue_notified: Default::default(),
-            wonder_lost: None,
             last_purchase_turn: None,
             buildings: KindSet::new(),
             walls_level: 0,
@@ -1437,7 +1445,7 @@ pub(crate) fn found_city_at(
         at: pos,
         veteran: military_founder,
     });
-    if legionary {
+    if legionary || state.overseas(pos) {
         settle_territory(state, id, events);
     }
     if state.player(owner).techs.contains(&TechId::CodeOfLaws) {
@@ -1546,20 +1554,8 @@ fn process_city_step(
             });
         }
     } else if !egypt || !gate_open {
-        // An Inca Tribute in Food takes the city's surplus instead of growth: while it runs
-        // a city with a surplus neither stores Food nor grows, even with Food banked above
-        // its threshold; a city short of Food still eats into its store and can starve.
-        let owner = state.cities[&id].owner;
-        if let Some(t) = state.player_mut(owner).food_tribute.as_mut() {
-            // Never grows while it runs, at any surplus: the surplus is paid, the store
-            // stays put, and a deficit still eats the store and can starve the city.
-            t.paid = t.paid.saturating_add(surplus as u32);
-            let c = state.cities.get_mut(&id).expect("city exists");
-            events.extend(grow_city(c, y.food - surplus, i32::MAX));
-        } else {
-            let harvest = y.food.saturating_add(shared_food);
-            grew = grow(state, id, harvest, events);
-        }
+        let harvest = y.food.saturating_add(shared_food);
+        grew = grow(state, id, harvest, events);
     }
     // Occupation lock: a frozen city's Production is lost, not banked.
     if super::occupation::city_freeze(state, &state.cities[&id]).is_none()
@@ -1695,7 +1691,7 @@ pub(crate) fn process_cities_recorded_with_manual(
         }
     }
 
-    for id in &wonder_race_order(state, &yields) {
+    for id in yields.keys() {
         let y = &yields[id];
         process_city_step(
             state,
@@ -1707,17 +1703,6 @@ pub(crate) fn process_cities_recorded_with_manual(
             None,
             events,
         );
-    }
-
-    // A Food Tribute scores once this turn's surplus has paid it.
-    let paying: Vec<PlayerId> = state
-        .players
-        .iter()
-        .filter(|p| p.alive && p.food_tribute.is_some())
-        .map(|p| p.id)
-        .collect();
-    for p in paying {
-        crate::objectives::finish_food_tribute(state, p, events);
     }
 
     // Power is recorded after everyone has paid, so no empire's bill depends on turn order.
@@ -1933,73 +1918,6 @@ fn constantinople_walls_turn(state: &mut GameState) {
             c.walls_damage = (c.walls_damage - max * RECOVERY / 100).max(0);
         }
     }
-}
-
-/// The order cities produce in this phase: by city id, except that cities about to finish the
-/// same world wonder this turn go in the order that settles the race (otherwise the lower city
-/// id would always win it). Most overflow Production first; an exact tie is drawn
-/// (`purpose::WONDER_RACE`). Only the racing cities swap places among themselves.
-fn wonder_race_order(state: &GameState, yields: &BTreeMap<CityId, Yields>) -> Vec<CityId> {
-    let mut order: Vec<CityId> = yields.keys().copied().collect();
-    let mut races: BTreeMap<BuildingKind, Vec<(CityId, i32)>> = BTreeMap::new();
-    for (id, y) in yields {
-        let c = &state.cities[id];
-        if c.resistance > 0 || super::occupation::city_freeze(state, c).is_some() {
-            continue;
-        }
-        let Some(
-            item
-            @ (ProductionItem::Building { building } | ProductionItem::Wonder { building, .. }),
-        ) = c.producing
-        else {
-            continue;
-        };
-        if !data::is_great_work(building) {
-            continue;
-        }
-        // The Production `process_cities` will add (Egypt builds from surplus Food).
-        let production = if egypt_building(state, c, item) {
-            let surplus = (y.food - FOOD_PER_POP * c.population).max(0);
-            if surplus == 0 || economy::production_blocker(state, c, item, false).is_some() {
-                continue;
-            }
-            surplus.saturating_mul(2)
-        } else {
-            y.production
-        };
-        let overflow = crate::validation::add_stored(c.production_stored, production)
-            - economy::city_production_cost(state, c, item);
-        if overflow >= 0 {
-            races.entry(building).or_default().push((*id, overflow));
-        }
-    }
-    for (building, racers) in races.into_iter().filter(|(_, r)| r.len() > 1) {
-        let ids: Vec<CityId> = racers.iter().map(|(id, _)| *id).collect();
-        let drawn = rng::seeded_order(
-            state.dice_seed(),
-            &[
-                u64::from(state.turn),
-                rng::purpose::WONDER_RACE,
-                building as u64,
-            ],
-            &ids,
-        );
-        let mut ranked: Vec<(CityId, i32)> = drawn
-            .iter()
-            .map(|id| *racers.iter().find(|(r, _)| r == id).expect("racer"))
-            .collect();
-        // Stable: equal overflow keeps the drawn order.
-        ranked.sort_by_key(|(_, overflow)| std::cmp::Reverse(*overflow));
-        let mut slots: Vec<usize> = ids
-            .iter()
-            .map(|id| order.iter().position(|o| o == id).expect("city in order"))
-            .collect();
-        slots.sort_unstable();
-        for (slot, (id, _)) in slots.into_iter().zip(ranked) {
-            order[slot] = id;
-        }
-    }
-    order
 }
 
 pub(crate) fn grow(state: &mut GameState, id: CityId, food: i32, events: &mut Vec<Event>) -> bool {
@@ -2268,7 +2186,6 @@ fn complete_item(
             }
             if data::is_great_work(building) {
                 state.player_mut(owner).great_work_completed = Some(building);
-                resolve_wonder_race(state, id, owner, building, events);
             }
             crate::provinces::on_building_completed(state, id, building, events);
         }
@@ -2279,92 +2196,6 @@ fn complete_item(
         item,
     });
     true
-}
-
-fn resolve_wonder_race(
-    state: &mut GameState,
-    winning_city: CityId,
-    winner: PlayerId,
-    building: BuildingKind,
-    events: &mut Vec<Event>,
-) {
-    // In a missions game every empire may raise its own.
-    if crate::missions::enabled(state) {
-        return;
-    }
-    let mut refunds = Vec::new();
-    let turn = state.turn;
-    let no_gold_players: BTreeSet<PlayerId> = state
-        .players
-        .iter()
-        .filter(|p| {
-            crate::data::no_gold_rules(state.setup.rule_experiments.faction_rules_off, p.faction)
-        })
-        .map(|p| p.id)
-        .collect();
-    for city in state.cities.values_mut().filter(|c| c.id != winning_city) {
-        let matches = |item: ProductionItem| {
-            matches!(item,
-            ProductionItem::Building { building: b } | ProductionItem::Wonder { building: b, .. }
-            if b == building)
-        };
-        let active = city.producing.is_some_and(matches);
-        let queued = city.production_queue.iter().any(|item| matches(*item));
-        let banked = city
-            .production_banked
-            .iter()
-            .any(|entry| matches(entry.item));
-        if !active && !queued && !banked {
-            continue;
-        }
-        if active {
-            city.switch_production(None);
-        }
-        city.production_queue.retain(|item| !matches(*item));
-        city.production_queue_notified
-            .retain(|item| !matches(*item));
-        let mut production = 0;
-        city.production_banked.retain(|entry| {
-            if matches(entry.item) {
-                production += entry.progress;
-                false
-            } else {
-                true
-            }
-        });
-        let owner = city.owner;
-        let gold = if no_gold_players.contains(&owner) {
-            0
-        } else {
-            production / 2
-        };
-        let city_id = city.id;
-        // The city that was building it stops and asks its owner, whatever the resolution order.
-        if active {
-            city.wonder_lost = Some(WonderLoss {
-                turn,
-                winner,
-                building,
-                production,
-                gold,
-            });
-        }
-        refunds.push((owner, gold));
-        events.push(Event::WonderRaceLost {
-            city: city_id,
-            owner,
-            winner,
-            building,
-            production,
-            gold,
-            active,
-        });
-    }
-    for (owner, gold) in refunds {
-        let player = state.player_mut(owner);
-        player.gold =
-            (player.gold as i64 + gold as i64).min(crate::validation::MAX_GOLD as i64) as i32;
-    }
 }
 
 /// Banked progress for something this city can never build again: an item useless to its
@@ -2423,19 +2254,8 @@ fn prepare_city_production_with_planning(
     planning: Option<(PlayerId, &BitSet)>,
     events: &mut Vec<Event>,
 ) {
-    // A city that lost a wonder race this turn holds its Production for its owner's choice
-    // instead of starting its queue; from its next production phase the queue resumes.
-    let stopped = match state.cities[&id].wonder_lost {
-        Some(loss) => loss.turn == state.turn,
-        None => false,
-    };
-    if !stopped {
-        state.cities.get_mut(&id).expect("city exists").wonder_lost = None;
-    }
     prune_stale_banks(state, id);
-    if !stopped {
-        advance_queue_with_planning(state, id, planning, events);
-    }
+    advance_queue_with_planning(state, id, planning, events);
     // The current build can become impossible (a Settler's city dropped below population 2,
     // or conscription released an improvement's tile). Its progress stays banked with it,
     // and the city advances its queue or asks for a new choice.
@@ -2600,19 +2420,6 @@ pub fn process_research(state: &mut GameState, events: &mut Vec<Event>) {
         .collect();
     for (id, science, target) in plans {
         let player = state.player_mut(id);
-        // A Treatise takes the turn's Science before research does (`objectives::Treatise`),
-        // with anything that reached the bank meanwhile (a ruin's Science, say). It runs for an
-        // empire with nothing left to research too, so the card can always be finished.
-        if let Some(t) = player.treatise.as_mut() {
-            let banked = player.science_stored.max(0);
-            player.science_stored -= banked;
-            t.paid = t
-                .paid
-                .saturating_add(science.max(0) as u32)
-                .saturating_add(banked as u32);
-            crate::objectives::finish_treatise(state, id, events);
-            continue;
-        }
         if crate::eras::all_researched(&player.techs) {
             continue;
         }
@@ -2694,6 +2501,7 @@ pub fn process_research(state: &mut GameState, events: &mut Vec<Event>) {
 
 /// Keeps a plan legal after a completed technology updates the known set.
 fn normalize_research(state: &mut GameState, id: PlayerId) {
+    let rules = state.setup.rule_experiments;
     let player = state.player_mut(id);
     let techs = player.techs.clone();
     let mut seen = BTreeSet::new();
@@ -2704,7 +2512,7 @@ fn normalize_research(state: &mut GameState, id: PlayerId) {
     // `techs` plus the legal entries ahead of it, dropping broken entries and their dependents.
     let mut ahead = techs.clone();
     player.research_queue.retain(|t| {
-        if crate::eras::researchable_with(&ahead, *t) {
+        if crate::eras::researchable_with(rules, &ahead, *t) {
             ahead.insert(*t);
             true
         } else {
@@ -2713,7 +2521,7 @@ fn normalize_research(state: &mut GameState, id: PlayerId) {
     });
     if player
         .researching
-        .is_some_and(|t| !crate::eras::researchable_with(&techs, t))
+        .is_some_and(|t| !crate::eras::researchable_with(rules, &techs, t))
     {
         player.researching = player.research_queue.first().copied();
     }
@@ -2734,7 +2542,7 @@ pub fn follow_research_goal(state: &mut GameState, id: PlayerId) {
     if !state.player(id).research_queue.is_empty() {
         return;
     }
-    let queue = crate::eras::research_path(&techs, goal);
+    let queue = crate::eras::research_path(state.setup.rule_experiments, &techs, goal);
     let player = state.player_mut(id);
     player.researching = queue.first().copied();
     player.research_queue = queue;
@@ -2899,7 +2707,11 @@ pub fn next_release(state: &GameState, city: &City) -> Option<Hex> {
         let t = state.map.get(h).expect("held tile on map");
         let strategic = t.resource.is_some_and(|r| {
             crate::resources::is_strategic(r)
-                && crate::resources::known_to(r, &state.player(city.owner).techs)
+                && crate::resources::known_to(
+                    state.setup.rule_experiments,
+                    r,
+                    &state.player(city.owner).techs,
+                )
         });
         economy::tile_score(
             economy::owner_tile_potential(state, city.owner, t),

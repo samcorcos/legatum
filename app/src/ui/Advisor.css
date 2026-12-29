@@ -43,7 +43,7 @@
 .advisor-count { font-variant-numeric: lining-nums tabular-nums; }
 .advisor-link { padding: 4px 0; font-size: 12px; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .advisor-card.welcome .advisor-link { margin-left: auto; }
-.advisor-card button:focus-visible, .hint-settings button:focus-visible, .hint-settings input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.advisor-card button:focus-visible, .hint-settings button:focus-visible, .hint-settings input:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 3px; }
 
 /* The ring around the control a step is about: gilt, outside the control, never catching clicks. */
 .advisor-ring {
@@ -68,7 +68,7 @@
   50% { transform: scale(1.12); filter: drop-shadow(0 0 12px var(--gilt)); }
 }
 
-/* Keep the glow inside controls that touch neighboring text (phone Research and Build, an Age card's Pay button). */
+/* Keep the glow inside controls that touch neighboring text (phone Research and Build). */
 .advisor-ring--inset { border-radius: 4px; box-shadow: none; }
 /* On a gilt button a gilt ring would vanish, and a light one vanishes on the card: a light band on the button with a
    gilt line just outside it, which still reads as a ring with animations off. */
@@ -98,3 +98,11 @@
 .advisor-ring.map-target.advisor-ring--place { color: #fff8e6; filter: drop-shadow(0 0 8px rgba(24, 18, 8, 0.85)) drop-shadow(0 0 14px var(--gilt)); }
 dialog.tech-modal:has(.advisor-card.in-dialog) .modal-foot { min-height: 48px; visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .advisor-ring { animation: none; } }
+
+/* Only the selection dock shrinks. Keep the top and the controls under the pointer still. */
+.game:has(.advisor-card.dock-foot) .left-dock { margin-bottom: 72px; }
+.advisor-card.dock-foot { padding: 6px 10px; }
+.advisor-card.dock-foot .advisor-step { white-space: normal; overflow: visible; }
+.advisor-card.dock-foot .advisor-step kbd { display: inline-block; flex: none; }
+.advisor-card.dock-foot .advisor-actions { gap: 8px; }
+.advisor-card.dock-foot .btn { padding: 4px 8px; }

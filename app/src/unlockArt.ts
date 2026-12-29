@@ -60,6 +60,7 @@ const REPLACEMENTS: Partial<Record<Faction, Partial<Record<BuildingKind, true>>>
 
 export function buildingArtSlug(building: BuildingKind, faction?: Faction): string {
   if (building === 'FertilizerWorks') return improvementArtSlug('Farm', true);
+  if (building === 'ChipFab') return buildingArtSlug('Fab18');
   if (building === 'HaberBoschPlant') return buildingArtSlug('Factory');
   if (building === 'UpgradeWalls') return buildingArtSlug('Walls', faction);
   const base = `building-${building.toLowerCase()}`;
@@ -104,6 +105,7 @@ const UNIT_BY_PLURAL: [RegExp, UnitKind][] = [
 export function effectArtSlugOrUnit(tech: TechId, label: string): { slug: string } | { unit: UnitKind } | null {
   if (label.startsWith('Shared Food bonus')) return { slug: 'project-food' };
   if (tech === 'RecursiveAi' && /reveal.*map/i.test(label)) return { slug: 'effect-recursiveai-map' };
+  if (tech === 'NuclearFission') return { slug: 'effect-fusionpower' };
   if (tech === 'StealthTechnology') {
     if (/^Jet Fighters can upgrade/.test(label)) return { unit: 'StealthFighter' };
     if (/^Jet Bombers can upgrade/.test(label)) return { unit: 'StealthBomber' };
@@ -129,6 +131,7 @@ export function effectArtSlugOrUnit(tech: TechId, label: string): { slug: string
   if (/^Pastures \+1/.test(label)) return { slug: improvementArtSlug('Pasture') };
   if (/free of upkeep$/.test(label)) return { slug: 'project-gold' };
   if (tech === 'Education') return { slug: 'project-science' };
+  if (/^Upgrade Gold/.test(label)) return { slug: 'effect-militaryengineering' };
   if (tech === 'Banking') return { slug: 'project-gold' };
   if (tech === 'Cannonry') return { slug: 'effect-metallurgy' };
   if (/\bUniversity\b/.test(label)) return { slug: buildingArtSlug('University') };
@@ -138,6 +141,7 @@ export function effectArtSlugOrUnit(tech: TechId, label: string): { slug: string
   if (/\bLibrary\b/.test(label)) return { slug: buildingArtSlug('Library') };
   if (/\bMarket\b/.test(label)) return { slug: buildingArtSlug('Market') };
   if (/^Roadworks link/.test(label)) return { slug: buildingArtSlug('Roadworks') };
+  if (/^Improved Iron deposits/.test(label)) return { slug: improvementArtSlug('Mine') };
   if (/^Mines (?:on a resource )?\+1/.test(label)) return { slug: improvementArtSlug('Mine', true) };
   if (/^Factories\b/.test(label)) return { slug: buildingArtSlug('Factory') };
   if (tech === 'CropRotation') return { slug: buildingArtSlug('Granary') };

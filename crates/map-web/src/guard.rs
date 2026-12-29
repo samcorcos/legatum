@@ -36,7 +36,7 @@ pub const MAX_SCREEN_COORD: f32 = 10_000_000.0;
 pub const MAX_PACKET_JSON_BYTES: usize = 16 * 1024 * 1024;
 
 /// Numbers per unit row in `pose_units` (`legatum_render::board::POSE`).
-pub const POSE_STRIDE: usize = 13;
+pub const POSE_STRIDE: usize = 17;
 /// Maximum posed unit rows accepted per frame.
 pub const MAX_POSE_UNITS: usize = MAX_MAP_TILES;
 
@@ -435,8 +435,12 @@ pub fn sanitize_pose_rows(rows: &[f32]) -> Vec<f32> {
             _fade,
             gear_x,
             gear_y,
+            rest_x,
+            rest_y,
+            _lean_x,
+            _lean_y,
         ] = chunk;
-        if [x, y, heading, rolled, gear_x, gear_y]
+        if [x, y, heading, rolled, gear_x, gear_y, rest_x, rest_y]
             .iter()
             .any(|v| v.abs() > MAX_WORLD_COORD)
         {

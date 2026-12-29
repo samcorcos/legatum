@@ -128,7 +128,10 @@ mod supply_race_cap_tests {
             .iter()
             .filter(|(name, _)| {
                 name.starts_with("capture at ")
-                    || matches!(name.as_str(), "VP hold closeout" | "rival's next objective")
+                    || matches!(
+                        name.as_str(),
+                        "VP hold closeout" | "rival's mission under way"
+                    )
             })
             .map(|(_, value)| *value)
             .max()
@@ -184,19 +187,6 @@ mod capture_vp_accounting_tests {
     fn athens_germany_capture_does_not_suspend_the_foundry_goal() {
         let view: PlayerView = fixture(include_bytes!("fixtures/athens-1025/T219-p2.view.json.gz"));
         let city = view.cities.iter().find(|c| c.id == CityId(40)).unwrap();
-        let goal = view.players[2]
-            .vp_sources
-            .iter()
-            .find(|(source, _)| {
-                matches!(
-                    source,
-                    legatum_core::VpSource::FactionGoal {
-                        of: legatum_core::PlayerId(2)
-                    }
-                )
-            })
-            .map(|(_, vp)| *vp);
-        assert_eq!(goal, Some(2));
         assert!(
             city.detail.is_none(),
             "enemy buildings are private in the actual view"
@@ -216,12 +206,11 @@ mod capture_vp_accounting_tests {
 mod late_capture_value_tests {
     use super::*;
     use crate::fixture::{ENEMY, ME, ViewBuilder};
-    use legatum_core::BuildingKind;
     use legatum_core::diplomacy::Relation;
-    use legatum_core::landmarks::Landmark;
+    use legatum_core::missions::{HELD_FROM, MissionView, Status};
     use legatum_core::view::TeamStanding;
 
-    fn late_view(celts: bool, work: bool) -> PlayerView {
+    fn late_view(celts: bool, held: bool) -> PlayerView {
         let mut view = ViewBuilder::new(30, 18)
             .city(1, ME, Hex::new(5, 8), 5)
             .city(2, ENEMY, Hex::new(17, 8), 4)
@@ -267,13 +256,23 @@ mod late_capture_value_tests {
         if celts {
             view.players[ME.0 as usize].faction = Faction::Celts;
         }
-        if work {
-            let tile = view.index(Hex::new(18, 8)).unwrap();
-            view.tiles[tile].owner = Some(ENEMY);
-            view.tiles[tile].landmark = Some(Landmark {
-                building: BuildingKind::GreatLibrary,
-                city: CityId(2),
-                of: ENEMY,
+        if held {
+            view.missions.push(MissionView {
+                player: ENEMY,
+                chapter: HELD_FROM,
+                route: 1,
+                status: Status::Scored,
+                blocker: None,
+                city: Some(CityId(2)),
+                city_name: None,
+                since: None,
+                prize_given: false,
+                muster: None,
+                prize_use: None,
+                deeds: vec![],
+                stand_in: None,
+                next: None,
+                cities: vec![],
             });
             view.standings[1].vp = 6;
             view.players[ENEMY.0 as usize].vp = 6;
@@ -329,7 +328,7 @@ mod late_capture_value_tests {
     }
 
     #[test]
-    fn a_transferred_world_work_starts_a_valuable_hold_at_nine_vp() {
+    fn a_captured_capital_starts_a_valuable_hold_at_nine_vp() {
         let view = late_view(false, true);
         let old = priced(&view, 0);
         let new = priced(&view, 100);
@@ -799,6 +798,50 @@ impl Planner<'_> {
         }
     }
 
+    /// Direct defensive allies that would automatically join `target` against us on a legal
+    /// surprise declaration (`Order::DeclareWar { against: target, breach: false }`), read from
+    /// core's derived `DiplomaticAction::new_wars` (gene `ally_deterrence`, Hard only).
+    /// Returns empty when already at war, when `ally_deterrence` is off, or when `target` is
+    /// our `diplomatic_target()` or holding its victory target (pillar 11: never shield a leader).
+    pub(crate) fn defensive_allies_joining(&self, target: TeamId) -> Vec<TeamId> {
+        if self.decisions.ally_deterrence == 0 || self.difficulty != AiDifficulty::Hard {
+            return Vec::new();
+        }
+        let v = self.view();
+        if v.teams_at_war(v.team, target)
+            || self.diplomatic_target() == Some(target)
+            || crate::hold::rival_hold_of(v, target).is_some()
+        {
+            return Vec::new();
+        }
+        let Some(action) = v.diplomacy.actions.iter().find(|a| {
+            a.blocked_reason.is_none()
+                && a.order
+                    == Order::DeclareWar {
+                        against: target,
+                        breach: false,
+                    }
+        }) else {
+            return Vec::new();
+        };
+        action.new_wars.iter().map(|w| w.team).collect()
+    }
+
+    /// Retaliation permille against `team`, plus any direct defensive allies that would join
+    /// on a new declaration (`defensive_allies_joining`), capped once at 1,000.
+    pub(crate) fn war_retaliation_permille(&self, team: TeamId, committed: &[UnitId]) -> i32 {
+        let base = self.retaliation_permille(team, committed);
+        let defenders = self.defensive_allies_joining(team);
+        if defenders.is_empty() {
+            return base;
+        }
+        let extra: i32 = defenders
+            .iter()
+            .map(|&d| self.retaliation_permille(d, committed))
+            .sum();
+        (base + extra).min(1000)
+    }
+
     /// Expected cities lost at home (permille of one city) if `team` answers a war with its
     /// visible army: for each of our cities, the share of their nearby strength our local
     /// defense can't hold. `committed` units are away and don't defend.
@@ -1024,7 +1067,7 @@ impl Planner<'_> {
 
     /// Terms for opening a new war: the visible aggressor attracts containment, a war on
     /// top of another splits the army, and a fresh peace given up loses its value.
-    fn new_war_terms(&self, team: TeamId, chance: i32, terms: &mut Vec<(String, i32)>) {
+    pub(crate) fn new_war_terms(&self, team: TeamId, chance: i32, terms: &mut Vec<(String, i32)>) {
         let v = self.view();
         if v.teams_at_war(v.team, team) {
             return;
@@ -1037,6 +1080,16 @@ impl Planner<'_> {
             .count() as i32;
         if other_wars > 0 {
             terms.push(("second front".into(), -chance * 4 * other_wars / 100));
+        }
+        let defenders = self.defensive_allies_joining(team);
+        if !defenders.is_empty() {
+            let ally_front: i32 = defenders
+                .iter()
+                .map(|&d| -chance * 4 * self.helper_reach_percent(d, v.team) / 10_000)
+                .sum();
+            if ally_front < 0 {
+                terms.push(("defensive allies".into(), ally_front));
+            }
         }
         if let Some(r) = v
             .diplomacy
@@ -1469,7 +1522,7 @@ impl Planner<'_> {
             let target = (self.ctx.own_cities.len() as i32).max(data::GERMANY_GOAL_CITIES);
             let needed = (target - foundries).max(0);
             return if needed > 0 {
-                -(data::FACTION_GOAL_VP as i32 * 100) / needed
+                -(crate::goal_actions::GREAT_DEED_WEIGHT as i32 * 100) / needed
             } else {
                 0
             };
@@ -1618,7 +1671,7 @@ impl Planner<'_> {
         // Most failed campaigns end before the assault (the forecast fails as the defender
         // reinforces) and withdraw: half the forecast losses.
         adjust(&mut lose, v.team, |t| t.army -= unit * lost_milli / 2000);
-        let q = self.retaliation_permille(owner, &f.force);
+        let q = self.war_retaliation_permille(owner, &f.force);
         let hit = self.city_lost(&common, owner);
         let mut terms = vec![
             (format!("capture at {p}%"), p * (win.chance() - c0) / 100),
@@ -1721,9 +1774,9 @@ impl Planner<'_> {
                     terms.push(("mission raids".into(), p * raid / 100));
                 }
             }
-            let objective_denial = self.rival_objective_denial(city);
-            if objective_denial > 0 {
-                terms.push(("rival's next objective".into(), p * objective_denial / 100));
+            let mission_denial = self.rival_mission_denial(city);
+            if mission_denial > 0 {
+                terms.push(("rival's mission under way".into(), p * mission_denial / 100));
             }
             if self.decisions.vp_hold_break > 0
                 && base.team(owner).is_some_and(|t| t.hold_left.is_some())
@@ -1763,7 +1816,7 @@ impl Planner<'_> {
                             "VP hold closeout"
                                 | "elimination path"
                                 | "coalition city prize"
-                                | "rival's next objective"
+                                | "rival's mission under way"
                                 | "break the hold"
                         )
                 })
@@ -3069,7 +3122,7 @@ impl Planner<'_> {
                         t.territory += 56;
                     }
                 });
-                let q = self.retaliation_permille(team, &[u.id]);
+                let q = self.war_retaliation_permille(team, &[u.id]);
                 let mut terms = vec![(
                     "a city and its denial".into(),
                     90 * (ours.chance() - theirs.chance()) / 100,

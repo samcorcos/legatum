@@ -171,15 +171,11 @@ pub struct Lobby {
     /// What picking Blitz set, so picking Standard again undoes it only if unchanged since.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blitz_applied: Option<BlitzApplied>,
-    /// Industry (Beta): contested Coal/Oil fields, Steel & Machines supply, and road corridors.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub industry: bool,
     /// Provinces & Outposts (Beta) opt-in rule experiment (#3333).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub provinces: bool,
-    /// Mission trees (Beta) opt-in rule experiment (#3430).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub missions: bool,
+    pub colonies: bool,
 }
 
 fn default_name(kind: SlotKind, index: usize) -> String {
@@ -241,9 +237,8 @@ pub fn new_lobby_with_search(
         observer: false,
         blitz: false,
         blitz_applied: None,
-        industry: false,
         provinces: false,
-        missions: false,
+        colonies: false,
     };
     let humans = if mode == LobbyMode::Host { 2 } else { 1 };
     let seats = MapSizeId::Standard.spec().4.max(humans);
@@ -465,10 +460,8 @@ pub fn set_blitz(l: &Lobby, on: bool) -> Lobby {
     if on {
         let mut blitz = l.clone();
         blitz.blitz = true;
-        // Industry (Beta) rules are Standard-game experiments (docs/design/decisions/2026-12/26-industry-beta-direction.md).
-        blitz.industry = false;
         blitz.provinces = false;
-        blitz.missions = false;
+        blitz.colonies = false;
         let mut next = set_map_size(&blitz, MapSizeId::Small);
         next.blitz_applied = Some(BlitzApplied {
             map_size: MapSizeId::Small,
@@ -489,17 +482,6 @@ pub fn set_blitz(l: &Lobby, on: bool) -> Lobby {
     }
 }
 
-/// Toggle Industry (Beta) mode (Standard games only; disabled under Blitz).
-pub fn set_industry(l: &Lobby, on: bool) -> Lobby {
-    let want = on && !l.blitz;
-    if want == l.industry {
-        return l.clone();
-    }
-    let mut next = l.clone();
-    next.industry = want;
-    next
-}
-
 /// Toggle Provinces & Outposts (Beta). Standard games only; enabling while Blitz is active is ignored.
 pub fn set_provinces(l: &Lobby, on: bool) -> Lobby {
     let want = on && !l.blitz;
@@ -508,17 +490,6 @@ pub fn set_provinces(l: &Lobby, on: bool) -> Lobby {
     }
     let mut next = l.clone();
     next.provinces = want;
-    next
-}
-
-/// Toggle Mission trees (Beta). Standard games only; enabling while Blitz is active is ignored.
-pub fn set_missions(l: &Lobby, on: bool) -> Lobby {
-    let want = on && !l.blitz;
-    if want == l.missions {
-        return l.clone();
-    }
-    let mut next = l.clone();
-    next.missions = want;
     next
 }
 
@@ -793,16 +764,16 @@ pub fn build_setup_with(
         .collect();
     let (width, height) = l.map_size.dimensions();
     let mut setup = GameSetup::standard(seed, [Faction::ALL[0], Faction::ALL[1]]);
-    setup.width = width;
+    setup.rule_experiments.colonies = l.colonies && !l.blitz;
+    setup.width = legatum_core::colonies::map_width(width, setup.rule_experiments.colonies);
     setup.height = height;
     setup.players = players;
     setup.turn_limit = None;
     setup.barbarians = true;
     setup.deals = true;
     setup.blitz = l.blitz;
-    setup.industry = l.industry && !l.blitz;
+    setup.industry = true;
     setup.rule_experiments.provinces = !l.blitz && l.provinces;
-    setup.rule_experiments.missions = !l.blitz && l.missions;
     Ok(setup)
 }
 
@@ -982,13 +953,10 @@ pub enum Change {
     SetBlitz {
         on: bool,
     },
-    SetIndustry {
+    SetColonies {
         on: bool,
     },
     SetProvinces {
-        on: bool,
-    },
-    SetMissions {
         on: bool,
     },
     SetSeed {
@@ -1034,9 +1002,12 @@ pub fn apply(l: &Lobby, change: Change) -> Lobby {
         Change::SetDifficulty { level, search } => set_difficulty_with_search(l, level, search),
         Change::SetMapSize { size } => set_map_size(l, size),
         Change::SetBlitz { on } => set_blitz(l, on),
-        Change::SetIndustry { on } => set_industry(l, on),
+        Change::SetColonies { on } => {
+            let mut next = l.clone();
+            next.colonies = on && !l.blitz;
+            next
+        }
         Change::SetProvinces { on } => set_provinces(l, on),
-        Change::SetMissions { on } => set_missions(l, on),
         Change::SetSeed { seed } => {
             let mut next = l.clone();
             next.seed = seed.trim().to_string();
@@ -1492,49 +1463,55 @@ mod tests {
     }
 
     #[test]
-    fn industry_toggle_is_standard_only_and_sets_setup_flag() {
-        let base = solo();
-        assert!(!base.industry);
-        assert!(!build_setup(&base).unwrap().industry);
-
-        let on = set_industry(&base, true);
-        assert!(on.industry);
-        assert!(build_setup(&on).unwrap().industry);
-
-        // Enabling Blitz clears Industry, and Industry stays off while Blitz is active.
-        let blitz = set_blitz(&on, true);
-        assert!(blitz.blitz && !blitz.industry);
-        assert!(!set_industry(&blitz, true).industry);
-        assert!(!build_setup(&blitz).unwrap().industry);
+    fn industry_is_standard_even_in_old_lobbies_and_spectator_games() {
+        let mut old = serde_json::to_value(solo()).unwrap();
+        old["industry"] = false.into();
+        let mut lobby: Lobby = serde_json::from_value(old).unwrap();
+        assert!(build_setup(&lobby).unwrap().industry);
+        for slot in &mut lobby.slots {
+            slot.kind = SlotKind::Ai;
+        }
+        assert!(build_setup(&lobby).unwrap().industry);
     }
 
     #[test]
-    fn beta_rules_are_standard_only_and_cleared_in_blitz() {
+    fn colonies_extend_only_standard_games() {
         let base = solo();
-        let all = set_provinces(&set_industry(&base, true), true);
-        let all = set_missions(&all, true);
-        assert!(all.missions);
-        assert!(all.industry && all.provinces);
+        let normal = build_setup(&base).unwrap();
+        assert!(!normal.rule_experiments.colonies);
+        let on = apply(&base, Change::SetColonies { on: true });
+        let setup = build_setup(&on).unwrap();
+        assert_eq!(setup.width, normal.width + legatum_core::colonies::WIDTH);
+        assert!(setup.rule_experiments.colonies);
+        let blitz = set_blitz(&on, true);
+        assert!(!blitz.colonies);
+        assert!(!apply(&blitz, Change::SetColonies { on: true }).colonies);
+        assert_eq!(
+            build_setup(&apply(&on, Change::SetColonies { on: false })).unwrap(),
+            normal
+        );
+    }
+
+    #[test]
+    fn blitz_clears_provinces_but_keeps_industry() {
+        let base = solo();
+        let all = set_provinces(&base, true);
+        assert!(all.provinces);
         let std_setup = build_setup(&all).unwrap();
         assert!(std_setup.industry);
         assert!(std_setup.rule_experiments.provinces);
-        assert!(std_setup.rule_experiments.missions);
 
         let resized = set_map_size(&all, MapSizeId::Large);
-        assert!(resized.missions);
-        assert!(resized.industry && resized.provinces);
+        assert!(resized.provinces);
 
         let blitz = set_blitz(&all, true);
-        assert!(!blitz.missions);
-        assert!(blitz.blitz && !blitz.industry && !blitz.provinces);
-        let tried = set_provinces(&set_industry(&blitz, true), true);
-        let tried = set_missions(&tried, true);
-        assert!(!tried.missions);
-        assert!(!tried.industry && !tried.provinces);
+        assert!(blitz.blitz && !blitz.provinces);
+        let tried = set_provinces(&blitz, true);
+        assert!(!tried.provinces);
         let blitz_setup = build_setup(&tried).unwrap();
         assert!(blitz_setup.blitz);
-        assert!(!blitz_setup.industry);
+        assert!(blitz_setup.industry);
+        assert!(build_setup(&set_blitz(&blitz, false)).unwrap().industry);
         assert!(!blitz_setup.rule_experiments.provinces);
-        assert!(!blitz_setup.rule_experiments.missions);
     }
 }

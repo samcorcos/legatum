@@ -8,6 +8,8 @@ use wgpu::{Device, Extent3d, Queue, TexelCopyTextureInfo, Texture, TextureFormat
 
 #[path = "board/settling.rs"]
 mod settling;
+#[path = "board/skyline.rs"]
+mod skyline;
 
 struct Gpu {
     device: Device,
@@ -77,12 +79,22 @@ impl Gpu {
     }
 
     fn install(&self, board: &mut Board, names: &[String]) {
+        self.install_with(board, names, &|_| {});
+    }
+
+    /// `edit` may change what a pack's manifest says.
+    fn install_with(
+        &self,
+        board: &mut Board,
+        names: &[String],
+        edit: &dyn Fn(&mut serde_json::Value),
+    ) {
         for name in names {
             let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("../../assets/tabletop")
                 .join(name);
             let entries = std::fs::read_dir(&folder).unwrap_or_else(|e| panic!("{name}: {e}"));
-            let files: BTreeMap<_, _> = entries
+            let mut files: BTreeMap<_, _> = entries
                 .map(|e| e.unwrap())
                 .map(|e| {
                     (
@@ -91,6 +103,9 @@ impl Gpu {
                     )
                 })
                 .collect();
+            let mut list = serde_json::from_slice(&files["manifest.json"]).unwrap();
+            edit(&mut list);
+            files.insert("manifest.json".into(), list.to_string().into_bytes());
             board
                 .install_pack(
                     &self.device,
@@ -801,7 +816,7 @@ fn another_player_never_sees_the_walls_of_the_last() {
     assert_ne!(first, next);
     let tile = (3 * SIZE[0] + 4..).find(|&t| known[t as usize]).unwrap();
     let (size, texels) = shores(&known, 4., [128, 0, 0, 0]);
-    let packs = ["town-ancient-hamlet", "town-walls"].map(String::from);
+    let packs = ["town-ancient", "town-walls"].map(String::from);
     let new = || {
         let mut board = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
         gpu.grounds(&mut board);
@@ -814,7 +829,8 @@ fn another_player_never_sees_the_walls_of_the_last() {
         board
             .update_shores(&gpu.device, &gpu.queue, size, all, &texels)
             .unwrap();
-        let city = (tile, 10, tier, 1, "Switzerland", walls, road, 0);
+        // The larger one is Classical, whose pack is not here yet.
+        let city = (tile, 10, tier, tier + 1, "Switzerland", walls, road, 0);
         let cities = serde_json::json!([seat, [city]]).to_string();
         board.update_cities(&cities).unwrap();
         let mut roads = vec![0; known.len()];
@@ -1002,7 +1018,9 @@ fn a_gun_keeps_its_wheel_angle_through_a_shot() {
                 Ok(())
             })
             .unwrap();
-        let pose = [0., tile, x, y, 0., 0., 2., 0.46, 1., rolled, 0., x, y];
+        let pose = [
+            0., tile, x, y, 0., 0., 2., 0.46, 1., rolled, 0., x, y, x, y, 0., 0.,
+        ];
         assert_eq!(board.pose_units(&pose), [1]);
         gpu.picture(&mut board, [256, 256])
     };
@@ -1040,6 +1058,181 @@ fn a_gun_keeps_its_wheel_angle_through_a_shot() {
     );
 }
 
+/// The gun without a gait has its wheels' rows where other packs say how they stand. As it sets off and as it arrives its crew stand in
+/// pose zero all the same, and not in some row of the shot or the fall.
+#[test]
+fn an_old_gun_sets_off_and_arrives_in_pose_zero() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let folder = app().join("../../assets/tabletop/unit-gun");
+    let mut files: BTreeMap<_, _> = ["manifest.json", "mesh.i", "mesh.v", "skin.v", "poses.f32"]
+        .map(|name| (name.to_owned(), std::fs::read(folder.join(name)).unwrap()))
+        .into();
+    let mut pack = legatum_render::board::pack::Pack::read(&files).unwrap();
+    let list = pack.manifest.as_object_mut().unwrap();
+    list.remove("gait");
+    let clips = list["clips"].as_object_mut().unwrap();
+    clips.remove("idle");
+    // On this march nobody moves, so whatever differs comes from how they stand.
+    let march = ["first", "count"].map(|k| clips["march"][k].as_u64().unwrap() as usize);
+    let bend = pack.bend.as_mut().unwrap();
+    let width = bend.bones as usize * 12;
+    for row in march[0]..march[0] + march[1] {
+        bend.poses.copy_within(..width, row * width);
+    }
+    files.insert(
+        "manifest.json".into(),
+        serde_json::to_vec(&pack.manifest).unwrap(),
+    );
+    files.insert(
+        "poses.f32".into(),
+        bytemuck::cast_slice(&bend.poses).to_vec(),
+    );
+    let paint = image::open(folder.join("paint.webp")).unwrap().to_rgba8();
+    let tile = 5 * SIZE[0] + 5;
+    let [x, y] = middle(tile);
+    let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE,
+        "tiles": vec![("Plains",true,0);(SIZE[0]*SIZE[1]) as usize], "wonders": []});
+    let mut board = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
+    board.update(&gpu.device, &land.to_string()).unwrap();
+    board
+        .update_units(r#"[0,[{"id":1,"kind":"FieldCannon","color":[20,80,100,255]}]]"#)
+        .unwrap();
+    board
+        .install_pack(&gpu.device, &gpu.queue, "unit-gun", &files, &|_, _, to| {
+            gpu.send(to, &paint);
+            Ok(())
+        })
+        .unwrap();
+    board.set_view([x, y], 2.4, 35., 0., [128., 128.]).unwrap();
+    let mut shot = |clip, share| {
+        let tile = tile as f32;
+        let pose = [
+            0., tile, x, y, 0., 0., clip, share, 1., 0., 0., x, y, x, y, 0., 0.,
+        ];
+        assert_eq!(board.pose_units(&pose), [1]);
+        gpu.picture(&mut board, [256, 256])
+    };
+    let [stands, falls, sets_off, leaves, arrives] =
+        [(0., 0.), (4., 0.9), (1., 0.), (1., 0.1), (1., 0.95)]
+            .map(|(clip, share)| shot(clip, share));
+    let changed = |a: &image::RgbaImage| {
+        let far = |(a, b): &(&u8, &u8)| a.abs_diff(**b) > 1;
+        a.iter().zip(stands.iter()).filter(far).count()
+    };
+    assert!(changed(&falls) > 1000, "{}", changed(&falls));
+    assert_eq!([&sets_off, &leaves, &arrives].map(changed), [0; 3]);
+}
+
+/// A pack whose belts are bones rests where its march left it. A shot and a fall start and end there: no belt jumps to its first link.
+#[test]
+fn a_belt_stays_where_it_stopped_through_a_shot_and_a_fall() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    // A box on a wheel that hangs on one bone, as every link of a tank's belt does: rows 1 to 8 its march, then a shot and a fall.
+    let folder = app().join("../../assets/tabletop/unit-howitzer");
+    let mut files: BTreeMap<_, _> = ["manifest.json", "mesh.i", "mesh.v", "skin.v", "poses.f32"]
+        .map(|name| (name.to_owned(), std::fs::read(folder.join(name)).unwrap()))
+        .into();
+    let mut pack = legatum_render::board::pack::Pack::read(&files).unwrap();
+    let bend = pack.bend.as_ref().unwrap();
+    let still: Vec<f32> = (0..bend.bones)
+        .flat_map(|_| [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0.])
+        .collect();
+    // Bone 2 goes 3 units ahead in its march, and everything rises by 2 in the middle of a shot or a fall.
+    let row = |ahead: f32, up: f32| {
+        let mut row = still.clone();
+        row[2 * 12 + 7] = ahead;
+        (row.iter_mut().skip(12 + 11).step_by(12)).for_each(|m| *m = up);
+        row
+    };
+    let march = (0..8).map(|k| row(3. * k as f32 / 8., 0.));
+    let clip = || [0., 1., 2., 1., 0.].map(|up| row(0., up));
+    let poses: Vec<f32> = std::iter::once(row(0., 0.))
+        .chain(march)
+        .chain(clip())
+        .chain(clip())
+        .flatten()
+        .collect();
+    let list = pack.manifest.as_object_mut().unwrap();
+    list.remove("gait");
+    list.insert("poses".into(), 19.into());
+    list.insert(
+        "clips".into(),
+        serde_json::json!({"march": {"first": 1, "count": 8, "stride": 8., "loop": true},
+            "strike": {"first": 9, "count": 5}, "fall": {"first": 14, "count": 5}}),
+    );
+    files.insert("manifest.json".into(), serde_json::to_vec(list).unwrap());
+    files.insert("poses.f32".into(), bytemuck::cast_slice(&poses).to_vec());
+    let paint = image::open(folder.join("paint.webp")).unwrap().to_rgba8();
+    let tile = 5 * SIZE[0] + 5;
+    let [x, y] = middle(tile);
+    let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE,
+        "tiles": vec![("Plains",true,0);(SIZE[0]*SIZE[1]) as usize], "wonders": []});
+    let mut board = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
+    board.update(&gpu.device, &land.to_string()).unwrap();
+    board
+        .update_units(r#"[0,[{"id":1,"kind":"Howitzer","color":[20,80,100,255]}]]"#)
+        .unwrap();
+    board.set_view([x, y], 2.4, 35., 0., [128., 128.]).unwrap();
+    board
+        .install_pack(
+            &gpu.device,
+            &gpu.queue,
+            "unit-howitzer",
+            &files,
+            &|_, _, to| {
+                gpu.send(to, &paint);
+                Ok(())
+            },
+        )
+        .unwrap();
+    let mut shot = |clip: f32, share: f32, rolled: f32| {
+        let pose = [
+            0.,
+            tile as f32,
+            x,
+            y,
+            0.,
+            0.,
+            clip,
+            share,
+            1.,
+            rolled,
+            0.,
+            x,
+            y,
+            x,
+            y,
+            0.,
+            0.,
+        ];
+        assert_eq!(board.pose_units(&pose), [1]);
+        gpu.picture(&mut board, [256, 256])
+    };
+    let changed = |a: &image::RgbaImage, b: &image::RgbaImage| {
+        let far =
+            |(a, b): &(&image::Rgba<u8>, &image::Rgba<u8>)| (0..4).any(|k| a[k].abs_diff(b[k]) > 3);
+        a.pixels().zip(b.pixels()).filter(far).count()
+    };
+    for rolled in [3., 13.] {
+        let rests = shot(0., 0., rolled);
+        assert!(changed(&rests, &shot(0., 0., 0.)) > 100, "the belt has run");
+        for clip in [2., 4.] {
+            assert_eq!(changed(&rests, &shot(clip, 0., rolled)), 0, "clip {clip}");
+            let middle = shot(clip, 0.5, rolled);
+            assert!(changed(&rests, &middle) > 300, "clip {clip} plays");
+            assert!(
+                changed(&middle, &shot(clip, 0.5, 0.)) > 100,
+                "clip {clip} keeps the belt"
+            );
+        }
+        assert_eq!(changed(&rests, &shot(2., 1., rolled)), 0);
+    }
+}
+
 /// The Howitzer's wheels, declared in its list, against the same turn baked into the pose it rests in: rolled along, and turned
 /// on the spot, where the two sides go opposite ways.
 #[test]
@@ -1063,6 +1256,10 @@ fn a_declared_wheel_turns_by_the_ground_under_it() {
         let radius = march["stride"].as_f64().unwrap() / std::f64::consts::TAU;
         pack.manifest["gait"] = serde_json::json!({"wheels": [
             {"bone": 2, "axle": [9., half[7] / 2., half[11] / 2.], "radius": radius}]});
+    }
+    const STEER: f32 = 0.8;
+    for wheel in pack.manifest["gait"]["wheels"].as_array_mut().unwrap() {
+        wheel["steer"] = STEER.into();
     }
     let wheels: Vec<(usize, [f32; 3], f32)> = (pack.manifest["gait"]["wheels"].as_array().unwrap())
         .iter()
@@ -1088,7 +1285,7 @@ fn a_declared_wheel_turns_by_the_ground_under_it() {
         .unwrap();
     board.set_view([x, y], 2.4, 35., 0., [128., 128.]).unwrap();
     let rest = pack.manifest["base"]["rest"].as_f64().unwrap() as f32;
-    let mut shot = |list: &serde_json::Value, poses: &[f32], rolled, more: f32| {
+    let mut shot = |list: &serde_json::Value, poses: &[f32], rolled, more: f32, lean: f32| {
         files.insert("manifest.json".into(), serde_json::to_vec(list).unwrap());
         files.insert("poses.f32".into(), bytemuck::cast_slice(poses).to_vec());
         board
@@ -1117,6 +1314,10 @@ fn a_declared_wheel_turns_by_the_ground_under_it() {
             0.,
             x,
             y,
+            x,
+            y,
+            lean,
+            0.,
         ];
         assert_eq!(board.pose_units(&row), [1]);
         gpu.picture(&mut board, [256, 256])
@@ -1128,31 +1329,46 @@ fn a_declared_wheel_turns_by_the_ground_under_it() {
     };
     let mut plain = pack.manifest.clone();
     plain.as_object_mut().unwrap().remove("gait");
-    for (rolled, more) in [(2.8125, 0.), (-7., 0.), (0., 0.5), (700., -1.)] {
+    for (rolled, more, lean) in [
+        (2.8125, 0., 0.),
+        (-7., 0., 0.),
+        (0., 0.5, 0.),
+        (700., -1., 0.),
+        // It leans east out of a corner, a little and a lot.
+        (2.8125, 0., 0.03),
+        (0., 0.5, -0.09),
+    ] {
         let mut baked = bend.poses.clone();
         for &(bone, [far, y, z], radius) in &wheels {
             // A wheel turns a whole number of times in 2048 units.
             let turns = (2048. / (std::f32::consts::TAU * radius)).round();
             let angle = (rolled + (rest + more) * far) * turns * std::f32::consts::TAU / 2048.;
             let (s, c) = angle.sin_cos();
-            baked[bone * 12..][..12].copy_from_slice(&[
-                1.,
-                0.,
-                0.,
-                0.,
-                0.,
-                c,
-                s,
-                y - c * y - s * z,
-                0.,
-                -s,
-                c,
-                z + s * y - c * z,
+            // The front of the wheel goes the other way.
+            let into = (-18. * lean * (rest + more).cos()).clamp(-1., 1.) * 0.5 * STEER;
+            let (f, e) = into.sin_cos();
+            let spin = glam::Mat4::from_cols_array_2d(&[
+                [1., 0., 0., 0.],
+                [0., c, -s, 0.],
+                [0., s, c, 0.],
+                [0., 0., 0., 1.],
             ]);
+            let steer = glam::Mat4::from_cols_array_2d(&[
+                [e, -f, 0., 0.],
+                [f, e, 0., 0.],
+                [0., 0., 1., 0.],
+                [0., 0., 0., 1.],
+            ]);
+            let middle = glam::vec3(far, y, z);
+            let moved = glam::Mat4::from_translation(middle)
+                * steer
+                * spin
+                * glam::Mat4::from_translation(-middle);
+            baked[bone * 12..][..12].copy_from_slice(&moved.transpose().to_cols_array()[..12]);
         }
-        let actual = shot(&pack.manifest, &bend.poses, rolled, more);
-        let expected = shot(&plain, &baked, rolled, more);
-        let unturned = shot(&plain, &bend.poses, rolled, more);
+        let actual = shot(&pack.manifest, &bend.poses, rolled, more, lean);
+        let expected = shot(&plain, &baked, rolled, more, lean);
+        let unturned = shot(&plain, &bend.poses, rolled, more, lean);
         let [off, seen] = [&expected, &unturned].map(|other| changed(&actual, other));
         assert!(seen > 60, "{rolled} {more}: only {seen} pixels turn");
         assert!(off < 20, "{rolled} {more}: {off} pixels differ");
@@ -1184,6 +1400,8 @@ fn a_declared_track_runs_by_the_ground_under_it() {
     let (side, link, ahead) = (8., 2., [1. / 64., 1. / 32.]);
     let mut shot = |gait: bool, back: f32, rolled: f32, heading: f32| {
         let mut list = pack.manifest.clone();
+        // Its own march would move the hull by the hex with a gait, and by the ground without one.
+        list["clips"].as_object_mut().unwrap().remove("march");
         if gait {
             list["gait"] = serde_json::json!({"tracks": [{"bone": 1, "x": side, "link": link, "ahead": ahead}]});
         }
@@ -1229,6 +1447,10 @@ fn a_declared_track_runs_by_the_ground_under_it() {
             0.,
             x,
             y,
+            x,
+            y,
+            0.,
+            0.,
         ];
         assert_eq!(board.pose_units(&row), [1]);
         gpu.picture(&mut board, [256, 256])
@@ -1250,8 +1472,8 @@ fn a_declared_track_runs_by_the_ground_under_it() {
     }
 }
 
-/// The Barbarian Spearman has no clip for standing and breathes. Once his list says how he walks, nothing may move the feet it
-/// names, whichever bones they are: he stands still, and sets off and stops from there.
+/// Without his clip for standing, which this takes out, the Barbarian Spearman breathes. Once his list says how he walks, nothing
+/// may move the feet it names, whichever bones they are: he stands still, and sets off and stops from there.
 #[test]
 fn a_declared_foot_never_breathes() {
     let Some(gpu) = gpu() else {
@@ -1289,7 +1511,25 @@ fn a_declared_foot_never_breathes() {
         // Standing, and as he sets off and stops, at two moments of a breath.
         [(0., 0.), (1., 0.), (1., 1.)].map(|(clip, share)| {
             [1., 2.4].map(|seconds| {
-                let row = [0., tile as f32, x, y, 0., 0., clip, share, 1., 0., 0., x, y];
+                let row = [
+                    0.,
+                    tile as f32,
+                    x,
+                    y,
+                    0.,
+                    0.,
+                    clip,
+                    share,
+                    1.,
+                    0.,
+                    0.,
+                    x,
+                    y,
+                    x,
+                    y,
+                    0.,
+                    0.,
+                ];
                 assert_eq!(board.pose_units(&row), [1]);
                 gpu.picture_at(&mut board, [256, 256], seconds)
             })
@@ -1849,6 +2089,27 @@ fn figure(
     kind: &str,
     people: Option<&str>,
 ) -> impl FnMut(f32, f32, f32) -> image::RgbaImage {
+    figure_with(gpu, kind, people, &|_| {})
+}
+
+/// The same with another manifest.
+fn figure_with(
+    gpu: &Gpu,
+    kind: &str,
+    people: Option<&str>,
+    edit: &dyn Fn(&mut serde_json::Value),
+) -> impl FnMut(f32, f32, f32) -> image::RgbaImage {
+    let mut draw = giving(gpu, kind, people, edit);
+    move |seconds, clip, share| draw(seconds, clip, share, 0., 1.)
+}
+
+/// The same, as it leans this far east, on a way of so many hexes.
+fn giving(
+    gpu: &Gpu,
+    kind: &str,
+    people: Option<&str>,
+    edit: &dyn Fn(&mut serde_json::Value),
+) -> impl FnMut(f32, f32, f32, f32, f32) -> image::RgbaImage {
     let tiles = vec![("Plains", true, 0); (SIZE[0] * SIZE[1]) as usize];
     let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
     let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
@@ -1856,16 +2117,102 @@ fn figure(
     let units = serde_json::json!([0, [{"id": 1, "kind": kind, "faction": people.filter(|p| *p != "Barbarians"),
         "raider": people == Some("Barbarians"), "color": [20, 80, 100, 255]}]]);
     board.update_units(&units.to_string()).unwrap();
-    gpu.packs(&mut board);
+    let wanted = board.packs_wanted();
+    gpu.install_with(&mut board, &wanted, edit);
     let home = SIZE[0] * 4 + 5;
     let [x, y] = middle(home);
     board
         .set_view([x, y - 14.], 2.4, 50., 0., [160., 120.])
         .unwrap();
-    move |seconds, clip, share| {
-        let row = [0., home as f32, x, y, 0., 0., clip, share, 1., 0., 0., x, y];
+    move |seconds, clip, share, lean, hexes| {
+        let row = [
+            0.,
+            home as f32,
+            x,
+            y,
+            0.,
+            0.,
+            clip,
+            share,
+            hexes,
+            0.,
+            0.,
+            x,
+            y,
+            x,
+            y,
+            lean,
+            0.,
+        ];
         assert_eq!(board.pose_units(&row).len(), 1);
         gpu.picture_at(&mut board, [320, 240], seconds)
+    }
+}
+
+/// A horse brings all four feet round on every hex, so a hex later it is in the same place of its stride.
+#[test]
+fn a_horse_goes_a_whole_round_to_a_hex() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut draw = giving(&gpu, "Cavalry", None, &|_| {});
+    let [first, half, next] = [0.5, 1., 1.5].map(|hexes| draw(0., 1., hexes, 0., 3.));
+    let apart = |b: &image::RgbaImage| {
+        let off = first
+            .iter()
+            .zip(b.iter())
+            .filter(|(a, b)| a.abs_diff(**b) > 8);
+        off.count()
+    };
+    let [half, next] = [half, next].map(|b| apart(&b));
+    assert!(half > 3000 && next * 20 < half, "{half} {next}");
+}
+
+/// People, a vehicle and an aircraft go the way they are pushed, and the stone under them stays where it is.
+#[test]
+fn a_struck_piece_leans_off_its_stone() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    for (kind, lean, rows) in [
+        ("Spearman", 0.15, 10..60),
+        ("Tank", 0.1, 50..90),
+        ("Fighter", 0.15, 20..80),
+    ] {
+        let mut draw = giving(&gpu, kind, None, &|_| {});
+        let [still, east, west] = [0., lean, -lean].map(|lean| draw(0., 0., 0., lean, 1.));
+        let _ = std::env::var("LEGATUM_LEAN").map(|to| {
+            for (name, a) in [("still", &still), ("east", &east)] {
+                a.save(format!("{to}/{kind}-{name}.png")).unwrap();
+            }
+        });
+        let far = |a: &image::RgbaImage, x: u32, y: u32| {
+            let (now, rest) = (a.get_pixel(x, y), still.get_pixel(x, y));
+            (0..3).map(|k| now[k].abs_diff(rest[k])).max()
+        };
+        // From where to where across it changed.
+        let across = |a: &image::RgbaImage| {
+            let on = |x: &u32| rows.clone().any(|y| far(a, *x, y) > Some(60));
+            let mut changed = (0..a.width()).filter(on);
+            let first = changed.next().unwrap();
+            (first, changed.next_back().unwrap())
+        };
+        let [e, w] = [&east, &west].map(across);
+        assert!(w.0 + w.1 + 4 < e.0 + e.1, "{kind}: {e:?} {w:?}");
+        // Its owner's colour is on the rim of the stone. Nothing of the piece covers that on its left.
+        let rim = |a: &image::RgbaImage| {
+            let blue = |x: u32, y: u32| {
+                let p = a.get_pixel(x, y);
+                p[2] > p[0].saturating_add(60)
+            };
+            (0..a.width()).find(|x| (120..230).any(|y| blue(*x, y)))
+        };
+        let [before, e, w] = [&still, &east, &west].map(|a| rim(a).unwrap());
+        // A shadow may darken its last pixel.
+        assert!(
+            e.abs_diff(before) < 2 && w.abs_diff(before) < 2,
+            "{kind}: {before} {e} {w}"
+        );
     }
 }
 
@@ -1881,9 +2228,11 @@ fn people_stand_still_on_a_stopped_clock_and_never_jump() {
             .map(|(a, b)| u64::from(a.abs_diff(*b)));
         off.sum::<u64>()
     };
-    // The Barbarian Spearman has no clip of his own, and breathes.
     let kinds = ["Spearman", "Archer", "Rifleman", "Horseman", "Pikeman"].map(|k| (k, None));
-    for (kind, people) in kinds.into_iter().chain([("Spearman", Some("Barbarians"))]) {
+    for (kind, people) in kinds
+        .into_iter()
+        .chain([("Spearman", Some("Barbarians")), ("Knight", Some("India"))])
+    {
         let mut draw = figure(&gpu, kind, people);
         let still = draw(0., 0., 0.);
         // A movement that starts or ends on a stopped clock does so from the same pose.
@@ -1905,6 +2254,108 @@ fn people_stand_still_on_a_stopped_clock_and_never_jump() {
                 );
             }
         }
+    }
+}
+
+/// In the air it shows without its stone, half gone the land behind it shows through by half, and gone it leaves nothing.
+#[test]
+fn an_aircraft_in_the_air_fades_over_the_land() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let tiles = vec![("Plains", true, 0); (SIZE[0] * SIZE[1]) as usize];
+    let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+    let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
+    let mut board = small_board(&gpu, &land.to_string(), shore);
+    let units = r#"[0,[{"id":1,"kind":"JetBomber","color":[20,80,100,255]}]]"#;
+    board.update_units(units).unwrap();
+    gpu.packs(&mut board);
+    let home = SIZE[0] * 4 + 5;
+    let [x, y] = middle(home);
+    board
+        .set_view([x, y - 14.], 2.4, 50., 0., [160., 120.])
+        .unwrap();
+    let mut draw = |clip: f32, gone: f32| {
+        let row = [
+            0.,
+            home as f32,
+            x,
+            y,
+            0.,
+            1.,
+            clip,
+            0.,
+            12.,
+            0.,
+            gone,
+            x,
+            y,
+            x,
+            y,
+            0.,
+            0.,
+        ];
+        assert_eq!(board.pose_units(&row), [1]);
+        gpu.picture_at(&mut board, [320, 240], 0.)
+    };
+    let [gone, half, whole] = [1., 0.5, 0.].map(|gone| draw(8., gone));
+    let (mut seen, mut off) = (0, 0.);
+    for ((a, b), c) in gone.pixels().zip(half.pixels()).zip(whole.pixels()) {
+        for i in 0..3 {
+            let [a, b, c] = [a, b, c].map(|p| f32::from(p.0[i]));
+            if (a - c).abs() > 60. {
+                seen += 1;
+                off += (b - a) / (c - a);
+            }
+        }
+    }
+    assert!(seen > 500, "{seen}");
+    let share = off / seen as f32;
+    eprintln!("drew an aircraft: {seen} values differ, half gone shows {share}");
+    assert!((0.35..0.65).contains(&share), "{share}");
+}
+
+/// A blow rolls a boat as far on a stopped clock and too far off for the swell as it does on the swell.
+#[test]
+fn a_struck_boat_rolls_as_far_with_the_swell_as_without() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let home = SIZE[0] * 4 + 5;
+    let [x, y] = middle(home);
+    let mut board = sea(&gpu, [-1, -1], -400.);
+    board
+        .update_units(r#"[0, [{"id": 1, "kind": "Spearman", "color": [20, 80, 100, 255]}]]"#)
+        .unwrap();
+    gpu.packs(&mut board);
+    let mut rolled = |zoom, seconds| {
+        let [still, struck] = [0., 0.06].map(|lean| {
+            board
+                .set_view([x, y - 6.], zoom, 50., 0., [160., 120.])
+                .unwrap();
+            let (home, clip, hexes) = (home as f32, 0., 1.);
+            let row = [
+                0., home, x, y, 0., 0., clip, 0., hexes, 0., 0., x, y, x, y, lean, 0.,
+            ];
+            assert_eq!(board.pose_units(&row).len(), 1);
+            gpu.picture_at(&mut board, [320, 240], seconds)
+        });
+        let far = still.iter().zip(struck.iter());
+        let far = far.map(|(a, b)| u64::from(a.abs_diff(*b))).sum::<u64>();
+        (far, board.ambient())
+    };
+    // The picture has two pixels to a point, so the swell starts at a zoom of a quarter.
+    for (name, without, with) in [
+        ("clock", rolled(2.4, 0.), rolled(2.4, 2.)),
+        ("far off", rolled(0.245, 2.), rolled(0.255, 2.)),
+    ] {
+        let ((without, calm), (with, swell)) = (without, with);
+        assert_eq!((calm, swell), (0, 8), "{name}");
+        assert!(with > 500, "{name}: {with}");
+        assert!(
+            without * 3 < with * 4 && with * 3 < without * 4,
+            "{name}: {without} {with}"
+        );
     }
 }
 
@@ -1931,7 +2382,25 @@ fn a_boat_rides_the_swell_only_in_sight() {
         board
             .set_view([x, y - 6.], zoom, 50., 0., [160., 120.])
             .unwrap();
-        let row = [0., home as f32, x, y, 0., 0., clip, share, 1., 0., 0., x, y];
+        let row = [
+            0.,
+            home as f32,
+            x,
+            y,
+            0.,
+            0.,
+            clip,
+            share,
+            1.,
+            0.,
+            0.,
+            x,
+            y,
+            x,
+            y,
+            0.,
+            0.,
+        ];
         assert_eq!(board.pose_units(&row).len(), 1);
         (
             gpu.picture_at(&mut board, [320, 240], seconds),
@@ -1968,17 +2437,59 @@ fn a_boat_rides_the_swell_only_in_sight() {
 
     let mut board = sea(&gpu, [home, -1], -400.);
     board.update_units(units).unwrap();
-    let row = [0., home as f32, x, y, 0., 0., 0., 0., 1., 0., 0., x, y];
+    let row = [
+        0.,
+        home as f32,
+        x,
+        y,
+        0.,
+        0.,
+        0.,
+        0.,
+        1.,
+        0.,
+        0.,
+        x,
+        y,
+        x,
+        y,
+        0.,
+        0.,
+    ];
     assert!(board.pose_units(&row).is_empty(), "only remembered");
 }
 
-/// The War Elephant has no march of its own. It goes on standing as it glides along, and doesn't freeze.
+/// How it leaves and takes up its standing is in `people_stand_still_on_a_stopped_clock_and_never_jump`.
 #[test]
-fn a_war_elephant_stands_as_it_glides() {
+fn a_war_elephant_walks() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
     let mut draw = figure(&gpu, "Knight", Some("India"));
+    for t in [0., 1., 3.] {
+        let standing = draw(t, 0., 0.);
+        for share in [0.3, 0.5, 0.7] {
+            let step = draw(t, 1., share);
+            let moved = standing.pixels().zip(step.pixels());
+            let moved = moved.filter(|(a, b)| (0..3).any(|k| a[k].abs_diff(b[k]) > 24));
+            let moved = moved.count();
+            assert!(moved > 300, "{moved} at {t}, {share} of the way");
+        }
+    }
+}
+
+/// A piece with a standing clip and no march goes on standing as it glides along, and doesn't freeze.
+#[test]
+fn what_has_no_march_stands_as_it_glides() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut draw = figure_with(&gpu, "Knight", Some("India"), &|list| {
+        if list["clips"].get("march").is_some() {
+            list["clips"].as_object_mut().unwrap().remove("march");
+            list.as_object_mut().unwrap().remove("gait");
+        }
+    });
     let standing = [1., 3.].map(|t| draw(t, 0., 0.));
     assert!(standing[0] != standing[1], "it never moves");
     for (t, alone) in [1., 3.].into_iter().zip(&standing) {
@@ -3131,7 +3642,10 @@ fn water_moves_at_the_wonders_somebody_built() {
             // Just past where it stops, the paint could still show it. Something else may have the map drawn again.
             let (far, asked) = look(0.28, 3.);
             assert_eq!(asked, 0, "{what} too far off");
-            assert!(far == look(0.28, 7.).0, "{what} moves too far off");
+            let later = look(0.28, 7.).0;
+            let (a, b) = (far.pixels(), later.pixels());
+            let apart: Vec<_> = a.zip(b).filter(|(a, b)| a != b).take(4).collect();
+            assert!(apart.is_empty(), "{what} moves too far off: {apart:?}");
         }
     }
 }
@@ -3653,6 +4167,86 @@ fn fish_swim_only_where_the_seat_sees_them() {
     look(&mut board, [x, y], 1.25);
     shot(&mut board, 6.);
     assert!(board.ambient() == 0, "the last seat's fish");
+}
+
+/// In the open, the town burns. Where the same flames would cross the Spearman, the solid figure hides them.
+#[test]
+fn roof_fires_stay_behind_the_garrison() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let count = (SIZE[0] * SIZE[1]) as usize;
+    let tiles = vec![("Desert", true, 0); count];
+    let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+    let known: Vec<_> = (0..count).map(|i| i > 0).collect();
+    let (size, _) = shores(&known, 4., [0; 4]);
+    let inland = [255, 0, 90, 58].repeat((size[0] * size[1]) as usize);
+    let mut board = bare_board(&gpu, &packet.to_string(), (size, inland));
+    let tile = 5 * SIZE[0] + 5;
+    let [x, y] = middle(tile);
+    let hurt = |board: &mut Board, burnt: u8| {
+        let city = serde_json::json!([0, [[tile, 7, 0, 1, "India", 0, 0, burnt, [150, 40, 80]]]]);
+        board.update_cities(&city.to_string()).unwrap();
+    };
+    hurt(&mut board, 0);
+    board
+        .update_units(r#"[0,[{"id":1,"kind":"Spearman","color":[150,40,80,255]}]]"#)
+        .unwrap();
+    let packs: Vec<_> = board
+        .packs_wanted()
+        .into_iter()
+        .filter(|p| p.starts_with("town-") || p == "unit-foot")
+        .collect();
+    gpu.install(&mut board, &packs);
+    board
+        .set_view([x, y - 6.], 2.4, 50., 0., [180., 120.])
+        .unwrap();
+    let pictures = |board: &mut Board| {
+        [0, 1, 3].map(|burnt| {
+            hurt(board, burnt);
+            gpu.picture_at(board, [360, 240], 0.)
+        })
+    };
+    let [clear, smoke, fire] = pictures(&mut board);
+    let flame = |p: &image::Rgba<u8>| p[0] > 215 && p[0] > p[2].saturating_add(100);
+    let hot: Vec<_> = fire
+        .enumerate_pixels()
+        .filter(|&(x, y, p)| flame(p) && !flame(smoke.get_pixel(x, y)))
+        .collect();
+    assert!(hot.len() > 35, "only {} flame pixels", hot.len());
+    // Step left from the normal garrison position, in front of the western roof.
+    let row: [f32; legatum_render::board::POSE] = [
+        0.,
+        tile as f32,
+        x - 16.,
+        y,
+        0.,
+        0.,
+        0.,
+        0.,
+        1.,
+        0.,
+        0.,
+        x,
+        y,
+        x,
+        y,
+        0.,
+        0.,
+    ];
+    assert_eq!(board.pose_units(&row), [1]);
+    let [guard, _, burning] = pictures(&mut board);
+    let hidden = hot
+        .iter()
+        .filter(|&&(x, y, _)| {
+            let figure = guard.get_pixel(x, y);
+            figure != clear.get_pixel(x, y) && figure == burning.get_pixel(x, y)
+        })
+        .count();
+    assert!(
+        hidden > 12,
+        "only {hidden} flame pixels hidden by the garrison"
+    );
 }
 
 /// Pennants fly over a town in its owner's colour. They stream only over a town in sight, and only while the clock runs.
@@ -4223,6 +4817,10 @@ fn mineral_deposits_clear_wide_unit_bases_and_stay_visible() {
                 0.,
                 0.,
                 0.,
+                mx,
+                my,
+                0.,
+                0.,
             ]);
         }
         assert_eq!(board.pose_units(&poses).len(), resources.len());
@@ -4388,6 +4986,10 @@ fn mineral_deposit_stills() {
                 0.,
                 0.,
                 0.,
+                0.,
+                0.,
+                mx,
+                my,
                 0.,
                 0.,
             ]);

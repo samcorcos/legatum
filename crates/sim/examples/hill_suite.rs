@@ -593,9 +593,15 @@ struct FixtureTurn {
 const GAME_FORMAT: &str = "legatum-human-game";
 
 fn load_game(args: &mut Args) -> Snapshot {
-    let file: GameFixture =
+    let mut file: Value =
         serde_json::from_str(&std::fs::read_to_string(&args.game).expect("read game"))
             .expect("recorded game json");
+    // An older recording may hold actions that left the game (paying an Age card).
+    for turn in file["turns"].as_array_mut().expect("recorded turns") {
+        let orders = turn["orders"].as_array_mut().expect("recorded orders");
+        orders.retain(|o| !legatum_wasm::tape::removed_action(o));
+    }
+    let file: GameFixture = serde_json::from_value(file).expect("recorded game json");
     assert_eq!(file.format, GAME_FORMAT, "not a recorded human game");
     assert_eq!(file.version, 1, "unsupported recorded game version");
     // Read like `rehash_scenarios` does: a rules bump after the cut does not refuse the
@@ -1745,7 +1751,7 @@ fn oil_trace_line(state: &GameState, seat: PlayerId, orders: &[Order]) -> Value 
         .filter(|(i, t)| {
             t.resource == Some(oil)
                 && t.owner != Some(seat)
-                && resources::known_to(oil, &player.techs)
+                && resources::known_to(state.setup.rule_experiments, oil, &player.techs)
                 && state
                     .cities_of(seat)
                     .any(|c| c.pos.distance(state.map.hex_at(*i)) <= 3)

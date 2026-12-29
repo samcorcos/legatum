@@ -181,7 +181,7 @@ it('every category header and every line wears a medallion with the line’s own
   const events: Event[] = [
     { type: 'CityCaptured', city: 1, from: view.players.find((p) => p.team !== view.team)!.id, to: 0 },
     { type: 'TechResearched', player: 0, tech: 'BronzeWorking' },
-    { type: 'EraObjectiveScored', player: 0, era: 2, slot: 0, objective: 'Learn 9 technologies' },
+    { type: 'MissionCompleted', player: 0, chapter: 1, route: 1, city: 1, name: 'Home', vp: 1 },
   ];
   useGame.setState({ report: report(3, events), reportHistory: pushReport([], report(3, events)), reportOpen: true });
   render();
@@ -198,21 +198,15 @@ it('every category header and every line wears a medallion with the line’s own
   expect(capture.querySelector('.rm-sign')).not.toBeNull();
 });
 
-it('a World Age line in the report opens the score ledger from its control', () => {
-  const rival = view.players.find((p) => p.team !== view.team)!.id;
-  const age = report(3, [{ type: 'AgeBegan', era: 2, first: rival }]);
-  useGame.setState({ report: age, reportHistory: pushReport([], age), reportOpen: true, vpExpanded: false });
+it('a mission line in the report opens the score ledger from its control', () => {
+  const scored = report(3, [{ type: 'MissionCompleted', player: 0, chapter: 1, route: 1, city: view.cities[0].id, name: view.cities[0].name, vp: 1 }]);
+  useGame.setState({ report: scored, reportHistory: pushReport([], scored), reportOpen: true, vpExpanded: false });
   render();
-  const row = [...host.querySelectorAll<HTMLElement>('.rline')].find((r) => r.textContent?.includes('Age began'))!;
-  expect(row.textContent).toContain('entered the');
-  expect(row.textContent).toContain('Its card is open to every empire.');
+  const row = [...host.querySelectorAll<HTMLElement>('.rline')].find((r) => r.textContent?.includes('mission'))!;
   const links = [...row.querySelectorAll<HTMLButtonElement>('.rline-show-card')];
-  expect(links.map((b) => b.textContent)).toEqual(['Show score check', 'Score ledger']);
-  act(() => links[1].click());
-  expect(useGame.getState().vpExpanded).toBe(true);
-  // Every player can see the Age's score check again, not only the empire that opened it.
+  expect(links.map((b) => b.textContent)).toEqual(['Score ledger']);
   act(() => links[0].click());
-  expect(useGame.getState().eraReopen).toEqual({ era: 2, first: false, age: rival });
+  expect(useGame.getState().vpExpanded).toBe(true);
 });
 
 it('opening a line brings its detail into view (#2174)', () => {

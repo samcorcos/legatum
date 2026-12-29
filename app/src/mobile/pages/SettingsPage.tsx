@@ -38,7 +38,7 @@ export function SettingsPage({ onClose, onAccount }: { onClose: () => void; onAc
   const { session } = accountNow;
   const syncState = accountNow.loadingSaves ? 'syncing' : shownSync(accountNow);
   const signedIn = !!session;
-  const [unsynced] = useUnsyncedGame();
+  const { game: unsynced, checking } = useUnsyncedGame();
   // An older "off" switch reads as a slider at zero; moving it up turns that part back on.
   const part = (on: 'sfxOn' | 'musicOn', volume: 'sfx' | 'music') => sound[on] ? Math.round(sound[volume] * 100) : 0;
 
@@ -81,7 +81,7 @@ export function SettingsPage({ onClose, onAccount }: { onClose: () => void; onAc
             <span className="m-row-art m-emblem"><LineIcon name="account" /></span>
             <span className="m-row-text">
               <span className="m-row-line"><b>{signedIn ? session.account.email : 'Sign in'}</b></span>
-              <small>{signedIn ? settingsSyncLine(syncState, !!unsynced) : 'Keep your games across devices'}</small>
+              <small>{signedIn ? settingsSyncLine(syncState, !!unsynced, checking) : 'Keep your games across devices'}</small>
             </span>
             <Icon name="ui-chevron-down" size={14} className="m-chev" />
           </button></li>

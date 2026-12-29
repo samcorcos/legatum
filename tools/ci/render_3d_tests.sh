@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-#   tools/ci/render_3d_tests.sh [all | build | hidden-land | rest]
+#   tools/ci/render_3d_tests.sh [all | build | hidden-land | rest | nightly]
 #
 # The 3D map's own Rust tests: crates/render with its `landscape` feature, which no group in rust_test_groups.py turns
-# on. Run by local-ci.sh (all) and by ci.yml's `render-3d`, which gives three long-running tests a runner of their
+# on. Run by local-ci.sh (all) and by ci.yml's `render-3d`, which gives some long-running tests a runner of their
 # own (hidden-land) beside the others (rest). A new library or board test runs here unless it is named below.
 #
 # The drawing tests need a graphics chip; on Linux a software one does (apt-get install mesa-vulkan-drivers). Without
@@ -10,9 +10,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-# Left out by name: they pass, but take one to seven minutes each on a hosted runner.
-left_out=(
-  a_change_plants_what_a_board_opened_afresh_has
+# Nightly only (46–305 seconds each on hosted x86 Mesa). Use full names for --exact.
+nightly=(
+  board::tests::a_change_plants_what_a_board_opened_afresh_has
   a_thin_shadow_is_one_unbroken_line
   a_wonder_on_unknown_land_stands_in_the_fog
   a_wood_with_a_border_goes_into_the_fog_with_its_ground
@@ -27,8 +27,11 @@ left_out=(
 )
 hidden_land=(
   a_game_that_grew_looks_like_the_same_game_opened_afresh
+  a_gust_leaves_a_farms_river_and_beach_alone
+  a_lone_hill_reads_as_a_hill_from_every_side
   a_work_is_worked_only_in_sight
   unseen_land_changes_no_pixel
+  water_moves_at_the_wonders_somebody_built
 )
 
 cargo_test=(cargo test --profile ci-test -p legatum-render --features landscape --lib --test board --no-fail-fast)
@@ -37,13 +40,15 @@ filter=()
 case "$part" in
   build) exec "${cargo_test[@]}" --no-run ;;
   hidden-land) filter=(--exact "${hidden_land[@]}") ;;
-  rest) left_out+=("${hidden_land[@]}") ;;
-  all) ;;
+  nightly) filter=(--exact "${nightly[@]}") ;;
+  rest|all)
+    for name in "${nightly[@]}"; do filter+=(--skip "$name"); done
+    if [ "$part" = rest ]; then
+      for name in "${hidden_land[@]}"; do filter+=(--skip "$name"); done
+    fi
+    ;;
   *) echo "unknown part: $part" >&2; exit 2 ;;
 esac
-if [ "$part" != hidden-land ]; then
-  for name in "${left_out[@]}"; do filter+=(--skip "$name"); done
-fi
 
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
@@ -55,4 +60,12 @@ fi
 if ! grep -qE '^test result: ok\. [1-9]' "$log"; then
   echo "FAILED: no test ran" >&2
   exit 1
+fi
+if [ "$part" = nightly ]; then
+  # Cargo prints a separate summary for the library and the board integration tests.
+  passed=$(awk '/^test result: ok\./ { n += $4 } END { print n+0 }' "$log")
+  if [ "$passed" -ne "${#nightly[@]}" ]; then
+    echo "FAILED: ran $passed of ${#nightly[@]} nightly tests" >&2
+    exit 1
+  fi
 fi

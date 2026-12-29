@@ -2,6 +2,7 @@
 // triangle and a comparison with the unit they replace, buildings with what they give and why you want them,
 // effects with a real icon (an upgrade shows both miniatures). Numbers come from the rules data and the view's
 // unlock forecast, never from prose here; the flavour lines live in unlockLore.ts.
+import { unitSupplyLine } from '../resources';
 import {
   BUILDING_STATS, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, RULES, WALLS_FIRE_RULE, CLASS_NAME, KESHIG_SHOT_LIMIT, MOUNTED_MOVES, NO_CLASS_BONUS, hasUnlimitedAirRange, UNIT_NAME, UNIT_STATS, attacksInMelee, buildingBlurb, buildingCardStats, missionBuilding,
   effectiveUnitCost, familyNames, itemName, pluralUnit, unitClass, unitEraTier, isGreatWork, unitStatsFor,
@@ -41,6 +42,7 @@ export interface UnitHover {
   era: string;
   flavour: string;
   matchup: UnitMatchup | null;
+  supply: string | null;
   /** The unit's own rule line when it is no part of the triangle (siege, air, scout, settler). */
   rule: string | null;
   stats: HoverStat[];
@@ -119,7 +121,7 @@ const deltaPercent = (now: number, was: number): HoverStat['delta'] => {
   return { text: `${pct > 0 ? '+' : '−'}${Math.abs(pct)}%`, tone: pct > 0 ? 'good' : 'bad' };
 };
 
-function unitHover(entry: TechCardUnlock, unit: UnitKind, faction: Faction): UnitHover {
+function unitHover(entry: TechCardUnlock, unit: UnitKind, faction: Faction, industry: boolean): UnitHover {
   const u = entry.unlock;
   const name = entry.label;
   const now = unitStatsFor(faction, unit);
@@ -145,13 +147,15 @@ function unitHover(entry: TechCardUnlock, unit: UnitKind, faction: Faction): Uni
     stats.push({ id: 'moves', label: 'Moves', value: moves, from, delta: from === undefined || from === moves ? null : { text: `${moves > from ? '+' : '−'}${Math.abs(moves - from)}`, tone: moves > from ? 'good' : 'bad' } });
   }
   const triangle = cls === 'Melee' || cls === 'Ranged' || cls === 'Mounted';
+  const rule = bow ? KESHIG_SHOT_LIMIT : !cls || !triangle ? UNIT_STATS[unit].blurb : null;
   return {
     type: 'unit', kind: unit, name,
     classLabel: cls ? CLASS_NAME[cls] : null,
     era: eraName(unitEraTier(unit)),
     flavour: PIECE_LORE[name] ?? UNIT_LORE[unit],
     matchup: unitMatchup(cls, bow, unitEraTier(unit) >= RULES.triangleEndsAtEraTier),
-    rule: bow ? KESHIG_SHOT_LIMIT : !cls || !triangle ? UNIT_STATS[unit].blurb : null,
+    supply: entry.locked ? null : unitSupplyLine(unit, faction, industry, { canBuy: u?.buy_cost != null }),
+    rule,
     stats,
     replaces: prevKind ? { kind: prevKind, name: itemName({ kind: 'Unit', unit: prevKind }, faction) } : null,
     upgradeCost: u?.upgrade_cost ?? null,
@@ -162,7 +166,7 @@ function unitHover(entry: TechCardUnlock, unit: UnitKind, faction: Faction): Uni
   };
 }
 
-function buildingHover(entry: TechCardUnlock, building: BuildingKind, faction: Faction, missions: boolean): BuildingHover {
+function buildingHover(entry: TechCardUnlock, building: BuildingKind, faction: Faction): BuildingHover {
   const u = entry.unlock;
   const stats = buildingCardStats(faction, building);
   const yields = YIELD_KEYS.filter((k) => stats.yields[k]).map((k): [YieldKey, number] => [k, stats.yields[k] as number]);
@@ -171,7 +175,7 @@ function buildingHover(entry: TechCardUnlock, building: BuildingKind, faction: F
     type: 'building', kind: building, name: entry.label,
     tag: stats.warBuilding ? 'War building' : 'Building',
     flavour: PIECE_LORE[entry.label] ?? BUILDING_LORE[building],
-    why: missions && building === 'Agoge' ? 'Units trained here start one level higher, and veterans retire here for a mission.' : missions && isGreatWork(building) ? 'One of your missions may ask for it.' : missionBuilding({ kind: 'Building', building }, missions)?.summary ?? BUILDING_WHY[building],
+    why: entry.supply ?? (building === 'Agoge' ? 'Units trained here start one level higher, and veterans retire here for a mission.' : isGreatWork(building) ? 'One of your missions may ask for it.' : missionBuilding({ kind: 'Building', building })?.summary ?? BUILDING_WHY[building]),
     yields,
     cityStrength: stats.cityStrength,
     upgradesFrom: family ? itemName({ kind: 'Building', building: family }, faction) : null,
@@ -180,7 +184,7 @@ function buildingHover(entry: TechCardUnlock, building: BuildingKind, faction: F
     buyCost: u?.buy_cost ?? null,
     locked: entry.locked,
     // Walls and the piece that replaces them differ in strength: the line carries the faction's own number.
-    rule: building === 'Walls' ? `+${stats.cityStrength} city strength; ${WALLS_FIRE_RULE}` : missionBuilding({ kind: 'Building', building }, missions, faction)?.blurb ?? buildingBlurb(faction, building),
+    rule: entry.supply ? '' : building === 'Walls' ? `+${stats.cityStrength} city strength; ${WALLS_FIRE_RULE}` : missionBuilding({ kind: 'Building', building }, faction)?.blurb ?? buildingBlurb(faction, building),
     piece: pieceComparison(faction, { kind: 'Building', building }),
   };
 }
@@ -229,15 +233,17 @@ const EFFECT_WHY: [RegExp, string][] = [
   [/(?:per Granary family|for each Granary and Mill)/, 'Every {Granary} you own adds more Food.'],
   [/(?:per Workshop family|for each Workshop, )/, 'Every {Workshop} you own adds more Production.'],
   [/^Factories \+2 Production$/, 'Each supplied Factory adds 2 Production.'],
+  [/^Chip Fabs no longer need extra Oil/, 'Every active Chip Fab frees 1 Oil. Each batch still needs 1 Machines and 1 Silicon.'],
   [/^Factories no longer need Coal$/, 'Fusion replaces Coal, so your Factories keep working without it, and the Coal they used is free for other things.'],
   [/^Factories, Stock Exchanges and Research Labs no longer need Coal or Oil$/, 'Fusion replaces fossil fuels for these buildings: Factories no longer use Coal, and Stock Exchanges and Research Labs no longer use Oil, freeing that supply for units and aircraft. Earlier building tiers still keep their Iron and Niter.'],
   [/^Pastures \+1 Production$/, 'Every Pasture and Ranch you work adds 1 Production: no orders.'],
   [/free of upkeep$/, 'City upkeep starts one city later, so a growing empire keeps more Gold.'],
   [/^Technologies others know cost/, 'Where tech diffusion applies, takes another 5% of the listed Science cost off (up to 55% combined with diffusion).'],
+  [/^\+10% Science in cities with a University$/, 'A city with a {University} makes a tenth more Science, so your most learned cities gain the most.'],
   [/^Production Gold purchases cost/, 'Units, buildings and Walls upgrades cost a tenth less Gold to buy; tiles and buying a city are unchanged.'],
   [/^Ranged land units earn 1 more experience/, 'Each shot at a unit gives 1 more experience, so ranged land units reach their next level sooner (excludes aircraft).'],
-  [/^Units heal 5 more outside/, 'When a unit can rest outside your territory, it heals an extra 5 health each turn.'],
-  [/^Units heal 10 more in your/, 'When a unit can rest in your territory, it heals an extra 10 health each turn.'],
+  [/^(?:Units|Resting land units) heal 5 more outside/, 'When a unit can rest outside your territory, it heals an extra 5 health each turn.'],
+  [/^(?:Units|Resting land units) heal 10 more in your/, 'When a unit can rest in your territory, it heals an extra 10 health each turn.'],
   [/^Cities see 1 tile farther$/, 'Your cities see one tile farther, so you can spot an approaching army earlier.'],
   [/(?:per University family|for each University and Research Lab)/, 'Each {University} adds 1 Science.'],
   [/Oil Wells/, 'Your Oil Wells add Gold without being rebuilt.'],
@@ -267,9 +273,9 @@ function effectHover(entry: TechCardUnlock, faction: Faction, industry = false):
 }
 
 /** The hovercard for one unlock entry of a tech card. */
-export function unlockHover(entry: TechCardUnlock, faction: Faction, missions = false, industry = false): UnlockHover {
+export function unlockHover(entry: TechCardUnlock, faction: Faction, industry = false): UnlockHover {
   const item = entry.unlock?.item;
-  if (item?.kind === 'Unit') return unitHover(entry, item.unit, faction);
-  if (item?.kind === 'Building') return buildingHover(entry, item.building, faction, missions);
+  if (item?.kind === 'Unit') return unitHover(entry, item.unit, faction, industry);
+  if (item?.kind === 'Building') return buildingHover(entry, item.building, faction);
   return effectHover(entry, faction, industry);
 }

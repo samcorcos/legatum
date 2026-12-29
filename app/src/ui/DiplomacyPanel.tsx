@@ -235,14 +235,14 @@ export function DiplomacyPanel() {
   const openRowRef = useRef<HTMLLIElement>(null);
   const awaitingReply = useGame((s) => { const v = s.views?.[s.seat]; return !!v && (incomingOffers(v).length > 0 || incomingCalls(v).length > 0); });
   const tab = useGame((s) => s.diplomacyTab);
-  const setTab = (diplomacyTab: DiplomacyTab) => useGame.getState().set({ diplomacyTab, dealsTab: 'treaties' });
+  const setTab = (diplomacyTab: DiplomacyTab) => useGame.getState().set({ diplomacyTab, dealsTab: 'treaties', dealsResource: null });
   // A selected empire stays selected across tabs. Reset while closed so reopening
   // that same empire never mounts Quick deals or requests prices for a stale tab.
   useEffect(() => {
-    if (!open && selected !== null && tab !== 'inbox') useGame.getState().set({ diplomacyTab: 'inbox' });
+    if (!open && selected !== null && tab !== 'inbox') useGame.getState().set({ diplomacyTab: 'inbox', dealsResource: null });
   }, [open, selected, tab]);
   const visible = open && !!view;
-  const close = () => useGame.getState().set({ diplomacyOpen: false });
+  const close = () => useGame.getState().set({ diplomacyOpen: false, dealsResource: null });
   const { dialogProps } = useModalDialog({ open: visible, onClose: close, initialFocus: closeButton, restoreFocus: true, backdrop: 'pointerdown', windowEscape: true, trapKeys: true });
   // Opened for one empire (its VP-track row or a city card): keep that empire's row visible in the list.
   // An offer awaiting a reply keeps the inbox at top of the main stage; it is the decision.
@@ -282,7 +282,7 @@ export function DiplomacyPanel() {
   const unmet = teamActions.find(blockedByContact);
   const showTrade = !d.legacy && dealsOn(view);
   const activeTab = tab === 'trade' && !showTrade ? 'inbox' : tab;
-  const openDeal = (targetTeam: TeamId, kind: TreatyKind, gold: number | null, gpt?: number, resources?: ResourceTerm[]) =>
+  const openDeal = (targetTeam: TeamId, kind: TreatyKind, gold: number | null, gpt?: number, resources?: ResourceTerm[], food?: number) =>
     useGame.getState().set({
       diplomacyTakeover: {
         mode: 'deal',
@@ -291,6 +291,7 @@ export function DiplomacyPanel() {
         ...(gold !== null ? { gold } : {}),
         ...(gpt ? { gpt } : {}),
         ...(resources?.length ? { resources } : {}),
+        ...(food ? { food } : {}),
       },
     });
   return <dialog {...dialogProps} className="diplomacy-panel diplomacy-takeover paper-grain" aria-label="Diplomacy" data-game-overlay data-dismissible="diplomacy" data-testid="diplomacy-takeover">
@@ -398,9 +399,22 @@ export function DiplomacyPanel() {
               {relationText(relation, view).map((line) => <p key={line} className={line.startsWith('Protected until') ? 'diplomacy-protected' : undefined}><Amounts text={line} /></p>)}
               {!unmet && relation?.state !== 'War' && tradeRoadLines(view, team).map((line) => <p key={line} data-testid="trade-road-missing">{line}</p>)}
               {activeFoodLines(view, team).map((line, i) => <p key={`food-${i}`} data-testid="active-food-deal"><Amounts text={line} /></p>)}
-              {activeTradeLines(view, team).map(({ sending, kind, text }, i) =>
+              {activeTradeLines(view, team).map(({ sending, kind, text, renewable }, i) =>
                 <p key={`${kind}-${i}`} className={`diplomacy-gpt-deal ${sending ? 'cost' : 'gain'}`} data-testid={`active-${kind}-deal`}>
                   <span className="for-you-mark" aria-hidden="true">{sending ? '−' : '+'}</span>{' '}<Amounts text={text} />
+                  {renewable && !view.finished && dealsOn(view) && relation.state !== 'War' && (
+                    <>
+                      {' '}
+                      <button
+                        type="button"
+                        className="link"
+                        data-testid="active-deal-renew"
+                        onClick={() => openDeal(team, 'Trade', null, 0, [{ resource: renewable.resource, amount: -renewable.amount }])}
+                      >
+                        Renew
+                      </button>
+                    </>
+                  )}
                 </p>)}
               {/* An empire you haven't met: say so once; its Alliance offer shows disabled. */}
               {unmet && <p className="diplomacy-blocked-reason">{notMetText(unmet.blocked_reason!, withThe(empireTitle(view, team)))}</p>}

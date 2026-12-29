@@ -1,13 +1,13 @@
-//! Faction goals: each faction's one objective, worth `data::FACTION_GOAL_VP` (2) for every
-//! faction (user rule, 2026-10-06). This module is the single source for what a goal is
-//! (`spec`), whether it is met (`reached`) and how far along it is (`progress`); scoring, the
-//! views and the UI export (`crates/ai/tests/ui_rules.rs`) all read it.
+//! Great deeds: the one act or work of its own that a people's mission may ask for
+//! (`missions::Deed::GreatDeed`). This module is the single source for what a deed is (`spec`),
+//! whether it stands (`met`) and how far along it is (`view`). It scores nothing by itself: the
+//! mission does.
 //!
-//! A goal is one of three kinds:
-//! - **Permanent**: earned once, kept for good.
-//! - **Live**: scores only while its condition stands; it is lost the turn it stops holding and
-//!   regained when it holds again (the Switzerland' hoard; Byzantium's Walls of Constantinople).
-//! - **Held**: a capturable item; whoever holds it scores (the Yam Relay Station).
+//! A deed is one of three kinds:
+//! - **Permanent**: done once, kept for good.
+//! - **Live**: stands only while its condition holds (the Swiss hoard; the Walls of
+//!   Constantinople).
+//! - **Held**: stands in a city that a rival can take (the Yam Relay Station).
 
 use crate::data;
 use crate::experiments::{FactionRule, RuleExperiments};
@@ -22,24 +22,16 @@ pub enum GoalKind {
     Held,
 }
 
-/// Which rule a faction's goal follows. A goal is a rule, not a faction: the Swarm was a
-/// population goal and is now the Aztecs' New Fire; Sakoku waits for Japan. `default_rule` gives
-/// each faction its rule; `Player::goal_rule` overrides it (scenarios and tests).
+/// Which great deed a faction has (`default_rule`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GoalRule {
-    /// No faction goal (scenarios and tests).
+    /// None: no mission of the people asks for one.
     None,
     /// Switzerland: hold the hoard of Gold (Live).
     Hoard,
-    /// Aztecs: offer population in the New Fire (Permanent, an action).
-    Swarm,
-    /// Reserved for Japan: close the country and hold it closed (Live).
-    Sakoku,
     /// India: hold the Imperial Diwan's city (Held).
     Diwan,
-    /// Byzantium: keep the Walls of Constantinople standing in its original capital (Live; rules
-    /// 81 replaced the Heir, whose saved name still loads).
-    #[serde(alias = "Heir")]
+    /// Byzantium: keep the Walls of Constantinople standing in its original capital (Live).
     Walls,
     /// Germany: Ruhr Foundry in every city, at least 4 cities (Live).
     Factories,
@@ -51,24 +43,17 @@ pub enum GoalRule {
     Hall,
     /// Athens: share the learning (Permanent, an action).
     Broadcast,
-    /// Rome: hold the Colonia Victrix, the city a veteran of `colonia_level` founded beside a rival's
+    /// Rome: hold the Colonia Victrix, the city a veteran of `COLONIA_LEVEL` founded beside a rival's
     /// border (Held).
     Colonia,
     /// Egypt: hold the royal tomb, which every city stops to build (Held).
     Tomb,
-    /// Russia: destroy all owned tile improvements (requiring >= 20) for +2 permanent VP.
-    ScorchedEarth,
     /// Inca: hold at least +100 net Food surplus per turn across all owned cities (Live).
     ImperialGranaries,
 }
 
 /// Switzerland: the treasury a hoard needs.
 pub const SWISS_HOARD_GOLD: i32 = 5_000;
-/// The Swarm (`GoalRule::Swarm`): population sacrificed (calibrated 2026-10-07: 30, about a
-/// third of seats), now the Aztecs' New Fire.
-pub const AZTEC_NEW_FIRE_POPULATION: i32 = 30;
-/// Japan, Sakoku (`GoalRule::Sakoku`): turn ends the country stays closed before it holds its VP.
-pub const SAKOKU_TURNS: i32 = 30;
 /// Athens, Share the Signal: free technologies each rival chooses.
 pub const SIGNAL_FREE_TECHS: u8 = 3;
 /// Sparta, Honour the Fallen: veterans to retire in an Agoge city.
@@ -78,10 +63,8 @@ pub const WILD_COOLDOWN_TURNS: u32 = 10;
 /// Sparta, Honour the Fallen: the promotion level a retiring veteran needs.
 pub const SPARTA_RETIRE_LEVEL: u8 = 3;
 
-/// Rome, Colonia Victrix: the promotion level its founding veteran needs (`colonia_level`).
-pub const COLONIA_LEVEL: u8 = 3;
-/// The same in a missions game, where one mission asks for the Colonia.
-pub const MISSION_COLONIA_LEVEL: u8 = 2;
+/// Rome, Colonia Victrix: the promotion level its founding veteran needs.
+pub const COLONIA_LEVEL: u8 = 2;
 /// Rome, Colonia Victrix: the site is beside a rival's border when a rival owns a tile within
 /// this many tiles of it, so the new city's first ring touches that border.
 pub const COLONIA_BORDER_REACH: i32 = 2;
@@ -92,24 +75,19 @@ pub const TOMB_TURNS: u32 = 15;
 /// Inca, The Imperial Granaries: net Food surplus per turn across all owned cities combined.
 pub const INCA_GRANARIES_NET_FOOD: i32 = 100;
 
-/// Russia, Scorched Earth (`GoalRule::ScorchedEarth`): minimum standing owned tile improvements
-/// required to enact Scorched Earth.
-pub const RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS: i32 = 20;
-
-/// The rules facts of a faction's goal. Text (names, rule sentences) lives in the app's
+/// The rules facts of a great deed. Text (names, rule sentences) lives in the app's
 /// `FACTION_GOAL`, which reads these numbers from the generated rules.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GoalSpec {
     pub rule: GoalRule,
     pub kind: GoalKind,
-    pub vp: u32,
-    /// The number the goal counts toward.
+    /// The number the deed counts toward.
     pub target: i32,
     /// What `progress` counts, for a meter's label ("Gold in the treasury").
     pub label: &'static str,
 }
 
-/// The rule each faction's goal follows.
+/// Each faction's great deed.
 pub fn default_rule(faction: Faction) -> GoalRule {
     match faction {
         Faction::Switzerland => GoalRule::Hoard,
@@ -120,28 +98,21 @@ pub fn default_rule(faction: Faction) -> GoalRule {
         Faction::Sparta => GoalRule::Retire,
         Faction::Mongols => GoalRule::Hall,
         Faction::Athens => GoalRule::Broadcast,
-        Faction::Aztecs => GoalRule::Swarm,
         Faction::Egypt => GoalRule::Tomb,
         Faction::Rome => GoalRule::Colonia,
-        Faction::Russia => GoalRule::ScorchedEarth,
         Faction::Inca => GoalRule::ImperialGranaries,
+        // No mission of the Aztecs or Russia asks for one.
+        _ => GoalRule::None,
     }
 }
 
-/// The rule empire `p`'s goal follows right now.
+/// Empire `p`'s great deed.
 pub fn rule(state: &GameState, p: PlayerId) -> GoalRule {
-    let player = state.player(p);
-    if p.is_barbarian() {
-        // The barbarian record borrows a faction for combat; it has no goal.
-        return player.goal_rule.unwrap_or(GoalRule::Broadcast);
-    }
-    player
-        .goal_rule
-        .unwrap_or_else(|| default_rule(player.faction))
+    default_rule(state.player(p).faction)
 }
 
-/// The reason a goal action gives while an ablation has switched its goal off.
-pub const SWITCHED_OFF: &str = "This faction goal is switched off";
+/// The reason a great deed's action gives while no mission under way asks for it.
+pub const SWITCHED_OFF: &str = "No mission under way asks for this";
 
 /// The faction rule that switches a goal off for ablation (`--rule-off`), if it has one.
 pub fn goal_switch(rule: GoalRule) -> Option<FactionRule> {
@@ -155,11 +126,8 @@ pub fn goal_switch(rule: GoalRule) -> Option<FactionRule> {
         GoalRule::Hall => Some(FactionRule::MongolsGoal),
         GoalRule::Retire => Some(FactionRule::SpartaGoal),
         GoalRule::Broadcast => Some(FactionRule::AthensGoal),
-        GoalRule::Swarm => Some(FactionRule::AztecsGoal),
-        GoalRule::Sakoku => None,
         GoalRule::Colonia => Some(FactionRule::RomeGoal),
         GoalRule::Tomb => Some(FactionRule::EgyptGoal),
-        GoalRule::ScorchedEarth => Some(FactionRule::RussiaGoal),
         GoalRule::ImperialGranaries => Some(FactionRule::IncaGoal),
     }
 }
@@ -169,28 +137,11 @@ fn ablated(rules: RuleExperiments, rule: GoalRule) -> bool {
     goal_switch(rule).is_some_and(|r| rules.rule_off(r))
 }
 
-/// Whether `rule`'s goal is switched off in `rules`: it scores nothing and cannot be reached.
-/// With mission trees on every standalone goal is: a mission may still ask for its deed, and
-/// `switched_off` says whether one does now.
-pub fn rule_switched_off(rules: RuleExperiments, rule: GoalRule) -> bool {
-    rules.missions || ablated(rules, rule)
-}
-
-/// Whether empire `p`'s own goal is switched off.
+/// Whether empire `p`'s great deed can't be worked on now: no mission under way asks for it, or
+/// an ablation switched it off.
 pub fn switched_off(state: &GameState, p: PlayerId) -> bool {
-    let rules = state.setup.rule_experiments;
-    ablated(rules, rule(state, p))
-        || (rules.missions && !crate::missions::great_deed_open(state, p))
-}
-
-/// The goal facts of a faction's own rule, as played under `rules`: a switched-off goal is worth
-/// no VP, so valuations that read `.vp` never plan around it.
-pub fn spec_in(rules: RuleExperiments, faction: Faction) -> GoalSpec {
-    let mut spec = spec(faction);
-    if rule_switched_off(rules, spec.rule) {
-        spec.vp = 0;
-    }
-    spec
+    ablated(state.setup.rule_experiments, rule(state, p))
+        || !crate::missions::great_deed_open(state, p)
 }
 
 /// The goal facts of a rule.
@@ -198,7 +149,6 @@ pub fn spec_for(rule: GoalRule) -> GoalSpec {
     let goal = |kind, target, label| GoalSpec {
         rule,
         kind,
-        vp: data::FACTION_GOAL_VP,
         target,
         label,
     };
@@ -206,18 +156,10 @@ pub fn spec_for(rule: GoalRule) -> GoalSpec {
         GoalRule::None => GoalSpec {
             rule,
             kind: GoalKind::Permanent,
-            vp: 0,
             target: 0,
-            label: "no faction goal yet",
+            label: "no great deed",
         },
         GoalRule::Hoard => goal(GoalKind::Live, SWISS_HOARD_GOLD, "Gold in the treasury"),
-        GoalRule::Swarm => goal(
-            GoalKind::Permanent,
-            AZTEC_NEW_FIRE_POPULATION,
-            "population to spare",
-        ),
-        // Sakoku: live, held once the country stays closed for the required turns.
-        GoalRule::Sakoku => goal(GoalKind::Live, SAKOKU_TURNS, "turns closed"),
         GoalRule::Diwan => goal(GoalKind::Held, 1, "Imperial Diwan held"),
         // The Walls of Constantinople: live, while they stand in the original capital.
         GoalRule::Walls => goal(GoalKind::Live, 1, "Walls of Constantinople standing"),
@@ -234,12 +176,6 @@ pub fn spec_for(rule: GoalRule) -> GoalSpec {
         GoalRule::Colonia => goal(GoalKind::Held, 1, "Colonia Victrix held"),
         // The royal tomb: held, not counted.
         GoalRule::Tomb => goal(GoalKind::Held, 1, "Royal Tomb held"),
-        // Scorched Earth: permanent, destroy all owned improvements (min 20).
-        GoalRule::ScorchedEarth => goal(
-            GoalKind::Permanent,
-            RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS,
-            "tile improvements",
-        ),
         // The Imperial Granaries: live, +100 net Food surplus per turn across all owned cities.
         GoalRule::ImperialGranaries => goal(
             GoalKind::Live,
@@ -254,11 +190,6 @@ pub fn spec(faction: Faction) -> GoalSpec {
     spec_for(default_rule(faction))
 }
 
-/// The goal facts of empire `p` (its `rule`).
-pub fn spec_of(state: &GameState, p: PlayerId) -> GoalSpec {
-    spec_for(rule(state, p))
-}
-
 /// The goal's target.
 pub fn target(faction: Faction) -> i32 {
     rule_target(default_rule(faction))
@@ -267,11 +198,6 @@ pub fn target(faction: Faction) -> i32 {
 /// `target` for a rule.
 pub fn rule_target(rule: GoalRule) -> i32 {
     spec_for(rule).target
-}
-
-/// Whether the empire's own goal condition stands this turn (Permanent and Live goals).
-pub fn reached(state: &GameState, p: PlayerId) -> bool {
-    !switched_off(state, p) && met(state, p)
 }
 
 /// The city a held goal of `p`'s stands in, while `p` holds it: the Colonia, or the city with the
@@ -296,12 +222,8 @@ pub fn met(state: &GameState, p: PlayerId) -> bool {
     match rule(state, p) {
         GoalRule::None => false,
         GoalRule::Hoard => player.gold >= rule_target(GoalRule::Hoard),
-        // the New Fire, the broadcast, the retirement and Scorched Earth are actions: the action
-        // itself sets `faction_goal_done`.
-        GoalRule::Swarm | GoalRule::Broadcast | GoalRule::Retire | GoalRule::ScorchedEarth => {
-            player.faction_goal_done
-        }
-        GoalRule::Sakoku => sakoku_holding(state, p),
+        // Actions: the action itself sets `faction_goal_done`.
+        GoalRule::Broadcast | GoalRule::Retire => player.faction_goal_done,
         GoalRule::Diwan => diwan_holder(state, p) == Some(p),
         GoalRule::Walls => constantinople_walls_city(state, p).is_some(),
         GoalRule::Factories => {
@@ -331,36 +253,6 @@ pub fn inca_net_food(state: &GameState, p: PlayerId) -> i32 {
         .sum()
 }
 
-/// Turn ends the country must stay closed before Sakoku holds.
-pub fn sakoku_target() -> u32 {
-    rule_target(GoalRule::Sakoku) as u32
-}
-
-/// Whether empire `p` has closed the country (Sakoku): it can't declare war or join an
-/// Alliance, learns nothing from abroad (no tech diffusion), and no foreign unit stands in its
-/// land at Peace (`GameState::passage_allowed`). Barbarians are never closed.
-pub fn is_closed(state: &GameState, p: PlayerId) -> bool {
-    !p.is_barbarian() && state.player(p).sakoku_turns.is_some()
-}
-
-/// Whether a team has a member that has closed the country. Alliances are between teams, so one
-/// closed member keeps the whole team out of them.
-pub fn team_closed(state: &GameState, team: TeamId) -> bool {
-    state
-        .players
-        .iter()
-        .any(|q| q.team == team && q.alive && q.sakoku_turns.is_some())
-}
-
-/// Sakoku scores after the country has stayed closed for the full countdown.
-pub fn sakoku_holding(state: &GameState, p: PlayerId) -> bool {
-    state
-        .player(p)
-        .sakoku_turns
-        .is_some_and(|n| n >= sakoku_target())
-        && !p.is_barbarian()
-}
-
 /// Celts, Call the warbands: `(cities of `p` with a barbarian camp in their territory, cities owned)`.
 /// Natural camps never stand inside borders, so a camp in a city's territory is a rite camp.
 pub fn wild_camp_cities(state: &GameState, p: PlayerId) -> (i32, i32) {
@@ -381,76 +273,6 @@ pub fn wild_camp_cities(state: &GameState, p: PlayerId) -> (i32, i32) {
         }
     }
     (with_camp, owned)
-}
-
-/// Population an empire with these city populations can offer: every city keeps at least 1.
-pub fn spare_population_from(populations: impl IntoIterator<Item = i32>) -> i32 {
-    populations.into_iter().map(|pop| (pop - 1).max(0)).sum()
-}
-
-/// Population the empire can offer: every city keeps at least 1.
-pub fn spare_population(state: &GameState, p: PlayerId) -> i32 {
-    spare_population_from(state.cities_of(p).map(|c| c.population))
-}
-
-/// Russia, Scorched Earth: `(standing owned improvements, total owned improvements including
-/// pillaged, active strategic deposit improvement bonuses lost)`.
-/// Only intact (`improved && !pillaged`) improvements count toward the >= 20 eligibility gate;
-/// executing Scorched Earth clears every owned tile's improvement state (`total`), and only an
-/// intact resource improvement working a revealed strategic deposit loses its supply bonus.
-pub fn scorched_earth_counts(state: &GameState, p: PlayerId) -> (i32, i32, i32) {
-    let techs = &state.player(p).techs;
-    let mut standing = 0;
-    let mut total = 0;
-    let mut strategic = 0;
-    for t in &state.map.tiles {
-        if t.owner == Some(p) && t.improved {
-            total += 1;
-            if !t.pillaged {
-                standing += 1;
-                if t.resource.is_some_and(|r| {
-                    crate::resources::is_strategic(r)
-                        && crate::resources::known_to(r, techs)
-                        && crate::improvements::has_resource_improvement(t, r)
-                }) {
-                    strategic += 1;
-                }
-            }
-        }
-    }
-    (standing, total, strategic)
-}
-
-/// Pure New Fire allocation over `(city, population)` pairs: one population at a time from the
-/// currently biggest city (ties: the lower city id), every city keeping at least 1. Shared by
-/// `swarm_plan` and client forecasts.
-pub fn swarm_plan_from(cities: impl IntoIterator<Item = (CityId, i32)>) -> Vec<(CityId, i32)> {
-    let mut left: Vec<(CityId, i32)> = cities.into_iter().collect();
-    left.sort_by_key(|&(id, _)| id);
-    let mut loss: std::collections::BTreeMap<CityId, i32> = Default::default();
-    for _ in 0..AZTEC_NEW_FIRE_POPULATION {
-        // `max_by_key` keeps the last maximum, so iterate ids in reverse to prefer the lower id.
-        let Some(biggest) = left
-            .iter_mut()
-            .rev()
-            .filter(|(_, pop)| *pop > 1)
-            .max_by_key(|(_, pop)| *pop)
-        else {
-            break;
-        };
-        biggest.1 -= 1;
-        *loss.entry(biggest.0).or_default() += 1;
-    }
-    loss.into_iter().collect()
-}
-
-/// What the New Fire takes from each city, as `(city, population lost)` in city-id order: one
-/// population at a time from the currently biggest city (ties: the lower city id), every city
-/// keeping at least 1. Short of `AZTEC_NEW_FIRE_POPULATION` in total when the empire can't spare
-/// that much (the action is then invalid). Validation, the view's preview and resolution all
-/// read this.
-pub fn swarm_plan(state: &GameState, p: PlayerId) -> Vec<(CityId, i32)> {
-    swarm_plan_from(state.cities_of(p).map(|c| (c.id, c.population)))
 }
 
 /// Cities of `p` with a Ruhr Foundry standing, including cities in resistance.
@@ -558,11 +380,11 @@ pub fn colonia_open(state: &GameState, p: PlayerId) -> bool {
 }
 
 /// Whether this founder, founding where it stands, founds its owner's Colonia Victrix: a melee
-/// veteran of `colonia_level` or higher on a site beside a rival's border, while none stands.
+/// veteran of `COLONIA_LEVEL` or higher on a site beside a rival's border, while none stands.
 pub fn founds_colonia(state: &GameState, unit: &Unit) -> bool {
     crate::data::unit_class(unit.kind) == Some(UnitClass::Melee)
         && crate::rules::promotion::level_for(state.player(unit.owner).faction, unit.xp)
-            >= colonia_level(state.setup.rule_experiments)
+            >= COLONIA_LEVEL
         && colonia_open(state, unit.owner)
         && colonia_site(state, unit.owner, unit.pos)
 }
@@ -578,21 +400,12 @@ pub fn known_colonia_open(view: &crate::view::PlayerView) -> bool {
 }
 
 /// Whether the viewer's own `unit` would found the Colonia Victrix on a qualifying site: a melee
-/// veteran of `colonia_level` or higher while the goal is open.
+/// veteran of `COLONIA_LEVEL` or higher while the goal is open.
 pub fn known_colonia_founder(view: &crate::view::PlayerView, unit: &crate::view::UnitView) -> bool {
     unit.owner == view.me
         && crate::data::unit_class(unit.kind) == Some(UnitClass::Melee)
-        && unit.level >= colonia_level(view.rule_experiments)
+        && unit.level >= COLONIA_LEVEL
         && known_colonia_open(view)
-}
-
-/// The promotion level a founder of the Colonia Victrix needs under `rules`.
-pub fn colonia_level(rules: RuleExperiments) -> u8 {
-    if rules.missions {
-        MISSION_COLONIA_LEVEL
-    } else {
-        COLONIA_LEVEL
-    }
 }
 
 /// Every standing Colonia Victrix, for the public view.
@@ -755,34 +568,6 @@ pub fn courier_halls(state: &GameState) -> Vec<crate::view::CourierHallView> {
         .collect()
 }
 
-/// The empire that scores a Held goal of `of` right now, if any.
-pub fn held_by(state: &GameState, of: PlayerId) -> Option<PlayerId> {
-    if switched_off(state, of) {
-        return None;
-    }
-    match rule(state, of) {
-        GoalRule::Hall => hall_holder(state, of),
-        GoalRule::Diwan => diwan_holder(state, of),
-        GoalRule::Colonia => colonia_holder(state, of),
-        GoalRule::Tomb => tomb_holder(state, of),
-        _ => None,
-    }
-}
-
-/// Who scores each goal right now: `(of, holder)` for every empire whose goal scores. A
-/// Permanent or Live goal scores for its own empire (`Player::faction_goal_done`); a Held goal
-/// scores for whoever holds the item.
-pub fn holders(state: &GameState) -> Vec<(PlayerId, PlayerId)> {
-    state
-        .players
-        .iter()
-        .filter_map(|p| match spec_of(state, p.id).kind {
-            GoalKind::Held => held_by(state, p.id).map(|h| (p.id, h)),
-            _ => p.faction_goal_done.then_some((p.id, p.id)),
-        })
-        .collect()
-}
-
 /// How far a faction goal is: a value out of a target and a plain-words label, for its owner's
 /// view only (rivals see done or not done). A Permanent goal has none once it is done; a Live goal
 /// always has one, so its owner sees how far above or below it the empire stands. `value` and
@@ -850,14 +635,6 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
                     net,
                     target
                 ),
-            )
-        }
-        GoalRule::Swarm => {
-            let spare = spare_population(state, p);
-            (
-                spare.min(AZTEC_NEW_FIRE_POPULATION),
-                AZTEC_NEW_FIRE_POPULATION,
-                format!("{spare} of {AZTEC_NEW_FIRE_POPULATION} population to spare"),
             )
         }
         GoalRule::Walls => {
@@ -928,30 +705,7 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
                 format!("{retired} of {SPARTA_RETIRE_COUNT} veterans retired"),
             )
         }
-        GoalRule::Sakoku => {
-            let target = sakoku_target() as i32;
-            match player.sakoku_turns {
-                None => (0, target, format!("Not closed yet · 0 of {target} turns")),
-                Some(n) if (n as i32) < target => {
-                    (n as i32, target, format!("{n} of {target} turns closed"))
-                }
-                Some(_) => (
-                    target,
-                    target,
-                    "The country has stayed closed: holding".to_string(),
-                ),
-            }
-        }
         GoalRule::Broadcast => (0, 1, "The Learning is not shared yet".to_string()),
-        GoalRule::ScorchedEarth => {
-            let (standing, _, _) = scorched_earth_counts(state, p);
-            let target = RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS;
-            (
-                standing.min(target),
-                target,
-                format!("{standing} of {target} tile improvements"),
-            )
-        }
         GoalRule::Colonia => {
             let holds = colonia_holder(state, p) == Some(p);
             match colonia_city(state, p).map(|c| (c.owner, c.name.as_str())) {
@@ -964,7 +718,7 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
                 // Not founded: the meter counts the best melee veteran's level toward the one
                 // the founder needs.
                 None => {
-                    let needed = colonia_level(state.setup.rule_experiments);
+                    let needed = COLONIA_LEVEL;
                     // Between veterans of the same level, one at full health comes first: only it can found.
                     let (best, healthy) = state
                         .units
@@ -1030,10 +784,6 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
 #[cfg(test)]
 #[path = "goals_tests.rs"]
 mod tests;
-
-#[cfg(test)]
-#[path = "sakoku_tests.rs"]
-mod sakoku_tests;
 
 #[cfg(test)]
 #[path = "tomb_tests.rs"]

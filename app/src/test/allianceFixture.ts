@@ -1,4 +1,4 @@
-import { makeStandardSetup, createState, meetAll, refreshVision } from './fixtureEngine';
+import { makeStandardSetup, createState, meetAll, refreshVision, scoreMissions } from './fixtureEngine';
 import { coreFixture } from './coreFixture';
 
 function createAllianceState(turn: number) {
@@ -17,8 +17,8 @@ function createAllianceState(turn: number) {
 /** Review fixture: public alliances formed against the human, the visible leader. */
 export function allianceCoreSave() {
   const s = createAllianceState(50);
-  s.players[0].factionGoalDone = true;
-  s.players[0].eras = Object.fromEntries([1, 2, 3].map((era) => [era, { entered: 1, scored: { turn: 1, slot: 0 } }]));
+  s.world_age = 3;
+  scoreMissions(s, 0, 4);
   for (const [a, b, id] of [
     [1, 2, 1],
     [2, 3, 2],
@@ -54,7 +54,7 @@ export function allianceCoreSave() {
 /** Turn 16: team 3 leads and teams 0 (human, 0 Gold) and 1 are at War with it. */
 export function leaderAllianceOfferCoreSave() {
   const setup = makeStandardSetup('9943', 'Switzerland', 'India', 'Switzerland', 'India');
-  // Four scored Age cards and a permanent goal are 5 VP: a low target makes that a lead big enough to threaten victory.
+  // Five missions are 5 VP: a low target makes that a lead big enough to threaten victory.
   setup.rule_experiments = { ...setup.rule_experiments, vp_target: 5 };
   setup.players = setup.players.slice(0, 4).map((p, id) => ({ ...p, team: id, is_human: id === 0 }));
   const s = createState(setup);
@@ -65,11 +65,9 @@ export function leaderAllianceOfferCoreSave() {
   s.players[2].name = 'Byzantium';
   s.players[3].name = 'Celts';
   s.players[0].gold = 0;
-  s.players[3].eras = Object.fromEntries([1, 2, 3, 4].map((era) => [era, { entered: 1, scored: { turn: 1, slot: 0 } }]));
-  // A permanent goal scores from the flag; Byzantium's live goal would need its Walls.
+  s.world_age = 4;
   s.players[3].faction = 'India';
-  s.players[3].goalRule = 'Swarm';
-  s.players[3].factionGoalDone = true;
+  scoreMissions(s, 3, 5);
   for (const [i, other] of [0, 1].entries())
     Object.assign(s.diplomacy.relations.find((r) => r.a === other && r.b === 3)!, {
       state: 'War',

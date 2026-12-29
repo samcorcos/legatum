@@ -1496,6 +1496,16 @@ mod tests {
             if s.view.finished {
                 continue;
             }
+            let mine = own_cities(&s);
+            let mut s = crate::session::edited(&mut s, |st| {
+                for city in mine.iter().take(2) {
+                    for building in legatum_core::data::GREAT_WORKS {
+                        if legatum_core::missions::fixture::begin_wonder(st, *city, building) {
+                            break;
+                        }
+                    }
+                }
+            });
             let wonders = |s: &ClientSession, city| {
                 let rows = production_rows(&s.view, city);
                 let great = |r: &PickerRow<ProductionItem>| {

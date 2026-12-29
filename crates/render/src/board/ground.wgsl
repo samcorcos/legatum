@@ -8,8 +8,7 @@
 // field: 1 a farm, 2 a watered farm, 3 grazing. Sixteen times its natural wonder, from 1, and 512 times
 // how much of it has yet to come out of the fog (`LATE` in unveil.rs). Its roads, a bit for each edge
 // from the east clockwise, with `TOWN` and `WALLED`, and 256 times its yard: which way its land work is turned, from 1, and
-// eight times the work's layer in `yards`. For a town, its place among the towns' own layers, from 1, and in the first
-// number 256 times how large it stands, in hundredths.
+// eight times the work's layer in `yards`. For a town, its place among the towns' own layers, from 1.
 @group(1) @binding(2) var hexes: texture_2d<u32>;
 // Distance inland, distance inside a river's bank, share of shallow sea, half that river's width.
 @group(1) @binding(3) var shore: texture_2d<f32>;
@@ -42,6 +41,8 @@ const EDGE = 8u;
 const BARE_SEA = 16u;
 const TOWN = 64u;
 const WALLED = 128u;
+// How much ground a town's map covers (`works::TOWN`).
+const ROUND = 130.;
 // The layers of `yards` that are land works' (`works::YARDS`). Then one for each town.
 const YARDS = 16u;
 // Natural wonders, in the order of their pack. Then every one an empire built (`GROUND` in landmarks.rs).
@@ -338,21 +339,22 @@ fn stones(p: vec2f, scale: f32) -> vec3f {
 // A road's course at a place: how far off its middle runs, how near ways meet, half its width, and how much of it is left
 // where it leads no further. `rough` makes that end uneven.
 struct Course { way: f32, meets: f32, half_: f32, on: f32 }
-fn course(at: vec2f, hex: vec4u, wonder: u32, rough: f32, pixel: f32) -> Course {
+// How far a place lies from the line of a town's Walls, both counted from the town's middle. 0 yard: far.
+fn from_walls(at: vec2f, hex: vec4u) -> f32 {
+    let yard = hex.w>>8u;
+    if (hex.w&WALLED) == 0u || yard == 0u || any(abs(at) > vec2(.5*ROUND)) { return 1e3; }
+    return 10.2*textureSampleLevel(yards,clamped,at/ROUND+.5,YARDS+yard-1u,0.).z;
+}
+// `gates` is how far off the nearest Walls run. They may be those of a town in the next hex.
+fn course(at: vec2f, hex: vec4u, wonder: u32, rough: f32, pixel: f32, gates: f32) -> Course {
     let bits = hex.w;
     let ways = countOneBits(bits&63u);
     let open = (bits&TOWN) == 0u && wonder == 0u;
     // In a town it frays out on the square, over less ground.
     let ends = select(smoothstep(1.,16.,length(at)+rough),smoothstep(0.,9.,distance(at,square_of(hex))+.7*rough),(bits&TOWN) != 0u);
     let on = select(1.,ends,ways == 1u && wonder == 0u);
-    // The gate is as large as its town.
-    let town = f32(hex.x>>8u)/100.;
     let wide = select(2.55,1.9,(bits&TOWN) != 0u);
-    var gate = wide;
-    if (bits&WALLED) != 0u && (bits>>8u) != 0u {
-        let walls = 10.2*textureSampleLevel(yards,clamped,at/72.+.5,YARDS+(bits>>8u)-1u,0.).z;
-        gate = mix(1.15*town,wide,smoothstep(2.5*town,5.5*town,walls));
-    }
+    let gate = mix(1.27,wide,smoothstep(2.75,6.05,gates));
     let half_ = max(gate*mix(.45,1.,on),1.3*pixel);
     var way = 0.;
     if wonder == 0u { way = from_road(at,bits,square_of(hex)); } else { way = from_wonder_road(at,bits,wonder); }
@@ -364,12 +366,12 @@ fn course(at: vec2f, hex: vec4u, wonder: u32, rough: f32, pixel: f32) -> Course 
 // grass between them, and its banks are ragged. Where ways meet they widen into one trodden place. It draws in to fit
 // the gate of a walled town, and where it leads no further the grass takes it back. The last value is how much of the
 // ground is road.
-fn roaded(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, wonder: u32, scale: f32) -> vec4f {
+fn roaded(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, wonder: u32, scale: f32, gates: f32) -> vec4f {
     let bits = hex.w;
     if (bits&63u) == 0u { return vec4(ground,0.); }
     let pixel = 1./scale;
     let open = (bits&TOWN) == 0u && wonder == 0u;
-    let own = course(at,hex,wonder,4.*grain(p,.35,scale),pixel);
+    let own = course(at,hex,wonder,4.*grain(p,.35,scale),pixel,gates);
     let way = own.way;
     let meets = own.meets;
     let half_ = own.half_;
@@ -458,12 +460,11 @@ fn burnt(ground: vec3f, p: vec2f, at: vec2f, ways: u32, scale: f32) -> vec3f {
 // The ground of a town: beaten earth round the houses and along the lanes between them, or paving in later ages. It has no
 // edge of its own: it gives out in tongues, and grass grows through it wherever nobody walks.
 fn settled(ground: vec3f, p: vec2f, at: vec2f, yard: u32, scale: f32) -> vec3f {
-    let own = textureSampleLevel(yards,clamped,at/72.+.5,YARDS+yard-1u,0.).xy;
+    let own = textureSampleLevel(yards,clamped,at/ROUND+.5,YARDS+yard-1u,0.).xy;
     let grass = brushed_on(p,vec2(.33,.944),vec2(2.7,.5),.9,41u,scale);
     let rough = 2.6*grain(p,.11,scale)+1.7*grain(p,.4,scale)+.8*grain(p,1.3,scale)+.9*grass.shade*grass.cover;
     let far = own.x*18.214-2.;
-    let inside = 31.177-max(abs(at.x),.5*abs(at.x)+.8660254*abs(at.y));
-    let trodden = (1.-smoothstep(-.6,3.4,far+1.5*rough))*smoothstep(.3,3.6,inside-.9*rough);
+    let trodden = 1.-smoothstep(-.6,3.4,far+1.5*rough);
     var earth = mix(vec3(198.,186.,158.),vec3(150.,126.,94.),smoothstep(.2,.68,own.y))/255.;
     earth = mix(earth,vec3(150.,147.,139.)/255.,smoothstep(.86,.95,own.y));
     // It takes on a little of the land it lies on, so that a town in the desert is sandy and one in the snow is pale.
@@ -881,7 +882,20 @@ fn painted(p: vec2f, scale: f32) -> Painted {
     let trodden = worn(base,p,p-middle(hex),n.hex.w,scale);
     base = trodden.rgb;
     if (n.hex.x&BURNT) != 0u { base = burnt(base,p,p-middle(hex),n.hex.w,scale); }
-    let road = roaded(base,p,p-middle(hex),n.hex,wonder,scale);
+    // A large town in a hex beside this one goes on into it.
+    var gates = from_walls(p-middle(hex),n.hex);
+    // It may reach further than from one row to the next.
+    let row = i32(round(p.y/DOWN));
+    for (var k = 0; k < 6; k++) {
+        let r = row-1+(k>>1u);
+        let beside = vec2(i32(floor(p.x/ACROSS-.5*f32(r&1)))+(k&1),r);
+        let town = hex_at(beside);
+        let yard = town.w>>8u;
+        if (town.w&TOWN) == 0u || yard == 0u || all(beside == n.at) || any(abs(p-middle(beside)) > vec2(.5*ROUND)) { continue; }
+        base = settled(base,p,p-middle(beside),yard,scale);
+        gates = min(gates,from_walls(p-middle(beside),town));
+    }
+    let road = roaded(base,p,p-middle(hex),n.hex,wonder,scale,gates);
     base = road.rgb;
     var river = River(base,vec3(0.),1e3,0.);
     if here.half_width > 0. {
@@ -1023,19 +1037,29 @@ fn fog_on_plot(at: vec3f, p: vec2f) -> f32 {
 // ---- in every frame
 // The hex's middle goes along flat, and has to: with none but blended values, a busy graphics chip gives the pixels on the
 // edges of triangles slightly other values from some hex onward, so one and the same board makes two pictures.
-struct Ground { @builtin(position) clip: vec4f, @location(0) at: vec3f, @location(1) @interpolate(flat) hex: vec2f }
+struct Ground {
+    @builtin(position) clip: vec4f,
+    @location(0) at: vec3f,
+    @location(1) @interpolate(flat) hex: vec2f,
+    @location(2) @interpolate(flat) cell: vec2i,
+    @location(3) @interpolate(flat) info: vec4u,
+}
 @vertex fn ground(@location(0) at: vec2f, @location(1) hex: vec2f) -> Ground {
     let z = rim_height(at,hex);
-    return Ground(board.view*vec4(at+hex,z,1.),vec3(at,z),hex);
+    let row = i32(round(hex.y/DOWN));
+    let col = i32(round(hex.x/ACROSS-.5*f32(row&1)));
+    let cell = vec2(col,row);
+    return Ground(board.view*vec4(at+hex,z,1.),vec3(at,z),hex,cell,hex_at(cell));
 }
 @vertex fn ground_sun(@location(0) at: vec2f, @location(1) hex: vec2f) -> @builtin(position) vec4f {
     return board.sun_view*vec4(at+hex,rim_height(at,hex),1.);
 }
 // The page's own marks over the lit ground, in the page's own colours.
 fn marks_at(p: vec2f) -> vec4f {
-    let uv = (p-board.marks.xy)/max(board.marks.zw,vec2(.001));
+    if board.marks.z == 0. { return vec4(0.); }
+    let uv = (p-board.marks.xy)/board.marks.zw;
     let m = textureSample(marks,clamped,uv);
-    return select(m,vec4(0.),board.marks.z == 0. || any(uv < vec2(0.)) || any(uv > vec2(1.)));
+    return select(m,vec4(0.),any(uv < vec2(0.)) || any(uv > vec2(1.)));
 }
 // A line of the page's that this ground hides from the eye, such as a border behind a ridge: it shows through, fainter.
 // What lies hidden is wherever the line of sight comes out of the ground or goes into it again. Ground seen nearly edge
@@ -1084,7 +1108,7 @@ fn hidden_line(p: vec3f) -> vec4f {
         let uv = (q-board.marks.xy)/board.marks.zw;
         if any(uv < vec2(0.)) || any(uv > vec2(1.)) { break; }
         let m = textureSampleLevel(marks,clamped,uv,0.);
-        let here = .7*share*smoothstep(.5,.85,m.a)*m;
+        let here = .35*share*smoothstep(.5,.85,m.a)*m;
         if here.a > line.a { line = here; }
     }
     return line;
@@ -1129,7 +1153,11 @@ fn eased(n: vec3f, rock: f32) -> vec4f {
 }
 @fragment fn ground_color(v: Ground) -> @location(0) vec4f {
     let p = v.at.xy+v.hex;
-    let own = near(p);
+    // Fast exact path: inside the hex Voronoi cell, v.cell is guaranteed to be the nearest hex.
+    // Only MSAA pixel centers that fall across the hex edge into a neighbor need near(p).
+    let edge_d = max(abs(v.at.x),max(abs(dot(v.at.xy,vec2(.5,.8660254))),abs(dot(v.at.xy,vec2(.5,-.8660254)))));
+    var own = Near(v.info,v.cell,v.info,0.);
+    if edge_d >= 31.17 { own = near(p); }
     var mark = marks_at(p);
     let lie = textureSample(lay,clamped,(p+MARGIN)/vec2f(textureDimensions(lay)));
     let dx = dpdx(p);
@@ -1150,7 +1178,7 @@ fn eased(n: vec3f, rock: f32) -> vec4f {
     // A road keeps most of its own pale earth under a country's tint, or it takes on a colour no road has. The border's line
     // still crosses it.
     if mark.a > 0. && (own.hex.w&63u) != 0u {
-        let road = course(p-middle(own.at),own.hex,wonder_of(own.hex),0.,1./zoom);
+        let road = course(p-middle(own.at),own.hex,wonder_of(own.hex),0.,1./zoom,from_walls(p-middle(own.at),own.hex));
         let bed = road.on*(1.-smoothstep(road.half_,road.half_+1.5,road.way-1.8*road.meets));
         mark *= 1.-.75*bed*(1.-smoothstep(.5,.85,mark.a));
     }

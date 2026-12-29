@@ -177,6 +177,7 @@ describe('Minimap canvas context-loss & allocation-failure recovery', () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
     const shown = minimalView();
+    shown.tiles.slice(1).forEach((t) => { t.explored = false; t.visible = false; });
     useGame.setState({ views: [shown], seat: 0, pings: [] });
     const bases = new Set<HTMLCanvasElement>();
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement, kind: string) {

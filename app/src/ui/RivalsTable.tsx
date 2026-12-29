@@ -13,7 +13,7 @@ import { Icon } from './bits';
 import { Tip } from './Tip';
 import { HOLD_TURNS } from '../victoryHold';
 import { inScoreOrder, isScoreGame, partText, scoreTurnLimit, teamScores, thousands, type ScoreRow } from '../score';
-import { AgeEffectChips, CapitalChip, ClosedChip, DecadenceChip, LeadChip, TombChip, type RowRelation } from './VpHoldings';
+import { CapitalChip, DecadenceChip, LeadChip, TombChip, type RowRelation } from './VpHoldings';
 import { STRONG_ARMY_RATIO, teamStats, type RivalStats } from '../raceView';
 import './rivals.css';
 
@@ -140,9 +140,7 @@ export function RivalsTable({ view, model, relationOf, onOpen, observerPerspecti
         const chips = !unmet && <span className="rv-status">
           {!observing && !row.isMine && bordersOpen(view, row.team) && <Tip hoverOnly content="Open Borders: your units may enter each other’s land."><span className="rv-borders" data-testid="rivals-open-borders"
             ><TreatyEmblem kind="OpenBorders" size={12} />Open Borders</span></Tip>}
-          <ClosedChip members={row.members} />
           <TombChip members={row.members} />
-          <AgeEffectChips members={row.members} />
           <LeadChip members={row.members} rules={model.raceRules.rules} />
           <DecadenceChip members={row.members} rules={model.raceRules.rules} />
           {!row.capitalStands && <CapitalChip row={row} nameOf={(e) => !observing && e.isMe ? 'You' : empireOfPlayer(view, e.id)} />}

@@ -105,6 +105,7 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     expect(errors).toEqual([]);
   });
 
+  // gate-allow: a test title
   test('Iron supply chip and the units that use Iron', async ({ page }) => {
     test.setTimeout(90_000);
     const errors: string[] = [];

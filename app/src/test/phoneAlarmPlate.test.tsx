@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { largePortraitUrl } from '../brand/ornaments';
-import { ageView } from './ageCardFixture';
+import { victoryView } from './victoryView';
 import { useGame } from '../store';
 import { AlarmLayer } from '../mobile/pages/race/AlarmPlate';
 import { Icon } from '../ui/bits';
@@ -11,7 +11,7 @@ import { Icon } from '../ui/bits';
 // Either race alarm can be about an empire you haven't met: its headline hides the name, so the picture must too.
 it.each([[true, true], [true, false], [false, true], [false, false]])('shows the leader only of an empire you have met (near: %s, met: %s)', (near, met) => {
   const vp = near ? 8 : 10;
-  const view = ageView({ vp: [4, 5, vp] });
+  const view = victoryView({ vp: [4, 5, vp] });
   view.diplomacy.actions = [];
   if (!met) view.diplomacy.met = [1];
   if (!near) view.standings[2].victory_hold = { turns_held: 1, turns_needed: 10 };

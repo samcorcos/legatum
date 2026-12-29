@@ -32,10 +32,7 @@ const examples: [TurnFeedback, Event][] = [
   ['techComplete', { type: 'TechResearched', player: 0, tech: 'BronzeWorking' }],
   ['buildingComplete', { type: 'ProductionCompleted', city: 1, owner: 0, item: { kind: 'Building', building: 'Granary' } }],
   ['greatWork', { type: 'ProductionCompleted', city: 1, owner: 0, item: { kind: 'Building', building: 'HighlandParkFordPlant' } }],
-  ['greatWork', { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'GreatLibrary', vp: 2, again: false }],
-  ['greatWork', { type: 'EraObjectiveScored', player: 0, era: 2, slot: 1, objective: 'Gain 4 cities' }],
-  ['vpGained', { type: 'GreatWorkCompleted', player: 0, of: 2, building: 'GreatLibrary', vp: 2, again: true }],
-  ['vpLost', { type: 'GreatWorkLost', player: 0, of: 0, building: 'GreatLibrary', vp: 2 }],
+  ['greatWork', { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'GreatLibrary', again: false }],
   ['warning', { type: 'CityStarved', city: 1, owner: 0, population: 1 }],
   ['eliminated', { type: 'PlayerEliminated', player: 0 }],
   ['victory', { type: 'GameWon', team: 0, reason: 'VP' }],
@@ -75,7 +72,6 @@ describe('feedbackForTurn', () => {
       { type: 'ProductionCompleted', city: 1, owner: 0, item: { kind: 'Unit', unit: 'Spearman' } },
       { type: 'UnitMoved', unit: 1, owner: 0, from: null, to: null },
       { type: 'PlayerEliminated', player: 2 },
-      { type: 'FactionGoalCompleted', player: 2, faction: 'India', vp: 2 },
     ];
     expect(feedbackForTurn(events, base)).toEqual(['turnResolved']);
   });

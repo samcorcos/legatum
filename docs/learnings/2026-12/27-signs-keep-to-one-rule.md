@@ -1,5 +1,7 @@
 ## 2026-12-27: A sign on the 3D map that leaves its place needs a reason to come back
 
+The [fixed banner decision](../../design/decisions/2026-12/29-fixed-city-banners.md) supersedes the moving plate placement described below.
+
 - `placePlates` kept a city's sign wherever it last had to go, as long as nothing lay under it. A panel or a unit that sent it below its town
   was long gone, and the sign stayed below while its neighbours' stood above. The first frame of rest after a move now puts it back over its
   town if there is room. Nothing changes side while the view moves or lies still, so no sign leaves from under the pointer.

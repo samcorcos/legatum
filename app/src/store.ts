@@ -15,7 +15,6 @@ import type { EndTurnAsyncOptions, GameClient, ClientKind } from './client';
 import { createClient } from './client';
 import { isWorkerCancelledError } from './wasmWorkerBridge';
 import type {
-  PlayerId,
   AirPick,
   BuildingKind,
   ImprovementKind,
@@ -35,8 +34,6 @@ import { addAutomatedOrders, addCityAutomatedOrders, automatedUnits, hasAutomate
 import { airOrderPlane, nextUnitNeedingOrders } from './orders';
 import { peacefulRangedAt } from './diplomacy';
 import { topDecision, nextDecision, pendingDecisions, type PendingDecision } from './turnFlow';
-import { pendingRetire } from './goalActions';
-import { coloniaFounder, seenGoalsAfterTurn } from './goalDecision';
 import { aircraftNeedingOrders, effectiveRange, isFighter, settleHealing, withAirHealing, spotsIn, type Hold } from './airWing';
 import { releasedGarrison, type ReleasedUnit } from './releasedGarrison';
 import { movementPaths, turnLines, type HoldCard, type ReportLine, type EventCategory } from './format';
@@ -88,6 +85,7 @@ import { TrainingDriver, reportLine as trainingReportLine, trainingCapMs, writeT
 import { declaredWarTeams, unmetSeats, withDeclaredWars } from './empires';
 import { setSeatFactions } from './theme';
 import { prepareTurnView } from './turnPrep';
+import { rustMapFlag } from './rustmap/flag';
 import { PING_MIN_GAP_MS, pingAvailable, withPing, type TeamPing } from './teamPing';
 import {
   createObserverState,
@@ -297,7 +295,7 @@ export interface State {
   /** `allies`: Alliance offers queued with the declaration (joining the coalition against a race leader). */
   warPrompt: { seat: Seat; view: PlayerView; unit: number | null; target: Hex | null; team: number; ranged?: boolean; air?: boolean; allies?: number[] } | null;
   /** `offer`: an offer or a call to arms (they share ids) opened to answer. */
-  diplomacyTakeover: { mode: 'offer'; id: number } | { mode: 'deal'; team: number; /** The phone's Peace plate this counter-offer was opened from: back returns to it. */ from?: number; kind?: import('./types').TreatyKind | null; gold?: number; gpt?: number; resources?: import('./types').ResourceTerm[] } | { mode: 'war'; team: number } | null;
+  diplomacyTakeover: { mode: 'offer'; id: number } | { mode: 'deal'; team: number; /** The phone's Peace plate this counter-offer was opened from: back returns to it. */ from?: number; kind?: import('./types').TreatyKind | null; gold?: number; gpt?: number; food?: number; resources?: import('./types').ResourceTerm[] } | { mode: 'war'; team: number } | null;
   /** The own military unit selected just before a foreign city: its card offers "Attack with" it. */
   attacker: number | null;
   /**
@@ -313,7 +311,7 @@ export interface State {
   /** Counts reopen requests, so asking for the same card twice shows it twice. */
   unlockReopenSeq: number;
   /** Your own era-up whose takeover was reopened from its turn-report line (null: none). Shares `unlockReopenSeq`. */
-  eraReopen: { era: number; first: boolean; age?: PlayerId } | null;
+  eraReopen: { era: number; first: boolean } | null;
   /** The latest turn's report (map cues, celebrations and sounds read this one). */
   report: TurnReport | null;
   /** The last `REPORT_HISTORY` reports, oldest first, for this session; the latest is `report`. */
@@ -326,7 +324,11 @@ export interface State {
   pings: TeamPing[];
   /** The next map click pings that tile (the Ping control, or P). */
   pingMode: boolean;
+  /** Map clicks pin tiles for future cities, over the Settle shading (mapPins.ts; the Pins button, or N). */
+  pinMode: boolean;
   reportOpen: boolean;
+  /** A player asked for this report while a story card or fight was holding it back. */
+  heldReportRequest?: { report: TurnReport; seat: Seat };
   reportFocus?: EventCategory;
   /** Seats that have dismissed the latest report's alarm screen (each local seat sees its own). */
   alarmSeen: Seat[];
@@ -344,6 +346,8 @@ export interface State {
   citiesTab: 'cities' | 'army';
   diplomacyTab: 'inbox' | 'trade' | 'relations';
   dealsTab: 'treaties' | 'sell' | 'buy';
+  /** Optional strategic resource pre-filtered in Quick deals (e.g. 'Oil' from Find Oil). */
+  dealsResource: import('./types').Resource | null;
   /**
    * The city territory summary and the tile highlighted when the growth bar is hovered.
    */
@@ -395,13 +399,11 @@ export interface State {
   resolvingToEnd: boolean;
   vpExpanded: boolean;
   /** The goal action being confirmed (the Great Migration or the broadcast): the dialog, and the map's preview of what it does. */
-  goalDialog: 'Swarm' | 'Sakoku' | 'SakokuReopen' | 'Broadcast' | 'CallTheWild' | 'RetireVeteran' | 'Tomb' | 'TombPause' | 'ScorchedEarth' | null;
+  goalDialog: 'Broadcast' | 'CallTheWild' | 'RetireVeteran' | 'Tomb' | 'TombPause' | null;
   /** The veteran whose retirement the confirm weighs (`goalDialog === 'RetireVeteran'`). */
   goalDialogUnit: number | null;
   /** Per player, the first ready faction-goal decision was opened or deferred. */
-  goalDecisionSeen: Record<number, boolean>;
   /** Per seat, the VP on offer (`pointsKey`) the end-turn check last flagged: a new chance to score asks once. */
-  pointsFlagged: Record<number, string>;
   /** The free-technology picker is open. */
   freeTechsOpen: boolean;
   /** The turn the free-technology prompt last opened for each seat's player: it reopens every turn until the choice is made. */
@@ -417,8 +419,8 @@ export interface State {
   skipFights(): void;
   /** Replays the last turn's engagement at `at` on its own; false when there is none to replay (or animations are off). */
   replayFight(at: Hex): boolean;
-  /** Camera jump requests (the map watches this). `clear` also moves the tile out from under the panels (the report). */
-  focus: { hex: Hex; seq: number; clear?: boolean } | null;
+  /** Camera jump requests (the map watches this). `clear` also moves the tile out from under the panels (the report); `shimmer` picks out the city there once (map/cityShimmer.ts). */
+  focus: { hex: Hex; seq: number; clear?: boolean; shimmer?: boolean } | null;
   busy: string | null;
   /** Training mode: this turn's battle search, while it runs (`training.ts`). */
   training: TrainingUi | null;
@@ -491,6 +493,8 @@ export interface State {
   openGameReport(): void;
   /** Resume a won game after victory ("One more turn"): a local single-human game, or the online host for everyone. */
   continueAfterVictory(): void;
+  /** End the game now ("End game") and show its report: a local game, or the online host's for everyone. */
+  endGame(): void;
   /** Watch the staging room (host lobby and join screen). */
   enterStaging(host?: boolean): void;
   exitStaging(leaveSeat?: boolean): void;
@@ -513,6 +517,9 @@ export interface State {
   /** Whether pings can go to a teammate in this game: a human teammate, and (online) a host that relays them. */
   canPing(): boolean;
   setPingMode(on: boolean): void;
+  /** Whether this player can pin future cities here: not while watching, or once the game is over. */
+  canPin(): boolean;
+  setPinMode(on: boolean): void;
   /** Mark a tile for your team. Returns false when pings are unavailable or you pinged a moment ago. */
   sendPing(hex: Hex): boolean;
   /** `toPromote`: a garrison held in a captured city is refused unless it is picked only to choose its promotion. */
@@ -536,11 +543,11 @@ export interface State {
   endTurnWithoutOrders(): void;
   resolveToEnd(): void;
   stopResolving(): void;
-  jumpTo(hex: Hex, clear?: boolean): void;
+  jumpTo(hex: Hex, clear?: boolean, shimmer?: boolean): void;
   /** Show a finished technology's unlock card again (from the turn report). */
   reopenUnlock(tech: TechId): void;
   /** Show an era-up takeover again (from the turn report). */
-  reopenEra(era: number, first: boolean, age?: PlayerId): void;
+  reopenEra(era: number, first: boolean): void;
   /** AI-vs-AI observer mode state (inactive in human games). */
   observer: ObserverState;
   observerPlay(): void;
@@ -593,6 +600,7 @@ export const IDLE_IMPROVE: ImproveState = { hover: null, pick: null };
 export type MapTool =
   | { kind: 'idle' }
   | { kind: 'ping' }
+  | { kind: 'pin' }
   | { kind: 'ranged' }
   | { kind: 'move' }
   | { kind: 'place'; place: PlaceState }
@@ -601,16 +609,17 @@ export type MapTool =
 
 /** True when an explicit targeting/placement map tool is currently armed. */
 function hasExplicitMapTool(
-  s: Pick<State, 'pingMode' | 'mode' | 'place' | 'air'>,
+  s: Pick<State, 'pingMode' | 'pinMode' | 'mode' | 'place' | 'air'>,
 ): boolean {
-  return s.pingMode || s.place !== null || s.air.what !== null || s.mode === 'ranged' || s.mode === 'move';
+  return s.pingMode || s.pinMode || s.place !== null || s.air.what !== null || s.mode === 'ranged' || s.mode === 'move';
 }
 
 /** Derives the single active map tool from the backwards-compatible store fields. */
 export function activeMapTool(
-  s: Pick<State, 'pingMode' | 'mode' | 'place' | 'air' | 'improve'>,
+  s: Pick<State, 'pingMode' | 'pinMode' | 'mode' | 'place' | 'air' | 'improve'>,
 ): MapTool {
   if (s.pingMode) return { kind: 'ping' };
+  if (s.pinMode) return { kind: 'pin' };
   if (s.place) return { kind: 'place', place: s.place };
   if (s.air.what !== null) return { kind: 'air', air: s.air as AirState & { what: AirPick } };
   if (s.mode === 'ranged' || s.mode === 'move') return { kind: s.mode };
@@ -618,25 +627,27 @@ export function activeMapTool(
   return { kind: 'idle' };
 }
 
-/** Projects a `MapTool` onto the five mutually exclusive store fields. */
+/** Projects a `MapTool` onto the six mutually exclusive store fields. */
 export function mapToolFields(
   tool: MapTool,
-): Pick<State, 'pingMode' | 'mode' | 'place' | 'air' | 'improve'> {
+): Pick<State, 'pingMode' | 'pinMode' | 'mode' | 'place' | 'air' | 'improve'> {
   switch (tool.kind) {
     case 'idle':
-      return { pingMode: false, mode: 'normal', place: null, air: IDLE_AIR, improve: IDLE_IMPROVE };
+      return { pingMode: false, pinMode: false, mode: 'normal', place: null, air: IDLE_AIR, improve: IDLE_IMPROVE };
     case 'ping':
-      return { pingMode: true, mode: 'normal', place: null, air: IDLE_AIR, improve: IDLE_IMPROVE };
+      return { pingMode: true, pinMode: false, mode: 'normal', place: null, air: IDLE_AIR, improve: IDLE_IMPROVE };
+    case 'pin':
+      return { pingMode: false, pinMode: true, mode: 'normal', place: null, air: IDLE_AIR, improve: IDLE_IMPROVE };
     case 'ranged':
-      return { pingMode: false, mode: 'ranged', place: null, air: IDLE_AIR, improve: IDLE_IMPROVE };
+      return { pingMode: false, pinMode: false, mode: 'ranged', place: null, air: IDLE_AIR, improve: IDLE_IMPROVE };
     case 'move':
-      return { pingMode: false, mode: 'move', place: null, air: IDLE_AIR, improve: IDLE_IMPROVE };
+      return { pingMode: false, pinMode: false, mode: 'move', place: null, air: IDLE_AIR, improve: IDLE_IMPROVE };
     case 'place':
-      return { pingMode: false, mode: 'normal', place: tool.place, air: IDLE_AIR, improve: IDLE_IMPROVE };
+      return { pingMode: false, pinMode: false, mode: 'normal', place: tool.place, air: IDLE_AIR, improve: IDLE_IMPROVE };
     case 'air':
-      return { pingMode: false, mode: 'normal', place: null, air: tool.air, improve: IDLE_IMPROVE };
+      return { pingMode: false, pinMode: false, mode: 'normal', place: null, air: tool.air, improve: IDLE_IMPROVE };
     case 'improve':
-      return { pingMode: false, mode: 'normal', place: null, air: IDLE_AIR, improve: tool.improve };
+      return { pingMode: false, pinMode: false, mode: 'normal', place: null, air: IDLE_AIR, improve: tool.improve };
   }
 }
 
@@ -647,9 +658,10 @@ export function mapToolFields(
  */
 export function normalizeMapToolPatch(
   patch: Partial<State>,
-  current?: Pick<State, 'pingMode' | 'mode' | 'place' | 'air' | 'improve'>,
+  current?: Pick<State, 'pingMode' | 'pinMode' | 'mode' | 'place' | 'air' | 'improve'>,
 ): Partial<State> {
   if (patch.pingMode === true) return { ...patch, ...mapToolFields({ kind: 'ping' }) };
+  if (patch.pinMode === true) return { ...patch, ...mapToolFields({ kind: 'pin' }) };
   if (patch.place != null) return { ...patch, ...mapToolFields({ kind: 'place', place: patch.place }) };
   if (patch.air != null && patch.air.what !== null) {
     return { ...patch, ...mapToolFields({ kind: 'air', air: patch.air as AirState & { what: AirPick } }) };
@@ -676,6 +688,7 @@ export function resetTransientOverlays(): Partial<State> {
     ...mapToolFields({ kind: 'idle' }),
     reportOpen: false,
     reportArrow: null,
+    heldReportRequest: undefined,
     reportFocus: undefined,
     techOpen: false,
     techFocus: null,
@@ -683,6 +696,7 @@ export function resetTransientOverlays(): Partial<State> {
     citiesTab: 'cities',
     diplomacyTab: 'inbox',
     dealsTab: 'treaties',
+    dealsResource: null,
     diplomacyOpen: false,
     diplomacyTeam: null,
     diplomacyTakeover: null,
@@ -719,8 +733,6 @@ export function resetSessionUi(): Partial<State> {
     alarmStep: {},
     siegeSeen: {},
     airHeld: {},
-    goalDecisionSeen: {},
-    pointsFlagged: {},
     freeTechsPrompted: {},
     promotionModalDismissed: {},
     outcomeDismissed: false,
@@ -887,6 +899,14 @@ export function parseAutosave(raw: string | null): SaveFile | null {
 let campaign = newCampaignId();
 /** The id of the game on screen, for "Load an earlier turn". */
 export const currentCampaign = () => campaign;
+
+/** Whose city pins these are (mapPins.ts): the online game or the local campaign, and the player in this seat. */
+export function pinKey(s: Pick<State, 'client' | 'views' | 'seat'>): string | null {
+  const view = s.views?.[s.seat];
+  if (!view) return null;
+  const game = s.client instanceof RemoteClient ? s.client.gameId : campaign;
+  return game && `${game}:${view.me}`;
+}
 let noticedCampaign: string | null = null;
 let lastPingAt = 0;
 let pingSeq = 0;
@@ -1577,14 +1597,20 @@ export const useGame = create<State>((set, get) => {
     }
   };
 
+  const hasTeamNews = (lines: ReportLine[], seatView: PlayerView) => {
+    const team = seatView.players.filter((p) => p.team === seatView.team).map((p) => p.id);
+    return lines.some((l) => l.weight > 0 && l.category !== 'movement' && l.players.some((p) => team.includes(p)));
+  };
+
   /** Rebuild a report from already filtered events without replaying a turn or changing orders. */
   const snapshotReport = (
     result: TurnResult,
     events: TurnResult['events'],
     next: PlayerView,
     watching: boolean,
+    before: PlayerView | null = null,
   ): TurnReport => {
-    const lines = turnLines(events, null, next, watching);
+    const lines = turnLines(events, before, next, watching);
     return {
       turn: result.turn,
       lines: [lines],
@@ -1592,8 +1618,8 @@ export const useGame = create<State>((set, get) => {
       hash: result.hash,
       moments: [[]],
       alarms: [[]],
-      released: [releasedGarrison(null, next)],
-      hits: [hitsForTurn(events, null, next)],
+      released: [releasedGarrison(before, next)],
+      hits: [hitsForTurn(events, before, next)],
     };
   };
 
@@ -1689,19 +1715,18 @@ export const useGame = create<State>((set, get) => {
     const specFor = (i: number) => seatSpectator(spec, i, next.length);
     if (plan) warmAirArt(plan.shots.flatMap((s) => s.kind === 'bombs' ? [s.craft ?? 'Bomber'] : s.kind === 'drone' ? ['drone' as const] : []));
     const prepSheets = plan && !isTimelapseSpeed(obs) ? combatSheetsToPrepare(plan, prev[seat] ?? null, seatView) : [];
-    const team = seatView.players.filter((p) => p.team === seatView.team).map((p) => p.id);
     if (isRemote && remote) onlineUnitIntros(remote.gameId, seatPlayerId(seatView, specFor(seat)), unitIntros);
     set({
       views: next,
       airHeld: settleHealing(get().airHeld, next, prev),
       unitIntros,
-      goalDecisionSeen: seenGoalsAfterTurn(prev, get().goalDecisionSeen),
       unlockReopen: null,
       eraReopen: null,
       alarmSeen: [],
       alarmStep: {},
       holdReopen: null,
       reportFocus: undefined,
+      heldReportRequest: undefined,
       eliminationTurns,
       eliminationRanks,
       ...emptySeats(next.length),
@@ -1715,7 +1740,7 @@ export const useGame = create<State>((set, get) => {
       // Open the report when something notable happened to this team (in observer/spectator mode keep the spectator's drawer state).
       reportOpen: readOnly
         ? get().reportOpen
-        : (lines[seat] ?? []).some((l) => l.weight > 0 && l.category !== 'movement' && l.players.some((p) => team.includes(p))),
+        : hasTeamNews(lines[seat] ?? [], seatView),
       anim: !isTimelapseSpeed(obs) && (paths.size || plan || moments)
         ? { start: performance.now(), duration: glide, rate: obs.active ? observerAnimRate(obs.speed) : 1, paths, plan, moments, board, ...(prepSheets.length ? { hold: true } : {}) }
         : null,
@@ -2020,10 +2045,23 @@ export const useGame = create<State>((set, get) => {
         // Run after RemoteClient has installed the view and completed its reconnect handshake.
         queueMicrotask(readyObserver);
         // The host can restore one report even after a reload. Only live turns run applyTurn.
-        const recovered = rejoined && resetOrders && rc.lastTurn
-          ? snapshotReport(rc.lastTurn, rc.lastTurn.events, view, nextSpectator.watching)
-          : null;
-        const reportState = recovered ? { report: recovered, reportHistory: [recovered] } : {};
+        const restored = rejoined && resetOrders ? rc.lastTurn : null;
+        const old = prev?.[0];
+        // A fresh tab can recover the same report many times. Only an advance on this
+        // seat proves a miss, and only adjacent views describe a single turn's changes.
+        const missed = restored && old && get().client === rc && meta?.sameGame
+          && get().net?.mySeat === rc.seat && old.me === view.me && old.turn < view.turn
+          && !prevSpec.watching && !nextSpectator.watching
+          && !isSeatEliminated(old, prevSpec) && !isSeatEliminated(view, nextSpectator);
+        const before = missed && old.turn + 1 === view.turn ? old : null;
+        const recovered = restored ? snapshotReport(restored, restored.events, view, nextSpectator.watching, before) : null;
+        const reportState = recovered ? {
+          report: recovered,
+          reportHistory: [recovered],
+          reportOpen: !!missed && hasTeamNews(recovered.lines[0] ?? [], view),
+        } : {};
+        // The host just ended the game: every seat goes to the report, even one that had put an earlier win away.
+        const ended = !!view.ended_early && !prev?.[0]?.ended_early;
         if (!prev || get().client !== rc) {
           // First view after joining.
           const importedIntros = hostedIntroHistory ?? [];
@@ -2081,6 +2119,7 @@ export const useGame = create<State>((set, get) => {
             ...emptySeats(1),
             orders,
             busy: null,
+            ...(ended ? { reportOpen: false, outcomeStage: 'report' as const } : {}),
           });
         } else {
           // Same game and turn (a teammate's diplomacy or an observer perspective switch): keep
@@ -2105,6 +2144,7 @@ export const useGame = create<State>((set, get) => {
             orders,
             errors: [rc.validate(seatPlayer, submitted)],
             ...(hex ? { focus: { hex, seq: ++focusSeq } } : {}),
+            ...(ended ? { ...resetTransientOverlays(), ...emptySeats(1), outcomeDismissed: false, outcomeStage: 'report' as const } : {}),
           });
         }
       },
@@ -2352,6 +2392,7 @@ export const useGame = create<State>((set, get) => {
     reportArrow: null,
     pings: [],
     pingMode: false,
+    pinMode: false,
     reportOpen: false,
     alarmSeen: [],
     alarmStep: {},
@@ -2363,6 +2404,7 @@ export const useGame = create<State>((set, get) => {
     citiesTab: 'cities',
     diplomacyTab: 'inbox',
     dealsTab: 'treaties',
+    dealsResource: null,
     territory: { open: false, claimHover: false },
     improve: { hover: null, pick: null },
     place: null,
@@ -2380,8 +2422,6 @@ export const useGame = create<State>((set, get) => {
     vpExpanded: false,
     goalDialog: null,
     goalDialogUnit: null,
-    goalDecisionSeen: {},
-    pointsFlagged: {},
     freeTechsOpen: false,
     freeTechsPrompted: {},
     promotionModalOpen: false,
@@ -2687,6 +2727,34 @@ export const useGame = create<State>((set, get) => {
       }
     },
 
+    endGame: () => {
+      const { client, views, humans, observer, busy } = get();
+      if (client instanceof RemoteClient) {
+        // Online: only the host may end it; its finished view (and every guest's) arrives from the game.
+        if (views && hostingHere() && !client.endGame()) set({ error: connectionFirst('open') });
+        return;
+      }
+      if (!client?.endEarly || !views || observer.active || busy || views[0]?.finished) return;
+      stopPlanningAhead();
+      stopTraining();
+      try {
+        client.endEarly();
+        set({
+          ...resetTransientOverlays(),
+          ...emptySeats(humans.length),
+          views: readViews(client, humans),
+          outcomeDismissed: false,
+          outcomeStage: 'report',
+          lastHash: client.hash?.() ?? null,
+          error: null,
+        });
+        try { remember(client, client.save()); } catch { /* non-fatal */ }
+        queueAutosave(client);
+      } catch (e) {
+        set({ error: String(e) });
+      }
+    },
+
     exitToTitle: () => {
       turnSeq++;
       stopPlanningAhead();
@@ -2920,6 +2988,17 @@ export const useGame = create<State>((set, get) => {
       else if (get().pingMode) set({ pingMode: false });
     },
 
+    canPin: () => {
+      const s = get(), view = s.views?.[s.seat];
+      // The Rust map test does not draw pins.
+      return !!view && !view.finished && !isReadOnlyObserver(s) && !rustMapFlag();
+    },
+
+    setPinMode: (on) => {
+      if (on && get().canPin()) set(mapToolFields({ kind: 'pin' }));
+      else if (get().pinMode) set({ pinMode: false });
+    },
+
     sendPing: (hex) => {
       const { client, views, seat, pings } = get();
       const view = views?.[seat];
@@ -3137,17 +3216,6 @@ export const useGame = create<State>((set, get) => {
         get().select({ kind: view.aircraft?.some((a) => a.id === decision.id) ? 'air' : 'unit', id: decision.id }, true, true);
         set({ promotionModalOpen: true, ...mapToolFields({ kind: 'idle' }) });
       }
-      else if (decision.kind === 'goal') {
-        set({ goalDecisionSeen: { ...s.goalDecisionSeen, [view.me]: true } });
-        if (decision.action === 'Colonia') {
-          // The veteran himself: selecting him opens the Settle lens, where gilt rings mark the sites.
-          const founder = coloniaFounder(view, seatOrders);
-          if (founder !== null) get().select({ kind: 'unit', id: founder }, true);
-        } else if (decision.action === 'Retire') {
-          const veteran = view.actions?.retire?.veterans.find((v) => !v.blocker && !pendingRetire(seatOrders, v.unit));
-          if (veteran) set({ goalDialog: 'RetireVeteran', goalDialogUnit: veteran.unit });
-        } else set({ goalDialog: decision.action });
-      }
       else if (decision.kind === 'siege') get().select({ kind: 'city', id: decision.id }, true);
       else if (decision.kind === 'air') openAircraft(decision.id);
       else if (decision.kind === 'treasury') { if (decision.target) get().select(decision.target, true); else get().select(null); }
@@ -3310,7 +3378,7 @@ export const useGame = create<State>((set, get) => {
     },
     stopResolving,
 
-    jumpTo: (hex, clear) => set({ focus: { hex, seq: ++focusSeq, ...(clear ? { clear } : {}) } }),
+    jumpTo: (hex, clear, shimmer) => set({ focus: { hex, seq: ++focusSeq, ...(clear ? { clear } : {}), ...(shimmer ? { shimmer } : {}) } }),
 
     skipFights: () => {
       const a = get().anim;
@@ -3334,7 +3402,7 @@ export const useGame = create<State>((set, get) => {
     },
 
     reopenUnlock: (tech) => set({ unlockReopen: tech, eraReopen: null, unlockReopenSeq: get().unlockReopenSeq + 1 }),
-    reopenEra: (era, first, age) => set({ eraReopen: { era, first, age }, unlockReopen: null, unlockReopenSeq: get().unlockReopenSeq + 1 }),
+    reopenEra: (era, first) => set({ eraReopen: { era, first }, unlockReopen: null, unlockReopenSeq: get().unlockReopenSeq + 1 }),
 
     observerPlay: () => {
       const { observer, views } = get();
@@ -3623,6 +3691,11 @@ export function stepReport(delta: -1 | 1): void {
   const next = s.reportHistory[i + delta];
   if (i < 0 || !next) return;
   s.set({ reportTurn: next === s.report ? null : next.turn, reportFocus: undefined, reportArrow: null });
+}
+
+// A request behind a story belongs to one report and one viewer until the story ends.
+export function hasHeldReportRequest(s: State): boolean {
+  return s.reportOpen && s.heldReportRequest?.report === s.report && s.heldReportRequest.seat === s.seat;
 }
 
 /** The "Last turn" control and the L key: open the latest report, or close it if it's showing. */

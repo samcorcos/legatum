@@ -1,6 +1,5 @@
 // The victory points dialog and the top-bar entry point. The ledger renders the score.
 import { useEffect, useRef } from 'react';
-import { missionsOn } from '../missions/model';
 import { MissionsPage } from '../missions/MissionsPage';
 import { useMissionsUi } from '../missions/state';
 import { endTurn } from '../gameOutcome';
@@ -27,7 +26,7 @@ export function ObjectiveSheet() {
   const ledger = <ScoreLedger model={model} turn={endTurn(view)} close={close} closeRef={closeButton} />;
   return (
     <dialog {...dialogProps} className="vh-sheet sl-sheet paper-grain" aria-labelledby="vh-sheet-title" data-dismissible="victory" data-testid="objective-sheet">
-      {missionsOn(view) && !observerActive ? <MissionsPage view={view} close={close} closeRef={closeButton} ledger={ledger} /> : ledger}
+      {!observerActive ? <MissionsPage view={view} close={close} closeRef={closeButton} ledger={ledger} /> : ledger}
     </dialog>
   );
 }

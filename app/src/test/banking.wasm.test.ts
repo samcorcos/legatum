@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { FIRST_GROWTH, TECHS, greatWorkRequirement } from '../data';
 import { fromOffset, within } from '../hex';
 import type { BuildingKind, Event, Order, ProductionItem } from '../types';
-import { FixtureClient } from './fixtureEngine';
+import { FixtureClient, beginWonder } from './fixtureEngine';
 import { cityYields, idxOf, productionCost } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
@@ -160,6 +160,7 @@ describe.skipIf(!available)('WASM production banking', () => {
     }
     const item = { kind: 'Wonder', building, tile: within(a.pos, 1).find((h) => h.q !== a.pos.q || h.r !== a.pos.r)! } as const;
     const built = { kind: 'Wonder', building, tile: within(b.pos, 1).find((h) => h.q !== b.pos.q || h.r !== b.pos.r)! } as const;
+    beginWonder(s, 0, b.id);
     a.producing = null;
     a.prod = 0;
     a.productionBanked = [{ item, progress: 50 }];

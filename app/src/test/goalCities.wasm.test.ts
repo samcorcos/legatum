@@ -33,14 +33,14 @@ describe.skipIf(!available)('goal cities through the engine', () => {
     expect(view.colonias ?? []).toEqual([]);
   });
 
-  it('a rival sees the Colonia, and its tile line explains the scoring', () => {
+  it('a rival sees the Colonia, and its tile line names it', () => {
     const { f, view } = viewOf('romeRival');
     expect(view.colonias).toHaveLength(1);
     expect(view.colonias![0]).toMatchObject({ of: 1, holder: 1, city: f.colonia });
     const city = view.cities.find((c) => c.id === f.colonia)!;
     expect(goalCitiesAt(view, city.id)).toHaveLength(1);
     expect(goalCitiesAt(view, city.id)[0].kind).toBe('colonia');
-    expect(goalCityLine(view, goalCitiesAt(view, city.id)[0])).toBe("Rome's Colonia Victrix: Rome scores 2 VP while holding it. Take the city to take the points.");
+    expect(goalCityLine(view, goalCitiesAt(view, city.id)[0])).toBe("Rome's Colonia Victrix.");
   });
 
   it('a captured Colonia goes to its holder', () => {
@@ -70,7 +70,7 @@ describe.skipIf(!available)('goal cities through the engine', () => {
     expect(tombSites(view)).toEqual([expect.objectContaining({ kind: 'tomb', of: 1, city: f.a })]);
     expect(goalSealFor(view, f.a)).toEqual({ kind: 'tomb', of: 1, dashed: true });
     expect(goalSealFor(view, f.b)).toBeNull();
-    expect(tombSiteLine(view, tombSites(view)[0])).toBe("Egypt's Royal Tomb will stand here in 9 turns: 2 VP to whoever holds the city.");
+    expect(tombSiteLine(view, tombSites(view)[0])).toBe("Egypt's Royal Tomb will stand here in 9 turns.");
     const own = viewOf('egyptWork');
     expect(tombSiteLine(own.view, { of: 0 })).toBe('Your Royal Tomb will stand here in 9 turns.');
     // A paused count keeps its site on the map, and the hover says it is paused.
@@ -79,7 +79,7 @@ describe.skipIf(!available)('goal cities through the engine', () => {
     expect(tombStatus(paused.players[0])).toMatchObject({ working: false, turns: 6 });
     const rivalPaused = viewOf('egyptRivalPaused').view;
     expect(goalSealFor(rivalPaused, f.a)).toEqual({ kind: 'tomb', of: 1, dashed: true });
-    expect(tombSiteLine(rivalPaused, tombSites(rivalPaused)[0])).toBe("Egypt's Royal Tomb will stand here: 2 VP to whoever holds the city. Paused at 6 of 15 turns.");
+    expect(tombSiteLine(rivalPaused, tombSites(rivalPaused)[0])).toBe("Egypt's Royal Tomb will stand here. Paused at 6 of 15 turns.");
   });
 
   it('a goal city held by a third empire, and a captured tomb', () => {

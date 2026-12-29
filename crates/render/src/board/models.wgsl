@@ -3,8 +3,11 @@
 // A row for each pose, three texels a bone.
 @group(3) @binding(1) var poses: texture_2d<f32>;
 
-// How far a town's fires spread from its middle, east and south: `towns::FIRE`.
-const FIRE = vec2f(28.8,16.4);
+// One of the roofs picked in towns::fires, from the middle of the town.
+fn roof_at(fires: u32, i: u32) -> vec2f {
+    let one = fires>>(3u+9u*i);
+    return (vec2(f32(one&31u)/31.,f32((one>>5u)&15u)/15.)-.5)*60.;
+}
 // `works::PILLAGED`: not a town's fires, but a work burnt from end to end.
 const PILLAGED = 7u;
 // `scatter::TREE`: a tree, which burns with nothing and shows the page's marks.
@@ -43,11 +46,13 @@ struct Stand {
     // this much of its look from the ground instead.
     @location(9) owner: vec4f,
     // Multiplies its paint, half for no change. Then 1 in sight, 0 for what is only remembered. What bends has the ground
-    // it has covered in the first two instead (`march::rolled`).
+    // it has covered in the first two instead (`march::rolled`), and how it leans in the third (`leant`). The last says,
+    // between half and 1, how much shows of an aircraft that comes or goes (`flight::Air`).
     @location(10) tint: vec4f,
     // What doesn't bend has the wind here (`wind::give`), or how far a work's parts are (`works::moved`).
     @location(11) blend: vec4u,
-    // How a boat tips on the swell (`afloat::ride`).
+    // How a boat tips on the swell (`afloat::ride`), an aircraft banks (`flight::Air`) or a piece leans (`leant`). On a town of tall
+    // buildings, its windows (`windows::Windows::of`).
     @location(12) tip: vec2f,
 }
 struct Solid {
@@ -61,6 +66,8 @@ struct Solid {
     // The middle of what it stands on, and its fires.
     @location(6) @interpolate(flat) foot: vec3f,
     @location(7) @interpolate(flat) fires: u32,
+    // Where a town's windows begin, and how many it has.
+    @location(8) @interpolate(flat) windows: vec2u,
 }
 fn turned(p: vec3f, a: f32) -> vec3f {
     let c = cos(a);
@@ -74,15 +81,9 @@ fn bone(k: u32, row: u32) -> mat3x4f {
 fn between(k: u32, rows: vec2u, part: f32) -> mat3x4f {
     return bone(k,rows.x)*(1.-part)+bone(k,rows.y)*part;
 }
+// How a bone stands that is no wheel and no belt.
 fn pose(k: u32, s: Stand) -> mat3x4f {
-    let gun = s.blend.z != 0u;
     let part = f32(s.blend.y)/255.;
-    if gun && k == 2u {
-        // Turn about the axle first, then follow the carriage through recoil or a fall.
-        let wheel = between(k,s.blend.zw,part);
-        let carriage = between(1u,s.rows,s.owner.w);
-        return mat4x4f(wheel[0],wheel[1],wheel[2],vec4f(0.,0.,0.,1.))*carriage;
-    }
     let moving = between(k,s.rows,s.owner.w);
     if s.blend.x == 0u { return moving; }
     // It stands in pose zero, or in the last rows: two of breath (idle::prepare), or a clip that goes round.
@@ -90,14 +91,35 @@ fn pose(k: u32, s: Stand) -> mat3x4f {
     let end = textureDimensions(poses).y;
     var rest = vec2u(0u);
     var share = part;
-    if !gun && count == 1u { rest = vec2(end-2u,end-1u); }
-    if !gun && count > 1u {
+    if count == 1u { rest = vec2(end-2u,end-1u); }
+    if count > 1u {
         let step = s.blend.y*count;
         rest = end-count+vec2(step>>8u,((step>>8u)+1u)%count);
         share = f32(step&255u)/256.;
     }
     let weight = f32(s.blend.x)/255.;
     return moving*(1.-weight)+between(k,rest,share)*weight;
+}
+// The same for a pack whose wheels or belts rest where its march left them. It has a row of those where `pose` looks for how many rows
+// its clip has, so it stands in pose zero.
+fn hauled(k: u32, s: Stand) -> mat3x4f {
+    let gun = s.blend.z != 0u;
+    let part = f32(s.blend.y)/255.;
+    if gun && s.tint.x == 0. {
+        // Where the march left it, then as the shot or the fall moves it.
+        let left = between(k,s.blend.zw,part);
+        let moving = between(k,s.rows,s.owner.w);
+        return mat4x4f(left[0],left[1],left[2],vec4f(0.,0.,0.,1.))*moving;
+    }
+    if gun && k == 2u {
+        // Turn about the axle first, then follow the carriage through recoil or a fall.
+        let wheel = between(k,s.blend.zw,part);
+        let carriage = between(1u,s.rows,s.owner.w);
+        return mat4x4f(wheel[0],wheel[1],wheel[2],vec4f(0.,0.,0.,1.))*carriage;
+    }
+    var own = s;
+    if gun { own.blend.w = 0u; }
+    return pose(k,own);
 }
 // Where the pose texture tells of the wheel or track of this number.
 fn told(k: u32) -> vec2u { return vec2(textureDimensions(poses).x-3u*(k+1u),0u); }
@@ -107,13 +129,16 @@ fn rounds(axle: vec4f, s: Stand) -> f32 {
     let ground = u32(s.tint.x*255.+.5)+256u*u32(s.tint.y*255.+.5);
     return f32((ground*u32(axle.w))&65535u)/65536.+s.turn*axle.x*axle.w/2048.;
 }
+// How far a front wheel turns, in radians, and how soon: all the way at a lean of 1 in so many.
+const LOCK: f32 = .5;
+const STEERS: f32 = 18.;
 // A wheel first turns about its axle by the ground under it, then goes where its bone does (`march::Gait::mount`). As the piece
 // turns on its spot, one side goes forward and the other back.
 fn wheel(k: u32, s: Stand) -> mat3x4f {
     let at = told(k);
     let axle = textureLoad(poses,at,0);
     let part = textureLoad(poses,at+vec2(1u,0u),0);
-    if part.y != 0. { return pose(u32(part.x),s); }
+    if part.y != 0. { return hauled(u32(part.x),s); }
     let a = 6.2831853*rounds(axle,s);
     let c = cos(a);
     let n = sin(a);
@@ -123,7 +148,17 @@ fn wheel(k: u32, s: Stand) -> mat3x4f {
         vec4(0.,c,n,axle.y-c*axle.y-n*axle.z),
         vec4(0.,-n,c,axle.z+n*axle.y-c*axle.z),
         vec4(0.,0.,0.,1.));
-    return spin*pose(u32(part.x),s);
+    if part.z == 0. { return spin*hauled(u32(part.x),s); }
+    // It steers into the corner that the piece leans out of (`lean`), about its own middle.
+    let into = clamp(STEERS*dot(s.tip,turned(vec3(1.,0.,0.),s.turn).xy),-1.,1.)*LOCK*part.z;
+    let e = cos(into);
+    let f = sin(into);
+    let steered = mat4x4f(
+        vec4(e,f,0.,axle.x-e*axle.x-f*axle.y),
+        vec4(-f,e,0.,axle.y+f*axle.x-e*axle.y),
+        vec4(0.,0.,1.,0.),
+        vec4(0.,0.,0.,1.));
+    return spin*steered*hauled(u32(part.x),s);
 }
 // A track keeps its shape, and its paint runs along it by the same ground: how far back in the sheet a corner looks.
 fn run(h: Hold, s: Stand) -> vec2f {
@@ -138,13 +173,23 @@ fn bent(h: Hold, s: Stand) -> mat3x4f {
     for (var i = 0; i < 4; i++) {
         if h.shares[i] == 0. { continue; }
         let k = h.bones[i];
-        if k >= 128u { m += h.shares[i]*wheel(k-128u,s); } else { m += h.shares[i]*pose(k,s); }
+        if k >= 128u { m += h.shares[i]*wheel(k-128u,s); } else { m += h.shares[i]*hauled(k,s); }
+    }
+    return m;
+}
+// Without wheels, tracks or belts (`Loaded::simple`). In one program with them, the graphics compiler runs out of registers and every
+// corner of every soldier pays for it.
+fn bent_simply(h: Hold, s: Stand) -> mat3x4f {
+    var m = mat3x4f();
+    for (var i = 0; i < 4; i++) {
+        if h.shares[i] == 0. { continue; }
+        m += h.shares[i]*pose(h.bones[i],s);
     }
     return m;
 }
 fn placed(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+turned(p*s.at.w,s.turn); }
 fn solid(w: vec3f, n: vec3f, c: Corner, s: Stand) -> Solid {
-    return Solid(board.view*vec4(w,1.),w,vec4(turned(n,s.turn),c.n.w),c.uv,c.extra,s.owner.rgb,s.tint,s.at.xyz,0u);
+    return Solid(board.view*vec4(w,1.),w,vec4(turned(n,s.turn),c.n.w),c.uv,c.extra,s.owner.rgb,s.tint,s.at.xyz,0u,vec2u(0u));
 }
 // How deep in the fog of war a place on a tree or a prop is. Seen from the side, what stands up out of it is clear,
 // but on land just found it comes out with its ground. Now, then at rest, as `fogs_on`.
@@ -169,6 +214,7 @@ fn worked(v: vec4f, c: Corner, s: Stand) -> vec3f {
     v.tint = vec4(v.tint.rgb*ruffled(s.at.xy,s.blend),v.tint.w);
     v.extra.z = max(v.extra.z,s.owner.w);
     v.fires = s.rows.x|(s.rows.y<<16u);
+    v.windows = vec2u(s.tip*32767.+.5);
     if driven_off(c,s) { v.clip = vec4(0.,0.,2.,1.); }
     if v.fires == TREE || v.fires == PROP {
         // What is lost in the fog goes back from the eye, so that it cuts no hole in a wonder that stands there.
@@ -178,16 +224,38 @@ fn worked(v: vec4f, c: Corner, s: Stand) -> vec3f {
     return v;
 }
 // A place or a direction, counted from its foot, as the swell tips it. So small a turn needs no sines.
-fn tipped(p: vec3f, tip: vec2f) -> vec3f { return vec3(p.xy-tip*p.z,p.z+dot(tip,p.xy)); }
-fn rides(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+tipped(turned(p*s.at.w,s.turn),s.tip); }
-@vertex fn bending(c: Corner, h: Hold, s: Stand) -> Solid {
-    let m = bent(h,s);
+// A true turn, but for its size: that grows evenly, by the length of (tip, 1).
+fn tipped(p: vec3f, tip: vec2f) -> vec3f {
+    let along = vec2(-tip.y,tip.x);
+    return vec3(p.xy-tip*p.z+along*dot(along,p.xy)/(1.+sqrt(1.+dot(tip,tip))),p.z+dot(tip,p.xy));
+}
+// A place counted from its foot, as `lean.rs` has it. The stone and what is planted on it stay.
+fn leant(p: vec3f, s: Stand) -> vec3f {
+    let way = u32(s.tint.z*255.+.5);
+    if way > 3u { return tipped(p,s.tip); }
+    if way == 3u {
+        // It turns about the end of its rod.
+        let much = s.tip*smoothstep(8.,15.,p.z);
+        return vec3(p.xy-much*(p.z-20.),p.z+dot(much,p.xy));
+    }
+    let high = max(p.z-2.8,0.);
+    // A body gives at the waist and above, hardly at the knees. A vehicle keeps its shape, and rocks over wheels that stay on the ground.
+    if way == 1u { return vec3(p.xy-s.tip*high*min(high/26.,1.),p.z); }
+    return vec3(p.xy-s.tip*high,p.z+dot(s.tip,p.xy)*smoothstep(1.,7.,high));
+}
+fn rides(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+leant(turned(p*s.at.w,s.turn),s); }
+fn ridden(m: mat3x4f, c: Corner, s: Stand) -> Solid {
     var v = solid(rides(vec4(c.p,1.)*m,s),vec4(c.n.xyz,0.)*m,c,s);
     v.n = vec4(tipped(v.n.xyz,s.tip),v.n.w);
-    v.tint = vec4(vec3(128./255.),1.);
+    v.tint = vec4(vec3(128./255.),s.tint.w);
+    return v;
+}
+@vertex fn bending(c: Corner, h: Hold, s: Stand) -> Solid {
+    var v = ridden(bent(h,s),c,s);
     v.uv -= run(h,s);
     return v;
 }
+@vertex fn bending_simply(c: Corner, h: Hold, s: Stand) -> Solid { return ridden(bent_simply(h,s),c,s); }
 @vertex fn still_sun(c: Corner, s: Stand) -> @builtin(position) vec4f {
     if driven_off(c,s) { return vec4(0.,0.,2.,1.); }
     return board.sun_view*vec4(blown(placed(worked(vec4(c.p,1.),c,s),s),s.at.xyz,s.blend),1.);
@@ -195,14 +263,9 @@ fn rides(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+tipped(turned(p*s.at.w,s
 @vertex fn bending_sun(c: Corner, h: Hold, s: Stand) -> @builtin(position) vec4f {
     return board.sun_view*vec4(rides(vec4(c.p,1.)*bent(h,s),s),1.);
 }
-fn speck(p: vec2f) -> f32 {
-    let i = floor(p);
-    let f = p-i;
-    let s = f*f*(3.-2.*f);
-    let a = mix(chance(i),chance(i+vec2(1.,0.)),s.x);
-    return mix(a,mix(chance(i+vec2(0.,1.)),chance(i+vec2(1.,1.)),s.x),s.y);
+@vertex fn bending_simply_sun(c: Corner, h: Hold, s: Stand) -> @builtin(position) vec4f {
+    return board.sun_view*vec4(rides(vec4(c.p,1.)*bent_simply(h,s),s),1.);
 }
-fn chance(p: vec2f) -> f32 { return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.547); }
 // How black the fires have left a place, `at` from the town's middle.
 fn charred(fires: u32, at: vec3f) -> f32 {
     let grown = fires&7u;
@@ -213,8 +276,7 @@ fn charred(fires: u32, at: vec3f) -> f32 {
     let ragged = 3.2*(speck(at.xy*.55)-.5)+1.6*(speck(at.xy*1.7+at.z)-.5);
     var black = 0.;
     for (var i = 0u; i < max(grown,2u)-1u; i++) {
-        let one = fires>>(3u+9u*i);
-        let spot = vec2(f32(one&31u)/31.-.5,f32((one>>5u)&15u)/15.-.3)*FIRE;
+        let spot = roof_at(fires,i);
         let far = distance(at.xy,spot)+ragged;
         black = max(black,1.-smoothstep(.45,1.,far/select(7.5,5.,grown == 1u)));
     }
@@ -234,8 +296,7 @@ fn firelight(fires: u32, at: vec3f, n: vec3f, paint: vec3f, black: f32) -> vec3f
     if grown < 2u || grown == PILLAGED { return vec3(0.); }
     var light = 0.;
     for (var i = 0u; i < grown-1u; i++) {
-        let one = fires>>(3u+9u*i);
-        let to = vec3(vec2(f32(one&31u)/31.-.5,f32((one>>5u)&15u)/15.-.3)*FIRE,2.5)-at;
+        let to = vec3(roof_at(fires,i),2.5)-at;
         let far = length(to);
         light += max(dot(n,to)/far+.25,0.)*(1.-smoothstep(2.,11.,far));
     }
@@ -291,7 +352,7 @@ fn stirred(own: vec3f, mark: f32, p: vec3f, pixel: f32) -> vec3f {
     // Pale water catches less of it, or it would flare.
     return own*(1.+wet*(.4*light+.75*(1.-own.g)*smoothstep(.16,.42,light)));
 }
-@fragment fn solid_color(v: Solid) -> @location(0) vec4f {
+fn coloured(v: Solid) -> vec4f {
     var n = normalize(v.n.xyz);
     let own = textureSample(paint,repeated,v.uv);
     let through = max(v.extra.z,v.extra.w*(1.-own.a));
@@ -333,9 +394,19 @@ fn stirred(own: vec3f, mark: f32, p: vec3f, pixel: f32) -> vec3f {
     if v.fires == TREE || v.fires == PROP { veil = fogs_on_growth(v.p,v.foot); }
     if v.fires == PLOT { veil = vec2(fog_on_plot(v.p-v.foot,v.p.xy)); }
     let color = shade+fire*(1.-shade);
+    if v.fires == 0u && v.tint.w > .5 && v.tint.w < 1. { return vec4(color,(v.tint.w*255.-128.)/127.); }
     if veil.x == 0. { return vec4(mark.rgb+color*(1.-mark.a),1.); }
     // What fog lies there only while land just found comes out of it goes under the mark, and what stays goes over it.
     let away = fog(v.p);
     let passing = max(veil.x-veil.y,0.)/max(1.-veil.y,.001);
     return vec4(mix(mark.rgb+mix(color,away,passing)*(1.-mark.a),away,veil.y),1.-veil.x);
+}
+@fragment fn solid_color(v: Solid) -> @location(0) vec4f { return coloured(v); }
+// A town of tall buildings with a piece behind it or in it. Only this one leaves pixels out, since a chip may draw whatever does
+// that more slowly. It opens in a fixed grain of the screen, so it needs no order and stands still while nothing moves.
+@fragment fn town_color(v: Solid) -> @location(0) vec4f {
+    // Painted first: the paint is read by how it runs on from pixel to pixel, which one that is left out may not tell.
+    let color = coloured(v);
+    if window(v.p,v.foot.z,v.windows) > dither(v.clip.xy) { discard; }
+    return color;
 }

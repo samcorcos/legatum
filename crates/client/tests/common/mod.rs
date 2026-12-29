@@ -105,7 +105,6 @@ pub fn spawn_city(s: &mut GameState, owner: u8, name: &str, at: Hex) -> CityId {
             auto_queued: None,
             production_banked: Vec::new(),
             production_queue_notified: Default::default(),
-            wonder_lost: None,
             last_purchase_turn: None,
             buildings: Default::default(),
             walls_level: 0,

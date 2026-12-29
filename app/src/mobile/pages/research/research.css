@@ -12,7 +12,6 @@
 .m-rp-nav h1.whose { font-size: 19px; white-space: normal; }
 :root:root .m-rp-side { display: inline-flex; align-items: center; gap: 4px; flex: none; min-height: 44px; font-size: 13px; color: var(--ink-2); white-space: nowrap; cursor: pointer; }
 .m-rp-side b { color: var(--ink); font-weight: 700; }
-.m-rp-struck { text-decoration: line-through; text-decoration-thickness: 1.5px; }
 
 /* Era scrubber: nine numerals; eras reached in ink, yours underlined in a thick gilt bar, the one in view in a thin ink one. */
 .m-rp-eras { flex: none; display: flex; gap: 2px; padding: 0 12px 4px; border-bottom: 1px solid var(--rule); }

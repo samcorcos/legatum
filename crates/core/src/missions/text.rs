@@ -4,6 +4,59 @@
 use super::*;
 use crate::data::building_name_for;
 
+/// One use for a newly awarded building. Locked chapters have no city picker, so test just
+/// this city as it stands now. An upgrade might replace a building the city already had.
+pub(super) fn prize_use(
+    state: &GameState,
+    p: PlayerId,
+    source: Slot,
+    city: CityId,
+    visible: &BitSet,
+) -> Option<String> {
+    let faction = state.player(p).faction;
+    let Prize::Building { building } = source.mission(faction).prize else {
+        return None;
+    };
+    let city = state.cities.get(&city).filter(|c| c.owner == p)?;
+    let (mission, other) = Slot::all()
+        .filter(|s| s.chapter > source.chapter)
+        .filter_map(|s| {
+            let m = s.mission(faction);
+            if !m.deeds.contains(&Deed::Build(building))
+                || !matches!(status(state, p, s), Status::Available | Status::Locked)
+                || unfit(state, p, s, city).is_some()
+            {
+                return None;
+            }
+            let fresh = fresh_record(state, p, city, m);
+            let other = m.deeds.iter().enumerate().find_map(|(i, &d)| {
+                let name = match d {
+                    Deed::Road => "road".into(),
+                    Deed::Link(n) => count(n, "road link", "road links"),
+                    Deed::Fortify(_) => "Walls".into(),
+                    Deed::Improve(kind, n) => improvements(kind, n),
+                    Deed::Build(b) if b != building => building_name_for(faction, b).into(),
+                    _ => return None,
+                };
+                progress(state, p, &fresh, i, d, Some(visible))
+                    .done
+                    .then_some(name)
+            });
+            Some((s, m, other))
+        })
+        .min_by_key(|(s, _, other)| (s.chapter, other.is_none(), s.route))
+        .map(|(_, m, other)| (m, other))?;
+    let built = building_name_for(faction, building);
+    let extra = other.map_or_else(String::new, |name| format!(" and {name}"));
+    let mut line = format!("You have the {built}{extra} for “{}”.", mission.name);
+    for site in mission.site {
+        if let Site::Small(n) = site {
+            line.push_str(&format!(" Start at population {n} or less."));
+        }
+    }
+    Some(line)
+}
+
 /// An Age in a sentence: "Classical Age", and "Machine Age" once.
 pub fn age_title(age: u8) -> String {
     let name = age_name(age);
@@ -135,6 +188,44 @@ pub fn site(whose: Whose, site: Site) -> String {
     }
 }
 
+/// Show an example that qualifies, including the unlock and direct supplies.
+/// Use only the owner's research, never the state of a trade route through fog.
+pub(super) fn muster(state: &GameState, p: PlayerId, mission: &Mission) -> Option<(usize, String)> {
+    let (index, class) = mission
+        .deeds
+        .iter()
+        .enumerate()
+        .find_map(|(i, d)| match d {
+            Deed::Muster { class, .. } => Some((i, *class)),
+            _ => None,
+        })?;
+    let rules = state.setup.rule_experiments;
+    let player = state.player(p);
+    let era = state.era_of(p);
+    let unit = UnitKind::ALL
+        .into_iter()
+        .filter(|&unit| qualifies_for_muster(unit, class, era))
+        .min_by_key(|&unit| data::unit_era_tier(unit))?;
+    let name = data::unit_name_for(player.faction, unit);
+    let mut needs = Vec::new();
+    if let Some(tech) = data::unit_requires(rules, unit)
+        && !player.techs.contains(&tech)
+    {
+        needs.push(data::tech_name_in(rules, tech));
+    }
+    needs.extend(
+        crate::industry::unit_supply_kinds(rules, unit)
+            .into_iter()
+            .map(|k| k.name()),
+    );
+    let hint = if needs.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{name} needs {}", needs.join(" and "))
+    };
+    Some((index, hint))
+}
+
 /// What must be done.
 pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
     let own = whose.own();
@@ -160,18 +251,14 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
                 UnitClass::Air => "air",
             };
             format!(
-                "{} {} in the city{}",
+                "{} {} from {own} current era or later in the city{}",
                 // The Inca use no Gold, so they buy nothing.
                 if faction == Faction::Inca {
                     "Train"
                 } else {
                     "Train or buy"
                 },
-                count(
-                    units,
-                    &format!("new {class} unit"),
-                    &format!("new {class} units")
-                ),
+                count(units, &format!("{class} unit"), &format!("{class} units")),
                 // Mass Conscription (`data::is_conscript_unit`).
                 if faction == Faction::Russia {
                     " (1 population each)"
@@ -181,7 +268,7 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
             )
         }
         Deed::Veterans { level, units } => format!(
-            "Station {} of level {level} or higher in or next to the city",
+            "Station {} of promotion level {level} or higher in or next to the city",
             count(units, "military unit", "military units")
         ),
         Deed::Peace(n) => format!("Stay out of War for {n} turns in a row"),
@@ -219,7 +306,7 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
             "Pillage {}",
             count(n as i32, "rival improvement", "rival improvements")
         ),
-        Deed::Gift(n) => format!("Give rival teams {n} Gold in gifts"),
+        Deed::Gift(n) => format!("Use Give Gold to send {n} Gold to other teams"),
         Deed::Abroad { units, turns } => format!(
             "Keep {} on Open Borders or Alliance partners’ land for {turns} turns in a row",
             count(units, "military unit", "military units")
@@ -250,7 +337,7 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
     }
 }
 
-/// The faction goal (`goals`) as a deed.
+/// The people's great deed (`goals`) as a deed.
 fn great_deed(own: &str, subject: &str, faction: Faction) -> String {
     match goals::default_rule(faction) {
         goals::GoalRule::Hoard => format!(
@@ -285,7 +372,7 @@ fn great_deed(own: &str, subject: &str, faction: Faction) -> String {
         goals::GoalRule::Colonia => {
             format!(
                 "Found a Colonia Victrix with a level {} melee veteran within {} tiles of rival land",
-                goals::MISSION_COLONIA_LEVEL,
+                goals::COLONIA_LEVEL,
                 goals::COLONIA_BORDER_REACH
             )
         }
@@ -297,10 +384,7 @@ fn great_deed(own: &str, subject: &str, faction: Faction) -> String {
             "Make {} more Food a turn than {own} cities and army eat",
             goals::INCA_GRANARIES_NET_FOOD
         ),
-        goals::GoalRule::Swarm
-        | goals::GoalRule::ScorchedEarth
-        | goals::GoalRule::Sakoku
-        | goals::GoalRule::None => String::new(),
+        goals::GoalRule::None => String::new(),
     }
 }
 
@@ -320,12 +404,15 @@ pub struct MissionText {
     /// The same two lists for a rival reading this tree: "their capital" for "your capital".
     pub rival_site: Vec<String>,
     pub rival_deeds: Vec<String>,
-    /// Which of `deeds` is the people's great deed (its old faction goal), if one is.
+    /// Which of `deeds` is the people's great deed, if one is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub great_deed: Option<usize>,
     /// Which of `deeds` is a saving of Gold, if one is: the screens warn where Gold is spent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub treasury: Option<usize>,
+    /// Which deed counts Gold given to other teams.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gift: Option<usize>,
     /// Which of `deeds` is the city's growth, if one is: its count is the city's population.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub grow: Option<usize>,
@@ -373,6 +460,7 @@ pub fn tree(faction: Faction) -> TreeText {
                     rival_deeds: deeds(Whose::Theirs, m),
                     great_deed: m.deeds.iter().position(|d| *d == Deed::GreatDeed),
                     treasury: m.deeds.iter().position(|d| matches!(d, Deed::Treasury(_))),
+                    gift: m.deeds.iter().position(|d| matches!(d, Deed::Gift(_))),
                     grow: m.deeds.iter().position(|d| matches!(d, Deed::Grow(_))),
                     wonder: m.deeds.iter().position(|d| matches!(d, Deed::Wonder(_))),
                     vp: slot.vp(),

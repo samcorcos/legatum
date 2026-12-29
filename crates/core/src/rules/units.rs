@@ -215,8 +215,10 @@ fn step_price(
     let p = state.player(player);
     step_price_for(
         p.faction,
-        state.setup.rule_experiments.faction_rules_off,
-        assume_logistics || p.techs.contains(&TechId::MilitaryEngineering),
+        state.setup.rule_experiments,
+        assume_logistics
+            || p.techs
+                .contains(&data::upgrade_discount_tech(state.setup.rule_experiments)),
         kind,
         to,
     )
@@ -224,12 +226,12 @@ fn step_price(
 
 fn step_price_for(
     faction: Faction,
-    faction_rules_off: crate::experiments::FactionRuleSet,
+    rules: crate::experiments::RuleExperiments,
     has_logistics: bool,
     kind: UnitKind,
     to: UnitKind,
 ) -> Breakdown {
-    if data::no_gold_rules(faction_rules_off, faction) {
+    if data::no_gold_rules(rules.faction_rules_off, faction) {
         let mut b = Breakdown::default();
         b.add("Mit'a: free upgrade", 0);
         return b;
@@ -247,7 +249,8 @@ fn step_price_for(
         modified - base,
     );
     if has_logistics {
-        b.add("Military Engineering (50%)", b.total / 2 - b.total);
+        let tech = data::tech_name(data::upgrade_discount_tech(rules));
+        b.add(format!("{tech} (50%)"), b.total / 2 - b.total);
     }
     b
 }
@@ -271,21 +274,15 @@ pub fn upgrade_plan_via(
     via: Option<UnitKind>,
 ) -> Option<(UnitKind, Vec<UnitKind>, Breakdown)> {
     let p = state.player(player);
-    upgrade_plan_for(
-        p.faction,
-        state.setup.rule_experiments.faction_rules_off,
-        &p.techs,
-        from,
-        via,
-    )
+    upgrade_plan_for(p.faction, state.setup.rule_experiments, &p.techs, from, via)
 }
 
 /// State-free [`upgrade_plan_via`]: the newest researched form and every paid step along `via`
-/// (`None` = default line) for `(faction, faction_rules_off, techs)`. Shared with client-side
+/// (`None` = default line) for `(faction, rules, techs)`. Shared with client-side
 /// order projection.
 pub fn upgrade_plan_for(
     faction: Faction,
-    faction_rules_off: crate::experiments::FactionRuleSet,
+    rules: crate::experiments::RuleExperiments,
     techs: &crate::kind_set::KindSet<TechId>,
     from: UnitKind,
     via: Option<UnitKind>,
@@ -299,35 +296,30 @@ pub fn upgrade_plan_for(
     let mut next = Some(first);
     let mut steps = Vec::new();
     while let Some(to) = next {
-        if data::unit_stats(to)
-            .requires
-            .is_some_and(|tech| !techs.contains(&tech))
-        {
+        if data::unit_requires(rules, to).is_some_and(|tech| !techs.contains(&tech)) {
             break;
         }
         steps.push(to);
         next = data::unit_stats(to).upgrades_to;
     }
     let to = *steps.last()?;
-    let price = steps_price_for(faction, faction_rules_off, techs, from, &steps);
+    let price = steps_price_for(faction, rules, techs, from, &steps);
     Some((to, steps, price))
 }
 
 /// The summed price of the paid steps from `from` through `steps`.
 fn steps_price_for(
     faction: Faction,
-    faction_rules_off: crate::experiments::FactionRuleSet,
+    rules: crate::experiments::RuleExperiments,
     techs: &crate::kind_set::KindSet<TechId>,
     from: UnitKind,
     steps: &[UnitKind],
 ) -> Breakdown {
-    let has_logistics = techs.contains(&TechId::MilitaryEngineering);
+    let has_logistics = techs.contains(&data::upgrade_discount_tech(rules));
     let mut kind = from;
     let mut price = Breakdown::default();
     for &to in steps {
-        for (label, value) in
-            step_price_for(faction, faction_rules_off, has_logistics, kind, to).parts
-        {
+        for (label, value) in step_price_for(faction, rules, has_logistics, kind, to).parts {
             price.add(label, value);
         }
         kind = to;
@@ -355,19 +347,19 @@ pub fn supplied_upgrade_plan(
 /// projection.
 pub fn supplied_upgrade_plan_for(
     faction: Faction,
-    faction_rules_off: crate::experiments::FactionRuleSet,
+    rules: crate::experiments::RuleExperiments,
     techs: &crate::kind_set::KindSet<TechId>,
     from: UnitKind,
     has_supply: impl Fn(UnitKind) -> bool,
 ) -> Option<(UnitKind, Vec<UnitKind>, Breakdown)> {
-    let (newest, steps, price) = upgrade_plan_for(faction, faction_rules_off, techs, from, None)?;
+    let (newest, steps, price) = upgrade_plan_for(faction, rules, techs, from, None)?;
     for k in (1..=steps.len()).rev() {
         let to = steps[k - 1];
         if has_supply(to) {
             if k == steps.len() {
                 return Some((newest, steps, price));
             }
-            let price = steps_price_for(faction, faction_rules_off, techs, from, &steps[..k]);
+            let price = steps_price_for(faction, rules, techs, from, &steps[..k]);
             return Some((to, steps[..k].to_vec(), price));
         }
     }
@@ -384,7 +376,7 @@ pub(crate) fn supplied_upgrade_plan_with_supply(
     let p = state.player(player);
     supplied_upgrade_plan_for(
         p.faction,
-        state.setup.rule_experiments.faction_rules_off,
+        state.setup.rule_experiments,
         &p.techs,
         unit.kind,
         |to| crate::resources::upgrade_has_supply_with(state, player, unit, to, &earlier, supply),
@@ -401,8 +393,8 @@ pub(crate) fn next_upgrade_step(
 ) -> Option<(UnitKind, Vec<UnitKind>, Breakdown)> {
     let next = *upgrade_plan(state, player, from)?.1.first()?;
     let p = state.player(player);
-    let rules_off = state.setup.rule_experiments.faction_rules_off;
-    let price = steps_price_for(p.faction, rules_off, &p.techs, from, &[next]);
+    let rules = state.setup.rule_experiments;
+    let price = steps_price_for(p.faction, rules, &p.techs, from, &[next]);
     Some((next, vec![next], price))
 }
 
@@ -503,6 +495,7 @@ pub(crate) fn upgrade_held_back_view(
         crate::industry::SupplyKind::Steel => crate::resources::Resource::Iron,
         crate::industry::SupplyKind::Munitions => crate::resources::Resource::Coal,
         crate::industry::SupplyKind::Machines => crate::resources::Resource::Oil,
+        crate::industry::SupplyKind::Microchips => crate::resources::Resource::Silicon,
         _ => crate::resources::Resource::Iron,
     });
     Some(crate::view::UpgradeHeldBack {
@@ -583,7 +576,7 @@ pub(crate) fn check_upgrade_with(
     let Some(first) = data::unit_stats(u.kind).upgrades_to else {
         return Err(format!("{} has no upgrade", data::unit_name(u.kind)));
     };
-    if let Some(t) = data::unit_stats(first).requires
+    if let Some(t) = data::unit_requires(state.setup.rule_experiments, first)
         && !state.player(player).techs.contains(&t)
     {
         return Err(format!(
@@ -661,21 +654,57 @@ fn check_auto_fire(state: &GameState, u: &crate::state::Unit, enabled: bool) -> 
     Ok(())
 }
 
+/// Separate lazy `order_check_view` slots for plain relations and projected surprise-war
+/// relations so order-list permutations can never cross-contaminate checks (for example,
+/// `SetAutomation` always reads `plain` while `MoveUnitPath` reads `at_war`).
+#[derive(Default)]
+pub(crate) struct OrderCheckViews {
+    plain: Option<PlayerView>,
+    at_war: Option<PlayerView>,
+}
+
+impl OrderCheckViews {
+    fn plain(&mut self, state: &GameState, player: PlayerId) -> &PlayerView {
+        self.plain
+            .get_or_insert_with(|| crate::view::order_check_view(state, player))
+    }
+
+    fn at_war(
+        &mut self,
+        state: &GameState,
+        player: PlayerId,
+        at_war_now: &[TeamId],
+    ) -> &PlayerView {
+        if at_war_now.is_empty() {
+            return self.plain(state, player);
+        }
+        if self.at_war.is_none() {
+            let mut projected = self.plain(state, player).clone();
+            crate::forecast::project_wars_on_view(&mut projected, at_war_now);
+            self.at_war = Some(projected);
+        }
+        self.at_war.as_ref().expect("initialized above")
+    }
+}
+
 /// Validation for one unit-action order. `acted` tracks units already ordered in this list,
 /// `gold` the treasury left after earlier upgrades in the list, and `projected` the lazy
 /// post-order state reflecting earlier accepted upgrades, Siege purchases, and disbands in list
-/// order (matching `resolve_units`). `declared` holds the teams this list validly declares War on.
+/// order (matching `resolve_units`). `declared` holds the teams this list validly declares War on
+/// (including delayed Alliance breaches), while `at_war_now` holds the surprise-war targets and
+/// direct defensive allies that enter War immediately at the start of resolution.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn validate_unit_order(
     state: &GameState,
     player: PlayerId,
     order: &Order,
     declared: &BTreeSet<TeamId>,
+    at_war_now: &[TeamId],
     acted: &mut BTreeSet<UnitId>,
     gold: &mut i32,
     projected: &mut Option<GameState>,
     vision: &mut Option<BitSet>,
-    view: &mut Option<PlayerView>,
+    views: &mut OrderCheckViews,
 ) -> Result<(), String> {
     let id = order_unit(order).expect("unit order");
     if matches!(order, Order::DisbandUnit { .. })
@@ -719,11 +748,11 @@ pub(crate) fn validate_unit_order(
     }
     match order {
         Order::MoveUnitPath { to, path, .. } => {
-            let view = view.get_or_insert_with(|| crate::view::order_check_view(state, player));
-            check_declared_path(view, u.kind, u.pos, *to, path, |team| {
+            let path_view = views.at_war(state, player, at_war_now);
+            check_declared_path(path_view, u.kind, u.pos, *to, path, |team| {
                 declared.contains(&team)
             })?;
-            allied_city_destination(view, player, *to)
+            allied_city_destination(path_view, player, *to)
         }
         Order::SetAutomation {
             automation,
@@ -731,22 +760,31 @@ pub(crate) fn validate_unit_order(
             stop_reason,
             ..
         } => {
-            let view = view.get_or_insert_with(|| crate::view::order_check_view(state, player));
-            check_automation(view, id, *automation, path, *stop_reason)
+            let plain = views.plain(state, player);
+            check_automation(plain, id, *automation, path, *stop_reason)
         }
         Order::SetAutoFire { enabled, .. } => check_auto_fire(state, u, *enabled),
         Order::MoveUnit { to, .. } => {
-            let view = view.get_or_insert_with(|| crate::view::order_check_view(state, player));
-            check_known_move(view, u.kind, u.pos, *to).or_else(|err| {
+            let plain_result = check_known_move(views.plain(state, player), u.kind, u.pos, *to);
+            plain_result.or_else(|err| {
                 if declared.is_empty() {
                     return Err(err);
                 }
-                // Check the route with the borders that apply when War starts.
-                let at_war = with_declarations(view, |team| declared.contains(&team));
-                check_known_move(&at_war, u.kind, u.pos, *to)
-                    .map_err(|_| shelter_notice(&at_war, *to).map_or(err, String::from))
+                // Check the route with the borders that apply when War starts: projected
+                // surprise-war entrants plus any delayed declarations (e.g. Alliance breach).
+                let projected = views.at_war(state, player, at_war_now);
+                let mut extra_declared = None;
+                let check_view = if declared.iter().all(|t| at_war_now.contains(t)) {
+                    projected
+                } else {
+                    extra_declared.insert(with_declarations(projected, |team| {
+                        declared.contains(&team)
+                    }))
+                };
+                check_known_move(check_view, u.kind, u.pos, *to)
+                    .map_err(|_| shelter_notice(check_view, *to).map_or(err, String::from))
             })?;
-            allied_city_destination(view, player, *to)
+            allied_city_destination(views.plain(state, player), player, *to)
         }
         Order::FoundCity { .. }
             if u.kind != UnitKind::Settler
@@ -1027,23 +1065,6 @@ fn allied_city_destination(view: &PlayerView, player: PlayerId, to: Hex) -> Resu
     Ok(())
 }
 
-/// The reason a route is closed, naming a closed country (Sakoku) when `at` lies in one.
-fn closed_borders(view: &PlayerView, what: &str, at: Hex) -> String {
-    if let Some(owner) = view
-        .tile(at)
-        .and_then(|t| t.owner)
-        .filter(|o| view.is_closed(*o))
-    {
-        let name = view
-            .players
-            .iter()
-            .find(|p| p.id == owner)
-            .map_or("A rival", |p| p.name.as_str());
-        return format!("{what}: {name} has closed the country to foreign units at Peace");
-    }
-    what.to_string()
-}
-
 fn with_declarations(view: &PlayerView, declares: impl Fn(TeamId) -> bool) -> PlayerView {
     let mut at_war = view.clone();
     for r in &mut at_war.diplomacy.relations {
@@ -1104,7 +1125,7 @@ fn check_known_path(
             return Err("route must use explored, passable terrain".into());
         }
         if !view.can_step_borders(view.me, kind, prev, h) {
-            return Err(closed_borders(view, "route crosses closed borders", h));
+            return Err("route crosses closed borders".into());
         }
         let enemy = |owner: PlayerId| view.at_war(view.me, owner);
         if view.faction_of(view.me) != Faction::Mongols
@@ -1152,11 +1173,7 @@ fn check_known_move(view: &PlayerView, kind: UnitKind, from: Hex, to: Hex) -> Re
     // find_path uses Map only for coordinates/dimensions. Every movement cost comes
     // from PlayerView, with unknown intermediate tiles treated as potentially passable.
     if view.movement_path(view.me, kind, from, to).is_none() {
-        return Err(closed_borders(
-            view,
-            "destination cannot be reached with the current borders",
-            to,
-        ));
+        return Err("destination cannot be reached with the current borders".into());
     }
     Ok(())
 }
@@ -1298,7 +1315,7 @@ fn check_move(
     }
     let can_embark = state.can_embark_coast(owner);
     // A combat-only endpoint must never connect regions on opposite sides of a ridge.
-    if state.map.len() <= 256 || attack_peak {
+    if state.map.len() <= 256 || attack_peak || state.can_cross_ocean(owner) {
         let end = state.map.index(to).expect("on map");
         let reachable = path::find_path_by_index(&state.map, from, to, |_, bi| {
             if attack_peak && bi == end {
@@ -1337,7 +1354,8 @@ pub fn reset_turn(state: &mut GameState) {
             .get(u.owner.0 as usize)
             .map_or(Faction::India, |p| p.faction);
         // A unit that starts its turn on a road gets extra moves (+2 with Railways, else +1);
-        // an embarked unit starting its turn on Coast gets +1 move (`data::COAST_MOVES`).
+        // Tactical simulations also use Ocean for blocked tiles. Only the Colonies
+        // beta treats deep water as an embarked start.
         let bonus = if state.map.is_road(u.pos) {
             if railways.get(u.owner.0 as usize).copied().unwrap_or(false) {
                 data::RAILWAY_MOVES
@@ -1347,7 +1365,7 @@ pub fn reset_turn(state: &mut GameState) {
         } else if state
             .map
             .get(u.pos)
-            .is_some_and(|t| t.terrain == Terrain::Coast)
+            .is_some_and(|t| rules.embarked_on(t.terrain))
         {
             data::COAST_MOVES
         } else {
@@ -2040,8 +2058,6 @@ pub fn check_elimination(state: &mut GameState, events: &mut Vec<Event>) {
         }
         if state.cities_of(p).next().is_none() {
             state.player_mut(p).alive = false;
-            // An unpaid Food Tribute dies with the empire: no VP, nothing returned.
-            state.player_mut(p).food_tribute = None;
             let rebels = super::barbarians::raise_rebels(state, p).len() as u32;
             state.units.retain(|_, u| u.owner != p);
             events.push(Event::PlayerEliminated { player: p, rebels });
@@ -2073,23 +2089,21 @@ pub fn resting_heal(state: &GameState, u: &crate::state::Unit) -> Breakdown {
             data::HEAL_FIELD
         },
     );
-    // Replaceable Parts: field repairs away from home.
-    if !home
-        && state
-            .player(u.owner)
-            .techs
-            .contains(&TechId::ReplaceableParts)
-    {
-        result.add("Replaceable Parts", data::REPLACEABLE_PARTS_FIELD_HEAL);
+    // Field repairs away from home, and replacements that reach a unit at home.
+    let rules = state.setup.rule_experiments;
+    let field_heal = data::field_heal_tech(rules);
+    let home_heal = data::home_heal_tech(rules);
+    if !home && state.player(u.owner).techs.contains(&field_heal) {
+        result.add(
+            data::tech_name(field_heal),
+            data::REPLACEABLE_PARTS_FIELD_HEAL,
+        );
     }
-    // Mass Mobilisation: replacements reach a unit at home.
-    if home
-        && state
-            .player(u.owner)
-            .techs
-            .contains(&TechId::MassMobilisation)
-    {
-        result.add("Mass Mobilisation", data::MASS_MOBILISATION_HOME_HEAL);
+    if home && state.player(u.owner).techs.contains(&home_heal) {
+        result.add(
+            data::tech_name(home_heal),
+            data::MASS_MOBILISATION_HOME_HEAL,
+        );
     }
     let perk_heal = super::promotion::rest_heal_bonus(&u.promotions);
     if perk_heal > 0 {

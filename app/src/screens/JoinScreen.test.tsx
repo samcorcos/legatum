@@ -116,7 +116,7 @@ it('focuses the join code box on a locked game and marks a refused code in the b
   expect(host.querySelector('#join-code-hint')!.textContent).toBe('Now pick a seat.');
 });
 
-it('gives every people a Strength, a Price and a short Goal on lines of their own', () => {
+it('gives every people a Strength, a Price and its Missions on lines of their own', () => {
   const seats = FACTIONS.map((faction, seat) => ({ seat, player: seat, name: faction, faction, connected: false, reserved: false, ready: false, orders: 0 }));
   const { net } = useGame.getState();
   act(() => useGame.setState({ net: { ...net!, status: { ...net!.status, seats }, seats } }));
@@ -124,7 +124,7 @@ it('gives every people a Strength, a Price and a short Goal on lines of their ow
   expect(cards).toHaveLength(FACTIONS.length);
   for (const card of cards) {
     const lines = [...card.querySelectorAll('.join-rule > div')].map((l) => l.textContent!);
-    expect(lines, card.textContent!).toEqual([expect.stringMatching(/^Strength: \S/), expect.stringMatching(/^Price: \S/), expect.stringMatching(/^Goal: [^·]+ · \+\d+ VP [^.]+$/)]);
+    expect(lines, card.textContent!).toEqual([expect.stringMatching(/^Strength: \S/), expect.stringMatching(/^Price: \S/), expect.stringMatching(/^Missions: \S/)]);
   }
   expect(host.querySelector('.setup-lede')!.textContent).toMatch(/^Pick a seat to command that empire\. Turn \d+ is being planned\.$/);
 });
@@ -231,13 +231,6 @@ it('renders a loading view with Back and error alert instead of a blank screen w
   expect(useGame.getState().screen).toBe('title');
 });
 
-it('a game with Mission trees shows each people’s tree in place of its goal; any other game keeps the goal', () => {
-  const rows = () => [...host.querySelectorAll('.join-rule b')].map((b) => b.textContent);
-  expect(rows()).toContain('Goal:');
-  expect(rows()).not.toContain('Missions:');
-  const net = useGame.getState().net!;
-  act(() => useGame.setState({ net: { ...net, status: { ...net.status, missions: true } } }));
-  expect(rows()).toContain('Missions:');
-  expect(rows()).not.toContain('Goal:');
+it('shows each people’s mission tree by its title', () => {
   expect(host.textContent).toContain(missionTree('India')!.title);
 });

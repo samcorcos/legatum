@@ -1,4 +1,4 @@
-import { coloniaRingKey, COLONIA_SITE_RULE } from '../goalCities';
+import { COLONIA_RING_KEY, COLONIA_SITE_RULE } from '../goalCities';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { Hex, PlayerPublic } from '../types';
@@ -15,7 +15,9 @@ import './lenses.css';
  * shows only the "Lens: X" toggle (as on phones) until the selection is cleared.
  * `docked`: integrated along the top edge of the bottom-left Minimap on desktop/tablet (#992 Stage 1).
  * `shell`: the phone shell's Lens medallion, a short sheet when open (styled in mobile/shell/shared.css). */
-export function LensSwitcher({ hasFighters, hasCoverage, lens, onChange, sites, onInspect, settlerId, players, me, collapsed = false, docked = false, coloniaFounder = false, ringKey = coloniaRingKey(null), founderName = 'Settler', founderInHand = true, shell = false }: {
+export function LensSwitcher({ hasFighters, hasCoverage, lens, onChange, sites, onInspect, settlerId, players, me, collapsed = false, docked = false, coloniaFounder = false, ringKey = COLONIA_RING_KEY, founderName = 'Settler', founderInHand = true, shell = false, pins }: {
+  /** City pins (mapPins.ts), where this map offers them. */
+  pins?: { on: boolean; count: number; toggle(): void; clear(): void };
   shell?: boolean;
   hasFighters?: boolean;
   hasCoverage?: boolean;
@@ -100,8 +102,11 @@ export function LensSwitcher({ hasFighters, hasCoverage, lens, onChange, sites, 
     <i className="overlay-box" aria-hidden="true">{overlays.yields && <svg viewBox="0 0 10 10"><path d="M1.8 5.4 4.1 7.6 8.3 2.6" /></svg>}</i>
     {OVERLAY_NAMES.yields}{!phone && <kbd>{OVERLAY_KEYS.yields}</kbd>}
   </button>;
+  const pinsToggle = pins && <button type="button" aria-pressed={pins.on} aria-keyshortcuts="N" data-testid="pins-button" className="overlay-toggle pins-toggle" title={phone ? undefined : 'Mark tiles for your next cities. Only you see your pins.'} onClick={() => { pins.toggle(); if (compact) close(); }}>
+    Pins{!phone && <kbd>N</kbd>}
+  </button>;
   const settleLegend = <div className="settle-legend">
-    <p><span className="settle-why-more">Better places to found a city are darker green. </span>{touch ? 'Tap' : 'Hover'} a tile for why.<span className="settle-why-more"> No tint: not a site.</span></p>
+    {pins?.on ? !phone && <p data-testid="pins-help">{touch ? 'Tap' : 'Click'} a green tile to pin a city, or a pin to remove it.</p> : <p><span className="settle-why-more">Better places to found a city are darker green. </span>{touch ? 'Tap' : 'Hover'} a tile for why.<span className="settle-why-more"> No tint: not a site.</span></p>}
     <div className="settle-scale" aria-label="Site quality, from poor to exceptional">{SETTLE_BANDS.map((band) => <span key={band} data-settle-band={band} title={`${band}: site quality ${bandRange(band)}. The same scale on every map.`}><i className={`settle-swatch band-${band.toLowerCase()}`} aria-hidden="true" /><em>{band}</em></span>)}</div>
     {coloniaFounder && (sites.some((s) => s.colonia)
       ? <p className="settle-colonia-key" data-testid="settle-colonia-key"><i className="settle-ring-gilt" aria-hidden="true" />{ringKey}</p>
@@ -110,7 +115,7 @@ export function LensSwitcher({ hasFighters, hasCoverage, lens, onChange, sites, 
   return <section ref={panel} className="map-lenses" data-lens={lens} data-overlays={overlaysOn.length ? 'on' : undefined} data-overlay-slot={isDocked ? undefined : 'map-tools'} data-docked={isDocked || undefined} data-compact={compact} data-chip={chip || undefined} data-open={compact && open} aria-label="Map options" onKeyDown={(e) => {
     if (compact && open && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
   }}>
-    {compact && <button ref={toggle} type="button" className="lens-toggle" aria-label={chip ? `Lens: ${LENS_NAMES[lens]}` : undefined} aria-expanded={open} aria-controls={contentId} onClick={() => setOpen(!open)}>{chip ? 'Lens' : <>Lens: {LENS_NAMES[lens]}</>}{overlaysOn.length > 0 && <span className="lens-toggle-overlays"> · {overlaysOn.map((o) => OVERLAY_NAMES[o]).join(', ')}</span>}</button>}
+    {compact && <button ref={toggle} type="button" className="lens-toggle" aria-label={chip ? `Lens: ${LENS_NAMES[lens]}` : undefined} aria-expanded={open} aria-controls={contentId} onClick={() => setOpen(!open)}>{chip ? 'Lens' : pins?.on ? 'Pinning' : <>Lens: {LENS_NAMES[lens]}</>}{overlaysOn.length > 0 && <span className="lens-toggle-overlays"> · {overlaysOn.map((o) => OVERLAY_NAMES[o]).join(', ')}</span>}</button>}
     <div id={contentId} className="lens-content" data-overlay-slot={phone && open ? 'map-inspector' : undefined} hidden={compact && !open} role={compact ? 'region' : undefined} aria-label={compact ? 'Choose map options' : undefined}>
     {compact && !phone && <div className="lens-sheet-head"><b>Choose map options</b><button className="btn quiet" aria-label="Close map options" onClick={close}>Close</button></div>}
     {/* A phone's Lens is a short sheet: its name and a bare close glyph, then one row of choices (the toggle hides). */}
@@ -127,6 +132,7 @@ export function LensSwitcher({ hasFighters, hasCoverage, lens, onChange, sites, 
       {choices.map((id) => <button key={id} type="button" title={id === 'air' ? 'Air superiority' : undefined} role="radio" aria-checked={id === lens} tabIndex={id === lens ? 0 : -1} onClick={() => { onChange(id); if (compact) close(); }}>{LENS_NAMES[id]}</button>)}
     </div>
     {phone ? yieldsToggle : <Tip className="overlay-tip" placement="top" content={yieldsTooltip}>{yieldsToggle}</Tip>}
+    {pinsToggle}
     </div>
     {/* On a phone the explanation is one plain line under the row, not a separate ⓘ to tap. With Settle chosen the
         sheet is about sites, so the line stays only as the key to icons already on the map. */}
@@ -142,7 +148,8 @@ export function LensSwitcher({ hasFighters, hasCoverage, lens, onChange, sites, 
           // A Colonia founder is only ever pointed at Colonia sites, so ordinary spots nearby don't make this untrue.
           // Its sites are already known and ringed, so the way on is to walk toward one, not to explore.
           : <p>{coloniaFounder && sites.some((s) => s.colonia) ? 'No safe Colonia site within reach. Move closer to a gilt ring, or clear nearby threats.' : 'No safe spot within reach. Explore more or clear nearby threats.'}</p>}
-        {settlerId === null && <p>Travel is counted from your capital. Train a Settler to count from where it is.</p>}
+        {pins?.on && pins.count > 0 && <button type="button" className="btn quiet pins-clear" onClick={pins.clear}>Remove all pins ({pins.count})</button>}
+        {settlerId === null && !pins?.on && <p>Travel is counted from your capital. Train a Settler to count from where it is.</p>}
       </>
     </div>}
     </div>

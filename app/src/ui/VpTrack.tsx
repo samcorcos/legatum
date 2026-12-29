@@ -1,3 +1,4 @@
+import { AskNudge } from './ask/AskLink';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './bits';
 import { coalitionTarget, PACT_AGAINST_YOU_RULE, pactAgainstYouLine } from '../rivalWin';
@@ -10,11 +11,10 @@ import { feel } from '../feel';
 import { HoldStrips, rowRelation, type RowRelation } from './VpHoldings';
 import { RivalsTable } from './RivalsTable';
 import { isScoreGame, ledgerName, scoreTurnLimit } from '../score';
+import { hasCharts } from '../postgame';
+import { ChartsDialog } from './ChartsDialog';
 import { LeaderRibbon } from './LeaderRibbon';
-import { SidebarAgeCards } from './EraObjectives';
-import { SidebarFactionGoal } from './FactionGoalProgress';
 import { useRowsBelow } from './useRowsBelow';
-import { missionsOn } from '../missions/model';
 import { SidebarMissions } from '../missions/SidebarMissions';
 import { openLedger } from '../missions/state';
 
@@ -39,6 +39,7 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
   const drawerRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const [rivalsOpen, setRivalsOpen] = useState(false);
+  const [chartsOpen, setChartsOpen] = useState(false);
   const model = useMemo(() => (view ? buildVpModel(view, { neutral: observer.active }) : null), [view, observer.active]);
 
   const restoreOpenerFocus = () => {
@@ -130,6 +131,12 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
   const scored = isScoreGame(view);
   const activePerspective = observer.active ? observer.perspective : spectator.unlocked ? spectator.perspective : undefined;
 
+  const openCharts = () => {
+    setRivalsOpen(false);
+    if (finished) useGame.getState().openGameReport(); else setChartsOpen(true);
+    feel.select();
+  };
+
   const raceDetails = <>
     <LeaderRibbon
       view={view}
@@ -154,6 +161,7 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
           <header className="lr-popover-head vhc-head">
             <h3>Victory race</h3>
             <div className="lr-popover-head-actions">
+              {hasCharts(view) && <button type="button" className="link" aria-haspopup="dialog" onClick={openCharts}>Charts</button>}
               <button type="button" className="link" aria-haspopup="dialog" onClick={() => { setRivalsOpen(false); openLedger(); }}>{ledgerName(view)}</button>
               <button type="button" className="lr-popover-close" aria-label="Close Rivals table" onClick={() => { setRivalsOpen(false); restoreOpenerFocus(); }}>×</button>
             </div>
@@ -177,6 +185,7 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
               <button type="button" className="link" onClick={() => { setRivalsOpen(false); set({ diplomacyOpen: true }); }}>
                 Diplomacy{incoming ? ` (${incoming})` : ''}
               </button>
+              <AskNudge id="win" when={!victoryClosed && !scored && raceModel!.rows.some((r) => r.isMine && r.vp === 0)} />
             </footer>
           )}
         </div>
@@ -197,9 +206,9 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
           <CoalitionStrip view={view} rival={rival} />
         </div>
       )}
-      {missionsOn(view) && !rivalsOpen && showGoal && <SidebarMissions view={view} />}
-      {!missionsOn(view) && !rivalsOpen && showGoal && !finished && !readOnly && <SidebarFactionGoal view={view} />}
-      {!missionsOn(view) && !rivalsOpen && !finished && !readOnly && model && <SidebarAgeCards view={view} />}
+      {!rivalsOpen && showGoal && <SidebarMissions view={view} />}
+
+
       {empiresBelow > 0 && <button type="button" className="sidebar-more" data-testid="sidebar-more" onClick={() => sidebarScroll.current?.scrollBy({ top: sidebarScroll.current.clientHeight * 0.8, behavior: 'smooth' })}>+{empiresBelow} more {empiresBelow === 1 ? 'empire' : 'empires'}</button>}
     </div>
   </>;
@@ -207,6 +216,7 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
   return (
     <section ref={panel} className="panel vp leader-ribbon-dock" aria-label="Victory race" data-overlay-slot="victory-race">
       {raceDetails}
+      {chartsOpen && !finished && <ChartsDialog view={view} neutral={fullMap} onClose={() => { setChartsOpen(false); restoreOpenerFocus(); }} />}
     </section>
   );
 }

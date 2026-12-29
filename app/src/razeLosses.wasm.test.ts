@@ -104,14 +104,14 @@ describe.skipIf(!available)('razeLosses (WASM)', () => {
     expect(projectedPopulationForRaze(captured, pauseTomb, false, view)).toBe(1);
   });
 
-  it('deducts 0 VP when razing a captured foreign wonder and 1 VP for the builder', async () => {
+  it('names a wonder that falls with the city, whoever built it', async () => {
     const view = await makeBaseView();
     const [, captured] = view.cities;
     const tileIdx = view.tiles.findIndex((t) => t.owner === captured.owner);
     view.tiles[tileIdx] = { ...view.tiles[tileIdx], landmark: { building: 'MaribDam', city: captured.id, of: 1 } };
-    expect(razeLosses(view, captured).works).toEqual([{ name: 'Marib Dam', vp: 0 }]);
+    expect(razeLosses(view, captured).works).toEqual(['Marib Dam']);
 
     view.tiles[tileIdx] = { ...view.tiles[tileIdx], landmark: { building: 'MaribDam', city: captured.id, of: 0 } };
-    expect(razeLosses(view, captured).works).toEqual([{ name: 'Marib Dam', vp: 1 }]);
+    expect(razeLosses(view, captured).works).toEqual(['Marib Dam']);
   });
 });

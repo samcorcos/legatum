@@ -230,6 +230,7 @@ for (const size of SIZES) test.describe(`train 1101d ${size.name}`, () => {
     await page.getByTestId('leader-ribbon-ledger').click();
     const sheet = page.getByTestId('objective-sheet');
     await expect(sheet.locator('.sl-table')).toBeVisible();
+    // gate-allow: the Score ledger still has rows
     await sheet.locator('[data-row="capitals-held"]').scrollIntoViewIfNeeded();
     await park(page, size);
     await shot(page, size, 'd34-ledger-capitals-held');

@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { useGame } from '../store';
-import { ageView } from '../test/ageCardFixture';
+import { victoryView } from '../test/victoryView';
 import { AlarmScreen } from './AlarmScreen';
 import { confirmEndTurn, requestReady } from '../turnReady';
 import { buildCombatPlan } from '../map/combatFx';
@@ -13,7 +13,7 @@ import type { Event } from '../types';
 
 it.each([false, true])('offers a peaceful exit alongside Declare War (near: %s)', (near) => {
   const vp = near ? 8 : 10;
-  const view = ageView({ vp: [4, 5, vp] });
+  const view = victoryView({ vp: [4, 5, vp] });
   view.diplomacy.actions = [{ order: { type: 'DeclareWar', against: 2 }, cost: 0, effective_turn: view.turn, blocked_reason: null }];
   if (!near) view.standings[2].victory_hold = { turns_held: 1, turns_needed: 10 };
   const host = document.body.appendChild(document.createElement('div'));
@@ -42,7 +42,7 @@ it.each([false, true])('offers a peaceful exit alongside Declare War (near: %s)'
 
 // A city taken from you: its fight plays first, then the plate comes up; End turn meanwhile brings the plate, not the next turn (#2241).
 it('waits for your fights, and End turn skips to it instead of ending the turn', async () => {
-  const view = ageView({ vp: [4, 5, 3] });
+  const view = victoryView({ vp: [4, 5, 3] });
   const pos = { q: 5, r: 5 };
   const alarm = { kind: 'cityLost', team: 1, events: [0], city: { name: 'Lugano', pos, owner: 0 }, line: { icon: 'city', tone: 'bad', text: 'Lugano was captured', details: [], players: [1], weight: 9, category: 'losses' } } as unknown as Alarm;
   const events = [{ type: 'Battle', attacker: 90, attacker_owner: 1, defender: { kind: 'City', city: 80, owner: 0 }, at: pos, attacker_at: { q: 6, r: 5 },
@@ -90,7 +90,7 @@ it('waits for your fights, and End turn skips to it instead of ending the turn',
 });
 
 it('preserves holdReopen on ordinary Continue steps, and clears alarms so map jumps and race opens stay visible', () => {
-  const view = ageView({ vp: [4, 5, 8] });
+  const view = victoryView({ vp: [4, 5, 8] });
   const firstPos = { q: 2, r: 2 };
   const secondPos = { q: 7, r: 4 };
   const alarmA = { kind: 'cityLost', team: 1, events: [0], city: { name: 'Alpha', pos: firstPos, owner: 0 }, line: { icon: 'city', tone: 'bad', text: 'Alpha was captured', details: [], players: [1], weight: 9, category: 'losses', at: firstPos } } as unknown as Alarm;
@@ -161,7 +161,7 @@ it('preserves holdReopen on ordinary Continue steps, and clears alarms so map ju
 });
 
 it('cancels pending focus-restore requestAnimationFrame on cleanup and keeps keydown listener stable across rerenders', () => {
-  const view = ageView({ vp: [4, 5, 8] });
+  const view = victoryView({ vp: [4, 5, 8] });
   const cancelSpy = vi.spyOn(window, 'cancelAnimationFrame');
   const addSpy = vi.spyOn(window, 'addEventListener');
   const host = document.body.appendChild(document.createElement('div'));
@@ -197,12 +197,12 @@ it('cancels pending focus-restore requestAnimationFrame on cleanup and keeps key
 
 it('separates Continue from explicit map jumps: breach Continue preserves holdReopen, explicit Show on map clears it, and warByYou hides Show on map without a destination', () => {
   const enemyPos = { q: 8, r: 3 };
-  const viewWithEnemy = ageView({ vp: [4, 5, 8] });
+  const viewWithEnemy = victoryView({ vp: [4, 5, 8] });
   const enemyPlayerId = viewWithEnemy.players.find((p) => p.team === 1)!.id;
   viewWithEnemy.units = [{ id: 500, owner: enemyPlayerId, kind: 'Spearman', pos: enemyPos, military: true } as never];
   viewWithEnemy.cities = [];
 
-  const viewNoEnemy = ageView({ vp: [4, 5, 8] });
+  const viewNoEnemy = victoryView({ vp: [4, 5, 8] });
   viewNoEnemy.units = [];
   viewNoEnemy.cities = [];
 

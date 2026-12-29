@@ -27,7 +27,7 @@ use legatum_core::rules;
 use legatum_core::scoring;
 use legatum_core::state::{AiDifficulty, GameSetup, GameState, PlayerSetup};
 use legatum_core::types::{Faction, PlayerId, TeamId};
-use legatum_core::view::player_view;
+use legatum_core::view::ai_view;
 use rayon::prelude::*;
 use std::collections::BTreeMap;
 
@@ -619,7 +619,7 @@ impl VectorEnv {
                         if modes[p] != SEAT_MODE_NEURAL
                             && let Some(brain) = env_brains[p].as_mut()
                         {
-                            let view = player_view(env, pid);
+                            let view = ai_view(env, pid);
                             let ai_orders = brain.plan(&view);
                             if !ai_orders.is_empty() {
                                 orders.insert(pid, ai_orders);
@@ -823,5 +823,38 @@ impl VectorEnv {
 
     pub fn env_state(&self, idx: usize) -> &GameState {
         &self.envs[idx]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use legatum_core::PlayerView;
+    use std::sync::{Arc, Mutex};
+
+    /// Notes, for each view it plans from, whether the charts' record came with it.
+    struct HistorySpy(Arc<Mutex<Vec<bool>>>);
+
+    impl Brain for HistorySpy {
+        fn plan(&mut self, view: &PlayerView) -> Vec<Order> {
+            self.0.lock().unwrap().push(view.history.is_some());
+            Vec::new()
+        }
+    }
+
+    #[test]
+    fn an_opponent_brain_never_gets_the_charts() {
+        let mut env = VectorEnv::new(1, 9001, 48, 32, Some(15));
+        let mut modes = vec![SEAT_MODE_NEURAL; NUM_PLAYERS];
+        modes[1] = SEAT_MODE_HARD_SCRIPTED;
+        env.set_seat_modes(&modes).unwrap();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        env.brains[0][1] = Some(Box::new(HistorySpy(seen.clone())));
+        env.step(None).unwrap();
+        // The second turn is planned from a game that has a record.
+        let next = legatum_core::player_view(env.env_state(0), PlayerId(1));
+        assert!(next.history.is_some());
+        env.step(None).unwrap();
+        assert_eq!(*seen.lock().unwrap(), [false, false]);
     }
 }

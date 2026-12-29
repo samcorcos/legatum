@@ -16,7 +16,6 @@ import { isUnannexedOutpost } from './forecastWarnings';
 import { effectiveProvinceSeat, isProvinceManagedMember } from '../provinces';
 import { pendingSpend } from './productionPurchases';
 import { incomingOffers, isThreat, unqueuedTeams } from '../diplomacy';
-import { missionsOn } from '../missions/model';
 import { distance, hexEq, neighbors, tileIndex } from '../hex';
 import { altKeyName } from '../platform/altKey';
 import { reachTiles } from '../map/reach';
@@ -79,38 +78,6 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   const safe = (pos: { q: number; r: number }) => !v.units.some((u) => u.military && isThreat(v, u.owner) && distance(pos, u.pos) <= 6);
   const cities = v.cities.filter((c) => c.owner === v.me);
   const cityOrder = (id: number) => ctx.orders.some((o) => 'city' in o && o.city === id && (o.type === 'SetProduction' || o.type === 'SetProductionQueue'));
-  // Age cards score nothing in a missions game.
-  if (!ctx.placingBuild && !missionsOn(v) && available('breachWalls')) {
-    const breachActive = v.objective_progress?.some((p) =>
-      p.entered
-      && !p.era_scored
-      && p.current < p.target
-      && v.eras?.some((era) =>
-        era.era === p.era
-        && era.objectives.some((o) => o.slot === p.slot && o.objective?.kind === 'Breach')));
-    if (breachActive) {
-      const breachedCity = v.cities.find((c) =>
-        c.visible
-        && c.walls_breached
-        && !c.walls
-        && !c.is_capital
-        && !c.original_capital
-        && (c.great_works?.length ?? 0) === 0
-        && v.players.some((p) => p.id === c.owner && p.team !== v.team));
-      if (breachedCity) {
-        return lesson(
-          'breachWalls',
-          `${breachedCity.name} still counts for Breach`,
-          `Your team broke ${breachedCity.name}’s ${itemName({ kind: 'Building', building: 'Walls' }, v.players.find((p) => p.id === breachedCity.owner)?.faction)}. Capturing it still counts for Breach during this war.`,
-          [
-            { instruction: `${click} ${breachedCity.name} to inspect the breached target.`, target: { kind: 'tile', hex: breachedCity.pos } },
-            { instruction: `${click} the Victory race to track your Breach card.`, target: control('race') },
-          ],
-          0,
-        );
-      }
-    }
-  }
   // The 3D map, once its player has made a first move. Only while it is on screen, so its buttons are too.
   if (!ctx.selection && !ctx.placingBuild && ctx.tableView && v.turn >= 2 && available('tableView')) return lesson('tableView', 'Turn and tilt the map',
     'You can look at the 3D map from above or from the side.',
@@ -207,7 +174,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   }
   // First Provincial Seat cue: teach how to direct the Seat's standing programme once a Seat exists.
   if (!ctx.placingBuild && v.rule_experiments?.provinces && available('provinceSeat')) {
-    const seat = cities.find((c) => c.detail && c.detail.resistance === 0 && c.occupation_lock == null
+    const seat = cities.find((c) => c.detail && !c.detail.colony && c.detail.resistance === 0 && c.occupation_lock == null
       && c.detail.province_seat && effectiveProvinceSeat(c, ctx.orders)
       && !ctx.orders.some((o) => o.type === 'SetProvinceProgramme' && o.seat === c.id)
       && safe(c.pos)
@@ -238,7 +205,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   if (!ctx.placingBuild && faction === 'Egypt' && available('egyptGrow') && v.turn >= 4 && !tombOnAfterOrders(v, ctx.orders)) {
     const egyptCity = cities.find((c) => {
       const d = c.detail;
-      if (!d || c.population > 2 || d.resistance > 0 || c.occupation_lock != null || isUnannexedOutpost(c)) return false;
+      if (!d || d.colony || c.population > 2 || d.resistance > 0 || c.occupation_lock != null || isUnannexedOutpost(c)) return false;
       if (d.attacked_last_turn || d.heal_blocked || d.walls_blocked || !safe(c.pos)) return false;
       if (cityAutomationFocus(c.id, v, ctx.orders) || cityOrder(c.id)) return false;
       // A Grow project picked by hand would hold up the city's mission.
@@ -262,7 +229,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   // On desktop, CityPanel hides the build picker for abstracted province members until the player clicks Manage city manually,
   // so optional picker lessons wait until the picker is visible (phone's CityTray always shows build cards directly).
   const desktopPickerHidden = !ctx.shell && !ctx.phone && !!city && isProvinceManagedMember(v, city, ctx.orders);
-  if (city?.detail && city.detail.resistance === 0 && city.occupation_lock == null && !isUnannexedOutpost(city) && !desktopPickerHidden && !cityAutomationFocus(city.id, v, ctx.orders) && !cityOrder(city.id) && safe(city.pos)) {
+  if (city?.detail && !city.detail.colony && city.detail.resistance === 0 && city.occupation_lock == null && !isUnannexedOutpost(city) && !desktopPickerHidden && !cityAutomationFocus(city.id, v, ctx.orders) && !cityOrder(city.id) && safe(city.pos)) {
     const d = city.detail;
     const improvement = d.options.find((o) => o.item.kind === 'Improvement' && o.turns >= 0 && !o.resource_blocker);
     // On the phone a terrain improvement with several free tiles opens the tile aim: the lesson then walks the tile too.
@@ -373,15 +340,18 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         && (a.order.kind === 'OpenBorders' || a.order.kind === 'Peace' || a.order.kind === 'Alliance'));
     });
     if (aiDealRivals.length >= 2) {
+      // The phone's race page calls the tab Deals.
+      const name = ctx.phone ? 'Deals' : 'Quick deals';
       const instruction = ctx.phone
-        ? 'Tap the Victory race, then Quick deals.'
+        ? `Tap the Victory race, then ${name}.`
         : ctx.touch
           ? 'Open Rivals in the leader ribbon, tap Diplomacy, then tap Quick deals.'
           : 'Open Rivals in the leader ribbon, click Diplomacy, then open Quick deals.';
       return lesson(
         'quickTrade',
-        'Compare prices in Quick deals',
-        `Quick deals shows available prices for Open Borders, Peace and an Alliance. ${click} a price to open that deal.`,
+        `Compare prices in ${name}`,
+        ctx.phone ? `${name} shows available prices for Open Borders, Peace and an Alliance. ${click} a price to open that deal.`
+          : `Compare available prices for treaties. ${click} a price to open that deal. On Sell or Buy, set the amount of Food or a strategic resource to compare offers.`,
         [{ instruction, target: control('diplomacy') }],
         0,
       );
@@ -436,7 +406,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   // unless the upgrade itself saves it (it lands before the shot).
   if (selected && available('modernize')) {
     const balance = pendingSpend(v, ctx.orders, ctx.errors ?? []).available({ type: 'UpgradeUnit', unit: unit.id }, ctx.orders.length);
-    const upgrade = upgradeCheck(unit, v, balance.gold, balance.supply, balance.machines, balance.steel, balance.munitions);
+    const upgrade = upgradeCheck(unit, v, balance.gold, balance.supply, balance.machines, balance.steel, balance.munitions, balance.microchips);
     const liveTarget = upgrade && !upgrade.blocker && upgrade.cost != null ? upgrade.to : null;
     if (upgrade && !upgrade.blocker && upgrade.cost != null && (!cityFireIsLethal(v, unit) || upgradeSaves(v, unit, liveTarget))) {
       const priceText = isNoGoldPlayer(v) ? 'for free' : `for ${thousands(upgrade.cost)} Gold`;

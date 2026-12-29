@@ -1,18 +1,18 @@
-import { expectSidebarGlance, revealSidebar } from '../sidebarAssertions';
+import { revealSidebar } from '../sidebarAssertions';
 // Screen tour, faction goals and signature mechanics. One of the domain slices of the old e2e/screen-tour.spec.ts; run it alone with
 // `npx playwright test e2e/tour/factions`. Shots land in test-results/screen-tour/<size>/factions/.
 import { test, expect, soloContext } from '../fixtures';
 import { disableHints } from '../autosave';
 import { endPlanning } from '../turnActions';
-import { openRivals } from '../rivalsDrawer';
-import { FACTION_INFO, TECHS } from '../../src/data';
+import { FACTION_INFO, RULES, TECHS } from '../../src/data';
 import { contextFromViews, formatEvents } from '../../src/format';
 import { coreFixture } from '../../src/test/coreFixture';
+import { improvementCity } from '../../src/test/improvementsFixture';
 import { wallsFixture } from '../../src/test/wallsFixture';
 import { forgeWallsFixture } from '../../src/test/forgeWallsFixture';
-import { broadcastCoreSave, broadcastState, freeTechsCoreSave, retireCoreSave, sakokuCoreSave, sakokuState, swarmState, wildClearedCoreSave, wildCoreSave, wildState } from '../../src/test/goalActionsFixture';
+import { broadcastCoreSave, freeTechsCoreSave, retireCoreSave, wildClearedCoreSave, wildCoreSave, wildState } from '../../src/test/goalActionsFixture';
 import { researchFixture } from '../../src/test/researchFixture';
-import { SIZES, centred, dismissCelebrations, expectDockWhole, expectRaceWhole, closeLedger, frameHall, ledgerGoal, loadFixture, openReport, parkMouse, primaries, selectThing, shot, showMoment, stageHallReport, type GameWindow } from './helpers';
+import { SIZES, centred, dismissCelebrations, expectDockWhole, expectRaceWhole, frameHall, loadFixture, openReport, parkMouse, selectThing, shot, stageHallReport, type GameWindow } from './helpers';
 
 // Each test starts from its own save, so tests can run on separate workers.
 test.describe.configure({ mode: 'parallel' });
@@ -20,9 +20,8 @@ test.describe.configure({ mode: 'parallel' });
 for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
 
-
-  // Germany's live Foundry goal and Byzantium's Walls of Constantinople.
-  test('Germany: five Ruhr Foundries score the live goal', async ({ page }) => {
+  // Germany's Ruhr Foundries and Byzantium's Walls of Constantinople.
+  test('Germany: a city without and with a Ruhr Foundry', async ({ page }) => {
     const forge = forgeWallsFixture('Germany');
     await loadFixture(page, coreFixture(forge.fixture), forge.fixture.turn);
     await selectThing(page, 'city', forge.capital);
@@ -31,9 +30,6 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await selectThing(page, 'city', forge.forged[0]);
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '90b-germany-city-with-foundry');
-    await expect((await ledgerGoal(page, { mine: true })).locator('.vh-meter')).toContainText('4 of 5 Ruhr Foundries');
-    await shot(page, size, '90c-germany-goal-meter');
-    await closeLedger(page);
   });
 
   test('Byzantium: the Walls of Constantinople card, and the Walls standing in the capital', async ({ page, browser, baseURL }) => {
@@ -46,9 +42,6 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(card).toBeVisible();
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '91a-byzantium-walls-card');
-    await expect(await ledgerGoal(page, { mine: true })).toContainText('Walls of Constantinople');
-    await shot(page, size, '91b-byzantium-walls-goal-not-built');
-    await closeLedger(page);
 
     const context = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });
     try {
@@ -92,68 +85,22 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     } finally { await old.close(); }
   });
 
-  test('goal actions: Sakoku and the broadcast confirms, the received broadcast and its picker', async ({ page, browser, baseURL }) => {
+  test('goal actions: the broadcast confirm, the received broadcast and its picker', async ({ page, browser, baseURL }) => {
     test.setTimeout(240_000);
-    const state = () => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return { view: s.views![s.seat], orders: s.orders[s.seat] }; });
-    await loadFixture(page, sakokuCoreSave(), 60);
-    // The race panel's own-goal action, where the goals live.
+    await loadFixture(page, broadcastCoreSave(), 90);
     await revealSidebar(page, 'goal');
-    const row = page.locator('[data-goal-action="Sakoku"]');
-    await expect(row).toBeVisible();
-    await expect(row.getByRole('button', { name: /^Close the country/ })).toBeEnabled();
+    const r2 = page.locator('[data-goal-action="Broadcast"]');
+    await expect(r2.getByRole('button', { name: /^Share the Learning/ })).toBeEnabled();
+    await r2.getByRole('button', { name: /^Share the Learning/ }).click();
+    const d2 = page.locator('dialog[data-goal-dialog="Broadcast"][open]');
+    await expect(d2).toBeVisible();
+    // Receivers are named only once met: the fixture has met the Celts and not the Mongols.
+    await expect(d2.getByRole('listitem').filter({ hasText: 'Celts' })).toHaveCount(1);
+    await expect(d2.getByRole('listitem').filter({ hasText: 'Unknown empire' })).toHaveCount(1);
     await page.mouse.move(5, size.height / 2);
-    await shot(page, size, '85-sakoku-action-row');
-    await row.getByRole('button', { name: /^Close the country/ }).click();
-    const dialog = page.locator('dialog[data-goal-dialog="Sakoku"][open]');
-    await expect(dialog).toBeVisible();
-    // The confirm lists exactly what closing blocks.
-    await expect(dialog.locator('[data-testid="sakoku-blocks"] tbody th')).toHaveText(['War', 'Alliances', 'Tech diffusion', 'Foreign units']);
-    await expect(dialog.getByRole('button', { name: 'Close the country' })).toBeFocused();
-    await page.mouse.move(5, size.height / 2);
-    await shot(page, size, '86-sakoku-confirm');
-    await dialog.getByRole('button', { name: 'Close the country' }).click();
-    await expect(dialog).toHaveCount(0);
-    await expect(row).toContainText('Ordered');
-    expect((await state()).orders).toEqual([{ type: 'Action', action: { action: 'Sakoku', close: true } }]);
-    await page.mouse.move(5, size.height / 2);
-    await expectRaceWhole(page);
-    await expectDockWhole(page);
-    await shot(page, size, '87-sakoku-ordered');
-    await endPlanning(page);
-    await expect(page.getByTestId('turn-number')).toHaveText('61');
-    {
-      const { view } = await state();
-      const me = view.players.find((p) => p.id === view.me)!;
-      expect(me.sakoku_turns).toBe(1);
-      expect(me.faction_goal_done).toBe(false);
-      // Closed: the race row carries the public count, and the action row offers the reopening.
-      await openRivals(page);
-      await expect(page.locator(`[data-testid="closed-chip"][data-owner="${view.me}"]`)).toHaveText('1/30');
-      await page.mouse.move(5, size.height / 2);
-      await expectRaceWhole(page);
-      await shot(page, size, '88-sakoku-closed');
-      await page.getByRole('button', { name: 'Close Rivals table' }).click();
-      await expect(row.getByRole('button', { name: /^Reopen the country/ })).toBeVisible();
-    }
-
-    const other = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });
-    try {
-      const p2 = await other.newPage();
-      await loadFixture(p2, broadcastCoreSave(), 90);
-      await revealSidebar(p2, 'goal');
-      const r2 = p2.locator('[data-goal-action="Broadcast"]');
-      await expect(r2.getByRole('button', { name: /^Share the Learning/ })).toBeEnabled();
-      await r2.getByRole('button', { name: /^Share the Learning/ }).click();
-      const d2 = p2.locator('dialog[data-goal-dialog="Broadcast"][open]');
-      await expect(d2).toBeVisible();
-      // Receivers are named only once met: the fixture has met the Celts and not the Mongols.
-      await expect(d2.getByRole('listitem').filter({ hasText: 'Celts' })).toHaveCount(1);
-      await expect(d2.getByRole('listitem').filter({ hasText: 'Unknown empire' })).toHaveCount(1);
-      await p2.mouse.move(5, size.height / 2);
-      await shot(p2, size, '88-broadcast-confirm');
-      await d2.getByRole('button', { name: 'Share the Learning' }).click();
-      await expect(r2).toContainText('Ordered');
-    } finally { await other.close(); }
+    await shot(page, size, '88-broadcast-confirm');
+    await d2.getByRole('button', { name: 'Share the Learning' }).click();
+    await expect(r2).toContainText('Ordered');
 
     const rival = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });
     try {
@@ -180,7 +127,8 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       await endPlanning(p3);
       await expect(p3.getByTestId('turn-number')).toHaveText('92');
       const known = await p3.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat].research.known.length; });
-      expect(known).toBe(6); // three known plus all three free picks: Masonry, Writing and Iron Working are open
+      // Three known plus all three free picks (Masonry, Writing and Iron Working are open), and the ones only Industry has.
+      expect(known).toBe(6 + RULES.techsLeftOut.length);
       // All three granted picks were spent at once, so nothing is still owed.
       await expect(p3.getByTestId('free-techs-prompt')).toHaveCount(0);
     } finally { await rival.close(); }
@@ -261,22 +209,12 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       await p.locator('.unit-panel button.act', { hasText: /^Retire this veteran/ }).click();
       const d2 = p.locator('dialog[data-goal-dialog="RetireVeteran"][open]');
       await expect(d2.getByTestId('retire-progress-line')).toHaveText('3 of 3');
-      await expect(d2).toContainText('the last veteran owed');
       await p.mouse.move(5, size.height / 2);
       await shot(p, size, '93e-retire-last-veteran-confirm');
       await d2.getByRole('button', { name: 'Retire this veteran' }).click();
       await endPlanning(p);
       await expect(p.getByTestId('turn-number')).toHaveText('131');
-      const award = p.getByRole('dialog', { name: /^VP scored: \+2\./ });
-      await expect(award.getByRole('heading', { name: 'Honour the Veterans', exact: true })).toBeVisible();
-      await expect(award.getByTestId('vp-how')).toHaveText('You retired three veterans with honour.');
-      await p.mouse.move(5, size.height / 2);
-      await shot(p, size, '93f-retire-goal-complete-moment');
-      await award.getByRole('button', { name: /^Continue/ }).click();
-      await expect(award).toBeHidden();
       await dismissCelebrations(p);
-      const flag = await p.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]; return v.players.find((x) => x.id === v.me)!.faction_goal_done; });
-      expect(flag).toBe(true);
       await expect(p.locator('[data-goal-action]')).toHaveCount(0);
       await openReport(p);
       await expect(p.getByRole('complementary', { name: 'Turn report' })).toContainText('3 of 3 toward Honour the Veterans');
@@ -308,35 +246,22 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       await shot(p, size, '93j-wild-ordered-camps-marked');
       await endPlanning(p);
       await expect(p.getByTestId('turn-number')).toHaveText('101');
-      const award = p.getByRole('dialog', { name: /^VP scored: \+2\./ });
-      await expect(award.getByRole('heading', { name: 'The warbands gather', exact: true })).toBeVisible();
-      await expect(award.getByTestId('vp-how')).toHaveText('You raised a warband camp by every city.');
-      await p.mouse.move(5, size.height / 2);
-      await shot(p, size, '93k-wild-called-moment');
-      await award.getByRole('button', { name: /^Continue/ }).click();
-      await expect(award).toBeHidden();
       await dismissCelebrations(p);
       await expect(wrow).toContainText('3 of 3 cities have a wild camp');
       await p.mouse.move(5, size.height / 2);
       await shot(p, size, '93l-wild-camps-standing');
     } finally { await wild.close(); }
 
-    // A rival clears a camp: the Celts lose the points, with a sober card and a report line.
+    // A rival clears a camp: the count of cities with one drops.
     const cleared = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });
     try {
       const p = await cleared.newPage();
       await loadFixture(p, wildClearedCoreSave(), 101);
       await endPlanning(p);
       await expect(p.getByTestId('turn-number')).toHaveText('102');
-      await showMoment(p, 'A warband camp is cleared');
-      await p.mouse.move(5, size.height / 2);
-      expect(await primaries(p), 'one primary with a moment card up').toBe(1);
-      await shot(p, size, '93m-wild-camp-cleared-moment');
       await dismissCelebrations(p);
       await expect(p.locator('[data-goal-action="CallTheWild"]')).toContainText('2 of 3 cities have a wild camp');
-      await openReport(p);
-      await expect(p.getByRole('complementary', { name: 'Turn report' })).toContainText('Raise the Warbands again');
-      await shot(p, size, '93n-wild-camp-cleared-report');
+      await shot(p, size, '93n-wild-camp-cleared');
     } finally { await cleared.close(); }
   });
 
@@ -404,34 +329,6 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     }
   });
 
-  for (const short of [3, 2] as const) test(`Athens ${short} VP short: the dock ${short === 2 ? 'offers' : 'does not offer'} Share the Learning`, async ({ page }) => {
-    const state = broadcastState();
-    await loadFixture(page, coreFixture(state), state.turn);
-    await page.evaluate((short) => {
-      const g = (window as unknown as GameWindow).legatum;
-      const s = g.getState();
-      const views = s.views!.map((v) => ({ ...v, standings: v.standings.map((t) => t.team === v.team ? { ...t, vp: t.target - short } : t) }));
-      g.setState({ views });
-    }, short);
-    const cta = page.locator('.right-sidebar .cta');
-    if (short === 2) {
-      await expect(cta).toContainText('Share the Learning');
-      await expect(cta).not.toHaveClass(/stepped/);
-    } else await expect(cta).not.toContainText('Share the Learning');
-    await page.mouse.move(5, size.height / 2);
-    await shot(page, size, `0${short === 2 ? 4 : 3}-athens-${short}-short-dock`);
-    const row = page.locator('[data-goal-action="Broadcast"]');
-    await expect(row.locator('.goal-action-btn')).toBeEnabled();
-    await row.scrollIntoViewIfNeeded();
-    await page.mouse.move(5, size.height / 2);
-    await shot(page, size, `0${short === 2 ? 4 : 3}b-athens-${short}-short-goal-row`);
-    if (short === 2) {
-      await cta.click();
-      await expect(page.locator('dialog[data-goal-dialog="Broadcast"][open]')).toBeVisible();
-      await shot(page, size, '05-athens-near-victory-confirm');
-    }
-  });
-
   test('faction sheet uses the portrait and explains the strength and price', async ({ page }) => {
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Single Player/ }).click();
@@ -440,13 +337,13 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const sheet = page.getByRole('dialog', { name: 'Choose your empire' }).getByTestId('faction-sheet');
     await expect(sheet).toContainText('Flower Wars');
     await expect(sheet).toContainText('train horse-mounted units.');
-    await expect(sheet).toContainText('Offer 30 population');
+    await expect(sheet).toContainText('Missions');
     expect(await sheet.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     await shot(page, size, '01-faction-sheet');
   });
 
-  test('permanent horse exclusions, thirty torches and the Flower Wars population popup', async ({ page }) => {
-    const s = swarmState(); s.players[0].techs = [...TECHS];
+  test('permanent horse exclusions and the Flower Wars population popup', async ({ page }) => {
+    const s = improvementCity({ techs: ['IronWorking'] }); s.players[0].faction = 'Aztecs'; s.players[0].techs = [...TECHS];
     await loadFixture(page, coreFixture(s), s.turn);
     const city = s.cities[0];
     await selectThing(page, 'city', city.id);
@@ -456,13 +353,6 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(panel.getByRole('note').filter({ hasText: 'Aztecs train no horse-mounted units (Early Tanks, Tanks and later armour allowed)' })).toHaveCount(1);
     await shot(page, size, '02-city-no-horse-cards');
     await page.keyboard.press('Escape');
-    await revealSidebar(page, 'goal');
-    await page.locator('.goal-action-btn', { hasText: 'Kindle the New Fire' }).click();
-    const dialog = page.locator('dialog[data-goal-dialog="Swarm"][open]');
-    await expect(dialog.locator('.new-fire-torches > *')).toHaveCount(30);
-    await expect(dialog.getByRole('button', { name: 'Kindle the New Fire', exact: true })).toBeVisible();
-    await shot(page, size, '03-new-fire');
-    await page.keyboard.press('Escape');
     await frameHall(page, city.pos, 1);
     await stageHallReport(page, [{ type: 'FlowerWars', city: city.id, owner: 0, population: city.population + 1 }]);
     const flowerCard = page.locator('.moment-card.notable');
@@ -470,48 +360,6 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(flowerCard).toContainText('gains 1 population');
     await expect(flowerCard.locator('.moment-vignette')).toHaveAttribute('src', /moment-growth-104/);
     await shot(page, size, '04-flower-wars');
-  });
-
-  test('Aztecs: blocked and ready', async ({ page }) => {
-    const blocked = swarmState();
-    for (const c of blocked.cities.filter((c) => c.owner === 0)) c.population = Math.min(c.population, 8);
-    await loadFixture(page, coreFixture(blocked), blocked.turn);
-    const button = page.locator('[data-goal-action="Swarm"] .goal-action-btn');
-    await expect(button).toBeDisabled();
-    await expect(page.locator('[data-goal-action="Swarm"]')).toContainText('21 of 30 population to spare');
-    await expectSidebarGlance(page);
-    await button.scrollIntoViewIfNeeded();
-    await page.mouse.move(5, size.height / 2);
-    await shot(page, size, '01-aztecs-blocked');
-
-    const ready = swarmState();
-    await loadFixture(page, coreFixture(ready), ready.turn);
-    await expect(button).toBeEnabled();
-    const cta = page.locator('.right-sidebar .cta');
-    await expect(cta).toContainText('Kindle the New Fire');
-    await expect(cta).toContainText('+2 VP, kept for good');
-    await expect(cta).not.toHaveClass(/stepped/);
-    await expect(page.getByTestId('goal-ready-card')).toHaveCount(0);
-    await expect(page.locator('.right-sidebar .kbd', { hasText: /^Return$/ })).toHaveCount(1);
-    await expect(page.locator('.right-sidebar').getByText(/is ready/)).toHaveCount(0);
-    await expectSidebarGlance(page);
-    await button.scrollIntoViewIfNeeded();
-    await page.mouse.move(5, size.height / 2);
-    await shot(page, size, '02-aztecs-ready');
-    await cta.click();
-    await expect(page.locator('dialog[data-goal-dialog="Swarm"][open]')).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(cta).not.toContainText('Kindle the New Fire');
-    await expect(button).toBeEnabled();
-  });
-
-  test('legacy Sakoku: the former Japan action is visible', async ({ page }) => {
-    const state = sakokuState();
-    await loadFixture(page, coreFixture(state), state.turn);
-    const button = page.locator('[data-goal-action="Sakoku"] .goal-action-btn');
-    await expect(button).toBeEnabled();
-    await button.scrollIntoViewIfNeeded();
-    await shot(page, size, '03-legacy-sakoku');
   });
 
   test('Celts: warbands action is visible', async ({ page }) => {

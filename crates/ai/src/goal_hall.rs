@@ -1,32 +1,26 @@
-//! Mongols's goal, "The Open Road": the Yam Relay Station (2 VP to whoever owns its city). While it
+//! The Mongols' great deed, "The Open Road": the Yam Relay Station (it counts for whoever owns its city). While it
 //! stands every empire has Peace passage through its holder's land, so the Station is a cost the
-//! Mongols chooses to pay: its price and the exposure of its open land against 2 VP, which also
-//! change hands with the city. The decisions here, all from the fogged view:
-//! - **build**: when expansion is done, the land can be defended and the 2 VP decide something
+//! Mongols chooses to pay: its price and the exposure of its open land against the great deed, which also
+//! changes hands with the city. The decisions here, all from the fogged view:
+//! - **build**: when expansion is done, the land can be defended and the deed decides something
 //!   (the same rite test as the broadcast), in the safest city;
 //! - **defend**: whoever holds a Station city (the Mongols or a captor) garrisons, walls and
 //!   defends it first;
-//! - **capture**: rivals price the Station city by the 2 VP swing; the Mongols prices retaking it
+//! - **capture**: rivals price the Station city by the deed's swing; the Mongols prices retaking it
 //!   higher (`hall_in_city_value`, folded into `hoard_denial_value`, and `held_goal_denial`).
 //!
 //! The same public facts (`PlayerView::courier_halls`, `vp_sources`) serve every empire.
 
-use crate::goal_actions::{hold_turns, is_late, last_turn, rite_pays, standing};
+use crate::goal_actions::{GREAT_DEED_WEIGHT, last_turn, standing};
 use crate::scripted::Planner;
 use legatum_core::view::{CityView, CourierHallView};
-use legatum_core::{BuildingKind, Faction, ProductionItem, UnitKind, goals};
+use legatum_core::{BuildingKind, Faction, ProductionItem, UnitKind};
 
 /// Cities the Mongols has before the Station is worth its exposure (its opening is expansion).
 const HALL_MIN_CITIES: usize = 3;
 /// Share of the game (percent of its expected length) after which expansion is over even where
 /// land is left; before it, a Mongols with room keeps settling.
 const HALL_PHASE_PERCENT: u32 = 45;
-/// Share of the game after which the Station's 2 VP are banked whatever the race looks like: its
-/// exposure then lasts few turns.
-const HALL_LATE_PERCENT: u32 = 60;
-/// VP the team is expected to earn while the Station is under construction: the Station pays when it
-/// would reach the target within this lead.
-const HALL_LEAD_VP: u32 = 2;
 /// Production value of the Station, per goal VP, in the city chosen to hold it.
 const HALL_VALUE_PER_VP: i32 = 1500;
 /// The Station's value per goal VP when those points take the team to its target (`hall_decides_the_game`):
@@ -34,11 +28,6 @@ const HALL_VALUE_PER_VP: i32 = 1500;
 /// at the ordinary 1,500 per VP the Station city built units for 400 turns and never the Station
 /// (seed 22229, 2026-10-23).
 const HALL_DECISIVE_VALUE_PER_VP: i32 = 4000;
-/// A held Station city is worth this much per VP when capturing it (the swing is double: the
-/// holder loses the points as the captor gains them).
-const HALL_SWING_VALUE_PER_VP: i32 = 100;
-/// The Mongols retaking its own Station: its passage and its points both come back.
-const HALL_RETAKE_VALUE_PER_VP: i32 = 250;
 /// Military units at or beside a Station city that count as a garrison for its open land.
 const HALL_GARRISON: usize = 2;
 /// A threatened Station city is defended against this percent of the visible attack.
@@ -131,33 +120,14 @@ impl Planner<'_> {
         (cost + d.yields.total.production.max(1) - 1) / d.yields.total.production.max(1)
     }
 
-    /// The 2 VP decide something: with the lead the Station earns while it is built, they take the
-    /// team to the target with time to hold it, or the game is late enough to bank them.
-    fn hall_pays(&self, build: i32) -> bool {
-        let v = self.view();
-        let Some((vp, _)) = standing(v) else {
-            return false;
-        };
-        // A Great Deed mission pays its VP whenever it is done.
-        if v.rule_experiments.missions {
-            return legatum_core::missions::great_deed_allowed(v, self.faction);
-        }
-        let points = goals::spec(Faction::Mongols).vp;
-        let late = is_late(v, HALL_LATE_PERCENT);
-        let hold = if late { 0 } else { hold_turns(v) as i32 };
-        rite_pays(v, vp + points + HALL_LEAD_VP, HALL_LATE_PERCENT)
-            && i64::from(v.turn) + i64::from(build) + i64::from(hold) <= i64::from(last_turn(v))
-    }
-
-    /// The Station's 2 VP take the team to its target. Then no check of the open land's exposure
+    /// The Station takes the team to its target. Then no check of the open land's exposure
     /// holds the build back: with the points the team wins, without them it sits one rite short
     /// (2026-10-23: a 9-VP Mongols with 18 cities never started its Station in 900 turns, because
     /// "any city of ours under fire" is true all game at war with six empires, and the garrison
     /// the check asked for is built by the Station city's own priority once the Station is wanted).
     fn hall_decides_the_game(&self) -> bool {
-        standing(self.view()).is_some_and(|(vp, target)| {
-            vp < target && vp + goals::spec(Faction::Mongols).vp >= target
-        })
+        standing(self.view())
+            .is_some_and(|(vp, target)| vp < target && vp + GREAT_DEED_WEIGHT >= target)
     }
 
     /// Visible armies that could take the open land: a rival team whose public army is much
@@ -259,7 +229,9 @@ impl Planner<'_> {
             let wanted = if building.is_some() {
                 i64::from(self.view().turn) + i64::from(build) <= i64::from(last_turn(self.view()))
             } else {
-                self.hall_pays(build)
+                // Its mission pays whenever it is done.
+                standing(self.view()).is_some()
+                    && legatum_core::missions::great_deed_allowed(self.view(), self.faction)
             };
             HallPlan {
                 site: Some(site.id),
@@ -277,7 +249,7 @@ impl Planner<'_> {
         self.ctx.own_cities.iter().copied().find(|c| c.id == id)
     }
 
-    /// The Mongols should hold a Station soon: it has none, expansion is done and its 2 VP pay.
+    /// The Mongols should hold a Station soon: it has none, expansion is done and the deed pays.
     /// A Station standing anywhere, even in a rival's captured city, rules out a second one.
     pub(crate) fn hall_wanted(&self) -> bool {
         self.hall_plan().wanted
@@ -299,10 +271,10 @@ impl Planner<'_> {
         } else {
             HALL_VALUE_PER_VP
         };
-        goals::spec(Faction::Mongols).vp as i32 * per_vp
+        GREAT_DEED_WEIGHT as i32 * per_vp
     }
 
-    /// The Station's 2 VP win the game and `city` is the one that should build it: it drops what it is
+    /// The Station wins the game and `city` is the one that should build it: it drops what it is
     /// producing for the Station. Cities repeat a unit they are building, so without this a busy
     /// Station city never became idle and the goal pass never reached it (seed 22229, 2026-10-23: a
     /// 9-VP Mongols built Drones in all 14 cities for 250 turns).
@@ -344,48 +316,6 @@ impl Planner<'_> {
             HALL_DEFENSE_MARGIN_PERCENT
         } else {
             100
-        }
-    }
-
-    // ---------- rivals: capturing the Station city ----------
-
-    /// Value of capturing `city` if a Yam Relay Station stands in it and its holder is not on our team:
-    /// the captor scores its 2 VP and the holder loses them. The Mongols whose Station it is values
-    /// retaking it higher. A Celts capture razes the city and the Station with it, so it only denies.
-    pub(crate) fn hall_in_city_value(&self, city: &CityView) -> i32 {
-        let v = self.view();
-        let Some(hall) = v.courier_halls.iter().find(|h| h.city == city.id) else {
-            return 0;
-        };
-        if v.rule_experiments.missions || v.same_team(v.me, hall.holder) {
-            return 0;
-        }
-        let vp = goals::spec(Faction::Mongols).vp as i32;
-        if hall.of == v.me {
-            vp * HALL_RETAKE_VALUE_PER_VP
-        } else if self.faction == Faction::Celts {
-            vp * HALL_SWING_VALUE_PER_VP / 2
-        } else {
-            vp * HALL_SWING_VALUE_PER_VP
-        }
-    }
-
-    /// Denial value of a holder scoring `of`'s goal when `of` is a Mongols: the Station's swing,
-    /// more when it is ours to retake. Zero for any other faction.
-    pub(crate) fn hall_goal_denial(&self, of: legatum_core::PlayerId) -> i32 {
-        let v = self.view();
-        if !v
-            .players
-            .iter()
-            .any(|q| q.id == of && q.faction == Faction::Mongols)
-        {
-            return 0;
-        }
-        let vp = goals::spec(Faction::Mongols).vp as i32;
-        vp * if of == v.me {
-            HALL_RETAKE_VALUE_PER_VP
-        } else {
-            HALL_SWING_VALUE_PER_VP
         }
     }
 }

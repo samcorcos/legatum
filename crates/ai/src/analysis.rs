@@ -162,8 +162,6 @@ pub struct Ctx<'a> {
     pub(crate) move_region: Vec<u32>,
     /// `move_cost` per tile (`0` = impassable, else step cost).
     pub(crate) move_costs: Vec<u8>,
-    /// Known landmarks with their tile owner (typically 0-9 per map), avoiding full-map scans.
-    pub landmarks: Vec<(Option<PlayerId>, legatum_core::landmarks::Landmark)>,
     /// `view.passage_allowed(me, Spearman, owner)` for every owner (the view is fixed for this
     /// context): where our armed units may stand.
     entry: legatum_core::view::EntryTable,
@@ -312,15 +310,6 @@ impl<'a> Ctx<'a> {
             threat.push(total);
             barbarian_threat.push(barb);
         }
-        let landmarks = match parent {
-            Some(p) => p.landmarks.clone(),
-            None => view
-                .tiles
-                .iter()
-                .filter_map(|t| t.landmark.map(|s| (t.owner, s)))
-                .collect(),
-        };
-
         let mut ctx = Ctx {
             view,
             me,
@@ -345,7 +334,6 @@ impl<'a> Ctx<'a> {
             other_peak_regions: std::cell::OnceCell::new(),
             move_region: Vec::new(),
             move_costs: Vec::new(),
-            landmarks,
             entry: view.entry_table(me, legatum_core::UnitKind::Spearman),
         };
         ctx.compute_move_regions(parent);
@@ -417,7 +405,7 @@ impl<'a> Ctx<'a> {
     /// Whether tile `i` is explored, enterable, passable land (excluding Coast even after embark).
     #[inline]
     pub(crate) fn is_passable_land(&self, i: usize) -> bool {
-        self.move_costs[i] != 0 && self.view.tiles[i].terrain != Some(Terrain::Coast)
+        self.move_costs[i] != 0 && self.view.tiles[i].terrain.is_some_and(Terrain::is_land)
     }
 
     /// Connected land-only component id of tile `i` (lazy after embark; reuses `move_region`
@@ -450,6 +438,7 @@ impl<'a> Ctx<'a> {
             && std::ptr::eq(self.view.tiles.as_ptr(), p.view.tiles.as_ptr())
             && self.entry == p.entry
             && can_embark == p.view.can_embark_coast(p.view.me)
+            && self.view.can_cross_ocean(self.view.me) == p.view.can_cross_ocean(p.view.me)
             && self.view.can_cross_mountains(self.view.me) == p.view.can_cross_mountains(p.view.me)
         {
             if let Some(lr) = p.land_region.get() {
@@ -632,7 +621,8 @@ impl<'a> Ctx<'a> {
         let mut out = Vec::new();
         for (i, &p) in packed.iter().enumerate() {
             if (p & legatum_core::view::PACKED_EXPLORED) == 0
-                || (p >> legatum_core::view::PACKED_COST_SHIFT) == 0
+                || ((p >> legatum_core::view::PACKED_COST_SHIFT) == 0
+                    && !(v.can_cross_ocean(v.me) && (p & legatum_core::view::PACKED_COAST) != 0))
             {
                 continue;
             }

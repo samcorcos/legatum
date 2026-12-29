@@ -2,7 +2,6 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { createPortal } from 'react-dom';
 import type { Faction, ProductionItem } from '../types';
 import { costInFactionYield, costYield } from '../data';
-import { missionsOn } from '../missions/model';
 import { isIndustryMode } from '../industry';
 import { useGame } from '../store';
 import { unitPanelUrl, unitThumbUrl } from '../unitArt';
@@ -158,9 +157,8 @@ export function UnlockItem({ entry, faction, className, children }: { entry: Tec
 function UnlockCard({ id, anchor, mode, layoutTick, entry, faction, onClose }: { id: string; anchor: { current: HTMLElement | null }; mode: Exclude<Mode, null>; layoutTick: number; entry: TechCardUnlock; faction: Faction; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number; side: string } | null>(null);
-  const missions = useGame((s) => missionsOn(s.views?.[s.seat]));
   const industry = useGame((s) => isIndustryMode(s.views?.[s.seat]));
-  const hover = unlockHover(entry, faction, missions, industry);
+  const hover = unlockHover(entry, faction, industry);
   useLayoutEffect(() => {
     const el = ref.current, row = anchor.current;
     if (!el || !row) return;
@@ -210,6 +208,7 @@ function UnitBody({ h, faction }: { h: UnitHover; faction: Faction }) {
         <p className="uc-flavour" data-testid="uc-flavour">{h.flavour}</p>
       </div>
     </div>
+    {h.supply && <p className="uc-rule"><Amounts text={h.supply} /></p>}
     {h.piece && <PieceVsBlock comparison={h.piece} />}
     {h.matchup && <div className="uc-matchup" data-testid="uc-matchup">
       <p>{h.matchup.line}</p>
@@ -251,8 +250,8 @@ function BuildingBody({ h, faction, icon, art, item }: { h: BuildingHover; facti
     {h.piece && <PieceVsBlock comparison={h.piece} />}
     <div className="uc-gives" data-testid="uc-gives">
       <div className="uc-vs">What it gives</div>
-      <p className="uc-gives-line">{h.yields.length > 0 ? <YieldAmounts yields={Object.fromEntries(h.yields)} /> : <Amounts text={h.rule} />}{h.yields.length > 0 && h.cityStrength > 0 ? `, +${h.cityStrength} city strength` : ''}</p>
-      <p className="uc-why" data-testid="uc-why"><b>Why build it:</b> {h.why}</p>
+      {(h.yields.length > 0 || h.rule) && <p className="uc-gives-line">{h.yields.length > 0 ? <YieldAmounts yields={Object.fromEntries(h.yields)} /> : <Amounts text={h.rule} />}{h.yields.length > 0 && h.cityStrength > 0 ? `, +${h.cityStrength} city strength` : ''}</p>}
+      <p className="uc-why" data-testid="uc-why"><b>Why build it:</b> <Amounts text={h.why} /></p>
     </div>
     {item && !h.locked && <WhereToBuildLine item={item} />}
     {h.locked ? <div className="uc-foot"><span className="uc-locked" data-testid="uc-locked">{h.locked}</span></div> : <div className="uc-foot">

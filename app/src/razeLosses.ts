@@ -1,31 +1,25 @@
 // What razing a captured city destroys, from the core's raze rule (`rules/cities.rs::apply_order`, Order::Raze): the city and every
-// building in it, the improvements and landmarks on its tiles (a world wonder or a goal building goes with its held VP), and the
+// building in it, the improvements and landmarks on its tiles (a world wonder or a great deed's building goes with it), and the
 // aircraft based there. The confirm lists exactly these, so a wonder never burns unannounced.
-import { goalVpIn, missionsOn } from './missions/model';
 import type { GameClient } from './client';
-import { BUILDING_NAME, GREAT_WORK_VP, RULES, isGreatWork, itemName, sameItem, theName } from './data';
+import { BUILDING_NAME, RULES, isGreatWork, itemName, sameItem, theName } from './data';
 import { engineWork } from './frameTelemetry';
 import { tileIndex } from './hex';
 import { effectiveProduction } from './orders';
 import { counted } from './plural';
-import { GOAL_CITY_FACTION, GOAL_CITY_TITLE, goalCitiesAt } from './goalCities';
-import { cityAfterTombOrder } from './tombForecast';
-import type { BuildingKind, CityView, Faction, Order, PlayerView, ProductionOption } from './types';
+import { GOAL_CITY_TITLE, goalCitiesAt } from './goalCities';
+import { cityAfterOrders } from './tombForecast';
+import type { CityView, Order, PlayerView, ProductionOption } from './types';
 
 export interface RazeLosses {
-  /** World wonders in the city's tiles, with the held VP each costs its builder. */
-  works: { name: string; vp: number }[];
-  /** Capturable goal buildings (the Yam Relay Station, the Imperial Diwan) and goal cities (the Colonia Victrix, the Royal Tomb), with the goal VP each carries. */
-  goals: { name: string; vp: number }[];
+  /** World wonders on the city's tiles, then the buildings and cities of a great deed (the Yam Relay Station, the Imperial Diwan, the Colonia Victrix, the Royal Tomb). */
+  works: string[];
   buildings: string[];
   /** Improved tiles among every tile the city owns. */
   improved: number;
   /** Null while unknown: the confirm then says any aircraft still there would be lost. */
   aircraft: number | null;
 }
-
-/** The faction whose goal a capturable goal building scores. */
-const GOAL_BUILDING_FACTION: Partial<Record<BuildingKind, Faction>> = { YamRelayStation: 'Mongols', ImperialDiwan: 'India' };
 
 /** Whether `city` will actively raze this turn after applying queued `Raze` toggle orders. */
 export function effectiveRazing(city: Pick<CityView, 'id' | 'razing'>, orders: readonly Order[] = []): boolean {
@@ -58,7 +52,7 @@ export function projectedPopulationForRaze(
     const consumesPop = opt ? !!opt.consumes_population : (o.item.kind === 'Unit' && o.item.unit === 'Settler');
     if (consumesPop && pop >= 2) pop -= 1;
   }
-  const effectiveCity = view && 'owner' in city ? cityAfterTombOrder(view, city as CityView, orders) : city;
+  const effectiveCity = view && 'owner' in city ? cityAfterOrders(view, city as CityView, orders) : city;
   const production = (o: ProductionOption) => tombStopped ? 0 : o.yields.total.production;
   const nextTurn = (o: ProductionOption) => tombStopped ? o.production_stored >= o.cost : o.turns === 1;
   const d = effectiveCity.detail;
@@ -83,7 +77,7 @@ export function projectedPopulationForRaze(
           };
           for (const other of ownCities) {
             if (other.id >= effectiveCity.id) break;
-            const otherEff = cityAfterTombOrder(view, other, orders);
+            const otherEff = cityAfterOrders(view, other, orders);
             if (!otherEff.detail || otherEff.detail.resistance > 0 || otherEff.occupation_lock != null || otherEff.population < 2) continue;
             const otherProd = effectiveProduction([...orders], otherEff.id, otherEff.detail.producing);
             if (otherProd?.kind !== 'Unit' || otherProd.unit !== 'Settler') continue;
@@ -134,24 +128,19 @@ export function razeLosses(view: PlayerView, city: CityView, orders: readonly Or
   const landmarks = view.tiles.flatMap((t) => (t.landmark && t.landmark.city === city.id ? [t.landmark] : []));
   const detail = city.detail;
   return {
-    works: landmarks.filter((l) => isGreatWork(l.building)).map((l) => ({ name: BUILDING_NAME[l.building], vp: l.of === city.owner && !missionsOn(view) ? GREAT_WORK_VP : 0 })),
-    goals: [...landmarks.filter((l) => !isGreatWork(l.building)).map((l) => ({ name: BUILDING_NAME[l.building], vp: GOAL_BUILDING_FACTION[l.building] ? goalVpIn(view, GOAL_BUILDING_FACTION[l.building]!) : 0 })),
-      // Rome's Colonia and Egypt's tomb are the city itself: razing it ends the goal and its held VP.
-      ...goalCitiesAt(view, city.id).map((g) => ({ name: GOAL_CITY_TITLE[g.kind], vp: goalVpIn(view, GOAL_CITY_FACTION[g.kind]) }))],
+    works: [...landmarks.filter((l) => isGreatWork(l.building)), ...landmarks.filter((l) => !isGreatWork(l.building))].map((l) => BUILDING_NAME[l.building])
+      // Rome's Colonia and Egypt's tomb are the city itself: razing it ends them.
+      .concat(goalCitiesAt(view, city.id).map((g) => GOAL_CITY_TITLE[g.kind])),
     buildings: (detail?.buildings ?? []).map((b) => itemName({ kind: 'Building', building: b }, owner)),
     improved: (detail?.territory ?? []).filter((h) => view.tiles[tileIndex(h, view.width, view.height)]?.improvement).length,
     aircraft: lostAircraft(view, city.id, orders, client),
   };
 }
 
-/** "the Marib Dam (−1 VP)": a wonder or goal building and the points it carries. */
-export const razeWorkText = (w: { name: string; vp: number }): string => `${theName(w.name)}${w.vp ? ` (−${w.vp} VP)` : ''}`;
-
 /** One line per kind of loss, wonders first. Empty kinds are left out. */
 export function razeLossLines(l: RazeLosses): string[] {
   return [
-    ...l.works.map(razeWorkText),
-    ...l.goals.map(razeWorkText),
+    ...l.works.map(theName),
     ...(l.buildings.length ? [`${counted(l.buildings.length, 'building')}: ${l.buildings.join(', ')}`] : []),
     ...(l.improved ? [`${counted(l.improved, 'improvement')} on its tiles`] : []),
     ...(l.aircraft === null ? ['any aircraft still based there'] : l.aircraft ? [`${counted(l.aircraft, 'aircraft', 'aircraft')} based there`] : []),

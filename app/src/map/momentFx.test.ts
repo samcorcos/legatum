@@ -210,7 +210,7 @@ describe('payoff moments plan', () => {
     const relation = { a: 0, b: 1, state: 'Alliance' };
     const events = [
       { type: 'TreatyActivated', relation },
-      { type: 'EraObjectiveScored', player: 2, era: 2, slot: 1, objective: 'Gain 4 cities' },
+      { type: 'MissionCompleted', player: 2, chapter: 1, route: 1, city: 9, name: 'Tver', vp: 1 },
       { type: 'UnitPromoted', unit: 3, owner: 0, unit_kind: 'Spearman', level: 1, healed: 0, at: { q: 7, r: 6 } },
     ] as Event[];
     const plan = buildMomentPlan(events, withUnit, withUnit, 600)!;

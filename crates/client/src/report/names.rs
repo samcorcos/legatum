@@ -106,25 +106,6 @@ pub fn with_the(name: &str) -> String {
     }
 }
 
-/// TS `FACTION_GOAL[faction].name`.
-pub fn goal_name(faction: Faction) -> &'static str {
-    match faction {
-        Faction::Egypt => "The Royal Tomb",
-        Faction::Aztecs => "The New Fire",
-        Faction::Switzerland => "The Reserve",
-        Faction::India => "The Imperial Diwan",
-        Faction::Byzantium => "The Walls of Constantinople",
-        Faction::Germany => "Ruhr Foundries",
-        Faction::Celts => "Raise the Warbands",
-        Faction::Mongols => "The Yam Network",
-        Faction::Sparta => "Honour the Veterans",
-        Faction::Athens => "Share the Learning",
-        Faction::Rome => "Colonia Victrix",
-        Faction::Russia => "Scorched Earth",
-        Faction::Inca => "The Imperial Granaries",
-    }
-}
-
 pub fn unit_item(kind: UnitKind, faction: Option<Faction>) -> String {
     item_name(&ProductionItem::Unit { unit: kind }, faction)
 }

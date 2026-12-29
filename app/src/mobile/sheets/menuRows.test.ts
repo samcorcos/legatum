@@ -4,15 +4,15 @@ import { accountRow, keptLine, menuRows, onlineLine, type MenuContext } from './
 const local: MenuContext = { kind: 'wasm', hostHere: false, turn: 12, godView: false, accounts: false, listed: false, hash: true };
 
 describe('menuRows', () => {
-  it('a local game: the spec rows, with Load from file and the game history under More, and Exit to title last', () => {
+  it('a local game: the spec rows, with Load from file and the game history under More, then End game, and Exit to title last', () => {
     expect(menuRows(local)).toEqual({
-      rows: ['settings', 'guide', 'cities', 'earlier', 'save', 'more', 'exit'],
+      rows: ['settings', 'guide', 'cities', 'earlier', 'save', 'more', 'end', 'exit'],
       more: ['load', 'history'],
     });
   });
 
   it('turn 1 has no earlier turn to load; accounts add a row under Settings', () => {
-    expect(menuRows({ ...local, turn: 1, accounts: true }).rows).toEqual(['settings', 'account', 'guide', 'cities', 'save', 'more', 'exit']);
+    expect(menuRows({ ...local, turn: 1, accounts: true }).rows).toEqual(['settings', 'account', 'guide', 'cities', 'save', 'more', 'end', 'exit']);
   });
 
   it('an online guest leaves the game; nothing to save or load, and More holds only the state line', () => {
@@ -29,6 +29,11 @@ describe('menuRows', () => {
     expect(menuRows({ ...local, kind: 'remote', hostHere: true, listed: true }).rows)
       .toEqual(['settings', 'guide', 'cities', 'saveHosted', 'listed', 'more', 'end']);
     expect(menuRows({ ...local, kind: 'remote', hostHere: true }).rows).not.toContain('listed');
+  });
+
+  it('a finished game has nothing left to end: a local one is only left, a hosted one closed', () => {
+    expect(menuRows({ ...local, finished: true }).rows).not.toContain('end');
+    expect(menuRows({ ...local, kind: 'remote', hostHere: true, finished: true }).rows.at(-1)).toBe('close');
   });
 
   it('god view reaches Research from the menu and has no cities of its own', () => {

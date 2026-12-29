@@ -10,7 +10,7 @@ import { shotBlockReason } from './los';
 import { hasRangedShot, rangedEnemyAt, shootsOnTap } from './rangedTargets';
 import { cityFireIsLethal, lethalCityName, upgradeSaves } from './cityFire';
 import { feel } from './feel';
-import { attacksInMelee, canAutoExplore } from './data';
+import { isWaterTerrain, attacksInMelee, canAutoExplore } from './data';
 import { joinRoute, previewPath, shelterNotice, suresToClear } from './path';
 import { isExploring } from './automation';
 import { foundCityUnitBlocker } from './settlement';
@@ -168,7 +168,7 @@ function liveUpgradeTarget(view: PlayerView, u: UnitView): UnitKind | null {
   const order: Order = { type: 'UpgradeUnit', unit: u.id };
   const at = orders.findIndex((o) => o.type === 'UpgradeUnit' && o.unit === u.id);
   const balance = pendingSpend(view, orders, s.errors[s.seat] ?? []).available(order, at < 0 ? orders.length : at);
-  const check = upgradeCheck(u, view, balance.gold, balance.supply, balance.machines, balance.steel, balance.munitions);
+  const check = upgradeCheck(u, view, balance.gold, balance.supply, balance.machines, balance.steel, balance.munitions, balance.microchips);
   return check && (!check.blocker || at >= 0) && check.cost !== null ? check.to : null;
 }
 
@@ -499,7 +499,7 @@ export function upgradeSelected() {
   const order: Order = { type: 'UpgradeUnit', unit: u.id };
   const at = orders.findIndex((o) => o.type === 'UpgradeUnit' && o.unit === u.id);
   const balance = pendingSpend(v, orders, s.errors[s.seat] ?? []).available(order, at < 0 ? orders.length : at);
-  const check = upgradeCheck(u, v, balance.gold, balance.supply, balance.machines, balance.steel, balance.munitions);
+  const check = upgradeCheck(u, v, balance.gold, balance.supply, balance.machines, balance.steel, balance.munitions, balance.microchips);
   const liveTarget = check && (!check.blocker || at >= 0) && check.cost !== null ? check.to : null;
   if (!upgradeSaves(v, u, liveTarget) && doomedRefusal(u)) return;
   if (!check) return;
@@ -592,7 +592,7 @@ export function toggleRangedMode() {
   const u = selectedOwnUnit();
   if (!u || u.ranged <= 0 || (st().mode !== 'ranged' && lockedRangedRefusal(u))) return;
   const v = seatView();
-  if (st().mode !== 'ranged' && v && v.tiles[tileIndex(u.pos, v.width, v.height)]?.terrain === 'Coast') {
+  if (st().mode !== 'ranged' && v && isWaterTerrain(v.tiles[tileIndex(u.pos, v.width, v.height)]?.terrain)) {
     refuse('Embarked units cannot make ranged attacks');
     return;
   }

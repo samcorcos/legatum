@@ -9,7 +9,7 @@
 //  captured:  you are Sparta and own the Mongols rival's Station city (you took it)
 import { fromOffset, within } from '../hex';
 import { FixtureClient } from './fixtureEngine';
-import { createState, keepAliveCity, makeStandardSetup, spawnUnit } from './fixtureEngine';
+import { beginGreatDeed, createState, keepAliveCity, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import { idxOf, refreshVision } from './fixtureEngine';
 import { refreshRoads } from './fixtureEngine';
 import type { Faction } from '../types';
@@ -53,14 +53,14 @@ export function hallFixture(mode: HallMode) {
     B.buildings = mode === 'ownWalled' ? ['Walls', 'YamRelayStation'] : ['YamRelayStation'];
     B.population = 6;
     f.players[g].hallCity = B.id;
-    f.players[g].goalHolder = holderOf(mode);
     f.players[g].factionGoalDone = holderOf(mode) === g;
-    f.players[g].factionGoalReachedBefore = true;
     if (holderOf(mode) !== g) {
       B.owner = holderOf(mode);
       for (let i = 0; i < f.owner.length; i++) if (f.tileCity[i] === B.id) f.owner[i] = B.owner;
     }
   }
+  // The mission that asks for the Station is under way where it stands or will: only that city can build it.
+  if (glass && mode !== 'lost') beginGreatDeed(f, g, mode === 'buildable' ? A.id : mode === 'building' ? C.id : B.id);
   // The Station's roads, as the first turn after it completed would have laid them.
   if (mode === 'building') { C.producing = { kind: 'Wonder', building: 'YamRelayStation', tile: fromOffset(7, 10) }; C.prod = 40; }
   f.players[0].gold = 600;

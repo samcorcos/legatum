@@ -196,3 +196,102 @@ it('per-seat natural wonder discovery handles two seats, shared vision, rejoin b
     effect: '+80 Gold', deltas: [{ counter: 'gold', amount: 80 }],
   }]);
 });
+
+/** A rival empire (Aztecs) that your team knocks out, seen by seat 0; `mate` puts a third player on your team. */
+function fallScene(mate = false) {
+  const seen = useGame.getState().views![0];
+  const rivals = seen.players.filter((p) => p.team !== seen.team);
+  const view = { ...seen, diplomacy: seen.diplomacy && { ...seen.diplomacy, met: [...new Set([...(seen.diplomacy.met ?? []), ...rivals.map((r) => r.team)])] } };
+  const rival = rivals[0]!, city = view.cities[0]!.id;
+  const ally = { ...rival, id: 90, name: 'Anna', faction: 'Rome' as const, team: view.team };
+  const after = {
+    ...view, winner: null, finished: false,
+    players: [...view.players.map((p) => (p.id === rival.id ? { ...p, faction: 'Aztecs' as const } : p)), ...(mate ? [ally] : [])],
+  };
+  const take = (to: number, decisive = true) => ({ type: 'CityCaptured' as const, city, from: rival.id, to, ...(decisive && { decisive: true as const }) });
+  return { view, after, rival, city, take, out: { type: 'PlayerEliminated' as const, player: rival.id, rebels: 2 } };
+}
+
+it('a rival your team knocks out is one scene that replaces the capture card', () => {
+  const { view, after, take, out } = fallScene();
+  const told = momentsForTurn([take(view.me), out], view.me, view, after);
+  expect(told).toHaveLength(1);
+  expect(told[0]).toMatchObject({ eliminated: 'Aztecs', eventIndex: 1, title: 'You defeated the Aztecs', kicker: 'An empire falls' });
+  expect(told[0]!.effect).toMatch(/^Captured .+, the last city/);
+  expect(told[0]!.effect).toContain('2\u00a0units\u00a0turned\u00a0barbarian');
+  // A game played on after its victory still has a winner, and its rivals can still fall.
+  expect(momentsForTurn([take(view.me), out], view.me, view, { ...after, winner: view.team })[0]?.eliminated).toBe('Aztecs');
+});
+
+it('credits only the marked blow, and names the teammate who struck it', () => {
+  const { view, after, take, out } = fallScene(true);
+  const none = (events: Parameters<typeof momentsForTurn>[0], v = after) => expect(momentsForTurn(events, view.me, view, v).some((m) => m.eliminated)).toBe(false);
+  expect(momentsForTurn([take(90), out], view.me, view, after)[0]).toMatchObject({ title: 'Anna defeated the Aztecs', partner: true });
+  none([take(view.me, false), out]); // A later blow out of our sight ended it.
+  none([out]);
+  none([take(view.me)]);
+  none([take(view.me), out, { type: 'PlayerEliminated', player: view.me }]);
+  none([take(view.me), out], { ...after, observer: true });
+  // Without credit the capture keeps its own card.
+  expect(momentsForTurn([take(view.me, false), out], view.me, view, after)[0]?.kicker).toBe('A city taken');
+});
+
+it('folds Constantinople\u2019s summary into the scene and keeps its cities and the capital point', () => {
+  const { view, after, rival, city, take, out } = fallScene();
+  const fell = { type: 'CapitalFell' as const, player: rival.id, captor: view.me, capital: city, cities: [777] };
+  const razed = { type: 'CityRazed' as const, city: 777, from: rival.id, by: view.me, at: { q: 1, r: 1 }, decisive: true as const };
+  const told = momentsForTurn([take(view.me, false), fell, razed, out], view.me, view, after);
+  expect(told).toHaveLength(1);
+  expect(told[0]!.effect).toContain('fell with 1 more city');
+  // City 777 was never seen: it is counted, not named or called yours.
+  expect(told[0]!.details[0]).toBe(`Cities taken: ${view.cities[0]!.name}, 1 you had not seen.`);
+  expect(told[0]!.keepDetails).toBe(true);
+  const unseen = momentsForTurn([{ ...razed, bombed: true }, out], view.me, view, after)[0]!;
+  expect(unseen.effect).toMatch(/^Destroyed the last city · /);
+  const alone = momentsForTurn([take(view.me), { ...fell, cities: [] }, out], view.me, view, after);
+  expect(alone).toHaveLength(1);
+  const point = momentsForTurn([take(view.me), { type: 'CapitalTaken', captor: view.me, capital: city, name: 'X' }, out], view.me, view, after);
+  expect(point.filter((m) => m.eliminated)).toHaveLength(1);
+  expect(point.some((m) => m.vp)).toBe(true);
+});
+
+it('two empires that fall in one turn play in the order they fell, neither folded away', () => {
+  const { view, after, take, out, city } = fallScene();
+  const other = { ...after.players.find((p) => p.team !== view.team)!, id: 91, faction: 'Rome' as const };
+  const both = { ...after, players: [...after.players, other] };
+  const told = momentsForTurn([{ type: 'CityCaptured', city, from: 91, to: view.me, decisive: true }, take(view.me), out, { type: 'PlayerEliminated', player: 91 }], view.me, view, both);
+  expect(planMoments(told).shown.map((m) => m.eliminated)).toEqual(['Aztecs', 'Rome']);
+});
+
+it('the fall film is the card too: it holds, one Continue ends it and it never plays again', async () => {
+  const { view, after, take, out } = fallScene();
+  const moment = momentsForTurn([take(view.me), out], view.me, view, after)[0]!;
+  vi.mocked(filmUrl).mockImplementation((id) => `https://cinematics.playlegatum.com/${id}/test.mp4`);
+  useGame.setState({ report: { ...useGame.getState().report!, moments: [[moment]] } });
+  render(); await act(async () => {});
+  const video = host.querySelector('video')!;
+  expect(video.getAttribute('src')).toBe('https://cinematics.playlegatum.com/fall/aztecs/test.mp4');
+  expect(host.querySelector('.et-cine-title')?.textContent).toBe('You defeated the Aztecs');
+  expect(host.querySelector('.et-cine-line')?.textContent).toBe(moment.effect);
+  Object.defineProperty(video, 'currentTime', { value: 5, configurable: true, writable: true });
+  act(() => { video.dispatchEvent(new Event('timeupdate')); });
+  act(() => { video.dispatchEvent(new Event('ended')); });
+  expect(host.querySelector('.et-cine')?.getAttribute('data-phase')).toBe('held');
+  vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 60_000);
+  act(() => host.querySelector<HTMLButtonElement>('.et-skip')!.click());
+  expect(host.querySelector('video')).toBeNull();
+  expect(host.querySelector('.moment-card')).toBeNull();
+});
+
+it('a fall with no film shows the still card, and a spectator\u2019s empty story stays empty', () => {
+  const { view, after, take, out } = fallScene();
+  const events = [take(view.me), out];
+  const report = useGame.getState().report!;
+  vi.mocked(filmUrl).mockClear();
+  useGame.setState({ report: { ...report, events: [events], moments: [[]] }, views: [after] });
+  render();
+  expect(host.querySelector('.moment-card')).toBeNull();
+  expect(vi.mocked(filmUrl).mock.calls.filter(([id]) => id.startsWith('fall/'))).toEqual([]);
+  act(() => useGame.setState({ report: { ...report, events: [events], moments: [momentsForTurn(events, view.me, view, after)] } }));
+  expect(host.querySelector('.moment-card h2')?.textContent).toBe('You defeated the Aztecs');
+});

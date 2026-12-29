@@ -4,7 +4,7 @@ import { withThe } from './resources';
 import { isBarbarian } from './barbarians';
 import type { DiplomaticAction, Order, OrderError, PlayerView, TeamId, WarCall, TreatyKind, Hex, Event, UnitKind } from './types';
 import { hexAt, hexEq, neighbors, tileIndex } from './hex';
-import { canCrossMountains, canEmbarkCoast, moveCost } from './data';
+import { unitTileMoveCost } from './data';
 import { bordersOpen } from './deals';
 
 export function teamName(view: PlayerView, team: TeamId): string {
@@ -113,13 +113,11 @@ export function peacefulRangedAt(v: PlayerView, h: Hex): { kind: 'unit' | 'city'
 /** Own team, War, an Alliance (passage), Open Borders (deals), or the land of a Yam Relay Station's holder (open to every empire). */
 export function canEnter(view: PlayerView, _kind: UnitKind, owner: number | null, city = false): boolean {
   const team = owner === null ? undefined : view.players.find((p) => p.id === owner)?.team;
-  // A closed country (Sakoku) lets nobody in at Peace: no Alliance, no courier passage, no open road.
-  const closed = owner !== null && view.players.some((p) => p.id === owner && p.sakoku_turns !== undefined && p.sakoku_turns !== null);
   const allied = team !== undefined && relationWith(view, team)?.state === 'Alliance';
   if (city && team !== undefined && team !== view.team && !atWar(view, owner!)) return false;
   return owner === null || team === view.team || atWar(view, owner)
-    || (!closed && (allied || (team !== undefined && bordersOpen(view, team))
-      || (view.courier_halls ?? []).some((h) => h.holder === owner)));
+    || allied || (team !== undefined && bordersOpen(view, team))
+    || (view.courier_halls ?? []).some((h) => h.holder === owner);
 }
 export function neutralBlocker(view: PlayerView, at: Hex): boolean {
   return (view.units ?? []).some((u) => hexEq(u.pos, at)
@@ -233,10 +231,8 @@ export function borderSteps(view: PlayerView, kind: UnitKind, from: Hex): (a: He
   // A closed city is a wall, not a stepping stone: nobody stops in a foreign city at Peace, so
   // no exit route runs through one (core `path::exit_distances_around`).
   const cityTiles = new Set((view.cities ?? []).map((c) => index(c.pos)));
-  const canEmbark = canEmbarkCoast(view);
-  const alpine = canCrossMountains(view);
   const passable = (terrain: PlayerView['tiles'][number]['terrain']) =>
-    (canEmbark && terrain === 'Coast') || (alpine && terrain === 'Mountains') || moveCost(terrain ?? 'Grassland') !== null;
+    unitTileMoveCost(view, terrain ?? 'Grassland') !== null;
   view.tiles.forEach((t, i) => {
     if (passable(t.terrain) && canEnter(view, kind, t.owner)) {
       dist[i] = 0; queue.push(i);
@@ -290,8 +286,9 @@ export const joinPlannedBy = (forecastView: PlayerView, call: WarCall): string |
 export function joinLapse(forecastView: PlayerView, call: WarCall): string | null {
   const ending = callEnding(forecastView, forecastView.diplomacy.queued, call);
   if (ending) {
-    if (ending.type !== 'DeclareWar' || ending.against === call.ally) return 'your Alliance ends first';
     const mate = plannedByTeammate(forecastView, ending);
+    if (ending.type === 'BreakTreaty' && mate) return `${mate} ${verbFor(mate, 'leave')} the Alliance first`;
+    if (ending.type !== 'DeclareWar' || ending.against === call.ally) return 'your Alliance ends first';
     return mate ? `${mate} ${verbFor(mate, 'declare')} War first` : 'you declare War first';
   }
   const other = joinedCall(forecastView, call);

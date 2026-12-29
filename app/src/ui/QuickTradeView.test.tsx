@@ -533,3 +533,110 @@ it('online games price Sell and Buy from the host, in lump Gold and Gold a turn'
   for (let i = 0; i < 12; i++) await act(async () => {});
   expect(row(2).textContent).toContain('+8 Gold/turn');
 });
+
+it('Find Oil pre-filters Buy to Oil even with 0 sellers, hides unmet deposit owners, and shows renewable spare separately', async () => {
+  const { view } = await start({ gold: 500, unmet: [1] });
+  const t1 = view.players.find((p) => p.team === 1)!.id;
+  const tiles = view.tiles.map((t, idx) =>
+    idx === 10
+      ? { ...t, explored: true, visible: true, resource: 'Oil' as const, owner: null, improvement: null }
+      : idx === 11
+        ? { ...t, explored: true, visible: true, resource: 'Oil' as const, owner: t1, improvement: null }
+        : t,
+  );
+  const patched = {
+    ...view,
+    tiles,
+    diplomacy: {
+      ...view.diplomacy,
+      commercial_partners: [],
+      spare_supply: { [t1]: { Iron: 2 } },
+    },
+  };
+  useGame.setState({ views: [patched], diplomacyOpen: true, diplomacyTab: 'trade', dealsTab: 'buy', dealsResource: 'Oil' });
+  render(true);
+  // Oil stays pre-selected as a pill (0 spare) instead of silently falling back to Iron.
+  const oilPill = container.querySelector<HTMLButtonElement>('[data-testid=trade-res-oil]')!;
+  expect(oilPill).toBeTruthy();
+  expect(oilPill.getAttribute('aria-pressed')).toBe('true');
+  expect(oilPill.textContent).toContain('0 spare');
+  // Known Oil deposits list Unclaimed and hide unmet empire names (Opus #4).
+  const deposits = container.querySelector('[data-testid=trade-known-deposits]')!;
+  expect(deposits).toBeTruthy();
+  expect(deposits.textContent).toContain('Unclaimed');
+  expect(deposits.textContent).toContain('Unknown empire');
+  expect(deposits.textContent).not.toContain(view.players.find((p) => p.id === t1)!.faction);
+  expect(container.querySelector('[data-testid=trade-deposit-show]')).toBeTruthy();
+
+  // When a met seller has only renewable Oil (0 ordinary spare), the row discloses replacement
+  // and shows Show on map when blocked by a missing road.
+  const withSeller = {
+    ...patched,
+    diplomacy: {
+      ...patched.diplomacy,
+      met: [1],
+      spare_supply: { [t1]: { Oil: 0 } },
+      renewable_import_spare: { [t1]: { Oil: 2 } },
+    },
+  };
+  act(() => { useGame.setState({ views: [withSeller] }); });
+  expect(container.textContent).toContain('2 renewable Oil (replaces expiring lease)');
+  expect(container.querySelector('[data-testid=trade-res-show-road]')).toBeTruthy();
+});
+
+it('re-quotes the selected quantity, preserves queued sales and shows conflicting Food orders', async () => {
+  const { view } = await start();
+  const t1 = view.players.find((p) => p.team === 1)!.id;
+  const t2 = view.players.find((p) => p.team === 2)!.id;
+  view.diplomacy.exportable_food = [[t1, 4], [t2, 5]];
+  view.diplomacy.spare_supply = { [view.me]: { Coal: 4 }, [t1]: { Coal: 0 }, [t2]: { Coal: 0 } };
+  const suggestTradeGold = vi.fn((_me, to, _kind, _gpt, resources, food) => ({
+    acceptable: true, gold: food ? -51 : resources[0].amount === 1 ? -10 : to === t1 ? -13 : -18, affordable: true,
+  }));
+  const prev = useGame.getState().client!;
+  useGame.setState({ client: Object.assign(Object.create(Object.getPrototypeOf(prev)), prev, { suggestTradeGold }) });
+  render(true);
+  act(() => tabButton('Quick deals')!.click());
+  const press = (id: string) => act(() => container.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click());
+  const more = () => act(() => container.querySelector<HTMLButtonElement>('.trade-res-hint .gold-step:last-of-type')!.click());
+  const row = (team: number) => container.querySelector<HTMLTableRowElement>(`[data-testid=trade-res-row][data-team="${team}"]`)!;
+  press('quick-deals-tab-sell');
+  more();
+  expect(row(2).textContent).toContain('+18 Gold');
+  press('trade-res-propose');
+  expect(useGame.getState().orders[0][0]).toMatchObject({ to: 2, gold: -18, resources: [{ resource: 'Coal', amount: 2 }] });
+  more();
+  expect(row(2).textContent).toContain('Replaces your queued');
+  expect(row(2).textContent).toContain('2 Coal');
+  press('trade-res-food');
+  more();
+  press('trade-res-propose');
+  press('trade-res-propose');
+  expect(useGame.getState().orders[0]).toEqual([1, 2].map((to) => ({ type: 'ProposeTreaty', kind: 'Trade', to, gold: -51, food_per_turn: 2 })));
+  act(() => { useGame.setState({ errors: [[{ index: 1, message: 'Not enough Food for both offers.' }]] }); });
+  expect(row(2).querySelector('[role=alert]')?.textContent).toBe('Not enough Food for both offers.');
+  expect(row(1).querySelector('[role=alert]')).toBeNull();
+  more();
+  expect(row(2).querySelector('[data-testid=trade-res-queued]')?.textContent).toContain('2 Food a turn');
+  expect(row(2).querySelector('[role=alert]')?.textContent).toContain('Not enough Food');
+  expect(row(2).querySelector('[data-testid=trade-res-propose]')).toBeTruthy();
+  expect(container.querySelector<HTMLInputElement>('.trade-res-hint input')!.max).toBe('5');
+});
+
+it('carries the Buy amount and price into Customize without disclosing rival Food supply', async () => {
+  const { view } = await start();
+  const prev = useGame.getState().client!;
+  const suggestTradeGold = vi.fn((_from, _to, _kind, _gpt, _terms, food) => ({ acceptable: true, gold: food === -2 ? 49 : 31, affordable: true }));
+  useGame.setState({ client: Object.assign(Object.create(Object.getPrototypeOf(prev)), prev, { suggestTradeGold }) });
+  render(true);
+  act(() => tabButton('Quick deals')!.click());
+  const press = (id: string) => act(() => container.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click());
+  press('quick-deals-tab-buy');
+  press('trade-res-food');
+  act(() => container.querySelector<HTMLButtonElement>('[aria-label="1 Food more"]')!.click());
+  expect(container.querySelector('.trade-spare-tag')).toBeNull();
+  expect(suggestTradeGold).toHaveBeenCalledWith(view.me, view.players.find((p) => p.team === 1)!.id, 'Trade', 0, [], -2);
+  press('trade-res-customize');
+  expect(table()!.querySelector<HTMLInputElement>('[data-testid=deal-you-give] input')!.value).toBe('49');
+  expect(table()!.querySelector<HTMLInputElement>('[data-testid=deal-they-give] input')!.value).toBe('2');
+});

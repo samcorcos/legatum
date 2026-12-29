@@ -76,7 +76,7 @@
 .m-plate-rename { margin: 0; }
 :root .m-plate-rename input { width: 100%; min-height: 44px; font: 600 30px/1.1 var(--display); color: var(--ink); background: var(--tip-bg); border: 1px solid var(--ink); border-radius: 8px; padding: 2px 10px; }
 
-/* The score check: your VP as the target's boxes, the new Age card outlined; then the card as one row. */
+/* A VP plate: your VP as the target's boxes, then the next mission as one row. */
 .m-vp-boxes { display: flex; gap: 4px; margin: 2px 0 8px; }
 .m-vp-box { flex: 1 1 0; min-width: 0; height: 26px; display: grid; place-items: center; border: 1.5px solid var(--ink-2); border-radius: 2px; font: 600 12px var(--sans); color: var(--ink-2); }
 .m-vp-box.kept { background: var(--y-gold); border-color: var(--y-gold); color: var(--panel); }
@@ -87,7 +87,7 @@
 /* A VP plate's new point: filled like the rest and ringed, so the filled boxes count the VP with or without motion. */
 .m-vp-box.won { background: var(--y-gold); border-color: var(--y-gold); box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--y-gold); }
 /* Motion starts when the plate shows (data-ready), never while it waits for its pictures. A tap or reduced motion
-   (`.still`) skips it all. Every plate inks its kicker and title in; the score check stamps its boxes; a name inks
+   (`.still`) skips it all. Every plate inks its kicker and title in; a VP plate stamps its boxes; a name inks
    in and its battle record stamps mark by mark, as the desktop ceremony does. */
 @media (prefers-reduced-motion: no-preference) {
   .m-plate[data-ready]:not(.still, .m-report) :is(.m-plate-kick, h1) { animation: m-ink 300ms ease-out backwards; }
@@ -100,31 +100,15 @@
   @keyframes m-ink { from { opacity: 0; transform: translateY(4px); } }
   @keyframes m-ink-name { from { opacity: 0; letter-spacing: .04em; filter: blur(2px); } }
 }
-.m-age-card { display: flex; align-items: center; gap: 10px; margin: 2px 0 6px; padding: 8px 12px; border: 1px solid var(--ink); border-radius: 12px; background: var(--tip-bg); }
-.m-age-card.paid { border-color: var(--rule-2); }
-.m-age-card p { flex: 1; min-width: 0; margin: 0; font-size: 14px; line-height: 1.25; }
-.m-age-card small { display: block; font-size: 12.5px; color: var(--ink-2); }
-.m-age-vp { color: var(--good); font-size: 15px; white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
-.m-plate-coach { display: grid; gap: 2px; margin: 0 0 4px; padding: 6px 10px; border-left: 3px solid var(--y-gold); background: var(--tip-bg); font-size: 13px; line-height: 1.3; }
+.m-next-card { display: flex; align-items: center; gap: 10px; margin: 2px 0 6px; padding: 8px 12px; border: 1px solid var(--ink); border-radius: 12px; background: var(--tip-bg); }
+.m-next-card p { flex: 1; min-width: 0; margin: 0; font-size: 14px; line-height: 1.25; }
+.m-next-card small { display: block; font-size: 12.5px; color: var(--ink-2); }
+.m-next-vp { color: var(--good); font-size: 15px; white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
 
 /* A filled button that cannot act yet stays the plate's one primary, faded; a hostile one (Declare War) is red. */
 :root .m-plate .m-plate-go:disabled { opacity: .45; cursor: default; }
 :root .m-plate .m-plate-go.hostile { background: var(--bad); border-color: var(--bad); color: var(--spend-ink); }
 
-/* The Pay plate: what you pay and what you get, each a heading row and its figures, label left and value right. */
-.m-pay { display: grid; gap: 6px; margin: 0 0 6px; }
-.m-pay-side { border-top: 1px solid var(--rule); padding-top: 6px; }
-.m-pay-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 2px; font-size: 13px; color: var(--ink-2); }
-.m-pay-head b { display: inline-flex; align-items: center; gap: 4px; font: 600 19px/1.1 var(--display); color: var(--ink); font-variant-numeric: lining-nums tabular-nums; }
-.m-pay-head b.m-pos { color: var(--good); }
-.m-pay-rows { margin: 0; display: grid; gap: 1px; }
-.m-pay-rows > div { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; line-height: 1.35; }
-.m-pay-rows dt { color: var(--ink-2); }
-.m-pay-rows dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
-.m-pay-pick { margin: 0 0 6px; padding: 0; border: 0; display: grid; }
-.m-pay-pick legend { padding: 0; margin-bottom: 2px; font-size: 13px; font-weight: 600; }
-/* Each veteran is the kit's switch row, a little tighter in the plate. */
-:root:root .m-pay-pick .m-row { min-height: 44px; padding: 4px 0; border-top: 1px solid var(--rule); }
 
 /* The end plate: the podium and a wide button over the quiet ways out. */
 /* A long result (two-line title, both reasons, two score lines) takes more of the painting; its lines are never squeezed. */
@@ -264,7 +248,7 @@
 .m-ms-text b, .m-ms-text small { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .m-ms-text b { font: 600 16px/1.12 var(--display); }
 .m-ms-text small { font-size: 12px; font-weight: 500; line-height: 1.25; color: var(--ink-2); -webkit-line-clamp: 3; }
-/* Strips with essential details (such as a wonder-race refund) never clip behind the 3-line cap on 320 px screens. */
+/* Strips with essential details (such as how to recover a mission) never clip behind the 3-line cap on 320 px screens. */
 .m-moment-strip.keep-details .m-ms-text small { display: block; -webkit-line-clamp: unset; line-clamp: unset; overflow: visible; }
 .m-ms-head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
 .m-ms-head b { flex: 0 1 auto; min-width: 0; }
@@ -301,3 +285,5 @@
 .m-plate-missions .ms-art { flex: none; width: 66px; height: 44px; border: 1px solid var(--ink); }
 .m-plate-missions b { display: block; font: 600 18px/1.1 var(--display); }
 .m-plate-missions small { font: 600 13px/1.2 var(--sans); color: var(--y-gold); }
+/* A fallen empire: its people greyed, as on the desktop card. */
+.m-plate.fallen .m-plate-fig { filter: grayscale(1); }

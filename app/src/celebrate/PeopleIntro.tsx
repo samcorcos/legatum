@@ -1,12 +1,10 @@
 import { missionTree } from '../missions/catalog';
-import { goalVpIn, missionsOn } from '../missions/model';
 import { useCallback, useEffect, useRef } from 'react';
-import { FACTION_GOAL, FACTION_INFO, factionGoalTerms } from '../data';
+import { FACTION_INFO } from '../data';
 import { FACTION_SHEETS } from '../factionSheets';
 import { feel, useCombatFx } from '../feel';
+import { withThe } from '../resources';
 import { useGame } from '../store';
-import { Amounts } from '../ui/Amounts';
-import { Icon } from '../ui/bits';
 import { MedallionRow, PortraitFrame } from '../ui/premium';
 import { useGuide } from '../ui/guideState';
 import { useReducedMotion } from '../ui/useReducedMotion';
@@ -92,13 +90,12 @@ export function PeopleIntro() {
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   if (!faction) return null;
   if (playing && playingUrl) return <div className="era-takeover people-intro filming" role="dialog" aria-modal="true" aria-label="A new beginning" data-game-overlay>
-    <Cinematic key={filmKey} src={playingUrl} title="A new beginning" done={finish} testId="opening-cinematic" />
+    <Cinematic key={filmKey} src={playingUrl} kicker="A new beginning" title={`You lead ${withThe(FACTION_INFO[faction].name)}`} done={finish} testId="opening-cinematic" />
   </div>;
   const info = FACTION_INFO[faction];
   const sheet = FACTION_SHEETS[faction];
   const rows = sheet.pairs.filter((p) => !p.onCard);
-  const goal = goalVpIn(view, faction) > 0 ? FACTION_GOAL[faction] : null;
-  const tree = missionsOn(view) ? missionTree(faction) : null;
+  const tree = missionTree(faction);
   const art = eraArt(0);
   const reduced = motionOff || !animationsOn;
   return <div className={`era-takeover people-intro ${reduced ? 'reduced' : ''}`} role="dialog" aria-modal="true" aria-label={`You lead ${info.name}`}
@@ -125,12 +122,7 @@ export function PeopleIntro() {
         <h3>What it costs you</h3>
         {rows.map((p, i) => p.price && p.priceIcon && <MedallionRow key={i} icon={p.priceIcon} tone="bad" sign="Price">{p.price}</MedallionRow>)}
       </div>}
-      {goal && <div className="et-col pi-goal" data-testid="people-intro-goal">
-        <h3><Icon name={goal.icon} size={13} /> Your goal</h3>
-        <div className="pi-goal-head"><b>{goal.name}</b><span><Amounts text={factionGoalTerms(faction)} /></span></div>
-        <p><Amounts text={`${(goal.sheet ?? goal.detail)()}.`} /></p>
-      </div>}
-      {!goal && tree && <div className="et-col pi-goal" data-testid="people-intro-missions">
+      {tree && <div className="et-col pi-goal" data-testid="people-intro-missions">
         <h3>Your missions</h3>
         <div className="pi-goal-head"><b>{tree.title}</b></div>
         <p>{tree.ambition}</p>

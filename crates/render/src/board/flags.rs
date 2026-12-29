@@ -9,6 +9,7 @@ use super::packets::City;
 use super::plan::Place;
 use super::relief::smooth;
 use super::walls::Walls;
+use super::windows::Windows;
 use crate::geom;
 use crate::noise::rnd;
 use std::collections::BTreeMap;
@@ -20,20 +21,25 @@ use wgpu::{
 /// A building's model, and a place on it.
 type Roof = (&'static str, [f32; 2]);
 
-/// Where a pole can stand on each kind of town: a building's model, then the place on it. The first is the best. They are
-/// picked by eye, because the highest thing on a lot is often a tree, a chimney or the cross of a church.
-const ROOFS: [(&str, [Roof; 3]); 12] = [
+/// Where a pole can stand on each kind of town: a building's model, then the place on it. The first is the best. In the
+/// older towns they are picked by eye, because the highest thing on a lot is often a tree, a chimney or the cross of a church.
+/// The late cities have the clear level roofs of their landmarks, then of other buildings, then of houses.
+const ROOFS: [(&str, &[Roof]); 11] = [
     (
-        "town-ancient-hamlet",
-        [
-            ("town-10", [-3.35, 3.4]),
-            ("town-13", [2.7, 0.]),
-            ("town-06", [5.1, -5.4]),
+        "town-ancient",
+        &[
+            ("temple", [0., -0.3]),
+            ("palace", [0., 2.5]),
+            ("shrine", [0., -0.45]),
+            ("hall", [0., -0.5]),
+            ("upper-b", [-0.55, -0.35]),
+            ("flat-d", [0., 0.]),
+            ("flat-b", [0., 0.]),
         ],
     ),
     (
         "town-ancient-town",
-        [
+        &[
             ("town-12", [-0.68, 1.3]),
             ("town-05", [1.2, 5.4]),
             ("town-15", [0.52, 0.5]),
@@ -41,7 +47,7 @@ const ROOFS: [(&str, [Roof; 3]); 12] = [
     ),
     (
         "town-classical-city",
-        [
+        &[
             ("town-13", [-1.1, 3.4]),
             ("town-16", [0.25, 1.8]),
             ("town-23", [1.55, -5.3]),
@@ -49,7 +55,7 @@ const ROOFS: [(&str, [Roof; 3]); 12] = [
     ),
     (
         "town-medieval-town",
-        [
+        &[
             ("town-07", [-2.7, -1.7]),
             ("more-03", [-1.7, 0.]),
             ("town-14", [-0.7, 0.]),
@@ -57,15 +63,18 @@ const ROOFS: [(&str, [Roof; 3]); 12] = [
     ),
     (
         "town-medieval-metropolis",
-        [
+        &[
             ("town-36", [-3.1, 0.1]),
             ("town-10", [1.2, 0.]),
             ("town-06", [0., -1.]),
+            ("town-05", [-0.19, 0.04]),
+            ("town-33", [0.2, 0.12]),
+            ("town-08", [0.19, 0.04]),
         ],
     ),
     (
         "town-renaissance-town",
-        [
+        &[
             ("town-15", [-1.1, 1.2]),
             ("town-08", [0., -0.5]),
             ("town-23", [0.5, 0.]),
@@ -73,75 +82,155 @@ const ROOFS: [(&str, [Roof; 3]); 12] = [
     ),
     (
         "town-renaissance-city",
-        [
+        &[
             ("town-07", [-1.47, 0.]),
             ("town-18", [-3.22, 1.]),
             ("town-17", [-0.95, 4.5]),
         ],
     ),
     (
-        "town-machine-town",
-        [
-            ("town-29", [0.6, 1.4]),
-            ("town-26", [0., 0.]),
-            ("town-24", [0., 1.2]),
+        "town-machine",
+        &[
+            ("peak-0b", [0.0, 0.55]),
+            ("peak-1b", [4.05, 2.65]),
+            ("grain-store", [0.0, -2.45]),
+            ("store", [1.5, 2.2]),
+            ("counting-house", [0.0, -1.55]),
+            ("brewery", [0.0, 1.3]),
+            ("exchange", [0.0, 2.05]),
+            ("insurance", [0.75, 1.75]),
+            ("theatre", [-1.05, -2.15]),
+            ("court", [-1.05, -0.05]),
+            ("terrace", [-0.6, 0.2]),
+            ("stepped", [0.9, 0.2]),
+            ("attics", [-1.8, 0.2]),
+            ("gablets", [-0.75, 0.2]),
+            ("gable-ends", [-1.2, 0.05]),
+            ("corner-shop", [0.0, 0.2]),
+            ("tiled-row", [0.0, 0.05]),
+            ("villa", [-0.15, -0.1]),
+            ("cottage", [0.0, 0.2]),
         ],
     ),
     (
-        "town-machine-city",
-        [
-            ("town-17", [-1.15, -2.8]),
-            ("town-11", [-0.1, -2.]),
-            ("town-20", [0., 0.2]),
+        "town-world-war",
+        &[
+            ("peak-0", [0.15, 1.15]),
+            ("peak-1", [-0.15, -0.05]),
+            ("peak-2", [0.15, -0.05]),
+            ("peak-0c", [-1.8, 0.1]),
+            ("peak-2b", [0.0, 0.1]),
+            ("peak-2c", [0.0, 0.25]),
+            ("peak-3b", [0.3, -0.05]),
+            ("flats", [1.2, -1.85]),
+            ("print-house", [-1.05, -1.25]),
+            ("terrace-flats", [0.3, -1.25]),
+            ("store", [0.45, -1.25]),
+            ("workshop", [0.0, -0.05]),
+            ("corner-shops", [0.9, -1.85]),
+            ("round-flats", [0.0, -1.7]),
+            ("hotel", [0.0, -1.7]),
+            ("brick-house", [0.0, -0.1]),
+            ("stucco-house", [0.0, -0.1]),
+            ("timber-house", [0.0, -0.25]),
+            ("cottage", [0.0, -0.1]),
+            ("pair-house", [-0.75, -0.1]),
+            ("tall-house", [-0.75, 0.05]),
+            ("barn-house", [0.0, -0.1]),
+            ("square-house", [0.0, -0.25]),
         ],
     ),
     (
-        "town-modern-town",
-        [
-            ("town-18", [0., 0.]),
-            ("town-23", [0.9, 1.2]),
-            ("town-04", [0.6, 0.]),
+        "town-modern",
+        &[
+            ("peak-0", [-3.15, -1.25]),
+            ("peak-0b", [0.0, -0.05]),
+            ("peak-0c", [-2.7, -0.65]),
+            ("peak-1", [0.0, -0.5]),
+            ("peak-1b", [0.0, -2.3]),
+            ("peak-1c", [0.0, 0.1]),
+            ("peak-2", [-1.05, -0.95]),
+            ("peak-2c", [-1.95, 0.1]),
+            ("peak-3", [0.0, -1.7]),
+            ("peak-3b", [0.0, -0.05]),
+            ("peak-3c", [0.75, 0.1]),
+            ("half-hotel", [0.15, -0.95]),
+            ("half-office", [0.0, -0.05]),
+            ("half-terrace", [0.15, -1.4]),
+            ("half-slab", [0.0, -2.3]),
+            ("half-clinic", [0.0, -0.2]),
+            ("half-market", [-0.45, -1.4]),
+            ("tower-court", [0.0, -1.25]),
+            ("half-flats", [-0.3, -0.5]),
+            ("house-brick", [0.0, -0.1]),
+            ("house-cream", [0.0, -0.25]),
+            ("house-board", [0.0, -0.4]),
+            ("house-long", [1.05, 0.05]),
+            ("house-flat", [0.0, 0.05]),
+            ("house-gable", [-0.45, 0.05]),
+            ("house-row", [0.0, -0.25]),
+            ("house-pair", [0.0, -0.25]),
         ],
     ),
     (
-        "town-modern-city",
-        [
-            ("town-20", [0., 0.]),
-            ("town-21", [0.9, 1.6]),
-            ("town-02", [1.4, 0.7]),
-        ],
-    ),
-    (
-        "town-contemporary-city",
-        [
-            ("town-22", [0., 0.]),
-            ("town-06", [0., 0.]),
-            ("town-12", [0., 0.]),
+        "town-future",
+        &[
+            ("peak-0", [0.0, -0.05]),
+            ("peak-0b", [0.0, -0.05]),
+            ("peak-0c", [0.0, -0.05]),
+            ("peak-1", [0.0, -0.2]),
+            ("peak-1b", [0.0, -0.05]),
+            ("peak-1c", [-1.5, 0.85]),
+            ("peak-2", [-0.15, -0.05]),
+            ("peak-2b", [0.0, -0.35]),
+            ("peak-2c", [0.6, 0.55]),
+            ("peak-3", [0.15, -0.2]),
+            ("peak-3b", [-0.15, -0.05]),
+            ("peak-3c", [-0.9, -0.05]),
+            ("white-slab", [-0.6, -0.05]),
+            ("garden-steps", [0.0, -1.25]),
+            ("drum", [0.0, -0.5]),
+            ("drum-pair", [0.0, -0.05]),
+            ("corner-block", [0.0, -0.2]),
+            ("twin-slabs", [0.0, -0.05]),
+            ("terrace-row", [0.0, -0.8]),
+            ("vaulted-school", [0.0, -1.4]),
+            ("home-gabled", [0.0, -0.1]),
+            ("home-crossed", [0.0, -0.25]),
+            ("home-arched", [0.0, 0.05]),
+            ("home-hipped", [0.0, -0.1]),
+            ("home-solar", [0.0, -1.15]),
+            ("home-tall", [0.0, 0.05]),
+            ("home-corner", [-0.75, 0.05]),
+            ("home-court", [-0.45, 0.05]),
         ],
     ),
 ];
 
-/// From this [`super::size`] on, an open town is a city and has a second pennant.
-const CITY: f32 = 1.1;
+/// From this size of the four on, an open town is a city and has a second pennant.
+pub const CITY: u8 = 2;
 /// How far apart two pennants stand at the least.
 const APART: f32 = 9.;
 /// The pole, from its roof to its top, and how long its cloth is: `POLE` and `LONG` in flags.wgsl.
-const POLE: f32 = 3.6;
-const LONG: f32 = 4.6;
+const POLE: f32 = 6.;
+const LONG: f32 = 6.9;
 /// How far below its top nothing of the town may come within reach of the cloth.
-const HEM: f32 = 2.8;
+const HEM: f32 = 4.;
 /// From nothing to all of it between these page pixels to a map unit. Farther off no one could see it move, and it asks for no
 /// frames either.
 const NEAR: [f32; 2] = [0.65, 0.95];
 /// How many page pixels long the cloth should be for whoever looks from farther off: at normal zoom its true size is a speck.
 /// It grows no larger than `MOST` times its size for that, so from far enough off it falls short.
-const REACH: f32 = 10.;
-const MOST: f32 = 2.;
+const REACH: f32 = 20.;
+const MOST: f32 = 2.4;
+/// How far behind the middle of its hex a pole should stand at most, seen from the south as the board opens. Farther back its
+/// cloth blows close under the name plate and the bars, so such a place is only for a town that has no other.
+const BACK: f32 = 16.;
 /// The way the wind blows, as in wind.wgsl.
 const WIND: [f32; 2] = [0.966, -0.259];
 
 /// How high the highest surface of a mesh lies over a place.
-fn top((corners, indices): &(Vec<Corner>, Vec<u16>), [x, y]: [f32; 2]) -> Option<f32> {
+pub(super) fn top((corners, indices): &(Vec<Corner>, Vec<u16>), [x, y]: [f32; 2]) -> Option<f32> {
     let over = |t: &[u16; 3]| {
         let [a, b, c] = [0, 1, 2].map(|k| corners[t[k] as usize].position);
         let whole = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
@@ -162,17 +251,17 @@ fn top((corners, indices): &(Vec<Corner>, Vec<u16>), [x, y]: [f32; 2]) -> Option
 }
 
 /// Where the poles of a town stand, counted from the middle of its hex and of its ground. `mesh` is the whole town as it is
-/// built, `walls` its own Walls if they stand.
+/// built, `walls` its own Walls if they stand. Its models stand `scale` times their size, and a city is `large`.
 pub fn spots(
     tile: u32,
     pack: &str,
     houses: &[(&str, Place)],
     walls: Option<&Walls>,
-    scale: f32,
+    (scale, large): (f32, bool),
     mesh: &(Vec<Corner>, Vec<u16>),
 ) -> Vec<[f32; 3]> {
-    let roofs = ROOFS.iter().find(|r| r.0 == pack).map_or(&[][..], |r| &r.1);
-    let roofs = roofs.iter().flat_map(|&(model, at)| {
+    let roofs = ROOFS.iter().find(|r| r.0 == pack).map_or(&[][..], |r| r.1);
+    let mut roofs = roofs.iter().flat_map(|&(model, at)| {
         let here = houses.iter().filter(move |h| h.0 == model);
         here.map(move |h| h.1.over(at, scale))
     });
@@ -186,7 +275,12 @@ pub fn spots(
         });
         clear.then_some([x, y, z])
     };
-    let mut roofs = roofs.filter_map(stands);
+    let near_first = |places: &mut dyn Iterator<Item = [f32; 2]>| {
+        let mut clear: Vec<_> = places.filter_map(stands).collect();
+        clear.sort_by_key(|p| p[1] < -BACK);
+        clear.into_iter()
+    };
+    let mut roofs = near_first(&mut roofs);
     let mut all: Vec<_> = roofs.next().into_iter().collect();
     let away = |all: &[[f32; 3]], p: &[f32; 3]| {
         let far = |o: &[f32; 3]| (o[0] - p[0]).hypot(o[1] - p[1]);
@@ -196,10 +290,10 @@ pub fn spots(
         Some(walls) => {
             // Any of its towers, by the town's own dice.
             let first = (6. * rnd(i64::from(tile), 0, 3646)) as usize;
-            let towers = (0..6).map(|k| walls.towers()[(first + k) % 6]);
-            towers.filter_map(stands).find(|p| away(&all, p))
+            let mut towers = (0..6).map(|k| walls.towers()[(first + k) % 6]);
+            near_first(&mut towers).find(|p| away(&all, p))
         }
-        None if scale > CITY => roofs.find(|p| away(&all, p)),
+        None if large => roofs.find(|p| away(&all, p)),
         None => None,
     };
     all.extend(second);
@@ -213,7 +307,7 @@ pub fn roof(
     scale: f32,
     [x, y, _]: [f32; 3],
 ) -> Option<usize> {
-    let roofs = &ROOFS.iter().find(|r| r.0 == pack)?.1;
+    let roofs = ROOFS.iter().find(|r| r.0 == pack)?.1;
     houses.iter().position(|(model, place)| {
         (roofs.iter()).any(|&(m, at)| m == *model && place.over(at, scale) == [x, y])
     })
@@ -230,6 +324,8 @@ struct Row {
     color: [u8; 4],
     /// How many times its true size it stands.
     size: f32,
+    /// The windows of its town, which it goes with (`windows::Windows::of`).
+    windows: [u16; 2],
 }
 
 pub struct Flags {
@@ -243,6 +339,7 @@ impl Flags {
     pub fn new(d: &Device, light: &BindGroupLayout) -> Self {
         let parts = [
             include_str!("light.wgsl"),
+            include_str!("windows.wgsl"),
             include_str!("wind.wgsl"),
             include_str!("flags.wgsl"),
         ];
@@ -255,7 +352,7 @@ impl Flags {
         let rows = VertexBufferLayout {
             array_stride: size_of::<Row>() as u64,
             step_mode: VertexStepMode::Instance,
-            attributes: &vertex_attr_array![0 => Float32x4, 1 => Unorm8x4, 2 => Float32],
+            attributes: &vertex_attr_array![0 => Float32x4, 1 => Unorm8x4, 2 => Float32, 3 => Uint16x2],
         };
         let color = wgpu::ColorTargetState {
             format: gpu::PICTURE,
@@ -312,7 +409,7 @@ impl Flags {
     }
 
     /// Set out the pennants in view, and say whether any of them moves with the clock. `near` is the page's pixels to a unit at a
-    /// place, and `down` how far the new houses of a town still are below theirs.
+    /// place, `down` how far the new houses of a town still are below theirs, and `windows` those its towers open.
     #[allow(clippy::too_many_arguments)]
     pub fn fly(
         &mut self,
@@ -323,6 +420,7 @@ impl Flags {
         sees: &impl Fn([f32; 3], f32) -> bool,
         near: impl Fn([f32; 3]) -> f32,
         down: impl Fn(u32) -> Option<f32>,
+        windows: &Windows,
     ) -> bool {
         let mut rows = vec![];
         for city in cities {
@@ -333,13 +431,13 @@ impl Flags {
             let foot = land.at(x, y);
             let down = down(city.tile).unwrap_or(0.);
             for ([a, b, up], rises) in self.poles.get(&city.tile).into_iter().flatten() {
-                // From twice as deep as its house, so that it goes up after the roof is there.
-                let at = [
-                    x + a,
-                    y + b,
-                    foot + up - if *rises { 2. * down } else { 0. },
-                ];
+                let mut at = [x + a, y + b, foot + up];
                 let near = near(at);
+                let size = (REACH / (LONG * near)).clamp(1., MOST);
+                if *rises {
+                    // From so deep that its top, too, comes out of the ground after the roof does.
+                    at[2] -= down * (2. + size * POLE / up.max(1.));
+                }
                 let shown = smooth(NEAR[0], NEAR[1], near);
                 if shown > 0.02 && sees(at, MOST * (POLE + LONG)) {
                     let [r, g, b] = city.color;
@@ -347,7 +445,8 @@ impl Flags {
                         at,
                         shown,
                         color: [r, g, b, if live { 255 } else { 0 }],
-                        size: (REACH / (LONG * near)).clamp(1., MOST),
+                        size,
+                        windows: windows.of(city.tile),
                     });
                 }
             }

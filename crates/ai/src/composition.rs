@@ -123,12 +123,16 @@ pub fn quality(unit: UnitKind) -> i32 {
 
 /// Whether a better unit of the same class replaces this one now: the unit's upgrade is unlocked
 /// (`known`). Melee units stay buildable after their upgrade because the better one needs Iron.
-pub fn obsolete(unit: UnitKind, known: impl Fn(legatum_core::TechId) -> bool) -> bool {
+pub fn obsolete(
+    rules: legatum_core::experiments::RuleExperiments,
+    unit: UnitKind,
+    known: impl Fn(legatum_core::TechId) -> bool,
+) -> bool {
     if is_melee_line(unit) {
         return false;
     }
     data::unit_stats(unit)
         .upgrades_to
-        .and_then(|to| data::unit_stats(to).requires)
+        .and_then(|to| data::unit_requires(rules, to))
         .is_some_and(known)
 }

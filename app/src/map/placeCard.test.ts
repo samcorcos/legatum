@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { placeCard } from './placeCard';
+import { closerForecast, placeCard } from './placeCard';
 
 const area = { left: 0, top: 56, right: 1280, bottom: 800 };
 const size = { width: 220, height: 160 };
@@ -200,7 +200,7 @@ it('with lit picker tiles all round the hex, covers a few beside it rather than 
   expect(q.left).toBeGreaterThan(hex.x);
 });
 
-it('without lit picker tiles, places the card as before: distance costs nothing', () => {
+it('an empty picker list is the same as no picker', () => {
   const hex = { x: 640, y: 420, r: 30 };
   const banners = [{ left: 680, top: 300, right: 1000, bottom: 560 }, { left: 300, top: 300, right: 600, bottom: 560 }];
   expect(placeCard(hex, size, area, [], { banners })).toEqual(placeCard(hex, size, area, [], { banners, picks: [] }));
@@ -220,4 +220,69 @@ it('counts a panel inside another panel once, so a narrow forecast stays beside 
     route: { from: { x: 612, y: 300 }, tiles: [] },
   });
   expect(p.left).toBe(unit.left - 10 - 300);
+});
+
+it('slides just clear of a panel instead of sending the forecast to the map edge (#2539)', () => {
+  const map = { left: 0, top: 56, right: 1440, bottom: 900 };
+  const panel = { left: 0, top: 400, right: 1440, bottom: 510 };
+  const hex = { x: 720, y: 450, r: 30 };
+  const p = placeCard(hex, { width: 368, height: 300 }, map, [panel]);
+  expect(p.top + 300).toBe(panel.top - 10);
+  expect(p.left).toBe(hex.x + hex.r + 10);
+});
+
+it('keeps the preferred side when equal gaps round differently on a fractional hex', () => {
+  const hex = { x: 470.91574478937116, y: 547.4785208224685, r: 34.29989264546889 };
+  const map = { left: 0, top: 56, right: 1440, bottom: 900 };
+  const card = { width: 368, height: 300 };
+  expect(placeCard(hex, card, map).left).toBeCloseTo(hex.x + hex.r + 10);
+  const route = { from: { x: 400, y: hex.y }, tiles: [] };
+  expect(placeCard(hex, card, map, [], { route }).left).toBeCloseTo(hex.x + hex.r + 10);
+});
+
+// The two-Spearman city assault in Chromium at 1440×900 (#3867). Panning moves the map boxes together.
+const rect = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom });
+it.each([
+  ['unwalled', 420, 814, 704],
+  ['unwalled', 600, 814, 814],
+  ['unwalled', 640, 814, 734],
+  ['Swiss', 420, 766, 766],
+  ['Swiss', 800, 1064, 1064],
+  ['Swiss', 900, 378, 442],
+] as const)('checks the %s forecast at x=%i against its original obstacles', (city, x, before, after) => {
+  const swiss = city === 'Swiss';
+  const hex = { x: x + (swiss ? 0.059223 : 0.118446), y: swiss ? 401.4 : 450, r: 32.4 };
+  const card = swiss ? { width: 368, height: 682 } : { width: 320, height: 771 };
+  const map = rect(0, 56, 1440, 900);
+  const bottom = swiss ? 623.828125 : 583.453125;
+  const panels = [rect(380, 728, 648, 884), rect(386, 733, 574, 759), rect(0, 0, 1440, 52),
+    rect(1177.46875, 72, 1424, 174), rect(1144, 721.3125, 1424, 884), rect(16, 72, 368, bottom)];
+  const from = x - (swiss ? 28 : 56);
+  const obstacles = {
+    unit: rect(from - 32.4, 417.6, from + 32.4, 482.4),
+    route: { from: { x: from, y: 450 }, tiles: [] },
+    controls: [rect(10, 68, 372, bottom + 4)],
+    soft: [rect(1171.46875, 68, 1428, 144), rect(1170, 783, 1428, 888)],
+    banners: swiss
+      ? [rect(x - 392, 380, x - 225, 432), rect(x - 80, 349, x + 81, 384), rect(x + 169, 494, x + 336, 525), rect(x + 372, 349, x + 526, 384)]
+      : [rect(x - 645, 283, x - 478, 335), rect(x - 333, 252, x - 172, 287), rect(x - 83, 396, x + 84, 427), rect(x + 120, 252, x + 274, 287)],
+  };
+  const original = placeCard(hex, card, map, panels, obstacles);
+  expect(original.left).toBe(before);
+  expect(closerForecast(original, hex, card, map, panels, obstacles).left).toBe(after);
+});
+
+it('does not swap one covered name for another or cover more of a control', () => {
+  const at = { left: 970, top: 320 }, hex = { x: 600, y: 400, r: 30 };
+  const target = rect(8, 56, 660, 800), old = rect(980, 56, 1280, 800), other = rect(750, 56, 950, 800);
+  expect(closerForecast(at, hex, size, area, [], { banners: [target, old, other] })).toEqual(at);
+  expect(closerForecast(at, hex, size, area, [], { banners: [target], controls: [rect(700, 56, 980, 800)] })).toEqual(at);
+});
+
+it('keeps the first banner lane within half a pixel and requires a full radius of improvement', () => {
+  const hex = { x: 600.2, y: 400, r: 30 };
+  const banners = [rect(500.3, 300, 700.3, 500)];
+  expect(closerForecast({ left: 970, top: 320 }, hex, size, area, [], { banners }).left).toBe(710.3);
+  const at = { left: 739.9, top: 320 };
+  expect(closerForecast(at, hex, size, area, [], { banners })).toEqual(at);
 });

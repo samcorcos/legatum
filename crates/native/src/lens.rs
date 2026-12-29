@@ -9,7 +9,7 @@ use legatum_client::lens::{
     Lens, LensChoice, SettleSites, reserved_settlements, selected_founder, settle_sites,
 };
 use legatum_core::view::PlayerView;
-use legatum_core::{Faction, Hex, Order, UnitId};
+use legatum_core::{Hex, Order, UnitId};
 use legatum_render::overlay::SettleMark;
 use serde::Serialize;
 
@@ -237,10 +237,7 @@ impl LensState {
 
 /// TS `COLONIA_RING_KEY`, saying "Gold" where the web says "Gilt": on the phone one mark has one colour word.
 fn colonia_ring_key() -> String {
-    format!(
-        "Gold ring: founds your Colonia Victrix (+{} VP)",
-        legatum_core::goals::spec(Faction::Rome).vp
-    )
+    "Gold ring: founds your Colonia Victrix".into()
 }
 
 /// TS `COLONIA_SITE_RULE`.

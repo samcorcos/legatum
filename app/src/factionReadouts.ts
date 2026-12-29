@@ -1,8 +1,7 @@
 // A faction's own number that stays in sight beside the treasury: Egypt's Royal Tomb count while the work is on, and
 // Switzerland's Reserve. The desktop readouts (ui/FactionGoalProgress.tsx) and the phone's supply-rail plaques
 // (mobile/shell/Readouts.tsx) both draw from here, so the two never say different things.
-import { factionGoalRule } from './data';
-import { goalVpIn } from './missions/model';
+import { GREAT_DEED } from './data';
 import { tombChip, tombShort, type TombStatus } from './goalCities';
 import type { PlayerView } from './types';
 
@@ -36,11 +35,10 @@ export interface HoardReadout {
   target: number;
   /** "Reserve 1,234 / 2,000". */
   label: string;
-  /** The Reserve is full: it scores now. */
+  /** The Reserve is full. */
   held: boolean;
   /** "Keep 2,000 Gold in your treasury", the slip's rule. */
   rule: string;
-  vp: number;
 }
 
 /** Switzerland's Reserve; null for every other people. `gold` overrides the core's count (the treasury left after this turn's purchases). */
@@ -49,5 +47,5 @@ export function hoardReadout(view: PlayerView, gold?: number): HoardReadout | nu
   const me = view.players.find((x) => x.id === view.me);
   if (!p || me?.faction !== 'Switzerland') return null;
   const value = gold ?? p.value;
-  return { value, target: p.target, label: `Reserve ${number(value)} / ${number(p.target)}`, held: value >= p.target, rule: factionGoalRule('Switzerland'), vp: goalVpIn(view, 'Switzerland') };
+  return { value, target: p.target, label: `Reserve ${number(value)} / ${number(p.target)}`, held: value >= p.target, rule: GREAT_DEED.Switzerland.rule() };
 }

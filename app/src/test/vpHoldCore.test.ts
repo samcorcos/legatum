@@ -16,7 +16,7 @@ const standing = (client: FixtureClient, team: number) => client.view(0).standin
 
 describe('client VP hold', () => {
   it('starts a hold at the first turn at the target and reports it publicly', () => {
-    const client = start({ teams: THREES, cities: { 0: 4 }, bonusEra: [0] });
+    const client = start({ teams: THREES, cities: { 0: 4 }, bonus: [0] });
     expect(standing(client, 0).victory_hold).toBeUndefined();
     const { events } = client.endTurn({});
     const a = standing(client, 0);
@@ -29,7 +29,7 @@ describe('client VP hold', () => {
 
   it('wins after holding the target for 10 turn ends', () => {
     const needed = 10;
-    const client = start({ teams: THREES, cities: { 0: 4 }, bonusEra: [0] });
+    const client = start({ teams: THREES, cities: { 0: 4 }, bonus: [0] });
     for (let turn = 1; turn < needed; turn++) {
       const { events, finished } = client.endTurn({});
       expect(finished).toBe(false);
@@ -76,14 +76,14 @@ describe('client VP hold', () => {
   });
 
   it('teams completing the same turn: the higher VP wins', () => {
-    const client = start({ teams: THREES, holds: { 0: 9, 1: 9 }, cities: { 0: 4 }, bonusEra: [0, 1, 3] });
+    const client = start({ teams: THREES, holds: { 0: 9, 1: 9 }, cities: { 0: 4 }, bonus: [0, 1, 3] });
     const { events, winner } = client.endTurn({});
     expect(winner).toBe(0);
     expect(holdEvents(events).filter((e) => e.type === 'GameWon')).toHaveLength(1);
   });
 
   it('completing the same turn on equal VP and population is a draw', () => {
-    const client = start({ teams: THREES, holds: { 0: 9, 1: 9 }, cities: { 0: 3, 3: 3 }, bonusEra: [0, 3] });
+    const client = start({ teams: THREES, holds: { 0: 9, 1: 9 }, cities: { 0: 3, 3: 3 }, bonus: [0, 3] });
     const { events, finished, winner } = client.endTurn({});
     expect(finished).toBe(true);
     expect(winner).toBeNull();
@@ -91,7 +91,7 @@ describe('client VP hold', () => {
   });
 
   it('survives a save and load mid-hold', () => {
-    const client = start({ teams: THREES, cities: { 0: 4 }, bonusEra: [0] });
+    const client = start({ teams: THREES, cities: { 0: 4 }, bonus: [0] });
     for (let i = 0; i < 3; i++) client.endTurn({});
     client.load(client.save());
     expect(standing(client, 0).victory_hold).toEqual({ turns_held: 3, turns_needed: 10 });

@@ -80,7 +80,7 @@ impl Planner<'_> {
                 .filter_map(|item| data::item_requires_for_rules(rules, item))
                 .chain(named)
             {
-                crate::investment::prerequisites(tech, known, &mut techs);
+                crate::investment::prerequisites(rules, tech, known, &mut techs);
             }
             techs
         })
@@ -89,7 +89,7 @@ impl Planner<'_> {
     /// Research value of a technology the pending faction goal needs; 0 for any other.
     pub(crate) fn goal_tech_priority(&self, tech: legatum_core::TechId) -> i32 {
         if self.goal_techs().contains(&tech) {
-            legatum_core::goals::spec(self.faction).vp as i32 * GOAL_TECH_VALUE_PER_VP
+            crate::goal_actions::GREAT_DEED_WEIGHT as i32 * GOAL_TECH_VALUE_PER_VP
         } else {
             0
         }

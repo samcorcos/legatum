@@ -6,13 +6,13 @@ use legatum_core::{Hex, Order, PlayerView, TeamId, UnitKind};
 use std::collections::BTreeSet;
 
 #[derive(Default)]
-struct AllianceExplanation {
+pub(crate) struct AllianceExplanation {
     notes: Vec<String>,
-    terms: Vec<(&'static str, i32)>,
+    pub(crate) terms: Vec<(&'static str, i32)>,
 }
 
 impl AllianceExplanation {
-    fn finish(self, score: Option<i32>) -> legatum_core::diplomacy::DecisionExplanation {
+    pub(crate) fn finish(self, score: Option<i32>) -> legatum_core::diplomacy::DecisionExplanation {
         // Core accepts at most twelve reasons. Reserve the last for the decision.
         let mut reasons = self.notes;
         reasons.truncate(10);
@@ -820,12 +820,12 @@ impl Planner<'_> {
                 oath_target,
                 explanation.as_mut(),
             );
-            let score = base.ok();
-            // Deals (rules 61): count the offer's Gold (`deals.rs`).
+            // Deals (rules 61): count the offer's Gold (`deals.rs`), preserving `TreatyVeto`
+            // so upfront lump-sum Gold can rescue `NeedsUpkeepFunding` on the shared path.
             let score = if deals {
-                self.deal_response_score(p, other, score)
+                self.deal_response_score_with_veto(p, other, base)
             } else {
-                score
+                base.ok()
             };
             let order = Order::RespondToProposal {
                 proposal: p.id,
@@ -1160,13 +1160,12 @@ impl Planner<'_> {
                         .iter()
                         .filter(|city| v.team_of(city.owner) == against)
                         .map(|city| {
-                            self.hoard_denial_value(city)
+                            self.mission_denial_value(city)
                                 + self.greece_captive_tech_value(city)
-                                + self.swarm_weakness_value(city)
+                                + self.weakness_value(city)
                         })
                         .max()
-                        .unwrap_or(0)
-                        .max(self.held_goal_denial(against));
+                        .unwrap_or(0);
                     let hubs = self.opponents.map_or(0, |model| {
                         model
                             .rivals
@@ -1377,7 +1376,7 @@ impl Planner<'_> {
             && self.diplomatic_campaign(other).is_some()
     }
 
-    fn explain_response(
+    pub(crate) fn explain_response(
         &self,
         proposal: &legatum_core::diplomacy::PeaceProposal,
         other: TeamId,
@@ -1388,16 +1387,37 @@ impl Planner<'_> {
     ) -> legatum_core::diplomacy::DecisionExplanation {
         use crate::deals::{DealRefusalReason, TreatyVeto};
         let v = self.view();
+        // A forced refusal replaces the entire treaty score. An ordinary offer can
+        // also total -100, so check whether the deal would refuse a neutral treaty.
+        let forced_refusal = score == Some(-100)
+            && v.diplomacy.deals
+            && self.deal_response_score(proposal, other, Some(0)) == Some(-100);
+        let rescued = matches!(base, Err(TreatyVeto::NeedsUpkeepFunding { .. }))
+            && score.is_some()
+            && !forced_refusal;
+        if matches!(base, Err(TreatyVeto::NeedsUpkeepFunding { .. })) && !rescued {
+            details.notes.clear();
+            details.terms.clear();
+        }
         details.notes.push(format!(
             "Proposer victory progress: {}%",
             progress(v, other)
         ));
-        if let Some(reason) = v
-            .diplomacy
-            .actions
-            .iter()
-            .find(|a| legatum_core::diplomacy::same_action(&a.order, order))
-            .and_then(|a| a.blocked_reason.clone())
+        // Only forward structural alliance blocks (war conflict or truce) when
+        // the offer has no economic deal terms; economic acceptance errors can reveal private
+        // spare GPT, Food surplus, unrevealed resources, or fogged route visibility.
+        let public_blocked = !forced_refusal
+            && proposal.gold == 0
+            && proposal.gold_per_turn == 0
+            && proposal.food_per_turn == 0
+            && proposal.resources.is_empty();
+        if public_blocked
+            && let Some(reason) = v
+                .diplomacy
+                .actions
+                .iter()
+                .find(|a| legatum_core::diplomacy::same_action(&a.order, order))
+                .and_then(|a| a.blocked_reason.clone())
         {
             details.notes.push(reason);
         }
@@ -1408,25 +1428,26 @@ impl Planner<'_> {
             Err(TreatyVeto::Public(DealRefusalReason::BrokenPact)) => {
                 details.notes.push("They broke an alliance with us".into())
             }
+            Err(TreatyVeto::NeedsUpkeepFunding { .. }) if rescued => {}
             Err(_) => details
                 .notes
                 .push("Our plans or treasury prevent this agreement".into()),
             Ok(_) => {}
         }
-        // A forced refusal replaces the entire treaty score. An ordinary offer can
-        // also total -100, so check whether the deal would refuse a neutral treaty.
-        if score == Some(-100)
-            && v.diplomacy.deals
-            && self.deal_response_score(proposal, other, Some(0)) == Some(-100)
-        {
+        let effective_base = match base {
+            Ok(b) => Some(b),
+            Err(TreatyVeto::NeedsUpkeepFunding { base_score, .. }) if rescued => Some(base_score),
+            Err(_) => None,
+        };
+        if forced_refusal {
             details.terms.clear();
             details.terms.push(("Deal terms force refusal", -100));
-        } else if let (Ok(base), Some(score)) = (base, score) {
+        } else if let (Some(base), Some(score)) = (effective_base, score) {
             let adjustment = score - base;
             if adjustment != 0 {
                 details.terms.push(("Deal terms", adjustment));
             }
-        } else if base.is_ok() {
+        } else if effective_base.is_some() {
             details
                 .notes
                 .push("The deal terms prevent this agreement".into());
@@ -1651,7 +1672,7 @@ impl Planner<'_> {
             .ok()
     }
 
-    fn treaty_score_with_veto(
+    pub(crate) fn treaty_score_with_veto(
         &self,
         other: TeamId,
         kind: TreatyKind,
@@ -1775,6 +1796,16 @@ impl Planner<'_> {
                     || (shared_leader.is_some()
                         && cost.treasury >= 0
                         && v.economy.bankruptcy.is_none());
+                // If the new Alliance's upkeep alone breaks our 20-turn runway while we are
+                // otherwise solvent and not bankrupt, an incoming deal with at least
+                // `TREATY_RUNWAY_TURNS * upkeep` upfront lump-sum Gold (a purely public floor,
+                // leaking no private income) can fund it in `deal_response_with_veto`.
+                let upkeep = treaty_upkeep(v, kind, other);
+                let fundable = !affordable
+                    && upkeep > 0
+                    && v.economy.bankruptcy.is_none()
+                    && v.economy.gold + TREATY_RUNWAY_TURNS * v.economy.gold_per_turn.total.min(0)
+                        >= 0;
                 // A partner past 60% is still a fair ally against a leader ten points further
                 // ahead, until the partner itself is near winning (the leave threshold).
                 let near_winner = progress(v, other) >= (self.decisions.ally_offer_progress as u32)
@@ -1788,7 +1819,7 @@ impl Planner<'_> {
                 if near_winner {
                     return Err(TreatyVeto::Public(DealRefusalReason::NearVictory));
                 }
-                if !affordable {
+                if !affordable && !fundable {
                     return Err(TreatyVeto::Private);
                 }
                 let penalty = if cost.affordable {
@@ -1844,6 +1875,10 @@ impl Planner<'_> {
                     ),
                     ("Wars we give up", -opportunity),
                     (
+                        "Coalition against a runaway leader",
+                        self.runaway_bloc_value(other),
+                    ),
+                    (
                         "Shared vision",
                         -self.decisions.ally_vision_cost * self.ctx.own_cities.len() as i32 / 2,
                     ),
@@ -1865,10 +1900,6 @@ impl Planner<'_> {
                         "Ally against a runaway leader",
                         self.runaway_alliance_value(other),
                     ),
-                    (
-                        "Coalition against a runaway leader",
-                        self.runaway_bloc_value(other),
-                    ),
                     ("Unprepared for war", -warning.min(100) * unready),
                 ];
                 if let Some(details) = explanation {
@@ -1887,7 +1918,14 @@ impl Planner<'_> {
                         .terms
                         .extend(terms.into_iter().filter(|&(_, value)| value != 0));
                 }
-                terms.iter().map(|(_, value)| value).sum()
+                let total: i32 = terms.iter().map(|(_, value)| value).sum();
+                if fundable {
+                    return Err(TreatyVeto::NeedsUpkeepFunding {
+                        floor_gold: TREATY_RUNWAY_TURNS * upkeep,
+                        base_score: total,
+                    });
+                }
+                total
             }
             TreatyKind::Peace => {
                 // A plan that chose Peace with this team accepts it whatever the score says.
@@ -4512,6 +4550,7 @@ mod multifront_tests {
         let hoard = legatum_core::goals::SWISS_HOARD_GOLD;
         let mut v = multi_war_view(&[1, 2], &[(0, 100), (1, 100), (2, 100), (3, 100)]);
         v.players[0].faction = Faction::Switzerland;
+        crate::fixture::begin_great_deed(&mut v);
         v.economy.gold = hoard + 60;
         v.players[0].gold = hoard + 60;
         v.economy.gold_per_turn.total = 10;

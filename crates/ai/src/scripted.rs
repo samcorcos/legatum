@@ -528,8 +528,7 @@ impl ScriptedBrain {
     /// production cities, and research priority) honored end-to-end across all passes.
     ///
     /// Live play derives the turn's merged `gold_floor` automatically from `city_buy_savings`,
-    /// `closing_tribute_reserve_for(&orders)`, and `operation_reserve_for(&orders)` (including an
-    /// active `Defend` operation's outstanding
+    /// and `operation_reserve_for(&orders)` (including an active `Defend` operation's outstanding
     /// emergency defender reserve, net of surviving emergency defense buys and frontline upgrades),
     /// protects active `Operation` roster units in `protected_units` (keeping live `Defend`
     /// roster units editable in `joint_tactics` defensive/field theaters while fixed against
@@ -687,11 +686,9 @@ impl ScriptedBrain {
         p.plan_egress();
         p.plan_research();
         p.plan_yields();
-        p.pass("age_cards");
+        p.pass("missions");
         if p.plays_missions() {
             p.choose_missions();
-        } else {
-            p.plan_age_cards();
         }
         p.pass("execute_hold");
         if p.active_defend_operation().is_none() {
@@ -726,7 +723,6 @@ impl ScriptedBrain {
         p.enforce_purchase_generation();
         p.pass("finish_for_score");
         p.finish_for_score();
-        p.release_retiring_units();
         let dropped_for_floor = p.allocation.enforce_gold_floor(view, &mut p.orders);
         if !dropped_for_floor.is_empty()
             && let Some(trace) = &p.decision_trace
@@ -1449,6 +1445,22 @@ impl ScriptedBrain {
         );
         let before = trace.before(&orders);
         crate::drop_purchases_in_frozen_cities(view, &mut orders);
+        if view.rule_experiments.colonies {
+            orders.retain(|order| match order {
+                Order::SetProduction { city, .. }
+                | Order::SetProductionQueue { city, .. }
+                | Order::SetCityAutomation { city, .. }
+                | Order::BuyItem { city, .. }
+                | Order::BuyTile { city, .. }
+                | Order::Raze { city, .. }
+                | Order::SetProvinceSeat { city, .. }
+                | Order::SetCityProvinceOverride { city, .. } => !view
+                    .cities
+                    .iter()
+                    .any(|c| c.id == *city && c.detail.as_ref().is_some_and(|d| d.colony)),
+                _ => true,
+            });
+        }
         trace.stage(
             "occupation-freeze",
             "purchase or hire in a city frozen by the occupation lock",
@@ -1512,10 +1524,7 @@ impl ScriptedBrain {
             .into_iter()
             .chain(p.posture_event.take())
             .chain(p.stance_event.take());
-        let mut turn_gold_floor = p
-            .city_buy_savings
-            .max(p.closing_tribute_reserve_for(&orders))
-            .max(p.operation_reserve_for(&orders));
+        let mut turn_gold_floor = p.city_buy_savings.max(p.operation_reserve_for(&orders));
         if p.plays_missions() {
             turn_gold_floor = turn_gold_floor.max(p.allocation.gold_floor);
         }
@@ -1986,8 +1995,6 @@ pub(crate) struct Planner<'a> {
     pub assault_attacks: BTreeSet<UnitId>,
     /// Tactical escapes keep their priority through the final movement reservations.
     pub retreats: BTreeSet<UnitId>,
-    /// Units sent to remove a rival's VP source this turn (gene `contest_hold`).
-    pub contest_units: BTreeSet<UnitId>,
     /// Sites settlers are headed for this turn (found orders within 3 of each other all fail).
     pub settle_targets: Vec<Hex>,
     /// Sites settlers are walking to (not founding at this turn): candidates for an escort.
@@ -2017,13 +2024,8 @@ pub(crate) struct Planner<'a> {
     pub(crate) air_front_known: std::cell::OnceCell<Option<Vec<legatum_core::CityId>>>,
     /// Byzantium: Gold banked toward its best city offer (`byzantium.rs`).
     pub city_buy_savings: i32,
-    /// Gold kept toward an open Tribute card (`age_cards.rs`).
-    pub age_card_savings: i32,
-    /// Hard-only: narrow closing-only Gold floor for an unpaid winning Tribute or downstream
-    /// multi-card closing Tribute when no own city is threatened or endangered (`age_cards.rs`).
-    pub closing_tribute_reserve: i32,
-    /// Era of the single unpaid winning Tribute reserved by `closing_tribute_reserve`, if any.
-    pub(crate) closing_tribute_era: Option<u8>,
+    /// Gold kept toward a treasury mission (`missions.rs`).
+    pub mission_savings: i32,
     /// Cities where an emergency defense purchase was issued for the active `Defend` operation
     /// this turn. `defend_city_reserve_for` sums the surviving `BuyItem` costs at these cities so
     /// post-buy mutations (`enforce_purchase_generation`, `enforce_gold_floor`) can never leave
@@ -2106,6 +2108,8 @@ pub(crate) struct Planner<'a> {
     pub(crate) defend_upgrade_units: BTreeSet<UnitId>,
     pub(crate) plan_refusal: Option<crate::campaign::CampaignRefusal>,
     pub campaign_withdraw: Vec<UnitId>,
+    /// This turn's campaign muster includes troops already holding at their post.
+    pub(crate) mustering: BTreeSet<UnitId>,
     /// Hard's goal-driven plan routes war, peace and purchases (`plan.rs`).
     pub plan_routing: bool,
     /// Rollout-only policy level (`ScriptedBrain::fast`).
@@ -2314,6 +2318,7 @@ impl<'a> Planner<'a> {
             defend_upgrade_units: BTreeSet::new(),
             plan_refusal: None,
             campaign_withdraw: Vec::new(),
+            mustering: BTreeSet::new(),
             plan_routing: false,
             search: None,
             op_ranker: None,
@@ -2336,7 +2341,6 @@ impl<'a> Planner<'a> {
             assault_groups: Vec::new(),
             assault_attacks: BTreeSet::new(),
             retreats: BTreeSet::new(),
-            contest_units: BTreeSet::new(),
             settle_targets: Vec::new(),
             escort_sites: Vec::new(),
             roman_founder: None,
@@ -2351,9 +2355,7 @@ impl<'a> Planner<'a> {
             air_guard_savings: Default::default(),
             air_front_known: Default::default(),
             city_buy_savings: 0,
-            age_card_savings: 0,
-            closing_tribute_reserve: 0,
-            closing_tribute_era: None,
+            mission_savings: 0,
             defend_buy_cities: BTreeSet::new(),
             city_exposure_grid: Default::default(),
             enemy_exposure_grid: Default::default(),
@@ -2623,7 +2625,7 @@ impl<'a> Planner<'a> {
         self.ordinary_gold_reserve()
             .max(self.siege_savings)
             .max(self.city_buy_savings)
-            .max(self.age_card_savings)
+            .max(self.mission_savings)
             .max(self.allocation.gold_floor)
             + self.modernization_savings
             + self.air_guard_upgrade_gold()

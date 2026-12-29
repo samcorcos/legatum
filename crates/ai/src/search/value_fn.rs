@@ -184,7 +184,7 @@ impl PositionFeatures {
 
         for c in view.cities.iter().filter(|c| c.owner == me) {
             own_pop += c.population;
-            own_wonders += crate::missions::prized(view, c);
+            own_wonders += crate::missions::held_points(view, c);
             if let Some(detail) = c.detail.as_ref() {
                 own_prod += detail.yields.total.production.max(0);
             }

@@ -1,5 +1,5 @@
 //! Faction contracts tested through the same public economy, resolution and view paths as play.
-use legatum_core::{combat, data, economy, game, goals, rules, scoring, state::Map, visibility, *};
+use legatum_core::{combat, data, economy, game, goals, rules, state::Map, visibility, *};
 
 const P: PlayerId = PlayerId(0);
 fn at(x: i32, y: i32) -> Hex {
@@ -840,6 +840,7 @@ fn india_provinces_send_gold_before_an_office_and_offices_unlock_a_transferable_
     let capital = city(&mut s, at(4, 4));
     let province = city(&mut s, at(7, 4));
     s.player_mut(P).techs.insert(TechId::Currency);
+    missions::fixture::begin_great_deed(&mut s, P);
     let before = economy::player_income(&s, P).gold.total;
     let gross = economy::city_yields(&s, &s.cities[&province]).total.gold;
     assert!(gross > 0);
@@ -888,9 +889,6 @@ fn india_provinces_send_gold_before_an_office_and_offices_unlock_a_transferable_
             .buildings
             .contains(&BuildingKind::ImperialDiwan)
     );
-    assert!(scoring::vp(&s, PlayerId(1)).iter().any(
-        |(source, vp)| matches!(source, VpSource::FactionGoal { of } if *of == P) && *vp == 2
-    ));
 }
 
 #[test]
@@ -1214,6 +1212,13 @@ fn athenian_ruins_keep_the_normal_reward_and_add_science() {
     }
 }
 
+/// The factions whose missions ask for a great deed.
+fn great_deed_factions() -> impl Iterator<Item = Faction> {
+    Faction::ALL
+        .into_iter()
+        .filter(|f| goals::default_rule(*f) != goals::GoalRule::None)
+}
+
 fn fulfill_goal(s: &mut GameState) {
     match s.player(P).faction {
         // The Royal Tomb and the Colonia Victrix are held by the owner of their city.
@@ -1257,11 +1262,10 @@ fn fulfill_goal(s: &mut GameState) {
                 .insert(BuildingKind::ImperialDiwan);
             s.player_mut(P).diwan_city = Some(c);
         }
-        // The broadcast, retirement of veterans, New Fire and Scorched Earth are actions: the
-        // action marks the goal done (see `rules::actions` and `russia` tests for what they require).
-        Faction::Athens | Faction::Sparta | Faction::Aztecs | Faction::Russia => {
-            s.player_mut(P).faction_goal_done = true
-        }
+        // The broadcast and the retirement of veterans are actions: the action marks the goal done
+        // (see `rules::actions` for what they require).
+        Faction::Athens | Faction::Sparta => s.player_mut(P).faction_goal_done = true,
+        Faction::Aztecs | Faction::Russia => unreachable!("no great deed"),
         Faction::Inca => {
             for i in 0..5 {
                 let c = city(s, at(4 + (i % 3) * 10, 4 + (i / 3) * 10));
@@ -1313,16 +1317,13 @@ fn fulfill_goal(s: &mut GameState) {
 }
 
 #[test]
-fn every_goal_requires_own_state_out_of_resistance_and_awards_its_vp_once() {
-    for f in Faction::ALL {
+fn every_goal_requires_own_state_out_of_resistance() {
+    for f in great_deed_factions() {
         let mut s = state(f);
-        assert!(!goals::reached(&s, P));
+        assert!(!goals::met(&s, P));
         fulfill_goal(&mut s);
-        assert!(goals::reached(&s, P), "{f:?}");
-        let action_goal = matches!(
-            f,
-            Faction::Athens | Faction::Sparta | Faction::Aztecs | Faction::Russia
-        );
+        assert!(goals::met(&s, P), "{f:?}");
+        let action_goal = matches!(f, Faction::Athens | Faction::Sparta);
         if !matches!(
             f,
             Faction::Switzerland
@@ -1339,74 +1340,20 @@ fn every_goal_requires_own_state_out_of_resistance_and_awards_its_vp_once() {
                 for c in s.cities.values_mut() {
                     c.resistance = 1;
                 }
-                assert!(!goals::reached(&s, P), "{f:?}: resistance");
+                assert!(!goals::met(&s, P), "{f:?}: resistance");
             }
             for c in s.cities.values_mut() {
                 c.resistance = 0;
                 c.owner = PlayerId(1);
             }
-            assert!(!goals::reached(&s, P), "{f:?}: ownership");
-            for c in s.cities.values_mut() {
-                c.owner = P;
-            }
+            assert!(!goals::met(&s, P), "{f:?}: ownership");
         }
-        let mut events = vec![];
-        scoring::update(&mut s, &mut events);
-        scoring::update(&mut s, &mut events);
-        // An action goal's completion event comes from the action, not from scoring.
-        assert_eq!(
-            events
-                .iter()
-                .filter(|e| matches!(e,Event::FactionGoalCompleted{player,vp,..} if *player==P && *vp == goals::spec(f).vp))
-                .count(),
-            usize::from(!action_goal),
-            "{f:?}"
-        );
-        s.player_mut(P).gold = 0;
-        s.player_mut(P).techs.clear();
-        s.cities.clear();
-        // The Station's VP are held, not kept: they follow the city.
-        s.units.clear();
-        if f == Faction::Mongols {
-            let c = city(&mut s, at(4, 4));
-            s.cities
-                .get_mut(&c)
-                .unwrap()
-                .buildings
-                .insert(BuildingKind::YamRelayStation);
-            s.player_mut(P).hall_city = Some(c);
-        }
-        if f == Faction::India {
-            let c = city(&mut s, at(4, 4));
-            s.cities
-                .get_mut(&c)
-                .unwrap()
-                .buildings
-                .insert(BuildingKind::ImperialDiwan);
-            s.player_mut(P).diwan_city = Some(c);
-        }
-        if f == Faction::Egypt {
-            let c = city(&mut s, at(4, 4));
-            s.player_mut(P).tomb_city = Some(c);
-        }
-        if f == Faction::Rome {
-            let c = city(&mut s, at(4, 4));
-            s.player_mut(P).colonia_city = Some(c);
-        }
-        assert_eq!(
-            scoring::vp(&s, P)
-                .iter()
-                .filter(|(src, _)| matches!(src, VpSource::FactionGoal { .. }))
-                .map(|(_, n)| *n)
-                .sum::<u32>(),
-            goals::spec(f).vp
-        );
     }
 }
 
 #[test]
 fn goal_thresholds_do_not_accept_nearly_complete_empires_or_allied_territory() {
-    for f in Faction::ALL {
+    for f in great_deed_factions() {
         let mut s = state(f);
         fulfill_goal(&mut s);
         match f {
@@ -1415,8 +1362,9 @@ fn goal_thresholds_do_not_accept_nearly_complete_empires_or_allied_territory() {
                 s.player_mut(P).gold = goal - 1;
             }
             // Action goals have no threshold: their requirements are validated in `rules::actions`.
-            Faction::Athens | Faction::Sparta | Faction::Aztecs | Faction::Russia => continue,
-            // A rival holds the goal's city: its founder no longer scores.
+            Faction::Athens | Faction::Sparta => continue,
+            Faction::Aztecs | Faction::Russia => unreachable!("no great deed"),
+            // A rival holds the goal's city: it no longer counts for its founder.
             Faction::India | Faction::Egypt | Faction::Rome => {
                 s.cities.values_mut().next().unwrap().owner = PlayerId(1);
             }
@@ -1439,7 +1387,7 @@ fn goal_thresholds_do_not_accept_nearly_complete_empires_or_allied_territory() {
                 s.barbarians.as_mut().unwrap().camps.remove(0);
             }
             Faction::Mongols => {
-                // A rival holds the Station's city: Mongols itself no longer scores.
+                // A rival holds the Station's city: it no longer counts for the Mongols.
                 s.cities.values_mut().next().unwrap().owner = PlayerId(1);
             }
             Faction::Inca => {
@@ -1449,7 +1397,7 @@ fn goal_thresholds_do_not_accept_nearly_complete_empires_or_allied_territory() {
                 }
             }
         }
-        assert!(!goals::reached(&s, P), "{f:?}");
+        assert!(!goals::met(&s, P), "{f:?}");
     }
 }
 
@@ -1559,34 +1507,54 @@ fn germany_industry_runs_each_turn_without_completion_or_purchase() {
 /// least something". A faction researches only technologies that give it something in the era it
 /// researches them; any other technology is skipped (known from the start). A new skip must be a
 /// reviewed design choice, so the list of skips is pinned here.
+/// The technologies of Industry's own tree that a people skips there.
+const INDUSTRY_SKIPS: [(Faction, TechId); 4] = [
+    (Faction::Aztecs, TechId::Chivalry),
+    (Faction::Egypt, TechId::FusionPower),
+    (Faction::Inca, TechId::Currency),
+    (Faction::Inca, TechId::Banking),
+];
+
 #[test]
 fn no_faction_ever_researches_a_tech_that_gives_it_nothing() {
-    let rules = Default::default();
-    let mut skips = Vec::new();
-    for f in Faction::ALL {
-        for tech in TechId::ALL {
-            if data::tech_skipped(rules, f, tech) {
-                skips.push((f, tech));
-                continue;
+    let standard = legatum_core::experiments::RuleExperiments::default();
+    let industry = legatum_core::experiments::RuleExperiments {
+        industry: true,
+        ..standard
+    };
+    for (rules, expected) in [
+        (
+            standard,
+            vec![
+                (Faction::Aztecs, TechId::Chivalry),
+                (Faction::Egypt, TechId::BronzeWorking),
+                (Faction::Egypt, TechId::AssemblyLine),
+                (Faction::Inca, TechId::Currency),
+                (Faction::Inca, TechId::Banking),
+            ],
+        ),
+        (industry, INDUSTRY_SKIPS.to_vec()),
+    ] {
+        let mut skips = Vec::new();
+        for f in Faction::ALL {
+            for tech in TechId::ALL
+                .into_iter()
+                .filter(|t| legatum_core::eras::in_tree(rules, *t))
+            {
+                if data::tech_skipped(rules, f, tech) {
+                    skips.push((f, tech));
+                    continue;
+                }
+                // Researched in its own era: every unskipped technology must still help.
+                let era = legatum_core::eras::era_of_tech(tech);
+                assert!(
+                    data::tech_has_player_benefit(rules, f, era, tech),
+                    "{f:?} would research {tech:?} for nothing in era {era}: give it a benefit or skip it"
+                );
             }
-            // Researched in its own era: every unskipped technology must still help.
-            let era = legatum_core::eras::era_of_tech(tech);
-            assert!(
-                data::tech_has_player_benefit(rules, f, era, tech),
-                "{f:?} would research {tech:?} for nothing in era {era}: give it a benefit or skip it"
-            );
         }
+        assert_eq!(skips, expected, "industry {}", rules.industry);
     }
-    assert_eq!(
-        skips,
-        vec![
-            (Faction::Aztecs, TechId::Chivalry),
-            (Faction::Egypt, TechId::BronzeWorking),
-            (Faction::Egypt, TechId::AssemblyLine),
-            (Faction::Inca, TechId::Currency),
-            (Faction::Inca, TechId::Banking),
-        ]
-    );
     // The Nile takes all Production, so Egypt's cards drop the lines that only add Production
     // (a Deep Mine's Gold and cheaper land units still help it).
     for tech in TechId::ALL {
@@ -1615,17 +1583,20 @@ fn a_new_game_gives_each_faction_its_skipped_techs() {
     setup.players[1].faction = Faction::India;
     setup.players[2].faction = Faction::Mongols;
     let s = game::try_new_game(&setup).unwrap();
-    assert_eq!(
-        s.player(P).techs.iter().copied().collect::<Vec<_>>(),
-        vec![TechId::BronzeWorking, TechId::AssemblyLine]
-    );
-    assert!(s.player(PlayerId(1)).techs.is_empty());
-    assert!(s.player(PlayerId(2)).techs.is_empty());
+    // Beside the technologies that only Industry (Beta) plays, known to everyone.
+    let own = |techs: Vec<TechId>| -> Vec<TechId> {
+        let in_tree = |t: &TechId| legatum_core::eras::in_tree(Default::default(), *t);
+        techs.into_iter().filter(in_tree).collect()
+    };
+    let known = |s: &GameState, p| own(s.player(p).techs.iter().copied().collect());
+    assert_eq!(known(&s, P), [TechId::BronzeWorking, TechId::AssemblyLine]);
+    assert!(known(&s, PlayerId(1)).is_empty());
+    assert!(known(&s, PlayerId(2)).is_empty());
     // Egypt's research screen counts five Ancient technologies, without Bronze Working.
     let v = legatum_core::view::player_view(&s, P);
     assert_eq!(
-        v.research.skipped,
-        vec![TechId::BronzeWorking, TechId::AssemblyLine]
+        own(v.research.skipped.clone()),
+        [TechId::BronzeWorking, TechId::AssemblyLine]
     );
     assert_eq!(
         (v.research.era, v.research.era_total, v.research.era_known),
@@ -1642,7 +1613,7 @@ fn a_new_game_gives_each_faction_its_skipped_techs() {
     // Egypt never researched it, so it gives no one a diffusion discount.
     assert_eq!(
         economy::tech_cost(&s, PlayerId(1), TechId::BronzeWorking).total,
-        data::tech_stats(TechId::BronzeWorking).cost
+        data::tech_stats(Default::default(), TechId::BronzeWorking).cost
     );
     // Off the Nile, Egypt builds Workshops and researches Bronze Working like everyone else.
     let mut classic = setup.clone();
@@ -1650,20 +1621,17 @@ fn a_new_game_gives_each_faction_its_skipped_techs() {
         .rule_experiments
         .faction_rules_off
         .insert(legatum_core::experiments::FactionRule::EgyptNile);
-    assert!(
-        game::try_new_game(&classic)
-            .unwrap()
-            .player(P)
-            .techs
-            .is_empty()
-    );
+    assert!(known(&game::try_new_game(&classic).unwrap(), P).is_empty());
 }
 
 #[test]
 fn research_cards_show_only_what_helps_the_faction() {
     let rules = Default::default();
     for f in Faction::ALL {
-        for tech in TechId::ALL {
+        for tech in TechId::ALL
+            .into_iter()
+            .filter(|t| legatum_core::eras::in_tree(rules, *t))
+        {
             // Chivalry lost Castle; without the proposed Gold bonus, Aztecs skip it. Horsemanship
             // also adds Production to Pastures, so the Aztecs research it.
             let has = data::tech_has_benefit(rules, f, tech);
@@ -1734,6 +1702,11 @@ fn the_byzantium_builds_a_library_and_its_great_library_needs_one_like_everyone(
         let mut s = state(faction);
         let c = city(&mut s, at(4, 4));
         s.player_mut(P).techs.extend(TechId::ALL);
+        assert!(missions::fixture::begin_wonder(
+            &mut s,
+            c,
+            BuildingKind::GreatLibrary
+        ));
         let blocker = economy::production_blocker(&s, &s.cities[&c], relay(at(5, 4)), true);
         assert_eq!(
             blocker.as_deref(),
@@ -1746,6 +1719,11 @@ fn the_byzantium_builds_a_library_and_its_great_library_needs_one_like_everyone(
     let first = city(&mut s, at(4, 4));
     let second = city(&mut s, at(12, 4));
     s.player_mut(P).techs.extend(TechId::ALL);
+    assert!(missions::fixture::begin_wonder(
+        &mut s,
+        second,
+        BuildingKind::GreatLibrary
+    ));
     s.cities.get_mut(&first).unwrap().producing = Some(relay(at(5, 4)));
     let blocker =
         economy::production_blocker(&s, &s.cities[&second], relay(at(13, 4)), true).unwrap();

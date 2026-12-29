@@ -93,16 +93,11 @@ pub struct StagingConfig {
     /// Off unless the host's client turns it on; omitted when off, so older rooms are unchanged.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub deals: bool,
-    /// Industry (Beta) (`GameSetup::industry`, #3333): contested Coal/Oil fields, Steel & Machines,
-    /// and road corridors. Off unless the host turns it on; omitted when off.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub industry: bool,
     /// Provinces & Outposts (Beta) (`RuleExperiments::provinces`, #3333). Off unless the host turns it on; omitted when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub provinces: bool,
-    /// Mission trees (Beta) (`RuleExperiments::missions`, #3430). Off unless the host turns it on; omitted when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub missions: bool,
+    pub colonies: bool,
     pub seats: Vec<StagingSeat>,
 }
 
@@ -153,11 +148,9 @@ pub struct StagingSettings {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub deals: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub industry: bool,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub provinces: bool,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub missions: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub colonies: bool,
     pub seats: Vec<StagingSeat>,
 }
 
@@ -326,9 +319,8 @@ impl Room {
                 barbarians: self.config.barbarians,
                 ai_alliances: self.config.ai_alliances,
                 deals: self.config.deals,
-                industry: self.config.industry,
                 provinces: self.config.provinces,
-                missions: self.config.missions,
+                colonies: self.config.colonies,
                 seats: self.config.seats.clone(),
             },
             seed: host.then(|| self.config.seed.clone()),
@@ -628,7 +620,7 @@ impl Room {
             .collect();
         GameSetup {
             seed,
-            width: self.config.width,
+            width: legatum_core::colonies::map_width(self.config.width, self.config.colonies),
             height: self.config.height,
             turn_limit: self.config.turn_limit,
             players,
@@ -637,12 +629,12 @@ impl Room {
             ai_alliances: self.config.ai_alliances,
             rule_experiments: legatum_core::experiments::RuleExperiments {
                 provinces: self.config.provinces,
-                missions: self.config.missions,
+                colonies: self.config.colonies,
                 ..legatum_core::experiments::RuleExperiments::default()
             },
             deals: self.config.deals,
             blitz: false,
-            industry: self.config.industry,
+            industry: true,
         }
     }
 }
@@ -689,9 +681,8 @@ mod faction_tests {
                 barbarians: true,
                 ai_alliances: false,
                 deals: false,
-                industry: false,
                 provinces: false,
-                missions: false,
+                colonies: false,
                 seats,
             },
         );
@@ -750,7 +741,7 @@ mod faction_tests {
     }
 
     #[test]
-    fn an_older_rooms_world_ages_switch_is_ignored_and_rules_stay_default() {
+    fn an_older_rooms_rule_switches_are_ignored() {
         let room = |extra: Option<serde_json::Value>| {
             let mut payload = serde_json::json!({
                 "seed": "5", "width": 24, "height": 20,
@@ -765,17 +756,13 @@ mod faction_tests {
             let config: StagingConfig = serde_json::from_value(payload).unwrap();
             Room::new("t".into(), config)
         };
-        let off = room(None);
-        assert_eq!(
-            off.setup().rule_experiments,
-            legatum_core::experiments::RuleExperiments::default()
-        );
-        // World Ages is the only Age system: an older client's switch parses and changes nothing.
-        let ages = room(Some(serde_json::json!({"objectives_deck": true})));
-        assert_eq!(
-            ages.setup().rule_experiments,
-            legatum_core::experiments::RuleExperiments::default()
-        );
+        let standard = legatum_core::experiments::RuleExperiments::default();
+        assert_eq!(room(None).setup().rule_experiments, standard);
+        // An older client's switches parse and change nothing.
+        let ages = room(Some(
+            serde_json::json!({"objectives_deck": true, "missions": true}),
+        ));
+        assert_eq!(ages.setup().rule_experiments, standard);
     }
 
     #[test]
@@ -792,9 +779,8 @@ mod faction_tests {
             barbarians: true,
             ai_alliances: false,
             deals: false,
-            industry: false,
             provinces: false,
-            missions: false,
+            colonies: false,
             seats: vec![
                 StagingSeat {
                     kind: SeatKind::Host,

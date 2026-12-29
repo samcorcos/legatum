@@ -7,7 +7,7 @@ import { itemKey, sameItem } from '../../data';
 import { feel } from '../../feel';
 import { hexEq } from '../../hex';
 import { answerDecision } from '../../notice';
-import { handPickNote } from '../../missions/model';
+import { cityAfterMission, handPickNote } from '../../missions/model';
 import { effectiveProduction, productionQueue, queueAfterBuild, setProductionQueue, toggleBuy } from '../../orders';
 import { useGame } from '../../store';
 import { pendingDecisions } from '../../turnFlow';
@@ -20,7 +20,7 @@ export const QUEUE_MAX = 50;
 export function useCityOrders(city: CityView, view: PlayerView) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const editOrders = useGame((s) => s.editOrders);
-  const d = city.detail!;
+  const d = cityAfterMission(view, city, orders).detail!;
   const queue = productionQueue(orders, city.id, d.producing, d.production_queue);
   const producing = effectiveProduction(orders, city.id, d.producing);
   const name = (item: ProductionItem) => itemLabel(view, city, item);

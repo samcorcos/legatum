@@ -174,7 +174,6 @@ pub fn check_state(state: &GameState) -> Result<(), String> {
             || !p.explored.has_valid_storage()
             || p.tile_memory.len() > area
             || p.science_history.len() > crate::data::SCIENCE_HISTORY_TURNS
-            || p.goal_holder.is_some_and(|id| !player(id))
             || p.tile_memory
                 .iter()
                 .flatten()
@@ -320,9 +319,8 @@ fn check_references(state: &GameState) -> Result<(), String> {
     for c in state.cities.values() {
         if c.occupied_from.is_some_and(|id| !player(id))
             || c.greece_captive_paid.iter().any(|&id| !player(id))
-            || c.wonder_lost.as_ref().is_some_and(|w| !player(w.winner))
         {
-            return fail("a city's occupation, captive or wonder record names an unknown empire");
+            return fail("a city's occupation or captive record names an unknown empire");
         }
         if c.grown_tiles.iter().any(|&h| !tile(h)) {
             return fail("a city's grown tile is off the map");
@@ -432,8 +430,6 @@ fn check_references(state: &GameState) -> Result<(), String> {
         | Chronicle::Era { player: p, .. }
         | Chronicle::GreatWork { player: p, .. }
         | Chronicle::Wonder { player: p, .. }
-        | Chronicle::Objective { player: p, .. }
-        | Chronicle::Goal { player: p, .. }
         | Chronicle::Eliminated { player: p, .. } => player_or_barbarian(*p),
         Chronicle::Captured { by, from, .. } | Chronicle::Razed { by, from, .. } => {
             player_or_barbarian(*by) && player_or_barbarian(*from)
@@ -502,12 +498,6 @@ mod tests {
                 city("greece_captive_paid"),
             ),
             (true, "city grown_tiles", json!([off]), city("grown_tiles")),
-            (
-                true,
-                "city wonder_lost",
-                json!({"turn": 1, "winner": 200, "building": "Walls", "production": 0, "gold": 0}),
-                city("wonder_lost"),
-            ),
             (
                 true,
                 "city producing",
@@ -712,7 +702,7 @@ mod tests {
             (
                 true,
                 "chronicle",
-                json!([{"kind": "Goal", "turn": 1, "player": 200}]),
+                json!([{"kind": "Eliminated", "turn": 1, "player": 200}]),
                 "history/chronicle".to_string(),
             ),
         ]

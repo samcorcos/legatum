@@ -116,6 +116,7 @@ export function isProvinceManagedMember(
   city: Pick<CityView, 'id' | 'owner' | 'detail'>,
   orders: readonly Order[],
 ): boolean {
+  if (city.owner === view.me && city.detail?.colony) return true;
   if (!view.rule_experiments?.provinces || city.owner !== view.me || !city.detail) return false;
   if (effectiveDisposition(city, orders) !== 'Annexed') return false;
   if (effectiveProvinceSeat(city, orders)) return false;
@@ -136,6 +137,7 @@ export function provinceWillScheduleBuild(
   city: Pick<CityView, 'id' | 'owner' | 'detail'>,
   orders: readonly Order[],
 ): boolean {
+  if (city.owner === view.me && city.detail?.colony) return true;
   if (!isProvinceManagedMember(view, city, orders)) return false;
   // Core (`schedule_member_builds_except`) skips any city that has an explicit production order this turn.
   if (orders.some((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id)) {

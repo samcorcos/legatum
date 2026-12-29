@@ -81,6 +81,7 @@ Every tier of a family has its own drawing that keeps one cue of the base buildi
 | `building-bletchleypark.svg` | World wonder (World War), Bletchley Park: a codebreaking machine's cabinet with two rows of rotor drums. |
 | `building-kennedyspacecenter.svg` | World wonder (Modern), Kennedy Space Center: a rocket beside its service tower on the launch pad. |
 | `building-fab18.svg` | World wonder (Future), Fab 18: a chip with pins on every side and its die knocked out. |
+| `building-chipfab.svg` | A patterned silicon wafer on a fabrication tool. |
 | `building-library.svg` | Library: an unrolled scroll between its two rollers, lines of writing knocked out. |
 | `building-university.svg` | Library upgrade: a mortarboard with a tassel. |
 | `building-researchlab.svg` | Research Lab (University upgrade): a microscope. |
@@ -105,6 +106,8 @@ Every tier of a family has its own drawing that keeps one cue of the base buildi
 
 ## Resources
 Resource art is the full-colour painted medallion set in [`../resources/README.md`](../resources/README.md), used by the shared `Icon` component and map renderer. The old monochrome `resource-*.svg` glyphs have been retired. Yield icons such as `yield-food` remain monochrome and distinct.
+
+`supply-microchips.svg` shows a packaged chip with two rows of pins and a notch on the left.
 
 ## Titles
 | File | Description |
@@ -143,7 +146,6 @@ Replace text glyphs (they differ between macOS and Windows, and some render as c
 | `ui-siege.svg` | Two heavy crossed swords: a city under attack (the This Turn alert, the map banner's badge, the report's "Under attack" lines). Bolder than `title-strongest-army` so it holds at 14 px on a red disc. |
 | `ui-random.svg` | A die with five knocked-out pips: chance and a seed-selected faction. |
 | `ui-camp.svg` | A barbarian camp: four sharpened stakes under a pennant (Celts's Call the Wild; the same palisade-and-pennant the map inks on a camp). |
-| `ui-sakoku.svg` | A torii gate with its opening barred: the closed country (Sakoku) mark. Japan is not playable, but the core still reports Sakoku events and `reportIcons.ts` and `VpHoldings.tsx` name this icon, so it stays. |
 | `ui-check.svg` | Check mark (met, ready, chosen). |
 | `ui-cross.svg` | Cross (unmet, close, remove, disband). |
 | `ui-statistics.svg` | Three bars on a baseline for the Statistics tab in the game report. |

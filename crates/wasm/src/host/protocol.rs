@@ -34,6 +34,10 @@ pub(crate) enum ClientMessage {
     ContinueAfterVictory {
         game_id: String,
     },
+    /// Loopback host ends the game for every seat, which then see the report ("End game").
+    EndGame {
+        game_id: String,
+    },
     Orders {
         game_id: String,
         turn: u32,
@@ -176,9 +180,6 @@ pub struct Status {
     pub turn: u32,
     pub seats: Vec<SeatStatus>,
     pub is_local: bool,
-    /// The running game has Mission trees (`RuleExperiments::missions`), for the seat list. Omitted when off.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub missions: bool,
     pub staging: Option<StagingState>,
 }
 

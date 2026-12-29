@@ -5,6 +5,26 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 194 (2026-12-29).** Industry adds Chip Fabs at Semiconductors and Nuclear Fission in Modern (#3954). One batch supplies two military users. Jets, stealth aircraft, Combat Drones, Autonomous Armour and Rocket Artillery use Microchips. All bombers and Rocket Artillery also need Munitions. Standard skips Nuclear Fission. Earlier saves and tapes require their matching engine.
+
+**Rules 193 (2026-12-29).** Industry bombers need 1 Munitions alongside Machines (#3954). Each supply is allocated independently. Missing several still costs 25% strength once. Save shape unchanged.
+
+**Rules 192 (2026-12-29).** Industry reveals Coal at Machinery and unlocks Munitions Works at Gunpowder (#3954). Each Works supplies up to two gunpowder infantry or artillery units. Each unit uses one Niter and one Coal. See `economy-and-purchases.md`.
+
+**Rules 191 (2026-12-29).** Missions and rival first capitals are the only scoring (#3872). Removed: World Age cards (`objectives.rs`, `Order::PayAgeCard`, Levy, Treatise, food Tribute), faction goals as a score, the held VP of and the one-in-the-world race for world wonders, and the goals no mission uses (New Fire, Scorched Earth, Sakoku). The great deeds missions ask for stay. `RuleExperiments::missions` is gone: every game has mission trees, and a save from before them no longer loads in the app. A missions game plays as it did under rules 190, except that Normal and Easy AI empires no longer hold back Gold for Age cards. Entries below describe the old scoring as it was. See `victory-and-scoring.md`, `missions.md`.
+
+**Rules 190 (2026-12-29).** Generated games spread rival human capitals before applying faction preferences (#3994, see `map-and-exploration.md`). Save shape is unchanged.
+
+**Rules 189 (2026-12-29).** Muster requires units from the empire’s current era or later. Mission edition 2 keeps a route without Muster in every pair (#4020).
+
+**Rules 188 (2026-12-29).** In Industry, supplied aircraft can upgrade at a base without a Factory (#3988).
+
+**Rules 187 (2026-12-29).** Colonies beta (#4035) adds optional eastern land, Sailing plus Banking ocean travel and permanently automated settlements.
+
+**Rules 186 (2026-12-29).** New Roadworks and Tambos can add a bypass between the owner's cities when all existing routes cross foreign territory (#3941, see `movement.md`). Road layout can change. Saves and tapes from earlier rules are refused.
+
+**Rules 184 (2026-12-28).** Industry (Beta) has its own technology tree (#3784). It adds Pike and Shot, Scientific Method, Automobile, Penicillin and Semiconductors, drops Military Engineering, Heavy Ordnance and Composite Armour, and puts every strategic resource on a different technology from the units that use it. Standard keeps its tree and plays as before; every empire now starts knowing the technologies its own tree leaves out, so their ids are in every save. See `research-and-eras.md`.
+
 **Rules 183 (2026-12-28).** Industry (Beta) composable material chains (#3691): `Forge` (`180` Prod, pop 3) converts `1 Iron → 1 Steel`, new independent `BuildingKind::MunitionsWorks` (`200` Prod, pop 4, `Industrialization`) converts `1 Niter + 1 Coal → 1 Munitions`, `Factory` (drops Coal in Industry) converts `1 Steel + 1 Oil → 1 Machines` from `Combustion`, `SteamPower` adds `+2 Iron` per improved Iron deposit (`+4` for Germany), Machine Age `Steel` displays as `Indirect Fire`, and units adopt the clean 1-material-per-unit progression with 4-layer acyclic supply resolution (`Player::industry_supply` replaces `Player::steel_idle`, adding `Event::MunitionsShortage` and `Event::MachinesShortage`). Standard games (`industry = false`) are unaffected. See `economy-and-purchases.md`.
 
 **Rules 182 (2026-12-28).** Mission trees (beta, #3520) change shape: 16 missions for each people, two for each Age from the Classical on, 1 VP each, either of a pair opening the next; at most two under way; each hands over a prize once (`Event::MissionCompleted.prize`). A human's city works on its mission by itself (`missions::auto`, `MissionRecord::auto`). World wonders are built only for a mission, without a race, and score nothing by themselves in a missions game. From the Industrial Age on a mission scores while its city is held. A mission never finishes on the turn it begins. In a missions game Rome's Colonia needs a level 2 veteran, not level 3. Games without the switch are unchanged. See `missions.md`.

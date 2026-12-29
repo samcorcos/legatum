@@ -143,13 +143,6 @@ struct LedgerLine: Decodable {
     let label: String
     let value: String
     let vp: Int
-    let progress: LedgerProgress?
-}
-
-struct LedgerProgress: Decodable {
-    let value: Int
-    let target: Int
-    let label: String
 }
 
 // MARK: Requests
@@ -691,11 +684,6 @@ struct LedgerPageView: View {
                 Text("\(line.vp) VP")
                     .font(Atlas.number(15))
                     .foregroundColor(line.vp > 0 ? Atlas.ink : Atlas.muted)
-            }
-            if let p = line.progress {
-                // A goal of one step has nothing to measure: its line says it all.
-                if p.target > 1 { Meter(value: p.value, max: p.target, colour: Atlas.accent) }
-                Text(p.label).font(Atlas.body(12)).foregroundColor(Atlas.muted)
             }
         }
         .padding(.horizontal, 12)

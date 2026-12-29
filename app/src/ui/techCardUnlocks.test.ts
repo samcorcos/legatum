@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FACTIONS, TECHS, UNIT_NAME, itemName, techHasBenefit, unitStatsFor } from '../data';
+import { FACTIONS, TECHS, UNIT_NAME, itemName, techHasBenefit, treeTechs, unitStatsFor } from '../data';
 import { iconUrl, resourceArtUrl } from '../icons';
 import { eraResource } from '../resources';
 import type { Faction, ResearchView, TechUnlock, UnitKind } from '../types';
@@ -131,6 +131,9 @@ describe('faction-accurate tech cards', () => {
     expect(techCardUnlocks(pyramids, 'Masonry', 'India')[0].yields).toEqual([['production', 1]]);
     expect(techCardUnlocks(research, 'Guilds', 'Egypt').map((u) => u.label)).not.toContain('+1 Production for each Workshop, Forge and Factory');
     for (const faction of FACTIONS) for (const tech of TECHS) expect(techHasBenefit(faction, tech), `${faction} ${tech}`).toBe(!noBenefit.has(`${faction} ${tech}`));
+    // Industry (Beta) has its own tree: Egypt needs Workshops for their goods, and Fusion Power is Production only.
+    const noIndustryBenefit = new Set<string>(['Egypt FusionPower', 'Aztecs Chivalry', 'Inca Currency', 'Inca Banking']);
+    for (const faction of FACTIONS) for (const tech of treeTechs(true)) expect(techHasBenefit(faction, tech, true), `Industry ${faction} ${tech}`).toBe(!noIndustryBenefit.has(`${faction} ${tech}`));
   });
 });
 
@@ -145,6 +148,27 @@ describe('a tech card states a unit once', () => {
   };
   const cardOf = (tech: Parameters<typeof techCardUnlocks>[1], faction: Faction) =>
     techCardUnlocks({ unlocks: unitsOf(tech).map((unit) => unlockOf(tech, unit, faction)) } as ResearchView, tech, faction);
+
+  it('gives the same supply on the Tank row and hover, under the active rules', () => {
+    const tech = 'ArmouredWarfare';
+    const view = { unlocks: [unlockOf(tech, 'Tank', 'India')] } as ResearchView;
+    for (const industry of [false, true]) {
+      const row = techCardUnlocks(view, tech, 'India', industry).find((u) => u.label === 'Tank')!;
+      expect(row.supply).toBe(industry ? 'Uses 1 Machines' : 'Uses 1 Oil');
+      expect(unlockHover(row, 'India', industry)).toMatchObject({ supply: industry ? expect.stringMatching(/Uses 1 Machines.*working Factory.*1 Steel.*1 Oil/) : row.supply });
+    }
+  });
+
+  it('keeps both supplies apart from the aircraft’s own rule', () => {
+    const tech = 'StealthTechnology';
+    const view = { unlocks: [unlockOf(tech, 'StealthFighter', 'India')] } as ResearchView;
+    const row = techCardUnlocks(view, tech, 'India', true).find((u) => u.label === 'Stealth Fighter')!;
+    expect(row.supply).toBe('Uses 1 Microchip');
+    expect(row.notes.join(' ')).not.toContain('Silicon');
+    expect(unlockHover(row, 'India', true)).toMatchObject({
+      supply: expect.stringContaining(row.supply!), rule: expect.any(String),
+    });
+  });
 
   it('puts the Stealth aircraft reach, guard, intercept, Silicon and upgrade path on their rows', () => {
     const card = cardOf('StealthTechnology', 'India');

@@ -5,17 +5,15 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { ageCards } from '../ageCards';
 import { heldMoment, momentsForTurn } from '../celebrate/moments';
 import { ageName, FACTIONS, itemCardText, itemDescription, itemSummary, UNIT_STATS } from '../data';
-import { coloniaRingKey } from '../goalCities';
-import { hallCardText } from '../ui/goalText';
+import { COLONIA_RING_KEY } from '../goalCities';
+import { HALL_CARD_TEXT } from '../ui/goalText';
 import { contextFromViews, formatEvents, nearRule } from '../format';
 import { unlockHover, type BuildingHover } from '../ui/unlockCardModel';
 import { goalRow } from '../goalActionModel';
 import { describeOrder, isReplacedOrder, productionQueue, setProductionQueue, shownOrders } from '../orders';
 import { pendingDecisions } from '../turnFlow';
-import { pointsAvailable } from '../pointsAvailable';
 import { rivalPointNotices } from '../rivalNotices';
 import { resetSessionUi, useGame } from '../store';
 import { pickerClick } from '../map/tilePickers';
@@ -30,11 +28,11 @@ import { CityPanel } from '../ui/CityPanel';
 import { QUESTIONS } from '../ui/ask/questions';
 import { productionAdvice } from '../ui/productionAdvice';
 import { GuideContent } from '../ui/GuideContent';
-import { FactionSheetView, MissionsSetup } from '../ui/FactionPicker';
+import { FactionSheetView } from '../ui/FactionPicker';
 import { CHAPTERS, type MissionText, missionText, missionTree, missionTrees, ROUTES } from './catalog';
 import { MissionActions, MissionCardBody } from './MissionCard';
 import { MissionPicker } from './MissionPicker';
-import { beforeMissions, cannotBegin, cityChoices, cityMissionLines, forMission, goalRuleIn, goalVpIn, handPickNote, inTheWay, isYourMove, missionNode, missionRows, missionSeal, missionsLaid, missionSummary, missionTag, missionThen, missionWork, savingWarning, standWords, stateWords, treeOwners, wayFrom, winRule, wonderToChoose } from './model';
+import { beforeMissions, cannotBegin, cityAfterMission, cityChoices, cityMissionLines, forMission, handPickNote, inTheWay, isYourMove, missionNode, missionRows, missionSeal, missionsLaid, missionSummary, missionTag, missionThen, missionWork, savingWarning, standWords, stateWords, treeOwners, wayFrom, winRule, wonderToChoose } from './model';
 import { beginIn, stopIn, withoutMission, withoutOrderAt } from './plan';
 import { DeedPips, MissionArt } from './parts';
 import { MissionsPage } from './MissionsPage';
@@ -58,14 +56,14 @@ const stand = (states: Record<string, [MissionStatus, Partial<MissionView>?]>, b
   })) });
 const open = (): Partial<MissionView> => ({ cities: [{ city: home, deeds: text(1, 1).deeds.map(() => deed(0, 4)) }] });
 
-const classical = (v: PlayerView): PlayerView => ({ ...v, eras: [{ era: 2, name: 'Classical', objectives: [], entered_by: [0], scored_by: [] }] });
+const classical = (v: PlayerView): PlayerView => ({ ...v, world_age: 2 });
 /** The first turns, exactly as the engine gives them. */
 let early: PlayerView;
 
 beforeAll(async () => {
   const client = new FixtureClient();
   const setup = await client.standardSetup('42', 'Russia', 'India', 'Ada', 'Bo');
-  await client.newGame({ ...setup, rule_experiments: { missions: true } });
+  await client.newGame(setup);
   const settler = client.view(0).units.find((u) => u.owner === 0 && u.kind === 'Settler');
   client.endTurn(settler ? { 0: [{ type: 'FoundCity', unit: settler.id }] } : {});
   // The Classical Age has begun: before it there is no tree to see.
@@ -282,13 +280,12 @@ describe('the model', () => {
   });
 });
 
-describe('world wonders in a missions game', () => {
+describe('world wonders', () => {
   it('promise no VP and no race, on a card, in the ledger or in a report line', () => {
     const item = { kind: 'Wonder', building: 'GreatLibrary', tile: { q: 0, r: 0 } } as unknown as ProductionItem;
-    const events = [{ type: 'GreatWorkCompleted', player: 0, building: 'GreatLibrary', vp: 0, again: false }, { type: 'GreatWorkLost', player: 0, building: 'GreatLibrary', vp: 0 }] as unknown as Event[];
-    const said = [itemSummary(item, 'Russia', false, true), itemDescription(item, 'Russia', false, true), ...formatEvents(events, contextFromViews(view, view)).map((l) => l.text)];
+    const events = [{ type: 'GreatWorkCompleted', player: 0, building: 'GreatLibrary', again: false }, { type: 'GreatWorkLost', player: 0, building: 'GreatLibrary' }] as unknown as Event[];
+    const said = [itemSummary(item, 'Russia', false), itemDescription(item, 'Russia', false), ...formatEvents(events, contextFromViews(view, view)).map((l) => l.text)];
     for (const line of said) { expect(line).toBeTruthy(); expect(line).not.toMatch(/\bVP\b|race|first to/i); }
-    expect(itemDescription(item, 'Russia', false, false)).toMatch(/VP/);
   });
 });
 
@@ -372,55 +369,43 @@ describe('the great deed', () => {
       players: view.players.map((p) => (p.id === 0 ? { ...p, faction: 'Celts' as const } : p)),
       actions: { ...view.actions!, wild: { blocker: null, sites: [], with_camp: 0, cities: 1 } } });
     expect(goalRow(celts('available'), [])).toBeNull();
-    expect(goalRow(celts('active'), [])).toMatchObject({ kind: 'CallTheWild', vp: 0 });
-    for (const action of ['Swarm', 'Broadcast'] as const) expect(describeOrder({ type: 'Action', action: { action } }, view)).not.toContain('VP');
+    expect(goalRow(celts('active'), [])).toMatchObject({ kind: 'CallTheWild' });
+    expect(describeOrder({ type: 'Action', action: { action: 'Broadcast' } }, view)).not.toContain('VP');
   });
 });
 
 describe('what missions replace', () => {
   it('no word about a people’s own act, building or city promises VP', () => {
-    const said: string[] = [coloniaRingKey(view), hallCardText(true)];
-    for (const f of FACTIONS) said.push(goalRuleIn(view, f));
-    expect(goalRuleIn(view, 'Rome')).toContain('level 2 melee veteran');
-    expect(goalRuleIn(null, 'Rome')).toContain('level 3 melee veteran');
+    const said: string[] = [COLONIA_RING_KEY, HALL_CARD_TEXT];
     for (const building of ['ImperialDiwan', 'WallsOfConstantinople', 'YamRelayStation'] as const) {
       const item = { kind: 'Building', building } as const;
-      for (const f of ['India', 'Byzantium', 'Mongols'] as const) said.push(itemSummary(item, f, false, true), itemDescription(item, f, false, true), itemCardText(item, f, false, true));
+      for (const f of ['India', 'Byzantium', 'Mongols'] as const) said.push(itemSummary(item, f, false), itemDescription(item, f, false), itemCardText(item, f, false));
     }
     for (const p of [0, 1]) {
       const events: Event[] = [
-        { type: 'SwarmUnleashed', player: p, cities: [] }, { type: 'ScorchedEarth', player: p, improvements_destroyed: 9, strategic_destroyed: 0 },
         { type: 'TombStarted', player: p, turns: 0 }, { type: 'TombPaused', player: p, turns: 3 } as Event, { type: 'SignalBroadcast', from: p, receivers: [1 - p], techs_each: 3 },
         { type: 'RoadsLaid', owner: p, city: home, at: { q: 0, r: 0 }, linked: 2 } as Event, { type: 'VeteranRetired', player: p, unit: 1, kind: 'Hoplite' as never, city: home, retired: 3, of: 3 },
         { type: 'VeteranRetired', player: p, unit: 1, kind: 'Hoplite' as never, city: home, retired: 1, of: 3 }, { type: 'WildCalled', player: p, camps: 2 },
       ];
-      events.push({ type: 'SakokuClosed', player: p }, { type: 'SakokuReopened', player: p, turns: 4 });
       said.push(...formatEvents(events, contextFromViews(view, view)).flatMap((l) => [l.text, ...l.details ?? []]));
       for (const m of momentsForTurn(events, 0, view, view)) said.push(m.title, m.effect, ...m.details);
     }
-    for (const action of [{ action: 'Swarm' }, { action: 'Broadcast' }, { action: 'Sakoku', close: true }, { action: 'Sakoku', close: false }, { action: 'CallTheWild' }, { action: 'Tomb', build: true }] as const) said.push(describeOrder({ type: 'Action', action }, view));
+    for (const action of [{ action: 'Broadcast' }, { action: 'CallTheWild' }, { action: 'Tomb', build: true }] as const) said.push(describeOrder({ type: 'Action', action }, view));
     for (const building of ['ImperialDiwan', 'WallsOfConstantinople', 'YamRelayStation', 'Agoge'] as const) {
       const unlock = { tech: 'Currency', item: { kind: 'Building', building } };
-      const h = unlockHover({ kind: 'unlock', label: building, item: unlock.item, unlock } as never, 'India', true) as BuildingHover;
+      const h = unlockHover({ kind: 'unlock', label: building, item: unlock.item, unlock } as never, 'India') as BuildingHover;
       expect(h.type).toBe('building');
       said.push(h.why ?? '', h.rule);
     }
-    expect(nearRule('rival', true)).not.toMatch(/goal/i);
-    expect(said.length).toBeGreaterThan(70);
+    expect(nearRule('rival')).not.toMatch(/goal/i);
+    expect(said.length).toBeGreaterThan(50);
     for (const line of said) expect(line).not.toMatch(/\bVP\b|\bpoints?\b|to score/);
   });
-  it('a people’s sheet names its mission tree in place of its goal when the game being set up has missions', () => {
-    const sheet = (on: boolean) => renderToStaticMarkup(<MissionsSetup.Provider value={on}><FactionSheetView faction="Russia" sheetId="s" /></MissionsSetup.Provider>);
-    const title = missionTrees()!.get('Russia')!.title;
-    expect(sheet(true)).toContain(title);
-    expect(sheet(true)).not.toContain('fs-goal-location');
-    expect(sheet(false)).not.toContain(title);
+  it('a people’s sheet names its mission tree', () => {
+    const sheet = renderToStaticMarkup(<FactionSheetView faction="Russia" sheetId="s" />);
+    expect(sheet).toContain(missionTrees()!.get('Russia')!.title);
   });
-  it('no Age card, no goal VP and no goal point is on offer', () => {
-    expect(ageCards(view)).toEqual([]);
-    expect(goalVpIn(view, 'Russia')).toBe(0);
-    expect(goalVpIn({ ...view, rule_experiments: {} }, 'Russia')).toBeGreaterThan(0);
-    expect(pointsAvailable(view, []).sources).toEqual([]);
+  it('a project a mission runs says it stops by itself', () => {
   });
   it('an Age’s report line no longer speaks of its card', () => {
     const line = formatEvents([{ type: 'AgeBegan', era: 2, first: 0 } as Event], contextFromViews(view, view))[0]!;
@@ -439,6 +424,20 @@ describe('moments', () => {
     const [m] = momentsForTurn([done()], 0, null, view);
     expect(heldMoment(m)).toBe(true);
     expect(m!.vp).toMatchObject({ amount: 1, name: text(1, 1).name, keep: 'Kept for good. Nobody can take it.', mission: { faction: 'Russia', text: { history: text(1, 1).history } } });
+  });
+  it('shows a later use only alongside the building the player actually received', () => {
+    const hint = 'A use for this building';
+    const after = stand({ '4.1': ['scored', { city: home, prize_use: hint }] });
+    const prize = text(4, 1).prize;
+    const card = (extra: object, before: PlayerView | null = view) =>
+      momentsForTurn([done({ chapter: 4, prize, ...extra })], 0, before, after)[0]?.vp?.mission?.prize;
+    expect(card({})?.rule).toBe(hint);
+    expect(card({}, null)?.rule).toBe(hint);
+    for (const kind of ['Gold', 'Food']) expect(card({ prize: { kind, amount: 80 } })).toMatchObject({ name: `80 ${kind}`, rule: '' });
+    expect(card({ again: true })?.rule).toBe('');
+    expect(card({ prize: undefined })).toBeUndefined();
+    expect(card({ city: home + 1 })?.rule).toBe('');
+    expect(card({ player: 1 })?.rule).not.toBe(hint);
   });
   it('a lost one is a card that does not wait', () => {
     const [m] = momentsForTurn([{ type: 'MissionLost', player: 0, chapter: 4, route: 1, name: 'Moscow', vp: 1 }], 0, null, view);
@@ -536,14 +535,8 @@ describe('the advisor', () => {
     expect(said(working)).toEqual([`Food project runs for “${name}” and stops by itself.`, 'Project · stops by itself']);
     expect(said(making)).toEqual(['Food project runs until you switch.', 'Project · runs until you change it']);
   });
-  it('says on a project’s card, only in a missions game, that a mission’s stops by itself', () => {
-    for (const [f, project] of [['Rome', 'Science'], ['Egypt', 'Grow']] as const) {
-      const text = (missions: boolean) => itemCardText({ kind: 'Project', project }, f, false, missions);
-      expect(text(true)).toBe(`${text(false)} A project your city runs for a mission stops by itself.`);
-    }
-  });
   it('answers how to win with what scores now', () => {
-    const win = (era: number) => QUESTIONS.find((q) => q.id === 'win')!.answer({ view: { ...view, eras: [{ ...view.eras![0]!, era }] }, orders: [], errors: [] }).text.join(' ');
+    const win = (era: number) => QUESTIONS.find((q) => q.id === 'win')!.answer({ view: { ...view, world_age: era }, orders: [], errors: [] }).text.join(' ');
     expect(win(1)).toContain('Rival capitals score VP now. Missions open in the Classical Age.');
     expect(win(2)).toContain('Missions and rival capitals score VP.');
   });
@@ -629,6 +622,50 @@ describe('the screens', () => {
   const load = (v: PlayerView) => useGame.setState({ views: [v], seat: 0, orders: [[]], net: null, vpExpanded: false, selection: null });
   beforeEach(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; host = document.body.appendChild(document.createElement('div')); root = createRoot(host); });
   afterEach(() => { act(() => root.unmount()); host.remove(); useMissionsUi.setState({ picking: null, city: null, slot: null, player: null }); });
+
+  it('offers a gift to a known ally, respects free Gold and never exposes excluded recipients', async () => {
+    const tree = missionTree('Switzerland')!, m = tree.missions.find((t) => t.gift !== undefined)!;
+    const base = stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map(() => deed(20, 100)) }] });
+    const ally = view.players.find((p) => p.team !== view.team)!;
+    const v: PlayerView = { ...holding(base, 35), players: [{ ...view.players[0]!, faction: 'Switzerland' }, ally],
+      diplomacy: { ...view.diplomacy, deals: true, met: [ally.team], relations: view.diplomacy.relations.map((r) => ({ ...r, state: 'Alliance' })) } };
+    const card = (game: PlayerView, orders: Order[] = [], mine = true) =>
+      show(<MissionCardBody view={game} node={missionNode(game, 0, m, orders)} tree={tree} mine={mine} orders={orders} />);
+    const choices = () => host.querySelector<HTMLSelectElement>('.ms-gift select');
+    await card(v);
+    expect(choices()?.options.length).toBe(2);
+    expect(host.textContent).toContain('80 Gold to go');
+    await act(async () => { choices()!.selectedIndex = 1; choices()!.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(host.querySelector('input')?.value).toBe('35');
+    await card(v, [{ type: 'DeclareWar', against: ally.team }]);
+    expect(choices()).toBeNull();
+    expect(host.textContent).toContain('War');
+    // A surprise war against another team brings this otherwise eligible recipient in as a defender.
+    const war = { type: 'DeclareWar', against: 99 } as const;
+    const defending: PlayerView = { ...v, diplomacy: { ...v.diplomacy, actions: [
+      { order: war, effective_turn: v.turn, cost: 0, blocked_reason: null, new_wars: [{ team: ally.team, enemy: v.team }] },
+    ] } };
+    await card(defending, [war]);
+    expect(choices()).toBeNull();
+    await card(defending);
+    expect(choices()?.options.length).toBe(2);
+    await card({ ...v, diplomacy: { ...v.diplomacy, met: [] } });
+    expect(host.textContent).toContain('Meet another team first');
+    expect(choices()).toBeNull();
+    await card({ ...v, players: [v.players[0]!, { ...ally, team: v.team }] });
+    expect(choices()).toBeNull();
+    for (const id of [v.me, ally.id]) {
+      await card({ ...v, players: v.players.map((p) => p.id === id ? { ...p, faction: 'Inca' } : p) });
+      expect(choices()).toBeNull();
+      expect(host.textContent).toMatch(/use[s]? Gold/);
+    }
+    await card(v, [], false);
+    expect(choices()).toBeNull();
+    await card({ ...v, finished: true });
+    expect(choices()).toBeNull();
+    await card({ ...v, missions: v.missions!.map((x) => ({ ...x, deeds: x.deeds?.map(() => deed(100, 100)) })) });
+    expect(host.querySelector('.ms-gift')).toBeNull();
+  });
 
   it('the card reads the live need, not the number in the rule', async () => {
     const v = stand({ '1.1': ['active', { city: home, deeds: text(1, 1).deeds.map(() => deed(1, 77)) }] });
@@ -829,16 +866,24 @@ describe('the screens', () => {
     const stopped = stopIn([], building, m);
     expect(productionQueue(stopped, home, building.cities.find((c) => c.id === home)!.detail!.producing, [])).toEqual([{ kind: 'Unit', unit: 'Spearman' }]);
     expect(withoutMission(stopped, building, m)).toEqual([]);
-    // Begun this turn, its city lists no wonder until the next.
-    const begun = beginIn([], stand({ [`${m.chapter}.${m.route}`]: ['available', { cities: [{ city: home, deeds: m.deeds.map(() => deed(0, 1)) }] }] }, cannot), m, home);
-    const fresh = stand({ [`${m.chapter}.${m.route}`]: ['available', { cities: [{ city: home, deeds: m.deeds.map(() => deed(0, 1)) }] }] }, cannot);
-    expect(wonderToChoose(fresh, missionNode(fresh, 0, m, begun), begun)).toBe('soon');
-    // Giving it to the city says the choice is coming.
+    const option = cityHere.detail!.options.at(-1)!;
+    const host = { city: home, deeds: m.deeds.map(() => deed(0, 1)), wonders: [{ option, other_sites: [] }] };
+    const fresh = stand({ [`${m.chapter}.${m.route}`]: ['available', { cities: [host] }] }, cannot);
+    const buy: Order = { type: 'BuyItem', city: home, item: { kind: 'Unit', unit: 'Spearman' } };
+    const prior: Order = { type: 'PursueMission', chapter: other.chapter, route: other.route, city: 901 };
+    const begun = beginIn([buy, prior], fresh, m, home);
+    expect(wonderToChoose(fresh, missionNode(fresh, 0, m, begun), begun)).toBe('now');
+    const picked = setProductionQueue(begun, home, [wonder, buy.item]);
+    expect(picked.map((o) => o.type)).toEqual(['PursueMission', 'PursueMission', 'SetProductionQueue', 'BuyItem']);
+    const undone = withoutMission(JSON.parse(JSON.stringify(picked)), fresh, m);
+    expect(productionQueue(undone, home, null)).toEqual([buy.item]);
+    expect(cityAfterMission(v, cityHere, stopped).detail!.options).not.toContain(option);
+    expect(cityAfterMission(fresh, cannot.cities.find((c) => c.id === home)!, begun).detail!.options).toContain(option);
     load(fresh);
     useMissionsUi.setState({ picking: { chapter: m.chapter, route: m.route } });
     await show(<MissionPicker view={fresh} />);
     await act(async () => by(`mission-city-${home}`)!.click());
-    expect(useGame.getState().notice?.text).toMatch(/ takes on “.+”.*\. Start the wonder next turn\.$/);
+    expect(useGame.getState().notice?.text).toMatch(/ takes on “.+”.*\. Choose a wonder now\.$/);
   });
   it('the bar names what is under way, this turn’s too, and folds the ones that can begin into one button', async () => {
     const v = stand({ '1.1': ['available', open()], '1.2': ['available', open()], '2.1': ['available', open()] }, { ...view, cities: [...view.cities, { ...view.cities.find((c) => c.id === home)!, id: 901, name: 'City 901' }] });

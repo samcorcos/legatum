@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { CityYields, Event, Faction, Order } from '../types';
-import { unitStatsFor } from '../data';
+import { TECHS, unitStatsFor } from '../data';
 import { distance, fromOffset, within } from '../hex';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from './coreFixture';
@@ -133,7 +133,9 @@ describe.skipIf(!available)('Byzantium and Celts core behavior', () => {
       const b = core.endTurn({ 0: [{ type: 'MoveUnit', unit: spearman.id, to: captured.pos }] });
       const razed = b.events.find((e) => e.type === 'CityRazed') as Extract<typeof b.events[number], { type: 'CityRazed' }>;
       // Both sides read the sack, camp included; only the Celts, who see the land, have the camp on their map.
-      for (const player of [0, 1]) expect(b.events_by_player![player]).toContainEqual(razed);
+      // It was P1's last city, so the Celts' own report alone marks it as the blow that knocked them out.
+      expect(b.events_by_player![0]).toContainEqual({ ...razed, decisive: true });
+      expect(b.events_by_player![1]).toContainEqual(razed);
       expect(core.view(0).barbarian_camps!.map((c) => c.pos)).toEqual([razed.camp]);
       expect(core.view(1).barbarian_camps ?? []).toEqual([]);
       return { core, events: b.events, razed, captured };
@@ -146,7 +148,7 @@ describe.skipIf(!available)('Byzantium and Celts core behavior', () => {
       const { events, razed, core } = sack(s);
       expect(razed).not.toHaveProperty('tech');
       expect(events.some((e) => e.type === 'TechResearched')).toBe(false);
-      expect(core.view(0).research.known).toEqual(['Irrigation']);
+      expect(core.view(0).research.known.filter((t) => TECHS.includes(t))).toEqual(['Irrigation']);
     });
 
     it('carries off exactly 60 Gold per population, whatever the victim holds', () => {

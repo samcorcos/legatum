@@ -50,7 +50,9 @@ pub(super) fn prize_guard_value(
         .unwrap_or(data::fighter_guard_radius(UnitKind::Fighter));
     view.cities
         .iter()
-        .filter(|c| c.owner == view.me && (c.is_capital || crate::missions::prized(view, c) > 0))
+        .filter(|c| {
+            c.owner == view.me && (c.is_capital || crate::missions::held_points(view, c) > 0)
+        })
         .filter(|c| base.pos.distance(c.pos) <= radius && !covered(view, c.pos, plane, orders))
         .filter(|c| {
             view.cities.iter().any(|enemy| {
@@ -81,7 +83,7 @@ pub(super) fn prize_guard_value(
                             })
             })
         })
-        .map(|c| 300 * (i32::from(c.is_capital) + crate::missions::prized(view, c)))
+        .map(|c| 300 * (i32::from(c.is_capital) + crate::missions::held_points(view, c)))
         .max()
         .unwrap_or(0)
 }

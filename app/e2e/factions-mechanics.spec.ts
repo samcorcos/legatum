@@ -1,6 +1,5 @@
 // Faction-specific gameplay and UI checks: Sparta healing & Iron Guard rank, Celtic city sack,
-// Switzerland interest & tolls, Mongol horse discount & Keshig forecast, and legacy Sakoku.
-import { mkdir } from 'node:fs/promises';
+// Switzerland interest & tolls and Mongol horse discount & Keshig forecast.
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
@@ -9,15 +8,11 @@ import { MELEE_VS_MOUNTED_LABEL } from '../src/combat';
 import { thresholdsFor } from '../src/promotion';
 import { captureOrdersFixture } from '../src/test/captureOrdersFixture';
 import { coreFixture } from '../src/test/coreFixture';
-import { sakokuCoreSave, sakokuRivalCoreSave } from '../src/test/goalActionsFixture';
 import { keshigFixture } from '../src/test/keshigFixture';
 import { promotionFixture } from '../src/test/promotionFixture';
 import { test, expect } from './fixtures';
 import { disableHints, openGame } from './autosave';
 import { setMapSeed } from './mapSeed';
-import { openRivals } from './rivalsDrawer';
-import { revealSidebar } from './sidebarAssertions';
-import { expectRaceWhole, meetEveryone } from './tour/helpers';
 import { endPlanning } from './turnActions';
 
 type GameWindow = Window & { legatum: typeof useGame; legatumMap: { camera: { zoom: number }; redraw(): void; toScreen(hex: Hex): { x: number; y: number } } };
@@ -127,7 +122,7 @@ test.describe('Celts', () => {
       await page.mouse.move(point.x, point.y);
       return forecast.isVisible();
     }).toBe(true);
-    await expect(forecast.getByTestId('forecast-sack')).toHaveText('It burns: +180 Gold (60 for each population).');
+    await expect(forecast.getByTestId('forecast-sack')).toHaveText('The city burns for +180 Gold (60 per population).');
     await endPlanning(page);
     await expect(page.getByTestId('turn-number')).toHaveText('2');
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ reportOpen: true }));
@@ -269,84 +264,6 @@ test.describe('Mongols', () => {
       await page.mouse.move(size.width - 2, size.height - 2);
       await expect(page.locator('.unit-panel').getByRole('button', { name: /Ranged Attack/ })).toBeVisible();
       await expect(page.locator('.unit-panel').getByRole('button', { name: /Move or attack/ })).toBeVisible();
-    });
-  }
-});
-
-test.describe('Sakoku', () => {
-  async function shot(page: Page, size: { name: string }, name: string) {
-    await page.mouse.move(5, 300);
-    await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    await page.waitForTimeout(400);
-    const dir = `test-results/sakoku/${size.name}/`;
-    await mkdir(dir, { recursive: true });
-    await page.screenshot({ path: `${dir}${name}.png`, animations: 'disabled' });
-  }
-
-  for (const size of DESKTOP_SIZES) {
-    test.describe(`Sakoku at ${size.name}`, () => {
-      test.use({ viewport: { width: size.width, height: size.height } });
-
-      test('an empire with the legacy Sakoku rule closes the country, sees its count, and the row stays whole', async ({ page }) => {
-        test.setTimeout(120_000);
-        const state = () => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return { view: s.views![s.seat], orders: s.orders[s.seat] }; });
-        await openGame(page, sakokuCoreSave(), { turn: 60 });
-        await revealSidebar(page, 'goal');
-        const row = page.locator('[data-goal-action="Sakoku"]');
-        await expect(row).toBeVisible();
-        await expectRaceWhole(page);
-        await expect(row.getByRole('button', { name: /^Close the country/ })).toBeVisible();
-        await shot(page, size, '1-open');
-        await row.getByRole('button', { name: /^Close the country/ }).click();
-        const dialog = page.locator('dialog[data-goal-dialog="Sakoku"][open]');
-        await expect(dialog).toBeVisible();
-        const box = (await dialog.boundingBox())!;
-        expect(box.y).toBeGreaterThanOrEqual(0);
-        expect(box.y + box.height).toBeLessThanOrEqual(size.height + 1);
-        await expect(dialog.getByRole('button', { name: 'Close the country' })).toBeInViewport();
-        await expect(dialog.locator('[data-testid="sakoku-blocks"] tbody th')).toHaveText(['War', 'Alliances', 'Tech diffusion', 'Foreign units']);
-        await shot(page, size, '2-confirm');
-        await page.keyboard.press('Enter');
-        await expect(dialog).toHaveCount(0);
-        await expect(row).toContainText('Ordered');
-        expect((await state()).orders).toEqual([{ type: 'Action', action: { action: 'Sakoku', close: true } }]);
-        await shot(page, size, '3-ordered');
-        await endPlanning(page);
-        await expect(page.getByTestId('turn-number')).toHaveText('61');
-        await openRivals(page);
-        await expect(page.locator('[data-testid="closed-chip"][data-owner="0"]')).toHaveText('1/30');
-        await expectRaceWhole(page);
-        await page.evaluate(() => { const g = (window as unknown as GameWindow).legatum.getState(); g.select(null); });
-        await shot(page, size, '4-closed');
-        await page.getByRole('button', { name: 'Close Rivals table' }).click();
-        await expect(row.getByRole('button', { name: /^Reopen the country/ })).toBeVisible();
-      });
-
-      test('a rival unit inside the closed empire does not break the held vow: the count and palisade', async ({ page }) => {
-        test.setTimeout(120_000);
-        await openGame(page, sakokuRivalCoreSave(true), { turn: 100 });
-        await meetEveryone(page);
-        await openRivals(page);
-        await expect(page.locator('[data-testid="closed-chip"][data-owner="1"]')).toHaveText('holding');
-        await expectRaceWhole(page);
-        await page.evaluate(() => {
-          const g = (window as unknown as GameWindow).legatum.getState(), v = g.views![g.seat];
-          const inside = v.units.filter((u) => u.owner === v.me).sort((a, b) => b.pos.q - a.pos.q)[0];
-          g.select(null);
-          g.jumpTo(inside.pos);
-        });
-        await shot(page, size, '5-rival-unit-inside');
-      });
-
-      test('a rival sees a held vow: the chip says holding', async ({ page }) => {
-        test.setTimeout(120_000);
-        await openGame(page, sakokuRivalCoreSave(false), { turn: 100 });
-        await meetEveryone(page);
-        await openRivals(page);
-        await expect(page.locator('[data-testid="closed-chip"][data-owner="1"]')).toHaveText('holding');
-        await expectRaceWhole(page);
-        await shot(page, size, '6-rival-holding');
-      });
     });
   }
 });

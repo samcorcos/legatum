@@ -215,7 +215,6 @@ mod tests {
             from: PlayerId(1),
             to: PlayerId(0),
             bounty: None,
-            walled: false,
         }
     }
     #[test]

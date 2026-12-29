@@ -21,7 +21,7 @@
 
 use crate::hex::Hex;
 use crate::state::{GameState, Map};
-use crate::types::PlayerId;
+use crate::types::{BuildingKind, CityId, PlayerId, ProductionItem};
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
@@ -62,9 +62,24 @@ pub fn linked(map: &Map, from: Hex, to: Hex) -> bool {
             .is_some_and(|t| t.road & (1 << dir_of(from, to)) != 0)
 }
 
+/// A domestic route may cross unclaimed land and permanent teammates, even
+/// when an alliance or Open Borders would also allow a foreign shortcut.
+#[derive(Clone, Copy, Default)]
+struct RoadAccess<'a> {
+    alpine: bool,
+    team: Option<&'a [PlayerId]>,
+}
+
+impl RoadAccess<'_> {
+    fn allows(self, tile: &crate::state::Tile) -> bool {
+        self.team
+            .is_none_or(|team| tile.owner.is_none_or(|p| team.contains(&p)))
+    }
+}
+
 /// Steps along the existing network from every road tile to `hub` (BFS over links); -1 where
 /// a road tile is not joined to it.
-fn network_steps(map: &Map, hub: Hex, alpine: bool) -> Vec<i32> {
+fn network_steps(map: &Map, hub: Hex, access: RoadAccess<'_>) -> Vec<i32> {
     let mut steps = vec![-1; map.len()];
     let Some(start) = map.index(hub) else {
         return steps;
@@ -80,7 +95,8 @@ fn network_steps(map: &Map, hub: Hex, alpine: bool) -> Vec<i32> {
             }
             if let Some(i) = map.index(nb)
                 && steps[i] < 0
-                && (alpine || map.tiles[i].terrain != crate::types::Terrain::Mountains)
+                && access.allows(&map.tiles[i])
+                && (access.alpine || map.tiles[i].terrain != crate::types::Terrain::Mountains)
             {
                 steps[i] = here + 1;
                 queue.push_back(nb);
@@ -92,12 +108,12 @@ fn network_steps(map: &Map, hub: Hex, alpine: bool) -> Vec<i32> {
 
 #[cfg(test)]
 pub fn network_steps_for_tests(map: &Map, hub: Hex) -> Vec<i32> {
-    network_steps(map, hub, false)
+    network_steps(map, hub, RoadAccess::default())
 }
 
 /// Lays the road from `city` to the network rooted at `hub`: the cheapest new road plus network
 /// trip (see the module doc). Returns false when no road tile is reachable over land.
-fn connect_one(map: &mut Map, hub: Hex, city: Hex, net: &[i32], alpine: bool) -> bool {
+fn connect_one(map: &mut Map, hub: Hex, city: Hex, net: &[i32], access: RoadAccess<'_>) -> bool {
     let n = map.len();
     let (ax, ay) = plane(city);
     let (hx, hy) = plane(hub);
@@ -138,8 +154,11 @@ fn connect_one(map: &mut Map, hub: Hex, city: Hex, net: &[i32], alpine: bool) ->
         }
         for nb in here.neighbors() {
             let Some(j) = map.index(nb) else { continue };
+            if !access.allows(&map.tiles[j]) {
+                continue;
+            }
             let terrain = map.tiles[j].terrain;
-            let Some(terrain) = (if alpine && terrain == crate::types::Terrain::Mountains {
+            let Some(terrain) = (if access.alpine && terrain == crate::types::Terrain::Mountains {
                 Some(crate::data::mountain_cost(false))
             } else {
                 terrain.move_cost()
@@ -173,29 +192,66 @@ fn connect_one(map: &mut Map, hub: Hex, city: Hex, net: &[i32], alpine: bool) ->
 /// Joins every city of `cities` that is not yet on a road to the network rooted at `hub`
 /// (marked as road itself), nearest to the hub first. Returns how many it joined.
 pub fn connect(map: &mut Map, hub: Hex, cities: &[Hex]) -> usize {
-    connect_for(map, hub, cities.iter().map(|&city| (city, false)).collect())
+    connect_for(
+        map,
+        hub,
+        cities.iter().map(|&city| (city, false)).collect(),
+        None,
+    )
 }
 
-fn connect_for(map: &mut Map, hub: Hex, mut pending: Vec<(Hex, bool)>) -> usize {
+struct Roadworks {
+    team: Vec<PlayerId>,
+    alpine: bool,
+    new: bool,
+}
+
+fn connect_for(
+    map: &mut Map,
+    hub: Hex,
+    mut pending: Vec<(Hex, bool)>,
+    works: Option<Roadworks>,
+) -> usize {
     if let Some(t) = map.get_mut(hub) {
         t.road |= NODE;
         map.roaded = true;
     }
     pending.sort_by_key(|&(c, _)| (c.distance(hub), c));
-    // Keep nearest-first trunk sharing across both kinds of destination. Each
-    // new link can change either network, so rebuild lazily on the next query.
+    // Cache ordinary, Alpine and team-only reachability for this hub. A new
+    // link can join several networks, so invalidate all three together.
     let mut networks = [None, None];
+    let mut team_network = None;
     let mut joined = 0;
-    for (city, alpine) in pending {
+    for (city, own) in pending {
+        let Some(i) = map.index(city) else { continue };
+        let domestic = works.as_ref().filter(|_| own);
+        let alpine = domestic.is_some_and(|w| w.alpine);
+        let ordinary = RoadAccess { alpine, team: None };
         let net =
-            networks[usize::from(alpine)].get_or_insert_with(|| network_steps(map, hub, alpine));
-        // Already on the hub's network (a road laid for an earlier city may pass through it).
-        if map.index(city).is_some_and(|i| net[i] >= 0) {
+            networks[usize::from(alpine)].get_or_insert_with(|| network_steps(map, hub, ordinary));
+        let linked = net[i] >= 0;
+        // Only a new building can bypass a physically connected route. Later
+        // changes of territory or passage never lay a second road.
+        if linked && !domestic.is_some_and(|w| w.new) {
             continue;
         }
-        if connect_one(map, hub, city, net, alpine) {
+        let added = if let Some(w) = domestic {
+            let safe = RoadAccess {
+                alpine,
+                team: Some(&w.team),
+            };
+            let safe_net = team_network.get_or_insert_with(|| network_steps(map, hub, safe));
+            if safe_net[i] >= 0 {
+                continue;
+            }
+            connect_one(map, hub, city, safe_net, safe)
+        } else {
+            false
+        };
+        if added || (!linked && connect_one(map, hub, city, net, ordinary)) {
             joined += 1;
             networks = [None, None];
+            team_network = None;
         }
     }
     joined
@@ -717,44 +773,66 @@ pub fn connected_unblocked_from(
     RoadLinkStatus::Disconnected
 }
 
-/// Every standing Roadworks city links itself to every city within `ROADWORKS_RANGE` hexes, any
-/// empire's, that its road network does not reach yet. Run every turn, so a city founded or
-/// captured later within range is linked automatically. Roads outlive their Roadworks.
-pub fn extend_roadworks(state: &mut crate::state::GameState) {
+/// Extend standing hubs without granting a construction bypass.
+pub fn extend_roadworks(state: &mut GameState) {
+    extend_roadworks_after_production(state, &[]);
+}
+
+/// Production and Gold purchases both emit ProductionCompleted. Check the
+/// builder too, since a purchased building can change hands before this phase.
+pub(crate) fn extend_roadworks_after_production(
+    state: &mut GameState,
+    events: &[crate::events::Event],
+) {
+    let built: Vec<_> = events
+        .iter()
+        .filter_map(|event| match event {
+            crate::events::Event::ProductionCompleted {
+                city,
+                owner,
+                item:
+                    ProductionItem::Building {
+                        building: BuildingKind::Roadworks,
+                    },
+            } => Some((*city, *owner)),
+            _ => None,
+        })
+        .collect();
     let works: Vec<_> = state
         .cities
         .values()
-        .filter(|c| {
-            crate::data::has_building(&c.buildings, crate::types::BuildingKind::Roadworks)
-                && crate::provinces::road_hub_active(state, c)
-        })
-        .map(|c| {
-            let owner = state.player(c.owner);
-            let has_railways = owner.techs.contains(&crate::types::TechId::Railways);
-            (
-                c.pos,
-                c.owner,
-                crate::data::roadworks_range_rules(
-                    state.setup.rule_experiments.faction_rules_off,
-                    owner.faction,
-                    has_railways,
-                ),
-            )
-        })
+        .filter(|c| crate::data::has_building(&c.buildings, BuildingKind::Roadworks))
+        .map(|c| (c.id, built.contains(&(c.id, c.owner))))
         .collect();
-    if works.is_empty() {
+    for (id, new) in works {
+        extend_from(state, id, new);
+    }
+}
+
+pub(crate) fn extend_from(state: &mut GameState, id: CityId, new: bool) {
+    let city = &state.cities[&id];
+    if !crate::provinces::road_hub_active(state, city) {
         return;
     }
-    for (hub, owner, range) in works {
-        let alpine = state.can_cross_mountains(owner);
-        let near = state
-            .cities
-            .values()
-            .filter(|c| c.pos != hub && c.pos.distance(hub) <= range)
-            .map(|c| (c.pos, alpine && c.owner == owner))
-            .collect();
-        connect_for(&mut state.map, hub, near);
-    }
+    let hub = city.pos;
+    let owner = state.player(city.owner);
+    let range = crate::data::roadworks_range_rules(
+        state.setup.rule_experiments.faction_rules_off,
+        owner.faction,
+        owner.techs.contains(&crate::types::TechId::Railways),
+    );
+    let works = Roadworks {
+        team: state.team_members(owner.team),
+        alpine: state.can_cross_mountains(owner.id),
+        new,
+    };
+    let near = state
+        .cities
+        .values()
+        .filter(|c| c.pos != hub && c.pos.distance(hub) <= range)
+        .map(|c| (c.pos, c.owner == owner.id))
+        .collect();
+    connect_for(&mut state.map, hub, near, Some(works));
 }
 
 /// Every turn, while a Yam Relay Station stands: the first one's completion lays the roads (rooted at
@@ -774,7 +852,7 @@ pub fn extend(state: &mut crate::state::GameState, events: &mut Vec<crate::event
     let hub = state.map.road_hub.unwrap_or(pos);
     let cities: Vec<Hex> = state.cities.values().map(|c| c.pos).collect();
     if !first && state.map.roaded {
-        let net = network_steps(&state.map, hub, false);
+        let net = network_steps(&state.map, hub, RoadAccess::default());
         if cities
             .iter()
             .all(|&c| state.map.index(c).is_some_and(|i| net[i] >= 0))
@@ -1709,6 +1787,7 @@ mod tests {
         }
         s.player_mut(P1).gold = 10_000;
         let unit = crate::game::spawn_unit(&mut s, P1, UnitKind::Musketman, at(15, 6));
+        crate::resources::update_supply(&mut s, &mut Vec::new());
         let order = crate::Order::UpgradeUnit { unit };
         let own = |s: &GameState| {
             let v = crate::player_view(s, P1);
@@ -1717,6 +1796,7 @@ mod tests {
         assert_eq!(own(&s).upgrade_to, Some(UnitKind::Infantry));
         assert_eq!(own(&s).upgrade_supply_blocker, None);
         crate::game::spawn_unit(&mut s, P2, UnitKind::Spearman, at(9, 6));
+        crate::resources::update_supply(&mut s, &mut Vec::new());
         let u = own(&s);
         assert_eq!(u.upgrade_to, Some(UnitKind::Rifleman));
         assert_eq!(
@@ -1860,7 +1940,7 @@ mod tests {
                 crate::resources::net_resource_transfer(s, P1, Resource::Iron),
                 i32::from(open)
             );
-            let own = crate::resources::supplied_ignoring_levy(s, P0, Resource::Iron);
+            let own = crate::resources::domestic_supply(s, P0, Resource::Iron);
             assert_eq!(
                 crate::resources::exportable_spare(s, P0, Resource::Iron),
                 own - 1

@@ -12,8 +12,6 @@
 
 #[cfg(test)]
 use legatum_core::forecast_attack_mode;
-use legatum_core::objectives::Price;
-use legatum_core::orders::Action;
 use legatum_core::{
     AttackMode, Order, PlayerView, TechId, UnitKind, VeteranPerk, data, forecast_attack_mode_quiet,
 };
@@ -222,7 +220,7 @@ fn spill_population(
     }
     view.cities
         .iter()
-        .find(|c| c.pos == pos && c.hp <= 0 && view.at_war(view.me, c.owner))
+        .find(|c| c.pos == pos && c.hp <= 0 && c.walls_hp <= 0 && view.at_war(view.me, c.owner))
         .map(|c| c.population)
 }
 
@@ -524,8 +522,8 @@ pub(crate) fn air_orders_with_offense_floor_and_held(
     let mut gold_left = view.economy.gold - planned_gold_spent(view, ground_orders);
     let net_gold = crate::funding::projected_net_gold(view, ground_orders, 0);
     // Supply left after the ground and city orders; each upgrade below takes its share.
-    let mut spare =
-        (!view.supply.is_empty()).then(|| crate::supply::spare_after(view, ground_orders));
+    let mut spare = (!view.supply.is_empty() || view.rule_experiments.industry)
+        .then(|| crate::supply::AirBudget::after(view, ground_orders));
     let mut own_bombers = view
         .aircraft
         .iter()
@@ -731,7 +729,7 @@ pub(crate) fn air_orders_with_offense_floor_and_held(
                 {
                     value += f.win_chance as i32 * worth / 100;
                 }
-                // Rules 147: a strike that outlasts a fallen city's garrison (alone, after the
+                // Rules 147: with the Walls down, a strike that outlasts the garrison (alone, after the
                 // strikes already planned have killed it, or together with them, with damage to
                 // spare) kills one population too. An exact kill does not.
                 let outlasts = marginal_strikes
@@ -942,38 +940,14 @@ pub(crate) fn planned_gold_spent(view: &PlayerView, orders: &[Order]) -> i32 {
                 .iter()
                 .find(|p| p.id == *proposal)
                 .map_or(0, |p| (-p.gold).max(0)),
-            Order::Action {
-                action: Action::PayAgeCard { era, .. },
-            } => age_card_gold(view, *era),
             _ => 0,
         })
         .sum()
 }
 
-/// Gold a payment of the viewer's open Age card of `era` takes: a Tribute's price today.
-/// Every other card is paid in something else.
-fn age_card_gold(view: &PlayerView, era: u8) -> i32 {
-    view.objective_progress
-        .iter()
-        .find(|p| p.era == era && p.entered && !p.era_scored)
-        .and_then(|p| {
-            view.eras
-                .iter()
-                .find(|e| e.era == era)?
-                .objectives
-                .iter()
-                .find(|o| o.slot == p.slot)
-        })
-        .map_or(0, |card| match card.price {
-            Some(Price::Gold { amount }) => amount as i32,
-            _ => 0,
-        })
-}
-
 /// Upgrade a based aircraft when the stronger range and Stealth interception are worth the
 /// Gold this turn. This is the hangar counterpart of the ground planner's hold_or_upgrade.
-/// The new aircraft needs a spare of its resource only when it differs from the old one's (a
-/// Biplane and a Fighter both use Oil; a Stealth aircraft Silicon).
+/// Only new inputs need spare supply. In Industry a Biplane adds Munitions on the bomber line.
 #[allow(clippy::too_many_arguments)]
 fn hold_or_upgrade(
     view: &PlayerView,
@@ -981,12 +955,12 @@ fn hold_or_upgrade(
     gold_left: i32,
     gold_floor: i32,
     net_gold: i32,
-    spare: Option<&mut BTreeMap<legatum_core::resources::Resource, i32>>,
+    spare: Option<&mut crate::supply::AirBudget>,
     prefer_bomber: bool,
     to_guard: bool,
 ) -> Option<(Order, i32, UnitKind)> {
     // The engine upgrades along the default line to its newest researched form (a Biplane with
-    // Stealth Technology becomes a Stealth Fighter, which needs Silicon, not Oil). When
+    // Stealth Technology becomes a Stealth Fighter). When
     // `prefer_bomber` is set for a Biplane, choose the Bomber branch if available.
     let default_option = plane.upgrade_options.first()?;
     let option = if prefer_bomber {
@@ -1000,21 +974,6 @@ fn hold_or_upgrade(
     };
     let explicit_via = (option.via != default_option.via).then_some(option.via);
     let (to, cost) = (option.to, option.cost);
-    if view.rule_experiments.industry && legatum_core::industry::unit_machines_need(to) {
-        let ind = view.industry.as_ref()?;
-        if !ind.factory_cities.contains(&plane.city)
-            || ind.machines_supply < 1
-            || plane.unsupplied == Some(legatum_core::resources::Resource::Oil)
-            || plane.unsupplied_steel
-        {
-            return None;
-        }
-    }
-    let need = crate::supply::aircraft_upgrade_need(plane, explicit_via);
-    let supplied = match (&spare, need) {
-        (Some(spare), Some(resource)) => spare.get(&resource).copied().unwrap_or(0) > 0,
-        _ => true,
-    };
     // `to_guard`: a Biplane cannot stop a Bomber and a Fighter can, so against known enemy
     // aircraft the upgrade is taken as soon as the Gold is there.
     if gold_left >= cost
@@ -1022,16 +981,13 @@ fn hold_or_upgrade(
         && (to_guard
             || crate::funding::runway_of(gold_left - cost, net_gold)
                 .is_none_or(|r| r >= crate::funding::RUNWAY_FLOOR))
-        && supplied
         && (to_guard
             || data::has_unlimited_air_range(to)
             || data::unit_stats(to).range > data::unit_stats(plane.kind).range
             || (to == UnitKind::StealthFighter
                 && view.cities.iter().any(|c| view.at_war(view.me, c.owner))))
+        && spare.is_none_or(|s| s.reserve(view, plane, to))
     {
-        if let (Some(spare), Some(resource)) = (spare, need) {
-            *spare.entry(resource).or_default() -= 1;
-        }
         Some((
             Order::UpgradeAircraft {
                 plane: plane.id,
@@ -1268,6 +1224,34 @@ mod tests {
         }];
     }
 
+    #[test]
+    fn air_upgrade_reuses_a_machine_at_a_remote_chip_fab() {
+        let mut view = ViewBuilder::new(24, 16)
+            .city(1, ME, off(5, 8), 3)
+            .aircraft(30, UnitKind::Bomber, 1)
+            .build();
+        view.rule_experiments.industry = true;
+        view.industry = Some(legatum_core::industry::IndustryView {
+            machines_supply: 1,
+            machines_used: 1,
+            steel_supply: 1,
+            chip_fab_cities: vec![legatum_core::CityId(2)],
+            factory_cities: vec![legatum_core::CityId(2)],
+            ..Default::default()
+        });
+        view.supply = vec![spare_of(Resource::Oil, 1), spare_of(Resource::Silicon, 1)].into();
+        let mut plane = view.aircraft[0].clone();
+        upgradable(&mut plane, UnitKind::JetBomber, 140);
+        let upgrade = |a: &legatum_core::view::AircraftView| {
+            let mut budget = crate::supply::AirBudget::after(&view, &[]);
+            hold_or_upgrade(&view, a, 500, 0, 0, Some(&mut budget), false, false)
+        };
+        assert!(upgrade(&plane).is_some());
+        plane.unsupplied_steel = true;
+        plane.unsupplied_manufactured = Some(legatum_core::ManufacturedGood::Munitions);
+        assert!(upgrade(&plane).is_none());
+    }
+
     /// A supply row with `spare` of `resource` free.
     fn spare_of(resource: Resource, spare: i32) -> SupplyView {
         SupplyView {
@@ -1360,7 +1344,15 @@ mod tests {
         assert!(air_orders(&near, true).is_empty());
     }
 
-    /// Rules 147: a strike that outlasts a fallen city's garrison kills population too, so the
+    fn recover_walls(view: &mut PlayerView) {
+        view.cities
+            .iter_mut()
+            .find(|c| c.owner == RIVAL)
+            .unwrap()
+            .walls_hp = 1000;
+    }
+
+    /// Rules 147: with Walls down, a strike that outlasts the garrison kills population too, so the
     /// Bombers keep striking once the garrison is dead, but never blow up a city our melee can
     /// walk into this turn.
     #[test]
@@ -1383,7 +1375,7 @@ mod tests {
             v.units.iter_mut().find(|u| u.id == UnitId(2)).unwrap().hp = 1;
             v
         };
-        let v = build(3, false);
+        let mut v = build(3, false);
         let f = forecast_attack_mode(&v, UnitId(30), off(10, 8), AttackMode::Ranged).unwrap();
         assert!(f.spill.is_some(), "{f:?}");
         let strike = |plane| Order::AirStrike {
@@ -1393,7 +1385,14 @@ mod tests {
         // The second Bomber strikes the garrison the first already kills: it carries over too.
         assert_eq!(air_orders(&v, true), vec![strike(30), strike(31)]);
         // A one-population city our Infantry can walk into: no strike would leave it standing.
-        assert!(air_orders(&build(1, true), true).is_empty());
+        let mut near = build(1, true);
+        assert!(air_orders(&near, true).is_empty());
+
+        // Recovered Walls protect the population, so clear the guard and stop in both cases.
+        for view in [&mut v, &mut near] {
+            recover_walls(view);
+            assert_eq!(air_orders(view, true), vec![strike(30)]);
+        }
     }
 
     #[test]
@@ -1428,7 +1427,7 @@ mod tests {
             target: off(10, 8),
         };
         // Two strikes leave damage to spare: only the first flies.
-        let v = build(hit + hit / 2);
+        let mut v = build(hit + hit / 2);
         assert!(
             forecast_attack_mode(&v, UnitId(30), off(10, 8), AttackMode::Ranged)
                 .unwrap()
@@ -1436,6 +1435,9 @@ mod tests {
                 .is_none()
         );
         assert_eq!(air_orders(&v, true), vec![strike(30)]);
+        // Behind recovered Walls the second strike can safely finish the guard.
+        recover_walls(&mut v);
+        assert_eq!(air_orders(&v, true), vec![strike(30), strike(31)]);
         // Two strikes that kill it exactly carry nothing over: both fly. A wounded Tank is
         // weaker, so the exact health is found from the strike on the Tank at that health.
         let hit_at = |hp: i32| {
@@ -1852,6 +1854,7 @@ mod tests {
             upgrade_cost: None,
             upgrade_options: vec![],
             unsupplied: None,
+            also_unsupplied: None,
             unsupplied_manufactured: None,
             unsupplied_steel: false,
             resting_heal: Default::default(),
@@ -1995,87 +1998,6 @@ mod tests {
                 to: None,
             }],
             "at 240 Gold, ground + air leaves 40 Gold (4 turns of runway)"
-        );
-    }
-
-    #[test]
-    fn aircraft_upgrade_leaves_the_gold_a_queued_tribute_takes() {
-        use legatum_core::objectives::Objective;
-        let mut view = ViewBuilder::new(24, 16)
-            .faction(Faction::India)
-            .city(1, ME, off(5, 8), 3)
-            .aircraft(30, UnitKind::Biplane, 1)
-            .gold(220)
-            .build();
-        view.economy.gold_per_turn.total = -10;
-        upgradable(&mut view.aircraft[0], UnitKind::Fighter, 100);
-        crate::fixture::age_card(&mut view, 1, Objective::Tribute, 1, 1);
-        let tribute = age_card_gold(&view, 1);
-        assert!(tribute > 0, "the Tribute card has a Gold price");
-        view.economy.gold = 140 + tribute;
-
-        let pay = [Order::Action {
-            action: Action::PayAgeCard {
-                era: 1,
-                units: Vec::new(),
-            },
-        }];
-        assert_eq!(planned_gold_spent(&view, &pay), tribute);
-        let upgrade = vec![Order::UpgradeAircraft {
-            plane: UnitId(30),
-            to: None,
-        }];
-        assert_eq!(
-            air_orders_with_commitments(&view, true, true, &[]),
-            upgrade,
-            "without the Tribute the upgrade leaves 4 turns of runway"
-        );
-        view.economy.gold = 120 + tribute;
-        assert!(
-            air_orders_with_commitments(&view, true, true, &pay).is_empty(),
-            "the Tribute leaves 120 Gold, so the upgrade would leave 20 (2 turns < 4)"
-        );
-        view.economy.gold = 140 + tribute;
-        assert_eq!(
-            air_orders_with_commitments(&view, true, true, &pay),
-            upgrade,
-            "140 Gold after the Tribute pays for the upgrade and 4 turns of runway"
-        );
-    }
-
-    #[test]
-    fn only_a_gold_priced_age_card_counts_as_gold_spent() {
-        use legatum_core::objectives::Objective;
-        let mut view = ViewBuilder::new(24, 16)
-            .city(1, ME, off(5, 8), 3)
-            .gold(500)
-            .build();
-        crate::fixture::age_card(&mut view, 1, Objective::Treatise, 1, 1);
-        let pay = |era| {
-            [Order::Action {
-                action: Action::PayAgeCard {
-                    era,
-                    units: Vec::new(),
-                },
-            }]
-        };
-        assert_eq!(
-            planned_gold_spent(&view, &pay(1)),
-            0,
-            "a Treatise costs Science"
-        );
-        assert_eq!(
-            planned_gold_spent(&view, &pay(2)),
-            0,
-            "no open card of Age 2"
-        );
-        crate::fixture::age_card(&mut view, 2, Objective::Tribute, 1, 1);
-        assert!(planned_gold_spent(&view, &pay(2)) > 0);
-        view.objective_progress[1].era_scored = true;
-        assert_eq!(
-            planned_gold_spent(&view, &pay(2)),
-            0,
-            "a scored card takes nothing"
         );
     }
 

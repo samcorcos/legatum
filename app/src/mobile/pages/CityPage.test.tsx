@@ -63,15 +63,13 @@ it('says what takes the surplus Food when a city is not growing', async () => {
   expect(row()).toContain('Food builds instead');
   view.actions = { ...view.actions, tomb: { working: true, turns: 1, target: 15, site: city.id, tomb: null, blocker: null } };
   expect(row()).toContain('Paused');
+  expect(container.querySelector('[data-testid="city-page-now"] small')!.textContent).toContain('Waits for the Royal\u00a0Tomb');
   view.actions = { ...view.actions, tomb: undefined };
   // Grow chosen this turn: the row counts the turns from its Food, and the build chosen now decides, not last turn's.
   const grow = city.detail!.options.find((o) => o.item.kind === 'Project' && o.item.project === 'Grow')!;
   useGame.setState({ orders: [[{ type: 'SetProduction', city: city.id, item: grow.item }]] });
   expect(row()).toMatch(/Grows to 3 in \d+ turns?/);
   useGame.setState({ orders: [[]] });
-  view.players.find((p) => p.id === view.me)!.food_tribute = { era: 2, price: 320, paid: 0 };
-  expect(row()).toContain('Tribute');
-  view.players.find((p) => p.id === view.me)!.food_tribute = null;
   city.detail!.yields = { ...city.detail!.yields, sources: [] };
   expect(row()).toContain('Not growing');
 });
@@ -84,6 +82,4 @@ it("the tray's growth figure says what takes the Food too", async () => {
   view.actions = { ...view.actions, tomb: { working: true, turns: 1, target: 15, site: city.id, tomb: null, blocker: null } };
   expect(tip()).toBe('Working on the Royal Tomb: this city does not build or grow.');
   view.actions = { ...view.actions, tomb: undefined };
-  view.players.find((p) => p.id === view.me)!.food_tribute = { era: 2, price: 320, paid: 0 };
-  expect(tip()).toContain('Until the Tribute is paid');
 });

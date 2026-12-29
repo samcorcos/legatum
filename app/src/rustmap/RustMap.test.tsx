@@ -2,7 +2,7 @@
 import { act, lazy, Suspense } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { worldBounds } from '../map/render';
+import { knownBounds } from '../map/knownBounds';
 import { hexToPixel } from '../hex';
 import { useGame } from '../store';
 import { useMapTouch } from '../map/mapTouch';
@@ -131,12 +131,12 @@ it.each([
   expect(onFail).toHaveBeenCalledOnce();
 });
 
-it('keeps the camera on the world', () => {
+it('keeps the camera inside the padded known area', () => {
   show();
   const { camera, redraw } = (window as unknown as { legatumRustMap: { camera: { x: number; y: number }; redraw(): void } }).legatumRustMap;
   Object.assign(camera, { x: 1e6, y: -1e6 });
   redraw();
-  const world = worldBounds(view);
+  const world = knownBounds(view, false);
   expect(camera.x).toBeLessThanOrEqual(world.maxX);
   expect(camera.y).toBeGreaterThanOrEqual(world.minY - 40);
   expect(FakeWorker.last.sent.at(-1)).toMatchObject({ type: 'camera', x: camera.x, y: camera.y });
@@ -292,6 +292,24 @@ it('draws a route dragged from the unit and orders it on release; Shift+right-cl
   expect(lastTurn(worker).stops).toBe(true);
   act(() => { window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Shift' })); });
   expect(lastTurn(worker).stops).toBe(false);
+});
+
+it('keeps hover clear through a mouse pan until the mouse moves after release', () => {
+  const { worker, canvas, wrap } = onBoard();
+  const mouse = (type: string, x: number) => act(() => {
+    (type === 'pointerdown' ? canvas : wrap).dispatchEvent(pointer(type, { x, y: 0 }, { pointerType: 'mouse' }));
+  });
+  mouse('pointermove', 0);
+  expect(lastTurn(worker).hover).toEqual({ q: 6, r: 2 });
+  mouse('pointerdown', 0);
+  mouse('pointermove', 40);
+  expect(lastTurn(worker).hover).toBeNull();
+  mouse('pointermove', 80);
+  expect(lastTurn(worker).hover).toBeNull();
+  mouse('pointerup', 80);
+  expect(lastTurn(worker).hover).toBeNull();
+  mouse('pointermove', 81);
+  expect(lastTurn(worker).hover).toEqual({ q: 6, r: 2 });
 });
 
 it('tells the worker the hovered tile, a tile at a time', () => {

@@ -1,10 +1,10 @@
 // The Research page for the screenshot tour (Pages.swift says what each line holds): a new game with nothing chosen, a
 // queue in the middle of a game, a technology that needs others first, and a research goal with a long name, over a
 // queue and with none; Remove beside Research first; then late games: nothing queued with whole eras known, long names
-// and three-digit turns, a date after the last turn, research paused by a Treatise, and the technology the advisor rings.
+// and three-digit turns, a date after the last turn, and the technology the advisor rings.
 private let midGame = "p894-rects-t36.current.legatum"
 private let lateGame = "lists-long.current.legatum"
-private let treatise = "p892-blue-rects-t117.current.legatum"
+private let lateScience = "p892-blue-rects-t117.current.legatum"
 
 /// The first technology of `state` on the open page.
 @MainActor private func first(_ state: TechState, _ game: NativeGame) -> String? {
@@ -87,18 +87,10 @@ let researchPages: [TourPage] = [
         await queue(tech, game)
         game.openTech(tech)
     }, shown: { $0.snapshot?.researchPage?.open?.canGoFirst == true }),
-    TourPage("research-after-the-end", save: treatise, open: { game in
+    TourPage("research-after-the-end", save: lateScience, open: { game in
         await openPage(game)
         game.openTech("RecursiveAi")
     }, shown: { $0.snapshot?.researchPage?.open != nil }),
-    TourPage("research-paused", save: treatise, open: { game in
-        // This Age's card asks for Science.
-        game.openAgePay(3)
-        await game.wait { game.snapshot?.team?.agePay != nil }
-        game.payAgeCard()
-        await game.wait { game.snapshot?.team?.agePay == nil }
-        await openPage(game)
-    }, shown: { $0.snapshot?.researchPage?.paused == true }),
     TourPage("research-advised", save: midGame, open: { game in
         // A game opens with its first waiting unit selected, and the advisor would talk about that unit instead.
         game.deselect()

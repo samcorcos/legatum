@@ -8,7 +8,6 @@
 // A failure lists each hit as "source | reason | text".
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
-import { FACTION_GOAL, SWARM_GOAL } from '../data';
 import { artifactsIn, auditBlocks, auditCopy, copyIssuesIn, htmlBlocks } from '../test/textArtifacts';
 import { wallsText, coreInterfaceText, diplomacyText, factionText, guideText, interfaceText, itemText, renderedSheetText, reportText, techText, victoryText, type TextGroup } from '../test/playerText';
 import { FactionSheetView } from './FactionPicker';
@@ -57,11 +56,7 @@ it('every technology blurb, quote and per-faction effect reads cleanly', () => {
   report(audit(techText()));
 });
 
-it('every faction sheet, goal, rule and unique piece reads cleanly', () => {
-  for (const [name, goal] of [...Object.entries(FACTION_GOAL), ['Swarm', SWARM_GOAL]] as const) {
-    // Callers add the closing full stop to a rule, so a rule that already ends in one prints "..".
-    expect(goal.rule(), `${name} rule ends without a full stop`).not.toMatch(/[.!?]$/);
-  }
+it('every faction sheet, rule and unique piece reads cleanly', () => {
   report(audit(factionText()));
 });
 

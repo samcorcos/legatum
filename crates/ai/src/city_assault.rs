@@ -429,16 +429,29 @@ impl Planner<'_> {
                 let Some(enemy) = projected.units.iter().find(|u| u.id == enemy.id) else {
                     continue;
                 };
+                let seen_ocean = self.view().units.iter().any(|u| {
+                    u.owner == enemy.owner
+                        && self
+                            .view()
+                            .tile(u.pos)
+                            .is_some_and(|t| t.terrain == Some(legatum_core::Terrain::Ocean))
+                });
                 let seen_embarked = self.view().units.iter().any(|u| {
                     u.owner == enemy.owner
                         && self
                             .view()
                             .tile(u.pos)
-                            .is_some_and(|t| t.terrain == Some(legatum_core::Terrain::Coast))
+                            .is_some_and(|t| t.terrain.is_some_and(|t| !t.is_land()))
                 });
                 projected.me = enemy.owner;
                 projected.team = projected.team_of(enemy.owner);
                 projected.research.known.clear();
+                if seen_ocean {
+                    projected
+                        .research
+                        .known
+                        .push(legatum_core::colonies::OCEAN_TECH);
+                }
                 if seen_embarked {
                     projected
                         .research

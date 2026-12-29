@@ -182,9 +182,9 @@
 .lobby-select:focus,
 .lobby-input:focus,
 .lobby-select:focus-visible {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
-  outline: none;
+  border-color: var(--ink);
+  outline: 2px solid var(--focus-ring, var(--ink));
+  outline-offset: 2px;
 }
 select.lobby-select {
   appearance: none;
@@ -750,7 +750,7 @@ select.lobby-select option {
   font-weight: 400;
   color: var(--muted);
 }
-/* Optional Beta rules under Advanced settings (Industry, Provinces & Outposts, Mission trees). */
+/* Optional Beta rules under Advanced settings (Provinces & Outposts). */
 .lobby-mode-list {
   display: grid;
   gap: 8px;

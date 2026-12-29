@@ -110,7 +110,6 @@ fn city(s: &mut GameState, p: u8, at: Hex) -> CityId {
             auto_queued: None,
             production_banked: Vec::new(),
             production_queue_notified: Default::default(),
-            wonder_lost: None,
             last_purchase_turn: None,
             buildings: Default::default(),
             walls_level: 0,
@@ -2789,4 +2788,1025 @@ fn the_bankruptcy_forecast_keeps_the_upkeep_waiver_on_a_victory_hold() {
     c.production_stored = 500;
     s.players[0].gold = -1;
     assert_eq!(player_view(&s, PlayerId(0)).economy.bankruptcy, None);
+}
+
+// ---------------------------------------------------------------------------
+// Surprise wars: automatic defensive joins in order validation (#3907)
+// ---------------------------------------------------------------------------
+
+fn deals_game(teams: &[u8]) -> GameState {
+    let mut setup = GameSetup::all_ai(19);
+    setup.deals = true;
+    setup.width = 24;
+    setup.height = 12;
+    setup.players.truncate(teams.len());
+    for (p, team) in setup.players.iter_mut().zip(teams) {
+        p.team = TeamId(*team);
+    }
+    let mut s = blank_game(&setup, Map::new(24, 12, Terrain::Grassland));
+    for i in 0..teams.len() {
+        let settler = spawn_unit(
+            &mut s,
+            PlayerId(i as u8),
+            UnitKind::Settler,
+            h(i as i32 * 4, 11),
+        );
+        rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+    }
+    let all_teams = s.teams();
+    s.diplomacy.as_mut().unwrap().meet_all(&all_teams);
+    rich(s)
+}
+
+fn open_borders(s: &GameState, from: u8, to: u8) -> GameState {
+    let offer_ob = Order::ProposeTreaty {
+        to: TeamId(to),
+        kind: TreatyKind::OpenBorders,
+        gold: 0,
+        gold_per_turn: 0,
+        food_per_turn: 0,
+        resources: Vec::new(),
+    };
+    let (s, _) = step(s, &[(from, vec![offer_ob])]);
+    let id = s
+        .diplomacy
+        .as_ref()
+        .unwrap()
+        .proposals
+        .iter()
+        .find(|p| p.from == TeamId(from) && p.to == TeamId(to))
+        .expect("open borders proposal")
+        .id
+        .0;
+    step(&s, &[(to, vec![response(id, true)])]).0
+}
+
+fn spawn_bomber(s: &mut GameState, owner: u8, city_id: CityId) -> UnitId {
+    let id = s.alloc_unit_id();
+    s.aircraft.push(legatum_core::state::Aircraft {
+        id,
+        kind: UnitKind::Bomber,
+        city: city_id,
+        hp: data::UNIT_HP,
+        xp: 0,
+        promotions: Vec::new(),
+        name: None,
+        record: Default::default(),
+    });
+    s.players[owner as usize].techs.insert(TechId::Flight);
+    id
+}
+
+fn reveal_all(s: &mut GameState, player: u8) {
+    for i in 0..s.map.len() {
+        s.players[player as usize].explored.set(i);
+    }
+    legatum_core::visibility::update_explored(s);
+}
+
+fn corridor_fixture() -> (GameState, CityId) {
+    // 16x9 ocean with a grassland strip on row 3 (cols 1..=10) so the only land route from A
+    // to B's city crosses C's closed tiles at (4,3) and (5,3).
+    let mut setup = GameSetup::all_ai(23);
+    setup.deals = true;
+    setup.width = 16;
+    setup.height = 9;
+    setup.players.truncate(3);
+    for (i, p) in setup.players.iter_mut().enumerate() {
+        p.team = TeamId(i as u8);
+    }
+    let mut map = Map::new(16, 9, Terrain::Ocean);
+    for col in 1..=10 {
+        map.get_mut(h(col, 3)).unwrap().terrain = Terrain::Grassland;
+    }
+    map.get_mut(h(5, 2)).unwrap().terrain = Terrain::Grassland;
+    let mut s = blank_game(&setup, map);
+    let city_a = city(&mut s, 0, h(1, 3));
+    city(&mut s, 1, h(8, 3));
+    let city_c = city(&mut s, 2, h(5, 2));
+    for tile in [h(4, 3), h(5, 3)] {
+        let t = s.map.get_mut(tile).unwrap();
+        t.owner = Some(PlayerId(2));
+        t.city = Some(city_c);
+    }
+    let all_teams = s.teams();
+    s.diplomacy.as_mut().unwrap().meet_all(&all_teams);
+    s = alliance(&rich(s), 1, 2);
+    reveal_all(&mut s, 0);
+    (s, city_a)
+}
+
+#[test]
+fn surprise_war_validation_matches_resolution_across_defensive_entrant_cases() {
+    // 1. Direct defender: move through, move to, explicit path, ranged, pillage (under Open
+    //    Borders), and air strike. Each must validate cleanly with the declaration and resolve
+    //    with no OrderFailed (and fail validation without the declaration).
+    enum ActionKind {
+        MoveThrough,
+        MoveTo,
+        ExplicitPath,
+        Ranged,
+        Pillage,
+        AirStrike,
+        BreachFlagAtPlainPeace,
+    }
+    for case in [
+        ActionKind::MoveThrough,
+        ActionKind::MoveTo,
+        ActionKind::ExplicitPath,
+        ActionKind::Ranged,
+        ActionKind::Pillage,
+        ActionKind::AirStrike,
+        ActionKind::BreachFlagAtPlainPeace,
+    ] {
+        let (mut s, city_a) = corridor_fixture();
+        // Give player 0 sight along the corridor without interfering with movement.
+        spawn_unit(&mut s, PlayerId(0), UnitKind::Scout, h(2, 3));
+        let (decl, order, expect_battle, expect_pillage): (Order, Order, bool, bool) = match case {
+            ActionKind::MoveThrough => {
+                let u = spawn_unit(&mut s, PlayerId(0), UnitKind::Horseman, h(3, 3));
+                (
+                    war(1),
+                    Order::MoveUnit {
+                        unit: u,
+                        to: h(8, 3),
+                    },
+                    false,
+                    false,
+                )
+            }
+            ActionKind::MoveTo => {
+                let u = spawn_unit(&mut s, PlayerId(0), UnitKind::Horseman, h(3, 3));
+                (
+                    war(1),
+                    Order::MoveUnit {
+                        unit: u,
+                        to: h(4, 3),
+                    },
+                    false,
+                    false,
+                )
+            }
+            ActionKind::ExplicitPath => {
+                let u = spawn_unit(&mut s, PlayerId(0), UnitKind::Horseman, h(3, 3));
+                (
+                    war(1),
+                    Order::MoveUnitPath {
+                        unit: u,
+                        to: h(5, 3),
+                        path: vec![h(4, 3), h(5, 3)],
+                        stop_on_block: false,
+                    },
+                    false,
+                    false,
+                )
+            }
+            ActionKind::Ranged => {
+                let archer = spawn_unit(&mut s, PlayerId(0), UnitKind::Archer, h(2, 3));
+                spawn_unit(&mut s, PlayerId(2), UnitKind::Spearman, h(4, 3));
+                (
+                    war(1),
+                    Order::RangedAttack {
+                        unit: archer,
+                        target: h(4, 3),
+                    },
+                    true,
+                    false,
+                )
+            }
+            ActionKind::Pillage => {
+                s = open_borders(&s, 0, 2);
+                s.map.get_mut(h(4, 3)).unwrap().improved = true;
+                let u = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(4, 3));
+                (war(1), Order::Pillage { unit: u }, false, true)
+            }
+            ActionKind::AirStrike => {
+                let bomber = spawn_bomber(&mut s, 0, city_a);
+                spawn_unit(&mut s, PlayerId(2), UnitKind::Spearman, h(4, 3));
+                (
+                    war(1),
+                    Order::AirStrike {
+                        plane: bomber,
+                        target: h(4, 3),
+                    },
+                    true,
+                    false,
+                )
+            }
+            ActionKind::BreachFlagAtPlainPeace => {
+                // `breach: true` at plain Peace is still a surprise war (phase zero ignores breach).
+                let u = spawn_unit(&mut s, PlayerId(0), UnitKind::Horseman, h(3, 3));
+                (
+                    Order::DeclareWar {
+                        against: TeamId(1),
+                        breach: true,
+                    },
+                    Order::MoveUnitPath {
+                        unit: u,
+                        to: h(5, 3),
+                        path: vec![h(4, 3), h(5, 3)],
+                        stop_on_block: false,
+                    },
+                    false,
+                    false,
+                )
+            }
+        };
+        reveal_all(&mut s, 0);
+
+        // Without the declaration, the order is invalid.
+        assert!(
+            !validate_orders(&s, PlayerId(0), std::slice::from_ref(&order)).is_empty(),
+            "order without war declaration should be refused"
+        );
+        // With the declaration, validation passes and resolution executes with no OrderFailed.
+        let batch = vec![decl, order];
+        let errors = validate_orders(&s, PlayerId(0), &batch);
+        assert!(errors.is_empty(), "validation failed: {errors:?}");
+        let (next, events) = step(&s, &[(0, batch)]);
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, Event::OrderFailed { player, .. } if *player == PlayerId(0))),
+            "resolution failed: {events:?}"
+        );
+        assert!(at_war(&next, 0, 1));
+        assert!(at_war(&next, 0, 2));
+        if expect_battle {
+            assert!(
+                events.iter().any(|e| matches!(e, Event::Battle { .. })),
+                "expected battle: {events:?}"
+            );
+        }
+        if expect_pillage {
+            assert!(
+                events
+                    .iter()
+                    .any(|e| matches!(e, Event::TilePillaged { .. })),
+                "expected pillage: {events:?}"
+            );
+        }
+    }
+
+    // 2. Direct target: ordinary explicit path into target's closed borders (also broken before).
+    {
+        let mut s = deals_game(&[0, 1]);
+        let b_city = city(&mut s, 1, h(7, 4));
+        s.map.get_mut(h(6, 4)).unwrap().owner = Some(PlayerId(1));
+        s.map.get_mut(h(6, 4)).unwrap().city = Some(b_city);
+        let u = spawn_unit(&mut s, PlayerId(0), UnitKind::Horseman, h(5, 4));
+        reveal_all(&mut s, 0);
+        let path = Order::MoveUnitPath {
+            unit: u,
+            to: h(6, 4),
+            path: vec![h(6, 4)],
+            stop_on_block: false,
+        };
+        assert!(!validate_orders(&s, PlayerId(0), std::slice::from_ref(&path)).is_empty());
+        let batch = vec![war(1), path];
+        assert!(validate_orders(&s, PlayerId(0), &batch).is_empty());
+        let (next, events) = step(&s, &[(0, batch)]);
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, Event::OrderFailed { .. })),
+            "{events:?}"
+        );
+        assert_eq!(next.units[&u].pos, h(6, 4));
+    }
+
+    // 3. Several defenders (1 allied to 2 and 3) AND two targets where one also defends the
+    //    other (0 declares on 1 and 2; 1-2 allied, 2-3 allied -> 1, 2, AND 3 all open).
+    {
+        let mut s = deals_game(&[0, 1, 2, 3]);
+        s = alliance(&s, 1, 2);
+        s = alliance(&s, 1, 3);
+        let c2 = city(&mut s, 2, h(5, 3));
+        s.map.get_mut(h(4, 3)).unwrap().owner = Some(PlayerId(2));
+        s.map.get_mut(h(4, 3)).unwrap().city = Some(c2);
+        let c3 = city(&mut s, 3, h(5, 6));
+        s.map.get_mut(h(4, 6)).unwrap().owner = Some(PlayerId(3));
+        s.map.get_mut(h(4, 6)).unwrap().city = Some(c3);
+        let u2 = spawn_unit(&mut s, PlayerId(0), UnitKind::Horseman, h(3, 3));
+        let u3 = spawn_unit(&mut s, PlayerId(0), UnitKind::Horseman, h(3, 6));
+        reveal_all(&mut s, 0);
+        let batch = vec![
+            war(1),
+            Order::MoveUnitPath {
+                unit: u2,
+                to: h(4, 3),
+                path: vec![h(4, 3)],
+                stop_on_block: false,
+            },
+            Order::MoveUnit {
+                unit: u3,
+                to: h(4, 6),
+            },
+        ];
+        assert!(validate_orders(&s, PlayerId(0), &batch).is_empty());
+        let (next, events) = step(&s, &[(0, batch)]);
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, Event::OrderFailed { .. })),
+            "{events:?}"
+        );
+        assert!(at_war(&next, 0, 2) && at_war(&next, 0, 3));
+        assert_eq!(next.units[&u2].pos, h(4, 3));
+        assert_eq!(next.units[&u3].pos, h(4, 6));
+    }
+    {
+        // Two targets: 0 declares on 1 AND 2. 1-2 allied, 2-3 allied. 3 is 2's direct defender.
+        let mut s = deals_game(&[0, 1, 2, 3]);
+        s = alliance(&s, 1, 2);
+        s = alliance(&s, 2, 3);
+        let c3 = city(&mut s, 3, h(5, 5));
+        s.map.get_mut(h(4, 5)).unwrap().owner = Some(PlayerId(3));
+        s.map.get_mut(h(4, 5)).unwrap().city = Some(c3);
+        let u = spawn_unit(&mut s, PlayerId(0), UnitKind::Horseman, h(3, 5));
+        reveal_all(&mut s, 0);
+        let enter_3 = Order::MoveUnitPath {
+            unit: u,
+            to: h(4, 5),
+            path: vec![h(4, 5)],
+            stop_on_block: false,
+        };
+        // Declaring on 1 alone does NOT open 3 (secondary ally).
+        assert!(!validate_orders(&s, PlayerId(0), &[war(1), enter_3.clone()]).is_empty());
+        // Declaring on both 1 and 2 opens 3 in either declaration order.
+        for decls in [[war(1), war(2)], [war(2), war(1)]] {
+            let batch = vec![decls[0].clone(), decls[1].clone(), enter_3.clone()];
+            assert!(validate_orders(&s, PlayerId(0), &batch).is_empty());
+            let (next, events) = step(&s, &[(0, batch)]);
+            assert!(
+                !events
+                    .iter()
+                    .any(|e| matches!(e, Event::OrderFailed { .. })),
+                "{events:?}"
+            );
+            assert!(at_war(&next, 0, 3));
+            assert_eq!(next.units[&u].pos, h(4, 5));
+        }
+    }
+}
+
+#[test]
+fn surprise_war_validation_rejects_non_entrants_blocked_declarations_and_breaches() {
+    // 1. Neutral team (3), ally of an entrant (4 allied to 2, where 2 defends 1), and issuer's
+    //    own ally's optional call (5 allied to 0 -> gets optional call on 1, never auto-joins).
+    {
+        let mut s = deals_game(&[0, 1, 2, 3, 4]);
+        s = alliance(&s, 1, 2);
+        s = alliance(&s, 2, 4); // secondary ally of 1 via 2
+        // Put 0 allied to 3? Keep 3 neutral; test issuer's own ally separately below.
+        for (owner, col, row) in [(3u8, 6, 2), (4u8, 6, 6)] {
+            let c = city(&mut s, owner, h(col + 1, row));
+            s.map.get_mut(h(col, row)).unwrap().owner = Some(PlayerId(owner));
+            s.map.get_mut(h(col, row)).unwrap().city = Some(c);
+            spawn_unit(&mut s, PlayerId(owner), UnitKind::Spearman, h(col, row));
+        }
+        let u_neutral = spawn_unit(&mut s, PlayerId(0), UnitKind::Horseman, h(5, 2));
+        let a_neutral = spawn_unit(&mut s, PlayerId(0), UnitKind::Archer, h(4, 2));
+        let u_chain = spawn_unit(&mut s, PlayerId(0), UnitKind::Horseman, h(5, 6));
+        let a_chain = spawn_unit(&mut s, PlayerId(0), UnitKind::Archer, h(4, 6));
+        reveal_all(&mut s, 0);
+
+        for bad in [
+            Order::MoveUnit {
+                unit: u_neutral,
+                to: h(6, 2),
+            },
+            Order::MoveUnitPath {
+                unit: u_neutral,
+                to: h(6, 2),
+                path: vec![h(6, 2)],
+                stop_on_block: false,
+            },
+            Order::RangedAttack {
+                unit: a_neutral,
+                target: h(6, 2),
+            },
+            Order::MoveUnit {
+                unit: u_chain,
+                to: h(6, 6),
+            },
+            Order::MoveUnitPath {
+                unit: u_chain,
+                to: h(6, 6),
+                path: vec![h(6, 6)],
+                stop_on_block: false,
+            },
+            Order::RangedAttack {
+                unit: a_chain,
+                target: h(6, 6),
+            },
+        ] {
+            let batch = vec![war(1), bad.clone()];
+            let errs = validate_orders(&s, PlayerId(0), &batch);
+            assert!(
+                errs.iter().any(|e| e.index == 1),
+                "expected refusal for {bad:?}, got {errs:?}"
+            );
+            // For MoveUnitPath and RangedAttack, resolution also fails them.
+            if !matches!(bad, Order::MoveUnit { .. }) {
+                let (_, events) = step(&s, &[(0, batch)]);
+                assert!(
+                    events.iter().any(
+                        |e| matches!(e, Event::OrderFailed { player, .. } if *player == PlayerId(0))
+                    ),
+                    "expected resolution OrderFailed for {bad:?}, got {events:?}"
+                );
+            }
+        }
+    }
+
+    // 2. Issuer's own ally (team 2) gets an optional call when 0 declares on 1; team 2 does not
+    //    join War against 0 or 1 automatically.
+    {
+        let mut s = deals_game(&[0, 1, 2]);
+        s = alliance(&s, 0, 2);
+        let archer = spawn_unit(&mut s, PlayerId(0), UnitKind::Archer, h(4, 4));
+        spawn_unit(&mut s, PlayerId(2), UnitKind::Spearman, h(6, 4));
+        reveal_all(&mut s, 0);
+        let shot = Order::RangedAttack {
+            unit: archer,
+            target: h(6, 4),
+        };
+        let errs = validate_orders(&s, PlayerId(0), &[war(1), shot.clone()]);
+        assert!(errs.iter().any(|e| e.index == 1), "{errs:?}");
+        let (next, events) = step(&s, &[(0, vec![war(1), shot])]);
+        assert!(!at_war(&next, 0, 2) && !at_war(&next, 2, 1));
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, Event::OrderFailed { player, .. } if *player == PlayerId(0)))
+        );
+    }
+
+    // 3. Truce with target (1), truce with defender (2), same-side conflict, conflicting earlier
+    //    diplomatic order, and invalid declaration -> nothing projected.
+    {
+        // Truce with target 1
+        let (mut s, _) = corridor_fixture();
+        let turn = s.turn;
+        s.diplomacy
+            .as_mut()
+            .unwrap()
+            .relations
+            .iter_mut()
+            .find(|r| r.between(TeamId(0), TeamId(1)))
+            .unwrap()
+            .guarantee_until = turn + 1;
+        let u = spawn_unit(&mut s, PlayerId(0), UnitKind::Horseman, h(3, 3));
+        reveal_all(&mut s, 0);
+        let errs = validate_orders(
+            &s,
+            PlayerId(0),
+            &[
+                war(1),
+                Order::MoveUnitPath {
+                    unit: u,
+                    to: h(4, 3),
+                    path: vec![h(4, 3)],
+                    stop_on_block: false,
+                },
+            ],
+        );
+        assert!(errs.iter().any(|e| e.index == 0), "{errs:?}");
+        assert!(errs.iter().any(|e| e.index == 1), "{errs:?}");
+
+        // Truce with defender 2
+        let (mut s, _) = corridor_fixture();
+        let turn = s.turn;
+        s.diplomacy
+            .as_mut()
+            .unwrap()
+            .relations
+            .iter_mut()
+            .find(|r| r.between(TeamId(0), TeamId(2)))
+            .unwrap()
+            .guarantee_until = turn + 1;
+        let u = spawn_unit(&mut s, PlayerId(0), UnitKind::Horseman, h(3, 3));
+        reveal_all(&mut s, 0);
+        let errs = validate_orders(
+            &s,
+            PlayerId(0),
+            &[
+                war(1),
+                Order::MoveUnitPath {
+                    unit: u,
+                    to: h(4, 3),
+                    path: vec![h(4, 3)],
+                    stop_on_block: false,
+                },
+            ],
+        );
+        assert!(errs.iter().any(|e| e.index == 0), "{errs:?}");
+        assert!(errs.iter().any(|e| e.index == 1), "{errs:?}");
+
+        // Same-side conflict (0 allied to 2, 2 allied to 1 -> 0 cannot declare on 1)
+        let mut s = deals_game(&[0, 1, 2, 3]);
+        s = alliance(&s, 0, 2);
+        s = alliance(&s, 2, 1);
+        s = alliance(&s, 1, 3);
+        let c3 = city(&mut s, 3, h(6, 5));
+        s.map.get_mut(h(5, 5)).unwrap().owner = Some(PlayerId(3));
+        s.map.get_mut(h(5, 5)).unwrap().city = Some(c3);
+        let u = spawn_unit(&mut s, PlayerId(0), UnitKind::Horseman, h(4, 5));
+        reveal_all(&mut s, 0);
+        let errs = validate_orders(
+            &s,
+            PlayerId(0),
+            &[
+                war(1),
+                Order::MoveUnitPath {
+                    unit: u,
+                    to: h(5, 5),
+                    path: vec![h(5, 5)],
+                    stop_on_block: false,
+                },
+            ],
+        );
+        assert!(errs.iter().any(|e| e.index == 0), "{errs:?}");
+        assert!(errs.iter().any(|e| e.index == 1), "{errs:?}");
+
+        // Conflicting valid earlier diplomatic order toward 1 blocks the later DeclareWar(1)
+        let (mut s, _) = corridor_fixture();
+        let u = spawn_unit(&mut s, PlayerId(0), UnitKind::Horseman, h(3, 3));
+        reveal_all(&mut s, 0);
+        let errs = validate_orders(
+            &s,
+            PlayerId(0),
+            &[
+                ally_offer(1),
+                war(1),
+                Order::MoveUnitPath {
+                    unit: u,
+                    to: h(4, 3),
+                    path: vec![h(4, 3)],
+                    stop_on_block: false,
+                },
+            ],
+        );
+        assert!(!errs.iter().any(|e| e.index == 0), "{errs:?}");
+        assert!(errs.iter().any(|e| e.index == 1), "{errs:?}");
+        assert!(errs.iter().any(|e| e.index == 2), "{errs:?}");
+
+        // Duplicate declaration: first succeeds and opens defender, second fails as duplicate
+        let errs = validate_orders(
+            &s,
+            PlayerId(0),
+            &[
+                war(1),
+                war(1),
+                Order::MoveUnitPath {
+                    unit: u,
+                    to: h(4, 3),
+                    path: vec![h(4, 3)],
+                    stop_on_block: false,
+                },
+            ],
+        );
+        assert_eq!(errs.len(), 1, "{errs:?}");
+        assert_eq!(errs[0].index, 1, "{errs:?}");
+    }
+
+    // 4. Breach of an Alliance: no joins projected; current move and peak behavior unchanged.
+    {
+        let mut s = deals_game(&[0, 1, 2]);
+        s = alliance(&s, 0, 1);
+        s = alliance(&s, 1, 2);
+        let c2 = city(&mut s, 2, h(9, 4));
+        s.map.get_mut(h(8, 4)).unwrap().owner = Some(PlayerId(2));
+        s.map.get_mut(h(8, 4)).unwrap().city = Some(c2);
+        spawn_unit(&mut s, PlayerId(2), UnitKind::Spearman, h(8, 4));
+        let u_to_2 = spawn_unit(&mut s, PlayerId(0), UnitKind::Horseman, h(7, 4));
+        let archer_2 = spawn_unit(&mut s, PlayerId(0), UnitKind::Archer, h(6, 4));
+        // Peak held by breached ally 1: existing peak-attack path still passes.
+        let foot = h(3, 6);
+        let peak = foot.neighbor(0);
+        s.map.get_mut(peak).unwrap().terrain = Terrain::Mountains;
+        let peak_attacker = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, foot);
+        spawn_unit(&mut s, PlayerId(1), UnitKind::Archer, peak);
+        reveal_all(&mut s, 0);
+
+        let batch = vec![
+            betray(1),
+            Order::MoveUnitPath {
+                unit: u_to_2,
+                to: h(8, 4),
+                path: vec![h(8, 4)],
+                stop_on_block: false,
+            },
+            Order::RangedAttack {
+                unit: archer_2,
+                target: h(8, 4),
+            },
+            Order::MoveUnitPath {
+                unit: peak_attacker,
+                to: peak,
+                path: vec![peak],
+                stop_on_block: false,
+            },
+        ];
+        let errs = validate_orders(&s, PlayerId(0), &batch);
+        assert!(errs.iter().any(|e| e.index == 1), "{errs:?}");
+        assert!(errs.iter().any(|e| e.index == 2), "{errs:?}");
+        assert!(!errs.iter().any(|e| e.index == 0), "{errs:?}");
+        assert!(!errs.iter().any(|e| e.index == 3), "{errs:?}");
+    }
+}
+
+#[test]
+fn surprise_war_explicit_path_through_known_entrant_unit_or_city_is_refused() {
+    let (mut s, _) = corridor_fixture();
+    s.players[0].faction = Faction::India;
+    s = open_borders(&s, 0, 2);
+    // Entrant 2 has a visible unit on (4,3); player 0 wants an explicit path through (4,3) to (5,3).
+    spawn_unit(&mut s, PlayerId(2), UnitKind::Spearman, h(4, 3));
+    let u = spawn_unit(&mut s, PlayerId(0), UnitKind::Horseman, h(3, 3));
+    reveal_all(&mut s, 0);
+
+    let through_unit = Order::MoveUnitPath {
+        unit: u,
+        to: h(5, 3),
+        path: vec![h(4, 3), h(5, 3)],
+        stop_on_block: false,
+    };
+    let onto_unit = Order::MoveUnitPath {
+        unit: u,
+        to: h(4, 3),
+        path: vec![h(4, 3)],
+        stop_on_block: false,
+    };
+
+    // Under plain Open Borders without a declaration, passing through 2's unit is legal.
+    assert!(validate_orders(&s, PlayerId(0), std::slice::from_ref(&through_unit)).is_empty());
+
+    // With surprise war on 1 (bringing 2 in), passing through 2's known unit is refused in both
+    // planning and resolution.
+    let batch = vec![war(1), through_unit.clone()];
+    let errs = validate_orders(&s, PlayerId(0), &batch);
+    assert_eq!(errs.len(), 1, "{errs:?}");
+    assert_eq!(errs[0].index, 1);
+    assert!(
+        errs[0].message.contains("known enemy"),
+        "unexpected error: {errs:?}"
+    );
+    let (_, events) = step(&s, &[(0, batch)]);
+    assert!(
+        events.iter().any(
+            |e| matches!(e, Event::OrderFailed { player, reason } if *player == PlayerId(0) && reason.contains("known enemy"))
+        ),
+        "{events:?}"
+    );
+
+    // Ending the path ON the entrant's visible unit (an attack) is still legal in both.
+    let attack_batch = vec![war(1), onto_unit];
+    assert!(validate_orders(&s, PlayerId(0), &attack_batch).is_empty());
+    let (_, attack_events) = step(&s, &[(0, attack_batch)]);
+    assert!(
+        !attack_events
+            .iter()
+            .any(|e| matches!(e, Event::OrderFailed { player, .. } if *player == PlayerId(0))),
+        "{attack_events:?}"
+    );
+
+    // Mongols are excepted from the "known enemy" intermediate-tile path block.
+    let mut mongols = s.clone();
+    mongols.players[0].faction = Faction::Mongols;
+    let mongol_batch = vec![war(1), through_unit];
+    assert!(validate_orders(&mongols, PlayerId(0), &mongol_batch).is_empty());
+    let (_, mongol_events) = step(&mongols, &[(0, mongol_batch)]);
+    assert!(
+        !mongol_events
+            .iter()
+            .any(|e| matches!(e, Event::OrderFailed { player, .. } if *player == PlayerId(0))),
+        "{mongol_events:?}"
+    );
+
+    // Passing through the entrant's visible city (not destination) is also refused for non-Mongols.
+    let (mut s_city, _) = corridor_fixture();
+    s_city.players[0].faction = Faction::India;
+    s_city = open_borders(&s_city, 0, 2);
+    // Make (4,2) and (6,2) grassland so a path (4,2)->(5,2 city)->(6,2) is possible.
+    s_city.map.get_mut(h(4, 2)).unwrap().terrain = Terrain::Grassland;
+    s_city.map.get_mut(h(6, 2)).unwrap().terrain = Terrain::Grassland;
+    let u_city = spawn_unit(&mut s_city, PlayerId(0), UnitKind::Horseman, h(4, 2));
+    reveal_all(&mut s_city, 0);
+    let through_city = Order::MoveUnitPath {
+        unit: u_city,
+        to: h(6, 2),
+        path: vec![h(5, 2), h(6, 2)],
+        stop_on_block: false,
+    };
+    assert!(validate_orders(&s_city, PlayerId(0), std::slice::from_ref(&through_city)).is_empty());
+    let city_batch = vec![war(1), through_city];
+    let city_errs = validate_orders(&s_city, PlayerId(0), &city_batch);
+    assert_eq!(city_errs.len(), 1, "{city_errs:?}");
+    assert!(
+        city_errs[0].message.contains("known enemy"),
+        "{city_errs:?}"
+    );
+}
+
+#[test]
+fn surprise_war_order_permutations_give_identical_verdicts_and_keep_automation_plain() {
+    let (mut s, _) = corridor_fixture();
+    s.players[0].techs.insert(TechId::Mathematics);
+    s.players[0].techs.insert(TechId::IronWorking);
+    s.map.get_mut(h(1, 3)).unwrap().resource = Some(legatum_core::resources::Resource::Iron);
+    s.players[0].gold = 500;
+    // Place one unit per order type so every order targets a distinct unit.
+    let u_auto = spawn_unit(&mut s, PlayerId(0), UnitKind::Scout, h(3, 3));
+    let u_move = spawn_unit(&mut s, PlayerId(0), UnitKind::Horseman, h(3, 3));
+    let u_path = spawn_unit(&mut s, PlayerId(0), UnitKind::Horseman, h(3, 3));
+    let u_ranged = spawn_unit(&mut s, PlayerId(0), UnitKind::Archer, h(2, 3));
+    let u_disband = spawn_unit(&mut s, PlayerId(0), UnitKind::Scout, h(1, 3));
+    let u_upgrade = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(1, 3));
+    spawn_unit(&mut s, PlayerId(2), UnitKind::Spearman, h(4, 3));
+    reveal_all(&mut s, 0);
+
+    let tagged: Vec<(&'static str, Order)> = vec![
+        ("declare", war(1)),
+        // Auto-explore stays on the plain view, so stepping into C's closed tile (4,3) is refused.
+        (
+            "auto",
+            Order::SetAutomation {
+                unit: u_auto,
+                automation: Some(Automation::Explore),
+                path: vec![h(4, 3)],
+                stop_reason: None,
+            },
+        ),
+        (
+            "move",
+            Order::MoveUnit {
+                unit: u_move,
+                to: h(4, 3),
+            },
+        ),
+        (
+            "path",
+            Order::MoveUnitPath {
+                unit: u_path,
+                to: h(4, 3),
+                path: vec![h(4, 3)],
+                stop_on_block: false,
+            },
+        ),
+        (
+            "ranged",
+            Order::RangedAttack {
+                unit: u_ranged,
+                target: h(4, 3),
+            },
+        ),
+        ("disband", Order::DisbandUnit { unit: u_disband }),
+        ("upgrade", Order::UpgradeUnit { unit: u_upgrade }),
+    ];
+
+    // Check several distinct permutations covering every relative ordering of auto/move/path/declare/disband/upgrade.
+    let perms: &[&[usize]] = &[
+        &[0, 1, 2, 3, 4, 5, 6],
+        &[1, 2, 3, 4, 5, 6, 0],
+        &[3, 1, 2, 0, 6, 5, 4],
+        &[2, 3, 1, 6, 4, 0, 5],
+        &[5, 6, 4, 3, 2, 1, 0],
+        &[6, 0, 5, 2, 1, 4, 3],
+    ];
+    for perm in perms {
+        let orders: Vec<Order> = perm.iter().map(|&i| tagged[i].1.clone()).collect();
+        let errs = validate_orders(&s, PlayerId(0), &orders);
+        let failed: Vec<(&str, String)> = errs
+            .iter()
+            .map(|e| (tagged[perm[e.index]].0, e.message.clone()))
+            .collect();
+        assert_eq!(
+            failed.len(),
+            1,
+            "perm {perm:?} had unexpected errors: {failed:?}"
+        );
+        assert_eq!(failed[0].0, "auto", "perm {perm:?}: {failed:?}");
+        assert!(
+            failed[0].1.contains("closed borders"),
+            "perm {perm:?}: {failed:?}"
+        );
+    }
+}
+
+#[test]
+fn surprise_war_projection_does_not_leak_into_post_unit_city_or_raze_checks() {
+    let (mut s, city_a) = corridor_fixture();
+    // Give player 0 a conquered city to raze (size 1 with a based Bomber) plus disband & upgrade units.
+    let raze_city = city(&mut s, 0, h(2, 3));
+    {
+        let rc = s.cities.get_mut(&raze_city).unwrap();
+        rc.population = 1;
+        rc.founder = PlayerId(1);
+        rc.occupied_from = Some(PlayerId(1));
+    }
+    let bomber = spawn_bomber(&mut s, 0, raze_city);
+    s.players[0].techs.insert(TechId::Mathematics);
+    s.players[0].techs.insert(TechId::IronWorking);
+    s.map.get_mut(h(1, 3)).unwrap().resource = Some(legatum_core::resources::Resource::Iron);
+    s.players[0].gold = 500;
+    let u_disband = spawn_unit(&mut s, PlayerId(0), UnitKind::Scout, h(1, 3));
+    let u_upgrade = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(1, 3));
+    reveal_all(&mut s, 0);
+
+    let base_orders = vec![
+        Order::DisbandUnit { unit: u_disband },
+        Order::UpgradeUnit { unit: u_upgrade },
+        Order::SetProduction {
+            city: city_a,
+            item: ProductionItem::Unit {
+                unit: UnitKind::Spearman,
+            },
+        },
+        Order::BuyItem {
+            city: city_a,
+            item: ProductionItem::Unit {
+                unit: UnitKind::Scout,
+            },
+        },
+        Order::GiveGold {
+            to: PlayerId(2),
+            amount: 10,
+        },
+    ];
+    let mut with_war = vec![war(1)];
+    with_war.extend(base_orders.clone());
+
+    let errs_plain = validate_orders(&s, PlayerId(0), &base_orders);
+    let errs_war = validate_orders(&s, PlayerId(0), &with_war);
+    assert!(errs_plain.is_empty(), "{errs_plain:?}");
+    assert!(errs_war.is_empty(), "{errs_war:?}");
+
+    let lost_plain =
+        rules::cities::projected_raze_lost_aircraft(&s, PlayerId(0), raze_city, &base_orders);
+    let lost_war =
+        rules::cities::projected_raze_lost_aircraft(&s, PlayerId(0), raze_city, &with_war);
+    assert_eq!(lost_plain, vec![bomber]);
+    assert_eq!(lost_war, lost_plain);
+
+    // An active GPT deal with entrant C does not break surprise-war projection or leak into
+    // post-unit city validation.
+    let mut with_deal = s.clone();
+    with_deal
+        .diplomacy
+        .as_mut()
+        .unwrap()
+        .gpt_deals
+        .push(legatum_core::diplomacy::ActiveGptDeal {
+            from: PlayerId(2),
+            to: PlayerId(0),
+            gold_per_turn: 5,
+            turns_left: 10,
+        });
+    let u_rider = spawn_unit(&mut with_deal, PlayerId(0), UnitKind::Horseman, h(3, 3));
+    reveal_all(&mut with_deal, 0);
+    let mut deal_batch = with_war.clone();
+    deal_batch.push(Order::MoveUnitPath {
+        unit: u_rider,
+        to: h(5, 3),
+        path: vec![h(4, 3), h(5, 3)],
+        stop_on_block: false,
+    });
+    assert!(validate_orders(&with_deal, PlayerId(0), &deal_batch).is_empty());
+
+    // Veteran promotions projected before unit orders remain visible on `ranged_state` when
+    // firing at a defensive entrant.
+    let mut with_promo = s.clone();
+    let archer = spawn_unit(&mut with_promo, PlayerId(0), UnitKind::Archer, h(3, 3));
+    with_promo.units.get_mut(&archer).unwrap().xp = 100;
+    spawn_unit(&mut with_promo, PlayerId(2), UnitKind::Spearman, h(4, 3));
+    reveal_all(&mut with_promo, 0);
+    let promo_batch = vec![
+        war(1),
+        Order::PromoteUnit {
+            unit: archer,
+            perk: VeteranPerk::Volley,
+        },
+        Order::RangedAttack {
+            unit: archer,
+            target: h(4, 3),
+        },
+    ];
+    let promo_errs = validate_orders(&with_promo, PlayerId(0), &promo_batch);
+    assert!(promo_errs.is_empty(), "{promo_errs:?}");
+}
+
+#[test]
+fn surprise_war_hidden_border_and_unmet_entrant_leak_no_information() {
+    let mut s = deals_game(&[0, 1, 2]);
+    s = alliance(&s, 1, 2);
+    // Place team 2's city and unit far from team 0's sight so team 2 stays genuinely unmet.
+    let c2_name = s.players[2].name.clone();
+    let c2 = city(&mut s, 2, h(14, 4));
+    let hidden = h(13, 4);
+    s.map.get_mut(hidden).unwrap().owner = Some(PlayerId(2));
+    s.map.get_mut(hidden).unwrap().city = Some(c2);
+    spawn_unit(&mut s, PlayerId(2), UnitKind::Spearman, hidden);
+    s.players[0].explored = legatum_core::bitset::BitSet::new(s.map.len());
+    let u = spawn_unit(&mut s, PlayerId(0), UnitKind::Horseman, h(7, 4));
+    let archer = spawn_unit(&mut s, PlayerId(0), UnitKind::Archer, h(7, 4));
+    legatum_core::visibility::update_explored(&mut s);
+    s.diplomacy
+        .as_mut()
+        .unwrap()
+        .contacts
+        .as_mut()
+        .unwrap()
+        .retain(|&(a, b)| {
+            !((a == TeamId(0) && b == TeamId(2)) || (a == TeamId(2) && b == TeamId(0)))
+        });
+    assert!(!s.players[0].explored.get(s.map.index(hidden).unwrap()));
+
+    // 1. Path into unexplored tile owned by unmet entrant -> generic terrain error, never names entrant.
+    let path_errs = validate_orders(
+        &s,
+        PlayerId(0),
+        &[
+            war(1),
+            Order::MoveUnitPath {
+                unit: u,
+                to: hidden,
+                path: vec![h(8, 4), h(9, 4), h(10, 4), h(11, 4), h(12, 4), hidden],
+                stop_on_block: false,
+            },
+        ],
+    );
+    assert!(path_errs.iter().any(|e| e.index == 1), "{path_errs:?}");
+    for e in &path_errs {
+        assert!(!e.message.contains(&c2_name), "{path_errs:?}");
+    }
+
+    // 2. Ranged attack onto fogged tile of unmet entrant -> sight error, never names entrant.
+    let ranged_errs = validate_orders(
+        &s,
+        PlayerId(0),
+        &[
+            war(1),
+            Order::RangedAttack {
+                unit: archer,
+                target: hidden,
+            },
+        ],
+    );
+    assert!(ranged_errs.iter().any(|e| e.index == 1), "{ranged_errs:?}");
+    for e in &ranged_errs {
+        assert!(!e.message.contains(&c2_name), "{ranged_errs:?}");
+    }
+
+    // 3. Truce with unmet entrant -> refusal uses "an unknown empire", never names entrant.
+    let turn = s.turn;
+    s.diplomacy
+        .as_mut()
+        .unwrap()
+        .relations
+        .iter_mut()
+        .find(|r| r.between(TeamId(0), TeamId(2)))
+        .unwrap()
+        .guarantee_until = turn + 2;
+    let truce_errs = validate_orders(&s, PlayerId(0), &[war(1)]);
+    assert_eq!(truce_errs.len(), 1, "{truce_errs:?}");
+    assert!(
+        truce_errs[0].message.contains("unknown empire"),
+        "{truce_errs:?}"
+    );
+    assert!(!truce_errs[0].message.contains(&c2_name), "{truce_errs:?}");
+
+    // 4. An entrant's hidden unit standing on an explored-but-fogged tile does not leak through
+    //    `MoveUnitPath` ("known enemy" checks only visible units), and `MoveUnit` into an
+    //    unexplored tile owned by the unmet entrant stays an ordinary exploration order.
+    s.diplomacy
+        .as_mut()
+        .unwrap()
+        .relations
+        .iter_mut()
+        .find(|r| r.between(TeamId(0), TeamId(2)))
+        .unwrap()
+        .guarantee_until = 0;
+    let fog_tile = h(10, 4);
+    let past_fog = h(11, 4);
+    let temp_scout = spawn_unit(&mut s, PlayerId(0), UnitKind::Scout, h(9, 4));
+    legatum_core::visibility::update_explored(&mut s);
+    s.units.remove(&temp_scout);
+    // Place unmet entrant 2's unit on (10,4) in fog (not currently visible to player 0).
+    spawn_unit(&mut s, PlayerId(2), UnitKind::Spearman, fog_tile);
+    let through_fog_unit = Order::MoveUnitPath {
+        unit: u,
+        to: past_fog,
+        path: vec![h(8, 4), h(9, 4), fog_tile, past_fog],
+        stop_on_block: false,
+    };
+    let fog_errs = validate_orders(&s, PlayerId(0), &[war(1), through_fog_unit]);
+    assert!(fog_errs.is_empty(), "{fog_errs:?}");
+    let explore_unmet = Order::MoveUnit {
+        unit: u,
+        to: hidden,
+    };
+    assert!(validate_orders(&s, PlayerId(0), std::slice::from_ref(&explore_unmet)).is_empty());
+    assert!(validate_orders(&s, PlayerId(0), &[war(1), explore_unmet]).is_empty());
 }

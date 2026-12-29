@@ -8,6 +8,7 @@
 // 2026-12-04: Lumber Mill and Aquaculture improvement icons refresh Vitest’s per-file glob cache.
 // 2026-12-06: Fish resource medallion and Fishing Boats improvement icon (#932).
 // 2026-12-28: Munitions resource medallion and Munitions Works building icon (#3691).
+// 2026-12-29: Chip Fab and Microchips icons (#3954).
 const urls = {
   ...import.meta.glob<string>('./assets/icons/*.svg', { eager: true, query: '?url', import: 'default' }),
   // Faction glyphs (heraldry pass): `glyph-<faction>` for marks below ~40 px.
@@ -70,6 +71,7 @@ export function resourceArtSprite(resource: string, physicalPixels: number): HTM
 
 /** Static full-colour resource art for UI surfaces. */
 export function resourceArtUrl(resource: string, sourceSize: 32 | 64 | 128 | 256 = 64): string | null {
+  if (/^microchips?$/i.test(resource)) return iconUrl('supply-microchips');
   // The core's pending Future-era rename still sends Lithium in older views and saves.
   const subject = resource.toLowerCase() === 'lithium' ? 'silicon' : resource.toLowerCase();
   return resourceUrls[`./assets/resources/${subject}-${sourceSize}.png`] ?? null;

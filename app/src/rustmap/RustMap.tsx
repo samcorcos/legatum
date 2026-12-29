@@ -6,13 +6,15 @@
 // an open tile picker's pick first (map/tilePickers.ts `pickerClick`). Around it stand the ordinary map's minimap and
 // lens bar (map/MapLensBar.tsx), the compass rose and the Settle lens's site card; the worker draws the lens's sites
 // and the Yields icons. If it cannot run, `onFail` puts the ordinary map back.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { fromOffset, hexEq, hexToPixel, pixelToHex, tileIndex } from '../hex';
+import { withDeclaredWars } from '../empires';
+import { knownBounds } from '../map/knownBounds';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { Hex } from '../types';
 import { HEX_SIZE } from '../map/grid';
 import { clampCamera, emptyGesture, gestureStep, isDoubleTap, LONG_PRESS_MS, zoomCamera, type GestureEvent, type Point, type Tap } from '../map/gestures';
-import { worldBounds } from '../map/render';
+import { pingsFor } from '../teamPing';
 import { notifyMapCamera, registerMapCamera } from '../map/camera';
 import { CompassRose } from '../map/CompassRose';
 import { COMPASS_CLIMB, placeCompass as compassPlace, type CompassObstacle } from '../map/compass';
@@ -76,6 +78,8 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
   const [hover, setHoverState] = useState<{ hex: Hex } | null>(null);
   const hovered = useRef<Hex | null>(null);
   const setHover = (h: Hex | null) => {
+    const v = seen.current;
+    if (h && v && !v.tiles[tileIndex(h, v.width, v.height)]?.explored) h = null;
     hovered.current = h;
     setHoverState((was) => (h ? (was && hexEq(was.hex, h) ? was : { hex: h }) : null));
   };
@@ -107,6 +111,11 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
   const canPing = useGame((s) => s.canPing());
   const forecastTick = useGame((s) => s.forecastTick);
   const readOnly = useGame(isReadOnlyObserver);
+  const allPings = useGame((s) => s.pings);
+  const bounds = useMemo(() => view && knownBounds(withDeclaredWars(view, orders, orderErrors), readOnly, pingsFor(view, allPings)),
+    [view, orders, orderErrors, readOnly, allPings]);
+  const navigation = useRef(bounds);
+  navigation.current = bounds;
   const still = useReducedMotion();
   const stillRef = useRef(still);
   stillRef.current = still;
@@ -210,7 +219,7 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
       post({ type: 'tap', id: asks, json });
     });
     look.current = () => {
-      if (seen.current) clampCamera(camera.current, worldBounds(seen.current), { w: box.clientWidth, h: box.clientHeight });
+      if (navigation.current) clampCamera(camera.current, navigation.current, { w: box.clientWidth, h: box.clientHeight });
       const { x, y, zoom } = camera.current;
       stats.settled = false;
       post({ type: 'camera', x, y, zoom: zoom * dpr });
@@ -323,11 +332,11 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
   const panels = useRef<Box[]>([]);
   const compassPanels = useRef<CompassObstacle[]>([]);
   placeCompass.current = () => {
-    const el = compassRef.current, box = wrap.current, v = seen.current;
-    if (!el || !box || !v) return;
+    const el = compassRef.current, box = wrap.current, frame = navigation.current;
+    if (!el || !box || !frame) return;
     // The phone shell's Turn medallion and notices hold the corner: the rose may step up past them a short way (#2131).
     const climb = el.closest('.game')?.querySelector('.m-shell') ? COMPASS_CLIMB : 0;
-    const { x, y, covered } = compassPlace(worldBounds(v), camera.current, box.clientWidth, box.clientHeight, compassPanels.current, undefined, climb);
+    const { x, y, covered } = compassPlace(frame, camera.current, box.clientWidth, box.clientHeight, compassPanels.current, undefined, climb);
     const transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     if (el.style.transform !== transform) el.style.transform = transform;
     if (el.classList.contains('covered') !== covered) el.classList.toggle('covered', covered);
@@ -634,6 +643,7 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
       // Over a card: off the map, as MapCanvas's canvas sees it.
       if (!gesture.current.contacts.length && !onMap(e)) { live.current.setHover(null); return; }
       step({ type: 'move', id: e.pointerId, point: at(e) });
+      if (gesture.current.phase === 'pan' || gesture.current.phase === 'pinch') return;
       // Only a real mouse hovers: a touch screen's tap would stand a hover card over its own card.
       if ((e.pointerType || 'mouse') !== 'mouse' || pointerKind.current !== 'mouse') return;
       const h = hexAt(at(e));

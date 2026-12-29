@@ -1,9 +1,8 @@
-//! Victory points: World Age cards, held rival capitals, Great Works and faction goals.
+//! Victory points: missions (`crate::missions`) and held rival capitals.
 //! Metric and VP math live here; `update` (run at the end of each turn) applies changes.
 
 use crate::economy;
 use crate::events::Event;
-use crate::goals::{self, GoalKind};
 use crate::state::GameState;
 use crate::types::*;
 use std::collections::BTreeMap;
@@ -142,7 +141,8 @@ pub(crate) fn economy_value_with_wonders(
 /// An empire's public technological progress: furthest era entered (times 1000), ties broken by
 /// technologies known.
 pub fn advancement(state: &GameState, p: PlayerId) -> i32 {
-    i32::from(crate::objectives::era_of(state, p)) * 1000 + state.player(p).techs.len() as i32
+    i32::from(crate::eras::age_of(state, p)) * 1000
+        + crate::eras::known_count(state.setup.rule_experiments, &state.player(p).techs) as i32
 }
 
 /// An empire's army strength: combat value of its units and aircraft in cities, including era
@@ -163,50 +163,11 @@ pub fn army_strength(state: &GameState, p: PlayerId) -> i32 {
 
 /// Visit each victory point source held by `p` without intermediate allocations.
 fn each_vp(state: &GameState, p: PlayerId, mut add: impl FnMut(VpSource, u32)) {
-    let player = state.player(p);
-    let missions = crate::missions::enabled(state);
-    // In a missions game a wonder is the work of a mission, which scores by itself.
-    if let Some(building) = player.great_work_completed.filter(|_| !missions) {
-        for tile in &state.map.tiles {
-            if tile
-                .landmark
-                .is_some_and(|s| s.of == p && s.building == building)
-                && tile.owner == Some(p)
-            {
-                add(VpSource::GreatWork { of: p }, GREAT_WORK_VP);
-            }
-        }
-    }
-    if missions {
-        crate::missions::each_vp(state, p, &mut add);
-    }
-    for (era, record) in &player.eras {
-        if record.scored.is_some() && !missions {
-            add(
-                VpSource::EraObjective { era: *era },
-                crate::objectives::card_vp(*era),
-            );
-        }
-    }
+    crate::missions::each_vp(state, p, &mut add);
     let team = state.team_of(p);
     for c in state.cities.values() {
         if c.owner == p && c.original_capital && state.team_of(c.founder) != team {
             add(VpSource::CapitalTaken { capital: c.id }, CAPITAL_VP);
-        }
-    }
-    if missions {
-        return;
-    }
-    for other in &state.players {
-        let holder = match goals::spec_of(state, other.id).kind {
-            goals::GoalKind::Held => goals::held_by(state, other.id),
-            _ => other.faction_goal_done.then_some(other.id),
-        };
-        if holder == Some(p) {
-            add(
-                VpSource::FactionGoal { of: other.id },
-                goals::spec(other.faction).vp,
-            );
         }
     }
 }
@@ -218,12 +179,8 @@ pub fn vp(state: &GameState, p: PlayerId) -> Vec<(VpSource, u32)> {
     out
 }
 
-/// VP for a world wonder (rules 106, #1010): 1 VP, builder-only while held. Capturing a rival's
-/// wonder denies their 1 VP and awards 0 VP to the captor.
-pub const GREAT_WORK_VP: u32 = 1;
-
-/// VP for each rival original capital held (Sam, 2026-11-22, via the Fable review): held like a
-/// world wonder, not kept for good.
+/// VP for each rival original capital held (Sam, 2026-11-22, via the Fable review): kept only while
+/// held, not for good.
 pub const CAPITAL_VP: u32 = 1;
 
 /// The rival original capitals `p` holds now, by city id, with their names. Each is worth
@@ -241,7 +198,7 @@ pub fn capitals_held(state: &GameState, p: PlayerId) -> Vec<(CityId, String)> {
 
 /// Who holds each rival original capital that scores now: city id to (holder, city name).
 /// Barbarians never score.
-pub(crate) fn capital_holders(state: &GameState) -> BTreeMap<CityId, (PlayerId, String)> {
+pub(crate) fn capital_holders(state: &GameState) -> CapitalHolders {
     state
         .cities
         .values()
@@ -254,14 +211,10 @@ pub(crate) fn capital_holders(state: &GameState) -> BTreeMap<CityId, (PlayerId, 
         .collect()
 }
 
-/// Report every capital point that changed hands since `before` (the start of the turn), the
-/// way a world wonder's change of hands is reported: the old holder's loss, then the new
+/// Report every capital point that changed hands since `before` (the start of the turn):
+/// the old holder's loss, then the new
 /// holder's gain.
-fn check_capitals(
-    state: &GameState,
-    before: &BTreeMap<CityId, (PlayerId, String)>,
-    events: &mut Vec<Event>,
-) {
+fn check_capitals(state: &GameState, before: &CapitalHolders, events: &mut Vec<Event>) {
     let now = capital_holders(state);
     for (capital, (old, name)) in before {
         if now.get(capital).map(|h| h.0) != Some(*old) {
@@ -312,7 +265,7 @@ pub fn score_parts(state: &GameState, p: PlayerId) -> Vec<(ScorePart, u32, u32)>
         [
             state.cities_of(p).count() as u32,
             state.cities_of(p).map(|c| c.buildings.len() as u32).sum(),
-            player.techs.len() as u32,
+            crate::eras::known_count(state.setup.rule_experiments, &player.techs) as u32,
             state.cities_of(p).map(|c| c.population.max(0) as u32).sum(),
             vp_total(state, p),
         ]
@@ -381,23 +334,17 @@ pub fn team_target(state: &GameState, team: TeamId) -> u32 {
     state.setup.rule_experiments.solo_vp_target() * (state.team_members(team).len() as u32).max(1)
 }
 
-/// End-of-turn scoring: score objectives and goals, check victory.
-/// Runs after every other phase and before the turn counter advances.
-pub fn update(state: &mut GameState, events: &mut Vec<Event>) {
-    let vp = crate::objectives::CaptureVpSnapshot::new(state);
-    update_with_capture_snapshot(state, events, &vp);
-}
+/// Who holds each scoring rival original capital, by city: the holder and the city's name.
+pub(crate) type CapitalHolders = BTreeMap<CityId, (PlayerId, String)>;
 
-/// End-of-turn scoring with the VP relation frozen before this turn's captures.
-pub fn update_with_capture_snapshot(
-    state: &mut GameState,
-    events: &mut Vec<Event>,
-    vp: &crate::objectives::CaptureVpSnapshot,
-) {
+/// End-of-turn scoring: open Ages, finish great deeds, count missions, check victory.
+/// Runs after every other phase and before the turn counter advances. `capitals` is who held each
+/// rival capital at the start of the turn (`capital_holders`), so a change of hands is reported.
+pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>, capitals: &CapitalHolders) {
     if state.finished {
         return;
     }
-    crate::objectives::update(state, events, vp);
+    crate::eras::open_ages(state, events);
     for id in state
         .players
         .iter()
@@ -405,10 +352,6 @@ pub fn update_with_capture_snapshot(
         .map(|p| p.id)
         .collect::<Vec<_>>()
     {
-        // Sakoku's countdown: one more turn end closed.
-        if let Some(n) = state.player_mut(id).sakoku_turns {
-            state.player_mut(id).sakoku_turns = Some(n + 1);
-        }
         // One more turn of work on the royal tomb; at its target the tomb stands.
         if let Some(city) = crate::goals::tomb_turn_end(state, id) {
             let c = &state.cities[&city];
@@ -419,18 +362,21 @@ pub fn update_with_capture_snapshot(
                 at: c.pos,
             });
         }
-        if !crate::missions::enabled(state) {
-            check_faction_goal(state, id, events);
-        }
     }
     crate::missions::update(state, events);
     for id in (0..state.players.len()).map(|i| PlayerId(i as u8)) {
         check_great_work(state, id, events);
     }
-    check_capitals(state, &vp.capitals, events);
+    check_capitals(state, capitals, events);
     if !state.continued_after_victory {
         check_victory(state, events);
     }
+}
+
+/// `update` for a state built by hand: scores it as it stands, with no report.
+pub fn refresh(state: &mut GameState) {
+    let capitals = capital_holders(state);
+    update(state, &mut Vec::new(), &capitals);
 }
 
 fn check_great_work(state: &mut GameState, of: PlayerId, events: &mut Vec<Event>) {
@@ -439,11 +385,6 @@ fn check_great_work(state: &mut GameState, of: PlayerId, events: &mut Vec<Event>
     };
     let before = state.player(of).great_work_holder;
     let holder = crate::landmarks::find(state, of, building).map(|(_, h)| h);
-    let vp = if crate::missions::enabled(state) {
-        0
-    } else {
-        GREAT_WORK_VP
-    };
     if before == holder {
         return;
     }
@@ -454,7 +395,6 @@ fn check_great_work(state: &mut GameState, of: PlayerId, events: &mut Vec<Event>
             player: old,
             of,
             building,
-            vp,
         });
     }
     if let Some(new) = holder
@@ -464,7 +404,6 @@ fn check_great_work(state: &mut GameState, of: PlayerId, events: &mut Vec<Event>
             player: new,
             of,
             building,
-            vp,
             again: before.is_some(),
         });
     }
@@ -481,72 +420,6 @@ pub fn explored_land_tiles(state: &GameState, p: PlayerId) -> i32 {
         .enumerate()
         .filter(|(i, t)| explored.get(*i) && t.terrain.is_land())
         .count() as i32
-}
-
-/// Claim a Permanent goal once; set or clear a Live goal every turn end (it scores only while it
-/// holds). Held goals score through `goals::holders` and need no claim.
-fn check_faction_goal(state: &mut GameState, p: PlayerId, events: &mut Vec<Event>) {
-    let faction = state.player(p).faction;
-    let spec = goals::spec_of(state, p);
-    let done = state.player(p).faction_goal_done;
-    let reached = match spec.kind {
-        GoalKind::Permanent => done || goals::reached(state, p),
-        GoalKind::Live => goals::reached(state, p),
-        GoalKind::Held => return check_held_goal(state, p, events),
-    };
-    if reached == done {
-        return;
-    }
-    let player = state.player_mut(p);
-    player.faction_goal_done = reached;
-    if reached {
-        let again = player.faction_goal_reached_before;
-        player.faction_goal_reached_before = true;
-        events.push(Event::FactionGoalCompleted {
-            player: p,
-            faction,
-            vp: spec.vp,
-            again,
-        });
-    } else {
-        events.push(Event::FactionGoalLost {
-            player: p,
-            faction,
-            vp: spec.vp,
-        });
-    }
-}
-
-/// A Held goal scores for whoever holds its item (`goals::held_by`); report every change of
-/// hands, the owner's own flag following whether it holds the item itself.
-fn check_held_goal(state: &mut GameState, of: PlayerId, events: &mut Vec<Event>) {
-    let faction = state.player(of).faction;
-    let vp = goals::spec_of(state, of).vp;
-    let holder = goals::held_by(state, of);
-    state.player_mut(of).faction_goal_done = holder == Some(of);
-    let before = state.player(of).goal_holder;
-    if holder == before {
-        return;
-    }
-    let player = state.player_mut(of);
-    player.goal_holder = holder;
-    let again = player.faction_goal_reached_before;
-    if let Some(old) = before {
-        events.push(Event::FactionGoalLost {
-            player: old,
-            faction,
-            vp,
-        });
-    }
-    if let Some(new) = holder {
-        player.faction_goal_reached_before = true;
-        events.push(Event::FactionGoalCompleted {
-            player: new,
-            faction,
-            vp,
-            again,
-        });
-    }
 }
 
 fn team_population(state: &GameState, team: TeamId) -> i32 {
@@ -965,16 +838,15 @@ mod capitals_victory_tests {
 #[cfg(test)]
 mod held_capital_tests {
     use super::*;
-    use crate::objectives::CaptureVpSnapshot;
     use crate::rules::test_support::{city, game, hex};
 
     /// One turn end: `change` happens during the turn, then scoring runs against the
     /// start-of-turn snapshot, as `resolve_turn` does.
     fn turn(s: &mut GameState, change: impl FnOnce(&mut GameState)) -> Vec<Event> {
-        let snapshot = CaptureVpSnapshot::new(s);
+        let capitals = capital_holders(s);
         change(s);
         let mut events = Vec::new();
-        update_with_capture_snapshot(s, &mut events, &snapshot);
+        update(s, &mut events, &capitals);
         events
     }
 
@@ -1103,9 +975,7 @@ mod continue_after_victory_tests {
         // Win via turn limit.
         s.setup.turn_limit = Some(5);
         s.turn = 5;
-        s.players[0].faction = Faction::Sparta;
-        s.setup.players[0].faction = Faction::Sparta;
-        s.players[0].faction_goal_done = true;
+        crate::missions::fixture::score(&mut s, PlayerId(0), 2);
         let (mut won, events) = resolve_turn(&s, &no_orders());
         assert!(won.finished);
         assert_eq!(won.winner, Some(TeamId(0)));
@@ -1129,12 +999,12 @@ mod continue_after_victory_tests {
         assert!(!won.can_continue_after_victory());
         assert!(won.continue_after_victory().is_err());
 
-        // View exposes continued_after_victory and keeps fog-of-war (history hidden).
+        // View exposes continued_after_victory; its record is the one of a game in play.
         let view = crate::view::player_view(&won, PlayerId(0));
         assert!(view.continued_after_victory);
         assert!(!view.finished);
         assert_eq!(view.winner, Some(TeamId(0)));
-        assert!(view.history.is_none());
+        assert!(view.history.unwrap().owner_deltas.is_empty());
 
         // Serde round-trip preserves continued_after_victory.
         let saved = serde_json::to_string(&won).unwrap();
@@ -1170,6 +1040,40 @@ mod continue_after_victory_tests {
                 .iter()
                 .any(|e| matches!(e, Event::GameWon { .. } | Event::GameDrawn { .. }))
         );
+    }
+
+    #[test]
+    fn ending_a_game_early_leaves_no_winner_and_is_no_draw() {
+        let (mut s, _) = resolve_turn(&single_player_game(), &no_orders());
+        assert!(!s.ended_early());
+        s.end_early().unwrap();
+        assert!(s.finished && s.ended_early() && s.winner.is_none());
+        assert!(s.end_early().is_err(), "it is already over");
+        assert!(!s.can_continue_after_victory());
+        let view = crate::view::player_view(&s, PlayerId(0));
+        assert!(view.finished && view.ended_early);
+        assert_eq!(view.history.as_ref(), Some(&s.history));
+        let loaded: GameState = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert!(loaded.ended_early());
+
+        // A draw by the rules is not an early end.
+        let mut drawn = single_player_game();
+        drawn.setup.turn_limit = Some(drawn.turn);
+        drawn.cities.clear();
+        city(&mut drawn, 0, hex(2, 5), 3);
+        city(&mut drawn, 1, hex(8, 5), 3);
+        let (drawn, _) = resolve_turn(&drawn, &no_orders());
+        assert!(drawn.finished && !drawn.ended_early());
+
+        // Ending a game played on past its victory keeps its winner.
+        let mut won = s.clone();
+        won.winner = Some(TeamId(0));
+        won.continue_after_victory().unwrap();
+        assert!(!won.ended_early());
+        won.end_early().unwrap();
+        assert!(won.ended_early());
+        assert_eq!(won.winner, Some(TeamId(0)));
+        assert!(!won.can_continue_after_victory());
     }
 
     #[test]
@@ -1270,10 +1174,8 @@ mod score_victory_tests {
         city(&mut s, 0, hex(2, 5), 3);
         city(&mut s, 1, hex(8, 5), 3);
         city(&mut s, 1, hex(8, 9), 3);
-        // Seat 0 holds 2 VP (its goal) and one city; seat 1 holds no VP and two cities.
-        s.players[0].faction = Faction::Sparta;
-        s.setup.players[0].faction = Faction::Sparta;
-        s.players[0].faction_goal_done = true;
+        // Seat 0 holds 2 VP (missions) and one city; seat 1 holds no VP and two cities.
+        crate::missions::fixture::score(&mut s, PlayerId(0), 2);
         s.players[1].techs = s.players[0].techs.clone();
         assert!(team_vp(&s, TeamId(0)) > team_vp(&s, TeamId(1)));
         assert!(team_score(&s, TeamId(1)) < team_score(&s, TeamId(0)));
@@ -1297,9 +1199,7 @@ mod score_victory_tests {
         city(&mut s, 0, hex(2, 5), 3);
         city(&mut s, 1, hex(8, 5), 13);
         s.players[1].techs = s.players[0].techs.clone();
-        s.players[0].faction = Faction::Sparta;
-        s.setup.players[0].faction = Faction::Sparta;
-        s.players[0].faction_goal_done = true;
+        crate::missions::fixture::score(&mut s, PlayerId(0), 2);
         // 2 VP (200) against ten more citizens (100) and... make them level with two buildings.
         let id = *s
             .cities

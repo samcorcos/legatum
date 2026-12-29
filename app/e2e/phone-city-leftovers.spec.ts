@@ -9,7 +9,11 @@ import { openGame, openSave, readSaveFile } from './autosave';
 import { test, expect } from './fixtures';
 import { coreFixture } from '../src/test/coreFixture';
 import { buyCityState } from '../src/test/buyCityState';
+import { beginWonder } from '../src/test/fixtureEngine';
 import { goalCitiesFixture } from '../src/test/goalCitiesFixture';
+import { wallsFixture } from '../src/test/wallsFixture';
+import { BUILDING_NAME, TECHS } from '../src/data';
+import type { BuildingKind } from '../src/types';
 import type { GameWindow } from './tour/helpers';
 
 const SIZES = [{ width: 390, height: 664 }, { width: 320, height: 568 }] as const;
@@ -260,7 +264,7 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
     await expect(sheet.getByTestId('city-raze-row')).toHaveCount(0);
   });
 
-  test('the city page keeps what the old sheet showed: kept progress, locked wonders, the captor\'s take, Compare cities', async ({ page }, info) => {
+  test('the city page keeps what the old sheet showed: kept progress, the captor\'s take, Compare cities', async ({ page }) => {
     test.setTimeout(150_000);
     await openLate(page);
     const basel = await cityId(page, 'Basel');
@@ -286,76 +290,13 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
     await expect(sheet.getByTestId('city-bounty')).toContainText('A captor takes about 180 Gold');
     await expect(sheet.getByTestId('city-bounty').locator('.m-row')).not.toHaveClass(/alarm/);
     await expect(sheet.getByTestId('city-bounty')).toContainText(/Its share of your treasury|Doubled: it is your capital/);
-    // No "One per empire" section: the locked wonders close the World wonders group, folded into one row; a tap lists
-    // each with what it needs.
-    await expect(sheet.getByTestId('city-page-once')).toHaveCount(0);
-    const wonders = sheet.locator('section[aria-label="World wonders"]');
-    await expect(wonders.getByTestId('city-page-locked')).toHaveCount(1);
-    await tapClear(page, 'city-page-locked', sheet);
-    await expect(sheet.getByTestId('wonder-locked').first()).toBeVisible();
-    expect(await sheet.getByTestId('wonder-locked').count()).toBeGreaterThan(0);
     expect(await fits(page, '[data-testid="city-page"]')).toEqual([]);
     expect(await small(page, '[data-testid="city-page"]')).toEqual([]);
-    await sheet.getByTestId('wonder-locked').first().scrollIntoViewIfNeeded();
-    await shot(page, info, size, 'locked-wonders');
     // Cities › (under Built) opens the Cities list.
     await expect(sheet.getByTestId('city-page-compare')).toHaveText('Cities ›');
     await tapClear(page, 'city-page-compare', sheet);
     await expect(page.getByTestId('empire-list')).toBeVisible();
     await expect(sheet).toHaveCount(0);
-  });
-
-  test('a lost wonder race is named in the tray with a queue waiting behind it, and Resume answers it (#2883)', async ({ page }, info) => {
-    await openLate(page);
-    const id = (await safeCities(page))[0]!;
-    const lose = (queued: boolean) => page.evaluate(({ id, queued }) => {
-      const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
-      const rival = v.players.find((p) => p.faction === 'Byzantium')!;
-      const views = [...s.views!];
-      views[s.seat] = { ...v, diplomacy: { ...v.diplomacy, met: [...new Set([...(v.diplomacy.met ?? []), rival.team])] }, cities: v.cities.map((c) => c.id !== id || !c.detail ? c : { ...c, detail: { ...c.detail,
-        producing: null, production_stored: 0, production_queue: queued ? [c.detail.options.find((o) => o.item.kind === 'Unit' && !o.resource_blocker)!.item] : [],
-        wonder_lost: { turn: v.turn - 1, winner: rival.id, building: 'MaribDam', production: 140, gold: 70 } } }) };
-      const orders = [...s.orders];
-      orders[s.seat] = (orders[s.seat] ?? []).filter((o) => !('city' in o) || o.city !== id);
-      s.set({ views, orders });
-      s.select({ kind: 'city', id }, true);
-    }, { id, queued });
-
-    await lose(true);
-    const line = page.getByTestId('city-race-lost');
-    await expect(line).toContainText('Marib Dam lost to Byzantium');
-    await expect(page.getByTestId('city-now')).toContainText('Waiting');
-    expect(await fits(page, '[data-testid="city-tray"]')).toEqual([]);
-    expect((await page.getByTestId('city-tray').boundingBox())!.height).toBeLessThanOrEqual(252);
-    await info.attach('race lost, queue waiting', { body: await page.screenshot(), contentType: 'image/png' });
-    // Resume keeps its size beside the line, and a tap up to 8 px above or below it is still Resume, not City or ×.
-    const resume = page.getByTestId('race-lost-resume');
-    expect(await resume.evaluate((el) => {
-      const r = el.getBoundingClientRect(), x = r.x + r.width / 2;
-      return [r.top - 8, r.top + r.height / 2, r.bottom + 7].map((y) => el.contains(document.elementFromPoint(x, y)));
-    })).toEqual([true, true, true]);
-    // A purchase ordered this turn takes the line, so its Cancel stays in reach.
-    const purchase = (on: boolean) => page.evaluate(({ id, on }) => {
-      const s = (window as unknown as GameWindow).legatum.getState(), orders = [...s.orders];
-      const mine = (orders[s.seat] ?? []).filter((o) => o.type !== 'BuyItem');
-      orders[s.seat] = on ? [...mine, { type: 'BuyItem', city: id, item: { kind: 'Building', building: 'Forge' } }] : mine;
-      s.set({ orders });
-    }, { id, on });
-    await purchase(true);
-    await expect(page.getByTestId('pending-purchase')).toContainText('Buying Forge');
-    await expect(line).toHaveCount(0);
-    await purchase(false);
-    await resume.tap();
-    await expect(line).toHaveCount(0);
-    await expect(page.getByTestId('city-now')).not.toContainText('Waiting');
-
-    await lose(false);
-    // The title asks for the choice, so the line only says why.
-    await expect(line).toHaveText('Marib Dam lost to Byzantium');
-    await expect(page.getByTestId('city-tray-title')).toHaveText(/^Choose what .+ builds$/);
-    await expect(page.getByTestId('race-lost-resume')).toHaveCount(0);
-    expect(await fits(page, '[data-testid="city-tray"]')).toEqual([]);
-    await info.attach('race lost, nothing queued', { body: await page.screenshot(), contentType: 'image/png' });
   });
 
   test('an upgrade waits behind its building: + Queue after it queues both; Compare lists where else it builds', async ({ page }, info) => {
@@ -562,54 +503,38 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
       .toMatchObject({ city: thun });
   });
 
-  test('with the advisor on, a world wonder\'s site is taught in the aim tray: the Grand Canal\'s marked tile, then Build, no Turn off', async ({ page }, info) => {
+  test('with the advisor on, a mission\'s world wonder is left to the player: the ring on the wonders, then the aim tray asks for the tile', async ({ page }, info) => {
     test.setTimeout(180_000);
-    await openLate(page, 'p892-race-panel-t203', '203', 'none');
+    // A city whose mission asks for a wonder, offered only one.
+    const { fixture: f, own: city } = wallsFixture();
+    Object.assign(f.cities.find((c) => c.id === city)!, { population: 8, producing: null, prod: 0, food: 0, productionQueue: [], productionBanked: [], buildings: ['Factory'] });
+    f.players[0].techs = [...TECHS];
+    beginWonder(f, 0, city);
+    await openFixture(page, coreFixture(f), f.turn, 'none');
     await skipAnswers(page);
-    // A safe city that can build the Grand Canal, offered only it (wonder-placement.spec.ts's way), so the advisor's pick is
-    // the wonder and its site.
-    const safe = await safeCities(page);
-    const city = await page.evaluate((safe) => {
-      const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
-      return v.cities.find((c) => safe.includes(c.id) && c.detail?.options.some((o) => o.item.kind === 'Wonder' && o.item.building === 'GrandCanal'))?.id ?? null;
-    }, safe);
-    expect(city, 'a safe city that can build the Grand Canal').not.toBeNull();
-    await freeCity(page, city!);
-    await page.evaluate((id) => {
+    const wonder = await page.evaluate((id) => {
       const store = (window as unknown as GameWindow).legatum, s = store.getState(), views = s.views!.slice(), v = views[s.seat]!;
+      const pick = v.cities.find((c) => c.id === id)!.detail!.options.find((o) => o.item.kind === 'Wonder')!;
       views[s.seat] = { ...v, cities: v.cities.map((c) => c.id !== id ? c : { ...c, detail: { ...c.detail!, producing: null, production_queue: [],
-        options: c.detail!.options.filter((o) => o.item.kind === 'Wonder' && o.item.building === 'GrandCanal') } }) };
+        options: c.detail!.options.filter((o) => o.item.kind === 'Wonder' && pick.item.kind === 'Wonder' && o.item.building === pick.item.building) } }) };
       store.setState({ views });
+      return pick.item.kind === 'Wonder' ? pick.item.building : '';
     }, city);
-    await select(page, city!);
+    await select(page, city);
     const card = page.locator(`[data-testid="advisor"][data-advisor-id="city:${city}"]`);
     await expect(card).toBeVisible({ timeout: 20_000 });
-    const canal = page.getByTestId('city-tray').locator('[data-testid="build-card"][data-item^="w:GrandCanal"]').first();
-    await ringedOn(page, canal);
-    await canal.tap();
+    const build = page.getByTestId('city-tray').locator(`[data-testid="build-card"][data-item^="w:${wonder}"]`).first();
+    await ringedOn(page, build);
+    await build.tap();
     const detail = page.getByTestId('build-detail');
-    await ringedOn(page, detail.locator('[data-advisor-action="build"]'));
+    await expect(card).toContainText('Choose a world wonder to build.');
     await detail.locator('[data-advisor-action="build"]').tap();
-    // The site aim: the step docks in the aim tray's foot, never the desktop placement card, and the ring is on a site.
+    // The aim tray asks for the tile itself: the advisor steps aside.
     const aim = page.getByTestId('city-placement');
     await expect(aim).toBeVisible();
-    await expect(aim.getByTestId('aim-title')).toHaveText(/Grand Canal/);
-    await expect(card).toContainText('Tap the marked tile.');
-    await dockedIn(card, aim);
-    const ring = page.locator('.advisor-ring.map-target');
-    await expect(ring).toBeVisible({ timeout: 10_000 });
-    await page.waitForTimeout(800);
+    await expect(aim.getByTestId('aim-title')).toHaveText(`Tap a marked tile for the ${BUILDING_NAME[wonder as BuildingKind]}`);
+    await expect(card).toHaveCount(0);
     await shot(page, info, size, 'advisor-wonder-site');
-    const r = (await ring.boundingBox())!;
-    await page.touchscreen.tap(Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2));
-    await expect(card).toContainText('Tap Build.');
-    await dockedIn(card, aim);
-    await ringedOn(page, aim.getByTestId('aim-confirm'));
-    await shot(page, info, size, 'advisor-wonder-build');
-    await aim.getByTestId('aim-confirm').tap();
-    await expect(aim).toHaveCount(0);
-    await expect.poll(async () => (await orders(page)).find((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city))
-      .toMatchObject({ city });
   });
 
   test('with the advisor on, Byzantium\'s Buy a city rings Buy in the rival city tray, with no sheet opened', async ({ page }, info) => {

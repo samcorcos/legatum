@@ -1,5 +1,5 @@
 // What the phone shell shares with the desktop UI: the menu's file actions, the play clock, the turn failure's save
-// path, the Age card's route to VP, the film player and the moment queue. One copy each, used by both layouts. This is
+// path, the film player and the moment queue. One copy each, used by both layouts. This is
 // the ONLY file under mobile/ that may import from the desktop panels' modules (mobile/boundary.test.ts enforces it).
 import { useCelebration } from '../celebrate/MomentLane';
 import { heldMoment } from '../celebrate/moments';
@@ -13,13 +13,11 @@ export { AskBar } from '../ui/CommandBar';
 export { openAsk } from '../ui/ask/askState';
 /** A turn that will not finish: the desktop dialog's save path (the game file and its history), shared, not copied. */
 export { saveAndReport } from '../ui/TurnFailureDialog';
-// VP on offer opens the desktop's own route to it (the Age card's Pay plate, or the faction act's decision).
-export { openPoints } from '../ui/ageCard/openPoints';
 /** A unit's moves as pips, a bonus move in gilt. */
 export { MAX_MOVE_PIPS, MovePips } from '../ui/MovePips';
 /** The one shared film player (letterboxed on an upright screen) and the moment playback the plates read
  * (mobile/moments/). Both stay where they are: the desktop takeovers use the same ones. */
-export { Cinematic } from '../celebrate/Cinematic';
+export { Cinematic, type FilmScene } from '../celebrate/Cinematic';
 export { useCelebration };
 /** Your fights are still playing: the turn's story and alarms come after them. */
 export { useStoryWaits } from '../celebrate/FightStrip';

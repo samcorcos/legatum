@@ -78,6 +78,48 @@ describe.skipIf(!available)('WASM diplomacy behavior', () => {
     const reports = [p.fixtureClient, p.core].map((client) => client.endTurn({ 0: orders }));
     for (const report of reports) expect(report.events.some((e) => e.type === 'Battle' && e.attacker === archer && e.defender.kind === 'City')).toBe(true);
   });
+  it('validates and resolves movement and ranged attacks against a direct defensive ally of a surprise-war target', () => {
+    let horse = 0;
+    let archer = 0;
+    const defenderTile = fromOffset(9, 6);
+    const defenderUnitTile = fromOffset(10, 6);
+    const p = fixture(true, (s) => {
+      // Place team 2's city adjacent to (9,6) and (10,6) so team 2 owns both closed tiles.
+      const c2 = s.cities.find((c) => c.owner === 2)!;
+      moveCity(s, c2, fromOffset(10, 5));
+      for (const h of [defenderTile, defenderUnitTile]) {
+        const i = idxOf(s, h);
+        s.owner[i] = 2;
+        s.tileCity[i] = c2.id;
+      }
+      horse = spawnUnit(s, 0, 'Horseman', fromOffset(8, 6), false).id;
+      archer = spawnUnit(s, 0, 'Archer', fromOffset(8, 6), false).id;
+      spawnUnit(s, 2, 'Spearman', defenderUnitTile, false);
+      for (let i = 0; i < s.terrain.length; i++) s.players[0].explored[i] = 1;
+      refreshVision(s);
+    });
+    // Form Alliance between team 1 (target) and team 2 (defensive ally).
+    step(p, { 1: [{ type: 'ProposeTreaty', to: 2, kind: 'Alliance' }] });
+    step(p, { 2: [accept(1)] });
+
+    const pathMove: Order = { type: 'MoveUnitPath', unit: horse, to: defenderTile, path: [defenderTile], stop_on_block: false };
+    const shot: Order = { type: 'RangedAttack', unit: archer, target: defenderUnitTile };
+    const orders = [war(1), pathMove, shot];
+    for (const client of [p.fixtureClient, p.core]) {
+      expect(client.validate(0, [pathMove])).toHaveLength(1);
+      expect(client.validate(0, [shot])).toHaveLength(1);
+      expect(client.validate(0, orders)).toEqual([]);
+    }
+    const reports = [p.fixtureClient, p.core].map((client) => client.endTurn({ 0: orders }));
+    for (const report of reports) {
+      expect(report.events.some((e) => e.type === 'OrderFailed' && e.player === 0)).toBe(false);
+      expect(report.events.some((e) => e.type === 'WarJoined' && e.team === 2 && e.ally === 1)).toBe(true);
+      expect(report.events.some((e) => e.type === 'Battle' && e.attacker === archer)).toBe(true);
+    }
+    for (const client of [p.fixtureClient, p.core]) {
+      expect(client.view(0).units.find((u) => u.id === horse)?.pos).toEqual(defenderTile);
+    }
+  });
   it('rejects an Alliance between empires that have not met, then allows it once they have', () => {
     const p = fixture(false, (s) => { s.diplomacy!.contacts = []; }, false);
     const order: Order = { type: 'ProposeTreaty', to: 1, kind: 'Alliance' };

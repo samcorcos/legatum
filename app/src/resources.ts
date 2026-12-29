@@ -1,7 +1,7 @@
 // Map resources (G11 increment 1): display data exported from crates/core/src/resources.rs by
 // crates/ai/tests/ui_rules.rs, plus the words the UI uses for them. The core is authoritative.
-import { IMPROVEMENT_INFO, RULES, TECH_NAME, factionName, forgesName, itemName, pluralUnit } from './data';
-import { isIndustryMode, unitDirectRawNeed, unitMachinesNeed, unitMunitionsNeed } from './industry';
+import { IMPROVEMENT_INFO, RULES, TECH_NAME, factionName, forgesName, itemName, pluralUnit, resourceRevealedBy } from './data';
+import { formatSupplyNeeds, isIndustryMode, unitDirectRawNeed, unitIndustrySupplyKinds, unitMachinesNeed, unitMunitionsNeed } from './industry';
 import { improvementGain, improvementKindFor, improvementProductionBonusTech, improvementUpgradeYields } from './improvements';
 import { empireIfMet, PEOPLE_NAME, UNKNOWN_EMPIRE } from './empires';
 import { possessiveName } from './plural';
@@ -26,12 +26,13 @@ const ERA_RESOURCES = RULES.supply.eraResources as unknown as (Resource | null)[
 export const eraResource = (era0: number): Resource | null => ERA_RESOURCES[Math.max(0, Math.min(era0, ERA_RESOURCES.length - 1))];
 /** Industry's three manufactured supplies, as their tooltips and the command bar put them. */
 export const STEEL_RULE = 'Each working Forge turns 1 Iron into 1 Steel. A Factory keeps this unless diverted to a Haber–Bosch Plant, and spare Steel lets cities send Production by road.';
-export const MUNITIONS_RULE = 'Each working Munitions Works turns 1 Niter and 1 Coal into 1 Munitions on demand for industrial infantry and rocket artillery.';
-export const MACHINES_RULE = 'Each working Factory turns 1 Steel and 1 Oil into 1 Machines on demand for armour, mechanised infantry and aircraft.';
+export const MUNITIONS_RULE = `Each Munitions Works supplies up to ${RULES.industry.munitionsPerWorks} units. It uses 1 Niter and 1 Coal per unit.`;
+export const MICROCHIPS_RULE = `Each Chip Fab turns 1 Machines and 1 Silicon into ${RULES.industry.microchipsPerFab} Microchips on demand. Until Nuclear Fission, each batch also needs 1 extra Oil. Machines always need Oil.`;
+export const MACHINES_RULE = 'Each working Factory turns 1 Steel and 1 Oil into 1 Machines.';
 
 export const RESOURCE_INFO = RULES.resources as unknown as Record<Resource, ResourceInfo>;
 /** Deposits a technology makes visible on the map. Bonus resources are already visible. */
-export const revealedByTech = (tech: TechId): Resource[] => STRATEGIC_RESOURCES.filter((r) => RESOURCE_INFO[r].revealedBy === tech);
+export const revealedByTech = (tech: TechId, industry = false): Resource[] => STRATEGIC_RESOURCES.filter((r) => resourceRevealedBy(r, industry) === tech);
 /** Supply a known strategic deposit inside your borders gives, and what a Mine on it adds. */
 export const SUPPLY_PER_DEPOSIT: number = RULES.supply.perDeposit;
 export const SUPPLY_PER_MINE: number = RULES.supply.perMine;
@@ -53,10 +54,10 @@ export const RESOURCE_USERS: Partial<Record<Resource, string>> = {
 
 const INDUSTRY_RESOURCE_USERS: Partial<Record<Resource, string>> = {
   Iron: 'your Forges (1 Iron → 1 Steel)',
-  Niter: 'your Musketmen, Fertilizer Works, and Munitions Works (1 Niter + 1 Coal → 1 Munitions)',
+  Niter: 'your Fertilizer Works and Munitions Works (1 Niter + 1 Coal → 1 Munitions)',
   Coal: 'your Munitions Works (1 Niter + 1 Coal → 1 Munitions)',
   Oil: 'your Factories (1 Steel + 1 Oil → 1 Machines)',
-  Silicon: 'your Future drones, armour, and stealth aircraft',
+  Silicon: 'your Chip Fabs',
 };
 
 /** Who needs a resource, in the viewer's faction's building names (rule-aware for Industry mode). */
@@ -68,14 +69,14 @@ export function resourceUsersThisEra(resource: Resource, era: number, faction?: 
   const forges = forgesName(faction as Faction | undefined);
   if (industry) {
     if (resource === 'Iron') return `${forges} (1 Iron → 1 Steel)`;
-    if (resource === 'Niter') return era === 3 ? 'Musketmen' : 'Musketmen, Fertilizer Works and Munitions Works';
+    if (resource === 'Niter') return era === 3 ? 'Munitions Works (1 Niter + 1 Coal → 1 Munitions)' : 'Fertilizer Works and Munitions Works';
     if (resource === 'Coal') return 'Munitions Works (1 Niter + 1 Coal → 1 Munitions)';
     if (resource === 'Oil') return era === 5 ? 'Early Tanks and Biplanes (via Machines)'
       : era === 6 ? 'Tanks, Fighters and Bombers (via Machines)'
-      : era === 7 ? 'Mechanised Infantry, Main Battle Tanks and Jets (via Machines)'
-      : era === 8 ? 'Hunter-Killers, Autonomous Armour and Stealth aircraft (via Machines)'
+      : era === 7 ? 'Mechanised Infantry and Main Battle Tanks (via Machines), jets and Rocket Artillery (via Microchips)'
+      : era === 8 ? 'Hunter-Killers (via Machines), drones, Autonomous Armour and Stealth aircraft (via Microchips)'
       : 'Factories (1 Steel + 1 Oil → 1 Machines)';
-    if (resource === ERA_RESOURCES[ERA_RESOURCES.length - 1]) return 'Combat Drones, Autonomous Armour and Stealth aircraft';
+    if (resource === ERA_RESOURCES[ERA_RESOURCES.length - 1]) return 'Chip Fabs for jets, Rocket Artillery, Combat Drones, Autonomous Armour and stealth aircraft';
     return 'bonus Gold on a worked Copper tile';
   }
   if (resource === 'Iron') return era === 1
@@ -98,6 +99,23 @@ export const isStrategic = (r: Resource): boolean => RESOURCE_INFO[r].class === 
 
 /** The supply a unit uses while it exists in standard rules (Pikeman: Iron). */
 export const unitNeed = (u: UnitKind): Resource | null => UNIT_NEEDS[u] ?? null;
+
+/** The unit draws only the named supply. Its detailed card also traces how to make it. */
+export function unitSupplyLine(unit: UnitKind, faction: Faction, industry: boolean, details?: { canBuy: boolean }): string | null {
+  if (!industry) {
+    const raw = unitNeed(unit);
+    return raw && needText(raw);
+  }
+  const needs = unitIndustrySupplyKinds(unit);
+  const uses = formatSupplyNeeds(needs);
+  if (!uses || !details) return uses;
+  const works = needs.includes('Munitions') ? ` ${MUNITIONS_RULE}` : '';
+  if (needs.includes('Microchips')) return `${uses}. ${MICROCHIPS_RULE}${works}`;
+  if (needs.includes('Machines')) return `${uses}. ${details.canBuy ? 'Build or buy' : 'Build'} in a city with a working Factory, which combines 1 Steel and 1 Oil.${works}`;
+  if (needs.includes('Munitions')) return `${uses}. ${MUNITIONS_RULE}`;
+  if (needs.includes('Steel')) return `${uses}. Each working ${itemName({ kind: 'Building', building: 'Forge' }, faction)} turns 1 Iron into 1 Steel.`;
+  return uses;
+}
 
 /** Rule-aware direct raw strategic supply need (`core::resources::unit_need_in`). */
 export const unitNeedIn = (u: UnitKind, industry = false): Resource | null =>
@@ -122,10 +140,10 @@ export function unitNeedsFor(view: Pick<PlayerView, 'industry' | 'rule_experimen
     const primary = unitNeed(u);
     return primary ? [primary] : [];
   }
-  if (unitMunitionsNeed(u)) return ['Niter', 'Coal'];
   const primary = unitDirectRawNeed(u);
   const out: Resource[] = primary ? [primary] : [];
   if (unitMachinesNeed(u) && primary !== 'Oil') out.push('Oil');
+  if (unitMunitionsNeed(u)) out.push('Niter', 'Coal');
   return out;
 }
 
@@ -197,21 +215,10 @@ export function fixClause(r: Resource, any: boolean, faction?: string): string {
   return `Bring another ${name} deposit inside your borders, or build ${aWorks(r)} on one for +${supplyPerMine(faction)} ${name}.`;
 }
 
-/** Some deposit or import gives supply, even if a lease or a Levy then takes all of it. */
+/** Some deposit or import gives supply, even if a lease then takes all of it. */
 export const suppliesAny = (s: Pick<SupplyView, 'supplied'>): boolean => s.supplied.parts.some(([, v]) => v > 0);
 
-/**
- * The turn a Levy in force stops taking this resource from the viewer, or null (core `levy_text`; the Levy
- * row in the supply table says the same turn). Only while the Levy takes some supply: a deposit's or an import's
- * row before the Levy's own negative row.
- */
-export function levyUntil(view: Pick<PlayerView, 'players' | 'me'>, s: Pick<SupplyView, 'resource' | 'supplied'>): number | null {
-  const levy = view.players.find((p) => p.id === view.me)?.levy;
-  return levy && levy.resources.includes(s.resource) && suppliesAny(s) ? levy.until + 1 : null;
-}
 
-/** In place of the shortage fix while a Levy holds the supply: "The Levy takes all your Coal until turn 170." */
-export const levyClause = (r: Resource, until: number): string => `The Levy takes all your ${RESOURCE_INFO[r].name} until turn ${until}.`;
 
 /** How much of a supply is at work: everything that wants it, less what is idle. */
 export const supplyAtWork = (s: SupplyView): number => s.used.total - (s.idle?.length ?? 0);
@@ -337,10 +344,8 @@ function emptyBonusLine(r: Resource, faction?: string, watching = false): string
 }
 
 /** "Coal: revealed by Machine Tools" for strategic resources the viewer can't see yet. */
-export const revealHint = (r: Resource): string => {
-  const tech = RESOURCE_INFO[r].revealedBy;
-  return `${RESOURCE_INFO[r].name}: revealed by ${tech ? TECH_NAME[tech] : 'no technology'}`;
-};
+export const revealHint = (r: Resource, tech: TechId | null | undefined): string =>
+  `${RESOURCE_INFO[r].name}: revealed by ${tech ? TECH_NAME[tech] : 'no technology'}`;
 
 const ZERO: Yields = { food: 0, production: 0, gold: 0, science: 0 };
 

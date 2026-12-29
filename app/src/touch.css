@@ -76,7 +76,8 @@
   :where(span.tip-trigger) { display: inline-block; }
   :root .touch-only { display: block; }
   :root .mouse-only { display: none; }
-  /* Include explanations, disclosures, disabled controls and native selectors. */
+  /* Reserve the connection tip's touch target before TopBar measures it. Tip adds data-tip-static after mounting. */
+  .topbar .net,
   :root :is(button, select, input:not([type='checkbox']):not([type='radio']), summary, a[href], [data-tip-static='true']) {
     min-width: 44px;
     min-height: 44px;
@@ -199,3 +200,25 @@
 .map-context-actions .map-context-why { flex-basis: 100%; margin: 0; }
 
 .touch-card-content { display: contents; }
+
+@media (pointer: coarse) {
+  .game:not(.mobile-game) .map-touch-card:has(.forecast-summary) .touch-card-foot {
+    margin-block: 0; /* Leave the adjacent paragraphs’ margins clear when the footer is in flow. */
+    box-shadow: 0 -5px 5px -3px var(--tip-bg), 0 5px 5px -3px var(--tip-bg);
+  }
+}
+
+/* At 600px the top card has just 210px, including Confirm. Use the verdict beside
+   Close and keep the named combatants in the breakdown below the button. */
+@media (pointer: coarse) and (max-height: 730px) {
+  .game:not(.mobile-game) .map-touch-card:has(.forecast-countdown) {
+    .map-touch-head { position: absolute; top: 12px; right: 12px; }
+    .map-touch-head b { display: none; }
+    .forecast-summary { margin-top: 0; }
+    .forecast-summary-verdict { display: flex; align-items: center; min-height: 44px; padding-right: 72px; }
+    &.at-top {
+      .forecast-summary-line { row-gap: 0; }
+      .forecast-countdown { padding: 2px 6px; }
+    }
+  }
+}

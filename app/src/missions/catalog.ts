@@ -1,4 +1,4 @@
-// The words of every people's mission tree (Mission trees beta, #3430). They live in the engine
+// The words of every people's mission tree (#3430). They live in the engine
 // (`crates/core/src/missions/trees`), which returns them all from `mission_trees()`; no mission's words are typed in
 // TypeScript. This is the only module that asks for them, once, and it knows where each mission's painting is.
 import { useEffect, useState } from 'react';
@@ -27,6 +27,8 @@ export interface MissionText {
   great_deed?: number;
   /** Which of `deeds` is a saving of Gold; absent when none is. */
   treasury?: number;
+  /** Index of the deed that counts gifts to other teams. */
+  gift?: number;
   /** Which of `deeds` is the city's growth; absent when none is. */
   grow?: number;
   /** Which deed is a world wonder: the player chooses which, and where. */

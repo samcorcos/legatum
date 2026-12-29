@@ -1,21 +1,23 @@
 import {
-  ageName, BUILDING_KINDS, BUILDING_NAME, BUILDING_STATS, FACTIONS, FACTION_INFO, IMPROVEMENT_INFO, IMPROVEMENT_KINDS, siegeRule, TECHS, TECH_ERA, TERRAIN_NAME,
-  RULES, UNIT_KINDS, UNIT_NAME, UNIT_STATS, availableToPlayer, defenseBonus, eraName, eraWords, isGreatWork, itemDescription, itemName, itemSummary, pluralUnit, techName, terrainYieldsFor, viewerMoveCost,
+  ageName, BUILDING_KINDS, BUILDING_NAME, buildingRequires, FACTIONS, FACTION_INFO, IMPROVEMENT_INFO, IMPROVEMENT_KINDS, siegeRule, TECH_ERA, TERRAIN_NAME,
+  RULES, UNIT_KINDS, UNIT_NAME, unitRequires, availableToPlayer, defenseBonus, eraName, eraWords, isGreatWork, isNoGoldPlayer, itemDescription, itemName, itemSummary, pluralUnit, resourceRevealedBy, techName, terrainYieldsFor, treeTechs, viewerMoveCost,
 } from '../data';
+import { INDUSTRY_UNITS_BY_ERA, MACHINES_UNITS, MICROCHIP_UNITS, MUNITIONS_UNITS, STEEL_UNITS, isIndustryMode } from '../industry';
 import { perkName, perkSummary } from '../promotion';
-import { MACHINES_RULE, MUNITIONS_RULE, RESOURCES, STEEL_RULE, RESOURCE_INFO, improvementUseless, isStrategic, nileYields, resourceBenefitLines, revealHint } from '../resources';
+import { MACHINES_RULE, MICROCHIPS_RULE, MUNITIONS_RULE, RESOURCES, STEEL_RULE, RESOURCE_INFO, improvementUseless, isStrategic, nileYields, resourceBenefitLines, revealHint, unitNeedIn, unitSupplyLine, unitUsesResourceIn } from '../resources';
 import { missionTree } from '../missions/catalog';
-import { missionsOn, missionsOpen } from '../missions/model';
+import { missionsOpen } from '../missions/model';
 import { openMissions } from '../missions/state';
+import { andList } from '../rivalWin';
 import type { State } from '../store';
-import type { ProductionItem, TechId, Terrain, VeteranPerk } from '../types';
+import type { ProductionItem, TechId, Terrain, UnitKind, VeteranPerk } from '../types';
 import type { Destination } from './commandDestinations';
 import { useGuide, type GuideSection } from './guideState';
 import { benefitLine, techCardUnlocks } from './techCardUnlocks';
 import { YIELD_KEYS, YIELD_LABEL } from './yieldKeys';
 
 /** Their card's second line continues the first, so both are needed. */
-const TWO_LINES = new Set<string>(['FertilizerWorks', 'HaberBoschPlant']);
+const TWO_LINES = new Set<string>(['FertilizerWorks', 'HaberBoschPlant', 'MunitionsWorks', 'ChipFab']);
 const sentence = (text: string) => /[.!?]$/.test(text) ? text : text + '.';
 
 /**
@@ -27,7 +29,7 @@ export function topics(s: State): Destination[] {
   const faction = view?.players.find((p) => p.id === view.me)?.faction;
   if (!view || !faction) return [];
   const { research } = view;
-  const industry = !!view.industry, missions = missionsOn(view);
+  const industry = isIndustryMode(view);
   const topic = (label: string, detail: string, aliases: string, text: string[], go: () => void): Destination =>
     ({ label, detail, aliases, text: text.map(sentence), topic: true, go });
   const guide = (section: GuideSection, heading: string) => () => useGuide.getState().show(section, heading);
@@ -35,17 +37,36 @@ export function topics(s: State): Destination[] {
   const researched = (id: TechId | null) => !!id && research.catalog.some((t) => t.tech === id);
   const rows: Destination[] = [];
 
+  /** What a supply is for comes before how it is made: that is what players ask. */
+  const unitNames = (units: readonly UnitKind[]) => andList(units.map((unit) => ({ kind: 'Unit', unit }) as const)
+    .filter((it) => availableToPlayer(faction, it, industry)).map((it) => pluralUnit(itemName(it, faction))));
+  const usedBy = (units: readonly UnitKind[]) => `Your ${unitNames(units)} each use 1`;
   if (industry) rows.push(
-    topic('Steel', 'Industry supply', 'forge foundry factory', [STEEL_RULE, MACHINES_RULE], guide('cities', 'Steel, Munitions and Machines')),
-    topic('Munitions', 'Industry supply', 'munitions works powder', [MUNITIONS_RULE], guide('cities', 'Steel, Munitions and Machines')),
-    topic('Machines', 'Industry supply', 'machine factory', [MACHINES_RULE], guide('cities', 'Steel, Munitions and Machines')));
+    topic('Steel', 'Industry supply', 'forge foundry factory', [usedBy(STEEL_UNITS), STEEL_RULE, MACHINES_RULE], guide('cities', 'Steel, Munitions, Machines and Microchips')),
+    topic('Munitions', 'Industry supply', 'munitions works powder', [usedBy(MUNITIONS_UNITS), MUNITIONS_RULE], guide('cities', 'Steel, Munitions, Machines and Microchips')),
+    topic('Machines', 'Industry supply', 'machine factory', [usedBy(MACHINES_UNITS), MACHINES_RULE, MICROCHIPS_RULE], guide('cities', 'Steel, Munitions, Machines and Microchips')),
+    topic('Microchips', 'Industry supply', 'chips microchip chip fab semiconductor', [usedBy(MICROCHIP_UNITS), MICROCHIPS_RULE, MACHINES_RULE], guide('cities', 'Steel, Munitions, Machines and Microchips')));
 
-  for (const r of RESOURCES) rows.push(topic(RESOURCE_INFO[r].name, isStrategic(r) ? 'Strategic resource' : 'Resource', 'deposit',
-    [...resourceBenefitLines(r, research.known, faction, false, undefined, industry),
-      ...(isStrategic(r) && !research.known.includes(RESOURCE_INFO[r].revealedBy!) ? [revealHint(r)] : [])],
-    guide('cities', 'Resources: strategic supply begins with Iron')));
+  for (const r of RESOURCES) {
+    const direct = UNIT_KINDS.filter((u) => unitNeedIn(u, industry) === r);
+    const indirect = industry ? INDUSTRY_UNITS_BY_ERA.filter((u) => unitUsesResourceIn(u, r, industry) && !direct.includes(u)) : [];
+    const users = direct.length ? [usedBy(direct)] : [];
+    if (indirect.length) users.push(`Your ${unitNames(indirect)} use ${r === 'Oil' ? 'Machines' : 'Munitions'} made with ${RESOURCE_INFO[r].name}`);
+    if (industry && (r === 'Silicon' || r === 'Oil' || r === 'Iron')) {
+      users.push(`Your ${unitNames(MICROCHIP_UNITS)} need Microchips`, MICROCHIPS_RULE);
+    }
+    // Forges draw the Iron, so unit supply accounting stops before Steel and Machines.
+    if (industry && r === 'Iron') users.push(
+      `Iron makes Steel for your ${unitNames(STEEL_UNITS)}`,
+      `Steel also goes into Machines for your ${unitNames(MACHINES_UNITS)}`);
+    rows.push(topic(RESOURCE_INFO[r].name, isStrategic(r) ? 'Strategic resource' : 'Resource', 'deposit',
+      [...users,
+        ...resourceBenefitLines(r, research.known, faction, false, undefined, industry),
+        ...(isStrategic(r) && !research.known.includes(resourceRevealedBy(r, industry)!) ? [revealHint(r, resourceRevealedBy(r, industry))] : [])],
+      guide('cities', 'Resources: strategic supply begins with Iron')));
+  }
 
-  for (const id of TECHS) {
+  for (const id of treeTechs(industry)) {
     const unlocks = techCardUnlocks(research, id, faction, industry).filter((u) => !u.locked);
     const things = unlocks.filter((u) => u.kind !== 'Effect').map((u) => u.label);
     const needs = research.catalog.find((t) => t.tech === id)?.prerequisites ?? [];
@@ -65,8 +86,10 @@ export function topics(s: State): Destination[] {
       if (named.has(name) || !availableToPlayer(people, it, industry)) continue;
       named.add(name);
       const own = name === mine, standard = it.kind === 'Unit' ? UNIT_NAME[it.unit] : it.kind === 'Building' ? BUILDING_NAME[it.building] : name;
-      const summary = itemSummary(it, people, industry, missions), full = itemDescription(it, people, industry, missions);
+      const summary = itemSummary(it, people, industry, research.known), full = itemDescription(it, people, industry);
+      const supply = it.kind === 'Unit' ? unitSupplyLine(it.unit, people, industry, { canBuy: !isNoGoldPlayer(view) }) : null;
       rows.push(topic(name, name === standard ? detail : `${detail} · ${FACTION_INFO[people].name}`, own ? `${standard} ${aliases}` : '', [
+        ...(supply ? [supply] : []),
         // An improvement's description leaves out what it gives.
         ...(it.kind === 'Building' && TWO_LINES.has(it.building) ? [summary, full] : it.kind !== 'Improvement' ? [full] : improvementUseless(people, it.improvement) ? [`Gives you nothing: you have no ${people === 'Inca' ? 'Gold' : 'Production'}`] : [summary, full]),
         ...(name !== standard && !standard.startsWith('Upgrade') && !full.includes('eplaces') ? ['Replaces the ' + standard] : []),
@@ -76,16 +99,16 @@ export function topics(s: State): Destination[] {
   };
   for (const unit of UNIT_KINDS) {
     const it = { kind: 'Unit', unit } as const;
-    item(it, 'Unit type', pluralUnit(itemName(it, faction)), UNIT_STATS[unit].requires, guide('combat', 'Three classes, one triangle'));
+    item(it, 'Unit type', pluralUnit(itemName(it, faction)), unitRequires(unit, industry), guide('combat', 'Three classes, one triangle'));
   }
   for (const building of BUILDING_KINDS) item({ kind: 'Building', building }, isGreatWork(building) ? 'World wonder' : 'Building',
-    '', BUILDING_STATS[building].requires, guide('cities', 'Growth and production'));
+    '', buildingRequires(building, industry), guide('cities', 'Growth and production'));
   for (const improvement of IMPROVEMENT_KINDS) item({ kind: 'Improvement', improvement, tile: { q: 0, r: 0 } }, 'Improvement', IMPROVEMENT_INFO[improvement].upgradedName, null,
     guide('cities', 'Improvements: resources and terrain'));
   for (const project of ['Gold', 'Science', 'Food', 'Grow'] as const) item({ kind: 'Project', project }, 'City project', '', null, guide('cities', 'Growth and production'));
 
   // The tree is hidden until its first Age.
-  if (missions && missionsOpen(view)) missionTree(faction)?.missions.forEach((m) => rows.push(
+  if (missionsOpen(view)) missionTree(faction)?.missions.forEach((m) => rows.push(
     topic(m.name, 'Mission · ' + ageName(m.age_name), 'deed', [`${m.vp} VP. Its city: ${m.site.join('; ') || 'any city of yours'}`, ...m.deeds,
       ...(m.held ? ['Scores only while you hold the city'] : [])],
       () => openMissions({ slot: { chapter: m.chapter, route: m.route } }))));

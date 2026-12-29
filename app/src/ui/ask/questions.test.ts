@@ -177,6 +177,24 @@ it('offers an upgrade to a unit under lethal city fire only when it saves the un
   expect(answer('upgrade', c).show).toBeDefined();
 });
 
+it('says why no unit can upgrade yet, the selected unit first', () => {
+  const c = cities(), unit = (kind: 'Spearman' | 'Archer', id: number) => ({ ...soldier(c, { id, kind }), pos: c.city!.pos, upgrade_to: UNIT_STATS[kind].upgradesTo, upgrade_cost: 10, upgrade_supply_blocker: null } as never);
+  c.view.units = [unit('Archer', 901), unit('Spearman', 902)];
+  c.view.research.known = [];
+  const says = () => answer('upgrade', c).text.at(-1);
+  expect(says()).toMatch(/^Your Archer .* can’t become .* yet\. Research .* first\.$/);
+  c.local = { ...useGame.getState(), selection: { kind: 'unit', id: 902 } } as never;
+  expect(says()).toMatch(/^Your Spearman .* can’t become .* yet\. Research .* first\.$/);
+  // Another that can upgrade is offered after it.
+  c.view.economy.gold = 500;
+  c.view.supply = c.view.supply?.map((s) => ({ ...s, revealed: true, spare: 5 }));
+  c.view.research.known = [UNIT_STATS[UNIT_STATS.Archer.upgradesTo!].requires!];
+  const both = answer('upgrade', c);
+  expect(both.text[1]).toMatch(/^Your Spearman .* can’t become .* yet\./);
+  expect(both.text[2]).toMatch(/^Your Archer .* can become .* now/);
+  expect(both.show).toBeDefined();
+});
+
 it('says who chooses the builds of an outpost or a province’s city, and never sends you back to it', () => {
   const c = cities(), seat = c.city!;
   c.view.rule_experiments = { ...c.view.rule_experiments, provinces: true } as never;
@@ -185,7 +203,9 @@ it('says who chooses the builds of an outpost or a province’s city, and never 
   c.view.cities = [...c.view.cities, outpost, member];
   expect(answer('production', { ...c, city: outpost })).toMatchObject({ text: ['Nicaea is an outpost. It builds nothing until you annex it.'] });
   expect(answer('production', { ...c, city: member })).toMatchObject({ text: [`${seat.name} chooses what Agra builds.`] });
-  for (const city of [outpost, member]) expect(answer('production', { ...c, city }).show).toBeUndefined();
+  const colony = { ...seat, detail: { ...seat.detail!, colony: true } };
+  expect(answer('production', { ...c, city: colony }).text).toEqual([`${seat.name} is a colony. It chooses its own builds.`]);
+  for (const city of [outpost, member, colony]) expect(answer('production', { ...c, city }).show).toBeUndefined();
 });
 
 it('stops counting an attacked city once you have opened it', () => {
@@ -204,6 +224,19 @@ it('says a city being razed shrinks, not that its build stops', () => {
   expect(text).toContain('current build can continue');
 });
 
+it('explains Egyptian colony builds without suggesting a manual switch to Grow', () => {
+  const c = cities(), city = c.city!, d = city.detail!;
+  c.view.players.find(p => p.id === c.view.me)!.faction = 'Egypt';
+  d.producing = { kind: 'Building', building: 'Granary' };
+  d.turns_to_grow = null;
+  d.yields.total.food = city.population * 2;
+  d.yields.sources.push({ label: 'The Nile: surplus Food builds instead of growing', yields: { food: -3, production: 3, gold: 0, science: 0 } });
+  expect(answer('food', c).text.at(-1)).toContain('Choose Grow');
+  d.colony = true;
+  expect(answer('food', c).text.at(-1)).toContain('The colony chooses when to Grow.');
+  expect(answer('food', c).text.join(' ')).not.toContain('Choose Grow');
+});
+
 it('explains growth by what takes the Food now', () => {
   const { fixture, b } = goalCitiesFixture('egyptWork');
   const c = context(viewFromFixture(fixture, 0)), at = { ...c, city: c.view.cities.find((x) => x.id === b)! };
@@ -213,8 +246,6 @@ it('explains growth by what takes the Food now', () => {
   expect(answer('food', { ...at, orders: tomb(false) }).text.join(' ')).not.toContain('Royal Tomb');
   const plain = cities(), raze = [{ type: 'Raze' as const, city: plain.city!.id }];
   expect(answer('food', { ...plain, orders: raze }).text.at(-1)).toContain('while you raze it');
-  plain.view.players.find((p) => p.id === plain.view.me)!.food_tribute = { era: 1, price: 100, paid: 0 };
-  expect(answer('food', plain).text.at(-1)).toContain('paid the Tribute');
   plain.city!.detail!.resistance = 2;
   expect(answer('food', plain).text.at(-1)).toContain('until its resistance ends');
 });

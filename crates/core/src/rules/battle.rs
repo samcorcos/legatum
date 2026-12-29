@@ -1087,7 +1087,7 @@ fn ranged_reach(
     if state
         .map
         .get(u.pos)
-        .is_some_and(|t| t.terrain == Terrain::Coast)
+        .is_some_and(|t| state.setup.rule_experiments.embarked_on(t.terrain))
     {
         return Err("Embarked units cannot make ranged attacks".into());
     }
@@ -1512,10 +1512,6 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
             return;
         };
         let (from, at) = (victim.owner, victim.pos);
-        let (prize, walled) = (
-            crate::objectives::prize_city(victim),
-            crate::objectives::walled_for_capture(state, victim, captor),
-        );
         let takes = !rules.rule_off(FactionRule::CeltsSack);
         let sack_gold = if takes {
             crate::economy::celts_sack_gold(victim.population)
@@ -1553,8 +1549,6 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
             camp,
             ordered: false,
             bombed: false,
-            prize,
-            walled,
         });
         if let Some(from) = captive_from {
             events.push(Event::AthensCityCaptured {
@@ -1588,10 +1582,6 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
         state.player(captor).faction,
     );
     // Record walled status before Mongols strip Walls and before clearing siege breach state.
-    let walled = state
-        .cities
-        .get(&city)
-        .is_some_and(|c| crate::objectives::walled_for_capture(state, c, captor));
     // The captor takes the city, not its aircraft: they are lost with it.
     super::air::lose_city_aircraft(state, city, events);
     // Occupation lock: the new record is the civ just taken from; none for a city its captor's
@@ -1603,6 +1593,10 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
                 .is_none_or(|prev| state.team_of(captor) != state.team_of(prev)))
         .then_some(c.owner)
     });
+    let colony = state
+        .cities
+        .get(&city)
+        .is_some_and(|c| state.overseas(c.pos));
     let Some(c) = state.cities.get_mut(&city) else {
         return;
     };
@@ -1638,12 +1632,15 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
     c.province_programme = None;
     c.province_pattern.clear();
     c.province_manual_override = false;
-    c.disposition =
-        if state.setup.rule_experiments.provinces && c.founder != captor && !c.original_capital {
-            crate::provinces::CityDisposition::Pending
-        } else {
-            crate::provinces::CityDisposition::Annexed
-        };
+    c.disposition = if state.setup.rule_experiments.provinces
+        && !colony
+        && c.founder != captor
+        && !c.original_capital
+    {
+        crate::provinces::CityDisposition::Pending
+    } else {
+        crate::provinces::CityDisposition::Annexed
+    };
     c.build_automation = None;
     c.last_auto_pick = None;
     c.auto_queued = None;
@@ -1658,7 +1655,6 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
     c.producing = None;
     c.production_queue.clear();
     c.production_queue_notified.clear();
-    c.wonder_lost = None;
     c.bought = None;
     c.is_capital = false;
     c.resistance = CAPTURE_RESISTANCE_TURNS;
@@ -1703,7 +1699,6 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
         from,
         to: captor,
         bounty: (bounty > 0).then_some(bounty),
-        walled,
     });
     if let Some(from) = captive_from {
         events.push(Event::AthensCityCaptured {
@@ -1763,7 +1758,9 @@ pub fn greece_captive_available(state: &GameState, city: CityId, captor: PlayerI
         && !c.greece_captive_paid.contains(&captor)
         && greece_captive_techs(state, c.owner, captor)
             .into_iter()
-            .any(|t| crate::eras::researchable(state.player(captor), t))
+            .any(|t| {
+                crate::eras::researchable(state.setup.rule_experiments, state.player(captor), t)
+            })
 }
 
 #[cfg(test)]

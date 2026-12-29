@@ -1,7 +1,7 @@
 import SwiftUI
 
 // The economy and empire orders (plans/native-client.md, Phase 2b): buying a city's build with Gold, city automation,
-// the faction goal's one-time actions and a broadcast's free technologies, the research goal and the Science
+// the mission's one-time actions and a broadcast's free technologies, the research goal and the Science
 // conversion after the last technology, and Byzantium's Buy a city. The session sends them as the snapshot's
 // `economy` (crates/native/src/economy.rs); every price, refusal and rule comes from Rust.
 
@@ -23,9 +23,9 @@ struct EconomySnapshot: Decodable {
     let city: EconomyCity?
     /// Byzantium's open offer for a rival city.
     let cityBuy: EconomyCityBuy?
-    /// The row over the turn button: the faction goal's one-time action to take.
+    /// The row over the turn button: the mission's one-time action to take.
     let strip: EconomyStripRow?
-    /// The faction goal's standing switch (pause the Royal Tomb, reopen the country), from the game menu.
+    /// The mission's standing switch (pause the Royal Tomb), from the game menu.
     let goalMenu: String?
 
     /// One of this module's pages covers the map.
@@ -38,7 +38,6 @@ struct EconomyStripRow: Decodable {
     let id: String
     let title: String
     let line: String?
-    let vp: Int?
     let queued: Bool
     let open: JSONValue?
     let cancel: JSONValue?
@@ -217,7 +216,7 @@ private struct EconomyNotice: View {
 
 // MARK: The row over the turn button
 
-/// The faction goal's one-time action, over the turn button while it can be taken. Never ink-filled (the turn button
+/// The mission's one-time action, over the turn button while it can be taken. Never ink-filled (the turn button
 /// keeps that). Orders given are in This turn.
 struct GoalStrip: View {
     let row: EconomyStripRow
@@ -247,11 +246,6 @@ struct EconomyStripRowView: View {
                         .strikethrough(row.putBack != nil)
                         .font(Atlas.number(15))
                         .foregroundColor(row.putBack == nil ? Atlas.ink : Atlas.muted)
-                    if let vp = row.vp {
-                        Text("· +\(vp) VP")
-                            .font(Atlas.number(13))
-                            .foregroundColor(Atlas.gold)
-                    }
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -314,7 +308,7 @@ struct EconomyStripRowView: View {
 
 // MARK: The goal plate
 
-/// The faction goal's confirm: the question, what it gains and costs, a row per city it touches, and the one filled
+/// The mission's confirm: the question, what it gains and costs, a row per city it touches, and the one filled
 /// button bottom right that orders it (off, with the reason above it, when it can't be ordered now).
 struct GoalPlateView: View {
     let plate: GoalPlateInfo

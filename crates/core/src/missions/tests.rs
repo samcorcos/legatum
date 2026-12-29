@@ -30,7 +30,6 @@ fn always_open(m: &Mission) -> bool {
                 | Deed::Fortify(_)
                 | Deed::Road
                 | Deed::Garrison { .. }
-                | Deed::Muster { .. }
                 | Deed::Treasury(_)
                 | Deed::Work(..)
                 | Deed::Link(1 | 2)
@@ -453,24 +452,32 @@ fn the_first_age_asks_for_no_town_too_far_away() {
     }
 }
 
-/// Units of every later Age use its strategic resource, so each class must keep one that needs
-/// neither a resource nor a technology. Units never go out of date (`rules::cities::bank_is_stale`).
+/// A Muster can require scarce materials, so it never qualifies as the
+/// guaranteed route in `always_open`. Every class requested must still have
+/// a trainable kind for that people in each era, even in a late start.
 #[test]
-fn soldiers_can_be_mustered_without_a_strategic_resource() {
+fn muster_has_a_current_unit_in_every_era() {
     for f in Faction::ALL {
-        for (_, m) in deeds(f).filter(|(_, m)| always_open(m)) {
+        for (_, m) in deeds(f) {
             for d in m.deeds {
                 let Deed::Muster { class, .. } = *d else {
                     continue;
                 };
-                let free = UnitKind::ALL.into_iter().any(|unit| {
-                    data::unit_class(unit) == Some(class)
-                        && data::unit_stats_for(f, unit).requires.is_none()
-                        && crate::resources::unit_need(unit).is_none()
-                        && data::faction_unavailable_reason(ProductionItem::Unit { unit }, f)
-                            .is_none()
-                });
-                assert!(free, "{f:?} {}: no free {class:?} unit", m.name);
+                for era in crate::eras::FIRST_ERA..=crate::eras::LAST_ERA {
+                    assert!(
+                        UnitKind::ALL.into_iter().any(|unit| {
+                            qualifies_for_muster(unit, class, era)
+                                && data::unit_era_tier(unit) == era
+                                && data::faction_unavailable_reason(
+                                    ProductionItem::Unit { unit },
+                                    f,
+                                )
+                                .is_none()
+                        }),
+                        "{f:?} {}: no {class:?} in era {era}",
+                        m.name
+                    );
+                }
             }
         }
     }
@@ -495,10 +502,9 @@ fn a_tree_offers_more_than_a_win_needs() {
     assert_eq!(Slot::all().map(Slot::vp).sum::<u32>(), 16);
 }
 
-/// A game with missions on and Classical begun, P0's capital at (4,4) and a far town.
+/// A game with Classical begun, P0's capital at (4,4) and a far town.
 fn game() -> (GameState, CityId, CityId) {
     let mut s = test_game(&[(Faction::Russia, 0), (Faction::Rome, 1)]);
-    s.setup.rule_experiments.missions = true;
     let capital = found(&mut s, P0, at(4, 4));
     let town = found(&mut s, P0, at(12, 4));
     found(&mut s, P1, at(4, 14));
@@ -507,9 +513,7 @@ fn game() -> (GameState, CityId, CityId) {
 }
 
 fn open_age(s: &mut GameState, age: u8) {
-    for era in 2..=age {
-        s.player_mut(P0).eras.insert(era, Default::default());
-    }
+    s.world_age = s.world_age.max(age);
 }
 
 /// Put a hand-made mission record in place, as if begun last turn.
@@ -570,10 +574,10 @@ fn one_mission_at_a_time_in_a_city() {
     assert!(city_blocker(&s, P0, slot(1, 1), town).is_some());
 }
 
-/// The order goes through a real turn; the same order in a game without the beta is refused.
+/// The order goes through a real turn.
 #[test]
 fn the_order_begins_moves_and_stops_a_mission() {
-    let (mut s, _, town) = game();
+    let (s, _, town) = game();
     let legal = Slot::all()
         .filter(|x| x.chapter == 1)
         .find(|x| city_blocker(&s, P0, *x, town).is_none())
@@ -589,8 +593,6 @@ fn the_order_begins_moves_and_stops_a_mission() {
     assert_eq!(status(&next, P0, legal), Status::Active);
     let (next, _) = resolve_turn(&next, &BTreeMap::from([(P0, vec![order(None)])]));
     assert_eq!(status(&next, P0, legal), Status::Available);
-    s.setup.rule_experiments.missions = false;
-    assert_eq!(validate_orders(&s, P0, &[order(Some(town))]).len(), 1);
 }
 
 #[test]
@@ -787,7 +789,6 @@ fn a_city_traded_back_and_forth_counts_once() {
         from: P1,
         to: P0,
         bounty: None,
-        walled: false,
     };
     count(&s, P0, &mut r, &m, &[take(rival)]);
     count(&s, P0, &mut r, &m, &[take(rival), take(town)]);
@@ -796,16 +797,6 @@ fn a_city_traded_back_and_forth_counts_once() {
         [1],
         "the same city again, and one of our own, do not count"
     );
-}
-
-#[test]
-fn age_cards_and_the_old_goal_do_not_score_in_a_missions_game() {
-    let (mut s, _, _) = game();
-    s.player_mut(P0).faction_goal_done = true;
-    assert_eq!(scoring::vp_total(&s, P0), 0);
-    assert!(objectives::price_now(&s, 2).is_none());
-    assert!(objectives::pay_blocker(&s, P0, 2, &[]).is_some());
-    assert!(goals::switched_off(&s, P0));
 }
 
 #[test]
@@ -959,7 +950,6 @@ fn a_gift_received_is_not_a_hoard_and_a_deal_is_not_a_gift() {
 #[test]
 fn a_colonia_is_the_city_that_keeps_the_points() {
     let mut s = test_game(&[(Faction::Rome, 0), (Faction::Russia, 1)]);
-    s.setup.rule_experiments.missions = true;
     found(&mut s, P0, at(4, 4));
     let host = found(&mut s, P0, at(12, 4));
     let colonia = found(&mut s, P0, at(12, 10));
@@ -987,7 +977,6 @@ fn a_colonia_is_the_city_that_keeps_the_points() {
 #[test]
 fn a_held_great_deed_scores_in_the_city_it_stands_in() {
     let mut s = test_game(&[(Faction::Egypt, 0), (Faction::Russia, 1)]);
-    s.setup.rule_experiments.missions = true;
     let tomb = found(&mut s, P0, at(4, 4));
     let host = found(&mut s, P0, at(12, 4));
     let x = Slot::all()
@@ -1028,7 +1017,6 @@ fn rivals_who_swap_gifts_have_given_nothing() {
         (Faction::India, 1),
         (Faction::Egypt, 2),
     ]);
-    s.setup.rule_experiments.missions = true;
     let town = found(&mut s, P0, at(4, 4));
     let (fresh, m) = hand_made(&s, town, &[Deed::Gift(100)]);
     let gift = |from, to, amount| Event::GoldGiven { from, to, amount };
@@ -1077,8 +1065,7 @@ fn a_save_from_before_rome_s_missions_moved_is_refused() {
     begin(&mut s, colonia, home);
     let r = s.player_mut(P0).missions.get_mut(&colonia.key()).unwrap();
     r.counts = vec![0, 90, 1];
-    assert_eq!(check_edition(&s), Err(WRONG_EDITION.into()));
-    s.setup.rule_experiments.missions = true;
+    s.mission_edition = 0;
     assert_eq!(check_edition(&s), Err(WRONG_EDITION.into()));
     s.mission_edition = EDITION;
     assert_eq!(check_edition(&s), Ok(()));
@@ -1094,7 +1081,6 @@ fn a_save_from_before_rome_s_missions_moved_is_refused() {
 #[test]
 fn stopping_a_great_deed_drops_the_work_on_it() {
     let mut s = test_game(&[(Faction::Egypt, 0), (Faction::Russia, 1)]);
-    s.setup.rule_experiments.missions = true;
     let capital = found(&mut s, P0, at(4, 4));
     let x = Slot::all()
         .find(|x| x.mission(Faction::Egypt).deeds.contains(&Deed::GreatDeed))
@@ -1110,7 +1096,6 @@ fn stopping_a_great_deed_drops_the_work_on_it() {
 #[test]
 fn projected_missions_matches_core_start_move_and_stop_transitions() {
     let mut s = test_game(&[(Faction::Sparta, 0), (Faction::Russia, 1)]);
-    s.setup.rule_experiments.missions = true;
     open_age(&mut s, 6);
     let capital = found(&mut s, P0, at(4, 4));
     let town_a = found(&mut s, P0, at(10, 4));
@@ -1126,7 +1111,7 @@ fn projected_missions_matches_core_start_move_and_stop_transitions() {
 
     let view = crate::view::player_view(&s, P0);
     let mut proj = ProjectedMissions::from_view(&view, Faction::Sparta);
-    assert!(proj.great_deed_allowed());
+    assert!(proj.great_deed_open());
     assert_eq!(proj.work.veterans_retired, 2);
 
     // Invalid same-city re-start does nothing.
@@ -1135,17 +1120,17 @@ fn projected_missions_matches_core_start_move_and_stop_transitions() {
 
     // Move to town_b keeps great_deed_allowed true and resets retired veterans.
     assert!(proj.apply_order(x.chapter, x.route, Some(town_b), |_, _| true));
-    assert!(proj.great_deed_allowed());
+    assert!(proj.great_deed_open());
     assert_eq!(proj.work.veterans_retired, 0);
 
     // Stop closes great_deed_allowed; a second stop is a no-op.
     assert!(proj.apply_order(x.chapter, x.route, None, |_, _| true));
-    assert!(!proj.great_deed_allowed());
+    assert!(!proj.great_deed_open());
     assert!(!proj.apply_order(x.chapter, x.route, None, |_, _| true));
 
     // Restart in town_a re-opens great_deed_allowed.
     assert!(proj.apply_order(x.chapter, x.route, Some(town_a), |_, _| true));
-    assert!(proj.great_deed_allowed());
+    assert!(proj.great_deed_open());
 }
 
 /// A rival learns that a mission scored, but not the name of a city it has never seen.
@@ -1181,40 +1166,38 @@ fn an_unknown_city_is_not_named_to_a_rival() {
     assert!(rival.contains("MissionCompleted") && !rival.contains(name.as_str()));
 }
 
-/// Sharing the learning is a deed here: no event says that a faction goal scored its 2 VP.
-#[test]
-fn a_great_deed_never_reports_a_faction_goal() {
-    let mut s = test_game(&[(Faction::Athens, 0), (Faction::Russia, 1)]);
-    s.setup.rule_experiments.missions = true;
-    let capital = found(&mut s, P0, at(4, 4));
-    found(&mut s, P1, at(12, 4));
-    let x = Slot::all()
-        .find(|x| x.mission(Faction::Athens).deeds.contains(&Deed::GreatDeed))
-        .unwrap();
-    begin(&mut s, x, capital);
-    let act = crate::orders::Order::Action {
-        action: crate::orders::Action::Broadcast,
-    };
-    let orders = std::collections::BTreeMap::from([(P0, vec![act])]);
-    let (next, events) = crate::rules::resolve_turn(&s, &orders);
-    assert!(next.player(P0).faction_goal_done);
-    assert!(
-        events
-            .iter()
-            .any(|e| matches!(e, Event::SignalBroadcast { .. }))
-    );
-    assert!(
-        !events
-            .iter()
-            .any(|e| matches!(e, Event::FactionGoalCompleted { .. }))
-    );
-}
-
 fn swiss() -> (GameState, CityId) {
     let (mut s, _, town) = game();
     s.player_mut(P0).faction = Faction::Switzerland;
     open_age(&mut s, 7);
     (s, town)
+}
+
+#[test]
+fn the_athens_lyceum_prize_bypasses_a_foreign_road() {
+    let (mut s, capital, town) = game();
+    s.player_mut(P0).faction = Faction::Athens;
+    let (from, to) = (s.cities[&town].pos, s.cities[&capital].pos);
+    s.map.get_mut(at(8, 4)).unwrap().owner = Some(P1);
+    roads::connect(&mut s.map, from, &[to]);
+    let connected = |s: &GameState| {
+        let paths = roads::CommercialSight::default().components(s, P0, P0);
+        paths[s.map.index(from).unwrap()] == paths[s.map.index(to).unwrap()]
+    };
+    assert!(!connected(&s));
+    let lyceum = slot(1, 2);
+    begin(&mut s, lyceum, town);
+    let city = s.cities.get_mut(&town).unwrap();
+    city.buildings.insert(BuildingKind::Library);
+    city.population += 2;
+    s.player_mut(P0)
+        .missions
+        .get_mut(&lyceum.key())
+        .unwrap()
+        .counts[2] = 6;
+    update(&mut s, &mut Vec::new());
+    assert!(s.cities[&town].buildings.contains(&BuildingKind::Roadworks));
+    assert!(connected(&s));
 }
 
 #[test]
@@ -1479,9 +1462,7 @@ fn a_wonder_belongs_to_its_mission_and_nobody_races_for_it() {
     begin(&mut s, x, town);
     assert_eq!(wonder_blocker(&s, P0, town, b), None);
     s.player_mut(P1).great_work_completed = Some(b);
-    assert!(crate::economy::great_work_closed::<String>(&s, P0, b).is_none());
-    s.setup.rule_experiments.missions = false;
-    assert!(crate::economy::great_work_closed::<String>(&s, P0, b).is_some());
+    assert!(crate::economy::great_work_closed::<String>(&s, P0).is_none());
 }
 
 /// Through real turns, with no production order after the first: the building, the project for
@@ -1581,7 +1562,6 @@ fn growth_and_a_great_deed_show_the_figures_the_player_can_count() {
 
     for faction in [Faction::Egypt, Faction::Sparta] {
         let mut s = test_game(&[(faction, 0), (Faction::Russia, 1)]);
-        s.setup.rule_experiments.missions = true;
         let capital = found(&mut s, P0, at(4, 4));
         found(&mut s, P0, at(10, 4));
         let x = Slot::all().find(|x| x.has_great_deed(faction)).unwrap();
@@ -1619,7 +1599,6 @@ fn growth_and_a_great_deed_show_the_figures_the_player_can_count() {
 #[test]
 fn a_tomb_in_lost_hands_counts_no_building_turns() {
     let mut s = test_game(&[(Faction::Egypt, 0), (Faction::Russia, 1)]);
-    s.setup.rule_experiments.missions = true;
     let capital = found(&mut s, P0, at(4, 4));
     let town = found(&mut s, P0, at(10, 4));
     let x = Slot::all()
@@ -1644,4 +1623,20 @@ fn a_tomb_in_lost_hands_counts_no_building_turns() {
     assert_eq!(tomb(&s), (true, None));
     s.cities.remove(&capital);
     assert_eq!(tomb(&s), unbuilt, "gone, so Egypt may build another");
+}
+
+#[test]
+fn a_deed_for_veterans_names_the_promotion_level() {
+    let words = |level| {
+        text::deed(
+            text::Whose::Yours,
+            Faction::Egypt,
+            Deed::Veterans { level, units: 3 },
+        )
+    };
+    assert_eq!(
+        words(1),
+        "Station 3 military units of promotion level 1 or higher in or next to the city"
+    );
+    assert!(words(2).contains("of promotion level 2 or higher"));
 }

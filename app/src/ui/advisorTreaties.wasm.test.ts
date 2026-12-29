@@ -22,11 +22,11 @@ function humanGame(save: string, seat: number, later: number): Game {
 
 describe('treaty offers in the advisor’s plan', () => {
   it.each([
-    ['Peace', 'peace', 'p892-race-panel-t203', 2, 0, 7, false],
+    ['Peace', 'peace', 'p892-race-panel-t203', 0, 0, 6, false],
     ['Alliance', 'ally', 'sidebar-mid-t119', 2, 0, 5, false],
     // The plan would still ask, but the deal page says they won't agree at any price: no tip.
-    ['Peace', 'peace', 'p892-race-panel-t203', 0, 0, 6, true],
-    ['Alliance', 'ally', 'sidebar-mid-t117', 2, 0, 4, true],
+    ['Peace', 'peace', 'sidebar-mid-t117', 0, 0, 6, true],
+    ['Alliance', 'ally', 'sidebar-mid-t119', 0, 0, 2, true],
   ] as const)('%s: %s tip from %s, seat %i, %i turns on, to team %i, refused: %s', (kind, tip, save, seat, later, to, refused) => {
     const game = humanGame(save, seat, later);
     const view = JSON.parse(game.view(seat)) as PlayerView;

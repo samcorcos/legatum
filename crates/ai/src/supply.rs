@@ -4,7 +4,8 @@
 
 use legatum_core::view::{CityView, UnitView};
 use legatum_core::{
-    Faction, Order, PlayerView, ProductionItem, Resource, Terrain, combat, data, resources,
+    Faction, Order, PlayerView, ProductionItem, Resource, Terrain, combat, data, industry,
+    resources,
 };
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -25,15 +26,10 @@ pub(crate) fn item_need_for_view(view: &PlayerView, item: ProductionItem) -> Opt
     }
 }
 
-/// The view with production options that have no supply removed from own cities (blocked
-/// by core, or needing a resource our own Levy holds), so no brain chooses a Pikeman it has no
-/// Iron for. Borrowed unchanged when none is blocked.
+/// The view with production options that have no supply (blocked by core) removed from own
+/// cities, so no brain chooses a Pikeman it has no Iron for. Borrowed unchanged when none is blocked.
 pub(crate) fn affordable(view: &PlayerView) -> Cow<'_, PlayerView> {
-    let held = levied(view);
-    let unsupplied = |o: &legatum_core::view::ProductionOption| {
-        o.resource_blocker.is_some()
-            || item_need_for_view(view, o.item).is_some_and(|r| held.contains(&r))
-    };
+    let unsupplied = |o: &legatum_core::view::ProductionOption| o.resource_blocker.is_some();
     let blocked = view
         .cities
         .iter()
@@ -49,17 +45,6 @@ pub(crate) fn affordable(view: &PlayerView) -> Cow<'_, PlayerView> {
         }
     }
     Cow::Owned(view)
-}
-
-/// The resources our own Levy holds (`PlayerPublic::levy`): they supply nothing until it
-/// ends, so nothing new that needs one is built, bought or upgraded into.
-fn levied(view: &PlayerView) -> Vec<Resource> {
-    view.players
-        .iter()
-        .find(|p| p.id == view.me)
-        .and_then(|p| p.levy.as_ref())
-        .map(|l| l.resources.clone())
-        .unwrap_or_default()
 }
 
 fn city(view: &PlayerView, id: legatum_core::CityId) -> Option<&CityView> {
@@ -122,38 +107,163 @@ pub(crate) fn power(u: &UnitView) -> i32 {
         / data::UNIT_HP
 }
 
-/// Spare supply per resource, as the view shows it; none of a resource our Levy holds.
+/// Spare supply per resource, as the view shows it.
 pub(crate) fn spare(view: &PlayerView) -> BTreeMap<Resource, i32> {
-    let held = levied(view);
-    view.supply
-        .iter()
-        .map(|s| {
-            let spare = if held.contains(&s.resource) {
-                s.spare.min(0)
-            } else {
-                s.spare
-            };
-            (s.resource, spare)
-        })
-        .collect()
+    view.supply.iter().map(|s| (s.resource, s.spare)).collect()
 }
 
-/// The supply an aircraft's upgrade newly takes: the resource of the form it becomes (the newest
-/// researched form on the chosen line, `AircraftView::upgrade_options`) when it differs from the
-/// one the aircraft already uses. `None` when it takes nothing new or cannot upgrade.
-pub(crate) fn aircraft_upgrade_need(
-    plane: &legatum_core::view::AircraftView,
-    via: Option<legatum_core::UnitKind>,
-) -> Option<Resource> {
-    let option = match via {
-        Some(via) => plane.upgrade_options.iter().find(|o| o.via == via),
-        None => plane.upgrade_options.first(),
-    }?;
-    let need = resources::unit_need(option.to);
-    if need == resources::unit_need(plane.kind) {
-        None
-    } else {
-        need
+/// Signed changes to spare inputs as a city or upgrade replaces its current hold.
+/// Charge a Fab once when opening a batch, and release it only after the last user.
+#[derive(Clone, Copy)]
+struct MachineBudget {
+    steel: i32,
+    factories: i32,
+    fabs: i32,
+    chips: i32,
+    covered_chips: i32,
+    nuclear: bool,
+}
+
+impl MachineBudget {
+    fn spare(&self, raw: &BTreeMap<Resource, i32>) -> i32 {
+        self.steel
+            .min(self.factories)
+            .min(raw.get(&Resource::Oil).copied().unwrap_or(0))
+    }
+
+    fn change(
+        &self,
+        raw: &BTreeMap<Resource, i32>,
+        chips: i32,
+        machines: i32,
+        steel: i32,
+    ) -> Option<Self> {
+        let held = self.chips + chips;
+        let batches = industry::chip_batches(held) - industry::chip_batches(self.chips);
+        let oil = machines + batches * industry::oil_per_batch(self.nuclear);
+        let next = Self {
+            steel: self.steel.saturating_sub(steel + machines + batches),
+            factories: self.factories.saturating_sub(machines + batches),
+            chips: held,
+            covered_chips: self.covered_chips.min(held),
+            ..*self
+        };
+        // Even filling the second slot needs the first slot's batch to be supplied.
+        if chips > 0 {
+            if self.fabs == 0 {
+                return None;
+            }
+            let committed = industry::chip_batches(self.chips);
+            let inputs = industry::FabInputs {
+                covered_chips: self.covered_chips,
+                fabs: self.fabs,
+                silicon: raw.get(&Resource::Silicon).copied().unwrap_or(0) + committed,
+                factories: self.factories + committed - machines,
+                steel: self.steel + committed - steel - machines,
+                oil: raw.get(&Resource::Oil).copied().unwrap_or(0)
+                    + committed * industry::oil_per_batch(self.nuclear)
+                    - machines,
+                nuclear: self.nuclear,
+            };
+            if held > inputs.capacity() {
+                return None;
+            }
+        } else if (oil > 0 && raw.get(&Resource::Oil).copied().unwrap_or(0) < oil)
+            || (machines + batches > 0 && next.factories < 0)
+            || (steel + machines + batches > 0 && next.steel < 0)
+        {
+            return None;
+        }
+        Some(next)
+    }
+
+    fn apply(&mut self, next: Self, raw: &mut BTreeMap<Resource, i32>) {
+        let released = industry::chip_batches(self.chips) - industry::chip_batches(next.chips);
+        if released != 0 {
+            *raw.entry(Resource::Silicon).or_default() += released;
+        }
+        let oil = next.factories - self.factories + released * i32::from(!self.nuclear);
+        if oil != 0 {
+            *raw.entry(Resource::Oil).or_default() += oil;
+        }
+        *self = next;
+    }
+}
+
+/// Aircraft resolve after city spending. Keep Works capacity separate from the raw inputs.
+pub(crate) struct AirBudget {
+    raw: BTreeMap<Resource, i32>,
+    works: i32,
+    machines: MachineBudget,
+}
+
+impl AirBudget {
+    pub(crate) fn after(view: &PlayerView, orders: &[Order]) -> Self {
+        budget(view, orders).1
+    }
+
+    pub(crate) fn can_add_chip(&self) -> bool {
+        self.machines.change(&self.raw, 1, 0, 0).is_some()
+    }
+
+    pub(crate) fn spare_munitions(&self) -> i32 {
+        self.works
+            .min(self.raw.get(&Resource::Coal).copied().unwrap_or(0))
+            .min(self.raw.get(&Resource::Niter).copied().unwrap_or(0))
+            .max(0)
+    }
+
+    pub(crate) fn reserve(
+        &mut self,
+        view: &PlayerView,
+        plane: &legatum_core::view::AircraftView,
+        to: legatum_core::UnitKind,
+    ) -> bool {
+        let rules = view.rule_experiments;
+        let from = plane.kind;
+        // A shortage only blocks a material that the new aircraft keeps.
+        if rules.industry
+            && (industry::unit_manufactured_needs(to).any(|good| {
+                plane.unsupplied_manufactured == Some(good) || plane.also_unsupplied == Some(good)
+            }) || (industry::unit_machines_need(to)
+                && (view
+                    .industry
+                    .as_ref()
+                    .is_none_or(|iv| iv.machines_supply < 1)
+                    || plane.unsupplied == Some(Resource::Oil)
+                    || plane.unsupplied_steel)))
+        {
+            return false;
+        }
+        let need = resources::unit_upgrade_need_for(rules, from, to);
+        let adds_munitions = rules.industry
+            && legatum_core::industry::unit_munitions_need(to)
+            && !legatum_core::industry::unit_munitions_need(from);
+        if (adds_munitions && self.spare_munitions() == 0)
+            || need.is_some_and(|r| self.raw.get(&r).copied().unwrap_or(0) <= 0)
+        {
+            return false;
+        }
+        if rules.industry {
+            let chips = i32::from(industry::unit_microchips_need(to))
+                - i32::from(industry::unit_microchips_need(from));
+            let machines = i32::from(industry::unit_machines_need(to))
+                - i32::from(industry::unit_machines_need(from));
+            let Some(next) = self.machines.change(&self.raw, chips, machines, 0) else {
+                return false;
+            };
+            self.machines.apply(next, &mut self.raw);
+        }
+        if adds_munitions {
+            self.works -= 1;
+            for r in [Resource::Niter, Resource::Coal] {
+                *self.raw.entry(r).or_default() -= 1;
+            }
+        }
+        if let Some(r) = need {
+            *self.raw.entry(r).or_default() -= 1;
+        }
+        true
     }
 }
 
@@ -175,7 +285,7 @@ pub(crate) fn within_budget(view: &PlayerView, orders: Vec<Order>) -> Vec<Order>
 
 /// Spare supply per resource once `orders` (trimmed by [`within_budget`]) have taken theirs.
 pub(crate) fn spare_after(view: &PlayerView, orders: &[Order]) -> BTreeMap<Resource, i32> {
-    budget(view, orders).1
+    budget(view, orders).1.raw
 }
 
 /// Spare per-resource supply and spare `Machines` once `orders` (trimmed by [`within_budget`])
@@ -185,7 +295,7 @@ pub(crate) fn spare_after_with_machines(
     orders: &[Order],
 ) -> (BTreeMap<Resource, i32>, i32) {
     let (_, spare, machines) = budget(view, orders);
-    (spare, machines)
+    (spare.raw, machines)
 }
 
 /// Team slot used by an ordinary diplomatic order for first-order-per-pair precedence.
@@ -213,7 +323,7 @@ fn diplomatic_other_team(
 
 /// Teams that `orders` will put us at immediate (surprise) War with before upgrades, purchases,
 /// and production resolve — using core's typed `view.diplomacy.actions` preview (which already
-/// enforces legality, Sakoku, peace guarantees, alliance conflicts, `effective_turn`, and
+/// enforces legality, peace guarantees, alliance conflicts, `effective_turn`, and
 /// defensive ally `new_wars`) and `chosen_orders` first-order-per-pair precedence.
 fn immediate_war_teams(view: &PlayerView, orders: &[Order]) -> Vec<legatum_core::TeamId> {
     let Some(my_team) = view
@@ -264,7 +374,7 @@ fn immediate_war_teams(view: &PlayerView, orders: &[Order]) -> Vec<legatum_core:
 }
 
 /// Which orders fit the spare supply, and what is left after them (see [`within_budget`]).
-fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource, i32>, i32) {
+fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, AirBudget, i32) {
     let mut spare = spare(view);
     // Surprise War declarations resolve before upgrades, purchases, and production, cancelling
     // active strategic resource leases (both imports and exports) with the target and any
@@ -272,7 +382,6 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource,
     // capped by what surviving outgoing nominal leases reallocate from our own deposit supply.
     let war_teams = immediate_war_teams(view, orders);
     if !war_teams.is_empty() {
-        let held = levied(view);
         let my_team = view
             .players
             .iter()
@@ -301,24 +410,21 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource,
                     exported_before += -delta;
                 }
             }
-            let newly_blocked_deposit_supply: i32 = if !held.contains(&res) {
-                s.deposits
-                    .iter()
-                    .filter(|d| {
-                        !d.blocked
-                            && d.supply > 0
-                            && !view.cities.iter().any(|c| c.pos == d.hex)
-                            && view
-                                .units
-                                .iter()
-                                .any(|u| u.pos == d.hex && u.military && is_war_player(u.owner))
-                    })
-                    .map(|d| d.supply)
-                    .sum()
-            } else {
-                0
-            };
-            let freed_export = if exported_before > 0 && !held.contains(&res) {
+            let newly_blocked_deposit_supply: i32 = s
+                .deposits
+                .iter()
+                .filter(|d| {
+                    !d.blocked
+                        && d.supply > 0
+                        && !view.cities.iter().any(|c| c.pos == d.hex)
+                        && view
+                            .units
+                            .iter()
+                            .any(|u| u.pos == d.hex && u.military && is_war_player(u.owner))
+                })
+                .map(|d| d.supply)
+                .sum();
+            let freed_export = if exported_before > 0 {
                 let deposit_supply_before =
                     (s.supplied.total - imported_before + exported_before).max(0);
                 let deposit_supply_after =
@@ -354,35 +460,59 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource,
     }
     let mut keep = vec![true; orders.len()];
     let industry = view.rule_experiments.industry;
-    // Track all three Industry converter/material budgets separately as orders add or replace holds:
-    // - `steel_spare`: Steel left after direct Steel users/builds and Machines users/builds.
-    // - `munitions_works_spare`: working Munitions Works slots left (Niter & Coal tracked in `spare`).
-    // - `factory_spare`: working Factory assembly slots left (Oil tracked in `spare`, Steel in `steel_spare`).
-    let mut steel_spare = view.industry.as_ref().map_or(i32::MAX, |ind| {
-        ind.steel_supply
-            - ind.steel_direct_used
-            - ind.steel_reserved
-            - ind.machines_used
-            - ind.machines_reserved
-    });
+    let mut machines = MachineBudget {
+        steel: view
+            .industry
+            .as_ref()
+            .map_or(i32::MAX, |ind| ind.steel_spare()),
+        factories: view.industry.as_ref().map_or(i32::MAX, |ind| {
+            ind.factory_cities.len() as i32 * industry::MACHINES_PER_FACTORY
+                - ind.machines_used
+                - ind.machines_reserved
+        }),
+        covered_chips: view
+            .industry
+            .as_ref()
+            .map_or(0, industry::IndustryView::covered_chips),
+        chips: view
+            .industry
+            .as_ref()
+            .map_or(0, |ind| ind.microchips_used + ind.microchips_reserved),
+        fabs: view
+            .industry
+            .as_ref()
+            .map_or(0, |ind| ind.chip_fab_cities.len() as i32),
+        nuclear: view
+            .industry
+            .as_ref()
+            .is_some_and(|ind| ind.nuclear_fission),
+    };
+    if let Some(ind) = &view.industry {
+        spare.entry(Resource::Oil).or_insert(ind.machines_spare());
+    }
     let mut munitions_works_spare = view.industry.as_ref().map_or(i32::MAX, |ind| {
         ind.munitions_cities.len() as i32 * legatum_core::industry::MUNITIONS_PER_WORKS
             - ind.munitions_used
             - ind.munitions_reserved
     });
-    let mut factory_spare = view.industry.as_ref().map_or(i32::MAX, |ind| {
-        ind.factory_cities.len() as i32 * legatum_core::industry::MACHINES_PER_FACTORY
-            - ind.machines_used
-            - ind.machines_reserved
-    });
-    let mut machines_oil_spare = view.industry.as_ref().map_or(i32::MAX, |ind| {
-        let oil = view
-            .supply
-            .iter()
-            .find(|s| s.resource == Resource::Oil)
-            .map_or(ind.machines_supply, |s| s.supplied.total);
-        oil - ind.machines_used - ind.machines_reserved
-    });
+    // Munitions use both inputs on demand. Check them together before spending either.
+    let adjust_inputs = |spare: &mut BTreeMap<Resource, i32>, delta: i32| {
+        if delta == 0 {
+            return true;
+        }
+        let inputs = [Resource::Niter, Resource::Coal];
+        if delta < 0
+            && inputs
+                .iter()
+                .any(|r| spare.get(r).copied().unwrap_or(0) < -delta)
+        {
+            return false;
+        }
+        for r in inputs {
+            *spare.entry(r).or_default() += delta;
+        }
+        true
+    };
     let take = |spare: &mut BTreeMap<Resource, i32>, need: Option<Resource>| {
         let Some(r) = need else { return true };
         let left = spare.entry(r).or_default();
@@ -404,8 +534,6 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource,
             let from_steel = legatum_core::industry::unit_steel_need(u.kind);
             let from_mun = legatum_core::industry::unit_munitions_need(u.kind);
             let from_mach = legatum_core::industry::unit_machines_need(u.kind);
-            let from_niter =
-                legatum_core::industry::unit_direct_raw_need(u.kind) == Some(Resource::Niter);
             let to_steel = legatum_core::industry::unit_steel_need(to);
             let to_mun = legatum_core::industry::unit_munitions_need(to);
             let to_mach = legatum_core::industry::unit_machines_need(to);
@@ -414,36 +542,24 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource,
                     && legatum_core::data::SIEGE_USES_IRON
                     && legatum_core::data::built_in_siege(to),
             );
-            let steel_cost =
-                i32::from(to_steel || to_mach) - i32::from(from_steel || from_mach) - siege_rel;
+            let steel_cost = i32::from(to_steel) - i32::from(from_steel) - siege_rel;
             let mun_cost = i32::from(to_mun) - i32::from(from_mun);
             let mach_cost = i32::from(to_mach) - i32::from(from_mach);
-            let niter_cost = i32::from(to_mun) - i32::from(from_mun || from_niter);
-            let coal_cost = i32::from(to_mun) - i32::from(from_mun);
             let raw_ok = need.is_none_or(|r| spare.get(&r).copied().unwrap_or(0) >= 1);
-            let niter_ok =
-                niter_cost <= 0 || spare.get(&Resource::Niter).copied().unwrap_or(0) >= niter_cost;
-            let coal_ok =
-                coal_cost <= 0 || spare.get(&Resource::Coal).copied().unwrap_or(0) >= coal_cost;
-            if (steel_cost > 0 && steel_spare < steel_cost)
-                || (mun_cost > 0 && munitions_works_spare < mun_cost)
-                || (mach_cost > 0 && factory_spare.min(machines_oil_spare) < mach_cost)
-                || !niter_ok
-                || !coal_ok
+            let chips = i32::from(industry::unit_microchips_need(to))
+                - i32::from(industry::unit_microchips_need(u.kind));
+            let Some(next) = machines.change(&spare, chips, mach_cost, steel_cost) else {
+                keep[i] = false;
+                continue;
+            };
+            if (mun_cost > 0 && munitions_works_spare < mun_cost)
                 || !raw_ok
+                || !adjust_inputs(&mut spare, -mun_cost)
             {
                 keep[i] = false;
             } else {
-                steel_spare -= steel_cost;
+                machines.apply(next, &mut spare);
                 munitions_works_spare -= mun_cost;
-                factory_spare -= mach_cost;
-                machines_oil_spare -= mach_cost;
-                if niter_cost != 0 {
-                    *spare.entry(Resource::Niter).or_default() -= niter_cost;
-                }
-                if coal_cost != 0 {
-                    *spare.entry(Resource::Coal).or_default() -= coal_cost;
-                }
                 let _ = take(&mut spare, need);
             }
         } else {
@@ -455,10 +571,10 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource,
     for (i, order) in orders.iter().enumerate() {
         if matches!(order, Order::UpgradeSiege { .. }) {
             if industry && legatum_core::data::SIEGE_USES_IRON {
-                if steel_spare < 1 {
+                if machines.steel < 1 {
                     keep[i] = false;
                 } else {
-                    steel_spare -= 1;
+                    machines.steel -= 1;
                 }
             } else {
                 keep[i] = take(&mut spare, resources::siege_need());
@@ -470,7 +586,7 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource,
                 .any(|u| u.id == *unit && u.owner == view.me && u.siege)
         {
             if industry && legatum_core::data::SIEGE_USES_IRON {
-                steel_spare += 1;
+                machines.steel += 1;
             } else if let Some(r) = resources::siege_need() {
                 *spare.entry(r).or_default() += 1;
             }
@@ -507,13 +623,7 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource,
             if industry && it == plant {
                 legatum_core::industry::STEEL_PER_FORGE
             } else {
-                i32::from(
-                    industry
-                        && it.is_some_and(|x| {
-                            legatum_core::industry::item_steel_need(x)
-                                || legatum_core::industry::item_machines_need(x)
-                        }),
-                )
+                i32::from(industry && it.is_some_and(industry::item_steel_need))
             }
         };
         // Buying a different item leaves the current production reservation intact.
@@ -526,64 +636,36 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource,
         let steel_delta = steel_for(released) - steel_for(item);
         let machine_delta = i32::from(freed_machines) - i32::from(item_machines);
         let munitions_delta = i32::from(freed_munitions) - i32::from(item_munitions);
-        if (steel_delta < 0 && steel_spare < -steel_delta)
-            || (machine_delta < 0 && factory_spare.min(machines_oil_spare) < -machine_delta)
-            || (munitions_delta < 0 && munitions_works_spare < -munitions_delta)
-        {
+        let chips = i32::from(industry && item.is_some_and(industry::item_microchips_need))
+            - i32::from(industry && released.is_some_and(industry::item_microchips_need));
+        let Some(next) = machines.change(&spare, chips, -machine_delta, -steel_delta) else {
+            keep[i] = false;
+            continue;
+        };
+        if munitions_delta < 0 && munitions_works_spare < -munitions_delta {
             keep[i] = false;
             continue;
         }
-        // Check Munitions raw inputs (Niter + Coal) alongside any direct raw need.
-        let niter_delta = i32::from(freed_munitions) - i32::from(item_munitions);
-        let coal_delta = i32::from(freed_munitions) - i32::from(item_munitions);
+        // A city switching from Fertilizer Works can reuse its Niter, and vice versa.
         if let Some(r) = freed {
             *spare.entry(r).or_default() += 1;
         }
-        if niter_delta > 0 {
-            *spare.entry(Resource::Niter).or_default() += niter_delta;
-        }
-        if coal_delta > 0 {
-            *spare.entry(Resource::Coal).or_default() += coal_delta;
-        }
-        let mun_raw_ok = (niter_delta >= 0
-            || spare.get(&Resource::Niter).copied().unwrap_or(0) >= -niter_delta)
-            && (coal_delta >= 0 || spare.get(&Resource::Coal).copied().unwrap_or(0) >= -coal_delta);
-        if mun_raw_ok {
-            if niter_delta < 0 {
-                *spare.entry(Resource::Niter).or_default() += niter_delta;
-            }
-            if coal_delta < 0 {
-                *spare.entry(Resource::Coal).or_default() += coal_delta;
-            }
-            keep[i] = take(&mut spare, item.and_then(|it| item_need_for_view(view, it)));
-            if !keep[i] {
-                if niter_delta < 0 {
-                    *spare.entry(Resource::Niter).or_default() -= niter_delta;
-                }
-                if coal_delta < 0 {
-                    *spare.entry(Resource::Coal).or_default() -= coal_delta;
-                }
-            }
-        } else {
-            keep[i] = false;
-        }
+        let inputs_ok = adjust_inputs(&mut spare, munitions_delta);
+        keep[i] = inputs_ok && take(&mut spare, item.and_then(|it| item_need_for_view(view, it)));
         if keep[i] {
             if !buy {
                 producing.insert(id, item);
             }
-            steel_spare = steel_spare.saturating_add(steel_delta);
-            factory_spare = factory_spare.saturating_add(machine_delta);
-            machines_oil_spare = machines_oil_spare.saturating_add(machine_delta);
+            machines.apply(next, &mut spare);
             munitions_works_spare = munitions_works_spare.saturating_add(munitions_delta);
         } else {
             if let Some(r) = freed {
                 *spare.entry(r).or_default() -= 1;
             }
-            if niter_delta > 0 {
-                *spare.entry(Resource::Niter).or_default() -= niter_delta;
-            }
-            if coal_delta > 0 {
-                *spare.entry(Resource::Coal).or_default() -= coal_delta;
+            if inputs_ok && munitions_delta != 0 {
+                for r in [Resource::Niter, Resource::Coal] {
+                    *spare.entry(r).or_default() -= munitions_delta;
+                }
             }
         }
     }
@@ -597,19 +679,27 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource,
         })
         .collect();
     upgrades.sort();
+    let mut air = AirBudget {
+        raw: spare,
+        works: munitions_works_spare,
+        machines,
+    };
     for (plane, via, i) in upgrades {
-        let need = view
-            .aircraft
-            .iter()
-            .find(|a| a.id == plane)
-            .and_then(|a| aircraft_upgrade_need(a, via));
-        keep[i] = take(&mut spare, need);
+        if let Some(a) = view.aircraft.iter().find(|a| a.id == plane)
+            && let Some(opt) = a
+                .upgrade_options
+                .iter()
+                .find(|o| via.is_none_or(|v| o.via == v))
+        {
+            keep[i] = air.reserve(view, a, opt.to);
+        }
     }
-    (
-        keep,
-        spare,
-        machines_oil_spare.min(factory_spare).min(steel_spare),
-    )
+    let remaining = if industry {
+        air.machines.spare(&air.raw)
+    } else {
+        i32::MAX
+    };
+    (keep, air, remaining)
 }
 
 #[cfg(test)]
@@ -672,70 +762,6 @@ mod tests {
         );
         view.supply[0].spare = 0;
         assert!(within_budget(&view, vec![siege]).is_empty());
-    }
-
-    /// Our own Levy on Iron: whatever spare the view shows, nothing new takes Iron, and no
-    /// city is offered an item that needs it.
-    #[test]
-    fn a_levy_in_force_leaves_no_spare_of_its_resources() {
-        let mut view = ViewBuilder::new(20, 20)
-            .known_techs(&[legatum_core::TechId::IronWorking])
-            .city(1, ME, off(4, 4), 3)
-            .unit(1, ME, UnitKind::Spearman, off(4, 4))
-            .build();
-        view.supply.push(resources::SupplyView {
-            resource: Resource::Iron,
-            revealed_by: None,
-            revealed: true,
-            supplied: Breakdown {
-                total: 3,
-                parts: vec![],
-            },
-            deposits: vec![],
-            used: Breakdown {
-                total: 1,
-                parts: vec![],
-            },
-            idle: vec![],
-            undelivered: Vec::new(),
-            held: vec![],
-            spare: 2,
-        });
-        view.units[0].siege_offer = Some(
-            SiegeOffer {
-                price: Breakdown {
-                    total: 160,
-                    parts: vec![],
-                },
-                blocker: None,
-                waits_for_gold: false,
-            }
-            .into(),
-        );
-        let needs_iron = |v: &PlayerView| {
-            v.cities[0]
-                .detail
-                .as_ref()
-                .unwrap()
-                .options
-                .iter()
-                .filter(|o| resources::item_need(o.item) == Some(Resource::Iron))
-                .count()
-        };
-        let siege = Order::UpgradeSiege { unit: UnitId(1) };
-        assert_eq!(resources::siege_need(), Some(Resource::Iron));
-        assert!(needs_iron(&view) > 0, "the fixture offers an Iron unit");
-        assert_eq!(
-            within_budget(&view, vec![siege.clone()]),
-            vec![siege.clone()]
-        );
-        let me = view.players.iter().position(|p| p.id == ME).unwrap();
-        view.players[me].levy = Some(legatum_core::objectives::Levy {
-            until: 50,
-            resources: vec![Resource::Iron],
-        });
-        assert!(within_budget(&view, vec![siege]).is_empty());
-        assert_eq!(needs_iron(&affordable(&view)), 0);
     }
 
     #[test]
@@ -810,6 +836,130 @@ mod tests {
             vec![upgrade(30)]
         );
         assert_eq!(spare_after(&view, &[upgrade(30)])[&Resource::Silicon], 0);
+
+        view.rule_experiments.industry = true;
+        view.industry = Some(legatum_core::industry::IndustryView {
+            munitions_cities: vec![legatum_core::CityId(1)],
+            munitions_used: 1,
+            factory_cities: vec![legatum_core::CityId(1), legatum_core::CityId(2)],
+            chip_fab_cities: vec![legatum_core::CityId(1)],
+            steel_supply: 2,
+            machines_used: 2,
+            ..Default::default()
+        });
+        for a in &mut view.aircraft {
+            a.upgrade_options[0].via = UnitKind::Bomber;
+            a.upgrade_options[0].to = UnitKind::StealthBomber;
+        }
+        for r in [Resource::Coal, Resource::Niter] {
+            let mut row = view.supply[0].clone();
+            row.resource = r;
+            row.spare = 2;
+            view.supply.push(row);
+        }
+        let mut oil = view.supply[0].clone();
+        oil.resource = Resource::Oil;
+        oil.spare = 1;
+        view.supply.push(oil);
+        view.supply[0].spare = 2;
+        assert_eq!(
+            within_budget(&view, vec![upgrade(31), upgrade(30)]),
+            vec![upgrade(30)]
+        );
+        let left = spare_after(&view, &[upgrade(30), upgrade(31)]);
+        for r in [Resource::Coal, Resource::Niter, Resource::Silicon] {
+            assert_eq!(left[&r], 1);
+        }
+        // Both Biplanes can share one Fab. The first reuses its Machine, the
+        // second frees another. With no spare Oil this requires Nuclear Fission.
+        view.industry.as_mut().unwrap().munitions_used = 0;
+        view.supply[3].spare = 0;
+        assert!(within_budget(&view, vec![upgrade(30)]).is_empty());
+        view.industry.as_mut().unwrap().nuclear_fission = true;
+        let upgrades = vec![upgrade(31), upgrade(30)];
+        assert_eq!(within_budget(&view, upgrades.clone()), upgrades);
+        let (left, machines) = spare_after_with_machines(&view, &upgrades);
+        assert_eq!(left[&Resource::Silicon], 1);
+        assert_eq!(left[&Resource::Oil], 1);
+        assert_eq!(machines, 1);
+        view.supply[1].spare = 0;
+        assert!(within_budget(&view, vec![upgrade(30)]).is_empty());
+        assert_eq!(spare_after(&view, &[upgrade(30)])[&Resource::Silicon], 2);
+    }
+
+    #[test]
+    fn a_running_fab_can_fill_its_second_slot_despite_a_younger_idle_tank() {
+        let raw = BTreeMap::from([(Resource::Oil, -1), (Resource::Silicon, 0)]);
+        let mut budget = MachineBudget {
+            steel: -1,
+            factories: -1,
+            fabs: 1,
+            chips: 1,
+            covered_chips: 1,
+            nuclear: false,
+        };
+        let full = budget.change(&raw, 1, 0, 0).unwrap();
+        assert!(full.change(&raw, 1, 0, 0).is_none());
+        budget.covered_chips = 0;
+        assert!(budget.change(&raw, 1, 0, 0).is_none());
+    }
+
+    #[test]
+    fn one_batch_covers_two_city_orders_and_replacing_both_releases_it() {
+        use legatum_core::CityId;
+        let mut view = ViewBuilder::new(12, 12)
+            .city(1, ME, off(3, 5), 8)
+            .city(2, ME, off(8, 5), 8)
+            .build();
+        view.rule_experiments.industry = true;
+        view.industry = Some(industry::IndustryView {
+            factory_cities: vec![CityId(1)],
+            chip_fab_cities: vec![CityId(2)],
+            steel_supply: 1,
+            ..Default::default()
+        });
+        for (resource, spare) in [(Resource::Oil, 2), (Resource::Silicon, 1)] {
+            view.supply.push(resources::SupplyView {
+                resource,
+                revealed_by: None,
+                revealed: true,
+                supplied: Default::default(),
+                deposits: vec![],
+                used: Default::default(),
+                idle: vec![],
+                undelivered: vec![],
+                held: vec![],
+                spare,
+            });
+        }
+        let drone = ProductionItem::Unit {
+            unit: UnitKind::CombatDrone,
+        };
+        let start = |city| Order::SetProduction {
+            city: CityId(city),
+            item: drone,
+        };
+        let clear = |city| Order::SetProductionQueue {
+            city: CityId(city),
+            queue: vec![],
+        };
+        let buy = Order::BuyItem {
+            city: CityId(1),
+            item: drone,
+        };
+        let both = vec![start(1), start(2)];
+        assert_eq!(within_budget(&view, vec![start(1), start(2), buy]), both);
+        let (left, machines) = spare_after_with_machines(&view, &[start(1), start(2), clear(2)]);
+        assert_eq!(
+            (left[&Resource::Oil], left[&Resource::Silicon], machines),
+            (0, 0, 0)
+        );
+        let (left, machines) =
+            spare_after_with_machines(&view, &[start(1), start(2), clear(2), clear(1)]);
+        assert_eq!(
+            (left[&Resource::Oil], left[&Resource::Silicon], machines),
+            (2, 1, 1)
+        );
     }
 
     #[test]
@@ -882,17 +1032,12 @@ mod tests {
             held: vec![],
             spare: 0,
         });
-        // Add a post-Fusion Stock Exchange option (core sets supply_need = None) and levy Oil.
+        // Add a post-Fusion Stock Exchange option (core sets supply_need = None) at 0 spare Oil.
         let mut opt = view.cities[0].detail.as_ref().unwrap().options[0].clone();
         opt.item = stock_exchange;
         opt.supply_need = None;
         opt.resource_blocker = None;
         view.cities[0].detail.as_mut().unwrap().options.push(opt);
-        let me = view.players.iter().position(|p| p.id == ME).unwrap();
-        view.players[me].levy = Some(legatum_core::objectives::Levy {
-            until: 50,
-            resources: vec![Resource::Oil],
-        });
         assert!(
             affordable(&view).cities[0]
                 .detail
@@ -901,9 +1046,8 @@ mod tests {
                 .options
                 .iter()
                 .any(|o| o.item == stock_exchange),
-            "post-Fusion Stock Exchange must not be filtered out by an Oil levy"
+            "post-Fusion Stock Exchange must not be filtered out for want of Oil"
         );
-        view.players[me].levy = None;
 
         // At 0 spare Oil, post-Fusion Stock Exchange production and buy both pass.
         let set_se = Order::SetProduction {
@@ -1487,6 +1631,7 @@ mod tests {
         let mut view = ViewBuilder::new(12, 12)
             .city(1, ME, off(3, 3), 5)
             .city(2, ME, off(8, 3), 5)
+            .city(3, ME, off(3, 8), 5)
             .unit(1, ME, UnitKind::Phalangite, off(3, 4))
             .build();
         view.rule_experiments.industry = true;
@@ -1494,9 +1639,9 @@ mod tests {
             steel_supply: 1,
             forge_cities: vec![CityId(1)],
             munitions_cities: vec![CityId(1)],
-            munitions_supply: 1,
-            niter_for_munitions: 2,
-            coal_available: 2,
+            munitions_supply: 2,
+            niter_for_munitions: 3,
+            coal_available: 3,
             ..Default::default()
         });
         view.supply = vec![
@@ -1522,7 +1667,7 @@ mod tests {
                 idle: Vec::new(),
                 undelivered: Vec::new(),
                 held: Vec::new(),
-                spare: 2,
+                spare: 3,
             },
             resources::SupplyView {
                 resource: Resource::Coal,
@@ -1534,7 +1679,7 @@ mod tests {
                 idle: Vec::new(),
                 undelivered: Vec::new(),
                 held: Vec::new(),
-                spare: 2,
+                spare: 3,
             },
         ]
         .into();
@@ -1556,22 +1701,30 @@ mod tests {
         ];
         assert_eq!(within_budget(&view, knights.clone()).len(), 1);
 
-        // 2. Two cities ordering Riflemen on 1 Munitions Works (despite 2 Niter & 2 Coal): only 1 stays.
-        let rifles = vec![
-            Order::SetProduction {
-                city: CityId(1),
-                item: ProductionItem::Unit {
-                    unit: UnitKind::Rifleman,
-                },
-            },
-            Order::SetProduction {
-                city: CityId(2),
-                item: ProductionItem::Unit {
-                    unit: UnitKind::Rifleman,
-                },
-            },
-        ];
-        assert_eq!(within_budget(&view, rifles).len(), 1);
+        // A single Works can arm two of these units, even with inputs for all three.
+        let guns = [
+            UnitKind::Musketman,
+            UnitKind::FieldCannon,
+            UnitKind::Rifleman,
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(i, unit)| Order::SetProduction {
+            city: CityId(i as u32 + 1),
+            item: ProductionItem::Unit { unit },
+        })
+        .collect::<Vec<_>>();
+        assert_eq!(within_budget(&view, guns.clone()), guns[..2]);
+        for r in [Resource::Niter, Resource::Coal] {
+            let sv = view.supply.iter_mut().find(|s| s.resource == r).unwrap();
+            sv.spare = 1;
+            assert_eq!(within_budget(&view, guns.clone()), guns[..1]);
+            view.supply
+                .iter_mut()
+                .find(|s| s.resource == r)
+                .unwrap()
+                .spare = 3;
+        }
 
         // 3. Industry Siege uses Steel (not raw Iron): succeeds with 0 raw Iron and 1 spare Steel,
         // and blocks a competing Knight build in the same turn.

@@ -94,7 +94,7 @@ fn walk_turns(v: &PlayerView, u: &UnitView, path: &[Hex]) -> Option<i32> {
     let mut turns = if path.is_empty() { 0 } else { 1 };
     let mut moves = u.max_moves;
     for &h in path {
-        if v.tile(h)?.terrain == Some(legatum_core::Terrain::Coast) {
+        if v.tile(h)?.terrain.is_some_and(|t| !t.is_land()) {
             return None;
         }
         let cost = v.tile_move_cost_for(u.owner, h)?;
@@ -297,12 +297,12 @@ impl Planner<'_> {
                 self.ctx.me,
             ) / 4
             + 400 * self.sack_camp_vp(city)
-            + self.hoard_denial_value(city)
+            + self.mission_denial_value(city)
             + self.greece_captive_tech_value(city)
             + 100 * (self.capital_capture_vp(city) + self.capital_race_vp(city))
                 // The fall of Constantinople: the capital takes every Byzantine city.
                 + self.byz_collapse_value(city)
-            + self.swarm_weakness_value(city)
+            + self.weakness_value(city)
             + self.flower_wars_campaign_value(city)
             + self.roman_strike_promotion_value(&force, siege.turns)
             + 400 * self.conquest_victory_value(city))
@@ -548,7 +548,7 @@ impl Planner<'_> {
                 if taken.contains(&i)
                     || (h != u.pos && blocked[i])
                     || v.tile_move_cost_at_for(u.owner, i).is_none()
-                    || v.tiles[i].terrain == Some(legatum_core::Terrain::Coast)
+                    || v.tiles[i].terrain.is_some_and(|t| !t.is_land())
                 {
                     return;
                 }

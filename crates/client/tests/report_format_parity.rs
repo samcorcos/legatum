@@ -9,17 +9,16 @@ use common::{
 };
 use legatum_client::report::{
     Category, ReportLine, Tone, UNKNOWN_EMPIRE, age_name, cap, format_events, plural_unit,
-    thousands, with_article, with_the, wonder_lost_refund,
+    thousands, with_article, with_the,
 };
 use legatum_core::diplomacy::{Betrayal, ProposalId, RelationState, TreatyKind, WarCall};
 use legatum_core::event_visibility::{SpatialEvent, VisibleEvent};
 use legatum_core::events::{Attacker, Defender, PursuitOutcome, TileContestRule};
-use legatum_core::objectives::{Family, Levy, Objective};
-use legatum_core::resources::{Resource, SupplyView};
+use legatum_core::resources::Resource;
 use legatum_core::rules::movement::{
     ENEMIES_IN_THE_WAY, MOVE_STOPPED_PREFIX, OUTMATCHED_PREFIX, PEACE_BLOCK_PREFIX,
 };
-use legatum_core::view::{BarbarianCampView, EraView, ObjectiveView, PlayerView};
+use legatum_core::view::{BarbarianCampView, PlayerView};
 use legatum_core::*;
 
 const PEACE_CITY_REASON: &str = "at Peace: foreign city occupied";
@@ -323,7 +322,6 @@ fn plural_peoples_take_the_in_city_unit_and_elimination_lines() {
                 from: PlayerId(1),
                 to: PlayerId(0),
                 bounty: None,
-                walled: false,
             }
         )
         .text
@@ -337,7 +335,6 @@ fn plural_peoples_take_the_in_city_unit_and_elimination_lines() {
                 from: PlayerId(0),
                 to: PlayerId(2),
                 bounty: None,
-                walled: false,
             }
         )
         .text
@@ -417,25 +414,6 @@ fn plural_peoples_take_the_in_city_unit_and_elimination_lines() {
         .text,
         "The Mongols have been eliminated and 1 of their units became a barbarian rebel"
     );
-
-    // WonderRaceLost for the player's own city reports the Gold refund.
-    let lost = format_one(
-        &v,
-        Event::WonderRaceLost {
-            city,
-            owner: PlayerId(0),
-            winner: PlayerId(3),
-            building: BuildingKind::GreatLibrary,
-            production: 30,
-            gold: 15,
-            active: true,
-        },
-    );
-    assert!(
-        lost.text.contains(". You got 15 Gold back"),
-        "{}",
-        lost.text
-    );
 }
 
 #[test]
@@ -457,7 +435,6 @@ fn city_captures_retook_bounty_athens_and_tiles_reassigned() {
             from: PlayerId(2),
             to: PlayerId(0),
             bounty: None,
-            walled: false,
         },
     );
     assert_eq!(
@@ -474,7 +451,6 @@ fn city_captures_retook_bounty_athens_and_tiles_reassigned() {
             from: PlayerId(2),
             to: PlayerId(0),
             bounty: None,
-            walled: false,
         },
     );
     assert!(!taken.text.contains("full population"), "{}", taken.text);
@@ -487,7 +463,6 @@ fn city_captures_retook_bounty_athens_and_tiles_reassigned() {
             from: PlayerId(2),
             to: PlayerId(0),
             bounty: Some(168),
-            walled: false,
         },
     );
     assert!(bounty.text.contains("168 Gold"), "{}", bounty.text);
@@ -1221,7 +1196,6 @@ fn combined_assault_split_counterattack_and_city_garrison_capture() {
         from: PlayerId(1),
         to: PlayerId(0),
         bounty: None,
-        walled: false,
     });
     let cap_lines = format_events(None, &v, &complete(cap_events));
     assert_eq!(cap_lines.len(), 1);
@@ -1233,43 +1207,6 @@ fn combined_assault_split_counterattack_and_city_garrison_capture() {
     // Lone attacker keeps its regular battle line.
     let lone = format_events(None, &v, &complete(vec![sample_battle(u1, def, hex(5, 5))]));
     assert!(!lone[0].text.contains("combined"));
-}
-
-#[test]
-fn lost_goal_return_rules() {
-    let (v, _, _, _) = base_view(
-        [
-            Faction::Germany,
-            Faction::India,
-            Faction::Inca,
-            Faction::Rome,
-        ],
-        [0, 0, 1, 2],
-    );
-    assert!(
-        format_one(
-            &v,
-            Event::FactionGoalLost {
-                player: PlayerId(0),
-                faction: Faction::Germany,
-                vp: 2,
-            }
-        )
-        .text
-        .ends_with(" until you have a Ruhr Foundry in every city again (at least 4 cities)")
-    );
-    assert!(
-        format_one(
-            &v,
-            Event::FactionGoalLost {
-                player: PlayerId(2),
-                faction: Faction::Inca,
-                vp: 2,
-            }
-        )
-        .text
-        .ends_with(" until they make at least 100 surplus Food a turn again")
-    );
 }
 
 #[test]
@@ -1873,7 +1810,7 @@ fn battles_city_shots_retreat_and_city_reinforced() {
         .iter_mut()
         .find(|c| c.id == city)
         .unwrap()
-        .name = "Levy Reach".into();
+        .name = "Low Reach".into();
     let camp_hex = hex(3, 1);
     with_camp.barbarian_camps.push(BarbarianCampView {
         pos: camp_hex,
@@ -2062,7 +1999,6 @@ fn battles_city_shots_retreat_and_city_reinforced() {
                 from: PlayerId(0),
                 to: PlayerId(2),
                 bounty: None,
-                walled: false,
             },
         ]),
     );
@@ -2170,37 +2106,6 @@ fn surprise_war_alliance_war_joined_and_era_world_ages() {
     );
 
     // World Ages & Era events.
-    v.eras = vec![EraView {
-        era: 2,
-        name: "Classical".into(),
-        entered_by: Vec::new(),
-        scored_by: Vec::new(),
-        objectives: vec![
-            ObjectiveView {
-                slot: 0,
-                family: Family::Fight,
-                name: "Breach".into(),
-                text: "capture a city with Walls".into(),
-                target: 1,
-                vp: 1,
-                price: None,
-                next_price: None,
-                objective: Objective::Breach,
-            },
-            ObjectiveView {
-                slot: 1,
-                family: Family::Pay,
-                name: "Tribute".into(),
-                text: "pay 320 Gold".into(),
-                target: 320,
-                vp: 1,
-                price: None,
-                next_price: None,
-                objective: Objective::Tribute,
-            },
-        ],
-    }]
-    .into();
     let entered = format_one(
         &v,
         Event::EraEntered {
@@ -2215,7 +2120,6 @@ fn surprise_war_alliance_war_joined_and_era_world_ages() {
         (Tone::Good, Category::Victory)
     );
 
-    // Unlisted era falls back to core ERA_NAMES under Science.
     let medieval = format_one(
         &v,
         Event::EraEntered {
@@ -2225,7 +2129,7 @@ fn surprise_war_alliance_war_joined_and_era_world_ages() {
         },
     );
     assert_eq!(medieval.text, "Athens entered the Medieval era first");
-    assert_eq!((medieval.category, medieval.weight), (Category::Science, 2));
+    assert_eq!((medieval.category, medieval.weight), (Category::Victory, 2));
 
     // EraEntered(first: true) folds into AgeBegan.
     let age_folded = format_events(
@@ -2246,7 +2150,7 @@ fn surprise_war_alliance_war_joined_and_era_world_ages() {
     assert_eq!(age_folded.len(), 1);
     assert_eq!(
         age_folded[0].text,
-        "The Classical Age began: Athens entered the Classical era first. Its card is open to every empire."
+        "The Classical Age began: Athens entered the Classical era first."
     );
     // EraEntered(first: false) stays separate from AgeBegan.
     let age_sep = format_events(
@@ -2268,102 +2172,8 @@ fn surprise_war_alliance_war_joined_and_era_world_ages() {
     assert_eq!(age_sep[0].text, "Athens entered the Classical era");
     assert_eq!(
         age_sep[1].text,
-        "The Classical Age began: You entered the Classical era first. Its card is open to every empire."
+        "The Classical Age began: You entered the Classical era first."
     );
-
-    // EraObjectiveScored with/without how, TreatiseBegun, LevyEnded.
-    assert_eq!(
-        format_one(
-            &v,
-            Event::EraObjectiveScored {
-                player: PlayerId(0),
-                era: 2,
-                slot: 1,
-                objective: "Tribute: pay 320 Gold".into(),
-                vp: 1,
-                how: "Paid 320 Gold".into(),
-            }
-        )
-        .text,
-        "You scored the Classical Age with Tribute: +1 VP (paid 320 Gold)"
-    );
-    assert_eq!(
-        format_one(
-            &v,
-            Event::EraObjectiveScored {
-                player: PlayerId(1),
-                era: 2,
-                slot: 1,
-                objective: "Levy: give up every strategic resource for 30 turns".into(),
-                vp: 2,
-                how: "Gave up every strategic resource for 30 turns".into(),
-            }
-        )
-        .text,
-        "Athens scored the Classical Age with Levy: +2 VP (gave up every strategic resource for 30 turns)"
-    );
-    assert_eq!(
-        format_one(
-            &v,
-            Event::EraObjectiveScored {
-                player: PlayerId(1),
-                era: 2,
-                slot: 0,
-                objective: "Breach: capture a city with Walls".into(),
-                vp: 1,
-                how: String::new(),
-            }
-        )
-        .text,
-        "Athens scored the Classical Age with Breach: +1 VP"
-    );
-    assert_eq!(
-        format_one(
-            &v,
-            Event::TreatiseBegun {
-                player: PlayerId(1),
-                era: 2,
-                price: 360,
-                paid: 120,
-            }
-        )
-        .text,
-        "Athens began the Treatise of the Classical Age: 120 of 360 Science paid. Its research waits until the rest is paid."
-    );
-    assert_eq!(
-        format_one(
-            &v,
-            Event::TreatiseBegun {
-                player: PlayerId(0),
-                era: 2,
-                price: 360,
-                paid: 120,
-            }
-        )
-        .text,
-        "You began the Treatise of the Classical Age: 120 of 360 Science paid. Your research waits until the rest is paid."
-    );
-    assert_eq!(
-        format_one(
-            &v,
-            Event::LevyEnded {
-                player: PlayerId(1)
-            }
-        )
-        .text,
-        "Athens' Levy ended. Its strategic resources supply its units again."
-    );
-    let own_levy = format_one(
-        &v,
-        Event::LevyEnded {
-            player: PlayerId(0),
-        },
-    );
-    assert_eq!(
-        own_levy.text,
-        "Your Levy ended. Your strategic resources supply your units again."
-    );
-    assert_eq!(own_levy.tone, Tone::Good);
 }
 
 #[test]
@@ -2869,7 +2679,7 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
         "Hymnal's queued Pikeman is waiting: all 6 of your Iron are in use. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron. It stays in the queue and starts by itself once it can."
     );
 
-    // Supply events: found, no deposit, shortage, levy shortage, restored, last user gone.
+    // Supply events: found, no deposit, shortage, restored, last user gone.
     let found = format_one(
         &v,
         Event::ResourcesRevealed {
@@ -2899,6 +2709,7 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
     let short = format_one(
         &v,
         Event::SupplyShortage {
+            reason: None,
             player: PlayerId(0),
             resource: Resource::Iron,
             idle: 2,
@@ -2918,6 +2729,7 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
         format_one(
             &v,
             Event::SupplyShortage {
+                reason: Some(legatum_core::events::ShortageReason::NoDeposit),
                 player: PlayerId(0),
                 resource: Resource::Coal,
                 idle: 1,
@@ -2928,48 +2740,39 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
         .text,
         "Short of Coal: 1 building or unit is idle. You have no Coal and need 1. Bring a Coal deposit inside your borders."
     );
-    // #1656: under an active Levy affecting Coal (with a positive supplied part), the report
-    // blames the Levy until turn 170 instead of a missing deposit or Mine.
-    let mut levy_v = v.clone();
-    levy_v
-        .players
-        .iter_mut()
-        .find(|p| p.id == PlayerId(0))
-        .unwrap()
-        .levy = Some(Levy {
-        until: 169,
-        resources: vec![Resource::Coal],
-    });
-    levy_v.supply.retain(|s| s.resource != Resource::Coal);
-    levy_v.supply.push(SupplyView {
-        resource: Resource::Coal,
-        revealed_by: None,
-        revealed: true,
-        supplied: breakdown(2, &[("Coal near Hymnal", 2)]),
-        deposits: Vec::new(),
-        used: breakdown(2, &[("Factory in Hymnal", 2)]),
-        idle: Vec::new(),
-        undelivered: Vec::new(),
-        held: Vec::new(),
-        spare: 0,
-    });
-    assert_eq!(
-        format_one(
-            &levy_v,
+    use legatum_core::events::ShortageReason::{InactiveDeposits, LeasedOut, Undelivered};
+    for (reason, suffix) in [
+        (None, ". 0 Coal available, 2 needed."),
+        (
+            Some(Undelivered),
+            " (2 needed). Your delivery did not arrive.",
+        ),
+        (Some(LeasedOut), " (2 needed). All your Coal is leased out."),
+        (
+            Some(InactiveDeposits),
+            " (2 needed). Your Coal deposits give no supply now.",
+        ),
+    ] {
+        let line = format_one(
+            &v,
             Event::SupplyShortage {
                 player: PlayerId(0),
                 resource: Resource::Coal,
                 idle: 2,
                 supplied: 0,
                 used: 2,
-            }
-        )
-        .text,
-        "Short of Coal: 2 buildings or units are idle, because the Levy takes all your Coal until turn 170."
-    );
+                reason,
+            },
+        );
+        assert_eq!(
+            line.text,
+            format!("Short of Coal: 2 buildings or units are idle{suffix}")
+        );
+    }
     let restored = format_one(
         &v,
         Event::SupplyShortage {
+            reason: None,
             player: PlayerId(0),
             resource: Resource::Iron,
             idle: 0,
@@ -3032,10 +2835,56 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
         "Short of Machines. Build a working Factory and secure Steel and Oil."
     );
     assert_eq!(machines_short.tone, Tone::Bad);
+    let chips_short = format_one(
+        &v,
+        Event::MicrochipsShortage {
+            player: PlayerId(0),
+            idle: 1,
+            supplied: 0,
+            used: 1,
+        },
+    );
+    assert_eq!(
+        chips_short.text,
+        "Short of Microchips. Check your Chip Fabs, Machines, Silicon and Oil."
+    );
+    assert_eq!(chips_short.tone, Tone::Bad);
+    let expiring = format_one(
+        &v,
+        Event::ResourceLeaseExpiring {
+            player: PlayerId(0),
+            from: PlayerId(1),
+            resource: Resource::Oil,
+            amount: 2,
+            turns_left: 5,
+        },
+    );
+    assert_eq!(
+        expiring.text,
+        "Your 2 Oil lease from Rome ends in 5 turns. Renew it to keep your supply."
+    );
+    assert_eq!(expiring.tone, Tone::Bad);
+    let mut ind_v = v.clone();
+    ind_v.rule_experiments.industry = true;
+    let oil_reveal = format_one(
+        &ind_v,
+        Event::ResourcesRevealed {
+            player: PlayerId(0),
+            resource: Resource::Oil,
+            city: None,
+            sources: 0,
+            supply: 0,
+        },
+    );
+    assert_eq!(
+        oil_reveal.text,
+        "Combustion reveals Oil: you have no Oil deposit inside your borders yet. Without Oil, your Factories cannot make Machines for armour or aircraft. Trade for Oil or claim a deposit."
+    );
     assert_eq!(
         format_one(
-            &levy_v,
+            &v,
             Event::SupplyShortage {
+                reason: None,
                 player: PlayerId(0),
                 resource: Resource::Coal,
                 idle: 0,
@@ -3049,7 +2898,7 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
 }
 
 #[test]
-fn faction_goals_walls_sakoku_diwan_yam_raze_and_royal_tomb() {
+fn city_sacks_and_gradual_razing() {
     let (mut v, city, _, _) = base_view(
         [
             Faction::India,
@@ -3058,202 +2907,6 @@ fn faction_goals_walls_sakoku_diwan_yam_raze_and_royal_tomb() {
             Faction::Sparta,
         ],
         [0, 0, 1, 2],
-    );
-
-    // Byzantium Walls of Constantinople.
-    let got_byz = |p: u8, again: bool| Event::FactionGoalCompleted {
-        player: PlayerId(p),
-        faction: Faction::Byzantium,
-        vp: 2,
-        again,
-    };
-    let lost_byz = |p: u8| Event::FactionGoalLost {
-        player: PlayerId(p),
-        faction: Faction::Byzantium,
-        vp: 2,
-    };
-    let built = format_one(&v, got_byz(1, false));
-    assert_eq!(
-        (built.text.as_str(), built.tone),
-        (
-            "Byzantium built the Walls of Constantinople (+2 VP while they stand)",
-            Tone::Good
-        )
-    );
-    assert_eq!(
-        format_one(&v, got_byz(1, true)).text,
-        "Byzantium rebuilt the Walls of Constantinople (+2 VP while they stand)"
-    );
-    let byz_lost_mate = format_one(&v, lost_byz(1));
-    assert_eq!(
-        byz_lost_mate.text,
-        "Byzantium lost the Walls of Constantinople (−2 VP): they were destroyed when the city fell. Retake it and rebuild them to score again"
-    );
-    assert_eq!(byz_lost_mate.tone, Tone::Bad);
-    let byz_lost_foe = format_one(&v, lost_byz(2));
-    assert_eq!(
-        byz_lost_foe.text,
-        "Rome lost the Walls of Constantinople (−2 VP): they were destroyed when the city fell"
-    );
-    assert_eq!(byz_lost_foe.tone, Tone::Good);
-
-    // Legacy Sakoku: FactionGoalLost folds into SakokuReopened.
-    let sakoku = format_events(
-        None,
-        &v,
-        &complete(vec![
-            Event::FactionGoalLost {
-                player: PlayerId(0),
-                faction: Faction::India,
-                vp: 2,
-            },
-            Event::SakokuReopened {
-                player: PlayerId(0),
-                turns: 40,
-            },
-        ]),
-    );
-    assert_eq!(sakoku.len(), 1);
-    assert!(
-        sakoku[0]
-            .text
-            .contains("You reopened the country after 40 turns closed")
-    );
-
-    // Imperial Diwan built vs transferred with city.
-    let diwan_built = format_events(
-        None,
-        &v,
-        &complete(vec![
-            Event::ProductionCompleted {
-                city,
-                owner: PlayerId(0),
-                item: ProductionItem::Building {
-                    building: BuildingKind::ImperialDiwan,
-                },
-            },
-            Event::FactionGoalCompleted {
-                player: PlayerId(0),
-                faction: Faction::India,
-                vp: 2,
-                again: false,
-            },
-        ]),
-    );
-    assert!(
-        diwan_built
-            .iter()
-            .any(|l| l.category == Category::Victory
-                && l.text.contains("built the Imperial Diwan in"))
-    );
-    let diwan_cap = format_events(
-        None,
-        &v,
-        &complete(vec![
-            Event::CityCaptured {
-                city,
-                from: PlayerId(2),
-                to: PlayerId(0),
-                bounty: None,
-                walled: false,
-            },
-            Event::FactionGoalLost {
-                player: PlayerId(2),
-                faction: Faction::India,
-                vp: 2,
-            },
-            Event::FactionGoalCompleted {
-                player: PlayerId(0),
-                faction: Faction::India,
-                vp: 2,
-                again: false,
-            },
-        ]),
-    );
-    let diwan_vic: Vec<_> = diwan_cap
-        .iter()
-        .filter(|l| l.category == Category::Victory)
-        .collect();
-    assert_eq!(diwan_vic.len(), 1);
-    assert!(diwan_vic[0].text.contains("took the Imperial Diwan in"));
-
-    // Mongols Yam Relay Station.
-    let got_yam = |p: u8, again: bool| Event::FactionGoalCompleted {
-        player: PlayerId(p),
-        faction: Faction::Mongols,
-        vp: 2,
-        again,
-    };
-    let lost_yam = |p: u8| Event::FactionGoalLost {
-        player: PlayerId(p),
-        faction: Faction::Mongols,
-        vp: 2,
-    };
-    let built_yam = |owner: u8| Event::ProductionCompleted {
-        city,
-        owner: PlayerId(owner),
-        item: ProductionItem::Building {
-            building: BuildingKind::YamRelayStation,
-        },
-    };
-    let taken = |from: u8, to: u8| Event::CityCaptured {
-        city,
-        from: PlayerId(from),
-        to: PlayerId(to),
-        bounty: None,
-        walled: false,
-    };
-    let vic = |evs: Vec<Event>| -> Vec<(String, Tone)> {
-        format_events(None, &v, &complete(evs))
-            .into_iter()
-            .filter(|l| l.category == Category::Victory)
-            .map(|l| (l.text, l.tone))
-            .collect()
-    };
-    assert_eq!(
-        vic(vec![built_yam(0), got_yam(0, false)]),
-        vec![(
-            "You built the Yam Relay Station in Tithe Station: every empire may cross your land at Peace now (+2 VP)".into(),
-            Tone::Good
-        )]
-    );
-    assert_eq!(
-        vic(vec![taken(2, 0), lost_yam(2), got_yam(0, false)]),
-        vec![(
-            "You took the Yam Relay Station in Tithe Station from Rome: the open road is yours now, and every empire crosses your land at Peace (+2 VP)".into(),
-            Tone::Good
-        )]
-    );
-    assert_eq!(
-        vic(vec![taken(0, 2), lost_yam(0), got_yam(2, false)]),
-        vec![(
-            "Rome took the Yam Relay Station in Tithe Station from you: the open road and the points went with the city. Retake it to get them back (−2 VP)".into(),
-            Tone::Bad
-        )]
-    );
-    assert_eq!(
-        vic(vec![taken(255, 0), got_yam(0, true)])[0].0,
-        "You took the Yam Relay Station back from the barbarians in Tithe Station (+2 VP)"
-    );
-    let razed_yam = Event::CityRazed {
-        city,
-        from: PlayerId(0),
-        by: PlayerId(3),
-        at: hex(2, 2),
-        original_capital: false,
-        sack_gold: None,
-        camp: None,
-        ordered: false,
-        bombed: false,
-        prize: false,
-        walled: false,
-    };
-    assert_eq!(
-        vic(vec![razed_yam, lost_yam(0)]),
-        vec![(
-            "Your Yam Relay Station is gone: its city was sacked, and the open road with it. It can be built again (−2 VP)".into(),
-            Tone::Bad
-        )]
     );
 
     // Celtic sack, ordered raze, warband camp, and gradual raze ticks.
@@ -3271,8 +2924,6 @@ fn faction_goals_walls_sakoku_diwan_yam_raze_and_royal_tomb() {
                 camp: Some(hex(3, 2)),
                 ordered: false,
                 bombed: false,
-                prize: false,
-                walled: false,
             }
         )
         .text,
@@ -3291,8 +2942,6 @@ fn faction_goals_walls_sakoku_diwan_yam_raze_and_royal_tomb() {
                 camp: None,
                 ordered: true,
                 bombed: false,
-                prize: false,
-                walled: false,
             }
         )
         .text,
@@ -3334,73 +2983,6 @@ fn faction_goals_walls_sakoku_diwan_yam_raze_and_royal_tomb() {
             .contains("−1 population (1 left, 1 turn left)")
     );
     assert!(!tick_no_gold.text.contains("Gold"));
-
-    // Royal Tomb emblem & unmet Egypt hiding.
-    let mut s_egypt = game_with(
-        &[0, 1, 2],
-        &[Faction::India, Faction::Egypt, Faction::Rome],
-        RelationState::Peace,
-    );
-    let tomb_city = spawn_city(&mut s_egypt, 1, "Tithe Station", hex(2, 2));
-    let mut v_egypt = view_of(s_egypt, 0);
-    let tomb_stands = format_one(
-        &v_egypt,
-        Event::FactionGoalCompleted {
-            player: PlayerId(1),
-            faction: Faction::Egypt,
-            vp: 2,
-            again: false,
-        },
-    );
-    assert_eq!(tomb_stands.icon, "emblem-tomb");
-
-    let lost_tomb = Event::FactionGoalLost {
-        player: PlayerId(1),
-        faction: Faction::Egypt,
-        vp: 2,
-    };
-    let razed_tomb = Event::CityRazed {
-        city: tomb_city,
-        from: PlayerId(1),
-        by: PlayerId(2),
-        at: hex(2, 2),
-        original_capital: false,
-        sack_gold: None,
-        camp: None,
-        ordered: false,
-        bombed: false,
-        prize: false,
-        walled: false,
-    };
-    assert!(
-        format_one(&v_egypt, lost_tomb.clone())
-            .text
-            .starts_with("Egypt lost Egypt's Royal Tomb: ")
-    );
-    assert_eq!(
-        format_events(
-            None,
-            &v_egypt,
-            &complete(vec![lost_tomb.clone(), razed_tomb.clone()])
-        )[0]
-        .text,
-        "Egypt's Royal Tomb is gone: Tithe Station was razed. Egypt may build another"
-    );
-    // Unmet Egypt stays unnamed.
-    v_egypt.diplomacy.met.retain(|t| *t != TeamId(1));
-    v_egypt
-        .diplomacy
-        .relations
-        .retain(|r| !r.between(TeamId(0), TeamId(1)));
-    assert!(
-        format_one(&v_egypt, lost_tomb.clone())
-            .text
-            .starts_with("An unknown empire lost the Royal Tomb: ")
-    );
-    assert_eq!(
-        format_events(None, &v_egypt, &complete(vec![lost_tomb, razed_tomb]))[0].text,
-        "The Royal Tomb is gone: Tithe Station was razed. Its empire may build another"
-    );
 }
 
 #[test]
@@ -3703,8 +3285,6 @@ fn air_strike_volleys_bombardment_losses_and_single_death_rules() {
                 camp: None,
                 ordered: false,
                 bombed: true,
-                prize: false,
-                walled: false,
             },
         ]),
     );
@@ -3736,8 +3316,6 @@ fn air_strike_volleys_bombardment_losses_and_single_death_rules() {
                 camp: None,
                 ordered: false,
                 bombed: false,
-                prize: false,
-                walled: false,
             },
         ]),
     );
@@ -4106,15 +3684,6 @@ fn interception_report_lines_and_helper_formatters() {
     assert_eq!(plural_unit("Galley"), "Galleys");
     assert_eq!(with_the("Celts"), "the Celts");
     assert_eq!(with_the("Mongols & Rome"), "the Mongols and Rome");
-    assert_eq!(wonder_lost_refund(0, 0, "Bern", None), None);
-    assert_eq!(
-        wonder_lost_refund(1200, 600, "Bern", None).as_deref(),
-        Some("You got 600 Gold back, half the 1,200 Production Bern had put into it.")
-    );
-    assert_eq!(
-        wonder_lost_refund(1200, 0, "Thebes", Some(Faction::Egypt)).as_deref(),
-        Some("The 1,200 Food Thebes had put into it is lost.")
-    );
 
     // `ReportLine::short` keeps a long line's first sentence and opens the rest under it.
     let long = format_one(

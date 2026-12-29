@@ -228,6 +228,11 @@ fn a_planned_wonder_is_taught_on_the_tile_that_holds_its_progress() {
     let mut s = game(&[0, 1]);
     let c = city(&mut s, 0, hex(4, 4));
     let me = PlayerId(0);
+    assert!(legatum_core::missions::fixture::begin_wonder(
+        &mut s,
+        c,
+        BuildingKind::MaribDam
+    ));
     s.player_mut(me).techs.insert(TechId::Masonry);
     for h in hex(4, 4).within(1) {
         let t = s.map.get_mut(h).unwrap();
@@ -1122,6 +1127,7 @@ fn a_roman_soldier_fortifies_and_founds_from_its_tray() {
         legatum_core::diplomacy::RelationState::War,
     );
     city(&mut s, 0, hex(3, 3));
+    legatum_core::missions::fixture::begin_great_deed(&mut s, PlayerId(0));
     let spear = unit(&mut s, 0, UnitKind::Spearman, hex(8, 7));
     let view = view_of(s.clone(), 0);
     let sleep = [Order::SleepUnit {

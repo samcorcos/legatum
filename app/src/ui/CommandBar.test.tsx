@@ -15,12 +15,14 @@ import { useMapDisplay } from '../platform/mapDisplay';
 import { useGame } from '../store';
 import { citiesFixture } from '../test/citiesFixture';
 import { viewFromFixture } from '../test/fixtureEngine';
+import { NO_CHAT, useChat } from './ask/askState';
 import { CommandBar, useCommandBar } from './CommandBar';
 import { RazeConfirm } from './RazeConfirm';
 import { ImproveRow } from './UnitImprovements';
 
 const close = vi.fn(), menu = vi.fn();
 beforeEach(() => {
+  useChat.setState(NO_CHAT, true);
   close.mockClear();
   menu.mockClear();
   useMapDisplay.setState({ enabled: false });
@@ -108,12 +110,12 @@ it('presses the selected card’s own buttons, and gives a blocked one’s reaso
   cleanup();
   const pressed = vi.fn(), card = document.createElement('div');
   card.className = 'unit-panel';
-  card.innerHTML = '<button>Fortify<kbd>F</kbd></button><button class="ask-city">Ask a question</button><button disabled aria-describedby="why">Found city</button><p id="why">Too close to Bern</p>';
+  card.innerHTML = '<button>Fortify<kbd>F</kbd></button><button class="ask-link">Where is Troy?</button><button disabled aria-describedby="why">Found city</button><p id="why">Too close to Bern</p>';
   card.querySelector('button')!.addEventListener('click', pressed);
   document.body.append(card);
   render(<CommandBar close={close} places={{ menu, sidebar: vi.fn() }} />);
-  await search('ask a question');
-  expect(screen.queryAllByRole('option').map((o) => o.querySelector('strong')?.textContent)).not.toContain('Ask a question');
+  await search('where is troy');
+  expect(screen.queryAllByRole('option').map((o) => o.querySelector('strong')?.textContent)).not.toContain('Where is Troy?');
   await search('settle a city');
   expect(document.querySelector('.command-text')?.textContent).toContain('Too close to Bern');
   await userEvent.keyboard('{Enter}');

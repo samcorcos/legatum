@@ -8,7 +8,7 @@ import { useGame } from '../store';
 import type { PlayerView, VpSource } from '../types';
 import { MAX_CRESTS, RivalsTable, STRONG_ARMY_RATIO, shortNumber } from './RivalsTable';
 import { buildVpModel } from '../vpModel';
-import { withV2 } from '../test/vpV2Fixture';
+import { withRace } from '../test/raceFixture';
 import { decadenceCurveText, decadencePercent } from '../data';
 
 let host: HTMLElement, root: Root, view: PlayerView;
@@ -19,10 +19,10 @@ beforeEach(async () => {
   const client = new FixtureClient();
   await client.newGame(await client.standardSetup('42', 'India', 'Byzantium', 'Ada', 'Bo'));
   const base = client.view(0);
-  const v2 = withV2(base, { era: 2, scored: [2] });
+  const v2 = withRace(base, { era: 2 });
   view = {
     ...v2,
-    players: v2.players.map((p) => p.id === v2.me ? { ...p, vp_sources: [...p.vp_sources, [{ kind: 'GreatWork', of: p.id }, 2] as [VpSource, number]] } : p),
+    players: v2.players.map((p) => p.id === v2.me ? { ...p, vp_sources: [...p.vp_sources, [{ kind: 'Mission', chapter: 1, route: 1 }, 1] as [VpSource, number]] } : p),
     faction_goal: { value: 0, target: 1, label: 'Not built', live: true, done: false },
   };
   // Every rival met, so its row shows; the unmet test takes one back out.
@@ -129,23 +129,6 @@ it('a team holding its target shows an unmistakable countdown above the rows: yo
   expect(host.querySelectorAll('.rv-row.holding')).toHaveLength(2);
 });
 
-it('a closed country’s count is public: a chip in its row, with the whole rule in its tooltip, and nothing for an open one', () => {
-  expect(host.querySelector('[data-testid="closed-chip"]')).toBeNull();
-  const rival = view.players.find((p) => p.id !== view.me && p.alive)!;
-  const closed = { ...view, players: view.players.map((p) => (p.id === rival.id ? { ...p, sakoku_turns: 12 } : p)) };
-  act(() => useGame.setState({ views: [closed] }));
-  const chip = host.querySelector<HTMLElement>('[data-testid="closed-chip"]')!;
-  expect(chip).not.toBeNull();
-  expect(chip.textContent).toBe('12/30');
-  expect(chip.getAttribute('aria-label')).toContain('closed: Closed 12 of 30 turns · holds 2 VP in 18');
-  expect(tipText(chip)).toContain("can't declare war or ally");
-  expect(chip.closest('.rv-row')).not.toBeNull();
-  const holding = { ...closed, players: closed.players.map((p) => (p.id === rival.id ? { ...p, sakoku_turns: 31, faction_goal_done: true } : p)) };
-  act(() => useGame.setState({ views: [holding] }));
-  expect(host.querySelector('[data-testid="closed-chip"]')!.textContent).toBe('holding');
-  expect(host.querySelector('[data-testid="closed-chip"]')!.classList.contains('holding')).toBe(true);
-});
-
 it('a fallen capital is said in words on its row; a standing one adds nothing', () => {
   const chips = () => [...host.querySelectorAll<HTMLElement>('[data-testid="capital-chip"]')];
   expect(chips()).toHaveLength(0);
@@ -159,7 +142,7 @@ it('a fallen capital is said in words on its row; a standing one adds nothing', 
 
 it('an empire above the average shows its lead and the one rate it cuts every yield by, with the curve in the tooltip', () => {
   const rate = (lead: number) => decadencePercent(lead, { decadenceSlope: 45 });
-  const view = withV2(structuredClone(useGame.getState().views![0]), { era: 2, lead: 60, rivalLead: 30 });
+  const view = withRace(structuredClone(useGame.getState().views![0]), { era: 2, lead: 60, rivalLead: 30 });
   act(() => useGame.setState({ views: [view] }));
   const mine = host.querySelector('.rv-row.mine [data-testid="lead-chip"]')!;
   expect(mine.textContent).toBe('+60%');
@@ -180,12 +163,12 @@ it('an empire above the average shows its lead and the one rate it cuts every yi
   expect(tipText(cut)).toMatch(/grow \d+% slower \(smaller families\) and lose \d+% of their Production \(sloth\), Gold \(luxury\) and Science \(complacency\)/);
   expect([...host.querySelectorAll('.rv-row:not(.mine) [data-testid="decadence-chip"]')].map((c) => c.textContent)).toEqual([`${rate(30)}%`]);
   // At or below the average there is no chip.
-  act(() => useGame.setState({ views: [withV2(structuredClone(useGame.getState().views![0]), { era: 2 })] }));
+  act(() => useGame.setState({ views: [withRace(structuredClone(useGame.getState().views![0]), { era: 2 })] }));
   expect(host.querySelector('[data-testid="lead-chip"]')).toBeNull();
   expect(host.querySelector('[data-testid="decadence-chip"]')).toBeNull();
 });
 
-it('after the game ends the race shows final standings without countdowns, rival warnings or era objectives', () => {
+it('after the game ends the race shows final standings without countdowns, rival warnings', () => {
   const finished = {
     ...structuredClone(useGame.getState().views![0]),
     finished: true,
@@ -196,7 +179,6 @@ it('after the game ends the race shows final standings without countdowns, rival
   expect(host.querySelectorAll('.rv-row')).toHaveLength(finished.standings.length);
   expect(host.querySelector('.rival-win')).toBeNull();
   expect(host.querySelector('.vhc-holds-list')).toBeNull();
-  expect(host.querySelector('[data-testid=era-hud]')).toBeNull();
   expect(host.querySelector('.vp-foot')).toBeNull();
   expect(host.textContent).not.toMatch(/wins this turn|Next: .* era/);
 });
@@ -219,16 +201,6 @@ it('a big team folds its portraits into one crest and a "+N" roundel, so its nam
   act(() => root.render(<RivalsTable view={view} model={{ ...model, rows: [{ ...mine, members: everyone.slice(0, 2) }] }} relationOf={() => null} onOpen={() => {}} />));
   expect(host.querySelectorAll('.rv-row.mine .rv-crests > *')).toHaveLength(2);
   expect(host.querySelector('.rv-more')).toBeNull();
-});
-
-it('marks a rival under a Levy, with the resource and the last turn in the hover', () => {
-  const rival = view.players.find((p) => p.team !== view.team && p.alive)!;
-  const marked = { ...view, players: view.players.map((p) => (p.id === rival.id ? { ...p, levy: { until: 143, resources: ['Iron' as const] } } : p)) };
-  act(() => useGame.setState({ views: [marked] }));
-  const chips = [...host.querySelectorAll<HTMLElement>('[data-testid=age-effect-chip]')];
-  expect(chips.map((c) => [c.dataset.owner, c.dataset.kind, c.textContent])).toEqual([[String(rival.id), 'levy', 'Levy']]);
-  expect(chips[0].getAttribute('aria-label')).toMatch(/: Levy: no Iron until turn 144\. .+ units that use it fight 25% weaker\.$/);
-  expect(chips[0].closest('.rv-status')).not.toBeNull();
 });
 
 it('folds unmet 0-VP rivals into one row per shared VP target, never under another team\'s target', () => {

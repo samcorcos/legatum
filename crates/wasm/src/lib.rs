@@ -450,6 +450,13 @@ fn to_json<T: serde::Serialize>(v: &T) -> Result<String, String> {
     serde_json::to_string(v).map_err(|e| format!("serialize: {e}"))
 }
 
+/// `parse_view` for the advisor and the automation: they plan from a player's own view, without its charts.
+fn parse_planning_view(view_json: &str) -> Result<PlayerView, String> {
+    let mut view = parse_view(view_json)?;
+    view.history = None;
+    Ok(view)
+}
+
 /// Parse and structurally validate an untrusted `PlayerView` JSON before passing it into
 /// core/AI helpers so mismatched dimensions, empty tiles, or unknown player IDs return `Err`
 /// rather than panicking (which would abort WASM).
@@ -1065,6 +1072,12 @@ impl Game {
         Ok(())
     }
 
+    pub fn end_early_inner(&mut self) -> Result<(), String> {
+        self.session.end_early()?;
+        self.invalidate_view();
+        Ok(())
+    }
+
     pub fn save_json(&self) -> String {
         self.session.save_json()
     }
@@ -1189,9 +1202,11 @@ pub(crate) fn suggest_deal_with_resources(
         legatum_core::diplomacy::MAX_DEAL_GPT,
     );
     // Requester-side core legality: refuse if `from_id` cannot legally cover its outgoing GPT
-    // (for standalone Trade) or outgoing strategic resource leases under core rules.
-    if kind == legatum_core::diplomacy::TreatyKind::Trade
-        && clamped_gpt > 0
+    // (for standalone Trade or Alliance) or outgoing strategic resource leases under core rules.
+    if matches!(
+        kind,
+        legatum_core::diplomacy::TreatyKind::Trade | legatum_core::diplomacy::TreatyKind::Alliance
+    ) && clamped_gpt > 0
         && clamped_gpt > legatum_core::diplomacy::available_gpt(&session.state, from_id)
     {
         return DealSuggestionJson::default();
@@ -1206,7 +1221,11 @@ pub(crate) fn suggest_deal_with_resources(
                     ..=legatum_core::diplomacy::MAX_DEAL_RESOURCE)
                     .contains(&t.amount)
                 || !seen.insert(t.resource)
-                || !legatum_core::resources::known_to(t.resource, from_techs)
+                || !legatum_core::resources::known_to(
+                    session.state.setup.rule_experiments,
+                    t.resource,
+                    from_techs,
+                )
             {
                 return DealSuggestionJson::default();
             }
@@ -1227,7 +1246,7 @@ pub(crate) fn suggest_deal_with_resources(
         session.state.team_of(from_id),
         session.state.team_of(to_id),
     );
-    let ai_view = player_view(&state, to_id);
+    let ai_view = legatum_core::ai_view(&state, to_id);
     let requester_view = player_view(&session.state, from_id);
     // A quote is for this exact pair of players, even if their teammates have other
     // connections. Check only what each side can see about its own supply.
@@ -1807,6 +1826,11 @@ impl Game {
         js(guard(|| self.continue_after_victory_inner()))
     }
 
+    /// End the game now, at the player's request ("End game").
+    pub fn end_early(&mut self) -> Result<(), BindErr> {
+        js(guard(|| self.end_early_inner()))
+    }
+
     /// Plan one more AI empire's orders for this turn while the human plans, and return how many
     /// are still to plan (see `Session::plan_ahead`). End Turn uses what is planned and plans
     /// the rest, so calling this any number of times, or never, plays the same game.
@@ -2022,6 +2046,16 @@ impl Game {
 mod tests {
     use super::*;
     use serde_json::Value;
+
+    #[test]
+    fn planning_views_drop_the_charts_a_player_sees() {
+        let setup = GameSetup::standard(7, [Faction::Athens, Faction::Byzantium]);
+        let mut game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
+        game.session.step(&Default::default());
+        let view = to_json(&player_view(&game.session.state, PlayerId(0))).unwrap();
+        assert!(parse_view(&view).unwrap().history.is_some());
+        assert!(parse_planning_view(&view).unwrap().history.is_none());
+    }
 
     #[test]
     fn advisor_plans_turn_one_from_its_own_view() {
@@ -2280,22 +2314,196 @@ mod tests {
     }
 
     #[test]
+    fn suggest_deal_gold_checks_alliance_gpt_capacity_and_upkeep_funding_rescue() {
+        use legatum_core::{PlayerId, TeamId};
+
+        let mut setup = GameSetup::standard(17, [Faction::Rome, Faction::Egypt]);
+        setup.deals = true;
+        setup.players[0].team = TeamId(0);
+        setup.players[1].team = TeamId(1);
+        setup.players[2].faction = Faction::Athens;
+        setup.players[2].team = TeamId(2);
+        let mut game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
+        game.session.state.turn = 20;
+        game.session
+            .state
+            .diplomacy
+            .as_mut()
+            .unwrap()
+            .meet(TeamId(0), TeamId(2));
+        game.session.state.player_mut(PlayerId(0)).gold = 500;
+        connect_trade_partners(&mut game.session.state);
+
+        // Positive Alliance GPT exceeding sender's available_gpt must be refused by WASM quote.
+        let avail = legatum_core::diplomacy::available_gpt(&game.session.state, PlayerId(0));
+        let over_gpt: Value = serde_json::from_str(
+            &game
+                .suggest_deal_gold_json(0, 2, "Alliance", avail + 5)
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            over_gpt["acceptable"],
+            Value::Bool(false),
+            "Alliance quote with positive GPT above sender available_gpt ({avail}) must refuse: {over_gpt}"
+        );
+
+        // Make PlayerId(2) genuinely fail `treaty_cost.affordable` while staying baseline-solvent
+        // (treasury=0, gpt==0, upkeep>=1): spawn Spearmen (1 GPT upkeep each) until P2's real core
+        // GPT is 0, then explicitly assert the solvency and non-affordability preconditions.
+        let spawn_free_spearman = |state: &mut legatum_core::GameState, owner: PlayerId| {
+            let spot = (0..state.map.width)
+                .flat_map(|x| {
+                    (0..state.map.height).map(move |y| legatum_core::Hex::from_offset(x, y))
+                })
+                .find(|&h| {
+                    state.map.get(h).is_some_and(|t| {
+                        matches!(
+                            t.terrain,
+                            legatum_core::Terrain::Grassland | legatum_core::Terrain::Plains
+                        )
+                    }) && state.cities.values().all(|c| c.pos != h)
+                        && state.units.values().all(|u| u.pos != h)
+                })
+                .expect("free land tile");
+            legatum_core::game::spawn_unit(state, owner, legatum_core::UnitKind::Spearman, spot);
+        };
+        game.session.state.player_mut(PlayerId(2)).gold = 0;
+        let mut guard = 0;
+        while legatum_core::economy::player_income(&game.session.state, PlayerId(2))
+            .gold
+            .total
+            > 0
+        {
+            guard += 1;
+            assert!(guard < 64, "failed to bring P2 GPT to 0");
+            spawn_free_spearman(&mut game.session.state, PlayerId(2));
+        }
+        let ai_view = legatum_core::ai_view(&game.session.state, PlayerId(2));
+        let p2_cities = ai_view
+            .cities
+            .iter()
+            .filter(|c| c.owner == PlayerId(2))
+            .count();
+        let upkeep = legatum_core::diplomacy::TreatyKind::Alliance.upkeep_for_cities(p2_cities);
+        assert!(upkeep > 0, "P2 must have positive Alliance upkeep");
+        assert!(
+            ai_view
+                .alliance_upkeep_waived_by(ai_view.team, TeamId(0))
+                .is_none(),
+            "P2 Alliance upkeep must not be waived"
+        );
+        assert_eq!(ai_view.economy.gold, 0);
+        assert_eq!(ai_view.economy.gold_per_turn.total, 0);
+        assert!(
+            ai_view.economy.bankruptcy.is_none(),
+            "P2 must be baseline-solvent and non-bankrupt"
+        );
+        assert!(
+            ai_view.economy.gold + 20 * (ai_view.economy.gold_per_turn.total - upkeep).min(0) < 0,
+            "P2 must fail ordinary 20-turn Alliance affordability so rescue path runs"
+        );
+
+        let connected_quote: Value =
+            serde_json::from_str(&game.suggest_deal_gold_json(0, 2, "Alliance", 0).unwrap())
+                .unwrap();
+        assert_eq!(
+            connected_quote["acceptable"],
+            Value::Bool(true),
+            "connected baseline-solvent AI must accept upfront upkeep rescue: {connected_quote}"
+        );
+        assert!(
+            connected_quote["gold"].as_i64().unwrap() >= i64::from(20 * upkeep),
+            "quoted upfront Gold must cover at least 20 * upkeep ({}): {connected_quote}",
+            20 * upkeep
+        );
+
+        // Mixed-team paid Alliance: Rome + Inca on Team 0 proposing to cash-tight Athens (P2)
+        // gives Rome the rescue quote and refuses Inca.
+        let mut mixed_setup = GameSetup::standard(19, [Faction::Rome, Faction::Inca]);
+        mixed_setup.deals = true;
+        mixed_setup.players[0].team = TeamId(0);
+        mixed_setup.players[1].team = TeamId(0);
+        mixed_setup.players[2].faction = Faction::Athens;
+        mixed_setup.players[2].team = TeamId(1);
+        let mut mixed =
+            Game::from_setup_json(&json::setup_to_value(&mixed_setup).to_string()).unwrap();
+        mixed.session.state.turn = 20;
+        mixed
+            .session
+            .state
+            .diplomacy
+            .as_mut()
+            .unwrap()
+            .meet(TeamId(0), TeamId(1));
+        mixed.session.state.player_mut(PlayerId(0)).gold = 500;
+        mixed.session.state.player_mut(PlayerId(2)).gold = 0;
+        connect_trade_partners(&mut mixed.session.state);
+        while legatum_core::economy::player_income(&mixed.session.state, PlayerId(2))
+            .gold
+            .total
+            > 0
+        {
+            spawn_free_spearman(&mut mixed.session.state, PlayerId(2));
+        }
+        let mixed_ai_view = legatum_core::ai_view(&mixed.session.state, PlayerId(2));
+        let mixed_upkeep = legatum_core::diplomacy::TreatyKind::Alliance.upkeep_for_cities(
+            mixed_ai_view
+                .cities
+                .iter()
+                .filter(|c| c.owner == PlayerId(2))
+                .count(),
+        );
+        assert_eq!(mixed_ai_view.economy.gold, 0);
+        assert_eq!(mixed_ai_view.economy.gold_per_turn.total, 0);
+        assert!(mixed_ai_view.economy.gold + 20 * (-mixed_upkeep) < 0);
+        let rome_ally: Value =
+            serde_json::from_str(&mixed.suggest_deal_gold_json(0, 2, "Alliance", 0).unwrap())
+                .unwrap();
+        assert_eq!(
+            rome_ally["acceptable"],
+            Value::Bool(true),
+            "Rome on a mixed team with Inca must still get paid Alliance rescue: {rome_ally}"
+        );
+        assert!(rome_ally["gold"].as_i64().unwrap() >= i64::from(20 * mixed_upkeep));
+        let inca_ally: Value =
+            serde_json::from_str(&mixed.suggest_deal_gold_json(1, 2, "Alliance", 0).unwrap())
+                .unwrap();
+        assert_eq!(
+            inca_ally["acceptable"],
+            Value::Bool(false),
+            "Inca proposer on a mixed team must be refused paid Alliance rescue: {inca_ally}"
+        );
+
+        // Removing roads breaks the commercial route: paid Alliance rescue must now refuse.
+        for tile in &mut game.session.state.map.tiles {
+            tile.road = 0;
+        }
+        let disconnected_quote: Value =
+            serde_json::from_str(&game.suggest_deal_gold_json(0, 2, "Alliance", 0).unwrap())
+                .unwrap();
+        assert_eq!(
+            disconnected_quote["acceptable"],
+            Value::Bool(false),
+            "disconnected baseline-solvent AI must refuse paid Alliance rescue: {disconnected_quote}"
+        );
+    }
+
+    #[test]
     fn legacy_plain_and_experimental_hard_saves_and_tapes_load_and_replay() {
         use std::collections::BTreeMap;
-        // Historical Rules 106 setups (before #1022): plain Hard (no `experimental` key) and
-        // opt-in Hard (experimental) (`"experimental":true`). Preserve their initial hashes.
-        // The three turns use current rules and AI for Switzerland and India, so their
-        // pins can change with gameplay. Replay and save/load must agree on each hash.
+        // Setups from before #1022: plain Hard (no `experimental` key) and opt-in Hard
+        // (`"experimental":true`). The pins change with the rules and the AI. Replay and save/load must agree on each hash.
         for (legacy_experimental, pinned_initial, pinned_turn3) in [
             (
                 false,
-                2_449_366_369_708_347_003u64,
-                17_951_722_960_495_350_224u64,
+                11_889_431_881_483_232_692u64,
+                15_823_144_332_055_773_312u64,
             ),
             (
                 true,
-                17_452_456_952_397_912_727u64,
-                15_319_766_587_177_138_308u64,
+                1_110_834_180_831_552_240u64,
+                1_239_985_088_299_718_964u64,
             ),
         ] {
             let mut setup = GameSetup::all_ai(7_100_010);
@@ -2318,7 +2526,7 @@ mod tests {
             let initial_hash = legacy_state.hash();
             assert_eq!(
                 initial_hash, pinned_initial,
-                "canonical initial_hash must match Rules 106 historical pin (experimental={legacy_experimental})"
+                "initial_hash must match its pin (experimental={legacy_experimental})"
             );
             let mut legacy_brains: BTreeMap<_, Box<dyn legatum_ai::Brain>> = legacy_state
                 .players
@@ -2436,8 +2644,7 @@ mod tests {
             })
             .expect("a capital's mission with a project");
         let rival = Faction::ALL.into_iter().find(|f| *f != faction).unwrap();
-        let mut setup = GameSetup::standard(7, [faction, rival]);
-        setup.rule_experiments.missions = true;
+        let setup = GameSetup::standard(7, [faction, rival]);
         let mut game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
         let state = &mut game.session.state;
         let me = legatum_core::PlayerId(0);
@@ -2455,9 +2662,7 @@ mod tests {
             .0;
         }
         let city = state.cities.values().find(|c| c.owner == me).unwrap().id;
-        for era in 2..=slot.age() {
-            state.players[0].eras.insert(era, Default::default());
-        }
+        state.world_age = state.world_age.max(slot.age());
         state.players[0].techs.extend(
             legatum_core::TechId::ALL
                 .into_iter()
@@ -3493,8 +3698,8 @@ mod tests {
 mod bicycle_two_tests {
     use super::*;
     use legatum_core::{
-        BuildingKind, ProductionItem, TeamId, TechId, Terrain, UnitKind, VpSource, data,
-        game::spawn_unit, rules::cities::found_city,
+        BuildingKind, ProductionItem, TeamId, TechId, Terrain, UnitKind, data, game::spawn_unit,
+        rules::cities::found_city,
     };
     #[test]
     fn all_great_work_orders_views_and_completion_credit_round_trip_through_json() {
@@ -3504,6 +3709,7 @@ mod bicycle_two_tests {
             for (i, p) in setup.players.iter_mut().enumerate() {
                 p.team = TeamId(i as u8);
                 p.is_human = true;
+                p.faction = Faction::Rome;
             }
             let mut g = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
             let s = &mut g.session.state;
@@ -3530,6 +3736,9 @@ mod bicycle_two_tests {
             }
             s.cities.get_mut(&ids[0]).unwrap().production_stored =
                 data::building_stats(building).cost - 1;
+            assert!(legatum_core::missions::fixture::begin_wonder(
+                s, ids[0], building
+            ));
             let tile = Hex::from_offset(6, 5);
             let order = serde_json::json!([{"type":"SetProduction","city":ids[0].0,"item":{"kind":"Wonder","building":building,"tile":tile}}]);
             assert_eq!(g.validate_json(0, &order.to_string()).unwrap(), "[]");
@@ -3563,11 +3772,6 @@ mod bicycle_two_tests {
                     .unwrap()
                     .building,
                 building
-            );
-            assert!(
-                view.players[0]
-                    .vp_sources
-                    .contains(&(VpSource::GreatWork { of: PlayerId(0) }, 1))
             );
             assert!(!view.cities.iter().filter_map(|c|c.detail.as_ref()).flat_map(|d|&d.options).any(|o|matches!(o.item,ProductionItem::Wonder{building:b,..} if data::is_great_work(b))));
         }
@@ -3881,7 +4085,7 @@ pub fn advisor_brain(view: &PlayerView, faction: Faction) -> Box<dyn legatum_ai:
 }
 
 pub fn advisor_orders_json(view_json: &str) -> Result<String, String> {
-    let mut view = parse_view(view_json)?;
+    let mut view = parse_planning_view(view_json)?;
     let me = view.me;
     let seat = view
         .players
@@ -3947,7 +4151,7 @@ pub fn visible_events_json(
 }
 
 pub fn explore_step_json(view_json: &str, unit: u32) -> Result<String, String> {
-    let view = parse_view(view_json)?;
+    let view = parse_planning_view(view_json)?;
     to_json(&legatum_ai::explore_step(&view, UnitId(unit)))
 }
 
@@ -3990,7 +4194,7 @@ struct CityAutomationPlan {
 }
 
 pub fn city_automation_orders_json(view_json: &str, orders_json: &str) -> Result<String, String> {
-    let view = parse_view(view_json)?;
+    let view = parse_planning_view(view_json)?;
     let orders: Vec<Order> =
         serde_json::from_str(orders_json).map_err(|e| format!("invalid orders: {e}"))?;
     let mut result = CityAutomationPlan {

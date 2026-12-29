@@ -13,11 +13,9 @@ struct ResearchPageInfo: Decodable {
     let known: Int
     let total: Int
     let now: ResearchNow?
-    /// A Treatise takes all Science: the first in the queue waits.
-    let paused: Bool
     /// The research goal, while nothing is queued: the core fills the queue with the way to it when the turn ends.
     let headingFor: ResearchHeading?
-    /// Why research waits: a Treatise being paid, no Science.
+    /// Why research waits: no Science.
     let notes: [String]
     /// Every queued technology in order, the one researched now first.
     let queue: [TechCardInfo]
@@ -40,7 +38,6 @@ struct ResearchNow: Decodable {
     let tech: String
     let name: String
     let picture: PictureInfo
-    let head: String
     let line: String
     let stored: Int
     let cost: Int
@@ -150,7 +147,7 @@ struct ResearchPageView: View {
                          game: game)
                 .accessibilityHidden(page.open != nil)
             if let tech = page.open {
-                TechDetailView(tech: tech, paused: page.paused, notice: notice, game: game)
+                TechDetailView(tech: tech, notice: notice, game: game)
                     .transition(reduceMotion ? .opacity : .move(edge: .trailing))
                     .zIndex(1)
             }
@@ -236,10 +233,10 @@ private struct TechMark: View {
 }
 
 private extension TechState {
-    func words(order: Int?, paused: Bool = false) -> String {
+    func words(order: Int?) -> String {
         switch self {
         case .known: return "Known"
-        case .researching: return paused ? "First in the queue" : "Researching now"
+        case .researching: return "Researching now"
         case .queued: return "Number \(order ?? 0) in the queue"
         case .open: return "You can research it now"
         case .locked: return "Needs others first"
@@ -347,7 +344,7 @@ private struct ResearchList: View {
                 HStack(spacing: 12) {
                     GamePicture(now.picture, size: 56, frame: .plain)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(now.head)
+                        Text("Researching now")
                             .font(Atlas.body(13))
                             .foregroundColor(Atlas.muted)
                         Text(now.name)
@@ -515,7 +512,7 @@ private struct ResearchList: View {
 
     private func cards(_ era: ResearchEra) -> some View {
         ForEach(era.techs, id: \.tech) { tech in
-            TechCardRow(tech: tech, paused: page.paused) { game.openTech(tech.tech) }
+            TechCardRow(tech: tech) { game.openTech(tech.tech) }
                 .advisorRing(game.ringed == "tech" && page.advised == tech.tech, corner: 14)
                 .id(tech.tech)
         }
@@ -526,7 +523,6 @@ private struct ResearchList: View {
 /// while it needs others, its place in the queue as a number and a thin edge in Science's blue.
 private struct TechCardRow: View {
     let tech: TechCardInfo
-    let paused: Bool
     let open: () -> Void
 
     private var known: Bool { tech.state == .known }
@@ -590,7 +586,7 @@ private struct TechCardRow: View {
         }
         .buttonStyle(CardStyle())
         .accessibilityElement(children: .combine)
-        .accessibilityValue(tech.state.words(order: tech.order, paused: paused))
+        .accessibilityValue(tech.state.words(order: tech.order))
         .accessibilityHint("Shows its details")
     }
 }
@@ -599,7 +595,6 @@ private struct TechCardRow: View {
 
 private struct TechDetailView: View {
     let tech: TechDetailInfo
-    let paused: Bool
     let notice: String?
     @ObservedObject var game: NativeGame
 
@@ -693,7 +688,7 @@ private struct TechDetailView: View {
                     }
                     .buttonStyle(RowStyle())
                     .accessibilityElement(children: .combine)
-                    .accessibilityValue(need.state.words(order: need.order, paused: paused))
+                    .accessibilityValue(need.state.words(order: need.order))
                     .accessibilityHint("Shows its details")
                 }
             }

@@ -59,6 +59,7 @@ fn sparta(turn: u32, vp: u32, target: u32, retired: u8, levels: &[u8]) -> Player
         b = b.unit(10 + i as u32, ME, UnitKind::Spearman, off(3, 3));
     }
     let mut v = b.build();
+    crate::fixture::begin_great_deed(&mut v);
     v.turn = turn * 2;
     v.turn_limit = None;
     v.players[0].faction_goal_done = false;
@@ -324,6 +325,7 @@ fn celts(turn: u32, vp: u32, target: u32, with_camp: i32, held: bool, room: bool
         .unit(90, ME, UnitKind::Spearman, off(3, 3))
         .unit(91, ME, UnitKind::Spearman, off(3, 10))
         .build();
+    crate::fixture::begin_great_deed(&mut v);
     if !room {
         for (i, t) in v.tiles.iter_mut().enumerate() {
             let h = off((i % 30) as i32, (i / 30) as i32);
@@ -590,7 +592,7 @@ fn a_celts_keeps_one_camp_per_city_while_it_wants_the_wild_and_clears_the_double
 }
 
 #[test]
-fn a_rival_goes_farther_for_the_camp_of_a_celts_that_scores_it() {
+fn a_rival_goes_farther_for_the_camp_of_a_celts_close_to_the_deed() {
     // A camp 10 hexes from our only city (beyond the ordinary range of 8) in a Celts's land.
     let mut v = ViewBuilder::new(40, 20)
         .faction(Faction::Switzerland)
@@ -608,7 +610,7 @@ fn a_rival_goes_farther_for_the_camp_of_a_celts_that_scores_it() {
         pos: off(12, 6),
         visible: true,
     }];
-    // Not scoring the goal: out of range, ignored.
+    // Not close to the deed: out of range, ignored.
     let mut p = planner(&v);
     let army: Vec<_> = p
         .ctx
@@ -619,8 +621,8 @@ fn a_rival_goes_farther_for_the_camp_of_a_celts_that_scores_it() {
         .collect();
     p.clear_barbarian_camps(&army);
     assert!(p.orders.is_empty(), "{:?}", p.orders);
-    // Scoring it (public vp_sources): the camp is worth the trip.
-    v.players[2].vp_sources = vec![(legatum_core::VpSource::FactionGoal { of: ENEMY }, 2)];
+    // One camp short of the deed: the camp is worth the trip.
+    v.players[2].cities = 2;
     assert!(planner(&v).wild_camp_denial(off(12, 6)));
     let mut p = planner(&v);
     let army: Vec<_> = p

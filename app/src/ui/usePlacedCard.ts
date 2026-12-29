@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { placeCard, type Box } from '../map/placeCard';
+import { closerForecast, placeCard, type Box } from '../map/placeCard';
 
 /** Where a map card sits: its hovered hex (screen px, relative to the map) and what it must not cover. */
 export interface CardAnchor {
@@ -7,6 +7,7 @@ export interface CardAnchor {
   y: number;
   r: number;
   avoid: Box[];
+  hoverBattle?: boolean;
   /** City name banners: covered before a panel. */
   banners?: Box[];
   /** A tile picker's lit tiles, other than the hovered one: each is covered before the sidebar's soft edge or a banner. */
@@ -28,8 +29,6 @@ export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefi
     const el = ref.current;
     const parent = el?.offsetParent as HTMLElement | null;
     if (!el || !parent) return;
-    // The card stays over the map; the top-right ribbon and bottom-right turn dock are soft edges,
-    // covered only when the card would otherwise hide the selected unit, a panel, or its route.
     const parentRect = parent.getBoundingClientRect();
     const boxes = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)]
       .filter((node) => node.offsetWidth > 0 && node.offsetHeight > 0)
@@ -42,7 +41,10 @@ export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefi
           bottom: r.bottom - parentRect.top + 4,
         };
       });
-    const soft = boxes('.leader-ribbon, .lr-popover, .turn-action-dock');
+    // During playback the turn dock and bar share the bottom row. Protect both so clearing one
+    // doesn't just move the tile card onto the other (#2535). In ordinary play the dock stays a soft edge.
+    const playback = boxes('.observer-bar');
+    const soft = boxes('.leader-ribbon, .lr-popover');
     const area = { left: 0, top: 56, right: parent.clientWidth, bottom: parent.clientHeight };
     // The minimap and the legend docked outside its box are painted above the hover.
     // Settlement advice slides clear of both, and of the turn panel.
@@ -51,17 +53,19 @@ export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefi
     const avoid = settlement ? [...anchor.avoid, ...minimap, ...boxes('.hud-bottom-right')] : anchor.avoid;
     // An online game's connection banner holds Rejoin and Leave, the only way on, and someone watching drives the game from
     // the playback bar, so both are kept as clear as the unit's card.
-    const controls = [...boxes('.unit-panel, .conn-banner, .observer-bar'), ...minimap];
+    const controls = [...boxes('.unit-panel, .conn-banner'), ...playback, ...minimap];
+    (playback.length ? controls : soft).push(...boxes('.turn-action-dock'));
+    const obstacles = { unit: anchor.unit, route: anchor.route, soft, banners: anchor.banners, picks: anchor.picks, controls };
     const place = (width?: number) => {
       el.style.width = width ? `${width}px` : '';
       // The narrow shape lets a long Walls name sit above its figures (styles.css); it is measured that way, so it is marked here.
       el.toggleAttribute('data-narrow', !!width);
       const size = { width: el.offsetWidth, height: el.offsetHeight };
-      const at = placeCard(anchor, size, area, avoid, { unit: anchor.unit, route: anchor.route, soft, banners: anchor.banners, picks: anchor.picks, controls });
+      const at = placeCard(anchor, size, area, avoid, obstacles);
       const over = controls.reduce((sum, c) => sum
         + Math.max(0, Math.min(c.right, at.left + size.width) - Math.max(c.left, at.left))
         * Math.max(0, Math.min(c.bottom, at.top + size.height) - Math.max(c.top, at.top)), 0);
-      return { at: { ...at, width }, over, cut: el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1 };
+      return { at: { ...at, width }, size, over, cut: el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1 };
     };
     let next = place();
     if (next.over > 0) {
@@ -72,6 +76,10 @@ export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefi
       // Measuring leaves the card at the last width tried: put back the one chosen.
       el.style.width = next.at.width ? `${next.at.width}px` : '';
       el.toggleAttribute('data-narrow', !!next.at.width);
+    }
+    if (anchor.hoverBattle) {
+      const { left, top } = closerForecast(next.at, anchor, next.size, area, avoid, obstacles);
+      next.at = { left, top, width: next.at.width };
     }
     setPos((p) => (p && p.left === next.at.left && p.top === next.at.top && p.width === next.at.width ? p : next.at));
   });

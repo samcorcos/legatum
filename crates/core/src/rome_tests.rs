@@ -207,7 +207,7 @@ fn founding_rechecks_health_after_the_order_and_before_healing() {
     assert_eq!(state.player(P0).settlers_trained, 0);
 }
 
-/// A level-3 Roman melee veteran standing on a legal site beside Athens's border (Athens holds
+/// A Roman melee veteran of the founding level standing on a legal site beside Athens's border (Athens holds
 /// a city at 5,5), and that site.
 fn colonia_setup() -> (GameState, crate::UnitId, crate::Hex) {
     let mut state = rome();
@@ -221,6 +221,7 @@ fn colonia_setup() -> (GameState, crate::UnitId, crate::Hex) {
     }
     let _ = athens;
     found(&mut state, P0, at(15, 15));
+    crate::missions::fixture::begin_great_deed(&mut state, P0);
     let id = spawn_unit(&mut state, P0, UnitKind::Spearman, at(0, 0));
     state.units.get_mut(&id).unwrap().xp =
         crate::rules::promotion::threshold(crate::goals::COLONIA_LEVEL).unwrap();
@@ -236,25 +237,18 @@ fn colonia_setup() -> (GameState, crate::UnitId, crate::Hex) {
 }
 
 #[test]
-fn level_three_veteran_founds_the_colonia_beside_a_rival_border_and_it_scores() {
+fn a_veteran_founds_the_colonia_beside_a_rival_border() {
     let (mut state, id, _) = colonia_setup();
     assert!(crate::goals::founds_colonia(&state, &state.units[&id]));
     let city = found_city(&mut state, id, &mut Vec::new()).unwrap();
     assert_eq!(state.player(P0).colonia_city, Some(city));
     assert_eq!(crate::goals::colonia_holder(&state, P0), Some(P0));
-    let mut events = Vec::new();
-    crate::scoring::update(&mut state, &mut events);
-    assert!(events.iter().any(|e| matches!(
-        e,
-        crate::Event::FactionGoalCompleted { player, .. } if *player == P0
-    )));
-    assert!(crate::goals::holders(&state).contains(&(P0, P0)));
     // Public: every empire's view lists the colony with its place.
     let view = crate::view::player_view(&state, P1);
     assert_eq!(view.colonias.len(), 1);
     assert_eq!(view.colonias[0].city, city);
     assert_eq!(view.colonias[0].holder, P0);
-    // One Colonia at a time: a second level-3 veteran founds an ordinary city.
+    // One Colonia at a time: a second veteran founds an ordinary city.
     assert!(!crate::goals::colonia_open(&state, P0));
 }
 
@@ -262,27 +256,27 @@ fn level_three_veteran_founds_the_colonia_beside_a_rival_border_and_it_scores() 
 fn the_colonia_goal_label_calls_only_a_healthy_veteran_ready() {
     let (mut state, id, site) = colonia_setup();
     let label = |s: &GameState| crate::view::player_view(s, P0).faction_goal.unwrap().label;
-    let ready = "A level 3 melee veteran is ready to found it";
+    let ready = "A level 2 melee veteran is ready to found it";
     assert_eq!(label(&state), ready);
     state.units.get_mut(&id).unwrap().hp = data::UNIT_HP - 1;
     assert!(check_found_city(&state, id).is_err());
     assert_eq!(
         label(&state),
-        "Your level 3 melee veteran must heal to full health first"
+        "Your level 2 melee veteran must heal to full health first"
     );
-    // A second, healthy veteran makes it ready, but only at level 3.
+    // A second, healthy veteran makes it ready, but only at the founding level.
     let other = promoted(&mut state, UnitKind::Spearman, site.neighbors()[0]);
     assert_eq!(
         label(&state),
-        "Your level 3 melee veteran must heal to full health first"
+        "Your level 2 melee veteran must heal to full health first"
     );
     state.units.get_mut(&other).unwrap().xp = state.units[&id].xp;
     assert_eq!(label(&state), ready);
 }
 
 #[test]
-fn the_colonia_needs_level_three_a_melee_founder_and_a_rival_border() {
-    // Level 2 is not enough.
+fn the_colonia_needs_level_two_a_melee_founder_and_a_rival_border() {
+    // One level short is not enough.
     let (mut state, id, _) = colonia_setup();
     state.units.get_mut(&id).unwrap().xp =
         crate::rules::promotion::threshold(crate::goals::COLONIA_LEVEL - 1).unwrap();
@@ -291,7 +285,7 @@ fn the_colonia_needs_level_three_a_melee_founder_and_a_rival_border() {
     assert_eq!(state.player(P0).colonia_city, None);
     assert!(state.cities.contains_key(&city));
 
-    // Away from every rival border, a level-3 veteran founds an ordinary city.
+    // Away from every rival border, a veteran founds an ordinary city.
     let (mut state, id, _) = colonia_setup();
     let far = (0..20)
         .flat_map(|c| (0..20).map(move |r| at(c, r)))
@@ -314,26 +308,16 @@ fn the_colonia_needs_level_three_a_melee_founder_and_a_rival_border() {
 }
 
 #[test]
-fn a_captured_colonia_scores_for_its_captor_and_a_razed_one_can_be_refounded() {
+fn a_captured_colonia_changes_hands_and_a_razed_one_can_be_refounded() {
     let (mut state, id, _) = colonia_setup();
     let city = found_city(&mut state, id, &mut Vec::new()).unwrap();
-    crate::scoring::update(&mut state, &mut Vec::new());
     crate::rules::battle::capture_city(&mut state, city, P1, &mut Vec::new());
     assert_eq!(crate::goals::colonia_holder(&state, P0), Some(P1));
-    let mut events = Vec::new();
-    crate::scoring::update(&mut state, &mut events);
-    assert!(crate::goals::holders(&state).contains(&(P0, P1)));
     assert!(!crate::goals::colonia_open(&state, P0));
     // Gone from the map: Rome may found another.
     state.cities.remove(&city);
     assert_eq!(crate::goals::colonia_holder(&state, P0), None);
     assert!(crate::goals::colonia_open(&state, P0));
-    crate::scoring::update(&mut state, &mut Vec::new());
-    assert!(
-        !crate::goals::holders(&state)
-            .iter()
-            .any(|(of, _)| *of == P0)
-    );
 }
 
 #[test]

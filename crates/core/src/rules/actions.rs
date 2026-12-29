@@ -1,11 +1,10 @@
-//! One-time empire and unit actions (`Order::Action`): the Swarm (the Aztecs' New Fire),
-//! Japan's reserved Sakoku vow, the Athens' broadcast with its free-technology picks, Sparta's retirement of veterans and the
-//! Celts's Call the warbands. Validation (`validate_action`), resolution
-//! (`apply_actions`, phase 1 beside the city orders) and the `ActionsView` the UI and the AI read
-//! all share the same checks.
+//! One-time empire and unit actions (`Order::Action`): Athens' broadcast with its free-technology
+//! picks, Egypt's royal tomb, Sparta's retirement of veterans and the Celts' Call the warbands.
+//! Validation (`validate_action`), resolution (`apply_actions`, phase 1 beside the city orders)
+//! and the `ActionsView` the UI and the AI read all share the same checks.
 
 use crate::data;
-use crate::events::{Event, SwarmLoss};
+use crate::events::Event;
 use crate::goals::{self, GoalRule};
 use crate::hex::Hex;
 use crate::orders::{Action, Order, OrderError};
@@ -14,81 +13,6 @@ use crate::state::GameState;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
-
-/// Why `p` can't enact Scorched Earth now, or None.
-pub fn scorched_earth_blocker(state: &GameState, p: PlayerId) -> Option<String> {
-    let player = state.player(p);
-    if goals::switched_off(state, p) {
-        return Some(goals::SWITCHED_OFF.into());
-    }
-    if goals::rule(state, p) != GoalRule::ScorchedEarth {
-        return Some("Only Russia can enact Scorched Earth".into());
-    }
-    if player.scorched_earth_used || player.faction_goal_done {
-        return Some("Scorched Earth has already been enacted".into());
-    }
-    let (standing, _, _) = goals::scorched_earth_counts(state, p);
-    if standing < goals::RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS {
-        return Some(format!(
-            "Scorched Earth needs {} tile improvements. You have {standing}.",
-            goals::RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS
-        ));
-    }
-    None
-}
-
-/// Why `p` can't unleash the New Fire now, or None.
-pub fn swarm_blocker(state: &GameState, p: PlayerId) -> Option<String> {
-    let player = state.player(p);
-    if goals::switched_off(state, p) {
-        return Some(goals::SWITCHED_OFF.into());
-    }
-    if goals::rule(state, p) != GoalRule::Swarm {
-        return Some("Only an empire whose goal is the New Fire can kindle it".into());
-    }
-    if player.faction_goal_done {
-        return Some("The New Fire has already been kindled".into());
-    }
-    let spare = goals::spare_population(state, p);
-    if spare < goals::AZTEC_NEW_FIRE_POPULATION {
-        return Some(format!(
-            "The New Fire needs {} population; you can spare {spare} (each city keeps 1)",
-            goals::AZTEC_NEW_FIRE_POPULATION
-        ));
-    }
-    None
-}
-
-/// Why `p` can't close (`close`) or reopen the country now, or None. Closing needs Peace with
-/// the world's Alliances behind it (a closed country can't be allied) and no captured Courier
-/// Station (the open road contradicts the vow).
-pub fn sakoku_blocker(state: &GameState, p: PlayerId, close: bool) -> Option<String> {
-    if goals::rule(state, p) != GoalRule::Sakoku {
-        return Some("Only an empire with Sakoku can close the country".into());
-    }
-    let closed = goals::is_closed(state, p);
-    if !close {
-        return (!closed).then(|| "The country is already open".to_string());
-    }
-    if closed {
-        return Some("The country is already closed".into());
-    }
-    if let Some(ally) = crate::diplomacy::allied_teams(state, state.team_of(p))
-        .into_iter()
-        .next()
-    {
-        return Some(format!(
-            "Leave your Alliance with {} first: a closed country can't be allied",
-            crate::diplomacy::empire_label(state, ally)
-        ));
-    }
-    if goals::holds_open_road(state, p) {
-        return Some(
-            "You hold a Courier Hall: its open road contradicts closing the country".into(),
-        );
-    }
-    None
-}
 
 /// Why `p` can't start (`build`) or pause work on its royal tomb now, or None.
 pub fn tomb_blocker(state: &GameState, p: PlayerId, build: bool) -> Option<String> {
@@ -247,24 +171,6 @@ pub(crate) fn unknown_techs(state: &GameState, p: PlayerId) -> usize {
         .count()
 }
 
-/// Territory tiles a city of `pop_after` population releases: what `settle_territory` will take,
-/// in order (`next_release` on the shrinking grown-tile list).
-pub fn released_tiles(state: &GameState, city: CityId, pop_after: i32) -> Vec<Hex> {
-    let mut c = state.cities[&city].clone();
-    let target = (pop_after - 1).max(0) as usize;
-    let mut out = Vec::new();
-    c.grown_tiles
-        .retain(|h| state.map.get(*h).is_some_and(|t| t.city == Some(city)));
-    while c.grown_tiles.len() > target {
-        let Some(tile) = crate::rules::cities::next_release(state, &c) else {
-            break;
-        };
-        c.grown_tiles.retain(|h| *h != tile);
-        out.push(tile);
-    }
-    out
-}
-
 /// Check one action order against `state`.
 pub fn validate_action(state: &GameState, player: PlayerId, action: &Action) -> Result<(), String> {
     let Some(p) = state.players.get(player.0 as usize) else {
@@ -274,16 +180,10 @@ pub fn validate_action(state: &GameState, player: PlayerId, action: &Action) -> 
         return Err(format!("{} has been eliminated", p.name));
     }
     match action {
-        Action::Swarm => swarm_blocker(state, player).map_or(Ok(()), Err),
-        Action::Sakoku { close } => sakoku_blocker(state, player, *close).map_or(Ok(()), Err),
         Action::Tomb { build } => tomb_blocker(state, player, *build).map_or(Ok(()), Err),
         Action::Broadcast => broadcast_blocker(state, player).map_or(Ok(()), Err),
         Action::RetireVeteran { unit } => retire_blocker(state, player, *unit).map_or(Ok(()), Err),
         Action::CallTheWild => wild_blocker(state, player).map_or(Ok(()), Err),
-        Action::ScorchedEarth => scorched_earth_blocker(state, player).map_or(Ok(()), Err),
-        Action::PayAgeCard { era, units } => {
-            crate::objectives::pay_blocker(state, player, *era, units).map_or(Ok(()), Err)
-        }
         Action::ChooseFreeTechs { techs } => {
             if p.free_techs_pending == 0 {
                 return Err("You have no free technologies to choose".into());
@@ -309,10 +209,14 @@ pub fn validate_action(state: &GameState, player: PlayerId, action: &Action) -> 
                 if !p.free_techs_pool.is_empty() && !p.free_techs_pool.contains(tech) {
                     return Err(format!("{name} is not among the free technologies offered"));
                 }
-                if !crate::eras::researchable(p, *tech) {
-                    let msg = crate::eras::research_blocker(&p.techs, *tech)
-                        .map(|b| crate::eras::blocker_message(*tech, &b, false))
-                        .unwrap_or_else(|| format!("{name} is not available to research"));
+                if !crate::eras::researchable(state.setup.rule_experiments, p, *tech) {
+                    let msg = crate::eras::research_blocker(
+                        state.setup.rule_experiments,
+                        &p.techs,
+                        *tech,
+                    )
+                    .map(|b| crate::eras::blocker_message(*tech, &b, false))
+                    .unwrap_or_else(|| format!("{name} is not available to research"));
                     return Err(msg);
                 }
             }
@@ -331,32 +235,12 @@ fn action_key(action: &Action) -> (std::mem::Discriminant<Action>, Option<UnitId
     (std::mem::discriminant(action), unit)
 }
 
-/// The refusal for a second order with the same `action_key`. Every Pay order shares one key,
-/// so an empire pays at most one Age card a turn.
-fn duplicate_reason(action: &Action) -> &'static str {
-    match action {
-        Action::PayAgeCard { .. } => ONE_AGE_CARD_A_TURN,
-        _ => "That action is already ordered this turn",
-    }
-}
-
-const ONE_AGE_CARD_A_TURN: &str = "Only one Age card can be paid in a turn";
+const ORDERED_TWICE: &str = "That action is already ordered this turn";
 
 /// Validate every `Order::Action` in a player's list; each sees the effects of none of the others
 /// (they are independent: one rite per faction and a choice that spends a pending grant), except
 /// that retirements beyond what completes the goal are refused.
 pub fn validate_actions(state: &GameState, player: PlayerId, orders: &[Order]) -> Vec<OrderError> {
-    validate_actions_with(state, state, player, orders)
-}
-
-/// `validate_actions`, with an Age card's Pay order checked against `pay_state`: the state the
-/// turn's city purchases leave, since those resolve before the payment.
-pub fn validate_actions_with(
-    state: &GameState,
-    pay_state: &GameState,
-    player: PlayerId,
-    orders: &[Order],
-) -> Vec<OrderError> {
     let mut errors = Vec::new();
     // gate-allow: duplicate check, lookups only, never iterated
     let mut seen = std::collections::HashSet::new();
@@ -368,24 +252,11 @@ pub fn validate_actions_with(
         if !seen.insert(action_key(action)) {
             errors.push(OrderError {
                 index,
-                message: duplicate_reason(action).into(),
+                message: ORDERED_TWICE.into(),
             });
             continue;
         }
-        let seen_state = if matches!(action, Action::PayAgeCard { .. } | Action::ScorchedEarth) {
-            pay_state
-        } else {
-            state
-        };
-        if let Err(message) = validate_action(seen_state, player, action) {
-            errors.push(OrderError { index, message });
-            continue;
-        }
-        // The vow resolves after this turn's declarations and treaty acceptances were checked
-        // against an open country: refuse a close that rides with one.
-        if matches!(action, Action::Sakoku { close: true })
-            && let Some(message) = crate::diplomacy::vow_conflict(state, orders)
-        {
+        if let Err(message) = validate_action(state, player, action) {
             errors.push(OrderError { index, message });
             continue;
         }
@@ -421,7 +292,7 @@ pub fn ordered_unique_actions(
         if seen.insert(action_key(action)) {
             actions.push(action);
         } else {
-            on_duplicate(duplicate_reason(action));
+            on_duplicate(ORDERED_TWICE);
         }
     }
     // Spending free techs first (stable sort keeps list order otherwise).
@@ -450,105 +321,12 @@ pub fn apply_actions(
             continue;
         }
         match action {
-            Action::Swarm => swarm(state, player, events),
-            Action::Sakoku { close } => sakoku(state, player, *close, events),
             Action::Tomb { build } => tomb(state, player, *build, events),
             Action::Broadcast => broadcast(state, player, events),
             Action::RetireVeteran { unit } => retire_veteran(state, player, *unit, events),
             Action::CallTheWild => call_the_wild(state, player, events),
-            Action::ScorchedEarth => scorched_earth(state, player, events),
-            Action::PayAgeCard { era, units } => {
-                // R2: one Age per empire per turn.
-                if events.iter().any(|e| matches!(e, Event::EraObjectiveScored { player: q, .. } | Event::TreatiseBegun { player: q, .. } | Event::TributeBegun { player: q, .. } if *q == player)) {
-                    events.push(Event::OrderFailed {
-                        player,
-                        reason: ONE_AGE_CARD_A_TURN.into(),
-                    });
-                } else {
-                    crate::objectives::pay(state, player, *era, units, events);
-                }
-            }
             Action::ChooseFreeTechs { techs } => choose_free_techs(state, player, techs, events),
         }
-    }
-}
-
-fn complete_goal(state: &mut GameState, player: PlayerId, events: &mut Vec<Event>) {
-    let faction = state.player(player).faction;
-    let p = state.player_mut(player);
-    p.faction_goal_done = true;
-    p.faction_goal_reached_before = true;
-    // In a missions game the act is only a deed: the mission it counts toward tells of the VP.
-    if crate::missions::enabled(state) {
-        return;
-    }
-    events.push(Event::FactionGoalCompleted {
-        player,
-        faction,
-        vp: goals::spec_of(state, player).vp,
-        again: false,
-    });
-}
-
-fn swarm(state: &mut GameState, player: PlayerId, events: &mut Vec<Event>) {
-    let plan = goals::swarm_plan(state, player);
-    let mut cities = Vec::new();
-    for (id, lost) in plan {
-        let c = state.cities.get_mut(&id).expect("planned city");
-        c.population -= lost;
-        c.food_stored = 0;
-        let population = c.population;
-        let before = state.cities[&id].grown_tiles.len();
-        crate::rules::cities::settle_territory(state, id, events);
-        let after = state.cities[&id].grown_tiles.len();
-        cities.push(SwarmLoss {
-            city: id,
-            lost,
-            population,
-            tiles: before.saturating_sub(after) as u32,
-        });
-    }
-    events.push(Event::SwarmUnleashed { player, cities });
-    complete_goal(state, player, events);
-}
-
-fn scorched_earth(state: &mut GameState, player: PlayerId, events: &mut Vec<Event>) {
-    let techs = state.player(player).techs.clone();
-    let mut improvements_destroyed: u32 = 0;
-    let mut strategic_destroyed: u32 = 0;
-    for t in &mut state.map.tiles {
-        if t.owner == Some(player) && t.improved {
-            improvements_destroyed += 1;
-            if !t.pillaged
-                && t.resource.is_some_and(|r| {
-                    crate::resources::is_strategic(r)
-                        && crate::resources::known_to(r, &techs)
-                        && crate::improvements::has_resource_improvement(t, r)
-                })
-            {
-                strategic_destroyed += 1;
-            }
-            t.improved = false;
-            t.terrain_improvement = None;
-            t.pillaged = false;
-        }
-    }
-    state.player_mut(player).scorched_earth_used = true;
-    events.push(Event::ScorchedEarth {
-        player,
-        improvements_destroyed,
-        strategic_destroyed,
-    });
-    complete_goal(state, player, events);
-}
-
-fn sakoku(state: &mut GameState, player: PlayerId, close: bool, events: &mut Vec<Event>) {
-    if close {
-        state.player_mut(player).sakoku_turns = Some(0);
-        events.push(Event::SakokuClosed { player });
-    } else {
-        let turns = state.player_mut(player).sakoku_turns.take().unwrap_or(0);
-        events.push(Event::SakokuReopened { player, turns });
     }
 }
 
@@ -584,7 +362,7 @@ fn broadcast(state: &mut GameState, player: PlayerId, events: &mut Vec<Event>) {
         receivers,
         techs_each: goals::SIGNAL_FREE_TECHS,
     });
-    complete_goal(state, player, events);
+    state.player_mut(player).faction_goal_done = true;
 }
 
 fn retire_veteran(state: &mut GameState, player: PlayerId, unit: UnitId, events: &mut Vec<Event>) {
@@ -602,7 +380,7 @@ fn retire_veteran(state: &mut GameState, player: PlayerId, unit: UnitId, events:
         of: goals::SPARTA_RETIRE_COUNT as u8,
     });
     if i32::from(retired) >= goals::SPARTA_RETIRE_COUNT {
-        complete_goal(state, player, events);
+        state.player_mut(player).faction_goal_done = true;
     }
 }
 
@@ -652,45 +430,6 @@ fn choose_free_techs(
     });
 }
 
-/// One city's part of the New Fire, previewed.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SwarmCityView {
-    pub city: CityId,
-    pub lost: i32,
-    /// Population after the sacrifice.
-    pub population: i32,
-    /// The territory tiles it would release with it.
-    pub tiles: Vec<Hex>,
-}
-
-/// The reserved Swarm: whether it can be ordered, why not, and what it would take.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SwarmView {
-    /// Population sacrificed (`goals::AZTEC_NEW_FIRE_POPULATION`).
-    pub population: i32,
-    /// Population the empire can spare now (every city keeps 1).
-    pub spare: i32,
-    /// Why the New Fire can't be ordered now.
-    pub blocker: Option<String>,
-    pub cities: Vec<SwarmCityView>,
-}
-
-/// Japan's Sakoku vow: the state of the country, what ordering the next move needs, and what
-/// the vow blocks. Own view only; rivals see the closed state and countdown on the public player.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SakokuView {
-    /// The country is closed.
-    pub closed: bool,
-    /// Turn ends spent closed (0 while open).
-    pub turns: u32,
-    /// Turn ends the country must stay closed before it holds its VP.
-    pub target: u32,
-    /// The VP scores now: the countdown is done.
-    pub holding: bool,
-    /// Why the next move (closing, or reopening while closed) can't be ordered now.
-    pub blocker: Option<String>,
-}
-
 /// Egypt's royal tomb: whether the work is on, the count toward it, and why the next move can't
 /// be ordered. Own view only; rivals see the work and its count on the public player.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -713,7 +452,7 @@ pub struct TombView {
 /// have it. Own view only.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ColoniaFoundersView {
-    /// The promotion level the founder needs (`goals::colonia_level`).
+    /// The promotion level the founder needs (`goals::COLONIA_LEVEL`).
     pub level: u8,
     /// The highest level among the empire's melee units.
     pub best: u8,
@@ -792,8 +531,6 @@ pub struct WildView {
 /// The viewer's one-time actions (their own view only).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ActionsView {
-    pub swarm: Option<SwarmView>,
-    pub sakoku: Option<SakokuView>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tomb: Option<TombView>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -802,21 +539,6 @@ pub struct ActionsView {
     pub free_techs: Option<FreeTechsView>,
     pub retire: Option<RetireView>,
     pub wild: Option<WildView>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scorched_earth: Option<ScorchedEarthView>,
-}
-
-/// Russia's Scorched Earth action: required standing count, current standing improvements, total
-/// owned improvements destroyed (including pillaged), active strategic deposit improvement supply
-/// bonuses lost, and any blocker.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ScorchedEarthView {
-    pub required: i32,
-    #[serde(default)]
-    pub standing: i32,
-    pub improvements: i32,
-    pub strategic_deposits: i32,
-    pub blocker: Option<String>,
 }
 
 pub fn view(state: &GameState, me: PlayerId) -> ActionsView {
@@ -824,16 +546,6 @@ pub fn view(state: &GameState, me: PlayerId) -> ActionsView {
     let mut out = ActionsView::default();
     if !player.alive {
         return out;
-    }
-    if goals::rule(state, me) == GoalRule::Sakoku {
-        let closed = goals::is_closed(state, me);
-        out.sakoku = Some(SakokuView {
-            closed,
-            turns: player.sakoku_turns.unwrap_or(0),
-            target: goals::sakoku_target(),
-            holding: goals::sakoku_holding(state, me),
-            blocker: sakoku_blocker(state, me, !closed),
-        });
     }
     if goals::rule(state, me) == GoalRule::Tomb && !goals::switched_off(state, me) {
         let working = goals::tomb_working(state, me);
@@ -860,44 +572,11 @@ pub fn view(state: &GameState, me: PlayerId) -> ActionsView {
                 )
             })
             .collect();
-        let level = goals::colonia_level(state.setup.rule_experiments);
+        let level = goals::COLONIA_LEVEL;
         out.colonia = Some(ColoniaFoundersView {
             level,
             best: melee.iter().map(|m| m.1).max().unwrap_or(0),
             founders: melee.iter().filter(|m| m.1 >= level).map(|m| m.0).collect(),
-        });
-    }
-    if goals::rule(state, me) == GoalRule::Swarm && !player.faction_goal_done {
-        let cities = goals::swarm_plan(state, me)
-            .into_iter()
-            .map(|(city, lost)| {
-                let population = state.cities[&city].population - lost;
-                SwarmCityView {
-                    city,
-                    lost,
-                    population,
-                    tiles: released_tiles(state, city, population),
-                }
-            })
-            .collect();
-        out.swarm = Some(SwarmView {
-            population: goals::AZTEC_NEW_FIRE_POPULATION,
-            spare: goals::spare_population(state, me),
-            blocker: swarm_blocker(state, me),
-            cities,
-        });
-    }
-    if goals::rule(state, me) == GoalRule::ScorchedEarth
-        && !player.scorched_earth_used
-        && !player.faction_goal_done
-    {
-        let (standing, improvements, strategic_deposits) = goals::scorched_earth_counts(state, me);
-        out.scorched_earth = Some(ScorchedEarthView {
-            required: goals::RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS,
-            standing,
-            improvements,
-            strategic_deposits,
-            blocker: scorched_earth_blocker(state, me),
         });
     }
     if player.faction == Faction::Athens && !player.faction_goal_done {

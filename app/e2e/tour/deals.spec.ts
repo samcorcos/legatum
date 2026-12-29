@@ -63,6 +63,7 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
     await panel.getByTestId('make-deal').click();
     const table = page.getByTestId('deal-table');
     await expect(table.getByTestId('deal-kind-OpenBorders')).toHaveAttribute('aria-pressed', 'true');
+    await shot(page, size, 'd0-make-a-deal');
     const you = table.getByTestId('deal-you-give'), they = table.getByTestId('deal-they-give');
     await you.getByRole('button', { name: '+ Gold', exact: true }).click();
     await you.getByRole('button', { name: '10 Gold less' }).click();

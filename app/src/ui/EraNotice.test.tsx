@@ -4,68 +4,48 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Event, PlayerView } from '../types';
+import { missionText } from '../missions/catalog';
 import { useGame } from '../store';
-import { ageView } from '../test/ageCardFixture';
+import { missionScored, victoryView } from '../test/victoryView';
 import { rivalEraNotices } from '../rivalNotices';
 import { useLossesShown } from '../celebrate/LossesCard';
 import { EraNotice, rivalPointNotices } from './EraNotice';
 
-const levy: Event = { type: 'EraObjectiveScored', player: 1, era: 3, slot: 0, objective: 'Levy: give up all your Iron for 30 turns', vp: 1, how: 'Gave up all its Iron for 30 turns' };
-/** The Celts (6 VP after paying) under a Levy on Iron through turn 147. */
-function levied(): PlayerView {
-  const view = ageView({ vp: [4, 6, 6] });
-  view.eras[1].objectives[0] = { ...view.eras[1].objectives[0], name: 'Levy', objective: { kind: 'Levy' } };
-  view.players[1].levy = { until: 147, resources: ['Iron'] };
-  return view;
-}
+const scored: Event = missionScored({ player: 1, chapter: 1, route: 1, name: 'Gergovia' });
+/** The Celts at 6 VP after their mission. */
+const scoredView = (): PlayerView => victoryView({ vp: [4, 6, 6] });
+const celtic = missionText('Celts', 1, 1)!.name;
 
 describe('rivalPointNotices', () => {
-  it('says who paid, what it cost them and their new count, and where the payment leaves them weaker', () => {
-    const [n] = rivalPointNotices([levy], levied());
+  it('says who scored, with which mission and where, and their new count', () => {
+    const [n] = rivalPointNotices([scored], scoredView());
     expect(n.title).toBe('A point for the Celts: 6 of 10');
-    expect(n.text).toBe('Levy: gave up all its Iron for 30 turns. Its units that need Iron fight weaker until turn 148.');
+    expect(n.text).toBe(`Mission: ${celtic}, in Gergovia.`);
     expect(n).toMatchObject({ player: 1, faction: 'Celts', unmet: false });
   });
 
-  it('a 2 VP card says 2 points, and a Tribute has no after-effect to name', () => {
-    const view = ageView({ vp: [4, 5, 8] });
-    const [n] = rivalPointNotices([{ type: 'EraObjectiveScored', player: 2, era: 3, slot: 0, objective: 'Tribute: pay 1400 Gold', vp: 2, how: 'Paid 1,400 Gold' }], view);
-    expect(n.title).toBe('2 points for the Athenians: 8 of 10');
-    expect(n.text).toBe('Tribute: paid 1,400 Gold.');
-  });
-
-  it('covers a world wonder and a faction goal, and never the viewer’s own team', () => {
-    const view = ageView();
-    const notices = rivalPointNotices([
-      { type: 'GreatWorkCompleted', player: 2, of: 2, building: 'GreatLibrary', vp: 2, again: false },
-      { type: 'FactionGoalCompleted', player: 2, faction: 'Athens', vp: 2 },
-      { ...levy, player: 0 } as Event,
-      { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'GreatLibrary', vp: 2, again: false },
-    ], view);
-    expect(notices.map((n) => n.player)).toEqual([2, 2]);
-    expect(notices[0].title).toBe('2 points for the Athenians: 6 of 10');
-    expect(notices[0].text).toContain('Whoever holds its city has the points.');
-    expect(notices[1].text.startsWith('Faction goal: ')).toBe(true);
+  it('never tells the viewer’s own team’s points', () => {
+    expect(rivalPointNotices([{ ...scored, player: 0 } as Event], victoryView())).toEqual([]);
   });
 
   it('an empire you have not met is not named', () => {
-    const view = levied();
+    const view = scoredView();
     view.diplomacy = { ...view.diplomacy, met: [2] } as PlayerView['diplomacy'];
-    expect(rivalPointNotices([levy], view)[0]).toMatchObject({ unmet: true, title: 'A point for an unknown empire: 6 of 10' });
+    expect(rivalPointNotices([scored], view)[0]).toMatchObject({ unmet: true, title: 'A point for an unknown empire: 6 of 10' });
   });
 
   it('on a phone, the race label takes "the" too', () => {
-    expect(rivalPointNotices([levy], levied(), 1, { labels: true })[0].title.replace(/\u00a0/g, ' ')).toMatch(/^A point for the Celts\b.*: 6 of 10$/);
+    expect(rivalPointNotices([scored], scoredView(), 1, { labels: true })[0].title.replace(/\u00a0/g, ' ')).toMatch(/^A point for the Celts\b.*: 6 of 10$/);
   });
 });
 
 describe('rivalEraNotices', () => {
   const entered: Event = { type: 'EraEntered', player: 1, era: 4, first: false };
   it('names a people with "the"', () => {
-    expect(rivalEraNotices([entered], levied(), 1)[0].text).toMatch(/^The Celts\b.* entered the Renaissance era$/);
+    expect(rivalEraNotices([entered], scoredView(), 1)[0].text).toMatch(/^The Celts\b.* entered the Renaissance era$/);
   });
   it('an empire you have not met is not named', () => {
-    const view = levied();
+    const view = scoredView();
     view.diplomacy = { ...view.diplomacy, met: [2] } as PlayerView['diplomacy'];
     expect(rivalEraNotices([entered], view, 1)[0].text).toBe('An unknown empire entered the Renaissance era');
   });
@@ -82,29 +62,29 @@ describe('the banner', () => {
     root = createRoot(host);
   });
   afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers(); vi.unstubAllGlobals(); });
-  const show = (events: Event[], view = levied()) => {
+  const show = (events: Event[], view = scoredView()) => {
     useGame.setState({ seat: 0, views: [view], report: { turn: view.turn, lines: [[]], events: [events], hash: '', moments: [[]], alarms: [[]] } } as never);
     act(() => root.render(<EraNotice />));
   };
   const banner = () => host.querySelector('[data-testid="point-notice"]');
 
   it('shows each rival point in turn for a few seconds, then the era notice, and blocks nothing', () => {
-    const second: Event = { type: 'EraObjectiveScored', player: 2, era: 2, slot: 0, objective: 'Triumph', vp: 1, how: 'Retired 1 unit with 3 promotions' };
-    show([levy, second, { type: 'EraEntered', player: 2, era: 4, first: false }]);
+    const second: Event = missionScored({ player: 2, chapter: 1, route: 1, name: 'Piraeus' });
+    show([scored, second, { type: 'EraEntered', player: 2, era: 4, first: false }]);
     expect(banner()!.getAttribute('role')).toBe('status');
     expect(banner()!.textContent).toContain('A point for the Celts: 6 of 10');
     expect(banner()!.textContent).toContain('1 more to come');
     expect(host.querySelector('[data-testid="era-notice"]')).toBeNull();
     act(() => { vi.advanceTimersByTime(9000); });
     expect(banner()!.textContent).toContain('A point for the Athenians: 6 of 10');
-    expect(banner()!.textContent).toContain('Triumph: retired 1 unit with 3 promotions.');
+    expect(banner()!.textContent).toContain('in Piraeus.');
     act(() => { vi.advanceTimersByTime(9000); });
     expect(banner()).toBeNull();
     expect(host.querySelector('[data-testid="era-notice"]')!.textContent).toContain('entered the Renaissance era');
   });
 
   it('waits for the report to close at any width, then runs its full time (#2504)', () => {
-    show([levy, { type: 'EraEntered', player: 2, era: 4, first: false }]);
+    show([scored, { type: 'EraEntered', player: 2, era: 4, first: false }]);
     act(() => useGame.setState({ reportOpen: true }));
     act(() => { vi.advanceTimersByTime(60_000); });
     expect(banner()).toBeNull();
@@ -118,7 +98,7 @@ describe('the banner', () => {
   });
 
   it('steps aside while a fight replays, then runs its full time (#2428)', () => {
-    show([levy, { type: 'EraEntered', player: 2, era: 4, first: false }]);
+    show([scored, { type: 'EraEntered', player: 2, era: 4, first: false }]);
     expect(banner()).not.toBeNull();
     const beat = { start: 0, lead: 0, gap: 2000 };
     const replay = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan: { queue: { beats: [beat], start: 0, end: 2000, replay: true } }, moments: null };
@@ -140,7 +120,7 @@ describe('the banner', () => {
 
   it('waits for the Losses card to close, then runs its full time (#2428)', () => {
     useLossesShown.setState({ shown: true });
-    show([levy, { type: 'EraEntered', player: 2, era: 4, first: false }]);
+    show([scored, { type: 'EraEntered', player: 2, era: 4, first: false }]);
     act(() => { vi.advanceTimersByTime(60_000); });
     expect(banner()).toBeNull();
     expect(host.querySelector('[data-testid="era-notice"]')).toBeNull();
@@ -153,13 +133,13 @@ describe('the banner', () => {
   });
 
   it('a click or its close button moves on at once', () => {
-    show([levy]);
+    show([scored]);
     act(() => { banner()!.querySelector<HTMLButtonElement>('button[aria-label="Dismiss"]')!.click(); });
     expect(banner()).toBeNull();
   });
 
   it('shows nothing for a turn with no rival point', () => {
-    show([{ ...levy, player: 0 } as Event]);
+    show([{ ...scored, player: 0 } as Event]);
     expect(banner()).toBeNull();
   });
 });

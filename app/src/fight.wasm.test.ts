@@ -3,14 +3,20 @@
 // and with your other units' attacks on the same city.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { attacksInMelee, unitClass } from './data';
-import { forecastModel, forecastStrip, type PartnerForecast } from './forecastModel';
+import { forecastModel, forecastStrip, targetTag, type PartnerForecast } from './forecastModel';
 import { forecastWhy } from './forecastWhy';
 import { distance } from './hex';
 import { atWar } from './diplomacy';
 import type { AlongsideAttack, AttackMode, BattleForecast, CityAssaultForecast, Hex, PlayerView, UnitView } from './types';
-import { bombardText, occupationLockShort } from './ui/forecastWarnings';
+import { bombardText, cityFireOutcome, occupationLockShort } from './ui/forecastWarnings';
+import { assaultFixture, destructionFixture } from './test/assaultFixture';
+import { coreFixture } from './test/coreFixture';
+import { spawnUnit } from './test/fixtureEngine';
+import { assaultAlongside } from './map/battlePreview';
 import { WasmClient } from './wasmClient';
 
 const pkg = new URL('./wasm-pkg/legatum.js', import.meta.url);
@@ -87,6 +93,156 @@ describe.skipIf(!available)('the iPhone forecast card says what the web phone sa
     client = new WasmClient(mod.Game);
   });
 
+  it('distinguishes destruction, capture and a surviving garrison on the strip and in Why', () => {
+    for (const outcome of ['destroyed', 'shots only', 'captured', 'held']) {
+      const { fixture, open, city, shots } = destructionFixture();
+      const melee = outcome !== 'shots only';
+      if (outcome === 'captured') city.population = 2;
+      if (outcome === 'held') {
+        city.hp = 0;
+        spawnUnit(fixture, 1, 'Tank', city.pos, false);
+        shots.length = 0;
+      }
+      client.load(coreFixture(fixture));
+      const view = client.view(0);
+      const orders = melee ? [...shots, { type: 'MoveUnit' as const, unit: open.first, to: city.pos }] : shots;
+      for (const { unit: id } of orders) {
+        const unit = view.units.find((u) => u.id === id)!;
+        const ranged = id !== open.first;
+        const mode = ranged ? 'Ranged' : 'Melee';
+        const f = client.forecast(0, id, city.pos, mode)!;
+        const a = client.assault(0, id, city.pos, mode, assaultAlongside(view, id, city.pos, orders))!;
+        const card = phone(call(view, unit, city.pos, f, a));
+        expect(card).toEqual(web(f, ranged, view, unit, city.pos, a, []));
+        if (outcome !== 'held') {
+          expect(a.shares!.filter((x) => x.population).map((x) => x.unit)).toEqual([shots[1].unit]);
+        }
+        if (outcome === 'held') {
+          expect(card.result).toMatchObject({ text: expect.stringContaining('is not captured this turn') });
+        } else if (outcome === 'captured') {
+          expect(card.blocks[0].result).toMatchObject({ text: `${city.name} is captured this turn.` });
+        } else {
+          expect(a.can_capture).toBe(melee);
+          expect(card.title).toBe(`Destroys ${city.name}`);
+          expect(card.line).toBe('Kills its last population. Nothing is captured.');
+          expect(card.blocks[0].result).toEqual({ text: card.line, tone: 'plain' });
+          expect(card.notes.some((n) => ['city-heal', 'homecoming', 'lock', 'upkeep', 'sack'].includes(n.key))).toBe(false);
+          expect(targetTag(f, forecastModel(f, ranged, view, unit, city.pos, orders, a))).toEqual({ text: '✕', tone: 'kill' });
+        }
+      }
+    }
+  });
+
+  it.each([
+    // Starting HP, population, health after the turn. At one population the city is destroyed.
+    [35, 1, 6], [5, 1, 0],
+    [29, 2, 0], [33, 2, 2], [57, 2, 28], [61, 2, 33],
+  ])('counts only city fire against a %i HP Spearman after shots empty a population %i city', async (hp, population, remaining) => {
+    const { fixture, open, city, shots } = destructionFixture();
+    city.population = population;
+    city.buildings = ['Walls'];
+    city.wallsLevel = 1;
+    fixture.units.find((u) => u.id === open.first)!.hp = hp;
+    // Leave one health on the Walls so the city fires and the first Archer breaks through.
+    client.load(coreFixture(fixture).replace('"walls_level":1,"hp":5', '"walls_level":1,"walls_damage":99,"hp":5'));
+    const view = client.view(0);
+    const unit = view.units.find((u) => u.id === open.first)!;
+    const f = client.forecast(0, unit.id, city.pos, 'Melee')!;
+    const fire = cityFireOutcome(f, 'India', unit.kind)!;
+    if (hp < 61) expect(fire.canDie).toBe(true);
+    const lost = remaining === 0;
+    expect(fire.fire >= hp).toBe(lost);
+    const a = client.assault(0, unit.id, city.pos, 'Melee', assaultAlongside(view, unit.id, city.pos, shots))!;
+    expect(!!a.city_destroyed).toBe(population === 1);
+    expect(a.reply).toBe(0);
+    const capture = population === 2 && !lost;
+    expect(a.capture_chance).toBe(capture ? 100 : 0);
+    client.endTurn({ 0: [...shots, { type: 'MoveUnit', unit: unit.id, to: city.pos }], 1: [], 2: [] });
+    const next = client.view(0);
+    expect(next.units.find((u) => u.id === unit.id)?.hp ?? 0).toBe(remaining);
+    expect(next.cities.find((c) => c.id === city.id)?.owner === 0).toBe(capture);
+    const card = phone(call(view, unit, city.pos, f, a));
+    const browser = web(f, false, view, unit, city.pos, a, []);
+    expect(card).toEqual(browser);
+    const after = lost ? null : remaining;
+    for (const result of [card, browser]) {
+      expect(result.health[0]).toMatchObject({ hp, after });
+      expect([result.title, result.warn].join(' ').includes('will be destroyed')).toBe(lost);
+      expect(result.you).toMatchObject({ lost, after: after ?? 0 });
+    }
+    const { ForecastCard, ForecastSummary } = await import('./ui/ForecastCard');
+    const props = { forecast: f, ranged: false, view, unit, target: city.pos, assault: a };
+    for (const component of [ForecastCard, ForecastSummary]) {
+      const text = renderToStaticMarkup(createElement(component, props)).replace(/<[^>]*>/g, '');
+      expect(text).toContain(`${hp} → ${after ?? 'lost'}`);
+      if (population === 2) expect(text.includes('will be destroyed')).toBe(lost);
+    }
+    if (population === 1) expect(card.warn).toEqual(lost ? expect.stringContaining('will be destroyed (city fire included)') : null);
+  });
+
+  it('uses the wounded city’s reply even with a single melee attacker', () => {
+    const { fixture, open, city, shots } = destructionFixture();
+    Object.assign(city, { hp: 45, population: 3 });
+    fixture.units.find((u) => u.id === open.first)!.hp = 25;
+    client.load(coreFixture(fixture));
+    const view = client.view(0);
+    const unit = view.units.find((u) => u.id === open.first)!;
+    const f = client.forecast(0, unit.id, city.pos, 'Melee')!;
+    const orders = [shots[0], { type: 'MoveUnit' as const, unit: unit.id, to: city.pos }];
+    const a = client.assault(0, unit.id, city.pos, 'Melee', assaultAlongside(view, unit.id, city.pos, orders))!;
+    expect(a).toMatchObject({ reply: 24, capture_chance: 100 });
+    client.endTurn({ 0: orders, 1: [], 2: [] });
+    expect(client.view(0).units.find((u) => u.id === unit.id)?.hp).toBe(1);
+    for (const card of [phone(call(view, unit, city.pos, f, a)), web(f, false, view, unit, city.pos, a, [])]) {
+      expect(card.you).toMatchObject({ after: 1, lost: false });
+      expect(card.title).not.toContain('destroyed');
+      expect(card.warn ?? '').not.toContain('destroyed');
+    }
+  });
+
+  it('uses the post-volley Celtic reward for either land selection, including held shots', () => {
+    for (const [hp, off, gold] of [[5, [], 120], [200, [], 180], [0, [], 180],
+      [5, ['celts_no_keep'], undefined], [5, ['celts_sack'], 0]] as const) {
+      const { fixture, open, garrison } = assaultFixture();
+      fixture.players[0].faction = fixture.setup.players[0].faction = 'Celts';
+      fixture.setup.rule_experiments = { faction_rules_off: [...off] };
+      fixture.units = fixture.units.filter((u) => u.id !== garrison);
+      const city = fixture.cities.find((c) => c.id === open.city)!;
+      Object.assign(city, { hp, originalCapital: false });
+      const target = city.pos;
+      const archers = [1, 2].map((q) => spawnUnit(fixture, 0, 'Archer', { q: target.q + q, r: target.r }, false).id);
+      client.load(coreFixture(fixture));
+      const view = client.view(0);
+      const orders = [...archers.map((unit) => ({ type: 'RangedAttack' as const, unit, target })),
+        { type: 'MoveUnit' as const, unit: open.first, to: target }];
+      for (const id of [open.first, ...archers]) {
+        const unit = view.units.find((u) => u.id === id)!;
+        const ranged = id !== open.first;
+        const mode = ranged ? 'Ranged' : 'Melee';
+        const f = client.forecast(0, id, target, mode)!;
+        const a = client.assault(0, id, target, mode, assaultAlongside(view, id, target, orders))!;
+        expect(a.sack_gold).toBe(gold);
+        const card = phone(call(view, unit, target, f, a));
+        expect(card).toEqual(web(f, ranged, view, unit, target, a, []));
+        const note = card.notes.find((n) => n.key === 'sack');
+        if (gold) {
+          expect(note?.tone).toBe(hp === 200 ? 'plain' : 'good');
+          expect(note?.text).toContain(`+${gold} Gold`);
+          expect(card.line).toBe(hp === 200 ? null : `The city burns: +${gold} Gold.`);
+        } else {
+          expect(note).toBeUndefined();
+          expect(card.line).toBe(gold === 0 ? 'The city burns.' : null);
+        }
+        if (ranged) {
+          const lone = client.assault(0, id, target, mode, [])!;
+          const shot = phone(call(view, unit, target, f, lone));
+          expect(shot).toEqual(web(f, true, view, unit, target, lone, []));
+          expect(shot.notes.some((n) => n.key === 'sack')).toBe(false);
+        }
+      }
+    }
+  });
+
   it('for every attack in reach, alone and pooled at a city', () => {
     let [field, cities, pooled] = [0, 0, 0];
     for (const name of readdirSync(fileURLToPath(savesDir)).filter((f) => f.endsWith('.current.legatum'))) {
@@ -105,6 +261,10 @@ describe.skipIf(!available)('the iPhone forecast card says what the web phone sa
           expect(phone(call(view, u, to, f, alone)), where).toEqual(web(f, ranged, view, u, to, alone, []));
           if (city) cities++; else field++;
           if (!city) continue;
+          // Without a pooled forecast the entry rule and garrison note must still agree.
+          if (f.garrison && alone) {
+            expect(phone(call(view, u, to, f, null)), `${where} without assault`).toEqual(web(f, ranged, view, u, to, null, []));
+          }
           // The other units near the city attack it too: each as it fights, by a charge or a shot.
           const others: AlongsideAttack[] = [];
           const partners: PartnerForecast[] = [];

@@ -309,9 +309,6 @@ it('leaves out a city whose queue starts by itself when the turn ends (#2045)', 
   const mine = () => pendingDecisions(view, []).filter((d) => d.kind === 'city' && d.id === city.id);
   // Nothing blocks the queued building: it is not a decision, and nothing says it can't start.
   expect(mine()).toEqual([]);
-  // A lost wonder race still asks for the owner's choice, without calling the queue blocked.
-  city.detail!.wonder_lost = { turn: view.turn - 1, winner: 1, building: 'GrandCanal', production: 30, gold: 15 };
-  expect(mine()).toEqual([{ kind: 'city', id: city.id, label: `Choose what ${city.name} builds` }]);
 });
 
 it('names why a picked build was refused, so the Choose production prompt does not ignore the pick', () => {

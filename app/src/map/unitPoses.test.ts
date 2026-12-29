@@ -1,10 +1,15 @@
 import { expect, it } from 'vitest';
+import { aircraftAsUnit } from '../airWing';
 import { hexAt, hexToPixel } from '../hex';
 import type { UnitView } from '../types';
 import { DEATH_MS, fxUnits, world, type CombatPlan } from './combatFx';
-import { HEX_SIZE, tokenHalf } from './grid';
+import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, townStack } from './grid';
 import type { RenderInput } from './render';
-import { POSE_WIDTH, unitPoser, type Walk } from './unitPoses';
+import { POSE_WIDTH } from './poseWidth';
+import { pieceHeight, pieceSpot, restingBadges } from './tableMarks';
+import { tableStandIn } from './tableStandIn';
+import { unitPoser, type Walk } from './unitPoses';
+import { Board } from './view';
 
 const hex = (i: number) => hexAt(i, 16);
 const pt = (i: number) => world(hex(i));
@@ -42,7 +47,7 @@ function frame(p: CombatPlan, t: number, change: (view: RenderInput['view']) => 
   };
   return { ...at(t), at };
 }
-interface Row { home: number; x: number; y: number; facing: number; turned: number; clip: number; progress: number; total: number; rolled: number; fade: number; gear: { x: number; y: number } }
+interface Row { home: number; x: number; y: number; facing: number; turned: number; clip: number; progress: number; total: number; rolled: number; fade: number; gear: { x: number; y: number }; rest: { x: number; y: number }; lean: { x: number; y: number } }
 /** One map played through a list of frames: what each unit did on the last one. */
 function player() {
   const poser = unitPoser();
@@ -54,10 +59,11 @@ function player() {
       const { rows, places, settling } = poser.pose(input, clock += ms);
       const out = new Map<number, Row>();
       for (let i = 0; i < rows.length; i += POSE_WIDTH) {
-        const [index, home, x, y, facing, turned, clip, progress, total, rolled, fade, gearX, gearY] = rows.slice(i, i + POSE_WIDTH);
-        out.set(ids[index!]!, { home, x, y, facing, turned, clip, progress, total, rolled, fade, gear: { x: gearX, y: gearY } } as Row);
+        const [index, home, x, y, facing, turned, clip, progress, total, rolled, fade, gearX, gearY, restX, restY, leanX, leanY] = rows.slice(i, i + POSE_WIDTH);
+        out.set(ids[index!]!, { home, x, y, facing, turned, clip, progress, total, rolled, fade, gear: { x: gearX, y: gearY }, rest: { x: restX, y: restY }, lean: { x: leanX, y: leanY } } as Row);
       }
-      expect([...places.keys()]).toEqual([...out.keys()]);
+      // What flies has no marks.
+      expect([...places.keys()]).toEqual([...out.keys()].filter(id => id < 0x80000000));
       return Object.assign(out, { settling });
     },
   };
@@ -129,6 +135,8 @@ it('keeps siege gear beside its unit and inside the hex, on a march and through 
   const lunge = p.show(f.at(1700)).get(1)!;
   expect(lunge.x).not.toBeCloseTo(still.x, 0);
   expect([lunge.gear.x, lunge.gear.y]).toEqual([still.gear.x, still.gear.y]);
+  expect([lunge.rest.x, lunge.rest.y]).toEqual([still.x, still.y]);
+  expect([away.rest.x, away.rest.y]).toEqual([away.x, away.y]);
 });
 
 it('adds nobody from a fight another seat saw', () => {
@@ -160,6 +168,33 @@ it('stands the selected aircraft at its city, and takes it away when it flies it
   const flying = { plan: strike, t: strike.shots[0]!.launch } as RenderInput['fx'];
   p.show(input(7, flying));
   expect(p.ids()).not.toContain(7);
+});
+
+it('gives the selected aircraft a place clear of whoever is in its city, at every zoom, and leaves it the middle when nobody is', () => {
+  const places = (zoom: number, ...others: UnitView[]) => {
+    const { view, cam } = frame(plan(), 0, v => Object.assign(v, { units: others, cities: [{ id: 70, pos: hex(50), owner: 0 }], aircraft: [{ id: 7, kind: 'Bomber', owner: 0, city: 70, hp: 100 }] }));
+    const p = player(), rows = p.show({ view, cam: { ...cam, zoom }, selectedAir: 7, unitPos: new Map() } as unknown as RenderInput);
+    const at = [7, ...others.map(u => u.id)].map(id => ({ x: rows.get(id)!.x - pt(50).x, y: rows.get(id)!.y - pt(50).y }));
+    // Its badge keeps to where it stands, so the town's plate can fade over both.
+    const c = { ...pt(50), zoom, table: { lean: 50, turn: 0, board: new Board(tableStandIn(16, 5, 0)) } }, plane = aircraftAsUnit(view.aircraft![0]!, view.cities[0]!);
+    const boxes = restingBadges(view, c, 1000, 600, new Map(), new Map(others.length ? [[`${hex(50).q},${hex(50).r}`, { sorted: others }] as const] : []), plane);
+    expect(boxes.map(b => b.id)).toEqual([...others.map(u => u.id), 7]);
+    [...others.map(u => u.id), 7].forEach((id, i) => {
+      const { badge } = pieceSpot(c, 1000, 600, rows.get(id)!, pieceHeight(view, id === 7 ? plane : others[i]!, undefined));
+      expect(boxes[i]!.badge.x + boxes[i]!.badge.w / 2, `${id}`).toBeGreaterThan(badge.x - 12);
+      expect(boxes[i]!.badge.x + boxes[i]!.badge.w / 2, `${id}`).toBeLessThan(badge.x + 12);
+      expect(boxes[i]!.badge.y).toBeLessThan(badge.y);
+      expect(boxes[i]!.badge.y + boxes[i]!.badge.h).toBeGreaterThan(badge.y);
+    });
+    return at.map(({ x, y }) => [Math.round(x * 100) / 100 + 0, Math.round(y * 100) / 100 + 0]);
+  };
+  const gun = unit(1, 'FieldCannon', 0, 50), settler = { ...unit(2, 'Settler', 0, 50), military: false };
+  const at = (i: number) => Object.values(townStack(i)).map(n => Math.round(n * 100) / 100);
+  for (const zoom of [0.8, 1.25, 4.8]) {
+    expect(places(zoom)).toEqual([[0, 0]]);
+    expect(places(zoom, gun)).toEqual([at(AIR_BESIDE), at(BESIDE_AIR)]);
+    expect(places(zoom, gun, settler)).toEqual([at(AIR_BEHIND), at(0), at(1)]);
+  }
 });
 
 it('adds nobody from a fight of another turn', () => {
@@ -287,14 +322,19 @@ it('walks a bent road without a jump in place, heading or wheels, and turns back
   expect(p.show(at()).settling).toBe(false);
 });
 
-it('stands in front of a town and beside its partner exactly where the painted tokens do', () => {
+it('leaves its place in a town to the board, and stands beside its partner exactly where the painted tokens do', () => {
   const town = quiet(v => { v.cities.push({ id: 1, pos: hex(33) } as never); });
-  expect(one(town(), 1)!.y).toBeCloseTo(pt(33).y + 10.8, 3);
+  expect(one(town(), 1)!.y).toBeCloseTo(pt(33).y, 3);
   const pair = quiet(v => { v.units.push(unit(20, 'Settler', 0, 33)); v.units.at(-1)!.military = false; });
   const rows = player().show(pair());
   const centre = hexToPixel(hex(33), HEX_SIZE);
-  expect(rows.get(1)!.x - centre.x).toBeCloseTo(18 * 1.16 / 2, 3);
-  expect(rows.get(20)!.x - centre.x).toBeCloseTo(-18 * 1.16 / 2, 3);
+  expect(rows.get(1)!.x - centre.x).toBeCloseTo(16.704, 3);
+  expect(rows.get(20)!.x - centre.x).toBeCloseTo(-16.704, 3);
+  // In a town, at the same two places however far out the view is.
+  for (const zoom of [0.12, 0.28, 1, 2.4]) {
+    const both = player().show(quiet(v => { v.units.push(unit(20, 'Settler', 0, 33)); v.units.at(-1)!.military = false; v.cities.push({ id: 1, pos: hex(33) } as never); })(undefined, zoom));
+    [1, 20].forEach((id, i) => { expect(both.get(id)!.x - centre.x).toBeCloseTo(townStack(i).x, 3); expect(both.get(id)!.y - centre.y).toBeCloseTo(townStack(i).y, 3); });
+  }
 });
 
 it('steps from the open hex into its place instead of jumping there', () => {
@@ -306,7 +346,7 @@ it('steps from the open hex into its place instead of jumping there', () => {
   let end = next;
   for (let k = 0; k < 60; k++) end = p.show(at());
   expect(end.settling).toBe(false);
-  expect(end.get(1)!.x - pt(33).x).toBeCloseTo(10.44, 2);
+  expect(end.get(1)!.x - pt(33).x).toBeCloseTo(16.7, 2);
 });
 
 it('holds still when the player asked for less motion', () => {
@@ -392,7 +432,23 @@ it('lets a partner stand aside as a unit attacks out of the hex they share, and 
       last = b;
     }
     // Back in his place, or in the middle once he has the hex to himself.
-    expect(Math.hypot(last!.x - pt(33).x, last!.y - pt(33).y)).toBeCloseTo(charge ? 0 : Math.hypot(1.16, 0.3) * tokenHalf(zoom * HEX_SIZE) / zoom, 1);
+    expect(Math.hypot(last!.x - pt(33).x, last!.y - pt(33).y)).toBeCloseTo(charge ? 0 : Math.hypot(16.704, 4.32), 1);
+  }
+});
+
+it('leaves the board to make way before a small town, and tells a lunge from a place', () => {
+  for (const to of [32, 34, 16, 17, 48, 49]) {
+    const at = attack(to, 9, false, 1), p = player();
+    let far = 0;
+    for (let t = 1000; t < 2900; t += 1000 / 60) {
+      const input = at(t);
+      input.view.cities.push({ id: 1, pos: hex(33), visible: true, population: 2 } as never);
+      const rows = p.show(input, 1000 / 60);
+      [5, 9].forEach((id, i) => { expect(rows.get(id)!.rest.x - pt(33).x).toBeCloseTo(townStack(i).x, 3); expect(rows.get(id)!.rest.y - pt(33).y).toBeCloseTo(townStack(i).y, 3); });
+      const { x, y, rest } = rows.get(5)!;
+      far = Math.max(far, Math.hypot(x - rest.x, y - rest.y));
+    }
+    expect(far).toBeGreaterThan(20);
   }
 });
 
@@ -603,4 +659,67 @@ it('works out who gives way only for those who meet', () => {
   const rest = Array.from({ length: 240 }, (_, i) => i % 2 ? settler(100 + i, 0, 40 + i % 24) : unit(100 + i, 'Musketman', 0, 40 + i % 24));
   const alone = played(p, two, 1400, 2200), among = played(p, [...two, ...rest], 1400, 2200);
   for (const [k, { rows }] of alone.entries()) for (const id of [5, 9]) expect(among[k]!.rows.get(id)).toEqual(rows.get(id));
+});
+
+it('leans a struck unit away from the blow, and rocks a gun back as it fires', () => {
+  const f = frame(plan(), 0), much = (r: Row) => Math.hypot(r.lean.x, r.lean.y);
+  // The Crossbowman's bolt lands on the Spearman east of him at 440 ms.
+  expect(much(one(f.at(430), 4)!)).toBe(0);
+  const deep = one(f.at(510), 4)!;
+  expect(deep.lean.x).toBeGreaterThan(0.07);
+  expect(Math.abs(deep.lean.y)).toBeLessThan(1e-6);
+  // It never jumps, never leans far, and is upright again before the next order could come.
+  let last = 0;
+  for (let t = 440; t <= 1060; t += 10) {
+    const now = one(f.at(t), 4)!.lean.x;
+    expect(Math.abs(now - last)).toBeLessThan(0.05);
+    expect(now).toBeGreaterThan(-0.02);
+    expect(now).toBeLessThan(0.3);
+    last = now;
+  }
+  expect(last).toBe(0);
+  // The Field Cannon fires east at 200 ms, and only a little of that shows.
+  const kick = one(f.at(270), 5)!;
+  expect(kick.lean.x).toBeLessThan(-0.03);
+  expect(much(kick)).toBeLessThan(0.05);
+  // Who fires a crossbow stands firm.
+  expect(much(one(f.at(70), 3)!)).toBe(0);
+});
+
+it('leans nobody when nothing may move, and nobody who falls', () => {
+  const f = frame(plan(), 0);
+  for (const t of [70, 270, 510, 800, 1770]) {
+    const rows = player().show(Object.assign(f.at(t), { reducedMotion: true }));
+    for (const row of rows.values()) expect(row.lean).toEqual({ x: 0, y: 0 });
+  }
+  expect(one(f.at(810), 6)!.lean).toEqual({ x: 0, y: 0 });
+});
+
+it('leans a rider and a vehicle a little as they set off, turn and stop, and nobody on foot', () => {
+  const path = [hex(33), hex(34), hexAt(3, 2)], MS = 300, legs = path.length - 1;
+  const lean = (kind: string, dt: number, change = {}) => {
+    const p = player(), out: { x: number; y: number; settling: boolean }[] = [], show = quiet(v => { v.units.find(u => u.id === 1)!.kind = kind as UnitView['kind']; });
+    const input = (k: number) => Object.assign(show(k > 0 && k < 1 ? { id: 1, path, elapsed: k, share: k } : undefined), change);
+    for (let t = 0; t <= legs * MS + 1500; t += dt) {
+      const drawn = p.show(input(t / (legs * MS)), dt), row = drawn.get(1)!;
+      out.push({ ...row.lean, settling: drawn.settling });
+    }
+    return out;
+  };
+  const most = (rows: { x: number; y: number }[]) => Math.max(...rows.map(r => Math.hypot(r.x, r.y)));
+  const rider = lean('Horseman', 10), tank = lean('Tank', 10);
+  // He goes east first: a rider leans that way, and a tank sits back. Each comes upright again, with no jump on the way.
+  expect(rider[8]!.x).toBeGreaterThan(0.01);
+  expect(tank[8]!.x).toBeLessThan(-0.01);
+  for (const [rows, limit] of [[rider, 0.16], [tank, 0.085]] as const) {
+    expect(most(rows)).toBeGreaterThan(limit / 3);
+    expect(most(rows)).toBeLessThan(limit);
+    for (const [k, r] of rows.slice(1).entries()) expect(Math.hypot(r.x - rows[k]!.x, r.y - rows[k]!.y)).toBeLessThan(0.045);
+    expect(rows.at(-1)).toEqual({ x: 0, y: 0, settling: false });
+  }
+  // As the frames come more slowly it stays the same movement.
+  expect(Math.abs(most(lean('Horseman', 30)) - most(rider))).toBeLessThan(0.02);
+  expect(most(lean('Fighter', 10))).toBeGreaterThan(2 * most(rider));
+  expect(most(lean('Spearman', 10))).toBe(0);
+  expect(most(lean('Horseman', 10, { reducedMotion: true }))).toBe(0);
 });

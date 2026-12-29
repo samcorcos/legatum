@@ -49,17 +49,13 @@ pub(crate) fn raid_target(imp: &legatum_core::view::TileImprovement) -> bool {
 // A chapter can pay well before the usual endgame window for sacrificing
 // units or sharing technology. Keep the action's own safety checks.
 pub(crate) fn great_deed_finishes(v: &PlayerView) -> bool {
-    v.rule_experiments.missions
-        && active(v).any(|(m, d, p)| {
-            d == Deed::GreatDeed && !p.done && m.deeds.iter().filter(|x| !x.done).count() == 1
-        })
+    active(v).any(|(m, d, p)| {
+        d == Deed::GreatDeed && !p.done && m.deeds.iter().filter(|x| !x.done).count() == 1
+    })
 }
 
 /// The wonder an unfinished mission of the viewer's asks for.
 pub(crate) fn commission(v: &PlayerView) -> Option<Commission> {
-    if !v.rule_experiments.missions {
-        return None;
-    }
     active(v).find_map(|(m, d, p)| match d {
         Deed::Wonder(which) if !p.done => m.city.map(|city| Commission {
             which,
@@ -82,15 +78,6 @@ pub(crate) fn held_points(v: &PlayerView, c: &CityView) -> i32 {
         })
         .map(|m| slot(m).vp() as i32)
         .sum()
-}
-
-/// What scores for its owner in this city: held missions, or world wonders in a game without them.
-pub(crate) fn prized(v: &PlayerView, c: &CityView) -> i32 {
-    if v.rule_experiments.missions {
-        held_points(v, c)
-    } else {
-        c.great_works.len() as i32
-    }
 }
 
 /// Whether `p` has a mission that rivals can still take away.
@@ -227,9 +214,7 @@ fn fits(v: &PlayerView, h: Hex, s: Site) -> bool {
 
 impl Planner<'_> {
     pub(crate) fn plays_missions(&self) -> bool {
-        self.view().rule_experiments.missions
-            && self.difficulty == AiDifficulty::Hard
-            && !self.view().missions.is_empty()
+        self.difficulty == AiDifficulty::Hard && !self.view().missions.is_empty()
     }
 
     // Keep just one candidate for the existing founder and combat advisers.
@@ -257,7 +242,7 @@ impl Planner<'_> {
             .iter()
             .filter(|u| data::unit_class(u.kind) == Some(legatum_core::UnitClass::Melee))
             .max_by_key(|u| (u.level, u.xp, std::cmp::Reverse(u.id)))
-            .filter(|u| u.level < legatum_core::goals::colonia_level(v.rule_experiments))
+            .filter(|u| u.level < legatum_core::goals::COLONIA_LEVEL)
             .map(|u| u.id)
     }
 
@@ -336,15 +321,6 @@ impl Planner<'_> {
             })
             .map(|m| slot(m).vp())
             .sum()
-    }
-
-    /// VP that completing the people's great deed or faction goal brings.
-    pub(crate) fn pending_goal_vp(&self) -> u32 {
-        if self.view().rule_experiments.missions {
-            missions::MISSION_VP
-        } else {
-            legatum_core::goals::spec(self.faction).vp
-        }
     }
 
     pub(crate) fn mission_site(&self, h: Hex) -> i32 {
@@ -461,11 +437,11 @@ impl Planner<'_> {
                     let plan = commissioned_plan(
                         &self.ctx,
                         &quiet,
-                        Some(Commission {
+                        Commission {
                             which,
                             city: c.id,
                             begun,
-                        }),
+                        },
                     )?;
                     let stored = detail
                         .options
@@ -526,7 +502,7 @@ impl Planner<'_> {
                         .options
                         .iter()
                         .filter(|o| {
-                            matches!(o.item,Item::Unit{unit} if data::unit_class(unit)==Some(class))
+                            matches!(o.item,Item::Unit{unit} if missions::qualifies_for_muster(unit, class, v.era_of(v.me)))
                                 && o.resource_blocker.is_none()
                         })
                         .map(|o| o.cost)
@@ -850,7 +826,7 @@ impl Planner<'_> {
         }) || under_way.iter().any(|u| u.chapter == s.chapter);
         let opens = if opened || s.chapter == missions::CHAPTERS {
             0
-        } else if v.objective_progress.iter().any(|o| o.era > s.age()) {
+        } else if v.world_age > s.age() {
             100
         } else {
             40
@@ -1012,7 +988,7 @@ impl Planner<'_> {
             });
         }
         if self.mission_need(|d| matches!(d, Deed::Treasury(_))) > 0 {
-            self.age_card_savings = v.economy.gold;
+            self.mission_savings = v.economy.gold;
             // Keep later upgrades and air purchases from consuming the accumulated treasury on
             // quiet turns. Under siege the emergency passes may spend what we earn, not the
             // hoard, unless the capital itself is in danger.
@@ -1171,10 +1147,10 @@ impl Planner<'_> {
                     }
                 }
                 Deed::Muster { class, .. } => {
-                    let bought=self.orders.iter().filter(|o| matches!(o,Order::BuyItem{city,item:Item::Unit{unit}} if *city==c.id && data::unit_class(*unit)==Some(class))).count();
+                    let bought=self.orders.iter().filter(|o| matches!(o,Order::BuyItem{city,item:Item::Unit{unit}} if *city==c.id && missions::qualifies_for_muster(*unit, class, v.era_of(v.me)))).count();
                     if p.have as usize + bought < p.need as usize {
                         for o in &detail.options {
-                            if matches!(o.item,Item::Unit{unit} if data::unit_class(unit)==Some(class))
+                            if matches!(o.item,Item::Unit{unit} if missions::qualifies_for_muster(unit, class, v.era_of(v.me)))
                             {
                                 want(o.item, 100)
                             }
@@ -1391,12 +1367,9 @@ fn qualifies(u: &UnitView, d: Deed) -> bool {
 impl Planner<'_> {
     // A Great Deed reopens the existing advisers, but it pays its chapter's VP.
     pub(crate) fn great_deed_points(&self) -> i32 {
-        if self.view().rule_experiments.missions {
-            return active(self.view())
-                .find(|(_, d, _)| *d == Deed::GreatDeed)
-                .map_or(0, |(m, _, _)| slot(m).vp() as i32);
-        }
-        legatum_core::goals::spec_in(self.view().rule_experiments, self.faction).vp as i32
+        active(self.view())
+            .find(|(_, d, _)| *d == Deed::GreatDeed)
+            .map_or(0, |(m, _, _)| slot(m).vp() as i32)
     }
 
     pub(crate) fn wants_friends(&self) -> bool {

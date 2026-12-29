@@ -241,7 +241,7 @@ fn doing(
         return if tomb_on(view, &plan.orders) {
             simple("Royal Tomb", false)
         } else if province_will_schedule_build(view, city, &plan.orders) {
-            simple("Province", false)
+            simple(if d.colony { "Colony" } else { "Province" }, false)
         } else if city_automated(view, &plan.orders, city.id) {
             simple("Automated", false)
         } else {
@@ -258,8 +258,7 @@ fn doing(
     let edited = plan.production_edited(city.id);
     let changed = edited && d.producing != Some(item);
     if tomb_working(view) {
-        // The one-line Cities row cuts the full name off on a phone.
-        return with("Waits for the tomb", false);
+        return with("Waits for the Royal Tomb", false);
     }
     let waiting = !edited && d.producing.is_none();
     if !waiting

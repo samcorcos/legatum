@@ -2,13 +2,13 @@
 import { WONDERS, WONDER_INFO } from '../wonders';
 import { perkName } from '../promotion';
 import { beforeEach, expect, it } from 'vitest';
-import { BUILDING_KINDS, FACTIONS, FACTION_INFO, RULES, IMPROVEMENT_KINDS, TECHS, TECH_NAME, TERRAIN_NAME, UNIT_KINDS, availableToPlayer, itemName } from '../data';
+import { BUILDING_KINDS, FACTIONS, FACTION_INFO, RULES, IMPROVEMENT_KINDS, TECHS, TECH_NAME, TERRAIN_NAME, UNIT_KINDS, availableToPlayer, itemName, treeTechs } from '../data';
 import { RESOURCES, RESOURCE_INFO } from '../resources';
 import { useGame } from '../store';
 import { citiesFixture } from '../test/citiesFixture';
 import { viewFromFixture } from '../test/fixtureEngine';
 import type { Faction, ProductionItem, VeteranPerk } from '../types';
-import { destinations, searchDestinations, type Destination } from './commandDestinations';
+import { asksWhatIs, destinations, searchDestinations, type Destination } from './commandDestinations';
 import { CHAPTERS, ROUTES, missionTree } from '../missions/catalog';
 import { useMissionsUi } from '../missions/state';
 import { GUIDE_ALIASES, guideTopics } from './guideIndex';
@@ -43,6 +43,14 @@ it('finds and explains every named thing in the rules', () => {
   expect(names.filter((name) => !explained(name))).toEqual([]);
 });
 
+it('lists only the technologies of this game’s own tree', () => {
+  const listed = () => new Set(rows.filter((r) => r.detail?.startsWith('Technology · ')).map((r) => r.label)).size;
+  load();
+  expect(listed()).toBe(TECHS.length);
+  load(true);
+  expect(listed()).toBe(treeTechs(true).length);
+});
+
 it('explains Steel: the technology, and with Industry the supply first', () => {
   expect(find('steel')[0]).toMatchObject({ label: 'Steel', detail: expect.stringContaining('Technology') });
   load(true);
@@ -70,6 +78,60 @@ it('answers a name typed as a question, and a word from the start only', () => {
   expect(find('What is steel?')[0]).toMatchObject({ label: 'Steel' });
   expect(find('how do I win')[0]!.label).toMatch(/^Winning/);
   expect(find('orders').some((r) => r.label === 'Borders')).toBe(false);
+});
+
+it('answers what a supply is for, however it is asked', () => {
+  load(true);
+  for (const query of ['what are munitions for', 'What are munitions used for?', 'what do munitions do', 'why do I need munitions', 'how do I get munitions', 'what is munitions good for ?']) {
+    expect(find(query)[0], query).toMatchObject({ label: 'Munitions', detail: 'Industry supply' });
+    expect(find(query)[0]!.text![0], query).toMatch(/^Your Musketmen, Arquebusiers, Riflemen, Field Cannons, Trench Infantry, Howitzers, Infantry, Artillery, Bombers, Rocket Artillery, Jet Bombers and Stealth Bombers each use 1\.$/);
+  }
+  const works = find('what are munitions works for')[0]!;
+  expect(works.label).toBe('Munitions Works');
+  expect(works.text!.join(' ')).toMatch(/1 Niter \+ 1 Coal → 1 Munitions.*up to 2 per Works.*Unlocked by Gunpowder/);
+  expect(find('what are riflemen for')[0]!.label).toBe('Rifleman');
+  // The thing itself comes before Claude's row, unlike a question that only shares its word.
+  expect(asksWhatIs('What are munitions for?', find('munitions')[0])).toBe(true);
+  expect(asksWhatIs('how do I get munitions', find('munitions')[0])).toBe(false);
+});
+
+it('explains what the unit needs before opening Research', () => {
+  const says = (name: string) => find(name)[0]!.text!.join(' ');
+  expect(says('Tank')).toContain('Uses 1 Oil');
+  expect(says('which units use Oil?')).toContain('Tanks');
+  load(true);
+  expect(says('Tank')).toMatch(/Uses 1 Machines.*working Factory.*1 Steel.*1 Oil/);
+  expect(says('Bomber')).toMatch(/1 Machines · 1 Munitions.*working Factory.*1 Steel.*1 Oil.*1 Niter.*1 Coal/);
+  expect(says('what units need Munitions?')).toMatch(/Bombers.*Jet Bombers.*Stealth Bombers/);
+  expect(says('Rifleman')).toMatch(/Uses 1 Munitions.*1 Niter.*1 Coal/);
+  expect(says('Stealth Fighter')).toMatch(/Uses 1 Microchip.*Chip Fab.*1 Silicon/);
+  expect(says('Rocket Artillery')).toMatch(/Uses 1 Microchip · 1 Munitions/);
+  expect(says('what units need Microchips?')).toMatch(/Rocket Artillery.*Jet Fighters.*Stealth Bombers/);
+  expect(says('what units need chips?')).toBe(says('what units need Microchips?'));
+  // This fixture already knows Nuclear Fission, so the Fab needs no extra Oil.
+  expect(says('Chip Fab')).toContain('1 Machines + 1 Silicon → 2 Microchips');
+  expect(says('Spearman')).not.toContain('Uses 1');
+  expect(says('which units use Oil?')).toMatch(/Tanks.*use Machines made with Oil/);
+  expect(says('what units need Niter?')).toMatch(/Musketmen, Arquebusiers, Riflemen.*use Munitions made with Niter/);
+  load(true, 'Germany');
+  expect(says('Knight')).toMatch(/Uses 1 Steel.*Ruhr Foundry.*1 Iron/);
+  expect(says('which units need Iron?')).toMatch(/Steel for your .*Knights.*Machines for your .*Panzers/);
+  load(true, 'Inca');
+  expect(says('Tank')).toContain('Build in a city with a working Factory');
+  load(true, 'Inca', ['inca_mita']);
+  expect(says('Tank')).toContain('Build or buy in a city with a working Factory');
+});
+
+it('matches a question about users only to the named supply', () => {
+  load(true);
+  for (const q of ['what units need munitions', 'Which units use Munitions?', 'what units require munitions?', 'what units need munitions.', 'which units use the munitions?']) {
+    expect(find(q)[0]?.label).toBe('Munitions');
+    expect(asksWhatIs(q, find(q)[0])).toBe(true);
+  }
+  expect(asksWhatIs('what units need Munitions Works?', find('Munitions Works')[0])).toBe(false);
+  expect(asksWhatIs('what units need Steel?', find('Steel')[0])).toBe(true);
+  load();
+  expect(asksWhatIs('what units need Steel?', find('Steel')[0])).toBe(false);
 });
 
 it('names Guide headings that exist', () => {
@@ -121,7 +183,7 @@ it('explains another people’s own building, and says you can’t build it', ()
 it('finds each of your missions once the Classical Age opens them, and opens it', () => {
   const view = useGame.getState().views![0]!;
   const enter = (era: number) => {
-    useGame.setState({ views: [{ ...view, eras: [{ era, name: '', objectives: [], entered_by: [0], scored_by: [] }], rule_experiments: { ...view.rule_experiments, missions: true } } as typeof view] });
+    useGame.setState({ views: [{ ...view, world_age: era }] });
     rows = [...destinations(useGame.getState(), () => {}, () => {}), ...guideTopics()];
   };
   enter(1);
@@ -159,7 +221,7 @@ it('says all of what an Industry building does, and what aircraft need', () => {
   for (const industry of [false, true]) {
     load(industry);
     const stealth = rows.flatMap((r) => r.body ?? []).find((p) => p.includes('Jet Bombers to Stealth Bombers'))!;
-    expect(stealth).toContain('in an Industry game, 1 Silicon and 1 Machines');
+    expect(stealth).toContain(industry ? 'Each keeps its 1 Microchip' : '1 Silicon instead of Oil');
   }
 });
 
@@ -175,7 +237,7 @@ it('says what uses each resource in this game, Industry or not', () => {
   expect(told('niter banks')).toContain('Cuirassiers and Banks');
   expect(told('oil howitzers')).toContain('Machine Age · Oil · Trench Infantry, Howitzers');
   load(true);
-  expect(told('niter banks')).toContain('Banks no longer use Niter');
+  expect(told('banks')).toContain('Universities, Banks, Stock Exchanges and Research Labs need no strategic supply.');
   expect(told('niter banks')).not.toContain('Cuirassiers and Banks');
   expect(told('munitions')).toContain('Munitions Works');
   expect(told('steam power')).toContain('Improved Iron deposits supply +2 Iron');

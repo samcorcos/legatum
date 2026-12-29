@@ -242,7 +242,7 @@ fn a_city_byzantium_buys_is_taken() {
     assert_eq!(r.counts, [1]);
 }
 
-/// A level 2 veteran is enough here (level 3 without missions), only while the mission is under
+/// A level 2 veteran is enough here, only while the mission is under
 /// way, and even one waiting on the spot cannot finish it on the turn it begins.
 #[test]
 fn a_level_two_veteran_founds_the_colonia_and_not_on_the_turn_it_begins() {
@@ -260,8 +260,7 @@ fn a_level_two_veteran_founds_the_colonia_and_not_on_the_turn_it_begins() {
     let c = s.cities.get_mut(&host).unwrap();
     (c.walls_level, c.walls_upgrades) = (1, 1);
     let id = crate::game::spawn_unit(&mut s, P0, UnitKind::Spearman, at(8, 14));
-    s.units.get_mut(&id).unwrap().xp =
-        rules::promotion::threshold(goals::MISSION_COLONIA_LEVEL).unwrap();
+    s.units.get_mut(&id).unwrap().xp = rules::promotion::threshold(goals::COLONIA_LEVEL).unwrap();
     assert!(goals::colonia_site(&s, P0, at(8, 14)));
     assert!(!goals::founds_colonia(&s, &s.units[&id]), "no mission yet");
     crate::visibility::update_explored(&mut s);
@@ -281,6 +280,301 @@ fn a_level_two_veteran_founds_the_colonia_and_not_on_the_turn_it_begins() {
 
     begin(&mut s, x, host);
     assert!(goals::founds_colonia(&s, &s.units[&id]));
-    s.setup.rule_experiments.missions = false;
-    assert!(!goals::founds_colonia(&s, &s.units[&id]));
+}
+
+#[test]
+fn muster_counts_each_unit_in_its_era_and_keeps_earlier_credit() {
+    let (mut s, _, town) = game();
+    s.cities.get_mut(&town).unwrap().population = 5;
+    let (mut r, m) = hand_made(&s, town, &[MELEE]);
+    let old = trained(town, UnitKind::Spearman);
+    let current = trained(town, UnitKind::Phalangite);
+    let enter = |player| Event::EraEntered {
+        player,
+        era: 2,
+        first: false,
+    };
+    s.player_mut(P0).techs.extend(crate::eras::era_techs(0));
+    assert_eq!(s.era_of(P0), 1);
+    // A purchase, then a free technology, then production of the same kind.
+    let events = [old.clone(), enter(P0), old.clone(), enter(P1)];
+    count(&s, P0, &mut r, &m, &events);
+    assert_eq!(r.counts[0], 1);
+    // No technology or Iron. Do not recommend another Spearman.
+    assert_eq!(auto::next_item(&s, P0, &r, &m, None, &[]), None);
+    count(&s, P0, &mut r, &m, &[old]);
+    assert_eq!(r.counts[0], 1);
+    count(&s, P0, &mut r, &m, &[current]);
+    assert_eq!(r.counts[0], 2);
+    assert!(qualifies_for_muster(UnitKind::Pikeman, UnitClass::Melee, 1));
+    assert!(!qualifies_for_muster(
+        UnitKind::Horseman,
+        UnitClass::Mounted,
+        7
+    ));
+    assert!(qualifies_for_muster(
+        UnitKind::AutonomousArmour,
+        UnitClass::Mounted,
+        8
+    ));
+}
+
+#[test]
+fn muster_hint_uses_the_games_unlock_and_materials() {
+    let (mut s, _, town) = game();
+    let (_, m) = hand_made(&s, town, &[MELEE]);
+    for era in 0..3 {
+        s.player_mut(P0).techs.extend(crate::eras::era_techs(era));
+    }
+    for (industry, unlock, material) in [
+        (false, TechId::Gunpowder, "Niter"),
+        (true, TechId::PikeAndShot, "Munitions"),
+    ] {
+        s.setup.rule_experiments.industry = industry;
+        s.player_mut(P0).techs.remove(&unlock);
+        let (index, hint) = text::muster(&s, P0, &m).unwrap();
+        assert_eq!(index, 0);
+        assert!(
+            hint.contains(data::tech_name_in(s.setup.rule_experiments, unlock)),
+            "{hint}"
+        );
+        assert!(hint.contains(material), "{hint}");
+    }
+}
+
+#[test]
+fn starting_a_mission_offers_the_same_wonder_sites_as_an_active_mission() {
+    for f in Faction::ALL {
+        let (mut s, capital, town) = game();
+        let x = mission_with(f, |d| matches!(d, Deed::Wonder(_)));
+        s.player_mut(P0).faction = f;
+        s.player_mut(P0).is_human = true;
+        s.player_mut(P0).techs.extend(TechId::ALL);
+        open_age(&mut s, x.age());
+        for prior in x.needs() {
+            finish(&mut s, prior, capital);
+        }
+        s.map.get_mut(at(13, 4)).unwrap().terrain = Terrain::Hills;
+        for id in [capital, town] {
+            s.cities
+                .get_mut(&id)
+                .unwrap()
+                .buildings
+                .insert(BuildingKind::Bank);
+        }
+        let v = crate::view::player_view(&s, P0);
+        let m = v
+            .missions
+            .iter()
+            .find(|m| m.player == P0 && m.chapter == x.chapter && m.route == x.route)
+            .unwrap();
+        let host = m
+            .cities
+            .iter()
+            .find(|c| c.blocker.is_none())
+            .expect("eligible city");
+        let city = host.city;
+        let mut offered = Vec::new();
+        for w in &host.wonders {
+            let ProductionItem::Wonder { building, .. } = w.option.item else {
+                panic!()
+            };
+            offered.push(w.option.item);
+            offered.extend(w.other_sites.iter().map(|site| ProductionItem::Wonder {
+                building,
+                tile: site.tile,
+            }));
+        }
+        assert!(!offered.is_empty(), "{f:?}");
+        let orders = vec![
+            Order::PursueMission {
+                chapter: x.chapter,
+                route: x.route,
+                city: Some(city),
+            },
+            Order::SetProductionQueue {
+                city,
+                queue: vec![offered[0]],
+            },
+        ];
+        let errors = validate_orders(&s, P0, &orders);
+        assert!(errors.is_empty(), "{f:?}: {errors:?}");
+        let (next, _) = resolve_turn(&s, &BTreeMap::from([(P0, orders)]));
+        assert_eq!(next.cities[&city].producing, Some(offered[0]), "{f:?}");
+        begin(&mut s, x, city);
+        let active = crate::view::player_view(&s, P0);
+        let detail = active
+            .cities
+            .iter()
+            .find(|c| c.id == city)
+            .unwrap()
+            .detail
+            .as_ref()
+            .unwrap();
+        let actual: Vec<_> = detail
+            .options
+            .iter()
+            .map(|o| o.item)
+            .filter(|o| data::is_great_work_item(*o))
+            .collect();
+        assert_eq!(offered, actual, "{f:?}");
+    }
+}
+
+#[test]
+fn a_mission_only_offers_wonders_the_city_can_place() {
+    let (mut s, capital, town) = game();
+    let f = Faction::Egypt;
+    let x = mission_with(f, |d| matches!(d, Deed::Wonder(_)));
+    s.player_mut(P0).faction = f;
+    open_age(&mut s, x.age());
+    for prior in x.needs() {
+        finish(&mut s, prior, capital);
+    }
+    s.map.get_mut(at(13, 4)).unwrap().terrain = Terrain::Hills;
+    let offered = |s: &GameState| {
+        crate::view::player_view(s, P0)
+            .missions
+            .iter()
+            .find(|m| m.player == P0 && m.chapter == x.chapter && m.route == x.route)
+            .unwrap()
+            .cities
+            .iter()
+            .find(|c| c.city == town)
+            .unwrap()
+            .wonders
+            .len()
+    };
+    for id in [capital, town] {
+        s.cities
+            .get_mut(&id)
+            .unwrap()
+            .buildings
+            .insert(BuildingKind::Bank);
+    }
+    assert_eq!(offered(&s), 0, "missing Steam Power");
+    s.player_mut(P0).techs.extend(TechId::ALL);
+    assert_eq!(offered(&s), 1);
+    let mut blocked = s.clone();
+    blocked
+        .cities
+        .get_mut(&town)
+        .unwrap()
+        .buildings
+        .remove(&BuildingKind::Bank);
+    assert_eq!(offered(&blocked), 0, "missing Bank");
+    let mut completed = s.clone();
+    completed.player_mut(P0).great_work_completed = Some(BuildingKind::SuezCanal);
+    assert_eq!(offered(&completed), 0, "already completed");
+    for tile in &mut s.map.tiles {
+        if tile.city == Some(town) {
+            tile.city = None;
+        }
+    }
+    assert_eq!(offered(&s), 0, "no site");
+}
+
+#[test]
+fn mission_wonder_forecasts_keep_progress_on_the_exact_tile() {
+    let (mut base, capital, town) = game();
+    let f = Faction::Mongols;
+    base.player_mut(P0).faction = f;
+    base.player_mut(P0).techs.extend(TechId::ALL);
+    let x = mission_with(f, |d| matches!(d, Deed::Wonder(_)));
+    open_age(&mut base, x.age());
+    for prior in x.needs() {
+        finish(&mut base, prior, capital);
+    }
+    let sites = landmarks::candidates(&base, &base.cities[&town], BuildingKind::GrandCanal);
+    assert!(sites.len() > 2);
+    for &saved in &sites[..2] {
+        let mut s = base.clone();
+        s.cities.get_mut(&town).unwrap().bank(saved, 160);
+        let v = crate::view::player_view(&s, P0);
+        let host = v
+            .missions
+            .iter()
+            .find(|m| m.player == P0 && m.chapter == x.chapter && m.route == x.route)
+            .unwrap()
+            .cities
+            .iter()
+            .find(|c| c.city == town)
+            .unwrap();
+        let mut shown = Vec::new();
+        for group in &host.wonders {
+            let o = &group.option;
+            let forecast = |item| (item, o.production_banked, o.production_stored, o.turns);
+            shown.push(forecast(o.item));
+            shown.extend(group.other_sites.iter().map(|site| {
+                forecast(ProductionItem::Wonder {
+                    building: BuildingKind::GrandCanal,
+                    tile: site.tile,
+                })
+            }));
+        }
+        begin(&mut s, x, town);
+        let active = crate::view::player_view(&s, P0);
+        let detail = active
+            .cities
+            .iter()
+            .find(|c| c.id == town)
+            .unwrap()
+            .detail
+            .as_ref()
+            .unwrap();
+        let actual: Vec<_> = detail
+            .options
+            .iter()
+            .filter(|o| sites.contains(&o.item))
+            .map(|o| (o.item, o.production_banked, o.production_stored, o.turns))
+            .collect();
+        assert_eq!(shown, actual, "{saved:?}");
+    }
+}
+
+#[test]
+fn moving_the_mission_releases_the_old_wonder_before_the_new_build() {
+    let (mut s, capital, town) = game();
+    let other = found(&mut s, P0, at(12, 12));
+    let f = Faction::Mongols;
+    s.player_mut(P0).faction = f;
+    s.player_mut(P0).techs.extend(TechId::ALL);
+    let x = mission_with(f, |d| matches!(d, Deed::Wonder(_)));
+    open_age(&mut s, x.age());
+    for prior in x.needs() {
+        finish(&mut s, prior, capital);
+    }
+    begin(&mut s, x, town);
+    let old = landmarks::candidates(&s, &s.cities[&town], BuildingKind::GrandCanal)[0];
+    s.cities.get_mut(&town).unwrap().producing = Some(old);
+    let v = crate::view::player_view(&s, P0);
+    let host = v
+        .missions
+        .iter()
+        .find(|m| m.player == P0 && m.chapter == x.chapter && m.route == x.route)
+        .unwrap()
+        .cities
+        .iter()
+        .find(|c| c.city == other)
+        .unwrap();
+    let item = host.wonders[0].option.item;
+    let orders = vec![
+        Order::PursueMission {
+            chapter: x.chapter,
+            route: x.route,
+            city: Some(other),
+        },
+        Order::SetProductionQueue {
+            city: town,
+            queue: vec![],
+        },
+        Order::SetProductionQueue {
+            city: other,
+            queue: vec![item],
+        },
+    ];
+    assert!(validate_orders(&s, P0, &orders).is_empty());
+    let (next, _) = resolve_turn(&s, &BTreeMap::from([(P0, orders)]));
+    assert_ne!(next.cities[&town].producing, Some(old));
+    assert_eq!(next.cities[&other].producing, Some(item));
 }

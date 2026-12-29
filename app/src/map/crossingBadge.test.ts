@@ -57,7 +57,7 @@ function crossing(from: string, to: string, faction: string, met: boolean, share
     };
     expect(!!poser.cast(input)).toBe(k === 0);
     input.modeledUnits = poser.pose(input, 1000 * k).places;
-    input.fx = { plan: { hp: new Map(), ghosts: [], deaths: [], shots: [shot] } as unknown as CombatPlan, t: 0 } as RenderInput['fx'];
+    input.fx = { plan: { seat: 0, turn: 5, hp: new Map(), ghosts: [], deaths: [], shots: [shot] } as unknown as CombatPlan, t: 0 } as RenderInput['fx'];
     vi.mocked(drawUnitStandard).mockClear();
     vi.mocked(drawTableFx).mockClear();
     transforms.length = 0;
@@ -65,9 +65,9 @@ function crossing(from: string, to: string, faction: string, met: boolean, share
     const [, , badge] = vi.mocked(drawUnitStandard).mock.calls[0]!;
     return { home, badge, hit: unitHits.find((u) => u.id === 7)!.rect, unit: view.units[0]!, hole: transforms.find((m) => Math.abs(m[0]! - 1.7 * 12 * cam.zoom) < 1e-6)!, spot: (high: number) => pieceSpot(cam, W, H, place, high),
       muzzle: vi.mocked(drawTableFx).mock.calls[0]![3].muzzle!(shot)!,
-      start: (reach: number, high: number) => {
+      start: (reach: number, high: number, side: number) => {
         const at = board.stand(cam, W, H, place), dx = shot.to.x - shot.from.x, dy = shot.to.y - shot.from.y, far = Math.hypot(dx, dy);
-        return worldToScreen(cam, W, H, at.x + dx / far * reach, at.y + dy / far * reach, high);
+        return worldToScreen(cam, W, H, at.x + (dx * reach - dy * side) / far, at.y + (dy * reach + dx * side) / far, high);
       } };
   });
 }
@@ -90,8 +90,8 @@ it.each([
   });
 });
 
-/** Where a shot starts: how far ahead of the piece, how high, and whether by the arrow's feathers. */
-const USUAL = [14, RIDER * 0.6, false], DECK = [14, SHIP * 0.6, false], KESHIG = [15, 38.5, true];
+/** Where a shot starts: how far ahead of the piece, how high, whether by the arrow's feathers, and how far to the right. */
+const USUAL = [14, RIDER * 0.6, false, 0], DECK = [14, SHIP * 0.6, false, 0], KESHIG = [15, 38.5, true, -3];
 it.each([
   ['Plains', 'Coast', 'Archer', 'Rome', true, USUAL, DECK], ['Coast', 'Plains', 'Archer', 'Rome', true, DECK, USUAL],
   ['Plains', 'Coast', 'Cataphract', 'Rome', true, USUAL, DECK], ['Coast', 'Plains', 'Cataphract', 'Rome', true, DECK, USUAL],
@@ -101,13 +101,13 @@ it.each([
 ] as const)('shoots from the piece drawn, from %s to %s, a %s of %s, met: %s', (from, to, kind, faction, met, before, after) => {
   const shares = [0, 0.25, 0.49, 0.51, 0.75, 1];
   crossing(from, to, faction, met, shares, kind).forEach(({ muzzle, start }, k) => {
-    const share = shares[k]!, [reach, high, tail] = (share < 0.5 ? before : after) as [number, number, boolean], want = start(reach, high);
+    const share = shares[k]!, [reach, high, tail, side] = (share < 0.5 ? before : after) as [number, number, boolean, number], want = start(reach, high, side);
     expect(muzzle, `${share}`).toEqual({ x: expect.closeTo(want.x, 4), y: expect.closeTo(want.y, 4), tail });
   });
 });
 
 it('shoots from the weapon of one who falls later in the turn, and of no one this seat may not see', () => {
-  const shoot = (visible: boolean, met = true) => {
+  const shoot = (visible: boolean, met = true, over: { seat?: number; turn?: number } = {}) => {
     const at = hexToPixel(A, HEX_SIZE), cam: Camera = { x: at.x, y: at.y, zoom: 1.25, table: { board: new Board(tableStandIn(6, 6, 0, undefined, true)), lean: 50, turn: 0 } };
     cam.table!.board.look(cam, W, H);
     const archer = { id: 7, owner: 1, kind: 'Archer', military: true, siege: false, pos: A, hp: 40, moves_left: 2, max_moves: 2, strength: 10, level: 0, xp: 0 };
@@ -119,20 +119,24 @@ it('shoots from the weapon of one who falls later in the turn, and of no one thi
       units: [], cities: [], barbarian_camps: [], research: { known: [] },
     } as unknown as PlayerView;
     const death = { unit: archer, t: 1300, seed: 1 }, ghost = { unit: archer, ...at, alpha: 1, sink: 0, tilt: 0 };
-    const plan = { seat: 0, turn: 5, stepMs: 280, total: 3000, volley: 1500, hp: new Map(), ghosts: new Map([[7, archer]]), deaths: [death], shots: [shot], clashes: [], moves: new Map(), captures: [], loots: [], intercepts: [], breaches: [], wallBars: new Map(), cueDelay: new Map() } as unknown as CombatPlan;
+    const plan = { seat: 0, turn: 5, ...over, stepMs: 280, total: 3000, volley: 1500, hp: new Map(), ghosts: new Map([[7, archer]]), deaths: [death], shots: [shot], clashes: [], moves: new Map(), captures: [], loots: [], intercepts: [], breaches: [], wallBars: new Map(), cueDelay: new Map() } as unknown as CombatPlan;
     const input = { view, cam, width: W, height: H, dpr: 1, time: 0, hover: null, selectedUnit: null, selectedCity: null, path: null, pathAttack: false, pathUnreachable: null,
       pendingLines: [], pendingMarks: new Map(), rangedTiles: null, seatColor: '#8c3a32', reducedMotion: false, unitPos: new Map(), ghosts: [ghost], fx: { plan, t: 400 } } as unknown as RenderInput, poser = unitPoser();
     poser.cast(input);
     input.modeledUnits = poser.pose(input, 1000).places;
     vi.mocked(drawTableFx).mockClear();
     draw(paper(), input);
+    if (!vi.mocked(drawTableFx).mock.calls.length) return null;
     const muzzle = vi.mocked(drawTableFx).mock.calls[0]![3].muzzle!(shot), spot = (reach: number, side: number, high: number) => worldToScreen(cam, W, H, at.x + reach, at.y + side, high);
-    return { muzzle, bow: spot(-3, 4, 25), plain: spot(14, 0, RIDER * 0.6) };
+    return { muzzle, bow: spot(-1, 2, 27), plain: spot(14, 0, RIDER * 0.6) };
   };
-  const seen = shoot(true);
+  const seen = shoot(true)!;
   expect(seen.muzzle).toEqual({ x: expect.closeTo(seen.bow.x, 4), y: expect.closeTo(seen.bow.y, 4), tail: false });
-  expect(shoot(false).muzzle).toBeNull();
+  expect(shoot(false)!.muzzle).toBeNull();
   // Not met yet, he shoots as a plain Archer.
-  const stranger = shoot(true, false);
+  const stranger = shoot(true, false)!;
   expect(stranger.muzzle).toEqual({ x: expect.closeTo(stranger.plain.x, 4), y: expect.closeTo(stranger.plain.y, 4), tail: false });
+  // Nothing is drawn of a fight of another seat or turn.
+  expect(shoot(true, true, { seat: 1 })).toBeNull();
+  expect(shoot(true, true, { turn: 4 })).toBeNull();
 });

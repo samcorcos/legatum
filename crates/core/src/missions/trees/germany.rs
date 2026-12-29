@@ -21,10 +21,7 @@ pub(super) const TREE: Tree = Tree {
                 history: "Lübeck led a league of trading towns, the Hanse. In 1362 the Danish king beat its fleet, and Lübeck beheaded the mayor who had led it. Brun Warendorp, who commanded the city’s hired soldiers that year, was mayor within a few years.",
                 site: &[Distant(4)],
                 deeds: &[
-                    Muster {
-                        class: Melee,
-                        units: 2,
-                    },
+                    Garrison { units: 2, turns: 6 },
                     Build(Market),
                     Treasury(100),
                 ],
@@ -139,14 +136,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Pull fertiliser out of thin air, and no blockade can stop you.",
                 history: "At Oppau in 1913 BASF began making ammonia from the nitrogen in the air. It fed the fields, and in the First World War it kept Germany in explosives. In 1921 a fertiliser silo there blew up and killed more than 500 people.",
                 site: &[Distant(5)],
-                deeds: &[
-                    Build(Factory),
-                    Work(Food, 7),
-                    Muster {
-                        class: Ranged,
-                        units: 3,
-                    },
-                ],
+                deeds: &[Build(Factory), Work(Food, 7), Grow(4)],
                 prize: Prize::Building {
                     building: Supermarket,
                 },

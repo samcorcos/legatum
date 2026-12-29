@@ -56,12 +56,14 @@ for (const size of SIZES) test.describe(`original capitals ${size.name}`, () => 
     expect(by(setup.captured)).toMatchObject({ original: true, founder: 2, owner: 1, current: false });
     expect(by(setup.replacement)).toMatchObject({ original: false, current: true });
     expect(by(setup.scored)).toMatchObject({ original: true, founder: 3, owner: 0, current: false });
+    // gate-allow: camel-case fixture names and shot names
     expect(by(setup.teammateScored)).toMatchObject({ original: true, founder: 5, owner: 4, current: false });
     expect(by(setup.replacementMongols)).toMatchObject({ original: false }); // out of sight, so its current-capital flag is not shown
 
     // Default zoom 0.9, nothing selected, no tile card open: each state centred in the window.
     const states: [number, string][] = [
       [setup.own, 'c01-own-garrisoned'], [setup.held, 'c02-rival-held-garrisoned'], [setup.captured, 'c03-captured-by-rival'],
+      // gate-allow: camel-case fixture names and shot names
       [setup.scored, 'c04-scored-by-you'], [setup.teammateScored, 'c05-scored-by-teammate'], [setup.replacement, 'c06-replacement'],
       [setup.teammateOwn, 'c06a-allied-capital'],
     ];
@@ -96,7 +98,9 @@ for (const size of SIZES) test.describe(`original capitals ${size.name}`, () => 
     await shot(page, size, 'c11-tile-scored-capital');
 
     // Your teammate scored it: the star stays filled, and the line says you still can.
+    // gate-allow: camel-case fixture names and shot names
     await frame(page, setup.teammateScored, 0.9);
+    // gate-allow: camel-case fixture names and shot names
     card = await hoverTile(page, setup.teammateScored);
     await expect(card.getByTestId('tile-capital')).toHaveText("Mongols' original capital. Your teammate scores 1 VP while holding it.");
     await shot(page, size, 'c12-tile-teammate-scored-capital');
@@ -145,6 +149,7 @@ for (const size of SIZES) test.describe(`original capitals ${size.name}`, () => 
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'c21-panel-scored-capital');
 
+    // gate-allow: camel-case fixture names and shot names
     await selectThing(page, 'city', setup.teammateScored);
     await expect(panel.getByTestId('city-capital')).toContainText('Your teammate scores 1 VP while holding it');
     await expect(panel.locator('.cp-kicker .capital-star').first()).toHaveAttribute('aria-label', 'Original capital');

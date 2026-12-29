@@ -14,9 +14,14 @@ pub(crate) struct WorkPlan {
 
 /// `tech` and every unknown technology required before it (direct prerequisites and rolling
 /// two-era foundations), added to `missing`.
-pub(crate) fn prerequisites(tech: TechId, known: &[TechId], missing: &mut KindSet<TechId>) {
+pub(crate) fn prerequisites(
+    rules: legatum_core::experiments::RuleExperiments,
+    tech: TechId,
+    known: &[TechId],
+    missing: &mut KindSet<TechId>,
+) {
     let known_set: KindSet<TechId> = known.iter().copied().collect();
-    missing.extend(legatum_core::eras::research_path(&known_set, tech));
+    missing.extend(legatum_core::eras::research_path(rules, &known_set, tech));
 }
 
 /// Earliest completion of each prerequisite at today's science, retaining overflow and
@@ -29,10 +34,18 @@ pub(crate) fn research_schedule(
     let mut have: KindSet<TechId> = r.known.iter().copied().collect();
     let mut pending = BTreeSet::new();
     for &t in required {
-        pending.extend(legatum_core::eras::research_path(&have, t));
+        pending.extend(legatum_core::eras::research_path(
+            ctx.view.rule_experiments,
+            &have,
+            t,
+        ));
     }
     if let Some(current) = r.current {
-        pending.extend(legatum_core::eras::research_path(&have, current));
+        pending.extend(legatum_core::eras::research_path(
+            ctx.view.rule_experiments,
+            &have,
+            current,
+        ));
     }
     let mut ready = std::collections::BTreeMap::new();
     let mut spent = 0;
@@ -41,19 +54,20 @@ pub(crate) fn research_schedule(
     while !pending.is_empty() {
         let next = r
             .current
-            .filter(|t| pending.contains(t) && legatum_core::eras::researchable_with(&have, *t))
+            .filter(|t| {
+                pending.contains(t)
+                    && legatum_core::eras::researchable_with(ctx.view.rule_experiments, &have, *t)
+            })
             .or_else(|| {
-                pending
-                    .iter()
-                    .copied()
-                    .find(|t| legatum_core::eras::researchable_with(&have, *t))
+                pending.iter().copied().find(|t| {
+                    legatum_core::eras::researchable_with(ctx.view.rule_experiments, &have, *t)
+                })
             })
             .expect("acyclic technology tree");
-        spent += r
-            .catalog
-            .iter()
-            .find(|o| o.tech == next)
-            .map_or(data::tech_stats(next).cost, |o| o.cost.total);
+        spent += r.catalog.iter().find(|o| o.tech == next).map_or(
+            data::tech_stats(ctx.view.rule_experiments, next).cost,
+            |o| o.cost.total,
+        );
         turn = (turn + 1).max(((spent - r.progress).max(0) + rate - 1) / rate);
         ready.insert(next, turn);
         have.insert(next);
@@ -71,20 +85,15 @@ pub(crate) struct Commission {
     pub begun: bool,
 }
 
-/// The wonder worth building now. In a missions game a wonder is only ever the work of a mission.
+/// The wonder worth building now: a wonder is only ever the work of a mission.
 pub(crate) fn work_plan(ctx: &Ctx<'_>, threat: &[i32]) -> Option<WorkPlan> {
-    let commission = if ctx.view.rule_experiments.missions {
-        Some(crate::missions::commission(ctx.view)?)
-    } else {
-        None
-    };
-    commissioned_plan(ctx, threat, commission)
+    commissioned_plan(ctx, threat, crate::missions::commission(ctx.view)?)
 }
 
 pub(crate) fn commissioned_plan(
     ctx: &Ctx<'_>,
     threat: &[i32],
-    commission: Option<Commission>,
+    commission: Commission,
 ) -> Option<WorkPlan> {
     let view = ctx.view;
     if view
@@ -103,20 +112,10 @@ pub(crate) fn commissioned_plan(
         Some((c.id, i))
     });
     let faction = view.faction_of(ctx.me);
-    let met = &view.diplomacy.met;
     let mut best: Option<WorkPlan> = None;
     let mut best_score = i32::MIN;
     for building in data::GREAT_WORKS {
-        if commission.is_some_and(|w| w.which.is_some_and(|b| b != building)) {
-            continue;
-        }
-        // Missions have no race for wonders: a rival's never closes ours.
-        if commission.is_none()
-            && view
-                .great_works
-                .iter()
-                .any(|w| w.completed == Some(building))
-        {
+        if commission.which.is_some_and(|b| b != building) {
             continue;
         }
         let item = ProductionItem::Building { building };
@@ -131,7 +130,8 @@ pub(crate) fn commissioned_plan(
         let count = requirement.map_or(1, |(_, count)| count);
         let mut research = KindSet::new();
         prerequisites(
-            data::item_requires(item)?,
+            view.rule_experiments,
+            data::item_requires_for_rules(view.rule_experiments, item)?,
             &view.research.known,
             &mut research,
         );
@@ -139,16 +139,20 @@ pub(crate) fn commissioned_plan(
         let mut next = requirement.map(|(required, _)| required);
         while let Some(b) = next {
             chain.push(b);
-            if let Some(t) = data::building_stats(b).requires {
-                prerequisites(t, &view.research.known, &mut research);
+            if let Some(t) = data::building_requires(view.rule_experiments, b) {
+                prerequisites(
+                    view.rule_experiments,
+                    t,
+                    &view.research.known,
+                    &mut research,
+                );
             }
             next = data::building_predecessor(b);
         }
         chain.reverse();
         let schedule = research_schedule(ctx, &research);
         let tech_ready = |b| {
-            data::building_stats(b)
-                .requires
+            data::building_requires(view.rule_experiments, b)
                 .and_then(|t| schedule.get(&t))
                 .copied()
                 .unwrap_or(0)
@@ -162,8 +166,9 @@ pub(crate) fn commissioned_plan(
                 .filter(|b| !data::has_building(&d.buildings, *b))
                 .collect();
             // With the technology and support already in place, a missing production option
-            // means this city cannot start the wonder (for example, the world race is over).
-            if commission.is_none_or(|w| w.begun && w.city == city.id)
+            // means this city cannot start the wonder.
+            if commission.begun
+                && commission.city == city.id
                 && research.is_empty()
                 && steps.is_empty()
                 && !d.options.iter().any(|o| {
@@ -289,7 +294,7 @@ pub(crate) fn commissioned_plan(
                 && d.resistance <= 0
                 && !data::has_building(&d.buildings, building)
                 && committed.is_none_or(|(id, _)| id == city.id)
-                && commission.is_none_or(|w| w.city == city.id);
+                && commission.city == city.id;
             candidates.push((city.id, delay, finish, steps, host_ok));
         }
         for host in candidates.iter().filter(|c| c.4) {
@@ -301,29 +306,10 @@ pub(crate) fn commissioned_plan(
             support.truncate(count - 1);
             let ready = support.iter().map(|c| c.1).max().unwrap_or(0).max(host.1);
             let turns = tech_ready(building).max(ready) + host.2;
-            let rival_eta = view
-                .great_works
-                .iter()
-                .filter(|w| {
-                    commission.is_none() && w.player != ctx.me && w.building == Some(building)
-                })
-                .filter(|w| {
-                    view.players
-                        .iter()
-                        .any(|p| p.id == w.player && met.contains(&p.team))
-                })
-                .map(|w| (w.cost - w.progress).max(0) / w.production_per_turn.max(1))
-                .min();
-            // A known rival's faster public Production makes this commitment a bad bet.
-            if rival_eta.is_some_and(|eta| eta + 2 < turns) {
-                continue;
-            }
             let effect = data::building_stats(building).yields;
             let value = 200 + 12 * (effect.food + effect.production + effect.gold + effect.science);
-            let race_cost = rival_eta.map_or(0, |eta| 80 / (eta - turns).max(1));
-            // A mission pays its VP whichever wonder stands, so there speed comes first.
-            let pace = if commission.is_some() { 10 } else { 2 };
-            let score = value - turns * pace - race_cost;
+            // A mission pays its VP whichever wonder stands, so speed comes first.
+            let score = value - turns * 10;
             if score > best_score {
                 best_score = score;
                 let steps = std::iter::once(host)
@@ -353,16 +339,7 @@ impl Planner<'_> {
             .as_ref()
     }
 
-    /// Whether the plan steers research, production and purchases yet. A mission's does at once.
-    pub(crate) fn work_plan_open(&self) -> bool {
-        self.view().rule_experiments.missions
-            || self.view().turn >= self.decisions.work_plan_turn as u32
-    }
-
     pub(crate) fn work_bonus(&self, city: CityId, building: BuildingKind) -> i32 {
-        if !self.work_plan_open() {
-            return 0;
-        }
         self.work_plan().map_or(0, |plan| {
             if plan.turns > self.turns_remaining() {
                 return 0;
@@ -397,6 +374,7 @@ mod tests {
                 .city(1, ME, Hex::from_offset(5, 5), 8)
                 .city(2, ME, Hex::from_offset(12, 5), 8)
                 .build();
+            crate::fixture::begin_wonder(&mut v, CityId(1));
             let required = data::great_work_requirement(building).map(|(required, _)| required);
             for city in &mut v.cities {
                 let d = city.detail.as_mut().unwrap();
@@ -446,7 +424,7 @@ mod tests {
         let mut missing = KindSet::new();
         // Mathematics requires Irrigation, Writing and Iron Working (which needs Bronze Working);
         // the rolling two-era foundation adds nothing for a Classical technology.
-        prerequisites(TechId::Mathematics, &[], &mut missing);
+        prerequisites(Default::default(), TechId::Mathematics, &[], &mut missing);
         let schedule = research_schedule(&Ctx::new(&v), &missing);
         assert_eq!(schedule[&TechId::Irrigation], 1);
         assert_eq!(schedule.len(), 5);
@@ -463,6 +441,7 @@ mod tests {
             .city(1, ME, Hex::from_offset(5, 5), 8)
             .city(2, ME, Hex::from_offset(12, 5), 8)
             .build();
+        crate::fixture::begin_wonder(&mut v, CityId(1));
         for city in &mut v.cities {
             city.detail.as_mut().unwrap().buildings = vec![BuildingKind::Bank];
         }
@@ -490,6 +469,7 @@ mod tests {
             )
             .city(1, ME, Hex::from_offset(5, 5), 6)
             .build();
+        crate::fixture::begin_wonder(&mut v, CityId(1));
         let d = v.cities[0].detail.as_mut().unwrap();
         d.buildings = vec![BuildingKind::Forge];
         for o in &mut d.options {

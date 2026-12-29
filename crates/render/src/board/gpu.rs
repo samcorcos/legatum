@@ -212,13 +212,14 @@ pub fn module(d: &Device, label: &str, parts: &[&str]) -> ShaderModule {
     })
 }
 
-/// How a pipeline draws: into the sun's depth, into the multisampled picture, thinly over what is already in that, or over a
-/// whole flat texture, or over two at once.
+/// How a pipeline draws: into the sun's depth, into the multisampled picture, thinly over what is already in that, solid but
+/// half there over it, over a whole flat texture, or over two at once.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Into {
     Sun,
     Picture,
     Over,
+    Fading,
     Flat(TextureFormat),
     Two([TextureFormat; 2]),
 }
@@ -234,6 +235,25 @@ pub struct Draw<'a> {
 
 impl Draw<'_> {
     pub fn pipeline(&self, d: &Device, into: Into) -> RenderPipeline {
+        self.build_pipeline(d, into, None)
+    }
+
+    /// Like [`Self::pipeline`], with hardware back-face culling using `front_face`.
+    pub fn pipeline_culled(
+        &self,
+        d: &Device,
+        into: Into,
+        front_face: wgpu::FrontFace,
+    ) -> RenderPipeline {
+        self.build_pipeline(d, into, Some(front_face))
+    }
+
+    fn build_pipeline(
+        &self,
+        d: &Device,
+        into: Into,
+        front_face: Option<wgpu::FrontFace>,
+    ) -> RenderPipeline {
         let groups: Vec<_> = self.groups.iter().map(|g| Some(*g)).collect();
         let layout = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some(self.vertex),
@@ -247,7 +267,7 @@ impl Draw<'_> {
         };
         let mut targets = vec![Some(match into {
             // The picture's alpha says how deep the fog lies there (finish.wgsl).
-            Into::Over => wgpu::ColorTargetState {
+            Into::Over | Into::Fading => wgpu::ColorTargetState {
                 format,
                 blend: Some(wgpu::BlendState::ALPHA_BLENDING),
                 write_mask: wgpu::ColorWrites::COLOR,
@@ -273,6 +293,8 @@ impl Draw<'_> {
             },
             primitive: wgpu::PrimitiveState {
                 topology,
+                front_face: front_face.unwrap_or_default(),
+                cull_mode: front_face.map(|_| wgpu::Face::Back),
                 ..Default::default()
             },
             depth_stencil: (!matches!(into, Into::Flat(_) | Into::Two(_))).then(|| {
@@ -285,7 +307,7 @@ impl Draw<'_> {
                 }
             }),
             multisample: wgpu::MultisampleState {
-                count: if matches!(into, Into::Picture | Into::Over) {
+                count: if matches!(into, Into::Picture | Into::Over | Into::Fading) {
                     crate::gpu::SAMPLES
                 } else {
                     1

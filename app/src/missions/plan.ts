@@ -38,7 +38,7 @@ interface Change { city: CityId; next: ProductionItem | undefined; to: (queue: Q
 function changesOf(view: PlayerView, order: PursueMission): Change[] {
   const v = viewOf(view, view.me, order), next = v?.cities?.find((c) => c.city === order.city)?.next, out: Change[] = [];
   if (v?.status === 'active' && v.city !== undefined) out.push({ city: v.city, next: undefined, to: (q) => withoutWork(q, v.next, asksWonder(view, order)) });
-  if (order.city !== null && next) out.push({ city: order.city, next, to: (q) => (q[0] && sameItem(q[0], next) ? [...q] : withNext(q, next)) });
+  if (order.city !== null && (next || asksWonder(view, order))) out.push({ city: order.city, next, to: (q) => (!next || (q[0] && sameItem(q[0], next)) ? [...q] : withNext(q, next)) });
   return out;
 }
 
@@ -76,7 +76,8 @@ export function withoutMission(orders: Order[], view: PlayerView, slot: Slot): O
     if (same(now.queue, to(before.queue))) continue;
     // Edited since: the player's edit stays, less the item only the mission wanted.
     const extra = next && !before.queue.some((x) => sameItem(x, next)) ? now.queue.findIndex((x) => sameItem(x, next)) : -1;
-    const back = now.queue.filter((_, i) => i !== extra);
+    const dropWonder = city === order.city && asksWonder(view, order);
+    const back = now.queue.filter((x, i) => i !== extra && !(dropWonder && x.kind === 'Wonder' && isGreatWork(x.building)));
     out = same(back, now.standing) ? out.filter((o) => !isProductionOrder(o, city)) : setProductionQueue(out, city, back, now.standing);
   }
   return out;
@@ -96,10 +97,34 @@ export function stopIn(orders: Order[], view: PlayerView, slot: Slot): Order[] {
   return viewOf(view, view.me, slot)?.status === 'active' ? give(clean, view, { type: 'PursueMission', chapter: slot.chapter, route: slot.route, city: null }) : clean;
 }
 
+/** Moving or stopping a wonder mission must release the old city's build even when
+ * the player cancels every manual change to that queue. */
+function wonderRelease(orders: Order[], view: PlayerView, city: CityId) {
+  const mission = view.missions?.find((m) => m.player === view.me && m.status === 'active' && m.city === city);
+  if (!mission || !asksWonder(view, mission)) return null;
+  const away = missionOrder(orders, mission);
+  if (!away || away.city === city) return null;
+  const { standing } = production(view, [], city);
+  if (!standing.some((x) => x.kind === 'Wonder' && isGreatWork(x.building))) return null;
+  return { away, queue: withoutWork(standing, mission.next, true) };
+}
+
+/** The automatic release belongs to the mission row. Only later edits can be cancelled separately. */
+export function isWonderRelease(orders: Order[], view: PlayerView, order: Order): boolean {
+  if (order.type !== 'SetProductionQueue') return false;
+  const release = wonderRelease(orders, view, order.city);
+  return !!release && same(order.queue, release.queue) && !orders.some((o) => o !== order && isProductionOrder(o, order.city));
+}
+
 /** Take one order out of the list; a mission's takes its city's production with it. */
 export function withoutOrderAt(orders: Order[], view: PlayerView | null, index: number): Order[] {
   const o = orders[index];
   // The player's order and the queue a mission made of it are one row in the turn's list.
-  if (o?.type === 'SetProduction' || o?.type === 'SetProductionQueue') return orders.filter((x) => !isProductionOrder(x, o.city));
+  if (o?.type === 'SetProduction' || o?.type === 'SetProductionQueue') {
+    const rest = orders.filter((x) => !isProductionOrder(x, o.city));
+    const release = view && wonderRelease(orders, view, o.city);
+    if (release) rest.splice(rest.indexOf(release.away) + 1, 0, { type: 'SetProductionQueue', city: o.city, queue: release.queue });
+    return rest;
+  }
   return view && o?.type === 'PursueMission' ? withoutMission(orders, view, o) : removeOrderAt(orders, index);
 }

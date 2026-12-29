@@ -86,6 +86,23 @@ describe("Why? on the phone's forecast strip: every number with its breakdown (i
     expect(w.rules.length).toBeGreaterThan(0);
   });
 
+  it('explains a Celtic sack and omits healing only when the city certainly falls', async () => {
+    const v = await arenaView('Celts');
+    const archer = addUnit(v, 0, 'Archer', { q: 6, r: 5 });
+    const city = addCity(v, 2, 'Geneva', { q: 8, r: 5 }, false);
+    city.hp = 10;
+    const shot = fight({ defender_hp: 10, expected_damage_to_defender: 10 });
+    const why = (chance: number) => {
+      const assault = { attacks: 2, city_hp: 10, city_hp_after: 0, can_capture: true, capture_chance: chance } as CityAssaultForecast;
+      return forecastWhy(shot, forecastModel(shot, true, v, archer, city.pos, [], assault), v, archer, city.pos, { ranged: true });
+    };
+    expect(why(100).notes.some((n) => n.key === 'city-heal')).toBe(false);
+    expect(why(99).notes.some((n) => n.key === 'city-heal')).toBe(true);
+    expect(why(100).rules.find((r) => r.key === 'capture')?.text).toContain('sack this city');
+    city.original_capital = true;
+    expect(why(100).rules.find((r) => r.key === 'capture')?.text).toContain("can't capture");
+  });
+
   it('a capture says what it scores and that the unit stays as its garrison; the strip says the lock in one line', async () => {
     const v = await arenaView('Mongols');
     const spear = addUnit(v, 0, 'Spearman', { q: 6, r: 4 });
@@ -132,7 +149,7 @@ describe("Why? on the phone's forecast strip: every number with its breakdown (i
       garrison: { unit: foe.id, owner: 2, kind: 'Archer' as const, hp: 100, hp_after: 46, destroyed_chance: 0 } } as CityAssaultForecast;
     const why = (a: CityAssaultForecast) => { const m = forecastModel(f, false, v, spear, city.pos, [], a); return forecastWhy(f, m, v, spear, city.pos, { ranged: false }); };
     const both = why(pooled);
-    expect(both.health.map((h) => [h.label, h.hp, h.after])).toEqual([['Your Spearman', 100, 100], ['Archer garrison', 100, 46]]);
+    expect(both.health.map((h) => [h.label, h.hp, h.after])).toEqual([['Your Spearman', 100, 90], ['Archer garrison', 100, 46]]);
     expect(both.detail).toContain("Your attacks take 54 health from Geneva's Archer garrison.");
     expect(both.blocks.map((b) => [b.key, b.rows])).toEqual([['assault', []]]);
     expect(both.blocks[0].result).toContain('Archer garrison survives with 46 health');

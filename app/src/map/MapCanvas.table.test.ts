@@ -10,12 +10,14 @@ import { useGame } from '../store';
 import { FixtureClient, keepAliveCity, refreshVision } from '../test/fixtureEngine';
 import type { Event, Hex, PlayerView } from '../types';
 import { centerOnWorld } from './camera';
+import { CITY_SHIMMER_MS } from './cityShimmer';
 import { HEX_SIZE } from './grid';
 import { IDLE_FPS } from './idleLife';
-import { MapCanvas } from './MapCanvas';
+import { classifySurfaceReason, MapCanvas, settlerFoundTile } from './MapCanvas';
+import { drawCityPins } from './pinDraw';
 import { createMapSurface, type MapSurface } from './mapSurface';
 import { playedBoard } from './playedBoard';
-import { draw } from './render';
+import { draw, perf } from './render';
 import { dragged, NORMAL, setStance, useStance } from './stance';
 import { TableControls } from './TableControls';
 import { tableStandIn } from './tableStandIn';
@@ -39,7 +41,8 @@ const click = (x: number, y: number) => { press('pointerdown', x, y); press('poi
 
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  useMapDisplay.setState(useMapDisplay.getInitialState(), true);
+  // Each test mounts the 2D map and asks for 3D itself.
+  useMapDisplay.setState({ ...useMapDisplay.getInitialState(), enabled: false }, true);
   useCombatFx.setState({ enabled: true });
   vi.mocked(draw).mockReturnValue(drawn as never);
   frames = new Map(); now = performance.now();
@@ -53,7 +56,7 @@ beforeEach(async () => {
     return this.matches('.map-wrap, .map-canvas') ? new DOMRect(0, 0, W, H) : new DOMRect(0, 0, 0, 0);
   });
   const noop = () => {};
-  const ctx = { save: noop, restore: noop, setTransform: noop, resetTransform: noop, clearRect: noop, beginPath: noop, rect: noop, clip: noop, fillRect: noop };
+  const ctx = { save: noop, restore: noop, setTransform: noop, resetTransform: noop, clearRect: noop, beginPath: noop, rect: noop, clip: noop, fillRect: noop, drawImage: noop };
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) { return this.classList.contains('map-canvas') ? ctx : null; } as never);
   const client = new FixtureClient();
   await client.newGame(await client.standardSetup('42', 'India', 'Byzantium', 'Ada', 'Bo'));
@@ -166,13 +169,26 @@ it('ticks visible solid movement at idle speed and stops when it leaves the came
   expect(present).not.toHaveBeenCalled();
 });
 
+it('leaves smoke over damaged roofs to the board clock, without ticking the painted overlay', () => {
+  const view = useGame.getState().views![0];
+  act(() => useGame.setState({ selection: null, views: [{ ...view, cities: view.cities.map((c) => ({ ...c, hp: 20 })) }] }));
+  rest();
+  vi.mocked(draw).mockClear();
+  for (let i = 0; i < 10; i++) frame();
+  expect(draw).not.toHaveBeenCalled();
+  surface.board.ambient = 8;
+  const present = vi.spyOn(surface, 'draw');
+  for (let i = 0; i < 10; i++) frame();
+  expect(present).toHaveBeenCalled();
+});
+
 it('keeps the solid pieces of the last frame for a partial repaint of the marks over them', () => {
   const units = new Map([[own.id, { x: 0, y: 0 }]]);
   const present = vi.spyOn(surface, 'draw').mockImplementation((input) => { input.modeledCities = new Set([3]); input.modeledUnits = units; return true; });
-  // A damaged town's smoke repaints a few boxes. The renderer does not draw for it.
+  // The siege ring pulses over a few boxes. The renderer does not draw for it.
   vi.mocked(draw).mockReturnValue({ ...drawn, ambient: [{ x: 200, y: 200, w: 40, h: 40 }] } as never);
   const view = useGame.getState().views![0];
-  act(() => useGame.setState({ views: [{ ...view, cities: view.cities.map((c) => ({ ...c, hp: 20 })) }] }));
+  act(() => useGame.setState({ views: [{ ...view, cities: view.cities.map((c) => ({ ...c, detail: c.detail && { ...c.detail, attacked_last_turn: true } })) }] }));
   frame();
   present.mockClear();
   const clip = vi.spyOn(map.getContext('2d')!, 'clip');
@@ -590,7 +606,16 @@ it.each(Object.keys(TAKERS))('%s leaves a jump on the minimap that no frame has 
   TAKERS[then].end();
 });
 
+// Long key holds measure speed. Give the camera explored land to the east so it never hits the pan stop.
+function exploreEast() {
+  const [view] = useGame.getState().views!;
+  const tiles = view.tiles.slice();
+  tiles[view.width - 1] = { ...tiles[view.width - 1], explored: true, terrain: 'Grassland' };
+  act(() => useGame.setState({ views: [{ ...view, tiles }] }));
+}
+
 it('presses between two frames each count for as long as they were held', () => {
+  exploreEast();
   const moved = (k: string) => { const { x } = hook().camera; between([[0, 'keydown', 'd'], [5, 'keyup', 'd'], [80, 'keydown', k], [100, 'keyup', k]], 116); rest(); return run(x); };
   const other = moved('ArrowRight');
   expect(other).toBeGreaterThan(15); expect(other).toBeLessThan(40);
@@ -621,6 +646,7 @@ it('a key the other way wins over a tap that no frame has shown, and one across 
 });
 
 it('with animations Off a tap moves it one step, and switching them while a key is held never makes it leap', () => {
+  exploreEast();
   const animations = (on: boolean) => act(() => { useCombatFx.setState({ enabled: on }); });
   const { x } = hook().camera;
   key('keydown', 'd');
@@ -727,6 +753,7 @@ it('two keys held against each other bring the view to rest, and the one held lo
 });
 
 it('a key pressed again while the view still runs keeps it going, and one held through another is not lost', () => {
+  exploreEast();
   const speed = () => { const { x } = hook().camera; frame(); return (hook().camera.x - x) * hook().camera.zoom; };
   key('keydown', 'd');
   for (let i = 0; i < 40; i++) frame();
@@ -750,6 +777,27 @@ it('a badge picks its own unit, whatever hex is behind it', () => {
   expect(useGame.getState().selection).toEqual({ kind: 'unit', id: other.id });
   click(p.x - 22, p.y);
   expect(useGame.getState().selection).toEqual({ kind: 'unit', id: own.id });
+});
+
+it("while pinning, a click on a pin's picture means the pin's tile, whatever hex is behind it", () => {
+  const pinned = { q: 11, r: 10 };
+  stand({ lean: 20, turn: 0 });
+  // The real marker: on open ground, then beside the unit on its tile.
+  for (const occupied of [false, true]) {
+    const p = hook().toScreen(pinned);
+    const hits = drawCityPins(new Proxy({}, { get: (_, k) => k === 'getTransform' ? () => ({ a: 1 }) : () => {}, set: () => true }) as never,
+      [{ hex: pinned, blocked: false }], () => occupied, () => p, HEX_SIZE * hook().camera.zoom);
+    vi.mocked(draw).mockReturnValue({ ...drawn, pinHits: hits } as never);
+    act(() => {
+      useGame.setState({ selection: null, pinMode: false });
+      hook().redraw();
+    });
+    frame();
+    const { x, y, w, h } = hits[0].rect, head = { x: x + w / 2, y: y + (occupied ? h - 2 : 2) };
+    expect(hook().hexAt(head.x, head.y)).not.toEqual(pinned);
+    act(() => useGame.setState({ pinMode: true }));
+    expect(hook().hexAt(head.x, head.y)).toEqual(pinned);
+  }
 });
 
 const armed = { kind: 'Spearman' as const, military: true };
@@ -868,6 +916,22 @@ it('draws the flat map in the same frame the renderer fails, and never asks it a
   expect(vi.mocked(draw)).toHaveBeenCalled();
   for (const [, input] of vi.mocked(draw).mock.calls) expect(input.cam.table).toBeUndefined();
   expect(asked).not.toHaveBeenCalled();
+});
+
+it('falls back to the last shown pan when the device is lost before the final drag frame', () => {
+  const drag = MOVERS['a drag'];
+  drag.go(false);
+  frame();
+  const { x, y, zoom } = hook().camera;
+  vi.spyOn(surface, 'draw').mockReturnValue('defer');
+  drag.go(true);
+  drag.end();
+  rest();
+  expect(hook().camera.x).not.toBe(x);
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  act(() => { vi.mocked(createMapSurface).mock.lastCall![1]('lost'); });
+  expect(map.dataset.mapMode).toBe('2d');
+  expect(hook().camera).toMatchObject({ x, y, zoom });
 });
 
 it.each(['toggle', 'device loss'] as const)('repaints 2D banners and clears 3D hit targets immediately on %s without waiting for rAF', (reason) => {
@@ -1014,4 +1078,213 @@ it('lifts the painted veil off new land in 2D only', () => {
   // What was found in 3D has aged by then.
   now += 1000; frame(); frame();
   expect(find()).toBe(true);
+});
+
+it('repaints the 2D overlay unclipped on plain 3D hover and order-confirm ripples without submitting a 3D frame', () => {
+  const units = new Map([[own.id, { x: 0, y: 0 }]]);
+  const wonders = new Set([42]);
+  const flyers = new Map([[99, { solid: true, share: 0.5 }]]);
+  const present = vi.spyOn(surface, 'draw').mockImplementation((input) => {
+    input.modeledUnits = units;
+    input.modeledWonders = wonders;
+    input.flyers = flyers;
+    return true;
+  });
+  rest();
+  perf.reset();
+  present.mockClear();
+  vi.mocked(draw).mockClear();
+  const clip = vi.spyOn(map.getContext('2d')!, 'clip');
+
+  // Hover across two non-Settler tiles on a leaned table, then leave the canvas.
+  const a = hook().toScreen({ q: 7, r: 9 }), b = hook().toScreen({ q: 7, r: 10 });
+  press('pointermove', a.x, a.y);
+  frame();
+  press('pointermove', b.x, b.y);
+  frame();
+  act(() => { map.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })); });
+  frame();
+
+  expect(present).not.toHaveBeenCalled();
+  expect(clip).not.toHaveBeenCalled();
+  expect(vi.mocked(draw)).toHaveBeenCalledTimes(3);
+  expect(vi.mocked(draw).mock.lastCall![1]).toMatchObject({ hover: null, modeledUnits: units, modeledWonders: wonders, flyers });
+  expect(perf.surfaceFrames).toBe(0);
+  expect(perf.surfaceReasons.hover).toBe(0);
+  expect(perf.overlayOnlyFrames).toBe(3);
+
+  // Queue a move order: the initial order change draws 3D once, then the expanding and clearing confirm ripple stays on the 2D overlay.
+  const dest = { q: 7, r: 9 };
+  act(() => {
+    const s = useGame.getState();
+    useGame.setState({ orders: [[{ type: 'MoveUnit', unit: own.id, to: dest }], ...s.orders.slice(1)] });
+  });
+  frame();
+  expect(present).toHaveBeenCalledTimes(1);
+  present.mockClear();
+  vi.mocked(draw).mockClear();
+  const beforeOverlay = perf.overlayOnlyFrames;
+  // Advance through the confirm ripple and its clear frame.
+  for (let i = 0; i < 6; i++) { now += 90; frame(); }
+  expect(present).not.toHaveBeenCalled();
+  expect(clip).not.toHaveBeenCalled();
+  expect(vi.mocked(draw).mock.calls.length).toBeGreaterThan(0);
+  expect(perf.overlayOnlyFrames).toBeGreaterThan(beforeOverlay);
+});
+
+it('still submits a 3D frame when a selected Settler hover changes its TablePage founding ring, or during recording / deferred retry', () => {
+  const present = vi.spyOn(surface, 'draw');
+  const [view] = useGame.getState().views!;
+  const settlerView: PlayerView = {
+    ...view,
+    units: view.units.map((u) => u.id === own.id ? { ...u, kind: 'Settler', military: false } : u),
+  };
+  act(() => useGame.setState({ views: [settlerView] }));
+  rest();
+  perf.reset();
+  present.mockClear();
+
+  // Moving the pointer over a reachable tile moves the Settler founding ring on TablePage -> must draw 3D.
+  const a = hook().toScreen({ q: 7, r: 9 }), b = hook().toScreen({ q: 7, r: 10 });
+  press('pointermove', a.x, a.y);
+  frame();
+  expect(present).toHaveBeenCalledTimes(1);
+  expect(perf.surfaceReasons.hover).toBe(1);
+
+  press('pointermove', b.x, b.y);
+  frame();
+  expect(present).toHaveBeenCalledTimes(2);
+  expect(perf.surfaceReasons.hover).toBe(2);
+
+  // Leaving the canvas clears the founding ring -> must draw 3D.
+  act(() => { map.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })); });
+  frame();
+  expect(present).toHaveBeenCalledTimes(3);
+  expect(perf.surfaceReasons.hover).toBe(3);
+
+  // With FoundCity already queued, the founding ring stays fixed on the Settler's tile -> hover stays overlay-only.
+  act(() => {
+    const s = useGame.getState();
+    useGame.setState({ orders: [[{ type: 'FoundCity', unit: own.id }], ...s.orders.slice(1)] });
+  });
+  frame();
+  present.mockClear();
+  press('pointermove', a.x, a.y);
+  frame();
+  expect(present).not.toHaveBeenCalled();
+
+  // Recording mode always submits 3D even on overlay-only hover.
+  map.setAttribute('data-map-recording', '');
+  press('pointermove', b.x, b.y);
+  frame();
+  expect(present).toHaveBeenCalledTimes(1);
+  map.removeAttribute('data-map-recording');
+
+  // A hover must never swallow a deferred 3D frame retry.
+  present.mockReturnValueOnce('defer');
+  act(() => hook().redraw());
+  frame();
+  expect(perf.surfaceDeferred).toBe(1);
+  present.mockReturnValue(true);
+  present.mockClear();
+  press('pointermove', a.x, a.y);
+  frame();
+  expect(present).toHaveBeenCalledTimes(1);
+});
+
+it('keeps 2D Settler hover repaints clipped to hoverClipBoxes instead of forcing full flat-map paints', () => {
+  act(() => {
+    useCombatFx.setState({ enabled: false });
+    window.dispatchEvent(new CustomEvent('legatum-map-mode', { detail: '2d' }));
+  });
+  const [view] = useGame.getState().views!;
+  const settlerView: PlayerView = {
+    ...view,
+    units: view.units.map((u) => u.id === own.id ? { ...u, kind: 'Settler', military: false } : u),
+  };
+  act(() => useGame.setState({ views: [settlerView] }));
+  rest();
+  const clip = vi.spyOn(map.getContext('2d')!, 'clip');
+  vi.mocked(draw).mockClear();
+
+  const a = hook().toScreen({ q: 7, r: 9 }), b = hook().toScreen({ q: 7, r: 10 });
+  press('pointermove', a.x, a.y);
+  frame();
+  expect(clip).toHaveBeenCalledTimes(1);
+  press('pointermove', b.x, b.y);
+  frame();
+  expect(clip).toHaveBeenCalledTimes(2);
+  act(() => { map.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })); });
+  frame();
+  expect(clip).toHaveBeenCalledTimes(3);
+  expect(vi.mocked(draw)).toHaveBeenCalledTimes(3);
+});
+
+it('attributes 3D surface frame reasons across load, camera, turn, idle, and hover', () => {
+  expect(classifySurfaceReason({ load: true, turn: true, camera: true, anim: true, hover: true, idle: true })).toBe('load');
+  expect(classifySurfaceReason({ load: false, turn: true, camera: true, anim: false, hover: false, idle: false })).toBe('turn');
+  expect(classifySurfaceReason({ load: false, turn: false, camera: true, anim: false, hover: true, idle: false })).toBe('camera');
+  expect(classifySurfaceReason({ load: false, turn: false, camera: false, anim: true, hover: false, idle: true })).toBe('anim');
+  expect(classifySurfaceReason({ load: false, turn: false, camera: false, anim: false, hover: true, idle: true })).toBe('hover');
+  expect(classifySurfaceReason({ load: false, turn: false, camera: false, anim: false, hover: false, idle: true })).toBe('idle');
+  expect(classifySurfaceReason({ load: false, turn: false, camera: false, anim: false, hover: false, idle: false })).toBe('other');
+
+  const [view] = useGame.getState().views!;
+  const settler = { ...view.units.find((u) => u.id === own.id)!, kind: 'Settler' as const };
+  expect(settlerFoundTile(view, settler, new Map(), [{ hex: { q: 7, r: 9 } }])).toBe(tileIndex({ q: 7, r: 9 }, view.width, view.height));
+  expect(settlerFoundTile(view, settler, new Map([[settler.id, 'found']]), [{ hex: { q: 7, r: 9 } }])).toBe(tileIndex(settler.pos, view.width, view.height));
+  expect(settlerFoundTile(view, settler, new Map(), null)).toBe(-1);
+
+  rest();
+  perf.reset();
+  // Camera pan -> camera
+  key('keydown', 'd');
+  frame();
+  key('keyup', 'd');
+  rest();
+  expect(perf.surfaceReasons.camera).toBeGreaterThan(0);
+
+  // Idle ambient tick -> idle
+  perf.reset();
+  surface.board.ambient = 8;
+  now += 200;
+  frame();
+  surface.board.ambient = 0;
+  expect(perf.surfaceReasons.idle).toBe(1);
+  expect(perf.surfaceFrames).toBe(1);
+
+  // New view -> turn
+  perf.reset();
+  act(() => useGame.setState({ views: [{ ...view, turn: view.turn + 1 }] }));
+  frame();
+  expect(perf.surfaceReasons.turn).toBe(1);
+  expect(perf.surfaceFrames).toBe(1);
+
+  // City shimmer focus: after the focus glide rests, hover during shimmer and the settle frame stay full-frame under `anim`, then hover returns to overlay-only.
+  rest();
+  const present = vi.spyOn(surface, 'draw');
+  act(() => useGame.setState({ focus: { hex: town, seq: 99, shimmer: true } }));
+  frame();
+  // Let the focus glide finish and VIEW_RESTS_MS elapse while shimmer (2600 ms) is still live.
+  now += 400; frame();
+  now += 250; frame();
+  now += 250; frame();
+  perf.reset();
+  present.mockClear();
+  const a = hook().toScreen({ q: 7, r: 9 }), b = hook().toScreen({ q: 7, r: 10 });
+  press('pointermove', a.x, a.y);
+  now += 100;
+  frame();
+  expect(present).toHaveBeenCalledTimes(1);
+  expect(perf.surfaceReasons.anim).toBe(1);
+  // Settle frame after shimmer expires still runs full-frame (`motionEnding`) and clears shimmer.
+  now += CITY_SHIMMER_MS;
+  frame();
+  expect(present).toHaveBeenCalledTimes(2);
+  expect(perf.surfaceReasons.anim).toBe(2);
+  // Once settled, plain hover returns to overlay-only with zero 3D submissions.
+  present.mockClear();
+  press('pointermove', b.x, b.y);
+  frame();
+  expect(present).not.toHaveBeenCalled();
 });

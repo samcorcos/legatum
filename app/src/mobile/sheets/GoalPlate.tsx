@@ -1,12 +1,13 @@
-// The faction goal's confirm on a phone: a plate (docs/design/phone-native/02-spec.md, section 12's shape), never the
+// The great deed's confirm on a phone: a plate (docs/design/phone-native/02-spec.md, section 12's shape), never the
 // desktop dialog. Your leader over the era's painting, the question, what it gains and costs, a row per city it
 // touches, then `Not now` and the one filled button that orders it. Opened by This turn's goal row, its decision row,
 // the unit tray's Retire and the G key (the store's `goalDialog`).
 import { useEffect } from 'react';
 import { leaderPortraitUrl, largePortraitUrl } from '../../brand/ornaments';
 import { worldEra } from '../../celebrate/eraArt';
+import { greatDeed } from '../../data';
 import { feel } from '../../feel';
-import { goalDialogAvailable, goalDialogBlocker, goalDialogButton, goalDialogHeading, goalDialogOrder, goalOf } from '../../goalActionModel';
+import { goalDialogAvailable, goalDialogBlocker, goalDialogButton, goalDialogHeading, goalDialogOrder } from '../../goalActionModel';
 import { answerDecision } from '../../notice';
 import { useGame } from '../../store';
 import { Icon } from '../../ui/index';
@@ -24,6 +25,7 @@ export function GoalPlate() {
   const orders = useGame((s) => s.orders[s.seat]);
   const reduced = useReducedMotion();
   const me = view?.players.find((p) => p.id === view.me);
+  const goal = me && greatDeed(me.faction);
   const up = !!dialog && !!view && !!me && goalDialogAvailable(view, dialog, unit);
   // Escape is Not now (a keyboard on an iPad or the web).
   useEffect(() => {
@@ -32,7 +34,7 @@ export function GoalPlate() {
     window.addEventListener('keydown', esc);
     return () => window.removeEventListener('keydown', esc);
   }, [up]);
-  if (!up || !dialog || !view || !me) return null;
+  if (!up || !dialog || !view || !me || !goal) return null;
   const close = () => { feel.select(); useGame.getState().set({ goalDialog: null, goalDialogUnit: null }); };
   const blocker = goalDialogBlocker(view, dialog, unit);
   const confirm = () => {
@@ -40,14 +42,13 @@ export function GoalPlate() {
     const order = goalDialogOrder(view, dialog, unit);
     if (order) answerDecision(order.message, order.edit, undefined, 'commit');
   };
-  const goal = goalOf(me.faction, dialog);
   const text = goalPlateText(view, dialog, unit, orders ?? []);
   const portrait = leaderPortraitUrl(me.faction);
-  const button = goalDialogButton(view, me.faction, dialog);
+  const button = goalDialogButton(view, dialog);
   return <div className="m-goal-plate">
     <Plate testId="goal-plate" label={goalDialogHeading(view, dialog)} reduced={reduced} className="goal contact" art={eraPic(worldEra(view))}
       figure={portrait ? { src: portrait, x2: largePortraitUrl(me.faction), kind: 'portrait' } : null}
-      kicker={<span className="m-goal-kick"><Icon name={goal.icon} size={14} />{dialog === 'Sakoku' || dialog === 'SakokuReopen' ? 'Sakoku' : goal.name}</span>}
+      kicker={<span className="m-goal-kick"><Icon name={goal.icon} size={14} />{goal.name}</span>}
       title={goalDialogHeading(view, dialog)}
       actions={<>
         <PlateLink testId="goal-not-now" onClick={close}>Not now</PlateLink>

@@ -11,6 +11,7 @@ pub mod blitz;
 pub mod buy_city;
 pub mod calendar;
 pub mod caravans;
+pub mod colonies;
 pub mod combat;
 pub mod data;
 pub(crate) mod deal_start;
@@ -34,7 +35,6 @@ pub mod landmarks;
 pub mod los;
 pub mod mapgen;
 pub mod missions;
-pub mod objectives;
 pub mod orders;
 pub mod path;
 pub mod projects;
@@ -186,7 +186,18 @@ pub mod rules;
 /// 181: Player campaigns removed (#3694): `Order::SetCampaign` and `SetCampaignMaintain`, *Prepared assault*, `RuleExperiments::mobilization`, the campaign events and the unit, player and city fields that rules 131 and 170 added. The AI empires' own campaign planning is unchanged.
 /// 182: Mission trees (beta, #3520) have two missions for each Age from the Classical on, 1 VP each: either of a pair opens the next Age's, at most two are under way, and each hands over a prize once (`Mission::prize`, `Event::MissionCompleted.prize`). A human's city works on its mission by itself (`MissionRecord::auto`, omitted when off). World wonders there are built only for a mission, without a race, and score nothing by themselves. From the Industrial Age on a mission scores while its city is held. Games without the switch are unchanged. Rome's Colonia takes a level 2 veteran there (`goals::colonia_level`).
 /// 183: Industry (Beta) composable material chains (#3691): Forge (`180` Prod, Pop 3 in Industry) converts `1 Iron → 1 Steel` (kept beneath Factory; Factory drops Coal); new `BuildingKind::MunitionsWorks` (`Industrialization`, `200` Prod, Pop 4) converts `1 Niter + 1 Coal → 1 Munitions` on demand; Factory converts `1 Steel + 1 Oil → 1 Machines` from `Combustion`; `SteamPower` adds `+2 Iron` supply per improved Iron deposit in Industry; 1-material-per-unit Industry progression (`Ancient/Classical` Free, pre-Industrial `Siege` = Steel, `Crossbowman..Artillery`/`Knight..Cavalry` = Steel, `Musketman` = Niter, `Rifleman..Infantry`/`RocketArtillery` = Munitions, `EarlyTank..HunterKiller`/Air = Machines, `CombatDrone` = Silicon, `AutonomousArmour`/Stealth = Machines + Silicon); Machine Age `Steel` tech displays as `Indirect Fire` in Industry; `Player::industry_supply`, `Event::MunitionsShortage`, `Event::MachinesShortage`, and unified `SupplyKind` view fields (all omitted when `industry` is off).
-pub const RULES_VERSION: u32 = 183;
+/// 184: Industry (Beta) has its own technology tree (#3784): new `TechId`s `PikeAndShot`, `ScientificMethod`, `Automobile`, `Penicillin` and `Semiconductors`, left out of Standard; `MilitaryEngineering`, `Rocketry` and `CompositeArmour` left out of Industry. Every empire starts knowing the technologies its tree leaves out (`eras::in_tree`), so their ids are in every save. Standard plays as before.
+/// 185: Industry (Beta) Oil-crisis diplomacy & atomic lease renewal (#3691): strategic resource leases with `turns_left <= 5` (`diplomacy::LEASE_RENEWAL_WINDOW`) during planning can be renewed atomically between the same supplier and buyer without requiring duplicate export capacity (`resources::renewable_exportable_spare`; during boundary settlement each renewal replaces the pair's expiring leases shortest-`turns_left`-first so concurrent acceptances keep ordinary spare and never over-commit, then once all deals in the pass settle any leftover `exportable_spare` restores replaced expiring leases longest-`turns_left`-first in settlement order), team-private `Event::ResourceLeaseExpiring` warns at 5 turns left when an actually-delivering lease's lapse (together with other leases ending within 5 turns) would leave demand short, and `DiplomacyView` carries `renewable_import_spare` / `renewable_export_credit` (omitted when empty).
+/// 186: New Roadworks can bypass foreign territory between their owner's cities (#3941).
+/// 187: Colonies beta (#4035), opt-in overseas settlement and ocean embarkation.
+/// 188: Aircraft upgrades use empire Machines supply without requiring a Factory at the base (#3988).
+/// 189: Muster counts only units of the empire’s current era or later (#4020).
+/// 190: Spread rival human capitals in generated games (#3994).
+/// 191: Missions are the only scoring besides rival capitals (#3872). World Age cards, the faction goals as VP, the New Fire, Scorched Earth and Sakoku goals, wonder VP and wonder races are removed, with their orders, events, view and save fields, and so are the `missions` and `objective-scale` experiments. `GameState::world_age` replaces `Player::eras`. The great deeds the mission trees ask for keep their rules. A game with missions plays as before.
+/// 192: Industry (#3954) reveals Coal at Machinery. Gunpowder unlocks Munitions Works, each supplying up to two gunpowder infantry or artillery units at one Niter and one Coal apiece.
+/// 193: Industry bombers require Munitions alongside Machines (#3954).
+/// 194: Industry Chip Fabs supply advanced units in pairs. Nuclear Fission waives the Fab's extra Oil (#3954).
+pub const RULES_VERSION: u32 = 194;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
@@ -245,8 +256,8 @@ mod units_tests;
 mod walls_tests;
 pub use types::*;
 pub use view::{
-    PlayerView, PublicView, ViewDetail, player_view, player_view_cached, player_view_detail,
-    player_view_with, public_view, tactical_public_view, tactical_view,
+    PlayerView, PublicView, ViewDetail, ai_view, player_view, player_view_cached,
+    player_view_detail, player_view_with, public_view, tactical_public_view, tactical_view,
 };
 pub use yields_cache::ViewCache;
 

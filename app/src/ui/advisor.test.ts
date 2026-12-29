@@ -447,7 +447,7 @@ describe('one decision at a time', () => {
     const { view, ctx } = await opening();
     expect(advisorSuggestion({ ...ctx(), touch: true }, [], [])?.steps[0]?.instruction).toMatch(/^Tap /);
     view.turn = 2;
-    expect(advisorSuggestion(ctx(), ['welcome'], [])?.steps[0]).toMatchObject({ instruction: 'Press L to open it.', key: 'L' });
+    expect(advisorSuggestion(ctx(), ['welcome'], [])?.steps[0]).toMatchObject({ instruction: 'Press L to open the Turn report.', key: 'L' });
     expect(advisorSuggestion({ ...ctx(), touch: true }, ['welcome'], [])?.steps[0]).toEqual({ instruction: 'Tap This Turn, then Turn report.', key: undefined, target: null });
     // The shell's turn medallion names the row; under Research (a page) the tip waits.
     expect(advisorSuggestion({ ...ctx(), touch: true, phone: true }, ['welcome'], [])?.steps[0]?.instruction).toBe('Tap Turn 2, then Last turn.');
@@ -469,19 +469,6 @@ describe('one decision at a time', () => {
       .toMatchObject({ instruction: 'Tap Close to leave Research.', target: { kind: 'control', name: 'closeResearch' } });
     expect(advisorSuggestion({ ...ctx(), touch: true, phone: true, techOpen: true, turnLabel: 'Next: Free tech' }, ['welcome', 'report'], [])?.steps[0])
       .toMatchObject({ instruction: 'Tap Done to leave Research.', target: { kind: 'control', name: 'closeResearch' } });
-  });
-
-  it('a one-time faction act offered at the turn button says to confirm it, as its goal tip does (review of 2107)', async () => {
-    const { view, ctx } = await opening();
-    view.players.find((p) => p.id === view.me)!.faction = 'Russia';
-    view.actions = { ...view.actions, scorched_earth: { required: 20, standing: 22, improvements: 22, strategic_deposits: 0, blocker: null } };
-    const mine = view.standings.find((t) => t.team === view.team)!;
-    mine.vp = mine.target - 2;
-    const s = advisorSuggestion({ ...ctx(), turnLabel: 'Enact Scorched Earth' }, ['welcome', 'report'], []);
-    expect(s).toMatchObject({ id: 'answer:goal:', steps: [{ instruction: 'Click Enact Scorched Earth, then confirm.', target: { kind: 'control', name: 'turn' } }] });
-    // The shell's Next plaque names the act short, and its plate names the order: one line at 320 (#2131).
-    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true, shell: true, turnLabel: 'Scorched Earth' }, ['welcome', 'report'], [])?.steps[0])
-      .toMatchObject({ instruction: 'Tap Scorched Earth.', target: { kind: 'control', name: 'turn' } });
   });
 
   it('guides to Next: Treasury before selection, hides the navigation prompt once the target opens, and restores it after cancellation', async () => {
@@ -576,6 +563,14 @@ describe('one decision at a time', () => {
     const unlockable = view.research.available.find((option) => view.research.unlocks.some((u) => u.tech === option.tech))?.tech;
     expect(advisorWhy({ type: 'SetResearch', tech: unlockable ?? tech }, view))
       .toMatch(unlockable ? /^.+ unlocks the .+\.$/ : /^Research gives your empire new choices\.$/);
+    const beta = { ...view, rule_experiments: { ...view.rule_experiments, industry: true } };
+    expect(advisorWhy({ type: 'SetResearch', tech: 'ScientificMethod' }, beta)).toBe('Scientific Method adds 10% Science in cities with a University.');
+    expect(advisorWhy({ type: 'SetResearch', tech: 'Penicillin' }, beta)).toBe('Penicillin helps your resting land units heal faster.');
+    expect(advisorWhy({ type: 'SetResearch', tech: 'Semiconductors' }, beta)).toBe('Semiconductors reveals Silicon and unlocks Chip Fabs for your advanced units.');
+    expect(advisorWhy({ type: 'SetResearch', tech: 'NuclearFission' }, beta)).toContain('saves 1 Oil per Chip Fab batch');
+    const colonies = { ...view, research: { ...view.research, ocean_tech: 'Banking' as const } };
+    expect(advisorWhy({ type: 'SetResearchQueue', techs: ['Banking'] }, colonies))
+      .toBe('With Sailing and Banking, cross the Ocean to the east. Found a city there and it manages its own Production.');
     expect(advisorWhy({ type: 'SetResearch', tech: 'Sailing' }, view)).toBe('Sailing lets your land units cross Coast tiles.');
     expect(advisorWhy({ type: 'SetResearchQueue', techs: ['Sailing'] }, view)).toBe('Sailing lets your land units cross Coast tiles.');
     expect(advisorSuggestion({ ...ctx([], null, [{ type: 'SetResearch', tech: 'Sailing' }]), techOpen: true }, ['welcome'], [])?.why)
@@ -703,9 +698,9 @@ describe('one decision at a time', () => {
     expect(advisorSuggestion(ctx(), ['welcome', 'report'], [])?.id).not.toBe('howToWin');
     view.turn = 3;
     const win = advisorSuggestion(ctx(), ['welcome', 'report'], []);
-    expect(win).toMatchObject({ id: 'howToWin', acknowledge: true, steps: [{ target: { kind: 'control', name: 'race' } }] });
+    expect(win).toMatchObject({ id: 'howToWin', acknowledge: true, steps: [{ target: { kind: 'control', name: 'missionTree' } }] });
     expect(win?.why).toBe('Get 20 victory points (VP) with your team and keep them for 10 turns. If nobody does by turn 500, the most VP then wins.');
-    expect(win?.steps[0].instruction).toBe('Score VP by paying Age cards, taking rival capitals, building world wonders and meeting your faction goal. The Victory race shows the score.');
+    expect(win?.steps[0].instruction).toBe('Rival capitals score VP now. Missions open in the Classical Age.');
     view.continued_after_victory = true;
     expect(advisorSuggestion(ctx(), ['welcome', 'report'], [])?.id).not.toBe('howToWin');
     view.continued_after_victory = false;
@@ -843,6 +838,8 @@ describe('one decision at a time', () => {
     celts.cities[celts.cities.length - 1] = { ...celts.cities[celts.cities.length - 1], founder: rival.id, original_capital: false };
     expect(advisorWhy(order, celts, undefined, unit, stub(100))).toBe(`Walking in sacks ${city.name}.`);
     expect(advisorWhy(shot, celts, undefined, unit, stub(100))).toBe(`This shot destroys ${city.name}. Walking in sacks it instead.`);
+    const keep = { ...celts, rule_experiments: { faction_rules_off: ['celts_no_keep'] } };
+    expect(advisorWhy(order, keep, undefined, unit, stub(100))).toBe(`Walking in captures ${city.name}.`);
     // An original capital cannot burn: the Celts capture it.
     celts.cities[celts.cities.length - 1] = { ...celts.cities[celts.cities.length - 1], original_capital: true };
     expect(advisorWhy(order, celts, undefined, unit, stub(100))).toBe(`Walking in captures ${city.name}.`);
@@ -1049,10 +1046,8 @@ describe('only new things once the basics are known', () => {
     const { view, plan, ctx } = await opening();
     const orders: Order[] = [plan[0], plan[2], ...view.units.filter((u) => u.owner === view.me).map((u) => ({ type: 'SkipUnit' as const, unit: u.id }))];
     expect(advisorSuggestion(ctx(orders), ['welcome'], [], { endTurn: PRACTICE_TURNS - 1 })?.id).toBe('endTurn');
-    expect(advisorSuggestion(ctx(orders), ['welcome'], [], { endTurn: PRACTICE_TURNS })).toBeNull();
-    const many = { ...ctx(orders), view: { ...view, cities: [...view.cities, ...[91, 92].map((id) => ({ ...view.cities[0], id, owner: 1 }))] } };
-    expect(advisorSuggestion(many, ['welcome'], [], { endTurn: PRACTICE_TURNS })?.id).toBe('commandBar');
-    expect(advisorSuggestion(many, ['welcome', 'commandBar'], [], { endTurn: PRACTICE_TURNS })).toBeNull();
+    expect(advisorSuggestion(ctx(orders), ['welcome'], [], { endTurn: PRACTICE_TURNS })?.id).toBe('commandBar');
+    expect(advisorSuggestion(ctx(orders), ['welcome', 'commandBar'], [], { endTurn: PRACTICE_TURNS })).toBeNull();
     const research: Order[] = [{ type: 'SetResearch', tech: view.research.available[0].tech }];
     expect(advisorSuggestion({ ...ctx(research), techOpen: true }, ['welcome'], [], { closeResearch: PRACTICE_TURNS })?.id).not.toBe('closeResearch');
   });

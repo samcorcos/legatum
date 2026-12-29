@@ -757,6 +757,69 @@ fn the_same_teammate_must_have_both_the_road_and_the_requested_iron() {
 }
 
 #[test]
+fn zero_supply_reports_the_first_applicable_cause_only_when_idle_changes() {
+    use events::ShortageReason::*;
+    let p = PlayerId(0);
+    let mut s = game(3, true);
+    for player in &mut s.players {
+        player.techs.insert(TechId::IronWorking);
+    }
+    spawn_unit(&mut s, p, UnitKind::Pikeman, h(4, 5));
+    let check = |mut state: GameState, expected| {
+        let mut events = Vec::new();
+        resources::update_supply(&mut state, &mut events);
+        assert!(
+            events.contains(&Event::SupplyShortage {
+                player: p,
+                resource: Resource::Iron,
+                idle: 1,
+                supplied: 0,
+                used: 1,
+                reason: Some(expected),
+            }),
+            "{events:?}"
+        );
+        state.diplomacy.as_mut().unwrap().resource_deals.clear();
+        state.map.tiles.iter_mut().for_each(|t| t.resource = None);
+        let mut again = Vec::new();
+        resources::update_supply(&mut state, &mut again);
+        assert!(again.is_empty(), "{again:?}");
+    };
+    check(s.clone(), NoDeposit);
+    grant_iron_deposit(&mut s, p, h(2, 2));
+    let lease = diplomacy::ActiveResourceDeal {
+        from: p,
+        to: PlayerId(1),
+        resource: Resource::Iron,
+        amount: 2,
+        turns_left: 10,
+    };
+    s.diplomacy
+        .as_mut()
+        .unwrap()
+        .resource_deals
+        .push(lease.clone());
+    check(s.clone(), LeasedOut);
+    let mut missing = s.clone();
+    missing
+        .diplomacy
+        .as_mut()
+        .unwrap()
+        .resource_deals
+        .push(diplomacy::ActiveResourceDeal {
+            from: PlayerId(2),
+            to: p,
+            ..lease
+        });
+    check(missing, Undelivered);
+    grant_iron_deposit(&mut s, p, h(3, 2));
+    spawn_unit(&mut s, PlayerId::BARBARIAN, UnitKind::Spearman, h(3, 2));
+    check(s.clone(), LeasedOut);
+    s.map.get_mut(h(2, 2)).unwrap().resource = None;
+    check(s, InactiveDeposits);
+}
+
+#[test]
 fn trade_resource_lease_transfers_for_thirty_turns_and_idles_users_on_expiry() {
     let mut s = game(3, true);
     // Over 30 turns barbarians would raid the cities and kill the Phalangite the test watches.
@@ -864,7 +927,7 @@ fn trade_resource_lease_transfers_for_thirty_turns_and_idles_users_on_expiry() {
 }
 
 #[test]
-fn resource_lease_cancels_on_war_levy_and_never_mints_or_reexports() {
+fn resource_lease_cancels_on_war_and_never_mints_or_reexports() {
     let mut s = game(3, true);
     for p in &mut s.players {
         p.techs.insert(TechId::IronWorking);
@@ -910,23 +973,6 @@ fn resource_lease_cancels_on_war_levy_and_never_mints_or_reexports() {
     lost.map.tiles[idx].owner = None;
     assert_eq!(resources::supplied(&lost, PlayerId(0), Resource::Iron), 0);
     assert_eq!(resources::supplied(&lost, PlayerId(1), Resource::Iron), 0);
-
-    // If P0 is under a Levy for Iron, lease cancels at boundary and P1 gets 0.
-    let mut levied = s.clone();
-    levied.player_mut(PlayerId(0)).levy = Some(legatum_core::objectives::Levy {
-        resources: vec![Resource::Iron],
-        until: levied.turn + 20,
-    });
-    assert_eq!(resources::supplied(&levied, PlayerId(1), Resource::Iron), 0);
-    let (after_levy, _) = step(&levied, &[]);
-    assert!(
-        after_levy
-            .diplomacy
-            .as_ref()
-            .unwrap()
-            .resource_deals
-            .is_empty()
-    );
 
     // Declaring surprise War cancels the resource lease immediately.
     let (after_war, _) = step(&s, &[(0, vec![war(1)])]);

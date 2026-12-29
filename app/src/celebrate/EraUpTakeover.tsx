@@ -8,6 +8,7 @@ import type { EraBring } from './eraUp';
 import { itemArtUrl } from '../unlockArt';
 import { eraArt } from './eraArt';
 import { eraCinematic, eraFilmPlayed, markEraFilmPlayed } from './eraCinematic';
+import { ERA_FILM_KICKER } from './filmCaption';
 import { useFilmScope } from './filmScope';
 import { Cinematic } from './Cinematic';
 import { activateEraUp, FILM_SETTLE_MS } from './momentActions';
@@ -27,7 +28,7 @@ const MOTES = Array.from({ length: 18 }, (_, i) => ({
 /**
  * The viewer's own era-up (legatum-ui "Big moments"): a full-screen takeover with the era's painting, a short animation
  * (under 4 s, and none under reduced motion), what changes (new units and buildings and how your cities now look;
- * the Age's points are the score check that follows) and one primary, Continue. Everything that triggers it lives outside this file:
+ * the Age's points are its missions) and one primary, Continue. Everything that triggers it lives outside this file:
  * `momentsForTurn` makes a held `Moment` with `eraUp` set from the public `EraEntered` event, and `MomentLane` renders
  * it here and treats it like an unlock card: it waits for Return, Esc or its own buttons, never times out, never
  * touches an order in progress, and never blocks a teammate (it is local to this screen; simultaneous turns go on).
@@ -60,7 +61,7 @@ export function EraUpTakeover({ moment, dismiss }: { moment: Moment; dismiss(): 
   const toUrl = urlOf(to.era), fromUrl = from ? urlOf(from.era) : null;
   return <div key={moment.id} className={`era-takeover ${reduced ? 'reduced' : ''} ${playing ? 'filming' : ''}`} data-settling={settling || undefined} role="dialog" aria-modal="true" aria-label={`The ${card.eraName} era begins`}
     data-testid="era-takeover" data-era={card.era} data-primary={card.primary} data-tier={moment.tier}>
-    {playing && playingUrl && <Cinematic src={playingUrl} started={markPlayed} testId="era-cinematic" title={`The ${card.eraName} Era`} done={finish} />}
+    {playing && playingUrl && <Cinematic src={playingUrl} started={markPlayed} testId="era-cinematic" kicker={ERA_FILM_KICKER} title={`The ${card.eraName} Era`} done={finish} />}
     <div className="et-art" aria-hidden="true">
       {art && <img src={art.small} srcSet={`${art.small} 1280w, ${art.large} 1920w`} sizes="100vw" alt="" draggable={false} />}
     </div>

@@ -10,7 +10,7 @@ import { cityFireIsLethal, upgradeSaves } from '../../cityFire';
 import { cityOccupiedLine, isUnannexedOutpost, occupationRefusal } from '../forecastWarnings';
 import { distance } from '../../hex';
 import { tombOnAfterOrders } from '../../goalCities';
-import { missionsOn, missionsOpen, savingWarning } from '../../missions/model';
+import { missionsOpen, savingWarning } from '../../missions/model';
 import { counted } from '../../plural';
 import { isProvinceManagedMember } from '../../provinces';
 import { fixClause, suppliesAny } from '../../resources';
@@ -43,7 +43,7 @@ export interface Show { label: string; go(s: State): void; ring?: AdvisorTarget 
 export interface Answer { text: string[]; show?: Show; next: string[] }
 interface Question {
   id: string;
-  ask(c: AskContext): string;
+  ask(c: Pick<AskContext, 'city'>): string;
   /** Words that mark this question, and weaker ones that only settle a tie. */
   words: string; weak?: string;
   answer(c: AskContext): Answer;
@@ -75,6 +75,7 @@ function noBuilds({ view: v, orders }: AskContext, city: CityView): string | nul
   if (held) return `${held}.`;
   if (orders.reduce((on, o) => o.type === 'Raze' && o.city === city.id ? o.razing !== false : on, !!city.razing)) return `You are razing ${city.name}. It loses 1 population each turn. Work on its current build can continue.`;
   if (v.rule_experiments?.provinces && isUnannexedOutpost(city)) return `${city.name} is an outpost. It builds nothing until you annex it.`;
+  if (city.detail?.colony) return `${city.name} is a colony. It chooses its own builds.`;
   const seat = isProvinceManagedMember(v, city, orders) && v.cities.find((x) => x.id === city.detail?.province_of)?.name;
   return seat ? `${seat} chooses what ${city.name} builds.` : null;
 }
@@ -85,6 +86,11 @@ function building(c: AskContext, city: CityView, pending: ReturnType<typeof pend
   const { producing, options } = city.detail!, item = noBuilds(c, city) ? null : effectiveProduction(accepted(c), city.id, producing);
   const o = options.find((x) => sameItem(x.item, item));
   return sameItem(item, producing) || (o && !o.no_room && !liveResourceBlocker(c.view, city, o, pending)) ? o : undefined;
+}
+/** The same for any city, one that takes no new builds included: its current build can go on. */
+export function buildingNow(c: AskContext, city: CityView): ProductionItem | null {
+  const { producing } = city.detail!;
+  return sameItem(effectiveProduction(accepted(c), city.id, producing), producing) ? producing : building(c, city, pendingSupply(c.view, c.orders, c.errors))?.item ?? null;
 }
 /** The city's builds that could start now, by this turn's supply. The first in its queue has no card to point at. */
 function startable(c: AskContext, city: CityView, pending = pendingSupply(c.view, c.orders, c.errors)): ProductionOption[] {
@@ -202,7 +208,7 @@ function food({ view: v, orders, city }: AskContext): Answer {
       : razing ? `${city.name} doesn’t grow while you raze it.`
       : surplus < 0 ? `${city.name} needs ${-surplus} more Food per turn to feed its people.${growth?.state === 'starving' ? ' It will lose population.' : ''}`
       : tomb ? `The Royal Tomb takes your surplus Food. Pause work on it to let ${city.name} store Food again.${grows}`
-      : v.players.find((p) => p.id === v.me)?.food_tribute ? `${city.name} doesn’t grow until you have paid the Tribute. It takes your surplus Food.`
+      : taken && city.detail?.colony ? `${city.name} uses surplus Food for its current build. The colony chooses when to Grow.`
       : taken ? `Surplus Food also pays for builds in Egypt. Choose Grow in ${city.name} to put it into population.`
       : `${city.name} has ${surplus} Food per turn left after feeding its people.${grows}`);
   }
@@ -245,24 +251,29 @@ function heal(c: AskContext): Answer {
 
 function upgrade(c: AskContext): Answer {
   const { view: v, orders, errors } = c;
-  const inca = isNoGoldPlayer(v);
+  const inca = isNoGoldPlayer(v), chosen = c.local?.selection?.kind === 'unit' ? c.local.selection.id : null;
   const text = [inca ? 'Research newer units, then upgrade in one of your cities. The Inca pay no Gold for it.'
     : 'Research newer units, then select an old one in your own territory. Upgrading costs Gold, and some units also need a resource.'];
   const spend = pendingSpend(v, orders, errors), given = accepted(c);
-  let held: string | null = null;
-  for (const u of ownUnits(v)) {
+  let held: string | null = null, blocked: string | null = null;
+  // The selected unit comes first, and what stops it is said even when another can upgrade.
+  for (const u of [...ownUnits(v)].sort((x, y) => Number(y.id === chosen) - Number(x.id === chosen))) {
     if (pendingUnitOrder(given, u.id)) continue;
-    const { gold: left, supply, machines, steel, munitions } = spend.available({ type: 'UpgradeUnit', unit: u.id });
-    const check = upgradeCheck(u, v, left, supply, machines, steel, munitions);
+    const { gold: left, supply, machines, steel, munitions, microchips } = spend.available({ type: 'UpgradeUnit', unit: u.id });
+    const check = upgradeCheck(u, v, left, supply, machines, steel, munitions, microchips);
+    if (check?.blocker) {
+      const why = `Your ${where(v, u)} can’t become ${a(itemName({ kind: 'Unit', unit: check.to }, factionOf(v)))} yet. ${check.blocker.replace(/\.?$/, '.')}`;
+      if (u.id === chosen) text.push(why); else blocked ??= why;
+    }
     if (!check || check.blocker || check.cost == null) continue;
     const why = noOrders(c, u, upgradeSaves(v, u, check.to));
-    if (why) { held ??= why; continue; }
+    if (why) { if (u.id === chosen) text.push(why); else held ??= why; continue; }
     text.push(`Your ${where(v, u)} can become ${a(itemName({ kind: 'Unit', unit: check.to }, factionOf(v)))} now${inca ? '' : ` for ${thousands(check.cost)} Gold`}.`);
     const saving = !inca && check.cost > 0 ? savingWarning(v, orders) : null;
     if (saving) text.push(saving);
     return { text, show: pick(u, 'upgrade'), next: ['gold', 'iron', 'siege'] };
   }
-  return { text: [...text, held ?? 'None of your units can upgrade right now.'], next: ['gold', 'iron', 'siege'] };
+  return { text: text.length > 1 ? text : [...text, held ?? blocked ?? 'None of your units can upgrade right now.'], next: ['gold', 'iron', 'siege'] };
 }
 
 function win({ view: v }: AskContext): Answer {
@@ -270,8 +281,7 @@ function win({ view: v }: AskContext): Answer {
   if (isScoreGame(v)) return { text: [`If nobody wins earlier, the team with the highest score after turn ${scoreTurnLimit()} wins. Cities, buildings, technologies, people and VP all add to your score.`], show: race, next: ['settle', 'production', 'capture'] };
   const mine = v.standings.find((s) => s.team === v.team), lead = [...v.standings].filter((s) => s.team !== v.team).sort((x, y) => y.vp - x.vp || x.team - y.team)[0];
   const rule = holdRule(mine?.target ?? 0, mine?.victory_hold?.turns_needed ?? HOLD_TURNS), hold = holdOf(v, v.team);
-  const text = [...(mine ? [rule] : []), missionsOn(v) ? missionsOpen(v) ? 'Missions and rival capitals score VP.' : 'Rival capitals score VP now. Missions open in the Classical Age.'
-    : 'Your faction goal, Age cards, world wonders and rivals’ original capitals give VP.'];
+  const text = [...(mine ? [rule] : []), missionsOpen(v) ? 'Missions and rival capitals score VP.' : 'Rival capitals score VP now. Missions open in the Classical Age.'];
   if (mine) text.push(`You have ${mine.vp} of ${mine.target} VP.${lead ? ` The best rival has ${lead.vp} of ${lead.target}.` : ''}`);
   if (hold) text.push(`You have held your target for ${counted(hold.held, 'turn')} of ${hold.needed}.`);
   return { text, show: race, next: ['next', 'capture', 'settle'] };

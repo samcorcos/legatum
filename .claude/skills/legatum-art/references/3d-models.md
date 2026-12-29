@@ -1,6 +1,6 @@
 # Building 3D models (user, 2026-12-23)
 
-Four rules for models made for the optional 3D map (`docs/design/decisions/2026-12/21-optional-3d-map.md`): farms and landscape (#2817), units (#2818), and cities when that work resumes. The painted 2D map is the reference and the floor. Adapted from a public Blender guide (x.com/semichenkko/status/2125607927939551327) and checked against what the study found.
+Four rules for models made for the 3D map (`docs/design/decisions/2026-12/21-optional-3d-map.md`): farms and landscape (#2817), units (#2818), and cities when that work resumes. The painted 2D map is the reference and the floor. Adapted from a public Blender guide (x.com/semichenkko/status/2125607927939551327) and checked against what the study found.
 
 ## 1. Measure the reference before modelling
 

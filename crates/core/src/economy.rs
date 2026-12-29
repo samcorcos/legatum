@@ -127,7 +127,7 @@ pub(crate) fn owner_tile_yields(
     research: Option<TechId>,
 ) -> Yields {
     let player = state.player(owner);
-    crate::resources::tile_yields(player.faction, tile, |t| {
+    crate::resources::tile_yields(state.setup.rule_experiments, player.faction, tile, |t| {
         player.techs.contains(&t) || research == Some(t)
     })
 }
@@ -140,9 +140,12 @@ pub(crate) fn owner_tile_potential(
     tile: &crate::state::Tile,
 ) -> Yields {
     let player = state.player(owner);
-    let mut y = crate::resources::tile_potential_yields(player.faction, tile, |t| {
-        player.techs.contains(&t)
-    });
+    let mut y = crate::resources::tile_potential_yields(
+        state.setup.rule_experiments,
+        player.faction,
+        tile,
+        |t| player.techs.contains(&t),
+    );
     // The Inca have no Gold, so it never draws their borders.
     if data::no_gold_rules(
         state.setup.rule_experiments.faction_rules_off,
@@ -998,14 +1001,19 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
         if has_works && !is_centre && working_farm(state, tile) {
             farms += 1;
         }
-        let bonus = crate::improvements::tile_improvement_yields(tile, is_centre, knows);
+        let bonus = crate::improvements::tile_improvement_yields(
+            state.setup.rule_experiments,
+            tile,
+            is_centre,
+            knows,
+        );
         if bonus != Yields::ZERO {
             // A known resource counts as a resource only when its own works (or the city centre)
             // yield it; a mismatched terrain improvement on the deposit (a Farm on Oil) is listed
             // as that improvement.
             if let Some(resource) = tile
                 .resource
-                .filter(|r| crate::resources::known(*r, knows))
+                .filter(|r| crate::resources::known(state.setup.rule_experiments, *r, knows))
                 .filter(|r| is_centre || crate::improvements::has_resource_improvement(tile, *r))
             {
                 resources += bonus;
@@ -1318,6 +1326,10 @@ fn apply_yields_base_modifiers<'a, const FULL: bool>(
             y.add("Mongols: long-road commerce", Yields::new(0, 0, gold, 0));
         }
         _ => {}
+    }
+    if rules.industry && knows(TechId::ScientificMethod) && has_building(BuildingKind::University) {
+        let science = y.y.total.science * data::SCIENTIFIC_METHOD_PERCENT / 100;
+        y.add("Scientific Method", Yields::new(0, 0, 0, science));
     }
     if knows(TechId::RecursiveAi) {
         y.add(
@@ -2103,25 +2115,15 @@ pub fn tech_known_by(state: &GameState, p: crate::types::PlayerId, tech: TechId)
 /// Science cost of a tech for a player: the base cost, less tech diffusion (each other living
 /// empire that knows it, up to `TECH_DIFFUSION_MAX`).
 pub fn tech_cost(state: &GameState, p: crate::types::PlayerId, tech: TechId) -> Breakdown {
-    let base = data::tech_stats(tech).cost;
-    // A closed country (Sakoku) learns nothing from abroad: no diffusion discount.
-    let closed = crate::goals::is_closed(state, p);
-    let others = if closed {
-        0
-    } else {
-        tech_known_by(state, p, tech)
-    };
+    let base = data::tech_stats(state.setup.rule_experiments, tech).cost;
+    let others = tech_known_by(state, p, tech);
     let pct = (others * TECH_DIFFUSION_PER_EMPIRE).min(TECH_DIFFUSION_MAX);
     // Round the discounted cost, not the discount.
     let discounted = base * (100 - pct) / 100;
     let mut b = Breakdown::default();
     b.add("Listed cost", base);
     b.add(
-        if closed {
-            "Tech diffusion (the country is closed)".to_string()
-        } else {
-            format!("Tech diffusion ({others} empires know it)")
-        },
+        format!("Tech diffusion ({others} empires know it)"),
         discounted - base,
     );
     // Education: scholars read abroad. A technology another empire knows costs a further 5% of
@@ -2154,18 +2156,16 @@ pub fn tech_cost(state: &GameState, p: crate::types::PlayerId, tech: TechId) -> 
 }
 
 /// Total science cost of `tech` for `p` without allocating `Breakdown::parts`, given precomputed
-/// `others = tech_known_by(state, p, tech)` (ignored when closed) and `extra_cities`.
+/// `others = tech_known_by(state, p, tech)` and `extra_cities`.
 pub(crate) fn tech_cost_total(
     state: &GameState,
     p: crate::types::PlayerId,
     tech: TechId,
-    closed: bool,
-    others_known: i32,
+    others: i32,
     has_education: bool,
     extra_cities: i32,
 ) -> i32 {
-    let base = data::tech_stats(tech).cost;
-    let others = if closed { 0 } else { others_known };
+    let base = data::tech_stats(state.setup.rule_experiments, tech).cost;
     let pct = (others * TECH_DIFFUSION_PER_EMPIRE).min(TECH_DIFFUSION_MAX);
     let mut total = base * (100 - pct) / 100;
     if others > 0 && has_education {
@@ -2184,7 +2184,7 @@ pub(crate) fn tech_cost_total(
 /// Whether the player may research `tech` now: the strict era gate. It must be unknown and in
 /// the player's current era; there are no prerequisites inside an era (`crate::eras`).
 pub fn tech_available(state: &GameState, p: crate::types::PlayerId, tech: TechId) -> bool {
-    crate::eras::researchable(state.player(p), tech)
+    crate::eras::researchable(state.setup.rule_experiments, state.player(p), tech)
 }
 
 /// Number of additional cities and live Settlers beyond the first, used to scale Settler cost.
@@ -3112,43 +3112,11 @@ pub fn great_work_done(state: &GameState, owner: PlayerId) -> bool {
     state.player(owner).great_work_completed.is_some()
 }
 
-/// Why `owner` can never build this world wonder: another empire completed it, or `owner`
-/// already completed its one. `None` while it is still open to `owner` (it may be blocked for now).
-/// The builder is named only once `owner`'s team has met it (first-contact rule).
-pub fn great_work_closed<R: Reason>(
-    state: &GameState,
-    owner: PlayerId,
-    building: BuildingKind,
-) -> Option<R> {
-    // A missions game has no race for wonders: each empire may raise its own.
-    if !crate::missions::enabled(state)
-        && let Some(winner) = state
-            .players
-            .iter()
-            .find(|p| p.great_work_completed == Some(building))
-    {
-        return Some(R::word(|| {
-            let met = state
-                .diplomacy
-                .as_ref()
-                .is_none_or(|d| d.met(state.team_of(owner), winner.team));
-            format!(
-                "{} was completed by {}; only one can stand in the world",
-                data::building_name(building),
-                if met {
-                    data::faction_name(winner.faction)
-                } else {
-                    "an unknown empire"
-                }
-            )
-        }));
-    }
-    if great_work_done(state, owner) {
-        return Some(R::word(|| {
-            "This empire has already completed its world wonder".into()
-        }));
-    }
-    None
+/// Why `owner` can never build another world wonder: it already completed its one. `None` while one
+/// is still open to it (it may be blocked for now).
+pub fn great_work_closed<R: Reason>(state: &GameState, owner: PlayerId) -> Option<R> {
+    great_work_done(state, owner)
+        .then(|| R::word(|| "This empire has already completed its world wonder".into()))
 }
 
 /// City requirements independent of research, also used by unlock forecasts.
@@ -3209,6 +3177,8 @@ pub trait ProductionCheckEnv {
 }
 
 struct CoreProductionEnv<'a> {
+    /// Preview only. Moving the mission releases its old city's queued wonder.
+    mission: Option<(crate::missions::Slot, Option<CityId>)>,
     state: &'a GameState,
     city: &'a City,
     era: u8,
@@ -3272,16 +3242,24 @@ impl ProductionCheckEnv for CoreProductionEnv<'_> {
         fertilizer_food(self.state, self.city) != 0
     }
     fn great_work_blocker<R: Reason>(&self, building: BuildingKind) -> Option<R> {
-        if let Some(closed) = great_work_closed::<R>(self.state, self.city.owner, building) {
+        if let Some(closed) = great_work_closed::<R>(self.state, self.city.owner) {
             return Some(closed);
         }
-        if let Some(reason) =
-            crate::missions::wonder_blocker(self.state, self.city.owner, self.city.id, building)
-        {
+        if let Some(reason) = match self.mission {
+            Some((slot, _)) => crate::missions::wonder_verdict(
+                self.state.player(self.city.owner).faction,
+                building,
+                |s| s == slot,
+            ),
+            None => {
+                crate::missions::wonder_blocker(self.state, self.city.owner, self.city.id, building)
+            }
+        } {
             return Some(R::word(|| reason));
         }
         if let Some(other) =
             building_limit_holder(self.state, self.city.owner, self.city.id, building)
+            && self.mission.and_then(|(_, from)| from) != Some(other.id)
         {
             let status = if other.producing.is_some_and(data::is_great_work_item) {
                 "under construction"
@@ -3434,7 +3412,12 @@ fn building_check_at_era<R: Reason>(
     starting: bool,
     era: u8,
 ) -> Option<R> {
-    let env = CoreProductionEnv { state, city, era };
+    let env = CoreProductionEnv {
+        state,
+        city,
+        era,
+        mission: None,
+    };
     building_item_check(&env, building, starting)
 }
 
@@ -3747,7 +3730,12 @@ pub(crate) fn production_check_at_era<R: Reason>(
     starting: bool,
     era: u8,
 ) -> Option<R> {
-    let env = CoreProductionEnv { state, city, era };
+    let env = CoreProductionEnv {
+        state,
+        city,
+        era,
+        mission: None,
+    };
     production_item_check(&env, item, starting)
 }
 
@@ -3758,7 +3746,7 @@ pub(crate) fn wonder_building_allowed_at_era(
     state: &GameState,
     city: &City,
     building: BuildingKind,
-    starting: bool,
+    mission: Option<(crate::missions::Slot, Option<CityId>)>,
     era: u8,
 ) -> bool {
     if crate::provinces::is_occupied_outpost(state, city)
@@ -3780,7 +3768,17 @@ pub(crate) fn wonder_building_allowed_at_era(
     {
         return false;
     }
-    building_check_at_era::<Blocked>(state, city, building, starting, era).is_none()
+    building_item_check::<Blocked>(
+        &CoreProductionEnv {
+            state,
+            city,
+            era,
+            mission,
+        },
+        building,
+        true,
+    )
+    .is_none()
 }
 
 /// Land units that pay ordinary military upkeep.
@@ -3853,7 +3851,7 @@ mod tests {
             .techs
             .insert(TechId::BronzeWorking);
         // The discounted cost is rounded once: the listed cost times 90 / 100, rounded down.
-        let base = data::tech_stats(TechId::BronzeWorking).cost;
+        let base = data::tech_stats(s.setup.rule_experiments, TechId::BronzeWorking).cost;
         assert_eq!(
             tech_cost(&s, PlayerId(0), TechId::BronzeWorking).total,
             base * 90 / 100
@@ -4129,8 +4127,12 @@ mod tests {
                     tile_totals.food += crate::rivers::RIVER_CITY_FOOD;
                 }
                 if center.landmark.is_none() {
-                    tile_totals +=
-                        crate::improvements::tile_improvement_yields(center, true, knows);
+                    tile_totals += crate::improvements::tile_improvement_yields(
+                        s.setup.rule_experiments,
+                        center,
+                        true,
+                        knows,
+                    );
                 }
             }
             for h in worked_tiles(&s, c) {
@@ -4139,7 +4141,12 @@ mod tests {
                 {
                     tile_totals += data::terrain_yields(faction, tile.terrain)
                         + crate::resources::tile_river_yields(tile)
-                        + crate::improvements::tile_improvement_yields(tile, false, knows);
+                        + crate::improvements::tile_improvement_yields(
+                            s.setup.rule_experiments,
+                            tile,
+                            false,
+                            knows,
+                        );
                 }
             }
             let buildings: Vec<BuildingKind> = c.buildings.iter().copied().collect();

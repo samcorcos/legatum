@@ -62,9 +62,9 @@
   }
 }
 
-.lr-medallion:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+/* Keep the whole frame inside the scrolling track, including its first and last buttons. */
+@media (min-width: 700px) {
+  :root .lr-track button:focus-visible { outline-offset: -3px; }
 }
 
 .lr-medallion.mine {
@@ -181,8 +181,7 @@
   cursor: pointer;
   flex: none;
 }
-.lr-unmet:hover,
-.lr-unmet:focus-visible {
+.lr-unmet:hover {
   background: var(--panel-2);
   border-color: var(--accent);
   color: var(--ink);
@@ -190,10 +189,6 @@
 .lr-unmet:hover .lr-unmet-sub,
 .lr-unmet:focus-visible .lr-unmet-sub {
   color: var(--ink);
-}
-.lr-unmet:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
 }
 .lr-unmet-ring {
   width: 28px;
@@ -239,8 +234,7 @@
   cursor: pointer;
   white-space: nowrap;
 }
-.lr-ctrl-btn:hover,
-.lr-ctrl-btn:focus-visible {
+.lr-ctrl-btn:hover {
   border-color: var(--accent);
   color: var(--accent);
 }
@@ -277,6 +271,21 @@
   border: 1px solid var(--rule);
   box-shadow: 0 6px 24px #211b1730;
   pointer-events: auto;
+}
+/* Keep Join, both Alliance offers and the upkeep note above the sticky Diplomacy footer. */
+@media (min-width: 960px) {
+  .lr-popover:has(.rival-offer + .rival-offer) { width: min(628px, calc(100vw - 368px)); }
+  .lr-popover .rv-coalition:has(.rival-offer + .rival-offer) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px 8px;
+  }
+  .lr-popover .rv-coalition-actions:has(.rival-offer + .rival-offer) {
+    flex-basis: 100%;
+    gap: 4px 6px;
+    margin-top: 0;
+  }
+  .lr-popover .rv-coalition-actions:has(.rival-offer + .rival-offer) .rival-offer { flex: 1 1 190px; min-width: 0; }
 }
 .lr-popover-head {
   display: flex;

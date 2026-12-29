@@ -12,7 +12,6 @@ pub(crate) const fn tuned(listed_cost: i32) -> i32 {
 }
 
 mod adaptation;
-mod age_cards;
 mod air;
 pub mod allocation;
 mod analysis;
@@ -38,13 +37,11 @@ mod goal_actions;
 mod goal_cities;
 mod goal_forge_heir;
 mod goal_hall;
-mod goal_sakoku;
 mod goal_sparta_wild;
 mod goal_tomb;
 mod gold_hold;
 mod intel;
 mod missions;
-mod objective_pursuit;
 pub mod opponents;
 pub use diplomacy::{
     ALLIANCE_ACQUAINTANCE_TURNS, PeaceDiagnosis, TREATY_HELD_PENALTY, TreatyBudget, TreatyCost,
@@ -53,7 +50,6 @@ pub use diplomacy::{
 };
 pub use exploration::{EXPLORE_MIN_HP, explore_step};
 mod conquest;
-mod contest;
 pub mod deals;
 pub use deals::{DealRefusalReason, DealSuggestion};
 mod decision_trace;
@@ -493,7 +489,7 @@ fn path_avoiding(
     let exits = (!open_idx(map.index(from)?))
         .then(|| view.exit_distances_for(map, view.me, |h| view.index(h).is_some_and(open_idx)));
     let can_embark = view.can_embark_coast(view.me);
-    let coast = |i: usize| map.tiles[i].terrain == legatum_core::Terrain::Coast;
+    let coast = |i: usize| !map.tiles[i].terrain.is_land();
     let enemy_at = |h: legatum_core::Hex| {
         view.units
             .iter()

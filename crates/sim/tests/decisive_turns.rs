@@ -40,6 +40,27 @@ fn current_faction_names(raw: &str) -> String {
     text
 }
 
+// Keep the archived bytes intact and adopt current missions only in memory.
+fn decision_state(recorded: &str) -> legatum_core::GameState {
+    legatum_wasm::json::parse_state_for_rehash(&current_faction_names(recorded))
+        .expect("read archived decision state")
+}
+
+#[test]
+fn archived_decisions_load_with_current_mission_trees() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/decisive");
+    let cases: Vec<Value> =
+        serde_json::from_str(&std::fs::read_to_string(root.join("cases.json")).unwrap()).unwrap();
+    for case in cases {
+        let game = case["engine"].as_str().unwrap();
+        let turn = case["turn"].as_u64().unwrap();
+        let raw = std::fs::read_to_string(root.join(format!("{game}-T{turn}-state.json"))).unwrap();
+        let state = decision_state(&raw);
+        assert_eq!(state.turn, turn as u32);
+        assert_eq!(state.mission_edition, legatum_core::missions::EDITION);
+    }
+}
+
 fn check(id: &str) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/decisive");
     let cases: Vec<Value> =
@@ -54,8 +75,7 @@ fn check(id: &str) {
         case["recorded_hash"].as_str().unwrap(),
         "fixture changed since the verified replay"
     );
-    let state: legatum_core::GameState =
-        serde_json::from_str(&current_faction_names(&recorded)).unwrap();
+    let state = decision_state(&recorded);
     assert_eq!(state.turn, turn as u32);
     let seat = PlayerId(case["seat"].as_u64().unwrap() as u8);
     let mut brain = ScriptedBrain::with_difficulty(

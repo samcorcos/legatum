@@ -586,20 +586,24 @@ fn bare_hill_mine_seamlessly_becomes_strategic_mine_on_reveal() {
 
     // Before reveal: each bare-Hill Mine adds +1 Production (not Iron/Coal supply).
     assert_eq!(
-        tile_improvement_yields(s.map.get(hill_iron).unwrap(), false, |t| s
-            .player(P0)
-            .techs
-            .contains(&t)),
+        tile_improvement_yields(
+            Default::default(),
+            s.map.get(hill_iron).unwrap(),
+            false,
+            |t| s.player(P0).techs.contains(&t)
+        ),
         Yields::new(0, 1, 0, 0)
     );
 
     // Reveal Iron: tile is already improved, so it seamlessly yields Deep Iron Mine (+2 Prod) and +1 supply!
     s.player_mut(P0).techs.insert(TechId::IronWorking);
     assert_eq!(
-        tile_improvement_yields(s.map.get(hill_iron).unwrap(), false, |t| s
-            .player(P0)
-            .techs
-            .contains(&t)),
+        tile_improvement_yields(
+            Default::default(),
+            s.map.get(hill_iron).unwrap(),
+            false,
+            |t| s.player(P0).techs.contains(&t)
+        ),
         Yields::new(0, 2, 0, 0)
     );
     assert_eq!(
@@ -615,10 +619,12 @@ fn bare_hill_mine_seamlessly_becomes_strategic_mine_on_reveal() {
     // Reveal Coal: tile is already improved, so it seamlessly yields Coal Mine (+3 Prod with IronWorking) and +1 supply!
     s.player_mut(P0).techs.insert(TechId::Industrialization);
     assert_eq!(
-        tile_improvement_yields(s.map.get(hill_coal).unwrap(), false, |t| s
-            .player(P0)
-            .techs
-            .contains(&t)),
+        tile_improvement_yields(
+            Default::default(),
+            s.map.get(hill_coal).unwrap(),
+            false,
+            |t| s.player(P0).techs.contains(&t)
+        ),
         Yields::new(0, 3, 0, 0)
     );
     assert_eq!(
@@ -819,9 +825,12 @@ fn hidden_resource_reveal_preserves_mismatched_terrain_improvements_until_replac
         Resource::Iron
     ));
     assert_eq!(
-        tile_improvement_yields(s.map.get(iron_hill).unwrap(), false, |t| {
-            s.player(P0).techs.contains(&t)
-        }),
+        tile_improvement_yields(
+            Default::default(),
+            s.map.get(iron_hill).unwrap(),
+            false,
+            |t| { s.player(P0).techs.contains(&t) }
+        ),
         Yields::new(0, 2, 0, 0)
     );
 
@@ -838,9 +847,12 @@ fn hidden_resource_reveal_preserves_mismatched_terrain_improvements_until_replac
         Some(ImprovementKind::Farm)
     );
     assert_eq!(
-        tile_improvement_yields(s.map.get(oil_grass).unwrap(), false, |t| {
-            s.player(P0).techs.contains(&t)
-        }),
+        tile_improvement_yields(
+            Default::default(),
+            s.map.get(oil_grass).unwrap(),
+            false,
+            |t| { s.player(P0).techs.contains(&t) }
+        ),
         Yields::new(1, 0, 0, 0)
     );
     assert_eq!(
@@ -879,9 +891,12 @@ fn hidden_resource_reveal_preserves_mismatched_terrain_improvements_until_replac
         Resource::Niter
     ));
     assert_eq!(
-        tile_improvement_yields(s.map.get(niter_plains).unwrap(), false, |t| {
-            s.player(P0).techs.contains(&t)
-        }),
+        tile_improvement_yields(
+            Default::default(),
+            s.map.get(niter_plains).unwrap(),
+            false,
+            |t| { s.player(P0).techs.contains(&t) }
+        ),
         Yields::new(1, 0, 0, 0)
     );
     assert_eq!(
@@ -896,9 +911,12 @@ fn hidden_resource_reveal_preserves_mismatched_terrain_improvements_until_replac
         Resource::Coal
     ));
     assert_eq!(
-        tile_improvement_yields(s.map.get(coal_forest).unwrap(), false, |t| {
-            s.player(P0).techs.contains(&t)
-        }),
+        tile_improvement_yields(
+            Default::default(),
+            s.map.get(coal_forest).unwrap(),
+            false,
+            |t| { s.player(P0).techs.contains(&t) }
+        ),
         Yields::new(0, 1, 0, 0)
     );
     assert_eq!(
@@ -919,9 +937,12 @@ fn hidden_resource_reveal_preserves_mismatched_terrain_improvements_until_replac
         Resource::Silicon
     ));
     assert_eq!(
-        tile_improvement_yields(s.map.get(silicon_hill).unwrap(), false, |t| {
-            s.player(P0).techs.contains(&t)
-        }),
+        tile_improvement_yields(
+            Default::default(),
+            s.map.get(silicon_hill).unwrap(),
+            false,
+            |t| { s.player(P0).techs.contains(&t) }
+        ),
         Yields::new(0, 1, 0, 0)
     );
     assert_eq!(
@@ -969,9 +990,12 @@ fn ownership_transfers_buy_city_and_release_then_claim_never_turn_farm_into_oil_
         Some(ImprovementKind::Farm)
     );
     assert_eq!(
-        tile_improvement_yields(s.map.get(oil_grass).unwrap(), false, |t| {
-            s.player(p1).techs.contains(&t)
-        }),
+        tile_improvement_yields(
+            Default::default(),
+            s.map.get(oil_grass).unwrap(),
+            false,
+            |t| { s.player(p1).techs.contains(&t) }
+        ),
         Yields::new(1, 0, 0, 0)
     );
     assert_eq!(
@@ -1004,9 +1028,12 @@ fn ownership_transfers_buy_city_and_release_then_claim_never_turn_farm_into_oil_
         Resource::Oil
     ));
     assert_eq!(
-        tile_improvement_yields(s.map.get(oil_grass).unwrap(), false, |t| {
-            s.player(p1).techs.contains(&t)
-        }),
+        tile_improvement_yields(
+            Default::default(),
+            s.map.get(oil_grass).unwrap(),
+            false,
+            |t| { s.player(p1).techs.contains(&t) }
+        ),
         Yields::new(1, 0, 0, 0)
     );
     assert_eq!(
@@ -1071,22 +1098,34 @@ fn fishing_boats_improve_fish_on_turn_one_and_upgrade_to_aquaculture() {
     );
 
     // Unimproved Fish yields only Coast base (1F 1G).
-    let before = resources::tile_yields(Faction::Switzerland, s.map.get(fish).unwrap(), |_| false);
+    let before = resources::tile_yields(
+        Default::default(),
+        Faction::Switzerland,
+        s.map.get(fish).unwrap(),
+        |_| false,
+    );
     assert_eq!(before, Yields::new(1, 0, 1, 0));
 
     // Built Fishing Boats add +2 Food (3F 1G total), and cannot be pillaged.
     complete_kind(&mut s, fish, ImprovementKind::FishingBoats);
-    let improved =
-        resources::tile_yields(Faction::Switzerland, s.map.get(fish).unwrap(), |_| false);
+    let improved = resources::tile_yields(
+        Default::default(),
+        Faction::Switzerland,
+        s.map.get(fish).unwrap(),
+        |_| false,
+    );
     assert_eq!(improved, Yields::new(3, 0, 1, 0));
     assert_eq!(pillage_payout(ImprovementKind::FishingBoats, 0), (0, 0));
     assert!(!crate::rules::barbarians::pillageable(&s, fish));
 
     // Green Revolution upgrades Fishing Boats in place to Aquaculture (+1 Food -> 4F 1G total).
     s.player_mut(P0).techs.insert(TechId::GreenRevolution);
-    let upgraded_y = resources::tile_yields(Faction::Switzerland, s.map.get(fish).unwrap(), |t| {
-        s.player(P0).techs.contains(&t)
-    });
+    let upgraded_y = resources::tile_yields(
+        Default::default(),
+        Faction::Switzerland,
+        s.map.get(fish).unwrap(),
+        |t| s.player(P0).techs.contains(&t),
+    );
     assert_eq!(upgraded_y, Yields::new(4, 0, 1, 0));
     assert!(upgraded(ImprovementKind::FishingBoats, |t| {
         s.player(P0).techs.contains(&t)

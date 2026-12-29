@@ -131,7 +131,13 @@ pub(crate) fn determinize_with(
             tile.wonder = t.wonder;
             tile.owner = t.owner;
             if t.resource.is_some()
-                || legatum_core::resources::visible_resource(tile, true, &my_techs).is_some()
+                || legatum_core::resources::visible_resource(
+                    view.rule_experiments,
+                    tile,
+                    true,
+                    &my_techs,
+                )
+                .is_some()
             {
                 tile.resource = t.resource;
             }
@@ -193,9 +199,6 @@ pub(crate) fn determinize_with(
         let player = state.player_mut(p.id);
         player.alive = p.alive;
         player.faction_goal_done = p.faction_goal_done;
-        // Sakoku is public: a rollout must keep a closed country closed and counting.
-        player.sakoku_turns = p.sakoku_turns;
-        player.goal_rule = p.goal_rule;
     }
     for g in &view.great_works {
         if let Some(b) = g.completed {
@@ -229,8 +232,9 @@ pub(crate) fn determinize_with(
         if view.rule_experiments.industry {
             let mut ind_supply: Vec<legatum_core::industry::IndustrySupplyRecord> = Vec::new();
             for u in view.units.iter().filter(|u| u.owner == view.me) {
-                if let Some(mat) = legatum_core::industry::unit_manufactured_need(u.kind) {
-                    let idle = u.unsupplied_manufactured == Some(mat);
+                for mat in legatum_core::industry::unit_manufactured_needs(u.kind) {
+                    let idle =
+                        u.unsupplied_manufactured == Some(mat) || u.also_unsupplied == Some(mat);
                     ind_supply.push(legatum_core::industry::IndustrySupplyRecord {
                         user: legatum_core::resources::SupplyUser::Unit { unit: u.id },
                         material: mat,
@@ -251,8 +255,10 @@ pub(crate) fn determinize_with(
                 }
             }
             for a in view.aircraft.iter().filter(|a| a.owner == view.me) {
-                if let Some(mat) = legatum_core::industry::unit_manufactured_need(a.kind) {
-                    let idle = a.unsupplied_manufactured == Some(mat) || a.unsupplied_steel;
+                for mat in legatum_core::industry::unit_manufactured_needs(a.kind) {
+                    let idle = a.unsupplied_manufactured == Some(mat)
+                        || a.also_unsupplied == Some(mat)
+                        || (a.unsupplied_manufactured.is_none() && a.unsupplied_steel);
                     ind_supply.push(legatum_core::industry::IndustrySupplyRecord {
                         user: legatum_core::resources::SupplyUser::Unit { unit: a.id },
                         material: mat,
@@ -361,7 +367,6 @@ pub(crate) fn determinize_with(
                     last_auto_pick: None,
                     auto_queued: None,
                     production_queue_notified: BTreeSet::new(),
-                    wonder_lost: None,
                     last_purchase_turn: None,
                     bought: None,
                     buildings: KindSet::new(),
@@ -1011,7 +1016,6 @@ pub(crate) fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
         last_auto_pick: None,
         auto_queued: None,
         production_queue_notified: BTreeSet::new(),
-        wonder_lost: None,
         last_purchase_turn: None,
         bought: None,
         buildings,
@@ -1225,7 +1229,7 @@ pub fn chance_in_with(state: &GameState, me: PlayerId, decisions: &crate::Decisi
     {
         return 0;
     }
-    WinFacts::of(&legatum_core::player_view(state, me))
+    WinFacts::of(&legatum_core::ai_view(state, me))
         .with_relative(decisions)
         .search_chance()
 }
@@ -1489,7 +1493,6 @@ mod tests {
         for (i, t) in v.tiles.iter_mut().enumerate() {
             t.visible = i % 24 < 15;
         }
-        v.rule_experiments.missions = true;
         v.players.iter_mut().find(|p| p.id == ENEMY).unwrap().cities = 2;
         v.missions.push(MissionView {
             player: ENEMY,
@@ -1501,6 +1504,8 @@ mod tests {
             city_name: None,
             since: Some(3),
             prize_given: false,
+            prize_use: None,
+            muster: None,
             deeds: vec![],
             stand_in: None,
             next: None,

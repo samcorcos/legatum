@@ -296,8 +296,7 @@ pub fn unit_kinds(state: &GameState) -> (UnitKind, UnitKind) {
         line.iter()
             .copied()
             .find(|kind| {
-                data::design_stats(*kind)
-                    .requires
+                data::unit_requires(state.setup.rule_experiments, *kind)
                     .is_some_and(|tech| knows_tech(state, tech))
             })
             .unwrap_or(base)
@@ -314,7 +313,8 @@ pub fn camp_target(state: &GameState) -> usize {
         .map
         .tiles
         .iter()
-        .filter(|t| t.terrain.move_cost().is_some())
+        .enumerate()
+        .filter(|(i, t)| t.terrain.move_cost().is_some() && !state.overseas(state.map.hex_at(*i)))
         .count();
     (land / LAND_TILES_PER_CAMP)
         .min(state.players.len().div_ceil(2))
@@ -1238,8 +1238,6 @@ pub fn burn_city(state: &mut GameState, city: CityId, unit: UnitId, events: &mut
         return;
     };
     let (from, at, original_capital) = (victim.owner, victim.pos, victim.original_capital);
-    let prize = crate::objectives::prize_city(victim);
-    let walled = crate::objectives::walled_for_capture(state, victim, PlayerId::BARBARIAN);
     let gold = BURN_GOLD_PER_POP * victim.population.max(1);
     super::air::lose_city_aircraft(state, city, events);
     state.cities.remove(&city);
@@ -1263,8 +1261,6 @@ pub fn burn_city(state: &mut GameState, city: CityId, unit: UnitId, events: &mut
         camp: None,
         ordered: false,
         bombed: false,
-        prize,
-        walled,
     });
 }
 
@@ -1532,6 +1528,11 @@ fn spawn_camps(state: &mut GameState, barb: &mut BarbarianState, events: &mut Ve
     let first_wave = barb.last_camp_turn == 0;
     let wave_due = first_wave || state.turn >= barb.last_camp_turn + CAMP_INTERVAL;
     let target = camp_target(state);
+    let home_camps = barb
+        .camps
+        .iter()
+        .filter(|c| c.rite.is_none() && !state.overseas(c.pos))
+        .count();
     let want = if first_wave {
         target.div_ceil(3)
     } else if wave_due {
@@ -1539,7 +1540,7 @@ fn spawn_camps(state: &mut GameState, barb: &mut BarbarianState, events: &mut Ve
     } else {
         0
     };
-    let mut want = want.min(target.saturating_sub(barb.natural_camps()));
+    let mut want = want.min(target.saturating_sub(home_camps));
     let mut rome_players: BTreeMap<PlayerId, Vec<Hex>> = BTreeMap::new();
     if wave_due {
         for c in state.cities.values() {
@@ -1548,13 +1549,32 @@ fn spawn_camps(state: &mut GameState, barb: &mut BarbarianState, events: &mut Ve
             }
         }
     }
-    if want == 0 && rome_players.is_empty() {
+    if want == 0
+        && rome_players.is_empty()
+        && !(first_wave && state.setup.rule_experiments.colonies)
+    {
         return;
     }
     let mut seen = BitSet::new(state.map.len());
     for team in state.teams() {
         for i in visibility::native_visible_tiles(state, team).iter_ones() {
             seen.set(i);
+        }
+    }
+    // One opening garrison per stretch of frontier. Clearing these camps is permanent.
+    if first_wave && state.setup.rule_experiments.colonies {
+        for _ in 0..state.map.height / 5 {
+            let sites = valid_sites(state, barb, &seen, true);
+            if sites.is_empty() {
+                break;
+            }
+            let mut r = rng(state, &[4035, barb.next_camp_id as u64]);
+            spawn_camp_at(
+                state,
+                barb,
+                sites[r.range(0, sites.len() as i64 - 1) as usize],
+                events,
+            );
         }
     }
     // On each camp wave, guarantee each living Roman empire plausible-city frontier camps
@@ -1624,7 +1644,12 @@ fn spawn_camp_at(
     events.push(Event::BarbarianCampSpawned { camp: id, at: pos });
 }
 
-fn valid_sites(state: &GameState, barb: &BarbarianState, seen: &BitSet) -> Vec<Hex> {
+fn valid_sites(
+    state: &GameState,
+    barb: &BarbarianState,
+    seen: &BitSet,
+    overseas: bool,
+) -> Vec<Hex> {
     let cities: Vec<Hex> = state.cities.values().map(|c| c.pos).collect();
     let units: Vec<Hex> = state
         .units
@@ -1633,7 +1658,7 @@ fn valid_sites(state: &GameState, barb: &BarbarianState, seen: &BitSet) -> Vec<H
         .map(|u| u.pos)
         .collect();
     (0..state.map.len())
-        .filter(|&i| !seen.get(i))
+        .filter(|&i| !seen.get(i) && state.overseas(state.map.hex_at(i)) == overseas)
         .filter_map(|i| {
             let t = &state.map.tiles[i];
             // Never on a resource (G11), so camps can't sit on a start's guaranteed Iron.
@@ -1683,7 +1708,7 @@ fn pick_rome_frontier_site(
     centers: &[Hex],
 ) -> Option<Hex> {
     let gap = state.setup.rule_experiments.min_city_gap(Faction::Rome);
-    let mut sites: Vec<(i32, Hex)> = valid_sites(state, barb, seen)
+    let mut sites: Vec<(i32, Hex)> = valid_sites(state, barb, seen, false)
         .into_iter()
         .filter(|h| {
             centers
@@ -1718,7 +1743,7 @@ fn pick_rome_frontier_site(
 }
 
 fn pick_site(state: &GameState, barb: &BarbarianState, seen: &BitSet) -> Option<Hex> {
-    let sites = valid_sites(state, barb, seen);
+    let sites = valid_sites(state, barb, seen, false);
     if sites.is_empty() {
         return None;
     }

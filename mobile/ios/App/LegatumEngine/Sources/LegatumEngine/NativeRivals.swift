@@ -16,9 +16,8 @@ struct RivalsPage: Decodable {
     let coalition: CoalitionCall?
     /// What your own row opens: "Score ledger".
     let ledger: String?
-    /// Your living teammates a gift can reach, and your Age card that can be paid now (NativeTeam.swift).
+    /// Your living teammates a gift can reach (NativeTeam.swift).
     let team: [TeammateRowInfo]?
-    let ageCard: RaceAgeCard?
 }
 
 /// A team's row, or several empires not met yet folded into one (`RivalRow`, tagged by `kind`).
@@ -277,11 +276,6 @@ struct RivalsPageView: View {
                 ForEach(Array(page.rows.enumerated()), id: \.offset) { index, row in
                     if index > 0 { RowSeparator() }
                     rowView(row)
-                    // Your Age card that can be paid now, under your own row (NativeTeam.swift).
-                    if row.you == true, let card = page.ageCard {
-                        RaceAgeCardLine(card: card, game: game)
-                            .padding(.leading, 50)
-                    }
                 }
             }
             .rowGroup()

@@ -29,7 +29,7 @@ pub const DEFINITIONS: Definitions = Definitions {
     battles: "One Event::Battle, including Scout encounters, ranged shots and meeting engagements; not a war, siege or submitted attack order.",
     captures: "City captures use the existing GameRecord.city_captures count of Event::CityCaptured (recaptures count again). Settler captures count Event::SettlerCaptured separately; neither is inferred from ownership or unit losses.",
     eliminations: "Count the existing GameRecord.eliminations entries, one per Event::PlayerEliminated; telemetry.elimination_count is their length. Never infer from final alive flags.",
-    scores: "Final-state VP: scored World Age cards and missions of the first three chapters are banked, missions from the Industrial Age on count while the city is held; held rival capitals count for their holder; Great Works and faction goals use their held core VpSource entries for the current holder. Player sources reconcile to core vp_total; team sources sum each member once and reconcile to core team_vp. Player, team and winning-team populations are separate views, never added together. Eliminated members retain banked VP, as in core scoring.",
+    scores: "Final-state VP: missions of the first three chapters are banked, missions from the Industrial Age on count while the city is held; held rival capitals count for their holder. Player sources reconcile to core vp_total; team sources sum each member once and reconcile to core team_vp. Player, team and winning-team populations are separate views, never added together. Eliminated members retain banked VP, as in core scoring.",
     turn_50: "After resolution AND scoring of turn 50, when GameState.turn is 51, before turn-51 orders. Rank all initial TEAMS by core team_vp (sum every member once), matching the probe's all-seat population. Equal VP preserves the entire leader set: no population or ID tie-break. Games ending on turn 50 are eligible; games ending earlier are excluded. Turn-75 replay comeback data is independent.",
     openings: "Per initial empire, record the resolved turn (turn 1 is the first turn) of its first Event::ProductionCompleted for Soldier and Settler, and its second Event::CityFounded. Starting units and captured units do not count as production; purchases count only when production actually completes. City captures do not count as founding, and losing a city does not reset the founding count. Null means never reached by the end of observed play. Distributions pool reached empires only, using the report's existing percentile convention; reached and never counts include eliminated empires and safety-cap stops. Cap stops are censored, not proof a milestone could never happen. Only first plays count; panics and legacy records without opening telemetry are excluded, not never observations.",
     victory_holds: "A team wins by VP only after standing at its VP target at data::VP_HOLD_TURNS consecutive turn ends (10 Standard); the turn it reaches the target is the first held turn. Started = Event::VictoryHoldStarted; broken = Event::VictoryHoldBroken (dropped below the target or was eliminated); completed = the hold reached the full count (a VP win, or a draw when several teams complete with identical standings); unfinished = still running when the game ended otherwise (conquest, turn limit, safety cap). started = broken + completed + unfinished. Break rate = broken / started, and broken / (broken + completed) over resolved holds. First reach to win = win turn minus the first turn the winner ever stood at its target (includes broken holds); final hold start to win is always turns_needed - 1. A comeback is a hold win by a team that broke an earlier hold of its own; wins not first to reach are hold wins where another team first stood at its target strictly earlier. Only games with games[].telemetry.victory_holds count; panics and older reports are excluded, not zero. Outcome `vp` means a completed hold: a winner at or above its target at the turn limit without a completed hold is `turn_limit`.",
@@ -56,9 +56,7 @@ pub struct Collector {
     promotions: BTreeMap<u8, u64>,
     turn_50: Option<Turn50Snapshot>,
     balance: Vec<BalanceRow>,
-    faction_goal_turns: BTreeMap<u8, u32>,
     capital_vp_turns: Vec<(u8, u32)>,
-    capture_objective_turns: Vec<(u8, u32)>,
     india_office_first_turn: BTreeMap<u8, u32>,
     india_office_coverage_by_turn: BTreeMap<u8, BTreeMap<u32, [u32; 2]>>,
     openings: BTreeMap<u8, EmpireOpening>,
@@ -357,10 +355,7 @@ impl Collector {
     // eligibility is independent of finishing the previous chapter.
     fn observe_mission_sites(&mut self, state: &GameState) {
         use legatum_core::missions::{self, Slot};
-        if !missions::enabled(state) {
-            return;
-        }
-        let age = legatum_core::objectives::revealed_era(state);
+        let age = state.world_age;
         let last = self.observed_mission_age;
         if age <= last {
             return;
@@ -475,11 +470,6 @@ impl Collector {
             }
             Event::CapitalTaken { captor, .. } => {
                 self.capital_vp_turns.push((captor.0, resolved_turn))
-            }
-            Event::EraObjectiveScored {
-                player, objective, ..
-            } if objective.to_ascii_lowercase().contains("captur") => {
-                self.capture_objective_turns.push((player.0, resolved_turn));
             }
             Event::PlayerEliminated { player, .. } => {
                 self.empire_flow.entry(player.0).or_default().eliminated_by =
@@ -1064,14 +1054,6 @@ impl Collector {
                 .entry(p.id.0)
                 .and_modify(|n| *n = (*n).max(cities))
                 .or_insert(cities);
-            if scoring::vp(state, p.id)
-                .iter()
-                .any(|(source, _)| matches!(source, VpSource::FactionGoal { .. }))
-            {
-                self.faction_goal_turns
-                    .entry(p.id.0)
-                    .or_insert(resolved_turn);
-            }
         }
         if resolved_turn == 50 {
             debug_assert_eq!(state.turn, 51);
@@ -1146,7 +1128,7 @@ impl Collector {
 
     pub fn finish(&self, state: &GameState, elimination_count: usize) -> GameTelemetry {
         GameTelemetry {
-            missions: legatum_core::missions::enabled(state).then(|| MissionGame {
+            missions: Some(MissionGame {
                 ignored_seats: Vec::new(),
                 victory_turn: state.winner.map(|_| state.turn.saturating_sub(1)),
                 slots: state
@@ -1177,6 +1159,11 @@ impl Collector {
                                 faction: p.faction,
                                 chapter: slot.chapter,
                                 route: slot.route,
+                                great_deed: legatum_core::missions::Slot::new(
+                                    slot.chapter,
+                                    slot.route,
+                                )
+                                .is_some_and(|s| s.has_great_deed(p.faction)),
                                 history: self
                                     .missions
                                     .get(&(p.id, slot.chapter, slot.route))
@@ -1253,6 +1240,7 @@ impl Collector {
                 .collect(),
             research_turns: self.research_turns.clone(),
             era_entries: self.era_entries.clone(),
+            industry: state.setup.rule_experiments.industry,
             research_idle_turns: self.research_idle_turns.clone(),
             research_stall_turns: self.research_stall_turns.clone(),
             aircraft_built: self.aircraft_built.clone(),
@@ -1311,13 +1299,7 @@ impl Collector {
             final_scores: FinalScores::of(state),
             turn_50: self.turn_50.clone(),
             balance: self.balance.clone(),
-            faction_goal_turns: self.faction_goal_turns.clone(),
             capital_vp_turns: self.capital_vp_turns.clone(),
-            capital_capture_objective_stacks: self
-                .capital_vp_turns
-                .iter()
-                .filter(|award| self.capture_objective_turns.contains(award))
-                .count() as u32,
             india_office_first_turn: self.india_office_first_turn.clone(),
             india_office_coverage_by_turn: self.india_office_coverage_by_turn.clone(),
             victory_holds: Some(self.holds.finish(state)),
@@ -1566,6 +1548,9 @@ struct MissionSlot {
     faction: legatum_core::Faction,
     chapter: u8,
     route: u8,
+    /// Whether this is the mission that asks for the people's great deed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    great_deed: bool,
     #[serde(flatten)]
     history: MissionHistory,
 }
@@ -1595,9 +1580,6 @@ pub struct GameTelemetry {
     /// Captor seat and resolved turn for each original-capital point.
     #[serde(default)]
     pub capital_vp_turns: Vec<(u8, u32)>,
-    /// Capital points in a turn when the same seat also scored a capture Fight objective.
-    #[serde(default)]
-    pub capital_capture_objective_stacks: u32,
     #[serde(default)]
     pub empire_flow: BTreeMap<u8, EmpireFlowTelemetry>,
     /// Present only for games with barbarians on.
@@ -1627,6 +1609,9 @@ pub struct GameTelemetry {
     /// Seat -> era -> resolved turn the seat entered that era (eras never entered are absent).
     #[serde(default)]
     pub era_entries: BTreeMap<u8, BTreeMap<u8, u32>>,
+    /// The game played Industry (Beta).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub industry: bool,
     /// Seat -> resolved turns with techs left but no research set.
     #[serde(default)]
     pub research_idle_turns: BTreeMap<u8, u32>,
@@ -1701,9 +1686,6 @@ pub struct GameTelemetry {
     /// older reports.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub balance: Vec<BalanceRow>,
-    /// First resolved scoring turn to award each player their permanent goal.
-    #[serde(default)]
-    pub faction_goal_turns: BTreeMap<u8, u32>,
     /// First Market completion by seat; for India this is its first Revenue Office.
     #[serde(default)]
     pub india_office_first_turn: BTreeMap<u8, u32>,
@@ -1721,13 +1703,6 @@ pub struct GameTelemetry {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScoreSources {
-    /// Held Great Work points, including works captured from another empire.
-    #[serde(default)]
-    pub great_works: u64,
-    pub faction_goals: u64,
-    /// VP v2: permanent points for scored Age cards.
-    #[serde(default)]
-    pub era_objectives: u64,
     #[serde(default, skip_serializing_if = "is_zero_score")]
     pub missions: u64,
     #[serde(default)]
@@ -1744,24 +1719,9 @@ impl ScoreSources {
     fn for_player(state: &GameState, player: PlayerId) -> Self {
         let vp = scoring::vp(state, player);
         Self {
-            great_works: vp
-                .iter()
-                .filter(|(source, _)| matches!(source, VpSource::GreatWork { .. }))
-                .map(|(_, vp)| u64::from(*vp))
-                .sum(),
-            faction_goals: vp
-                .iter()
-                .filter(|(source, _)| matches!(source, VpSource::FactionGoal { .. }))
-                .map(|(_, vp)| u64::from(*vp))
-                .sum(),
             missions: vp
                 .iter()
                 .filter(|(source, _)| matches!(source, VpSource::Mission { .. }))
-                .map(|(_, vp)| u64::from(*vp))
-                .sum(),
-            era_objectives: vp
-                .iter()
-                .filter(|(source, _)| matches!(source, VpSource::EraObjective { .. }))
                 .map(|(_, vp)| u64::from(*vp))
                 .sum(),
             capitals_taken: vp
@@ -1774,17 +1734,10 @@ impl ScoreSources {
     }
 
     pub fn source_sum(&self) -> u64 {
-        self.great_works
-            + self.faction_goals
-            + self.era_objectives
-            + self.missions
-            + self.capitals_taken
+        self.missions + self.capitals_taken
     }
 
     fn add(&mut self, other: &Self) {
-        self.great_works += other.great_works;
-        self.faction_goals += other.faction_goals;
-        self.era_objectives += other.era_objectives;
         self.missions += other.missions;
         self.capitals_taken += other.capitals_taken;
         self.total += other.total;
@@ -1933,10 +1886,14 @@ pub struct EraPacing {
     /// Resolved turns with techs left but no research set, and the stalled part of them.
     pub idle_turns: u64,
     pub stall_turns: u64,
+    /// The games are Industry (Beta), whose technology tree differs.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub industry: bool,
 }
 
 impl EraPacing {
     fn observe(&mut self, metrics: &GameTelemetry, finished: bool, winners: &[u8]) {
+        self.industry |= metrics.industry;
         self.seats += metrics.research_eras.len() as u64;
         self.idle_turns += metrics
             .research_idle_turns
@@ -2027,8 +1984,15 @@ impl EraPacing {
         let mut out = String::from("\n## Tech pace against the calendar\n\n");
         out += "Median resolved turn each technology was learned, the display year of that turn (`calendar::calendar_label`) and the year the technology really arrived (n/a when no single year is established). Empires that never learned it are left out.\n\n";
         out += "| Era | Technology | Learned / seats | Median turn | Median year | Real year |\n| --- | --- | --- | --- | --- | --- |\n";
+        let rules = legatum_core::experiments::RuleExperiments {
+            industry: self.industry,
+            ..Default::default()
+        };
         for tech in legatum_core::TechId::ALL {
-            let def = legatum_core::eras::tech_def(tech);
+            if !legatum_core::eras::in_tree(rules, tech) {
+                continue;
+            }
+            let def = legatum_core::eras::tech_def(rules, tech);
             let mut turns = self
                 .tech_turns
                 .get(&format!("{tech:?}"))
@@ -2174,10 +2138,7 @@ pub fn render_markdown(s: &TelemetrySummary) -> String {
         }
         out += "\n";
     };
-    row("Held Great Works", &|vp| vp.great_works);
-    row("Faction goals", &|vp| vp.faction_goals);
     row("Missions", &|vp| vp.missions);
-    row("Era objectives", &|vp| vp.era_objectives);
     row("Capitals taken", &|vp| vp.capitals_taken);
     row("Total VP", &|vp| vp.total);
     out += &format!(
@@ -2228,8 +2189,34 @@ pub fn render_markdown(s: &TelemetrySummary) -> String {
 mod tests {
     use super::*;
     use legatum_core::game::blank_game;
+    use legatum_core::missions::fixture::score;
     use legatum_core::state::Map;
     use legatum_core::{Faction, GameSetup, TeamId, Terrain};
+
+    #[test]
+    fn the_tech_calendar_lists_the_tree_of_the_mode_played() {
+        for industry in [false, true] {
+            let calendar = EraPacing {
+                industry,
+                seats: 6,
+                ..Default::default()
+            }
+            .render_tech_calendar();
+            // Nobody learned anything: every technology of the mode's tree is still listed.
+            let rules = legatum_core::experiments::RuleExperiments {
+                industry,
+                ..Default::default()
+            };
+            for tech in legatum_core::TechId::ALL {
+                let name = legatum_core::eras::tech_def(rules, tech).name;
+                assert_eq!(
+                    calendar.contains(&format!("| {name} | 0/6 |")),
+                    legatum_core::eras::in_tree(rules, tech),
+                    "{name}, industry {industry}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn isolated_start_distance_uses_initial_capitals() {
@@ -2252,8 +2239,6 @@ mod tests {
         setup.players[0].team = TeamId(7);
         setup.players[1].team = TeamId(7);
         let mut state = blank_game(&setup, Map::new(2, 2, Terrain::Grassland));
-        // Most telemetry fixtures toggle the completed-goal flag; Athens has a permanent
-        // goal, whereas India's Diwan is scored from its city holder.
         for player in &mut state.players {
             player.faction = Faction::Athens;
         }
@@ -2263,14 +2248,13 @@ mod tests {
     #[test]
     fn missions_snapshot_each_living_seat_once_even_if_the_branch_is_locked() {
         use legatum_core::missions::{self, Slot};
-        let mut setup = GameSetup::all_ai(5300001);
-        setup.rule_experiments.missions = true;
+        let setup = GameSetup::all_ai(5300001);
         let mut s = legatum_core::new_game(&setup);
         let mut collector = Collector::default();
         collector.observe_initial(&s);
         assert!(collector.missions.is_empty());
         let age = Slot::new(2, 1).unwrap().age();
-        s.players[0].eras.insert(age, Default::default());
+        s.world_age = age;
         s.players[1].alive = false;
         collector.observe_resolved_turn(100, &s);
         let before = collector.missions.clone();
@@ -2299,10 +2283,8 @@ mod tests {
 
     #[test]
     fn missions_record_restarts_and_keep_the_original_completion_after_recapture() {
-        let mut s = state();
+        let s = state();
         let mut collector = Collector::default();
-        assert!(collector.finish(&s, 0).missions.is_none());
-        s.setup.rule_experiments.missions = true;
         for t in [10, 20] {
             collector.observe_event(
                 t,
@@ -2450,7 +2432,6 @@ mod tests {
                 from: PlayerId(0),
                 to: PlayerId(1),
                 bounty: None,
-                walled: false,
             },
         );
         collector.observe_event(
@@ -2505,13 +2486,11 @@ mod tests {
     #[test]
     fn score_sources_reconcile_permanent_points() {
         let mut state = state();
-        // Permanent goals score from the flag.
-        state.players[0].faction = Faction::Athens;
-        state.players[1].faction = Faction::Athens;
-        state.players[0].faction_goal_done = true;
+        // Missions of the first chapters score for good, whoever holds their city.
+        score(&mut state, PlayerId(0), 2);
         // Elimination does not erase banked score in core scoring.
         state.players[1].alive = false;
-        state.players[1].faction_goal_done = true;
+        score(&mut state, PlayerId(1), 2);
         // Player 0 holds the original capital of player 2 (another team): 1 VP while held.
         let settler = legatum_core::game::spawn_unit(
             &mut state,
@@ -2530,7 +2509,7 @@ mod tests {
         assert_eq!(scores.players[&1].total, 2);
         assert_eq!(scores.teams[&7].total, 5);
         assert_eq!(scores.teams[&7].capitals_taken, 1);
-        assert_eq!(scores.teams[&7].faction_goals, 4);
+        assert_eq!(scores.teams[&7].missions, 4);
         for (player, sources) in scores.players {
             assert_eq!(sources.source_sum(), sources.total);
             assert_eq!(
@@ -2548,37 +2527,10 @@ mod tests {
     }
 
     #[test]
-    fn captured_great_work_points_reconcile_for_the_holder() {
-        use legatum_core::{BuildingKind, CityId, landmarks::Landmark};
-        let mut state = state();
-        state.players[0].great_work_completed = Some(BuildingKind::GreatLibrary);
-        state.map.tiles[0].owner = Some(PlayerId(1));
-        state.map.tiles[0].landmark = Some(Landmark {
-            building: BuildingKind::GreatLibrary,
-            city: CityId(0),
-            of: PlayerId(0),
-        });
-        // Capturing a rival's World Wonder denies the builder's 1 VP without awarding VP to the captor.
-        let holder = ScoreSources::for_player(&state, PlayerId(1));
-        assert_eq!(holder.great_works, 0);
-        assert_eq!(holder.source_sum(), holder.total);
-        assert_eq!(ScoreSources::for_player(&state, PlayerId(0)).great_works, 0);
-
-        // When the builder holds their own World Wonder, it reconciles to 1 VP.
-        state.map.tiles[0].owner = Some(PlayerId(0));
-        let builder = ScoreSources::for_player(&state, PlayerId(0));
-        assert_eq!(builder.great_works, 1);
-        assert_eq!(builder.source_sum(), builder.total);
-    }
-
-    #[test]
     fn two_player_team_is_ranked_and_credited_once() {
         let mut state = state();
-        for p in &mut state.players {
-            p.faction = Faction::Athens;
-        }
-        for p in &mut state.players {
-            p.faction_goal_done = true;
+        for seat in 0..3 {
+            score(&mut state, PlayerId(seat), 2);
         }
         let metrics = snapshot(&mut state);
         let turn50 = metrics.turn_50.as_ref().unwrap();
@@ -2689,10 +2641,10 @@ mod tests {
         state.turn = 50;
         collector.observe_resolved_turn(49, &state);
         assert!(collector.finish(&state, 0).turn_50.is_none());
-        state.players[0].faction_goal_done = true;
+        score(&mut state, PlayerId(0), 2);
         state.turn = 51;
         collector.observe_resolved_turn(50, &state);
-        state.players[0].faction_goal_done = false;
+        state.players[0].missions.clear();
         state.turn = 76;
         collector.observe_resolved_turn(75, &state);
         let snapshot = collector.finish(&state, 0).turn_50.unwrap();
@@ -2704,11 +2656,8 @@ mod tests {
     #[test]
     fn tied_leaders_keep_the_whole_team_set_without_id_tiebreaks() {
         let mut state = state();
-        for p in &mut state.players {
-            p.faction = Faction::Athens;
-        }
-        state.players[0].faction_goal_done = true;
-        state.players[2].faction_goal_done = true;
+        score(&mut state, PlayerId(0), 2);
+        score(&mut state, PlayerId(2), 2);
         let metrics = snapshot(&mut state);
         assert_eq!(metrics.turn_50.as_ref().unwrap().leaders, [2, 7]);
         let mut s = TelemetrySummary::default();
@@ -2794,7 +2743,7 @@ mod tests {
     fn draws_stay_in_each_cohort_and_unfinished_games_have_no_eventual_outcome() {
         let mut state = state();
         let tied = snapshot(&mut state);
-        state.players[0].faction_goal_done = true;
+        score(&mut state, PlayerId(0), 2);
         let unique = snapshot(&mut state);
         let mut s = TelemetrySummary::default();
         add(&mut s, &tied, true, None);
@@ -2854,29 +2803,9 @@ mod tests {
     }
 
     #[test]
-    fn goal_payoffs_reconcile_with_the_core_score() {
-        let mut s = state();
-        for (player, faction, expected) in [(0, Faction::Germany, 2), (1, Faction::Athens, 2)] {
-            s.players[player].faction = faction;
-            s.players[player].faction_goal_done = true;
-            let sources = ScoreSources::for_player(&s, PlayerId(player as u8));
-            assert_eq!(sources.faction_goals, expected);
-            assert_eq!(sources.source_sum(), sources.total);
-        }
-        let mut summary = TelemetrySummary::default();
-        add(
-            &mut summary,
-            &Collector::default().finish(&s, 0),
-            true,
-            None,
-        );
-        assert!(summary.scores_reconcile());
-    }
-
-    #[test]
     fn serialization_is_stable_and_observation_does_not_change_state() {
         let mut state = state();
-        state.players[0].faction_goal_done = true;
+        score(&mut state, PlayerId(0), 2);
         state.turn = 51;
         let hash = state.hash();
         let first = snapshot(&mut state);

@@ -59,7 +59,8 @@ beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.clearAllMocks();
   // Display preference outlives a canvas. Each test starts with a fresh session and surface queue.
-  useMapDisplay.setState(useMapDisplay.getInitialState(), true);
+  // Each test mounts the 2D map and asks for 3D itself.
+  useMapDisplay.setState({ ...useMapDisplay.getInitialState(), enabled: false }, true);
   vi.mocked(createMapSurface).mockReset();
   document.body.innerHTML = '';
   frames = new Map();
@@ -565,6 +566,23 @@ function emptyBeside(unit: { pos: { q: number; r: number } }, step = 1) {
 }
 function capture() { Object.defineProperty(map, 'setPointerCapture', { value: vi.fn(), configurable: true }); }
 
+it('keeps hover clear throughout a mouse pan and restores it on the next free move', () => {
+  capture();
+  const tile = emptyBeside(useGame.getState().views![0].units[0]);
+  const { x, y } = (window as unknown as { legatumMap: { toScreen(h: typeof tile): { x: number; y: number } } }).legatumMap.toScreen(tile);
+  const send = (type: string, dx: number) => {
+    act(() => map.dispatchEvent(new PointerEvent(type, { clientX: x + dx, clientY: y, pointerId: 1, pointerType: 'mouse', button: 0, bubbles: true })));
+    frame(performance.now());
+    return vi.mocked(draw).mock.lastCall![1].hover;
+  };
+  expect(send('pointermove', 0)).toEqual(tile);
+  send('pointerdown', 0);
+  expect(send('pointermove', 40)).toBeNull();
+  expect(send('pointermove', 80)).toBeNull();
+  send('pointerup', 80);
+  expect(send('pointermove', 81)).toEqual(tile);
+});
+
 function settlerAtLegalSite() {
   const client = useGame.getState().client as FixtureClient;
   const state = client.debugState();
@@ -845,7 +863,10 @@ describe('selecting a city under a panel', () => {
     const before = under();
     send('pointermove');
     frame(performance.now() + 10);
-    expect(hovered()).toEqual(before);
+    // The mouse starts in fog. Only the glide brings explored land under it.
+    const v = useGame.getState().views![0];
+    expect(v.tiles[tileIndex(before, v.width, v.height)].explored).toBe(false);
+    expect(hovered()).toBeNull();
     frame(performance.now() + 400);
     act(() => vi.advanceTimersByTime(120));
     frame(performance.now() + 450);

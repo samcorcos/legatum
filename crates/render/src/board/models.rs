@@ -5,6 +5,7 @@ use super::idle::{self, Idle};
 use super::march::{self, Gait};
 use super::pack::{Corner, Hold, Level, Model, Pack, Pictures};
 use super::plan::Place;
+use super::towns::WALLS;
 use super::walls::Walls;
 use std::collections::BTreeMap;
 use wgpu::{
@@ -28,14 +29,18 @@ pub struct Stand {
     pub owner: [u8; 4],
     /// Multiplies its paint, 128 for no change. Then 255 in sight, 0 for what is only remembered.
     /// What bends is always in sight and in its own colours. It has the ground it has covered in the first two
-    /// (`march::rolled`), for its wheels.
+    /// (`march::rolled`), for its wheels, and in the third the way it leans (`lean::give`). The last says from 128 up to
+    /// 254 how much shows of an aircraft that comes or goes (`flight::Air`).
     pub tint: [u8; 4],
     /// The weight of its standing under a clip, how far through that it is, 0, and which rows hold it: 0 pose zero, 1 the
     /// breath in the last two, more an `idle` clip of so many (`idle::Idle::under`). On the field gun the last three bytes
-    /// instead carry the wheel interpolation and its two rows, independent of the crew.
+    /// instead carry the wheel interpolation and its two rows, independent of the crew. A pack that rests where its march left it
+    /// has the same there in a shot or a fall, for every bone, and 0 in the first byte of its tint.
     /// What grows has the wind here instead (`wind::give`), and a land work how far its parts are (`works::moved`).
     pub blend: [u8; 4],
-    /// How much higher it lies for each unit east and south of its foot, for a boat on the swell (`afloat::ride`).
+    /// How much higher it lies for each unit east and south of its foot, for a boat on the swell (`afloat::ride`), for an
+    /// aircraft that banks (`flight::Air`) and for what leans (`lean::give`). A town of tall buildings has its windows here
+    /// instead (`windows::Windows::of`).
     pub tip: [i16; 2],
 }
 
@@ -51,6 +56,11 @@ impl Stand {
             owner: [128, 128, 128, 0],
             tint: [128, 128, 128, if seen { 255 } else { 0 }],
         }
+    }
+
+    /// Whether it is only half there.
+    pub fn fades(&self) -> bool {
+        (128..255).contains(&self.tint[3])
     }
 }
 
@@ -104,12 +114,106 @@ pub struct Loaded {
     pub clips: BTreeMap<String, Clip>,
     pub idle: Option<Idle>,
     pub flight: Option<Flight>,
+    /// What of it leaves its stand (`flight::aloft`).
+    pub aloft: Option<Model>,
     pub base: Option<Base>,
     pub gait: Option<Gait>,
+    /// How many it bends by, before `Gait::mount`.
+    pub bones: u32,
+    /// Whether it bends by its poses alone ([`Moves::simple`]).
+    simple: bool,
     corners: Buffer,
     order: Buffer,
     holds: Option<Buffer>,
     group: BindGroup,
+}
+
+impl Loaded {
+    /// Its place in [`Models::pipes`].
+    fn way(&self) -> usize {
+        match (&self.holds, self.simple) {
+            (None, _) => 0,
+            (_, false) => 1,
+            (_, true) => 2,
+        }
+    }
+}
+
+/// What a pack's manifest says of its movements, and what is made of it once, as the pack arrives.
+#[derive(serde::Deserialize)]
+struct Moves {
+    #[serde(default)]
+    clips: BTreeMap<String, Clip>,
+    #[serde(default)]
+    base: Option<Base>,
+    #[serde(default)]
+    gait: Option<Gait>,
+    #[serde(skip)]
+    idle: Option<Idle>,
+    #[serde(skip)]
+    flight: Option<Flight>,
+    #[serde(skip)]
+    aloft: Option<Model>,
+}
+
+impl Moves {
+    /// Whether nothing of it needs `wheel`, `run` or `hauled` in models.wgsl: it has no wheels or tracks, and never takes the two rows
+    /// that `Board::crowd` gives in [`Stand::blend`] to the old gun and to a pack that rests where its march left it.
+    fn simple(&self) -> bool {
+        match &self.gait {
+            Some(gait) => gait.wheels.is_empty() && gait.tracks.is_empty(),
+            // The old gun has no idle either: see `read`.
+            None => self.idle.is_some(),
+        }
+    }
+
+    fn read(name: &str, pack: &mut Pack) -> Result<Self, String> {
+        let mut moves: Moves =
+            serde_json::from_value(pack.manifest.clone()).map_err(|e| format!("{name}: {e}"))?;
+        let Moves { clips, gait, .. } = &moves;
+        let rows = pack
+            .bend
+            .as_ref()
+            .map_or(1, |b| b.poses.len() as u32 / (b.bones * 12));
+        if !apart(clips, rows) {
+            return Err(format!("{name}: a clip without poses of its own"));
+        }
+        if let (Some(bend), Some(clip)) = (&mut pack.bend, clips.get("march")) {
+            if clip.stride <= 0.
+                || clip.first == 0
+                || (gait.is_none() && u32::from(clip.first) + u32::from(clip.count) > 256)
+            {
+                return Err(format!("{name}: invalid march"));
+            }
+            match gait {
+                None => march::prepare(name, bend, clip),
+                Some(gait) => {
+                    (gait.check(bend.bones, Some(clip))).map_err(|e| format!("{name}: {e}"))?;
+                    gait.plant(bend, clip);
+                }
+            }
+        } else if let Some(gait) = gait {
+            let bones = pack.bend.as_ref().map_or(0, |b| b.bones);
+            gait.check(bones, None)
+                .map_err(|e| format!("{name}: {e}"))?;
+        }
+        let flight = flight::prepare(name, pack, clips);
+        let aloft = flight::aloft(name, pack, clips);
+        let idle = match (clips.get("idle"), &mut pack.bend) {
+            (None, Some(_)) if flight.is_some() => flight.as_ref().map(|f| Idle::Own(f.clip)),
+            // Without a gait, the gun has its wheels where this would go in `Stand::blend`.
+            (Some(&clip), Some(_)) if name != "unit-gun" || gait.is_some() => {
+                Some(Idle::own(clip, rows).ok_or_else(|| format!("{name}: invalid idle"))?)
+            }
+            (Some(_), _) => return Err(format!("{name}: invalid idle")),
+            // That breath knows only the bones of the first people. It would move a declared foot or axle.
+            (None, Some(_)) if gait.is_some() => None,
+            (None, Some(bend)) => idle::prepare(name, bend).map(Idle::Breath),
+            (None, None) => None,
+        };
+        (moves.idle, moves.flight, moves.aloft) = (idle, flight, aloft);
+        Ok(moves)
+    }
 }
 
 /// What of a piece of size 1 lies this low is its foot.
@@ -124,17 +228,25 @@ pub struct Models {
     layout: BindGroupLayout,
     halver: Halver,
     halve: RenderPipeline,
-    /// Still, then bending, each for the eye and for the sun.
-    pipes: [[RenderPipeline; 2]; 2],
+    /// Still, bending, then bending by its poses alone, each for the eye and for the sun.
+    pipes: [[RenderPipeline; 2]; 3],
+    /// Still, for the eye, with windows.
+    town: RenderPipeline,
+    /// Bending and half there, for the eye.
+    fading: RenderPipeline,
     packs: Vec<Loaded>,
     names: BTreeMap<String, usize>,
 }
 
-/// One frame's rows, for the eye or for the sun: for each pack, model level and all that take it.
+/// One frame's rows, for the eye or for the sun: for each pack, model level and all that take it. Those half there are apart.
 #[derive(Default)]
 pub struct Crowd {
-    lists: BTreeMap<(usize, u32), (Level, Vec<Stand>)>,
-    draws: Vec<(usize, Level, std::ops::Range<u32>)>,
+    index: BTreeMap<(bool, usize, u32), usize>,
+    /// `(fades, pack, level, stands, has_windows)` for each `(fades, pack, indices.start)` key.
+    buckets: Vec<(bool, usize, Level, Vec<Stand>, bool)>,
+    scratch: Vec<Stand>,
+    /// And whether it has windows.
+    draws: Vec<(bool, usize, Level, std::ops::Range<u32>, bool)>,
     rows: Rows,
 }
 
@@ -144,36 +256,70 @@ impl Crowd {
         self.draws.is_empty()
     }
 
+    /// Of each stroke whether it is half there, and its indices.
+    #[cfg(test)]
+    pub fn strokes(&self) -> Vec<(bool, std::ops::Range<u32>)> {
+        (self.draws.iter())
+            .map(|d| (d.0, d.2.indices.clone()))
+            .collect()
+    }
+
     pub fn clear(&mut self) {
-        self.lists.values_mut().for_each(|l| l.1.clear());
+        for b in &mut self.buckets {
+            b.3.clear();
+            b.4 = false;
+        }
+    }
+
+    /// Resolve a reusable bucket index for `(fades, pack, level)` so tight loops avoid repeated map lookups.
+    pub fn slot(&mut self, fades: bool, pack: usize, level: &Level) -> usize {
+        let key = (fades, pack, level.indices.start);
+        if let Some(&slot) = self.index.get(&key) {
+            let bucket = &mut self.buckets[slot];
+            // A town built anew has other levels under the same number.
+            if bucket.3.is_empty() {
+                bucket.2 = level.clone();
+            }
+            return slot;
+        }
+        let slot = self.buckets.len();
+        self.index.insert(key, slot);
+        self.buckets
+            .push((fades, pack, level.clone(), Vec::new(), false));
+        slot
+    }
+
+    /// Append a stand directly into a bucket returned by [`Self::slot`].
+    pub fn push(&mut self, slot: usize, stand: Stand) {
+        let bucket = &mut self.buckets[slot];
+        bucket.4 |= stand.tip != [0; 2];
+        bucket.3.push(stand);
     }
 
     /// `pack` is its number in [`Models::find`].
     pub fn add(&mut self, pack: usize, level: &Level, stand: Stand) {
-        let key = (pack, level.indices.start);
-        let list = self
-            .lists
-            .entry(key)
-            .or_insert_with(|| (level.clone(), Vec::new()));
-        // A town built anew has other levels under the same number.
-        if list.1.is_empty() {
-            list.0 = level.clone();
-        }
-        list.1.push(stand);
+        let slot = self.slot(stand.fades(), pack, level);
+        self.push(slot, stand);
     }
 
     pub fn send(&mut self, d: &Device, q: &Queue) {
         self.draws.clear();
-        let mut all: Vec<Stand> = Vec::new();
-        for ((pack, _), (level, list)) in &self.lists {
+        self.scratch.clear();
+        for &slot in self.index.values() {
+            let (fades, pack, level, list, windows) = &self.buckets[slot];
             if !list.is_empty() {
-                let from = all.len() as u32;
-                all.extend(list);
-                self.draws
-                    .push((*pack, level.clone(), from..all.len() as u32));
+                let from = self.scratch.len() as u32;
+                self.scratch.extend_from_slice(list);
+                self.draws.push((
+                    *fades,
+                    *pack,
+                    level.clone(),
+                    from..self.scratch.len() as u32,
+                    *windows,
+                ));
             }
         }
-        self.rows.set(d, q, &all);
+        self.rows.set(d, q, &self.scratch);
     }
 }
 
@@ -206,6 +352,7 @@ impl Models {
         );
         let parts = [
             include_str!("light.wgsl"),
+            include_str!("windows.wgsl"),
             include_str!("ground.wgsl"),
             include_str!("water.wgsl"),
             include_str!("wind.wgsl"),
@@ -236,7 +383,8 @@ impl Models {
         );
         let still = [corners.clone(), stands.clone()];
         let bending = [corners, stands, holds];
-        let pipe = |vertex, sun: bool, buffers| {
+        let pipe = |vertex, fragment: &'static str, into: Into, buffers| {
+            let sun = into == Into::Sun;
             let draw = Draw {
                 module: &module,
                 groups: &[
@@ -246,23 +394,29 @@ impl Models {
                     &layout,
                 ],
                 vertex,
-                fragment: (!sun).then_some("solid_color"),
+                fragment: (!sun).then_some(fragment),
                 buffers,
                 strip: false,
             };
-            draw.pipeline(d, if sun { Into::Sun } else { Into::Picture })
+            draw.pipeline(d, into)
         };
         Self {
             pipes: [
                 [
-                    pipe("still", false, &still),
-                    pipe("still_sun", true, &still),
+                    pipe("still", "solid_color", Into::Picture, &still),
+                    pipe("still_sun", "", Into::Sun, &still),
                 ],
                 [
-                    pipe("bending", false, &bending),
-                    pipe("bending_sun", true, &bending),
+                    pipe("bending", "solid_color", Into::Picture, &bending),
+                    pipe("bending_sun", "", Into::Sun, &bending),
+                ],
+                [
+                    pipe("bending_simply", "solid_color", Into::Picture, &bending),
+                    pipe("bending_simply_sun", "", Into::Sun, &bending),
                 ],
             ],
+            town: pipe("still", "town_color", Into::Picture, &still),
+            fading: pipe("bending", "solid_color", Into::Fading, &bending),
             halve: halver.pipeline(d, TextureFormat::Rgba8UnormSrgb),
             halver,
             layout,
@@ -279,58 +433,16 @@ impl Models {
         mut pack: Pack,
         pictures: Pictures,
     ) -> Result<(), String> {
-        #[derive(serde::Deserialize)]
-        struct Moves {
-            #[serde(default)]
-            clips: BTreeMap<String, Clip>,
-            #[serde(default)]
-            base: Option<Base>,
-            #[serde(default)]
-            gait: Option<Gait>,
-        }
-        let Moves { clips, base, gait } =
-            serde_json::from_value(pack.manifest.clone()).map_err(|e| format!("{name}: {e}"))?;
-        let rows = pack
-            .bend
-            .as_ref()
-            .map_or(1, |b| b.poses.len() as u32 / (b.bones * 12));
-        if !apart(&clips, rows) {
-            return Err(format!("{name}: a clip without poses of its own"));
-        }
-        if let (Some(bend), Some(clip)) = (&mut pack.bend, clips.get("march")) {
-            if clip.stride <= 0.
-                || clip.first == 0
-                || (name == "unit-gun"
-                    && gait.is_none()
-                    && u32::from(clip.first) + u32::from(clip.count) > 256)
-            {
-                return Err(format!("{name}: invalid march"));
-            }
-            match &gait {
-                None => march::prepare(name, bend, clip),
-                Some(gait) => {
-                    (gait.check(bend.bones, Some(clip))).map_err(|e| format!("{name}: {e}"))?;
-                    gait.plant(bend, clip);
-                }
-            }
-        } else if let Some(gait) = &gait {
-            let bones = pack.bend.as_ref().map_or(0, |b| b.bones);
-            gait.check(bones, None)
-                .map_err(|e| format!("{name}: {e}"))?;
-        }
-        let flight = flight::prepare(name, &mut pack, &clips);
-        let idle = match (clips.get("idle"), &mut pack.bend) {
-            (None, Some(_)) if flight.is_some() => flight.as_ref().map(|f| Idle::Own(f.clip)),
-            // Without a gait, the gun has its wheels where this would go in `Stand::blend`.
-            (Some(&clip), Some(_)) if name != "unit-gun" || gait.is_some() => {
-                Some(Idle::own(clip, rows).ok_or_else(|| format!("{name}: invalid idle"))?)
-            }
-            (Some(_), _) => return Err(format!("{name}: invalid idle")),
-            // That breath knows only the bones of the first people. It would move a declared foot or axle.
-            (None, Some(_)) if gait.is_some() => None,
-            (None, Some(bend)) => idle::prepare(name, bend).map(Idle::Breath),
-            (None, None) => None,
-        };
+        let moves = Moves::read(name, &mut pack)?;
+        let simple = moves.simple();
+        let Moves {
+            clips,
+            base,
+            gait,
+            idle,
+            flight,
+            aloft,
+        } = moves;
         // The breath or the lean came after them.
         let rows = (pack.bend.as_ref()).map_or(1, |b| b.poses.len() as u32 / (b.bones * 12));
         let [w, h] = pack.size;
@@ -351,6 +463,7 @@ impl Models {
         self.halver
             .run(d, &mut encoder, &self.halve, &paint, 0, None);
         q.submit([encoder.finish()]);
+        let bones = pack.bend.as_ref().map_or(0, |b| b.bones);
         let mut across = 3;
         if let Some(bend) = &mut pack.bend {
             across *= match &gait {
@@ -380,9 +493,12 @@ impl Models {
         let loaded = Loaded {
             idle,
             flight,
+            aloft,
             clips,
             base,
             gait,
+            bones,
+            simple,
             corners: make(bytemuck::cast_slice(&pack.corners), BufferUsages::VERTEX),
             order: make(bytemuck::cast_slice(&pack.indices), BufferUsages::INDEX),
             holds: pack
@@ -421,9 +537,9 @@ impl Models {
 
     /// Put a town together as one model named [`TOWN`] in a pack `name` of its own, so that it draws at one stroke however many
     /// houses it has. It keeps the sheet of `from`, the pack its lots and the pieces of its Walls come from. Its measures are
-    /// the map's. It gives back the corners and indices of the nearest level. `ground` is how high the land lies at a place from
-    /// the middle, against the middle itself. While a town settles, `fresh` says which of its houses are new: they are then a
-    /// second model, [`FRESH`], and the rest is [`KEPT`].
+    /// the map's, and its houses stand `scale` times as large as their models. It gives back the corners and indices of the
+    /// nearest level. `ground` is how high the land lies at a place from the middle, against the middle itself. While a town
+    /// settles, `fresh` says which of its houses are new: they are then a second model, [`FRESH`], and the rest is [`KEPT`].
     #[allow(clippy::too_many_arguments)]
     pub fn build(
         &mut self,
@@ -445,7 +561,10 @@ impl Models {
         let mut parts: [Vec<Level>; 2] = Default::default();
         for level in 0..2 {
             let first = [corners.len(), indices.len()];
-            let mut put = |model: &str, stand: &dyn Fn(&[Corner]) -> Vec<Corner>| {
+            let mut put = |model: &str,
+                           large: f32,
+                           stand: &dyn Fn(&[Corner]) -> Vec<Corner>,
+                           foot: &dyn Fn([f32; 2]) -> f32| {
                 let start = indices.len();
                 let Some(model) = pack.models.get(model) else {
                     return start;
@@ -454,7 +573,7 @@ impl Models {
                 let part = |r: &std::ops::Range<u32>| r.start as usize..r.end as usize;
                 let base = (corners.len() - first[0]) as u16;
                 let mut stood = stand(&pack.corners[part(&own.corners)]);
-                reach_down(&mut stood, scale, ground);
+                reach_down(&mut stood, large, ground, foot);
                 corners.extend(stood);
                 indices.extend(pack.indices[part(&own.indices)].iter().map(|&i| i + base));
                 start
@@ -462,12 +581,15 @@ impl Models {
             // Where the indices of each house begin, and at last those of the Walls.
             let mut starts = vec![];
             for (model, place) in houses {
-                starts.push(put(model, &|own| place.stand(own, scale)));
+                let foot = place.foot(ground);
+                starts.push(put(model, scale, &|own| place.stand(own, scale), &|_| foot));
             }
-            starts.push(put("", &|_| vec![]));
+            starts.push(put("", scale, &|_| vec![], &|_| 0.));
             if let Some((walls, pieces)) = &walls {
                 for &(model, side) in pieces {
-                    put(model, &|own| walls.bend(side, own));
+                    put(model, WALLS, &|own| walls.bend(side, own), &|at| {
+                        ground(at).max(0.)
+                    });
                 }
             }
             let own = Level {
@@ -521,8 +643,11 @@ impl Models {
             clips: BTreeMap::new(),
             idle: Default::default(),
             flight: None,
+            aloft: None,
             base: None,
             gait: None,
+            bones: 0,
+            simple: false,
             corners: buffer(
                 d,
                 name,
@@ -555,13 +680,43 @@ impl Models {
     }
 
     pub fn draw(&self, pass: &mut RenderPass, crowd: &Crowd, sun: bool, ground: &[BindGroup; 2]) {
-        let Some(rows) = crowd.rows.get() else { return };
+        self.draw_those(pass, crowd, ground, false, |way, windows| {
+            // The sun sees every town whole.
+            if windows && !sun && way == 0 {
+                &self.town
+            } else {
+                &self.pipes[way][usize::from(sun)]
+            }
+        });
+    }
+
+    /// Those half there, once everything they may cover is drawn.
+    pub fn draw_fading(&self, pass: &mut RenderPass, crowd: &Crowd, ground: &[BindGroup; 2]) {
+        self.draw_those(pass, crowd, ground, true, |_, _| &self.fading);
+    }
+
+    fn draw_those<'a>(
+        &self,
+        pass: &mut RenderPass,
+        crowd: &Crowd,
+        ground: &[BindGroup; 2],
+        fading: bool,
+        pipe: impl Fn(usize, bool) -> &'a RenderPipeline,
+    ) {
+        let Some(rows) = crowd
+            .rows
+            .get()
+            .filter(|_| crowd.draws.iter().any(|d| d.0 == fading))
+        else {
+            return;
+        };
         pass.set_bind_group(1, &ground[0], &[]);
         pass.set_bind_group(2, &ground[1], &[]);
         pass.set_vertex_buffer(1, rows.slice(..));
-        for (pack, level, stands) in &crowd.draws {
+        for (_, pack, level, stands, windows) in crowd.draws.iter().filter(|d| d.0 == fading) {
             let p = &self.packs[*pack];
-            pass.set_pipeline(&self.pipes[usize::from(p.holds.is_some())][usize::from(sun)]);
+            // A boat tips by the numbers that are a town's windows.
+            pass.set_pipeline(pipe(p.way(), *windows));
             pass.set_bind_group(3, &p.group, &[]);
             pass.set_vertex_buffer(0, p.corners.slice(..));
             if let Some(holds) = &p.holds {
@@ -587,13 +742,21 @@ fn apart(clips: &BTreeMap<String, Clip>, rows: u32) -> bool {
     spans.iter().all(|s| s.0 < s.1 && s.1 <= rows) && spans.windows(2).all(|s| s[0].1 <= s[1].0)
 }
 
-/// A town stands as high as its middle, and the land falls away to a river or down the side of a hill. There the feet of its
-/// houses and Walls go down to it, so that none hangs in the air.
-pub(super) fn reach_down(stood: &mut [Corner], scale: f32, ground: &dyn Fn([f32; 2]) -> f32) {
+/// A town stands as high as its middle, or higher where the land round it rises: `stands` says how much. Where the land falls
+/// away, to a river or down the side of a hill, the feet of its houses and Walls go down to it, so that none hangs in the air.
+pub(super) fn reach_down(
+    stood: &mut [Corner],
+    scale: f32,
+    ground: &dyn Fn([f32; 2]) -> f32,
+    stands: &dyn Fn([f32; 2]) -> f32,
+) {
     for c in stood {
         let [x, y, z] = &mut c.position;
-        if *z < FOOT * scale {
-            *z += ground([*x, *y]).min(0.);
+        let up = stands([*x, *y]);
+        let foot = *z < FOOT * scale;
+        *z += up;
+        if foot {
+            *z += (ground([*x, *y]) - up).min(0.);
         }
     }
 }
@@ -609,8 +772,13 @@ mod tests {
             ..bytemuck::Zeroable::zeroed()
         };
         let mut wall = [at(5., 0.04), at(5., 2.), at(-5., 0.04), at(-5., 2.)];
-        reach_down(&mut wall, 1.32, &|[x, _]| -0.3 * x);
+        let slope = |[x, _]: [f32; 2]| -0.3 * x;
+        reach_down(&mut wall, 1.1, &slope, &|_| 0.);
         assert_eq!(wall.map(|c| c.position[2]), [0.04 - 1.5, 2., 0.04, 2.]);
+        // A wall climbs with the land.
+        let mut wall = [at(5., 0.04), at(5., 2.), at(-5., 0.04), at(-5., 2.)];
+        reach_down(&mut wall, 1.1, &slope, &|at| slope(at).max(0.));
+        assert_eq!(wall.map(|c| c.position[2]), [0.04 - 1.5, 2., 1.54, 3.5]);
     }
 
     /// A town built anew keeps its number and its first index, but not how many follow.
@@ -626,8 +794,32 @@ mod tests {
         for _ in 0..2 {
             crowd.add(7, &level(600), Stand::new([0.; 3], 0., true));
         }
-        let (drawn, stands) = &crowd.lists[&(7, 0)];
+        let (_, _, drawn, stands, _) = &crowd.buckets[crowd.index[&(false, 7, 0)]];
         assert_eq!((drawn, stands.len()), (&level(600), 2));
+    }
+
+    #[test]
+    fn slot_and_push_match_add_and_track_windows() {
+        let level = |start, end| Level {
+            corners: 0..end,
+            indices: start..end,
+        };
+        let mut crowd = Crowd::default();
+        let a = crowd.slot(false, 2, &level(0, 12));
+        let b = crowd.slot(false, 1, &level(0, 6));
+        crowd.push(a, Stand::new([1., 2., 3.], 0., true));
+        let mut windowed = Stand::new([4., 5., 6.], 0., true);
+        windowed.tip = [1, 0];
+        crowd.push(b, windowed);
+        assert_eq!(
+            crowd.index.keys().copied().collect::<Vec<_>>(),
+            vec![(false, 1, 0), (false, 2, 0)]
+        );
+        assert!(crowd.buckets[b].4);
+        assert!(!crowd.buckets[a].4);
+        crowd.clear();
+        assert!(!crowd.buckets[b].4);
+        assert!(crowd.buckets[b].3.is_empty());
     }
 
     #[test]
@@ -656,6 +848,57 @@ mod tests {
         assert!(!apart(&with(clip(149, 25)), 174));
         assert!(!apart(&with(clip(150, 24)), 173));
         assert!(!apart(&with(clip(150, 0)), 174));
+    }
+
+    /// A pack on the simple way with a wheel, a track or a belt would leave it standing.
+    #[test]
+    fn every_pack_bends_the_way_its_parts_need() {
+        let packs = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/tabletop");
+        let mut others = vec![];
+        for entry in std::fs::read_dir(packs).unwrap() {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            if !std::path::Path::new(packs)
+                .join(&name)
+                .join("skin.v")
+                .exists()
+            {
+                continue;
+            }
+            let mut pack = Pack::read(&crate::board::pack::files(&name)).unwrap();
+            let moves = Moves::read(&name, &mut pack).unwrap();
+            if !moves.simple() {
+                others.push(name);
+                continue;
+            }
+            let bend = pack.bend.as_mut().unwrap();
+            let had = bend.bones;
+            assert!(had as usize <= march::WHEEL, "{name}");
+            assert_eq!(moves.gait.map_or(Ok(had), |g| g.mount(bend)), Ok(had));
+            let bones = bend.holds.iter().flat_map(|h| h.bones);
+            assert!(bones.into_iter().all(|b| u32::from(b) < had), "{name}");
+        }
+        others.sort();
+        let expected = [
+            "caravans",
+            "unit-artillery",
+            "unit-autonomous-armour",
+            "unit-carrier",
+            "unit-chariot",
+            "unit-gun",
+            "unit-howitzer",
+            "unit-landship",
+            "unit-main-battle-tank",
+            "unit-panzer",
+            "unit-rockets",
+            "unit-tank",
+        ];
+        assert_eq!(others, expected);
+        // The gun as it was before it had a gait.
+        let mut pack = Pack::read(&crate::board::pack::files("unit-gun")).unwrap();
+        let list = pack.manifest.as_object_mut().unwrap();
+        list.remove("gait");
+        list["clips"].as_object_mut().unwrap().remove("idle");
+        assert!(!Moves::read("unit-gun", &mut pack).unwrap().simple());
     }
 
     #[test]

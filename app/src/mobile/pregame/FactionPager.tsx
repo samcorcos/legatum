@@ -5,6 +5,7 @@ import { useRef, useState, type PointerEvent } from 'react';
 import { useCombatFx } from '../../feel';
 import { touchHaptic } from '../../feel/haptics';
 import { RANDOM_PORTRAIT_URL, largePortraitUrl, leaderPortraitUrl } from '../../brand/ornaments';
+import randomWide from '../../assets/art/random-choice-1024.webp';
 import type { FactionChoice } from '../../lobby';
 import type { Faction } from '../../types';
 import { useMissionTree } from '../../missions/catalog';
@@ -22,8 +23,6 @@ export interface PagerSeat {
   own: boolean;
   /** A human seat when paid factions are on: these can be read, not chosen. */
   locked?: (f: Faction) => boolean;
-  /** Mission trees are on: the card names the people's mission tree in place of its goal. */
-  missions?: boolean;
 }
 
 export function FactionPager({ value, choices = ROSTER_CHOICES, seat, onPick, onClose }: {
@@ -57,14 +56,15 @@ export function FactionPager({ value, choices = ROSTER_CHOICES, seat, onPick, on
     if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) go(at + (dx < 0 ? 1 : -1), dx < 0 ? 'next' : 'prev');
   };
   const locked = f !== 'Random' && seat.locked?.(f) === true;
-  const card = peopleCard(f), tree = useMissionTree(seat.missions && f !== 'Random' ? f : undefined);
+  const card = peopleCard(f), tree = useMissionTree(f !== 'Random' ? f : undefined);
   const art = f === 'Random' ? RANDOM_PORTRAIT_URL : largePortraitUrl(f) ?? leaderPortraitUrl(f);
+  const srcSet = f === 'Random' && art ? `${art} 360w, ${randomWide} 1024w` : undefined;
   const verb = locked ? `${card.name} is a paid faction` : seat.own ? card.play : card.choose;
 
   return (
     <main className="m-page m-pager" aria-label={seat.title} data-testid="faction-pager" data-faction={f} onPointerDown={onDown} onPointerUp={onUp} onPointerCancel={() => { start.current = null; }}
       onKeyDown={(e) => { if (e.key === 'ArrowRight') go(at + 1, 'next'); else if (e.key === 'ArrowLeft') go(at - 1, 'prev'); else if (e.key === 'Escape') onClose(); }}>
-      <div className="m-pager-art" aria-hidden="true">{art && <img key={f} src={art} alt="" loading="eager" draggable={false} className={animate && dir ? `m-slide-${dir}` : undefined} />}</div>
+      <div className="m-pager-art" aria-hidden="true">{art && <img key={f} src={art} srcSet={srcSet} alt="" loading="eager" draggable={false} className={animate && dir ? `m-slide-${dir}` : undefined} />}</div>
       <header className="m-pager-top">
         <button type="button" className="m-back m-pager-back" aria-label="Back" onClick={() => { touchHaptic('select'); onClose(); }}>
           <Icon name="ui-chevron-down" size={20} className="m-chev-l" />
@@ -79,11 +79,10 @@ export function FactionPager({ value, choices = ROSTER_CHOICES, seat, onPick, on
             {card.strengths.map((text, i) => <li key={`s${i}`}><Icon name="ui-trend-up" size={20} className="m-good" /><span><Amounts text={text} /></span></li>)}
             {card.price && <li><Icon name="ui-trend-down" size={20} className="m-bad" /><span><Amounts text={card.price} /></span></li>}
             {tree && <li className="m-pager-goal"><Icon name={MISSION_ICON} size={20} /><span><b>{tree.title}</b> · Missions</span></li>}
-            {card.goal && !seat.missions && <li className="m-pager-goal"><Icon name="vp" size={20} /><span><b>{card.goal.name}</b> · <Amounts text={card.goal.terms} /></span></li>}
             {locked && <li><Icon name="mark-lock" size={20} /><span>A paid faction. AI empires can play it.</span></li>}
           </ul>
-          {f !== 'Random' && <button type="button" className="m-link m-pager-rules" onClick={() => useGuide.getState().show('factions')}>{RULES_LINK}</button>}
         </div>
+        {f !== 'Random' && <button type="button" className="m-link m-pager-rules" onClick={() => useGuide.getState().show('factions')}>{RULES_LINK}</button>}
         <button type="button" className="m-go" disabled={locked} data-testid="pager-play" onClick={() => { touchHaptic('select'); onPick(f); }}>{verb}</button>
       </section>
     </main>

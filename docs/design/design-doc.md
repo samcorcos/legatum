@@ -24,6 +24,10 @@ Target: 8 empires per game (2 humans + 6 AIs), Mac first, Windows and Linux from
 
 Let the outputs of one era become the inputs to the next. Give players a reason to imagine what they could do with what they just built. Victory should feel like the culmination of that work. A good ambition is worth pursuing in its own right and inconvenient enough to change the player’s plan. See [the Russia playtest and two questions for evaluating a goal](decisions/2026-12/27-investment-and-victory.md).
 
+### A world that feels alive
+
+Quiet, constant movement is part of how the game should feel: surf on a beach, wind in the crops, a mine at work. It must be something that would move there anyway, never call for attention, never say something false, and never make the player wait. The surf on the 3D map is the standard. See [the rules, and what was tried and dropped](decisions/2026-12/28-small-movements.md).
+
 ## Cut list
 
 These are out by default. A feature comes back only if playtests show the game feels hollow without it.
@@ -54,7 +58,7 @@ We write our own setting, which keeps a commercial release open. Warhammer 40k a
 
 - One rule it bends that nobody else can
 - One unique ship or structure
-- One faction victory goal (see Victory)
+- One mission tree from its own history (see Victory)
 - One real weakness
 
 **Faction count:** 3 for the prototype, to prove asymmetry works. 8 for the full game, one per seat. Until then, AIs may share factions.
@@ -80,7 +84,7 @@ The core loop, which every mechanic must serve:
 1. **Explore:** scouts reveal land, ruins and anomalies. This is the part of Civ and Stellaris that already feels great, so we protect it.
 2. **Expand:** settlers found cities. Cities claim tiles as they grow.
 3. **Build:** cities grow and get buildings. Growth shows on the map, so empires visibly develop (the SimCity feeling).
-4. **Compete:** hold titles, fight wars, make deals, score victory points.
+4. **Compete:** finish missions, fight wars, make deals, score victory points.
 
 **Proposed yields (5), kept close to Civ 6:** Food, Production, Gold and Science as in Civ, plus Influence, which replaces both Culture and Faith and pays for borders and diplomacy. Each must earn its place in playtests.
 
@@ -155,26 +159,26 @@ In the early game you still move scouts and individual units by hand, just like 
 
 ## Victory and anti-snowball
 
-The first team to reach the victory-point target at the end of a turn wins. Points count live on a public track, so everyone always knows the race, and titles can flip up to the final turn. The target is set at game setup.
+A team wins by reaching its victory-point target (10 VP for each member) and holding it for ten turns. Points count live on a public track, so everyone always knows the race.
 
-| Point source | How it works | Examples |
-| --- | --- | --- |
-| Contested titles | Held by whoever currently leads; change hands live | Largest Economy, Most Territory, Strongest Army, Most Advanced, Most Populous |
-| Milestones | Banked permanently by each empire that reaches them | Found 4 cities, learn 6 techs, reach 20 population, complete the Relay Uplink megaproject |
-| Faction goals | Each faction's own path to points, driven by its flavor | Tollkeepers: trade network size. Remnant: old capitals reclaimed |
+| Point source | How it works |
+| --- | --- |
+| Missions | Every people has a tree of 16, drawn from its own history: two for each Age from the Classical to the Future, 1 VP each. Finishing either one opens the next Age's pair. Missions up to the Renaissance are kept for good. From the Industrial Age on they score only while their city is held, so rivals always have somewhere to march |
+| Captured capitals | 1 VP for each rival original capital while it is held |
 
-Points should never feel contrived: each one is either something anyone could chase or something that grows out of a faction's identity.
+Missions have been the standard way to score since 2026-12-28 ([decision](decisions/2026-12/28-missions-are-the-standard-game.md)). They replaced contested titles, Age cards, faction goals and VP for world wonders. How trees are written: [missions/README.md](missions/README.md).
+
+Points should never feel contrived: each one grows out of a people's own history and is inconvenient enough to change the player's plan.
 
 **Anti-snowball mechanics:**
 
-- **Titles pull in different directions.** The biggest army usually costs you the biggest economy, so no one can easily hold everything.
 - **Internal pressure grows with size.** Large empires face unrest, factions and possible secession. This also gives the late game real problems to solve instead of chores.
 - **Coalitions.** AI empires gang up on whoever leads the track.
 - **Tech diffusion.** Research is cheaper for tech your neighbors already have.
 
 **No surprise endings.** Megaprojects that give milestone points announce themselves to everyone when started, take several turns and can be sabotaged.
 
-**Setup options:** VP target (sets game length), which point sources are on, permanent teams, and an optional late-game crisis.
+**Setup options:** map size, permanent teams, AI level and Blitz (a 40-turn game decided on score).
 
 ## AI plan
 

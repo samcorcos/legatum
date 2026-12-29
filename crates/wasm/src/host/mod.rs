@@ -769,8 +769,6 @@ impl Host {
             turn: self.game.as_ref().map_or(0, |g| g.session.state.turn),
             seats: self.game.as_ref().map_or_else(Vec::new, Game::seat_status),
             is_local,
-            missions: (self.game.as_ref())
-                .is_some_and(|g| legatum_core::missions::enabled(&g.session.state)),
             staging: self.room.as_ref().map(|room| room.state(false)),
         }
     }
@@ -1108,27 +1106,43 @@ impl Host {
             game.session.end_stand_in(player);
             return Ok(());
         }
-        if let ClientMessage::ContinueAfterVictory { game_id } = &message {
+        if let ClientMessage::ContinueAfterVictory { game_id }
+        | ClientMessage::EndGame { game_id } = &message
+        {
+            let ending = matches!(message, ClientMessage::EndGame { .. });
             if !self.connections[&connection].local {
-                return Err("Only the host can continue the game.".into());
+                let what = if ending { "end" } else { "continue" };
+                return Err(format!("Only the host can {what} the game."));
             }
             if game_id != &game.id {
                 return Err("This frame is for a different game. Refresh your view.".into());
             }
-            // A repeat (a double click, a resent frame) finds the game already continuing.
-            if game.session.state.continued_after_victory && !game.session.state.finished {
+            let state = &game.session.state;
+            // A repeat (a double click, a resent frame) finds it already done.
+            if ending && state.finished
+                || !ending && state.continued_after_victory && !state.finished
+            {
                 return Ok(());
             }
-            game.session
-                .continue_after_victory()
-                .map_err(|e| format!("This game cannot continue: {e}"))?;
+            if ending {
+                game.session.end_early()?;
+                if let Some(history) = &game.session.history {
+                    self.recordings
+                        .push(serde_json::to_string(history).expect("recordings serialize"));
+                }
+            } else {
+                game.session
+                    .continue_after_victory()
+                    .map_err(|e| format!("This game cannot continue: {e}"))?;
+            }
             for seat in &mut game.seats {
                 seat.set_ready(false);
                 seat.orders.clear();
             }
             game.turn_timer.pause();
             self.save = Some(game.save_json());
-            // Every connected seat gets its fresh view at once: guests resume without a click.
+            // Every connected seat gets its fresh view at once: guests go on, or see the report,
+            // without a click.
             let views: Vec<_> = game
                 .seats
                 .iter()
@@ -2164,29 +2178,26 @@ mod tests {
     }
 
     #[test]
-    fn staging_industry_defaults_off_and_reaches_the_setup_when_enabled() {
-        let legacy = room_config();
-        assert!(!legacy.industry);
-        assert!(!legacy.provinces);
-        assert!(!legacy.missions);
-        assert!(!Room::new("ind-off".into(), legacy.clone()).setup().industry);
-        let serialized = serde_json::to_value(&legacy).unwrap();
-        assert!(serialized.get("industry").is_none());
-        assert!(serialized.get("provinces").is_none());
-        assert!(serialized.get("missions").is_none());
-        let mut on = legacy;
-        on.industry = true;
+    fn staging_always_plays_industry_even_with_legacy_settings() {
+        let mut payload = serde_json::to_value(room_config()).unwrap();
+        assert!(payload.get("industry").is_none());
+        for value in [None, Some(false), Some(true)] {
+            if let Some(on) = value {
+                payload["industry"] = on.into();
+            }
+            let config = serde_json::from_value(payload.clone()).unwrap();
+            let setup = Room::new("legacy".into(), config).setup();
+            assert!(setup.industry);
+            assert!(!setup.rule_experiments.provinces);
+        }
+        let mut on = room_config();
         on.provinces = true;
-        on.missions = true;
         let room = Room::new("ind-on".into(), on);
         let setup = room.setup();
         assert!(setup.industry);
         assert!(setup.rule_experiments.provinces);
-        assert!(setup.rule_experiments.missions);
         let state = room.state(false);
-        assert!(state.config.industry);
         assert!(state.config.provinces);
-        assert!(state.config.missions);
     }
 
     #[test]
@@ -3098,6 +3109,38 @@ mod tests {
     }
 
     #[test]
+    fn only_the_host_ends_the_game_and_every_seat_gets_the_report() {
+        let mut host = two_seat_host();
+        let (h, hr) = peer(&mut host);
+        let (g, gr) = guest(&mut host);
+        join_as(&mut host, h, 0, "Host");
+        join_as(&mut host, g, 1, "Guest");
+        host.message(h, ready(&host, true)).unwrap();
+        host.message(g, ready(&host, true)).unwrap();
+        let game_id = host.game.as_ref().unwrap().id.clone();
+        let end = |id: &str| ClientMessage::EndGame { game_id: id.into() };
+        assert!(host.message(g, end(&game_id)).is_err(), "guests cannot");
+        assert!(host.message(h, end("other")).is_err(), "stale game id");
+        assert!(!host.game.as_ref().unwrap().session.state.finished);
+        host.take_save();
+        drain(&hr);
+        drain(&gr);
+
+        host.message(h, end(&game_id)).unwrap();
+        assert!(host.take_save().is_some(), "a fresh checkpoint");
+        for receiver in [&hr, &gr] {
+            let view = last_of_type(&drain(receiver), "view");
+            assert_eq!(view["view"]["finished"], true);
+            assert_eq!(view["view"]["ended_early"], true);
+            assert!(view["view"]["history"]["empires"].is_array());
+        }
+        // A repeat (double click, resent frame) changes nothing.
+        host.message(h, end(&game_id)).unwrap();
+        assert!(host.take_save().is_none());
+        assert!(drain(&gr).iter().all(|m| m["type"] != "view"));
+    }
+
+    #[test]
     fn a_game_an_ai_won_cannot_continue() {
         let mut host = two_seat_host();
         let (h, _hr) = peer(&mut host);
@@ -3275,6 +3318,16 @@ mod tests {
         diplomacy.meet(TeamId(6), TeamId(0));
         diplomacy.meet(TeamId(6), TeamId(1));
         crate::tests::connect_trade_partners(&mut game.session.state);
+        // Ensure Player 1 (Grace) has enough spare GPT to legally offer 3 GPT on an Alliance.
+        if let Some(city) = game
+            .session
+            .state
+            .cities
+            .values_mut()
+            .find(|c| c.owner == PlayerId(1))
+        {
+            city.buildings.insert(legatum_core::BuildingKind::Market);
+        }
         for id in [2, 3, 4] {
             game.session.replace_brain(PlayerId(id), Box::new(Quote));
         }
@@ -3388,6 +3441,56 @@ mod tests {
         join_as(&mut host, b, 0, "Grace");
         assert_eq!(host.game.as_ref().unwrap().seats[0].name, "Grace");
         assert!(host.take_save().is_some());
+    }
+
+    #[test]
+    fn shortage_reason_survives_rejoin_only_for_the_owner_and_full_observer() {
+        use legatum_core::{UnitKind, game::spawn_unit};
+        for observer in [false, true] {
+            let mut host = if observer {
+                ffa_two_human_host()
+            } else {
+                two_seat_host()
+            };
+            let (a, ra) = peer(&mut host);
+            let (b, rb) = peer(&mut host);
+            join_as(&mut host, a, 0, "Ada");
+            join_as(&mut host, b, 1, "Bo");
+            if observer {
+                eliminate_player(&mut host, PlayerId(1));
+            }
+            let state = &mut host.game.as_mut().unwrap().session.state;
+            let pos = state
+                .units
+                .values()
+                .find(|u| u.owner == PlayerId(0))
+                .unwrap()
+                .pos;
+            spawn_unit(state, PlayerId(0), UnitKind::Pikeman, pos);
+            host.message(a, ready(&host, true)).unwrap();
+            if !observer {
+                host.message(b, ready(&host, true)).unwrap();
+            }
+            for (seat, id, receiver, name) in [(0, a, ra, "Ada"), (1, b, rb, "Bo")] {
+                let live = last_of_type(&drain(&receiver), "turn");
+                host.disconnect(id);
+                let (new, rx) = peer(&mut host);
+                join_as(&mut host, new, seat, name);
+                let report = &last_of_type(&drain(&rx), "welcome")["last_turn"];
+                assert_eq!(report["events"], live["events"]);
+                let shortage = report["events"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|e| e["type"] == "SupplyShortage" && e["player"] == 0)
+                    .unwrap();
+                if seat == 0 || observer {
+                    assert_eq!(shortage["reason"]["kind"], "NoDeposit");
+                } else {
+                    assert!(shortage.get("reason").is_none());
+                }
+            }
+        }
     }
 
     #[test]

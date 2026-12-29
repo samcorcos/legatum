@@ -230,7 +230,7 @@ impl TurnFrameTime {
     }
 }
 
-/// The last era in a turn play time's 1-based `era` (`objectives::era_of`): Future.
+/// The last era in a turn play time's 1-based `era` (`eras::era_of`): Future.
 const LAST_ERA_1_BASED: u8 = legatum_core::eras::ERA_COUNT as u8;
 
 /// Counts from a single human planning a turn. No event stream or user-supplied strings.
@@ -845,7 +845,8 @@ pub fn snapshot(turn: u32, state: &GameState) -> TurnTelemetry {
                 science_stored: p.science_stored,
                 gold: p.gold,
                 army_strength: scoring::army_strength(state, p.id),
-                techs: p.techs.len() as u32,
+                techs: legatum_core::eras::known_count(state.setup.rule_experiments, &p.techs)
+                    as u32,
                 alive: p.alive,
                 wars: state
                     .players
@@ -920,7 +921,7 @@ mod tests {
         let other_city = found(PlayerId(1), 12);
 
         capture_city(&mut state, capital, PlayerId(0), &mut events);
-        scoring::update(&mut state, &mut events);
+        scoring::refresh(&mut state);
 
         assert!(state.finished);
         assert_eq!(state.winner, Some(TeamId(0)));
@@ -935,7 +936,7 @@ mod tests {
         setup.players.truncate(2);
         setup.turn_limit = Some(1);
         let mut state = legatum_core::new_game(&setup);
-        scoring::update(&mut state, &mut Vec::new());
+        scoring::refresh(&mut state);
 
         assert!(state.finished);
         assert_eq!(state.winner, Some(TeamId(0)));
@@ -1266,6 +1267,30 @@ mod tests {
     }
 
     #[test]
+    fn an_ended_game_closes_its_archive_as_abandoned_and_round_trips_its_save() {
+        let mut setup = GameSetup::standard(7, [Faction::Sparta, Faction::Egypt]);
+        setup.players[0].is_human = true;
+        let mut session = Session::new(&setup, |_| BrainKind::Scripted);
+        session.step(&OrderMap::new());
+        session.end_early().unwrap();
+        assert!(session.end_early().is_err());
+        let archive = session.history.as_ref().unwrap();
+        archive.validate().unwrap();
+        assert_eq!(archive.metadata.outcome, "abandoned");
+        assert!(archive.metadata.finished_at.is_some());
+
+        let saved = session.save_json();
+        let reloaded = Session::from_save_json(&saved, |_| BrainKind::Scripted).unwrap();
+        assert!(reloaded.state.ended_early());
+        assert!(reloaded.history.is_some());
+
+        // An ended save whose state is not the recorded one is still refused.
+        let mut tampered: serde_json::Value = serde_json::from_str(&saved).unwrap();
+        tampered["players"][0]["gold"] = 9999.into();
+        assert!(Session::from_save_json(&tampered.to_string(), |_| BrainKind::Scripted).is_err());
+    }
+
+    #[test]
     fn continue_after_victory_freezes_archive_and_round_trips_save() {
         let mut setup = GameSetup::standard(7, [Faction::Sparta, Faction::Egypt]);
         setup.players.truncate(2);
@@ -1275,7 +1300,7 @@ mod tests {
         setup.turn_limit = Some(1);
         let mut session = Session::new(&setup, |_| BrainKind::Scripted);
         // Guarantee seat 0 wins cleanly at the turn limit with a valid state.
-        session.state.players[0].faction_goal_done = true;
+        legatum_core::missions::fixture::score(&mut session.state, PlayerId(0), 1);
         session.step(&OrderMap::new());
         assert!(session.state.finished);
         assert_eq!(session.state.winner, Some(TeamId(0)));

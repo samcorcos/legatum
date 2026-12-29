@@ -1,3 +1,6 @@
+import { flyersOf, middleOf } from './airFlights';
+import { Board } from './view';
+import { tableStandIn } from './tableStandIn';
 import { describe, expect, it } from 'vitest';
 import { buildCombatPlan, interceptionHex, interceptImpacts, interceptPoses, INTERCEPT_FALL_MS, INTERCEPT_LABEL_MS, type FxIntercept } from './combatFx';
 import { airAt, drawInterceptLabel, interceptBad, interceptCaption, type FxView } from './combatFxDraw';
@@ -147,10 +150,10 @@ describe('the "Intercepted" slip keeps clear (#2428)', () => {
     meet: { x: 500, y: 500 }, strikerFrom: { x: 500 - Math.cos(course) * 300, y: 500 - Math.sin(course) * 300 }, base: { x: 500 + home.x, y: 500 + home.y },
   });
   /** The slip as drawn at `t`: 9 px a letter wide. */
-  const slip = (x: FxIntercept, t: number, v: FxView): Box => {
+  const slip = (x: FxIntercept, t: number, v: FxView, resultWidth?: number): Box => {
     let box: Box | null = null;
     const ctx = new Proxy({} as Record<string, unknown>, {
-      get: (o, k: string) => k === 'measureText' ? (s: string) => ({ width: s.length * 9 }) : k === 'fillRect' ? (bx: number, y: number, w: number, h: number) => { box ??= { x: bx, y, w, h }; } : o[k] ?? (() => undefined),
+      get: (o, k: string) => k === 'measureText' ? (s: string) => ({ width: resultWidth != null && s === interceptCaption(x) ? resultWidth : s.length * 9 }) : k === 'fillRect' ? (bx: number, y: number, w: number, h: number) => { box ??= { x: bx, y, w, h }; } : o[k] ?? (() => undefined),
       set: (o, k: string, value) => { o[k] = value; return true; },
     });
     drawInterceptLabel(ctx as unknown as CanvasRenderingContext2D, x, t, v);
@@ -168,6 +171,69 @@ describe('the "Intercepted" slip keeps clear (#2428)', () => {
     x: cx + (p.x - 500) * hexPx / HEX_SIZE, y: cy + (p.y - 500) * hexPx / HEX_SIZE,
   }) });
 
+  /** Project the actual flight tracks through the renderer's lens, with the ground meeting at screen y. */
+  const table = (x: FxIntercept, y: number) => {
+    const board = new Board(tableStandIn(20, 20, 0, undefined, true));
+    const cam = { ...x.meet, zoom: HEX_PX / HEX_SIZE, table: { lean: 50, turn: 0, board } };
+    cam.y += x.meet.y - board.level(cam, 1000, 600, 500, y).y;
+    const plan = buildCombatPlan([intercept()], view(), view())!;
+    const flights = flyersOf({ ...plan, intercepts: [x] });
+    return seen({ toScreen: (p) => board.at(cam, 1000, 600, p.x, p.y, 0),
+      plane: (_, role, t) => {
+        const spot = flights.find((f) => f.role === role)!.at(t);
+        return { solid: true, share: 1, at: spot && middleOf(cam, 1000, 600, spot) };
+      } });
+  };
+
+  it.each([300, 400])('clears solid aircraft through the caption at 50°, 72 px and meeting y=%i', (y) => {
+    let overlaps = 0;
+    for (let a = 0; a < 12; a++) for (let b = 0; b < 12; b++) {
+      const x = met(a * Math.PI / 6, { x: Math.cos(b * Math.PI / 6) * 120, y: Math.sin(b * Math.PI / 6) * 120 });
+      const v = table(x, y);
+      for (let t = x.tMeet + 50; t < x.tMeet + INTERCEPT_LABEL_MS; t += 100) {
+        const box = slip(x, t, v), poses = interceptPoses(x, t);
+        for (const role of ['striker', 'fighter'] as const) {
+          const at = v.plane!(x, role, t).at;
+          if (at && (poses[role]?.alpha ?? 0) >= 0.3 && meets(box, { x: at.x - 6, y: at.y - 6, w: 12, h: 12 })) overlaps++;
+        }
+      }
+    }
+    expect(overlaps).toBe(0);
+  });
+
+  it('uses only the visible track for the row and side, even when the meeting is below the screen', () => {
+    const x = met(0, { x: 120, y: 0 }), end = x.tOut + 500;
+    const visible = { x: 500, y: 460 };
+    for (const role of ['striker', 'fighter'] as const) {
+      const place = (side: number, share: number) => slip({ ...x, base: { x: 500 + side * 120, y: 500 } }, end, {
+        ...pan(500, 820), plane: (_, which) => which === role ? { solid: true, share: 1, at: visible }
+          : { solid: true, share, at: share ? null : { x: 500 + side * 60, y: 120 } },
+      });
+      const b = place(1, 0);
+      expect(b.y).toBeCloseTo(visible.y - HEX_PX * 1.45 - 22 * 0.9);
+      expect(place(-1, 0)).toEqual(b);
+      expect(place(-1, 1)).toEqual(b);
+    }
+  });
+
+  it('rescans the same meeting as a pack loads, the projection moves and a fighter crosses into sight', () => {
+    const x = met(0, { x: 120, y: 0 }), end = x.tOut + 500;
+    let solid = false, share = 0, at = { x: 0, y: 0 };
+    const v: FxView = { ...pan(500, 450), plane: (_, role, t) => role === 'striker'
+      ? { solid: false, share: 1, at: null }
+      : { solid, share: t > x.tOut ? share : 0, at } };
+    const before = slip(x, end, v);
+    const middle = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
+    at = middle(before);
+    share = 1;
+    expect(slip(x, end, v)).toEqual(before); // The missing pack still flies at the painted point.
+    solid = true;
+    const after = slip(x, end, v);
+    expect(meets(after, { ...at, w: 1, h: 1 })).toBe(false);
+    at = middle(after);
+    expect(meets(slip(x, end, v), { ...at, w: 1, h: 1 })).toBe(false);
+  });
+
   it('keeps clear after panning back, crosses the edge smoothly and fits above an offscreen meeting', () => {
     let overlaps = 0, jumps = 0, clipped = 0;
     for (let a = 0; a < 12; a++) for (let b = 0; b < 12; b++) {
@@ -183,18 +249,57 @@ describe('the "Intercepted" slip keeps clear (#2428)', () => {
     expect({ overlaps, jumps, clipped }).toEqual({ overlaps: 0, jumps: 0, clipped: 0 });
   });
 
-  it('rechecks the aircraft while pinching away from the top edge or zooming out around the pointer', () => {
-    const overlaps = [0, 0];
-    for (let a = 0; a < 12; a++) for (let b = 0; b < 12; b++) for (const wheel of [false, true]) {
+  it('uses the wider spots at the top edge only when the nearer rows cannot clear the aircraft', () => {
+    let overlaps = 0, wideInside = 0;
+    for (let a = 0; a < 12; a++) for (let b = 0; b < 12; b++) {
+      const x = met(a * Math.PI / 6, { x: Math.cos(b * Math.PI / 6) * 120, y: Math.sin(b * Math.PI / 6) * 120 });
+      const inside = slip(x, x.tOut + 600, pan(500, 400));
+      if (Math.abs(inside.x + inside.w / 2 - 500) > 2.2 * HEX_PX + 0.001) wideInside++;
+      if (hidden({ ...x }, pan(500, 150)).length) overlaps++;
+    }
+    expect({ overlaps, wideInside }).toEqual({ overlaps: 0, wideInside: 0 });
+  });
+
+  it.each([
+    { steps: 4, from: 72, to: 56, pointerY: 590 },
+    { steps: 20, from: 72, to: 56, pointerY: 590 },
+    { steps: 20, from: 110, to: 60, pointerY: 550 },
+    { steps: 20, from: 72, to: 66, pointerY: null },
+  ])('stays clear and steady over $steps steps from $from to $to px', ({ steps, from, to, pointerY }) => {
+    let overlaps = 0, moved = 0, mostHops = 0;
+    for (let a = 0; a < 12; a++) for (let b = 0; b < 12; b++) {
       const x = met(a * Math.PI / 6, { x: Math.cos(b * Math.PI / 6) * 120, y: Math.sin(b * Math.PI / 6) * 120 });
       const frame = (f: number) => {
-        const r = 72 - (wheel ? 16 : 6) * f;
-        return pan(500, wheel ? 590 + (150 - 590) * r / 72 : 150 + 250 * f, r);
+        const r = from + (to - from) * f;
+        return pan(500, pointerY == null ? 150 + 250 * f : pointerY + (150 - pointerY) * r / from, r);
       };
-      for (let i = 0; i <= 20; i++) slip(x, x.tOut + 600, frame(i / 20));
-      if (hidden(x, frame(1)).length) overlaps[Number(wheel)]++;
+      let previous = 0, hops = 0;
+      for (let i = 0; i <= steps; i++) {
+        const v = frame(i / steps), box = slip(x, x.tOut + 600, v);
+        // Measure horizontal changes in hex radii so zoom alone never counts as a hop.
+        const side = Math.round((box.x + box.w / 2 - 500) / v.hexPx * 10);
+        if (i && side !== previous) hops++;
+        previous = side;
+      }
+      if (hops) moved++;
+      mostHops = Math.max(mostHops, hops);
+      if (hidden(x, frame(1)).length) overlaps++;
     }
-    expect(overlaps).toEqual([0, 0]);
+    expect(overlaps).toBe(0);
+    expect(mostHops).toBeLessThanOrEqual(pointerY == null ? 1 : 2);
+    if (pointerY == null) expect(moved).toBeLessThanOrEqual(5);
+  });
+
+  it('keeps a crowded far-corner result on screen near its fight despite contact with a seal margin', () => {
+    // Live 1440×900 view at 0.4×, with Waypost Seven and Berea by the upper right corner.
+    const x = met(0, { x: 120, y: 0 }), cx = 1374.87, cy = 30.4;
+    const v = { ...pan(cx, cy, 14.4), far: true, w: 1440, h: 900, plates: [
+      { x: 1218.7, y: 31.56, w: 124, h: 38 }, { x: 1355.87, y: 9.96, w: 74, h: 38 },
+    ], figures: [{ x: 1351.6, y: 60, w: 21.6, h: 28 }] };
+    const box = slip(x, x.tOut + 600, v, 106);
+    expect(Math.min(box.x, box.y, v.w - box.x - box.w, v.h - box.y - box.h)).toBeGreaterThanOrEqual(0);
+    expect(Math.hypot(box.x + box.w / 2 - cx, box.y + box.h / 2 - cy)).toBeLessThan(6.1 * v.hexPx);
+    expect(box.y + box.h - v.plates[0].y).toBeLessThanOrEqual(3);
   });
 
   it('keeps the whole slip in view when the same fight pans into a corner, then lets it leave', () => {

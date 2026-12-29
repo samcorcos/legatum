@@ -63,7 +63,7 @@ export function roadsFixture(opts: { players?: number; width?: number; height?: 
   if (hall) {
     mine.buildings = ['YamRelayStation'];
     f.players[0].hallCity = mine.id;
-    f.players[0].goalHolder = 0; f.players[0].factionGoalDone = true; f.players[0].factionGoalReachedBefore = true;
+    f.players[0].factionGoalDone = true;
   }
   if (works) {
     // Roadworks: you know Field Logistics and can build them; 'built' stands in your central city, with its links.

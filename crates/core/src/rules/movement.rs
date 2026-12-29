@@ -1414,6 +1414,8 @@ const TILE_ROAD: u16 = 1 << 6;
 const TILE_COAST: u16 = 1 << 7;
 const TILE_ROUGH: u16 = 1 << 8;
 const TILE_COST_SHIFT: u32 = 9;
+// The cached cost occupies three bits. Ocean is water with a second research gate.
+const TILE_OCEAN: u16 = 1 << (TILE_COST_SHIFT + 3);
 
 const OCC_MOVER: u8 = 1 << 0;
 const OCC_STAYING: u8 = 1 << 1;
@@ -1452,7 +1454,8 @@ impl MovementBorderCache {
         self.tile_info.clear();
     }
 
-    fn ensure_tile_info(&mut self, map: &crate::state::Map) {
+    fn ensure_tile_info(&mut self, state: &GameState) {
+        let map = &state.map;
         if self.tile_info.len() == map.len() {
             return;
         }
@@ -1465,8 +1468,11 @@ impl MovementBorderCache {
             if t.is_road() {
                 bits |= TILE_ROAD;
             }
-            if t.terrain == Terrain::Coast {
+            if state.setup.rule_experiments.embarked_on(t.terrain) {
                 bits |= TILE_COAST;
+                if t.terrain == Terrain::Ocean {
+                    bits |= TILE_OCEAN;
+                }
             } else if matches!(t.terrain, Terrain::Hills | Terrain::Forest) {
                 bits |= TILE_ROUGH;
             }
@@ -1783,15 +1789,17 @@ fn next_step(
                 }
                 if direct_cost == 2
                     && (state.map.tiles[start_idx].river & (1u8 << dir)) == 0
-                    && state.map.tiles[start_idx].terrain != Terrain::Coast
+                    && !state
+                        .setup
+                        .rule_experiments
+                        .embarked_on(state.map.tiles[start_idx].terrain)
                     && goto_tile.terrain.move_cost() == Some(2)
                     && !goto_tile.is_road()
                     && (!state.can_embark_coast(owner)
                         || !goto.neighbors().into_iter().any(|nb| {
-                            state
-                                .map
-                                .get(nb)
-                                .is_some_and(|t| t.terrain == Terrain::Coast)
+                            state.map.get(nb).is_some_and(|t| {
+                                state.setup.rule_experiments.embarked_on(t.terrain)
+                            })
                         }))
                 {
                     return Some(StepRoute::Single(goto));
@@ -1839,7 +1847,7 @@ fn next_step(
     let reserved_hard = &hard_buf[..hard_len];
     let reserved_soft = &soft_buf[..soft_len];
 
-    borders.ensure_tile_info(&state.map);
+    borders.ensure_tile_info(state);
     let in_closed = (routing.flags_for(state, borders, owner, military)[start_idx] & BIT_OPEN) == 0;
     if in_closed {
         let _ = borders.exits_for(state, owner);
@@ -1876,10 +1884,13 @@ fn next_step(
                 return None;
             }
             let tb = self.tile_info[bi];
-            if self.can_embark && (tb & TILE_COAST) != 0 {
+            if self.can_embark
+                && (tb & TILE_COAST) != 0
+                && (tb & TILE_OCEAN == 0 || self.state.can_cross_ocean(self.unit.owner))
+            {
                 return Some(1);
             }
-            let base = i32::from(tb >> TILE_COST_SHIFT);
+            let base = i32::from((tb >> TILE_COST_SHIFT) & 7);
             if base == 0 {
                 // Impassable terrain is cached for all players. Price only Swiss
                 // crossings and a hostile peak at the very end of a pursuit.
@@ -2026,8 +2037,10 @@ fn next_step(
         for &si in reserved_soft {
             dyn_flags[si] |= ROUTE_BIT_SOFT;
         }
-        let unit_bits =
-            u64::from(can_embark) | (u64::from(is_chariot) << 1) | (u64::from(ignores_rough) << 2);
+        let unit_bits = u64::from(can_embark)
+            | (u64::from(is_chariot) << 1)
+            | (u64::from(ignores_rough) << 2)
+            | (u64::from(state.can_cross_ocean(owner)) << 3);
         let cache_key = (start_idx as u64)
             | ((goto_idx as u64) << 8)
             | ((moves_left as u64) << 16)
@@ -5092,8 +5105,8 @@ mod tests {
 
         // Static tile_info change clears cached entries.
         let mut changed_info = tile_info;
-        changed_info[2] |= TILE_ROAD;
-        cache.sync_static(4, 4, true, &changed_info);
+        changed_info[2] |= TILE_OCEAN;
+        cache.sync_static(4, 4, false, &changed_info);
         assert_eq!(cache.lookup(key, &dyn_flags), None);
     }
 }

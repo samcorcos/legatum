@@ -72,6 +72,8 @@ interface AssaultGarrison {
  * the garrison). Numbers come from core; the card only words them.
  */
 export interface CityAssaultForecast {
+  /** Gold if melee takes the city after ranged fire. Older hosts omit this. */
+  sack_gold?: number;
   /** Attacks pooled, this one included. */
   attacks: number;
   city_hp: number;
@@ -89,6 +91,8 @@ export interface CityAssaultForecast {
   capture_chance: number;
   /** A melee attack is among the pooled ones. */
   can_capture: boolean;
+  /** Bombardment kills the last population before the city can be taken. */
+  city_destroyed?: boolean;
   /** Core `forecast::AssaultShare`: each pooled attack's part, this one first (#2106). */
   shares?: AssaultShare[];
 }
@@ -102,6 +106,8 @@ export interface AssaultShare {
   walls: number;
   city_hp: number;
   defenders?: number;
+  /** Population killed by this hit. Omitted at zero or on older hosts. */
+  population?: number;
   /** The city's Air Defence stops this strike: it deals nothing. */
   intercepted?: boolean;
 }
@@ -178,10 +184,11 @@ export type BuildingKind =
   | 'KennedySpaceCenter'
   | 'FertilizerWorks'
   | 'HaberBoschPlant'
-  | 'MunitionsWorks';
+  | 'MunitionsWorks'
+  | 'ChipFab';
 
 /** One manufactured strategic material in Industry (Beta). */
-export type ManufacturedGood = 'Steel' | 'Munitions' | 'Machines';
+export type ManufacturedGood = 'Steel' | 'Munitions' | 'Machines' | 'Microchips';
 
 /** Unified direct strategic supply kind shown on build, unit, upgrade, and aircraft cards. */
 export type SupplyKind = Resource | ManufacturedGood;
@@ -207,10 +214,12 @@ export type TechId =
   | 'Education'
   | 'CropRotation'
   | 'Gunpowder'
+  | 'PikeAndShot'
   | 'Metallurgy'
   | 'MilitaryEngineering'
   | 'Banking'
   | 'PrintingPress'
+  | 'ScientificMethod'
   | 'Rifling'
   | 'MilitaryScience'
   | 'Cannonry'
@@ -219,11 +228,13 @@ export type TechId =
   | 'Railways'
   | 'ReplaceableParts'
   | 'Combustion'
+  | 'Automobile'
   | 'Steel'
   | 'AssemblyLine'
   | 'Flight'
   | 'Electricity'
   | 'MassMobilisation'
+  | 'Penicillin'
   | 'Rocketry'
   | 'ArmouredWarfare'
   | 'AirPower'
@@ -231,6 +242,8 @@ export type TechId =
   | 'Refrigeration'
   | 'MechanisedWarfare'
   | 'CompositeArmour'
+  | 'Semiconductors'
+  | 'NuclearFission'
   | 'GuidedMissiles'
   | 'JetEngines'
   | 'GreenRevolution'
@@ -451,6 +464,7 @@ export interface UnitView {
   unsupplied?: Resource | null;
   /** Industry (Beta) (#3691): manufactured good (Steel, Munitions, Machines) this unit is short of. */
   unsupplied_manufactured?: ManufacturedGood | null;
+  also_unsupplied?: ManufacturedGood | null;
   /** Industry (Beta) (#3691): true when this unit's optional Siege is short of Steel. */
   unsupplied_siege_steel?: boolean;
   /** Industry (Beta) (#3333): true whenever `unsupplied_manufactured` or `unsupplied_siege_steel` is set. */
@@ -542,6 +556,7 @@ export interface UnavailableOption {
   reason: string;
   /** Missing in-city building predecessor, provided by core when this is an upgrade path. */
   prerequisite_building?: BuildingKind | null;
+  queue_blocker?: { item: ProductionItem; reason: string } | null;
   production_banked: number;
 }
 
@@ -578,8 +593,6 @@ export interface CityDetail {
   turns_to_grow: number | null;
   producing: ProductionItem | null;
   production_queue?: ProductionItem[];
-  /** A rival completed the world wonder this city was building; it waits for a new choice (core `City.wonder_lost`). */
-  wonder_lost?: WonderLoss | null;
   build_automation?: CityBuildFocus | null;
   last_auto_pick?: ProductionItem | null;
   auto_queued?: ProductionItem | null;
@@ -635,6 +648,7 @@ export interface CityDetail {
   /** Conquest disposition under `rule_experiments.provinces` (omitted when Annexed / off). */
   disposition?: CityDisposition;
   province_seat?: boolean;
+  colony?: boolean;
   province_of?: CityId | null;
   province_manual_override?: boolean;
   annex_remaining_production?: number | null;
@@ -709,11 +723,8 @@ export interface CityView {
   detail: CityDetail | null;
 }
 
-/** One way a player scored: the core's `types::VpSource`. A held goal (a capturable item) scores for whoever holds it, so the goal names its empire (`of`). */
-export type VpSource = { kind: 'Mission'; chapter: number; route: number } | { kind: 'GreatWork'; of: PlayerId } | { kind: 'FactionGoal'; of: PlayerId } | { kind: 'EraObjective'; era: number } | { kind: 'CapitalTaken'; capital: CityId };
-
-/** Core `goals::GoalRule`: which rule a goal follows (the Aztecs use the Swarm rule for the New Fire). */
-export type GoalRule = 'None' | 'Hoard' | 'Swarm' | 'Sakoku' | 'Diwan' | 'Walls' | 'Factories' | 'Wild' | 'Retire' | 'Hall' | 'Broadcast' | 'Colonia' | 'Tomb' | 'ScorchedEarth';
+/** One way a player scored: the core's `types::VpSource`. */
+export type VpSource = { kind: 'Mission'; chapter: number; route: number } | { kind: 'CapitalTaken'; capital: CityId };
 
 /** The parts of a Blitz score, in the engine's order. */
 export type ScorePart = 'Cities' | 'Buildings' | 'Technologies' | 'Citizens' | 'Vp';
@@ -731,28 +742,18 @@ export interface PlayerPublic {
   vp: number;
   /** Blitz only: [part, how many, points] per part. Absent or empty in a standard game. */
   score?: [ScorePart, number, number][];
-  /** What the VP are made of, by id: era objectives, captured capitals, Great Works and faction goals. */
+  /** What the VP are made of, by id: missions and captured capitals. */
   vp_sources: [VpSource, number][];
   capitals_taken?: [CityId, string][];
   /** Its original capital still stands in its own team's hands (public; core `scoring::capital_stands`). Absent in older views: standing. */
   capital_stands?: boolean;
   cities: number;
   faction_goal_done: boolean;
-  /** Sakoku (Japan): the country is closed, with the turn ends it has been closed (public). Null while open. */
-  sakoku_turns?: number | null;
   /** Egypt is building its Royal Tomb (public): none of its cities builds or grows while it does. Absent when not. */
-  /** A Levy Age card in force (public): these resources supply this empire nothing through turn `until`. */
-  levy?: { until: number; resources: Resource[] } | null;
-  /** A Treatise being paid (public): this empire's Science goes to it, not to research. */
-  treatise?: { era: number; price: number; paid: number } | null;
-  /** An Inca Tribute being paid in Food (public): this empire's cities don't grow until it is paid. */
-  food_tribute?: { era: number; price: number; paid: number } | null;
   tomb_work?: boolean;
   /** Turn ends of work this empire has put toward its Royal Tomb (public; kept across a pause, absent at 0). */
   tomb_turns?: number;
-  /** The rule this empire's goal follows (core `goals::GoalRule`; public). */
-  goal_rule?: GoalRule | null;
-  /** The empire's current era, 1-based (1 Ancient .. 9 Future; core `objectives::era_of`): it rises the turn the previous era's last technology lands. Public. */
+  /** The empire's current era, 1-based (1 Ancient .. 9 Future; core `eras::era_of`): it rises the turn the previous era's last technology lands. Public. */
   era: number;
   /** Its current Gold, public to every player (0 once dead). */
   gold?: number;
@@ -850,6 +851,8 @@ export interface ScheduleSlot {
   arrival_turn: number | null;
 }
 export interface ResearchView {
+  ocean_tech?: TechId;
+  ocean_open?: boolean;
   science_conversion?: 'Gold' | 'Food' | 'Production';
   /** The empire's current era (first era with an unknown technology), 0 (Ancient) to 8 (Future). */
   era: number;
@@ -873,81 +876,6 @@ export interface ResearchView {
   available: TechOption[];
   catalog: TechOption[];
   unlocks: TechUnlock[];
-}
-
-/** VP v2: the families an era objective can come from. */
-export type ObjectiveFamily = 'Pay' | 'Fight';
-
-/** What a World Age card costs (core `objectives::Price`). */
-export type AgePrice =
-  | { price: 'Gold'; amount: number }
-  /** The Inca (no Gold) pay a Tribute in Food: their cities don't grow until it is paid. */
-  | { price: 'Food'; amount: number }
-  | { price: 'Science'; amount: number }
-  | { price: 'Veterans'; units: number; level: number }
-  | { price: 'Supply'; resources: Resource[]; turns: number }
-  | { price: 'People'; cities: number }
-  | { price: 'Captures'; cities: number };
-
-/** The kinds of World Age card (core `objectives::Objective`). */
-export type AgeCardKind =
-  | 'Tribute' | 'Treatise' | 'Triumph' | 'Levy' | 'Emigration' | 'HumbleTheMighty' | 'Breach';
-
-/** One public era objective (VP v2); `slot` is 0 Build, 1 Expand, 2 Fight, or in a World Age game always 0 (one card per Age). */
-export interface ObjectiveView {
-  slot: number;
-  family: ObjectiveFamily;
-  /** The card's short name ("Tribute"). */
-  name: string;
-  /** The card's rule at today's price. */
-  text: string;
-  target: number;
-  /** The VP the card is worth: 1, or 2 from the Machine Age on. */
-  vp: number;
-  /** What the card costs if paid in the current Age. Absent until the Age begins. */
-  price?: AgePrice | null;
-  /** What it will cost once the next Age begins, when that is dearer. */
-  next_price?: AgePrice | null;
-  /** The rule behind the text, as the engine serializes it (the AI keys on it; the app only echoes it back to the engine). */
-  objective: { kind: AgeCardKind };
-}
-
-/** VP v2: an era's public objectives and who has entered and scored it. Era 1 has none, so the list starts at era 2. */
-export interface EraView {
-  era: number;
-  name: string;
-  objectives: ObjectiveView[];
-  entered_by: PlayerId[];
-  scored_by: { player: PlayerId; slot: number; turn: number }[];
-}
-
-/** VP v2: the viewer's own progress on one era objective (eras entered, plus the next one). */
-export interface ObjectiveProgress {
-  era: number;
-  slot: number;
-  current: number;
-  target: number;
-  entered: boolean;
-  era_scored: boolean;
-  /** World Ages: the turn the Age began. */
-  entered_turn?: number | null;
-  /** A paid card can be paid now; a capture card is met and scores at turn end. */
-  ready?: boolean | null;
-  /** Why the viewer cannot pay the card now (paid cards only; absent when it can). */
-  blocker?: string | null;
-  /** Triumph: the units that may retire, most promoted first. */
-  veterans?: UnitId[];
-  /** Emigration: the cities that would be halved and the people each loses. */
-  cities?: [CityId, number][];
-  /** Levy: the viewer's units that would go unsupplied. */
-  units_hit?: number;
-}
-
-/** Own holding total for a World Age card. */
-export interface ObjectiveAccounting {
-  era: number;
-  slot: number;
-  total: number;
 }
 
 /** A team that has reached its VP target wins once it has held it this many consecutive turns (10 turns); dropping below resets the count. Public. */
@@ -1155,6 +1083,10 @@ export interface DiplomacyView {
   resource_deals?: ActiveResourceDeal[];
   /** Public spare strategic resource supply per met living empire (mutually revealed resources only). Omitted when empty. */
   spare_supply?: Record<number, Partial<Record<Resource, number>>>;
+  /** Renewal-inclusive exportable spare per met supplier with an expiring lease (`turns_left <= 5`) to `me`. */
+  renewable_import_spare?: Record<number, Partial<Record<Resource, number>>>;
+  /** Extra export capacity `me` unlocks specifically when renewing expiring leases to each met buyer. */
+  renewable_export_credit?: Record<number, Partial<Record<Resource, number>>>;
   /** Deals are on in this game (core `GameSetup::deals`). Omitted when off. */
   deals?: boolean;
   actions: DiplomaticAction[];
@@ -1166,41 +1098,6 @@ interface BarbarianCampView {
   visible: boolean;
 }
 
-/** Russia's Scorched Earth action (core `rules::actions::ScorchedEarthView`; own view only). */
-export interface ScorchedEarthView {
-  required: number;
-  standing?: number;
-  improvements: number;
-  strategic_deposits: number;
-  blocker?: string | null;
-}
-
-/** One city's share of the New Fire (core `events::SwarmLoss`). */
-interface SwarmLoss { city: CityId; lost: number; population: number; tiles: number }
-
-/** One city's part of the New Fire, previewed (core `rules::actions::SwarmCityView`). */
-export interface SwarmCityView { city: CityId; lost: number; population: number; tiles: Hex[] }
-interface SwarmView {
-  /** Population sacrificed. */
-  population: number;
-  /** Population the empire can spare now (every city keeps 1). */
-  spare: number;
-  /** Why the New Fire can't be ordered now. */
-  blocker: string | null;
-  cities: SwarmCityView[];
-}
-/** Japan's Sakoku vow (core `rules::actions::SakokuView`; own view only). */
-interface SakokuView {
-  closed: boolean;
-  /** Turn ends spent closed (0 while open). */
-  turns: number;
-  /** Turn ends the country must stay closed before it holds its VP. */
-  target: number;
-  /** The VP scores now: the countdown is done. */
-  holding: boolean;
-  /** Why the next move (closing, or reopening) can't be ordered now. */
-  blocker: string | null;
-}
 /** Egypt's Royal Tomb (core `rules::actions::TombView`; own view only). */
 export interface TombView {
   /** The work is on: no city builds or grows. */
@@ -1270,10 +1167,6 @@ interface WildView {
 
 /** The viewer's one-time actions (core `rules::actions::ActionsView`). */
 export interface ActionsView {
-  swarm?: SwarmView | null;
-  /** Russia: Scorched Earth (absent once enacted or for other empires). */
-  scorched_earth?: ScorchedEarthView | null;
-  sakoku?: SakokuView | null;
   /** Egypt: the Royal Tomb (absent for every other empire). */
   tomb?: TombView | null;
   /** Rome: present while its goal is open (no Colonia Victrix stands). */
@@ -1327,6 +1220,14 @@ export interface IndustryView {
   machines_used: number;
   machines_reserved?: number;
   machines_idle?: number;
+  microchips_supply?: number;
+  microchips_used?: number;
+  microchips_reserved?: number;
+  microchips_idle?: number;
+  chip_fab_cities?: CityId[];
+  building_chip_fab?: boolean;
+  silicon_available?: number;
+  nuclear_fission?: boolean;
   steel_for_machines?: number;
   oil_available?: number;
   forge_cities?: CityId[];
@@ -1359,6 +1260,7 @@ export interface DeedProgress {
 
 /** One of your own cities as a place for a mission: legal and nearest to done first, the rest with the reason. */
 export interface MissionCity {
+  wonders?: { option: ProductionOption; other_sites: WonderPreview[] }[];
   city: CityId;
   blocker?: string;
   /** Where each deed would stand on the first turn. With a blocker too, only another mission of yours stands in the way. */
@@ -1372,6 +1274,7 @@ export interface MissionCity {
  * history, rules) are the engine's static catalog, `missions/catalog.ts`.
  */
 export interface MissionView {
+  muster?: [number, string];
   player: PlayerId;
   /** 1 to 8: one for each World Age from the Classical. */
   chapter: number;
@@ -1387,6 +1290,8 @@ export interface MissionView {
   since?: number;
   /** Done once already: its prize comes only the first time, so doing it again gives only VP. */
   prize_given?: boolean;
+  /** A later use for the building in this city, only on the first completion turn. */
+  prize_use?: string;
   /** Your team's missions under way. */
   deeds?: DeedProgress[];
   /** What its city makes next for it, by itself; your own missions under way only. */
@@ -1398,7 +1303,9 @@ export interface MissionView {
 }
 
 export interface PlayerView {
-  /** Mission trees (Beta, #3430): absent or empty with the beta off. */
+  /** Watched, not played (AI against AI, or a spectator's whole-map view): omitted when false. */
+  observer?: boolean;
+  /** Missions (#3430): absent or empty in a game saved before they were the standard. */
   missions?: MissionView[];
   /** Provinces (#3333): this empire's provincial Seats, member cities, paid Patterns, and catch-up forecasts. */
   provinces?: ProvinceView[];
@@ -1431,11 +1338,8 @@ export interface PlayerView {
   /** Industry (Beta) supply & road-corridor state (`core::industry::IndustryView`); omitted in standard games. */
   industry?: IndustryView | null;
   research: ResearchView;
-  /** Every era after the first, with its public objectives. */
-  eras: EraView[];
-  /** VP v2: your own progress on the objectives of the eras you have entered and the next one. */
-  objective_progress: ObjectiveProgress[];
-  objective_accounting?: ObjectiveAccounting[];
+  /** The newest World Age, 1-based (public; core `GameState::world_age`): it opens a chapter of missions for everyone. */
+  world_age: number;
   development?: DevelopmentForecast | null;
   /** Your own faction goal's progress, for every faction: none once a Permanent goal is done, always there for a Live or Held one. Rivals' progress is private. */
   faction_goal?: FactionGoalView | null;
@@ -1450,7 +1354,7 @@ export interface PlayerView {
   royal_tombs?: GoalCityView[];
   /** Where each Royal Tomb under construction will stand (core `goals::tomb_site`), one per empire whose work is on (public). `holder` is the city's owner. */
   tomb_sites?: GoalCityView[];
-  /** Your goods on the roads this turn, for the 3D map: the tiles from the sender's city to the receiver's, Food a turn (or as much as leased resources count for), and the sender's era, 0-based. */
+  /** 3D road traffic in travel order. Own deliveries have the full known path and load. Other traffic has only visible stretches and a coarse rate. The sender’s era is 0-based. */
   caravans?: { path: number[]; load: number; era: number }[];
   /** Your team's aircraft, each in one city's hangar (never on the map). */
   aircraft?: AircraftView[];
@@ -1469,7 +1373,12 @@ export interface PlayerView {
   finished: boolean;
   /** True once a won game has been resumed after victory ("One more turn"). */
   continued_after_victory?: boolean;
-  /** The game's public record (core `history::GameHistory`), present only once the game is finished. */
+  /** True once the players ended the game themselves ("End game"). */
+  ended_early?: boolean;
+  /**
+   * The game's record (core `history::GameHistory`): complete once the game is finished. During play it is for the
+   * charts, with only the VP of an empire you have not met and no places (`GameHistory::during_play`).
+   */
   history?: GameHistory | null;
   /** Full map terrain in row-major tile order for the post-game map replay (present only when finished). */
   replay_terrain?: Terrain[];
@@ -1555,8 +1464,6 @@ export type Chronicle =
   | { kind: 'Era'; turn: number; player: PlayerId; era: number; first: boolean }
   | { kind: 'GreatWork'; turn: number; player: PlayerId; building: BuildingKind; city: string }
   | { kind: 'Wonder'; turn: number; player: PlayerId; wonder: Wonder }
-  | { kind: 'Objective'; turn: number; player: PlayerId; era: number; objective: string }
-  | { kind: 'Goal'; turn: number; player: PlayerId }
   | { kind: 'Eliminated'; turn: number; player: PlayerId }
   | { kind: 'HoldStarted'; turn: number; team: TeamId }
   | { kind: 'HoldBroken'; turn: number; team: TeamId }
@@ -1633,15 +1540,9 @@ export type Order =
 
 /**
  * A one-time empire action (core `orders::Action`, serde tag "action"). One order carries them
- * all: `{ type: 'Action', action: { action: 'Swarm' } }`.
+ * all: `{ type: 'Action', action: { action: 'Broadcast' } }`.
  */
 export type GameAction =
-  /** The New Fire (Swarm): offer `goals::AZTEC_NEW_FIRE_POPULATION`, biggest cities first. */
-  | { action: 'Swarm' }
-  /** Russia, Scorched Earth: destroy all owned tile improvements (min 20) for +2 permanent VP. */
-  | { action: 'ScorchedEarth' }
-  /** Japan, Sakoku: close the country (`close: true`) or reopen it. */
-  | { action: 'Sakoku'; close: boolean }
   /** Egypt, the Royal Tomb: start (or resume) the work (`build: true`) or pause it. */
   | { action: 'Tomb'; build: boolean }
   /** Athens, Share the Learning: every rival outside the team gains free techs of its choice. */
@@ -1650,8 +1551,6 @@ export type GameAction =
   | { action: 'ChooseFreeTechs'; techs: TechId[] }
   /** Sparta, Honour the Fallen: retire a veteran standing in an own Agoge city. */
   | { action: 'RetireVeteran'; unit: UnitId }
-  /** Pay a World Age card's price and take its VP (core `Action::PayAgeCard`, carried by `Order::Action`). `units`: the veterans to retire, for a Triumph only. */
-  | { action: 'PayAgeCard'; era: number; units?: UnitId[] }
   /** Celts, Call the warbands: raise a barbarian camp in the territory of every Celts city. */
   | { action: 'CallTheWild' };
 
@@ -1683,6 +1582,9 @@ export type RuinReward =
   | { kind: 'Science'; amount: number; research: RuinResearch | null }
   | { kind: 'Population'; city: CityId; amount: number; population: number; yields: Yields }
   | { kind: 'FreeScout'; unit: UnitId };
+
+export type ShortageReason =
+  | { kind: 'Undelivered' | 'LeasedOut' | 'InactiveDeposits' | 'NoDeposit' };
 
 export type Event =
   | { type: 'WonderDiscovered'; owner: PlayerId; at: Hex; wonder: Wonder; gold: number; science: number }
@@ -1751,7 +1653,8 @@ export type Event =
   | { type: 'CityFounded'; city: CityId; owner: PlayerId; name: string; at: Hex }
   | { type: 'CityGrew'; city: CityId; owner: PlayerId; population: number }
   | { type: 'CityStarved'; city: CityId; owner: PlayerId; population: number }
-  | { type: 'CityCaptured'; city: CityId; from: PlayerId; to: PlayerId; bounty?: number }
+  /** `decisive` (also on `CityRazed`): your team's blow took the last city of an empire eliminated this turn. Core decides it from the full log. */
+  | { type: 'CityCaptured'; city: CityId; from: PlayerId; to: PlayerId; bounty?: number; decisive?: true }
   | { type: 'AthensCityCaptured'; city: CityId; from: PlayerId; to: PlayerId }
   | { type: 'WallsBreached'; city: CityId; owner: PlayerId; by?: PlayerId | null }
   | { type: 'CapitalTaken'; captor: PlayerId; capital: CityId; name: string }
@@ -1760,7 +1663,7 @@ export type Event =
   | { type: 'CapitalLost'; player: PlayerId; capital: CityId; name: string }
   /** Rules 141: shots or air strikes killed population in a city at 0 health with nobody in it (public). */
   | { type: 'CityBombarded'; city: CityId; owner: PlayerId; by: PlayerId; at: Hex; population_lost: number; population_left: number; /** Of `population_lost`, what air strikes killed after the garrison fell (rules 147). */ overkill?: number }
-  | { type: 'CityRazed'; city: CityId; from: PlayerId; by: PlayerId; at: Hex; original_capital?: boolean; sack_gold?: number; camp?: Hex; ordered?: boolean; bombed?: boolean }
+  | { type: 'CityRazed'; city: CityId; from: PlayerId; by: PlayerId; at: Hex; original_capital?: boolean; sack_gold?: number; camp?: Hex; ordered?: boolean; bombed?: boolean; decisive?: true }
   | { type: 'CityRazeTick'; city: CityId; owner: PlayerId; from: PlayerId; at: Hex; population_left: number; gold?: number }
   | { type: 'BuildingDismantled'; city: CityId; owner: PlayerId; building: BuildingKind; reason: string }
   | { type: 'ItemBought'; city: CityId; owner: PlayerId; item: ProductionItem; gold: number }
@@ -1780,23 +1683,10 @@ export type Event =
   | { type: 'TilesReassigned'; from: CityId; to: CityId; owner: PlayerId; tiles: Hex[] }
   | { type: 'AircraftRebased'; plane: UnitId; owner: PlayerId; kind: UnitKind; from: CityId; to: CityId }
   | { type: 'RuinExplored'; unit: UnitId; owner: PlayerId; at: Hex; reward: RuinReward }
-  | { type: 'GreatWorkCompleted'; player: PlayerId; of: PlayerId; building: BuildingKind; vp: number; again: boolean }
-  | { type: 'GreatWorkLost'; player: PlayerId; of: PlayerId; building: BuildingKind; vp: number }
-  /** `active`: the city was building it and stopped; otherwise the wonder was only queued or banked there. */
-  | { type: 'WonderRaceLost'; city: CityId; owner: PlayerId; winner: PlayerId; building: BuildingKind; production: number; gold: number; active?: boolean }
-  /** VP v2: an empire met one of `era`'s objectives (`slot` 0 Build, 1 Expand, 2 Fight) and earned its 1 permanent VP. Public. */
-  /** An empire scored an Age card. `vp` is what it was worth; `how` says what was paid or done ("Paid 320 Gold"). Public. */
-  | { type: 'EraObjectiveScored'; player: PlayerId; era: number; slot: number; objective: string; vp?: number; how?: string }
-  /** An empire starts paying a Treatise: its Science goes to the card until `price` is paid. Public. */
-  | { type: 'TreatiseBegun'; player: PlayerId; era: number; price: number; paid: number }
-  | { type: 'TributeBegun'; player: PlayerId; era: number; price: number }
-  /** An empire's Levy ended. Public. */
-  | { type: 'LevyEnded'; player: PlayerId }
-  /** World Ages: an Age began, so its card is open to every empire. `era` is 1-based; `first` entered it first. Public. */
+  | { type: 'GreatWorkCompleted'; player: PlayerId; of: PlayerId; building: BuildingKind; again: boolean }
+  | { type: 'GreatWorkLost'; player: PlayerId; of: PlayerId; building: BuildingKind }
+  /** World Ages: an Age began, so its missions are open to every empire. `era` is 1-based; `first` entered it first. Public. */
   | { type: 'AgeBegan'; era: number; first: PlayerId }
-  /** `again`: a Live goal regained (absent on a first completion). */
-  | { type: 'FactionGoalCompleted'; player: PlayerId; faction: Faction; vp: number; again?: boolean }
-  | { type: 'FactionGoalLost'; player: PlayerId; faction: Faction; vp: number }
   /** Mission trees: work on a mission began in `city`, called `name`. Your own team only. */
   | { type: 'MissionBegun'; player: PlayerId; chapter: number; route: number; city: CityId; name: string }
   /** A mission scored. `again`: it was done before and its city is held again. Public. */
@@ -1804,12 +1694,6 @@ export type Event =
   /** `name` is the city. `vp` 0: unfinished work ended with its city (your own team only); otherwise a held mission's VP went (public). */
   | { type: 'MissionLost'; player: PlayerId; chapter: number; route: number; name: string; vp: number }
   | { type: 'FlowerWars'; city: CityId; owner: PlayerId; population: number }
-  | { type: 'SwarmUnleashed'; player: PlayerId; cities: SwarmLoss[] }
-  | { type: 'ScorchedEarth'; player: PlayerId; improvements_destroyed: number; strategic_destroyed: number }
-  /** A legacy Sakoku scenario closed the country. Public. */
-  | { type: 'SakokuClosed'; player: PlayerId }
-  /** India reopened the country after `turns` turn ends closed. Public. */
-  | { type: 'SakokuReopened'; player: PlayerId; turns: number }
   /** Egypt started (or resumed) work on its Royal Tomb, with `turns` already counted. Public. */
   | { type: 'TombStarted'; player: PlayerId; turns: number }
   /** Egypt paused work on its Royal Tomb with `turns` counted (the count is kept). Public. */
@@ -1835,13 +1719,15 @@ export type Event =
   /** A strategic source became usable near `city` (or, with no city, a tech revealed it with none in your borders). */
   | { type: 'ResourcesRevealed'; player: PlayerId; resource: Resource; city: CityId | null; sources: number; supply: number }
   /** The number of your buildings and units idle for lack of `resource` changed (0: supply covers every user again). */
-  | { type: 'SupplyShortage'; player: PlayerId; resource: Resource; idle: number; supplied: number; used: number }
+  | { type: 'SupplyShortage'; reason?: ShortageReason; player: PlayerId; resource: Resource; idle: number; supplied: number; used: number }
   /** Industry (Beta) (#3333, #3691): Steel-using units idle for lack of Steel. */
   | { type: 'SteelShortage'; player: PlayerId; idle: number; supplied: number; used: number }
   /** Industry (Beta) (#3691): Munitions-using units idle for lack of Munitions. */
   | { type: 'MunitionsShortage'; player: PlayerId; idle: number; supplied: number; used: number }
   /** Industry (Beta) (#3691): Machines-using units and aircraft idle for lack of Machines. */
   | { type: 'MachinesShortage'; player: PlayerId; idle: number; supplied: number; used: number }
+  | { type: 'MicrochipsShortage'; player: PlayerId; idle: number; supplied: number; used: number }
+  | { type: 'ResourceLeaseExpiring'; player: PlayerId; from: PlayerId; resource: Resource; amount: number; turns_left: number }
   | { type: 'UnitPromoted'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; level: number; healed: number; at: Hex }
   | { type: 'UnitSpecialized'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; perk: VeteranPerk; at: Hex }
   | { type: 'UnitNamed'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; name: string; deed: NameDeed; place: string; at: Hex }
@@ -2005,8 +1891,7 @@ export interface RuleSwitches {
   industry?: boolean;
   /** Beta: Provinces & Outposts (#3333). */
   provinces?: boolean;
-  /** Beta: Mission trees (#3430). */
-  missions?: boolean;
+  colonies?: boolean;
 }
 
 /** What end_turn returns. `turn` is the turn just resolved; `hash` is a u64 as a decimal string. */
@@ -2037,7 +1922,7 @@ export interface AircraftView { id: UnitId; owner: PlayerId; kind: UnitKind; cit
   /** The two air promotions ready to choose, if any (`Order::PromoteUnit`, a free action). */ promotion_choices?: [VeteranPerk, VeteranPerk] | null;
   /** Its nose-art name, earned with its third air promotion or chosen by its owner. */ name?: string | null;
   /** Strikes and air duels fought, enemy units destroyed. */ record?: BattleRecord;
-  upgrade_cost?: number | null; upgrade_options?: AircraftUpgradeOption[]; unsupplied?: Resource | null; unsupplied_manufactured?: ManufacturedGood | null; unsupplied_steel?: boolean; /** What it regains on a turn it rests in its hangar (no order, no interception). */ resting_heal?: Breakdown }
+  upgrade_cost?: number | null; upgrade_options?: AircraftUpgradeOption[]; unsupplied?: Resource | null; unsupplied_manufactured?: ManufacturedGood | null; also_unsupplied?: ManufacturedGood | null; unsupplied_steel?: boolean; /** What it regains on a turn it rests in its hangar (no order, no interception). */ resting_heal?: Breakdown }
 export interface AirSightingView { owner: PlayerId; kind: UnitKind; city: CityId }
 export interface AirContactView { owner: PlayerId; kind?: UnitKind | null; turn: number; city?: CityId | null }
 
@@ -2048,7 +1933,7 @@ export interface CourierHallView {
   tile?: Hex;
 }
 export interface ImperialDiwanView { of: PlayerId; holder: PlayerId; city: CityId }
-/** A city that carries a faction goal's VP for whoever holds it (core `view::GoalCityView`): Rome's Colonia Victrix, Egypt's Royal Tomb. */
+/** A city that carries a people's great deed (core `view::GoalCityView`): Rome's Colonia Victrix, Egypt's Royal Tomb. */
 export interface GoalCityView { of: PlayerId; holder: PlayerId; city: CityId; at: Hex; name: string }
 
 export interface FactionGoalView {
@@ -2060,14 +1945,6 @@ export interface FactionGoalView {
   live: boolean;
   /** It scores now. */
   done: boolean;
-}
-/** Core `state::WonderLoss`: the race this city lost, its banked Production and the Gold refunded for it. */
-export interface WonderLoss {
-  turn: number;
-  winner: PlayerId;
-  building: BuildingKind;
-  production: number;
-  gold: number;
 }
 export interface GreatWorkView {
   player: PlayerId;

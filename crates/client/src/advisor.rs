@@ -367,7 +367,7 @@ pub fn can_fortify(view: &PlayerView, unit: &UnitView) -> bool {
         && unit.kind != UnitKind::Scout
         && view
             .tile(unit.pos)
-            .is_none_or(|t| t.terrain != Some(legatum_core::Terrain::Coast))
+            .is_none_or(|t| t.terrain.is_none_or(|t| t.is_land()))
 }
 
 /// TS `opensWar`: a planned move into the land of a team the same plan declares War on this turn.
@@ -399,6 +399,7 @@ fn defence_tech(tech: TechId) -> bool {
             | Machinery
             | Chivalry
             | Gunpowder
+            | PikeAndShot
             | Metallurgy
             | MilitaryEngineering
             | Rifling
@@ -406,6 +407,7 @@ fn defence_tech(tech: TechId) -> bool {
             | Cannonry
             | ReplaceableParts
             | Combustion
+            | Automobile
             | Steel
             | Flight
             | Robotics
@@ -504,9 +506,16 @@ pub fn research_why(view: &PlayerView, tech: TechId) -> String {
             return format!("{lead}: {name} unlocks {}.", unlock.name);
         }
     }
+    if view.rule_experiments.industry {
+        match tech {
+            TechId::Semiconductors => return "Semiconductors reveals Silicon and unlocks Chip Fabs for your advanced units.".into(),
+            TechId::NuclearFission => return "Nuclear Fission saves 1 Oil per Chip Fab batch. Machines still need Oil.".into(),
+            _ => {}
+        }
+    }
     if let Some(resource) = legatum_core::resources::Resource::STRATEGIC
         .iter()
-        .find(|r| legatum_core::resources::stats(**r).revealed_by == Some(tech))
+        .find(|r| legatum_core::resources::revealed_by(view.rule_experiments, **r) == Some(tech))
     {
         return format!(
             "{name} shows {} on the map.",
@@ -515,6 +524,14 @@ pub fn research_why(view: &PlayerView, tech: TechId) -> String {
     }
     if tech == legatum_core::data::EMBARK_TECH {
         return format!("{name} lets your land units cross Coast tiles.");
+    }
+    // Explain technologies whose benefits are passive.
+    match tech {
+        TechId::ScientificMethod => {
+            return format!("{name} adds 10% Science in cities with a University.");
+        }
+        TechId::Penicillin => return format!("{name} helps your resting land units heal faster."),
+        _ => {}
     }
     let Some(unlock) = unlocks.first() else {
         return RESEARCH_FALLBACK.into();
@@ -1148,7 +1165,7 @@ pub fn how_to_win(view: &PlayerView) -> Suggestion {
         id: "howToWin".into(),
         title: "How to win".into(),
         why: format!(
-            "Get {target} victory points (VP){team} and keep them for {hold} turns. If nobody does by turn {}, the most VP then wins. Score VP by paying Age cards, taking rival capitals, building world wonders and meeting your faction goal.",
+            "Get {target} victory points (VP){team} and keep them for {hold} turns. If nobody does by turn {}, the most VP then wins. Score VP by completing missions and taking rival capitals.",
             view.turn_limit
                 .unwrap_or(legatum_core::data::DEFAULT_TURN_LIMIT)
         ),
@@ -1382,4 +1399,36 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
         current: 0,
         acknowledge: false,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn industry_research_explains_passive_benefits_and_chip_production() {
+        let mut setup = legatum_core::GameSetup::all_ai(3);
+        setup.rule_experiments.industry = true;
+        let view = legatum_core::view::player_view(&legatum_core::new_game(&setup), PlayerId(0));
+        for (tech, why) in [
+            (
+                TechId::ScientificMethod,
+                "Scientific Method adds 10% Science in cities with a University.",
+            ),
+            (
+                TechId::Penicillin,
+                "Penicillin helps your resting land units heal faster.",
+            ),
+            (
+                TechId::Semiconductors,
+                "Semiconductors reveals Silicon and unlocks Chip Fabs for your advanced units.",
+            ),
+            (
+                TechId::NuclearFission,
+                "Nuclear Fission saves 1 Oil per Chip Fab batch. Machines still need Oil.",
+            ),
+        ] {
+            assert_eq!(research_why(&view, tech), why);
+        }
+    }
 }

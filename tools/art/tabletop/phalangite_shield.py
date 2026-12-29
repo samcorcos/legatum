@@ -2,8 +2,8 @@
 
     python3 tools/art/tabletop/phalangite_shield.py
 
-It needs NumPy. units/spears.py makes the pack. Its source already has the shield where #3557 seated it: nine tenths of its first
-size, and moved up his forearm. Run this after any change to his clips, his pike or his shield."""
+It needs NumPy. units/spears.py makes the pack, with the shield small enough and far enough up his forearm to stay clear (#3557).
+Run this after any change to his clips, his pike or his shield."""
 import json
 from pathlib import Path
 import numpy as np

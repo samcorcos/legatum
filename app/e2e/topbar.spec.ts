@@ -7,7 +7,6 @@ import { test, expect } from './fixtures';
 import { openGame } from './autosave';
 import { improvementCity } from '../src/test/improvementsFixture';
 import { coreFixture } from '../src/test/coreFixture';
-import { withWorldAges } from '../src/test/vpV2Fixture';
 
 const SHOTS = process.env.LEGATUM_SHOTS;
 type GameWindow = Window & { legatum: typeof useGame };
@@ -141,7 +140,12 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     await expect(page.locator('.research-chip b')).toHaveText('Choose a technology');
     await expect.poll(() => topBarProblems(page)).toEqual([]);
     await expect.poll(() => researchTruncated(page)).toBe(false);
+    // A shortage marks Iron with an alert, never a lone name among the icons.
+    await expect(page.locator('.supply-iron .supply-alert')).toBeVisible();
+    const visibleNames = page.locator('.topbar .supply-name:visible');
+    expect([0, 4]).toContain(await visibleNames.count());
     if (size.width === 1000) {
+      await expect(visibleNames).toHaveCount(0);
       expect(await page.getByTestId('supply-Iron').evaluate((el) => getComputedStyle(el).fontSize)).toBe('0px');
       await page.locator('.supply-iron').hover();
       await expect(page.locator('.tip-summary').filter({ hasText: 'Iron: needs 12, supplies 10, so 2 buildings or units are idle. Click to see what uses it.' })).toBeVisible();
@@ -202,38 +206,9 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     }
     // At 1440 the resource names and research label survive even with the warning showing.
     if (size.width === 1440) {
-      await expect(page.locator('.topbar .supply-name').first()).toBeVisible();
+      await expect(visibleNames).toHaveCount(4);
       await expect(page.locator('.topbar .research-label')).toBeVisible();
     }
     expect(errors).toEqual([]);
   });
-});
-
-/** Stage the Age cards in the local view (render only): none, one still open, or one you can pay ("+1 VP available"). */
-async function stageAgeCard(page: Page, card: 'none' | 'open' | 'payable') {
-  const base = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return structuredClone(s.views![s.seat]); });
-  const { eras, objective_progress } = withWorldAges(base);
-  if (card === 'open') for (const p of objective_progress) p.ready = false;
-  const view = { ...base, eras: card === 'none' ? [] : eras, objective_progress: card === 'none' ? [] : objective_progress };
-  await page.evaluate((v) => { const store = (window as unknown as GameWindow).legatum, s = store.getState(); store.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) }); }, view);
-  await expect(page.locator('.vp-ready-chip')).toHaveCount(card === 'none' ? 0 : 1);
-  if (card !== 'none') await expect(page.getByTestId(card === 'payable' ? 'point-ready' : 'age-card-chip')).toHaveCount(1);
-}
-
-// An Age card's mark shares the narrowest desktop bars with the treasury warning: the research prompt still wins (#2535).
-for (const width of [700, 720, 760, 761, 800, 801, 860, 861]) test(`an Age card's mark leaves the research prompt whole at ${width} px`, async ({ page }) => {
-  await page.setViewportSize({ width, height: 600 });
-  await crowdedTopBar(page, false);
-  await stageTreasuryWarning(page);
-  const found: string[] = [];
-  for (const game of ['local', 'online'] as const) {
-    if (game === 'online') await stageOnline(page, 'reconnecting', true, 299);
-    for (const card of ['none', 'open', 'payable'] as const) {
-      await stageAgeCard(page, card);
-      if (SHOTS) await page.locator('.topbar').screenshot({ path: `${SHOTS}/topbar-age-${width}-${game}-${card}.png` });
-      for (const problem of await topBarProblems(page)) found.push(`${game}, ${card}: ${problem}`);
-      if (await researchTruncated(page)) found.push(`${game}, ${card}: the research prompt is cut`);
-    }
-  }
-  expect(found).toEqual([]);
 });

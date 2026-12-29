@@ -64,7 +64,7 @@ fn step(state: &GameState, c: &City, deed: Deed, sight: Option<&BitSet>) -> Opti
             .find(ok),
         Deed::Muster { class, .. } => UnitKind::ALL
             .into_iter()
-            .filter(|u| data::unit_class(*u) == Some(class) && data::unit_stats(*u).military)
+            .filter(|u| qualifies_for_muster(*u, class, state.era_of(c.owner)))
             .map(|unit| ProductionItem::Unit { unit })
             .filter(ok)
             .max_by_key(|item| match item {
@@ -108,7 +108,8 @@ pub(super) fn next_item(
             by_project(state.player(p).faction, **d) == project
                 && !match **d {
                     Deed::Muster { class, units } => {
-                        r.counts.get(*i).copied().unwrap_or(0) + trained(news, p, r.city, class)
+                        r.counts.get(*i).copied().unwrap_or(0)
+                            + trained(news, p, r.city, class, state.era_of(p))
                             >= units as u32
                     }
                     _ => progress(state, p, r, *i, **d, sight).done,
@@ -145,7 +146,7 @@ fn before_queue(
     news: &[Event],
 ) -> Option<ProductionItem> {
     let c = state.cities.get(&city)?;
-    if !enabled(state) || c.owner.is_barbarian() {
+    if c.owner.is_barbarian() {
         return None;
     }
     wanted(state, c.owner, city, sight, news)

@@ -1,5 +1,6 @@
 // One mission in full: the painting, its history, where it can be done, the deeds with live numbers, what holds its VP,
 // and one filled button. `MissionCardBody` scrolls; `MissionActions` is the foot under it.
+import { MissionGift } from './MissionGift';
 import { feel } from '../feel';
 import { useGame } from '../store';
 import type { Faction, Order, PlayerView } from '../types';
@@ -12,25 +13,25 @@ import { allDone, cannotBegin, cityOf, inTheWay, projectHolds, standWords, WONDE
 import { Deeds, MissionArt, PrizeArt, StateMark } from './parts';
 import { pickCity } from './state';
 
-/** Go to a city on the map, from any missions screen. */
+/** Open a mission's city and point it out on the map: with only the camera moved, the panel of another city stayed open and took the builds (#4029). */
 export function showMissionCity(view: PlayerView, node: MissionNode): void {
   const city = view.cities.find((c) => c.id === node.view?.city);
   if (!city) return;
   const s = useGame.getState();
   s.set({ vpExpanded: false, diplomacyOpen: false, diplomacyTeam: null });
-  s.jumpTo(city.pos, true);
+  s.select({ kind: 'city', id: city.id });
+  s.jumpTo(city.pos, true, true);
   feel.select();
 }
 
 /** Open the mission's city at the world wonders it can build. */
 export function chooseWonder(view: PlayerView, node: MissionNode): void {
   showMissionCity(view, node);
-  useGame.getState().select({ kind: 'city', id: node.view!.city! });
   setTimeout(() => WONDER_LIST.map((s) => document.querySelector(s)).find(Boolean)?.scrollIntoView({ block: 'center', inline: 'center' }), 60);
 }
 
 /** What it gives beside its VP, large, whether or not it is yours to win yet, with one line under it. */
-export function PrizeRow({ prize, faction, rule }: { prize: PrizeText; faction: Faction; rule?: string }) {
+export function PrizeRow({ prize, faction, rule = prize.rule }: { prize: PrizeText; faction: Faction; rule?: string }) {
   return <div className="ms-prize" data-testid="mission-prize"><PrizeArt prize={prize} faction={faction} size={56} />
     <span><b>{prize.name}</b>{rule && <small>{rule}</small>}</span></div>;
 }
@@ -44,7 +45,7 @@ function cityWork(view: PlayerView, node: MissionNode, orders: Order[]): string 
   if (allDone(node.view?.deeds)) return `Everything is done. It scores when ${node.order ? 'next' : 'this'} turn ends.`;
   const wonder = wonderToChoose(view, node, orders);
   if (wonder === 'none') return `${city.name} can’t build its world wonder yet.`;
-  if (wonder) return wonder === 'soon' ? `Start the wonder in ${city.name} next turn.` : `Only you can start the wonder in ${city.name}.`;
+  if (wonder) return `Only you can start the wonder in ${city.name}.`;
   if (!next) return `Nothing for ${city.name} to build yet: the rest is up to you.`;
   if (!now || sameItem(now, next)) return `${city.name} works on: ${itemName(next, faction)}.`;
   if (projectHolds(view, city.id, orders, now)) return `${city.name} runs ${itemName(now, faction)} until you change it. This mission waits.`;
@@ -67,6 +68,7 @@ export function MissionCardBody({ view, node, tree, mine, orders = [], heading =
         <ul className="ms-site">{(site.length ? site : [`any city of ${mine ? 'yours' : 'theirs'}`]).map((s) => <li key={s}>{upperFirst(s)}</li>)}</ul></>}
       <h4>What to do</h4>
       <Deeds words={mine ? node.words.mine : node.words.rival} deeds={node.view?.deeds} scored={node.state === 'scored'} saving={text.treasury} treasury={mine ? node.treasury : undefined} grow={text.grow} />
+      {mine && !view.finished && text.gift !== undefined && <MissionGift view={view} node={node} orders={orders} />}
       {home && <p className="ms-keep" data-testid="mission-home">{home} counts as your capital.</p>}
       {work && <p className="ms-keep" data-testid="mission-work">{work}</p>}
       <p className="ms-keep">{text.held ? `Scores only while ${mine ? 'you hold' : 'they hold'} the city.` : 'Kept for good once scored.'}</p>

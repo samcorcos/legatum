@@ -1,3 +1,4 @@
+import { isIndustryMode } from '../industry';
 import { Fragment, useMemo } from 'react';
 import type { PlayerView, TechUnlock } from '../types';
 import { costInFactionYield, costYield, effectiveTurnLimit, factionItemName, hasBuilding, INDIA_CAPITAL_RADIUS, INDIA_NETWORK_RADIUS, INDIA_NETWORK_PERCENT_PER_CITY, INDIA_YIELD_PERCENT_PER_HEX, itemDescription, itemSummary, isGreatWork, isNoGoldPlayer, isProductionBuilding, itemName } from '../data';
@@ -13,7 +14,6 @@ import { YIELD_KEYS, YIELD_LABEL } from './bits';
 import { Amount, Amounts } from './Amounts';
 import type { AmountUnit } from './amountParts';
 import { WhereToBuild } from './WhereToBuild';
-import { missionsOn } from '../missions/model';
 
 /** India's city rules, said once above every unlock that adds yields. */
 export function IndiaForecastNote({ unlocks }: { unlocks: TechUnlock[] }) {
@@ -53,6 +53,7 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
   const where = useMemo(() => whereToBuild(view, unlock.item, orders ?? []), [view, orders, unlock]);
   const short = new Map(where.sites.filter((s) => s.short).map((s) => [s.cityId, s.reason]));
   const free = unlock.cities?.filter((c) => !c.blocker && !short.has(c.city)) ?? [];
+  const industry = isIndustryMode(view);
   const building = unlock.item.kind === 'Building';
   const population = (id: number) => view.cities.find((city) => city.id === id)?.population ?? 0;
   // What is left after feeding the city matters for a building that changes its Food. Germany's production buildings each cost some, which `yields` leaves out.
@@ -90,16 +91,16 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
   if (unlock.unit_strength) benefits.push(`${unlock.unit_strength} strength`);
   if (unlock.unit_ranged) benefits.push(`${unlock.unit_ranged} ranged, ${unlock.item.kind === 'Unit' && hasUnlimitedAirRange(unlock.item.unit) ? 'strikes anywhere on the map' : `range ${unlock.unit_range}`}${unlock.item.kind === 'Unit' && isAircraft(unlock.item.unit) ? '' : `, ${unlock.unit_moves} moves`}`);
   if (unlock.siege_bonus) benefits.push(`+${unlock.siege_bonus} ranged against city health`);
-  if (greatWork && !missionsOn(view)) benefits.push('+1 VP to its builder while held');
+
   const noGold = isNoGoldPlayer(view);
   // No yield or strength to list, so what it does is its short rule.
-  if (unlock.item.kind === 'Building' && (unlock.item.building === 'Agoge' || unlock.item.building === 'AirDefence')) benefits.push(itemDescription(unlock.item, faction));
-  if (fertilizes || (unlock.item.kind === 'Building' && (unlock.item.building === 'HaberBoschPlant' || unlock.item.building === 'MunitionsWorks'))) benefits.push(itemSummary(unlock.item, faction, true));
+  if (unlock.item.kind === 'Building' && (unlock.item.building === 'Agoge' || unlock.item.building === 'AirDefence')) benefits.push(itemDescription(unlock.item, faction, industry));
+  if (fertilizes || (unlock.item.kind === 'Building' && (unlock.item.building === 'HaberBoschPlant' || unlock.item.building === 'MunitionsWorks' || unlock.item.building === 'ChipFab'))) benefits.push(itemSummary(unlock.item, faction, true, view.research.known));
   if (unlock.item.kind === 'Building' && unlock.item.building === 'Roadworks') benefits.push('roads to every city within 8 tiles');
   // Faction rules that change an ordinary item (Mongol commerce, Byzantine Science, Germany's Markets);
   // replacements already show their own name and numbers.
   const factionNote = faction && unlock.item.kind === 'Building' && unlock.item.building !== 'Agoge' && !factionItemName(faction, unlock.item.building)
-    && itemDescription(unlock.item, faction) !== itemDescription(unlock.item, undefined) ? itemDescription(unlock.item, faction) : null;
+    && itemDescription(unlock.item, faction, industry) !== itemDescription(unlock.item, undefined, industry) ? itemDescription(unlock.item, faction, industry) : null;
   return <div className="research-unlock">
     <p><strong>{unlock.name}</strong>{benefits.length > 0 && <> · <Amounts text={benefits.join(', ')} /></>}</p>
     {unlock.locked_note ? <p className="research-locked" data-testid="research-locked">{unlock.locked_note}</p> : <p>{unlock.cost_breakdown ? <Tip content={<BreakdownTable b={unlock.cost_breakdown} title={`${pay} cost`} />}><span><Amount n={cost} unit={pay} /></span></Tip> : <Amount n={cost} unit={pay} />} · {unlock.buy_cost === null ? 'Cannot be bought' : <><Amount n={unlock.buy_cost} unit="Gold" /> to buy</>}
@@ -108,7 +109,7 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
     {factionNote && <p className="research-faction-note"><Amounts text={factionNote} /></p>}
     {/* Once "Compare all cities" is open, its rows say it. */}
     {showNeeds && <p className={where.sites.some((s) => s.reason === needs) ? 'needs-in-rows' : undefined}>{needs}.</p>}
-    {greatWork && <p>{missionsOn(view) ? 'You build one when a mission asks for it.' : 'One wonder per empire, and each only once in the world.'} It goes on your land, within 3 tiles of the city.</p>}
+    {greatWork && <p>{'You build one when a mission asks for it.'} It goes on your land, within 3 tiles of the city.</p>}
     {!!unlock.min_population && <p>Needs population {unlock.min_population} to start or buy{building && ', not to keep'}.</p>}
     {/* The headline forecast; its research + build split and assumptions are the breakdown (pillar 5). */}
     {!unlock.locked_note && (build || noBuild) && <p className="research-first-build">{build && turns !== null

@@ -707,120 +707,6 @@ describe('feature discovery', () => {
     expect(discoverySuggestion({ ...ctx, orders: [{ type: 'DeclareWar', against: rival.team }] }, seen, [], {})?.id).not.toBe('diplomacy');
   });
 
-  it('explains continuing Breach eligibility when a visible eligible enemy city has breached Walls, and suppresses when inapplicable', async () => {
-    const { ctx, view } = await fixture();
-    const rival = view.players.find((p) => p.team !== view.team)!;
-    const baseCity = {
-      ...view.cities[0],
-      id: 901,
-      owner: rival.id,
-      name: 'Breached Fort',
-      is_capital: false,
-      original_capital: false,
-      original_capital_of: null,
-      walls: false,
-      walls_breached: true,
-      great_works: [] as typeof view.cities[0]['great_works'],
-      visible: true,
-      detail: null,
-    };
-    const breachEra = {
-      era: 2,
-      name: 'Classical',
-      objectives: [{
-        slot: 0,
-        family: 'Fight' as const,
-        name: 'Breach',
-        vp: 1,
-        text: 'Breach: capture a city with Walls, or one whose Walls your team broke during this war',
-        target: 1,
-        objective: { kind: 'Breach' as const },
-      }],
-      entered_by: [view.me],
-      scored_by: [] as { player: number; slot: number; turn: number }[],
-    };
-    const openProgress = {
-      era: 2,
-      slot: 0,
-      current: 0,
-      target: 1,
-      entered: true,
-      era_scored: false,
-    };
-    view.cities = [...view.cities, baseCity];
-    view.eras = [breachEra];
-
-    // Globally unopened Breach Age (present in era_views, absent from objective_progress): NO lesson.
-    view.objective_progress = [];
-    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('breachWalls');
-    view.objective_progress = [{ ...openProgress, entered: false }];
-    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('breachWalls');
-
-    // Positive: globally opened unfinished Breach card + visible eligible enemy city with walls_breached=true.
-    view.objective_progress = [openProgress];
-    const advice = discoverySuggestion(ctx, seen, [], {});
-    expect(advice).toMatchObject({
-      id: 'breachWalls',
-      title: 'Breached Fort still counts for Breach',
-      current: 0,
-      acknowledge: true,
-      steps: [
-        { target: { kind: 'tile', hex: baseCity.pos } },
-        { target: { kind: 'control', name: 'race' } },
-      ],
-    });
-    expect(advice!.why).toBe('Your team broke Breached Fort’s Walls. Capturing it still counts for Breach during this war.');
-    // A Swiss city's Walls go by their own name (#2183).
-    const ownerFaction = rival.faction;
-    rival.faction = 'Switzerland';
-    expect(discoverySuggestion(ctx, seen, [], {})!.why).toBe('Your team broke Breached Fort’s Alpine Redoubt. Capturing it still counts for Breach during this war.');
-    rival.faction = ownerFaction;
-
-    // Rival-opened Breach Age while viewer is still in an earlier era: SHOWS lesson.
-    view.research.era = 1;
-    view.eras = [{ ...breachEra, entered_by: [rival.id] }];
-    view.objective_progress = [openProgress];
-    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('breachWalls');
-
-    // Already-open Breach Age whose original opener has been eliminated (entered_by empty): STILL shows lesson.
-    view.eras = [{ ...breachEra, entered_by: [] }];
-    view.objective_progress = [openProgress];
-    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('breachWalls');
-
-    // Age cards score nothing in a missions game (#3430).
-    ctx.view = { ...view, rule_experiments: { ...view.rule_experiments, missions: true } } as typeof view;
-    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('breachWalls');
-    ctx.view = view;
-
-    // Suppressed once seen or skipped.
-    expect(discoverySuggestion(ctx, [...seen, 'breachWalls'], [], {})?.id).not.toBe('breachWalls');
-    expect(discoverySuggestion(ctx, seen, ['breachWalls'], {})?.id).not.toBe('breachWalls');
-
-    // Negative: Breach era already scored by this player or already at target.
-    view.eras = [{ ...breachEra, scored_by: [{ player: view.me, slot: 0, turn: view.turn - 1 }] }];
-    view.objective_progress = [{ ...openProgress, era_scored: true, current: 1 }];
-    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('breachWalls');
-    view.eras = [breachEra];
-    view.objective_progress = [{ ...openProgress, current: 1 }];
-    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('breachWalls');
-
-    // Restore opened unfinished Breach card and test ineligible city cases.
-    view.eras = [breachEra];
-    view.objective_progress = [openProgress];
-    for (const ineligible of [
-      { ...baseCity, is_capital: true },
-      { ...baseCity, original_capital: true },
-      { ...baseCity, great_works: ['MaribDam' as const] },
-      { ...baseCity, walls_breached: false },
-      { ...baseCity, walls: true },
-      { ...baseCity, visible: false },
-      { ...baseCity, owner: view.me },
-    ]) {
-      view.cities = [view.cities[0], ineligible];
-      expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('breachWalls');
-    }
-  });
-
   it('rings a city whose Food balance changed on the road network, even with deals off', async () => {
     const { ctx, city, view } = await fixture();
     view.diplomacy.deals = false;
@@ -1010,8 +896,12 @@ describe('feature discovery', () => {
     });
     expect(advice!.why).toContain('available prices');
     expect(advice!.why).toContain('Click a price to open that deal');
+    expect(advice!.why).toContain('set the amount of Food');
     expect(advice!.steps[0].instruction).toContain('open Quick deals');
     expect(discoverySuggestion({ ...ctx, touch: true, canSuggestDeal: true }, afterDeals, [], {})!.steps[0].instruction).toContain('tap Quick deals');
+    // The phone's race page calls the tab Deals (RacePage.tsx).
+    const onPhone = discoverySuggestion({ ...ctx, touch: true, phone: true, canSuggestDeal: true }, afterDeals, [], {})!;
+    expect(onPhone).toMatchObject({ title: 'Compare prices in Deals', steps: [{ instruction: 'Tap the Victory race, then Deals.' }] });
 
     // Guard: requires quote support and deals enabled.
     expect(discoverySuggestion({ ...ctx, canSuggestDeal: false }, afterDeals, [], {})?.id).not.toBe('quickTrade');
@@ -1081,6 +971,9 @@ describe('feature discovery', () => {
       current: 1,
     });
 
+    d.colony = true;
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('egyptGrow');
+    d.colony = false;
     // Guards: turn < 4, Pop > 2, already growing / running Grow, under attack, or Royal Tomb working.
     view.turn = 3;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('egyptGrow');

@@ -219,11 +219,11 @@ impl Planner<'_> {
                     self.faction,
                     self.ctx.me,
                 ) / sack_div
-                + self.hoard_denial_value(c)
+                + self.mission_denial_value(c)
                 + self.greece_captive_tech_value(c)
                 + 100 * (self.capital_capture_vp(c) + self.capital_race_vp(c))
                 + self.byz_collapse_value(c)
-                + self.swarm_weakness_value(c)
+                + self.weakness_value(c)
                 + self.flower_wars_campaign_value(c)
                 + hubs * 25
                 + nearby * self.decisions.conquest_nearby_weight
@@ -621,43 +621,6 @@ mod tests {
         let mut other = hard(&v2);
         other.decisions.value_first_target = 1;
         assert!(!other.value_first_target());
-    }
-
-    #[test]
-    fn a_bounty_that_breaks_a_held_hoard_adds_vp_denial_value() {
-        let mut v = cities().build();
-        v.cities[2].original_capital = false;
-        v.cities[2].original_capital_of = None;
-        v.cities[2].strength = 50;
-        v.cities[3].strength = 15;
-        // A small bounty on the stronger city: the weaker one is still the objective.
-        v.cities[2].capture_bounty = Some(20);
-        assert_eq!(hard(&v).conquest_city().map(|c| c.id), Some(CityId(4)));
-        // The owner now scores the live hoard, and the bounty drops its treasury below it.
-        v.players
-            .iter_mut()
-            .find(|p| p.id == ENEMY)
-            .unwrap()
-            .vp_sources = vec![(legatum_core::VpSource::FactionGoal { of: ENEMY }, 2)];
-        assert!(hard(&v).hoard_denial_value(&v.cities[2]) > 0);
-        assert_eq!(hard(&v).conquest_city().map(|c| c.id), Some(CityId(3)));
-        // Not a hoard holder, no denial.
-        v.players
-            .iter_mut()
-            .find(|p| p.id == ENEMY)
-            .unwrap()
-            .vp_sources
-            .clear();
-        assert_eq!(hard(&v).hoard_denial_value(&v.cities[2]), 0);
-        // A huge treasury stays above the hoard after the bounty: nothing to deny.
-        v.players
-            .iter_mut()
-            .find(|p| p.id == ENEMY)
-            .unwrap()
-            .vp_sources = vec![(legatum_core::VpSource::FactionGoal { of: ENEMY }, 2)];
-        v.cities[2].capture_bounty = Some(5000);
-        v.cities[2].population = 1;
-        assert_eq!(hard(&v).hoard_denial_value(&v.cities[2]), 0);
     }
 
     #[test]

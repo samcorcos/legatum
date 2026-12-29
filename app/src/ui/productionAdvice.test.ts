@@ -11,7 +11,7 @@ const total = { food: 4, production: 3, gold: 0, science: 0 };
 const yields = { total, sources: [{ label: 'Hills', yields: total }], worked: [], focus: 'Balanced' as const, focus_reason: '' };
 const mine = { item: { kind: 'Improvement', improvement: 'Mine', tile: { q: 1, r: 0 } },
   improvement: { gain: { ...total, food: 0, production: 1 } }, turns: 7 } as ProductionOption;
-const facts = { view: { research: { unlocks: [] } } as unknown as PlayerView, cityId: 1, orders: [], surplus: 2, yields, idle: yields,
+const facts = { view: { players: [], research: { unlocks: [] } } as unknown as PlayerView, cityId: 1, orders: [], surplus: 2, yields, idle: yields,
   options: [mine], queue: [], producing: null, turns: null, warning: null };
 
 it('distinguishes a tile gain from total city production and respects the queue', () => {

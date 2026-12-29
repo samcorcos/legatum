@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lockedWonders, otherWonderSite, yamRelayHint } from './wonderLocks';
+import { otherWonderSite, yamRelayHint } from './wonderLocks';
 import type { CityView, PlayerView } from './types';
 
 const city = (id: number, o: { buildings?: string[]; producing?: unknown; options?: unknown[]; owner?: number } = {}) => ({
@@ -10,28 +10,11 @@ const view = (cities: CityView[], o: { known?: string[]; works?: unknown[]; fact
   me: 0, players: [{ id: 0, faction: o.faction ?? 'Sparta' }], cities, research: { known: o.known ?? [] }, great_works: o.works ?? [], courier_halls: o.halls,
 }) as unknown as PlayerView;
 
-describe('locked world wonders', () => {
-  it('lists each wonder the city cannot start with why: a technology, a building here, or no tile', () => {
-    const c = city(1);
-    const locked = lockedWonders(view([c], { known: ['Masonry', 'Philosophy'] }), c);
-    expect(locked.find((w) => w.building === 'MaribDam')).toMatchObject({ cost: 360, blocker: 'No land tile of yours within 3 tiles can hold it.' });
-    expect(locked.find((w) => w.building === 'GreatLibrary')!.blocker).toBe('Build Library in this city first.');
-    expect(lockedWonders(view([c]), c).find((w) => w.building === 'MaribDam')!.blocker).toMatch(/^Needs /);
-  });
-
-  it('leaves out a wonder the city can place, one built anywhere, and every one once this empire has built its own', () => {
-    const c = city(1, { options: [{ item: { kind: 'Wonder', building: 'MaribDam', tile: { q: 1, r: 0 } } }] });
-    const names = (v: PlayerView) => lockedWonders(v, c).map((w) => w.building);
-    expect(names(view([c]))).not.toContain('MaribDam');
-    expect(names(view([c], { works: [{ player: 3, completed: 'GrandCanal' }] }))).not.toContain('GrandCanal');
-    expect(names(view([c], { works: [{ player: 0, completed: 'GrandCanal' }] }))).toEqual([]);
-  });
-
+describe('the one world wonder', () => {
   it('says another of your cities holds the one wonder slot', () => {
     const here = city(1), there = city(2, { producing: { kind: 'Wonder', building: 'GrandCanal', tile: { q: 0, r: 0 } } });
     const v = view([here, there]);
     expect(otherWonderSite(v, here)).toMatchObject({ building: 'GrandCanal', now: true });
-    expect(lockedWonders(v, here).every((w) => w.blocker === 'A world wonder is already being built or queued in C2.')).toBe(true);
   });
 });
 

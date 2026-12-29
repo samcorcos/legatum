@@ -43,6 +43,7 @@ fn bought_plane(owner: legatum_core::PlayerId, city: CityId, kind: UnitKind) -> 
         upgrade_cost: None,
         upgrade_options: Vec::new(),
         unsupplied: None,
+        also_unsupplied: None,
         unsupplied_manufactured: None,
         unsupplied_steel: false,
         resting_heal: Default::default(),
@@ -106,7 +107,7 @@ impl Planner<'_> {
             return 0;
         }
         let income = self.view().economy.gold_per_turn.total;
-        let vp = self.pending_goal_vp() as i32;
+        let vp = legatum_core::missions::MISSION_VP as i32;
         if income <= 0 {
             return vp * 100;
         }

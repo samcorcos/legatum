@@ -6,7 +6,7 @@ import { ledgerEmpires, priceTag, quickDealSections, raceItems, rankWord } from 
 
 const empire = (id: number, over: Partial<VpEmpire> = {}): VpEmpire => ({ id, team: id, name: `E${id}`, faction: 'Rome', unmet: false, isMe: false, isMine: false, ...over } as VpEmpire);
 const row = (team: number, vp: number, rank: number, over: Partial<VpRow> = {}, e: Partial<VpEmpire> = {}): VpRow =>
-  ({ team, label: `E${team}`, members: [empire(team, { unmet: !!over.unmet, isMe: !!over.isMine, isMine: !!over.isMine, ...e })], vp, target: 10, rank, isMine: false, unmet: false, hold: null, tokens: [], pendingGoals: [], capitalStands: true, ...over });
+  ({ team, label: `E${team}`, members: [empire(team, { unmet: !!over.unmet, isMe: !!over.isMine, isMine: !!over.isMine, ...e })], vp, target: 10, rank, isMine: false, unmet: false, hold: null, tokens: [], capitalStands: true, ...over });
 const model = (rows: VpRow[]): VpModel => ({ rows } as VpModel);
 
 describe('race rows', () => {

@@ -4,7 +4,7 @@ import { isIndustryMode } from '../industry';
 import { techName, effectiveTurnLimit, itemKey } from '../data';
 import { thousands } from '../score';
 import type { Faction, PlayerView, TechId } from '../types';
-import { eraName, eraNumeral, queueRemovalHint, queueThrough, queueSchedule, researchCatalog, arrivalText, unpaidTreatise, techTurns, researchProgress, treatiseNotice, turnsText, type QueueSlot } from './eraResearch';
+import { eraName, eraNumeral, queueRemovalHint, queueThrough, queueSchedule, researchCatalog, arrivalText, techTurns, turnsText, type QueueSlot } from './eraResearch';
 import { techCardLine, techCardUnlocks } from './techCardUnlocks';
 import { unlockEntryArt } from '../unlockArt';
 import { Icon } from './bits';
@@ -24,7 +24,7 @@ import type { TechCardUnlock } from './techCardUnlocks';
 export function goalForecast(view: PlayerView, goal: TechId): { before: number; turns: number | null; arrival: number | null } {
   const r = view.research;
   const path = queueThrough(r, [], goal);
-  const schedule = queueSchedule(r, path, view.economy.science_per_turn.total, view.turn, unpaidTreatise(view));
+  const schedule = queueSchedule(r, path, view.economy.science_per_turn.total, view.turn);
   const end = schedule.at(-1);
   return { before: Math.max(0, path.length - 1), turns: end?.turns ?? null, arrival: end?.arrivalTurn ?? null };
 }
@@ -119,7 +119,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
     return () => ro.disconnect();
   }, []);
   const metrics = treeMetrics(visibleHeight);
-  const layout = useMemo(() => techTreeLayout(researchCatalog(r), metrics), [r.catalog, r.skipped, metrics.rowStep]);
+  const layout = useMemo(() => techTreeLayout(researchCatalog(r), metrics, industry), [r.catalog, r.skipped, metrics.rowStep, industry]);
   const { positions: pos, bands, links, width, height: total, cardHeight: H } = layout;
   const columns = bands.map(b => b.techs);
   const branching = r.catalog.every(t => t.prerequisites !== undefined);
@@ -181,9 +181,8 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
   const known = !!choice && r.known.includes(choice);
   const slot = schedule[index];
   const solo = (t: TechId) => techTurns(view, t);
-  const notice = treatiseNotice(view, watching);
-  const banked = researchProgress(view);
-  const pathSchedule = choice && !known && index < 0 ? queueSchedule(r, queueThrough(r, [], choice), view.economy.science_per_turn.total, view.turn, unpaidTreatise(view)) : [];
+  const banked = r.progress;
+  const pathSchedule = choice && !known && index < 0 ? queueSchedule(r, queueThrough(r, [], choice), view.economy.science_per_turn.total, view.turn) : [];
   const pathArrival = pathSchedule.at(-1)?.arrivalTurn;
   const lastTurn = effectiveTurnLimit(view.turn_limit);
   const forecast = goal && !r.known.includes(goal) ? goalForecast(view, goal) : null;
@@ -205,7 +204,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
   const willAppend = queue.length > 0 && (hoverAppend || shiftHeld);
   const hoverFullPath = hoverUnqueued ? queueThrough(r, willAppend ? queue : [], hoverUnqueued) : [];
   const hoverAdds = hoverUnqueued ? (willAppend ? hoverFullPath.slice(queue.length) : hoverFullPath) : [];
-  const hoverArrival = hoverAdds.length ? queueSchedule(r, hoverFullPath, view.economy.science_per_turn.total, view.turn, unpaidTreatise(view)).at(-1)?.arrivalTurn : undefined;
+  const hoverArrival = hoverAdds.length ? queueSchedule(r, hoverFullPath, view.economy.science_per_turn.total, view.turn).at(-1)?.arrivalTurn : undefined;
   const preview = new Map<TechId, number>(hoverAdds.map((t, i) => [t, (willAppend ? queue.length : 0) + i + 1]));
   const status = hoverAdds.length
     ? willAppend
@@ -289,7 +288,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
   };
   return <div className="tech-tree" data-testid="tech-tree">
     <div className="tree-toolbar">
-      <span data-testid="tree-status">{status ?? (notice ? <>{notice}{pending ? ' · Pending Ready' : ''}</> : queue[0] ? <><b>Researching {tName(queue[0])}</b>{schedule[0]?.turns != null ? ` · ${turnsText(schedule[0].turns)}` : ''}{queue.length > 1 ? ` · ${queue.length - 1} more queued` : ''}{pending ? ' · Pending Ready' : ''}</> : forecast ? <><b>Heading for {tName(goal!)}</b>{!locked && <>. {touch ? 'Tap' : 'Click'} a technology to research it first{pending ? ' · Pending Ready' : '.'}</>}</> : complete ? `${touch ? 'Tap' : 'Click'} a technology to see what it gives.` : locked ? 'Nothing is being researched.' : touch ? 'Tap a technology to research it.' : 'Click a technology to research it.')}</span>
+      <span data-testid="tree-status">{status ?? (queue[0] ? <><b>Researching {tName(queue[0])}</b>{schedule[0]?.turns != null ? ` · ${turnsText(schedule[0].turns)}` : ''}{queue.length > 1 ? ` · ${queue.length - 1} more queued` : ''}{pending ? ' · Pending Ready' : ''}</> : forecast ? <><b>Heading for {tName(goal!)}</b>{!locked && <>. {touch ? 'Tap' : 'Click'} a technology to research it first{pending ? ' · Pending Ready' : '.'}</>}</> : complete ? `${touch ? 'Tap' : 'Click'} a technology to see what it gives.` : locked ? 'Nothing is being researched.' : touch ? 'Tap a technology to research it.' : 'Click a technology to research it.')}</span>
       <nav aria-label="Browse eras"><button className="btn quiet" onClick={() => scroller.current?.scrollBy({ left: -TREE_COLUMN_STEP })} aria-label="Earlier eras">←</button><button className="btn quiet" onClick={() => focusEra(r.era)}>{watching ? 'Current era' : 'Your era'}</button><button className="btn quiet" onClick={() => scroller.current?.scrollBy({ left: TREE_COLUMN_STEP })} aria-label="Later eras">→</button></nav><button className="btn quiet tree-details-toggle" data-testid="tree-details-toggle" onClick={toggleDetails}>{detailsHidden ? 'Show details' : 'Hide details'}</button>
     </div>
     <div className={`tree-workspace${detailsHidden ? ' details-hidden' : ''}`}>

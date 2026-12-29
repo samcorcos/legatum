@@ -12,8 +12,8 @@
 use crate::analysis::defense_power;
 use crate::purchase_defense::purchased_defender;
 use crate::scripted::Planner;
+use legatum_core::ProductionItem;
 use legatum_core::view::CityView;
-use legatum_core::{BuildingKind, ProductionItem};
 
 /// Turns of a kept city's output the decision counts.
 const HORIZON: i32 = 40;
@@ -29,17 +29,6 @@ const FALL_FORECAST: i32 = 90;
 /// the unmatched share: an attack can reach it this turn, or not yet (troops can still come).
 const REACH_NOW: i32 = 75;
 const REACH_LATER: i32 = 40;
-
-/// VP that would be restored to a former holder if this captured city were retaken.
-pub(crate) fn held_vp_at_city(view: &legatum_core::view::PlayerView, city: &CityView) -> i32 {
-    if view.rule_experiments.missions {
-        return crate::missions::held_points(view, city);
-    }
-    let goals = city.detail.as_ref().map_or(0, |detail| {
-        i32::from(detail.buildings.contains(&BuildingKind::YamRelayStation))
-    });
-    city.great_works.len() as i32 * legatum_core::scoring::GREAT_WORK_VP as i32 + goals * 2
-}
 
 impl Planner<'_> {
     /// The 1 VP an original capital we hold would give a rival that takes it from us: 1 while
@@ -142,7 +131,7 @@ impl Planner<'_> {
             }
             _ => 0,
         };
-        let site_vp = held_vp_at_city(self.view(), city) * VP_GOLD;
+        let site_vp = self.held_points(city) * VP_GOLD;
         // Rules 50: a rival's original capital scores for us only while we hold it, so razing
         // it gives that point up.
         let worth = output - decadence + site_vp + self.own_capital_vp(city) * VP_GOLD;
@@ -321,25 +310,40 @@ mod tests {
     }
 
     #[test]
-    fn raze_prices_the_vp_denied_by_destroying_a_work_site() {
+    fn raze_prices_the_vp_denied_by_destroying_a_mission_city() {
+        use legatum_core::missions::{HELD_FROM, MissionView, Status};
         let mut v = view(&[]);
-        v.cities[0]
-            .great_works
-            .push(legatum_core::BuildingKind::GreatLibrary);
-        assert_eq!(super::held_vp_at_city(&v, &v.cities[0]), 1);
-        assert!(!razes(&v), "a safe held Great Work is worth keeping");
+        v.missions = vec![MissionView {
+            player: ME,
+            chapter: HELD_FROM,
+            route: 1,
+            status: Status::Scored,
+            blocker: None,
+            city: Some(v.cities[0].id),
+            city_name: None,
+            since: None,
+            prize_given: false,
+            muster: None,
+            prize_use: None,
+            deeds: vec![],
+            stand_in: None,
+            next: None,
+            cities: vec![],
+        }];
+        assert_eq!(crate::missions::held_points(&v, &v.cities[0]), 1);
+        assert!(!razes(&v), "a safe held mission is worth keeping");
         let mut threatened = view(&[
             (20, Hex::new(9, 8)),
             (21, Hex::new(9, 9)),
             (22, Hex::new(8, 9)),
         ]);
         threatened.cities[0].population = 1;
-        threatened.cities[0].great_works = v.cities[0].great_works.clone();
+        threatened.missions = v.missions.clone();
         assert!(
             razes(&threatened),
             "raze denies the imminent recapture its VP"
         );
-        // At pop 2, the city survives this turn so razing does not deny the Great Work this turn.
+        // At pop 2, the city survives this turn so razing does not deny the mission this turn.
         threatened.cities[0].population = 2;
         assert!(
             !razes(&threatened),

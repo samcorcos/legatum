@@ -3,7 +3,7 @@
 // No JSX: one rule, two presentations.
 import type { EmpireLocation } from '../empires';
 import { openMissions } from '../missions/state';
-import { useGame } from '../store';
+import { hasHeldReportRequest, useGame } from '../store';
 import type { EraUpCard } from './eraUp';
 import type { Moment } from './moments';
 import type { UnlockCard } from './unlockCard';
@@ -14,7 +14,9 @@ export const FILM_SETTLE_MS = 600;
 
 /** Open the research screen (a card's "Choose research"). */
 export function chooseResearch(): void {
-  useGame.getState().set({ reportOpen: false, techOpen: true });
+  // Drop automatic news, but keep the report the player asked for behind this card.
+  const s = useGame.getState();
+  s.set({ reportOpen: hasHeldReportRequest(s), techOpen: true });
 }
 
 /** The era-up's primary action (Return): open the research screen when nothing is set, else nothing. */
@@ -32,16 +34,11 @@ export function activateUnlock(card: UnlockCard): void {
 }
 
 /**
- * A moment card's one primary (Return): the decision the event leaves (a lost wonder race: choose
- * what the city builds), else the place it happened, else Continue. The turn report is one key away (L).
+ * A moment card's one primary (Return): the decision the event leaves, else the place it happened, else Continue. The turn report is one key away (L).
  * The place is shown clear of the panels: the report the card held back can open with the same press.
  */
 export function momentPrimary(card: Moment): { label: string; act(): void } {
   const s = useGame.getState();
-  if (card.choose !== undefined) {
-    const city = card.choose;
-    return { label: 'Choose production', act: () => { s.set({ reportOpen: false }); s.select({ kind: 'city', id: city }, true); } };
-  }
   if (card.chapter) return { label: 'See your missions', act: () => openMissions({ slot: { chapter: card.chapter!.missions[0]!.chapter, route: 1 } }) };
   if (card.wonder) return { label: 'Continue', act: () => { if (card.at) s.jumpTo(card.at, true); } };
   if (card.at) { const at = card.at; return { label: 'Show on map', act: () => s.jumpTo(at, true) }; }

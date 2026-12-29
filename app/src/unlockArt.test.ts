@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FACTIONS, RULES, techCardEffectsFor } from './data';
+import { FACTIONS, RULES, techCardEffectsFor, treeTechs } from './data';
 import type { BuildingKind, ImprovementKind, TechId } from './types';
 import { RESOURCE_INFO, STRATEGIC_RESOURCES } from './resources';
 import { UNPAINTED_WONDERS, buildingArtSlug, effectArtSlugOrUnit, effectArtUrl, improvementArtSlug, itemArtUrl, slugUrl } from './unlockArt';
@@ -11,8 +11,8 @@ const TECHS = RULES.techOrder as TechId[];
 /** Every painting the full set must have: each building, each faction replacement, each improvement
  * and its upgrade, and every effect line that is not a unit or improvement upgrade. */
 /** Pieces whose painting is owed: empty once every building, unique building, and wonder is painted. */
-// Owed: the second lines of Replaceable Parts (field healing), Flight (city sight) and Mass Mobilisation (healing at home) have no painting that fits within one era.
-const OWED = new Set<string>(['effect-replaceableparts', 'effect-flight', 'effect-massmobilisation']);
+// Owed: Penicillin (Industry's healing), and the second lines of Replaceable Parts (field healing), Flight (city sight) and Mass Mobilisation (healing at home) have no painting that fits within one era.
+const OWED = new Set<string>(['effect-replaceableparts', 'effect-flight', 'effect-massmobilisation', 'effect-penicillin']);
 
 function expectedSlugs() {
   const slugs = new Set<string>();
@@ -22,7 +22,7 @@ function expectedSlugs() {
     for (const f of FACTIONS) slugs.add(buildingArtSlug(b, f));
   }
   for (const k of IMPROVEMENTS) { slugs.add(improvementArtSlug(k)); slugs.add(improvementArtSlug(k, true)); }
-  for (const f of FACTIONS) for (const t of TECHS) for (const label of techCardEffectsFor(f, t)) {
+  for (const industry of [false, true]) for (const f of FACTIONS) for (const t of treeTechs(industry)) for (const label of techCardEffectsFor(f, t, industry)) {
     const art = effectArtSlugOrUnit(t, label);
     if (art && 'slug' in art) slugs.add(art.slug);
   }

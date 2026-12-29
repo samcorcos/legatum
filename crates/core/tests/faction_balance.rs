@@ -1,5 +1,5 @@
 //! Default factions must keep their identity strengths and quote what resolves.
-use legatum_core::{data, economy, game, goals, rules, scoring, state::Map, *};
+use legatum_core::{data, economy, game, rules, state::Map, *};
 use std::collections::BTreeMap;
 
 const P: PlayerId = PlayerId(0);
@@ -18,7 +18,6 @@ fn city(s: &mut GameState, col: i32, row: i32) -> CityId {
 fn signatures_survive_current_defaults() {
     let office = data::building_stats_for(Faction::India, BuildingKind::Market);
     assert_eq!((office.cost, office.yields.gold), (60, 3));
-    assert_eq!(goals::spec(Faction::India).vp, 2);
     let foundry = data::building_stats_for(Faction::Germany, BuildingKind::Forge);
     assert_eq!((foundry.cost, foundry.yields.production), (320, 6));
     let legion = data::unit_stats_for(Faction::Byzantium, UnitKind::Pikeman);
@@ -69,73 +68,32 @@ fn germany_forge_goal_requires_every_city_with_at_least_four_cities() {
         .map(|(col, row)| city(&mut s, col, row))
         .collect();
     for (n, id) in ids.iter().enumerate() {
-        assert!(!goals::reached(&s, P), "{n} Foundries");
+        assert!(!goals::met(&s, P), "{n} Foundries");
         s.cities
             .get_mut(id)
             .unwrap()
             .buildings
             .insert(BuildingKind::Forge);
     }
-    assert!(goals::reached(&s, P));
+    assert!(goals::met(&s, P));
     // Foundries count even in resistance.
     s.cities.get_mut(&ids[0]).unwrap().resistance = 1;
-    assert!(goals::reached(&s, P));
+    assert!(goals::met(&s, P));
     s.cities.get_mut(&ids[0]).unwrap().resistance = 0;
-    let mut events = vec![];
-    scoring::update(&mut s, &mut events);
-    scoring::update(&mut s, &mut events);
-    let expected = 2;
-    assert_eq!(events.iter().filter(|event| matches!(event, Event::FactionGoalCompleted { player, vp, .. } if *player == P && *vp == expected)).count(), 1);
-    assert_eq!(
-        scoring::vp(&s, P)
-            .iter()
-            .find(|(src, _)| matches!(src, VpSource::FactionGoal { .. }))
-            .unwrap()
-            .1,
-        expected
-    );
-    // A fifth city without a Foundry breaks the live VP until it builds one.
+    // A fifth city without a Foundry breaks the goal until it builds one.
     let fifth = city(&mut s, 16, 18);
-    let mut events = vec![];
-    scoring::update(&mut s, &mut events);
-    assert!(
-        events
-            .iter()
-            .any(|e| matches!(e, Event::FactionGoalLost { player, .. } if *player == P))
-    );
-    assert!(
-        !scoring::vp(&s, P)
-            .iter()
-            .any(|(src, _)| matches!(src, VpSource::FactionGoal { .. }))
-    );
+    assert!(!goals::met(&s, P));
     // Adding a Foundry to the fifth city restores the goal.
     s.cities
         .get_mut(&fifth)
         .unwrap()
         .buildings
         .insert(BuildingKind::Forge);
-    let mut events = vec![];
-    scoring::update(&mut s, &mut events);
-    assert!(
-        scoring::vp(&s, P)
-            .iter()
-            .any(|(src, _)| matches!(src, VpSource::FactionGoal { .. }))
-    );
+    assert!(goals::met(&s, P));
     // Dropping below four cities breaks the goal even when every remaining city has a Foundry.
     s.cities.remove(&ids[0]);
     s.cities.remove(&fifth);
-    let mut events = vec![];
-    scoring::update(&mut s, &mut events);
-    assert!(
-        events
-            .iter()
-            .any(|e| matches!(e, Event::FactionGoalLost { player, .. } if *player == P))
-    );
-    assert!(
-        !scoring::vp(&s, P)
-            .iter()
-            .any(|(src, _)| matches!(src, VpSource::FactionGoal { .. }))
-    );
+    assert!(!goals::met(&s, P));
 }
 
 #[test]
@@ -393,36 +351,6 @@ fn sparta_scouts_and_regiments_rest_heal_alike() {
 }
 
 #[test]
-fn the_sparta_goal_scores_only_once_the_third_veteran_has_retired() {
-    let mut s = state(Faction::Sparta);
-    city(&mut s, 4, 4);
-    let faction_goal = |s: &GameState| {
-        scoring::vp(s, P)
-            .iter()
-            .find(|(src, _)| matches!(src, VpSource::FactionGoal { .. }))
-            .map(|(_, vp)| *vp)
-    };
-    // Armies, walls and enemy land earn nothing: only retirement does.
-    let mut events = vec![];
-    scoring::update(&mut s, &mut events);
-    assert!(
-        !events
-            .iter()
-            .any(|e| matches!(e, Event::FactionGoalCompleted { .. }))
-            && faction_goal(&s).is_none()
-    );
-    s.player_mut(P).veterans_retired = 2;
-    scoring::update(&mut s, &mut events);
-    assert!(faction_goal(&s).is_none());
-    // The action completes it (`rules::actions`); scoring then keeps it for good.
-    s.player_mut(P).veterans_retired = 3;
-    s.player_mut(P).faction_goal_done = true;
-    scoring::update(&mut s, &mut events);
-    assert_eq!(faction_goal(&s), Some(goals::spec(Faction::Sparta).vp));
-    assert!(s.player(P).faction_goal_done);
-}
-
-#[test]
 fn upkeep_quote_matches_resolution_after_free_slots() {
     // No technology changes upkeep any more (Strategic Logistics is gone), whatever is known.
     for all_techs in [false, true] {
@@ -658,5 +586,5 @@ fn starting_gold_does_not_trivialise_swiss_interest_or_goal() {
     setup.players[0].faction = Faction::Switzerland;
     let s = game::new_game(&setup);
     assert_eq!(economy::swiss_interest(&s, P), 0);
-    assert!(!goals::reached(&s, P));
+    assert!(!goals::met(&s, P));
 }

@@ -10,6 +10,7 @@ vi.mock('../cityFire', async (importOriginal) => {
     // Whether an upgrade saves a doomed unit is a core forecast (cityFireRoute.wasm.test.ts); a switch stands in here.
     upgradeSaves: (...a: Parameters<typeof m.upgradeSaves>) => (fire.lethal ? fire.saves : m.upgradeSaves(...a)) };
 });
+import { missionTree } from '../missions/catalog';
 import { FixtureClient } from '../test/fixtureEngine';
 import { hexAt, hexEq, neighbors, distance, tileIndex } from '../hex';
 import type { Event, Order, PlayerView, ProductionItem, SupplyView } from '../types';
@@ -73,6 +74,9 @@ describe('situational tips', () => {
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)).toMatchObject({
       id: `tip:war:${city.id}`, title: `Defend ${city.name}`, why: `${people} has 1 military unit near ${city.name}.`,
     });
+    city.detail!.colony = true;
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe(`tip:war:${city.id}`);
+    city.detail!.colony = false;
     const faction = r.faction;
     r.faction = 'Mongols';
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)!.why).toMatch(/^The Mongols.* have 1 military unit near /);
@@ -590,20 +594,10 @@ describe('siege tip', () => {
     // All of it leased out: it has a deposit, so the tip asks for another or a Mine.
     v.supply = [iron({ supplied: { total: 0, parts: [['Iron near Rome', 1], ['Leased out', -1]] } })];
     expect(strategyTip(v, {})?.steps[0].instruction).toBe('Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron.');
-    // A Levy takes any new Iron too: nothing to do until it ends.
-    const me = v.players.find((p) => p.id === v.me)!;
-    me.levy = { until: 60, resources: ['Iron'] };
-    expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
-    v.supply = [iron({ supplied: { total: 0, parts: [] } })];
-    expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
-    me.levy = null;
     // Outside your borders the engine names the territory, never the Iron: with none to spare the tip still asks
-    // for Iron, and stays quiet under a Levy, instead of sending the unit home for nothing.
+    // for Iron, instead of sending the unit home for nothing.
     unit.siege_offer = { price: { total: 0, parts: [] }, blocker: 'Siege is equipped only in your own territory' };
-    expect(strategyTip(v, {})).toMatchObject({ title: 'Get Iron to equip Siege', steps: [{ instruction: 'Bring an Iron deposit inside your borders.' }] });
-    me.levy = { until: 60, resources: ['Iron'] };
-    expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
-    me.levy = null;
+    expect(strategyTip(v, {})).toMatchObject({ title: 'Get Iron to equip Siege', steps: [{ instruction: 'Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron.' }] });
     v.supply = [iron({ supplied: { total: 1, parts: [['Iron near Rome', 1]] }, spare: 1 })];
     expect(strategyTip(v, {})).toMatchObject({ title: 'Equip Siege at home', steps: [{ target: { kind: 'tile', hex: unit.pos } }, { target: { kind: 'tile', hex: city.pos } }] });
     walled.walls_breached = true;
@@ -714,7 +708,7 @@ describe('upgrade and buy tips follow the Hard plan', () => {
       steps: [{ target: { kind: 'tile', hex: city.pos } }, { instruction: `Click Buy beside ${name}.`, target: { kind: 'control', name: 'buyItem', value: itemKey(option.item) } }] });
     const rich = { ...v, economy: { ...v.economy, gold: 1250 } };
     expect(strategyTip(rich, {}, false, null, [], null, {}, [], [])?.why).toMatch(/^You have 1,250 Gold\. /);
-    expect(strategyTip(v, {}, false, null, [], null, {}, [], [])).toMatchObject({ id: 'tip:gold', steps: [{}, { instruction: 'Buy what it needs most.' }] });
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], [])).toMatchObject({ id: 'tip:gold', steps: [{}, { instruction: 'Buy what the city needs most.' }] });
     // A purchase already ordered this turn: nothing to nag about.
     expect(strategyTip(v, {}, false, null, plan, null, {}, [], plan)?.id).not.toBe('tip:gold');
   });
@@ -793,6 +787,11 @@ describe('diplomacy tips from the Hard plan', () => {
     expect(tip).toMatchObject({ id: 'tip:aid', steps: [{ instruction: expect.stringMatching(/then click Give Gold and send 30 Gold\.$/), target: { kind: 'control', name: 'rivalRow', value: String(friend) } }] });
     expect(tip.steps).toHaveLength(1);
     expect(tip.why).toMatch(/^Race leader: (.+), 14 of 20 VP\. 30 Gold helps .+ keep fighting (?:the )?\1\.$/);
+    // A mission gift has no stated military purpose, even if the recipient is fighting the leader.
+    const gift = missionTree('Athens')!.missions.find((m) => m.gift !== undefined)!;
+    const missions = [{ chapter: gift.chapter, route: gift.route, player: v.me, status: 'active' as const,
+      deeds: gift.deeds.map(() => ({ have: 0, need: 30, done: false })) }];
+    expect(strategyTip({ ...v, missions }, {}, false, null, [], null, {}, [], plan)?.id).not.toBe('tip:aid');
     // Not at War with the leader, or no leader yet: no tip.
     setRelation(v, leader, 'Peace', friend);
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe('tip:aid');
@@ -1088,12 +1087,12 @@ describe('tip rationing state machine', () => {
       status: 'cooling-down',
       untilTurn: 10 + TIP_COOLDOWN.gold * 2,
     });
-    // Inter-tip gap blocks ordinary tips, while card/goal/limit bypass the gap.
+    // Inter-tip gap blocks ordinary tips, while limit bypasses it.
     expect(tipRationState({ army: 10, '#army': 1 }, 'gold', 'gold', 10 + TIP_GAP - 1)).toEqual({
       status: 'gap-blocked',
       untilTurn: 10 + TIP_GAP,
     });
-    expect(tipRationState({ army: 10, '#army': 1 }, 'card:1', 'card', 10 + TIP_GAP - 1)).toEqual({ status: 'ready' });
+    expect(tipRationState({ army: 10, '#army': 1 }, 'limit', 'limit', 10 + TIP_GAP - 1)).toEqual({ status: 'ready' });
     expect(tipRationState({ army: 10, '#army': 1 }, 'gold', 'gold', 10 + TIP_GAP)).toEqual({ status: 'ready' });
   });
 

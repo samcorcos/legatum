@@ -62,9 +62,8 @@ pub fn planned_yields(
 /// `turns_to_grow` and `turns_to_starve`). While the build is unchanged they are the view's own; after a change they
 /// are counted the same way from the new build's yields (`planned_yields`): the Food left after eating fills the
 /// store. For a building Egyptian city those yields already leave no surplus (`economy::nile`), so it grows only on
-/// Food stored earlier. An empire paying an Inca Tribute in Food grows nothing (public on its summary).
+/// Food stored earlier.
 pub fn growth_forecast(
-    view: &PlayerView,
     city: &CityView,
     edited: bool,
     head: Option<ProductionItem>,
@@ -74,12 +73,8 @@ pub fn growth_forecast(
         return Some((d.turns_to_grow, d.turns_to_starve));
     }
     let eat = FOOD_PER_POP * city.population;
-    let held = view
-        .players
-        .iter()
-        .any(|p| p.id == city.owner && p.food_tribute.is_some());
     let surplus = planned_yields(city, edited, head)?.total.food - eat;
-    let stopped = d.resistance > 0 || city.razing || held;
+    let stopped = d.resistance > 0 || city.razing;
     let grow = if stopped {
         None
     } else if d.food_stored + surplus >= d.growth_threshold {
@@ -352,7 +347,7 @@ mod tests {
             state.cities.get_mut(&id).unwrap().food_stored = stored;
             let view = legatum_core::view::player_view(&state, me);
             let city = view.cities.iter().find(|c| c.id == id).unwrap();
-            let (grow, _) = growth_forecast(&view, city, true, Some(granary)).unwrap();
+            let (grow, _) = growth_forecast(city, true, Some(granary)).unwrap();
             assert_eq!(grow, grows.then_some(1), "{stored} stored");
             let mut next = state.clone();
             next.cities.get_mut(&id).unwrap().producing = Some(granary);

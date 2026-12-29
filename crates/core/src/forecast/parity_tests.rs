@@ -733,3 +733,397 @@ fn an_air_defence_duel_has_the_turns_lines_and_damage() {
         }
     }
 }
+
+#[test]
+fn melee_uses_the_city_and_garrison_left_by_the_volley() {
+    use crate::Order;
+    use crate::rules::test_support::{city, game, hex, unit};
+    // City, guard, attacker, city fire, counterattack. Equality is lethal.
+    for (hp, guard, start, fire, reply) in [
+        (45, 0, 23, 0, 24),
+        (45, 0, 24, 0, 24),
+        (45, 0, 25, 0, 24),
+        (1, 1, 100, 0, 0), // The volley empties the city and kills its garrison before melee.
+        (0, 41, 31, 0, 28),
+        (0, 35, 28, 0, 28),
+        (0, 35, 29, 0, 28),
+        (0, 10, 25, 0, 0),
+        (25, 0, 63, 38, 24),
+    ] {
+        let mut s = game(&[0, 1]);
+        city(&mut s, 0, hex(1, 1), 2);
+        let to = hex(5, 4);
+        let c = city(&mut s, 1, to, 3);
+        let target = s.cities.get_mut(&c).unwrap();
+        target.hp = hp;
+        if fire > 0 {
+            target.buildings.insert(BuildingKind::Walls);
+            target.walls_level = 1;
+            target.walls_damage = 99;
+        }
+        let spear = unit(&mut s, 0, Spearman, hex(4, 4));
+        s.units.get_mut(&spear).unwrap().hp = start;
+        let bow = unit(&mut s, 0, Archer, hex(3, 4));
+        let g = (guard > 0).then(|| {
+            let id = unit(&mut s, 1, Spearman, to);
+            s.units.get_mut(&id).unwrap().hp = guard;
+            id
+        });
+        visibility::update_explored(&mut s);
+        let orders = vec![
+            Order::RangedAttack {
+                unit: bow,
+                target: to,
+            },
+            Order::MoveUnit { unit: spear, to },
+        ];
+        assert!(crate::rules::validate_orders(&s, P0, &orders).is_empty());
+        if guard == 1 {
+            let volley = [(P0, orders[..1].to_vec())].into();
+            let (shot, _) = crate::rules::test_support::resolve_units(&s, &volley);
+            assert!(!shot.units.contains_key(&g.unwrap()));
+        }
+        let (next, _) = crate::resolve_turn(&s, &[(P0, orders)].into());
+        let after = next.units.get(&spear).map_or(0, |u| u.hp);
+        assert_eq!(
+            after,
+            (start - fire - reply).max(0),
+            "city {hp}, guard {guard}, spear {start}"
+        );
+        assert_eq!(next.cities[&c].owner == P0, after > 0);
+        let queue = [
+            AlongsideAttack {
+                unit: bow,
+                mode: AttackMode::Ranged,
+            },
+            AlongsideAttack {
+                unit: spear,
+                mode: AttackMode::Melee,
+            },
+        ];
+        for a in queue {
+            let predict =
+                |s| forecast_city_assault(&player_view(s, P0), a.unit, to, a.mode, &queue).unwrap();
+            let f = predict(&s);
+            assert_eq!(f.reply, if a.unit == spear { reply } else { 0 });
+            assert_eq!(f.capture_chance, if after > 0 { 100 } else { 0 });
+            if let Some(id) = g {
+                assert_eq!(f.garrison.as_ref().unwrap().hp_after, 0);
+                let mut hidden = s.clone();
+                hidden.units.get_mut(&id).unwrap().xp = 15;
+                assert_eq!(f, predict(&hidden));
+            }
+        }
+    }
+}
+
+#[test]
+fn each_volley_uses_one_strength_snapshot() {
+    use crate::Order;
+    use crate::rules::test_support::{city, game, hex, unit};
+    let mut s = game(&[0, 1]);
+    s.players[0].gold = 100; // Keep upkeep from disbanding one of the four attackers.
+    city(&mut s, 0, hex(1, 1), 2);
+    let to = hex(5, 4);
+    let c = city(&mut s, 1, to, 3);
+    let mut orders = Vec::new();
+    let mut queue = Vec::new();
+    for (i, kind) in [Archer, Archer, Spearman, Spearman].into_iter().enumerate() {
+        let unit = unit(&mut s, 0, kind, to.neighbor(i));
+        let mode = if kind == Archer {
+            orders.push(Order::RangedAttack { unit, target: to });
+            AttackMode::Ranged
+        } else {
+            orders.push(Order::MoveUnit { unit, to });
+            AttackMode::Melee
+        };
+        queue.push(AlongsideAttack { unit, mode });
+    }
+    visibility::update_explored(&mut s);
+    assert!(crate::rules::validate_orders(&s, P0, &orders).is_empty());
+    let (next, _) = crate::resolve_turn(&s, &[(P0, orders)].into());
+    let view = player_view(&s, P0);
+    for a in &queue {
+        let f = forecast_city_assault(&view, a.unit, to, a.mode, &queue).unwrap();
+        assert_eq!(f.city_hp_after, next.cities[&c].hp);
+        for ranged in [true, false] {
+            let hits: Vec<_> = f.shares.iter().filter(|h| h.ranged == ranged).collect();
+            assert_eq!(hits[0].city_hp, hits[1].city_hp);
+        }
+        assert_eq!(f.reply, 100 - next.units[&a.unit].hp);
+    }
+}
+
+#[test]
+fn melee_hits_follow_unit_ids_while_shares_start_with_the_selection() {
+    use crate::Order;
+    use crate::rules::test_support::{city, game, hex, resolve_units, unit};
+    // The Horseman is much better against the Archer than against the city.
+    // Only the Spearman breaking the city first leaves enough damage to capture.
+    for first in [Spearman, Horseman] {
+        let mut s = game(&[0, 1]);
+        city(&mut s, 0, hex(1, 1), 2);
+        let to = hex(5, 4);
+        let c = city(&mut s, 1, to, 3);
+        s.cities.get_mut(&c).unwrap().hp = 40;
+        let g = unit(&mut s, 1, Archer, to);
+        s.units.get_mut(&g).unwrap().hp = 80;
+        let second = if first == Spearman {
+            Horseman
+        } else {
+            Spearman
+        };
+        let low = unit(&mut s, 0, first, hex(4, 4));
+        let high = unit(&mut s, 0, second, hex(6, 4));
+        visibility::update_explored(&mut s);
+        let orders = vec![
+            Order::MoveUnit { unit: high, to },
+            Order::MoveUnit { unit: low, to },
+        ];
+        assert!(crate::rules::validate_orders(&s, P0, &orders).is_empty());
+        let (next, _) = resolve_units(&s, &[(P0, orders)].into());
+        let taken = next.cities[&c].owner == P0;
+        assert_eq!(taken, first == Spearman);
+        let view = player_view(&s, P0);
+        let queue = [high, low].map(|unit| AlongsideAttack {
+            unit,
+            mode: AttackMode::Melee,
+        });
+        for a in queue {
+            let f = forecast_city_assault(&view, a.unit, to, a.mode, &queue).unwrap();
+            assert_eq!(f.capture_chance, if taken { 100 } else { 0 });
+            assert_eq!(f.reply, 100 - next.units[&a.unit].hp);
+            assert_eq!(f.shares[0].unit, a.unit);
+            for h in &f.shares {
+                assert_eq!(h.city_hp, if h.unit == low { 40 } else { 0 });
+            }
+        }
+    }
+}
+
+fn recovered_walls(population: i32) -> (GameState, CityId, CityId) {
+    use crate::rules::test_support::{city, game, hex};
+    let mut s = game(&[0, 1]);
+    s.players[1].faction = Faction::Byzantium;
+    s.setup.players[1].faction = Faction::Byzantium;
+    let home = city(&mut s, 0, hex(2, 4), 2);
+    let to = hex(5, 4);
+    let c = city(&mut s, 1, to, population);
+    let target = s.cities.get_mut(&c).unwrap();
+    target.hp = 0;
+    target
+        .buildings
+        .extend([BuildingKind::Walls, BuildingKind::WallsOfConstantinople]);
+    target.walls_level = 1;
+    (s, home, c)
+}
+
+#[test]
+fn recovered_walls_do_not_shield_a_fallen_citys_garrison() {
+    use crate::Order;
+    use crate::rules::test_support::{hex, resolve_units, unit};
+    // A surviving guard, a guard killed by the volley, and an empty city with
+    // a held shot that either lands after movement or is cancelled by capture.
+    for (guard, melee) in [(100, true), (10, true), (0, false), (0, true)] {
+        let (mut s, _, c) = recovered_walls(8);
+        let to = s.cities[&c].pos;
+        let g = (guard > 0).then(|| {
+            let id = unit(&mut s, 1, Spearman, to);
+            s.units.get_mut(&id).unwrap().hp = guard;
+            id
+        });
+        let bow = unit(&mut s, 0, Archer, hex(3, 4));
+        let spear = unit(&mut s, 0, Spearman, hex(4, 4));
+        let mut orders = vec![Order::RangedAttack {
+            unit: bow,
+            target: to,
+        }];
+        let mut queue = vec![AlongsideAttack {
+            unit: bow,
+            mode: AttackMode::Ranged,
+        }];
+        if melee {
+            orders.push(Order::MoveUnit { unit: spear, to });
+            queue.push(AlongsideAttack {
+                unit: spear,
+                mode: AttackMode::Melee,
+            });
+        }
+        visibility::update_explored(&mut s);
+        assert!(crate::rules::validate_orders(&s, P0, &orders).is_empty());
+        let (next, _) = resolve_units(&s, &[(P0, orders)].into());
+        let taken = next.cities[&c].owner == P0;
+        assert_eq!(taken, melee && guard <= 10);
+        let view = player_view(&s, P0);
+        for a in &queue {
+            let f = forecast_city_assault(&view, a.unit, to, a.mode, &queue).unwrap();
+            assert_eq!(f.capture_chance, if taken { 100 } else { 0 });
+            assert_eq!(f.reply, 100 - next.units[&a.unit].hp);
+            assert_eq!(f.walls_hp, 1000);
+            // Capture removes the wonder after fighting. No hit broke it.
+            assert_eq!(
+                f.walls_hp_after,
+                if taken {
+                    1000
+                } else {
+                    next.cities[&c].walls_hp()
+                }
+            );
+            if let Some(id) = g {
+                let left = next.units.get(&id).map_or(0, |u| u.hp);
+                assert_eq!(f.garrison.unwrap().hp_after, left);
+                assert_eq!(
+                    f.shares.iter().map(|h| h.defenders).sum::<i32>(),
+                    guard - left
+                );
+            } else {
+                let shot = f.shares.iter().find(|h| h.unit == bow).unwrap();
+                assert_eq!(shot.population > 0, !taken);
+                assert_eq!(shot.walls > 0, !taken);
+            }
+        }
+    }
+}
+
+#[test]
+fn recovered_walls_do_not_protect_an_entering_guard() {
+    use crate::Order;
+    use crate::rules::test_support::{resolve_units, unit};
+    for hp in [10, 60, 100] {
+        let (mut s, _, c) = recovered_walls(8);
+        let to = s.cities[&c].pos;
+        let guard = unit(&mut s, 1, Spearman, to.neighbor(1));
+        s.units.get_mut(&guard).unwrap().hp = hp;
+        let pair = [3, 4].map(|i| unit(&mut s, 0, Pikeman, to.neighbor(i)));
+        visibility::update_explored(&mut s);
+        let orders = pair.map(|unit| Order::MoveUnit { unit, to }).to_vec();
+        let relief = vec![Order::MoveUnit { unit: guard, to }];
+        let (next, _) = resolve_units(&s, &[(P0, orders), (PlayerId(1), relief)].into());
+        let taken = next.cities[&c].owner == P0;
+        assert_eq!(taken, hp < 100);
+        let queue = pair.map(|unit| AlongsideAttack {
+            unit,
+            mode: AttackMode::Melee,
+        });
+        for a in pair {
+            let f = forecast_city_assault_supported(
+                &player_view(&s, P0),
+                a,
+                to,
+                AttackMode::Melee,
+                &queue,
+                &[guard],
+            )
+            .unwrap();
+            assert_eq!(f.capture_chance, if taken { 100 } else { 0 });
+            assert_eq!(
+                f.supporters[0].hp_after,
+                next.units.get(&guard).map_or(0, |u| u.hp)
+            );
+            assert_eq!(f.walls_hp_after, 1000);
+        }
+    }
+}
+
+#[test]
+fn single_bomber_overkill_requires_empty_walls() {
+    use crate::Order;
+    use crate::rules::test_support::{resolve_units, unit};
+
+    for walls in [true, false] {
+        let (mut s, home, c) = recovered_walls(1);
+        let city = s.cities.get_mut(&c).unwrap();
+        if !walls {
+            city.buildings.clear();
+            city.walls_level = 0;
+        }
+        let target = city.pos;
+        let guard = unit(&mut s, 1, Spearman, target);
+        s.units.get_mut(&guard).unwrap().hp = 10;
+        unit(&mut s, 0, Scout, target.neighbor(3)); // Spot the garrison.
+        crate::rules::air::base_new(&mut s, home, Bomber);
+        let plane = s.aircraft.last().unwrap().id;
+        visibility::update_explored(&mut s);
+
+        let orders = vec![Order::AirStrike { plane, target }];
+        assert!(crate::rules::validate_orders(&s, P0, &orders).is_empty());
+        let f = forecast_air_strike(&player_view(&s, P0), plane, target).unwrap();
+        let (next, events) = resolve_units(&s, &[(P0, orders)].into());
+        assert!(!next.units.contains_key(&guard));
+        let mut bombards = events
+            .iter()
+            .filter(|e| matches!(e, Event::CityBombarded { .. }));
+        if walls {
+            let city = &next.cities[&c];
+            assert_eq!((city.hp, city.walls_hp(), city.population), (0, 1000, 1));
+            assert!(f.spill.is_none());
+        } else {
+            assert!(!next.cities.contains_key(&c));
+            let spill = f.spill.unwrap();
+            assert!(spill.destroys);
+            assert_eq!(spill.population_lost, 1);
+            assert!(matches!(bombards.next(), Some(Event::CityBombarded {
+                city, population_lost: 1, population_left: 0, overkill: 1, ..
+            }) if *city == c));
+        }
+        assert!(bombards.next().is_none());
+    }
+}
+
+#[test]
+fn recovered_walls_stop_air_overkill_and_held_shots_use_the_surviving_population() {
+    use crate::Order;
+    use crate::rules::test_support::{resolve_units, unit};
+    for (population, guarded) in [(1, true), (2, true), (5, true), (5, false)] {
+        let (mut s, home, c) = recovered_walls(population);
+        let to = s.cities[&c].pos;
+        let mut orders = Vec::new();
+        let mut queue = Vec::new();
+        for _ in 0..2 {
+            crate::rules::air::base_new(&mut s, home, Bomber);
+            let plane = s.aircraft.last().unwrap().id;
+            orders.push(Order::AirStrike { plane, target: to });
+            queue.push(AlongsideAttack {
+                unit: plane,
+                mode: AttackMode::Ranged,
+            });
+        }
+        let (attacker, mode) = if guarded {
+            let g = unit(&mut s, 1, Spearman, to);
+            s.units.get_mut(&g).unwrap().hp = 10;
+            let spear = unit(&mut s, 0, Spearman, to.neighbor(3));
+            orders.push(Order::MoveUnit { unit: spear, to });
+            (spear, AttackMode::Melee)
+        } else {
+            let bow = unit(&mut s, 0, Archer, to.neighbor(3));
+            orders.push(Order::RangedAttack {
+                unit: bow,
+                target: to,
+            });
+            (bow, AttackMode::Ranged)
+        };
+        visibility::update_explored(&mut s);
+        let (next, events) = resolve_units(&s, &[(P0, orders)].into());
+        let f = forecast_city_assault(&player_view(&s, P0), attacker, to, mode, &queue).unwrap();
+        assert_eq!(next.cities[&c].owner == P0, guarded);
+        assert_eq!(f.capture_chance, if guarded { 100 } else { 0 });
+        assert!(!f.city_destroyed);
+        let lost: i32 = events
+            .iter()
+            .filter_map(|e| match e {
+                Event::CityBombarded {
+                    population_lost, ..
+                } => Some(*population_lost),
+                _ => None,
+            })
+            .sum();
+        assert_eq!(lost, if guarded { 0 } else { 3 });
+        assert_eq!(
+            f.shares.iter().map(|h| h.population).sum::<u32>(),
+            lost as u32
+        );
+        if !guarded {
+            assert_eq!(f.walls_hp_after, next.cities[&c].walls_hp());
+        }
+    }
+}

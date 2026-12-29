@@ -307,10 +307,50 @@ describe('the tech unlock card', () => {
     expect(useGame.getState().techOpen).toBe(true);
   });
 
-  it('T dismisses it while the game opens the tech panel', async () => {
+  it.each(['button', 'L', 'automatic'])('after research, keeps only an explicitly requested report (%s, #2535)', async (way) => {
+    await unlockCelebrationFixture(false, false);
+    useGame.setState({ reportOpen: way !== 'button' });
+    render();
+    if (way === 'button') click('.last-turn');
+    if (way === 'L') key('l');
+    expect(host.querySelector('.report')).toBeNull();
+    if (way === 'button') click('.moment-card.unlock .btn.primary');
+    else key('Enter');
+    expect(useGame.getState().techOpen).toBe(true);
+    expect(host.querySelector('.report')).toBeNull();
+    act(() => useGame.setState({ techOpen: false }));
+    expect(!!host.querySelector('.report')).toBe(way !== 'automatic');
+    expect(useGame.getState().heldReportRequest).toBeUndefined();
+  });
+
+  it.each([false, true])('keeps a request made on the first of two held cards through research (short: %s)', async (isShort) => {
+    short = isShort;
+    await unlockCelebrationFixture(false, false);
+    const report = useGame.getState().report!;
+    const first = report.moments![0][0];
+    useGame.setState({ report: { ...report, moments: [[first, { ...first, id: 'second-unlock' }]] } });
+    render();
+    key('l');
+    key('Escape');
+    expect(unlock()).not.toBeNull();
+    expect(!!host.querySelector('.report')).toBe(!isShort);
+    key('Enter');
+    expect(useGame.getState().techOpen).toBe(true);
+    expect(host.querySelector('.report')).toBeNull();
+    act(() => useGame.setState({ techOpen: false }));
+    expect(host.querySelector('.report')).not.toBeNull();
+  });
+
+  it('T takes Choose research even when Show Workshop is primary, keeping the requested report', async () => {
     await unlockCelebrationFixture(true, false); render();
-    expect(key('t').defaultPrevented).toBe(false);
+    key('l');
+    expect(key('t').defaultPrevented).toBe(true);
     expect(unlock()).toBeNull();
+    expect(useGame.getState().techOpen).toBe(true);
+    expect(useGame.getState().selection).toBeNull();
+    expect(host.querySelector('.report')).toBeNull();
+    act(() => useGame.setState({ techOpen: false }));
+    expect(host.querySelector('.report')).not.toBeNull();
   });
 
   it('only its own controls close it: not a click or drag elsewhere, nor an opened report', async () => {
@@ -838,40 +878,38 @@ describe('celebration lane state machine safety (#3251)', () => {
     outside.remove();
   });
 
-  it('keeps Wonder race lost refund details visible without lore on desktop and includes the refund on the phone strip (#2650)', () => {
+  it('keeps mission recovery instructions visible on desktop and phone', () => {
     const report = useGame.getState().report!;
     const base = report.moments![0][0];
     const lost = {
       ...base,
-      id: 'wrl-1',
+      id: 'lost-mission-1',
       tier: 'major' as const,
-      kicker: 'Wonder race lost',
-      title: 'Marib Dam',
-      place: 'Thebes',
-      effect: 'India completed it first',
+      kicker: 'A mission is lost',
+      title: 'The Royal Tomb',
+      effect: '−1 VP · Thebes is no longer yours',
       gains: undefined,
       lore: '',
       keepDetails: true as const,
-      details: ['You got 70 Gold back, half the 140 Food Thebes had put into it.', 'Choose what Thebes builds next.'],
+      details: ['Retake Thebes to get the VP back, or do the mission in another city.'],
       loss: true,
-      emblem: 'greatwork' as const,
+      emblem: 'milestone' as const,
     };
     useGame.setState({ report: { ...report, moments: [[lost]] } });
     render();
     const card = host.querySelector('.moment-card')!;
     expect(card.classList.contains('keep-details')).toBe(true);
     expect(card.querySelector('.moment-lore')).toBeNull();
-    expect(card.querySelector('.moment-details')!.textContent).toContain('70 Gold back');
-    expect(card.textContent!.match(/completed/gi)?.length).toBe(1);
+    expect(card.querySelector('.moment-details')!.textContent).toContain('Retake Thebes');
+    expect(card.textContent!.match(/no longer yours/gi)?.length).toBe(1);
 
-    // On the phone strip, the refund is shown right after the loss line without styling the refund as a red penalty,
-    // and keep-details lifts the 3-line clamp so queued wonder refunds fit at 320x568.
+    // Only the loss is red. The recovery instructions stay readable on short screens.
     act(() => root.render(<CelebrationProvider><MomentLane phone={{ draws: () => true, Plate: PhoneMoment }} /></CelebrationProvider>));
     const strip = host.querySelector('[data-testid="moment-strip"]')!;
     expect(strip.classList.contains('keep-details')).toBe(true);
-    expect(strip.textContent).toContain('India completed it first.');
-    expect(strip.textContent).toContain('You got 70 Gold back, half the 140 Food Thebes had put into it.');
-    expect(strip.querySelector('small .m-neg')!.textContent).toBe('India completed it first.');
+    expect(strip.textContent).toContain('−1 VP · Thebes is no longer yours.');
+    expect(strip.textContent).toContain('Retake Thebes to get the VP back, or do the mission in another city.');
+    expect(strip.querySelector('small .m-neg')!.textContent).toBe('−1 VP · Thebes is no longer yours.');
     const phoneCss = readFileSync(join(__dirname, '../mobile/moments/moments.css'), 'utf8');
     expect(phoneCss).toMatch(/\.m-moment-strip\.keep-details \.m-ms-text small \{[^}]*-webkit-line-clamp:\s*unset/);
   });

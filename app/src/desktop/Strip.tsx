@@ -13,10 +13,11 @@ import { isReadOnlyObserver, useGame } from '../store';
 import type { PlayerView } from '../types';
 import { buildVpModel, type VpRow } from '../vpModel';
 import { Amounts } from '../ui/Amounts';
+import { AskNudge } from '../ui/ask/AskLink';
 import { thousands } from '../score';
 import { signed } from '../ui/bits';
 import { DecadenceNote } from '../ui/DecadenceNote';
-import { allResearched, queueSchedule, researchProgress, treatiseNotice, treatisePause, unpaidTreatise, withOrderedTreatise } from '../ui/eraResearch';
+import { allResearched, queueSchedule } from '../ui/eraResearch';
 import { bankruptcyWarning, FORECAST_ASSUMPTIONS } from '../ui/forecastWarnings';
 import { BreakdownTable, Icon, Kbd, Tip, YieldIcon } from '../ui/index';
 import { PortraitRoundel } from '../ui/premium';
@@ -50,6 +51,7 @@ function Treasury({ view }: { view: PlayerView }) {
         {queued > 0 && <div className="bd-note" data-testid="queued-gold-note">Treasury {thousands(e.gold)} · queued this turn −{thousands(queued)} · left to spend {thousands(gold)}</div>}
         <Decadence view={view} />
         <div className="bd-note" data-testid="desert-note">If your treasury cannot pay your upkeep, a unit deserts.</div>
+        <AskNudge id="gold" when={e.gold_per_turn.total < 0} />
       </>}>
       {warn && <Icon name="ui-alert" size={13} label="Treasury warning" />}
       <YieldIcon k="gold" size={15} />
@@ -60,19 +62,14 @@ function Treasury({ view }: { view: PlayerView }) {
 }
 
 function Science({ view }: { view: PlayerView }) {
-  const orders = useGame((s) => s.orders[s.seat]) ?? [];
-  const errors = useGame((s) => s.errors[s.seat]) ?? [];
   const e = view.economy;
-  // A Treatise ordered this turn takes stored Science before research does.
-  const notice = treatiseNotice(withOrderedTreatise(view, orders, errors));
   const none = firstScienceForecast(view);
   return (
     <Tip className="d-stat" summary={none ?? `Science per turn: ${e.science_per_turn.total}`}
       content={<>
         <BreakdownTable b={e.science_per_turn} title="Science per turn" />
         <Decadence view={view} />
-        <div className="bd-note"><Amounts text={`${view.research.progress} Science ${notice ? 'stored; it goes to your Treatise first.' : 'stored toward research.'}`} /></div>
-        {notice && <div className="bd-note">{notice}</div>}
+        <div className="bd-note"><Amounts text={`${view.research.progress} Science stored toward research.`} /></div>
         {none && <div className="bd-note"><Amounts text={none} /></div>}
       </>}>
       <YieldIcon k="science" size={15} />
@@ -83,30 +80,25 @@ function Science({ view }: { view: PlayerView }) {
 
 function Research({ view }: { view: PlayerView }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
-  const errors = useGame((s) => s.errors[s.seat]) ?? [];
   const readOnly = useGame(isReadOnlyObserver);
   const queue = effectiveResearchQueue(orders, view.research);
   const tech = queue[0];
-  const forecastView = withOrderedTreatise(view, orders, errors);
-  const turns = tech ? queueSchedule(forecastView.research, queue, view.economy.science_per_turn.total, view.turn, unpaidTreatise(forecastView))[0]?.turns : undefined;
-  // While a Treatise takes all Science, the item says so in place of the meter.
-  const pause = treatisePause(forecastView);
+  const turns = tech ? queueSchedule(view.research, queue, view.economy.science_per_turn.total, view.turn)[0]?.turns : undefined;
   const r = view.research;
-  const done = tech && tech === r.current && r.cost ? Math.min(1, Math.max(0, researchProgress(forecastView) / r.cost)) : 0;
+  const done = tech && tech === r.current && r.cost ? Math.min(1, Math.max(0, r.progress / r.cost)) : 0;
   // With nothing queued, a goal fills the queue when the turn ends: nothing to choose.
   const goal = researchGoal(orders, r);
   const complete = allResearched(r);
   const industry = isIndustryMode(view);
   const name = tech ? techName(tech, industry) : goal ? `Heading for ${techName(goal, industry)}` : complete ? 'Every technology is known' : readOnly ? 'Idle' : 'Choose a technology';
   return (
-    <button type="button" className={`d-research${tech || goal || complete ? '' : ' needs'}`} data-advisor-target="research" aria-haspopup="dialog" title={treatiseNotice(forecastView) ?? undefined}
+    <button type="button" className={`d-research${tech || goal || complete ? '' : ' needs'}`} data-advisor-target="research" aria-haspopup="dialog"
       aria-label={tech ? `Research: ${name}${turns == null ? '' : `, ${counted(turns, 'turn')}`}` : `Research: ${name}`}
       onClick={() => { useGame.getState().set({ techOpen: true }); feel.select(); }}>
       <Icon name="milestone-six-techs" size={15} />
       <span className="d-research-name">{name}</span>
-      {tech && pause && <span className="d-turns" data-testid="research-chip-pause">Treatise first</span>}
-      {tech && !pause && <span className="d-meter" aria-hidden="true"><Fill as="i" subject={tech} share={done} /></span>}
-      {tech && !pause && turns != null && <span className="d-turns">{counted(turns, 'turn')}</span>}
+      {tech && <span className="d-meter" aria-hidden="true"><Fill as="i" subject={tech} share={done} /></span>}
+      {tech && turns != null && <span className="d-turns">{counted(turns, 'turn')}</span>}
       <Kbd>T</Kbd>
     </button>
   );

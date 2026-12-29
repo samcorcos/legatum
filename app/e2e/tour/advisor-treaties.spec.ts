@@ -1,4 +1,4 @@
-// The advisor's treaty tips walked live (#2131): Peace, an Alliance, the coalition, and a world wonder's placement steps.
+// The advisor's treaty tips walked live (#2131): Peace, an Alliance, the coalition, and the wonders a mission asks for.
 // Peace and Alliance override nothing: each checked-in save is played from the seat whose Hard plan really makes that
 // offer, so those walks also prove the plan reaches the card. The coalition walk stages a runaway leader in the on-screen
 // view. Each step's ring is on the control it names, and following the ring ends in the queued order.
@@ -9,6 +9,7 @@ import type { Locator, Page } from '@playwright/test';
 import type { Order, PlayerView } from '../../src/types';
 import { Game, initSync } from '../../src/wasm-pkg/legatum.js';
 import { test, expect } from '../fixtures';
+import { active, key, withMissions } from '../missionSave';
 import { openRivals } from '../rivalsDrawer';
 import { SIZES, expectGameTurn, shot, type GameWindow } from './helpers';
 
@@ -18,13 +19,14 @@ const LESSONS = ['welcome', 'report', 'howToWin', 'researchQueue', 'garrisonLock
   'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy',
   'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints'];
 /** The tips that could come before a treaty's, and the turns that must pass between two tips (ui/advisorTips.ts). */
-const OTHER_TIPS = ['card', 'goal', 'cardRisk', 'cardSave', 'ageNear', 'army', 'war', 'airDefense', 'heal', 'food', 'resource', 'gold', 'buy', 'upgrade',
+const OTHER_TIPS = ['mission', 'missionWonder', 'missionRest', 'army', 'war', 'airDefense', 'heal', 'food', 'resource', 'gold', 'buy', 'upgrade',
   'garrison', 'defender', 'siege', 'peace', 'ally', 'aid'];
 const TIP_GAP = 4;
 const WINDOWS = [...SIZES.map((s) => ({ ...s, phone: false })), { name: '390x664', width: 390, height: 664, phone: true }] as const;
 
+interface SaveOptions { later?: number; deals?: boolean; /** The city whose mission asks for a world wonder. */ wonderIn?: number }
 /** The save played from `seat`, `later` turns on with no orders from it. The flags are flipped in place, because a parsed and re-written save would round its u64 words. */
-function saveFor(name: string, seat: number, later: number, deals = false) {
+function saveFor(name: string, seat: number, { later = 0, deals = false, wonderIn }: SaveOptions) {
   const text = readSaveFile(`${name}.current.legatum.gz`);
   let n = 0;
   // Every player is listed twice, in seat order: in the game and in its setup.
@@ -32,6 +34,10 @@ function saveFor(name: string, seat: number, later: number, deals = false) {
   expect(n, 'each player listed twice').toBe(2 * PLAYERS);
   // The saves were made with deals off, which leaves the setting out of their setup.
   if (deals) out = out.replace('\\"setup\\":{', '\\"setup\\":{\\"deals\\":true,');
+  if (wonderIn !== undefined) {
+    const file = JSON.parse(out) as { game: string };
+    out = JSON.stringify({ ...file, game: withMissions(file.game, seat, { [key(7, 1)]: active(wonderIn, 'Alesia', 4, [0, 0]) }, 8) });
+  }
   if (!later) return out;
   initSync({ module: readFileSync(fileURLToPath(new URL('../../src/wasm-pkg/legatum_bg.wasm', import.meta.url))) });
   const file = JSON.parse(out) as { game: string; turn: number };
@@ -41,11 +47,11 @@ function saveFor(name: string, seat: number, later: number, deals = false) {
 }
 
 /** Continue `name` as `seat`, with every lesson learned and every tip but `kind` shown too lately to come up again. */
-async function open(page: Page, phone: boolean, name: string, seat: number, turn: number, kind: string, later = 0, deals = false) {
+async function open(page: Page, phone: boolean, name: string, seat: number, turn: number, kind: string, { later = 0, deals = false, wonderIn }: SaveOptions = {}) {
   const tips = Object.fromEntries(OTHER_TIPS.filter((k) => k !== kind).map((k) => [k, turn - TIP_GAP]));
   const hints = { enabled: true, seen: LESSONS,
     practice: { move: 3, fortify: 3, skip: 3, explore: 3, endTurn: 3, closeResearch: 3 }, tips };
-  await openSave(page, saveFor(name, seat, later, deals), { hints, tap: phone, waitLoaded: false });
+  await openSave(page, saveFor(name, seat, { later, deals, wonderIn }), { hints, tap: phone, waitLoaded: false });
   await expectGameTurn(page, turn, 90_000);
   await expect(page.locator('.loading-screen')).toHaveCount(0);
   await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
@@ -95,11 +101,11 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
   const picture = (page: Page, name: string) => shot(page, size as unknown as Parameters<typeof shot>[1], name);
 
   for (const { kind, treaty, save, seat, turn, later, to } of [
-    { kind: 'peace', treaty: 'Peace', save: 'p892-race-panel-t203', seat: 2, turn: 203, later: 0, to: 7 },
+    { kind: 'peace', treaty: 'Peace', save: 'p892-race-panel-t203', seat: 0, turn: 203, later: 0, to: 6 },
     { kind: 'ally', treaty: 'Alliance', save: 'sidebar-mid-t119', seat: 2, turn: 119, later: 0, to: 5 },
   ] as const) test(`${treaty}: from the tip to the queued offer`, async ({ page }) => {
     test.setTimeout(180_000);
-    await open(page, phone, save, seat, turn, kind, later);
+    await open(page, phone, save, seat, turn, kind, { later });
     const card = tipCard(page, `${kind}:${to}`);
     // A city under attack comes before any tip: put it off, as a player would.
     const urgent = page.locator('[data-testid="advisor"]').filter({ hasText: 'Answer this first' }).getByRole('button', { name: 'Not now' });
@@ -148,12 +154,12 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
 
   test('a Peace they want Gold for: the tip names the price, and What would it take? fills it in', async ({ page }) => {
     test.setTimeout(180_000);
-    await open(page, phone, 'p892-race-panel-t203', 0, 204, 'peace', 1, true);
+    await open(page, phone, 'p892-race-panel-t203', 0, 203, 'peace', { deals: true });
     const card = tipCard(page, 'peace:6');
     const urgent = page.locator('[data-testid="advisor"]').filter({ hasText: 'Answer this first' }).getByRole('button', { name: 'Not now' });
     await expect(card.or(urgent).first()).toBeVisible();
     if (await urgent.count()) await (phone ? urgent.tap() : urgent.click());
-    // The price follows the AI's moves in the turn just played, so it is read from the tip; the queued offer must pay it.
+    // The price is read from the tip; the queued offer must pay it.
     const priced = /For ([\d,]+) Gold, they stop attacking and you can rebuild\./;
     await expect(card).toContainText(priced);
     const price = Number(priced.exec((await card.textContent())!)![1].replace(/,/g, ''));
@@ -225,15 +231,14 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
     await expect(card).toHaveCount(0);
   });
 
-  test('a world wonder: the ring leads from the city to the marked tile and the queued build', async ({ page }) => {
+  test('a world wonder: the ring is round the wonders of the city whose mission asks for one', async ({ page }) => {
     test.setTimeout(180_000);
-    // The Celts' Hard plan builds a Grand Canal here.
+    // The Celts' mission in this city asks for a world wonder.
     const [city, building] = [11, 'GrandCanal'];
-    await open(page, phone, 'p892-race-panel-t203', 5, 203, 'none');
+    await open(page, phone, 'p892-race-panel-t203', 5, 203, 'none', { wonderIn: city });
     await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true), city);
     const card = page.locator(`[data-testid="advisor"][data-advisor-id="city:${city}"]`);
     await expect(card).toBeVisible();
-    if (!phone) await expectClearOf(card, page.locator('.game .age-cards'), 'the card leaves the Age cards and their Pay button in view');
     if (!phone) {
       await expectClearOf(card, page.locator('.game .city-panel'), 'the card leaves the city panel in view');
       expect(await placesDuringPan(page, card), 'the card keeps its place while the map pans').toBeLessThanOrEqual(5);
@@ -245,7 +250,6 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
           return c.x >= 0 && c.x + c.width <= small.width && c.y >= 0 && c.y + c.height <= small.height;
         }, { message: 'a smaller window keeps the whole card in view' }).toBe(true);
         await expectClearOf(card, page.locator('.game .city-panel'), `the card leaves the city panel in view at ${small.width} px`);
-        await expectClearOf(card, page.locator('.game .age-cards'), `the card leaves the Age cards in view at ${small.width} px`);
         // Opened afresh, the panel shows the build the step names, below its own head.
         await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
         await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true), city);
@@ -254,40 +258,16 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
       await page.setViewportSize(full);
       await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true), city);
     }
+    await expect(card).toContainText('Start the wonder for');
     await picture(page, 'wonder-1-build');
-    const ring = page.getByTestId('advisor-ring');
-    /** The ring's centre: it pulses in place, so only its centre stands still. */
-    const centre = async () => { const r = await ring.boundingBox(); return r && { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; };
-    const placing = () => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().place?.building ?? null);
-    /** Press the ring once it has stopped moving, and say where it was. */
-    const press = async () => {
-      let at: Awaited<ReturnType<typeof centre>> = null;
-      await expect.poll(async () => {
-        at = await centre();
-        await page.waitForTimeout(200);
-        return at && JSON.stringify(at) === JSON.stringify(await centre());
-      }, { message: 'the ring stands still' }).toBe(true);
-      const { x, y } = at!;
-      await (phone ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
-      return { x, y };
-    };
-    // The build may sit behind its card or list first: the ring says what to press each time.
-    for (let i = 0; i < 4 && await placing() !== building; i++) {
-      const words = await card.innerText();
-      const at = await press();
-      await expect.poll(async () => await placing() === building || await card.innerText() !== words || JSON.stringify(await centre()) !== JSON.stringify(at),
-        { message: 'the press moved the walk on' }).toBe(true);
-    }
-    expect(await placing()).toBe(building);
-    await expect(card).toContainText(phone ? 'Tap the marked tile.' : 'Click the marked tile.');
+    // The player chooses which wonder: the ring is round the list, and any of them opens its tile on the map.
+    await expect(page.getByTestId('advisor-ring')).toBeVisible();
+    const build = page.locator(phone ? `[data-testid="build-cards"] [data-item^="w:${building}:"]` : `.city-panel .cp-great-works [data-item^="w:${building}:"] button`).first();
+    await build.scrollIntoViewIfNeeded();
+    await (phone ? build.tap() : build.click());
+    if (phone) await page.getByTestId('build-now').tap();
+    await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().place?.building ?? null)).toBe(building);
     await picture(page, 'wonder-2-tile');
-    await press();
-    if (phone) {
-      await expect(page.getByTestId('aim-confirm')).toBeEnabled();
-      await picture(page, 'wonder-3-confirm');
-      await followRing(page, phone, page.getByTestId('aim-confirm'));
-    }
-    await expect.poll(async () => JSON.stringify((await queued(page)).filter((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city))).toContain(building);
   });
 });
 

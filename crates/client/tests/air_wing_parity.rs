@@ -979,6 +979,63 @@ fn spots_deduplication_twin_suffix_and_surprise_war_strikes() {
 }
 
 #[test]
+fn bomber_upgrades_reuse_machines_for_microchips_and_keep_munitions() {
+    let (mut view, _, _, id) = wing(None, RelationState::War);
+    view.rule_experiments.industry = true;
+    view.economy.gold = 500;
+    view.supply.clear();
+    let mut plane = aircraft_view(&view, id).clone();
+    plane.kind = UnitKind::Bomber;
+    plane.upgrade_options = vec![AircraftUpgradeOption {
+        via: UnitKind::JetBomber,
+        to: UnitKind::JetBomber,
+        cost: 100,
+    }];
+    assert!(
+        air_upgrades(&view, &plane, &[])[0]
+            .blocker
+            .as_deref()
+            .unwrap()
+            .contains("Microchip")
+    );
+    view.industry = Some(legatum_core::industry::IndustryView {
+        machines_used: 1,
+        steel_supply: 1,
+        factory_cities: vec![plane.city],
+        chip_fab_cities: vec![plane.city],
+        silicon_available: 1,
+        oil_available: 1,
+        ..Default::default()
+    });
+    assert!(
+        air_upgrades(&view, &plane, &[])[0]
+            .blocker
+            .as_deref()
+            .unwrap()
+            .contains("extra Oil")
+    );
+    view.industry.as_mut().unwrap().nuclear_fission = true;
+    let row = |a: &legatum_core::view::AircraftView| air_upgrades(&view, a, &[]).remove(0);
+    assert_eq!(row(&plane).blocker, None);
+    assert_eq!(
+        row(&plane).uses.as_deref(),
+        Some("Uses 1 Microchip · 1 Munitions")
+    );
+    plane.unsupplied_manufactured = Some(legatum_core::ManufacturedGood::Machines);
+    plane.also_unsupplied = Some(legatum_core::ManufacturedGood::Munitions);
+    assert_eq!(row(&plane).blocker.as_deref(), Some("Requires Munitions."));
+    plane.unsupplied_manufactured = None;
+    plane.also_unsupplied = None;
+    plane.kind = UnitKind::JetBomber;
+    plane.upgrade_options[0].to = UnitKind::StealthBomber;
+    assert_eq!(
+        row(&plane).uses.as_deref(),
+        Some("Uses 1 Microchip · 1 Munitions")
+    );
+    assert_eq!(row(&plane).blocker, None);
+}
+
+#[test]
 fn air_upgrades_gold_and_supply_blockers_and_strike_outcomes() {
     let (mut vp, _, _, bp) = wing(None, RelationState::War);
     vp.economy.gold = 100;

@@ -268,6 +268,7 @@ pub fn aircraft_as_unit(
         upgrade_supply_needs: Vec::new(),
         unsupplied: None,
         unsupplied_manufactured: None,
+        also_unsupplied: None,
         unsupplied_siege_steel: false,
         unsupplied_steel: false,
         unsupplied_loss: None,
@@ -845,32 +846,66 @@ pub fn air_upgrades(view: &PlayerView, plane: &AircraftView, orders: &[Order]) -
         return Vec::new();
     }
     let gold = view.economy.gold - gold_spent(view, orders, plane.id);
-    let supply = legatum_core::resources::unit_need(plane.kind);
+    let rules = view.rule_experiments;
+    let pending = crate::supply::pending_supply(view, orders, &[]);
+    let spare = |r| {
+        view.supply
+            .iter()
+            .find(|s| s.resource == r)
+            .map_or(0, |s| s.spare)
+            + pending.added_supply.get(&r).copied().unwrap_or(0)
+            - pending.net.get(&r).copied().unwrap_or(0)
+    };
     plane
         .upgrade_options
         .iter()
         .map(|option| {
-            let need = legatum_core::resources::unit_need(option.to).filter(|n| Some(*n) != supply);
-            let spare = need.map(|n| {
-                view.supply
-                    .iter()
-                    .find(|s| s.resource == n)
-                    .map_or(0, |s| s.spare)
-            });
-            let need_name = need.map(|n| legatum_core::resources::name(n).to_string());
+            use legatum_core::industry::{self, SupplyKind};
+            use legatum_core::resources::Resource;
+            let kinds = industry::unit_supply_kinds(rules, option.to);
+            let added = industry::upgrade_supply_needs(rules, plane.kind, option.to);
+            let need_name = added.first().map(|n| n.name().to_string());
+            let missing = [plane.unsupplied_manufactured, plane.also_unsupplied]
+                .into_iter()
+                .flatten()
+                .find(|&good| kinds.contains(&SupplyKind::from_manufactured(good)));
+
+            let lacks_munitions = added.contains(&SupplyKind::Munitions)
+                && (view.industry.as_ref().is_none_or(|iv| {
+                    (iv.munitions_cities.len() + pending.bought_munitions_works_cities.len()) as i32
+                        * industry::MUNITIONS_PER_WORKS
+                        - iv.munitions_used
+                        - iv.munitions_reserved
+                        - pending.munitions_delta
+                        <= 0
+                }) || spare(Resource::Coal) <= 0
+                    || spare(Resource::Niter) <= 0);
             let blocker = if gold < option.cost {
                 Some(format!(
                     "Not enough Gold: the upgrade costs {} and you have {}.",
                     option.cost,
                     gold.max(0)
                 ))
-            } else if spare.is_some_and(|s| s <= 0) {
-                Some(format!(
-                    "Needs 1 spare {} supply, and you have none.",
-                    need_name.as_deref().unwrap_or("")
-                ))
+            } else if let Some(good) = missing {
+                Some(format!("Requires {}.", good.name()))
+            } else if added.contains(&SupplyKind::Microchips)
+                && let Some(reason) =
+                    pending.chip_blocker(view, i32::from(industry::unit_machines_need(plane.kind)))
+            {
+                Some(reason)
+            } else if lacks_munitions {
+                Some("Needs 1 spare Munitions from a Munitions Works with Niter and Coal.".into())
             } else {
-                None
+                added
+                    .iter()
+                    .filter_map(|k| k.as_resource())
+                    .find(|&r| spare(r) <= 0)
+                    .map(|r| {
+                        format!(
+                            "Needs 1 spare {} supply, and you have none.",
+                            legatum_core::resources::name(r)
+                        )
+                    })
             };
             UpgradeRow {
                 via: option.via,
@@ -879,8 +914,20 @@ pub fn air_upgrades(view: &PlayerView, plane: &AircraftView, orders: &[Order]) -
                 cost: option.cost,
                 effect: upgrade_effect(option.to),
                 need: need_name,
-                uses: legatum_core::resources::unit_need(option.to)
-                    .map(|n| format!("Uses 1 {}", legatum_core::resources::name(n))),
+                uses: (!kinds.is_empty()).then(|| {
+                    format!(
+                        "Uses {}",
+                        kinds
+                            .iter()
+                            .map(|k| if *k == SupplyKind::Microchips {
+                                "1 Microchip".into()
+                            } else {
+                                format!("1 {}", k.name())
+                            })
+                            .collect::<Vec<_>>()
+                            .join(" · ")
+                    )
+                }),
                 blocker,
             }
         })
@@ -1622,6 +1669,7 @@ mod tests {
             s.player_mut(p0).tomb_work = start_working;
             let _enemy_cap = city(&mut s, 1, hex(10, 8));
             let home = city(&mut s, 0, hex(2, 2));
+            legatum_core::missions::fixture::begin_great_deed(&mut s, p0);
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
 
@@ -2478,175 +2526,6 @@ mod tests {
             assert_eq!(opt.available, expect_available, "{label}");
             assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
             assert_eq!(survived, expect_available, "{label}");
-        }
-    }
-
-    /// An active all-resource Levy holds newly purchased Oil at zero even when starting Oil
-    /// supply is zero (so core omits the "Given up for the Levy" breakdown line). Buying the
-    /// first Oil tile + buying the active Workshop leaves Early Tank unsupplied so the queue
-    /// skips it and finishes the banked Settler, burning the city and incoming Fighter; without
-    /// the Levy, Early Tank starts and both survive. Matches `check_state`, `validate_orders`,
-    /// `pending_decisions`, `projected_raze_lost_aircraft`, and `resolve_turn`.
-    #[test]
-    fn rebase_options_accounts_for_levy_on_first_oil_deposit() {
-        use crate::plan::{Decision, pending_decisions};
-        use crate::tests::{city, game_with, hex};
-        use legatum_core::diplomacy::RelationState;
-        use legatum_core::objectives::Levy;
-        use legatum_core::resources::Resource;
-        use legatum_core::state::{Aircraft, BankedProduction};
-        use legatum_core::validation::check_state;
-        use legatum_core::{
-            BuildingKind, Faction, ProductionItem, game, player_view, resolve_turn, validate_orders,
-        };
-        use std::collections::BTreeMap;
-
-        let settler = ProductionItem::Unit {
-            unit: UnitKind::Settler,
-        };
-        let early_tank = ProductionItem::Unit {
-            unit: UnitKind::EarlyTank,
-        };
-        let workshop = ProductionItem::Building {
-            building: BuildingKind::Workshop,
-        };
-        let p0 = PlayerId(0);
-
-        let build = |with_levy: bool| {
-            let mut s = game_with(
-                &[0, 1],
-                &[Faction::Russia, Faction::Rome],
-                RelationState::Peace,
-            );
-            for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 6) {
-                s.player_mut(p0).techs.insert(t.id);
-            }
-            s.player_mut(p0).gold = 5000;
-            if with_levy {
-                s.player_mut(p0).levy = Some(Levy {
-                    until: s.turn + 5,
-                    resources: Resource::STRATEGIC.to_vec(),
-                });
-            }
-            let _enemy_cap = city(&mut s, 1, hex(10, 8));
-            let home = city(&mut s, 0, hex(2, 2));
-            let dest = city(&mut s, 1, hex(8, 2));
-            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
-
-            // Improved Iron deposit + 3 Phalangites (valid Levy preconditions) and no owned Oil.
-            {
-                let t = s.map.get_mut(hex(3, 2)).unwrap();
-                t.owner = Some(p0);
-                t.city = Some(home);
-                t.resource = Some(Resource::Iron);
-                t.improved = true;
-            }
-            for at in [hex(1, 2), hex(2, 3), hex(3, 3)] {
-                game::spawn_unit(&mut s, p0, UnitKind::Phalangite, at);
-            }
-            // Unowned Oil deposit buyable from home at offset (4, 2).
-            let buy_oil = hex(4, 2);
-            {
-                let t = s.map.get_mut(buy_oil).unwrap();
-                t.owner = None;
-                t.city = None;
-                t.resource = Some(Resource::Oil);
-                t.improved = false;
-            }
-            let plane = s.alloc_unit_id();
-            s.aircraft.push(Aircraft {
-                id: plane,
-                kind: UnitKind::Fighter,
-                city: home,
-                hp: 100,
-                xp: 0,
-                promotions: Vec::new(),
-                name: None,
-                record: Default::default(),
-            });
-
-            assert_eq!(legatum_core::economy::production_cost(&s, p0, settler), 108);
-            {
-                let c = s.cities.get_mut(&dest).unwrap();
-                c.resistance = 0;
-                c.occupied_from = None;
-                c.population = 2;
-                c.razing = true;
-                c.producing = Some(workshop);
-                c.production_stored = 0;
-                c.production_queue = vec![early_tank, settler];
-                c.production_banked.push(BankedProduction {
-                    item: settler,
-                    progress: 107,
-                });
-            }
-            legatum_core::visibility::update_explored(&mut s);
-            check_state(&s).expect("fixture must satisfy check_state");
-            (s, home, dest, plane, buy_oil)
-        };
-
-        for (label, with_levy, expect_available) in [
-            (
-                "active all-resource Levy holds bought Oil at 0 -> EarlyTank skipped -> Settler burns city & Fighter",
-                true,
-                false,
-            ),
-            (
-                "control without Levy -> bought Oil supplies EarlyTank -> city & Fighter survive",
-                false,
-                true,
-            ),
-        ] {
-            let (s, home, dest, plane, buy_oil) = build(with_levy);
-            let view = player_view(&s, p0);
-            let oil_view = view
-                .supply
-                .iter()
-                .find(|r| r.resource == Resource::Oil)
-                .expect("Oil supply view");
-            // With zero starting Oil, core omits any Levy line from supplied.parts.
-            assert!(
-                oil_view.supplied.parts.is_empty(),
-                "{label}: starting Oil supply parts must be empty"
-            );
-
-            let plan_orders = vec![
-                Order::BuyTile {
-                    city: home,
-                    tile: buy_oil,
-                },
-                Order::BuyItem {
-                    city: dest,
-                    item: workshop,
-                },
-            ];
-            let mut turn_orders = plan_orders.clone();
-            turn_orders.push(Order::Rebase { plane, to: dest });
-
-            let errs = validate_orders(&s, p0, &turn_orders);
-            assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
-
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
-            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
-                &s,
-                p0,
-                dest,
-                &turn_orders,
-            );
-            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
-            let survived =
-                next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
-            let has_dest_prompt = pending_decisions(&view, &plan_orders)
-                .iter()
-                .any(|d| matches!(d, Decision::City { id, .. } if *id == dest));
-
-            assert_eq!(opt.available, expect_available, "{label}");
-            assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
-            assert_eq!(survived, expect_available, "{label}");
-            assert!(!has_dest_prompt, "{label}: dest is actively producing");
         }
     }
 
@@ -4137,623 +4016,17 @@ mod tests {
         }
     }
 
-    /// Blocker 1 (R8): A newly queued Inca Food Tribute (`Action::PayAgeCard`) prevents city
-    /// growth on THIS turn (matching core's `food_tribute` active state), so an earlier pop-1
-    /// city stops regrowing, banks its Settler instead of raising Settler cost, and the razing
-    /// pop-2 destination finishes its Settler and destroys the incoming Fighter. Verifies both
-    /// `rebase_options` and `projected_raze_lost_aircraft` against `check_state`,
-    /// `validate_orders`, and `resolve_turn`, plus omit-payment and already-active controls.
-    #[test]
-    fn rebase_options_accounts_for_queued_food_tribute_age_payment() {
-        use crate::tests::{city, game_with, hex};
-        use legatum_core::diplomacy::RelationState;
-        use legatum_core::objectives::{Objective, card_of};
-        use legatum_core::orders::Action;
-        use legatum_core::resources::Resource;
-        use legatum_core::state::Aircraft;
-        use legatum_core::validation::check_state;
-        use legatum_core::{Faction, ProductionItem, player_view, resolve_turn, validate_orders};
-        use std::collections::BTreeMap;
-
-        let settler = ProductionItem::Unit {
-            unit: UnitKind::Settler,
-        };
-        let p0 = PlayerId(0);
-        let pay_tribute = Order::Action {
-            action: Action::PayAgeCard {
-                era: 2,
-                units: Vec::new(),
-            },
-        };
-
-        let setup_and_advance = |start_tribute_early: bool| {
-            let mut s = game_with(
-                &[0, 1],
-                &[Faction::Inca, Faction::Rome],
-                RelationState::Peace,
-            );
-            s.setup.seed = 7;
-            assert_eq!(card_of(&s.setup, 2), Some(Objective::Tribute));
-            for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 6) {
-                s.player_mut(p0).techs.insert(t.id);
-            }
-            s.player_mut(p0).gold = 0;
-
-            let _rome_cap = city(&mut s, 1, hex(10, 8));
-            let base = city(&mut s, 0, hex(2, 8));
-            let earlier = city(&mut s, 1, hex(2, 2));
-            let dest = city(&mut s, 1, hex(8, 2));
-            legatum_core::rules::battle::capture_city(&mut s, earlier, p0, &mut Vec::new());
-            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
-
-            {
-                let c = s.cities.get_mut(&earlier).unwrap();
-                c.resistance = 0;
-                c.occupied_from = None;
-                c.population = 3;
-                c.food_stored = 52;
-                c.producing = Some(settler);
-                c.production_stored = 146;
-            }
-            {
-                let c = s.cities.get_mut(&dest).unwrap();
-                c.resistance = 0;
-                c.occupied_from = None;
-                c.population = 4;
-                c.food_stored = 0;
-                c.producing = Some(settler);
-                c.production_stored = 146;
-            }
-            {
-                let t = s.map.get_mut(hex(3, 8)).unwrap();
-                t.resource = Some(Resource::Oil);
-                t.improved = false;
-            }
-            let plane = s.alloc_unit_id();
-            s.aircraft.push(Aircraft {
-                id: plane,
-                kind: UnitKind::Fighter,
-                city: base,
-                hp: 100,
-                xp: 0,
-                promotions: Vec::new(),
-                name: None,
-                record: Default::default(),
-            });
-            legatum_core::visibility::update_explored(&mut s);
-            legatum_core::scoring::update(&mut s, &mut Vec::new());
-            assert_eq!(legatum_core::economy::production_cost(&s, p0, settler), 153);
-            check_state(&s).expect("initial fixture must satisfy check_state");
-
-            // Turn 1: start razing both (and optionally start Tribute early).
-            let mut t1_orders = vec![
-                Order::Raze {
-                    city: earlier,
-                    razing: true,
-                },
-                Order::Raze {
-                    city: dest,
-                    razing: true,
-                },
-            ];
-            if start_tribute_early {
-                t1_orders.push(pay_tribute.clone());
-            }
-            assert!(validate_orders(&s, p0, &t1_orders).is_empty());
-            let (s, _) = resolve_turn(&s, &BTreeMap::from([(p0, t1_orders)]));
-            // Turn 2: empty turn -> populations 1 and 2, both at 152/153.
-            let (s, _) = resolve_turn(&s, &BTreeMap::new());
-            assert_eq!(s.cities[&earlier].population, 1);
-            assert_eq!(s.cities[&dest].population, 2);
-            assert_eq!(s.cities[&earlier].production_stored, 152);
-            assert_eq!(s.cities[&dest].production_stored, 152);
-            check_state(&s).expect("post-setup state must satisfy check_state");
-            (s, base, earlier, dest, plane)
-        };
-
-        for (label, start_early, queue_pay_now, expect_available) in [
-            (
-                "R8 Case 1: Stop raze earlier + newly queued Food Tribute -> earlier does not regrow -> dest burns & kills Fighter",
-                false,
-                true,
-                false,
-            ),
-            (
-                "R8 Case 1 control: Stop raze earlier without Food Tribute -> earlier regrows & raises cost -> Fighter survives",
-                false,
-                false,
-                true,
-            ),
-            (
-                "R8 Case 1 active control: Food Tribute started two turns earlier -> dest burns & kills Fighter",
-                true,
-                false,
-                false,
-            ),
-        ] {
-            let (s, base, earlier, dest, plane) = setup_and_advance(start_early);
-            let view = player_view(&s, p0);
-            let mut plan_orders = vec![Order::Raze {
-                city: earlier,
-                razing: false,
-            }];
-            if queue_pay_now {
-                plan_orders.push(pay_tribute.clone());
-            }
-            let mut turn_orders = plan_orders.clone();
-            turn_orders.push(Order::Rebase { plane, to: dest });
-
-            let errs = validate_orders(&s, p0, &turn_orders);
-            assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
-
-            let opt = rebase_options(&view, base, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
-            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
-                &s,
-                p0,
-                dest,
-                &turn_orders,
-            );
-            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
-            let survived =
-                next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
-
-            assert_eq!(opt.available, expect_available, "{label}");
-            assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
-            if !expect_available {
-                assert_eq!(projected_lost, vec![plane], "{label}");
-            }
-            assert_eq!(survived, expect_available, "{label}");
-        }
-    }
-
-    /// Blocker 2 (R8): A queued Emigration Age payment selects target cities from post-purchase
-    /// populations (e.g. Russia conscription BuyItem drops dest 5 -> 4 first, then Emigration
-    /// halves 4 -> 2, and Settler completion drops 2 -> 1 before the raze tick destroys dest and
-    /// the incoming Fighter). Also verifies omitting payment, starting dest at pop 6, and the
-    /// Inca no-purchase pop-4 variant against `check_state`, `validate_orders`, `rebase_options`,
-    /// `projected_raze_lost_aircraft`, and `resolve_turn`.
-    #[test]
-    fn rebase_options_accounts_for_queued_emigration_age_payment() {
-        use crate::tests::{city, game_with, hex};
-        use legatum_core::diplomacy::RelationState;
-        use legatum_core::objectives::{Objective, card_of};
-        use legatum_core::orders::Action;
-        use legatum_core::resources::Resource;
-        use legatum_core::state::Aircraft;
-        use legatum_core::validation::check_state;
-        use legatum_core::{Faction, ProductionItem, player_view, resolve_turn, validate_orders};
-        use std::collections::BTreeMap;
-
-        let settler = ProductionItem::Unit {
-            unit: UnitKind::Settler,
-        };
-        let spearman = ProductionItem::Unit {
-            unit: UnitKind::Spearman,
-        };
-        let p0 = PlayerId(0);
-        let pay_emigration = Order::Action {
-            action: Action::PayAgeCard {
-                era: 2,
-                units: Vec::new(),
-            },
-        };
-
-        for (label, faction, gold, dest_pop, buy_spearman, pay_now, expect_available) in [
-            (
-                "R8 Case 2: Russia dest pop 5 + BuyItem(Spearman) (5->4) + Raze + Emigration (4->2) + Settler (2->1) -> destroys Fighter",
-                Faction::Russia,
-                5000,
-                5,
-                true,
-                true,
-                false,
-            ),
-            (
-                "R8 Case 2 control: omit Emigration payment -> dest stays pop 3 -> Fighter survives",
-                Faction::Russia,
-                5000,
-                5,
-                true,
-                false,
-                true,
-            ),
-            (
-                "R8 Case 2 control: dest pop 6 -> conscription 5 -> Emigration 3 -> Settler 2 -> Fighter survives",
-                Faction::Russia,
-                5000,
-                6,
-                true,
-                true,
-                true,
-            ),
-            (
-                "R8 Case 2 Inca: pop 4 at both cities, no purchase + Raze + Emigration (4->2) + Settler (2->1) -> destroys Fighter",
-                Faction::Inca,
-                0,
-                4,
-                false,
-                true,
-                false,
-            ),
-            (
-                "R8 Case 2 Inca control: omit Emigration -> dest stays pop 3 -> Fighter survives",
-                Faction::Inca,
-                0,
-                4,
-                false,
-                false,
-                true,
-            ),
-        ] {
-            let mut s = game_with(&[0, 1], &[faction, Faction::Rome], RelationState::Peace);
-            s.setup.seed = 9;
-            assert_eq!(card_of(&s.setup, 2), Some(Objective::Emigration));
-            for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 6) {
-                s.player_mut(p0).techs.insert(t.id);
-            }
-            s.player_mut(p0).gold = gold;
-
-            let _rome_cap = city(&mut s, 1, hex(10, 8));
-            let base = city(&mut s, 0, hex(2, 8));
-            let dest = city(&mut s, 1, hex(8, 2));
-            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
-
-            let settler_cost = legatum_core::economy::production_cost(&s, p0, settler);
-            {
-                let b = s.cities.get_mut(&base).unwrap();
-                b.population = 4;
-            }
-            {
-                let c = s.cities.get_mut(&dest).unwrap();
-                c.resistance = 0;
-                c.occupied_from = None;
-                c.population = dest_pop;
-                c.producing = Some(settler);
-                c.production_stored = settler_cost - 1;
-            }
-            {
-                let t = s.map.get_mut(hex(3, 8)).unwrap();
-                t.resource = Some(Resource::Oil);
-                t.improved = false;
-            }
-            let plane = s.alloc_unit_id();
-            s.aircraft.push(Aircraft {
-                id: plane,
-                kind: UnitKind::Fighter,
-                city: base,
-                hp: 100,
-                xp: 0,
-                promotions: Vec::new(),
-                name: None,
-                record: Default::default(),
-            });
-            legatum_core::visibility::update_explored(&mut s);
-            legatum_core::scoring::update(&mut s, &mut Vec::new());
-            check_state(&s).expect("fixture must satisfy check_state");
-
-            let view = player_view(&s, p0);
-            let mut plan_orders = Vec::new();
-            if buy_spearman {
-                plan_orders.push(Order::BuyItem {
-                    city: dest,
-                    item: spearman,
-                });
-            }
-            plan_orders.push(Order::Raze {
-                city: dest,
-                razing: true,
-            });
-            if pay_now {
-                plan_orders.push(pay_emigration.clone());
-            }
-            let mut turn_orders = plan_orders.clone();
-            turn_orders.push(Order::Rebase { plane, to: dest });
-
-            let errs = validate_orders(&s, p0, &turn_orders);
-            assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
-
-            let opt = rebase_options(&view, base, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
-            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
-                &s,
-                p0,
-                dest,
-                &turn_orders,
-            );
-            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
-            let survived =
-                next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
-
-            assert_eq!(opt.available, expect_available, "{label}");
-            assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
-            if !expect_available {
-                assert_eq!(projected_lost, vec![plane], "{label}");
-            }
-            assert_eq!(survived, expect_available, "{label}");
-        }
-    }
-
-    /// Additional Age-card payment parity controls (Levy & Triumph):
-    /// 1) Paying a Levy `PayAgeCard` surrenders Oil supply in Phase 1 actions before Phase 6
-    ///    queue advancement, forcing an idle razing city to skip its queued Early Tank and
-    ///    complete a banked Settler (burning city & Fighter); omitting the Levy leaves spare Oil
-    ///    so Early Tank starts and both survive.
-    /// 2) Paying a Triumph `PayAgeCard` retires level-3 Oil-using veterans in Phase 1 actions
-    ///    before Phase 6, freeing Oil supply so a queued Early Tank starts instead of a banked
-    ///    Settler (saving city & Fighter); omitting Triumph leaves 0 Oil and burns both.
-    #[test]
-    fn rebase_options_accounts_for_queued_levy_and_triumph_age_payments() {
-        use crate::tests::{city, game_with, hex};
-        use legatum_core::diplomacy::RelationState;
-        use legatum_core::objectives::{Objective, card_of};
-        use legatum_core::orders::Action;
-        use legatum_core::resources::Resource;
-        use legatum_core::state::{Aircraft, BankedProduction};
-        use legatum_core::validation::check_state;
-        use legatum_core::{
-            Faction, ProductionItem, game, player_view, resolve_turn, validate_orders,
-        };
-        use std::collections::BTreeMap;
-
-        let settler = ProductionItem::Unit {
-            unit: UnitKind::Settler,
-        };
-        let early_tank = ProductionItem::Unit {
-            unit: UnitKind::EarlyTank,
-        };
-        let p0 = PlayerId(0);
-
-        // --- Part A: Queued Levy turns off Oil supply before Phase 6 ---
-        {
-            let build_levy = || {
-                let mut s = game_with(
-                    &[0, 1],
-                    &[Faction::Russia, Faction::Rome],
-                    RelationState::Peace,
-                );
-                s.setup.seed = 7;
-                for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 6) {
-                    s.player_mut(p0).techs.insert(t.id);
-                }
-                s.player_mut(p0).gold = 5000;
-                let levy_era = (2..=7u8)
-                    .find(|&e| card_of(&s.setup, e) == Some(Objective::Levy))
-                    .expect("a 1-VP Levy card exists in eras 2..=7");
-
-                let _rome_cap = city(&mut s, 1, hex(10, 8));
-                let base = city(&mut s, 0, hex(2, 8));
-                let dest = city(&mut s, 1, hex(8, 2));
-                legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
-
-                // Mined Oil deposit gives 3 Oil: Fighter (1) + EarlyTank (1) -> 2 Oil users & 1 spare Oil.
-                {
-                    let t = s.map.get_mut(hex(3, 8)).unwrap();
-                    t.resource = Some(Resource::Oil);
-                    t.improved = true;
-                }
-                game::spawn_unit(&mut s, p0, UnitKind::EarlyTank, hex(1, 8));
-                let plane = s.alloc_unit_id();
-                s.aircraft.push(Aircraft {
-                    id: plane,
-                    kind: UnitKind::Fighter,
-                    city: base,
-                    hp: 100,
-                    xp: 0,
-                    promotions: Vec::new(),
-                    name: None,
-                    record: Default::default(),
-                });
-
-                let settler_cost = legatum_core::economy::production_cost(&s, p0, settler);
-                {
-                    let c = s.cities.get_mut(&dest).unwrap();
-                    c.resistance = 0;
-                    c.occupied_from = None;
-                    c.population = 2;
-                    c.razing = true;
-                    c.producing = None;
-                    c.production_stored = 0;
-                    c.production_queue = vec![early_tank, settler];
-                    c.production_banked.push(BankedProduction {
-                        item: settler,
-                        progress: settler_cost - 1,
-                    });
-                }
-                legatum_core::visibility::update_explored(&mut s);
-                legatum_core::scoring::update(&mut s, &mut Vec::new());
-                check_state(&s).expect("levy fixture must satisfy check_state");
-                (s, base, dest, plane, levy_era)
-            };
-
-            for (label, pay_levy, expect_available) in [
-                (
-                    "Queued Levy cuts Oil supply to 0 -> EarlyTank skipped -> Settler burns dest & Fighter",
-                    true,
-                    false,
-                ),
-                (
-                    "Control without Levy -> spare Oil starts EarlyTank -> dest & Fighter survive",
-                    false,
-                    true,
-                ),
-            ] {
-                let (s, base, dest, plane, levy_era) = build_levy();
-                let view = player_view(&s, p0);
-                let plan_orders = if pay_levy {
-                    vec![Order::Action {
-                        action: Action::PayAgeCard {
-                            era: levy_era,
-                            units: Vec::new(),
-                        },
-                    }]
-                } else {
-                    Vec::new()
-                };
-                let mut turn_orders = plan_orders.clone();
-                turn_orders.push(Order::Rebase { plane, to: dest });
-
-                let errs = validate_orders(&s, p0, &turn_orders);
-                assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
-
-                let opt = rebase_options(&view, base, &plan_orders)
-                    .into_iter()
-                    .find(|o| o.city == dest)
-                    .unwrap();
-                let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
-                    &s,
-                    p0,
-                    dest,
-                    &turn_orders,
-                );
-                let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
-                let survived =
-                    next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
-
-                assert_eq!(opt.available, expect_available, "{label}");
-                assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
-                assert_eq!(survived, expect_available, "{label}");
-            }
-        }
-
-        // --- Part B: Queued Triumph retires Oil-using veterans, freeing Oil before Phase 6 ---
-        {
-            let build_triumph = || {
-                let mut s = game_with(
-                    &[0, 1],
-                    &[Faction::Russia, Faction::Rome],
-                    RelationState::Peace,
-                );
-                s.setup.seed = 7;
-                for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 6) {
-                    s.player_mut(p0).techs.insert(t.id);
-                }
-                s.player_mut(p0).gold = 5000;
-                let triumph_era = (2..=7u8)
-                    .find(|&e| card_of(&s.setup, e) == Some(Objective::Triumph))
-                    .expect("a 1-VP Triumph card exists in eras 2..=7");
-
-                let _rome_cap = city(&mut s, 1, hex(10, 8));
-                let base = city(&mut s, 0, hex(2, 8));
-                let dest = city(&mut s, 1, hex(8, 2));
-                legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
-
-                // Mined Oil deposit gives 3 Oil: Fighter (1) + 2 veteran EarlyTanks (2) -> 0 spare Oil.
-                {
-                    let t = s.map.get_mut(hex(3, 8)).unwrap();
-                    t.resource = Some(Resource::Oil);
-                    t.improved = true;
-                }
-                let vet1 = game::spawn_unit(&mut s, p0, UnitKind::EarlyTank, hex(1, 8));
-                let vet2 = game::spawn_unit(&mut s, p0, UnitKind::EarlyTank, hex(2, 7));
-                for v in [vet1, vet2] {
-                    s.units.get_mut(&v).unwrap().xp = 500;
-                }
-                let plane = s.alloc_unit_id();
-                s.aircraft.push(Aircraft {
-                    id: plane,
-                    kind: UnitKind::Fighter,
-                    city: base,
-                    hp: 100,
-                    xp: 0,
-                    promotions: Vec::new(),
-                    name: None,
-                    record: Default::default(),
-                });
-
-                let settler_cost = legatum_core::economy::production_cost(&s, p0, settler);
-                {
-                    let c = s.cities.get_mut(&dest).unwrap();
-                    c.resistance = 0;
-                    c.occupied_from = None;
-                    c.population = 2;
-                    c.razing = true;
-                    c.producing = None;
-                    c.production_stored = 0;
-                    c.production_queue = vec![early_tank, settler];
-                    c.production_banked.push(BankedProduction {
-                        item: settler,
-                        progress: settler_cost - 1,
-                    });
-                }
-                legatum_core::visibility::update_explored(&mut s);
-                legatum_core::scoring::update(&mut s, &mut Vec::new());
-                check_state(&s).expect("triumph fixture must satisfy check_state");
-                (s, base, dest, plane, triumph_era, vec![vet1, vet2])
-            };
-
-            for (label, pay_triumph, expect_available) in [
-                (
-                    "Queued Triumph retires 2 Oil veterans -> frees Oil -> EarlyTank starts -> dest & Fighter survive",
-                    true,
-                    true,
-                ),
-                (
-                    "Control without Triumph -> 0 spare Oil -> EarlyTank skipped -> Settler burns dest & Fighter",
-                    false,
-                    false,
-                ),
-            ] {
-                let (s, base, dest, plane, triumph_era, vets) = build_triumph();
-                let view = player_view(&s, p0);
-                let plan_orders = if pay_triumph {
-                    vec![Order::Action {
-                        action: Action::PayAgeCard {
-                            era: triumph_era,
-                            units: vets,
-                        },
-                    }]
-                } else {
-                    Vec::new()
-                };
-                let mut turn_orders = plan_orders.clone();
-                turn_orders.push(Order::Rebase { plane, to: dest });
-
-                let errs = validate_orders(&s, p0, &turn_orders);
-                assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
-
-                let opt = rebase_options(&view, base, &plan_orders)
-                    .into_iter()
-                    .find(|o| o.city == dest)
-                    .unwrap();
-                let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
-                    &s,
-                    p0,
-                    dest,
-                    &turn_orders,
-                );
-                let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
-                let survived =
-                    next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
-
-                assert_eq!(opt.available, expect_available, "{label}");
-                assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
-                assert_eq!(survived, expect_available, "{label}");
-            }
-        }
-    }
-
     /// R9 regression: `ChooseFreeTechs([FusionPower])` waives Factory's Coal supply in Phase 1
     /// actions while retaining Forge's Iron requirement (`resources::idle_tier_with`). Restoring
     /// an idle Factory (+5 Production) and its Assembly Line bonus (+2 Production) lets the
     /// razing city finish its Settler this turn and burn the incoming Fighter.
     ///
-    /// Covers both:
-    /// 1) Reproducer 1 (Russia seed-9 Emigration + Athens Broadcast + Factory + Settler 93/108 +
-    ///    Iron at `(2,7)` + no Coal + `ChooseFreeTechs([FusionPower])`) and its controls (omit
-    ///    Fusion Power, missing Iron so Forge stays idle, supplied Coal).
-    /// 2) Reproducer 2 (no purchase/payment: seed 7, dest pop 6 57/108 -> raze 4 turns with
-    ///    Athens broadcasting on the fourth -> pop 2 93/108) across every remaining cost `14..=22`
-    ///    plus missing-Iron and supplied-Coal controls.
+    /// Seed 7, dest pop 6 57/108 -> raze 4 turns with Athens broadcasting on the fourth -> pop 2
+    /// 93/108, across every remaining cost `14..=22`, plus missing-Iron and supplied-Coal controls.
     #[test]
     fn rebase_options_accounts_for_fusion_power_waking_idle_factory() {
         use crate::tests::{city, game_with, hex};
         use legatum_core::diplomacy::RelationState;
-        use legatum_core::objectives::{Objective, card_of};
         use legatum_core::orders::Action;
         use legatum_core::resources::Resource;
         use legatum_core::state::Aircraft;
@@ -4767,169 +4040,14 @@ mod tests {
         let settler = ProductionItem::Unit {
             unit: UnitKind::Settler,
         };
-        let spearman = ProductionItem::Unit {
-            unit: UnitKind::Spearman,
-        };
         let p0 = PlayerId(0);
         let p1 = PlayerId(1);
-        let pay_emigration = Order::Action {
-            action: Action::PayAgeCard {
-                era: 2,
-                units: Vec::new(),
-            },
-        };
         let choose_fusion = Order::Action {
             action: Action::ChooseFreeTechs {
                 techs: vec![TechId::FusionPower],
             },
         };
 
-        // --- Reproducer 1 + controls ---
-        for (label, has_iron, has_coal, pick_fusion, expect_available) in [
-            (
-                "R9 Reproducer 1: Fusion Power wakes Coal-idle Factory (+5) & Assembly Line (+2) -> Settler finishes (21 >= 15) -> destroys Fighter",
-                true,
-                false,
-                true,
-                false,
-            ),
-            (
-                "R9 control: omit Fusion Power -> Factory stays idle (9 < 15) -> Fighter survives",
-                true,
-                false,
-                false,
-                true,
-            ),
-            (
-                "R9 control: missing Iron -> Forge stays idle -> Fusion Power does not wake Factory (14 < 15) -> Fighter survives",
-                false,
-                false,
-                true,
-                true,
-            ),
-            (
-                "R9 control: Coal already supplied -> Factory already active (21 >= 15) -> destroys Fighter",
-                true,
-                true,
-                true,
-                false,
-            ),
-        ] {
-            let mut s = game_with(
-                &[0, 1],
-                &[Faction::Russia, Faction::Athens],
-                RelationState::Peace,
-            );
-            s.setup.seed = 9;
-            assert_eq!(card_of(&s.setup, 2), Some(Objective::Emigration));
-            for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 6) {
-                s.player_mut(p0).techs.insert(t.id);
-            }
-            s.player_mut(p0).gold = 5000;
-
-            let _athens_cap = city(&mut s, 1, hex(10, 8));
-            let base = city(&mut s, 0, hex(2, 8));
-            let dest = city(&mut s, 1, hex(8, 2));
-            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
-
-            let settler_cost = legatum_core::economy::production_cost(&s, p0, settler);
-            assert_eq!(settler_cost, 108, "{label}: expected Settler cost 108");
-            {
-                let b = s.cities.get_mut(&base).unwrap();
-                b.population = 4;
-            }
-            {
-                let c = s.cities.get_mut(&dest).unwrap();
-                c.resistance = 0;
-                c.occupied_from = None;
-                c.population = 5;
-                c.buildings.insert(BuildingKind::Factory);
-                c.producing = Some(settler);
-                c.production_stored = 93;
-            }
-            {
-                let t = s.map.get_mut(hex(3, 8)).unwrap();
-                t.resource = Some(Resource::Oil);
-                t.improved = false;
-            }
-            if has_iron {
-                let t = s.map.get_mut(hex(2, 7)).unwrap();
-                t.resource = Some(Resource::Iron);
-                t.improved = false;
-            }
-            if has_coal {
-                let t = s.map.get_mut(hex(1, 8)).unwrap();
-                t.resource = Some(Resource::Coal);
-                t.improved = false;
-            }
-            let plane = s.alloc_unit_id();
-            s.aircraft.push(Aircraft {
-                id: plane,
-                kind: UnitKind::Fighter,
-                city: base,
-                hp: 100,
-                xp: 0,
-                promotions: Vec::new(),
-                name: None,
-                record: Default::default(),
-            });
-            legatum_core::resources::update_supply(&mut s, &mut Vec::new());
-            legatum_core::rules::actions::apply_actions(
-                &mut s,
-                p1,
-                &[Order::Action {
-                    action: Action::Broadcast,
-                }],
-                &mut Vec::new(),
-            );
-            legatum_core::visibility::update_explored(&mut s);
-            legatum_core::scoring::update(&mut s, &mut Vec::new());
-            check_state(&s).expect("R9 reproducer 1 fixture must satisfy check_state");
-
-            let view = player_view(&s, p0);
-            let mut plan_orders = vec![
-                Order::BuyItem {
-                    city: dest,
-                    item: spearman,
-                },
-                Order::Raze {
-                    city: dest,
-                    razing: true,
-                },
-                pay_emigration.clone(),
-            ];
-            if pick_fusion {
-                plan_orders.push(choose_fusion.clone());
-            }
-            let mut turn_orders = plan_orders.clone();
-            turn_orders.push(Order::Rebase { plane, to: dest });
-
-            let errs = validate_orders(&s, p0, &turn_orders);
-            assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
-
-            let opt = rebase_options(&view, base, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
-            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
-                &s,
-                p0,
-                dest,
-                &turn_orders,
-            );
-            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
-            let survived =
-                next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
-
-            assert_eq!(opt.available, expect_available, "{label}");
-            assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
-            if !expect_available {
-                assert_eq!(projected_lost, vec![plane], "{label}");
-            }
-            assert_eq!(survived, expect_available, "{label}");
-        }
-
-        // --- Reproducer 2 (no purchase or payment, remaining costs 14..=22 + controls) ---
         let build_no_purchase_turn4 = |has_iron: bool, has_coal: bool| {
             let mut s = game_with(
                 &[0, 1],
@@ -4987,7 +4105,7 @@ mod tests {
             });
             legatum_core::resources::update_supply(&mut s, &mut Vec::new());
             legatum_core::visibility::update_explored(&mut s);
-            legatum_core::scoring::update(&mut s, &mut Vec::new());
+            legatum_core::scoring::refresh(&mut s);
 
             for turn_idx in 0..4 {
                 let mut orders: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
@@ -5001,6 +4119,7 @@ mod tests {
                     );
                 }
                 if turn_idx == 3 {
+                    legatum_core::missions::fixture::begin_great_deed(&mut s, p1);
                     orders.insert(
                         p1,
                         vec![Order::Action {
@@ -5223,6 +4342,7 @@ mod tests {
                 });
                 legatum_core::resources::update_supply(&mut s, &mut Vec::new());
                 if omit_tech.is_some() {
+                    legatum_core::missions::fixture::begin_great_deed(&mut s, p1);
                     legatum_core::rules::actions::apply_actions(
                         &mut s,
                         p1,
@@ -5233,7 +4353,7 @@ mod tests {
                     );
                 }
                 legatum_core::visibility::update_explored(&mut s);
-                legatum_core::scoring::update(&mut s, &mut Vec::new());
+                legatum_core::scoring::refresh(&mut s);
                 check_state(&s).expect("R10 Blocker 1 fixture must satisfy check_state");
                 (s, home, dest, plane)
             };
@@ -5386,7 +4506,7 @@ mod tests {
 
     /// R10 Blocker 2: Inca Mit'a army Food upkeep (`economy::inca_city_food_upkeep_for`) causes
     /// home to starve and drop its Settler, leaving dest's Settler cost at 108 so dest razes
-    /// (tested with Fusion Power, Autonomous Systems, Fusion Power + Age 2 Food Tribute, plus
+    /// (tested with Fusion Power and Autonomous Systems, plus
     /// omit-choice and disband-Spearman controls).
     #[test]
     fn rebase_options_accounts_for_inca_army_food_upkeep() {
@@ -5470,6 +4590,7 @@ mod tests {
                 record: Default::default(),
             });
             legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+            legatum_core::missions::fixture::begin_great_deed(&mut s, p1);
             legatum_core::rules::actions::apply_actions(
                 &mut s,
                 p1,
@@ -5479,16 +4600,15 @@ mod tests {
                 &mut Vec::new(),
             );
             legatum_core::visibility::update_explored(&mut s);
-            legatum_core::scoring::update(&mut s, &mut Vec::new());
+            legatum_core::scoring::refresh(&mut s);
             check_state(&s).expect("R10 Blocker 2 fixture must satisfy check_state");
             (s, home, dest, plane, spearmen)
         };
 
-        for (label, pick_tech, disband_one, pay_tribute, expect_available) in [
+        for (label, pick_tech, disband_one, expect_available) in [
             (
                 "Inca upkeep + FusionPower -> home starves, dest razes",
                 Some(TechId::FusionPower),
-                false,
                 false,
                 false,
             ),
@@ -5497,19 +4617,10 @@ mod tests {
                 Some(TechId::AutonomousSystems),
                 false,
                 false,
-                false,
-            ),
-            (
-                "Inca upkeep + FusionPower + Food Tribute -> home starves, dest razes",
-                Some(TechId::FusionPower),
-                false,
-                true,
-                false,
             ),
             (
                 "Inca upkeep control: omit tech choice -> home still starves, dest razes",
                 None,
-                false,
                 false,
                 false,
             ),
@@ -5517,11 +4628,9 @@ mod tests {
                 "Inca upkeep control: disband 1 Spearman -> 0 upkeep, home finishes Settler, dest survives",
                 Some(TechId::FusionPower),
                 true,
-                false,
                 true,
             ),
         ] {
-            // Seed 7 has Age 2 objective FoodTribute for Inca (verify when paying tribute).
             let (s, home, dest, plane, spearmen) = build_inca_upkeep(7);
             let view = player_view(&s, p0);
             let mut plan_orders = Vec::new();
@@ -5531,20 +4640,6 @@ mod tests {
             if let Some(tech) = pick_tech {
                 plan_orders.push(Order::Action {
                     action: Action::ChooseFreeTechs { techs: vec![tech] },
-                });
-            }
-            if pay_tribute {
-                let (_, price) = legatum_core::objectives::price_for(&s, p0, 2)
-                    .expect("Age 2 objective must have a price");
-                assert!(
-                    matches!(price, legatum_core::objectives::Price::Food { .. }),
-                    "{label}: expected Age 2 Food Tribute price for Inca, got {price:?}"
-                );
-                plan_orders.push(Order::Action {
-                    action: Action::PayAgeCard {
-                        era: 2,
-                        units: Vec::new(),
-                    },
                 });
             }
             let mut turn_orders = plan_orders.clone();
@@ -5698,7 +4793,7 @@ mod tests {
             });
             legatum_core::resources::update_supply(&mut s, &mut Vec::new());
             legatum_core::visibility::update_explored(&mut s);
-            legatum_core::scoring::update(&mut s, &mut Vec::new());
+            legatum_core::scoring::refresh(&mut s);
             check_state(&s).expect("R10 Blocker 3 fixture must satisfy check_state");
 
             let view = player_view(&s, p0);
@@ -5816,7 +4911,7 @@ mod tests {
             });
             legatum_core::resources::update_supply(&mut s, &mut Vec::new());
             legatum_core::visibility::update_explored(&mut s);
-            legatum_core::scoring::update(&mut s, &mut Vec::new());
+            legatum_core::scoring::refresh(&mut s);
 
             for turn_idx in 0..4 {
                 let mut orders: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
@@ -5830,6 +4925,7 @@ mod tests {
                     );
                 }
                 if turn_idx == 3 {
+                    legatum_core::missions::fixture::begin_great_deed(&mut s, p1);
                     orders.insert(
                         p1,
                         vec![Order::Action {
@@ -6131,7 +5227,7 @@ mod tests {
             });
             legatum_core::resources::update_supply(&mut s, &mut Vec::new());
             legatum_core::visibility::update_explored(&mut s);
-            legatum_core::scoring::update(&mut s, &mut Vec::new());
+            legatum_core::scoring::refresh(&mut s);
 
             for turn_idx in 0..4 {
                 let mut orders: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
@@ -6145,6 +5241,7 @@ mod tests {
                     );
                 }
                 if turn_idx == 3 {
+                    legatum_core::missions::fixture::begin_great_deed(&mut s, p1);
                     orders.insert(
                         p1,
                         vec![Order::Action {
@@ -6361,7 +5458,7 @@ mod tests {
             });
             legatum_core::resources::update_supply(&mut s, &mut Vec::new());
             legatum_core::visibility::update_explored(&mut s);
-            legatum_core::scoring::update(&mut s, &mut Vec::new());
+            legatum_core::scoring::refresh(&mut s);
 
             for turn_idx in 0..4 {
                 let mut orders: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
@@ -6375,6 +5472,7 @@ mod tests {
                     );
                 }
                 if turn_idx == 3 {
+                    legatum_core::missions::fixture::begin_great_deed(&mut s, p1);
                     orders.insert(
                         p1,
                         vec![Order::Action {
@@ -6420,7 +5518,7 @@ mod tests {
                 }
                 legatum_core::resources::update_supply(&mut s, &mut Vec::new());
                 legatum_core::visibility::update_explored(&mut s);
-                legatum_core::scoring::update(&mut s, &mut Vec::new());
+                legatum_core::scoring::refresh(&mut s);
                 check_state(&s).expect("R11 Blocker 2 state must satisfy check_state");
                 s
             };
@@ -6500,7 +5598,7 @@ mod tests {
     /// Conscription releases the Mine tile, core skips `EarlyTank` for lack of `Machines`, the
     /// banked Settler completes, and the incoming Fighter dies. A second Factory saves it unless
     /// a `Cavalry` upgrade consumes the spare Machine first. Same for `AutonomousArmour` with
-    /// `Machines` + `Silicon`.
+    /// a Chip Fab that needs a Machine and Silicon.
     #[test]
     fn rebase_options_accounts_for_industry_machines_and_upgrade_supply_r15() {
         use crate::tests::{city, game_with, hex, unit};
@@ -6649,6 +5747,9 @@ mod tests {
                 h.food_stored = 5;
                 h.producing = None;
                 h.production_queue.clear();
+                if queued_tank == auto_armour {
+                    h.buildings.insert(BuildingKind::ChipFab);
+                }
                 if two_factories {
                     h.buildings.insert(BuildingKind::Factory);
                 }
@@ -9380,11 +8481,8 @@ mod tests {
                 &[Faction::Egypt, Faction::Rome],
                 RelationState::Peace,
             );
-            s.setup.rule_experiments.missions = true;
             s.mission_edition = legatum_core::missions::EDITION;
-            for era in 2..=great_deed_slot.age() {
-                s.player_mut(p0).eras.insert(era, Default::default());
-            }
+            s.world_age = great_deed_slot.age();
             let _enemy_cap = city(&mut s, 1, hex(10, 8));
             let home = city(&mut s, 0, hex(2, 2));
             let dest = city(&mut s, 1, hex(8, 2));
@@ -9769,12 +8867,9 @@ mod tests {
             &[Faction::India, Faction::Rome],
             RelationState::Peace,
         );
-        s.setup.rule_experiments.missions = true;
         s.mission_edition = legatum_core::missions::EDITION;
         s.player_mut(p0).techs.insert(TechId::Currency);
-        for era in 2..=great_deed_slot.age() {
-            s.player_mut(p0).eras.insert(era, Default::default());
-        }
+        s.world_age = great_deed_slot.age();
         let _enemy_cap = city(&mut s, 1, hex(10, 8));
         let home = city(&mut s, 0, hex(2, 2));
         let dest = city(&mut s, 1, hex(8, 2));

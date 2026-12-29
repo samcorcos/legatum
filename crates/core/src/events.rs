@@ -2,6 +2,16 @@ use crate::hex::Hex;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 
+/// Why no supply reached idle users in this allocation pass. Private to the owner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum ShortageReason {
+    Undelivered,
+    LeasedOut,
+    InactiveDeposits,
+    NoDeposit,
+}
+
 /// A quote at the instant a find made a city's current Buy affordable.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuinBuy {
@@ -127,17 +137,6 @@ pub enum Defender {
         city: CityId,
         owner: PlayerId,
     },
-}
-
-/// One city's share of the New Fire.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SwarmLoss {
-    pub city: CityId,
-    pub lost: i32,
-    /// Population after the sacrifice.
-    pub population: i32,
-    /// Territory tiles the city released with it.
-    pub tiles: u32,
 }
 
 /// The turn report. Every outcome of resolution is an event, with the numbers that decided it.
@@ -443,9 +442,6 @@ pub enum Event {
         to: PlayerId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         bounty: Option<i32>,
-        /// The city had Walls (or Walls breached by the captor's team during the ongoing war).
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        walled: bool,
     },
     /// Public: a city's Walls bar was broken this turn, so its Walls are destroyed (level 0; it
     /// stops firing and must build Walls again). `by`: the empire of the first attacker that hit
@@ -524,12 +520,6 @@ pub enum Event {
         /// ranged fire or an air strike while it stood at 0 HP with nobody in it. Not a capture.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         bombed: bool,
-        /// The city was a capital or held a wonder (World Age Fight cards never count it).
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        prize: bool,
-        /// The city had Walls of any tier.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        walled: bool,
     },
     /// A city with voluntary razing enabled lost 1 population this turn and still stands
     /// (`rules::cities::process_razing`). Visible to the owner's team and anyone who can see
@@ -581,17 +571,6 @@ pub enum Event {
         city: CityId,
         owner: PlayerId,
         building: BuildingKind,
-    },
-    WonderRaceLost {
-        city: CityId,
-        owner: PlayerId,
-        winner: PlayerId,
-        building: BuildingKind,
-        production: i32,
-        gold: i32,
-        /// The city was building it (it stopped); otherwise it was only queued or banked there.
-        #[serde(default)]
-        active: bool,
     },
     TechResearched {
         player: PlayerId,
@@ -666,70 +645,19 @@ pub enum Event {
         player: PlayerId,
         of: PlayerId,
         building: BuildingKind,
-        vp: u32,
         again: bool,
     },
     GreatWorkLost {
         player: PlayerId,
         of: PlayerId,
         building: BuildingKind,
-        vp: u32,
     },
-    /// An empire completes an Age's card and earns that Age's permanent VP (`vp`). `slot` is the
-    /// card's slot in its Age (always 0). Public.
-    EraObjectiveScored {
-        player: PlayerId,
-        era: u8,
-        slot: u8,
-        objective: String,
-        /// The VP the card is worth (`objectives::card_vp`).
-        #[serde(default = "one_vp")]
-        vp: u8,
-        /// How it was earned, e.g. "Paid 450 Gold". Empty in records from before rules 99.
-        #[serde(default)]
-        how: String,
-    },
-    /// An empire starts paying a Treatise (`objectives::Treatise`): its Science goes to the card
-    /// until `price` is paid. `paid` is the banked Science spent at once. Public.
-    TreatiseBegun {
-        player: PlayerId,
-        era: u8,
-        price: u32,
-        paid: u32,
-    },
-    /// The Inca start paying a Tribute in Food (`objectives::Price::Food`): their cities' surplus
-    /// Food goes to the card until `price` is paid, so they do not grow meanwhile. Public.
-    TributeBegun {
-        player: PlayerId,
-        era: u8,
-        price: u32,
-    },
-    /// An empire's Levy ended: its strategic resources supply again. Public.
-    LevyEnded {
-        player: PlayerId,
-    },
-    /// World Ages: an Age began, so its card is open to every empire.
+    /// A World Age began, so its missions are open to every empire (`missions::locked`).
     /// `era` is 1-based like `EraEntered`; `first` is the empire that entered the era first (it may
-    /// be you). Emitted once per Age, the turn `objectives::update` opens it. Public.
+    /// be you). Emitted once per Age, the turn `eras::open_ages` opens it. Public.
     AgeBegan {
         era: u8,
         first: PlayerId,
-    },
-    /// An empire's own faction goal starts scoring: first completed, or (`again`) a Live goal
-    /// regained.
-    FactionGoalCompleted {
-        player: PlayerId,
-        faction: Faction,
-        vp: u32,
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        again: bool,
-    },
-    /// A Live faction goal stopped holding (the Switzerland spent below their hoard): its VP is
-    /// gone until it holds again.
-    FactionGoalLost {
-        player: PlayerId,
-        faction: Faction,
-        vp: u32,
     },
     /// Mission trees (`missions`): an empire began a mission in `city`, called `name`. Own team only.
     MissionBegun {
@@ -762,16 +690,6 @@ pub enum Event {
         name: String,
         vp: u32,
     },
-    /// A legacy Sakoku scenario closed the country; the vow is public.
-    SakokuClosed {
-        player: PlayerId,
-    },
-    /// A Sakoku empire reopened the country: `turns` turn ends were spent closed, and the countdown
-    /// restarts at the next vow. Public.
-    SakokuReopened {
-        player: PlayerId,
-        turns: u32,
-    },
     /// Egypt started (or resumed) work on its royal tomb: none of its cities builds or grows
     /// while it lasts. Public.
     TombStarted {
@@ -785,17 +703,12 @@ pub enum Event {
         player: PlayerId,
         turns: u32,
     },
-    /// The work finished: the royal tomb stands in `city`, worth 2 VP to whoever holds it. Public.
+    /// The work finished: the royal tomb stands in `city`. Public.
     TombRaised {
         player: PlayerId,
         city: CityId,
         name: String,
         at: Hex,
-    },
-    /// The Aztecs kindled the New Fire (`Action::Swarm`): each city's sacrifice. Public.
-    SwarmUnleashed {
-        player: PlayerId,
-        cities: Vec<SwarmLoss>,
     },
     /// The Athens broadcast (`Action::Broadcast`): `receivers` each owe `techs_each` free
     /// technologies of their own choice. Public.
@@ -803,13 +716,6 @@ pub enum Event {
         from: PlayerId,
         receivers: Vec<PlayerId>,
         techs_each: u8,
-    },
-    /// Russia enacted Scorched Earth (`Action::ScorchedEarth`): destroyed all owned tile
-    /// improvements for +2 permanent VP. Public.
-    ScorchedEarth {
-        player: PlayerId,
-        improvements_destroyed: u32,
-        strategic_destroyed: u32,
     },
     /// The first Yam Relay Station's roads were laid (`roads::extend`): every city now joins `city`,
     /// the Station's city of `owner` (a Mongols empire), at `at`; `linked` cities were joined.
@@ -821,7 +727,7 @@ pub enum Event {
         linked: u32,
     },
     /// The Sparta retired a veteran (`Action::RetireVeteran`): `retired` of `of` so far.
-    /// Visible to the retiring team; the goal's completion is public.
+    /// Visible to the retiring team.
     VeteranRetired {
         player: PlayerId,
         unit: UnitId,
@@ -927,6 +833,8 @@ pub enum Event {
     /// The number of this empire's buildings and units idle for lack of `resource` changed
     /// (0: supply covers every user again). Team-private.
     SupplyShortage {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<ShortageReason>,
         player: PlayerId,
         resource: crate::resources::Resource,
         idle: u32,
@@ -957,6 +865,23 @@ pub enum Event {
         idle: u32,
         supplied: i32,
         used: u32,
+    },
+    /// The count of units short of Microchips changed. Team-private.
+    MicrochipsShortage {
+        player: PlayerId,
+        idle: u32,
+        supplied: i32,
+        used: u32,
+    },
+    /// An active strategic resource lease that `player` imports from `from` has `turns_left`
+    /// turns remaining (`diplomacy::LEASE_RENEWAL_WINDOW`) and losing it would leave supply short
+    /// of current demand. Team-private.
+    ResourceLeaseExpiring {
+        player: PlayerId,
+        from: PlayerId,
+        resource: crate::resources::Resource,
+        amount: i32,
+        turns_left: u32,
     },
     /// A unit's combat experience reached a new promotion level (see rules::promotion).
     UnitPromoted {
@@ -1056,10 +981,6 @@ pub enum Event {
     GameDrawn {
         reason: String,
     },
-}
-
-fn one_vp() -> u8 {
-    1
 }
 
 fn is_zero_u32(n: &u32) -> bool {

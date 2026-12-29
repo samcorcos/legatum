@@ -11,14 +11,13 @@ import { factionIfMet } from './empires';
 import {
   airDefenceSpentText, assaultText, capturedNow, capturePointFor, combinedSummary, healthSplit, laterAttackText, laterAttackTitle, tradeMark, type forecastModel,
 } from './forecastModel';
-import { goalCityCaptureLine, goalCityCaptures, GOAL_CITY_ICON } from './goalCities';
 import { distance } from './hex';
 import { captureHoldLine } from './holdSources';
 import { forecastEraHeadline, outclasses } from './map/unitEra';
 import { isCalmRouteNote } from './path';
 import type { BattleForecast, Breakdown, CombinedUnitForecast, Faction, Hex, PlayerView, UnitKind, UnitView } from './types';
 import { captureUpkeepForecast } from './ui/cityUpkeepForecast';
-import { bombardText, celticSack, cityEntryWarning, garrisonHeadline, homecoming, homecomingLine, spillLine, wallsLine } from './ui/forecastWarnings';
+import { bombardText, cityEntryWarning, garrisonHeadline, homecoming, homecomingLine, spillLine, wallsLine } from './ui/forecastWarnings';
 
 type Model = ReturnType<typeof forecastModel>;
 
@@ -81,17 +80,21 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   const faction = view.players.find((p) => p.id === unit.owner)?.faction;
   const defFaction = factionIfMet(view, m.defOwner);
   const melee = !o.ranged && attacksInMelee(unit.kind);
-  const sacks = !!city && celticSack(view, city, unit.owner);
+  const sacks = m.sacked;
   const notes: WhyNote[] = [];
   const note = (key: string, text: string | null | undefined, tone: WhyNote['tone'], icon: string) => { if (text) notes.push({ key, text, tone, icon }); };
 
   // What a capture scores, first: it can decide the attack.
-  if (city && !o.ranged && capturePointFor(view, city, unit.owner)) note('capital-vp', `+1 VP while you hold ${city.name}`, 'vp', 'vp');
-  if (city && !o.ranged && !sacks) for (const { g, vp } of goalCityCaptures(view, city.id, unit.owner)) note(`goal-${g.kind}`, goalCityCaptureLine(view, g, vp), 'vp', GOAL_CITY_ICON[g.kind]);
-  if (city && melee) note('hold', captureHoldLine(view, city), 'vp', 'vp');
-  if (city) note('homecoming', homecomingLine(city, unit, o.ranged, capturedNow(m)), 'good', 'city');
-  if (city && melee && city.owner !== unit.owner && !sacks) note('upkeep', captureUpkeepForecast(view), 'bad', 'yield-gold');
-  if (city && f.sack_gold !== undefined) note('sack', `It burns: +${f.sack_gold} Gold (${RULES.celtsSackGoldPerPopulation} for each population).`, 'good', 'yield-gold');
+  if (city && !m.assault?.city_destroyed) {
+    if (!o.ranged && capturePointFor(view, city, unit.owner)) note('capital-vp', `+1 VP while you hold ${city.name}`, 'vp', 'vp');
+    if (melee && !sacks) note('hold', captureHoldLine(view, city), 'vp', 'vp');
+    note('homecoming', homecomingLine(city, unit, o.ranged, capturedNow(m)), 'good', 'city');
+    if (melee && city.owner !== unit.owner && !sacks) note('upkeep', captureUpkeepForecast(view), 'bad', 'yield-gold');
+    if (m.sackGold != null && m.sackGold > 0) {
+      const reward = `+${m.sackGold} Gold (${RULES.celtsSackGoldPerPopulation} per population).`;
+      note('sack', m.takenNow ? `The city burns for ${reward}` : `If you take the city, it burns for ${reward}`, m.takenNow ? 'good' : 'plain', 'yield-gold');
+    }
+  }
   const outrider = !o.ranged && !!m.defUnit && outriderBlocks(unit.kind as UnitKind, m.defUnit.kind as UnitKind, distance(unit.pos, target));
   if (m.peak) note('peak', m.peak, 'plain', 'mark-move');
   if (outrider) note('outrider', `If the ${m.defName} moves this turn, it gets away.`, 'bad', 'mark-move');
@@ -101,7 +104,7 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   if (m.aftermath) note('aftermath', m.aftermath.line, m.aftermath.severe ? 'bad' : 'plain', 'mark-move');
   note('lock', m.lockWarning, 'bad', 'mark-lock');
   note('last-city', m.rebelWarning, 'bad', 'ui-alert');
-  if (city && !m.assault && f.garrison) note('garrison', garrisonHeadline(f, view, city.name, o.ranged, air), 'plain', 'fortify');
+  if (city && !m.assault && f.garrison) note('garrison', garrisonHeadline(f, view, city.name, o.ranged, air, sacks), 'plain', 'fortify');
   if (city && f.spill) note('spill', spillLine(f.spill, city.name), f.spill.destroys ? 'bad' : 'plain', 'ui-alert');
   // A strike Air Defence stops never reaches the Walls: no Walls line, so no "This hit breaks them".
   // The city's Walls under its owner's name ("Bern's Alpine Redoubt. This hit breaks it."; #2183).
@@ -111,7 +114,7 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   // Every plain Walls line goes then; the full-damage Siege line stays.
   const breakTogether = m.pooledCity && m.wallsLoss > 0 && m.wallsLoss >= (f.walls?.hp ?? 0) && (f.walls?.break_chance ?? 0) < 100;
   if (walls && !(breakTogether && walls.tone === 'plain')) note('walls', walls.text, walls.tone === 'good' ? 'good' : 'plain', 'ui-siege');
-  if (city && city.hp > 0 && city.hp < city.max_hp && m.dealt > 0) note('city-heal', `Damaging ${city.name} stops its +${CITY_HEAL} health end-of-turn heal this turn.`, 'good', 'mark-heal');
+  if (city && !m.assault?.city_destroyed && city.hp > 0 && city.hp < city.max_hp && m.dealt > 0 && !capturedNow(m)) note('city-heal', `Damaging ${city.name} stops its +${CITY_HEAL} health end-of-turn heal this turn.`, 'good', 'mark-heal');
   notes.push(...airDefenceNote(f));
   if (air && !isFighter(unit.kind as UnitKind) && (!f.air_defence || f.air_defence_teammate)) {
     note('air-superiority', unit.kind === 'StealthBomber'
@@ -132,8 +135,8 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   else if (m.strike) rules.push({ key: 'city-fire-how', text: m.strike.details });
   // With the whole-fight block the capture rule is still there to open, even when the spill destroys the unit.
   // A strike Air Defence stops reaches nothing, so how to take the city is beside the point (#2539). A "may" strike keeps it.
-  if (city && (m.assault || !f.spill?.destroys) && !(f.air_defence && !f.air_defence_teammate)) rules.push({ key: 'capture', text: cityEntryWarning(unit, o.ranged) });
-  if (!o.ranged) {
+  if (city && !m.assault?.city_destroyed && (m.assault || !f.spill?.destroys) && !(f.air_defence && !f.air_defence_teammate)) rules.push({ key: 'capture', text: cityEntryWarning(unit, o.ranged, sacks) });
+  if (!o.ranged && !m.assault?.city_destroyed) {
     rules.push({ key: 'pursuit', text: outrider ? `If it rides away, your ${m.unitLabel} stops where it is and needs orders. If it stays, your ${m.unitLabel} attacks once.`
       : `Your ${m.unitLabel} attacks once, then needs orders.${!city && m.defUnit ? ` If the ${m.defName} moves, your ${m.unitLabel} follows if it can.` : ''}` });
     rules.push({ key: 'visible', text: 'A unit that moves in may defend instead. It gets no terrain or Fortify bonus.' });
@@ -167,7 +170,7 @@ export function forecastWhy(f: BattleForecast, m: Model, view: PlayerView, unit:
   const air = unitClass(unit.kind as UnitKind) === 'Air';
   // Rules 141: nothing left to defend it, so no strengths to compare.
   const bomb = bombardText(f, city?.name ?? null, air);
-  if (f.bombard && bomb) {
+  if (f.bombard && bomb && m.sackGold == null) {
     return { title: bomb.title, tone: 'good', detail: bomb.detail, detailTone: 'even', strength: null, health: [], result: null, blocks: [],
       notes: [...airDefenceNote(f), ...(bomb.note ? [{ key: 'bombard', text: bomb.note, tone: 'plain' as const, icon: 'ui-alert' }] : [])], rules: [] };
   }
@@ -182,7 +185,7 @@ export function forecastWhy(f: BattleForecast, m: Model, view: PlayerView, unit:
   const { notes, rules } = forecastLines(f, m, view, unit, target, o);
 
   // Health on each side; a city's Walls first, which take the hit before its health (rules 62).
-  const lost = m.headline.kind === 'loss';
+  const lost = m.loss >= 100;
   // The parts sum to the loss above them, as on the desktop card: the counterattack is your share of it (#2682).
   const split = healthSplit(f, m);
   const youSplit = split ? [{ label: 'City fire', value: split.fire }, { label: 'Counterattack', value: split.attack }].filter((s) => s.value > 0) : [];
@@ -191,14 +194,14 @@ export function forecastWhy(f: BattleForecast, m: Model, view: PlayerView, unit:
   const wallsHit = cityHeld && !!f.walls && (f.walls.max_hp ?? 0) > 0 && m.wallsLoss > 0;
   if (wallsHit && f.walls) health.push({ walls: true, label: `${city!.name}'s ${itemName({ kind: 'Building', building: 'Walls' }, factionIfMet(view, city!.owner))}`, hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0, split: [] });
   // Walls that take the whole hit leave the city's own health as it was: that row says nothing (#2696).
-  if (!m.interceptedWithCombined && !m.wallsTakeAll) health.push({ label: city && !cityHeld ? `${m.defName} garrison` : m.defName, hp: f.defender_hp, after: !cityHeld && m.win >= 100 ? null : m.defAfter, max: m.defMax, split: [] });
+  if (!m.interceptedWithCombined && !m.wallsTakeAll) health.push({ label: city && !cityHeld ? `${m.defName} garrison` : m.defName, hp: f.defender_hp, after: m.assault?.city_destroyed || (!cityHeld && m.win >= 100) ? null : m.defAfter, max: m.defMax, split: [] });
 
   const blocks: WhyBlock[] = [];
   let result: ForecastWhy['result'] = null;
   const a = city && m.assault ? assaultText(m, view, homecoming(city, unit, o.ranged)) : null;
   // The capture rule at the bottom already says ranged units can't capture cities; don't repeat it in the result (#2696).
   const captureText = a && !m.assault!.can_capture && rules.some((r) => r.key === 'capture')
-    ? a.capture.replace(/^A shot cannot capture a city\.\s*/, '')
+    ? a.capture.replace(/^A shot cannot (?:capture|sack) a city\.\s*/, '')
     : a?.capture ?? '';
   // Only this attack on the city: Health already has the city, so a garrison whose health changes joins Health and
   // the result sits under it. Other attacks share the target: the whole fight is its own block.

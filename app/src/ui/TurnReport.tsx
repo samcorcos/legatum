@@ -4,7 +4,7 @@ import { useCelebration } from '../celebrate/MomentLane';
 import { useFightsPlaying } from '../celebrate/FightStrip';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { laneDrop } from '../celebrate/laneDrop';
-import { isGodView, isReadOnlyObserver, stepReport, toggleLastTurnReport, useGame, viewedReport } from '../store';
+import { hasHeldReportRequest, isGodView, isReadOnlyObserver, stepReport, toggleLastTurnReport, useGame, viewedReport } from '../store';
 import {
   CATEGORY_LABEL, contextFromViews, filterLines, groupLines, keepTurns, lineSegments, toneCounts,
   type EventCategory, type ReportFilter, type ReportLine, type Tone,
@@ -87,8 +87,9 @@ const SHORT_QUERY = '(max-height: 800px)';
 function useReportHeldBack(embedded = false): boolean {
   const { active, holding } = useCelebration();
   const reopened = useGame((s) => !!s.unlockReopen || !!s.eraReopen);
+  const researching = useGame((s) => s.techOpen && hasHeldReportRequest(s));
   const short = useWindowIs(SHORT_QUERY);
-  return holding || (short && !embedded && !reopened && !!active && active.tier !== 'minor');
+  return researching || holding || (short && !embedded && !reopened && !!active && active.tier !== 'minor');
 }
 
 /** Drawer with a turn's events, grouped and filterable, steppable through recent turns; click a line to jump there. */
@@ -154,6 +155,11 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
     const frame = requestAnimationFrame(() => document.querySelector(`.report-group[data-category="${reportFocus}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'instant' }));
     return () => cancelAnimationFrame(frame);
   }, [open, reportFocus, report]);
+  // A tall window can show the drawer under a second card. Keep the request until
+  // the story ends so that card's Choose research can still put the drawer back.
+  useEffect(() => {
+    if (((open && !storyCard) || !requested) && useGame.getState().heldReportRequest) set({ heldReportRequest: undefined });
+  }, [open, requested, storyCard, set]);
   // A closed report reopens on the latest turn, and its arrow leaves the map.
   useEffect(() => {
     if (!requested) set({ reportTurn: null, reportArrow: null });
@@ -290,10 +296,10 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
                     <Line className="rline-text"
                       aria-expanded={l.details.length ? isOpen : undefined}
                       aria-controls={l.details.length ? detailsId : undefined}
-                      title={l.reopenTech ? 'Show the unlock card again' : l.reopenEra ? (l.reopenEra.age != null ? 'Show the score check again' : 'Show the era card again') : l.at ? (l.from ? 'Show on the map, with an arrow from the attacker' : 'Show on the map') : undefined}
+                      title={l.reopenTech ? 'Show the unlock card again' : l.reopenEra ? 'Show the era card again' : l.at ? (l.from ? 'Show on the map, with an arrow from the attacker' : 'Show on the map') : undefined}
                       onClick={() => {
                         if (l.reopenTech) { useGame.getState().reopenUnlock(l.reopenTech); return; }
-                        if (l.reopenEra) { useGame.getState().reopenEra(l.reopenEra.era, l.reopenEra.first, l.reopenEra.age); return; }
+                        if (l.reopenEra) { useGame.getState().reopenEra(l.reopenEra.era, l.reopenEra.first); return; }
                         show(l);
                         if (l.details.length) setExpanded(isOpen ? null : id);
                       }}
@@ -315,12 +321,30 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
                     </Line>
                     {l.at && <button className="link rline-show-map" onClick={() => show(l)}>Show on map</button>}
                     {l.reopenTech && <button className="link rline-show-card" onClick={() => useGame.getState().reopenUnlock(l.reopenTech!)}>Show card</button>}
-                    {l.reopenEra && <button className="link rline-show-card" onClick={() => useGame.getState().reopenEra(l.reopenEra!.era, l.reopenEra!.first, l.reopenEra!.age)}>{l.reopenEra.age != null ? 'Show score check' : 'Show card'}</button>}
+                    {l.reopenEra && <button className="link rline-show-card" onClick={() => useGame.getState().reopenEra(l.reopenEra!.era, l.reopenEra!.first)}>Show card</button>}
                     {l.openLedger && <button className="link rline-show-card" onClick={openLedger}>Score ledger</button>}
                     {l.reopenHold && <button className="link rline-show-card" onClick={() => set({ holdReopen: l.reopenHold! })}>Show card</button>}
                     {l.openInboxTeam !== undefined && <button className="btn" onClick={() => set({
                       diplomacyOpen: true, diplomacyTeam: l.openInboxTeam!, reportOpen: false,
                     })}>Open Diplomacy</button>}
+                    {l.findResource && seatView?.diplomacy?.deals && <button className="btn" data-testid="report-find-resource" onClick={() => set({
+                      diplomacyOpen: true, diplomacyTab: 'trade', dealsTab: 'buy', dealsResource: l.findResource!, reportOpen: false, techOpen: false,
+                    })}>Find {l.findResource}</button>}
+                    {l.renewLease && seatView?.diplomacy?.deals && (() => {
+                      const partnerTeam = seatView.players.find((p) => p.id === l.renewLease!.from && p.alive)?.team;
+                      if (partnerTeam === undefined) return null;
+                      return <button className="btn" data-testid="report-renew-lease" onClick={() => set({
+                        diplomacyOpen: false,
+                        reportOpen: false,
+                        techOpen: false,
+                        diplomacyTakeover: {
+                          mode: 'deal',
+                          team: partnerTeam,
+                          kind: 'Trade',
+                          resources: [{ resource: l.renewLease!.resource, amount: -l.renewLease!.amount }],
+                        },
+                      })}>Renew</button>;
+                    })()}
                     {l.details.length > 0 && (
                       <div id={detailsId} className="rline-details" hidden={!isOpen}>
                         {l.details.map((d, k) => (

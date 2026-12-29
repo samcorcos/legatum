@@ -4,7 +4,6 @@ import { readySelected } from './commands';
 import { feel } from './feel';
 import { canResolveToEnd, isSeatEliminated, pendingAlarms, seatSpectator, useGame, type Seat } from './store';
 import { pendingDecisions } from './turnFlow';
-import { pointsAvailable, pointsKey } from './pointsAvailable';
 
 /** Mark this browser's seat Ready. */
 export function readyAndPass() {
@@ -36,13 +35,11 @@ export function requestReady(seat: Seat) {
   }
   if (alarmFirst(seat)) return;
   // Ready asks first when the turn still needs decisions, or when another player is away (their seat no
-  // longer holds the turn, so it can end without them), or once for each new chance to score VP left unclaimed.
+  // longer holds the turn, so it can end without them).
   const seatOrders = s.orders[seat] ?? [];
   const seatErrors = s.errors[seat] ?? [];
-  const points = pointsKey(pointsAvailable(view, seatOrders, seatErrors));
-  const newPoints = points !== '' && s.pointsFlagged[seat] !== points;
-  if (!s.ready[seat] && (pendingDecisions(view, seatOrders, seatErrors, s).length || awayPlayers(s).length || newPoints)) {
-    s.set({ endTurnConfirmation: { seat, view, orders: seatOrders }, ...(points ? { pointsFlagged: { ...s.pointsFlagged, [seat]: points } } : {}) });
+  if (!s.ready[seat] && (pendingDecisions(view, seatOrders, seatErrors, s).length || awayPlayers(s).length)) {
+    s.set({ endTurnConfirmation: { seat, view, orders: seatOrders } });
     feel.select();
     return;
   }

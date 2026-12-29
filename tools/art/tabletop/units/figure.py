@@ -744,3 +744,146 @@ def drop_forward(poser, height, lie=86., side=1.):
             poser.leg(row, s, goal * k + Z * up, np.array([-118, 0, -10 * out]) * k)
         return float(step(t, .15, .62))
     return pose
+
+
+# --- Shadows --------------------------------------------------------------------------------------------------------------------------
+
+def standing(row, v, skin):
+    """Places, normals and each corner's own turn in one row of poses."""
+    m = np.einsum('ij,ijkl->ikl', skin[:, 4:] / 255., row[skin[:, :4]])
+    return np.einsum('ikl,il->ik', m[:, :, :3], v['p']) + m[:, :, 3], np.einsum('ikl,il->ik', m[:, :, :3], v['n'] / 127.), m[:, :, :3]
+
+
+def close_by(o, p, tri, top):
+    """Which triangles each place could meet within `top`."""
+    mid = p[tri].mean(1)
+    wide = np.linalg.norm(p[tri] - mid[:, None], axis=2).max(1) + top
+    pairs = [np.nonzero(((o[x:x + 400, None] - mid[None]) ** 2).sum(2) < wide[None] ** 2) for x in range(0, len(o), 400)]
+    return np.concatenate([i + 400 * x for x, (i, _) in enumerate(pairs)]), np.concatenate([k for _, k in pairs])
+
+
+def first_hit(o, n, p, tri, top, pairs=None):
+    """Along each ray, how far the nearest triangle within `top` is, which it is, and where on it."""
+    a, one, two = p[tri[:, 0]], p[tri[:, 1]] - p[tri[:, 0]], p[tri[:, 2]] - p[tri[:, 0]]
+    far, which, where = np.full(len(o), np.inf), np.zeros(len(o), int), np.zeros((len(o), 3))
+    if not len(o):
+        return far, which, where
+    every_i, every_k = pairs or close_by(o, p, tri, top)
+    for x in range(0, len(every_i), 400000):
+        i, k = every_i[x:x + 400000], every_k[x:x + 400000]
+        d, way = o[i] - a[k], n[i]
+        h = np.cross(way, two[k])
+        det = (one[k] * h).sum(1)
+        det = np.where(np.abs(det) < 1e-9, 1e-9, det)
+        g = np.cross(d, one[k])
+        u, v, t = (d * h).sum(1) / det, (way * g).sum(1) / det, (two[k] * g).sum(1) / det
+        ok = (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 1e-3) & (t < top)
+        ok &= t < far[i]
+        i, k, u, v, t = i[ok], k[ok], u[ok], v[ok], t[ok]
+        order = np.lexsort((k, t))
+        i, first = np.unique(i[order], return_index=True)
+        far[i], which[i] = t[order][first], k[order][first]
+        where[i] = np.stack([1 - u - v, u, v], 1)[order][first]
+    return far, which, where
+
+
+def pieces(tri, p):
+    """Which connected piece each corner belongs to. Corners that the paint's seams part go together."""
+    place = np.unique(p.round(3), axis=0, return_inverse=True)[1].ravel()
+    of = np.arange(place.max() + 1)
+    while True:
+        low, new = of[place[tri]].min(1), of.copy()
+        for j in range(3):
+            np.minimum.at(new, place[tri[:, j]], low)
+        new = new[new]
+        if (new == of).all():
+            return of[place]
+        of = new
+
+
+SUN = np.array([-.7305, .3903, .5604])  # As in crates/render/src/board/light.rs.
+
+
+def suns(r):
+    """The sun as a figure sees it that looks four ways, and other ways for each row `r`."""
+    a = np.pi / 2 * (np.arange(4) + r / 6)
+    return np.stack([SUN[0] * np.cos(a) - SUN[1] * np.sin(a), SUN[0] * np.sin(a) + SUN[1] * np.cos(a), 0 * a + SUN[2]], 1)
+
+
+def lined(places, normals, top=1.6):
+    """A number for each place, the same for cloth and the lining right behind it."""
+    to = places[None] - places[:, None]
+    far = np.linalg.norm(to, axis=2)
+    behind = (normals @ normals.T < -.3) & (far < top) & (np.einsum('ijk,ik->ij', to, normals) < .3 * far)
+    far = np.where(behind | behind.T, far, np.inf)
+    mate = far.argmin(1)
+    own = np.arange(len(places))
+    paired = np.isfinite(far[own, mate]) & (mate[mate] == own)
+    return np.where(paired, np.minimum(own, mate), own)
+
+
+def tuck(pack, top=2., rounds=12, pace=.35, most=(.8, .7)):
+    """The renderer casts a figure's shadow from the next coarser copy. Where that one stands out past the finer, it throws hard-edged
+    patches on it. So the coarser copy's corners go in, a piece at a time, for as long as that leaves less false shade over a few poses.
+    These copies are drawn too, so no corner goes further than `most`: beyond that bedrolls collapse and helmets shrink."""
+    clips = pack.list['clips']
+    rows = [pack.poses[0]] + [pack.poses[c['first'] + int(x * (c['count'] - 1))] for name, x in (('march', .3), ('strike', .22), ('strike', .43), ('fall', .57), ('fall', 1))
+                              for c in [clips[name]]]
+    tris = [pack.i[a:a + n].reshape(-1, 3).astype(int) + base for x in pack.levels for (a, n), base in [(x['indices'], x['corners'][0])]]
+    for coarse in (1, 2):
+        f, g, own = tris[coarse - 1], tris[coarse], pack.corners(coarse)
+        same = np.unique(pack.v['p'][own].round(3), axis=0, return_inverse=True)[1].ravel()
+        # Cloth and its lining move together, or the dark lining would come through.
+        many = np.bincount(same)[:, None]
+        mean = lambda x: np.stack([np.bincount(same, x[own][:, k]) for k in range(3)], 1) / many  # noqa: E731,B023
+        mates = lined(mean(pack.v['p']), unit(mean(pack.v['n'] / 127.) + 1e-9))
+        two_deep = (np.bincount(mates, minlength=len(mates)) > 1)[mates][same]
+        same = np.unique(mates[same], return_inverse=True)[1].ravel()
+        inner = (pack.v['n'][f].mean(1)[:, :2] * pack.v['p'][f].mean(1)[:, :2]).sum(1) < 0
+        part = pieces(g, pack.v['p'])
+        mine = part[own]
+        keep = pack.v['p'][own].copy()
+        first = keep.copy()
+        best, stride, last, rays = np.full(len(part), np.inf), np.ones(same.max() + 1), np.full(same.max() + 1, np.inf), {}
+        for _ in range(rounds):
+            push, many, near_by, shade = np.zeros((same.max() + 1, 3)), np.zeros(same.max() + 1), np.zeros(same.max() + 1), np.zeros(len(part))
+            for r, row in enumerate(rows):
+                p, n, turn = standing(row, pack.v, pack.skin)
+                out = n[f].mean(1)
+                out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
+                area = np.linalg.norm(np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]]), axis=1)
+                if r not in rays:  # From the sides in the sun that the finer copy leaves in the sun, and straight out for all suns between.
+                    way = suns(r)
+                    which, side = np.nonzero(way @ out.T > .2)
+                    way, side = np.concatenate([way[which], out]), np.concatenate([side, np.arange(len(f))])
+                    spread = np.random.default_rng(r).dirichlet((1, 1, 1), len(side))  # Not only from their middles.
+                    start = np.einsum('ij,ijk->ik', spread, p[f[side]]) + .04 * out[side] + .06 * way
+                    lit = ~np.isfinite(first_hit(start, way, p, f, top)[0])
+                    side, way, start = side[lit], way[lit], start[lit]
+                    rays[r] = side, way, start, close_by(start, p, g, top + .5)
+                side, way, start, pairs = rays[r]
+                far, which, where = first_hit(start, way, p, g, top, pairs)
+                bad = np.isfinite(far) & (pack.bone[g[which]].min(1) > 0)  # Not the stone he stands on.
+                # The cloth leads and its lining follows: the lining's own shade would push the other way.
+                bad &= ~(inner[side] & two_deep[g[which] - own.start].all(1))
+                hit, where, side, far, way = g[which[bad]], where[bad], side[bad], far[bad], way[bad]
+                np.add.at(shade, part[hit[:, 0]], area[side])
+                out = out[side]
+                alike = np.abs((n[hit].mean(1) * out).sum(1)) > .25  # The cloth or its lining, not an edge.
+                high = (.08 + (far + .06) * (way * out).sum(1)) * alike
+                step_ = -out * high[:, None] / (where ** 2).sum(1)[:, None]
+                for j in range(3):
+                    c = hit[:, j]
+                    np.add.at(push, same[c - own.start], np.einsum('ikl,ik->il', turn[c], step_ * where[:, j, None]) * where[:, j, None])
+                    np.add.at(many, same[c - own.start], where[:, j] * alike)
+                    np.add.at(near_by, same[c - own.start], where[:, j] * area[side])
+            better = shade < best
+            now = better[mine]
+            keep[now] = pack.v['p'][own][now]
+            move = push / np.maximum(many, 1e-9)[:, None]
+            best = np.where(better, shade, best)
+            stride, last = np.where(near_by > last, .5 * stride, np.minimum(1, 1.2 * stride)), near_by  # A corner that made it worse goes more slowly.
+            pack.v['p'][own] += (move * (stride * np.minimum(1, pace / np.maximum(np.linalg.norm(move, axis=1), 1e-9)))[:, None])[same]
+            gone = pack.v['p'][own] - first
+            pack.v['p'][own] = first + gone * np.minimum(1, most[coarse - 1] / np.maximum(np.linalg.norm(gone, axis=1, keepdims=True), 1e-9))
+        pack.v['p'][own] = keep

@@ -258,8 +258,6 @@ mod tests {
                 camp: None,
                 ordered: false,
                 bombed: false,
-                prize: false,
-                walled: false,
             },
             Event::CityBought {
                 city: CityId(9),

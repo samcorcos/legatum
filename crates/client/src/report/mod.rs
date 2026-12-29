@@ -235,10 +235,7 @@ struct Ctx<'a> {
 impl<'a> Ctx<'a> {
     /// The turn's events seen whole.
     fn complete(&self) -> impl Iterator<Item = &'a Event> {
-        self.events.iter().filter_map(|e| match e {
-            VisibleEvent::Complete(e) => Some(e),
-            VisibleEvent::Spatial(_) => None,
-        })
+        self.events.iter().filter_map(VisibleEvent::as_event)
     }
 
     /// The views, the later first.
@@ -300,17 +297,6 @@ impl<'a> Ctx<'a> {
             .iter()
             .find(|q| q.id == p && !crate::diplomacy::unmet_team(self.after, q.team))
             .map(|q| q.faction)
-    }
-
-    /// Whether the seat has met no empire of this people, though one plays.
-    fn unmet_faction(&self, faction: Faction) -> bool {
-        let mut theirs = self
-            .after
-            .players
-            .iter()
-            .filter(|q| q.faction == faction)
-            .peekable();
-        theirs.peek().is_some() && theirs.all(|q| crate::diplomacy::unmet_team(self.after, q.team))
     }
 
     fn unit_kind(&self, id: UnitId) -> Option<UnitKind> {
@@ -484,7 +470,7 @@ pub fn format_events_watching(
             }
         } else if let Some(b) = block(e) {
             Some(event::blocked_line(&ctx, &b))
-        } else if let VisibleEvent::Complete(e) = e {
+        } else if let Some(e) = e.as_event() {
             event::event_line(&ctx, i, e).map(|l| match icon::event_icon(&ctx, e) {
                 Some(icon) => ReportLine { icon, ..l },
                 None => l,
@@ -518,28 +504,10 @@ fn folded(
                 .filter_map(block)
                 .any(|x| x.unit == b.unit && x.reason.starts_with(MOVE_STOPPED_PREFIX));
     }
-    let VisibleEvent::Complete(e) = e else {
+    let Some(e) = e.as_event() else {
         return false;
     };
     match e {
-        // The tomb's goal line says it stands.
-        Event::TombRaised { player, .. } => ctx.complete().any(|x| {
-            matches!(x, Event::FactionGoalCompleted { faction: Faction::Egypt, player: p, .. } if p == player)
-        }),
-        // A held goal that changes hands is one line, from the new holder's gain; Sakoku's end tells its own loss.
-        Event::FactionGoalLost {
-            player, faction, ..
-        } => {
-            let handed = matches!(
-                faction,
-                Faction::Mongols | Faction::India | Faction::Rome | Faction::Egypt
-            );
-            ctx.complete().any(|x| match x {
-                Event::FactionGoalCompleted { faction: f, .. } => handed && f == faction,
-                Event::SakokuReopened { player: p, .. } => p == player,
-                _ => false,
-            })
-        }
         // The Age line tells who entered the era first.
         Event::EraEntered {
             era, first: true, ..
@@ -593,39 +561,3 @@ fn folded(
 
 /// The supply tip's words (`crate::supply`).
 pub use names::{plural_unit, thousands, with_article};
-
-/// TS `wonderRace.ts::wonderLostRefund`: what a lost wonder race gave back, none when nothing had been put into it.
-/// `faction` is the city owner's: Egypt builds with Food.
-pub fn wonder_lost_refund(
-    production: i32,
-    gold: i32,
-    city: &str,
-    faction: Option<Faction>,
-) -> Option<String> {
-    wonder_lost_refund_for(production, gold, city, faction, None)
-}
-
-/// Same as `wonder_lost_refund`, naming `recipient` (capitalized, e.g. `"The Mongols"`) instead of
-/// `"You"`: a teammate's city, or any city in a watcher's view (TS `wonderRace.ts::wonderLostRefund`).
-pub(crate) fn wonder_lost_refund_for(
-    production: i32,
-    gold: i32,
-    city: &str,
-    faction: Option<Faction>,
-    recipient: Option<&str>,
-) -> Option<String> {
-    if production <= 0 {
-        return None;
-    }
-    let spent = format!(
-        "{} {} {city} had put into it",
-        thousands(production),
-        crate::city::cost_yield(faction)
-    );
-    Some(if gold > 0 {
-        let who = recipient.map_or_else(|| "You".into(), names::cap);
-        format!("{who} got {} Gold back, half the {spent}.", thousands(gold))
-    } else {
-        format!("The {spent} is lost.")
-    })
-}

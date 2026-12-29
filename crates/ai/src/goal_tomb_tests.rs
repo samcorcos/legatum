@@ -3,7 +3,7 @@ use crate::fixture::{ENEMY, ME, ViewBuilder, assert_valid, off};
 use crate::{Brain, ScriptedBrain};
 use legatum_core::orders::Order;
 use legatum_core::view::TeamStanding;
-use legatum_core::{AiDifficulty, Faction, PlayerId, TeamId, UnitKind};
+use legatum_core::{AiDifficulty, Faction, PlayerId, TeamId, UnitKind, goals};
 
 const CAPITAL: CityId = CityId(1);
 
@@ -30,6 +30,7 @@ fn egypt(turn: u32, vp: u32, target: u32) -> PlayerView {
         .unit(10, ME, UnitKind::Spearman, off(4, 4))
         .unit(11, ME, UnitKind::Spearman, off(5, 4))
         .build();
+    crate::fixture::begin_great_deed(&mut v);
     v.diplomacy.legacy = false;
     v.cities.iter_mut().find(|c| c.id == CAPITAL).unwrap().walls = true;
     v.turn = turn;
@@ -261,24 +262,4 @@ fn the_brain_orders_a_valid_start() {
             "{difficulty:?}: {orders:?}"
         );
     }
-}
-
-#[test]
-fn a_rival_sees_where_a_working_egypts_tomb_will_stand() {
-    let mut v = ViewBuilder::new(40, 24)
-        .city(1, ME, off(4, 4), 6)
-        .city(5, ENEMY, off(30, 10), 3)
-        .city(6, ENEMY, off(30, 18), 8)
-        .build();
-    assert_eq!(rival_tomb_site(&v, ENEMY), Some(CityId(5)), "the capital");
-    v.cities
-        .iter_mut()
-        .find(|c| c.id == CityId(5))
-        .unwrap()
-        .is_capital = false;
-    assert_eq!(
-        rival_tomb_site(&v, ENEMY),
-        Some(CityId(6)),
-        "else the largest"
-    );
 }

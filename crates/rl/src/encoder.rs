@@ -15,7 +15,7 @@ use legatum_core::eras;
 use legatum_core::resources::{self, Resource};
 use legatum_core::scoring;
 use legatum_core::state::{CityMemory, GameState};
-use legatum_core::types::{Faction, PlayerId, TechId, Terrain};
+use legatum_core::types::{Faction, PlayerId, Terrain};
 use legatum_core::visibility;
 
 /// Maximum supported map width for the fixed spatial tensor layout.
@@ -32,8 +32,6 @@ pub const SPATIAL_LEN: usize = MAX_TILES * SPATIAL_CHANNELS;
 pub const GLOBAL_LEN: usize = 194;
 /// Maximum rival summary slots encoded in the global vector.
 pub const MAX_RIVAL_SLOTS: usize = 7;
-
-const _: () = assert!(TechId::ALL.len() == 51);
 
 #[inline]
 fn grid_base(state: &GameState, tile_idx: usize) -> Option<usize> {
@@ -221,8 +219,13 @@ pub fn encode_observation(
         spatial[base + owner_channel(state, me, observed_owner)] = 1.0;
 
         // Ch 19..24: resource / improvement / pillaged / ruin / wonder-or-landmark (fog-safe)
-        let has_visible_resource =
-            resources::visible_resource(tile, explored, &player.techs).is_some();
+        let has_visible_resource = resources::visible_resource(
+            state.setup.rule_experiments,
+            tile,
+            explored,
+            &player.techs,
+        )
+        .is_some();
         let (improved, pillaged, ruin) = if vis {
             (tile.improved, tile.pillaged, tile.ruin)
         } else {
@@ -334,7 +337,7 @@ pub fn encode_observation(
 
     // [23..33]: Strategic supply (5 strategic resources x [supplied, spare], gated on revealing tech)
     for (k, &res) in Resource::STRATEGIC.iter().enumerate() {
-        if resources::known_to(res, &player.techs) {
+        if resources::known_to(state.setup.rule_experiments, res, &player.techs) {
             let supplied = resources::supplied(state, me, res);
             let spare = resources::spare(state, me, res, None);
             global[23 + k * 2] = (supplied as f32 / 10.0).clamp(0.0, 3.0);
@@ -344,7 +347,7 @@ pub fn encode_observation(
 
     // [33..84]: Known tech mask (51)
     // [84..135]: Researchable tech mask (51)
-    for (idx, &tech) in TechId::ALL.iter().enumerate() {
+    for (idx, tech) in eras::standard_techs().enumerate() {
         if player.techs.contains(&tech) {
             global[33 + idx] = 1.0;
         }

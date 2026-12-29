@@ -11,7 +11,6 @@ import { distance, hexEq } from '../hex';
 import type { Event, Hex, PlayerId, PlayerView, TeamId } from '../types';
 import { HOLD_TURNS, holdOf, turnsWord } from '../victoryHold';
 import { peaceScope } from '../peaceScope';
-import { missionsOn } from '../missions/model';
 import { counted, pluralPeople } from '../plural';
 import { listEmpires, withThe } from '../resources';
 
@@ -56,8 +55,6 @@ export interface Alarm {
   city?: { name: string; pos: Hex; owner: PlayerId };
   /** cityLost: the VP that went with the city (a held rival capital, a world wonder, a held goal), in one plain line. */
   vpLost?: string;
-  /** cityLost: `vpLost` already says to retake the city (its points come back), so no second "Retake" line is needed. */
-  vpRetake?: boolean;
   /** victoryHold: the team that reached its VP target and how its countdown stands. */
   hold?: HoldInfo;
   /** victoryNear: a team two VP short of its target (`vp` now, `target` to reach), from the viewer's side. */
@@ -96,10 +93,7 @@ export function holdAlarm(view: PlayerView, card: HoldCard, line: ReportLine, ev
 /** The VP lines this turn's events scored for a team (its members' VP), for the near-victory card. */
 function scoredLines(events: readonly Event[], after: PlayerView, team: TeamId, line: (e: Event) => ReportLine): ReportLine[] {
   const members = new Set(empireMembers(after, team).map((p) => p.id));
-  return events.filter((e) => (e.type === 'GreatWorkCompleted' && e.vp > 0 && members.has(e.player))
-    || (e.type === 'EraObjectiveScored' && members.has(e.player))
-    || (e.type === 'MissionCompleted' && members.has(e.player))
-    || (e.type === 'FactionGoalCompleted' && members.has(e.player))).map(line);
+  return events.filter((e) => e.type === 'MissionCompleted' && members.has(e.player)).map(line);
 }
 
 /** A team that crossed to within two VP of its target this turn, not yet holding it: once per crossing. */
@@ -110,27 +104,18 @@ export function nearAlarm(view: PlayerView, card: HoldCard, line: ReportLine, sc
 
 /** The alarms this viewer's (fog-filtered) turn events raise, most serious first. */
 /**
- * The VP a lost city took with it, from the turn's own events: a rival capital you held (1 VP), and any world wonder
- * or held faction goal its holder lost in the same turn. A lost point is told as plainly as a gained one.
+ * The VP a lost city took with it, from the turn's own events: a rival capital you held (1 VP), and a mission
+ * its holder lost in the same turn. A lost point is told as plainly as a gained one.
  */
 export function vpLostWith(events: readonly Event[], city: number, from: PlayerId): string | null {
-  return vpLoss(events, city, from)?.text ?? null;
-}
-
-/** `vpLostWith`, and whether its line says to retake the city (not when a goal there may be gone with it). */
-function vpLoss(events: readonly Event[], city: number, from: PlayerId): { text: string; retake: boolean } | null {
   const capital = events.some((x) => x.type === 'CapitalLost' && x.capital === city && x.player === from) ? 1 : 0;
   const captures = events.filter((x) => x.type === 'CityCaptured' && x.from === from).length;
-  // A wonder or goal lost in a turn with several captures cannot be placed in one city from the events alone.
-  const works = captures === 1 ? events.reduce((n, x) => n + (x.type === 'GreatWorkLost' && x.player === from ? x.vp : 0), 0) : 0;
-  const goal = captures === 1 ? events.reduce((n, x) => n + (x.type === 'FactionGoalLost' && x.player === from ? x.vp : 0), 0) : 0;
+  // A mission lost in a turn with several captures cannot be placed in one city from the events alone.
   const missions = captures === 1 ? events.reduce((n, x) => n + (x.type === 'MissionLost' && x.player === from ? x.vp : 0), 0) : 0;
-  const total = capital + works + goal + missions;
+  const total = capital + missions;
   if (!total) return null;
-  const why = [capital ? 'it was a rival capital you held' : '', works ? 'its world wonder went with it' : '', goal ? 'your faction goal stood there' : '', missions ? 'its mission scored only while you held it' : ''].filter(Boolean).join(', and ');
-  // A goal that stood there may be destroyed with the capture (the Walls of Constantinople), so only promise the rest back.
-  const retake = !goal;
-  return { text: `You lose ${total} VP: ${why}.${retake ? ` Retake the city and the ${total === 1 ? 'point returns' : 'points return'}.` : ''}`, retake };
+  const why = [capital ? 'it was a rival capital you held' : '', missions ? 'its mission scored only while you held it' : ''].filter(Boolean).join(', and ');
+  return `You lose ${total} VP: ${why}. Retake the city and the ${total === 1 ? 'point returns' : 'points return'}.`;
 }
 
 /** Whether anyone, barbarians included, attacked a city of the viewer's team in these events: its Walls, its people or the unit inside. */
@@ -223,8 +208,8 @@ export function alarmsForTurn(events: readonly Event[], before: PlayerView | nul
       const city = [...after.cities, ...(before?.cities ?? [])].find((c) => c.id === e.city);
       const team = teamOf(e.to);
       if (lost && city && team !== undefined) {
-        const vpLost = vpLoss(events, e.city, e.from);
-        out.push({ kind: 'cityLost', team, events: [i], line: line(e), city: { name: city.name, pos: city.pos, owner: e.from }, ...(vpLost ? { vpLost: vpLost.text, vpRetake: vpLost.retake } : {}) });
+        const vpLost = vpLostWith(events, e.city, e.from);
+        out.push({ kind: 'cityLost', team, events: [i], line: line(e), city: { name: city.name, pos: city.pos, owner: e.from }, ...(vpLost ? { vpLost } : {}) });
       }
     }
   });
@@ -495,11 +480,11 @@ export function nearFacts(a: Alarm, view: PlayerView): AlarmFact[] {
   else {
     const kinds = new Map<string, number>();
     for (const p of view.players.filter((p) => members.has(p.id))) for (const [src, vp] of p.vp_sources) kinds.set(src.kind, (kinds.get(src.kind) ?? 0) + vp);
-    const names: Record<string, string> = { GreatWork: 'world wonders', Mission: 'missions', FactionGoal: 'faction goals', EraObjective: 'Age cards', CapitalTaken: 'held rival capitals' };
+    const names: Record<string, string> = { Mission: 'missions', CapitalTaken: 'held rival capitals' };
     const text = [...kinds].filter(([, vp]) => vp > 0).map(([k, vp]) => `${vp} from ${names[k] ?? k}`).join(', ');
     if (text) facts.push({ tone: 'neutral', text: `${own ? 'Your' : 'Their'} VP: ${text}.` });
   }
-  facts.push({ tone: 'neutral', act: true, text: nearRule(n.stance, missionsOn(view)) });
+  facts.push({ tone: 'neutral', act: true, text: nearRule(n.stance) });
   return facts;
 }
 
@@ -548,8 +533,8 @@ export function alarmFacts(view: PlayerView, a: Alarm, shared = false): AlarmFac
       if (continuing) facts.push({ tone: 'neutral', text: continuing });
     }
     if (a.kind === 'cityLost' && a.vpLost) facts.push({ tone: 'bad', strong: true, text: a.vpLost });
-    // "Retake" is said once: the VP line already says to retake the city when the points would come back.
-    if (a.kind === 'cityLost' && !a.vpRetake) facts.push({ tone: 'neutral', act: true, text: 'Retake it to win back its territory and yields.' });
+    // "Retake" is said once: the VP line already says to retake the city.
+    if (a.kind === 'cityLost' && !a.vpLost) facts.push({ tone: 'neutral', act: true, text: 'Retake it to win back its territory and yields.' });
     if (a.kind === 'allianceEnded' && !a.line.details.length) facts.push({ tone: 'neutral', text: 'Shared sight and border passage stop unless a separate treaty grants them.' });
     if (a.kind === 'callJoined') facts.push({ tone: 'neutral', text: `The answering team is now at War with ${withThe(name(a.enemy!))}.` });
   }

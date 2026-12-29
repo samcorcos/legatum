@@ -109,7 +109,6 @@ pub(crate) fn city(s: &mut GameState, owner: u8, at: Hex) -> CityId {
             auto_queued: None,
             production_banked: Vec::new(),
             production_queue_notified: Default::default(),
-            wonder_lost: None,
             last_purchase_turn: None,
             buildings: Default::default(),
             walls_level: 0,
@@ -949,6 +948,11 @@ fn a_build_that_takes_a_tile_is_one_row_with_its_tiles() {
     let mut s = game(&[0]);
     let c = city(&mut s, 0, hex(4, 4));
     let me = PlayerId(0);
+    assert!(legatum_core::missions::fixture::begin_wonder(
+        &mut s,
+        c,
+        BuildingKind::MaribDam
+    ));
     s.player_mut(me).techs.insert(TechId::Masonry);
     // One Desert tile (1 Gold) at the edge of the city, among Grassland.
     let desert = hex(4, 4)
@@ -1356,16 +1360,13 @@ fn land_of_an_empire_not_met_never_names_it() {
     let (land, iron) = said(&view);
     assert_eq!(land, "This tile belongs to Rome");
     assert!(iron.contains(&"Rome".into()) && iron.contains(&"Sparta".into()));
-    assert!(tomb(&view).contains("Rome's Royal Tomb: Sparta"));
-    let mut mongols = view.clone();
-    mongols.players[2].faction = Faction::Mongols;
-    assert!(tomb(&mongols).contains("Rome's Royal Tomb: the Mongols score 2 VP while holding it."));
+    assert!(tomb(&view).contains("Rome's Royal Tomb."));
     view.diplomacy.met = vec![view.team];
     let (land, iron) = said(&view);
     assert_eq!(land, "This tile belongs to an unknown empire");
     assert_eq!(iron, ["an unknown empire"]);
     let look = tomb(&view);
-    assert!(look.contains("An unknown empire's Royal Tomb: the empire holding it scores 2 VP."));
+    assert!(look.contains("An unknown empire's Royal Tomb."));
     assert!(!look.contains("Rome") && !look.contains("Sparta"), "{look}");
 }
 
@@ -1384,21 +1385,4 @@ fn an_attack_on_a_strangers_unit_never_names_its_people() {
     assert!(said(&view).contains("the enemy Legionary "));
     view.diplomacy.met = vec![TeamId(0)];
     assert!(said(&view).contains("the enemy Phalangite "));
-}
-
-/// Egypt pays in Food, and the Inca, who get no Gold, are told it is lost (the web's `wonderLostRefund`).
-#[test]
-fn a_lost_wonder_race_names_what_was_paid_and_what_came_back() {
-    let said = |production, gold, faction| {
-        crate::report::wonder_lost_refund(production, gold, "Bern", Some(faction))
-    };
-    assert_eq!(
-        said(2480, 1240, Faction::Egypt).as_deref(),
-        Some("You got 1,240 Gold back, half the 2,480 Food Bern had put into it.")
-    );
-    assert_eq!(
-        said(30, 0, Faction::Inca).as_deref(),
-        Some("The 30 Production Bern had put into it is lost.")
-    );
-    assert_eq!(said(0, 0, Faction::Switzerland), None);
 }

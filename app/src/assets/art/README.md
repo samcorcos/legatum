@@ -44,6 +44,8 @@ For the paired portraits, `people-<faction>.png` (archived outside git, not in t
 
 `moments/` holds nine square historical celebration paintings and three 16:9 takeover paintings for review. Each has a generated master PNG, a 512 px PNG derivative, a 256 px JPEG derivative at quality 88, and an adjacent `.prompt.txt`. These assets are not wired into the app. Compare directions and see the card-height budget in `docs/design/moment-vignettes/README.md` and `moment-vignettes-directions.png`.
 
+The full-width web phone card also offers `random-choice-1024.webp` via `srcSet`. To reproduce it, verify the archived `random-choice.png` against `tools/art/sources-manifest.json`, resize it with `sips -Z 1024` to a temporary PNG, then encode those bytes with `pngToWebp` from `app/vite-plugin-webp.ts`. Keep the 360 px JPEG for small placements and native packaging.
+
 ## Source direction
 
 - `docs/design/factions-original-three-astra.md`

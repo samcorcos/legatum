@@ -3,14 +3,14 @@
 use crate::goal_actions;
 use crate::scripted::Planner;
 use legatum_core::view::{CityView, UnitView};
-use legatum_core::{BuildingKind, CityId, Faction, Hex, Order, VpSource, data, goals};
+use legatum_core::{BuildingKind, CityId, Faction, Hex, Order, data, goals};
 
 /// Garrison expected for a retired Sparta army, and denial value per missing defender.
 const RETIRED_FULL_GARRISON: i32 = 3;
 const RETIRED_VALUE_PER_MISSING_UNIT: i32 = 45;
 /// Production preference for a military unit in an Agoge city while Honour the Fallen is open.
 const AGOGE_TRAINING_BONUS: i32 = 60;
-/// A rival goes this much farther for a camp whose clearing takes 2 VP from a Celts empire.
+/// A rival goes this much farther for a camp whose clearing undoes a Celts empire's Raise the Warbands.
 pub(crate) const DENIAL_CAMP_RANGE: i32 = 4;
 /// The longest walk to a Celts's camp, and the health a unit must have to go.
 const WILD_APPROACH_STEPS: i32 = 8;
@@ -104,7 +104,7 @@ impl Planner<'_> {
         if early && !veteran {
             return 0;
         }
-        goals::spec(Faction::Sparta).vp as i32 * 150
+        goal_actions::GREAT_DEED_WEIGHT as i32 * 150
     }
 
     /// Training preference for Sparta military in an Agoge city (spawns at level 2 / +20% strength).
@@ -202,7 +202,7 @@ impl Planner<'_> {
 
     // ---------- Celts: Call the Wild ----------
 
-    /// The Celts want their camps now: the Wild's 2 VP decide the game (or it is late). While true
+    /// The Celts want their camps now: the Wild decides the game (or it is late). While true
     /// they keep one camp in every city and settle nothing new.
     pub(crate) fn wild_wanted(&self) -> bool {
         self.faction == Faction::Celts
@@ -217,7 +217,6 @@ impl Planner<'_> {
                 self.view(),
                 &self.decisions,
                 self.difficulty == legatum_core::AiDifficulty::Hard,
-                goal_actions::queued_instant_age_card_vp(self.view(), &self.orders),
             ))
     }
 
@@ -239,20 +238,16 @@ impl Planner<'_> {
                 .is_some_and(|w| w.with_camp > 0))
     }
 
-    /// Rival Celts camp whose clearing denies or blocks Raise the Warbands (+2 VP).
+    /// Rival Celts camp whose clearing denies or blocks Raise the Warbands.
     pub(crate) fn wild_camp_denial(&self, camp: Hex) -> bool {
         let v = self.view();
         let Some(owner) = v.tile(camp).and_then(|t| t.owner) else {
             return false;
         };
         v.team_of(owner) != v.team
-            && v.players.iter().any(|p| {
-                p.id == owner
-                    && p.faction == Faction::Celts
-                    && (p.vp_sources.iter().any(
-                        |(src, _)| matches!(src, VpSource::FactionGoal { of } if *of == owner),
-                    ) || self.wild_goal_near(p))
-            })
+            && v.players
+                .iter()
+                .any(|p| p.id == owner && p.faction == Faction::Celts && self.wild_goal_near(p))
     }
 
     /// A Celts empire one camp short of Call the Wild: the camps we know in its territory number at
@@ -267,7 +262,7 @@ impl Planner<'_> {
         celts.cities > 0 && known >= i64::from(celts.cities) - 1
     }
 
-    /// The next step toward a camp in a Celts's land, for a rival taking its 2 VP away: a short
+    /// The next step toward a camp in a Celts's land, for a rival undoing the deed: a short
     /// walk of at most `WILD_APPROACH_STEPS` steps by a unit that is healthy enough to fight there.
     pub(crate) fn wild_camp_approach(&self, u: &UnitView, to: Hex) -> Option<Hex> {
         let path = legatum_core::path::find_path(self.movement_map(), u.pos, to, |h| {

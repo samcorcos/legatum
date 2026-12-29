@@ -121,7 +121,7 @@ describe('clearOverlays (hosted e2e lazy-panel guard)', () => {
     const dismiss = vi.fn(async () => {
       dismissCalls += 1;
       if (dismissCalls === 1) {
-        // Simulate an era-takeover or score-check mounting right after the initial dismiss returns.
+        // Simulate an era-takeover mounting right after the initial dismiss returns.
         takeoverOpen = true;
         return;
       }
@@ -132,7 +132,7 @@ describe('clearOverlays (hosted e2e lazy-panel guard)', () => {
     const page = mockPage({
       openCount: (selector) => {
         if (!takeoverOpen) return 0;
-        return selector && (selector.includes('era-takeover') || selector.includes('score-check')) ? 1 : 0;
+        return selector?.includes('era-takeover') ? 1 : 0;
       },
       storeFlags: () => ({}),
       reportVisible: () => reportOpen,

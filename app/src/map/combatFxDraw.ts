@@ -2,7 +2,6 @@
 // The look is the atlas's (legatum-art): engraved arrows and trails, painted smoke and dust, and vellum for a flash.
 // Soft washes, fire and stone are pre-rendered, so a late-game turn with dozens of fights stays cheap.
 // Zoomed out (the far tier) the combat playback keeps only its strongest marks.
-import { HEX_SIZE } from './grid';
 import { ARC, CAPTURE_MS, INTERCEPT_BURSTS, INTERCEPT_LABEL_MS, LOOT_MS, interceptEnd, interceptImpacts, interceptPoses, rnd, type AirPose, type CombatPlan, type Craft, type FxCapture, type FxClash, type FxDeath, type FxIntercept, type FxLoot, type FxShot, type Pt } from './combatFx';
 import { FONTS } from './sprites';
 import { UNIT_NAME } from '../data';
@@ -98,6 +97,8 @@ export interface FxView {
   figures?: readonly Box[];
   /** Where a shot leaves a modelled unit's weapon, on screen: its point, or its feathers where `tail` says so (3D only). A painted unit has none: its shot leaves its token. */
   muzzle?(s: FxShot): (Pt & { tail?: boolean }) | null;
+  /** An aircraft of the fight at `t` on the 3D table: whether it is solid, how much of it shows, and where on screen a solid one is (null: not in the air). Without it all are painted. */
+  plane?(of: FxShot | FxIntercept, which: 'striker' | 'fighter', t: number): { solid: boolean; share: number; at: Pt | null };
 }
 
 export const easeOut = (k: number) => 1 - (1 - k) * (1 - k);
@@ -382,7 +383,7 @@ export function aircraftPassProgress(s: FxShot, t: number): number | null {
 }
 /** Draws an aircraft's shadow on the ground at (x, y): the 3D table's own, in place of the engraved map's soft oval. */
 export type AirShade = (craft: Craft, x: number, y: number, ang: number, size: number, alpha: number) => void;
-export function drawAircraft(ctx: CanvasRenderingContext2D, s: FxShot, t: number, b: Pt, hp: number, shade?: AirShade) {
+export function drawAircraft(ctx: CanvasRenderingContext2D, s: FxShot, t: number, b: Pt, hp: number, shade?: AirShade, share = 1) {
   // Over the target when it releases (the launch), so the bombs fall straight down onto it.
   const k = aircraftPassProgress(s, t);
   if (k == null) return;
@@ -390,7 +391,7 @@ export function drawAircraft(ctx: CanvasRenderingContext2D, s: FxShot, t: number
   const ux = dx0 / d0, uy = dy0 / d0;
   const run = hp * 5.5;
   const cx = b.x + ux * run * (k - 0.5), cy = b.y - hp * AIR_HEIGHT + uy * run * (k - 0.5);
-  const fade = Math.min(1, k * 6, (1 - k) * 6);
+  const fade = Math.min(1, k * 6, (1 - k) * 6) * share;
   const ang = Math.atan2(uy, ux);
   const craft = s.craft ?? 'Bomber';
   // Shadow on the ground.
@@ -436,9 +437,11 @@ export function drawTrail(ctx: CanvasRenderingContext2D, x: FxIntercept, which: 
   for (let i = 9; i >= 1; i--) {
     const p = interceptPoses(x, t - i * 65)[which];
     if (!p || p.smoke <= 0) continue;
-    const g = v.toScreen(p);
+    const own = v.plane?.(x, which, t - i * 65);
+    if (own?.solid && !own.at) continue;
+    const g = own?.solid ? own.at! : airAt(p, v);
     const fall = p.smoke >= 1;
-    puff(ctx, fall ? 'soot' : 'smoke', seed + i, g.x + (rnd(seed, i) - 0.5) * hp * 0.08, g.y - hp * AIR_HEIGHT * p.alt - hp * 0.03 * i, hp * (0.07 + 0.03 * i) * SIZE, p.smoke * p.alpha * (fall ? 0.7 : 0.45) * (1 - i / 10));
+    puff(ctx, fall ? 'soot' : 'smoke', seed + i, g.x + (rnd(seed, i) - 0.5) * hp * 0.08, g.y - hp * 0.03 * i, hp * (0.07 + 0.03 * i) * SIZE, p.smoke * p.alpha * (own?.share ?? 1) * (fall ? 0.7 : 0.45) * (1 - i / 10));
   }
 }
 
@@ -479,13 +482,33 @@ export function interceptBad(x: FxIntercept): boolean {
   return !x.dogfight && x.strikerMine && !x.fighterMine;
 }
 
-/** How far above the meeting the Fighter flies while it is on the striker's tail (hexes). */
-function fighterRise(x: FxIntercept): number {
-  return Math.max(0, ...[x.tMeet, x.tOut].map((t) => (x.meet.y - (interceptPoses(x, t).fighter?.y ?? x.meet.y)) / HEX_SIZE));
+/** The point the tracers and the caption see, including the painted fallback while a pack loads. */
+export function visibleAirAt(p: AirPose | null, v: FxView, plane?: ReturnType<NonNullable<FxView['plane']>>): Pt | null {
+  return plane && plane.share <= 0 ? null : plane?.solid ? plane.at : p && airAt(p, v);
+}
+
+/** Fix the row for the whole exchange. A fighter alone already includes its offset from the striker. */
+function slipMeeting(x: FxIntercept, v: FxView, ground: Pt) {
+  const paintedY = ground.y - v.hexPx * AIR_HEIGHT;
+  const away = !v.plane && x.base.x > x.meet.x ? -1 : 1;
+  if (v.far) return { airY: ground.y, rise: 0, away };
+  const at = (which: 'striker' | 'fighter', t: number) =>
+    x[which] && visibleAirAt(interceptPoses(x, t)[which], v, v.plane?.(x, which, t));
+  const striker = at('striker', x.tMeet), fighter = at('fighter', x.tMeet);
+  const airY = striker?.y ?? fighter?.y ?? paintedY;
+  const rise = Math.max(0, airY - (fighter?.y ?? airY), airY - (at('fighter', x.tOut)?.y ?? airY));
+  // On the table the base can be out of sight. Break ties away from the visible fighter instead.
+  return { airY, rise, away: v.plane && fighter && fighter.x > ground.x ? -1 : away };
 }
 
 /** Where the slip may stand, first choice first: hexes aside from the meeting, on the side away from the Fighter's city, and up from its usual height. */
 const SLIP_SPOTS: readonly Pt[] = [0, 1].flatMap((y) => [0.9, -0.9, 2.2, -2.2].map((x) => ({ x, y })));
+const SLIP_LIFT = 5;
+const EDGE_SLIP_SPOTS: readonly Pt[] = [
+  ...SLIP_SPOTS,
+  // At the top edge both rows can land at the same height. Try wider spots last to keep the result near the fight.
+  { x: 3.2, y: 0 }, { x: -3.2, y: 0 },
+];
 /** Zoomed out, where nothing flies: over the meeting, under it, further off, then beside it. */
 const SLIP_SPOTS_FAR: readonly Pt[] = [...[0, -3.2, 1.6, -4.8, 3.2].map((y) => ({ x: 0, y })), ...[0, -1.5].flatMap((y) => [6, -6].map((x) => ({ x, y })))];
 /** The spot each slip took and its offset from the meeting: it stays put while the view pans and zooms, unless it comes to hide more. */
@@ -502,17 +525,21 @@ function slipSpot(x: FxIntercept, v: FxView, box: (spot: Pt) => Box): Pt {
     const b = box(spot);
     return { x: b.x - centre.x, y: b.y - centre.y };
   };
-  if (kept?.hexPx === v.hexPx && kept.far === v.far) {
+  // A table camera can rotate or load a solid pack without moving the meeting.
+  if (!v.plane && kept?.hexPx === v.hexPx && kept.far === v.far) {
     const p = offset(kept.spot);
     if (Math.abs(p.x - kept.offset.x) < 0.5 && Math.abs(p.y - kept.offset.y) < 0.5) return kept.spot;
   }
   const flying: { box: Box; alpha: number }[] = [];
   if (!v.far) for (let dt = 0; dt < INTERCEPT_LABEL_MS; dt += 100) {
-    const { striker, fighter } = interceptPoses(x, x.tMeet + dt);
-    for (const [craft, p] of [[x.striker, striker], [x.fighter, fighter]] as const) {
+    const t = x.tMeet + dt, poses = interceptPoses(x, t);
+    for (const which of ['striker', 'fighter'] as const) {
+      const craft = x[which], p = poses[which];
       if (!craft || !p) continue;
-      const at = airAt(p, v), r = AIR_SPAN[craft] * v.hexPx * 0.42;
-      flying.push({ box: { x: at.x - r, y: at.y - r, w: 2 * r, h: 2 * r }, alpha: p.alpha });
+      const plane = v.plane?.(x, which, t), at = visibleAirAt(p, v, plane);
+      if (!at) continue;
+      const r = AIR_SPAN[craft] * v.hexPx * 0.42;
+      flying.push({ box: { x: at.x - r, y: at.y - r, w: 2 * r, h: 2 * r }, alpha: p.alpha * (plane?.share ?? 1) });
     }
   }
   const over = (spot: Pt) => {
@@ -523,7 +550,8 @@ function slipSpot(x: FxIntercept, v: FxView, box: (spot: Pt) => Box): Pt {
     };
   };
   let best = { spot: { x: 0, y: 0 }, aircraft: Infinity, marks: 0 };
-  for (const spot of v.far ? SLIP_SPOTS_FAR : SLIP_SPOTS) {
+  const spots = v.far ? SLIP_SPOTS_FAR : box({ x: 0, y: 1 }).y === SLIP_LIFT ? EDGE_SLIP_SPOTS : SLIP_SPOTS;
+  for (const spot of spots) {
     const cost = over(spot);
     if (cost.aircraft + cost.marks < best.aircraft + best.marks - 0.05) best = { spot, ...cost };
   }
@@ -546,10 +574,8 @@ export function drawInterceptLabel(ctx: CanvasRenderingContext2D, x: FxIntercept
   const alpha = inA * Math.min(1, (INTERCEPT_LABEL_MS - dt) / 450);
   const size = Math.round(Math.max(14, Math.min(22, R * 0.5)));
   const sub = Math.max(12, Math.round(size * 0.68));
-  // Beside the meeting, first on the side away from the Fighter's city: the Fighter flies home past the other.
-  const away = x.meet.x >= x.base.x ? 1 : -1;
-  // And above them both: a Fighter on the striker's upper flank flies over the meeting.
-  const over = Math.max(1.45, fighterRise(x) + 0.65 + size / R);
+  const { airY, rise, away } = slipMeeting(x, v, c);
+  const over = v.far ? 1.1 * R : Math.max(1.45 * R, rise + 0.65 * R + size);
   const caption = interceptCaption(x);
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
@@ -565,19 +591,18 @@ export function drawInterceptLabel(ctx: CanvasRenderingContext2D, x: FxIntercept
   // Fit the final two lines and the 5px entrance lift before scoring overlaps. An offscreen fight
   // still travels off the map with its caption, instead of leaving a label stuck to the edge.
   const height = size * 1.12 + sub * 1.15;
-  // The aircraft can still be in sight when the meeting's ground hex is below the screen.
-  const airY = v.far ? c.y : c.y - R * AIR_HEIGHT;
   const box = (spot: Pt): Box => {
     const left = c.x + away * R * spot.x - most / 2;
-    const top = c.y - R * ((v.far ? 1.1 : AIR_HEIGHT + over) + spot.y) - size * 0.9;
+    const top = airY - over - R * spot.y - size * 0.9;
     return {
       x: Math.max(Math.min(0, c.x), Math.min(Math.max(v.w, c.x) - most, left)),
-      y: Math.max(5 + Math.min(0, c.y), Math.min(Math.max(v.h, airY) - height, top)),
+      // The aircraft can still be in sight when the meeting's ground hex is below the screen.
+      y: Math.max(SLIP_LIFT + Math.min(0, c.y), Math.min(Math.max(v.h, airY) - height, top)),
       w: most, h: height,
     };
   };
   const rect = box(slipSpot(x, v, box));
-  const cx = rect.x + most / 2, cy = rect.y + size * 0.9 - (1 - inA) * 5;
+  const cx = rect.x + most / 2, cy = rect.y + size * 0.9 - (1 - inA) * SLIP_LIFT;
   const top = cy - size * 0.9, hgt = size * 1.25 + (sub * 1.15 - size * 0.13) * told;
   ctx.globalAlpha = alpha * 0.92; ctx.fillStyle = VELLUM;
   ctx.fillRect(cx - tw / 2 - padX, top, tw + padX * 2, hgt);
@@ -989,87 +1014,6 @@ export function drawSiegeAmbient(ctx: CanvasRenderingContext2D, at: Pt, damage: 
       const y = by - hp * 0.2 - ph * hp * 1.7;
       const alpha = Math.sin(Math.PI * Math.min(1, ph * 1.15)) * (0.45 + 0.45 * damage);
       puff(ctx, damage > 0.5 ? 'soot' : 'smoke', seed + c * 13 + i, x, y, hp * (0.1 + 0.28 * ph) * SIZE, alpha);
-    }
-  }
-  ctx.restore();
-}
-
-/** Each small fire's tongues: where they stand in the picture, how tall, and how far they lean. No two fires of a town are alike. */
-const TONGUES = [
-  [[36, 1, 10], [58, 0.42, 4], [24, 0.3, 2]],
-  [[52, 0.86, -7], [34, 0.5, 5]],
-  [[24, 0.46, 5], [43, 0.74, 9], [70, 0.36, 3]],
-  [[28, 0.34, 6], [42, 0.5, 2], [57, 0.4, 7], [72, 0.27, 2]],
-] as const;
-
-/** A small fire without an outline: soft dabs, dark red at the tips and amber only low in its heart, over one bed of embers. */
-function fireSprite(variant: number): HTMLCanvasElement | null {
-  return cachedSprite(`fire${variant}`, (g) => {
-    washDab(g, 48, 81, 36, 9, '176,66,22', 0.6);
-    for (const [foot, size, lean] of TONGUES[variant]) {
-      for (const [rgb, wide, tall, alpha] of [['112,38,18', 16, 68, 0.36], ['190,78,26', 11, 54, 0.46], ['240,164,74', 7, 30, 0.5]] as const) {
-        for (let i = 0; i < 12; i++) {
-          const k = i / 11, w = (wide * (1 - k) ** 0.75 + 1.5) * (0.35 + 0.65 * size);
-          washDab(g, foot + lean * k * k + Math.sin(k * 6 + foot) * 3.5 * k, 82 - tall * size * k, w, w * 1.3, rgb, alpha * (1 - 0.55 * k));
-        }
-      }
-    }
-  });
-}
-
-/** Dark smoke drawn out along the wind, its edges ragged and soft, with a little light on the side of the sun.
- * Without a fire under it, it's ashier, so that it shows over dark woods too. */
-function reekSprite(variant: number, ashy: boolean): HTMLCanvasElement | null {
-  return cachedSprite(`${ashy ? 'ash' : 'reek'}${variant}`, (g) => {
-    for (const lift of [-20, 0, 20]) washDab(g, 48 - lift * 0.45, 48 + lift, 27, 27, ashy ? '74,69,64' : '40,36,33', 0.5);
-    for (let i = 0; i < 16; i++) {
-      const down = -28 + 56 * rnd(variant, i * 3 + 60), aside = (rnd(variant, i * 3 + 61) - 0.5) * 34, r = 8 + rnd(variant, i * 3 + 62) * 9;
-      washDab(g, 48 - down * 0.45 + aside, 48 + down, r, r, aside < (ashy ? 2 : -3) ? (ashy ? '176,168,156' : '128,119,108') : '30,27,25', 0.24 + rnd(variant, i * 3 + 63) * 0.18);
-    }
-  });
-}
-
-/** How high a town's smoke stands (px). Far out it stays tall enough to show past a name plate. */
-const plumeHeight = (hp: number) => Math.max(hp * 1.9, 62);
-
-/** What `drawTownFires` can cover. */
-export function townFiresBox(at: Pt, hp: number): { x: number; y: number; w: number; h: number } {
-  const tall = plumeHeight(hp);
-  return { x: at.x - hp * 1.2, y: at.y - hp * 1.2 - tall, w: hp * 2.4 + tall * 0.6, h: hp * 2.1 + tall };
-}
-
-/**
- * A damaged town on the 3D table: small fires between its houses under one dark plume for each place that burns. `ground` says where a
- * point of the map this far from the city's middle, in map units, is on screen. The places are those where the board's roofs are black
- * and its walls lit (`fires` in crates/render/src/board/towns.rs). They follow from the health as in `burntBy`.
- */
-export function drawTownFires(ctx: CanvasRenderingContext2D, damage: number, seed: number, t: number, hp: number, ground: (dx: number, dy: number) => Pt) {
-  if (damage <= 0) return;
-  const places = 1 + (damage > 0.5 ? 1 : 0) + (damage >= 1 ? 1 : 0), burning = damage > 0.35;
-  // Few pictures, because every one is drawn again in each frame while the town burns.
-  const n = 6, thick = 0.92, roof = hp * 0.08, tall = plumeHeight(hp);
-  ctx.save();
-  for (let c = 0; c < places; c++) {
-    const east = (rnd(seed, c * 7 + 1) - 0.5) * 28.8, south = (rnd(seed, c * 7 + 2) - 0.3) * 16.4;
-    const foot = ground(east, south), clock = t / (7000 + rnd(seed, c + 40) * 1200);
-    // The plume: dense and narrow at the roofs, thinning as it leans with the wind.
-    for (let i = 0; i < n; i++) {
-      const turn = clock + i / n, ph = turn % 1, up = ph * Math.sqrt(ph), r = hp * 0.12 + (hp * 0.2 + tall * 0.12) * up;
-      // Each breath of smoke keeps its picture from the roofs up.
-      const sprite = reekSprite((Math.floor(turn) + i + c) % 3, !burning);
-      ctx.globalAlpha = Math.min(1, ph * 7) * (1 - ph * ph) * thick;
-      if (sprite) ctx.drawImage(sprite, foot.x + up * tall * 0.45 - r * 0.75, foot.y - roof - up * tall * 0.85 - r * 1.7, r * 2, r * 3);
-    }
-    if (!burning) continue;
-    for (let i = 0; i < (c > 0 ? 1 : 2); i++) {
-      const a = rnd(seed, c * 5 + i + 400) * 6.28, far = i ? 4.5 : 0;
-      const p = ground(east + Math.cos(a) * far, south + Math.sin(a) * far), phase = t / 150 + c * 2.3 + i * 1.7;
-      const size = Math.max(7, hp * (i ? 0.19 : 0.26)) * (0.85 + 0.3 * rnd(seed, c * 5 + i + 420));
-      const h = size * (1 + 0.1 * Math.sin(phase) + 0.05 * Math.sin(phase * 2.7)), w = size * 1.1;
-      // The first place takes two of the four pictures, and the others one each.
-      const sprite = fireSprite((Math.floor(rnd(seed, 440) * 4) + c + (i || c ? 1 : 0)) % 4);
-      ctx.globalAlpha = 0.95;
-      if (sprite) ctx.drawImage(sprite, p.x - w / 2, p.y - roof * 0.7 - h * 0.86, w, h);
     }
   }
   ctx.restore();

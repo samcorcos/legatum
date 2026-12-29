@@ -379,6 +379,7 @@ fn refine_research(
         let mut prereq_bonus = 0i64;
         for next in &view.research.catalog {
             if !next.researchable
+                && legatum_core::eras::in_tree(view.rule_experiments, next.tech)
                 && next.missing_prerequisites.len() == 1
                 && next.missing_prerequisites[0] == opt.tech
             {
@@ -580,9 +581,21 @@ fn tech_intrinsic_value(
         val += (upgrade_discount_units as i64).min(12) * per_unit;
     }
 
+    // Industry's two technologies that unlock nothing to build: their bonus is their whole worth.
+    match tech {
+        TechId::ScientificMethod => {
+            let science =
+                view.economy.science_per_turn.total * data::SCIENTIFIC_METHOD_PERCENT / 100;
+            let proj = base.with_delta(0, 0, 0, science, 0, 0, 0, 0, 0);
+            val += (i64::from(proj.win_prob_bps()) - base_prob).max(0) * 18 + 200;
+        }
+        TechId::Penicillin => val += if mil_urgent { 420 } else { 240 },
+        _ => {}
+    }
+
     let reveals_strat = Resource::STRATEGIC
         .into_iter()
-        .any(|r| legatum_core::resources::stats(r).revealed_by == Some(tech));
+        .any(|r| legatum_core::resources::revealed_by(view.rule_experiments, r) == Some(tech));
     if reveals_strat {
         val += match posture {
             WinPosture::PressDomination | WinPosture::ScienceSprint => 380,
@@ -810,8 +823,10 @@ fn strip_vetoed_cross_border_moves(
             let Some(u) = view.units.iter().find(|u| u.id == *unit && u.owner == me) else {
                 return true;
             };
-            // Core (`rules::units::check_declared_path`) checks borders against plain `view`
-            // except when attacking a Mountain tile occupied by a remaining-declared enemy.
+            // Legacy mirror of pre-#3907 `rules::units::check_declared_path` (plain `view`
+            // except for declared Mountain peak attacks). Core now projects valid surprise wars
+            // (and their direct defensive joins) onto `MoveUnitPath`; aligning this AI filter is
+            // tracked as a separate follow-up in #3894.
             let path_view: &PlayerView = if !remaining_declared.is_empty()
                 && view
                     .tile(*to)
@@ -901,18 +916,16 @@ fn refine_gold_spending(
     let net_gpt = view.economy.gold_per_turn.total;
     let is_swiss = faction == Faction::Switzerland;
     let hoard = goals::SWISS_HOARD_GOLD;
-    let goal_spec = goals::spec(faction);
     let swiss_goal = is_swiss
-        && crate::missions::goal_on(view, goal_spec.rule)
+        && crate::missions::goal_on(view, goals::GoalRule::Hoard)
         && view.faction_goal.as_ref().is_some_and(|g| g.live);
     let swiss_strict = swiss_goal
         && (view.faction_goal.as_ref().is_some_and(|g| g.done)
             || (net_gpt > 0
                 && view.economy.gold + net_gpt * 35 >= hoard
-                && view
-                    .standings
-                    .iter()
-                    .any(|s| s.team == view.team && s.vp + goal_spec.vp >= s.target)));
+                && view.standings.iter().any(|s| {
+                    s.team == view.team && s.vp + crate::goal_actions::GREAT_DEED_WEIGHT >= s.target
+                })));
     let swiss_peace_save = swiss_goal
         && !swiss_strict
         && ctx.active_wars == 0
@@ -1598,6 +1611,7 @@ mod tests {
             .unit(7, ME, UnitKind::Spearman, Hex::new(5, 5))
             .unit(8, ME, UnitKind::Spearman, Hex::new(5, 6))
             .build();
+        crate::fixture::begin_great_deed(&mut view);
         view.turn = 220;
         view.diplomacy.legacy = false;
         view.economy.gold_per_turn.total = 100;
@@ -1675,6 +1689,7 @@ mod tests {
             .unit(10, ME, UnitKind::Infantry, Hex::new(1, 1))
             .unit(11, ME, UnitKind::Infantry, Hex::new(1, 2))
             .build();
+        crate::fixture::begin_great_deed(&mut war);
         war.turn = 220;
         war.diplomacy.legacy = true;
         war.economy.gold_per_turn.total = 2;
@@ -2533,96 +2548,153 @@ mod tests {
 
     #[test]
     fn refine_diplomacy_preserves_legal_egress_with_surviving_declare_war() {
-        use legatum_core::diplomacy::{Relation, RelationState};
-        use legatum_core::game::spawn_unit;
-        use legatum_core::state::GameSetup;
-        use legatum_core::{Hex, PlayerId, TeamId, new_game, player_view};
+        use legatum_core::diplomacy::DiplomacyState;
+        use legatum_core::game::{blank_game, spawn_unit};
+        use legatum_core::state::{GameSetup, Map};
+        use legatum_core::{Event, Hex, PlayerId, TeamId, player_view, resolve_turn};
+        use std::collections::BTreeMap;
 
-        // 3 teams: `me`, `team_x` (VP-hold threat -> DeclareWar SURVIVES), `team_v` (non-threat ->
-        // DeclareWar VETOED under our own VP hold). Build a 2-ring closed island of `team_x`
-        // surrounded by `team_v` with an open exit beyond `team_v`:
-        //   center `x_inner` (owned by X, exit dist = 2) -> `v_step` (owned by V, exit dist = 1)
-        //   -> `open_exit` (unowned, exit dist = 0).
-        // In plain `view`, X->V is a LEGAL egress step (`exits[V] < exits[X]`). When DeclareWar(X)
-        // survives, `effective` marks X open, so checking only `effective` would wrongly strip
-        // X->V! Checking plain `view` preserves both MoveUnit and MoveUnitPath egress orders.
+        // 4 teams at plain Peace: `me`, `team_x` (VP-hold threat -> DeclareWar SURVIVES),
+        // `team_v` (non-threat -> DeclareWar VETOED under our own VP hold), and `team_w`
+        // (untouched peaceful empire whose borders remain closed after DeclareWar(X)).
+        //
+        // Bottom region (`row >= 5`): owned by `team_x`, with `x_inner` -> `v_step` (owned by V)
+        //   -> `open_exit1` (unowned). In plain `view`, X->V is a legal egress step. Once
+        //   surprise DeclareWar(X) survives, Phase 0 opens X: `MoveUnit` still passes core's
+        //   either/or validation (plain OR projected), while explicit `MoveUnitPath` from newly
+        //   opened X into still-closed V is refused by BOTH validation and `resolve_turn`.
+        // Top region (`row <= 4`): owned by `team_w`, with `w_inner` -> `v_step2` (owned by V)
+        //   -> `open_exit2` (unowned), 3 tiles from X so `w_inner -> v_step2` remains genuine
+        //   legal egress (`exits[V]=1 < exits[W]=2`) both before and after DeclareWar(X).
         let mut setup = GameSetup::all_ai(43);
         setup.width = 16;
         setup.height = 12;
-        setup.players.truncate(3);
+        setup.players.truncate(4);
         for (i, p) in setup.players.iter_mut().enumerate() {
             p.team = TeamId(i as u8);
         }
-        let mut state = new_game(&setup);
+        let mut state = blank_game(&setup, Map::new(16, 12, legatum_core::Terrain::Plains));
         let me = PlayerId(0);
         let p_x = PlayerId(1);
         let p_v = PlayerId(2);
+        let p_w = PlayerId(3);
         let me_team = state.player(me).team;
         let x_team = state.player(p_x).team;
         let v_team = state.player(p_v).team;
+        let w_team = state.player(p_w).team;
 
-        // Paint the entire 16x12 map as flat Plains owned by `p_x` so `x_inner` has NO exit except
-        // through `v_step` -> `open_exit`.
+        // Keep one city per empire on row 11 (far from both egress regions) so every empire
+        // survives turn end during `resolve_turn`, then paint remaining tiles (`row <= 4` owned
+        // by `p_w`, `row >= 5` owned by `p_x`).
         state.units.clear();
+        state.cities.clear();
+        for (idx, owner) in [me, p_x, p_v, p_w].into_iter().enumerate() {
+            let pos = Hex::from_offset(idx as i32 * 4, 11);
+            let settler = spawn_unit(&mut state, owner, UnitKind::Settler, pos);
+            legatum_core::rules::cities::found_city(&mut state, settler, &mut Vec::new())
+                .expect("keep-alive city");
+        }
         for h in state.map.hexes().collect::<Vec<_>>() {
+            let (_, row) = h.to_offset();
             if let Some(t) = state.map.get_mut(h) {
                 t.terrain = legatum_core::Terrain::Plains;
                 t.river = 0;
-                t.owner = Some(p_x);
+                if t.owner.is_none() {
+                    t.owner = Some(if row <= 4 { p_w } else { p_x });
+                }
             }
             if let Some(idx) = state.map.index(h) {
                 state.player_mut(me).explored.set(idx);
             }
         }
         let x_inner = Hex::new(6, 5);
-        let x_inner2 = Hex::new(6, 6);
         let v_step = Hex::new(7, 5);
-        let v_step2 = Hex::new(7, 6);
         let open_exit1 = Hex::new(8, 5);
-        let open_exit2 = Hex::new(8, 6);
         state.map.get_mut(v_step).unwrap().owner = Some(p_v);
-        state.map.get_mut(v_step2).unwrap().owner = Some(p_v);
         state.map.get_mut(open_exit1).unwrap().owner = None;
+
+        let w_inner = Hex::from_offset(1, 2);
+        let v_step2 = Hex::from_offset(2, 2);
+        let open_exit2 = Hex::from_offset(3, 2);
+        state.map.get_mut(v_step2).unwrap().owner = Some(p_v);
         state.map.get_mut(open_exit2).unwrap().owner = None;
 
-        let diplo = state.diplomacy.as_mut().expect("diplomacy enabled");
-        diplo.relations = vec![
-            Relation {
-                a: me_team.min(x_team),
-                b: me_team.max(x_team),
-                state: RelationState::Peace,
-                effective_turn: 1,
-                guarantee_until: 0,
-                version: 1,
-                security: None,
-                war_id: None,
-                declarers: Vec::new(),
-            },
-            Relation {
-                a: me_team.min(v_team),
-                b: me_team.max(v_team),
-                state: RelationState::Peace,
-                effective_turn: 1,
-                guarantee_until: 0,
-                version: 1,
-                security: None,
-                war_id: None,
-                declarers: Vec::new(),
-            },
-        ];
+        let mut diplo = DiplomacyState::new([me_team, x_team, v_team, w_team].into_iter());
+        diplo.meet_all(&[me_team, x_team, v_team, w_team]);
+        state.diplomacy = Some(diplo);
         state.turn = 30;
         // Both `me` and `x_team` in VP hold: `DeclareWar(v_team)` vetoed, `DeclareWar(x_team)` survives!
         state.vp_holds.insert(me_team, 2);
         state.vp_holds.insert(x_team, 2);
 
         let u_egress_move = spawn_unit(&mut state, me, UnitKind::Spearman, x_inner);
-        let u_egress_path = spawn_unit(&mut state, me, UnitKind::Spearman, x_inner2);
+        let u_egress_path = spawn_unit(&mut state, me, UnitKind::Spearman, w_inner);
 
         let view = player_view(&state, me);
         assert!(
             view.can_step_borders(me, UnitKind::Spearman, x_inner, v_step),
             "sanity: X->V must be a legal egress step in plain view"
         );
+        assert!(
+            view.can_step_borders(me, UnitKind::Spearman, w_inner, v_step2),
+            "sanity: W->V must be a legal egress step in plain view"
+        );
+
+        // Pin the X->closed V explicit-path parity contract with core resolution:
+        // 1. No-declaration positive control: plain egress X->V passes validation and resolves.
+        let x_to_v_path = Order::MoveUnitPath {
+            unit: u_egress_move,
+            to: v_step,
+            path: vec![v_step],
+            stop_on_block: false,
+        };
+        assert!(
+            legatum_core::rules::validate_orders(&state, me, std::slice::from_ref(&x_to_v_path))
+                .is_empty(),
+            "without DeclareWar(X), X->V explicit egress must pass validation"
+        );
+        let (no_war_next, no_war_events) =
+            resolve_turn(&state, &BTreeMap::from([(me, vec![x_to_v_path.clone()])]));
+        assert!(
+            !no_war_events
+                .iter()
+                .any(|e| matches!(e, Event::OrderFailed { player, .. } if *player == me)),
+            "without DeclareWar(X), X->V explicit egress must resolve cleanly: {no_war_events:?}"
+        );
+        assert_eq!(no_war_next.units[&u_egress_move].pos, v_step);
+
+        // 2. With surprise DeclareWar(X), Phase 0 opens X so stepping from open X into closed V
+        //    is refused by BOTH validation and `resolve_turn` with "route crosses closed borders".
+        let x_war_batch = vec![
+            Order::DeclareWar {
+                against: x_team,
+                breach: false,
+            },
+            x_to_v_path,
+        ];
+        let x_war_errs = legatum_core::rules::validate_orders(&state, me, &x_war_batch);
+        assert_eq!(x_war_errs.len(), 1, "{x_war_errs:?}");
+        assert_eq!(x_war_errs[0].index, 1, "{x_war_errs:?}");
+        assert!(
+            x_war_errs[0]
+                .message
+                .contains("route crosses closed borders"),
+            "{x_war_errs:?}"
+        );
+        let (x_war_next, x_war_events) = resolve_turn(&state, &BTreeMap::from([(me, x_war_batch)]));
+        assert!(
+            x_war_events.iter().any(|e| matches!(
+                e,
+                Event::OrderFailed { player, reason }
+                    if *player == me && reason.contains("route crosses closed borders")
+            )),
+            "resolve_turn must refuse X->V explicit path once surprise war opens X: {x_war_events:?}"
+        );
+        assert_eq!(x_war_next.units[&u_egress_move].pos, x_inner);
+
+        // Now verify `refine_turn` preserves BOTH legal egress orders (plain-or-projected MoveUnit
+        // on X->V, and genuine still-closed MoveUnitPath on W->V) alongside surviving DeclareWar(X)
+        // when DeclareWar(V) is vetoed.
         let orders = vec![
             Order::DeclareWar {
                 against: x_team,
@@ -2667,12 +2739,23 @@ mod tests {
         assert!(
             out.iter()
                 .any(|o| matches!(o, Order::MoveUnitPath { unit, to, .. } if *unit == u_egress_path && *to == v_step2)),
-            "legal egress MoveUnitPath out of X through V must be preserved: {out:?}"
+            "legal egress MoveUnitPath out of still-closed W through V must be preserved: {out:?}"
         );
         let refused = legatum_core::rules::validate_orders(&state, me, &out);
         assert!(
             refused.is_empty(),
             "preserved egress orders must be 100% valid in core: {refused:?}"
+        );
+        let (resolved_next, resolved_events) = resolve_turn(&state, &BTreeMap::from([(me, out)]));
+        assert!(
+            !resolved_events
+                .iter()
+                .any(|e| matches!(e, Event::OrderFailed { player, .. } if *player == me)),
+            "genuinely legal W->V egress path must resolve cleanly: {resolved_events:?}"
+        );
+        assert_eq!(
+            resolved_next.units[&u_egress_path].pos, v_step2,
+            "unit in still-closed W must step onto V during resolution"
         );
     }
 

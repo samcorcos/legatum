@@ -161,8 +161,8 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ techOpen: false }));
     const chip = page.locator('.supply-stat.supply-niter');
     await expect(chip).toBeVisible();
-    // The era chip keeps its name at every window size, and says it is missing.
-    await expect(chip.locator('.supply-name')).toBeVisible();
+    // Missing Niter drops its name with Iron, but keeps its warning.
+    await expect(chip.locator('.supply-name')).toBeVisible({ visible: size.width === 1440 });
     await expect(chip.locator('.supply-alert')).toBeVisible();
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'e01-era-chip-missing-niter');
@@ -263,6 +263,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     }
   });
 
+  // gate-allow: a test title
   test('every strategic resource at far and close zoom', async ({ page }) => {
     test.setTimeout(120_000);
     const s = improvementCity({ techs: known([0, 1, 2, 3], ['Industrialization', 'Electricity']) });

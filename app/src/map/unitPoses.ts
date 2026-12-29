@@ -1,9 +1,10 @@
-import { unitClass } from '../data';
+import { isWaterTerrain, unitClass } from '../data';
 import { pixelToHex, tileIndex } from '../hex';
 import type { Hex, PlayerView, UnitKind, UnitView } from '../types';
 import { shownPlane } from './aircraftHud';
+import { asPiece, flyersOf, sighted, type AirLook, type AirSpot, type Flyer } from './airFlights';
 import { deathPos, DEATH_MS, glideEase, lungeAmount, stepPos, world, type CombatPlan, type FxStep, type Pt, type ShotKind } from './combatFx';
-import { CITY_UNIT_DROP, HEX_SIZE, stackOffset, stackSpacing } from './grid';
+import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, pieceOffset, townStack } from './grid';
 import type { RenderInput } from './render';
 import { ELEPHANT_ASIDE, elephantWithGear, unitPiece, type UnitPiece } from './unitModel';
 
@@ -15,6 +16,9 @@ export interface Walk { path: readonly Hex[]; share: number; elapsed: number }
 
 /** crates/render/src/board.rs, `Pose::read`. */
 const enum Clip { Rest, Walk, Strike, Hit, Fall }
+/** Added to the clip of an aircraft in the air, which has no stand. Its height is where the others have what they walk, and its bank where they have how far. */
+const ALOFT = 8;
+const IN_THE_AIR: Record<AirSpot['clip'], Clip> = { cruise: Clip.Rest, strike: Clip.Strike, fall: Clip.Fall };
 /** Share of a strike at which it lands. */
 export const CONTACT = 0.35;
 const STRIKE_MS = 1000;
@@ -27,6 +31,12 @@ const MACHINE_LIES = 0.35;
 /** How far a blow shoves what it strikes, in world units, and how long until it stands in its place again. */
 const SHOVE: Record<ShotKind, number> = { arrows: 2, bolts: 3, shot: 3, stone: 6, ball: 6, shell: 7, rocket: 8, drone: 5, bombs: 5 };
 const SHOVE_MS = 560, SHOVE_MOST = 9;
+/** How far a body gives under a blow, for each unit of its height, at the hardest shove, and a machine or an aircraft. */
+const BENDS = 0.13, ROCKS = 0.05, SWAYS = 0.16, LEAN_MOST = 0.3;
+/** How far its own shot rocks a machine back. */
+const KICKS: Partial<Record<UnitKind, number>> = { FieldCannon: 0.04, Howitzer: 0.05, Artillery: 0.05, RocketArtillery: 0.035, EarlyTank: 0.04, Tank: 0.07, MainBattleTank: 0.07, MechanisedInfantry: 0.025, AutonomousArmour: 0.045 };
+/** The blow is at its deepest after this long. */
+const DEEP_MS = 70, LEAN_MS = 600;
 /** The share of a shove that a machine gives, and that there is room for before a town's houses or beside a partner. */
 const HEAVY = 0.3, TIGHT = 0.35;
 /** How far apart two of one side keep as one attacks or walks past the other, middle to middle, in world units. */
@@ -49,18 +59,21 @@ interface Beat { clip: Clip.Strike | Clip.Hit; from: number; at: number; to: num
 interface Member { unit: UnitView; death?: number }
 /** Whether two players are one side: the same one, or on one permanent team, whose units share hexes too. */
 type Allied = (a: number, b: number) => boolean;
-interface Memory { at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; road?: readonly unknown[]; done: number }
+interface Memory { at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; road?: readonly unknown[]; done: number; gone?: Pt; pace: Pt; usual: Pt }
 
 const clamp = (k: number) => Math.max(0, Math.min(1, k));
 const smooth = (k: number) => { const c = clamp(k); return c * c * (3 - 2 * c); };
 const heading = (from: Pt, to: Pt) => Math.atan2(from.x - to.x, to.y - from.y);
 const span = (from: Pt, to: Pt) => Math.hypot(to.x - from.x, to.y - from.y);
 
+/** A city of this size keeps its garrison inside (`plan::wide` in crates/render). A smaller one's stands before it. */
+const WIDE_FROM = 8;
 /** Where a unit's siege gear stands from the middle of the hex, in world units: beside it, toward the player, and inside the hex. */
 function gearSpot(kind: UnitKind, stacked: boolean, town: boolean): Pt {
   const wide = unitClass(kind) === 'Mounted';
-  if (stacked) return town ? { x: wide ? -3 : 1, y: wide ? 23.5 : 25 } : { x: wide ? 5 : 14, y: wide ? 21 : 17 };
-  return town ? { x: wide ? 22 : 19, y: wide ? 11 : 12 } : { x: wide ? 23 : 20, y: wide ? 6 : 5 };
+  // The board reckons with these two (`GEAR_ALONE` and `GEAR_PAIRED` in crates/render/src/board.rs).
+  if (town) return stacked ? { x: 2, y: 24.5 } : { x: 22.5, y: 12 };
+  return stacked ? { x: wide ? 5 : 14, y: wide ? 21 : 17 } : { x: wide ? 23 : 20, y: wide ? 6 : 5 };
 }
 
 /** The same for a War Elephant alone on open ground: far enough for so long an animal to turn. */
@@ -126,6 +139,36 @@ function shoved(beats: readonly Beat[], t: number, death: number | undefined, ro
   return { x: given.x * k, y: given.y * k };
 }
 
+/** How much of a lean is left at `dt` after the blow: over at once, back more slowly, and a very little past upright before it rests. */
+function spring(dt: number): number {
+  if (dt <= 0 || dt >= LEAN_MS) return 0;
+  if (dt < DEEP_MS) return smooth(dt / DEEP_MS);
+  const k = (dt - DEEP_MS) / (LEAN_MS - DEEP_MS);
+  return (1 - k) ** 2 * Math.cos(Math.PI * k);
+}
+/** How far a piece leans at `t`, for each unit of its height, away from the blows it took and from its own shots. */
+function leaning(beats: readonly Beat[], t: number, death: number | undefined, kind: UnitKind): Pt {
+  if (!beats.length) return { x: 0, y: 0 };
+  const out = { x: 0, y: 0 }, give = unitClass(kind) === 'Air' || kind === 'CombatDrone' ? SWAYS : MACHINES.has(kind) ? ROCKS : BENDS;
+  for (const b of beats) {
+    if (death !== undefined && b.at >= death) continue;
+    const k = spring(t - b.at) * (b.clip === Clip.Strike ? KICKS[kind] ?? 0 : give * Math.min(1, 0.4 + b.shove / 12));
+    out.x += Math.sin(b.heading) * k; out.y -= Math.cos(b.heading) * k;
+  }
+  const k = Math.min(1, LEAN_MOST / (Math.hypot(out.x, out.y) || 1));
+  return { x: out.x * k, y: out.y * k };
+}
+
+/** How far a piece leans, for each unit of its height, as it sets off, turns or stops at the pace of a combat move. A rider and an aircraft lean into it, a vehicle's body the other way.
+ *  Who goes on foot, or on a boat, doesn't. */
+const RIDES = 0.17, SWINGS = -0.09, BANKS = 0.48, PACE = 0.2;
+/** How soon its body takes up a new pace, and how soon it settles in it. */
+const TAKES_MS = 70, SETTLES_MS = 200;
+function carried(kind: UnitKind): number {
+  const of = unitClass(kind);
+  return of === 'Air' || kind === 'CombatDrone' ? BANKS : MACHINES.has(kind) ? kind === 'HunterKiller' ? 0 : SWINGS : of === 'Mounted' ? RIDES : 0;
+}
+
 /** The painter's order of the units on one hex. */
 const inOrder = (a: Pick<UnitView, 'id' | 'military'>, b: Pick<UnitView, 'id' | 'military'>) => Number(b.military) - Number(a.military) || a.id - b.id;
 /** When a beat takes over. One that would begin during a walk lets the walk go on, a strike's until just before the blow. */
@@ -186,7 +229,7 @@ function legOf(path: readonly Pt[], share: number) {
 }
 
 const hexKey = (h: Hex) => `${h.q},${h.r}`;
-/** Who has a place beside another at `t`, and which: 0 on the right, any other on the left. The rest stand in the middle, or are on their way.
+/** Who has a place beside another at `t`, and which: 0 on the right, any other on the left. An aircraft over its city has one at the back. The rest stand in the middle, or are on their way.
  *  The places belong to those who stay. Whoever only comes through a hex takes none, and moves nobody out of his own.
  *  Only `everyone` counts, the pieces on the board: a unit that this seat may not see must not show in how the others stand. */
 function slotsAt(everyone: readonly Member[], plan: CombatPlan | undefined, t: number, allied: Allied): Map<number, number> {
@@ -200,7 +243,12 @@ function slotsAt(everyone: readonly Member[], plan: CombatPlan | undefined, t: n
     else put(staying, key, { unit: m.unit, came: Math.max(-Infinity, ...(steps ?? []).filter(s => end(s) < at).map(end)) });
   }
   const slots = new Map<number, number>();
-  for (const [key, all] of staying) {
+  for (const [key, there] of staying) {
+    const all = there.filter(a => unitClass(a.unit.kind as UnitKind) !== 'Air'), plane = there.find(a => !all.includes(a))?.unit;
+    const near = plane && passing.get(key)?.some(o => allied(o.owner, plane.owner));
+    if (plane && all.length === 1 && !near) { slots.set(plane.id, AIR_BESIDE); slots.set(all[0]!.unit.id, BESIDE_AIR); continue; }
+    if (plane && (all.length || near)) slots.set(plane.id, AIR_BEHIND);
+    if (!all.length) continue;
     // One who stops on the way, where another of his kind already stands, has no place of his own yet.
     const own = all.filter(a => a.came === -Infinity || !all.some(b => b !== a && b.unit.military === a.unit.military && b.came < a.came)).map(a => a.unit);
     if (own.length > 1) own.sort(inOrder).forEach((u, i) => slots.set(u.id, i));
@@ -281,23 +329,22 @@ const most = (needs: Way['needs'], t: number) => needs.reduce((by, n) => n.by > 
 /** How everyone gives way in a fight. Both paths are followed through each meeting, whatever either of them does, and the one who yields keeps
  *  `PASS` away. One who stands steps aside, square to an attack, and in a lunge back past it too. One who is on the move bends his way, or
  *  hurries or lags a little, whichever takes him least off it. A meeting is worked out only as it comes near. */
-function givingWay(everyone: readonly Member[], plan: CombatPlan, allied: Allied) {
+function givingWay(everyone: readonly Member[], plan: CombatPlan, allied: Allied, towns: ReadonlySet<string>) {
   const meetings = meetingsOf(everyone, plan, allied), crowd = [...new Set(meetings.flatMap(m => [m.keeps, m.yields]))], of = new Map<Member, number[]>();
   meetings.forEach((m, i) => { const list = of.get(m.yields); if (list) list.push(i); else of.set(m.yields, [i]); });
   // Whoever else is in one of their hexes has a say in the places there.
   const hexes = new Set(crowd.flatMap(m => [...groundOf(m, plan)]));
   const there = meetings.length ? everyone.filter(m => [...groundOf(m, plan)].some(key => hexes.has(key))) : [];
   const slots = new Map<number, Map<number, number>>(), ways = new Map<number, Way[]>();
-  let zoom = 0, spacing = (_: number): Pt => ({ x: 0, y: 0 }), drop = (_: UnitView) => 0;
   const slotsNow = (k: number) => { let now = slots.get(k); if (!now) slots.set(k, now = slotsAt(there, plan, k * SAMPLE_MS, allied)); return now; };
   /** Where one stands at every sample of a meeting. A piece slides from one place in its hex to another, as `pose` lets it. */
   const follow = (m: Member, first: number, count: number) => {
     const keep = Math.exp(-SAMPLE_MS / SLIP_MS), out: Pt[] = [];
     let at: Pt | undefined;
     for (let k = Math.max(0, first - 8); k < first + count; k++) {
-      const slot = slotsNow(k).get(m.unit.id), to = slot === undefined ? { x: 0, y: 0 } : spacing(slot);
+      const slot = slotsNow(k).get(m.unit.id), to = slot === undefined ? { x: 0, y: 0 } : (towns.has(hexKey(whereabouts(m, plan, k * SAMPLE_MS))) ? townStack : pieceOffset)(slot);
       at = at ? { x: to.x + (at.x - to.x) * keep, y: to.y + (at.y - to.y) * keep } : to;
-      if (k >= first) { const on = onRoad(m, plan, k * SAMPLE_MS); out.push({ x: on.x + at.x, y: on.y + at.y + drop(m.unit) }); }
+      if (k >= first) { const on = onRoad(m, plan, k * SAMPLE_MS); out.push({ x: on.x + at.x, y: on.y + at.y }); }
     }
     return out;
   };
@@ -335,23 +382,24 @@ function givingWay(everyone: readonly Member[], plan: CombatPlan, allied: Allied
     return out;
   };
   return {
-    look(z: number, places: typeof spacing, drops: typeof drop) { if (z !== zoom) ways.clear(); zoom = z; spacing = places; drop = drops; },
     at: (m: Member, t: number) => before(m, Infinity, t),
   };
 }
 
-export const POSE_WIDTH = 13;
 export interface Poses {
   rows: Float32Array;
   /** Where each body stands, in map pixels, and the tile it is drawn on. Its marks go there too. */
   places: Map<number, Pt & { home: number }>;
+  /** The aircraft in the air now, by number: the tile each is drawn on, and how much of it this seat sees. */
+  air: Map<number, { home: number; share: number }>;
   /** Someone is still turning or easing into place, so another frame is due. */
   settling: boolean;
 }
 
 /** One map's units, with what each body was doing on the last frame. */
 export function unitPoser() {
-  let shown: { view: PlayerView; plan?: CombatPlan; plane?: number; members: Member[]; pieces: UnitPiece[] } | undefined;
+  let shown: { view: PlayerView; plan?: CombatPlan; plane?: number; members: Member[]; flyers: Flyer[]; pieces: UnitPiece[] } | undefined;
+  let looks = new Map<number, AirLook>();
   let memory = new Map<number, Memory>();
   let rooms = new Map<Beat, number>();
   let giving: ReturnType<typeof givingWay> | undefined;
@@ -361,33 +409,34 @@ export function unitPoser() {
   return {
     /** The units to name, when they differ from the last call's. */
     cast(input: RenderInput): UnitPiece[] | undefined {
-      const { view } = input, plan = input.fx?.plan, plane = shownPlane(input);
+      const { view } = input, plan = input.fx?.plan, plane = shownPlane(input, true);
       if (shown?.view === view && shown.plan === plan && shown.plane === plane?.id) return;
       if (shown?.view.me !== view.me) memory.clear();
       const all = members(view, plan, plane);
-      shown = { view, plan, plane: plane?.id, members: all, pieces: all.map(m => unitPiece(view, m.unit)) };
+      // As with the fallen, only a fight of this seat's own events of this turn.
+      const flyers = plan?.seat === view.me && plan.turn === view.turn ? flyersOf(plan) : [];
+      shown = { view, plan, plane: plane?.id, members: all, flyers, pieces: [...all.map(m => m.unit), ...flyers.map(asPiece)].map(u => unitPiece(view, u)) };
       rooms = new Map();
       const teams = new Map(view.players.map(p => [p.id, p.team]));
       allied = (a, b) => a === b || teams.get(a) !== undefined && teams.get(a) === teams.get(b);
-      giving = plan && givingWay(all, plan, allied);
+      const towns = new Set(view.cities.map(c => hexKey(c.pos)));
+      giving = plan && givingWay(all, plan, allied, towns);
       return shown.pieces;
     },
     pose(input: RenderInput, now: number): Poses {
       const { view, fx, cam } = input;
-      const rows: number[] = [], places: Poses['places'] = new Map();
-      const hexPx = cam.zoom * HEX_SIZE;
-      const spacing = (i: number) => { const o = stackOffset(i, hexPx, stackSpacing(hexPx)); return { x: o.x / cam.zoom, y: o.y / cam.zoom }; };
+      const rows: number[] = [], places: Poses['places'] = new Map(), air: Poses['air'] = new Map();
       const next = new Map<number, Memory>();
       const dt = Math.max(0, now - last);
       last = now;
       let settling = false;
       if (!shown || !(cam.zoom > 0)) {
         memory = next;
-        return { rows: new Float32Array(), places, settling };
+        return { rows: new Float32Array(), places, air, settling };
       }
       const slots = slotsAt(shown.members, fx?.plan, fx?.t ?? 0, allied);
       const towns = new Set(view.cities.map(c => `${c.pos.q},${c.pos.r}`));
-      giving?.look(cam.zoom, spacing, u => towns.has(hexKey(u.pos)) ? HEX_SIZE * CITY_UNIT_DROP : 0);
+      const small = new Set(view.cities.filter(c => c.visible && c.population < WIDE_FROM).map(c => hexKey(c.pos)));
       // How far the fight went on since the last frame, on its own clock, which may run faster than the frames.
       const went = fx && played?.plan === fx.plan ? Math.max(0, fx.t - played.t) : 0;
       played = fx ? { plan: fx.plan, t: fx.t } : undefined;
@@ -397,7 +446,6 @@ export function unitPoser() {
         const ghost = death === undefined ? undefined : input.ghosts?.find(g => g.unit.id === u.id);
         if (death !== undefined && !ghost) return;
         const t = fx?.t ?? 0, fallen = death !== undefined && t >= death;
-        const key = `${u.pos.q},${u.pos.r}`;
         const steps = fx?.plan.moves.get(u.id), walk = input.walks?.get(u.id);
         const step = fallen ? undefined : steps?.find(s => t >= s.t0 && t <= (waits?.get(s)?.end ?? s.t1));
         const wait = step && waits?.get(step);
@@ -409,15 +457,14 @@ export function unitPoser() {
         const held = wait && leg && { x: leg.a.x + (leg.b.x - leg.a.x) * leg.share, y: leg.a.y + (leg.b.y - leg.a.y) * leg.share };
         const moved = ghost ?? held ?? input.unitPos.get(u.id);
         const at = moved ? { x: moved.x, y: moved.y } : world(u.pos);
-        const middle = { ...at };
+        const middle = { ...at }, here = hexKey(pixelToHex(at.x, at.y, HEX_SIZE)), town = towns.has(here);
         // One who waits for his step, or has made it, shares a hex like anyone else.
         const slot = !moved || ghost || steps && !step ? slots.get(u.id) : undefined, stacked = slot !== undefined;
         if (stacked) {
-          const o = spacing(slot);
+          const o = (town ? townStack : pieceOffset)(slot);
           at.x += o.x;
           at.y += o.y;
         }
-        if (towns.has(key)) at.y += HEX_SIZE * CITY_UNIT_DROP;
         // The tile it stands on, by its own road rather than by a lunge or a place in a stack.
         const under = footing(view, leg ? pixelToHex(leg.share < 0.5 ? leg.a.x : leg.b.x, leg.share < 0.5 ? leg.a.y : leg.b.y, HEX_SIZE)
           : moved ? pixelToHex(at.x, at.y, HEX_SIZE) : u.pos), home = under >= 0 ? under : footing(view, u.pos);
@@ -434,9 +481,9 @@ export function unitPoser() {
         }
 
         const was = memory.get(u.id);
-        const m: Memory = was ? { ...was, slip: { ...was.slip } } : { at: still, state: '', slip: { x: 0, y: 0 }, facing: 0, turn: 0, rolled: 0, done: 0 };
+        const m: Memory = was ? { ...was, slip: { ...was.slip } } : { at: still, state: '', slip: { x: 0, y: 0 }, facing: 0, turn: 0, rolled: 0, done: 0, pace: { x: 0, y: 0 }, usual: { x: 0, y: 0 } };
         // Between a stack's two places, the open hex and a town gate the painted token jumps a little. A body steps across.
-        const state = `${!!moved}${slot}${towns.has(key)}${elephant}`;
+        const state = `${!!moved}${slot}${stacked && town}${elephant}`;
         if (was && was.state !== state) {
           const gap = { x: was.at.x - still.x, y: was.at.y - still.y };
           m.slip = input.reducedMotion || Math.hypot(gap.x, gap.y) > HEX_SIZE * 0.95 ? { x: 0, y: 0 } : gap;
@@ -446,7 +493,7 @@ export function unitPoser() {
         m.state = state;
         m.at = { x: still.x + m.slip.x, y: still.y + m.slip.y };
         // Its gear keeps its place on the ground through a lunge, and slides across when the unit changes places.
-        const spot = elephant ? ELEPHANT_GEAR : gearSpot(u.kind as UnitKind, stacked, towns.has(key)), rest = { x: middle.x + spot.x - still.x, y: middle.y + spot.y - still.y };
+        const spot = elephant ? ELEPHANT_GEAR : gearSpot(u.kind as UnitKind, stacked, town), rest = { x: middle.x + spot.x - still.x, y: middle.y + spot.y - still.y };
         const lag = !m.gear || input.reducedMotion || Math.hypot(m.gear.x - rest.x, m.gear.y - rest.y) * keep < 0.05 ? 0 : keep;
         m.gear = { x: rest.x + ((m.gear?.x ?? 0) - rest.x) * lag, y: rest.y + ((m.gear?.y ?? 0) - rest.y) * lag };
 
@@ -466,6 +513,19 @@ export function unitPoser() {
             : legs * (step ? clamp((t - step.t0) / (step.t1 - step.t0)) : walk!.elapsed);
           m.rolled += m.road === road ? Math.max(0, leg.done - m.done) : leg.done;
           m.done = leg.done;
+        }
+        // How it goes over the ground, taken up by its body at once and by the rest of it later: between the two it leans.
+        const sway = { x: 0, y: 0 }, bends = carried(u.kind as UnitKind), gone = bends && leg && !fighting ? { x: leg.a.x + (leg.b.x - leg.a.x) * leg.share, y: leg.a.y + (leg.b.y - leg.a.y) * leg.share } : undefined;
+        // Most units stand, and have not moved yet.
+        if (gone || m.gone || m.usual.x || m.usual.y) {
+          const spent = Math.max(dt, went);
+          const by = gone && m.gone && m.road === road && spent > 0 ? { x: (gone.x - m.gone.x) / spent, y: (gone.y - m.gone.y) / spent } : { x: 0, y: 0 };
+          const mix = (from: Pt, to: Pt, ms: number) => { const k = Math.exp(-spent / ms); return { x: to.x + (from.x - to.x) * k, y: to.y + (from.y - to.y) * k }; };
+          m.gone = gone;
+          m.pace = mix(m.pace, by, TAKES_MS);
+          m.usual = mix(m.usual, m.pace, SETTLES_MS);
+          const much = isWaterTerrain(view.tiles[home]?.terrain) ? 0 : bends / PACE, x = (m.pace.x - m.usual.x) * much, y = (m.pace.y - m.usual.y) * much;
+          if (Math.hypot(x, y) >= 0.0005) { sway.x = x; sway.y = y; }
         }
         m.road = road;
         if (fighting && beat.clip === Clip.Strike) {
@@ -495,7 +555,7 @@ export function unitPoser() {
         if (input.reducedMotion) m.turn = facing === undefined ? 0 : 1;
         else if (facing !== undefined) m.turn = clamp(m.turn + Math.max(dt / TURN_MS, (1 - m.turn) * due));
         else if (!fallen) m.turn = clamp(m.turn - dt / RETURN_MS);
-        settling ||= facing === undefined && !fallen && m.turn > 0 || m.slip.x !== 0 || m.slip.y !== 0 || lag > 0;
+        settling ||= facing === undefined && !fallen && m.turn > 0 || m.slip.x !== 0 || m.slip.y !== 0 || lag > 0 || !input.reducedMotion && (sway.x !== 0 || sway.y !== 0);
         next.set(u.id, m);
 
         const back = shoved(beats?.get(u.id) ?? [], t, death, b => {
@@ -504,14 +564,34 @@ export function unitPoser() {
           return room;
         });
         // One who falls stays where he was struck.
-        const way = fx && giving?.at(member, fallen ? death : t) || { x: 0, y: 0 };
+        const way = { ...(fx && giving?.at(member, fallen ? death : t) || { x: 0, y: 0 }) };
+        // Before a small town the board sets out the places anew, and makes room there itself (`Board::feet`).
+        if (small.has(here)) { const c = world(pixelToHex(middle.x, middle.y, HEX_SIZE)), k = smooth((span(c, m.at) - 16) / 15); way.x *= k; way.y *= k; }
         const place = { x: at.x + m.slip.x + back.x + way.x, y: at.y + m.slip.y + back.y + way.y };
+        const lean = leaning(beats?.get(u.id) ?? [], t, death, u.kind as UnitKind);
+        lean.x = input.reducedMotion ? 0 : lean.x + sway.x; lean.y = input.reducedMotion ? 0 : lean.y + sway.y;
         rows.push(index, home, place.x, place.y, m.facing, smooth(m.turn),
-          clip, clip === Clip.Walk ? progress : clamp(progress), total, m.rolled, fade, m.at.x + m.gear.x, m.at.y + m.gear.y);
+          clip, clip === Clip.Walk ? progress : clamp(progress), total, m.rolled, fade, m.at.x + m.gear.x, m.at.y + m.gear.y, m.at.x + way.x, m.at.y + way.y, lean.x, lean.y);
         places.set(u.id, { ...place, home });
       });
       memory = next;
-      return { rows: new Float32Array(rows), places, settling };
+      if (fx) shown.flyers.forEach((f, i) => {
+        const spot = f.at(fx.t);
+        if (!spot) return;
+        const { home, share } = sighted(view, f, spot);
+        air.set(f.id, { home, share });
+        // One that set out as a sprite stays one until it is back.
+        if (home >= 0 && looks.get(f.id)?.solid !== false) rows.push(shown!.members.length + i, home, spot.x, spot.y, spot.heading, 1,
+          ALOFT + IN_THE_AIR[spot.clip], clamp(spot.share), spot.height, spot.roll, 1 - clamp(spot.alpha * share), spot.x, spot.y, spot.x, spot.y, 0, 0);
+      });
+      return { rows: new Float32Array(rows), places, air, settling };
+    },
+    /** How every aircraft of the fight is drawn, now that the board has said which pieces it `has`. */
+    looks({ air }: Poses, has: ReadonlySet<number>): ReadonlyMap<number, AirLook> {
+      // A solid one's bombs still fall once it is gone.
+      const all = new Map(shown?.flyers.flatMap(f => { const was = looks.get(f.id); return was?.solid ? [[f.id, was] as const] : []; }));
+      for (const [id, { home, share }] of air) all.set(id, { solid: looks.get(id)?.solid !== false && (home < 0 || has.has(id)), share });
+      return looks = all;
     },
   };
 }

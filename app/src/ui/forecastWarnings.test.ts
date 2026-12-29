@@ -6,7 +6,7 @@ import type { BattleForecast, UnitView } from '../types';
 import { neighbors } from '../hex';
 import { ownerName } from '../barbarians';
 import { damage, exactOdds, siegeCover, wallDamagePercent } from '../combat';
-import { BUILT_IN_SIEGE_NOTE, builtInSiege, itemName } from '../data';
+import { attacksInMelee, BUILT_IN_SIEGE_NOTE, builtInSiege, itemName, UNIT_KINDS, unitStatsFor } from '../data';
 import { forecastModel } from './ForecastCard';
 import { healthSplit } from '../forecastModel';
 import { Game } from '../wasm-pkg/legatum.js';
@@ -222,6 +222,13 @@ it('explains city entry for ranged units even when using a move attack', async (
   // A Keshig charges and captures; only its shot cannot.
   expect(cityEntryWarning({ kind: 'Cataphract' })).toContain('clear every enemy unit');
   expect(cityEntryWarning({ kind: 'Cataphract' }, true)).toBe("A shot can't take a city. Charge it to capture it.");
+});
+
+it('no Celtic unit can both shoot and charge to sack a city', async () => {
+  const { cityEntryWarning } = await import('./forecastWarnings');
+  expect(UNIT_KINDS.filter((kind) => attacksInMelee(kind) && unitStatsFor('Celts', kind).ranged > 0)).toEqual([]);
+  expect(cityEntryWarning({ kind: 'Archer' }, true, true)).toBe('Only a melee unit can sack this city.');
+  expect(cityEntryWarning({ kind: 'Cataphract' }, false, true)).toBe('To sack this city, your unit must survive and clear every enemy unit in it.');
 });
 
 describe('G18 combat warnings', () => {
@@ -562,6 +569,15 @@ it('says who does what in a pooled city assault, air strikes included (#2106)', 
   expect(assaultShareLines(falls, 'Berea', L, N, 1)).toEqual(['Bomber: −40 Walls', 'Spearman: takes the city', 'Not needed, Berea falls first: Archer, 2 Spearmen']);
   expect(assaultShareLines(falls, 'Berea', L, N, 5)).toEqual(['Bomber: −40 Walls', 'Spearman: takes the city', 'Not needed, Berea falls first: this Spearman, Archer, Spearman']);
   expect(assaultShareLines({ ...falls, capture_chance: 0 }, 'Berea', L, N).at(-1)).toBe('Not needed: Archer, 3 Spearmen');
+  const archer = { unit: 7, kind: 'Archer' as const, ranged: true, walls: 0, city_hp: 0 };
+  const volley = { ...a, city_hp: 0, city_hp_after: 0, shares: [sp(1), archer, a.shares[3]] };
+  const destroyed = { ...volley, city_hp: 5, city_destroyed: true, shares: [{ ...archer, unit: 8, city_hp: 5 }, { ...archer, population: 1 }, sp(1), a.shares[3]] };
+  expect(assaultShareLines(destroyed, 'Berea', L, N, 7)).toEqual([
+    'Archer: −5 city health', 'Archer: −1 population', 'Bomber: stopped by Air Defence', 'Not needed: Spearman',
+  ]);
+  expect(assaultShareLines({ ...volley, capture_chance: 100 }, 'Berea', L, N, 7)).toEqual([
+    'Bomber: stopped by Air Defence', 'Spearman: takes the city', 'Not needed, Berea falls first: this Archer',
+  ]);
 });
 
 it('names the direction an attack comes from', () => {

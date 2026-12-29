@@ -31,6 +31,8 @@ body,
   -webkit-user-select: none;
   user-select: none;
 }
+/* A dialog opened from a panel that lets clicks through to the map (the sidebar) still takes its own. */
+dialog { pointer-events: auto; }
 /* Game UI never highlights as text; typing fields stay selectable. Safari needs the prefix. */
 /* A modal dialog sits in the browser's top layer and Chrome resolves its user-select to text,
    so the shell's none does not reach it: set it on every dialog and popover too. */
@@ -896,7 +898,7 @@ dialog.settings-modal {
   border: 1px solid var(--control-border);
 }
 .seed input:focus {
-  border-color: var(--accent);
+  border-color: var(--ink);
 }
 .seed input.bad {
   border-color: var(--bad);
@@ -1100,9 +1102,6 @@ dialog.settings-modal {
 :is(.topbar[data-compact~='tomb'] .tomb-readout, .tomb-readout.is-short) .tomb-long { display: none; }
 .tomb-readout { position: relative; padding-bottom: 4px; }
 .tomb-readout::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(to right, var(--gilt, #8f6f1c) var(--tomb-done, 0%), var(--rule-2, #cbbd9c) var(--tomb-done, 0%)); }
-.faction-goal-progress { display: grid; gap: 3px; padding: 4px 8px; border-left: 3px solid var(--gilt); background: color-mix(in srgb, var(--gilt) 10%, var(--panel)); font: 600 11px/1.25 var(--sans); color: var(--ink); cursor: help; }
-.faction-goal-meter { display: block; height: 4px; overflow: hidden; border-radius: 2px; background: color-mix(in srgb, var(--gilt) 20%, var(--panel)); box-shadow: inset 0 0 0 1px var(--rule); }
-.faction-goal-meter i { display: block; height: 100%; background: var(--gilt); }
 /* Strategic supply: one chip per revealed resource after Science, spare / supplied. */
 .supplies { display: flex; align-items: center; height: 100%; gap: 2px; }
 .supply-stat.supply-era { box-shadow: inset 0 -3px var(--gilt); }
@@ -1114,6 +1113,8 @@ dialog.settings-modal {
   .topbar .tb-stats > *, .topbar .supply-stat { flex: none; }
   .topbar .tb-stats > .research-slot { flex: 1 1 0; min-width: 0; overflow: hidden; }
   .topbar .research-chip { max-width: 100%; overflow: hidden; }
+  /* The shrinking research slot clips any outline outside the button. */
+  :root .topbar .research-chip:focus-visible { outline-offset: -3px; }
   .topbar .research-chip b, .topbar .research-chip-plan { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .topbar .population-counter { padding: 0 12px; }
   /* Compaction steps set by TopBar (TOP_BAR_COMPACTION) when the bar is crowded. */
@@ -1124,8 +1125,7 @@ dialog.settings-modal {
   .topbar[data-compact~='counts'] .count-icon { display: inline-block; vertical-align: -2px; margin-right: 1px; }
   /* The icon pays for itself: the counter's padding narrows by more than the icon takes. */
   .topbar[data-compact~='counts'] .population-counter { padding: 0 3px; gap: 2px; }
-  /* Only a shortage keeps its word once the bar sheds resource labels. */
-  .topbar[data-compact~='names'] .supply-stat:not(.supply-short) .supply-name { display: none; }
+  .topbar[data-compact~='names'] .supply-name { display: none; }
   .topbar[data-compact~='warning'] .gold-warning .gw-long { display: none; }
   .topbar[data-compact~='incomes'] :is(.gold-stat, .supply-stat) > :is(.pos, .muted, .supply-idle) { display: none; }
   .topbar[data-compact~='tight'] :is(.stat, .research-chip, .tb-nav) { padding-inline: 10px; }
@@ -1142,8 +1142,8 @@ dialog.settings-modal {
   .topbar[data-compact~='art'] .supply-stat .supply-art { width: 24px; height: 24px; }
   .topbar[data-compact~='erachip'] .supply-stat b { font-size: 0; }
   .topbar[data-compact~='erachip'] .supply-stat b::after { content: attr(data-spare); font-size: 16px; }
-  .topbar[data-compact~='erachip'] .supply-stat:is(.supply-steel, .supply-munitions, .supply-machines) b { font-size: 16px; }
-  .topbar[data-compact~='erachip'] .supply-stat:is(.supply-steel, .supply-munitions, .supply-machines) b::after { content: none; }
+  .topbar[data-compact~='erachip'] .supply-stat:is(.supply-steel, .supply-munitions, .supply-machines, .supply-microchips) b { font-size: 16px; }
+  .topbar[data-compact~='erachip'] .supply-stat:is(.supply-steel, .supply-munitions, .supply-machines, .supply-microchips) b::after { content: none; }
   /* Four revealed supplies and a treasury warning can share a laptop bar without clipping research. */
   .topbar[data-compact~='erachip'] .supply-stat { padding-inline: 4px; }
   .topbar[data-compact~='erachip'] :is(.gold-stat, .science-stat, .turn) { padding-inline: 6px; }
@@ -1165,12 +1165,9 @@ dialog.settings-modal {
   .topbar[data-compact~='words'] .research-chip.needs::after { display: none; }
   .topbar[data-compact~='words'] .turn-meta { gap: 0; }
   /* The narrowest desktop windows. The connection mark closes up, the warning drops its coin (it stands beside the
-     Gold total) and an Age card you can't pay yet leaves the bar (the sidebar shows it). */
+     Gold total). */
   .topbar[data-compact~='marks'] .net { padding-inline: 4px; }
-  .topbar[data-compact~='marks'] :is(.gold-warning .amt-icon, .vp-ready-chip.quiet) { display: none; }
-  /* "+1 VP available" keeps its gilt "+1": still a button, with the words in its tooltip and label. */
-  .topbar[data-compact~='point'] .vp-ready-chip em { display: none; }
-  .topbar[data-compact~='point'] .vp-ready-chip { padding-inline: 4px; }
+  .topbar[data-compact~='marks'] .gold-warning .amt-icon { display: none; }
   .topbar[data-compact~='year'] .turn-year { display: none; }
   /* The city glyph is 15px wide; 4px gutters plus the border keep a 24px hit area. */
   .topbar[data-compact~='cities'] .tb-nav-cities { padding-inline: 4px; letter-spacing: 0; }
@@ -1231,12 +1228,11 @@ dialog.settings-modal {
 .supply-tip .supply-spare-note { margin-top: 2px; }
 .resource-reason-link { color: var(--bad); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; font: inherit; }
 @media (max-width: 1180px) {
-  /* The icon names a healthy resource; an alert keeps its word. */
-  .topbar .supply-stat:not(.supply-short) .supply-name { display: none; }
+  .topbar .supply-name { display: none; }
   .topbar .supply-stat b { font-size: 0; }
   .topbar .supply-stat b::after { content: attr(data-spare); font-size: 16px; }
-  .topbar .supply-stat:is(.supply-steel, .supply-munitions, .supply-machines) b { font-size: 16px; }
-  .topbar .supply-stat:is(.supply-steel, .supply-munitions, .supply-machines) b::after { content: none; }
+  .topbar .supply-stat:is(.supply-steel, .supply-munitions, .supply-machines, .supply-microchips) b { font-size: 16px; }
+  .topbar .supply-stat:is(.supply-steel, .supply-munitions, .supply-machines, .supply-microchips) b::after { content: none; }
   .topbar .supply-stat { padding-inline: 7px; gap: 4px; }
 }
 /* Four totals (Gold, Science, population, research) share a tablet-width bar:
@@ -3373,11 +3369,40 @@ dialog.settings-modal {
   /* The walled whole fight was still about 19 px over at 1000x600: it drops two lines that repeat numbers shown beside them, the "−N Walls"
      under "Walls 100 → 68" and the attacker's city-fire/attack split (the city-fire and shared-counterattack lines say it). */
   .forecast:has(.forecast-assault):has(.fside-walls-bar) :is([data-testid='forecast-defender-walls'] + .fside-delta, .fside-split) { display: none; }
+  /* Use narrow side margins even at normal desktop width. With seven attacks and long names,
+     extra lines would push the last strength modifier out of the card at 1000x600 (#2539, #3903). */
+  .forecast:not(.map-touch-card *):has(.forecast-assault-shares):has(.fside-walls-bar) {
+    :is(.forecast-assault, .forecast-risk, .forecast-shield) { margin-inline: 6px; }
+    :is(.forecast-head, .forecast-vp, .forecast-sides, .forecast-bd, .forecast-foot) { padding-inline: 6px; }
+  }
 }
 /* A capture card (the occupation warning shows) already states the capture and the lock, and is the tallest card: the standing notes, the
    "How city fire works" fold and the plain Walls line (the strength table shows Walls) yield at every height so it stays whole in the window.
    The whole fight at a walled city is as tall (a garrison and two queued attacks ran 46 px past a 1440x900 window), so it yields them too. */
 .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)) :is(.forecast-note, details.forecast-strike, .forecast-walls:not(.good)) { display: none; }
+/* Between short and full-height windows, keep both notes on pooled unwalled hovers.
+   Save space vertically so the card can still clear the unit panel at its usual width. */
+@media (min-height: 761px) and (max-height: 880px) {
+  .forecast:has(.forecast-assault-shares):not(:has(.fside-walls-bar), .map-touch-card *) {
+    .forecast-head { gap: 2px; padding: 6px 16px 4px; }
+    .forecast-sides { padding: 6px 16px; }
+    .fside-str { margin: 2px 0; }
+    .fside-hp { margin-top: 2px; }
+    .forecast-bd { padding: 4px 16px; gap: 12px; }
+    .forecast-bd .bd-title { padding-bottom: 4px; margin-bottom: 2px; }
+    .forecast-bd .bd-row { padding-block: 0; min-height: 19px; line-height: 19px; }
+    .forecast-bd .bd-total { min-height: 22px; line-height: 22px; }
+    .forecast-bd .bd-total > span:last-child { line-height: inherit; }
+    .forecast-foot { padding-bottom: 3px; }
+    /* The occupation warning normally displaces these two rules even on tall cards. */
+    &:has([data-testid='forecast-occupation-lock']) .forecast-foot.forecast-note { display: block; }
+    .forecast-risk, .forecast-shield { margin-bottom: 4px; }
+    .forecast-assault { margin-bottom: 3px; padding: 3px 8px; }
+    .forecast-assault-title { margin-bottom: 2px; }
+    .forecast-assault-row, .forecast-assault-hp { line-height: 1.2; }
+    .forecast-assault-capture, .forecast-assault-shares { margin-top: 2px; line-height: 1.2; }
+  }
+}
 .forecast {
   max-height: calc(100% - 72px);
   overflow: hidden;
@@ -4140,8 +4165,8 @@ dialog.gameover::backdrop {
   font: 600 18px/1 var(--body);
   cursor: pointer;
 }
-.toast-close:focus-visible {
-  outline: 3px solid var(--accent);
+:root .toast-close:focus-visible {
+  outline: 3px solid var(--focus-ring, var(--ink));
   outline-offset: 2px;
 }
 .toast.inline {
@@ -4186,7 +4211,7 @@ dialog.gameover::backdrop {
 
 /* Shared keyboard focus stays outside decorative notches. The map ring sits inside the viewport. */
 :root :focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 3px solid var(--focus-ring, var(--ink));
   outline-offset: 3px;
 }
 :root .btn.primary:focus-visible,
@@ -4198,18 +4223,18 @@ dialog.gameover::backdrop {
    faint hairline: a full-viewport 3px red frame read as an alarm (pre-launch UX review, 2026-11-21). */
 :root .map-canvas:focus-visible,
 :root .map-wrap[data-rust-map]:focus-visible {
-  outline: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--focus-ring, var(--ink)) 40%, transparent);
   outline-offset: -2px;
 }
 /* Esc closed this chip's explanation: the focus frame shows even when a click gave it focus. */
 :root .tip-trigger[data-esc-focus] {
-  outline: 3px solid var(--accent);
+  outline: 3px solid var(--focus-ring, var(--ink));
   outline-offset: 3px;
 }
 /* Top-bar supply chips sit tight against neighbouring chips and the army icon, so keep their focus frame inside. */
 :root .topbar .supply-stat:focus-visible,
 :root .topbar .supply-stat[data-esc-focus] {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring, var(--ink));
   outline-offset: -2px;
 }
 .player-badge {
@@ -4382,10 +4407,11 @@ dialog.gameover::backdrop {
 .upgrade-detail .class-label { display: block; }
 .upgrade-detail .item-art { width: 32px; height: 32px; flex: none; }
 .upgrade-queue { flex: none; min-height: 26px; padding: 2px 6px; border: 1px solid var(--rule-2); background: var(--field); color: var(--accent); font: 600 10px/1.1 var(--sans); cursor: pointer; }
-.upgrade-queue:disabled { cursor: not-allowed; color: var(--muted); border-style: dashed; background: transparent; opacity: .6; }
+.upgrade-reason { color: var(--ink-2); font: 500 11px/1.3 var(--sans); }
+.upgrade-queue[aria-disabled="true"], .upgrade-queue:disabled { cursor: not-allowed; color: var(--muted); border-style: dashed; background: transparent; opacity: .6; }
 .unit-better { margin: 0 0 2px 10px; padding-left: 8px; border-left: 1px solid var(--rule-2); }
 .upgrade-children { margin-left: 9px; padding-left: 7px; border-left: 1px solid var(--rule); }
-.upgrade-queue:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.upgrade-queue:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 1px; }
 .production-choice > .tip-trigger { min-width: 0; }
 .production-choice .prod { min-height: 56px; height: 100%; padding: 5px 6px; gap: 2px 5px; border: 1px solid var(--rule-2); grid-template-columns: 18px minmax(0, 1fr) auto; }
 .prod-icons { position: relative; display: block; width: 20px; height: 20px; }
@@ -4414,7 +4440,7 @@ dialog.gameover::backdrop {
 .production-choice .production-more .more-toggle { float: right; margin-left: 8px; white-space: nowrap; color: var(--accent); font: 600 11px/18px var(--sans); text-decoration: underline; text-underline-offset: 2px; }
 .production-choice .production-more .more-toggle::before { content: '▸ '; display: inline-block; white-space: pre; text-decoration: none; }
 .production-choice .production-more[open] .more-toggle::before { content: '▾ '; }
-.production-choice .production-more > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.production-choice .production-more > summary:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: -2px; }
 .production-choice .production-more .more-open { display: none; }
 .production-choice .production-more[open] .more-open { display: inline; }
 .production-choice .production-more[open] .more-closed { display: none; }
@@ -4428,13 +4454,14 @@ dialog.gameover::backdrop {
 .prod-upkeep { text-wrap: pretty; }
 /* Raze: the idle row is the text and its button side by side; the confirm replaces it in place and lists what burns. */
 .cp-raze .raze-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
-.cp-raze .raze-row p, .cp-raze [data-testid="raze-confirm"] p { margin: 0 0 4px; font: 500 12px/1.35 var(--sans); }
+.cp-raze .raze-row p, .raze-confirm p { margin: 0 0 4px; font: 500 12px/1.35 var(--sans); }
 .cp-raze .raze-row p { flex: 1; min-width: 0; margin: 0; text-wrap: pretty; }
+.raze-income { white-space: nowrap; }
 .cp-raze .raze-row .btn { flex: none; }
-.cp-raze .raze-loses { margin: 0 0 4px; padding-left: 16px; font: 500 12px/1.35 var(--sans); }
-.cp-raze .raze-loses .raze-vp { color: var(--bad); font-weight: 700; }
+.raze-confirm .raze-loses { margin: 0 0 4px; padding-left: 16px; font: 500 12px/1.35 var(--sans); }
+.raze-confirm .raze-loses .raze-vp { color: var(--bad); font-weight: 700; }
 /* Room for the focus ring above and below: it otherwise touches the text and the next heading. */
-.cp-raze .raze-buttons { display: flex; gap: 8px; margin: 6px 0; }
+.raze-confirm .raze-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
 .btn.danger { color: var(--bad); border-color: var(--bad); }
 .btn.danger.confirm { color: #fff; background: var(--bad); }
 @media (hover: hover) { .btn.danger.confirm:hover:not(:disabled) { background: var(--bad); filter: brightness(1.12); } }
@@ -4442,9 +4469,6 @@ dialog.gameover::backdrop {
 .production-choice.wonder-site .prod-name .prod-where { white-space: normal; overflow-wrap: anywhere; }
 .production-choice .production-blocker.prod-buy-why { padding: 3px 8px 1px; font-weight: 500; }
 .cp-great-works .hint { cursor: help; text-wrap: balance; }
-/* The mark says the hint has more to read (pillar 9). */
-/* Upright and a size up from the italic hint, so it reads as a mark, not as a letter of the sentence. */
-.cp-great-works .hint .hint-tip-mark { color: var(--accent); font: normal 600 16px/1 var(--sans); }
 /* A faction piece's difference from the standard item it replaces: only the changes, green when better, the cost colour when worse. */
 .prod-vs { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin-top: 2px; font: 600 12px/1.3 var(--sans); }
 .prod-vs-label { color: var(--ink-2); font-weight: 500; }
@@ -4494,9 +4518,7 @@ dialog.gameover::backdrop {
 .cp-banked .lbl { margin-right: 4px; }
 .cp-now-tag { font: 600 11px/1.2 var(--sans); color: var(--bad); }
 .cp-now-tag.starts { color: var(--ink-2); }
-.cp-resume { margin: 6px 0 2px; }
 /* The queue's icon-button sizing (.production-queue button) must not squeeze this labelled button. */
-.production-queue .cp-resume .btn { display: inline-flex; width: auto; height: auto; min-width: 0; min-height: 28px; padding: 3px 14px 1px; color: var(--btn-ink); background: var(--btn-bg); border-color: var(--btn-border); }
 .queue-badge.queue-count { border-radius: 10px; padding: 0 5px; }
 /* Why the card just clicked can't be built. */
 .production-notice { grid-column: 1 / -1; padding: 4px 8px; border: 1px solid var(--rule-2); border-top: 0; font: 600 12px/1.35 var(--sans); }
@@ -4534,9 +4556,6 @@ dialog.gameover::backdrop {
 .research-chip-plan > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .research-chip-plan small { color: var(--muted); }
 .research-chip-plan .research-queue-number { min-width: 16px; height: 16px; font-size: 10px; }
-/* A Treatise taking all Science: the pause reads first, in bold chip ink (a chosen pause, not an alarm), in place of the progress bar. */
-.research-chip-pause { font-weight: 600; }
-.research-chip-pause small { font-weight: 400; }
 
 /* Disabled controls stay readable: a disabled label still says what is unavailable (and often
    why), so instead of fading the whole control, it loses its fill and emphasis and keeps muted
@@ -4575,15 +4594,6 @@ dialog.gameover::backdrop {
 
 .city-panel .cp-head { position: sticky; top: 0; z-index: 3; background: var(--panel); border-bottom: 1px solid var(--rule); }
 .cp-great-works > .cp-great-works-head { display: block; margin: 0; padding: 10px 0 5px; font: 600 10px/1.3 var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--label-color); }
-.cp-great-works .wonder-locked { opacity: 0.68; }
-.cp-great-works .wonder-locked .prod { grid-column: 1 / -1; min-height: 42px; cursor: not-allowed; border-style: dashed; }
-.cp-great-works .wonder-locked .prod-go { color: var(--muted); }
-.cp-great-works .prod-unavailable-toggle { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; margin: 4px 0 8px; padding: 6px 10px; border: 1px solid var(--rule-2); border-radius: 3px; background: var(--field); color: var(--ink-2); font: 600 12px/1.3 var(--sans); text-align: left; cursor: pointer; }
-.cp-great-works .prod-unavailable-toggle::before { content: ''; flex: none; border-left: 5px solid currentColor; border-block: 4px solid transparent; transition: transform 0.15s; }
-.cp-great-works .prod-unavailable-toggle[aria-expanded='true']::before { transform: rotate(90deg); }
-.cp-great-works .prod-unavailable-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-@media (hover: hover) { .cp-great-works .prod-unavailable-toggle:hover { color: var(--accent); border-color: var(--accent); } }
-.cp-great-works .prod-unavailable-list { padding-bottom: 8px; }
 .city-panel.city-placement { overflow: visible; padding: 14px 16px; max-height: none; background: var(--panel); border: 2px solid var(--gilt); box-shadow: 0 8px 32px rgba(24, 18, 8, 0.35); }
 .city-placement-kicker { margin: 0 0 7px; font: 700 11px/1.3 var(--sans); letter-spacing: 0.12em; text-transform: uppercase; color: var(--label-color); }
 .city-placement-instruction { margin: 0; font: 700 19px/1.25 var(--sans); color: var(--ink); text-wrap: pretty; }

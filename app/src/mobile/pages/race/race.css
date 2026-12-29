@@ -40,9 +40,6 @@ div.m-vr-row { cursor: default; }
 .m-vr-rel.alliance { color: var(--good); border-color: var(--good); }
 .m-vr-portrait { flex: none; border-radius: 50%; object-fit: cover; object-position: top; background: var(--panel-3); box-shadow: 0 0 0 1px var(--ink); }
 .m-vr-unknown { flex: none; display: inline-grid; place-items: center; border-radius: 50%; border: 1.5px dashed var(--rule-2); color: var(--ink-2); font-family: var(--display); font-weight: 600; line-height: 1; box-sizing: border-box; }
-.m-vr-age { display: flex; align-items: center; gap: 8px; padding: 0 14px 10px 64px; font-size: 13px; color: var(--ink-2); }
-.m-vr-age > span { flex: 1 1 auto; min-width: 0; }
-.m-vr-age .m-btn { flex: none; }
 
 /* The dock: the one action the page calls for, at the thumb. */
 .m-vr-dock { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 10px 14px calc(env(safe-area-inset-bottom, 0px) + 10px); border-top: 1px solid var(--rule); background: var(--panel); }
@@ -64,8 +61,6 @@ div.m-vr-row { cursor: default; }
 .m-vr-ledger { margin-top: 8px; touch-action: pan-y; }
 .m-vr-ledger-head { display: flex; align-items: center; gap: 12px; padding: 6px 0 10px; border-bottom: 1px solid var(--rule); }
 .m-vr-hold-line { margin: 8px 0 0; color: var(--accent); font-weight: 700; font-size: 13px; }
-.m-vr-meter { flex: none; width: 64px; height: 6px; border-radius: 3px; background: var(--panel-3); overflow: hidden; }
-.m-vr-meter i { display: block; height: 100%; background: var(--ink); }
 .m-vr-plus { flex: none; font: 700 16px var(--sans); color: var(--good); font-variant-numeric: lining-nums tabular-nums; }
 .m-vr-gold { display: flex; align-items: center; gap: 4px; margin: 10px 0 0; font-size: 13px; color: var(--ink-2); }
 /* One row at every size: eight portraits share the width of a 320 px screen, and the chosen one keeps its own. */

@@ -13,7 +13,7 @@ import { isReadOnlyObserver, useGame } from '../../../store';
 import type { Faction, PlayerView, TechId } from '../../../types';
 import { unlockEntryArt } from '../../../unlockArt';
 import { Amount, Amounts } from '../../../ui/Amounts';
-import { arrivalText, eraName, eraNumeral, queueSchedule, removeFromQueue, researchCatalog, researchFirst, researchProgress, treatiseNotice, treatisePause, turnsText, unpaidTreatise, withOrderedTreatise } from '../../../ui/eraResearch';
+import { arrivalText, eraName, eraNumeral, queueSchedule, removeFromQueue, researchCatalog, researchFirst, turnsText } from '../../../ui/eraResearch';
 import { BreakdownTable, Icon, Tip, YieldIcon } from '../../../ui/index';
 import { techCardLine, techCardUnlocks, type TechCardUnlock } from '../../../ui/techCardUnlocks';
 import { arrivalIfStarted, dockLines, eraSections, queueLast, queuedWords, researchNow, type TechCard } from './researchCards';
@@ -42,8 +42,8 @@ export function Benefit({ entry, faction }: { entry: TechCardUnlock; faction: Fa
     <Art entry={entry} faction={faction} size={32} />
     <span className="m-rp-ben-t"><Amounts text={line} />{entry.yields.map(([k, v]) => <span key={k} className="m-rp-yield"> <YieldIcon k={k} size={13} />{v > 0 ? `+${v}` : v}</span>)}</span>
   </>;
-  if (!entry.strength && entry.notes.length === 0 && full === line) return <div className="m-rp-ben">{row}</div>;
-  return <Tip as="div" placement="top" className="m-rp-ben slip" content={<><b>{full}</b>{entry.strength && <div>Strength {entry.strength}</div>}{entry.notes.length > 0 && <div>{entry.notes.join(' · ')}</div>}</>}>{row}</Tip>;
+  if (!entry.strength && !entry.supply && entry.notes.length === 0 && full === line) return <div className="m-rp-ben">{row}</div>;
+  return <Tip as="div" placement="top" className="m-rp-ben slip" content={<><b>{full}</b>{entry.supply && <div><Amounts text={entry.supply} /></div>}{entry.strength && <div>Strength {entry.strength}</div>}{entry.notes.length > 0 && <div>{entry.notes.join(' · ')}</div>}</>}>{row}</Tip>;
 }
 
 export function ResearchPage() {
@@ -54,7 +54,6 @@ export function ResearchPage() {
 
 function Page({ view }: { view: PlayerView }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
-  const errors = useGame((s) => s.errors[s.seat]) ?? [];
   const readOnly = useGame(isReadOnlyObserver);
   const editOrders = useGame((s) => s.editOrders);
   const [openTech, setOpenTech] = useState<TechId | null>(null);
@@ -71,10 +70,7 @@ function Page({ view }: { view: PlayerView }) {
   const goal = queue.length ? null : researchGoal(orders, r);
   const science = view.economy.science_per_turn.total;
   const lastTurn = effectiveTurnLimit(view.turn_limit);
-  // A Treatise ordered this turn takes stored Science before research does, so every date counts it.
-  const forecastView = withOrderedTreatise(view, orders, errors);
-  const owed = unpaidTreatise(forecastView);
-  const schedule = queueSchedule(forecastView.research, queue, science, view.turn, owed);
+  const schedule = queueSchedule(r, queue, science, view.turn);
   const industry = isIndustryMode(view);
   const sections = useMemo(() => eraSections(r, queue, schedule, industry), [r, queue.join(), schedule.map((s) => s.arrivalTurn).join(), industry]); // eslint-disable-line react-hooks/exhaustive-deps
   const catalog = researchCatalog(r);
@@ -82,7 +78,6 @@ function Page({ view }: { view: PlayerView }) {
   const complete = knownCount === catalog.length;
   const locked = view.finished || readOnly;
   const title = researchTitle(view, readOnly);
-  const pause = treatisePause(forecastView);
   const close = () => useGame.getState().set({ techOpen: false });
   const editQueue = (techs: TechId[]) => { if (!locked) editOrders((o) => setResearchQueue(o, techs, r), 'queue'); };
 
@@ -128,7 +123,7 @@ function Page({ view }: { view: PlayerView }) {
   const nowCard = now ? sections.flatMap((s) => s.cards).find((c) => c.tech === now) : undefined;
   const nowEntries = now ? techCardUnlocks(r, now, faction, isIndustryMode(view)) : [];
   const nowCost = nowCard?.cost ?? 0;
-  const banked = Math.min(researchProgress(forecastView), nowCost);
+  const banked = Math.min(r.progress, nowCost);
   const noScience = firstScienceForecast(view, readOnly);
   // The now card sits above the era of what is being researched (your era with nothing queued): the page opens there.
   const nowEra = nowCard?.era ?? sections.find((sec) => sec.era >= r.era)?.era ?? r.era;
@@ -165,7 +160,7 @@ function Page({ view }: { view: PlayerView }) {
 
   // Called, not mounted: its slips keep their state while the page re-renders.
   function openCard(c: TechCard, entries: TechCardUnlock[]) {
-    const solo = c.order === null && c.state !== 'known' ? arrivalIfStarted(forecastView.research, c.tech, science, view.turn, owed) : null;
+    const solo = c.order === null && c.state !== 'known' ? arrivalIfStarted(r, c.tech, science, view.turn) : null;
     const slot = c.order !== null ? schedule[c.order - 1] : undefined;
     const turns = slot ? slot.turns : solo?.turns ?? null;
     const extra = solo?.needs ?? 0;
@@ -203,22 +198,20 @@ function Page({ view }: { view: PlayerView }) {
     {now && nowCard ? <button type="button" className="m-rp-now-card" onClick={() => show(now)} aria-label={`Researching now: ${nowCard.name}`}>
       <Art entry={lead(nowEntries, faction)} faction={faction} size={56} />
       <span className="m-tc-text">
-        <small>{pause ? 'Paused' : 'Researching now'}</small>
+        <small>Researching now</small>
         <b>{nowCard.name}</b>
         <span className="m-rp-meter" role="progressbar" aria-label={`${nowCard.name} research progress`} aria-valuemin={0} aria-valuemax={nowCost} aria-valuenow={banked}><i style={{ width: `${nowCost ? (banked / nowCost) * 100 : 0}%` }} /></span>
-        <small>{pause ? (pause.resumes ? `Resumes turn ${pause.resumes}` : `Waits for ${readOnly ? 'the' : 'your'} Treatise`)
-          : schedule[0]?.turns == null || schedule[0].arrivalTurn == null ? 'No Science yet' : schedule[0].arrivalTurn > lastTurn ? <b>{arrivalText(schedule[0].arrivalTurn, lastTurn, { capital: true })}</b>
+        <small>{schedule[0]?.turns == null || schedule[0].arrivalTurn == null ? 'No Science yet' : schedule[0].arrivalTurn > lastTurn ? <b>{arrivalText(schedule[0].arrivalTurn, lastTurn, { capital: true })}</b>
           : <><b>{turnsText(schedule[0].turns)}</b> · {arrivalText(schedule[0].arrivalTurn, lastTurn)}</>}</small>
       </span>
     </button> : <div className="m-rp-now-card empty">
       <span className="m-rp-art m-rp-art-none" style={{ width: 56, height: 56 }}><YieldIcon k="science" size={26} /></span>
-      <span className="m-tc-text"><small>{goal ? 'Heading for' : 'Researching now'}</small><b>{goal ? techName(goal, industry) : 'Nothing'}</b><small>{goal ? pause ? `Waits for ${readOnly ? 'the' : 'your'} Treatise` : 'Starts when the turn ends' : locked ? 'Viewing only' : 'Tap a technology to choose'}</small></span>
+      <span className="m-tc-text"><small>{goal ? 'Heading for' : 'Researching now'}</small><b>{goal ? techName(goal, industry) : 'Nothing'}</b><small>{goal ? 'Starts when the turn ends' : locked ? 'Viewing only' : 'Tap a technology to choose'}</small></span>
       {goal && !locked && <button type="button" className="m-btn m-rp-clear" data-testid="clear-goal" onClick={() => {
         editOrders((o) => setResearchGoal(o, null, r), 'queue');
         page.current?.focus({ preventScroll: true });
       }}>Clear goal</button>}
     </div>}
-    {pause && <p className="m-rp-note">{treatiseNotice(forecastView, readOnly)}</p>}
     {noScience && <p className="m-rp-note"><Amounts text={noScience} /></p>}
   </div>;
 
@@ -228,7 +221,7 @@ function Page({ view }: { view: PlayerView }) {
         <button type="button" className="m-rp-back" aria-label="Close research" onClick={close}>{BACK}</button>
         <h1 className={readOnly ? 'whose' : undefined}>{title}</h1>
         <Tip className="m-rp-side" content={<BreakdownTable b={view.economy.science_per_turn} title="Science per turn" />} summary={`Science ${thousands(science)} a turn; ${knownCount} of ${catalog.length} technologies known`}>
-          <YieldIcon k="science" size={14} /><b className={pause ? 'm-rp-struck' : undefined}>{thousands(science)}</b><span className="m-rp-wide"> a turn</span> · {knownCount} of {catalog.length}
+          <YieldIcon k="science" size={14} /><b>{thousands(science)}</b><span className="m-rp-wide"> a turn</span> · {knownCount} of {catalog.length}
         </Tip>
       </header>
       <nav className="m-rp-eras" aria-label="Eras">

@@ -95,12 +95,7 @@ pub fn report(
     turn: u32,
     events: &[VisibleEvent],
 ) -> Report {
-    let event = |l: &ReportLine| {
-        l.event.and_then(|i| match &events[i] {
-            VisibleEvent::Complete(e) => Some(e),
-            VisibleEvent::Spatial(_) => None,
-        })
-    };
+    let event = |l: &ReportLine| l.event.and_then(|i| events[i].as_event());
     let mut lines = format_events(before, view, events);
     lines.retain(|l| {
         let ours = l.players.is_empty() || l.players.contains(&view.me);
@@ -162,7 +157,7 @@ pub fn report(
                         })
                 })
                 .flatten();
-            let routine = event.is_some_and(|e| routine(view, e, events));
+            let routine = event.is_some_and(|e| routine(view, e));
             let row = Row {
                 weight: match routine {
                     true => l.weight.min(1),
@@ -295,7 +290,7 @@ fn siege(l: &ReportLine) -> bool {
 
 /// News that is never major here, whatever the port's weight: the shots the player's cities fire by themselves, and
 /// a goal's step that wins or loses the player no VP ("You began ...").
-fn routine(view: &PlayerView, e: &Event, events: &[VisibleEvent]) -> bool {
+fn routine(view: &PlayerView, e: &Event) -> bool {
     let me = view.me;
     match e {
         Event::Battle {
@@ -307,16 +302,8 @@ fn routine(view: &PlayerView, e: &Event, events: &[VisibleEvent]) -> bool {
         Event::TombStarted { player, .. }
         | Event::TombPaused { player, .. }
         | Event::TombRaised { player, .. }
-        | Event::SakokuClosed { player }
         | Event::WildCalled { player, .. } => *player == me,
-        // Its line also tells the VP it lost, when it held any.
-        Event::SakokuReopened { player, .. } => {
-            *player == me
-                && !events.iter().any(|x| {
-                    matches!(x, VisibleEvent::Complete(Event::FactionGoalLost { player: p, .. }) if p == player)
-                })
-        }
-        // The sender scores; the player only learns.
+        // The player only learns.
         Event::SignalBroadcast {
             from, receivers, ..
         } => *from != me && receivers.contains(&me),
@@ -601,7 +588,7 @@ mod tests {
         let mut events = events;
         events.push(
             serde_json::from_value(
-                json!({ "type": "FactionGoalCompleted", "player": 0, "faction": "Switzerland", "vp": 2 }),
+                json!({ "type": "CapitalTaken", "captor": 0, "capital": 990, "name": "Sparta" }),
             )
             .unwrap(),
         );
@@ -612,7 +599,7 @@ mod tests {
             shown[0].text.starts_with("Basel was attacked: "),
             "{shown:?}"
         );
-        assert!(shown[1].text.contains("+2 VP"), "{shown:?}");
+        assert!(shown[1].text.contains("+1 VP"), "{shown:?}");
     }
 
     /// A city about to fall is the summary's first line, before the Victory race's, and shows whatever its
@@ -735,12 +722,12 @@ mod tests {
             })
         };
 
-        // Case 1: Only teammate's city is falling, alongside our own non-falling siege and a VP goal.
+        // Case 1: Only teammate's city is falling, alongside our own non-falling siege and a captured capital.
         let events: Vec<VisibleEvent> = serde_json::from_value(json!([
             battle(0, 2, 0, 150),
             battle(1, 2, 1, 0),
             battle(3, 0, 2, 0),
-            { "type": "FactionGoalCompleted", "player": 0, "faction": "Switzerland", "vp": 2 },
+            { "type": "CapitalTaken", "captor": 0, "capital": 990, "name": "Sparta" },
         ]))
         .unwrap();
         let r = report(Some(&before), &view, 9, &events);
@@ -866,15 +853,10 @@ mod tests {
         let steps = [
             json!({ "type": "TombStarted", "player": 0, "turns": 0 }),
             json!({ "type": "TombPaused", "player": 0, "turns": 2 }),
-            json!({ "type": "SakokuClosed", "player": 0 }),
-            json!({ "type": "SakokuReopened", "player": 0, "turns": 2 }),
             json!({ "type": "WildCalled", "player": 0, "camps": 2 }),
             json!({ "type": "SignalBroadcast", "from": 1, "receivers": [0], "techs_each": 1 }),
             json!({ "type": "RoadsLaid", "owner": 0, "city": 900, "at": { "q": 1, "r": 1 }, "linked": 2 }),
             json!({ "type": "MegaprojectStarted", "city": 900, "owner": 0, "building": "YamRelayStation" }),
-            json!({ "type": "TreatiseBegun", "player": 0, "era": 2, "price": 90, "paid": 30 }),
-            json!({ "type": "TributeBegun", "player": 0, "era": 2, "price": 90 }),
-            json!({ "type": "LevyEnded", "player": 0 }),
         ];
         let lost = json!({ "type": "UnitDestroyed", "unit": 990, "owner": 0, "unit_kind": "Archer",
             "at": { "q": 1, "r": 1 }, "unit_name": null });
@@ -885,29 +867,25 @@ mod tests {
             let shown = summary(&r, 4);
             assert_eq!(shown[0].text, got[1].1[0], "{step}");
         }
-        let scored = json!([
-            { "type": "SakokuReopened", "player": 0, "turns": 20 },
-            { "type": "FactionGoalLost", "player": 0, "faction": "Japan", "vp": 2 },
-            lost,
-        ]);
-        let r = told(|_| {}, scored);
-        assert!(summary(&r, 4)[0].text.contains("reopened"));
     }
 
     /// The player's own VP changes are the race's news; a rival's stay in The world.
     #[test]
-    fn the_players_own_goals_go_in_the_victory_race() {
+    fn the_players_own_points_go_in_the_victory_race() {
         let r = told(
             |_| {},
             json!([
-                { "type": "FactionGoalCompleted", "player": 0, "faction": "Switzerland", "vp": 2 },
-                { "type": "FactionGoalLost", "player": 0, "faction": "Switzerland", "vp": 2 },
+                { "type": "CapitalTaken", "captor": 0, "capital": 990, "name": "Sparta" },
+                { "type": "CapitalLost", "player": 0, "capital": 991, "name": "Athens" },
             ]),
         );
         let got = titles(&r);
         assert_eq!(got.len(), 1, "{got:?}");
         assert_eq!((got[0].0, got[0].1.len()), ("Victory race", 2), "{got:?}");
-        assert!(got[0].1[0].contains("lost"), "the loss leads: {got:?}");
+        assert!(
+            got[0].1[0].contains("no longer hold"),
+            "the loss leads: {got:?}"
+        );
     }
 
     /// A long line's row is its first sentence; the rest is kept for under it, and never in the summary.

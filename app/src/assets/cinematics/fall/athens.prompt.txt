@@ -1,0 +1,20 @@
+# Empire fall cinematic: athens (#3700)
+# HELD BACK 2026-12-29, not in manifest.json: an invented crest with a fleur-de-lis fills the frame on the banner. The still card shows until a new cut passes art review.
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
+# Date: 2026-12-28
+# Delivery: https://cinematics.playlegatum.com/fall/athens/c87ad48a4b28f61d056e1afd2197afecb35b830f7162c063c1d74cc3cc75f51c.mp4
+# SHA-256: c87ad48a4b28f61d056e1afd2197afecb35b830f7162c063c1d74cc3cc75f51c
+# Bytes: 7620475
+# Format: 1920x1080, 24 fps, 8.043 s, H.264 CRF 20 yuv420p + AAC 96k +faststart
+
+## Prompt
+Full-frame 16:9 edge-to-edge live-action historical cinema, single uninterrupted continuous sweeping aerial crane shot, zero cuts, zero text, zero watermarks, zero letterboxing. Triumphant golden morning sunlight breaks through thinning wisps of pale smoke over the classical marble Acropolis of Athens, gliding past the wide-open monumental Propylaea gateway and ascending toward the sunlit fluted Doric columns of the Parthenon overlooking olive-clad hills and the glittering blue Aegean Sea. A weathered deep-blue and gold banner slowly lowers down a bronze staff beside the marble steps as a flock of white doves rises across the sunlit colonnade into the bright open sky. Sweeping, celebratory, definitive sense of a long war finally won and peace returning, with zero soldiers, zero modern buildings, zero readable letters. Natural ambient audio only: warm Mediterranean breeze across stone columns, fluttering dove wings, distant coastal seabirds. No music, no voices, no speech.
+
+## Final Cut Command
+# Source: Google Flow Omni 1.2 Flash 720p Original, Lanczos-scaled to 1920x1080.
+ffmpeg -y -i raw_720p.mp4 \
+  -vf "scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 20 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart athens.mp4

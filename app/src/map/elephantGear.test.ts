@@ -7,7 +7,8 @@ import { fxUnits, world, type CombatPlan, type Pt } from './combatFx';
 import { HEX_SIZE } from './grid';
 import type { RenderInput } from './render';
 import { ELEPHANT_ASIDE } from './unitModel';
-import { POSE_WIDTH, unitPoser } from './unitPoses';
+import { POSE_WIDTH } from './poseWidth';
+import { unitPoser } from './unitPoses';
 
 // The War Elephant is long enough to go through the siege gear beside it. This plays whole blows with the game's own clock and places,
 // down to the turn back to rest, and measures how much of the shipped models' surfaces cross.

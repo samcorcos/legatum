@@ -243,7 +243,7 @@ pub enum Order {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         to: Option<UnitKind>,
     },
-    /// A one-time empire or unit action (the faction goals' rites): see [`Action`].
+    /// A one-time empire or unit action (the great deeds): see [`Action`].
     Action {
         action: Action,
     },
@@ -262,7 +262,7 @@ pub enum Order {
     BuyCity {
         city: CityId,
     },
-    /// Mission trees (Beta, `missions`): begin a mission in one of your cities, move it to another
+    /// Mission trees (`missions`): begin a mission in one of your cities, move it to another
     /// (it starts over), or stop it (`city: None`). Free, and counted from this turn.
     PursueMission {
         chapter: u8,
@@ -296,27 +296,17 @@ pub enum Order {
 /// The one-time actions an empire can order (`Order::Action`). One order variant carries them
 /// all, so a new action adds a variant here, its check in `rules::actions::validate_action` and
 /// its resolution in `rules::actions::apply_actions`, never a new order shape. Serialized with
-/// the tag `"action"`: `{"type":"Action","action":{"action":"Swarm"}}`.
+/// the tag `"action"`: `{"type":"Action","action":{"action":"Broadcast"}}`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "action")]
 pub enum Action {
-    /// The Swarm (`goals::GoalRule::Swarm`; the Aztecs' New Fire): sacrifice
-    /// `goals::AZTEC_NEW_FIRE_POPULATION` population, biggest cities first, every city keeping at least 1.
-    /// Completes the goal for good.
-    Swarm,
-    /// Japan, Sakoku (`goals::GoalRule::Sakoku`): `close: true` closes the country, `false`
-    /// reopens it. While closed, the empire can't declare war or join an Alliance, gets no tech
-    /// diffusion, and no foreign unit may enter its land at Peace. The goal is live: after
-    /// `goals::sakoku_target` turn ends closed, it scores regardless of enemy units in its
-    /// land. Reopening loses the VP and restarts the count.
-    Sakoku { close: bool },
     /// Egypt, the Valley of the Kings (`goals::GoalRule::Tomb`): `build: true` starts work on the
     /// royal tomb, `false` pauses it. While the work is on none of the empire's cities builds or
     /// grows; after `goals::TOMB_TURNS` turn ends of work (the count is kept across a pause) the
-    /// tomb stands in the capital and whoever holds that city scores.
+    /// tomb stands in the capital.
     Tomb { build: bool },
     /// Athens, Share the Signal: every living empire outside the broadcaster's team
-    /// gains free technologies of its own choice. Completes the Athens' goal for good.
+    /// gains free technologies of its own choice. Completes Athens' great deed for good.
     Broadcast,
     /// Spend a broadcast's free technologies (`Player::free_techs_pending`): 1 to the pending
     /// count of unknown technologies, each with its prerequisites known or listed before it.
@@ -324,23 +314,11 @@ pub enum Action {
     /// Sparta, Honour the Fallen: retire a veteran (promotion level
     /// `goals::SPARTA_RETIRE_LEVEL` or higher) standing in an own city with an Agoge. The
     /// unit leaves for good and counts toward `goals::SPARTA_RETIRE_COUNT`; the last one
-    /// completes the goal for good.
+    /// completes the deed for good.
     RetireVeteran { unit: UnitId },
-    /// Pay the card of World Age `era` (`objectives::pay`): take its price and score its VP
-    /// for good. `units` are the veterans a Triumph retires; empty for every other card. A
-    /// Treatise starts being paid and scores when its Science is in.
-    PayAgeCard {
-        era: u8,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        units: Vec<UnitId>,
-    },
     /// Celts, Call the warbands: raise a barbarian camp in the territory of every Celts city, once per
-    /// turn. The goal is live: held while every city owned has a camp in its territory.
+    /// turn. The great deed stands while every city owned has a camp in its territory.
     CallTheWild,
-    /// Russia, Scorched Earth (`goals::GoalRule::ScorchedEarth`): destroy every tile improvement
-    /// owned by Russia (requiring at least `goals::RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS` standing
-    /// improvements) for +2 permanent VP. One-time action.
-    ScorchedEarth,
 }
 
 pub(crate) fn is_zero(n: &i32) -> bool {

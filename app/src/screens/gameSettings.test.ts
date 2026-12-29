@@ -19,12 +19,10 @@ describe('game settings', () => {
     const plain = buildSetup(newLobby('solo', '42'));
     expect(plain.turn_limit).toBeNull();
     expect(plain).not.toHaveProperty('blitz');
-    expect(plain).not.toHaveProperty('rule_experiments');
     const lobby = setBlitz(newLobby('solo', '42'), true);
     expect(lobby.mapSize).toBe('Small');
     const setup = buildSetup(lobby);
     expect(setup).toMatchObject({ width: 40, height: 26, turn_limit: null, blitz: true });
-    expect(setup).not.toHaveProperty('rule_experiments');
     expect(setup.players).toHaveLength(4);
     const { blitz: _blitz, ...rest } = setup;
     expect(rest).toEqual(buildSetup({ ...lobby, blitz: false }));

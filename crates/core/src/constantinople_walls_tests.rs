@@ -24,6 +24,7 @@ fn constantinople(era: u8) -> (GameState, CityId) {
     know_eras_before(&mut s, P1, era);
     let c = city(&mut s, 1, hex(5, 4), 8);
     s.player_mut(P1).techs.insert(TechId::Engineering);
+    missions::fixture::begin_great_deed(&mut s, P1);
     s.cities.get_mut(&c).unwrap().producing = Some(ProductionItem::Building {
         building: BuildingKind::WallsOfConstantinople,
     });
@@ -175,10 +176,7 @@ fn a_breach_knocks_the_walls_down_but_they_rise_again_and_a_capture_ends_them() 
         "the great walls still stand"
     );
     assert!(city.hp < data::CITY_HP, "the rest of the hit carried on");
-    assert!(
-        crate::goals::reached(&s, P1),
-        "the goal holds while they stand"
-    );
+    assert!(crate::goals::met(&s, P1), "the goal holds while they stand");
     // Five quiet turns later they rise again at the era's level, holding a tenth of the bar.
     s.units.clear();
     for _ in 0..CONSTANTINOPLE_WALLS_QUIET_TURNS {
@@ -198,8 +196,8 @@ fn a_breach_knocks_the_walls_down_but_they_rise_again_and_a_capture_ends_them() 
     let city = &s.cities[&c];
     assert!(!city.has_constantinople_walls());
     assert_eq!((city.wall_tier(), city.walls_hp()), (0, 0));
-    assert!(!crate::goals::reached(&s, P1));
-    assert!(!crate::goals::reached(&s, P0));
+    assert!(!crate::goals::met(&s, P1));
+    assert!(!crate::goals::met(&s, P0));
 }
 
 // ---------- How long a siege takes ----------

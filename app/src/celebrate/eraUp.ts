@@ -39,7 +39,7 @@ export interface EraUpCard {
 const BRING_ORDER: Record<EraBring['kind'], number> = { Unit: 0, Building: 1, Wonder: 1, Improvement: 2, Project: 3 };
 
 /** The card for the viewer entering `era`, from the view after the turn. */
-/** `era` is 0-based (the gate's numbering); the objectives come from the view (the core numbers eras from 1). */
+/** `era` is 0-based (the gate's numbering; the core numbers eras from 1). */
 export function eraUpCardFor(view: PlayerView, era: number, first: boolean): EraUpCard {
   const r = view.research;
   const known = new Set(r.known);

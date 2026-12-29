@@ -1,12 +1,12 @@
 // Screen tour, the art gap sweep (PR #107): the Random faction sheet's painting, a built wonder tile's card, and the
-// faction goal awards and the Yam Relay Station loss painting. Run it alone with `npx playwright test e2e/tour/art-gaps`.
+// mission awards for the Yam Relay Station. Run it alone with `npx playwright test e2e/tour/art-gaps`.
 // Shots land in test-results/screen-tour/<size>/art-gaps/.
 import { test, expect } from '../fixtures';
 import { coreFixture } from '../../src/test/coreFixture';
 import { improvementCity } from '../../src/test/improvementsFixture';
 import { ring, tileIndex } from '../../src/hex';
 import type { Event } from '../../src/types';
-import { SIZES, hexPoint, loadFixture, openHall, shot, showMoment, stageHallReport, type GameWindow } from './helpers';
+import { SIZES, hexPoint, loadFixture, openHall, shot, stageHallReport, type GameWindow } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -58,37 +58,22 @@ for (const size of SIZES) test.describe(`art gaps ${size.name}`, () => {
     }
   });
 
-  test('faction goal awards and the painted Yam Relay Station loss', async ({ page }) => {
+  test('mission awards for the Yam Relay Station', async ({ page }) => {
     test.setTimeout(120_000);
     await openHall(page, 'own');
     const cases: [string, string, Event[]][] = [
-      ['20-yam-built', 'built the Yam Relay Station', [{ type: 'FactionGoalCompleted', player: 0, faction: 'Mongols', vp: 2 }]],
-      ['21-yam-again', 'rebuilt the Yam Relay Station', [{ type: 'FactionGoalCompleted', player: 0, faction: 'Mongols', vp: 2, again: true }]],
-      ['22-diwan', 'built the Imperial Diwan', [{ type: 'FactionGoalCompleted', player: 0, faction: 'India', vp: 2 }]],
-      ['23-sparta-veterans', 'retired three veterans with honour', [
-        { type: 'VeteranRetired', player: 0, unit: 3, kind: 'Spearman', city: 1, retired: 3, of: 3 },
-        { type: 'FactionGoalCompleted', player: 0, faction: 'Sparta', vp: 2 }]],
-      ['24-swiss-reserve', 'completed the faction goal', [{ type: 'FactionGoalCompleted', player: 0, faction: 'Switzerland', vp: 2 }]],
-      ['25-celt-warbands', 'raised a warband camp by every city', [{ type: 'FactionGoalCompleted', player: 0, faction: 'Celts', vp: 2 }]],
+      ['20-yam-built', 'You completed this mission in Sarai', [{ type: 'MissionCompleted', player: 0, chapter: 4, route: 2, city: 1, name: 'Sarai', vp: 1 }]],
+      ['21-yam-again', 'You scored this mission again in Sarai', [{ type: 'MissionCompleted', player: 0, chapter: 4, route: 2, city: 1, name: 'Sarai', vp: 1, again: true }]],
     ];
     for (const [name, reason, events] of cases) {
       await stageHallReport(page, events);
       const award = page.getByTestId('vp-takeover');
-      await expect(award).toHaveAttribute('data-amount', '2');
+      await expect(award).toHaveAttribute('data-amount', '1');
       await expect(award.getByTestId('vp-how')).toContainText(reason);
       await page.mouse.move(5, size.height / 2);
       await shot(page, size, name);
       await award.getByRole('button', { name: /^Continue/ }).click();
       await expect(award).toBeHidden();
     }
-
-    // Losing the Station still uses a compact event card. Verify that its art actually loads.
-    await stageHallReport(page, [{ type: 'FactionGoalLost', player: 0, faction: 'Mongols', vp: 2 }]);
-    const title = 'The Yam Relay Station is lost';
-    await showMoment(page, title);
-    const painting = page.locator('.moment-card', { hasText: title }).locator('.moment-wonder-art');
-    await expect(painting).toBeVisible();
-    await expect.poll(() => painting.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
-    await shot(page, size, '26-yam-lost');
   });
 });

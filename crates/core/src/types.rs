@@ -453,10 +453,12 @@ pub enum BuildingKind {
     /// Industry (Beta) (#3691): independent converter building turning `1 Niter + 1 Coal` into
     /// `1 Munitions` supply on demand.
     MunitionsWorks,
+    /// Independent Industry building that supplies up to two Microchips on demand.
+    ChipFab,
 }
 
 impl BuildingKind {
-    pub const ALL: [BuildingKind; 33] = [
+    pub const ALL: [BuildingKind; 34] = [
         BuildingKind::RiceStorehouse,
         BuildingKind::Granary,
         BuildingKind::Workshop,
@@ -490,11 +492,13 @@ impl BuildingKind {
         BuildingKind::FertilizerWorks,
         BuildingKind::HaberBoschPlant,
         BuildingKind::MunitionsWorks,
+        BuildingKind::ChipFab,
     ];
 }
 
-/// A technology. Declaration order is research order: five or six per era, nine eras
-/// (`crate::eras`). Add a Future-era technology by following the note in `crate::eras`.
+/// A technology. Declaration order is research order, grouped by nine eras (`crate::eras`).
+/// Standard and Industry (Beta) each leave a few out; every empire starts knowing those
+/// (`crate::data::skipped_techs`). Add a Future-era technology by following the note in `crate::eras`.
 ///
 /// Saves written before the era overhaul name the old technologies; they load as the nearest new
 /// one (`TechId::from_name`), so a game in progress continues.
@@ -519,10 +523,12 @@ pub enum TechId {
     Education,
     CropRotation,
     Gunpowder,
+    PikeAndShot,
     Metallurgy,
     MilitaryEngineering,
     Banking,
     PrintingPress,
+    ScientificMethod,
     Rifling,
     MilitaryScience,
     /// Displayed as "Ballistics"; the old Pikeman technology of that name is `Feudalism` now, so
@@ -533,6 +539,7 @@ pub enum TechId {
     Railways,
     ReplaceableParts,
     Combustion,
+    Automobile,
     Steel,
     AssemblyLine,
     Flight,
@@ -542,12 +549,15 @@ pub enum TechId {
     ArmouredWarfare,
     AirPower,
     Electronics,
+    Penicillin,
     Refrigeration,
     MechanisedWarfare,
     CompositeArmour,
     GuidedMissiles,
     JetEngines,
     GreenRevolution,
+    Semiconductors,
+    NuclearFission,
     AutonomousSystems,
     Robotics,
     FusionPower,
@@ -556,7 +566,7 @@ pub enum TechId {
 }
 
 impl TechId {
-    pub const ALL: [TechId; 51] = [
+    pub const ALL: [TechId; 57] = [
         TechId::Irrigation,
         TechId::BronzeWorking,
         TechId::Masonry,
@@ -576,10 +586,12 @@ impl TechId {
         TechId::Education,
         TechId::CropRotation,
         TechId::Gunpowder,
+        TechId::PikeAndShot,
         TechId::Metallurgy,
         TechId::MilitaryEngineering,
         TechId::Banking,
         TechId::PrintingPress,
+        TechId::ScientificMethod,
         TechId::Rifling,
         TechId::MilitaryScience,
         TechId::Cannonry,
@@ -588,6 +600,7 @@ impl TechId {
         TechId::Railways,
         TechId::ReplaceableParts,
         TechId::Combustion,
+        TechId::Automobile,
         TechId::Steel,
         TechId::AssemblyLine,
         TechId::Flight,
@@ -597,12 +610,15 @@ impl TechId {
         TechId::ArmouredWarfare,
         TechId::AirPower,
         TechId::Electronics,
+        TechId::Penicillin,
         TechId::Refrigeration,
         TechId::MechanisedWarfare,
         TechId::CompositeArmour,
         TechId::GuidedMissiles,
         TechId::JetEngines,
         TechId::GreenRevolution,
+        TechId::Semiconductors,
+        TechId::NuclearFission,
         TechId::AutonomousSystems,
         TechId::Robotics,
         TechId::FusionPower,
@@ -633,10 +649,12 @@ impl TechId {
             "Education" => TechId::Education,
             "CropRotation" => TechId::CropRotation,
             "Gunpowder" => TechId::Gunpowder,
+            "PikeAndShot" => TechId::PikeAndShot,
             "Metallurgy" => TechId::Metallurgy,
             "MilitaryEngineering" => TechId::MilitaryEngineering,
             "Banking" => TechId::Banking,
             "PrintingPress" => TechId::PrintingPress,
+            "ScientificMethod" => TechId::ScientificMethod,
             "Rifling" => TechId::Rifling,
             "MilitaryScience" => TechId::MilitaryScience,
             "Cannonry" => TechId::Cannonry,
@@ -646,6 +664,7 @@ impl TechId {
             "Railways" => TechId::Railways,
             "ReplaceableParts" => TechId::ReplaceableParts,
             "Combustion" => TechId::Combustion,
+            "Automobile" => TechId::Automobile,
             "Steel" => TechId::Steel,
             "AssemblyLine" => TechId::AssemblyLine,
             "Flight" => TechId::Flight,
@@ -655,12 +674,15 @@ impl TechId {
             "ArmouredWarfare" => TechId::ArmouredWarfare,
             "AirPower" => TechId::AirPower,
             "Electronics" => TechId::Electronics,
+            "Penicillin" => TechId::Penicillin,
             "Refrigeration" => TechId::Refrigeration,
             "MechanisedWarfare" => TechId::MechanisedWarfare,
             "CompositeArmour" => TechId::CompositeArmour,
             "GuidedMissiles" => TechId::GuidedMissiles,
             "JetEngines" => TechId::JetEngines,
             "GreenRevolution" => TechId::GreenRevolution,
+            "Semiconductors" => TechId::Semiconductors,
+            "NuclearFission" => TechId::NuclearFission,
             "AutonomousSystems" => TechId::AutonomousSystems,
             "Robotics" => TechId::Robotics,
             "FusionPower" => TechId::FusionPower,
@@ -774,16 +796,9 @@ pub enum IndustryProject {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum VpSource {
-    /// The permanent point for completing a World Age's card (`era` is the Age, 1-based).
-    EraObjective { era: u8 },
     /// 1 VP while this empire holds a rival's original capital (`scoring::capitals_held`).
     CapitalTaken { capital: CityId },
-    /// The Great Work built by `of`, scored by the current holder of its tile.
-    GreatWork { of: PlayerId },
-    /// The faction goal of empire `of`. Usually scored by `of` itself; a held goal (a
-    /// capturable item) scores for whoever holds the item.
-    FactionGoal { of: PlayerId },
-    /// A mission of the holder's own tree (`missions`), Mission trees beta only.
+    /// A mission of the holder's own tree (`missions`).
     Mission { chapter: u8, route: u8 },
 }
 

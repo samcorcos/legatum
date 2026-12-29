@@ -83,7 +83,8 @@ fn real_seed_1_one_hex_coastal_bypass_and_currency_timing() {
 
     // 2. Research Currency: completes at end of turn, AFTER movement -> still not active during that turn.
     s.player_mut(P0).researching = Some(TechId::Sailing);
-    s.player_mut(P0).science_stored = eras::tech_def(TechId::Sailing).cost - 1;
+    s.player_mut(P0).science_stored =
+        eras::tech_def(s.setup.rule_experiments, TechId::Sailing).cost - 1;
     assert!(
         !validate_orders(&s, P0, &[Order::MoveUnit { unit: u, to: coast }]).is_empty(),
         "Currency not yet complete before turn resolution"
@@ -520,6 +521,39 @@ fn equal_arrival_turn_prefers_land_over_shorter_mp_coast_route() {
 }
 
 #[test]
+fn colonies_ocean_embarkation_blocks_ranged_orders_and_forecasts() {
+    let mut s = two_player_map(10, 6, Terrain::Grassland);
+    s.setup.rule_experiments.colonies = true;
+    s.player_mut(P0)
+        .techs
+        .extend([TechId::Sailing, TechId::Banking]);
+    for r in &mut s.diplomacy.as_mut().unwrap().relations {
+        r.state = RelationState::War;
+    }
+    let from = h(3, 2);
+    let target = h(4, 2);
+    s.map.get_mut(from).unwrap().terrain = Terrain::Ocean;
+    let unit = spawn_unit(&mut s, P0, UnitKind::Archer, from);
+    spawn_unit(&mut s, P1, UnitKind::Spearman, target);
+    reveal_all(&mut s);
+    assert!(s.can_cross_ocean(P0));
+    assert!(
+        validate_orders(&s, P0, &[Order::RangedAttack { unit, target }])
+            .iter()
+            .any(|e| e.message.contains("Embarked units"))
+    );
+    assert!(
+        legatum_core::forecast_attack_mode(
+            &player_view(&s, P0),
+            unit,
+            target,
+            legatum_core::AttackMode::Ranged
+        )
+        .is_none()
+    );
+}
+
+#[test]
 fn embarked_ranged_units_cannot_shoot_but_melee_and_disembarked_shots_work() {
     let mut s = two_player_map(10, 6, Terrain::Grassland);
     s.players[0].faction = Faction::Mongols;
@@ -799,4 +833,28 @@ fn city_assault_forecast_excludes_embarked_ranged_supporter() {
         with_embarked.city_hp_after, solo.city_hp_after,
         "embarked ranged supporter must contribute 0 damage in city assault forecast"
     );
+}
+
+#[test]
+fn ocean_start_bonus_only_applies_in_colonies() {
+    let mut s = two_player_map(32, 6, Terrain::Grassland);
+    s.player_mut(P0).techs.insert(TechId::Sailing);
+    s.player_mut(P0).techs.insert(colonies::OCEAN_TECH);
+    let pos = h(4, 2);
+    let unit = spawn_unit(&mut s, P0, UnitKind::Spearman, pos);
+    rules::units::reset_turn(&mut s);
+    let base = s.units[&unit].moves_left;
+
+    // The tactical AI uses Ocean as a placeholder for blocked tiles.
+    s.map.get_mut(pos).unwrap().terrain = Terrain::Ocean;
+    rules::units::reset_turn(&mut s);
+    assert_eq!(s.units[&unit].moves_left, base);
+    let hill = h(5, 2);
+    s.map.get_mut(hill).unwrap().terrain = Terrain::Hills;
+    assert_eq!(s.unit_edge_cost(&s.units[&unit], pos, hill), Some(2));
+
+    s.setup.rule_experiments.colonies = true;
+    rules::units::reset_turn(&mut s);
+    assert_eq!(s.units[&unit].moves_left, base + data::COAST_MOVES);
+    assert_eq!(s.unit_edge_cost(&s.units[&unit], pos, hill), Some(1));
 }

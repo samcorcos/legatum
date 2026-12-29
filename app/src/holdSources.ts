@@ -1,10 +1,8 @@
-import { BUILDING_NAME, FACTION_GOAL, isGreatWork } from './data';
 import { nameIfMet, unmetTeam } from './empires';
 import { hexEq } from './hex';
 import { missionText } from './missions/catalog';
 import type { CityView, Hex, PlayerView, TeamStanding } from './types';
 import { teamHold } from './vp';
-import { heldPlace } from './vpModel';
 
 export const lossToReset = ({ vp, target }: Pick<TeamStanding, 'vp' | 'target'>) => vp - target + 1;
 
@@ -25,29 +23,6 @@ export function holdSources(view: PlayerView, team: number) {
           stakes.push({ name: city?.name ?? 'Captured capital', vp, at: city?.pos });
           break;
         }
-        case 'GreatWork': {
-          const site = view.tiles.find((t) => t.owner === p.id && t.landmark?.of === source.of && isGreatWork(t.landmark.building))?.landmark;
-          const city = site && view.cities.find((c) => c.id === site.city && c.owner === p.id);
-          const work = site?.building ?? view.great_works?.find((w) => w.player === source.of)?.completed;
-          const name = work ? BUILDING_NAME[work] : 'World wonder';
-          stakes.push({ name: city ? `${name} · ${city.name}` : name, vp, at: city?.pos });
-          break;
-        }
-        case 'FactionGoal': {
-          const builder = view.players.find((b) => b.id === source.of);
-          if (!builder) return null;
-          const goal = FACTION_GOAL[builder.faction];
-          if (!goal.live && !goal.held) { secured += vp; break; }
-          if (unmetTeam(view, builder.team)) {
-            stakes.push({ name: 'Faction goal', vp });
-            break;
-          }
-          const place = heldPlace(view, builder.id, builder.faction);
-          const city = view.cities.find((c) => c.owner === p.id &&
-            (place ? hexEq(c.pos, place.pos) : builder.goal_rule === 'Walls' && c.constantinople_walls));
-          stakes.push({ name: city ? `${goal.name} · ${city.name}` : goal.name, vp, at: city?.pos });
-          break;
-        }
         case 'Mission': {
           const mission = view.missions?.find((m) => m.player === p.id && m.chapter === source.chapter && m.route === source.route && m.status === 'scored');
           const text = missionText(p.faction, source.chapter, source.route);
@@ -58,8 +33,6 @@ export function holdSources(view: PlayerView, team: number) {
           stakes.push({ name: name ? `${text.name} · ${name}` : text.name, vp, at: city?.pos });
           break;
         }
-        case 'EraObjective':
-          secured += vp;
       }
     }
   }
@@ -75,7 +48,7 @@ export function holdBreakdown(view: PlayerView, row: Pick<TeamStanding, 'team' |
 }
 
 /** A conditional swing, before simultaneous scoring, based only on known city-bound points. */
-export function captureHoldLine(view: PlayerView, city: CityView): string | null {
+export function captureHoldLine(view: PlayerView, city: CityView, compact = false): string | null {
   if (view.finished || view.continued_after_victory) return null;
   const standing = view.standings.find((s) => s.members.includes(city.owner));
   if (!standing || standing.team === view.team || !teamHold(standing)) return null;
@@ -84,5 +57,6 @@ export function captureHoldLine(view: PlayerView, city: CityView): string | null
   // The VP come before the name: "Rome · Rival 1 VP" ran the two together (#2696).
   // Two lines at most: a third cuts the hover card off at 1000x600 (e2e/strike-card-height.spec.ts).
   const effect = loss >= lossToReset(standing) ? 'Their countdown resets unless they score this turn.' : 'Their countdown continues.';
+  if (compact) return `Capture costs them ${loss} VP (${standing.vp - loss} of ${standing.target}). ${effect}`;
   return `Capture takes ${loss} VP from ${nameIfMet(view, standing.team)}, leaving ${standing.vp - loss} of ${standing.target}. ${effect}`;
 }

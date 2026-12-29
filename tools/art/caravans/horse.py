@@ -6,6 +6,7 @@
 import json
 import math
 import random
+import subprocess
 from pathlib import Path
 
 import bpy
@@ -13,7 +14,19 @@ import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
-PACK = Path(__file__).resolve().parents[3] / "assets/tabletop/unit-horseman"
+# The Horseman's pack is read from Git at this commit, whatever he looks like now: this needs a clone whose history reaches it.
+PINNED = "7450f6e19f3f2c27316f774be2e4493509fe028f"
+
+
+def packed(name):
+    """A file of the Horseman's pack as it was when the caravans were built."""
+    root, place = Path(__file__).resolve().parents[3], f"assets/tabletop/unit-horseman/{name}"
+    got = subprocess.run(["git", "-C", str(root), "show", f"{PINNED}:{place}"], capture_output=True)
+    if got.returncode:
+        raise SystemExit(f"{place} can't be read at {PINNED}. A shallow clone lacks it: run git fetch --unshallow\n{got.stderr.decode()}")
+    return got.stdout
+
+
 LONG = 2.5
 COLOURS = {
     "coat": (0.190, 0.082, 0.036),
@@ -157,15 +170,15 @@ class Horse:
     """The Horseman's horse, standing at `x` (its middle), with rays to lay tack on its skin."""
 
     def __init__(self, x):
-        listed = json.loads((PACK / "manifest.json").read_text())
+        listed = json.loads(packed("manifest.json"))
         level = listed["models"]["horseman"]["levels"][0]
         corner = np.dtype([("p", "<f4", 3), ("rest", "u1", 12)])
         hold = np.dtype([("bones", "u1", 4), ("shares", "u1", 4)])
         first, count = level["corners"]
-        corners = np.fromfile(PACK / "mesh.v", corner)[first:first + count]
-        holds = np.fromfile(PACK / "skin.v", hold)[first:first + count]
+        corners = np.frombuffer(packed("mesh.v"), corner)[first:first + count]
+        holds = np.frombuffer(packed("skin.v"), hold)[first:first + count]
         start, count = level["indices"]
-        index = np.fromfile(PACK / "mesh.i", "<u2")[start:start + count].reshape(-1, 3).astype(int)
+        index = np.frombuffer(packed("mesh.i"), "<u2")[start:start + count].reshape(-1, 3).astype(int)
 
         spots, weld = np.unique(np.round(corners["p"], 3), axis=0, return_inverse=True)
         weld = weld.ravel()

@@ -28,7 +28,7 @@ pub mod unit_orders;
 #[path = "air.rs"]
 mod air;
 pub use air::Aim;
-/// Buying, automation, the faction goal's actions, research extras and Buy a city (`crates/native/src/economy.rs`): a
+/// Buying, automation, the great deed's actions, research extras and Buy a city (`crates/native/src/economy.rs`): a
 /// child module, so it reads the session's state without widening it.
 #[path = "economy.rs"]
 pub mod economy;
@@ -399,8 +399,6 @@ pub enum Request {
     },
     /// Show the end of a finished game again (the dock's Final standings button).
     ShowEnd,
-    /// Take back this turn's payment of an Age card (its row in This turn, `economy::queued_traces`).
-    CancelAgePayment,
     /// The unit orders beyond moving (`unit_orders.rs`): `{"m": "unit_order", "unit": 7, "do": "upgrade", "on": true}`.
     UnitOrder(unit_orders::UnitCall),
     /// Name a veteran of yours at level 3, a unit or an aircraft (free: its order is kept).
@@ -456,9 +454,8 @@ enum Page {
     ThisTurn,
     /// The finished game's report, from the end's filled button.
     GameReport,
-    /// A teammate's page, and an Age card's Pay page (`team.rs`).
+    /// A teammate's page (`team.rs`).
     Teammate(PlayerId),
-    AgePay(u8),
 }
 
 /// The Hard plan the advisor explains, for this seat and turn (the web's `advisor_orders`), worked out on a
@@ -553,9 +550,9 @@ pub struct Snapshot {
     /// The Declare War prompt and a captured city's raze toggle (`unit_orders.rs`).
     #[serde(flatten)]
     pub unit_orders: unit_orders::UnitOrderSnapshot,
-    /// Buying, automation, the faction goal, research extras and Buy a city (`economy.rs`).
+    /// Buying, automation, the great deed, research extras and Buy a city (`economy.rs`).
     pub economy: economy::EconomySnapshot,
-    /// A teammate's page and an Age card's Pay page (`team.rs`).
+    /// A teammate's page (`team.rs`).
     pub team: team::TeamSnapshot,
     /// The game moment on screen (an era, a score check, a wonder, a loss, the end), over everything else.
     pub moment: Option<crate::moments::Moment>,
@@ -743,8 +740,6 @@ pub struct ClientSession {
     unit_orders: unit_orders::UnitOrderState,
     /// The economy's open page (`economy.rs`).
     economy: economy::Economy,
-    /// A Triumph's chosen veterans (`team.rs`).
-    team: team::TeamUi,
     /// The open tile card, rival city or other player's unit (`look.rs`).
     look: look::LookUi,
     /// The sheet last shown on screen (`sheet_of`), so opening a new sheet plays `sheet` once and never on redraws.
@@ -1095,7 +1090,6 @@ impl ClientSession {
             look: Default::default(),
             last_sheet: None,
             economy: economy::Economy::default(),
-            team: team::TeamUi::default(),
         };
         // A finished game opens on its end, as the web's end plate does.
         if session.view.finished {
@@ -1179,7 +1173,6 @@ impl ClientSession {
             advisor_brain: None,
             lens: Default::default(),
             online: Some(remote),
-            team: team::TeamUi::default(),
         };
         // Coming back to a game that is over opens on its end, as a finished save does; to one that goes on without
         // you, on your empire's fall.
@@ -2251,10 +2244,6 @@ impl ClientSession {
                     self.queue_moments(vec![end]);
                 }
             }
-            Request::CancelAgePayment => self
-                .plan
-                .orders
-                .retain(|o| Self::age_payment_era(o).is_none()),
             Request::UnitOrder(request) => self.unit_order(request)?,
             Request::Rename { unit, name } => self.rename(unit, &name)?,
             Request::CancelRename { unit } => {
@@ -2454,16 +2443,6 @@ impl ClientSession {
         }
     }
 
-    /// The Age an order pays the card of, if it is a payment.
-    pub(super) fn age_payment_era(order: &Order) -> Option<u8> {
-        match order {
-            Order::Action {
-                action: legatum_core::orders::Action::PayAgeCard { era, .. },
-            } => Some(*era),
-            _ => None,
-        }
-    }
-
     /// Queue moments behind any still waiting, a new alarm ahead of all but the one on screen; a film already queued
     /// this session is left out.
     fn queue_moments(&mut self, moments: Vec<crate::moments::Moment>) {
@@ -2516,20 +2495,6 @@ impl ClientSession {
         if !act {
             return Ok(());
         }
-        if let (Some("pay"), Some(era)) = (m.action, m.era) {
-            // Paid when the turn ends, like any order; one payment a turn, so it replaces any other queued (a
-            // moment reopened from the dock pays the same way); a card the rules refuse says why.
-            return self.edit_plan(|plan, _| {
-                plan.orders =
-                    legatum_client::age_cards::pay_age_card(&plan.orders, era, Vec::new());
-            });
-        }
-        // A Triumph chooses its veterans on the card's Pay page.
-        if let (Some("choose_veterans"), Some(era)) = (m.action, m.era) {
-            return self
-                .team_call(&json!({ "m": "open_age_pay", "era": era }).to_string())
-                .map(|_| ());
-        }
         match (m.action, m.city) {
             (Some("race"), _) => {
                 self.close_page();
@@ -2571,7 +2536,6 @@ impl ClientSession {
                 self.select(None);
             }
             Some(Page::Air) => self.close_air(),
-            Some(Page::AgePay(_)) => self.close_age_pay(),
             _ => {}
         }
     }
@@ -3225,13 +3189,12 @@ impl ClientSession {
                         _ => None,
                     })
                     .collect::<Vec<_>>(),
-                // An order queued with another empire, a gift or an Age payment: its × can stand where its button was.
+                // An order queued with another empire, or a gift: its × can stand where its button was.
                 self.plan
                     .orders
                     .iter()
                     .filter(|o| {
                         matches!(o, Order::GiveGold { .. } | Order::Coalition { .. })
-                            || Self::age_payment_era(o).is_some()
                             || legatum_client::diplomacy::diplomacy_slot(view, o).is_some()
                     })
                     .collect::<Vec<_>>(),
@@ -3375,10 +3338,6 @@ impl ClientSession {
                 if self.moments.len() > 1 {
                     m = m.with_more_behind();
                 }
-                // A score check whose Pay would replace this turn's other payment says so on its card.
-                if let (Some("pay"), Some(era), Some(card)) = (m.action, m.era, m.card.as_mut()) {
-                    card.replaces = team::replaces_line(view, orders, era);
-                }
                 m
             }),
             moments_waiting: self.moments.len().saturating_sub(1),
@@ -3496,7 +3455,9 @@ impl ClientSession {
         {
             return;
         }
-        let view = self.view.clone();
+        let mut view = self.view.clone();
+        // The advisor plans without the charts, as an AI empire does.
+        view.history = None;
         let faction = view.faction_of(view.me);
         let brain = self
             .advisor_brain
@@ -3593,6 +3554,24 @@ impl Drop for ClientSession {
 /// The factions a native game's AI seats are drawn from: every faction but the beta ones, as the web's
 /// Random seats (`app/src/lobby.ts::resolveFactions`, `factionSheets.ts` `beta`).
 const AI_POOL_EXCLUDES: [Faction; 2] = [Faction::Russia, Faction::Inca];
+
+/// The same game with its state edited (a test's setup: Gold, population, a mission under way...).
+#[cfg(test)]
+pub(crate) fn edited(
+    s: &mut ClientSession,
+    edit: impl FnOnce(&mut legatum_core::GameState),
+) -> ClientSession {
+    let mut save: serde_json::Value = serde_json::from_str(&s.game_save().unwrap()).unwrap();
+    let fields = save.as_object_mut().unwrap();
+    fields.remove("archive");
+    fields.remove("ai_opponent_memory");
+    let mut state = legatum_wasm::json::state_from_value(save, true).unwrap();
+    edit(&mut state);
+    let text = legatum_wasm::json::state_to_value(&state).to_string();
+    let mut s = ClientSession::load(&text).unwrap();
+    s.call(r#"{"m":"plan_ahead","on":false}"#).unwrap();
+    s
+}
 
 /// A quick one-player game for tests (headless and integration): the Standard map, you and five Hard AI empires,
 /// each on its own team, barbarians and deals on, the AI factions chosen by the seed. The app starts games from the
@@ -4331,6 +4310,13 @@ mod tests {
             Some(ProductionPage { rows, .. }) => rows.clone(),
             _ => panic!("the city's picker opens"),
         };
+        let mut s = edited(&mut s, |st| {
+            legatum_core::missions::fixture::begin_wonder(
+                st,
+                city,
+                legatum_core::BuildingKind::MaribDam,
+            );
+        });
         let mut planned = None;
         for _ in 0..60 {
             s.call(r#"{"m":"research","tech":"Masonry"}"#).unwrap();

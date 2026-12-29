@@ -69,6 +69,13 @@ pub fn grant_split_techs(view: &mut PlayerView) {
             view.research.known.push(new);
         }
     }
+    for tech in TechId::ALL {
+        if !legatum_core::eras::in_tree(view.rule_experiments, tech)
+            && !view.research.known.contains(&tech)
+        {
+            view.research.known.push(tech);
+        }
+    }
 }
 
 pub fn research_queue(orders: &[Order]) -> Option<Vec<TechId>> {
@@ -128,53 +135,6 @@ pub fn settlers_trained(view: &mut PlayerView, trained: i32) {
     }
 }
 
-/// Open one World Age card for the viewer: the card of Age `era` at that Age's own price,
-/// with `current` of `target` progress. A paid card is ready when `current` reaches `target`;
-/// tests fill in what a payment would take (`veterans`, `cities`, `units_hit`).
-pub fn age_card(
-    view: &mut PlayerView,
-    era: u8,
-    objective: legatum_core::objectives::Objective,
-    current: u32,
-    target: u32,
-) {
-    use legatum_core::objectives::{Family, card_vp};
-    use legatum_core::view::{EraView, ObjectiveProgress, ObjectiveView};
-    let paid = objective.family() == Family::Pay;
-    let ready = current >= target;
-    view.eras.push(EraView {
-        era,
-        name: String::new(),
-        objectives: vec![ObjectiveView {
-            slot: 0,
-            family: objective.family(),
-            name: objective.name().into(),
-            text: String::new(),
-            target,
-            vp: card_vp(era),
-            price: Some(objective.price(era, era, 100)),
-            next_price: None,
-            objective,
-        }],
-        entered_by: vec![view.me],
-        scored_by: vec![],
-    });
-    view.objective_progress.push(ObjectiveProgress {
-        era,
-        slot: 0,
-        current,
-        target,
-        entered: true,
-        era_scored: false,
-        entered_turn: Some(1),
-        ready: Some(ready),
-        blocker: (paid && !ready).then(|| "not yet".to_string()),
-        veterans: Vec::new(),
-        cities: Vec::new(),
-        units_hit: 0,
-    });
-}
-
 pub struct ViewBuilder {
     pub view: PlayerView,
 }
@@ -215,13 +175,8 @@ impl ViewBuilder {
                 capital_stands: true,
                 cities: 0,
                 faction_goal_done: true,
-                sakoku_turns: None,
-                levy: None,
-                treatise: None,
-                food_tribute: None,
                 tomb_work: false,
                 tomb_turns: 0,
-                goal_rule: None,
                 era: 1,
                 gold: 0,
                 economy: 0,
@@ -273,6 +228,8 @@ impl ViewBuilder {
                     resource_deals: Vec::new(),
                     effective_resource_transfers: Vec::new(),
                     spare_supply: Default::default(),
+                    renewable_import_spare: Default::default(),
+                    renewable_export_credit: Default::default(),
                 }
                 .into(),
                 turn: 20,
@@ -309,6 +266,8 @@ impl ViewBuilder {
                 supply: Default::default(),
                 industry: None,
                 research: ResearchView {
+                    ocean_tech: None,
+                    ocean_open: false,
                     science_conversion: Default::default(),
                     era: 0,
                     era_name: String::new(),
@@ -329,9 +288,7 @@ impl ViewBuilder {
                     unlocks: Vec::new(),
                 }
                 .into(),
-                eras: Default::default(),
-                objective_progress: Vec::new(),
-                objective_accounting: Vec::new(),
+                world_age: 1,
                 development: None,
                 faction_goal: None,
                 missions: Vec::new(),
@@ -353,6 +310,7 @@ impl ViewBuilder {
                 winner: None,
                 finished: false,
                 continued_after_victory: false,
+                ended_early: false,
                 history: None,
             },
         };
@@ -364,8 +322,9 @@ impl ViewBuilder {
     fn refresh_research(&mut self) {
         let known: KindSet<TechId> = self.view.research.known.iter().copied().collect();
         let era = legatum_core::eras::current_era(&known);
+        let rules = self.view.rule_experiments;
         let option = |t: TechId| {
-            let def = legatum_core::eras::tech_def(t);
+            let def = legatum_core::eras::tech_def(rules, t);
             TechOption {
                 known_by: 0,
                 effects: Default::default(),
@@ -378,10 +337,10 @@ impl ViewBuilder {
                 turns: Some(5),
                 era: def.era,
                 prerequisites: def.prerequisites.to_vec(),
-                missing_prerequisites: legatum_core::eras::missing_prerequisites(&known, t),
+                missing_prerequisites: legatum_core::eras::missing_prerequisites(rules, &known, t),
                 foundation_era: legatum_core::eras::foundation_era(t),
                 missing_foundations: legatum_core::eras::missing_foundations(&known, t),
-                researchable: legatum_core::eras::researchable_with(&known, t),
+                researchable: legatum_core::eras::researchable_with(rules, &known, t),
             }
         };
         self.view.research.era = era;
@@ -489,6 +448,7 @@ impl ViewBuilder {
             upgrade_cost: None,
             upgrade_options: Vec::new(),
             unsupplied: None,
+            also_unsupplied: None,
             unsupplied_manufactured: None,
             unsupplied_steel: false,
             resting_heal: Default::default(),
@@ -510,6 +470,7 @@ impl ViewBuilder {
             upgrade_supply_needs: Vec::new(),
             unsupplied: None,
             unsupplied_manufactured: None,
+            also_unsupplied: None,
             unsupplied_siege_steel: false,
             unsupplied_steel: false,
             unsupplied_loss: None,
@@ -670,7 +631,10 @@ impl ViewBuilder {
                 ]
                 .map(|project| ProductionItem::Project { project }),
             )
-            .filter(|i| data::item_requires(*i).is_none_or(|t| known.contains(&t)))
+            .filter(|i| {
+                data::item_requires_for_rules(Default::default(), *i)
+                    .is_none_or(|t| known.contains(&t))
+            })
             // The Rice Storehouse, Yam Relay Station and Walls of Constantinople belong to one
             // faction each, as in core.
             .filter(|i| {
@@ -697,6 +661,7 @@ impl ViewBuilder {
             raze_blocker: None,
             disposition: legatum_core::CityDisposition::Annexed,
             province_seat: false,
+            colony: false,
             province_of: None,
             province_manual_override: false,
             annex_remaining_production: None,
@@ -717,7 +682,6 @@ impl ViewBuilder {
             food_construction_paused: None,
             producing: None,
             production_queue: Vec::new(),
-            wonder_lost: None,
             build_automation: None,
             last_auto_pick: None,
             auto_queued: None,
@@ -843,6 +807,58 @@ impl ViewBuilder {
     pub fn build(self) -> PlayerView {
         self.view
     }
+}
+
+fn begin(view: &mut PlayerView, city: CityId, deed: impl Fn(legatum_core::missions::Deed) -> bool) {
+    use legatum_core::missions::{DeedProgress, MissionView, Slot, Status};
+    let faction = view.faction_of(view.me);
+    let slot = Slot::all()
+        .find(|s| s.mission(faction).deeds.iter().copied().any(&deed))
+        .unwrap_or_else(|| panic!("{faction:?} has no such mission"));
+    view.missions.push(MissionView {
+        player: view.me,
+        chapter: slot.chapter,
+        route: slot.route,
+        status: Status::Active,
+        blocker: None,
+        city: Some(city),
+        city_name: None,
+        since: Some(1),
+        prize_given: false,
+        muster: None,
+        prize_use: None,
+        // Every deed is open, so no single one finishes the mission.
+        deeds: slot
+            .mission(faction)
+            .deeds
+            .iter()
+            .map(|_| DeedProgress {
+                have: 0,
+                need: 1,
+                done: false,
+                now: None,
+                saved: None,
+                total: None,
+            })
+            .collect(),
+        stand_in: None,
+        next: None,
+        cities: vec![],
+    });
+}
+
+/// Put the mission that asks for the viewer's great deed under way in its first city.
+pub fn begin_great_deed(view: &mut PlayerView) {
+    let me = view.me;
+    let city = view.cities.iter().find(|c| c.owner == me).unwrap().id;
+    begin(view, city, |d| d == legatum_core::missions::Deed::GreatDeed);
+}
+
+/// Put a mission that asks for any world wonder under way in `city`.
+pub fn begin_wonder(view: &mut PlayerView, city: CityId) {
+    begin(view, city, |d| {
+        d == legatum_core::missions::Deed::Wonder(None)
+    });
 }
 
 /// Check orders the way validate_orders would, judged from the view: own alive units and
@@ -1127,21 +1143,6 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
             Order::Action { action } => {
                 use legatum_core::orders::Action;
                 match action {
-                    Action::Swarm => assert!(
-                        view.actions
-                            .swarm
-                            .as_ref()
-                            .is_some_and(|s| s.blocker.is_none()),
-                        "Swarm ordered while unavailable"
-                    ),
-                    Action::Sakoku { close } => {
-                        assert!(
-                            view.actions.sakoku.as_ref().is_some_and(
-                                |s| s.closed != *close && (!*close || s.blocker.is_none())
-                            ),
-                            "Sakoku ordered while unavailable"
-                        )
-                    }
                     Action::Tomb { build } => assert!(
                         view.actions
                             .tomb
@@ -1164,52 +1165,12 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                         }),
                         "veteran retired while unavailable"
                     ),
-                    Action::PayAgeCard { era, units } => {
-                        use legatum_core::objectives::Price;
-                        let p = view
-                            .objective_progress
-                            .iter()
-                            .find(|p| p.era == *era)
-                            .expect("an Age card paid before its Age began");
-                        assert!(
-                            p.entered
-                                && !p.era_scored
-                                && p.ready == Some(true)
-                                && p.blocker.is_none(),
-                            "Age card paid while it cannot be: {:?}",
-                            p.blocker
-                        );
-                        let price = view
-                            .eras
-                            .iter()
-                            .find(|e| e.era == *era)
-                            .and_then(|e| e.objectives.first())
-                            .and_then(|o| o.price.clone())
-                            .expect("the card has a price");
-                        match price {
-                            Price::Captures { .. } => panic!("a capture card is never paid"),
-                            Price::Veterans { units: need, .. } => {
-                                let distinct: BTreeSet<_> = units.iter().collect();
-                                assert_eq!(distinct.len(), usize::from(need));
-                                assert_eq!(units.len(), usize::from(need));
-                                assert!(units.iter().all(|u| p.veterans.contains(u)));
-                            }
-                            _ => assert!(units.is_empty(), "only a Triumph retires units"),
-                        }
-                    }
                     Action::CallTheWild => assert!(
                         view.actions
                             .wild
                             .as_ref()
                             .is_some_and(|w| w.blocker.is_none()),
                         "the Wild called while unavailable"
-                    ),
-                    Action::ScorchedEarth => assert!(
-                        view.actions
-                            .scorched_earth
-                            .as_ref()
-                            .is_some_and(|se| se.blocker.is_none()),
-                        "Scorched Earth enacted while unavailable"
                     ),
                     Action::ChooseFreeTechs { techs } => {
                         assert!(

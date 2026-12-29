@@ -83,7 +83,7 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
         if (x < map.left || x >= map.right || y < map.top || y >= map.bottom) return 0;
         // The sidebar is transparent between its floating cards. Only count surfaces crossing the selected tile's band.
         const islands = document.querySelectorAll('.unit-panel, .topbar, .minimap, .lens-legend, .map-lenses, .advisor-card, '
-          + '.right-sidebar :is(.leader-ribbon, .lr-popover, .sidebar-goal, .sidebar-objective, .hud-card, .turn-details, .turn-action-dock)');
+          + '.right-sidebar :is(.leader-ribbon, .lr-popover, .sidebar-goal, .hud-card, .turn-details, .turn-action-dock)');
         let left = map.left, right = map.right;
         for (const island of islands) {
           const b = island.getBoundingClientRect();
@@ -149,7 +149,7 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
       await expect(panel.locator('.up-hints .hint')).toBeInViewport({ ratio: 1 });
     }
     if (scenario === 'resource-blocked') {
-      const ironReason = panel.locator('.improve-reason', { hasText: 'need 1 Iron. Your 2 Iron are all in use' });
+      const ironReason = panel.locator('.improve-reason', { hasText: 'need 1 Iron. No spare Iron (2 in use)' });
       await expect(ironReason.first()).toBeVisible();
       await expect(ironReason.first().locator('.resource-reason-link')).toHaveAttribute('aria-label', 'Open Iron supply');
       for (const button of await panel.locator('.improve-row button.act').all()) await expect(button).toBeDisabled();
@@ -325,6 +325,12 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
       await expect(panel.locator('button.primary')).toContainText(kind === 'Scout' ? 'Auto-explore' : kind === 'Settler' ? 'Found City' : 'Move');
       await expectReasonsFit(page);
       await shot(page, size, `role-${kind.toLowerCase()}`);
+      if (kind === 'Scout') {
+        const card = (await panel.boundingBox())!;
+        const map = (await page.locator('.minimap').boundingBox())!;
+        expect(map.x).toBe(card.x);
+        expect(map.y - card.y - card.height).toBeCloseTo(12, 0);
+      }
       const fit = await panel.evaluate((el) => {
         const body = el.querySelector('.unit-panel-body')!;
         return { scroll: body.scrollHeight, client: body.clientHeight };

@@ -3,13 +3,15 @@
 A Cloudflare Worker that answers the questions a player types in the command bar, with Claude Haiku. The README's
 Privacy section is the promise to players.
 
-- The page (`app/src/ui/ask/askClaude.ts`) sends `POST /v1/ask` with `{rules, question, facts}`, only after the player agrees
-  and only in a single-player game. A fact is one of the bar's own written answers (`app/src/ui/ask/questions.ts`),
-  worked out from what the player can see. The game's state never leaves the browser.
+- The page (`app/src/ui/ask/askClaude.ts`) sends `POST /v1/ask` with `{rules, question, facts}`, only after the player agrees,
+  in solo and online games. A fact is one of the bar's own written answers (`app/src/ui/ask/questions.ts`), a line on what
+  the player has, the card of a thing the question names, or the last exchanges of the chat (`chat`). All of it is worked out
+  from what the player can see, and what they asked while Claude was off is left out. The game's state never leaves the browser.
 - The Worker reads the in-game Guide from the live site (`src/guide.ts`), so a change to the rules needs no deploy here. Each
   question reads the site's `versions.json`, and the Guide again only when the site has a new build.
-- `rules` is the game's rules version. An earlier build, kept so that a saved game can be finished, may differ from the live
-  Guide: it gets 409 before anything is counted or asked, and the bar gives its written answer.
+- `rules` is the game's rules version (`saveVersion` in `app/src/rules.generated.json`). An earlier build, kept so that a
+  saved game can be finished, may differ from the live Guide: it gets 409 before anything is counted or asked, and the bar
+  gives its written answer.
 - The model gets the Guide (`app/public/guide/phone.json`, without the credits), then the facts, then the
   question. The Guide and instructions are the same for everyone, so they are read from the prompt cache.
 - Claude can cite only the ids of real facts and Guide sections: the reply's schema lists them. A section's id is made from its

@@ -74,15 +74,11 @@ fn order_tag(order: &Order) -> &'static str {
         Order::AirRecon { .. } => "AirRecon",
         Order::UpgradeAircraft { .. } => "UpgradeAircraft",
         Order::Action { action } => match action {
-            Action::Swarm => "Action::Swarm",
-            Action::Sakoku { .. } => "Action::Sakoku",
             Action::Tomb { .. } => "Action::Tomb",
             Action::Broadcast => "Action::Broadcast",
             Action::ChooseFreeTechs { .. } => "Action::ChooseFreeTechs",
             Action::RetireVeteran { .. } => "Action::RetireVeteran",
-            Action::PayAgeCard { .. } => "Action::PayAgeCard",
             Action::CallTheWild => "Action::CallTheWild",
-            Action::ScorchedEarth => "Action::ScorchedEarth",
         },
         Order::GiveGold { .. } => "GiveGold",
         Order::BuyCity { .. } => "BuyCity",
@@ -131,15 +127,11 @@ const ALL_ORDER_TAGS: &[&str] = &[
     "AirHeal",
     "AirRecon",
     "UpgradeAircraft",
-    "Action::Swarm",
-    "Action::Sakoku",
     "Action::Tomb",
     "Action::Broadcast",
     "Action::ChooseFreeTechs",
     "Action::RetireVeteran",
-    "Action::PayAgeCard",
     "Action::CallTheWild",
-    "Action::ScorchedEarth",
     "GiveGold",
     "BuyCity",
     "PursueMission",
@@ -1413,12 +1405,8 @@ fn generate_exhaustive_fuzz_orders(
             to: rng.chance(50).then(|| pick(&mut rng, &UnitKind::ALL)),
         });
 
-        // 5. All 9 Action variants + GiveGold + BuyCity
+        // 5. Every Action variant + GiveGold + BuyCity
         let actions = [
-            Action::Swarm,
-            Action::Sakoku {
-                close: rng.chance(50),
-            },
             Action::Tomb {
                 build: rng.chance(50),
             },
@@ -1429,23 +1417,7 @@ fn generate_exhaustive_fuzz_orders(
                     .collect(),
             },
             Action::RetireVeteran { unit: sample_unit },
-            Action::PayAgeCard {
-                era: match rng.range(0, 5) {
-                    0 => 0,
-                    1 => 1,
-                    2 => 2,
-                    3 => 8,
-                    4 => 9,
-                    _ => u8::MAX,
-                },
-                units: if rng.chance(50) {
-                    vec![sample_unit]
-                } else {
-                    Vec::new()
-                },
-            },
             Action::CallTheWild,
-            Action::ScorchedEarth,
         ];
         for action in actions {
             list.push(Order::Action { action });
@@ -1720,12 +1692,6 @@ fn extreme_numeric_and_payload_boundaries_never_panic_or_overflow() {
         Order::RenameUnit {
             unit: u0,
             name: "\0\x01\x1f\u{200b}".repeat(200),
-        },
-        Order::Action {
-            action: Action::PayAgeCard {
-                era: u8::MAX,
-                units: vec![UnitId(u32::MAX); 50],
-            },
         },
         Order::Action {
             action: Action::ChooseFreeTechs {
@@ -2459,12 +2425,61 @@ fn assert_player_view_privacy_and_consistency(
         "{context}: failed_city_sites mismatch"
     );
 
-    // 6. Post-game history & full map terrain must never leak while the game is still active.
+    // 6. While the game is still active, the history shows an unmet empire's VP and nothing else, no
+    // city's name, and no map changes; the full map terrain never leaks.
     if !state.finished {
-        assert!(
-            view.history.is_none(),
-            "{context}: view leaked history while game unfinished"
-        );
+        if let Some(history) = &view.history {
+            let is_known = |team: TeamId| {
+                team == viewer_team
+                    || state.diplomacy.as_ref().is_none_or(|d| {
+                        d.met(viewer_team, team)
+                            || d.relation(viewer_team, team).is_some_and(|r| {
+                                r.state != legatum_core::diplomacy::RelationState::Peace
+                                    || r.guarantee_until > 0
+                            })
+                    })
+            };
+            for (i, e) in history.empires.iter().enumerate() {
+                if !is_known(state.players[i].team) {
+                    let only_vp = legatum_core::history::EmpireHistory {
+                        vp: e.vp.clone(),
+                        ..Default::default()
+                    };
+                    assert_eq!(
+                        *e, only_vp,
+                        "{context}: view leaked unmet empire {i}'s history"
+                    );
+                }
+            }
+            assert!(
+                history.owner_deltas.is_empty() && history.city_events.is_empty(),
+                "{context}: view leaked map history while game unfinished"
+            );
+            for c in &history.chronicle {
+                use legatum_core::history::Chronicle;
+                if let Chronicle::Captured { by, from, .. } | Chronicle::Razed { by, from, .. } = c
+                {
+                    for side in [by, from] {
+                        assert!(
+                            side.is_barbarian() || is_known(state.player(*side).team),
+                            "{context}: history told of unmet empire {side:?}"
+                        );
+                    }
+                }
+                match c {
+                    Chronicle::Founded { city, .. }
+                    | Chronicle::Captured { city, .. }
+                    | Chronicle::Razed { city, .. } => {
+                        assert!(
+                            city.is_empty(),
+                            "{context}: history named a city during play"
+                        );
+                    }
+                    Chronicle::War { .. } | Chronicle::Eliminated { .. } => {}
+                    other => panic!("{context}: history told {other:?} during play"),
+                }
+            }
+        }
         assert!(
             view.replay_terrain.is_empty(),
             "{context}: view leaked replay_terrain while game unfinished"
@@ -2639,21 +2654,21 @@ fn determinism_across_repeated_runs_and_view_consistency_and_privacy() {
 
 /// 6. Active valid execution of advanced mid/late-game mechanics (diplomatic deals with GPT +
 ///    resource leases, air strikes/recon/rebase/upgrade/promotions/renaming, siege,
-///    pillage, gradual razing, gifts, faction rites: Swarm, Tomb, Broadcast + ChooseFreeTechs,
-///    RetireVeteran, CallTheWild, ScorchedEarth, Sakoku, ScienceConversion) followed by save/load
+///    pillage, gradual razing, gifts, faction rites: Tomb, Broadcast + ChooseFreeTechs,
+///    RetireVeteran, CallTheWild, ScienceConversion) followed by save/load
 ///    JSON round-trip and multi-turn continuation equivalence.
 #[test]
 fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
     let width = 26;
     let height = 20;
     let factions = [
-        Faction::Aztecs,  // P0 (Team 0): Swarm, Raze, Air, Deals
+        Faction::Aztecs,  // P0 (Team 0): Raze, Air, Deals
         Faction::Egypt,   // P1 (Team 0): Tomb, GiveGold teammate
         Faction::Athens,  // P2 (Team 1): Broadcast -> ChooseFreeTechs
         Faction::Sparta,  // P3 (Team 2): RetireVeteran
         Faction::Celts,   // P4 (Team 3): CallTheWild
-        Faction::Russia,  // P5 (Team 4): ScorchedEarth
-        Faction::India,   // P6 (Team 5): Sakoku (via goal_rule)
+        Faction::Russia,  // P5 (Team 4): bystander
+        Faction::India,   // P6 (Team 5): bystander
         Faction::Germany, // P7 (Team 6): Pillage/Air target
     ];
     let players = factions
@@ -2744,34 +2759,9 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
         }
     }
 
-    // Give India (P6) the Sakoku goal rule so Action::Sakoku executes validly.
-    state.player_mut(PlayerId(6)).goal_rule = Some(legatum_core::goals::GoalRule::Sakoku);
-
-    // Give Russia (P5) >= 20 improved tiles across its territory for Action::ScorchedEarth.
-    let p5_cap = caps[5];
-    let p5_center = state.cities[&p5_cap].pos;
-    let mut improved_count = state
-        .map
-        .tiles
-        .iter()
-        .filter(|t| t.owner == Some(PlayerId(5)) && t.improved)
-        .count();
-    for h in p5_center.within(3) {
-        if improved_count >= 22 {
-            break;
-        }
-        if h == p5_center {
-            continue;
-        }
-        if let Some(t) = state.map.get_mut(h)
-            && t.owner.is_none()
-        {
-            t.owner = Some(PlayerId(5));
-            t.city = Some(p5_cap);
-            t.resource = Some(Resource::Wheat);
-            t.improved = true;
-            improved_count += 1;
-        }
+    // Tomb, Broadcast, RetireVeteran and CallTheWild need the mission that asks for them.
+    for p in 1..=4 {
+        legatum_core::missions::fixture::begin_great_deed(&mut state, PlayerId(p));
     }
 
     // Give P0 a second captured non-capital city (for Raze + Rebase).
@@ -2871,9 +2861,6 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
         (
             PlayerId(0),
             vec![
-                Order::Action {
-                    action: Action::Swarm,
-                },
                 Order::PromoteUnit {
                     unit: p0_vet,
                     perk: VeteranPerk::Bulwark,
@@ -2948,18 +2935,6 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
                 action: Action::CallTheWild,
             }],
         ),
-        (
-            PlayerId(5),
-            vec![Order::Action {
-                action: Action::ScorchedEarth,
-            }],
-        ),
-        (
-            PlayerId(6),
-            vec![Order::Action {
-                action: Action::Sakoku { close: true },
-            }],
-        ),
     ]);
 
     for (&p, list) in &turn1_orders {
@@ -2973,10 +2948,6 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
     assert_deep_invariants(&state1, "active_execution turn1");
 
     // Verify all major mechanics actually executed (not silently no-op'd)!
-    assert!(
-        state1.player(PlayerId(0)).faction_goal_done,
-        "Aztec Swarm did not complete"
-    );
     assert!(
         state1.player(PlayerId(1)).tomb_work,
         "Egypt Tomb did not start"
@@ -2992,14 +2963,6 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
     assert!(
         state1.player(PlayerId(4)).wild_called_turn.is_some(),
         "Celts CallTheWild failed"
-    );
-    assert!(
-        state1.player(PlayerId(5)).scorched_earth_used,
-        "Russia ScorchedEarth failed"
-    );
-    assert!(
-        state1.player(PlayerId(6)).sakoku_turns.is_some(),
-        "Sakoku did not close"
     );
     assert!(state1.units[&p0_vet].siege, "UpgradeSiege did not apply");
     assert_eq!(state1.units[&p0_vet].name.as_deref(), Some("Eagle Guard"));
@@ -3035,7 +2998,7 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
     );
 
     // Turn 2: P2 accepts P0's Trade proposal (activating GPT + resource lease), P1 spends free
-    // tech from Athens Broadcast, P0 toggles Raze off and removes the Siege, P1 pauses Tomb, P6 reopens Sakoku.
+    // tech from Athens Broadcast, P0 toggles Raze off and removes the Siege, P1 pauses Tomb.
     let prop_id = state1
         .diplomacy
         .as_ref()
@@ -3082,12 +3045,6 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
                 proposal: prop_id,
                 accept: true,
                 explanation: None,
-            }],
-        ),
-        (
-            PlayerId(6),
-            vec![Order::Action {
-                action: Action::Sakoku { close: false },
             }],
         ),
     ]);

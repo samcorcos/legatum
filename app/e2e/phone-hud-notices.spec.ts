@@ -10,6 +10,7 @@ import { openGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { siegeFixture } from '../src/test/siegeFixture';
 import { setMapSeed } from './mapSeed';
+import { stageGreatDeed } from './vpStage';
 import type { GameWindow } from './tour/helpers';
 
 const SIZES = [{ width: 390, height: 664 }, { width: 320, height: 568 }] as const;
@@ -53,6 +54,9 @@ async function startTurnOne(page: Page) {
   await expect(page.locator('.m-shell')).toHaveAttribute('data-bottom', 'command');
 }
 
+/** The Swiss start with the Reserve under way, as a mission that asks for it shows it. */
+const stageReserve = (page: Page) => stageGreatDeed(page, { value: 60, target: 5000, label: '60 of 5,000 Gold', live: true, done: false });
+
 const selectCapital = (page: Page) => page.evaluate(() => {
   const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
   s.select({ kind: 'city', id: v.cities.find((c) => c.owner === v.me)!.id }, true);
@@ -65,6 +69,7 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
   test('faction readouts are plaques on the supply rail, and a tap explains them', async ({ page }, info) => {
     test.setTimeout(120_000);
     await startTurnOne(page);
+    await stageReserve(page);
     // The Swiss start: the Reserve is the treasury's own Gold, so it is the treasury plaque's target after the figure
     // and a hairline under it, never a second plaque repeating the coin and the figure.
     const treasury = page.locator('.m-top .m-treasury');
@@ -521,6 +526,7 @@ for (const size of [...SIZES, { width: 360, height: 640 }, { width: 375, height:
   test("the Swiss treasury never squeezes the race pill during a rival's hold (999, 1,234, 5,200 held and 12,345 Gold)", async ({ page }, info) => {
     test.setTimeout(120_000);
     await startTurnOne(page);
+    await stageReserve(page);
     const treasury = page.locator('.m-top .m-treasury'), pill = page.locator('.m-top .m-race');
     // With no hold, 375 and wider keep the target.
     await expect(treasury.getByTestId('gold-hoard-readout')).toBeVisible({ visible: size.width > 360 });

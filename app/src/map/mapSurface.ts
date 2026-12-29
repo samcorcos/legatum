@@ -4,6 +4,7 @@ import { neighborIndex } from './grid';
 import { GROUND_KINDS, openGround, type GroundTextureKind } from './groundTerrain';
 import { ShoreField } from './shoreField';
 import { caravanPacket, fishPacket, improvementPacket, landmarkPacket, sitePacket } from './improvementPacket';
+import { airPacks } from './airFlights';
 import { unitPoser } from './unitPoses';
 import type { RenderInput } from './render';
 import { TablePage, type PageHost } from './tablePage';
@@ -131,24 +132,26 @@ function townRows(view: RenderInput['view']): CityRow[] {
   return rows.sort((a, b) => a[0] - b[0]);
 }
 
-async function askFor(name: string, path: string, signal: AbortSignal, priority: RequestPriority = 'auto'): Promise<Response> {
-  const res = await fetch(new URL(`./map-gpu/board/${name}/${path}`, document.baseURI), { mode: 'same-origin', redirect: 'error', signal, priority });
+/** Asks for a file of a pack. With `sum`, the manifest's sha256 of it, a file that changed has a new address: the live site lets
+ * a browser keep a picture for hours, and a new mesh must never meet the old one. */
+async function askFor(name: string, path: string, signal: AbortSignal, sum = '', priority: RequestPriority = 'auto'): Promise<Response> {
+  const res = await fetch(new URL(`./map-gpu/board/${name}/${path}${sum && `?v=${sum.slice(0, 16)}`}`, document.baseURI), { mode: 'same-origin', redirect: 'error', signal, priority });
   if (!res.ok) throw new Error(`${name}/${path}: ${res.status}`);
   return res;
 }
-const filesOf = (manifest: Uint8Array) => Object.keys((JSON.parse(new TextDecoder().decode(manifest)) as { sha256: Record<string, string> }).sha256);
+const filesOf = (manifest: Uint8Array) => Object.entries((JSON.parse(new TextDecoder().decode(manifest)) as { sha256: Record<string, string> }).sha256);
 
 async function fetchPack(name: string, signal: AbortSignal): Promise<PackFiles> {
-  const file = async (path: string): Promise<PackFiles[string]> => {
-    const res = await askFor(name, path, signal);
+  const file = async (path: string, sum?: string): Promise<PackFiles[string]> => {
+    const res = await askFor(name, path, signal, sum);
     // The browser unpacks a picture away from the page's own thread, and leaves its numbers as they are.
     if (path.endsWith('.webp')) return createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
     return new Uint8Array(await res.arrayBuffer());
   };
-  const manifest = await file('manifest.json'), paths = filesOf(manifest as Uint8Array), coming = paths.map(file);
+  const manifest = await file('manifest.json'), paths = filesOf(manifest as Uint8Array), coming = paths.map(([path, sum]) => file(path, sum));
   try {
     const files = await Promise.all(coming);
-    return Object.fromEntries([['manifest.json', manifest], ...paths.map((path, i) => [path, files[i]!] as const)]);
+    return Object.fromEntries([['manifest.json', manifest], ...paths.map(([path], i) => [path, files[i]!] as const)]);
   } catch (why) {
     // One file is missing, so nobody will use the others, nor those still to come.
     for (const one of coming) one.then((file) => letGo([file]), () => {});
@@ -158,8 +161,8 @@ async function fetchPack(name: string, signal: AbortSignal): Promise<PackFiles> 
 
 /** Has the browser hold a pack's files for later, one after another. */
 async function holdPack(name: string, signal: AbortSignal): Promise<void> {
-  const file = async (path: string) => new Uint8Array(await (await askFor(name, path, signal, 'low')).arrayBuffer());
-  for (const path of filesOf(await file('manifest.json'))) await file(path);
+  const file = async (path: string, sum?: string) => new Uint8Array(await (await askFor(name, path, signal, sum, 'low')).arrayBuffer());
+  for (const [path, sum] of filesOf(await file('manifest.json'))) await file(path, sum);
 }
 
 // scripts/build-map-web.sh --stage puts the renderer here in a build with 3D. Vite names both files by content, so an
@@ -284,7 +287,7 @@ export async function createMapSurface(
   let holding = false;
   const lookAhead = () => {
     if (disposed || owner.aborted || holding || [...packs.keys()].some(onItsWay)) return;
-    const name = map.packs_ahead().find((n) => !packs.has(n) && !held.has(n));
+    const name = [...map.packs_ahead(), ...uploaded ? airPacks(uploaded) : []].find((n) => !packs.has(n) && !held.has(n));
     if (!name) return;
     held.add(name);
     holding = true;
@@ -411,8 +414,9 @@ export async function createMapSurface(
         if (!ready || shown && performance.now() - began > APART_MS) return 'defer';
       }
       board.waiting = false;
-      const { rows, places, settling } = poser.pose(input, performance.now());
+      const poses = poser.pose(input, performance.now()), { rows, places, settling } = poses;
       const standing = new Set(map.pose_units(rows));
+      input.flyers = poser.looks(poses, standing);
       let painted: Map<number, { x: number; y: number }> | undefined;
       for (const [id, at] of places) if (!standing.has(id)) { places.delete(id); (painted ??= new Map()).set(id, at); }
       input.modeledWonders = wonders;

@@ -1,7 +1,7 @@
-//! Read-only observations of the VP race (VP v2): who leads at fixed turns, how often the lead
-//! changes, and which eras each empire entered and scored. Never participates in orders, RNG, saves or hashes.
+//! Read-only observations of the VP race (VP v2): who leads at fixed turns and how often the lead
+//! changes. Never participates in orders, RNG, saves or hashes.
 
-use legatum_core::{Event, GameState, scoring};
+use legatum_core::{GameState, scoring};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -41,70 +41,13 @@ pub struct EarlyBite {
 /// A turn sample of the whole race, every `SAMPLE_EVERY` turns.
 const SAMPLE_EVERY: u32 = 5;
 
-/// What one empire did with each era.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct EraOutcome {
-    pub entered: u32,
-    /// Turn it scored the era's objective, if it did.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scored: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub slot: Option<u8>,
-}
-
-/// Turns after a card is paid over which the payer's losses are counted (`CardScore`).
-pub const EXPOSURE_TURNS: u32 = 20;
-
-/// The card of an Age that began.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AgeCard {
-    /// The card's name ("Tribute").
-    pub kind: String,
-    /// "Pay" or "Fight".
-    pub family: String,
-    pub vp: u32,
-    /// The turn the Age began.
-    pub revealed: u32,
-}
-
-/// One Age card scored by one empire, and its exposure afterwards: whether it lost a city (to
-/// a capture or a sack) or was eliminated within `EXPOSURE_TURNS` turns of paying, against the
-/// same count for the rivals that had not scored the card by the end of that window.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CardScore {
-    pub seat: u8,
-    pub era: u8,
-    pub kind: String,
-    pub vp: u32,
-    /// A paid card (false: a capture card, which scores by itself).
-    pub paid: bool,
-    /// The turn the price was given up: the turn of the score, or for a Treatise the turn it
-    /// was begun. The exposure window starts here.
-    pub began: u32,
-    /// The turn it scored.
-    pub turn: u32,
-    /// Turns from the Age's reveal to `began`.
-    pub wait: u32,
-    /// The newest Age when the price was given up: the card cost that Age's price.
-    pub paid_in: u8,
-    /// Turns of the window the game lasted (`EXPOSURE_TURNS` unless the game ended first).
-    pub window: u32,
-    pub lost_city: bool,
-    pub eliminated: bool,
-    /// Rivals alive at `began` that had not scored this card by the end of the window, and how
-    /// many of them lost a city or were eliminated in it.
-    pub others: u32,
-    pub others_lost_city: u32,
-    pub others_eliminated: u32,
-}
-
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VpRaceTelemetry {
-    /// Gold income when each empire entered an era.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub entry_gold_income: BTreeMap<u8, BTreeMap<u8, i32>>,
     /// Leading team(s) by VP at each snapshot turn (ties list every leader).
     pub leaders: BTreeMap<u32, Vec<u8>>,
+    /// The turn each Age began (Ages 2 and later).
+    #[serde(default)]
+    pub ages: BTreeMap<u8, u32>,
     /// Times the strict VP leader changed to a different team (a tie in between is ignored).
     pub lead_changes: u32,
     /// Turn of the last such change (0 when the lead never changed).
@@ -113,19 +56,6 @@ pub struct VpRaceTelemetry {
     pub samples: u32,
     /// Samples with a strict leader.
     pub leader_samples: u32,
-    /// Era outcomes per seat, final.
-    #[serde(default)]
-    pub eras: BTreeMap<u8, BTreeMap<u8, EraOutcome>>,
-    /// The card of every Age that began, by era.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub cards: BTreeMap<u8, AgeCard>,
-    /// Every Age card an empire scored, in turn order, with what happened to the empire and to
-    /// its rivals over the next `EXPOSURE_TURNS` turns.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub card_scores: Vec<CardScore>,
-    /// Treatises begun and still not paid when the game ended, as (seat, era, turn begun).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub treatises_open: Vec<(u8, u8, u32)>,
     /// Decadence at the early turns (`EARLY_TURNS`), summed over empires.
     #[serde(default)]
     pub early: BTreeMap<u32, EarlyBite>,
@@ -161,17 +91,6 @@ pub struct VpRaceTelemetry {
 pub struct Observer {
     data: VpRaceTelemetry,
     last_strict_leader: Option<u8>,
-    /// The newest Age after each resolved turn's events (Ages begin at turn end).
-    newest_era: u8,
-    /// (turn, seat) of every city lost to a capture or a sack.
-    city_losses: Vec<(u32, u8)>,
-    /// The turn each seat was eliminated.
-    eliminated: BTreeMap<u8, u32>,
-    /// Treatises begun and not yet scored: (seat, era) to (turn begun, newest Age then).
-    treatises: BTreeMap<(u8, u8), (u32, u8)>,
-    /// Scores so far: (seat, era, vp, turn given up, turn scored, newest Age when given up).
-    scores: Vec<(u8, u8, u32, u32, u32, u8)>,
-    last_turn: u32,
 }
 
 fn leaders(state: &GameState) -> Vec<u8> {
@@ -195,112 +114,10 @@ fn leaders(state: &GameState) -> Vec<u8> {
 }
 
 impl Observer {
-    /// The events of a resolved turn; call it before `observe_resolved_turn` for that turn.
-    pub fn observe_events(&mut self, resolved_turn: u32, events: &[Event]) {
-        // An Age begins at turn end, after every payment of the turn: the price paid this turn
-        // was the price of the newest Age before these events.
-        let newest = self.newest_era.max(1);
-        for event in events {
-            match event {
-                Event::CityCaptured { from, .. }
-                | Event::CityRazed {
-                    from,
-                    ordered: false,
-                    ..
-                } if !from.is_barbarian() => self.city_losses.push((resolved_turn, from.0)),
-                Event::PlayerEliminated { player, .. } => {
-                    self.eliminated.entry(player.0).or_insert(resolved_turn);
-                }
-                Event::TreatiseBegun { player, era, .. }
-                | Event::TributeBegun { player, era, .. } => {
-                    self.treatises
-                        .insert((player.0, *era), (resolved_turn, newest));
-                }
-                Event::EraObjectiveScored {
-                    player, era, vp, ..
-                } => {
-                    let (began, paid_in) = self
-                        .treatises
-                        .remove(&(player.0, *era))
-                        .unwrap_or((resolved_turn, newest));
-                    self.scores.push((
-                        player.0,
-                        *era,
-                        u32::from(*vp),
-                        began,
-                        resolved_turn,
-                        paid_in,
-                    ));
-                }
-                Event::AgeBegan { era, .. } => self.newest_era = self.newest_era.max(*era),
-                _ => {}
-            }
-        }
-    }
-
-    /// Each score with its exposure window, once the game is over.
-    fn card_scores(&self) -> Vec<CardScore> {
-        let seats: Vec<u8> = self.data.eras.keys().copied().collect();
-        let in_window = |turn: u32, began: u32| turn > began && turn <= began + EXPOSURE_TURNS;
-        let lost = |seat: u8, began: u32| {
-            self.city_losses
-                .iter()
-                .any(|(t, s)| *s == seat && in_window(*t, began))
-        };
-        let fell = |seat: u8, began: u32| {
-            self.eliminated
-                .get(&seat)
-                .is_some_and(|t| in_window(*t, began))
-        };
-        self.scores
-            .iter()
-            .map(|&(seat, era, vp, began, turn, paid_in)| {
-                let card = self.data.cards.get(&era).cloned().unwrap_or_default();
-                let others: Vec<u8> = seats
-                    .iter()
-                    .copied()
-                    .filter(|s| *s != seat)
-                    .filter(|s| self.eliminated.get(s).is_none_or(|t| *t > began))
-                    .filter(|s| {
-                        !self.scores.iter().any(|&(other, e, _, b, ..)| {
-                            other == *s && e == era && b <= began + EXPOSURE_TURNS
-                        })
-                    })
-                    .collect();
-                CardScore {
-                    seat,
-                    era,
-                    paid: card.family == "Pay",
-                    kind: card.kind,
-                    vp,
-                    began,
-                    turn,
-                    wait: began.saturating_sub(card.revealed),
-                    paid_in,
-                    window: self.last_turn.saturating_sub(began).min(EXPOSURE_TURNS),
-                    lost_city: lost(seat, began),
-                    eliminated: fell(seat, began),
-                    others: others.len() as u32,
-                    others_lost_city: others.iter().filter(|s| lost(**s, began)).count() as u32,
-                    others_eliminated: others.iter().filter(|s| fell(**s, began)).count() as u32,
-                }
-            })
-            .collect()
-    }
-
     pub fn observe_resolved_turn(&mut self, resolved_turn: u32, state: &GameState) {
-        self.last_turn = resolved_turn;
-        self.newest_era = legatum_core::objectives::revealed_era(state);
         let d = &mut self.data;
-        for era in 2..=legatum_core::objectives::revealed_era(state) {
-            if let Some(card) = legatum_core::objectives::card_of(&state.setup, era) {
-                d.cards.entry(era).or_insert_with(|| AgeCard {
-                    kind: card.name().to_string(),
-                    family: card.family().name().to_string(),
-                    vp: legatum_core::objectives::card_vp(era),
-                    revealed: resolved_turn,
-                });
-            }
+        for age in 2..=state.world_age {
+            d.ages.entry(age).or_insert(resolved_turn);
         }
         let lead = leaders(state);
         if SNAPSHOT_TURNS.contains(&resolved_turn) {
@@ -364,23 +181,6 @@ impl Observer {
                 },
             );
         }
-        for p in state.players.iter().filter(|p| p.alive) {
-            for era in 2..=legatum_core::objectives::era_of(state, p.id)
-                .max(legatum_core::objectives::revealed_era(state))
-            {
-                if state
-                    .player(p.id)
-                    .eras
-                    .get(&era)
-                    .is_some_and(|r| r.entered == resolved_turn)
-                {
-                    d.entry_gold_income.entry(p.id.0).or_default().insert(
-                        era,
-                        legatum_core::economy::player_income(state, p.id).gold.total,
-                    );
-                }
-            }
-        }
         if resolved_turn > 20 && resolved_turn.is_multiple_of(SAMPLE_EVERY) {
             d.samples += 1;
             for p in state.players.iter().filter(|p| p.alive) {
@@ -416,31 +216,10 @@ impl Observer {
 
     pub fn finish(mut self, state: &GameState) -> VpRaceTelemetry {
         for p in &state.players {
-            let eras = p
-                .eras
-                .iter()
-                .map(|(era, r)| {
-                    (
-                        *era,
-                        EraOutcome {
-                            entered: r.entered,
-                            scored: r.scored.map(|s| s.turn),
-                            slot: r.scored.map(|s| s.slot),
-                        },
-                    )
-                })
-                .collect();
-            self.data.eras.insert(p.id.0, eras);
             if p.alive {
                 self.data.alive_at_end.push(p.id.0);
             }
         }
-        self.data.card_scores = self.card_scores();
-        self.data.treatises_open = self
-            .treatises
-            .iter()
-            .map(|((seat, era), (turn, _))| (*seat, *era, *turn))
-            .collect();
         self.data
     }
 }
