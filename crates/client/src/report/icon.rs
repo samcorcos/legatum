@@ -109,6 +109,11 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         }
         E::TreatiseBegun { .. } => "yield-science",
         E::CapitalTaken { .. } | E::CapitalLost { .. } => "vp",
+        E::FactionGoalCompleted { player, .. } | E::FactionGoalLost { player, .. }
+            if ctx.faction(*player).is_none() =>
+        {
+            "vp"
+        }
         // The tomb standing wears its own emblem; one taken with its city keeps the goal's mark.
         E::FactionGoalCompleted {
             faction: Faction::Egypt,

@@ -895,6 +895,7 @@ fn a_strike_met_in_the_air_is_engines_and_guns_never_a_melee() {
         t_out: 3000.0,
         striker_hit: true,
         fighter_hit: false,
+        dogfight: false,
         striker_down: true,
         fighter_down: false,
         striker_mine: false,

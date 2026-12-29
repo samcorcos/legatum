@@ -8,6 +8,11 @@ use legatum_core::kind_set::KindSet;
 use legatum_core::view::*;
 use legatum_core::*;
 
+/// Decode a gzipped JSON fixture embedded with `include_bytes!`.
+pub fn load<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> T {
+    serde_json::from_reader(flate2::read::GzDecoder::new(bytes)).unwrap()
+}
+
 /// A stable personality for hand-built AI tests. These fixtures exercise one decision at a
 /// time; their unrelated behavior must not move when a faction's climbed defaults are banked.
 pub const TEST_KNOBS: crate::Knobs = crate::Knobs::new(55, 40, 45, 80, 35);
@@ -62,6 +67,13 @@ pub fn grant_split_techs(view: &mut PlayerView) {
     for (_, old, new) in legatum_core::eras::SPLIT_TECHS {
         if view.research.known.contains(&old) && !view.research.known.contains(&new) {
             view.research.known.push(new);
+        }
+    }
+    for tech in TechId::ALL {
+        if !legatum_core::eras::in_tree(view.rule_experiments, tech)
+            && !view.research.known.contains(&tech)
+        {
+            view.research.known.push(tech);
         }
     }
 }
@@ -147,7 +159,7 @@ pub fn age_card(
             text: String::new(),
             target,
             vp: card_vp(era),
-            price: Some(objective.price(era, era, 100)),
+            price: Some(objective.price(era, era, Default::default())),
             next_price: None,
             objective,
         }],
@@ -361,8 +373,9 @@ impl ViewBuilder {
     fn refresh_research(&mut self) {
         let known: KindSet<TechId> = self.view.research.known.iter().copied().collect();
         let era = legatum_core::eras::current_era(&known);
+        let rules = self.view.rule_experiments;
         let option = |t: TechId| {
-            let def = legatum_core::eras::tech_def(t);
+            let def = legatum_core::eras::tech_def(rules, t);
             TechOption {
                 known_by: 0,
                 effects: Default::default(),
@@ -375,10 +388,10 @@ impl ViewBuilder {
                 turns: Some(5),
                 era: def.era,
                 prerequisites: def.prerequisites.to_vec(),
-                missing_prerequisites: legatum_core::eras::missing_prerequisites(&known, t),
+                missing_prerequisites: legatum_core::eras::missing_prerequisites(rules, &known, t),
                 foundation_era: legatum_core::eras::foundation_era(t),
                 missing_foundations: legatum_core::eras::missing_foundations(&known, t),
-                researchable: legatum_core::eras::researchable_with(&known, t),
+                researchable: legatum_core::eras::researchable_with(rules, &known, t),
             }
         };
         self.view.research.era = era;
@@ -667,7 +680,10 @@ impl ViewBuilder {
                 ]
                 .map(|project| ProductionItem::Project { project }),
             )
-            .filter(|i| data::item_requires(*i).is_none_or(|t| known.contains(&t)))
+            .filter(|i| {
+                data::item_requires_for_rules(Default::default(), *i)
+                    .is_none_or(|t| known.contains(&t))
+            })
             // The Rice Storehouse, Yam Relay Station and Walls of Constantinople belong to one
             // faction each, as in core.
             .filter(|i| {

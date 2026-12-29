@@ -67,11 +67,6 @@
    "sha256": "8e7b107a645e9ea6d7181df35ea16081f7a505d0d14bddcd6438dc7891e345e9"
   },
   {
-   "path": "app/src/assets/units/archer-source.png",
-   "bytes": 798635,
-   "sha256": "f459f80268880a53ae5a0e787d1efa3e8fd054ab25761a21fb9b0eaedcbd9563"
-  },
-  {
    "path": "app/src/assets/units/arquebusier-source.png",
    "bytes": 935099,
    "sha256": "2924c9ff99ca4b3d87c6b1087aeb9dcbb77dd3e92518650e7df47956c9dbd935"
@@ -182,11 +177,6 @@
    "sha256": "13f2e4a220929d1dd2650c85a88b92e44fd688efaa4f2fbdcbce3d873bc9b3c2"
   },
   {
-   "path": "app/src/assets/units/horseman-source.png",
-   "bytes": 1039831,
-   "sha256": "2ac821809abe4459ebca61431afe0b42cf8b692f695dd0ecb4a3d4228c2e6117"
-  },
-  {
    "path": "app/src/assets/units/howitzer-source.png",
    "bytes": 1612917,
    "sha256": "a76063180283caccb73a37aeda45f52e9e8e090c99d4489349aed0e3d65624f5"
@@ -255,11 +245,6 @@
    "path": "app/src/assets/units/phalangite-source.png",
    "bytes": 748690,
    "sha256": "761a40ceec831c7cb8cba83854eae0f05a6373d592f9e5abbd70991ee826c119"
-  },
-  {
-   "path": "app/src/assets/units/pikeman-source.png",
-   "bytes": 667133,
-   "sha256": "d8a3411648dcb165684a321008b1215c5e5cb0d28b124ac44a08a2dd8c8fcaf5"
   },
   {
    "path": "app/src/assets/units/reislaufer-source.png",

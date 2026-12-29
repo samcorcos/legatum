@@ -146,6 +146,7 @@ Replace text glyphs (they differ between macOS and Windows, and some render as c
 | `ui-sakoku.svg` | A torii gate with its opening barred: the closed country (Sakoku) mark. Japan is not playable, but the core still reports Sakoku events and `reportIcons.ts` and `VpHoldings.tsx` name this icon, so it stays. |
 | `ui-check.svg` | Check mark (met, ready, chosen). |
 | `ui-cross.svg` | Cross (unmet, close, remove, disband). |
+| `ui-statistics.svg` | Three bars on a baseline for the Statistics tab in the game report. |
 | `ui-trend-up.svg` | Bold up arrow: good for you, upgrade. |
 | `ui-trend-down.svg` | Bold down arrow: bad for you. |
 | `ui-tally-battle.svg` | A single upright sword with a guard swept toward the point (so a row never reads as down arrows or a cross): one battle fought, painted once per battle on a unit's record (the naming ceremony, the unit card). |

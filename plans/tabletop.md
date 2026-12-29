@@ -105,8 +105,9 @@ clock, and only where the seat sees the hex now. Far off neither can be seen to 
 Every town flies one or two pennants in its owner's colour (`flags.rs`, #3646), which the page sends in the last column of
 `update_cities`. They stream with the wind that sways the woods (`wind.wgsl`). `ROOFS` names the places a pole can stand on
 each kind of town: picked by eye, because the highest thing on a lot is often a tree or the cross of a church. **A new town pack, or
-new houses in an old one, needs its row there**; a test fails for an open town without a clear roof. Their true size is a
-speck at normal zoom, so farther off the renderer aims for a cloth 10 page pixels long, at most twice its size in the world.
+new houses in an old one, needs its row there**; a test fails for an open town without a clear roof. They are larger
+than the towns' scale on purpose (`28-3d-pennants-are-larger-than-life.md`), and grow farther off: at normal zoom the cloth is 20 page
+pixels long. A pole goes to the back of its town only when no other place is clear, because the name plate hangs there.
 
 A boat rides the swell, stone and all (`afloat.rs`): it tips and lifts in the beat and the way of the surf, less beside a town, and
 rolls a little in its own time. Where its stone meets the water lies a thin broken line of foam (`afloat.wgsl`), which a still map
@@ -141,6 +142,26 @@ none afterwards.
 Every improvement but the plain Farm has parts that move while it is in sight and not pillaged: a hoist, an ore cart, a nodding pump, cattle that look up. The works'
 pack lists their poses over one round of 24 seconds, and a corner names its part. `works::moved` picks the poses for a tile, and asks for
 8 Hz while a map unit is at least a device pixel.
+
+## What is new settles into place
+
+A new land improvement, a founded or grown town, a wonder and each stage of its building rise out of the ground and come to
+rest in 0.7 seconds (`crates/render/src/board/settling.rs`). What stood nowhere before comes from under the ground. What takes
+the place of something else starts at most 2 units low. In a town that grows only the new houses move, and its Walls never do:
+the page runs its light along new ones. A pennant goes up just after the roof it stands on. An upgraded improvement changes at
+once: the seat is told of its own upgrades alone, so one shows or goes as well when a city changes hands. A camp, a ruin and a
+Royal Tomb also stand there at once: their rows don't tell a tomb that moves from a new one, and the page does not hold a tomb
+back until the turn's production. Several things in one frame set off up to 0.27 seconds apart.
+
+The renderer decides what is new: the row has changed, and the hex was in sight on the last frame and still is. So nothing
+settles in a game that opens, on land that comes back into sight, for another player, or as the view moves. What goes out of
+sight while it rises is at rest when it comes back. A new wonder or town may need a pack that is still loading: it rises if
+the pack comes within 2 seconds, and otherwise simply stands there when it comes. A rise ends with what it was for: once that
+is gone, is something else, or lies hidden under a tomb or a wonder's site, nothing there rises for it. A new age counts only
+where it changes the look of a town (`towns::look`): one that brings no new house starts no rise and ends none. The page keeps
+the turn's order by sending each change at its own moment (`playedBoard.ts`). It calls `look_away` when it goes back to an
+earlier turn. While something rises in view, `Board::rising` asks for the next frame at once. On a stopped clock all is at
+rest.
 
 ## Walking on the 3D map
 

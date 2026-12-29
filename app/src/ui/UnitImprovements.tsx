@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import type { ReactNode } from 'react';
 import type { Breakdown, Faction, PlayerView, Resource, SupplyKind, TechId, UnitKind, UnitView } from '../types';
-import { builtInSiege, isNoGoldPlayer, itemName, siegeExplained, SIEGE_USES_IRON, techName, UNIT_STATS, unitClass, unitStatsFor } from '../data';
+import { builtInSiege, isNoGoldPlayer, itemName, siegeExplained, SIEGE_USES_IRON, techName, unitClass, unitStatsFor, unitRequires } from '../data';
 import { formatSupplyNeeds, isIndustryMode, upgradeIndustrySupplyNeeds } from '../industry';
 import { siegeTier } from '../combat';
 import { aWorks, fixClause, supplyPerMine, withArticle } from '../resources';
@@ -32,12 +32,12 @@ export function improvementReason(reason: string | null, resource: Resource | nu
   const subject = reason.startsWith('Siege: ') ? 'Siege' : 'Upgrade';
   // A Mine adds supply only on a deposit: with no supply, the deposit is the only step.
   const fix = s.supplied.total
-    ? `bring another ${resource} deposit inside your borders, or build ${aWorks(resource)} on one (+${supplyPerMine(faction)} ${resource})`
+    ? `claim another ${resource} deposit or build ${aWorks(resource)} on one (+${supplyPerMine(faction)} ${resource})`
     : `bring ${withArticle(resource)} deposit inside your borders`;
   const state = !s.supplied.total ? `You have no ${resource}`
     : (s.idle?.length ?? 0) ? `You are already ${Math.max(s.used.total - s.supplied.total, s.idle?.length ?? 0)} ${resource} short`
     : (s.held?.length ?? 0) ? `You have ${s.supplied.total} ${resource}, none spare (${s.held?.length ?? 0} reserved for construction)`
-    : `Your ${s.supplied.total} ${resource} are all in use`;
+    : `No spare ${resource} (${s.supplied.total} in use)`;
   return `${subject} needs 1 ${resource}. ${state}: ${fix}.`;
 }
 
@@ -265,8 +265,8 @@ export function upgradeCheck(
   const plan = resolveUpgradePlan(unit, view, reserved, reservedMachines, reservedSteel, reservedMunitions);
   if (!plan) return null;
   const { to, steps, cost, breakdown, need, blocker: supplyBlocker, heldBack } = plan;
-  const tech = UNIT_STATS[to].requires;
   const industry = isIndustryMode(view);
+  const tech = unitRequires(to, industry);
   const hasTech = !tech || view.research.known.includes(tech);
   const noGold = isNoGoldPlayer(view, unit.owner);
   const inUnannexedOutpost = standsInOutpost(unit, view);

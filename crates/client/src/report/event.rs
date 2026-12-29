@@ -290,7 +290,7 @@ impl Ctx<'_> {
             return Vec::new();
         };
         let faction = self.after.faction_of(me);
-        let effects = data::tech_card_effects_for(faction, tech);
+        let effects = data::tech_card_effects_in(self.after.rule_experiments, faction, tech);
         let upgrade_from = |unit: UnitKind| {
             // The short upgrade line ("Spearmen can upgrade to Pikemen") wins over one that adds rules.
             let mut from = None;
@@ -2093,8 +2093,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             let tone = ctx.tone_for(*player, true);
             match city {
                 None => {
-                    let tech = resources::stats(*resource)
-                        .revealed_by
+                    let tech = resources::revealed_by(ctx.after.rule_experiments, *resource)
                         .map_or("Research", |t| tech_name_in(ctx.after.rule_experiments, t));
                     let text = if ctx.after.rule_experiments.industry
                         && *resource == resources::Resource::Oil

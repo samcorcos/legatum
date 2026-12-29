@@ -39,6 +39,11 @@ describe('the phone city list: what needs you', () => {
     row(6, 'Zug', { item: null, name: '', status: '' }, true),
   ];
 
+  it('names the Royal Tomb without asking the player to restart the build', () => {
+    const now = { item: granary, name: 'Royal Granary', status: 'Waits for the Royal Tomb' };
+    expect(doingOf(now, false, true)).toMatchObject({ text: 'Royal Granary · Waits for the Royal Tomb', turns: null, bad: false });
+  });
+
   it('draws red exactly the cities that need you, and counts those', () => {
     expect(rows.map((r) => r.doing)).toMatchObject([
       { text: 'Castle', turns: 3, bad: false },

@@ -13,7 +13,7 @@ import { createMapSurface } from './mapSurface';
 import type { RenderInput } from './render';
 import { NORMAL } from './stance';
 import { tableStandIn } from './tableStandIn';
-import { POSE_WIDTH } from './unitPoses';
+import { POSE_WIDTH } from './poseWidth';
 
 // The page is drawn by the 2D map's own code, which needs a canvas.
 vi.mock('./tablePage', () => ({ TablePage: class { update() {} dispose() {} } }));
@@ -40,7 +40,7 @@ async function recorder() {
       return Uint32Array.from({ length: rows.length / POSE_WIDTH }, (_, i) => units[rows[i * POSE_WIDTH]!]!.id);
     },
     install_ground: () => undefined, packs_wanted: () => [], packs_ahead: () => [], wonders: () => new Uint32Array(), landmarks: () => Uint32Array.from(placed(uploads, 'update_landmarks') as number[][], (r) => r[0]!), get_ready: () => true, works: () => Uint32Array.from([...placed(uploads, 'update_improvements'), ...placed(uploads, 'update_sites')] as { tile: number }[], (r) => r.tile), towns: () => Uint32Array.from(placed(uploads, 'update_cities') as number[][], (r) => r[0]!), install_pack: () => undefined, install_page: () => undefined,
-    draw_view: () => true, painting: () => false, ambient: () => 0, busy: () => false, free: () => undefined,
+    draw_view: () => true, painting: () => false, ambient: () => 0, rising: () => false, look_away: () => undefined, busy: () => false, free: () => undefined,
   };
   const map = Object.assign(tableStandIn(48, 32), Object.fromEntries(Object.entries(accept).map(([method, run]) => [method, (...args: never[]) => {
     // A packet stands until the next of its kind. The shores come in patches.
@@ -65,7 +65,7 @@ async function recorder() {
   };
   return { draw, dispose: () => surface.dispose() };
 }
-const audit = (view: PlayerView, uploads: Upload[]) => uploads.flatMap((u) => leaks(view, u.method, u.args));
+const audit = (view: PlayerView, uploads: Upload[]) => uploads.flatMap((u) => leaks(view, u.method, u.args, undefined, undefined, POSE_WIDTH));
 const placed = (uploads: Upload[], method: string) => {
   const last = uploads.filter((u) => u.method === method).at(-1);
   return last ? (JSON.parse(last.args[0] as string) as [number, unknown[]])[1] : [];
@@ -256,7 +256,7 @@ describe.each(['p892-race-panel-t203', 'sidebar-mid-t117', 'p892-fighter-t204-14
     sides[dark] = 1;
     expect(leaks(view, 'update_borders', [sides])).toHaveLength(1);
     const pose = Float32Array.from({ length: POSE_WIDTH }, (_, i) => i === 1 ? fog : 0);
-    expect(leaks(view, 'pose_units', [pose])).toHaveLength(1);
+    expect(leaks(view, 'pose_units', [pose], undefined, undefined, POSE_WIDTH)).toHaveLength(1);
     expect(units(view, own.id)).toEqual([]);
     expect(units(view, 0xffffffff)).toHaveLength(1);
     const armed = (v: PlayerView, siege: boolean) => ({ ...v, units: v.units.map((u) => ({ ...u, siege })) });

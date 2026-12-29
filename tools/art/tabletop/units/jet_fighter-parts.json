@@ -1,0 +1,19 @@
+{
+ "type": "North American F-86F-30 Sabre, late \"6-3\" wing with the small fence",
+ "feet": {"length": 37.54, "span": 37.12, "height": 14.74},
+ "sources": {
+  "length, span and height": ["https://planesoffame.org/plane-F-86F", "https://planesizes.com/aircraft/north-american-f-86-sabre/"],
+  "wing sweep, 35 degrees": ["https://www.digitalcombatsimulator.com/upload/iblock/5c6/DCS%20F-86F%20Flight%20Manual%20EN.pdf"],
+  "places of the parts, measured on two drawings that agree": ["https://commons.wikimedia.org/wiki/File:F-86F_Sabre_drawing.svg", "https://commons.wikimedia.org/wiki/File:North_American_F-86F_Sabre_afg-041110-019.svg"]
+ },
+ "note": "Some tables give a span of 39 feet: that is a later, longer wing. Shares of the length. from and to run back from the nose, low and high up from the belly. The wheels are up, so height is the belly to the fin's tip. The tail's span is from the drawings; the height of its tips is halfway between their front (0.143) and side (0.180) views, which disagree, and fits its 10 degrees of dihedral.",
+ "ground": 0.553623,
+ "parts": {
+  "body": {"from": 0.0, "to": 0.917, "span": 0.125, "low": 0.0},
+  "wing": {"to": 0.720, "span": 0.989},
+  "stab": {"to": 1.0, "span": 0.407, "high": 0.162},
+  "fin": {"to": 0.968, "high": 0.320},
+  "fairing": {"to": 0.981},
+  "canopy": {"from": 0.101, "to": 0.371, "span": 0.077, "high": 0.177}
+ }
+}

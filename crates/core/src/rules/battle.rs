@@ -1763,7 +1763,9 @@ pub fn greece_captive_available(state: &GameState, city: CityId, captor: PlayerI
         && !c.greece_captive_paid.contains(&captor)
         && greece_captive_techs(state, c.owner, captor)
             .into_iter()
-            .any(|t| crate::eras::researchable(state.player(captor), t))
+            .any(|t| {
+                crate::eras::researchable(state.setup.rule_experiments, state.player(captor), t)
+            })
 }
 
 #[cfg(test)]

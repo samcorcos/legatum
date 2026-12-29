@@ -321,7 +321,7 @@ mod wasm {
             self.board.update_units(json).map_err(JsValue::from)
         }
 
-        /// Place the named units, thirteen numbers each, until the next call. Returns the ids that stand as solid pieces.
+        /// Place the named units, fifteen numbers each, how far it leans east and south last, until the next call. Returns the ids that stand as solid pieces.
         pub fn pose_units(&mut self, rows: &[f32]) -> Vec<u32> {
             let safe = sanitize_pose_rows(rows);
             self.board.pose_units(&safe)
@@ -434,6 +434,16 @@ mod wasm {
         /// Whether the last frame left ground to paint, so that another should follow though nothing moves.
         pub fn painting(&self) -> bool {
             self.board.painting()
+        }
+
+        /// Whether something new is still rising into its place, so that the next frame should follow at once.
+        pub fn rising(&self) -> bool {
+            self.board.rising()
+        }
+
+        /// The coming packets show another moment of the game, not the next one, so nothing in them settles into place.
+        pub fn look_away(&mut self) {
+            self.board.look_away();
         }
 
         /// Frames per second requested by visible models on the page's idle tick.

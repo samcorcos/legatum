@@ -350,7 +350,11 @@ pub fn income_change(
 ) -> Vec<economy::YieldSource> {
     if !matches!(
         tech,
-        TechId::Irrigation | TechId::PrintingPress | TechId::FusionPower | TechId::RecursiveAi
+        TechId::Irrigation
+            | TechId::PrintingPress
+            | TechId::ScientificMethod
+            | TechId::FusionPower
+            | TechId::RecursiveAi
     ) || state.player(player).techs.contains(&tech)
     {
         return Vec::new();
@@ -387,14 +391,15 @@ pub struct UpgradeChange {
     pub eligible: bool,
 }
 
-/// What researching `tech` would change that the item list cannot show: Military Engineering
-/// halves upgrade Gold, so each of the player's upgradable units shows its new price.
+/// What researching `tech` would change that the item list cannot show: one technology
+/// (`data::upgrade_discount_tech`) halves upgrade Gold, so each of the player's upgradable units shows its new price.
 pub(crate) fn tech_effects_for(state: &GameState, player: PlayerId, tech: TechId) -> TechEffects {
     let mut effects = TechEffects::default();
     if state.player(player).techs.contains(&tech) {
         return effects;
     }
-    if tech == TechId::MilitaryEngineering {
+    let rules = state.setup.rule_experiments;
+    if tech == data::upgrade_discount_tech(rules) {
         effects.upgrades = state
             .units_of(player)
             .filter_map(|unit| {
@@ -405,8 +410,7 @@ pub(crate) fn tech_effects_for(state: &GameState, player: PlayerId, tech: TechId
                     to,
                     before: upgrade_price(state, player, unit.kind, false)?.total,
                     after: upgrade_price(state, player, unit.kind, true)?,
-                    eligible: data::unit_stats(to)
-                        .requires
+                    eligible: data::unit_requires(rules, to)
                         .is_none_or(|t| state.player(player).techs.contains(&t))
                         && state
                             .map

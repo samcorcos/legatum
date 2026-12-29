@@ -86,9 +86,9 @@ export function AccountPage({ onClose, onHostSave, modal = true }: { onClose: ()
             <div className="m-field"><input ref={field} id="m-account-email" className="m-input" type="email" autoComplete="email" placeholder="you@example.com" value={email} readOnly={busy}
               aria-invalid={!!error || undefined} onChange={(e) => flow.setEmail(e.target.value)} /></div>
           </> : <>
-            <p className="m-hint">Enter the 6-digit code sent to <b>{email.trim()}</b>.</p>
+            <p className="m-hint">Enter the 6&#8209;digit code sent to <b>{email.trim()}</b>.</p>
             {devCode && <p className="m-hint" data-testid="dev-code-hint">Local dev code: <b>{devCode}</b></p>}
-            <label className="m-label" htmlFor="m-account-code">6-digit code</label>
+            <label className="m-label" htmlFor="m-account-code">6&#8209;digit code</label>
             <div className="m-field"><input ref={field} id="m-account-code" className="m-input m-code" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={7} placeholder="000000"
               value={code} readOnly={busy} aria-invalid={!!error || undefined} onChange={(e) => flow.setCode(e.target.value)} /></div>
           </>}

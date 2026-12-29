@@ -379,6 +379,7 @@ fn refine_research(
         let mut prereq_bonus = 0i64;
         for next in &view.research.catalog {
             if !next.researchable
+                && legatum_core::eras::in_tree(view.rule_experiments, next.tech)
                 && next.missing_prerequisites.len() == 1
                 && next.missing_prerequisites[0] == opt.tech
             {
@@ -580,9 +581,21 @@ fn tech_intrinsic_value(
         val += (upgrade_discount_units as i64).min(12) * per_unit;
     }
 
+    // Industry's two technologies that unlock nothing to build: their bonus is their whole worth.
+    match tech {
+        TechId::ScientificMethod => {
+            let science =
+                view.economy.science_per_turn.total * data::SCIENTIFIC_METHOD_PERCENT / 100;
+            let proj = base.with_delta(0, 0, 0, science, 0, 0, 0, 0, 0);
+            val += (i64::from(proj.win_prob_bps()) - base_prob).max(0) * 18 + 200;
+        }
+        TechId::Penicillin => val += if mil_urgent { 420 } else { 240 },
+        _ => {}
+    }
+
     let reveals_strat = Resource::STRATEGIC
         .into_iter()
-        .any(|r| legatum_core::resources::stats(r).revealed_by == Some(tech));
+        .any(|r| legatum_core::resources::revealed_by(view.rule_experiments, r) == Some(tech));
     if reveals_strat {
         val += match posture {
             WinPosture::PressDomination | WinPosture::ScienceSprint => 380,

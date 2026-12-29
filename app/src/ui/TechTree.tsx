@@ -119,7 +119,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
     return () => ro.disconnect();
   }, []);
   const metrics = treeMetrics(visibleHeight);
-  const layout = useMemo(() => techTreeLayout(researchCatalog(r), metrics), [r.catalog, r.skipped, metrics.rowStep]);
+  const layout = useMemo(() => techTreeLayout(researchCatalog(r), metrics, industry), [r.catalog, r.skipped, metrics.rowStep, industry]);
   const { positions: pos, bands, links, width, height: total, cardHeight: H } = layout;
   const columns = bands.map(b => b.techs);
   const branching = r.catalog.every(t => t.prerequisites !== undefined);

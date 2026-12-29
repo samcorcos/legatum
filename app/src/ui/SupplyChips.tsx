@@ -16,7 +16,7 @@ import { Icon, MaskIcon } from './bits';
 import { iconUrl, resourceArtUrl } from '../icons';
 import { Amounts } from './Amounts';
 import { useGame } from '../store';
-import { UNIT_STATS, itemName, pluralUnit, sameItem } from '../data';
+import { UNIT_STATS, itemName, pluralUnit, sameItem, unitRequires } from '../data';
 import { ammoniaPlant, corridorCityName, isIndustryMode, itemMachinesNeed, itemMunitionsNeed, itemSteelNeed, showIndustryChips, showMachinesChip, showMunitionsChip, showSteelChip, unitMachinesNeed, unitMunitionsNeed, unitSteelNeed } from '../industry';
 import { blockerChip } from '../whereToBuild';
 import { liveResourceBlocker, pendingSupply } from './productionPurchases';
@@ -30,7 +30,7 @@ const isShort = (s: SupplyView): boolean => (s.idle?.length ?? 0) > 0;
  * already short (idle), a build in progress holding it, or a unit whose upgrade needs it.
  */
 function blockedUpgrade(
-  view: Pick<PlayerView, 'units' | 'me' | 'research'>,
+  view: Pick<PlayerView, 'units' | 'me' | 'research' | 'industry' | 'rule_experiments'>,
   resource: Resource,
   orders: readonly Order[] = [],
   delta = 0,
@@ -45,12 +45,12 @@ function blockedUpgrade(
     const blocked = delta === 0 ? !!u.upgrade_supply_blocker : (effectiveSpare ?? 0) <= 0;
     if (!blocked) return false;
     const to = u.upgrade_to ?? UNIT_STATS[u.kind].upgradesTo;
-    const tech = to && UNIT_STATS[to].requires;
+    const tech = to && unitRequires(to, isIndustryMode(view));
     return !!to && (!tech || view.research.known.includes(tech));
   });
 }
 
-export function isMissing(view: Pick<PlayerView, 'units' | 'me' | 'research'>, s: SupplyView): boolean {
+export function isMissing(view: Pick<PlayerView, 'units' | 'me' | 'research' | 'industry' | 'rule_experiments'>, s: SupplyView): boolean {
   if (!s.revealed || s.supplied.total > 0) return false;
   return s.used.total > 0 || (s.held?.length ?? 0) > 0 || blockedUpgrade(view, s.resource);
 }
@@ -59,7 +59,7 @@ export function isMissing(view: Pick<PlayerView, 'units' | 'me' | 'research'>, s
 export const missingText = (r: Resource, faction?: string, industry = false): string => `Missing ${RESOURCE_INFO[r].name}: ${resourceUsers(r, faction, industry) ?? 'your buildings and units'} need it.`;
 
 /** Lead with the unclaimed deposits, then name the empires that hold others. */
-export function holdersText(view: Pick<PlayerView, 'tiles' | 'players' | 'me' | 'width' | 'cities' | 'units'>, r: Resource): string {
+export function holdersText(view: Pick<PlayerView, 'tiles' | 'players' | 'me' | 'width' | 'cities' | 'units' | 'team' | 'diplomacy'>, r: Resource): string {
   const name = RESOURCE_INFO[r].name;
   const { empires, held, unclaimed, nearestUnclaimed } = depositHolders(view, r);
   const deposits = (n: number) => `${n} ${name} deposit${n === 1 ? '' : 's'}`;
@@ -135,7 +135,7 @@ function inactiveDepositAdvice(s: SupplyView, view?: Pick<PlayerView, 'cities'>)
 /** The one-line hover text: the sum, and what is idle when short. */
 export function supplySummary(s: SupplyView, levy: number | null = null, view?: Pick<PlayerView, 'cities'>, queued = 0, freed = 0): string {
   const name = RESOURCE_INFO[s.resource].name;
-  if (!s.revealed) return revealHint(s.resource);
+  if (!s.revealed) return revealHint(s.resource, s.revealed_by);
   const idle = s.idle?.length ?? 0;
   if (idle > 0) return `${name}: needs ${s.used.total}, supplies ${s.supplied.total}, so ${idleCountText(idle)}`;
   if (s.supplied.total === 0) {
@@ -234,7 +234,7 @@ export function SupplyTip({ cut = [], s, idleEntries: entries, used, view, missi
   const industry = isIndustryMode(view);
   const levy = view ? levyUntil(view, s) : null;
   const name = RESOURCE_INFO[s.resource].name;
-  if (!s.revealed) return <div className="bd supply-tip supply-reveal-tip"><div className="bd-title">{revealHint(s.resource)}</div><div className="bd-note supply-users">Used for this era: {resourceUsersThisEra(s.resource, era ?? 0, faction, industry)}.</div></div>;
+  if (!s.revealed) return <div className="bd supply-tip supply-reveal-tip"><div className="bd-title">{revealHint(s.resource, s.revealed_by)}</div><div className="bd-note supply-users">Used for this era: {resourceUsersThisEra(s.resource, era ?? 0, faction, industry)}.</div></div>;
   const idle = s.idle ?? [];
   const list = entries ?? idle.map((label) => ({ label, hex: null }));
   const users = used?.users ?? s.used.parts.map(([label, count]) => ({ label, count, targets: [] }));

@@ -16,6 +16,7 @@ import { exportRetainedHistories } from '../../platform/archive';
 import { listCampaignTurns } from '../../platform/autosaveStore';
 import { connectionWord } from '../../connectionWords';
 import { canPause, isPaused, setPaused } from '../../pause';
+import { canSendFeedback } from '../../sendFeedback';
 import { currentCampaign, isGodView, isReadOnlyObserver, useGame } from '../../store';
 import { Icon } from '../../ui/index';
 import { LineIcon, type LineIconName } from '../kit/lineIcons';
@@ -100,8 +101,8 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
   const listed = room ? listedRoomName(room) : null;
   const signedIn = !!session && accountsEnabled();
   const { rows, more } = menuRows({
-    kind, hostHere, turn: view.turn, godView, watching, accounts: accountsEnabled(), listed: !!listed, hash: !!hash, pause: pausable, ask: !readOnly && !view.finished,
-    liveFeedback: !readOnly && kind !== 'remote' && speechRecognitionSupported(),
+    kind, hostHere, turn: view.turn, godView, watching, accounts: accountsEnabled(), listed: !!listed, hash: !!hash, pause: pausable, ask: !readOnly && !view.finished, feedback: canSendFeedback(),
+    liveFeedback: !readOnly && (kind !== 'remote' || hostHere) && speechRecognitionSupported(),
   });
   // God view is nobody's: no empire's name or portrait in the head.
   const faction = godView ? undefined : view.players.find((p) => p.id === view.me)?.faction;
@@ -127,6 +128,7 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
       case 'account': return <Row key={id} testid="menu-account" icon={line('account')} label={account.label} sub={account.sub} onTap={dialog('account')} />;
       case 'ask': return <Row key={id} testid="menu-ask" icon={line('guide')} label="Ask a question" sub="Answers from your own game" onTap={go(() => requestAnimationFrame(openAsk))} />;
       case 'guide': return <Row key={id} testid="menu-guide" icon={line('guide')} label="How to Play" sub="The rulebook" onTap={go(openGuide)} />;
+      case 'feedback': return <Row key={id} testid="menu-feedback" icon={line('feedback')} label="Send feedback" sub="Ideas and problems, posted publicly" onTap={dialog('feedback')} />;
       case 'research': return <Row key={id} icon={<Icon name="milestone-six-techs" size={20} />} label="Research" sub={`${possessiveOf(empireOfPlayer(view, view.me))} technologies`} onTap={go(() => s().set({ techOpen: true }))} />;
       case 'cities': return <Row key={id} testid="menu-cities" icon={<Icon name="city" size={20} />} label="Cities" sub={readOnly ? 'Cities and army' : 'Your cities and army'} value={cities} onTap={go(() => s().set({ citiesOpen: true }))} />;
       case 'earlier': return <Row key={id} testid="menu-earlier" icon={line('earlier')} label="Load an earlier turn" sub={earliest === undefined ? null : earliest === null ? 'None saved yet' : `Back as far as turn ${earliest}`} onTap={dialog('earlier')} />;

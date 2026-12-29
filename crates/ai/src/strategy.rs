@@ -106,10 +106,19 @@ impl Strategy {
         let preferred = match self {
             Self::Rush => matches!(
                 tech,
-                Feudalism | Engineering | Machinery | Mathematics | Chivalry | Gunpowder
+                Feudalism
+                    | Engineering
+                    | Machinery
+                    | Mathematics
+                    | Chivalry
+                    | Gunpowder
+                    | PikeAndShot
             ),
             Self::Wide => matches!(tech, Irrigation | CodeOfLaws | CropRotation),
-            Self::Science => matches!(tech, Writing | Education | PrintingPress | Electronics),
+            Self::Science => matches!(
+                tech,
+                Writing | Education | PrintingPress | ScientificMethod | Electronics
+            ),
             Self::Turtle => matches!(
                 tech,
                 Masonry | Feudalism | Writing | CodeOfLaws | Philosophy | MilitaryEngineering

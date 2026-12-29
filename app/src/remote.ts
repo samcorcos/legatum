@@ -13,14 +13,12 @@ import type {
   CombinedAttackInput,
   CombinedUnitForecast,
   DealSuggestion,
-  Event,
   Faction,
   GameSetup,
   Hex,
   Order,
   OrderError,
   PlayerView,
-  TeamId,
   TreatyKind,
   TurnResult,
 } from './types';
@@ -77,13 +75,20 @@ export type ClientMsg =
   /** Eliminated-team observer perspective switch (`null` = full map, `number` = empire fog view). */
   | { type: 'observer_perspective'; perspective: number | null };
 
+// On the wire the turn number names the following planning view.
+type WireTurn = Pick<TurnResult, 'turn' | 'events' | 'hash' | 'finished' | 'winner'>;
+
+function resolvedTurn({ turn, events, hash, finished, winner }: WireTurn): TurnResult {
+  return { turn: turn - 1, events, hash, finished, winner };
+}
+
 export type ServerMsg =
   | { type: 'seat_token'; seat: number; game_id: string; token: string }
-  | { type: 'welcome'; seat: number; game_id: string; orders: Order[]; map_pings?: boolean; deal_quotes?: boolean; deal_quote_gpt?: boolean; deal_quote_trade?: boolean; observer_perspectives?: boolean; combined_forecast?: boolean; raze_aircraft?: boolean; pause?: boolean }
+  | { type: 'welcome'; seat: number; game_id: string; orders: Order[]; last_turn?: WireTurn; map_pings?: boolean; deal_quotes?: boolean; deal_quote_gpt?: boolean; deal_quote_trade?: boolean; observer_perspectives?: boolean; combined_forecast?: boolean; raze_aircraft?: boolean; pause?: boolean }
   | { type: 'view'; view: PlayerView; observer?: boolean; perspective?: number | null }
   | { type: 'seats'; seats: SeatStatus[]; turn_seconds_left?: number | null; paused_by?: string | null }
   | { type: 'validation'; errors: OrderError[] }
-  | { type: 'turn'; turn: number; events: Event[]; hash: string; finished: boolean; winner: TeamId | null }
+  | ({ type: 'turn' } & WireTurn)
   | { type: 'forecast'; req_id: number; forecast: BattleForecast | null }
   | { type: 'assault'; req_id: number; assault: CityAssaultForecast | null }
   | { type: 'combined_forecast'; req_id: number; turn: number; queue_revision: number; forecast: CombinedUnitForecast | null }
@@ -221,6 +226,7 @@ export const MSG_STILL_TOO_FAST = 'You are still sending too much, too fast. Wai
 export type ConnState = 'connecting' | 'open' | 'reconnecting' | 'closed' | 'taken';
 
 export interface RemoteViewMeta {
+  sameGame: boolean;
   observer: boolean;
   perspective: number | null;
 }
@@ -366,7 +372,7 @@ export type RemotePhase =
   | { kind: 'closed' }
   | { kind: 'claiming'; socket: SocketLike; attempts: number }
   | { kind: 'joining'; socket: SocketLike; attempts: number }
-  | { kind: 'awaiting-view'; socket: SocketLike; welcomeOrders: Order[]; reconnecting: boolean; resync: boolean }
+  | { kind: 'awaiting-view'; socket: SocketLike; welcomeOrders: Order[]; report?: WireTurn; reconnecting: boolean; resync: boolean }
   | { kind: 'open'; socket: SocketLike }
   | { kind: 'turn-pending-view'; socket: SocketLike; pendingTurn: TurnResult; timer: ReturnType<typeof setTimeout> }
   | { kind: 'reconnecting'; attempts: number; timer: ReturnType<typeof setTimeout> }
@@ -707,7 +713,7 @@ export class RemoteClient implements GameClient {
             ? prev.reconnecting
             : false;
         // Restore the server snapshot with the following view, before enabling Ready.
-        this._phase = { kind: 'awaiting-view', socket: sock, welcomeOrders: decodeOrders(msg.orders), reconnecting, resync };
+        this._phase = { kind: 'awaiting-view', socket: sock, welcomeOrders: decodeOrders(msg.orders), report: msg.last_turn, reconnecting, resync };
         rememberSeat({ seat: this.seat, name: this.name, gameId: this.gameId, token: this.token ?? undefined, room: this.room });
         this.stopPing();
         this.pingTimer = this.timers.every(() => this.send({ type: 'ping' }), 20000);
@@ -721,11 +727,12 @@ export class RemoteClient implements GameClient {
         if (prev.kind === 'turn-pending-view') this.timers.clear(prev.timer);
         const resync = prev.kind === 'awaiting-view' && prev.resync;
         const welcomeOrders = prev.kind === 'awaiting-view' ? prev.welcomeOrders : null;
-        const resetOrders = !this.cachedView || this.viewGameId !== this.gameId || this.cachedView.turn !== msg.view.turn;
+        const sameGame = this.viewGameId !== null && this.viewGameId === this.gameId;
+        const resetOrders = !this.cachedView || !sameGame || this.cachedView.turn !== msg.view.turn;
         this.cachedView = msg.view;
         this.viewGameId = this.gameId;
         this.observerUnlocked = msg.observer === true;
-        const meta: RemoteViewMeta = { observer: this.observerUnlocked, perspective: msg.perspective ?? null };
+        const meta: RemoteViewMeta = { sameGame, observer: this.observerUnlocked, perspective: msg.perspective ?? null };
         this.forecasts.clear();
         this.forecastReq.clear();
         this.assaults.clear();
@@ -749,7 +756,10 @@ export class RemoteClient implements GameClient {
           this.validatingOrders = [];
         }
         if (resync || resetOrders) this.errors = [];
-        if (resetOrders && !turn) this.lastTurn = null;
+        if (resetOrders && !turn) {
+          const report = prev.kind === 'awaiting-view' ? prev.report : undefined;
+          this.lastTurn = report?.turn === msg.view.turn ? resolvedTurn(report) : null;
+        }
         if (!resync) this._phase = { kind: 'open', socket: sock };
         const viewGen = this.gen;
         this.listeners.view?.(msg.view, turn, resetOrders, meta);
@@ -764,8 +774,7 @@ export class RemoteClient implements GameClient {
       case 'turn': {
         if (this._phase.kind !== 'open' && this._phase.kind !== 'turn-pending-view') break;
         this.clearPhaseTimer(this._phase);
-        // The wire carries the new planning turn; TurnResult names the turn just resolved.
-        const pendingTurn: TurnResult = { turn: msg.turn - 1, events: msg.events, hash: msg.hash, finished: msg.finished, winner: msg.winner };
+        const pendingTurn = resolvedTurn(msg);
         this.lastTurn = pendingTurn;
         const timer = this.timers.set(() => {
           if (this._phase.kind !== 'turn-pending-view' || this._phase.socket !== sock || this._phase.timer !== timer) return;

@@ -2100,7 +2100,7 @@ impl Planner<'_> {
         // known), take the step, so the line can climb on to current units.
         let outdated = to_stats
             .upgrades_to
-            .and_then(|next| data::unit_stats(next).requires)
+            .and_then(|next| data::unit_requires(self.view().rule_experiments, next))
             .is_some_and(|t| self.view().research.known.contains(&t));
         outdated
             || crate::composition::worth(to, to_stats.strength, to_stats.ranged)
@@ -2221,7 +2221,7 @@ impl Planner<'_> {
                     .view()
                     .research
                     .known
-                    .contains(&legatum_core::TechId::MassMobilisation)
+                    .contains(&data::home_heal_tech(self.view().rule_experiments))
                 {
                     data::MASS_MOBILISATION_HOME_HEAL
                 } else {
@@ -2233,7 +2233,7 @@ impl Planner<'_> {
                     .view()
                     .research
                     .known
-                    .contains(&legatum_core::TechId::ReplaceableParts)
+                    .contains(&data::field_heal_tech(self.view().rule_experiments))
                 {
                     data::REPLACEABLE_PARTS_FIELD_HEAL
                 } else {

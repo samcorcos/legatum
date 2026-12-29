@@ -127,7 +127,7 @@ pub(crate) fn owner_tile_yields(
     research: Option<TechId>,
 ) -> Yields {
     let player = state.player(owner);
-    crate::resources::tile_yields(player.faction, tile, |t| {
+    crate::resources::tile_yields(state.setup.rule_experiments, player.faction, tile, |t| {
         player.techs.contains(&t) || research == Some(t)
     })
 }
@@ -140,9 +140,12 @@ pub(crate) fn owner_tile_potential(
     tile: &crate::state::Tile,
 ) -> Yields {
     let player = state.player(owner);
-    let mut y = crate::resources::tile_potential_yields(player.faction, tile, |t| {
-        player.techs.contains(&t)
-    });
+    let mut y = crate::resources::tile_potential_yields(
+        state.setup.rule_experiments,
+        player.faction,
+        tile,
+        |t| player.techs.contains(&t),
+    );
     // The Inca have no Gold, so it never draws their borders.
     if data::no_gold_rules(
         state.setup.rule_experiments.faction_rules_off,
@@ -998,14 +1001,19 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
         if has_works && !is_centre && working_farm(state, tile) {
             farms += 1;
         }
-        let bonus = crate::improvements::tile_improvement_yields(tile, is_centre, knows);
+        let bonus = crate::improvements::tile_improvement_yields(
+            state.setup.rule_experiments,
+            tile,
+            is_centre,
+            knows,
+        );
         if bonus != Yields::ZERO {
             // A known resource counts as a resource only when its own works (or the city centre)
             // yield it; a mismatched terrain improvement on the deposit (a Farm on Oil) is listed
             // as that improvement.
             if let Some(resource) = tile
                 .resource
-                .filter(|r| crate::resources::known(*r, knows))
+                .filter(|r| crate::resources::known(state.setup.rule_experiments, *r, knows))
                 .filter(|r| is_centre || crate::improvements::has_resource_improvement(tile, *r))
             {
                 resources += bonus;
@@ -1318,6 +1326,10 @@ fn apply_yields_base_modifiers<'a, const FULL: bool>(
             y.add("Mongols: long-road commerce", Yields::new(0, 0, gold, 0));
         }
         _ => {}
+    }
+    if rules.industry && knows(TechId::ScientificMethod) && has_building(BuildingKind::University) {
+        let science = y.y.total.science * data::SCIENTIFIC_METHOD_PERCENT / 100;
+        y.add("Scientific Method", Yields::new(0, 0, 0, science));
     }
     if knows(TechId::RecursiveAi) {
         y.add(
@@ -2103,7 +2115,7 @@ pub fn tech_known_by(state: &GameState, p: crate::types::PlayerId, tech: TechId)
 /// Science cost of a tech for a player: the base cost, less tech diffusion (each other living
 /// empire that knows it, up to `TECH_DIFFUSION_MAX`).
 pub fn tech_cost(state: &GameState, p: crate::types::PlayerId, tech: TechId) -> Breakdown {
-    let base = data::tech_stats(tech).cost;
+    let base = data::tech_stats(state.setup.rule_experiments, tech).cost;
     // A closed country (Sakoku) learns nothing from abroad: no diffusion discount.
     let closed = crate::goals::is_closed(state, p);
     let others = if closed {
@@ -2164,7 +2176,7 @@ pub(crate) fn tech_cost_total(
     has_education: bool,
     extra_cities: i32,
 ) -> i32 {
-    let base = data::tech_stats(tech).cost;
+    let base = data::tech_stats(state.setup.rule_experiments, tech).cost;
     let others = if closed { 0 } else { others_known };
     let pct = (others * TECH_DIFFUSION_PER_EMPIRE).min(TECH_DIFFUSION_MAX);
     let mut total = base * (100 - pct) / 100;
@@ -2184,7 +2196,7 @@ pub(crate) fn tech_cost_total(
 /// Whether the player may research `tech` now: the strict era gate. It must be unknown and in
 /// the player's current era; there are no prerequisites inside an era (`crate::eras`).
 pub fn tech_available(state: &GameState, p: crate::types::PlayerId, tech: TechId) -> bool {
-    crate::eras::researchable(state.player(p), tech)
+    crate::eras::researchable(state.setup.rule_experiments, state.player(p), tech)
 }
 
 /// Number of additional cities and live Settlers beyond the first, used to scale Settler cost.
@@ -3853,7 +3865,7 @@ mod tests {
             .techs
             .insert(TechId::BronzeWorking);
         // The discounted cost is rounded once: the listed cost times 90 / 100, rounded down.
-        let base = data::tech_stats(TechId::BronzeWorking).cost;
+        let base = data::tech_stats(s.setup.rule_experiments, TechId::BronzeWorking).cost;
         assert_eq!(
             tech_cost(&s, PlayerId(0), TechId::BronzeWorking).total,
             base * 90 / 100
@@ -4129,8 +4141,12 @@ mod tests {
                     tile_totals.food += crate::rivers::RIVER_CITY_FOOD;
                 }
                 if center.landmark.is_none() {
-                    tile_totals +=
-                        crate::improvements::tile_improvement_yields(center, true, knows);
+                    tile_totals += crate::improvements::tile_improvement_yields(
+                        s.setup.rule_experiments,
+                        center,
+                        true,
+                        knows,
+                    );
                 }
             }
             for h in worked_tiles(&s, c) {
@@ -4139,7 +4155,12 @@ mod tests {
                 {
                     tile_totals += data::terrain_yields(faction, tile.terrain)
                         + crate::resources::tile_river_yields(tile)
-                        + crate::improvements::tile_improvement_yields(tile, false, knows);
+                        + crate::improvements::tile_improvement_yields(
+                            s.setup.rule_experiments,
+                            tile,
+                            false,
+                            knows,
+                        );
                 }
             }
             let buildings: Vec<BuildingKind> = c.buildings.iter().copied().collect();

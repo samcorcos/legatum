@@ -733,8 +733,7 @@ impl Planner<'_> {
         let mut refit = 0;
         let mut next = kind;
         while let Some(to) = data::unit_stats(next).upgrades_to {
-            if !data::unit_stats(to)
-                .requires
+            if !data::unit_requires(v.rule_experiments, to)
                 .is_none_or(|t| v.research.known.contains(&t))
             {
                 break;
@@ -912,9 +911,9 @@ impl Planner<'_> {
         }
         self.ctx.own_units.iter().any(|u| {
             composition::is_combat(u.kind)
-                && data::unit_stats(u.kind)
-                    .upgrades_to
-                    .is_some_and(|to| data::unit_stats(to).requires == Some(tech))
+                && data::unit_stats(u.kind).upgrades_to.is_some_and(|to| {
+                    data::unit_requires(self.view().rule_experiments, to) == Some(tech)
+                })
         })
     }
 
@@ -5226,7 +5225,9 @@ impl Planner<'_> {
                         return 0;
                     }
                     if self.decisions.modernization_value == 0
-                        && composition::obsolete(unit, |t| self.view().research.known.contains(&t))
+                        && composition::obsolete(self.view().rule_experiments, unit, |t| {
+                            self.view().research.known.contains(&t)
+                        })
                     {
                         return 0;
                     }
@@ -6726,7 +6727,7 @@ impl Planner<'_> {
                 .view()
                 .research
                 .known
-                .contains(&legatum_core::TechId::MilitaryEngineering)
+                .contains(&data::upgrade_discount_tech(self.view().rule_experiments))
             {
                 (cost * 3 + 3) / 4
             } else {

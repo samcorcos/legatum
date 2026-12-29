@@ -11,6 +11,8 @@ Privacy section is the promise to players.
   the bar gives its written answer. A rules change deploys the Worker again.
 - The model gets the in-game Guide (`app/public/guide/phone.json`, without the credits), then the facts, then the
   question. The Guide and instructions are the same for everyone, so they are read from the prompt cache.
+- Claude can cite only the ids of real facts and Guide sections: the reply's schema lists them. A section's id is made from its
+  title, because Claude mixed up numbered ones.
 - `check` in `src/model.ts` refuses a reply that names an unknown source or place, holds a number that neither the
   game's facts nor the Guide sections it cites hold, or is not plain text. It matches figures, not meaning, so a true figure can still be used
   wrongly. For any error the page shows its written answer.
@@ -27,7 +29,8 @@ Privacy section is the promise to players.
 
 1. Use an Anthropic organization that cannot spend beyond its included credit: no purchased balance, automatic reload
    or invoicing. Make a key for this Worker alone.
-2. Limit what hosting can cost. On the Workers Free plan nothing is billed. On Workers Paid, open Billing, then Spend
+2. Optional on Workers Paid: limit what hosting can cost. The maintainer went live without a limit on 28 December 2026, because
+   300 questions a day are far below what the plan includes. On the Workers Free plan nothing is billed. To set one, open Billing, then Spend
    Management in the Cloudflare dashboard and set a spending limit for Workers and one for Durable Objects. They count
    only use beyond what the plan includes, and are not exact. Each lasts until the next billing period, or until it is
    raised or removed.

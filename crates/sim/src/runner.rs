@@ -1215,7 +1215,7 @@ pub fn record(index: usize, p: &Played, wall_ms: u64, keep_hashes: bool) -> Game
                 alive: x.alive,
                 vp: scoring::vp_total(st, x.id),
                 cities: st.cities_of(x.id).count() as u32,
-                techs: x.techs.len() as u32,
+                techs: legatum_core::eras::known_count(st.setup.rule_experiments, &x.techs) as u32,
                 population: st.cities_of(x.id).map(|c| c.population).sum(),
                 gold: Some(x.gold),
             })
@@ -1767,10 +1767,8 @@ mod tests {
         }
     }
 
-    /// The test gates select this slow test by its name (`.config/nextest.toml`), so it keeps the
-    /// opening league's name until those filters change with it.
     #[test]
-    fn opening_league_twenty_standard_games_finish_without_panics_or_stalls() {
+    fn twenty_standard_games_have_no_panics_and_at_most_two_stalls() {
         let opts = standard_opts();
         // The twenty games are independent and seeded by index, so they play side by side (this one test was the
         // whole critical path of the gate's test step: about 280 s run one after another). The checks below run

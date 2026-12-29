@@ -76,6 +76,15 @@ describe("asking", () => {
     expect(await (await post({ question: "q", facts })).json()).toEqual({ error: "credit" });
   });
 
+  it("lets Claude cite and offer only ids that exist", async () => {
+    await post({ question: "q", facts });
+    const { $defs, properties } = sent[0]!.body.output_config.format.schema;
+    const ids = (field: string) => { const { items } = properties[field]; return (items.$ref ? $defs[items.$ref.split("/").at(-1)] : items).enum; };
+    expect(ids("next")).toEqual(facts.map((f) => f.id));
+    expect(ids("sources")).toEqual([...facts, ...SECTIONS].map((f) => f.id));
+    expect(new Set(ids("sources")).size).toBe(ids("sources").length);
+  });
+
   it("says busy when Claude can't be reached", async () => {
     vi.stubGlobal("fetch", async () => { throw new TypeError("network"); });
     expect(await (await post({ question: "q", facts })).json()).toEqual({ error: "busy" });

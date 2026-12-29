@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { FACTION_GOAL, FACTION_INFO, factionGoalTerms } from '../data';
 import { FACTION_SHEETS } from '../factionSheets';
 import { feel, useCombatFx } from '../feel';
+import { withThe } from '../resources';
 import { useGame } from '../store';
 import { Amounts } from '../ui/Amounts';
 import { Icon } from '../ui/bits';
@@ -92,7 +93,7 @@ export function PeopleIntro() {
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   if (!faction) return null;
   if (playing && playingUrl) return <div className="era-takeover people-intro filming" role="dialog" aria-modal="true" aria-label="A new beginning" data-game-overlay>
-    <Cinematic key={filmKey} src={playingUrl} title="A new beginning" done={finish} testId="opening-cinematic" />
+    <Cinematic key={filmKey} src={playingUrl} kicker="A new beginning" title={`You lead ${withThe(FACTION_INFO[faction].name)}`} done={finish} testId="opening-cinematic" />
   </div>;
   const info = FACTION_INFO[faction];
   const sheet = FACTION_SHEETS[faction];

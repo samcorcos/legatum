@@ -1263,7 +1263,7 @@ impl<'a> Planner<'a> {
             return false;
         }
         let mut needed = KindSet::new();
-        crate::investment::prerequisites(tech, &r.known, &mut needed);
+        crate::investment::prerequisites(self.view().rule_experiments, tech, &r.known, &mut needed);
         needed.insert(tech);
         if r.current.is_some_and(|t| needed.contains(&t)) {
             return true;

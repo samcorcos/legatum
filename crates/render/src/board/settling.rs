@@ -1,0 +1,383 @@
+//! What has just been built settles into place: it rises out of the ground, and comes to rest within a second.
+//!
+//! Only a change on a hex that was in sight on the last frame, and still is, counts as new. So nothing settles when a
+//! game opens, when land comes back into sight, or when the view moves. A new piece's pack may still be on its way: it rises
+//! if it comes in time, and is at rest if it comes later.
+use super::landmarks::Landmark;
+use super::packets::{City, Improvement, Sight, Site};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// How long one thing takes, in seconds.
+const RISE: f32 = 0.7;
+/// Things that come in one frame set off this far apart, or closer, so that none is later than the last number.
+const APART: [f32; 2] = [0.09, 0.27];
+/// How long something new waits for its pack. Later than this it would rise long after what built it.
+const WAIT: f32 = 2.;
+/// How far below its place something starts that takes the place of something else: a share of its height, and at most
+/// so many map units. More would show the old one gone.
+const LOW: [f32; 2] = [0.35, 2.];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Kind {
+    Work,
+    Town,
+    Wonder,
+}
+
+/// How something came to its hex.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Came {
+    /// Nothing stood there, so it comes from wholly under the ground.
+    Nothing,
+    /// It stands in the place of something else.
+    Other,
+    /// A town that was this one, with the same pack. Once that is here, the board tells which of its lots are new.
+    Grew(City),
+    /// A town that keeps these of its lots. Only what is new in it moves.
+    Lots(BTreeSet<usize>),
+}
+
+#[derive(Default)]
+pub struct Settling {
+    /// The hexes that the last frame showed in sight.
+    seen: Vec<bool>,
+    /// What waits for its first frame or its pack, in the order it came, and since when.
+    due: Vec<((Kind, u32), Came, Option<f32>)>,
+    /// What is on its way up, and since when.
+    under_way: BTreeMap<(Kind, u32), (Came, f32)>,
+}
+
+impl Settling {
+    /// What comes before the next frame was there before the player looked.
+    pub fn look_away(&mut self) {
+        *self = Self::default();
+    }
+
+    /// What was new on these hexes is gone, or is something else now. Its rise ends with it, also one that has yet to start.
+    pub fn end(&mut self, kind: Kind, tiles: impl IntoIterator<Item = u32>) {
+        for tile in tiles {
+            self.due.retain(|d| d.0 != (kind, tile));
+            self.under_way.remove(&(kind, tile));
+        }
+    }
+
+    /// Something new stands on a hex.
+    pub fn add(&mut self, sight: &Option<Sight>, kind: Kind, tile: u32, from: Came) {
+        let live = (sight.as_ref().and_then(|s| s.tile(tile))).is_some_and(|t| t.1);
+        self.end(kind, [tile]);
+        if live && self.seen.get(tile as usize) == Some(&true) {
+            self.due.push(((kind, tile), from, None));
+        }
+    }
+
+    /// What a town was before it grew, until [`Self::keep`].
+    pub fn grew(&self, tile: u32) -> Option<&City> {
+        match self.town(tile) {
+            Some(Came::Grew(was)) => Some(was),
+            _ => None,
+        }
+    }
+
+    /// A town that grew had some lots, and has these now. If none is new, nothing in it rises.
+    pub fn keep(&mut self, tile: u32, had: BTreeSet<usize>, has: impl IntoIterator<Item = usize>) {
+        if has.into_iter().all(|lot| had.contains(&lot)) {
+            self.end(Kind::Town, [tile]);
+        } else if let Some(due) = self.due.iter_mut().find(|d| d.0 == (Kind::Town, tile)) {
+            due.1 = Came::Lots(had);
+        }
+    }
+
+    /// How a town that has not come to rest came to its hex.
+    pub fn town(&self, tile: u32) -> Option<&Came> {
+        let key = (Kind::Town, tile);
+        let due = self.due.iter().find(|d| d.0 == key).map(|d| &d.1);
+        due.or_else(|| self.under_way.get(&key).map(|r| &r.0))
+    }
+
+    /// Start a frame at this time on the clock. What is due sets off once it `stands`. What no longer does, or has gone out
+    /// of sight, is at rest for good, and on a stopped clock all is.
+    pub fn start(&mut self, now: f32, sight: Option<&Sight>, stands: impl Fn(Kind, u32) -> bool) {
+        let live = |tile| sight.and_then(|s| s.tile(tile)).is_some_and(|t| t.1);
+        self.under_way.retain(|&(kind, tile), (_, since)| {
+            now > 0. && live(tile) && stands(kind, tile) && now - *since < RISE
+        });
+        let mut ready = vec![];
+        for (key, from, since) in std::mem::take(&mut self.due) {
+            let since = since.unwrap_or(now);
+            if now <= 0. || !live(key.1) || now - since > WAIT {
+                continue;
+            }
+            if stands(key.0, key.1) {
+                ready.push((key, from));
+            } else {
+                self.due.push((key, from, Some(since)));
+            }
+        }
+        let apart = APART[0].min(APART[1] / ready.len() as f32);
+        for (n, (key, from)) in ready.into_iter().enumerate() {
+            self.under_way.insert(key, (from, now + n as f32 * apart));
+        }
+        let tiles = sight.iter().flat_map(|s| &s.tiles);
+        self.seen.clear();
+        self.seen
+            .extend(tiles.map(|t| t.is_some_and(|(_, live, _)| live)));
+    }
+
+    /// How far something so high is still below its place, or none once it is at rest.
+    pub fn below(&self, kind: Kind, tile: u32, now: f32, high: f32) -> Option<f32> {
+        let (from, since) = self.under_way.get(&(kind, tile))?;
+        // It sets off at once, or bare earth would show first, and slows down until it rests.
+        let left = (1. - (now - since) / RISE).clamp(0., 1.).powi(2);
+        let deep = match from {
+            Came::Other => (LOW[0] * high).min(LOW[1]),
+            Came::Nothing | Came::Grew(_) | Came::Lots(_) => high,
+        };
+        Some(deep * left)
+    }
+}
+
+/// Whether a town is new or has grown, in size or in age. Another people's, taken this turn, is neither. `pack` names the one
+/// that a town is built from.
+pub fn grown(before: &[City], city: &City, pack: impl Fn(&City) -> String) -> Option<Came> {
+    match before.binary_search_by_key(&city.tile, |c| c.tile) {
+        Err(_) => Some(Came::Nothing),
+        Ok(k) => {
+            let old = &before[k];
+            let more = city.tier > old.tier || city.era > old.era;
+            let same = pack(city) == pack(old);
+            let came = if same {
+                Came::Grew(old.clone())
+            } else {
+                Came::Other
+            };
+            (more && (city.id, city.faction) == (old.id, old.faction)).then_some(came)
+        }
+    }
+}
+
+/// Whether an improvement is new. An upgrade is not: the seat is told of its own alone, so one shows or goes as well when a
+/// city changes hands. Nor is one that comes to light where a camp or a tomb stood.
+pub fn worked(before: &[Improvement], sites: &[Site], new: &Improvement) -> Option<Came> {
+    match before.binary_search_by_key(&new.tile, |i| i.tile) {
+        Ok(k) => (before[k].kind != new.kind).then_some(Came::Other),
+        Err(_) => (sites.iter().all(|s| s.tile != new.tile)).then_some(Came::Nothing),
+    }
+}
+
+/// Whether a wonder is new, or has come further.
+pub fn raised(before: &[Landmark], mark: &Landmark) -> Option<Came> {
+    // The finished one comes after its last stage.
+    let stage = |l: &Landmark| if l.2 == 0 { 4 } else { l.2 };
+    match before.binary_search_by_key(&mark.0, |l| l.0) {
+        Ok(k) if before[k].1 == mark.1 => (stage(mark) > stage(&before[k])).then_some(Came::Other),
+        Ok(_) => Some(Came::Other),
+        Err(_) => Some(Came::Nothing),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use legatum_core::types::BuildingKind::{GrandCanal, MaribDam};
+
+    fn sight(live: [bool; 3]) -> Option<Sight> {
+        let tiles = live.map(|l| format!(r#"["Plains",{l},0]"#)).join(",");
+        Sight::read(&format!(
+            r#"{{"format":{},"seat":0,"size":[3,1],"tiles":[{tiles}]}}"#,
+            crate::board::packets::FORMAT
+        ))
+        .ok()
+    }
+
+    #[test]
+    fn only_what_comes_on_land_that_stays_in_sight_settles() {
+        let (first, then) = (sight([true, true, false]), sight([true, false, true]));
+        let mut own = Settling::default();
+        let all = |own: &mut Settling, s: &Option<Sight>| {
+            (0..3).for_each(|t| own.add(s, Kind::Work, t, Came::Nothing));
+        };
+        let below = |own: &Settling, now| [0, 1, 2].map(|t| own.below(Kind::Work, t, now, 8.));
+        // A game that opens.
+        all(&mut own, &first);
+        own.start(5., first.as_ref(), |_, _| true);
+        assert_eq!(below(&own, 5.), [None; 3]);
+        // The second hex goes dark, the third comes into sight.
+        all(&mut own, &then);
+        own.start(6., then.as_ref(), |_, _| true);
+        assert_eq!(below(&own, 6.), [Some(8.), None, None]);
+        let half = below(&own, 6.35)[0].unwrap();
+        assert!((half - 2.).abs() < 0.01, "{half}");
+        own.start(6.71, then.as_ref(), |_, _| true);
+        assert_eq!(below(&own, 6.71), [None; 3]);
+        // Another seat, a stopped clock, a pack still to come.
+        own.look_away();
+        all(&mut own, &then);
+        own.start(7., then.as_ref(), |_, _| true);
+        all(&mut own, &then);
+        own.start(0., then.as_ref(), |_, _| true);
+        all(&mut own, &then);
+        own.start(8., then.as_ref(), |_, _| false);
+        assert_eq!(below(&own, 8.), [None; 3]);
+    }
+
+    #[test]
+    fn what_goes_out_of_sight_or_is_gone_does_not_rise_again() {
+        let (light, dark) = (sight([true; 3]), sight([false, true, true]));
+        let mut own = Settling::default();
+        own.start(5., light.as_ref(), |_, _| true);
+        (0..2).for_each(|t| own.add(&light, Kind::Work, t, Came::Nothing));
+        own.start(6., light.as_ref(), |_, _| true);
+        assert!(
+            [0, 1]
+                .iter()
+                .all(|&t| own.below(Kind::Work, t, 6., 8.).is_some())
+        );
+        own.start(6.1, dark.as_ref(), |_, tile| tile != 1);
+        own.start(6.2, light.as_ref(), |_, _| true);
+        assert_eq!([0, 1].map(|t| own.below(Kind::Work, t, 6.2, 8.)), [None; 2]);
+        // It goes dark before its first frame.
+        own.add(&light, Kind::Work, 0, Came::Nothing);
+        own.start(6.3, dark.as_ref(), |_, _| true);
+        own.start(6.4, light.as_ref(), |_, _| true);
+        assert_eq!(own.below(Kind::Work, 0, 6.4, 8.), None);
+    }
+
+    #[test]
+    fn what_waits_for_its_pack_rises_if_it_comes_in_time() {
+        let (light, dark) = (sight([true; 3]), sight([false; 3]));
+        // How far down it is when its pack comes, after this last frame without it.
+        let comes = |without: f32, sight: &Option<Sight>, now| {
+            let mut own = Settling::default();
+            own.start(5., light.as_ref(), |_, _| true);
+            own.add(&light, Kind::Wonder, 1, Came::Other);
+            own.start(6., light.as_ref(), |_, _| false);
+            own.start(without, sight.as_ref(), |_, _| false);
+            assert_eq!(own.below(Kind::Wonder, 1, without, 40.), None);
+            own.start(now, light.as_ref(), |_, _| true);
+            own.below(Kind::Wonder, 1, now, 40.)
+        };
+        assert_eq!(comes(6.1, &light, 6.2), Some(2.));
+        assert_eq!(comes(6.1, &light, 7.9), Some(2.));
+        assert_eq!(comes(6.1, &light, 8.1), None);
+        assert_eq!(comes(6.1, &dark, 6.2), None);
+        assert_eq!(comes(0., &light, 6.2), None);
+    }
+
+    #[test]
+    fn a_rise_ends_with_what_it_was_for() {
+        let light = sight([true; 3]);
+        let mut own = Settling::default();
+        own.start(5., light.as_ref(), |_, _| true);
+        // One is on its way, one waits for its pack, and one is on another hex.
+        own.add(&light, Kind::Work, 0, Came::Nothing);
+        own.start(6., light.as_ref(), |_, _| true);
+        own.add(&light, Kind::Town, 1, Came::Other);
+        own.add(&light, Kind::Town, 2, Came::Other);
+        own.start(6.1, light.as_ref(), |kind, _| kind == Kind::Work);
+        own.end(Kind::Work, [0]);
+        own.end(Kind::Town, [1]);
+        assert_eq!(own.town(1), None);
+        own.start(6.2, light.as_ref(), |_, _| true);
+        assert_eq!(own.below(Kind::Work, 0, 6.2, 8.), None);
+        assert_eq!(own.below(Kind::Town, 1, 6.2, 8.), None);
+        assert_eq!(own.below(Kind::Town, 2, 6.2, 8.), Some(2.));
+    }
+
+    #[test]
+    fn several_do_not_set_off_together_and_all_rest_within_a_second() {
+        let s = sight([true; 3]);
+        let mut own = Settling::default();
+        own.start(1., s.as_ref(), |_, _| true);
+        for t in 0..3 {
+            own.add(&s, Kind::Wonder, t, Came::Other);
+        }
+        own.start(2., s.as_ref(), |_, _| true);
+        let at = |now| [0, 1, 2].map(|t| own.below(Kind::Wonder, t, now, 40.).unwrap());
+        assert_eq!(at(2.), [2.; 3]);
+        let [a, b, c] = at(2.3);
+        assert!(a < b && b < c, "{a} {b} {c}");
+        const { assert!(RISE + APART[1] < 1.) };
+        assert!(at(2. + RISE + APART[1]).iter().all(|&v| v < 0.01));
+        // Of many, no two go together either.
+        let kinds = [Kind::Work, Kind::Town, Kind::Wonder];
+        let many = || kinds.iter().flat_map(|&k| (0..3).map(move |t| (k, t)));
+        many().for_each(|(k, t)| own.add(&s, k, t, Came::Other));
+        own.start(4., s.as_ref(), |_, _| true);
+        let at = |now| many().map(move |(k, t)| (k, t, now));
+        let low: Vec<_> = at(4.3)
+            .map(|(k, t, now)| own.below(k, t, now, 40.).unwrap())
+            .collect();
+        assert!(low.is_sorted_by(|a, b| a < b), "{low:?}");
+        let mut late = at(4. + RISE + APART[1]);
+        assert!(late.all(|(k, t, now)| own.below(k, t, now, 40.).unwrap() < 0.01));
+    }
+
+    #[test]
+    fn a_town_settles_as_it_grows_and_not_as_it_burns_shrinks_or_falls() {
+        let city = |json: &str| serde_json::from_str::<City>(json).unwrap();
+        let old = [city(r#"[4,7,1,2,"Rome",0,0,0]"#)];
+        // The third age has other packs.
+        let pack = |c: &City| (c.era > 2).to_string();
+        let now = |json| grown(&old, &city(json), pack);
+        let grew = Some(Came::Grew(old[0].clone()));
+        assert_eq!(now(r#"[4,7,2,2,"Rome",0,0,0]"#), grew);
+        assert_eq!(now(r#"[4,7,1,3,"Rome",0,0,0]"#), Some(Came::Other));
+        assert_eq!(now(r#"[5,8,0,2,"Rome",0,0,0]"#), Some(Came::Nothing));
+        for same in [
+            r#"[4,7,0,2,"Rome",0,0,0]"#,
+            r#"[4,7,1,2,"Rome",2,3,0]"#,
+            r#"[4,7,1,2,"Rome",0,0,3]"#,
+            r#"[4,7,1,5,"Sparta",0,0,0]"#,
+        ] {
+            assert_eq!(now(same), None, "{same}");
+        }
+    }
+
+    #[test]
+    fn of_a_town_that_grew_only_new_lots_rise() {
+        let light = sight([true; 3]);
+        let was: City = serde_json::from_str(r#"[1,7,0,1,"Rome",0,0,0]"#).unwrap();
+        let mut own = Settling::default();
+        own.start(5., light.as_ref(), |_, _| true);
+        for (has, came) in [
+            (vec![2, 3], None),
+            (vec![3, 4], Some(Came::Lots([2, 3].into()))),
+        ] {
+            own.add(&light, Kind::Town, 1, Came::Grew(was.clone()));
+            assert_eq!(own.grew(1), Some(&was));
+            own.keep(1, [2, 3].into(), has);
+            assert_eq!((own.town(1), own.grew(1)), (came.as_ref(), None));
+        }
+    }
+
+    #[test]
+    fn an_improvement_settles_when_it_is_built_and_not_as_its_upgrade_shows_or_goes() {
+        let work = |tile: u32, kind: &str, upgraded: bool, pillaged: bool| {
+            let row = serde_json::json!({"tile": tile, "kind": kind, "upgraded": upgraded, "pillaged": pillaged});
+            serde_json::from_value::<Improvement>(row).unwrap()
+        };
+        let camp = serde_json::json!({"tile": 7, "kind": "Camp"});
+        let camp = [serde_json::from_value::<Site>(camp).unwrap()];
+        let old = [work(4, "Mine", true, false), work(5, "Mine", false, false)];
+        let now = |new| worked(&old, &camp, &new);
+        // A city taken by another people, and one taken from them. Then a raid, and a camp cleared from old works.
+        assert_eq!(now(work(4, "Mine", false, false)), None);
+        assert_eq!(now(work(5, "Mine", true, false)), None);
+        assert_eq!(now(work(5, "Mine", false, true)), None);
+        assert_eq!(now(work(7, "Farm", false, false)), None);
+        assert_eq!(now(work(5, "Farm", false, false)), Some(Came::Other));
+        assert_eq!(now(work(6, "Mine", false, false)), Some(Came::Nothing));
+    }
+
+    #[test]
+    fn a_wonder_settles_with_each_stage() {
+        let old = [Landmark(4, MaribDam, 2)];
+        let now = |tile, kind, stage| raised(&old, &Landmark(tile, kind, stage));
+        assert_eq!(now(4, MaribDam, 3), Some(Came::Other));
+        assert_eq!(now(4, MaribDam, 0), Some(Came::Other));
+        assert_eq!(now(4, MaribDam, 2), None);
+        assert_eq!(now(4, MaribDam, 1), None);
+        assert_eq!(now(4, GrandCanal, 1), Some(Came::Other));
+        assert_eq!(now(5, MaribDam, 1), Some(Came::Nothing));
+    }
+}

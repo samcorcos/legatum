@@ -17,7 +17,7 @@ import { techCardUnlocks, techUnlockSummary } from './ui/techCardUnlocks';
 import { eraName } from './ui/eraResearch';
 import { cardName, nextPriceLine } from './ageCards';
 import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_REPAIR_PER_TURN, cityCanFire } from './combat';
-import { ageName, BUILDING_NAME, UNIT_STATS, unitIconName, FACTION_GOAL, RULES, CAPTURE_RESISTANCE_TURNS, eraScaled, factionGoalTarget, UNIT_NAME, itemName, pluralUnit, techName, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer } from './data';
+import { ageName, BUILDING_NAME, UNIT_STATS, unitIconName, FACTION_GOAL, RULES, CAPTURE_RESISTANCE_TURNS, eraScaled, factionGoalTarget, UNIT_NAME, itemName, pluralUnit, techName, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer, resourceRevealedBy } from './data';
 import { isIndustryMode } from './industry';
 import { newlyPayable, priceForVp } from './eraObjectives';
 import { unseated } from './capitalMark';
@@ -1100,6 +1100,10 @@ function watcherLine(e: Event, l: ReportLine, ctx: ReportContext): ReportLine {
 
 export function formatEvent(e: Event, ctx: ReportContext): ReportLine {
   const l = ctx.watching ? watcherLine(e, formatEventLine(e, ctx), ctx) : formatEventLine(e, ctx);
+  // Some goal lines supply their own emblem, so mask it before falling back to eventIcon.
+  if ((e.type === 'FactionGoalCompleted' || e.type === 'FactionGoalLost') && ctx.playerFaction && !ctx.playerFaction(e.player)) {
+    return { ...l, icon: 'vp' };
+  }
   return l.icon ? l : { ...l, icon: eventIcon(e, (p) => ctx.playerFaction?.(p), (p) => ctx.team.includes(p)) };
 }
 
@@ -2126,7 +2130,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     }
     case 'ResourcesRevealed': {
       const name = RESOURCE_INFO[e.resource].name;
-      const tech = RESOURCE_INFO[e.resource].revealedBy;
+      const tech = resourceRevealedBy(e.resource, ctx.industry);
       const oilCrisis = Boolean(ctx.industry && e.resource === 'Oil');
       return e.city === null
         ? line('discoveries', oilCrisis
@@ -2699,7 +2703,7 @@ export function turnLines(events: Event[], before: PlayerView | null, after: Pla
     return formatEvents(events.filter((e) => e.type !== 'OrderFailed'), watcherContext(before ?? after, after)).map((l) => ({ ...l, tone: 'neutral', hp: plain(l.hp) }));
   }
   const ctx = contextFromViews(before ?? after, after);
-  return [...formatEvents(events, ctx), ...releasedGarrisonLines(before, after, ctx), ...settlerSiteLines(before, after, ctx), ...objectiveCloseLines(before, after)];
+  return [...formatEvents(events, ctx), ...releasedGarrisonLines(before, after, ctx), ...settlerSiteLines(before, after, ctx), ...(before ? objectiveCloseLines(before, after) : [])];
 }
 
 export type ReportFilter = 'mine' | 'team' | 'all';

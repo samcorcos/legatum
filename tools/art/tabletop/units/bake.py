@@ -69,16 +69,21 @@ def raster(at, faces, w, h):
 
 class Body:
     """Faces with their place, direction, material, chart and bone. `uv` is NaN until `lay` finds a chart for the face. The faces of
-    a wheel share a number in `ring`; -1 marks a face that must stay even if it hardly shows."""
-    KEYS = ("p", "n", "mat", "chart", "bone", "uv", "ring")
+    a wheel share a number in `ring`; -1 marks a face that must stay even if it hardly shows. `hold` is what each corner hangs on, four
+    bones and their shares of 255; without one it hangs on the face's `bone` alone."""
+    KEYS = ("p", "n", "mat", "chart", "bone", "uv", "ring", "hold")
 
     def __init__(self):
         self.rows = {k: [] for k in self.KEYS}
 
-    def put(self, p, n, mat, chart="", bone=1, uv=None, ring=0):
+    def put(self, p, n, mat, chart="", bone=1, uv=None, ring=0, hold=None):
         c = len(p)
+        bone = np.broadcast_to(bone, c)
+        if hold is None:
+            hold = np.zeros((c, 3, 8), "u1")
+            hold[..., 0], hold[..., 4] = bone[:, None], 255
         full = dict(p=p, n=n, mat=np.broadcast_to(MATS.index(mat) if isinstance(mat, str) else mat, c),
-                    chart=np.broadcast_to(np.asarray(chart, "U12"), c), bone=np.broadcast_to(bone, c),
+                    chart=np.broadcast_to(np.asarray(chart, "U12"), c), bone=bone, hold=hold,
                     uv=np.full((c, 3, 2), np.nan) if uv is None else uv, ring=np.broadcast_to(ring, c))
         for k, v in full.items():
             self.rows[k].append(np.asarray(v))
@@ -121,7 +126,7 @@ class Body:
         turn = np.sum(o[:, 0] * np.roll(o[:, 1], -1) - np.roll(o[:, 0], -1) * o[:, 1])
         o = o if turn > 0 else o[::-1]
         a, b = (np.column_stack([np.full(len(o), x), o]) for x in (min(x0, x1), max(x0, x1)))
-        self.loft([b, a], mat, crease, True, chart)
+        self.loft([a, b], mat, crease, True, chart)
         if caps:
             f = np.array(ears(o))
             self.mesh(b, f, mat, crease, chart)
@@ -130,10 +135,11 @@ class Body:
     def take(self, other, at=(0, 0, 0), turn=np.eye(3), mirror=False, bone=None, ring=0):
         turn = np.asarray(turn, float)
         r = {k: other.get(k) for k in self.KEYS}
-        p, n, uv = r["p"] @ turn.T, r["n"] @ turn.T, r["uv"]
+        p, n, uv, hold = r["p"] @ turn.T, r["n"] @ turn.T, r["uv"], r["hold"]
         if mirror:
             p, n, uv = (p * [-1, 1, 1])[:, ::-1], (n * [-1, 1, 1])[:, ::-1], uv[:, ::-1]
-        self.put(p + at, n, r["mat"], r["chart"], r["bone"] if bone is None else bone, uv, ring or r["ring"])
+            hold = hold[:, ::-1]
+        self.put(p + at, n, r["mat"], r["chart"], r["bone"] if bone is None else bone, uv, ring or r["ring"], hold if bone is None else None)
 
     def lay(self, charts):
         """Give each face without one the chart that looks at it most squarely, or the one it names."""
@@ -365,6 +371,9 @@ def sheet(charts, size, stone, jobs):
 
 # ---------------------------------------------------------------- the pack
 
+LID = -2  # the `ring` of such a face; any below 0 is kept though nothing shows of it at rest
+
+
 def hidden(p, most=0.02):
     """Which faces show no more than `most` square units in any of 109 directions, from level with the table up to straight down.
     It is a sample: a face may show a little more from a direction in between. Each face is tried at ten places."""
@@ -382,12 +391,13 @@ def hidden(p, most=0.02):
             np.maximum.at(top, g[:, 0] * 400 + g[:, 1], solid @ to)
             free = top[h[:, 0] * 400 + h[:, 1]] < spots @ to + 0.15
             out = np.maximum(out, np.abs(flat @ to) * free.reshape(len(p), -1).mean(1))
-    return out <= most
+    # A sliver that shows most of itself stays, however small: without it a roof has slits.
+    return out <= np.minimum(most, np.linalg.norm(flat, axis=1) * 0.2)
 
 
 def level(k, body, charts, size, trim):
     """One copy: the stone, then the vehicle, whatever is alike shared."""
-    p, n, uv, bone, mat, ring = (body.get(q) for q in ("p", "n", "uv", "bone", "mat", "ring"))
+    p, n, uv, held, mat, ring = (body.get(q) for q in ("p", "n", "uv", "hold", "mat", "ring"))
     at = {c.name: c.at for c in charts}
     uv = uv + np.array([at[c] for c in body.get("chart")])[:, None]
     p = p + [0, 0, STONE]
@@ -395,7 +405,8 @@ def level(k, body, charts, size, trim):
     ground = base["p"][order[:, ::-1]].astype(float)
     solid = np.concatenate([p, ground])
     shade = tank.openness(solid, p.reshape(-1, 3), n.reshape(-1, 3)).reshape(-1, 3)
-    under = tank.openness(solid, base["p"].astype(float), base["n"][:, :3] / 127.0)
+    # What moves away on the road, such as a ramp, leaves no shadow of its own painted on the stone.
+    under = tank.openness(np.concatenate([p[ring >= 0], ground]), base["p"].astype(float), base["n"][:, :3] / 127.0)
     # What rolls takes one shade all the way round, or it would carry the mudguard's shadow along.
     turns = np.repeat(ring, 3)
     flat = shade.reshape(-1).copy()
@@ -408,11 +419,13 @@ def level(k, body, charts, size, trim):
         same = same.reshape(-1)
         flat[w] = (np.bincount(same, flat[w]) / np.bincount(same))[same] * 0.6 + 0.4 * 0.75
     shade = flat.reshape(-1, 3)
+    # What faces the ground only while the piece stands keeps the light it has when it is shut.
+    shade[ring == LID] = 0.85
     # A face keeps some light under its brim.
     shade[mat == MATS.index("skin")] = np.maximum(shade[mat == MATS.index("skin")], 0.75)
     if trim:
         keep = ~hidden(p) | (ring != 0)
-        p, n, uv, bone, mat, shade = p[keep], n[keep], uv[keep], bone[keep], mat[keep], shade[keep]
+        p, n, uv, held, mat, shade = p[keep], n[keep], uv[keep], held[keep], mat[keep], shade[keep]
     base["n"][:, 3] = np.round(np.clip(under, 0, 1) * 127)
     base["uv"] = np.round((base["uv"] / 65535 * tank.SHEET + [size[0] - 768, 0]) / size * 65535)
     c = np.zeros(len(p) * 3, CORNER)
@@ -422,7 +435,7 @@ def level(k, body, charts, size, trim):
     c["uv"] = np.round(np.round(uv.reshape(-1, 2) * 4) / 4 / size * 65535)
     c["x"][:, 1] = np.repeat(np.array([GLOSS.get(m, 45) for m in MATS])[mat], 3)
     hold = np.zeros(len(c), HOLD)
-    hold["b"][:, 0], hold["s"][:, 0] = np.repeat(bone, 3), 255
+    hold["b"], hold["s"] = held.reshape(-1, 8)[:, :4], held.reshape(-1, 8)[:, 4:]
     raw = np.concatenate([c.view("u1").reshape(-1, 24), hold.view("u1").reshape(-1, 8)], 1)
     _, first, back = np.unique(raw, axis=0, return_index=True, return_inverse=True)
     rank = np.argsort(np.argsort(first, kind="stable"), kind="stable")
@@ -467,23 +480,11 @@ def write(files, home, check):
         (home / k).write_bytes(b)
 
 
-def rolled(poses, bodies, wheels):
-    """The same motion for wheels in new places. `wheels` maps a bone to its wheel's old and new middle, on the stone's top."""
-    q = np.concatenate([poses.astype(float), np.tile([[[[0, 0, 0, 1.0]]]], (*poses.shape[:2], 1, 1))], 2)
-    out = q.copy()
-    for bone, (_, new) in wheels.items():
-        spin = np.linalg.inv(q[:, bodies]) @ q[:, bone]
-        turn = np.tile(np.eye(4), (len(q), 1, 1))
-        turn[:, :3, :3] = spin[:, :3, :3]
-        turn[:, :3, 3] = new - spin[:, :3, :3] @ new
-        out[:, bone] = q[:, bodies] @ turn
-    return out[:, :, :3]
-
-
 # ---------------------------------------------------------------- a wheel
 
-def tyre(fine, r, half, hub, lugs=16):
-    """A wheel round x, its outer face toward +x. `hub` lists (radius, how far out) from the rim's edge to the middle."""
+def tyre(fine, r, half, hub, lugs=16, far=16):
+    """A wheel round x, its outer face toward +x. `hub` lists (radius, how far out) from the rim's edge to the middle. The far copy
+    has `far` sides, its hub half as many."""
     b = Body()
     turn = OUT
     if fine == WHOLE:
@@ -507,7 +508,7 @@ def tyre(fine, r, half, hub, lugs=16):
         b.round([(0.62 * r, half * 0.93)] + hub, 48, turn=turn, mat="hub", crease=35)
     else:
         # The tread's two edges step in and out in turn, which draws its bars without a face of their own.
-        n = 2 * lugs if fine else 16
+        n = 2 * lugs if fine else far
         a = np.arange(n) * math.tau / n
         near = np.where(np.arange(n) % 2, 0.905, 1.0) if fine else np.full(n, 0.985)
         rows = [(np.roll(near, 1), -half * 0.95), (near, half * 0.93), (np.full(n, 0.8), half * 1.05)]
@@ -516,7 +517,7 @@ def tyre(fine, r, half, hub, lugs=16):
         b.loft([ring[2], ring[1]], "rubber", 80, True, "disc")
         back = ring[0][::2]
         b.mesh(back, [(0, k + 1, k) for k in range(1, len(back) - 1)], "dark", 30, "disc")
-        m = 8
+        m = 8 if fine else far // 2
         # From the wall to the rim the ring has half as many corners.
         rim, step = ring[2], n // m
         c = np.arange(m) * math.tau / m

@@ -804,6 +804,8 @@ def cmd_build(args: argparse.Namespace) -> int:
     uy1 = max(b[3] for b in bbs)
 
     cx_box = args.work_size / 2.0
+    if args.center_feet:
+        cx_box = float(np.median([foot_anchor(f)[0] for f in normalized[ref_cycle]]))
     half_w = max(cx_box - ux0, ux1 - cx_box)
     box_h = uy1 - uy0
     # Place feet at 89% down the square crop so the pivot matches miniature geometry.
@@ -967,6 +969,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_bld.add_argument("--work-size", type=int, default=WORK_SIZE)
     p_bld.add_argument("--despill", type=float, default=0.6)
     p_bld.add_argument("--stabilize-x", action="store_true", help="Center each frame on its foot X centroid")
+    p_bld.add_argument(
+        "--center-feet",
+        action="store_true",
+        help="Centre the cell on the figure's feet instead of the clip's middle, so a long level weapon does not push him off his ring",
+    )
     p_bld.add_argument("--preview-dir", help="Optional directory to write animated review GIFs")
     p_bld.set_defaults(func=cmd_build)
 

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useGame } from './store';
 import { FakeSocket } from './test/fakeSocket';
-import type { PlayerView } from './types';
+import { withWorldAges } from './test/vpV2Fixture';
+import type { Event, PlayerView } from './types';
 
 const view = (turn: number): PlayerView => ({
   turn, me: 1, team: 0, units: [], cities: [], players: [], finished: false,
@@ -50,6 +51,112 @@ describe('online order reconciliation in the store', () => {
     expect(sockets[1].types()).toEqual(['join']);
     sockets[1].push({ type: 'view', view: view(turn) });
   };
+
+  const playerView = (turn: number) => ({
+    ...view(turn),
+    players: [1, 2].map((id) => ({ id, team: id - 1, alive: true, vp_sources: [], faction: id === 1 ? 'Rome' : 'Egypt' })),
+    diplomacy: { met: [], strangers: [1], relations: [] },
+  }) as unknown as PlayerView;
+  const loss: Event = { type: 'UnitDestroyed', unit: 7, owner: 1, unit_kind: 'Spearman', at: { q: 2, r: 2 } };
+  const recover = (next: PlayerView, events: Event[], {
+    game = 'g1', observer = false, reportTurn = next.turn, seat = 1,
+  } = {}) => {
+    useGame.getState().rejoinOnline();
+    const socket = sockets.at(-1)!;
+    socket.open();
+    const last_turn = { turn: reportTurn, events, hash: 'masked', finished: false, winner: null };
+    socket.push({ type: 'welcome', seat, game_id: game, orders: [], last_turn });
+    socket.push({ type: 'view', view: next, observer });
+    return useGame.getState();
+  };
+
+  it.each([6, 8])('opens missed losses once on turn %i even if the live view never arrived', (turn) => {
+    sockets[0].push({ type: 'turn', turn, events: [loss], hash: 'masked', finished: false, winner: null });
+    const state = recover(playerView(turn), [loss]);
+    expect(state).toMatchObject({ reportOpen: true, anim: null, fights: null, report: { moments: [[]], alarms: [[]] } });
+    state.set({ reportOpen: false });
+    expect(recover(playerView(turn), [loss]).reportOpen).toBe(false);
+  });
+
+  it.each(['reload', 'replacement', 'stale', 'watching', 'was watching', 'eliminated', 'was eliminated', 'changed player', 'changed seat'])('leaves losses manual or absent on %s', (reason) => {
+    if (reason === 'reload') {
+      useGame.getState().leaveOnline();
+      useGame.getState().joinSeat(1, 'Ben');
+    }
+    if (reason === 'was watching') sockets[0].push({ type: 'view', view: playerView(5), observer: true });
+    if (reason === 'was eliminated') {
+      const old = playerView(5);
+      old.players[0].alive = false;
+      sockets[0].push({ type: 'view', view: old });
+    }
+    const next = playerView(6);
+    if (reason === 'eliminated') next.players[0].alive = false;
+    if (reason === 'changed player') next.me = 2;
+    const state = recover(next, [loss], {
+      game: reason === 'replacement' ? 'g2' : 'g1',
+      observer: reason === 'watching',
+      reportTurn: reason === 'stale' ? 5 : 6,
+      seat: reason === 'changed seat' ? 2 : 1,
+    });
+    expect(state.reportOpen).toBe(false);
+    expect(!!state.report).toBe(reason !== 'stale');
+  });
+
+  it.each([6, 8])('names disbanded units only across adjacent views on turn %i', (turn) => {
+    const old = playerView(5);
+    old.units = [{ id: 7, owner: 1, kind: 'Spearman', pos: loss.at } as PlayerView['units'][number]];
+    sockets[0].push({ type: 'view', view: old });
+    const state = recover(playerView(turn), [{ type: 'UnitDisbanded', unit: 7, owner: 1, reason: 'Disbanded by order' }]);
+    expect(state.report?.lines[0][0].text).toBe(turn === 6 ? 'Your Spearman was disbanded' : 'Your unit was disbanded');
+    expect(state.reportOpen).toBe(false);
+  });
+
+  it('keeps unmet empires anonymous on an adjacent turn', () => {
+    const state = recover(playerView(6), [{ ...loss, owner: 2 }]);
+    expect(state.report?.lines[0][0].text).toMatch(/an unknown empire/i);
+    expect(state.reportOpen).toBe(false);
+  });
+
+  it.each([[6, true], [6, false], [8, false]] as const)('reports payable cards on turn %i only with a proven change (%s)', (turn, changed) => {
+    const old = withWorldAges(playerView(5));
+    if (changed) old.objective_progress[0].ready = false;
+    sockets[0].push({ type: 'view', view: old });
+    const state = recover(withWorldAges(playerView(turn)), [{ type: 'UnitMoved', unit: 7, owner: 1, from: { q: 1, r: 2 }, to: loss.at }]);
+    expect(state.report?.lines[0].filter((l) => l.text.includes('You can pay'))).toHaveLength(changed ? 1 : 0);
+    expect(state.reportOpen).toBe(changed);
+  });
+
+  it.each([false, true])('restores a filtered report and staged orders without live playback (reload=%s)', (reload) => {
+    if (reload) {
+      useGame.getState().leaveOnline();
+      useGame.getState().joinSeat(1, 'Ben');
+    } else {
+      sockets[0].drop();
+      vi.advanceTimersByTime(500);
+    }
+    const socket = sockets.at(-1)!;
+    socket.open();
+    const orders = [{ type: 'SleepUnit' as const, unit: 4 }];
+    const events = [{ type: 'OrderFailed' as const, player: 1, reason: 'Blocked' }];
+    const last_turn = { turn: 8, events, hash: 'masked', finished: false, winner: null };
+    socket.push({ type: 'welcome', seat: 1, game_id: 'g1', orders, last_turn });
+    socket.push({ type: 'view', view: view(8) });
+    const state = useGame.getState();
+    expect(state.report).toMatchObject({ turn: 7, events: [events], hash: 'masked' });
+    expect(state.report?.lines[0]).toHaveLength(1);
+    expect(state.reportHistory).toEqual([state.report]);
+    expect(state.orders).toEqual([orders]);
+    expect(state.anim).toBeNull();
+
+    socket.drop();
+    vi.advanceTimersByTime(500);
+    const again = sockets.at(-1)!;
+    again.open();
+    again.push({ type: 'welcome', seat: 1, game_id: 'g1', orders, last_turn });
+    again.push({ type: 'view', view: view(8) });
+    expect(useGame.getState().report).toBe(state.report);
+    expect(useGame.getState().reportHistory).toHaveLength(1);
+  });
 
   it.each([
     { gameId: 'g1', turn: 6, reason: 'a missed turn' },

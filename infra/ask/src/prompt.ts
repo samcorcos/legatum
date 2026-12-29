@@ -1,6 +1,6 @@
 import guide from "../../../app/public/guide/phone.json" with { type: "json" };
 
-/** One heading of the in-game Guide. Its id is what an answer cites. */
+/** One heading of the in-game Guide. An answer cites its id, made from the title: Claude mixes up numbered ones. */
 interface Section { id: string; title: string; text: string }
 
 /** The Guide's rules, without the credits. The iPhone's "Classic screens" lines are about that app, not the game. */
@@ -11,7 +11,7 @@ export const SECTIONS: Section[] = guide.chapters.filter((c) => c.id !== "credit
     else if (!b.t.includes("Classic screens")) out.at(-1)!.text += `${b.t}\n`;
   }
   return out.filter((s) => s.text);
-}).map((s, i) => ({ id: `guide${i + 1}`, ...s }));
+}).map((s) => ({ id: s.title.toLowerCase().match(/[a-z0-9]+/g)!.join("-"), ...s }));
 
 /** The same for every question, so it is read from the prompt cache. Nothing about a player goes here. */
 export const SYSTEM = `You are the friend sitting beside someone who is learning Legatum, a historical 4X strategy game on a hex map. They typed a question into the game. Answer it.

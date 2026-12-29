@@ -6,7 +6,7 @@ use crate::noise::hash3;
 use std::f32::consts::TAU;
 
 /// The upper body tips about the waist. Keep the pelvis, legs and stone exactly as authored.
-/// Guns (including the crew), vehicles, aircraft and the rigid chariot have no such rig, and every rider has a clip of his own.
+/// Guns (including the crew), vehicles and aircraft have no such rig, and every rider and the chariot have clips of their own.
 pub fn prepare(name: &str, bend: &mut Bend) -> Option<[u16; 2]> {
     if !name.starts_with("unit-") || name == "unit-gun" {
         return None;
@@ -98,6 +98,7 @@ fn round(clip: &Clip, id: u32, seconds: f32) -> f32 {
 pub fn kept(clip: &str, share: f32) -> u8 {
     let rest = match clip {
         "strike" => 1. - relief::smooth(0., 0.06, share) + relief::smooth(0.9, 1., share),
+        "hit" => 1. - relief::smooth(0., 0.1, share) + relief::smooth(0.8, 1., share),
         "fall" => 1. - relief::smooth(0., 0.15, share),
         _ => 0.,
     };
@@ -106,6 +107,7 @@ pub fn kept(clip: &str, share: f32) -> u8 {
 
 #[cfg(test)]
 mod tests {
+    use super::super::march::Gait;
     use super::*;
     use crate::board::{cast, pack};
 
@@ -135,11 +137,16 @@ mod tests {
     fn standing_keeps_the_base_and_legs_of_each_rig() {
         for piece in cast::PIECES {
             let name = format!("unit-{piece}");
-            let mut b = pack::Pack::read(&pack::files(&name)).unwrap().bend.unwrap();
+            let pack = pack::Pack::read(&pack::files(&name)).unwrap();
+            let walks = pack.manifest.get("gait").is_some();
+            let mut b = pack.bend.unwrap();
             let size = b.bones as usize * 12;
             let original = b.poses.len();
             let Some(rows) = prepare(&name, &mut b) else {
-                assert!(b.bones < 20 || b.bones == 32 || piece == "gun");
+                // Whatever else has as many bones as a person says how it goes, or is named here, so that no person slips through.
+                let named = ["ship", "tank", "panzer", "landship"].contains(&piece);
+                let known = b.bones < 20 || b.bones == 32 || walks || named;
+                assert!(known, "{piece} has {} bones", b.bones);
                 assert_eq!(original, b.poses.len());
                 continue;
             };
@@ -162,7 +169,7 @@ mod tests {
     }
 
     /// The pieces with a clip of their own, with each hand that holds something and a bone of what it holds.
-    const OWN: [(&str, &[[usize; 2]]); 22] = [
+    const OWN: &[(&str, &[[usize; 2]])] = &[
         ("foot", &[[15, 19], [9, 20]]),
         ("archer", &[[9, 19], [15, 19], [15, 24]]),
         ("rifleman", &[[9, 19], [15, 19]]),
@@ -178,6 +185,7 @@ mod tests {
         ("warakaq", &[[15, 19], [15, 21], [9, 20]]),
         ("composite-archer", &[[9, 19], [15, 19], [15, 24]]),
         ("barbarian-archer", &[[9, 19], [15, 19], [15, 24]]),
+        ("barbarian-spearman", &[[15, 19], [9, 20]]),
         ("crossbowman", &[[15, 19], [9, 22]]),
         ("arquebusier", &[[15, 19]]),
         ("musketman", &[[9, 19], [15, 19]]),
@@ -185,11 +193,12 @@ mod tests {
         ("trench-infantry", &[[15, 19]]),
         ("scout", &[[15, 20], [9, 6]]),
         ("settler", &[[15, 20]]),
+        ("gun", &[[17, 21], [11, 21]]),
     ];
 
     /// The animals with a clip of their own, and the walking machine, with the bones that carry their weight.
     const BEASTS: [(&str, std::ops::RangeInclusive<usize>); 8] = [
-        ("elephant", 1..=2),
+        ("elephant", 1..=13),
         ("horseman", 6..=18),
         ("cataphract", 6..=18),
         ("cavalry", 6..=18),
@@ -198,6 +207,9 @@ mod tests {
         ("rider", 5..=17),
         ("walker", 4..=15),
     ];
+
+    /// The aircraft with bones of their own: the stone, the airframe, two in each wing, the bay doors, then this many bombs.
+    const BOMBERS: [(&str, usize); 2] = [("jet-bomber", 8), ("stealth-bomber", 4)];
 
     fn own(piece: &str) -> Option<(pack::Pack, Clip, Idle)> {
         let pack = pack::Pack::read(&pack::files(&format!("unit-{piece}"))).unwrap();
@@ -256,17 +268,53 @@ mod tests {
 
     #[test]
     fn feet_stay_planted_and_hands_keep_their_hold_through_a_clip() {
-        let found: Vec<_> = (cast::PIECES.into_iter())
-            .filter(|p| own(p).is_some())
+        let listed: Vec<_> = (OWN.iter().map(|o| o.0))
+            .chain(BEASTS.iter().map(|b| b.0))
+            .chain(BOMBERS.iter().map(|b| b.0))
             .collect();
-        assert_eq!(found.len(), OWN.len() + BEASTS.len());
-        for (piece, held) in OWN {
+        assert!(listed.iter().all(|piece| own(piece).is_some()));
+        // Any other has to say itself what carries it.
+        for piece in cast::PIECES.iter().filter(|p| !listed.contains(p)) {
+            let Some((pack, clip, _)) = own(piece) else {
+                continue;
+            };
+            let b = pack.bend.as_ref().unwrap();
+            if *piece == "ship" {
+                // Only her crew move: the stone and the hull lie still, and the swell rocks both.
+                for row in clip.first..clip.first + clip.count {
+                    for bone in [0, 1] {
+                        assert_eq!(
+                            pose(b, row, bone),
+                            pose(b, 0, bone),
+                            "row {row} bone {bone}"
+                        );
+                    }
+                }
+                continue;
+            }
+            let gait: Gait = serde_json::from_value(pack.manifest["gait"].clone()).expect(piece);
+            // A leg may give above the sole, the last of its bones.
+            let still: Vec<usize> = (gait.feet.iter().filter_map(|f| f.bones.last().copied()))
+                .chain(gait.wheels.iter().map(|w| w.bone as usize))
+                .chain(gait.tracks.iter().map(|t| t.bone as usize))
+                .chain([0])
+                .collect();
+            for row in clip.first..clip.first + clip.count {
+                for &bone in &still {
+                    let (now, then) = (pose(b, row, bone), pose(b, 0, bone));
+                    assert_eq!(now, then, "{piece} row {row} bone {bone}");
+                }
+            }
+        }
+        for &(piece, held) in OWN {
             let (pack, clip, _) = own(piece).expect(piece);
             let b = pack.bend.as_ref().unwrap();
             let pose = |row, bone| pose(b, row, bone);
+            // The Field Cannon's carriage and wheel come before its gunner.
+            let feet = if piece == "gun" { [14, 20] } else { [12, 18] };
             let mut farthest = 0_f32;
             for row in clip.first..clip.first + clip.count {
-                for foot in [0, 12, 18] {
+                for foot in [0, feet[0], feet[1]] {
                     assert_eq!(pose(row, foot), pose(0, foot), "{piece} row {row}");
                 }
                 for &[hand, thing] in held {
@@ -278,7 +326,8 @@ mod tests {
                     // The stone's top is at 2.77. The foot's bone never moves, and every sole now hangs on it alone, so
                     // they give next to nothing. The bound leaves room for a sole that hangs partly on the shin: 0.28
                     // is under 0.7 pixels at the closest zoom, 2.4.
-                    let sole = matches!(b.holds[at].bones[0], 12 | 18) && corner.position[2] < 3.6;
+                    let sole =
+                        feet.contains(&b.holds[at].bones[0].into()) && corner.position[2] < 3.6;
                     assert!(!sole || off < 0.28, "{piece} row {row}: {off}");
                     assert!(b.holds[at].bones[0] != 0 || off < 1e-3);
                 }
@@ -290,6 +339,56 @@ mod tests {
     }
 
     #[test]
+    fn a_bomber_rides_the_wind_and_lets_its_bombs_go_at_the_hit() {
+        for (piece, bombs) in BOMBERS {
+            let (pack, clip, _) = own(piece).expect(piece);
+            let b = pack.bend.as_ref().unwrap();
+            let rows = clip.first..clip.first + clip.count;
+            let [mut farthest, mut step] = [0_f32; 2];
+            for (at, corner) in pack.corners.iter().enumerate().step_by(3) {
+                let path: Vec<_> = rows.clone().map(|row| place(&pack, row, at)).collect();
+                for (now, next) in path.iter().zip(path.iter().cycle().skip(1)) {
+                    let off = now.distance(corner.position.into());
+                    assert!(corner.position[2] > 2.78 || off < 1e-3, "{piece}: {off}");
+                    farthest = farthest.max(off);
+                    step = step.max(now.distance(*next));
+                }
+            }
+            // The tips of its wings go farthest, and the loop closes.
+            assert!((1.2..3.).contains(&farthest), "{piece}: {farthest}");
+            assert!(step < 1.1, "{piece}: {step}");
+            let strike: Clip =
+                serde_json::from_value(pack.manifest["clips"]["strike"].clone()).unwrap();
+            let hit = pack.manifest["clips"]["strike"]["hit"].as_f64().unwrap();
+            assert!((hit - 0.35).abs() < 1e-9, "{piece}: {hit}");
+            let last = strike.count - 1;
+            // The first bomb is on its way in the first row after the hit.
+            let after = (hit * f64::from(last)).floor() as u16 + 1;
+            for row in 0..strike.count {
+                let share = f64::from(row) / f64::from(last);
+                let loose = (8..8 + bombs)
+                    .filter(|&k| pose(b, strike.first + row, k) != pose(b, strike.first + row, 1))
+                    .count();
+                assert!(share > hit || loose == 0, "{piece} row {row}: {loose}");
+                assert!(
+                    row != after || loose > 0,
+                    "{piece}: nothing falls at the hit"
+                );
+                assert!(
+                    !(0.6..0.9).contains(&share) || loose == bombs,
+                    "{piece} row {row}"
+                );
+            }
+            for bone in 0..b.bones as usize {
+                for (n, m) in pose(b, strike.first + last, bone).iter().enumerate() {
+                    let rest = if n % 5 == 0 { 1. } else { 0. };
+                    assert!((m - rest).abs() < 1e-3, "{piece} bone {bone}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn a_clip_meets_every_other_movement_where_it_is() {
         // As models.wgsl reads them.
         let shown = |blend: [u8; 4], end: u16| {
@@ -297,7 +396,9 @@ mod tests {
             let step = at * count;
             f32::from(end - count + (step >> 8)) + f32::from(step & 255) / 256.
         };
-        for piece in (OWN.iter().map(|o| o.0)).chain(BEASTS.iter().map(|b| b.0)) {
+        let beasts = BEASTS.iter().map(|b| b.0);
+        let bombers = BOMBERS.iter().map(|b| b.0);
+        for piece in (OWN.iter().map(|o| o.0)).chain(beasts).chain(bombers) {
             let (_, clip, idle) = own(piece).unwrap();
             for tick in 1..500 {
                 let seconds = tick as f32 / 9.;

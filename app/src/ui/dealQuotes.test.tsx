@@ -3,6 +3,7 @@ import { act, StrictMode } from 'react';
 import { cleanup, render, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FixtureClient, meetAll } from '../test/fixtureEngine';
+import { dealPrice } from '../quickTrade';
 import { useGame } from '../store';
 import { useDealDraft } from '../dealDraft';
 import type { DealSuggestion, PlayerView, TreatyKind } from '../types';
@@ -13,6 +14,7 @@ import {
   MAX_QUOTE_CACHE_ENTRIES,
   retryCachedQuote,
   setCachedQuote,
+  useAdvisorQuotes,
   useDealQuote,
   useHostResourceQuotes,
   useHostQuotes,
@@ -390,6 +392,64 @@ describe('useDealQuote', () => {
     const quoteC: DealSuggestion = { acceptable: true, gold: 90, affordable: true };
     await act(async () => { pendingC.shift()!.resolve(quoteC); });
     expect(latestQuote).toEqual({ status: 'done', quote: quoteC });
+  });
+});
+
+describe('online advisor treaty prices', () => {
+  it('withholds on the first render after a same-turn retry, including a disconnect', async () => {
+    let connected = true;
+    let reject!: (e: Error) => void;
+    const ask = vi.fn(() => new Promise<DealSuggestion>((_, fail) => { reject = fail; }));
+    const online = makeOnlineClient(ask);
+    online.canQuoteDeals = () => connected;
+    useGame.setState({ client: online });
+    const renders: Array<DealSuggestion | null | undefined> = [];
+    const { rerender } = renderHook((v) => {
+      const quote = useAdvisorQuotes(v);
+      if (quote) renders.push(quote(1, 'Peace'));
+    }, { initialProps: view });
+    await act(async () => reject(new Error('timeout')));
+    expect(renders.at(-1)).toBeNull();
+    renders.length = 0;
+    rerender({ ...view });
+    expect(renders).toEqual([undefined]);
+    connected = false;
+    rerender(view);
+    await act(async () => reject(new Error('disconnected')));
+    connected = true;
+    renders.length = 0;
+    rerender({ ...view });
+    expect(renders).toEqual([undefined]);
+    expect(ask).toHaveBeenCalledTimes(3);
+  });
+
+  it('holds only the requested tips, ignores stale replies and falls back on timeout', async () => {
+    const pending: Array<(q: DealSuggestion) => void> = [];
+    const ask = vi.fn(() => new Promise<DealSuggestion>((resolve) => pending.push(resolve)));
+    const online = makeOnlineClient(ask);
+    useGame.setState({ client: online });
+    const rival = view.players.find((p) => p.alive && !p.is_human && p.team !== view.team)!;
+    view.economy.gold = 100;
+    const { result, rerender } = renderHook(({ v, kind }: { v: PlayerView; kind: TreatyKind }) =>
+      dealPrice(online, v, [], rival.team, kind, useAdvisorQuotes(v)),
+    { initialProps: { v: view, kind: 'Peace' as TreatyKind }, wrapper: StrictMode });
+    expect(result.current).toBe('refused');
+    expect(ask.mock.calls).toEqual([[view.me, rival.id, 'Peace']]);
+    const v = { ...view, turn: view.turn + 1 };
+    rerender({ v, kind: 'Peace' });
+    const price = { acceptable: true, affordable: true, gold: 10 };
+    await act(async () => pending[0]!(price));
+    expect(result.current).toBe('refused');
+    await act(async () => pending[1]!(price));
+    expect(result.current).toBe(10);
+    rerender({ v, kind: 'Alliance' });
+    expect(ask).toHaveBeenLastCalledWith(view.me, rival.id, 'Alliance');
+    await act(async () => pending[2]!({ ...price, acceptable: false }));
+    expect(result.current).toBe('refused');
+    ask.mockRejectedValueOnce(new Error('timeout'));
+    await act(async () => rerender({ v: { ...v, turn: v.turn + 1 }, kind: 'Peace' }));
+    expect(result.current).toBeNull();
+    expect(ask).toHaveBeenCalledTimes(4);
   });
 });
 

@@ -126,17 +126,20 @@ const CITY: f32 = 1.1;
 /// How far apart two pennants stand at the least.
 const APART: f32 = 9.;
 /// The pole, from its roof to its top, and how long its cloth is: `POLE` and `LONG` in flags.wgsl.
-const POLE: f32 = 3.6;
-const LONG: f32 = 4.6;
+const POLE: f32 = 6.;
+const LONG: f32 = 6.9;
 /// How far below its top nothing of the town may come within reach of the cloth.
-const HEM: f32 = 2.8;
+const HEM: f32 = 4.;
 /// From nothing to all of it between these page pixels to a map unit. Farther off no one could see it move, and it asks for no
 /// frames either.
 const NEAR: [f32; 2] = [0.65, 0.95];
 /// How many page pixels long the cloth should be for whoever looks from farther off: at normal zoom its true size is a speck.
 /// It grows no larger than `MOST` times its size for that, so from far enough off it falls short.
-const REACH: f32 = 10.;
-const MOST: f32 = 2.;
+const REACH: f32 = 20.;
+const MOST: f32 = 2.4;
+/// How far behind the middle of its hex a pole should stand at most, seen from the south as the board opens. Farther back its
+/// cloth blows close under the name plate and the bars, so such a place is only for a town that has no other.
+const BACK: f32 = 16.;
 /// The way the wind blows, as in wind.wgsl.
 const WIND: [f32; 2] = [0.966, -0.259];
 
@@ -172,7 +175,7 @@ pub fn spots(
     mesh: &(Vec<Corner>, Vec<u16>),
 ) -> Vec<[f32; 3]> {
     let roofs = ROOFS.iter().find(|r| r.0 == pack).map_or(&[][..], |r| &r.1);
-    let roofs = roofs.iter().flat_map(|&(model, at)| {
+    let mut roofs = roofs.iter().flat_map(|&(model, at)| {
         let here = houses.iter().filter(move |h| h.0 == model);
         here.map(move |h| h.1.over(at, scale))
     });
@@ -186,7 +189,12 @@ pub fn spots(
         });
         clear.then_some([x, y, z])
     };
-    let mut roofs = roofs.filter_map(stands);
+    let near_first = |places: &mut dyn Iterator<Item = [f32; 2]>| {
+        let mut clear: Vec<_> = places.filter_map(stands).collect();
+        clear.sort_by_key(|p| p[1] < -BACK);
+        clear.into_iter()
+    };
+    let mut roofs = near_first(&mut roofs);
     let mut all: Vec<_> = roofs.next().into_iter().collect();
     let away = |all: &[[f32; 3]], p: &[f32; 3]| {
         let far = |o: &[f32; 3]| (o[0] - p[0]).hypot(o[1] - p[1]);
@@ -196,14 +204,27 @@ pub fn spots(
         Some(walls) => {
             // Any of its towers, by the town's own dice.
             let first = (6. * rnd(i64::from(tile), 0, 3646)) as usize;
-            let towers = (0..6).map(|k| walls.towers()[(first + k) % 6]);
-            towers.filter_map(stands).find(|p| away(&all, p))
+            let mut towers = (0..6).map(|k| walls.towers()[(first + k) % 6]);
+            near_first(&mut towers).find(|p| away(&all, p))
         }
         None if scale > CITY => roofs.find(|p| away(&all, p)),
         None => None,
     };
     all.extend(second);
     all
+}
+
+/// The house whose roof one of these places is on, by its number, or none for a tower.
+pub fn roof(
+    pack: &str,
+    houses: &[(&str, Place)],
+    scale: f32,
+    [x, y, _]: [f32; 3],
+) -> Option<usize> {
+    let roofs = &ROOFS.iter().find(|r| r.0 == pack)?.1;
+    houses.iter().position(|(model, place)| {
+        (roofs.iter()).any(|&(m, at)| m == *model && place.over(at, scale) == [x, y])
+    })
 }
 
 /// One pennant.
@@ -222,8 +243,8 @@ struct Row {
 pub struct Flags {
     pipe: RenderPipeline,
     rows: gpu::Rows,
-    /// Where the poles of each town stand.
-    poles: BTreeMap<u32, Vec<[f32; 3]>>,
+    /// Where the poles of each town stand, and whether on a house that rises as the town settles.
+    poles: BTreeMap<u32, Vec<([f32; 3], bool)>>,
 }
 
 impl Flags {
@@ -294,12 +315,13 @@ impl Flags {
     }
 
     /// The poles of a town that has been put together, or none once it is gone.
-    pub fn set(&mut self, tile: u32, poles: Vec<[f32; 3]>) {
+    pub fn set(&mut self, tile: u32, poles: Vec<([f32; 3], bool)>) {
         self.poles.insert(tile, poles);
     }
 
     /// Set out the pennants in view, and say whether any of them moves with the clock. `near` is the page's pixels to a unit at a
-    /// place.
+    /// place, and `down` how far the new houses of a town still are below theirs.
+    #[allow(clippy::too_many_arguments)]
     pub fn fly(
         &mut self,
         d: &Device,
@@ -308,6 +330,7 @@ impl Flags {
         land: &Land,
         sees: &impl Fn([f32; 3], f32) -> bool,
         near: impl Fn([f32; 3]) -> f32,
+        down: impl Fn(u32) -> Option<f32>,
     ) -> bool {
         let mut rows = vec![];
         for city in cities {
@@ -316,9 +339,15 @@ impl Flags {
             let w = land.width();
             let [x, y] = geom::center(city.tile as i32 % w, city.tile as i32 / w);
             let foot = land.at(x, y);
-            for [a, b, up] in self.poles.get(&city.tile).into_iter().flatten() {
-                let at = [x + a, y + b, foot + up];
+            let down = down(city.tile).unwrap_or(0.);
+            for ([a, b, up], rises) in self.poles.get(&city.tile).into_iter().flatten() {
+                let mut at = [x + a, y + b, foot + up];
                 let near = near(at);
+                let size = (REACH / (LONG * near)).clamp(1., MOST);
+                if *rises {
+                    // From so deep that its top, too, comes out of the ground after the roof does.
+                    at[2] -= down * (2. + size * POLE / up.max(1.));
+                }
                 let shown = smooth(NEAR[0], NEAR[1], near);
                 if shown > 0.02 && sees(at, MOST * (POLE + LONG)) {
                     let [r, g, b] = city.color;
@@ -326,7 +355,7 @@ impl Flags {
                         at,
                         shown,
                         color: [r, g, b, if live { 255 } else { 0 }],
-                        size: (REACH / (LONG * near)).clamp(1., MOST),
+                        size,
                     });
                 }
             }
