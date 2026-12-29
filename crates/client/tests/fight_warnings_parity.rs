@@ -511,6 +511,7 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         walls_break_chance: 0,
         capture_chance: 0,
         can_capture: true,
+        sack_gold: None,
         garrison: None,
         supporters: Vec::new(),
         shares: Vec::new(),
@@ -584,6 +585,7 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         walls_break_chance: 0,
         capture_chance: 0,
         can_capture: true,
+        sack_gold: None,
         garrison: Some(AssaultGarrison {
             unit: UnitId(99),
             owner: PlayerId(1),
@@ -683,16 +685,23 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         sack_gold: Some(180),
         ..f_lug
     };
+    let old = fight_card(&vl, unit_view(&vl, ul), tol, &f_sack, Some(&fallen), 0);
+    assert!(old.line.is_none() && note(&old, "sack").is_none());
+    let pending = fight_card(&vl, unit_view(&vl, ul), tol, &f_sack, None, 1);
+    assert!(pending.line.is_none() && note(&pending, "sack").is_none());
+    fallen.sack_gold = Some(120);
     let card_sack = fight_card(&vl, unit_view(&vl, ul), tol, &f_sack, Some(&fallen), 0);
     assert_eq!(card_sack.title, "You will sack Lugano");
     assert_eq!(
         card_sack.line.as_deref(),
-        Some("The city burns: +180 Gold.")
+        Some("The city burns: +120 Gold.")
     );
     assert_eq!(
         card_sack.why.block.as_ref().unwrap().result.text,
         "Lugano is sacked this turn."
     );
+    let mut held_garrison = held_garrison;
+    held_garrison.sack_gold = Some(120);
     let card_sack_held = fight_card(
         &vl,
         unit_view(&vl, ul),
@@ -706,8 +715,13 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         "Lugano is not sacked this turn: its Spearman garrison survives with 61 health."
     );
 
-    // The core sends `sack_gold` with a melee forecast only: a ranged aim whose queued melee attack takes the city
-    // still says it is sacked (#2131).
+    assert_eq!(note_tone(&card_sack_held, "sack"), Some(Tone::Plain));
+    assert_eq!(
+        note(&card_sack_held, "sack"),
+        Some("If you take the city, it burns for +120 Gold (60 per population).")
+    );
+    assert!(card_sack_held.line.is_none() && note(&card_sack_held, "upkeep").is_none());
+    // The shot has no individual reward. The assault supplies it for both selections.
     vl.players
         .iter_mut()
         .find(|p| p.id == vl.me)
@@ -724,6 +738,8 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         ..f_sack
     };
     let card_shot = fight_card(&vl, unit_view(&vl, ul), tol, &shot, Some(&fallen), 0);
+    assert_eq!(card_shot.line, card_sack.line);
+    assert_eq!(note(&card_shot, "sack"), note(&card_sack, "sack"));
     assert_eq!(
         card_shot.why.block.as_ref().unwrap().result.text,
         "Lugano is sacked this turn."
@@ -998,6 +1014,7 @@ fn occupation_lock_last_city_rebel_warning_and_frozen_city_decisions() {
         walls_break_chance: 0,
         capture_chance: 100,
         can_capture: true,
+        sack_gold: None,
         garrison: None,
         supporters: Vec::new(),
         shares: Vec::new(),
@@ -1180,6 +1197,7 @@ fn pooled_city_shared_counterattack_and_city_fire_health_split() {
         walls_break_chance: 0,
         capture_chance: 0,
         can_capture: true,
+        sack_gold: None,
         garrison: None,
         supporters: Vec::new(),
         shares: vec![

@@ -371,3 +371,140 @@ fn the_strike_that_empties_a_citys_health_does_not_reach_its_people() {
         "{events:#?}"
     );
 }
+
+// Compare the same accepted queue from every land unit's point of view with actual resolution.
+fn check_sack(
+    mut s: GameState,
+    c: CityId,
+    mut orders: Vec<Order>,
+    expected: Option<i32>,
+    falls: bool,
+) {
+    use crate::forecast::{
+        AlongsideAttack, AttackMode, CityAssaultForecast, forecast_city_assault,
+    };
+    let me = PlayerId(0);
+    s.player_mut(me).faction = crate::Faction::Celts;
+    let to = s.cities[&c].pos;
+    let spear = unit(&mut s, 0, UnitKind::Spearman, to.neighbor(5));
+    orders.push(Order::MoveUnit { unit: spear, to });
+    let queue: Vec<_> = orders
+        .iter()
+        .map(|o| match *o {
+            Order::RangedAttack { unit, .. } | Order::AirStrike { plane: unit, .. } => {
+                AlongsideAttack {
+                    unit,
+                    mode: AttackMode::Ranged,
+                }
+            }
+            Order::MoveUnit { unit, .. } => AlongsideAttack {
+                unit,
+                mode: AttackMode::Melee,
+            },
+            _ => unreachable!(),
+        })
+        .collect();
+    let view = crate::view::player_view(&s, me);
+    for a in queue.iter().filter(|a| s.units.contains_key(&a.unit)) {
+        let f = forecast_city_assault(&view, a.unit, to, a.mode, &queue).unwrap();
+        assert_eq!(f.sack_gold, expected, "{orders:?} selected {a:?}: {f:?}");
+        assert_eq!(f.shares[0].unit, a.unit);
+        let json = serde_json::to_value(&f).unwrap();
+        assert_eq!(json.get("sack_gold").is_some(), expected.is_some());
+        assert_eq!(
+            serde_json::from_value::<CityAssaultForecast>(json).unwrap(),
+            f
+        );
+        if !falls {
+            assert_eq!(f.capture_chance, 0);
+        }
+    }
+    let (next, events) = resolve_units(&s, &two(orders, vec![]));
+    if falls {
+        if next.cities.contains_key(&c) {
+            assert_eq!(next.cities[&c].owner, me, "{events:?}");
+            assert_eq!(expected, None);
+        } else {
+            assert!(
+                events
+                    .iter()
+                    .any(|e| matches!(e, Event::CityRazed {city, sack_gold, ..}
+                if *city == c && *sack_gold == expected)),
+                "{events:?}"
+            );
+        }
+    } else {
+        assert_eq!(next.cities[&c].owner, PlayerId(1));
+    }
+}
+
+#[test]
+fn pooled_sack_after_ground_fire_and_held_shots() {
+    for (pop, hp, n, gold) in [
+        (4, 5, 0, Some(240)),
+        (4, 5, 1, Some(240)),
+        (4, 5, 2, Some(180)),
+        (4, 5, 3, Some(120)),
+        (2, 5, 3, None),
+        (4, 0, 2, Some(240)),
+        (4, 200, 1, Some(240)),
+    ] {
+        let (mut s, c, at, archers) = fallen(pop);
+        s.cities.get_mut(&c).unwrap().hp = hp;
+        check_sack(
+            s,
+            c,
+            archers[..n].iter().map(|a| shoot(*a, at)).collect(),
+            gold,
+            hp < 200,
+        );
+    }
+    for reverse in [false, true] {
+        let (mut s, c, at, archers) = fallen(1);
+        s.cities.get_mut(&c).unwrap().hp = 60;
+        let gun = unit(&mut s, 0, UnitKind::Artillery, at.neighbor(1));
+        let mut orders = vec![shoot(archers[0], at), shoot(gun, at)];
+        if reverse {
+            orders.reverse();
+        }
+        check_sack(s, c, orders, (!reverse).then_some(60), true);
+    }
+}
+
+#[test]
+fn pooled_sack_after_air_overkill_interception_and_surviving_garrison() {
+    for (pop, hp, n, defence, gold) in [
+        (5, 1, 1, false, Some(240)),
+        (5, 1, 3, false, Some(120)),
+        (2, 1, 3, false, None),
+        (5, 1, 2, true, Some(240)),
+        (5, 100, 1, false, Some(300)),
+    ] {
+        let (mut s, c, at, _, planes) = guarded(pop, hp, n);
+        if defence {
+            s.cities
+                .get_mut(&c)
+                .unwrap()
+                .buildings
+                .insert(crate::BuildingKind::AirDefence);
+        }
+        check_sack(s, c, strikes(&planes, at), gold, hp == 1);
+    }
+}
+
+#[test]
+fn pooled_sack_switches_and_omitted_reward() {
+    use crate::experiments::FactionRule::{CeltsNoKeep, CeltsSack};
+    for (off, gold) in [
+        (vec![CeltsSack], Some(0)),
+        (vec![CeltsNoKeep], None),
+        (vec![CeltsNoKeep, CeltsSack], None),
+    ] {
+        let (mut s, c, at, archers) = fallen(4);
+        s.cities.get_mut(&c).unwrap().hp = 5;
+        for rule in off {
+            s.setup.rule_experiments.faction_rules_off.insert(rule);
+        }
+        check_sack(s, c, vec![shoot(archers[0], at)], gold, true);
+    }
+}

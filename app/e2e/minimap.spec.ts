@@ -71,7 +71,7 @@ test('desktop minimap: visible in the corner, click and drag move the map, short
     expect(box.y + box.height).toBeLessThanOrEqual(900 - 8);
     expect(await overlaps(page)).toEqual([]);
     await expect(canvas).toHaveCSS('cursor', 'pointer');
-    await expect(panel.locator('.lens-bar button')).toHaveText(['Default', 'Settle', 'YieldsY']);
+    await expect(panel.locator('.lens-bar button')).toHaveText(['Default', 'Settle', 'YieldsY', 'PinsN']);
 
     // Click: the main map jumps there.
     const c = (await canvas.boundingBox())!;
@@ -102,7 +102,7 @@ test('desktop minimap: visible in the corner, click and drag move the map, short
     await panel.getByRole('button', { name: 'Hide minimap' }).click();
     await expect(canvas).toHaveCount(0);
     await expect(panel.getByRole('button', { name: 'Show minimap' })).toBeVisible();
-    await expect(panel.locator('.lens-bar button')).toHaveText(['Default', 'Settle', 'YieldsY']);
+    await expect(panel.locator('.lens-bar button')).toHaveText(['Default', 'Settle', 'YieldsY', 'PinsN']);
     await page.reload();
     await page.getByRole('button', { name: /^Continue/ }).click();
     await expect(page.getByTestId('turn-number')).toHaveText('1');

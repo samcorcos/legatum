@@ -98,6 +98,8 @@ export interface FxView {
   figures?: readonly Box[];
   /** Where a shot leaves a modelled unit's weapon, on screen: its point, or its feathers where `tail` says so (3D only). A painted unit has none: its shot leaves its token. */
   muzzle?(s: FxShot): (Pt & { tail?: boolean }) | null;
+  /** An aircraft of the fight at `t` on the 3D table: whether it is solid, how much of it shows, and where on screen a solid one is (null: not in the air). Without it all are painted. */
+  plane?(of: FxShot | FxIntercept, which: 'striker' | 'fighter', t: number): { solid: boolean; share: number; at: Pt | null };
 }
 
 export const easeOut = (k: number) => 1 - (1 - k) * (1 - k);
@@ -382,7 +384,7 @@ export function aircraftPassProgress(s: FxShot, t: number): number | null {
 }
 /** Draws an aircraft's shadow on the ground at (x, y): the 3D table's own, in place of the engraved map's soft oval. */
 export type AirShade = (craft: Craft, x: number, y: number, ang: number, size: number, alpha: number) => void;
-export function drawAircraft(ctx: CanvasRenderingContext2D, s: FxShot, t: number, b: Pt, hp: number, shade?: AirShade) {
+export function drawAircraft(ctx: CanvasRenderingContext2D, s: FxShot, t: number, b: Pt, hp: number, shade?: AirShade, share = 1) {
   // Over the target when it releases (the launch), so the bombs fall straight down onto it.
   const k = aircraftPassProgress(s, t);
   if (k == null) return;
@@ -390,7 +392,7 @@ export function drawAircraft(ctx: CanvasRenderingContext2D, s: FxShot, t: number
   const ux = dx0 / d0, uy = dy0 / d0;
   const run = hp * 5.5;
   const cx = b.x + ux * run * (k - 0.5), cy = b.y - hp * AIR_HEIGHT + uy * run * (k - 0.5);
-  const fade = Math.min(1, k * 6, (1 - k) * 6);
+  const fade = Math.min(1, k * 6, (1 - k) * 6) * share;
   const ang = Math.atan2(uy, ux);
   const craft = s.craft ?? 'Bomber';
   // Shadow on the ground.
@@ -436,9 +438,11 @@ export function drawTrail(ctx: CanvasRenderingContext2D, x: FxIntercept, which: 
   for (let i = 9; i >= 1; i--) {
     const p = interceptPoses(x, t - i * 65)[which];
     if (!p || p.smoke <= 0) continue;
-    const g = v.toScreen(p);
+    const own = v.plane?.(x, which, t - i * 65);
+    if (own?.solid && !own.at) continue;
+    const g = own?.solid ? own.at! : airAt(p, v);
     const fall = p.smoke >= 1;
-    puff(ctx, fall ? 'soot' : 'smoke', seed + i, g.x + (rnd(seed, i) - 0.5) * hp * 0.08, g.y - hp * AIR_HEIGHT * p.alt - hp * 0.03 * i, hp * (0.07 + 0.03 * i) * SIZE, p.smoke * p.alpha * (fall ? 0.7 : 0.45) * (1 - i / 10));
+    puff(ctx, fall ? 'soot' : 'smoke', seed + i, g.x + (rnd(seed, i) - 0.5) * hp * 0.08, g.y - hp * 0.03 * i, hp * (0.07 + 0.03 * i) * SIZE, p.smoke * p.alpha * (own?.share ?? 1) * (fall ? 0.7 : 0.45) * (1 - i / 10));
   }
 }
 

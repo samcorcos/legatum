@@ -21,6 +21,7 @@ use crate::route::preview_route;
 use crate::unit_orders::route_steps;
 use legatum_core::combat::{self, CityTileDefender, city_tile_defender};
 use legatum_core::data;
+use legatum_core::experiments::FactionRule;
 use legatum_core::forecast::{
     AlongsideAttack, AttackMode, BattleForecast, CityAssaultForecast, CityFireOutcome,
     city_fire_outcome, primitive_odds,
@@ -302,7 +303,7 @@ fn reaches_this_turn(view: &PlayerView, orders: &[Order], unit: &UnitView, order
     }
 }
 
-/// TS `assaultAlongside`: your other attacks ordered on `target` that land this turn.
+/// TS `assaultAlongside`: attacks on `target` this turn, including the selected shot for queue order.
 pub fn alongside(
     view: &PlayerView,
     orders: &[Order],
@@ -322,7 +323,7 @@ pub fn alongside(
             Order::RangedAttack {
                 unit: u,
                 target: at,
-            } if *u != unit && *at == target => ranged(*u),
+            } if *at == target => ranged(*u),
             Order::MoveUnit { unit: u, to } | Order::MoveUnitPath { unit: u, to, .. }
                 if *u != unit
                     && *to == target
@@ -844,7 +845,9 @@ pub fn fight_card(
 ) -> FightCard {
     let ranged = f.ranged;
     let city = view.cities.iter().find(|c| c.pos == target);
-    if let Some(b) = &f.bombard {
+    if let Some(b) = &f.bombard
+        && assault.and_then(|a| a.sack_gold).is_none()
+    {
         return bombard_card(f, b, city);
     }
     let my_faction = faction_of(view, unit.owner);
@@ -967,12 +970,19 @@ pub fn fight_card(
     let pooled =
         assault.is_some_and(|a| a.attacks > 1) && (held.is_some() || garrison_after.is_some());
     let walls_word = city.map_or("Walls", |c| walls_name(view, c));
-    // A Celtic capture burns the city. The core sends `sack_gold` with a melee forecast only, so even a lone shot
-    // needs the faction rule to explain what a melee unit would do.
-    let burns = city.is_some_and(|c| {
-        my_faction == Some(Faction::Celts) && c.founder != Some(unit.owner) && !c.original_capital
-    });
-    let sacked = f.sack_gold.is_some() || burns;
+    // A missing pooled amount must never fall back to the pre-volley population.
+    let sack_gold = match assault {
+        Some(a) => a.sack_gold,
+        None if !ranged && others == 0 => f.sack_gold,
+        None => None,
+    };
+    let sacked = sack_gold.is_some()
+        || city.is_some_and(|c| {
+            my_faction == Some(Faction::Celts)
+                && !view.rule_experiments.rule_off(FactionRule::CeltsNoKeep)
+                && c.founder != Some(unit.owner)
+                && !c.original_capital
+        });
     let head = headline(&Ends {
         win: win >= 100,
         loss: loss >= 100,
@@ -1034,10 +1044,13 @@ pub fn fight_card(
             c.name
         )
     });
-    let taken_now = win >= 100 && win_label.contains("capture");
+    let taken_now = match assault {
+        Some(a) => a.can_capture && a.capture_chance >= 100,
+        None => !ranged && win >= 100 && win_label.contains("capture"),
+    };
     let peak = (!ranged && view.can_attack_peak(unit.owner, unit.kind, target))
         .then_some("Your unit stays beside the Mountain even if it wins.");
-    let line = match (city, f.sack_gold) {
+    let line = match (city, sack_gold) {
         _ if peak.is_some() => peak.map(String::from),
         (Some(_), Some(gold)) if taken_now => Some(if gold > 0 {
             format!("The city burns: +{gold} Gold.")
@@ -1237,7 +1250,7 @@ pub fn fight_card(
                 "vp",
             );
         }
-        if !ranged && !burns {
+        if !ranged && !sacked {
             for (key, icon, text) in goal_lines(view, c) {
                 note(key, text, Tone::Vp, icon);
             }
@@ -1247,17 +1260,23 @@ pub fn fight_card(
         }
         if captures
             && c.owner != unit.owner
-            && !burns
+            && !sacked
             && let Some(text) = upkeep_line(view)
         {
             note("upkeep", text, Tone::Bad, "yield-gold");
         }
-        if let Some(gold) = f.sack_gold {
+        if let Some(gold) = sack_gold.filter(|g| *g > 0) {
             let each = legatum_core::economy::celts_sack_gold(1);
             note(
                 "sack",
-                format!("It burns: +{gold} Gold ({each} for each population)."),
-                Tone::Good,
+                if taken_now {
+                    format!("The city burns for +{gold} Gold ({each} per population).")
+                } else {
+                    format!(
+                        "If you take the city, it burns for +{gold} Gold ({each} per population)."
+                    )
+                },
+                if taken_now { Tone::Good } else { Tone::Plain },
                 "yield-gold",
             );
         }
@@ -1463,9 +1482,8 @@ pub fn fight_card(
             _ => {}
         }
         rules.push(match (ranged, charges) {
-            (true, true) if sacked => "Charge to sack this city. A shot won't do it.".into(),
             (_, false) if sacked => "Only a melee unit can sack this city.".into(),
-            (false, true) if sacked => {
+            (_, true) if sacked => {
                 "To sack this city, your unit must survive and clear every enemy unit in it.".into()
             }
             (true, true) => "A shot can't take a city. Charge it to capture it.".into(),

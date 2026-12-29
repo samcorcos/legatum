@@ -87,7 +87,8 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
   const top = pages[pages.length - 1] ?? null;
   const onTop = (selector: string) => { const e = top?.querySelector<HTMLElement>(selector); return e && e.getClientRects().length ? e : null; };
   switch (target.name) {
-    case 'menu': return first('.game .menu > button');
+    case 'menu': return first('.game .menu > .icon-btn');
+    case 'ask': return first('.game .menu > .ask-top');
     case 'research': return first('.topbar .research-chip', '[data-advisor-target="research"]');
     // An Age card in the Victory race: its Pay button, else the card, else the race itself (the card may be folded away).
     case 'ageCardPay':
@@ -753,7 +754,8 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
   const pointing = useAsk((s) => !!s.ring);
   const gamePaused = useGame((s) => isPaused(s.net));
   // The phone shell's empire page keeps the card up: a diplomacy tip's second step rings its Make a deal or Give Gold.
-  const paused = useGame((s) => !!s.busy || !!s.endTurnConfirmation || s.reportOpen || (s.diplomacyOpen && !shell) || !!s.ready[s.seat] ||
+  // While pinning, a map click pins a tile, so a lesson that asks for one would mislead.
+  const paused = useGame((s) => s.pinMode || !!s.busy || !!s.endTurnConfirmation || s.reportOpen || (s.diplomacyOpen && !shell) || !!s.ready[s.seat] ||
     (s.client?.kind === 'remote' && s.net?.conn !== 'open'));
   const [blockingOverlay, setBlockingOverlay] = useState(false);
   useEffect(() => {

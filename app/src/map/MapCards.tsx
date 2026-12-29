@@ -250,6 +250,8 @@ export type MapCardsProps = {
   scoreUnit: Lens['scoreUnit'];
   siteAt: Lens['siteAt'];
   inspectedSite: SettlementSite | null;
+  /** While pinning cities: what a click on the hovered site does. */
+  pinClick?: 'add' | 'remove';
   canPing: boolean;
   placeNote?: ReturnType<typeof usePlacePicker>['placeNote'];
   placeRefusal?: ReturnType<typeof usePlacePicker>['placeRefusal'];
@@ -263,7 +265,7 @@ export type MapCardsProps = {
   confirmOrder: (order: TapOrder) => void;
 };
 
-export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anchor, mouse, gesturing, tileHoverReady, inspectorRef, lens, scoreUnit, siteAt, inspectedSite, canPing, placeNote, placeRefusal, placeLost, airForecast, airShot, blockedSiteNote, clickHex, confirmOrder }: MapCardsProps) {
+export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anchor, mouse, gesturing, tileHoverReady, inspectorRef, lens, scoreUnit, siteAt, inspectedSite, pinClick, canPing, placeNote, placeRefusal, placeLost, airForecast, airShot, blockedSiteNote, clickHex, confirmOrder }: MapCardsProps) {
   const { touchInfo, activePreview, aim, previewDoomed, pathInfo, previewTarget, reachTurnsAt, reinforcementAt, routeWarningAt, settlePreviewBlocker, pathAttack, previewPeace,
     blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners, attackView, shellForecast, previewReinforcement, peaceHere } = preview;
   const hoverTile = view && hover ? view.tiles[tileIndex(hover.hex, view.width, view.height)] : null;
@@ -351,7 +353,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
         {!inspectedSite && (() => {
           const tile = <TileCard view={view} hex={touchInfo.hex} reinforcement={activePreview ? undefined : reinforcementAt(touchInfo.hex)}
             note={lens === 'settle' && scoreUnit && view.tiles[tileIndex(touchInfo.hex, view.width, view.height)]?.explored
-              ? settleTileNote(view, touchInfo.hex) : lens === 'air' ? blockedSiteNote : undefined} />;
+              ? settleTileNote(view, touchInfo.hex) ?? blockedSiteNote : lens === 'air' ? blockedSiteNote : undefined} />;
           // In an order preview the tile's details are reference, not the decision: folded, the card fits at 1000x600
           // instead of cutting the nested tile card off mid-row (#1651 item 3, #1632 item 5).
           return activePreview ? <details className="touch-tile-details" data-testid="touch-tile-details"><summary>Tile details</summary>{tile}</details> : tile;
@@ -373,7 +375,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
     )}
     {!touchInfo && peaceHere && <PeaceHint anchor={anchor!} team={nameIfMet(view!, peaceHere.team)} mouse={mouse} allied={relationWith(view!, peaceHere.team)?.state === 'Alliance'} later={warQueuedLater(view!, orders ?? [], peaceHere.team)} />}
     {!touchInfo && forecast && hover && ownSel && view && (
-      <ForecastCard forecast={forecast} anchor={anchor!} ranged={forecast.ranged} view={attackView ?? view} unit={ownSel} target={hover.hex} routeWarning={forecast.ranged ? undefined : routeWarningAt(hover.hex)} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(hover.hex)} doomed={previewDoomed} />
+      <ForecastCard forecast={forecast} anchor={{ ...anchor!, hoverBattle: mouse }} ranged={forecast.ranged} view={attackView ?? view} unit={ownSel} target={hover.hex} routeWarning={forecast.ranged ? undefined : routeWarningAt(hover.hex)} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(hover.hex)} doomed={previewDoomed} />
     )}
     {!touchInfo && !forecast && airForecast && airShot && hover && view && (
       <ForecastCard forecast={airForecast} anchor={anchor!} ranged view={attackView ?? view} unit={airShot.unit} target={hover.hex} combined={combined} />
@@ -383,7 +385,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
     )}
     {/* One card at a time: the Peace hint is the decision here, so the tile card waits (both used the same spot). */}
     {!touchInfo && !forecast && !airForecast && !peaceHere && !combined && hover && hoverTile && hoverTile.explored && tileHoverReady && view && !gesturing && (
-      inspectedSite ? <SettlementCard site={inspectedSite} anchor={anchor!} faction={view?.players.find((p) => p.id === view.me)?.faction} /> : <TileCard view={view} hex={hover.hex} anchor={anchor!} blockedReason={blockedShot || undefined} routeWarning={ownSel ? routeWarningAt(hover.hex) : undefined} reinforcement={reinforcementAt(hover.hex)} note={placeNote ?? blockedSiteNote ?? (ownSel ? chariotTerrainNote(view, ownSel, hover.hex) : undefined)} refusal={placeRefusal} givesUp={placeLost} />
+      inspectedSite ? <SettlementCard pinClick={pinClick} site={inspectedSite} anchor={anchor!} faction={view?.players.find((p) => p.id === view.me)?.faction} /> : <TileCard view={view} hex={hover.hex} anchor={anchor!} blockedReason={blockedShot || undefined} routeWarning={ownSel ? routeWarningAt(hover.hex) : undefined} reinforcement={reinforcementAt(hover.hex)} note={placeNote ?? blockedSiteNote ?? (ownSel ? chariotTerrainNote(view, ownSel, hover.hex) : undefined)} refusal={placeRefusal} givesUp={placeLost} />
     )}
     </>
   );

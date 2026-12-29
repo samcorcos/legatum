@@ -59,7 +59,8 @@ beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.clearAllMocks();
   // Display preference outlives a canvas. Each test starts with a fresh session and surface queue.
-  useMapDisplay.setState(useMapDisplay.getInitialState(), true);
+  // Each test mounts the 2D map and asks for 3D itself.
+  useMapDisplay.setState({ ...useMapDisplay.getInitialState(), enabled: false }, true);
   vi.mocked(createMapSurface).mockReset();
   document.body.innerHTML = '';
   frames = new Map();
@@ -845,7 +846,10 @@ describe('selecting a city under a panel', () => {
     const before = under();
     send('pointermove');
     frame(performance.now() + 10);
-    expect(hovered()).toEqual(before);
+    // The mouse starts in fog. Only the glide brings explored land under it.
+    const v = useGame.getState().views![0];
+    expect(v.tiles[tileIndex(before, v.width, v.height)].explored).toBe(false);
+    expect(hovered()).toBeNull();
     frame(performance.now() + 400);
     act(() => vi.advanceTimersByTime(120));
     frame(performance.now() + 450);

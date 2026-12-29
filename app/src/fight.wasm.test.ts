@@ -11,6 +11,10 @@ import { distance } from './hex';
 import { atWar } from './diplomacy';
 import type { AlongsideAttack, AttackMode, BattleForecast, CityAssaultForecast, Hex, PlayerView, UnitView } from './types';
 import { bombardText, occupationLockShort } from './ui/forecastWarnings';
+import { assaultFixture } from './test/assaultFixture';
+import { coreFixture } from './test/coreFixture';
+import { spawnUnit } from './test/fixtureEngine';
+import { assaultAlongside } from './map/battlePreview';
 import { WasmClient } from './wasmClient';
 
 const pkg = new URL('./wasm-pkg/legatum.js', import.meta.url);
@@ -85,6 +89,49 @@ describe.skipIf(!available)('the iPhone forecast card says what the web phone sa
     await mod.default({ module_or_path: readFileSync(fileURLToPath(new URL('./wasm-pkg/legatum_bg.wasm', import.meta.url))) });
     Game = mod.Game;
     client = new WasmClient(mod.Game);
+  });
+
+  it('uses the post-volley Celtic reward for either land selection, including held shots', () => {
+    for (const [hp, off, gold] of [[5, [], 120], [200, [], 180], [0, [], 180],
+      [5, ['celts_no_keep'], undefined], [5, ['celts_sack'], 0]] as const) {
+      const { fixture, open, garrison } = assaultFixture();
+      fixture.players[0].faction = fixture.setup.players[0].faction = 'Celts';
+      fixture.setup.rule_experiments = { faction_rules_off: [...off] };
+      fixture.units = fixture.units.filter((u) => u.id !== garrison);
+      const city = fixture.cities.find((c) => c.id === open.city)!;
+      Object.assign(city, { hp, originalCapital: false });
+      const target = city.pos;
+      const archers = [1, 2].map((q) => spawnUnit(fixture, 0, 'Archer', { q: target.q + q, r: target.r }, false).id);
+      client.load(coreFixture(fixture));
+      const view = client.view(0);
+      const orders = [...archers.map((unit) => ({ type: 'RangedAttack' as const, unit, target })),
+        { type: 'MoveUnit' as const, unit: open.first, to: target }];
+      for (const id of [open.first, ...archers]) {
+        const unit = view.units.find((u) => u.id === id)!;
+        const ranged = id !== open.first;
+        const mode = ranged ? 'Ranged' : 'Melee';
+        const f = client.forecast(0, id, target, mode)!;
+        const a = client.assault(0, id, target, mode, assaultAlongside(view, id, target, orders))!;
+        expect(a.sack_gold).toBe(gold);
+        const card = phone(call(view, unit, target, f, a));
+        expect(card).toEqual(web(f, ranged, view, unit, target, a, []));
+        const note = card.notes.find((n) => n.key === 'sack');
+        if (gold) {
+          expect(note?.tone).toBe(hp === 200 ? 'plain' : 'good');
+          expect(note?.text).toContain(`+${gold} Gold`);
+          expect(card.line).toBe(hp === 200 ? null : `The city burns: +${gold} Gold.`);
+        } else {
+          expect(note).toBeUndefined();
+          expect(card.line).toBe(gold === 0 ? 'The city burns.' : null);
+        }
+        if (ranged) {
+          const lone = client.assault(0, id, target, mode, [])!;
+          const shot = phone(call(view, unit, target, f, lone));
+          expect(shot).toEqual(web(f, true, view, unit, target, lone, []));
+          expect(shot.notes.some((n) => n.key === 'sack')).toBe(false);
+        }
+      }
+    }
   });
 
   it('for every attack in reach, alone and pooled at a city', () => {

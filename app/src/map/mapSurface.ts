@@ -4,6 +4,7 @@ import { neighborIndex } from './grid';
 import { GROUND_KINDS, openGround, type GroundTextureKind } from './groundTerrain';
 import { ShoreField } from './shoreField';
 import { caravanPacket, fishPacket, improvementPacket, landmarkPacket, sitePacket } from './improvementPacket';
+import { airPacks } from './airFlights';
 import { unitPoser } from './unitPoses';
 import type { RenderInput } from './render';
 import { TablePage, type PageHost } from './tablePage';
@@ -284,7 +285,7 @@ export async function createMapSurface(
   let holding = false;
   const lookAhead = () => {
     if (disposed || owner.aborted || holding || [...packs.keys()].some(onItsWay)) return;
-    const name = map.packs_ahead().find((n) => !packs.has(n) && !held.has(n));
+    const name = [...map.packs_ahead(), ...uploaded ? airPacks(uploaded) : []].find((n) => !packs.has(n) && !held.has(n));
     if (!name) return;
     held.add(name);
     holding = true;
@@ -411,8 +412,9 @@ export async function createMapSurface(
         if (!ready || shown && performance.now() - began > APART_MS) return 'defer';
       }
       board.waiting = false;
-      const { rows, places, settling } = poser.pose(input, performance.now());
+      const poses = poser.pose(input, performance.now()), { rows, places, settling } = poses;
       const standing = new Set(map.pose_units(rows));
+      input.flyers = poser.looks(poses, standing);
       let painted: Map<number, { x: number; y: number }> | undefined;
       for (const [id, at] of places) if (!standing.has(id)) { places.delete(id); (painted ??= new Map()).set(id, at); }
       input.modeledWonders = wonders;

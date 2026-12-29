@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { declaredWarTeams, hideUnmetLandmarks, unmetTeam, withDeclaredWars } from '../empires';
-import { useGame } from '../store';
+import { shallow } from 'zustand/shallow';
+import { knownBounds } from './knownBounds';
+import { isReadOnlyObserver, useGame } from '../store';
 import type { PlayerView } from '../types';
 import { playerColor } from '../theme';
 import { centerOnWorld, mapViewport, onMapCamera } from './camera';
@@ -58,6 +60,10 @@ function isMinimapBaseBlank(c: HTMLCanvasElement): boolean {
   }
 }
 
+function liveLayout(view: PlayerView, maxW: number, maxH: number, observer: boolean) {
+  return minimapLayout(view, maxW, maxH, observer || view.finished ? undefined : knownBounds(view, false));
+}
+
 const MAX_BASE_RETRIES = 2;
 
 function minimapBase(view: PlayerView, layout: MinimapLayout, dpr: number): { canvas: HTMLCanvasElement; drawn: boolean } {
@@ -83,7 +89,12 @@ export function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) 
     | { phase: 'pressed'; pointerId: number; start: { x: number; y: number } }
     | { phase: 'dragging'; pointerId: number }
   >({ phase: 'idle' });
-  const layout = useMemo(() => minimapLayout(view, maxW, maxH), [view.width, view.height, maxW, maxH]); // eslint-disable-line react-hooks/exhaustive-deps
+  const orders = useGame((st) => st.orders[st.seat]);
+  const orderErrors = useGame((st) => st.errors[st.seat]);
+  const marks = useMemo(() => hideUnmetLandmarks(withDeclaredWars(view, orders, orderErrors)), [view, orders, orderErrors]);
+  const observer = useGame(isReadOnlyObserver);
+  const { w, h, scale, minX, minY } = useMemo(() => liveLayout(marks, maxW, maxH, observer), [marks, maxW, maxH, observer]);
+  const layout = useMemo(() => ({ w, h, scale, minX, minY }), [w, h, scale, minX, minY]);
 
   useEffect(() => {
     const media = matchMedia(`(resolution: ${dpr}dppx)`);
@@ -100,19 +111,19 @@ export function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) 
   // before it lands, unless its players changed: their colours change with it.
   const nextBase = useRef<{ tiles: PlayerView['tiles']; me: number; layout: MinimapLayout; dpr: number; base: ReturnType<typeof minimapBase> } | null>(null);
   useEffect(() => onTurnPrepare((next, shown) => {
-    const { view, layout, dpr } = latest.current;
+    const { view, dpr } = latest.current;
     if (shown !== view || next.me !== view.me || next.width !== view.width || next.height !== view.height
       || next.players.length !== view.players.length || next.players.some((p, i) => p.faction !== view.players[i].faction)) return;
+    // The next turn has resolved this turn’s declarations and has no queued orders yet.
+    const layout = liveLayout(next, maxW, maxH, observer);
     nextBase.current = { tiles: next.tiles, me: next.me, layout, dpr, base: minimapBase(next, layout, dpr) };
-  }), []);
-  const orders = useGame((st) => st.orders[st.seat]);
-  const orderErrors = useGame((st) => st.errors[st.seat]);
+  }), [maxW, maxH, observer]);
   // A War queued on an unmet empire recolours its territory at once (#2805).
   const declaredUnmetKey = declaredWarTeams(orders, orderErrors).filter((t) => unmetTeam(view, t)).join(',');
   const base = useMemo(() => {
     const early = nextBase.current;
     nextBase.current = null;
-    const { canvas, drawn } = !declaredUnmetKey && early && early.tiles === view.tiles && early.me === view.me && early.layout === layout && early.dpr === dpr
+    const { canvas, drawn } = !declaredUnmetKey && early && early.tiles === view.tiles && early.me === view.me && shallow(early.layout, layout) && early.dpr === dpr
       ? early.base : minimapBase(view, layout, dpr);
     if (drawn) baseRetries.current = 0;
     return canvas;
@@ -126,7 +137,6 @@ export function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) 
   const alarms = useMemo(() => new Map(cityAlarms.map((a) => [a.cityId, a.kind] as const)), [cityAlarms]);
   const allPings = useGame((st) => st.pings);
   const pingMarks = useMemo(() => pingsFor(view, allPings).map((p) => ({ hex: p.hex, color: mapPlayerColor(p.from) })), [view, allPings]);
-  const marks = useMemo(() => hideUnmetLandmarks(view, withDeclaredWars(view, orders, orderErrors)), [view, orders, orderErrors]);
   const latest = useRef({ view, marks, base, layout, dpr, alarms, pingMarks });
   latest.current = { view, marks, base, layout, dpr, alarms, pingMarks };
   useEffect(() => {
@@ -246,7 +256,7 @@ export function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) 
           }
           if (e.pointerType !== 'mouse') return;
           const p = local(e);
-          const city = cityNear(view, layout, p.x, p.y);
+          const city = cityNear(marks, layout, p.x, p.y);
           setTip(city ? { name: city.name, x: p.x, y: p.y } : null);
         }}
         onPointerUp={(e) => {

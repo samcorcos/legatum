@@ -219,7 +219,7 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
             "Pillage {}",
             count(n as i32, "rival improvement", "rival improvements")
         ),
-        Deed::Gift(n) => format!("Give rival teams {n} Gold in gifts"),
+        Deed::Gift(n) => format!("Use Give Gold to send {n} Gold to other teams"),
         Deed::Abroad { units, turns } => format!(
             "Keep {} on Open Borders or Alliance partners’ land for {turns} turns in a row",
             count(units, "military unit", "military units")
@@ -326,6 +326,9 @@ pub struct MissionText {
     /// Which of `deeds` is a saving of Gold, if one is: the screens warn where Gold is spent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub treasury: Option<usize>,
+    /// Which deed counts Gold given to other teams.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gift: Option<usize>,
     /// Which of `deeds` is the city's growth, if one is: its count is the city's population.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub grow: Option<usize>,
@@ -373,6 +376,7 @@ pub fn tree(faction: Faction) -> TreeText {
                     rival_deeds: deeds(Whose::Theirs, m),
                     great_deed: m.deeds.iter().position(|d| *d == Deed::GreatDeed),
                     treasury: m.deeds.iter().position(|d| matches!(d, Deed::Treasury(_))),
+                    gift: m.deeds.iter().position(|d| matches!(d, Deed::Gift(_))),
                     grow: m.deeds.iter().position(|d| matches!(d, Deed::Grow(_))),
                     wonder: m.deeds.iter().position(|d| matches!(d, Deed::Wonder(_))),
                     vp: slot.vp(),

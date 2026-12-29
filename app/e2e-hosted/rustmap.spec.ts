@@ -9,6 +9,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { clearOverlays } from './clearOverlays';
 import { hasLinuxHardwareGpu, LINUX_HARDWARE_GPU_ARGS } from '../e2e/chromiumGpu';
+import { flatMap } from '../e2e/fixtures';
 import { setMapSeed } from '../e2e/mapSeed';
 import type { useGame } from '../src/store';
 
@@ -31,6 +32,7 @@ const webgpuArgs = software
     ? ['--enable-gpu', '--use-angle=metal', '--enable-unsafe-webgpu']
     : (hasLinuxHardwareGpu() || webgpu ? [...LINUX_HARDWARE_GPU_ARGS] : []);
 test.use({ viewport: { width: 1000, height: 600 }, ...(webgpu && webgpuArgs.length ? { launchOptions: { args: webgpuArgs } } : {}) });
+test.beforeEach(({ page }) => page.addInitScript(flatMap));
 
 async function open(page: Page, query: string) {
   const errors: string[] = [];

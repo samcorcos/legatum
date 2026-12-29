@@ -8,7 +8,7 @@ import type { BuildingKind, Faction, Hex, PlayerView, UnitKind, UnitView } from 
 import type { LookId } from '../brand/look';
 import type { CityTier } from './cityArt';
 import type { Rect } from './compass';
-import { CITY_UNIT_DROP, HEX_SIZE, isFar, sealRadius, stackOffset, stackSpacing } from './grid';
+import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, CITY_UNIT_DROP, HEX_SIZE, isFar, pieceOffset, sealRadius } from './grid';
 import { ELEPHANT_ASIDE, elephantWithGear, isRigid, unitPiece } from './unitModel';
 import { TOKEN_INK } from './sprites';
 import { ATLAS, mapPlayerColor } from './style';
@@ -19,6 +19,8 @@ import { worldToScreen, type Camera, type Point } from './view';
 const TALLEST = 50;
 /** Its stone, and how far out its two men reach at each height. They go round with the piece and the table, so a badge clears them on every side. */
 const TALLEST_BASE = 20, TALLEST_MEN = [[8.5, 50], [10.5, 45], [10.5, 33]] as const;
+/** The body of an aircraft on its rod: `pieceSpot` knows one by this. Then how far out its cabin and fins, and its nose, tail and wingtips, reach at each height. */
+const AIRCRAFT = 41, AIRCRAFT_REACH = [[9, 31.5], [19, 30.5], [20, 25]] as const;
 
 /** A bridge lifts a piece this high at most (`BANK` + `OVER` in crates/render/src/board). Always counted, so that no badge jumps on the way over. */
 const BRIDGE = 7.3;
@@ -37,8 +39,7 @@ export function pieceHeight(view: PlayerView, u: UnitView, faction: Faction | un
   // The man who serves it stands taller than the gun.
   if (kind === 'FieldCannon') return 40;
   if (kind === 'Knight' && faction === 'India') return TALLEST + (tile?.landmark ? LIFT[tile.landmark.building] ?? 2 : tile?.wonder ? 2 : 0);
-  // An aircraft on its stand reaches as far back as up.
-  return unitClass(kind) === 'Air' ? 41 : isRigid(kind, faction) ? 27 : 46;
+  return unitClass(kind) === 'Air' || kind === 'CombatDrone' ? AIRCRAFT : isRigid(kind, faction) ? 27 : 46;
 }
 /** Where a shot leaves a unit's weapon, in world units: ahead of the piece's middle, to the right of it, and over the ground. The point of the shot
  *  starts there, or its feathers where `tail` says so. */
@@ -84,16 +85,17 @@ export function pieceSpot(cam: Camera, w: number, h: number, posed: Point, high:
   const at = cam.table!.board.stand(cam, w, h, posed);
   const r = badgeRadius(HEX_SIZE * cam.zoom);
   const foot = worldToScreen(cam, w, h, at.x, at.y), head = worldToScreen(cam, w, h, at.x, at.y, high);
-  if (high >= TALLEST) head.y = tallestTop(cam, w, h, at, high - TALLEST);
+  if (high >= TALLEST) head.y = topOf(cam, w, h, at, Math.max(cam.table!.board.under(at.x, at.y, TALLEST_BASE), BRIDGE) + high - TALLEST, TALLEST_MEN);
+  if (high === AIRCRAFT) head.y = topOf(cam, w, h, at, cam.table!.board.under(at.x, at.y, TALLEST_BASE), AIRCRAFT_REACH);
   const base = PIECE_BASE * cam.zoom * Math.sin(cam.table!.lean * Math.PI / 180);
   return { foot, front: { x: foot.x, y: foot.y + base }, badge: { x: head.x, y: Math.min(head.y - r - HEM_ROOM, foot.y - base - r) } };
 }
 
-/** The highest point on the screen that either man of the tallest piece can reach. */
-function tallestTop(cam: Camera, w: number, h: number, at: Point, lift: number): number {
-  const board = cam.table!.board, stone = Math.max(board.under(at.x, at.y, TALLEST_BASE), BRIDGE) + lift;
+/** The highest point on the screen that a piece can reach, whichever way it is turned: `reach` says how far out it comes at each height over `stone`. */
+function topOf(cam: Camera, w: number, h: number, at: Point, stone: number, reach: readonly (readonly [number, number])[]): number {
+  const board = cam.table!.board;
   let top = Infinity;
-  for (const [out, high] of TALLEST_MEN) for (let k = 0; k < 24; k++) {
+  for (const [out, high] of reach) for (let k = 0; k < 24; k++) {
     const a = k * Math.PI / 12;
     top = Math.min(top, board.at(cam, w, h, at.x + out * Math.cos(a), at.y + out * Math.sin(a), stone + high).y);
   }
@@ -152,26 +154,37 @@ export function uncoverPieces(ctx: CanvasRenderingContext2D, view: PlayerView, c
   ctx.restore();
 }
 
-/** Zoomed out a city's own seal fills its hex, so the badges of units in it stand at the lower right of the seal, whose middle is `p`. */
-export const bySeal = (p: Point, hexPx: number): Point => ({ x: p.x + sealRadius(hexPx) * 0.8 + 3, y: p.y + sealRadius(hexPx) * 0.7 + 3 });
+/** As far apart as two badges with a mark on each side need to be at their smallest, which they are beside a seal. */
+const BADGES_APART = 32;
+/** How far the alarm of a seal reaches from its middle, its rim and the outline of a selected badge with it. */
+const ALARM = 15;
+/** Zoomed out a city's own seal fills its hex, so the badges of units in it stand at the lower right of the seal, whose middle is `p`, and that of the aircraft shown over it at the lower left.
+ *  Under siege (`alarm`) the aircraft's stands farther out, because the seal's alarm may hang there (`alarmBy`). */
+export const bySeal = (p: Point, hexPx: number, air = false, alarm = false): Point => {
+  const r = sealRadius(hexPx);
+  return { x: p.x + (air && alarm ? -r * 0.85 - ALARM - BADGES_APART / 2 : r * 0.8 + 3 - (air ? BADGES_APART : 0)), y: p.y + r * 0.7 + 3 };
+};
 
-/** Where each unit's badge stands with everyone at rest: what a town's plate or name keeps clear of. */
-export function restingBadges(view: PlayerView, cam: Camera, w: number, h: number, factions: ReadonlyMap<number, Faction>, stacks: ReadonlyMap<string, { sorted: UnitView[] }>, held: number | null = null): PieceBox[] {
+/** Where each unit's badge stands with everyone at rest, and that of the `plane` shown over its city: what a town's plate or name keeps clear of. `alarm` as in `bySeal`, for the `plane`. */
+export function restingBadges(view: PlayerView, cam: Camera, w: number, h: number, factions: ReadonlyMap<number, Faction>, stacks: ReadonlyMap<string, { sorted: readonly UnitView[] }>, held: number | null = null, plane: UnitView | null = null, alarm = false): PieceBox[] {
   const hexPx = HEX_SIZE * cam.zoom, r = badgeRadius(hexPx);
   const towns = new Set(view.cities.map((c) => `${c.pos.q},${c.pos.r}`));
   const out: PieceBox[] = [];
-  for (const [key, { sorted }] of stacks) sorted.forEach((u, i) => {
+  const box = (u: UnitView, key: string, slot: number | null) => {
     const at = hexToPixel(u.pos, HEX_SIZE);
-    if (sorted.length > 1) { const o = stackOffset(i, hexPx, stackSpacing(hexPx)); at.x += o.x / cam.zoom; at.y += o.y / cam.zoom; }
+    if (slot !== null) { const o = pieceOffset(slot); at.x += o.x; at.y += o.y; }
     if (towns.has(key)) at.y += HEX_SIZE * CITY_UNIT_DROP;
-    if (sorted.length === 1 && u.kind === 'Knight' && elephantWithGear(view, unitPiece(view, u), tileIndex(u.pos, view.width, view.height))) { at.x += ELEPHANT_ASIDE.x; at.y += ELEPHANT_ASIDE.y; }
+    if (slot === null && u.kind === 'Knight' && elephantWithGear(view, unitPiece(view, u), tileIndex(u.pos, view.width, view.height))) { at.x += ELEPHANT_ASIDE.x; at.y += ELEPHANT_ASIDE.y; }
     const spot = pieceSpot(cam, w, h, at, pieceHeight(view, u, factions.get(u.owner)));
-    if (towns.has(key) && isFar(hexPx)) { const p = hexToPixel(u.pos, HEX_SIZE); spot.badge = bySeal(worldToScreen(cam, w, h, p.x, p.y), hexPx); }
+    if (towns.has(key) && isFar(hexPx)) { const p = hexToPixel(u.pos, HEX_SIZE); spot.badge = bySeal(worldToScreen(cam, w, h, p.x, p.y), hexPx, u === plane, alarm); }
     if (spot.foot.x < -100 || spot.foot.x > w + 100 || spot.foot.y < -100 || spot.foot.y > h + 200) return;
     // Your own units always keep the room for an order, so that no plate moves when you give one.
     const badge = badgeRect(spot.badge, r, u, factions.get(u.owner), u.owner === view.me, !!leftMark(view, u)), half = PIECE_BASE * cam.zoom, x = Math.min(badge.x, spot.foot.x - half);
     out.push({ pos: u.pos, held: u.id === held, badge, rect: { x, y: badge.y, w: Math.max(badge.x + badge.w, spot.foot.x + half) - x, h: spot.front.y - badge.y } });
-  });
+  };
+  const over = plane && `${plane.pos.q},${plane.pos.r}`, beside = over ? stacks.get(over)?.sorted.length ?? 0 : 0;
+  for (const [key, { sorted }] of stacks) sorted.forEach((u, i) => box(u, key, sorted.length > 1 ? i : key === over ? BESIDE_AIR : null));
+  if (plane && over) box(plane, over, beside > 1 ? AIR_BEHIND : beside ? AIR_BESIDE : null);
   return out;
 }
 

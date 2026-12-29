@@ -33,10 +33,10 @@ it('opens in 3D from the address in a build with it', async () => {
   expect((await start(true, true, '?map3d=1')).useMapDisplay.getState().enabled).toBe(true);
 });
 
-it('starts in 2D and remembers a deliberate choice, which a failure never changes', async () => {
+it('starts in 3D and remembers a deliberate choice, which a failure never changes', async () => {
   const { chooseMap, useMapDisplay } = await start(true);
-  expect(useMapDisplay.getState().enabled).toBe(false);
-  chooseMap('3d', false);
+  expect(useMapDisplay.getState().enabled).toBe(true);
+  chooseMap('2d', false);
   expect(setItem).not.toHaveBeenCalled();
   chooseMap('3d');
   expect(setItem).toHaveBeenCalledWith(key, '3d');
@@ -51,6 +51,8 @@ it('starts in 2D and remembers a deliberate choice, which a failure never change
   expect(next.useMapDisplay.getState()).toMatchObject({ enabled: true, failed: undefined });
   next.chooseMap('2d');
   expect(setItem).toHaveBeenLastCalledWith(key, '2d');
+  getItem.mockReturnValue('2d');
+  expect((await start(true)).useMapDisplay.getState().enabled).toBe(false);
 });
 
 it('keeps playing with unavailable WebGPU or blocked storage', async () => {
@@ -59,7 +61,7 @@ it('keeps playing with unavailable WebGPU or blocked storage', async () => {
   getItem.mockImplementation(() => { throw Error('blocked'); });
   setItem.mockImplementation(() => { throw Error('blocked'); });
   const { chooseMap, useMapDisplay } = await start(true);
-  expect(useMapDisplay.getState().enabled).toBe(false);
-  chooseMap('3d');
   expect(useMapDisplay.getState().enabled).toBe(true);
+  chooseMap('2d');
+  expect(useMapDisplay.getState().enabled).toBe(false);
 });

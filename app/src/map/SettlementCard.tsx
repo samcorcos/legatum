@@ -72,10 +72,10 @@ export function SettlementDetails({ site, faction }: { site: SettlementSite; fac
     </details>
   </>;
 }
-export function SettlementCard({ site, anchor, faction }: { site: SettlementSite; anchor: CardAnchor; faction?: string }) {
+export function SettlementCard({ site, anchor, faction, pinClick }: { pinClick?: 'add' | 'remove'; site: SettlementSite; anchor: CardAnchor; faction?: string }) {
   const placed = usePlacedCard<HTMLDivElement>(anchor);
   return <div className="tilecard settlement-card" ref={placed.ref} style={placed.style} aria-label="Settlement suitability">
     <SettlementSummary site={site} faction={faction} />
-    <p className="muted">Click the tile for details.</p>
+    <p className="muted">{pinClick === 'add' ? 'Click to pin a city here.' : pinClick ? 'Click to remove this pin.' : 'Click the tile for details.'}</p>
   </div>;
 }

@@ -88,6 +88,7 @@ import { TrainingDriver, reportLine as trainingReportLine, trainingCapMs, writeT
 import { declaredWarTeams, unmetSeats, withDeclaredWars } from './empires';
 import { setSeatFactions } from './theme';
 import { prepareTurnView } from './turnPrep';
+import { rustMapFlag } from './rustmap/flag';
 import { PING_MIN_GAP_MS, pingAvailable, withPing, type TeamPing } from './teamPing';
 import {
   createObserverState,
@@ -326,6 +327,8 @@ export interface State {
   pings: TeamPing[];
   /** The next map click pings that tile (the Ping control, or P). */
   pingMode: boolean;
+  /** Map clicks pin tiles for future cities, over the Settle shading (mapPins.ts; the Pins button, or N). */
+  pinMode: boolean;
   reportOpen: boolean;
   reportFocus?: EventCategory;
   /** Seats that have dismissed the latest report's alarm screen (each local seat sees its own). */
@@ -344,6 +347,8 @@ export interface State {
   citiesTab: 'cities' | 'army';
   diplomacyTab: 'inbox' | 'trade' | 'relations';
   dealsTab: 'treaties' | 'sell' | 'buy';
+  /** Optional strategic resource pre-filtered in Quick deals (e.g. 'Oil' from Find Oil). */
+  dealsResource: import('./types').Resource | null;
   /**
    * The city territory summary and the tile highlighted when the growth bar is hovered.
    */
@@ -515,6 +520,9 @@ export interface State {
   /** Whether pings can go to a teammate in this game: a human teammate, and (online) a host that relays them. */
   canPing(): boolean;
   setPingMode(on: boolean): void;
+  /** Whether this player can pin future cities here: not while watching, or once the game is over. */
+  canPin(): boolean;
+  setPinMode(on: boolean): void;
   /** Mark a tile for your team. Returns false when pings are unavailable or you pinged a moment ago. */
   sendPing(hex: Hex): boolean;
   /** `toPromote`: a garrison held in a captured city is refused unless it is picked only to choose its promotion. */
@@ -595,6 +603,7 @@ export const IDLE_IMPROVE: ImproveState = { hover: null, pick: null };
 export type MapTool =
   | { kind: 'idle' }
   | { kind: 'ping' }
+  | { kind: 'pin' }
   | { kind: 'ranged' }
   | { kind: 'move' }
   | { kind: 'place'; place: PlaceState }
@@ -603,16 +612,17 @@ export type MapTool =
 
 /** True when an explicit targeting/placement map tool is currently armed. */
 function hasExplicitMapTool(
-  s: Pick<State, 'pingMode' | 'mode' | 'place' | 'air'>,
+  s: Pick<State, 'pingMode' | 'pinMode' | 'mode' | 'place' | 'air'>,
 ): boolean {
-  return s.pingMode || s.place !== null || s.air.what !== null || s.mode === 'ranged' || s.mode === 'move';
+  return s.pingMode || s.pinMode || s.place !== null || s.air.what !== null || s.mode === 'ranged' || s.mode === 'move';
 }
 
 /** Derives the single active map tool from the backwards-compatible store fields. */
 export function activeMapTool(
-  s: Pick<State, 'pingMode' | 'mode' | 'place' | 'air' | 'improve'>,
+  s: Pick<State, 'pingMode' | 'pinMode' | 'mode' | 'place' | 'air' | 'improve'>,
 ): MapTool {
   if (s.pingMode) return { kind: 'ping' };
+  if (s.pinMode) return { kind: 'pin' };
   if (s.place) return { kind: 'place', place: s.place };
   if (s.air.what !== null) return { kind: 'air', air: s.air as AirState & { what: AirPick } };
   if (s.mode === 'ranged' || s.mode === 'move') return { kind: s.mode };
@@ -620,25 +630,27 @@ export function activeMapTool(
   return { kind: 'idle' };
 }
 
-/** Projects a `MapTool` onto the five mutually exclusive store fields. */
+/** Projects a `MapTool` onto the six mutually exclusive store fields. */
 export function mapToolFields(
   tool: MapTool,
-): Pick<State, 'pingMode' | 'mode' | 'place' | 'air' | 'improve'> {
+): Pick<State, 'pingMode' | 'pinMode' | 'mode' | 'place' | 'air' | 'improve'> {
   switch (tool.kind) {
     case 'idle':
-      return { pingMode: false, mode: 'normal', place: null, air: IDLE_AIR, improve: IDLE_IMPROVE };
+      return { pingMode: false, pinMode: false, mode: 'normal', place: null, air: IDLE_AIR, improve: IDLE_IMPROVE };
     case 'ping':
-      return { pingMode: true, mode: 'normal', place: null, air: IDLE_AIR, improve: IDLE_IMPROVE };
+      return { pingMode: true, pinMode: false, mode: 'normal', place: null, air: IDLE_AIR, improve: IDLE_IMPROVE };
+    case 'pin':
+      return { pingMode: false, pinMode: true, mode: 'normal', place: null, air: IDLE_AIR, improve: IDLE_IMPROVE };
     case 'ranged':
-      return { pingMode: false, mode: 'ranged', place: null, air: IDLE_AIR, improve: IDLE_IMPROVE };
+      return { pingMode: false, pinMode: false, mode: 'ranged', place: null, air: IDLE_AIR, improve: IDLE_IMPROVE };
     case 'move':
-      return { pingMode: false, mode: 'move', place: null, air: IDLE_AIR, improve: IDLE_IMPROVE };
+      return { pingMode: false, pinMode: false, mode: 'move', place: null, air: IDLE_AIR, improve: IDLE_IMPROVE };
     case 'place':
-      return { pingMode: false, mode: 'normal', place: tool.place, air: IDLE_AIR, improve: IDLE_IMPROVE };
+      return { pingMode: false, pinMode: false, mode: 'normal', place: tool.place, air: IDLE_AIR, improve: IDLE_IMPROVE };
     case 'air':
-      return { pingMode: false, mode: 'normal', place: null, air: tool.air, improve: IDLE_IMPROVE };
+      return { pingMode: false, pinMode: false, mode: 'normal', place: null, air: tool.air, improve: IDLE_IMPROVE };
     case 'improve':
-      return { pingMode: false, mode: 'normal', place: null, air: IDLE_AIR, improve: tool.improve };
+      return { pingMode: false, pinMode: false, mode: 'normal', place: null, air: IDLE_AIR, improve: tool.improve };
   }
 }
 
@@ -649,9 +661,10 @@ export function mapToolFields(
  */
 export function normalizeMapToolPatch(
   patch: Partial<State>,
-  current?: Pick<State, 'pingMode' | 'mode' | 'place' | 'air' | 'improve'>,
+  current?: Pick<State, 'pingMode' | 'pinMode' | 'mode' | 'place' | 'air' | 'improve'>,
 ): Partial<State> {
   if (patch.pingMode === true) return { ...patch, ...mapToolFields({ kind: 'ping' }) };
+  if (patch.pinMode === true) return { ...patch, ...mapToolFields({ kind: 'pin' }) };
   if (patch.place != null) return { ...patch, ...mapToolFields({ kind: 'place', place: patch.place }) };
   if (patch.air != null && patch.air.what !== null) {
     return { ...patch, ...mapToolFields({ kind: 'air', air: patch.air as AirState & { what: AirPick } }) };
@@ -685,6 +698,7 @@ export function resetTransientOverlays(): Partial<State> {
     citiesTab: 'cities',
     diplomacyTab: 'inbox',
     dealsTab: 'treaties',
+    dealsResource: null,
     diplomacyOpen: false,
     diplomacyTeam: null,
     diplomacyTakeover: null,
@@ -889,6 +903,14 @@ export function parseAutosave(raw: string | null): SaveFile | null {
 let campaign = newCampaignId();
 /** The id of the game on screen, for "Load an earlier turn". */
 export const currentCampaign = () => campaign;
+
+/** Whose city pins these are (mapPins.ts): the online game or the local campaign, and the player in this seat. */
+export function pinKey(s: Pick<State, 'client' | 'views' | 'seat'>): string | null {
+  const view = s.views?.[s.seat];
+  if (!view) return null;
+  const game = s.client instanceof RemoteClient ? s.client.gameId : campaign;
+  return game && `${game}:${view.me}`;
+}
 let noticedCampaign: string | null = null;
 let lastPingAt = 0;
 let pingSeq = 0;
@@ -2374,6 +2396,7 @@ export const useGame = create<State>((set, get) => {
     reportArrow: null,
     pings: [],
     pingMode: false,
+    pinMode: false,
     reportOpen: false,
     alarmSeen: [],
     alarmStep: {},
@@ -2385,6 +2408,7 @@ export const useGame = create<State>((set, get) => {
     citiesTab: 'cities',
     diplomacyTab: 'inbox',
     dealsTab: 'treaties',
+    dealsResource: null,
     territory: { open: false, claimHover: false },
     improve: { hover: null, pick: null },
     place: null,
@@ -2968,6 +2992,17 @@ export const useGame = create<State>((set, get) => {
     setPingMode: (on) => {
       if (on && get().canPing()) set(mapToolFields({ kind: 'ping' }));
       else if (get().pingMode) set({ pingMode: false });
+    },
+
+    canPin: () => {
+      const s = get(), view = s.views?.[s.seat];
+      // The Rust map test does not draw pins.
+      return !!view && !view.finished && !isReadOnlyObserver(s) && !rustMapFlag();
+    },
+
+    setPinMode: (on) => {
+      if (on && get().canPin()) set(mapToolFields({ kind: 'pin' }));
+      else if (get().pinMode) set({ pinMode: false });
     },
 
     sendPing: (hex) => {

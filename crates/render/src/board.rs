@@ -66,6 +66,8 @@ const FOG: Color = Color {
     a: 0.,
 };
 
+/// Added to the clip of an aircraft that has left its stand ([`Pose::read`]).
+const ALOFT: f32 = 8.;
 /// Numbers in a row of [`Board::pose_units`].
 pub const POSE: usize = 15;
 
@@ -215,6 +217,8 @@ struct Pose {
     fade: f32,
     /// Where its siege gear stands, if it has any.
     gear: [f32; 2],
+    /// Of an aircraft that has left its stand.
+    air: Option<flight::Air>,
     /// How far it leans east and south for each unit of its height, from a blow, a shot of its own or a turn.
     lean: [f32; 2],
 }
@@ -222,6 +226,9 @@ struct Pose {
 impl Pose {
     /// Unit, tile, place, heading, share of the turn to it, clip, how far through, of how much, distance rolled, fade, and the
     /// place of its siege gear, and how it leans.
+    ///
+    /// An aircraft in the air has [`ALOFT`] more for its clip. It covers no ground, so of how much says how high its stand would
+    /// be, and the distance rolled how far it banks. It doesn't lean.
     fn read(row: &[f32; POSE]) -> Option<Self> {
         let &[
             unit,
@@ -244,9 +251,15 @@ impl Pose {
         if !row.iter().all(|v| v.is_finite()) || !whole(unit) || !whole(home) {
             return None;
         }
+        let air = (clip >= ALOFT).then_some(flight::Air {
+            height: total.clamp(-100., 400.),
+            roll: rolled,
+            shown: 1. - fade.clamp(0., 1.),
+        });
+        let clip = if air.is_some() { clip - ALOFT } else { clip };
         let (clip, share) = match clip {
             0. => (None, 0.),
-            1. if total > 0. => (Some("march"), done / total),
+            1. if total > 0. && air.is_none() => (Some("march"), done / total),
             2. | 5. => (Some("strike"), done),
             3. => (Some("hit"), done),
             4. => (Some("fall"), done),
@@ -264,6 +277,7 @@ impl Pose {
             steps: total,
             fade: fade.clamp(0., 1.),
             gear: [gear_x, gear_y],
+            air,
             lean: [lean_x, lean_y].map(|v| v.clamp(-0.5, 0.5)),
         })
     }
@@ -959,7 +973,10 @@ impl Board {
             .filter_map(Pose::read)
             .filter(|p| p.unit < self.units.len() && seen.insert(p.unit) && self.sees(p.home))
             .collect();
-        let solid = |p: &&Pose| self.models.find(&self.piece(p).0).is_some();
+        let solid = |p: &&Pose| {
+            let found = self.models.find(&self.piece(p).0);
+            found.is_some_and(|(_, loaded)| p.air.is_none() || loaded.aloft.is_some())
+        };
         self.poses
             .iter()
             .filter(solid)
@@ -1206,6 +1223,15 @@ impl Board {
             (dx, dy) = (dx + e * near, dy + s * near);
         }
         [x + dx, y + dy]
+    }
+
+    /// Only what stands on the ground steps aside: the page drops the bombs of what flies on its own line.
+    fn place(&self, p: &Pose) -> [f32; 2] {
+        if p.air.is_some() {
+            p.at
+        } else {
+            self.stand(p.at)
+        }
     }
 
     /// Where a piece stands on each wonder, natural or built.
@@ -1750,6 +1776,7 @@ impl Board {
                 self.flags.draw(&mut pass);
                 self.fish.draw(&mut pass, groups);
                 self.afloat.draw(&mut pass, groups);
+                self.models.draw_fading(&mut pass, &self.crowds[0], groups);
                 self.discs.draw(&mut pass);
                 self.spray.draw(&mut pass);
                 self.campfires.draw(&mut pass);
@@ -1876,7 +1903,7 @@ impl Board {
         self.fires.clear();
         self.crowds.iter_mut().for_each(Crowd::clear);
         let pieces: Vec<_> = (self.poses.iter())
-            .map(|p| (self.piece(p), self.stand(p.at)))
+            .map(|p| (self.piece(p), self.place(p)))
             .collect();
         let places: BTreeMap<u32, Place> = self.places().collect();
         let built: Vec<_> = (self.landmarks.iter())
@@ -1915,7 +1942,13 @@ impl Board {
                 if visible {
                     eye[0].add(pack, &model.levels[level.min(last)], stand);
                 }
-                if sunlit(middle, radius) {
+                // The sun's picture knows nothing half there: its shadow comes when half of it has.
+                let casts = !stand.fades() || stand.tint[3] > 191;
+                if casts && sunlit(middle, radius) {
+                    let mut stand = stand;
+                    if stand.fades() {
+                        stand.tint[3] = 255;
+                    }
                     sun[0].add(pack, &model.levels[(level + 1).min(last)], stand);
                 }
                 visible
@@ -1952,6 +1985,15 @@ impl Board {
                 let ([a, b], part) = clip.at(p.rolled / clip.stride);
                 blend = [0, part, a as u8, b as u8];
             }
+            // The belts and wheels of a pack that rests where its march left it stay there too, under a shot or a fall.
+            let belts = !gun
+                && gait.is_none()
+                && loaded.idle.is_none()
+                && clip.is_some_and(|c| c != "march");
+            if let Some(clip) = march.filter(|_| belts) {
+                let ([a, b], part) = clip.at(p.rolled / clip.stride);
+                blend = [0, part, a as u8, b as u8];
+            }
             let (rows, part) = match (clip, march) {
                 (Some("march") | None, Some(clip))
                     if loaded.idle.is_none() && !gun && gait.is_none() =>
@@ -1978,6 +2020,24 @@ impl Board {
                 (None, _) => idle.map_or(([0; 2], 0), |idle| idle.at(unit.id, self.drawn)),
             };
             let [r, g, b, _] = unit.color;
+            if let Some(air) = p.air {
+                let Some(model) = loaded.aloft.as_ref().filter(|_| p.fade < 1.) else {
+                    continue;
+                };
+                let mut body = Stand {
+                    rows,
+                    blend,
+                    owner: [r, g, b, part],
+                    ..Stand::new([x, y, 0.], p.heading, true)
+                };
+                air.put(&mut body);
+                let visible = stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 2.);
+                if let Some(flight) = loaded.flight.as_ref().filter(|_| visible) {
+                    let discs = flight.discs(unit.id, &body, self.drawn);
+                    self.discs.list.extend(discs);
+                }
+                continue;
+            }
             if let Some(model) = loaded.pack.models.get(piece).filter(|_| p.fade < 1.) {
                 let base = loaded.base.map_or(model.radius, |b| b.radius);
                 let down = p.sunk(model.high, base);
@@ -1995,6 +2055,8 @@ impl Board {
                 };
                 if gait.is_some() {
                     [body.tint[0], body.tint[1]] = march::rolled(p.rolled);
+                } else if belts {
+                    body.tint[0] = 0;
                 }
                 // A boat asks for its frames with the swell below, and for none where that can't be seen.
                 if idle.is_some() && piece != "ship" {
@@ -2818,6 +2880,73 @@ mod tests {
                 assert_eq!(board.ambient(), asked, "{kind} at {zoom}");
             }
         }
+    }
+
+    /// One stroke for what flies, in the picture and in the sun's, and none for its stand. A piece that never flies is refused.
+    #[test]
+    fn an_aircraft_in_the_air_is_drawn_once_and_without_its_stand() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
+            return eprintln!("skipped: no graphics here");
+        };
+        let (d, q) = &pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        let mut board = Board::new(d, TextureFormat::Rgba8Unorm);
+        for name in ["unit-foot", "unit-jet-bomber"] {
+            board
+                .install_pack(d, q, name, &pack::files(name), &|_, _, _| Ok(()))
+                .unwrap();
+        }
+        let land = serde_json::json!({"format": packets::FORMAT, "seat": 0, "size": [8, 8],
+            "tiles": vec![("Plains",true,0);64], "wonders": []});
+        board.update(d, &land.to_string()).unwrap();
+        let units = serde_json::json!([0, [{"id": 7, "kind":"JetBomber", "color":[20,80,100,255]},
+            {"id": 8, "kind":"Spearman", "color":[20,80,100,255]}]]);
+        board.update_units(&units.to_string()).unwrap();
+        let [x, y] = geom::center(2, 4);
+        let view = View::new([x, y], 1., 90., 0., [128., 128.]).unwrap();
+        // Who, clip, how far through, how high, how far it banks, how much of it is gone.
+        let mut draws = |unit: f32, clip: f32, height: f32, gone: f32| {
+            let row = [
+                unit, 34., x, y, 1., 1., clip, 0.35, height, 0.4, gone, x, y, 0., 0.,
+            ];
+            let had = board.pose_units(&row);
+            board.crowd(&view, 1., &|_, _| true, &|_, _| true);
+            board.crowds.iter_mut().for_each(|c| c.send(d, q));
+            let [eye, sun] = &board.crowds;
+            (had, [eye.strokes(), sun.strokes()])
+        };
+        let (had, [stands, _]) = draws(0., 0., 0., 0.);
+        assert_eq!((had, stands.len()), (vec![7], 1));
+        for clip in [8., 10., 12.] {
+            let (had, [eye, sun]) = draws(0., clip, 62., 0.);
+            assert_eq!((had, eye.len(), sun.len()), (vec![7], 1, 1), "{clip}");
+            assert!(!eye[0].0 && eye[0].1.start > stands[0].1.start, "{clip}");
+            assert_eq!(eye[0].1.end, stands[0].1.end, "{clip}");
+        }
+        // Coming and going it is drawn over the rest, its shadow with the second half of it.
+        let (_, [eye, sun]) = draws(0., 8., 62., 0.3);
+        assert_eq!((eye.len(), eye[0].0, sun.len()), (1, true, 1));
+        assert!(!sun[0].0);
+        let (_, [eye, sun]) = draws(0., 8., 62., 0.7);
+        assert_eq!((eye.len(), sun.len()), (1, 0));
+        let (had, [eye, sun]) = draws(0., 8., 62., 1.);
+        assert_eq!((had, eye.len(), sun.len()), (vec![7], 0, 0));
+        // It walks nowhere, and a soldier never flies.
+        assert!(draws(0., 9., 62., 0.).0.is_empty());
+        let (had, [eye, _]) = draws(1., 8., 62., 0.);
+        assert!(had.is_empty() && eye.is_empty());
+        // Over the middle of a walled town it keeps its line, where a garrison steps aside.
+        let town = serde_json::json!([0, [[34, 170, 1, 1, "Sparta", 1, 0]]]);
+        board.update_cities(&town.to_string()).unwrap();
+        board.set_view([x, y], 1., 90., 0., [128., 128.]).unwrap();
+        let mut stands = |clip: f32| {
+            board.pose_units(&[
+                0., 34., x, y, 1., 1., clip, 0.35, 62., 0.4, 0., x, y, 0., 0.,
+            ]);
+            board.place(&board.poses[0])
+        };
+        assert_ne!(stands(0.), [x, y]);
+        assert_eq!(stands(8.), [x, y]);
     }
 
     #[test]

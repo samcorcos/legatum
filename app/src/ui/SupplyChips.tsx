@@ -3,6 +3,7 @@
 // unit and building by building (each with Show on map, which steps through a group), what builds in progress hold,
 // what is idle, what is spare and what the spare can still pay for, and which deposits supply it. A shortage shows
 // an alert mark and the idle count, never colour alone. The numbers and every line come from the core's `SupplyView`.
+import { AskNudge } from './ask/AskLink';
 import { coarsePointer } from './useCoarsePointer';
 import { useRef } from 'react';
 import { RESOURCE_INFO, STRATEGIC_RESOURCES, UNSUPPLIED_STRENGTH_PERCENT, aWorks, depositHolders, empireHolds, eraResource, fixClause, heldEntries, idleCountText, idleEntries, levyClause, levyUntil, resourceUsersThisEra, resourceUsers, revealHint, suppliesAny, supplyAtWork, supplyRuleText, usedEntries, type IdleEntry, type UsedEntry } from '../resources';
@@ -10,11 +11,13 @@ import type { Breakdown, Faction, Hex, Order, OrderError, PlayerView, Resource, 
 
 import { placeName } from '../empires';
 import { BreakdownTable, Tip } from './index';
+import { closeTips } from './Tip';
+import { dealsOn } from '../deals';
 import { Icon, MaskIcon } from './bits';
 import { iconUrl, resourceArtUrl } from '../icons';
 import { Amounts } from './Amounts';
 import { useGame } from '../store';
-import { UNIT_STATS, itemName, pluralUnit, sameItem, unitRequires } from '../data';
+import { UNIT_STATS, industryUse, itemName, pluralUnit, sameItem, unitRequires } from '../data';
 import { ammoniaPlant, corridorCityName, isIndustryMode, itemMachinesNeed, itemMunitionsNeed, itemSteelNeed, showIndustryChips, showMachinesChip, showMunitionsChip, showSteelChip, unitMachinesNeed, unitMunitionsNeed, unitSteelNeed } from '../industry';
 import { blockerChip } from '../whereToBuild';
 import { liveResourceBlocker, pendingSupply } from './productionPurchases';
@@ -373,7 +376,7 @@ export function SupplyChips({ view, orders, errors }: { view: PlayerView; orders
   return <div className="supplies">
     {chips.map((s) => {
       const { cut, name, short, missing, tip, summary, idle, spare, fraction } = supplyChip(view, s, orders, errors);
-      return <Tip key={s.resource} rich content={tip} summary={summary}
+      return <Tip key={s.resource} rich content={<>{tip}<AskNudge id="iron" when={s.resource === 'Iron' && spare <= 0} /></>} summary={summary}
         className={`stat supply-stat supply-${s.resource.toLowerCase()}${s.resource === mine ? ' supply-era' : ''}${short || missing ? ' supply-short' : ''}${missing ? ' supply-missing' : ''}`}>
         <SupplyIcon resource={s.resource} size={24} />
         <span className="supply-name">{name}</span>
@@ -710,6 +713,7 @@ export function SteelTip({ view, orders = [], errors = [] }: { view: PlayerView;
       {short && <Icon name="ui-alert" size={12} className="ui-mark" />}
       {short ? `Short of Steel: needs ${steelUsed}, supplies ${steelSupply}` : steelSupply === 0 ? 'No Steel yet' : `Steel · ${steelSpare} spare of ${steelSupply}`}
     </div>
+    <div className="bd-note">{industryUse('Steel', view.research.known)}</div>
     {short && <div className="bd-note supply-short-note">
       <Icon name="ui-alert" size={12} className="ui-mark" /> Units without Steel fight {UNSUPPLIED_STRENGTH_PERCENT}% weaker until another working {forgeName} comes online.
     </div>}
@@ -802,6 +806,7 @@ export function MunitionsTip({ view, orders = [], errors = [] }: { view: PlayerV
       {short && <Icon name="ui-alert" size={12} className="ui-mark" />}
       {short ? `Short of Munitions: needs ${munitionsUsed}, supplies ${munitionsSupply}` : munitionsSupply === 0 && munitionsUsed === 0 ? 'No Munitions yet' : `Munitions · ${munitionsSpare} spare of ${munitionsSupply}`}
     </div>
+    <div className="bd-note">{industryUse('Munitions', view.research.known)}</div>
     <div className="bd">
       <div className="bd-title">Munitions supply</div>
       <div className="bd-row"><span>Working Munitions Works</span><span>{munitionsWorksCount}</span></div>
@@ -878,6 +883,7 @@ export function MachinesTip({ view, orders = [], errors = [] }: { view: PlayerVi
       {short && <Icon name="ui-alert" size={12} className="ui-mark" />}
       {short ? `Short of Machines: needs ${machinesUsed}, supplies ${machinesSupply}` : machinesSupply === 0 && machinesUsed === 0 ? 'No Machines yet' : `Machines · ${spare} spare of ${machinesSupply}`}
     </div>
+    <div className="bd-note">{industryUse('Machines', view.research.known)}</div>
     <div className="bd">
       <div className="bd-title">Machines supply</div>
       <div className="bd-row"><span>Working Factories</span><span>{factoryCount}</span></div>
@@ -886,6 +892,21 @@ export function MachinesTip({ view, orders = [], errors = [] }: { view: PlayerVi
       <div className="bd-row bd-total"><span>Machines available</span><span>{machinesSupply}</span></div>
     </div>
     <div className="bd-note" data-testid="machines-bottleneck">{bottleneck}</div>
+    {dealsOn(view) && oilRevealed && (short || oilSupply < factoryCount || oilSupply === 0) && (
+      <div className="bd-row">
+        <button
+          type="button"
+          className="btn"
+          data-testid="machines-find-oil"
+          onClick={() => {
+            closeTips();
+            useGame.getState().set({ diplomacyOpen: true, diplomacyTab: 'trade', dealsTab: 'buy', dealsResource: 'Oil', reportOpen: false, techOpen: false });
+          }}
+        >
+          Find Oil
+        </button>
+      </div>
+    )}
     <div className="bd supply-used">
       <div className="bd-title">Units and aircraft using Machines</div>
       {users.map((e, i) => <UsedRow key={`${e.label}-${i}`} e={e} />)}
@@ -937,16 +958,17 @@ export function industryChips(view: PlayerView, orders: readonly Order[] = [], e
   const steelAnyShort = steelShort || (steelSpare <= 0 && hasBlockedFor('Steel'));
   const munitionsShort = existingMunitionsShort || (munitionsSpare <= 0 && hasBlockedFor('Munitions'));
   const machinesShort = existingMachinesShort || (machinesSpare <= 0 && hasBlockedFor('Machines'));
-  const hint = coarsePointer() ? 'Tap to see the breakdown.' : CLICK_HINT;
+  const hint = coarsePointer() ? 'Tap to see the breakdown.' : 'Click to see the breakdown.';
+  const forge = viewerFaction(view) === 'Germany' ? 'Ruhr Foundry' : 'Forge';
   const steelPendingParts: string[] = [];
   if (pending?.steelQueued) steelPendingParts.push(`${pending.steelQueued} queued this turn`);
   if (pending?.steelFreed) steelPendingParts.push(`${pending.steelFreed} freed this turn`);
   const steelPendingMid = steelPendingParts.length ? `, ${steelPendingParts.join(', ')}` : '';
   const steelSummary = steelShort
-    ? `Steel: needs ${Math.max(steelUsed, steelCommitted)}, supplies ${steelSupply}. ${hint}`
+    ? `Steel: needs ${Math.max(steelUsed, steelCommitted)}, supplies ${steelSupply}.`
     : steelSupply === 0
-      ? `Steel: no Forge supplying Steel yet. ${hint}`
-      : `Steel: ${steelSpare} of ${steelSupply} spare (${steelUsed} in use${steelPendingMid}). ${hint}`;
+      ? `Steel: no ${forge} supplying Steel yet.`
+      : `Steel: ${steelSpare} of ${steelSupply} spare (${steelUsed} in use${steelPendingMid}).`;
   const munitionsMin = Math.min(munitionsWorksCount, niterForMunitions, coalAvailable);
   const munitionsLimit = munitionsWorksCount === 0
     ? 'needs a Munitions Works'
@@ -964,10 +986,10 @@ export function industryChips(view: PlayerView, orders: readonly Order[] = [], e
   if (pending?.munitionsFreed) munitionsPendingParts.push(`${pending.munitionsFreed} freed this turn`);
   const munitionsPendingMid = munitionsPendingParts.length ? `, ${munitionsPendingParts.join(', ')}` : '';
   const munitionsSummary = existingMunitionsShort
-    ? `Munitions: needs ${Math.max(munitionsUsed, munitionsCommitted)}, supplies ${munitionsSupply} (${munitionsLimit}). ${hint}`
+    ? `Munitions: needs ${Math.max(munitionsUsed, munitionsCommitted)}, supplies ${munitionsSupply} (${munitionsLimit}).`
     : munitionsSupply === 0
-      ? `Munitions: ${munitionsLimit}. ${hint}`
-      : `Munitions: ${munitionsSpare} of ${munitionsSupply} spare (${munitionsUsed} in use${munitionsPendingMid}). ${hint}`;
+      ? `Munitions: ${munitionsLimit}.`
+      : `Munitions: ${munitionsSpare} of ${munitionsSupply} spare (${munitionsUsed} in use${munitionsPendingMid}).`;
   const machinesMin = Math.min(factoryCount, steelForMachines, oilSupply);
   const machinesLimit = factoryCount === 0
     ? (oilSupply === 0 ? 'needs a working Factory and Oil' : steelForMachines === 0 ? 'needs a working Factory and Steel' : 'needs a working Factory')
@@ -985,13 +1007,13 @@ export function industryChips(view: PlayerView, orders: readonly Order[] = [], e
   if (pending?.machinesFreed) machinesPendingParts.push(`${pending.machinesFreed} freed this turn`);
   const machinesPendingMid = machinesPendingParts.length ? `, ${machinesPendingParts.join(', ')}` : '';
   const machinesSummary = existingMachinesShort
-    ? `Machines: needs ${machinesUsed}, supplies ${machinesSupply} (${machinesLimit}). ${hint}`
+    ? `Machines: needs ${machinesUsed}, supplies ${machinesSupply} (${machinesLimit}).`
     : machinesSupply === 0
-      ? `Machines: ${machinesLimit}. ${hint}`
-      : `Machines: ${machinesSpare} of ${machinesSupply} spare (${machinesUsed} in use${machinesPendingMid}). ${hint}`;
+      ? `Machines: ${machinesLimit}.`
+      : `Machines: ${machinesSpare} of ${machinesSupply} spare (${machinesUsed} in use${machinesPendingMid}).`;
   return {
-    steel: { used: steelCommitted, supply: steelSupply, spare: steelSpare, idle: steelIdle, short: steelAnyShort, summary: steelSummary, tip: <SteelTip view={view} orders={orders} errors={errors} /> },
-    munitions: { used: munitionsCommitted, supply: munitionsSupply, spare: munitionsSpare, idle: munitionsIdle, short: munitionsShort, summary: munitionsSummary, tip: <MunitionsTip view={view} orders={orders} errors={errors} /> },
-    machines: { used: machinesCommitted, supply: machinesSupply, spare: machinesSpare, idle: machinesIdle, short: machinesShort, summary: machinesSummary, tip: <MachinesTip view={view} orders={orders} errors={errors} /> },
+    steel: { used: steelCommitted, supply: steelSupply, spare: steelSpare, idle: steelIdle, short: steelAnyShort, summary: `${steelSummary} 1 Iron at a ${forge}. ${industryUse('Steel', view.research.known)} ${hint}`, tip: <SteelTip view={view} orders={orders} errors={errors} /> },
+    munitions: { used: munitionsCommitted, supply: munitionsSupply, spare: munitionsSpare, idle: munitionsIdle, short: munitionsShort, summary: `${munitionsSummary} 1 Niter + 1 Coal at a Munitions Works. ${industryUse('Munitions', view.research.known)} ${hint}`, tip: <MunitionsTip view={view} orders={orders} errors={errors} /> },
+    machines: { used: machinesCommitted, supply: machinesSupply, spare: machinesSpare, idle: machinesIdle, short: machinesShort, summary: `${machinesSummary} 1 Steel + 1 Oil at a Factory. ${industryUse('Machines', view.research.known)} ${hint}`, tip: <MachinesTip view={view} orders={orders} errors={errors} /> },
   };
 }

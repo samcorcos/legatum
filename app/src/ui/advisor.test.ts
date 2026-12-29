@@ -847,6 +847,8 @@ describe('one decision at a time', () => {
     celts.cities[celts.cities.length - 1] = { ...celts.cities[celts.cities.length - 1], founder: rival.id, original_capital: false };
     expect(advisorWhy(order, celts, undefined, unit, stub(100))).toBe(`Walking in sacks ${city.name}.`);
     expect(advisorWhy(shot, celts, undefined, unit, stub(100))).toBe(`This shot destroys ${city.name}. Walking in sacks it instead.`);
+    const keep = { ...celts, rule_experiments: { faction_rules_off: ['celts_no_keep'] } };
+    expect(advisorWhy(order, keep, undefined, unit, stub(100))).toBe(`Walking in captures ${city.name}.`);
     // An original capital cannot burn: the Celts capture it.
     celts.cities[celts.cities.length - 1] = { ...celts.cities[celts.cities.length - 1], original_capital: true };
     expect(advisorWhy(order, celts, undefined, unit, stub(100))).toBe(`Walking in captures ${city.name}.`);
@@ -1053,10 +1055,8 @@ describe('only new things once the basics are known', () => {
     const { view, plan, ctx } = await opening();
     const orders: Order[] = [plan[0], plan[2], ...view.units.filter((u) => u.owner === view.me).map((u) => ({ type: 'SkipUnit' as const, unit: u.id }))];
     expect(advisorSuggestion(ctx(orders), ['welcome'], [], { endTurn: PRACTICE_TURNS - 1 })?.id).toBe('endTurn');
-    expect(advisorSuggestion(ctx(orders), ['welcome'], [], { endTurn: PRACTICE_TURNS })).toBeNull();
-    const many = { ...ctx(orders), view: { ...view, cities: [...view.cities, ...[91, 92].map((id) => ({ ...view.cities[0], id, owner: 1 }))] } };
-    expect(advisorSuggestion(many, ['welcome'], [], { endTurn: PRACTICE_TURNS })?.id).toBe('commandBar');
-    expect(advisorSuggestion(many, ['welcome', 'commandBar'], [], { endTurn: PRACTICE_TURNS })).toBeNull();
+    expect(advisorSuggestion(ctx(orders), ['welcome'], [], { endTurn: PRACTICE_TURNS })?.id).toBe('commandBar');
+    expect(advisorSuggestion(ctx(orders), ['welcome', 'commandBar'], [], { endTurn: PRACTICE_TURNS })).toBeNull();
     const research: Order[] = [{ type: 'SetResearch', tech: view.research.available[0].tech }];
     expect(advisorSuggestion({ ...ctx(research), techOpen: true }, ['welcome'], [], { closeResearch: PRACTICE_TURNS })?.id).not.toBe('closeResearch');
   });

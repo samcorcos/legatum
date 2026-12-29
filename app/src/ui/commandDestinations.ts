@@ -36,7 +36,8 @@ export interface Destination { label: string; detail: string; aliases: string; n
 const row = (label: string, detail: string, aliases: string, go: () => void): Destination => ({ label, detail, aliases, go });
 const normalize = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[‘’]/g, "'").replace(/[‐-―]/g, '-').trim();
 
-const FILLER = new Set("a an the of what whats what's is are does do how i my to can".split(' '));
+/** The words of a question that don't say what it is about. "Works" is not one: it is in Munitions Works. */
+const FILLER = new Set("a an the of what whats what's is are does do how i my to can for use used good with why need get make work mean you".split(' '));
 const tokens = (text: string) => text.split(/[^\p{L}\p{N}'-]+/u).filter(Boolean);
 /** Each word starts a word of the text: "orders" is not "Borders". */
 const hasWords = (text: string, words: string[]) => {
@@ -45,9 +46,9 @@ const hasWords = (text: string, words: string[]) => {
   return !!words.length && words.every((word) => starts.some((start) => start.startsWith(word)));
 };
 
-/** "What is Siege?" asks for the thing of that name, not for a question that shares the word. */
+/** "What is Siege?" and "what are Munitions for" ask for the thing of that name, not for a question that shares the word. */
 export const asksWhatIs = (query: string, entry?: Destination) =>
-  !!entry && normalize(query).replace(/^(what|who)('s| is| are) (an? |the )?|\?+$/g, '').trim() === normalize(entry.label);
+  !!entry && normalize(query).replace(/^(what|who)('s| is| are| do| does) (an? |the )?|( (used |good )?for| do| mean)?\s*\?*$/g, '').trim() === normalize(entry.label);
 
 /**
  * Finding is generous; doing is not. Enter at once does something only when its own name was typed, in whole or its first

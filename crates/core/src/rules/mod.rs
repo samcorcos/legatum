@@ -608,6 +608,7 @@ pub fn resolve_turn(
     {
         crate::resources::update_supply(&mut s, &mut events);
     }
+    crate::diplomacy::emit_expiring_lease_warnings(&s, &mut events);
     // Sync standing regular Walls after both research (era advances) and late ownership transfers
     // (city purchases), so the newly returned planning view and the next turn's combat both see
     // the owner's current era tier immediately.

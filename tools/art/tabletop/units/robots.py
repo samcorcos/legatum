@@ -44,6 +44,8 @@ TONES = {
     "violet": ((78, 52, 92), 235), "blade": ((62, 50, 66), 70), "chrome": ((176, 172, 162), 210), "amber": ((168, 96, 36), 90), "shell": ((146, 134, 106), 70),
 }
 TILE = 60
+# Tones that only the drones have: matt black carbon for the propellers, and a camera lens of plain dark glass.
+SWARM = {"blade": ((25, 25, 24), 20), "violet": ((34, 48, 56), 235)}
 WORN = np.array([186, 165, 132.])
 GRIT = np.array([48, 43, 37.])
 RUST = np.array([120, 78, 46.])
@@ -704,8 +706,9 @@ def swarm_moves(shapes):
 
 
 def leaves(near):
-    """The two blades of a propeller, across x: a broad root, a swept middle and a narrow tip that droops. Thin on both faces."""
-    out = [(0.007, 0.010), (0.045, 0.040), (0.085, 0.048), (0.150, 0.036), (0.192, 0.019), (0.200, 0.008)]
+    """The two blades of a propeller, across x: slim, as a carbon one is, widest a third of the way out at a
+    twelfth of its span, with a narrow tip that droops. Thin on both faces."""
+    out = [(0.007, 0.012), (0.035, 0.024), (0.065, 0.033), (0.130, 0.025), (0.188, 0.014), (0.200, 0.006)]
     out = out if near else [out[0], out[2], out[5]]
     rows = np.array([[(x, 0.45 * w + 0.010 * math.sin(x * 14), 0.0052), (x, -0.55 * w + 0.010 * math.sin(x * 14), 0.0014)] for x, w in out]) * SIZE
     p, f = rows.reshape(-1, 3), []
@@ -729,8 +732,8 @@ def coat(shape, rng, tone):
     return mix(c, RUST, np.clip(noise(shape, 2.2, rng) * noise(shape, 14, rng) - 0.5, 0, 1) * 2)
 
 
-def paint(sheet, stone, solid, cell, rivet):
-    """The whole picture. `solid` throws the painted shadows. `rivet` is how far apart rivets stand, in map units."""
+def paint(sheet, stone, solid, cell, rivet, own=()):
+    """The whole picture. `own` are tones of this machine alone, plain ones. `solid` throws the painted shadows. `rivet` is how far apart rivets stand, in map units."""
     rng = np.random.default_rng(3707)
     out = np.tile(np.array(TONES["plate"][0], float) * 0.7, (SHEET[1], SHEET[0], 1))
     out[0:256, 512:768] = stone
@@ -738,6 +741,9 @@ def paint(sheet, stone, solid, cell, rivet):
         x, y = tile(tone).astype(int)
         soft = tone in ("glass", "violet", "black")
         out[y - 1:y + TILE + 1, x - 1:x + TILE + 1] = np.array(color, float) if soft else coat((TILE + 2, TILE + 2), rng, color)
+    for tone in own:
+        x, y = tile(tone).astype(int)
+        out[y - 1:y + TILE + 1, x - 1:x + TILE + 1] = own[tone][0]
     k = sheet.scale
     places, ways = [], []
     for c in sheet.charts:
@@ -841,7 +847,7 @@ def blades(k):
             v["p"] = np.round(p @ turned(2, 25 + 70 * j + 40 * n).T + d + [x * HUB, y * HUB, 0], 3)
             v["n"][:, 2:] = 127, 124
             v["uv"] = np.round((tile("blade") + 8 + (p[:, :2] * 9) % 40) / SHEET * 65535)
-            v["x"][:, 1] = TONES["blade"][1]
+            v["x"][:, 1] = SWARM["blade"][1]
             faces.append(f[:, ::-1] + sum(map(len, corners)))
             corners.append(v)
             bones.append(np.full(len(p), 1 + n, "i4"))
@@ -994,7 +1000,7 @@ def build(unit):
         for s in parts:
             s.rows = [(r[0] + [0, 0, STONE], *r[1:]) for r in s.rows]
     else:
-        image = paint(sheet, picture, solid, 0.1, 0.62)
+        image = paint(sheet, picture, solid, 0.1, 0.62, SWARM)
         parts = [Part(sheet).take(s[1], at=DRONES[0], bone=1).take(s[0], at=DRONES[1], bone=2).take(s[0], at=DRONES[2], bone=3) for s in parts]
         extras = [blades(0), blades(1)]
         whole = [(np.concatenate([r[0] for r in s.rows]), np.repeat([r[5] for r in s.rows], 3)) for s in parts] + [(v["p"], bone) for v, _, bone in extras]

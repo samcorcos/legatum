@@ -27,6 +27,11 @@ export interface CardObstacles {
 
 const UNIT = 2000, CONTROLS = 400, PANEL = 100, BANNER = 50, SOFT = 30, PICK = 20, ROUTE = 10, NEAR = 0.4;
 
+const hits = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+const covered = (a: Box, b: Box) => hits(a, b) ? (Math.min(a.right, b.right) - Math.max(a.left, b.left)) * (Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)) / ((b.right - b.left) * (b.bottom - b.top)) : 0;
+// Edge to edge, 0 where the boxes touch.
+const apart = (a: Box, b: Box) => Math.hypot(Math.max(0, a.left - b.right, b.left - a.right), Math.max(0, a.top - b.bottom, b.top - a.bottom));
+
 export function placeCard(
   hex: { x: number; y: number; r: number },
   size: { width: number; height: number },
@@ -74,11 +79,7 @@ export function placeCard(
   const maxAt = Math.max(...ordered.map((s) => s.at.length));
   const beside = Array.from({ length: maxAt }, (_, k) => ordered.flatMap((s) => (s.at[k] ? [s.at[k]] : []))).flat();
   const box = (c: { left: number; top: number }) => ({ left: c.left, top: c.top, right: c.left + size.width, bottom: c.top + size.height });
-  const hits = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-  const covered = (a: Box, b: Box) => hits(a, b) ? (Math.min(a.right, b.right) - Math.max(a.left, b.left)) * (Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)) / ((b.right - b.left) * (b.bottom - b.top)) : 0;
   const inside = (b: Box) => b.left >= area.left && b.right <= area.right && b.top >= area.top && b.bottom <= area.bottom;
-  // Edge to edge, 0 where the boxes touch.
-  const apart = (a: Box, b: Box) => Math.hypot(Math.max(0, a.left - b.right, b.left - a.right), Math.max(0, a.top - b.bottom, b.top - a.bottom));
   const cost = (c: { left: number; top: number }) => {
     const b = box(c);
     const n = (list: Box[] | undefined) => (list ?? []).filter((x) => hits(b, x)).length;
@@ -104,4 +105,44 @@ export function placeCard(
   const far = near.cost >= PANEL ? pick(edges) : { best: undefined, cost: Infinity };
   const best = far.cost < near.cost ? far.best : near.best;
   return best ?? { left: clampX(beside[0].left), top: clampY(beside[0].top) };
+}
+
+// Only the desktop battle hover opts in, after its width has been chosen (#3867).
+// Keep the original obstacles by identity: an equal score could hide a different city.
+export function closerForecast(
+  at: { left: number; top: number },
+  hex: { x: number; y: number; r: number },
+  size: { width: number; height: number },
+  area: Box,
+  avoid: Box[],
+  more: CardObstacles,
+) {
+  const { width, height } = size;
+  const target = { left: hex.x - hex.r, right: hex.x + hex.r, top: hex.y - hex.r, bottom: hex.y + hex.r };
+  const original = { ...at, right: at.left + width, bottom: at.top + height };
+  const limit = apart(original, target) - hex.r;
+  if (limit < 0 || !more.banners?.length) return at;
+  // A clipped edge can still leave the name readable (Bern at x=600). Protect
+  // the centre of each banner separately, using only the supplied rectangles.
+  const names = more.banners.map((b) => ({ ...b, left: (b.left + b.right) / 2, right: (b.left + b.right) / 2 }));
+  const clear = [...avoid, ...more.banners, ...names, ...(more.soft ?? []), ...(more.route?.tiles ?? []), ...(more.picks ?? [])]
+    .filter((b) => !hits(original, b));
+  if (more.unit && !hits(original, more.unit)) clear.push(more.unit);
+  const lowest = area.bottom - height - 8;
+  if (lowest < area.top + 8) return at;
+  const centre = Math.max(area.top + 8, Math.min(lowest, hex.y - height / 2));
+  const lanes = more.banners.flatMap((b) => [b.right + 10, b.left - width - 10])
+    .filter((x) => x >= area.left + 8 && x + width <= area.right - 8);
+  let best = at, bestGap = Infinity;
+  for (const top of [centre, area.top + 8, lowest]) {
+    for (const left of lanes) {
+      const b = { left, top, right: left + width, bottom: top + height };
+      const distance = apart(b, target);
+      if (distance > limit || distance >= bestGap - 0.5 || hits(b, target)) continue;
+      if (clear.some((o) => hits(b, o)) || more.controls?.some((o) => covered(b, o) > covered(original, o))) continue;
+      best = { left, top };
+      bestGap = distance;
+    }
+  }
+  return best;
 }

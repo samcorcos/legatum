@@ -7,6 +7,10 @@
   --m-foot: calc(env(safe-area-inset-bottom, 0px) + 10px);
 }
 .m-fl { position: absolute; z-index: 20; background: var(--m-paper); border: 1px solid var(--ink); box-shadow: var(--m-float); color: var(--ink); font: 500 13px/1.3 var(--sans); }
+/* Ink can disappear against terrain or city labels. Keep the existing status shadows inside a paper edge. */
+@media (pointer: fine) {
+  .m-fl:focus-visible, .m-fl[data-esc-focus] { --m-float: 0 0 0 7px var(--m-paper); }
+}
 .m-fl b, .m-num { font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
 button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 
@@ -117,7 +121,8 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 .m-coin.short { border-color: var(--bad); box-shadow: 0 0 0 2px var(--bad), var(--m-float); }
 .m-coin .m-badge { font-size: 10px; height: 16px; line-height: 16px; min-width: 16px; }
 .m-coin.short .m-badge { background: var(--bad); color: var(--spend-ink); }
-.m-extras { position: relative; display: flex; gap: 6px; }
+.m-extras { position: relative; display: flex; gap: 6px; max-width: calc(100vw - 24px); }
+.m-extras .m-tomb { flex: none; }
 /* A faction readout (shell/Readouts.tsx): a plaque the height of a coin, icon and figure, the share done as a hairline under the figure. */
 .m-extras .m-readout { position: relative; height: 32px; border-radius: 16px; padding: 0 10px 0 8px; font-size: 13px; }
 .m-extras .m-readout::before { inset: -6px -2px; }

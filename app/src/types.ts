@@ -72,6 +72,8 @@ interface AssaultGarrison {
  * the garrison). Numbers come from core; the card only words them.
  */
 export interface CityAssaultForecast {
+  /** Gold if melee takes the city after ranged fire. Older hosts omit this. */
+  sack_gold?: number;
   /** Attacks pooled, this one included. */
   attacks: number;
   city_hp: number;
@@ -1160,6 +1162,10 @@ export interface DiplomacyView {
   resource_deals?: ActiveResourceDeal[];
   /** Public spare strategic resource supply per met living empire (mutually revealed resources only). Omitted when empty. */
   spare_supply?: Record<number, Partial<Record<Resource, number>>>;
+  /** Renewal-inclusive exportable spare per met supplier with an expiring lease (`turns_left <= 5`) to `me`. */
+  renewable_import_spare?: Record<number, Partial<Record<Resource, number>>>;
+  /** Extra export capacity `me` unlocks specifically when renewing expiring leases to each met buyer. */
+  renewable_export_credit?: Record<number, Partial<Record<Resource, number>>>;
   /** Deals are on in this game (core `GameSetup::deals`). Omitted when off. */
   deals?: boolean;
   actions: DiplomaticAction[];
@@ -1852,6 +1858,7 @@ export type Event =
   | { type: 'MunitionsShortage'; player: PlayerId; idle: number; supplied: number; used: number }
   /** Industry (Beta) (#3691): Machines-using units and aircraft idle for lack of Machines. */
   | { type: 'MachinesShortage'; player: PlayerId; idle: number; supplied: number; used: number }
+  | { type: 'ResourceLeaseExpiring'; player: PlayerId; from: PlayerId; resource: Resource; amount: number; turns_left: number }
   | { type: 'UnitPromoted'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; level: number; healed: number; at: Hex }
   | { type: 'UnitSpecialized'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; perk: VeteranPerk; at: Hex }
   | { type: 'UnitNamed'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; name: string; deed: NameDeed; place: string; at: Hex }
