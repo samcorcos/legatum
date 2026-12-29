@@ -187,8 +187,8 @@ describe('Industry (Beta) Web UI', () => {
       techCardUnlocks(research, tech, 'Germany', true).map((u) => u.label);
     expect(reveals('Machinery')).toContain('Reveals Coal on the map');
     expect(reveals('Industrialization')).not.toContain('Reveals Coal on the map');
-    expect(spareText(supply('Coal', 2), 3, 'Germany', null, true)).toContain('1 Munitions with 1 Niter');
-    expect(spareText(supply('Niter', 2), 3, 'Germany', null, true)).toContain('1 Munitions with 1 Coal');
+    expect(spareText(supply('Coal', 2), 3, 'Germany', true)).toContain('1 Munitions with 1 Niter');
+    expect(spareText(supply('Niter', 2), 3, 'Germany', true)).toContain('1 Munitions with 1 Coal');
   });
 
   it('connects each recipe to research before demand and names users after research', () => {
