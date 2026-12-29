@@ -172,6 +172,20 @@ function makeView(over: Partial<PlayerView> = {}): PlayerView {
 }
 
 describe('Industry (Beta) Web UI', () => {
+  it('connects each recipe to research before demand and names users after research', () => {
+    const view = makeView();
+    const before = industryChips(view);
+    expect(before.steel.summary).toContain('Machinery unlocks Crossbowmen');
+    expect(before.munitions.summary).toContain('Rifling lets you upgrade Musketmen to Riflemen');
+    expect(before.machines.summary).toContain('Automobile unlocks Early Tanks');
+    const works = { kind: 'Building', building: 'MunitionsWorks' } as const;
+    expect(itemSummary(works, 'Germany', true)).toContain('1 Niter + 1 Coal → 1 Munitions · Rifling');
+    const after = industryChips({ ...view, research: { ...view.research, known: [...view.research.known, 'Rifling'] } });
+    expect(after.munitions.summary).toContain('Riflemen, Trench Infantry');
+    expect(after.munitions.summary).not.toContain('Rifling');
+    expect(itemSummary({ kind: 'Building', building: 'Forge' }, 'Germany')).not.toContain('Machinery');
+  });
+
   it('renders the Advanced Setup Industry toggle with Beta badge and disables under Blitz', () => {
     const base: Lobby = {
       mode: 'solo',
