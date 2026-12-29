@@ -175,10 +175,10 @@ it('gives the selected aircraft a place clear of whoever is in its city, at ever
     const { view, cam } = frame(plan(), 0, v => Object.assign(v, { units: others, cities: [{ id: 70, pos: hex(50), owner: 0 }], aircraft: [{ id: 7, kind: 'Bomber', owner: 0, city: 70, hp: 100 }] }));
     const p = player(), rows = p.show({ view, cam: { ...cam, zoom }, selectedAir: 7, unitPos: new Map() } as unknown as RenderInput);
     const at = [7, ...others.map(u => u.id)].map(id => ({ x: rows.get(id)!.x - pt(50).x, y: rows.get(id)!.y - pt(50).y }));
-    // Its badge keeps to where it stands, so the town's plate can keep clear of both.
+    // Its badge keeps to where it stands, so the town's plate can fade over both.
     const c = { ...pt(50), zoom, table: { lean: 50, turn: 0, board: new Board(tableStandIn(16, 5, 0)) } }, plane = aircraftAsUnit(view.aircraft![0]!, view.cities[0]!);
-    const boxes = restingBadges(view, c, 1000, 600, new Map(), new Map(others.length ? [[`${hex(50).q},${hex(50).r}`, { sorted: others }] as const] : []), 7, plane);
-    expect(boxes.map(b => b.held)).toEqual([...others.map(() => false), true]);
+    const boxes = restingBadges(view, c, 1000, 600, new Map(), new Map(others.length ? [[`${hex(50).q},${hex(50).r}`, { sorted: others }] as const] : []), plane);
+    expect(boxes.map(b => b.id)).toEqual([...others.map(u => u.id), 7]);
     [...others.map(u => u.id), 7].forEach((id, i) => {
       const { badge } = pieceSpot(c, 1000, 600, rows.get(id)!, pieceHeight(view, id === 7 ? plane : others[i]!, undefined));
       expect(boxes[i]!.badge.x + boxes[i]!.badge.w / 2, `${id}`).toBeGreaterThan(badge.x - 12);

@@ -31,7 +31,7 @@ export function chooseWonder(view: PlayerView, node: MissionNode): void {
 }
 
 /** What it gives beside its VP, large, whether or not it is yours to win yet, with one line under it. */
-export function PrizeRow({ prize, faction, rule }: { prize: PrizeText; faction: Faction; rule?: string }) {
+export function PrizeRow({ prize, faction, rule = prize.rule }: { prize: PrizeText; faction: Faction; rule?: string }) {
   return <div className="ms-prize" data-testid="mission-prize"><PrizeArt prize={prize} faction={faction} size={56} />
     <span><b>{prize.name}</b>{rule && <small>{rule}</small>}</span></div>;
 }

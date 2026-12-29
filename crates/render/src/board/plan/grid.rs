@@ -8,9 +8,7 @@ const STEP: [f32; 2] = [11.6, 9.];
 const FULL: [f32; 2] = [4.8, 3.5];
 const HALF: [f32; 2] = [2.4, 3.5];
 const QUARTER: [f32; 2] = [2.4, 1.75];
-/// Where the landmark of a large city stands from the middle of its hex: clear of the open middle and of every road.
-const CENTRE: f32 = 18.6;
-/// The same in a small town, whose hall gives way to a road there.
+/// Where the hall of a small town stands from the middle of its hex. It gives way to a road there.
 const HALL: f32 = 6.;
 /// From this height on a block has two large buildings and not four houses, and from the next it may have a single tower.
 const LARGE: f32 = 5.2;
@@ -208,21 +206,32 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
     let peaks: Vec<_> = peaks.collect();
     let peak = (peaks.get((town.dice(30, 13) * peaks.len() as f32) as usize)).copied();
     let high = peak.map_or(0., |l| lots[l].high);
-    // The towers stand behind the open middle, seen from the south, so that they hide nobody there. Where the landmark has no
-    // room on one side, for the water or the Walls, it stands on the next.
+    // The towers of a large city stand behind the garrison's place, about a landmark on the nearest ground that no piece ever
+    // needs, inside the city's edge. Where the water or the Walls leave none, it makes way for as few as it can, and
+    // a road would take it for good.
     let first = (4. * town.dice(30, 1)) as usize;
-    let sides = (0..4).map(|k| {
+    let hall = |k: usize| {
         let side = [-1.5, -1.5, -0.5, -2.5][(first + k) % 4] * FRAC_PI_3;
-        let out = if wide { CENTRE } else { HALL };
-        let centre = [out * side.cos(), out * side.sin()];
-        (centre, Nature::of(&town, centre))
-    });
-    let fits = |(at, nature): &([f32; 2], Nature)| {
-        peak.is_none_or(|l| town.room(&Place::new(l, *at, nature.turn, lots[l].half)))
+        [HALL * side.cos(), HALL * side.sin()]
     };
-    let mut sides: Vec<_> = sides.collect();
-    let best = sides.iter().position(fits).unwrap_or(0);
-    let (centre, nature) = sides.swap_remove(best);
+    let cost = |at: [f32; 2]| {
+        let nature = Nature::of(&town, at);
+        let place = peak.map(|l| Place::new(l, at, nature.turn, lots[l].half));
+        let open = place.is_none_or(|p| town.room(&p));
+        let edge = wide && at[0].hypot(at[1]) > reach * bays(at, nature.edge);
+        let way = place.map_or(0., |p| town.in_the_way(&p));
+        let road = wide && place.is_some_and(|p| town.across(&p) > 0);
+        let count = |yes: bool, much: f32| if yes { much } else { 0. };
+        let cost = way + count(!open, 1e4) + count(road, 20.) + count(edge, 0.3);
+        Some((cost, (at, nature)))
+    };
+    let best = if wide {
+        town.best(cost)
+    } else {
+        let sides = (0..4).filter_map(|k| cost(hall(k)));
+        sides.min_by(|a, b| a.0.total_cmp(&b.0))
+    };
+    let (_, (centre, nature)) = best.unwrap();
     let many = (2. * reach / STEP[1]) as i32 + 1;
     let mut blocks: Vec<Block> = (-many..=many)
         .flat_map(|i| (-many..=many).map(move |j| [i, j]))

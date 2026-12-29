@@ -284,6 +284,29 @@ fn the_forge_uses_iron_and_the_factory_adds_coal() {
 }
 
 #[test]
+fn an_ungarrisoned_outpost_explains_both_refusal_and_idle_users() {
+    let (mut s, city, iron) = iron_game();
+    s.setup.rule_experiments.provinces = true;
+    s.map.get_mut(iron).unwrap().pillaged = true;
+    assert_eq!(supplied(&s, P0, Resource::Iron), 2);
+    s.cities.get_mut(&city).unwrap().disposition = crate::provinces::CityDisposition::Occupied;
+    assert_eq!(
+        shortage::<String>(&s, P0, Resource::Iron, None).as_deref(),
+        Some("Needs 1 Iron: your Iron deposits give no supply now.")
+    );
+    spawn_unit(&mut s, P0, UnitKind::Pikeman, at(12, 11));
+    let mut events = Vec::new();
+    update_supply(&mut s, &mut events);
+    assert!(events.iter().any(|e| matches!(
+        e,
+        Event::SupplyShortage {
+            reason: Some(ShortageReason::InactiveDeposits),
+            ..
+        }
+    )));
+}
+
+#[test]
 fn short_supply_idles_the_newest_users_until_it_returns() {
     let (mut s, a, iron) = swiss_iron_game();
     s.player_mut(P0).techs.insert(TechId::IronWorking);
@@ -301,6 +324,7 @@ fn short_supply_idles_the_newest_users_until_it_returns() {
     let pike = spawn_unit(&mut s, P0, UnitKind::Pikeman, at(12, 11));
     let (s, events) = resolve_turn(&s, &BTreeMap::new());
     assert!(events.contains(&Event::SupplyShortage {
+        reason: None,
         player: P0,
         resource: Resource::Iron,
         idle: 1,

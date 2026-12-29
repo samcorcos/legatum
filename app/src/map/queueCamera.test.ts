@@ -66,6 +66,16 @@ it('glides to an off-screen loss when its beat starts, despite a jump the game m
   stop();
 });
 
+it('clears a stationary hover once when an already centred fight starts', () => {
+  const { plan, cam, stop } = resolve();
+  const beat = plan.queue!.beats[0];
+  Object.assign(cam, beat.center);
+  vi.advanceTimersByTime(beat.start + 600);
+  expect(cam).toMatchObject(beat.center);
+  expect(clearHover).toHaveBeenCalledTimes(1);
+  stop();
+});
+
 it('reaches an off-screen fight before its first blow lands (#2241)', () => {
   // A melee clash lands about 0.14 s into its fight, less than the glide: not while the camera is on its way.
   const armed = { ...view, units: view.units.map((u) => (u.id === 9 ? { ...u, kind: 'Musketman' } : u)) } as PlayerView;

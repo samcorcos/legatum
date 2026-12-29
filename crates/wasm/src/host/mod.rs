@@ -2180,16 +2180,19 @@ mod tests {
     }
 
     #[test]
-    fn staging_industry_defaults_off_and_reaches_the_setup_when_enabled() {
-        let legacy = room_config();
-        assert!(!legacy.industry);
-        assert!(!legacy.provinces);
-        assert!(!Room::new("ind-off".into(), legacy.clone()).setup().industry);
-        let serialized = serde_json::to_value(&legacy).unwrap();
-        assert!(serialized.get("industry").is_none());
-        assert!(serialized.get("provinces").is_none());
-        let mut on = legacy;
-        on.industry = true;
+    fn staging_always_plays_industry_even_with_legacy_settings() {
+        let mut payload = serde_json::to_value(room_config()).unwrap();
+        assert!(payload.get("industry").is_none());
+        for value in [None, Some(false), Some(true)] {
+            if let Some(on) = value {
+                payload["industry"] = on.into();
+            }
+            let config = serde_json::from_value(payload.clone()).unwrap();
+            let setup = Room::new("legacy".into(), config).setup();
+            assert!(setup.industry);
+            assert!(!setup.rule_experiments.provinces);
+        }
+        let mut on = room_config();
         on.provinces = true;
         let room = Room::new("ind-on".into(), on);
         let setup = room.setup();
@@ -2197,7 +2200,6 @@ mod tests {
         assert!(setup.rule_experiments.provinces);
         assert!(setup.rule_experiments.missions);
         let state = room.state(false);
-        assert!(state.config.industry);
         assert!(state.config.provinces);
     }
 
@@ -3432,6 +3434,56 @@ mod tests {
         join_as(&mut host, b, 0, "Grace");
         assert_eq!(host.game.as_ref().unwrap().seats[0].name, "Grace");
         assert!(host.take_save().is_some());
+    }
+
+    #[test]
+    fn shortage_reason_survives_rejoin_only_for_the_owner_and_full_observer() {
+        use legatum_core::{UnitKind, game::spawn_unit};
+        for observer in [false, true] {
+            let mut host = if observer {
+                ffa_two_human_host()
+            } else {
+                two_seat_host()
+            };
+            let (a, ra) = peer(&mut host);
+            let (b, rb) = peer(&mut host);
+            join_as(&mut host, a, 0, "Ada");
+            join_as(&mut host, b, 1, "Bo");
+            if observer {
+                eliminate_player(&mut host, PlayerId(1));
+            }
+            let state = &mut host.game.as_mut().unwrap().session.state;
+            let pos = state
+                .units
+                .values()
+                .find(|u| u.owner == PlayerId(0))
+                .unwrap()
+                .pos;
+            spawn_unit(state, PlayerId(0), UnitKind::Pikeman, pos);
+            host.message(a, ready(&host, true)).unwrap();
+            if !observer {
+                host.message(b, ready(&host, true)).unwrap();
+            }
+            for (seat, id, receiver, name) in [(0, a, ra, "Ada"), (1, b, rb, "Bo")] {
+                let live = last_of_type(&drain(&receiver), "turn");
+                host.disconnect(id);
+                let (new, rx) = peer(&mut host);
+                join_as(&mut host, new, seat, name);
+                let report = &last_of_type(&drain(&rx), "welcome")["last_turn"];
+                assert_eq!(report["events"], live["events"]);
+                let shortage = report["events"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|e| e["type"] == "SupplyShortage" && e["player"] == 0)
+                    .unwrap();
+                if seat == 0 || observer {
+                    assert_eq!(shortage["reason"]["kind"], "NoDeposit");
+                } else {
+                    assert!(shortage.get("reason").is_none());
+                }
+            }
+        }
     }
 
     #[test]

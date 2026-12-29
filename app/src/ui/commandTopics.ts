@@ -1,10 +1,10 @@
 import {
   ageName, BUILDING_KINDS, BUILDING_NAME, buildingRequires, FACTIONS, FACTION_INFO, IMPROVEMENT_INFO, IMPROVEMENT_KINDS, siegeRule, TECH_ERA, TERRAIN_NAME,
-  RULES, UNIT_KINDS, UNIT_NAME, unitRequires, availableToPlayer, defenseBonus, eraName, eraWords, isGreatWork, itemDescription, itemName, itemSummary, pluralUnit, resourceRevealedBy, techName, terrainYieldsFor, treeTechs, viewerMoveCost,
+  RULES, UNIT_KINDS, UNIT_NAME, unitRequires, availableToPlayer, defenseBonus, eraName, eraWords, isGreatWork, isNoGoldPlayer, itemDescription, itemName, itemSummary, pluralUnit, resourceRevealedBy, techName, terrainYieldsFor, treeTechs, viewerMoveCost,
 } from '../data';
-import { MACHINES_UNITS, MUNITIONS_UNITS, STEEL_UNITS } from '../industry';
+import { MACHINES_UNITS, MUNITIONS_UNITS, STEEL_UNITS, isIndustryMode, unitManufacturedNeed } from '../industry';
 import { perkName, perkSummary } from '../promotion';
-import { MACHINES_RULE, MUNITIONS_RULE, RESOURCES, STEEL_RULE, RESOURCE_INFO, improvementUseless, isStrategic, nileYields, resourceBenefitLines, revealHint } from '../resources';
+import { MACHINES_RULE, MUNITIONS_RULE, RESOURCES, STEEL_RULE, RESOURCE_INFO, improvementUseless, isStrategic, nileYields, resourceBenefitLines, revealHint, unitNeedIn, unitSupplyLine, unitUsesResourceIn } from '../resources';
 import { missionTree } from '../missions/catalog';
 import { missionsOn, missionsOpen } from '../missions/model';
 import { openMissions } from '../missions/state';
@@ -29,7 +29,7 @@ export function topics(s: State): Destination[] {
   const faction = view?.players.find((p) => p.id === view.me)?.faction;
   if (!view || !faction) return [];
   const { research } = view;
-  const industry = !!view.industry, missions = missionsOn(view);
+  const industry = isIndustryMode(view), missions = missionsOn(view);
   const topic = (label: string, detail: string, aliases: string, text: string[], go: () => void): Destination =>
     ({ label, detail, aliases, text: text.map(sentence), topic: true, go });
   const guide = (section: GuideSection, heading: string) => () => useGuide.getState().show(section, heading);
@@ -38,17 +38,29 @@ export function topics(s: State): Destination[] {
   const rows: Destination[] = [];
 
   /** What a supply is for comes before how it is made: that is what players ask. */
-  const usedBy = (units: readonly UnitKind[]) => 'Your ' + andList(units.map((unit) => ({ kind: 'Unit', unit }) as const)
-    .filter((it) => availableToPlayer(faction, it, industry)).map((it) => pluralUnit(itemName(it, faction)))) + ' each use 1';
+  const unitNames = (units: readonly UnitKind[]) => andList(units.map((unit) => ({ kind: 'Unit', unit }) as const)
+    .filter((it) => availableToPlayer(faction, it, industry)).map((it) => pluralUnit(itemName(it, faction))));
+  const usedBy = (units: readonly UnitKind[]) => `Your ${unitNames(units)} each use 1`;
   if (industry) rows.push(
     topic('Steel', 'Industry supply', 'forge foundry factory', [usedBy(STEEL_UNITS), STEEL_RULE, MACHINES_RULE], guide('cities', 'Steel, Munitions and Machines')),
     topic('Munitions', 'Industry supply', 'munitions works powder', [usedBy(MUNITIONS_UNITS), MUNITIONS_RULE], guide('cities', 'Steel, Munitions and Machines')),
     topic('Machines', 'Industry supply', 'machine factory', [usedBy(MACHINES_UNITS), MACHINES_RULE], guide('cities', 'Steel, Munitions and Machines')));
 
-  for (const r of RESOURCES) rows.push(topic(RESOURCE_INFO[r].name, isStrategic(r) ? 'Strategic resource' : 'Resource', 'deposit',
-    [...resourceBenefitLines(r, research.known, faction, false, undefined, industry),
-      ...(isStrategic(r) && !research.known.includes(resourceRevealedBy(r, industry)!) ? [revealHint(r, resourceRevealedBy(r, industry))] : [])],
-    guide('cities', 'Resources: strategic supply begins with Iron')));
+  for (const r of RESOURCES) {
+    const direct = UNIT_KINDS.filter((u) => unitNeedIn(u, industry) === r);
+    const indirect = industry ? UNIT_KINDS.filter((u) => unitUsesResourceIn(u, r, industry) && !direct.includes(u)) : [];
+    const users = direct.length ? [usedBy(direct)] : [];
+    if (indirect.length) users.push(`Your ${unitNames(indirect)} use ${unitManufacturedNeed(indirect[0]!)} made with ${RESOURCE_INFO[r].name}`);
+    // Forges draw the Iron, so unit supply accounting stops before Steel and Machines.
+    if (industry && r === 'Iron') users.push(
+      `Iron makes Steel for your ${unitNames(STEEL_UNITS)}`,
+      `Steel also goes into Machines for your ${unitNames(MACHINES_UNITS)}`);
+    rows.push(topic(RESOURCE_INFO[r].name, isStrategic(r) ? 'Strategic resource' : 'Resource', 'deposit',
+      [...users,
+        ...resourceBenefitLines(r, research.known, faction, false, undefined, industry),
+        ...(isStrategic(r) && !research.known.includes(resourceRevealedBy(r, industry)!) ? [revealHint(r, resourceRevealedBy(r, industry))] : [])],
+      guide('cities', 'Resources: strategic supply begins with Iron')));
+  }
 
   for (const id of treeTechs(industry)) {
     const unlocks = techCardUnlocks(research, id, faction, industry).filter((u) => !u.locked);
@@ -71,7 +83,9 @@ export function topics(s: State): Destination[] {
       named.add(name);
       const own = name === mine, standard = it.kind === 'Unit' ? UNIT_NAME[it.unit] : it.kind === 'Building' ? BUILDING_NAME[it.building] : name;
       const summary = itemSummary(it, people, industry, missions), full = itemDescription(it, people, industry, missions);
+      const supply = it.kind === 'Unit' ? unitSupplyLine(it.unit, people, industry, { canBuy: !isNoGoldPlayer(view) }) : null;
       rows.push(topic(name, name === standard ? detail : `${detail} · ${FACTION_INFO[people].name}`, own ? `${standard} ${aliases}` : '', [
+        ...(supply ? [supply] : []),
         // An improvement's description leaves out what it gives.
         ...(it.kind === 'Building' && TWO_LINES.has(it.building) ? [summary, full] : it.kind !== 'Improvement' ? [full] : improvementUseless(people, it.improvement) ? [`Gives you nothing: you have no ${people === 'Inca' ? 'Gold' : 'Production'}`] : [summary, full]),
         ...(name !== standard && !standard.startsWith('Upgrade') && !full.includes('eplaces') ? ['Replaces the ' + standard] : []),

@@ -1402,6 +1402,8 @@ export interface MissionView {
   since?: number;
   /** Done once already: its prize comes only the first time, so doing it again gives only VP. */
   prize_given?: boolean;
+  /** A later use for the building in this city, only on the first completion turn. */
+  prize_use?: string;
   /** Your team's missions under way. */
   deeds?: DeedProgress[];
   /** What its city makes next for it, by itself; your own missions under way only. */
@@ -1706,6 +1708,10 @@ export type RuinReward =
   | { kind: 'Population'; city: CityId; amount: number; population: number; yields: Yields }
   | { kind: 'FreeScout'; unit: UnitId };
 
+export type ShortageReason =
+  | { kind: 'Levy'; free_turn: number }
+  | { kind: 'Undelivered' | 'LeasedOut' | 'InactiveDeposits' | 'NoDeposit' };
+
 export type Event =
   | { type: 'WonderDiscovered'; owner: PlayerId; at: Hex; wonder: Wonder; gold: number; science: number }
   | { type: 'WarDeclared' | 'PeaceEstablished'; relation: Relation }
@@ -1858,7 +1864,7 @@ export type Event =
   /** A strategic source became usable near `city` (or, with no city, a tech revealed it with none in your borders). */
   | { type: 'ResourcesRevealed'; player: PlayerId; resource: Resource; city: CityId | null; sources: number; supply: number }
   /** The number of your buildings and units idle for lack of `resource` changed (0: supply covers every user again). */
-  | { type: 'SupplyShortage'; player: PlayerId; resource: Resource; idle: number; supplied: number; used: number }
+  | { type: 'SupplyShortage'; reason?: ShortageReason; player: PlayerId; resource: Resource; idle: number; supplied: number; used: number }
   /** Industry (Beta) (#3333, #3691): Steel-using units idle for lack of Steel. */
   | { type: 'SteelShortage'; player: PlayerId; idle: number; supplied: number; used: number }
   /** Industry (Beta) (#3691): Munitions-using units idle for lack of Munitions. */

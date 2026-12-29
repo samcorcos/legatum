@@ -4,6 +4,7 @@
 
 /* Why?: every number of the fight as icon + number rows. */
 .m-why-sheet { container-type: inline-size; }
+.m-why-sheet .m-sh { flex-shrink: 0; }
 .m-why-sheet .m-sh h2.m-fhead { font: 600 16px/1.25 var(--sans); white-space: normal; text-wrap: balance; }
 .m-why-detail { margin: 0 0 4px; }
 .m-why-detail.good, .m-why-result.good { color: var(--good); }

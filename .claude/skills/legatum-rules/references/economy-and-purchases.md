@@ -107,9 +107,11 @@ increment 1, the Production line). Nothing is stored and nothing is paid:
   Factory on Forge, Research Lab on University, Stock Exchange on Bank (`resources.rs::start_check_with_supply`, `idle_tier`;
   Fusion Power removes the upgrade's own need, and with it this refusal). Buying checks spare supply only (`buy_check_with_supply`). Wording
   (`shortage_text`): "No Iron to spare: all 6 of your Iron are in use. 1 is held for the Forge being built in
-  Bern. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron."; none at all: "Needs 1
-  Iron: you have none yet. Bring an Iron deposit inside your borders." (no Mine: it adds supply only on a deposit); all of it leased out: "Needs 1 Iron: all your Iron is leased out. Bring another Iron deposit …" with the Mine; unrevealed: "Needs Iron: Iron Working reveals Iron on
-  the map". Under a Levy that takes the resource, none-at-all reads "Needs 1 Iron: the Levy takes all your Iron until turn N." (`resources::levy_text`; see victory-and-scoring.md, Levy). Upgrades: "upgrading to Pikeman: no Iron to spare: …".
+  Bern. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron."; no deposit: "Needs 1
+  Iron: you have none yet. Bring an Iron deposit inside your borders." (no Mine: it adds supply only on a deposit).
+  When all held deposits are inactive (an enemy on the tile or an ungarrisoned occupied city), the refusal reads "Needs 1 Iron: your Iron deposits give no supply now."
+  With all supply leased out: "Needs 1 Iron: all your Iron is leased out. Bring another Iron deposit …" with the Mine; unrevealed: "Needs Iron: Iron Working reveals Iron on
+  the map". When a Levy takes otherwise available supply, the refusal reads "Needs 1 Iron: the Levy takes all your Iron until turn N." (`resources::zero_supply_reason`, see victory-and-scoring.md, Levy). Upgrades: "upgrading to Pikeman: no Iron to spare: …".
   The top-bar supply alert is red only for an active shortage, a build/upgrade currently blocked by supply, or an import that hasn’t arrived; an upgrade whose technology is still unknown does not make a 0/0 chip red.
 - **Short of supply, the newest users go idle** (`update_supply`, run once at the end of resolution, after
   borders and the ResourcesRevealed announcement): each empire keeps `Player::supply`, one `SupplyRecord` per
@@ -136,8 +138,9 @@ increment 1, the Production line). Nothing is stored and nothing is paid:
     `update_supply`. `objectives::lift_levies` runs just before `update_supply` on the Levy's last turn, so
     supply and the users' records return together after 30 turns.
 - **Events** (team-private): `ResourcesRevealed{player, resource, city, sources, supply}` (field renamed from
-  `per_turn`)  and `SupplyShortage{player, resource, idle, supplied, used}` whenever
+  `per_turn`)  and `SupplyShortage{player, resource, idle, supplied, used, reason?}` whenever
   the idle count changes (idle 0 with `used` > 0: covered again; idle 0 with `used` 0: the last user was lost, nothing came back, and the report says "No building or unit uses Coal any more", `format.ts` `SupplyShortage`).
+  When users go idle with zero supply, the count records the first applicable reason. A Levy that takes positive supply records the first free turn. Next come a missed delivery, all working deposits leased out, held deposits yielding nothing (enemy occupation or an ungarrisoned outpost), then no known deposit. Only the owner and full observers get the reason. Teammates and older reports show totals. A changed reason alone sends no event.
 - **View:** `PlayerView.supply: Vec<SupplyView{resource, revealed_by, revealed, supplied: Breakdown (one line
   per deposit, "Iron near Lugano, with a Mine" 3), used: Breakdown ("Forge in Lugano" 1, "Pikeman ×3" 3), idle:
   [labels, newest first], held: ["Forge in Bern"], undelivered: [{from, amount, road_blocked}], spare}>`; `ProductionOption.supply_need` and
@@ -156,7 +159,7 @@ increment 1, the Production line). Nothing is stored and nothing is paid:
   1.4 Iron and 1.25 Coal nearest each start (median 1 each, at most 4 Iron); empires of 8-12 cities hold a
   median 4-6 Iron supply, so they can't put a Forge in every city without expanding or fighting.
 - Census numbers with the supply-aware AI are in `docs/learnings.md` (2026-10-20, "Strategic supply").
-- **Industry (Beta) composable material chains (rules 171 / #3333; reworked rules 183 / #3691; gated on `RuleExperiments::industry`):** when enabled, raw strategic deposits feed converter buildings that produce three manufactured materials (`Steel`, `Munitions`, `Machines`) with continuous supply and zero stockpiles:
+- **Industry composable material chains (rules 171 / #3333; reworked rules 183 / #3691; gated on `RuleExperiments::industry`):** when enabled, raw strategic deposits feed converter buildings that produce three manufactured materials (`Steel`, `Munitions`, `Machines`) with continuous supply and zero stockpiles:
   1. **Forge / Ruhr Foundry (`IronWorking`, Industry cost 180 Production, population 3):** `1 Iron → 1 Steel` (`industry::STEEL_PER_FORGE`). Upgrading a Forge to a Factory retains the Forge tier and its Steel output underneath unless diverted to a Haber–Bosch Plant. `University`, `Bank`, `StockExchange`, `ResearchLab`, and `Factory` consume no direct raw strategic supply (`resources::building_need_with_techs` / `building_need_in`); `FertilizerWorks` uses `1 Niter`.
   2. **Munitions Works (`BuildingKind::MunitionsWorks`, `Industrialization`, independent — no Factory prerequisite, 200 Production, population 4, 0 yields):** `1 Niter + 1 Coal → 1 Munitions` on demand (`industry::MUNITIONS_PER_WORKS`).
   3. **Factory (`Industrialization`, +5 Production, 0 raw Coal in Industry; assembly active from `Combustion`):** `1 Steel + 1 Oil → 1 Machines` on demand (`industry::MACHINES_PER_FACTORY`). Armour, Mechanised Infantry, Hunter-Killers, and Aircraft require `1 Machines` (plus `1 Silicon` for Future Autonomous Armour and Stealth aircraft) and a working `Factory` in the city training or buying them (`industry::factory_blocker`, `NEEDS_WORKING_FACTORY`). Upgrading a based aircraft keeps its existing Machines allocation and needs no Factory at its base.

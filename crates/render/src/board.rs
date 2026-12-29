@@ -52,6 +52,8 @@ use packets::{City, Improvement, Sight, Site, Unit};
 use scatter::Tree;
 use settling::{Came, Kind, Settling};
 use std::collections::{BTreeMap, BTreeSet};
+use std::f32::consts::FRAC_PI_3;
+use std::sync::LazyLock;
 use wgpu::{
     BindGroup, BindingResource, BufferUsages, Color, Device, LoadOp, Operations, Queue, StoreOp,
     TextureFormat, TextureUsages, TextureView,
@@ -225,6 +227,9 @@ const ELEPHANT_ASIDE: [f32; 2] = [-6., -4.];
 const ELEPHANT_GEAR: [f32; 2] = [23., 13.2];
 /// Half as wide as siege gear, and the room a piece on open ground has to the nearest building.
 const GEAR_WIDE: f32 = 11.5;
+/// The widest base of a unit, and that of an aircraft.
+const WIDEST: f32 = 20.;
+const AIR_WIDE: f32 = 13.;
 const BERTH: f32 = 1.5;
 
 /// Who stands in a large town, or on a hex beside one.
@@ -240,13 +245,12 @@ struct Garrison {
 }
 
 impl Garrison {
-    /// The ground it takes, past the open middle.
+    /// The ground it takes: the middle of the town, and whatever it needs past that.
     fn takes(&self) -> Vec<plan::Taken> {
         let [x, y] = PAIR;
         let mut all = match (self.units, self.air) {
             (0, _) => vec![],
-            (1, None) if self.base > plan::PARADE => vec![plan::Taken([0.; 2], self.base)],
-            (1, None) => vec![],
+            (1, None) => vec![plan::Taken([0.; 2], self.base)],
             (1, Some(_)) => vec![plan::Taken([-x, -y], self.base)],
             _ => vec![
                 plan::Taken(PAIR, self.base),
@@ -261,12 +265,46 @@ impl Garrison {
             };
             all.push(plan::Taken(at, air));
         }
+        if !all.is_empty() {
+            all.push(plan::Taken([0.; 2], plan::PARADE));
+        }
         if self.gear {
             let alone = self.units < 2 && self.air.is_none();
             let at = if alone { GEAR_ALONE } else { GEAR_PAIRED };
             all.push(plan::Taken(at, GEAR_WIDE));
         }
         all
+    }
+
+    /// All the ground that anybody in a large town may ever take, and all that those on the hexes round it may. What many of them
+    /// need is there as often.
+    fn ever_takes() -> &'static [Vec<plan::Taken>; 2] {
+        static ALL: LazyLock<[Vec<plan::Taken>; 2]> = LazyLock::new(|| {
+            let airs = [None, Some(AIR_WIDE)];
+            let all = (0..3).flat_map(|units| airs.map(|air| (units, air)));
+            let all = all.flat_map(|(units, air)| {
+                [false, true].map(|gear| Garrison {
+                    units,
+                    base: WIDEST,
+                    air,
+                    gear,
+                })
+            });
+            let beside = |g: Garrison| {
+                (0..6).flat_map(move |e| {
+                    let (sin, cos) = (e as f32 * FRAC_PI_3).sin_cos();
+                    g.takes_beside([geom::HEX_W * cos, geom::HEX_W * sin])
+                })
+            };
+            let all: Vec<_> = all.filter(|g| g.units > 0 || g.air.is_some()).collect();
+            [
+                all.iter().flat_map(|g| g.takes()).collect(),
+                (all.iter().filter(|g| g.air.is_none()))
+                    .flat_map(|g| beside(*g))
+                    .collect(),
+            ]
+        });
+        &ALL
     }
 
     /// The ground it takes on an open hex, whose middle is `from` the town's.
@@ -891,7 +929,7 @@ impl Board {
             };
             let wet = || {
                 // All along the side, a little before it and past it.
-                let (sin, cos) = (*e as f32 * std::f32::consts::FRAC_PI_3).sin_cos();
+                let (sin, cos) = (*e as f32 * FRAC_PI_3).sin_cos();
                 (0..15).any(|k| {
                     let (out, along) = (28. + 3. * (k % 3) as f32, 7. * (k / 3) as f32 - 14.);
                     let at = [x + out * cos - along * sin, y + out * sin + along * cos];
@@ -1015,7 +1053,7 @@ impl Board {
             let mut all = who(tile).map_or(vec![], |own| own.takes());
             for (e, next) in beside.iter().enumerate() {
                 if let Some(own) = next.as_ref().and_then(who) {
-                    let (sin, cos) = (e as f32 * std::f32::consts::FRAC_PI_3).sin_cos();
+                    let (sin, cos) = (e as f32 * FRAC_PI_3).sin_cos();
                     all.extend(own.takes_beside([geom::HEX_W * cos, geom::HEX_W * sin]));
                 }
             }
@@ -1493,7 +1531,7 @@ impl Board {
 
     /// Where a piece posed at a place stands. A garrison steps out to the side of its town that faces the viewer, so
     /// neither hides the other, and walks back as it leaves. Two stand beside each other there. A town that goes past its own hex
-    /// keeps its middle open for them instead, or they would stand in the next hex. The page hangs its badge and ring there.
+    /// has its middle make way for them instead, or they would stand in the next hex. The page hangs its badge and ring there.
     pub fn stand(&self, at: [f32; 2]) -> [f32; 2] {
         let posed = self.poses.iter().find(|p| p.at == at);
         posed.map_or_else(|| self.place(at), |p| self.feet(p))
@@ -1636,7 +1674,7 @@ impl Board {
         let way = [sin, cos];
         let walls = self.towns.get(&c.tile).and_then(|t| t.plan.walls.as_ref());
         let far = walls.map_or(0.95 * reach(c), |w| w.reach(way));
-        let edge = (0..6).map(|e| (e as f32 * std::f32::consts::FRAC_PI_3).sin_cos());
+        let edge = (0..6).map(|e| (e as f32 * FRAC_PI_3).sin_cos());
         let edge = edge.map(|(sin, cos)| cos * way[0] + sin * way[1]);
         let out = (3. + far).min(geom::HEX_W / 2. / edge.fold(0., f32::max) - 1.);
         (way.map(|v| v * out), out)
@@ -2290,7 +2328,7 @@ impl Board {
                 _ => finer(7., 2.),
             };
             let sides: Vec<_> = (sight.open(i as u32))
-                .map(|e| [at[0], at[1], e as f32 * std::f32::consts::FRAC_PI_3])
+                .map(|e| [at[0], at[1], e as f32 * FRAC_PI_3])
                 .collect();
             for (list, _) in lists.iter_mut().zip(shown).filter(|(_, shown)| *shown) {
                 list.0[cut].push(at);
@@ -3597,7 +3635,7 @@ mod tests {
                 for turn in 0..24 {
                     board.set_view([x, y], 1.25, 50., 15. * turn as f32, [1440., 900.]);
                     let [a, b] = board.stand([x, y]);
-                    let away = (0..6).map(|e| (e as f32 * std::f32::consts::FRAC_PI_3).sin_cos());
+                    let away = (0..6).map(|e| (e as f32 * FRAC_PI_3).sin_cos());
                     let away = away.map(|(sin, cos)| (a - x) * cos + (b - y) * sin);
                     let away = away.fold(0., f32::max);
                     assert!(
@@ -3715,7 +3753,7 @@ mod tests {
         let house = board.towns[&40].plan.places[0];
         let places = (0..7).map(|e| {
             let far = if e < 6 { 57. } else { 14. };
-            let (sin, cos) = (e as f32 * std::f32::consts::FRAC_PI_3).sin_cos();
+            let (sin, cos) = (e as f32 * FRAC_PI_3).sin_cos();
             let mut own = house;
             own.at = [far * cos, far * sin];
             own
@@ -3752,9 +3790,10 @@ mod tests {
                 );
                 assert_eq!(stand(&[]), (all, true), "it has left");
             }
-            // One in the middle, who needs no more than the open place there, changes nothing.
-            assert_eq!(stand(&[row(1., 40, [x, y])]), (all, false));
+            // Houses fill the middle of the town, and make way for one who stands there.
+            assert_eq!(stand(&[row(1., 40, [x, y])]), (all - one, true));
         }
+        assert_eq!(stand(&[]), (all, true), "it has left the middle");
         // On a hex further off nobody takes any of it, nor does a body that is gone.
         assert_eq!(stand(&[row(0., 42, geom::center(6, 4))]), (all, false));
         let mut gone = row(0., 41, geom::center(5, 4));
@@ -3784,7 +3823,7 @@ mod tests {
         };
         let kinds = [(0.4, 0.), (0.5, 0.), (0.4, 2.), (0.5, 2.)];
         for (side, (most, hit)) in (0..6).flat_map(|e| kinds.map(|k| (e, k))) {
-            let (sin, cos) = (side as f32 * std::f32::consts::FRAC_PI_3).sin_cos();
+            let (sin, cos) = (side as f32 * FRAC_PI_3).sin_cos();
             let mut last: Option<[[f32; 2]; 2]> = None;
             let mut first = [0.; 2];
             for k in 0..=100 {
@@ -3855,7 +3894,7 @@ mod tests {
         let own = geom::HEX_W / 2.;
         let side = |at: [f32; 2]| {
             (0..6)
-                .map(|e| (e as f32 * std::f32::consts::FRAC_PI_3).sin_cos())
+                .map(|e| (e as f32 * FRAC_PI_3).sin_cos())
                 .map(|(sin, cos)| at[0] * cos + at[1] * sin)
                 .fold(0., f32::max)
         };
@@ -3919,7 +3958,7 @@ mod tests {
                 assert!(least > 9.07, "{named} {clear:?} {alone:?} {paired:?}");
                 // In from each side to the middle and on to his place, past the other, who is in his.
                 for (e, mine) in (0..6).flat_map(|e| [(e, 1.), (e, -1.)]) {
-                    let (sin, cos) = (e as f32 * std::f32::consts::FRAC_PI_3).sin_cos();
+                    let (sin, cos) = (e as f32 * FRAC_PI_3).sin_cos();
                     let path = (0..=320).map(|k| match k {
                         0..=248 => [cos, sin].map(|v| v * (62. - k as f32 / 4.)),
                         _ => PAIR.map(|v| v * mine * (k - 248) as f32 / 72.),
