@@ -15,7 +15,7 @@ fn check_fixture(index: usize, seed: u64) {
     let tape = Tape::from_json(TAPES[index]).expect("committed tape parses");
     let mut setup = GameSetup::all_ai(seed);
     setup.turn_limit = Some(40);
-    // The simulator enables deals and Industry by default.
+    // Explicit fixture setup passed by tools/sim/repin.sh (--industry --deals).
     setup.deals = true;
     setup.industry = true;
     setup.rule_experiments.industry = true;
