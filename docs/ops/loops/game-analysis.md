@@ -8,7 +8,7 @@ Loop 1 is Legatum's **shared diagnostic feeder and verifier**. It combines daily
 
 **Not a hill-climb on bug count:** Do not optimize for filing more tickets or finding more bugs. Track cohort health separately:
 - Confirmed serious defects per 100 eligible uploaded human games (rolling cohort on recent builds).
-- Late-game human workload (`tools/games/analyse_games.py workload`: median and p90 inputs and active seconds per turn by era and empire size, over `>= 30` games or `500` turns).
+- Late-game human workload (`tools/games/analyse_games.py workload` reports per-turn input percentiles and total active seconds by era and empire size over `>= 30` games or `500` turns; compute per-turn active-seconds percentiles separately from validated turn rows when needed).
 - Strategy and opening variety across finished human games (`tools/games/analyse_games.py meta-report`).
 - UI popup dismissal telemetry (`auto_open`, `user_open`, `close_<2s` in `app/src/perfTelemetry.ts`, once instrumented) to feed Loop 7's oldest-first UI audit.
 

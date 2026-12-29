@@ -22,7 +22,7 @@ Run one campaign of Loop 4 (Game rules, economy, and victory) on samcorcos/legat
 - Pick exactly one target metric for this campaign:
   - **Dead turns after the winner is decided:** measured by `tools/sim/diplomacy_metrics.py` on paired 6-player random games.
   - **Stalled or uncompletable missions:** measured by `tools/sim/mission_report.py` (chapter completion and stall rates across all 13 factions).
-  - **Repetitive late-game chores:** measured by `tools/games/analyse_games.py workload` on recent human games and paired playtests.
+  - **Repetitive late-game chores:** measured on real human play or paired desktop playtests via `tools/games/analyse_games.py workload` (per-turn input percentiles and total active seconds; compute per-turn time percentiles separately from validated turn rows when needed). AI simulations cannot supply human clicks, taps, or active seconds.
   - **Structural faction win-rate imbalance (when AI fixes in Loop 2 cannot close the gap):** best/worst faction win-rate ratio moving toward `<= 1.5x` without weakening strong factions.
 - Pre-register in the campaign issue before running tests: baseline `origin/master` 40-char SHA, hypothesis, exact primary metric, minimum worthwhile gain (`>= 10%` relative improvement), sample size, regression checks, and stop rule.
 
@@ -31,13 +31,13 @@ Run one campaign of Loop 4 (Game rules, economy, and victory) on samcorcos/legat
 - Post a short Design Review RFC on a GitHub issue (`needs-design-review`), compare against the smallest credible change, and immediately dispatch an independent model family via T3 `delegate_task` (`role: "review"`) for design review.
 - Any new core rule, mechanic reversal, or balance change affecting player-facing rules requires maintainer approval (`needs-human`) before merge unless already explicitly approved.
 
-3. Measure cleanly on paired 6-player random games
+3. Measure cleanly (simulation metrics vs. human workload)
 - Keep AI support in the same branch: every rule, unit, building, tech, or faction change ships with AI support so benchmark results reflect real play rather than a confused AI.
-- Run multi-game simulations on GitHub Actions via `.github/workflows/ai-bench.yml` (`players=6`, `random_all_factions=true`, exact 40-char `baseline_ref` and `candidate_ref`, zero pinned or fixed rosters).
-- **Acceptance bar:** at least **2,048 paired 6-player random games** on untouched held-out seeds (plus **2,000 additional held-out games** when claiming a faction best/worst ratio change). Require at least **10% relative improvement** on the pre-registered primary metric with a **95% confidence interval strictly excluding zero**.
+- **Simulation targets (dead turns, stalled missions, structural faction balance):** run multi-game simulations on GitHub Actions via `.github/workflows/ai-bench.yml` (`players=6`, `random_all_factions=true`, exact 40-char `baseline_ref` and `candidate_ref`, zero pinned or fixed rosters). Require at least **2,048 paired 6-player random games** on untouched held-out seeds (plus **2,000 additional held-out games** when claiming a faction best/worst ratio change) and at least **10% relative improvement** on the pre-registered primary metric with a **95% confidence interval strictly excluding zero**.
+- **Human workload target (separate from AI simulations):** AI simulations do not measure human clicks, taps, or active seconds. Before merging, prove workload reduction with paired desktop playtests on matched late-game positions (recording inputs per turn and total active seconds via `analyse_games.py workload`, plus any required orders eliminated); confirm post-merge on uploaded human cohorts (`>= 30` games or `500` turns per arm). If human workload data is missing or below sample size, report it as **unverified** rather than claiming a workload win.
 - **Guardrails (all must hold):**
   - Median game length stays within **250–300 turns**, and the share of games exceeding 300 turns does not rise.
-  - Human inputs per turn (`analyse_games.py workload`) do not rise.
+  - Human inputs per turn do not rise in paired desktop playtests (and in post-merge `analyse_games.py workload` cohorts once `>= 30` games / `500` turns are recorded; note missing cohort data explicitly as unverified).
   - No rubber-banding or leader penalties (check Victory and Diplomacy Principles).
   - Never improve faction balance by weakening a faction's core strength or making factions play alike (check Factions Principles).
   - `legatum-design-reviewer: PASS` and `legatum-docs-reviewer: PASS` on the exact head SHA, matching `.claude/skills/legatum-rules/references/` updates, and a dated file in `docs/design/decisions/YYYY-MM/`.
