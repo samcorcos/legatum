@@ -213,12 +213,14 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await expect(page.getByTestId('conquest-disposition-card')).toBeVisible();
     await expect(page.getByTestId('disposition-annex')).toBeVisible();
     await expect(page.getByTestId('disposition-occupy')).toBeVisible();
-    await expect(page.getByTestId('disposition-raze')).toBeVisible();
+    await expect(page.getByTestId('disposition-raze')).toContainText('Gone in 3 turns · +10 Gold a turn');
     await capture(page, info, `3a-conquest-pending-${tag}`);
 
     await page.getByTestId('disposition-raze').click();
     await expect(page.getByTestId('raze-confirm')).toBeVisible();
     await expect(page.getByTestId('raze-keep')).toBeFocused();
+    await expect(page.getByTestId('raze-confirm')).toContainText('Growth stops.');
+    await capture(page, info, `3a-conquest-confirm-${tag}`);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('raze-confirm')).toHaveCount(0);
     await page.getByTestId('disposition-occupy').click();

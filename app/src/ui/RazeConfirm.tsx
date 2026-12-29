@@ -8,6 +8,13 @@ import { projectedPopulationForRaze, razeLossLines, razeLosses, razeWorkText } f
 import { useGame } from '../store';
 import type { CityView, Order, PlayerView } from '../types';
 
+export function RazeForecast({ turns, noGold }: { turns: number; noGold: boolean }) {
+  return <>
+    Gone in {turns} {turns === 1 ? 'turn' : 'turns'}
+    {!noGold && <> · <span className="raze-income">+{RULES.razeGoldPerPopulation} Gold a turn</span></>}
+  </>;
+}
+
 interface Props {
   view: PlayerView;
   city: CityView;
@@ -44,12 +51,12 @@ export function RazeConfirm({ view, city, orders, noGold, onCancel, onConfirm, d
   const razeWorks = [...losses.works, ...losses.goals].map(razeWorkText);
 
   return (
-    <div role="alertdialog" aria-label={`Raze ${city.name}?`} aria-modal="true" data-testid="raze-confirm">
+    <div className="raze-confirm" role="alertdialog" aria-label={`Raze ${city.name}?`} aria-modal="true" data-testid="raze-confirm">
       <p>
         <b>Raze {city.name}?</b>{' '}
         {projectedPop <= 1
           ? 'It is destroyed at the end of this turn.'
-          : `It loses 1 population a turn and is destroyed in ${turnLabel}.`}
+          : `Growth stops. It loses 1 population a turn and is destroyed in ${turnLabel}.`}
         {lossLines.length > 0 && ' It also destroys:'}
       </p>
       {lossLines.length > 0 && (

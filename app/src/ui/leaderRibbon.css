@@ -276,6 +276,11 @@
   box-shadow: 0 6px 24px #211b1730;
   pointer-events: auto;
 }
+/* Let two Alliance offers sit side by side above the sticky Diplomacy footer. */
+@media (min-width: 960px) {
+  .lr-popover:has(.rival-offer + .rival-offer) { width: 468px; }
+  .lr-popover .rv-coalition-actions:has(.rival-offer + .rival-offer) .rival-offer { flex: 1 1 190px; }
+}
 .lr-popover-head {
   display: flex;
   align-items: center;
