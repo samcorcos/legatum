@@ -263,6 +263,7 @@ it('a captured city is a major card with what you gain; a lost city is a sober l
   const taken: Event = { type: 'CityCaptured', city: city.id, from: rival.id, to: 0 };
   const founder = city.founder;
   city.founder = rival.id;
+  expect(map([taken, { type: 'CityLiberated', city: city.id, from: 0, to: rival.id, at: city.pos }])).toEqual([]);
   const [gain] = map([taken]);
   expect(gain).toMatchObject({ tier: 'major', title: city.name, effect: `Captured from ${empireOfPlayer(view, rival.id)}`, kicker: 'A city taken', at: city.pos });
   expect(gain.loss).toBeUndefined();

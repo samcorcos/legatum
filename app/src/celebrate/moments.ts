@@ -652,6 +652,8 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         break;
       }
       case 'CityCaptured': {
+        // A held shot can undo a capture before the turn ends.
+        if (events.some((x) => x.type === 'CityLiberated' && x.city === e.city)) break;
         // The held capital point has its own Tier A card for every viewer.
         if (events.some((x) => x.type === 'CapitalTaken' && x.capital === e.city) && team.has(e.to)) break;
         // The fall of Constantinople is told once, by its own card, not once for each city it took.

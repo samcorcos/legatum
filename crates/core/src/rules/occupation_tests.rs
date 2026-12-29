@@ -726,3 +726,45 @@ fn the_forecast_names_the_displaced_owner_only_from_a_visible_guard() {
         );
     }
 }
+
+#[test]
+fn returning_a_city_does_not_reset_the_limited_war_first_storm() {
+    for limited in [false, true] {
+        let mut s = game(&[0, 1]);
+        s.setup.rule_experiments.limited_wars = limited;
+        let at = hex(5, 5);
+        let id = city(&mut s, 1, at, 8);
+        capture_city(&mut s, id, PlayerId(0), &mut vec![]);
+        assert_eq!(s.cities[&id].population, 4);
+        let guard = unit(&mut s, 0, UnitKind::Spearman, at);
+        let mut events = vec![];
+        battle::destroy_unit(&mut s, guard, &mut events);
+        occupation::return_unrelieved(&mut s, &mut events);
+        assert_eq!(s.cities[&id].population, 4);
+        capture_city(&mut s, id, PlayerId(0), &mut vec![]);
+        assert_eq!(s.cities[&id].population, if limited { 4 } else { 2 });
+    }
+}
+
+#[test]
+fn capture_risk_depends_only_on_visible_shooters_and_a_live_lock() {
+    use crate::forecast::{AttackMode, forecast_attack_mode};
+    let mut s = game(&[0, 1]);
+    let at = hex(5, 5);
+    let id = city(&mut s, 1, at, 4);
+    s.cities.get_mut(&id).unwrap().hp = 0;
+    let attacker = unit(&mut s, 0, UnitKind::Spearman, at.neighbor(2));
+    s.units.get_mut(&attacker).unwrap().hp = 1;
+    let shooter = unit(&mut s, 1, UnitKind::Archer, at.neighbor(3));
+    let risk = |v: &crate::PlayerView| {
+        forecast_attack_mode(v, attacker, at, AttackMode::Melee)
+            .unwrap()
+            .garrison_at_risk
+    };
+    assert!(!risk(&crate::player_view(&s, PlayerId(0))));
+    city(&mut s, 1, hex(10, 8), 3);
+    let mut v = crate::player_view(&s, PlayerId(0));
+    assert!(risk(&v));
+    v.units.retain(|u| u.id != shooter);
+    assert!(!risk(&v));
+}

@@ -14,12 +14,19 @@ import { assaultFixture, destructionFixture } from '../src/test/assaultFixture';
 type GameWindow = Window & { legatum: typeof useGame; legatumMap: { toScreen(hex: Hex): { x: number; y: number } } };
 const fx = assaultFixture();
 const destruction = destructionFixture();
-// The largest pooled case (#2114 review): four Spearmen, an Archer and two Bombers on Berea. Aircraft are not map
-// units, so the two Bombers go into the save's hangars as text (the save holds u64 bitsets JSON.parse would round).
 const liberation = assaultFixture(true);
 const occupied = liberation.fixture.cities.find((c) => c.id === liberation.walled.city)!;
 Object.assign(occupied, { buildings: [], wallsLevel: 0, hp: 0, founder: 0 });
 const liberationSave = coreFixture(liberation.fixture).replace(`"id":${occupied.id},"owner":${occupied.owner},"founder":0`, '$&,"occupied_from":0');
+const exposed = assaultFixture();
+exposed.fixture.cities.find((c) => c.id === exposed.open.city)!.hp = 0;
+exposed.fixture.units.find((u) => u.id === exposed.open.first)!.hp = 1;
+Object.assign(exposed.fixture.units.find((u) => u.id === exposed.garrison)!, {
+  kind: 'Archer', pos: { q: exposed.open.pos.q + 1, r: exposed.open.pos.r },
+});
+const exposedSave = coreFixture(exposed.fixture);
+// The largest pooled case (#2114 review): four Spearmen, an Archer and two Bombers on Berea. Aircraft are not map
+// units, so the two Bombers go into the save's hangars as text (the save holds u64 bitsets JSON.parse would round).
 const big = assaultFixture(true);
 const BOMBERS = [900, 901];
 const bigSave = coreFixture(big.fixture).replace(/"next_unit_id":\d+/, '"next_unit_id":901')
@@ -48,7 +55,9 @@ const siegeSave = coreFixture(siege.fixture);
 const shots = process.env.ASSAULT_SHOTS ? path.resolve(process.env.ASSAULT_SHOTS) : path.resolve('../.progress/art/assault');
 
 test.beforeEach(async ({ page }, info) => {
-  const save = info.title.includes('free Berea') ? liberationSave : info.title.includes('short city name') ? coreFixture(short.fixture)
+  const save = info.title.includes('free Berea') ? liberationSave
+    : info.title.includes('exposed captor') ? exposedSave
+    : info.title.includes('short city name') ? coreFixture(short.fixture)
     : info.title.startsWith('five attacks') ? (info.title.includes('Celtic sack') ? celticSave : sackSave) : null;
   if (save) {
     test.setTimeout(120_000);
@@ -156,6 +165,17 @@ for (const [kind, c] of [['unwalled', fx.open], ['walled', fx.walled]] as const)
 }
 
 for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
+  test(`an exposed captor is warned at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const c = exposed.open;
+    await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), c.first);
+    await revealDone(page);
+    await hoverAssault(page, c);
+    await expect(page.getByTestId('forecast-occupation-lock')).toContainText('Visible ranged units can kill your new garrison next turn.');
+    await expectNothingCut(page.locator('.forecast'));
+    await page.screenshot({ path: path.join(shots, `exposed-${width}.png`) });
+  });
+
   test(`an Archer can free Berea at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const c = liberation.walled;
