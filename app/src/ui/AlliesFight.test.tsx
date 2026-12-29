@@ -15,7 +15,7 @@ import { EmpirePage } from '../mobile/pages/race/EmpirePage';
 import { OfferSheet } from '../mobile/pages/race/OfferSheet';
 import { RacePage } from '../mobile/pages/race/RacePage';
 import { PeaceTalks } from '../celebrate/PeaceTalks';
-import { incomingCalls, incomingOffers, proposalCounterparty, withLocalDiplomacy } from '../diplomacy';
+import { incomingCalls, incomingOffers, joinLapse, proposalCounterparty, withLocalDiplomacy } from '../diplomacy';
 import { callLines, callOutlook, endingText } from '../diplomacyTerms';
 import { contextFromViews, formatEvent } from '../format';
 import { describeOrder } from '../orders';
@@ -437,6 +437,18 @@ it('the phone’s closed orders row doesn’t promise a Join that won’t happen
   d.calls!.push({ ...d.calls![0], id: 6, ally: 3, alliance_version: relation(0, 3).version, war_version: relation(2, 3).version });
   views.splice(0, 2, client.view(0), client.view(1));
   expect(closed([join, { ...join, proposal: 6 }], [war])).toBe('None will happen');
+});
+
+it('names the teammate leaving the Alliance in the call, queued Join and ended offer', () => {
+  callToArms();
+  const exit: Order = { type: 'BreakTreaty', with: 1, agreement: 'Security' };
+  const views = [client.view(0), client.view(1)], orders = [[], [exit]];
+  show(views[0], { views, humans: [0, 1], orders, errors: [[], []], ready: [false, false] });
+  const planned = withLocalDiplomacy(views[0], [0, 1], orders);
+  expect(container.querySelector('.answer-row')!.textContent).toContain('Byzantium leaves the Alliance with');
+  expect(joinLapse(planned, incomingCalls(planned)[0])).toBe('Byzantium leaves the Alliance first');
+  expect(endingText(exit, 'Rome', 'the Mongols')).toBe('The Mongols leave the Alliance with Rome');
+  expect(endingText(exit, 'Rome', null)).toBe('Ended by leaving the Alliance with Rome');
 });
 
 it('names the teammate whose War ends an offer', () => {
