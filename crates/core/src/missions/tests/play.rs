@@ -331,6 +331,7 @@ fn muster_hint_uses_the_games_unlock_and_materials() {
     }
     for (industry, unlock) in [(false, TechId::Gunpowder), (true, TechId::PikeAndShot)] {
         s.setup.rule_experiments.industry = industry;
+        s.player_mut(P0).techs.remove(&unlock);
         let (index, hint) = text::muster(&s, P0, &m).unwrap();
         assert_eq!(index, 0);
         assert!(

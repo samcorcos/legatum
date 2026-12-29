@@ -122,7 +122,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Your herders have horses, wool and savings. Turn them into tanks.",
                 history: "During the Second World War Mongolia’s herders sold the Soviet Union nearly 485,000 horses and gave 32,000 more. Mongolians also raised the money for 53 tanks. The Soviet brigade that received them was named Revolutionary Mongolia.",
                 site: &[Provincial],
-                deeds: &[Build(Factory), Treasury(620), Grow(2)],
+                deeds: &[Build(Factory), Work(Gold, 7), Grow(2)],
                 prize: Prize::Gold { amount: 900 },
             },
             Mission {

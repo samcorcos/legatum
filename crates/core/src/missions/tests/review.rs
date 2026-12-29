@@ -484,5 +484,27 @@ fn building_prizes_used_in_later_chapters() {
             }
         }
     }
-    assert_eq!(links, 31, "recheck the prize links when editing a tree");
+    assert_eq!(links, 32, "recheck the prize links when editing a tree");
+}
+
+#[test]
+fn buying_an_old_unit_remains_legal_but_no_longer_advances_muster() {
+    let (mut s, _, town) = human(Faction::Rome);
+    let x = named(Faction::Rome, "Give land to the poor");
+    s.cities.get_mut(&town).unwrap().population = 4;
+    s.player_mut(P0).gold = 2000;
+    begin(&mut s, x, town);
+    let purchase = |s: &GameState| {
+        let next = play(
+            s,
+            vec![Order::BuyItem {
+                city: town,
+                item: SPEARMAN,
+            }],
+        );
+        record(&next, P0, x).unwrap().counts[1]
+    };
+    assert_eq!(purchase(&s), 1);
+    s.player_mut(P0).techs.extend(crate::eras::era_techs(0));
+    assert_eq!(purchase(&s), 0);
 }

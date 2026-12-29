@@ -244,6 +244,15 @@ fn muster_trains_what_is_missing_and_lets_the_units_leave() {
     assert!(
         matches!(build(&v),Some(Item::Unit{unit}) if data::unit_class(unit)==Some(UnitClass::Ranged))
     );
+    let mut late = v.clone();
+    late.players.iter_mut().find(|p| p.id == ME).unwrap().era = 9;
+    late.cities[0]
+        .detail
+        .as_mut()
+        .unwrap()
+        .options
+        .retain(|o| !matches!(o.item, Item::Unit { unit } if data::unit_era_tier(unit) >= 8));
+    assert_eq!(build(&late), None, "obsolete options cannot advance Muster");
     // The units need not stay: nobody is called back to the city.
     let mut p = hard(&v);
     p.mission_troops(&[&v.units[0], &v.units[1]]);
