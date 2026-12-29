@@ -634,6 +634,20 @@ it('has a shooter face his mark as he shoots, however short the lead and however
   for (const [t, dt] of [[0, 16], [16, 16], [32, 16], [37, 5]] as const) row = run.show(f.at(t), dt).get(3);
   expect(row!.turned).toBe(1);
   expect(row!.facing).toBeCloseTo(east, 6);
+  // A Musketman in a short-lead melee clash (t = 203 ms, stepMs = 400): still turning at 83 ms, fully turned and at strike contact (0.35) at 203 ms.
+  const mc = bare({ stepMs: 400, clashes: [{ ...plan().clashes[0]!, attacker: 5, defender: null, from: pt(33), to: pt(34), t: 203, stepMs: 400, lunge: true, guns: true }] });
+  const mf = frame(mc, 0, v => { v.units = [unit(5, 'Musketman', 0, 33)]; }), mrun = player();
+  mrun.show({ ...mf.at(0), fx: undefined, unitPos: new Map(), unitShift: undefined, ghosts: undefined } as unknown as RenderInput);
+  let at83: Row | undefined, at203: Row | undefined;
+  for (let t = 0; t <= 203; t += 1) {
+    const r = mrun.show(mf.at(t), 1).get(5)!;
+    if (t === 83) at83 = r;
+    if (t === 203) at203 = r;
+  }
+  expect(at83!.turned).toBeLessThan(1);
+  expect(at203!.turned).toBe(1);
+  expect(at203!.facing).toBeCloseTo(east, 6);
+  expect([at203!.clip, at203!.progress]).toEqual([STRIKE, Math.fround(0.35)]);
 });
 
 it('turns a shooter who has just struck elsewhere all the way round before he shoots', () => {
@@ -648,10 +662,42 @@ it('sends one who only walks past his friends round them, and lets them stand', 
     // Straight on through the hex: from any side, past one or two.
     for (const others of [[unit(5, 'Infantry', 0, 33), settler(9, 0, 33)], [settler(9, 0, 33)]]) {
       const units = [unit(id, 'Musketman', 0, way), ...others];
-      for (const { t, rows } of played(p, units, 1000, 2600)) for (const o of others) expect(apart(rows.get(id)!, rows.get(o.id)!), `${id} from ${way} past ${o.id} at ${t}`).toBeGreaterThan(others.length > 1 ? 7.9 : 15);
+      for (const { t, rows } of played(p, units, 1000, 2600)) for (const o of others) expect(apart(rows.get(id)!, rows.get(o.id)!), `${id} from ${way} past ${o.id} at ${t}`).toBeGreaterThan(15);
     }
   }
 });
+
+it('keeps a passer clear of both occupants on 33, walking or hopping, with and without a clash', () => {
+  const dirs = [[32, 34], [34, 32], [16, 49], [49, 16], [17, 48], [48, 17]] as const;
+  const times = Array.from({ length: 48 }, (_, i) => 1200 + i * 12.5);
+  const clash = { ...plan().clashes[0]!, attacker: 5, defender: null, from: pt(33), to: pt(32), t: 1700, lunge: true };
+  const worst: string[] = [];
+  for (const fighting of [false, true]) for (const hop of [false, true]) for (const id of [1, 30]) for (const [way, out] of dirs) for (const t0 of times) {
+    const step = hop ? glide([way, out], t0) : glide([way, 33, out], t0);
+    const p = bare({ ...(fighting ? { clashes: [clash] } : {}), moves: new Map([[id, [step]]]) });
+    const units = [unit(id, 'Musketman', 0, out), unit(5, 'Musketman', 0, 33), settler(9, 0, 33)];
+    const seen = played(p, units, 1000, 2900, [0, 1], 1.25), first = seen[0]!.rows;
+    let min5 = Infinity, min9 = Infinity, min59 = Infinity, at5 = 0, at9 = 0, at59 = 0, maxJump = 0, prev: Row | undefined;
+    for (const { t, rows } of seen) {
+      const rp = rows.get(id)!, r5 = rows.get(5)!, r9 = rows.get(9)!;
+      const d5 = apart(rp, r5), d9 = apart(rp, r9), d59 = apart(r5, r9);
+      if (d5 < min5) { min5 = d5; at5 = t; }
+      if (d9 < min9) { min9 = d9; at9 = t; }
+      if (d59 < min59) { min59 = d59; at59 = t; }
+      if (!fighting) {
+        if (apart(r5, first.get(5)!) > 0.01 || apart(r9, first.get(9)!) > 0.01) worst.push(`idle moved ${hop ? 'hop' : 'walk'} id=${id} ${way}->${out} t0=${t0} at ${t.toFixed(0)}`);
+      }
+      if (prev) maxJump = Math.max(maxJump, apart(rp, prev));
+      prev = rp;
+    }
+    const label = `${fighting ? 'clash' : 'idle'} ${hop ? 'hop' : 'walk'} id=${id} ${way}->${out} t0=${t0}`;
+    if (!(min5 > 15)) worst.push(`${label} p-5=${min5.toFixed(2)}@${at5.toFixed(0)}`);
+    if (!(min9 > 15)) worst.push(`${label} p-9=${min9.toFixed(2)}@${at9.toFixed(0)}`);
+    if (!(min59 > 15)) worst.push(`${label} 5-9=${min59.toFixed(2)}@${at59.toFixed(0)}`);
+    if (maxJump > 18) worst.push(`${label} jump=${maxJump.toFixed(2)}`);
+  }
+  expect(worst.slice(0, 20), `${worst.length} failures`).toEqual([]);
+}, 60_000);
 
 it('works out who gives way only for those who meet', () => {
   // A crowd of 240 far from the fight changes nothing of it.

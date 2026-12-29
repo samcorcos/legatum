@@ -3,7 +3,8 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { hexAt, hexToPixel } from '../hex';
 import type { PlayerView } from '../types';
 import { HEX_SIZE } from './grid';
-import type { CombatPlan, FxShot } from './combatFx';
+import type { CombatPlan, FxClash, FxShot } from './combatFx';
+import { fxUnits } from './combatFx';
 import { drawTableFx } from './combatFxTable';
 import { draw, type RenderInput } from './render';
 import { badgeRadius, badgeRect, pieceSpot } from './tableMarks';
@@ -131,7 +132,7 @@ it('shoots from the weapon of one who falls later in the turn, and of no one thi
     return { muzzle, bow: spot(-1, 2, 27), plain: spot(14, 0, RIDER * 0.6) };
   };
   const seen = shoot(true)!;
-  expect(seen.muzzle).toEqual({ x: expect.closeTo(seen.bow.x, 4), y: expect.closeTo(seen.bow.y, 4), tail: false });
+  expect(seen.muzzle).toEqual({ x: expect.closeTo(seen.bow.x, 4), y: expect.closeTo(seen.bow.y, 4), tail: true });
   expect(shoot(false)!.muzzle).toBeNull();
   // Not met yet, he shoots as a plain Archer.
   const stranger = shoot(true, false)!;
@@ -139,4 +140,91 @@ it('shoots from the weapon of one who falls later in the turn, and of no one thi
   // Nothing is drawn of a fight of another seat or turn.
   expect(shoot(true, true, { seat: 1 })).toBeNull();
   expect(shoot(true, true, { turn: 4 })).toBeNull();
+});
+
+it('projects a melee gun muzzle at contact with stack and lunge offsets, keeps it fixed as the attacker withdraws, and falls back when unmodeled', () => {
+  const from = hexToPixel(A, HEX_SIZE), to = hexToPixel(B, HEX_SIZE);
+  const board = new Board(tableStandIn(6, 6, 0, undefined, true));
+  const cam: Camera = { x: (from.x + to.x) / 2, y: from.y, zoom: 1.25, table: { board, lean: 50, turn: 0 } };
+  board.look(cam, W, H);
+  const musket = { id: 7, owner: 0, kind: 'Musketman', military: true, siege: false, pos: A, hp: 100, moves_left: 2, max_moves: 2, strength: 16, level: 0, xp: 0 };
+  const partner = { id: 9, owner: 0, kind: 'Settler', military: false, siege: false, pos: A, hp: 100, moves_left: 2, max_moves: 2, strength: 0, level: 0, xp: 0 };
+  const clash: FxClash = { attacker: 7, defender: null, from, to, t: 203, stepMs: 400, lunge: true, mounted: false, guns: true, atCity: false, hit: true, seed: 3 };
+  const baseView = {
+    me: 0, team: 0, turn: 5, width: 6, height: 6, finished: false, diplomacy: { met: [0, 1], strangers: [], relations: [] },
+    tiles: Array.from({ length: 36 }, () => ({ explored: true, visible: true, terrain: 'Plains', owner: null, resource: null, improvement: null, road: 0, river: 0, ruin: false, wonder: null })),
+    players: [{ id: 0, name: 'Rome', faction: 'Rome', era: 3, team: 0, alive: true }, { id: 1, name: 'Other', faction: 'Egypt', era: 3, team: 1, alive: true }],
+    units: [musket, partner], cities: [], barbarian_camps: [], research: { known: [] },
+  } as unknown as PlayerView;
+  const plan = { seat: 0, turn: 5, stepMs: 400, total: 3000, volley: 0, hp: new Map(), ghosts: new Map(), deaths: [], shots: [], clashes: [clash], moves: new Map(), captures: [], loots: [], intercepts: [], breaches: [], wallBars: new Map(), cueDelay: new Map() } as unknown as CombatPlan;
+  const poser = unitPoser();
+  const sample = (t: number, modeled = true, viewOverride = baseView, planOverride = plan) => {
+    const fxu = fxUnits(planOverride, t);
+    const input = {
+      view: viewOverride, cam, width: W, height: H, dpr: 1, time: t, hover: null, selectedUnit: null, selectedCity: null, path: null, pathAttack: false, pathUnreachable: null,
+      pendingLines: [], pendingMarks: new Map(), rangedTiles: null, seatColor: '#8c3a32', reducedMotion: false,
+      unitPos: fxu.pos, unitShift: fxu.shift, ghosts: fxu.ghosts, fx: { plan: planOverride, t },
+    } as unknown as RenderInput;
+    poser.cast(input);
+    const places = poser.pose(input, t).places;
+    input.modeledUnits = modeled ? places : new Map();
+    vi.mocked(drawTableFx).mockClear();
+    draw(paper(), input);
+    return { muzzle: vi.mocked(drawTableFx).mock.calls[0]![3].muzzle!(clash), place: places.get(7) };
+  };
+  const atContact = sample(203), pullingBack = sample(480), missing = sample(203, false);
+  // At 203 ms the Musketman is stacked and at peak lunge; at 480 ms he has withdrawn significantly.
+  expect(atContact.place!.x - pullingBack.place!.x).toBeGreaterThan(10);
+  // Muzzle is projected at contact (including stack + lunge + barrel) and stays fixed in world space as he withdraws!
+  const want = worldToScreen(cam, W, H, atContact.place!.x + 31, atContact.place!.y - 0.3, 31.5);
+  expect(atContact.muzzle).toEqual({ x: expect.closeTo(want.x, 2), y: expect.closeTo(want.y, 2), tail: false });
+  expect(pullingBack.muzzle).toEqual({ x: expect.closeTo(atContact.muzzle!.x, 2), y: expect.closeTo(atContact.muzzle!.y, 2), tail: false });
+  // Missing 3D model falls back to null.
+  expect(missing.muzzle).toBeNull();
+  // Charge (!lunge): muzzle stays fixed at mid-step contact even after the attacker arrives on B.
+  const chargeClash: FxClash = { ...clash, lunge: false };
+  const chargeStep = { t0: 203 - 200, t1: 203 + 176, path: [from, to], from, to };
+  const chargePlan = { ...plan, clashes: [chargeClash], moves: new Map([[7, [chargeStep]]]) };
+  const chargeView = { ...baseView, units: [{ ...musket, pos: B }, partner] } as unknown as PlayerView;
+  const p2 = unitPoser();
+  const sampleCharge = (t: number) => {
+    const fxu = fxUnits(chargePlan, t);
+    const input = {
+      view: chargeView, cam, width: W, height: H, dpr: 1, time: t, hover: null, selectedUnit: null, selectedCity: null, path: null, pathAttack: false, pathUnreachable: null,
+      pendingLines: [], pendingMarks: new Map(), rangedTiles: null, seatColor: '#8c3a32', reducedMotion: false,
+      unitPos: fxu.pos, unitShift: fxu.shift, ghosts: fxu.ghosts, fx: { plan: chargePlan, t },
+    } as unknown as RenderInput;
+    p2.cast(input);
+    const places = p2.pose(input, t).places;
+    input.modeledUnits = places;
+    vi.mocked(drawTableFx).mockClear();
+    draw(paper(), input);
+    return { muzzle: vi.mocked(drawTableFx).mock.calls[0]![3].muzzle!(chargeClash), place: places.get(7) };
+  };
+  const chContact = sampleCharge(203), chArrived = sampleCharge(500);
+  expect(chArrived.place!.x - chContact.place!.x).toBeGreaterThan(20);
+  expect(chArrived.muzzle).toEqual({ x: expect.closeTo(chContact.muzzle!.x, 2), y: expect.closeTo(chContact.muzzle!.y, 2), tail: false });
+  // Ghost attacker (falls right after firing): muzzle works at contact and stays fixed while falling and after the ghost fades.
+  const ghostPlan = { ...plan, deaths: [{ unit: musket, t: 263, seed: 1 }], ghosts: new Map([[7, musket]]) } as unknown as CombatPlan;
+  const ghostView = { ...baseView, units: [partner] } as unknown as PlayerView;
+  const p3 = unitPoser();
+  const sampleGhost = (t: number, modeled = true) => {
+    const fxu = fxUnits(ghostPlan, t);
+    const input = {
+      view: ghostView, cam, width: W, height: H, dpr: 1, time: t, hover: null, selectedUnit: null, selectedCity: null, path: null, pathAttack: false, pathUnreachable: null,
+      pendingLines: [], pendingMarks: new Map(), rangedTiles: null, seatColor: '#8c3a32', reducedMotion: false,
+      unitPos: fxu.pos, unitShift: fxu.shift, ghosts: fxu.ghosts, fx: { plan: ghostPlan, t },
+    } as unknown as RenderInput;
+    p3.cast(input);
+    const places = p3.pose(input, t).places;
+    input.modeledUnits = modeled ? places : new Map();
+    vi.mocked(drawTableFx).mockClear();
+    draw(paper(), input);
+    return vi.mocked(drawTableFx).mock.calls[0]![3].muzzle!(clash);
+  };
+  const ghContact = sampleGhost(203), ghFalling = sampleGhost(500), ghGone = sampleGhost(1100);
+  expect(ghContact).toEqual({ x: expect.closeTo(atContact.muzzle!.x, 2), y: expect.closeTo(atContact.muzzle!.y, 2), tail: false });
+  expect(ghFalling).toEqual({ x: expect.closeTo(atContact.muzzle!.x, 2), y: expect.closeTo(atContact.muzzle!.y, 2), tail: false });
+  expect(ghGone).toEqual({ x: expect.closeTo(atContact.muzzle!.x, 2), y: expect.closeTo(atContact.muzzle!.y, 2), tail: false });
+  expect(sampleGhost(203, false)).toBeNull();
 });

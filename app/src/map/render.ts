@@ -82,6 +82,7 @@ import { shownPlane } from './aircraftHud';
 import { isOut, middleOf, seenIn, type AirLook } from './airFlights';
 import { standardBox, traceStandard } from './unitStandard';
 import { bySeal, badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceHeight, pieceRank, pieceRect, pieceSpot, restingBadges, shotStart, townBox, townCore, townPlate, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
+import { contactPlace } from './unitPoses';
 import { townLook, type TownLook } from './cityOrigin';
 import { unworkedClaimIndexes } from './unworkedClaims';
 import { cityRing, clearOfTown, TOWN_GAP, wallTierOf } from './cityArt';
@@ -1661,10 +1662,23 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         return { x: p.x, y: p.y + (far ? CITY_DROP : cityDrawDrop()) * z };
       },
       muzzle: (s) => {
-        const posed = s.shooter === null ? undefined : inp.modeledUnits?.get(s.shooter), u = table && posed && (view.units.find((x) => x.id === s.shooter) ?? inp.ghosts?.find((g) => g.unit.id === s.shooter)?.unit);
-        // One who falls later in the turn shoots too: he is among the ghosts, and posed only where this seat may see him.
-        // Engines and drones are not in the unit's own hands.
-        if (!u || s.kind === 'stone' || s.kind === 'drone' || s.kind === 'bombs') return null;
+        if (!table) return null;
+        let u: UnitView | undefined, posed: (Pt & { home?: number }) | undefined;
+        if ('attacker' in s) {
+          if (s.attacker === null || !inp.modeledUnits) return null;
+          const live = view.units.find((x) => x.id === s.attacker) ?? inp.ghosts?.find((g) => g.unit.id === s.attacker)?.unit;
+          if (live && !inp.modeledUnits.has(s.attacker)) return null;
+          u = live ?? inp.fx!.plan.ghosts.get(s.attacker);
+          if (!u || !live && inp.paintedUnits?.has(s.attacker)) return null;
+          posed = contactPlace(view, inp.fx!.plan, s) ?? undefined;
+        } else {
+          // One who falls later in the turn shoots too: he is among the ghosts, and posed only where this seat may see him.
+          // Engines and drones are not in the unit's own hands.
+          if (s.kind === 'stone' || s.kind === 'drone' || s.kind === 'bombs') return null;
+          posed = s.shooter === null ? undefined : inp.modeledUnits?.get(s.shooter);
+          u = posed && (view.units.find((x) => x.id === s.shooter) ?? inp.ghosts?.find((g) => g.unit.id === s.shooter)?.unit);
+        }
+        if (!u || !posed) return null;
         const at = table.board.stand(cam, w, h, posed), start = shotStart(view, u, factionOf.get(u.owner), posed.home), tip = weaponSpot(at, s, start);
         return { ...worldToScreen(cam, w, h, tip.x, tip.y, start.high), tail: start.tail };
       },

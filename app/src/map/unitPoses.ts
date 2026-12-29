@@ -3,7 +3,7 @@ import { pixelToHex, tileIndex } from '../hex';
 import type { Hex, PlayerView, UnitKind, UnitView } from '../types';
 import { shownPlane } from './aircraftHud';
 import { asPiece, flyersOf, sighted, type AirLook, type AirSpot, type Flyer } from './airFlights';
-import { deathPos, DEATH_MS, glideEase, lungeAmount, stepPos, world, type CombatPlan, type FxStep, type Pt, type ShotKind } from './combatFx';
+import { deathPos, DEATH_MS, fxUnits, glideEase, lungeAmount, stepPos, world, type CombatPlan, type FxClash, type FxStep, type Pt, type ShotKind } from './combatFx';
 import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, pieceOffset, townStack } from './grid';
 import type { RenderInput } from './render';
 import { ELEPHANT_ASIDE, elephantWithGear, unitPiece, type UnitPiece } from './unitModel';
@@ -328,14 +328,29 @@ const eases = (at: number, t: number) => t < at ? smooth((t - Math.max(0, at - Y
 const most = (needs: Way['needs'], t: number) => needs.reduce((by, n) => n.by > by && t > n.t - YIELD_MS && t < n.t + REJOIN_MS ? Math.max(by, n.by * eases(n.t, t)) : by, 0);
 /** How everyone gives way in a fight. Both paths are followed through each meeting, whatever either of them does, and the one who yields keeps
  *  `PASS` away. One who stands steps aside, square to an attack, and in a lunge back past it too. One who is on the move bends his way, or
- *  hurries or lags a little, whichever takes him least off it. A meeting is worked out only as it comes near. */
+ *  hurries or lags a little, whichever takes him least off it, against everyone he meets together so clearing one never sends him into another.
+ *  A meeting is worked out only as it comes near. */
 function givingWay(everyone: readonly Member[], plan: CombatPlan, allied: Allied, towns: ReadonlySet<string>) {
-  const meetings = meetingsOf(everyone, plan, allied), crowd = [...new Set(meetings.flatMap(m => [m.keeps, m.yields]))], of = new Map<Member, number[]>();
-  meetings.forEach((m, i) => { const list = of.get(m.yields); if (list) list.push(i); else of.set(m.yields, [i]); });
+  const meetings = meetingsOf(everyone, plan, allied), crowd = [...new Set(meetings.flatMap(m => [m.keeps, m.yields]))], of = new Map<Member, Meeting[]>();
+  meetings.forEach((m) => { const list = of.get(m.yields); if (list) list.push(m); else of.set(m.yields, [m]); });
+  interface Group { yields: Member; list: Meeting[]; from: number; to: number; stands: boolean }
+  const groups = new Map<Member, Group[]>();
+  for (const [m, list] of of) {
+    const own: Group[] = [];
+    for (let i = 0, j = 0; i < list.length; i = j) {
+      let to = list[i]!.to, stands = list[i]!.stands;
+      for (j = i + 1; j < list.length && list[j]!.from < to + YIELD_MS + REJOIN_MS; j++) {
+        to = Math.max(to, list[j]!.to);
+        stands &&= list[j]!.stands;
+      }
+      own.push({ yields: m, list: list.slice(i, j), from: list[i]!.from, to, stands });
+    }
+    groups.set(m, own);
+  }
   // Whoever else is in one of their hexes has a say in the places there.
   const hexes = new Set(crowd.flatMap(m => [...groundOf(m, plan)]));
   const there = meetings.length ? everyone.filter(m => [...groundOf(m, plan)].some(key => hexes.has(key))) : [];
-  const slots = new Map<number, Map<number, number>>(), ways = new Map<number, Way[]>();
+  const slots = new Map<number, Map<number, number>>(), ways = new Map<Group, Way[]>(), solving = new Set<Group>();
   const slotsNow = (k: number) => { let now = slots.get(k); if (!now) slots.set(k, now = slotsAt(there, plan, k * SAMPLE_MS, allied)); return now; };
   /** Where one stands at every sample of a meeting. A piece slides from one place in its hex to another, as `pose` lets it. */
   const follow = (m: Member, first: number, count: number) => {
@@ -348,42 +363,125 @@ function givingWay(everyone: readonly Member[], plan: CombatPlan, allied: Allied
     }
     return out;
   };
-  const wayOf = (i: number): Way[] => {
-    const known = ways.get(i);
+  /** Smallest `by >= start` along unit vector `(x, y)` that keeps at least `PASS` from every keeper. */
+  const clearAt = (rels: readonly Pt[], x: number, y: number, start: number) => {
+    let by = start;
+    for (let pass = 0; pass < rels.length; pass++) {
+      let moved = false;
+      for (const r of rels) {
+        const on = r.x * x + r.y * y, off = r.x * y - r.y * x;
+        if (Math.abs(off) >= PASS) continue;
+        const reach = Math.sqrt(PASS * PASS - off * off), lo = -on - reach, hi = -on + reach;
+        if (by > lo + 1e-6 && by < hi - 1e-6) { by = hi; moved = true; }
+      }
+      if (!moved) break;
+    }
+    return by;
+  };
+  const wayOf = (g: Group): Way[] => {
+    const known = ways.get(g);
     if (known) return known;
-    const { keeps, yields, from, to, clash: c, stands, heading: w } = meetings[i]!, first = Math.floor(from / SAMPLE_MS), count = Math.ceil(to / SAMPLE_MS) - first + 1;
-    const a = follow(keeps, first, count), b = follow(yields, first, count);
-    const seen = a.map((p, k) => { const t = (first + k) * SAMPLE_MS, more = before(yields, i, t), less = before(keeps, i, t); return { t, x: b[k]!.x + more.x - p.x - less.x, y: b[k]!.y + more.y - p.y - less.y }; });
+    if (solving.has(g)) return [];
+    solving.add(g);
+    const { yields, list, from, to, stands } = g, first = Math.floor(from / SAMPLE_MS), count = Math.ceil(to / SAMPLE_MS) - first + 1;
+    const b = follow(yields, first, count);
+    const keepers = [...new Set(list.map(m => m.keeps))];
+    // Follow every keeper with its own giving-way displacement already applied (e.g. a partner stepping aside for an attack).
+    const tracks = keepers.map(k => {
+      const base = follow(k, first, count);
+      return base.map((p, s) => { const off = at(k, (first + s) * SAMPLE_MS); return { x: p.x + off.x, y: p.y + off.y }; });
+    });
+    const w = list[0]!.heading, c = list.length === 1 ? list[0]!.clash : undefined;
     const back: Way['needs'] = [];
     if (c?.lunge && stands) {
-      const stepMs = c.stepMs ?? plan.stepMs, along = seen[0]!.x * w.x + seen[0]!.y * w.y, goes = span(c.from, c.to) * lungeAmount(0, stepMs, c.mounted), by = Math.max(0, along - Math.max(0, goes - BEHIND));
-      if (along > 0 && along < goes + PASS) for (const n of seen) if (n.t > c.t - stepMs * 0.25 && n.t < c.t + stepMs * 0.6) back.push({ t: n.t, by });
+      const stepMs = c.stepMs ?? plan.stepMs, r0 = { x: b[0]!.x - tracks[0]![0]!.x, y: b[0]!.y - tracks[0]![0]!.y };
+      const along = r0.x * w.x + r0.y * w.y, goes = span(c.from, c.to) * lungeAmount(0, stepMs, c.mounted), by = Math.max(0, along - Math.max(0, goes - BEHIND));
+      if (along > 0 && along < goes + PASS) for (let s = 0; s < count; s++) { const t = (first + s) * SAMPLE_MS; if (t > c.t - stepMs * 0.25 && t < c.t + stepMs * 0.6) back.push({ t, by }); }
     }
+    const samples = b.map((p, s) => {
+      const t = (first + s) * SAMPLE_MS, behind = most(back, t);
+      return { t, rels: tracks.map(tr => ({ x: p.x - w.x * behind - tr[s]!.x, y: p.y - w.y * behind - tr[s]!.y })) };
+    });
     let best: Way = { x: 0, y: 0, needs: [] }, least = Infinity;
     // Square to it first, on either side.
     for (let k = 0; k < (stands ? 2 : 16); k++) {
       const turn = Math.PI / 2 + (k % 2) * Math.PI + (k >> 1) * Math.PI / 8, x = w.x * Math.cos(turn) - w.y * Math.sin(turn), y = w.x * Math.sin(turn) + w.y * Math.cos(turn);
-      const needs = seen.flatMap(p => {
-        const behind = most(back, p.t), rx = p.x - w.x * behind, ry = p.y - w.y * behind, on = rx * x + ry * y, off = rx * y - ry * x;
-        const by = Math.abs(off) < PASS ? Math.sqrt(PASS * PASS - off * off) - on : 0;
-        return by > 0 ? [{ t: p.t, by }] : [];
-      });
+      const raw = samples.map(({ rels }) => clearAt(rels, x, y, 0));
+      let needs: Way['needs'] = samples.flatMap(({ t }, s) => raw[s]! > 0 ? [{ t, by: raw[s]! }] : []);
+      // With multiple keepers, the smoothing ramp from clearing one can carry the passer into another: lift those samples past it too.
+      if (keepers.length > 1 && needs.length) {
+        for (let pass = 0; pass < 4; pass++) {
+          let raised = false;
+          for (let s = 0; s < samples.length; s++) {
+            const cur = most(needs, samples[s]!.t), want = clearAt(samples[s]!.rels, x, y, cur);
+            if (want > cur + 1e-3) { raw[s] = Math.max(raw[s]!, want); raised = true; }
+          }
+          if (!raised) break;
+          needs = samples.flatMap(({ t }, s) => raw[s]! > 0 ? [{ t, by: raw[s]! }] : []);
+        }
+      }
       const worst = Math.max(0, ...needs.map(n => n.by));
       if (worst < least - 1e-6) { least = worst; best = { x, y, needs }; }
     }
     const way = [best, { x: -w.x, y: -w.y, needs: back }];
-    ways.set(i, way);
+    solving.delete(g);
+    ways.set(g, way);
     return way;
   };
-  /** How far `m` is off his way at `t` for the meetings that began before number `i`. */
-  const before = (m: Member, i: number, t: number): Pt => {
+  const at = (m: Member, t: number): Pt => {
     const out = { x: 0, y: 0 };
-    for (const j of of.get(m) ?? []) if (j < i && t > meetings[j]!.from - YIELD_MS - SAMPLE_MS && t < meetings[j]!.to + REJOIN_MS + SAMPLE_MS) for (const w of wayOf(j)) { const by = most(w.needs, t); out.x += w.x * by; out.y += w.y * by; }
+    for (const g of groups.get(m) ?? []) if (t > g.from - YIELD_MS - SAMPLE_MS && t < g.to + REJOIN_MS + SAMPLE_MS) {
+      for (const w of wayOf(g)) { const by = most(w.needs, t); out.x += w.x * by; out.y += w.y * by; }
+    }
     return out;
   };
-  return {
-    at: (m: Member, t: number) => before(m, Infinity, t),
-  };
+  return { at };
+}
+
+const alliedOf = (view: PlayerView): Allied => {
+  const teams = new Map(view.players.map(p => [p.id, p.team]));
+  return (a, b) => a === b || teams.get(a) !== undefined && teams.get(a) === teams.get(b);
+};
+
+interface ContactContext { all: Member[]; allied: Allied; towns: Set<string>; small: Set<string>; giving: ReturnType<typeof givingWay>; places: Map<FxClash, (Pt & { home: number }) | null> }
+const contactCache = new WeakMap<PlayerView, WeakMap<CombatPlan, ContactContext>>();
+/** Where a clash's attacker stands in world coordinates at contact (`clash.t`), including stack, lunge and giving-way offsets, so a gun flash and its smoke stay anchored in world space as the attacker pulls back. */
+export function contactPlace(view: PlayerView, plan: CombatPlan, clash: FxClash): (Pt & { home: number }) | null {
+  if (clash.attacker == null || plan.seat !== view.me || plan.turn !== view.turn) return null;
+  let byPlan = contactCache.get(view);
+  if (!byPlan) contactCache.set(view, byPlan = new WeakMap());
+  let ctx = byPlan.get(plan);
+  if (!ctx) {
+    const all = members(view, plan, null), allied = alliedOf(view), towns = new Set(view.cities.map(c => hexKey(c.pos)));
+    const small = new Set(view.cities.filter(c => c.visible && c.population < WIDE_FROM).map(c => hexKey(c.pos)));
+    byPlan.set(plan, ctx = { all, allied, towns, small, giving: givingWay(all, plan, allied, towns), places: new Map() });
+  }
+  if (ctx.places.has(clash)) return ctx.places.get(clash)!;
+  const member = ctx.all.find(m => m.unit.id === clash.attacker);
+  if (!member) { ctx.places.set(clash, null); return null; }
+  const { unit: u, death } = member, t = clash.t;
+  if (death !== undefined && t >= death + DEATH_MS) { ctx.places.set(clash, null); return null; }
+  const fallen = death !== undefined && t >= death, steps = plan.moves.get(u.id), waits = waitsOf(plan);
+  const step = fallen ? undefined : steps?.find(s => t >= s.t0 && t <= (waits.get(s)?.end ?? s.t1));
+  const wait = step && waits.get(step), leg = step ? legOf(step.path, shareOf(step, wait, t)) : undefined;
+  const at = leg ? { x: leg.a.x + (leg.b.x - leg.a.x) * leg.share, y: leg.a.y + (leg.b.y - leg.a.y) * leg.share }
+    : steps?.length ? stepPos(steps, Math.min(t, death ?? t)) : world(u.pos);
+  const middle = { ...at }, here = hexKey(pixelToHex(at.x, at.y, HEX_SIZE)), town = ctx.towns.has(here);
+  const slot = !step ? slotsAt(ctx.all, plan, t, ctx.allied).get(u.id) : undefined;
+  if (slot !== undefined) {
+    const o = (town ? townStack : pieceOffset)(slot);
+    at.x += o.x; at.y += o.y;
+  }
+  const under = footing(view, leg ? pixelToHex(leg.share < 0.5 ? leg.a.x : leg.b.x, leg.share < 0.5 ? leg.a.y : leg.b.y, HEX_SIZE) : pixelToHex(at.x, at.y, HEX_SIZE));
+  const home = under >= 0 ? under : footing(view, u.pos);
+  const still = { ...at }, shift = fxUnits(plan, t).shift.get(u.id);
+  if (shift) { at.x += shift.x; at.y += shift.y; }
+  const back = shoved(beatsOf(plan).get(u.id) ?? [], t, death, b => (MACHINES.has(u.kind) ? HEAVY : 1) * roomFor(b, u, ctx.all, view, plan, ctx.allied));
+  const way = { ...ctx.giving.at(member, fallen ? death! : t) };
+  if (ctx.small.has(here)) { const c = world(pixelToHex(middle.x, middle.y, HEX_SIZE)), k = smooth((span(c, still) - 16) / 15); way.x *= k; way.y *= k; }
+  const place = { x: at.x + back.x + way.x, y: at.y + back.y + way.y, home };
+  ctx.places.set(clash, place);
+  return place;
 }
 
 export interface Poses {
@@ -417,8 +515,7 @@ export function unitPoser() {
       const flyers = plan?.seat === view.me && plan.turn === view.turn ? flyersOf(plan) : [];
       shown = { view, plan, plane: plane?.id, members: all, flyers, pieces: [...all.map(m => m.unit), ...flyers.map(asPiece)].map(u => unitPiece(view, u)) };
       rooms = new Map();
-      const teams = new Map(view.players.map(p => [p.id, p.team]));
-      allied = (a, b) => a === b || teams.get(a) !== undefined && teams.get(a) === teams.get(b);
+      allied = alliedOf(view);
       const towns = new Set(view.cities.map(c => hexKey(c.pos)));
       giving = plan && givingWay(all, plan, allied, towns);
       return shown.pieces;

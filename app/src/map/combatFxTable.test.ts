@@ -301,3 +301,39 @@ it('follows the solid aircraft of an interception with its smoke and fire, and p
   // What this seat may not see leaves no trace.
   expect(draw(1560, { solid: true, share: 0, at }).filter((c) => c.name === 'lineTo')).toEqual([]);
 });
+
+it('fires a melee gun flash at contact, not before, and starts its smoke at the projected muzzle', () => {
+  const shot = clash({ guns: true, mounted: false, t: 203, stepMs: 400 });
+  const has = (t: number, sprite: string, muzzle?: Pt) =>
+    calls(shot, t, { muzzle }).some((c) => c.name === 'drawImage' && (keys.get(c.args[0]) ?? '').startsWith(sprite));
+  // Previously fired at c.t - 0.3 * stepMs = 83 ms and finished its 110 ms tongue at 193 ms, before contact.
+  expect(has(83, 'table-tongue')).toBe(false);
+  expect(has(202, 'table-tongue')).toBe(false);
+  expect(has(202, 'table-air-smoke')).toBe(false);
+  expect(has(203, 'table-tongue')).toBe(true);
+  expect(has(204, 'table-air-smoke')).toBe(true);
+  expect(has(312, 'table-tongue')).toBe(true);
+  expect(has(313, 'table-tongue')).toBe(false);
+  expect(has(450, 'table-air-smoke')).toBe(true);
+  // With a projected muzzle, both flash and smoke start there instead of at the fallback hex offset.
+  const muzzle = { x: 185, y: 122 };
+  const tongueAt = (t: number, m?: Pt) => {
+    const all = calls(shot, t, { muzzle: m });
+    const i = all.findIndex((c) => c.name === 'drawImage' && keys.get(c.args[0]) === 'table-tongue');
+    return all.slice(0, i).findLast((c) => c.name === 'translate')!.args as [number, number];
+  };
+  const fromMuzzle = tongueAt(203, muzzle), fromFallback = tongueAt(203);
+  expect(fromMuzzle[0]).toBeCloseTo(muzzle.x + 45 * 0.3 * 0.7, 3);
+  expect(fromMuzzle[1]).toBeCloseTo(muzzle.y, 3);
+  expect(Math.hypot(fromMuzzle[0] - fromFallback[0], fromMuzzle[1] - fromFallback[1])).toBeGreaterThan(20);
+  // Smoke stays anchored at the muzzle point even as time advances.
+  const smokeMean = (t: number) => {
+    const puffs = calls(shot, t, { muzzle }).filter((c) => c.name === 'drawImage' && (keys.get(c.args[0]) ?? '').startsWith('table-air-smoke'));
+    expect(puffs.length).toBeGreaterThan(0);
+    return puffs.reduce((s, c) => s + c.args[1]! + c.args[3]! / 2, 0) / puffs.length;
+  };
+  expect(Math.abs(smokeMean(204) - (muzzle.x + 45 * 0.16 * 0.7))).toBeLessThan(15);
+  // Far zoom still uses only the dust wave at contact, never a tongue.
+  expect(has(203, 'table-tongue', muzzle)).toBe(true);
+  expect(calls(shot, 203, { far: true, muzzle }).some((c) => c.name === 'drawImage' && keys.get(c.args[0]) === 'table-tongue')).toBe(false);
+});
