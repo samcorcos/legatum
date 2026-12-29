@@ -19,6 +19,7 @@ it('default setups and room configs carry no rule experiments', () => {
   act(() => root.render(<Settings lobby={lobby} onChange={() => {}} />));
   expect(host.querySelector('[data-testid=rule-experiments]')).toBeNull();
   expect(host.textContent).not.toContain('World Ages (experiment)');
+  expect(host.textContent).not.toContain('Mission trees');
   expect(buildSetup(lobby).rule_experiments).toBeUndefined();
   expect('rule_experiments' in configFromLobby(newLobby('host', '42'))).toBe(false);
 });
@@ -52,62 +53,50 @@ it('flags Blitz mode with a clear Beta badge in solo setup', () => {
   expect(host.querySelector('[data-testid=seg-tag-standard]')).toBeNull();
 });
 
-it('offers separate Industry and Provinces & Outposts Beta toggles in Advanced settings', () => {
+it('offers only Provinces & Outposts in Advanced settings', () => {
   let lobby = newLobby('solo', '42');
   const render = () => act(() => root.render(<Settings lobby={lobby} onChange={(next) => { lobby = next; render(); }} />));
   render();
-  expect(host.querySelector('[data-testid=industry-beta]')?.textContent).toBe('Beta');
   expect(host.querySelector('[data-testid=beta-tag-provinces]')?.textContent).toBe('Beta');
-  const indInput = host.querySelector<HTMLInputElement>('[data-testid=industry-toggle]')!;
   const provInput = host.querySelector<HTMLInputElement>('[data-testid=beta-toggle-provinces] input')!;
-  expect(indInput.checked).toBe(false);
   expect(provInput.checked).toBe(false);
   expect(buildSetup(lobby).rule_experiments).toBeUndefined();
 
-  // Toggle Industry independently.
-  act(() => { indInput.click(); });
-  expect(lobby.industry).toBe(true);
   expect(lobby.provinces).toBeFalsy();
   expect(buildSetup(lobby).industry).toBe(true);
 
   // Toggle Provinces independently.
   act(() => { provInput.click(); });
-  expect(lobby.industry).toBe(true);
   expect(lobby.provinces).toBe(true);
   expect(buildSetup(lobby).rule_experiments).toMatchObject({ provinces: true });
 
-  // Turning both off restores the default setup.
-  act(() => { indInput.click(); provInput.click(); });
-  expect(buildSetup(lobby).industry).toBeFalsy();
+  // Turning Provinces off keeps Industry.
+  act(() => { provInput.click(); });
+  expect(buildSetup(lobby).industry).toBe(true);
   expect(buildSetup(lobby).rule_experiments).toBeUndefined();
 });
 
 it('gates beta rules to Standard games and clears them when switching to Blitz', () => {
-  let lobby: Lobby = { ...newLobby('solo', '42'), industry: true, provinces: true };
+  let lobby: Lobby = { ...newLobby('solo', '42'), provinces: true };
   const render = () => act(() => root.render(<Settings lobby={lobby} onChange={(next) => { lobby = next; render(); }} />));
   render();
   expect(buildSetup(lobby).industry).toBe(true);
   expect(buildSetup(lobby).rule_experiments).toMatchObject({ provinces: true });
 
-  // Switch to Blitz: all toggles become disabled/unchecked and buildSetup omits all experiments.
+  // Switch to Blitz: Provinces turns off.
   lobby = setBlitz(lobby, true);
   render();
   expect(lobby.blitz).toBe(true);
-  expect(lobby.industry).toBeFalsy();
   expect(lobby.provinces).toBeFalsy();
   expect(host.querySelector('[data-testid=beta-toggle-provinces]')?.textContent).toContain('Available in Standard games.');
-  const indInput = host.querySelector<HTMLInputElement>('[data-testid=industry-toggle]')!;
   const provInput = host.querySelector<HTMLInputElement>('[data-testid=beta-toggle-provinces] input')!;
-  expect(indInput.disabled).toBe(true);
   expect(provInput.disabled).toBe(true);
-  expect(indInput.checked).toBe(false);
   expect(provInput.checked).toBe(false);
-  expect(buildSetup({ ...lobby, industry: true, provinces: true }).industry).toBeFalsy();
+  expect(buildSetup({ ...lobby, provinces: true }).industry).toBe(true);
   expect(buildSetup({ ...lobby, provinces: true }).rule_experiments).toBeUndefined();
 
-  // Switching back to Standard re-enables all toggles.
+  // Switching back to Standard re-enables Provinces.
   lobby = setBlitz(lobby, false);
   render();
-  expect(host.querySelector<HTMLInputElement>('[data-testid=industry-toggle]')!.disabled).toBe(false);
   expect(host.querySelector<HTMLInputElement>('[data-testid=beta-toggle-provinces] input')!.disabled).toBe(false);
 });

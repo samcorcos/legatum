@@ -7,6 +7,8 @@ description: Run large paired legatum-sim AI benchmarks (six-player random all-c
 
 Instead of running hundreds of `legatum-sim` games sequentially on a 2-core agent VM (~2 hours for `N = 300`), dispatch [`.github/workflows/ai-bench.yml`](../../../.github/workflows/ai-bench.yml) to fan paired benchmarks across up to **20 parallel 4-vCPU `ubuntu-24.04-arm` runners** (free on this public repository, 4 physical Cobalt 100 / Neoverse N2 cores each, bit-exact with x86_64).
 
+**Industry (#3930).** The simulator now enables Industry by default. Keep both revisions on the same side of this change for unflagged comparisons. Verify matching Industry and mission settings in both reports’ `meta.first_setup` before interpreting results.
+
 ## Standard Benchmark Rule (2026-12-29, #3919)
 
 Every AI benchmark going forward — screening, held-out verification, regression checks, single-faction studies, search/policy comparisons, and whole-table censuses — uses **six-player games with all civilizations eligible, sampled randomly without replacement** (`-f players=6 -f random_all_factions=true` on `ai-bench.yml`, or `--players 6 --random-all-factions` locally):

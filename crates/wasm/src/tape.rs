@@ -319,6 +319,24 @@ mod tests {
     use super::*;
     use legatum_core::{CityId, Hex, Order, PlayerId, ProductionItem, UnitId, UnitKind};
 
+    /// Replays use the recorded rules even when the new-game defaults change.
+    #[test]
+    fn a_blitz_tape_keeps_its_recorded_industry_rules() {
+        for industry in [false, true] {
+            let mut setup = GameSetup::all_ai(7);
+            setup.blitz = true;
+            setup.industry = industry;
+            let tape = Tape {
+                version: TAPE_VERSION,
+                initial_hash: 0,
+                turns: vec![],
+                setup,
+            };
+            let state = tape.try_initial_state().unwrap();
+            assert_eq!(state.setup.rule_experiments.industry, industry);
+        }
+    }
+
     fn sample() -> Tape {
         let mut orders = OrderMap::new();
         orders.insert(

@@ -93,10 +93,6 @@ pub struct StagingConfig {
     /// Off unless the host's client turns it on; omitted when off, so older rooms are unchanged.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub deals: bool,
-    /// Industry (Beta) (`GameSetup::industry`, #3333): contested Coal/Oil fields, Steel & Machines,
-    /// and road corridors. Off unless the host turns it on; omitted when off.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub industry: bool,
     /// Provinces & Outposts (Beta) (`RuleExperiments::provinces`, #3333). Off unless the host turns it on; omitted when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub provinces: bool,
@@ -149,8 +145,6 @@ pub struct StagingSettings {
     pub ai_alliances: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub deals: bool,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub industry: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub provinces: bool,
     pub seats: Vec<StagingSeat>,
@@ -321,7 +315,6 @@ impl Room {
                 barbarians: self.config.barbarians,
                 ai_alliances: self.config.ai_alliances,
                 deals: self.config.deals,
-                industry: self.config.industry,
                 provinces: self.config.provinces,
                 seats: self.config.seats.clone(),
             },
@@ -635,7 +628,7 @@ impl Room {
             },
             deals: self.config.deals,
             blitz: false,
-            industry: self.config.industry,
+            industry: true,
         }
     }
 }
@@ -682,7 +675,6 @@ mod faction_tests {
                 barbarians: true,
                 ai_alliances: false,
                 deals: false,
-                industry: false,
                 provinces: false,
                 seats,
             },
@@ -780,7 +772,6 @@ mod faction_tests {
             barbarians: true,
             ai_alliances: false,
             deals: false,
-            industry: false,
             provinces: false,
             seats: vec![
                 StagingSeat {

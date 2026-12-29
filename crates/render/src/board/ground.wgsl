@@ -1098,7 +1098,7 @@ fn hidden_line(p: vec3f) -> vec4f {
         let uv = (q-board.marks.xy)/board.marks.zw;
         if any(uv < vec2(0.)) || any(uv > vec2(1.)) { break; }
         let m = textureSampleLevel(marks,clamped,uv,0.);
-        let here = .7*share*smoothstep(.5,.85,m.a)*m;
+        let here = .35*share*smoothstep(.5,.85,m.a)*m;
         if here.a > line.a { line = here; }
     }
     return line;

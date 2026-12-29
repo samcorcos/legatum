@@ -90,12 +90,13 @@ struct Cli {
     /// is given. Pair it with `--map-size small --players 4`, the lobby's Blitz game.
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     blitz: bool,
-    /// Play Industry (Beta) (`legatum_core::industry`, #3333): uneven Coal/Oil fields,
-    /// Steel/Machines industrial chain, Factory-gated Armour/Aircraft, Egypt Workshop utility,
-    /// and contestable road corridors.
+    /// Industry is standard. Accept the explicit flag for existing benchmark commands.
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     industry: bool,
-    /// Enable Industry (Beta) Slice 2 (#3333): Provinces, standing programmes, paid Pattern
+    /// Play the pre-Industry economy for controlled comparisons.
+    #[arg(long, conflicts_with_all = ["industry", "replay", "replay_export", "tape_in"])]
+    no_industry: bool,
+    /// Enable Provinces (#3333), standing programmes, paid Pattern
     /// blueprint, opt-in city manual override, and Annex/Occupy/Raze conquest disposition.
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     provinces: bool,
@@ -696,7 +697,10 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
     if cli.blitz {
         legatum_core::blitz::rules(&mut rule_experiments);
     }
-    if cli.industry {
+    if cli.no_industry && rule_experiments.industry {
+        return Err("--no-industry conflicts with --rules-experiment industry".into());
+    }
+    if !cli.no_industry {
         legatum_core::industry::rules(&mut rule_experiments);
     }
     if cli.provinces {
@@ -1950,9 +1954,12 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("legatum-sim-deals-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
+        assert!(Cli::try_parse_from(["legatum-sim", "--industry", "--no-industry"]).is_err());
+        assert!(Cli::try_parse_from(["legatum-sim", "--industry"]).is_ok());
         let cli_on = Cli::try_parse_from([
             "legatum-sim",
             "--deals",
+            "--no-industry",
             "--players",
             "2",
             "--map-size",
@@ -1984,6 +1991,7 @@ mod tests {
             serde_json::from_str(&fs::read_to_string(json_entry.path()).unwrap()).unwrap();
         assert_eq!(report["meta"]["deals"], json!(true));
         assert_eq!(report["meta"]["first_setup"]["deals"], json!(true));
+        assert!(report["meta"]["first_setup"].get("industry").is_none());
         let md_text = fs::read_to_string(md_entry.path()).unwrap();
         assert!(md_text.contains("Diplomatic deals (`GameSetup::deals`): on."));
         let _ = fs::remove_dir_all(&dir);
@@ -2028,6 +2036,7 @@ mod tests {
             serde_json::from_str(&fs::read_to_string(m_json_entry.path()).unwrap()).unwrap();
         assert_eq!(m_report["meta"]["deals"], json!(true));
         assert_eq!(m_report["meta"]["first_setup"]["deals"], json!(true));
+        assert_eq!(m_report["meta"]["first_setup"]["industry"], json!(true));
         let m_md_text = fs::read_to_string(m_md_entry.path()).unwrap();
         assert!(m_md_text.contains("Diplomatic deals (`GameSetup::deals`): on."));
         assert!(!m_md_text.contains("--deals"));

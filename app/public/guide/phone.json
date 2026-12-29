@@ -230,7 +230,7 @@
     },
     {
      "k": "p",
-     "t": "Barbarian camps get stronger units as the game goes on, from Spearmen and Archers up to Modern-era units. Camps field a unit once half the empires still in the game know its technology. Once half know Steel, their Howitzers and later guns fire over hills, forests and mountains at units they can see, like yours."
+     "t": "Barbarian camps get stronger units as the game goes on, from Spearmen and Archers up to Modern-era units. Camps field a unit once half the empires still in the game know its technology. Once half know Indirect Fire, their Howitzers and later guns fire over hills, forests and mountains at units they can see, like yours."
     },
     {
      "k": "li",
@@ -444,7 +444,7 @@
     },
     {
      "k": "p",
-     "t": "The Ancient era has no resource requirements. From the Classical era on, an era’s new land units and its key building use 1 of that era’s strategic resource."
+     "t": "The Ancient era has no resource requirements. Raw deposits feed converter buildings: Forges make Steel, Munitions Works make Munitions and Factories make Machines. Fertilizer Works use Niter."
     },
     {
      "k": "row",
@@ -456,43 +456,43 @@
     },
     {
      "k": "row",
-     "t": "Classical · **Iron** · Phalangites, Composite Archers, Cataphracts and Forges · Iron Working"
+     "t": "Classical · **Iron** · Forges (1 Iron → 1 Steel); Siege uses Steel. Phalangites, Composite Archers and Cataphracts need nothing · Iron Working"
     },
     {
      "k": "row",
-     "t": "Medieval · **Iron** · Pikemen, Crossbowmen, Knights and Universities · Iron Working (Iron continues)"
+     "t": "Medieval · **Iron** · Forges supply Steel for Crossbowmen and Knights. Pikemen need nothing · Iron Working (Iron continues)"
     },
     {
      "k": "row",
-     "t": "Renaissance · **Niter** · Musketmen, Arquebusiers, Cuirassiers and Banks · Gunpowder"
+     "t": "Renaissance · **Niter** · Musketmen. Arquebusiers and Cuirassiers use Steel · Gunpowder"
     },
     {
      "k": "row",
-     "t": "Industrial · **Coal** · Riflemen, Field Cannons, Cavalry and Factories · Industrialization"
+     "t": "Industrial · **Coal** · Munitions Works (1 Niter + 1 Coal → 1 Munitions) for Riflemen. Field Cannons and Cavalry use Steel. Fertilizer Works use Niter · Industrialization"
     },
     {
      "k": "row",
-     "t": "Machine Age · **Oil** · Trench Infantry, Howitzers, Early Tanks and Biplanes · Combustion"
+     "t": "Machine Age · **Oil** · Factories (1 Steel + 1 Oil → 1 Machines) for Early Tanks and Biplanes. Trench Infantry use Munitions; Howitzers use Steel · Combustion"
     },
     {
      "k": "row",
-     "t": "World War · **Oil** · Infantry, Artillery, Tanks, Fighters, Bombers and Research Labs · Combustion"
+     "t": "World War · **Oil** · Tanks, Fighters and Bombers use Machines. Infantry use Munitions; Artillery uses Steel · Combustion"
     },
     {
      "k": "row",
-     "t": "Modern · **Oil** · Mechanised Infantry, Rocket Artillery, Main Battle Tanks, Jet Fighters and Jet Bombers · Combustion"
+     "t": "Modern · **Oil** · Mechanised Infantry, Main Battle Tanks and Jets use Machines. Rocket Artillery uses Munitions · Combustion"
     },
     {
      "k": "row",
-     "t": "Future · **Silicon** · Hunter-Killers, Combat Drones, Autonomous Armour and Stealth aircraft · Autonomous Systems"
+     "t": "Future · **Silicon** · Combat Drones. Autonomous Armour and Stealth aircraft use Machines and Silicon; Hunter-Killers use Machines · Semiconductors"
     },
     {
      "k": "p",
-     "t": "Everything on offer on turn 1 is free: the Spearman, Archer and Horseman, Settlers and the early buildings. So are Walls, the Granary and Mill, Roadworks, world wonders and faction landmarks. One upgrade order reaches the most advanced researched unit in its line that you can supply, and pays the sum of each step’s Gold price. A unit that upgrades switches to the final unit’s resource: it gives back the old one and needs 1 spare of the new one. With Iron but no Niter, a Phalangite upgrades to the Pikeman, not the Musketman. A higher building keeps the needs of the ones below it, so a Factory city uses Iron for its Forge and Coal for the Factory."
+     "t": "Everything on offer on turn 1 is free: the Spearman, Archer and Horseman, Settlers and the early buildings. So are Walls, the Granary and Mill, Roadworks, world wonders and faction landmarks. One upgrade order reaches the most advanced researched unit in its line that you can supply, and pays the sum of each step’s Gold price. A unit that upgrades switches to the final unit’s resource: it gives back the old one and needs 1 spare of the new one. With Iron but no Niter, a Phalangite upgrades to the Pikeman, not the Musketman. A Factory city still uses Iron for its Forge. It needs no Coal."
     },
     {
      "k": "p",
-     "t": "Iron Working reveals Iron on the map. Each later resource appears when you learn its technology: Gunpowder (Niter), Industrialization (Coal), Combustion (Oil) and Autonomous Systems (Silicon). A technology whose units or buildings use a resource comes after the technology that reveals it. Once revealed, each deposit inside your borders supplies 2 of its resource, whether or not you work it. Improved, it supplies 3 (a Mine, Saltpetre Works, Oil Well or Quartz Mine). German deposits supply twice as much: 4, or 6 improved. The improvement also adds its tile's yield. Nothing is stored: supply is what your deposits give you right now."
+     "t": "Iron Working reveals Iron on the map. Each later resource appears when you learn its technology: Gunpowder (Niter), Industrialization (Coal), Combustion (Oil) and Semiconductors (Silicon). A technology whose units or buildings use a resource comes after the technology that reveals it. Once revealed, each deposit inside your borders supplies 2 of its resource, whether or not you work it. Improved, it supplies 3 (a Mine, Saltpetre Works, Oil Well or Quartz Mine). German deposits supply twice as much: 4, or 6 improved. The improvement also adds its tile's yield. Nothing is stored: supply is what your deposits give you right now."
     },
     {
      "k": "p",
@@ -516,23 +516,23 @@
     },
     {
      "k": "h",
-     "t": "Industry (Beta)"
+     "t": "Industry"
     },
     {
      "k": "p",
-     "t": "Industry is an optional manufacturing and logistics mode available when starting a Standard game in the browser or on Classic screens. Raw deposits feed converter buildings that supply Steel, Munitions and Machines. Coal and Oil appear in uneven borderland fields worth fighting over. Universities, Banks, Stock Exchanges and Research Labs need no strategic supply."
+     "t": "Raw deposits feed converter buildings that supply Steel, Munitions and Machines. Coal and Oil appear in uneven borderland fields worth fighting over. Universities, Banks, Stock Exchanges and Research Labs need no strategic supply."
     },
     {
      "k": "p",
-     "t": "**Steel, Munitions and Machines.** Each working **Forge** (or Germany’s Ruhr Foundry, 180 Production at population 3) converts **1 Iron → 1 Steel**, and keeps making Steel when upgraded to a Factory. Steel equips Siege, Crossbowmen, Knights, Arquebusiers, Cuirassiers, Field Cannons, Cavalry, Howitzers and Artillery. Steam Power adds +2 Iron supply from each improved Iron deposit (+4 for Germany). At Industrialization, a **Munitions Works** (200 Production, population 4) converts **1 Niter + 1 Coal → 1 Munitions** on demand for Riflemen, Trench Infantry, Infantry and Rocket Artillery. A **Factory** needs no Coal in Industry. Once you know Combustion, it converts **1 Steel + 1 Oil → 1 Machines** on demand. Armour, Mechanised Infantry, Hunter-Killers and aircraft each use 1 Machines supply and need a working Factory in the city that builds or buys them. Future Autonomous Armour and Stealth aircraft also use 1 Silicon. Machine Age’s indirect-fire technology is called **Indirect Fire** in Industry mode."
+     "t": "**Steel, Munitions and Machines.** Each working **Forge** (or Germany’s Ruhr Foundry, 180 Production at population 3) converts **1 Iron → 1 Steel**, and keeps making Steel when upgraded to a Factory. Steel equips Siege, Crossbowmen, Knights, Arquebusiers, Cuirassiers, Field Cannons, Cavalry, Howitzers and Artillery. Steam Power adds +2 Iron supply from each improved Iron deposit (+4 for Germany). At Industrialization, a **Munitions Works** (200 Production, population 4) converts **1 Niter + 1 Coal → 1 Munitions** on demand for Riflemen, Trench Infantry, Infantry and Rocket Artillery. A **Factory** needs no Coal. Once you know Combustion, it converts **1 Steel + 1 Oil → 1 Machines** on demand. Armour, Mechanised Infantry, Hunter-Killers and aircraft each use 1 Machines supply and need a working Factory in the city that builds or buys them. Future Autonomous Armour and Stealth aircraft also use 1 Silicon."
     },
     {
      "k": "p",
-     "t": "**Egypt.** In Industry mode, Egypt does not skip Bronze Working or Assembly Line. Its cities still pay in Food to build Workshops, Forges, Munitions Works and Factories. Those buildings give 0 Production, but supply Steel, Munitions, Machines, armour and aircraft."
+     "t": "**Egypt.** Egypt researches Bronze Working and Assembly Line like everyone else. Its cities still pay in Food to build Workshops, Forges, Munitions Works and Factories. Those buildings give 0 Production, but supply Steel, Munitions, Machines, armour and aircraft."
     },
     {
      "k": "p",
-     "t": "**Niter and fertilizer.** Banks no longer use Niter. After Industrialization, build **Fertilizer Works** in a city with a Mill and a working Farm. It commits 1 Niter. Every worked, unpillaged Farm here adds 2 extra Food per turn, including Wheat Farms. Five Farms add 10 extra Food, six add 12. Losing Niter stops the bonus."
+     "t": "**Niter and fertilizer.** After Industrialization, build **Fertilizer Works** in a city with a Mill and a working Farm. It commits 1 Niter. Every worked, unpillaged Farm here adds 2 extra Food per turn, including Wheat Farms. Five Farms add 10 extra Food, six add 12. Losing Niter stops the bonus."
     },
     {
      "k": "p",
@@ -584,7 +584,7 @@
     },
     {
      "k": "p",
-     "t": "There are nine eras: Ancient, Classical, Medieval, Renaissance, Industrial, Machine Age, World War, Modern and Future, with five or six technologies each. Researching a technology requires its direct prerequisites and every technology two or more eras back. You can research into the next era along an unlocked branch before finishing your current era. If a technology gives your people nothing, you skip it. You know it from the start, and it counts as met for later branches. Egypt has no Production, so it skips Bronze Working and its Workshop, and Assembly Line and its Factory wonder. The Aztecs skip Chivalry because they have no horses. They still research Horsemanship because it improves Pastures and Ranches. Finishing the last technology of an era enters the next era that turn. Everyone’s turn report names the first empire into each era. Research lists the technologies by era. Tap one to open it and see everything it gives you; opening it changes nothing. Its Research button makes it your next research, and what you queued waits behind it. + Queue adds it to the end. If it needs other technologies first, they are queued ahead of it, cheapest first. A research goal queues everything it needs."
+     "t": "There are nine eras: Ancient, Classical, Medieval, Renaissance, Industrial, Machine Age, World War, Modern and Future, with five to seven technologies each. Researching a technology requires its direct prerequisites and every technology two or more eras back. You can research into the next era along an unlocked branch before finishing your current era. If a technology gives your people nothing, you skip it. You know it from the start, and it counts as met for later branches. Egypt can research Bronze Working and Assembly Line and use its Workshops and Factories for industry. The Aztecs skip Chivalry because they have no horses. They still research Horsemanship because it improves Pastures and Ranches. Finishing the last technology of an era enters the next era that turn. Everyone’s turn report names the first empire into each era. Research lists the technologies by era. Tap one to open it and see everything it gives you; opening it changes nothing. Its Research button makes it your next research, and what you queued waits behind it. + Queue adds it to the end. If it needs other technologies first, they are queued ahead of it, cheapest first. A research goal queues everything it needs."
     },
     {
      "k": "p",
@@ -628,7 +628,7 @@
     },
     {
      "k": "dd",
-     "t": "Gunpowder reveals Niter and unlocks Musketmen and Arquebusiers. Metallurgy lets Siege do full damage to Walls up to level III. Military Engineering unlocks the Venetian Arsenal and halves the Gold cost of upgrading units. Banking unlocks Banks and makes production Gold purchases 10% cheaper. Printing Press gives 1 Science per Library and 1 Gold per Market."
+     "t": "Gunpowder reveals Niter, and Pike and Shot unlocks Musketmen and Arquebusiers. Metallurgy unlocks the Venetian Arsenal and lets Siege do full damage to Walls up to level III. Banking unlocks Banks, halves the Gold cost of upgrading units and makes production Gold purchases 10% cheaper. Scientific Method adds 10% Science in cities with a University. Printing Press gives 1 Science per Library and 1 Gold per Market."
     },
     {
      "k": "dt",
@@ -636,7 +636,7 @@
     },
     {
      "k": "dd",
-     "t": "Rifling unlocks Riflemen. Military Science makes land units cost 10% less Production. Ballistics unlocks Field Cannons and gives ranged land units 1 more experience per shot at a unit. Industrialization reveals Coal and unlocks Factories. Steam Power unlocks the Suez Canal and adds 1 Production to resource Mines. Railways gives units starting on roads +2 moves and extends Roadworks links to 12 tiles. It raises the shared Food bonus from 10% to 20%. Machine Age: Replaceable Parts unlocks Trench Infantry and heals units 5 more outside your territory. Assembly Line unlocks the Highland Park Ford Plant and adds 2 Production per Factory. Combustion reveals Oil, unlocks Early Tanks and adds 1 Gold per Oil Well. Steel unlocks Howitzers. Flight unlocks Biplanes and lets cities see 1 tile farther. Electricity unlocks Stock Exchanges and adds 1 Science for each University and Research Lab. World War: Mass Mobilisation unlocks Infantry and heals units 10 more in your territory. Heavy Ordnance unlocks Artillery and Armoured Warfare unlocks Tanks. Air Power unlocks Fighters and Bombers. Electronics unlocks Research Labs and Bletchley Park. Refrigeration raises the shared Food bonus to 30%. Modern: Mechanised Warfare unlocks Mechanised Infantry (3 moves) and Composite Armour Main Battle Tanks. Guided Missiles unlocks Rocket Artillery (range 3), Air Defence and Kennedy Space Center. Jet Engines unlocks Jet Fighters and Jet Bombers, and Green Revolution unlocks Supermarkets and Aquaculture. Future: Autonomous Systems reveals Silicon and unlocks Combat Drones and Autonomous Armour. Robotics unlocks Hunter-Killers and Fab 18. Stealth Technology unlocks Stealth Fighters and Bombers and lets hangars hold 3 aircraft. Fusion Power adds 5 Production in every city and frees Factories, Stock Exchanges and Research Labs from Coal and Oil. Recursive AI reveals the map to your team and adds 20% Production in every city. Egypt has no Production, so it gets none of these Production bonuses."
+     "t": "Rifling unlocks Riflemen. Military Science makes land units cost 10% less Production. Ballistics unlocks Field Cannons and gives ranged land units 1 more experience per shot at a unit. Industrialization reveals Coal and unlocks Factories. Steam Power unlocks the Suez Canal and adds 1 Production to resource Mines. Railways gives units starting on roads +2 moves and extends Roadworks links to 12 tiles. It raises the shared Food bonus from 10% to 20%. Machine Age: Replaceable Parts unlocks Trench Infantry. Assembly Line unlocks the Highland Park Ford Plant and adds 2 Production per Factory. Combustion reveals Oil and adds 1 Gold per Oil Well. Automobile unlocks Early Tanks. Indirect Fire unlocks Howitzers. Flight unlocks Biplanes and lets cities see 1 tile farther. Electricity unlocks Stock Exchanges and adds 1 Science for each University and Research Lab. World War: Mass Mobilisation unlocks Infantry and Artillery, and heals aircraft 10 more in their hangar. Penicillin helps resting land units heal 10 more in your territory and 5 more outside it. Armoured Warfare unlocks Tanks. Air Power unlocks Fighters and Bombers. Electronics unlocks Research Labs and Bletchley Park. Refrigeration raises the shared Food bonus to 30%. Modern: Mechanised Warfare unlocks Mechanised Infantry (3 moves) and Main Battle Tanks. Semiconductors reveals Silicon. Guided Missiles unlocks Rocket Artillery (range 3), Air Defence and Kennedy Space Center. Jet Engines unlocks Jet Fighters and Jet Bombers, and Green Revolution unlocks Supermarkets and Aquaculture. Future: Autonomous Systems unlocks Combat Drones and Autonomous Armour. Robotics unlocks Hunter-Killers and Fab 18. Stealth Technology unlocks Stealth Fighters and Bombers and lets hangars hold 3 aircraft. Fusion Power adds 5 Production in every city. Recursive AI reveals the map to your team and adds 20% Production in every city. Egypt has no Production, so it gets none of these Production bonuses."
     },
     {
      "k": "p",
@@ -950,7 +950,7 @@
     },
     {
      "k": "p",
-     "t": "Flight unlocks the Biplane. Air Power, in the World War era, unlocks the Fighter and the Bomber. Jet Engines, in the Modern era, unlocks the Jet Fighter and the Jet Bomber. Each uses 1 Oil supply (in an Industry game, 1 Machines) while it exists, including when waiting in a city's hangar. You need that supply to spare to start building one; without enough of it, its strikes and interceptions are 25% weaker until supply returns. You build aircraft like units, but they live in a city's hangar (2 per city). A city’s page lists its aircraft; tap one to open its air wing page. Under Strike it lists the targets in reach with what each strike would do, then Scout, Move to another city and Upgrade. Pick one, then tap the button at the bottom right. Choose on the map shows its range: tap a target for the forecast, then tap it again to strike. Any aircraft with a target in reach is a decision for the turn button. They are never a garrison, cannot be attacked on a tile, never capture and cost no Gold upkeep. They are lost with their city when it is destroyed, unless you move them to another of your cities with hangar room on its final turn. If the destination is full or also being destroyed this turn, they are lost with the city."
+     "t": "Flight unlocks the Biplane. Air Power, in the World War era, unlocks the Fighter and the Bomber. Jet Engines, in the Modern era, unlocks the Jet Fighter and the Jet Bomber. Each uses 1 Machines supply while it exists, including when waiting in a city's hangar. You need that supply to spare to start building one; without enough of it, its strikes and interceptions are 25% weaker until supply returns. You build aircraft like units, but they live in a city's hangar (2 per city). A city’s page lists its aircraft; tap one to open its air wing page. Under Strike it lists the targets in reach with what each strike would do, then Scout, Move to another city and Upgrade. Pick one, then tap the button at the bottom right. Choose on the map shows its range: tap a target for the forecast, then tap it again to strike. Any aircraft with a target in reach is a decision for the turn button. They are never a garrison, cannot be attacked on a tile, never capture and cost no Gold upkeep. They are lost with their city when it is destroyed, unless you move them to another of your cities with hangar room on its final turn. If the destination is full or also being destroyed this turn, they are lost with the city."
     },
     {
      "k": "p",
@@ -958,7 +958,7 @@
     },
     {
      "k": "p",
-     "t": "**Disband.** Open the aircraft from its city’s page and tap Disband, then Disband again to confirm. If it already has an order this turn, tap Cancel order first. To keep it after all, tap Cancel order before you end the turn. The aircraft leaves when the turn ends. You can buy or move another aircraft into its slot that turn. Any Oil or Silicon it used goes back to your supply."
+     "t": "**Disband.** Open the aircraft from its city’s page and tap Disband, then Disband again to confirm. If it already has an order this turn, tap Cancel order first. To keep it after all, tap Cancel order before you end the turn. The aircraft leaves when the turn ends. You can buy or move another aircraft into its slot that turn. Any supply it used goes back to you."
     },
     {
      "k": "p",
@@ -986,7 +986,7 @@
     },
     {
      "k": "p",
-     "t": "Once you know Stealth Technology, Jet Fighters upgrade to Stealth Fighters and Jet Bombers to Stealth Bombers. A Stealth Fighter strikes and guards 7 tiles around its city. A Stealth Bomber strikes visible enemies and scouts anywhere on the map, with +34 against city health. Each uses 1 Silicon instead of Oil; in an Industry game, 1 Silicon and 1 Machines. Only a Stealth Fighter can intercept a Stealth Bomber, and your hangars hold 3 aircraft. An aircraft can move to any other of your cities that has room, at any distance. It cannot strike that turn."
+     "t": "Once you know Stealth Technology, Jet Fighters upgrade to Stealth Fighters and Jet Bombers to Stealth Bombers. A Stealth Fighter strikes and guards 7 tiles around its city. A Stealth Bomber strikes visible enemies and scouts anywhere on the map, with +34 against city health. Each uses 1 Silicon and 1 Machines. Only a Stealth Fighter can intercept a Stealth Bomber, and your hangars hold 3 aircraft. An aircraft can move to any other of your cities that has room, at any distance. It cannot strike that turn."
     },
     {
      "k": "p",
@@ -998,7 +998,7 @@
     },
     {
      "k": "p",
-     "t": "Units see two tiles, cities three (four once you know Flight), and any aircraft 4 around its city. Standing on Hills adds one, and on a Mountain two. Forest and Hills hide the tiles beyond them from low ground, but a hilltop or a Mountain sees over both. Mountains block sight for everyone. You can see the blocking tile itself. Units and cities always see the tiles next to them. Archers and Crossbowmen need a clear line to shoot two tiles, though a shot at a unit next to them always works. Field Cannons need a clear line like other ranged units. A unit that needs a clear line can see over Forest and Hills from a Mountain, but can’t shoot over them. From Steel, Howitzers, Artillery, Rocket Artillery and Combat Drones fire over terrain at targets your team can see. They have Siege built in: full damage to Walls up to level IV in the Industrial era and one more level in each later era. Cities still fire and defend. Aircraft shoot over terrain, and so does a walled city: its City fire and the ranged units inside it. Their team must still see the target. A ranged unit in an unwalled city needs a clear line. Where the line is blocked, the target can’t be picked: move to a hill or a closer tile, or build Walls in your city."
+     "t": "Units see two tiles, cities three (four once you know Flight), and any aircraft 4 around its city. Standing on Hills adds one, and on a Mountain two. Forest and Hills hide the tiles beyond them from low ground, but a hilltop or a Mountain sees over both. Mountains block sight for everyone. You can see the blocking tile itself. Units and cities always see the tiles next to them. Archers and Crossbowmen need a clear line to shoot two tiles, though a shot at a unit next to them always works. Field Cannons need a clear line like other ranged units. A unit that needs a clear line can see over Forest and Hills from a Mountain, but can’t shoot over them. From Indirect Fire, Howitzers, Artillery, Rocket Artillery and Combat Drones fire over terrain at targets your team can see. They have Siege built in: full damage to Walls up to level IV in the Industrial era and one more level in each later era. Cities still fire and defend. Aircraft shoot over terrain, and so does a walled city: its City fire and the ranged units inside it. Their team must still see the target. A ranged unit in an unwalled city needs a clear line. Where the line is blocked, the target can’t be picked: move to a hill or a closer tile, or build Walls in your city."
     },
     {
      "k": "h",
@@ -1114,7 +1114,7 @@
     },
     {
      "k": "p",
-     "t": "The answer is Siege, an upgrade you equip on a land military unit once you know Mathematics. It costs no Gold, and the unit rests that turn. It uses 1 Iron supply until you remove it. Short of supply, the newest units go idle and fight 25% weaker. A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory using 1 Iron supply. The unit keeps it until you remove it in your own territory, which frees the Iron. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era."
+     "t": "The answer is Siege, an upgrade you equip on a land military unit once you know Mathematics. It costs no Gold, and the unit rests that turn. It uses 1 Steel supply until you remove it. Short of supply, the newest units go idle and fight 25% weaker. A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory using 1 Steel supply. The unit keeps it until you remove it in your own territory, which frees the Steel. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era."
     },
     {
      "k": "p",
@@ -1122,7 +1122,7 @@
     },
     {
      "k": "p",
-     "t": "From the Industrial era, guns break walls: a Rifleman, Cavalry, Field Cannon and every later land unit has Siege built in, without equipping anything or using Iron. In the Future era it does full damage up to level VIII, so a level IX city still slows the attack. A Siege unit that upgrades into one keeps the effect and frees its Iron."
+     "t": "From the Industrial era, guns break walls: a Rifleman, Cavalry, Field Cannon and every later land unit has Siege built in, without equipping anything or using Steel. In the Future era it does full damage up to level VIII, so a level IX city still slows the attack. A Siege unit that upgrades into one keeps the effect and frees its Steel."
     },
     {
      "k": "p",
@@ -1178,7 +1178,7 @@
     },
     {
      "k": "p",
-     "t": "Units that neither move nor fight heal 10 health a turn, or 20 health in their own territory. Replaceable Parts adds 5 outside your territory, and Mass Mobilisation adds 10 inside it. Stationary military units build +3 fortification each turn, up to +6. Moving or attacking clears it. This resting defence does not take units out of the order cycle."
+     "t": "Units that neither move nor fight heal 10 health a turn, or 20 health in their own territory. Penicillin helps resting land units heal 10 more in your territory and 5 more outside it. Stationary military units build +3 fortification each turn, up to +6. Moving or attacking clears it. This resting defence does not take units out of the order cycle."
     },
     {
      "k": "p",
@@ -1372,7 +1372,7 @@
     },
     {
      "k": "li",
-     "t": "Renaissance: the Venetian Arsenal (Military Engineering, +2 Production)."
+     "t": "Renaissance: the Venetian Arsenal (Metallurgy, +2 Production)."
     },
     {
      "k": "li",
