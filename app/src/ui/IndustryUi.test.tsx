@@ -218,10 +218,12 @@ describe('Industry (Beta) Web UI', () => {
       difficulty: 'Hard',
     };
     const standardHtml = renderToStaticMarkup(<Settings lobby={base} onChange={() => {}} />);
-    const guestHtml = renderToStaticMarkup(<Settings lobby={{ ...base, mode: 'host', provinces: true }} />);
+    const guestHtml = renderToStaticMarkup(<Settings lobby={{ ...base, mode: 'host', provinces: true, colonies: true }} />);
     for (const html of [standardHtml, guestHtml]) {
       expect(html).not.toContain('Industry');
       expect(html).toContain('Provinces');
+      expect(html).toContain('Colonies');
+      expect(html).toContain('Sailing and Banking');
     }
   });
 

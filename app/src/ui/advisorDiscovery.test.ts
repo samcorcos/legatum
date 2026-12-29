@@ -1086,6 +1086,9 @@ describe('feature discovery', () => {
       current: 1,
     });
 
+    d.colony = true;
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('egyptGrow');
+    d.colony = false;
     // Guards: turn < 4, Pop > 2, already growing / running Grow, under attack, or Royal Tomb working.
     view.turn = 3;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('egyptGrow');

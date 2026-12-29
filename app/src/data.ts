@@ -383,6 +383,10 @@ export function canEmbarkCoast(view: { me: number; research?: { known?: TechId[]
   return (owner ?? view.me) === view.me && view.research?.known?.includes(EMBARK_TECH) === true;
 }
 
+export function isWaterTerrain(t: Terrain | null | undefined): boolean {
+  return t === 'Coast' || t === 'Ocean';
+}
+
 /** Core `Map::move_cost`: a road tile costs 1 whatever its terrain. `road` is the tile's road mask. */
 export function tileMoveCost(t: Terrain | null, road?: number | null): number | null {
   const c = moveCost(t);
@@ -401,11 +405,12 @@ export function canCrossMountains(view: Pick<PlayerView, 'me' | 'players' | 'rul
 
 /** Core `GameState::tile_move_cost_for`: Coast costs 1 (no road bonus) once `owner` knows `Sailing`. */
 export function unitTileMoveCost(
-  view: Pick<PlayerView, 'me' | 'players' | 'rule_experiments'> & { research?: { known?: TechId[] } },
+  view: Pick<PlayerView, 'me' | 'players' | 'rule_experiments'> & { research?: { known?: TechId[]; ocean_open?: boolean } },
   t: Terrain | null,
   road?: number | null,
   owner?: number,
 ): number | null {
+  if (t === 'Ocean' && (owner ?? view.me) === view.me && view.research?.ocean_open) return 1;
   if (t === 'Coast' && canEmbarkCoast(view, owner)) return 1;
   if (t === 'Mountains' && canCrossMountains(view, owner)) return tileMoveCost('Hills', road);
   return tileMoveCost(t, road);

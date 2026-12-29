@@ -1333,6 +1333,9 @@ pub fn tech_card_effects_in(
     tech: TechId,
 ) -> Vec<&'static str> {
     let mut effects = tech_card_effects_for_rules(rules, faction, tech);
+    if rules.colonies && tech == crate::colonies::OCEAN_TECH {
+        effects.push("With Sailing, cross Ocean to the east and found self-managing colonies");
+    }
     if !rules.industry {
         return effects;
     }

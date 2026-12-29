@@ -8225,6 +8225,9 @@ pub(crate) fn is_province_managed_member(
     city: &CityView,
     orders: &[Order],
 ) -> bool {
+    if city.owner == view.me && city.detail.as_ref().is_some_and(|d| d.colony) {
+        return true;
+    }
     if !view.rule_experiments.provinces || city.owner != view.me {
         return false;
     }
@@ -8258,6 +8261,9 @@ pub(crate) fn province_will_schedule_build(
     city: &CityView,
     orders: &[Order],
 ) -> bool {
+    if city.owner == view.me && city.detail.as_ref().is_some_and(|d| d.colony) {
+        return true;
+    }
     if !is_province_managed_member(view, city, orders) {
         return false;
     }

@@ -341,10 +341,16 @@ describe('the tech unlock card', () => {
     expect(host.querySelector('.report')).not.toBeNull();
   });
 
-  it('T dismisses it while the game opens the tech panel', async () => {
+  it('T takes Choose research even when Show Workshop is primary, keeping the requested report', async () => {
     await unlockCelebrationFixture(true, false); render();
-    expect(key('t').defaultPrevented).toBe(false);
+    key('l');
+    expect(key('t').defaultPrevented).toBe(true);
     expect(unlock()).toBeNull();
+    expect(useGame.getState().techOpen).toBe(true);
+    expect(useGame.getState().selection).toBeNull();
+    expect(host.querySelector('.report')).toBeNull();
+    act(() => useGame.setState({ techOpen: false }));
+    expect(host.querySelector('.report')).not.toBeNull();
   });
 
   it('only its own controls close it: not a click or drag elsewhere, nor an opened report', async () => {

@@ -1,6 +1,7 @@
 // A city as the engine will forecast it once this turn's Royal Tomb order applies. The view knows only the work as it
 // stands, so a Build or Pause ordered now would leave every yield, build time and growth number a turn behind.
 // tombForecast.test.ts holds each number to the engine's own, with the work switched on and off.
+import { cityAfterMission } from './missions/model';
 import { sameItem } from './data';
 import { tombOnAfterOrders, tombWorking } from './goalCities';
 import type { CityView, CityYields, Order, PlayerView, TechUnlock } from './types';
@@ -25,6 +26,11 @@ function withWork(y: CityYields, eaten: number, on: boolean): CityYields {
 /** One yields forecast of a city (a building's "after completion") with this turn's tomb order applied. */
 export function yieldsAfterTombOrder(view: PlayerView, city: CityView, orders: readonly Order[], y: CityYields): CityYields {
   return city.owner === view.me ? withWork(y, 2 * city.population, tombOnAfterOrders(view, orders)) : y;
+}
+
+/** Apply mission choices before adjusting their production forecasts for a Tomb order. */
+export function cityAfterOrders(view: PlayerView, city: CityView, orders: readonly Order[]): CityView {
+  return cityAfterTombOrder(view, cityAfterMission(view, city, orders), orders);
 }
 
 export function cityAfterTombOrder(view: PlayerView, city: CityView, orders: readonly Order[]): CityView {

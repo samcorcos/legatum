@@ -1042,7 +1042,19 @@
     },
     {
      "k": "p",
-     "t": "Once you know Sailing, your land units can enter Coast tiles, but not Ocean. Moving onto or off the Coast costs 1 move. A unit that starts its turn on the Coast has +1 move that turn. A unit there can’t make ranged attacks or fortify, and gets no defence bonus from the tile. Settlers can’t found cities there."
+     "t": "Once you know Sailing, your land units can enter Coast tiles. Only the Colonies beta lets you cross Ocean tiles, once you also know Banking. Moving onto or off water costs 1 move. A unit that starts its turn on water has +1 move that turn. A unit there can’t make ranged attacks or fortify, and gets no defence bonus from the tile. Settlers can’t found cities there."
+    },
+    {
+     "k": "h",
+     "t": "Colonies (Beta)"
+    },
+    {
+     "k": "p",
+     "t": "Send a Settler east across the Ocean and found a city on the new continent. Rome can also use a melee veteran at full health who has reached level 1. A colony starts with 2 population. Its deposits supply your empire as usual. Normal city upkeep and Settler costs apply."
+    },
+    {
+     "k": "p",
+     "t": "You choose the site and defend it. The colony always chooses its own builds, even after another empire captures it. You can’t buy units, buildings or tiles there."
     },
     {
      "k": "h",
@@ -1166,7 +1178,7 @@
     },
     {
      "k": "p",
-     "t": "**Bombardment.** Once a city is at 0 health with nobody inside, each ranged shot or air strike on it kills 1 population. The hit on its last population destroys the city. Nothing is captured or looted, and the hit earns no experience. A unit inside takes the hits first, so move one in to protect the people. An air strike that kills that unit with damage left over also kills 1 population, and so does every air strike after it that turn. Fighters and an Air Defence stop strikes. At a city already at 0 health with nobody inside, a shot waits until units have moved. An enemy moving in takes the hit. Your own unit walking in captures the city first. An air strike lands before anyone moves. A shot or air strike also destroys an empty barbarian camp, but pays no Gold: walk in to claim the reward."
+     "t": "**Bombardment.** Once a city is at 0 health with nobody inside, each ranged shot or air strike on it kills 1 population. The hit on its last population destroys the city. Nothing is captured or looted, and the hit earns no experience. A unit inside takes the hits first, so move one in to protect the people. If the Walls bar is empty, an air strike that kills that unit with damage left over also kills 1 population, as does each later air strike that turn. Fighters and an Air Defence stop strikes. At a city already at 0 health with nobody inside, a shot waits until units have moved. An enemy moving in takes the hit. Your own unit walking in captures the city first. An air strike lands before anyone moves. A shot or air strike also destroys an empty barbarian camp, but pays no Gold: walk in to claim the reward."
     },
     {
      "k": "p",
@@ -1324,7 +1336,7 @@
     },
     {
      "k": "p",
-     "t": "**Deeds.** Buildings, roads and improvements the city already has count. Growth, turns, Gold saved and new units count from the turn the mission begins. New units are the ones that city trains or buys, wherever they go next. Growth, Gold and new units stay counted once you reach the number. Gold from gifts, deals and prizes never counts as saved. If you get any, the total you must reach goes up by the same amount. Gifts are Gold you send another empire, not Gold paid in a deal. If that empire’s team gives your team Gold, it is taken off what you have given."
+     "t": "**Deeds.** Buildings, roads and improvements the city already has count. A unit counts at its promotion level even before you choose its perk. Growth, turns, Gold saved and new units count from the turn the mission begins. New units are the ones that city trains or buys, wherever they go next. Growth, Gold and new units stay counted once you reach the number. Gold from gifts, deals and prizes never counts as saved. If you get any, the total you must reach goes up by the same amount. Gifts are Gold you send another empire, not Gold paid in a deal. If that empire’s team gives your team Gold, it is taken off what you have given."
     },
     {
      "k": "p",

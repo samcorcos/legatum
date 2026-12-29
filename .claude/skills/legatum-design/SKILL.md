@@ -170,3 +170,5 @@ More rejected ideas with dates (Strategic supply needing its improvement, S15 su
 | `references/decided-short-form.md` | Checking a decision from 2026-09-30 to 2026-11-14 (factions' first designs, diplomacy, production, AI direction, review-plan D1-D11, training mode, balanced starts, game length, simplification round 2) |
 | `references/how-to-propose.md` | Checking a decision logged from 2026-10-05 to 2026-10-31 (AI as search, goals, overreach and decadence history, tech boosts, Alliances, Outrider and mounted units, wonders, truces, raze, city automation, era objectives) |
 | `references/decided-2026-10-31-onward.md` | Checking a decision from 2026-10-31 to 2026-11-21 (world wonders, era objectives model and its replacement by World Ages, the Fable review batch, coalitions, public treasuries, half-population captures, the Machine Age, the calendar, capitals victory) |
+
+- Colonies (#4035, opt-in test, Dec 29). Sam wants everyone starting at home, individual research unlocking ocean travel around turn 100, ordinary founders overseas, rich existing resources and permanently automatic development. Players choose sites and handle defense.

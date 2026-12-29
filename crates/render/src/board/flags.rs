@@ -26,11 +26,15 @@ type Roof = (&'static str, [f32; 2]);
 /// The late cities have the clear level roofs of their landmarks, then of other buildings, then of houses.
 const ROOFS: [(&str, &[Roof]); 11] = [
     (
-        "town-ancient-hamlet",
+        "town-ancient",
         &[
-            ("town-10", [-3.35, 3.4]),
-            ("town-13", [2.7, 0.]),
-            ("town-06", [5.1, -5.4]),
+            ("temple", [0., -0.3]),
+            ("palace", [0., 2.5]),
+            ("shrine", [0., -0.45]),
+            ("hall", [0., -0.5]),
+            ("upper-b", [-0.55, -0.35]),
+            ("flat-d", [0., 0.]),
+            ("flat-b", [0., 0.]),
         ],
     ),
     (

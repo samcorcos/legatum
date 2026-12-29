@@ -211,7 +211,7 @@ function webFacts(view: PlayerView, u: UnitView) {
   if (isHorseMounted(kind)) notes.push(HARRYING_HEADLINE);
   if (u.siege || builtInSiege(kind)) notes.push(siegeNote(view, u));
   if (firesIndirect(kind)) notes.push(ARTILLERY_HEADLINE);
-  if (mine && tile?.terrain === 'Coast') notes.push('Embarked on Coast: no terrain defence or fortification bonus.');
+  if (mine && (tile?.terrain === 'Coast' || tile?.terrain === 'Ocean')) notes.push(`Embarked on ${tile.terrain}: no terrain defence or fortification bonus.`);
   if (mine && !canEnter(view, kind, tile?.owner ?? null)) notes.push('Closed foreign territory: no attacks, healing or fortification. Every move must bring it closer to an exit.');
   if (mine && u.military && u.fortify > 0) notes.push(`Resting defence +${u.fortify}.`);
   const price = u.upgrade_breakdown;

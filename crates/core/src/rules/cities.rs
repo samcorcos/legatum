@@ -17,6 +17,36 @@ use crate::types::*;
 use crate::visibility;
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Validate and install one queue entry for the next entry's prerequisite checks.
+/// Only the actual head pays start costs, checked separately on the original city.
+pub(crate) fn project_queue_item(
+    state: &GameState,
+    projected: &mut City,
+    item: ProductionItem,
+    continuing: bool,
+) -> Option<String> {
+    if let Some(reason) = economy::production_blocker(state, projected, item, !continuing) {
+        return Some(reason);
+    }
+    match item {
+        // Each queued Upgrade Walls counts toward the +50% cap, so a plan can hold
+        // the city's remaining stacks (Walls first when they are not built yet).
+        ProductionItem::Building {
+            building: BuildingKind::UpgradeWalls,
+        } => {
+            if projected.walls_upgrades < data::MAX_WALL_UPGRADES {
+                projected.walls_upgrades += 1;
+            }
+            projected.walls_damage = 0;
+        }
+        ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } => {
+            economy::install_building(projected, building);
+        }
+        _ => {}
+    }
+    None
+}
+
 /// Production stored with an empty production plan stops accumulating here.
 pub const IDLE_PRODUCTION_CAP: i32 = 60;
 
@@ -94,11 +124,15 @@ fn is_city_order(order: &Order) -> bool {
 }
 
 fn owned_city(state: &GameState, player: PlayerId, city: CityId) -> Result<&City, String> {
-    state
+    let c = state
         .cities
         .get(&city)
         .filter(|c| c.owner == player)
-        .ok_or_else(|| "No such city of yours".into())
+        .ok_or("No such city of yours")?;
+    if state.overseas(c.pos) {
+        return Err("Colonies manage their own development".into());
+    }
+    Ok(c)
 }
 
 /// Share the exact refusal with the owner's view, AI and order validation.
@@ -258,9 +292,7 @@ fn check_order(
             let mut wonder_tiles = BTreeSet::new();
             for (index, item) in queue.iter().copied().enumerate() {
                 let continuing = index == 0 && c.producing == Some(item);
-                if let Some(reason) =
-                    economy::production_blocker(state, &projected, item, !continuing)
-                {
+                if let Some(reason) = project_queue_item(state, &mut projected, item, continuing) {
                     return Err(format!(
                         "Queue item {}: {} cannot produce {}: {reason}",
                         index + 1,
@@ -294,23 +326,6 @@ fn check_order(
                     && !wonder_tiles.insert(tile)
                 {
                     return Err("A wonder tile can only be queued once".into());
-                }
-                match item {
-                    // Each queued Upgrade Walls counts toward the +50% cap, so a plan can hold
-                    // the city's remaining stacks (Walls first when they are not built yet).
-                    ProductionItem::Building {
-                        building: BuildingKind::UpgradeWalls,
-                    } => {
-                        if projected.walls_upgrades < data::MAX_WALL_UPGRADES {
-                            projected.walls_upgrades += 1;
-                        }
-                        projected.walls_damage = 0;
-                    }
-                    ProductionItem::Building { building }
-                    | ProductionItem::Wonder { building, .. } => {
-                        economy::install_building(&mut projected, building);
-                    }
-                    _ => {}
                 }
             }
         }
@@ -1376,7 +1391,11 @@ pub(crate) fn found_city_at(
             founder: owner,
             name: name.clone(),
             pos,
-            population: if legionary { 2 } else { 1 },
+            population: if legionary || state.overseas(pos) {
+                2
+            } else {
+                1
+            },
             food_stored: 0,
             production_stored: 0,
             producing: None,
@@ -1441,7 +1460,7 @@ pub(crate) fn found_city_at(
         at: pos,
         veteran: military_founder,
     });
-    if legionary {
+    if legionary || state.overseas(pos) {
         settle_territory(state, id, events);
     }
     if state.player(owner).techs.contains(&TechId::CodeOfLaws) {

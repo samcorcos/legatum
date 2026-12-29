@@ -513,4 +513,6 @@ Card-search-loop result (Codex, not yet verified by the lead): Hold Biel hit the
 
 2026-12-28 (ChatGPT, #3888 / PR #3900): Retained current Hard Gift payments. Neither full payment nor a 10 Gold minimum met the city-loss criterion in 30-pair pilots. See docs/learnings/2026-12/28-hard-gift-payments.md.
 
+2026-12-29 (ChatGPT, #4035): Colonies beta gives the fog-limited planner a reason to research Sailing and Banking, scout the eastern frontier, and consider a longer journey to settle known safe sites. Existing escort logic handles distant targets. Two-seed playtest in colonies_race_under_fog.
+
 2026-12-29  #3954. The AI plans its first Munitions Works at Gunpowder with both inputs available and adds capacity as the army grows. On the same 48 maps, two slots per Works cut shortages caused by Works capacity from 2,410 to 1,886 unit-turns. Keep two slots. Watch the median delay of 24 turns from Pike and Shot to the first operating Works among builders.

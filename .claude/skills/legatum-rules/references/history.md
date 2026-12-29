@@ -5,7 +5,9 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 187 (2026-12-29).** Industry reveals Coal at Machinery and unlocks Munitions Works at Gunpowder (#3954). Each Works supplies up to two gunpowder infantry or artillery units. Each unit uses one Niter and one Coal. See `economy-and-purchases.md`.
+**Rules 188 (2026-12-29).** Industry reveals Coal at Machinery and unlocks Munitions Works at Gunpowder (#3954). Each Works supplies up to two gunpowder infantry or artillery units. Each unit uses one Niter and one Coal. See `economy-and-purchases.md`.
+
+**Rules 187 (2026-12-29).** Colonies beta (#4035) adds optional eastern land, Sailing plus Banking ocean travel and permanently automated settlements.
 
 **Rules 186 (2026-12-29).** New Roadworks and Tambos can add a bypass between the owner's cities when all existing routes cross foreign territory (#3941, see `movement.md`). Road layout can change. Saves and tapes from earlier rules are refused.
 

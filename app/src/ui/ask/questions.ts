@@ -75,6 +75,7 @@ function noBuilds({ view: v, orders }: AskContext, city: CityView): string | nul
   if (held) return `${held}.`;
   if (orders.reduce((on, o) => o.type === 'Raze' && o.city === city.id ? o.razing !== false : on, !!city.razing)) return `You are razing ${city.name}. It loses 1 population each turn. Work on its current build can continue.`;
   if (v.rule_experiments?.provinces && isUnannexedOutpost(city)) return `${city.name} is an outpost. It builds nothing until you annex it.`;
+  if (city.detail?.colony) return `${city.name} is a colony. It chooses its own builds.`;
   const seat = isProvinceManagedMember(v, city, orders) && v.cities.find((x) => x.id === city.detail?.province_of)?.name;
   return seat ? `${seat} chooses what ${city.name} builds.` : null;
 }
@@ -208,6 +209,7 @@ function food({ view: v, orders, city }: AskContext): Answer {
       : surplus < 0 ? `${city.name} needs ${-surplus} more Food per turn to feed its people.${growth?.state === 'starving' ? ' It will lose population.' : ''}`
       : tomb ? `The Royal Tomb takes your surplus Food. Pause work on it to let ${city.name} store Food again.${grows}`
       : v.players.find((p) => p.id === v.me)?.food_tribute ? `${city.name} doesn’t grow until you have paid the Tribute. It takes your surplus Food.`
+      : taken && city.detail?.colony ? `${city.name} uses surplus Food for its current build. The colony chooses when to Grow.`
       : taken ? `Surplus Food also pays for builds in Egypt. Choose Grow in ${city.name} to put it into population.`
       : `${city.name} has ${surplus} Food per turn left after feeding its people.${grows}`);
   }

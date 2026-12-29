@@ -151,7 +151,10 @@ pub struct Models {
 /// One frame's rows, for the eye or for the sun: for each pack, model level and all that take it. Those half there are apart.
 #[derive(Default)]
 pub struct Crowd {
-    lists: BTreeMap<(bool, usize, u32), (Level, Vec<Stand>)>,
+    index: BTreeMap<(bool, usize, u32), usize>,
+    /// `(fades, pack, level, stands, has_windows)` for each `(fades, pack, indices.start)` key.
+    buckets: Vec<(bool, usize, Level, Vec<Stand>, bool)>,
+    scratch: Vec<Stand>,
     /// And whether it has windows.
     draws: Vec<(bool, usize, Level, std::ops::Range<u32>, bool)>,
     rows: Rows,
@@ -172,41 +175,61 @@ impl Crowd {
     }
 
     pub fn clear(&mut self) {
-        self.lists.values_mut().for_each(|l| l.1.clear());
+        for b in &mut self.buckets {
+            b.3.clear();
+            b.4 = false;
+        }
+    }
+
+    /// Resolve a reusable bucket index for `(fades, pack, level)` so tight loops avoid repeated map lookups.
+    pub fn slot(&mut self, fades: bool, pack: usize, level: &Level) -> usize {
+        let key = (fades, pack, level.indices.start);
+        if let Some(&slot) = self.index.get(&key) {
+            let bucket = &mut self.buckets[slot];
+            // A town built anew has other levels under the same number.
+            if bucket.3.is_empty() {
+                bucket.2 = level.clone();
+            }
+            return slot;
+        }
+        let slot = self.buckets.len();
+        self.index.insert(key, slot);
+        self.buckets
+            .push((fades, pack, level.clone(), Vec::new(), false));
+        slot
+    }
+
+    /// Append a stand directly into a bucket returned by [`Self::slot`].
+    pub fn push(&mut self, slot: usize, stand: Stand) {
+        let bucket = &mut self.buckets[slot];
+        bucket.4 |= stand.tip != [0; 2];
+        bucket.3.push(stand);
     }
 
     /// `pack` is its number in [`Models::find`].
     pub fn add(&mut self, pack: usize, level: &Level, stand: Stand) {
-        let key = (stand.fades(), pack, level.indices.start);
-        let list = self
-            .lists
-            .entry(key)
-            .or_insert_with(|| (level.clone(), Vec::new()));
-        // A town built anew has other levels under the same number.
-        if list.1.is_empty() {
-            list.0 = level.clone();
-        }
-        list.1.push(stand);
+        let slot = self.slot(stand.fades(), pack, level);
+        self.push(slot, stand);
     }
 
     pub fn send(&mut self, d: &Device, q: &Queue) {
         self.draws.clear();
-        let mut all: Vec<Stand> = Vec::new();
-        for ((fades, pack, _), (level, list)) in &self.lists {
+        self.scratch.clear();
+        for &slot in self.index.values() {
+            let (fades, pack, level, list, windows) = &self.buckets[slot];
             if !list.is_empty() {
-                let from = all.len() as u32;
-                all.extend(list);
-                let windows = list.iter().any(|s| s.tip != [0; 2]);
+                let from = self.scratch.len() as u32;
+                self.scratch.extend_from_slice(list);
                 self.draws.push((
                     *fades,
                     *pack,
                     level.clone(),
-                    from..all.len() as u32,
-                    windows,
+                    from..self.scratch.len() as u32,
+                    *windows,
                 ));
             }
         }
-        self.rows.set(d, q, &all);
+        self.rows.set(d, q, &self.scratch);
     }
 }
 
@@ -716,8 +739,32 @@ mod tests {
         for _ in 0..2 {
             crowd.add(7, &level(600), Stand::new([0.; 3], 0., true));
         }
-        let (drawn, stands) = &crowd.lists[&(false, 7, 0)];
+        let (_, _, drawn, stands, _) = &crowd.buckets[crowd.index[&(false, 7, 0)]];
         assert_eq!((drawn, stands.len()), (&level(600), 2));
+    }
+
+    #[test]
+    fn slot_and_push_match_add_and_track_windows() {
+        let level = |start, end| Level {
+            corners: 0..end,
+            indices: start..end,
+        };
+        let mut crowd = Crowd::default();
+        let a = crowd.slot(false, 2, &level(0, 12));
+        let b = crowd.slot(false, 1, &level(0, 6));
+        crowd.push(a, Stand::new([1., 2., 3.], 0., true));
+        let mut windowed = Stand::new([4., 5., 6.], 0., true);
+        windowed.tip = [1, 0];
+        crowd.push(b, windowed);
+        assert_eq!(
+            crowd.index.keys().copied().collect::<Vec<_>>(),
+            vec![(false, 1, 0), (false, 2, 0)]
+        );
+        assert!(crowd.buckets[b].4);
+        assert!(!crowd.buckets[a].4);
+        crowd.clear();
+        assert!(!crowd.buckets[b].4);
+        assert!(crowd.buckets[b].3.is_empty());
     }
 
     #[test]

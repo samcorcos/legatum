@@ -853,9 +853,7 @@ pub(crate) fn munitions_shortage<R: Reason>(
         let needed = summary.munitions_used + summary.munitions_reserved + earlier + 1;
         if summary.munitions_capacity < needed {
             if summary.munitions_capacity == 0 {
-                format!(
-                    "Needs 1 Munitions: build a Munitions Works (up to {MUNITIONS_PER_WORKS}, each using 1 Niter + 1 Coal)."
-                )
+                "Needs 1 Munitions: build a Munitions Works.".into()
             } else {
                 "No Munitions to spare: build another Munitions Works.".into()
             }

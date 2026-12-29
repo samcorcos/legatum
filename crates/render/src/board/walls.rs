@@ -389,7 +389,7 @@ mod tests {
     /// Every piece of every ring, bent: it stays by its line and inside the hex, and a gate keeps its shape.
     #[test]
     fn a_made_side_lies_along_a_straight_one() {
-        for name in ["town-ancient-hamlet", "town-modern", towns::WORKS] {
+        for name in ["town-ancient", "town-modern", towns::WORKS] {
             let pack = pack::Pack::read(&pack::files(name)).unwrap();
             let rings = pack
                 .models

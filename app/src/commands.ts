@@ -10,7 +10,7 @@ import { shotBlockReason } from './los';
 import { hasRangedShot, rangedEnemyAt, shootsOnTap } from './rangedTargets';
 import { cityFireIsLethal, lethalCityName, upgradeSaves } from './cityFire';
 import { feel } from './feel';
-import { attacksInMelee, canAutoExplore } from './data';
+import { isWaterTerrain, attacksInMelee, canAutoExplore } from './data';
 import { joinRoute, previewPath, shelterNotice, suresToClear } from './path';
 import { isExploring } from './automation';
 import { foundCityUnitBlocker } from './settlement';
@@ -592,7 +592,7 @@ export function toggleRangedMode() {
   const u = selectedOwnUnit();
   if (!u || u.ranged <= 0 || (st().mode !== 'ranged' && lockedRangedRefusal(u))) return;
   const v = seatView();
-  if (st().mode !== 'ranged' && v && v.tiles[tileIndex(u.pos, v.width, v.height)]?.terrain === 'Coast') {
+  if (st().mode !== 'ranged' && v && isWaterTerrain(v.tiles[tileIndex(u.pos, v.width, v.height)]?.terrain)) {
     refuse('Embarked units cannot make ranged attacks');
     return;
   }

@@ -1,4 +1,4 @@
-import { unitClass } from '../data';
+import { isWaterTerrain, unitClass } from '../data';
 import { pixelToHex, tileIndex } from '../hex';
 import type { Hex, PlayerView, UnitKind, UnitView } from '../types';
 import { shownPlane } from './aircraftHud';
@@ -524,7 +524,7 @@ export function unitPoser() {
           m.gone = gone;
           m.pace = mix(m.pace, by, TAKES_MS);
           m.usual = mix(m.usual, m.pace, SETTLES_MS);
-          const much = view.tiles[home]?.terrain === 'Coast' ? 0 : bends / PACE, x = (m.pace.x - m.usual.x) * much, y = (m.pace.y - m.usual.y) * much;
+          const much = isWaterTerrain(view.tiles[home]?.terrain) ? 0 : bends / PACE, x = (m.pace.x - m.usual.x) * much, y = (m.pace.y - m.usual.y) * much;
           if (Math.hypot(x, y) >= 0.0005) { sway.x = x; sway.y = y; }
         }
         m.road = road;
