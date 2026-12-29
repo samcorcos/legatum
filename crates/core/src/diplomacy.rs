@@ -2374,7 +2374,7 @@ fn ordinary_order_to(state: &GameState, team: TeamId, other: TeamId, order: &Ord
 /// The ordinary order that will count for `team` toward `other`, as `chosen_orders` picks it.
 fn chosen_order_to<'a>(
     state: &GameState,
-    orders: &'a BTreeMap<PlayerId, Vec<Order>>,
+    orders: &BTreeMap<PlayerId, &'a [Order]>,
     team: TeamId,
     other: TeamId,
 ) -> Option<(PlayerId, &'a Order)> {

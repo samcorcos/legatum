@@ -379,9 +379,9 @@ pub fn resolve_turn(
     // A landmark already in starting sight pays through this first turn's visible report.
     crate::wonders::discover(&mut s, &mut events);
     // A coalition pact that is due launches now: its members' declarations join their orders.
-    let launched = crate::diplomacy::pact::launch(&mut s, orders, &mut events);
-    let orders = launched.as_ref().unwrap_or(orders);
     let orders = live_orders(&s, orders);
+    let launched = crate::diplomacy::pact::launch(&mut s, &orders, &mut events);
+    let orders = launched.as_ref().map_or(orders, |o| live_orders(&s, o));
 
     visibility::remember_threats(&mut s);
     let resource_sources = crate::resources::source_counts(&s);

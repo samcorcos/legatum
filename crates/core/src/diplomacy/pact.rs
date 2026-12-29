@@ -227,7 +227,7 @@ fn lead_player(state: &GameState, team: TeamId) -> Option<PlayerId> {
 /// Whether any of `team`'s players queued `wanted` this turn.
 fn team_orders(
     state: &GameState,
-    orders: &BTreeMap<PlayerId, Vec<Order>>,
+    orders: &BTreeMap<PlayerId, &[Order]>,
     team: TeamId,
     wanted: impl Fn(PlayerId, &Order) -> bool,
 ) -> bool {
@@ -245,7 +245,7 @@ fn standing_members(
     state: &GameState,
     d: &DiplomacyState,
     pact: &CoalitionPact,
-    orders: &BTreeMap<PlayerId, Vec<Order>>,
+    orders: &BTreeMap<PlayerId, &[Order]>,
 ) -> Vec<TeamId> {
     let declare = Order::DeclareWar {
         against: pact.target,
@@ -272,7 +272,7 @@ fn standing_members(
 fn attacked_now(
     state: &GameState,
     pact: &CoalitionPact,
-    orders: &BTreeMap<PlayerId, Vec<Order>>,
+    orders: &BTreeMap<PlayerId, &[Order]>,
 ) -> Vec<TeamId> {
     pact.members
         .keys()
@@ -334,11 +334,11 @@ pub fn launch_due(
 /// checks (a truce or an Alliance stops it). A team that declares on the target itself, or accepts
 /// its offer, keeps that order instead. Any other order to the target (declining its offer, an
 /// offer of the member's own) gives way: a team has one diplomatic order per rival a turn, so
-/// a junk offer from the target would otherwise keep a member out of the War. Returns the turn's
-/// orders with the declarations in them, or None when there are none.
+/// a junk offer from the target would otherwise keep a member out of the War. `orders` holds living players only.
+/// Returns the turn's orders with the declarations in them, or None when there are none.
 pub fn launch(
     state: &mut GameState,
-    orders: &BTreeMap<PlayerId, Vec<Order>>,
+    orders: &BTreeMap<PlayerId, &[Order]>,
     events: &mut Vec<Event>,
 ) -> Option<BTreeMap<PlayerId, Vec<Order>>> {
     if state.finished {
@@ -380,7 +380,12 @@ pub fn launch(
             continue;
         };
         if check_order(state, player, &declare).is_ok() {
-            let all = out.get_or_insert_with(|| orders.clone());
+            let all = out.get_or_insert_with(|| {
+                orders
+                    .iter()
+                    .map(|(p, os)| (*p, os.to_vec()))
+                    .collect::<BTreeMap<_, _>>()
+            });
             for p in state.team_members(member) {
                 if let Some(own) = all.get_mut(&p) {
                     own.retain(|o| !ordinary_order_to(state, member, pact.target, o));
@@ -1113,8 +1118,8 @@ mod tests {
             against: team(LEADER),
             breach: false,
         };
-        let play = |orders: &[(PlayerId, Order)]| {
-            let (after, events) = turn(&held, orders);
+        let play = |held: &GameState, orders: &[(PlayerId, Order)]| {
+            let (after, events) = turn(held, orders);
             let d = after.diplomacy.as_ref().unwrap();
             let launches = (events.iter())
                 .filter(|e| {
@@ -1134,12 +1139,19 @@ mod tests {
             vec![(B, reply(false)), (MATE, declare.clone())],
             vec![(B, declare.clone()), (MATE, reply(false))],
             vec![(B, reply(false)), (MATE, reply(true))],
-            vec![(B, declare)],
+            vec![(B, declare.clone())],
         ] {
-            assert_eq!(play(&orders), (true, 1, true), "{orders:?}");
+            assert_eq!(play(&held, &orders), (true, 1, true), "{orders:?}");
         }
         // The first player's acceptance is the team's answer.
-        assert!(!play(&[(B, reply(true)), (MATE, reply(false))]).0);
+        assert!(!play(&held, &[(B, reply(true)), (MATE, reply(false))]).0);
+
+        // An eliminated teammate's orders count for nothing, nor do an unknown player's.
+        held.players[B.0 as usize].alive = false;
+        for ghost in [B, PlayerId(99)] {
+            let orders = [(ghost, declare.clone()), (MATE, reply(false))];
+            assert_eq!(play(&held, &orders), (true, 1, true), "{ghost:?}");
+        }
     }
 
     /// A valid Leave counts before the launch: the leaver gets no declaration, and the one
