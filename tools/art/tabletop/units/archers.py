@@ -706,9 +706,18 @@ def drawn_out(man, name, rows, first):
     return rows
 
 
-def walk(man, rows, J):
-    """The legs and hips he had. His chest turns against his hips, the bow hangs in his left hand and his right arm swings."""
+# How he carries the bow on the march, in degrees and map units: the grip's turn about z, how far the bow tips ahead and how much more it does
+# with each swing of the arm, its lean to his left, and how late in the step the wrist follows; the palm from his left shoulder (out, ahead, up),
+# its swing ahead, its lift at both ends and how much higher it is in front, as the elbow bends; and the elbow's side.
+HANGS = (-6, -48, 5, -10, 0), (1.9, 2.3, -9.0), (1.7, .25, 0), (.5, -1, -.1)
+# The Archer's stands in his fist ahead of him, turned out so the string clears his forearm. A bow that hangs at 45 degrees points down the player's line of sight, and shrinks to a stub.
+CARRY = {'archer': ((-45, -5, 1.9, -11, 1.1), (.7, 11.2, -5.6), (.9, .7, .6), (.8, -1, .1))}
+
+
+def walk(man, name, rows, J):
+    """The legs and hips he had. His chest turns against his hips, the bow is in his left hand and his right arm swings."""
     out, n = [], len(rows)
+    (yaw, pitch, more, cant, wrist), (aside, ahead, up), (swing, lift, bend), side = CARRY.get(name, HANGS)
     lead = np.array([at(r[B['foot_l']], J['foot_l'])[1] - at(r[B['foot_r']], J['foot_r'])[1] for r in rows])
     first = np.fft.rfft(lead)[1]
     for i, row in enumerate(rows):
@@ -723,15 +732,15 @@ def walk(man, rows, J):
         m['Head'] = about(row[6, :, :3], J['Head'], at(m['neck_01'], J['Head']))
         chest = m['spine_03']
         way = chest[:, :3] @ turned(np.radians(90) * Z)  # Ahead of his chest is y, and his left is x.
-        level = turned(np.radians(-6) * Z)
-        bow = level @ turned(np.radians(-48 - 5 * late) * X) @ turned(np.radians(-10) * Y)
-        hand = level @ turned(np.radians(-58 + 16 * late) * X) @ turned(np.radians(8) * Y)
+        bow = turned(np.radians(yaw) * Z) @ turned(np.radians(pitch - more * np.cos(2 * np.pi * i / n + np.angle(first) - .35 - wrist)) * X) @ turned(np.radians(cant) * Y)
+        hand = turned(np.radians(-6) * Z) @ turned(np.radians(-58 + 16 * late) * X) @ turned(np.radians(8) * Y)
         left, right = at(chest, J['upperarm_l']), at(chest, J['upperarm_r'])
         # From each shoulder to the palm: out, ahead and up.
-        palm = left + way @ (1.9, 2.3 - 1.7 * late, -9.0 + .25 * late ** 2) - man.palm
+        ours = np.eye(3) if name in CARRY else way  # A bow that stands keeps to the way he goes. With his chest it would swing into his thigh.
+        palm = left + ours @ (aside, ahead - swing * late, up + lift * late ** 2 - bend * late) - man.palm
         grip = man.palm + palm + bow @ (man.grip - man.palm) - man.grip
         nock = right + way @ (-1.6, 3.3 + 2.8 * late, -10.6 + .9 * late ** 2) - man.nock
-        k = dict(grip=grip, bow=np.degrees(vector(bow)), hand=nock, turn=np.degrees(vector(hand)), held=0., pole_l=way @ (.5, -1, -.1), pole_r=way @ (-.5, -1, -.1))
+        k = dict(grip=grip, bow=np.degrees(vector(bow)), hand=nock, turn=np.degrees(vector(hand)), held=0., pole_l=ours @ side, pole_r=way @ (-.5, -1, -.1))
         out.append(man.row(k, False, trunk=m, legs=False))
     return np.array(out)
 
@@ -834,7 +843,7 @@ def build(name, out):
         c = clips[clip]
         poses[c['first']:][:c['count']] = make(man, name, c['count'])
     c = clips['march']
-    poses[c['first']:][:c['count']] = walk(man, poses[c['first']:][:c['count']], J)
+    poses[c['first']:][:c['count']] = walk(man, name, poses[c['first']:][:c['count']], J)
     clips['strike']['hit'] = round(LOOSE / (clips['strike']['count'] - 1), 3)
     buffer = io.BytesIO()
     Image.fromarray(picture).save(buffer, 'WEBP', quality=m['paint']['quality'], method=6)
