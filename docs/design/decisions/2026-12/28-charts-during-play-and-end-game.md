@@ -7,6 +7,6 @@
 - **The timeline and the map replay stay in the report at the end.** They are not statistics, and they name places you may not have seen (agent's reading).
 - **End game** sits in the menu above Exit to title. It asks once, ends the game, and opens the game report. Nobody wins by it; a win from before One more turn stands. Exit to title is still how you stop and play on later. Online, only the host can end the game, and every player sees the report instead of being dropped on the title.
 - An ended game is not a draw. It reads "Game ended", plays no victory or defeat film, and its record counts as abandoned (a win already recorded before One more turn stays). No field is saved for it: a finished game with neither a winner nor a draw in its chronicle was ended early, so saves keep their shape and `RULES_VERSION` stays.
-- The AI empires are not given these records.
+- The AI empires are not given these records, whether they plan a turn, price a deal or stand in for an absent player. Neither is the advisor.
 
 (#3832)

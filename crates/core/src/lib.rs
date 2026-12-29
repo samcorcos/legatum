@@ -246,8 +246,8 @@ mod units_tests;
 mod walls_tests;
 pub use types::*;
 pub use view::{
-    PlayerView, PublicView, ViewDetail, player_view, player_view_cached, player_view_detail,
-    player_view_with, public_view, tactical_public_view, tactical_view,
+    PlayerView, PublicView, ViewDetail, ai_view, player_view, player_view_cached,
+    player_view_detail, player_view_with, public_view, tactical_public_view, tactical_view,
 };
 pub use yields_cache::ViewCache;
 
