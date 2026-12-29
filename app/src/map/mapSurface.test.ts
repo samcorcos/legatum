@@ -575,6 +575,26 @@ it('has the browser hold the packs a seat will probably need, one at a time once
   surface.dispose();
 });
 
+it('asks for each file of a pack by its sum, so that no browser serves an old picture for a new mesh', async () => {
+  const boot = activation(), asked: string[] = [];
+  vi.stubGlobal('createImageBitmap', async () => ({ close() {} }));
+  vi.stubGlobal('fetch', async ({ pathname, search }: URL) => {
+    asked.push(pathname.split('/').slice(-2).join('/') + search);
+    return new Response(pathname.endsWith('.json') ? JSON.stringify({ sha256: { 'mesh.v': 'a'.repeat(64), 'paint.webp': 'b'.repeat(64) } }) : new Uint8Array(2));
+  });
+  boot.map.packs_wanted.mockReturnValueOnce(['trees']);
+  boot.map.packs_ahead.mockReturnValue(['works']);
+  const surface = await createMapSurface({ width: 1440, height: 900 } as HTMLCanvasElement, boot.lost, boot.owner.signal, { redraw: boot.redraw, runtime: { load: boot.load as never, wasm: './assets/legatum_map_bg-1.wasm' } });
+  const files = (name: string) => [`${name}/manifest.json`, `${name}/mesh.v?v=${'a'.repeat(16)}`, `${name}/paint.webp?v=${'b'.repeat(16)}`];
+  surface.draw(frame(surface, land()));
+  await vi.waitFor(() => expect(boot.redraw).toHaveBeenCalled());
+  expect(asked).toEqual(files('trees'));
+  // One fetched ahead must have the same addresses, or it is fetched twice.
+  surface.draw(frame(surface, land()));
+  await vi.waitFor(() => expect(asked).toEqual([...files('trees'), ...files('works')]));
+  surface.dispose();
+});
+
 it('fetches the files a pack lists, its pictures unpacked with their numbers as they are', async () => {
   const boot = activation(), asked: string[] = [], picture = { width: 8 }, unpack = vi.fn(async () => picture);
   vi.stubGlobal('createImageBitmap', unpack);
