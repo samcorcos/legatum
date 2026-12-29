@@ -1,7 +1,7 @@
 # Tabletop: the plan for the 3D map
 
-Refs #2353. Decision: `docs/design/decisions/2026-12/24-3d-map-is-a-tabletop.md`. 2D stays the default throughout. How to build
-and test the optional map: `map-surface.md`.
+Refs #2353. Decision: `docs/design/decisions/2026-12/24-3d-map-is-a-tabletop.md`. 3D is the default since 2026-12-28 (`docs/design/decisions/2026-12/28-3d-is-the-default-map.md`). How to build
+and test the 3D map: `map-surface.md`.
 
 ## One view, owned by the renderer
 

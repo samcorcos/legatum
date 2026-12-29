@@ -39,7 +39,8 @@ const click = (x: number, y: number) => { press('pointerdown', x, y); press('poi
 
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  useMapDisplay.setState(useMapDisplay.getInitialState(), true);
+  // Each test mounts the 2D map and asks for 3D itself.
+  useMapDisplay.setState({ ...useMapDisplay.getInitialState(), enabled: false }, true);
   useCombatFx.setState({ enabled: true });
   vi.mocked(draw).mockReturnValue(drawn as never);
   frames = new Map(); now = performance.now();

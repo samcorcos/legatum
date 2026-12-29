@@ -7,7 +7,7 @@ import { expect, type Page } from '@playwright/test';
 import { openLateRace } from '../e2e/lateRaceSave';
 import { setMapSeed } from '../e2e/mapSeed';
 import { endPlanning } from '../e2e/turnActions';
-import { E2E_RELAY, skipPeopleIntro, testWithFailingRequests } from '../e2e/fixtures';
+import { E2E_RELAY, flatMap, skipPeopleIntro, testWithFailingRequests } from '../e2e/fixtures';
 import { startOnline } from '../e2e/startOnline';
 import { newestAutosave } from '../e2e/autosave';
 import { assaultFixture } from '../src/test/assaultFixture';
@@ -110,7 +110,9 @@ async function mode(page: Page, expected: '2d' | '3d') {
   else await expect(surface(page)).toBeHidden();
 }
 
-async function watch(page: Page, baseURL: string) {
+/** The player has chosen 2D, unless the test saves something else or passes `chosen` false. */
+async function watch(page: Page, baseURL: string, chosen = true) {
+  if (chosen) await page.addInitScript(flatMap);
   const requests: string[] = [], errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', m => {
@@ -1192,6 +1194,27 @@ test.describe('optional Rust map surface', () => {
     await mode(page, '3d');
     expect(backs).toHaveLength(1);
     expect(errors.filter(e => !/WGSL|ShaderModule|Pipeline/.test(e))).toEqual([]);
+  });
+
+  test('a visitor who has chosen nothing plays in 3D, and 2D chosen in Settings lasts', async ({ page, baseURL }) => {
+    const { requests, errors } = await watch(page, baseURL!, false);
+    await generated(page, false);
+    await mode(page, '3d');
+    expect(requests).toContain(modulePath);
+    expect(await savedChoice(page)).toBeNull();
+    await (await mapSettings(page)).getByRole('button', { name: '2D' }).click();
+    await page.getByRole('button', { name: 'Close settings' }).click();
+    await mode(page, '2d');
+    expect(await savedChoice(page)).toBe('2d');
+    await expect.poll(async () => (await newestAutosave(page))?.turn).toBe(1);
+    requests.length = 0;
+    await page.reload();
+    await page.getByRole('button', { name: /^Continue/ }).click();
+    await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
+    await clearOverlays(page);
+    await mode(page, '2d');
+    expect(requests).toEqual([]);
+    expect(errors).toEqual([]);
   });
 
   test("the title screen's Settings chooses 3D for the next game", async ({ page, baseURL }) => {

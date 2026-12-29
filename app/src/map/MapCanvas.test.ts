@@ -59,7 +59,8 @@ beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.clearAllMocks();
   // Display preference outlives a canvas. Each test starts with a fresh session and surface queue.
-  useMapDisplay.setState(useMapDisplay.getInitialState(), true);
+  // Each test mounts the 2D map and asks for 3D itself.
+  useMapDisplay.setState({ ...useMapDisplay.getInitialState(), enabled: false }, true);
   vi.mocked(createMapSurface).mockReset();
   document.body.innerHTML = '';
   frames = new Map();
