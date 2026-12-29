@@ -413,6 +413,7 @@ export interface ResourceTradeRow {
   reason: string | null;
   action: DiplomaticAction | undefined;
   queuedOrder: Order | undefined;
+  queuedQuantity: number | null;
   canQuickOffer: boolean;
   canOpenDeal: boolean;
   replaces: string | null;
@@ -600,11 +601,12 @@ function solveGptQuote(
   return gpt === null ? { status: missing, gpt: null } : { status: 'willing', gpt };
 }
 
-/** A custom bundle is never the same offer as a single good. */
-function matchesGoods(o: Extract<Order, { type: 'ProposeTreaty' }>, { resources, food }: ReturnType<typeof tradeTerms>) {
+/** Keep a queued sale visible while pricing a different quantity. A bundle is a different deal. */
+function queuedQuantity(o: Extract<Order, { type: 'ProposeTreaty' }>, item: TradeItem, side: TradeSide): number | null {
   const res = o.resources ?? [];
-  return (o.food_per_turn ?? 0) === food && res.length === resources.length
-    && (!res.length || (res[0].resource === resources[0].resource && res[0].amount === resources[0].amount));
+  const amount = item === 'Food' && !res.length ? o.food_per_turn
+    : !o.food_per_turn && res.length === 1 && res[0].resource === item ? res[0].amount : 0;
+  return amount && (amount > 0) === (side === 'sell') ? Math.abs(amount) : null;
 }
 
 function describeReplacedTrade(o: Extract<Order, { type: 'ProposeTreaty' }>): string {
@@ -648,12 +650,13 @@ export function buildResourceTradeRows(
       : freeExportableResource(view, rest, resource) + renewalExportCreditForTeam(view, team, resource);
     const queued = orders.find((o): o is Extract<Order, { type: 'ProposeTreaty' }> =>
       o.type === 'ProposeTreaty' && o.to === team && o.kind === 'Trade');
+    const queuedAmount = queued ? queuedQuantity(queued, resource, side) : null;
     const row = {
       team, relation, resource, side, paymentMode, theirSpare, theirOrdinarySpare: supply?.ordinarySpare ?? 0,
-      ourSpare, action, queuedOrder: undefined, canQuickOffer: false, canOpenDeal: false, replaces: null,
+      ourSpare, action, queuedOrder: queued, queuedQuantity: queuedAmount, canQuickOffer: false, canOpenDeal: false, replaces: null,
     };
-    if (queued && matchesGoods(queued, terms)) {
-      rows.push({ ...row, queuedOrder: queued, status: 'queued', gold: queued.gold ?? 0, gpt: queued.gold_per_turn ?? 0, reason: null });
+    if (queued && queuedAmount === quantity) {
+      rows.push({ ...row, status: 'queued', gold: queued.gold ?? 0, gpt: queued.gold_per_turn ?? 0, reason: null });
       continue;
     }
 
@@ -669,7 +672,7 @@ export function buildResourceTradeRows(
       continue;
     }
     if (side === 'sell' && ourSpare < quantity) {
-      if (resource === 'Food') unavailable(`You can supply up to ${ourSpare} Food a turn.`);
+      if (resource === 'Food') unavailable(ourSpare ? `You can supply up to ${ourSpare} Food a turn.` : 'You have no Food to send them.');
       else if (ourSpare > 0) unavailable(`You have only ${ourSpare} spare ${resource}.`);
       else unavailable(pendingOutgoingResources(view, resource) > 0
         ? `Your spare ${resource} is already pledged in an open offer.`
@@ -688,7 +691,7 @@ export function buildResourceTradeRows(
       unavailable(`No connected partner can trade ${quantity} ${resource}.`);
       continue;
     }
-    const replaces = view.finished ? null
+    const replaces = view.finished ? null : queuedAmount ? 'Replaces your queued offer'
       : (replacesText(view, orders, action.order) ?? (queued ? describeReplacedTrade(queued) : endsTheirOffer(view, team)));
     const baseRow = { ...row, canOpenDeal: !view.finished, replaces };
     if (isNoGoldPlayer(view) || giftRecipient(view, team) === null) {

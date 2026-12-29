@@ -9,7 +9,7 @@ function makeView(gold = 100): PlayerView {
     team: 0,
     turn: 10,
     finished: false,
-    economy: { gold },
+    economy: { gold, gold_per_turn: { total: 10 } },
     players: [
       { id: 0, team: 0, name: 'Ada', faction: 'India', alive: true, is_human: true },
       { id: 1, team: 1, name: 'Bo', faction: 'Byzantium', alive: true, is_human: false },
@@ -259,6 +259,9 @@ describe('Quick deals quantities', () => {
     } }, 'sell', 'Food', 'gpt', undefined, undefined, 4);
     expect(rows[0]).toMatchObject({ team: 1, gpt: -3, canQuickOffer: true });
     expect(rows[1]).toMatchObject({ team: 2, reason: 'You can supply up to 2 Food a turn.', canQuickOffer: false });
+    const online = buildResourceTradeRows(view, [], null, 'sell', 'Food', 'lump', undefined,
+      () => { throw Error('Host cannot quote a secondary seat'); }, 4);
+    expect(online.find((r) => r.team === 1)).toMatchObject({ status: 'no_quotes', canOpenDeal: true });
   });
 
   it('allows barter but never quotes Gold when either empire uses none', () => {

@@ -2,7 +2,7 @@
 // Sell and Buy tabs for Food and strategic resource leases, sorted best-offer-first with
 // Lump Gold or Gold-a-turn payment toggle, 1-click Propose, and Customize in the Deal Table.
 import { useEffect, useMemo, useState } from 'react';
-import { freeGold, freeGpt, FOOD_DEAL_TURNS, MAX_DEAL_FOOD, MAX_DEAL_RESOURCE, GPT_DEAL_TURNS, RESOURCE_DEAL_TURNS, ROAD_REQUIRED, withDealTerms } from '../deals';
+import { foodCapacity, freeGold, freeGpt, FOOD_DEAL_TURNS, MAX_DEAL_FOOD, MAX_DEAL_RESOURCE, GPT_DEAL_TURNS, RESOURCE_DEAL_TURNS, ROAD_REQUIRED, withDealTerms } from '../deals';
 import { queueDiplomacy, sameDiplomaticAction, treatyLabel } from '../diplomacy';
 import { empireMembers, empireTitle } from '../empires';
 import { withThe } from '../resources';
@@ -30,12 +30,10 @@ import { useAdvisor } from './advisorModel';
 import { GoldStepper } from './GoldStepper';
 import { Amount, Amounts } from './Amounts';
 import { priceSummary, useHostResourceQuotes, useTradeRows } from './dealQuotes';
-
 import { EmpireMark } from './EmpireIdentity';
 import { StarDivider } from './premium';
 import { RelationBadge, TreatyEmblem } from './ringMedallion';
 import { useCoarsePointer } from './useCoarsePointer';
-
 
 export { priceSummary, useTradeRows };
 
@@ -156,10 +154,10 @@ function ResourceTradeSection({
   const preferred = side === 'buy' && dealsResource && items.includes(dealsResource) ? dealsResource : null;
   const activeResource = picked && items.includes(picked) ? picked : (preferred ?? items[0]!);
   const isFood = activeResource === 'Food';
-  const max = isFood ? MAX_DEAL_FOOD : MAX_DEAL_RESOURCE;
+  const limit = isFood ? MAX_DEAL_FOOD : MAX_DEAL_RESOURCE;
   const [amount, setAmount] = useState('1');
   const quantity = Number(amount);
-  const valid = Number.isInteger(quantity) && quantity > 0 && quantity <= max;
+  const valid = Number.isInteger(quantity) && quantity > 0 && quantity <= limit;
   const selectResource = (r: TradeItem) => {
     if (r !== activeResource) setAmount('1');
     setPicked(r);
@@ -179,6 +177,10 @@ function ResourceTradeSection({
     () => (valid ? buildResourceTradeRows(view, orders, client, side, activeResource, paymentMode, errors, hostQuote, quantity) : []),
     [view, orders, errors, client, side, activeResource, paymentMode, hostQuote, valid, quantity],
   );
+
+  // Food on Buy has no public stock count. For every other good, one partner must cover the whole order.
+  const max = isFood && side === 'buy' ? limit : Math.min(limit, Math.max(1,
+    ...rows.map((row) => side === 'sell' ? row.ourSpare : row.theirSpare)));
 
   /** Prices are still arriving, so the rows aren't in price order yet. */
   const asking = rows.some((row) => row.reason === ASKING_FOR_PRICE);
@@ -260,7 +262,7 @@ function ResourceTradeSection({
         {valid && !asking && <span className="muted">· sorted by {side === 'sell' ? 'highest offer' : 'lowest price'} first</span>}
       </div>
 
-      {!valid ? <p role="alert">Enter a whole number from 1 to {max}.</p> : rows.length === 0 ? (
+      {!valid ? <p role="alert">Enter a whole number from 1 to {limit}.</p> : rows.length === 0 ? (
         <div className="trade-empty" data-testid="trade-res-empty">
           <p className="muted">No met empires available for {activeResource} right now.</p>
         </div>
@@ -294,7 +296,7 @@ function ResourceTradeSection({
                           <strong>{empire}</strong>
                           <span className="trade-empire-meta">
                             <RelationBadge kind={state} size={13} />
-                            {isFood && side === 'sell' && row.ourSpare > 0 && (
+                            {isFood && side === 'sell' && row.ourSpare >= quantity && (
                               <small className="trade-spare-tag">You can send up to {row.ourSpare} Food a turn</small>
                             )}
                             {side === 'buy' && row.theirSpare > 0 && (() => {
@@ -318,9 +320,9 @@ function ResourceTradeSection({
                     </td>
                     <td>
                       <div className="trade-res-actions">
-                        {row.status === 'queued' ? (
+                        {row.queuedQuantity !== null && (
                           <span className="trade-cell queued" data-testid="trade-res-queued">
-                            <span className="trade-cell-value"><span className="trade-check" aria-hidden="true">✓</span> Queued</span>
+                            <span className="trade-cell-value"><span className="trade-check" aria-hidden="true">✓</span> Queued · {row.queuedQuantity} {unit}</span>
                             <button
                               type="button"
                               className="trade-cancel"
@@ -330,7 +332,8 @@ function ResourceTradeSection({
                               Cancel
                             </button>
                           </span>
-                        ) : (
+                        )}
+                        {row.status !== 'queued' && (
                           <>
                             {row.canQuickOffer && (
                               <button
@@ -417,7 +420,7 @@ export function QuickTradeView({ view, orders, unmetCount, onOpenDeal }: {
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('lump');
   const errors = useGame((s) => s.errors[s.seat]);
   const rows = useTradeRows(view, orders);
-  const sellableCount = useMemo(() => sellableResources(view, orders).length + 1, [view, orders]);
+  const sellableCount = useMemo(() => sellableResources(view, orders).length + Number(foodCapacity(view, view.players) > 0), [view, orders]);
   const buyableCount = useMemo(() => buyableResources(view, orders, errors).length + 1, [view, orders, errors]);
 
   // Empires in the rivals table's order (VP), one row each.

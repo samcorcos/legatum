@@ -586,10 +586,12 @@ it('Find Oil pre-filters Buy to Oil even with 0 sellers, hides unmet deposit own
 
 it('re-quotes the selected quantity, preserves queued sales and shows conflicting Food orders', async () => {
   const { view } = await start();
-  view.diplomacy.exportable_food = [[1, 4], [2, 5]];
-  view.diplomacy.spare_supply = { 0: { Coal: 4 }, 1: { Coal: 0 }, 2: { Coal: 0 } };
+  const t1 = view.players.find((p) => p.team === 1)!.id;
+  const t2 = view.players.find((p) => p.team === 2)!.id;
+  view.diplomacy.exportable_food = [[t1, 4], [t2, 5]];
+  view.diplomacy.spare_supply = { [view.me]: { Coal: 4 }, [t1]: { Coal: 0 }, [t2]: { Coal: 0 } };
   const suggestTradeGold = vi.fn((_me, to, _kind, _gpt, resources, food) => ({
-    acceptable: true, gold: food ? -51 : resources[0].amount === 1 ? -10 : to === 1 ? -13 : -18, affordable: true,
+    acceptable: true, gold: food ? -51 : resources[0].amount === 1 ? -10 : to === t1 ? -13 : -18, affordable: true,
   }));
   const prev = useGame.getState().client!;
   useGame.setState({ client: Object.assign(Object.create(Object.getPrototypeOf(prev)), prev, { suggestTradeGold }) });
@@ -614,6 +616,11 @@ it('re-quotes the selected quantity, preserves queued sales and shows conflictin
   act(() => { useGame.setState({ errors: [[{ index: 1, message: 'Not enough Food for both offers.' }]] }); });
   expect(row(2).querySelector('[role=alert]')?.textContent).toBe('Not enough Food for both offers.');
   expect(row(1).querySelector('[role=alert]')).toBeNull();
+  more();
+  expect(row(2).querySelector('[data-testid=trade-res-queued]')?.textContent).toContain('2 Food a turn');
+  expect(row(2).querySelector('[role=alert]')?.textContent).toContain('Not enough Food');
+  expect(row(2).querySelector('[data-testid=trade-res-propose]')).toBeTruthy();
+  expect(container.querySelector<HTMLInputElement>('.trade-res-hint input')!.max).toBe('5');
 });
 
 it('carries the Buy amount and price into Customize without disclosing rival Food supply', async () => {
@@ -628,7 +635,7 @@ it('carries the Buy amount and price into Customize without disclosing rival Foo
   press('trade-res-food');
   act(() => container.querySelector<HTMLButtonElement>('[aria-label="1 Food more"]')!.click());
   expect(container.querySelector('.trade-spare-tag')).toBeNull();
-  expect(suggestTradeGold).toHaveBeenCalledWith(view.me, 1, 'Trade', 0, [], -2);
+  expect(suggestTradeGold).toHaveBeenCalledWith(view.me, view.players.find((p) => p.team === 1)!.id, 'Trade', 0, [], -2);
   press('trade-res-customize');
   expect(table()!.querySelector<HTMLInputElement>('[data-testid=deal-you-give] input')!.value).toBe('49');
   expect(table()!.querySelector<HTMLInputElement>('[data-testid=deal-they-give] input')!.value).toBe('2');

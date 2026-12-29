@@ -155,6 +155,16 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     if (process.env.LEGATUM_SHOTS) {
       await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/quick-deals-buy-food-${width}x${height}.png` });
     }
+    await panel.getByTestId('trade-res-propose').first().click();
+    await panel.getByRole('button', { name: '1 Food less' }).click();
+    const queued = panel.getByTestId('trade-res-queued');
+    await expect(queued).toContainText('3 Food a turn');
+    await expect(panel.getByTestId('trade-res-replaces')).toContainText('Replaces your queued offer');
+    if (process.env.LEGATUM_SHOTS) {
+      await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/quick-deals-queued-${width}x${height}.png` });
+    }
+    await queued.getByRole('button').click();
+    await expect(queued).toHaveCount(0);
     await panel.getByTestId('trade-res-niter').click();
 
     // Click Customize on the first Buy row -> opens Deal Table pre-filled with Trade + Niter
