@@ -361,7 +361,8 @@ fn coloured(v: Solid) -> vec4f {
     }
     let shade = lit(c,n,v.p,v.clip.xy,mix(.86,.32,v.extra.y),mix(.03,.05,v.extra.y),max(v.n.w,0.));
     // A wood hides the marks on its ground, so its crowns take them, each where the eye would find it below.
-    let mark = marks_at(mix(v.p.xy,board.eye.xy,(v.p.z-v.foot.z)/(v.p.z-board.eye.z)))*f32(v.fires == TREE);
+    var mark = vec4(0.);
+    if v.fires == TREE { mark = marks_at_level(mix(v.p.xy,board.eye.xy,(v.p.z-v.foot.z)/(v.p.z-board.eye.z))); }
     // The fog's edge takes trees and props too, or a wood seen from above would end in the outline of its hexes. Seen from the side
     // their crowns stand out of it: pale ones would show against the wood behind them.
     var veil = vec2(0.);
