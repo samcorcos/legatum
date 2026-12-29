@@ -109,7 +109,7 @@ impl Planner<'_> {
         if self
             .view()
             .tile(from)
-            .is_some_and(|t| t.terrain == Some(legatum_core::Terrain::Coast))
+            .is_some_and(|t| t.terrain.is_some_and(|t| !t.is_land()))
         {
             return false;
         }

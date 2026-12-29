@@ -63,6 +63,11 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     }
     await expectResultFits(page.locator('dialog.gameover'), size);
     await shot(page, size, '26f-defeat-blitz');
+    // Font metrics vary. Exercise both wrapped rows and an extra line of explanation together.
+    await rows.locator(':scope > b').evaluateAll((names) => names.forEach((name) => name.setAttribute('style', 'flex-basis: 100%')));
+    await page.locator('.gr-reason').evaluate((el) => el.append(document.createElement('br'), 'A second line of explanation.'));
+    const actions = await page.locator('.gr-actions').boundingBox();
+    expect(actions!.y + actions!.height).toBeLessThanOrEqual(size.height - 16);
   });
 
   // The end of a game with its recorded history (real end states of the user's own games): the reveal, then the

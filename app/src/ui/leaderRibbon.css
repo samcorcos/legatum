@@ -62,9 +62,9 @@
   }
 }
 
-.lr-medallion:focus-visible {
-  outline: 2px solid var(--focus-ring, var(--ink));
-  outline-offset: 1px;
+/* Keep the whole frame inside the scrolling track, including its first and last buttons. */
+@media (min-width: 700px) {
+  :root .lr-track button:focus-visible { outline-offset: -3px; }
 }
 
 .lr-medallion.mine {
@@ -189,10 +189,6 @@
 .lr-unmet:hover .lr-unmet-sub,
 .lr-unmet:focus-visible .lr-unmet-sub {
   color: var(--ink);
-}
-.lr-unmet:focus-visible {
-  outline: 2px solid var(--focus-ring, var(--ink));
-  outline-offset: 1px;
 }
 .lr-unmet-ring {
   width: 28px;

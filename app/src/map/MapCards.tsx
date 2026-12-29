@@ -1,3 +1,4 @@
+import { isWaterTerrain } from '../data';
 // The cards the map shows over itself, shared by both maps (MapCanvas and the Rust map, app/src/rustmap/): the touch
 // card a tap or a long press opens (Confirm move, the forecast, the tile's actions), the Peace hint, and the hover
 // cards (the forecast card with a unit in hand, the tile card). `useMapPreview` works out what the selected unit would
@@ -365,7 +366,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
           <button className="btn" onClick={() => { useGame.getState().setMode('normal'); clickHex(touchInfo.hex); clearTouch(); }}>Select here</button>
           {ownSel && hexEq(ownSel.pos, touchInfo.hex) && <>
       {isFounderCandidate(view, ownSel) && <button className="btn" disabled={!!foundCityUnitBlocker(view, ownSel)} aria-describedby={foundCityUnitBlocker(view, ownSel) ? 'map-found-why' : undefined} title={foundCityUnitBlocker(view, ownSel) ?? (ownSel.kind !== 'Settler' ? 'Consumes this veteran; combat can wound it before founding' : undefined)} onClick={() => { foundCitySelected(); clearTouch(); }}>Found City</button>}
-            <button className="btn" onClick={() => { sleepSelected(); clearTouch(); }}>{ownSel.military && ownSel.kind !== 'Scout' && view.tiles[tileIndex(ownSel.pos, view.width, view.height)]?.terrain !== 'Coast' ? 'Fortify' : 'Sleep'}</button>
+            <button className="btn" onClick={() => { sleepSelected(); clearTouch(); }}>{ownSel.military && ownSel.kind !== 'Scout' && !isWaterTerrain(view.tiles[tileIndex(ownSel.pos, view.width, view.height)]?.terrain) ? 'Fortify' : 'Sleep'}</button>
             <button className="btn" onClick={() => { skipSelected(); clearTouch(); }}>Skip this turn</button>
             {ownSel.ranged > 0 && <button className="btn" onClick={() => { toggleRangedMode(); clearTouch(); }}>Ranged Attack</button>}
             <button className="btn" onClick={() => { cancelSelected(); clearTouch(); }}>Cancel order</button>

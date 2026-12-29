@@ -1565,7 +1565,8 @@ fn units_into(
                 } else {
                     0
                 },
-                embarked: tile.is_some_and(|t| t.terrain == Some(Terrain::Coast)),
+                embarked: tile
+                    .is_some_and(|t| matches!(t.terrain, Some(Terrain::Coast | Terrain::Ocean))),
             })
         };
         out.push(Placed {

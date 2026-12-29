@@ -5,7 +5,7 @@ import type { Hex, PlayerView, UnitView } from './types';
 import { atWar, canEnter } from './diplomacy';
 import { distance, hexEq, tileIndex } from './hex';
 import { shotBlockReason } from './los';
-import { attacksInMelee } from './data';
+import { isWaterTerrain, attacksInMelee } from './data';
 
 function enemyMilitaryAt(v: PlayerView, h: Hex): boolean {
   return v.units.some((u) => hexEq(u.pos, h) && u.military && atWar(v, u.owner));
@@ -27,7 +27,7 @@ export function emptyCampAt(v: PlayerView, h: Hex): boolean {
 function canShoot(view: PlayerView, unit: UnitView): boolean {
   if (unit.owner !== view.me || unit.ranged <= 0 || unit.moves_left <= 0 || unit.occupation_lock != null) return false;
   const tile = view.tiles[tileIndex(unit.pos, view.width, view.height)];
-  return !!tile && tile.terrain !== 'Coast' && canEnter(view, unit.kind, tile.owner ?? null);
+  return !!tile && !isWaterTerrain(tile.terrain) && canEnter(view, unit.kind, tile.owner ?? null);
 }
 
 /**

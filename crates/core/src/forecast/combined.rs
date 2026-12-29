@@ -160,8 +160,8 @@ fn crossable_friendly_military(
 }
 
 /// Movement cost for `u` stepping from `from` to `to`, using the same unit-aware Coast
-/// entry/exit and river crossing rules as `GameState::unit_edge_cost` (Currency required to enter
-/// Coast, disembarking from Coast onto passable land costs 1, Ocean remains impassable, and
+/// entry/exit and river crossing rules as `GameState::unit_edge_cost` (Sailing for Coast, plus Banking
+/// for Ocean in Colonies, disembarking onto passable land costs 1, and
 /// unbridged land-to-land river edges add +1 move unless roads exist on both sides).
 fn step_move_cost(view: &PlayerView, u: &UnitView, from: Hex, to: Hex, target: Hex) -> Option<i32> {
     let tile = view.tile(to)?;
@@ -171,12 +171,17 @@ fn step_move_cost(view: &PlayerView, u: &UnitView, from: Hex, to: Hex, target: H
     if !tile.explored {
         return None;
     }
-    if view.can_embark_coast(u.owner) && tile.terrain == Some(Terrain::Coast) {
+    if (view.can_embark_coast(u.owner) && tile.terrain == Some(Terrain::Coast))
+        || (view.can_cross_ocean(u.owner) && tile.terrain == Some(Terrain::Ocean))
+    {
         return Some(1);
     }
     let land = view.tile_move_cost_for(u.owner, to)?;
     let from_tile = view.tile(from);
-    if from_tile.and_then(|t| t.terrain) == Some(Terrain::Coast) {
+    if from_tile
+        .and_then(|t| t.terrain)
+        .is_some_and(|t| view.rule_experiments.embarked_on(t))
+    {
         return Some(1);
     }
     let bridged = from_tile.is_some_and(|t| t.road > 0) && tile.road > 0;
@@ -200,7 +205,12 @@ fn next_turn_moves(view: &PlayerView, u: &UnitView) -> i32 {
                 crate::data::ROAD_MOVES
             }
         }
-        Some(t) if t.terrain == Some(Terrain::Coast) => crate::data::COAST_MOVES,
+        Some(t)
+            if t.terrain
+                .is_some_and(|t| view.rule_experiments.embarked_on(t)) =>
+        {
+            crate::data::COAST_MOVES
+        }
         _ => 0,
     };
     u.max_moves + bonus
@@ -355,8 +365,12 @@ fn melee_arrival_round(
             }
             let next_cost = cost_spent + step_cost;
             let next_tile = view.tile(next).expect("explored tile");
-            let next_tie = tie + i32::from(next_tile.terrain == Some(Terrain::Coast))
-                - i32::from(next_tile.road != 0);
+            let next_tie =
+                tie + i32::from(
+                    next_tile
+                        .terrain
+                        .is_some_and(|t| view.rule_experiments.embarked_on(t)),
+                ) - i32::from(next_tile.road != 0);
             let next_steps = steps + 1;
             if next == target {
                 if best_target

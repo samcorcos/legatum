@@ -124,11 +124,15 @@ fn is_city_order(order: &Order) -> bool {
 }
 
 fn owned_city(state: &GameState, player: PlayerId, city: CityId) -> Result<&City, String> {
-    state
+    let c = state
         .cities
         .get(&city)
         .filter(|c| c.owner == player)
-        .ok_or_else(|| "No such city of yours".into())
+        .ok_or("No such city of yours")?;
+    if state.overseas(c.pos) {
+        return Err("Colonies manage their own development".into());
+    }
+    Ok(c)
 }
 
 /// Share the exact refusal with the owner's view, AI and order validation.
@@ -1387,7 +1391,11 @@ pub(crate) fn found_city_at(
             founder: owner,
             name: name.clone(),
             pos,
-            population: if legionary { 2 } else { 1 },
+            population: if legionary || state.overseas(pos) {
+                2
+            } else {
+                1
+            },
             food_stored: 0,
             production_stored: 0,
             producing: None,
@@ -1452,7 +1460,7 @@ pub(crate) fn found_city_at(
         at: pos,
         veteran: military_founder,
     });
-    if legionary {
+    if legionary || state.overseas(pos) {
         settle_territory(state, id, events);
     }
     if state.player(owner).techs.contains(&TechId::CodeOfLaws) {

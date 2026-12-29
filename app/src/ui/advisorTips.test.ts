@@ -74,6 +74,9 @@ describe('situational tips', () => {
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)).toMatchObject({
       id: `tip:war:${city.id}`, title: `Defend ${city.name}`, why: `${people} has 1 military unit near ${city.name}.`,
     });
+    city.detail!.colony = true;
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe(`tip:war:${city.id}`);
+    city.detail!.colony = false;
     const faction = r.faction;
     r.faction = 'Mongols';
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)!.why).toMatch(/^The Mongols.* have 1 military unit near /);
