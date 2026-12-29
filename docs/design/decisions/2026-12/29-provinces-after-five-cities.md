@@ -5,8 +5,8 @@
 - **Five cities by hand.** Your first five cities are always run by hand. They can't be automated, though you can queue builds or leave them on a Gold or Science project.
 - **Later cities join a province.** A province always chooses its cities' economic builds. There is no Automate toggle for the player any more.
 - **Several provinces, by geography.** A province is a group of neighbouring cities. The Settler view shows, before you found a city, that it will join a province.
-- **Five focuses:** Balanced (the default), Food, Industry, Gold and Science. A focus is a lean. It breaks close calls, and it picks the project a city runs once it has nothing else worth building. The province still develops everything else first.
-- **Strategic choices stay with the player:** units, Walls, Settlers, wonders, and any building that uses a strategic resource. The player can queue several of these in a province city, and then the province carries on.
+- **Five focuses:** Balanced (the default), Food, Industry, Gold and Science. A focus gives one area priority, and it picks the project a city runs once it has nothing else worth building. The province still develops everything else first.
+- **Strategic choices stay with the player:** units, Walls, Settlers, wonders, and anything that requires a strategic resource. The player can queue several of these in a province city, and then the province carries on.
 - **A boost for delegating.** What the province chooses builds about 10% faster. What the player picks builds at normal speed. The first five cities get no boost.
 - **A better planner.** Today's Automate planner isn't good enough to run provinces and must improve.
 
