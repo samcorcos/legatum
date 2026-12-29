@@ -105,6 +105,12 @@ impl AssaultShare {
 /// What this attack and the other queued attacks on the city do together.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CityAssaultForecast {
+    /// The visible garrison falls without relief, capture or destruction of the city.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub liberated_to: Option<PlayerId>,
+    /// Visible enemy shooters can kill the conquering unit on the fallen city.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub garrison_at_risk: bool,
     /// Attacks pooled, this one included.
     pub attacks: u32,
     pub city_hp: i32,
@@ -626,12 +632,96 @@ pub fn forecast_city_assault_supported(
     alongside: &[AlongsideAttack],
     supporters: &[UnitId],
 ) -> Option<CityAssaultForecast> {
-    let forecast = super::forecast_attack_mode(view, attacker, target, mode)?;
+    let forecast = super::forecast_attack_mode_quiet(view, attacker, target, mode)?;
+    project(view, attacker, target, &forecast, alongside, supporters)
+}
+
+/// Price exposed garrisons with the same staged damage as a real volley. Only the
+/// viewer's visible ground shooters are known. Enemy hangars and orders stay private.
+pub fn visible_volley_kills(view: &PlayerView, city: &CityView, guard: &UnitView) -> bool {
+    let mut hits: Vec<_> = view
+        .units
+        .iter()
+        .filter(|u| {
+            u.ranged > 0
+                && u.hp > 0
+                && u.occupation_lock.is_none()
+                && !crate::data::is_aircraft(u.kind)
+                && view.at_war(guard.owner, u.owner)
+                && super::ranged_shot_clear(view, u, city.pos)
+        })
+        .map(|u| hit_for(view, city, u, true, Some(guard), &[]))
+        .collect();
+    if hits.is_empty() {
+        return false;
+    }
+    hits.sort_by_key(|h| h.unit);
+    run(
+        view,
+        &mut hits,
+        usize::MAX,
+        city,
+        &[],
+        &Defenders {
+            garrison: Some(guard),
+            supporters: &[],
+        },
+    )
+    .garrison
+        == Some(0)
+}
+
+fn exposed_after_capture(view: &PlayerView, city: &CityView, att: &UnitView, hp: i32) -> bool {
+    if hp <= 0
+        || city.occupation_lock.is_none()
+        || super::sacks_city(view, city)
+        || (!view.rule_experiments.limited_wars
+            && view
+                .players
+                .iter()
+                .any(|p| p.id == city.owner && p.cities == 1))
+    {
+        return false;
+    }
+    let mut guard = att.clone();
+    guard.pos = city.pos;
+    guard.fortify = 0;
+    guard.hp = if view.faction_of(att.owner) == Faction::Sparta
+        && !view
+            .rule_experiments
+            .rule_off(crate::experiments::FactionRule::SpartaCaptureHeal)
+        && crate::data::unit_class(att.kind) == Some(UnitClass::Melee)
+    {
+        crate::data::UNIT_HP
+    } else {
+        hp
+    };
+    let mut taken = city.clone();
+    taken.owner = att.owner;
+    taken.hp = 0;
+    visible_volley_kills(view, &taken, &guard)
+}
+
+pub(super) fn project(
+    view: &PlayerView,
+    attacker: UnitId,
+    target: crate::Hex,
+    forecast: &super::BattleForecast,
+    alongside: &[AlongsideAttack],
+    supporters: &[UnitId],
+) -> Option<CityAssaultForecast> {
     let city = view
         .cities
         .iter()
         .find(|c| c.pos == target && view.at_war(view.me, c.owner))?;
-    let att = view.units.iter().find(|u| u.id == attacker)?;
+    let plane;
+    let att = if let Some(u) = view.units.iter().find(|u| u.id == attacker) {
+        u
+    } else {
+        plane = super::aircraft_strike_unit(view, attacker, target)?;
+        &plane
+    };
+    let air = crate::data::is_aircraft(att.kind);
     let garrison = forecast
         .garrison
         .as_ref()
@@ -675,9 +765,11 @@ pub fn forecast_city_assault_supported(
         .then(|| {
             others
                 .iter()
-                .filter(|h| h.air && h.kind != UnitKind::StealthBomber)
-                .min_by_key(|h| h.unit)
+                .filter(|h| h.air)
                 .map(|h| (h.unit, h.kind))
+                .chain(air.then_some((att.id, att.kind)))
+                .filter(|(_, kind)| *kind != UnitKind::StealthBomber)
+                .min_by_key(|(unit, _)| *unit)
         })
         .flatten();
     others.retain(|h| Some(h.unit) != intercepted.map(|(unit, _)| unit));
@@ -697,7 +789,8 @@ pub fn forecast_city_assault_supported(
     // A melee attacker the shot destroys never attacks; a ranged strike still lands.
     let left = forecast.attacker_hp - shot_at(att.id);
     let mut hits: Vec<Hit> = Vec::new();
-    let primary = if left > 0 || ranged {
+    let stopped = intercepted.is_some_and(|(id, _)| id == att.id);
+    let primary = if !stopped && (left > 0 || ranged) {
         hits.push(primary_at(if ranged { forecast.attacker_hp } else { left }));
         0
     } else {
@@ -722,7 +815,20 @@ pub fn forecast_city_assault_supported(
     let percent = |yes: bool| if yes { 100 } else { 0 };
     let attacks = 1 + others.len() as u32;
     let can_capture = !ranged || others.iter().any(|h| !h.ranged);
+    let liberated_to = garrison
+        .filter(|u| {
+            u.owner == city.owner
+                && out.garrison == Some(0)
+                && out.supporters.iter().all(|hp| *hp == 0)
+                && !out.captured
+                && out.population > 0
+        })
+        .and_then(|u| u.occupation_lock);
     Some(CityAssaultForecast {
+        liberated_to,
+        garrison_at_risk: out.captured
+            && !ranged
+            && exposed_after_capture(view, city, att, left - out.reply),
         attacks,
         city_hp: city.hp,
         city_hp_after: out.city,
@@ -758,7 +864,9 @@ pub fn forecast_city_assault_supported(
         } else {
             None
         },
-        shares: std::iter::once((att.id, att.kind, ranged, false))
+        shares: (!stopped)
+            .then_some((att.id, att.kind, ranged, air))
+            .into_iter()
             .chain(others.iter().map(|h| (h.unit, h.kind, h.ranged, h.air)))
             .map(|(unit, kind, ranged, air)| {
                 // A melee attacker killed by city fire never landed its attack.

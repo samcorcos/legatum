@@ -440,7 +440,9 @@ fn check_references(state: &GameState) -> Result<(), String> {
         | Chronicle::GreatWork { player: p, .. }
         | Chronicle::Wonder { player: p, .. }
         | Chronicle::Eliminated { player: p, .. } => player_or_barbarian(*p),
-        Chronicle::Captured { by, from, .. } | Chronicle::Razed { by, from, .. } => {
+        Chronicle::Captured { by, from, .. }
+        | Chronicle::Liberated { by, from, .. }
+        | Chronicle::Razed { by, from, .. } => {
             player_or_barbarian(*by) && player_or_barbarian(*from)
         }
         _ => true,

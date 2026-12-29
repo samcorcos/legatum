@@ -459,3 +459,312 @@ fn the_reasons_say_the_mongols() {
     assert!(occupation::refusal(&s, unit).unwrap().ends_with(end));
     assert!(occupation::ranged_refusal(&s, unit).unwrap().ends_with(end));
 }
+
+#[test]
+fn a_ranged_kill_returns_the_city_before_elimination_in_both_turn_paths() {
+    for (limited, provinces) in [(false, false), (true, false), (false, true)] {
+        let mut s = game(&[0, 1]);
+        s.setup.rule_experiments.limited_wars = limited;
+        s.setup.rule_experiments.provinces = provinces;
+        let at = hex(5, 5);
+        let id = city(&mut s, 1, at, 6);
+        capture_city(&mut s, id, PlayerId(0), &mut vec![]);
+        s.cities.get_mut(&id).unwrap().hp = 0;
+        let guard = unit(&mut s, 0, UnitKind::Archer, at);
+        s.units.get_mut(&guard).unwrap().hp = 1;
+        let archer = unit(&mut s, 1, UnitKind::Archer, at.neighbor(2));
+        let shots = orders(
+            1,
+            vec![Order::RangedAttack {
+                unit: archer,
+                target: at,
+            }],
+        );
+        let (next, events) = resolve_turn(&s, &shots);
+        let (tactical, battle) = resolve_tactical_turn(&s, &shots);
+        for (after, log) in [(&next, &events), (&tactical, &battle)] {
+            let c = &after.cities[&id];
+            assert_eq!(c.owner, PlayerId(1), "{log:#?}");
+            assert!(c.is_capital && !c.razing && c.occupied_from.is_none());
+            assert_eq!((c.population, c.resistance), (s.cities[&id].population, 0));
+            assert_eq!(after.map.get(at).unwrap().owner, Some(PlayerId(1)));
+            assert_eq!(
+                log.iter()
+                    .filter(|e| matches!(e,Event::CityLiberated{city,..} if *city==id))
+                    .count(),
+                1
+            );
+            assert!(!log.iter().any(|e| matches!(e, Event::CityCaptured { .. })));
+        }
+        assert!(next.player(PlayerId(1)).alive);
+        assert!(!next.player(PlayerId(0)).alive);
+        assert!(next.history.chronicle.iter().any(|e| matches!(
+            e,
+            crate::history::Chronicle::Liberated {
+                by: PlayerId(1),
+                ..
+            }
+        )));
+    }
+}
+
+#[test]
+fn a_replacement_must_belong_to_the_occupier() {
+    for relief_owner in [0, 2] {
+        let mut s = game(&[0, 1, 0]);
+        let at = hex(5, 5);
+        let id = city(&mut s, 1, at, 4);
+        capture_city(&mut s, id, PlayerId(0), &mut vec![]);
+        s.cities.get_mut(&id).unwrap().hp = 0;
+        let guard = unit(&mut s, 0, UnitKind::Spearman, at);
+        s.units.get_mut(&guard).unwrap().hp = 1;
+        let settler = unit(&mut s, 0, UnitKind::Settler, at);
+        let relief = unit(&mut s, relief_owner, UnitKind::Scout, at.neighbor(0));
+        let shooter = unit(&mut s, 1, UnitKind::Archer, at.neighbor(3));
+        let mut os = orders(
+            1,
+            vec![Order::RangedAttack {
+                unit: shooter,
+                target: at,
+            }],
+        );
+        os.insert(
+            PlayerId(relief_owner),
+            vec![Order::MoveUnit {
+                unit: relief,
+                to: at,
+            }],
+        );
+        let (after, events) = resolve_tactical_turn(&s, &os);
+        if relief_owner == 0 {
+            assert!(
+                occupation::lock(&after, &after.units[&relief]).is_some(),
+                "{events:#?}"
+            );
+            assert_eq!(after.cities[&id].owner, PlayerId(0));
+        } else {
+            assert_eq!(after.cities[&id].owner, PlayerId(1), "{events:#?}");
+            assert_ne!(after.units[&relief].pos, at);
+            assert_ne!(after.units[&settler].pos, at);
+        }
+    }
+}
+
+#[test]
+fn only_active_occupations_with_a_combat_death_return() {
+    let (mut s, id, guard) = occupied();
+    let mut events = vec![];
+    battle::destroy_unit(&mut s, guard, &mut events);
+    let mut lost = s.clone();
+    lost.player_mut(PlayerId(1)).alive = false;
+    occupation::return_unrelieved(&mut lost, &mut events);
+    assert_eq!(lost.cities[&id].owner, PlayerId(0));
+    let (empty, _) = resolve_tactical_turn(&s, &no_orders());
+    assert_eq!(empty.cities[&id].owner, PlayerId(0));
+    make_peace(&mut s);
+    occupation::return_unrelieved(&mut s, &mut events);
+    assert_eq!(s.cities[&id].owner, PlayerId(0));
+}
+
+#[test]
+fn a_third_party_kills_the_new_captor_with_a_held_shot() {
+    let mut s = game(&[0, 1, 2]);
+    let at = hex(5, 5);
+    let id = city(&mut s, 0, at, 8);
+    capture_city(&mut s, id, PlayerId(1), &mut vec![]);
+    s.cities.get_mut(&id).unwrap().hp = 0;
+    let captor = unit(&mut s, 2, UnitKind::Spearman, at.neighbor(1));
+    s.units.get_mut(&captor).unwrap().hp = 1;
+    let shooter = unit(&mut s, 0, UnitKind::Archer, at.neighbor(4));
+    let mut os = orders(
+        0,
+        vec![Order::RangedAttack {
+            unit: shooter,
+            target: at,
+        }],
+    );
+    os.insert(
+        PlayerId(2),
+        vec![Order::MoveUnit {
+            unit: captor,
+            to: at,
+        }],
+    );
+    let (next, events) = resolve_tactical_turn(&s, &os);
+    assert!(
+        events.iter().any(|e| matches!(
+            e,
+            Event::CityCaptured {
+                to: PlayerId(2),
+                ..
+            }
+        )),
+        "{events:#?}"
+    );
+    assert!(
+        events.iter().any(|e| matches!(
+            e,
+            Event::CityLiberated {
+                from: PlayerId(2),
+                to: PlayerId(1),
+                ..
+            }
+        )),
+        "{events:#?}"
+    );
+    assert_eq!(next.cities[&id].owner, PlayerId(1));
+    assert_eq!(next.cities[&id].occupied_from, None);
+    assert_eq!(next.cities[&id].population, 2);
+}
+
+#[test]
+fn the_hangar_is_lost_unless_the_planes_already_rebased() {
+    let (mut s, id, guard) = occupied();
+    let at = s.cities[&id].pos;
+    s.cities.get_mut(&id).unwrap().hp = 0;
+    let base = city(&mut s, 0, hex(1, 1), 2);
+    air::base_new(&mut s, id, UnitKind::Bomber);
+    air::base_new(&mut s, id, UnitKind::Bomber);
+    let (escape, lost) = (s.aircraft[0].id, s.aircraft[1].id);
+    s.units.get_mut(&guard).unwrap().hp = 1;
+    let shooter = unit(&mut s, 1, UnitKind::Archer, at.neighbor(2));
+    let mut os = orders(
+        1,
+        vec![Order::RangedAttack {
+            unit: shooter,
+            target: at,
+        }],
+    );
+    os.insert(
+        PlayerId(0),
+        vec![Order::Rebase {
+            plane: escape,
+            to: base,
+        }],
+    );
+    let (next, events) = resolve_tactical_turn(&s, &os);
+    assert_eq!(next.cities[&id].owner, PlayerId(1), "{events:?}");
+    assert_eq!(
+        air::find(&next, escape).map(|a| a.city),
+        Some(base),
+        "{events:?}"
+    );
+    assert!(air::find(&next, lost).is_none());
+}
+
+#[test]
+fn returns_resolve_in_city_order_and_preserve_the_surviving_city() {
+    let (mut s, id, first) = occupied();
+    let other = city(&mut s, 1, hex(9, 8), 4);
+    capture_city(&mut s, other, PlayerId(0), &mut vec![]);
+    let second = unit(&mut s, 0, UnitKind::Scout, hex(9, 8));
+    let c = s.cities.get_mut(&id).unwrap();
+    c.razing = true;
+    c.hp = 8;
+    c.walls_level = 2;
+    c.walls_damage = 50;
+    c.walls_breached_by = Some(PlayerId(0));
+    let mut events = vec![];
+    for u in [second, first] {
+        battle::destroy_unit(&mut s, u, &mut events);
+    }
+    occupation::return_unrelieved(&mut s, &mut events);
+    let returned: Vec<_> = events
+        .iter()
+        .filter_map(|e| {
+            if let Event::CityLiberated { city, .. } = e {
+                Some(*city)
+            } else {
+                None
+            }
+        })
+        .collect();
+    assert_eq!(returned, vec![id, other]);
+    let c = &s.cities[&id];
+    assert_eq!((c.hp, c.walls_level, c.walls_damage), (8, 2, 50));
+    assert!(!c.razing && c.walls_breached_by.is_none());
+}
+
+#[test]
+fn the_forecast_names_the_displaced_owner_only_from_a_visible_guard() {
+    use crate::forecast::{AttackMode, forecast_attack_mode};
+    let mut s = game(&[0, 1, 2, 3]);
+    let at = hex(5, 5);
+    let id = city(&mut s, 1, at, 4);
+    capture_city(&mut s, id, PlayerId(0), &mut vec![]);
+    s.cities.get_mut(&id).unwrap().hp = 0;
+    let guard = unit(&mut s, 0, UnitKind::Scout, at);
+    s.units.get_mut(&guard).unwrap().hp = 1;
+    let archer = unit(&mut s, 2, UnitKind::Archer, at.neighbor(0));
+    let v = crate::player_view(&s, PlayerId(2));
+    assert_eq!(
+        v.cities.iter().find(|c| c.id == id).unwrap().occupied_from,
+        None
+    );
+    let f = forecast_attack_mode(&v, archer, at, AttackMode::Ranged).unwrap();
+    assert_eq!(f.liberated_to, Some(PlayerId(1)));
+    let (next, events) = resolve_tactical_turn(
+        &s,
+        &orders(
+            2,
+            vec![Order::RangedAttack {
+                unit: archer,
+                target: at,
+            }],
+        ),
+    );
+    for p in [0, 1, 2, 3] {
+        let log = crate::event_visibility::visible_events(
+            &events,
+            &crate::player_view(&s, PlayerId(p)),
+            &crate::player_view(&next, PlayerId(p)),
+        );
+        assert_eq!(
+            log.iter()
+                .any(|e| matches!(e.as_event(), Some(Event::CityLiberated { .. }))),
+            p != 3
+        );
+    }
+}
+
+#[test]
+fn returning_a_city_does_not_reset_the_limited_war_first_storm() {
+    for limited in [false, true] {
+        let mut s = game(&[0, 1]);
+        s.setup.rule_experiments.limited_wars = limited;
+        let at = hex(5, 5);
+        let id = city(&mut s, 1, at, 8);
+        capture_city(&mut s, id, PlayerId(0), &mut vec![]);
+        assert_eq!(s.cities[&id].population, 4);
+        let guard = unit(&mut s, 0, UnitKind::Spearman, at);
+        let mut events = vec![];
+        battle::destroy_unit(&mut s, guard, &mut events);
+        occupation::return_unrelieved(&mut s, &mut events);
+        assert_eq!(s.cities[&id].population, 4);
+        capture_city(&mut s, id, PlayerId(0), &mut vec![]);
+        assert_eq!(s.cities[&id].population, if limited { 4 } else { 2 });
+    }
+}
+
+#[test]
+fn capture_risk_depends_only_on_visible_shooters_and_a_live_lock() {
+    use crate::forecast::{AttackMode, forecast_attack_mode};
+    let mut s = game(&[0, 1]);
+    let at = hex(5, 5);
+    let id = city(&mut s, 1, at, 4);
+    s.cities.get_mut(&id).unwrap().hp = 0;
+    let attacker = unit(&mut s, 0, UnitKind::Spearman, at.neighbor(2));
+    s.units.get_mut(&attacker).unwrap().hp = 1;
+    let shooter = unit(&mut s, 1, UnitKind::Archer, at.neighbor(3));
+    let risk = |v: &crate::PlayerView| {
+        forecast_attack_mode(v, attacker, at, AttackMode::Melee)
+            .unwrap()
+            .garrison_at_risk
+    };
+    assert!(!risk(&crate::player_view(&s, PlayerId(0))));
+    city(&mut s, 1, hex(10, 8), 3);
+    let mut v = crate::player_view(&s, PlayerId(0));
+    assert!(risk(&v));
+    v.units.retain(|u| u.id != shooter);
+    assert!(!risk(&v));
+}

@@ -47,6 +47,7 @@ export function feedbackForTurn(events: readonly Event[], viewer: PlayerView, pr
       case 'UnitDestroyed': if (e.owner === viewer.me) calls.add('battleLost'); break;
       case 'RuinExplored': if (e.owner === viewer.me) calls.add('discovery'); break;
       case 'CityFounded': if (e.owner === viewer.me) calls.add('cityFounded'); break;
+      case 'CityLiberated':
       case 'CityCaptured':
         if (e.to === viewer.me) calls.add('cityCaptured');
         if (e.from === viewer.me) calls.add('cityLost');
