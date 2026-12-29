@@ -2230,426 +2230,427 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
         .filter(|p| p.alive)
         .map(|p| p.id)
         .collect();
-    let industry = state.setup.rule_experiments.industry;
     for p in ids {
-        let users = current_users(state, p);
-        let ind_users = current_industry_users(state, p);
-        let player = state.player(p);
-        if users.is_empty()
-            && ind_users.is_empty()
-            && player.supply.is_empty()
-            && player.industry_supply.is_empty()
-        {
-            continue;
-        }
-        let turn = state.turn;
-        let mut records: Vec<SupplyRecord> = users
-            .iter()
-            .map(|&(user, resource)| SupplyRecord {
-                user,
-                resource,
-                since: record(player, user)
-                    .filter(|r| r.resource == resource)
-                    .map_or(turn, |r| r.since),
-                idle: false,
-            })
-            .collect();
-        let reason = |resource, idle, supplied| {
-            (idle > 0 && supplied == 0).then(|| zero_supply_reason(state, p, resource, None))
-        };
-        let mut changes = Vec::new();
-        let mut cached_supply: Option<ViewSupply> = None;
+        update_player_supply(state, p, events);
+    }
+}
 
-        if !industry {
-            for resource in Resource::STRATEGIC {
-                let mut order: Vec<usize> = (0..records.len())
-                    .filter(|i| records[*i].resource == resource)
-                    .collect();
-                let was = player
-                    .supply
-                    .iter()
-                    .filter(|r| r.resource == resource && r.idle)
-                    .count() as u32;
-                if order.is_empty() && was == 0 {
-                    continue;
-                }
-                let supply = cached_supply
-                    .get_or_insert_with(|| ViewSupply::without_plants(state, p, None))
-                    .supplied(p, resource);
-                debug_assert_eq!(supply, supplied(state, p, resource));
-                order.sort_by_key(|i| (records[*i].since, supply_priority_key(records[*i].user)));
-                for (rank, i) in order.iter().enumerate() {
-                    records[*i].idle = rank as i32 >= supply;
-                }
-                let idle = order.iter().filter(|i| records[**i].idle).count() as u32;
-                if idle != was {
-                    changes.push(Event::SupplyShortage {
-                        player: p,
-                        resource,
-                        idle,
-                        reason: reason(resource, idle, supply),
-                        supplied: supply,
-                        used: order.len() as u32,
-                    });
-                }
-            }
-            let player_mut = state.player_mut(p);
-            player_mut.supply = records;
-            player_mut.industry_supply.clear();
-            events.extend(changes);
-            continue;
-        }
+/// `update_supply` for one empire. Reads and writes no other empire's records.
+fn update_player_supply(state: &mut GameState, p: PlayerId, events: &mut Vec<Event>) {
+    let industry = state.setup.rule_experiments.industry;
+    let users = current_users(state, p);
+    let ind_users = current_industry_users(state, p);
+    let player = state.player(p);
+    if users.is_empty()
+        && ind_users.is_empty()
+        && player.supply.is_empty()
+        && player.industry_supply.is_empty()
+    {
+        return;
+    }
+    let turn = state.turn;
+    let mut records: Vec<SupplyRecord> = users
+        .iter()
+        .map(|&(user, resource)| SupplyRecord {
+            user,
+            resource,
+            since: record(player, user)
+                .filter(|r| r.resource == resource)
+                .map_or(turn, |r| r.since),
+            idle: false,
+        })
+        .collect();
+    let reason = |resource, idle, supplied| {
+        (idle > 0 && supplied == 0).then(|| zero_supply_reason(state, p, resource, None))
+    };
+    let mut changes = Vec::new();
+    let mut cached_supply: Option<ViewSupply> = None;
 
-        // Industry (Beta) 3-layer acyclic resolver:
-        // Layer 1: Raw Iron (Forges) -> determines working Forges, Factories, Steel, synthetic Niter.
-        // Layer 2: Raw Niter + Munitions jointly oldest-first (Coal-starved Rifleman never strands Niter).
-        // Layer 3: Steel, Machines and shared Chip Fab batches jointly oldest-first.
-        use crate::industry::{
-            IndustrySupplyRecord, ManufacturedGood as MG, SupplyBottleneck as SB,
-        };
-
-        let mut ind_records: Vec<IndustrySupplyRecord> = ind_users
-            .iter()
-            .map(|&(user, material)| IndustrySupplyRecord {
-                user,
-                material,
-                since: crate::industry::industry_record(player, user, material)
-                    .map_or(turn, |r| r.since),
-                idle: false,
-                bottleneck: None,
-            })
-            .collect();
-
-        let vs = cached_supply.get_or_insert_with(|| ViewSupply::without_plants(state, p, None));
-        let iron_supply = vs.supplied(p, Resource::Iron);
-        let coal_supply = if known_to(state.setup.rule_experiments, Resource::Coal, &player.techs) {
-            vs.supplied(p, Resource::Coal)
-        } else {
-            0
-        };
-        let oil_supply = if known_to(state.setup.rule_experiments, Resource::Oil, &player.techs) {
-            vs.supplied(p, Resource::Oil)
-        } else {
-            0
-        };
-        let silicon_supply = if known_to(
-            state.setup.rule_experiments,
-            Resource::Silicon,
-            &player.techs,
-        ) {
-            vs.supplied(p, Resource::Silicon)
-        } else {
-            0
-        };
-        let base_niter_supply = vs.supplied(p, Resource::Niter);
-
-        // Layer 1: Raw Iron (Forges only in industry mode).
-        {
+    if !industry {
+        for resource in Resource::STRATEGIC {
             let mut order: Vec<usize> = (0..records.len())
-                .filter(|i| records[*i].resource == Resource::Iron)
+                .filter(|i| records[*i].resource == resource)
                 .collect();
             let was = player
                 .supply
                 .iter()
-                .filter(|r| r.resource == Resource::Iron && r.idle)
+                .filter(|r| r.resource == resource && r.idle)
                 .count() as u32;
-            if !order.is_empty() || was > 0 {
-                order.sort_by_key(|i| (records[*i].since, supply_priority_key(records[*i].user)));
-                for (rank, i) in order.iter().enumerate() {
-                    records[*i].idle = rank as i32 >= iron_supply;
-                }
-                let idle = order.iter().filter(|i| records[**i].idle).count() as u32;
-                if idle != was {
-                    changes.push(Event::SupplyShortage {
-                        player: p,
-                        resource: Resource::Iron,
-                        idle,
-                        reason: reason(Resource::Iron, idle, iron_supply),
-                        supplied: iron_supply,
-                        used: order.len() as u32,
-                    });
-                }
+            if order.is_empty() && was == 0 {
+                continue;
             }
-        }
-
-        // Now working Forges, working Factories, Steel supply, and synthetic Niter are exact.
-        let working_forges = state
-            .cities_of(p)
-            .filter(|c| forge_online(state, c, &records))
-            .count() as i32;
-        let diverted_forges = state
-            .cities_of(p)
-            .filter(|c| factory_online(state, c, &records) && crate::industry::steel_diverted(c))
-            .count() as i32;
-        let steel_supply =
-            (working_forges - diverted_forges).max(0) * crate::industry::STEEL_PER_FORGE;
-        let working_factories = state
-            .cities_of(p)
-            .filter(|c| factory_online(state, c, &records))
-            .count() as i32
-            * crate::industry::MACHINES_PER_FACTORY;
-        let working_mw = state
-            .cities_of(p)
-            .filter(|c| crate::industry::city_has_working_munitions_works(state, c))
-            .count() as i32
-            * crate::industry::MUNITIONS_PER_WORKS;
-
-        let niter_supply =
-            base_niter_supply + synthetic_supply(state, p, Resource::Niter, &records);
-
-        // Layer 2: Joint Niter + Munitions oldest-first allocation.
-        {
-            #[derive(Clone, Copy)]
-            enum NiterSlot {
-                Raw(usize),
-                Munitions(usize),
+            let supply = cached_supply
+                .get_or_insert_with(|| ViewSupply::without_plants(state, p, None))
+                .supplied(p, resource);
+            debug_assert_eq!(supply, supplied(state, p, resource));
+            order.sort_by_key(|i| (records[*i].since, supply_priority_key(records[*i].user)));
+            for (rank, i) in order.iter().enumerate() {
+                records[*i].idle = rank as i32 >= supply;
             }
-            let mut order = Vec::new();
-            for (i, r) in records.iter().enumerate() {
-                if r.resource == Resource::Niter {
-                    order.push((r.since, supply_priority_key(r.user), NiterSlot::Raw(i)));
-                }
-            }
-            for (i, r) in ind_records.iter().enumerate() {
-                if r.material == MG::Munitions {
-                    order.push((
-                        r.since,
-                        supply_priority_key(r.user),
-                        NiterSlot::Munitions(i),
-                    ));
-                }
-            }
-            order.sort_by_key(|&(since, key, _)| (since, key));
-
-            let mut niter_rem = niter_supply;
-            let mut coal_rem = coal_supply;
-            let mut mw_rem = working_mw;
-            let mut raw_niter_used = 0u32;
-            let mut raw_niter_idle = 0u32;
-            let mut mun_used = 0u32;
-            let mut mun_idle = 0u32;
-
-            for &(_, _, slot) in &order {
-                match slot {
-                    NiterSlot::Raw(i) => {
-                        raw_niter_used += 1;
-                        if niter_rem >= 1 {
-                            niter_rem -= 1;
-                            records[i].idle = false;
-                        } else {
-                            records[i].idle = true;
-                            raw_niter_idle += 1;
-                        }
-                    }
-                    NiterSlot::Munitions(i) => {
-                        mun_used += 1;
-                        if mw_rem >= 1 && niter_rem >= 1 && coal_rem >= 1 {
-                            mw_rem -= 1;
-                            niter_rem -= 1;
-                            coal_rem -= 1;
-                            ind_records[i].idle = false;
-                            ind_records[i].bottleneck = None;
-                        } else {
-                            ind_records[i].idle = true;
-                            ind_records[i].bottleneck = Some(if mw_rem == 0 {
-                                SB::MunitionsWorks
-                            } else if niter_rem == 0 {
-                                SB::Niter
-                            } else {
-                                SB::Coal
-                            });
-                            mun_idle += 1;
-                        }
-                    }
-                }
-            }
-
-            let was_niter = player
-                .supply
-                .iter()
-                .filter(|r| r.resource == Resource::Niter && r.idle)
-                .count() as u32;
-            if raw_niter_idle != was_niter {
+            let idle = order.iter().filter(|i| records[**i].idle).count() as u32;
+            if idle != was {
                 changes.push(Event::SupplyShortage {
                     player: p,
-                    resource: Resource::Niter,
-                    idle: raw_niter_idle,
-                    reason: reason(Resource::Niter, raw_niter_idle, niter_supply),
-                    supplied: niter_supply,
-                    used: raw_niter_used + mun_used,
-                });
-            }
-            let was_mun = player
-                .industry_supply
-                .iter()
-                .filter(|r| r.material == MG::Munitions && r.idle)
-                .count() as u32;
-            let mun_covered = (mun_used - mun_idle) as i32;
-            let mun_cap = mun_covered + mw_rem.min(niter_rem).min(coal_rem);
-            if mun_idle != was_mun {
-                changes.push(Event::MunitionsShortage {
-                    player: p,
-                    idle: mun_idle,
-                    supplied: mun_cap,
-                    used: mun_used,
+                    resource,
+                    idle,
+                    reason: reason(resource, idle, supply),
+                    supplied: supply,
+                    used: order.len() as u32,
                 });
             }
         }
-
-        // Layer 3: a batch runs only when it can take all inputs together.
-        {
-            let mut order: Vec<_> = ind_records
-                .iter()
-                .enumerate()
-                .filter(|(_, r)| r.material != MG::Munitions)
-                .map(|(i, r)| (r.since, supply_priority_key(r.user), i))
-                .collect();
-            order.sort_by_key(|&(since, key, _)| (since, key));
-
-            let mut steel_rem = steel_supply;
-            let mut oil_rem = oil_supply;
-            let mut factory_rem = working_factories;
-            let mut steel_used = 0u32;
-            let mut steel_idle = 0u32;
-            let mut mach_used = 0u32;
-            let mut mach_idle = 0u32;
-            let oil_per_batch =
-                crate::industry::oil_per_batch(player.techs.contains(&TechId::NuclearFission));
-            let mut fabs = state
-                .cities_of(p)
-                .filter(|c| crate::industry::city_has_working_chip_fab(state, c))
-                .count() as i32;
-            let mut silicon = silicon_supply;
-            let mut chips_left = 0;
-            let mut chip_used = 0u32;
-            let mut chip_idle = 0u32;
-
-            for &(_, _, i) in &order {
-                match ind_records[i].material {
-                    MG::Steel => {
-                        steel_used += 1;
-                        if steel_rem >= 1 {
-                            steel_rem -= 1;
-                            ind_records[i].idle = false;
-                            ind_records[i].bottleneck = None;
-                        } else {
-                            ind_records[i].idle = true;
-                            ind_records[i].bottleneck = Some(SB::Forge);
-                            steel_idle += 1;
-                        }
-                    }
-                    MG::Machines => {
-                        mach_used += 1;
-                        if factory_rem >= 1 && steel_rem >= 1 && oil_rem >= 1 {
-                            factory_rem -= 1;
-                            steel_rem -= 1;
-                            oil_rem -= 1;
-                            ind_records[i].idle = false;
-                            ind_records[i].bottleneck = None;
-                        } else {
-                            ind_records[i].idle = true;
-                            ind_records[i].bottleneck = Some(if factory_rem == 0 {
-                                SB::Factory
-                            } else if steel_rem == 0 {
-                                SB::Steel
-                            } else {
-                                SB::Oil
-                            });
-                            mach_idle += 1;
-                        }
-                    }
-                    MG::Microchips => {
-                        chip_used += 1;
-                        if chips_left == 0 {
-                            let missing = if fabs == 0 {
-                                Some(SB::ChipFab)
-                            } else if silicon == 0 {
-                                Some(SB::Silicon)
-                            } else if factory_rem == 0 {
-                                Some(SB::Factory)
-                            } else if steel_rem == 0 {
-                                Some(SB::Steel)
-                            } else if oil_rem < oil_per_batch {
-                                Some(SB::Oil)
-                            } else {
-                                None
-                            };
-                            if missing.is_some() {
-                                ind_records[i].idle = true;
-                                ind_records[i].bottleneck = missing;
-                                chip_idle += 1;
-                                continue;
-                            }
-                            fabs -= 1;
-                            silicon -= 1;
-                            factory_rem -= 1;
-                            steel_rem -= 1;
-                            oil_rem -= oil_per_batch;
-                            mach_used += 1;
-                            chips_left = crate::industry::MICROCHIPS_PER_FAB;
-                        }
-                        chips_left -= 1;
-                    }
-                    MG::Munitions => unreachable!(),
-                }
-            }
-
-            let was_steel = player
-                .industry_supply
-                .iter()
-                .filter(|r| r.material == MG::Steel && r.idle)
-                .count() as u32;
-            if steel_idle != was_steel {
-                changes.push(Event::SteelShortage {
-                    player: p,
-                    idle: steel_idle,
-                    supplied: steel_supply,
-                    used: steel_used + mach_used,
-                });
-            }
-            let was_mach = player
-                .industry_supply
-                .iter()
-                .filter(|r| r.material == MG::Machines && r.idle)
-                .count() as u32;
-            let mach_covered = (mach_used - mach_idle) as i32;
-            let mach_cap = mach_covered + factory_rem.min(steel_rem).min(oil_rem);
-            if mach_idle != was_mach {
-                changes.push(Event::MachinesShortage {
-                    player: p,
-                    idle: mach_idle,
-                    supplied: mach_cap,
-                    used: mach_used,
-                });
-            }
-            let was_chip = player
-                .industry_supply
-                .iter()
-                .filter(|r| r.material == MG::Microchips && r.idle)
-                .count() as u32;
-            if chip_idle != was_chip {
-                let more = fabs
-                    .min(silicon)
-                    .min(factory_rem)
-                    .min(steel_rem)
-                    .min(oil_rem / oil_per_batch);
-                changes.push(Event::MicrochipsShortage {
-                    player: p,
-                    idle: chip_idle,
-                    used: chip_used,
-                    supplied: (chip_used - chip_idle) as i32
-                        + chips_left
-                        + more * crate::industry::MICROCHIPS_PER_FAB,
-                });
-            }
-        }
-
-        ind_records.sort_by_key(|r| (r.user, r.material));
         let player_mut = state.player_mut(p);
         player_mut.supply = records;
-        player_mut.industry_supply = ind_records;
+        player_mut.industry_supply.clear();
         events.extend(changes);
+        return;
     }
+
+    // Industry (Beta) 3-layer acyclic resolver:
+    // Layer 1: Raw Iron (Forges) -> determines working Forges, Factories, Steel, synthetic Niter.
+    // Layer 2: Raw Niter + Munitions jointly oldest-first (Coal-starved Rifleman never strands Niter).
+    // Layer 3: Steel, Machines and shared Chip Fab batches jointly oldest-first.
+    use crate::industry::{IndustrySupplyRecord, ManufacturedGood as MG, SupplyBottleneck as SB};
+
+    let mut ind_records: Vec<IndustrySupplyRecord> = ind_users
+        .iter()
+        .map(|&(user, material)| IndustrySupplyRecord {
+            user,
+            material,
+            since: crate::industry::industry_record(player, user, material)
+                .map_or(turn, |r| r.since),
+            idle: false,
+            bottleneck: None,
+        })
+        .collect();
+
+    let vs = cached_supply.get_or_insert_with(|| ViewSupply::without_plants(state, p, None));
+    let iron_supply = vs.supplied(p, Resource::Iron);
+    let coal_supply = if known_to(state.setup.rule_experiments, Resource::Coal, &player.techs) {
+        vs.supplied(p, Resource::Coal)
+    } else {
+        0
+    };
+    let oil_supply = if known_to(state.setup.rule_experiments, Resource::Oil, &player.techs) {
+        vs.supplied(p, Resource::Oil)
+    } else {
+        0
+    };
+    let silicon_supply = if known_to(
+        state.setup.rule_experiments,
+        Resource::Silicon,
+        &player.techs,
+    ) {
+        vs.supplied(p, Resource::Silicon)
+    } else {
+        0
+    };
+    let base_niter_supply = vs.supplied(p, Resource::Niter);
+
+    // Layer 1: Raw Iron (Forges only in industry mode).
+    {
+        let mut order: Vec<usize> = (0..records.len())
+            .filter(|i| records[*i].resource == Resource::Iron)
+            .collect();
+        let was = player
+            .supply
+            .iter()
+            .filter(|r| r.resource == Resource::Iron && r.idle)
+            .count() as u32;
+        if !order.is_empty() || was > 0 {
+            order.sort_by_key(|i| (records[*i].since, supply_priority_key(records[*i].user)));
+            for (rank, i) in order.iter().enumerate() {
+                records[*i].idle = rank as i32 >= iron_supply;
+            }
+            let idle = order.iter().filter(|i| records[**i].idle).count() as u32;
+            if idle != was {
+                changes.push(Event::SupplyShortage {
+                    player: p,
+                    resource: Resource::Iron,
+                    idle,
+                    reason: reason(Resource::Iron, idle, iron_supply),
+                    supplied: iron_supply,
+                    used: order.len() as u32,
+                });
+            }
+        }
+    }
+
+    // Now working Forges, working Factories, Steel supply, and synthetic Niter are exact.
+    let working_forges = state
+        .cities_of(p)
+        .filter(|c| forge_online(state, c, &records))
+        .count() as i32;
+    let diverted_forges = state
+        .cities_of(p)
+        .filter(|c| factory_online(state, c, &records) && crate::industry::steel_diverted(c))
+        .count() as i32;
+    let steel_supply = (working_forges - diverted_forges).max(0) * crate::industry::STEEL_PER_FORGE;
+    let working_factories = state
+        .cities_of(p)
+        .filter(|c| factory_online(state, c, &records))
+        .count() as i32
+        * crate::industry::MACHINES_PER_FACTORY;
+    let working_mw = state
+        .cities_of(p)
+        .filter(|c| crate::industry::city_has_working_munitions_works(state, c))
+        .count() as i32
+        * crate::industry::MUNITIONS_PER_WORKS;
+
+    let niter_supply = base_niter_supply + synthetic_supply(state, p, Resource::Niter, &records);
+
+    // Layer 2: Joint Niter + Munitions oldest-first allocation.
+    {
+        #[derive(Clone, Copy)]
+        enum NiterSlot {
+            Raw(usize),
+            Munitions(usize),
+        }
+        let mut order = Vec::new();
+        for (i, r) in records.iter().enumerate() {
+            if r.resource == Resource::Niter {
+                order.push((r.since, supply_priority_key(r.user), NiterSlot::Raw(i)));
+            }
+        }
+        for (i, r) in ind_records.iter().enumerate() {
+            if r.material == MG::Munitions {
+                order.push((
+                    r.since,
+                    supply_priority_key(r.user),
+                    NiterSlot::Munitions(i),
+                ));
+            }
+        }
+        order.sort_by_key(|&(since, key, _)| (since, key));
+
+        let mut niter_rem = niter_supply;
+        let mut coal_rem = coal_supply;
+        let mut mw_rem = working_mw;
+        let mut raw_niter_used = 0u32;
+        let mut raw_niter_idle = 0u32;
+        let mut mun_used = 0u32;
+        let mut mun_idle = 0u32;
+
+        for &(_, _, slot) in &order {
+            match slot {
+                NiterSlot::Raw(i) => {
+                    raw_niter_used += 1;
+                    if niter_rem >= 1 {
+                        niter_rem -= 1;
+                        records[i].idle = false;
+                    } else {
+                        records[i].idle = true;
+                        raw_niter_idle += 1;
+                    }
+                }
+                NiterSlot::Munitions(i) => {
+                    mun_used += 1;
+                    if mw_rem >= 1 && niter_rem >= 1 && coal_rem >= 1 {
+                        mw_rem -= 1;
+                        niter_rem -= 1;
+                        coal_rem -= 1;
+                        ind_records[i].idle = false;
+                        ind_records[i].bottleneck = None;
+                    } else {
+                        ind_records[i].idle = true;
+                        ind_records[i].bottleneck = Some(if mw_rem == 0 {
+                            SB::MunitionsWorks
+                        } else if niter_rem == 0 {
+                            SB::Niter
+                        } else {
+                            SB::Coal
+                        });
+                        mun_idle += 1;
+                    }
+                }
+            }
+        }
+
+        let was_niter = player
+            .supply
+            .iter()
+            .filter(|r| r.resource == Resource::Niter && r.idle)
+            .count() as u32;
+        if raw_niter_idle != was_niter {
+            changes.push(Event::SupplyShortage {
+                player: p,
+                resource: Resource::Niter,
+                idle: raw_niter_idle,
+                reason: reason(Resource::Niter, raw_niter_idle, niter_supply),
+                supplied: niter_supply,
+                used: raw_niter_used + mun_used,
+            });
+        }
+        let was_mun = player
+            .industry_supply
+            .iter()
+            .filter(|r| r.material == MG::Munitions && r.idle)
+            .count() as u32;
+        let mun_covered = (mun_used - mun_idle) as i32;
+        let mun_cap = mun_covered + mw_rem.min(niter_rem).min(coal_rem);
+        if mun_idle != was_mun {
+            changes.push(Event::MunitionsShortage {
+                player: p,
+                idle: mun_idle,
+                supplied: mun_cap,
+                used: mun_used,
+            });
+        }
+    }
+
+    // Layer 3: a batch runs only when it can take all inputs together.
+    {
+        let mut order: Vec<_> = ind_records
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r.material != MG::Munitions)
+            .map(|(i, r)| (r.since, supply_priority_key(r.user), i))
+            .collect();
+        order.sort_by_key(|&(since, key, _)| (since, key));
+
+        let mut steel_rem = steel_supply;
+        let mut oil_rem = oil_supply;
+        let mut factory_rem = working_factories;
+        let mut steel_used = 0u32;
+        let mut steel_idle = 0u32;
+        let mut mach_used = 0u32;
+        let mut mach_idle = 0u32;
+        let oil_per_batch =
+            crate::industry::oil_per_batch(player.techs.contains(&TechId::NuclearFission));
+        let mut fabs = state
+            .cities_of(p)
+            .filter(|c| crate::industry::city_has_working_chip_fab(state, c))
+            .count() as i32;
+        let mut silicon = silicon_supply;
+        let mut chips_left = 0;
+        let mut chip_used = 0u32;
+        let mut chip_idle = 0u32;
+
+        for &(_, _, i) in &order {
+            match ind_records[i].material {
+                MG::Steel => {
+                    steel_used += 1;
+                    if steel_rem >= 1 {
+                        steel_rem -= 1;
+                        ind_records[i].idle = false;
+                        ind_records[i].bottleneck = None;
+                    } else {
+                        ind_records[i].idle = true;
+                        ind_records[i].bottleneck = Some(SB::Forge);
+                        steel_idle += 1;
+                    }
+                }
+                MG::Machines => {
+                    mach_used += 1;
+                    if factory_rem >= 1 && steel_rem >= 1 && oil_rem >= 1 {
+                        factory_rem -= 1;
+                        steel_rem -= 1;
+                        oil_rem -= 1;
+                        ind_records[i].idle = false;
+                        ind_records[i].bottleneck = None;
+                    } else {
+                        ind_records[i].idle = true;
+                        ind_records[i].bottleneck = Some(if factory_rem == 0 {
+                            SB::Factory
+                        } else if steel_rem == 0 {
+                            SB::Steel
+                        } else {
+                            SB::Oil
+                        });
+                        mach_idle += 1;
+                    }
+                }
+                MG::Microchips => {
+                    chip_used += 1;
+                    if chips_left == 0 {
+                        let missing = if fabs == 0 {
+                            Some(SB::ChipFab)
+                        } else if silicon == 0 {
+                            Some(SB::Silicon)
+                        } else if factory_rem == 0 {
+                            Some(SB::Factory)
+                        } else if steel_rem == 0 {
+                            Some(SB::Steel)
+                        } else if oil_rem < oil_per_batch {
+                            Some(SB::Oil)
+                        } else {
+                            None
+                        };
+                        if missing.is_some() {
+                            ind_records[i].idle = true;
+                            ind_records[i].bottleneck = missing;
+                            chip_idle += 1;
+                            continue;
+                        }
+                        fabs -= 1;
+                        silicon -= 1;
+                        factory_rem -= 1;
+                        steel_rem -= 1;
+                        oil_rem -= oil_per_batch;
+                        mach_used += 1;
+                        chips_left = crate::industry::MICROCHIPS_PER_FAB;
+                    }
+                    chips_left -= 1;
+                }
+                MG::Munitions => unreachable!(),
+            }
+        }
+
+        let was_steel = player
+            .industry_supply
+            .iter()
+            .filter(|r| r.material == MG::Steel && r.idle)
+            .count() as u32;
+        if steel_idle != was_steel {
+            changes.push(Event::SteelShortage {
+                player: p,
+                idle: steel_idle,
+                supplied: steel_supply,
+                used: steel_used + mach_used,
+            });
+        }
+        let was_mach = player
+            .industry_supply
+            .iter()
+            .filter(|r| r.material == MG::Machines && r.idle)
+            .count() as u32;
+        let mach_covered = (mach_used - mach_idle) as i32;
+        let mach_cap = mach_covered + factory_rem.min(steel_rem).min(oil_rem);
+        if mach_idle != was_mach {
+            changes.push(Event::MachinesShortage {
+                player: p,
+                idle: mach_idle,
+                supplied: mach_cap,
+                used: mach_used,
+            });
+        }
+        let was_chip = player
+            .industry_supply
+            .iter()
+            .filter(|r| r.material == MG::Microchips && r.idle)
+            .count() as u32;
+        if chip_idle != was_chip {
+            let more = fabs
+                .min(silicon)
+                .min(factory_rem)
+                .min(steel_rem)
+                .min(oil_rem / oil_per_batch);
+            changes.push(Event::MicrochipsShortage {
+                player: p,
+                idle: chip_idle,
+                used: chip_used,
+                supplied: (chip_used - chip_idle) as i32
+                    + chips_left
+                    + more * crate::industry::MICROCHIPS_PER_FAB,
+            });
+        }
+    }
+
+    ind_records.sort_by_key(|r| (r.user, r.material));
+    let player_mut = state.player_mut(p);
+    player_mut.supply = records;
+    player_mut.industry_supply = ind_records;
+    events.extend(changes);
 }
 
 /// What starting `item` in `city` would need that the owner lacks (pillar 5). The city's own
