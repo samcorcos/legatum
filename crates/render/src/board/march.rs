@@ -430,6 +430,108 @@ mod tests {
         }
     }
 
+    /// The Spearman names only his feet, and his script writes their rows for what `plant` makes of them (`planted` in `spears.py`).
+    #[test]
+    fn a_man_who_names_only_his_feet_stays_whole() {
+        use glam::{DMat3, DVec3, dvec3};
+        type Part = (DMat3, DVec3);
+        let mut pack = pack::Pack::read(&pack::files("unit-foot")).unwrap();
+        let read = |what: &serde_json::Value| what.to_string();
+        let gait: Gait = serde_json::from_str(&read(&pack.manifest["gait"])).unwrap();
+        let [march, idle]: [Clip; 2] = ["march", "idle"]
+            .map(|c| serde_json::from_str(&read(&pack.manifest["clips"][c])).unwrap());
+        let b = pack.bend.as_mut().unwrap();
+        gait.check(b.bones, Some(&march)).unwrap();
+        assert!(gait.feet.iter().all(|f| f.bones.len() == 1));
+
+        let width = b.bones as usize * 12;
+        let rows = |poses: &[f32]| -> Vec<Vec<Part>> {
+            let part = |m: &[f32]| {
+                let v = |i: usize| dvec3(m[i].into(), m[i + 1].into(), m[i + 2].into());
+                let turn = DMat3::from_cols(v(0), v(4), v(8)).transpose();
+                (turn, dvec3(m[3].into(), m[7].into(), m[11].into()))
+            };
+            let row = |r: &[f32]| r.chunks_exact(12).map(part).collect();
+            poses.chunks_exact(width).map(row).collect()
+        };
+        let mix = |a: &[Part], z: &[Part], k: f64| -> Vec<Part> {
+            let part = |(a, z): (&Part, &Part)| (a.0 * (1. - k) + z.0 * k, a.1.lerp(z.1, k));
+            a.iter().zip(z).map(part).collect()
+        };
+        // How far a bone is from a turn without stretch.
+        let bent = |m: &DMat3| {
+            (m.transpose() * *m - DMat3::IDENTITY)
+                .to_cols_array()
+                .iter()
+                .fold(0., |most: f64, v| most.max(v.abs()))
+        };
+        let raw = rows(&b.poses);
+        gait.plant(b, &march);
+        let all = rows(&b.poses);
+        let (first, count) = (usize::from(march.first), usize::from(march.count));
+        let walk = &all[first..first + count];
+
+        let foot = |f: &Foot| f.bones[0];
+        let written = raw[first..first + count].iter();
+        let odd = written.flat_map(|r| gait.feet.iter().map(|f| bent(&r[foot(f)].0)));
+        assert!(
+            odd.fold(0., f64::max) > 0.01,
+            "nothing here needs the board"
+        );
+        for (i, row) in walk.iter().enumerate() {
+            for k in gait.feet.iter().map(foot) {
+                let (now, next) = (row[k].0, walk[(i + 1) % count][k].0);
+                assert!(bent(&now) < 1e-4, "row {i}: foot {k} is out of shape");
+                assert!((now.determinant() - 1.).abs() < 1e-4, "row {i}: foot {k}");
+                let turn = now.transpose() * next;
+                let trace = turn.x_axis.x + turn.y_axis.y + turn.z_axis.z;
+                let angle = ((trace - 1.) / 2.).clamp(-1., 1.).acos().to_degrees();
+                assert!(angle < 20., "row {i}: foot {k} turns by {angle}");
+            }
+        }
+
+        // All that a move draws: between two rows, and as he sets off and stops, from any moment of his standing.
+        let mut drawn: Vec<Vec<Part>> = walk.to_vec();
+        for (steps, tick) in [1., 2.].iter().flat_map(|s| (0..=240).map(move |t| (s, t))) {
+            let (phase, rest) = step(tick as f32 / 240., *steps, 21);
+            let ([a, z], part) = march.at(phase);
+            let on = f64::from(part) / 255.;
+            let moving = mix(&all[usize::from(a)], &all[usize::from(z)], on);
+            for stand in (0..idle.count).step_by(if rest > 0 { 6 } else { 24 }) {
+                let still = &all[usize::from(idle.first + stand)];
+                drawn.push(mix(&moving, still, f64::from(rest) / 255.));
+            }
+        }
+        for (what, limb, body) in [
+            ("left hip", 10, 1),
+            ("left knee", 11, 10),
+            ("left ankle", 12, 11),
+            ("right hip", 16, 1),
+            ("right knee", 17, 16),
+            ("right ankle", 18, 17),
+        ] {
+            // The one point that both bones put in the same place in every row. A knee has a line of those; the small share keeps to one.
+            let apart = |r: &[Part]| (r[limb].0 - r[body].0, r[limb].1 - r[body].1);
+            let (mut square, mut sum) = (DMat3::IDENTITY * 1e-6, DVec3::ZERO);
+            for (turn, way) in walk.iter().chain(&all[..1]).map(|r| apart(r)) {
+                square += turn.transpose() * turn;
+                sum -= turn.transpose() * way;
+            }
+            let joint = square.inverse() * sum;
+            let gap = |r: &Vec<Part>| {
+                let (turn, way) = apart(r);
+                (turn * joint + way).length()
+            };
+            let most = drawn.iter().map(gap).fold(0., f64::max);
+            assert!(most < 0.01, "his {what} parts by {most}");
+        }
+        // Halfway between two turns a bone is a little short.
+        for k in gait.feet.iter().map(foot) {
+            let least = (drawn.iter().map(|r| r[k].0.determinant())).fold(1., f64::min);
+            assert!(least > 0.95, "foot {k} shrinks to {least}");
+        }
+    }
+
     #[test]
     fn a_gait_nothing_could_walk_with_is_refused() {
         type Harm = fn(&mut serde_json::Value);
