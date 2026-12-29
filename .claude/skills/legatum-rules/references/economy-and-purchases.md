@@ -114,8 +114,10 @@ increment 1, the Production line). Nothing is stored and nothing is paid:
   With all supply leased out: "Needs 1 Iron: all your Iron is leased out. Bring another Iron deposit …" with the Mine; unrevealed: "Needs Iron: Iron Working reveals Iron on
   the map". Upgrades: "upgrading to Pikeman: no Iron to spare: …".
   The top-bar supply alert is red only for an active shortage, a build/upgrade currently blocked by supply, or an import that hasn’t arrived; an upgrade whose technology is still unknown does not make a 0/0 chip red.
-- **Short of supply, the newest users go idle** (`update_supply`, run once at the end of resolution, after
-  borders and the ResourcesRevealed announcement): each empire keeps `Player::supply`, one `SupplyRecord` per
+- **Short of supply, the newest users go idle** (`update_supply`, run near the end of resolution, after
+  borders and the ResourcesRevealed announcement; run again after razing takes a citizen, after a Limited wars settlement, and after scoring and diplomacy
+  when a resource deal stood before or after diplomacy. With no such deal, only an empire whose mission just handed over
+  a unit or building is counted again there, #4056): each empire keeps `Player::supply`, one `SupplyRecord` per
   user (`SupplyUser::Building{city, building}` or `Unit{unit}`, sorted) with `since` = the turn the empire
   first had it (built, upgraded into or **captured**: a captured Forge is new to its captor) and `idle`. Per
   resource, users sorted by (since, user; on the same turn buildings before units) beyond the supply are idle

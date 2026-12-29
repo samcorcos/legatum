@@ -84,10 +84,10 @@ During a hold, the Score ledger shows the net loss needed by turn end (current V
   `army` (`scoring::army_strength`), `techs`, `era` (`eras::age_of`, 1-based),
   `production` (Production the empire's cities made that turn, from the yield snapshot
   `rules::cities::process_cities_recorded` spends; a city in resistance makes none) and `territory`
-  (map tiles with `Tile::owner` = the empire after the turn). `era`, `production` and `territory` are
-  omitted when empty. `first_turn` is 1 for a game recorded from its start. History that no longer lines
+  (map tiles with `Tile::owner` = the empire after the turn), and `score` (`scoring::score_total`, only in a
+  `score_victory` game, #2235). `era`, `production`, `territory` and `score` are omitted when empty. `first_turn` is 1 for a game recorded from its start. History that no longer lines
   up with the turn (series length or empire count) restarts at the current turn instead of failing; a
-  later-added series (`era`, `production`, `territory`, `owner_deltas`) that is empty in a record begun
+  later-added series (`era`, `production`, `territory`, `score`, `owner_deltas`) that is empty in a record begun
   before it existed stays empty for that game instead of restarting the record.
 - `owner_deltas` (rules 109, #1015) holds one `Vec<(u16, Option<PlayerId>)>` per resolved turn listing
   only tiles whose `Tile::owner` changed on that turn; `city_events` holds `history::CityHistoryEvent`

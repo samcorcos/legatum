@@ -10,6 +10,13 @@ determinism tests. The runner pin tests read that file and name the command when
 a digest differs. Keep `pins.json` outside this directory: replay import and the
 WASM checker treat every JSON file here as a tape.
 
+## Rules 196: mission prizes count for supply at once (2026-12-29)
+
+`rehash_fixtures` left every tape here unchanged. In `pins.json` only the 160-turn scripted-Hard city-fire
+digest moved. Mission prizes are the cause: with the new count switched off that game keeps its old digest,
+and the first turn it changes is 55, when Germany's prize Forge is counted a turn earlier. The three
+80-turn digests did not move.
+
 ## Rules 191: missions and rival capitals are the only scoring (2026-12-28)
 
 `tools/sim/repin.sh` regenerated the three mixed-AI tapes, every fixed-order replay hash and the runner
