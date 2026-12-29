@@ -307,6 +307,20 @@ describe('the tech unlock card', () => {
     expect(useGame.getState().techOpen).toBe(true);
   });
 
+  it.each(['button', 'L', 'automatic'])('after research, keeps only an explicitly requested report (%s, #2535)', async (way) => {
+    await unlockCelebrationFixture(false, false);
+    useGame.setState({ reportOpen: way !== 'button' });
+    render();
+    if (way === 'button') click('.last-turn');
+    if (way === 'L') key('l');
+    expect(host.querySelector('.report')).toBeNull();
+    if (way === 'button') click('.moment-card.unlock .btn.primary');
+    else key('Enter');
+    expect(useGame.getState().techOpen).toBe(true);
+    act(() => useGame.setState({ techOpen: false }));
+    expect(!!host.querySelector('.report')).toBe(way !== 'automatic');
+  });
+
   it('T dismisses it while the game opens the tech panel', async () => {
     await unlockCelebrationFixture(true, false); render();
     expect(key('t').defaultPrevented).toBe(false);
