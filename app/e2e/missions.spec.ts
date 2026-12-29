@@ -168,19 +168,19 @@ const complete = (page: Page, text: MissionTreeText['missions'][number]) => page
 for (const size of [{ width: 1000, height: 600 }, { width: 1000, height: 700 }, { width: 1440, height: 900 }, { width: 390, height: 664 }, { width: 320, height: 568 }]) test.describe(`mission completed ${size.width}x${size.height}`, () => {
   const phone = size.width < 500;
   test.use({ viewport: size, hasTouch: phone, isMobile: phone, reducedMotion: 'reduce' });
-  test('a Factory points to the later mission and its population limit', async ({ page }) => {
+  test('a Research Lab points to the later mission and its population limit', async ({ page }) => {
     initSync({ module: readFileSync(fileURLToPath(new URL('../src/wasm-pkg/legatum_bg.wasm', import.meta.url))) });
-    const tree = (JSON.parse(mission_trees()) as MissionTreeText[]).find((t) => t.faction === 'Russia')!;
-    // Zürich is seven tiles out. The turn just resolved awarded the chapter 4 prize there.
-    await openMissionGame(page, { phone, missions: { [key(4, 1)]: { city: 31, city_name: 'Zürich', started: 195, base_population: 5, done: 202, scoring: true, counts: [] } } });
-    await complete(page, tree.missions[key(4, 1) - 1]!);
+    const tree = (JSON.parse(mission_trees()) as MissionTreeText[]).find((t) => t.faction === 'Germany')!;
+    // This award combines a four-line hint with six lines of history on a short desktop.
+    await openMissionGame(page, { phone, faction: 'Germany', missions: { [key(5, 2)]: { city: 31, city_name: 'Zürich', started: 195, base_population: 5, done: 202, scoring: true, counts: [] } } });
+    await complete(page, tree.missions[key(5, 2) - 1]!);
     const prize = page.getByTestId('mission-prize');
-    await expect(prize).toContainText(tree.missions[key(6, 1) - 1]!.name);
-    await expect(prize).toContainText('population 10 or less');
+    await expect(prize).toContainText(tree.missions[key(7, 2) - 1]!.name);
+    await expect(prize).toContainText('population 12 or less');
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await expect(prize).toBeInViewport({ ratio: 1 });
     await expect(page.getByTestId(phone ? 'vp-plate' : 'vp-takeover').getByRole('button', { name: /^Continue/ })).toBeInViewport({ ratio: 1 });
-    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/prize-${size.width}-${size.height}.png` });
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/long-${size.width}-${size.height}.png` });
   });
   test('Continue is inside the window with the longest history', async ({ page }) => {
     test.setTimeout(90_000);
