@@ -591,7 +591,16 @@ it.each(Object.keys(TAKERS))('%s leaves a jump on the minimap that no frame has 
   TAKERS[then].end();
 });
 
+// Long key holds measure speed. Give the camera explored land to the east so it never hits the pan stop.
+function exploreEast() {
+  const [view] = useGame.getState().views!;
+  const tiles = view.tiles.slice();
+  tiles[view.width - 1] = { ...tiles[view.width - 1], explored: true, terrain: 'Grassland' };
+  act(() => useGame.setState({ views: [{ ...view, tiles }] }));
+}
+
 it('presses between two frames each count for as long as they were held', () => {
+  exploreEast();
   const moved = (k: string) => { const { x } = hook().camera; between([[0, 'keydown', 'd'], [5, 'keyup', 'd'], [80, 'keydown', k], [100, 'keyup', k]], 116); rest(); return run(x); };
   const other = moved('ArrowRight');
   expect(other).toBeGreaterThan(15); expect(other).toBeLessThan(40);
@@ -622,6 +631,7 @@ it('a key the other way wins over a tap that no frame has shown, and one across 
 });
 
 it('with animations Off a tap moves it one step, and switching them while a key is held never makes it leap', () => {
+  exploreEast();
   const animations = (on: boolean) => act(() => { useCombatFx.setState({ enabled: on }); });
   const { x } = hook().camera;
   key('keydown', 'd');
@@ -728,6 +738,7 @@ it('two keys held against each other bring the view to rest, and the one held lo
 });
 
 it('a key pressed again while the view still runs keeps it going, and one held through another is not lost', () => {
+  exploreEast();
   const speed = () => { const { x } = hook().camera; frame(); return (hook().camera.x - x) * hook().camera.zoom; };
   key('keydown', 'd');
   for (let i = 0; i < 40; i++) frame();
