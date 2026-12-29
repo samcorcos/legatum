@@ -32,7 +32,7 @@ To find the full entry for a line, search `docs/learnings/` for the words in the
 - A rule that needs a hidden number must not publish it; private rewards and reveals leak through side channels (events, previews, counts). [2026-10, 2026-09]
 - A tech with nothing for a faction starts known (rules 49); `factions.rs::no_faction_ever_researches_a_tech_that_gives_it_nothing` pins the skip list. Prefer giving the tech something real. [2026-11]
 - `start-settlers=N` means N extra Settlers. [2026-10]
-- Rules 50 (2026-11-22): a rival's original capital is 1 VP only while held (Rules 160, #2044: original capitals cannot be razed by anyone, the Celts included, so there is no kept sack point), Alliance upkeep is waived at War with a near-winner. Missions and those capitals are the only VP (rules 189): grep player text and the Guide for "Age card", "faction goal" and wonder VP when touching scoring. [2026-11]
+- Rules 50 (2026-11-22): a rival's original capital is 1 VP only while held (Rules 160, #2044: original capitals cannot be razed by anyone, the Celts included, so there is no kept sack point), Alliance upkeep is waived at War with a near-winner. Missions and those capitals are the only VP (rules 190): grep player text and the Guide for "Age card", "faction goal" and wonder VP when touching scoring. [2026-11]
 - Before building a "new" idea, search the archive and the code: the designer's training-mode idea had been built a month earlier (`crates/ai/src/search/tactics.rs`). [2026-11]
 
 ## AI

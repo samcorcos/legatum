@@ -76,3 +76,112 @@ fn entering_guards_share_melee_hits_like_resolution() {
         }
     }
 }
+
+#[test]
+fn standing_city_relief_matches_movement() {
+    let wave = &[(Spearman, 65), (Horseman, 30), (Phalangite, 16)][..];
+    for (hp, guard, relief, attacks) in [
+        (80, None, &[(Spearman, 100)][..], &[(Spearman, 100)][..]),
+        (28, None, &[(Musketman, 100), (Knight, 7)], &[(Tank, 100)]),
+        (
+            14,
+            None,
+            &[(Spearman, 15)],
+            &[(Knight, 96), (Horseman, 87), (Pikeman, 18)],
+        ),
+        (1, None, &[(Spearman, 73), (Rifleman, 81)], wave),
+        (1, None, &[(Rifleman, 81), (Spearman, 73)], wave),
+        (1, None, &[(Spearman, 73); 2], wave),
+        (1, None, &[(Spearman, 5), (Rifleman, 8)], wave),
+        (1, Some(81), &[(Spearman, 73)], wave),
+        // Splitting later hits by direct garrison damage left the supporter at 1 HP
+        // and incorrectly prevented capture. Neither defender has experience.
+        (1, Some(9), &[(Spearman, 56)], wave),
+    ] {
+        let mut s = game(&[0, 1]);
+        city(&mut s, 0, hex(2, 4), 2);
+        let to = hex(5, 4);
+        let c = city(&mut s, 1, to, 5);
+        s.cities.get_mut(&c).unwrap().hp = hp;
+        let mut spawn = |owner, kind, pos, hp| {
+            let id = unit(&mut s, owner, kind, pos);
+            s.units.get_mut(&id).unwrap().hp = hp;
+            id
+        };
+        let g = guard.map(|hp| spawn(1, Rifleman, to, hp));
+        let helpers: Vec<_> = relief
+            .iter()
+            .enumerate()
+            .map(|(i, &(k, h))| spawn(1, k, to.neighbor(i), h))
+            .collect();
+        let queue: Vec<_> = attacks
+            .iter()
+            .enumerate()
+            .map(|(i, &(k, h))| AlongsideAttack {
+                unit: spawn(0, k, to.neighbor(3 + i), h),
+                mode: AttackMode::Melee,
+            })
+            .collect();
+        visibility::update_explored(&mut s);
+        let view = player_view(&s, P0);
+        let step = |unit| Order::MoveUnit { unit, to };
+        let orders = queue.iter().map(|a| step(a.unit)).collect();
+        let moves = helpers.iter().copied().map(step).collect();
+        let (next, _) = resolve_units(&s, &[(P0, orders), (PlayerId(1), moves)].into());
+        let after = |id| next.units.get(&id).map_or(0, |u| u.hp);
+        if guard == Some(9) {
+            assert_eq!(next.cities[&c].owner, P0);
+        }
+        for a in &queue {
+            let f = forecast_city_assault_supported(&view, a.unit, to, a.mode, &queue, &helpers)
+                .unwrap();
+            let case = format!(
+                "city {hp}, guard {guard:?}, relief {relief:?}, selected {:?}",
+                a.unit
+            );
+            assert_eq!(
+                f.capture_chance,
+                if next.cities[&c].owner == P0 { 100 } else { 0 },
+                "{case}"
+            );
+            assert_eq!(f.garrison.map(|u| u.hp_after), g.map(after), "{case}");
+            assert_eq!(f.supporters.len(), helpers.len());
+            for (u, &id) in f.supporters.iter().zip(&helpers) {
+                assert_eq!((u.unit, u.hp_after), (id, after(id)), "{case}");
+            }
+            assert_eq!(
+                f.reply.min(s.units[&a.unit].hp),
+                s.units[&a.unit].hp - after(a.unit),
+                "{case}"
+            );
+        }
+    }
+}
+
+#[test]
+fn relief_forecast_cannot_see_level_up_healing() {
+    let mut s = game(&[0, 1]);
+    city(&mut s, 0, hex(2, 4), 2);
+    let to = hex(5, 4);
+    let c = city(&mut s, 1, to, 5);
+    s.cities.get_mut(&c).unwrap().hp = 0;
+    let guard = unit(&mut s, 1, Rifleman, to.neighbor(0));
+    s.units.get_mut(&guard).unwrap().hp = 65;
+    let attacker = unit(&mut s, 0, Spearman, to.neighbor(3));
+    visibility::update_explored(&mut s);
+    let orders = [
+        (P0, vec![Order::MoveUnit { unit: attacker, to }]),
+        (PlayerId(1), vec![Order::MoveUnit { unit: guard, to }]),
+    ]
+    .into();
+    for (xp, actual) in [(0, 50), (15, 70)] {
+        s.units.get_mut(&guard).unwrap().xp = xp;
+        let view = player_view(&s, P0);
+        assert_eq!(view.units.iter().find(|u| u.id == guard).unwrap().xp, None);
+        let f =
+            forecast_city_assault_supported(&view, attacker, to, AttackMode::Melee, &[], &[guard])
+                .unwrap();
+        assert_eq!(f.supporters[0].hp_after, 50);
+        assert_eq!(resolve_units(&s, &orders).0.units[&guard].hp, actual);
+    }
+}

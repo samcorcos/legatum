@@ -113,10 +113,13 @@ describe('through real turns', () => {
   });
   it('a build picked by hand after it comes first, and the mission stays', () => {
     const c = game(), v = c.view(0), p = pick(v), begun = beginIn([], v, p.slot, p.city);
-    const orders = setProductionQueue(begun, p.city, [p.old, p.next], [p.old]);
+    // The old build can be short of supplies once interrupted. Pick a fresh, resource-free unit.
+    const manual = { kind: 'Unit', unit: 'Scout' } as const;
+    const orders = setProductionQueue(begun, p.city, [manual, p.next], [p.old]);
+    expect(c.validate(0, orders)).toEqual([]);
     c.endTurn({ 0: orders });
     expect(at(c.view(0), p.slot).status).toBe('active');
-    expect(cityOf(c.view(0), p.city).producing).toEqual(p.old);
+    expect(cityOf(c.view(0), p.city).producing).toEqual(manual);
   });
   it('stopping frees the city, and the mission can begin again', () => {
     const c = game(), v = c.view(0), running = v.missions!.find((m) => m.player === 0 && m.status === 'active')!;

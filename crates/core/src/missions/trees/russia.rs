@@ -14,14 +14,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Riders raid your farms from the open grassland. Build a town that can hold them off.",
                 history: "The princes of Kyiv, in what is now Ukraine, ruled the first Rus state. Volodymyr the Great, who reigned until 1015, lined the rivers near his capital with forts to keep out the Pechenegs, horse nomads who raided from the steppe.",
                 site: &[Distant(4), Small(4)],
-                deeds: &[
-                    Build(Granary),
-                    Grow(2),
-                    Muster {
-                        class: Melee,
-                        units: 2,
-                    },
-                ],
+                deeds: &[Build(Granary), Grow(2), Garrison { units: 2, turns: 5 }],
                 prize: Prize::Units {
                     unit: Archer,
                     count: 2,
@@ -72,14 +65,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Nobody would choose this ground. Build here and you have your window on the west.",
                 history: "In 1703 Peter the Great set some twenty thousand conscripts to wall Hare Island with earth against the Swedes. The city of St Petersburg grew up around the fort.",
                 site: &[Distant(4), Small(7)],
-                deeds: &[
-                    Fortify(1),
-                    Grow(3),
-                    Muster {
-                        class: Melee,
-                        units: 2,
-                    },
-                ],
+                deeds: &[Fortify(1), Grow(3), Road],
                 prize: Prize::Building { building: Bank },
             },
             Mission {
@@ -153,14 +139,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The front is coming closer. Put your factories where no bomber can reach them.",
                 history: "When Germany invaded in 1941, the Soviet Union moved more than 1,500 factories east. Some machines were set up under the open sky before there were walls. At Chelyabinsk several plants became one, called Tank City, which built 18,000 tanks.",
                 site: &[Distant(5), Small(10)],
-                deeds: &[
-                    Build(Factory),
-                    Road,
-                    Muster {
-                        class: Melee,
-                        units: 3,
-                    },
-                ],
+                deeds: &[Build(Factory), Road, Work(Science, 6)],
                 prize: Prize::Units {
                     unit: Tank,
                     count: 1,
@@ -201,14 +180,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The old line runs too near a rival’s border. Lay another where nobody lives yet.",
                 history: "In 1974, fearing that China could cut the older line, the Soviet leader Brezhnev called for young volunteers to build this one. Prisoners had laid its first track. A golden spike was driven in 1984, but most of the railway was not yet working.",
                 site: &[Distant(5)],
-                deeds: &[
-                    Link(2),
-                    Grow(4),
-                    Muster {
-                        class: Melee,
-                        units: 4,
-                    },
-                ],
+                deeds: &[Link(2), Grow(4), Build(Roadworks)],
                 prize: Prize::Gold { amount: 1000 },
             },
             Mission {

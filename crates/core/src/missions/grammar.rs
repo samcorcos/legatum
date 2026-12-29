@@ -42,7 +42,7 @@ pub enum Deed {
     Road,
     /// At least `units` military units in or next to the city at the end of `turns` turns running.
     Garrison { units: i32, turns: u32 },
-    /// Units of the class the city trains or buys after the mission began, wherever they go next.
+    /// Current-era or newer units of the class the city trains or buys after the mission began, wherever they go next.
     Muster { class: UnitClass, units: i32 },
     /// Military units of at least this level, in or next to the city.
     Veterans { level: u8, units: i32 },

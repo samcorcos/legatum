@@ -10,13 +10,13 @@ determinism tests. The runner pin tests read that file and name the command when
 a digest differs. Keep `pins.json` outside this directory: replay import and the
 WASM checker treat every JSON file here as a tape.
 
-## Rules 189: missions and rival capitals are the only scoring (2026-12-28)
+## Rules 190: missions and rival capitals are the only scoring (2026-12-28)
 
 `tools/sim/repin.sh` regenerated the three mixed-AI tapes, every fixed-order replay hash and the runner
 digests in `pins.json`. Every state hash moves because the Age-card, faction-goal and wonder-race fields
 left the saved state. The mixed games also play differently: Normal and Easy no longer save Gold for Age
-cards. The tapes now carry `deals: true`, the simulator's default since missions became the standard
-game, and the determinism test expects it.
+cards. The mixed tapes use the simulator defaults for deals and Industry. The determinism test checks both
+Industry flags. Mission edition 2 also changes the initial hash of every game, including fixed-order tapes.
 
 ## Rules 97: coalition pact against a runaway leader (2026-12-05)
 

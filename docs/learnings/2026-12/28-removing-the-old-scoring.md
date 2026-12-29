@@ -1,4 +1,4 @@
-## 2026-12-28 — Removing the old scoring (#3872, rules 189)
+## 2026-12-28 — Removing the old scoring (#3872, rules 190)
 
 - **A switched-off system can still steer the AI.** Hard and Blitz skipped the Age-card planner in a missions game; Normal and Easy still ran it, saved Gold for the Tribute and sent `PayAgeCard` orders the engine refused. Nothing failed, so nothing showed it. When a rule is gated by a switch, gate its planner in the same place, or compare every difficulty over the same seeds.
 - **How "plays the same" was checked:** the same seeds on the base and on the branch, comparing every order of every turn (34 games, 9,960 turns). The base needed one line changed to match: the leftover Age-card call for Normal and Easy.

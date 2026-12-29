@@ -12,14 +12,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Attila is close and your walls are rubble. Have them standing before he arrives.",
                 history: "In 447 an earthquake threw down 57 towers on the walls of Constantinople while Attila was in the Balkans. The city put its rival chariot racing clubs to work. The walls stood again in sixty days.",
                 site: &[Capital],
-                deeds: &[
-                    Fortify(0),
-                    Grow(2),
-                    Muster {
-                        class: Ranged,
-                        units: 3,
-                    },
-                ],
+                deeds: &[Fortify(0), Grow(2), Garrison { units: 3, turns: 6 }],
                 prize: Prize::Building {
                     building: Roadworks,
                 },

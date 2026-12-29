@@ -62,14 +62,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Give a fading town a road, soldiers and families before the last people leave it.",
                 history: "Nero sent old soldiers to fill the half-empty towns of Tarentum and Antium. Most slipped away to the provinces where they had served. They were strangers to one another, says Tacitus, not used to marrying or raising children, and left homes with no families.",
                 site: &[Small(7), Provincial],
-                deeds: &[
-                    Road,
-                    Grow(2),
-                    Muster {
-                        class: Melee,
-                        units: 2,
-                    },
-                ],
+                deeds: &[Road, Grow(2), Build(Granary)],
                 prize: Prize::Building { building: Bank },
             },
             Mission {
@@ -98,14 +91,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Set aside the Gold you promised old soldiers, and young ones will sign up after them.",
                 history: "In AD 6 Augustus began a fund to pay off soldiers after twenty years’ service. Eight years later, old soldiers still on the Rhine took their general’s hand as if to kiss it. They pushed his fingers into their mouths to feel their toothless gums.",
                 site: &[Distant(5)],
-                deeds: &[
-                    Treasury(490),
-                    Grow(3),
-                    Muster {
-                        class: Melee,
-                        units: 3,
-                    },
-                ],
+                deeds: &[Treasury(490), Grow(3), Garrison { units: 3, turns: 7 }],
                 prize: Prize::Units {
                     unit: UnitKind::Rifleman,
                     count: 2,

@@ -191,8 +191,9 @@ pub mod rules;
 /// 186: New Roadworks can bypass foreign territory between their owner's cities (#3941).
 /// 187: Colonies beta (#4035), opt-in overseas settlement and ocean embarkation.
 /// 188: Aircraft upgrades use empire Machines supply without requiring a Factory at the base (#3988).
-/// 189: Missions are the only scoring besides rival capitals (#3872). World Age cards, the faction goals as VP, the New Fire, Scorched Earth and Sakoku goals, wonder VP and wonder races are removed, with their orders, events, view and save fields, and so are the `missions` and `objective-scale` experiments. `GameState::world_age` replaces `Player::eras`. The great deeds the mission trees ask for keep their rules. A game with missions plays as before.
-pub const RULES_VERSION: u32 = 189;
+/// 189: Muster counts only units of the empire’s current era or later (#4020).
+/// 190: Missions are the only scoring besides rival capitals (#3872). World Age cards, the faction goals as VP, the New Fire, Scorched Earth and Sakoku goals, wonder VP and wonder races are removed, with their orders, events, view and save fields, and so are the `missions` and `objective-scale` experiments. `GameState::world_age` replaces `Player::eras`. The great deeds the mission trees ask for keep their rules. A game with missions plays as before.
+pub const RULES_VERSION: u32 = 190;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

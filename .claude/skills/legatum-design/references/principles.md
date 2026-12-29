@@ -4,7 +4,7 @@ Every design principle with the user's words and dates: TI4 factions, story, sca
 
 Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current rules are in SKILL.md; where this file disagrees with SKILL.md, SKILL.md wins.
 
-**Scoring words here are history.** Since rules 189 (2026-12-29) missions and rivals' first capitals are the only VP. Era objectives, Age cards, faction goals as a score, VP and races for wonders (Great Works), crowns and Sakoku no longer exist; read an entry about them for its reasoning, not as a rule.
+**Scoring words here are history.** Since rules 190 (2026-12-29) missions and rivals' first capitals are the only VP. Era objectives, Age cards, faction goals as a score, VP and races for wonders (Great Works), crowns and Sakoku no longer exist; read an entry about them for its reasoning, not as a rule.
 
 ## Principles the user holds (in their own words where possible)
 - **Factions are TI4, not Eclipse or Civ.** Each faction breaks one core rule and has a constraint, so it changes *what* you can do. Number tweaks feel samey and balance only by tuning.

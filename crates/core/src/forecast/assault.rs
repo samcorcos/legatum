@@ -377,8 +377,8 @@ fn run(
         let garrison_alive_before = g.is_some_and(|hp| hp > 0);
         // A fallen city's garrison takes the whole stage directly, even if the
         // Walls of Constantinople have recovered while the city stayed at zero.
-        // In movement the first relief unit steps into empty ruins as the garrison.
-        let entering = if !ranged && city_before == 0 && !garrison_alive_before {
+        // Movement fills an empty garrison slot before melee, even in a standing city.
+        let entering = if !ranged && !garrison_alive_before {
             entering_guard(&stage, &sup)
         } else {
             None
@@ -408,7 +408,10 @@ fn run(
             let direct_g = garrison_alive_before
                 .then(|| combat::damage(h.to_garrison, h.garrison_defense, ROLL_MIN))
                 .or_else(|| entering.map(|s| h.supporter_damage(s)));
-            let (base, past, empties) = if city_at_front && (city > 0 || walls > 0) {
+            // Every hit planned against the city keeps its city damage as the split
+            // denominator, even after an earlier hit in this stage emptied the city.
+            let (base, past, empties) = if city_at_front {
+                let absorbs = city > 0 || walls > 0;
                 let d = h.city_damage();
                 // The Walls bar first, then the city's HP (`combat::city_hit`).
                 let hit = combat::city_hit(walls, city, d, h.percent);
@@ -416,11 +419,9 @@ fn run(
                 city -= hit.hp;
                 shares[*i].walls += hit.walls;
                 shares[*i].city_hp += hit.hp;
-                (d, if hit.past > 0 { hit.past } else { -1 }, true)
-            } else if let Some(d) = direct_g {
-                (d, d, false)
+                (d, hit.past, absorbs)
             } else {
-                let d = combat::damage(h.to_city, h.city_defense, ROLL_MIN);
+                let d = direct_g.expect("a hit on a fallen city's guard");
                 (d, d, false)
             };
             if past <= 0 || base <= 0 {
@@ -560,7 +561,8 @@ fn run(
             combat::damage(defense, attack, ROLL_MIN)
         };
         for (s, alive) in supporters_before.iter().enumerate() {
-            if *alive {
+            // The city replies in place of its guard. In ruins the guard replies itself.
+            if *alive && !(city_before > 0 && Some(s) == entering) {
                 let (attack, defense) = strongest_hit.vs_supporters[s];
                 retaliation += combat::damage(defense, attack, ROLL_MIN);
             }
