@@ -5,7 +5,9 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 190 (2026-12-29).** Missions and rival first capitals are the only scoring (#3872). Removed: World Age cards (`objectives.rs`, `Order::PayAgeCard`, Levy, Treatise, food Tribute), faction goals as a score, the held VP of and the one-in-the-world race for world wonders, and the goals no mission uses (New Fire, Scorched Earth, Sakoku). The great deeds missions ask for stay. `RuleExperiments::missions` is gone: every game has mission trees, and a save from before them no longer loads in the app. A missions game plays as it did under rules 189, except that Normal and Easy AI empires no longer hold back Gold for Age cards. Entries below describe the old scoring as it was. See `victory-and-scoring.md`, `missions.md`.
+**Rules 191 (2026-12-29).** Missions and rival first capitals are the only scoring (#3872). Removed: World Age cards (`objectives.rs`, `Order::PayAgeCard`, Levy, Treatise, food Tribute), faction goals as a score, the held VP of and the one-in-the-world race for world wonders, and the goals no mission uses (New Fire, Scorched Earth, Sakoku). The great deeds missions ask for stay. `RuleExperiments::missions` is gone: every game has mission trees, and a save from before them no longer loads in the app. A missions game plays as it did under rules 190, except that Normal and Easy AI empires no longer hold back Gold for Age cards. Entries below describe the old scoring as it was. See `victory-and-scoring.md`, `missions.md`.
+
+**Rules 190 (2026-12-29).** Generated games spread rival human capitals before applying faction preferences (#3994, see `map-and-exploration.md`). Save shape is unchanged.
 
 **Rules 189 (2026-12-29).** Muster requires units from the empire’s current era or later. Mission edition 2 keeps a route without Muster in every pair (#4020).
 

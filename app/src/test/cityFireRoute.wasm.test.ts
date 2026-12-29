@@ -125,6 +125,7 @@ describe.skipIf(!available)('move preview city fire', () => {
   it('names every turn a route ends in range on its way, not the destination', () => {
     const s = swissWarFixture(); addCity(s, 0, middle);
     const start = away(middle, 0, 3);
+    s.terrain[idxOf(s, start)] = 'Hills'; // See Agra from three hexes away, outside its firing range.
     const u = spawnUnit(s, 1, 'Spearman', start, false);
     const view = load(s).view(1);
     const me = view.units.find((x) => x.id === u.id)!;

@@ -4,7 +4,7 @@ Tech unlock cards, disabled reasons, menus, Walls wording, rewards, production c
 
 Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current rules are in SKILL.md; where this file disagrees with SKILL.md, SKILL.md wins.
 
-**Scoring words here are history.** Since rules 190 (2026-12-29) missions and rivals' first capitals are the only VP. Era objectives, Age cards, faction goals as a score, VP and races for wonders (Great Works), crowns and Sakoku no longer exist; read an entry about them for its reasoning, not as a rule.
+**Scoring words here are history.** Since rules 191 (2026-12-29) missions and rivals' first capitals are the only VP. Era objectives, Age cards, faction goals as a score, VP and races for wonders (Great Works), crowns and Sakoku no longer exist; read an entry about them for its reasoning, not as a rule.
 
 - **Finishing a tech must feel like an unlock, Civ 6-style** (user, 2026-10-05; revised 2026-10-31): every finished technology gets a card with its unlocked buildings, units and improvements. The card is the announcement. The city's production list keeps its ordinary section and item order; no "Just unlocked" group or persistent new marks remain (S14).
 - **A disabled action's reason sits next to it:** an inline one-line note within one control-height of the button, not only a tooltip. In crowded docks `Tip` placement can fall back about 900 px away (7b review: Sparta Heal).
