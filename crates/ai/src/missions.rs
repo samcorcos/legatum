@@ -887,23 +887,6 @@ impl Planner<'_> {
     /// Begin, move and stop missions: at most `MAX_UNDER_WAY` at once, one in each city.
     pub(crate) fn choose_missions(&mut self) {
         let v = self.view();
-        // Diplomacy has either ordered a payment or held the balance for an
-        // eligible Gift. Count it only for work already under way. Unrelated
-        // cash (including a reserve or Gold trapped by war) is not progress.
-        let gift_gold = self
-            .orders
-            .iter()
-            .find_map(|o| match o {
-                Order::GiveGold { amount, .. } => Some(*amount),
-                _ => None,
-            })
-            .unwrap_or_else(|| {
-                if self.age_card_savings > 0 {
-                    (self.age_card_savings - self.ordinary_gold_reserve()).max(0)
-                } else {
-                    0
-                }
-            });
         let mut offers: Vec<Offer> = Vec::new();
         // What each city could begin if it and our hands were free.
         let mut wishes: Vec<Offer> = Vec::new();
@@ -916,7 +899,7 @@ impl Planner<'_> {
             let s = slot(m);
             if m.status == Status::Active {
                 let city = self.ctx.own_cities.iter().find(|c| Some(c.id) == m.city);
-                let left = city.and_then(|c| self.mission_cost(c, s, &m.deeds, gift_gold));
+                let left = city.and_then(|c| self.mission_cost(c, s, &m.deeds, self.gift_credit));
                 // Briefly losing sight of a raider is not a reason to reset a kill
                 // counter. Hold a quiet site through a normal chapter's fighting window.
                 let defend = city.is_some_and(|c| c.hp * 2 >= c.max_hp)
@@ -938,7 +921,9 @@ impl Planner<'_> {
                     .iter()
                     .zip(&m.deeds)
                     .any(|(d, p)| {
-                        !p.done && p.have == 0 && !(matches!(d, Deed::Gift(_)) && gift_gold > 0)
+                        !p.done
+                            && p.have == 0
+                            && !(matches!(d, Deed::Gift(_)) && self.gift_credit > 0)
                     });
                 let late = if idle {
                     (age - 25).max(0)

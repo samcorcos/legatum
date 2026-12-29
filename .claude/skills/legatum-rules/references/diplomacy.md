@@ -362,7 +362,8 @@ says whether it is on.
     its reserves, it sets aside at most the balance owed plus its ordinary reserve. Each turn it checks the
     remaining deed progress again, including the effect of failed or returned gifts. When deciding whether
     to keep an active mission, Hard counts the planned transfer or savings above its ordinary reserve toward
-    the forecast. This keeps a nearly funded Gift from looking idle (`missions.rs::choose_missions`).
+    the forecast. Pausing for defence releases the Gold for purchases while keeping the forecast credit.
+    A bought Strike ties up its budget. This keeps a nearly funded Gift from looking idle (`missions.rs::choose_missions`).
   - **Moneyless Inca deal legality & barter (`no_gold_rules`, #1406 / PR #1408, rules 184 / #3691):** for outgoing team treaties,
     `offer_terms` returns `(0, 0)` and `plan_trade_offers` skips Gold/GPT terms whenever
     the AI proposer itself (`no_gold`) or any living member of the target team (`team_has_no_gold`) uses no Gold, matching

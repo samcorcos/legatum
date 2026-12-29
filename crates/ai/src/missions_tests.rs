@@ -1187,12 +1187,15 @@ fn gift_purchases_survive_ineligible_payments_and_a_besieged_town() {
 fn a_nearly_funded_gift_keeps_its_city_but_stalled_work_yields() {
     // A five-turn alternative would beat either the old 22-turn forecast
     // or the corrected two turns with the old ten-turn idle penalty.
-    for (gold, income, met, stop) in [
-        (400, 20, true, false),
-        (420, 20, true, false),
-        (0, 20, true, true),
-        (400, 0, true, true),
-        (400, 20, false, true),
+    for (gold, income, met, exposed, stop) in [
+        (400, 20, true, false, false),
+        (400, 20, true, true, false),
+        (0, 20, true, true, true),
+        (400, 20, false, true, true),
+        (420, 20, true, false, false),
+        (0, 20, true, false, true),
+        (400, 0, true, false, true),
+        (400, 20, false, false, true),
     ] {
         let mut v = egypt_gift(0, 420);
         v.turn = 47;
@@ -1204,11 +1207,23 @@ fn a_nearly_funded_gift_keeps_its_city_but_stalled_work_yields() {
         let rival = egypt_gift(1, 80).missions.remove(0);
         offer(&mut v, rival.chapter, rival.route, 10);
         v.missions[1].cities[0].deeds = rival.deeds;
+        let mut town = v.cities[0].clone();
+        town.id = CityId(3);
+        town.pos = off(10, 3);
+        town.is_capital = false;
+        v.cities.push(town);
         let mut p = hard(&v);
+        if exposed {
+            p.ctx.threat[1] = 10000;
+        }
         if let Some(order) = p.plan_coalition_gift(&[]) {
             p.orders.push(order);
         }
         p.choose_missions();
+        if exposed {
+            assert_eq!((p.age_card_savings, p.allocation.gold_floor), (0, 0));
+            assert!(!p.orders.iter().any(|o| matches!(o, Order::GiveGold { .. })));
+        }
         assert_eq!(
             p.orders
                 .iter()
@@ -1253,4 +1268,35 @@ fn swiss_defence_reserve_is_not_gift_progress() {
             .iter()
             .any(|o| matches!(o, Order::PursueMission { city: None, .. }))
     );
+}
+
+#[test]
+fn gift_forecast_excludes_committed_gold_and_strike_but_survives_defend() {
+    use crate::operation::{Operation, OperationKind};
+    let mut v = egypt_gift(0, 420);
+    v.economy.gold = 900;
+    for (kind, credit) in [
+        (
+            OperationKind::Defend {
+                city: CityId(1),
+                reserve: 400,
+            },
+            400,
+        ),
+        (
+            OperationKind::Strike {
+                against: TeamId(3),
+                target: CityId(2),
+                buy: true,
+            },
+            0,
+        ),
+    ] {
+        let mut p = hard(&v);
+        p.gold_left = 400;
+        p.decisions.operations = 1;
+        p.campaigns.operation = Some(Operation::new(kind, v.turn, 5, 2));
+        assert_eq!(p.plan_coalition_gift(&[]), None);
+        assert_eq!(p.gift_credit, credit);
+    }
 }

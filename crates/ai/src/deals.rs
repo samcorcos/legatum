@@ -2008,9 +2008,6 @@ impl Planner<'_> {
         let off = v.rule_experiments.faction_rules_off;
         let spare = self.gold_left - self.gold_reserve();
         let amount = if gift > 0 {
-            if self.mission_defence_needed() {
-                return None;
-            }
             gift
         } else {
             (spare * GIFT_PERCENT / 100).min(GIFT_MAX)
@@ -2049,6 +2046,20 @@ impl Planner<'_> {
             })
             .map(|p| p.id)
             .min()?;
+        if gift > 0 {
+            // Only credit an eligible payment. Gold already committed to other
+            // orders is gone from gold_left. A bought Strike ties up its budget,
+            // but Defend may use the savings without erasing the forecast.
+            let available = if self.active_defend_operation().is_some() {
+                self.gold_left - self.gold_reserve_without_operation()
+            } else {
+                spare
+            };
+            self.gift_credit = available.clamp(0, gift);
+            if self.mission_defence_needed() {
+                return None;
+            }
+        }
         // Save only when affordability alone prevents a legal payment. Other
         // commitments may reduce spare, but must not inflate the Gift budget.
         if gift > 0 && spare < gift {
