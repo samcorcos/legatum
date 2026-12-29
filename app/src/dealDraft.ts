@@ -2,6 +2,7 @@
 // strategic resources on either side, their live answer, the forecasts and why it cannot be sent. Shared by the
 // desktop plate (celebrate/DealTable.tsx) and the phone page (mobile/pages/race/DealPage.tsx), which differ only in
 // how they draw it. Pure apart from React state: no JSX.
+import { pursuingGift } from './missions/model';
 import { useState } from 'react';
 import {
   clampDealFood, FOOD_DEAL_TURNS, MAX_DEAL_FOOD, roadTo, ROAD_REQUIRED, eligibleTeamRecipients, clampDealGold, clampDealGpt, clampDealResource, dealsOn, freeExportableResource, freeGold, freeGpt, giftRecipient, MAX_DEAL_RESOURCE, mutuallyRevealedResources,
@@ -209,6 +210,9 @@ export function useDealDraft(view: PlayerView, team: TeamId, init: { kind?: Trea
     return { kind: k, why: !a || a.blocked_reason ? unavailableReason(view, team, k, relationWith(view, team), a) : null };
   });
   const consequences = action && !action.blocked_reason ? actionLines(action, view) : [];
+  if (kind === 'Trade' && gold > 0 && gpt >= 0 && food >= 0 && !theirs.length && pursuingGift(view, orders)) {
+    consequences.push({ tone: 'note', text: 'Gold in a deal doesn’t count toward your mission. Use Give Gold instead.' });
+  }
   const joins = joinWarText(action, view);
   const queuedTrade = action && kind === 'Trade' ? orders.find((o) => o.type === 'ProposeTreaty' && o.to === team && o.kind === 'Trade') : undefined;
   const queuedKey = queuedTrade && queuedTrade.type === 'ProposeTreaty' ? termsKey(queuedTrade.gold ?? 0, queuedTrade.gold_per_turn ?? 0, queuedTrade.food_per_turn ?? 0, queuedTrade.resources ?? []) : null;

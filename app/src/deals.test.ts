@@ -163,6 +163,14 @@ describe('report lines', () => {
     expect(formatEvents([{ type: 'BordersOpened', a: 0, b: 1, effective_turn: 6 }], ctx)[0].treaty).toBe('OpenBorders');
   });
 
+  it('identifies a one-sided Trade payment in the report', () => {
+    const lines = texts([
+      { type: 'ProposalAccepted', proposal: { ...proposal(-100), kind: 'Trade' }, effective_turn: 6 },
+      { type: 'GoldGiven', from: 0, to: 1, amount: 100 },
+    ]);
+    expect(lines.some((t) => t.includes('100 Gold for a Trade deal'))).toBe(true);
+  });
+
   it('a plain gift says nothing about a deal; a closed border names who closed it', () => {
     const lines = texts([
       { type: 'GoldGiven', from: 1, to: 0, amount: 25 },
