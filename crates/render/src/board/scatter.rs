@@ -292,21 +292,36 @@ impl Tree {
     /// any side it then hides at most the lower quarter of one, and its crown never reaches over a base. Follows a
     /// moving unit without a jump.
     pub fn room(&self, stands: &[Stand]) -> f32 {
+        self.room_near(stands, f32::INFINITY)
+    }
+
+    /// Like [`Self::room`], considering only stands within `reach` of this tree without allocating.
+    pub fn room_near(&self, stands: &[Stand], reach: f32) -> f32 {
+        if stands.is_empty() {
+            return 1.;
+        }
         let high = HIGH[self.model as usize] * self.scale;
         let crown = REACH[self.model as usize] * self.scale;
-        let one = |s: &Stand| {
-            let d = (self.at[0] - s.at[0]).hypot(self.at[1] - s.at[1]);
+        let reach2 = reach * reach;
+        let mut share = 1.0_f32;
+        for s in stands {
+            let (dx, dy) = (self.at[0] - s.at[0], self.at[1] - s.at[1]);
+            if dx * dx + dy * dy >= reach2 {
+                continue;
+            }
+            let d = dx.hypot(dy);
             let low = (0.25 * s.high + LOWEST * d) / high;
             let beside = (d - s.base) / crown;
             // Below half its height a tree looks like a bush, so it goes.
             let keep = low.min(beside);
-            if keep >= 1. {
-                1.
-            } else {
-                ((keep - 0.5) * 2.).max(0.)
+            if keep < 1. {
+                share = share.min(((keep - 0.5) * 2.).max(0.));
+                if share == 0. {
+                    return 0.;
+                }
             }
-        };
-        stands.iter().map(one).fold(1., f32::min)
+        }
+        share
     }
 }
 
@@ -710,5 +725,36 @@ mod tests {
             last = Some(now);
         }
         assert!(own.iter().all(|t| t.room(&[]) == 1.));
+    }
+
+    #[test]
+    fn room_near_matches_filtered_room() {
+        let own = trees(&all(), &bare(&wood));
+        let stands = [
+            Stand {
+                at: middle(HERE),
+                base: 10.8,
+                high: 27.,
+            },
+            Stand {
+                at: middle(HERE + 1),
+                base: 8.5,
+                high: 18.,
+            },
+            Stand {
+                at: [middle(HERE)[0] + 250., middle(HERE)[1]],
+                base: 10.8,
+                high: 27.,
+            },
+        ];
+        for t in &own {
+            let reach = 110.;
+            let beside: Vec<_> = stands
+                .iter()
+                .filter(|s| (s.at[0] - t.at[0]).hypot(s.at[1] - t.at[1]) < reach)
+                .copied()
+                .collect();
+            assert_eq!(t.room_near(&stands, reach), t.room(&beside));
+        }
     }
 }
