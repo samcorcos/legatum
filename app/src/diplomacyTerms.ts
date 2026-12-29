@@ -160,6 +160,9 @@ export function callOutlook(call: WarCall, view: PlayerView, forecastView: Playe
   const ending = callEnding(view, forecastView.diplomacy.queued, call);
   if (ending) {
     const mate = plannedByTeammate(forecastView, ending);
+    if (ending.type === 'BreakTreaty' && mate) {
+      return settled(`${allyExit(mate, ally)} before you can join.`, ' Your decline takes effect first.');
+    }
     return settled(ending.type === 'DeclareWar' && ending.against !== call.ally
       ? `${mate ? upperFirst(possessiveName(mate)) : 'Your'} declaration ${ending.against === call.target ? 'starts the war' : 'puts you at War'} with ${target} before you can join.`
       : `Your Alliance with ${ally} ends before you can join.`, ' Your decline takes effect first.');
@@ -354,10 +357,12 @@ export function respondToCall(call: WarCall, action: DiplomaticAction, forecastV
 }
 
 
+const allyExit = (mate: string, ally: string) => `${upperFirst(mate)} ${verbFor(mate, 'leave')} the Alliance with ${ally}`;
+
 /** Why an offer needs no reply: the queued order toward its sender that ends it. `mate`: the teammate whose plan it is. */
 export function endingText(o: Order, empire: string, mate: string | null): string {
   const them = withThe(empire);
-  if (o.type !== 'DeclareWar') return `Ended by leaving the Alliance with ${them}`;
+  if (o.type !== 'DeclareWar') return mate ? allyExit(mate, them) : `Ended by leaving the Alliance with ${them}`;
   return mate ? `Ended by ${possessiveName(mate)} War on ${them}` : `Ended by your War on ${them}`;
 }
 

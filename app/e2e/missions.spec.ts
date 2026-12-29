@@ -118,6 +118,32 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
   });
 });
 
+// A player once built in the wrong city for 20 turns: Show city moved the map and left another city's panel open (#4029).
+for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, { width: 390, height: 844 }]) for (const reducedMotion of ['no-preference', 'reduce'] as const) test.describe(`Show city ${size.width}x${size.height} ${reducedMotion}`, () => {
+  const phone = size.width < 500;
+  test.use({ viewport: size, hasTouch: phone, isMobile: phone, reducedMotion });
+  test('opens the mission’s city, whichever was open before, and picks it out on the map', async ({ page }) => {
+    await openMissionGame(page, { phone });
+    const selected = () => page.evaluate(() => (window as unknown as { legatum: { getState(): { selection: object | null } } }).legatum.getState().selection);
+    await page.evaluate(() => (window as unknown as { legatum: { getState(): { select(s: object, jump: boolean): void } } }).legatum.getState().select({ kind: 'city', id: 28 }, true));
+    expect(await selected()).toEqual({ kind: 'city', id: 28 });
+    await page.evaluate(() => (window as unknown as { legatum: { getState(): { set(x: object): void } } }).legatum.getState().set({ vpExpanded: true }));
+    if (phone) await page.getByRole('tab', { name: 'Missions' }).tap(); else await page.getByTestId('missions-tab-missions').click();
+    await page.getByTestId('mission-2-2').click();
+    await page.getByTestId('mission-show').click();
+    expect(await selected()).toEqual({ kind: 'city', id: 35 });
+    await expect(page.locator('.ms-node')).toHaveCount(0);
+    const at = await hexPoint(page, await posOf(page, 'city', 35));
+    expect(at.x).toBeGreaterThan(0);
+    expect(at.x).toBeLessThan(size.width);
+    if (!phone) await expect(page.getByTestId('city-mission').first()).toBeInViewport();
+    if (process.env.SHOTS) for (const ms of [500, 1000, 1500, 2000, 3200]) {
+      await page.waitForTimeout(ms === 500 ? 300 : 350);
+      await page.screenshot({ path: `${process.env.SHOTS}/show-city-${size.width}-${reducedMotion}-${ms}.png` });
+    }
+  });
+});
+
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) test.describe(`Switzerland’s tree ${size.width}x${size.height}`, () => {
   test.use({ viewport: size });
   test('leads to its finish, shows its prizes, and the arrow keys walk it', async ({ page }) => {
