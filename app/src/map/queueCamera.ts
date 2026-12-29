@@ -97,7 +97,6 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
   });
   const glideTo = (p: Pt) => {
     releaseGlide();
-    host.clearHover();
     const t0 = performance.now();
     landed = t0 + GLIDE_MS;
     cancelGlide = host.glide((isActive, setRaf, done) => {
@@ -130,6 +129,7 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
     const k = beatAt(q, t);
     if (!taken && k >= 0 && k !== shown && performance.now() >= landed) {
       shown = k;
+      host.clearHover();
       const r = canvas.getBoundingClientRect(), p = q.beats[k].center;
       const mid = { x: r.width / 2, y: r.height / 2 };
       const { x: sx, y: sy } = worldToScreen(cam, r.width, r.height, p.x, p.y);

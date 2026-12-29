@@ -2339,7 +2339,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     if (leansTable(e)) return;
     const point = local(e);
     stepGesture({ type: 'move', id: e.pointerId, point });
-    if ((e.pointerType || 'mouse') === 'mouse') updateMouseHover(point);
+    if ((e.pointerType || 'mouse') === 'mouse' && gesture.current.phase !== 'pan' && gesture.current.phase !== 'pinch') updateMouseHover(point);
   };
 
   const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
