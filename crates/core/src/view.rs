@@ -956,8 +956,7 @@ fn taken_on(state: &GameState, c: &City, turn: u32) -> bool {
 /// Full detail, only for this player's own cities.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CityDetail {
-    /// Net Food change from the road network, included in yields. Tribute
-    /// uses the local balance because it suspends sharing.
+    /// Net Food change from the road network, included in yields.
     #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
     pub shared_food: i32,
     /// The owner took this city from another founder, so a Raze control is relevant.

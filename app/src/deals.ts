@@ -602,7 +602,7 @@ export const giftShort = ({ promised, arrives }: { promised: number; arrives: nu
 
 /**
  * The forecast for a gift: what you keep and what the teammate has next turn (before either side's
- * income). Gold already promised in queued orders (gifts, a Tribute, Buy a city, offers you pay for) is not yours to keep.
+ * income). Gold already promised in queued orders (gifts, Buy a city, offers you pay for) is not yours to keep.
  */
 export function giftForecast(view: PlayerView, to: PlayerId, amount: number, orders: Order[]): { keep: number; theirs: number | null } {
   const keep = freeGold(view, orders) - amount;

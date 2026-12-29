@@ -230,7 +230,7 @@ says whether it is on.
   for **30 turns** (`data::RESOURCE_DEAL_TURNS = 30`, stored as `ActiveResourceDeal` in `DiplomacyState::resource_deals`
   and exposed for the viewer's team in `DiplomacyView::resource_deals`), usable standalone or bundled into a treaty with a commercial connection. Both empires must have revealed the resource, and the supplier must have sufficient own `exportable_spare`
   (imported supply cannot be re-exported; cumulative same-turn and pending outgoing proposals are checked). `resources::supplied`
-  applies `resources::effective_resource_transfers` capped at each supplier's non-levied deposit supply in insertion order
+  applies `resources::effective_resource_transfers` capped at each supplier's deposit supply in insertion order
   so supply is never minted, and `SupplyView::supplied` lists active imports and exports. View-only
   `DiplomacyView::effective_resource_transfers` exposes those same signed per-counterparty deliveries
   for the viewer (`(counterparty, resource, +delivered | -delivered)`, omitted/empty when deals are off).

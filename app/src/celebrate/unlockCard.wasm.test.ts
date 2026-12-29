@@ -98,7 +98,7 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
     const view = structuredClone(views.get('India')!);
     view.research.current = 'Currency';
     const card = unlockCardFor(view, 'BronzeWorking');
-    // The same forecast as the research queue (it counts a Treatise being paid).
+    // The same forecast as the research queue.
     const turns = queueSchedule(view.research, ['Currency'], view.economy.science_per_turn.total, view.turn)[0].turns;
     expect(card.next).toEqual({ name: 'Currency', turns, unlocks: 'Revenue Office, Imperial Diwan' });
     // The fixture knows BronzeWorking, so its capital can build the Workshop now.

@@ -154,7 +154,7 @@ export function supplySummary(s: SupplyView, view?: Pick<PlayerView, 'cities'>, 
 
 /**
  * Each deposit by its tile, so two near one city read apart: "Coal with a Mine, 3 tiles N of Aarau" ("Oil with an Oil Well"). Germany's deposits supply double: the usual number, then the doubling as its own signed row.
- * The core's rows after the deposits (imports, exports, "Given up for the Levy until turn N") stay, so the rows add up to the total.
+ * The core's rows after the deposits (imports and exports) stay, so the rows add up to the total.
  */
 export function depositRows(s: SupplyView, view?: Pick<PlayerView, 'cities'>, faction?: string): Breakdown {
   const name = RESOURCE_INFO[s.resource].name;

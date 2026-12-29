@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createRoot } from 'react-dom/client';
 import { act } from 'react';
 import { expect, it } from 'vitest';
-import { DECADENCE_FOOD_RULE, RULES, UNIT_NAME, UNIT_STATS, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, decadencePercent, tileRingPercent } from '../data';
+import { DECADENCE_FOOD_RULE, FACTION_INFO, RULES, UNIT_NAME, UNIT_STATS, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, decadencePercent, tileRingPercent } from '../data';
 import { TREATY_DEFINITION, allianceTerms } from '../treaties';
 import { eraResource } from '../resources';
 import { useGame } from '../store';
@@ -276,6 +276,8 @@ it('teaches missions as the way to score, and none of the scoring they replaced'
   doc.innerHTML = renderToStaticMarkup(<GuideContent section="victory" />);
   const missions = doc.querySelector('[data-testid="guide-missions"]')!.textContent!;
   for (const part of ['Opening.', 'Beginning.', 'Deeds.', 'Scoring.', 'Prizes.', 'World wonders.']) expect(missions).toContain(part);
+  expect(renderToStaticMarkup(<GuideContent section="cities" />)).not.toMatch(/Tribute/i);
+  expect(FACTION_INFO.Inca.weakness).not.toMatch(/Tribute/i);
   expect(doc.textContent).not.toMatch(/Age card|World Ages|faction goal|Tribute|Humble the mighty/i);
 });
 

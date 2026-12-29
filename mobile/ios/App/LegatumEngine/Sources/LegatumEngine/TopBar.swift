@@ -177,8 +177,8 @@ struct TopBar: View {
                     }
                 }
                 if let goal = snapshot.economy?.goalMenu {
-                    // The faction goal's standing switch (NativeEconomy.swift).
-                    Section("Faction goal") {
+                    // The mission's standing switch (NativeEconomy.swift).
+                    Section("Mission") {
                         Button(goal) { game.openGoal() }
                     }
                 }

@@ -57,7 +57,7 @@ pub fn is_military(kind: UnitKind) -> bool {
 }
 
 /// Where a one-off Gold reward goes for an empire that uses no Gold (the Inca, rules 144): the
-/// same amount as Food, one Food per Gold (the Inca Tribute's rate), into its city nearest
+/// same amount as Food, one Food per Gold, into its city nearest
 /// `at` (ties to the lowest city id). `None` for any other empire, a zero reward, or no city.
 pub fn gold_as_food_target(
     state: &GameState,
