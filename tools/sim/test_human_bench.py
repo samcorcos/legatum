@@ -905,14 +905,15 @@ class HumanBenchTest(unittest.TestCase):
             self.assertEqual(rc, 0)
             text_p = md_partial.read_text(encoding="utf-8")
             self.assertIn("## Coverage", text_p)
-            self.assertIn("`proxy` (1/3 parts; missing: `replay`, `checkpoints`)", text_p)
-            self.assertIn("**Split:** `train` | **Smoke:** `yes`", text_p)
+            self.assertIn("`proxy` (1/3 parts; missing: `replay`, `checkpoints`; filtered)", text_p)
+            self.assertIn("**Split:** `train` | **Smoke flag:** `yes` (selected on this invocation)", text_p)
             self.assertIn("2/2 game(s) (seeds `1..2`), protocol: `6 players, random full roster (--random-all-factions)`", text_p)
             self.assertLess(text_p.index("## Coverage"), text_p.index("Gate: PASS"))
             parsed_p = json.loads(json_partial.read_text(encoding="utf-8"))
             self.assertEqual(parsed_p["coverage"]["parts_run"], ["proxy"])
             self.assertEqual(parsed_p["coverage"]["parts_missing"], ["replay", "checkpoints"])
             self.assertTrue(parsed_p["coverage"]["smoke"])
+            self.assertTrue(parsed_p["coverage"]["filtered"])
             self.assertEqual(parsed_p["coverage"]["split_filter"], "train")
             self.assertEqual(parsed_p["proxy"]["player_count"], 6)
             self.assertEqual(parsed_p["proxy"]["roster_type"], "random_all_factions")
@@ -965,11 +966,133 @@ class HumanBenchTest(unittest.TestCase):
             self.assertEqual(rc_full, 0)
             text_f = md_full.read_text(encoding="utf-8")
             self.assertIn("`replay`, `checkpoints`, `proxy` (3/3 parts)", text_f)
-            self.assertIn("**Split:** `all` (`held_out`, `train`) | **Smoke:** `no`", text_f)
+            self.assertIn("**Split:** `all` (`held_out`, `train`) | **Smoke flag:** `not set` (not verified from saved inputs)", text_f)
             self.assertIn("**Recorded games (replay):** 1 game(s) (splits: `train`), 4 runs/game-mode", text_f)
             self.assertIn("**Checkpoints:** 2 checkpoint(s) (splits: `held_out`, `train`), 4 run(s)", text_f)
             self.assertIn("**Proxy:** 2/2 game(s) (seeds `1..2`), protocol: `6 players, random full roster (--random-all-factions)`", text_f)
             self.assertLess(text_f.index("## Coverage"), text_f.index("Gate: PASS"))
+
+            # Active --category and --ids filters must be shown and marked filtered (never full scope).
+            md_filtered = root / "filtered.md"
+            rc_filtered = hb.main([
+                "report",
+                "--manifest", str(manifest_path),
+                "--games", str(games_manifest),
+                "--category", "defense",
+                "--ids", "cp-h",
+                "--proxy-base", str(p_base),
+                "--proxy-cand", str(p_cand),
+                "--checkpoints-base", str(cp_b),
+                "--checkpoints-cand", str(cp_c),
+                "--replay-base", str(rep_b),
+                "--replay-cand", str(rep_c),
+                "--md", str(md_filtered),
+            ])
+            self.assertEqual(rc_filtered, 0)
+            text_filt = md_filtered.read_text(encoding="utf-8")
+            self.assertIn("`replay`, `checkpoints`, `proxy` (3/3 parts; filtered)", text_filt)
+            self.assertIn("**Category:** `defense`", text_filt)
+            self.assertIn("**IDs:** `cp-h`", text_filt)
+            self.assertIn("**Smoke flag:** `not set` (not verified from saved inputs)", text_filt)
+
+            # Run-mode coverage reports exact Smoke yes/no, and programmatic mixed coverage
+            # counts only compared parts and labels baseline-only parts as not judged.
+            run_cov = hb.build_coverage(
+                {"proxy": hb.summarize_proxy_arm({1: games[0]}), "checkpoints": hb.compare_checkpoint_arms(cp_b, cp_c, manifest)},
+                smoke=False,
+                source="run",
+            )
+            run_cov_txt = hb.coverage_text(run_cov)
+            self.assertIn("**Parts compared:** `checkpoints` (1/3 parts compared; baseline only, not judged: `proxy`; missing: `replay`)", run_cov_txt)
+            self.assertIn("**Smoke:** `no`", run_cov_txt)
+            self.assertIn("(baseline only, not judged)", run_cov_txt)
+
+            # Case C: mixed paired/unpaired parts must be rejected before loading data
+            # for ALL THREE omitted candidates (proxy, checkpoints, replay).
+            for missing_part, args_mixed in (
+                (
+                    "proxy",
+                    [
+                        "report",
+                        "--manifest", str(root / "nonexistent-manifest.json"),
+                        "--proxy-base", str(root / "missing-proxy.json"),
+                        "--checkpoints-base", str(cp_b),
+                        "--checkpoints-cand", str(cp_c),
+                        "--replay-base", str(rep_b),
+                        "--replay-cand", str(rep_c),
+                    ],
+                ),
+                (
+                    "checkpoints",
+                    [
+                        "report",
+                        "--manifest", str(root / "nonexistent-manifest.json"),
+                        "--proxy-base", str(p_base),
+                        "--proxy-cand", str(p_cand),
+                        "--checkpoints-base", str(root / "missing-cp"),
+                        "--replay-base", str(rep_b),
+                        "--replay-cand", str(rep_c),
+                    ],
+                ),
+                (
+                    "replay",
+                    [
+                        "report",
+                        "--manifest", str(root / "nonexistent-manifest.json"),
+                        "--proxy-base", str(p_base),
+                        "--proxy-cand", str(p_cand),
+                        "--checkpoints-base", str(cp_b),
+                        "--checkpoints-cand", str(cp_c),
+                        "--replay-base", str(root / "missing-replay"),
+                    ],
+                ),
+            ):
+                with self.assertRaisesRegex(
+                    ValueError,
+                    rf"Cannot mix paired and single-arm parts.*baseline-only: {missing_part}",
+                ):
+                    hb.main(args_mixed)
+
+            # Reject orphan candidate flags before loading any files.
+            for orphan_args in (
+                ["report", "--manifest", str(root / "nonexistent.json"), "--proxy-cand", str(root / "missing.json")],
+                ["report", "--manifest", str(root / "nonexistent.json"), "--proxy-base", str(root / "missing.json"), "--checkpoints-cand", str(root / "missing")],
+                ["report", "--manifest", str(root / "nonexistent.json"), "--checkpoints-base", str(root / "missing"), "--replay-cand", str(root / "missing")],
+            ):
+                with self.assertRaisesRegex(ValueError, "Orphan candidate flag"):
+                    hb.main(orphan_args)
+
+            # Single-arm-only multi-part report remains valid (no verdict).
+            md_single = root / "single.md"
+            rc_single = hb.main([
+                "report",
+                "--manifest", str(manifest_path),
+                "--games", str(games_manifest),
+                "--proxy-base", str(p_base),
+                "--checkpoints-base", str(cp_b),
+                "--replay-base", str(rep_b),
+                "--md", str(md_single),
+            ])
+            self.assertEqual(rc_single, 0)
+            text_s = md_single.read_text(encoding="utf-8")
+            self.assertIn("`replay`, `checkpoints`, `proxy` (3/3 parts)", text_s)
+            self.assertIn("Gate: no verdict", text_s)
+
+            # Legitimate paired subset (checkpoints + proxy, no replay) remains valid.
+            md_subset = root / "subset.md"
+            rc_subset = hb.main([
+                "report",
+                "--manifest", str(manifest_path),
+                "--proxy-base", str(p_base),
+                "--proxy-cand", str(p_cand),
+                "--checkpoints-base", str(cp_b),
+                "--checkpoints-cand", str(cp_c),
+                "--md", str(md_subset),
+            ])
+            self.assertEqual(rc_subset, 0)
+            text_sub = md_subset.read_text(encoding="utf-8")
+            self.assertIn("`checkpoints`, `proxy` (2/3 parts; missing: `replay`)", text_sub)
+            self.assertIn("Gate: PASS", text_sub)
 
 
 

@@ -29,8 +29,10 @@ pub struct Config {
 
 impl Config {
     pub fn seat_for(self, index: usize, players: usize) -> u8 {
-        debug_assert!((1..=8).contains(&players));
-        let players = players.clamp(1, 8);
+        assert!(
+            (1..=8).contains(&players),
+            "invalid lobby player count: {players}"
+        );
         if self.rotate {
             ((usize::from(self.seat) + index % players) % players) as u8
         } else {
@@ -620,7 +622,10 @@ pub fn render(s: &Summary, config: Option<Config>, players: usize, random_roster
         s.proxy_versions, s.unversioned_games
     );
     if let Some(c) = config {
-        let players = players.clamp(2, 8);
+        assert!(
+            (2..=8).contains(&players),
+            "invalid proxy lobby player count: {players}"
+        );
         let opponents = players - 1;
         let schedule = if c.rotate {
             if random_roster {

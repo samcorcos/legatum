@@ -685,19 +685,11 @@ def compare_proxy_arms(
     # Per-arm descriptive summaries retain all non-panic games for each arm individually.
     base_descriptive = summarize_proxy_arm(base_games, protocol=base_protocol)
     cand_descriptive = summarize_proxy_arm(cand_games, protocol=cand_protocol)
-    lobby = _proxy_lobby_info(base_games, base_protocol)
-    cand_lobby = _proxy_lobby_info(cand_games, cand_protocol)
-    if (
-        lobby["player_count"] is not None
-        and cand_lobby["player_count"] is not None
-        and lobby["player_count"] != cand_lobby["player_count"]
-    ):
-        raise ValueError(
-            f"Proxy player count mismatch between baseline ({lobby['player_count']}) "
-            f"and candidate ({cand_lobby['player_count']})"
-        )
-    if lobby["player_count"] is None:
-        lobby["player_count"] = cand_lobby["player_count"]
+    player_count = (
+        base_descriptive["player_count"]
+        if base_descriptive["player_count"] is not None
+        else cand_descriptive["player_count"]
+    )
 
     paired_scored = len(paired_base_games)
     if cand_panics > 0:
@@ -715,9 +707,9 @@ def compare_proxy_arms(
 
     coverage = _seed_coverage_summary(seeds)
     return {
-        "player_count": lobby["player_count"],
-        "random_all_factions": lobby["random_all_factions"],
-        "roster_type": lobby["roster_type"],
+        "player_count": player_count,
+        "random_all_factions": base_descriptive["random_all_factions"],
+        "roster_type": base_descriptive["roster_type"],
         "seeds": [seeds[0], seeds[-1]],
         "total_seeds": len(seeds),
         "seed_coverage_contiguous": coverage["seed_coverage_contiguous"],
@@ -1060,9 +1052,12 @@ def build_coverage(
     report: dict[str, Any],
     *,
     split: str | None = None,
+    category: str | None = None,
+    ids: list[str] | None = None,
     smoke: bool = False,
+    source: str = "run",
 ) -> dict[str, Any]:
-    """Summarize which gate parts ran, their counts, splits, smoke flag, and Proxy protocol."""
+    """Summarize which gate parts ran, whether paired, counts, active filters, and Proxy protocol."""
     all_parts = ("replay", "checkpoints", "proxy")
     parts_run = [p for p in all_parts if report.get(p)]
     parts_missing = [p for p in all_parts if p not in parts_run]
@@ -1077,6 +1072,7 @@ def build_coverage(
         observed_splits.update(r_splits)
         run_counts = sorted({int(c["runs"]) for c in cells if "runs" in c})
         replay_cov = {
+            "paired": bool(replay.get("paired", False)),
             "games": len(game_ids),
             "splits": r_splits,
             "runs_per_game_mode": run_counts[0] if len(run_counts) == 1 else run_counts,
@@ -1089,12 +1085,14 @@ def build_coverage(
         observed_splits.update(c_splits)
         if "checkpoints_paired" in ck:
             cp_cov = {
+                "paired": True,
                 "checkpoints": int(ck["checkpoints_paired"]),
                 "runs": int(ck["total_paired_runs"]),
                 "splits": c_splits,
             }
         else:
             cp_cov = {
+                "paired": False,
                 "checkpoints": int(ck.get("checkpoints_found", 0)),
                 "runs": int(ck.get("total_runs", 0)),
                 "splits": c_splits,
@@ -1105,6 +1103,7 @@ def build_coverage(
     if isinstance(proxy, dict):
         if "paired_scored" in proxy:
             proxy_cov = {
+                "paired": True,
                 "scored": int(proxy["paired_scored"]),
                 "total": int(proxy["total_seeds"]),
                 "seeds": proxy.get("seeds"),
@@ -1114,6 +1113,7 @@ def build_coverage(
             }
         else:
             proxy_cov = {
+                "paired": False,
                 "scored": int(proxy.get("scored", 0)),
                 "total": int(proxy.get("total_games", 0)),
                 "player_count": proxy.get("player_count"),
@@ -1121,35 +1121,53 @@ def build_coverage(
                 "roster_type": proxy.get("roster_type"),
             }
 
+    part_cov = {"replay": replay_cov, "checkpoints": cp_cov, "proxy": proxy_cov}
+    parts_compared = [p for p in parts_run if part_cov[p] and part_cov[p]["paired"]]
+    parts_baseline_only = [p for p in parts_run if part_cov[p] and not part_cov[p]["paired"]]
+    ids_list = list(ids) if ids else None
     return {
+        "source": source,
         "parts_run": parts_run,
+        "parts_compared": parts_compared,
+        "parts_baseline_only": parts_baseline_only,
         "parts_missing": parts_missing,
         "split_filter": split,
+        "category_filter": category,
+        "ids_filter": ids_list,
         "splits_observed": sorted(observed_splits),
         "smoke": bool(smoke),
+        "filtered": bool(split or category or ids_list or smoke),
         "replay": replay_cov,
         "checkpoints": cp_cov,
         "proxy": proxy_cov,
     }
 
 
-def coverage_text(
-    report: dict[str, Any],
-    *,
-    split: str | None = None,
-    smoke: bool = False,
-) -> str:
+def coverage_text(cov: dict[str, Any]) -> str:
     """Format the suite coverage summary printed directly above the gate verdict."""
-    cov = report.get("coverage")
-    if not isinstance(cov, dict):
-        cov = build_coverage(report, split=split, smoke=smoke)
-    parts = ", ".join(f"`{p}`" for p in cov["parts_run"]) if cov["parts_run"] else "none"
+    compared = cov["parts_compared"]
+    baseline_only = cov["parts_baseline_only"]
     missing = cov["parts_missing"]
-    part_note = (
-        f"{len(cov['parts_run'])}/3 parts"
-        if not missing
-        else f"{len(cov['parts_run'])}/3 parts; missing: " + ", ".join(f"`{p}`" for p in missing)
-    )
+    mixed_paired = bool(compared and baseline_only)
+
+    if mixed_paired:
+        shown = ", ".join(f"`{p}`" for p in compared)
+        notes = [f"{len(compared)}/3 parts compared"]
+        notes.append("baseline only, not judged: " + ", ".join(f"`{p}`" for p in baseline_only))
+        if missing:
+            notes.append("missing: " + ", ".join(f"`{p}`" for p in missing))
+        if cov.get("filtered"):
+            notes.append("filtered")
+        part_line = f"- **Parts compared:** {shown} ({'; '.join(notes)})"
+    else:
+        shown = ", ".join(f"`{p}`" for p in cov["parts_run"]) if cov["parts_run"] else "none"
+        notes = [f"{len(cov['parts_run'])}/3 parts"]
+        if missing:
+            notes.append("missing: " + ", ".join(f"`{p}`" for p in missing))
+        if cov.get("filtered"):
+            notes.append("filtered")
+        part_line = f"- **Parts run:** {shown} ({'; '.join(notes)})"
+
     split_filter = cov.get("split_filter")
     obs_splits = cov.get("splits_observed") or []
     if split_filter:
@@ -1158,13 +1176,28 @@ def coverage_text(
         split_txt = "`all` (" + ", ".join(f"`{s}`" for s in obs_splits) + ")"
     else:
         split_txt = "`all`"
-    smoke_txt = "`yes`" if cov.get("smoke") else "`no`"
+
+    filter_bits = [f"**Split:** {split_txt}"]
+    if cov.get("category_filter"):
+        filter_bits.append(f"**Category:** `{cov['category_filter']}`")
+    if cov.get("ids_filter"):
+        filter_bits.append(f"**IDs:** `{','.join(cov['ids_filter'])}`")
+    if cov.get("source") == "report":
+        if cov.get("smoke"):
+            filter_bits.append("**Smoke flag:** `yes` (selected on this invocation)")
+        else:
+            filter_bits.append("**Smoke flag:** `not set` (not verified from saved inputs)")
+    else:
+        filter_bits.append(f"**Smoke:** `{'yes' if cov.get('smoke') else 'no'}`")
+
+    def _status_note(part_data: dict[str, Any]) -> str:
+        return " (baseline only, not judged)" if (mixed_paired and not part_data.get("paired")) else ""
 
     lines = [
         "## Coverage",
         "",
-        f"- **Parts run:** {parts} ({part_note})",
-        f"- **Split:** {split_txt} | **Smoke:** {smoke_txt}",
+        part_line,
+        "- " + " | ".join(filter_bits),
     ]
     rc = cov.get("replay")
     if rc:
@@ -1173,7 +1206,7 @@ def coverage_text(
         rpm_txt = f"{rpm}" if isinstance(rpm, int) else "/".join(str(x) for x in rpm)
         lines.append(
             f"- **Recorded games (replay):** {rc['games']} game(s) "
-            f"(splits: {r_splits}), {rpm_txt} runs/game-mode"
+            f"(splits: {r_splits}), {rpm_txt} runs/game-mode{_status_note(rc)}"
         )
     else:
         lines.append("- **Recorded games (replay):** not run")
@@ -1183,7 +1216,7 @@ def coverage_text(
         c_splits = ", ".join(f"`{s}`" for s in cc["splits"]) if cc["splits"] else "none"
         lines.append(
             f"- **Checkpoints:** {cc['checkpoints']} checkpoint(s) "
-            f"(splits: {c_splits}), {cc['runs']} run(s)"
+            f"(splits: {c_splits}), {cc['runs']} run(s){_status_note(cc)}"
         )
     else:
         lines.append("- **Checkpoints:** not run")
@@ -1195,7 +1228,7 @@ def coverage_text(
             seed_note = f" (seeds `{pc['seeds'][0]}..{pc['seeds'][1]}`)"
         lines.append(
             f"- **Proxy:** {pc['scored']}/{pc['total']} game(s){seed_note}, "
-            f"protocol: `{_format_proxy_protocol(pc)}`"
+            f"protocol: `{_format_proxy_protocol(pc)}`{_status_note(pc)}"
         )
     else:
         lines.append("- **Proxy:** not run")
@@ -1587,23 +1620,57 @@ def cmd_run(args: argparse.Namespace) -> int:
         else:
             report["checkpoints"] = summarize_checkpoint_arm(base_cp_dir, manifest)
 
-    report["coverage"] = build_coverage(report, split=args.split, smoke=args.smoke)
+    report["coverage"] = build_coverage(
+        report,
+        split=args.split,
+        category=args.category,
+        ids=args.ids.split(",") if args.ids else None,
+        smoke=args.smoke,
+        source="run",
+    )
     md = render_markdown(
         report,
         baseline_label=args.baseline_label,
         candidate_label=args.candidate_label if paired else None,
     )
     report["gate"] = gate(report) if paired else None
-    md += "\n\n" + coverage_text(report) + "\n\n" + gate_text(report, paired)
+    md += "\n\n" + coverage_text(report["coverage"]) + "\n\n" + gate_text(report, paired)
     (out_root / "summary.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     (out_root / "report.md").write_text(md + "\n", encoding="utf-8")
     sys.stdout.write(md + "\n")
     return 1 if paired and report["gate"] else 0
 
 
-def cmd_report(args: argparse.Namespace) -> int:
-    if not args.proxy_base and not args.checkpoints_base and not args.replay_base:
+def _validate_report_arms(args: argparse.Namespace) -> bool:
+    """Validate report CLI arm pairs before loading files; return whether run is paired."""
+    parts = (
+        ("proxy", bool(args.proxy_base), bool(args.proxy_cand)),
+        ("checkpoints", bool(args.checkpoints_base), bool(args.checkpoints_cand)),
+        ("replay", bool(args.replay_base), bool(args.replay_cand)),
+    )
+    orphans = [name for name, has_base, has_cand in parts if has_cand and not has_base]
+    if orphans:
+        flags = ", ".join(f"--{name}-cand (missing --{name}-base)" for name in orphans)
+        raise ValueError(f"Orphan candidate flag(s) without baseline: {flags}")
+
+    supplied = [(name, has_cand) for name, has_base, has_cand in parts if has_base]
+    if not supplied:
         raise SystemExit("Provide at least one of --proxy-base, --checkpoints-base or --replay-base")
+
+    paired_parts = [name for name, has_cand in supplied if has_cand]
+    unpaired_parts = [name for name, has_cand in supplied if not has_cand]
+    if paired_parts and unpaired_parts:
+        raise ValueError(
+            "Cannot mix paired and single-arm parts in one report "
+            f"(paired: {', '.join(paired_parts)}; baseline-only: {', '.join(unpaired_parts)}). "
+            "Pass matching --<part>-cand for every supplied part, or omit all candidate flags "
+            "for a single-arm report."
+        )
+    return bool(paired_parts)
+
+
+def cmd_report(args: argparse.Namespace) -> int:
+    paired = _validate_report_arms(args)
 
     manifest = load_manifest(
         Path(args.manifest),
@@ -1613,7 +1680,6 @@ def cmd_report(args: argparse.Namespace) -> int:
         ids=args.ids.split(",") if args.ids else None,
     )
     report: dict[str, Any] = {}
-    paired = bool(args.proxy_cand or args.checkpoints_cand or args.replay_cand)
 
     if args.proxy_base:
         base_run = load_proxy_run(Path(args.proxy_base), prefix=args.proxy_base_prefix)
@@ -1645,14 +1711,21 @@ def cmd_report(args: argparse.Namespace) -> int:
             Path(args.replay_base), Path(args.replay_cand) if args.replay_cand else None, games
         )
 
-    report["coverage"] = build_coverage(report, split=args.split, smoke=args.smoke)
+    report["coverage"] = build_coverage(
+        report,
+        split=args.split,
+        category=args.category,
+        ids=args.ids.split(",") if args.ids else None,
+        smoke=args.smoke,
+        source="report",
+    )
     md = render_markdown(
         report,
         baseline_label=args.baseline_label,
         candidate_label=args.candidate_label if paired else None,
     )
     report["gate"] = gate(report) if paired else None
-    md += "\n\n" + coverage_text(report) + "\n\n" + gate_text(report, paired)
+    md += "\n\n" + coverage_text(report["coverage"]) + "\n\n" + gate_text(report, paired)
     if args.json:
         Path(args.json).parent.mkdir(parents=True, exist_ok=True)
         Path(args.json).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

@@ -220,6 +220,8 @@ fn six_player_random_proxy_cli_rotates_mod_six_and_reports_five_ais() {
         .sum();
     assert_eq!(ai_seats, 15);
     assert!(markdown.contains("One Proxy vs 5 Hard scripted AIs, 6 independent teams."));
+    assert!(markdown.contains("With 6 single-empire teams, an even game is 16.7% per seat."));
+    assert!(!markdown.contains("12.5%"));
     assert!(markdown.contains("--random-all-factions"));
     assert!(markdown.contains("% 6"));
     assert!(!markdown.contains("seven"));

@@ -1512,6 +1512,20 @@ mod tests {
         }
 
         // Refused by lobby_options: anything between or outside the two exact protocols.
+        for players in [2u8, 3, 4, 5, 7] {
+            let p = players.to_string();
+            for with_random in [false, true] {
+                let mut args = vec!["sim", "--players", &p, "--proxy", "0"];
+                if with_random {
+                    args.push("--random-all-factions");
+                }
+                let cli = Cli::try_parse_from(&args).unwrap();
+                assert!(
+                    lobby_options(&cli).is_err(),
+                    "expected lobby_options to reject {args:?}"
+                );
+            }
+        }
         for args in [
             vec!["sim", "--players", "6", "--proxy", "0"],
             vec![
@@ -1539,51 +1553,6 @@ mod tests {
                 "--proxy",
                 "7",
             ],
-            vec!["sim", "--players", "2", "--proxy", "0"],
-            vec![
-                "sim",
-                "--players",
-                "2",
-                "--random-all-factions",
-                "--proxy",
-                "0",
-            ],
-            vec!["sim", "--players", "3", "--proxy", "0"],
-            vec![
-                "sim",
-                "--players",
-                "3",
-                "--random-all-factions",
-                "--proxy",
-                "0",
-            ],
-            vec!["sim", "--players", "4", "--proxy", "0"],
-            vec![
-                "sim",
-                "--players",
-                "4",
-                "--random-all-factions",
-                "--proxy",
-                "0",
-            ],
-            vec!["sim", "--players", "5", "--proxy", "0"],
-            vec![
-                "sim",
-                "--players",
-                "5",
-                "--random-all-factions",
-                "--proxy",
-                "0",
-            ],
-            vec!["sim", "--players", "7", "--proxy", "0"],
-            vec![
-                "sim",
-                "--players",
-                "7",
-                "--random-all-factions",
-                "--proxy",
-                "0",
-            ],
             vec!["sim", "--players", "6", "--strategy-matchups"],
         ] {
             let cli = Cli::try_parse_from(&args).unwrap();
@@ -1594,76 +1563,26 @@ mod tests {
         }
 
         // Refused at parse time: out-of-range seat and conflicting flags with 6p random proxy.
-        for args in [
-            vec![
-                "sim",
-                "--players",
-                "6",
-                "--random-all-factions",
-                "--proxy",
-                "8",
-            ],
-            vec![
-                "sim",
-                "--players",
-                "6",
-                "--random-all-factions",
-                "--proxy",
-                "0",
-                "--all-factions",
-            ],
-            vec![
-                "sim",
-                "--players",
-                "6",
-                "--random-all-factions",
-                "--proxy",
-                "0",
-                "--include-faction",
-                "Rome",
-            ],
-            vec![
-                "sim",
-                "--players",
-                "6",
-                "--random-all-factions",
+        for extra in [
+            &["--proxy", "8"][..],
+            &["--proxy", "0", "--all-factions"],
+            &["--proxy", "0", "--include-faction", "Rome"],
+            &[
                 "--proxy",
                 "0",
                 "--factions",
                 "Rome,Athens,Sparta,Celts,India,Mongols",
             ],
-            vec![
-                "sim",
-                "--players",
-                "6",
-                "--random-all-factions",
-                "--proxy",
-                "0",
-                "--mirror",
-            ],
-            vec![
-                "sim",
-                "--players",
-                "6",
-                "--random-all-factions",
-                "--proxy",
-                "0",
-                "--strategy-matchups",
-            ],
-            vec![
-                "sim",
-                "--players",
-                "6",
-                "--random-all-factions",
-                "--proxy",
-                "0",
-                "--opponent-params",
-                "x.json",
-            ],
+            &["--proxy", "0", "--mirror"],
+            &["--proxy", "0", "--strategy-matchups"],
+            &["--proxy", "0", "--opponent-params", "x.json"],
         ] {
+            let args = ["sim", "--players", "6", "--random-all-factions"]
+                .into_iter()
+                .chain(extra.iter().copied());
             assert!(
-                Cli::try_parse_from(&args).is_err(),
-                "expected parser to reject {args:?}"
+                Cli::try_parse_from(args).is_err(),
+                "expected parser to reject {extra:?}"
             );
         }
     }
