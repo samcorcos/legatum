@@ -4,7 +4,6 @@
 // pick first. A card opens its build detail in the same tray; the
 // quiet City link opens the city page. While a tile is being chosen on the map (a wonder's site, a tile to buy) the tray
 // steps back to the short aim tray (trays/TileAim.tsx).
-import { cityAfterMission } from '../../missions/model';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { advisorOrders, cityAutomationFocus } from '../../automation';
 import { advisorBuildPick } from '../../cityBuildPick';
@@ -18,7 +17,7 @@ import { errorsWhere, isProductionOrder, refusalLine } from '../../orders';
 import { withThe } from '../../resources';
 import { foodEaten, isUnannexedOutpost, outpostGarrisoned, pendingDispositionOrder, withoutCityDisposition } from '../../provinces';
 import { razeOffered, razeStep } from '../../razeOrders';
-import { missionAt, wonderToChoose } from '../../missions/model';
+import { cityAfterMission, missionAt, wonderToChoose } from '../../missions/model';
 import { useGame } from '../../store';
 import type { CityView, Faction, Order, OrderError, PlayerView, ProductionItem } from '../../types';
 import { loadedWasmModule, loadWasmModule } from '../../wasmClient';

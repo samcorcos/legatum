@@ -2,7 +2,6 @@
 // the order the tray shows them, what is being made now with the queue after it, and the short reasons a build or a
 // purchase is blocked. No JSX and no store, so it is tested on its own (cityCards.test.ts). The rules follow the old
 // city panel (ui/CityPanel.tsx), which the old phone layout still shows.
-import { cityAfterMission } from '../../missions/model';
 import { isAircraft } from '../../airText';
 import { bearing } from '../../empires';
 import { CLASS_NAME, isNoGoldPlayer, costInFactionYield, costYield, isWallsWork, hasUnlimitedAirRange, isGreatWork, isGrow, itemKey, itemName, itemSummary, MAX_WALL_UPGRADES, sameItem, siegeBonusOf, unitClass, unitStatsFor, WALL_UPGRADE_BONUS_PERCENT, wallsRepairing, wallsUpgradeName } from '../../data';
@@ -20,7 +19,7 @@ import { shortReason } from '../../whereToBuild';
 import type { CityView, Faction, ImprovementKind, Order, OrderError, PlayerView, ProductionItem, ProductionOption, UnavailableOption, WonderLoss } from '../../types';
 import { hallStands } from '../../ui/goalText';
 import { industryForecast, isPermanentlyUnavailable, progressWord, siteOption, unavailableText, unitLines, upgradeChain } from '../../ui/productionChoices';
-import { missionsOn, missionTag, missionThen, missionWork } from '../../missions/model';
+import { cityAfterMission, missionsOn, missionTag, missionThen, missionWork } from '../../missions/model';
 import { liveResourceBlocker, pendingSupply } from '../../ui/productionPurchases';
 
 export type CardKind = 'unit' | 'building' | 'improvement' | 'wonder' | 'project';

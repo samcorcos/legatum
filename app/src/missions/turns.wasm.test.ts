@@ -1,11 +1,12 @@
 // Missions through real engine turns, in a late save: what the app shows from the click is what the engine then does.
 import { describe, expect, it } from 'vitest';
-import { missionSave } from '../../e2e/missionSave';
+import { key, LATE, missionSave } from '../../e2e/missionSave';
 import { sameItem } from '../data';
 import { setProductionQueue } from '../orders';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { PlayerView } from '../types';
-import { beginIn, stopIn } from './plan';
+import { cityAfterMission } from './model';
+import { beginIn, stopIn, withoutMission } from './plan';
 
 describe('through real turns', () => {
   const game = () => { const c = new FixtureClient(); c.load((JSON.parse(missionSave()) as { game: string }).game); return c; };
@@ -19,6 +20,27 @@ describe('through real turns', () => {
     throw new Error('no mission of the save can begin in a busy city');
   };
   const at = (v: PlayerView, s: { chapter: number; route: number }) => v.missions!.find((m) => m.player === v.me && m.chapter === s.chapter && m.route === s.route)!;
+
+  it('places the Grand Canal on the turn its mission begins, including after a move', () => {
+    const client = new FixtureClient();
+    const save = missionSave({ faction: 'Mongols', missions: { [key(2, 1)]: LATE[key(2, 1)]! } });
+    client.load(JSON.parse(save).game);
+    const v = client.view(0), slot = { chapter: 3, route: 1 };
+    const [a, b] = at(v, slot).cities!.filter((c) => !c.blocker && c.wonders?.length);
+    const choose = (view: PlayerView, id: number) => {
+      const orders = beginIn([], view, slot, id);
+      const city = view.cities.find((c) => c.id === id)!;
+      const options = cityAfterMission(view, city, orders).detail!.options;
+      const item = options.find((o) => o.item.kind === 'Wonder' && o.item.building === 'GrandCanal')!.item;
+      const picked = setProductionQueue(orders, id, [item]);
+      expect(client.validate(0, picked)).toEqual([]);
+      expect(client.validate(0, withoutMission(JSON.parse(JSON.stringify(picked)), view, slot))).toEqual([]);
+      client.endTurn({ 0: picked });
+      expect(cityOf(client.view(0), id).producing).toEqual(item);
+    };
+    choose(v, a!.city);
+    choose(client.view(0), b!.city);
+  });
 
   it('what the city shows from the click is what the engine then does', () => {
     const c = game(), v = c.view(0), p = pick(v), orders = beginIn([], v, p.slot, p.city);

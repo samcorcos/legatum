@@ -1,5 +1,4 @@
-import { cityAfterMission } from '../missions/model';
-import { cityMissionLines, handPickNote, missionTag, missionThen, MISSION_ICON, projectHolds, savingWarning, wonderAskedIn } from '../missions/model';
+import { cityAfterMission, cityMissionLines, handPickNote, missionTag, missionThen, MISSION_ICON, projectHolds, savingWarning, wonderAskedIn } from '../missions/model';
 import { openMissions } from '../missions/state';
 import { AskCity } from './ask/AskCity';
 import { bearing, empireIfMet, empireOfPlayer, hideUnmetLandmarks, UNKNOWN_EMPIRE, unmetPlayer, withDeclaredWars } from '../empires';

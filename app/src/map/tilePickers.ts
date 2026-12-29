@@ -1,7 +1,6 @@
 // The map's tile pickers:
 // placing a wonder or buying a tile from the city panel, an aircraft's strike, recon or rebase target, and a city's
 // improvable tiles. Each hook returns what to draw and the tile card's words; `pickerClick` acts on a click.
-import { cityAfterMission } from '../missions/model';
 import { useEffect, useMemo } from 'react';
 import type { BattleForecast, Hex, Order, PlayerView, UnitView } from '../types';
 import type { GameClient } from '../client';
@@ -15,7 +14,7 @@ import { aircraftAsUnit, aircraftNeedingOrders, airOverlayFor, pickerCandidates 
 import { productionQueue, setAirOrder, toggleBuyTile } from '../orders';
 import { heldProgress, siteOption } from '../ui/productionChoices';
 import { tilePurchasePreview } from '../ui/productionPurchases';
-import { savingWarning } from '../missions/model';
+import { cityAfterMission, savingWarning } from '../missions/model';
 import { useMissionsUi } from '../missions/state';
 import { promptWar } from '../commands';
 import { feel } from '../feel';
