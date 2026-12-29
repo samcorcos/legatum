@@ -116,7 +116,7 @@ function decides what an attack on a hostile city's tile damages:
   (`forecastModel.ts::strikeOutcome`), the forecast card adds a "This strike kills the garrison and…" line
   (`forecastWarnings.ts::spillLine`), the turn report says "…to your air strikes spilling past
   its garrison" (or folds with `CityRazed` when the last population falls). AI: `ai/air.rs` values a spilling strike like a bombard (40, 90 for the last
-  population), also for strikes after planned ones kill the garrison or leave damage to spare with them (`spill_population`; an exact kill is not a spill), never
+  population), also for strikes after planned ones kill the garrison or leave damage to spare with them (`spill_population` requires an empty Walls bar and excludes exact kills), never
   when its own melee nearby would see the city destroyed; Fighters guard a fallen own city at
   double population weight (`air/coverage.rs::guard_value`) and Air Defence scores
   `FALLEN_AIR_DEFENCE_BONUS` + 20/pop there (`production.rs`). Why: a volley of six Jet Bombers
