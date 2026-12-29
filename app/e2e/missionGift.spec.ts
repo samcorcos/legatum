@@ -35,7 +35,8 @@ test('a one-sided Trade explains how to give a mission gift without blocking the
   await openMissionGame(page, { deals: true, faction: 'Switzerland', missions: { [key(1, 2)]: active(35, 'Basel', 2, [0, 0, 0]) } });
   await page.evaluate(() => {
     const game = (window as unknown as { legatum: { getState(): { set(values: object): void } } }).legatum.getState();
-    game.set({ diplomacyTakeover: { mode: 'deal', team: 2, kind: 'Trade', gold: 100 } });
+    // This save has a road to the Mongols.
+    game.set({ diplomacyTakeover: { mode: 'deal', team: 6, kind: 'Trade', gold: 100 } });
   });
   const table = page.getByTestId('deal-table'), hint = table.getByText(/Use Give Gold instead/);
   await expect(hint).toBeVisible();
