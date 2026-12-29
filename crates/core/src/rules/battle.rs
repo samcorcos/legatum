@@ -1084,7 +1084,11 @@ fn ranged_reach(
     if !state.unit_in_open_land(u) {
         return Err("Cannot attack from closed foreign territory".into());
     }
-    if state.map.get(u.pos).is_some_and(|t| !t.terrain.is_land()) {
+    if state
+        .map
+        .get(u.pos)
+        .is_some_and(|t| state.setup.rule_experiments.embarked_on(t.terrain))
+    {
         return Err("Embarked units cannot make ranged attacks".into());
     }
     let stats = state.unit_stats_of(u);

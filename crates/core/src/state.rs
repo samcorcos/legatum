@@ -1667,8 +1667,14 @@ impl GameState {
     }
 
     fn priced_step(&self, u: &Unit, from: Hex, to: Hex, base: i32) -> Option<i32> {
-        if self.map.get(from).is_some_and(|t| !t.terrain.is_land())
-            || self.map.get(to).is_some_and(|t| !t.terrain.is_land())
+        if self
+            .map
+            .get(from)
+            .is_some_and(|t| self.setup.rule_experiments.embarked_on(t.terrain))
+            || self
+                .map
+                .get(to)
+                .is_some_and(|t| self.setup.rule_experiments.embarked_on(t.terrain))
         {
             return Some(1);
         }

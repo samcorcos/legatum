@@ -2664,8 +2664,13 @@ impl PlayerView {
     fn priced_step(&self, u: &UnitView, from: Hex, to: Hex, base: i32) -> Option<i32> {
         let t_to = self.tile(to)?;
         let t_from = self.tile(from);
-        if t_to.terrain.is_some_and(|t| !t.is_land())
-            || t_from.is_some_and(|t| t.terrain.is_some_and(|t| !t.is_land()))
+        if t_to
+            .terrain
+            .is_some_and(|t| self.rule_experiments.embarked_on(t))
+            || t_from.is_some_and(|t| {
+                t.terrain
+                    .is_some_and(|t| self.rule_experiments.embarked_on(t))
+            })
         {
             return Some(1);
         }

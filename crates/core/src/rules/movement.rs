@@ -1454,7 +1454,8 @@ impl MovementBorderCache {
         self.tile_info.clear();
     }
 
-    fn ensure_tile_info(&mut self, map: &crate::state::Map) {
+    fn ensure_tile_info(&mut self, state: &GameState) {
+        let map = &state.map;
         if self.tile_info.len() == map.len() {
             return;
         }
@@ -1467,7 +1468,7 @@ impl MovementBorderCache {
             if t.is_road() {
                 bits |= TILE_ROAD;
             }
-            if !t.terrain.is_land() {
+            if state.setup.rule_experiments.embarked_on(t.terrain) {
                 bits |= TILE_COAST;
                 if t.terrain == Terrain::Ocean {
                     bits |= TILE_OCEAN;
@@ -1788,14 +1789,18 @@ fn next_step(
                 }
                 if direct_cost == 2
                     && (state.map.tiles[start_idx].river & (1u8 << dir)) == 0
-                    && state.map.tiles[start_idx].terrain.is_land()
+                    && !state
+                        .setup
+                        .rule_experiments
+                        .embarked_on(state.map.tiles[start_idx].terrain)
                     && goto_tile.terrain.move_cost() == Some(2)
                     && !goto_tile.is_road()
                     && (!state.can_embark_coast(owner)
-                        || !goto
-                            .neighbors()
-                            .into_iter()
-                            .any(|nb| state.map.get(nb).is_some_and(|t| !t.terrain.is_land())))
+                        || !goto.neighbors().into_iter().any(|nb| {
+                            state.map.get(nb).is_some_and(|t| {
+                                state.setup.rule_experiments.embarked_on(t.terrain)
+                            })
+                        }))
                 {
                     return Some(StepRoute::Single(goto));
                 }
@@ -1842,7 +1847,7 @@ fn next_step(
     let reserved_hard = &hard_buf[..hard_len];
     let reserved_soft = &soft_buf[..soft_len];
 
-    borders.ensure_tile_info(&state.map);
+    borders.ensure_tile_info(state);
     let in_closed = (routing.flags_for(state, borders, owner, military)[start_idx] & BIT_OPEN) == 0;
     if in_closed {
         let _ = borders.exits_for(state, owner);

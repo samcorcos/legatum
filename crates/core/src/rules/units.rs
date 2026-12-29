@@ -1382,9 +1382,11 @@ pub fn reset_turn(state: &mut GameState) {
             } else {
                 data::ROAD_MOVES
             }
-        } else if state.map.get(u.pos).is_some_and(|t| {
-            t.terrain == Terrain::Coast || (rules.colonies && t.terrain == Terrain::Ocean)
-        }) {
+        } else if state
+            .map
+            .get(u.pos)
+            .is_some_and(|t| rules.embarked_on(t.terrain))
+        {
             data::COAST_MOVES
         } else {
             0

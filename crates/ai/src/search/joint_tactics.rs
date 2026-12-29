@@ -581,6 +581,9 @@ impl Arena {
             0,
             "Window::around must produce an even row offset to preserve odd-r river directions"
         );
+        // Ocean marks walls in this local map. Represent known, navigable deep
+        // water as Coast, which has the same movement and combat rules.
+        let ocean_open = view.can_cross_ocean(me);
         let mut map = Map::new(w, h, Terrain::Ocean);
         for r in 0..h {
             for c in 0..w {
@@ -600,7 +603,11 @@ impl Arena {
                     if closed_neutral {
                         tile.terrain = Terrain::Ocean;
                     } else {
-                        tile.terrain = terrain;
+                        tile.terrain = if ocean_open && terrain == Terrain::Ocean {
+                            Terrain::Coast
+                        } else {
+                            terrain
+                        };
                         if terrain.is_land() {
                             tile.river = tv.river & 0x3f;
                         }
@@ -649,6 +656,8 @@ impl Arena {
         }
         setup.legacy_all_war = true;
         setup.barbarians = false;
+        // Local coordinates have no continental boundary.
+        setup.rule_experiments.colonies = false;
         setup.width = w;
         setup.height = h;
 
@@ -1344,7 +1353,12 @@ fn fast_tactical_orders_inner(
         .filter(|u| u.owner == me && is_combat_unit(u.kind))
     {
         let stats = data::unit_stats_for(faction, u.kind);
-        if stats.ranged <= 0 || state.map.get(u.pos).is_some_and(|t| !t.terrain.is_land()) {
+        if stats.ranged <= 0
+            || state
+                .map
+                .get(u.pos)
+                .is_some_and(|t| state.setup.rule_experiments.embarked_on(t.terrain))
+        {
             continue;
         }
         let walled_garrison = own_cities.contains(&u.pos)
@@ -1773,7 +1787,12 @@ fn fast_tactical_orders_state_v2(
         .filter(|u| u.owner == me && is_combat_unit(u.kind))
     {
         let stats = state.unit_stats_of(u);
-        if stats.ranged <= 0 || state.map.get(u.pos).is_some_and(|t| !t.terrain.is_land()) {
+        if stats.ranged <= 0
+            || state
+                .map
+                .get(u.pos)
+                .is_some_and(|t| state.setup.rule_experiments.embarked_on(t.terrain))
+        {
             continue;
         }
         let walled_garrison = is_own_city(u.pos)
@@ -12794,6 +12813,26 @@ mod tests {
             units: vec![u1, u2],
         };
         let arena = Arena::from_view(&view, &theater, st.setup.seed, ARENA_WINDOW);
+
+        // Unlocking the real ocean must not open fog or neutral borders in the cutout.
+        let mut beta = view.clone();
+        beta.rule_experiments.colonies = true;
+        beta.research.known.extend([
+            legatum_core::TechId::Sailing,
+            legatum_core::colonies::OCEAN_TECH,
+        ]);
+        let sea = off(9, 7);
+        let sea_index = beta.index(sea).unwrap();
+        beta.tiles[sea_index].terrain = Some(Terrain::Ocean);
+        let local = Arena::from_view(&beta, &theater, st.setup.seed, ARENA_WINDOW);
+        for pos in [neut_b, fog_b] {
+            let at = local.to_arena(pos).unwrap();
+            assert!(!local.state.overseas(at));
+            assert_eq!(local.state.tile_move_cost_for(beta.me, at), None);
+        }
+        let water = local.to_arena(sea).unwrap();
+        assert_eq!(local.state.tile_move_cost_for(beta.me, water), Some(1));
+        assert_eq!(local.state.map.get(water).unwrap().terrain, Terrain::Coast);
 
         // 1. Interior river edge preserved symmetrically.
         let (ia, ib) = (arena.to_arena(in_a).unwrap(), arena.to_arena(in_b).unwrap());

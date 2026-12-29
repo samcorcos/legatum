@@ -13,6 +13,13 @@ pub fn map_width(home: i32, enabled: bool) -> i32 {
     }
 }
 
+impl crate::experiments::RuleExperiments {
+    /// Outside Colonies, Ocean is impassable and can stand for a blocked tactical tile.
+    pub fn embarked_on(&self, terrain: crate::Terrain) -> bool {
+        terrain == crate::Terrain::Coast || (self.colonies && terrain == crate::Terrain::Ocean)
+    }
+}
+
 impl GameState {
     pub fn overseas(&self, pos: Hex) -> bool {
         self.setup.rule_experiments.colonies && pos.to_offset().0 >= self.map.width - WIDTH

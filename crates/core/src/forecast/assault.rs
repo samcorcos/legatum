@@ -268,7 +268,7 @@ fn alongside_hit(
                 && view
                     .tile(u.pos)
                     .and_then(|t| t.terrain)
-                    .is_none_or(|t| t.is_land())
+                    .is_none_or(|t| !view.rule_experiments.embarked_on(t))
                 && u.pos.distance(city.pos) <= u.range
                 && los::ranged_clear_with_tech(
                     u.kind,

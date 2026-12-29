@@ -849,8 +849,12 @@ fn ocean_start_bonus_only_applies_in_colonies() {
     s.map.get_mut(pos).unwrap().terrain = Terrain::Ocean;
     rules::units::reset_turn(&mut s);
     assert_eq!(s.units[&unit].moves_left, base);
+    let hill = h(5, 2);
+    s.map.get_mut(hill).unwrap().terrain = Terrain::Hills;
+    assert_eq!(s.unit_edge_cost(&s.units[&unit], pos, hill), Some(2));
 
     s.setup.rule_experiments.colonies = true;
     rules::units::reset_turn(&mut s);
     assert_eq!(s.units[&unit].moves_left, base + data::COAST_MOVES);
+    assert_eq!(s.unit_edge_cost(&s.units[&unit], pos, hill), Some(1));
 }
