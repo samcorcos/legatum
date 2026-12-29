@@ -244,7 +244,7 @@ impl Caravans {
         self.next = vec![-1.; self.routes.len()];
         for (k, n) in place.into_iter().enumerate() {
             if let Some(n) = n {
-                if let Some(way) = ways.get_mut(k) {
+                if let Some(way) = ways.get_mut(k).filter(|way| way.long > 0.) {
                     self.ways[n] = std::mem::take(way);
                 }
                 if old[k].load > 0 {
@@ -1236,7 +1236,7 @@ mod tests {
             3 => vec![[220., 110.]],
             _ => bend(t, b, a),
         };
-        for era in [3, 5, 7] {
+        for (era, next_era) in [(4, 5), (6, 7), (7, 8)] {
             let setup = || {
                 let mut c = Caravans::default();
                 c.set(vec![route(0, 3, 1, era)]);
@@ -1263,8 +1263,11 @@ mod tests {
                     redrawn.lay(later_changed);
                 } else if step == 76 {
                     // Era advances while the old load finishes its trip on the same road.
-                    redrawn.set(vec![route(0, 3, 2, era + 1)]);
+                    redrawn.set(vec![route(0, 3, 2, next_era)]);
                     redrawn.lay(later_changed);
+                    if route(0, 3, 1, era).kind() != route(0, 3, 1, next_era).kind() {
+                        assert_eq!(redrawn.routes[redrawn.out[0].route].load, 0);
+                    }
                 }
                 steady.go(t);
                 redrawn.go(t);
@@ -1294,6 +1297,62 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    #[test]
+    fn consecutive_set_before_lay_keeps_populated_way_and_heading() {
+        let gates = BTreeMap::new();
+        let bend = |t: u32, _: Option<u32>, _: Option<u32>| match t {
+            0 => vec![[0., 0.]],
+            1 => vec![[80., 0.]],
+            2 => vec![[140., 80.]],
+            3 => vec![[200., 160.]],
+            _ => vec![[0., 200.], [62. * (t % 10) as f32, 200.]],
+        };
+        for (era, peer_era) in [(3, 4), (5, 6), (7, 8)] {
+            let setup = || {
+                let mut c = Caravans::default();
+                c.set(vec![route(0, 3, 1, era)]);
+                c.lay(bend);
+                c.out = vec![Walker::new(0, 50., &c.ways[0])];
+                c.out[0].lane = LANE[0];
+                c.next.fill(1e6);
+                c
+            };
+            let (mut steady, mut redrawn) = (setup(), setup());
+            let speed = steady.routes[0].kind().1;
+            let mut t = 0.;
+            let mut paused = None;
+            for step in 0..=64 {
+                t = step as f32 * 0.5 / speed;
+                steady.go(t);
+                redrawn.go(t);
+                let want = steady.shown(&[], &gates).next().unwrap();
+                let got = redrawn.shown(&[], &gates).next().unwrap();
+                assert_eq!(got, want, "era {era} step {step}");
+                paused = Some(want);
+            }
+            // Two route updates arrive before `lay`: the first adds a same-model route on the
+            // same path (with an empty Way placeholder), and the second collapses both slots back
+            // to index 0.
+            redrawn.set(vec![route(0, 3, 1, era), route(0, 3, 4, peer_era)]);
+            redrawn.set(vec![route(0, 3, 1, era)]);
+            redrawn.lay(bend);
+            redrawn.go(t);
+            assert_eq!(
+                redrawn.shown(&[], &gates).next(),
+                paused,
+                "paused redraw after consecutive set, era {era}"
+            );
+            let next_t = 65. * 0.5 / speed;
+            steady.go(next_t);
+            redrawn.go(next_t);
+            assert_eq!(
+                redrawn.shown(&[], &gates).next(),
+                steady.shown(&[], &gates).next(),
+                "next moving frame after consecutive set, era {era}"
+            );
         }
     }
 
