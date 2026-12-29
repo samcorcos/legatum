@@ -1,8 +1,8 @@
-# Loop prompts
+# Improvement loops
 
-This folder holds the prompts of Legatum's recurring agent loops: one file per loop, with the stub its scheduler holds, its prompt, and how to tell it is healthy and how to stop it.
+This folder holds the prompts of Legatum's recurring agent loops: one file per loop, with its goal, measurement bar, stop rule, scheduler stub, and how to tell it is healthy or stop it.
 
-There is no list here of which loops are running, on what schedule or since when. Each scheduler is the only record of that; look there:
+There is no live schedule or status registry here. Each scheduler is the only record of what is currently enabled, on what schedule, and when it last ran:
 
 - **Claude:** claude.ai → Scheduled (cloud scheduled tasks).
 - **ChatGPT / Codex:** Scheduled tasks in ChatGPT/Codex; Codex jobs on the maintainer's Mac are launchd jobs under `~/Library/LaunchAgents/`.
@@ -10,9 +10,66 @@ There is no list here of which loops are running, on what schedule or since when
 - **T3 Code:** scheduled tasks on the maintainer's machine.
 - **GitHub workflows:** each file's `on:` block in `.github/workflows/`, and live runs on the [Actions tab](https://github.com/samcorcos/legatum/actions).
 
-Public-repo hygiene: no account ids, machine names, secrets or budget amounts in these files.
+Public-repo hygiene: no account ids, machine names, secrets, local user paths, or budget amounts in these files.
 
-## Rules
+## The seven improvement loops
+
+Legatum uses **one shared diagnostic feeder** (Loop 1) and **six focused hill-climbing loops** (Loops 2–7) mapped to the [Principles charters](../../design/design-doc.md#principles-charters). Each loop has a concrete goal, a falsifiable measurement of progress, guardrails, and an automatic pause rule so loops do not burn tokens on plateaus.
+
+| Loop | Prompt file | Role & plain-English goal | Principles covered | Primary measure of progress |
+| --- | --- | --- | --- | --- |
+| **1. Human gameplay & playtesting** | [game-analysis.md](game-analysis.md) (with [playtest.md](playtest.md), [playtest-setup.md](playtest-setup.md)) | **Diagnostic feeder & verifier** (not a hill-climb on bug counts). Replay uploaded human games and run desktop playtests to find real player defects, friction, and AI failures, feed Loops 2–7, and verify fixes. | All gameplay & [Design](../../design/principles-of-design.md) charters | Cohort confirmed defects per 100 eligible games; late-game human inputs per turn and total active seconds (`analyse_games.py workload`); verified fixes and new `held_out` games. |
+| **2. AI strength & faction balance** | [hard-ai-ratchet.md](hard-ai-ratchet.md) | Make Hard AI beat previous Hard (starting with the weakest factions) and beat humans more often, while closing the best/worst faction win-rate gap toward `1.5×`. | [Factions](../../design/principles-of-factions.md), [Warfare](../../design/principles-of-warfare.md), [Economy](../../design/principles-of-economy.md), [Victory](../../design/principles-of-victory.md), AI Empires (#4110) | Shared changes: mixed-table half-roster swap 95% CI strictly `> 0`. Single-faction changes: paired 6-player random census exact McNemar `p < 0.05` and CI `> 0`. |
+| **3. Diplomacy** | [diplomacy.md](diplomacy.md) | Make coalitions form in time, allies actually fight on second fronts, deals clear cleanly, and 2–3 front wars remain dangerous. | [Diplomacy](../../design/principles-of-diplomacy.md), [Warfare](../../design/principles-of-warfare.md), AI Empires (#4110), The Map (#4115) | Paired `diplomacy_metrics.py` runs (`>= 50` games) + separately scored replay opportunity/composite war response counts + round-end blind cross-model game-dossier preference (`>= 75%`) and `75%` fewer verified absurdities, with cumulative strength non-regression (`95% CI > -1.5 pp/seat`). |
+| **4. Game rules, economy & victory** | [game-rules.md](game-rules.md) | Reduce dead turns after the winner is decided, cut stalled missions and repetitive chores, and keep multiple strategies and factions viable. | [Victory](../../design/principles-of-victory.md), [Economy](../../design/principles-of-economy.md), [Warfare](../../design/principles-of-warfare.md), [Empire Management](../../design/principles-of-empire-management.md), [Factions](../../design/principles-of-factions.md), The Map (#4115) | One target per campaign: `>= 10%` relative gain (95% CI excluding zero) on `>= 2,048` paired 6-player random games (`+ 2,000` held-out for faction ratio) for dead turns, stalled chapters, or faction spread; paired desktop playtests or human cohorts (`>= 30` games / `500` turns) for human workload. |
+| **5. 3D art & map readability** | [3d-units.md](3d-units.md) | Make units, terrain, ownership, and damage easier to identify at normal play zoom while raising 3D miniature appearance and animation quality. | [Design](../../design/principles-of-design.md), The Map (#4115) | Track 5A (3D units): blind before/after preference across two non-builder model families plus 9/10 fault rubric. Track 5B (map readability): fixed 100-question blind board quiz at `1000×600` & `1440×900` (`≥ 95%` accuracy, `0` ownership errors). |
+| **6. Performance** | [perf-supervisor.md](perf-supervisor.md) (with [player-perf-report.md](player-perf-report.md), [graphics-perf-ratchet.md](graphics-perf-ratchet.md)) | Cut player load times, turn waits, frame drops, and download/compute costs until every budget is met, then keep only the regression alarm running. | [Design](../../design/principles-of-design.md), [Empire Management](../../design/principles-of-empire-management.md) | Interleaved before/after hardware timings on idle GPUs exceeding ~5% noise and real-player `perf-report --by-build` (`>= 20` games/device group) meeting every budget (dense 3D p95 `<= 17 ms` / p99 `<= 20 ms`, title screen p90 `<= 5 s` desktop / `<= 8 s` phone, game start to first map draw p90 `<= 5 s` desktop / `<= 10 s` phone, early-turn p50 `<= 2 s`, dropped frames `< 10%`, native AI p95 `<= 1 s`). |
+| **7. Oldest-first UI audit & polish** | [ui-audit.md](ui-audit.md) | Audit every player-facing UI surface oldest-first against [Principles of Design](../../design/principles-of-design.md), removing clutter, moving popups on demand, and modernizing dated controls. | [Design](../../design/principles-of-design.md), [Empire Management](../../design/principles-of-empire-management.md) | Per-surface ledger audit (Delete → On-demand → Merge → Keep → Redesign), live `1000×600` & `1440×900` before/after screenshots, `legatum-ui-reviewer: PASS`, and `≥ 5/6` blind preference across two non-builder families for redesigns. |
+
+Operational and growth jobs stay separate from the seven product-improvement loops: [codex-moderation.md](codex-moderation.md), [feedback-triage.md](feedback-triage.md), [mac-housekeeping.md](mac-housekeeping.md), [commitments-check.md](commitments-check.md), [growth-daily.md](growth-daily.md), and [growth-weekly.md](growth-weekly.md). Retired prompts ([codex-supervisor.md](codex-supervisor.md), [claude-playtest.md](claude-playtest.md), and the mobile section of [astra-playtest.md](astra-playtest.md)) stay only for archive or redirect compatibility.
+
+## Shared measurement and anti-waste rules
+
+Every improvement loop follows these rules:
+
+1. **Pre-register before running.** Record baseline commit SHA, candidate commit SHA, hypothesis, primary metric, minimum worthwhile gain, sample size, regression checks, and stop rule before running the confirmation test.
+2. **Cheap ceiling check first.** Before building a complex change, check how often the problem occurs in real games or saves. Drop ideas that are too rare to matter or smaller than ~5% measurement noise.
+3. **One look at held-out evidence per candidate.** Keep discovery data separate from confirmation data. Never tune on `held_out` games, seeds, or checkpoints, and never peek repeatedly at a confirmation set until it turns green.
+4. **Never count activity as progress.** PR count, report count, experiments tried, and hours worked are not improvement. Inconclusive results count as unverified.
+5. **Auto-pause on plateau by default.** Unless a loop has a stricter finish line (like Loop 6's budgets), pause automatically after **5 consecutive non-winning candidates** or **7 days without a confirmed gain**. Resume only on a concrete wake event: a merged rules batch, a new human win or Loop 1 feeder ticket, a regression alarm, or an explicit maintainer request.
+
+## Intelligent parallelization across and within loops
+
+Maximize parallel work across independent loops and lanes without corrupting measurements or causing merge conflicts. Use isolated git worktrees, separate `CARGO_TARGET_DIR` directories, file-level claims, and one integrator per loop.
+
+Legend: **P** = run freely in parallel · **C** = coordinate shared boundary · **B** = batch or serialize around the conflict.
+
+| Loop pair | Mode | Coordination rule |
+| --- | :---: | --- |
+| **Loops 1 + 2 + 5 + 7** | **P** | Run these loops concurrently when capacity allows (isolated worktrees; coordinate GPU windows if Loop 6 is timing). |
+| **Loops 2 & 3** | **C** | Share `crates/ai/` and `crates/sim/tests/pins.json`. Claim individual files (diplomacy PRs often touch `crates/ai/src/search/win_plan.rs`) and serialize final merge and pin refresh. |
+| **Loop 4 with Loops 2 or 3** | **B** | Prototype and test Loop 4 rules changes in parallel, then merge rules in **batches** (`RULES_VERSION` bump once per batch). Pause new Loop 2/3 confirmation baselines while a rules batch is landing, then re-baseline once on the merged batch. |
+| **Loop 6 with Loops 5 or 7** | **C** | Loop 6 needs exclusive **idle-GPU timing windows** on the measurement host. Do not run concurrent 3D renders (Loop 5) or headless Chromium screenshot suites (Loop 7) during a hardware timing run. |
+| **Within Loop 7** | **C** | Audit and fix disjoint UI surfaces in parallel (one ledger file per surface under `docs/status/ui-audit/` prevents ledger conflicts). Serialize edits to shared hubs (`app/src/ui/CityPanel.tsx`, `app/src/store.ts`, shared CSS). |
+| **Within Loop 2 or 5** | **P** | Run multiple disjoint factions (Loop 2) or disjoint 3D unit packs (Loop 5) concurrently with separate worktrees, target dirs, and owners. |
+
+## Answering "What loops can I run right now?"
+
+When the maintainer asks *"I have a lot of tokens available, what loops can I run?"* (or similar), **do not guess from memory**. Inspect live repository state first, then answer in plain English with concrete outcomes and a recommended parallel batch:
+
+1. **Check live state (run in parallel):**
+   - Open PRs and active `lane:*` / `claimed:*` labels (`gh pr list --state open`, checking especially whether a `lane:core` rules batch is currently landing).
+   - Recent `origin/master` commits (`git log -n 20 --oneline origin/master`) to see what just changed in rules, AI, UI, art, or perf.
+   - Open high-priority issues and seed tickets (e.g. `Hard AI`, `Performance`, `lane:ui`, `needs-design-review`, and Loop 1 feeder tickets).
+   - Current ledgers and status docs: [`docs/status/state-of-the-ai.md`](../../status/state-of-the-ai.md), [`docs/status/faction-ratchet-ledger.md`](../../status/faction-ratchet-ledger.md), [`docs/status/perf-surface.md`](../../status/perf-surface.md), and any `docs/status/ui-audit/` entries.
+   - Host load and active GPU/CI contention (`~/.local/bin/legatum-run status` if local, plus recent GitHub Actions runs).
+2. **Tell the maintainer clearly:**
+   - **What each of the 7 loops produces** in one plain sentence (outcome, not mechanics).
+   - **Which loops are highest value right now** based on what is actually stale, newly shipped, or bottlenecked in the codebase.
+   - **Which loops to hold or sequence** right now (for example, holding heavy Loop 2/3 AI confirmation runs while a `lane:core` rules batch is mid-merge, or separating Loop 6 GPU timings from Loop 5 renders).
+   - **A concrete parallel batch** ready to launch immediately on approval.
+
+## Prompt and scheduler rules
 
 1. **Prompts live here; schedulers hold only a stub.** A loop's prompt is a file in this folder. Its scheduler holds only a short stub that fetches `origin/master` and follows that file, read fresh on every run. So a change merged here reaches every runner of that loop, in every agent family, on its next run, with no one editing a scheduler. Each file shows its stub. A prompt that exists only in a scheduler is drift: move it here and replace it with the stub.
 2. **Improve a loop by pull request.** When a run learns something every runner of its loop should do differently, it proposes a small pull request to the loop's file (normal gates and cross-family review). It never edits its own stub or another family's scheduler to carry the change.
