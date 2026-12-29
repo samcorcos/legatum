@@ -830,6 +830,7 @@ impl ScriptedBrain {
         let orders = std::mem::take(&mut p.orders);
         let orders = difficulty::lapse(orders, self.difficulty, self.seed, view, &p.assault_groups);
         p.adopt_started_siege(view, &orders);
+        p.note_front_states();
         p.note_war_fights(&orders);
         crate::threat::log_decisions(p, &orders, log);
         orders
@@ -1252,7 +1253,7 @@ impl ScriptedBrain {
         copy.campaigns = starting_campaigns;
         let mut p = copy.planner_through_plan(&affordable, false);
         // Offers already waiting are answered first.
-        p.prepare_and_answer_incoming(None);
+        p.prepare_and_answer_incoming(None, None);
         p.settlement_answer(offer, offer.from)
     }
 

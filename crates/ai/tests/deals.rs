@@ -62,6 +62,10 @@ fn at_war(turn: u32, deals: bool) -> GameState {
     let mut s = situation(deals);
     s.turn = turn;
     set_relation(&mut s, 0, 2, RelationState::War, 1);
+    // Keep the war front active (a visible enemy vanguard near Sparta's border, easily
+    // outweighed by Sparta's five Pikemen so `even` is not endangered).
+    spawn_unit(&mut s, PlayerId(2), UnitKind::Spearman, h(6, 6));
+    visibility::update_explored(&mut s);
     s
 }
 
