@@ -196,14 +196,23 @@ mod tests {
         let mut s = two_players();
         let id = found(&mut s, P0, at(5, 5));
         let tile = at(6, 5);
-        let before =
-            crate::resources::tile_yields(Faction::Athens, s.map.get(tile).unwrap(), |_| false);
+        let before = crate::resources::tile_yields(
+            s.setup.rule_experiments,
+            Faction::Athens,
+            s.map.get(tile).unwrap(),
+            |_| false,
+        );
         assert_ne!(before, Yields::ZERO);
         s.map.get_mut(tile).unwrap().improved = true;
         complete(&mut s, id, BuildingKind::GreatLibrary, tile);
         assert!(!s.map.get(tile).unwrap().improved);
         assert_eq!(
-            crate::resources::tile_yields(Faction::Athens, s.map.get(tile).unwrap(), |_| false),
+            crate::resources::tile_yields(
+                s.setup.rule_experiments,
+                Faction::Athens,
+                s.map.get(tile).unwrap(),
+                |_| false
+            ),
             Yields::ZERO
         );
     }

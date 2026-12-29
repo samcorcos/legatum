@@ -503,3 +503,18 @@ for (const size of SIZES) test.describe(`phone before the map at ${size.width}×
     await page.evaluate(() => sessionStorage.removeItem('legatum.online.hosting'));
   });
 });
+
+test.describe('people cards on a short screen', () => {
+  test.use({ viewport: { width: 320, height: 480 }, hasTouch: true, isMobile: true });
+
+  test('Full rules and the choice are visible before scrolling', async ({ page }) => {
+    await page.goto('/?client=wasm');
+    await page.getByRole('button', { name: /^New game/ }).tap();
+    await page.getByTestId('setup-hero').tap();
+    await page.locator('[data-testid="roster-tile"][data-faction="Rome"]').tap();
+    const card = page.getByTestId('faction-pager');
+    await expect(card.getByRole('button', { name: 'Full rules in How to Play' })).toBeInViewport({ ratio: 1 });
+    await expect(card.getByTestId('pager-play')).toBeInViewport({ ratio: 1 });
+    await uncovered(page, '.m-pager-rules');
+  });
+});

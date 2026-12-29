@@ -997,9 +997,9 @@ pub struct TechStats {
 }
 
 /// The technology table lives in `crate::eras`.
-pub fn tech_stats(tech: TechId) -> TechStats {
+pub fn tech_stats(rules: crate::experiments::RuleExperiments, tech: TechId) -> TechStats {
     TechStats {
-        cost: crate::eras::tech_def(tech).cost,
+        cost: crate::eras::tech_def(rules, tech).cost,
     }
 }
 
@@ -1026,9 +1026,17 @@ pub enum CardEffect {
 /// Short descriptions of effects granted immediately by research. Paid unit
 /// and building unlocks come from `research::tech_unlocks` instead. Kept with
 /// the core rules so both clients render the same technology card metadata.
-pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffect)] {
+pub fn tech_card_effect_list(
+    rules: crate::experiments::RuleExperiments,
+    tech: TechId,
+) -> &'static [(&'static str, CardEffect)] {
     use CardEffect::*;
     use TechId::*;
+    if rules.industry
+        && let Some(effects) = industry_card_effects(tech)
+    {
+        return effects;
+    }
     match tech {
         Irrigation => &[
             ("+1 Food in every city", Other),
@@ -1175,15 +1183,91 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         Flight => &[("Cities see 1 tile farther", Other)],
         Electricity => &[("+1 Science per University family", CityScience)],
         Currency | Writing | Industrialization | Electronics => &[],
+        // Industry only (`industry_card_effects`).
+        PikeAndShot | ScientificMethod | Automobile | Penicillin | Semiconductors => &[],
     }
 }
+
+/// The card effects of the technologies Industry (Beta) adds, changes or leaves out (#3784).
+fn industry_card_effects(tech: TechId) -> Option<&'static [(&'static str, CardEffect)]> {
+    use CardEffect::*;
+    use TechId::*;
+    Some(match tech {
+        MilitaryEngineering | Rocketry | CompositeArmour => &[],
+        Gunpowder => &[],
+        PikeAndShot => &[
+            ("Pikemen can upgrade to Musketmen", Other),
+            ("Crossbowmen can upgrade to Arquebusiers", Other),
+        ],
+        Banking => &[
+            ("Production Gold purchases cost 10% less", Gold),
+            ("Upgrade Gold costs −50%", Gold),
+        ],
+        ScientificMethod => &[("+10% Science in cities with a University", CityScience)],
+        ReplaceableParts => &[("Riflemen can upgrade to Trench Infantry", Other)],
+        Combustion => &[("Oil Wells +1 Gold", Gold)],
+        Automobile => &[("Cavalry can upgrade to Early Tanks", HorseUpgrade)],
+        MassMobilisation => &[
+            ("Trench Infantry can upgrade to Infantry", Other),
+            ("Howitzers can upgrade to Artillery", Other),
+            ("Aircraft heal 10 more in their hangar", Other),
+        ],
+        Penicillin => &[
+            ("Resting land units heal 10 more in your territory", Other),
+            (
+                "Resting land units heal 5 more outside your territory",
+                Other,
+            ),
+        ],
+        MechanisedWarfare => &[
+            (
+                "Infantry can upgrade to Mechanised Infantry: 3 moves",
+                Other,
+            ),
+            ("Tanks can upgrade to Main Battle Tanks", Other),
+        ],
+        _ => return None,
+    })
+}
+
+/// The technology that halves upgrade Gold: Military Engineering, or Banking in Industry (Beta),
+/// which leaves Military Engineering out.
+pub fn upgrade_discount_tech(rules: crate::experiments::RuleExperiments) -> TechId {
+    if rules.industry {
+        TechId::Banking
+    } else {
+        TechId::MilitaryEngineering
+    }
+}
+
+/// The technology behind `REPLACEABLE_PARTS_FIELD_HEAL`: Penicillin in Industry (Beta).
+pub fn field_heal_tech(rules: crate::experiments::RuleExperiments) -> TechId {
+    if rules.industry {
+        TechId::Penicillin
+    } else {
+        TechId::ReplaceableParts
+    }
+}
+
+/// The technology behind a ground unit's `MASS_MOBILISATION_HOME_HEAL`: Penicillin in Industry
+/// (Beta). Aircraft keep it with Mass Mobilisation in both.
+pub fn home_heal_tech(rules: crate::experiments::RuleExperiments) -> TechId {
+    if rules.industry {
+        TechId::Penicillin
+    } else {
+        TechId::MassMobilisation
+    }
+}
+
+/// Scientific Method (Industry (Beta)): Science in a city with the University family.
+pub const SCIENTIFIC_METHOD_PERCENT: i32 = 10;
 
 /// Technology that unlocks embarking land units onto Coast tiles (v1 Coast-only embarkation).
 pub const EMBARK_TECH: TechId = TechId::Sailing;
 
-/// Every immediate effect of a technology, for any faction.
+/// Every immediate effect of a technology, for any faction, in the standard rules.
 pub fn tech_card_effects(tech: TechId) -> Vec<&'static str> {
-    tech_card_effect_list(tech)
+    tech_card_effect_list(crate::experiments::RuleExperiments::default(), tech)
         .iter()
         .map(|(label, _)| *label)
         .collect()
@@ -1192,19 +1276,25 @@ pub fn tech_card_effects(tech: TechId) -> Vec<&'static str> {
 /// The immediate effects this faction can use: Aztecs have no horse units to upgrade, and Egypt
 /// (the Nile) has no Production to add to.
 pub fn tech_card_effects_for(faction: Faction, tech: TechId) -> Vec<&'static str> {
-    tech_card_effects_for_rules(FactionRuleSet::EMPTY, faction, tech)
+    tech_card_effects_in(
+        crate::experiments::RuleExperiments::default(),
+        faction,
+        tech,
+    )
 }
 
-/// `tech_card_effects_for` with the faction rules in `off` switched off (ablation).
-pub fn tech_card_effects_for_rules(
-    off: FactionRuleSet,
+/// The immediate effects this faction can use under this game's rules, before the wording
+/// changes of `tech_card_effects_in`.
+fn tech_card_effects_for_rules(
+    rules: crate::experiments::RuleExperiments,
     faction: Faction,
     tech: TechId,
 ) -> Vec<&'static str> {
+    let off = rules.faction_rules_off;
     let no_horses = faction == Faction::Aztecs && !off.contains(FactionRule::AztecsNoHorses);
     let no_production = faction == Faction::Egypt && !off.contains(FactionRule::EgyptNile);
     let no_gold = no_gold_rules(off, faction);
-    let effects: Vec<&'static str> = tech_card_effect_list(tech)
+    let effects: Vec<&'static str> = tech_card_effect_list(rules, tech)
         .iter()
         .filter(|(_, effect)| !no_horses || *effect != CardEffect::HorseUpgrade)
         .filter(|(_, effect)| !no_production || *effect != CardEffect::Production)
@@ -1235,20 +1325,24 @@ pub fn production_items() -> impl Iterator<Item = ProductionItem> {
 }
 
 /// Rule-aware immediate effects this faction can use, including Industry (Beta) changes
-/// (`SteamPower` Iron Mine +2 Iron supply, `FusionPower` dropping the obsolete Coal/Oil waiver,
+/// (`SteamPower` on improved Iron deposits, `FusionPower` dropping the obsolete Coal/Oil waiver,
 /// and `StealthTechnology` citing Machines + Silicon).
 pub fn tech_card_effects_in(
     rules: crate::experiments::RuleExperiments,
     faction: Faction,
     tech: TechId,
 ) -> Vec<&'static str> {
-    let mut effects = tech_card_effects_for_rules(rules.faction_rules_off, faction, tech);
+    let mut effects = tech_card_effects_for_rules(rules, faction, tech);
     if !rules.industry {
         return effects;
     }
     match tech {
         TechId::SteamPower => {
-            effects.push("Iron Mines +2 Iron supply");
+            effects.push(if faction == Faction::Germany {
+                "Improved Iron deposits supply +4 Iron"
+            } else {
+                "Improved Iron deposits supply +2 Iron"
+            });
         }
         TechId::FusionPower => {
             effects.retain(|line| !line.contains("Coal or Oil"));
@@ -1274,7 +1368,7 @@ pub fn tech_has_benefit(
     tech: TechId,
 ) -> bool {
     !tech_card_effects_in(rules, faction, tech).is_empty()
-        || tech_reveals_resource(tech)
+        || tech_reveals_resource(rules, tech)
         || production_items().any(|item| {
             item_requires_for_rules(rules, item) == Some(tech)
                 && available_to_faction_for(rules, faction, item)
@@ -1328,10 +1422,10 @@ pub fn tech_skipped(
 
 /// Whether `tech` reveals a strategic resource. Every faction's later buildings and units draw
 /// on each era's resource, so a reveal is a benefit on its own (Egypt's Industrialization: Coal).
-fn tech_reveals_resource(tech: TechId) -> bool {
+fn tech_reveals_resource(rules: crate::experiments::RuleExperiments, tech: TechId) -> bool {
     crate::resources::Resource::ALL
         .into_iter()
-        .any(|r| crate::resources::stats(r).revealed_by == Some(tech))
+        .any(|r| crate::resources::revealed_by(rules, r) == Some(tech))
 }
 
 /// State-aware technology benefit test for factions with unlocks earned during play.
@@ -1342,7 +1436,7 @@ pub fn tech_has_player_benefit(
     tech: TechId,
 ) -> bool {
     !tech_card_effects_in(rules, faction, tech).is_empty()
-        || tech_reveals_resource(tech)
+        || tech_reveals_resource(rules, tech)
         || production_items().any(|item| {
             item_requires_for_rules(rules, item) == Some(tech)
                 && available_to_player_for(rules, faction, era, item)
@@ -1843,22 +1937,44 @@ pub fn item_cost(item: ProductionItem) -> i32 {
     }
 }
 
-pub fn item_requires(item: ProductionItem) -> Option<TechId> {
-    match item {
-        ProductionItem::Unit { unit } => unit_stats(unit).requires,
-        ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } => {
-            building_stats(building).requires
+/// The technology that unlocks `unit` under this game's rules. Industry (Beta) keeps a strategic
+/// resource and the units that use it on separate technologies (#3784).
+pub fn unit_requires(rules: crate::experiments::RuleExperiments, unit: UnitKind) -> Option<TechId> {
+    if rules.industry {
+        match unit {
+            UnitKind::Musketman | UnitKind::Arquebusier => return Some(TechId::PikeAndShot),
+            UnitKind::EarlyTank => return Some(TechId::Automobile),
+            UnitKind::Artillery => return Some(TechId::MassMobilisation),
+            UnitKind::MainBattleTank => return Some(TechId::MechanisedWarfare),
+            _ => {}
         }
-        ProductionItem::Project { .. } | ProductionItem::Improvement { .. } => None,
     }
+    unit_stats(unit).requires
+}
+
+/// The technology that unlocks `building` under this game's rules.
+pub fn building_requires(
+    rules: crate::experiments::RuleExperiments,
+    building: BuildingKind,
+) -> Option<TechId> {
+    if rules.industry && building == BuildingKind::VenetianArsenal {
+        return Some(TechId::Metallurgy);
+    }
+    building_stats(building).requires
 }
 
 /// Rule-aware unlock shared by legal production and public research previews.
 pub fn item_requires_for_rules(
-    _rules: crate::experiments::RuleExperiments,
+    rules: crate::experiments::RuleExperiments,
     item: ProductionItem,
 ) -> Option<TechId> {
-    item_requires(item)
+    match item {
+        ProductionItem::Unit { unit } => unit_requires(rules, unit),
+        ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } => {
+            building_requires(rules, building)
+        }
+        ProductionItem::Project { .. } | ProductionItem::Improvement { .. } => None,
+    }
 }
 
 /// Food to grow from population `pop` to the next. The first growth (population 1 to 2) costs
@@ -1874,7 +1990,7 @@ pub fn growth_threshold(pop: i32) -> i32 {
 
 /// Display names. Kept here so the UI and events agree.
 pub fn tech_name(id: TechId) -> &'static str {
-    crate::eras::tech_def(id).name
+    crate::eras::TECHS[id as usize].name
 }
 
 /// Rule-aware technology display name: in Industry (Beta), Machine Age `Steel` is displayed as

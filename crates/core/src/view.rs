@@ -2832,7 +2832,7 @@ fn improvement_view(
     let has_resource = t.owner == Some(me)
         && t.resource.is_some_and(|r| {
             let knows = |tech: TechId| state.player(me).techs.contains(&tech);
-            crate::resources::known(r, knows)
+            crate::resources::known(state.setup.rule_experiments, r, knows)
                 && terrain_improvement.is_none_or(|k| k == crate::improvements::kind_for(r))
         });
     let upgraded = has_resource
@@ -2871,7 +2871,9 @@ fn improvement_preview(state: &GameState, c: &City, tile: Hex) -> Option<Improve
     let t = state.map.get(tile)?;
     let techs = &state.player(c.owner).techs;
     let knows = |tech: TechId| techs.contains(&tech);
-    let known_resource = t.resource.filter(|r| crate::resources::known(*r, knows));
+    let known_resource = t
+        .resource
+        .filter(|r| crate::resources::known(state.setup.rule_experiments, *r, knows));
     let kind = if let Some(resource) = known_resource {
         crate::improvements::kind_for(resource)
     } else {
@@ -2879,7 +2881,7 @@ fn improvement_preview(state: &GameState, c: &City, tile: Hex) -> Option<Improve
     };
     let (mut gain, upgrade_gain) = if let Some(resource) = known_resource {
         (
-            crate::improvements::resource_yields(resource, knows),
+            crate::improvements::resource_yields(state.setup.rule_experiments, resource, knows),
             crate::improvements::upgrade_yields(resource),
         )
     } else {
@@ -3105,16 +3107,16 @@ fn era_views(state: &GameState, now: u8) -> Vec<EraView> {
             objectives: objectives::era_objectives(&state.setup, era)
                 .into_iter()
                 .map(|o| {
-                    let scale = state.setup.rule_experiments.objective_scale_percent();
+                    let rules = state.setup.rule_experiments;
                     let open = now >= era;
                     let pay_era = now.max(era);
-                    let price = o.price(era, pay_era, scale);
-                    let next = o.price(era, pay_era + 1, scale);
+                    let price = o.price(era, pay_era, rules);
+                    let next = o.price(era, pay_era + 1, rules);
                     ObjectiveView {
                         slot: objectives::slot_in(&state.setup, era, o),
                         family: o.family(),
                         name: o.name().to_string(),
-                        text: o.text(era, pay_era, scale),
+                        text: o.text(era, pay_era, rules),
                         target: objectives::price_target(&price, era),
                         vp: objectives::card_vp(era),
                         next_price: (open && next != price).then_some(next),
@@ -3608,7 +3610,7 @@ fn build_player_view(
     };
     let mut known_res_mask = 0u32;
     for r in crate::resources::Resource::ALL {
-        if crate::resources::known_to(r, &player.techs) {
+        if crate::resources::known_to(state.setup.rule_experiments, r, &player.techs) {
             known_res_mask |= 1u32 << (r as u32);
         }
     }
@@ -4095,11 +4097,15 @@ fn build_player_view(
             cost,
             era: crate::eras::era_of_tech(tech),
             prerequisites: if full {
-                crate::eras::prerequisites(tech).to_vec()
+                crate::eras::prerequisites(state.setup.rule_experiments, tech).to_vec()
             } else {
                 Vec::new()
             },
-            missing_prerequisites: crate::eras::missing_prerequisites(&player.techs, tech),
+            missing_prerequisites: crate::eras::missing_prerequisites(
+                state.setup.rule_experiments,
+                &player.techs,
+                tech,
+            ),
             foundation_era: crate::eras::foundation_era(tech),
             missing_foundations: crate::eras::missing_foundations(&player.techs, tech),
             researchable: economy::tech_available(state, me, tech),
@@ -6475,10 +6481,16 @@ pub(crate) mod tests {
         let r = &v.research;
         assert_eq!(r.current, Some(TechId::Irrigation));
         // Base cost, -10% because one other empire knows it.
-        let irrigation = data::tech_stats(TechId::Irrigation).cost * 90 / 100;
+        let irrigation =
+            data::tech_stats(s.setup.rule_experiments, TechId::Irrigation).cost * 90 / 100;
         assert_eq!(r.cost, Some(irrigation));
         assert_eq!(r.turns_left, Some((irrigation - 5 + 2) / 3));
-        assert!(r.known.is_empty());
+        assert!(
+            r.known
+                .iter()
+                .all(|t| !crate::eras::in_tree(s.setup.rule_experiments, *t)),
+            "nothing researched yet"
+        );
         // The strict gate: only the five Ancient techs, nothing from the Classical era.
         let avail: Vec<TechId> = r.available.iter().map(|t| t.tech).collect();
         assert_eq!(
@@ -6492,7 +6504,7 @@ pub(crate) mod tests {
                 TechId::Writing
             ]
         );
-        let bronze = data::tech_stats(TechId::BronzeWorking).cost;
+        let bronze = data::tech_stats(s.setup.rule_experiments, TechId::BronzeWorking).cost;
         assert_eq!(r.available[1].cost.total, bronze);
         assert_eq!(r.available[1].turns, Some((bronze - 5 + 2) / 3));
         assert!(r.available.iter().all(|t| t.researchable && t.era == 0));
@@ -6522,7 +6534,14 @@ pub(crate) mod tests {
             .find(|t| t.tech == TechId::Writing)
             .unwrap();
         assert!(writing.researchable, "no prerequisites inside an era");
-        assert_eq!(v.research.known, vec![TechId::BronzeWorking]);
+        assert_eq!(
+            v.research
+                .known
+                .iter()
+                .filter(|t| crate::eras::in_tree(s.setup.rule_experiments, **t))
+                .collect::<Vec<_>>(),
+            [&TechId::BronzeWorking]
+        );
         assert_eq!((v.research.era_total, v.research.era_known), (6, 1));
     }
 

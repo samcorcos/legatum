@@ -16,6 +16,8 @@ Privacy section is the promise to players.
 - The error `failed` means no issue was opened. `unsure` means GitHub did not answer clearly, so one may have been: the
   game then asks the player to check before posting again.
 
+The issues are read each night by the [feedback triage](../../docs/ops/loops/feedback-triage.md).
+
 ## Turn it on
 
 1. Merge to `master`: `.github/workflows/feedback.yml` deploys the Worker. Without its key it refuses everything.

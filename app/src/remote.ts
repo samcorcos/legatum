@@ -227,6 +227,7 @@ export const MSG_STILL_TOO_FAST = 'You are still sending too much, too fast. Wai
 export type ConnState = 'connecting' | 'open' | 'reconnecting' | 'closed' | 'taken';
 
 export interface RemoteViewMeta {
+  sameGame: boolean;
   observer: boolean;
   perspective: number | null;
 }
@@ -732,13 +733,14 @@ export class RemoteClient implements GameClient {
         if (prev.kind === 'turn-pending-view') this.timers.clear(prev.timer);
         const resync = prev.kind === 'awaiting-view' && prev.resync;
         const welcomeOrders = prev.kind === 'awaiting-view' ? prev.welcomeOrders : null;
-        const resetOrders = !this.cachedView || this.viewGameId !== this.gameId || this.cachedView.turn !== msg.view.turn;
+        const sameGame = this.viewGameId !== null && this.viewGameId === this.gameId;
+        const resetOrders = !this.cachedView || !sameGame || this.cachedView.turn !== msg.view.turn;
         // The host ended the game on this same turn: there is nothing left to order.
         const ended = !!msg.view.ended_early && !this.cachedView?.ended_early;
         this.cachedView = msg.view;
         this.viewGameId = this.gameId;
         this.observerUnlocked = msg.observer === true;
-        const meta: RemoteViewMeta = { observer: this.observerUnlocked, perspective: msg.perspective ?? null };
+        const meta: RemoteViewMeta = { sameGame, observer: this.observerUnlocked, perspective: msg.perspective ?? null };
         this.forecasts.clear();
         this.forecastReq.clear();
         this.assaults.clear();

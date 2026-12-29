@@ -31,6 +31,13 @@ beforeEach(async () => {
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); cancelFeedback(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 const render = () => act(() => root.render(<CelebrationProvider><MomentLane /></CelebrationProvider>));
+const setTime = (t: number) => {
+  const video = host.querySelector('video')!;
+  Object.defineProperty(video, 'currentTime', { configurable: true, writable: true, value: t });
+  act(() => { video.dispatchEvent(new Event('timeupdate')); });
+};
+/** The film is on screen and past the moment in which a stray press is ignored. */
+const playFor = async (ms: number) => { setTime(ms / 1000); await act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); }); };
 const press = (key: string) => act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
 it('missing films reveal held cards, focus Continue, and progress through both types', () => {
   render();
@@ -115,7 +122,7 @@ it('cycles Tab within the card and lets an open native guide own keyboard focus'
 });
 
 for (const id of ['keshig', 'musketman'] as const) {
-  it(`holds the ${id} ability card when its manifest film ends`, async () => {
+  it(`holds the ${id} scene when its manifest film ends, and one press closes it`, async () => {
     vi.mocked(filmUrl).mockImplementation(key => key === `unit/${id}` ? filmManifest.films[`unit/${id}`].url : null);
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
     const report = useGame.getState().report!;
@@ -124,11 +131,13 @@ for (const id of ['keshig', 'musketman'] as const) {
     const video = host.querySelector('video')!;
     expect(video.src).toBe(filmManifest.films[`unit/${id}`].url);
     act(() => video.dispatchEvent(new Event('ended')));
-    expect(host.querySelector('video')).toBeNull();
-    expect(host.querySelector('h2')?.textContent).toBe(id === 'keshig' ? 'Keshig' : 'Musketman');
+    // The film and the card are one scene: the picture stays up under the words, and no second card follows.
+    expect(host.querySelector('.et-cine')?.getAttribute('data-phase')).toBe('held');
+    expect(host.querySelector('.et-cine h2')?.textContent).toBe(id === 'keshig' ? 'Keshig' : 'Musketman');
     expect(document.activeElement?.textContent).toMatch(/^Continue/);
+    await playFor(700);
     press('Escape');
-    expect(host.querySelector('[data-testid=unit-intro]')).not.toBeNull();
+    expect(host.querySelector('[data-testid=unit-intro]')).toBeNull();
   });
 }
 
@@ -159,16 +168,15 @@ it('aircraft cards use hangar rules without a ground movement stat or preamble',
   expect(host.textContent).not.toMatch(/moves|Movement/);
 });
 
-it('allows immediate pointer Continue and skips the second film without losing its card', async () => {
+it('Continue moves on to the next scene, and the rest of a double press never closes that one', async () => {
   vi.mocked(filmUrl).mockReturnValue('test-only.mp4');
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
   render(); await act(async () => {});
-  act(() => host.querySelector('video')!.dispatchEvent(new Event('ended')));
+  await playFor(700);
   act(() => [...host.querySelectorAll('button')].find(b => b.textContent?.startsWith('Continue'))!.click());
-  expect(host.querySelector('video')).not.toBeNull();
+  setTime(1);
   press('Escape'); press('Escape');
-  expect(host.querySelector('video')).toBeNull();
-  expect(host.querySelector('h2')?.textContent).toBe('Musketman');
+  expect(host.querySelector('.et-cine h2')?.textContent).toBe('Musketman');
   expect(document.activeElement?.textContent).toMatch(/^Continue/);
 });
 

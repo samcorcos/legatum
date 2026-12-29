@@ -99,7 +99,7 @@ export default function EndGamePlate() {
   const kicker = o.kicker.startsWith('Turn ') ? `${o.kicker} · ${calendarLabel(endTurn(view))}` : o.kicker;
   const toTitle = () => s.exitToTitle();
   const go = (act: () => void) => () => { feel.select(); act(); };
-  return <PlateFilm key={`${filmScope}:${filmKind ?? 'end'}`} id={filmId} url={film} title={o.title} kicker={o.kicker} testId={`${filmKind ?? 'end'}-cinematic`} onStart={() => filmKind && finishMomentFilm(filmKind, filmScope)}>
+  return <PlateFilm key={`${filmScope}:${filmKind ?? 'end'}`} id={filmId} url={film} title={o.title} kicker={o.kicker} note={o.reason ?? o.finish} testId={`${filmKind ?? 'end'}-cinematic`} onStart={() => filmKind && finishMomentFilm(filmKind, filmScope)}>
     <Plate testId="end-plate" label={title} reduced={reduced} grey={o.tone === 'lost' || o.tone === 'fallen'} className={`end ${o.tone}${title.includes(' & ') ? ' team' : ''}`}
       art={art ? { src: art.small, x2: art.large, wide: true } : null}
       kicker={kicker} title={<SeatLines name={title} />}

@@ -6,7 +6,7 @@ import { unitMiniatureUrl } from '../unitArt';
 import { Cinematic } from './Cinematic';
 import { filmUrl } from './filmManifest';
 import { useFilmSettle } from './useFilmSettle';
-import { unitIntroCopy, type UnitIntroCard } from './unitIntroModel';
+import { unitIntroCopy, unitScene, unitSceneCaption, type UnitIntroCard } from './unitIntroModel';
 import './unitIntro.css';
 
 // Opening How to Play temporarily unmounts the held card; returning must not restart its film.
@@ -46,8 +46,9 @@ export function UnitIntro({ card, dismiss }: { card: UnitIntroCard; dismiss(): v
     }
   }, [playing, card]);
   const copy = unitIntroCopy(card);
+  const guide = () => useGuide.getState().show(copy.guide);
   return <section ref={panel} className="unit-intro" role="dialog" aria-modal="true" aria-label={`Introducing the ${copy.name}`} data-testid="unit-intro" data-game-overlay data-settling={settling || undefined}>
-    {playing && playingUrl && <Cinematic src={playingUrl} started={() => played.add(card)} title={copy.name} kicker="Your first" done={finish} testId="unit-intro-film" />}
+    {playing && playingUrl && <Cinematic key={card.id} src={playingUrl} started={() => played.add(card)} {...unitSceneCaption(card, copy)} scene={{ ...unitScene(card, copy), onContinue: dismiss, onGuide: guide }} done={finish} testId="unit-intro-film" />}
     <div className="unit-intro-card" hidden={playing}>
       <img src={unitMiniatureUrl(card.kind, card.faction) ?? undefined} alt="" />
       <div className="unit-intro-copy"><p className="unit-intro-kicker">Your first {copy.name}</p>
@@ -56,7 +57,7 @@ export function UnitIntro({ card, dismiss }: { card: UnitIntroCard; dismiss(): v
           {!copy.aircraft && copy.stats.ranged > 0 && <><div><dt>Ranged</dt><dd>{copy.stats.ranged}</dd></div><div><dt>Range</dt><dd>{copy.stats.range}</dd></div></>}
         </dl>{copy.description && <p>{copy.description}</p>}
         <p className="unit-intro-note">Select a unit any time to see its orders.</p>
-        <button className="btn quiet" data-unit-intro-guide onClick={() => useGuide.getState().show(copy.guide)}>How to Play</button>
+        <button className="btn quiet" data-unit-intro-guide onClick={guide}>How to Play</button>
         <button className="btn primary" ref={primary} onClick={dismiss}>Continue <span className="kbd">Return</span></button>
       </div>
     </div>

@@ -1579,14 +1579,20 @@ export const useGame = create<State>((set, get) => {
     }
   };
 
+  const hasTeamNews = (lines: ReportLine[], seatView: PlayerView) => {
+    const team = seatView.players.filter((p) => p.team === seatView.team).map((p) => p.id);
+    return lines.some((l) => l.weight > 0 && l.category !== 'movement' && l.players.some((p) => team.includes(p)));
+  };
+
   /** Rebuild a report from already filtered events without replaying a turn or changing orders. */
   const snapshotReport = (
     result: TurnResult,
     events: TurnResult['events'],
     next: PlayerView,
     watching: boolean,
+    before: PlayerView | null = null,
   ): TurnReport => {
-    const lines = turnLines(events, null, next, watching);
+    const lines = turnLines(events, before, next, watching);
     return {
       turn: result.turn,
       lines: [lines],
@@ -1594,8 +1600,8 @@ export const useGame = create<State>((set, get) => {
       hash: result.hash,
       moments: [[]],
       alarms: [[]],
-      released: [releasedGarrison(null, next)],
-      hits: [hitsForTurn(events, null, next)],
+      released: [releasedGarrison(before, next)],
+      hits: [hitsForTurn(events, before, next)],
     };
   };
 
@@ -1691,7 +1697,6 @@ export const useGame = create<State>((set, get) => {
     const specFor = (i: number) => seatSpectator(spec, i, next.length);
     if (plan) warmAirArt(plan.shots.flatMap((s) => s.kind === 'bombs' ? [s.craft ?? 'Bomber'] : s.kind === 'drone' ? ['drone' as const] : []));
     const prepSheets = plan && !isTimelapseSpeed(obs) ? combatSheetsToPrepare(plan, prev[seat] ?? null, seatView) : [];
-    const team = seatView.players.filter((p) => p.team === seatView.team).map((p) => p.id);
     if (isRemote && remote) onlineUnitIntros(remote.gameId, seatPlayerId(seatView, specFor(seat)), unitIntros);
     set({
       views: next,
@@ -1717,7 +1722,7 @@ export const useGame = create<State>((set, get) => {
       // Open the report when something notable happened to this team (in observer/spectator mode keep the spectator's drawer state).
       reportOpen: readOnly
         ? get().reportOpen
-        : (lines[seat] ?? []).some((l) => l.weight > 0 && l.category !== 'movement' && l.players.some((p) => team.includes(p))),
+        : hasTeamNews(lines[seat] ?? [], seatView),
       anim: !isTimelapseSpeed(obs) && (paths.size || plan || moments)
         ? { start: performance.now(), duration: glide, rate: obs.active ? observerAnimRate(obs.speed) : 1, paths, plan, moments, board, ...(prepSheets.length ? { hold: true } : {}) }
         : null,
@@ -2022,10 +2027,21 @@ export const useGame = create<State>((set, get) => {
         // Run after RemoteClient has installed the view and completed its reconnect handshake.
         queueMicrotask(readyObserver);
         // The host can restore one report even after a reload. Only live turns run applyTurn.
-        const recovered = rejoined && resetOrders && rc.lastTurn
-          ? snapshotReport(rc.lastTurn, rc.lastTurn.events, view, nextSpectator.watching)
-          : null;
-        const reportState = recovered ? { report: recovered, reportHistory: [recovered] } : {};
+        const restored = rejoined && resetOrders ? rc.lastTurn : null;
+        const old = prev?.[0];
+        // A fresh tab can recover the same report many times. Only an advance on this
+        // seat proves a miss, and only adjacent views describe a single turn's changes.
+        const missed = restored && old && get().client === rc && meta?.sameGame
+          && get().net?.mySeat === rc.seat && old.me === view.me && old.turn < view.turn
+          && !prevSpec.watching && !nextSpectator.watching
+          && !isSeatEliminated(old, prevSpec) && !isSeatEliminated(view, nextSpectator);
+        const before = missed && old.turn + 1 === view.turn ? old : null;
+        const recovered = restored ? snapshotReport(restored, restored.events, view, nextSpectator.watching, before) : null;
+        const reportState = recovered ? {
+          report: recovered,
+          reportHistory: [recovered],
+          reportOpen: !!missed && hasTeamNews(recovered.lines[0] ?? [], view),
+        } : {};
         // The host just ended the game: every seat goes to the report, even one that had put an earlier win away.
         const ended = !!view.ended_early && !prev?.[0]?.ended_early;
         if (!prev || get().client !== rc) {
@@ -2085,7 +2101,7 @@ export const useGame = create<State>((set, get) => {
             ...emptySeats(1),
             orders,
             busy: null,
-            ...(ended ? { outcomeStage: 'report' as const } : {}),
+            ...(ended ? { reportOpen: false, outcomeStage: 'report' as const } : {}),
           });
         } else {
           // Same game and turn (a teammate's diplomacy or an observer perspective switch): keep

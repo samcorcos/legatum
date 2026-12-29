@@ -845,7 +845,8 @@ pub fn snapshot(turn: u32, state: &GameState) -> TurnTelemetry {
                 science_stored: p.science_stored,
                 gold: p.gold,
                 army_strength: scoring::army_strength(state, p.id),
-                techs: p.techs.len() as u32,
+                techs: legatum_core::eras::known_count(state.setup.rule_experiments, &p.techs)
+                    as u32,
                 alive: p.alive,
                 wars: state
                     .players

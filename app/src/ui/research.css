@@ -210,8 +210,8 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
   .tree-action:has(> b) .btn { width: auto; min-height: 34px; }
 }
 .tree-note { flex: none; border-top: 1px solid var(--rule); color: var(--ink-2); font: 10px/1.3 var(--sans); }
-.tree-inspector .benefit-ledger[data-hero='true'] .era-unlock:first-child { grid-template-columns: 60px minmax(0, 1fr); }
-.tree-inspector .benefit-ledger[data-hero='true'] .era-unlock:first-child .era-unlock-art { width: 60px; height: 60px; }
+.tree-inspector .benefit-ledger[data-benefits='1'] .era-unlock, .tree-inspector .benefit-ledger[data-hero='true'] .era-unlock:first-child { grid-template-columns: 60px minmax(0, 1fr); }
+.tree-inspector .benefit-ledger[data-benefits='1'] .era-unlock-art, .tree-inspector .benefit-ledger[data-hero='true'] .era-unlock:first-child .era-unlock-art { width: 60px; height: 60px; }
 .tree-inspector .benefit-ledger .era-unlock:first-child .era-unlock-text { text-align: left; display: flex; }
 .tree-inspector .benefit-ledger .era-unlock:first-child .era-unlock-gain { justify-content: flex-start; }
 

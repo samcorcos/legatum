@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import {
   BUILDING_KINDS, CLASS_NOTE, DECADENCE_FOOD_RULE, FACTIONS, FACTION_GOAL, FACTION_INFO,
   IMPROVEMENT_KINDS, GREAT_WORK_RULE, POWER_RULE, SWARM_GOAL,
-  TECHS, TECH_NAME, UNIT_KINDS, availableToFaction, decadenceCurveText,
+  TECH_NAME, UNIT_KINDS, treeTechs, availableToFaction, decadenceCurveText,
   factionExcludedBuilding, factionGoalTerms, greatWorkRules, itemCardText,
   itemDescription, itemName, itemSummary, techCardEffectsFor,
 } from '../data';
@@ -90,9 +90,10 @@ export function itemText(): TextGroup[] {
 /** Every technology quote and per-faction effect. */
 export function techText(): TextGroup[] {
   const out: TextGroup[] = [];
-  for (const t of TECHS) {
-    out.push({ label: `tech ${TECH_NAME[t]}`, blocks: [TECH_QUOTE[t]] });
-    for (const f of FACTIONS) out.push({ label: `tech ${TECH_NAME[t]} for ${f}`, blocks: techCardEffectsFor(f, t) });
+  for (const industry of [false, true]) for (const t of treeTechs(industry)) {
+    const label = `${industry ? 'Industry ' : ''}tech ${TECH_NAME[t]}`;
+    out.push({ label, blocks: [TECH_QUOTE[t]] });
+    for (const f of FACTIONS) out.push({ label: `${label} for ${f}`, blocks: techCardEffectsFor(f, t, industry) });
   }
   return out;
 }

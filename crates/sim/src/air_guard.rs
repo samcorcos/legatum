@@ -18,6 +18,7 @@
 //! Oil, hangar slots) and every order it adds passes `validate_orders`, so it cannot do anything
 //! a player could not.
 
+use legatum_core::experiments::RuleExperiments;
 use legatum_core::kind_set::KindSet;
 use legatum_core::{
     CityId, GameState, Order, PlayerId, ProductionItem, TechId, UnitId, UnitKind, data, economy,
@@ -111,14 +112,14 @@ fn is_true_fighter(kind: UnitKind) -> bool {
 
 /// The unknown technologies `goal` still needs: itself, its direct and indirect prerequisites,
 /// and the earlier-era technologies the foundation rule demands.
-fn needed(known: &KindSet<TechId>, goal: TechId) -> KindSet<TechId> {
+fn needed(rules: RuleExperiments, known: &KindSet<TechId>, goal: TechId) -> KindSet<TechId> {
     let mut needed: KindSet<TechId> = KindSet::new();
     let mut frontier = vec![goal];
     while let Some(t) = frontier.pop() {
         if known.contains(&t) || !needed.insert(t) {
             continue;
         }
-        frontier.extend(eras::prerequisites(t).iter().copied());
+        frontier.extend(eras::prerequisites(rules, t).iter().copied());
         if let Some(foundation) = eras::foundation_era(t) {
             frontier.extend(
                 eras::TECHS
@@ -132,11 +133,15 @@ fn needed(known: &KindSet<TechId>, goal: TechId) -> KindSet<TechId> {
 }
 
 /// The cheapest technology researchable now that `goal` still needs.
-pub fn next_toward(known: &KindSet<TechId>, goal: TechId) -> Option<TechId> {
-    needed(known, goal)
+pub fn next_toward(
+    rules: RuleExperiments,
+    known: &KindSet<TechId>,
+    goal: TechId,
+) -> Option<TechId> {
+    needed(rules, known, goal)
         .into_iter()
-        .filter(|t| eras::researchable_with(known, *t))
-        .min_by_key(|t| (eras::tech_def(*t).cost, *t))
+        .filter(|t| eras::researchable_with(rules, known, *t))
+        .min_by_key(|t| (eras::tech_def(rules, *t).cost, *t))
 }
 
 impl AirGuard {
@@ -205,12 +210,21 @@ impl AirGuard {
         // 1. Research.
         let mut hold_research = false;
         if self.parts.research
-            && let Some(pick) = next_toward(&player.techs, TechId::AirPower)
+            && let Some(pick) = next_toward(
+                state.setup.rule_experiments,
+                &player.techs,
+                TechId::AirPower,
+            )
         {
             hold_research = true;
-            let on_path = player
-                .researching
-                .is_some_and(|r| needed(&player.techs, TechId::AirPower).contains(&r));
+            let on_path = player.researching.is_some_and(|r| {
+                needed(
+                    state.setup.rule_experiments,
+                    &player.techs,
+                    TechId::AirPower,
+                )
+                .contains(&r)
+            });
             if !on_path {
                 mine.push(Order::SetResearch { tech: pick });
                 self.stats.research_steered += 1;
@@ -311,8 +325,7 @@ impl AirGuard {
 
         // 3. More Fighters: one bought a turn, the rest built.
         let knows = |kind: UnitKind| {
-            data::unit_stats(kind)
-                .requires
+            data::unit_requires(state.setup.rule_experiments, kind)
                 .is_none_or(|t| player.techs.contains(&t))
         };
         let supplied = |kind: UnitKind| {
@@ -568,8 +581,11 @@ mod tests {
     fn next_toward_walks_foundation_then_prerequisites_then_goal() {
         let mut known: KindSet<TechId> = KindSet::new();
         let mut steps = 0;
-        while let Some(t) = next_toward(&known, TechId::AirPower) {
-            assert!(eras::researchable_with(&known, t), "{t:?} not researchable");
+        while let Some(t) = next_toward(RuleExperiments::default(), &known, TechId::AirPower) {
+            assert!(
+                eras::researchable_with(Default::default(), &known, t),
+                "{t:?} not researchable"
+            );
             known.insert(t);
             steps += 1;
             assert!(steps < 200);
@@ -592,6 +608,9 @@ mod tests {
     #[test]
     fn next_toward_is_done_once_the_goal_is_known() {
         let known: KindSet<TechId> = eras::TECHS.iter().map(|d| d.id).collect();
-        assert_eq!(next_toward(&known, TechId::AirPower), None);
+        assert_eq!(
+            next_toward(RuleExperiments::default(), &known, TechId::AirPower),
+            None
+        );
     }
 }

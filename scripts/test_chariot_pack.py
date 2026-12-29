@@ -1,276 +1,260 @@
-"""The shot of Egypt's Chariot Archer (assets/tabletop/unit-chariot), blended between its poses as the renderer blends them."""
+"""Egypt's Chariot Archer (assets/tabletop/unit-chariot): its size, its shot and how it stands and walks, blended between its poses as the
+renderer blends them."""
 import json
 import math
 import struct
 import unittest
 from pathlib import Path
 
-PACK = Path(__file__).resolve().parents[1] / "assets/tabletop/unit-chariot"
-CAR, CHEST, BOW, STRINGS, ARROW, DRIVER = 1, 2, {10, 11, 12}, {13, 14}, 15, 16  # BONES in tools/art/tabletop/chariot.py
-HAND = 9
+ROOT = Path(__file__).resolve().parents[1]
+PACK = ROOT / "assets/tabletop/unit-chariot"
+SIZES = json.loads((ROOT / "tools/art/tabletop/chariot-parts.json").read_text())
+METRE = 12
+STONE = 2.772
+# BONES in tools/art/tabletop/chariot.py.
+CAR, WHEELS = 1, (2, 3)
+HAND, DRAW_HAND, BOW, STRINGS, ARROW = 45, 48, 49, {52, 53}, 54
+# Rows of the shot. The arrow leaves in row 14; it is gone from the first to the last of GONE, and the next is on the string at NOCKED.
+LOOSES, GONE, NOCKED = 14, (15, 20), 31
 PARTS = 4
-# Rows of the shot: the loosed arrow is gone from the first to the last of GONE, and the next one is on the string at NOCKED.
-GONE, NOCKED = (25, 35), 48
-# The draw arm's shoulder, elbow and wrist: the two bones that meet there, and where, as he was built. Then the middle of its hand.
-JOINTS = {(2, 7): (-0.736, -14.964, 23.534), (7, 8): (-2.029, -17.029, 25.425), (8, 9): (-3.469, -14.748, 24.663)}
-PALM = (-3.899, -14.024, 24.674)
-
-# The quiver's tube alone, and with the feathers standing in it, from its foot to the top.
-TUBE, QUIVER = 7.9, 9.2
-# How far the tube may be from him, corner to surface. Where two edges pass, that is a little more than the true gap: 0.31 at most in this
-# pack, for a true 0.23. The tuft that hung in the air was 0.57 off.
-TOUCH = 0.4
-
-
-def apart(p, triangle):
-    """How far a point is from a triangle, by trying places on it."""
-    a, b, c = triangle
-    return min(math.dist(p, [(a[k] * i + b[k] * j + c[k] * (12 - i - j)) / 12 for k in range(3)]) for i in range(13) for j in range(13 - i))
+# The archer: hips, chest, head and his bow arm down to the hand.
+BODY = {40, 41, 42, 43, 44, 45}
+# The quiver's foot and the way up it, its length, and how wide it is at the foot and at the mouth.
+QUIVER, UP, DEEP, WIDE = (-7.15, -13.5, 9.302), (-0.03977, -0.09942, 0.99425), 7.44, (0.62, 0.98)
+TAKES, CLEARS = 21, 26
+# The middle of the closed drawing hand.
+PALM = (-3.298, -11.509, 26.899)
+# Where two bones of an arm meet, as they were built. The driver's arms are the last four.
+JOINTS = {(41, 43): (-3.764, -10.701, 25.829), (43, 44): (-5.943, -7.967, 25.277), (44, 45): (-8.403, -6.098, 26.032),
+          (41, 46): (-2.097, -14.628, 25.606), (46, 47): (0.153, -13.057, 27.842), (47, 48): (-2.734, -12.339, 26.719),
+          (58, 59): (6.578, -10.729, 22.341), (59, 60): (5.151, -7.904, 22.642), (61, 62): (0.122, -10.729, 22.341), (62, 63): (1.549, -7.904, 22.642)}
+GRIP = (-9.102, -5.363, 25.929)
+# The first row of the fall, his bow with its string, and the bones of both horses' legs.
+FALL, BOWS = 62, {49, 50, 51, 52, 53}
+LEGS = {first + k for first in (4, 22) for k in range(5, 17)}
 
 
-def nearest(points, triangles, count=12):
-    """The least distances between any of the points and any of the triangles, each with its two."""
-    middles = [[sum(axis) / 3 for axis in zip(*t)] for t in triangles]
-    wide = [max(math.dist(m, p) for p in t) for m, t in zip(middles, triangles)]
-    best = []
-    for least, i, j in sorted((math.dist(p, m) - w, i, j) for i, p in enumerate(points) for j, (m, w) in enumerate(zip(middles, wide))):
-        if len(best) == count and least >= best[-1][0]:
-            break
-        best = sorted([*best, (apart(points[i], triangles[j]), i, j)])[:count]
-    return best
+def meets(a, b, triangle):
+    """Whether the line from a to b passes through a triangle."""
+    p, q, r = triangle
+    minus = lambda u, v: [i - j for i, j in zip(u, v)]
+    dot = lambda u, v: sum(i * j for i, j in zip(u, v))
+    cross = lambda u, v: [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+    way, one, two = minus(b, a), minus(q, p), minus(r, p)
+    h = cross(way, two)
+    size = dot(one, h)
+    if abs(size) < 1e-9:
+        return False
+    s = minus(a, p)
+    u, side = dot(s, h) / size, cross(s, one)
+    v, far = dot(way, side) / size, dot(two, side) / size
+    return u >= 0 and v >= 0 and u + v <= 1 and 0 <= far <= 1
 
 
-def facing(triangle):
-    """Which way the outer side of a triangle looks."""
-    a, b, c = triangle
-    u, v = [q - p for p, q in zip(a, b)], [q - p for p, q in zip(a, c)]
-    return [u[2] * v[1] - u[1] * v[2], u[0] * v[2] - u[2] * v[0], u[1] * v[0] - u[0] * v[1]]
+def turned(a, b):
+    """Degrees between two rows of one bone."""
+    trace = sum(a[k] * b[k] for k in (0, 1, 2, 4, 5, 6, 8, 9, 10))
+    return math.degrees(math.acos(max(-1, min(1, (trace - 1) / 2))))
 
 
-def met(at, way, triangle):
-    """How far along a line it meets a triangle, on either side of it, or None."""
-    out = facing(triangle)
-    slope = sum(o * w for o, w in zip(out, way))
-    if abs(slope) < 1e-9:
-        return None
-    far = sum(o * (p - q) for o, p, q in zip(out, triangle[0], at)) / slope
-    here = [q + far * w for q, w in zip(at, way)]
-    for k in range(3):
-        side = facing([triangle[k], triangle[(k + 1) % 3], here])
-        if sum(o * p for o, p in zip(out, side)) < 0:
-            return None
-    return far
-
-
-class Shot(unittest.TestCase):
+class Chariot(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.listed = json.loads((PACK / "manifest.json").read_text())
         cls.places = [row[:3] for row in struct.iter_unpack("<3f12x", (PACK / "mesh.v").read_bytes())]
         cls.holds = [{b: s / 255 for b, s in zip(row[:4], row[4:]) if s} for row in struct.iter_unpack("<8B", (PACK / "skin.v").read_bytes())]
-        cls.order = [i for i, in struct.iter_unpack("<H", (PACK / "mesh.i").read_bytes())]
+        order = [i for i, in struct.iter_unpack("<H", (PACK / "mesh.i").read_bytes())]
         numbers = [v for v, in struct.iter_unpack("<f", (PACK / "poses.f32").read_bytes())]
-        wide = cls.listed["bones"] * 12
-        cls.poses = [numbers[i:i + wide] for i in range(0, len(numbers), wide)]
+        cls.poses = [[numbers[i + k:i + k + 12] for k in range(0, cls.listed["bones"] * 12, 12)]
+                     for i in range(0, len(numbers), cls.listed["bones"] * 12)]
         cls.levels = []
         for level in cls.listed["models"]["chariot"]["levels"]:
             first, (start, count) = level["corners"][0], level["indices"]
-            order = [first + i for i in cls.order[start:start + count]]
-            cls.levels.append([order[i:i + 3] for i in range(0, count, 3)])
-
-    def at(self, corner, row, off=(0, 0, 0)):
-        """Where a corner is at a row, or part of the way to the next one. `off` moves it first."""
-        whole = min(int(row), len(self.poses) - 2)
-        part, p, out = row - whole, (*(a + b for a, b in zip(self.places[corner], off)), 1), [0, 0, 0]
-        for bone, share in self.holds[corner].items():
-            for k in range(3):
-                a = bone * 12 + k * 4
-                for n in range(4):
-                    out[k] += share * p[n] * (self.poses[whole][a + n] * (1 - part) + self.poses[whole + 1][a + n] * part)
-        return out
+            corners = [first + i for i in order[start:start + count]]
+            cls.levels.append([corners[i:i + 3] for i in range(0, count, 3)])
 
     def carried(self, point, bone, row):
-        """Where a bone takes a point at a whole row."""
-        a = self.poses[row][bone * 12:]
-        return [sum(p * v for p, v in zip((*point, 1), a[k * 4:k * 4 + 4])) for k in range(3)]
+        """Where a bone takes a point, at a row or part of the way to the next."""
+        whole = min(int(row), len(self.poses) - 2)
+        part, p = row - whole, (*point, 1)
+        a, b = self.poses[whole][bone], self.poses[whole + 1][bone]
+        return [sum(p[n] * (a[k + n] * (1 - part) + b[k + n] * part) for n in range(4)) for k in (0, 4, 8)]
 
-    def rows(self):
-        shot = self.listed["clips"]["strike"]
-        return [i / PARTS for i in range((shot["first"] + shot["count"] - 1) * PARTS + 1)]
+    def at(self, corner, row):
+        moved = [(share, self.carried(self.places[corner], bone, row)) for bone, share in self.holds[corner].items()]
+        return [sum(share * p[k] for share, p in moved) for k in range(3)]
+
+    def corners(self, level, bones):
+        """The corners of one copy that hang on any of these bones."""
+        return sorted({c for t in self.levels[level] for c in t if bones & set(self.holds[c])})
+
+    def shot(self, first=0, last=None):
+        """Rows of the shot, at quarters, counted in the whole list of poses."""
+        clip = self.listed["clips"]["strike"]
+        last = clip["count"] - 1 if last is None else last
+        return [clip["first"] + first + i / PARTS for i in range((last - first) * PARTS + 1)]
+
+    def test_it_has_the_sizes_of_surviving_chariots(self):
+        metres, given = SIZES["metres"], SIZES["published_metres"]
+        for name in ("wheel diameter", "track", "nave length", "body width", "body depth", "pole"):
+            low, high = given[name]
+            self.assertTrue(low <= metres[name] <= high, name)
+        wheels = [[self.places[c] for c in self.corners(0, {bone})] for bone in WHEELS]
+        wide = lambda points, k: max(p[k] for p in points) - min(p[k] for p in points)
+        middle = lambda points, k: (max(p[k] for p in points) + min(p[k] for p in points)) / 2
+        for wheel in wheels:
+            for k in (1, 2):
+                self.assertAlmostEqual(wide(wheel, k) / METRE / metres["wheel diameter"], 1, delta=0.05)
+            self.assertAlmostEqual(wide(wheel, 0) / METRE / metres["nave length"], 1, delta=0.05)
+            self.assertAlmostEqual(min(p[2] for p in wheel), STONE, delta=0.1)
+        self.assertAlmostEqual((middle(wheels[0], 0) - middle(wheels[1], 0)) / METRE / metres["track"], 1, delta=0.05)
+
+    def test_it_keeps_to_its_budget(self):
+        self.assertTrue(all(len(t) <= most for t, most in zip(self.levels, SIZES["limits"]["triangles"], strict=True)))
+        self.assertLessEqual(sum(f.stat().st_size for f in PACK.iterdir()), SIZES["limits"]["bytes"])
 
     def test_nothing_else_is_joined_to_the_arrow(self):
         for n, level in enumerate(self.levels):
             held = [t for t in level if any(ARROW in self.holds[c] for c in t)]
-            self.assertTrue(held, f"level {n} has no arrow")
+            self.assertTrue(held, f"copy {n} has no arrow")
             for t in held:
-                self.assertEqual([self.holds[c] for c in t], [{ARROW: 1}] * 3, f"level {n}: triangle {t}")
+                self.assertEqual([self.holds[c] for c in t], [{ARROW: 1}] * 3, f"copy {n}: triangle {t}")
 
-    def test_the_arrow_and_the_string_are_never_drawn_out(self):
-        for n, level in enumerate(self.levels):
-            for bones, most in (({ARROW}, 1.001), (STRINGS, 1.6)):
-                edges = {tuple(sorted((t[k], t[k - 1]))) for t in level if any(bones & set(self.holds[c]) for c in t) for k in range(3)}
-                corners = {c for e in edges for c in e}
-                rest = {c: self.at(c, 0) for c in corners}
-                limit = most * max(math.dist(rest[a], rest[b]) for a, b in edges)
-                for row in self.rows():
-                    now = {c: self.at(c, row) for c in corners}
-                    longest = max(math.dist(now[a], now[b]) for a, b in edges)
-                    self.assertLessEqual(longest, limit, f"level {n}, row {row}, bones {bones}")
+    def test_the_arrow_is_whole_until_it_flies_and_then_gone_until_the_next_is_taken(self):
+        """The page draws the one that flies (0.35 of the way through). A second one hung in the air ahead of the horses."""
+        clip = self.listed["clips"]["strike"]
+        self.assertEqual(LOOSES / (clip["count"] - 1), clip["hit"])
+        for n in range(3):
+            corners = self.corners(n, {ARROW})
+            long = lambda row: max(max(axis) - min(axis) for axis in zip(*(self.at(c, row) for c in corners)))
+            size = lambda row: math.dist(*(self.carried(p, ARROW, row) for p in ((0, 0, 0), (0, 1, 0))))
+            for row in self.shot(0, LOOSES) + self.shot(GONE[1] + 1):
+                self.assertAlmostEqual(size(row), 1, delta=0.08, msg=f"copy {n}, row {row}")
+            for row in self.shot(*GONE):
+                self.assertLess(long(row), 0.01, f"copy {n}, row {row}: the arrow shows")
 
-    def test_the_loosed_arrow_is_gone_until_the_next_is_taken(self):
-        """At its full length it would sweep back through the horses, or stand in the driver's clothes."""
-        first, last = GONE
+    def shaft(self, level, row):
+        """The long edges of the arrow's shaft: the triangles of the arrow with the longest sides."""
+        edges = {}
+        for t in self.levels[level]:
+            if ARROW in self.holds[t[0]]:
+                for k in range(3):
+                    a, b = sorted((t[k], t[k - 1]), key=lambda c: self.places[c])
+                    edges[self.places[a], self.places[b]] = (a, b)
+        long = max(math.dist(*e) for e in edges)
+        return [(self.at(a, row), self.at(b, row)) for e, (a, b) in edges.items() if math.dist(*e) > 0.98 * long]
+
+    def test_the_arrow_goes_through_nobody(self):
+        """It went through his bow forearm, at rest and as it left (#3759)."""
+        first = self.listed["clips"]["strike"]["first"]
         for n, level in enumerate(self.levels):
-            corners = sorted({c for t in level for c in t if ARROW in self.holds[c]})
-            for row in (first + i / PARTS for i in range((last - first) * PARTS + 1)):
-                now = [self.at(c, row) for c in corners]
-                wide = max(max(axis) - min(axis) for axis in zip(*now))
-                self.assertLess(wide, 0.001, f"level {n}, row {row}: the arrow shows")
+            body = [t for t in level if set(self.holds[t[0]]) <= BODY and set(self.holds[t[1]]) <= BODY]
+            corners = {c for t in body for c in t}
+            for row in range(len(self.poses)):
+                if first + GONE[0] <= row <= first + GONE[1]:
+                    continue
+                now = {c: self.at(c, row) for c in corners}
+                shaft = self.shaft(n, row)
+                self.assertGreaterEqual(len(shaft), 3)
+                for t in body:
+                    self.assertFalse(any(meets(a, b, [now[c] for c in t]) for a, b in shaft), f"copy {n}, row {row}: through what hangs on {self.holds[t[0]]}")
+
+    def test_he_never_lets_go_of_the_arrow(self):
+        """As he set it on the string his arm was too short, and the arrow hung in the air."""
+        first = self.listed["clips"]["strike"]["first"]
+        for n in range(3):
+            for i in [*range(LOOSES + 1), *range(TAKES, self.listed["clips"]["strike"]["count"])]:
+                palm = self.carried(PALM, DRAW_HAND, first + i)
+                gap = min(math.dist(palm, [p + (q - p) * k / 20 for p, q in zip(a, b)]) for a, b in self.shaft(n, first + i) for k in range(21))
+                self.assertLess(gap, 0.6, f"copy {n}, row {i}")
+
+    def test_the_next_arrow_comes_up_out_of_the_quiver(self):
+        first = self.listed["clips"]["strike"]["first"]
+        for n in range(3):
+            for i in range(TAKES, CLEARS + 1):
+                for c in self.corners(n, {ARROW}):
+                    off = [a - b for a, b in zip(self.at(c, first + i), QUIVER)]
+                    up = sum(a * b for a, b in zip(off, UP))
+                    self.assertGreater(up, 0, f"copy {n}, row {i}: out through the bottom")
+                    if up < DEEP:
+                        self.assertLess(math.dist(off, [up * k for k in UP]), WIDE[0] + (WIDE[1] - WIDE[0]) * up / DEEP, f"copy {n}, row {i}: out through the side")
+                        self.assertLess(i, CLEARS, f"copy {n}: he swings it forward with its point still in the quiver")
 
     def test_the_nock_stays_on_the_string_while_it_is_drawn(self):
-        shot = self.listed["clips"]["strike"]
-        looses = shot["first"] + round(shot["hit"] * (shot["count"] - 1))
-        for n, level in enumerate(self.levels):
-            corners = {c for t in level for c in t}
-            string = [c for c in corners if STRINGS <= set(self.holds[c])]
-            arrow = [c for c in corners if ARROW in self.holds[c]]
-            nock, end = min(((a, b) for a in string for b in arrow), key=lambda e: math.dist(self.at(e[0], 0), self.at(e[1], 0)))
-            for row in self.rows():
-                # Until the string lets go, and from when the next arrow is on it.
-                if row <= looses or row >= NOCKED:
-                    self.assertLess(math.dist(self.at(nock, row), self.at(end, row)), 0.15, f"level {n}, row {row}")
+        for n in range(3):
+            string = [c for c in self.corners(n, STRINGS) if STRINGS <= set(self.holds[c])] or self.corners(n, STRINGS)
+            nock, end = min(((a, b) for a in string for b in self.corners(n, {ARROW})), key=lambda e: math.dist(self.at(e[0], 0), self.at(e[1], 0)))
+            for row in [0, *self.shot(0, LOOSES), *self.shot(NOCKED)]:
+                self.assertLess(math.dist(self.at(nock, row), self.at(end, row)), 0.45, f"copy {n}, row {row}")
 
-    def test_no_arm_or_leg_snaps_round(self):
-        """Taking the next arrow, his forearm once turned over by 149 degrees in a sixtieth of a second. app/src/map/tableStrike.test.ts
-        holds the soldiers and riders to the same 70 degrees, but leaves out a pack with as few bones as this."""
+    def test_nothing_that_lives_snaps_round(self):
+        """app/src/map/tableStrike.test.ts allows people and riders 70 degrees a row, and looks at their first bones only. His draw arm once
+        rolled over by 175 as he set the next arrow on the string."""
         for name, clip in self.listed["clips"].items():
             for row in range(clip["first"], clip["first"] + clip["count"] - 1):
                 for bone in set(range(self.listed["bones"])) - STRINGS - {ARROW}:
-                    a, b = (self.poses[r][bone * 12:] for r in (row, row + 1))
-                    trace = sum(a[k] * b[k] for k in (0, 1, 2, 4, 5, 6, 8, 9, 10))
-                    turn = math.degrees(math.acos(max(-1, min(1, (trace - 1) / 2))))
-                    self.assertLessEqual(turn, 70, f"{name}, bone {bone}, after row {row - clip['first']}")
+                    turn = turned(self.poses[row][bone], self.poses[row + 1][bone])
+                    self.assertLessEqual(turn, 50, f"{name}, bone {bone}, after row {row - clip['first']}")
 
-    def test_the_draw_arm_stays_whole_and_holds_the_arrow(self):
-        arrow = [t for t in self.levels[0] if ARROW in self.holds[t[0]]]
+    def test_the_arms_stay_whole_and_the_hands_hold(self):
         for row in range(len(self.poses)):
             for (one, other), place in JOINTS.items():
-                apart_by = math.dist(self.carried(place, one, row), self.carried(place, other, row))
-                self.assertLess(apart_by, 0.01, f"row {row}: bones {one} and {other} come apart")
-            # From when he takes an arrow until the string lets it go. All of the fall is after that, with one on the string.
-            if row <= 22 or row > GONE[1]:
-                palm = self.carried(PALM, HAND, row)
-                gap = min(apart(palm, [self.at(c, row) for c in t]) for t in arrow)
-                self.assertLess(gap, 0.5, f"row {row}: the arrow is out of his hand")
+                self.assertLess(math.dist(self.carried(place, one, row), self.carried(place, other, row)), 0.05, f"row {row}: bones {one} and {other} come apart")
+            if row not in range(FALL + 1, FALL + self.listed["clips"]["fall"]["count"]):
+                self.assertLess(math.dist(self.carried(GRIP, HAND, row), self.carried(GRIP, BOW, row)), 0.05, f"row {row}: the bow is out of his hand")
 
-    def quiver(self, level):
-        """The tube, and each feather standing in it. Told by the order the builder adds its parts in, never by where they are:
-        the quiver is the run of triangles held by the chest alone just before the bow."""
-        end = next(i for i, t in enumerate(level) if any(BOW & set(self.holds[c]) for c in t))
-        start = end
-        while all(self.holds[c] == {CHEST: 1} for c in level[start - 1]):
-            start -= 1
-        # The feathers touch the tube at single corners, so only a shared edge joins two triangles.
-        sheets = []
-        for t in level[start:end]:
-            places = [self.places[c] for c in t]
-            edges = {frozenset((places[k], places[k - 1])) for k in range(3)}
-            joined = [s for s in sheets if s[0] & edges]
-            sheets = [s for s in sheets if not s[0] & edges]
-            sheets.append((edges.union(*(s[0] for s in joined)), [q for s in joined for q in s[1]] + [t]))
-        self.assertTrue(sheets, "no quiver just before the bow")
-        tube = max((s[1] for s in sheets), key=len)
-        return tube, [s[1] for s in sheets if s[1] is not tube]
+    def test_the_bow_drops_when_he_falls(self):
+        """It stayed stiff in his hand, up in the air."""
+        last = FALL + self.listed["clips"]["fall"]["count"] - 1
+        for n in range(3):
+            for things in (BOWS, {ARROW}):
+                corners = self.corners(n, things)
+                heights = [sum(self.at(c, row)[2] for c in corners) / len(corners) for row in range(FALL, last + 1)]
+                # The arrow may roll flat once it is down: a hair, not a lift.
+                self.assertTrue(all(b < a + 0.03 for a, b in zip(heights, heights[1:])), f"copy {n}: {things} goes up: {heights}")
+                lies = [self.at(c, last) for c in corners]
+                self.assertTrue(all(STONE < z < STONE + 1.2 and math.hypot(x, y) < 20 for x, y, z in lies), f"copy {n}: {things} doesn't lie on the stone")
 
-    def gap(self, ones, others, rows):
-        """The furthest two pieces are from each other in any of the poses."""
-        near = []
-        for a, b in ((ones, others), (others, ones)):
-            corners = sorted({c for t in a for c in t})
-            found = nearest([self.at(c, 0) for c in corners], [[self.at(c, 0) for c in t] for t in b], 60)
-            near += [(corners[i], b[j]) for _, i, j in found]
-        # One of the places nearest as he stands must touch in every pose. With few of them all may be on his kilt, which stays with
-        # the car as he turns. More can only bring this down to the true gap, never under it.
-        return max(min(apart(self.at(c, row), [self.at(k, row) for k in t]) for c, t in near) for row in rows)
+    def test_the_horses_are_round(self):
+        """Fewer than half of the source's triangles, with normals worked out from those, looked cut with a knife. Near a leg's joint every
+        edge between two triangles has to be soft: the same normal on both sides."""
+        size = len((PACK / "mesh.v").read_bytes()) // 24
+        normals = [struct.unpack_from("<3b", (PACK / "mesh.v").read_bytes(), 24 * i + 12) for i in range(size)]
+        for n in range(3):
+            points = {}
+            for c in self.corners(n, LEGS):
+                points.setdefault(tuple(round(v, 3) for v in self.places[c]), []).append(normals[c])
+            hard = sum(any(sum(a * b for a, b in zip(one, other)) < 0.7 * math.hypot(*one) * math.hypot(*other) for one in near for other in near) for near in points.values())
+            self.assertLess(hard / len(points), 0.12, f"copy {n}")
 
-    def off_his_back(self, level, rows):
-        """How far the tube is from the rest of what his chest holds. The quiver's own feathers don't count."""
-        tube, feathers = self.quiver(level)
-        own = {t for piece in (tube, *feathers) for t in map(tuple, piece)}
-        return self.gap(tube, [t for t in level if tuple(t) not in own and any(CHEST in self.holds[c] for c in t)], rows)
+    def test_the_reins_end_in_the_drivers_hands(self):
+        for n in range(3):
+            for hand in (60, 63):
+                self.assertTrue(any(0 < self.holds[c][hand] < 1 for c in self.corners(n, {hand})), f"copy {n}: no rein in hand {hand}")
 
-    def test_the_whole_quiver_stays_on_the_archers_back(self):
-        """Thinned together with its feathers, the tube was gone and they hung in the air behind him."""
-        for n, level in enumerate(self.levels):
-            with self.subTest(level=n):
-                tube, feathers = self.quiver(level)
-                tall = [self.places[c][2] for t in tube for c in t]
-                top = max(self.places[c][2] for piece in (tube, *feathers) for t in piece for c in t)
-                self.assertGreater(max(tall) - min(tall), TUBE, "the tube is cut short")
-                self.assertGreater(top - min(tall), QUIVER, "the feathers are missing")
-                self.assertLess(self.off_his_back(level, range(len(self.poses))), TOUCH, "the quiver is off his back")
-
-    def test_the_feathers_stand_in_the_quiver(self):
-        for n, level in enumerate(self.levels):
-            tube, feathers = self.quiver(level)
-            for k, feather in enumerate(feathers):
-                with self.subTest(level=n, feather=k):
-                    self.assertLess(self.gap(feather, tube, [0]), TOUCH)
-
-    def test_a_quiver_moved_off_his_back_is_noticed(self):
-        """Its corners are moved in the pack itself, before anything tells what is the quiver and what is his back."""
-        ways = [(10, 0, 0), (-10, 0, 0), (0, 10, 0), (0, -10, 0), (0, 0, 10), (0, 0, -10),
-                (10, 10, -0.5), (10, -10, -0.5), (-10, 10, -0.5), (-10, -10, -0.5)]
-        whole = self.places
-        for n, level in enumerate(self.levels):
-            tube, feathers = self.quiver(level)
-            own = {c for piece in (tube, *feathers) for t in piece for c in t}
-            for way in ways:
-                self.places = [tuple(a + b for a, b in zip(p, way)) if c in own else p for c, p in enumerate(whole)]
-                with self.subTest(level=n, way=way):
-                    self.assertGreater(self.off_his_back(level, [0]), TOUCH)
-        self.places = whole
-
-    def kilt(self, level, man):
-        """A man's kilt, told by the builder's order: the first long run of triangles held by the car alone after he begins. The archer
-        begins where something is first held by his chest, the driver after the arrow."""
-        if man == DRIVER:
-            start = max(i for i, t in enumerate(level) if ARROW in self.holds[t[0]]) + 1
-        else:
-            start = next(i for i, t in enumerate(level) if any(CHEST in self.holds[c] for c in t))
-        run = []
-        for t in level[start:]:
-            if all(self.holds[c] == {CAR: 1} for c in t):
-                run.append([self.places[c] for c in t])
-            elif len(run) > 20:
-                break
-            else:
-                run = []
-        return run
-
-    def lining(self, cloth):
-        """The share of looks at a kilt from all around, level and from above, that meet the inner side of a face first.
-        Only as far as its middle: past the open waist, where his body is, they would meet the far cloth from inside."""
-        low, high = ([end(p[k] for t in cloth for p in t) for k in range(3)] for end in (min, max))
-        inner = seen = 0
-        for turn in range(40):
-            for down in (0, 0.5, 1.2):
-                way = [math.cos(math.tau * turn / 40), math.sin(math.tau * turn / 40), -down]
-                for up in range(1, 9):
-                    to = [(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, low[2] + (high[2] - low[2]) * up / 9]
-                    at = [p - 9 * w for p, w in zip(to, way)]
-                    hits = [(far, t) for t in cloth for far in [met(at, way, t)] if far is not None and far < 9]
-                    if hits:
-                        seen += 1
-                        inner += sum(o * w for o, w in zip(facing(min(hits)[1]), way)) > 0
-        return inner / seen
-
-    def test_no_lining_shows_through_a_kilt(self):
-        """The map draws both sides of a face. A kilt moves with the car alone, so once is enough for every pose."""
-        for n, level in enumerate(self.levels):
-            for man in (CHEST, DRIVER):
-                with self.subTest(level=n, man=man):
-                    self.assertLess(self.lining(self.kilt(level, man)), 0.01)
+    def test_a_hoof_that_bears_weight_stands_still(self):
+        """Always, but on the march while it swings, and in the fall."""
+        gait, march = self.listed["gait"], self.listed["clips"]["march"]
+        self.assertEqual(len(gait["feet"]), 8)
+        for foot in gait["feet"]:
+            hoof = foot["bones"][-1]
+            soles = [c for c in self.corners(0, {hoof}) if self.at(c, 0)[2] < STONE + 0.6]
+            self.assertGreater(len(soles), 3, f"bone {hoof} doesn't stand on the stone")
+            up = 0
+            for name in ("strike", "march", "idle"):
+                clip = self.listed["clips"][name]
+                for i in range(clip["count"]):
+                    off = max(math.dist(self.at(c, clip["first"] + i), self.at(c, 0)) for c in soles)
+                    if name == "march" and (i / clip["count"] - foot["lift"]) % 1 < foot["swing"]:
+                        up = max(up, off)
+                    else:
+                        self.assertLess(off, 0.05, f"{name} row {i}: hoof {hoof}")
+            self.assertGreater(up, 1, f"hoof {hoof} never leaves the stone")
+        self.assertEqual([w["bone"] for w in gait["wheels"]], list(WHEELS))
+        # The renderer turns the wheels by the ground they cover, so no clip may.
+        for i in range(march["count"]):
+            for bone in WHEELS:
+                self.assertEqual(self.poses[march["first"] + i][bone], self.poses[0][bone])
 
 
 if __name__ == "__main__":

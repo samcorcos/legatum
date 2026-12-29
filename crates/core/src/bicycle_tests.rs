@@ -30,8 +30,11 @@ fn the_tech_table_has_seven_eras_with_rising_costs_and_a_strict_gate() {
     // Five or six techs per era (Future is the living era and may grow), and every era costs more than
     // the one before. Exact costs are tuned elsewhere and deliberately not pinned here.
     let mut per_era: BTreeMap<u8, (usize, i32, i32)> = BTreeMap::new();
-    for tech in TechId::ALL {
-        let cost = data::tech_stats(tech).cost;
+    for tech in TechId::ALL
+        .into_iter()
+        .filter(|t| crate::eras::in_tree(Default::default(), *t))
+    {
+        let cost = data::tech_stats(Default::default(), tech).cost;
         let entry = per_era
             .entry(crate::eras::era_of_tech(tech))
             .or_insert((0, i32::MAX, 0));
@@ -302,7 +305,7 @@ fn research_quotes_diffusion_at_its_cap_and_completes_with_the_leftover_science(
     let mut s = fixture(&[0, 1, 2, 3, 4, 5, 6]);
     crate::rules::test_support::know_eras_before(&mut s, P, 1);
     // Five other empires knowing Philosophy reaches the 50% cap; a sixth adds nothing.
-    let base = data::tech_stats(TechId::Philosophy).cost;
+    let base = data::tech_stats(s.setup.rule_experiments, TechId::Philosophy).cost;
     for n in 1..=6u8 {
         s.player_mut(PlayerId(n)).techs.insert(TechId::Philosophy);
         let quote = economy::tech_cost(&s, P, TechId::Philosophy);

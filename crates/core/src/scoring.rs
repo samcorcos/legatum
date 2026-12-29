@@ -142,7 +142,8 @@ pub(crate) fn economy_value_with_wonders(
 /// An empire's public technological progress: furthest era entered (times 1000), ties broken by
 /// technologies known.
 pub fn advancement(state: &GameState, p: PlayerId) -> i32 {
-    i32::from(crate::objectives::era_of(state, p)) * 1000 + state.player(p).techs.len() as i32
+    i32::from(crate::objectives::era_of(state, p)) * 1000
+        + crate::eras::known_count(state.setup.rule_experiments, &state.player(p).techs) as i32
 }
 
 /// An empire's army strength: combat value of its units and aircraft in cities, including era
@@ -312,7 +313,7 @@ pub fn score_parts(state: &GameState, p: PlayerId) -> Vec<(ScorePart, u32, u32)>
         [
             state.cities_of(p).count() as u32,
             state.cities_of(p).map(|c| c.buildings.len() as u32).sum(),
-            player.techs.len() as u32,
+            crate::eras::known_count(state.setup.rule_experiments, &player.techs) as u32,
             state.cities_of(p).map(|c| c.population.max(0) as u32).sum(),
             vp_total(state, p),
         ]

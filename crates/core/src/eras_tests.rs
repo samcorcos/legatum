@@ -2,6 +2,7 @@
 //! diffusion, legacy saves, Railways, Walls levels and the research forecast.
 use crate::eras;
 use crate::events::Event;
+use crate::experiments::RuleExperiments;
 use crate::kind_set::KindSet;
 use crate::rules::cities::{
     apply_city_orders, process_research, validate_city_order, validate_city_orders,
@@ -13,6 +14,27 @@ use std::collections::{BTreeMap, BTreeSet};
 const P0: PlayerId = PlayerId(0);
 const P1: PlayerId = PlayerId(1);
 const P2: PlayerId = PlayerId(2);
+
+/// Standard and Industry (Beta), whose technology trees differ (#3784).
+fn both_trees() -> [RuleExperiments; 2] {
+    let standard = RuleExperiments::default();
+    [
+        standard,
+        RuleExperiments {
+            industry: true,
+            ..standard
+        },
+    ]
+}
+
+/// What `tech` needs first: its prerequisites and foundation, and theirs.
+fn all_needed(rules: RuleExperiments, tech: TechId) -> KindSet<TechId> {
+    let mut path: KindSet<TechId> = eras::research_path(rules, &KindSet::new(), tech)
+        .into_iter()
+        .collect();
+    path.remove(&tech);
+    path
+}
 
 fn set_research(tech: TechId) -> Order {
     Order::SetResearch { tech }
@@ -88,14 +110,17 @@ fn techs_follow_tech_id_order_with_unique_names() {
     for (i, def) in eras::TECHS.iter().enumerate() {
         assert_eq!(def.id, TechId::ALL[i], "TECHS[{i}] must follow TechId::ALL");
         assert_eq!(def.id as usize, i);
-        assert!(std::ptr::eq(eras::tech_def(def.id), def));
+        assert!(std::ptr::eq(
+            eras::tech_def(Default::default(), def.id),
+            def
+        ));
         assert!(names.insert(def.name), "duplicate name {}", def.name);
         assert_eq!(data::tech_name(def.id), def.name);
         assert!(def.era >= previous_era, "eras run in order in the table");
         previous_era = def.era;
         assert_eq!(eras::era_of_tech(def.id), def.era);
         assert_eq!(data::tech_era(def.id), eras::era_name(def.era));
-        assert_eq!(data::tech_stats(def.id).cost, def.cost);
+        assert_eq!(data::tech_stats(Default::default(), def.id).cost, def.cost);
         assert!(def.cost > 0);
     }
     assert!(
@@ -115,20 +140,113 @@ fn techs_follow_tech_id_order_with_unique_names() {
 
 #[test]
 fn costs_rise_from_each_era_to_the_next() {
-    for era in 1..eras::ERA_COUNT as u8 {
-        let cheapest_here = eras::era_techs(era)
-            .map(|t| eras::tech_def(t).cost)
-            .min()
-            .unwrap();
-        let dearest_before = eras::era_techs(era - 1)
-            .map(|t| eras::tech_def(t).cost)
-            .max()
-            .unwrap();
-        assert!(
-            cheapest_here > dearest_before,
-            "era {era} must cost more than era {}",
-            era - 1
-        );
+    for rules in both_trees() {
+        let costs = |era| {
+            eras::era_techs(era)
+                .filter(move |t| eras::in_tree(rules, *t))
+                .map(move |t| eras::tech_def(rules, t).cost)
+        };
+        for era in 1..eras::ERA_COUNT as u8 {
+            assert!(
+                costs(era).min() > costs(era - 1).max(),
+                "industry {}: era {era} must cost more than era {}",
+                rules.industry,
+                era - 1
+            );
+        }
+    }
+}
+
+#[test]
+fn each_tree_leaves_out_exactly_the_techs_that_help_no_one_there() {
+    for rules in both_trees() {
+        for tech in TechId::ALL {
+            let helps = Faction::ALL
+                .into_iter()
+                .any(|f| data::tech_has_benefit(rules, f, tech));
+            assert_eq!(
+                helps,
+                eras::in_tree(rules, tech),
+                "industry {}: {tech:?}",
+                rules.industry
+            );
+            // A card never asks for a technology its own tree does not have.
+            if eras::in_tree(rules, tech) {
+                for p in eras::prerequisites(rules, tech) {
+                    assert!(
+                        eras::in_tree(rules, *p),
+                        "industry {}: {tech:?} asks for {p:?}",
+                        rules.industry
+                    );
+                }
+            }
+        }
+    }
+    let techs = |rules, era| {
+        eras::era_techs(era)
+            .filter(|t| eras::in_tree(rules, *t))
+            .count()
+    };
+    let [standard, industry] = both_trees();
+    let count = |rules| {
+        (0..eras::ERA_COUNT as u8)
+            .map(|e| techs(rules, e))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(count(standard), [6, 6, 6, 5, 6, 6, 6, 5, 5]);
+    assert_eq!(count(industry), [6, 6, 6, 6, 6, 7, 6, 5, 5]);
+}
+
+/// Industry (Beta) (user, 2026-12-28, #3784): a strategic resource, or the building that makes a
+/// material, never shares a technology with a unit that uses it.
+#[test]
+fn industry_never_unlocks_a_unit_with_its_own_material() {
+    use crate::industry::unit_supply_kinds;
+    let [_, rules] = both_trees();
+    for unit in UnitKind::ALL {
+        let Some(tech) = data::unit_requires(rules, unit) else {
+            continue;
+        };
+        for supply in unit_supply_kinds(rules, unit) {
+            let (makers, raws) = supply_chain(supply);
+            for r in raws {
+                assert_ne!(
+                    crate::resources::revealed_by(rules, *r),
+                    Some(tech),
+                    "{unit:?} shares {tech:?} with {r:?}"
+                );
+            }
+            for b in makers {
+                assert_ne!(
+                    data::building_requires(rules, *b),
+                    Some(tech),
+                    "{unit:?} shares {tech:?} with {b:?}"
+                );
+            }
+        }
+    }
+}
+
+/// The buildings that make an Industry (Beta) supply and the raw resources behind it.
+fn supply_chain(
+    supply: crate::industry::SupplyKind,
+) -> (&'static [BuildingKind], &'static [Resource]) {
+    use crate::industry::SupplyKind;
+    match supply {
+        SupplyKind::Iron => (&[], &[Resource::Iron]),
+        SupplyKind::Niter => (&[], &[Resource::Niter]),
+        SupplyKind::Coal => (&[], &[Resource::Coal]),
+        SupplyKind::Oil => (&[], &[Resource::Oil]),
+        SupplyKind::Silicon => (&[], &[Resource::Silicon]),
+        SupplyKind::Steel => (&[BuildingKind::Forge], &[Resource::Iron]),
+        SupplyKind::Munitions => (
+            &[BuildingKind::MunitionsWorks],
+            &[Resource::Niter, Resource::Coal],
+        ),
+        SupplyKind::Machines => (
+            &[BuildingKind::Forge, BuildingKind::Factory],
+            &[Resource::Iron, Resource::Oil],
+        ),
     }
 }
 
@@ -220,14 +338,27 @@ fn researchable_means_unknown_and_in_the_current_era() {
     know_eras_before(&mut s, P0, 2);
     s.player_mut(P0).techs.insert(TechId::Feudalism);
     let p = s.player(P0);
-    assert!(!eras::researchable(p, TechId::Feudalism), "known");
-    assert!(!eras::researchable(p, TechId::Masonry), "known and earlier");
-    assert!(eras::researchable(p, TechId::Machinery));
-    assert!(!eras::researchable(p, TechId::Gunpowder), "next era");
+    assert!(
+        !eras::researchable(s.setup.rule_experiments, p, TechId::Feudalism),
+        "known"
+    );
+    assert!(
+        !eras::researchable(s.setup.rule_experiments, p, TechId::Masonry),
+        "known and earlier"
+    );
+    assert!(eras::researchable(
+        s.setup.rule_experiments,
+        p,
+        TechId::Machinery
+    ));
+    assert!(
+        !eras::researchable(s.setup.rule_experiments, p, TechId::Gunpowder),
+        "next era"
+    );
     for tech in TechId::ALL {
         assert_eq!(
             economy::tech_available(&s, P0, tech),
-            eras::researchable(p, tech)
+            eras::researchable(s.setup.rule_experiments, p, tech)
         );
     }
 }
@@ -247,7 +378,7 @@ fn the_gate_offers_exactly_the_unknown_techs_of_the_current_era() {
             .into_iter()
             .filter(|t| {
                 !s.player(P0).techs.contains(t)
-                    && eras::prerequisites(*t)
+                    && eras::prerequisites(s.setup.rule_experiments, *t)
                         .iter()
                         .all(|p| s.player(P0).techs.contains(p))
                     && eras::foundation_met(&s.player(P0).techs, *t)
@@ -344,16 +475,19 @@ fn set_research_and_queue_reject_other_eras_known_techs_and_duplicates() {
 }
 
 #[test]
-fn prerequisite_graph_is_acyclic_and_all_45_paths_are_legal() {
+fn prerequisite_graph_is_acyclic_and_every_path_is_legal() {
     let empty = KindSet::new();
-    for target in TechId::ALL {
-        let path = eras::research_path(&empty, target);
+    for (rules, target) in both_trees()
+        .into_iter()
+        .flat_map(|rules| TechId::ALL.map(|t| (rules, t)))
+    {
+        let path = eras::research_path(rules, &empty, target);
         assert_eq!(path.last(), Some(&target), "{target:?} must end path");
         let unique: KindSet<TechId> = path.iter().copied().collect();
         assert_eq!(unique.len(), path.len(), "{target:?} path has duplicates");
         for i in 0..path.len() {
             assert_eq!(
-                eras::queue_blocker(&empty, &path, i),
+                eras::queue_blocker(rules, &empty, &path, i),
                 None,
                 "{target:?} path illegal at index {i} ({:?})",
                 path[i]
@@ -371,7 +505,11 @@ fn rolling_two_era_foundation_allows_early_classical_rush_and_gates_medieval() {
     assert!(validate_city_order(&s, P0, &set_research(Philosophy)).is_err());
 
     s.player_mut(P0).techs.insert(Writing);
-    assert!(eras::researchable(s.player(P0), Philosophy));
+    assert!(eras::researchable(
+        s.setup.rule_experiments,
+        s.player(P0),
+        Philosophy
+    ));
     assert_eq!(eras::current_era(&s.player(P0).techs), 0);
 
     // Know Writing, Irrigation, Philosophy, Mathematics, but NOT BronzeWorking/Masonry/Currency:
@@ -379,9 +517,13 @@ fn rolling_two_era_foundation_allows_early_classical_rush_and_gates_medieval() {
     s.player_mut(P0)
         .techs
         .extend([Irrigation, Philosophy, Mathematics]);
-    assert!(!eras::researchable(s.player(P0), Education));
+    assert!(!eras::researchable(
+        s.setup.rule_experiments,
+        s.player(P0),
+        Education
+    ));
     assert_eq!(
-        eras::research_blocker(&s.player(P0).techs, Education),
+        eras::research_blocker(s.setup.rule_experiments, &s.player(P0).techs, Education),
         Some(eras::ResearchBlocker::MissingFoundation {
             foundation_era: 0,
             missing_era: 0,
@@ -392,7 +534,7 @@ fn rolling_two_era_foundation_allows_early_classical_rush_and_gates_medieval() {
 
     // Education's research_path from scratch includes all Ancient techs + Philosophy + Mathematics
     // (and Iron Working, which Mathematics needs), without requiring Engineering or CodeOfLaws.
-    let edu_path = eras::research_path(&KindSet::new(), Education);
+    let edu_path = eras::research_path(s.setup.rule_experiments, &KindSet::new(), Education);
     for ancient in eras::era_techs(0) {
         assert!(edu_path.contains(&ancient), "missing ancient {ancient:?}");
     }
@@ -407,7 +549,11 @@ fn rolling_two_era_foundation_allows_early_classical_rush_and_gates_medieval() {
     s.player_mut(P0)
         .techs
         .extend([BronzeWorking, Masonry, Sailing, Currency]);
-    assert!(eras::researchable(s.player(P0), Education));
+    assert!(eras::researchable(
+        s.setup.rule_experiments,
+        s.player(P0),
+        Education
+    ));
 }
 
 #[test]
@@ -422,25 +568,25 @@ fn rolling_two_era_foundation_boundaries_across_all_eras() {
             .filter(|t| eras::era_of_tech(*t) <= era - 2)
             .collect();
         // Add direct prereqs of target (and nothing else from E - 1).
-        for &p in eras::prerequisites(target) {
+        for &p in eras::prerequisites(Default::default(), target) {
             known.insert(p);
         }
         assert!(
-            eras::researchable_with(&known, target),
+            eras::researchable_with(Default::default(), &known, target),
             "era {era} target {target:?} should be researchable with E-2 complete and direct prereqs"
         );
         // Remove one tech from era E - 2 that isn't a direct prerequisite of target.
-        if let Some(removed) =
-            eras::era_techs(era - 2).find(|t| !eras::prerequisites(target).contains(t))
+        if let Some(removed) = eras::era_techs(era - 2)
+            .find(|t| !eras::prerequisites(Default::default(), target).contains(t))
         {
             known.remove(&removed);
             assert!(
-                !eras::researchable_with(&known, target),
+                !eras::researchable_with(Default::default(), &known, target),
                 "era {era} target {target:?} must be blocked when {removed:?} from era {} is missing",
                 era - 2
             );
             assert_eq!(
-                eras::research_blocker(&known, target),
+                eras::research_blocker(Default::default(), &known, target),
                 Some(eras::ResearchBlocker::MissingFoundation {
                     foundation_era: era - 2,
                     missing_era: era - 2,
@@ -743,7 +889,7 @@ fn diffusion_is_ten_percent_per_other_empire_up_to_half() {
     assert_eq!(data::TECH_DIFFUSION_MAX, 50);
     let mut s = game(&[0, 1, 2, 3, 4, 5, 6, 7]);
     let tech = TechId::Writing;
-    let base = data::tech_stats(tech).cost;
+    let base = data::tech_stats(s.setup.rule_experiments, tech).cost;
     // Knowing it oneself discounts nothing; each other empire takes 10% off.
     s.player_mut(P0).techs.insert(tech);
     assert_eq!(economy::tech_cost(&s, P0, tech).total, base);
@@ -762,7 +908,7 @@ fn diffusion_is_ten_percent_per_other_empire_up_to_half() {
 fn diffusion_ignores_eliminated_empires() {
     let mut s = game(&[0, 1, 2]);
     let tech = TechId::Currency;
-    let base = data::tech_stats(tech).cost;
+    let base = data::tech_stats(s.setup.rule_experiments, tech).cost;
     s.player_mut(P1).techs.insert(tech);
     s.player_mut(P2).techs.insert(tech);
     assert_eq!(economy::tech_cost(&s, P0, tech).total, base * 80 / 100);
@@ -1239,8 +1385,10 @@ fn earlier_tech_effects_change_city_yields_and_unit_costs() {
 
 #[test]
 fn improvement_steps_follow_their_techs() {
-    let knows = |known: &[TechId], resource| {
-        crate::improvements::resource_yields(resource, |tech| known.contains(&tech))
+    let knows = |known: &[TechId], resource: Resource| {
+        crate::improvements::resource_yields(Default::default(), resource, |tech| {
+            known.contains(&tech)
+        })
     };
     assert_eq!(knows(&[], Resource::Stone).production, 2);
     assert_eq!(knows(&[TechId::Masonry], Resource::Stone).production, 3);
@@ -1291,16 +1439,16 @@ fn one_world_wonder_per_era_in_era_order() {
 
 #[test]
 fn no_world_wonder_shares_a_resource_reveal() {
-    let reveals: BTreeSet<_> = Resource::ALL
-        .into_iter()
-        .filter_map(|r| crate::resources::stats(r).revealed_by)
-        .collect();
-    for wonder in data::GREAT_WORKS {
-        let tech = data::building_stats(wonder).requires.unwrap();
-        assert!(
-            !reveals.contains(&tech),
-            "{wonder:?} shares {tech:?} with a resource reveal"
-        );
+    for rules in both_trees() {
+        for wonder in data::GREAT_WORKS {
+            let tech = data::building_requires(rules, wonder).unwrap();
+            assert!(
+                Resource::ALL
+                    .into_iter()
+                    .all(|r| crate::resources::revealed_by(rules, r) != Some(tech)),
+                "{wonder:?} shares {tech:?} with a resource reveal"
+            );
+        }
     }
 }
 
@@ -1634,7 +1782,7 @@ fn the_schedule_forecasts_cumulative_arrival_in_queue_order() {
         slots.windows(2).all(|w| w[0].turns <= w[1].turns),
         "later in the queue never arrives sooner"
     );
-    assert!(slots[1].cost < data::tech_stats(TechId::Irrigation).cost);
+    assert!(slots[1].cost < data::tech_stats(s.setup.rule_experiments, TechId::Irrigation).cost);
     // The headline numbers describe the head of the queue.
     assert_eq!(v.research.current, Some(order[0]));
     assert_eq!(v.research.turns_left, slots[0].turns);
@@ -1707,7 +1855,7 @@ fn units_have_a_class_and_an_era_tier_for_the_coming_lineage() {
 
 #[test]
 fn ancient_sailing_invariants_and_faction_skips() {
-    let def = eras::tech_def(TechId::Sailing);
+    let def = eras::tech_def(Default::default(), TechId::Sailing);
     assert_eq!(def.name, "Sailing");
     assert_eq!(def.era, 0);
     assert_eq!(def.cost, 30);
@@ -1721,7 +1869,7 @@ fn ancient_sailing_invariants_and_faction_skips() {
     // No Classical technology requires Sailing directly.
     for t in eras::era_techs(1) {
         assert!(
-            !eras::prerequisites(t).contains(&TechId::Sailing),
+            !eras::prerequisites(Default::default(), t).contains(&TechId::Sailing),
             "Classical tech {t:?} must not require Sailing"
         );
     }
@@ -1734,11 +1882,10 @@ fn ancient_sailing_invariants_and_faction_skips() {
             "{faction:?} must not skip Sailing"
         );
     }
-    let egypt_skips: KindSet<TechId> = data::skipped_techs(
-        crate::experiments::RuleExperiments::default(),
-        Faction::Egypt,
-    )
-    .collect();
+    let standard = RuleExperiments::default();
+    let egypt_skips: KindSet<TechId> = data::skipped_techs(standard, Faction::Egypt)
+        .filter(|t| eras::in_tree(standard, *t))
+        .collect();
     assert_eq!(
         egypt_skips,
         KindSet::from([TechId::BronzeWorking, TechId::AssemblyLine])
@@ -1751,10 +1898,18 @@ fn ancient_sailing_invariants_and_faction_skips() {
     let mut with_classical = almost_ancient.clone();
     with_classical.extend(eras::era_techs(1));
     assert_eq!(eras::current_era(&with_classical), 0);
-    assert!(!eras::researchable_with(&with_classical, TechId::Feudalism));
+    assert!(!eras::researchable_with(
+        Default::default(),
+        &with_classical,
+        TechId::Feudalism
+    ));
     with_classical.insert(TechId::Sailing);
     assert_eq!(eras::current_era(&with_classical), 2);
-    assert!(eras::researchable_with(&with_classical, TechId::Feudalism));
+    assert!(eras::researchable_with(
+        Default::default(),
+        &with_classical,
+        TechId::Feudalism
+    ));
 }
 
 #[test]
@@ -1856,7 +2011,7 @@ fn two_empires_entering_an_era_the_same_turn_have_the_first_drawn_by_seed() {
 
 #[test]
 fn heavy_ordnance_preserves_rocketry_id_cost_unlocks_and_edges() {
-    let def = eras::tech_def(TechId::Rocketry);
+    let def = eras::tech_def(Default::default(), TechId::Rocketry);
     assert_eq!(def.name, "Heavy Ordnance");
     assert_eq!(data::tech_name(TechId::Rocketry), "Heavy Ordnance");
     assert_eq!(def.era, 6);
@@ -1870,7 +2025,7 @@ fn heavy_ordnance_preserves_rocketry_id_cost_unlocks_and_edges() {
         Some(TechId::Rocketry)
     );
     assert_eq!(
-        eras::prerequisites(TechId::GuidedMissiles),
+        eras::prerequisites(Default::default(), TechId::GuidedMissiles),
         &[TechId::Rocketry, TechId::Electronics]
     );
 }
@@ -1878,7 +2033,7 @@ fn heavy_ordnance_preserves_rocketry_id_cost_unlocks_and_edges() {
 #[test]
 fn jet_engines_requires_flight_and_air_power_not_heavy_ordnance() {
     assert_eq!(
-        eras::prerequisites(TechId::JetEngines),
+        eras::prerequisites(Default::default(), TechId::JetEngines),
         &[TechId::Flight, TechId::AirPower]
     );
     let mut known: KindSet<TechId> = eras::TECHS
@@ -1889,19 +2044,22 @@ fn jet_engines_requires_flight_and_air_power_not_heavy_ordnance() {
     // Knowing Machine Age (including Flight) + Heavy Ordnance is not enough without Air Power.
     known.insert(TechId::Rocketry);
     assert_eq!(
-        eras::research_blocker(&known, TechId::JetEngines),
+        eras::research_blocker(Default::default(), &known, TechId::JetEngines),
         Some(eras::ResearchBlocker::MissingPrerequisites(vec![
             TechId::AirPower
         ]))
     );
     assert_eq!(
-        eras::research_path(&known, TechId::JetEngines),
+        eras::research_path(Default::default(), &known, TechId::JetEngines),
         vec![TechId::AirPower, TechId::JetEngines]
     );
     // Knowing Air Power (and Machine Age foundation) unlocks Jet Engines without Heavy Ordnance.
     known.remove(&TechId::Rocketry);
     known.insert(TechId::AirPower);
-    assert_eq!(eras::research_blocker(&known, TechId::JetEngines), None);
+    assert_eq!(
+        eras::research_blocker(Default::default(), &known, TechId::JetEngines),
+        None
+    );
 }
 
 /// A technology whose unlock uses a strategic resource (a unit, a supply building tier, or a
@@ -1909,57 +2067,35 @@ fn jet_engines_requires_flight_and_air_power_not_heavy_ordnance() {
 /// the reveal is among its prerequisites, directly or through them and the era foundation.
 #[test]
 fn no_unlock_needs_a_resource_before_its_reveal_tech() {
-    use crate::resources::{Resource, building_need, siege_need, stats, unit_need};
-    use crate::types::{BuildingKind, Faction, UnitKind};
-    fn all_needed(t: TechId, out: &mut KindSet<TechId>) {
-        if let Some(max) = crate::eras::foundation_era(t) {
-            for d in crate::eras::TECHS.iter().take_while(|d| d.era <= max) {
-                if out.insert(d.id) {
-                    all_needed(d.id, out);
-                }
-            }
-        }
-        for &p in crate::eras::prerequisites(t) {
-            if out.insert(p) {
-                all_needed(p, out);
-            }
-        }
-    }
+    use crate::resources::{building_need, revealed_by, siege_need, unit_need};
     let mut late = Vec::new();
-    let mut check = |what: String, tech: Option<TechId>, need: Option<Resource>| {
-        let (Some(tech), Some(need)) = (tech, need) else {
-            return;
+    for rules in both_trees() {
+        let mut check = |what: String, tech: Option<TechId>, need: Option<Resource>| {
+            let (Some(tech), Some(need)) = (tech, need) else {
+                return;
+            };
+            let Some(reveal) = revealed_by(rules, need).filter(|r| *r != tech) else {
+                return;
+            };
+            if !all_needed(rules, tech).contains(&reveal) {
+                late.push(format!(
+                    "industry {}: {what} ({tech:?}) uses {need:?}, revealed by {reveal:?}",
+                    rules.industry
+                ));
+            }
         };
-        let Some(reveal) = stats(need).revealed_by.filter(|r| *r != tech) else {
-            return;
-        };
-        let mut needed = KindSet::new();
-        all_needed(tech, &mut needed);
-        if !needed.contains(&reveal) {
-            late.push(format!(
-                "{what} ({tech:?}) uses {need:?}, revealed by {reveal:?}"
-            ));
-        }
-    };
-    for faction in Faction::ALL {
         for unit in UnitKind::ALL {
-            let tech = crate::data::unit_stats_for(faction, unit).requires;
-            check(format!("{faction:?} {unit:?}"), tech, unit_need(unit));
+            let tech = data::unit_requires(rules, unit);
+            check(format!("{unit:?}"), tech, unit_need(unit));
         }
         for building in BuildingKind::ALL {
-            let tech = crate::data::building_stats_for(faction, building).requires;
-            check(
-                format!("{faction:?} {building:?}"),
-                tech,
-                building_need(building),
-            );
+            let tech = data::building_requires(rules, building);
+            check(format!("{building:?}"), tech, building_need(building));
+        }
+        for tech in [TechId::Mathematics, TechId::Machinery, TechId::Metallurgy] {
+            check("Siege tier".into(), Some(tech), siege_need());
         }
     }
-    for tech in [TechId::Mathematics, TechId::Machinery, TechId::Metallurgy] {
-        check("Siege tier".into(), Some(tech), siege_need());
-    }
-    late.sort();
-    late.dedup();
     assert!(late.is_empty(), "{late:#?}");
 }
 
@@ -1969,56 +2105,38 @@ fn no_unlock_needs_a_resource_before_its_reveal_tech() {
 /// has a gap, and a newer unit can never be built before the one it replaces.
 #[test]
 fn upgrade_lines_follow_the_tech_tree() {
-    use crate::types::{BuildingKind, Faction, UnitKind};
-    fn needed(t: TechId, out: &mut KindSet<TechId>) {
-        if let Some(max) = crate::eras::foundation_era(t) {
-            for d in crate::eras::TECHS.iter().take_while(|d| d.era <= max) {
-                if out.insert(d.id) {
-                    needed(d.id, out);
-                }
-            }
-        }
-        for &p in crate::eras::prerequisites(t) {
-            if out.insert(p) {
-                needed(p, out);
-            }
-        }
-    }
     let mut gaps = Vec::new();
-    let mut check = |what: String, from: Option<TechId>, to: Option<TechId>| {
-        let (Some(from), Some(to)) = (from, to) else {
-            return;
+    for rules in both_trees() {
+        let mut check = |what: String, from: Option<TechId>, to: Option<TechId>| {
+            let (Some(from), Some(to)) = (from, to) else {
+                return;
+            };
+            if from != to && !all_needed(rules, to).contains(&from) {
+                gaps.push(format!(
+                    "industry {}: {what}: {to:?} does not require {from:?}",
+                    rules.industry
+                ));
+            }
         };
-        let mut n = KindSet::new();
-        needed(to, &mut n);
-        if from != to && !n.contains(&from) {
-            gaps.push(format!("{what}: {to:?} does not require {from:?}"));
-        }
-    };
-    for faction in Faction::ALL {
         for unit in UnitKind::ALL {
-            let stats = crate::data::unit_stats_for(faction, unit);
-            if let Some(next) = stats.upgrades_to {
-                let to = crate::data::unit_stats_for(faction, next).requires;
+            for next in data::upgrade_choices(unit) {
                 check(
-                    format!("{faction:?} {unit:?} -> {next:?}"),
-                    stats.requires,
-                    to,
+                    format!("{unit:?} -> {next:?}"),
+                    data::unit_requires(rules, unit),
+                    data::unit_requires(rules, next),
                 );
             }
         }
         for building in BuildingKind::ALL {
-            if let Some(prev) = crate::data::building_predecessor(building) {
+            if let Some(prev) = data::building_predecessor(building) {
                 check(
-                    format!("{faction:?} {prev:?} -> {building:?}"),
-                    crate::data::building_stats_for(faction, prev).requires,
-                    crate::data::building_stats_for(faction, building).requires,
+                    format!("{prev:?} -> {building:?}"),
+                    data::building_requires(rules, prev),
+                    data::building_requires(rules, building),
                 );
             }
         }
     }
-    gaps.sort();
-    gaps.dedup();
     assert!(gaps.is_empty(), "{gaps:#?}");
 }
 
@@ -2027,25 +2145,7 @@ fn upgrade_lines_follow_the_tech_tree() {
 /// supplies.
 #[test]
 fn industry_unlocks_require_converter_and_raw_reveal_techs() {
-    use crate::experiments::RuleExperiments;
     use crate::industry::{SupplyKind, item_supply_kinds, unit_supply_kinds};
-    use crate::resources::{Resource, stats};
-    use crate::types::{BuildingKind, Faction, ProductionItem, UnitKind};
-
-    fn all_needed(t: TechId, out: &mut KindSet<TechId>) {
-        if let Some(max) = crate::eras::foundation_era(t) {
-            for d in crate::eras::TECHS.iter().take_while(|d| d.era <= max) {
-                if out.insert(d.id) {
-                    all_needed(d.id, out);
-                }
-            }
-        }
-        for &p in crate::eras::prerequisites(t) {
-            if out.insert(p) {
-                all_needed(p, out);
-            }
-        }
-    }
 
     let rules = RuleExperiments {
         industry: true,
@@ -2054,28 +2154,12 @@ fn industry_unlocks_require_converter_and_raw_reveal_techs() {
     let mut late = Vec::new();
     let mut check_supply = |what: &str, tech: Option<TechId>, supply: SupplyKind| {
         let Some(tech) = tech else { return };
-        let mut needed = KindSet::new();
-        all_needed(tech, &mut needed);
+        let mut needed = all_needed(rules, tech);
         needed.insert(tech);
 
-        let (converters, raws): (&[BuildingKind], &[Resource]) = match supply {
-            SupplyKind::Iron => (&[], &[Resource::Iron]),
-            SupplyKind::Niter => (&[], &[Resource::Niter]),
-            SupplyKind::Coal => (&[], &[Resource::Coal]),
-            SupplyKind::Oil => (&[], &[Resource::Oil]),
-            SupplyKind::Silicon => (&[], &[Resource::Silicon]),
-            SupplyKind::Steel => (&[BuildingKind::Forge], &[Resource::Iron]),
-            SupplyKind::Munitions => (
-                &[BuildingKind::MunitionsWorks],
-                &[Resource::Niter, Resource::Coal],
-            ),
-            SupplyKind::Machines => (
-                &[BuildingKind::Forge, BuildingKind::Factory],
-                &[Resource::Iron, Resource::Oil],
-            ),
-        };
+        let (converters, raws) = supply_chain(supply);
         for &b in converters {
-            if let Some(b_tech) = crate::data::building_stats(b).requires
+            if let Some(b_tech) = data::building_requires(rules, b)
                 && !needed.contains(&b_tech)
             {
                 late.push(format!(
@@ -2084,7 +2168,7 @@ fn industry_unlocks_require_converter_and_raw_reveal_techs() {
             }
         }
         for &r in raws {
-            if let Some(rev) = stats(r).revealed_by
+            if let Some(rev) = crate::resources::revealed_by(rules, r)
                 && !needed.contains(&rev)
             {
                 late.push(format!(
@@ -2097,13 +2181,13 @@ fn industry_unlocks_require_converter_and_raw_reveal_techs() {
     let no_techs = KindSet::new();
     for faction in Faction::ALL {
         for unit in UnitKind::ALL {
-            let tech = crate::data::unit_stats_for(faction, unit).requires;
+            let tech = data::unit_requires(rules, unit);
             for supply in unit_supply_kinds(rules, unit) {
                 check_supply(&format!("{faction:?} {unit:?}"), tech, supply);
             }
         }
         for building in BuildingKind::ALL {
-            let tech = crate::data::building_stats_for(faction, building).requires;
+            let tech = data::building_requires(rules, building);
             let item = ProductionItem::Building { building };
             for supply in item_supply_kinds(rules, &no_techs, item) {
                 check_supply(&format!("{faction:?} {building:?}"), tech, supply);
@@ -2124,7 +2208,6 @@ fn industry_unlocks_require_converter_and_raw_reveal_techs() {
 /// chains and faction exclusions such as Aztecs having no horses).
 #[test]
 fn industry_anti_lockout_every_faction_has_land_unit_without_any_one_raw_resource() {
-    use crate::experiments::RuleExperiments;
     use crate::industry::{SupplyKind, unit_supply_kinds};
     use crate::resources::Resource;
     use crate::types::{Faction, ProductionItem, UnitClass, UnitKind};

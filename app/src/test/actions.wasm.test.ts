@@ -192,7 +192,7 @@ describe.skipIf(!available)('one-time actions core behavior', () => {
     const b = core.endTurn(orders);
     expect(b.events.find((e) => e.type === 'FreeTechsChosen')).toMatchObject({ player: 1, from: 0, techs: [first, second] });
     const cv = core.view(1);
-    expect(cv.research.known).toEqual([first, second]);
+    expect(cv.research.known.filter((t) => TECHS.includes(t))).toEqual([first, second]);
     expect(cv.actions!.free_techs!.pending).toBe(1);
     for (const t of [first, second]) expect(cv.actions!.free_techs!.choices).not.toContain(t);
     expect(messages(core, 1, choose([first]))).toEqual([expect.stringContaining('already')]);

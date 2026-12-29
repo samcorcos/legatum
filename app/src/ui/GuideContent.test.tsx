@@ -344,3 +344,28 @@ it('speaks to a touch screen in touch words: no keys, no clicks, no hover', asyn
     vi.unstubAllGlobals();
   }
 });
+
+it('explains healing and Egypt’s research by the rules of the game being played', () => {
+  const text = (industry: boolean) => {
+    useGame.setState({ seat: 0, views: [{ rule_experiments: { industry } } as PlayerView] });
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    act(() => root.render(<>{GUIDE_SECTIONS.map((s) => <GuideContent key={s.id} section={s.id} />)}</>));
+    const shown = host.textContent;
+    act(() => root.unmount());
+    host.remove();
+    return shown;
+  };
+  const { views, seat } = useGame.getState();
+  try {
+    const beta = text(true), standard = text(false);
+    expect(beta).toContain('Penicillin helps resting land units heal 10 more in your territory and 5 more outside it.');
+    expect(beta).toContain('Egypt can research Bronze Working and Assembly Line and use its Workshops and Factories for industry.');
+    expect(beta).not.toMatch(/Replaceable Parts adds 5|it skips Bronze Working/);
+    expect(standard).toContain('Replaceable Parts adds 5 outside your territory, and Mass Mobilisation adds 10 inside it.');
+    expect(standard).toContain('it skips Bronze Working and its Workshop');
+    expect(standard).not.toContain('Penicillin');
+  } finally {
+    useGame.setState({ views, seat });
+  }
+});

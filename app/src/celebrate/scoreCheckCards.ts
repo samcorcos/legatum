@@ -3,7 +3,7 @@
 // filled for what you have and empty for what is still open, with one line on how to win the next one.
 // Public facts and your own view only. Everything here reads the view; nothing here is a rule.
 import type { BuildingKind, Faction, PlayerId, PlayerView } from '../types';
-import { BUILDING_NAME, BUILDING_STATS, ERA_COUNT, FACTION_GOAL, GREAT_WORK_ICON, GREAT_WORKS, TECH_NAME, buildingIconName, effectiveTurnLimit, eraName, factionGoalVp, isGreatWork, theName } from '../data';
+import { BUILDING_NAME, ERA_COUNT, FACTION_GOAL, GREAT_WORK_ICON, GREAT_WORKS, buildingIconName, buildingRequires, techName, effectiveTurnLimit, eraName, factionGoalVp, isGreatWork, theName } from '../data';
 import { holdWhen, rowIsPlural } from '../raceView';
 import { UNMET_NAME, buildVpModel } from '../vpModel';
 import { TWO_VP_FROM_ERA } from '../ageCards';
@@ -293,8 +293,8 @@ function wonderLine(view: PlayerView): SheetLine | null {
   const heldNames = heldKinds.map((b) => BUILDING_NAME[b]);
   const ownBuilt = !!ownWork?.completed;
   const building = ownWork?.building && !ownBuilt ? ownWork : null;
-  const open = ownBuilt ? [] : GREAT_WORKS.filter((b) => known.has(BUILDING_STATS[b].requires as never) && !built(b));
-  const later = ownBuilt ? [] : GREAT_WORKS.filter((b) => !known.has(BUILDING_STATS[b].requires as never) && !built(b));
+  const open = ownBuilt ? [] : GREAT_WORKS.filter((b) => known.has(buildingRequires(b, !!view.industry) as never) && !built(b));
+  const later = ownBuilt ? [] : GREAT_WORKS.filter((b) => !known.has(buildingRequires(b, !!view.industry) as never) && !built(b));
   const firstOpen = open[0];
   const firstLater = later[0];
   const openBox: Box | null = building
@@ -315,7 +315,7 @@ function wonderLine(view: PlayerView): SheetLine | null {
   const how = ownBuilt ? (heldVp > 0 ? 'Hold your world wonder' : ownSurviving ? 'Retake your world wonder' : 'One world wonder per empire')
     : building ? `Building ${theName(BUILDING_NAME[building.building!])}${building.turns != null ? `: ${plural(building.turns, 'turn')} left` : ''}`
     : open.length ? `Build the ${or(open.slice(0, 2).map((b) => BUILDING_NAME[b]))}`
-    : firstLater ? `Next: ${theName(BUILDING_NAME[firstLater])} (needs ${TECH_NAME[BUILDING_STATS[firstLater].requires as never]})`
+    : firstLater ? `Next: ${theName(BUILDING_NAME[firstLater])} (needs ${techName(buildingRequires(firstLater, !!view.industry)!, !!view.industry)})`
     : 'Every world wonder is built';
   const keep = heldNames.length ? `You hold the ${and(heldNames)}: lose its city and you lose its 1 VP.` : '';
   const detail = ownBuilt

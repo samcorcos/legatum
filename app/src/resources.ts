@@ -1,6 +1,6 @@
 // Map resources (G11 increment 1): display data exported from crates/core/src/resources.rs by
 // crates/ai/tests/ui_rules.rs, plus the words the UI uses for them. The core is authoritative.
-import { IMPROVEMENT_INFO, RULES, TECH_NAME, factionName, forgesName, itemName, pluralUnit } from './data';
+import { IMPROVEMENT_INFO, RULES, TECH_NAME, factionName, forgesName, itemName, pluralUnit, resourceRevealedBy } from './data';
 import { isIndustryMode, unitDirectRawNeed, unitMachinesNeed, unitMunitionsNeed } from './industry';
 import { improvementGain, improvementKindFor, improvementProductionBonusTech, improvementUpgradeYields } from './improvements';
 import { empireIfMet, PEOPLE_NAME, UNKNOWN_EMPIRE } from './empires';
@@ -31,7 +31,7 @@ export const MACHINES_RULE = 'Each working Factory turns 1 Steel and 1 Oil into 
 
 export const RESOURCE_INFO = RULES.resources as unknown as Record<Resource, ResourceInfo>;
 /** Deposits a technology makes visible on the map. Bonus resources are already visible. */
-export const revealedByTech = (tech: TechId): Resource[] => STRATEGIC_RESOURCES.filter((r) => RESOURCE_INFO[r].revealedBy === tech);
+export const revealedByTech = (tech: TechId, industry = false): Resource[] => STRATEGIC_RESOURCES.filter((r) => resourceRevealedBy(r, industry) === tech);
 /** Supply a known strategic deposit inside your borders gives, and what a Mine on it adds. */
 export const SUPPLY_PER_DEPOSIT: number = RULES.supply.perDeposit;
 export const SUPPLY_PER_MINE: number = RULES.supply.perMine;
@@ -337,10 +337,8 @@ function emptyBonusLine(r: Resource, faction?: string, watching = false): string
 }
 
 /** "Coal: revealed by Machine Tools" for strategic resources the viewer can't see yet. */
-export const revealHint = (r: Resource): string => {
-  const tech = RESOURCE_INFO[r].revealedBy;
-  return `${RESOURCE_INFO[r].name}: revealed by ${tech ? TECH_NAME[tech] : 'no technology'}`;
-};
+export const revealHint = (r: Resource, tech: TechId | null | undefined): string =>
+  `${RESOURCE_INFO[r].name}: revealed by ${tech ? TECH_NAME[tech] : 'no technology'}`;
 
 const ZERO: Yields = { food: 0, production: 0, gold: 0, science: 0 };
 

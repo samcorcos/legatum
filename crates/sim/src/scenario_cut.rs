@@ -577,7 +577,7 @@ fn describe(state: &GameState, seat: PlayerId) -> Vec<String> {
             p.id.0,
             p.faction,
             p.gold,
-            p.techs.len(),
+            legatum_core::eras::known_count(state.setup.rule_experiments, &p.techs),
             p.decadence_percent,
             wars,
             cities.join(", "),

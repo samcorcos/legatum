@@ -123,7 +123,7 @@ export function GameOver() {
     <dialog {...dialogProps} className={`modal gameover go-end ${reporting ? 'go-report' : 'go-reveal'} ${won || (observerActive && !draw) ? 'won' : draw ? 'draw' : 'lost'} ${film ? 'go-filming' : ''}`}
       aria-labelledby={film ? undefined : titleId} aria-label={film ? title : undefined}
       data-stage={film ? 'film' : reporting ? 'report' : 'reveal'}>
-      {film ? <Cinematic key={filmToken} src={film} title={title} kicker={kicker} done={endFilm} testId={`${filmKind}-cinematic`} /> : reporting && pg ? (
+      {film ? <Cinematic key={filmToken} src={film} title={title} kicker={kicker} note={reason ?? finish} done={endFilm} testId={`${filmKind}-cinematic`} /> : reporting && pg ? (
         <PostGameReport view={view} pg={pg} titleId={titleId} title={title} ribbon={ribbon} reason={reason} kicker={kicker} hero={hero} tone={tone}
           onTitle={toTitle} onMap={dismiss} onReplay={replay} onContinue={canContinue ? continueAfterVictory : undefined} />
       ) : (

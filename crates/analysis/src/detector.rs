@@ -391,7 +391,7 @@ impl Detector {
                     population: after
                         .cities_of(p.id)
                         .fold(0i32, |acc, c| acc.saturating_add(c.population)),
-                    techs: p.techs.len(),
+                    techs: legatum_core::eras::known_count(after.setup.rule_experiments, &p.techs),
                     vp: legatum_core::scoring::vp_total(after, p.id),
                     gold: p.gold,
                     alive: p.alive,

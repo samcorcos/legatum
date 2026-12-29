@@ -296,8 +296,7 @@ pub fn unit_kinds(state: &GameState) -> (UnitKind, UnitKind) {
         line.iter()
             .copied()
             .find(|kind| {
-                data::design_stats(*kind)
-                    .requires
+                data::unit_requires(state.setup.rule_experiments, *kind)
                     .is_some_and(|tech| knows_tech(state, tech))
             })
             .unwrap_or(base)

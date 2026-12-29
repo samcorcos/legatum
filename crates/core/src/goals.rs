@@ -410,7 +410,7 @@ pub fn scorched_earth_counts(state: &GameState, p: PlayerId) -> (i32, i32, i32) 
                 standing += 1;
                 if t.resource.is_some_and(|r| {
                     crate::resources::is_strategic(r)
-                        && crate::resources::known_to(r, techs)
+                        && crate::resources::known_to(state.setup.rule_experiments, r, techs)
                         && crate::improvements::has_resource_improvement(t, r)
                 }) {
                     strategic += 1;

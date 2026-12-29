@@ -2884,7 +2884,7 @@ fn tech_diffusion_lowers_cost() {
         (Faction::Byzantium, 6),
     ]);
     let tech = TechId::Currency;
-    let base = crate::data::tech_stats(tech).cost;
+    let base = crate::data::tech_stats(s.setup.rule_experiments, tech).cost;
     let at_percent_off = |percent: i32| base * (100 - percent) / 100;
     s.player_mut(P0).techs.insert(TechId::Irrigation);
     assert_eq!(economy::tech_cost(&s, P0, tech).total, at_percent_off(0));
@@ -3498,11 +3498,12 @@ fn research_queue_advances_once_per_turn_carries_science_and_emits_finished() {
         &mut Vec::new(),
     );
     let mut expected_science = 1000;
+    let known = s.player(P0).techs.len();
     for (i, tech) in path.iter().enumerate() {
         expected_science += 7 - economy::tech_cost(&s, P0, *tech).total;
         let mut events = Vec::new();
         process_research(&mut s, &mut events);
-        assert_eq!(s.player(P0).techs.len(), i + 1);
+        assert_eq!(s.player(P0).techs.len(), known + i + 1);
         assert_eq!(s.player(P0).science_stored, expected_science);
         assert_eq!(s.player(P0).research_queue, path[i + 1..]);
         assert_eq!(s.player(P0).researching, path.get(i + 1).copied());
@@ -3855,7 +3856,7 @@ fn player_facing_messages_never_contain_camel_case_identifiers() {
                 }),
         )
     {
-        if let Some(tech) = data::item_requires(item)
+        if let Some(tech) = data::item_requires_for_rules(Default::default(), item)
             .filter(|_| data::available_to_faction(s.player(P0).faction, item))
         {
             let message = economy::production_blocker(&s, city(&s, id), item, true).unwrap();
@@ -4027,7 +4028,8 @@ fn experimental_city_research_tracks_ownership_diffusion_and_resolution() {
         .collect();
     s.player_mut(P1).techs.insert(TechId::BronzeWorking);
     // One other empire knows it: -10%. Each city beyond two adds 5% of that, rounded up.
-    let diffused = crate::data::tech_stats(TechId::BronzeWorking).cost * 90 / 100;
+    let diffused =
+        crate::data::tech_stats(s.setup.rule_experiments, TechId::BronzeWorking).cost * 90 / 100;
     let with_extra = |extra: i32| diffused + (diffused * extra * 5 + 99) / 100;
     assert_eq!(
         economy::tech_cost(&s, P0, TechId::BronzeWorking).total,
@@ -5115,9 +5117,11 @@ fn india_provincial_city_sends_its_gold_before_a_revenue_office() {
 #[test]
 fn horsemanship_adds_one_production_to_a_pasture() {
     use crate::resources::Resource;
-    let without = crate::improvements::resource_yields(Resource::Cattle, |_| false);
-    let with =
-        crate::improvements::resource_yields(Resource::Cattle, |t| t == TechId::Horsemanship);
+    let without =
+        crate::improvements::resource_yields(Default::default(), Resource::Cattle, |_| false);
+    let with = crate::improvements::resource_yields(Default::default(), Resource::Cattle, |t| {
+        t == TechId::Horsemanship
+    });
     assert_eq!(with.production, without.production + 1);
     assert_eq!(with.food, without.food);
     // Steam Power's Mine bonus is separate.
@@ -5157,7 +5161,7 @@ fn code_of_laws_frees_one_more_city_of_upkeep() {
 fn education_takes_a_further_five_percent_off_a_technology_a_rival_knows() {
     let mut s = two_players();
     let tech = TechId::Banking;
-    let listed = data::tech_stats(tech).cost;
+    let listed = data::tech_stats(s.setup.rule_experiments, tech).cost;
     s.player_mut(P0).techs.insert(TechId::Education);
     // Nobody else knows it: nothing to learn from abroad.
     assert_eq!(economy::tech_cost(&s, P0, tech).total, listed);

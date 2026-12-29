@@ -2408,3 +2408,12 @@ move validation, `fixed_units` across all 13 factions, and `continue` on 1-optio
 the 160-turn scripted Hard digest (`scripted_hard_city_fire_tape`) in `pins.json` moved
 (`6604756481447848253` to `13213902307999598592`); all three 80-turn `default_ai_tapes` digests
 and all 12 Easy/Normal determinism fixture pins stayed byte-identical.
+
+## Industry (Beta) gets its own technology tree (rules 184, 2026-12-28)
+
+Five technologies only Industry plays were added (#3784), and every Standard empire starts knowing
+them, so every state hash moved. `tools/sim/repin.sh` rehashed all nine 40-turn and fixed-order
+tapes with their orders unchanged, and moved the runner digests in `pins.json`. `rehash_scenarios`
+re-encoded the scenarios and recorded human games. Standard play did not change: 16 Hard games of
+160 to 300 turns gave the same orders, turn for turn, as the engine before this change. All 12
+determinism tests passed.

@@ -319,7 +319,8 @@ pub fn record(
             .push(s.players[i].science_history.last().copied().unwrap_or(0));
         e.gold.push(s.players[i].gold);
         e.army.push(scoring::army_strength(s, p));
-        e.techs.push(s.players[i].techs.len() as u32);
+        e.techs
+            .push(crate::eras::known_count(s.setup.rule_experiments, &s.players[i].techs) as u32);
         if e.era.len() == n {
             e.era.push(objectives::era_of(s, p));
         }

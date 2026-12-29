@@ -2,6 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { researchCatalog } from '../ui/eraResearch';
 import { TECHS, TECH_ERA, unitStatsFor } from '../data';
 import type { BuildingKind, Order, TechId } from '../types';
 import { fromOffset, within } from '../hex';
@@ -69,15 +70,16 @@ describe.skipIf(!available)('eras: core behavior', () => {
     for (const p of [0, 1]) {
       const { research: r, players } = core.view(p), known = s.players[p].techs;
       // Both know only Ancient technologies, so both are still in that era.
-      expect(r).toMatchObject({ era: 0, era_name: 'Ancient', era_total: 6, era_known: known.length, era_firsts: [[1, 1]], known });
+      expect(r).toMatchObject({ era: 0, era_name: 'Ancient', era_total: 6, era_known: known.length, era_firsts: [[1, 1]] });
+      expect(r.known.filter((t) => TECHS.includes(t))).toEqual(known);
       expect(players.slice(0, 2).map((x) => x.era)).toEqual([1, 1]); // the public era counts from 1
-      for (const o of r.catalog) {
+      for (const o of researchCatalog(r)) {
         expect(o.era, o.tech).toBe(TECH_ERA[o.tech]);
         expect(o.cost.parts.reduce((n, [, v]) => n + v, 0), o.tech).toBe(o.cost.total);
         expect(o.known_by, o.tech).toBe(s.players.filter((x) => x.id !== p && x.techs.includes(o.tech)).length);
         if (known.includes(o.tech)) expect(o.researchable, o.tech).toBe(false);
       }
-      expect(r.catalog.map((o) => o.tech).sort()).toEqual([...TECHS].sort());
+      expect(r.catalog.map((o) => o.tech).filter((t) => TECHS.includes(t)).sort()).toEqual([...TECHS].sort());
       expect(r.available.map((o) => o.tech)).toEqual(r.catalog.filter((o) => o.researchable).map((o) => o.tech));
       // The schedule is the queue, priced as the catalog prices it, and it arrives in order.
       expect(r.schedule.map((x) => x.tech)).toEqual(r.queue ?? []);

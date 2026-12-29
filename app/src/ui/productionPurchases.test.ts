@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { GameClient } from '../client';
-import { itemKey, sameItem, TECHS } from '../data';
+import { itemKey, sameItem, TECHS, treeTechs } from '../data';
 import { fromOffset, neighbors } from '../hex';
 import { FixtureClient } from '../test/fixtureEngine';
 import { idxOf } from '../test/fixtureEngine';
@@ -665,7 +665,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       initial.tileCity.fill(-1);
       for (const p of initial.players) {
         p.gold = 10000;
-        p.techs = [...TECHS];
+        p.techs = [...treeTechs(true)];
         p.explored.fill(1);
       }
       initial.cities = [4, 13].map((col, i): MCity => ({
@@ -785,7 +785,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       initial.tileCity.fill(-1);
       for (const p of initial.players) {
         p.gold = 20000;
-        p.techs = [...TECHS];
+        p.techs = [...treeTechs(true)];
         p.explored.fill(1);
       }
       const cols = factories >= 3 ? [3, 10, 17] : [4, 13];
@@ -1052,7 +1052,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     indState.tileCity.fill(-1);
     for (const p of indState.players) {
       p.gold = 20000;
-      p.techs = [...TECHS];
+      p.techs = [...treeTechs(true)];
       p.explored.fill(1);
     }
     indState.cities = [4, 13].map((col, i): MCity => ({
@@ -1195,7 +1195,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     plantState.tileCity.fill(-1);
     for (const p of plantState.players) {
       p.gold = 20000;
-      p.techs = [...TECHS];
+      p.techs = [...treeTechs(true)];
       p.explored.fill(1);
     }
     plantState.cities = [4, 13].map((col, i): MCity => ({
@@ -1767,7 +1767,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       st.tileCity.fill(-1);
       for (const p of st.players) {
         p.gold = 20000;
-        p.techs = [...TECHS];
+        p.techs = [...treeTechs(true)];
         p.explored.fill(1);
       }
       st.cities = [4, 13].map((col, i): MCity => ({
@@ -1890,7 +1890,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       st.tileCity.fill(-1);
       for (const p of st.players) {
         p.gold = gold;
-        p.techs = [...TECHS];
+        p.techs = [...treeTechs(true)];
         p.explored.fill(1);
       }
       st.cities = [4, 13].map((col, i): MCity => ({

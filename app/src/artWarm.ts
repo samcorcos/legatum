@@ -8,6 +8,7 @@ import { midArtUrls, thumbArtUrls } from './unlockArt';
 import { RANDOM_PORTRAIT_URL, leaderPortraitUrl, smallCrestUrl } from './brand/ornaments';
 import { FACTIONS } from './data';
 import { eraArt, worldEra } from './celebrate/eraArt';
+import { isIndustryMode } from './industry';
 import { techTreeArtUrls } from './ui/techTreeArt';
 import type { PlayerView } from './types';
 
@@ -73,18 +74,20 @@ export function warmSmallArt(): void {
 
 const treeWarmed = new Set<string>();
 /**
- * Warm the tech tree's own paintings first, once per people: about ninety files, where the whole small-art set is
+ * Warm the tech tree's own paintings first, once per people and tree (Industry's differs): about ninety files, where the whole small-art set is
  * several hundred and was still arriving when the tree first opened. Not paced by idle time: while a game starts
  * the browser grants an idle callback about a dozen times a second, which left half the tree unfetched after 3 s.
  */
 export function warmTechTreeArt(view: PlayerView): void {
   if (typeof Image === 'undefined' || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
   const faction = view.players.find((p) => p.id === view.me)?.faction;
-  if (!faction || !view.research || treeWarmed.has(faction)) return;
-  treeWarmed.add(faction);
+  const industry = isIndustryMode(view);
+  const tree = `${faction} ${industry}`;
+  if (!faction || !view.research || treeWarmed.has(tree)) return;
+  treeWarmed.add(tree);
   // Six at once, a browser's limit per host: nothing else is warming yet, and the tree is the screen opened soonest.
   // No idle wait between files; `decoding = 'async'` only hints that the browser may decode off the main thread.
-  queueWarm(techTreeArtUrls(view.research, faction, (globalThis.devicePixelRatio ?? 1) >= 1.5), 6, (cb) => setTimeout(cb, 0));
+  queueWarm(techTreeArtUrls(view.research, faction, (globalThis.devicePixelRatio ?? 1) >= 1.5, industry), 6, (cb) => setTimeout(cb, 0));
 }
 
 /** Warm the pictures a peace or War plate may show after the game reaches the map (`phone`: the phone shell's plates). */

@@ -1253,6 +1253,7 @@ impl Collector {
                 .collect(),
             research_turns: self.research_turns.clone(),
             era_entries: self.era_entries.clone(),
+            industry: state.setup.rule_experiments.industry,
             research_idle_turns: self.research_idle_turns.clone(),
             research_stall_turns: self.research_stall_turns.clone(),
             aircraft_built: self.aircraft_built.clone(),
@@ -1627,6 +1628,9 @@ pub struct GameTelemetry {
     /// Seat -> era -> resolved turn the seat entered that era (eras never entered are absent).
     #[serde(default)]
     pub era_entries: BTreeMap<u8, BTreeMap<u8, u32>>,
+    /// The game played Industry (Beta).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub industry: bool,
     /// Seat -> resolved turns with techs left but no research set.
     #[serde(default)]
     pub research_idle_turns: BTreeMap<u8, u32>,
@@ -1933,10 +1937,14 @@ pub struct EraPacing {
     /// Resolved turns with techs left but no research set, and the stalled part of them.
     pub idle_turns: u64,
     pub stall_turns: u64,
+    /// The games are Industry (Beta), whose technology tree differs.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub industry: bool,
 }
 
 impl EraPacing {
     fn observe(&mut self, metrics: &GameTelemetry, finished: bool, winners: &[u8]) {
+        self.industry |= metrics.industry;
         self.seats += metrics.research_eras.len() as u64;
         self.idle_turns += metrics
             .research_idle_turns
@@ -2027,8 +2035,15 @@ impl EraPacing {
         let mut out = String::from("\n## Tech pace against the calendar\n\n");
         out += "Median resolved turn each technology was learned, the display year of that turn (`calendar::calendar_label`) and the year the technology really arrived (n/a when no single year is established). Empires that never learned it are left out.\n\n";
         out += "| Era | Technology | Learned / seats | Median turn | Median year | Real year |\n| --- | --- | --- | --- | --- | --- |\n";
+        let rules = legatum_core::experiments::RuleExperiments {
+            industry: self.industry,
+            ..Default::default()
+        };
         for tech in legatum_core::TechId::ALL {
-            let def = legatum_core::eras::tech_def(tech);
+            if !legatum_core::eras::in_tree(rules, tech) {
+                continue;
+            }
+            let def = legatum_core::eras::tech_def(rules, tech);
             let mut turns = self
                 .tech_turns
                 .get(&format!("{tech:?}"))
@@ -2230,6 +2245,31 @@ mod tests {
     use legatum_core::game::blank_game;
     use legatum_core::state::Map;
     use legatum_core::{Faction, GameSetup, TeamId, Terrain};
+
+    #[test]
+    fn the_tech_calendar_lists_the_tree_of_the_mode_played() {
+        for industry in [false, true] {
+            let calendar = EraPacing {
+                industry,
+                seats: 6,
+                ..Default::default()
+            }
+            .render_tech_calendar();
+            // Nobody learned anything: every technology of the mode's tree is still listed.
+            let rules = legatum_core::experiments::RuleExperiments {
+                industry,
+                ..Default::default()
+            };
+            for tech in legatum_core::TechId::ALL {
+                let name = legatum_core::eras::tech_def(rules, tech).name;
+                assert_eq!(
+                    calendar.contains(&format!("| {name} | 0/6 |")),
+                    legatum_core::eras::in_tree(rules, tech),
+                    "{name}, industry {industry}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn isolated_start_distance_uses_initial_capitals() {
