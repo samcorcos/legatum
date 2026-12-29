@@ -12,7 +12,7 @@ import type { CityPlan } from './orderMarks';
 import type { BuildingKind, CityBuildFocus, CityView, Faction, Hex, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
 import { growthProgress, productionProgress, type GrowthProgress } from '../cityProgress';
 import type { GoalPreview } from '../goalActions';
-import { itemIcon, itemName, sameItem, unitClass } from '../data';
+import { isWaterTerrain, itemIcon, itemName, sameItem, unitClass } from '../data';
 import { isFighter } from '../airText';
 import { capitalStar } from '../capitalMark';
 import { hexEq, hexCorner, hexToPixel, pixelToHex, neighbors, tileIndex } from '../hex';
@@ -72,6 +72,7 @@ import { drawLandmarks, drawLandmarkSeals, LANDMARK_REF_ZOOM, landmarkBoxes, lan
 import { drawConstructionSites } from './constructionFx';
 import { constructionStage, sitesOf, type ConstructionSite } from './constructionSites';
 import { CONSTRUCTION_ANIMATION, buildPhases, repairedWallsHp } from './momentFx';
+import { drawShimmerBanner, drawShimmerTile, type ShimmerLook } from './cityShimmer';
 import { drawPingGhost, drawPings, type PingMark } from './pingDraw';
 import { drawCityPins, type CityPin, type PinHit } from './pinDraw';
 import { drawMarchDust, drawMomentFx, drawMomentGround, drawRevealed, revealAt, type MomentView } from './momentFxDraw';
@@ -264,6 +265,8 @@ export interface RenderInput {
   reportArrow?: ReportArrow | null;
   /** Teammates' map pings (teamPing.ts), with each ring's age for its pulse. */
   pings?: PingMark[];
+  /** The city a mission's button led to, picked out once (cityShimmer.ts). */
+  shimmer?: { hex: Hex; look: ShimmerLook | null } | null;
   /** The player's own pins for future cities (mapPins.ts). */
   cityPins?: readonly CityPin[];
   /** Name ribbons unfurling (ribbonUnfurl.ts): unit id to how far open (0 closed, 1 open); absent means open. */
@@ -1355,7 +1358,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     if (u.occupation_lock != null) lockMarks.push({ x, y, w: tw });
     const hasMini = isBarbarian(u.owner) ? barbarianMiniature(u.kind as UnitKind) : !!miniatureImage(u.kind as UnitKind, faction);
     const unitTile = view.tiles[tileIndex(u.pos, view.width, view.height)];
-    const embarked = unitTile?.terrain === 'Coast';
+    const embarked = isWaterTerrain(unitTile?.terrain);
     const rect = unitOverlapRect(x, y, tw, hasMini, u.military, u.hp < 100 || doomed);
     drawnUnits.push({ id: u.id, pos: u.pos, rect });
     if (embarked && inp.idle && !inp.unitPos.has(u.id)) {
@@ -1427,6 +1430,19 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // Team pings sit above the tokens and under every city banner. Armed, the hovered tile shows a ghost ring.
   if (inp.pings?.length) drawPings(ctx, inp.pings, S2, hexPx, S.tone.vellum, !!inp.reducedMotion);
   if (inp.pingArmed && inp.hover && tileIndex(inp.hover, W, H) >= 0) drawPingGhost(ctx, S2(inp.hover), hexPx, S.tone.vellum);
+
+  // The city a mission's button led to: the ring lies under its banner, whose own light follows once it is drawn.
+  const shimmer = inp.shimmer, litBanner = shimmer?.look ? banners.find((b) => !b.far && b.c.pos.q === shimmer.hex.q && b.c.pos.r === shimmer.hex.r) : undefined;
+  const litPlate = litBanner && bannerRect(look, litBanner.spec, litBanner.x, litBanner.y, litBanner.fs, dpr);
+  const litBox = litPlate && { ...litPlate, x: litPlate.x + (litBanner.off?.x ?? 0), y: litPlate.y + (litBanner.off?.y ?? 0) };
+  const lit = shimmer?.look ? { look: shimmer.look, ...S2(shimmer.hex), span: Math.max(hexPx, (litBox?.w ?? 0) / 2) } : null;
+  if (lit) {
+    const wp = hxCenter(shimmer!.hex);
+    ctx.save();
+    if (table) layFlat(ctx, cam, w, h, wp.x, wp.y);
+    drawShimmerTile(ctx, lit.look, lit.x, lit.y, hexPx, lit.span);
+    ctx.restore();
+  }
 
   // Zoomed out, the names go over the units, so a stack never hides a city's name.
   for (const { far: city, alpha } of banners) if (city?.name) drawSprite(ctx, city.name.sprite, city.name.x, city.name.y, alpha);
@@ -1503,6 +1519,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       ctx.restore();
     }
   }
+  if (lit && litBanner && litBox) drawShimmerBanner(ctx, lit.look, lit.x, lit.span, litBox, dpr, (g) => { g.translate(litBanner.off?.x ?? 0, litBanner.off?.y ?? 0); drawBanner(g, look, litBanner.spec, litBanner.x, litBanner.y, litBanner.fs, dpr); g.translate(-(litBanner.off?.x ?? 0), -(litBanner.off?.y ?? 0)); });
   for (const paint of badgesOnTop) paint();
   for (const m of tableStrengthMarks) {
     drawStrengthChip(ctx, m.theirs, m.yours, m.x, m.y, FONTS[look].sans, m.scale, m.markOnly, m.neutral);
@@ -2204,7 +2221,7 @@ export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFoc
     out.push(production.state === 'idle'
       // An automated or province-managed idle city chooses at Ready: never show the red "Build" prompt.
       ? auto ? { kind: 'production', fraction: 0, text: 'Auto', paused: true, icon: auto.icon, inkIcon: true }
-        : provinceManaged ? { kind: 'production', fraction: 0, text: 'Province', paused: true, icon: 'building-workshop', inkIcon: true }
+        : provinceManaged ? { kind: 'production', fraction: 0, text: c.detail?.colony ? 'Colony' : 'Province', paused: true, icon: 'building-workshop', inkIcon: true }
         : { kind: 'production', fraction: 0, text: 'Build', bad: true, icon: null }
       : {
         kind: 'production', fraction: q24(production.needed > 0 ? production.stored / production.needed : 0),
@@ -2704,7 +2721,7 @@ function resolveUnitAnimFrame(u: UnitView, faction: Faction | undefined, inp: Re
 /** On the 3D table, a unit with no solid piece: its painting, or on the water its boat, with its base at `foot`. The badge says the rest. */
 function drawPaintedPiece(ctx: CanvasRenderingContext2D, look: LookId, view: PlayerView, u: UnitView, foot: { x: number; y: number }, zoom: number, dpr: number, faction?: Faction) {
   const kind = u.kind as UnitKind, w = PAINTED_HALF * zoom, y = foot.y - miniatureGeometry(w).baseDy;
-  if (view.tiles[tileIndex(u.pos, view.width, view.height)]?.terrain === 'Coast' && unitClass(kind) !== 'Air') {
+  if (isWaterTerrain(view.tiles[tileIndex(u.pos, view.width, view.height)]?.terrain) && unitClass(kind) !== 'Air') {
     const hull = embarkHullImage(), side = miniatureGeometry(w).S * 1.15;
     if (hull) {
       ctx.drawImage(hull, foot.x - side / 2, foot.y - side * 0.48, side, side);

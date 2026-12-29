@@ -587,6 +587,9 @@ pub fn city_blocker(state: &GameState, p: PlayerId, slot: Slot, city: CityId) ->
 
 /// Why the city itself cannot host the mission, whatever else is under way.
 pub fn unfit(state: &GameState, p: PlayerId, slot: Slot, c: &City) -> Option<String> {
+    if state.overseas(c.pos) {
+        return Some("Colonies manage their own development".into());
+    }
     if c.resistance > 0 {
         return Some("Still resisting your rule".into());
     }
@@ -1458,9 +1461,19 @@ pub(crate) fn each_vp(state: &GameState, p: PlayerId, mut add: impl FnMut(VpSour
     }
 }
 
+/// Sites with a shared forecast. A site with saved progress gets its own option.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MissionWonder {
+    pub option: crate::view::ProductionOption,
+    pub other_sites: Vec<crate::view::WonderPreview>,
+}
+
 /// One of the viewer's cities as a place for a mission.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MissionCity {
+    /// Choices if the player starts or moves this mission here, in full views only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wonders: Vec<MissionWonder>,
     pub city: CityId,
     /// Why it cannot begin here. Omitted when it can.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1497,6 +1510,9 @@ pub struct MissionView {
     /// A rival's that is under way does not say.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub prize_given: bool,
+    /// The use of this building in a later mission. Show only with an actual building payout.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prize_use: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub deeds: Vec<DeedProgress>,
     /// What its city builds next for it, by itself. Your own missions only.
@@ -1562,6 +1578,9 @@ pub fn views(state: &GameState, me: PlayerId, visible: &BitSet) -> Vec<MissionVi
                     }
                 }),
                 prize_given: r.is_some_and(|r| r.done.is_some() && (ours || !r.active)),
+                prize_use: r
+                    .filter(|r| own && r.scoring && r.done == state.turn.checked_sub(1))
+                    .and_then(|r| text::prize_use(state, me, slot, r.city, visible)),
                 next: r
                     .filter(|r| own && r.active && r.auto)
                     .and_then(|r| auto::next_item(state, q.id, r, mission, Some(visible), &[])),
@@ -1630,6 +1649,7 @@ fn host_cities(
             (
                 rank,
                 MissionCity {
+                    wonders: Vec::new(),
                     city: c.id,
                     blocker,
                     deeds,

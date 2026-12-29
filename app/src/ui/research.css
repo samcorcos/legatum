@@ -99,6 +99,15 @@
 
 /* A laptop-height window keeps every benefit row of a card in view even when a rule wraps to two lines. */
 @media (max-height: 700px) {
+  /* At laptop height, keep the five rows below the conversion choices. The summary already says research is complete. */
+  @media (min-width: 960px) {
+    .science-conversion { padding-block: 4px 8px; }
+    .science-conversion h3 { display: none; }
+    .science-conversion p { margin-bottom: 4px; font: 13px/1.3 var(--sans); }
+    .science-choice { flex-flow: row wrap; align-items: center; align-content: flex-start; justify-content: space-between; gap: 2px 6px; padding: 4px 8px; }
+    .science-choice small { flex-basis: 100%; }
+    .science-choice-gain { font-size: 14px; }
+  }
   .era-unlock { grid-template-columns: 34px minmax(0, 1fr); gap: 1px 5px; padding-bottom: 3px; }
   .era-unlock-art { width: 34px; height: 38px; }
   .era-unlock-label { font-size: 11.5px; line-height: 1.2; }

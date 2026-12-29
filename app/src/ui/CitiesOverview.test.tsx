@@ -55,6 +55,15 @@ async function openOverview(view?: PlayerView) {
   return v;
 }
 
+it('labels an idle colony and keeps its development automatic', async () => {
+  const view = await citiesView();
+  const colony = view.cities.find(c => c.name === 'Second city')!;
+  colony.detail!.colony = true;
+  colony.detail!.producing = null;
+  await openOverview(view);
+  expect(host.querySelector('[data-testid="city-province-wait"]')?.textContent).toBe('ColonyAutomatic development');
+});
+
 const rowIds = () => [...host.querySelectorAll<HTMLElement>('[data-testid="city-row"]')].map((row) => Number(row.dataset.city));
 
 it('sorts a column ascending and reverses it on the next click', async () => {

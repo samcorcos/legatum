@@ -4,7 +4,7 @@
 import type { PlayerView, UnitView } from '../types';
 import { atWar, borderSteps, canEnter, neutralBlocker, relationWith } from '../diplomacy';
 import { hexAt, tileIndex } from '../hex';
-import { unitTileMoveCost } from '../data';
+import { isWaterTerrain, unitTileMoveCost } from '../data';
 import { peakAttackCost, hasUnbridgedRiver, ignoresRoughTerrain, standingBonus } from '../path';
 import { neighborIndex } from './grid';
 
@@ -37,7 +37,7 @@ export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_move
         continue;
       }
       const terrainCost = ignoresRough && (t.terrain === 'Hills' || t.terrain === 'Forest') ? 1 : baseCost;
-      const shore = view.tiles[i].terrain === 'Coast' || t.terrain === 'Coast';
+      const shore = isWaterTerrain(view.tiles[i].terrain) || isWaterTerrain(t.terrain);
       const river = shore ? 0 : (hasUnbridgedRiver(view, hexAt(i, W), hexAt(nb, W)) ? 1 : 0);
       const cost = (shore ? 1 : terrainCost) + river;
       // The core's rule: one step is always allowed at full moves; otherwise moves >= cost.

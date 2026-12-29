@@ -11,7 +11,7 @@ import { cityAutomationFocus } from './automation';
 import { foodTakenBy, tombOnAfterOrders } from './goalCities';
 import { foodEaten, isProvinceManagedMember, isUnannexedOutpost, pendingDispositionOrder, provinceWillScheduleBuild } from './provinces';
 import { razeStep } from './razeOrders';
-import { cityAfterTombOrder } from './tombForecast';
+import { cityAfterOrders } from './tombForecast';
 import type { CityBuildFocus, CityDisposition, CityDispositionChoice, CityView, Faction, Order, PlayerView, ProductionItem, Yields } from './types';
 
 export type CitySortKey = 'name' | 'population' | 'food' | 'production' | 'gold' | 'science' | 'defence' | 'build';
@@ -67,6 +67,7 @@ export interface CityRow {
   disposition?: CityDisposition;
   pendingDisposition?: CityDispositionChoice | null;
   provinceManaged?: boolean;
+  colony?: boolean;
   /** False for Pending/Occupied outposts, which cannot build or run city automation (defaults to true). */
   automatable?: boolean;
   /** Nothing chosen: the same test as the "Choose production" decision. */
@@ -96,7 +97,7 @@ function fortName(city: CityView, faction: Faction | undefined): string | null {
  *  its surplus Food while it isn't growing. A build chosen this turn changes the worked tiles, so its preview yields
  *  stand in. */
 export function plannedGrowth(view: PlayerView, standing: CityView, orders: readonly Order[]) {
-  const city = cityAfterTombOrder(view, standing, orders);
+  const city = cityAfterOrders(view, standing, orders);
   const d = city.detail!;
   const list = [...orders];
   const producing = effectiveProduction(list, city.id, d.producing);
@@ -163,7 +164,7 @@ export function cityRows(view: PlayerView, orders: Order[]): CityRow[] {
       gold: unannexed ? 0 : yields.gold,
       science: unannexed ? 0 : yields.science,
       strength: city.strength, hp: city.hp, maxHp: city.max_hp, fort: fortName(city, faction), strengthRule: cityStrengthRule(city, faction, (view.players.find((p) => p.id === city.owner)?.era ?? 1) - 1),
-      build, focus, disposition, pendingDisposition, provinceManaged, automatable: !unannexed && !provinceMember,
+      build, focus, disposition, pendingDisposition, provinceManaged, colony: d.colony, automatable: !unannexed && !provinceMember,
       idle: !unannexed && !producing && !focus && !provinceManaged && d.resistance === 0 && city.occupation_lock == null,
     };
   });

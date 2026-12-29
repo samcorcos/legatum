@@ -294,6 +294,24 @@ it('draws a route dragged from the unit and orders it on release; Shift+right-cl
   expect(lastTurn(worker).stops).toBe(false);
 });
 
+it('keeps hover clear through a mouse pan until the mouse moves after release', () => {
+  const { worker, canvas, wrap } = onBoard();
+  const mouse = (type: string, x: number) => act(() => {
+    (type === 'pointerdown' ? canvas : wrap).dispatchEvent(pointer(type, { x, y: 0 }, { pointerType: 'mouse' }));
+  });
+  mouse('pointermove', 0);
+  expect(lastTurn(worker).hover).toEqual({ q: 6, r: 2 });
+  mouse('pointerdown', 0);
+  mouse('pointermove', 40);
+  expect(lastTurn(worker).hover).toBeNull();
+  mouse('pointermove', 80);
+  expect(lastTurn(worker).hover).toBeNull();
+  mouse('pointerup', 80);
+  expect(lastTurn(worker).hover).toBeNull();
+  mouse('pointermove', 81);
+  expect(lastTurn(worker).hover).toEqual({ q: 6, r: 2 });
+});
+
 it('tells the worker the hovered tile, a tile at a time', () => {
   const { worker, canvas } = onBoard();
   act(() => { canvas.dispatchEvent(pointer('pointermove', { x: 0, y: 0 }, { pointerType: 'mouse' })); });

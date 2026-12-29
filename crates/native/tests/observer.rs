@@ -348,6 +348,8 @@ fn watching_plays_turn_beats_on_step_and_hushes_at_timelapse_and_rewind() {
     assert_eq!(rewound["finished"], false);
     assert_eq!(rewound["feel"], json!([]));
 
+    // Rewind one more turn so the next step resolves a normal turn, even in a silent draw.
+    watch.call(json!({ "m": "back" }));
     // Switching 4× -> 8× after a step keeps (turn, map, finished) unchanged while entering timelapse with empty `feel`.
     let mut at_4x = watch.call(json!({ "m": "snapshot" }));
     while at_4x["speed"] != "4×" {
@@ -355,6 +357,7 @@ fn watching_plays_turn_beats_on_step_and_hushes_at_timelapse_and_rewind() {
     }
     let stepped_4x = watch.call(json!({ "m": "step" }));
     assert_eq!(stepped_4x["speed"], "4×");
+    assert_eq!(stepped_4x["finished"], false);
     assert!(!stepped_4x["feel"].as_array().unwrap().is_empty());
     let to_8x = watch.call(json!({ "m": "speed" }));
     assert_eq!(to_8x["turn"], stepped_4x["turn"]);

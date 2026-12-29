@@ -36,7 +36,7 @@ pub struct EnemyReach<'v> {
 
 fn on_coast(view: &PlayerView, at: Hex) -> bool {
     view.tile(at)
-        .is_some_and(|t| t.terrain == Some(Terrain::Coast))
+        .is_some_and(|t| matches!(t.terrain, Some(Terrain::Coast | Terrain::Ocean)))
 }
 
 /// TS `stepField`: steps from `unit` to every explored, passable tile within `limit` steps
@@ -46,6 +46,7 @@ fn step_field(
     unit: &UnitView,
     limit: i32,
     can_embark: bool,
+    can_cross_ocean: bool,
 ) -> BTreeMap<usize, i32> {
     let mut steps = BTreeMap::new();
     let Some(start) = view.index(unit.pos) else {
@@ -61,7 +62,9 @@ fn step_field(
                     continue;
                 };
                 let tile = &view.tiles[i];
-                let passable = if tile.terrain == Some(Terrain::Coast) {
+                let passable = if tile.terrain == Some(Terrain::Ocean) {
+                    can_cross_ocean
+                } else if tile.terrain == Some(Terrain::Coast) {
                     can_embark
                 } else {
                     view.tile_move_cost_at_for(unit.owner, i).is_some()
@@ -83,6 +86,15 @@ impl<'v> EnemyReach<'v> {
     pub fn new(view: &'v PlayerView) -> Self {
         // Never probe hidden enemy research: only project Coast approaches for empires with a
         // unit visibly embarked on Coast right now.
+        let ocean: BTreeSet<PlayerId> = view
+            .units
+            .iter()
+            .filter(|u| {
+                view.tile(u.pos)
+                    .is_some_and(|t| t.terrain == Some(Terrain::Ocean))
+            })
+            .map(|u| u.owner)
+            .collect();
         let embarked: BTreeSet<PlayerId> = view
             .units
             .iter()
@@ -103,7 +115,13 @@ impl<'v> EnemyReach<'v> {
                 Field {
                     owner: u.owner,
                     moves,
-                    steps: step_field(view, u, (moves - 1).max(0), embarked.contains(&u.owner)),
+                    steps: step_field(
+                        view,
+                        u,
+                        (moves - 1).max(0),
+                        embarked.contains(&u.owner),
+                        ocean.contains(&u.owner),
+                    ),
                 }
             })
             .collect();

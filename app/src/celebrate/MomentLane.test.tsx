@@ -307,10 +307,50 @@ describe('the tech unlock card', () => {
     expect(useGame.getState().techOpen).toBe(true);
   });
 
-  it('T dismisses it while the game opens the tech panel', async () => {
+  it.each(['button', 'L', 'automatic'])('after research, keeps only an explicitly requested report (%s, #2535)', async (way) => {
+    await unlockCelebrationFixture(false, false);
+    useGame.setState({ reportOpen: way !== 'button' });
+    render();
+    if (way === 'button') click('.last-turn');
+    if (way === 'L') key('l');
+    expect(host.querySelector('.report')).toBeNull();
+    if (way === 'button') click('.moment-card.unlock .btn.primary');
+    else key('Enter');
+    expect(useGame.getState().techOpen).toBe(true);
+    expect(host.querySelector('.report')).toBeNull();
+    act(() => useGame.setState({ techOpen: false }));
+    expect(!!host.querySelector('.report')).toBe(way !== 'automatic');
+    expect(useGame.getState().heldReportRequest).toBeUndefined();
+  });
+
+  it.each([false, true])('keeps a request made on the first of two held cards through research (short: %s)', async (isShort) => {
+    short = isShort;
+    await unlockCelebrationFixture(false, false);
+    const report = useGame.getState().report!;
+    const first = report.moments![0][0];
+    useGame.setState({ report: { ...report, moments: [[first, { ...first, id: 'second-unlock' }]] } });
+    render();
+    key('l');
+    key('Escape');
+    expect(unlock()).not.toBeNull();
+    expect(!!host.querySelector('.report')).toBe(!isShort);
+    key('Enter');
+    expect(useGame.getState().techOpen).toBe(true);
+    expect(host.querySelector('.report')).toBeNull();
+    act(() => useGame.setState({ techOpen: false }));
+    expect(host.querySelector('.report')).not.toBeNull();
+  });
+
+  it('T takes Choose research even when Show Workshop is primary, keeping the requested report', async () => {
     await unlockCelebrationFixture(true, false); render();
-    expect(key('t').defaultPrevented).toBe(false);
+    key('l');
+    expect(key('t').defaultPrevented).toBe(true);
     expect(unlock()).toBeNull();
+    expect(useGame.getState().techOpen).toBe(true);
+    expect(useGame.getState().selection).toBeNull();
+    expect(host.querySelector('.report')).toBeNull();
+    act(() => useGame.setState({ techOpen: false }));
+    expect(host.querySelector('.report')).not.toBeNull();
   });
 
   it('only its own controls close it: not a click or drag elsewhere, nor an opened report', async () => {

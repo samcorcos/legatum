@@ -7,7 +7,7 @@
 //     stronger (red, rising mark) or weaker (green, falling mark) it is in that fight, class bonus counted; far out, only
 //     the mark. The attack forecast leads with "Phalangite, one era newer: 26 vs your 22".
 import type { Faction, PlayerView, UnitKind, UnitView } from '../types';
-import { attacksInMelee, itemName, unitEraTier, unitStatsFor } from '../data';
+import { isWaterTerrain, attacksInMelee, itemName, unitEraTier, unitStatsFor } from '../data';
 import { addFightClassBonus, unitAttackStrength, unitDefenseStrength, unitRangedStrength } from '../combat';
 import { atWar } from '../diplomacy';
 import { distance, tileIndex } from '../hex';
@@ -73,7 +73,7 @@ export function attackableEnemies(view: PlayerView, sel: UnitView, getReach?: ()
   if (!enemies.length) {
     out = [];
   } else {
-    const onCoast = view.tiles[tileIndex(sel.pos, view.width, view.height)]?.terrain === 'Coast';
+    const onCoast = isWaterTerrain(view.tiles[tileIndex(sel.pos, view.width, view.height)]?.terrain);
     const canShoot = sel.ranged > 0 && !onCoast;
     const inRange = (u: UnitView) => distance(u.pos, sel.pos) <= Math.max(1, sel.range ?? 2);
     if (sel.ranged > 0 && !attacksInMelee(sel.kind)) {

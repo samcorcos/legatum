@@ -505,3 +505,19 @@ it("leaves out the yields a wonder's placement note already lists, and keeps the
   expect(host.textContent).toMatch(/Costs \d moves? · \+\d+ defence/);
   await act(async () => root.unmount());
 });
+
+it('shows the wonder selected on the same turn as its mission instead of the standing build', async () => {
+  const { view } = cardWithCity(0, baseDetail);
+  view.players[0]!.faction = 'Mongols';
+  const item: ProductionItem = { kind: 'Wonder', building: 'GrandCanal', tile: { q: 2, r: 1 } };
+  const slot = { chapter: 3, route: 1 };
+  const option = { item, cost: 400, turns: 19 } as ProductionOption;
+  view.missions = [{ ...slot, player: 0, status: 'available', cities: [{ city: 1, wonders: [{ option, other_sites: [] }] }] }];
+  const before = useGame.getState();
+  useGame.setState({ seat: 0, orders: [[{ type: 'PursueMission', ...slot, city: 1 }, { type: 'SetProductionQueue', city: 1, queue: [item] }]] });
+  try {
+    expect(await render(view)).toContain('Chosen this turn: Grand Canal · 19 turns');
+  } finally {
+    useGame.setState({ seat: before.seat, orders: before.orders });
+  }
+});

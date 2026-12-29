@@ -62,7 +62,7 @@ function BuildCell({ row, faction, tomb }: { row: CityRow; faction?: Faction; to
     return <span className="co-building" data-testid="city-outpost"><b>{row.pendingDisposition ? `${row.pendingDisposition} at turn end` : 'Occupied outpost'}</b><span className="co-sub">cannot build until Annexed</span></span>;
   }
   if (row.provinceManaged && !row.build) {
-    return <span className="co-building" data-testid="city-province-wait"><b>Province</b><span className="co-sub">choosing at turn end</span></span>;
+    return <span className="co-building" data-testid="city-province-wait"><b>{row.colony ? 'Colony' : 'Province'}</b><span className="co-sub">{row.colony ? 'Automatic development' : 'choosing at turn end'}</span></span>;
   }
   if (row.focus && !row.build) return <span className="co-building" data-testid="city-auto-wait">Choosing at Ready</span>;
   if (row.idle || !row.build) {

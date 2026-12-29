@@ -358,7 +358,11 @@ fn turn_start_bonus(view: &PlayerView, unit: &UnitView, i: usize) -> i32 {
         } else {
             data::ROAD_MOVES
         }
-    } else if t.terrain == Some(Terrain::Coast) && can_embark {
+    } else if t
+        .terrain
+        .is_some_and(|t| view.rule_experiments.embarked_on(t))
+        && can_embark
+    {
         data::COAST_MOVES
     } else {
         0

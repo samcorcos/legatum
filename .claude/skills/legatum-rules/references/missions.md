@@ -1,5 +1,7 @@
 # Mission trees
 
+**Starting a mission wonder (#3981).** On the turn you begin or move a mission, you can choose its wonder and place it in the assigned city. The mission order goes before the production order. The usual technology, building and tile requirements still apply. Stopping or moving the mission removes its wonder from the old city's queue.
+
 Part of the Legatum rules reference (index: `index.md`). Answers: How are VP scored, how does a mission begin, count, score and get lost, and where do the trees live?
 
 Code: `core::missions` (`mod.rs` engine, `grammar.rs` words, `trees/<people>.rs` data, `text.rs` the rule a player reads), `Order::PursueMission { chapter, route, city }`, `Player::missions`, `PlayerView::missions`, `VpSource::Mission`, `Event::MissionBegun` / `MissionCompleted` / `MissionLost`. Every new game plays them, Blitz included (2026-12-28, #3872): the lobby, online rooms and `legatum-sim` set `RuleExperiments::missions`. `blitz::rules` leaves the recorded value alone, so an older Blitz recording replays without them. How to write a tree, and the limits a test enforces: `docs/design/missions/README.md`.
@@ -21,6 +23,8 @@ Code: `core::missions` (`mod.rs` engine, `grammar.rs` words, `trees/<people>.rs`
 **World wonders.** `Deed::Wonder` asks the mission's city for one wonder, or any. In a missions game a wonder can be built only there, while that mission is under way (`wonder_blocker`), and other empires never close it (`economy::great_work_closed`). One for each empire, as in every game. If it is razed, `missions::update` clears `Player::great_work_completed` and another may be built. While it stands elsewhere (even captured), no other city can begin the wonder mission (`unfit`).
 
 **Prizes.** `missions::award` hands the prize over in the mission's city at the end of the turn it is first done, never again (`again`). Losing the city does not take Gold, Food or units back, but a prize building goes with the city. No technology is needed. A building the city already has (or its upgrade), or units with too few free tiles within 2 of the city, pay the full Production cost in Gold instead. The Inca, who have no Gold, get units in their tree, and where Gold would be paid instead they get Food in the city, by the usual Gold-to-Food rule (`Prize::Food`). Gold stops at the treasury limit (`credit_gold`), and only what was really paid in is left out of `Treasury`. Only the empire's own team sees the prize in the turn's events.
+
+**What a prize helps build toward** (#3968). On the first completion turn the owner's `MissionView::prize_use` can name a later mission in the same city (`missions::text::prize_use`). The web and phone cards show it only if `Event::MissionCompleted` actually paid the named building. It describes current conditions in the player's sight. The later mission still needs its Age, a previous chapter completed and a suitable city when it starts.
 
 **Counting.** New effort counts from the turn it begins (`fresh_record`, `count`, `progress`):
 

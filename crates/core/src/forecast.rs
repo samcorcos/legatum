@@ -139,7 +139,7 @@ pub struct BattleForecast {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bombard: Option<BombardForecast>,
     /// Overkill carried over (rules 147, `rules::bombard`): this air strike kills the visible
-    /// garrison of a city at 0 HP with damage to spare, so it also kills population as if the
+    /// garrison of a city at 0 HP and 0 Walls HP with damage to spare, so it kills population as if the
     /// city stood empty (the city is destroyed by the strike that kills its last). Counted alone:
     /// another strike that kills the garrison first leaves this one the same result. Omitted for
     /// every other attack.
@@ -476,7 +476,10 @@ fn is_enemy(view: &PlayerView, owner: PlayerId) -> bool {
 pub fn forecast_attack(view: &PlayerView, attacker: UnitId, target: Hex) -> Option<BattleForecast> {
     let att = view.units.iter().find(|u| u.id == attacker)?;
     let mode = if att.ranged > 0
-        && view.tile(att.pos).and_then(|t| t.terrain) != Some(Terrain::Coast)
+        && view
+            .tile(att.pos)
+            .and_then(|t| t.terrain)
+            .is_none_or(|t| !view.rule_experiments.embarked_on(t))
         && (crate::data::has_unlimited_air_range(att.kind) || att.pos.distance(target) <= att.range)
         && los::ranged_clear_with_tech(
             att.kind,
@@ -594,15 +597,14 @@ pub(crate) fn aircraft_strike_unit(
     })
 }
 
-/// Rules 147: an air strike whose damage outlasts the visible garrison of a fallen city kills
-/// population too (`rules::battle::Carry::spill`). Combat has no roll, so this is exact for the
-/// strike alone.
+/// Recovered Walls leave the garrison exposed but stop air overkill from reaching the
+/// population (`rules::battle::carried_damage`, rules 147).
 fn spill_forecast(view: &PlayerView, f: &BattleForecast, target: Hex) -> Option<BombardForecast> {
     let g = f.garrison.as_ref().filter(|g| !g.shielded)?;
     let city = view
         .cities
         .iter()
-        .find(|c| c.pos == target && c.hp <= 0 && is_enemy(view, c.owner))?;
+        .find(|c| c.pos == target && c.hp <= 0 && c.walls_hp <= 0 && is_enemy(view, c.owner))?;
     let damage = combat::damage(
         f.attacker_strength.total,
         f.defender_strength.total,
@@ -684,7 +686,9 @@ pub fn ranged_shot_clear(view: &PlayerView, att: &crate::view::UnitView, target:
         && att.pos != target
         && att.ranged > 0
         && (crate::data::unit_class(att.kind) == Some(crate::UnitClass::Air)
-            || tile.terrain != Some(Terrain::Coast))
+            || tile
+                .terrain
+                .is_none_or(|t| !view.rule_experiments.embarked_on(t)))
         && (crate::data::has_unlimited_air_range(att.kind) || att.pos.distance(target) <= att.range)
         && los::ranged_clear_with_tech(
             att.kind,

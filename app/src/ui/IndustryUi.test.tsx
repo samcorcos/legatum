@@ -186,7 +186,7 @@ describe('Industry (Beta) Web UI', () => {
     expect(itemSummary({ kind: 'Building', building: 'Forge' }, 'Germany')).not.toContain('Machinery');
   });
 
-  it('renders the Advanced Setup Industry toggle with Beta badge and disables under Blitz', () => {
+  it('omits the Industry option from host and guest settings', () => {
     const base: Lobby = {
       mode: 'solo',
       slots: [
@@ -198,15 +198,13 @@ describe('Industry (Beta) Web UI', () => {
       difficulty: 'Hard',
     };
     const standardHtml = renderToStaticMarkup(<Settings lobby={base} onChange={() => {}} />);
-    expect(standardHtml).toContain('data-testid="industry-toggle"');
-    expect(standardHtml).toContain('data-testid="industry-beta"');
-    expect(standardHtml).toContain('Coal and Oil sit in contested fields.');
-
-    const blitzHtml = renderToStaticMarkup(<Settings lobby={{ ...base, blitz: true }} onChange={() => {}} />);
-    expect(blitzHtml).toContain('Available in Standard games.');
-
-    const guestHtml = renderToStaticMarkup(<Settings lobby={{ ...base, mode: 'host', industry: true }} />);
-    expect(guestHtml).toContain('data-testid="industry-readonly"');
+    const guestHtml = renderToStaticMarkup(<Settings lobby={{ ...base, mode: 'host', provinces: true, colonies: true }} />);
+    for (const html of [standardHtml, guestHtml]) {
+      expect(html).not.toContain('Industry');
+      expect(html).toContain('Provinces');
+      expect(html).toContain('Colonies');
+      expect(html).toContain('Sailing and Banking');
+    }
   });
 
   it('hides Steel and Machines chips in Ancient/Classical and shows them once Industrial/Factories exist', () => {
@@ -411,10 +409,10 @@ describe('Industry (Beta) Web UI', () => {
     expect(nowNoFactory.rows[0]?.note).toBe('Needs a working Factory');
     expect(waitReason(munichWithQueue, { kind: 'Unit', unit: 'AutonomousArmour' })).toBe('needs Machines');
 
-    // Phone web Guide uses phone setup paths rather than desktop "Advanced settings".
+    // The phone Guide teaches production directly.
     const phoneGuideHtml = renderToStaticMarkup(<GuideContent section="cities" phone />);
-    expect(phoneGuideHtml).toContain('More options → Optional rules');
-    expect(phoneGuideHtml).toContain('Game settings → Optional rules');
+    expect(phoneGuideHtml).toContain('1 Iron → 1 Steel');
+    expect(phoneGuideHtml).not.toContain('Turn on Industry');
     expect(phoneGuideHtml).not.toContain('Advanced settings');
   });
 

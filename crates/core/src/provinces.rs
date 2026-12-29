@@ -1,7 +1,7 @@
 //! Industry (Beta) Slice 2 (#3333): Provinces, standing programmes, paid Pattern blueprint,
 //! opt-in city manual override, and Annex/Occupy/Raze conquest disposition.
 //!
-//! Everything here is strictly gated behind `state.setup.rule_experiments.provinces`. Standard
+//! The Colonies beta also uses the paid build scheduler, without enabling Seats. Standard
 //! games (`provinces == false`) never form Seats, never set `Pending`/`Occupied` dispositions,
 //! never auto-schedule builds, and emit identical serialized states and views.
 
@@ -301,6 +301,7 @@ pub fn seat_within_range(
 /// within range.
 pub fn governing_seat(state: &GameState, city: &City) -> Option<CityId> {
     if !enabled(state)
+        || state.overseas(city.pos)
         || city.province_seat
         || city.disposition != CityDisposition::Annexed
         || city.razing
@@ -377,6 +378,7 @@ pub fn on_building_completed(
     let owner = c.owner;
     let pos = c.pos;
     if building == BuildingKind::Roadworks
+        && !state.overseas(pos)
         && !c.province_seat
         && !c.razing
         && c.resistance == 0
@@ -404,6 +406,7 @@ pub fn on_feudalism_learned(state: &mut GameState, player: PlayerId, events: &mu
         .cities_of(player)
         .filter(|c| {
             !c.province_seat
+                && !state.overseas(c.pos)
                 && !c.razing
                 && c.resistance == 0
                 && c.disposition == CityDisposition::Annexed
@@ -442,8 +445,8 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
         state
             .cities
             .get(&city)
-            .filter(|c| c.owner == player)
-            .ok_or_else(|| "No such city of yours".into())
+            .filter(|c| c.owner == player && !state.overseas(c.pos))
+            .ok_or_else(|| "Expected a home city of yours".into())
     };
     match *order {
         Order::SetProvinceSeat { city, active } => {
@@ -982,12 +985,54 @@ pub(crate) fn schedule_member_builds_planning(
     schedule_member_builds_with_planning(state, skip_cities, Some((player, visible)));
 }
 
+/// Spend local production. Reconsider standing projects as deposits become visible.
+fn colony_build(
+    state: &GameState,
+    city: &City,
+    supply: Option<&resources::ViewSupply>,
+) -> Option<ProductionItem> {
+    use BuildingKind::*;
+    let rules = state.setup.rule_experiments;
+    let faction = state.player(city.owner).faction;
+    let project = match faction {
+        Faction::Egypt if rules.egypt_nile() => IndustryProject::Grow,
+        Faction::Inca if rules.inca_mita() => IndustryProject::Food,
+        _ => IndustryProject::Gold,
+    };
+    let fallback = || {
+        let item = ProductionItem::Project { project };
+        can_schedule(state, city, item, supply).then_some(item)
+    };
+    if project == IndustryProject::Grow
+        && economy::city_yield_totals(state, city, None, None).food
+            <= data::FOOD_PER_POP * city.population
+    {
+        return fallback();
+    }
+    best_improvement(state, city, ImprovementMode::StrategicDepositsOnly, supply)
+        .or_else(|| {
+            choose_programme_build(
+                ProvinceProgramme::Develop,
+                &[Granary, Workshop, Market, Library],
+                |b| data::has_building(&city.buildings, b),
+                city.wall_tier(),
+                city.walls_damage,
+                city.walls_upgrades,
+                data::never_walls(rules.faction_rules_off, faction),
+                |item| can_schedule(state, city, item, supply),
+                |item| economy::city_production_cost(state, city, item),
+                |mode| best_improvement(state, city, mode, supply),
+            )
+        })
+        .or_else(fallback)
+}
+
 fn schedule_member_builds_with_planning(
     state: &mut GameState,
     skip_cities: &BTreeSet<CityId>,
     planning: Option<(PlayerId, &crate::bitset::BitSet)>,
 ) {
-    if !enabled(state) {
+    if !enabled(state) && !state.setup.rule_experiments.colonies {
         return;
     }
     let ids: Vec<CityId> = state.cities.keys().copied().collect();
@@ -1001,6 +1046,28 @@ fn schedule_member_builds_with_planning(
         if let Some((player, _)) = planning
             && c.owner != player
         {
+            continue;
+        }
+        if state.overseas(c.pos) {
+            if c.resistance > 0
+                || occupation::city_freeze(state, c).is_some()
+                || state.player(c.owner).tomb_work
+                || matches!(c.producing, Some(item) if !matches!(item, ProductionItem::Project { .. }))
+            {
+                continue;
+            }
+            let supply = planning
+                .and_then(|(p, vis)| resources::ViewSupply::planning_with_visible(state, p, vis));
+            if let Some(item) = colony_build(state, c, supply.as_ref())
+                && c.producing != Some(item)
+            {
+                let egypt = cities::egypt_building(state, c, item);
+                state
+                    .cities
+                    .get_mut(&id)
+                    .unwrap()
+                    .switch_production_for(Some(item), egypt);
+            }
             continue;
         }
         if c.producing.is_some()

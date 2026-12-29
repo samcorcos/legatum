@@ -2460,7 +2460,7 @@ impl Planner<'_> {
                 if ctx.own_cities.is_empty() {
                     return false;
                 }
-                let max_dist = self.decisions.settler_max_site_distance;
+                let max_dist = self.expedition_range();
                 let min_score = self.decisions.settler_min_site_score;
                 let w = ctx.view.width;
                 let h_dim = ctx.view.height;
@@ -2499,7 +2499,7 @@ impl Planner<'_> {
             if ctx.own_cities.is_empty() {
                 return Vec::new();
             }
-            let max_dist = self.decisions.settler_max_site_distance;
+            let max_dist = self.expedition_range();
             let min_score = self.decisions.settler_min_site_score;
             let min_gap = ctx
                 .view
@@ -4873,7 +4873,7 @@ impl Planner<'_> {
                         let c_region = self.ctx.move_region[ci_self];
                         let w = self.ctx.view.width;
                         let h_dim = self.ctx.view.height;
-                        let max_dist = self.decisions.settler_max_site_distance;
+                        let max_dist = self.expedition_range();
                         let min_score = self.decisions.settler_min_site_score;
                         let mut visited = vec![false; self.ctx.view.tiles.len()];
                         for home in &self.ctx.own_cities {
@@ -5056,6 +5056,16 @@ impl Planner<'_> {
                             .any(|e| !e.visible && ctx.reachable(c.pos, e.pos));
                     if t.scouts == 0 && explore && !threatened {
                         200 + self.decisions.scout_priority_bonus
+                            + if ctx.view.can_cross_ocean(ctx.me)
+                                && !ctx
+                                    .own_cities
+                                    .iter()
+                                    .any(|c| c.detail.as_ref().is_some_and(|d| d.colony))
+                            {
+                                600
+                            } else {
+                                0
+                            }
                     } else {
                         0
                     }

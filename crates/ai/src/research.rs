@@ -370,7 +370,15 @@ impl Planner<'_> {
     }
 
     fn tech_value_with(&self, tech: TechId, s: &Signals) -> i32 {
-        self.tech_base_value(tech, s) * self.strategy.map_or(100, |st| st.research_weight(tech))
+        let expedition = if self.view().rule_experiments.colonies
+            && matches!(tech, TechId::Sailing | legatum_core::colonies::OCEAN_TECH)
+        {
+            40
+        } else {
+            0
+        };
+        (self.tech_base_value(tech, s) + expedition)
+            * self.strategy.map_or(100, |st| st.research_weight(tech))
             / 100
             * (100 + self.era_entry_bonus(tech))
             / 100

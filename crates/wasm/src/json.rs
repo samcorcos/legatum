@@ -182,9 +182,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-186 saved state as a current (rules-187) one, for analysis that starts from
+/// Read a rules-49 to rules-187 saved state as a current (rules-188) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 186) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 187) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). A state
 /// of another edition of the mission trees, or on rules it does not name, is refused. See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
@@ -211,7 +211,7 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(160) | Some(161) | Some(162) | Some(163) | Some(164) | Some(165) | Some(166)
         | Some(167) | Some(168) | Some(169) | Some(170) | Some(171) | Some(172) | Some(173)
         | Some(174) | Some(175) | Some(176) | Some(177) | Some(178) | Some(179) | Some(180)
-        | Some(181) | Some(182) | Some(183) | Some(184) | Some(185) | Some(186) => {
+        | Some(181) | Some(182) | Some(183) | Some(184) | Some(185) | Some(186) | Some(187) => {
             upgrade_value_from_50(v)
         }
         Some(49) => upgrade_value_from_49(v),
@@ -442,7 +442,10 @@ mod tests {
         let state = legatum_core::new_game(&GameSetup::all_ai(3));
         let save = state_to_json(&state);
         assert!(save.contains(&format!("\"save_version\":{}", legatum_core::RULES_VERSION)));
-        assert_eq!(parse_state(&save).unwrap(), state);
+        let restored = parse_state(&save).unwrap();
+        assert!(!restored.setup.industry);
+        assert!(!restored.setup.rule_experiments.industry);
+        assert_eq!(restored, state);
     }
 
     #[test]
@@ -645,8 +648,9 @@ mod tests {
         // Rules 184: Industry (Beta)'s own technology tree; every empire knows the technologies its tree leaves out (#3784).
         // Rules 185: Oil-crisis diplomacy, atomic lease renewal, 5-turn expiry warnings & Inca barter (#3691).
         // Rules 186: new Roadworks can bypass foreign territory between the owner's cities (#3941).
-        // Rules 187: rival human starting positions (#3994).
-        assert_eq!(legatum_core::RULES_VERSION, 187);
+        // Rules 187: optional Colonies on a second continent (#4035).
+        // Rules 188: rival human starting positions (#3994).
+        assert_eq!(legatum_core::RULES_VERSION, 188);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);

@@ -948,7 +948,7 @@ impl Planner<'_> {
             || (site_quality >= quality_floor
                 && site
                     .nearest_city
-                    .is_none_or(|home| home <= self.decisions.settler_max_site_distance));
+                    .is_none_or(|home| home <= self.expedition_range()));
         if !preferred {
             settler_note(s.id, || {
                 format!("found here: not preferred (quality {})", site.quality)
@@ -1239,7 +1239,9 @@ impl Planner<'_> {
     /// Keep land-only route searches optimistic under fog, including Swiss passes.
     fn settler_land_cost(&self, s: &UnitView, h: Hex) -> Option<i32> {
         let map = self.movement_map();
-        if map.get(h)?.terrain == legatum_core::Terrain::Mountains {
+        if map.get(h)?.terrain == legatum_core::Terrain::Mountains
+            || (self.view().can_cross_ocean(s.owner) && !map.get(h)?.terrain.is_land())
+        {
             self.view().tile_move_cost_for(s.owner, h)
         } else {
             map.move_cost(h)
@@ -1809,7 +1811,7 @@ impl Planner<'_> {
                 || (quality.is_some_and(|score| score >= self.decisions.settler_min_site_score)
                     && site
                         .nearest_city
-                        .is_none_or(|home| home <= self.decisions.settler_max_site_distance));
+                        .is_none_or(|home| home <= self.expedition_range()));
             if !preferred {
                 if self.decision_trace.is_some() {
                     let mut row =
@@ -2118,7 +2120,53 @@ impl Planner<'_> {
         })
     }
 
+    /// The eastern landmass is public setup information. Its sites and hazards
+    /// still have to be discovered and evaluated from our own view.
+    pub(crate) fn expedition_range(&self) -> i32 {
+        self.decisions.settler_max_site_distance
+            + if self.view().can_cross_ocean(self.ctx.me) {
+                legatum_core::colonies::WIDTH
+            } else {
+                0
+            }
+    }
+
+    /// By midgame the starting Scout is often gone. Use one unassigned
+    /// field unit in that case, leaving garrisons and threatened units alone.
+    fn explore_east(&mut self) {
+        let ctx = &self.ctx;
+        if !self.view().can_cross_ocean(ctx.me)
+            || ctx
+                .own_cities
+                .iter()
+                .any(|c| c.detail.as_ref().is_some_and(|d| d.colony))
+        {
+            return;
+        }
+        let explorer = ctx
+            .own_units
+            .iter()
+            .copied()
+            .filter(|u| {
+                (u.kind == UnitKind::Scout || crate::composition::charges(u.kind))
+                    && u.hp >= 70
+                    && !self.has_acted(u.id)
+                    && !self.unit_protected_by_allocation(u.id)
+                    && !ctx.own_cities.iter().any(|c| c.pos == u.pos)
+                    && self.unit_exposure_key(u, u.pos).0 == 0
+            })
+            .max_by_key(|u| (u.pos.to_offset().0, u.max_moves));
+        if let Some(s) = explorer
+            && let Some(t) = self.choose_frontier(s, &[])
+            && let Some(to) = self.campaign_approach(s, t)
+            && to != s.pos
+        {
+            self.move_or_hold(s, to);
+        }
+    }
+
     pub fn plan_scouts(&mut self) {
+        self.explore_east();
         let scouts: Vec<&UnitView> = self
             .ctx
             .own_units
@@ -2428,6 +2476,9 @@ impl Planner<'_> {
                 Some(f) => f.score(self, h, d),
                 None => crate::exploration::frontier_score(ctx, h, d, self.decisions.ruin_bonus),
             };
+            if ctx.view.can_cross_ocean(ctx.me) {
+                cost -= 12 * h.to_offset().0;
+            }
             if self.decisions.approach_scout > 0
                 && self.view().turn <= self.decisions.approach_scout_turn as u32
                 && self

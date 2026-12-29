@@ -4,6 +4,59 @@
 use super::*;
 use crate::data::building_name_for;
 
+/// One use for a newly awarded building. Locked chapters have no city picker, so test just
+/// this city as it stands now. An upgrade might replace a building the city already had.
+pub(super) fn prize_use(
+    state: &GameState,
+    p: PlayerId,
+    source: Slot,
+    city: CityId,
+    visible: &BitSet,
+) -> Option<String> {
+    let faction = state.player(p).faction;
+    let Prize::Building { building } = source.mission(faction).prize else {
+        return None;
+    };
+    let city = state.cities.get(&city).filter(|c| c.owner == p)?;
+    let (mission, other) = Slot::all()
+        .filter(|s| s.chapter > source.chapter)
+        .filter_map(|s| {
+            let m = s.mission(faction);
+            if !m.deeds.contains(&Deed::Build(building))
+                || !matches!(status(state, p, s), Status::Available | Status::Locked)
+                || unfit(state, p, s, city).is_some()
+            {
+                return None;
+            }
+            let fresh = fresh_record(state, p, city, m);
+            let other = m.deeds.iter().enumerate().find_map(|(i, &d)| {
+                let name = match d {
+                    Deed::Road => "road".into(),
+                    Deed::Link(n) => count(n, "road link", "road links"),
+                    Deed::Fortify(_) => "Walls".into(),
+                    Deed::Improve(kind, n) => improvements(kind, n),
+                    Deed::Build(b) if b != building => building_name_for(faction, b).into(),
+                    _ => return None,
+                };
+                progress(state, p, &fresh, i, d, Some(visible))
+                    .done
+                    .then_some(name)
+            });
+            Some((s, m, other))
+        })
+        .min_by_key(|(s, _, other)| (s.chapter, other.is_none(), s.route))
+        .map(|(_, m, other)| (m, other))?;
+    let built = building_name_for(faction, building);
+    let extra = other.map_or_else(String::new, |name| format!(" and {name}"));
+    let mut line = format!("You have the {built}{extra} for “{}”.", mission.name);
+    for site in mission.site {
+        if let Site::Small(n) = site {
+            line.push_str(&format!(" Start at population {n} or less."));
+        }
+    }
+    Some(line)
+}
+
 /// An Age in a sentence: "Classical Age", and "Machine Age" once.
 pub fn age_title(age: u8) -> String {
     let name = age_name(age);
@@ -181,7 +234,7 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
             )
         }
         Deed::Veterans { level, units } => format!(
-            "Station {} of level {level} or higher in or next to the city",
+            "Station {} of promotion level {level} or higher in or next to the city",
             count(units, "military unit", "military units")
         ),
         Deed::Peace(n) => format!("Stay out of War for {n} turns in a row"),

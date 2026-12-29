@@ -1,7 +1,7 @@
 import { missionsOn } from '../missions/model';
 import { eraName, eraNumeral, techTurns } from '../ui/eraResearch';
 import { isIndustryMode } from '../industry';
-import { BUILDING_STATS, FACTION_PIECES, RULES, buildingCardStats, nileWonder, GREAT_WORK_VP, GERMANY_FACTORY_NOTE, techName, greatWorkRequirement, isGreatWork, itemDescription, itemIcon, itemKey, itemName, sameItem, theName, uniquePieceGain } from '../data';
+import { BUILDING_STATS, FACTION_PIECES, RULES, buildingCardStats, buildingMinPopulation, nileWonder, GREAT_WORK_VP, GERMANY_FACTORY_NOTE, techName, greatWorkRequirement, isGreatWork, itemDescription, itemSummary, itemIcon, itemKey, itemName, sameItem, theName, uniquePieceGain } from '../data';
 import { addsText, onlyAddsRules, pieceComparison, standardText } from '../pieceCompare';
 import { TECH_QUOTE } from '../techQuotes';
 import { techCardUnlocks, techUnlockSummary } from '../ui/techCardUnlocks';
@@ -63,8 +63,8 @@ const stripReplacement = (text: string) => text.replace(/^[^:]+ replaces [^:]+:\
 const statesRule = (line: string, rule: string) => line.toLowerCase().includes(rule.toLowerCase().split(/\s+/).slice(0, 4).join(' '));
 
 /** What a building or unit does, in one plain sentence, in the faction's own words and numbers. */
-export function unlockSentence(item: ProductionItem, faction: Faction, missions = false): string {
-  const sentence = plainSentence(item, faction, undefined, missions);
+export function unlockSentence(item: ProductionItem, faction: Faction, missions = false, industry = false): string {
+  const sentence = plainSentence(item, faction, undefined, missions, industry);
   // A faction piece also says how it differs from the standard item it replaces.
   const c = pieceComparison(faction, item);
   if (!c) return sentence;
@@ -73,7 +73,7 @@ export function unlockSentence(item: ProductionItem, faction: Faction, missions 
   // Revenue Office pays no upkeep) keeps the full comparison, so the card never drops a benefit.
   const unique = FACTION_PIECES[faction];
   if (onlyAddsRules(c) && unique && sameItem(item, unique.item) && c.rules.every((r) => statesRule(sentence, r.text))) {
-    return plainSentence(item, faction, `same as ${theName(c.against)}`);
+    return plainSentence(item, faction, `same as ${theName(c.against)}`, missions, industry);
   }
   return c.mode === 'adds' ? `${sentence}. ${addsText(c).replace(/\.$/, '')}` : `${sentence}. ${standardText(c)}`;
 }
@@ -98,12 +98,31 @@ const GOAL_BUILDING_LINE: Partial<Record<BuildingKind, (missions: boolean) => st
   WallsOfConstantinople: (missions) => `Build the Walls of Constantinople in your first capital: stronger Walls, ${missions ? 'and they can count toward a mission' : `worth ${RULES.factionGoals.Byzantium.vp} VP while they stand`}`,
 };
 
-function plainSentence(item: ProductionItem, faction: Faction, sameAs?: string, missions = false): string {
+function plainSentence(item: ProductionItem, faction: Faction, sameAs?: string, missions = false, industry = false): string {
   const name = itemName(item, faction);
-  const description = itemDescription(item, faction);
+  const description = itemDescription(item, faction, industry, missions);
   if (item.kind === 'Project' || item.kind === 'Improvement') return description;
   if (item.kind === 'Building' && GOAL_BUILDING_LINE[item.building]) return GOAL_BUILDING_LINE[item.building]!(missions);
   // A faction's unique piece is structured data (numbers and rule sentences), never prose to strip.
+  const minPopulation = item.kind === 'Building' ? buildingMinPopulation(item.building, industry) : 0;
+  if (industry && item.kind === 'Building') {
+    const summary = itemSummary(item, faction, true).replace(/\.$/, '');
+    switch (item.building) {
+      case 'FertilizerWorks':
+        return `Build a Fertilizer Works in a city with a Mill and a working Farm. ${summary}`;
+      case 'HaberBoschPlant':
+        return `Build a Haber–Bosch Plant. ${summary}`;
+      case 'MunitionsWorks':
+        return `Build a Munitions Works in a city of ${minPopulation} or more. ${summary}`;
+      case 'Factory': {
+        const from = itemName({ kind: 'Building', building: 'Forge' }, faction);
+        if (faction === 'Germany') return `Add a Factory to a Ruhr Foundry city of ${minPopulation} or more. ${summary}`;
+        return `Upgrade ${withArticle(from)} to a Factory in a city of ${minPopulation} or more. ${summary}`;
+      }
+      case 'Forge':
+        return `Upgrade a Workshop to ${withArticle(name)} in a city of ${minPopulation} or more. ${summary}`;
+    }
+  }
   const unique = FACTION_PIECES[faction];
   if (unique && sameItem(item, unique.item)) {
     const gain = uniquePieceGain(faction, sameAs);
@@ -111,7 +130,7 @@ function plainSentence(item: ProductionItem, faction: Faction, sameAs?: string, 
     const stats = BUILDING_STATS[item.building];
     if (stats.predecessor) {
       const from = itemName({ kind: 'Building', building: stats.predecessor }, faction);
-      return `Upgrade ${withArticle(from)} to ${withArticle(name)}${stats.minPopulation ? ` in a city of ${stats.minPopulation} or more` : ''}: ${gain}`;
+      return `Upgrade ${withArticle(from)} to ${withArticle(name)}${minPopulation ? ` in a city of ${minPopulation} or more` : ''}: ${gain}`;
     }
     return `Build ${withArticle(name)} in any city: ${gain}`;
   }
@@ -125,11 +144,11 @@ function plainSentence(item: ProductionItem, faction: Faction, sameAs?: string, 
   // A faction with no use for a yield keeps the rest of what the building does.
   if (!gain) gain = firstSentence(plain.replace(/^\.\s*/, '')).replace(/^No Science:/, 'no Science:');
   if (upgrade && faction === 'Germany' && item.building === 'Factory') {
-    return `Add a Factory to a Ruhr Foundry city of ${stats.minPopulation} or more: ${gain}. ${GERMANY_FACTORY_NOTE.replace(/\.$/, '')}`;
+    return `Add a Factory to a Ruhr Foundry city of ${minPopulation} or more: ${gain}. ${GERMANY_FACTORY_NOTE.replace(/\.$/, '')}`;
   }
   if (upgrade) {
     const from = itemName({ kind: 'Building', building: stats.predecessor! }, faction);
-    return `Upgrade ${withArticle(from)} to ${withArticle(name)}${stats.minPopulation ? ` in a city of ${stats.minPopulation} or more` : ''}: ${gain}`;
+    return `Upgrade ${withArticle(from)} to ${withArticle(name)}${minPopulation ? ` in a city of ${minPopulation} or more` : ''}: ${gain}`;
   }
   return `Build ${withArticle(name)} in any city: ${gain}`;
 }
@@ -155,7 +174,7 @@ export function unlockCardFor(view: PlayerView, tech: TechId): UnlockCard {
     const best = bestCity(view, unlock.item);
     const locked = unlock.locked_note ?? null;
     return { key: itemKey(unlock.item), name: unlock.name, item: unlock.item, tech, faction, icon: itemIcon(unlock.item, faction), kind: unlock.item.kind, cost: locked ? null : best?.cost ?? unlock.cost,
-      turns: best?.turns ?? null, inCity: best?.city.name ?? null, sentence: locked ?? unlockSentence(unlock.item, faction, missionsOn(view)), locked, upgradeFrom: entry.upgradeFrom, notes: entry.notes, upgrades: [] };
+      turns: best?.turns ?? null, inCity: best?.city.name ?? null, sentence: locked ?? unlockSentence(unlock.item, faction, missionsOn(view), isIndustryMode(view)), locked, upgradeFrom: entry.upgradeFrom, notes: entry.notes, upgrades: [] };
   });
   const target = items.map((u) => ({ u, best: bestCity(view, u.item) })).find((x) => x.best);
   const current = view.research.current;

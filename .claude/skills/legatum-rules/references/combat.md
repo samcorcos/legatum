@@ -103,7 +103,9 @@ function decides what an attack on a hostile city's tile damages:
   the last defender on the tile with damage to spare, or lands after every defender there is
   already dead this stage, kills 1 population as if the city stood empty; the last population
   destroys the city as above. The city must be at 0 health before the stage: the strike that
-  empties its health bar never reaches its people, even with damage left over. `carried_damage` marks the spilling strikes in fight order (cities
+  empties its health bar never reaches its people, even with damage left over. The Walls bar
+  must also be empty when the strike lands. Recovered Walls leave the garrison exposed but
+  stop overkill from reaching the population. `carried_damage` marks the spilling strikes in fight order (cities
   whose garrison is struck directly are walked in a spill-only mode that changes no damage);
   `bombard::apply` counts them only if no military unit hostile to the striker is left on the
   tile once the stage's dead are removed. Cap: 1 population per strike, as for an empty city;
@@ -111,10 +113,10 @@ function decides what an attack on a hostile city's tile damages:
   part of `population_lost` that came this way. Forecast: `BattleForecast::spill`
   (`forecast_air_strike`; exact, combat has no roll; counts the strike alone). UI: the strike
   list says "Destroys the garrison · −1 population" / "Destroys the garrison and the city"
-  (`AirWing.tsx::strikeOutcome`), the forecast card adds a "This strike kills the garrison and…" line
+  (`forecastModel.ts::strikeOutcome`), the forecast card adds a "This strike kills the garrison and…" line
   (`forecastWarnings.ts::spillLine`), the turn report says "…to your air strikes spilling past
   its garrison" (or folds with `CityRazed` when the last population falls). AI: `ai/air.rs` values a spilling strike like a bombard (40, 90 for the last
-  population), also for strikes after planned ones kill the garrison or leave damage to spare with them (`spill_population`; an exact kill is not a spill), never
+  population), also for strikes after planned ones kill the garrison or leave damage to spare with them (`spill_population` requires an empty Walls bar and excludes exact kills), never
   when its own melee nearby would see the city destroyed; Fighters guard a fallen own city at
   double population weight (`air/coverage.rs::guard_value`) and Air Defence scores
   `FALLEN_AIR_DEFENCE_BONUS` + 20/pop there (`production.rs`). Why: a volley of six Jet Bombers
@@ -373,7 +375,7 @@ assault reply (`CityAssaultForecast.reply`, after the city fire), plus this unit
 arrives the card says it shows the lone fight ("Until your share is known, this card shows this attack alone."), never a guessed
 split. An air strike Air Defence stops shows no Walls line, and the target picker lists a walled city's Walls
 apart from its health ("−40 Walls · −20 city health"; a certain result reads "Drops it to 0 health",
-`AirWing.tsx::strikeOutcome`). The
+`forecastModel.ts::strikeOutcome`). The
 city assault block shows the pooled hits and the part that carries to the garrison (`forecastWarnings.ts::assaultSummary`, "−N, M of it carried over"). The turn report
 (`app/src/format.ts::formatEvents`) gives one line per combined assault, named by place, and only
 that line says destroyed: "… was destroyed at Tessitura in a combined assault by your 3
@@ -474,7 +476,7 @@ An attack on a Peace unit still just becomes an ordinary move (it is reported, n
 `rules/battle.rs::end_orders_into_city` .
 
 **Fortify/heal**: +3 fortify/turn to +6 max, cleared by any move/attack. Heal: 20 HP/turn in own
-territory, 10 in the field (rules 120: Replaceable Parts adds 5 in the field and Mass Mobilisation 10 in own territory, each its own breakdown line; in Industry (Beta) Penicillin gives both and those two give neither, rules 184); barbarians heal 10 a turn only when they do not act and stand within 1 of their own camp, or by pillaging a Farm or Pasture (`barbarians::resting_heal`, `RETREAT_HP`; `barbarians.md`). Spartan units rest-heal at these normal rates too (`rules/units.rs::resting_heal`; designer, 2026-11-06); Spartan melee units no longer heal from unit kills (rules 165, #2303), keeping only the full heal within two hexes on city capture above. Closed foreign land heals 0.
+territory, 10 in the field (rules 120: Replaceable Parts adds 5 in the field and Mass Mobilisation 10 in own territory, each its own breakdown line; in Industry Penicillin gives both and those two give neither, rules 184); barbarians heal 10 a turn only when they do not act and stand within 1 of their own camp, or by pillaging a Farm or Pasture (`barbarians::resting_heal`, `RETREAT_HP`; `barbarians.md`). Spartan units rest-heal at these normal rates too (`rules/units.rs::resting_heal`; designer, 2026-11-06); Spartan melee units no longer heal from unit kills (rules 165, #2303), keeping only the full heal within two hexes on city capture above. Closed foreign land heals 0.
 
 **Promotions**: automatic rank levels (`rules/promotion.rs`) plus **3-tier A/B veteran specializations** for ground combat units (rules 122, #1014, #1171). Ordinarily 5 levels, each +10% of base melee/ranged strength; XP from fights (ratio-based, capped at 8; Ballistics adds 1 for each shot a non-aircraft ranged unit fires at a unit, rules 120, `promotion::unit_fight_xp_with`) and city attacks (3, or 10 for the kill). Crossing a level threshold in `promotion::grant_xp` automatically restores up to `PROMOTION_HEAL_HP` (+20 HP per level gained, capped at 100) during turn resolution before the next turn starts, and emits `Event::UnitPromoted { .., healed }` (rules 122, #1171). All Sparta military spawn at level 1, gain XP 50% faster (rounded up after the ordinary XP calculation), and alone may reach level 6, Spartan Veteran, at 318 XP (`promotion::IRON_GUARD_XP`). This applies to Spartan Hoplites once, not as a second strength bonus (`game.rs::spawn_unit`, `rules/promotion.rs::threshold_for,combat_xp,level_for`). Combat units (`Melee`, `Ranged`, `Mounted`, and since rules 146 `Air`; excluding Scouts and civilians) also unlock a binary A/B specialization at each of their first 3 levels (`MAX_VETERAN_TIERS = 3`, `promotion::tier_choices`):
 - **Melee:** Tier 1 *Bulwark* (+15% defense) vs *Shock* (+15% attack vs units); Tier 2 *Hold the Line* (+15% defense in Hills, Forest, or cities) vs *Breacher* (+20% attack vs cities); Tier 3 *Stalwart* (+10 rest healing per turn) vs *Vanguard* (+1 movement).

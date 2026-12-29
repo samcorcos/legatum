@@ -553,6 +553,7 @@ export interface UnavailableOption {
   reason: string;
   /** Missing in-city building predecessor, provided by core when this is an upgrade path. */
   prerequisite_building?: BuildingKind | null;
+  queue_blocker?: { item: ProductionItem; reason: string } | null;
   production_banked: number;
 }
 
@@ -646,6 +647,7 @@ export interface CityDetail {
   /** Conquest disposition under `rule_experiments.provinces` (omitted when Annexed / off). */
   disposition?: CityDisposition;
   province_seat?: boolean;
+  colony?: boolean;
   province_of?: CityId | null;
   province_manual_override?: boolean;
   annex_remaining_production?: number | null;
@@ -861,6 +863,8 @@ export interface ScheduleSlot {
   arrival_turn: number | null;
 }
 export interface ResearchView {
+  ocean_tech?: TechId;
+  ocean_open?: boolean;
   science_conversion?: 'Gold' | 'Food' | 'Production';
   /** The empire's current era (first era with an unknown technology), 0 (Ancient) to 8 (Future). */
   era: number;
@@ -1374,6 +1378,7 @@ export interface DeedProgress {
 
 /** One of your own cities as a place for a mission: legal and nearest to done first, the rest with the reason. */
 export interface MissionCity {
+  wonders?: { option: ProductionOption; other_sites: WonderPreview[] }[];
   city: CityId;
   blocker?: string;
   /** Where each deed would stand on the first turn. With a blocker too, only another mission of yours stands in the way. */
@@ -1402,6 +1407,8 @@ export interface MissionView {
   since?: number;
   /** Done once already: its prize comes only the first time, so doing it again gives only VP. */
   prize_given?: boolean;
+  /** A later use for the building in this city, only on the first completion turn. */
+  prize_use?: string;
   /** Your team's missions under way. */
   deeds?: DeedProgress[];
   /** What its city makes next for it, by itself; your own missions under way only. */
@@ -2033,6 +2040,7 @@ export interface RuleSwitches {
   industry?: boolean;
   /** Beta: Provinces & Outposts (#3333). */
   provinces?: boolean;
+  colonies?: boolean;
   /** Missions (#3430): on in every new game. */
   missions?: boolean;
 }

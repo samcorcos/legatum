@@ -1507,6 +1507,7 @@ mod tests {
             city_name: None,
             since: Some(3),
             prize_given: false,
+            prize_use: None,
             deeds: vec![],
             stand_in: None,
             next: None,

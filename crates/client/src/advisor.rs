@@ -367,7 +367,7 @@ pub fn can_fortify(view: &PlayerView, unit: &UnitView) -> bool {
         && unit.kind != UnitKind::Scout
         && view
             .tile(unit.pos)
-            .is_none_or(|t| t.terrain != Some(legatum_core::Terrain::Coast))
+            .is_none_or(|t| t.terrain.is_none_or(|t| t.is_land()))
 }
 
 /// TS `opensWar`: a planned move into the land of a team the same plan declares War on this turn.

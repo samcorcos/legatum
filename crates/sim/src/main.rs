@@ -75,7 +75,7 @@ struct Cli {
     all_factions: bool,
     /// Draw distinct factions from the full roster for every lobby using its game seed.
     /// Works with any supported player count and does not require complete census cycles.
-    #[arg(long, conflicts_with_all = ["factions", "rotate_factions", "all_factions", "include_faction", "duel_matrix", "mirror", "proxy", "strategy_matchups", "replay", "replay_export", "tape_in"])]
+    #[arg(long, conflicts_with_all = ["factions", "rotate_factions", "all_factions", "include_faction", "duel_matrix", "mirror", "strategy_matchups", "replay", "replay_export", "tape_in"])]
     random_all_factions: bool,
     /// Pin one faction in a rotating seat (`seed % players`) and fill the remaining seats with a
     /// seeded random draw without replacement from all other factions in `Faction::ALL`
@@ -90,12 +90,13 @@ struct Cli {
     /// is given. Pair it with `--map-size small --players 4`, the lobby's Blitz game.
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     blitz: bool,
-    /// Play Industry (Beta) (`legatum_core::industry`, #3333): uneven Coal/Oil fields,
-    /// Steel/Machines industrial chain, Factory-gated Armour/Aircraft, Egypt Workshop utility,
-    /// and contestable road corridors.
+    /// Industry is standard. Accept the explicit flag for existing benchmark commands.
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     industry: bool,
-    /// Enable Industry (Beta) Slice 2 (#3333): Provinces, standing programmes, paid Pattern
+    /// Play the pre-Industry economy for controlled comparisons.
+    #[arg(long, conflicts_with_all = ["industry", "replay", "replay_export", "tape_in"])]
+    no_industry: bool,
+    /// Enable Provinces (#3333), standing programmes, paid Pattern
     /// blueprint, opt-in city manual override, and Annex/Occupy/Raze conquest disposition.
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     provinces: bool,
@@ -144,10 +145,12 @@ struct Cli {
     determinism: bool,
     #[arg(long, value_enum, default_value_t = BrainMode::Scripted)]
     brain: BrainMode,
-    /// Seat one human-proxy benchmark opponent (0..7) against seven scripted AIs.
+    /// Seat one human-proxy benchmark opponent against scripted AIs (0..5 with
+    /// `--players 6 --random-all-factions`, or 0..7 with `--players 8`).
     #[arg(long, value_parser = clap::value_parser!(u8).range(0..8), conflicts_with_all = ["difficulty_rotation", "strategies", "strategy_matchups"])]
     proxy: Option<u8>,
-    /// Rotate the Proxy's seat and faction in a balanced 64-game cycle.
+    /// Rotate the Proxy's seat modulo the lobby's player count (keeping the seeded random lineup
+    /// unchanged under `--random-all-factions`, or using the legacy eight-seat cycle without it).
     #[arg(long, requires = "proxy")]
     rotate_proxy: bool,
     /// Policy: 6 or 7 for versioned human playbooks (default 7).
@@ -162,7 +165,7 @@ struct Cli {
     /// comparable with their barbarian-free calibration.
     #[arg(long)]
     barbarians: Option<bool>,
-    /// Difficulty of the seven opponents in a Proxy benchmark, or of every seat otherwise.
+    /// Difficulty of the scripted AI opponents in a Proxy benchmark, or of every seat otherwise.
     #[arg(long, default_value = "normal", value_parser = parse_difficulty)]
     difficulty: legatum_core::AiDifficulty,
     /// Hard+Search: scripted Hard seats decide plan reviews by rollouts. Value: `k=3,h=20,d=2`
@@ -594,9 +597,25 @@ fn lobby_options(cli: &Cli) -> Result<lobby::Config, String> {
     if !cli.factions.is_empty() && cli.factions.len() != players {
         return Err("--factions must name exactly --players factions in seat order".into());
     }
-    // The Proxy benchmark and old eight-seat strategy schedule retain their calibration.
-    if players != 8 && (cli.proxy.is_some() || cli.strategy_matchups) {
-        return Err("--proxy and --strategy-matchups require --players 8".into());
+    if cli.strategy_matchups && players != 8 {
+        return Err("--strategy-matchups requires --players 8".into());
+    }
+    if let Some(proxy_seat) = cli.proxy {
+        // Allow exactly two Proxy protocols: six players with --random-all-factions (new gate)
+        // or eight players without it (legacy deterministic tests).
+        let valid_protocol =
+            (players == 6 && cli.random_all_factions) || (players == 8 && !cli.random_all_factions);
+        if !valid_protocol {
+            return Err(
+                "--proxy requires either --players 6 --random-all-factions or --players 8 without --random-all-factions"
+                    .into(),
+            );
+        }
+        if usize::from(proxy_seat) >= players {
+            return Err(format!(
+                "Proxy seat {proxy_seat} outside this {players}-player lobby"
+            ));
+        }
     }
     if cli.mirror && cli.brain != BrainMode::Scripted {
         return Err("--mirror requires --brain scripted".into());
@@ -700,7 +719,10 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
     if cli.blitz {
         legatum_core::blitz::rules(&mut rule_experiments);
     }
-    if cli.industry {
+    if cli.no_industry && rule_experiments.industry {
+        return Err("--no-industry conflicts with --rules-experiment industry".into());
+    }
+    if !cli.no_industry {
         legatum_core::industry::rules(&mut rule_experiments);
     }
     if cli.provinces {
@@ -1436,7 +1458,6 @@ mod tests {
             &["--include-faction", "Inca"],
             &["--duel-matrix"],
             &["--mirror"],
-            &["--proxy", "0"],
             &["--strategy-matchups"],
             &["--replay", "game.tape"],
             &["--replay-export", "game.tape"],
@@ -1450,6 +1471,122 @@ mod tests {
                 error.kind(),
                 clap::error::ErrorKind::ArgumentConflict,
                 "{incompatible:?}: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn proxy_protocol_allows_only_six_random_or_eight_legacy() {
+        use super::*;
+        // Allowed protocol 1: 6 players WITH --random-all-factions, seats 0..=5.
+        for seat in 0..=5u8 {
+            let cli = Cli::try_parse_from([
+                "sim",
+                "--players",
+                "6",
+                "--random-all-factions",
+                "--proxy",
+                &seat.to_string(),
+                "--rotate-proxy",
+                "--difficulty",
+                "hard",
+            ])
+            .unwrap();
+            let lobby = lobby_options(&cli).unwrap();
+            assert_eq!(lobby.players, 6);
+            assert!(lobby.random_all_factions);
+            assert_eq!(cli.proxy, Some(seat));
+        }
+
+        // Allowed protocol 2: 8 players WITHOUT --random-all-factions, seats 0..=7.
+        for seat in 0..=7u8 {
+            let cli = Cli::try_parse_from([
+                "sim",
+                "--players",
+                "8",
+                "--proxy",
+                &seat.to_string(),
+                "--rotate-proxy",
+            ])
+            .unwrap();
+            let lobby = lobby_options(&cli).unwrap();
+            assert_eq!(lobby.players, 8);
+            assert!(!lobby.random_all_factions);
+            assert_eq!(cli.proxy, Some(seat));
+        }
+
+        // Refused by lobby_options: anything between or outside the two exact protocols.
+        for players in [2u8, 3, 4, 5, 7] {
+            let p = players.to_string();
+            for with_random in [false, true] {
+                let mut args = vec!["sim", "--players", &p, "--proxy", "0"];
+                if with_random {
+                    args.push("--random-all-factions");
+                }
+                let cli = Cli::try_parse_from(&args).unwrap();
+                assert!(
+                    lobby_options(&cli).is_err(),
+                    "expected lobby_options to reject {args:?}"
+                );
+            }
+        }
+        for args in [
+            vec!["sim", "--players", "6", "--proxy", "0"],
+            vec![
+                "sim",
+                "--players",
+                "8",
+                "--random-all-factions",
+                "--proxy",
+                "0",
+            ],
+            vec!["sim", "--random-all-factions", "--proxy", "0"],
+            vec![
+                "sim",
+                "--players",
+                "6",
+                "--random-all-factions",
+                "--proxy",
+                "6",
+            ],
+            vec![
+                "sim",
+                "--players",
+                "6",
+                "--random-all-factions",
+                "--proxy",
+                "7",
+            ],
+            vec!["sim", "--players", "6", "--strategy-matchups"],
+        ] {
+            let cli = Cli::try_parse_from(&args).unwrap();
+            assert!(
+                lobby_options(&cli).is_err(),
+                "expected lobby_options to reject {args:?}"
+            );
+        }
+
+        // Refused at parse time: out-of-range seat and conflicting flags with 6p random proxy.
+        for extra in [
+            &["--proxy", "8"][..],
+            &["--proxy", "0", "--all-factions"],
+            &["--proxy", "0", "--include-faction", "Rome"],
+            &[
+                "--proxy",
+                "0",
+                "--factions",
+                "Rome,Athens,Sparta,Celts,India,Mongols",
+            ],
+            &["--proxy", "0", "--mirror"],
+            &["--proxy", "0", "--strategy-matchups"],
+            &["--proxy", "0", "--opponent-params", "x.json"],
+        ] {
+            let args = ["sim", "--players", "6", "--random-all-factions"]
+                .into_iter()
+                .chain(extra.iter().copied());
+            assert!(
+                Cli::try_parse_from(args).is_err(),
+                "expected parser to reject {extra:?}"
             );
         }
     }
@@ -1954,9 +2091,12 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("legatum-sim-deals-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
+        assert!(Cli::try_parse_from(["legatum-sim", "--industry", "--no-industry"]).is_err());
+        assert!(Cli::try_parse_from(["legatum-sim", "--industry"]).is_ok());
         let cli_on = Cli::try_parse_from([
             "legatum-sim",
             "--deals",
+            "--no-industry",
             "--players",
             "2",
             "--map-size",
@@ -1988,6 +2128,7 @@ mod tests {
             serde_json::from_str(&fs::read_to_string(json_entry.path()).unwrap()).unwrap();
         assert_eq!(report["meta"]["deals"], json!(true));
         assert_eq!(report["meta"]["first_setup"]["deals"], json!(true));
+        assert!(report["meta"]["first_setup"].get("industry").is_none());
         let md_text = fs::read_to_string(md_entry.path()).unwrap();
         assert!(md_text.contains("Diplomatic deals (`GameSetup::deals`): on."));
         let _ = fs::remove_dir_all(&dir);
@@ -2036,6 +2177,7 @@ mod tests {
             m_report["meta"]["first_setup"]["rule_experiments"]["missions"],
             json!(true)
         );
+        assert_eq!(m_report["meta"]["first_setup"]["industry"], json!(true));
         let m_md_text = fs::read_to_string(m_md_entry.path()).unwrap();
         assert!(m_md_text.contains("Diplomatic deals (`GameSetup::deals`): on."));
         assert!(!m_md_text.contains("--deals"));

@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import human_bench as hb
@@ -78,6 +79,7 @@ def make_proxy_payload(
     height: int = 32,
     deals: bool = True,
     rule_experiments: dict | None = None,
+    command: list[str] | None = None,
 ) -> dict:
     first_setup: dict = {
         "seed": str(first_seed),
@@ -93,27 +95,30 @@ def make_proxy_payload(
         first_setup["deals"] = True
     if rule_experiments:
         first_setup["rule_experiments"] = rule_experiments
-    return {
-        "meta": {
-            "games": len(games),
-            "first_seed": str(first_seed),
-            "brain": "proxy-vs-ai",
-            "difficulty_rotation": None,
-            "proxy": {
-                "seat": 0,
-                "rotate": True,
-                "difficulty": difficulty,
-                "start": "peace",
-                "version": proxy_version,
-                "opening": None,
-            },
-            "proxy_version": proxy_version,
-            "strategies": [],
-            "strategy_matchups": False,
-            "safety_cap": 600,
-            "turn_limit": None,
-            "first_setup": first_setup,
+    meta: dict = {
+        "games": len(games),
+        "first_seed": str(first_seed),
+        "brain": "proxy-vs-ai",
+        "difficulty_rotation": None,
+        "proxy": {
+            "seat": 0,
+            "rotate": True,
+            "difficulty": difficulty,
+            "start": "peace",
+            "version": proxy_version,
+            "opening": None,
         },
+        "proxy_version": proxy_version,
+        "strategies": [],
+        "strategy_matchups": False,
+        "safety_cap": 600,
+        "turn_limit": None,
+        "first_setup": first_setup,
+    }
+    if command is not None:
+        meta["command"] = command
+    return {
+        "meta": meta,
         "games": games,
     }
 
@@ -670,6 +675,424 @@ class HumanBenchTest(unittest.TestCase):
             (params_dir / "shard_1.json").write_text(json.dumps(s2))
             ok_run = hb.load_proxy_run(params_dir)
             self.assertEqual(sorted(ok_run["games"]), [1, 2])
+
+    def test_run_proxy_arm_selects_six_players_random_all_factions(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "proxy"
+            captured: list[list[str]] = []
+
+            def fake_run(cmd: list[str], cwd: str, check: bool) -> None:
+                captured.append(cmd)
+                self.assertTrue(check)
+                (out_dir / "2026-12-29-base-proxy.json").write_text("{}", encoding="utf-8")
+
+            with mock.patch.object(hb.subprocess, "run", side_effect=fake_run):
+                result = hb._run_proxy_arm(
+                    Path("/fake/legatum-sim"),
+                    out_dir,
+                    label="base-proxy",
+                    proxy_version=7,
+                    games=16,
+                    seed=1,
+                    threads=4,
+                    ai_params=None,
+                )
+            self.assertEqual(result.name, "2026-12-29-base-proxy.json")
+            self.assertEqual(len(captured), 1)
+            cmd = captured[0]
+            self.assertIn("--random-all-factions", cmd)
+            idx = cmd.index("--players")
+            self.assertEqual(cmd[idx + 1], "6")
+            self.assertNotIn("8", cmd)
+            self.assertEqual(cmd[cmd.index("--proxy") + 1], "0")
+            self.assertIn("--rotate-proxy", cmd)
+            self.assertEqual(cmd[cmd.index("--proxy-version") + 1], "7")
+            self.assertEqual(cmd[cmd.index("--difficulty") + 1], "hard")
+            self.assertEqual(cmd[cmd.index("--games") + 1], "16")
+            self.assertEqual(cmd[cmd.index("--seed") + 1], "1")
+
+    def test_six_player_random_proxy_protocol_refusals_and_historical_reading(self) -> None:
+        six_a = ["Egypt", "Rome", "Russia", "Inca", "Athens", "Sparta"]
+        six_b = ["Egypt", "Rome", "Russia", "Inca", "Sparta", "Athens"]  # crossed lineup
+        cmd_6p = [
+            "legatum-sim", "--proxy", "0", "--rotate-proxy", "--proxy-version", "7",
+            "--difficulty", "hard", "--players", "6", "--random-all-factions",
+            "--games", "12", "--seed", "1",
+        ]
+        cmd_8p = [
+            "legatum-sim", "--proxy", "0", "--rotate-proxy", "--proxy-version", "7",
+            "--difficulty", "hard", "--players", "8", "--games", "12", "--seed", "1",
+        ]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # 1. Valid 6-player random-roster paired run across 2 full seat rotations (12 games).
+            games_6p_base = [
+                make_proxy_game(i, proxy_seat=(i - 1) % 6, winner_seat=(i % 6), factions=six_a)
+                for i in range(1, 13)
+            ]
+            games_6p_cand = [
+                make_proxy_game(i, proxy_seat=(i - 1) % 6, winner_seat=(i % 6), factions=six_a)
+                for i in range(1, 13)
+            ]
+            f_6b = root / "base_6p.json"
+            f_6c = root / "cand_6p.json"
+            f_6b.write_text(json.dumps(make_proxy_payload(
+                games_6p_base, first_seed=1, player_count=6, command=cmd_6p
+            )))
+            f_6c.write_text(json.dumps(make_proxy_payload(
+                games_6p_cand, first_seed=1, player_count=6, command=cmd_6p
+            )))
+            r_6b = hb.load_proxy_run(f_6b)
+            r_6c = hb.load_proxy_run(f_6c)
+            self.assertTrue(r_6b["protocol"]["random_all_factions"])
+            self.assertEqual(r_6b["protocol"]["first_setup"]["player_count"], 6)
+            comp_6p = hb.compare_proxy_arms(
+                r_6b["games"], r_6c["games"],
+                base_protocol=r_6b["protocol"], cand_protocol=r_6c["protocol"],
+                base_planned_seeds=r_6b["planned_seeds"], cand_planned_seeds=r_6c["planned_seeds"],
+            )
+            self.assertEqual(comp_6p["player_count"], 6)
+            self.assertTrue(comp_6p["random_all_factions"])
+            self.assertEqual(comp_6p["roster_type"], "random_all_factions")
+            self.assertEqual(comp_6p["hard_stop_flips"]["gained"], 0)
+            self.assertEqual(comp_6p["hard_stop_flips"]["lost"], 0)
+            md_6p = hb.render_markdown({"proxy": comp_6p}, baseline_label="base", candidate_label="cand")
+            self.assertIn("6 players, random full roster (--random-all-factions)", md_6p)
+            self.assertIn("never compare rates across protocols", md_6p)
+
+            # 2. Historical 8-seat file (including missing `command`) still loads and reports.
+            games_8p = [
+                make_proxy_game(i, proxy_seat=(i - 1) % 8, winner_seat=(i % 8))
+                for i in range(1, 13)
+            ]
+            f_8_nocommand = root / "hist_8p.json"
+            f_8_nocommand.write_text(json.dumps(make_proxy_payload(
+                games_8p, first_seed=1, player_count=8, command=None
+            )))
+            r_8 = hb.load_proxy_run(f_8_nocommand)
+            self.assertFalse(r_8["protocol"]["random_all_factions"])
+            self.assertEqual(r_8["protocol"]["first_setup"]["player_count"], 8)
+            single_8 = hb.summarize_proxy_arm(r_8["games"], protocol=r_8["protocol"])
+            self.assertEqual(single_8["player_count"], 8)
+            self.assertFalse(single_8["random_all_factions"])
+            self.assertEqual(single_8["roster_type"], "legacy_default")
+            md_8 = hb.render_markdown({"proxy": single_8}, baseline_label="hist-8p")
+            self.assertIn("8 players, legacy default roster", md_8)
+            self.assertIn("Historical protocol note", md_8)
+
+            # 3. Refuse 6 against 8 (with metadata and without metadata).
+            f_8_cmd = root / "cand_8p.json"
+            f_8_cmd.write_text(json.dumps(make_proxy_payload(
+                games_8p, first_seed=1, player_count=8, command=cmd_8p
+            )))
+            r_8_cmd = hb.load_proxy_run(f_8_cmd)
+            with self.assertRaisesRegex(ValueError, "Proxy benchmark protocol mismatch"):
+                hb.compare_proxy_arms(
+                    r_6b["games"], r_8_cmd["games"],
+                    base_protocol=r_6b["protocol"], cand_protocol=r_8_cmd["protocol"],
+                    base_planned_seeds=r_6b["planned_seeds"], cand_planned_seeds=r_8_cmd["planned_seeds"],
+                )
+            with self.assertRaisesRegex(ValueError, "proxy protocol/identity mismatch"):
+                hb.compare_proxy_arms(r_6b["games"], r_8_cmd["games"])
+
+            # 4. Refuse 6-player random against 6-player non-random (missing flag in command).
+            f_6_norand = root / "cand_6p_norand.json"
+            f_6_norand.write_text(json.dumps(make_proxy_payload(
+                games_6p_cand, first_seed=1, player_count=6,
+                command=["legatum-sim", "--proxy", "0", "--players", "6"],
+            )))
+            r_6_norand = hb.load_proxy_run(f_6_norand)
+            self.assertFalse(r_6_norand["protocol"]["random_all_factions"])
+            with self.assertRaisesRegex(ValueError, "Proxy benchmark protocol mismatch"):
+                hb.compare_proxy_arms(
+                    r_6b["games"], r_6_norand["games"],
+                    base_protocol=r_6b["protocol"], cand_protocol=r_6_norand["protocol"],
+                    base_planned_seeds=r_6b["planned_seeds"], cand_planned_seeds=r_6_norand["planned_seeds"],
+                )
+
+            # 5. Refuse mixed shards within one arm (one random-all-factions, one not).
+            mixed_dir = root / "mixed_proto_shards"
+            mixed_dir.mkdir()
+            (mixed_dir / "shard_0.json").write_text(json.dumps(make_proxy_payload(
+                [make_proxy_game(1, 0, 1, factions=six_a)], first_seed=1, player_count=6, command=cmd_6p
+            )))
+            (mixed_dir / "shard_1.json").write_text(json.dumps(make_proxy_payload(
+                [make_proxy_game(2, 1, 2, factions=six_a)], first_seed=2, player_count=6,
+                command=["legatum-sim", "--proxy", "0", "--players", "6"],
+            )))
+            with self.assertRaisesRegex(ValueError, "Inconsistent proxy protocol across shards"):
+                hb.load_proxy_run(mixed_dir)
+
+            # 6. Refuse crossed lineup (same 6 seats and seeds, different faction order).
+            games_6p_crossed_lineup = [
+                make_proxy_game(i, proxy_seat=(i - 1) % 6, winner_seat=(i % 6), factions=six_b)
+                for i in range(1, 13)
+            ]
+            f_6_crossed_lineup = root / "cand_6p_crossed_lineup.json"
+            f_6_crossed_lineup.write_text(json.dumps(make_proxy_payload(
+                games_6p_crossed_lineup, first_seed=1, player_count=6, command=cmd_6p
+            )))
+            r_6_cl = hb.load_proxy_run(f_6_crossed_lineup)
+            with self.assertRaisesRegex(ValueError, "roster mismatch"):
+                hb.compare_proxy_arms(
+                    r_6b["games"], r_6_cl["games"],
+                    base_protocol=r_6b["protocol"], cand_protocol=r_6_cl["protocol"],
+                    base_planned_seeds=r_6b["planned_seeds"], cand_planned_seeds=r_6_cl["planned_seeds"],
+                )
+
+            # 7. Refuse crossed seed (shifted seed range).
+            games_6p_crossed_seed = [
+                make_proxy_game(i, proxy_seat=(i - 1) % 6, winner_seat=(i % 6), factions=six_a)
+                for i in range(2, 14)
+            ]
+            f_6_crossed_seed = root / "cand_6p_crossed_seed.json"
+            f_6_crossed_seed.write_text(json.dumps(make_proxy_payload(
+                games_6p_crossed_seed, first_seed=2, player_count=6, command=cmd_6p
+            )))
+            r_6_cs = hb.load_proxy_run(f_6_crossed_seed)
+            with self.assertRaisesRegex(ValueError, "Planned seed ranges differ"):
+                hb.compare_proxy_arms(
+                    r_6b["games"], r_6_cs["games"],
+                    base_protocol=r_6b["protocol"], cand_protocol=r_6_cs["protocol"],
+                    base_planned_seeds=r_6b["planned_seeds"], cand_planned_seeds=r_6_cs["planned_seeds"],
+                )
+            with self.assertRaisesRegex(ValueError, "Unpaired proxy seeds"):
+                hb.compare_proxy_arms(r_6b["games"], r_6_cs["games"])
+
+    def test_coverage_prints_parts_counts_split_smoke_and_proxy_protocol_above_gate(self) -> None:
+        six = ["Egypt", "Rome", "Russia", "Inca", "Athens", "Sparta"]
+        cmd_6p = [
+            "legatum-sim", "--proxy", "0", "--rotate-proxy", "--proxy-version", "7",
+            "--difficulty", "hard", "--players", "6", "--random-all-factions",
+            "--games", "2", "--seed", "1",
+        ]
+        manifest = {
+            "version": 1,
+            "categories": {},
+            "checkpoints": [
+                {"id": "cp-t", "path": "t.json", "category": "stop_leader", "split": "train", "smoke": True},
+                {"id": "cp-h", "path": "h.json", "category": "defense", "split": "held_out", "smoke": False},
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path = root / "manifest.json"
+            manifest_path.write_text(json.dumps(manifest))
+
+            p_base = root / "p_base.json"
+            p_cand = root / "p_cand.json"
+            games = [
+                make_proxy_game(1, 0, 1, factions=six),
+                make_proxy_game(2, 1, 2, factions=six),
+            ]
+            p_base.write_text(json.dumps(make_proxy_payload(games, first_seed=1, player_count=6, command=cmd_6p)))
+            p_cand.write_text(json.dumps(make_proxy_payload(games, first_seed=1, player_count=6, command=cmd_6p)))
+
+            # Case A: smoke + train + proxy-only partial run prints exact scope above Gate: PASS.
+            md_partial = root / "partial.md"
+            json_partial = root / "partial.json"
+            rc = hb.main([
+                "report",
+                "--manifest", str(manifest_path),
+                "--smoke",
+                "--split", "train",
+                "--proxy-base", str(p_base),
+                "--proxy-cand", str(p_cand),
+                "--md", str(md_partial),
+                "--json", str(json_partial),
+            ])
+            self.assertEqual(rc, 0)
+            text_p = md_partial.read_text(encoding="utf-8")
+            self.assertIn("## Coverage", text_p)
+            self.assertIn("`proxy` (1/3 parts; missing: `replay`, `checkpoints`; filtered)", text_p)
+            self.assertIn("**Split:** `train` | **Smoke flag:** `yes` (selected on this invocation)", text_p)
+            self.assertIn("2/2 game(s) (seeds `1..2`), protocol: `6 players, random full roster (--random-all-factions)`", text_p)
+            self.assertLess(text_p.index("## Coverage"), text_p.index("Gate: PASS"))
+            parsed_p = json.loads(json_partial.read_text(encoding="utf-8"))
+            self.assertEqual(parsed_p["coverage"]["parts_run"], ["proxy"])
+            self.assertEqual(parsed_p["coverage"]["parts_missing"], ["replay", "checkpoints"])
+            self.assertTrue(parsed_p["coverage"]["smoke"])
+            self.assertTrue(parsed_p["coverage"]["filtered"])
+            self.assertEqual(parsed_p["coverage"]["split_filter"], "train")
+            self.assertEqual(parsed_p["proxy"]["player_count"], 6)
+            self.assertEqual(parsed_p["proxy"]["roster_type"], "random_all_factions")
+
+            # Case B: full 3-part run (replay + checkpoints + 6p random proxy).
+            cp_b, cp_c = root / "cp_b", root / "cp_c"
+            cp_b.mkdir()
+            cp_c.mkdir()
+            for cid, title in (("cp-t", "Train"), ("cp-h", "Held")):
+                (cp_b / f"{cid}-baseline.json").write_text(json.dumps(make_checkpoint_json(
+                    cid, title, [("Won", 400), ("Lost", 100)]
+                )))
+                (cp_c / f"{cid}-baseline.json").write_text(json.dumps(make_checkpoint_json(
+                    cid, title, [("Won", 400), ("Lost", 100)]
+                )))
+
+            games_manifest = root / "games_manifest.json"
+            g_file = root / "g1.json"
+            g_file.write_text(json.dumps({
+                "format": "legatum-human-game",
+                "id": "g1",
+                "recorded": {"first_capture": 25, "victim": 3, "war_on_victim": 20},
+            }))
+            games_manifest.write_text(json.dumps({
+                "games": [{"id": "g1", "path": "g1.json", "split": "train", "category": "early"}]
+            }))
+            rep_b, rep_c = root / "rep_b", root / "rep_c"
+            for d in (rep_b, rep_c):
+                d.mkdir()
+                rows = "".join(json.dumps(_replay_row(s, cities_t100=6)) + "\n" for s in range(4))
+                (d / "g1.hybrid.jsonl").write_text(rows)
+                (d / "g1.storm.jsonl").write_text(rows)
+                (d / "g1.race.jsonl").write_text(rows)
+
+            md_full = root / "full.md"
+            json_full = root / "full.json"
+            rc_full = hb.main([
+                "report",
+                "--manifest", str(manifest_path),
+                "--games", str(games_manifest),
+                "--proxy-base", str(p_base),
+                "--proxy-cand", str(p_cand),
+                "--checkpoints-base", str(cp_b),
+                "--checkpoints-cand", str(cp_c),
+                "--replay-base", str(rep_b),
+                "--replay-cand", str(rep_c),
+                "--md", str(md_full),
+                "--json", str(json_full),
+            ])
+            self.assertEqual(rc_full, 0)
+            text_f = md_full.read_text(encoding="utf-8")
+            self.assertIn("`replay`, `checkpoints`, `proxy` (3/3 parts)", text_f)
+            self.assertIn("**Split:** `all` (`held_out`, `train`) | **Smoke flag:** `not set` (not verified from saved inputs)", text_f)
+            self.assertIn("**Recorded games (replay):** 1 game(s) (splits: `train`), 4 runs/game-mode", text_f)
+            self.assertIn("**Checkpoints:** 2 checkpoint(s) (splits: `held_out`, `train`), 4 run(s)", text_f)
+            self.assertIn("**Proxy:** 2/2 game(s) (seeds `1..2`), protocol: `6 players, random full roster (--random-all-factions)`", text_f)
+            self.assertLess(text_f.index("## Coverage"), text_f.index("Gate: PASS"))
+
+            # Active --category and --ids filters must be shown and marked filtered (never full scope).
+            md_filtered = root / "filtered.md"
+            rc_filtered = hb.main([
+                "report",
+                "--manifest", str(manifest_path),
+                "--games", str(games_manifest),
+                "--category", "defense",
+                "--ids", "cp-h",
+                "--proxy-base", str(p_base),
+                "--proxy-cand", str(p_cand),
+                "--checkpoints-base", str(cp_b),
+                "--checkpoints-cand", str(cp_c),
+                "--replay-base", str(rep_b),
+                "--replay-cand", str(rep_c),
+                "--md", str(md_filtered),
+            ])
+            self.assertEqual(rc_filtered, 0)
+            text_filt = md_filtered.read_text(encoding="utf-8")
+            self.assertIn("`replay`, `checkpoints`, `proxy` (3/3 parts; filtered)", text_filt)
+            self.assertIn("**Category:** `defense`", text_filt)
+            self.assertIn("**IDs:** `cp-h`", text_filt)
+            self.assertIn("**Smoke flag:** `not set` (not verified from saved inputs)", text_filt)
+
+            # Run-mode coverage reports exact Smoke yes/no, and programmatic mixed coverage
+            # counts only compared parts and labels baseline-only parts as not judged.
+            run_cov = hb.build_coverage(
+                {"proxy": hb.summarize_proxy_arm({1: games[0]}), "checkpoints": hb.compare_checkpoint_arms(cp_b, cp_c, manifest)},
+                smoke=False,
+                source="run",
+            )
+            run_cov_txt = hb.coverage_text(run_cov)
+            self.assertIn("**Parts compared:** `checkpoints` (1/3 parts compared; baseline only, not judged: `proxy`; missing: `replay`)", run_cov_txt)
+            self.assertIn("**Smoke:** `no`", run_cov_txt)
+            self.assertIn("(baseline only, not judged)", run_cov_txt)
+
+            # Case C: mixed paired/unpaired parts must be rejected before loading data
+            # for ALL THREE omitted candidates (proxy, checkpoints, replay).
+            for missing_part, args_mixed in (
+                (
+                    "proxy",
+                    [
+                        "report",
+                        "--manifest", str(root / "nonexistent-manifest.json"),
+                        "--proxy-base", str(root / "missing-proxy.json"),
+                        "--checkpoints-base", str(cp_b),
+                        "--checkpoints-cand", str(cp_c),
+                        "--replay-base", str(rep_b),
+                        "--replay-cand", str(rep_c),
+                    ],
+                ),
+                (
+                    "checkpoints",
+                    [
+                        "report",
+                        "--manifest", str(root / "nonexistent-manifest.json"),
+                        "--proxy-base", str(p_base),
+                        "--proxy-cand", str(p_cand),
+                        "--checkpoints-base", str(root / "missing-cp"),
+                        "--replay-base", str(rep_b),
+                        "--replay-cand", str(rep_c),
+                    ],
+                ),
+                (
+                    "replay",
+                    [
+                        "report",
+                        "--manifest", str(root / "nonexistent-manifest.json"),
+                        "--proxy-base", str(p_base),
+                        "--proxy-cand", str(p_cand),
+                        "--checkpoints-base", str(cp_b),
+                        "--checkpoints-cand", str(cp_c),
+                        "--replay-base", str(root / "missing-replay"),
+                    ],
+                ),
+            ):
+                with self.assertRaisesRegex(
+                    ValueError,
+                    rf"Cannot mix paired and single-arm parts.*baseline-only: {missing_part}",
+                ):
+                    hb.main(args_mixed)
+
+            # Reject orphan candidate flags before loading any files.
+            for orphan_args in (
+                ["report", "--manifest", str(root / "nonexistent.json"), "--proxy-cand", str(root / "missing.json")],
+                ["report", "--manifest", str(root / "nonexistent.json"), "--proxy-base", str(root / "missing.json"), "--checkpoints-cand", str(root / "missing")],
+                ["report", "--manifest", str(root / "nonexistent.json"), "--checkpoints-base", str(root / "missing"), "--replay-cand", str(root / "missing")],
+            ):
+                with self.assertRaisesRegex(ValueError, "Orphan candidate flag"):
+                    hb.main(orphan_args)
+
+            # Single-arm-only multi-part report remains valid (no verdict).
+            md_single = root / "single.md"
+            rc_single = hb.main([
+                "report",
+                "--manifest", str(manifest_path),
+                "--games", str(games_manifest),
+                "--proxy-base", str(p_base),
+                "--checkpoints-base", str(cp_b),
+                "--replay-base", str(rep_b),
+                "--md", str(md_single),
+            ])
+            self.assertEqual(rc_single, 0)
+            text_s = md_single.read_text(encoding="utf-8")
+            self.assertIn("`replay`, `checkpoints`, `proxy` (3/3 parts)", text_s)
+            self.assertIn("Gate: no verdict", text_s)
+
+            # Legitimate paired subset (checkpoints + proxy, no replay) remains valid.
+            md_subset = root / "subset.md"
+            rc_subset = hb.main([
+                "report",
+                "--manifest", str(manifest_path),
+                "--proxy-base", str(p_base),
+                "--proxy-cand", str(p_cand),
+                "--checkpoints-base", str(cp_b),
+                "--checkpoints-cand", str(cp_c),
+                "--md", str(md_subset),
+            ])
+            self.assertEqual(rc_subset, 0)
+            text_sub = md_subset.read_text(encoding="utf-8")
+            self.assertIn("`checkpoints`, `proxy` (2/3 parts; missing: `replay`)", text_sub)
+            self.assertIn("Gate: PASS", text_sub)
 
 
 

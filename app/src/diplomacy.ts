@@ -4,7 +4,7 @@ import { withThe } from './resources';
 import { isBarbarian } from './barbarians';
 import type { DiplomaticAction, Order, OrderError, PlayerView, TeamId, WarCall, TreatyKind, Hex, Event, UnitKind } from './types';
 import { hexAt, hexEq, neighbors, tileIndex } from './hex';
-import { canCrossMountains, canEmbarkCoast, moveCost } from './data';
+import { unitTileMoveCost } from './data';
 import { bordersOpen } from './deals';
 
 export function teamName(view: PlayerView, team: TeamId): string {
@@ -233,10 +233,8 @@ export function borderSteps(view: PlayerView, kind: UnitKind, from: Hex): (a: He
   // A closed city is a wall, not a stepping stone: nobody stops in a foreign city at Peace, so
   // no exit route runs through one (core `path::exit_distances_around`).
   const cityTiles = new Set((view.cities ?? []).map((c) => index(c.pos)));
-  const canEmbark = canEmbarkCoast(view);
-  const alpine = canCrossMountains(view);
   const passable = (terrain: PlayerView['tiles'][number]['terrain']) =>
-    (canEmbark && terrain === 'Coast') || (alpine && terrain === 'Mountains') || moveCost(terrain ?? 'Grassland') !== null;
+    unitTileMoveCost(view, terrain ?? 'Grassland') !== null;
   view.tiles.forEach((t, i) => {
     if (passable(t.terrain) && canEnter(view, kind, t.owner)) {
       dist[i] = 0; queue.push(i);
@@ -290,8 +288,9 @@ export const joinPlannedBy = (forecastView: PlayerView, call: WarCall): string |
 export function joinLapse(forecastView: PlayerView, call: WarCall): string | null {
   const ending = callEnding(forecastView, forecastView.diplomacy.queued, call);
   if (ending) {
-    if (ending.type !== 'DeclareWar' || ending.against === call.ally) return 'your Alliance ends first';
     const mate = plannedByTeammate(forecastView, ending);
+    if (ending.type === 'BreakTreaty' && mate) return `${mate} ${verbFor(mate, 'leave')} the Alliance first`;
+    if (ending.type !== 'DeclareWar' || ending.against === call.ally) return 'your Alliance ends first';
     return mate ? `${mate} ${verbFor(mate, 'declare')} War first` : 'you declare War first';
   }
   const other = joinedCall(forecastView, call);
