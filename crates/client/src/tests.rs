@@ -1,9 +1,6 @@
 //! Tests for the client logic: small hand-built games (the core's own test builders, rebuilt
 //! here since they are private to the core) and the playtest fixture saves.
 
-use crate::envelope::{
-    EnvelopeInfo, build_envelope, iso_timestamp, parse_envelope, parse_iso_timestamp,
-};
 use crate::founding::{FoundBlocker, found_blocker_text, found_city_blocker};
 use crate::intent::{
     PointerIntent, PreviewTap, TapAction, TapMode, TapOrder, pointer_intent, retaps_preview,
@@ -22,8 +19,6 @@ use legatum_core::state::{City, GameSetup, Map, PlayerSetup};
 use legatum_core::view::{PlayerView, player_view};
 use legatum_core::*;
 use std::collections::BTreeSet;
-
-mod advisor;
 
 // ---- builders ----
 
@@ -1048,88 +1043,6 @@ fn a_mine_on_iron_says_the_supply_it_adds() {
     }
 }
 
-// ---- envelope ----
-
-#[test]
-fn timestamps_read_and_write_like_javascript_dates() {
-    assert_eq!(iso_timestamp(0), "1970-01-01T00:00:00.000Z");
-    assert_eq!(iso_timestamp(951_782_400_000), "2000-02-29T00:00:00.000Z");
-    assert_eq!(iso_timestamp(-1), "1969-12-31T23:59:59.999Z");
-    for ms in [0, 951_782_400_123, 1_798_000_000_456, -86_400_000] {
-        assert_eq!(parse_iso_timestamp(&iso_timestamp(ms)), Some(ms));
-    }
-    assert_eq!(
-        parse_iso_timestamp("2026-12-21T10:00:00Z"),
-        Some(parse_iso_timestamp("2026-12-21T10:00:00.000Z").unwrap())
-    );
-    assert_eq!(
-        parse_iso_timestamp("2026-12-21T12:00:00.000+02:00"),
-        parse_iso_timestamp("2026-12-21T10:00:00.000Z")
-    );
-    for bad in [
-        "",
-        "yesterday",
-        "2026-13-01T00:00:00.000Z",
-        "2026-12-21 10:00:00Z",
-        "2026-12-21T10:00:00.Z",
-    ] {
-        assert_eq!(parse_iso_timestamp(bad), None, "{bad}");
-    }
-}
-
-#[test]
-fn envelopes_round_trip_and_refuse_other_files() {
-    let orders = vec![vec![Order::SkipUnit { unit: UnitId(2) }]];
-    let made = build_envelope(
-        "{\"turn\":3}".into(),
-        EnvelopeInfo {
-            turn: 3,
-            names: vec!["Ada".into()],
-            saved_at_ms: 1_798_000_000_000,
-            playtest: Some("native".into()),
-            build: None,
-            pending_orders: Some(orders.clone()),
-        },
-    );
-    let text = made.to_text();
-    let value: serde_json::Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(value["format"], "legatum-save");
-    assert_eq!(value["client"], "wasm");
-    assert_eq!(value["rulesVersion"], RULES_VERSION);
-    assert_eq!(value["pendingOrders"][0][0]["type"], "SkipUnit");
-    assert!(value.get("build").is_none());
-    let back = parse_envelope(&text).unwrap();
-    assert_eq!(back, made);
-    assert_eq!(back.pending_orders(), Some(orders));
-    // Unknown fields survive a round trip; empty plans are not written.
-    let mut extra = value.clone();
-    extra["online"] = true.into();
-    extra["liveFeedback"] = serde_json::json!([{"turn": 3, "text": "hi"}]);
-    let kept = parse_envelope(&extra.to_string()).unwrap();
-    assert_eq!(
-        serde_json::from_str::<serde_json::Value>(&kept.to_text()).unwrap(),
-        extra
-    );
-    let empty = build_envelope(
-        "{}".into(),
-        EnvelopeInfo {
-            pending_orders: Some(vec![vec![]]),
-            ..Default::default()
-        },
-    );
-    assert_eq!(empty.pending_orders, None);
-    assert_eq!(empty.turn, 1);
-    for bad in [
-        value.to_string().replace("legatum-save", "other"),
-        value.to_string().replace("\"wasm\"", "\"remote\""),
-        value.to_string().replace("2026-", "20x6-"),
-        "{}".into(),
-        "not json".into(),
-    ] {
-        assert!(parse_envelope(&bad).is_err(), "{bad}");
-    }
-}
-
 // ---- fixture saves ----
 
 /// The playtest saves the browser regressions use (`crates/wasm/tests/fixtures/saves`).
@@ -1163,8 +1076,8 @@ const SAVES: [(&str, &str); 6] = [
 /// The engine state in a save envelope (what `legatum_wasm::json::parse_state` reads: the seed is
 /// a decimal string, other session fields are ignored).
 fn state_of(envelope: &str) -> GameState {
-    let save = parse_envelope(envelope).expect("a web save envelope");
-    let mut v: serde_json::Value = serde_json::from_str(&save.game).unwrap();
+    let save: serde_json::Value = serde_json::from_str(envelope).unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(save["game"].as_str().unwrap()).unwrap();
     assert_eq!(
         v["save_version"], RULES_VERSION,
         "fixture saves are current"
@@ -1240,16 +1153,6 @@ fn every_previewed_route_on_real_saves_is_an_order_the_core_accepts() {
         }
     }
     assert!(checked > 100, "only {checked} routes checked");
-}
-
-#[test]
-fn fixture_envelopes_round_trip_unchanged() {
-    for (name, text) in SAVES {
-        let save = parse_envelope(text).unwrap();
-        let original: serde_json::Value = serde_json::from_str(text).unwrap();
-        let again: serde_json::Value = serde_json::from_str(&save.to_text()).unwrap();
-        assert_eq!(again, original, "{name}");
-    }
 }
 
 // ---- city alarms (the world map's rings) ----

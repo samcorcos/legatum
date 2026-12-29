@@ -3,7 +3,7 @@ import { verbFor } from '../plural';
 import { isAircraft } from '../airText';
 import { damage } from '../combat';
 import { attacksInMelee, costYield, itemName, pluralUnit, sameItem, wallLevelLabel } from '../data';
-import { Game } from '../engineGame';
+import { Game } from '../wasm-pkg/legatum.js';
 import { effectiveProduction } from '../orders';
 import { atWar, barbariansSpareMe, isThreat } from '../diplomacy';
 import { distance, hexEq, hexToPixel } from '../hex';

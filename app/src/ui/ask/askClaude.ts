@@ -4,7 +4,6 @@ import { create } from 'zustand';
 import { TECH_NAME, factionName, itemName, pluralUnit } from '../../data';
 import { inDesktopApp } from '../../platform/app';
 import { RULES_VERSION } from '../../platform/online';
-import { inNativeApp } from '../../platform/phone';
 import { localGet, localSet, safeRemoveItem } from '../../platform/storage';
 import { useGame, type State } from '../../store';
 import { topics } from '../commandTopics';
@@ -13,7 +12,7 @@ import { QUESTIONS, buildingNow, type AskContext } from './questions';
 
 /** scripts/build-web.sh bakes the address in; other builds leave it empty, and typed questions stay on this device.
  *  The installed apps never have it: only the website can be switched off with one deploy. */
-export const ASK_URL: string = inDesktopApp() || inNativeApp() ? '' : String(import.meta.env.VITE_LEGATUM_ASK_URL ?? '').replace(/\/+$/, '');
+export const ASK_URL: string = inDesktopApp() ? '' : String(import.meta.env.VITE_LEGATUM_ASK_URL ?? '').replace(/\/+$/, '');
 const KEY = 'legatum.askClaude';
 export const MAX_QUESTION = 200;
 

@@ -18,7 +18,6 @@ import {
   type LiveReportEngine,
   type LiveViewEngine,
 } from './settlement';
-import { nativeEngineAvailable, nativeEngineModule } from './platform/nativeEngine';
 import type { TrainingEngine, TrainingFinish, TrainingProgress } from './training';
 import type { SettlementScore, SettlementSite, SiteBlocker } from './types';
 import type {
@@ -117,44 +116,26 @@ export function wasmAvailable(): boolean {
 }
 
 let modulePromise: Promise<WasmModule> | null = null;
-let packagePromise: Promise<WasmModule> | null = null;
 let loadedModule: WasmModule | null = null;
 /** Cheap synchronous previews may use the module after the game client has loaded it. */
 export function loadedWasmModule(): WasmModule | null { return loadedModule; }
-/** Call shared Rust client logic (`crates/client`) via the loaded WASM or native engine. */
+/** Call shared Rust client logic (`crates/client`) via the loaded WASM engine. */
 export function clientCall<T>(view: object, request: object): T | null {
   const call = loadedModule?.Game.client_call
     ?? (globalThis as { __legatumClientCall?: (view: string, request: string) => string }).__legatumClientCall;
   if (!call) return null;
   return JSON.parse(call(JSON.stringify(view), JSON.stringify(request))) as T;
 }
-/** Call shared Rust lobby rules (`crates/client::lobby`) via the loaded WASM or native engine. */
+/** Call shared Rust lobby rules (`crates/client::lobby`) via the loaded WASM engine. */
 export function lobbyCall<T>(request: object): T | null {
   const call = loadedModule?.Game.lobby_call
     ?? (globalThis as { __legatumLobbyCall?: (request: string) => string }).__legatumLobbyCall;
   if (!call) return null;
   return JSON.parse(call(JSON.stringify(request))) as T;
 }
-/**
- * The game engine: native code in the iPhone app (platform/nativeEngine.ts, so the game runs with Lockdown Mode on),
- * the WebAssembly package everywhere else.
- */
+/** The game engine: the WebAssembly package. */
 export function loadWasmModule(): Promise<WasmModule> {
   return modulePromise ??= (async () => {
-    if (nativeEngineAvailable()) {
-      loadedModule = nativeEngineModule() as unknown as WasmModule;
-      try { performance.mark('legatum:wasm-ready'); } catch { /* no User Timing */ }
-      return loadedModule;
-    }
-    const mod = await loadWasmPackage();
-    loadedModule = mod;
-    return mod;
-  })().catch((error) => { modulePromise = null; throw error; });
-}
-
-/** The WebAssembly package itself, for what the native engine does not cover (hosting an online game). */
-export function loadWasmPackage(): Promise<WasmModule> {
-  return packagePromise ??= (async () => {
     const loader = Object.values(pkg)[0];
     if (!loader) throw new Error('Auto-explore needs the WASM package. Run scripts/build-wasm.sh.');
     const t0 = perfNow();
@@ -164,8 +145,9 @@ export function loadWasmPackage(): Promise<WasmModule> {
     if (t0 !== null && t1 !== null) recordWasmLoadMs(t1 - t0);
     recordWasmResource();
     try { performance.mark('legatum:wasm-ready'); } catch { /* no User Timing */ }
+    loadedModule = mod;
     return mod;
-  })().catch((error) => { packagePromise = null; throw error; });
+  })().catch((error) => { modulePromise = null; throw error; });
 }
 
 // A complete forecast for this one immutable worker view, including owned units with no shots.
@@ -199,8 +181,7 @@ export async function createWasmClient(): Promise<GameClient> {
     );
   }
   const mod = await loadWasmModule();
-  // The native engine answers in milliseconds on the main thread; the Worker runs WebAssembly only.
-  const bridge = typeof Worker !== 'undefined' && !nativeEngineAvailable() ? new WasmWorkerBridge() : null;
+  const bridge = typeof Worker !== 'undefined' ? new WasmWorkerBridge() : null;
   bridge?.ensureStarted();
   return timedClient(new WasmClient(mod.Game, bridge));
 }

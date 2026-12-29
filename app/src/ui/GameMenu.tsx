@@ -15,7 +15,7 @@ import { ReplaceGameDialog } from './ReplaceGameDialog';
 import { SettingsDialog } from './SettingsDialog';
 import { AccountDialog } from './AccountDialog';
 import { FeedbackDialog } from './FeedbackDialog';
-import { accountRow, keptLine, WATCHED_LINE } from '../mobile/sheets/menuRows';
+import { accountRow, keptLine, WATCHED_LINE } from './menuLines';
 import { accountsEnabled, getCampaignOwner, useAccount } from '../platform/accounts';
 import { shownSync } from '../platform/accountFlow';
 import { loadFromFile, saveToFile } from '../platform/files';

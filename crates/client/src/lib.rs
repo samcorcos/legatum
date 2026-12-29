@@ -1,12 +1,10 @@
-//! Legatum's player-side UI logic, shared by the native app and (later) the web: pure functions
-//! over a `PlayerView` and the seat's pending orders. No engine session, no rendering, no
-//! bindings: `crates/native` and `crates/wasm` call these and turn the answers into screens.
+//! Legatum's player-side UI logic, shared by the web app's WebAssembly bindings (`crates/wasm`)
+//! and the map renderers: pure functions over a `PlayerView` and the seat's pending orders. No
+//! engine session, no rendering, no bindings.
 //!
 //! Each module mirrors the TypeScript it will replace, named in its doc comment; the parity test
 //! `app/src/client.wasm.test.ts` checks the two agree on real saves until each TS copy is gone.
 
-pub mod account;
-pub mod advisor;
 pub mod air;
 pub mod alarms;
 pub mod city;
@@ -18,7 +16,6 @@ pub mod diplomacy;
 pub mod doomed;
 pub mod empire_lists;
 pub mod enemy_reach;
-pub mod envelope;
 pub mod fight;
 pub mod founding;
 pub mod goals;
@@ -31,7 +28,6 @@ pub mod look;
 pub mod map_tap;
 pub mod marks;
 pub mod music;
-pub mod observer;
 pub mod path;
 pub mod pickers;
 pub mod plan;
@@ -41,7 +37,6 @@ pub mod reach;
 pub mod rel;
 pub mod report;
 pub mod route;
-pub mod savefile;
 pub mod supply;
 pub mod unit_facts;
 pub mod unit_orders;

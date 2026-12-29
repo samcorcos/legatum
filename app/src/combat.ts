@@ -4,7 +4,7 @@ import { RULES, itemName } from './data';
 import { factionIfMet } from './empires';
 import { hexEq } from './hex';
 import { engineWork } from './frameTelemetry';
-import { Game } from './engineGame';
+import { Game } from './wasm-pkg/legatum.js';
 
 const PROJECTION_CACHE_LIMIT = 2048;
 const projectionCache = new Map<string, unknown>();

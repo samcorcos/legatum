@@ -19,14 +19,10 @@ export interface DeviceProbe {
   /** The shorter side of the screen in CSS pixels; only compared with 600 here, never stored. */
   shortSide: number;
   standalone: boolean;
-  nativePlatform: string | null;
 }
 
 export function probeDevice(): DeviceProbe | null {
   if (typeof navigator === 'undefined' || typeof window === 'undefined') return null;
-  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string } }).Capacitor;
-  let nativePlatform: string | null = null;
-  try { if (cap?.isNativePlatform?.()) nativePlatform = cap.getPlatform?.() ?? 'other'; } catch { nativePlatform = null; }
   const media = (q: string) => { try { return window.matchMedia?.(q).matches ?? false; } catch { return false; } };
   const screenSide = typeof screen !== 'undefined' ? Math.min(screen.width || 0, screen.height || 0) : 0;
   return {
@@ -35,7 +31,6 @@ export function probeDevice(): DeviceProbe | null {
     coarsePointer: media('(pointer: coarse)'),
     shortSide: screenSide || Math.min(window.innerWidth, window.innerHeight),
     standalone: media('(display-mode: standalone)') || (navigator as { standalone?: boolean }).standalone === true,
-    nativePlatform,
   };
 }
 
@@ -44,8 +39,8 @@ export function deviceClass(p: DeviceProbe): DeviceClass {
   const ua = p.userAgent;
   const iPadAsMac = /Macintosh/.test(ua) && p.maxTouchPoints > 1;
   let os: OsFamily = 'other';
-  if (/iPhone|iPad|iPod/.test(ua) || iPadAsMac || p.nativePlatform === 'ios') os = 'ios';
-  else if (/Android/.test(ua) || p.nativePlatform === 'android') os = 'android';
+  if (/iPhone|iPad|iPod/.test(ua) || iPadAsMac) os = 'ios';
+  else if (/Android/.test(ua)) os = 'android';
   else if (/CrOS/.test(ua)) os = 'chromeos';
   else if (/Windows/.test(ua)) os = 'windows';
   else if (/Macintosh|Mac OS X/.test(ua)) os = 'mac';
@@ -56,9 +51,6 @@ export function deviceClass(p: DeviceProbe): DeviceClass {
   else if (/Firefox|FxiOS/.test(ua)) browser = 'firefox';
   else if (/Chrome\/|CriOS|Chromium/.test(ua)) browser = 'chrome';
   else if (/Safari\//.test(ua)) browser = 'safari';
-  // The app shells' web views are Safari's engine on iOS and Chrome's on Android.
-  else if (p.nativePlatform === 'ios') browser = 'safari';
-  else if (p.nativePlatform === 'android') browser = 'chrome';
 
   let form: FormFactor;
   if (/iPhone|iPod/.test(ua)) form = 'phone';
@@ -67,9 +59,7 @@ export function deviceClass(p: DeviceProbe): DeviceClass {
   else if (p.coarsePointer && (os === 'ios' || os === 'other' || os === 'linux')) form = p.shortSide > 0 && p.shortSide < 600 ? 'phone' : 'tablet';
   else form = 'desktop';
 
-  const shell: AppShell = p.nativePlatform === 'ios' ? 'ios-app'
-    : p.nativePlatform === 'android' ? 'android-app'
-      : p.standalone ? 'installed' : 'web';
+  const shell: AppShell = p.standalone ? 'installed' : 'web';
   return { form, os, browser, shell };
 }
 

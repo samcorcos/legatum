@@ -13,7 +13,7 @@ import {
   useAccountFlow,
   useFocusAfterWait,
 } from '../platform/accountFlow';
-import { useTwoTap } from '../mobile/kit/useTwoTap';
+import { useTwoTap } from './useTwoTap';
 import { PRIVACY_URL } from '../platform/gameUpload';
 import type { SaveFile } from '../store';
 import { Icon } from './index';
