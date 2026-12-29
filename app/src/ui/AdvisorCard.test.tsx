@@ -1104,6 +1104,35 @@ it('models floating card placement explicitly and clears dialogRect when leaving
   }
 });
 
+it('stays at the free edge when the centre would dodge a city into a panel (#3896)', () => {
+  vi.stubGlobal('innerWidth', 720);
+  vi.stubGlobal('innerHeight', 600);
+  const frames: FrameRequestCallback[] = [];
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => frames.push(cb));
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const cities = [[154, 192], [360, 255], [595, 186]].map(([x, y], q) => ({
+    ...city, id: q, pos: { q, r: 0 }, point: { x, y, radius: 100 / 2.6 },
+  }));
+  setMapProjector(({ q }) => cities[q]?.point ?? null);
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    if (this.matches('.leader-ribbon')) return new DOMRect(407, 76, 297, 86);
+    if (this.matches('.age-cards')) return new DOMRect(455, 414, 249, 178);
+    if (this.matches('.minimap')) return new DOMRect(16, 76, 100, 50);
+    if (this.matches('.advisor-card')) return new DOMRect((parseFloat(this.style.left) || 360) - 140, parseFloat(this.style.top) || 76, 280, 151);
+    return new DOMRect();
+  });
+  try {
+    useGame.setState({ views: [{ ...view, cities }] });
+    render(<div className="game"><div className="leader-ribbon" /><div className="age-cards" /><div className="minimap" /><Advisor /></div>);
+    const card = screen.getByTestId('advisor');
+    for (let i = 0; i < 5; i++) {
+      expect(card.getBoundingClientRect()).toMatchObject({ left: 16, top: 174 });
+      expect(frames.length).toBeGreaterThan(0);
+      act(() => frames.splice(0).forEach((cb) => cb(performance.now())));
+    }
+  } finally { setMapProjector(null); }
+});
+
 it('dodges on desktop without restarting the RAF loop, and runs no RAF loop in phone-slot mode', () => {
   vi.stubGlobal('innerWidth', 1000);
   vi.stubGlobal('innerHeight', 600);

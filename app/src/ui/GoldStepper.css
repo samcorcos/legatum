@@ -7,3 +7,19 @@
 .gold-step:disabled { opacity: 0.45; cursor: default; }
 .gold-step:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 2px; }
 .gold-stepper input[type=number] { width: 5ch; box-sizing: content-box; padding: 2px 4px; font-variant-numeric: lining-nums tabular-nums; text-align: right; }
+
+/* A single bounded amount. The two buttons already provide the browser's spin controls. */
+:is(.trade-res-hint, .dt-term) .gold-stepper {
+  display: inline-grid; grid-template-columns: 30px 5ch 30px;
+  gap: 0; border: 1px solid var(--control-border); border-radius: 3px;
+  background: var(--btn-bg); color: var(--ink); font: 600 14px/1 var(--sans);
+}
+:is(.trade-res-hint, .dt-term) .gold-step { width: 100%; height: 30px; border: 0; border-radius: 2px; background: transparent; color: inherit; font: 500 18px/1 var(--sans); }
+:is(.trade-res-hint, .dt-term) .gold-step:hover:not(:disabled) { background: var(--panel-2); }
+:is(.trade-res-hint, .dt-term) .gold-stepper input[type=number] {
+  appearance: textfield; box-sizing: border-box; width: 100%; height: 100%; padding: 0;
+  background: var(--tip-bg); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums;
+  border: solid var(--rule); border-width: 0 1px; border-radius: 0; text-align: center;
+}
+:is(.trade-res-hint, .dt-term) input::-webkit-inner-spin-button { appearance: none; }
+:is(.trade-res-hint, .dt-term) .gold-stepper :focus-visible { position: relative; z-index: 1; outline-offset: -2px; }

@@ -356,16 +356,16 @@ fn an_age_that_changes_no_house_starts_no_rise_and_ends_none() {
     look(&gpu, &mut board, 1.25, 6.1);
     assert!(!board.rising(), "every house was there before");
     // It grows, and the age follows on its way up. The other board is told of both at once.
-    let mut boards = [7, 8].map(|era| {
+    let mut boards = [5, 6].map(|era| {
         let mut board = land(&gpu, true);
-        town(&mut board, 0, 7);
+        town(&mut board, 0, 5);
         load(&mut board);
         look(&gpu, &mut board, 1.25, 5.);
         town(&mut board, 1, era);
         look(&gpu, &mut board, 1.25, 6.);
         assert!(board.rising(), "{era}");
         look(&gpu, &mut board, 1.25, 6.2);
-        town(&mut board, 1, 8);
+        town(&mut board, 1, 6);
         board
     });
     let mut both = |seconds| {

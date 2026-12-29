@@ -17,10 +17,10 @@ const flat = (p: Pt) => ({ x: 3 * p.x - 40, y: 3 * p.y + 25 });
 const leaned = (p: Pt, rise = 0) => ({ x: 2.6 * p.x - 1.5 * p.y + 90, y: p.x + 1.8 * p.y - 2 * rise - 30 });
 
 /** The outline of whatever is filled for these moments, in screen space. */
-function drawn(plan: Partial<MomentPlan>, t: number, table: boolean): Pt[] {
+function drawn(plan: Partial<MomentPlan>, t: number, table: boolean, reach?: number): Pt[] {
   const at: Pt[] = [], put = (x: number, y: number) => at.push({ x, y });
   const ctx = new Proxy({ moveTo: put, lineTo: put, createLinearGradient: () => ({ addColorStop() {} }) }, { get: (o, k) => (o as Record<PropertyKey, unknown>)[k] ?? (() => {}), set: () => true });
-  const view = { toScreen: table ? leaned : flat, table, hexPx: 3 * HEX_SIZE, zoom: 3, dpr: 1, colorOf: () => '#345', city: () => ({ population: 5, owner: 0, ring: 'medieval-walls' }) };
+  const view = { toScreen: table ? leaned : flat, table, hexPx: 3 * HEX_SIZE, zoom: 3, dpr: 1, colorOf: () => '#345', city: () => ({ population: 5, owner: 0, ring: 'medieval-walls', reach }) };
   drawMomentGround(ctx as unknown as CanvasRenderingContext2D, { tiles: [], walls: [], ...plan } as unknown as MomentPlan, t, view as unknown as MomentView);
   return at;
 }
@@ -35,13 +35,13 @@ it.each([true, false])('fills just the hex that changes hands, on the table: %s'
   });
 });
 
-it('runs the light of new Walls round the solid ring, from its foot to its top', () => {
+it.each([[undefined, 20.2], [29, 21.46], [60, 44.4]])('runs the light of new Walls round the solid ring, from its foot to its top, in a town that goes %s far', (reach, ring) => {
   const hex = { q: 4, r: 3 }, c = worldOf(hex);
-  const at = drawn({ walls: [{ city: 1, at: hex, fromHp: 0, toHp: 50, tile: 0, t: 1000 }] }, 1750, true);
+  const at = drawn({ walls: [{ city: 1, at: hex, fromHp: 0, toHp: 50, tile: 0, t: 1000 }] }, 1750, true, reach);
   expect(at).toHaveLength(144);
   for (const p of at) {
     // Undone for each height: somewhere between the foot and the top, the point lies on the ring.
-    const off = [0, 2.2].map((rise) => { const x = p.x - 90, y = p.y + 30 + 2 * rise, d = 2.6 * 1.8 + 1.5; return Math.hypot((1.8 * x + 1.5 * y) / d - c.x, (2.6 * y - x) / d - c.y) - 20.2; });
+    const off = [0, 2.2].map((rise) => { const x = p.x - 90, y = p.y + 30 + 2 * rise, d = 2.6 * 1.8 + 1.5; return Math.hypot((1.8 * x + 1.5 * y) / d - c.x, (2.6 * y - x) / d - c.y) - ring; });
     expect(Math.min(...off.map(Math.abs), off[0]! * off[1]! < 0 ? 0 : 9)).toBeLessThan(0.9);
   }
 });

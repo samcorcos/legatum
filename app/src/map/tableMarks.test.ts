@@ -3,10 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { BUILDING_NAME } from '../data';
 import { hexToPixel, tileIndex } from '../hex';
 import type { BuildingKind, Faction, Hex, PlayerView, UnitView } from '../types';
-import { CITY_TIERS, cityTier } from './cityArt';
-import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, CITY_UNIT_DROP, HEX_SIZE, pieceOffset, sealRadius } from './grid';
+import { CITY_TIERS, cityTier, type CityTier } from './cityArt';
+import type { TownLook } from './cityOrigin';
+import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, sealRadius, townStack } from './grid';
 import { alarmBy } from './render';
-import { badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceHeight, pieceRise, pieceSpot, placePlates, plateStem, restingBadges, shotStart, slidePlate, TOWN_SCALE, townBox, townCore, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces, weaponSpot } from './tableMarks';
+import { badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceHeight, pieceRise, pieceSpot, placePlates, plateStem, restingBadges, shotStart, slidePlate, TOWN_REACH, townBox, townCore, townReach, townTower, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces, weaponSpot } from './tableMarks';
 import { CONTACT } from './unitPoses';
 import { drawUnitStandard, standardBox, symbolInk } from './unitStandard';
 import { FACTION_PALETTE } from '../theme';
@@ -29,6 +30,7 @@ const view = (units: Partial<UnitView>[]) => ({
   me: 0, width: 20, height: 20, cities: [], units: units.map((u, id) => ({ id, kind: 'Spearman', owner: 0, hp: 100, military: true, ...u })),
   tiles: Array.from({ length: 400 }, () => ({ terrain: 'Grassland', visible: true, explored: true })),
 }) as unknown as PlayerView;
+const look = (size: CityTier, age = 0, walled = false): TownLook => ({ age, size, walled });
 type Box = { x: number; y: number; w: number; h: number };
 const meet = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
@@ -196,19 +198,19 @@ describe('a unit\'s badge', () => {
     return least;
   };
   it('goes with an aircraft that clears every piece it shares its city with, stone and wings', () => {
-    const planes = AIRCRAFT.filter((p) => p !== 'drones').map((p) => [p, outline(p)] as const), apart = (a: number, b: number) => { const p = pieceOffset(a), q = pieceOffset(b); return { x: q.x - p.x, y: q.y - p.y }; };
+    const planes = AIRCRAFT.filter((p) => p !== 'drones').map((p) => [p, outline(p)] as const), apart = (a: number, b: number) => { const p = townStack(a), q = townStack(b); return { x: q.x - p.x, y: q.y - p.y }; };
     for (const pack of readdirSync('../assets/tabletop').filter((p) => p.startsWith('unit-')).map((p) => p.slice(5))) {
       if (planes.some(([p]) => p === pack)) continue;
       const piece = outline(pack);
       for (const [name, plane] of planes) for (const [place, back] of [[BESIDE_AIR, AIR_BESIDE], [0, AIR_BEHIND], ...pack === 'settler' ? [[1, AIR_BEHIND]] : []] as const)
         expect(gap(piece, plane, apart(place!, back!)), `${name} at ${back}, ${pack} at ${place}`).toBeGreaterThan(0.3);
     }
-    // No stone goes farther over the edge of the hex than one of two units, the first with the largest stone there is.
-    const over = (i: number, stone: number) => { const { x, y } = pieceOffset(i), down = y + HEX_SIZE * CITY_UNIT_DROP; return Math.max(Math.abs(x), Math.abs(x) / 2 + Math.abs(down) * Math.sqrt(3) / 2) + stone - HEX_SIZE * Math.sqrt(3) / 2; };
-    for (const [place, stone] of [[BESIDE_AIR, 20], [AIR_BESIDE, 13], [AIR_BEHIND, 13]] as const) expect(over(place, stone), `${place}`).toBeLessThan(over(0, 20));
+    // No stone beside one unit goes farther over the edge of the hex than one of two units, the first with the largest stone there is. Behind two there is only room farther out, where a large city goes on.
+    const over = (i: number, stone: number) => { const { x, y } = townStack(i); return Math.max(Math.abs(x), Math.abs(x) / 2 + Math.abs(y) * Math.sqrt(3) / 2) + stone - HEX_SIZE * Math.sqrt(3) / 2; };
+    for (const [place, stone] of [[BESIDE_AIR, 20], [AIR_BESIDE, 13]] as const) expect(over(place, stone), `${place}`).toBeLessThanOrEqual(over(0, 20));
   }, 20_000);
   it('of an aircraft covers nothing of its neighbours, and little of the one straight behind a shared city on a turned table', () => {
-    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Fighter' }]), at = hexToPixel({ q: 5, r: 5 }, HEX_SIZE), row = HEX_SIZE * CITY_UNIT_DROP;
+    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Fighter' }]), at = hexToPixel({ q: 5, r: 5 }, HEX_SIZE);
     const ring = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]].map(([q, r]) => hexToPixel({ q: 5 + q!, r: 5 + r! }, HEX_SIZE));
     const [plane, man] = (['Fighter', 'Archer'] as const).map((kind) => pieceHeight(v, { ...v.units[0]!, kind }, 'Rome'));
     /** The most of any neighbour, from his feet to the top of his head, that the badge hides. */
@@ -217,12 +219,11 @@ describe('a unit\'s badge', () => {
       const badge = { x: x - cloth.half, y: y + cloth.top, w: 2 * cloth.half, h: cloth.bottom - cloth.top };
       return Math.max(...ring.map((p) => { const { foot, front, badge: his } = pieceSpot(c, W, H, p, man!), top = his.y + r + 7, box = { x: foot.x - 9 * zoom, y: top, w: 18 * zoom, h: front.y - top }; return meet(badge, box) / (box.w * box.h); }));
     };
-    const shared = (i: number) => ({ x: pieceOffset(i).x, y: pieceOffset(i).y + row });
     for (const zoom of [0.8, 1.25, 2.4, 4.8]) expect(hidden(zoom, 0, { x: 0, y: 0 }), `zoom ${zoom}`).toBe(0);
     // Turned so, one hex lies straight behind another. A badge hides 42% of a man where it lies wholly over him, as that of a lone piece does here.
     expect(hidden(1.25, -30, { x: 0, y: 0 })).toBeGreaterThan(0.4);
-    expect(hidden(1.25, -30, shared(AIR_BEHIND))).toBeLessThan(0.2);
-    expect(hidden(1.25, -30, shared(AIR_BESIDE))).toBeLessThan(0.02);
+    expect(hidden(1.25, -30, townStack(AIR_BEHIND))).toBeLessThan(0.2);
+    expect(hidden(1.25, -30, townStack(AIR_BESIDE))).toBeLessThan(0.02);
   });
   it('of the aircraft shown over a city stands apart from its units\' and from the alarm beside the seal, zoomed out', () => {
     const pos = { q: 5, r: 5 }, v = { ...view([{ pos, kind: 'FieldCannon', occupation_lock: 3 }, { pos, kind: 'Settler', military: false }]), cities: [{ id: 9, pos, owner: 0 }] } as unknown as PlayerView;
@@ -393,17 +394,74 @@ describe('the plates of towns', () => {
   function place(towns: Hex[], units: Hex[], c: Camera, sides = new Map<number, PlateSide | null>()) {
     const v = view(units.map((pos) => ({ pos })));
     const rests = restingBadges(v, c, W, H, new Map([[0, 'Rome']]), new Map());
-    const rooms = towns.map((pos, id) => ({ id, pos, town: townBox(c, W, H, pos, 'town'), forms: [{ w: 120, h: 30 }], must: true }));
+    const rooms = towns.map((pos, id) => ({ id, pos, town: townBox(c, W, H, pos, look('town')), forms: [{ w: 120, h: 30 }], must: true }));
     return { rooms, rests, sides, at: placePlates(rooms, rests, sides) };
   }
 
   it('know how large the renderer draws each size of town', () => {
     const rust = readFileSync('../crates/render/src/board/towns.rs', 'utf8'), list = (from: RegExp) => from.exec(rust)![1]!.split(',').map(Number);
-    const scales = list(/pub fn scale\(population: u32\) -> f32 \{\s*\[([^\]]+)\]/), from = list(/const SIZES: \[u32; 4\] = \[([^\]]+)\]/);
-    expect(CITY_TIERS.map((size) => TOWN_SCALE[size])).toEqual(scales);
+    const most = list(/pub const MOST: f32 = ([\d.]+);/)[0]!, from = list(/const SIZES: \[u32; 4\] = \[([^\]]+)\]/);
+    const table = /const REACH: \[\[\[f32; 2\]; 4\]; 5\] = \[([^;]+)\];/.exec(rust)![1]!;
+    const reach = [...table.matchAll(/\[([\d.]+), ([\d.]+|MOST)\]/g)].map(([, open, walled]) => [Number(open), walled === 'MOST' ? most : Number(walled)]);
+    expect(TOWN_REACH.flat()).toEqual(reach);
+    expect(Math.max(...TOWN_REACH.flat(2))).toBe(most);
     expect(from.map(cityTier)).toEqual(CITY_TIERS);
-    const wide = CITY_TIERS.map((size) => townBox(cam(90), W, H, { q: 5, r: 5 }, size).w), flat = townBox(cam(90), W, H, { q: 5, r: 5 }, null).w;
-    wide.forEach((w, i) => expect(w / flat).toBeCloseTo(scales[i]!));
+    // The ages that share a row, and one past the last.
+    expect(Array.from({ length: 10 }, (_, age) => TOWN_REACH.findIndex((row) => row[3]![0] === townReach(look('metropolis', age))))).toEqual([0, 0, 0, 0, 1, 1, 2, 3, 4, 4]);
+    for (const age of [0, 5, 6, 7, 8]) for (const [i, size] of CITY_TIERS.entries()) for (const walled of [false, true]) {
+      expect(townBox(cam(90), W, H, { q: 5, r: 5 }, look(size, age, walled)).w).toBeCloseTo(2 * TOWN_REACH[[0, 0, 0, 0, 1, 1, 2, 3, 4][age]!]![i]![walled ? 1 : 0]! * cam(90).zoom);
+    }
+  });
+
+  /** One town of this look, seen so, with what its plate needs. */
+  const seen = (c: Camera, as: TownLook, pos = { q: 5, r: 5 }) => { const town = townBox(c, W, H, pos, as); return { id: 0, pos, town, tower: townTower(c, W, H, pos, as, town), forms: [{ w: 120, h: 30 }], must: true }; };
+  const HIGH = { 0: [7, 7, 9, 11], 4: [10, 13, 18, 22], 6: [10, 18, 30, 46], 7: [10, 22, 40, 62], 8: [10, 24, 44, 69] };
+  it.each([20, 35, 50, 70, 90].flatMap((lean) => [0, 45, 180, -100].map((turn) => [lean, turn] as const)))('lie close over the skyline and cover none of it, at lean %i and turn %i', (lean, turn) => {
+    const at = hexToPixel({ q: 5, r: 5 }, HEX_SIZE);
+    for (const zoom of [0.75, 1.25, 2.6]) for (const [age, highs] of Object.entries(HIGH)) for (const [i, size] of CITY_TIERS.entries()) {
+      const c = cam(lean, turn, zoom), as = look(size, Number(age)), reach = townReach(as), room = seen(c, as), plate = placePlates([room], [], new Map()).get(0)!;
+      // Its tallest roofs near the middle, then lower ones down to the houses at the edge.
+      let top = Infinity;
+      for (let out = 0; out <= 1; out += 0.05) for (let k = 0; k < 24; k++) {
+        const a = k * Math.PI / 12, high = 7 + (highs[i]! - 7) * Math.min(1, (1 - out) / 0.7);
+        top = Math.min(top, worldToScreen(c, W, H, at.x + out * reach * Math.cos(a), at.y + out * reach * Math.sin(a), high).y);
+      }
+      const gap = top - (plate.y + plate.h), what = `age ${age}, ${size}, ${zoom}x`;
+      expect(gap, what).toBeGreaterThan(-1);
+      // Beside a skyline 69 high, this is little.
+      expect(gap / zoom, what).toBeLessThan(16);
+      expect(plate.x + 60, what).toBeCloseTo(room.town.x + room.town.w / 2, 0);
+    }
+  });
+
+  it('see towers only where they rise over the far houses: over no low town, and never from above', () => {
+    for (const turn of [0, 70]) for (const size of CITY_TIERS) {
+      for (const lean of [20, 50, 90]) for (const age of [0, 3]) expect(seen(cam(lean, turn), look(size, age)).tower).toBeNull();
+      expect(seen(cam(90, turn), look(size, 8)).tower).toBeNull();
+    }
+    const { town, tower } = seen(cam(30), look('metropolis', 8));
+    // Narrower than the town, and right on top of its houses.
+    expect(tower!.w).toBeLessThan(0.4 * town.w);
+    expect(tower!.y + tower!.h).toBeCloseTo(town.y);
+    expect(tower!.h).toBeGreaterThan(30);
+  });
+
+  it.each([20, 35, 50])('keep off the badge of a unit behind the skyline, and off a neighbour\'s towers, at lean %i', (lean) => {
+    for (const turn of [0, 30, 90, 200]) {
+      const c = cam(lean, turn), v = view([[5, 4], [6, 4], [4, 5], [6, 5], [5, 6], [6, 6]].map(([q, r]) => ({ pos: { q: q!, r: r! } })));
+      const rests = restingBadges(v, c, W, H, new Map([[0, 'Rome']]), new Map(v.units.map((u) => [`${u.pos.q},${u.pos.r}`, { sorted: [u] }])));
+      expect(rests).toHaveLength(6);
+      const plate = placePlates([seen(c, look('metropolis', 8))], rests, new Map()).get(0)!;
+      for (const { badge } of rests) expect(meet(plate, badge)).toBe(0);
+    }
+    // The plate of the town behind would lie in front of the towers.
+    const c = cam(lean), near = seen(c, look('metropolis', 8), { q: 5, r: 6 }), far = { ...seen(c, look('hamlet'), { q: 5, r: 4 }), id: 1 };
+    expect(meet(placePlates([near, far], [], new Map()).get(1)!, near.tower!)).toBe(0);
+  });
+
+  it('that stand off from a skyline have a stem from its top, not across it', () => {
+    const { town, tower } = seen(cam(30), look('metropolis', 8)), plate = { x: town.x, y: tower!.y - 80, w: town.w, h: 30 };
+    expect(plateStem(town, plate, [tower!])!.from.y).toBeLessThan(tower!.y);
   });
 
   it('keep to their own town at every lean and turn', () => {
@@ -441,7 +499,7 @@ describe('the plates of towns', () => {
     const c = cam(25, 20, 1), towns = [[5, 5], [6, 5], [4, 6], [5, 4], [7, 4], [3, 6], [6, 6]].map(([q, r]) => ({ q, r }));
     const v = view([[5, 3], [6, 3], [4, 5], [7, 5], [5, 6], [4, 7], [8, 4]].map(([q, r]) => ({ pos: { q, r } })));
     const rests = restingBadges(v, c, W, H, new Map([[0, 'Rome']]), new Map(v.units.map((u) => [`${u.pos.q},${u.pos.r}`, { sorted: [u] }])));
-    const rooms = towns.map((pos, id) => ({ id, pos, town: townBox(c, W, H, pos, 'town'), forms: [{ w: 150, h: id < 2 ? 46 : 28 }, ...(short && id >= 2 ? [{ w: 80, h: 28 }, { w: 40, h: 28 }] : [])], must: id < 2 }));
+    const rooms = towns.map((pos, id) => ({ id, pos, town: townBox(c, W, H, pos, look('town')), forms: [{ w: 150, h: id < 2 ? 46 : 28 }, ...(short && id >= 2 ? [{ w: 80, h: 28 }, { w: 40, h: 28 }] : [])], must: id < 2 }));
     return { rooms, rests, sides, at: placePlates(rooms, rests, sides) };
   }
 
@@ -459,7 +517,7 @@ describe('the plates of towns', () => {
     expect([0, 1].map((id) => at.get(id)!.form)).toEqual([0, 0]);
     expect([...at.values()].some((p) => p.form)).toBe(true);
     const c = cam(), pos = { q: 5, r: 5 };
-    expect(placePlates([{ id: 0, pos, town: townBox(c, W, H, pos, 'town'), forms: [{ w: 150, h: 28 }, { w: 80, h: 28 }], must: false }], [], new Map()).get(0)!.form).toBe(0);
+    expect(placePlates([{ id: 0, pos, town: townBox(c, W, H, pos, look('town')), forms: [{ w: 150, h: 28 }, { w: 80, h: 28 }], must: false }], [], new Map()).get(0)!.form).toBe(0);
   });
 
   it('come back whole and close once the crowd has gone', () => {
@@ -477,7 +535,7 @@ describe('the plates of towns', () => {
 
   it('go without only where they need not show, and never far off', () => {
     // One town walled in by the plates of its neighbours.
-    const c = cam(), hex = { q: 5, r: 5 }, town = townBox(c, W, H, hex, 'town'), mid = town.x + town.w / 2;
+    const c = cam(), hex = { q: 5, r: 5 }, town = townBox(c, W, H, hex, look('town')), mid = town.x + town.w / 2;
     const wall = [-80, 80].flatMap((dx) => [-90, -45, 0, 45, 90].map((dy) => ({ dx, dy }))).concat([-90, -45, 45, 90].map((dy) => ({ dx: 0, dy })))
       .map(({ dx, dy }) => ({ pos: { q: 1, r: 1 }, rect: { x: mid + dx - 40, y: town.y + dy, w: 80, h: 45 }, badge: { x: mid + dx - 40, y: town.y + dy, w: 80, h: 45 } }));
     const room = { id: 0, pos: hex, town, forms: [{ w: 150, h: 28 }, { w: 80, h: 28 }, { w: 40, h: 28 }] }, sides = new Map<number, PlateSide | null>();
@@ -687,7 +745,7 @@ describe('the plates of towns', () => {
     const at = hexToPixel({ q: 5, r: 5 }, HEX_SIZE), on = new Board(tableStandIn(20, 20, 80, (x, y) => LEVEL_GROUND + Math.max(0, 50 - 2 * Math.hypot(x - at.x, y - at.y))));
     const c: Camera = { ...at, zoom, table: { lean: 50, turn: 0, board: on } }, v = view([]), pills: Box[] = [], ctx = new Proxy({ measureText: () => ({ width: 27 }), roundRect: (x: number, y: number, w: number, h: number) => pills.push({ x, y, w, h }) }, { get: (o, k) => (o as Record<PropertyKey, unknown>)[k] ?? (() => {}), set: () => true });
     (v.tiles[tileIndex({ q: 5, r: 5 }, 20, 20)] as { wonder?: string }).wonder = 'MountFuji';
-    const town = townCore(c, W, H, { q, r }, size), peak = worldToScreen(c, W, H, at.x, at.y);
+    const town = townCore(c, W, H, { q, r }, look(size)), peak = worldToScreen(c, W, H, at.x, at.y);
     drawWonderBadges(ctx as unknown as CanvasRenderingContext2D, v, c, W, H, 1, false, [], [], new Set(), undefined, false, [town])();
     const [pill] = pills;
     expect(meet(pill!, town)).toBe(0);
@@ -744,7 +802,7 @@ describe('the plates of towns', () => {
     c.y += 280;
     (v.tiles[tileIndex({ q: 5, r: 5 }, 20, 20)] as { wonder?: string }).wonder = 'Uluru';
     const ctx = new Proxy({ measureText: () => ({ width: 27 }), roundRect: (x: number, y: number, w: number, h: number) => pills.push({ x, y, w, h }), moveTo: (x: number, y: number) => ends.push({ x, y }) }, { get: (o, k) => (o as Record<PropertyKey, unknown>)[k] ?? (() => {}), set: () => true });
-    const towns = [townCore(c, W, H, { q: 6, r: 4 }, 'hamlet'), townCore(c, W, H, { q: 3, r: 8 }, 'city')];
+    const towns = [townCore(c, W, H, { q: 6, r: 4 }, look('hamlet')), townCore(c, W, H, { q: 3, r: 8 }, look('city'))];
     drawWonderBadges(ctx as unknown as CanvasRenderingContext2D, v, c, W, H, 1, false, [], [], new Set(), undefined, false, towns)();
     expect(ends).not.toHaveLength(0);
     for (const town of towns) expect(meet(pills[0]!, town)).toBe(0);

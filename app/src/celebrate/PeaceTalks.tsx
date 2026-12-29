@@ -176,11 +176,11 @@ export function PeaceTalks() {
 
   if (!view || screen.kind === 'idle') return null;
   if (screen.kind === 'deal') {
-    const { team, offer, initialKind: kind, initialGold: gold, initialGpt: gpt, initialResources: resources } = screen;
-    const key = `${seat}:${team}:${offer?.id ?? ''}:${kind ?? ''}:${gold ?? 0}:${gpt ?? 0}:${JSON.stringify(resources ?? [])}`;
+    const { team, offer, initialKind: kind, initialGold: gold, initialGpt: gpt, initialFood: food, initialResources: resources } = screen;
+    const key = `${seat}:${team}:${offer?.id ?? ''}:${kind ?? ''}:${gold ?? 0}:${gpt ?? 0}:${food ?? 0}:${JSON.stringify(resources ?? [])}`;
     // With an offer of theirs open, a deal is an answer to it: any other terms replace it.
-    return offer ? <AnswerTable key={key} view={view} offer={offer} asked={gold !== undefined ? { kind, gold, gpt, resources } : undefined} chain={false} close={closeManual} />
-      : <DealTable key={key} view={view} team={team} initialKind={kind} initialGold={gold} initialGpt={gpt} initialResources={resources} close={closeManual} />;
+    return offer ? <AnswerTable key={key} view={view} offer={offer} asked={gold !== undefined ? { kind, gold, gpt, food, resources } : undefined} chain={false} close={closeManual} />
+      : <DealTable key={key} view={view} team={team} initialKind={kind} initialGold={gold} initialGpt={gpt} initialFood={food} initialResources={resources} close={closeManual} />;
   }
   if (screen.kind === 'call') return <CallTable key={`${seat}:${screen.call.id}`} view={view} call={screen.call} close={closeManual} />;
   if (screen.kind === 'war') {

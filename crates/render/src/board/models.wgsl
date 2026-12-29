@@ -3,8 +3,11 @@
 // A row for each pose, three texels a bone.
 @group(3) @binding(1) var poses: texture_2d<f32>;
 
-// How far a town's fires spread from its middle, east and south: `towns::FIRE`.
-const FIRE = vec2f(28.8,16.4);
+// One of the roofs picked in towns::fires, from the middle of the town.
+fn roof_at(fires: u32, i: u32) -> vec2f {
+    let one = fires>>(3u+9u*i);
+    return (vec2(f32(one&31u)/31.,f32((one>>5u)&15u)/15.)-.5)*60.;
+}
 // `works::PILLAGED`: not a town's fires, but a work burnt from end to end.
 const PILLAGED = 7u;
 // `scatter::TREE`: a tree, which burns with nothing and shows the page's marks.
@@ -48,7 +51,8 @@ struct Stand {
     @location(10) tint: vec4f,
     // What doesn't bend has the wind here (`wind::give`), or how far a work's parts are (`works::moved`).
     @location(11) blend: vec4u,
-    // How a boat tips on the swell (`afloat::ride`), an aircraft banks (`flight::Air`) or a piece leans (`leant`).
+    // How a boat tips on the swell (`afloat::ride`), an aircraft banks (`flight::Air`) or a piece leans (`leant`). On a town of tall
+    // buildings, its windows (`windows::Windows::of`).
     @location(12) tip: vec2f,
 }
 struct Solid {
@@ -62,6 +66,8 @@ struct Solid {
     // The middle of what it stands on, and its fires.
     @location(6) @interpolate(flat) foot: vec3f,
     @location(7) @interpolate(flat) fires: u32,
+    // Where a town's windows begin, and how many it has.
+    @location(8) @interpolate(flat) windows: vec2u,
 }
 fn turned(p: vec3f, a: f32) -> vec3f {
     let c = cos(a);
@@ -164,7 +170,7 @@ fn bent(h: Hold, s: Stand) -> mat3x4f {
 }
 fn placed(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+turned(p*s.at.w,s.turn); }
 fn solid(w: vec3f, n: vec3f, c: Corner, s: Stand) -> Solid {
-    return Solid(board.view*vec4(w,1.),w,vec4(turned(n,s.turn),c.n.w),c.uv,c.extra,s.owner.rgb,s.tint,s.at.xyz,0u);
+    return Solid(board.view*vec4(w,1.),w,vec4(turned(n,s.turn),c.n.w),c.uv,c.extra,s.owner.rgb,s.tint,s.at.xyz,0u,vec2u(0u));
 }
 // How deep in the fog of war a place on a tree or a prop is. Seen from the side, what stands up out of it is clear,
 // but on land just found it comes out with its ground. Now, then at rest, as `fogs_on`.
@@ -189,6 +195,7 @@ fn worked(v: vec4f, c: Corner, s: Stand) -> vec3f {
     v.tint = vec4(v.tint.rgb*ruffled(s.at.xy,s.blend),v.tint.w);
     v.extra.z = max(v.extra.z,s.owner.w);
     v.fires = s.rows.x|(s.rows.y<<16u);
+    v.windows = vec2u(s.tip*32767.+.5);
     if driven_off(c,s) { v.clip = vec4(0.,0.,2.,1.); }
     if v.fires == TREE || v.fires == PROP {
         // What is lost in the fog goes back from the eye, so that it cuts no hole in a wonder that stands there.
@@ -233,14 +240,6 @@ fn rides(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+leant(turned(p*s.at.w,s.
 @vertex fn bending_sun(c: Corner, h: Hold, s: Stand) -> @builtin(position) vec4f {
     return board.sun_view*vec4(rides(vec4(c.p,1.)*bent(h,s),s),1.);
 }
-fn speck(p: vec2f) -> f32 {
-    let i = floor(p);
-    let f = p-i;
-    let s = f*f*(3.-2.*f);
-    let a = mix(chance(i),chance(i+vec2(1.,0.)),s.x);
-    return mix(a,mix(chance(i+vec2(0.,1.)),chance(i+vec2(1.,1.)),s.x),s.y);
-}
-fn chance(p: vec2f) -> f32 { return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.547); }
 // How black the fires have left a place, `at` from the town's middle.
 fn charred(fires: u32, at: vec3f) -> f32 {
     let grown = fires&7u;
@@ -251,8 +250,7 @@ fn charred(fires: u32, at: vec3f) -> f32 {
     let ragged = 3.2*(speck(at.xy*.55)-.5)+1.6*(speck(at.xy*1.7+at.z)-.5);
     var black = 0.;
     for (var i = 0u; i < max(grown,2u)-1u; i++) {
-        let one = fires>>(3u+9u*i);
-        let spot = vec2(f32(one&31u)/31.-.5,f32((one>>5u)&15u)/15.-.3)*FIRE;
+        let spot = roof_at(fires,i);
         let far = distance(at.xy,spot)+ragged;
         black = max(black,1.-smoothstep(.45,1.,far/select(7.5,5.,grown == 1u)));
     }
@@ -272,8 +270,7 @@ fn firelight(fires: u32, at: vec3f, n: vec3f, paint: vec3f, black: f32) -> vec3f
     if grown < 2u || grown == PILLAGED { return vec3(0.); }
     var light = 0.;
     for (var i = 0u; i < grown-1u; i++) {
-        let one = fires>>(3u+9u*i);
-        let to = vec3(vec2(f32(one&31u)/31.-.5,f32((one>>5u)&15u)/15.-.3)*FIRE,2.5)-at;
+        let to = vec3(roof_at(fires,i),2.5)-at;
         let far = length(to);
         light += max(dot(n,to)/far+.25,0.)*(1.-smoothstep(2.,11.,far));
     }
@@ -329,7 +326,7 @@ fn stirred(own: vec3f, mark: f32, p: vec3f, pixel: f32) -> vec3f {
     // Pale water catches less of it, or it would flare.
     return own*(1.+wet*(.4*light+.75*(1.-own.g)*smoothstep(.16,.42,light)));
 }
-@fragment fn solid_color(v: Solid) -> @location(0) vec4f {
+fn coloured(v: Solid) -> vec4f {
     var n = normalize(v.n.xyz);
     let own = textureSample(paint,repeated,v.uv);
     let through = max(v.extra.z,v.extra.w*(1.-own.a));
@@ -377,4 +374,13 @@ fn stirred(own: vec3f, mark: f32, p: vec3f, pixel: f32) -> vec3f {
     let away = fog(v.p);
     let passing = max(veil.x-veil.y,0.)/max(1.-veil.y,.001);
     return vec4(mix(mark.rgb+mix(color,away,passing)*(1.-mark.a),away,veil.y),1.-veil.x);
+}
+@fragment fn solid_color(v: Solid) -> @location(0) vec4f { return coloured(v); }
+// A town of tall buildings with a piece behind it or in it. Only this one leaves pixels out, since a chip may draw whatever does
+// that more slowly. It opens in a fixed grain of the screen, so it needs no order and stands still while nothing moves.
+@fragment fn town_color(v: Solid) -> @location(0) vec4f {
+    // Painted first: the paint is read by how it runs on from pixel to pixel, which one that is left out may not tell.
+    let color = coloured(v);
+    if window(v.p,v.foot.z,v.windows) > dither(v.clip.xy) { discard; }
+    return color;
 }

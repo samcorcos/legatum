@@ -114,6 +114,8 @@ Current principles and decisions, one line each with date and who. The user's fu
 - Sparta drops unit-kill healing, keeps city-capture healing (rules 165, 2026-12-22, [#2303](https://github.com/samcorcos/legatum/issues/2303)): Spartan melee units no longer heal on destroying enemy military units (`Event::SpartaKillHeal` removed), while capturing a city still fully heals Spartan melee units within 2 tiles (`Event::SpartaConquest`, `FactionRule::SpartaCaptureHeal`). Reason: early Hoplite rush pressure and pre-Turn-60 eliminations were too snowballing when kills healed attackers back to full; keeping capture healing rewards finishing sieges without making every skirmish self-healing.
 - Industry is standard in all new games, including Blitz (#3930, 2026-12-29). See [the decision](../../../docs/design/decisions/2026-12/29-industry-default.md).
 
+- Roadworks (#3941, 2026-12-29) get one chance to bypass foreign land when built, bought or awarded. Sam ruled out automatic rerouting after border changes or war. See [the decision](../../../docs/design/decisions/2026-12/29-roadworks-bypass.md).
+
 ## How to propose
 
 Use a short template: broken rule, flavour-linked constraint, path to 10 VP, visible counter. State the feasibility check result from `legatum-rules`. Offer a recommendation, not a menu. When the user pushes back, update this skill (one line here, detail in a reference) in the same turn.

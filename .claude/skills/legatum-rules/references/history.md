@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 186 (2026-12-29).** New Roadworks and Tambos can add a bypass between the owner's cities when all existing routes cross foreign territory (#3941, see `movement.md`). Road layout can change. Saves and tapes from earlier rules are refused.
+
 **Rules 184 (2026-12-28).** Industry (Beta) has its own technology tree (#3784). It adds Pike and Shot, Scientific Method, Automobile, Penicillin and Semiconductors, drops Military Engineering, Heavy Ordnance and Composite Armour, and puts every strategic resource on a different technology from the units that use it. Standard keeps its tree and plays as before; every empire now starts knowing the technologies its own tree leaves out, so their ids are in every save. See `research-and-eras.md`.
 
 **Rules 183 (2026-12-28).** Industry (Beta) composable material chains (#3691): `Forge` (`180` Prod, pop 3) converts `1 Iron → 1 Steel`, new independent `BuildingKind::MunitionsWorks` (`200` Prod, pop 4, `Industrialization`) converts `1 Niter + 1 Coal → 1 Munitions`, `Factory` (drops Coal in Industry) converts `1 Steel + 1 Oil → 1 Machines` from `Combustion`, `SteamPower` adds `+2 Iron` per improved Iron deposit (`+4` for Germany), Machine Age `Steel` displays as `Indirect Fire`, and units adopt the clean 1-material-per-unit progression with 4-layer acyclic supply resolution (`Player::industry_supply` replaces `Player::steel_idle`, adding `Event::MunitionsShortage` and `Event::MachinesShortage`). Standard games (`industry = false`) are unaffected. See `economy-and-purchases.md`.

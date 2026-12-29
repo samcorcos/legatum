@@ -17,7 +17,7 @@ import type { Event, PlayerView } from '../types';
  *   - A built wonder is the one the view lists on that tile, and one being built is as far on as the view says of its city. Both are public
  *     also on land the seat has not explored, so a row is the tile, the name and the stage and nothing else.
  *   - Fish swim on a tile in sight now where the view lists Fish.
- *   - A caravan is one the view lists among the seat's own goods, and its road runs over explored tiles by the links the view has there.
+ *   - A caravan is one the view lists for this seat, and its road runs over explored tiles by the links the view has there.
  *   - Border lines lie on explored tiles the view gives an owner, on the sides toward another's or unexplored land.
  *   - Roads lie on explored tiles only, and leave by the sides the view has there. So do rivers.
  *   - While a turn plays back (`before`, the seat's own view of the turn before), a town, a work, a camp, a ruin, a road

@@ -32,11 +32,10 @@ import { isScoreGame, LAST_TURNS_WARNING, thousands } from '../score';
 
 /**
  * Desktop and tablet top bar compaction, in order: each step hides more secondary text (all of it
- * stays in the tooltips, except the population and an online game's connection word) until the totals fit and the research cell shows its text in full. The
- * Egypt's Royal Tomb readout goes to its short form ("6/15") early, before the brand or the Gold income go. The
- * resource names go late,
- * and the painted resource art keeps the strategic resources apart after them. The "Pop." word goes first, and shortage chips keep their names at every size. The
- * 'words' step, needed mostly on a touch tablet about 800 px wide, drops the population, "of 300", the words "Treasury" and "Turn"
+ * stays in the tooltips, except the population and an online game's connection word) until the totals fit and the research cell shows its text in full.
+ * "Pop." goes first. Egypt's Royal Tomb readout shortens to "6/15" before the brand or the Gold income go.
+ * Resource names disappear together. Icons identify the resources and alert marks flag shortages.
+ * The 'words' step, needed mostly on a touch tablet about 800 px wide, drops the population, "of 300", the words "Treasury" and "Turn"
  * (T12) and, beside a treasury warning, the Gold loss.
  * An online game's connection keeps only its coloured mark from the 'online' step (a banner over the map says when the
  * seat is taken or the game is reconnecting; its tooltip says every state).

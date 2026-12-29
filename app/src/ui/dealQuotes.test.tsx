@@ -454,6 +454,28 @@ describe('online advisor treaty prices', () => {
 });
 
 describe('useHostResourceQuotes', () => {
+  it('only asks for the settled Food amount and ignores a late quote for the old amount', async () => {
+    vi.useFakeTimers();
+    const replies: ((q: DealSuggestion) => void)[] = [];
+    const request = vi.fn(() => new Promise<DealSuggestion>((resolve) => replies.push(resolve)));
+    useGame.setState({ client: Object.assign(makeOnlineClient(request), { suggestTradeGold: undefined, canQuoteDealTrade: () => true }) });
+    const { result, rerender } = renderHook((food) =>
+      useHostResourceQuotes(view, true, Math.abs(food))?.(1, -2, [], food), { initialProps: 1 });
+    rerender(2);
+    rerender(3);
+    expect(request).toHaveBeenCalledTimes(1);
+    act(() => { vi.advanceTimersByTime(201); });
+    expect(request).toHaveBeenLastCalledWith(view.me, 1, 'Trade', -2, [], 3);
+    expect(request).toHaveBeenCalledTimes(2);
+    await act(async () => replies[0]({ acceptable: true, gold: 9, affordable: true }));
+    expect(result.current).toBeUndefined();
+    await act(async () => replies[1]({ acceptable: true, gold: 0, affordable: true }));
+    expect(result.current?.gold).toBe(0);
+    rerender(-3);
+    expect(result.current).toBeUndefined();
+    expect(request).toHaveBeenLastCalledWith(view.me, 1, 'Trade', -2, [], -3);
+  });
+
   it('asks again after a client switch dropped the first answer, and never twice at once', async () => {
     const onlineClient = () => {
       const pending: Array<{ resolve: (q: DealSuggestion) => void; reject: (e: Error) => void }> = [];

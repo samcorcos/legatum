@@ -1017,6 +1017,10 @@
      "t": "Roads come two ways, and neither is ever removed. The Mongol Yam Relay Station lays roads once, when it is finished. They link every city on the map to the station’s city, enemy land included. While a station stands, a city founded later is linked the next turn. Any empire can also build Roadworks (140 Production, or buy it with Gold, after Engineering). Roadworks is a one-time build that links its city to every city within 8 tiles, whoever owns it, and to any city founded there later. It also gives +1 Gold. The Inca build the Tambos instead: 70 Production, +1 Food, and it links cities within 10 tiles (14 with Railways). Friendly units resting in a city with Tambos heal +10 health faster. Roads help both sides, so expect your rivals to use them."
     },
     {
+     "k": "p",
+     "t": "When you build, buy or earn Roadworks or Tambos, they try to reach your nearby cities through your team’s territory or unclaimed land. If every road to a city crosses foreign land, they add a bypass where possible. They won’t add another if borders shift or war breaks out."
+    },
+    {
      "k": "h",
      "t": "Rivers"
     },

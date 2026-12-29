@@ -7,7 +7,7 @@
 use super::{packets::Sight, relief::smooth, scatter};
 use crate::noise::{hash3, neighbor_index};
 use serde::Deserialize;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const PACK: &str = "caravans";
 /// How often a second they ask to be drawn. At the normal zoom that is about a point each time, and twice as often cost
@@ -436,8 +436,13 @@ impl Caravans {
         self.place();
     }
 
-    /// Everyone on the roads, round the pieces that stand there.
-    pub fn shown(&self, pieces: &[scatter::Stand]) -> impl Iterator<Item = Shown> {
+    /// Everyone on the roads, round the pieces that stand there. `gates` is how far out the gates of the towns are that go
+    /// past their own hex: one comes out of those only there, or it would drive over the houses.
+    pub fn shown(
+        &self,
+        pieces: &[scatter::Stand],
+        gates: &BTreeMap<u32, f32>,
+    ) -> impl Iterator<Item = Shown> {
         self.out.iter().filter(|w| w.gone >= 0.).map(move |w| {
             let (route, way) = (&self.routes[w.route], &self.ways[w.route]);
             let place = |gone: f32| {
@@ -462,12 +467,21 @@ impl Caravans {
                 [x - b * side, y + a * side]
             };
             let (at, front) = (place(w.gone), place(w.gone + 2.));
+            let out = |town: Option<&u32>, far: f32| match town.and_then(|t| gates.get(t)) {
+                // A town that close to the next goes no farther than the side between them.
+                Some(gate) => {
+                    let gate = gate.min(way.long / 2. - 1.);
+                    smooth(gate - 8., gate, far)
+                }
+                None => smooth(SHUT, 26., far),
+            };
             Shown {
                 at,
                 turn: (front[1] - at[1]).atan2(front[0] - at[0]),
                 model: route.kind().0,
                 rolled: w.gone,
-                scale: smooth(SHUT, 26., w.gone.min(way.long - w.gone)),
+                scale: out(route.path.first(), w.gone)
+                    .min(out(route.path.last(), way.long - w.gone)),
             }
         })
     }
@@ -835,7 +849,11 @@ mod tests {
             c.set(vec![route(0, 9, 40, before)]);
             c.lay(course);
             let old = route(0, 9, 40, before).kind().0;
-            let count = |c: &Caravans, model| c.shown(&[]).filter(|s| s.model == model).count();
+            let count = |c: &Caravans, model| {
+                c.shown(&[], &BTreeMap::new())
+                    .filter(|s| s.model == model)
+                    .count()
+            };
             let out = count(&c, old);
             assert!(out > 5);
             for load in [40, 30] {
@@ -913,7 +931,7 @@ mod tests {
         let mut last: Option<Shown> = None;
         for k in 1..800 {
             c.go(k as f32 / 24.);
-            let Some(now) = c.shown(&piece).next() else {
+            let Some(now) = c.shown(&piece, &BTreeMap::new()).next() else {
                 break;
             };
             assert!(
@@ -951,5 +969,27 @@ mod tests {
         ] {
             assert!(read(seat, bad.clone()).is_err(), "{bad}");
         }
+    }
+
+    /// Out of a town that goes past its hex one comes at the gate, not among the houses.
+    #[test]
+    fn a_wide_town_shows_nobody_inside_its_gate() {
+        let mut c = Caravans::default();
+        c.set(vec![Route {
+            path: vec![0, 1, 2, 3],
+            load: 30,
+            era: 3,
+        }]);
+        c.lay(|t, _, _| vec![[62. * t as f32, 0.]]);
+        let gates = BTreeMap::from([(0, 42.)]);
+        let (mut near, mut far) = (f32::MAX, 0f32);
+        for k in 1..=(120 * RATE as usize) {
+            c.go(k as f32 / RATE as f32);
+            for s in c.shown(&[], &gates).filter(|s| s.scale > 0.) {
+                (near, far) = (near.min(s.at[0]), far.max(s.at[0]));
+            }
+        }
+        assert!(near > 33. && near < 37., "{near}");
+        assert!(far > 186. - 13. && far < 186. - 9., "{far}");
     }
 }

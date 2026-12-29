@@ -3,7 +3,7 @@
 // outline, spike or ring: those belong to the engraved 2D map, and over a painted miniature they look like a cartoon.
 // Everything is small, so that a figure stays in sight while it's hit, and it all steps aside for the plates.
 import { ARC, INTERCEPT_BURSTS, interceptImpacts, interceptPoses, rnd, type CombatPlan, type FxCapture, type FxClash, type FxDeath, type FxIntercept, type FxLoot, type FxShot, type Pt, type ShotKind } from './combatFx';
-import { AIR_HEIGHT, GUNPOWDER, HEAVY, PER_SHOT, airAt, cachedSprite, drawAircraft, drawInterceptLabel, drawLootAmount, drawPlane, drawRazed, drawTrail, easeOut, playFx, washDab, type AirShade, type FxView } from './combatFxDraw';
+import { AIR_HEIGHT, GUNPOWDER, HEAVY, PER_SHOT, visibleAirAt, cachedSprite, drawAircraft, drawInterceptLabel, drawLootAmount, drawPlane, drawRazed, drawTrail, easeOut, playFx, washDab, type AirShade, type FxView } from './combatFxDraw';
 import { airPlanImage } from '../unitArt';
 import { MACHINES } from './unitPoses';
 import type { Rect } from './compass';
@@ -521,9 +521,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     const met = (['striker', 'fighter'] as const).some((which) => x[which] && (v.plane?.(x, which, x.tMeet).share ?? 1) > 0);
     if (v.far) { if (!met) return; const m = v.toScreen(x.meet); speck('soot', x.seed, x.tMeet, 700, m, 3, 0.38, 0.35, 0.8); drawInterceptLabel(ctx, x, t, v); return; }
     const now = interceptPoses(x, t), planes = { striker: v.plane?.(x, 'striker', t), fighter: v.plane?.(x, 'fighter', t) };
-    /** Where one is on screen, if this seat sees it there. */
-    const spot = (which: 'striker' | 'fighter') => { const own = planes[which], p = now[which]; return own && own.share <= 0 ? null : own?.solid ? own.at : p && airAt(p, v); };
-    const sAir = spot('striker'), fAir = spot('fighter');
+    const sAir = visibleAirAt(now.striker, v, planes.striker), fAir = visibleAirAt(now.fighter, v, planes.fighter);
     drawTrail(ctx, x, 'striker', t, v, x.seed);
     if (x.fighter) drawTrail(ctx, x, 'fighter', t, v, x.seed + 50);
     for (const [i, b] of INTERCEPT_BURSTS.entries()) {

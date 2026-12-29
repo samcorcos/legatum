@@ -2,6 +2,17 @@ use crate::hex::Hex;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 
+/// Why no supply reached idle users in this allocation pass. Private to the owner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum ShortageReason {
+    Levy { free_turn: u32 },
+    Undelivered,
+    LeasedOut,
+    InactiveDeposits,
+    NoDeposit,
+}
+
 /// A quote at the instant a find made a city's current Buy affordable.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuinBuy {
@@ -927,6 +938,8 @@ pub enum Event {
     /// The number of this empire's buildings and units idle for lack of `resource` changed
     /// (0: supply covers every user again). Team-private.
     SupplyShortage {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<ShortageReason>,
         player: PlayerId,
         resource: crate::resources::Resource,
         idle: u32,

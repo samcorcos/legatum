@@ -8,6 +8,8 @@ use wgpu::{Device, Extent3d, Queue, TexelCopyTextureInfo, Texture, TextureFormat
 
 #[path = "board/settling.rs"]
 mod settling;
+#[path = "board/skyline.rs"]
+mod skyline;
 
 struct Gpu {
     device: Device,
@@ -1016,7 +1018,7 @@ fn a_gun_keeps_its_wheel_angle_through_a_shot() {
             })
             .unwrap();
         let pose = [
-            0., tile, x, y, 0., 0., 2., 0.46, 1., rolled, 0., x, y, 0., 0.,
+            0., tile, x, y, 0., 0., 2., 0.46, 1., rolled, 0., x, y, x, y, 0., 0.,
         ];
         assert_eq!(board.pose_units(&pose), [1]);
         gpu.picture(&mut board, [256, 256])
@@ -1134,6 +1136,8 @@ fn a_belt_stays_where_it_stopped_through_a_shot_and_a_fall() {
             0.,
             x,
             y,
+            x,
+            y,
             0.,
             0.,
         ];
@@ -1240,6 +1244,8 @@ fn a_declared_wheel_turns_by_the_ground_under_it() {
             1.,
             rolled,
             0.,
+            x,
+            y,
             x,
             y,
             lean,
@@ -1373,6 +1379,8 @@ fn a_declared_track_runs_by_the_ground_under_it() {
             0.,
             x,
             y,
+            x,
+            y,
             0.,
             0.,
         ];
@@ -1447,6 +1455,8 @@ fn a_declared_foot_never_breathes() {
                     1.,
                     0.,
                     0.,
+                    x,
+                    y,
                     x,
                     y,
                     0.,
@@ -2061,6 +2071,8 @@ fn giving(
             0.,
             x,
             y,
+            x,
+            y,
             lean,
             0.,
         ];
@@ -2210,6 +2222,8 @@ fn an_aircraft_in_the_air_fades_over_the_land() {
             gone,
             x,
             y,
+            x,
+            y,
             0.,
             0.,
         ];
@@ -2253,7 +2267,7 @@ fn a_struck_boat_rolls_as_far_with_the_swell_as_without() {
                 .unwrap();
             let (home, clip, hexes) = (home as f32, 0., 1.);
             let row = [
-                0., home, x, y, 0., 0., clip, 0., hexes, 0., 0., x, y, lean, 0.,
+                0., home, x, y, 0., 0., clip, 0., hexes, 0., 0., x, y, x, y, lean, 0.,
             ];
             assert_eq!(board.pose_units(&row).len(), 1);
             gpu.picture_at(&mut board, [320, 240], seconds)
@@ -2314,6 +2328,8 @@ fn a_boat_rides_the_swell_only_in_sight() {
             0.,
             x,
             y,
+            x,
+            y,
             0.,
             0.,
         ];
@@ -2365,6 +2381,8 @@ fn a_boat_rides_the_swell_only_in_sight() {
         1.,
         0.,
         0.,
+        x,
+        y,
         x,
         y,
         0.,
@@ -3556,7 +3574,10 @@ fn water_moves_at_the_wonders_somebody_built() {
             // Just past where it stops, the paint could still show it. Something else may have the map drawn again.
             let (far, asked) = look(0.28, 3.);
             assert_eq!(asked, 0, "{what} too far off");
-            assert!(far == look(0.28, 7.).0, "{what} moves too far off");
+            let later = look(0.28, 7.).0;
+            let (a, b) = (far.pixels(), later.pixels());
+            let apart: Vec<_> = a.zip(b).filter(|(a, b)| a != b).take(4).collect();
+            assert!(apart.is_empty(), "{what} moves too far off: {apart:?}");
         }
     }
 }
@@ -4078,6 +4099,86 @@ fn fish_swim_only_where_the_seat_sees_them() {
     look(&mut board, [x, y], 1.25);
     shot(&mut board, 6.);
     assert!(board.ambient() == 0, "the last seat's fish");
+}
+
+/// In the open, the town burns. Where the same flames would cross the Spearman, the solid figure hides them.
+#[test]
+fn roof_fires_stay_behind_the_garrison() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let count = (SIZE[0] * SIZE[1]) as usize;
+    let tiles = vec![("Desert", true, 0); count];
+    let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+    let known: Vec<_> = (0..count).map(|i| i > 0).collect();
+    let (size, _) = shores(&known, 4., [0; 4]);
+    let inland = [255, 0, 90, 58].repeat((size[0] * size[1]) as usize);
+    let mut board = bare_board(&gpu, &packet.to_string(), (size, inland));
+    let tile = 5 * SIZE[0] + 5;
+    let [x, y] = middle(tile);
+    let hurt = |board: &mut Board, burnt: u8| {
+        let city = serde_json::json!([0, [[tile, 7, 0, 1, "India", 0, 0, burnt, [150, 40, 80]]]]);
+        board.update_cities(&city.to_string()).unwrap();
+    };
+    hurt(&mut board, 0);
+    board
+        .update_units(r#"[0,[{"id":1,"kind":"Spearman","color":[150,40,80,255]}]]"#)
+        .unwrap();
+    let packs: Vec<_> = board
+        .packs_wanted()
+        .into_iter()
+        .filter(|p| p.starts_with("town-") || p == "unit-foot")
+        .collect();
+    gpu.install(&mut board, &packs);
+    board
+        .set_view([x, y - 6.], 2.4, 50., 0., [180., 120.])
+        .unwrap();
+    let pictures = |board: &mut Board| {
+        [0, 1, 3].map(|burnt| {
+            hurt(board, burnt);
+            gpu.picture_at(board, [360, 240], 0.)
+        })
+    };
+    let [clear, smoke, fire] = pictures(&mut board);
+    let flame = |p: &image::Rgba<u8>| p[0] > 215 && p[0] > p[2].saturating_add(100);
+    let hot: Vec<_> = fire
+        .enumerate_pixels()
+        .filter(|&(x, y, p)| flame(p) && !flame(smoke.get_pixel(x, y)))
+        .collect();
+    assert!(hot.len() > 35, "only {} flame pixels", hot.len());
+    // Step left from the normal garrison position, in front of the western roof.
+    let row: [f32; legatum_render::board::POSE] = [
+        0.,
+        tile as f32,
+        x - 16.,
+        y,
+        0.,
+        0.,
+        0.,
+        0.,
+        1.,
+        0.,
+        0.,
+        x,
+        y,
+        x,
+        y,
+        0.,
+        0.,
+    ];
+    assert_eq!(board.pose_units(&row), [1]);
+    let [guard, _, burning] = pictures(&mut board);
+    let hidden = hot
+        .iter()
+        .filter(|&&(x, y, _)| {
+            let figure = guard.get_pixel(x, y);
+            figure != clear.get_pixel(x, y) && figure == burning.get_pixel(x, y)
+        })
+        .count();
+    assert!(
+        hidden > 12,
+        "only {hidden} flame pixels hidden by the garrison"
+    );
 }
 
 /// Pennants fly over a town in its owner's colour. They stream only over a town in sight, and only while the clock runs.
@@ -4648,6 +4749,8 @@ fn mineral_deposits_clear_wide_unit_bases_and_stay_visible() {
                 0.,
                 0.,
                 0.,
+                mx,
+                my,
                 0.,
                 0.,
             ]);
@@ -4815,6 +4918,10 @@ fn mineral_deposit_stills() {
                 0.,
                 0.,
                 0.,
+                0.,
+                0.,
+                mx,
+                my,
                 0.,
                 0.,
             ]);
