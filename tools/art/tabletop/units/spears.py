@@ -1500,8 +1500,8 @@ def stride(stance, more, bones=21, count=32):
     foot come past it. His hips turn about the hip he stands on, so that they stay close to that leg, and are square again as the weight goes over."""
     base, keys, w = stance | more, [], WEIGHT
     ways = {s: np.array(v, float) for s, v in SWING.items()}
-    for i in range(33):
-        t = i / 32
+    for i in range(count + 1):
+        t = i / count
         k = dict(more)
         q = ((t - .0625) % 1) * 2  # 0 to 1 while his left leg swings, then 1 to 2 for his right.
         s, side, q = ('l', 1, q) if q < 1 else ('r', -1, q - 1)

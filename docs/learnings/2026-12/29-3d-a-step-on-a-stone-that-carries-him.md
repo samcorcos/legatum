@@ -10,4 +10,4 @@
   triangles. Hips tucked under by 5 degrees and a slightly lower path cured it, without a change to the mesh.
 - A foot pitched about its ball puts its toes or its heel into the stone. Lift it by as much as that end sinks (`TOE`, `HEEL` in `spears.py`). The renderer mixes poses in a straight line, so what
   is clear in each row stays clear between them.
-- `gait` with lifts at 1/16 and 9/16 needs a number of rows that divides by 16. 32 rows in place of 48 saved 16 KB, and the fastest turn from one row to the next is still 15 degrees.
+- `gait` with lifts at 1/16 and 9/16 needs a number of rows that divides by 16. 32 rows in place of 48 saved 16 KB, and the fastest turn from one row to the next is 15 degrees as written, 22 once the board has planted his feet (before: 22 and 24).

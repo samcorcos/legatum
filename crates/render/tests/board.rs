@@ -2510,6 +2510,9 @@ fn a_pack_whose_idle_runs_into_its_fall_is_refused() {
         .map(|f| (f.to_owned(), std::fs::read(folder.join(f)).unwrap()))
         .into();
     let mut list: serde_json::Value = serde_json::from_slice(&files["manifest.json"]).unwrap();
+    let idle = &list["clips"]["idle"];
+    let [first, count, poses] =
+        [&idle["first"], &idle["count"], &list["poses"]].map(|n| n.as_u64().unwrap() as u32);
     let mut install = |first: u32, poses: u32| {
         list["clips"]["idle"]["first"] = first.into();
         list["poses"] = poses.into();
@@ -2524,8 +2527,8 @@ fn a_pack_whose_idle_runs_into_its_fall_is_refused() {
             Ok(())
         })
     };
-    assert_eq!(install(150, 174), Ok(()));
-    assert!(install(126, 150).is_err());
+    assert_eq!(install(first, poses), Ok(()));
+    assert!(install(first - count, poses - count).is_err());
 }
 
 /// What the page marks on a hex shows all over it, also where a wood stands, and on no other hex.
