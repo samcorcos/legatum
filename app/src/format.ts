@@ -1564,7 +1564,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         ? `${who(ctx, e.by)} freed ${ctx.cityName(e.city)} and returned it to ${whom(ctx, e.to)}`
         : `${ctx.cityName(e.city)} returned to ${whom(ctx, e.to)} after the occupying garrison fell`, {
         at: e.at, players: [e.from, e.to, ...(e.by !== undefined ? [e.by] : [])], weight: 2,
-        tone: mine(e.to) ? 'good' : mine(e.from) ? 'bad' : 'neutral',
+        tone: mine(e.to) || (e.by !== undefined && mine(e.by)) ? 'good' : mine(e.from) ? 'bad' : 'neutral',
       });
     case 'CityCaptured': {
       // A combined assault that broke the city and its garrison in one stage is one line.

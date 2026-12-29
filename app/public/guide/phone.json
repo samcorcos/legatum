@@ -182,7 +182,7 @@
     },
     {
      "k": "p",
-     "t": "An Alliance gives shared sight and open borders. Each side’s units may enter the other’s land and pass through allied units of the same class, but cannot end on their tiles. Allied cities are also transit-only. It also changes how wars work (see below). Each empire pays 1 Gold per owned city each turn, and never less than 1 Gold in all."
+     "t": "An Alliance gives shared sight and open borders. Each side’s units may enter the other’s land and pass through allied units of the same class, but cannot end on their tiles. Your units can cross an ally’s city but not stop in it, unless they freed it (see Occupation lock). An Alliance also changes how wars work (see below). Each empire pays 1 Gold per owned city each turn, and never less than 1 Gold in all."
     },
     {
      "k": "p",
@@ -1211,6 +1211,10 @@
     {
      "k": "p",
      "t": "**Occupation lock.** A conquered city will not accept your rule while its old empire still fights. The unit that captures it stays as its garrison: it cannot move, shoot, or disband, and it fortifies by itself. Even ranged units cannot shoot out while occupying a city. If the garrison dies, replace it by the end of movement that turn. Otherwise the city goes back to the empire you took it from. Ranged attacks and air strikes can free a city this way. Only your own military unit on the tile can hold it. Scouts and Archers count. Teammates, civilians and aircraft do not. The replacement is locked too. Aircraft still based there are lost if the city goes back. Extra air strikes can destroy the city by killing its last people. The city itself is frozen: it builds nothing and buys nothing, though its Food, Gold and Science carry on. Both end as soon as you make Peace with the empire you took the city from, or that empire is eliminated. The same rule holds rivals: a padlock marks any unit, yours or theirs, held in a city it took."
+    },
+    {
+     "k": "p",
+     "t": "**Freeing a friend’s city.** When you take a city back from the empire that captured it from your ally or teammate, it returns to its owner at once, with all its people and buildings. You get no capture reward. The unit that freed it may stay on guard. If it leaves, it can’t come back, and no other unit of yours can take its place. In an ally’s city, it also steps out at the end of the turn if you are not at War with every enemy of the city’s owner."
     },
     {
      "k": "h",

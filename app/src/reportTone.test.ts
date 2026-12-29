@@ -164,6 +164,7 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   CityStarved: [['yours', ev({ type: 'CityStarved', city: 1, owner: 0, population: 2 }), 'bad']],
   CityLiberated: [
     ['lost', ev({ type: 'CityLiberated', city: 1, from: 0, to: 2, at: { q: 1, r: 1 } }), 'bad'],
+    ['you freed', ev({ type: 'CityLiberated', city: 1, from: 2, to: 1, by: 0, at: { q: 1, r: 1 } }), 'good'],
     ['freed for you', ev({ type: 'CityLiberated', city: 1, from: 2, to: 0, by: 1, at: { q: 1, r: 1 } }), 'good'],
     ['returned', ev({ type: 'CityLiberated', city: 1, from: 2, to: 0, at: { q: 1, r: 1 } }), 'good'],
   ],

@@ -983,7 +983,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                 .collect::<Vec<_>>(),
         )
         .weight(2)
-        .tone(ctx.swing(*to, *from)),
+        .tone(ctx.swing(by.filter(|b| mine(*b)).unwrap_or(*to), *from)),
         Event::CityCaptured {
             city,
             from,
