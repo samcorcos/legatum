@@ -1709,6 +1709,7 @@ mod tests {
         }
         s.player_mut(P1).gold = 10_000;
         let unit = crate::game::spawn_unit(&mut s, P1, UnitKind::Musketman, at(15, 6));
+        crate::resources::update_supply(&mut s, &mut Vec::new());
         let order = crate::Order::UpgradeUnit { unit };
         let own = |s: &GameState| {
             let v = crate::player_view(s, P1);
@@ -1717,6 +1718,7 @@ mod tests {
         assert_eq!(own(&s).upgrade_to, Some(UnitKind::Infantry));
         assert_eq!(own(&s).upgrade_supply_blocker, None);
         crate::game::spawn_unit(&mut s, P2, UnitKind::Spearman, at(9, 6));
+        crate::resources::update_supply(&mut s, &mut Vec::new());
         let u = own(&s);
         assert_eq!(u.upgrade_to, Some(UnitKind::Rifleman));
         assert_eq!(

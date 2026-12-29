@@ -892,7 +892,7 @@ pub fn building_stats(kind: BuildingKind) -> BuildingStats {
         // Mill
         FertilizerWorks => (220, Yields::ZERO, 0, Some(TechId::Industrialization)),
         HaberBoschPlant => (360, Yields::ZERO, 0, Some(TechId::MassMobilisation)),
-        MunitionsWorks => (200, Yields::ZERO, 0, Some(TechId::Industrialization)),
+        MunitionsWorks => (200, Yields::ZERO, 0, Some(TechId::Gunpowder)),
         Mill => (200, Yields::new(3, 0, 0, 0), 0, Some(TechId::Feudalism)),
         // Forge
         Forge => (

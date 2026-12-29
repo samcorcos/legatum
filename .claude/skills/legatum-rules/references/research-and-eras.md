@@ -84,13 +84,15 @@ Standard keeps the table above. Industry changes only the lines below; every oth
 
 | Era | Tech | Cost | What differs in Industry |
 |---|---|---:|---|
-| Renaissance | Gunpowder | 200 | Only reveals Niter |
+| Medieval | Machinery | 126 | Also reveals Coal |
+| Renaissance | Gunpowder | 200 | Reveals Niter and unlocks Munitions Works |
 | Renaissance | **Pike and Shot** (`PikeAndShot`, needs Gunpowder) | 204 | Musketman; Arquebusier |
 | Renaissance | Metallurgy | 208 | Also unlocks the Venetian Arsenal |
 | Renaissance | Banking | 212 | Also halves upgrade Gold (`data::upgrade_discount_tech`) |
 | Renaissance | Printing Press | 216 | |
 | Renaissance | **Scientific Method** (`ScientificMethod`, needs Printing Press) | 220 | +10% Science in cities with a University (`data::SCIENTIFIC_METHOD_PERCENT`) |
 | Industrial | Rifling, Ballistics | 344, 356 | Need Pike and Shot, not Gunpowder |
+| Industrial | Industrialization | 368 | Factory and Fertilizer Works. Coal is already visible. |
 | Industrial | Railways | 376 | Needs only Steam Power |
 | Machine Age | Replaceable Parts | 455 | No healing line |
 | Machine Age | Combustion | 460 | Reveals Oil; Oil Wells +1 Gold; no Early Tank |

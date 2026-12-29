@@ -10,7 +10,7 @@ import { tilePriceTags } from '../map/buyTilePrices';
 import { signedAmount } from './amountParts';
 import type { Breakdown, BuildingKind, CityBuildFocus, CityView, Hex, Order, OrderError, PlayerView, ProductionItem, ProductionOption, Resource, SupplyView, UnitKind, UnitView } from '../types';
 import { isStrategic, itemNeedsFor, RESOURCE_INFO, SUPPLY_PER_DEPOSIT, SUPPLY_PER_MINE, unitNeedFor, unitNeedsFor, type SupplyTarget } from '../resources';
-import { isIndustryMode, itemMachinesNeed, itemMunitionsNeed, itemSteelNeed, unitMachinesNeed, unitManufacturedNeed, unitMunitionsNeed, unitSteelNeed } from '../industry';
+import { MUNITIONS_PER_WORKS, isIndustryMode, itemMachinesNeed, itemMunitionsNeed, itemSteelNeed, unitMachinesNeed, unitManufacturedNeed, unitMunitionsNeed, unitSteelNeed } from '../industry';
 import { thousands } from '../score';
 
 /** The refusal every other row shares once this city has a purchase pending. */
@@ -211,7 +211,7 @@ export function resolveUpgradePlan(
         (oldGood === 'Steel' && iv0!.steel_supply < 1)
         || (oldGood === 'Munitions' && (
           !view.research?.known?.includes('Gunpowder')
-          || !view.research?.known?.includes('Industrialization')
+          || !view.research?.known?.includes('Machinery')
           || (iv0!.munitions_cities?.length ?? 0) < 1
           || (iv0!.coal_available ?? 0) < 1
           || (view.supply?.find((s) => s.resource === 'Niter')?.supplied.total ?? 0) < 1
@@ -251,12 +251,10 @@ export function resolveUpgradePlan(
       const coalReserved = reserved.get('Coal') ?? 0;
       const niterView = view.supply?.find((s) => s.resource === 'Niter');
       const coalView = view.supply?.find((s) => s.resource === 'Coal');
-      const oldUsesRawNiter = Boolean(unit.kind) && unitNeedFor(view, unit.kind!) === 'Niter';
-      const niterRelease = oldUsesRawNiter ? 1 : 0;
-      const niterSpare = (niterView?.spare ?? 0) - niterReserved + niterRelease;
+      const niterSpare = (niterView?.spare ?? 0) - niterReserved;
       const coalSpare = (coalView?.spare ?? 0) - coalReserved;
       if (iv) {
-        const mwCap = iv.munitions_cities?.length ?? 0;
+        const mwCap = (iv.munitions_cities?.length ?? 0) * MUNITIONS_PER_WORKS;
         const mwSpare = mwCap - (iv.munitions_used ?? 0) - (iv.munitions_reserved ?? 0) - reservedMunitions;
         if (mwSpare < 1) {
           return { blocker: mwCap === 0 ? 'Needs 1 Munitions: build a Munitions Works.' : 'No Munitions to spare after your queued orders: build another Munitions Works.', missingNeed: null };
@@ -803,13 +801,13 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
       const niterView = view.supply?.find((e) => e.resource === 'Niter');
       const coalView = view.supply?.find((e) => e.resource === 'Coal');
       const niterRevealed = Boolean(niterView?.revealed || view.research?.known?.includes('Gunpowder'));
-      const coalRevealed = Boolean(coalView?.revealed || view.research?.known?.includes('Industrialization'));
+      const coalRevealed = Boolean(coalView?.revealed || view.research?.known?.includes('Machinery'));
       if (!niterRevealed || !coalRevealed) return false;
       const availNiter = (niterView?.spare ?? 0) + (runningAdded.get('Niter') ?? 0) - (runningNet.get('Niter') ?? 0);
       const availCoal = (coalView?.spare ?? 0) + (runningAdded.get('Coal') ?? 0) - (runningNet.get('Coal') ?? 0);
       if (availNiter <= 0 || availCoal <= 0) return false;
       if (iv) {
-        const availMw = runningMunitionsWorks.size - (iv.munitions_used ?? 0) - (iv.munitions_reserved ?? 0) - runningMunitionsDelta;
+        const availMw = runningMunitionsWorks.size * MUNITIONS_PER_WORKS - (iv.munitions_used ?? 0) - (iv.munitions_reserved ?? 0) - runningMunitionsDelta;
         if (availMw <= 0) return false;
       }
     }
@@ -1768,7 +1766,7 @@ function liveSupplyBlocker(
   }
   if (isMunitions && view.industry) {
     const iv = view.industry;
-    const mwCap = (iv.munitions_cities?.length ?? 0) + pending.boughtMunitionsWorksCities.size;
+    const mwCap = ((iv.munitions_cities?.length ?? 0) + pending.boughtMunitionsWorksCities.size) * MUNITIONS_PER_WORKS;
     const mwAvail = mwCap - (iv.munitions_used ?? 0) - (iv.munitions_reserved ?? 0) - pending.munitionsDelta + curMunitionsCredit + ownBuyCredit;
     const niterView = view.supply?.find((entry) => entry.resource === 'Niter');
     const coalView = view.supply?.find((entry) => entry.resource === 'Coal');

@@ -11,8 +11,8 @@
 //! - Three composable manufacturing chains (continuous supply, zero stockpiles):
 //!   1. **Forge / Ruhr Foundry** (`IronWorking`): `1 Iron → 1 Steel` (retained when upgraded to
 //!      `Factory`).
-//!   2. **Munitions Works** (`Industrialization`, independent): `1 Niter + 1 Coal → 1 Munitions`
-//!      on demand (1 per working Munitions Works).
+//!   2. **Munitions Works** (`Gunpowder`, independent): `1 Niter + 1 Coal → 1 Munitions`
+//!      on demand (up to 2 per working Munitions Works).
 //!   3. **Factory** (`Industrialization`, assembly active from `Combustion`): `1 Steel + 1 Oil → 1
 //!      Machines` on demand (1 per working Factory).
 //!   - **Haber–Bosch Plant** (`MassMobilisation`, at a working Factory): permanently diverts that
@@ -21,10 +21,8 @@
 //! - Clean 1-material-per-unit progression:
 //!   - Ancient & Classical units are free; pre-Industrial `Siege` uses `1 Steel`.
 //!   - Medieval: `Pikeman` free; `Crossbowman` & `Knight` use `1 Steel`.
-//!   - Renaissance: `Musketman` uses `1 Niter`; `Arquebusier` & `Cuirassier` use `1 Steel`.
-//!   - Industrial: `Rifleman` uses `1 Munitions`; `FieldCannon` & `Cavalry` use `1 Steel`.
-//!   - Machine Age & World War: `TrenchInfantry` & `Infantry` use `1 Munitions`; `Howitzer` &
-//!     `Artillery` use `1 Steel`; Armour & Aircraft use `1 Machines`.
+//!   - Renaissance through World War: gunpowder infantry and guns use `1 Munitions`,
+//!     mounted units through Cavalry use `1 Steel`, armour and aircraft use `1 Machines`.
 //!   - Modern: `RocketArtillery` uses `1 Munitions`; `MechanisedInfantry`, `MainBattleTank`, and
 //!     Jets use `1 Machines`.
 //!   - Future: `HunterKiller` uses `1 Machines`; `CombatDrone` uses `1 Silicon`; `AutonomousArmour`
@@ -60,7 +58,7 @@ pub const STEEL_PER_FORGE: i32 = 1;
 pub const STEEL_PER_FACTORY: i32 = STEEL_PER_FORGE;
 
 /// Munitions output capacity per working Munitions Works.
-pub const MUNITIONS_PER_WORKS: i32 = 1;
+pub const MUNITIONS_PER_WORKS: i32 = 2;
 
 /// Machines output capacity per working Factory once Combustion is known.
 pub const MACHINES_PER_FACTORY: i32 = 1;
@@ -261,14 +259,7 @@ pub fn apply(setup: &GameSetup) -> GameSetup {
 pub fn unit_steel_need(unit: UnitKind) -> bool {
     matches!(
         unit,
-        UnitKind::Crossbowman
-            | UnitKind::Knight
-            | UnitKind::Arquebusier
-            | UnitKind::Cuirassier
-            | UnitKind::FieldCannon
-            | UnitKind::Cavalry
-            | UnitKind::Howitzer
-            | UnitKind::Artillery
+        UnitKind::Crossbowman | UnitKind::Knight | UnitKind::Cuirassier | UnitKind::Cavalry
     )
 }
 
@@ -282,7 +273,12 @@ pub fn item_steel_need(item: ProductionItem) -> bool {
 pub fn unit_munitions_need(unit: UnitKind) -> bool {
     matches!(
         unit,
-        UnitKind::Rifleman
+        UnitKind::Musketman
+            | UnitKind::Arquebusier
+            | UnitKind::FieldCannon
+            | UnitKind::Howitzer
+            | UnitKind::Artillery
+            | UnitKind::Rifleman
             | UnitKind::TrenchInfantry
             | UnitKind::Infantry
             | UnitKind::RocketArtillery
@@ -335,10 +331,9 @@ pub fn unit_manufactured_need(unit: UnitKind) -> Option<ManufacturedGood> {
 }
 
 /// Direct raw strategic resource consumed by `unit` in `industry` mode (excluding indirect inputs
-/// consumed through Steel, Munitions, or Machines): `Musketman` (Niter) and Future Silicon units.
+/// consumed through Steel, Munitions, or Machines): only Future Silicon units.
 pub fn unit_direct_raw_need(unit: UnitKind) -> Option<Resource> {
     match unit {
-        UnitKind::Musketman => Some(Resource::Niter),
         UnitKind::CombatDrone
         | UnitKind::AutonomousArmour
         | UnitKind::StealthFighter
@@ -461,7 +456,7 @@ pub struct IndustrySupply {
     pub munitions_supply: i32,
     pub munitions_used: i32,
     pub munitions_reserved: i32,
-    pub munitions_works_count: i32,
+    pub munitions_capacity: i32,
     /// Raw Niter supplied (0 before Gunpowder is known).
     pub niter_supply: i32,
     pub direct_niter_used: i32,
@@ -598,8 +593,6 @@ pub(crate) fn supply_summary_with_raw(
             munitions_used += 1;
         } else if unit_machines_need(u.kind) {
             machines_used += 1;
-        } else if unit_direct_raw_need(u.kind) == Some(Resource::Niter) {
-            direct_niter_used += 1;
         }
         if u.siege && crate::data::SIEGE_USES_IRON {
             steel_direct_used += 1;
@@ -634,15 +627,13 @@ pub(crate) fn supply_summary_with_raw(
             item,
             ProductionItem::Building {
                 building: BuildingKind::FertilizerWorks
-            } | ProductionItem::Unit {
-                unit: UnitKind::Musketman
             }
         ) {
             direct_niter_reserved += 1;
         }
     }
 
-    let munitions_works_count = munitions_cities.len() as i32 * MUNITIONS_PER_WORKS;
+    let munitions_capacity = munitions_cities.len() as i32 * MUNITIONS_PER_WORKS;
     let niter_supply_known =
         if resources::known_to(state.setup.rule_experiments, Resource::Niter, &p.techs) {
             niter_supply
@@ -657,9 +648,7 @@ pub(crate) fn supply_summary_with_raw(
         };
     // Conservative headroom for NEW builds/orders: subtract ALL direct demand (including idle).
     let niter_new_avail = (niter_supply_known - direct_niter_used - direct_niter_reserved).max(0);
-    let munitions_new_cap = munitions_works_count
-        .min(niter_new_avail)
-        .min(coal_available);
+    let munitions_new_cap = munitions_capacity.min(niter_new_avail).min(coal_available);
     let munitions_spare_for_new = munitions_new_cap - munitions_used - munitions_reserved;
 
     // Actual active coverage (under contested seniority an older Munitions user can be covered
@@ -670,7 +659,7 @@ pub(crate) fn supply_summary_with_raw(
         .filter(|r| r.material == ManufacturedGood::Munitions && !r.idle)
         .count() as i32)
         .min(munitions_used)
-        .min(munitions_works_count)
+        .min(munitions_capacity)
         .min(niter_supply_known)
         .min(coal_available);
     let direct_niter_idle = p
@@ -722,7 +711,7 @@ pub(crate) fn supply_summary_with_raw(
         munitions_supply,
         munitions_used,
         munitions_reserved,
-        munitions_works_count,
+        munitions_capacity,
         niter_supply: niter_supply_known,
         direct_niter_used,
         direct_niter_reserved,
@@ -786,7 +775,7 @@ pub(crate) fn existing_material_covered(
         ManufacturedGood::Munitions => {
             resources::known_to(state.setup.rule_experiments, Resource::Niter, &p.techs)
                 && resources::known_to(state.setup.rule_experiments, Resource::Coal, &p.techs)
-                && summary.munitions_works_count >= 1
+                && summary.munitions_capacity >= 1
                 && summary.coal_available >= 1
                 && summary.niter_supply >= 1
         }
@@ -834,47 +823,39 @@ pub(crate) fn steel_shortage<R: Reason>(
     }))
 }
 
-/// Supply refusal when `player` cannot spare `1 + earlier` `Munitions` supply (`release_niter`
-/// credits direct Niter atomically released by an upgrading Musketman).
+/// Supply refusal when `player` cannot spare `1 + earlier` `Munitions` supply.
 pub(crate) fn munitions_shortage<R: Reason>(
     state: &GameState,
     player: PlayerId,
     except: Option<CityId>,
     earlier: i32,
-    release_niter: i32,
     supply: Option<&resources::ViewSupply>,
 ) -> Option<R> {
     let p = state.player(player);
     if !resources::known_to(state.setup.rule_experiments, Resource::Niter, &p.techs) {
         return Some(R::word(|| {
-            "Needs Munitions: Gunpowder reveals Niter on the map.".into()
+            "Needs Munitions: Gunpowder reveals Niter and unlocks the Munitions Works.".into()
         }));
     }
     if !resources::known_to(state.setup.rule_experiments, Resource::Coal, &p.techs) {
         return Some(R::word(|| {
-            "Needs Munitions: Industrialization reveals Coal and unlocks the Munitions Works."
-                .into()
+            "Needs Munitions: Machinery reveals Coal on the map.".into()
         }));
     }
     let summary = supply_summary_with_supply(state, player, except, supply);
-    let niter_avail =
-        (summary.niter_supply - summary.direct_niter_used - summary.direct_niter_reserved
-            + release_niter)
-            .max(0);
-    let eff_supply = summary
-        .munitions_works_count
-        .min(niter_avail)
-        .min(summary.coal_available);
-    let eff_spare = eff_supply - summary.munitions_used - summary.munitions_reserved;
-    if eff_spare - earlier >= 1 {
+    if summary.munitions_spare() > earlier {
         return None;
     }
     Some(R::word(|| {
+        let niter_avail =
+            (summary.niter_supply - summary.direct_niter_used - summary.direct_niter_reserved)
+                .max(0);
         let needed = summary.munitions_used + summary.munitions_reserved + earlier + 1;
-        if summary.munitions_works_count < needed {
-            if summary.munitions_works_count == 0 {
-                "Needs 1 Munitions: build a Munitions Works (1 Niter + 1 Coal → 1 Munitions)."
-                    .into()
+        if summary.munitions_capacity < needed {
+            if summary.munitions_capacity == 0 {
+                format!(
+                    "Needs 1 Munitions: build a Munitions Works (up to {MUNITIONS_PER_WORKS}, each using 1 Niter + 1 Coal)."
+                )
             } else {
                 "No Munitions to spare: build another Munitions Works.".into()
             }
@@ -1144,7 +1125,7 @@ pub(crate) fn existing_material_blocker(
 }
 
 /// Unified Industry upgrade supply check handling atomic transitions (`Cavalry → EarlyTank`
-/// reusing Steel, `Musketman → Rifleman` reusing Niter, built-in Siege releasing Steel, and
+/// reusing Steel, `Musketman → Rifleman` reusing Munitions, built-in Siege releasing Steel, and
 /// same-material upgrades retaining their covered allocation).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn upgrade_supply_check<R: Reason>(
@@ -1200,13 +1181,11 @@ pub(crate) fn upgrade_supply_check<R: Reason>(
                     }
                 }
                 ManufacturedGood::Munitions => {
-                    let release_niter = i32::from(from_raw == Some(Resource::Niter));
                     if let Some(r) = munitions_shortage::<R>(
                         state,
                         player,
                         None,
                         earlier(Resource::Coal),
-                        release_niter,
                         supply,
                     ) {
                         return Some(r);

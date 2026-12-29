@@ -1,5 +1,6 @@
 // Industry (Beta) (#3333, #3691) view helpers shared across HUD, panels, map overlays, and tests.
 import { hexEq } from './hex';
+import rules from './rules.generated.json' with { type: 'json' };
 import type {
   BuildingKind,
   CityView,
@@ -14,48 +15,17 @@ import type {
   UnitKind,
 } from './types';
 
-/** Units that directly consume 1 Steel in Industry (Beta) mode. */
-export const STEEL_UNITS: readonly UnitKind[] = [
-  'Crossbowman',
-  'Knight',
-  'Arquebusier',
-  'Cuirassier',
-  'FieldCannon',
-  'Cavalry',
-  'Howitzer',
-  'Artillery',
-];
+/** Direct supply on the unit card, as exported by core industry::unit_supply_kinds. */
+const unitNeeds = rules.industry.unitNeeds as Record<UnitKind, SupplyKind[]>;
+export const unitIndustrySupplyKinds = (unit: UnitKind): readonly SupplyKind[] => unitNeeds[unit] ?? [];
+export const MUNITIONS_PER_WORKS = rules.industry.munitionsPerWorks;
 
-const STEEL_SET = new Set<UnitKind>(STEEL_UNITS);
-
-/** Units that require 1 Munitions (1 Niter + 1 Coal at a Munitions Works) in Industry (Beta) mode. */
-export const MUNITIONS_UNITS: readonly UnitKind[] = [
-  'Rifleman',
-  'TrenchInfantry',
-  'Infantry',
-  'RocketArtillery',
-];
-
-const MUNITIONS_SET = new Set<UnitKind>(MUNITIONS_UNITS);
-
-/** Units that require 1 Machines (1 Steel + 1 Oil at a Factory) and a working Factory to build/buy in Industry (Beta) mode. */
-export const MACHINES_UNITS: readonly UnitKind[] = [
-  'EarlyTank',
-  'Tank',
-  'MainBattleTank',
-  'AutonomousArmour',
-  'MechanisedInfantry',
-  'HunterKiller',
-  'Biplane',
-  'Fighter',
-  'Bomber',
-  'JetFighter',
-  'JetBomber',
-  'StealthFighter',
-  'StealthBomber',
-];
-
-const MACHINES_SET = new Set<UnitKind>(MACHINES_UNITS);
+const users = (good: ManufacturedGood): readonly UnitKind[] =>
+  (rules.unitOrder as UnitKind[]).filter((u) => unitIndustrySupplyKinds(u).includes(good))
+    .sort((a, b) => rules.unitStats[a].eraTier - rules.unitStats[b].eraTier);
+export const STEEL_UNITS = users('Steel');
+export const MUNITIONS_UNITS = users('Munitions');
+export const MACHINES_UNITS = users('Machines');
 
 /** Buildings that can receive Factory-to-Factory road corridor Production support (and Egypt's stripped line). */
 export const CORRIDOR_BUILDINGS: readonly BuildingKind[] = ['Workshop', 'Forge', 'Factory'];
@@ -65,9 +35,9 @@ const CORRIDOR_BUILDING_SET = new Set<BuildingKind>(CORRIDOR_BUILDINGS);
 /** Plain-language summary for Egypt's 0-Production Workshop/Forge/Factory cards in Industry (Beta). */
 export const EGYPT_INDUSTRY_NOTE = '0 Production (Egypt); unlocks Steel, Machines, tanks and aircraft';
 
-export const unitSteelNeed = (unit: UnitKind): boolean => STEEL_SET.has(unit);
-export const unitMunitionsNeed = (unit: UnitKind): boolean => MUNITIONS_SET.has(unit);
-export const unitMachinesNeed = (unit: UnitKind): boolean => MACHINES_SET.has(unit);
+export const unitSteelNeed = (unit: UnitKind): boolean => unitIndustrySupplyKinds(unit).includes('Steel');
+export const unitMunitionsNeed = (unit: UnitKind): boolean => unitIndustrySupplyKinds(unit).includes('Munitions');
+export const unitMachinesNeed = (unit: UnitKind): boolean => unitIndustrySupplyKinds(unit).includes('Machines');
 
 export const itemSteelNeed = (item: ProductionItem): boolean =>
   item.kind === 'Unit' && unitSteelNeed(item.unit);
@@ -78,30 +48,15 @@ export const itemMunitionsNeed = (item: ProductionItem): boolean =>
 export const itemMachinesNeed = (item: ProductionItem): boolean =>
   item.kind === 'Unit' && unitMachinesNeed(item.unit);
 
-/** Primary manufactured good directly consumed by `unit` in Industry (Beta), if any. */
-export function unitManufacturedNeed(unit: UnitKind): ManufacturedGood | null {
-  if (STEEL_SET.has(unit)) return 'Steel';
-  if (MUNITIONS_SET.has(unit)) return 'Munitions';
-  if (MACHINES_SET.has(unit)) return 'Machines';
-  return null;
-}
+const manufactured = (k: SupplyKind): k is ManufacturedGood =>
+  k === 'Steel' || k === 'Munitions' || k === 'Machines';
 
-/** Direct raw strategic resource consumed by `unit` in Industry (Beta), excluding indirect converter inputs. */
-export function unitDirectRawNeed(unit: UnitKind): Resource | null {
-  if (unit === 'Musketman') return 'Niter';
-  if (unit === 'CombatDrone' || unit === 'AutonomousArmour' || unit === 'StealthFighter' || unit === 'StealthBomber') return 'Silicon';
-  return null;
-}
+export const unitManufacturedNeed = (unit: UnitKind): ManufacturedGood | null =>
+  unitIndustrySupplyKinds(unit).find(manufactured) ?? null;
 
-/** All direct strategic supply kinds consumed by `unit` in Industry (Beta). */
-export function unitIndustrySupplyKinds(unit: UnitKind): SupplyKind[] {
-  const out: SupplyKind[] = [];
-  const mfg = unitManufacturedNeed(unit);
-  if (mfg) out.push(mfg);
-  const raw = unitDirectRawNeed(unit);
-  if (raw) out.push(raw);
-  return out;
-}
+/** Excludes the raw inputs used by converters. */
+export const unitDirectRawNeed = (unit: UnitKind): Resource | null =>
+  unitIndustrySupplyKinds(unit).find((k): k is Resource => !manufactured(k)) ?? null;
 
 /** Direct strategic supply kinds newly required when upgrading from `from` to `to` in Industry (Beta). */
 export function upgradeIndustrySupplyNeeds(from: UnitKind, to: UnitKind): SupplyKind[] {
@@ -137,7 +92,7 @@ export function industryBuildingRecipe(
     case 'Forge':
       return '1 Iron → 1 Steel';
     case 'MunitionsWorks':
-      return '1 Niter + 1 Coal → 1 Munitions';
+      return `1 Niter + 1 Coal → 1 Munitions · up to ${MUNITIONS_PER_WORKS} per Works`;
     case 'Factory':
       return hasCombustion
         ? `Keeps ${forgeName} · 1 Steel + 1 Oil → 1 Machines`

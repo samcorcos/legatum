@@ -1914,6 +1914,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       st.resource![idxOf(st, ring[5]!)] = 'Coal'; // 2 Coal
       st.improved![idxOf(st, ring[5]!)] = coalMined ? 1 : 0;
       if (withNiter) {
+        st.cities[0]!.buildings.push('MunitionsWorks');
         const ring2 = neighbors(st.cities[1]!.pos);
         st.resource![idxOf(st, ring2[0]!)] = 'Niter'; // 2 Niter
       }
@@ -1929,15 +1930,16 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       return { wasm, view: wasm.view(0), ids };
     };
 
-    // 0. One Niter to spare and no Munitions or Machines: the first Pikeman takes the Niter, and the second is refused
-    // for Niter at Musketman, in the engine and here, never for the Munitions or Machines a newer form needs (#3695).
+    // One Works supplies the Musketman and the first Pikeman upgrade. The second runs out
+    // at Musketman, not the later step to Mechanised Infantry that needs Machines (#3695).
     const pikeFix = buildUpgradeFixture('700018', 1, 0, ['Pikeman', 'Pikeman', 'Musketman', 'Tank'], 20000, 'Athens', true, false, true);
     const [pike1, pike2] = pikeFix.ids as [number, number];
     const pikeUp: Order[] = [{ type: 'UpgradeUnit', unit: pike1 }, { type: 'UpgradeUnit', unit: pike2 }];
+    expect(pikeFix.view.industry).toMatchObject({ munitions_supply: 2, munitions_used: 1 });
     expect(pikeFix.view.supply!.find((x) => x.resource === 'Niter')!.spare).toBe(1);
     const pikeErrors = pikeFix.wasm.validate(0, pikeUp);
     expect(pikeErrors.map((e) => e.index)).toEqual([1]);
-    expect(pikeErrors[0]!.message).toMatch(/upgrading to Musketman: .*Niter/);
+    expect(pikeErrors[0]!.message).toMatch(/upgrading to Musketman: .*Munitions/);
     const pikeQueued = pendingSpend(pikeFix.view, pikeUp.slice(0, 1), []).available({ type: 'UpgradeUnit', unit: pike2 });
     const pikeCheck = upgradeCheck(
       pikeFix.view.units.find((u) => u.id === pike2)!,
@@ -1948,7 +1950,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       pikeQueued.steel,
       pikeQueued.munitions,
     )!;
-    expect(pikeCheck).toMatchObject({ to: 'Musketman', steps: ['Musketman'], cost: 58, need: 'Niter', blocker: 'No Niter to spare after your queued orders.' });
+    expect(pikeCheck).toMatchObject({ to: 'Musketman', steps: ['Musketman'], cost: 58, need: null, blocker: 'No Munitions to spare after your queued orders: build another Munitions Works.' });
 
     // 1. 1 Factory, 2 Oil, 2 Silicon, 2 Cavalry: upgrading Cav 1 uses 1 Oil, 1 Silicon, 1 Machine, frees 1 Coal,
     // and blocks Cav 2 for Machines (matching WASM rejecting index 1).

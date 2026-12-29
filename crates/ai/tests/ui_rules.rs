@@ -31,8 +31,7 @@ fn left_out(rules: RuleExperiments) -> Vec<TechId> {
         .collect()
 }
 
-/// Only what Industry (Beta) changes in the technology tree, so the app reads Standard's tables
-/// for everything else (#3784).
+/// Industry supply requirements and changes to the standard technology tree (#3784).
 fn industry_tree() -> Value {
     let standard = RuleExperiments::default();
     let industry = RuleExperiments {
@@ -86,6 +85,10 @@ fn industry_tree() -> Value {
         })
         .collect::<BTreeMap<_, _>>();
     json!({
+        "unitNeeds": ui_units()
+            .map(|unit| (format!("{unit:?}"), legatum_core::industry::unit_supply_kinds(industry, unit)))
+            .collect::<BTreeMap<_, _>>(),
+        "munitionsPerWorks": legatum_core::industry::MUNITIONS_PER_WORKS,
         "techsLeftOut": left_out(industry),
         "techs": techs,
         "requires": requires,

@@ -1757,16 +1757,9 @@ impl SimSupply {
                         && self.supplied_total[Resource::Coal as usize] >= 1
                         && existing_covered
                 } else {
-                    let release_niter =
-                        i32::from(industry::unit_direct_raw_need(from) == Some(Resource::Niter));
                     self.revealed[Resource::Niter as usize]
                         && self.revealed[Resource::Coal as usize]
-                        && (self.munitions_works_count
-                            - self.munitions_used
-                            - self.munitions_reserved)
-                            >= 1
-                        && (self.spare[Resource::Niter as usize] + release_niter) >= 1
-                        && self.spare[Resource::Coal as usize] >= 1
+                        && self.munitions_spare() >= 1
                 };
             }
             if industry::unit_machines_need(to) {

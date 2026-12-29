@@ -17,7 +17,7 @@ import { benefitLine, techCardUnlocks } from './techCardUnlocks';
 import { YIELD_KEYS, YIELD_LABEL } from './yieldKeys';
 
 /** Their card's second line continues the first, so both are needed. */
-const TWO_LINES = new Set<string>(['FertilizerWorks', 'HaberBoschPlant']);
+const TWO_LINES = new Set<string>(['FertilizerWorks', 'HaberBoschPlant', 'MunitionsWorks']);
 const sentence = (text: string) => /[.!?]$/.test(text) ? text : text + '.';
 
 /**
@@ -70,7 +70,7 @@ export function topics(s: State): Destination[] {
       if (named.has(name) || !availableToPlayer(people, it, industry)) continue;
       named.add(name);
       const own = name === mine, standard = it.kind === 'Unit' ? UNIT_NAME[it.unit] : it.kind === 'Building' ? BUILDING_NAME[it.building] : name;
-      const summary = itemSummary(it, people, industry, missions), full = itemDescription(it, people, industry, missions);
+      const summary = itemSummary(it, people, industry, missions, research.known), full = itemDescription(it, people, industry, missions);
       rows.push(topic(name, name === standard ? detail : `${detail} · ${FACTION_INFO[people].name}`, own ? `${standard} ${aliases}` : '', [
         // An improvement's description leaves out what it gives.
         ...(it.kind === 'Building' && TWO_LINES.has(it.building) ? [summary, full] : it.kind !== 'Improvement' ? [full] : improvementUseless(people, it.improvement) ? [`Gives you nothing: you have no ${people === 'Inca' ? 'Gold' : 'Production'}`] : [summary, full]),

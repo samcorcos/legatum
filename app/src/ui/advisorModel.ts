@@ -14,7 +14,7 @@ import { distance, hexEq, tileIndex } from '../hex';
 import { cityExposed } from '../bombard';
 import { emptyCampAt } from '../rangedTargets';
 import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue, researchChosen, researchGoal } from '../orders';
-import { revealedByTech, withThe } from '../resources';
+import { MUNITIONS_RULE, revealedByTech, withThe } from '../resources';
 import { pendingDecisions } from '../turnFlow';
 import { isProvinceManagedMember } from '../provinces';
 import { tileCycle } from '../map/tileCycle';
@@ -215,7 +215,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
         if (item.building === 'Forge') return `Forge adds no Production for Egypt, but turns 1 Iron into 1 Steel in ${city.name}.`;
         if (item.building === 'Factory') return `Factory adds no Production for Egypt, but keeps your Forge Steel and assembles Machines in ${city.name} for armour and aircraft.`;
       }
-      if (item.building === 'MunitionsWorks') return `Munitions Works turns 1 Niter and 1 Coal into 1 Munitions in ${city.name}.`;
+      if (item.building === 'MunitionsWorks') return MUNITIONS_RULE;
       const yields = buildingStatsFor(faction, item.building).yields;
       const gain = (['food', 'production', 'gold', 'science'] as YieldKey[]).find((key) => (yields[key] ?? 0) > 0);
       if (gain) return `${itemName(item, faction)} adds ${yields[gain]} ${YIELD_LABEL[gain]} in ${city.name}.`;

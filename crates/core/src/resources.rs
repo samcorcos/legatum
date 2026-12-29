@@ -223,15 +223,16 @@ pub const BORDER_PULL_DEPOSIT: i32 = 3;
 pub const BORDER_PULL_NEXT: i32 = 2;
 
 /// The technology that reveals the resource under this game's rules. Industry (Beta) reveals
-/// Silicon with Semiconductors, before any unit that uses it (#3784).
+/// Coal with Machinery and Silicon with Semiconductors, before any unit that uses it (#3784).
 pub fn revealed_by(
     rules: crate::experiments::RuleExperiments,
     resource: Resource,
 ) -> Option<TechId> {
-    if rules.industry && resource == Resource::Silicon {
-        return Some(TechId::Semiconductors);
+    match resource {
+        Resource::Coal if rules.industry => Some(TechId::Machinery),
+        Resource::Silicon if rules.industry => Some(TechId::Semiconductors),
+        _ => stats(resource).revealed_by,
     }
-    stats(resource).revealed_by
 }
 
 /// Whether an owner with these techs knows the resource (bonus resources are always known).
@@ -1340,7 +1341,7 @@ pub fn unit_need(unit: UnitKind) -> Option<Resource> {
 }
 
 /// Rule-aware direct raw strategic resource need for `unit`: in `industry` mode, only
-/// `Musketman` (`Niter`) and Future Silicon units (`CombatDrone`, `AutonomousArmour`,
+/// Future Silicon units (`CombatDrone`, `AutonomousArmour`,
 /// `StealthFighter`, `StealthBomber`) consume a raw resource directly; Steel, Munitions, and
 /// Machines units are tracked through `crate::industry`.
 pub fn unit_need_in(
@@ -2608,7 +2609,6 @@ pub(crate) fn start_check_with_supply<R: crate::economy::Reason>(
                 city.owner,
                 Some(city.id),
                 0,
-                0,
                 supply,
             );
         }
@@ -2702,7 +2702,7 @@ pub(crate) fn buy_check_with_supply<R: crate::economy::Reason>(
             return crate::industry::steel_shortage::<R>(state, city.owner, None, 0, supply);
         }
         if crate::industry::item_munitions_need(item) {
-            return crate::industry::munitions_shortage::<R>(state, city.owner, None, 0, 0, supply);
+            return crate::industry::munitions_shortage::<R>(state, city.owner, None, 0, supply);
         }
         if crate::industry::item_machines_need(item) {
             if let Some(reason) =
@@ -2717,8 +2717,7 @@ pub(crate) fn buy_check_with_supply<R: crate::economy::Reason>(
         }
     }
     // In Industry mode, buying a unit does NOT cancel `city.producing`, so only buying a building
-    // that matches `city.producing` releases its reservation (fixes raw Musketman / Combat Drone
-    // buy double-spending its training reservation while keeping Standard scope untouched).
+    // that matches `city.producing` releases its reservation.
     let except = if rules.industry {
         (matches!(item, ProductionItem::Building { .. }) && city.producing == Some(item))
             .then_some(city.id)

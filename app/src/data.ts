@@ -285,7 +285,7 @@ export const BUILDING_STATS: Record<
   Walls: { cost: 100, yields: {}, cityStrength: 10, requires: 'Masonry', warBuilding: true, summary: '+10 city strength and a Walls bar of 100 that takes hits first. Fires at enemies', blurb: '+10 city strength. Hits land on the Walls first; the city fires at enemies within 2 tiles.' },
   FertilizerWorks: { cost: 220, yields: {}, cityStrength: 0, requires: 'Industrialization', summary: 'Uses 1 Niter. Each working Farm here adds 2 extra Food per turn.', blurb: 'Requires a Mill and a working Farm. All worked, unpillaged Farms benefit, including Wheat Farms. There is no limit. Losing Niter stops the bonus.' },
   HaberBoschPlant: { cost: 360, yields: {}, cityStrength: 0, requires: 'MassMobilisation', summary: 'Permanently converts 1 Steel to 2 Niter at a working Factory.', blurb: 'Construction reserves the Steel and ends road support. The Factory supplies Niter for domestic use only.' },
-  MunitionsWorks: { cost: 200, yields: {}, cityStrength: 0, requires: 'Industrialization', minPopulation: 4, summary: '1 Niter + 1 Coal → 1 Munitions', blurb: 'Independent industrial building. Converts 1 Niter and 1 Coal into 1 Munitions supply on demand for modern infantry and rocket artillery.' },
+  MunitionsWorks: { cost: 200, yields: {}, cityStrength: 0, requires: 'Gunpowder', minPopulation: 4, summary: industryBuildingRecipe('MunitionsWorks')!, blurb: 'Supplies gunpowder infantry and artillery. Uses Niter and Coal only as needed.' },
   Supermarket: { cost: 360, yields: { food: 4 }, cityStrength: 0, requires: 'GreenRevolution', predecessor: 'Mill', summary: '+4 Food; upgrades your Mill', blurb: '+4 Food, on top of the Granary and Mill' },
   WallsOfConstantinople: { cost: 600, yields: {}, cityStrength: 0, requires: 'Engineering', summary: `First capital only: Walls that grow and mend; ${RULES.factionGoals.Byzantium.vp} VP while they stand`, blurb: `Byzantium, first capital only: bigger Walls, growing each era, mending after ${RULES.constantinopleWallsQuietTurns} turns unattacked. ${RULES.factionGoals.Byzantium.vp} VP while they stand; lost with the city.` },
   AirDefence: { cost: 320, yields: {}, cityStrength: 0, requires: 'GuidedMissiles', summary: 'Meets enemy air strikes on this city', blurb: 'Stops one enemy air strike on this city each turn. Stealth Bombers pass it.' },
@@ -1036,16 +1036,15 @@ export function goldAsFood(faction: Faction | undefined, building: BuildingKind,
 
 /** Show the payoff before the player has any units drawing on this supply. */
 export function industryUse(good: ManufacturedGood, known: readonly TechId[]): string {
-  const first = { Steel: 'Crossbowman', Munitions: 'Rifleman', Machines: 'EarlyTank' } as const;
+  const first = { Steel: 'Crossbowman', Munitions: 'Musketman', Machines: 'EarlyTank' } as const;
   const tech = unitRequires(first[good], true);
   if (tech && !known.includes(tech)) {
-    const unlock = good === 'Munitions' ? 'lets you upgrade Musketmen to Riflemen'
-      : `unlocks ${pluralUnit(UNIT_NAME[first[good]])}`;
-    return `${techName(tech, true)} ${unlock}. Each needs 1 ${good} supply.`;
+    const units = good === 'Munitions' ? 'Musketmen and Arquebusiers' : pluralUnit(UNIT_NAME[first[good]]);
+    return `${techName(tech, true)} unlocks ${units}. Each needs 1 ${good} supply.`;
   }
   switch (good) {
     case 'Steel': return 'Each Crossbowman needs 1 Steel. Factories use Steel to make Machines.';
-    case 'Munitions': return 'Riflemen, Trench Infantry, Infantry and Rocket Artillery each need 1 Munitions supply.';
+    case 'Munitions': return 'Musketmen through Infantry and Arquebusiers through Rocket Artillery each need 1 Munitions.';
     case 'Machines': return 'Tanks and aircraft each need 1 Machines supply.';
   }
 }

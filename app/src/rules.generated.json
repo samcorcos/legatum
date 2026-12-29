@@ -294,7 +294,7 @@
     "MunitionsWorks": {
       "cityStrength": 0,
       "cost": 200,
-      "requires": "Industrialization",
+      "requires": "Gunpowder",
       "warBuilding": false,
       "yields": {
         "food": 0,
@@ -1798,7 +1798,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -2196,7 +2196,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -2594,7 +2594,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -2992,7 +2992,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -3390,7 +3390,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -3788,7 +3788,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -4186,7 +4186,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -4584,7 +4584,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -4982,7 +4982,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -5380,7 +5380,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -5778,7 +5778,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -6176,7 +6176,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -6574,7 +6574,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -11907,6 +11907,7 @@
     "RocketArtillery"
   ],
   "industry": {
+    "munitionsPerWorks": 2,
     "requires": {
       "Arquebusier": "PikeAndShot",
       "Artillery": "MassMobilisation",
@@ -11916,6 +11917,7 @@
       "VenetianArsenal": "Metallurgy"
     },
     "revealedBy": {
+      "Coal": "Machinery",
       "Silicon": "Semiconductors"
     },
     "techBenefit": {
@@ -12881,7 +12883,102 @@
       "MilitaryEngineering",
       "Rocketry",
       "CompositeArmour"
-    ]
+    ],
+    "unitNeeds": {
+      "Archer": [],
+      "Arquebusier": [
+        "Munitions"
+      ],
+      "Artillery": [
+        "Munitions"
+      ],
+      "AutonomousArmour": [
+        "Machines",
+        "Silicon"
+      ],
+      "Biplane": [
+        "Machines"
+      ],
+      "Bomber": [
+        "Machines"
+      ],
+      "Cataphract": [],
+      "Cavalry": [
+        "Steel"
+      ],
+      "CombatDrone": [
+        "Silicon"
+      ],
+      "CompositeArcher": [],
+      "Crossbowman": [
+        "Steel"
+      ],
+      "Cuirassier": [
+        "Steel"
+      ],
+      "EarlyTank": [
+        "Machines"
+      ],
+      "FieldCannon": [
+        "Munitions"
+      ],
+      "Fighter": [
+        "Machines"
+      ],
+      "Horseman": [],
+      "Howitzer": [
+        "Munitions"
+      ],
+      "HunterKiller": [
+        "Machines"
+      ],
+      "Infantry": [
+        "Munitions"
+      ],
+      "JetBomber": [
+        "Machines"
+      ],
+      "JetFighter": [
+        "Machines"
+      ],
+      "Knight": [
+        "Steel"
+      ],
+      "MainBattleTank": [
+        "Machines"
+      ],
+      "MechanisedInfantry": [
+        "Machines"
+      ],
+      "Musketman": [
+        "Munitions"
+      ],
+      "Phalangite": [],
+      "Pikeman": [],
+      "Rifleman": [
+        "Munitions"
+      ],
+      "RocketArtillery": [
+        "Munitions"
+      ],
+      "Scout": [],
+      "Settler": [],
+      "Spearman": [],
+      "StealthBomber": [
+        "Machines",
+        "Silicon"
+      ],
+      "StealthFighter": [
+        "Machines",
+        "Silicon"
+      ],
+      "Tank": [
+        "Machines"
+      ],
+      "TrenchInfantry": [
+        "Munitions"
+      ]
+    }
   },
   "jetBomberRange": 16,
   "jetFighterStrikeRange": 6,
@@ -13688,7 +13785,7 @@
   "russiaConscriptPenaltyPercent": 10,
   "russiaConscriptionCostPercent": 50,
   "russiaScorchedEarthMinImprovements": 20,
-  "saveVersion": 185,
+  "saveVersion": 186,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
@@ -13975,7 +14072,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -14373,7 +14470,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -14771,7 +14868,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -15169,7 +15266,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -15567,7 +15664,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -15965,7 +16062,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -16363,7 +16460,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -16761,7 +16858,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -17159,7 +17256,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -17557,7 +17654,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -17955,7 +18052,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -18353,7 +18450,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,
@@ -18751,7 +18848,7 @@
       "MunitionsWorks": {
         "cityStrength": 0,
         "cost": 200,
-        "requires": "Industrialization",
+        "requires": "Gunpowder",
         "warBuilding": false,
         "yields": {
           "food": 0,

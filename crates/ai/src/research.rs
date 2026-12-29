@@ -58,8 +58,7 @@ pub(crate) fn is_military_tech(tech: TechId) -> bool {
     )
 }
 
-/// Whether the technology reveals a strategic resource (Iron Working, Gunpowder, Industrialization,
-/// Combustion, and Autonomous Systems or in Industry Semiconductors).
+/// Follow the active rules, including the earlier Coal reveal in Industry.
 fn reveals_resource(rules: legatum_core::experiments::RuleExperiments, tech: TechId) -> bool {
     legatum_core::resources::Resource::STRATEGIC
         .into_iter()
@@ -819,7 +818,7 @@ impl Planner<'_> {
                 TechId::CropRotation => {
                     70 + k.economy + 60 * stalled_growth.min(3) + self.decisions.crop_tech_bonus
                 }
-                // In Industry Gunpowder only reveals Niter; its units come with Pike and Shot.
+                // Industry opens Munitions Works with Gunpowder and its users with Pike and Shot.
                 TechId::Gunpowder | TechId::PikeAndShot => {
                     60 + k.military + if arms_race { 120 } else { 0 }
                 }
@@ -1089,6 +1088,20 @@ mod tests {
             .build();
         view.turn_limit = None;
         view
+    }
+
+    #[test]
+    fn industry_coal_reveal_priority_moves_to_machinery() {
+        let mut rules = legatum_core::experiments::RuleExperiments::default();
+        for industry in [false, true] {
+            rules.industry = industry;
+            assert_eq!(reveals_resource(rules, TechId::Machinery), industry);
+            assert!(reveals_resource(rules, TechId::Gunpowder));
+            assert_eq!(
+                reveals_resource(rules, TechId::Industrialization),
+                !industry
+            );
+        }
     }
 
     #[test]

@@ -84,9 +84,11 @@ it('answers what a supply is for, however it is asked', () => {
   load(true);
   for (const query of ['what are munitions for', 'What are munitions used for?', 'what do munitions do', 'why do I need munitions', 'how do I get munitions', 'what is munitions good for ?']) {
     expect(find(query)[0], query).toMatchObject({ label: 'Munitions', detail: 'Industry supply' });
-    expect(find(query)[0]!.text![0], query).toMatch(/^Your Riflemen, .*Rocket Artillery each use 1\.$/);
+    expect(find(query)[0]!.text![0], query).toMatch(/^Your Musketmen, Arquebusiers, Riflemen, Field Cannons, Trench Infantry, Howitzers, Infantry, Artillery and Rocket Artillery each use 1\.$/);
   }
-  expect(find('what are munitions works for')[0]!.label).toBe('Munitions Works');
+  const works = find('what are munitions works for')[0]!;
+  expect(works.label).toBe('Munitions Works');
+  expect(works.text!.join(' ')).toMatch(/1 Niter \+ 1 Coal → 1 Munitions.*up to 2 per Works.*Unlocked by Gunpowder/);
   expect(find('what are riflemen for')[0]!.label).toBe('Rifleman');
   // The thing itself comes before Claude's row, unlike a question that only shares its word.
   expect(asksWhatIs('What are munitions for?', find('munitions')[0])).toBe(true);
