@@ -1,7 +1,7 @@
 // Limited wars (Beta, core `limited_wars`): what a Peace settles, in words. Shared by the desktop
 // peace table, the phone's, and every surface that reads an offer. Pure: the browser tests import it without a bundler.
 import type { ForYou } from './diplomacyTerms';
-import { headNameIfMet, headNamesIfMet } from './empires';
+import { empireMembers, headNameIfMet, headNamesIfMet } from './empires';
 import { possessiveName, upperFirst } from './plural';
 import type { CityId, CityView, ClaimView, LimitedWarsView, PeaceProposal, PlayerView, TeamId, WarFront, Weariness } from './types';
 
@@ -13,6 +13,8 @@ export function settlementFront(view: PlayerView, team: TeamId, offer?: Pick<Pea
   const front = warFront(view, team);
   return front && (!view.diplomacy.deals || !!offer?.settlement?.claims.length || (front.cities ?? []).some((c) => c.holder !== c.legal)) ? front : undefined;
 }
+/** The AI empire that answers a settlement for `team` (settlement.rs `settles_for_team`), if it has one. */
+export const settlementSpeaker = (view: PlayerView, team: TeamId) => empireMembers(view, team).find((p) => p.alive && !p.is_human);
 export const isOccupied = (c: Pick<CityView, 'occupied_from'>): boolean => c.occupied_from != null;
 /** How many cities are the viewer's own, for the prices that rise with them: one an army only occupies costs nothing. */
 export const ownedCityCount = (view: Pick<PlayerView, 'cities' | 'me'>): number => view.cities.filter((c) => c.owner === view.me && !isOccupied(c)).length;

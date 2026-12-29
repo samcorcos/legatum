@@ -1,8 +1,7 @@
 // Limited wars (Beta): the settlement being drafted on the peace table, desktop and phone.
 import { useMemo, useState } from 'react';
 import { queueDiplomacy } from './diplomacy';
-import { empireMembers } from './empires';
-import { backlash, ours, type Backlash } from './limitedWars';
+import { backlash, ours, settlementSpeaker, type Backlash } from './limitedWars';
 import { useGame } from './store';
 import type { CityId, ClaimView, DiplomaticAction, Order, PeaceProposal, PlayerView, WarFront } from './types';
 
@@ -34,7 +33,7 @@ export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: Pe
   const lost = all.filter((c) => c.holder !== c.legal && !ours(view, c.holder));
   const others = all.filter((c) => c.holder === c.legal);
   const action = view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.kind === 'Peace' && a.order.to === front.enemy);
-  const lead = empireMembers(view, front.enemy).find((p) => !p.is_human);
+  const lead = settlementSpeaker(view, front.enemy);
   const key = [...cities].sort((a, b) => a - b).join(',');
   const answer = useMemo<SettlementAnswer>(() => {
     if (!lead) return 'human';

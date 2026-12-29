@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { formatEvent } from './format';
-import { answerWindow, backlash, backlashText, limitedWarLines, noDealText, occupiedLine, settlementFront, settlementTerms } from './limitedWars';
+import { answerWindow, backlash, backlashText, limitedWarLines, noDealText, occupiedLine, settlementFront, settlementSpeaker, settlementTerms } from './limitedWars';
 import type { ClaimView, PlayerView, WarFront } from './types';
 
 const claim = (city: number, legal: number, holder: number, points = 1): ClaimView => ({ city, name: `City ${city}`, legal, holder, points, kept: legal !== holder }) as ClaimView;
@@ -113,4 +113,12 @@ it('says how long they can answer, which the War’s end can stretch or cut shor
   expect(answerWindow({ ...f, due_turn: 45 }, 'The Celts')).toBe('If nothing changes, the Celts can answer until turn 45.');
   expect(answerWindow({ ...f, ends_turn: 45 }, 'Germany')).toBe('Germany can answer until turn 45.');
   expect(answerWindow({ ...f, ends_turn: 45, waits: true }, 'Germany')).toBe('Germany can answer until the War ends.');
+});
+
+it('asks a living AI for its team’s answer, never one that has fallen', () => {
+  const v = world();
+  const [me, first, second] = v.players;
+  const team = (alive: boolean): PlayerView => ({ ...v, players: [me!, { ...first!, alive }, { ...second!, team: 1 }] });
+  expect(settlementSpeaker(team(true), 1)?.id).toBe(1);
+  expect(settlementSpeaker(team(false), 1)?.id).toBe(2);
 });

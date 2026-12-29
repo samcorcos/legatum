@@ -17,12 +17,6 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Cities that change owner by law, and their new owner.
 pub(crate) type Titles = BTreeMap<CityId, PlayerId>;
 
-/// A treaty we signed or offered earlier this turn.
-pub(crate) struct Settled {
-    signed: bool,
-    titles: Titles,
-}
-
 /// One way our other Wars may settle: the cities that move, and at the end of which turn.
 type Path = Vec<(u32, Titles)>;
 
@@ -210,23 +204,26 @@ impl Planner<'_> {
             .collect()
     }
 
-    /// The ways our War with `other` may settle on its own, from turn `at`: a treaty signed this
-    /// turn is certain, a deadline comes when due, and an offer of ours may or may not be signed.
+    /// The ways our War with `other` may settle on its own, from turn `at`: a deadline comes when
+    /// due, and a treaty may or may not take effect. One we signed this turn can still lapse, if its
+    /// proposer withdraws it or an army takes one of its cities first.
     fn endings(&self, other: &WarFront, at: u32) -> Vec<Path> {
         let v = self.view();
-        let sent = self.settled.get(&other.enemy);
-        if let Some(s) = sent.filter(|s| s.signed) {
-            return vec![vec![(at, s.titles.clone())]];
-        }
-        let kept = other.cities.iter().filter(|c| c.kept).map(|c| c.city);
-        let kept = self.ceded(other, &kept.collect(), v.me);
-        let mut endings = Vec::new();
         let deadline = other.ends_turn.or(other.due_turn);
-        endings.extend(deadline.map(|end| vec![(end.max(at), kept)]));
-        if deadline.is_none() || other.waits {
-            endings.push(Vec::new());
+        let mut settled = Vec::new();
+        if let Some(end) = deadline {
+            // Its holder keeps a waived city after all if it withdraws the offer that returns it.
+            for withdrawn in [false, true] {
+                let kept = other.cities.iter();
+                let kept = kept.filter(|c| c.kept || (withdrawn && c.waived));
+                let kept = kept.map(|c| c.city).collect();
+                settled.push((end.max(at), self.ceded(other, &kept, v.me)));
+            }
         }
-        endings.extend(sent.map(|s| vec![(at, s.titles.clone())]));
+        if deadline.is_none() || other.waits {
+            settled.push((at, Titles::new()));
+        }
+        settled.extend(self.settled.get(&other.enemy).map(|t| (at, t.clone())));
         let open = v
             .diplomacy
             .proposals
@@ -234,7 +231,17 @@ impl Planner<'_> {
             .filter(|p| p.kind == TreatyKind::Peace && p.from == v.team && p.to == other.enemy);
         for p in open {
             let cities = p.settlement.iter().flat_map(|s| s.cities.iter().copied());
-            endings.push(vec![(at, self.ceded(other, &cities.collect(), p.proposer))]);
+            settled.push((at, self.ceded(other, &cities.collect(), p.proposer)));
+        }
+        let mut endings: Vec<Path> = Vec::new();
+        for (turn, titles) in settled {
+            let ending: Path = (!titles.is_empty())
+                .then_some((turn, titles))
+                .into_iter()
+                .collect();
+            if !endings.contains(&ending) {
+                endings.push(ending);
+            }
         }
         endings
     }
@@ -343,18 +350,16 @@ impl Planner<'_> {
         if let Some(front) = self.offered_front(p, other) {
             let cities = p.settlement.iter().flat_map(|s| s.cities.iter().copied());
             let titles = self.ceded(&front, &cities.collect(), p.proposer);
-            let signed = true;
-            self.settled.insert(other, Settled { signed, titles });
+            self.settled.insert(other, titles);
         }
     }
 
-    /// Remember a settlement offered this turn: `enemy` may sign it or not.
+    /// Remember a settlement offered this turn.
     pub(crate) fn note_offered(&mut self, enemy: TeamId, cities: &[CityId]) {
         if let Some(front) = self.war_front(enemy) {
             let cities = cities.iter().copied().collect();
             let titles = self.ceded(front, &cities, self.view().me);
-            let signed = false;
-            self.settled.insert(enemy, Settled { signed, titles });
+            self.settled.insert(enemy, titles);
         }
     }
 
