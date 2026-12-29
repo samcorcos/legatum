@@ -704,24 +704,25 @@ def scout_clips(pack):
                turns([(0, still), (.42, to((.2, .5, .85), (0, -.85, .5))), (.66, to((.3, .1, .95), (0, -1, .1))), (1, to((.3, .1, .95), (0, -1, .1)))], t))
         worn(row, keys([(0, 0), (.2, 4), (.45, -12), (.6, -6), (.78, 11), (1, 11)], t)[0], k)
 
-    foot_ = STAFF[0][0]
+    foot_, J, along = STAFF[0][0], pack.J, pack.J['hand_r'] - pack.J['upperarm_r']
 
     def struck(row, t):
-        # The map shoves and leans him back already. His knees take the weight, his left shoulder gives and his arm comes down before his
-        # chest. The renderer still blends him with his standing until .1 and again from .8, so he is deepest and done between the two.
-        p.body(row, keys([(0, 0, 0, 0), (.16, .3, -.5, -2.6), (.26, .3, -.5, -2.9), (.48, .1, 0, -1.3), (.68, 0, 0, -.25), (.82, 0, 0, 0), (1, 0, 0, 0)], t),
-               keys([(0, 0, 0, 0), (.16, -1, 2, -5), (.28, 0, 2, -4), (.55, 0, 0, 1), (.82, 0, 0, 0), (1, 0, 0, 0)], t),
-               keys([(0, 0, 0, 0), (.15, -4, 7, -21), (.28, 0, 4, -14), (.54, 0, -1, 3), (.82, 0, 0, 0), (1, 0, 0, 0)], t),
-               keys([(0, 0, 0, 0), (.15, -3, -7, 13), (.3, 2, -3, 8), (.58, 1, 0, -2), (.82, 0, 0, 0), (1, 0, 0, 0)], t))
+        # The map shoves and leans him back already. His knees take the weight, his left shoulder gives and his arm comes down as a guard.
+        # Most of it is over by .3, 190 ms: a second blow, or his death, starts from the standing pose again.
+        k = keys([(0, 0), (.13, 1), (.18, 1), (.31, .2), (.5, .08), (.82, 0), (1, 0)], t)[0]
+        p.body(row, k * np.array([.3, -.4, -2.6]), k * np.array([-1, 2, -5]), k * np.array([-3, 7, -20]), k * np.array([-2, -7, 12]))
         p.leg(row, 'l')
         p.leg(row, 'r')
-        # He hangs on to the staff, which tips about its foot on the stone.
-        turn = tip(*keys([(0, 0, 0), (.17, -4, 1.5), (.3, -3.5, 1.2), (.56, .6, -.3), (.82, 0, 0), (1, 0, 0)], t))
-        p.hold(row, [20], staff, turn, foot_ + turn @ (staff - foot_), [('r', 0)])
-        guard = to((-.55, .3, .8), (.1, -.9, .4))
-        p.free(row, 'l', keys([(0, *wrist), (.16, 2.6, 9.2, 34.2), (.26, 2.9, 9.2, 33.8), (.82, *wrist), (1, *wrist)], t),
-               turns([(0, still), (.16, guard), (.26, guard), (.82, still), (1, still)], t), keys([(0, 0), (.16, 70), (.26, 70), (.8, 0), (1, 0)], t)[0])
-        worn(row, keys([(0, 0), (.1, 2), (.34, -11), (.6, 2.5), (.84, 0), (1, 0)], t)[0])
+        # He hangs on to the staff, which tips about its foot on the stone. That arm is nearly straight, and its elbow would change sides as
+        # his chest turns past it: so the elbow goes with the line from shoulder to hand.
+        end, shoulder = about(tip(-4 * k, 1.5 * k), foot_, foot_), at(row[B['spine_03']], J['upperarm_r'])
+        now = at(end, J['hand_r']) - shoulder
+        axis = np.cross(unit(along), unit(now))
+        side = turned(axis / max(np.linalg.norm(axis), 1e-9) * np.arctan2(np.linalg.norm(axis), unit(along) @ unit(now)))
+        row[20] = p.limb(row, ('upperarm', 'lowerarm', 'hand'), 'r', about(side, J['upperarm_r'], shoulder), end)
+        guard = to((-.8, .35, .5), (.1, -1, .05))
+        p.free(row, 'l', wrist + (np.array([3., 8.4, 35.]) - wrist) * k, between(still, guard, k), 55 * k)
+        worn(row, keys([(0, 0), (.08, 1.5), (.23, -6), (.31, -4), (.5, 1.5), (.82, 0), (1, 0)], t)[0])
 
     p.clip('march', 48, .9, go, True, stride=35.94)
     p.clip('strike', 64, 1.1, blow, hit=.35)
