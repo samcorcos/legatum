@@ -6,7 +6,7 @@
 import { AskNudge } from './ask/AskLink';
 import { coarsePointer } from './useCoarsePointer';
 import { useRef } from 'react';
-import { MUNITIONS_RULE, RESOURCE_INFO, STRATEGIC_RESOURCES, UNSUPPLIED_STRENGTH_PERCENT, aWorks, depositHolders, empireHolds, eraResource, fixClause, heldEntries, idleCountText, idleEntries, levyClause, levyUntil, resourceUsersThisEra, resourceUsers, revealHint, suppliesAny, supplyAtWork, supplyRuleText, usedEntries, type IdleEntry, type UsedEntry } from '../resources';
+import { MACHINES_RULE, MUNITIONS_RULE, RESOURCE_INFO, STRATEGIC_RESOURCES, UNSUPPLIED_STRENGTH_PERCENT, aWorks, depositHolders, empireHolds, eraResource, fixClause, heldEntries, idleCountText, idleEntries, levyClause, levyUntil, resourceUsersThisEra, resourceUsers, revealHint, suppliesAny, supplyAtWork, supplyRuleText, usedEntries, type IdleEntry, type UsedEntry } from '../resources';
 import type { Breakdown, Faction, Hex, Order, OrderError, PlayerView, Resource, SupplyView } from '../types';
 
 import { placeName } from '../empires';
@@ -868,8 +868,8 @@ export function MachinesTip({ view, orders = [], errors = [] }: { view: PlayerVi
   const queued: UsedEntry[] = pending ? pending.machinesEntries : [];
   const bottleneck = (() => {
     if (!oilRevealed) return 'Combustion reveals Oil on the map so Steel and Oil can make Machines.';
-    if (factoryCount === 0 && oilSupply === 0) return 'Needs both a working Factory and an Oil deposit inside your borders.';
-    if (factoryCount === 0) return 'Build a working Factory (1 Steel + 1 Oil → 1 Machines).';
+    if (factoryCount === 0 && oilSupply === 0) return 'Build a Factory or restore an idle one, then secure Oil.';
+    if (factoryCount === 0) return 'Build a Factory or restore an idle one.';
     const min = Math.min(factoryCount, steelForMachines, oilSupply);
     const fMin = factoryCount === min;
     const sMin = steelForMachines === min;
@@ -887,6 +887,7 @@ export function MachinesTip({ view, orders = [], errors = [] }: { view: PlayerVi
       {short && <Icon name="ui-alert" size={12} className="ui-mark" />}
       {short ? `Short of Machines: needs ${machinesUsed}, supplies ${machinesSupply}` : machinesSupply === 0 && machinesUsed === 0 ? 'No Machines yet' : `Machines · ${spare} spare of ${machinesSupply}`}
     </div>
+    <div className="bd-note"><Amounts text="After Combustion, each working Factory turns 1 Steel + 1 Oil into 1 Machines on demand." /></div>
     <div className="bd-note">{industryUse('Machines', view.research.known)}</div>
     <div className="bd">
       <div className="bd-title">Machines supply</div>
@@ -921,7 +922,6 @@ export function MachinesTip({ view, orders = [], errors = [] }: { view: PlayerVi
     {short
       ? <div className="bd-row neg supply-totals"><span>Needs {machinesUsed}, supplies {machinesSupply}</span><b>Short by {Math.max(1, machinesUsed - machinesSupply)}</b></div>
       : <div className="bd-row bd-total"><span>Spare</span><span>{Math.max(0, spare)}</span></div>}
-    <div className="bd-note"><Amounts text="Each working Factory turns 1 Steel + 1 Oil → 1 Machines on demand." /></div>
   </div>;
 }
 
@@ -1018,6 +1018,6 @@ export function industryChips(view: PlayerView, orders: readonly Order[] = [], e
   return {
     steel: { used: steelCommitted, supply: steelSupply, spare: steelSpare, idle: steelIdle, short: steelAnyShort, summary: `${steelSummary} 1 Iron at a ${forge}. ${industryUse('Steel', view.research.known)} ${hint}`, tip: <SteelTip view={view} orders={orders} errors={errors} /> },
     munitions: { used: munitionsCommitted, supply: munitionsSupply, spare: munitionsSpare, idle: munitionsIdle, short: munitionsShort, summary: `${munitionsSummary} 1 Niter + 1 Coal at a Munitions Works. ${industryUse('Munitions', view.research.known)} ${hint}`, tip: <MunitionsTip view={view} orders={orders} errors={errors} /> },
-    machines: { used: machinesCommitted, supply: machinesSupply, spare: machinesSpare, idle: machinesIdle, short: machinesShort, summary: `${machinesSummary} 1 Steel + 1 Oil at a Factory. ${industryUse('Machines', view.research.known)} ${hint}`, tip: <MachinesTip view={view} orders={orders} errors={errors} /> },
+    machines: { used: machinesCommitted, supply: machinesSupply, spare: machinesSpare, idle: machinesIdle, short: machinesShort, summary: `${machinesSummary} ${MACHINES_RULE} ${industryUse('Machines', view.research.known)} ${hint}`, tip: <MachinesTip view={view} orders={orders} errors={errors} /> },
   };
 }

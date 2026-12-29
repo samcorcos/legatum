@@ -26,31 +26,43 @@ export function PactBreakdown({ view, pact }: { view: PlayerView; pact: PactView
   </>;
 }
 
+/** Show a common waiver once, or put each exception beside its own offer. */
+function AllianceOffers({ view, offers }: { view: PlayerView; offers: Rival['offers'] }) {
+  const orders = useGame((s) => s.orders[s.seat] ?? []);
+  const editOrders = useGame((s) => s.editOrders);
+  const offered = (team: number) => orders.some((o) => o.type === 'ProposeTreaty' && o.to === team && o.kind === 'Alliance');
+  const shared = waiverNote(view, offers);
+  return <>
+    {offers.map((offer) => {
+      const { team, action } = offer;
+      const queued = offered(team);
+      const waiver = shared ? null : waiverNote(view, [offer]);
+      const cost = allianceCost(action, view, !shared && !waiver);
+      return <span key={team} className="rival-offer">
+        <button className="btn" disabled={queued || view.finished} onClick={() => editOrders((o) => queueDiplomacy(o, action.order, view))}>
+          {queued ? `Alliance offered to ${headNameIfMet(view, team)}` : `Offer Alliance to ${headNameIfMet(view, team)}`}
+        </button>
+        {!queued && cost && <small className="rival-cost">Costs {cost}</small>}
+        {!queued && waiver && <small className="rival-waiver">{waiver}</small>}
+      </span>;
+    })}
+    {shared && offers.some(({ team }) => !offered(team)) && <small className="rival-waiver">{shared}</small>}
+  </>;
+}
+
 /** Who fights a team close to winning, and the Alliances you may offer against it. The alarm's headline already says how close it is, and its primary declares War. */
 export function RivalWin({ view, rival }: { view: PlayerView; rival: Rival }) {
   const orders = useGame((s) => s.orders[s.seat] ?? []);
-  const editOrders = useGame((s) => s.editOrders);
   const at = atWarLine(view, rival);
   const people = headNameIfMet(view, rival.team);
   const blocked = rival.declare && 'blocked' in rival.declare ? rival.declare.blocked : null;
   const pledged = orders.some((o) => o.type === 'Coalition' && o.against === rival.team && o.join);
-  const waiver = waiverNote(view, rival.offers);
   return <div className="rival-win" data-testid="rival-win">
     {at && <p className="rival-win-line muted">{at}</p>}
     {pledged && !view.finished && <p className="rival-win-line muted" data-testid="rival-pledge-queued">You join the coalition next turn.</p>}
     {blocked && <p className="rival-win-line muted" data-testid="rival-declare-blocked">You cannot declare War on {people} now: <Amounts text={blocked} /></p>}
     <div className="rival-win-actions">
-      {rival.offers.map(({ team, action }) => {
-        const queued = orders.some((o) => o.type === 'ProposeTreaty' && o.to === team && o.kind === 'Alliance');
-        const cost = allianceCost(action, view, !waiver);
-        return <span key={team} className="rival-offer">
-          <button className="btn" disabled={queued || view.finished} onClick={() => editOrders((o) => queueDiplomacy(o, action.order, view))}>
-            {queued ? `Alliance offered to ${headNameIfMet(view, team)}` : `Offer Alliance to ${headNameIfMet(view, team)}`}
-          </button>
-          {cost && !queued && <small className="rival-cost">Costs {cost}</small>}
-        </span>;
-      })}
-      {waiver && rival.offers.some(({ team }) => !orders.some((o) => o.type === 'ProposeTreaty' && o.to === team && o.kind === 'Alliance')) && <small className="rival-waiver">{waiver}</small>}
+      <AllianceOffers view={view} offers={rival.offers} />
       <button className="link" onClick={openLedger}>Score ledger</button>
     </div>
   </div>;
@@ -96,7 +108,6 @@ export function CoalitionStrip({ view, rival }: { view: PlayerView; rival: Coali
   const joins = declareLabel === DECLARE_AND_JOIN;
   const pledged = !!(pledge && pledge.type === 'Coalition' && pledge.join);
   const quietDeclare = pledgeOffered || pledged || (!allies.length && member);
-  const waiver = waiverNote(view, rival.offers);
   const reason = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}${/[.!?]$/.test(text) ? '' : '.'}`;
   return <div className="rv-coalition" data-testid="coalition-strip" role="group" aria-label={`Against ${people}`}>
     <p className="rv-coalition-line"><Icon name="ui-alert" size={13} />{coalitionLine(view, rival)}</p>
@@ -125,16 +136,7 @@ export function CoalitionStrip({ view, rival }: { view: PlayerView; rival: Coali
       {canDeclare && <button className={quietDeclare ? 'link' : 'btn'} data-testid="join-coalition" title={allies.length ? declareWithAlliesHint(people, allies.map((t) => headNameIfMet(view, t)), joins) : undefined} onClick={() => (allies.length ? openJoinCoalition(view, rival.team, allies) : openDeclareWar(view, rival.team))}>
         {declareLabel}
       </button>}
-      {!canDeclare && rival.offers.map(({ team, action }) => {
-        const cost = allianceCost(action, view, !waiver);
-        return <span key={team} className="rival-offer">
-          <button className="btn" onClick={() => editOrders((o) => queueDiplomacy(o, action.order, view))} disabled={offered(team)}>
-            {offered(team) ? `Alliance offered to ${headNameIfMet(view, team)}` : `Offer Alliance to ${headNameIfMet(view, team)}`}
-          </button>
-          {cost && !offered(team) && <small className="rival-cost">Costs {cost}</small>}
-        </span>;
-      })}
-      {!canDeclare && waiver && rival.offers.some(({ team }) => !offered(team)) && <small className="rival-waiver">{waiver}</small>}
+      {!canDeclare && <AllianceOffers view={view} offers={rival.offers} />}
     </div>}
   </div>;
 }

@@ -12,7 +12,7 @@ import type { BuildingKind, CityView, Faction, Order, PlayerView, ProductionItem
 import { comparisonSentence, pieceAgainst, pieceComparison } from '../pieceCompare';
 import { PieceVsLine } from './PieceVs';
 import { projectedPopulationForRaze } from '../razeLosses';
-import { RazeConfirm } from './RazeConfirm';
+import { RazeConfirm, RazeForecast } from './RazeConfirm';
 import { useFocusBack } from '../useFocusBack';
 import { queuedRaze as queuedRazeOrder, withRaze, withoutRaze } from '../razeOrders';
 import { BUILDING_NAME, BUILDING_STATS, buildingStatsFor, TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, WORK_RADIUS, costInFactionYield, costYield, isGrow, isWallsWork, greatWorkRules, GREAT_WORKS, GREAT_WORK_VP, isGreatWork, isNoGoldPlayer, isProductionBuilding, TECH_NAME, CAPTURE_RESISTANCE_TURNS, industryBuildingLine, itemCardText, itemDescription, itemSummary, moreText, itemKey, itemName as baseItemName, unitIconName, IMPROVEMENT_INFO, sameItem, buildingFamily, RULES, HORSE_MOUNTED, MAX_WALL_UPGRADES, upgradeWallsCost, wallsUpgradeName, wallsRepairing, wallLevelLabel, theName } from '../data';
@@ -411,7 +411,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       </div>;
     }
     return <div className="raze-row">
-      <p>Gone in {turnLabel}{noGold ? '' : ` · +${RULES.razeGoldPerPopulation} Gold a turn`}</p>
+      <p><RazeForecast turns={razeTurns} noGold={noGold} /></p>
       <button ref={razeButton.ref} className="btn danger" disabled={view.finished || !!d.raze_blocker} onClick={() => setRazeConfirmCity(city.id)}>Raze city</button>
     </div>;
   })();
@@ -871,7 +871,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
             ? 'Uses 1 Steel'
             : o.supply_need ? needText(o.supply_need) : null;
     const supplyTip = needsMachines
-      ? `Needs a working Factory here. Uses 1 Machines supply${o.supply_need === 'Silicon' || o.supply_needs?.includes('Silicon') ? ' and 1 Silicon' : ''}.`
+      ? `Uses 1 Machines supply${o.supply_need === 'Silicon' || o.supply_needs?.includes('Silicon') ? ' and 1 Silicon' : ''}. To build or buy this unit, this city needs a working Factory.`
       : needsMunitions
         ? 'Uses 1 Munitions supply (1 Niter + 1 Coal at a Munitions Works).'
         : needsSteel

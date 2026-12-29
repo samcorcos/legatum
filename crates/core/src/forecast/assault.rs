@@ -169,6 +169,11 @@ struct Hit {
 }
 
 impl Hit {
+    fn supporter_damage(&self, index: usize) -> i32 {
+        let (attack, defense) = self.vs_supporters[index];
+        combat::damage(attack, defense, ROLL_MIN)
+    }
+
     fn city_damage(&self) -> i32 {
         combat::damage_to_city_hp(
             self.city_percent,
@@ -303,6 +308,22 @@ struct Outcome {
     shares: Vec<AssaultShare>,
 }
 
+/// Movement admits the relief unit that survives the most hits from its worst matchup
+/// (battle::soak), breaking ties by lowest unit id. Keep the card in id order.
+fn entering_guard(stage: &[(usize, &Hit)], hp: &[i32]) -> Option<usize> {
+    (0..hp.len()).filter(|&s| hp[s] > 0).max_by_key(|&s| {
+        let worst = stage
+            .iter()
+            .map(|(_, h)| h.supporter_damage(s))
+            .max()
+            .unwrap_or(1);
+        (
+            i64::from(hp[s]) * 1000 / i64::from(worst),
+            std::cmp::Reverse(s),
+        )
+    })
+}
+
 /// Simulate the ranged and melee stages; `primary` is the primary attacker's index in `hits`.
 fn run(
     view: &PlayerView,
@@ -357,7 +378,12 @@ fn run(
         // A fallen city's garrison takes the whole stage directly, even if the
         // Walls of Constantinople have recovered while the city stayed at zero.
         // In movement the first relief unit steps into empty ruins as the garrison.
-        let defended = garrison_alive_before || (!ranged && sup.iter().any(|hp| *hp > 0));
+        let entering = if !ranged && city_before == 0 && !garrison_alive_before {
+            entering_guard(&stage, &sup)
+        } else {
+            None
+        };
+        let defended = garrison_alive_before || entering.is_some();
         let city_at_front =
             combat::city_tile_defender(city_before, defended) == combat::CityTileDefender::City;
         let supporters_before: Vec<bool> = sup.iter().map(|hp| *hp > 0).collect();
@@ -380,7 +406,8 @@ fn run(
                 continue;
             }
             let direct_g = garrison_alive_before
-                .then(|| combat::damage(h.to_garrison, h.garrison_defense, ROLL_MIN));
+                .then(|| combat::damage(h.to_garrison, h.garrison_defense, ROLL_MIN))
+                .or_else(|| entering.map(|s| h.supporter_damage(s)));
             let (base, past, empties) = if city_at_front && (city > 0 || walls > 0) {
                 let d = h.city_damage();
                 // The Walls bar first, then the city's HP (`combat::city_hit`).
@@ -404,7 +431,13 @@ fn run(
             if g.is_some_and(|hp| hp > 0) {
                 living.push(None);
             }
-            living.extend((0..sup.len()).filter(|k| sup[*k] > 0).map(Some));
+            // The guard takes the remainder while alive. Remaining supporters stay in id order.
+            living.extend(entering.filter(|&s| sup[s] > 0).map(Some));
+            living.extend(
+                (0..sup.len())
+                    .filter(|&s| sup[s] > 0 && Some(s) != entering)
+                    .map(Some),
+            );
             let n = living.len() as i32;
             let mut overkill = living.is_empty();
             for (k, who) in living.into_iter().enumerate() {
@@ -421,8 +454,7 @@ fn run(
                         g = Some(hp - share);
                     }
                     Some(s) => {
-                        let (attack, defense) = h.vs_supporters[s];
-                        let direct = combat::damage(attack, defense, ROLL_MIN);
+                        let direct = h.supporter_damage(s);
                         let share = combat::carried_share(direct, part, base);
                         dealt_past += share.min(sup[s].max(0));
                         overkill |= share > sup[s];
@@ -499,6 +531,8 @@ fn run(
             (
                 if city_before > 0 {
                     h.to_city
+                } else if let Some(s) = entering {
+                    h.vs_supporters[s].0
                 } else {
                     h.to_garrison
                 },
@@ -990,3 +1024,6 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod relief_tests;

@@ -13,7 +13,8 @@ import { isRazingFinalTurn } from './razeLosses';
 import type { AirPick, AircraftView, BattleForecast, Breakdown, CityView, Hex, Order, PlayerView, UnitKind, UnitView } from './types';
 import { airRings, type AirOverlay } from './map/airOverlay';
 import { upperFirst } from './plural';
-import { unitNeed, withThe } from './resources';
+import { isIndustryMode, unitIndustrySupplyKinds } from './industry';
+import { unitNeedFor, withThe } from './resources';
 import { goldOnHand, pendingSpend } from './ui/productionPurchases';
 
 export { isFighter, strikeRange, hasUnlimitedAirRange, guardRange, readyNotice };
@@ -472,22 +473,30 @@ export function upgradeEffect(to: UnitKind): string {
   }
 }
 
+export function airUpgradeSupply(view: PlayerView, plane: AircraftView, to: UnitKind) {
+  const need = unitNeedFor(view, to);
+  const needs = isIndustryMode(view) ? unitIndustrySupplyKinds(to) : need ? [need] : [];
+  // The engine reports this plane's allocation. A supplied bomber keeps it even at zero spare.
+  const missing = needs.includes('Machines') && plane.unsupplied_manufactured === 'Machines';
+  return { needs, added: need !== unitNeedFor(view, plane.kind) ? need : null,
+    reason: missing ? 'Requires Machines. See the resource bar for supply.' : null };
+}
+
 /**
  * The upgrades an aircraft can take now, one per line it can upgrade along (a Biplane: Fighter or Bomber, the player's
  * choice), each with its Gold cost, the supply the new form uses and, when it cannot be bought now, why. The new form's
  * resource is a supply it keeps using, not part of the price. None while the aircraft has an order this turn.
  */
 export function airUpgrades(view: PlayerView, plane: AircraftView, state: AirState, orders: Order[], errors: { index: number; message?: string }[]) {
-  const supply = unitNeed(plane.kind);
   const spend = pendingSpend(view, orders, errors as Parameters<typeof pendingSpend>[2]);
   const before = spend.available({ type: 'UpgradeAircraft', plane: plane.id });
   const options = state.kind === 'ordered' ? [] : (plane.upgrade_options ?? []).map((option) => {
-    const need = unitNeed(option.to);
-    const spare = need && need !== supply
+    const { needs, added: need, reason } = airUpgradeSupply(view, plane, option.to);
+    const spare = need
       ? (view.supply?.find((s) => s.resource === need)?.spare ?? 0) + (spend.released.get(need) ?? 0) - (before.supply.get(need) ?? 0) : 1;
     const blocker = before.gold < option.cost ? `Not enough Gold: the upgrade costs ${option.cost} and ${goldOnHand(before.gold, view)}.`
-      : spare <= 0 ? `Needs 1 spare ${need} supply, and you have none.` : null;
-    return { ...option, need, blocker, name: UNIT_NAME[option.to] };
+      : reason ?? (spare <= 0 ? `Needs 1 spare ${need} supply, and you have none.` : null);
+    return { ...option, needs, blocker, name: UNIT_NAME[option.to] };
   });
   return { options, gold: before.gold };
 }

@@ -532,7 +532,7 @@
     },
     {
      "k": "p",
-     "t": "A **Factory** needs no Coal. Once you know Combustion, it converts **1 Steel + 1 Oil → 1 Machines** on demand. Armour, Mechanised Infantry, Hunter-Killers and aircraft each use 1 Machines supply and need a working Factory in the city that builds or buys them. Future Autonomous Armour and Stealth aircraft also use 1 Silicon."
+     "t": "A **Factory** needs no Coal. Once you know Combustion, it converts **1 Steel + 1 Oil → 1 Machines** on demand. Armour, Mechanised Infantry, Hunter-Killers and aircraft each use 1 Machines supply and need a working Factory in the city that builds or buys them. An aircraft upgrade keeps its Machines supply even at a base without a Factory. Future Autonomous Armour and Stealth aircraft also use 1 Silicon."
     },
     {
      "k": "p",
