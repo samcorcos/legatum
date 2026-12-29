@@ -194,9 +194,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const compassRef = useRef<HTMLDivElement>(null);
   const panels = useRef<CompassObstacle[]>([]);
   const panelFaces = useRef<Rect[]>([]);
-  /** On the 3D table: the compass, and it with the panels, for plates and labels to keep off. */
+  /** On the 3D table: the compass for labels to keep clear of. */
   const compassFace = useRef<Rect | undefined>(undefined);
-  const taken = useRef<{ panels: Rect[]; all: Rect[] }>({ panels: [], all: [] });
   const labels = useRef<Rect[]>([]);
   const banners = useRef<Rect[]>([]);
   const bannerHits = useRef<ReturnType<typeof draw>['bannerHits']>([]);
@@ -1361,9 +1360,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const shell = !!el.closest('.game')?.querySelector('.m-shell');
     const { x, y, covered } = compassPlace(bounds, visibleCamera(), size.current.w, size.current.h, [...panels.current, ...labels.current], undefined, shell ? COMPASS_CLIMB : 0);
     const rose = visibleCamera().table && !compassCovered(x, y, panels.current) ? { x: x - COMPASS_R, y: y - COMPASS_R, w: 2 * COMPASS_R, h: 2 * COMPASS_R } : undefined, was = compassFace.current;
-    if (taken.current.panels !== panelFaces.current || rose?.x !== was?.x || rose?.y !== was?.y) {
+    if (rose?.x !== was?.x || rose?.y !== was?.y) {
       compassFace.current = rose;
-      taken.current = { panels: panelFaces.current, all: rose ? [...panelFaces.current, rose] : panelFaces.current };
       if (rose) dirty.current = true;
     }
     const north = `${-(visibleCamera().table?.turn ?? 0)}deg`;
@@ -1692,7 +1690,6 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         overlays: f.overlays,
         yieldTiles: f.yieldTiles,
         lensAvoid: panels.current,
-        panels: taken.current.all,
         compass: compassFace.current,
         selectedUnit: f.selection?.kind === 'unit' ? f.selection.id : null,
         selectedAir,
@@ -1759,7 +1756,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         const { view, modeledCities, modeledImprovements, modeledLandmarks, modeledUnits, paintedUnits, paintedWoods, ruinsOnTheirWay } = input;
         standing.current = underlay ? { view, modeledCities, modeledImprovements, modeledLandmarks, modeledUnits, paintedUnits, paintedWoods, ruinsOnTheirWay } : null;
       } else if (underlay) Object.assign(input, standing.current);
-      const { pending, platesSlide, labelRects, bannerRects, bannerHits: hits, liftedHits: lifted, unitHits: badges, pinHits: seenPins, idle: idleSeen, spriteIdle: spriteIdleSeen, ring, ambient, ribbonIds } = draw(ctx, input);
+      const { pending, labelRects, bannerRects, bannerHits: hits, liftedHits: lifted, unitHits: badges, pinHits: seenPins, idle: idleSeen, spriteIdle: spriteIdleSeen, ring, ambient, ribbonIds } = draw(ctx, input);
       if (!pulseOnly) {
         if (!underlay) retired3d.current = false;
         const inspecting = underlay && cam.current.zoom > MAX_ZOOM;
@@ -1820,7 +1817,6 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       // Terrain chunks still rendering, or fonts and icons arriving: keep drawing.
       // A clipped frame that finished a chunk, or settled on another zoom level, has shown it in its boxes only.
       if (fontEpoch() !== lastFonts || (pulseOnly && terrainLanded())) dirty.current = true;
-      if (platesSlide) dirty.current = true;
       if (pending) terrainWaiting = true;
       lastFonts = fontEpoch();
     };

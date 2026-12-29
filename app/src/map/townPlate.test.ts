@@ -3,11 +3,13 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { hexToPixel, tileIndex } from '../hex';
 import type { PlayerView } from '../types';
 import { HEX_SIZE } from './grid';
-import { draw, type RenderInput } from './render';
+import { drawBanner } from './sprites';
+import { BANNER_FOCUS_ALPHA, BANNER_OVERLAP_ALPHA, draw, type RenderInput } from './render';
 import { tableStandIn } from './tableStandIn';
 import { Board, type Camera } from './view';
 import { drawWonderBadges } from './wonderArt';
 
+vi.mock('./sprites', async (original) => { const real = await original<typeof import('./sprites')>(); return { ...real, drawBanner: vi.fn(real.drawBanner) }; });
 vi.mock('./wonderArt', async (original) => { const real = await original<typeof import('./wonderArt')>(); return { ...real, drawWonderBadges: vi.fn(real.drawWonderBadges) }; });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -29,23 +31,21 @@ function rome(city: object = {}, era = 1, lean = 45) {
   return { ctx, view, cam };
 }
 
-it('while a city plate slides to a new place the marks round it keep theirs, and look again once it is there', () => {
+it('keeps the same banner above Rome as a unit arrives, is selected and leaves', () => {
   const { ctx, view, cam } = rome();
-  const frame = (time: number, panels: RenderInput['panels']) => {
-    vi.mocked(drawWonderBadges).mockClear();
-    const { platesSlide, bannerRects } = draw(ctx, { view, cam, width: 1000, height: 600, dpr: 1, time, hover: null, selectedUnit: null, selectedCity: null, path: null, pathAttack: false, pathUnreachable: null, pendingLines: [], pendingMarks: new Map(), rangedTiles: null, unitPos: new Map(), seatColor: '#8c3a32', reducedMotion: false, panels } as RenderInput);
-    return { slides: platesSlide, plate: bannerRects[0]!, held: vi.mocked(drawWonderBadges).mock.lastCall![11] };
+  const pos = view.cities[0]!.pos;
+  const frame = (present: boolean, selectedUnit: number | null = null, hover: typeof pos | null = null) => {
+    const units = present ? [{ id: 8, owner: 0, pos, kind: 'Archer', military: true, hp: 100, level: 1 }] : [];
+    vi.mocked(drawBanner).mockClear();
+    const { bannerRects } = draw(ctx, { view: { ...view, units }, cam, width: 1000, height: 600, dpr: 1, time: 1000, hover, selectedUnit, selectedCity: null, path: null, pathAttack: false, pathUnreachable: null, pendingLines: [], pendingMarks: new Map(), rangedTiles: null, unitPos: new Map(), seatColor: '#8c3a32', reducedMotion: false, modeledCities: new Set([tileIndex(pos, 6, 6)]) } as unknown as RenderInput);
+    return { plate: bannerRects[0]!, alpha: vi.mocked(drawBanner).mock.lastCall![7] };
   };
-  const none: RenderInput['panels'] = [];
-  frame(1000, none);
-  const start = frame(1020, none);
-  expect(start).toMatchObject({ slides: false, held: false });
-  // A panel opens over the plate, and the view does not move.
-  const { x, y, w, h } = start.plate, over = [{ x: x - 20, y: y - 60, w: w + 40, h: h + 70 }];
-  const during = [1040, 1080, 1120].map((t) => frame(t, over));
-  for (const f of during) expect(f).toMatchObject({ slides: true, held: true });
-  expect(during[2]!.plate.y).not.toBe(during[0]!.plate.y);
-  expect(frame(1300, over)).toMatchObject({ slides: false, held: false });
+  const clear = frame(false);
+  expect(clear.alpha).toBe(1);
+  expect(frame(true)).toEqual({ ...clear, alpha: BANNER_OVERLAP_ALPHA });
+  expect(frame(true, 8)).toEqual({ ...clear, alpha: BANNER_FOCUS_ALPHA });
+  expect(frame(true, null, pos)).toEqual({ ...clear, alpha: BANNER_FOCUS_ALPHA });
+  expect(frame(false)).toEqual(clear);
 });
 
 it('the plate, and the wonder label beside, make room for the towers of a late city that stands solid, in its owner\'s age', () => {
