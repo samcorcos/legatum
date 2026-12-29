@@ -340,15 +340,17 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         && (a.order.kind === 'OpenBorders' || a.order.kind === 'Peace' || a.order.kind === 'Alliance'));
     });
     if (aiDealRivals.length >= 2) {
+      // The phone's race page calls the tab Deals.
+      const name = ctx.phone ? 'Deals' : 'Quick deals';
       const instruction = ctx.phone
-        ? 'Tap the Victory race, then Quick deals.'
+        ? `Tap the Victory race, then ${name}.`
         : ctx.touch
           ? 'Open Rivals in the leader ribbon, tap Diplomacy, then tap Quick deals.'
           : 'Open Rivals in the leader ribbon, click Diplomacy, then open Quick deals.';
       return lesson(
         'quickTrade',
-        'Compare prices in Quick deals',
-        `Quick deals shows available prices for Open Borders, Peace and an Alliance. ${click} a price to open that deal.`,
+        `Compare prices in ${name}`,
+        `${name} shows available prices for Open Borders, Peace and an Alliance. ${click} a price to open that deal.`,
         [{ instruction, target: control('diplomacy') }],
         0,
       );

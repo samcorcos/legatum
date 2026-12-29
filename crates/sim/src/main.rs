@@ -99,8 +99,8 @@ struct Cli {
     /// blueprint, opt-in city manual override, and Annex/Occupy/Raze conquest disposition.
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     provinces: bool,
-    /// Enable diplomatic deals (`GameSetup::deals`, rules 61): Gold in treaty offers, Gold gifts,
-    /// Open Borders, and resource/food/GPT trade deals (matches the live app default).
+    /// Diplomatic deals (`GameSetup::deals`) are on by default, as in the app. This flag is kept for
+    /// older commands and conflicts with `--proxy-start war`.
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     deals: bool,
     /// Optional design levers, saved in setups and tapes.

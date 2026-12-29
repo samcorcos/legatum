@@ -2,7 +2,7 @@
 
 Part of the Legatum rules reference (index: `index.md`). Answers: How are VP scored, how does a mission begin, count, score and get lost, and where do the trees live?
 
-Code: `core::missions` (`mod.rs` engine, `grammar.rs` words, `trees/<people>.rs` data, `text.rs` the rule a player reads), `Order::PursueMission { chapter, route, city }`, `Player::missions`, `PlayerView::missions`, `VpSource::Mission`, `Event::MissionBegun` / `MissionCompleted` / `MissionLost`. Every new game plays them, Blitz included (2026-12-28, #3872): the lobby, online rooms, `blitz::rules` and `legatum-sim` all set `RuleExperiments::missions`. How to write a tree, and the limits a test enforces: `docs/design/missions/README.md`.
+Code: `core::missions` (`mod.rs` engine, `grammar.rs` words, `trees/<people>.rs` data, `text.rs` the rule a player reads), `Order::PursueMission { chapter, route, city }`, `Player::missions`, `PlayerView::missions`, `VpSource::Mission`, `Event::MissionBegun` / `MissionCompleted` / `MissionLost`. Every new game plays them, Blitz included (2026-12-28, #3872): the lobby, online rooms and `legatum-sim` set `RuleExperiments::missions`. `blitz::rules` leaves the recorded value alone, so an older Blitz recording replays without them. How to write a tree, and the limits a test enforces: `docs/design/missions/README.md`.
 
 **What scores.** Age cards still turn up a World Age but can't be paid and score nothing (`objectives::price_now`, `pay_blocker`). The standalone faction goal scores nothing (`goals::switched_off`). A world wonder scores nothing by itself (`scoring::each_vp`). Missions and captured original capitals are the only VP. The target, the public race and the ten-turn hold do not change.
 

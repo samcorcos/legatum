@@ -189,7 +189,7 @@ for (const size of SIZES) test.describe(`advisor tips ${size.name}`, () => {
     }, name)).toBe(true);
   });
 
-  test('how to win: the target, the hold, the last turn and the four ways to score', async ({ page }) => {
+  test('how to win: the target, the hold, the last turn and what scores before missions open', async ({ page }) => {
     test.setTimeout(120_000);
     await start(page, { ...KNOWN, seen: ['welcome', 'report'] });
     await page.evaluate(() => {
@@ -200,12 +200,12 @@ for (const size of SIZES) test.describe(`advisor tips ${size.name}`, () => {
     const card = page.locator('[data-testid="advisor"][data-advisor-id="howToWin"]');
     await expect(card).toBeVisible();
     await expect(card).toContainText('Get 10 victory points (VP) and keep them for 10 turns.');
-    await expect(card).toContainText('paying Age cards, taking rival capitals, building world wonders and meeting your faction goal');
+    await expect(card).toContainText('Rival capitals score VP now. Missions open in the Classical Age.');
     const ring = page.getByTestId('advisor-ring');
-    const ribbon = page.getByRole('group', { name: 'Leader ribbon', exact: true });
+    const missions = page.getByTestId('sidebar-missions');
     await expect(ring).toBeVisible();
-    await expect(ribbon).toBeVisible();
-    const outline = (await ring.boundingBox())!, target = (await ribbon.boundingBox())!;
+    await expect(missions).toBeVisible();
+    const outline = (await ring.boundingBox())!, target = (await missions.boundingBox())!;
     expect(outline.x).toBeLessThanOrEqual(target.x);
     expect(outline.y).toBeLessThanOrEqual(target.y);
     expect(outline.x + outline.width).toBeGreaterThanOrEqual(target.x + target.width);
