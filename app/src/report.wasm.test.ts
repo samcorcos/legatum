@@ -324,7 +324,12 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   BarbarianCampCleared: (p) => ({ camp: 1, at: p.tile(), by: p.player(false), unit: p.chance(0.8) ? p.unit() : null, gold: p.of([0, 50]), ...(p.chance(0.2) ? { bombed: true } : {}), ...(p.chance(0.2) ? { food: p.food() } : {}) }),
   ResourcesRevealed: (p) => ({ player: p.player(false), resource: p.of(RESOURCES), city: p.chance() ? p.city() : null, sources: 1, supply: 2 }),
   ResourceLeaseExpiring: (p) => ({ player: p.player(false), from: p.player(false), resource: p.of(['Iron', 'Oil'] as Resource[]), amount: 1 + p.int(3), turns_left: 1 + p.int(5) }),
-  SupplyShortage: (p) => ({ player: p.player(false), resource: p.of(['Iron', 'Coal'] as Resource[]), idle: p.int(4), supplied: p.int(2), used: p.int(3) }),
+  SupplyShortage: (p) => {
+    const idle = p.int(4), supplied = p.int(2);
+    const reason = idle && !supplied ? p.of([undefined, { kind: 'Undelivered' },
+      { kind: 'LeasedOut' }, { kind: 'InactiveDeposits' }, { kind: 'NoDeposit' }] as const) : undefined;
+    return { player: p.player(false), resource: p.of(['Iron', 'Coal'] as Resource[]), idle, supplied, used: p.int(3), reason };
+  },
   SteelShortage: (p) => ({ player: p.player(false), idle: p.int(3), supplied: p.int(2), used: p.int(3) }),
   MunitionsShortage: (p) => ({ player: p.player(false), idle: p.int(3), supplied: p.int(2), used: p.int(3) }),
   MachinesShortage: (p) => ({ player: p.player(false), idle: p.int(3), supplied: p.int(2), used: p.int(3) }),
@@ -359,7 +364,7 @@ const GOALS: Type[] = ['MissionCompleted', 'MissionLost', 'CityCaptured', 'CityR
 
 const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
-/** Views a fixture seldom has: nobody met, a teammate, twin factions, an ally, idle supply under a Levy. */
+/** Views a fixture seldom has: nobody met, a teammate, twin factions, an ally, idle supply. */
 function variants(before: PlayerView, after: PlayerView): { name: string; before: PlayerView | null; after: PlayerView }[] {
   const edit = (name: string, change: (v: PlayerView) => void) => {
     const views = { name, before: copy(before), after: copy(after) };

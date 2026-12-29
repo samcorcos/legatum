@@ -208,6 +208,7 @@ function UnitBody({ h, faction }: { h: UnitHover; faction: Faction }) {
         <p className="uc-flavour" data-testid="uc-flavour">{h.flavour}</p>
       </div>
     </div>
+    {h.supply && <p className="uc-rule"><Amounts text={h.supply} /></p>}
     {h.piece && <PieceVsBlock comparison={h.piece} />}
     {h.matchup && <div className="uc-matchup" data-testid="uc-matchup">
       <p>{h.matchup.line}</p>

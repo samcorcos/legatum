@@ -19,7 +19,7 @@
 //! Placement (`placement`) is a separate, seeded mapgen layer run after starts are chosen.
 
 use crate::data;
-use crate::events::Event;
+use crate::events::{Event, ShortageReason};
 use crate::hex::Hex;
 use crate::kind_set::KindSet;
 use crate::state::{City, GameState, Player, Tile, Unit};
@@ -2172,6 +2172,9 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
                 idle: false,
             })
             .collect();
+        let reason = |resource, idle, supplied| {
+            (idle > 0 && supplied == 0).then(|| zero_supply_reason(state, p, resource, None))
+        };
         let mut changes = Vec::new();
         let mut cached_supply: Option<ViewSupply> = None;
 
@@ -2202,6 +2205,7 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
                         player: p,
                         resource,
                         idle,
+                        reason: reason(resource, idle, supply),
                         supplied: supply,
                         used: order.len() as u32,
                     });
@@ -2271,6 +2275,7 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
                         player: p,
                         resource: Resource::Iron,
                         idle,
+                        reason: reason(Resource::Iron, idle, iron_supply),
                         supplied: iron_supply,
                         used: order.len() as u32,
                     });
@@ -2380,6 +2385,7 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
                     player: p,
                     resource: Resource::Niter,
                     idle: raw_niter_idle,
+                    reason: reason(Resource::Niter, raw_niter_idle, niter_supply),
                     supplied: niter_supply,
                     used: raw_niter_used + mun_used,
                 });
@@ -2508,6 +2514,7 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
                         player: p,
                         resource: Resource::Silicon,
                         idle,
+                        reason: reason(Resource::Silicon, idle, silicon_supply),
                         supplied: silicon_supply,
                         used: order.len() as u32,
                     });
@@ -2864,6 +2871,31 @@ pub fn fix_clause(resource: Resource, any: bool, mine_gain: i32) -> String {
     )
 }
 
+fn zero_supply_reason(
+    state: &GameState,
+    p: PlayerId,
+    resource: Resource,
+    viewer: Option<PlayerId>,
+) -> ShortageReason {
+    let deposits = deposits_only(state, p, resource);
+    let player = state.player(p);
+    if !undelivered_imports(state, p, resource, viewer).is_empty() {
+        ShortageReason::Undelivered
+    } else if deposits > 0 {
+        ShortageReason::LeasedOut
+    } else if known_to(state.setup.rule_experiments, resource, &player.techs)
+        && state
+            .map
+            .tiles
+            .iter()
+            .any(|t| t.owner == Some(p) && t.resource == Some(resource))
+    {
+        ShortageReason::InactiveDeposits
+    } else {
+        ShortageReason::NoDeposit
+    }
+}
+
 fn shortage_text(
     state: &GameState,
     p: PlayerId,
@@ -2876,11 +2908,19 @@ fn shortage_text(
     let supply =
         view_supply.map_or_else(|| supplied(state, p, resource), |s| s.supplied(p, resource));
     if supply == 0 {
-        if let Some(text) = undelivered_clause(state, p, resource, view_supply) {
-            return format!("Needs 1 {r}: {text}.");
-        }
-        // Deposits that leave no supply are leased out in full.
-        let leased = domestic_supply(state, p, resource) > 0;
+        let leased =
+            match zero_supply_reason(state, p, resource, view_supply.and_then(|s| s.viewer)) {
+                ShortageReason::Undelivered => {
+                    let text = undelivered_clause(state, p, resource, view_supply)
+                        .expect("missing delivery");
+                    return format!("Needs 1 {r}: {text}.");
+                }
+                ShortageReason::InactiveDeposits => {
+                    return format!("Needs 1 {r}: your {r} deposits give no supply now.");
+                }
+                ShortageReason::LeasedOut => true,
+                ShortageReason::NoDeposit => false,
+            };
         let why = if leased {
             format!("all your {r} is leased out")
         } else {

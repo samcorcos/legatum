@@ -1664,6 +1664,7 @@ fn partial_restoration_preserves_remaining_shortage_and_emits_only_restored_even
             idle: 0,
             supplied: 3,
             used: 1,
+            reason: None,
         } if *player == p0
     )));
     let uv_b = player_view(&silicon_back, p0)
@@ -2281,6 +2282,22 @@ mod nitrogen {
         // Removing Iron idles the underlying Forge & Factory, stopping Haber-Bosch; restoring Iron
         // resumes synthetic Niter.
         s.map.get_mut(Hex::from_offset(3, 4)).unwrap().resource = None;
+        {
+            let mut lost = s.clone();
+            let mut events = Vec::new();
+            resources::update_supply(&mut lost, &mut events);
+            assert!(
+                events.iter().any(|e| matches!(
+                    e,
+                    crate::Event::SupplyShortage {
+                        resource: Resource::Niter,
+                        reason: Some(crate::events::ShortageReason::NoDeposit),
+                        ..
+                    }
+                )),
+                "{events:?}"
+            );
+        }
         check(&mut s, false);
         put_deposit(
             &mut s,

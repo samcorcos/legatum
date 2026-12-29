@@ -107,8 +107,10 @@ increment 1, the Production line). Nothing is stored and nothing is paid:
   Factory on Forge, Research Lab on University, Stock Exchange on Bank (`resources.rs::start_check_with_supply`, `idle_tier`;
   Fusion Power removes the upgrade's own need, and with it this refusal). Buying checks spare supply only (`buy_check_with_supply`). Wording
   (`shortage_text`): "No Iron to spare: all 6 of your Iron are in use. 1 is held for the Forge being built in
-  Bern. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron."; none at all: "Needs 1
-  Iron: you have none yet. Bring an Iron deposit inside your borders." (no Mine: it adds supply only on a deposit); all of it leased out: "Needs 1 Iron: all your Iron is leased out. Bring another Iron deposit …" with the Mine; unrevealed: "Needs Iron: Iron Working reveals Iron on
+  Bern. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron."; no deposit: "Needs 1
+  Iron: you have none yet. Bring an Iron deposit inside your borders." (no Mine: it adds supply only on a deposit).
+  When all held deposits are inactive (an enemy on the tile or an ungarrisoned occupied city), the refusal reads "Needs 1 Iron: your Iron deposits give no supply now."
+  With all supply leased out: "Needs 1 Iron: all your Iron is leased out. Bring another Iron deposit …" with the Mine; unrevealed: "Needs Iron: Iron Working reveals Iron on
   the map". Upgrades: "upgrading to Pikeman: no Iron to spare: …".
   The top-bar supply alert is red only for an active shortage, a build/upgrade currently blocked by supply, or an import that hasn’t arrived; an upgrade whose technology is still unknown does not make a 0/0 chip red.
 - **Short of supply, the newest users go idle** (`update_supply`, run once at the end of resolution, after
@@ -131,8 +133,9 @@ increment 1, the Production line). Nothing is stored and nothing is paid:
     (`crates/ai/src/supply.rs::attack_total` and friends, 2026-10-21); the frozen proxy brains and the app's
     `aftermath.ts`, `siege.ts` and `unitEra.ts` don't.
 - **Events** (team-private): `ResourcesRevealed{player, resource, city, sources, supply}` (field renamed from
-  `per_turn`)  and `SupplyShortage{player, resource, idle, supplied, used}` whenever
+  `per_turn`)  and `SupplyShortage{player, resource, idle, supplied, used, reason?}` whenever
   the idle count changes (idle 0 with `used` > 0: covered again; idle 0 with `used` 0: the last user was lost, nothing came back, and the report says "No building or unit uses Coal any more", `format.ts` `SupplyShortage`).
+  When users go idle with zero supply, the count records the first applicable reason. These include a missed delivery, all working deposits leased out, held deposits yielding nothing (enemy occupation or an ungarrisoned outpost), then no known deposit. Only the owner and full observers get the reason. Teammates and older reports show totals. A changed reason alone sends no event.
 - **View:** `PlayerView.supply: Vec<SupplyView{resource, revealed_by, revealed, supplied: Breakdown (one line
   per deposit, "Iron near Lugano, with a Mine" 3), used: Breakdown ("Forge in Lugano" 1, "Pikeman ×3" 3), idle:
   [labels, newest first], held: ["Forge in Bern"], undelivered: [{from, amount, road_blocked}], spare}>`; `ProductionOption.supply_need` and

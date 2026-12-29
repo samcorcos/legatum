@@ -924,7 +924,16 @@ it('reads the supply events: found, short and restored', () => {
   const short = formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Iron', idle: 2, supplied: 6, used: 8 }, { ...ctx, idleSupplyAt: () => here });
   expect(short).toMatchObject({ text: 'Short of Iron: 2 buildings or units are idle. You have 6 Iron and need 8. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron.', tone: 'bad', category: 'economy', icon: 'resource-iron', at: here });
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 1, supplied: 2, used: 3 }, ctx).text).toBe('Short of Coal: 1 building or unit is idle. You have 2 Coal and need 3. Bring another Coal deposit inside your borders, or build a Mine on one for +1 Coal.');
-  expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 1, supplied: 0, used: 1 }, ctx).text).toBe('Short of Coal: 1 building or unit is idle. You have no Coal and need 1. Bring a Coal deposit inside your borders.');
+  expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 1, supplied: 0, used: 1, reason: { kind: 'NoDeposit' } }, ctx).text).toBe('Short of Coal: 1 building or unit is idle. You have no Coal and need 1. Bring a Coal deposit inside your borders.');
+  for (const [reason, explanation] of [
+    [undefined, '. 0 Coal available, 2 needed.'],
+    [{ kind: 'Undelivered' }, ' (2 needed). Your delivery did not arrive.'],
+    [{ kind: 'LeasedOut' }, ' (2 needed). All your Coal is leased out.'],
+    [{ kind: 'InactiveDeposits' }, ' (2 needed). Your Coal deposits give no supply now.'],
+  ] as const) {
+    expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 2, supplied: 0, used: 2, reason }, ctx).text)
+      .toBe(`Short of Coal: 2 buildings or units are idle${explanation}`);
+  }
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Iron', idle: 0, supplied: 8, used: 8 }, ctx)).toMatchObject({ text: 'Iron supply restored', tone: 'good' });
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Oil', idle: 0, supplied: 3, used: 1 }, { ...ctx, me: -1, team: [], watching: true }).text).toBe("Ana's Oil supply is restored");
   expect(formatEvent({ type: 'SteelShortage', player: 0, idle: 1, supplied: 0, used: 1 }, ctx)).toMatchObject({

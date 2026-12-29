@@ -2709,6 +2709,7 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
     let short = format_one(
         &v,
         Event::SupplyShortage {
+            reason: None,
             player: PlayerId(0),
             resource: Resource::Iron,
             idle: 2,
@@ -2728,6 +2729,7 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
         format_one(
             &v,
             Event::SupplyShortage {
+                reason: Some(legatum_core::events::ShortageReason::NoDeposit),
                 player: PlayerId(0),
                 resource: Resource::Coal,
                 idle: 1,
@@ -2738,9 +2740,39 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
         .text,
         "Short of Coal: 1 building or unit is idle. You have no Coal and need 1. Bring a Coal deposit inside your borders."
     );
+    use legatum_core::events::ShortageReason::{InactiveDeposits, LeasedOut, Undelivered};
+    for (reason, suffix) in [
+        (None, ". 0 Coal available, 2 needed."),
+        (
+            Some(Undelivered),
+            " (2 needed). Your delivery did not arrive.",
+        ),
+        (Some(LeasedOut), " (2 needed). All your Coal is leased out."),
+        (
+            Some(InactiveDeposits),
+            " (2 needed). Your Coal deposits give no supply now.",
+        ),
+    ] {
+        let line = format_one(
+            &v,
+            Event::SupplyShortage {
+                player: PlayerId(0),
+                resource: Resource::Coal,
+                idle: 2,
+                supplied: 0,
+                used: 2,
+                reason,
+            },
+        );
+        assert_eq!(
+            line.text,
+            format!("Short of Coal: 2 buildings or units are idle{suffix}")
+        );
+    }
     let restored = format_one(
         &v,
         Event::SupplyShortage {
+            reason: None,
             player: PlayerId(0),
             resource: Resource::Iron,
             idle: 0,
@@ -2838,6 +2870,7 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
         format_one(
             &v,
             Event::SupplyShortage {
+                reason: None,
                 player: PlayerId(0),
                 resource: Resource::Coal,
                 idle: 0,

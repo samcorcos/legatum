@@ -16,7 +16,9 @@ use legatum_core::data::{
 use legatum_core::diplomacy::pact::PactChange;
 use legatum_core::diplomacy::{PeaceProposal, Relation, RelationState, TreatyKind, WarCall};
 use legatum_core::event_visibility::VisibleEvent;
-use legatum_core::events::{Defender, FoodReward, PursuitOutcome, RuinReward, TileContestRule};
+use legatum_core::events::{
+    Defender, FoodReward, PursuitOutcome, RuinReward, ShortageReason, TileContestRule,
+};
 use legatum_core::goals::TOMB_TURNS;
 use legatum_core::resources::{self, Resource};
 use legatum_core::rules::movement::{
@@ -1850,12 +1852,13 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             .tone(tone)
         }
         Event::SupplyShortage {
+            reason,
             player,
             resource,
             idle,
             supplied,
             used,
-        } => shortage_line(ctx, *player, *resource, *idle, *supplied, *used),
+        } => shortage_line(ctx, *player, *resource, *idle, *supplied, *used, *reason),
         Event::SteelShortage {
             player, idle, used, ..
         } => {
@@ -2274,6 +2277,7 @@ fn shortage_line(
     idle: u32,
     supplied: i32,
     used: u32,
+    reason: Option<ShortageReason>,
 ) -> ReportLine {
     let name = resources::name(resource);
     let news = if ctx.mine(player) { 2 } else { 0 };
@@ -2309,13 +2313,27 @@ fn shortage_line(
     } else {
         format!("Short of {name}: {idle} buildings or units are idle")
     };
-    let have = if supplied > 0 {
-        format!("{supplied} {name}")
-    } else {
-        format!("no {name}")
+    let text = match reason {
+        Some(ShortageReason::Undelivered) => {
+            format!("{short} ({used} needed).{users} Your delivery did not arrive.")
+        }
+        Some(ShortageReason::LeasedOut) => {
+            format!("{short} ({used} needed).{users} All your {name} is leased out.")
+        }
+        Some(ShortageReason::InactiveDeposits) => {
+            format!("{short} ({used} needed).{users} Your {name} deposits give no supply now.")
+        }
+        None if supplied == 0 => format!("{short}.{users} 0 {name} available, {used} needed."),
+        Some(ShortageReason::NoDeposit) | None => {
+            let have = if supplied > 0 {
+                format!("{supplied} {name}")
+            } else {
+                format!("no {name}")
+            };
+            let fix = fix_clause(resource, supplied > 0, ctx.faction(player));
+            format!("{short}.{users} You have {have} and need {used}. {fix}")
+        }
     };
-    let fix = fix_clause(resource, supplied > 0, ctx.faction(player));
-    let text = format!("{short}.{users} You have {have} and need {used}. {fix}");
     base(text)
         .at(ctx.idle_at(resource))
         .weight(news)

@@ -1903,11 +1903,22 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       // Idle fell to 0 because the last user was lost, not because supply came back: no restoration claim.
       if (e.idle === 0 && e.used === 0) return line('economy', `No building or unit uses ${name} any more`, { players: [e.player], weight: 0, tone: 'neutral' });
       const findOil = e.idle > 0 && mine(e.player) && e.resource === 'Oil' ? { findResource: 'Oil' as const } : {};
-      return e.idle === 0
-        ? line('economy', `${name} supply restored`, { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player) })
-        : line('economy', `Short of ${name}: ${idleCountText(e.idle)}.${users} You have ${e.supplied > 0 ? `${e.supplied} ${name}` : `no ${name}`} and need ${e.used}. ${fixClause(e.resource, e.supplied > 0, ctx.playerFaction?.(e.player))}`, {
-          at: ctx.idleSupplyAt?.(e.resource) ?? null, players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false), ...findOil,
-        });
+      if (e.idle === 0) return line('economy', `${name} supply restored`, { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player) });
+      const short = `Short of ${name}: ${idleCountText(e.idle)}`;
+      const need = `${short} (${e.used} needed).${users}`;
+      let text: string;
+      switch (e.reason?.kind) {
+        case 'Undelivered': text = `${need} Your delivery did not arrive.`; break;
+        case 'LeasedOut': text = `${need} All your ${name} is leased out.`; break;
+        case 'InactiveDeposits': text = `${need} Your ${name} deposits give no supply now.`; break;
+        default:
+          text = !e.reason && e.supplied === 0
+            ? `${short}.${users} 0 ${name} available, ${e.used} needed.`
+            : `${short}.${users} You have ${e.supplied > 0 ? e.supplied : 'no'} ${name} and need ${e.used}. ${fixClause(e.resource, e.supplied > 0, ctx.playerFaction?.(e.player))}`;
+      }
+      return line('economy', text, {
+        at: ctx.idleSupplyAt?.(e.resource) ?? null, players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false), ...findOil,
+      });
     }
     case 'SteelShortage': {
       if (e.idle === 0 && e.used === 0) return line('economy', 'No unit uses Steel any more', { players: [e.player], weight: 0, tone: 'neutral' });

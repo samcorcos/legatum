@@ -45,9 +45,18 @@ const hasWords = (text: string, words: string[]) => {
   return !!words.length && words.every((word) => starts.some((start) => start.startsWith(word)));
 };
 
+/** Keep "units" meaningful in other searches, and never turn a question into an order. */
+const supplyAsked = (q: string) => /^(?:what|which)\s+units?\s+(?:needs?|uses?|requires?)\s+(.+?)\s*\?*$/.exec(q)?.[1];
+const supplyTopic = (entry: Destination, name: string) =>
+  (entry.detail === 'Industry supply' || entry.detail === 'Strategic resource') && normalize(entry.label) === name;
+
 /** "What is Siege?" and "what are Munitions for" ask for the thing of that name, not for a question that shares the word. */
-export const asksWhatIs = (query: string, entry?: Destination) =>
-  !!entry && normalize(query).replace(/^(what|who)('s| is| are| do| does) (an? |the )?|( (used |good )?for| do| mean)?\s*\?*$/g, '').trim() === normalize(entry.label);
+export const asksWhatIs = (query: string, entry?: Destination) => {
+  if (!entry) return false;
+  const q = normalize(query), supply = supplyAsked(q);
+  if (supply) return supplyTopic(entry, supply);
+  return q.replace(/^(what|who)('s| is| are| do| does) (an? |the )?|( (used |good )?for| do| mean)?\s*\?*$/g, '').trim() === normalize(entry.label);
+};
 
 /**
  * Finding is generous; doing is not. Enter at once does something only when its own name was typed, in whole or its first
@@ -65,6 +74,9 @@ export function mustPick(query: string, [entry, ...rest]: Destination[]): boolea
 export function searchDestinations(rows: Destination[], query: string): Destination[] {
   const q = normalize(query);
   if (!q) return rows.filter((entry) => !entry.topic);
+  const supply = supplyAsked(q);
+  const answer = supply && rows.find((entry) => supplyTopic(entry, supply));
+  if (answer) return [answer];
   let found = ranked(rows, q);
   // "What is steel?" looks up steel, unless something is named that way.
   if (!found.some(({ rank }) => rank < 4)) {
