@@ -474,3 +474,66 @@ impl Flags {
         pass.draw(0..22, 0..self.rows.count);
     }
 }
+
+#[test]
+fn pennants_keep_priority_clearance_and_spacing() {
+    use super::{pack, plan, towns};
+    use bytemuck::Zeroable;
+
+    // Take a real Place, then stand copies of a centre-anchored roof on a flat mesh.
+    let pack = pack::Pack::read(&pack::files("town-ancient")).unwrap();
+    let lots = plan::lots(&pack).unwrap();
+    let site = plan::Site {
+        tile: 0,
+        scale: plan::scale(&lots),
+        roads: 0,
+        walled: true,
+        room: plan::Room {
+            reach: towns::reach(0, 8, true),
+            shut: 0,
+            dry: &|_| f32::MAX,
+        },
+    };
+    let town = plan::plan(&lots, &towns::chosen(&lots, 0, 8), &site);
+    let place = town.places[0];
+    let corner = |position| Corner {
+        position,
+        ..Corner::zeroed()
+    };
+    let floor = [[-100., -100., 0.], [100., -100., 0.], [0., 100., 0.]];
+    let mut mesh = (floor.map(corner).to_vec(), vec![0, 1, 2]);
+    let pick = |points: &[[f32; 2]], walls, large, mesh: &_| {
+        let houses: Vec<_> = points
+            .iter()
+            .map(|&at| {
+                let mut roof = place;
+                roof.at = at;
+                ("flat-d", roof)
+            })
+            .collect();
+        spots(0, "town-ancient", &houses, walls, (1., large), mesh)
+    };
+    let roofs = [[0., -20.], [0., 0.], [9., 0.], [12., 0.], [-14., 0.]];
+    assert_eq!(pick(&roofs, None, false, &mesh), [[0., 0., 0.]]);
+    assert_eq!(
+        pick(&roofs, None, true, &mesh),
+        [[0., 0., 0.], [12., 0., 0.]]
+    );
+
+    // A roof at the preferred tower forces the second pole onto another tower.
+    let walls = town.walls.as_ref().unwrap();
+    let [x, y, _] = pick(&[], Some(walls), false, &mesh)[0];
+    let pair = pick(&[[x, y]], Some(walls), false, &mesh);
+    assert_eq!(pair[0], [x, y, 0.]);
+    let [a, b, _] = pair[1];
+    assert!(walls.towers().contains(&[a, b]) && (x - a).hypot(y - b) > APART);
+
+    // Obstruct the wind just beyond the near roof. The first far roof must win.
+    mesh.0
+        .extend([[1., -2., 4.], [4., -2., 4.], [1., 1., 4.]].map(corner));
+    mesh.1.extend([3, 4, 5]);
+    assert_eq!(
+        pick(&[[0., -20.], [0., 0.], [0., -24.]], None, false, &mesh),
+        [[0., -20., 0.]]
+    );
+}
