@@ -337,7 +337,7 @@ says whether it is on.
       active positive-value campaign, a live forecast city capture, Hard's counterattack on a damaged nearby city,
       `persist_conquest`/`strike_against`, `primitive_persist_siege`, and (when deals are on and the dominant army
       still clears `winning_war` overall) refusing unpaid Peace below half its tribute ask.
-  - Gold paid to the AI adds a point of treaty score per 10 Gold; it never pays for an Alliance or for Open Borders.
+  - Gold paid to the AI adds a point of treaty score per 10 Gold; it never pays for an Alliance or for Open Borders. When an incoming positive-upkeep Alliance would otherwise fail the AI's 20-turn deficit runway (`TreatyCost::affordable`, non-bankrupt and already solvent over 20 turns without the new upkeep), across Easy, Normal, and Hard with Deals on, upfront lump-sum Gold of at least `20 * current_upkeep` (a public floor revealing no private income; promised GPT, Food, and strategic goods do not lower this cash floor) lifts the affordability veto without the +50 unaffordable surcharge and still credits full deal value once in both live responses and "What would it take?" quotes (current-turn forecast; disconnected pairs, moneyless Inca pairs, bankrupt or already-insolvent empires, and games with Deals off still refuse).
   - Gold its open offers may still pay is held back from the turn's purchases (`Planner::gold_left`), as is Gold it
     agrees to pay.
   - Open Borders: offered and accepted when a known city of the partner lies between one of ours and a known city (within

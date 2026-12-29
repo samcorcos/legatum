@@ -1202,9 +1202,11 @@ pub(crate) fn suggest_deal_with_resources(
         legatum_core::diplomacy::MAX_DEAL_GPT,
     );
     // Requester-side core legality: refuse if `from_id` cannot legally cover its outgoing GPT
-    // (for standalone Trade) or outgoing strategic resource leases under core rules.
-    if kind == legatum_core::diplomacy::TreatyKind::Trade
-        && clamped_gpt > 0
+    // (for standalone Trade or Alliance) or outgoing strategic resource leases under core rules.
+    if matches!(
+        kind,
+        legatum_core::diplomacy::TreatyKind::Trade | legatum_core::diplomacy::TreatyKind::Alliance
+    ) && clamped_gpt > 0
         && clamped_gpt > legatum_core::diplomacy::available_gpt(&session.state, from_id)
     {
         return DealSuggestionJson::default();
@@ -2309,6 +2311,71 @@ mod tests {
             "recipient team with a living Inca teammate must refuse Gold/GPT Trade quote: {to_mixed_trade}"
         );
         assert_eq!(to_mixed_trade["gold"], Value::from(0));
+    }
+
+    #[test]
+    fn suggest_deal_gold_checks_alliance_gpt_capacity_and_upkeep_funding_rescue() {
+        use legatum_core::{PlayerId, TeamId};
+
+        let mut setup = GameSetup::standard(17, [Faction::Rome, Faction::Egypt]);
+        setup.deals = true;
+        setup.players[0].team = TeamId(0);
+        setup.players[1].team = TeamId(1);
+        setup.players[2].faction = Faction::Athens;
+        setup.players[2].team = TeamId(2);
+        let mut game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
+        game.session.state.turn = 20;
+        game.session
+            .state
+            .diplomacy
+            .as_mut()
+            .unwrap()
+            .meet(TeamId(0), TeamId(2));
+        game.session.state.player_mut(PlayerId(0)).gold = 500;
+        connect_trade_partners(&mut game.session.state);
+
+        // Positive Alliance GPT exceeding sender's available_gpt must be refused by WASM quote.
+        let avail = legatum_core::diplomacy::available_gpt(&game.session.state, PlayerId(0));
+        let over_gpt: Value = serde_json::from_str(
+            &game
+                .suggest_deal_gold_json(0, 2, "Alliance", avail + 5)
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            over_gpt["acceptable"],
+            Value::Bool(false),
+            "Alliance quote with positive GPT above sender available_gpt ({avail}) must refuse: {over_gpt}"
+        );
+
+        // Cash-tight baseline-solvent AI (treasury=0, gpt>=0, 1 city => floor=20) quotes an
+        // upfront lump-sum Alliance when connected, and refuses when disconnected.
+        game.session.state.player_mut(PlayerId(2)).gold = 0;
+        let connected_quote: Value =
+            serde_json::from_str(&game.suggest_deal_gold_json(0, 2, "Alliance", 0).unwrap())
+                .unwrap();
+        assert_eq!(
+            connected_quote["acceptable"],
+            Value::Bool(true),
+            "connected baseline-solvent AI must accept upfront upkeep rescue: {connected_quote}"
+        );
+        assert!(
+            connected_quote["gold"].as_i64().unwrap() >= 20,
+            "quoted upfront Gold must cover at least 20 * upkeep: {connected_quote}"
+        );
+
+        // Removing roads breaks the commercial route: paid Alliance rescue must now refuse.
+        for tile in &mut game.session.state.map.tiles {
+            tile.road = 0;
+        }
+        let disconnected_quote: Value =
+            serde_json::from_str(&game.suggest_deal_gold_json(0, 2, "Alliance", 0).unwrap())
+                .unwrap();
+        assert_eq!(
+            disconnected_quote["acceptable"],
+            Value::Bool(false),
+            "disconnected baseline-solvent AI must refuse paid Alliance rescue: {disconnected_quote}"
+        );
     }
 
     #[test]

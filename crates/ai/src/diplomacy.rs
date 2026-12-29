@@ -820,12 +820,12 @@ impl Planner<'_> {
                 oath_target,
                 explanation.as_mut(),
             );
-            let score = base.ok();
-            // Deals (rules 61): count the offer's Gold (`deals.rs`).
+            // Deals (rules 61): count the offer's Gold (`deals.rs`), preserving `TreatyVeto`
+            // so upfront lump-sum Gold can rescue `NeedsUpkeepFunding` on the shared path.
             let score = if deals {
-                self.deal_response_score(p, other, score)
+                self.deal_response_score_with_veto(p, other, base)
             } else {
-                score
+                base.ok()
             };
             let order = Order::RespondToProposal {
                 proposal: p.id,
@@ -1388,6 +1388,10 @@ impl Planner<'_> {
     ) -> legatum_core::diplomacy::DecisionExplanation {
         use crate::deals::{DealRefusalReason, TreatyVeto};
         let v = self.view();
+        if matches!(base, Err(TreatyVeto::NeedsUpkeepFunding { .. })) && score.is_none() {
+            details.notes.clear();
+            details.terms.clear();
+        }
         details.notes.push(format!(
             "Proposer victory progress: {}%",
             progress(v, other)
@@ -1408,11 +1412,19 @@ impl Planner<'_> {
             Err(TreatyVeto::Public(DealRefusalReason::BrokenPact)) => {
                 details.notes.push("They broke an alliance with us".into())
             }
+            Err(TreatyVeto::NeedsUpkeepFunding { .. }) if score.is_some() => {}
             Err(_) => details
                 .notes
                 .push("Our plans or treasury prevent this agreement".into()),
             Ok(_) => {}
         }
+        let effective_base = match base {
+            Ok(b) => Some(b),
+            Err(TreatyVeto::NeedsUpkeepFunding { base_score, .. }) if score.is_some() => {
+                Some(base_score)
+            }
+            Err(_) => None,
+        };
         // A forced refusal replaces the entire treaty score. An ordinary offer can
         // also total -100, so check whether the deal would refuse a neutral treaty.
         if score == Some(-100)
@@ -1421,12 +1433,12 @@ impl Planner<'_> {
         {
             details.terms.clear();
             details.terms.push(("Deal terms force refusal", -100));
-        } else if let (Ok(base), Some(score)) = (base, score) {
+        } else if let (Some(base), Some(score)) = (effective_base, score) {
             let adjustment = score - base;
             if adjustment != 0 {
                 details.terms.push(("Deal terms", adjustment));
             }
-        } else if base.is_ok() {
+        } else if effective_base.is_some() {
             details
                 .notes
                 .push("The deal terms prevent this agreement".into());
@@ -1775,6 +1787,16 @@ impl Planner<'_> {
                     || (shared_leader.is_some()
                         && cost.treasury >= 0
                         && v.economy.bankruptcy.is_none());
+                // If the new Alliance's upkeep alone breaks our 20-turn runway while we are
+                // otherwise solvent and not bankrupt, an incoming deal with at least
+                // `TREATY_RUNWAY_TURNS * upkeep` upfront lump-sum Gold (a purely public floor,
+                // leaking no private income) can fund it in `deal_response_with_veto`.
+                let upkeep = treaty_upkeep(v, kind, other);
+                let fundable = !affordable
+                    && upkeep > 0
+                    && v.economy.bankruptcy.is_none()
+                    && v.economy.gold + TREATY_RUNWAY_TURNS * v.economy.gold_per_turn.total.min(0)
+                        >= 0;
                 // A partner past 60% is still a fair ally against a leader ten points further
                 // ahead, until the partner itself is near winning (the leave threshold).
                 let near_winner = progress(v, other) >= (self.decisions.ally_offer_progress as u32)
@@ -1788,7 +1810,7 @@ impl Planner<'_> {
                 if near_winner {
                     return Err(TreatyVeto::Public(DealRefusalReason::NearVictory));
                 }
-                if !affordable {
+                if !affordable && !fundable {
                     return Err(TreatyVeto::Private);
                 }
                 let penalty = if cost.affordable {
@@ -1887,7 +1909,14 @@ impl Planner<'_> {
                         .terms
                         .extend(terms.into_iter().filter(|&(_, value)| value != 0));
                 }
-                terms.iter().map(|(_, value)| value).sum()
+                let total: i32 = terms.iter().map(|(_, value)| value).sum();
+                if fundable {
+                    return Err(TreatyVeto::NeedsUpkeepFunding {
+                        floor_gold: TREATY_RUNWAY_TURNS * upkeep,
+                        base_score: total,
+                    });
+                }
+                total
             }
             TreatyKind::Peace => {
                 // A plan that chose Peace with this team accepts it whatever the score says.
