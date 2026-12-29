@@ -222,6 +222,13 @@ fn way_out(
         .iter()
         .filter(|o| !view.same_team(view.me, o.owner))
         .map(|o| o.pos)
+        // A foreign city lets nobody stop in it, so a route through one can stall for good.
+        .chain(
+            view.cities
+                .iter()
+                .filter(|c| !view.same_team(view.me, c.owner))
+                .map(|c| c.pos),
+        )
         .collect();
     let mut best: Option<Vec<Hex>> = None;
     for radius in 1..=SEARCH_RADIUS {
@@ -240,11 +247,8 @@ fn way_out(
                 t.terrain.is_some()
                     && view.passage_allowed(view.me, u.kind, t.owner)
                     && t.owner.is_none_or(|o| !enemies.contains(&view.team_of(o)))
-            }) && !view.units.iter().any(|o| o.pos == h)
-                && !view
-                    .cities
-                    .iter()
-                    .any(|c| c.pos == h && !view.same_team(view.me, c.owner));
+            }) && !foreign.contains(&h)
+                && !view.units.iter().any(|o| o.pos == h);
             if !free {
                 continue;
             }
