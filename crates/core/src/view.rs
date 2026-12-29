@@ -180,9 +180,9 @@ pub struct SharedTileViews(
     /// Compact L1 tile-owner table (`packed_owners`: `PACKED_NO_OWNER` or `owner.0 as u16`).
     #[serde(skip)]
     Arc<std::sync::OnceLock<Vec<u16>>>,
-    /// Lazy Swiss cost table, shared even when several Swiss players are visible.
+    /// Separate derived tables for alpine, ocean, and both abilities.
     #[serde(skip)]
-    Arc<std::sync::OnceLock<Vec<u16>>>,
+    Arc<[std::sync::OnceLock<Vec<u16>>; 3]>,
 );
 
 impl PartialEq for SharedTileViews {
@@ -1096,6 +1096,8 @@ pub struct CityDetail {
     /// Provinces (#3333): true when this city is an active provincial Seat.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub province_seat: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub colony: bool,
     /// Provinces (#3333): the governing provincial Seat for this member city, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub province_of: Option<CityId>,
@@ -1675,6 +1677,10 @@ pub struct ScheduleSlot {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResearchView {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ocean_tech: Option<TechId>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ocean_open: bool,
     #[serde(default)]
     pub science_conversion: ScienceConversion,
     /// The empire's current era (the first era with an unknown technology; finishing all of its
@@ -2148,13 +2154,19 @@ impl PlayerView {
 
     pub fn packed_tiles_for(&self, owner: PlayerId) -> (&[u16], bool) {
         let (ordinary, roads) = self.tiles.packed_tiles();
-        if !self.can_cross_mountains(owner) {
+        let alpine = self.can_cross_mountains(owner);
+        let ocean = self.can_cross_ocean(owner);
+        let key = usize::from(alpine) + 2 * usize::from(ocean);
+        if key == 0 {
             return (ordinary, roads);
         }
-        let packed = self.tiles.4.get_or_init(|| {
+        let packed = self.tiles.4[key - 1].get_or_init(|| {
             let mut costs = ordinary.to_vec();
             for (p, t) in costs.iter_mut().zip(self.tiles.iter()) {
-                if t.terrain == Some(Terrain::Mountains) {
+                if ocean && t.terrain == Some(Terrain::Ocean) {
+                    *p |= PACKED_COAST;
+                }
+                if alpine && t.terrain == Some(Terrain::Mountains) {
                     *p |= (crate::data::mountain_cost(t.road != 0) as u16) << PACKED_COST_SHIFT;
                 }
             }
@@ -2215,7 +2227,9 @@ impl PlayerView {
         if t.terrain == Some(Terrain::Mountains) && self.can_cross_mountains(owner) {
             return Some(crate::data::mountain_cost(t.road != 0));
         }
-        if t.terrain == Some(Terrain::Coast) && self.can_embark_coast(owner) {
+        if (t.terrain == Some(Terrain::Coast) && self.can_embark_coast(owner))
+            || (t.terrain == Some(Terrain::Ocean) && self.can_cross_ocean(owner))
+        {
             return Some(1);
         }
         t.move_cost()
@@ -2253,6 +2267,7 @@ impl PlayerView {
             map.height,
             |i| {
                 (can_embark && map.tiles[i].terrain == Terrain::Coast)
+                    || (self.can_cross_ocean(owner) && map.tiles[i].terrain == Terrain::Ocean)
                     || map.move_cost_at(i).is_some()
                     || (map.tiles[i].terrain == Terrain::Mountains
                         && self.can_cross_mountains(owner))
@@ -2576,8 +2591,13 @@ impl PlayerView {
     fn priced_step(&self, u: &UnitView, from: Hex, to: Hex, base: i32) -> Option<i32> {
         let t_to = self.tile(to)?;
         let t_from = self.tile(from);
-        if t_to.terrain == Some(Terrain::Coast)
-            || t_from.is_some_and(|t| t.terrain == Some(Terrain::Coast))
+        if t_to
+            .terrain
+            .is_some_and(|t| self.rule_experiments.embarked_on(t))
+            || t_from.is_some_and(|t| {
+                t.terrain
+                    .is_some_and(|t| self.rule_experiments.embarked_on(t))
+            })
         {
             return Some(1);
         }
@@ -3153,6 +3173,7 @@ fn tactical_city_detail(state: &GameState, c: &City) -> CityDetail {
             crate::provinces::CityDisposition::Annexed
         },
         province_seat: crate::provinces::enabled(state) && c.province_seat,
+        colony: state.overseas(c.pos),
         province_of: crate::provinces::governing_seat(state, c),
         province_manual_override: crate::provinces::enabled(state) && c.province_manual_override,
         annex_remaining_production: None,
@@ -3911,6 +3932,12 @@ fn build_player_view(
     let catalog: Vec<TechOption> = TechId::ALL.into_iter().map(option).collect();
     let available: Vec<TechOption> = catalog.iter().filter(|t| t.researchable).cloned().collect();
     let research = ResearchView {
+        ocean_open: state.can_cross_ocean(me),
+        ocean_tech: state
+            .setup
+            .rule_experiments
+            .colonies
+            .then_some(crate::colonies::OCEAN_TECH),
         science_conversion: player.science_conversion,
         era,
         era_name: crate::eras::era_name(era).into(),
@@ -5162,6 +5189,7 @@ fn city_detail(
             crate::provinces::CityDisposition::Annexed
         },
         province_seat: crate::provinces::enabled(state) && c.province_seat,
+        colony: state.overseas(c.pos),
         province_of: crate::provinces::governing_seat(state, c),
         province_manual_override: crate::provinces::enabled(state) && c.province_manual_override,
         annex_remaining_production: crate::provinces::annex_remaining_production(state, c),

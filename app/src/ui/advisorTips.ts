@@ -76,6 +76,8 @@ export function tipRationState(log: TipLog, key: string, kind: TipKind, turn: nu
 interface Tip { key: string; kind: TipKind; title: string; why: string; detail?: string; steps: AdvisorStep[]; current?: number; keepClear?: Hex[] }
 
 const ownCities = (v: PlayerView) => v.cities.filter((c) => c.owner === v.me);
+// Province members can switch to manual builds. Colonies never can.
+const buildCities = (v: PlayerView) => ownCities(v).filter((c) => !c.detail?.colony);
 const rivalTeam = (v: PlayerView, owner: number) => v.players.find((p) => p.id === owner)?.team !== v.team;
 const nearest = <T extends { pos: Hex }>(items: T[], at: Hex) => [...items].sort((a, b) => distance(a.pos, at) - distance(b.pos, at))[0];
 const click = (touch: boolean) => (touch ? 'Tap' : 'Click');
@@ -135,7 +137,7 @@ function armyTip(v: PlayerView): Tip | null {
 
 function warTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], events: readonly Event[], plan: readonly Order[] | null, phone = false, shell: ShellPage = null): Tip | null {
   if (armyTip(v)) return null;
-  const cities = ownCities(v).filter((city) => city.occupation_lock == null);
+  const cities = buildCities(v).filter((city) => city.occupation_lock == null);
   const alarmed = new Set(citiesUnderAttack(v, null).map((a) => a.cityId));
   const eligible = cities.filter((city) => !alarmed.has(city.id));
   const exposed = eligible.filter((city) =>
@@ -190,7 +192,7 @@ function earlyWarTip(v: PlayerView, touch: boolean, selection: { kind: string; i
   // The visible army decides which city it threatens; its known cities stand in only when no army is in sight.
   const marks = army.length ? army : v.cities.filter((c) => teamOf(c.owner) === enemy);
   const reach = (city: CityView) => Math.min(Infinity, ...marks.map((m) => distance(m.pos, city.pos)));
-  const city = ownCities(v).filter((c) => c.occupation_lock == null).sort((a, b) => reach(a) - reach(b) || a.id - b.id)[0];
+  const city = buildCities(v).filter((c) => c.occupation_lock == null).sort((a, b) => reach(a) - reach(b) || a.id - b.id)[0];
   // A city already under This Turn's alarm has its forecast on screen: a tip never repeats it.
   if (!city || citiesUnderAttack(v, null).some((a) => a.cityId === city.id)) return null;
   const owner = v.players.find((p) => p.team === enemy)?.id;
@@ -262,7 +264,7 @@ const isAirDefenceItem = (item: ProductionItem | null | undefined) => item?.kind
  * struck, only a Fighter or Air Defence that covers it counts; one on order in any city still quiets the tip.
  */
 function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], events: readonly Event[], phone = false, shell: ShellPage = null): Tip | null {
-  const cities = ownCities(v).filter((c) => c.occupation_lock == null);
+  const cities = buildCities(v).filter((c) => c.occupation_lock == null);
   if (!cities.length) return null;
   const strikeEvent = events.find((e) => e.type === 'Battle' && e.air_strike
     && rivalTeam(v, e.attacker_owner)
@@ -451,7 +453,7 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
 }
 
 function foodTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], phone = false, shell: ShellPage = null): Tip | null {
-  for (const city of ownCities(v)) {
+  for (const city of buildCities(v)) {
     const detail = city.detail;
     if (!detail || city.occupation_lock != null) continue;
     const pending = orders.some((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id);
@@ -543,7 +545,7 @@ function supportTip(v: PlayerView, log: TipLog, touch: boolean, selection: { kin
  * takes over once it stands there.
  */
 function defenderTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], plan: readonly Order[] | null, phone = false, shell: ShellPage = null): Tip | null {
-  for (const city of ownCities(v)) {
+  for (const city of buildCities(v)) {
     if (city.occupation_lock != null || !garrisoned(v, city)) continue;
     const enemies = strikers(v, city, 3);
     if (enemies.length < 2) continue;
@@ -587,7 +589,7 @@ function garrisonTip(v: PlayerView, locks: LockLog): Tip | null {
 }
 
 function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], placingTile: number | null, preview: Hex | null = null): Tip | null {
-  const cities = ownCities(v);
+  const cities = buildCities(v);
   if (!cities.length) return null;
   for (const s of v.supply ?? []) {
     if (!s.revealed) continue;
@@ -650,7 +652,7 @@ function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
   // What the Hard plan would buy for this seat, when the city can buy it now.
   const buy = plan?.flatMap((o) => {
     if (o.type !== 'BuyItem') return [];
-    const city = ownCities(v).find((c) => c.id === o.city && c.occupation_lock == null);
+    const city = buildCities(v).find((c) => c.id === o.city && c.occupation_lock == null);
     const option = city?.detail?.options.find((x) => itemKey(x.item) === itemKey(o.item) && canStart(x));
     return city && option ? [{ city, item: o.item }] : [];
   })[0];
@@ -663,7 +665,7 @@ function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
         { instruction: `${click(touch)} Buy beside ${named}.`, target: { kind: 'control', name: 'buyItem', value: itemKey(buy.item) } }) };
   }
   // Point at your first city (usually the capital); what to buy there is the player's call.
-  const city = ownCities(v)[0];
+  const city = buildCities(v)[0];
   if (!city) return null;
   return { key: 'gold', kind: 'gold', title: 'Spend your Gold',
     why: `You have ${thousands(gold)} Gold. Spend it on a unit, building or tile instead of saving it.`,

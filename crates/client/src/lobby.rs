@@ -174,6 +174,8 @@ pub struct Lobby {
     /// Provinces & Outposts (Beta) opt-in rule experiment (#3333).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub provinces: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub colonies: bool,
 }
 
 fn default_name(kind: SlotKind, index: usize) -> String {
@@ -236,6 +238,7 @@ pub fn new_lobby_with_search(
         blitz: false,
         blitz_applied: None,
         provinces: false,
+        colonies: false,
     };
     let humans = if mode == LobbyMode::Host { 2 } else { 1 };
     let seats = MapSizeId::Standard.spec().4.max(humans);
@@ -458,6 +461,7 @@ pub fn set_blitz(l: &Lobby, on: bool) -> Lobby {
         let mut blitz = l.clone();
         blitz.blitz = true;
         blitz.provinces = false;
+        blitz.colonies = false;
         let mut next = set_map_size(&blitz, MapSizeId::Small);
         next.blitz_applied = Some(BlitzApplied {
             map_size: MapSizeId::Small,
@@ -760,7 +764,8 @@ pub fn build_setup_with(
         .collect();
     let (width, height) = l.map_size.dimensions();
     let mut setup = GameSetup::standard(seed, [Faction::ALL[0], Faction::ALL[1]]);
-    setup.width = width;
+    setup.rule_experiments.colonies = l.colonies && !l.blitz;
+    setup.width = legatum_core::colonies::map_width(width, setup.rule_experiments.colonies);
     setup.height = height;
     setup.players = players;
     setup.turn_limit = None;
@@ -948,6 +953,9 @@ pub enum Change {
     SetBlitz {
         on: bool,
     },
+    SetColonies {
+        on: bool,
+    },
     SetProvinces {
         on: bool,
     },
@@ -994,6 +1002,11 @@ pub fn apply(l: &Lobby, change: Change) -> Lobby {
         Change::SetDifficulty { level, search } => set_difficulty_with_search(l, level, search),
         Change::SetMapSize { size } => set_map_size(l, size),
         Change::SetBlitz { on } => set_blitz(l, on),
+        Change::SetColonies { on } => {
+            let mut next = l.clone();
+            next.colonies = on && !l.blitz;
+            next
+        }
         Change::SetProvinces { on } => set_provinces(l, on),
         Change::SetSeed { seed } => {
             let mut next = l.clone();
@@ -1459,6 +1472,24 @@ mod tests {
             slot.kind = SlotKind::Ai;
         }
         assert!(build_setup(&lobby).unwrap().industry);
+    }
+
+    #[test]
+    fn colonies_extend_only_standard_games() {
+        let base = solo();
+        let normal = build_setup(&base).unwrap();
+        assert!(!normal.rule_experiments.colonies);
+        let on = apply(&base, Change::SetColonies { on: true });
+        let setup = build_setup(&on).unwrap();
+        assert_eq!(setup.width, normal.width + legatum_core::colonies::WIDTH);
+        assert!(setup.rule_experiments.colonies);
+        let blitz = set_blitz(&on, true);
+        assert!(!blitz.colonies);
+        assert!(!apply(&blitz, Change::SetColonies { on: true }).colonies);
+        assert_eq!(
+            build_setup(&apply(&on, Change::SetColonies { on: false })).unwrap(),
+            normal
+        );
     }
 
     #[test]

@@ -1585,7 +1585,9 @@ impl GameState {
         if t.terrain == Terrain::Mountains && self.can_cross_mountains(owner) {
             return Some(crate::data::mountain_cost(t.road != 0));
         }
-        if t.terrain == Terrain::Coast && self.can_embark_coast(owner) {
+        if (t.terrain == Terrain::Coast && self.can_embark_coast(owner))
+            || (t.terrain == Terrain::Ocean && self.can_cross_ocean(owner))
+        {
             return Some(1);
         }
         self.map.move_cost_at(index)
@@ -1612,11 +1614,11 @@ impl GameState {
         if self
             .map
             .get(from)
-            .is_some_and(|t| t.terrain == Terrain::Coast)
+            .is_some_and(|t| self.setup.rule_experiments.embarked_on(t.terrain))
             || self
                 .map
                 .get(to)
-                .is_some_and(|t| t.terrain == Terrain::Coast)
+                .is_some_and(|t| self.setup.rule_experiments.embarked_on(t.terrain))
         {
             return Some(1);
         }

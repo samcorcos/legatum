@@ -404,6 +404,9 @@ pub struct RuleExperiments {
     /// opt-in city manual override, and Annex/Occupy/Raze conquest disposition.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub provinces: bool,
+    /// Overseas expansion playtest (#4035).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub colonies: bool,
 }
 
 fn is_zero(n: &u8) -> bool {

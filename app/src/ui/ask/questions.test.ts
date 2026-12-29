@@ -203,7 +203,9 @@ it('says who chooses the builds of an outpost or a province’s city, and never 
   c.view.cities = [...c.view.cities, outpost, member];
   expect(answer('production', { ...c, city: outpost })).toMatchObject({ text: ['Nicaea is an outpost. It builds nothing until you annex it.'] });
   expect(answer('production', { ...c, city: member })).toMatchObject({ text: [`${seat.name} chooses what Agra builds.`] });
-  for (const city of [outpost, member]) expect(answer('production', { ...c, city }).show).toBeUndefined();
+  const colony = { ...seat, detail: { ...seat.detail!, colony: true } };
+  expect(answer('production', { ...c, city: colony }).text).toEqual([`${seat.name} is a colony. It chooses its own builds.`]);
+  for (const city of [outpost, member, colony]) expect(answer('production', { ...c, city }).show).toBeUndefined();
 });
 
 it('stops counting an attacked city once you have opened it', () => {
@@ -220,6 +222,19 @@ it('says a city being razed shrinks, not that its build stops', () => {
   const c = cities(), text = answer('production', { ...c, orders: [{ type: 'Raze', city: c.city!.id }] }).text[0];
   expect(text).toContain('loses 1 population each turn');
   expect(text).toContain('current build can continue');
+});
+
+it('explains Egyptian colony builds without suggesting a manual switch to Grow', () => {
+  const c = cities(), city = c.city!, d = city.detail!;
+  c.view.players.find(p => p.id === c.view.me)!.faction = 'Egypt';
+  d.producing = { kind: 'Building', building: 'Granary' };
+  d.turns_to_grow = null;
+  d.yields.total.food = city.population * 2;
+  d.yields.sources.push({ label: 'The Nile: surplus Food builds instead of growing', yields: { food: -3, production: 3, gold: 0, science: 0 } });
+  expect(answer('food', c).text.at(-1)).toContain('Choose Grow');
+  d.colony = true;
+  expect(answer('food', c).text.at(-1)).toContain('The colony chooses when to Grow.');
+  expect(answer('food', c).text.join(' ')).not.toContain('Choose Grow');
 });
 
 it('explains growth by what takes the Food now', () => {

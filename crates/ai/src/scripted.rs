@@ -1445,6 +1445,22 @@ impl ScriptedBrain {
         );
         let before = trace.before(&orders);
         crate::drop_purchases_in_frozen_cities(view, &mut orders);
+        if view.rule_experiments.colonies {
+            orders.retain(|order| match order {
+                Order::SetProduction { city, .. }
+                | Order::SetProductionQueue { city, .. }
+                | Order::SetCityAutomation { city, .. }
+                | Order::BuyItem { city, .. }
+                | Order::BuyTile { city, .. }
+                | Order::Raze { city, .. }
+                | Order::SetProvinceSeat { city, .. }
+                | Order::SetCityProvinceOverride { city, .. } => !view
+                    .cities
+                    .iter()
+                    .any(|c| c.id == *city && c.detail.as_ref().is_some_and(|d| d.colony)),
+                _ => true,
+            });
+        }
         trace.stage(
             "occupation-freeze",
             "purchase or hire in a city frozen by the occupation lock",

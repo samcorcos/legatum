@@ -1,6 +1,6 @@
 # Legatum on a phone: zero-base design spec
 
-Date: 2026-12-15. Issue 2008. Status: approved by the maintainer on 2026-12-15 (`docs/design/decisions/2026-12/15-phone-native-zero-base.md`). Built in the increments of `03-plan.md`. Age cards, below, were removed in rules 187 (#3872): missions score instead.
+Date: 2026-12-15. Issue 2008. Status: approved by the maintainer on 2026-12-15 (`docs/design/decisions/2026-12/15-phone-native-zero-base.md`). Built in the increments of `03-plan.md`. Age cards, below, were removed in rules 188 (#3872): missions score instead.
 
 Prototype: `prototype/index.html` (every screen, at 390×664 and 320×568). Each section below names its prototype screen in brackets.
 

@@ -4,7 +4,7 @@ Defaults, factions, rules, diplomacy, production, the goal-driven AI, split coun
 
 Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current rules are in SKILL.md; where this file disagrees with SKILL.md, SKILL.md wins.
 
-**Scoring words here are history.** Since rules 187 (2026-12-28) missions and rivals' first capitals are the only VP. Era objectives, Age cards, faction goals as a score, VP and races for wonders (Great Works), crowns and Sakoku no longer exist; read an entry about them for its reasoning, not as a rule.
+**Scoring words here are history.** Since rules 188 (2026-12-29) missions and rivals' first capitals are the only VP. Era objectives, Age cards, faction goals as a score, VP and races for wonders (Great Works), crowns and Sakoku no longer exist; read an entry about them for its reasoning, not as a rule.
 
 ## Decided (2026-09-30 to 2026-10-10), short form; details in the decisions log
 - Defaults: G8 pacing (capital +2; the opening ramp was removed 2026-10-22 and the early prices retuned); balance bundle D (partly superseded by redesigns); one starting Settler (3-Settler start rejected).

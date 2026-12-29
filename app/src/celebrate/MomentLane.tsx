@@ -19,7 +19,7 @@ import { PortraitFrame } from '../ui/premium';
 import { EmpireCrest, VpSeal } from '../ui/vpParts';
 import { momentPicture, vignetteFor } from './momentArt';
 import { RewardEmblem } from './RewardEmblem';
-import { momentPrimary, FILM_SETTLE_MS } from './momentActions';
+import { chooseResearch, momentPrimary, FILM_SETTLE_MS } from './momentActions';
 import { DURATION, heldMoment, momentsForTurn, planMoments, treatyUpkeep, type Counter, type Moment } from './moments';
 import { UnlockMomentCard, activateUnlock } from './UnlockMoment';
 import { EraUpTakeover, activateEraUp } from './EraUpTakeover';
@@ -233,7 +233,10 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dismiss(); }
         else if (e.key === 'Enter' && plain && !typing && !(target?.closest('button, a[href], summary') && !target.closest(IN_LANE))) {
           e.preventDefault(); e.stopPropagation(); dismiss(); if (card) activateUnlock(card); else if (eraUp) activateEraUp(eraUp); else if (active.chapter) momentPrimary(active).act(); else if (active.meeting) showMeetingPlace(active.meeting); else if (active.naming) showNamedUnit(active.naming); else if (active.wonder || active.naturalWonder || active.eliminated) momentPrimary(active).act();
-        } else if ((e.key === 't' || e.key === 'T') && plain && !typing && (card?.chooseNext || eraUp?.primary === 'research')) dismiss(); // the game opens the tech panel
+        } else if ((e.key === 't' || e.key === 'T') && plain && !e.isComposing && !typing && (card?.chooseNext || eraUp?.primary === 'research')) {
+          // Open research before the card releases the requested report to the drawer.
+          e.preventDefault(); e.stopPropagation(); dismiss(); chooseResearch();
+        }
       };
       window.addEventListener('keydown', held, true);
       window.addEventListener('keydown', ask, true);

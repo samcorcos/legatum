@@ -67,6 +67,7 @@ export interface CityRow {
   disposition?: CityDisposition;
   pendingDisposition?: CityDispositionChoice | null;
   provinceManaged?: boolean;
+  colony?: boolean;
   /** False for Pending/Occupied outposts, which cannot build or run city automation (defaults to true). */
   automatable?: boolean;
   /** Nothing chosen: the same test as the "Choose production" decision. */
@@ -160,7 +161,7 @@ export function cityRows(view: PlayerView, orders: Order[]): CityRow[] {
       gold: unannexed ? 0 : yields.gold,
       science: unannexed ? 0 : yields.science,
       strength: city.strength, hp: city.hp, maxHp: city.max_hp, fort: fortName(city, faction), strengthRule: cityStrengthRule(city, faction, (view.players.find((p) => p.id === city.owner)?.era ?? 1) - 1),
-      build, focus, disposition, pendingDisposition, provinceManaged, automatable: !unannexed && !provinceMember,
+      build, focus, disposition, pendingDisposition, provinceManaged, colony: d.colony, automatable: !unannexed && !provinceMember,
       idle: !unannexed && !producing && !focus && !provinceManaged && d.resistance === 0 && city.occupation_lock == null,
     };
   });

@@ -514,7 +514,7 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
   - The ground is the warm umber of the VP takeover, never a cold slate. A Gold prize wears the game's Gold coin.
   - A mission is never suggested as the best one (user, 2026-10-06: "I should be able to figure that out myself"). The UI and the advisor say only how many can begin.
   - A rival's tree is read only and shows nothing about an empire you have not met.
-  - No screen, Guide line or advisor tip mentions Age cards, a faction goal or VP for a wonder: missions and rivals' first capitals are the only VP (rules 187).
+  - No screen, Guide line or advisor tip mentions Age cards, a faction goal or VP for a wonder: missions and rivals' first capitals are the only VP (rules 188).
   - A rival's card says "their", never "your" (the engine writes both lists). While a mission's city is being chosen, the advisor and the moments stand down. A new chapter's screen says which of its missions you can begin now, never a rule you have already met.
   - Paintings are 768×512 and must read at 120×80, the tree's size on a phone. A missing painting shows the people's seal, never an empty frame.
 - One-off "stamp in" animations are decided once when the element mounts (not per render) and keyed by seat.

@@ -645,6 +645,7 @@ export interface CityDetail {
   /** Conquest disposition under `rule_experiments.provinces` (omitted when Annexed / off). */
   disposition?: CityDisposition;
   province_seat?: boolean;
+  colony?: boolean;
   province_of?: CityId | null;
   province_manual_override?: boolean;
   annex_remaining_production?: number | null;
@@ -847,6 +848,8 @@ export interface ScheduleSlot {
   arrival_turn: number | null;
 }
 export interface ResearchView {
+  ocean_tech?: TechId;
+  ocean_open?: boolean;
   science_conversion?: 'Gold' | 'Food' | 'Production';
   /** The empire's current era (first era with an unknown technology), 0 (Ancient) to 8 (Future). */
   era: number;
@@ -1875,6 +1878,7 @@ export interface RuleSwitches {
   industry?: boolean;
   /** Beta: Provinces & Outposts (#3333). */
   provinces?: boolean;
+  colonies?: boolean;
 }
 
 /** What end_turn returns. `turn` is the turn just resolved; `hash` is a u64 as a decimal string. */

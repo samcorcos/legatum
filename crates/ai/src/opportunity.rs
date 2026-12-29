@@ -94,7 +94,7 @@ fn walk_turns(v: &PlayerView, u: &UnitView, path: &[Hex]) -> Option<i32> {
     let mut turns = if path.is_empty() { 0 } else { 1 };
     let mut moves = u.max_moves;
     for &h in path {
-        if v.tile(h)?.terrain == Some(legatum_core::Terrain::Coast) {
+        if v.tile(h)?.terrain.is_some_and(|t| !t.is_land()) {
             return None;
         }
         let cost = v.tile_move_cost_for(u.owner, h)?;
@@ -548,7 +548,7 @@ impl Planner<'_> {
                 if taken.contains(&i)
                     || (h != u.pos && blocked[i])
                     || v.tile_move_cost_at_for(u.owner, i).is_none()
-                    || v.tiles[i].terrain == Some(legatum_core::Terrain::Coast)
+                    || v.tiles[i].terrain.is_some_and(|t| !t.is_land())
                 {
                     return;
                 }

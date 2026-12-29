@@ -133,7 +133,7 @@ impl<'a> TurnStart<'a> {
             && self
                 .view
                 .tile(h)
-                .is_some_and(|t| t.terrain == Some(Terrain::Coast))
+                .is_some_and(|t| matches!(t.terrain, Some(Terrain::Coast | Terrain::Ocean)))
     }
 
     /// Whether the mover's search may prefer land over Coast (TS `coast` predicate present).
@@ -158,7 +158,7 @@ impl<'a> TurnStart<'a> {
         } else if self
             .view
             .tile(at)
-            .is_some_and(|t| t.terrain == Some(Terrain::Coast))
+            .is_some_and(|t| matches!(t.terrain, Some(Terrain::Coast | Terrain::Ocean)))
         {
             COAST_MOVES
         } else {

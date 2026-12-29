@@ -49,6 +49,7 @@ export interface Lobby {
   blitzApplied?: { mapSize: MapSizeId; empires: number };
   /** Provinces & Outposts (Beta) opt-in rule experiment (#3333). Standard games only. */
   provinces?: boolean;
+  colonies?: boolean;
 }
 
 export const MIN_SEATS = 2;
@@ -251,7 +252,14 @@ export function setMapSize(l: Lobby, size: MapSizeId): Lobby {
 export function setBlitz(l: Lobby, on: boolean): Lobby {
   if (on === !!l.blitz) return l;
   const next = applyLobbyChange(l, { m: 'set_blitz', on });
-  return on ? { ...next, provinces: false } : { ...next, blitz: false };
+  return on ? { ...next, provinces: false, colonies: false } : { ...next, blitz: false };
+}
+
+export function setColonies(l: Lobby, on: boolean): Lobby {
+  const want = on && !l.blitz;
+  if (want === !!l.colonies) return l;
+  const next = applyLobbyChange(l, { m: 'set_colonies', on: want });
+  return want ? next : { ...next, colonies: false };
 }
 
 /**

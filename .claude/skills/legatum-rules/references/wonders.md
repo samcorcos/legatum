@@ -9,7 +9,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 In Industry the Venetian Arsenal needs Metallurgy, because that tree has no Military Engineering (rules 184).
 
-**Wonder price curve (rules 50, 2026-11-22).** A world wonder scores only through the mission that asks for it (`missions.md`) (rules 187 removed the held VP and the race). Its price follows one curve by era, about x1.13 per era (Ancient 367 … Future 958). Prices more than ~25% off it moved then (the Ancient slot 240 → 360, the Classical slot 600 → 400); rules 83 kept every slot's price.
+**Wonder price curve (rules 50, 2026-11-22).** A world wonder scores only through the mission that asks for it (`missions.md`) (rules 188 removed the held VP and the race). Its price follows one curve by era, about x1.13 per era (Ancient 367 … Future 958). Prices more than ~25% off it moved then (the Ancient slot 240 → 360, the Classical slot 600 → 400); rules 83 kept every slot's price.
 
 **No race.** A wonder is built only in the city of the mission that asks for it. Other empires never close it, it scores nothing by itself, and its owner may build it again if it is razed. A met rival's wonder build, progress and Production per turn are public (`projects::great_work_views`). Each gives its city one yield (the roster above) (`data::building_stats`, `data::building_name`).
 

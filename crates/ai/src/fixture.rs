@@ -266,6 +266,8 @@ impl ViewBuilder {
                 supply: Default::default(),
                 industry: None,
                 research: ResearchView {
+                    ocean_tech: None,
+                    ocean_open: false,
                     science_conversion: Default::default(),
                     era: 0,
                     era_name: String::new(),
@@ -657,6 +659,7 @@ impl ViewBuilder {
             raze_blocker: None,
             disposition: legatum_core::CityDisposition::Annexed,
             province_seat: false,
+            colony: false,
             province_of: None,
             province_manual_override: false,
             annex_remaining_production: None,

@@ -561,6 +561,9 @@ pub fn city_blocker(state: &GameState, p: PlayerId, slot: Slot, city: CityId) ->
 
 /// Why the city itself cannot host the mission, whatever else is under way.
 pub fn unfit(state: &GameState, p: PlayerId, slot: Slot, c: &City) -> Option<String> {
+    if state.overseas(c.pos) {
+        return Some("Colonies manage their own development".into());
+    }
     if c.resistance > 0 {
         return Some("Still resisting your rule".into());
     }

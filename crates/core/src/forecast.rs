@@ -476,7 +476,10 @@ fn is_enemy(view: &PlayerView, owner: PlayerId) -> bool {
 pub fn forecast_attack(view: &PlayerView, attacker: UnitId, target: Hex) -> Option<BattleForecast> {
     let att = view.units.iter().find(|u| u.id == attacker)?;
     let mode = if att.ranged > 0
-        && view.tile(att.pos).and_then(|t| t.terrain) != Some(Terrain::Coast)
+        && view
+            .tile(att.pos)
+            .and_then(|t| t.terrain)
+            .is_none_or(|t| !view.rule_experiments.embarked_on(t))
         && (crate::data::has_unlimited_air_range(att.kind) || att.pos.distance(target) <= att.range)
         && los::ranged_clear_with_tech(
             att.kind,
@@ -683,7 +686,9 @@ pub fn ranged_shot_clear(view: &PlayerView, att: &crate::view::UnitView, target:
         && att.pos != target
         && att.ranged > 0
         && (crate::data::unit_class(att.kind) == Some(crate::UnitClass::Air)
-            || tile.terrain != Some(Terrain::Coast))
+            || tile
+                .terrain
+                .is_none_or(|t| !view.rule_experiments.embarked_on(t)))
         && (crate::data::has_unlimited_air_range(att.kind) || att.pos.distance(target) <= att.range)
         && los::ranged_clear_with_tech(
             att.kind,

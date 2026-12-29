@@ -1314,7 +1314,7 @@ fn check_move(
     }
     let can_embark = state.can_embark_coast(owner);
     // A combat-only endpoint must never connect regions on opposite sides of a ridge.
-    if state.map.len() <= 256 || attack_peak {
+    if state.map.len() <= 256 || attack_peak || state.can_cross_ocean(owner) {
         let end = state.map.index(to).expect("on map");
         let reachable = path::find_path_by_index(&state.map, from, to, |_, bi| {
             if attack_peak && bi == end {
@@ -1353,7 +1353,8 @@ pub fn reset_turn(state: &mut GameState) {
             .get(u.owner.0 as usize)
             .map_or(Faction::India, |p| p.faction);
         // A unit that starts its turn on a road gets extra moves (+2 with Railways, else +1);
-        // an embarked unit starting its turn on Coast gets +1 move (`data::COAST_MOVES`).
+        // Tactical simulations also use Ocean for blocked tiles. Only the Colonies
+        // beta treats deep water as an embarked start.
         let bonus = if state.map.is_road(u.pos) {
             if railways.get(u.owner.0 as usize).copied().unwrap_or(false) {
                 data::RAILWAY_MOVES
@@ -1363,7 +1364,7 @@ pub fn reset_turn(state: &mut GameState) {
         } else if state
             .map
             .get(u.pos)
-            .is_some_and(|t| t.terrain == Terrain::Coast)
+            .is_some_and(|t| rules.embarked_on(t.terrain))
         {
             data::COAST_MOVES
         } else {
