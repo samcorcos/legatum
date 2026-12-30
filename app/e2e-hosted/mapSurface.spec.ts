@@ -1518,7 +1518,10 @@ test.describe('optional Rust map surface', () => {
         await hostLastStand(host, guest);
         const alive = await connection.check(host, 'playing');
         expect(alive.players[1].alive).toBe(true);
-        expect(alive.cities.filter(c => c.owner === 1)).toHaveLength(1);
+        // An army already holds the guest's last city. It stays the guest's by law until this turn's Peace gives it away.
+        const lawful = (view: typeof alive) => view.cities.filter(c => (c.occupied_from ?? c.owner) === 1);
+        expect(lawful(alive)).toHaveLength(1);
+        expect(lawful(alive)[0].owner).toBe(2);
         await requestMode(guest, '3d');
         await mode(guest, '3d');
         await guest.evaluate(() => (window as unknown as Host).legatum.getState().toggleReady());
@@ -1534,6 +1537,7 @@ test.describe('optional Rust map surface', () => {
         expect(hostView.fog).toContain(0);
         expect(god.turn).toBe(alive.turn + 1);
         expect(god.players[1].alive).toBe(false);
+        expect(lawful(god)).toEqual([]);
         expect(god.finished).toBe(false);
         await audit.verdict(freeze === 'elimination');
         expect(errors).toEqual([]);
