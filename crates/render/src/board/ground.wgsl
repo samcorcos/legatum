@@ -422,6 +422,7 @@ fn grounds_at(p0: vec2f, scale: f32) -> Grounds {
     let row = i32(floor(p.y/DOWN));
     var out: Grounds;
     var all_ = 0.;
+    var raised_ = 0.;
     for (var r = row; r <= row+1; r++) {
         let col = i32(floor(p.x/ACROSS-.5*f32(r&1)));
         for (var c = col; c <= col+1; c++) {
@@ -434,17 +435,21 @@ fn grounds_at(p0: vec2f, scale: f32) -> Grounds {
             let k = exp(-.0013*d*d)+1e-9;
             out.biome[ground] += k;
             out.wood += k*f32((hex.z&3u) == WOOD);
-            out.hills += k*f32((hex.z&3u) == HILLS);
-            out.peaks += k*f32((hex.z&3u) == PEAKS);
             all_ += k;
+            // Hills and mountains keep to their own hexes. Spread as wide, a hill loses the dark round its foot, and looks
+            // like a pit.
+            let own = exp(-.0055*d*d)+1e-9;
+            out.hills += own*f32((hex.z&3u) == HILLS);
+            out.peaks += own*f32((hex.z&3u) == PEAKS);
+            raised_ += own;
         }
     }
     let w = pow(out.biome/max(all_,1e-9),vec4(1.4));
     // A spit of land in the sea, with no known land near it, is dry plains. Without a ground it would be black.
     out.biome = select(w/max(dot(w,vec4(1.)),1e-9),vec4(1.,0.,0.,0.),all_ == 0.);
     out.wood = smoothstep(.35,.75,out.wood/max(all_,1e-9));
-    out.hills /= max(all_,1e-9);
-    out.peaks /= max(all_,1e-9);
+    out.hills /= max(raised_,1e-9);
+    out.peaks /= max(raised_,1e-9);
     return out;
 }
 fn double(a: vec2f) -> vec2f { return vec2(a.x*a.x-a.y*a.y,2.*a.x*a.y); }
