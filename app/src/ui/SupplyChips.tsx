@@ -4,6 +4,7 @@
 // from the core's `StockpileView`; the orders queued this turn are already taken off.
 import { Fragment, type ReactNode } from 'react';
 import { itemName, sameItem } from '../data';
+import { canTrade } from '../market';
 import { setReserve, worksUse } from '../reserves';
 import { isReadOnlyObserver, useGame } from '../store';
 import './GoldStepper.css';
@@ -69,6 +70,12 @@ function ReserveStepper({ row }: { row: StockpileView }) {
   </div>;
 }
 
+/** One click from a material's chip to its prices. */
+function MarketLink({ kind }: { kind: SupplyKind }) {
+  return <button type="button" className="btn market-open" data-testid={`stockpile-market-${kind}`}
+    onClick={() => useGame.getState().set({ diplomacyOpen: true, diplomacyTab: 'market', marketDraft: { kind } })}>Buy or sell {kind}</button>;
+}
+
 /** What you hold, and how much of it is free to spend when builds have set some aside (Rust `supply::stockpile_tips`). The last figure is always the chip's own. */
 export function heldLines(s: StockpileView): [string, number][] {
   const have: [string, number] = ['You have', s.held];
@@ -101,7 +108,7 @@ export function stockpileChips(view: PlayerView, orders: readonly Order[] = [], 
     const free = Math.max(0, freeStock(s));
     const income = s.income.total;
     return {
-      kind: s.kind, free, income, blocked: blocked.has(s.kind), tip: <StockpileTip s={s} view={view}>{worksUse(view, s.kind) && <ReserveStepper row={s} />}</StockpileTip>,
+      kind: s.kind, free, income, blocked: blocked.has(s.kind), tip: <StockpileTip s={s} view={view}>{worksUse(view, s.kind) && <ReserveStepper row={s} />}{canTrade(view, s.kind) && <MarketLink kind={s.kind} />}</StockpileTip>,
       label: `${s.kind}: ${free} free, ${signed(income)} a turn`,
       summary: `${s.kind}: ${free} free, ${signed(income)} a turn. ${coarsePointer() ? 'Tap' : 'Click'} to see where it comes from.`,
     };

@@ -130,6 +130,7 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
   const diplomacyTabs = {
     inbox: [row('Diplomacy', 'Empires', 'inbox offers peace allies declare war make peace treaty alliance gift send give gold borders' + (trade ? '' : ' trade deals treaties'), diplomacy('inbox'))],
     trade: trade ? Object.values(deals) : [],
+    market: view.market?.length ? [row('World market', 'Diplomacy', 'buy sell resources materials goods trade prices', diplomacy('market'))] : [],
     relations: [row('Relations', 'Diplomacy', 'alliances wars', diplomacy('relations'))],
   } satisfies Record<State['diplomacyTab'], Destination[]>;
   const screens = {

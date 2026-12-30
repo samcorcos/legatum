@@ -1,4 +1,5 @@
 // The questions the command bar answers, each from the player's own view. No JSX, no order: an answer may only point at a control.
+import { hasMarket } from '../../market';
 import { isExploring } from '../../automation';
 import { siegeTier } from '../../combat';
 import { plannedGrowth } from '../../citiesOverview';
@@ -328,7 +329,7 @@ function iron({ view: v, orders, errors }: AskContext): Answer {
   const next = ['siege', 'upgrade', 'settle'];
   if (!s?.revealed) return { text: [`You can’t see Iron yet. ${s?.hint ?? ''}`.trim()], show: s?.revealed_by ? tech(s.revealed_by) : undefined, next };
   const income = s.income.total;
-  return { text: [`You have ${freeStock(s)} Iron free and get ${income > 0 ? income : 'none'} a turn. A unit or building that needs Iron costs ${COST}.`, s.hint, 'You can also buy it from another empire in a deal.'], next };
+  return { text: [`You have ${freeStock(s)} Iron free and get ${income > 0 ? income : 'none'} a turn. A unit or building that needs Iron costs ${COST}.`, s.hint, hasMarket(v) ? 'You can also buy it at the world market in Diplomacy, or from another empire in a deal.' : 'You can also buy it from another empire in a deal.'], next };
 }
 
 function todo({ view: v, orders, errors, local, ready }: AskContext): Answer {

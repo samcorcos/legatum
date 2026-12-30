@@ -101,6 +101,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
         <p>{castrumHeal ? `Castrum restores ${castrumHeal} health, to ${unit.hp + castrumHeal}/100, once for this upgrade order.` : 'Keeps its health and promotions.'} Can act again next turn.</p>
         {unit.siege && builtInSiege(check.to) && <p>Its Siege is built in from then on.</p>}
         {!isNoGoldPlayer(view, unit.owner) && check.cost !== null && <p>Treasury: <Amounts text={`${thousands(gold)} Gold → ${thousands(gold - check.cost)} Gold`} />.</p>}
+        {(check.after ?? []).map(([kind, now]) => <p key={kind}><Amounts text={`${kind}: ${now} → ${now - COST}`} />.</p>)}
         {(check.breakdown ?? unit.upgrade_breakdown) && <BreakdownTable b={upgradeStepBreakdown((check.breakdown ?? unit.upgrade_breakdown)!, unit.kind as UnitKind, check.steps ?? (unit.upgrade_steps?.length ? unit.upgrade_steps : [check.to]), faction)} title="Upgrade cost" unit="Gold" plain />}
       </>} />}
     {check && held && <div className="upgrade-line unit-better upgrade-held-back" data-better={held.to}>
@@ -115,7 +116,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
       tip={<><p>{siegeExplained(siegeTier(view.research.known))}</p><p>Equipping it uses the unit's turn, and you can remove it later.</p>
         {offer.price.total > 0 && <><p>Treasury: <Amounts text={`${thousands(siegeGold)} Gold → ${thousands(siegeGold - offer.price.total)} Gold`} />.</p>
           <BreakdownTable b={offer.price} title="Siege cost" unit="Gold" /></>}</>} />}
-    {removable && <ImproveRow label="Remove Siege" effect="Half damage to Walls again" icon="ui-siege" cost={0}
+    {removable && <ImproveRow label="Remove Siege" effect="Half damage to Walls again" icon="ui-siege" cost={0} gives={siegeSupplyKinds(view)}
       primary={false} active={pending === 'RemoveSiege'} blocked={false} onClick={removeSiegeSelected}
       tip={<><p>Removing Siege uses the unit’s turn and gives back {costText(siegeSupplyKinds(view))}.</p><p>You can equip it again in your own territory.</p></>} />}
     {upgradeChecklist && check && <p className="act-reason improve-reason" id={upgradeReasonId}>
@@ -151,15 +152,15 @@ function ImproveReason({ text, resource }: { text: string; resource: SupplyKind 
   return <>{subject && <b>{subject}</b>}{resource && rest.includes(resource) ? <ResourceReason text={rest} resource={resource} /> : <Amounts text={rest} />}</>;
 }
 
-export function ImproveRow({ label, effect, icon, cost, supplies = [], closed, primary, active, blocked, reasonId, onClick, tip, hotkey, locked, summary }: {
+export function ImproveRow({ label, effect, icon, cost, supplies = [], gives, closed, primary, active, blocked, reasonId, onClick, tip, hotkey, locked, summary }: {
   /** `locked`: the technology to research first, on the button in place of the effect. `summary`: the hover text (default: the effect). */
   locked?: string | null; summary?: ReactNode;
-  label: string; effect: string; icon: string; cost: number | null; /** The materials it costs, 10 of each. */ supplies?: readonly SupplyKind[]; closed?: string | null;
+  label: string; effect: string; icon: string; cost: number | null; /** The materials it costs, 10 of each. */ supplies?: readonly SupplyKind[]; /** The materials it gives back, 10 of each. */ gives?: readonly SupplyKind[]; closed?: string | null;
   primary: boolean; active: boolean; blocked: boolean; reasonId?: string; onClick(): void; tip: ReactNode; hotkey?: string;
 }) {
   const materials = costText(supplies);
   const price = [cost !== null && cost > 0 ? `${thousands(cost)} Gold` : null, materials].filter(Boolean).join(' and ');
-  const costAria = price ? `Costs ${price}` : cost === 0 ? 'Free' : 'Price unavailable';
+  const costAria = gives?.length ? `Gives back ${costText(gives)}` : price ? `Costs ${price}` : cost === 0 ? 'Free' : 'Price unavailable';
   return <div className={`improve-row${blocked ? ' blocked' : ''}${primary ? ' chosen-primary' : ''}`}>
     <Tip rich content={tip} summary={summary ?? effect} placement="top">
       <button className={`act${primary ? ' primary' : ''}${active ? ' active' : ''}`} disabled={blocked} data-command={label === 'Siege' ? 'Equip Siege' : label}
@@ -172,6 +173,7 @@ export function ImproveRow({ label, effect, icon, cost, supplies = [], closed, p
     {closed ? <div className="improve-cost improve-closed" id={reasonId}>{closed}</div>
       : <div className="improve-cost" aria-label={costAria}>
         {cost !== null && cost > 0 && <span><Amounts text={`−${thousands(cost)} Gold`} /></span>}
+        {!!gives?.length && <span className="improve-supply"><Amounts text={gives.map((k) => `+${COST} ${k}`).join(' · ')} /></span>}
         {materials && <span className="improve-supply"><Amounts text={supplies.map((k) => `−${COST} ${k}`).join(' · ')} /></span>}
       </div>}
   </div>;
@@ -189,6 +191,8 @@ export type UpgradeCheck = {
   needs: { label: string; met: boolean }[];
   /** The materials it costs, 10 of each. */
   supplies: readonly SupplyKind[];
+  /** What is free of each of them now, for what the upgrade leaves. Only those you can pay. */
+  after?: [SupplyKind, number][];
   /** What to do first, when something is unmet. */
   blocker: string | null;
   /** The upgraded unit's technology, while it is still unknown. */
@@ -250,7 +254,8 @@ export function upgradeCheck(
     : !noGold && cost !== null && !affordable ? `Needs ${thousands(cost)} Gold (${goldOnHand(gold, view)})`
     : supplyBlocker
     ?? (noGold && unit.upgrade_cost === null && !unit.upgrade_supply_blocker ? UPGRADE_INCA_CITY : null);
-  return { to, steps, cost: noGold ? (unit.upgrade_cost ?? 0) : cost, breakdown, needs, blocker, missingTech: hasTech ? null : tech, supplies, heldBack };
+  const after = supplies.flatMap((kind): [SupplyKind, number][] => { const s = stock.find((x) => x.kind === kind); return s && freeStock(s) >= COST ? [[kind, freeStock(s)]] : []; });
+  return { to, steps, after, cost: noGold ? (unit.upgrade_cost ?? 0) : cost, breakdown, needs, blocker, missingTech: hasTech ? null : tech, supplies, heldBack };
 }
 
 /** What an upgrade costs, in a sentence: "for 60 Gold and 10 Iron". */

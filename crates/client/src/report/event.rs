@@ -16,7 +16,8 @@ use legatum_core::diplomacy::pact::PactChange;
 use legatum_core::diplomacy::{PeaceProposal, Relation, RelationState, TreatyKind, WarCall};
 use legatum_core::event_visibility::VisibleEvent;
 use legatum_core::events::{
-    Defender, FoodReward, GuardExit, PursuitOutcome, RuinReward, TileContestRule,
+    BuyShort, Defender, FoodReward, GuardExit, PursuitOutcome, RuinReward, SellShort,
+    TileContestRule,
 };
 use legatum_core::goals::TOMB_TURNS;
 use legatum_core::industry;
@@ -390,6 +391,111 @@ fn signed_yields(y: Yields) -> String {
     parts.join(", ")
 }
 
+/// A trade at the world market. An order that was not filled comes first among its kind, with the reason and the next
+/// step; the others are one quiet line.
+fn market_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
+    let quiet = |p: &PlayerId, text| line(Category::Economy, text).players([*p]);
+    let short = |p: &PlayerId, text| {
+        quiet(p, text)
+            .weight(if ctx.mine(*p) { 2 } else { 0 })
+            .tone(ctx.tone_for(*p, false))
+    };
+    Some(match e {
+        Event::MarketBought {
+            player,
+            kind,
+            asked,
+            filled,
+            gold,
+            max_gold,
+            short: why,
+            rivals,
+            unmet_rivals,
+        } => {
+            let (name, who, me) = (kind.name(), ctx.who(*player), ctx.is_me(*player));
+            let Some(why) = why else {
+                return Some(quiet(
+                    player,
+                    format!("{who} bought {asked} {name} for {gold} Gold"),
+                ));
+            };
+            let got = if *filled > 0 {
+                format!("{filled} of {asked} {name} for {gold} Gold")
+            } else {
+                format!("none of the {asked} {name}")
+            };
+            let (met, unmet): (Vec<_>, Vec<_>) = rivals
+                .iter()
+                .partition(|p| ctx.empire_of(**p) != crate::report::UNKNOWN_EMPIRE);
+            let mut others: Vec<String> = met.iter().map(|p| ctx.whom(**p)).collect();
+            if *unmet_rivals || !unmet.is_empty() {
+                others.push(if others.is_empty() {
+                    "other empires".into()
+                } else {
+                    "others".into()
+                });
+            }
+            let reason = match (why, me) {
+                (BuyShort::Limit, true) => {
+                    format!("{asked} would have cost more than your limit of {max_gold} Gold")
+                }
+                (BuyShort::Limit, false) => {
+                    format!("{asked} would have cost more than the limit of {max_gold} Gold")
+                }
+                (BuyShort::Treasury, true) => "you had too little Gold left for the rest".into(),
+                (BuyShort::Treasury, false) => "too little Gold was left for the rest".into(),
+            };
+            let reason = if others.is_empty() {
+                reason
+            } else {
+                format!("{} bought too, and {reason}", list(&others))
+            };
+            let next = if me {
+                format!(" Buy {} more.", asked - filled)
+            } else {
+                String::new()
+            };
+            short(player, format!("{who} got {got}. {}.{next}", cap(&reason)))
+        }
+        Event::MarketSold {
+            player,
+            kind,
+            asked,
+            filled,
+            standing,
+            gold,
+            short: why,
+        } => {
+            let (name, who) = (kind.name(), ctx.who(*player));
+            let sold = match (filled, why) {
+                (0, _) => format!("none of the {asked} {name}"),
+                (_, None) => format!("{filled} {name} for {gold} Gold"),
+                _ => format!("{filled} of {asked} {name} for {gold} Gold"),
+            };
+            let seller = if standing == filled && *filled > 0 {
+                format!("{} standing sale", ctx.possessive(*player))
+            } else {
+                who
+            };
+            let part = if *standing > 0 && standing < filled {
+                format!(", {standing} of them by standing sale")
+            } else {
+                String::new()
+            };
+            let text = format!("{seller} sold {sold}{part}");
+            match why {
+                None => quiet(player, text),
+                Some(SellShort::Stock) => short(player, format!("{text}. The rest was not free.")),
+                Some(SellShort::Price) => quiet(
+                    player,
+                    format!("{text}. The rest would have sold for less than 1 Gold each."),
+                ),
+            }
+        }
+        _ => return None,
+    })
+}
+
 /// The line one event reads as; none for an event the report leaves out. `i` is its place in the turn.
 pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
     use Category::{Cities, Combat, Discoveries, Economy, Losses, Orders, Science, Victory};
@@ -399,8 +505,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
     Some(match e {
         // Read from the turn's battles and steps before this (`format_events`).
         Event::Battle { .. } | Event::UnitMoved { .. } | Event::MoveBlocked { .. } => return None,
-        // The market has no screen yet (#4202): its report lines come with it.
-        Event::MarketBought { .. } | Event::MarketSold { .. } => return None,
+        Event::MarketBought { .. } | Event::MarketSold { .. } => return market_line(ctx, e),
 
         Event::TreatyActivated { .. }
         | Event::TreatyEnded { .. }

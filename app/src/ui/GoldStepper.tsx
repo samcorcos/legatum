@@ -2,7 +2,7 @@
 // − and + steppers around a number box, then the Gold coin (or resource icon).
 import { resourceArtUrl } from '../icons';
 import { YIELD_COLORS } from '../theme';
-import type { Resource } from '../types';
+import type { SupplyKind } from '../types';
 import { Icon } from './bits';
 import './GoldStepper.css';
 
@@ -12,7 +12,7 @@ import './GoldStepper.css';
  * move by `step` within `min`..`max`; any whole number can be typed.
  */
 export function GoldStepper({ value, onChange, onBlur, min = 1, max, step = 10, label, resource, food, showIcon = true }: {
-  value: string; onChange: (text: string) => void; onBlur?: () => void; min?: number; max: number; step?: number; label: string; resource?: Resource; food?: boolean; showIcon?: boolean;
+  value: string; onChange: (text: string) => void; onBlur?: () => void; min?: number; max: number; step?: number; label: string; resource?: SupplyKind; food?: boolean; showIcon?: boolean;
 }) {
   const n = Number(value);
   const at = Number.isFinite(n) && value.trim() !== '' ? Math.trunc(n) : min;

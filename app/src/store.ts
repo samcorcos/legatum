@@ -342,7 +342,9 @@ export interface State {
   /** The Cities overview (every city of yours in one table). */
   citiesOpen: boolean;
   citiesTab: 'cities' | 'army';
-  diplomacyTab: 'inbox' | 'trade' | 'relations';
+  diplomacyTab: 'inbox' | 'trade' | 'market' | 'relations';
+  /** What the world market opens on, or null for its first material. */
+  marketDraft: { kind: import('./types').SupplyKind; side?: 'buy' | 'sell'; amount?: number } | null;
   dealsTab: 'treaties' | 'sell' | 'buy';
   /** Optional strategic resource pre-filtered in Quick deals (e.g. 'Oil' from Find Oil). */
   dealsResource: import('./types').Resource | null;
@@ -693,6 +695,7 @@ export function resetTransientOverlays(): Partial<State> {
     diplomacyTab: 'inbox',
     dealsTab: 'treaties',
     dealsResource: null,
+    marketDraft: null,
     diplomacyOpen: false,
     diplomacyTeam: null,
     diplomacyTakeover: null,
@@ -2400,6 +2403,7 @@ export const useGame = create<State>((set, get) => {
     diplomacyTab: 'inbox',
     dealsTab: 'treaties',
     dealsResource: null,
+    marketDraft: null,
     territory: { open: false, claimHover: false },
     improve: { hover: null, pick: null },
     place: null,

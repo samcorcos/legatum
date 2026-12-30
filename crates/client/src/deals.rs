@@ -258,12 +258,13 @@ pub fn pending_outgoing_resources(view: &PlayerView, resource: Resource) -> i32 
         .sum()
 }
 
-/// Units of `resource` queued orders already promise to give (TS `promisedResources`).
+/// Units of `resource` queued orders already promise to give or sell (TS `promisedResources`).
 pub fn promised_resources(view: &PlayerView, orders: &[Order], resource: Resource) -> i32 {
     orders
         .iter()
         .map(|o| match o {
             Order::ProposeTreaty { resources, .. } => given(resources, resource),
+            Order::MarketSell { kind, amount } if kind.as_resource() == Some(resource) => *amount,
             Order::RespondToProposal {
                 proposal,
                 accept: true,

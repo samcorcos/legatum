@@ -3533,3 +3533,47 @@ fn interception_report_lines_and_helper_formatters() {
     assert_eq!(with_the("Celts"), "the Celts");
     assert_eq!(with_the("Mongols & Rome"), "the Mongols and Rome");
 }
+
+#[test]
+fn a_short_market_order_says_why_and_what_to_do_next() {
+    let (mut v, ..) = base_view(
+        [
+            Faction::Switzerland,
+            Faction::India,
+            Faction::Mongols,
+            Faction::Rome,
+        ],
+        [0, 0, 1, 2],
+    );
+    let bought = |player, short, rivals: &[u8], unmet_rivals| Event::MarketBought {
+        player: PlayerId(player),
+        kind: legatum_core::industry::SupplyKind::Machines,
+        asked: 100,
+        filled: 80,
+        gold: 3_000,
+        max_gold: 3_200,
+        short: Some(short),
+        rivals: rivals.iter().map(|&p| PlayerId(p)).collect(),
+        unmet_rivals,
+    };
+    use legatum_core::events::BuyShort::{Limit, Treasury};
+    let mine = format_one(&v, bought(0, Limit, &[2], false));
+    assert_eq!(
+        mine.text,
+        "You got 80 of 100 Machines for 3000 Gold. The Mongols bought too, and 100 would have cost more than your limit of 3200 Gold. Buy 20 more."
+    );
+    assert_eq!((mine.weight, mine.tone), (2, Tone::Bad));
+    assert_eq!(
+        format_one(&v, bought(0, Treasury, &[], false)).text,
+        "You got 80 of 100 Machines for 3000 Gold. You had too little Gold left for the rest. Buy 20 more."
+    );
+    assert_eq!(
+        format_one(&v, bought(1, Limit, &[2], true)).text,
+        "India got 80 of 100 Machines for 3000 Gold. The Mongols and others bought too, and 100 would have cost more than the limit of 3200 Gold."
+    );
+    // An empire you have not met is never named, even if an event does.
+    v.diplomacy.met.clear();
+    let hidden = format_one(&v, bought(0, Limit, &[2], false)).text;
+    assert!(!hidden.contains("Mongol"), "{hidden}");
+    assert!(hidden.contains("Other empires bought too"), "{hidden}");
+}
