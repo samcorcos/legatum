@@ -51,6 +51,7 @@ export interface Lobby {
   provinces?: boolean;
   /** Limited wars (Beta) opt-in rule experiment (#4041). Standard games only. */
   limitedWars?: boolean;
+  campaigns?: boolean;
   colonies?: boolean;
 }
 

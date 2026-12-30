@@ -7,6 +7,14 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum Order {
+    SetCampaign {
+        city: CityId,
+        members: Vec<UnitId>,
+    },
+    /// Trusted session expansion, retained for deterministic replay only.
+    CampaignReport {
+        groups: Vec<crate::campaigns::Campaign>,
+    },
     DeclareWar {
         against: TeamId,
         #[serde(default)]

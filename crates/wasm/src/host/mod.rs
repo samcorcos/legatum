@@ -1396,6 +1396,8 @@ impl Host {
                     .collect();
                 let changed = old_diplomacy != new_diplomacy;
                 seat.orders = orders;
+                seat.orders
+                    .retain(|o| !matches!(o, Order::CampaignReport { .. }));
                 seat.set_ready(false);
                 let team = game.session.state.team_of(seat.player);
                 let updates: Vec<_> = game

@@ -178,6 +178,8 @@ pub struct Lobby {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub limited_wars: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub campaigns: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub colonies: bool,
 }
 
@@ -242,6 +244,7 @@ pub fn new_lobby_with_search(
         blitz_applied: None,
         provinces: false,
         limited_wars: false,
+        campaigns: false,
         colonies: false,
     };
     let humans = if mode == LobbyMode::Host { 2 } else { 1 };
@@ -790,6 +793,7 @@ pub fn build_setup_with(
     setup.blitz = l.blitz;
     setup.industry = true;
     setup.rule_experiments.provinces = !l.blitz && l.provinces;
+    setup.rule_experiments.campaigns = l.campaigns;
     setup.rule_experiments.limited_wars = !l.blitz && l.limited_wars;
     Ok(setup)
 }

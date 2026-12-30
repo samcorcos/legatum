@@ -38,6 +38,7 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             failed_city_sites: Default::default(),
             ruins_explored: 0,
             settlers_trained: 0,
+            campaigns: Vec::new(),
             military_purchases: 0,
             science_history: Vec::new(),
             power_history: Vec::new(),

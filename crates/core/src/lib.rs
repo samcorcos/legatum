@@ -10,6 +10,7 @@ pub mod bitset;
 pub mod blitz;
 pub mod buy_city;
 pub mod calendar;
+pub mod campaigns;
 pub mod caravans;
 pub mod colonies;
 pub mod combat;

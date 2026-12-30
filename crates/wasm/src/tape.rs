@@ -102,6 +102,8 @@ impl Tape {
                                     | "BreakTreaty"
                                     | "ProposeTreaty"
                                     | "ProposeSettlement"
+                                    | "SetCampaign"
+                                    | "CampaignReport"
                                     | "RespondToProposal"
                                     | "WithdrawProposal"
                                     | "SetAutomation"
@@ -660,6 +662,11 @@ mod tests {
                 city: CityId(36),
                 disposition: legatum_core::CityDispositionChoice::Occupy,
             },
+            Order::SetCampaign {
+                city: CityId(36),
+                members: vec![UnitId(1)],
+            },
+            Order::CampaignReport { groups: Vec::new() },
             Order::ProposeSettlement {
                 to: TeamId(1),
                 cities: vec![CityId(36)],
@@ -667,7 +674,7 @@ mod tests {
         ]
     }
 
-    const ORDER_VARIANTS: usize = 45;
+    const ORDER_VARIANTS: usize = 47;
 
     fn variant_index(order: &Order) -> usize {
         match order {
@@ -716,6 +723,8 @@ mod tests {
             Order::PursueMission { .. } => 42,
             Order::RemoveSiege { .. } => 43,
             Order::ProposeSettlement { .. } => 44,
+            Order::SetCampaign { .. } => 45,
+            Order::CampaignReport { .. } => 46,
         }
     }
 

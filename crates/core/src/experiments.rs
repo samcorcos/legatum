@@ -408,6 +408,8 @@ pub struct RuleExperiments {
     /// owns it, conquest alarms the neighbours, and long wars wear every side down.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub limited_wars: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub campaigns: bool,
     /// Overseas expansion playtest (#4035).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub colonies: bool,

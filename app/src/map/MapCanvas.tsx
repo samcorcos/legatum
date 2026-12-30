@@ -1,3 +1,4 @@
+import { campaignPlans } from '../campaigns';
 import { glideSegment } from './glideSegment';
 import type { Walk } from './unitPoses';
 import { chooseMap, mapFailed, previewEnabled, useMapDisplay } from '../platform/mapDisplay';
@@ -739,7 +740,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     // An aircraft's strike, recon or rebase keeps a line from its base, as a land unit's order does (the card moves on).
     const lines: { from: Hex; to: Hex; attack: boolean; air?: 'strike' | 'recon' | 'rebase' }[] = airOrderLines(view, orders, orderErrors);
     const seen = new Set<number>();
-    for (const [i, o] of orders.entries()) {
+    const planned = campaignPlans(view, orders).flatMap(p => p.orders);
+    for (const [i, o] of [...orders, ...planned].entries()) {
       if (o.type !== 'MoveUnit' && o.type !== 'MoveUnitPath' && o.type !== 'RangedAttack') continue;
       // An order that will fail never looks accepted: no line, and the unit's mark says it needs fixing.
       if (orderErrors?.some((e) => e.index === i)) continue;

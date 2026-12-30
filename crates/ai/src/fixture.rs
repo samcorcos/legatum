@@ -192,6 +192,7 @@ impl ViewBuilder {
         let mut b = Self {
             view: PlayerView {
                 added_city_upkeep: 0,
+                campaigns: Vec::new(),
                 army_breakdown: Vec::new(),
                 replay_terrain: Vec::new(),
                 provinces: Vec::new(),

@@ -112,3 +112,20 @@ it('gates beta rules to Standard games and clears them when switching to Blitz',
   render();
   expect(host.querySelector<HTMLInputElement>('[data-testid=beta-toggle-provinces] input')!.disabled).toBe(false);
 });
+
+it('keeps Campaigns opt-in and available in both Standard and Blitz', () => {
+  let lobby = newLobby('solo', '42');
+  const render = () => act(() => root.render(<Settings lobby={lobby} onChange={(next) => { lobby = next; render(); }} />));
+  render();
+  const input = host.querySelector<HTMLInputElement>('[data-testid=beta-toggle-campaigns] input')!;
+  expect(input.checked).toBe(false);
+  expect(buildSetup(lobby).rule_experiments?.campaigns).toBeFalsy();
+  act(() => { input.click(); });
+  expect(buildSetup(lobby).rule_experiments?.campaigns).toBe(true);
+  lobby = setBlitz(lobby, true);
+  render();
+  expect(input.disabled).toBe(false);
+  expect(buildSetup(lobby).rule_experiments?.campaigns).toBe(true);
+  act(() => { input.click(); });
+  expect(buildSetup(lobby).rule_experiments?.campaigns).toBeFalsy();
+});
