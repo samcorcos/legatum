@@ -1,0 +1,21 @@
+# Strategic resources pile up and are spent
+
+**Date:** 2026-12-30 (maintainer, [#4200](https://github.com/samcorcos/legatum/issues/4200)). Replaces the 2026-10-19 decision that resources are a supply with no stockpile.
+
+**Decided by the maintainer:**
+
+- **Save up, then spend.** "a supply version that's more like civilization six, where you accumulate them and then you use them [...] It might be, you need 10 iron to build it and you have to have saved up to 10, which means that we can trade now bulk values instead of per turn values that just disappear if you don't use them."
+- **Income stays about what it was.** "Could be the same as it is today."
+- **For every game, with no switch.** "Don't make it a beta. Just make it implemented into the game."
+- **No cap.** "I don't want there to be a cap on how much you stockpile."
+- **A market comes next**, with a price for every resource and good ([#4202](https://github.com/samcorcos/legatum/issues/4202)).
+
+**Chosen by the agent:**
+
+- Whatever used 1 supply costs 10 of that material once. An upgrade pays only for materials the old unit did not use.
+- A build sets its materials aside when it starts, spends them when it finishes, and returns them if you switch away. Purchases and upgrades pay at once.
+- Finished units and buildings use nothing, so nothing goes idle or fights unsupplied.
+- Steel, Munitions, Machines and Microchips pile up too. Works leave 10 of each material in stock, so there is always something to build with or sell.
+- A deal moves a lump once, when it is signed. It still needs a trade road. The 30-turn resource leases are gone; Food and Gold a turn stay per turn.
+
+**What it costs.** Losing a deposit no longer weakens an army that already stands. It stops you replacing what you lose. That is softer than Principle 4 of the economy charter ("let shortages hurt"), and it follows from the request.

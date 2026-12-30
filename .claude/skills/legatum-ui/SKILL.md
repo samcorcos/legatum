@@ -659,7 +659,7 @@ Every word a player reads (sheets, cards, the Guide, tooltips, breakdowns, repor
 | Age | begins when the first empire enters an era; "era" means only an empire's own technology era ("The Medieval Age begins when any empire enters the Medieval era") | era card, era round |
 | decadence | the cut to a leader's yields | lead penalty |
 | at Peace, at War, Alliance | treaty states, capitalised | at peace, at war |
-| supply | the Iron or Coal your deposits give; each building or unit that needs it uses 1 while it exists; the top bar's "Iron 1/6" is spare over total supply | stockpile, stored Iron/Coal, Iron per turn, Coal per turn |
+| stockpile, stored | the Iron, Steel or other materials an empire has saved; "+3 a turn" is what comes in. A thing "costs 10 Iron", paid once (rules since #4200) | supply, spare, in use, lease, held, banked |
 | interest | Swiss Gold earned from the treasury | treasury bonus |
 | Gold project, Science project, Food project | what a city runs instead of building, turning part of its Production (Egypt: its Food-made build progress) into Gold, Science or Food; every empire since 2026-11-22 (Food: rules 55, not Egypt). | Industry project, Industry: Gold (a copy test bans "Industry project") |
 | so far, kept, carried over, stored | progress in a city: "38/70 so far" is the build being made or just chosen, on its card and on the meter above; "kept" is progress waiting on a build that isn't being made, a queued build that waits included; "carried over" is progress on a build's card that belongs to no build and joins whatever starts next; "stored" is the same Production with no build named | saved, banked, held; two of these for one number on the same surface |
