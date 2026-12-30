@@ -202,7 +202,8 @@ pub mod rules;
 /// 196: A unit or building a mission hands over is counted for supply the turn it arrives (#4056). `EmpireHistory::score` records each empire's score every turn in a `score_victory` game (#2235), omitted when empty.
 /// 197: A building can be neither started nor bought over an idle tier below it, whatever it needs itself (#3967). A coalition pact's declaration replaces a member's other diplomatic order to the target, unless that order declares War or accepts the target's offer (#4088). Save shape unchanged.
 /// 198: Only in Limited Wars (Beta), an occupied city returns when its garrison is killed and not replaced by the end of movement (#4111).
-pub const RULES_VERSION: u32 = 198;
+/// 199: Strategic resources and Industry goods pile up and are spent (2026-12-30, #4200, `stockpile`), in every game. Each deposit pays its number each turn, with no cap; whatever used 1 supply costs 10 once. A build sets its materials aside and pays when it finishes; purchases, upgrades and Siege pay at once. Nothing has material upkeep, idles or fights unsupplied. Works leave 10 of each material. A deal moves a lump once, when signed; the 30-turn resource leases, their renewals and the shortage events are gone. `Player::stock` replaces `supply` and `industry_supply`, and `DiplomacyState::resource_deals` is removed.
+pub const RULES_VERSION: u32 = 199;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
@@ -277,3 +278,5 @@ mod industry_tests;
 mod pillage_tests;
 #[cfg(test)]
 mod rome_tests;
+#[cfg(test)]
+mod stockpile_tests;
