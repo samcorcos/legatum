@@ -8599,6 +8599,8 @@ mod tests {
             prize_given: false,
             muster: None,
             prize_use: None,
+            targets: Vec::new(),
+            travellers: Vec::new(),
             deeds,
             stand_in: None,
             next: None,
