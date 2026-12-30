@@ -1,4 +1,6 @@
 """How a horse and its rider go down together: the one fall of the mounted figures on the 3D map. `Rig` in riding.py has their joints."""
+import copy
+
 import numpy as np
 
 import riding as R
@@ -26,7 +28,14 @@ def late(poses, kind, joints):
 SIDES = {'fl': (3.9, 3.8, 3.8), 'fr': (-3.5, -3.5, -3.5), 'hl': (3.9, 3.9, 4.), 'hr': (-3.9, -4.3, -4.5)}
 
 
-def topple(rig, t, away=1.):
+# Where each hoof comes to lie, from its place on the trunk, and how far it is tipped back. Bent legs lie close to the belly: straight ones stood
+# up from it to the player's eye. The Horseman, the Cataphract and the Knight still have the straight ones.
+STRAIGHT = {'fl': ((0, 1.8, 3.6), 74), 'fr': ((0, 3.2, 1.4), 26), 'hl': ((0, 2.4, 2.0), 22), 'hr': ((0, -.8, 1.4), 28)}
+BENT = {'fl': ((-7, -1.5, -1.5), 74), 'fr': ((-4.5, 3.2, 1.4), 40), 'hl': ((-6, 3.5, -2.0), 40), 'hr': ((-4, -.8, 1.4), 34)}
+FOLDS = 'cuirassier', 'keshig'
+
+
+def topple(rig, t):
     """Struck, the horse pitches on its knees and rolls over on its left side. The rider goes over with it (`fall`)."""
     c, row = R.curve, rig.row()
     side = c([(0, 0), (.18, 0), (.36, -13), (.60, -84), (.68, -78), (.78, -84), (1, -84)], t)
@@ -38,12 +47,14 @@ def topple(rig, t, away=1.):
     fold = R.smooth(t, .04, .34)
     lie = R.smooth(t, .30, .62)
     kick = np.sin(np.clip((t - .55) / .45, 0, 1) * np.pi)
+    laid = BENT if rig.kind in FOLDS else STRAIGHT
     off = (0, 1.5, -1.5) if rig.J['fr.fetlock'][2] > rig.J['fl.fetlock'][2] + 1 else (0, .4, 1.0)  # From where it stands lifted, or from the stone.
-    for leg, planted, laid, bend in (('fl', (0, .4, 1.0), (0, 1.8, 3.6), 74), ('fr', off, (0, 3.2, 1.4), 26), ('hl', (0, 2.2, 0), (0, 2.4, 2.0), 22), ('hr', (0, .8, 0), (0, -.8, 1.4), 28)):
+    for leg, planted in (('fl', (0, .4, 1.0)), ('fr', off), ('hl', (0, 2.2, 0)), ('hr', (0, .8, 0))):
+        end, bend = laid[leg]
         a = np.array(planted, float) * fold
         # A hoof goes with the trunk once it has left the stone.
         kicked = [0, .9 * kick * (1 if leg in ('fr', 'hl') else -1), .4 * kick]
-        row.hoof(leg, a * (1 - lie) + (np.array(laid) + kicked) * lie, bend * (fold * (leg == 'fl') * (1 - lie) + lie), free=lie)
+        row.hoof(leg, a * (1 - lie) + (np.array(end) + kicked) * lie, bend * (fold * (leg == 'fl') * (1 - lie) + lie), free=lie)
     return row, side
 
 
@@ -75,6 +86,7 @@ FALLEN = {
     'r.elbow': ((.24, (-.81, -.51, -.72)), (.44, (-1.01, -.32, -.75)), (.64, (-.77, -.48, -.76))),
     'l.elbow': ((.31, (1.22, -.02, -1.13)), (.47, (1.01, -.74, -.35)), (.64, (.79, -.28, .45))),
 }
+SLACK = 0, .16  # When he drops the reins: at once, for his hand flies up, and would draw them out.
 FREE = .07, .36  # When he comes out of the saddle.
 LYING = 7.88, 1.67  # How high above the ground his hips and his weapon come to lie.
 DROPPED = {'cataphract': ((-22.4, -13.2), -4.8, -2.1, .17)}  # A lance too long to go down with him: where its grip lands, its heading and its roll, and when he lets go.
@@ -90,7 +102,7 @@ def fall(rig, t):
     behind him, and lies on his face beside it."""
     row, _ = topple(rig, t)
     seat, g, legs = rig.J['hips'], rig.J['grip'], 'l.calf' in rig.b
-    right, left = POLES[rig.kind]
+    right, left = rig.poles if rig.glass else POLES[rig.kind]
     sits = {'r.elbow': ((0, right),), 'l.elbow': ((0, left), (.14, left))}
     ground = LYING[0] - seat[2]
     now = {k: R.curve([(at, (*v, ground) if k == 'path' and len(v) == 2 else v) for at, v in sits.get(k, ()) + keys], t) for k, keys in FALLEN.items()}
@@ -109,12 +121,14 @@ def fall(rig, t):
     if rig.arms:
         return rig.arms(row, t)
     chest = row['chest']
-    if rig.kind in BROUGHT:
+    if rig.glass:
+        now['l.hand'] = now['l.hand'] + rig.brought + rig.higher * R.smooth(t, .36, .56)
+    elif rig.kind in BROUGHT:
         now['r.hand'] = now['r.hand'] + (np.array(BROUGHT[rig.kind], float) - g) * R.smooth(t, 0, .2)
     hand, way = R.at(chest, g + now['r.hand']), norm(now['way'])
     aim = R.turned(way * np.radians(now['roll'])) @ R.onto(rig.J['axis'], way)
     held = chest[:, :3] @ R.part_way(chest[:, :3].T @ aim, R.smooth(t, .14, .34))
-    dropped = DROPPED.get(rig.kind)
+    dropped = None if rig.glass else DROPPED.get(rig.kind)
     if not dropped:  # His fist stays shut on the weapon, which comes down flat on the ground under it.
         lie = R.smooth(t, .46, .62)
         hand[2] = hand[2] * (1 - lie) + LYING[1] * lie
@@ -130,14 +144,10 @@ def fall(rig, t):
         s, down = R.smooth(t, gone, .62), np.clip((t - gone) / (.62 - gone), 0, 1) ** 2
         place = np.append((hand * (1 - s) + np.array([x, y, 0]) * s)[:2], hand[2] * (1 - down) + LYING[1] * down)
         row['weapon'] = R.about(held @ R.part_way(held.T @ flat, s), g, place)
-    if rig.kind in FLUNG and t > FLUNG[rig.kind][0]:  # It leaves as fast as his hand goes, and falls as things do.
+    if not rig.glass and rig.kind in FLUNG and t > FLUNG[rig.kind][0]:  # It leaves as fast as his hand goes, and falls as things do.
         gone, land, heading, roll = FLUNG[rig.kind]
         before, last = fall(rig, gone - .01)[rig.b['weapon']], fall(rig, gone)[rig.b['weapon']]
-        start, s = R.at(last, g), min((t - gone) / (.62 - gone), 1)
-        pace = (start - R.at(before, g)) / .01 * (.62 - gone)
-        way = np.array([np.sin(np.radians(heading)), np.cos(np.radians(heading)), 0])
-        flat = R.turned(way * np.radians(roll)) @ R.onto(rig.J['axis'], way)
-        row['weapon'] = R.about(last[:, :3] @ R.part_way(last[:, :3].T @ flat, R.smooth(s)), g, start + pace * s + (np.array(land) - start - pace) * s ** 2)
+        row['weapon'] = thrown(before, last, g, rig.J['axis'], (t - gone) / (.62 - gone), .01 / (.62 - gone), land, heading, roll)
     row.left(R.at(chest, rig.J['l.grip'] + now['l.hand']), chest[:, :3] @ now['l.elbow'])
     if 'faces' in rig.J:  # The shield turns to lie flat.
         m, end = row['l.fore'], rig.J['l.fore']
@@ -145,9 +155,72 @@ def fall(rig, t):
         face, up = (norm(v - way * (way @ v)) for v in (m[:, :3] @ rig.J['faces'], UP))
         angle = np.arctan2(way @ np.cross(face, up), face @ up)
         row['l.fore'] = R.about(R.turned(way * angle * R.smooth(t, .3, .62)) @ m[:, :3], end, R.at(m, end))
-    drop = R.smooth(t, 0, .16)  # At once: his hand flies up, and would draw them out.
+    drop = R.smooth(t, *SLACK)
     row.reins(drop)
     if rig.kind == 'horseman':  # They come to rest on the crest of its neck.
         hand, crest = R.at(row['l.fore'], rig.J['l.grip']), R.at(row['neck'], rig.J['l.grip'] + CREST)
         row['reins'] = R.about(row['neck'][:, :3], rig.J['l.grip'], hand * (1 - drop) + crest * drop)
     return row.m
+
+
+# --- The fall to his left
+
+# In the glass his sword hand is the one that breaks the fall. So he starts as in the other fall and lets go early, and what he held drops on
+# the far side of the horse: when, where its grip lands, its heading, and how much higher than the other hand his own comes down.
+LET_GO = {'cuirassier': (.17, (-30, -6, 2.4), 40, 4)}
+SWAPS = .25  # How long his hand takes from there to where it breaks the fall.
+GLASS = np.array([-1., 1, 1])
+
+
+def across(name):
+    """The bone or joint in the same place on the other side."""
+    head, dot, tail = name.partition('.')
+    return {'l': 'r', 'r': 'l', 'fl': 'fr', 'fr': 'fl', 'hl': 'hr', 'hr': 'hl'}.get(head, head) + dot + tail
+
+
+def in_the_glass(rig):
+    """The same horse and rider as a mirror shows them. What he holds is not in it."""
+    own, seen = rig.J, copy.copy(rig)
+    seen.J = {across(k): v * GLASS for k, v in own.items() if k not in ('grip', 'axis', 'l.grip', 'r.hand', 'l.axis', 'faces')}
+    seen.J |= {'grip': own['l.grip'] * GLASS, 'r.hand': own['l.grip'] * GLASS, 'l.grip': own['r.hand'] * GLASS, 'axis': UP}
+    seen.b = {k: i for k, i in rig.b.items() if k != 'r.hand'}
+    seen.poles = [np.array(p) * GLASS for p in POLES[rig.kind][::-1]]
+    seen.brought = own['l.grip'] - seen.J['l.grip']  # From where he held his weapon to where the other hand was.
+    seen.higher = UP * LET_GO.get(rig.kind, (0, 0, 0, 0))[3]
+    seen.glass, seen.arms = True, None
+    return seen
+
+
+def fall_left(rig, t):
+    """The same fall to the other side, for when that is the side the player sees: worked out in the glass, and turned back."""
+    seen = in_the_glass(rig)
+    row, there = rig.row(), fall(seen, t)
+    for name, i in rig.b.items():
+        if across(name) in seen.b:
+            j = seen.b[across(name)]
+            for k in range(3 if name in R.LEGS else 1):
+                row.m[i + k] = there[j + k] * GLASS[:, None] * np.append(GLASS, 1)
+    if rig.arms:
+        return rig.arms(row, t)
+    row.reins(R.smooth(t, *SLACK))
+    gone, land, heading, _ = LET_GO[rig.kind]
+    shoulder, elbow, wrist, chest = rig.J['r.upper'], rig.J['r.fore'], rig.J['r.hand'], row['chest']
+    first, over = fall(rig, t), R.smooth(t, gone, gone + SWAPS)
+    whole = lambda m: np.vstack([m, [0, 0, 0, 1]])  # noqa: E731
+    held = chest @ np.linalg.inv(whole(first[rig.b['chest']])) @ whole(first[rig.b['r.hand']])  # By his chest, as the other fall has it.
+    out = chest[:, :3] @ POLES[rig.kind][0] * (1 - over) + (R.at(row['r.fore'], elbow) - R.at(row['r.upper'], shoulder)) * over
+    row['weapon'] = R.between(held, R.about(row['r.fore'][:, :3], wrist, R.at(row['r.fore'], wrist)), over, wrist)
+    row.right(out)
+    if t > gone:  # As in `fall`: it leaves as fast as his hand goes.
+        before, last = fall_left(rig, gone - .01)[rig.b['weapon']], fall_left(rig, gone)[rig.b['weapon']]
+        row['weapon'] = thrown(before, last, rig.J['grip'], rig.J['axis'], (t - gone) / (.62 - gone), .01 / (.62 - gone), land, heading, 0)
+    return row.m
+
+
+def thrown(before, last, grip, axis, s, step, land, heading, roll):
+    """A weapon on its way from his hand to the ground, at a share of that time. `before` is where it was a `step` before `last`."""
+    s, start = min(s, 1), R.at(last, grip)
+    pace = (start - R.at(before, grip)) / step
+    way = np.array([np.sin(np.radians(heading)), np.cos(np.radians(heading)), 0])
+    flat = R.turned(way * np.radians(roll)) @ R.onto(axis, way)
+    return R.about(last[:, :3] @ R.part_way(last[:, :3].T @ flat, R.smooth(s)), grip, start + pace * s + (np.array(land) - start - pace) * s ** 2)

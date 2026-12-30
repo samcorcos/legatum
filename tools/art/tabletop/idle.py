@@ -317,7 +317,7 @@ def made(folder, unit):
     for _, bones, _, on in UNITS.get(unit, [[]])[0]:
         if on == 'hand':
             poses = unspun(folder, listed, poses, bones[0])
-    moving = np.concatenate([poses[c['first']:][:c['count']] for n, c in clips.items() if n != 'fall']).astype(float)
+    moving = np.concatenate([poses[c['first']:][:c['count']] for n, c in clips.items() if n not in ('fall', 'fall-left')]).astype(float)
     if unit == 'elephant':
         rows = elephant()
     elif unit in MOUNTED:

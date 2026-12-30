@@ -87,6 +87,7 @@ class Rig:
             self.J |= {f'{leg}.{n}': joint(moving, i + k, i + k - 1 if k else 1) for k, n in enumerate(('top', 'knee', 'fetlock'))}
         self.J |= {k: np.asarray(v, float) for k, v in arms.items()}
         self.knight = knight
+        self.glass = False  # Whether this is how a mirror shows him: `in_the_glass` in rider_fall.py.
         self.arms = None  # What sets arms and weapon as he falls, for a rider whose own are unlike the others'.
         # The off fore stands lifted: what brings its hoof down flat on the stone beside the other's.
         self.flat, near, off = 46. if knight else 58., self.J['fl.fetlock'], self.J['fr.fetlock']

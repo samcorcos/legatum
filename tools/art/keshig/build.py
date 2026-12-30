@@ -33,7 +33,7 @@ VISIBILITY = "c599747f4ee4f65f22974e4d8126489c02209077"
 PACK = Path("assets/tabletop/unit-keshig")
 CORNER = np.dtype([("p", "<f4", 3), ("n", "i1", 4), ("uv", "<u2", 2), ("extra", "u1", 4)])
 SHEET = np.array([2048, 1792])
-MARCH, STRIKE, FALL = slice(1, 61), slice(61, 140), slice(140, 180)
+MARCH, STRIKE, FALL, FALL_LEFT = slice(1, 61), slice(61, 140), slice(140, 180), slice(180, 220)
 
 # The rider's bones, in the order march.rs and idle.rs know.
 HIPS, CHEST, HEAD, LEFT_ARM, BOW, RIGHT_ARM, RIGHT_HAND, NOCK, ARROW, REINS = (
@@ -564,7 +564,7 @@ def drawn_up(head, hand):
 
 def poses(cavalry):
     """Every row of every clip, and the pack's `gait`."""
-    rows = np.tile(np.eye(4), (180, 32, 1, 1))
+    rows = np.tile(np.eye(4), (220, 32, 1, 1))
     horse = cavalry["poses"][:180].astype(float)
     walks = type("Pack", (), {"listed": {}})()
     legs = legs_of(horse[1:140])
@@ -597,7 +597,8 @@ def poses(cavalry):
         "hips": SEAT - [0, 0, 1.3], "chest": SEAT, "head": NK, "l.thigh": np.array(HIP[0]), "r.thigh": np.array(HIP[1]), "l.calf": np.array(KNEE[0]), "r.calf": np.array(KNEE[1]), "grip": N, "l.grip": G,
     })
     rig.arms = falling
-    rows[FALL, :, :3] = [rider_fall.fall(rig, i / 39) for i in range(40)]
+    for clip, way in (FALL, rider_fall.fall), (FALL_LEFT, rider_fall.fall_left):
+        rows[clip, :, :3] = [way(rig, i / 39) for i in range(40)]
     return rows[:, :, :3].astype("<f4"), walks.listed["gait"]
 
 
@@ -1302,6 +1303,8 @@ def main():
     old = cavalry["manifest"]
     clips = {name: dict(clip) for name, clip in old["clips"].items()}
     clips["strike"]["hit"] = 0.35
+    clips.pop("idle", None)  # idle.py puts it back, last.
+    clips["fall-left"] = dict(clips["fall"], first=FALL_LEFT.start)
     manifest = {
         "base": dict(old["base"], rest=-1.4),
         "bones": 32,
@@ -1316,7 +1319,7 @@ def main():
             }
         },
         "paint": {"quality": 86, "size": SHEET.tolist()},
-        "poses": 180,
+        "poses": len(moves),
         "sha256": {name: hashlib.sha256(data).hexdigest() for name, data in files.items()},
     }
     PACK.mkdir(parents=True, exist_ok=True)

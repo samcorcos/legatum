@@ -473,7 +473,12 @@ def cuirassier():
             b = np.cos(np.radians(PISTOL)) * hold.rest[:, 0] + np.sin(np.radians(PISTOL)) * hold.rest[:, 1]
             u = np.sin(np.radians(PISTOL)) * hold.rest[:, 0] - np.cos(np.radians(PISTOL)) * hold.rest[:, 1]
             print('muzzle at the shot', at(m[WEAPON], hold.grip + 9.75 * b + .92 * u).round(2))
-    fall[:] = [rider_fall.fall(rig, i / (len(fall) - 1)) for i in range(len(fall))]
+    fall[:], left = ([way(rig, i / (len(fall) - 1)) for i in range(len(fall))] for way in (rider_fall.fall, rider_fall.fall_left))
+    clips.pop('idle')  # idle.py puts it back, last.
+    first = clips['fall']['first'] + len(fall)
+    clips['fall-left'] = dict(clips['fall'], first=first)
+    pack.poses = np.concatenate([pack.poses[:first], left])
+    pack.listed['poses'] = len(pack.poses)
     pack.write()
 
 
