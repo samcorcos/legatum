@@ -534,20 +534,23 @@ def blade(swing, out, roll):
     return kit.square(g, turn(g, roll) @ tilt @ [0, c, -s])
 
 
-STEEL, BRASS, GRIP_LEATHER, GLOVE, NAVY, RED = (158, 165, 176), (188, 142, 66), (52, 38, 32), (206, 194, 168), (50, 57, 80), (150, 40, 38)
+BRASS, GRIP_LEATHER, GLOVE, NAVY, RED = (188, 142, 66), (52, 38, 32), (206, 194, 168), (50, 57, 80), (150, 40, 38)
 AREA = 8, 1040, 1016, 1784  # Nothing of the old sheet lies here.
 
 
+def polished_steel(u, v):
+    """Keep the same painted reflection along the blade even when it is only a pixel across."""
+    t = v + .04 * np.sin(2 * np.pi * u)
+    shine = 1 - step(.25, .38, t) + step(.74, .86, t)
+    return kit.mix(np.full(3, 208), np.full(3, 250), shine)
+
+
 def blade_paint(u, v):
-    """Polished steel: the ground edge is bright, and a hollow runs along the flat to a hand's breadth from the point."""
-    n = kit.noise(5, u.shape, (40, 4)) - .5
-    across = np.abs((u * 2) % 1 - .0)  # 0 at the edge, 1 at the back, on both flats.
-    across = np.where(u > .5, 1 - across, across)
-    out = kit.tone(STEEL, .92 + .16 * n)
-    hollow = kit.bump(across, .62, .17) * (v < .8)
-    out = kit.mix(out, kit.tone(STEEL, .55), .75 * hollow)
-    out = kit.mix(out, kit.tone(STEEL, 1.35), .8 * kit.bump(across, .34, .06) * (v < .8))
-    return kit.mix(out, kit.tone(STEEL, 1.75), kit.step(.2, .06, across))
+    """Up close, show the ground edge and the hollow along each flat."""
+    across = 2 * np.minimum(u, 1 - u)
+    hollow = 9 * kit.bump(across, .34, .06) - 25 * kit.bump(across, .62, .17)
+    detail = 20 * step(.2, .06, across) + hollow * step(.82, .78, v)
+    return polished_steel(u, v) + detail[..., None]
 
 
 def hilt_paint(u, v):
@@ -567,18 +570,31 @@ def sabre(level, sheet, hold, bone=WEAPON):
     g, k = hold.rest[:, 0], hold.rest[:, 1]
     p = np.cross(k, g)
     spot = lambda *q: hold.grip + np.array([a * g + b * k + c * p for a, b, c in q])  # noqa: E731
-    many = (11, 5, 3)[level]
-    s = np.r_[np.linspace(0, .86, many - 1), 1] if level < 2 else np.array([0, .55, 1.])
+    s = np.r_[np.linspace(0, .86, 10), 1] if level == 0 else np.array([0, .66, 1.])
     curve = np.radians(25) * s - np.radians(3)
     fine = np.linspace(0, 1, 60)
     way = np.radians(25) * fine - np.radians(3)
     run = np.stack([np.cumsum(np.cos(way)), -np.cumsum(np.sin(way))], 1) / 60 * 14.2
     line = np.stack([np.interp(s, fine, run[:, j]) for j in (0, 1)], 1)
-    wide = np.interp(s, [0, .86, 1], [.40, .31, .02])
+    if level == 0:
+        # Flat sides instead of a diamond, keeping the same width and thickness.
+        spin = np.pi / 4
+        wide = np.interp(s, [0, .86, 1], [.40, .31, .02]) / np.cos(spin)
+        thick = np.interp(s, [0, 1], [.12, .05]) / np.sin(spin)
+        us = [0, .5, .5, 1, 1]
+    else:
+        # Match the facets and reflection where play zoom switches copies. Reducing
+        # both radii by 18% here costs at most 0.28 pixels across the cut at 1.6.
+        scale = .82 if level == 1 else 1.
+        wide = np.array([.64, .58, .08]) * scale
+        thick = np.array([.58, .53, .08]) * scale
+        spin = np.radians(10)
+        us = [0, .25, .5, .75, 1]
+        steel = sheet.patch('polished steel', 12, 32, polished_steel)
     # The point lies on the back of the blade.
     line[:, 1] -= np.where(s > .9, .24, 0)
-    out = [kit.rod(spot(*[(1.3 + a, b, 0) for a, b in line]), np.stack([wide, np.interp(s, [0, 1], [.12, .05])], 1), 4, steel, size, bone,
-                   first=k + g * np.tan(curve).mean(), gloss=235, vs=s, us=[0, .25, .5, .75, 1])]
+    out = [kit.rod(spot(*[(1.3 + a, b, 0) for a, b in line]), np.stack([wide, thick], 1), 4, steel, size, bone, spin=spin,
+                   first=k + g * np.tan(curve).mean(), gloss=235, vs=s, us=us)]
     bow = np.array([(1.2, .55, 0), (1.15, 1.35, 0), (.55, 1.78, 0), (-.35, 1.72, 0), (-1.15, 1.2, 0), (-1.62, .25, 0)])
     bow = bow if level == 0 else bow[[0, 1, 3, 5]] if level == 1 else bow[[1, 4]]
     sides = (5, 3, 3)[level]
@@ -809,6 +825,39 @@ def blend(a, b, t):
 RAISED = 14, -14, 170  # The sabre as he carries it: up, over his head, its edge to the rear as in the painting.
 
 
+def cavalry_rider(nape):
+    hold = kit.Hold((-9.9, -7.9, 40.2), *blade(*RAISED)[:, :2].T)
+    return kit.Rider(waist=(-.25, -1.67, 32.1), nape=nape, right=((-4.3, -2.0, 35.6), (-8.2, -4.6, 34.9)), left=((2.6, -2.5, 35.9), (4.5, .2, 32.3)),
+                      hold=hold, rein=(.9, 5.7, 32.), rein_axes=((.35, .1, .95), (-.35, .9, .05)),
+                      hips=((2.03, -1.87, 27.24), (-1.78, -1.73, 26.97)), knees=((5.48, .5, 22.44), (-5.44, .79, 22.41)), feet=((8.3, 1.6, 17.), (-8.3, 1.6, 17.)))
+
+
+def cavalry_cut(rider, strike):
+    """Wind up above the right shoulder, cut down beside the neck and recover from a low guard."""
+    n = len(strike)
+    for i, m in enumerate(strike):
+        s = i / (n - 1)
+        swing, out, roll = kit.spline([(0, RAISED), (.07, (-12, 4, 105)), (.14, (-60, 20, 8)), (.18, (-48, 23, 0)),
+                                       (.28, (80, 8, 17)), (.35, (109, 0, 17)), (.47, (128, 0, 4)), (.56, (128, 0, 4)),
+                                       (.70, (42, 15, 5)), (.88, (4, 6, 112)), (1, RAISED)], s)
+        # Swing in a plane turned to his right. Keep the point out there until the hand comes back up.
+        sweep = kit.spline([(0, 0), (.18, 0), (.28, 16), (.35, 22), (.41, 22), (.5, 39), (.60, 53), (.74, 55), (.9, 0), (1, 0)], s)
+        grip = kit.spline([(0, rider.hold.grip), (.14, (-8.4, -5, 44)), (.17, (-8, -3, 44)), (.28, (-10.1, 7.7, 31.5)),
+                           (.35, (-10.5, 10.4, 29.5)), (.41, (-10.5, 10.1, 29)), (.49, (-11, 5, 27.9)), (.55, (-11.6, 2.8, 28.5)),
+                           (.73, (-12, 1, 37)), (.88, (-10, -5, 41)), (1, rider.hold.grip)], s)
+        hips = kit.spline([(0, (0, 0, 0)), (.2, (0, -.4, 1.5)), (.35, (-.4, 1.5, 1.5)), (.46, (-.5, 1.3, .3)), (.7, (0, .2, 0)), (1, (0, 0, 0))], s)
+        chest = kit.spline([(0, (0, 0, 0)), (.14, (11, 2, 26)), (.18, (6, 0, 17)), (.33, (-34, -13, -28)),
+                            (.46, (-26, -14, -15)), (.57, (-20, -12, -9)), (.8, (-2, -2, 6)), (1, (0, 0, 0))], s)
+        head = kit.spline([(0, (0, 0, 0)), (.14, (-8, 0, -22)), (.18, (-5, 0, -15)), (.33, (21, 7, 26)),
+                           (.46, (17, 7, 18)), (.57, (14, 7, 12)), (.8, (2, 1, -4)), (1, (0, 0, 0))], s)
+        elbow = kit.spline([(0, rider.E - rider.S), (.2, (-4, -2, 1)), (.35, (-2, -1, 3)), (.45, (-2, -1, 3)), (.55, (-4, 0, 1)), (.75, (-3, -1, 1)), (1, rider.E - rider.S)], s)
+        if i:  # As his arm swings past straight, the elbow stays on the side it was on.
+            elbow = kit.unit(elbow) + 2.5 * rider.was * (1 - float(kit.step(.8, .97, s)))
+        axes = turn((0, 0, 1), sweep) @ blade(swing, out, roll)
+        rein = rider.rein + [0, kit.spline([(0, 0), (.2, -.8), (.36, 1.2), (.7, 0), (1, 0)], s), 0]
+        rider.pose(m, m[1], hips, (0, 0, 0), chest, head, grip, axes, elbow, rein=rein)
+
+
 def cavalry():
     pack = Pack('cavalry')
     v = pack.v
@@ -845,10 +894,8 @@ def cavalry():
     v['open'][pack.bone == HEAD] = np.maximum(v['open'][pack.bone == HEAD], 95)
     v['extra'][np.isin(pack.bone, HORSE), 1] = 60
 
-    hold = kit.Hold((-9.9, -7.9, 40.2), *blade(*RAISED)[:, :2].T)
-    rider = kit.Rider(waist=(-.25, -1.67, 32.1), nape=nape, right=((-4.3, -2.0, 35.6), (-8.2, -4.6, 34.9)), left=((2.6, -2.5, 35.9), (4.5, .2, 32.3)),
-                      hold=hold, rein=(.9, 5.7, 32.), rein_axes=((.35, .1, .95), (-.35, .9, .05)),
-                      hips=((2.03, -1.87, 27.24), (-1.78, -1.73, 26.97)), knees=((5.48, .5, 22.44), (-5.44, .79, 22.41)), feet=((8.3, 1.6, 17.), (-8.3, 1.6, 17.)))
+    rider = cavalry_rider(nape)
+    hold = rider.hold
     sheet = kit.Sheet(pack.rgb, AREA)
     size = sheet.size
     cloth = sheet.patch('sleeve', 176, 260, sleeve_paint(NAVY, NAVY, RED, 21))
@@ -883,20 +930,7 @@ def cavalry():
         rise, lag = rising(i / len(march))
         rider.pose(m, m[1], hips=(0, .9 * rise, 1.9 * rise), chest=(-6 - 7 * rise, 0, 0), head=(4 + 6 * rise, 0, 0),
                    grip=hold.grip + [.4, .6 + .9 * lag, .2 + 1.5 * lag], axes=blade(RAISED[0] - 4 + 8 * lag, *RAISED[1:]), rein=rider.rein + [0, .3 + .4 * rise, .15])
-    n = len(strike)
-    for i, m in enumerate(strike):
-        s = i / (n - 1)
-        swing, out, roll = kit.spline([(0, RAISED), (.08, (-8, 0, 120)), (.2, (-72, 12, 6)), (.26, (-60, 12, 0)), (.35, (66, 10, 0)), (.42, (140, 0, 0)),
-                                       (.52, (215, -10, 0)), (.64, (262, 4, 10)), (.8, (335, 4, 100)), (.94, (373, -14, 168)), (1, (374, -14, 170))], s)
-        grip = kit.spline([(0, tuple(hold.grip)), (.1, (-8.6, -6.6, 42.6)), (.2, (-6.6, -5.2, 43.4)), (.26, (-6.6, -3.8, 43.6)), (.35, (-7.0, 7.4, 37.2)), (.42, (-7.8, 6.2, 31.4)),
-                           (.52, (-9.4, -2.4, 29.2)), (.64, (-10.2, -7.2, 32.4)), (.8, (-10.4, -7.6, 37.6)), (.94, tuple(hold.grip)), (1, tuple(hold.grip))], s)
-        hips = kit.spline([(0, (0, 0, 0)), (.2, (0, -.4, 1.5)), (.35, (-.4, 1.5, 1.5)), (.46, (-.5, 1.3, .3)), (.7, (0, .2, 0)), (1, (0, 0, 0))], s)
-        chest = kit.spline([(0, (0, 0, 0)), (.2, (9, 2, 20)), (.26, (8, 2, 18)), (.36, (-24, -5, -24)), (.46, (-27, -9, -20)), (.64, (-9, -4, 8)), (.85, (0, 0, 3)), (1, (0, 0, 0))], s)
-        head = kit.spline([(0, (0, 0, 0)), (.2, (-7, 0, -18)), (.36, (17, 3, 20)), (.46, (18, 4, 15)), (.64, (7, 2, -6)), (.85, (0, 0, -2)), (1, (0, 0, 0))], s)
-        elbow = kit.spline([(0, tuple(rider.E - rider.S)), (.2, (-3.4, -2, 1.5)), (.35, (-3.4, 0, -1.6)), (.55, (-3.2, -1, -2.6)), (.75, (-3.2, -1, -2.6)), (1, tuple(rider.E - rider.S))], s)
-        if i:  # As his arm swings past straight, the elbow stays on the side it was on.
-            elbow = kit.unit(elbow) + 2.5 * rider.was * (1 - float(kit.step(.8, .97, s)))
-        rider.pose(m, m[1], hips, (0, 0, 0), chest, head, grip, blade(swing, out, roll), elbow, rein=rider.rein + [0, kit.spline([(0, 0), (.2, -.8), (.36, 1.2), (.7, 0), (1, 0)], s), 0])
+    cavalry_cut(rider, strike)
     carried = blade(70, 25, 90)
     for i, m in enumerate(fall):
         thrown(rider, m, i / (len(fall) - 1), carried)

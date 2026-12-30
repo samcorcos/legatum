@@ -2257,16 +2257,41 @@ fn people_stand_still_on_a_stopped_clock_and_never_jump() {
     }
 }
 
-/// Whatever goes fades whole over the land behind it: an aircraft in the air without its stone, and one who fell with it. Three
-/// quarters gone every part of it shows by a quarter, so that no leg, shield or stone outlasts the rest, and gone it leaves nothing.
-/// Sooner than that, what is left of his shadow darkens the land that shows through him, and a dark tank seems more than half there.
+/// Draws one of `kind` alone on level land, `gone` so far, as the clip of that number leaves it.
+fn going<'a>(gpu: &'a Gpu, kind: &str, clip: f32) -> impl FnMut(f32) -> image::RgbaImage + 'a {
+    let tiles = vec![("Plains", true, 0); (SIZE[0] * SIZE[1]) as usize];
+    let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+    let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
+    let mut board = small_board(gpu, &land.to_string(), shore);
+    let unit = serde_json::json!({"id": 1, "kind": kind, "color": [20, 80, 100, 255]});
+    board
+        .update_units(&serde_json::json!([0, [unit]]).to_string())
+        .unwrap();
+    gpu.packs(&mut board);
+    let home = SIZE[0] * 4 + 5;
+    let [x, y] = middle(home);
+    board
+        .set_view([x, y - 14.], 2.4, 50., 0., [160., 120.])
+        .unwrap();
+    move |gone| {
+        // An aircraft's height stands where the others have the length of their walk, and a fall is over.
+        let (done, total) = if clip == 8. { (0., 12.) } else { (1., 1.) };
+        let home = home as f32;
+        let row = [
+            0., home, x, y, 0., 1., clip, done, total, 0., gone, x, y, x, y, 0., 0.,
+        ];
+        assert_eq!(board.pose_units(&row), [1]);
+        gpu.picture_at(&mut board, [320, 240], 0.)
+    }
+}
+
+/// Whatever goes fades whole over the land behind it: an aircraft in the air without its stone, and one who fell with it. Half
+/// gone every part of it shows by half, so that no leg, shield or stone outlasts the rest, and gone it leaves nothing.
 #[test]
 fn an_aircraft_and_the_fallen_fade_over_the_land() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
-    let tiles = vec![("Plains", true, 0); (SIZE[0] * SIZE[1]) as usize];
-    let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
     for (kind, clip) in [
         ("JetBomber", 8.),
         ("Spearman", 4.),
@@ -2274,32 +2299,10 @@ fn an_aircraft_and_the_fallen_fade_over_the_land() {
         ("Tank", 4.),
         ("MechanisedInfantry", 4.),
     ] {
-        let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
-        let mut board = small_board(&gpu, &land.to_string(), shore);
-        let unit = serde_json::json!({"id": 1, "kind": kind, "color": [20, 80, 100, 255]});
-        board
-            .update_units(&serde_json::json!([0, [unit]]).to_string())
-            .unwrap();
-        gpu.packs(&mut board);
-        let home = SIZE[0] * 4 + 5;
-        let [x, y] = middle(home);
-        board
-            .set_view([x, y - 14.], 2.4, 50., 0., [160., 120.])
-            .unwrap();
-        let mut draw = |gone: f32| {
-            // An aircraft's height stands where the others have the length of their walk, and a fall is over.
-            let (done, total) = if clip == 8. { (0., 12.) } else { (1., 1.) };
-            let home = home as f32;
-            let row = [
-                0., home, x, y, 0., 1., clip, done, total, 0., gone, x, y, x, y, 0., 0.,
-            ];
-            assert_eq!(board.pose_units(&row), [1]);
-            gpu.picture_at(&mut board, [320, 240], 0.)
-        };
-        let [gone, last, faint, whole] = [1., 0.95, 0.75, 0.].map(&mut draw);
+        let [gone, last, half, whole] = [1., 0.95, 0.5, 0.].map(going(&gpu, kind, clip));
         let (mut seen, mut off, mut even, mut left) = (0, 0., 0, 0.);
         let (mut all, mut between) = (0, 0);
-        let steps = last.pixels().zip(faint.pixels().zip(whole.pixels()));
+        let steps = last.pixels().zip(half.pixels().zip(whole.pixels()));
         for ((x, y, a), (z, (b, c))) in gone.enumerate_pixels().zip(steps) {
             // Who fell is measured on his stand: his shadow beside it goes sooner than he does.
             let on = clip == 8. || (130..190).contains(&x) && (128..164).contains(&y);
@@ -2313,7 +2316,7 @@ fn an_aircraft_and_the_fallen_fade_over_the_land() {
                         seen += 1;
                         off += share;
                         left += (z - a) / (c - a);
-                        even += usize::from((0.05..0.6).contains(&share));
+                        even += usize::from((0.25..0.85).contains(&share));
                     }
                 }
             }
@@ -2321,13 +2324,62 @@ fn an_aircraft_and_the_fallen_fade_over_the_land() {
         assert!(seen > 500, "{kind}: {seen}");
         let [share, left] = [off, left].map(|sum| sum / seen as f32);
         eprintln!(
-            "drew a {kind}: {seen} values differ, three quarters gone shows {share}, nearly gone {left}, {even} alike, {between} of {all} between"
+            "drew a {kind}: {seen} values differ, half gone shows {share}, nearly gone {left}, {even} alike, {between} of {all} between"
         );
-        assert!((0.15..0.45).contains(&share), "{kind}: {share}");
+        assert!((0.35..0.65).contains(&share), "{kind}: {share}");
         // Nothing is left to go out from one frame to the next.
         assert!(left < 0.15, "{kind}: {left}");
         assert!(even * 100 > seen * 90, "{kind}: {even} of {seen}");
         assert!(between * 100 > all * 95, "{kind}: {between} of {all}");
+    }
+}
+
+/// The shadow of one who fell goes with him, a little at a time, and what is left of it never lies as a dark patch on what the
+/// land shows through.
+#[test]
+fn the_shadow_of_the_fallen_neither_jumps_nor_shows_through_him() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    // Sixty frames a second, for the 350 ms that `SOLID_FALL` (combatFx.ts) gives the fade.
+    let frames = 21;
+    let share = |k: usize| {
+        let k = k as f32 / frames as f32;
+        k * k * (3. - 2. * k)
+    };
+    let sum = |p: &image::Rgba<u8>| p.0[..3].iter().map(|&v| f32::from(v)).sum::<f32>();
+    for kind in ["Horseman", "Tank", "MechanisedInfantry"] {
+        let mut draw = going(&gpu, kind, 4.);
+        let shots: Vec<_> = (0..=frames).map(|k| draw(share(k))).collect();
+        let (whole, gone, last) = (&shots[0], &shots[frames], draw(0.95));
+        // Where a trace of him is left at the end he lay himself. The rest that was darker lay in his shadow.
+        let (mut body, mut shade) = (vec![], vec![]);
+        for (x, y, a) in gone.enumerate_pixels() {
+            let (a, c) = (sum(a), sum(whole.get_pixel(x, y)));
+            let his = (sum(last.get_pixel(x, y)) - a).abs() > 2.;
+            if his && (a - c).abs() > 90. {
+                body.push((x, y, a, c));
+            } else if !his && a - c > 40. {
+                shade.push((x, y, a, c));
+            }
+        }
+        assert!(body.len() > 500 && shade.len() > 500, "{kind}");
+        let at = |k: usize, (x, y, a, c): (u32, u32, f32, f32)| {
+            (a - sum(shots[k].get_pixel(x, y))) / (a - c)
+        };
+        let (mut before, mut most, mut patch) = (1., 0f32, 0f32);
+        for k in 1..=frames {
+            let left = shade.iter().map(|&p| at(k, p)).sum::<f32>() / shade.len() as f32;
+            most = most.max((before - left).abs());
+            before = left;
+            let dark = body.iter().filter(|&&p| at(k, p) > 1.35 - share(k));
+            patch = patch.max(dark.count() as f32 / body.len() as f32);
+        }
+        eprintln!(
+            "drew a {kind}: its shadow goes by {most} in one frame at most, and lies on {patch} of it"
+        );
+        assert!(most < 0.35, "{kind}: {most}");
+        assert!(patch < 0.05, "{kind}: {patch}");
     }
 }
 

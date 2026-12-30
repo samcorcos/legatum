@@ -14,6 +14,7 @@ covered half-way through. The stand went first. Legs, shields and spears stuck o
 | He is there | 700 | 1,200 |
 
 - **It fades where it lies, all of it at once,** with its stand, as an aircraft does that leaves the air. Nothing is left over to stick out.
+  Its shadow goes a little sooner, so that no dark patch shows through it.
   This replaces sinking (`27-3d-fallen-pieces-go-under.md`) for all but boats, which still go down into the sea, and siege gear.
 - **Its banner goes with it:** half gone once the body lies, then fading as the body does.
 - **The winner doesn't wait for the body to go.** He eases off slowly, so most of it has gone when he is over it. If he marches on in a later round

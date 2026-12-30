@@ -7,4 +7,9 @@
 - And its contact shade. That pass reads only depth, so a piece at 1% still left a dark print of itself, gone in the next frame.
   `bending` in models.wgsl moves a fading piece's depth back to the ground along each line of sight, which leaves its picture as it is.
 - `an_aircraft_and_the_fallen_fade_over_the_land` covers a foot soldier, a rider, a tank, a carrier and a jet. Test any new use of a fade on a piece that overlaps itself.
-- Measure a fade late, at three quarters gone. At half gone the land that shows through a tank still lies in what is left of its shadow, and the tank measures 72% there on an Intel chip and 78% on CI's software one. Without the shadow it measures 51%.
+- A shadow shrinks but never pales. Lowered in step with the fade, the top of a tank still cast a hard, dark patch on the ground that showed
+  through its hull at 70% gone. So the shadow sinks most of the way as the fade begins (cubed), and what is left of it is small before the hull lets
+  the ground through. `the_shadow_of_the_fallen_neither_jumps_nor_shows_through_him` draws every frame of a fade.
+- Contact shade does the same: under a horse's raised legs it is as dark over a small gap as over a wide one, so the depth goes down cubed too.
+- That patch first showed as a drawing test that failed for the tank alone. Moving the point it measures hid the cause. Compare a figure only with
+  one from the same branch: #4240 paints a lost tank black, and there the same patch counted for less.
