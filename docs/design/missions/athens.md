@@ -50,11 +50,11 @@ Nerio’s men took Attica in or before 1385, he signed a document in Athens in J
 
 ### Teach the West Greek
 
-He was born in Athens in 1423, his family was banished in 1435, and he was professor of Greek at Padua, Florence and Milan. [Rutgers Database of Classical Scholars](https://dbcs.rutgers.edu/all-scholars/chalkokondyles-demetrius). He edited the first printed Iliad and Odyssey in Greek, printed in Florence in 1488. [University of Michigan Library](https://apps.lib.umich.edu/online-exhibits/exhibits/show/translating-homer--from-papyri/homer-and-constantinople).
+He was born in Athens in 1423, his relatives were banished in 1435, and he was professor of Greek at Padua, Florence and Milan. [Rutgers Database of Classical Scholars](https://dbcs.rutgers.edu/all-scholars/chalkokondyles-demetrius). He edited the first printed Iliad and Odyssey in Greek, printed in Florence in 1488. [University of Michigan Library](https://apps.lib.umich.edu/online-exhibits/exhibits/show/translating-homer--from-papyri/homer-and-constantinople).
 
 **Disputed or uncertain** A Latin translation of the Iliad had been printed in 1474. The Michigan page says he was educated in Constantinople, while Rutgers says he studied at Mystras.
 
-**Trade-off** Open borders with two teams, and pay for a University away from the capital.
+**Trade-off** Open borders with two teams, and give a town’s Production to a University and then to science.
 
 ## Industrial
 

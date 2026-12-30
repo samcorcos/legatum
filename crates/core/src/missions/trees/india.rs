@@ -10,7 +10,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Start from the edges",
                 why: "You struck at the centre and lost. Take the border first, and leave guards behind you.",
-                history: "Legend says Chandragupta attacked the heart of a kingdom and was beaten. In hiding, he heard a woman scold her son for eating only the middle of his cake, like Chandragupta. He began again from the frontier, and founded the Maurya empire.",
+                history: "Legend says Chandragupta attacked the heart of a kingdom and was beaten. In hiding, he heard a woman scold a boy for eating only the middle of his cake, like Chandragupta. He began again from the frontier, and founded the Maurya empire.",
                 site: &[Frontier(4)],
                 deeds: &[
                     Take {

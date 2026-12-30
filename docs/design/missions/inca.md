@@ -118,7 +118,7 @@ The December 2004 agreement led to the return of more than 400 native varieties 
 
 **Disputed** None on these points.
 
-**Trade-off** Every city must make more Food than it eats, which leaves less land for mines.
+**Trade-off** Every city must make more Food than it eats, which leaves less land for mines, and a far town must grow by three.
 
 ### Weave the bridge anew
 

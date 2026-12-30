@@ -80,7 +80,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Teach the West Greek",
                 why: "Send your teachers abroad, and other countries will learn and print your language.",
-                history: "Demetrios Chalkokondyles was born in Athens in 1423, but his family was banished. He taught Greek in Padua, Florence and Milan. In 1488 he edited the first printed Homer in Greek, published in Florence.",
+                history: "Demetrios Chalkokondyles was born in Athens in 1423, but his relatives were banished. He taught Greek in Padua, Florence and Milan. In 1488 he edited the first printed Homer in Greek, published in Florence.",
                 site: &[Provincial],
                 deeds: &[Build(University), Friends(2), Work(Science, 5)],
                 prize: Prize::Building { building: Bank },

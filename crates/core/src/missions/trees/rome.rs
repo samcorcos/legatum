@@ -242,7 +242,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Bring the soldier home",
                 why: "Win the port and the peace, then walk one soldier home for all who never came back.",
-                history: "In 1921 Maria Bergamas of Trieste, who had lost her son in the First World War, chose one of eleven unidentified Italian soldiers. A train carried him slowly to Rome, where he was buried on 4 November. Nobody knows his name.",
+                history: "In 1921 Maria Bergamas of Trieste, whose boy had died in the First World War, chose one of eleven unidentified Italian soldiers. A train carried him slowly to Rome, where he was buried on 4 November. Nobody knows his name.",
                 site: &[Capital],
                 deeds: &[
                     Take {

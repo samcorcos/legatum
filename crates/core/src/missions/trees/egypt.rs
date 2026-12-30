@@ -137,7 +137,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Drill the farmers",
                 why: "Turn a farming town into an army, and hold a port between you and your enemy.",
-                history: "Muhammad Ali took peasants from their fields for his army. Some pulled out their front teeth so they could not load a musket. His son Ibrahim stormed the port of Acre in 1832, but European powers made him leave Syria in 1840.",
+                history: "Muhammad Ali took peasants from their fields for his army. Some pulled out their front teeth so they could not load a musket. Ibrahim Pasha stormed the port of Acre in 1832, but European powers made him leave Syria in 1840.",
                 site: &[Provincial, Small(8)],
                 deeds: &[
                     Grow(3),

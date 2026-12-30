@@ -118,7 +118,7 @@ Some 20,922 chinampas were counted, with 3,586 in use and the rest abandoned. Th
 
 **Disputed** The satellite study was made in 2018 and published in 2019.
 
-**Trade-off** Land in an outer city stays under farms when mines would feed an army.
+**Trade-off** Land in an outer city stays under farms when mines would pay for an army.
 
 ### Rescue the neighbours
 
@@ -136,7 +136,7 @@ The Large Millimeter Telescope in Sierra Negra, Puebla took part in the 2017 obs
 
 **Disputed** None on these points.
 
-**Trade-off** Two friends must be found and kept in the last Age, when everyone is a rival.
+**Trade-off** Two friends must be kept in the last Age, and a far city works on science in place of units.
 
 ### Bring back the lake
 
@@ -144,7 +144,7 @@ Work on the drainage tunnel began on 28 November 1607. [EBSCO, Draining of Lake 
 
 **Disputed** The referendum was not binding, was criticised for how it was run, and only about a million people voted.
 
-**Trade-off** Twelve turns without war in the last Age, when someone may need stopping.
+**Trade-off** Twelve turns without war in the last Age, with the capital working on food, when someone may need stopping.
 
 ## Three weakest missions
 

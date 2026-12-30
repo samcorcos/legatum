@@ -46,7 +46,7 @@ In 1579 and 1580 yearly assessments gave way to one based on the average of ten 
 
 **Disputed** Smith credits Shah Mansur with the settlement, while others name Todar Mal, so the card names neither. How severe the tax was depends on how one line of Abul Fazl is read.
 
-**Trade-off** Every city, however poor, needs a Revenue Office before the Diwan, which rivals can then capture.
+**Trade-off** Every city, however poor, needs a Revenue Office before the Diwan, which rivals can then capture. You also save 300 Gold.
 
 ### Raid by the rules
 

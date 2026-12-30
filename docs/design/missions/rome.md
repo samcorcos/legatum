@@ -90,7 +90,7 @@ The fund, set up just after Caporetto to raise morale and help soldiers return t
 
 **Disputed or uncertain** The fund did give out some land later, and the Fascist government used it for its own reclamation schemes. The mission stops before that and asks the player to do what was promised.
 
-**Trade-off** Two veterans leave the front to stand in a farming town, and its land goes to Farms.
+**Trade-off** Two veterans leave the front to stand in a farming town while it grows.
 
 ## World War Age
 
@@ -126,7 +126,7 @@ The place, the date and the six countries: [CVCE, University of Luxembourg, The 
 
 **Disputed or uncertain** The blank pages rest mainly on Breuer’s memory, fifty years later. The text itself had been agreed. The farm policy took years to settle after the signing.
 
-**Trade-off** Open your borders to two teams near the end of the race, and give a town’s land to Farms.
+**Trade-off** Open your borders to two teams near the end of the race, and keep the peace for ten turns.
 
 ## Future Age
 
@@ -140,7 +140,7 @@ The barracks of Hadrian’s time, nine metres down, with 39 rooms and black-and-
 
 ### Bring the soldier home
 
-The eleven bodies, Maria Bergamas and her son Antonio, the train to Rome and the burial at the Altar of the Fatherland on 4 November 1921: [VIVE, Vittoriano and Palazzo Venezia, The burial ceremony of the Unknown Soldier](https://vive.cultura.gov.it/en/altar-fatherland/history/burial-ceremony-unknown-soldier). The train travelling at walking pace by night so that people could pay their respects: [VIVE, The First World War and the Tomb of the Unknown Soldier](https://vive.cultura.gov.it/_cms/en/vittoriano/history/first-world-war-and-tomb-unknown-soldier).
+The eleven bodies, Maria Bergamas and the child she lost, Antonio, the train to Rome and the burial at the Altar of the Fatherland on 4 November 1921: [VIVE, Vittoriano and Palazzo Venezia, The burial ceremony of the Unknown Soldier](https://vive.cultura.gov.it/en/altar-fatherland/history/burial-ceremony-unknown-soldier). The train travelling at walking pace by night so that people could pay their respects: [VIVE, The First World War and the Tomb of the Unknown Soldier](https://vive.cultura.gov.it/_cms/en/vittoriano/history/first-world-war-and-tomb-unknown-soldier).
 
 **Disputed or uncertain** The story is a century old, and the card gives its year. It ends the tree because it answers the first mission: that triumph honoured a general, this journey an unknown soldier. No city was taken in 1921. The war that Trieste changed hands in had ended three years before.
 

@@ -10,7 +10,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Guard the steppe edge",
                 why: "Riders raid your farms from the open grassland. Wall the border and beat them there.",
-                history: "The princes of Kyiv, in what is now Ukraine, ruled the first Rus state. Volodymyr the Great lined the rivers near his capital with forts against the Pechenegs, horse nomads from the steppe. His son Yaroslav routed their army in about 1037.",
+                history: "The princes of Kyiv, in what is now Ukraine, ruled the first Rus state. Volodymyr the Great lined the rivers near his capital with forts against the Pechenegs, horse nomads from the steppe. Yaroslav the Wise routed their army in about 1037.",
                 site: &[Frontier(5)],
                 deeds: &[
                     Fortify(0),

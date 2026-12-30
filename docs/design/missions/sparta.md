@@ -44,7 +44,7 @@ King Agis fortified Decelea, in sight of Athens. Garrisons took turns to hold it
 
 Kladas had held land near Sparta and was captain of the Greeks in Venice’s service. He would not accept the handing over of part of Mani, beat a Turkish force and escaped on a Neapolitan galley, while Venice put a heavy price on his head. [William Miller, The Latins in the Levant, pp. 489 to 490](https://archive.org/stream/latinsinlevanthi00mill/latinsinlevanthi00mill_djvu.txt).
 
-**Disputed or uncertain** Peace was made in 1479 and the revolt followed in 1480. Venice also arrested his family. Accounts of the size of the armies differ, so the card gives none.
+**Disputed or uncertain** Peace was made in 1479 and the revolt followed in 1480. Venice also arrested his relatives. Accounts of the size of the armies differ, so the card gives none.
 
 **Trade-off** Send the veterans you can least replace to fight on enemy land.
 
@@ -136,7 +136,7 @@ The government’s news agency covers the founding by Epaminondas of Thebes, the
 
 **Disputed or uncertain** Thebes built these walls, and Sparta opposed them. In the game Sparta makes good what it once did. Some settlers were returning exiles and not helots.
 
-**Trade-off** Spend on Walls for people who were once your enemies.
+**Trade-off** Spend on Walls, and on growth, for people who were once your enemies.
 
 ### Stand with the few
 

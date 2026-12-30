@@ -16,7 +16,7 @@ The three legions, almost 20,000 soldiers, Arminius’s Roman service, the allie
 
 The ponds of about 1225 and the monastery’s wealth are in [World Heritage in the Harz, Walkenried Monastery](https://www.welterbeimharz.de/en/world-heritage-harz/upper-harz-water-management-system/walkenried-monastery). The miners’ later work is in [Walkenried Monastery, UNESCO World Heritage](https://kloster-walkenried.de/en/museum/unesco-world-heritage).
 
-**Trade-off** A hill town works two mines and builds a Workshop when it could train units.
+**Trade-off** A hill town works two mines and builds a Workshop when it could train units, and you save 100 Gold.
 
 ## Medieval
 
@@ -142,7 +142,7 @@ The 70,000 marchers and the chant are in [City of Leipzig, Autumn ’89](https:/
 
 **Disputed or uncertain** Counts of the crowd in Leipzig run from 70,000 to 100,000.
 
-**Trade-off** Keep two friends, and put shops and four roads in a far town.
+**Trade-off** Keep two friends, and give a far town four roads and five more people.
 
 ## Three weakest missions
 
