@@ -24,7 +24,7 @@ import {
   withProvinceSeat,
   withoutCityDisposition,
 } from '../provinces';
-import { occupiedLine } from '../limitedWars';
+import { occupiedLine, settleButton } from '../limitedWars';
 import { useGame } from '../store';
 import type { CityDispositionChoice, CityView, Faction, Order, PlayerView, ProductionItem } from '../types';
 import { Amounts } from './Amounts';
@@ -63,11 +63,10 @@ export function CityDispositionSection({ view, city, orders, noGold, razeTurns, 
   if (occupied) {
     const enemy = view.players.find((p) => p.id === city.occupied_from)?.team;
     return <section className="cp-block cp-disposition" data-testid="occupied-city-card" aria-label={`${city.name} is occupied`}>
-      <div className="cp-prov-kicker">Occupied city</div>
       <p className="cp-prov-note">{occupied}</p>
       {!observerActive && enemy !== undefined && <div className="cp-prov-actions">
         <button type="button" className="btn primary" data-testid="occupied-peace" disabled={view.finished}
-          onClick={() => useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team: enemy, kind: 'Peace' } })}>Offer Peace</button>
+          onClick={() => useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team: enemy, kind: 'Peace' } })}>{settleButton(view, enemy)}</button>
       </div>}
     </section>;
   }

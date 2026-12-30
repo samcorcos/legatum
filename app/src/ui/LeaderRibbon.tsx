@@ -6,11 +6,9 @@ import { CounterDelta } from '../celebrate/MomentLane';
 import { PortraitRoundel } from './premium';
 import { TreatyEmblem } from './ringMedallion';
 import { bordersOpen } from '../deals';
-import { Roll } from './settle';
 import { empireVars, VpPips } from './vpParts';
 import { Icon } from './bits';
 import { Tip } from './Tip';
-import { inScoreOrder, isScoreGame, ledgerName, ordinal, scoreChip, teamScores, thousands } from '../score';
 import type { RowRelation } from './VpHoldings';
 import { MAX_CRESTS, STRONG_ARMY_RATIO, shortNumber, teamStats } from './RivalsTable';
 import './leaderRibbon.css';
@@ -48,13 +46,10 @@ export function LeaderRibbon({
   const observing = observerPerspective !== undefined;
   const mine = model.rows.find((r) => r.isMine);
   const myArmy = mine ? teamStats(view, mine).army : 0;
-  // Blitz: the number under each medallion is the team's score, and yours says where you stand.
-  const scoreRows = isScoreGame(view) ? teamScores(view, { neutral: observing }) : null;
-  const scoreOf = (team: number) => scoreRows?.find((r) => r.team === team);
 
   const visibleRows: VpRow[] = [];
   const unmetZeroRows: VpRow[] = [];
-  for (const row of scoreRows ? inScoreOrder(model.rows, scoreRows) : model.rows) {
+  for (const row of model.rows) {
     if (!row.members.length) continue;
     // In Observer God view, there is no personal seat: drop an eliminated Seat 0 just like any other fallen AI.
     if (observerPerspective === 'god' && !row.members.some((m) => view.players.find((p) => p.id === m.id)?.alive)) {
@@ -62,8 +57,7 @@ export function LeaderRibbon({
     }
     const rel = row.isMine ? null : relationOf(row);
     const unmet = row.unmet && !rel?.declared;
-    // In a score game every empire's score is public, so unmet empires stay in rank order as "?" medallions.
-    if (!observing && !scoreRows && unmet && row.vp === 0 && !row.isMine) {
+    if (!observing && unmet && row.vp === 0 && !row.isMine) {
       unmetZeroRows.push(row);
     } else {
       visibleRows.push(row);
@@ -93,11 +87,10 @@ export function LeaderRibbon({
           const multi = !unmet && row.members.length > 1;
           const shownMembers = row.members.length > MAX_CRESTS ? row.members.slice(0, MAX_CRESTS - 1) : row.members;
           const openBorders = !observing && !row.isMine && !unmet && bordersOpen(view, row.team);
-          const sc = scoreOf(row.team);
 
           const tipContent = unmet ? (
             <div className="lr-tip">
-              <div className="lr-tip-head"><b>Unknown empire</b><span>{sc ? `Score ${thousands(sc.score)}` : `${row.vp}/${row.target} VP`}</span></div>
+              <div className="lr-tip-head"><b>Unknown empire</b><span>{`${row.vp}/${row.target} VP`}</span></div>
               <div className="lr-tip-sub">Not met yet · Click to toggle Rivals ledger</div>
             </div>
           ) : (
@@ -107,7 +100,6 @@ export function LeaderRibbon({
                 {rel && <span className={`lr-tip-rel ${rel.kind}`}>{rel.text}</span>}
               </div>
               <div className="lr-tip-stats">
-                {scoreOf(row.team) && <span>Score <b>{thousands(scoreOf(row.team)!.score)}</b></span>}
                 <span>VP <b>{row.vp}/{row.target}</b></span>
                 <span><Icon name="yield-gold" size={11} /> <b>{exact(s.gold)}</b></span>
                 <span className={strong ? 'strong' : undefined}><Icon name="title-strongest-army" size={11} /> <b>{exact(s.army)}</b></span>
@@ -135,14 +127,13 @@ export function LeaderRibbon({
             }
           };
 
-          const scored = sc ? `score ${thousands(sc.score)}${row.isMine && !observing ? `, ${ordinal(sc.rank)}` : ''}, ` : '';
           const ariaLabel = observing
-            ? `${label}: ${scored}${row.vp} of ${row.target} VP. ${inspected ? 'Return to God view' : 'Inspect view'}`
+            ? `${label}: ${row.vp} of ${row.target} VP. ${inspected ? 'Return to God view' : 'Inspect view'}`
             : row.isMine
-            ? `${label}: ${scored}${row.vp} of ${row.target} VP, Gold ${s.gold}, army ${s.army}, ${s.cities} cities, Science ${s.science}. Toggle Rivals ledger`
+            ? `${label}: ${row.vp} of ${row.target} VP, Gold ${s.gold}, army ${s.army}, ${s.cities} cities, Science ${s.science}. Toggle Rivals ledger`
             : unmet
-            ? `Unknown empire: ${scored}${row.vp} of ${row.target} VP. Toggle Rivals ledger`
-            : `${label}: ${scored}${row.vp} of ${row.target} VP${rel ? `, ${rel.text}` : ''}, Gold ${s.gold}, army ${s.army}, ${s.cities} cities, Science ${s.science}. Open Diplomacy`;
+            ? `Unknown empire: ${row.vp} of ${row.target} VP. Toggle Rivals ledger`
+            : `${label}: ${row.vp} of ${row.target} VP${rel ? `, ${rel.text}` : ''}, Gold ${s.gold}, army ${s.army}, ${s.cities} cities, Science ${s.science}. Open Diplomacy`;
 
           return (
             <Tip key={row.team} hoverOnly placement="bottom" content={tipContent}>
@@ -179,8 +170,7 @@ export function LeaderRibbon({
                   className="lr-vp"
                   data-celebration-counter={row.isMine && !observing ? 'vp' : undefined}
                 >
-                  {scoreOf(row.team) ? <b className="lr-score" data-testid="lr-score"><Roll value={scoreOf(row.team)!.score} format={(score) => row.isMine && !observing ? scoreChip({ ...scoreOf(row.team)!, score }) : thousands(score)} /></b>
-                    : <VpPips vp={row.vp} target={row.target} perRow={row.target > 10 ? 10 : 5} mine={row.isMine && !observing} />}
+                  <VpPips vp={row.vp} target={row.target} perRow={row.target > 10 ? 10 : 5} mine={row.isMine && !observing} />
                   {row.isMine && !observing && <CounterDelta counter="vp" />}
                 </span>
               </button>
@@ -237,7 +227,7 @@ export function LeaderRibbon({
             className="lr-ctrl-btn lr-ledger"
             data-testid="leader-ribbon-ledger"
             aria-haspopup="dialog"
-            aria-label={ledgerName(view)}
+            aria-label="Score ledger"
             onClick={onOpenScoreLedger}
           >
             Ledger
