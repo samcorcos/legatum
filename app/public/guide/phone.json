@@ -1250,7 +1250,11 @@
     },
     {
      "k": "p",
-     "t": "**Bombardment.** Once a city is at 0 health with nobody inside, each ranged shot or air strike on it kills 1 population, but never its last. To destroy the city, capture it with a melee unit and raze it. Original capitals can’t be razed. The hits earn no experience. Its banner shows the population left as small marks in the empty health bar. A unit inside takes the hits first, so move one in to protect the people. If the Walls bar is empty, an air strike that kills that unit with damage left over also kills 1 population, as does each later air strike that turn. An air strike on an empty city with 1 population is refused, because it can do nothing. A shot can still wait there for an enemy to move in. Fighters and an Air Defence stop strikes. At a city already at 0 health with nobody inside, a shot waits until units have moved. An enemy moving in takes the hit. Your own unit walking in captures the city first. An air strike lands before anyone moves. A shot or air strike also destroys an empty barbarian camp, but pays no Gold: walk in to claim the reward."
+     "t": "**Bombardment.** Once a city is at 0 health with nobody inside, each ranged shot or air strike on it kills 1 population, but never its last. To destroy the city, capture it with a melee unit and raze it. Original capitals and cities you founded can’t be razed. The hits earn no experience. Its banner shows the population left as small marks in the empty health bar."
+    },
+    {
+     "k": "p",
+     "t": "A unit inside takes the hits first, so move one in to protect the people. If the Walls bar is empty, an air strike that kills that unit with damage left over also kills 1 population, as does each later air strike that turn. An air strike on such a city at 1 population is refused, because it can do nothing. A shot can still wait there for an enemy to move in. Fighters and an Air Defence stop strikes. At a city already at 0 health with nobody inside, a shot waits until units have moved. An enemy moving in takes the hit. Your own unit walking in captures the city first. An air strike lands before anyone moves. A shot or air strike also destroys an empty barbarian camp, but pays no Gold: walk in to claim the reward."
     },
     {
      "k": "p",
@@ -1258,7 +1262,7 @@
     },
     {
      "k": "p",
-     "t": "**Elimination.** An empire is eliminated when it no longer owns any city, even if it still has Settlers. It still owns a city that an enemy only occupies. So it falls when a Peace gives its last city away, or its last city is razed. Its Settlers, Scouts and other non-combat units disband. Its other military units turn barbarian: they keep their health and promotions, and raid the nearest city their empire founded that another empire holds. Units in a city, or on a tile with an ally’s unit, disband instead. With barbarians off, every unit disbands. Like all barbarians, rebels leave the Celts alone."
+     "t": "**Elimination.** An empire is eliminated when it no longer owns any city, even if it still has Settlers. It still owns a city that an enemy only occupies. So it falls when a Peace gives its last city away, or its last city is razed, sacked or burned. Its Settlers, Scouts and other non-combat units disband. Its other military units turn barbarian: they keep their health and promotions, and raid the nearest city their empire founded that another empire holds. Units in a city, or on a tile with an ally’s unit, disband instead. With barbarians off, every unit disbands. Like all barbarians, rebels leave the Celts alone."
     },
     {
      "k": "p",
