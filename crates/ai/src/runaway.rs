@@ -675,15 +675,36 @@ impl Planner<'_> {
                 .is_some_and(|s| s.vp * 100 / s.target >= 60)
     }
 
-    /// Credible reachable army contribution of `partner` against `threat`, scaled 0..=100
-    /// (0 when `partner` has zero public army, zero reach, or brings less than 5% of `threat`'s
-    /// army — at both Peace and War — rising linearly to 100% once `partner` brings at least
-    /// 12.5% of `threat`'s army within reach).
-    pub(crate) fn partner_help_scale(&self, partner: TeamId, threat: TeamId) -> i32 {
+    /// Reach of `partner` to `threat` in percent (0..=100). When `partner` is already at War
+    /// with `threat` with a public army and none of its cities or units are revealed yet under
+    /// fog, treat its war-front reach as 100%; known-distant partners (`> 16` hexes) remain 0.
+    fn partner_reach_percent(&self, partner: TeamId, threat: TeamId) -> i32 {
         let v = self.view();
         let reach = self.helper_reach_percent(partner, threat);
+        if reach > 0 {
+            return reach;
+        }
+        if v.teams_at_war(partner, threat) && army(v, partner) > 0 {
+            let partner_seen = v.cities.iter().any(|c| v.team_of(c.owner) == partner)
+                || v.units
+                    .iter()
+                    .any(|u| u.military && v.team_of(u.owner) == partner);
+            if !partner_seen {
+                return 100;
+            }
+        }
+        0
+    }
+
+    /// Credible reachable army contribution of `partner` against `threat`, scaled 0..=100
+    /// (0 when `partner` has zero public army, known-distant presence with zero reach, or brings
+    /// less than 5% of `threat`'s army — at both Peace and War — rising linearly to 100% once
+    /// `partner` brings at least 12.5% of `threat`'s army within reach).
+    pub(crate) fn partner_help_scale(&self, partner: TeamId, threat: TeamId) -> i32 {
+        let v = self.view();
         let a = army(v, partner);
         let t_army = army(v, threat).max(1);
+        let reach = self.partner_reach_percent(partner, threat);
         if reach <= 0 || a <= 0 {
             return 0;
         }
@@ -740,7 +761,7 @@ impl Planner<'_> {
             return 0;
         };
         let reach_me = self.helper_reach_percent(v.team, leader);
-        let reach_other = self.helper_reach_percent(other, leader);
+        let reach_other = self.partner_reach_percent(other, leader);
         let partner_scale = self.partner_help_scale(other, leader);
         let brought = army(v, v.team) * reach_me / 100 + army(v, other) * reach_other / 100;
         let slow = (brought * 100 / army(v, leader).max(1)).clamp(0, 100);
@@ -1053,7 +1074,7 @@ impl Planner<'_> {
                 return 0;
             }
             let reach_me = self.helper_reach_percent(v.team, threat);
-            let reach_other = self.helper_reach_percent(other, threat);
+            let reach_other = self.partner_reach_percent(other, threat);
             let partner_scale = self.partner_help_scale(other, threat);
             let brought = army(v, v.team) * reach_me / 100 + army(v, other) * reach_other / 100;
             let slow = (brought * 100 / army(v, threat).max(1)).clamp(0, 100);
