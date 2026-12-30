@@ -1640,6 +1640,11 @@ impl Planner<'_> {
         Some((u.id, to))
     }
 
+    /// Whether a mission under way wants `unit` home: it took the city the mission named.
+    pub(crate) fn mission_victor(&self, unit: legatum_core::UnitId) -> bool {
+        named(self.view()).any(|(_, t, terms)| terms == Terms::Triumph && t.captor == Some(unit))
+    }
+
     /// Units that bring a captured city's victor home once the War is over.
     fn triumphs(&self) -> Vec<Step> {
         let v = self.view();

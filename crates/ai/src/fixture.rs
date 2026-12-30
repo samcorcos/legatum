@@ -812,7 +812,11 @@ impl ViewBuilder {
     }
 }
 
-fn begin(view: &mut PlayerView, city: CityId, deed: impl Fn(legatum_core::missions::Deed) -> bool) {
+pub(crate) fn begin(
+    view: &mut PlayerView,
+    city: CityId,
+    deed: impl Fn(legatum_core::missions::Deed) -> bool,
+) {
     use legatum_core::missions::{DeedProgress, MissionView, Slot, Status};
     let faction = view.faction_of(view.me);
     let slot = Slot::all()

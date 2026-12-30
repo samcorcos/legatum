@@ -761,3 +761,126 @@ fn rome_founds_with_a_veteran_on_every_difficulty() {
         assert!(founds(&p, 1), "{difficulty:?}: {:?}", p.orders);
     }
 }
+
+/// Rome is on "Walk home in triumph" and unit 1 took the city `city` for it.
+fn triumph(v: &mut PlayerView, city: u32, victor: u32) {
+    use legatum_core::CityId;
+    use legatum_core::missions::{Deed, TargetView, Terms};
+    crate::fixture::begin(v, CityId(1), |d| {
+        matches!(
+            d,
+            Deed::Take {
+                terms: Terms::Triumph,
+                ..
+            }
+        )
+    });
+    v.missions[0].targets = vec![TargetView {
+        city: CityId(city),
+        name: "Gergovia".into(),
+        owner: ENEMY,
+        own: false,
+        stand_in: false,
+        taken: Some(5),
+        captor: Some(UnitId(victor)),
+        ringed: false,
+        done: false,
+    }];
+}
+
+/// #4348, seed 950104 turn 77: Peace was signed and only the walk home was left, but the victor
+/// was sent to a city site and used up there.
+#[test]
+fn the_victor_walks_home_before_he_may_found() {
+    let taken = Hex::new(HOME.q + 5, HOME.r);
+    let build = |captor| {
+        let b = rome(1).city(50, ME, taken, 3).unit(
+            2,
+            ME,
+            UnitKind::Spearman,
+            Hex::new(taken.q, taken.r + 1),
+        );
+        let mut v = at_peace(veteran(b, 1, taken, 100).build());
+        triumph(&mut v, 50, captor);
+        v
+    };
+    // Somebody else took the city: this veteran is free to found.
+    let free = build(2);
+    let mut p = hard(&free, 1);
+    p.plan_settlers();
+    assert!(p.rome_founders_now.contains(&UnitId(1)), "{:?}", p.orders);
+    let v = build(1);
+    let mut p = hard(&v, 1);
+    p.plan_settlers();
+    assert!(!p.rome_founders_now.contains(&UnitId(1)), "{:?}", p.orders);
+    p.plan_military();
+    let to = walks(&p, 1).expect("a march home");
+    assert!(to.distance(HOME) <= 1, "{to:?}");
+}
+
+/// #4348, seed 950103 turn 60: Lucerne stood at 0 HP with one hurt Spearman inside. The two
+/// veterans beside it were both sent off to found cities, and it was never taken.
+#[test]
+fn veterans_beside_a_city_about_to_fall_do_not_leave_to_found() {
+    let target = Hex::new(HOME.q + 8, HOME.r);
+    let build = |city_hp| {
+        let b = rome(2)
+            .city(50, ENEMY, target, 1)
+            .unit_hp(60, ENEMY, UnitKind::Spearman, target, 62)
+            .unit(
+                3,
+                ME,
+                UnitKind::Archer,
+                Hex::new(target.q - 2, target.r + 1),
+            );
+        let b = veteran(b, 1, Hex::new(target.q, target.r - 1), 100);
+        let mut v = veteran(b, 2, Hex::new(target.q + 1, target.r - 1), 100).build();
+        let c = v.cities.iter_mut().find(|c| c.pos == target).unwrap();
+        (c.hp, c.visible) = (city_hp, true);
+        v
+    };
+    let leaving = |v: &PlayerView| {
+        let mut p = hard(v, 1);
+        assert!(!p.rome_opening_active());
+        p.plan_settlers();
+        p.rome_founders_now.len()
+    };
+    assert_eq!(leaving(&build(0)), 0);
+    assert_eq!(leaving(&build(49)), 0);
+    // Nowhere near falling, and no campaign needs them.
+    assert!(leaving(&build(200)) > 0);
+}
+
+/// A siege that needs one of two veterans keeps one: the second counts the first as gone.
+#[test]
+fn a_siege_counts_the_veterans_already_leaving_this_turn() {
+    let target = Hex::new(HOME.q + 8, HOME.r);
+    // The Archer at home keeps the army above its floor, so only the siege can hold a veteran.
+    let home = Hex::new(HOME.q - 1, HOME.r);
+    let b = rome(2)
+        .city(50, ENEMY, target, 1)
+        .unit(3, ME, UnitKind::Archer, home);
+    let b = veteran(b, 1, Hex::new(target.q, target.r - 1), 100);
+    let mut v = veteran(b, 2, Hex::new(target.q + 1, target.r - 1), 100).build();
+    let c = v.cities.iter_mut().find(|c| c.pos == target).unwrap();
+    (c.hp, c.visible) = (70, true);
+    let mut p = hard(&v, 1);
+    let committed = vec![UnitId(1), UnitId(2)];
+    let holds = |ids: &[u32]| {
+        let ids: Vec<_> = ids.iter().map(|i| UnitId(*i)).collect();
+        let city = v.cities.iter().find(|c| c.pos == target).unwrap();
+        p.roman_capture_holds(city, &ids)
+    };
+    assert!(holds(&[1]) && holds(&[2]) && !holds(&[]));
+    p.campaigns.active = Some(crate::campaign::Campaign {
+        target: legatum_core::CityId(50),
+        start_turn: 1,
+        committed,
+        deadline: None,
+        expected_value: 100,
+        target_was_unwalled: true,
+        target_owner: None,
+    });
+    p.plan_settlers();
+    assert_eq!(p.rome_founders_now.len(), 1, "{:?}", p.orders);
+}

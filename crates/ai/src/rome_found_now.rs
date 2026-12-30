@@ -4,7 +4,8 @@
 //! Rome has no Settlers: a full-health melee unit of level 1+ founds a city.
 //! - **who**: full-health melee veterans without an order, up to the city cap, preserving a
 //!   standing-army floor (`1–2` at peace below 5 cities, `1–3` at 5+, `2–4` at war). Skips
-//!   alarmed garrisons (`GARRISON_ALARM`), units a live siege needs, and the Colonia founder.
+//!   alarmed garrisons (`GARRISON_ALARM`), units a live siege needs or beside an open city about to
+//!   fall, the victor a mission wants home, and the Colonia founder.
 //! - **where**: known legal sites within `MAX_TRAVEL_TURNS`, excluding war fronts, low-score sites
 //!   at `3+` cities, and sites with `>= MAX_FRESH_CITY_LOSS` immediate loss risk; sites are
 //!   remembered in `CampaignMemory::rome_found_sites` until founded or invalid.
@@ -24,6 +25,8 @@ const GARRISON_ALARM: i32 = 2;
 const MAX_FRESH_CITY_LOSS: i32 = 50;
 /// A wounded veteran below this many HP leaves even a siege that still needs it.
 const SIEGE_MIN_HP: i32 = 50;
+/// An open city at or below this HP falls within a turn or two.
+const ABOUT_TO_FALL_HP: i32 = 60;
 /// Why a veteran stays a soldier this turn (`Planner::rome_founder_kept`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kept {
@@ -31,8 +34,10 @@ pub(crate) enum Kept {
     Lock,
     /// The unit inside one of our cities with an at-war unit in view beside it.
     Garrison,
-    /// A siege whose capture still needs it.
+    /// A siege whose capture still needs it, or a city about to fall beside it.
     Siege,
+    /// It took a city for a mission that waits for it to come home.
+    Victor,
 }
 
 impl Planner<'_> {
@@ -68,10 +73,22 @@ impl Planner<'_> {
         if self.rome_garrison_alarm(u) {
             return Some(Kept::Garrison);
         }
+        if self.mission_victor(u.id) {
+            return Some(Kept::Victor);
+        }
+        // Nobody walks away from an open city that is about to fall.
+        if self.ctx.enemy_cities.iter().any(|c| {
+            c.visible
+                && !c.walls
+                && c.hp <= ABOUT_TO_FALL_HP
+                && self.view().at_war(self.view().me, c.owner)
+                && u.pos.distance(c.pos) <= 2
+        }) {
+            return Some(Kept::Siege);
+        }
         // Gene `rome_opening_march`: while Rome still has fewer than 6 cities and a 5+ melee
         // army (or 2+ wing recruits), rotate newly promoted veterans out to found cities #2–#6
-        // instead of holding them hostage at the opening siege (unless the city is about to
-        // fall immediately).
+        // instead of holding them hostage at the opening siege.
         if let Some(city) = self.rome_opening_city()
             && self.view().at_war(self.view().me, city.owner)
             && !(self.rome_drill() && self.rome_wing_recruits(city.pos) >= 2)
@@ -86,19 +103,22 @@ impl Planner<'_> {
                         && m.occupation_lock.is_none()
                 })
                 .count();
-            let about_to_fall = !city.walls && city.hp <= 60 && u.pos.distance(city.pos) <= 2;
-            if (own_cities >= 3 && (own_cities >= 6 || free_melee < 5))
+            if own_cities >= 3
+                && (own_cities >= 6 || free_melee < 5)
                 && (u.pos.distance(city.pos) <= 3 || (self.rome_finish() && !city.walls))
-                || about_to_fall
             {
                 return Some(Kept::Siege);
             }
         }
-        // A capture that forecasts only with this unit keeps it.
+        // A capture that forecasts only with this unit keeps it. Those leaving this turn are gone.
         if let Some((city, ids)) = self.roman_live_siege()
             && ids.contains(&u.id)
         {
-            let rest: Vec<UnitId> = ids.iter().copied().filter(|id| *id != u.id).collect();
+            let rest: Vec<UnitId> = ids
+                .iter()
+                .copied()
+                .filter(|id| *id != u.id && !self.rome_founders_now.contains(id))
+                .collect();
             if !self.roman_capture_holds(&city, &rest) {
                 return Some(Kept::Siege);
             }
@@ -130,8 +150,9 @@ impl Planner<'_> {
         match self.rome_founder_kept(u) {
             // Gene `rome_opening_finish`: the opening's siege rests its wounded on the spot.
             Some(Kept::Siege) => u.hp >= SIEGE_MIN_HP || self.rome_finish_holds(u),
-            Some(_) => true,
-            None => false,
+            Some(Kept::Lock | Kept::Garrison) => true,
+            // The victor heals first, like a founder.
+            Some(Kept::Victor) | None => false,
         }
     }
 
