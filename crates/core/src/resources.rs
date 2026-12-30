@@ -360,7 +360,7 @@ pub struct Deposit {
     pub pillaged: bool,
     /// An enemy military unit (or Barbarian camp) sits on this deposit, cutting its supply to 0.
     pub blocked: bool,
-    /// This deposit belongs to an ungarrisoned `Occupied` or `Pending` outpost, cutting its supply to 0.
+    /// This deposit belongs to an occupied city (Limited wars), cutting its supply to 0.
     pub unguarded_outpost: bool,
 }
 
@@ -457,8 +457,7 @@ pub fn deposits(state: &GameState, p: PlayerId) -> Vec<Deposit> {
                         .and_then(|c| state.cities.get(&c))
                         .is_some_and(|c| c.pos == at);
                     let blocked = !centre && tile_occupied_by_enemy(state, p, at);
-                    let unguarded_outpost =
-                        crate::provinces::deposit_suppressed_by_occupation(state, t.city);
+                    let unguarded_outpost = crate::limited_wars::deposit_suppressed(state, t.city);
                     let res_imp = crate::improvements::has_resource_improvement(t, r);
                     Deposit {
                         resource: r,
@@ -498,7 +497,7 @@ pub(crate) fn deposit_row(state: &GameState, p: PlayerId, deposit: &Deposit) -> 
         return (format!("{place} (enemy on tile)"), 0);
     }
     if deposit.unguarded_outpost {
-        return (format!("{place} (outpost needs garrison)"), 0);
+        return (format!("{place} (occupied city)"), 0);
     }
     let rules = state.setup.rule_experiments;
     let player = state.player(p);
@@ -755,11 +754,11 @@ pub fn upgrade_need(from: UnitKind) -> Option<Resource> {
     unit_need(to).filter(|r| unit_need(from) != Some(*r))
 }
 
-/// Whether `building` in `city` works: the city has it and is neither resisting nor an outpost
-/// whose buildings are dormant.
+/// Whether `building` in `city` works: the city has it and is neither resisting nor occupied
+/// in a limited war.
 pub fn building_is_working(state: &GameState, city: &City, building: BuildingKind) -> bool {
     city.resistance == 0
-        && !crate::provinces::buildings_dormant(state, city)
+        && !crate::limited_wars::is_occupied(state, city)
         && city.buildings.has_building(building)
 }
 
@@ -817,6 +816,32 @@ pub fn fix_clause(resource: Resource, any: bool, mine_gain: i32) -> String {
         "Bring another {r} deposit inside your borders, or build {} on one for +{mine_gain} {r} a turn.",
         with_article_name(improvement_name(resource))
     )
+}
+
+/// Why every deposit of `resource` the empire has pays nothing: an enemy it can clear first, else a
+/// city it occupies, which waits for Peace. None while one pays, or with no deposit at all.
+pub(crate) fn inactive_advice(
+    state: &GameState,
+    resource: Resource,
+    deposits: &[Deposit],
+) -> Option<String> {
+    let own = || deposits.iter().filter(|d| d.resource == resource);
+    if own().any(|d| d.supply() > 0) {
+        return None;
+    }
+    let r = name(resource);
+    if let Some(d) = own().find(|d| d.blocked && !d.unguarded_outpost) {
+        return Some(format!(
+            "Clear the enemy from the {r} deposit near {} to use its {r}.",
+            city_name(state, d.city)
+        ));
+    }
+    own().find(|d| d.unguarded_outpost).map(|d| {
+        format!(
+            "You occupy {}. Its {r} is yours only if you keep the city at Peace.",
+            city_name(state, d.city)
+        )
+    })
 }
 
 /// Deposits and what they pay per (player, resource, city), used to announce new ones.
@@ -920,7 +945,7 @@ pub struct DepositView {
     /// An enemy military unit (or Barbarian camp) occupies this deposit, cutting its supply to 0.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub blocked: bool,
-    /// The deposit's owning city is an ungarrisoned `Occupied` or `Pending` outpost, cutting its supply to 0.
+    /// The deposit's owning city is an occupied city (Limited wars), cutting its supply to 0.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unguarded_outpost: bool,
     pub supply: i32,

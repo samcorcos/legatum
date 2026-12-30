@@ -72,9 +72,9 @@ pub(crate) fn check_reason<R: crate::economy::Reason>(
             format!("Siege needs {}", data::tech_name(TechId::Mathematics))
         }));
     }
-    if crate::provinces::in_unannexed_outpost_territory(state, player, u.pos) {
+    if crate::limited_wars::in_occupied_territory(state, player, u.pos) {
         return Err(R::word(|| {
-            "Siege cannot be equipped in an occupied outpost".into()
+            "Siege cannot be equipped in an occupied city".into()
         }));
     }
     if state.map.get(u.pos).and_then(|t| t.owner) != Some(player) {
@@ -110,8 +110,8 @@ pub(crate) fn check_remove(
             data::unit_name_for(state.player(player).faction, u.kind)
         ));
     }
-    if crate::provinces::in_unannexed_outpost_territory(state, player, u.pos) {
-        return Err("Siege cannot be removed in an occupied outpost".into());
+    if crate::limited_wars::in_occupied_territory(state, player, u.pos) {
+        return Err("Siege cannot be removed in an occupied city".into());
     }
     if state.map.get(u.pos).and_then(|t| t.owner) != Some(player) {
         return Err("Siege is removed only in your own territory".into());

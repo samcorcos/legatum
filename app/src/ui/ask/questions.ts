@@ -7,13 +7,12 @@ import { isIndustryMode } from '../../industry';
 import { atWar } from '../../diplomacy';
 import { empireTitle } from '../../empires';
 import { cityFireIsLethal, upgradeSaves } from '../../cityFire';
-import { cityOccupiedLine, isUnannexedOutpost, occupationRefusal } from '../forecastWarnings';
+import { cityOccupiedLine, occupationRefusal } from '../forecastWarnings';
 import { distance } from '../../hex';
 import { tombOnAfterOrders } from '../../goalCities';
 import { missionsOpen, savingWarning } from '../../missions/model';
 import { counted } from '../../plural';
 import { isOccupied } from '../../limitedWars';
-import { isProvinceManagedMember } from '../../provinces';
 import { itemSupplyKinds } from '../../resources';
 import { COST, freeStock } from '../../stockpile';
 import { thousands } from '../../score';
@@ -76,10 +75,7 @@ function noBuilds({ view: v, orders }: AskContext, city: CityView): string | nul
   const held = cityOccupiedLine(v, city);
   if (held) return `${held}.`;
   if (orders.reduce((on, o) => o.type === 'Raze' && o.city === city.id ? o.razing !== false : on, !!city.razing)) return `You are razing ${city.name}. It loses 1 population each turn. Work on its current build can continue.`;
-  if (v.rule_experiments?.provinces && isUnannexedOutpost(city)) return `${city.name} is an outpost. It builds nothing until you annex it.`;
-  if (city.detail?.colony) return `${city.name} is a colony. It chooses its own builds.`;
-  const seat = isProvinceManagedMember(v, city, orders) && v.cities.find((x) => x.id === city.detail?.province_of)?.name;
-  return seat ? `${seat} chooses what ${city.name} builds.` : null;
+  return city.detail?.colony ? `${city.name} is a colony. It chooses its own builds.` : null;
 }
 /** What a city builds once this turn's orders apply, then what waits behind it. */
 const queueOf = ({ orders }: AskContext, city: CityView) => productionQueue(orders, city.id, city.detail!.producing, city.detail!.production_queue);
@@ -206,8 +202,7 @@ function food({ view: v, orders, city }: AskContext): Answer {
     const { surplus, growth, taken, razing } = plannedGrowth(v, city, orders);
     const turns = growth?.state === 'growing' ? growth.turns : null, grows = turns ? ` It grows in ${counted(turns, 'turn')}.` : '';
     const tomb = tombOnAfterOrders(v, orders);
-    text.push(isOccupied(city) ? `${city.name} is occupied. It doesn’t grow until Peace settles who owns it.` : v.rule_experiments?.provinces && isUnannexedOutpost(city) ? `${city.name} is an outpost. It doesn’t grow until you annex it.`
-      : growth?.state === 'resisting' ? `${city.name} doesn’t grow until its resistance ends.`
+    text.push(isOccupied(city) ? `${city.name} is occupied. It doesn’t grow until Peace settles who owns it.` : growth?.state === 'resisting' ? `${city.name} doesn’t grow until its resistance ends.`
       : razing ? `${city.name} doesn’t grow while you raze it.`
       : surplus < 0 ? `${city.name} needs ${-surplus} more Food per turn to feed its people.${growth?.state === 'starving' ? ' It will lose population.' : ''}`
       : tomb ? `The Royal Tomb takes your surplus Food. Pause work on it to let ${city.name} store Food again.${grows}`

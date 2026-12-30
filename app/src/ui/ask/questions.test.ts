@@ -197,17 +197,10 @@ it('says why no unit can upgrade yet, the selected unit first', () => {
   expect(both.show).toBeDefined();
 });
 
-it('says who chooses the builds of an outpost or a province’s city, and never sends you back to it', () => {
-  const c = cities(), seat = c.city!;
-  c.view.rule_experiments = { ...c.view.rule_experiments, provinces: true } as never;
-  const outpost = { ...seat, id: 801, name: 'Nicaea', detail: { ...seat.detail!, disposition: 'Occupied' as const } };
-  const member = { ...seat, id: 802, name: 'Agra', detail: { ...seat.detail!, disposition: 'Annexed' as const, province_seat: false, province_of: seat.id, province_manual_override: false } };
-  c.view.cities = [...c.view.cities, outpost, member];
-  expect(answer('production', { ...c, city: outpost })).toMatchObject({ text: ['Nicaea is an outpost. It builds nothing until you annex it.'] });
-  expect(answer('production', { ...c, city: member })).toMatchObject({ text: [`${seat.name} chooses what Agra builds.`] });
-  const colony = { ...seat, detail: { ...seat.detail!, colony: true } };
-  expect(answer('production', { ...c, city: colony }).text).toEqual([`${seat.name} is a colony. It chooses its own builds.`]);
-  for (const city of [outpost, member, colony]) expect(answer('production', { ...c, city }).show).toBeUndefined();
+it('says a colony chooses its own builds, and never sends you to it', () => {
+  const c = cities(), colony = { ...c.city!, detail: { ...c.city!.detail!, colony: true } };
+  expect(answer('production', { ...c, city: colony })).toMatchObject({ text: [`${colony.name} is a colony. It chooses its own builds.`] });
+  expect(answer('production', { ...c, city: colony }).show).toBeUndefined();
 });
 
 it('stops counting an attacked city once you have opened it', () => {

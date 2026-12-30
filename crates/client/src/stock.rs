@@ -10,7 +10,7 @@ use legatum_core::orders::{Order, OrderError};
 use legatum_core::stockpile::{self, COST, Stock, StockpileView};
 use legatum_core::types::{BuildingKind, ProductionItem};
 use legatum_core::view::PlayerView;
-use legatum_core::{CityDispositionChoice, CityId, Faction, TechId, UnitId, UnitKind};
+use legatum_core::{CityId, Faction, TechId, UnitId, UnitKind};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone)]
@@ -355,13 +355,6 @@ impl<'v> PlannedStock<'v> {
                     if self.start(*city, queue.first().copied(), index, short) {
                         queues.insert(*city, queue.iter().skip(1).copied().collect());
                     }
-                }
-                Order::SetCityDisposition {
-                    city,
-                    disposition: CityDispositionChoice::Occupy,
-                } if queues.contains_key(city) => {
-                    self.set_build(*city, None);
-                    queues.insert(*city, Vec::new());
                 }
                 Order::BuyItem { city, item }
                     if queues.contains_key(city) && !bought.contains(city) =>

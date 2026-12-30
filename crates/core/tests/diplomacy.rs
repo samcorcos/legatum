@@ -126,11 +126,8 @@ fn city(s: &mut GameState, p: u8, at: Hex) -> CityId {
             founded_turn: 1,
             resistance: 0,
             razing: false,
-            province_seat: false,
-            province_programme: None,
-            province_pattern: Vec::new(),
-            province_manual_override: false,
-            disposition: legatum_core::CityDisposition::Annexed,
+            governor_pick: None,
+            forge_declined: false,
         },
     );
     s.map.get_mut(at).unwrap().owner = Some(PlayerId(p));

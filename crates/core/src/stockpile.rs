@@ -143,7 +143,7 @@ pub(crate) fn add(state: &mut GameState, p: PlayerId, kind: SupplyKind, amount: 
 }
 
 /// The first rules with stockpiles.
-pub const SINCE_RULES: u64 = 203;
+pub const SINCE_RULES: u64 = 204;
 
 /// Stockpiles for a position saved before there were any (tooling and test positions; the game
 /// refuses old saves): what its builds in progress set aside, and ten turns of deposit income,
@@ -475,6 +475,9 @@ fn source_hint(state: &GameState, p: PlayerId, kind: SupplyKind, deposits: &[Dep
         if !resources::known_to(rules, r, &player.techs) {
             let tech = resources::revealed_by(rules, r).map_or("", crate::data::tech_name);
             return format!("{tech} reveals {} on the map.", kind.name());
+        }
+        if let Some(advice) = resources::inactive_advice(state, r, deposits) {
+            return advice;
         }
         return resources::fix_clause(
             r,

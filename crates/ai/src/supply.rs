@@ -33,24 +33,26 @@ fn techs_for(view: &PlayerView, item: ProductionItem) -> KindSet<TechId> {
 }
 
 /// The view with production options that have no materials (blocked by core) removed from own
-/// cities, so no brain chooses a Pikeman it has no Iron for. Borrowed unchanged when none is blocked.
+/// cities, so no brain chooses a Pikeman it has no Iron for, and with no price on what a
+/// province's governor builds. Borrowed unchanged when neither applies.
 pub(crate) fn affordable(view: &PlayerView) -> Cow<'_, PlayerView> {
-    let blocked = |o: &ProductionOption| o.resource_blocker.is_some();
-    if !view
-        .cities
-        .iter()
-        .filter_map(|c| c.detail.as_ref())
-        .any(|d| d.options.iter().any(blocked))
-    {
+    let unsupplied = |o: &ProductionOption| o.resource_blocker.is_some();
+    let details = || view.cities.iter().filter_map(|c| c.detail.as_ref());
+    if !details().any(|d| d.province.is_some() || d.options.iter().any(unsupplied)) {
         return Cow::Borrowed(view);
     }
-    let mut view = view.clone();
-    for i in 0..view.cities.len() {
-        if let Some(d) = view.cities[i].detail.as_mut() {
-            d.options.retain(|o| !blocked(o));
+    let mut owned = view.clone();
+    for i in 0..owned.cities.len() {
+        if let Some(d) = owned.cities[i].detail.as_mut() {
+            d.options.retain(|o| !unsupplied(o));
+            for o in &mut d.options {
+                if crate::provinces::governor_decides(view, &view.cities[i], o.item) {
+                    o.buy_cost = None;
+                }
+            }
         }
     }
-    Cow::Owned(view)
+    Cow::Owned(owned)
 }
 
 /// The materials an empire has free, and what comes in each turn. A view without stockpiles

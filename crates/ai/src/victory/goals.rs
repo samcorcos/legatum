@@ -172,6 +172,7 @@ impl Planner<'_> {
                 self.orders.push(Order::BuyItem { city: id, item });
                 bought = true;
             } else if d.producing.is_none()
+                || d.governed && d.producing != Some(item)
                 || self.campaigns.plan.posture == Some(crate::plan::Posture::Goal)
                     && d.producing != Some(item)
                 || d.producing != Some(item) && self.hall_takes_over(id, item)

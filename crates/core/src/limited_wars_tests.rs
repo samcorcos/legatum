@@ -983,26 +983,17 @@ fn the_announcement_reopens_the_talks() {
 }
 
 #[test]
-fn an_occupied_city_seats_no_province() {
+fn an_occupied_city_joins_no_province_until_it_is_yours() {
     let mut w = world();
     w.s.setup.rule_experiments.provinces = true;
+    crate::provinces::reconcile(&mut w.s, &mut Vec::new());
     let town = w.b[1];
     take(&mut w.s, town, A);
-    for t in [TechId::Engineering, TechId::Feudalism] {
-        w.s.player_mut(A).techs.insert(t);
-    }
-    let c = w.s.cities.get_mut(&town).unwrap();
-    c.buildings.insert(BuildingKind::Roadworks);
-    c.resistance = 0;
-    let why = refused(
-        &w.s,
-        A,
-        Order::SetProvinceSeat {
-            city: town,
-            active: true,
-        },
-    );
-    assert!(why.contains("occupied"), "{why}");
+    let (s, _) = turn(&w.s, &[]);
+    let own = &s.player(A).provinces;
+    assert!(!own.hand_run.contains(&town) && own.of(town).is_none());
+    // Its rightful owner keeps the place for it.
+    assert!(s.player(B).provinces.hand_run.contains(&town));
 }
 
 #[test]

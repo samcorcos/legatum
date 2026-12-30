@@ -336,16 +336,12 @@ fn pending_and_queued_peace_food_compete_with_trade() {
 }
 
 #[test]
-fn unannexed_outposts_do_not_draw_from_the_shared_harvest() {
-    use crate::provinces::CityDisposition;
+fn an_occupied_city_does_not_draw_from_the_shared_harvest() {
     let (mut s, y) = fixture(&[A, A], &[20, -10]);
-    s.setup.rule_experiments.provinces = true;
-    for disposition in [CityDisposition::Pending, CityDisposition::Occupied] {
-        s.cities.get_mut(&CityId(2)).unwrap().disposition = disposition;
-        assert!(adjustments(&s, &y, None).is_empty());
-    }
-    s.cities.get_mut(&CityId(2)).unwrap().disposition = CityDisposition::Annexed;
+    s.setup.rule_experiments.limited_wars = true;
     assert!(adjustments(&s, &y, None)[&CityId(2)] >= 10);
+    s.cities.get_mut(&CityId(2)).unwrap().occupied_from = Some(B);
+    assert!(adjustments(&s, &y, None).is_empty());
 }
 
 /// #3695: the buyer's forecast shows the Food that really arrives, partial deliveries included,

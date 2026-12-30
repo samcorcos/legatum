@@ -1,1717 +1,553 @@
-//! Unit and integration tests for Industry (Beta) Slice 2: Provinces, standing programmes,
-//! paid Pattern blueprint, opt-in manual override, and Annex/Occupy/Raze conquest disposition (#3333).
+//! Provinces (Beta, #4107): who runs which city, what a governor picks, and its boost.
 
 use crate::events::Event;
-use crate::game::{blank_game, spawn_unit};
+use crate::game::blank_game;
+use crate::governor;
 use crate::hex::Hex;
-use crate::industry::SupplyKind;
 use crate::orders::Order;
-use crate::provinces::{
-    self, CityDisposition, CityDispositionChoice, PROVINCE_RADIUS, ProvinceProgramme,
-};
-use crate::resources::Resource;
+use crate::provinces::*;
 use crate::rules::battle;
-use crate::rules::test_support::{income, stock};
 use crate::state::{GameSetup, GameState, Map};
-use crate::stockpile::held;
-use crate::types::*;
 use crate::{economy, player_view, resolve_turn, validate_orders};
 use std::collections::BTreeMap;
 
-fn test_state(provinces_on: bool) -> GameState {
+const ME: PlayerId = PlayerId(0);
+const FOE: PlayerId = PlayerId(1);
+
+fn world(faction: Faction) -> GameState {
     let mut setup = GameSetup::all_ai(7);
-    setup.width = 36;
-    setup.height = 24;
+    (setup.width, setup.height) = (48, 30);
     setup.barbarians = false;
-    setup.rule_experiments.provinces = provinces_on;
+    setup.rule_experiments.provinces = true;
     setup.rule_experiments.start_met = true;
     setup.players.truncate(2);
-    setup.players[0].faction = Faction::Switzerland;
+    setup.players[0].faction = faction;
+    setup.players[0].is_human = true;
     setup.players[1].faction = Faction::Germany;
-    let mut s = blank_game(&setup, Map::new(36, 24, Terrain::Grassland));
-    // Keep a distant capital for Player 1 so single-player tests do not trigger instant
-    // last-empire-standing victory (`state.finished = true`) on turn 1.
-    add_city(&mut s, PlayerId(1), Hex::from_offset(33, 21), 3);
+    let mut s = blank_game(&setup, Map::new(48, 30, Terrain::Grassland));
+    add_city(&mut s, FOE, (45, 27), 3);
     s
 }
 
-fn add_city(s: &mut GameState, owner: PlayerId, at: Hex, pop: i32) -> CityId {
+fn add_city(s: &mut GameState, owner: PlayerId, at: (i32, i32), pop: i32) -> CityId {
+    let at = Hex::from_offset(at.0, at.1);
     let id = s.alloc_city_id();
     let first = !s.cities.values().any(|c| c.founder == owner);
     s.cities.insert(
         id,
         crate::state::City {
             population: pop,
-            food_stored: 0,
-            production_stored: 0,
             ..crate::rules::test_support::bare_city(id, owner, at, first)
         },
     );
     for h in at.within(1) {
-        if let Some(t) = s.map.get_mut(h)
-            && (h == at || t.owner.is_none())
-        {
-            t.owner = Some(owner);
-            t.city = Some(id);
+        if let Some(t) = s.map.get_mut(h) {
+            (t.owner, t.city) = (Some(owner), Some(id));
         }
     }
     id
 }
 
-fn orders_for(p: PlayerId, list: Vec<Order>) -> BTreeMap<PlayerId, Vec<Order>> {
-    BTreeMap::from([(p, list)])
+/// Five hand-run cities along the top, then province cities at `rest`.
+fn empire(rest: &[(i32, i32)]) -> (GameState, Vec<CityId>, Vec<CityId>) {
+    let mut s = world(Faction::Rome);
+    let hand = (0..5)
+        .map(|i| add_city(&mut s, ME, (3 + 3 * i, 3), 4))
+        .collect::<Vec<_>>();
+    reconcile(&mut s, &mut vec![]);
+    let rest = rest.iter().map(|at| add_city(&mut s, ME, *at, 4)).collect();
+    reconcile(&mut s, &mut vec![]);
+    (s, hand, rest)
+}
+
+fn play(s: &GameState, orders: Vec<Order>) -> (GameState, Vec<Event>) {
+    assert_eq!(validate_orders(s, ME, &orders), Vec::new());
+    resolve_turn(s, &BTreeMap::from([(ME, orders)]))
+}
+
+fn war(s: &mut GameState, on: bool) {
+    use crate::diplomacy::RelationState::{Peace, War};
+    let teams = (s.team_of(ME), s.team_of(FOE));
+    let d = s.diplomacy.as_mut().unwrap();
+    let r = d
+        .relations
+        .iter_mut()
+        .find(|r| (r.a, r.b) == crate::diplomacy::pair(teams.0, teams.1));
+    r.unwrap().state = if on { War } else { Peace };
+}
+
+const LIBRARY: ProductionItem = ProductionItem::Building {
+    building: BuildingKind::Library,
+};
+const FORGE: ProductionItem = ProductionItem::Building {
+    building: BuildingKind::Forge,
+};
+
+#[test]
+fn five_cities_by_hand_then_provinces_of_five_by_distance() {
+    // Six cities in reach of each other fill one province and begin another; a far one stands alone.
+    let near = [(5, 9), (8, 9), (11, 9), (14, 9), (17, 9), (17, 12)];
+    let mut at = near.to_vec();
+    at.push((40, 9));
+    let (s, hand, rest) = empire(&at);
+    let own = &s.player(ME).provinces;
+    assert_eq!(own.hand_run, hand);
+    let sizes: Vec<usize> = own.provinces.iter().map(|p| p.cities.len()).collect();
+    assert_eq!(sizes, [5, 1, 1]);
+    assert_eq!(own.provinces[0].cities, rest[..5]);
+    assert_eq!(own.provinces[0].name, "Gallia Narbonensis");
+    // Nothing moves on its own.
+    let mut again = s.clone();
+    reconcile(&mut again, &mut vec![]);
+    assert_eq!(again.player(ME).provinces, s.player(ME).provinces);
 }
 
 #[test]
-fn standard_games_without_provinces_are_completely_unchanged() {
-    let mut s = test_state(false);
-    let p0 = PlayerId(0);
-    let p1 = PlayerId(1);
-    s.player_mut(p0).techs.insert(TechId::Feudalism);
-    s.player_mut(p0).techs.insert(TechId::Engineering);
-    let c0 = add_city(&mut s, p0, Hex::from_offset(6, 6), 3);
-    let c1 = add_city(&mut s, p0, Hex::from_offset(10, 6), 2);
-    let _cap1 = add_city(&mut s, p1, Hex::from_offset(26, 6), 3);
-    let enemy_town = add_city(&mut s, p1, Hex::from_offset(20, 6), 2);
-
-    // Completing Roadworks with Feudalism does NOT auto-seat when provinces == false.
-    s.cities.get_mut(&c0).unwrap().producing = Some(ProductionItem::Building {
-        building: BuildingKind::Roadworks,
-    });
-    s.cities.get_mut(&c0).unwrap().production_stored = 500;
-    let (mut s, events) = resolve_turn(&s, &BTreeMap::new());
-    assert!(!s.cities[&c0].province_seat);
-    assert!(
-        !events
-            .iter()
-            .any(|e| matches!(e, Event::ProvinceFormed { .. }))
-    );
-
-    // Province orders are refused cleanly.
-    let errs = validate_orders(
-        &s,
-        p0,
-        &[
-            Order::SetProvinceSeat {
-                city: c0,
-                active: true,
-            },
-            Order::SetProvinceProgramme {
-                seat: c0,
-                programme: ProvinceProgramme::Industrialize,
-            },
-            Order::SetCityProvinceOverride {
-                city: c1,
-                manual: true,
-            },
-            Order::SetCityDisposition {
-                city: c1,
-                disposition: CityDispositionChoice::Annex,
-            },
-        ],
-    );
-    assert_eq!(errs.len(), 4);
-
-    // Capturing a non-capital city keeps Annexed (never Pending) when provinces == false.
-    let mut cap_events = Vec::new();
-    battle::capture_city(&mut s, enemy_town, p0, &mut cap_events);
-    assert_eq!(s.cities[&enemy_town].disposition, CityDisposition::Annexed);
-
-    // Serialized City and PlayerView omit all new province/disposition keys.
-    let city_json = serde_json::to_value(&s.cities[&c0]).unwrap();
-    for key in [
-        "province_seat",
-        "province_programme",
-        "province_pattern",
-        "province_manual_override",
-        "disposition",
-    ] {
-        assert!(city_json.get(key).is_none(), "unexpected key {key}");
-    }
-    let view = player_view(&s, p0);
-    let view_json = serde_json::to_value(&view).unwrap();
-    assert!(view_json.get("provinces").is_none());
-    let detail_json = serde_json::to_value(
-        view.cities
-            .iter()
-            .find(|c| c.id == c0)
-            .unwrap()
-            .detail
-            .as_ref()
-            .unwrap(),
-    )
-    .unwrap();
-    for key in [
-        "disposition",
-        "province_seat",
-        "province_of",
-        "province_manual_override",
-        "annex_remaining_production",
-    ] {
-        assert!(
-            detail_json.get(key).is_none(),
-            "unexpected detail key {key}"
-        );
-    }
-}
-
-#[test]
-fn feudalism_and_roadworks_form_seat_members_join_and_pattern_auto_schedules_paid_builds() {
-    let mut s = test_state(true);
-    let p0 = PlayerId(0);
-    s.player_mut(p0).faction = Faction::Switzerland;
-    s.player_mut(p0).techs.insert(TechId::Engineering);
-    s.player_mut(p0).techs.insert(TechId::Currency);
-    s.player_mut(p0).techs.insert(TechId::Writing);
-    s.player_mut(p0).techs.insert(TechId::Feudalism);
-
-    let seat = add_city(&mut s, p0, Hex::from_offset(10, 10), 4);
-    let near = add_city(&mut s, p0, Hex::from_offset(15, 10), 2); // distance 5 <= 6
-    let far = add_city(&mut s, p0, Hex::from_offset(18, 10), 2); // distance 8 > 6, <= 10 with Railways
-    assert_eq!(s.cities[&seat].pos.distance(s.cities[&near].pos), 5);
-    assert_eq!(s.cities[&seat].pos.distance(s.cities[&far].pos), 8);
-
-    // Seed Seat with Granary, Market, and a World Wonder (Wonder must be excluded from Pattern).
-    s.cities
-        .get_mut(&seat)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Granary);
-    s.cities
-        .get_mut(&seat)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Market);
-    s.cities
-        .get_mut(&seat)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::GreatLibrary);
-
-    // Complete Roadworks in seat -> auto-seats and emits ProvinceFormed!
-    s.cities.get_mut(&seat).unwrap().producing = Some(ProductionItem::Building {
-        building: BuildingKind::Roadworks,
-    });
-    s.cities.get_mut(&seat).unwrap().production_stored = 500;
-    let gold_before = s.player(p0).gold;
-    let (s, events) = resolve_turn(&s, &BTreeMap::new());
-
-    assert!(s.cities[&seat].province_seat);
-    assert!(events.iter().any(|e| matches!(
-        e,
-        Event::ProvinceFormed { owner, seat: id, .. } if *owner == p0 && *id == seat
-    )));
-    // Pattern has Granary and Market, NOT GreatLibrary and NOT Roadworks.
-    assert!(
-        s.cities[&seat]
-            .province_pattern
-            .contains(&BuildingKind::Granary)
-    );
-    assert!(
-        s.cities[&seat]
-            .province_pattern
-            .contains(&BuildingKind::Market)
-    );
-    assert!(
-        !s.cities[&seat]
-            .province_pattern
-            .contains(&BuildingKind::GreatLibrary)
-    );
-    assert!(
-        !s.cities[&seat]
-            .province_pattern
-            .contains(&BuildingKind::Roadworks)
-    );
-
-    // Near city joined and automatically scheduled Granary (cheapest missing Pattern building);
-    // far city is out of range (distance 8 > 6) and stays idle.
-    assert_eq!(provinces::governing_seat(&s, &s.cities[&near]), Some(seat));
-    assert_eq!(provinces::governing_seat(&s, &s.cities[&far]), None);
-    assert_eq!(
-        s.cities[&near].producing,
-        Some(ProductionItem::Building {
-            building: BuildingKind::Granary
-        })
-    );
-    assert_eq!(s.cities[&far].producing, None);
-
-    // Verify PlayerView::provinces and CityDetail expose accurate forecasts.
-    let view = player_view(&s, p0);
-    assert_eq!(view.provinces.len(), 1);
-    let pv = &view.provinces[0];
-    assert_eq!(pv.seat, seat);
-    assert_eq!(pv.programme, ProvinceProgramme::Develop);
-    assert_eq!(pv.members, vec![near]);
-    assert!(pv.remaining_pattern_production > 0);
-    assert!(pv.estimated_turns.is_some_and(|t| t > 0));
-    let near_detail = view
-        .cities
-        .iter()
-        .find(|c| c.id == near)
-        .unwrap()
-        .detail
-        .as_ref()
-        .unwrap();
-    assert_eq!(near_detail.province_of, Some(seat));
-    assert!(!near_detail.province_seat);
-    assert_eq!(
-        near_detail.annex_remaining_production,
-        Some(pv.remaining_pattern_production)
-    );
-
-    // Run turns with ZERO manual orders: near city completes Granary AND Market using paid local Production!
-    let mut cur = s;
-    for _ in 0..45 {
-        cur = resolve_turn(&cur, &BTreeMap::new()).0;
-    }
-    assert!(
-        cur.cities[&near]
-            .buildings
-            .has_building(BuildingKind::Granary)
-    );
-    assert!(
-        cur.cities[&near]
-            .buildings
-            .has_building(BuildingKind::Market)
-    );
-    // Paid with local Production, never spent Gold (Gold actually rose from city income!).
-    assert!(cur.player(p0).gold >= gold_before);
-
-    // Learning Railways expands range from 6 to 10 so `far` (distance 8) joins and starts building!
-    // (`far` banked up to IDLE_PRODUCTION_CAP = 60 while idle, so it completes Granary on the
-    // very turn it joins and immediately advances to Market!)
-    cur.player_mut(p0).techs.insert(TechId::Railways);
-    assert_eq!(
-        provinces::governing_seat(&cur, &cur.cities[&far]),
-        Some(seat)
-    );
-    let (cur, _) = resolve_turn(&cur, &BTreeMap::new());
-    assert!(
-        cur.cities[&far]
-            .buildings
-            .has_building(BuildingKind::Granary)
-    );
-    assert_eq!(
-        cur.cities[&far].producing,
-        Some(ProductionItem::Building {
-            building: BuildingKind::Market
-        })
-    );
-}
-
-#[test]
-fn learning_feudalism_auto_seats_existing_roadworks_and_respects_radius_and_ties() {
-    let mut s = test_state(true);
-    let p0 = PlayerId(0);
-    s.player_mut(p0).techs.insert(TechId::Engineering);
-    let c1 = add_city(&mut s, p0, Hex::from_offset(6, 6), 3);
-    let c2 = add_city(&mut s, p0, Hex::from_offset(10, 6), 3); // within 6 of c1
-    let c3 = add_city(&mut s, p0, Hex::from_offset(18, 6), 3); // distance 12 from c1 -> own Seat!
-    let mid = add_city(&mut s, p0, Hex::from_offset(12, 6), 2); // distance 6 from c1, 6 from c3 (tie -> c1!)
-    for cid in [c1, c2, c3] {
-        s.cities
-            .get_mut(&cid)
-            .unwrap()
-            .buildings
-            .insert(BuildingKind::Roadworks);
-    }
-
-    let mut events = Vec::new();
-    crate::eras::learn(&mut s, p0, TechId::Feudalism, &mut events);
-    assert!(s.cities[&c1].province_seat);
-    assert!(
-        !s.cities[&c2].province_seat,
-        "c2 is within PROVINCE_RADIUS ({PROVINCE_RADIUS}) of c1 so it should not auto-seat"
-    );
-    assert!(
-        s.cities[&c3].province_seat,
-        "c3 is outside c1's range so it auto-seats"
-    );
-    assert_eq!(
-        provinces::governing_seat(&s, &s.cities[&mid]),
-        Some(c1),
-        "equidistant tie breaks by lowest CityId"
-    );
-}
-
-#[test]
-fn manual_override_protects_member_city_build_and_queue_from_province() {
-    let mut s = test_state(true);
-    let p0 = PlayerId(0);
-    s.player_mut(p0).techs.insert(TechId::Feudalism);
-    s.player_mut(p0).techs.insert(TechId::Engineering);
-    s.player_mut(p0).techs.insert(TechId::Currency);
-    let _cap = add_city(&mut s, p0, Hex::from_offset(2, 2), 3);
-    let seat = add_city(&mut s, p0, Hex::from_offset(10, 10), 3);
-    let member = add_city(&mut s, p0, Hex::from_offset(13, 10), 3);
-    s.cities
-        .get_mut(&seat)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Roadworks);
-    s.cities
-        .get_mut(&seat)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Granary);
-    s.cities
-        .get_mut(&seat)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Market);
-
-    // Form seat, enable manual override on member, and manually build a Spearman.
-    let spearman = ProductionItem::Unit {
-        unit: UnitKind::Spearman,
-    };
-    let (s, _) = resolve_turn(
-        &s,
-        &orders_for(
-            p0,
-            vec![
-                Order::SetProvinceSeat {
-                    city: seat,
-                    active: true,
-                },
-                Order::SetCityProvinceOverride {
-                    city: member,
-                    manual: true,
-                },
-                Order::SetProduction {
-                    city: member,
-                    item: spearman,
-                },
-            ],
-        ),
-    );
-    assert!(s.cities[&member].province_manual_override);
-    assert_eq!(s.cities[&member].producing, Some(spearman));
-    let view = player_view(&s, p0);
-    assert_eq!(view.provinces[0].manual_overrides, vec![member]);
-
-    // Run until Spearman completes (80 Prod / 3 Prod/turn = 27 turns): province must NEVER overwrite!
-    let mut cur = s;
-    for _ in 0..35 {
-        cur = resolve_turn(&cur, &BTreeMap::new()).0;
-    }
-    assert_eq!(cur.cities[&member].producing, None);
-    assert!(
-        !cur.cities[&member]
-            .buildings
-            .has_building(BuildingKind::Granary)
-    );
-
-    // Releasing manual override returns member to provincial coordination.
-    let (cur, _) = resolve_turn(
-        &cur,
-        &orders_for(
-            p0,
-            vec![Order::SetCityProvinceOverride {
-                city: member,
-                manual: false,
-            }],
-        ),
-    );
-    assert!(!cur.cities[&member].province_manual_override);
-    assert_eq!(
-        cur.cities[&member].producing,
-        Some(ProductionItem::Building {
-            building: BuildingKind::Granary
-        })
-    );
-}
-
-#[test]
-fn conquest_pending_occupy_annex_raze_and_garrisoned_supply_work_end_to_end() {
-    let mut s = test_state(true);
-    let p0 = PlayerId(0);
-    let p1 = PlayerId(1);
-    s.player_mut(p0).faction = Faction::Switzerland;
-    s.player_mut(p1).faction = Faction::Germany;
-    for tech in [
-        TechId::BronzeWorking,
-        TechId::IronWorking,
-        TechId::Engineering,
-        TechId::Feudalism,
-        TechId::Currency,
-    ] {
-        s.player_mut(p0).techs.insert(tech);
-        s.player_mut(p1).techs.insert(tech);
-    }
-
-    // Give p0 6 cities (past free upkeep cap of 5) so any additional Annexed city raises upkeep!
-    let mut p0_cities = Vec::new();
-    for k in 0..6 {
-        let cid = add_city(&mut s, p0, Hex::from_offset(4 + k * 4, 4), 2);
-        p0_cities.push(cid);
-    }
-    let seat = p0_cities[0];
-    s.cities
-        .get_mut(&seat)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Roadworks);
-    s.cities
-        .get_mut(&seat)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Granary);
-    let (mut s, _) = resolve_turn(
-        &s,
-        &orders_for(
-            p0,
-            vec![Order::SetProvinceSeat {
-                city: seat,
-                active: true,
-            }],
-        ),
-    );
-    let upkeep_with_6 = economy::city_upkeep(&s, p0);
-    assert!(upkeep_with_6 > 0);
-
-    // p1 already has its original capital from test_state; locate it and add a non-capital Iron outpost.
-    let p1_cap = s.capital_of(p1).unwrap().id;
-    let outpost_pos = Hex::from_offset(8, 8); // distance 4 from p0's seat at (4,4)
-    let outpost = add_city(&mut s, p1, outpost_pos, 3);
-    s.cities
-        .get_mut(&outpost)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Forge);
-    s.cities
-        .get_mut(&outpost)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Roadworks);
-    // Put an Iron deposit in outpost's territory.
-    let iron_hex = Hex::from_offset(9, 8);
-    s.map.get_mut(iron_hex).unwrap().terrain = Terrain::Hills;
-    s.map.get_mut(iron_hex).unwrap().resource = Some(Resource::Iron);
-    s.map.get_mut(iron_hex).unwrap().improved = true;
-    s.map.get_mut(iron_hex).unwrap().owner = Some(p1);
-    s.map.get_mut(iron_hex).unwrap().city = Some(outpost);
-
-    // Put p0 and p1 at War and capture `outpost`.
-    let pair = crate::diplomacy::pair(s.team_of(p0), s.team_of(p1));
-    if let Some(d) = &mut s.diplomacy
-        && let Some(r) = d.relations.iter_mut().find(|r| (r.a, r.b) == pair)
-    {
-        r.state = crate::diplomacy::RelationState::War;
-    }
-    let mut cap_events = Vec::new();
-    battle::capture_city(&mut s, outpost, p0, &mut cap_events);
-    assert_eq!(s.cities[&outpost].disposition, CityDisposition::Pending);
-    assert_eq!(s.cities[&outpost].occupied_from, Some(p1));
-    // Tick resistance down once (as end of capture turn does).
-    s.cities.get_mut(&outpost).unwrap().resistance -= 1;
-
-    // 1. Choose Occupy:
-    let (mut s, events) = resolve_turn(
-        &s,
-        &orders_for(
-            p0,
-            vec![Order::SetCityDisposition {
-                city: outpost,
-                disposition: CityDispositionChoice::Occupy,
-            }],
-        ),
-    );
-    assert_eq!(s.cities[&outpost].disposition, CityDisposition::Occupied);
-    assert!(events.iter().any(|e| matches!(
-        e,
-        Event::CityDispositionSet {
-            owner,
-            city,
-            disposition: CityDispositionChoice::Occupy
-        } if *owner == p0 && *city == outpost
-    )));
-    // Zero yields, zero city upkeep.
-    s.cities.get_mut(&outpost).unwrap().resistance = 0;
-    assert_eq!(
-        economy::city_yields(&s, &s.cities[&outpost]).total,
-        Yields::ZERO
-    );
-    assert_eq!(
-        economy::city_upkeep(&s, p0),
-        upkeep_with_6,
-        "Occupied outpost waives city upkeep"
-    );
-    // Ungarrisoned: Iron deposit supplies 0!
-    assert!(!provinces::city_garrisoned(&s, &s.cities[&outpost]));
-    assert_eq!(
-        income(&s, p0, SupplyKind::Iron),
-        0,
-        "ungarrisoned Occupied outpost supplies 0 Iron"
-    );
-    // Garrisoned by a friendly military unit: Iron deposit supplies 3 (2 base + 1 Mine)!
-    let guard = spawn_unit(&mut s, p0, UnitKind::Spearman, outpost_pos);
-    assert!(provinces::city_garrisoned(&s, &s.cities[&outpost]));
-    assert_eq!(
-        income(&s, p0, SupplyKind::Iron),
-        3,
-        "garrisoned Occupied outpost supplies Iron deposit"
-    );
-    // Removing garrison immediately cuts supply back to 0!
-    s.units.get_mut(&guard).unwrap().pos = Hex::from_offset(7, 8);
-    assert_eq!(
-        income(&s, p0, SupplyKind::Iron),
-        0,
-        "un-garrisoning Occupied outpost cuts supply back to 0"
-    );
-
-    // Occupied outpost has 0 growth across turns.
-    let pop_before = s.cities[&outpost].population;
-    let (s, _) = resolve_turn(&s, &BTreeMap::new());
-    assert_eq!(s.cities[&outpost].population, pop_before);
-    assert_eq!(s.cities[&outpost].food_stored, 0);
-
-    // 2. Switch Occupied -> Annex while STILL at war (occupation::city_freeze active):
-    let (mut s, _) = resolve_turn(
-        &s,
-        &orders_for(
-            p0,
-            vec![Order::SetCityDisposition {
-                city: outpost,
-                disposition: CityDispositionChoice::Annex,
-            }],
-        ),
-    );
-    assert_eq!(s.cities[&outpost].disposition, CityDisposition::Annexed);
-    // Upkeep now reflects 7 Annexed cities.
-    assert!(economy::city_upkeep(&s, p0) > upkeep_with_6);
-    // While occupation::city_freeze is active, province does NOT start construction yet.
-    assert!(crate::rules::occupation::city_freeze(&s, &s.cities[&outpost]).is_some());
-    assert_eq!(s.cities[&outpost].producing, None);
-
-    // End war (Peace): occupation_freeze clears and province auto-schedules Granary from Seat's Pattern!
-    let pair = crate::diplomacy::pair(s.team_of(p0), s.team_of(p1));
-    if let Some(d) = &mut s.diplomacy
-        && let Some(r) = d.relations.iter_mut().find(|r| (r.a, r.b) == pair)
-    {
-        r.state = crate::diplomacy::RelationState::Peace;
-    }
-    let (s, _) = resolve_turn(&s, &BTreeMap::new());
-    assert_eq!(
-        s.cities[&outpost].producing,
-        Some(ProductionItem::Building {
-            building: BuildingKind::Granary
-        }),
-        "once peace clears occupation freeze, Annexed member starts Seat's Pattern build"
-    );
-
-    // 3. Original capital capture is Annexed (not Pending) and Raze refuses original capitals.
-    let mut s = s;
-    let mut ev2 = Vec::new();
-    battle::capture_city(&mut s, p1_cap, p0, &mut ev2);
-    assert_eq!(s.cities[&p1_cap].disposition, CityDisposition::Annexed);
-    s.cities.get_mut(&p1_cap).unwrap().resistance = 0;
-    let raze_cap_errs = validate_orders(
-        &s,
-        p0,
-        &[Order::SetCityDisposition {
-            city: p1_cap,
-            disposition: CityDispositionChoice::Raze,
-        }],
-    );
-    assert_eq!(raze_cap_errs.len(), 1);
-    assert!(raze_cap_errs[0].message.contains("original capital"));
-
-    // 4. Raze works on a captured non-capital via SetCityDisposition::Raze.
-    let raze_target = add_city(&mut s, p1, Hex::from_offset(24, 16), 1);
-    let mut ev3 = Vec::new();
-    battle::capture_city(&mut s, raze_target, p0, &mut ev3);
-    assert_eq!(s.cities[&raze_target].disposition, CityDisposition::Pending);
-    s.cities.get_mut(&raze_target).unwrap().resistance -= 1;
-    let (s, raze_events) = resolve_turn(
-        &s,
-        &orders_for(
-            p0,
-            vec![Order::SetCityDisposition {
-                city: raze_target,
-                disposition: CityDispositionChoice::Raze,
-            }],
-        ),
-    );
-    assert!(!s.cities.contains_key(&raze_target));
-    assert!(raze_events.iter().any(
-        |e| matches!(e, Event::CityRazed { city, ordered: true, .. } if *city == raze_target)
-    ));
-}
-
-#[test]
-fn celts_still_sack_non_capitals_and_never_enter_pending() {
-    let mut s = test_state(true);
-    let celts = PlayerId(0);
-    let victim = PlayerId(1);
-    s.player_mut(celts).faction = Faction::Celts;
-    s.player_mut(victim).faction = Faction::India;
-    let _c_cap = add_city(&mut s, celts, Hex::from_offset(5, 5), 2);
-    let v_cap = s.capital_of(victim).unwrap().id;
-    let v_town = add_city(&mut s, victim, Hex::from_offset(15, 5), 2);
-
-    let mut events = Vec::new();
-    battle::capture_city(&mut s, v_town, celts, &mut events);
-    assert!(
-        !s.cities.contains_key(&v_town),
-        "Celts still compulsorily sack non-capitals"
-    );
-    assert!(
-        events
-            .iter()
-            .any(|e| matches!(e, Event::CityRazed { city, ordered: false, .. } if *city == v_town))
-    );
-
-    // Original capital is kept as Annexed (not sacked, not Pending).
-    battle::capture_city(&mut s, v_cap, celts, &mut events);
-    assert!(s.cities.contains_key(&v_cap));
-    assert_eq!(s.cities[&v_cap].disposition, CityDisposition::Annexed);
-}
-
-#[test]
-fn programmes_industrialize_fortify_and_mongols_no_walls_safety() {
-    let mut s = test_state(true);
-    let p0 = PlayerId(0);
-    s.player_mut(p0).faction = Faction::Switzerland;
-    for tech in [
-        TechId::BronzeWorking,
-        TechId::IronWorking,
-        TechId::Masonry,
-        TechId::Engineering,
-        TechId::Feudalism,
-    ] {
-        s.player_mut(p0).techs.insert(tech);
-    }
-    let seat = add_city(&mut s, p0, Hex::from_offset(8, 8), 3);
-    let member = add_city(&mut s, p0, Hex::from_offset(12, 8), 3);
-    s.cities
-        .get_mut(&seat)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Roadworks);
-    s.cities
-        .get_mut(&seat)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Granary);
-
-    // Industrialize chooses Workshop before Pattern's Granary.
-    let (mut s, _) = resolve_turn(
-        &s,
-        &orders_for(
-            p0,
-            vec![
-                Order::SetProvinceSeat {
-                    city: seat,
-                    active: true,
-                },
-                Order::SetProvinceProgramme {
-                    seat,
-                    programme: ProvinceProgramme::Industrialize,
-                },
-            ],
-        ),
-    );
-    assert_eq!(
-        s.cities[&member].producing,
-        Some(ProductionItem::Building {
-            building: BuildingKind::Workshop
-        })
-    );
-
-    // Switch to Fortify and clear member's producing -> chooses Walls!
-    s.cities.get_mut(&member).unwrap().producing = None;
-    let (mut s, _) = resolve_turn(
-        &s,
-        &orders_for(
-            p0,
-            vec![Order::SetProvinceProgramme {
-                seat,
-                programme: ProvinceProgramme::Fortify,
-            }],
-        ),
-    );
-    assert_eq!(
-        s.cities[&member].producing,
-        Some(ProductionItem::Building {
-            building: BuildingKind::Walls
-        })
-    );
-
-    // Mongols under Fortify NEVER schedule Walls (falls through to Pattern's Granary).
-    s.player_mut(p0).faction = Faction::Mongols;
-    s.cities.get_mut(&member).unwrap().producing = None;
-    assert_eq!(
-        provinces::choose_city_build(&s, &s.cities[&member]),
-        Some(ProductionItem::Building {
-            building: BuildingKind::Granary
-        })
-    );
-}
-
-#[test]
-fn losing_seat_pauses_coordination_and_preserves_active_builds() {
-    let mut s = test_state(true);
-    let p0 = PlayerId(0);
-    let p1 = PlayerId(1);
-    s.player_mut(p0).techs.insert(TechId::Feudalism);
-    s.player_mut(p0).techs.insert(TechId::Engineering);
-    let _cap = add_city(&mut s, p0, Hex::from_offset(2, 2), 3);
-    let seat = add_city(&mut s, p0, Hex::from_offset(10, 10), 3);
-    let member = add_city(&mut s, p0, Hex::from_offset(13, 10), 3);
-    let _enemy = add_city(&mut s, p1, Hex::from_offset(25, 8), 3);
-    s.cities
-        .get_mut(&seat)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Roadworks);
-    s.cities
-        .get_mut(&seat)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Granary);
-    s.cities
-        .get_mut(&seat)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Market);
-    s.player_mut(p0).techs.insert(TechId::Currency);
-
-    let (mut s, _) = resolve_turn(
-        &s,
-        &orders_for(
-            p0,
-            vec![Order::SetProvinceSeat {
-                city: seat,
-                active: true,
-            }],
-        ),
-    );
-    assert_eq!(
-        s.cities[&member].producing,
-        Some(ProductionItem::Building {
-            building: BuildingKind::Granary
-        })
-    );
-
-    // Retire or capture the Seat: active Granary build continues, but once finished no Market auto-starts!
-    let mut ev = Vec::new();
-    battle::capture_city(&mut s, seat, p1, &mut ev);
-    assert!(!s.cities[&seat].province_seat);
-    assert_eq!(provinces::governing_seat(&s, &s.cities[&member]), None);
-    assert_eq!(
-        s.cities[&member].producing,
-        Some(ProductionItem::Building {
-            building: BuildingKind::Granary
-        })
-    );
-    let mut cur = s;
-    for _ in 0..25 {
-        cur = resolve_turn(&cur, &BTreeMap::new()).0;
-    }
-    assert!(
-        cur.cities[&member]
-            .buildings
-            .has_building(BuildingKind::Granary)
-    );
-    assert!(
-        !cur.cities[&member]
-            .buildings
-            .has_building(BuildingKind::Market),
-        "losing the Seat paused provincial coordination after active build finished"
-    );
-    assert_eq!(cur.cities[&member].producing, None);
-}
-
-#[test]
-fn egypt_nile_grow_and_byzantium_buy_city_and_constantinople_walls_safety() {
-    // 1. Egypt Nile: skips 0-Production improvements and never overwrites active Grow project.
-    let mut s = test_state(true);
-    let egypt = PlayerId(0);
-    s.player_mut(egypt).faction = Faction::Egypt;
-    for tech in [
-        TechId::BronzeWorking,
-        TechId::Engineering,
-        TechId::Feudalism,
-    ] {
-        s.player_mut(egypt).techs.insert(tech);
-    }
-    let seat = add_city(&mut s, egypt, Hex::from_offset(8, 8), 3);
-    let member = add_city(&mut s, egypt, Hex::from_offset(11, 8), 2);
-    // Surround member with bare Hills (Mine gives 0 Production to Nile Egypt -> must be skipped!).
-    for h in s.cities[&member].pos.within(1) {
-        if h != s.cities[&member].pos {
-            s.map.get_mut(h).unwrap().terrain = Terrain::Hills;
+fn the_settler_preview_matches_what_founding_does() {
+    let (s, ..) = empire(&[(5, 9)]);
+    let view = player_view(&s, ME);
+    for at in [(9, 9), (12, 9), (30, 20)] {
+        let preview = joins(&view, Hex::from_offset(at.0, at.1)).unwrap();
+        let mut after = s.clone();
+        let id = add_city(&mut after, ME, at, 1);
+        reconcile(&mut after, &mut vec![]);
+        let p = province_of(&after, &after.cities[&id]).unwrap();
+        match preview {
+            Joins::Province { id, name } => assert_eq!((id, &name), (p.id, &p.name)),
+            Joins::NewProvince { name } => {
+                assert_eq!(p.cities, [id]);
+                assert_eq!(name.as_deref(), Some(p.name.as_str()));
+            }
+            Joins::HandRun => panic!("five cities are already run by hand"),
         }
     }
-    s.cities
-        .get_mut(&seat)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Roadworks);
-    s.cities.get_mut(&seat).unwrap().province_seat = true;
-    s.cities.get_mut(&seat).unwrap().province_programme = Some(ProvinceProgramme::Develop);
+    let fresh = world(Faction::Rome);
+    let at = Hex::from_offset(9, 9);
+    assert_eq!(joins(&player_view(&fresh, ME), at), Some(Joins::HandRun));
+}
 
-    // No legal build for Egypt on bare Hills with empty Pattern (Mine gives nothing to Nile Egypt).
-    assert_eq!(provinces::choose_city_build(&s, &s.cities[&member]), None);
+#[test]
+fn the_governor_builds_faster_and_the_player_does_not() {
+    let (mut s, hand, rest) = empire(&[(5, 9)]);
+    s.player_mut(ME).techs.insert(TechId::Writing);
+    let (s, _) = play(&s, vec![]);
+    let c = &s.cities[&rest[0]];
+    let item = c.producing.expect("the governor never leaves a city idle");
+    assert_eq!(c.governor_pick, Some(item));
+    let plain = |s: &GameState| {
+        let mut c = s.cities[&rest[0]].clone();
+        c.governor_pick = None;
+        economy::city_yield_totals(s, &c, c.producing, None).production
+    };
+    let made = |s: &GameState| {
+        let c = &s.cities[&rest[0]];
+        economy::city_yields(s, c)
+    };
+    let y = made(&s);
+    assert_eq!(y.total.production, plain(&s) + boost(plain(&s)));
+    assert!(y.sources.iter().any(|y| y.label.contains("Governor")));
+    // Hand-run cities wait for the player.
+    assert_eq!(s.cities[&hand[0]].producing, None);
 
-    // Active Grow project is respected and never overwritten even when Pattern has Granary.
-    s.cities
-        .get_mut(&seat)
-        .unwrap()
-        .province_pattern
-        .push(BuildingKind::Granary);
+    // Ordering the very same item makes it the player's.
+    let order = Order::SetProduction {
+        city: rest[0],
+        item,
+    };
+    let (s, _) = play(&s, vec![order]);
+    if s.cities[&rest[0]].producing == Some(item) {
+        assert_eq!(s.cities[&rest[0]].governor_pick, None);
+        assert_eq!(made(&s).total.production, plain(&s));
+    }
+}
+
+#[test]
+fn a_governors_project_is_boosted_and_gives_way_to_the_players_queue() {
+    let (mut s, _, rest) = empire(&[(5, 9)]);
+    let city = rest[0];
+    let project = ProductionItem::Project {
+        project: IndustryProject::Gold,
+    };
+    let c = s.cities.get_mut(&city).unwrap();
+    (c.producing, c.governor_pick) = (Some(project), Some(project));
+    assert!(boosted(&s.cities[&city], Some(project)));
+    s.player_mut(ME).techs.insert(TechId::Writing);
+    s.cities.get_mut(&city).unwrap().production_queue = vec![LIBRARY];
+    let (s, _) = play(&s, vec![]);
+    let c = &s.cities[&city];
+    assert_eq!((c.producing, c.governor_pick), (Some(LIBRARY), None));
+}
+
+/// Sparta's Treasury mission, whose work is a Gold project, begun in a province city.
+#[test]
+fn a_mission_takes_over_what_the_governor_was_already_making() {
+    use crate::missions::{Deed, Slot};
+    let slot = Slot::all()
+        .find(|s| {
+            let m = s.mission(Faction::Sparta);
+            matches!(
+                m.deeds,
+                [Deed::Treasury(_), Deed::Work(IndustryProject::Gold, _)]
+            )
+        })
+        .unwrap();
+    let [gold, science] = [IndustryProject::Gold, IndustryProject::Science]
+        .map(|project| ProductionItem::Project { project });
+    let mut s = world(Faction::Sparta);
+    let ids: Vec<CityId> = (0..6)
+        .map(|i| add_city(&mut s, ME, (3 + 3 * i, 3 + 3 * (i / 5)), 4))
+        .collect();
+    reconcile(&mut s, &mut vec![]);
+    let city = ids[5];
+    assert!(s.player(ME).provinces.of(city).is_some());
+    for t in TechId::ALL {
+        s.player_mut(ME).techs.insert(t);
+    }
+    s.world_age = slot.age();
+    for before in Slot::all().filter(|b| b.chapter < slot.chapter) {
+        s.player_mut(ME).missions.insert(
+            before.key(),
+            serde_json::from_value(serde_json::json!({
+                "city": ids[0], "city_name": "", "base_population": 1, "counts": [], "started": 1, "done": 1, "scoring": true
+            }))
+            .unwrap(),
+        );
+    }
+    let c = s.cities.get_mut(&city).unwrap();
+    (c.producing, c.governor_pick) = (Some(gold), Some(gold));
+    let begin = Order::PursueMission {
+        chapter: slot.chapter,
+        route: slot.route,
+        city: Some(city),
+    };
+    let (mut s, _) = play(&s, vec![begin]);
+    let c = &s.cities[&city];
+    assert_eq!((c.producing, c.governor_pick), (Some(gold), None));
+    let ran = |s: &GameState| s.player(ME).missions[&slot.key()].counts[1];
+    assert_eq!(ran(&s), 1, "the first turn counts");
+
+    // A governor's project gives way at once, so that turn counts too.
+    let c = s.cities.get_mut(&city).unwrap();
+    (c.producing, c.governor_pick) = (Some(science), Some(science));
+    let (s, _) = play(&s, vec![]);
+    let c = &s.cities[&city];
+    assert_eq!((c.producing, c.governor_pick), (Some(gold), None));
+    assert_eq!(ran(&s), 2);
+}
+
+#[test]
+fn an_empty_queue_hands_the_city_back() {
+    let (s, _, rest) = empire(&[(5, 9)]);
+    let clear = Order::SetProductionQueue {
+        city: rest[0],
+        queue: vec![],
+    };
+    let (s, _) = play(&s, vec![clear]);
+    assert!(s.cities[&rest[0]].governor_pick.is_some());
+}
+
+#[test]
+fn the_governor_never_picks_what_is_the_players_to_order() {
+    let (mut s, _, rest) = empire(&[(5, 9)]);
+    for t in TechId::ALL {
+        s.player_mut(ME).techs.insert(t);
+    }
+    for industry in [false, true] {
+        s.setup.rule_experiments.industry = industry;
+        for focus in [
+            ProvinceFocus::Balanced,
+            ProvinceFocus::Food,
+            ProvinceFocus::Industry,
+            ProvinceFocus::Gold,
+            ProvinceFocus::Science,
+        ] {
+            let mut c = s.cities[&rest[0]].clone();
+            for _ in 0..60 {
+                let item = governor::choose(&s, &c, focus, None).expect("never idle");
+                match item {
+                    ProductionItem::Building { building } => {
+                        let rules = s.setup.rule_experiments;
+                        let need =
+                            crate::resources::building_need_in(rules, s.player(ME), building);
+                        assert_eq!(need, None, "{building:?}");
+                        assert!(!crate::data::is_walls_line(building));
+                        c.buildings.insert(building);
+                    }
+                    ProductionItem::Improvement { .. } => break,
+                    ProductionItem::Project { .. } => break,
+                    other => panic!("{other:?} is the player's to order"),
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn focus_steers_the_first_build() {
+    let (mut s, _, rest) = empire(&[(5, 9)]);
+    for t in TechId::ALL {
+        s.player_mut(ME).techs.insert(t);
+    }
+    let first = |focus| {
+        let mut c = s.cities[&rest[0]].clone();
+        c.population = 8;
+        governor::choose(&s, &c, focus, None)
+    };
+    let science = first(ProvinceFocus::Science);
+    assert_eq!(science, Some(LIBRARY));
+    assert_ne!(first(ProvinceFocus::Gold), science);
+}
+
+#[test]
+fn every_people_gets_a_governor_that_always_has_work() {
+    for faction in Faction::ALL {
+        let mut s = world(faction);
+        let mut last = CityId(0);
+        for i in 0..6 {
+            last = add_city(&mut s, ME, (3 + 3 * i, 3), 4);
+        }
+        for _ in 0..12 {
+            s = resolve_turn(&s, &BTreeMap::new()).0;
+            let c = &s.cities[&last];
+            assert!(c.producing.is_some(), "{faction:?} idle on {}", s.turn);
+        }
+    }
+}
+
+#[test]
+fn a_city_taken_in_war_keeps_its_place_until_peace() {
+    let (mut s, hand, rest) = empire(&[(3, 6), (30, 20)]);
+    war(&mut s, true);
+    battle::capture_city(&mut s, hand[0], FOE, &mut vec![]);
+    reconcile(&mut s, &mut vec![]);
+    assert!(s.player(ME).provinces.hand_run.contains(&hand[0]));
+    assert!(replacements(&s, ME).is_empty());
+
+    // Won back: its own place again.
+    let mut back = s.clone();
+    battle::capture_city(&mut back, hand[0], ME, &mut vec![]);
+    reconcile(&mut back, &mut vec![]);
+    assert_eq!(back.player(ME).provinces.hand_run, hand);
+
+    // Peace settles the loss: the bordering province city is offered, the far one is not.
+    war(&mut s, false);
+    reconcile(&mut s, &mut vec![]);
+    let near = s.cities[&rest[0]].pos;
+    for n in near.within(3) {
+        let t = s.map.get_mut(n).unwrap();
+        if t.city.is_none() {
+            (t.owner, t.city) = (Some(ME), Some(rest[0]));
+        }
+    }
+    // Its land now meets the second hand-run city's.
+    let v = player_view(&s, ME).provinces;
+    assert!(v.offer);
+    assert_eq!(v.replacements, [rest[0]]);
+
+    // A no ends the prompt, not the choice.
+    apply_order(&mut s, ME, &Order::RunByHand { city: None });
+    let v = player_view(&s, ME).provinces;
+    assert!(!v.offer && v.replacements == [rest[0]]);
+    apply_order(
+        &mut s,
+        ME,
+        &Order::RunByHand {
+            city: Some(rest[0]),
+        },
+    );
+    let own = &s.player(ME).provinces;
+    assert!(own.hand_run.contains(&rest[0]) && own.of(rest[0]).is_none());
+    assert_eq!(own.hand_run.len(), HAND_RUN_CITIES);
+
+    // Taken again later, the lost city finds its place filled.
+    war(&mut s, true);
+    battle::capture_city(&mut s, hand[0], ME, &mut vec![]);
+    reconcile(&mut s, &mut vec![]);
+    assert!(s.player(ME).provinces.of(hand[0]).is_some());
+}
+
+#[test]
+fn a_small_empire_without_provinces_fills_its_own_places() {
+    let mut s = world(Faction::Rome);
+    let a = add_city(&mut s, ME, (3, 3), 3);
+    let b = add_city(&mut s, ME, (30, 3), 3);
+    reconcile(&mut s, &mut vec![]);
+    s.cities.remove(&b);
+    reconcile(&mut s, &mut vec![]);
+    assert!(!s.player(ME).provinces.offer);
+    let c = add_city(&mut s, ME, (30, 20), 3);
+    reconcile(&mut s, &mut vec![]);
+    assert_eq!(s.player(ME).provinces.hand_run, [a, c]);
+}
+
+#[test]
+fn a_captured_city_joins_a_province_at_once() {
+    let (mut s, ..) = empire(&[(5, 9)]);
+    let town = add_city(&mut s, FOE, (8, 9), 4);
+    reconcile(&mut s, &mut vec![]);
+    war(&mut s, true);
+    battle::capture_city(&mut s, town, ME, &mut vec![]);
+    reconcile(&mut s, &mut vec![]);
+    let own = &s.player(ME).provinces;
+    assert_eq!(own.of(town).map(|p| p.id), Some(own.provinces[0].id));
+}
+
+#[test]
+fn the_forge_is_asked_for_once() {
+    let (mut s, _, rest) = empire(&[(5, 9)]);
+    for t in TechId::ALL {
+        s.player_mut(ME).techs.insert(t);
+    }
+    let c = s.cities.get_mut(&rest[0]).unwrap();
+    c.population = 12;
+    c.buildings.insert(BuildingKind::Workshop);
+    // One Iron deposit, improved, is enough for one Forge.
+    let mine = s.cities[&rest[0]].pos.neighbors()[0];
+    let t = s.map.get_mut(mine).unwrap();
+    (t.terrain, t.improved) = (Terrain::Hills, true);
+    t.resource = Some(crate::resources::Resource::Iron);
+    assert!(asks_forge(&s, &s.cities[&rest[0]]));
+    assert!(!governor::may_pick(&s, &s.cities[&rest[0]], FORGE));
+    let (s, _) = play(&s, vec![Order::DeclineForge { city: rest[0] }]);
+    assert!(!asks_forge(&s, &s.cities[&rest[0]]));
+    // Still the player's to build.
+    let order = Order::SetProduction {
+        city: rest[0],
+        item: FORGE,
+    };
+    assert_eq!(validate_orders(&s, ME, &[order]), Vec::new());
+}
+
+#[test]
+fn a_standard_game_has_no_provinces() {
+    let (mut s, ..) = empire(&[(5, 9)]);
+    s.setup.rule_experiments.provinces = false;
+    for p in &mut s.players {
+        p.provinces = Provinces::default();
+    }
+    let (s, _) = resolve_turn(&s, &BTreeMap::new());
+    assert!(s.players.iter().all(|p| p.provinces.is_empty()));
+    assert!(s.cities.values().all(|c| c.producing.is_none()));
+    let view = serde_json::to_value(player_view(&s, ME)).unwrap();
+    assert!(view.get("provinces").is_none());
+    let focus = Order::SetProvinceFocus {
+        province: 0,
+        focus: ProvinceFocus::Gold,
+    };
+    assert_eq!(validate_orders(&s, ME, &[focus]).len(), 1);
+}
+
+#[test]
+fn a_saved_game_keeps_its_provinces() {
+    let (s, ..) = empire(&[(5, 9)]);
+    let (s, _) = resolve_turn(&s, &BTreeMap::new());
+    let json = serde_json::to_string(&s).unwrap();
+    let back: GameState = serde_json::from_str(&json).unwrap();
+    assert_eq!(back.player(ME).provinces, s.player(ME).provinces);
+}
+
+/// Only the governor's pick is boosted, in every view, and a cache kept between views never
+/// carries the boost over to a build the player took over. Debug builds also check every cached
+/// read against a fresh one.
+#[test]
+fn a_boost_never_leaks_into_another_builds_forecast() {
+    use crate::view::{ViewDetail, player_view_cached, player_view_detail, public_view};
+    let food = ProductionItem::Project {
+        project: IndustryProject::Food,
+    };
+    for pick in [LIBRARY, food] {
+        let (mut s, _, rest) = empire(&[(5, 9)]);
+        s.player_mut(ME).techs.insert(TechId::Writing);
+        let city = rest[0];
+        let c = s.cities.get_mut(&city).unwrap();
+        c.population = 5;
+        (c.producing, c.governor_pick) = (Some(pick), Some(pick));
+        let mut cache = crate::yields_cache::ViewCache::default();
+        let cached = |s: &GameState, cache: &mut crate::yields_cache::ViewCache| {
+            player_view_cached(s, ME, &public_view(s), ViewDetail::Full, cache)
+        };
+        let boosted = cached(&s, &mut cache);
+        assert_eq!(boosted, player_view(&s, ME));
+        let made = |v: &crate::view::PlayerView, item: ProductionItem| {
+            let c = v.cities.iter().find(|c| c.id == city).unwrap();
+            let options = &c.detail.as_ref().unwrap().options;
+            options
+                .iter()
+                .find(|o| o.item == item)
+                .map(|o| o.yields.total)
+        };
+        let unit = ProductionItem::Unit {
+            unit: UnitKind::Spearman,
+        };
+        assert_eq!(
+            made(
+                &player_view_detail(&s, ME, &public_view(&s), ViewDetail::Decisions),
+                unit
+            ),
+            made(&boosted, unit)
+        );
+        s.cities.get_mut(&city).unwrap().governor_pick = None;
+        assert_eq!(cached(&s, &mut cache), player_view(&s, ME));
+    }
+}
+
+/// A rival of the same people may use the same names, so its provinces stay unknown to us.
+#[test]
+fn an_unseen_rivals_provinces_change_nothing_in_our_view() {
+    let mut s = world(Faction::Rome);
+    s.players[1].faction = Faction::Rome;
+    for i in 0..5 {
+        add_city(&mut s, ME, (3 + 3 * i, 3), 4);
+    }
+    reconcile(&mut s, &mut vec![]);
+    let before = player_view(&s, ME).provinces;
+    for i in 0..5 {
+        add_city(&mut s, FOE, (30 + 3 * i, 24), 4);
+    }
+    reconcile(&mut s, &mut vec![]);
+    let theirs = &s.player(FOE).provinces.provinces;
+    assert_eq!(Some(&theirs[0].name), before.next_name.as_ref());
+    assert_eq!(player_view(&s, ME).provinces, before);
+}
+
+/// Egypt's Grow makes no Production, so the governor's boost goes to the surplus Food that grows it.
+#[test]
+fn a_governors_grow_project_gains_surplus_food() {
+    let mut s = world(Faction::Egypt);
+    let ids: Vec<CityId> = (0..6)
+        .map(|i| add_city(&mut s, ME, (3 + 3 * i, 3 + 3 * (i / 5)), 4))
+        .collect();
+    reconcile(&mut s, &mut vec![]);
     let grow = ProductionItem::Project {
         project: IndustryProject::Grow,
     };
-    s.cities.get_mut(&member).unwrap().producing = Some(grow);
-    let (s, _) = resolve_turn(&s, &BTreeMap::new());
-    assert_eq!(s.cities[&member].producing, Some(grow));
-
-    // 2. Byzantium: WallsOfConstantinople is never added to Pattern; bought city transfers Annexed.
-    let mut s2 = test_state(true);
-    let byz = PlayerId(0);
-    let seller = PlayerId(1);
-    s2.player_mut(byz).faction = Faction::Byzantium;
-    s2.player_mut(byz).techs.insert(TechId::Engineering);
-    s2.player_mut(byz).techs.insert(TechId::Feudalism);
-    let byz_cap = add_city(&mut s2, byz, Hex::from_offset(8, 8), 4);
-    s2.cities
-        .get_mut(&byz_cap)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Roadworks);
-    s2.cities
-        .get_mut(&byz_cap)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::WallsOfConstantinople);
-    s2.cities
-        .get_mut(&byz_cap)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Granary);
-    let pattern = provinces::seed_pattern(&s2.cities[&byz_cap]);
-    assert!(pattern.contains(&BuildingKind::Granary));
-    assert!(!pattern.contains(&BuildingKind::WallsOfConstantinople));
-
-    let sold = add_city(&mut s2, seller, Hex::from_offset(12, 8), 2);
-    s2.cities.get_mut(&sold).unwrap().province_seat = true;
-    let mut ev = Vec::new();
-    crate::buy_city::transfer_city(&mut s2, sold, byz, &mut ev);
-    assert_eq!(s2.cities[&sold].owner, byz);
-    assert!(!s2.cities[&sold].province_seat);
-    assert_eq!(s2.cities[&sold].disposition, CityDisposition::Annexed);
+    let food = |s: &GameState| economy::city_yields(s, &s.cities[&ids[5]]).total.food;
+    let c = s.cities.get_mut(&ids[5]).unwrap();
+    (c.producing, c.governor_pick) = (Some(grow), None);
+    let plain = food(&s);
+    let surplus = plain - crate::data::FOOD_PER_POP * 4;
+    assert!(surplus > 0);
+    s.cities.get_mut(&ids[5]).unwrap().governor_pick = Some(grow);
+    assert_eq!(food(&s), plain + boost(surplus));
 }
 
+/// A governor scores an upgrade by what it adds, without counting the tier it replaces again.
 #[test]
-fn view_cache_invalidates_across_occupy_and_annex_full_and_decisions() {
-    let mut s = test_state(true);
-    let p0 = PlayerId(0);
-    let p1 = PlayerId(1);
-    let _p0_cap = add_city(&mut s, p0, Hex::from_offset(4, 4), 3);
-    let town = add_city(&mut s, p1, Hex::from_offset(10, 8), 3);
-
-    // Capture town -> Pending, then resolve Occupy and let it settle for two peaceful turns with 0 resistance.
-    let mut ev = Vec::new();
-    battle::capture_city(&mut s, town, p0, &mut ev);
-    s.cities.get_mut(&town).unwrap().resistance = 0;
-    s.cities.get_mut(&town).unwrap().occupied_from = None;
-    let (mut s, _) = resolve_turn(
-        &s,
-        &orders_for(
-            p0,
-            vec![Order::SetCityDisposition {
-                city: town,
-                disposition: CityDispositionChoice::Occupy,
-            }],
-        ),
-    );
-    for _ in 0..2 {
-        s = resolve_turn(&s, &BTreeMap::new()).0;
-    }
-    assert_eq!(s.cities[&town].disposition, CityDisposition::Occupied);
-    assert_eq!(s.cities[&town].resistance, 0);
-
-    // Populate persistent ViewCaches for both Full and Decisions views while Occupied.
-    let mut full_cache = crate::yields_cache::ViewCache::default();
-    let mut dec_cache = crate::yields_cache::ViewCache::default();
-    let pub_occ = crate::view::public_view(&s);
-    let occ_full = crate::view::player_view_cached(
-        &s,
-        p0,
-        &pub_occ,
-        crate::view::ViewDetail::Full,
-        &mut full_cache,
-    );
-    let occ_full_fresh =
-        crate::view::player_view_detail(&s, p0, &pub_occ, crate::view::ViewDetail::Full);
-    assert_eq!(occ_full, occ_full_fresh);
-    let occ_dec = crate::view::player_view_cached(
-        &s,
-        p0,
-        &pub_occ,
-        crate::view::ViewDetail::Decisions,
-        &mut dec_cache,
-    );
-    let occ_dec_fresh =
-        crate::view::player_view_detail(&s, p0, &pub_occ, crate::view::ViewDetail::Decisions);
-    assert_eq!(occ_dec, occ_dec_fresh);
-    let occ_y = occ_full
-        .cities
-        .iter()
-        .find(|c| c.id == town)
-        .unwrap()
-        .detail
-        .as_ref()
-        .unwrap()
-        .yields
-        .total;
-    assert_eq!(occ_y, Yields::ZERO);
-
-    // Now Annex and reuse the SAME persistent ViewCaches for both Full and Decisions views!
-    let (s_annex, _) = resolve_turn(
-        &s,
-        &orders_for(
-            p0,
-            vec![Order::SetCityDisposition {
-                city: town,
-                disposition: CityDispositionChoice::Annex,
-            }],
-        ),
-    );
-    assert_eq!(s_annex.cities[&town].disposition, CityDisposition::Annexed);
-
-    let pub_annex = crate::view::public_view(&s_annex);
-    let annex_full = crate::view::player_view_cached(
-        &s_annex,
-        p0,
-        &pub_annex,
-        crate::view::ViewDetail::Full,
-        &mut full_cache,
-    );
-    let annex_full_fresh =
-        crate::view::player_view_detail(&s_annex, p0, &pub_annex, crate::view::ViewDetail::Full);
-    assert_eq!(annex_full, annex_full_fresh);
-    let annex_dec = crate::view::player_view_cached(
-        &s_annex,
-        p0,
-        &pub_annex,
-        crate::view::ViewDetail::Decisions,
-        &mut dec_cache,
-    );
-    let annex_dec_fresh = crate::view::player_view_detail(
-        &s_annex,
-        p0,
-        &pub_annex,
-        crate::view::ViewDetail::Decisions,
-    );
-    assert_eq!(annex_dec, annex_dec_fresh);
-
-    let annex_y = annex_full
-        .cities
-        .iter()
-        .find(|c| c.id == town)
-        .unwrap()
-        .detail
-        .as_ref()
-        .unwrap()
-        .yields
-        .total;
-    assert!(
-        annex_y.food > 0 && annex_y.production > 0,
-        "cached yields must refresh immediately on Annex, got {annex_y:?}"
-    );
-}
-
-#[test]
-fn pending_loophole_closed_no_choice_auto_resolves_and_redundant_transitions_rejected() {
-    let mut s = test_state(true);
-    let p0 = PlayerId(0);
-    let p1 = PlayerId(1);
-    s.player_mut(p0).techs.insert(TechId::IronWorking);
-    let p0_cap = add_city(&mut s, p0, Hex::from_offset(4, 4), 3);
-    let town = add_city(&mut s, p1, Hex::from_offset(10, 8), 4);
-    let iron_hex = Hex::from_offset(11, 8);
-    s.map.get_mut(iron_hex).unwrap().terrain = Terrain::Hills;
-    s.map.get_mut(iron_hex).unwrap().resource = Some(Resource::Iron);
-    s.map.get_mut(iron_hex).unwrap().improved = true;
-    s.map.get_mut(iron_hex).unwrap().owner = Some(p1);
-    s.map.get_mut(iron_hex).unwrap().city = Some(town);
-
-    // Redundant Annex on own original capital is refused and emits no CityDispositionSet event.
-    let cap_errs = validate_orders(
-        &s,
-        p0,
-        &[Order::SetCityDisposition {
-            city: p0_cap,
-            disposition: CityDispositionChoice::Annex,
-        }],
-    );
-    assert_eq!(cap_errs.len(), 1);
-    assert!(cap_errs[0].message.contains("already Annexed"));
-    let (_, cap_events) = resolve_turn(
-        &s,
-        &orders_for(
-            p0,
-            vec![Order::SetCityDisposition {
-                city: p0_cap,
-                disposition: CityDispositionChoice::Annex,
-            }],
-        ),
-    );
-    assert!(
-        !cap_events
-            .iter()
-            .any(|e| matches!(e, Event::CityDispositionSet { .. }))
-    );
-
-    // Capture town -> Pending. Even with resistance = 0 and peace, Pending behaves like an
-    // unannexed outpost (0 yields, 0 growth, 0 unguarded deposit supply).
-    let mut ev = Vec::new();
-    battle::capture_city(&mut s, town, p0, &mut ev);
-    s.cities.get_mut(&town).unwrap().resistance = 0;
-    s.cities.get_mut(&town).unwrap().occupied_from = None;
-    assert_eq!(s.cities[&town].disposition, CityDisposition::Pending);
-    assert_eq!(
-        economy::city_yields(&s, &s.cities[&town]).total,
-        Yields::ZERO
-    );
-    assert_eq!(income(&s, p0, SupplyKind::Iron), 0);
-
-    // Skipped / disconnected turn (empty orders): auto-resolves Pending -> Occupied cleanly!
-    let (mut s_after, events) = resolve_turn(&s, &BTreeMap::new());
-    assert_eq!(s_after.cities[&town].disposition, CityDisposition::Occupied);
-    assert_eq!(s_after.cities[&town].population, 2);
-    assert_eq!(s_after.cities[&town].production_stored, 0);
-    assert!(events.iter().any(|e| matches!(
-        e,
-        Event::CityDispositionSet {
-            owner,
-            city,
-            disposition: CityDispositionChoice::Occupy
-        } if *owner == p0 && *city == town
-    )));
-
-    // Redundant Occupy on an already Occupied town is refused and emits no event!
-    let occ_errs = validate_orders(
-        &s_after,
-        p0,
-        &[Order::SetCityDisposition {
-            city: town,
-            disposition: CityDispositionChoice::Occupy,
-        }],
-    );
-    assert_eq!(occ_errs.len(), 1);
-    assert!(occ_errs[0].message.contains("already Occupied"));
-    let (s_repeat, repeat_events) = resolve_turn(
-        &s_after,
-        &orders_for(
-            p0,
-            vec![Order::SetCityDisposition {
-                city: town,
-                disposition: CityDispositionChoice::Occupy,
-            }],
-        ),
-    );
-    assert!(
-        !repeat_events
-            .iter()
-            .any(|e| matches!(e, Event::CityDispositionSet { .. }))
-    );
-    // Over 4 more empty turns it never grows or banks production.
-    s_after = s_repeat;
-    for _ in 0..4 {
-        s_after = resolve_turn(&s_after, &BTreeMap::new()).0;
-    }
-    assert_eq!(s_after.cities[&town].disposition, CityDisposition::Occupied);
-    assert_eq!(s_after.cities[&town].population, 2);
-    assert_eq!(s_after.cities[&town].production_stored, 0);
-
-    // Wartime freeze case: Pending capture while at war also auto-resolves to Occupied on a skipped turn.
-    let town2 = add_city(&mut s, p1, Hex::from_offset(14, 10), 2);
-    let pair = crate::diplomacy::pair(s.team_of(p0), s.team_of(p1));
-    if let Some(d) = &mut s.diplomacy
-        && let Some(r) = d.relations.iter_mut().find(|r| (r.a, r.b) == pair)
-    {
-        r.state = crate::diplomacy::RelationState::War;
-    }
-    battle::capture_city(&mut s, town2, p0, &mut ev);
-    assert_eq!(s.cities[&town2].disposition, CityDisposition::Pending);
-    assert!(crate::rules::occupation::city_freeze(&s, &s.cities[&town2]).is_some());
-    let (s_war, _) = resolve_turn(&s, &BTreeMap::new());
-    assert_eq!(s_war.cities[&town2].disposition, CityDisposition::Occupied);
-}
-
-#[test]
-fn outpost_owner_only_garrison_supply_reason_and_inca_imperial_granaries() {
-    // 3-player game where p0 and p2 are teammates, p1 is the enemy.
-    let mut setup = GameSetup::all_ai(77);
-    setup.width = 32;
-    setup.height = 24;
-    setup.barbarians = false;
-    setup.rule_experiments.provinces = true;
-    setup.rule_experiments.start_met = true;
-    setup.players.truncate(3);
-    setup.players[0].faction = Faction::Inca;
-    setup.players[0].team = TeamId(0);
-    setup.players[1].faction = Faction::Germany;
-    setup.players[1].team = TeamId(1);
-    setup.players[2].faction = Faction::Switzerland;
-    setup.players[2].team = TeamId(0);
-    let mut s = blank_game(&setup, Map::new(32, 24, Terrain::Grassland));
-    let p0 = PlayerId(0);
-    let p1 = PlayerId(1);
-    let ally = PlayerId(2);
-    let _p0_cap = add_city(&mut s, p0, Hex::from_offset(4, 4), 2);
-    let _p1_cap = add_city(&mut s, p1, Hex::from_offset(28, 20), 2);
-    let _ally_cap = add_city(&mut s, ally, Hex::from_offset(4, 20), 2);
-    s.player_mut(p0).techs.insert(TechId::IronWorking);
-    s.player_mut(p0).techs.insert(TechId::Engineering);
-
-    let net_food_before = crate::goals::inca_net_food(&s, p0);
-    let outpost_pos = Hex::from_offset(14, 12);
-    let outpost = add_city(&mut s, p1, outpost_pos, 2);
-    s.cities
-        .get_mut(&outpost)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Roadworks);
-    // Centre Iron deposit on the outpost tile itself.
-    s.map.get_mut(outpost_pos).unwrap().terrain = Terrain::Hills;
-    s.map.get_mut(outpost_pos).unwrap().resource = Some(Resource::Iron);
-    s.map.get_mut(outpost_pos).unwrap().owner = Some(p1);
-    s.map.get_mut(outpost_pos).unwrap().city = Some(outpost);
-
-    let mut ev = Vec::new();
-    battle::capture_city(&mut s, outpost, p0, &mut ev);
-    s.cities.get_mut(&outpost).unwrap().resistance = 0;
-    s.cities.get_mut(&outpost).unwrap().occupied_from = None;
-    s.cities.get_mut(&outpost).unwrap().disposition = CityDisposition::Occupied;
-
-    // 1. Teammate's Spearman alone does NOT activate outpost Iron supply or Roadworks hub!
-    let _ally_guard = spawn_unit(&mut s, ally, UnitKind::Spearman, outpost_pos);
-    assert!(
-        !provinces::city_garrisoned(&s, &s.cities[&outpost]),
-        "teammate's unit must NOT count as the outpost owner's garrison"
-    );
-    assert!(!provinces::road_hub_active(&s, &s.cities[&outpost]));
-    assert_eq!(income(&s, p0, SupplyKind::Iron), 0);
-
-    // 2. The stockpile row distinguishes unguarded outpost from "enemy on tile"!
-    let v = player_view(&s, p0);
-    let iron_view = v
-        .stockpiles
-        .iter()
-        .find(|row| row.kind == SupplyKind::Iron)
-        .unwrap();
-    let dep = iron_view
-        .deposits
-        .iter()
-        .find(|d| d.hex == outpost_pos)
-        .unwrap();
-    assert!(!dep.blocked, "no enemy is on the deposit");
-    assert!(dep.unguarded_outpost);
-    assert_eq!(dep.supply, 0);
-    assert!(
-        iron_view
-            .income
-            .parts
-            .iter()
-            .any(|(label, val)| label.contains("outpost needs garrison") && *val == 0),
-        "expected 'outpost needs garrison', got {:?}",
-        iron_view.income.parts
-    );
-    assert!(
-        !iron_view
-            .income
-            .parts
-            .iter()
-            .any(|(label, _)| label.contains("enemy on tile")),
-        "must never report 'enemy on tile' for an unguarded outpost"
-    );
-
-    // 3. Inca Imperial Granaries: Occupied pop-2 town contributes 0 net Food (not -4)!
-    assert_eq!(
-        crate::goals::inca_net_food(&s, p0),
-        net_food_before,
-        "Occupied outpost must contribute 0 net Food to Inca Imperial Granaries"
-    );
-
-    // 4. Owner's own Spearman activates both centre Iron (+3) and road hub!
-    s.units.clear();
-    let _own_guard = spawn_unit(&mut s, p0, UnitKind::Spearman, outpost_pos);
-    assert!(provinces::city_garrisoned(&s, &s.cities[&outpost]));
-    assert!(provinces::road_hub_active(&s, &s.cities[&outpost]));
-    assert_eq!(income(&s, p0, SupplyKind::Iron), 3);
-}
-
-#[test]
-fn occupied_outpost_blocks_military_services_but_allows_outgoing_evacuation() {
-    let mut s = test_state(true);
-    let p0 = PlayerId(0);
-    let p1 = PlayerId(1);
-    s.player_mut(p0).faction = Faction::Inca;
-    s.player_mut(p0).gold = 2000;
-    for tech in [
-        TechId::IronWorking,
-        TechId::Mathematics,
-        TechId::Feudalism,
-        TechId::Combustion,
-        TechId::AirPower,
-        TechId::Electronics,
-        TechId::JetEngines,
-        TechId::StealthTechnology,
+fn a_governor_counts_an_upgrades_own_gain_only() {
+    let mut s = world(Faction::Rome);
+    let id = add_city(&mut s, ME, (6, 6), 6);
+    let total = |c: &City| economy::city_yield_totals(&s, c, None, None);
+    for (lower, upper) in [
+        (BuildingKind::Library, BuildingKind::University),
+        (BuildingKind::Market, BuildingKind::Bank),
+        (BuildingKind::Workshop, BuildingKind::Factory),
     ] {
-        s.player_mut(p0).techs.insert(tech);
+        let plain = s.cities[&id].clone();
+        let mut city = plain.clone();
+        economy::install_building(&mut city, lower);
+        let gain = crate::governor::building_gain(&s, &city, total(&city), upper);
+        let from_nothing = crate::governor::building_gain(&s, &plain, total(&plain), upper);
+        let first = total(&city) - total(&plain);
+        assert_eq!(first + gain, from_nothing, "{upper:?}");
     }
-    let home = add_city(&mut s, p0, Hex::from_offset(4, 4), 4);
-    let outpost_pos = Hex::from_offset(10, 8);
-    let outpost = add_city(&mut s, p1, outpost_pos, 1);
-
-    // Give p0 Iron, Oil, and Silicon deposits at home so supply is not the blocker.
-    for (idx, res) in [Resource::Iron, Resource::Oil, Resource::Silicon]
-        .into_iter()
-        .enumerate()
-    {
-        let h = Hex::from_offset(4 + idx as i32 + 1, 4);
-        let t = s.map.get_mut(h).unwrap();
-        t.owner = Some(p0);
-        t.city = Some(home);
-        t.resource = Some(res);
-        t.improved = true;
-    }
-
-    // Capture outpost and set it to Occupied.
-    let mut ev = Vec::new();
-    battle::capture_city(&mut s, outpost, p0, &mut ev);
-    s.cities.get_mut(&outpost).unwrap().resistance = 0;
-    s.cities.get_mut(&outpost).unwrap().occupied_from = None;
-    s.cities.get_mut(&outpost).unwrap().disposition = CityDisposition::Occupied;
-
-    // 1. Incoming Fighter rebase INTO Occupied outpost is refused (validation + resolution).
-    let home_fighter = crate::state::Aircraft {
-        id: UnitId(500),
-        kind: UnitKind::Fighter,
-        city: home,
-        hp: 100,
-        xp: 0,
-        promotions: Vec::new(),
-        name: None,
-        record: Default::default(),
-    };
-    s.aircraft.push(home_fighter);
-    let rebase_errs = validate_orders(
-        &s,
-        p0,
-        &[Order::Rebase {
-            plane: UnitId(500),
-            to: outpost,
-        }],
-    );
-    assert_eq!(rebase_errs.len(), 1);
-    assert!(rebase_errs[0].message.contains("occupied outpost"));
-
-    // 2. Aircraft already based in an Occupied outpost cannot upgrade (validation + preview),
-    //    yet CAN evacuate (rebase OUT to an Annexed city) even on a final raze tick!
-    let outpost_fighter = crate::state::Aircraft {
-        id: UnitId(501),
-        kind: UnitKind::Fighter,
-        city: outpost,
-        hp: 100,
-        xp: 0,
-        promotions: Vec::new(),
-        name: None,
-        record: Default::default(),
-    };
-    s.aircraft.push(outpost_fighter);
-    let air_up_errs = validate_orders(
-        &s,
-        p0,
-        &[Order::UpgradeAircraft {
-            plane: UnitId(501),
-            to: None,
-        }],
-    );
-    assert_eq!(air_up_errs.len(), 1);
-    assert!(air_up_errs[0].message.contains("occupied outpost"));
-    let v = player_view(&s, p0);
-    let plane_view = v.aircraft.iter().find(|a| a.id == UnitId(501)).unwrap();
-    assert_eq!(plane_view.upgrade_cost, None);
-    assert!(plane_view.upgrade_options.is_empty());
-
-    // 3. Free Inca land unit upgrade (Spearman -> Pikeman) and Siege equip are blocked inside
-    //    the Occupied outpost (validation + view preview)!
-    let spear = spawn_unit(&mut s, p0, UnitKind::Spearman, outpost_pos);
-    let up_errs = validate_orders(&s, p0, &[Order::UpgradeUnit { unit: spear }]);
-    assert_eq!(up_errs.len(), 1);
-    assert!(up_errs[0].message.contains("occupied outpost"));
-    let siege_errs = validate_orders(&s, p0, &[Order::UpgradeSiege { unit: spear }]);
-    assert_eq!(siege_errs.len(), 1);
-    assert!(siege_errs[0].message.contains("occupied outpost"));
-    let v_unit = player_view(&s, p0);
-    assert_eq!(
-        v_unit
-            .units
-            .iter()
-            .find(|u| u.id == spear)
-            .unwrap()
-            .upgrade_cost,
-        None
-    );
-
-    // 4. Outgoing aircraft evacuation before a final raze tick succeeds!
-    let (s_evac, _) = resolve_turn(
-        &s,
-        &orders_for(
-            p0,
-            vec![
-                Order::SetCityDisposition {
-                    city: outpost,
-                    disposition: CityDispositionChoice::Raze,
-                },
-                Order::Rebase {
-                    plane: UnitId(501),
-                    to: home,
-                },
-            ],
-        ),
-    );
-    assert!(!s_evac.cities.contains_key(&outpost));
-    assert!(
-        s_evac
-            .aircraft
-            .iter()
-            .any(|a| a.id == UnitId(501) && a.city == home),
-        "outgoing evacuation before final raze tick must succeed"
-    );
-}
-
-#[test]
-fn explicit_empty_queue_honored_and_manual_override_eta_separated() {
-    let mut s = test_state(true);
-    let p0 = PlayerId(0);
-    s.player_mut(p0).techs.insert(TechId::Feudalism);
-    s.player_mut(p0).techs.insert(TechId::Engineering);
-    let seat = add_city(&mut s, p0, Hex::from_offset(8, 8), 3);
-    let member = add_city(&mut s, p0, Hex::from_offset(12, 8), 3);
-    s.cities
-        .get_mut(&seat)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Roadworks);
-    s.cities
-        .get_mut(&seat)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Granary);
-
-    let (s, _) = resolve_turn(
-        &s,
-        &orders_for(
-            p0,
-            vec![Order::SetProvinceSeat {
-                city: seat,
-                active: true,
-            }],
-        ),
-    );
-    assert_eq!(
-        s.cities[&member].producing,
-        Some(ProductionItem::Building {
-            building: BuildingKind::Granary
-        })
-    );
-
-    // 1. Explicit legal empty SetProductionQueue on a member is NOT replaced by Granary
-    //    and spends 0 Production on Granary across both scheduling calls!
-    let banked_before = s.cities[&member].production_stored;
-    let (s_cleared, _) = resolve_turn(
-        &s,
-        &orders_for(
-            p0,
-            vec![Order::SetProductionQueue {
-                city: member,
-                queue: Vec::new(),
-            }],
-        ),
-    );
-    assert_eq!(
-        s_cleared.cities[&member].producing, None,
-        "explicit empty SetProductionQueue must remain empty through end of turn"
-    );
-    assert_eq!(
-        s_cleared.cities[&member].banked(ProductionItem::Building {
-            building: BuildingKind::Granary
-        }),
-        banked_before,
-        "explicit empty queue must not spend Production on an auto-scheduled Granary"
-    );
-
-    // 2. Manual override on the sole member keeps remaining_pattern_production > 0,
-    //    while estimated_turns becomes None (no automatic schedule to finish it)!
-    let (s_over, _) = resolve_turn(
-        &s_cleared,
-        &orders_for(
-            p0,
-            vec![Order::SetCityProvinceOverride {
-                city: member,
-                manual: true,
-            }],
-        ),
-    );
-    let v = player_view(&s_over, p0);
-    let pv = v.provinces.iter().find(|p| p.seat == seat).unwrap();
-    assert!(pv.remaining_pattern_production > 0);
-    assert_eq!(
-        pv.estimated_turns, None,
-        "sole member on manual override must report estimated_turns = None"
-    );
-    assert_eq!(pv.manual_overrides, vec![member]);
-}
-
-#[test]
-fn province_eta_credits_unassigned_production_once_and_excludes_razing_members() {
-    let mut s = test_state(true);
-    let p0 = PlayerId(0);
-    let p1 = PlayerId(1);
-    s.player_mut(p0).techs.insert(TechId::Feudalism);
-    s.player_mut(p0).techs.insert(TechId::Engineering);
-    s.player_mut(p0).techs.insert(TechId::Currency);
-    let seat = add_city(&mut s, p0, Hex::from_offset(8, 8), 3);
-    let member = add_city(&mut s, p0, Hex::from_offset(12, 8), 2);
-    s.cities
-        .get_mut(&seat)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Roadworks);
-    s.cities
-        .get_mut(&seat)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Granary);
-
-    let (mut s, _) = resolve_turn(
-        &s,
-        &orders_for(
-            p0,
-            vec![Order::SetProvinceSeat {
-                city: seat,
-                active: true,
-            }],
-        ),
-    );
-
-    // 1. Give member 49 unassigned Production + explicit empty queue: next turn it banks to >=50
-    //    (50-Prod Granary), so province forecast must say 0 remaining & 1 turn (NOT 50 / 17t)!
-    {
-        let m = s.cities.get_mut(&member).unwrap();
-        m.producing = None;
-        m.production_banked.clear();
-        m.production_stored = 49;
-    }
-    let v_before = player_view(&s, p0);
-    let pv_before = v_before.provinces.iter().find(|p| p.seat == seat).unwrap();
-    assert_eq!(pv_before.remaining_pattern_production, 1);
-    assert_eq!(pv_before.estimated_turns, Some(1));
-
-    let (s_idle, _) = resolve_turn(
-        &s,
-        &orders_for(
-            p0,
-            vec![Order::SetProductionQueue {
-                city: member,
-                queue: Vec::new(),
-            }],
-        ),
-    );
-    assert_eq!(s_idle.cities[&member].producing, None);
-    assert!(s_idle.cities[&member].production_stored >= 50);
-    let v_idle = player_view(&s_idle, p0);
-    let pv_idle = v_idle.provinces.iter().find(|p| p.seat == seat).unwrap();
-    assert_eq!(pv_idle.remaining_pattern_production, 0);
-    assert_eq!(
-        pv_idle.estimated_turns,
-        Some(1),
-        "stored >= cost still needs 1 turn to complete, never 17 turns"
-    );
-
-    // On the next turn with no manual order, Granary actually completes in 1 turn!
-    let (s_done, _) = resolve_turn(&s_idle, &BTreeMap::new());
-    assert!(
-        s_done.cities[&member]
-            .buildings
-            .has_building(BuildingKind::Granary),
-        "Granary must finish in 1 turn matching the forecast"
-    );
-
-    // 2. Unassigned Production is credited ONCE across multiple missing Pattern buildings and
-    //    respects 1-completion-per-turn!
-    let mut s_two = s.clone();
-    s_two
-        .cities
-        .get_mut(&seat)
-        .unwrap()
-        .province_pattern
-        .push(BuildingKind::Market);
-    {
-        let m = s_two.cities.get_mut(&member).unwrap();
-        m.producing = None;
-        m.production_banked.clear();
-        m.production_stored = 49;
-    }
-    let granary_cost = economy::city_production_cost(
-        &s_two,
-        &s_two.cities[&member],
-        ProductionItem::Building {
-            building: BuildingKind::Granary,
-        },
-    );
-    let market_cost = economy::city_production_cost(
-        &s_two,
-        &s_two.cities[&member],
-        ProductionItem::Building {
-            building: BuildingKind::Market,
-        },
-    );
-    let v_two = player_view(&s_two, p0);
-    let pv_two = v_two.provinces.iter().find(|p| p.seat == seat).unwrap();
-    assert_eq!(
-        pv_two.remaining_pattern_production,
-        (granary_cost + market_cost - 49).max(0),
-        "unassigned 49 Production must be credited once across Granary + Market"
-    );
-    // With huge overflow (200 stored > Granary + Market), 1-completion-per-turn requires 2 turns!
-    s_two.cities.get_mut(&member).unwrap().production_stored = 200;
-    let v_big = player_view(&s_two, p0);
-    let pv_big = v_big.provinces.iter().find(|p| p.seat == seat).unwrap();
-    assert_eq!(pv_big.remaining_pattern_production, 0);
-    assert_eq!(
-        pv_big.estimated_turns,
-        Some(2),
-        "two missing buildings must take at least 2 turns under 1-completion-per-turn"
-    );
-
-    // 3. Razing a captured Occupied town (pop 3 -> pop 2 after tick) excludes it from provincial
-    //    membership and ETA (never emits a 17-turn forecast while choose_city_build is None)!
-    let mut s_raze = s_done;
-    let raze_town = add_city(&mut s_raze, p1, Hex::from_offset(10, 10), 6);
-    let mut ev = Vec::new();
-    battle::capture_city(&mut s_raze, raze_town, p0, &mut ev);
-    s_raze.cities.get_mut(&raze_town).unwrap().resistance = 0;
-    s_raze.cities.get_mut(&raze_town).unwrap().occupied_from = None;
-    s_raze.cities.get_mut(&raze_town).unwrap().disposition = CityDisposition::Occupied;
-    let (s_razing, _) = resolve_turn(
-        &s_raze,
-        &orders_for(
-            p0,
-            vec![Order::SetCityDisposition {
-                city: raze_town,
-                disposition: CityDispositionChoice::Raze,
-            }],
-        ),
-    );
-    assert!(s_razing.cities[&raze_town].razing);
-    assert_eq!(s_razing.cities[&raze_town].population, 2);
-    assert_eq!(
-        provinces::choose_city_build(&s_razing, &s_razing.cities[&raze_town]),
-        None
-    );
-    assert_eq!(
-        provinces::governing_seat(&s_razing, &s_razing.cities[&raze_town]),
-        None
-    );
-    let v_raze = player_view(&s_razing, p0);
-    let pv_raze = v_raze.provinces.iter().find(|p| p.seat == seat).unwrap();
-    assert!(!pv_raze.members.contains(&raze_town));
-    assert_eq!(pv_raze.remaining_pattern_production, 0);
-    assert_eq!(pv_raze.estimated_turns, Some(0));
-}
-
-#[test]
-fn industry_and_provinces_dormant_outpost_factory_makes_no_goods() {
-    let mut s = test_state(true);
-    s.setup.industry = true;
-    s.setup.rule_experiments.industry = true;
-    let p0 = PlayerId(0);
-    let p1 = PlayerId(1);
-    for tech in [
-        TechId::BronzeWorking,
-        TechId::IronWorking,
-        TechId::Industrialization,
-        TechId::Combustion,
-        TechId::Flight,
-        TechId::Steel,
-    ] {
-        s.player_mut(p0).techs.insert(tech);
-    }
-    let cap = add_city(&mut s, p0, Hex::from_offset(4, 4), 4);
-    let outpost = add_city(&mut s, p1, Hex::from_offset(10, 8), 4);
-    for (offset, terrain, res) in [
-        ((5, 4), Terrain::Hills, Resource::Iron),
-        ((5, 5), Terrain::Hills, Resource::Coal),
-        ((4, 3), Terrain::Plains, Resource::Oil),
-    ] {
-        let h = Hex::from_offset(offset.0, offset.1);
-        let t = s.map.get_mut(h).unwrap();
-        t.terrain = terrain;
-        t.resource = Some(res);
-        t.improved = true;
-        t.owner = Some(p0);
-        t.city = Some(cap);
-    }
-    {
-        let c = s.cities.get_mut(&outpost).unwrap();
-        c.buildings.insert(BuildingKind::Workshop);
-        c.buildings.insert(BuildingKind::Forge);
-        c.buildings.insert(BuildingKind::Factory);
-    }
-    let full = [SupplyKind::Iron, SupplyKind::Steel, SupplyKind::Oil].map(|kind| (kind, 20));
-    stock(&mut s, p0, &full);
-    let made = |s: &GameState| {
-        (
-            income(s, p0, SupplyKind::Steel),
-            income(s, p0, SupplyKind::Machines),
-        )
-    };
-
-    let mut ev = Vec::new();
-    battle::capture_city(&mut s, outpost, p0, &mut ev);
-    s.cities.get_mut(&outpost).unwrap().resistance = 0;
-    s.cities.get_mut(&outpost).unwrap().occupied_from = None;
-    s.cities.get_mut(&outpost).unwrap().disposition = CityDisposition::Occupied;
-
-    // While the outpost is Occupied its Forge and Factory make nothing.
-    let (s_still_occ, _) = resolve_turn(&s, &BTreeMap::new());
-    assert!(
-        !crate::industry::city_has_working_factory(&s_still_occ, &s_still_occ.cities[&outpost]),
-        "dormant Factory in an Occupied outpost must not count as working"
-    );
-    assert_eq!(made(&s_still_occ), (0, 0));
-
-    // Annexing it starts both: 1 Steel made and used, 1 Machines a turn.
-    let (mut s_annex, _) = resolve_turn(
-        &s_still_occ,
-        &orders_for(
-            p0,
-            vec![Order::SetCityDisposition {
-                city: outpost,
-                disposition: CityDispositionChoice::Annex,
-            }],
-        ),
-    );
-    assert!(crate::industry::city_has_working_factory(
-        &s_annex,
-        &s_annex.cities[&outpost]
-    ));
-    assert_eq!(made(&s_annex), (0, 1));
-    assert_eq!(held(s_annex.player(p0), SupplyKind::Machines), 1);
-
-    // A second Forge and Factory in the capital double it.
-    {
-        let c = s_annex.cities.get_mut(&cap).unwrap();
-        c.buildings.insert(BuildingKind::Workshop);
-        c.buildings.insert(BuildingKind::Forge);
-        c.buildings.insert(BuildingKind::Factory);
-    }
-    assert_eq!(made(&s_annex), (0, 2));
 }
