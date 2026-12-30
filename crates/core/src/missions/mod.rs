@@ -1447,12 +1447,19 @@ fn fought(
             attacker,
             attacker_owner,
             defender,
+            air_strike,
             ..
         } => match defender {
             Defender::Unit {
                 unit: hit, owner, ..
             } => {
-                (*attacker_owner == p && *hit == unit && ours(attacker.unit()))
+                // An aircraft is not among the units on the map, so its class is read here.
+                let struck = if *air_strike {
+                    by.is_none_or(|class| class == UnitClass::Air)
+                } else {
+                    ours(attacker.unit())
+                };
+                (*attacker_owner == p && *hit == unit && struck)
                     || (*owner == p && *attacker == unit && ours(Some(*hit)))
             }
             Defender::City { owner, .. } => *owner == p && *attacker == unit && by.is_none(),

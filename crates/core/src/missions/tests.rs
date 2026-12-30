@@ -884,8 +884,37 @@ fn only_an_enemy_you_fought_counts_as_destroyed() {
     };
     count(&s, P0, &mut r, &m, std::slice::from_ref(&fallen));
     assert_eq!(r.counts, [0], "somebody else's kill");
-    count(&s, P0, &mut r, &m, &[fight, fallen]);
+    count(&s, P0, &mut r, &m, &[fight.clone(), fallen.clone()]);
     assert_eq!(r.counts, [1]);
+    // Struck by one of our aircraft, which are not among the units on the map.
+    let mut strike = fight;
+    if let Event::Battle {
+        attacker,
+        attacker_owner,
+        defender,
+        air_strike,
+        ..
+    } = &mut strike
+    {
+        *attacker = UnitId(901).into();
+        *attacker_owner = P0;
+        *defender = Defender::Unit {
+            unit: UnitId(900),
+            owner: P1,
+            unit_kind: UnitKind::Spearman,
+        };
+        *air_strike = true;
+    }
+    for (by, counted) in [
+        (None, true),
+        (Some(UnitClass::Air), true),
+        (Some(UnitClass::Melee), false),
+    ] {
+        let hit = [strike.clone(), fallen.clone()];
+        let owner = &s.cities[&town];
+        let got = routed(&s, &hit, P0, owner, &hit[1], by, Place::Home);
+        assert_eq!(got.is_some(), counted, "{by:?}");
+    }
 }
 
 #[test]
