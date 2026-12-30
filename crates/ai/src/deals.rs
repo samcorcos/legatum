@@ -3812,6 +3812,36 @@ mod tests {
         );
     }
 
+    /// Goods bought from one AI can be sold to another only while that AI has a use left for
+    /// them, so the same resale can't be repeated: each unit sold is one the buyer needed.
+    #[test]
+    fn an_ai_stops_paying_a_reseller_once_its_uses_are_covered() {
+        let mut s = peaceful_deals_game(3);
+        let p0 = PlayerId(0);
+        visibility::update_explored(&mut s);
+        let wanted = iron_wanted(&s, p0);
+        // In one turn, a lot at a time.
+        hold(&mut s, p0, SupplyKind::Iron, 0);
+        let v = player_view(&s, p0);
+        let mut p = planner(&v);
+        let mut sold = 0;
+        while p.resource_buy_gold(Resource::Iron, COST) > 0 {
+            *p.resource_bought_committed
+                .entry(Resource::Iron)
+                .or_default() += COST;
+            sold += COST;
+            assert!(
+                sold < wanted + COST,
+                "still paying after {sold} of {wanted}"
+            );
+        }
+        assert!(sold > 0);
+        // On a later turn, with what it bought in stock.
+        hold(&mut s, p0, SupplyKind::Iron, sold);
+        let v = player_view(&s, p0);
+        assert_eq!(planner(&v).resource_buy_gold(Resource::Iron, COST), 0);
+    }
+
     /// Buying from an AI and selling back to it never leaves the player with free Gold, whatever
     /// the AI holds, however either side of it is split into deals, in either order.
     #[test]
