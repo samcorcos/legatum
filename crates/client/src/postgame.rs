@@ -1283,6 +1283,10 @@ mod tests {
                 " with the most VP (8) at the turn limit",
             ),
             (
+                "AI 2 has the most VP (8) at the turn limit among teams that fought a rival",
+                " with the most VP (8) at the turn limit among teams that fought a rival",
+            ),
+            (
                 "AI 2 holds the last capital: every rival's capital has fallen",
                 " by holding the last capital",
             ),

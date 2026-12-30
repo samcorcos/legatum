@@ -236,3 +236,33 @@ it('in observer empire-perspective mode, never labels the inspected empire at wa
   expect(inspectedRow!.querySelector('.rv-rel.war')).toBeNull();
   expect(inspectedRow!.textContent).not.toContain('War');
 });
+
+it('a lock marks each team that has not fought, met or not, and one line says what to do', () => {
+  const show = (fought: (team: number) => boolean, extra: Partial<PlayerView> = {}) =>
+    act(() => useGame.setState({ views: [{ ...view, ...extra, standings: view.standings.map((s) => ({ ...s, fought: fought(s.team) })) }] }));
+  const line = () => host.querySelector('.rv-no-fight')?.textContent ?? null;
+  show(() => true);
+  expect(host.querySelectorAll('[data-testid="no-fight"]')).toHaveLength(0);
+  expect(line()).toBeNull();
+  show((t) => t !== view.team);
+  expect(host.querySelector('.rv-row.mine [data-testid="no-fight"]')).not.toBeNull();
+  expect(host.querySelectorAll('[data-testid="no-fight"]')).toHaveLength(1);
+  expect(line()).toBe('Fight a rival to be able to win.');
+  // An empire not met shows it too: it may be the real leader.
+  show((t) => t === view.team, { diplomacy: { ...view.diplomacy, met: [] } });
+  expect(host.querySelector('.rv-row.unmet [data-testid="no-fight"]')).not.toBeNull();
+  expect(line()).toBe('Can’t win yet: has not fought a rival.');
+});
+
+it('says you must fight with the panel shut, once an ending is near', () => {
+  act(() => host.querySelector<HTMLButtonElement>('.lr-popover-close')?.click());
+  const show = (vp: number, turn: number, fought = false) => {
+    act(() => useGame.setState({ views: [{ ...view, turn, standings: view.standings.map((s) => (s.team === view.team ? { ...s, vp, fought } : { ...s, fought: true })) }] }));
+    return host.querySelector('.race-fight')?.textContent ?? null;
+  };
+  const target = view.standings.find((s) => s.team === view.team)!.target;
+  expect(show(0, 40)).toBeNull();
+  expect(show(target - 2, 40)).toBe('Fight a rival to be able to win.');
+  expect(show(target, 40, true)).toBeNull();
+  expect(show(0, 480)).toBe('Fight a rival to be able to win.');
+});

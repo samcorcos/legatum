@@ -654,7 +654,7 @@ describe('one decision at a time', () => {
     view.turn = 3;
     const win = advisorSuggestion(ctx(), ['welcome', 'report'], []);
     expect(win).toMatchObject({ id: 'howToWin', acknowledge: true, steps: [{ target: { kind: 'control', name: 'missionTree' } }] });
-    expect(win?.why).toBe('Get 20 victory points (VP) with your team and keep them for 10 turns. If nobody does by turn 500, the most VP then wins.');
+    expect(win?.why).toBe('Get 20 victory points (VP) with your team and keep them for 10 turns. If nobody does by turn 500, the most VP then wins. Fight a rival to be able to win.');
     expect(win?.steps[0].instruction).toBe('Rival capitals score VP now. Missions open in the Classical Age.');
     view.continued_after_victory = true;
     expect(advisorSuggestion(ctx(), ['welcome', 'report'], [])?.id).not.toBe('howToWin');
