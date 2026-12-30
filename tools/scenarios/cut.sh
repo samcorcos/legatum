@@ -50,13 +50,13 @@ trap 'rm -rf "$work"; rmdir "$root/.cut-tmp" 2>/dev/null || true' EXIT
 {
   echo '#!/usr/bin/env bash'
   echo 'set -euo pipefail'
-  printf 'cargo run -q --release -p legatum-sim -- scenario-cut'
+  printf 'cargo run -q --release -p legatum-sim -- scenario-cut --fixture'
   [ -z "$save" ] || printf " --save $rel/save.legatum"
   [ -z "$state" ] || printf " --state $rel/state.json"
   for a in ${cut_args[@]+"${cut_args[@]}"}; do printf ' %q' "$a"; done
   echo
   if [ "$inspect" = 0 ] && [ "$baseline" = 1 ]; then
-    printf 'cargo run -q --release -p legatum-sim -- scenario %q --runs %q --difficulty hard --threads 16 --record\n' "scenarios/lab/$id.json" "$runs"
+    printf 'cargo run -q --release -p legatum-sim -- scenario --fixture %q --runs %q --difficulty hard --threads 16 --record\n' "scenarios/lab/$id.json" "$runs"
   fi
 } > "$work/run.sh"
 

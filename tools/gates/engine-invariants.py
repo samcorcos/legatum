@@ -9,8 +9,7 @@ Checks the non-test Rust in crates/core and crates/ai (tests, examples and *_tes
   clock      wall-clock time in rules (std::time, SystemTime, Instant::now, chrono)
   render     rendering, UI or browser crates, in code or in the crate's Cargo.toml [dependencies]
   save-shape GameState, Player, Unit or City (the saved state) changed without a RULES_VERSION bump
-  fixtures   RULES_VERSION changed but a `.current.` save fixture still carries another save_version
-             (refresh with tools/sim/refresh-save-version-fixtures.py OLD NEW)
+  fixtures   current positions must use the repository marker
 
 Escape for one line: `// gate-allow: <reason>` on the line or the line above.
 
@@ -20,11 +19,13 @@ Exit 1 when anything is found.
 """
 import argparse
 import gzip
+import json
 import os
 import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from rules_history import check_history, history
 from common import added_lines, allowed, changed_files, git, show, strip_rust, test_regions  # noqa: E402
 
 SCOPE = re.compile(r"^crates/(core|ai)/src/.*\.rs$")
@@ -47,8 +48,6 @@ RULES = [
 ]
 SAVED = ("GameState", "Player", "Unit", "City")
 FIXTURE_ROOTS = ("crates/wasm/tests/fixtures/", "app/e2e/saves/", "app/src/test/fixtures/")
-SAVE_VERSION = re.compile(rb'\\?"save_version\\?"\s*:\s*(\d+)')
-
 
 def in_scope(path):
     return bool(SCOPE.match(path)) and not SKIP.search(path)
@@ -109,26 +108,21 @@ def struct_bodies(repo, rev):
     return found
 
 
-def rules_version(repo, rev):
-    m = re.search(r"pub const RULES_VERSION: u32 = (\d+);", show(repo, rev, "crates/core/src/lib.rs") or "")
-    return int(m.group(1)) if m else None
-
-
-def stale_fixtures(repo, rev, version):
-    out = []
+def stale_fixtures(repo, rev):
     for path in (git(repo, "ls-tree", "-r", "--name-only", rev, *FIXTURE_ROOTS) or "").split():
-        if ".current." not in os.path.basename(path) or path.endswith(".zst"):
+        name = os.path.basename(path)
+        current = ".current." in name or bool(re.fullmatch(r"playtest3-g(18|20|21)-turn[0-9]+\.json", name))
+        if not current and not name.endswith((".json", ".legatum", ".gz")):
             continue
-        raw = show(repo, rev, path, binary=True) or b""
-        if path.endswith(".gz"):
-            try:
-                raw = gzip.decompress(raw)
-            except OSError:
-                continue
-        versions = {int(v) for v in SAVE_VERSION.findall(raw)}
-        if versions and versions != {version}:
-            out.append(f"{path} has save_version {','.join(map(str, sorted(versions)))}")
-    return out
+        try:
+            raw = show(repo, rev, path, binary=True) or b""
+            doc = json.loads(gzip.decompress(raw) if path.endswith(".gz") else raw)
+            state = json.loads(doc["game"]) if "game" in doc else doc.get("state", doc)
+            marked = state.get("save_version") == "current"
+        except (ValueError, TypeError, AttributeError, OSError, EOFError):
+            marked = False
+        if current != marked:
+            yield f"{path}: [fixtures] only current fixtures must carry the current marker"
 
 
 def check(repo, base, tip, all_mode=False):
@@ -152,19 +146,22 @@ def check(repo, base, tip, all_mode=False):
     for path in cargos:
         for dep in cargo_render_deps(show(repo, tip, path)):
             findings.append(f"{path}: [render] depends on `{dep}`; the engine crates must not pull in rendering or UI crates")
-    version = rules_version(repo, tip)
+    try:
+        if all_mode:
+            old, version = None, history(repo, tip)[0]
+        else:
+            old, version = check_history(repo, base, tip)
+    except ValueError as error:
+        return findings + [f"[rules-history] {error}"], allows
     if not all_mode and any(in_scope(p) or p.startswith("crates/core/") for _, p in changed_files(repo, base, tip)):
         before, after = struct_bodies(repo, base), struct_bodies(repo, tip)
         changed = sorted(n for n in SAVED if n in before and n in after and before[n] != after[n])
-        old = rules_version(repo, base)
         if changed and version is not None and old == version:
             findings.append(f"crates/core/src/lib.rs: [save-shape] the saved-state type{'s' if len(changed) > 1 else ''} "
-                            f"{', '.join(changed)} changed but RULES_VERSION is still {version}; bump it and run "
-                            f"`python3 tools/sim/refresh-save-version-fixtures.py {version} {version + 1 if version else 'NEW'}`")
-    if version is not None and (all_mode or rules_version(repo, base) != version):
-        for s in stale_fixtures(repo, tip, version):
-            findings.append(f"{s.split(' ')[0]}: [fixtures] {s.split(' ', 1)[1]} but RULES_VERSION is {version}; run "
-                            f"`python3 tools/sim/refresh-save-version-fixtures.py OLD {version}`")
+                            f"{', '.join(changed)} changed but RULES_VERSION is still {version}; "
+                            "add a history entry in crates/core/rules-changes/")
+    if version is not None:
+        findings.extend(stale_fixtures(repo, tip))
     return findings, allows
 
 

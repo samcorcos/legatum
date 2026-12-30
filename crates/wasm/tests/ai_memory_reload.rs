@@ -15,7 +15,7 @@ fn air_era_game() -> Session {
         .read_to_string(&mut text)
         .unwrap();
     let wrapper: serde_json::Value = serde_json::from_str(&text).unwrap();
-    load(wrapper["game"].as_str().unwrap())
+    load(&legatum_wasm::json::fixture_state(wrapper["game"].as_str().unwrap()).unwrap())
 }
 
 fn load(save: &str) -> Session {

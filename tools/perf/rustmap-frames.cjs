@@ -26,7 +26,7 @@ const { loadavg } = require('os');
 
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? fallback : process.argv[i + 1]; };
 const repo = resolve(__dirname, '../..');
-const save = readFileSync(`${repo}/crates/wasm/tests/fixtures/saves/p892-sea-rect-t141.current.legatum`, 'utf8');
+const save = require('../../app/src/test/currentSave.mjs').currentSave(readFileSync(`${repo}/crates/wasm/tests/fixtures/saves/p892-sea-rect-t141.current.legatum`, 'utf8'));
 // Columns and rows of that save, all explored: where the camera sways, and where the jump starts and lands.
 const [SWAY, FROM, TO] = [[20, 20], [18, 25], [25, 7]];
 const rounds = Number(arg('rounds', 3));

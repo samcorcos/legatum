@@ -590,6 +590,7 @@ fn thread_count_determinism_duel_matrix_rosters_and_scenario_subcommand() {
             &[
                 "scenario",
                 scenario_path.to_str().unwrap(),
+                "--fixture",
                 "--difficulty",
                 "normal",
                 "--runs",
@@ -788,8 +789,12 @@ fn cli_rejects_malformed_out_of_range_and_conflicting_flags_without_panicking() 
     let scenario_out_dir = tmp.path().join("scenario-overflow-out");
     let base_card_path =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/lab/swiss-hold-biel.json");
-    let mut overflow_card: Value =
-        serde_json::from_str(&fs::read_to_string(&base_card_path).unwrap()).unwrap();
+    let swiss_file = legatum_wasm::scenario::ScenarioFile::parse_fixture(
+        &fs::read_to_string(&base_card_path).unwrap(),
+    )
+    .unwrap();
+    let swiss_card_text = serde_json::to_string(&swiss_file).unwrap();
+    let mut overflow_card: Value = serde_json::from_str(&swiss_card_text).unwrap();
     overflow_card["objective"]["turns"] = json!(u32::MAX);
     let overflow_card_path = tmp.path().join("overflow-card.json");
     fs::write(
@@ -1110,8 +1115,6 @@ fn cli_rejects_malformed_out_of_range_and_conflicting_flags_without_panicking() 
     // Regression tests: scored-window overflow/wrap deadlines (100_001, 110_000_000, 4_294_967_163)
     // must be rejected cleanly across scenario-cut, scenario-check, and scenario,
     // while the exact safe boundary (100_000) succeeds cleanly with positive non-wrapped scoring.
-    let swiss_card_text = fs::read_to_string(&base_card_path).unwrap();
-    let swiss_file = legatum_wasm::scenario::ScenarioFile::parse(&swiss_card_text).unwrap();
     let swiss_state = swiss_file.prepare().unwrap();
     assert_eq!(swiss_state.turn, 132);
     let swiss_state_path = tmp.path().join("swiss-t132-state.json");
