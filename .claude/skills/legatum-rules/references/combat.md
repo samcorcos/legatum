@@ -90,9 +90,10 @@ function decides what an attack on a hostile city's tile damages:
   (`battle.rs::apply_stage` collects the hits, `bombard::apply` runs after `grant_xp`), but never
   its last (`POPULATION_FLOOR`, #4380, 2026-12-30). The floor holds for every weapon, for all the hits of
   a turn together, for overkill, for capitals and for occupied cities. Destroying a city needs a
-  ground unit to capture it and raze it; an original capital can't be razed. The event is
+  melee unit to capture it and raze it; an original capital can't be razed. The event is
   `Event::CityBombarded { population_lost, population_left }` (`population_lost` is 0 when a shot
   found only the last population), then `cities::settle_territory`. No Gold, no loot, no capture.
+  A shot that kills nobody doesn't stop the city's healing or its Walls work (`last_attacked_turn` stays).
   At the floor (`bombard::at_floor`: 0 health, 1 population, nobody inside) an air strike is
   refused with its reason (`air::validate_strike`), because it lands before anyone moves and could
   do nothing. A ground shot stays legal: it waits for a unit that slips in ("Held shots" below). No experience (`promotion::city_attack_xp` already gives none

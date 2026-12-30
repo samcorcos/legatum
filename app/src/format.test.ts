@@ -1305,7 +1305,7 @@ describe('air strike volleys and bombardment (#1719)', () => {
 
     const last = formatEvent({ type: 'CityBombarded', city: 1, owner: 2, by: 0, at: { q: 2, r: 2 }, population_lost: 0, population_left: 1 }, ctx);
     expect(last.text).toBe("Hollow Crown's city Tithe Station lost no population to your bombardment: ranged attacks can't kill the last one");
-    expect(last.details[0]).toBe('Capture the city with a ground unit.');
+    expect(last.details[0]).toBe('Capture the city with a melee unit.');
 
     // A sack the same turn is its own line.
     const sack: Event[] = [

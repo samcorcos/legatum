@@ -246,7 +246,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
         // A Celtic capture burns the city: "sacks", as the forecast says (#2180).
         const takes = celticSack(view, enemyCity, unit.owner) ? 'sacks' : enemyCity.freed_for != null ? 'frees' : 'captures';
         if (order.type !== 'RangedAttack') return `Walking in ${takes} ${enemyCity.name}.`;
-        return enemyCity.population <= 1 ? `This shot destroys ${enemyCity.name}. Walking in ${takes} it instead.` : `This shot kills 1 population in ${enemyCity.name}. Walking in ${takes} it instead.`;
+        return enemyCity.population <= 1 ? `A shot can't kill the last population of ${enemyCity.name}. Walking in ${takes} it.` : `This shot kills 1 population in ${enemyCity.name}. Walking in ${takes} it instead.`;
       }
       // A melee route that reaches the target only on a later turn moves this turn and fights later (#1551): the forecast
       // card shows no fight numbers then, so the advisor names no result and points at no combined forecast.

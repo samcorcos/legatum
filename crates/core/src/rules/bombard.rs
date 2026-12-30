@@ -83,8 +83,10 @@ pub(crate) fn apply(state: &mut GameState, hits: &Hits, spilled: &Hits, events: 
             continue;
         };
         let lost = population_lost(c.population, count + over);
-        c.last_attacked_turn = Some(state.turn);
-        if lost <= 0 && count <= 0 {
+        if lost > 0 {
+            // Only a hit that did something stops the city healing, as for an ordinary hit.
+            c.last_attacked_turn = Some(state.turn);
+        } else if count <= 0 {
             continue;
         }
         c.population -= lost;

@@ -1326,7 +1326,7 @@ fn bombard_outrider_era_fortify_upkeep_later_line_and_alongside() {
     assert_eq!(b_floor.title, "Can't hurt Roma");
     assert_eq!(
         b_floor.why.detail.text,
-        "Ranged attacks can't kill its last population. Capture it with a ground unit."
+        "Ranged attacks can't kill its last population. Capture it with a melee unit."
     );
 
     // Capital VP, city-heal stop, upkeep, no-city-fire notes.

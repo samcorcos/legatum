@@ -592,7 +592,7 @@ export function bombardText(f: BattleForecast, cityName: string | null, air: boo
   const name = cityName ?? 'the city';
   // A ground shot waits for movement, so a defender stepping in takes it; a strike lands before anyone moves.
   const note = air ? null : 'A unit that moves in first takes the shot.';
-  if (b.population_lost === 0) return { title: `Can't hurt ${name}`, detail: "Ranged attacks can't kill its last population. Capture it with a ground unit.", note };
+  if (b.population_lost === 0) return { title: `Can't hurt ${name}`, detail: "Ranged attacks can't kill its last population. Capture it with a melee unit.", note };
   const killed = b.population_lost === 1 ? '1 population' : `${b.population_lost} population`;
   const left = b.population - b.population_lost;
   return { title: `Kills ${killed}`, detail: `${name} has ${b.population} population; it will have ${left}.`, note };

@@ -24,6 +24,6 @@ export function cityExposedLine(view: Pick<PlayerView, 'me' | 'units' | 'players
   if (!cityExposed(view, city)) return null;
   const team = (id: number) => view.players.find((p) => p.id === id)?.team;
   const last = cityAtFloor(view, city);
-  if (team(city.owner) === team(view.me)) return last ? 'Undefended: an enemy ground unit can capture it. Move a unit in.' : 'Undefended: each hit kills 1 population, down to 1. Move a unit in: it takes the hits first.';
-  return last ? "Undefended: ranged attacks can't kill its last population. Capture it with a ground unit." : 'Undefended: each hit kills 1 population, down to 1. A ground unit can capture it.';
+  if (team(city.owner) === team(view.me)) return last ? 'Undefended: an enemy melee unit can capture it. Move a unit in.' : 'Undefended: each hit kills 1 population, down to 1. Move a unit in: it takes the hits first.';
+  return last ? "Undefended: ranged attacks can't kill its last population. Capture it with a melee unit." : 'Undefended: each hit kills 1 population, down to 1. A melee unit can capture it.';
 }

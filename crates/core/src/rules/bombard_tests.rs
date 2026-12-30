@@ -80,7 +80,22 @@ fn a_volley_stops_at_one_population() {
     assert_eq!(next.cities[&c].population, 1);
     assert!(events.iter().any(|e| matches!(e,
         Event::CityBombarded { city, population_lost: 0, population_left: 1, .. } if *city == c)));
-    assert_eq!(next.cities[&c].last_attacked_turn, Some(s.turn));
+    assert_ne!(next.cities[&c].last_attacked_turn, Some(s.turn));
+}
+
+/// A shot that can't hurt the city doesn't keep it at 0 health either.
+#[test]
+fn a_shot_at_the_last_population_does_not_stop_the_city_healing() {
+    let healed = |pop: i32| {
+        let (mut s, c, at, _) = fallen(pop);
+        s.units.clear();
+        let archer = unit(&mut s, 0, UnitKind::Archer, hex(at.q + 2, at.r));
+        let orders = two(vec![shoot(archer, at)], vec![]);
+        assert!(crate::rules::validate_orders(&s, PlayerId(0), &orders[&PlayerId(0)]).is_empty());
+        crate::resolve_turn(&s, &orders).0.cities[&c].hp
+    };
+    assert_eq!(healed(1), crate::data::CITY_HEAL);
+    assert_eq!(healed(3), 0, "a shot that kills population still does");
 }
 
 /// Every weapon in the game that fires at range, one kind at a time: three hits on a city of 2.
@@ -147,7 +162,7 @@ fn a_strike_that_could_do_nothing_is_refused_with_the_reason() {
     };
     let reason = refusal(1, false, 0).expect("refused");
     assert!(
-        reason.contains("below 1 population. Capture it with a ground unit."),
+        reason.contains("below 1 population. Capture it with a melee unit."),
         "{reason}"
     );
     // Anything the strike can still hurt keeps it legal.

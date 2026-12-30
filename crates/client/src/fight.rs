@@ -636,7 +636,7 @@ fn bombard_card(b: &legatum_core::forecast::BombardForecast, city: Option<&CityV
         let (title, detail) = if b.population_lost == 0 {
             (
                 format!("Can't hurt {name}"),
-                "Ranged attacks can't kill its last population. Capture it with a ground unit."
+                "Ranged attacks can't kill its last population. Capture it with a melee unit."
                     .into(),
             )
         } else {

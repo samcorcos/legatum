@@ -6171,7 +6171,8 @@ impl Planner<'_> {
         // Rules 147: a city at 0 HP loses population to every enemy strike that outlasts its
         // garrison, so an Air Defence there now saves people, not only the garrison.
         let fallen_air_bonus = if war_in_range && c.hp <= 0 {
-            FALLEN_AIR_DEFENCE_BONUS + c.population.max(0) * 20
+            // Strikes never kill the last population.
+            FALLEN_AIR_DEFENCE_BONUS + (c.population - 1).max(0) * 20
         } else {
             0
         };
@@ -6499,7 +6500,7 @@ impl Planner<'_> {
         let v = self.view();
         let building = self.ctx.own_cities.iter().any(|c| {
             c.detail.as_ref().is_some_and(|d| {
-                matches!(d.producing, Some(ProductionItem::Unit { unit }) if composition::charges(unit))
+                matches!(d.producing, Some(ProductionItem::Unit { unit }) if unit != UnitKind::Scout && composition::charges(unit))
             })
         });
         !building
