@@ -598,15 +598,19 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     const age = t - c.t;
     const defender = c.hit && !c.atCity && age >= 0 ? v.defender?.(c) : null;
     const tip = c.guns || (c.hit && age >= 0 && age < 110) ? v.muzzle?.(c, defender ?? c.to) : null;
+    // Turn the line of fire on the board before projecting it. A long barrel aims just off centre.
+    const slope = tip?.turn ? Math.tan(tip.turn) : 0;
+    const aim = slope ? v.toScreen({ x: c.to.x - (c.to.y - c.from.y) * slope, y: c.to.y + (c.to.x - c.from.x) * slope }) : b;
+    const distance = Math.hypot(aim.x - a.x, aim.y - a.y) || 1, ax = (aim.x - a.x) / distance, ay = (aim.y - a.y) / distance;
     if (c.guns && !tip?.strike) {
       const mouth = tip ?? { x: a.x + dx * 0.2, y: a.y + dy * 0.2 - hp * 0.45 };
-      report(c.seed + 4, c.t, mouth.x, mouth.y, ux, uy, c.armour ? 1.15 : 0.7);
+      report(c.seed + 4, c.t, mouth.x, mouth.y, ax, ay, c.armour ? 1.15 : 0.7);
     }
-    // Tanks hit the same spot on the stand or wall as a Field Cannon. Lighter blows kick up dirt at the base.
+    // Tanks hit the facing wall or the hull. Lighter blows kick up dirt at the base.
     const hull = c.armour && on !== 'water' && defender?.kind && MACHINES.has(defender.kind) ? v.up(defender, hullHeight(defender.kind)) : null;
     const base = hull ?? (defender ? v.toScreen(defender) : b), edge = c.armour ? hp / 6 : hp / 3;
-    const p = c.atCity ? { x: b.x - ux * hp * 0.62, y: b.y - uy * hp * 0.62 * 0.76 }
-      : { x: base.x - ux * edge, y: base.y - uy * edge };
+    const p = c.atCity ? { x: aim.x - ax * hp * 0.62, y: aim.y - ay * hp * 0.62 * 0.76 }
+      : { x: base.x + (aim.x - b.x) - ax * edge, y: base.y + (aim.y - b.y) - ay * edge };
     // Its smoke is pale: a dark cloud this near the struck piece would look like a loss.
     if (c.armour) { burst(c.seed, c.t, on, p.x, p.y, 0.8, true, thick, STILL, ux > 0 ? -1 : 1, 'smoke'); return; }
     const fleck = c.hit && c.guns && !!tip && !tip.strike && !v.reducedMotion;

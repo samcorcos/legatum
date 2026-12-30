@@ -5,7 +5,7 @@ import { shownPlane } from './aircraftHud';
 import { asPiece, flyersOf, sighted, type AirLook, type AirSpot, type Flyer } from './airFlights';
 import { deathPos, DEATH_MS, fallenAway, fallTimes, flinch, fxUnits, glideEase, lungeAmount, lungeReach, lungeTimes, SOLID_PACE, stepPos, world, type CombatPlan, type FxClash, type FxDeath, type FxShot, type FxStep, type Pt, type ShotKind } from './combatFx';
 import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, pieceOffset, townStack } from './grid';
-import { isArmourKind, isStaticMountBase, mountFactions } from './gunKind';
+import { gunTurn, isArmourKind, isStaticMountBase, mountFactions } from './gunKind';
 import type { RenderInput } from './render';
 import { ELEPHANT_ASIDE, elephantWithGear, unitPiece, type UnitPiece } from './unitModel';
 
@@ -970,11 +970,7 @@ export function unitPoser() {
           total = Number(m.left);
         }
 
-        // Two long barrels would meet before either hull did. The tank taking the hit
-        // faces slightly across the shot. The one firing still aims straight at its target.
-        const across = fighting && beat.clip === Clip.Hit && !water
-          && (u.kind === 'MainBattleTank' || u.kind === 'Tank' && base.piece.faction === 'Germany');
-        const facing = fighting ? beat.heading + (across ? 0.18 : 0) : leg ? heading(leg.a, leg.b) : undefined;
+        const facing = fighting ? beat.heading + (water ? 0 : gunTurn(u.kind, base.piece.faction)) : leg ? heading(leg.a, leg.b) : undefined;
         // Whoever strikes faces his mark by then, however little time he has: his shot leaves along that line.
         const due = !fighting || beat.clip !== Clip.Strike ? 0 : t >= beat.at ? 1 : went / (beat.at - t + went);
         if (heavy) {

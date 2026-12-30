@@ -1,6 +1,6 @@
 // What stands upright over the pieces of the 3D table: one badge for each unit and one plate for each town. A piece is a
 // painted miniature, so its badge alone has to say what it is, whose, how hurt and how seasoned.
-import { groundScale } from './gunKind';
+import { groundScale, gunTurn } from './gunKind';
 import { isBarbarian } from '../barbarians';
 import { isWaterTerrain, unitClass, unitIconName } from '../data';
 import { isColoniaFounder } from '../goalCities';
@@ -99,7 +99,8 @@ export function shotStart(view: PlayerView, u: UnitView, faction: Faction | unde
     : kind === 'Tank' && faction === 'Germany' ? PANZER_SHOT
     : SHOT_START[kind];
   if (isWaterTerrain(tileOf(view, u, home)?.terrain)) return from(14, 0, pieceHeight(view, u, faction, home) * 0.6);
-  const scale = groundScale(kind, faction);
+  const scale = groundScale(kind, faction), turn = gunTurn(kind, faction);
+  if (own && turn) return from(own.reach * scale * Math.cos(turn), own.reach * scale * Math.sin(turn), own.high * scale);
   return own ? from(own.reach * scale, own.side * scale, own.high * scale, own.tail)
     : from(14 * scale, 0, pieceHeight(view, u, faction, home) * 0.6);
 }

@@ -44,6 +44,11 @@ export function isGunKind(kind: UnitKind): kind is GunKind {
   return isArtilleryKind(kind) || isArmourKind(kind) || isVehicleKind(kind);
 }
 
+// Facing one another across a hex, the two long guns pass to the right of each other.
+export function gunTurn(kind: UnitKind, faction?: Faction): number {
+  return kind === 'MainBattleTank' || kind === 'Tank' && faction === 'Germany' ? Math.PI / 36 : 0;
+}
+
 /** Same pack names as board/cast.rs. The renderer applies these after posing the model. */
 const machineScale = {
   EarlyTank: sizes['unit-landship'], Tank: sizes['unit-tank'], MainBattleTank: sizes['unit-main-battle-tank'],

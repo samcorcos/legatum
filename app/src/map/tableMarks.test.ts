@@ -186,7 +186,9 @@ describe('a unit\'s badge', () => {
       return { ahead: to[1]! * scale, right: -to[0]! * scale, up: to[2]! * scale, bone: skin[k * 8]! };
     }).filter((_, i) => own(i));
     const v = view([{ pos: { q: 1, r: 1 }, kind, owner: pack === 'barbarian-spearman' ? 255 : 0 }]), { reach, side, high } = clashStart(v, v.units[0], faction);
-    const off = (c: Omit<typeof corners[number], 'bone'>) => Math.hypot(c.ahead - reach, c.right - side, c.up - high);
+    const turn = pack === 'panzer' || pack === 'main-battle-tank' ? Math.PI / 36 : 0;
+    const off = (c: Omit<typeof corners[number], 'bone'>) => Math.hypot(c.ahead * Math.cos(turn) - c.right * Math.sin(turn) - reach,
+      c.ahead * Math.sin(turn) + c.right * Math.cos(turn) - side, c.up - high);
     // A number is the weapon's bone, where the stone or the Hunter-Killer's feet reach as far as the gun: the middle of the muzzle's rim, where that bone ends.
     const gun = corners.filter((c) => c.bone === barrel), end = Math.max(...gun.map((c) => c.ahead)), rim = gun.filter((c) => c.ahead > end - 0.2);
     const middle = (of: (c: typeof corners[number]) => number) => (Math.max(...rim.map(of)) + Math.min(...rim.map(of))) / 2;

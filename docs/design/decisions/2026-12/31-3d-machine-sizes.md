@@ -8,9 +8,10 @@ would put parts of the larger vehicles several hexes away.
 
 Keep the proportions of each model and the radius of its stone. The Early
 Tank grows from about 38 to 52 map units long on a hex 62 units across.
-Tanks, the Panzer, the carrier, Autonomous Armour and Rocket Artillery
-grow by 40%. A long barrel can reach into the next hex. A defending Panzer
-or Main Battle Tank turns a little to keep its barrel clear of the attacker.
+The Early Tank, Tank, Panzer, carrier, Autonomous Armour and Rocket
+Artillery grow by 40%. The Main Battle Tank grows by 34% so its barrel
+clears a neighbour. Both it and the Panzer aim five degrees to their
+right so their barrels pass each other when they fight.
 
 Keep feet and wheels on the stone. The Hunter-Killer grows by 3%,
 the Field Cannon by 10%, Artillery by 7% and the Howitzer by 5%.

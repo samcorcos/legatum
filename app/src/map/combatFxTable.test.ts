@@ -33,7 +33,7 @@ const everything = () => plan({
 
 type Plane = { solid: boolean; share: number; at: Pt | null };
 /** Every call that `drawTableFx` makes at `t`, with the opacity and the line colour it is made with. */
-function calls(p: CombatPlan, t: number, over: { defender?: Pt & { kind?: UnitKind }; previousT?: number; reducedMotion?: boolean; badges?: TableView['badges']; plates?: { x: number; y: number; w: number; h: number }[]; far?: boolean; wet?: boolean; hexPx?: number; ground?: (p: Pt) => Ground; muzzle?: Pt & { tail?: boolean; strike?: HandStrike }; plane?: Plane | TableView['plane'] } = {}) {
+function calls(p: CombatPlan, t: number, over: { defender?: Pt & { kind?: UnitKind }; previousT?: number; reducedMotion?: boolean; badges?: TableView['badges']; plates?: { x: number; y: number; w: number; h: number }[]; far?: boolean; wet?: boolean; hexPx?: number; ground?: (p: Pt) => Ground; muzzle?: Pt & { tail?: boolean; strike?: HandStrike; turn?: number }; plane?: Plane | TableView['plane'] } = {}) {
   const state: Record<string, unknown> = { globalAlpha: 1 }, out: { name: string; args: number[]; alpha: number; stroke: unknown }[] = [];
   const ctx = new Proxy({}, {
     get: (_, name: string) => (...args: number[]) => { out.push({ name, args, alpha: state.globalAlpha as number, stroke: state.strokeStyle }); return { width: 10 }; },
@@ -443,6 +443,15 @@ it('centres the tank burst on the struck stand or facing wall, from either side'
     const dust = at.filter(c => keys.get(c.args[0])?.includes(atCity ? 'lump-stone' : 'lump-earth'));
     expect(dust).toHaveLength(10);
     for (const c of dust) expect(c.args[1] + c.args[3] / 2).toBeCloseTo(atCity ? 160 - sign * 45 * 0.62 : defender.x - sign * 45 / 6);
+  }
+});
+
+it('follows a long barrel to the right of the target centre from either direction', () => {
+  for (const sign of [-1, 1]) {
+    const p = clash({ armour: true, mounted: false, guns: true, from: { x: 160 - sign * 62, y: 200 } });
+    const dust = (turn: number) => calls(p, 1600, { muzzle: { x: 160 - sign * 27, y: 154, turn } })
+      .find(c => keys.get(c.args[0])?.includes('lump-earth'))!.args[2]!;
+    expect(sign * (dust(Math.PI / 36) - dust(0))).toBeCloseTo(3.67, 1);
   }
 });
 

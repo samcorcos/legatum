@@ -1589,9 +1589,10 @@ it('keeps the defending barrel out of the firing line in a tank duel', () => {
     const f = frame(p, 0, v => { v.units = [unit(1, 'MainBattleTank', 0, 33), unit(2, 'MainBattleTank', 1, tile)]; });
     for (let t = 1000; t < 1700; t += 20) run.show(f.at(t), 20);
     const rows = run.show(f.at(1700), 20), a = rows.get(1)!, b = rows.get(2)!;
-    expect(drawnWay(a)).toBeCloseTo(Math.atan2(a.x - b.x, b.y - a.y), 4);
-    // At 26 units from the defending turret the two barrels begin to overlap lengthwise.
-    expect(26 * Math.abs(Math.sin(drawnWay(a) - drawnWay(b)))).toBeGreaterThan(3);
+    const line = Math.atan2(a.x - b.x, b.y - a.y);
+    // Each muzzle is about three units to its own right of the line between the two stands.
+    expect(35 * Math.sin(drawnWay(a) - line)).toBeCloseTo(3.05, 1);
+    expect(35 * Math.sin(drawnWay(b) - line)).toBeCloseTo(-3.05, 1);
   }
 });
 

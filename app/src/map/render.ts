@@ -82,7 +82,7 @@ import { isOut, middleOf, seenIn, type AirLook } from './airFlights';
 import { standardBox, symbolInk, traceStandard } from './unitStandard';
 import { bySeal, badgeRadius, badgeRect, clashStart, drawPieceBadge, leftMark, pieceHeight, pieceRank, pieceRect, pieceSpot, restingBadges, shotStart, townBox, townCore, townPlate, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
 import { contactPlace, type Poses } from './unitPoses';
-import { isArtilleryKind, isGunKind } from './gunKind';
+import { gunTurn, isArtilleryKind, isGunKind } from './gunKind';
 import { townLook, type TownLook } from './cityOrigin';
 import { occupiedLand } from './occupied';
 import { drawProvinceDots, provinceLand, type ProvinceLand } from './provinceDots';
@@ -1769,10 +1769,11 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         const origin = 'attacker' in s ? clashStart : shotStart;
         const at = table.board.stand(cam, w, h, posed), start = origin(view, u, factionOf.get(u.owner), posed.home), tip = weaponSpot(at, s, start, defender);
         // A barrel can reach over the edge of a hill. Its height belongs to the stone under the gun.
-        const position = isGunKind(u.kind) && !isWaterTerrain(view.tiles[posed.home ?? tileIndex(u.pos, W, H)]?.terrain)
+        const groundGun = isGunKind(u.kind) && !isWaterTerrain(view.tiles[posed.home ?? tileIndex(u.pos, W, H)]?.terrain);
+        const position = groundGun
           ? table.board.at(cam, w, h, tip.x, tip.y, table.board.under(at.x, at.y, isArtilleryKind(u.kind) && u.kind !== 'RocketArtillery' ? 18 : u.kind === 'CombatDrone' ? 13 : 20) + start.high)
           : worldToScreen(cam, w, h, tip.x, tip.y, start.high);
-        return { ...position, tail: start.tail, strike: start.strike };
+        return { ...position, tail: start.tail, strike: start.strike, turn: groundGun ? gunTurn(u.kind, factionOf.get(u.owner)) : 0 };
       },
     };
     const { plan } = inp.fx, up = (p: Pt, rise: number) => worldToScreen(cam, w, h, p.x, p.y, rise);
