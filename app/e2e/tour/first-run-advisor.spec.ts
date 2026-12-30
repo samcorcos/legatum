@@ -483,12 +483,12 @@ test('the turn-117 advisor leaves the selection and race clear when its step fit
         // the full explanation can fit there, so there is no Why? button to expand.
         if (kind) {
           const map = w.legatumMap, p = map.toScreen(v.cities.find((c) => c.owner === v.me)!.pos);
-          map.camera.x += (p.x - (innerWidth - 150)) / map.camera.zoom;
+          map.camera.x += (p.x - (innerWidth - 210)) / map.camera.zoom;
           map.camera.y += (p.y - 320) / map.camera.zoom;
           map.redraw();
         }
         const units = kind === 'unit' ? v.units : v.cities;
-        s.select(kind ? { kind, id: units.find((u) => u.owner === v.me)!.id } : null, true);
+        s.select(kind ? { kind, id: units.find((u) => u.owner === v.me)!.id } : null);
       }, kind);
       await expect(card).toHaveAttribute('data-advisor-id', 'report');
       if (!kind) {
