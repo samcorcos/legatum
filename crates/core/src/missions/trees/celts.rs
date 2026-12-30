@@ -20,7 +20,7 @@ pub(super) const TREE: Tree = Tree {
                         cities: 1,
                         terms: Terms::Taken,
                     },
-                    Tribute(60),
+                    Treasury(100),
                 ],
                 prize: Prize::Units {
                     unit: Spearman,

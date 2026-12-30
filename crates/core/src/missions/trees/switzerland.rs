@@ -18,7 +18,7 @@ pub(super) const TREE: Tree = Tree {
                         by: Some(Melee),
                         place: Place::Anywhere,
                     },
-                    Tribute(50),
+                    Encamp { units: 2, turns: 3 },
                 ],
                 prize: Prize::Units {
                     unit: Phalangite,

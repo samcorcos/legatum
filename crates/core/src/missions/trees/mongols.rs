@@ -101,7 +101,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "They will not trade with you. Plunder their land until they pay for peace.",
                 history: "Altan Khan wanted trade with Ming China and was refused. In 1550 his army surrounded Beijing for three days and looted the country around it. A horse market opened, then failed, and his raids went on until a treaty in 1571.",
                 site: &[Provincial],
-                deeds: &[Raid(3), Tribute(100)],
+                deeds: &[Raid(3), Tribute(60)],
                 prize: Prize::Building { building: Bank },
             },
             Mission {

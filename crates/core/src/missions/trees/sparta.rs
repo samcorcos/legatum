@@ -123,7 +123,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Lend your best men to a foreign army, and they will learn how others fight.",
                 history: "Theodoros Kolokotronis, an outlaw from Sparta’s part of Greece, fled to the island of Zante. There he joined Greek troops in British service as a captain and helped drive the French from a nearby island. In 1821 he led Greeks against the Ottomans.",
                 site: &[Provincial],
-                deeds: &[GreatDeed, Abroad { units: 2, turns: 6 }],
+                deeds: &[GreatDeed, Abroad { units: 1, turns: 3 }],
                 prize: Prize::Building { building: Factory },
             },
         ],

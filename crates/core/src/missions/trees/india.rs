@@ -93,7 +93,7 @@ pub(super) const TREE: Tree = Tree {
                         by: None,
                         place: Place::TheirLand,
                     },
-                    Tribute(60),
+                    Treasury(100),
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::Cuirassier,
@@ -107,7 +107,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Do not storm his guns. Burn his supplies, sit on his land and wait for him to pay.",
                 history: "In 1737 the Mughal emperor sent the Nizam of Hyderabad to drive out the Marathas. Bajirao’s horsemen shut him up in Bhopal and cut off his food. In January 1738 he signed away Malwa and promised five million rupees.",
                 site: &[Frontier(5)],
-                deeds: &[Raid(3), Encamp { units: 2, turns: 3 }, Tribute(120)],
+                deeds: &[Raid(3), Encamp { units: 2, turns: 3 }, Treasury(150)],
                 prize: Prize::Building { building: Bank },
             },
             Mission {
