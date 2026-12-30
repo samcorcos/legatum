@@ -970,7 +970,7 @@ pub struct LimitedWarsView {
     pub gold_percent: i32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConquestView {
     pub team: TeamId,
     pub points: i32,
