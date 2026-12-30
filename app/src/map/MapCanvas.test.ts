@@ -634,6 +634,44 @@ it.each(['unit', 'city'] as const)('taps select a %s; holding or Inspect opens i
   expect(useGame.getState().orders[0]).toEqual([]);
 });
 
+it('reveals a selected unit on panel resize until the player pans, and again on viewport resize', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  let notify!: ResizeObserverCallback;
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(private callback: ResizeObserverCallback) {}
+    observe(el: Element) { if (el.matches('.left-dock')) notify = this.callback; }
+    disconnect() {}
+  });
+  let covered = false;
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    if (this.matches('.map-canvas, .map-wrap, .game')) return new DOMRect(0, 0, 1000, 600);
+    if (covered && this.matches('.minimap')) return new DOMRect(0, 0, 540, 600);
+    return new DOMRect();
+  });
+  const { unit } = selectSpearmanByCity();
+  act(() => useGame.setState({ focus: { hex: unit.pos, seq: 1 } }));
+  act(() => root.render(createElement('div', { className: 'game' }, createElement(MapCanvas),
+    createElement('div', { className: 'left-dock' }), createElement('div', { className: 'minimap' }))));
+  const resize = (selector: string) => {
+    const entries = Array.from(document.querySelectorAll(selector), target => ({ target } as ResizeObserverEntry));
+    act(() => notify(entries, {} as ResizeObserver));
+    act(() => vi.advanceTimersByTime(800));
+    frame(performance.now());
+  };
+  const at = hexToPixel(unit.pos, HEX_SIZE);
+  resize('.map-canvas');
+  expect(camera()).toMatchObject(at);
+  covered = true;
+  resize('.minimap, .left-dock');
+  expect(camera().x).toBeLessThan(at.x);
+  act(() => centerOnWorld(at.x, at.y));
+  resize('.minimap, .left-dock');
+  resize('.left-dock');
+  expect(camera()).toMatchObject(at);
+  resize('.map-canvas');
+  expect(camera().x).toBeLessThan(at.x);
+});
+
 it('defers map resize writes until the next frame and ignores unchanged canvas dimensions', () => {
   const notifies: ResizeObserverCallback[] = [];
   vi.stubGlobal('ResizeObserver', class {

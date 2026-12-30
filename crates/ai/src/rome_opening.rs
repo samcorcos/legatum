@@ -506,6 +506,7 @@ mod tests {
             blocked_reason: None,
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
         });
         let mut planner = Planner::new(&view, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
         planner.difficulty = AiDifficulty::Hard;

@@ -140,6 +140,53 @@ jobs:
         with:
           path: ${{ runner.temp }}/wasm-opt
           key: ${{ steps.wasm-opt.outputs.cache-primary-key }}
+      - name: Use the saved wasm-opt
+        if: steps.wasm-opt.outputs.cache-hit == 'true' || steps.build-wasm-opt.outputs.built == 'true'
+        shell: bash # turns on pipefail, so a wasm-opt that prints its version and then fails is not used
+        run: |
+          if "$RUNNER_TEMP/wasm-opt/wasm-opt" --version | grep -w 'version 117'; then
+            echo "$RUNNER_TEMP/wasm-opt" >> "$GITHUB_PATH"
+          else
+            echo "::warning title=Slower deploy::The saved wasm-opt is not a working version 117, so wasm-pack uses its own slower copy."
+          fi
+
+      # About half of deploys change nothing the engine is built from, and building it takes about 5 minutes. The key
+      # covers every input (scripts/wasm-cache-key.py) and must match exactly, or the engine is built from source.
+      # A reused engine reports the commit it was built from. A manual run always builds from source.
+      - name: Name the engine's and 3D map's exact inputs
+        id: wasm-key
+        if: steps.gate.outputs.deploy == 'true'
+        run: |
+          engine="$(python3 scripts/wasm-cache-key.py --crate legatum-wasm --profile-args='--profile wasm-release' --no-opt=0 --script scripts/build-wasm.sh)"
+          map="$(python3 scripts/wasm-cache-key.py --crate legatum-map-web --profile-args='--profile wasm-release' --no-opt=0 --script scripts/build-map-web.sh)"
+          echo "engine=$engine" >> "$GITHUB_OUTPUT"
+          echo "map=$map" >> "$GITHUB_OUTPUT"
+      - name: Restore the engine
+        id: engine-cache
+        if: steps.gate.outputs.deploy == 'true' && github.event_name == 'push'
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/wasm-release/engine-*
+          key: wasm-engine-release-v1-${{ steps.image.outputs.os }}-${{ runner.arch }}-${{ steps.wasm-key.outputs.engine }}
+      - name: Restore the 3D map
+        id: map-cache
+        if: steps.gate.outputs.deploy == 'true' && github.event_name == 'push'
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/wasm-release/map-*
+          key: wasm-map-release-v1-${{ steps.image.outputs.os }}-${{ runner.arch }}-${{ steps.wasm-key.outputs.map }}
+
+      # A failed or partial restore must not supply a package, and must not stop the deploy.
+      - name: Drop a saved engine or 3D map that is not an exact match
+        if: steps.gate.outputs.deploy == 'true'
+        env:
+          ENGINE_HIT: ${{ steps.engine-cache.outputs.cache-hit }}
+          MAP_HIT: ${{ steps.map-cache.outputs.cache-hit }}
+        run: |
+          if [ "$ENGINE_HIT" != true ]; then rm -rf "$RUNNER_TEMP"/wasm-release/engine-*; fi
+          if [ "$MAP_HIT" != true ]; then rm -rf "$RUNNER_TEMP"/wasm-release/map-*; fi
 
       - name: Restore the converted pictures that CI saved
         if: steps.gate.outputs.deploy == 'true'
@@ -151,20 +198,13 @@ jobs:
 
       - name: Build the hosted web version and install Chromium for the smoke test
         if: steps.gate.outputs.deploy == 'true'
-        shell: bash # turns on pipefail, so a wasm-opt that prints its version and then fails is not used
         # Keeps the live site's earlier files, so a game open in a tab keeps its art after the deploy.
         env:
           LEGATUM_CARRY_ASSETS_FROM: https://${{ env.PAGES_PROJECT }}.pages.dev
           LEGATUM_WEBP_CACHE_DIR: ${{ github.workspace }}/app/.webp-cache
-          WASM_OPT_READY: ${{ steps.wasm-opt.outputs.cache-hit == 'true' || steps.build-wasm-opt.outputs.built == 'true' }}
+          LEGATUM_WASM_CACHE_DIR: ${{ runner.temp }}/wasm-release
+          LEGATUM_WASM_CACHE_PRUNE: 1
         run: |
-          if [ "$WASM_OPT_READY" = true ]; then
-            if "$RUNNER_TEMP/wasm-opt/wasm-opt" --version | grep -w 'version 117'; then
-              export PATH="$RUNNER_TEMP/wasm-opt:$PATH"
-            else
-              echo "::warning title=Slower deploy::The saved wasm-opt is not a working version 117, so wasm-pack uses its own slower copy."
-            fi
-          fi
           scripts/build-web.sh &
           pid_build=$!
           (cd app && npx playwright install --with-deps chromium) &
@@ -180,6 +220,22 @@ jobs:
         working-directory: app
         env:
           LEGATUM_HOSTED_WORKERS: 2 # faster here than 1 or 4: one long test sets the pace, and more workers slow it
+
+      # Saved only once the browser tests above have passed with them.
+      - name: Save the engine
+        if: steps.engine-cache.outcome == 'success' && steps.engine-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/wasm-release/engine-*
+          key: ${{ steps.engine-cache.outputs.cache-primary-key }}
+      - name: Save the 3D map
+        if: steps.map-cache.outcome == 'success' && steps.map-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/wasm-release/map-*
+          key: ${{ steps.map-cache.outputs.cache-primary-key }}
 
       - name: Create the Cloudflare Pages project if it is missing
         if: steps.gate.outputs.deploy == 'true'

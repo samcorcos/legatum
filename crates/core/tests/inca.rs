@@ -514,7 +514,7 @@ fn inca_ruin_that_would_give_gold_gives_science_instead() {
 }
 
 #[test]
-fn inca_no_gold_from_raze_wonder_consolation_or_swiss_bounty() {
+fn inca_receive_food_for_razing_and_swiss_capture() {
     // 1. Ordered Raze: Inca gets 0 Gold and Event::CityRazed carries sack_gold: None.
     {
         let mut s = flat_game(Faction::Inca, Faction::Rome);
@@ -526,7 +526,6 @@ fn inca_no_gold_from_raze_wonder_consolation_or_swiss_bounty() {
             c.founder = P1;
             c.original_capital = false;
             c.is_capital = false;
-            c.occupied_from = Some(P1);
             c.resistance = 0;
         }
         s.turn = 3;
@@ -549,6 +548,7 @@ fn inca_no_gold_from_raze_wonder_consolation_or_swiss_bounty() {
                     owner: P0,
                     population_left: 2,
                     gold: 0,
+                    food: Some(10),
                     ..
                 } if *city == captured
             )),
@@ -569,6 +569,7 @@ fn inca_no_gold_from_raze_wonder_consolation_or_swiss_bounty() {
                     city,
                     by: P0,
                     sack_gold: None,
+                    food: Some(10),
                     ordered: true,
                     ..
                 } if *city == captured
@@ -609,6 +610,7 @@ fn inca_no_gold_from_raze_wonder_consolation_or_swiss_bounty() {
                     city,
                     to: P0,
                     bounty: None,
+                    food: Some(600),
                     ..
                 } if *city == swiss_city
             )),

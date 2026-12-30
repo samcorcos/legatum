@@ -1,0 +1,28 @@
+Marketing key art (YouTube banner upward-sky outpaint master): "The March Through Fallen Stone" (2026-12-30).
+Model: Google Gemini image generation (Antigravity `image-generator` / Nano Banana). Carries Google's invisible SynthID mark.
+Master archived outside git (`tools/art/sources-manifest.json` as `app/src/assets/art/marketing-keyart-youtube.png`).
+Used by `docs/media/src/banner.mjs` for `youtube-banner` (2560x1440) so the YouTube 1546x423 safe area frames the large wordmark, tagline, low sun, domed city, and sovereign cleanly while the upper TV bleed is genuine painted storm-cloud sky (no stretched or blurred CSS sky).
+
+================================================================================
+UPWARD SKY OUTPAINT PROMPT (from relit wide master shifted down 21.5% on 16:9)
+================================================================================
+Prepared a 1344x756 guide canvas placing the relit wide master (`marketing-keyart-wide.png`, downsampled to 1344x756) shifted down 162 px into the lower 78.5% of the frame, with the top 162 px left as a dark placeholder band.
+
+Edit the attached 16:9 image directly (AspectRatio: 16:9):
+The lower 78% of the canvas is our finished classical oil painting; the top 22% strip is an empty dark placeholder band waiting to be outpainted upward.
+
+Task — Seamless Upward Sky Outpaint ONLY:
+- Paint a genuine, continuous upward oil-painting extension of the sky across the entire top strip so there is ZERO horizontal seam, ZERO blur, ZERO stretched pixels, and ZERO dark step on the right edge:
+  - Above the upper-left and upper-center: continue the deep, brooding, textured dark charcoal-umber and slate storm clouds naturally upward with authentic visible classical oil brushwork and subtle cloud-billow modelling (remaining dark and calm so bright ivory lettering reads cleanly below/over it).
+  - Above the center-right and above the crumbling Corinthian triumphal arch on the right: continue the dramatic sunlit warm-ochre and slate-grey storm cloud tops naturally upward into higher brooding dusk clouds—NO mirrored arch, NO duplicate stonework, ONLY authentic painted oil clouds.
+- Keep the ENTIRE lower 78% of the painting (sun, domed Byzantine city, walls, river, bridge, marching army, bay warhorse, mounted sovereign, two guards, and Corinthian triumphal arch) EXACTLY as they are, in the exact same positions and lighting.
+- Strict cleanliness: zero text, zero letters, zero logos, zero frames, zero borders, zero watermarks, plain dome finial (no cross/crescent).
+
+================================================================================
+MASTER RESAMPLING
+================================================================================
+Generator native output: 1344 x 756 RGB.
+Resampled to 2560 x 1440 lossless PNG with Pillow:
+  im.convert("RGB").resize((2560, 1440), Image.Resampling.LANCZOS)
+    .filter(ImageFilter.UnsharpMask(radius=1.0, percent=60, threshold=3))
+    .save("marketing-keyart-youtube.png", format="PNG", optimize=True)

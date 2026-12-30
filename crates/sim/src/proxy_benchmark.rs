@@ -895,6 +895,7 @@ mod tests {
                     veteran: false,
                 },
                 Event::CityCaptured {
+                    food: None,
                     city: legatum_core::CityId(7),
                     from: PlayerId(1),
                     to: PlayerId(0),
