@@ -1363,21 +1363,7 @@ fn an_occupied_city_destroyed_is_its_legal_owners_loss() {
     // All three campaign for it, and none may see it fall.
     w.s.setup.rule_experiments.campaigns = true;
     for p in [A, B, C] {
-        w.s.player_mut(p).campaigns = vec![crate::campaigns::Campaign {
-            city,
-            at,
-            name: String::new(),
-            owner: A,
-            members: Vec::new(),
-            lost: 0,
-            quiet: 0,
-            stalled: 0,
-            distance: 0,
-            resistance: 0,
-            sighted: false,
-            stopped: None,
-            recovering: Vec::new(),
-        }];
+        w.s.player_mut(p).campaigns = vec![campaign(city, at, A)];
     }
     // The Celts sack it: their point, B's loss, and only a dead unit for A.
     let mut sacked = w.s.clone();
@@ -1665,6 +1651,25 @@ fn a_fallen_empires_offer_frees_its_teams_slot_at_once() {
     assert!(validate_orders(&s, d, &[offer(&s, C, &[])]).is_empty());
 }
 
+/// A campaign with nobody left in it, for `city` held by `owner`.
+fn campaign(city: CityId, at: Hex, owner: PlayerId) -> crate::campaigns::Campaign {
+    crate::campaigns::Campaign {
+        city,
+        at,
+        name: String::new(),
+        owner,
+        members: Vec::new(),
+        lost: 0,
+        quiet: 0,
+        stalled: 0,
+        distance: 0,
+        resistance: 0,
+        sighted: false,
+        stopped: None,
+        recovering: Vec::new(),
+    }
+}
+
 fn raze(city: CityId, razing: bool) -> Order {
     Order::Raze { city, razing }
 }
@@ -1894,6 +1899,9 @@ fn off_the_beta_a_raze_counts_no_conquest() {
     take(&mut w.s, town, A);
     let (mut s, _) = turn(&w.s, &[]);
     let unit = garrison(&s, town).id;
+    s.setup.rule_experiments.campaigns = true;
+    let at = s.cities[&town].pos;
+    s.player_mut(A).campaigns = vec![campaign(town, at, A)];
     s.cities.get_mut(&town).unwrap().population = 1;
     let (s, events) = turn(&s, &[(A, raze(town, true))]);
     assert!(!s.cities.contains_key(&town));
@@ -1904,4 +1912,5 @@ fn off_the_beta_a_raze_counts_no_conquest() {
         .find(|e| matches!(e, Event::CityRazed { .. }))
         .unwrap();
     assert!(!serde_json::to_string(razed).unwrap().contains("occupied"));
+    assert_eq!(s.player(A).campaigns[0].stopped, None);
 }

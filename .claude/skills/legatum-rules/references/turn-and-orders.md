@@ -14,7 +14,7 @@ the objective. A manual unit order wins for its duration. The host appends
 ordinary orders and a trusted `CampaignReport{groups}` to the recorded
 orders. Guest reports are refused. Replay reads those orders directly.
 When Peace returns or cedes a city, the parties’ campaigns for that city stop and the Army list explains the result.
-A destroyed city ends the campaigns of whoever destroyed, held or legally owned it (`campaigns::destroyed`), even unseen; anyone else's ends once they see it is gone. Ordering a Raze ends your own campaign to defend that city. An attack on a city its holder is razing goes on until the city is gone.
+With the Limited wars beta on, a destroyed city ends the campaigns of whoever destroyed, held or legally owned it (`campaigns::destroyed`), even unseen; anyone else's ends once they see it is gone. Ordering a Raze ends your own campaign to defend that city. An attack on a city its holder is razing goes on until the city is gone. With the beta off, a Raze order changes no campaign, and one whose city is gone stops with "The city is no longer on the map."
 See `crates/wasm/src/campaigns.rs` and `crates/core/src/campaigns.rs`.
 
 **Order enum**, one per unit/city/research slot per turn (`crates/core/src/orders.rs`):

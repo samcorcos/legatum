@@ -47,7 +47,14 @@ fn plan(v: &PlayerView, explicit: &[Order], p: &mut Preview) -> &'static str {
         reason
     };
     let Some(c) = v.cities.iter().find(|c| c.id == g.city) else {
-        return stop(g, campaigns::DESTROYED);
+        return stop(
+            g,
+            if v.rule_experiments.limited_wars {
+                campaigns::DESTROYED
+            } else {
+                "The city is no longer on the map."
+            },
+        );
     };
     let defend = g.owner == v.me;
     if c.owner != g.owner {
@@ -65,7 +72,7 @@ fn plan(v: &PlayerView, explicit: &[Order], p: &mut Preview) -> &'static str {
         _ => None,
     });
     // An enemy's raze ends no attack: taking the city is what stops the fire.
-    if defend && ordered.unwrap_or(c.razing) {
+    if defend && v.rule_experiments.limited_wars && ordered.unwrap_or(c.razing) {
         return stop(g, "You are razing this city.");
     }
     if !defend && !v.at_war(v.me, c.owner) {
@@ -306,6 +313,7 @@ mod tests {
     fn a_raze_ends_the_holders_campaign_but_not_the_attack() {
         let (mut s, _) = recorded();
         s.setup.rule_experiments.campaigns = true;
+        s.setup.rule_experiments.limited_wars = true;
         let mut view = player_view(&s, ME);
         let reason = |v: &PlayerView, orders: &[Order]| {
             let p = preview(v, orders).remove(0);
@@ -326,15 +334,12 @@ mod tests {
         let city = view.cities.iter_mut().find(|c| c.owner == ME).unwrap();
         (view.campaigns[0].city, view.campaigns[0].owner) = (city.id, ME);
         view.campaigns[0].at = city.pos;
-        let raze = |razing| Order::Raze {
-            city: view.campaigns[0].city,
-            razing,
-        };
+        let city = view.campaigns[0].city;
+        let raze = |razing| Order::Raze { city, razing };
         let burning = (true, "You are razing this city.");
         assert_eq!(reason(&view, &[raze(true)]), burning);
         assert_ne!(reason(&view, &[raze(true), raze(false)]), burning);
         let mut standing = view.clone();
-        let city = view.campaigns[0].city;
         standing
             .cities
             .iter_mut()
@@ -343,6 +348,16 @@ mod tests {
             .razing = true;
         assert_eq!(reason(&standing, &[]), burning);
         assert_ne!(reason(&standing, &[raze(false)]), burning);
+
+        // Off the beta a raze changes no campaign.
+        for v in [&mut view, &mut standing] {
+            v.rule_experiments.limited_wars = false;
+        }
+        assert_eq!(reason(&view, &[raze(true)]), reason(&view, &[]));
+        assert_eq!(reason(&standing, &[]), reason(&view, &[]));
+        view.cities.retain(|c| c.id != city);
+        let gone = (true, "The city is no longer on the map.");
+        assert_eq!(reason(&view, &[]), gone);
     }
 
     #[test]
