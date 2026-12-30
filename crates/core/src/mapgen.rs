@@ -114,8 +114,8 @@ pub fn try_generate_counted_with_options(
 ) -> Result<((Map, Vec<Hex>), u64), String> {
     crate::validation::check_setup(setup)?;
     if setup.rule_experiments.colonies {
-        if setup.blitz || setup.width < crate::colonies::WIDTH + 8 {
-            return Err("Colonies needs a Standard game with room for both continents".into());
+        if setup.width < crate::colonies::WIDTH + 8 {
+            return Err("Colonies needs a map with room for both continents".into());
         }
         let mut home = setup.clone();
         home.width -= crate::colonies::WIDTH;
