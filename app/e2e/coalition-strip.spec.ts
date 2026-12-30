@@ -61,7 +61,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await expect(join).toBeInViewport();
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${size.width}x${size.height}-01-strip.png` });
     await join.click();
-    const plate = page.locator('.pt-war-box');
+    const plate = page.getByTestId('war-takeover');
     await page.waitForTimeout(800); // let the plate's entrance finish before the shot
     await expect(plate.getByTestId('war-alliance-offer')).toContainText(/^You also offer .+ an Alliance/);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${size.width}x${size.height}-02-confirm.png` });
@@ -136,6 +136,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) test(`the War
   }, { leader, allies: [custom, fresh] });
   const waiver = page.getByTestId('war-alliance-waiver');
   await expect(page.getByTestId('war-alliance-offer')).toHaveCount(2);
+  // gate-allow: the upkeep's words, not the removed '+ Gold a turn' button
   await expect(waiver).toHaveText(/^No upkeep for now: you or those empires are at War with .+\. Later, each Alliance costs \d+ Gold a turn\.$/);
   await expect(page.getByTestId('war-alliance-offer').first()).not.toContainText('none for now');
   await page.waitForTimeout(800); // let the plate's entrance finish before the shot
@@ -158,6 +159,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) test(`already
   const strip = page.getByTestId('coalition-strip');
   await expect(strip.locator('.rival-waiver')).toHaveCount(1);
   // The waiver gives the later price once, so no offer repeats it in red.
+  // gate-allow: the upkeep's words, not the removed '+ Gold a turn' button
   await expect(strip.locator('.rival-waiver')).toContainText(/Later, each Alliance costs \d+ Gold a turn\.$/);
   await expect(strip.locator('.rival-cost')).toHaveCount(0);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${width}-strip-top.png` });
@@ -201,6 +203,7 @@ for (const mixed of [false, true]) test(`already at War, one waived Alliance off
   await openRivals(page);
   const strip = page.getByTestId('coalition-strip');
   await expect(strip.locator('.rival-offer')).toHaveCount(mixed ? 2 : 1);
+  // gate-allow: the upkeep's words, not the removed '+ Gold a turn' button
   await expect(strip.locator('.rival-waiver')).toHaveText(/^No upkeep for now: one of you is at War with .+\. Later, the Alliance costs \d+ Gold a turn\.$/);
   await expect(strip.locator('.rival-cost')).toHaveCount(mixed ? 1 : 0);
   if (mixed) {
@@ -230,7 +233,7 @@ test('joining from the near-victory alarm keeps an Alliance offer you already se
   await expect(primary).toBeVisible();
   await primary.click();
   // The plate offers an Alliance only to the empire with no offer queued yet.
-  await expect(page.locator('.pt-war-box').getByTestId('war-alliance-offer')).toHaveCount(1);
+  await expect(page.getByTestId('war-takeover').getByTestId('war-alliance-offer')).toHaveCount(1);
   await page.getByRole('button', { name: /^Declare War and offer an Alliance$/ }).click();
   const queued = await orders(page);
   expect(queued.some((o) => o.type === 'DeclareWar' && o.against === leader)).toBe(true);

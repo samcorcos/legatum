@@ -9,7 +9,7 @@ import { meetAll, spawnUnit } from '../test/fixtureEngine';
 import { fromOffset } from '../hex';
 import { useGame } from '../store';
 import { DiplomacyPanel } from './DiplomacyPanel';
-import { PeaceTalks } from '../celebrate/PeaceTalks';
+import { PeaceTalks } from '../negotiation/PeaceTalks';
 import { auditBlocks, auditCopy, htmlBlocks } from '../test/textArtifacts';
 import type { PlayerView } from '../types';
 
@@ -37,6 +37,7 @@ it('the diplomacy panel reads cleanly with offers pending, at war, and with an A
   let s = client.debugState();
   meetAll(s);
   for (const p of s.players) p.gold = 1000;
+  s.setup.deals = true;
   s.diplomacy!.proposals = [
     { id: 1, kind: 'Alliance', from: 1, to: 0, proposer: 2, created_turn: 1, respond_by: 3, relation_version: 0 },
     { id: 2, kind: 'Alliance', from: 0, to: 2, proposer: 0, created_turn: 1, respond_by: 3, relation_version: 0 },
@@ -47,7 +48,7 @@ it('the diplomacy panel reads cleanly with offers pending, at war, and with an A
   hits.push(...audit('diplomacy empire row'));
   show(client.view(0), { diplomacyTakeover: { mode: 'offer', id: 1 } });
   hits.push(...audit('an offer to answer'));
-  act(() => container.querySelector<HTMLButtonElement>('[data-testid=answer-counter]')!.click());
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid=deal-kind-OpenBorders]')!.click());
   hits.push(...audit('a counter-offer'));
   act(() => useGame.setState({ diplomacyTakeover: null }));
 

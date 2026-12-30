@@ -1,0 +1,240 @@
+/* The desktop negotiating table: the two leaders on dark, and the light board between them: the deal on vellum, and under
+   each side of it, on tan, what that side could still put in. */
+dialog.nt {
+  --nt-side: 356px; --nt-dark: var(--mt-ground); --nt-light: var(--mt-ink);
+  position: fixed; inset: 0; z-index: 120; margin: 0; padding: 0; border: 0; width: 100%; height: 100%; max-width: none; max-height: none; overflow: hidden; box-sizing: border-box;
+  background: radial-gradient(ellipse at 50% 30%, #40321f, var(--nt-dark) 75%); color: var(--ink); font: 500 13px/1.35 var(--sans); text-align: left; font-variant-numeric: lining-nums;
+}
+dialog.nt[open] { display: grid; grid-template: minmax(0, 1fr) / var(--nt-side) minmax(0, 1fr) var(--nt-side); }
+dialog.nt.war { --nt-side: 470px; }
+dialog.nt::backdrop { background: var(--nt-dark); }
+.nt h1, .nt h2, .nt h3 { margin: 0; font-family: var(--display); font-weight: 700; line-height: 1.05; }
+.nt p { margin: 0; }
+.nt button { font: inherit; color: inherit; cursor: pointer; }
+.nt :focus-visible { outline: 3px solid var(--focus-ring, var(--ink)); outline-offset: 2px; }
+.nt-lead :focus-visible, .nt > .nt-close:focus-visible { outline-color: var(--nt-light); }
+.nt .sr-only { position: absolute; }
+.nt-close { position: absolute; z-index: 6; right: 14px; top: 12px; width: 40px; height: 40px; display: grid; place-items: center; padding: 0; background: var(--tip-bg); border: 1px solid var(--ink); box-shadow: 0 3px 10px rgb(0 0 0 / .4); }
+.nt-close:hover { background: var(--panel-3); }
+
+/* A leader */
+.nt-lead { position: relative; isolation: isolate; overflow: hidden; min-width: 0; min-height: 0; display: grid; align-content: start; background: var(--nt-dark); color: var(--nt-light); }
+.nt-lead::before { content: ''; position: absolute; z-index: -1; inset: -40px; background: var(--nt-face, none) 60% 100% / cover; filter: blur(16px); opacity: .32; }
+/* Two thirds of the painting's width: both faces whole, whichever people it is. */
+.nt-portrait { position: relative; grid-area: 1 / 1; height: calc(var(--nt-side) * 1.5); overflow: hidden; mask-image: linear-gradient(#000 68%, transparent); }
+.nt-portrait img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 58% 0; }
+.nt-portrait::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 62%, rgb(29 22 13 / .8) 92%); }
+.nt-portrait.unknown { background: linear-gradient(#4a3c28, var(--nt-dark)); }
+.nt-portrait.unknown span { position: absolute; inset: 22% 0 auto; text-align: center; font: 700 150px/1 var(--display); color: var(--mt-shut); }
+.nt-plate { grid-area: 1 / 1; position: relative; margin-top: calc(var(--nt-side) * 1.27); display: grid; gap: 9px; padding: 0 20px 14px; text-shadow: 0 1px 3px #000; }
+.nt-lead.them .nt-plate { justify-items: end; }
+.nt-plate h2 { display: flex; align-items: center; gap: 11px; font-size: 36px; }
+.nt-lead.them :is(h2, .nt-stat) { flex-direction: row-reverse; }
+.nt-plate .medallion { background: var(--tip-bg); text-shadow: none; }
+.nt-allies { display: flex; gap: 6px; }
+.nt-stat { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; }
+.nt-stat .cost { color: #ff9d83; } .nt-stat .gain { color: #a9d98c; }
+.nt-soldiers { display: inline-flex; gap: 1px; }
+.nt-soldiers .down { color: #f08a70; }
+.nt-n { font-size: 17px; }
+
+/* Gold and Food stand free, like the painted towns. */
+.nt .trade-yield { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; object-fit: contain; }
+
+/* The board */
+.nt-board { position: relative; z-index: 2; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--panel); box-shadow: 0 0 0 1px var(--ink), 0 0 0 5px var(--panel), 0 0 0 6px var(--rule-2), 0 0 44px 8px rgb(0 0 0 / .6); }
+.nt-title { flex: none; padding: 18px 24px 12px; text-align: center; }
+.nt-title h1 { font-size: 32px; text-wrap: balance; }
+.nt-facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 14px; margin-top: 5px; font-size: 13px; color: var(--ink-2); }
+.nt-facts blockquote { flex-basis: 100%; margin: 0; font: italic 500 17px/1.25 var(--display); }
+.nt-fact.tip-trigger, .nt-fact [data-testid] { text-decoration: underline dotted; text-underline-offset: 3px; text-decoration-color: var(--rule-2); }
+.nt-deal { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+/* The treaty across the top: what both sign, or whole treaties to start from */
+.nt-pacts { flex: none; display: flex; justify-content: center; gap: 8px; margin: 0 22px 12px; }
+.nt .nt-pact { position: relative; box-sizing: border-box; flex: 0 1 220px; min-width: 0; min-height: 46px; display: flex; align-items: center; justify-content: center; gap: 9px; padding: 5px 12px; border: 0; background: none; box-shadow: inset 0 0 0 1px var(--rule-2); text-align: left; }
+.nt-pact > span:last-of-type { min-width: 0; }
+.nt-pact b { font: 700 18px/1.05 var(--display); }
+.nt-pact small { display: block; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 12px/1.2 var(--sans); }
+.nt-pact i { margin-left: auto; font: 500 19px/1 var(--sans); color: var(--ink-2); }
+.nt button.nt-pact:not(:disabled, .on):hover { background: var(--tip-bg); box-shadow: inset 0 0 0 2px var(--ink); }
+.nt .nt-pact.on { background: var(--tip-bg); box-shadow: inset 0 0 0 2px var(--ink); }
+.nt .nt-pact:disabled { cursor: not-allowed; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--rule); }
+.nt-pact:disabled .te { opacity: .45; }
+.nt-starts > * { flex: 1 1 0; display: flex; }
+.nt-starts .nt-pact { width: 100%; flex: 1; text-align: center; }
+.nt-starts b { font-size: 16px; }
+.nt-starts small { font-weight: 600; }
+.nt-starts .yes { color: var(--good); } .nt-starts .no { color: var(--bad); }
+
+/* What each side gives, and under it what it could still give: the same rows, on vellum in the deal and on tan below it */
+.nt-halves { flex: 1; min-height: 0; display: grid; grid-template: fit-content(72%) minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); border-block: 1px solid var(--rule); background: var(--tip-bg); }
+.nt-side { --nt-row: 84px; grid-row: 1 / 3; min-width: 0; min-height: 0; display: grid; grid-template-rows: subgrid; }
+.nt-side + .nt-side { border-left: 1px solid var(--rule-2); }
+.nt-halves:has(.nt-rows > :nth-child(5)) .nt-side { --nt-row: 60px; }
+.nt-in { min-height: 0; padding: 11px 0 0; overflow-y: auto; }
+.nt-side h2 { padding: 0 16px 8px; font-size: 22px; }
+.nt-tray { min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--rule-2); background: #e6dabd; box-shadow: inset 0 6px 9px -6px rgb(36 23 8 / .35); }
+.nt-tray h3 { flex: none; padding: 10px 16px 7px; font-size: 17px; color: var(--ink-2); }
+.nt-side:not(:has(.nt-stocks .nt-row:not(.off))) h3 { visibility: hidden; }
+.nt-halves:not(:has(.nt-stocks .nt-row:not(.off))) h3 { display: none; }
+.nt-halves:not(:has(.nt-stocks > *)) .nt-tray { background: none; box-shadow: none; }
+.nt-stocks { min-height: 0; overflow-y: auto; }
+.nt-rows { list-style: none; margin: 0; padding: 0; }
+.nt-city { display: block; }
+.nt .nt-row { position: relative; box-sizing: border-box; width: 100%; min-height: var(--nt-row); display: flex; align-items: center; gap: 12px; padding: 0 14px 0 0; border: 0; border-top: 1px solid var(--rule); background: none; text-align: left; }
+.nt .nt-stocks > :last-child, .nt .nt-rows > :last-child { border-bottom: 1px solid var(--rule); }
+.nt-tray .nt-row, .nt-tray .nt-stocks > :last-child { border-color: #cdbd98 !important; }
+.nt button.nt-row:is(:hover, :focus-visible) { background: var(--panel); box-shadow: inset 4px 0 0 var(--ink); }
+.nt .nt-tray button.nt-row:is(:hover, :focus-visible) { background: var(--tip-bg); }
+.nt-row.off { color: var(--ink-2); } .nt-row.off .nt-pic { filter: grayscale(1); opacity: .5; }
+.nt button.nt-row:focus-visible { outline-offset: -3px; }
+.nt-term.bad { background: rgb(163 57 42 / .12) !important; }
+.nt-pic { position: relative; flex: none; align-self: stretch; width: 122px; display: grid; place-items: center; overflow: hidden; }
+.nt-pic .trade-icon { width: 58px; height: 58px; }
+.nt-pic .trade-yield { width: 98px; height: 98px; margin-block: -12px; }
+.nt-each { position: absolute; right: 2px; bottom: 5px; padding: 1px 5px 2px; background: var(--ink); color: var(--panel); font: 600 11.5px/1.2 var(--sans); }
+.nt-what { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.nt-what b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 21px/1.1 var(--display); }
+.nt-what small { font-size: 13.5px; line-height: 1.2; color: var(--ink-2); }
+.nt-what em { margin-left: 5px; font: 600 13px/1 var(--sans); color: var(--bad); }
+.nt .nt-mark { position: relative; flex: none; width: 26px; height: 26px; box-sizing: border-box; display: grid; place-items: center; padding: 0 0 2px; border: 1px solid var(--rule-2); border-radius: 50%; background: var(--tip-bg); font: 500 19px/1 var(--sans); }
+.nt-tray .nt-mark { border-color: var(--ink); background: var(--ink); color: var(--panel); }
+.nt-amount { font: 600 17px/1 var(--sans); }
+.nt-remove::before { content: ''; position: absolute; inset: -6px; }
+.nt .nt-remove:hover, .nt-in button.nt-row:is(:hover, :focus-visible) .nt-mark { background: var(--ink); color: var(--panel); }
+.nt-closed { padding: 10px 16px; border: 0 !important; font-size: 13.5px; color: var(--ink-2); }
+.nt-none { display: grid; align-items: center; min-height: var(--nt-row); padding: 0 16px; border-block: 1px solid var(--rule); font-size: 14px; color: var(--ink-2); }
+
+/* A city: its holder's colour, striped in its owner's while it is occupied, as on the map */
+.nt-land { background: linear-gradient(color-mix(in srgb, var(--holds) 34%, transparent), color-mix(in srgb, var(--holds) 34%, transparent)), #e6dcc0; }
+.nt-land.occupied { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--owns) 60%, transparent) 0 5px, transparent 5px 16px), linear-gradient(color-mix(in srgb, var(--holds) 34%, transparent), color-mix(in srgb, var(--holds) 34%, transparent)), #e6dcc0; }
+.nt-cityart { position: absolute; left: 50%; top: 50%; width: 110px; height: 110px; margin: -59px 0 0 -51px; object-fit: contain; filter: drop-shadow(0 1px 2px rgb(29 22 13 / .5)); }
+.nt-pop, .nt-cap { position: absolute; left: 3px; top: 3px; min-width: 17px; height: 17px; box-sizing: border-box; display: grid; place-items: center; padding: 0 3px; background: var(--tip-bg); color: var(--ink); box-shadow: 0 0 0 1px var(--ink); font: 700 12px/1 var(--sans); }
+.nt-cap { left: auto; right: 3px; }
+.nt-holder { position: absolute; left: 2px; bottom: 2px; }
+.nt-holder .medallion { background: var(--tip-bg); }
+
+/* Neighbours who may unite: red only when it is against you */
+.nt-strip { flex: none; border-bottom: 1px solid var(--rule); font-size: 13.5px; font-weight: 600; }
+.nt-backlash { display: flex; }
+.nt-backlash > * { flex: 1 1 auto; padding: 5px 14px; }
+.nt-backlash > * + * { border-left: 1px solid var(--rule); }
+.nt-backlash > * > span { display: flex; align-items: center; justify-content: center; gap: 9px; }
+.nt-backlash > .hot, .nt-strip.hot { background: #7e2517; color: #fff; }
+.nt-strip.long { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 18px; }
+.nt-strip.long > svg { flex: none; }
+.nt-strip.long small { display: block; font-weight: 400; font-size: inherit; }
+.nt-faces { display: inline-flex; align-items: center; }
+.nt-faces > * + * { margin-left: -7px; }
+.nt-faces > b { margin-left: 5px; }
+
+/* Their answer, and the next step */
+.nt-foot { flex: none; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 13px 22px 16px; text-align: center; }
+.nt-answer strong { font: 700 21px/1.1 var(--display); }
+.nt-answer strong .icon { margin-right: 6px; }
+.nt-answer.yes strong { color: var(--good); } .nt-answer.no strong { color: var(--bad); }
+.nt-answer p { margin-top: 2px; font-size: 13.5px; color: var(--ink-2); }
+.nt-answer q { font-style: italic; font-weight: 500; }
+.nt-starts-on { font-size: 13px; color: var(--ink-2); text-decoration: underline dotted; text-underline-offset: 3px; text-decoration-color: var(--rule-2); }
+.nt-acts { width: 100%; max-width: 560px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 3px; }
+.nt .btn.nt-act { flex: 1 1 auto; min-height: 46px; padding: 8px 14px; font: 600 13.5px/1.15 var(--sans); letter-spacing: 0; text-transform: none; white-space: normal; border: 1px solid var(--control-border); background: var(--tip-bg); color: var(--ink); }
+.nt-acts.nt-reply { flex-wrap: nowrap; }
+.nt.war .nt-reply { flex-wrap: wrap; }
+.nt .btn.nt-act:hover:not(:disabled) { background: var(--panel-3); }
+.nt .btn.nt-act.primary { flex: 3 1 auto; font: 700 22px/1 var(--display); background: var(--primary-bg); color: var(--primary-ink); border-color: var(--primary-bg); }
+.nt.war .btn.nt-act.primary { background: var(--accent); border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 3px var(--primary-rule); color: #fff; }
+.nt.war .nt-reply .btn.nt-act.primary { flex: 1 0 100%; }
+.nt .btn.nt-act.primary:hover:not(:disabled) { background: #463a28; }
+.nt.war .btn.nt-act.primary:hover:not(:disabled) { background: #b23c28; }
+/* Not taking a press yet (guard.ts): faint at once, then one short rise when it does. */
+.nt .btn.nt-act { transition: background .12s, color .12s, opacity .1s; }
+.nt .btn.nt-act[aria-disabled]:not(:disabled) { opacity: .5; cursor: default; transition: none; }
+.nt .btn.nt-act:disabled { opacity: 1; border: 1px dashed var(--control-border); background: none; box-shadow: none; color: var(--ink-2); cursor: not-allowed; }
+.nt .btn.nt-act.nt-link { flex: 0 1 auto; border-color: transparent; background: none; padding-inline: 8px; color: var(--ink-2); text-decoration: underline; }
+.nt button.nt-link { border: 0; padding: 0 2px; background: none; text-decoration: underline; }
+.nt-link:hover { color: var(--accent) !important; }
+.nt-window:empty { display: none; }
+.nt-window { font-size: 12.5px; color: var(--ink-2); }
+.nt-blocked { font-weight: 600; color: var(--bad); }
+.nt-fallen { font-weight: 600; }
+.nt-joins { display: flex; gap: 7px; align-items: center; font-weight: 600; color: var(--bad); }
+
+/* A War: what happens, and one decision */
+.nt-happens { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 16px 34px; text-align: center; border-block: 1px solid var(--rule); background: var(--tip-bg); }
+.nt-happens h2 { font-size: 22px; }
+.nt-lines { text-wrap: balance; min-height: 0; overflow-y: auto; padding-bottom: 5px; display: grid; align-content: start; gap: 10px; font-size: 15.5px; }
+.nt .for-you-list { margin: 0; padding: 0; display: grid; gap: 9px; }
+.nt-happens .for-you-line { text-align: left; }
+.nt .for-you-line { grid-template-columns: 26px minmax(0, 1fr); gap: 11px; align-items: center; }
+.nt-lines .nt-bad { display: flex; justify-content: center; gap: 8px; align-items: center; font-weight: 600; color: var(--bad); }
+.nt-cost { color: var(--bad); }
+.nt-muster { display: flex; flex-wrap: wrap; justify-content: center; text-align: left; gap: 10px 26px; margin-top: 10px; }
+.nt-muster > span { display: flex; align-items: center; gap: 9px; }
+.nt-muster b { display: block; font: 700 17px/1.05 var(--display); }
+.nt-muster small { font-size: 12.5px; color: var(--ink-2); }
+
+/* A list longer than its room says so. */
+.nt :is(.nt-stocks, .nt-in, .nt-lines)::-webkit-scrollbar { width: 9px; }
+.nt :is(.nt-stocks, .nt-in, .nt-lines)::-webkit-scrollbar-thumb { background: var(--ink-2); border: 2px solid var(--panel); }
+
+@media (max-width: 1240px), (max-height: 720px) {
+  dialog.nt { --nt-side: 212px; }
+  dialog.nt.war { --nt-side: 310px; }
+  .nt-close { right: 10px; top: 10px; width: 36px; height: 36px; }
+  .nt-facts blockquote { display: none; }
+  .nt-title { padding: 10px 16px 8px; }
+  .nt-title h1 { font-size: 24px; }
+  .nt-facts { font-size: 12px; margin-top: 3px; }
+  .nt-plate { gap: 7px; padding: 0 12px 8px; }
+  .nt-plate h2 { font-size: 26px; gap: 8px; }
+  .nt-plate h2 .medallion { zoom: .84; }
+  .nt-stat { font-size: 13.5px; gap: 6px; }
+  .nt-soldiers { gap: 0; zoom: .9; }
+  .nt-pacts { gap: 6px; margin: 0 14px 8px; }
+  .nt .nt-pact { min-height: 38px; padding: 3px 9px; gap: 7px; }
+  .nt-pact b { font-size: 16px; }
+  .nt-starts b { font-size: 14.5px; }
+  .nt-pact small { font-size: 11.5px; }
+  .nt-side { --nt-row: 48px; }
+  .nt-halves:has(.nt-rows > :nth-child(5)) .nt-side { --nt-row: 42px; }
+  .nt-in { padding-top: 6px; }
+  .nt-side h2 { padding: 0 10px 4px; font-size: 18px; }
+  .nt-tray h3 { padding: 5px 10px 4px; font-size: 15px; }
+  .nt .nt-row { gap: 8px; padding-right: 9px; }
+  .nt-pic { width: 70px; }
+  .nt-sign .te { zoom: .68; }
+  .nt-pic .trade-icon { width: 36px; height: 36px; }
+  .nt-pic .trade-yield { width: 62px; height: 62px; }
+  .nt-each { bottom: 3px; padding: 0 4px 1px; font-size: 10.5px; }
+  .nt-cityart { width: 68px; height: 68px; margin: -37px 0 0 -31px; }
+  .nt-pop, .nt-cap { min-width: 15px; height: 15px; font-size: 11px; }
+  .nt-holder { zoom: .9; }
+  .nt-what b { font-size: 16px; }
+  .nt-what small { font-size: 12px; }
+  .nt .nt-mark { width: 23px; height: 23px; font-size: 17px; }
+  .nt .nt-term .gold-stepper { grid-template-columns: 24px 4ch 24px; }
+  .nt-none, .nt-closed { padding-inline: 10px; font-size: 12.5px; }
+  .nt-strip { font-size: 12.5px; }
+  .nt-backlash > * { padding: 3px 10px; }
+  .nt-strip.long { padding: 5px 12px; }
+  .nt-foot { gap: 4px; padding: 8px 14px 10px; }
+  .nt-answer strong { font-size: 18px; }
+  .nt-answer p { font-size: 12.5px; margin-top: 1px; }
+  .nt .btn.nt-act { min-height: 38px; padding: 5px 11px; font-size: 13px; }
+  .nt .btn.nt-act.primary { font-size: 19px; }
+  .nt-reply .kbd { margin-left: 5px; }
+  .nt-window, .nt-starts-on { font-size: 12px; }
+  .nt-happens { gap: 9px; padding: 10px 22px; }
+  .nt-lines { font-size: 14px; gap: 7px; }
+  .nt .for-you-list { gap: 6px; }
+  .nt-muster { gap: 8px 18px; margin-top: 6px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nt-board { animation: nt-rise .24s cubic-bezier(.2, .7, .2, 1); }
+  .nt-lead { animation: nt-fade .3s ease-out; }
+  .nt-rows > * { animation: nt-land .16s ease-out; }
+}
+@keyframes nt-rise { from { transform: translateY(24px); opacity: 0; } }
+@keyframes nt-fade { from { opacity: 0; } }
+@keyframes nt-land { from { transform: translateY(6px); opacity: .3; } }
