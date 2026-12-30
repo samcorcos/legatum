@@ -45,7 +45,8 @@ describe.skipIf(!available)('Buy a city', () => {
     expect(buy.breakdown.parts.reduce((n, [, x]) => n + x, 0)).toBe(buy.price);
     expect(buy.breakdown.parts.map(([l]) => l).join(' | ')).not.toMatch(/armed|Base price/);
     // Its capital is never for sale, and the fall is public.
-    expect(v.byzantine_capitals).toEqual([{ player: 0, capital: fx.constantinople, towns: 1 }]);
+    expect(v.byzantine_capitals).toEqual([expect.objectContaining({ player: 0, capital: fx.constantinople, towns: 1 })]);
+    expect(v.byzantine_capitals![0].unseen ?? 0).toBe(0); // Byzantium knows all its own cities.
 
     seat(v);
     const pylos = v.cities.find((c) => c.id === fx.pylos)!;

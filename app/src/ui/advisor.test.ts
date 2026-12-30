@@ -1,4 +1,5 @@
 import { withThe } from '../resources';
+import { possessiveName } from '../plural';
 import { describe, expect, it, vi } from 'vitest';
 import * as cityFire from '../cityFire';
 import { FixtureClient } from '../test/fixtureEngine';

@@ -7,7 +7,6 @@ import { verbFor } from '../plural';
 import { lastCityWarning, compassFrom, cityOccupiedLine, occupationLead, occupationLockWarning, occupationNote, occupationRangedRefusal, occupationRefusal, occupationSelectionNotice, occupationTileLine, assaultShareLines, assaultSummary, celticSack, civilianCaptureRace, reinforcementNote, attackerRisk, bankruptcyWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, cityProductionWarning, disbandUnitLabel, forecastWinLabel, garrisonHeadline, idleCitiesNeedingProduction, idleProductionWarning, productionStallText, wallsLine, woundedNearEnemies } from './forecastWarnings';
 import type { BattleForecast, UnitView } from '../types';
 import { neighbors } from '../hex';
-import { ownerName } from '../barbarians';
 import { damage, exactOdds, siegeCover, wallDamagePercent } from '../combat';
 import { attacksInMelee, BUILT_IN_SIEGE_NOTE, builtInSiege, itemName, UNIT_KINDS, unitStatsFor } from '../data';
 import { forecastModel } from './ForecastCard';
