@@ -3,7 +3,7 @@
 Six random empires, Hard, all 13 peoples. **Best to worst win rate is 3.5x with stockpiles, against 5.4x on master. The 1.5x bar is not met.** The human gate fails.
 
 - Run: https://github.com/samcorcos/legatum/actions/runs/52721904304 (2,000 paired games, seeds 4400001 to 4402000, not used before, no panics)
-- Baseline `46d54ad25b` (master with Provinces), candidate `efb5dfde0f` (stockpiles, rules 204)
+- Baseline `46d54ad25b` (master with Provinces), candidate `efb5dfde0f` (stockpiles, then rules 204, now 205)
 
 ## Win rates
 

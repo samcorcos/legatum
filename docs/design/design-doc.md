@@ -136,7 +136,7 @@ Enduring philosophy for scaling decisions, automation, and advice lives in [Prin
 - **City automation (`SetCityAutomation`):** any city can be handed to an economic planner (`crates/ai/src/economic_automation.rs::choose`, separate from Hard's war and victory priorities) that picks its buildings, tile improvements and projects. It never trains units, places World Wonders or spends Gold; it is off by default, overridable at any time, and leaves a city alone while the city is working on a mission.
 - **Auto-explore (`Automation::Explore`):** Scouts and land military units can explore automatically, routing around visible or remembered armies and barbarian camps and resting to heal when hurt.
 - **Optional Provinces (Beta):** opt-in rule (`RuleExperiments::provinces`, #4107) where you run your first five cities and governors develop the rest, in provinces of up to five cities. Decisions: [30-provinces-beta-build-answers.md](decisions/2026-12/30-provinces-beta-build-answers.md).
-- **Player Campaigns removed (2026-12-28):** the previous player-campaign iteration was removed because it did not work in play ([decision](decisions/2026-12/28-player-campaigns-removed.md)), though military delegation remains open in principle under [Principles of Empire Management](principles-of-empire-management.md) ([decision](decisions/2026-12/29-principles-of-empire-management.md)). A second version is being designed behind a Beta switch ([#4171](https://github.com/samcorcos/legatum/issues/4171), [decision](decisions/2026-12/30-principles-follow-up.md)).
+- **Player Campaigns removed (2026-12-28):** the previous player-campaign iteration was removed because it did not work in play ([decision](decisions/2026-12/28-player-campaigns-removed.md)), though military delegation remains open in principle under [Principles of Empire Management](principles-of-empire-management.md) ([decision](decisions/2026-12/29-principles-of-empire-management.md)). The optional [Campaigns (Beta)](decisions/2026-12/30-campaigns-beta.md) rule now lets players assign units to take or defend one named city ([#4171](https://github.com/samcorcos/legatum/issues/4171), [decision](decisions/2026-12/30-principles-follow-up.md)).
 
 **Success measure:** in playtests, the number of actions a human takes per turn at turn 150 is at most 1.5× the number at turn 20.
 
@@ -170,7 +170,9 @@ Enduring scoring philosophy lives in [Principles of Victory](principles-of-victo
 
 **No surprise endings.** The race is public and winning claims stand on the map where rivals can march on them ([Principles of Victory](principles-of-victory.md)).
 
-**Setup options:** map size, permanent teams, AI level, optional rule betas (Provinces, Limited wars, Colonies). A 40-turn mode, Blitz, was removed for now ([2026-12-29 decision](decisions/2026-12/29-remove-blitz.md)).
+**Setup options:** map size, permanent teams, AI level, optional rule betas (Provinces, Limited wars, Campaigns, Colonies).
+
+A 40-turn mode, Blitz, was removed for now ([2026-12-29 decision](decisions/2026-12/29-remove-blitz.md)).
 
 ## AI plan
 

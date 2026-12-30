@@ -2869,6 +2869,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             stock,
             reserve,
             cities_bought,
+            campaigns: _,
             wild_called_turn,
         } = sp;
         dp.alive = *alive;

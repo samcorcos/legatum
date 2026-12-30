@@ -18,7 +18,7 @@ import { chipStockpiles, waitingBuilds } from './SupplyChips';
 import { COST, shortKind } from '../stockpile';
 import { provincesOn } from '../provinces';
 import { pendingSpend } from './productionPurchases';
-import { incomingOffers, isThreat, unqueuedTeams } from '../diplomacy';
+import { atWar, incomingOffers, isThreat, unqueuedTeams } from '../diplomacy';
 import { distance, hexEq, neighbors, tileIndex } from '../hex';
 import { altKeyName } from '../platform/altKey';
 import { reachTiles } from '../map/reach';
@@ -26,7 +26,7 @@ import type { Order, PlayerView } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
 
-export const DISCOVERY_IDS = ['cityAutomation', 'provinceFocus', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'stockpiles', 'worksReserve'] as const;
+export const DISCOVERY_IDS = ['campaigns', 'cityAutomation', 'provinceFocus', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'stockpiles', 'worksReserve'] as const;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
 
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
@@ -34,6 +34,7 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
   const used = new Set<DiscoveryId>();
   const automaticCities = new Set(orders.filter((o) => o.type === 'SetCityAutomation' && o.picked != null).map((o) => (o as Extract<Order, { type: 'SetCityAutomation' }>).city));
   for (const order of orders) {
+    if (order.type === 'SetCampaign') used.add('campaigns');
     if (order.type === 'SetCityAutomation' && order.focus) used.add('cityAutomation');
     if (order.type === 'SetProvinceFocus') used.add('provinceFocus');
     if (order.type === 'SetAutomation' && order.automation === 'Explore') used.add('autoExplore');
@@ -277,6 +278,14 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   if (city?.detail && city.detail.resistance === 0 && city.occupation_lock == null && !cityAutomationFocus(city.id, v, ctx.orders) && !cityOrder(city.id) && v.turn >= 12 && available('mapYields') && safe(city.pos)) return lesson('mapYields', 'See what each tile yields',
     'The Yields overlay shows Food, Production, Gold and Science directly on explored tiles.',
     [{ instruction: `${click} Lens, then turn on Yields.`, target: control('mapYields') }], 0);
+  if (!ctx.selection && !ctx.touch && available('campaigns') && v.rule_experiments?.campaigns && !v.campaigns?.length
+    && v.cities.some(c => atWar(v, c.owner) || (c.owner === v.me && v.units.some(u =>
+      u.military && v.players.some(p => p.id === u.owner) && atWar(v, u.owner) && distance(c.pos, u.pos) <= 3)))
+    && v.units.filter(u => u.owner === v.me && u.military && u.kind !== 'Scout' && u.occupation_lock == null).length >= 3) {
+    return lesson('campaigns', 'Give your army a city to take or defend',
+      'A campaign plans three turns ahead. Direct orders still take priority.',
+      [{ instruction: 'Open Cities, choose Army, then choose a city and units.', key: 'C', target: control('cities') }], 0);
+  }
   if (!ctx.selection && !ctx.touch && cities.length >= 3 && v.turn >= 20 && available('cities')) return lesson('cities', 'Manage your cities together',
     provincesOn(v) ? 'Cities compares population, income and builds, and shows each province with what it puts first.' : 'Cities compares population, income and builds. Select several cities there to automate them together.',
     [{ instruction: 'Click Cities at the top.', key: 'C', target: control('cities') }], 0);

@@ -1,4 +1,5 @@
 import { costText } from '../stockpile';
+import { Campaigns } from './Campaigns';
 import { useState } from 'react';
 import { armyRows, withUpgrade, type ArmyOffer, type ArmyUnitRow } from '../armyUpgrades';
 import { thousands } from '../score';
@@ -32,6 +33,7 @@ export function ArmyOverview({ view, orders, errors, readOnly }: { view: PlayerV
   return <>
     <p className="army-summary"><b>{rows.length} {rows.length === 1 ? 'unit' : 'units'}</b> · Oldest units first by default. Click a unit to show it on the map.{readOnly && ' Observation only.'}</p>
     <div className="co-scroll" tabIndex={-1}>
+      {view.rule_experiments?.campaigns && !readOnly && <Campaigns view={view} orders={orders} rows={rows} />}
       {rows.length === 0 ? <p className="co-empty">You have no units.</p> : <table className="co-table army-table">
         <thead><tr>{(['name', 'class', 'era', 'hp', 'status'] as const).map((key) => {
           const active = sort.key === key;

@@ -312,6 +312,8 @@ pub(crate) mod tests {
             | Order::SetProvinceFocus { .. }
             | Order::RunByHand { .. }
             | Order::DeclineForge { .. }
+            | Order::SetCampaign { .. }
+            | Order::CampaignReport { .. }
             | Order::PursueMission { .. } => false,
         }
     }

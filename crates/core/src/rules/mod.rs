@@ -301,6 +301,20 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
         &evacuated,
     ));
     errors.extend(diplomacy_errors);
+    if orders
+        .iter()
+        .any(|o| matches!(o, Order::SetCampaign { .. }))
+    {
+        errors.extend(crate::campaigns::edited(&crate::player_view(given, player), orders).1);
+    }
+    for (index, o) in orders.iter().enumerate() {
+        if matches!(o, Order::CampaignReport { .. }) {
+            errors.push(OrderError {
+                index,
+                message: "Only the host can resolve campaigns".into(),
+            });
+        }
+    }
     errors.sort_by_key(|e| e.index);
     errors
 }
@@ -380,6 +394,13 @@ pub fn resolve_turn(
     crate::wonders::discover(&mut s, &mut events);
     // A coalition pact that is due launches now: its members' declarations join their orders.
     let orders = live_orders(&s, orders);
+    if s.setup.rule_experiments.campaigns {
+        for (&p, os) in &orders {
+            if let Some(Order::CampaignReport { groups }) = os.last() {
+                s.player_mut(p).campaigns.clone_from(groups);
+            }
+        }
+    }
     let launched = crate::diplomacy::pact::launch(&mut s, &orders, &mut events);
     let orders = launched.as_ref().map_or(orders, |o| live_orders(&s, o));
 
@@ -503,6 +524,13 @@ pub fn resolve_turn(
     }
     units::check_elimination(&mut s, &mut events);
     units::heal_and_fortify(&mut s);
+    if s.setup.rule_experiments.campaigns {
+        for p in &mut s.players {
+            for g in &mut p.campaigns {
+                g.recovering.clear();
+            }
+        }
+    }
     units::wake_healed(&mut s, &mut events);
     units::finish_automation(&mut s, &plan);
     // 6-10. Cities (including city healing), gold and upkeep, research, borders.
@@ -625,6 +653,35 @@ pub fn resolve_turn(
     crate::provinces::schedule(&mut s, None, &mut events);
     battle_record::record(&mut s, &events);
     remember_air_contacts(state, &mut s, &events);
+    if s.setup.rule_experiments.campaigns {
+        for event in &events {
+            if let Event::WarSettled {
+                ceded, returned, ..
+            } = event
+            {
+                crate::campaigns::settled(
+                    &mut s,
+                    ceded,
+                    "The city was ceded under the Peace terms.",
+                );
+                crate::campaigns::settled(&mut s, returned, "The city returned to its owner.");
+            }
+            if let Event::CityCaptured { city, to, .. } = *event
+                && let Some(c) = s.cities.get(&city)
+                && c.owner != to
+                && state.cities.get(&city).is_some_and(|before| {
+                    before.owner != c.owner && before.occupied_from == Some(c.owner)
+                })
+                && let Some(g) = s
+                    .player_mut(to)
+                    .campaigns
+                    .iter_mut()
+                    .find(|g| g.city == city && g.stopped.is_none())
+            {
+                g.stopped = Some("City liberated.".into());
+            }
+        }
+    }
     crate::history::record(state, &mut s, &events, &production);
     s.turn = s.turn.checked_add(1).expect("turn has headroom");
     (s, events)
