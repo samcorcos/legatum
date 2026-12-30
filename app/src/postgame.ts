@@ -164,12 +164,11 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
   } else {
     const live = view.finished ? liveReportEngineFor(view) : null;
     if (live?.engine.player_game_report) {
-      raw = JSON.parse(live.engine.player_game_report(live.player, neutral, true)) as RustGameReport | null;
+      raw = JSON.parse(live.engine.player_game_report(live.player, neutral)) as RustGameReport | null;
     } else {
       // Fallback for online guests, replays, deferred views without a precomputed perspective, and
       // standalone views without a live `WasmGame`: send only the narrow `PostGameInput` subset
-      // (omitting map tiles, units, cities, replay deltas, and unused chart series) and request
-      // compact output.
+      // (omitting map tiles, units, cities, replay deltas, and unused chart series).
       const input = {
         me: view.me,
         team: view.team,
@@ -201,7 +200,7 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
       };
       raw = clientCall<RustGameReport | null>(
         input,
-        neutral ? { m: 'game_report', neutral: true, compact: true } : { m: 'game_report', compact: true },
+        neutral ? { m: 'game_report', neutral: true } : { m: 'game_report' },
       );
     }
   }

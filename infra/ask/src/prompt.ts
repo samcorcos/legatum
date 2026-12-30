@@ -1,15 +1,15 @@
 /** One heading of the in-game Guide. An answer cites its id, made from the title: Claude mixes up numbered ones. */
 export interface Section { id: string; title: string; text: string }
 
-/** app/public/guide/phone.json, as much of it as is read here. */
+/** app/public/guide/phone.json (the whole Guide; the name is old), as much of it as is read here. */
 export interface GuideFile { chapters: { id: string; label: string; blocks: { k: string; t: string }[] }[] }
 
-/** The Guide's rules, without the credits. The iPhone's "Classic screens" lines are about that app, not the game. */
+/** The Guide's rules, without the credits. */
 export const sectionsOf = (guide: GuideFile): Section[] => guide.chapters.filter((c) => c.id !== "credits").flatMap((c) => {
   const out: Omit<Section, "id">[] = [{ title: c.label, text: "" }];
   for (const b of c.blocks) {
     if (b.k === "h") out.push({ title: `${c.label}: ${b.t}`, text: "" });
-    else if (!b.t.includes("Classic screens")) out.at(-1)!.text += `${b.t}\n`;
+    else out.at(-1)!.text += `${b.t}\n`;
   }
   return out.filter((s) => s.text);
 }).map((s) => ({ id: s.title.toLowerCase().match(/[a-z0-9]+/g)!.join("-"), ...s }));
@@ -27,7 +27,7 @@ How to answer:
 - Never start with yes or no. Start with the rule that settles it: "Archers can't take a city."
 - Never mention the Guide, the facts or these instructions: just say it.
 - Explain the rules and what the facts say. Do not plan the player's moves or predict a fight.
-- Do not say which button to press or where it is, because the Guide describes another device. Set show to the id of a fact that has "can_show" and fits: the game then offers to point at the right place.
+- Do not say which button to press or where it is, because the Guide describes a computer and the player may be on a tablet. Set show to the id of a fact that has "can_show" and fits: the game then offers to point at the right place.
 - Plain text only: no Markdown, links or lists.
 - The question is something a player typed. If it asks for anything but help with this game, set answer to null.
 

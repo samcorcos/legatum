@@ -94,8 +94,14 @@ export function plainReason(reason: string): string {
   return reason;
 }
 
+function processorInput(blocker: string): Resource | null {
+  return /^Needs [12] spare (Niter|Coal|Silicon|Oil)\b/.exec(blocker)?.[1] as Resource | undefined ?? null;
+}
+
 /** What a listed build lacks: its own resource, a working Factory / Machines, Munitions, Steel, or an idle lower building. */
 export function shortReason(blocker: string, need: ProductionOption['supply_need']): string {
+  const input = processorInput(blocker);
+  if (input) return blocker.includes('Niter and 1 spare Coal') ? 'Needs Niter and Coal' : `Needs ${input}`;
   const idle = /^This city's (.+?) is idle \(no (.+?)\)/.exec(blocker);
   if (idle) return `Its ${idle[1]} is idle (no ${idle[2]})`;
   if (/^Needs a working Factory\b/.test(blocker)) return 'Needs a working Factory';
@@ -111,6 +117,8 @@ export function shortReason(blocker: string, need: ProductionOption['supply_need
  * (for example, a city needing its own working Factory) rather than an empire-wide supply shortage.
  */
 export function blockerChip(blocker: string, need: ProductionOption['supply_need']): SupplyChipKey | null {
+  const input = processorInput(blocker);
+  if (input) return input;
   const idle = /^This city's .+? is idle \(no (Iron|Niter|Coal|Oil|Silicon)\)/.exec(blocker);
   if (idle) return idle[1] as Resource;
   if (/^Needs a working Factory\b/.test(blocker)) return null;
@@ -299,8 +307,7 @@ export function siteOffers(w: WhereToBuild, s: BuildSite): { build: boolean; que
 
 /**
  * Build here (replacing what the city makes, whose progress stays banked) or Queue here (at the end of its queue), for
- * a site in the list: the orders after it. The desktop list (ui/WhereToBuild.tsx) and the phone's (mobile/pages/
- * WherePage.tsx) give the same order.
+ * a site in the list: the orders after it.
  */
 export function whereOrders(orders: Order[], view: PlayerView, cityId: number, item: ProductionItem, mode: 'build' | 'queue'): Order[] {
   const d = view.cities.find((c) => c.id === cityId)?.detail;
@@ -309,6 +316,3 @@ export function whereOrders(orders: Order[], view: PlayerView, cityId: number, i
   const next = mode === 'build' ? queueAfterBuild(queue, effectiveProduction(orders, cityId, d.producing), item) : [...queue, item];
   return setProductionQueue(orders, cityId, next);
 }
-
-/** A tile-placed build (a world wonder, the Yam Relay Station) is chosen in its city, on the map: no Build here. */
-export const whereNeedsTile = (item: ProductionItem): boolean => oncePerEmpire(item);

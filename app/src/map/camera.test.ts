@@ -104,7 +104,7 @@ describe('CameraDriver arbitration', () => {
 
   it('cancelIf only cancels the matching token and never clobbers a newer driver', () => {
     const driver = createCameraDriver();
-    const t1 = driver.enterGlide('touch', (_tok, setRaf) => setRaf(requestAnimationFrame(() => {})));
+    const t1 = driver.enterGlide('reveal', (_tok, setRaf) => setRaf(requestAnimationFrame(() => {})));
     const t2 = driver.enterGlide('focus', (_tok, setRaf) => setRaf(requestAnimationFrame(() => {})));
     driver.cancelIf(t1);
     expect(driver.is(t2)).toBe(true);

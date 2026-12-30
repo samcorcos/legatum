@@ -1,6 +1,5 @@
 // What one of your units is doing this turn, in a word or two ("Idle", "Fortified", "Upgrade queued"): the Army
-// overview's status column (ui/ArmyOverview.tsx) and the phone's Army list (mobile/pages/EmpireListPage.tsx) both say it
-// from here. No JSX.
+// overview's status column (ui/ArmyOverview.tsx) says it from here. No JSX.
 import { pendingAirOrder, pendingUnitOrder } from './orders';
 import type { AircraftView, Order, UnitView } from './types';
 

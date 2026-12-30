@@ -1358,6 +1358,9 @@ impl Planner<'_> {
                     if kind == TreatyKind::Peace && !self.wants_peace(to) {
                         continue;
                     }
+                    if kind == TreatyKind::OpenBorders && self.open_borders_offer_throttled(to) {
+                        continue;
+                    }
                     let score = self.treaty_score(to, kind, &a.order, &budget);
                     if let Some(score) = score.filter(|s| *s >= 0) {
                         // Deals (rules 61): a losing AI pays for its truce, a winning one asks.

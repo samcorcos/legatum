@@ -148,7 +148,7 @@ Replace text glyphs (they differ between macOS and Windows, and some render as c
 | `ui-camp.svg` | A barbarian camp: four sharpened stakes under a pennant (Celts's Call the Wild; the same palisade-and-pennant the map inks on a camp). |
 | `ui-check.svg` | Check mark (met, ready, chosen). |
 | `ui-cross.svg` | Cross (unmet, close, remove, disband). |
-| `ui-statistics.svg` | Three bars on a baseline for the Statistics tab in the game report, and Score among the phone report's measures. |
+| `ui-statistics.svg` | Three bars on a baseline for the Statistics tab in the game report. |
 | `ui-trend-up.svg` | Bold up arrow: good for you, upgrade. |
 | `ui-trend-down.svg` | Bold down arrow: bad for you. |
 | `ui-tally-battle.svg` | A single upright sword with a guard swept toward the point (so a row never reads as down arrows or a cross): one battle fought, painted once per battle on a unit's record (the naming ceremony, the unit card). |

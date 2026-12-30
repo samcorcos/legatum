@@ -65,8 +65,8 @@ async function gunzipCapped(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<
 }
 
 /**
- * A phone or tablet saves through the share sheet (Save to Files, AirDrop, Mail): the iPhone app's web view ignores a
- * download link, and a phone browser drops a download where players can't find it. A desktop downloads the file.
+ * A tablet saves through the share sheet (Save to Files, AirDrop, Mail): its browser drops a
+ * download where players can't find it. A desktop downloads the file.
  */
 function shareFile(payload: BlobPart, name: string, type: string): File | null {
   const nav = globalThis.navigator;
@@ -137,7 +137,7 @@ export async function loadFromFile(): Promise<string | null> {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = '.legatum,.json,application/json,application/gzip,application/x-gzip';
-    // In the page while the picker is open: a web view inside an app (the iPhone app) opens no picker for a detached input.
+    // In the page while the picker is open: a web view inside an app opens no picker for a detached input.
     input.hidden = true;
     document.body?.appendChild(input);
     const done = () => input.remove?.();

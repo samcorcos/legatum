@@ -15,7 +15,7 @@ import { showNamedUnit } from './momentActions';
 export { showNamedUnit };
 import './naming.css';
 
-/** Marks per row before "+N": twelve fit the phone card at 22 px. */
+/** Marks per row before "+N": twelve fit the card at 22 px. */
 const TALLY_CAP = 12;
 const clean = (raw: string) => raw.trim().replace(/\s+/g, ' ');
 

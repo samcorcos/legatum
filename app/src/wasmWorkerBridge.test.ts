@@ -1336,8 +1336,8 @@ describe('worker city fire snapshot', () => {
   it('exposes report-only live engine for observer views when synced, without leaking into liveEngineFor or reloading while deferred', async () => {
     const main = makeFakeGameClass();
     const worker = makeFakeGameClass();
-    const report = vi.fn((p: number, neutral: boolean, compact: boolean) =>
-      JSON.stringify({ player: p, neutral, compact }));
+    const report = vi.fn((p: number, neutral: boolean) =>
+      JSON.stringify({ player: p, neutral }));
     Object.assign(main.FakeGame.prototype, {
       player_city_fire_on_unit: vi.fn(() => '[]'),
       player_game_report: report,
@@ -1348,8 +1348,8 @@ describe('worker city fire snapshot', () => {
 
     const syncObserver = client.observerView();
     expect(liveEngineFor(syncObserver)).toBeNull();
-    expect(liveReportEngineFor(syncObserver)?.engine.player_game_report?.(0, true, true)).toBe(
-      JSON.stringify({ player: 0, neutral: true, compact: true }),
+    expect(liveReportEngineFor(syncObserver)?.engine.player_game_report?.(0, true)).toBe(
+      JSON.stringify({ player: 0, neutral: true }),
     );
 
     const { views } = await client.endTurnAsync({}, { observerView: true });
@@ -1367,8 +1367,8 @@ describe('worker city fire snapshot', () => {
     expect(liveEngineFor(views[0])).toBeNull();
     const reportHandle = liveReportEngineFor(views[0]);
     expect(reportHandle).not.toBeNull();
-    expect(reportHandle!.engine.player_game_report!(reportHandle!.player, false, true)).toBe(
-      JSON.stringify({ player: 0, neutral: false, compact: true }),
+    expect(reportHandle!.engine.player_game_report!(reportHandle!.player, false)).toBe(
+      JSON.stringify({ player: 0, neutral: false }),
     );
     expect(main.counts.loads).toBe(2);
     expect(report).toHaveBeenCalledTimes(2);
@@ -1453,8 +1453,7 @@ describe('worker city fire snapshot', () => {
       const main = makeFakeGameClass();
       const worker = makeFakeGameClass();
       const mainReport = vi.fn((p: number, neutral: boolean) => JSON.stringify(sampleReport(p, neutral)));
-      const workerReport = vi.fn((p: number, neutral: boolean, compact: boolean) => {
-        expect(compact).toBe(true);
+      const workerReport = vi.fn((p: number, neutral: boolean) => {
         return JSON.stringify(sampleReport(p, neutral));
       });
       Object.assign(main.FakeGame.prototype, { player_game_report: mainReport });
@@ -1553,8 +1552,7 @@ describe('worker city fire snapshot', () => {
       const g = globalThis as { __legatumClientCall?: (view: string, request: string) => string };
       const prevClientCall = g.__legatumClientCall;
       const clientCallSpy = vi.fn((_viewJson: string, reqJson: string) => {
-        const req = JSON.parse(reqJson) as { neutral?: boolean; compact?: boolean };
-        expect(req.compact).toBe(true);
+        const req = JSON.parse(reqJson) as { neutral?: boolean };
         return JSON.stringify(sampleReport(0, Boolean(req.neutral)));
       });
       g.__legatumClientCall = clientCallSpy;

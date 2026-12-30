@@ -25,7 +25,7 @@ fn load_game(raw: &str, wrapped: bool) -> Game {
 }
 
 /// Build the narrow `PostGameInput` JSON matching `app/src/postgame.ts`.
-fn narrow_input_json(view: &PlayerView, omit_native_series: bool) -> String {
+fn narrow_input_json(view: &PlayerView) -> String {
     let h = view.history.as_ref().unwrap();
     let empires: Vec<Value> = h
         .empires
@@ -45,12 +45,6 @@ fn narrow_input_json(view: &PlayerView, omit_native_series: bool) -> String {
             }
             if !e.production.is_empty() {
                 map.insert("production".into(), json!(e.production));
-            }
-            if !omit_native_series {
-                map.insert("gold".into(), json!(e.gold));
-                if !e.territory.is_empty() {
-                    map.insert("territory".into(), json!(e.territory));
-                }
             }
             obj
         })
@@ -102,19 +96,18 @@ fn check_view(
     view_json: &str,
     neutral: bool,
     expected_target: Option<u32>,
-    team_game: bool,
 ) {
     let view: PlayerView = serde_json::from_str(view_json).unwrap();
-    let direct = game_report_with(&view, neutral, |_| String::new())
+    let direct = game_report_with(&view, neutral)
         .unwrap_or_else(|| panic!("{label}: expected Some(GameReport)"));
     let direct_val = serde_json::to_value(&direct).unwrap();
 
     // 0. Direct live-engine `Game::player_game_report_json` matches `game_report_with` identically.
     let from_state: Value =
-        serde_json::from_str(&game.player_game_report_json(seat, neutral, false).unwrap()).unwrap();
+        serde_json::from_str(&game.player_game_report_json(seat, neutral).unwrap()).unwrap();
     assert_eq!(
         from_state, direct_val,
-        "{label}: player_game_report full mismatch"
+        "{label}: player_game_report mismatch"
     );
 
     // 1. Full PlayerView JSON through `client_call` matches `game_report_with` exactly.
@@ -126,60 +119,19 @@ fn check_view(
         "{label}: full view client_call mismatch"
     );
 
-    // 2. Narrow PostGameInput JSON (non-compact) matches `game_report_with` exactly.
-    let narrow_full = narrow_input_json(&view, false);
+    // 2. The narrow `PostGameInput` JSON the web sends matches `game_report_with` exactly.
     let from_narrow: Value =
-        serde_json::from_str(&client_call(&narrow_full, &full_req).unwrap()).unwrap();
+        serde_json::from_str(&client_call(&narrow_input_json(&view), &full_req).unwrap()).unwrap();
     assert_eq!(
         from_narrow, direct_val,
         "{label}: narrow input client_call mismatch"
     );
 
-    // 3. Narrow compact web payload and live compact engine path match every web-consumed field identically.
-    let narrow_compact = narrow_input_json(&view, true);
-    let compact_req =
-        json!({ "m": "game_report", "neutral": neutral, "compact": true }).to_string();
-    let from_compact: Value =
-        serde_json::from_str(&client_call(&narrow_compact, &compact_req).unwrap()).unwrap();
-    let from_state_compact: Value =
-        serde_json::from_str(&game.player_game_report_json(seat, neutral, true).unwrap()).unwrap();
-    assert_eq!(
-        from_state_compact, from_compact,
-        "{label}: live compact vs client_call compact mismatch"
-    );
-    for field in [
-        "first_turn",
-        "last_turn",
-        "scored",
-        "decided_on_score",
-        "target",
-        "partial",
-        "neutral",
-        "empires",
-        "eras",
-        "markers",
-        "timeline",
-        "story",
-        "stats",
-    ] {
-        assert_eq!(
-            from_compact[field], direct_val[field],
-            "{label}: compact field `{field}` mismatch"
-        );
-    }
-    assert!(from_compact["measures"].as_array().unwrap().is_empty());
-
-    // 4. Structural & seat-perspective invariants across all 23 views.
+    // 3. Structural & seat-perspective invariants across all 23 views.
     let n = view.players.len();
     assert_eq!(direct.empires.len(), n, "{label}: empires len");
-    assert_eq!(direct.standings.len(), n, "{label}: standings len");
     assert_eq!(direct.stats.len(), n, "{label}: stats len");
     assert_eq!(direct.target, expected_target, "{label}: target");
-    assert_eq!(
-        direct.team_total.is_some(),
-        team_game,
-        "{label}: team_total"
-    );
     assert!(direct.first_turn <= direct.last_turn, "{label}: turns");
     assert!(direct.empires[0].winner, "{label}: winner ranked first");
     assert!(direct.story.len() <= 8, "{label}: story capped at 8");
@@ -213,19 +165,6 @@ fn check_view(
         assert_eq!(you.label, "You", "{label}: viewer labeled You");
         assert!(you.mine, "{label}: viewer is mine");
     }
-
-    // VP chart upper bound matches max(1, target, max series value).
-    let vp_measure = &direct.measures[0];
-    let max_val = vp_measure
-        .lines
-        .iter()
-        .flat_map(|l| l.values.iter().copied())
-        .max()
-        .unwrap_or(0);
-    let expected_high = max_val
-        .max(i64::from(vp_measure.target.unwrap_or(0)))
-        .max(1);
-    assert_eq!(vp_measure.high, expected_high, "{label}: VP measure high");
 }
 
 #[test]
@@ -236,7 +175,6 @@ fn all_seats_and_observers_on_postgame_fixtures() {
         wrapped: bool,
         seats: usize,
         target: Option<u32>,
-        team_game: bool,
     }
     let fixtures = [
         Fixture {
@@ -245,7 +183,6 @@ fn all_seats_and_observers_on_postgame_fixtures() {
             wrapped: true,
             seats: 8,
             target: Some(10),
-            team_game: false,
         },
         Fixture {
             name: "team-win",
@@ -253,7 +190,6 @@ fn all_seats_and_observers_on_postgame_fixtures() {
             wrapped: true,
             seats: 4,
             target: None,
-            team_game: true,
         },
         Fixture {
             name: "rival-win",
@@ -261,7 +197,6 @@ fn all_seats_and_observers_on_postgame_fixtures() {
             wrapped: false,
             seats: 8,
             target: Some(10),
-            team_game: false,
         },
     ];
     let mut checked = 0usize;
@@ -276,7 +211,6 @@ fn all_seats_and_observers_on_postgame_fixtures() {
                 &view_json,
                 false,
                 f.target,
-                f.team_game,
             );
             checked += 1;
         }
@@ -288,7 +222,6 @@ fn all_seats_and_observers_on_postgame_fixtures() {
             &obs_json,
             true,
             f.target,
-            f.team_game,
         );
         checked += 1;
     }
@@ -300,6 +233,6 @@ fn unfinished_view_without_history_returns_null() {
     let game = load_game(SWISS_WIN, true);
     let mut view: Value = serde_json::from_str(&game.view_json(0).unwrap()).unwrap();
     view.as_object_mut().unwrap().remove("history");
-    let raw = client_call(&view.to_string(), r#"{"m":"game_report","compact":true}"#).unwrap();
+    let raw = client_call(&view.to_string(), r#"{"m":"game_report"}"#).unwrap();
     assert_eq!(raw, "null");
 }
