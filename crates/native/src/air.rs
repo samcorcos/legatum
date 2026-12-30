@@ -111,7 +111,7 @@ pub struct AirPromotion {
 pub struct AirDisband {
     /// "Disband this Fighter? It is gone for good."
     pub confirm: String,
-    /// What it frees: "Frees a hangar slot and 1 Oil".
+    /// What it frees: "Frees a hangar slot".
     pub frees: String,
     /// Disbanding is its order this turn (Cancel order takes it back).
     pub on: bool,
@@ -627,25 +627,18 @@ impl ClientSession {
                 plane.name.as_deref(),
                 true,
             ),
-            disband: (!view.finished).then(|| {
-                let need = legatum_core::resources::unit_need(plane.kind)
-                    .map(legatum_core::resources::name);
-                AirDisband {
-                    confirm: format!(
-                        "Disband this {}? It is gone for good.",
-                        unit_name(view, plane.owner, plane.kind)
-                    ),
-                    frees: match need {
-                        Some(r) => format!("Frees a hangar slot and 1 {r}"),
-                        None => "Frees a hangar slot".into(),
-                    },
-                    on: matches!(
-                        state,
-                        AirState::Ordered {
-                            order: Order::DisbandUnit { .. }
-                        }
-                    ),
-                }
+            disband: (!view.finished).then(|| AirDisband {
+                confirm: format!(
+                    "Disband this {}? It is gone for good.",
+                    unit_name(view, plane.owner, plane.kind)
+                ),
+                frees: "Frees a hangar slot".into(),
+                on: matches!(
+                    state,
+                    AirState::Ordered {
+                        order: Order::DisbandUnit { .. }
+                    }
+                ),
             }),
         })
     }

@@ -631,7 +631,7 @@ fn tile_occupied_by_enemy_view(view: &PlayerView, edits: &SimMapEdits, at: Hex) 
 struct PreCityUnitResult {
     disbanded_units: BTreeSet<UnitId>,
     disbanded_aircraft: BTreeSet<UnitId>,
-    upgraded_units: BTreeMap<UnitId, (UnitKind, bool)>,
+    upgraded_units: BTreeMap<UnitId, UnitKind>,
     gold: i32,
 }
 
@@ -656,7 +656,7 @@ fn project_pre_city_unit_orders(
     let mut acted: BTreeSet<UnitId> = BTreeSet::new();
     let mut disbanded_units: BTreeSet<UnitId> = BTreeSet::new();
     let mut disbanded_aircraft: BTreeSet<UnitId> = BTreeSet::new();
-    let mut upgraded_units: BTreeMap<UnitId, (UnitKind, bool)> = BTreeMap::new();
+    let mut upgraded_units: BTreeMap<UnitId, UnitKind> = BTreeMap::new();
     let mut gold = view.economy.gold;
     let no_gold = data::no_gold_rules(view.rule_experiments.faction_rules_off, faction);
 
@@ -754,7 +754,7 @@ fn project_pre_city_unit_orders(
                 }
                 gold -= cost;
                 stock.pay_upgrade(u.kind, to);
-                upgraded_units.insert(id, (to, u.siege && !data::built_in_siege(to)));
+                upgraded_units.insert(id, to);
             }
             Order::UpgradeSiege { .. } => {
                 if !u.siege
@@ -768,7 +768,6 @@ fn project_pre_city_unit_orders(
                 {
                     gold -= offer.price.total;
                     stock.pay_siege();
-                    upgraded_units.insert(id, (u.kind, true));
                 }
             }
             _ => {}
@@ -1111,22 +1110,6 @@ struct SimMapEdits {
     new_landmarks: BTreeSet<Hex>,
     new_camps: BTreeSet<Hex>,
     released_tiles: BTreeSet<Hex>,
-}
-
-fn tile_has_intact_resource_mine(
-    tile: &TileView,
-    h: Hex,
-    resource: Resource,
-    edits: &SimMapEdits,
-) -> bool {
-    if let Some(&(_, is_res)) = edits.improved_tiles.get(&h) {
-        is_res
-    } else if edits.cleared_improvements.contains(&h) {
-        false
-    } else {
-        tile.improvement
-            .is_some_and(|imp| !imp.pillaged && imp.kind == improvements::kind_for(resource))
-    }
 }
 
 fn tile_is_unowned_view(
@@ -2681,16 +2664,13 @@ fn raze_forecast_internal(
         .filter(|u| !disbanded_units.contains(&u.id))
         .map(|u| (Some(u.id), u.owner, u.pos, u.military))
         .collect();
-    let mut own_units: BTreeMap<UnitId, (Hex, UnitKind, bool)> = view
+    let mut own_units: BTreeMap<UnitId, (Hex, UnitKind)> = view
         .units
         .iter()
         .filter(|u| u.owner == view.me && !disbanded_units.contains(&u.id))
         .map(|u| {
-            let (kind, siege) = upgraded_units
-                .get(&u.id)
-                .copied()
-                .unwrap_or((u.kind, u.siege));
-            (u.id, (u.pos, kind, siege))
+            let kind = upgraded_units.get(&u.id).copied().unwrap_or(u.kind);
+            (u.id, (u.pos, kind))
         })
         .collect();
     let mut bought_unit_kinds: Vec<UnitKind> = Vec::new();
@@ -3226,11 +3206,7 @@ fn raze_forecast_internal(
                     bought_unit_kinds.push(unit);
                     if data::is_aircraft(unit) {
                         *aircraft_counts.entry(*cid).or_insert(0) += 1;
-                        if *cid == city.id {
-                            new_aircraft_at_dest.push(alloc_seq);
-                        }
                     }
-                    alloc_seq += 1;
                 }
                 if let Some((h, military)) = spawned {
                     units.push((None, view.me, h, military));
@@ -3563,7 +3539,7 @@ fn raze_forecast_internal(
                 if !retire.veterans.iter().any(|v| v.unit == *unit) {
                     continue;
                 }
-                let Some(&pos) = own_units.get(unit) else {
+                let Some(&(pos, _)) = own_units.get(unit) else {
                     continue;
                 };
                 if !sim_cities.values().any(|s| {
@@ -3717,7 +3693,7 @@ fn raze_forecast_internal(
 
     let upkeep_units: i32 = own_units
         .values()
-        .filter(|&&(_, kind, _)| data::pays_upkeep(kind))
+        .filter(|&&(_, kind)| data::pays_upkeep(kind))
         .count() as i32
         + bought_unit_kinds
             .iter()
@@ -4749,7 +4725,6 @@ fn raze_forecast_internal(
                 sim.production_stored =
                     legatum_core::validation::add_stored(sim.production_stored, prod);
                 if sim.production_stored >= cost {
-                    let had_factory = data::has_building(&sim.buildings, BuildingKind::Factory);
                     let completed = match producing {
                         ProductionItem::Unit { unit } => {
                             let consumes_pop = economy::consumes_population_for(
@@ -4764,10 +4739,6 @@ fn raze_forecast_internal(
                                     false
                                 } else {
                                     *aircraft_counts.entry(c.id).or_insert(0) += 1;
-                                    if c.id == city.id {
-                                        new_aircraft_at_dest.push(alloc_seq);
-                                    }
-                                    alloc_seq += 1;
                                     true
                                 }
                             } else {
@@ -4777,7 +4748,6 @@ fn raze_forecast_internal(
                                     spawn_tile_view(view, &units, &edits, c.pos, unit)
                                 };
                                 if let Some(spawn_hex) = spawn_hex {
-                                    alloc_seq += 1;
                                     units.push((
                                         None,
                                         view.me,
@@ -5514,7 +5484,7 @@ fn raze_forecast_internal(
         }
     };
 
-    let final_forecast = if !base_razed {
+    if !base_razed {
         let mut uncertain = false;
         for &(cand_item, avail_stored) in &dest_reachable.items {
             if !economy::consumes_population_for(&view.rule_experiments, faction, cand_item) {
@@ -5563,8 +5533,7 @@ fn raze_forecast_internal(
         } else {
             RazeForecast::Razed
         }
-    };
-    final_forecast
+    }
 }
 
 /// Whether `orders` holds an `Action::ChooseFreeTechs`, the one order that can make a raze forecast
@@ -5934,77 +5903,14 @@ pub fn pending_decisions(view: &PlayerView, orders: &[Order]) -> Vec<Decision> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tests::{city, game_with, hex, view_of};
+    use crate::tests::{city, game_with, hex, stock, view_of};
     use legatum_core::diplomacy::RelationState;
+    use legatum_core::industry::SupplyKind;
+    use legatum_core::stockpile;
 
+    /// The forecast refuses to start or buy a building for want of materials exactly when the engine does.
     #[test]
-    fn chip_forecasts_match_the_engine_when_a_tank_competes_with_a_jet() {
-        let mut state = game_with(
-            &[0, 1],
-            &[Faction::Switzerland, Faction::Rome],
-            RelationState::Peace,
-        );
-        state.setup.industry = true;
-        state.setup.rule_experiments.industry = true;
-        let me = PlayerId(0);
-        state.player_mut(me).techs.extend(TechId::ALL);
-        let home = city(&mut state, 0, hex(2, 2));
-        city(&mut state, 1, hex(10, 8));
-        for b in [BuildingKind::Factory, BuildingKind::ChipFab] {
-            economy::install_building(state.cities.get_mut(&home).unwrap(), b);
-        }
-        for (x, r) in [
-            (1, Resource::Iron),
-            (2, Resource::Oil),
-            (3, Resource::Silicon),
-        ] {
-            let t = state.map.get_mut(hex(x, 3)).unwrap();
-            t.owner = Some(me);
-            t.city = Some(home);
-            t.resource = Some(r);
-            t.improved = true;
-        }
-        for tank_first in [true, false] {
-            let mut s = state.clone();
-            for tank in [tank_first, !tank_first] {
-                if tank {
-                    crate::tests::unit(&mut s, 0, UnitKind::Tank, hex(3, 2));
-                } else {
-                    legatum_core::rules::air::base_new(&mut s, home, UnitKind::JetFighter);
-                }
-                resources::update_supply(&mut s, &mut Vec::new());
-                s.turn += 1;
-            }
-            let drone = ProductionItem::Unit {
-                unit: UnitKind::CombatDrone,
-            };
-            let allowed = resources::start_blocker(&s, &s.cities[&home], drone).is_none();
-            assert_eq!(allowed, !tank_first);
-            let view = view_of(s.clone(), 0);
-            let supply = SimSupply::from_view(&view, None, false);
-            assert_eq!(supply.can_add_chip(0, 0, 0), allowed);
-            let pending = crate::supply::pending_supply(&view, &[], &[]);
-            assert_eq!(pending.chip_blocker(&view, 0).is_none(), allowed);
-
-            if !tank_first {
-                // A queued Drone does not inherit the disbanded Jet's seniority.
-                s.cities.get_mut(&home).unwrap().producing = Some(drone);
-                let view = view_of(s.clone(), 0);
-                let jet = s.aircraft.remove(0);
-                assert!(resources::buy_blocker(&s, &s.cities[&home], drone).is_some());
-                let orders = [Order::DisbandUnit { unit: jet.id }];
-                let pending = crate::supply::pending_supply(&view, &orders, &[]);
-                assert!(pending.chip_blocker(&view, 0).is_some());
-                let mut supply = SimSupply::from_view(&view, None, false);
-                supply.remove_unit(view.rule_experiments, jet.kind);
-                assert!(!supply.can_add_chip(0, 0, 0));
-            }
-        }
-    }
-
-    /// The forecast refuses a building over an idle tier exactly when the engine does (#3967).
-    #[test]
-    fn builds_over_an_idle_tier_are_refused_as_the_engine_refuses_them() {
+    fn builds_are_refused_as_the_engine_refuses_them() {
         let mut state = game_with(
             &[0, 1],
             &[Faction::Switzerland, Faction::Rome],
@@ -6012,9 +5918,11 @@ mod tests {
         );
         let me = PlayerId(0);
         let home = city(&mut state, 0, hex(2, 2));
+        let other = city(&mut state, 0, hex(7, 4));
         city(&mut state, 1, hex(10, 8));
         state.cities.get_mut(&home).unwrap().population = 20;
         state.player_mut(me).techs.extend(TechId::ALL);
+        state.player_mut(me).techs.remove(&TechId::FusionPower);
         state.player_mut(me).gold = 100_000;
         for b in [BuildingKind::Workshop, BuildingKind::Forge] {
             economy::install_building(state.cities.get_mut(&home).unwrap(), b);
@@ -6022,206 +5930,33 @@ mod tests {
         let factory = ProductionItem::Building {
             building: BuildingKind::Factory,
         };
-        for (industry, iron, building) in [
-            (false, false, false),
-            (true, false, false),
-            (true, false, true),
-            (true, true, false),
+        // Coal held, whether each city is building a Factory, and whether `home` may start and buy one.
+        for (coal, here, there, start, buy) in [
+            (9, false, false, false, false),
+            (10, false, false, true, true),
+            // The Factory in progress has its own Coal: it can go on, and be bought.
+            (10, true, false, true, true),
+            (10, false, true, false, false),
+            (20, false, true, true, true),
         ] {
-            let mut s = state.clone();
-            s.setup.industry = industry;
-            s.setup.rule_experiments.industry = industry;
-            for (x, r) in [(1, Resource::Coal), (2, Resource::Iron)] {
-                let t = s.map.get_mut(hex(x, 3)).unwrap();
-                t.owner = Some(me);
-                t.city = Some(home);
-                t.resource = (r != Resource::Iron || iron).then_some(r);
-                t.improved = true;
+            {
+                let mut s = state.clone();
+                stock(&mut s, 0, &[(SupplyKind::Coal, coal)]);
+                s.cities.get_mut(&home).unwrap().producing = here.then_some(factory);
+                s.cities.get_mut(&other).unwrap().producing = there.then_some(factory);
+                let c = &s.cities[&home];
+                let engine_start = stockpile::start_blocker(&s, c, factory);
+                let engine_buy = stockpile::buy_blocker(&s, c, factory);
+                let case = format!("coal={coal} here={here} there={there}");
+                assert_eq!(engine_start.is_none(), start, "{case}: {engine_start:?}");
+                assert_eq!(engine_buy.is_none(), buy, "{case}: {engine_buy:?}");
+
+                let view = view_of(s.clone(), 0);
+                let planned = PlannedStock::from_view(&view);
+                assert_eq!(planned.start_blocker(home, factory), engine_start, "{case}");
+                assert_eq!(planned.buy_blocker(home, factory), engine_buy, "{case}");
             }
-            s.cities.get_mut(&home).unwrap().producing = building.then_some(factory);
-            resources::update_supply(&mut s, &mut Vec::new());
-            let c = &s.cities[&home];
-            let start = resources::start_blocker(&s, c, factory).is_none();
-            let buy = resources::buy_blocker(&s, c, factory).is_none();
-            assert_eq!((start, buy), (iron, iron || building));
-
-            let view = view_of(s.clone(), 0);
-            let city_view = view.cities.iter().find(|c| c.id == home).unwrap();
-            let d = city_view.detail.as_ref().unwrap();
-            let sim = SimCity {
-                view: city_view,
-                population: city_view.population,
-                food_stored: 0,
-                disposition: CityDisposition::Annexed,
-                razing: false,
-                province_seat: false,
-                province_programme: None,
-                province_pattern: Vec::new(),
-                province_manual_override: false,
-                producing: d.producing,
-                production_queue: Vec::new(),
-                production_stored: 0,
-                production_banked: BTreeMap::new(),
-                buildings: d.buildings.clone(),
-                walls_upgrades: 0,
-                walls_damage: 0,
-                territory: Vec::new(),
-                grown_tiles: Vec::new(),
-            };
-            let (rules, techs) = (view.rule_experiments, &s.player(me).techs);
-            let supply = SimSupply::from_view(&view, None, false);
-            let blocked = sim_start_supply_blocked(&view, rules, techs, &sim, factory, &supply);
-            assert_eq!(!blocked, start, "industry={industry} iron={iron}");
-            assert_eq!(
-                supply.can_supply_buy(&view, rules, techs, &sim, factory),
-                buy
-            );
         }
-    }
-
-    #[test]
-    fn air_upgrade_reuses_the_bombers_machine_for_a_chip_batch() {
-        let mut state = game_with(
-            &[0, 1],
-            &[Faction::Switzerland, Faction::Rome],
-            RelationState::Peace,
-        );
-        state.setup.industry = true;
-        state.setup.rule_experiments.industry = true;
-        let me = PlayerId(0);
-        state.player_mut(me).techs.extend(TechId::ALL);
-        let base = city(&mut state, 0, hex(2, 2));
-        let industrial = city(&mut state, 0, hex(7, 4));
-        city(&mut state, 1, hex(10, 8));
-        economy::install_building(
-            state.cities.get_mut(&industrial).unwrap(),
-            BuildingKind::Factory,
-        );
-        economy::install_building(
-            state.cities.get_mut(&industrial).unwrap(),
-            BuildingKind::MunitionsWorks,
-        );
-        economy::install_building(
-            state.cities.get_mut(&industrial).unwrap(),
-            BuildingKind::ChipFab,
-        );
-        for (x, r) in [
-            (6, Resource::Iron),
-            (7, Resource::Oil),
-            (8, Resource::Silicon),
-            (5, Resource::Coal),
-        ] {
-            let t = state.map.get_mut(hex(x, 3)).unwrap();
-            t.owner = Some(me);
-            t.city = Some(industrial);
-            t.resource = Some(r);
-            t.improved = true;
-        }
-        legatum_core::rules::air::base_new(&mut state, base, UnitKind::Bomber);
-        resources::update_supply(&mut state, &mut Vec::new());
-        let short = view_of(state.clone(), 0);
-        let mut blocked = SimSupply::from_view(&short, None, false);
-        let available = blocked.spare;
-        assert!(!blocked.project_air_upgrade(
-            &short,
-            short.aircraft[0].id,
-            UnitKind::Bomber,
-            UnitKind::JetBomber
-        ));
-        assert_eq!(blocked.spare, available);
-
-        let niter = state.map.get_mut(hex(7, 5)).unwrap();
-        niter.owner = Some(me);
-        niter.city = Some(industrial);
-        niter.resource = Some(Resource::Niter);
-        niter.improved = true;
-        resources::update_supply(&mut state, &mut Vec::new());
-        let view = view_of(state, 0);
-        let mut supply = SimSupply::from_view(&view, None, false);
-        let silicon = Resource::Silicon as usize;
-        let before = supply.spare[silicon];
-        assert!(supply.project_air_upgrade(
-            &view,
-            view.aircraft[0].id,
-            UnitKind::Bomber,
-            UnitKind::JetBomber
-        ));
-        assert_eq!(supply.spare[silicon], before - 1);
-        assert_eq!(supply.machines_used, 1);
-        assert_eq!(supply.chips, 1);
-    }
-
-    /// The forecast moves one unit's Siege Iron to another exactly as the core does: list order
-    /// decides, and a refused removal credits nothing.
-    #[test]
-    fn removed_siege_iron_goes_to_the_next_unit_in_list_order() {
-        use crate::tests::unit;
-        let mut state = game_with(
-            &[0, 1],
-            &[Faction::Switzerland, Faction::Rome],
-            RelationState::Peace,
-        );
-        let me = PlayerId(0);
-        let home = hex(4, 4);
-        let c = city(&mut state, 0, home);
-        let near = home.neighbors();
-        for h in near {
-            let t = state.map.get_mut(h).unwrap();
-            t.owner = Some(me);
-            t.city = Some(c);
-        }
-        state.map.get_mut(near[0]).unwrap().resource = Some(Resource::Iron);
-        state
-            .player_mut(me)
-            .techs
-            .extend([TechId::Mathematics, TechId::IronWorking]);
-        let a = unit(&mut state, 0, UnitKind::Spearman, near[1]);
-        let b = unit(&mut state, 0, UnitKind::Spearman, near[2]);
-        // Fill the rest of the supply with Siege, so none is spare.
-        state.units.get_mut(&a).unwrap().siege = true;
-        while resources::spare(&state, me, Resource::Iron, None) > 0 {
-            let id = unit(&mut state, 0, UnitKind::Spearman, near[3]);
-            state.units.get_mut(&id).unwrap().siege = true;
-        }
-        let run = |state: &legatum_core::GameState, orders: &[Order]| {
-            let view = view_of(state.clone(), 0);
-            let mut supply = SimSupply::from_view(&view, None, false);
-            let result = project_pre_city_unit_orders(
-                &view,
-                orders,
-                Faction::Switzerland,
-                &state.player(me).techs,
-                &mut BTreeSet::new(),
-                &mut stock,
-            );
-            let refused = legatum_core::rules::validate_orders(state, me, orders).len();
-            (
-                supply.spare[Resource::Iron as usize],
-                result.upgraded_units,
-                refused,
-            )
-        };
-        let (remove, equip) = (
-            Order::RemoveSiege { unit: a },
-            Order::UpgradeSiege { unit: b },
-        );
-        let spearman = |siege| (UnitKind::Spearman, siege);
-
-        let (spare, units, refused) = run(&state, &[remove.clone(), equip.clone()]);
-        assert_eq!((spare, refused), (0, 0), "B took the Iron A gave back");
-        assert_eq!(
-            units,
-            BTreeMap::from([(a, spearman(false)), (b, spearman(true))])
-        );
-
-        let (spare, units, refused) = run(&state, &[equip, remove.clone()]);
-        assert_eq!((spare, refused), (1, 1), "B asked before the Iron was back");
-        assert_eq!(units, BTreeMap::from([(a, spearman(false))]));
-
-        state.units.get_mut(&a).unwrap().pos = hex(9, 9);
-        let (spare, units, refused) = run(&state, &[remove]);
-        assert_eq!((spare, refused), (0, 1), "Siege stays on outside own land");
-        assert!(units.is_empty());
     }
 
     /// A city on its final raze turn burns at turn end and must not ask for production
@@ -6394,328 +6129,6 @@ mod tests {
         ));
     }
 
-    /// Under Strategic Industry (#3384), converting a working Factory to a Haber–Bosch Plant
-    /// (via `SetProduction` or `BuyItem`) immediately diverts its Steel so a later `SetProduction`
-    /// for a `Machines`-using unit (Tank) is blocked, leaving a razing city on its completing
-    /// Settler — matching `projected_raze_lost_aircraft` and `resolve_turn`.
-    #[test]
-    fn haber_bosch_steel_diversion_and_synthetic_niter_match_core_raze_forecast() {
-        use legatum_core::state::Aircraft;
-        use legatum_core::{player_view, resolve_turn};
-
-        let p0 = PlayerId(0);
-        let settler = ProductionItem::Unit {
-            unit: UnitKind::Settler,
-        };
-        let tank = ProductionItem::Unit {
-            unit: UnitKind::Tank,
-        };
-        let works = ProductionItem::Building {
-            building: BuildingKind::FertilizerWorks,
-        };
-
-        // --- Part 1: Haber–Bosch Steel diversion blocks switching dest off Settler to Tank ---
-        let build_steel_case = || {
-            let mut s = game_with(
-                &[0, 1],
-                &[Faction::Germany, Faction::Rome],
-                RelationState::Peace,
-            );
-            s.setup.industry = true;
-            s.setup.rule_experiments.industry = true;
-            s.player_mut(p0).techs.extend(TechId::ALL);
-            s.player_mut(p0).techs.remove(&TechId::FusionPower);
-            s.player_mut(p0).gold = 5000;
-
-            let _enemy = city(&mut s, 1, hex(10, 8));
-            let factory_city = city(&mut s, 0, hex(2, 2));
-            let dest = city(&mut s, 1, hex(8, 2));
-            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
-
-            // Give factory_city Iron, Coal, Oil (0 Niter) and a working Factory.
-            let [iron_h, coal_h, oil_h, ..] = s.cities[&factory_city].pos.neighbors();
-            for (h, r) in [
-                (iron_h, Resource::Iron),
-                (coal_h, Resource::Coal),
-                (oil_h, Resource::Oil),
-            ] {
-                let t = s.map.get_mut(h).unwrap();
-                t.owner = Some(p0);
-                t.city = Some(factory_city);
-                t.resource = Some(r);
-                t.improved = true;
-            }
-            economy::install_building(
-                s.cities.get_mut(&factory_city).unwrap(),
-                BuildingKind::Factory,
-            );
-
-            // Give dest a working Factory too? No — only factory_city has a Factory so total
-            // Steel supply is 1. Give dest a Factory? If dest needs a Factory to build Tank,
-            // give BOTH cities a Factory (2 Steel, 2 Oil) and place 1 existing Tank (1 Machines
-            // used -> 1 spare Steel). Then diverting factory_city's Steel leaves 0 spare Steel!
-            let [iron2, coal2, oil2, ..] = s.cities[&dest].pos.neighbors();
-            for (h, r) in [
-                (iron2, Resource::Iron),
-                (coal2, Resource::Coal),
-                (oil2, Resource::Oil),
-            ] {
-                let t = s.map.get_mut(h).unwrap();
-                t.owner = Some(p0);
-                t.city = Some(dest);
-                t.resource = Some(r);
-                t.improved = true;
-            }
-            {
-                let d = s.cities.get_mut(&dest).unwrap();
-                d.resistance = 0;
-                d.razing = true;
-                d.population = 2;
-                economy::install_building(d, BuildingKind::Factory);
-                d.producing = Some(settler);
-            }
-            // One existing Fighter consumes 1 of the 2 Machines slots, leaving exactly 1 spare Steel.
-            let plane = UnitId(s.next_unit_id);
-            s.next_unit_id += 1;
-            s.aircraft.push(Aircraft {
-                id: plane,
-                kind: UnitKind::Fighter,
-                city: dest,
-                hp: 100,
-                xp: 0,
-                promotions: Vec::new(),
-                name: None,
-                record: Default::default(),
-            });
-            resources::update_supply(&mut s, &mut Vec::new());
-            let cost = economy::city_production_cost(&s, &s.cities[&dest], settler);
-            s.cities.get_mut(&dest).unwrap().production_stored = cost - 1;
-            legatum_core::visibility::update_explored(&mut s);
-            legatum_core::validation::check_state(&s)
-                .expect("Steel diversion fixture must satisfy check_state");
-            (s, factory_city, dest, plane)
-        };
-
-        for (label, orders_for) in [
-            (
-                "no plant conversion -> Tank switch succeeds -> survives",
-                false,
-            ),
-            (
-                "SetProduction(HaberBoschPlant) diverts Steel -> Tank blocked -> razed",
-                true,
-            ),
-        ] {
-            let (s, factory_city, dest, plane) = build_steel_case();
-            let mut orders = Vec::new();
-            if orders_for {
-                orders.push(Order::SetProduction {
-                    city: factory_city,
-                    item: industry::PLANT,
-                });
-            }
-            orders.push(Order::SetProduction {
-                city: dest,
-                item: tank,
-            });
-            let view = player_view(&s, p0);
-            let dest_view = view.cities.iter().find(|c| c.id == dest).unwrap();
-            let client_razed = is_razing_final_turn(&view, dest_view, &orders);
-            let core_lost =
-                legatum_core::rules::cities::projected_raze_lost_aircraft(&s, p0, dest, &orders);
-            let (after, _) = resolve_turn(&s, &BTreeMap::from([(p0, orders.clone())]));
-            let actually_razed = !after.cities.contains_key(&dest);
-            assert_eq!(client_razed, orders_for, "{label}");
-            assert_eq!(client_razed, !core_lost.is_empty(), "{label}");
-            assert_eq!(client_razed, actually_razed, "{label}");
-            if orders_for {
-                assert_eq!(core_lost, vec![plane], "{label}");
-            }
-        }
-
-        // Buying HaberBoschPlant in factory_city also diverts Steel and blocks Tank in dest.
-        {
-            let (s, factory_city, dest, plane) = build_steel_case();
-            let orders = vec![
-                Order::BuyItem {
-                    city: factory_city,
-                    item: industry::PLANT,
-                },
-                Order::SetProduction {
-                    city: dest,
-                    item: tank,
-                },
-            ];
-            let view = player_view(&s, p0);
-            let dest_view = view.cities.iter().find(|c| c.id == dest).unwrap();
-            assert!(is_razing_final_turn(&view, dest_view, &orders));
-            assert_eq!(
-                legatum_core::rules::cities::projected_raze_lost_aircraft(&s, p0, dest, &orders),
-                vec![plane]
-            );
-            let (after, _) = resolve_turn(&s, &BTreeMap::from([(p0, orders)]));
-            assert!(!after.cities.contains_key(&dest));
-        }
-
-        // --- Part 2: Buying HaberBoschPlant supplies synthetic Niter -> BuyItem(FertilizerWorks)
-        // in an earlier pop-1 city adds +2 Food per worked Farm, making it grow to pop 2 and
-        // complete its Settler, which raises the razing destination's Settler cost so it survives ---
-        let build_fertilizer_case = || {
-            let mut s = game_with(
-                &[0, 1],
-                &[Faction::Germany, Faction::Rome],
-                RelationState::Peace,
-            );
-            s.setup.industry = true;
-            s.setup.rule_experiments.industry = true;
-            s.player_mut(p0).techs.extend(TechId::ALL);
-            s.player_mut(p0).techs.remove(&TechId::FusionPower);
-            s.player_mut(p0).gold = 5000;
-
-            let _enemy = city(&mut s, 1, hex(10, 8));
-            let earlier = city(&mut s, 0, hex(2, 2));
-            let factory_city = city(&mut s, 0, hex(2, 8));
-            let dest = city(&mut s, 1, hex(8, 2));
-            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
-
-            let [iron_h, coal_h, oil_h, ..] = s.cities[&factory_city].pos.neighbors();
-            for (h, r) in [
-                (iron_h, Resource::Iron),
-                (coal_h, Resource::Coal),
-                (oil_h, Resource::Oil),
-            ] {
-                let t = s.map.get_mut(h).unwrap();
-                t.owner = Some(p0);
-                t.city = Some(factory_city);
-                t.resource = Some(r);
-                t.improved = true;
-            }
-            economy::install_building(
-                s.cities.get_mut(&factory_city).unwrap(),
-                BuildingKind::Factory,
-            );
-            let [iron2, coal2, ..] = s.cities[&dest].pos.neighbors();
-            for (h, r) in [(iron2, Resource::Iron), (coal2, Resource::Coal)] {
-                let t = s.map.get_mut(h).unwrap();
-                t.owner = Some(p0);
-                t.city = Some(dest);
-                t.resource = Some(r);
-                t.improved = true;
-            }
-            economy::install_building(s.cities.get_mut(&dest).unwrap(), BuildingKind::Factory);
-
-            // Put 2 worked Farms on `earlier`'s neighbors and give it a Mill + Settler ready to
-            // complete as soon as it grows from pop 1 to pop 2.
-            let farms = s.cities[&earlier].pos.neighbors();
-            for &h in &farms[..2] {
-                let t = s.map.get_mut(h).unwrap();
-                t.owner = Some(p0);
-                t.city = Some(earlier);
-                t.terrain = legatum_core::Terrain::Grassland;
-                t.improved = true;
-            }
-            {
-                let e = s.cities.get_mut(&earlier).unwrap();
-                e.population = 1;
-                economy::install_building(e, BuildingKind::Mill);
-                e.producing = None;
-                e.production_queue = vec![settler];
-            }
-            {
-                let d = s.cities.get_mut(&dest).unwrap();
-                d.resistance = 0;
-                d.razing = true;
-                d.population = 2;
-                d.producing = Some(settler);
-            }
-            let plane = UnitId(s.next_unit_id);
-            s.next_unit_id += 1;
-            s.aircraft.push(Aircraft {
-                id: plane,
-                kind: UnitKind::Fighter,
-                city: dest,
-                hp: 100,
-                xp: 0,
-                promotions: Vec::new(),
-                name: None,
-                record: Default::default(),
-            });
-            resources::update_supply(&mut s, &mut Vec::new());
-
-            // Tune `earlier`'s food_stored so it falls 2 Food short of growing without
-            // FertilizerWorks, and grows by +2 Food over threshold WITH FertilizerWorks (+4 Food).
-            let base_food = economy::city_totals(&s, &s.cities[&earlier]).food;
-            let base_surplus = base_food - data::FOOD_PER_POP * s.cities[&earlier].population;
-            let threshold = economy::decadence_growth(
-                data::growth_threshold(s.cities[&earlier].population),
-                legatum_core::scoring::decadence_percent(&s, p0),
-            );
-            assert!(
-                threshold > base_surplus + 2,
-                "expected threshold ({threshold}) > base_surplus + 2 ({})",
-                base_surplus + 2
-            );
-            s.cities.get_mut(&earlier).unwrap().food_stored = threshold - base_surplus - 2;
-
-            // Both cities can finish Settler at the initial cost, while `dest` falls short if
-            // `earlier` completes its Settler first and raises the cost.
-            let base_cost = economy::city_production_cost(&s, &s.cities[&dest], settler);
-            let earlier_prod = economy::city_totals(&s, &s.cities[&earlier]).production;
-            let dest_prod = economy::city_totals(&s, &s.cities[&dest]).production;
-            s.cities.get_mut(&earlier).unwrap().production_stored =
-                (base_cost - earlier_prod).max(0);
-            s.cities.get_mut(&dest).unwrap().production_stored = (base_cost - dest_prod).max(0);
-            legatum_core::visibility::update_explored(&mut s);
-            legatum_core::validation::check_state(&s)
-                .expect("Synthetic Niter/FertilizerWorks fixture must satisfy check_state");
-            (s, earlier, factory_city, dest, plane)
-        };
-
-        // Without HaberBoschPlant: 0 Niter -> BuyItem(FertilizerWorks) fails -> `earlier` stays
-        // pop 1 (cannot finish Settler) -> `dest` finishes Settler at base cost -> razed.
-        {
-            let (s, earlier, _factory_city, dest, plane) = build_fertilizer_case();
-            let orders = vec![Order::BuyItem {
-                city: earlier,
-                item: works,
-            }];
-            let view = player_view(&s, p0);
-            let dest_view = view.cities.iter().find(|c| c.id == dest).unwrap();
-            assert!(is_razing_final_turn(&view, dest_view, &orders));
-            assert_eq!(
-                legatum_core::rules::cities::projected_raze_lost_aircraft(&s, p0, dest, &orders),
-                vec![plane]
-            );
-            let (after, _) = resolve_turn(&s, &BTreeMap::from([(p0, orders)]));
-            assert!(!after.cities.contains_key(&dest));
-        }
-
-        // With BuyItem(HaberBoschPlant) first: +2 synthetic Niter -> BuyItem(FertilizerWorks)
-        // succeeds -> `earlier` grows to pop 2 & completes Settler -> `dest` cost rises -> survives.
-        {
-            let (s, earlier, factory_city, dest, _plane) = build_fertilizer_case();
-            let orders = vec![
-                Order::BuyItem {
-                    city: factory_city,
-                    item: industry::PLANT,
-                },
-                Order::BuyItem {
-                    city: earlier,
-                    item: works,
-                },
-            ];
-            let view = player_view(&s, p0);
-            let dest_view = view.cities.iter().find(|c| c.id == dest).unwrap();
-            assert!(!is_razing_final_turn(&view, dest_view, &orders));
-            assert!(
-                legatum_core::rules::cities::projected_raze_lost_aircraft(&s, p0, dest, &orders)
-                    .is_empty()
-            );
-            let (after, _) = resolve_turn(&s, &BTreeMap::from([(p0, orders)]));
-            assert!(after.cities.contains_key(&dest));
-        }
-    }
-
     #[test]
     fn post_annex_buy_cost_hangar_and_factory_unlock_match_core_raze_forecast() {
         use legatum_core::rules::resolve_turn;
@@ -6756,14 +6169,8 @@ mod tests {
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
             legatum_core::rules::battle::capture_city(&mut s, outpost, p0, &mut Vec::new());
 
-            // 1 Oil deposit = 3 Oil total. 2 existing Fighters at home leave 1 spare Oil.
-            {
-                let t = s.map.get_mut(hex(1, 2)).unwrap();
-                t.owner = Some(p0);
-                t.city = Some(home);
-                t.resource = Some(Resource::Oil);
-                t.improved = true;
-            }
+            // Oil for one more Fighter or Early Tank.
+            stock(&mut s, 0, &[(SupplyKind::Oil, 10)]);
             let settler_cost = economy::production_cost(&s, p0, settler);
             {
                 let o = s.cities.get_mut(&outpost).unwrap();
@@ -6786,16 +6193,6 @@ mod tests {
                 });
             }
             let cap = data::air_base_cap(&s.player(p0).techs);
-            if fill_outpost_hangar {
-                // Give P0 a second Oil deposit (6 Oil total). With `cap` planes at `outpost` plus
-                // `5 - cap` planes across `home`/`dest` (5 planes total), spare Oil is exactly 1:
-                // if BuyItem(Fighter) were wrongly allowed it would leave 0 Oil and raze `dest`.
-                let t = s.map.get_mut(hex(2, 1)).unwrap();
-                t.owner = Some(p0);
-                t.city = Some(home);
-                t.resource = Some(Resource::Oil);
-                t.improved = true;
-            }
             let mut add_plane = |base: CityId| {
                 let id = UnitId(s.next_unit_id);
                 s.next_unit_id += 1;
@@ -6817,11 +6214,7 @@ mod tests {
                 for _ in 0..cap {
                     add_plane(outpost);
                 }
-                for _ in (cap + 2)..5 {
-                    add_plane(home);
-                }
             }
-            resources::update_supply(&mut s, &mut Vec::new());
             legatum_core::visibility::update_explored(&mut s);
             legatum_core::validation::check_state(&s)
                 .expect("post-Annex buy cost fixture must satisfy check_state");
@@ -6834,7 +6227,7 @@ mod tests {
             economy::buy_price_for(&s, p0, prod)
         };
 
-        // 1a. One Gold short -> BuyItem(Fighter) fails -> 1 Oil stays free -> EarlyTank starts -> survives.
+        // 1a. One Gold short -> BuyItem(Fighter) fails -> 10 Oil stays free -> EarlyTank starts -> survives.
         {
             let (s, dest, outpost, _plane) = build_outpost_case(fighter_buy_price - 1, false);
             let orders = vec![
@@ -6927,22 +6320,13 @@ mod tests {
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
 
-            // 1 Oil (3 Oil) + 2 Coal (6 Coal) + 1 Iron (3 Iron). `dest` has Factory (1 Steel);
-            // `home` has Forge (not Factory, so Fighter is NOT in `home`'s initial view options).
-            // 1 existing Fighter at `dest` uses 1 Machine (leaving 0 spare Steel until `home` buys
-            // a Factory -> 2 Steel, 1 spare Machine).
-            for (h, r) in [
-                (hex(1, 2), Resource::Oil),
-                (hex(2, 1), Resource::Coal),
-                (hex(3, 2), Resource::Coal),
-                (hex(2, 3), Resource::Iron),
-            ] {
-                let t = s.map.get_mut(h).unwrap();
-                t.owner = Some(p0);
-                t.city = Some(home);
-                t.resource = Some(r);
-                t.improved = true;
-            }
+            // 10 Machines and Coal for a Factory. `home` has a Forge, not a Factory, so Fighter is NOT in
+            // `home`'s initial view options.
+            stock(
+                &mut s,
+                0,
+                &[(SupplyKind::Machines, 10), (SupplyKind::Coal, 10)],
+            );
             {
                 let h = s.cities.get_mut(&home).unwrap();
                 h.population = data::building_min_population(BuildingKind::Factory).max(4);
@@ -6975,7 +6359,6 @@ mod tests {
                 name: None,
                 record: Default::default(),
             });
-            resources::update_supply(&mut s, &mut Vec::new());
             legatum_core::visibility::update_explored(&mut s);
             legatum_core::validation::check_state(&s)
                 .expect("mid-turn Factory unlock fixture must satisfy check_state");
@@ -6996,7 +6379,7 @@ mod tests {
                 "Fighter must NOT be in home's initial view options before Factory is bought"
             );
 
-            // Control: buying Factory at `home` alone adds +1 Steel -> EarlyTank starts -> survives.
+            // Control: buying Factory at `home` alone leaves the Machines -> EarlyTank starts -> survives.
             let buy_only = vec![Order::BuyItem {
                 city: home,
                 item: factory,
@@ -7009,8 +6392,8 @@ mod tests {
                     .is_empty()
             );
 
-            // Buying Factory at `home` unlocks SetProduction(Fighter), which reserves that new
-            // Machine and leaves 0 Machines for EarlyTank at `dest` -> banked Settler completes -> razed.
+            // Buying Factory at `home` unlocks SetProduction(Fighter), which sets the
+            // 10 Machines aside and leaves none for EarlyTank at `dest` -> banked Settler completes -> razed.
             let orders = vec![
                 Order::BuyItem {
                     city: home,
@@ -7031,100 +6414,5 @@ mod tests {
             let (after, _) = resolve_turn(&s, &BTreeMap::from([(p0, orders)]));
             assert!(!after.cities.contains_key(&dest));
         }
-    }
-
-    /// #3695: a deal cut by something out of sight stays cut whatever is planned on the same
-    /// roads. An order that opens another endpoint may lead round it, so the import is then
-    /// uncertain: never counted, never ruled out, even with goods to spare at the seller.
-    #[test]
-    fn a_hidden_cut_reopens_only_as_uncertain_and_only_through_a_new_endpoint() {
-        use crate::tests::{city, game_with, hex, unit};
-        use legatum_core::diplomacy::{ActiveResourceDeal, RelationState};
-        use legatum_core::{Faction, player_view};
-
-        let (p0, p1) = (PlayerId(0), PlayerId(1));
-        let mut s = game_with(
-            &[0, 1, 2],
-            &[Faction::Athens, Faction::Rome, Faction::India],
-            RelationState::Peace,
-        );
-        s.setup.deals = true;
-        let (t0, t2) = (s.team_of(p0), s.team_of(PlayerId(2)));
-        for r in &mut s.diplomacy.as_mut().unwrap().relations {
-            if r.between(t0, t2) {
-                r.state = RelationState::War;
-            }
-        }
-        city(&mut s, 0, hex(1, 8));
-        let seller = city(&mut s, 1, hex(10, 8));
-        city(&mut s, 2, hex(10, 1));
-        for p in [p0, p1] {
-            let known = legatum_core::eras::TECHS.iter().filter(|t| t.era <= 6);
-            s.player_mut(p).techs.extend(known.map(|t| t.id));
-        }
-        for at in [hex(9, 8), hex(11, 8)] {
-            let t = s.map.get_mut(at).unwrap();
-            t.owner = Some(p1);
-            t.city = Some(seller);
-            t.resource = Some(Resource::Oil);
-            t.improved = true;
-        }
-        legatum_core::roads::connect(&mut s.map, hex(1, 8), &[hex(10, 8)]);
-        s.diplomacy
-            .as_mut()
-            .unwrap()
-            .resource_deals
-            .push(ActiveResourceDeal {
-                from: p1,
-                to: p0,
-                resource: Resource::Oil,
-                amount: 2,
-                turns_left: 10,
-            });
-        unit(&mut s, 2, UnitKind::Spearman, hex(6, 8));
-        for i in 0..s.map.len() {
-            s.player_mut(p0).explored.set(i);
-        }
-        // Nothing on the road, but the road and the seller's city were never seen: the goods arrive,
-        // and keep arriving while the player keeps a road city.
-        let mut unseen = s.clone();
-        unseen.units.clear();
-        let tiles = unseen.map.len();
-        unseen.player_mut(p0).explored = legatum_core::bitset::BitSet::new(tiles);
-        legatum_core::visibility::update_explored(&mut unseen);
-        let view = player_view(&unseen, p0);
-        assert!(view.cities.iter().all(|c| c.owner == p0));
-        assert!(view.diplomacy.blocked_partners.is_empty());
-        let me = view.players.iter().find(|p| p.id == p0);
-        let supply = SimSupply::from_view(&view, me, false);
-        let start: Vec<usize> = supply.start_endpoints.iter().copied().collect();
-        assert_eq!(supply.supplied_total[Resource::Oil as usize], 2);
-        let open = BTreeSet::from([p1]);
-        assert_eq!(still_open(&view, &supply.hidden.open, &start), open);
-        assert!(still_open(&view, &supply.hidden.open, &[]).is_empty());
-
-        let view = player_view(&s, p0);
-        assert!(view.units.iter().all(|u| u.owner != PlayerId(2)));
-        assert_eq!(view.diplomacy.blocked_partners, vec![p1]);
-
-        let me = view.players.iter().find(|p| p.id == p0);
-        let mut supply = SimSupply::from_view(&view, me, false);
-        let start: Vec<usize> = supply.start_endpoints.iter().copied().collect();
-        assert!(!start.is_empty());
-        let oil = Resource::Oil as usize;
-        let reached = BTreeSet::from([p1]);
-        let zero = ResumedImportPolicy::Zero;
-        supply.sync_commercial_partners(reached.clone(), &start, &zero);
-        assert_eq!(supply.supplied_total[oil], 0);
-        assert!(supply.reconnected_uncertain.is_empty());
-
-        let mut wider = start;
-        wider.push(view.index(hex(2, 4)).unwrap());
-        supply.sync_commercial_partners(reached, &wider, &zero);
-        assert_eq!(supply.supplied_total[oil], 0);
-        assert_eq!(
-            supply.reconnected_uncertain,
-            BTreeMap::from([((p1, Resource::Oil), 2)])
-        );
     }
 }

@@ -574,8 +574,8 @@ mod tests {
                 "Siege can be added only in your territory.",
             ),
             (
-                "Upgrading to Phalangite: needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders.",
-                "Needs 1 Iron, and you have none. Bring an Iron deposit inside your borders.",
+                "upgrading to Phalangite: Needs 10 Iron: you have 0. Bring an Iron deposit inside your borders.",
+                "Needs 10 Iron: you have 0. Bring an Iron deposit inside your borders.",
             ),
             (
                 "Upgrading to Phalangite: needs Iron: Iron Working reveals Iron on the map",

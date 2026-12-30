@@ -17,7 +17,7 @@ use legatum_core::diplomacy::{PeaceProposal, Relation, RelationState, TreatyKind
 use legatum_core::event_visibility::VisibleEvent;
 use legatum_core::events::{Defender, FoodReward, PursuitOutcome, RuinReward, TileContestRule};
 use legatum_core::goals::TOMB_TURNS;
-use legatum_core::resources::{self, Resource};
+use legatum_core::resources;
 use legatum_core::rules::movement::{
     CITY_HELD, ENEMIES_IN_THE_WAY, FRIEND_BLOCK_PREFIX, MOVE_STOPPED_PREFIX, OUTMATCHED_PREFIX,
     PEACE_BLOCK_PREFIX,
@@ -1847,12 +1847,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         }
         Event::SiegeRemoved { unit, owner } => {
             let unit = ctx.unit(*unit, *owner, None);
-            let freed = if ctx.after.rule_experiments.industry {
-                "Steel"
-            } else {
-                "Iron"
-            };
-            line(Economy, format!("{unit} removed Siege, freeing 1 {freed}")).players([*owner])
+            line(Economy, format!("{unit} removed Siege")).players([*owner])
         }
         Event::UnitUpgraded {
             unit,

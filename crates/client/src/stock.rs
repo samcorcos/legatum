@@ -392,3 +392,170 @@ pub(crate) fn drop_bought(queue: &mut Vec<ProductionItem>, item: ProductionItem,
 pub fn short_reason(why: &str) -> &str {
     why.split([':', '.']).next().unwrap_or(why)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::{city, game_with, hex, stock, unit, view_of};
+    use legatum_core::diplomacy::RelationState;
+    use legatum_core::{GameState, PlayerId};
+
+    const ME: PlayerId = PlayerId(0);
+
+    /// Two cities and two Spearmen beside the first, with every technology of the first eras.
+    fn fixture() -> (GameState, [CityId; 2], [UnitId; 2]) {
+        let mut s = game_with(
+            &[0, 1],
+            &[Faction::Switzerland, Faction::Rome],
+            RelationState::Peace,
+        );
+        let a = city(&mut s, 0, hex(2, 2));
+        let b = city(&mut s, 0, hex(7, 4));
+        city(&mut s, 1, hex(10, 8));
+        s.player_mut(ME).gold = 100_000;
+        s.player_mut(ME)
+            .techs
+            .extend([TechId::Mathematics, TechId::IronWorking]);
+        let near = hex(2, 2).neighbors();
+        let units = [1, 2].map(|i| unit(&mut s, 0, UnitKind::Spearman, near[i]));
+        (s, [a, b], units)
+    }
+
+    /// The planned stock refuses the same orders as the engine, for the reasons the engine gives.
+    fn assert_as_the_engine(s: &GameState, orders: &[Order], refused: &[usize], case: &str) {
+        let engine = legatum_core::rules::validate_orders(s, ME, orders);
+        let at: Vec<usize> = engine.iter().map(|e| e.index).collect();
+        assert_eq!(at, refused, "{case}: {engine:?}");
+        let view = view_of(s.clone(), 0);
+        let (_, short) = PlannedStock::after(&view, orders, &[]);
+        let at: Vec<usize> = short.iter().map(|s| s.index).collect();
+        assert_eq!(at, refused, "{case}: {short:?}");
+        for (planned, engine) in short.iter().zip(&engine) {
+            let reason = planned.reason.replacen("Needs", "needs", 1);
+            let said = engine.message.replacen("Needs", "needs", 1);
+            assert!(said.contains(&reason), "{case}: {reason} / {said}");
+        }
+    }
+
+    #[test]
+    fn two_orders_that_exceed_the_stock_together_are_refused_as_the_engine_refuses_them() {
+        let (state, [a, b], [u, v]) = fixture();
+        let item = ProductionItem::Unit {
+            unit: UnitKind::Phalangite,
+        };
+        let build = |city| Order::SetProduction { city, item };
+        let queue = |city| Order::SetProductionQueue {
+            city,
+            queue: vec![item],
+        };
+        let buy = |city| Order::BuyItem { city, item };
+        let upgrade = |unit| Order::UpgradeUnit { unit };
+        let siege = |unit| Order::UpgradeSiege { unit };
+        for (case, first, second) in [
+            ("two builds", build(a), build(b)),
+            ("a build and a queue", build(a), queue(b)),
+            ("a build and a purchase", build(a), buy(b)),
+            ("two purchases", buy(a), buy(b)),
+            ("two upgrades", upgrade(u), upgrade(v)),
+            ("two Siege", siege(u), siege(v)),
+            ("Siege and a build", siege(u), build(a)),
+            ("an upgrade and a purchase", upgrade(u), buy(a)),
+        ] {
+            let orders = [first, second];
+            for (iron, refused) in [(20, vec![]), (19, vec![1]), (9, vec![0, 1])] {
+                let mut s = state.clone();
+                stock(&mut s, 0, &[(SupplyKind::Iron, iron)]);
+                assert_as_the_engine(&s, &orders, &refused, &format!("{case}, {iron} Iron"));
+            }
+        }
+        // Units pay before cities, whatever the order of the list.
+        let mut s = state;
+        stock(&mut s, 0, &[(SupplyKind::Iron, 10)]);
+        assert_as_the_engine(
+            &s,
+            &[build(a), siege(u)],
+            &[0],
+            "a build listed before Siege",
+        );
+    }
+
+    #[test]
+    fn a_switched_build_returns_its_materials_and_nothing_else_does() {
+        let (mut s, [a, b], [u, v]) = fixture();
+        let phalangite = ProductionItem::Unit {
+            unit: UnitKind::Phalangite,
+        };
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let build = |city, item| Order::SetProduction { city, item };
+        stock(&mut s, 0, &[(SupplyKind::Iron, 10)]);
+        s.cities.get_mut(&a).unwrap().producing = Some(phalangite);
+        let switch = [build(a, settler), build(b, phalangite)];
+        assert_as_the_engine(&s, &switch, &[], "switched first");
+        let late = [build(b, phalangite), build(a, settler)];
+        assert_as_the_engine(&s, &late, &[0], "switched too late");
+
+        s.cities.get_mut(&a).unwrap().producing = None;
+        s.units.get_mut(&u).unwrap().siege = true;
+        s.player_mut(ME).stock.clear();
+        for (case, first) in [
+            ("removed Siege", Order::RemoveSiege { unit: u }),
+            ("a disbanded unit", Order::DisbandUnit { unit: u }),
+        ] {
+            let orders = [first, Order::UpgradeSiege { unit: v }];
+            assert_as_the_engine(&s, &orders, &[1], case);
+        }
+    }
+
+    #[test]
+    fn buying_the_building_in_progress_uses_what_it_set_aside() {
+        let (mut s, [a, b], _) = fixture();
+        s.cities.get_mut(&a).unwrap().population = 10;
+        s.cities.get_mut(&b).unwrap().population = 10;
+        s.player_mut(ME).techs.extend(TechId::ALL);
+        legatum_core::economy::install_building(
+            s.cities.get_mut(&a).unwrap(),
+            BuildingKind::Workshop,
+        );
+        let forge = ProductionItem::Building {
+            building: BuildingKind::Forge,
+        };
+        s.cities.get_mut(&a).unwrap().producing = Some(forge);
+        stock(&mut s, 0, &[(SupplyKind::Iron, 10)]);
+        let orders = [Order::BuyItem {
+            city: a,
+            item: forge,
+        }];
+        assert_as_the_engine(&s, &orders, &[], "the building in progress");
+        let view = view_of(s.clone(), 0);
+        let (after, _) = PlannedStock::after(&view, &orders, &[]);
+        assert_eq!(after.held(SupplyKind::Iron), 0);
+        assert_eq!(after.free(SupplyKind::Iron, None), 0);
+    }
+
+    /// Aircraft pay last, whatever the order of the list.
+    #[test]
+    fn an_aircraft_upgrade_pays_after_the_cities() {
+        let (mut s, [a, _], _) = fixture();
+        s.player_mut(ME).techs.extend(TechId::ALL);
+        legatum_core::rules::air::base_new(&mut s, a, UnitKind::JetFighter);
+        let view = view_of(s.clone(), 0);
+        let own = &view.aircraft[0];
+        let plane = own.id;
+        let to = own.upgrade_options[0].to;
+        let kind = industry::upgrade_supply_needs(view.rule_experiments, own.kind, to)[0];
+        let orders = [
+            Order::UpgradeAircraft { plane, to: None },
+            Order::BuyItem {
+                city: a,
+                item: ProductionItem::Unit { unit: to },
+            },
+        ];
+        for (held, refused) in [(20, vec![]), (10, vec![0])] {
+            let mut s = s.clone();
+            stock(&mut s, 0, &[(kind, held)]);
+            assert_as_the_engine(&s, &orders, &refused, &format!("{held} {}", kind.name()));
+        }
+    }
+}

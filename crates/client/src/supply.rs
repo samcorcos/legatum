@@ -95,7 +95,7 @@ pub fn place_name(view: &PlayerView, hex: Hex) -> Option<String> {
 }
 
 /// TS `listEmpires`.
-pub fn list_empires(names: &[String]) -> String {
+fn list_empires(names: &[String]) -> String {
     let named: Vec<String> = names.iter().map(|n| with_the(n)).collect();
     match named.as_slice() {
         [] => String::new(),
@@ -144,7 +144,7 @@ pub struct StockpileTip {
 
 /// The stockpiles that get a chip, once you have a city: every revealed raw resource, and each good you hold, make
 /// or have the works for.
-pub fn chip_stockpiles(view: &PlayerView) -> Vec<&StockpileView> {
+fn chip_stockpiles(view: &PlayerView) -> Vec<&StockpileView> {
     if !view.cities.iter().any(|c| c.owner == view.me) {
         return Vec::new();
     }

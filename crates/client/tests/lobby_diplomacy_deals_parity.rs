@@ -517,7 +517,7 @@ fn deals_view(gold: i32, gpt: i32) -> PlayerView {
 fn deals_clamping_with_deal_terms_gold_and_gpt_forecasts() {
     assert_eq!((clamp_gold(1500), clamp_gold(-1500)), (999, -999));
     assert_eq!((clamp_gpt(1500), clamp_gpt(-1500)), (999, -999));
-    assert_eq!((clamp_resource(150), clamp_resource(-150)), (99, -99));
+    assert_eq!((clamp_resource(1500), clamp_resource(-1500)), (999, -999));
 
     let base = Order::ProposeTreaty {
         to: TeamId(1),
@@ -693,7 +693,7 @@ fn deals_clamping_with_deal_terms_gold_and_gpt_forecasts() {
 }
 
 #[test]
-fn deals_strategic_resource_leases_open_proposals_and_inca_gifts() {
+fn deals_strategic_resources_open_proposals_and_inca_gifts() {
     let mut v = deals_view(100, 12);
     v.diplomacy.spare_supply.insert(
         PlayerId(0),
@@ -750,7 +750,7 @@ fn deals_strategic_resource_leases_open_proposals_and_inca_gifts() {
         ),
         vec![Forecast {
             tone: "cost",
-            text: "You supply 1 Iron for 30 turns. You have 2 spare.".into(),
+            text: "You give 1 Iron when they accept. You have 2 to spare.".into(),
             error: None,
         }]
     );
@@ -766,7 +766,7 @@ fn deals_strategic_resource_leases_open_proposals_and_inca_gifts() {
         )[0]
         .error
         .as_deref(),
-        Some("You have 2 spare Iron, so offer at most 2.")
+        Some("You have 2 Iron to spare, so offer at most 2.")
     );
     assert_eq!(
         offer_resources_forecast(
@@ -780,7 +780,7 @@ fn deals_strategic_resource_leases_open_proposals_and_inca_gifts() {
         ),
         vec![Forecast {
             tone: "gain",
-            text: "They supply 2 Niter for 30 turns.".into(),
+            text: "They give you 2 Niter when they accept.".into(),
             error: None,
         }]
     );
@@ -796,7 +796,7 @@ fn deals_strategic_resource_leases_open_proposals_and_inca_gifts() {
         )[0]
         .error
         .as_deref(),
-        Some("They have 3 spare Niter, so ask for at most 3.")
+        Some("They have 3 Niter to spare, so ask for at most 3.")
     );
 
     // Open outgoing proposal pledge + multi-seat single-recipient rule.
@@ -836,7 +836,7 @@ fn deals_strategic_resource_leases_open_proposals_and_inca_gifts() {
         )[0]
         .error
         .as_deref(),
-        Some("Your spare Iron is already pledged in an open offer.")
+        Some("Your spare Iron is already promised in an open offer.")
     );
     assert_eq!(
         mutually_revealed_resources(&tv, TeamId(1), &[]),
