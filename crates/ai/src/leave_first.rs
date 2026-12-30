@@ -183,9 +183,25 @@ pub(crate) fn leave_first(view: &PlayerView, plan: Option<&PlanKind>, orders: &m
         .map(|h| h.turns_left as i32)
         .min();
     let mut taken = BTreeSet::new();
-    for u in waiting {
-        orders.retain(|o| order_unit(o) != Some(u.id));
+    let mut told = leaving.clone();
+    let mut queue = std::collections::VecDeque::from(waiting);
+    while let Some(u) = queue.pop_front() {
         let route = way_out(view, u, &enemy_teams, &taken);
+        if route.is_none() && !leaving.contains(&u.id) {
+            continue;
+        }
+        orders.retain(|o| order_unit(o) != Some(u.id));
+        // The only way out leads through our own units: they make room, or it is never free.
+        let on_way = |h: Hex| route.as_ref().is_some_and(|p| p.contains(&h));
+        for o in view.units.iter().filter(|o| on_way(o.pos)) {
+            let moving = orders.iter().any(|order| {
+                order_unit(order) == Some(o.id)
+                    && matches!(order, Order::MoveUnit { .. } | Order::MoveUnitPath { .. })
+            });
+            if !moving && told.insert(o.id) {
+                queue.push_back(o);
+            }
+        }
         // Walking out in time beats losing the unit; losing it beats losing the game to a rival
         // whose land has no way out, as long as an army is left to fight with.
         let too_late = |path: &Vec<Hex>| {
@@ -203,24 +219,25 @@ pub(crate) fn leave_first(view: &PlayerView, plan: Option<&PlanKind>, orders: &m
                     stop_on_block: true,
                 }
             }
-            None if own_unit_beside(view, u) => Order::SkipUnit { unit: u.id },
             _ if expendable => Order::DisbandUnit { unit: u.id },
             _ => Order::SkipUnit { unit: u.id },
         });
     }
 }
 
-/// The shortest route to a free tile outside the land of `enemies` where the unit may stand.
+/// The shortest route to a free tile outside the land of `enemies` where the unit may stand,
+/// around our own units if it can be, else through those that can make room.
 fn way_out(
     view: &PlayerView,
     u: &UnitView,
     enemies: &BTreeSet<TeamId>,
     taken: &BTreeSet<Hex>,
 ) -> Option<Vec<Hex>> {
-    let foreign: BTreeSet<Hex> = view
+    let garrison = |h: Hex| view.cities.iter().any(|c| c.pos == h);
+    let closed: BTreeSet<Hex> = view
         .units
         .iter()
-        .filter(|o| !view.same_team(view.me, o.owner))
+        .filter(|o| o.id != u.id && (o.owner != view.me || garrison(o.pos)))
         .map(|o| o.pos)
         // A foreign city lets nobody stop in it, so a route through one can stall for good.
         .chain(
@@ -230,6 +247,19 @@ fn way_out(
                 .map(|c| c.pos),
         )
         .collect();
+    let mut around = closed.clone();
+    around.extend(view.units.iter().filter(|o| o.id != u.id).map(|o| o.pos));
+    shortest_out(view, u, enemies, taken, &around)
+        .or_else(|| shortest_out(view, u, enemies, taken, &closed))
+}
+
+fn shortest_out(
+    view: &PlayerView,
+    u: &UnitView,
+    enemies: &BTreeSet<TeamId>,
+    taken: &BTreeSet<Hex>,
+    closed: &BTreeSet<Hex>,
+) -> Option<Vec<Hex>> {
     let mut best: Option<Vec<Hex>> = None;
     for radius in 1..=SEARCH_RADIUS {
         if best.as_ref().is_some_and(|b| b.len() as i32 <= radius) {
@@ -247,12 +277,12 @@ fn way_out(
                 t.terrain.is_some()
                     && view.passage_allowed(view.me, u.kind, t.owner)
                     && t.owner.is_none_or(|o| !enemies.contains(&view.team_of(o)))
-            }) && !foreign.contains(&h)
+            }) && !closed.contains(&h)
                 && !view.units.iter().any(|o| o.pos == h);
             if !free {
                 continue;
             }
-            if let Some(path) = crate::path_avoiding(view, u.kind, u.pos, h, &foreign)
+            if let Some(path) = crate::path_avoiding(view, u.kind, u.pos, h, closed)
                 && best.as_ref().is_none_or(|b| path.len() < b.len())
             {
                 best = Some(path);
@@ -260,13 +290,6 @@ fn way_out(
         }
     }
     best
-}
-
-/// One of ours stands next to `u`: it moves on, and the way may be open next turn.
-fn own_unit_beside(view: &PlayerView, u: &UnitView) -> bool {
-    view.units
-        .iter()
-        .any(|o| o.owner == view.me && o.id != u.id && o.pos.distance(u.pos) == 1)
 }
 
 #[cfg(test)]
@@ -396,6 +419,32 @@ mod tests {
             let (turns, s) = turns_to_war(s);
             assert_eq!(turns, 2);
             assert!(!s.units.contains_key(&id));
+        }
+    }
+
+    /// Our own parked unit on the way is walked around, or told to make room when there is no
+    /// other way; asking for its tile every turn would never end.
+    #[test]
+    fn our_own_unit_on_the_way_out_does_not_hold_the_war_up() {
+        for shut_in in [false, true] {
+            let mut s = open_land();
+            let at = h(8, 5);
+            spawn_unit(&mut s, ME, UnitKind::Spearman, at);
+            let step = h(7, 5);
+            assert_eq!(at.distance(step), 1);
+            let parked = spawn_unit(&mut s, ME, UnitKind::Spearman, step);
+            (s.diplomacy.as_mut().unwrap().grown_over).insert(parked);
+            if shut_in {
+                for t in at.neighbors() {
+                    if t != step && t != h(9, 5) {
+                        s.map.get_mut(t).unwrap().terrain = Terrain::Mountains;
+                    }
+                }
+            }
+            let units = s.units.len();
+            let (turns, s) = turns_to_war(s);
+            assert!(turns <= 5, "{shut_in}: {turns}");
+            assert_eq!(s.units.len(), units, "nobody was disbanded");
         }
     }
 
