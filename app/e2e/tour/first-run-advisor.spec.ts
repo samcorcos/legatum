@@ -307,7 +307,7 @@ for (const size of [{ width: 720, height: 600 }, { width: 760, height: 600 }, { 
     const button = (await ask.boundingBox())!;
     expect(button.y + button.height).toBeLessThanOrEqual((await card.boundingBox())!.y);
     await ask.click();
-    const input = page.locator('dialog.command-bar').getByRole('combobox');
+    const input = page.getByTestId('advisor-talk').getByRole('combobox');
     await expect(input).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(input).toBeHidden();

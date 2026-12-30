@@ -2416,7 +2416,7 @@
     },
     {
      "k": "dd",
-     "t": "Open the command bar. Ask a question about your game, such as “How do I heal my units?”, or type what you want to do, such as end turn, save or fortify. Or type any name: a screen, a city, a setting, a technology, a unit, a resource or a rule. What it is shows under the list. Use the arrow keys to move, Enter to go there or do it, or Escape to close."
+     "t": "⌘K or Ctrl+K opens the command bar. Ask opens a conversation beside the advisor, or the command bar when the advisor is off. Both answer questions about your game (“How do I heal my units?”). In the command bar you can also type what you want to do, such as end turn, save or fortify. Or type any name: a screen, a city, a setting, a technology, a unit, a resource or a rule. What it is shows under the list. Use the arrow keys to move, Enter to go there or do it, or Escape to close."
     },
     {
      "k": "dt",
