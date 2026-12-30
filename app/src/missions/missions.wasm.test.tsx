@@ -629,8 +629,22 @@ describe('the screens', () => {
   beforeEach(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; host = document.body.appendChild(document.createElement('div')); root = createRoot(host); });
   afterEach(() => { act(() => root.unmount()); host.remove(); useMissionsUi.setState({ picking: null, city: null, slot: null, player: null }); });
 
+  it('offers a subsidy only to an empire at War with somebody else, and says so', async () => {
+    const tree = missionTree('Switzerland')!, m = tree.missions.find((t) => t.subsidy)!;
+    const [ally, foe] = [...new Map(view.players.filter((p) => p.team !== view.team).map((p) => [p.team, p])).values()];
+    const at = (state: 'War' | 'Peace'): PlayerView => ({ ...holding(stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map(() => deed(20, 100)) }] }), 90),
+      players: [{ ...view.players[0]!, faction: 'Switzerland' }, ally!, foe!],
+      diplomacy: { ...view.diplomacy, deals: true, met: [ally!.team], relations: [{ ...view.diplomacy.relations[0]!, a: ally!.team, b: foe!.team, state }] } });
+    const card = (v: PlayerView) => show(<MissionCardBody view={v} node={missionNode(v, 0, m, [])} tree={tree} mine orders={[]} />);
+    await card(at('Peace'));
+    expect(host.querySelector('.ms-gift select')).toBeNull();
+    expect(host.textContent).toContain('No empire you can give Gold to is at War');
+    await card(at('War'));
+    expect(host.querySelector<HTMLSelectElement>('.ms-gift select')?.options.length).toBe(2);
+    expect(host.textContent).toContain('Only an empire at War counts');
+  });
   it('offers a gift to a known ally, respects free Gold and never exposes excluded recipients', async () => {
-    const tree = missionTree('Switzerland')!, m = tree.missions.find((t) => t.gift !== undefined)!;
+    const tree = missionTree('Switzerland')!, m = tree.missions.find((t) => t.gift !== undefined && !t.subsidy)!;
     const base = stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map(() => deed(20, 100)) }] });
     const ally = view.players.find((p) => p.team !== view.team)!;
     const v: PlayerView = { ...holding(base, 35), players: [{ ...view.players[0]!, faction: 'Switzerland' }, ally],
