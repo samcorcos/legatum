@@ -40,6 +40,10 @@ fn a_move_out_is_refused_with_the_reason_and_the_unit_stays() {
         errors[0].message,
         "Spearman is garrisoning City 1 and cannot leave until Peace with Switzerland"
     );
+    let mut burning = s.clone();
+    burning.cities.get_mut(&c).unwrap().razing = true;
+    let refusal = &validate_orders(&burning, PlayerId(0), &step(u))[0].message;
+    assert!(refusal.ends_with("until Peace with Switzerland, or until City 1 is destroyed"));
     let (next, _) = resolve_units(&s, &orders(0, step(u)));
     assert_eq!(next.units[&u].pos, hex(AT.0, AT.1));
     // A standing route is dropped too.
