@@ -230,6 +230,13 @@ it('burns every machine from its loss on, and has cleared the air soon after the
   }
 });
 
+it('burns a rocket truck hardest, then leaves a flame small enough to see its wreck past', () => {
+  const wide = (kind: string, ms: number) => { const fire = puffs(pyre(kind, ms), 'table-air-fire'); return Math.max(...fire.map((p) => p.right)) - Math.min(...fire.map((p) => p.left)); };
+  expect(wide('RocketArtillery', 100)).toBeGreaterThan(wide('Tank', 100));
+  // Its base is about 52 wide. The burst is over by 430 ms.
+  for (const ms of [450, 550, 650]) expect(wide('RocketArtillery', ms), `${ms}`).toBeLessThan(26);
+});
+
 it('keeps the badge of a neighbour readable through the smoke of a lost machine', () => {
   const p = plan({ solid: true, deaths: [{ unit: { id: 2, kind: 'RocketArtillery' } as UnitView, t: 1700, seed: 9 }] });
   // On the hex behind, right in the column.

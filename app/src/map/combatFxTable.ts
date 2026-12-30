@@ -176,8 +176,11 @@ const tongueSprite = () => cachedSprite('table-tongue', (g) => {
   for (let i = 0; i < 6; i++) washDab(g, 13 + i * 6, 48, 9, 7.5 - i * 0.7, '255,236,184', 0.75);
 });
 
-/** How much of a machine there is to burn: a gun has only its powder, a rocket truck its whole load. */
-const BLAZE: Readonly<Record<string, number>> = { FieldCannon: 0.62, CombatDrone: 0.68, Howitzer: 0.75, Artillery: 0.8, MainBattleTank: 1.08, AutonomousArmour: 1.08, RocketArtillery: 1.18 };
+/** How much of a machine there is to burn: a gun has only its powder, a rocket truck its whole load. Then the size of the flame that stays on
+ *  the wreck, where that is smaller: a rocket truck's wreck is low, and would be lost behind its own fire. */
+const BLAZE: Readonly<Record<string, readonly [all: number, flame?: number]>> = {
+  FieldCannon: [0.62], CombatDrone: [0.68], Howitzer: [0.75], Artillery: [0.8], MainBattleTank: [1.08], AutonomousArmour: [1.08], RocketArtillery: [1.18, 0.6],
+};
 /** How many puffs make its column of smoke, and when the last is gone (ms after the loss). */
 const COLUMN = 22, SMOKE_GONE = 1230;
 /** Machines lost together share the air, or a turn with many losses would end in one cloud: how thick the smoke of each is. */
@@ -593,7 +596,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
   /** A machine blows up before anything of it breaks: fire and torn plates fly out past its base, it burns for as long as it lies there, and a
    *  dark column climbs from it and clears as it goes. */
   function blaze(d: FxDeath, p: Pt, on: Ground, lands: number) {
-    const big = BLAZE[d.unit.kind] ?? 1, thick = pyreOf(plan), dt = t - d.t, lies = fallTimes(plan).lies, badges = (v.badges ?? []).map((b) => b.rect);
+    const [big, flame = big] = BLAZE[d.unit.kind] ?? [1], thick = pyreOf(plan), dt = t - d.t, lies = fallTimes(plan).lies, badges = (v.badges ?? []).map((b) => b.rect);
     // The column stands behind the fire and mostly over its own hex. It is fed while the wreck burns, and clears with it and with the word
     // "Destroyed" (`lossAlpha` in cues.ts). Its puffs go up in no pattern, of unlike sizes and shapes, or they show as rows of balls.
     // Over the badge of anyone behind it is only a breath.
@@ -614,8 +617,8 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     thrown(on, d.seed, d.t + 30, p.x, p.y + hp * 0.05, 0.7 * big, 8);
     thrown('metal', d.seed + 9, d.t + 20, p.x, p.y - hp * 0.1, 1.05 * big, Math.round(7 * big));
     // Flames on the wreck, until it goes.
-    for (let i = 0; 160 + i * 95 < lies + 60; i++) air('fire', d.seed + 60 + i * 3, d.t + 160 + i * 95, 330, p.x + (rnd(d.seed, i + 90) - 0.5) * hp * 0.4 * big, p.y - hp * 0.06, 3, 0.09 * big, 0.19 * big, 0.14 * big, 0.42 * big, 0.95);
-    if (dt > 120 && dt < lies + 250) { const r = hp * 0.42 * big * (1 + 0.12 * Math.sin(dt / 37)); stamp(glowSprite(Math.floor(dt / 90) % 3), p.x, p.y - hp * 0.08, r, r * 0.8, 0.7 * Math.min(1, (lies + 250 - dt) / 250) * veil(p.x, p.y, r)); }
+    for (let i = 0; 160 + i * 95 < lies + 60; i++) air('fire', d.seed + 60 + i * 3, d.t + 160 + i * 95, 330, p.x + (rnd(d.seed, i + 90) - 0.5) * hp * 0.4 * flame, p.y - hp * 0.06, 3, 0.09 * flame, 0.19 * flame, 0.14 * flame, 0.42 * flame, 0.95);
+    if (dt > 120 && dt < lies + 250) { const r = hp * 0.42 * (big + (flame - big) * Math.min(1, (dt - 120) / 130)) * (1 + 0.12 * Math.sin(dt / 37)); stamp(glowSprite(Math.floor(dt / 90) % 3), p.x, p.y - hp * 0.08, r, r * 0.8, 0.7 * Math.min(1, (lies + 250 - dt) / 250) * veil(p.x, p.y, r)); }
   }
 
   function intercept(x: FxIntercept) {
