@@ -1926,6 +1926,7 @@ mod tests {
         let (mut s, city) = session(Faction::Switzerland);
         let open = json!({ "m": "open_production", "city": city });
         let mut met = Vec::new();
+        let mut opened = 0;
         for _ in 0..60 {
             let snap = call(&mut s, json!({ "m": "end_turn" }));
             let Some(moment) = snap.moment else { continue };
@@ -1935,8 +1936,14 @@ mod tests {
                 let snap = call(&mut s, json!({ "m": "dismiss_moment" }));
                 assert_eq!(snap.moment.is_some(), left > 0);
             }
+            // An empire that only ends its turns can lose the city, and its page with it.
+            if !s.view.cities.iter().any(|c| c.id == city && c.owner == s.view.me) {
+                break;
+            }
             assert!(call(&mut s, open.clone()).production_page.is_some());
+            opened += 1;
         }
+        assert!(opened > 0);
         assert!(!met.is_empty());
     }
 

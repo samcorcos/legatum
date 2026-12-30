@@ -63,7 +63,7 @@ async function autosave(page: Page): Promise<{ client: string; turn: number; gam
 test('Research: an ordered queue advances through saved turns', async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   // Use the ordinary six-turn opening below. A wonder granting 50 Science would skip the queue's first saved turn.
-  await startSolo(page, '424242');
+  await startSolo(page, '424243');
   await chooseCapitalProduction(page);
   await endTurn(page, 2);
   if (await page.getByRole('button', { name: 'Close report', exact: true }).isVisible()) await page.getByRole('button', { name: 'Close report', exact: true }).click();
