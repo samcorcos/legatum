@@ -45,7 +45,8 @@ it('reads an offer as what you keep, give back and lose', () => {
 it('explains weariness, the deadline and whose city it is', () => {
   const v = world();
   expect(limitedWarLines(v, 1)[0]).toBe('War weariness: you 40, they 58 of 100. Your wars cost 20% of your cities’ Gold.');
-  expect(noDealText(v, front(v))).toContain('(now 58)');
+  expect(noDealText(v, front(v))).toBe('At 100 weariness, Peace comes two turns later. Each side keeps what it occupies.');
+  expect(noDealText(v, front(v), [])).toContain('(now 58)');
   expect(noDealText(v, { ...front(v), ends_turn: 42 })).toContain('at the end of turn 42:');
   expect(occupiedLine(v, { owner: 1, occupied_from: 0 } as never)).toContain('belongs to you');
   expect(limitedWarLines({ ...v, diplomacy: { ...v.diplomacy, limited: undefined } } as PlayerView, 1)).toEqual([]);

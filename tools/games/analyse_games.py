@@ -434,6 +434,16 @@ def telemetry_numbers(record) -> dict:
 
 
 ENGINE_RE = re.compile(r"^[0-9a-f]{7,40}$")
+# A deployed website build's id: its short commit (scripts/build-web.sh).
+SITE_BUILD_RE = re.compile(r"[0-9a-f]{7,12}")
+
+
+def site_build(record) -> dict:
+    """{"build": id} of the website build that uploaded a record, if it names one. Its engine can be older, because
+    a deploy reuses an engine whose inputs have not changed."""
+    perf = record.get("perf") if isinstance(record, dict) else None
+    build = perf.get("build") if isinstance(perf, dict) else None
+    return {"build": build} if isinstance(build, str) and SITE_BUILD_RE.fullmatch(build) else {}
 
 
 def get_patiently(url: str, token: str) -> bytes:
@@ -474,10 +484,11 @@ def telemetry(args) -> int:
                       "at_least_min_turns": len(wanted), "shown": min(len(wanted), args.limit)}, sort_keys=True))
     for _, key, _, engine in wanted[:args.limit]:
         try:
-            numbers = telemetry_numbers(json_or_gzip(get_patiently(game_url(base, key), token)))
+            record = json_or_gzip(get_patiently(game_url(base, key), token))
+            numbers = {**site_build(record), **telemetry_numbers(record)}
         except (OSError, ValueError, EOFError):
             numbers = {"unreadable": 1}
-        # The key passed GAME_KEY_RE and the engine ENGINE_RE: digits, hex and fixed words only.
+        # The key passed GAME_KEY_RE, the engine ENGINE_RE and the website build SITE_BUILD_RE: digits, hex and fixed words only.
         build = {"engine": engine[:10]} if isinstance(engine, str) and ENGINE_RE.match(engine) else {}
         print(json.dumps({"game": key, **build, **numbers}, sort_keys=True))
         time.sleep(0.1)
@@ -510,6 +521,7 @@ def perf_numbers(record) -> dict:
     engine = meta.get("engine_commit")
     if isinstance(engine, str) and ENGINE_RE.match(engine):
         out["engine"] = engine[:10]
+    out.update(site_build(record))
     load = perf.get("load") if isinstance(perf.get("load"), dict) else {}
     for k in PERF_LOAD_FIELDS:
         v = whole(load.get(k), MAX_MS)
@@ -585,10 +597,10 @@ REPORT_COLUMNS = (("title screen", "titleMs", "s"), ("engine", "wasmMs", "s"), (
 
 def summarise_perf(rows: list[dict], by_build: bool = False) -> dict:
     """p50 and p90 across games of each column, by device group and for every phone and every desktop game; with
-    `by_build`, each group is split by the engine build that played it."""
+    `by_build`, each group is split by the website build that played it, or the engine's in records without one."""
     groups: dict[str, list[dict]] = {}
     for n in rows:
-        build = f" @ {n.get('engine', 'unknown')}" if by_build else ""
+        build = f" @ {n.get('build') or n.get('engine', 'unknown')}" if by_build else ""
         groups.setdefault(device_group(n) + build, []).append(n)
         total = device_total(n)
         if total:
@@ -1521,7 +1533,7 @@ def main() -> int:
         x.add_argument("--home", default="~/LegatumData/game-analysis")
         if name == "exclude":
             x.add_argument("--reason", required=True, help="one line, kept in the ledger and the index")
-    t = sub.add_parser("telemetry", help="checked numbers only, one JSON line per recently uploaded game")
+    t = sub.add_parser("telemetry", help="checked numbers and validated game, engine and website build ids, one JSON line per recently uploaded game")
     t.add_argument("--hours", type=int, default=26, help="games uploaded in the last N hours")
     t.add_argument("--limit", type=int, default=500, help="at most this many games, newest first")
     t.add_argument("--min-turns", type=int, default=0, help="skip games shorter than this (most uploads never pass turn 1)")
@@ -1531,7 +1543,7 @@ def main() -> int:
     pr.add_argument("--hours", type=int, default=168, help="games uploaded in the last N hours")
     pr.add_argument("--limit", type=int, default=3000, help="read at most this many games, newest first")
     pr.add_argument("--json", action="store_true", help="one JSON object instead of a Markdown table")
-    pr.add_argument("--by-build", action="store_true", help="split each device group by the engine build that played it")
+    pr.add_argument("--by-build", action="store_true", help="split each device group by the website build that played it")
     mr = sub.add_parser("meta-report", help="unit-class and first-tech counts across finished human games (on the fly)")
     mr.add_argument("--hours", type=int, default=168, help="games uploaded in the last N hours (ignored with local records)")
     mr.add_argument("--limit", type=int, default=500, help="read at most this many games, newest first")

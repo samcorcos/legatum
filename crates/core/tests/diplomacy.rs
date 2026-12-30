@@ -461,7 +461,7 @@ fn competing_proposals_and_withdrawal_before_acceptance_are_deterministic() {
 }
 
 #[test]
-fn accepting_peace_does_not_cancel_the_current_city_assault() {
+fn accepting_peace_does_not_cancel_the_current_city_assault_which_voids_the_offer() {
     let mut s = establish_war(&game(&[0, 1]));
     let c = city(&mut s, 1, h(6, 4));
     // P1 keeps its own original capital elsewhere, so the capitals victory does not end the game
@@ -485,7 +485,8 @@ fn accepting_peace_does_not_cancel_the_current_city_assault() {
         ],
     );
     assert_eq!(s.cities[&c].owner, PlayerId(0));
-    assert_eq!(relation(&s).state, RelationState::Peace);
+    assert_eq!(s.cities[&c].occupied_from, Some(PlayerId(1)));
+    assert_eq!(relation(&s).state, RelationState::War);
     assert!(
         events
             .iter()
@@ -786,13 +787,15 @@ fn legacy_saves_keep_all_war_and_new_games_start_peace() {
 }
 
 #[test]
-fn eliminated_team_cannot_accept_and_scoring_precedes_diplomacy() {
-    let s = establish_war(&game(&[0, 1, 2]));
+fn eliminated_team_cannot_accept_and_a_peace_on_the_last_turn_counts() {
+    let mut s = establish_war(&game(&[0, 1, 2]));
+    s.player_mut(PlayerId(0)).faction = legatum_core::Faction::Celts;
     let (mut s, _) = step(&s, &[(0, vec![offer(1)])]);
-    // P1's last city falls in the same resolution as its acceptance.
+    // The Celts sack P1's last city in the same resolution as its acceptance.
     let last = s.cities_of(PlayerId(1)).next().unwrap().id;
     let at = s.cities[&last].pos;
     s.cities.get_mut(&last).unwrap().hp = 1;
+    s.cities.get_mut(&last).unwrap().original_capital = false;
     let a = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(5, 10));
     let (after, events) = step(
         &s,
@@ -808,58 +811,14 @@ fn eliminated_team_cannot_accept_and_scoring_precedes_diplomacy() {
             .iter()
             .any(|e| matches!(e, Event::PeaceEstablished { .. }))
     );
+    // Treaties move cities, so they are signed before the last turn is scored.
     s.setup.turn_limit = Some(s.turn);
     let (after, events) = step(&s, &[(1, vec![response(1, true)])]);
     assert!(after.finished);
     assert!(
-        !events
+        events
             .iter()
             .any(|e| matches!(e, Event::PeaceEstablished { .. }))
-    );
-
-    // Implicit DEFAULT_TURN_LIMIT (turn_limit = None) must also finish before diplomacy activates.
-    // Set turn = DEFAULT_TURN_LIMIT - 1 BEFORE offering Peace so proposal expiration cannot mask a regression.
-    let mut implicit_base = establish_war(&game(&[0, 1, 2]));
-    implicit_base.setup.turn_limit = None;
-    implicit_base.turn = legatum_core::data::DEFAULT_TURN_LIMIT - 1;
-    let (implicit, _) = step(&implicit_base, &[(0, vec![offer(1)])]);
-    assert_eq!(implicit.turn, legatum_core::data::DEFAULT_TURN_LIMIT);
-    let (after_implicit, ev_implicit) = step(&implicit, &[(1, vec![response(1, true)])]);
-    assert!(after_implicit.finished);
-    assert!(
-        !ev_implicit
-            .iter()
-            .any(|e| matches!(e, Event::PeaceEstablished { .. })),
-        "Peace must not activate on implicit DEFAULT_TURN_LIMIT winning turn"
-    );
-
-    // Non-limit victory (conquest: P0 captures P2's only city while P1 accepts Peace with P0):
-    // scoring finishes the game before diplomacy activates, so Peace must not activate.
-    let win_game = establish_war(&game(&[0, 1]));
-    let (mut win_game, _) = step(&win_game, &[(0, vec![offer(1)])]);
-    let p1_city = win_game.cities_of(PlayerId(1)).next().unwrap().id;
-    let p1_pos = win_game.cities[&p1_city].pos;
-    win_game.cities.get_mut(&p1_city).unwrap().hp = 1;
-    let killer = spawn_unit(&mut win_game, PlayerId(0), UnitKind::Spearman, h(5, 10));
-    let (after_win, ev_win) = step(
-        &win_game,
-        &[
-            (
-                0,
-                vec![Order::MoveUnit {
-                    unit: killer,
-                    to: p1_pos,
-                }],
-            ),
-            (1, vec![response(1, true)]),
-        ],
-    );
-    assert!(after_win.finished);
-    assert!(
-        !ev_win
-            .iter()
-            .any(|e| matches!(e, Event::PeaceEstablished { .. })),
-        "Peace must not activate on a conquest winning turn"
     );
 }
 
@@ -3603,7 +3562,6 @@ fn surprise_war_projection_does_not_leak_into_post_unit_city_or_raze_checks() {
         let rc = s.cities.get_mut(&raze_city).unwrap();
         rc.population = 1;
         rc.founder = PlayerId(1);
-        rc.occupied_from = Some(PlayerId(1));
     }
     let bomber = spawn_bomber(&mut s, 0, raze_city);
     s.players[0].techs.insert(TechId::Mathematics);
@@ -3810,4 +3768,188 @@ fn surprise_war_hidden_border_and_unmet_entrant_leak_no_information() {
     };
     assert!(validate_orders(&s, PlayerId(0), std::slice::from_ref(&explore_unmet)).is_empty());
     assert!(validate_orders(&s, PlayerId(0), &[war(1), explore_unmet]).is_empty());
+}
+
+fn after_free_exit(teams: &[u8]) -> GameState {
+    let mut s = alliance(&rich(game(teams)), 0, 1);
+    let until = alliance_relation(&s, 0, 1)
+        .security
+        .as_ref()
+        .unwrap()
+        .protected_until;
+    while s.turn + 1 < until {
+        s = step(&s, &[]).0;
+    }
+    step(&s, &[(0, vec![leave(1)])]).0
+}
+
+fn forecast_targets(s: &GameState, seat: u8, order: Order) -> Vec<TeamId> {
+    let view = player_view(s, PlayerId(seat));
+    let a = view
+        .diplomacy
+        .actions
+        .iter()
+        .find(|a| a.order == order)
+        .expect("forecast");
+    assert_eq!(a.betrayal, !a.betrayed_teams.is_empty());
+    a.betrayed_teams.clone()
+}
+
+#[test]
+fn former_ally_window_uses_the_effective_turn_and_the_leaving_team() {
+    let mut s = after_free_exit(&[0, 1, 0]);
+    let exit = s.turn;
+    let saved = serde_json::to_string(s.diplomacy.as_ref().unwrap()).unwrap();
+    s.diplomacy = Some(serde_json::from_str(&saved).unwrap());
+    for elapsed in 0..=10 {
+        let marked = elapsed < 10;
+        assert_eq!(
+            forecast_targets(&s, 2, war(1)),
+            if marked { vec![TeamId(1)] } else { vec![] }
+        );
+        assert!(forecast_targets(&s, 1, war(0)).is_empty());
+        let (fought, _) = step(&s, &[(2, vec![war(1)]), (1, vec![war(0)])]);
+        let records = &fought.diplomacy.as_ref().unwrap().betrayals;
+        assert_eq!(records.len(), usize::from(marked));
+        if marked {
+            assert_eq!(
+                (records[0].by, records[0].against, records[0].turn),
+                (TeamId(0), TeamId(1), exit + elapsed)
+            );
+        }
+        s = step(&s, &[]).0;
+    }
+}
+
+/// Peace after a War leaves a truce, and the former-ally window opens no way around it.
+#[test]
+fn a_truce_still_forbids_war_on_a_former_ally() {
+    let s = after_free_exit(&[0, 1]);
+    let s = step(&s, &[(0, vec![war(1)])]).0;
+    assert_eq!(s.diplomacy.as_ref().unwrap().betrayals.len(), 1);
+    let s = step(&s, &[(0, vec![offer(1)])]).0;
+    let id = s.diplomacy.as_ref().unwrap().proposals[0].id.0;
+    let s = step(&s, &[(1, vec![response(id, true)])]).0;
+    assert!(!at_war(&s, 0, 1));
+    for p in [0, 1] {
+        let refused = validate_orders(&s, PlayerId(p), &[war(1 - p)]);
+        assert_eq!(refused.len(), 1, "{refused:?}");
+    }
+    assert_eq!(s.diplomacy.as_ref().unwrap().betrayals.len(), 1);
+}
+
+#[test]
+fn renewed_alliance_clears_the_previous_exit_and_its_victim_is_free() {
+    let s = alliance(&after_free_exit(&[0, 1]), 0, 1);
+    let s = step(&s, &[(1, vec![leave(0)])]).0;
+    assert_eq!(s.diplomacy.as_ref().unwrap().betrayals.len(), 1);
+    assert!(forecast_targets(&s, 0, war(1)).is_empty());
+    assert_eq!(forecast_targets(&s, 1, war(0)), [TeamId(0)]);
+    let s = step(&s, &[(0, vec![war(1)])]).0;
+    assert_eq!(s.diplomacy.as_ref().unwrap().betrayals.len(), 1);
+}
+
+#[test]
+fn former_ally_call_is_voluntary_but_automatic_defence_is_not() {
+    let s = alliance(&after_free_exit(&[0, 1, 2]), 0, 2);
+    let defended = step(&s, &[(1, vec![war(2)])]).0;
+    assert!(at_war(&defended, 0, 1));
+    assert!(defended.diplomacy.as_ref().unwrap().betrayals.is_empty());
+    let called = step(&s, &[(2, vec![war(1)])]).0;
+    let join = response(calls_for(&called, 0)[0].id.0, true);
+    assert_eq!(forecast_targets(&called, 0, join.clone()), [TeamId(1)]);
+    let joined = step(&called, &[(0, vec![join])]).0;
+    assert_eq!(
+        joined.diplomacy.as_ref().unwrap().betrayals[0].against,
+        TeamId(1)
+    );
+}
+
+#[test]
+fn signing_into_an_existing_war_is_a_choice_but_a_new_attack_is_not() {
+    let s = after_free_exit(&[0, 1, 2]);
+    let attacked = step(&s, &[(1, vec![war(2)])]).0;
+    assert_eq!(forecast_targets(&attacked, 0, ally_offer(2)), [TeamId(1)]);
+    for (from, to) in [(0, 2), (2, 0)] {
+        let joined = alliance(&attacked, from, to);
+        let b = &joined.diplomacy.as_ref().unwrap().betrayals;
+        assert_eq!(b.len(), 1);
+        assert_eq!((b[0].by, b[0].against), (TeamId(0), TeamId(1)));
+    }
+    let proposed = step(&s, &[(0, vec![ally_offer(2)])]).0;
+    let id = proposed.diplomacy.as_ref().unwrap().proposals[0].id.0;
+    let defended = step(
+        &proposed,
+        &[(2, vec![response(id, true)]), (1, vec![war(2)])],
+    )
+    .0;
+    assert!(at_war(&defended, 0, 1));
+    assert!(defended.diplomacy.as_ref().unwrap().betrayals.is_empty());
+    let s = alliance(&s, 1, 2);
+    let defended = step(&s, &[(0, vec![war(2)])]).0;
+    assert!(at_war(&defended, 0, 1));
+    assert!(defended.diplomacy.as_ref().unwrap().betrayals.is_empty());
+}
+
+#[test]
+fn an_early_exit_and_war_share_only_the_same_turn_record() {
+    let s = alliance(&rich(game(&[0, 1])), 0, 1);
+    let exited = step(&s, &[(0, vec![leave(1)])]).0;
+    for delay in 0..=1 {
+        let mut ready = exited.clone();
+        if delay == 1 {
+            ready = step(&ready, &[]).0;
+        }
+        let fought = step(&ready, &[(0, vec![war(1)])]).0;
+        assert!(at_war(&fought, 0, 1));
+        let records = &fought.diplomacy.as_ref().unwrap().betrayals;
+        assert_eq!(records.len(), 1 + delay);
+        assert_eq!(records[delay].turn, ready.turn);
+        assert_eq!(records[delay].until, ready.turn + 20);
+    }
+}
+
+#[test]
+fn calls_use_the_turn_the_team_joins_the_war() {
+    let exited = after_free_exit(&[0, 1, 2]);
+    for delay in [8, 9] {
+        let mut s = alliance(&exited, 0, 2);
+        while s.turn < exited.turn + delay - 1 {
+            s = step(&s, &[]).0;
+        }
+        let called = step(&s, &[(2, vec![war(1)])]).0;
+        let join = response(calls_for(&called, 0)[0].id.0, true);
+        let forecast = forecast_targets(&called, 0, join.clone());
+        let joined = step(&called, &[(0, vec![join])]).0;
+        assert!(at_war(&joined, 0, 1));
+        assert_eq!(joined.turn, exited.turn + delay + 1);
+        assert_eq!(forecast, if delay == 8 { vec![TeamId(1)] } else { vec![] });
+        assert_eq!(
+            joined.diplomacy.as_ref().unwrap().betrayals.len(),
+            forecast.len()
+        );
+    }
+}
+
+#[test]
+fn sent_alliance_offers_keep_the_warning_until_signing_is_safe() {
+    let exited = after_free_exit(&[0, 1, 2]);
+    let mut attacked = step(&exited, &[(1, vec![war(2)])]).0;
+    for delay in [7, 8] {
+        while attacked.turn < exited.turn + delay {
+            attacked = step(&attacked, &[]).0;
+        }
+        let expected = if delay == 7 { vec![TeamId(1)] } else { vec![] };
+        assert_eq!(forecast_targets(&attacked, 0, ally_offer(2)), expected);
+        let sent = step(&attacked, &[(0, vec![ally_offer(2)])]).0;
+        assert_eq!(forecast_targets(&sent, 0, ally_offer(2)), expected);
+        let id = sent.diplomacy.as_ref().unwrap().proposals[0].id.0;
+        let signed = step(&sent, &[(2, vec![response(id, true)])]).0;
+        assert!(at_war(&signed, 0, 1));
+        assert_eq!(signed.turn, exited.turn + delay + 2);
+        assert_eq!(
+            signed.diplomacy.as_ref().unwrap().betrayals.len(),
+            expected.len()
+        );
+    }
 }

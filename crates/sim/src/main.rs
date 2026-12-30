@@ -96,13 +96,13 @@ struct Cli {
     /// Enable Provinces (#4107): five cities run by hand, governors for the rest.
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     provinces: bool,
-    /// Enable Limited wars (#4041): occupation until Peace, conquest backlash and war weariness.
-    #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
-    limited_wars: bool,
     /// Diplomatic deals (`GameSetup::deals`) are on by default, as in the app. This flag is kept for
     /// older commands and conflicts with `--proxy-start war`.
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     deals: bool,
+    /// Switch diplomatic deals off, for the games `tools/sim/compare_games.py` plays without them.
+    #[arg(long, conflicts_with_all = ["deals", "replay", "replay_export", "tape_in"])]
+    no_deals: bool,
     /// Optional design levers, saved in setups and tapes.
     #[arg(long = "rules-experiment", value_delimiter = ',',
         value_parser = parse_experiment,
@@ -720,11 +720,8 @@ fn build_run_opts(cli: &Cli) -> Result<(RunOpts, usize), String> {
     if cli.provinces {
         rule_experiments.provinces = true;
     }
-    if cli.limited_wars {
-        rule_experiments.limited_wars = true;
-    }
     // The legacy all-war start has no diplomacy, so it runs without deals.
-    let deals = cli.proxy_start != Some(proxy_benchmark::ProxyStart::War);
+    let deals = !cli.no_deals && cli.proxy_start != Some(proxy_benchmark::ProxyStart::War);
     if cli.deals && !deals {
         return Err(
             "diplomatic deals (--deals) conflict with --proxy-start war (legacy all-war disables diplomacy)"

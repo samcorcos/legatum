@@ -85,6 +85,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     own.prod = 400;
     // Flight unlocks the Biplane; the Fighter needs Air Power.
     setup.fixture.players[0].techs.push('Flight', 'AirPower');
+    setup.fixture.players[0].stock = { Oil: 10 };
     await loadFixture(page, coreFixture(setup.fixture), 2);
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ techOpen: false }));
     // The Cities overview opens from the top bar button and closes with Esc.

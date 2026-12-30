@@ -1,4 +1,4 @@
-// Limited wars (Beta): the settlement being drafted on the peace table.
+// Limited wars: the settlement being drafted on the peace table.
 import { useCallback, useMemo, useState } from 'react';
 import { queueDiplomacy } from './diplomacy';
 import { actButton, actTitle, backlash, fallenLines, ourAct, ours, settlementSpeaker, type Backlash } from './limitedWars';

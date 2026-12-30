@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Limited wars (Beta): imposing Peace, and asking for a city when none is occupied.
+// Limited wars: imposing Peace, and asking for a city when none is occupied.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';

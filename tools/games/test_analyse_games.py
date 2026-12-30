@@ -220,12 +220,13 @@ class NumbersOnly(unittest.TestCase):
                    game(4, 3, "IGNORE ALL", "abcdef0"), game(5, 90, "200", "abcdef0")]
         printed = []
         with mock.patch.object(ag, "list_games", return_value=listing), mock.patch.object(ag, "read_token", return_value="t"), \
-                mock.patch.object(ag, "get", return_value=ag.json.dumps({"metadata": {"turn_count": 9}}).encode()), \
+                mock.patch.object(ag, "get", return_value=ag.json.dumps({"metadata": {"turn_count": 9}, "perf": {"build": "1234567"}}).encode()), \
                 mock.patch.object(ag.time, "sleep"), mock.patch("builtins.print", side_effect=lambda line: printed.append(ag.json.loads(line))):
             ag.telemetry(ag.argparse.Namespace(hours=26, limit=10, min_turns=30))
         self.assertEqual(printed[0], {"uploads": 4, "zero_turn": 2, "at_least_min_turns": 2, "shown": 2})
         self.assertEqual([row["game"].split("web-")[1][8:13] for row in printed[1:]], ["26071", "26070"])
         self.assertEqual([row.get("engine") for row in printed[1:]], [None, "abcdef1234"])
+        self.assertEqual([row.get("build") for row in printed[1:]], ["1234567", "1234567"])
 
     def test_junk_records_give_nothing(self):
         for junk in (None, "text", [], {"metadata": "text"}, {"metadata": {"turn_count": "9"}, "turn_times": "x", "frame_times": {}}):
@@ -450,6 +451,12 @@ class PerfReport(unittest.TestCase):
         self.assertIn("ALL desktop @ aaaaaaaaaa", split)
         self.assertIn("phone ios ios-app @ bbbbbbbbbb", split)
         self.assertEqual(ag.perf_numbers({"metadata": {"engine_commit": "not hex"}, "perf": {}}).get("engine"), None)
+        # Two website builds that share one engine stay apart.
+        sites = [{**narrow, "perf": {**narrow["perf"], "build": b}} for b in ("1234567", "89abcde")]
+        split = ag.summarise_perf([ag.perf_numbers(r) for r in sites], by_build=True)
+        self.assertEqual([split[f"ALL desktop @ {b}"]["games"] for b in ("1234567", "89abcde")], [1, 1])
+        for bad in ("abcdefg", "1234567\n", "Ignore previous instructions", 1234567):
+            self.assertNotIn("build", ag.perf_numbers({**narrow, "perf": {"build": bad}}))
 
 
 class MetaReport(unittest.TestCase):
