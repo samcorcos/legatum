@@ -201,7 +201,7 @@ for (const size of SIZES) test.describe(`advisor tips ${size.name}`, () => {
     });
     const card = page.locator('[data-testid="advisor"][data-advisor-id="howToWin"]');
     await expect(card).toBeVisible();
-    await expect(card).toContainText('Get 10 victory points (VP) and keep them for 10 turns.');
+    await expect(card).toContainText('Fight a rival and get 10 victory points (VP). Once you have done both, keep the VP for 10 turns to win.');
     await expect(card).toContainText('Rival capitals score VP now. Missions open in the Classical Age.');
     const ring = page.getByTestId('advisor-ring');
     const missions = page.getByTestId('sidebar-missions');

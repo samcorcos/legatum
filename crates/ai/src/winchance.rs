@@ -98,6 +98,8 @@ pub struct TeamFacts {
     /// Some member's original capital still stands in the team's hands
     /// (`PlayerPublic::capital_stands`): the capitals victory needs one.
     pub capital: bool,
+    /// The team has fought a rival (`TeamStanding::fought`); no way to win opens before it has.
+    pub fought: bool,
 }
 
 /// Everything the estimate reads, so a plan can project a changed world and score it again.
@@ -139,6 +141,13 @@ pub struct Estimate {
     pub terms: Vec<(&'static str, i32)>,
 }
 
+/// Whether `team` has fought a rival, which every way to win asks for (`scoring::has_fought`).
+/// A hand-built view without standings counts as having fought.
+pub(crate) fn has_fought(view: &PlayerView, team: TeamId) -> bool {
+    let standing = view.standings.iter().find(|s| s.team == team);
+    standing.is_none_or(|s| s.fought)
+}
+
 impl WinFacts {
     pub fn of(view: &PlayerView) -> Self {
         let alive = |team: TeamId| view.players.iter().any(|p| p.team == team && p.alive);
@@ -165,6 +174,7 @@ impl WinFacts {
                     .victory_hold
                     .map(|h| h.turns_needed.saturating_sub(h.turns_held).max(1) as i32),
                 capital: true,
+                fought: s.fought,
             })
             .collect();
         // Views without public standings (hand-built fixtures) score every alive team on
@@ -188,6 +198,7 @@ impl WinFacts {
                         territory: 0,
                         hold_left: None,
                         capital: true,
+                        fought: true,
                     }),
                 }
             }
@@ -337,7 +348,7 @@ impl WinFacts {
     }
 
     /// Chance (permille) that each team completes a VP hold: a holder survives its turns left,
-    /// a team projected at its target starts a full window; others 0.
+    /// a team projected at its target that has fought a rival starts a full window; others 0.
     pub fn hold_chances(&self) -> Vec<(TeamId, i64)> {
         self.teams
             .iter()
@@ -345,7 +356,7 @@ impl WinFacts {
                 let m100 = self.hold_margin(t.team)?;
                 let left = match t.hold_left {
                     Some(left) => left,
-                    None if m100 >= 0 => self.hold_turns.max(1),
+                    None if m100 >= 0 && t.fought => self.hold_turns.max(1),
                     None => return None,
                 };
                 Some((t.team, hold_completion(left as i64, m100)))
@@ -536,13 +547,17 @@ impl WinFacts {
             .map_or(0, |(_, q)| *q * 1000 / scale);
         let rest = 1000 - sum.min(1000);
         let mut chance = (own_hold * 10 + rest * chance / 1000) as i32;
-        // The capitals victory ends the game at once: the only team still holding a capital wins.
-        if holders == 1 && self.teams.len() > 1 {
-            chance = if self.team(self.me).is_some_and(|t| t.capital) {
-                10_000
-            } else {
-                0
-            };
+        // The capitals victory ends the game at once: the only team still holding a capital wins,
+        // if it has fought a rival.
+        if holders == 1
+            && self.teams.len() > 1
+            && let Some(last) = self.teams.iter().find(|t| t.capital && t.fought)
+        {
+            chance = if last.team == self.me { 10_000 } else { 0 };
+        }
+        // Alone and unfought, we have nobody left to fight: the game ends as a draw.
+        if self.teams.iter().all(|t| t.team == self.me && !t.fought) {
+            chance = 0;
         }
         let own = features
             .iter()
@@ -654,6 +669,7 @@ mod tests {
             territory: cities * 7,
             hold_left: None,
             capital: true,
+            fought: true,
         }
     }
 
@@ -801,6 +817,28 @@ mod tests {
         };
         assert!(own(1) > own(5) && own(5) > own(10) && own(10) > free);
         assert!(own(1) < 10_000);
+    }
+
+    #[test]
+    fn a_team_that_never_fought_is_not_priced_as_a_certain_winner() {
+        // The last capital decides the game only for a team that has fought a rival.
+        let mut f = facts(vec![team(0, 3, 4, 100), team(1, 3, 4, 100)]);
+        f.teams[1].capital = false;
+        assert_eq!(f.chance(), 10_000);
+        f.teams[0].fought = false;
+        assert!((1..10_000).contains(&f.chance()), "{}", f.chance());
+        f.me = TeamId(1);
+        assert!((1..10_000).contains(&f.chance()), "{}", f.chance());
+        // The last team left draws.
+        let mut f = facts(vec![team(0, 0, 1, 10)]);
+        assert_eq!((f.chance(), f.search_chance()), (10_000, 10_000));
+        f.teams[0].fought = false;
+        assert_eq!((f.chance(), f.search_chance()), (0, 0));
+        // Nor does reaching the target start a hold.
+        let mut f = facts(vec![team(0, 10, 4, 100), team(1, 3, 4, 100)]);
+        assert_eq!(f.hold_chances().len(), 1);
+        f.teams[0].fought = false;
+        assert!(f.hold_chances().is_empty());
     }
 
     #[test]

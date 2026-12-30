@@ -121,10 +121,10 @@ fn a_disbanded_army_still_turns_rebel_when_its_empire_falls() {
     assert!(next.units[&soldier].owner.is_barbarian());
 }
 
-/// Player 0 walks into a fallen Swiss city while Switzerland (player 1) orders `gift`.
-fn swiss_city_falls(cities: usize, gift: i32) -> (GameState, Vec<Event>) {
+/// Player 0, as `captor`, walks into a fallen Swiss city while Switzerland (player 1) orders `gift`.
+fn swiss_city_falls_to(captor: Faction, cities: usize, gift: i32) -> (GameState, Vec<Event>) {
     let mut s = game(&[0, 1, 1]);
-    s.player_mut(P0).faction = Faction::Rome;
+    s.player_mut(P0).faction = captor;
     s.player_mut(P1).faction = Faction::Switzerland;
     s.player_mut(P1).gold = 400;
     city(&mut s, 0, hex(1, 1), 3);
@@ -144,6 +144,10 @@ fn swiss_city_falls(cities: usize, gift: i32) -> (GameState, Vec<Event>) {
         &s,
         &both(attack(captor), if gift > 0 { give } else { vec![] }),
     )
+}
+
+fn swiss_city_falls(cities: usize, gift: i32) -> (GameState, Vec<Event>) {
+    swiss_city_falls_to(Faction::Rome, cities, gift)
 }
 
 fn bounty(events: &[Event]) -> i32 {
@@ -167,6 +171,19 @@ fn a_gift_does_not_hide_the_swiss_treasury_from_a_captor() {
     assert!(gave.iter().any(
         |e| matches!(e, Event::GoldGiven { from: P1, to: PlayerId(2), amount } if *amount == left)
     ));
+}
+
+#[test]
+fn a_gift_does_not_shrink_the_food_the_inca_take_instead() {
+    let food = |gift| {
+        let (_, events) = swiss_city_falls_to(Faction::Inca, 2, gift);
+        events.iter().find_map(|e| match e {
+            Event::CityCaptured { food, .. } => *food,
+            _ => None,
+        })
+    };
+    assert!(food(0).is_some());
+    assert_eq!(food(400), food(0));
 }
 
 #[test]

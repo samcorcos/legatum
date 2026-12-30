@@ -1285,6 +1285,7 @@ mod tests {
                 vp,
                 target: 12,
                 victory_hold: None,
+                fought: true,
             })
             .to_vec()
             .into();
@@ -1347,6 +1348,7 @@ mod tests {
                 blocked_reason: None,
                 upkeep: 0,
                 betrayal: false,
+                betrayed_teams: Vec::new(),
             });
         }
         v
@@ -1893,6 +1895,7 @@ mod tests {
                     blocked_reason: None,
                     upkeep: 0,
                     betrayal: false,
+                    betrayed_teams: Vec::new(),
                 });
             }
             let run_mode = |mode: i32| {
@@ -2006,6 +2009,7 @@ mod tests {
                 blocked_reason: None,
                 upkeep: 0,
                 betrayal: false,
+                betrayed_teams: Vec::new(),
             });
         }
         let run_reply = |mode: i32| {
@@ -2069,6 +2073,7 @@ mod tests {
         let target = v.team_of(ENEMY);
         standings(&mut v, [(0, 2), (2, 7), (3, 2)]);
         v.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            betrayal_through: None,
             target,
             members: Vec::new(),
             launched: None,
@@ -2093,6 +2098,7 @@ mod tests {
             blocked_reason: blocked.map(str::to_string),
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
         };
 
         // 1. Under truce BEFORE pact.launched: pledge is blocked.

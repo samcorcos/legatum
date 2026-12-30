@@ -67,6 +67,16 @@ pub fn gold_as_food_target(
     at: Hex,
     gold: i32,
 ) -> Option<crate::events::FoodReward> {
+    food_target(state, player, at, gold, |_| true)
+}
+
+fn food_target(
+    state: &GameState,
+    player: PlayerId,
+    at: Hex,
+    gold: i32,
+    eligible: impl Fn(&crate::state::City) -> bool,
+) -> Option<crate::events::FoodReward> {
     if gold <= 0
         || !data::no_gold_rules(
             state.setup.rule_experiments.faction_rules_off,
@@ -76,6 +86,7 @@ pub fn gold_as_food_target(
         return None;
     }
     let city = crate::limited_wars::owned_cities(state, player)
+        .filter(|c| eligible(c))
         .min_by_key(|c| (c.pos.distance(at), c.id))?;
     Some(crate::events::FoodReward {
         city: Some(city.id),

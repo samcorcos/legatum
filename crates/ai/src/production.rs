@@ -11761,6 +11761,7 @@ mod coastal_fish_tests {
                 turns_held: 3,
                 turns_needed: 10,
             }),
+            fought: true,
         });
         let settler = ProductionItem::Unit {
             unit: UnitKind::Settler,
@@ -11839,6 +11840,7 @@ mod coastal_fish_tests {
             vp: 8,
             target: 10,
             victory_hold: None,
+            fought: true,
         });
         let razed = |view: &legatum_core::PlayerView| {
             let mut p = Planner::new(
