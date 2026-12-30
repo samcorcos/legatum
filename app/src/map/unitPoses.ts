@@ -989,7 +989,9 @@ export function unitPoser() {
           progress = member.atContact ? k + k * (1 - k) ** 2 : k;
           fade = fallenAway(fx!.plan, t - death!);
           // A rider and his horse go over toward the player (the board has both falls), and never change sides on the way down.
-          m.left ??= Math.sin((fighting ? beat.heading : m.facing) - (cam.table?.turn ?? 0) * Math.PI / 180) > 0;
+          // But facing up and to the left, the Horseman falls to his right: blind judges found his left fall worse there.
+          const seen = (fighting ? beat.heading : m.facing) - (cam.table?.turn ?? 0) * Math.PI / 180;
+          m.left ??= Math.sin(seen) > 0 && (u.kind !== 'Horseman' || Math.cos(seen) > -0.5);
           total = Number(m.left);
         }
 
