@@ -10,9 +10,9 @@ These are the enduring principles behind how Legatum's peoples are designed and 
    - *Settles:* start with the history, then write the rule. If a rule would fit any other people just as well, find a better one.
 
 2. **Every people breaks a core rule of the game.**
-   Each faction should play fundamentally differently from every other — doing something no other people can, or giving up a standard mechanic everyone else relies on (such as walls, Gold, or Production). Small stat tweaks are not enough.
+   Each faction should play fundamentally differently from every other — doing something no other people can, or giving up a standard mechanic everyone else relies on (such as walls, Gold, or Production). Small stat tweaks are not enough. A few starter peoples may stay simple on purpose, so new players can learn the standard game with them.
    - *Teaches:* learn what makes your people different, and plan around it.
-   - *Settles:* change what the player can do before changing a number. A special unit may belong to one age, but the broken rule must stay useful in later ages.
+   - *Settles:* change what the player can do before changing a number. A simple starter people, such as Athens, needs one clear strength and one clear drawback, but no broken rule. A special unit may belong to one age, but the broken rule must stay useful in later ages.
 
 3. **Every major strength has a real drawback.**
    The drawback comes from the same history and makes the people rely even more on its own way of playing.
