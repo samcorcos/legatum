@@ -98,5 +98,7 @@ describe('combat playback pacing budget', () => {
     if (spec.rounds) expect(solid.stepMs).toBeGreaterThanOrEqual(SOLID_PACE.least);
     // The fallen fade and the winners arrive while the turn still plays: they never make it longer.
     for (const d of solid.deaths) expect(d.t + Math.max(SOLID_FALL.gone, SOLID_FALL.entered)).toBeLessThan(solid.total);
+    // So has the smoke of a lost machine cleared (`blaze` in combatFxTable.ts).
+    for (const d of solid.deaths) expect(d.t + 1260).toBeLessThanOrEqual(solid.total);
   });
 });

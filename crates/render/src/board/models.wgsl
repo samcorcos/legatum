@@ -235,22 +235,29 @@ fn tipped(p: vec3f, tip: vec2f) -> vec3f {
 // A place counted from its foot, as `lean.rs` has it. The stone and what is planted on it stay.
 fn leant(p: vec3f, s: Stand) -> vec3f {
     let way = u32(s.tint.z*255.+.5);
-    if way > 3u { return tipped(p,s.tip); }
-    if way == 3u {
+    if way > 127u { return tipped(p,s.tip); }
+    if (way&3u) == 3u {
         // It turns about the end of its rod.
         let much = s.tip*smoothstep(8.,15.,p.z);
         return vec3(p.xy-much*(p.z-20.),p.z+dot(much,p.xy));
     }
     let high = max(p.z-2.8,0.);
     // A body gives at the waist and above, hardly at the knees. A vehicle keeps its shape, and rocks over wheels that stay on the ground.
-    if way == 1u { return vec3(p.xy-s.tip*high*min(high/26.,1.),p.z); }
+    if (way&3u) == 1u { return vec3(p.xy-s.tip*high*min(high/26.,1.),p.z); }
     return vec3(p.xy-s.tip*high,p.z+dot(s.tip,p.xy)*smoothstep(1.,7.,high));
 }
 fn rides(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+leant(turned(p*s.at.w,s.turn),s); }
 fn ridden(m: mat3x4f, c: Corner, s: Stand) -> Solid {
     var v = solid(rides(vec4(c.p,1.)*m,s),vec4(c.n.xyz,0.)*m,c,s);
     v.n = vec4(tipped(v.n.xyz,s.tip),v.n.w);
-    v.packed.y = pack4x8unorm(vec4(vec3(128./255.),s.tint.w));
+    // A lost machine is black (`lean::char`): in patches, and its stone and its ring only a little.
+    let way = u32(s.tint.z*255.+.5);
+    var burnt = 0.;
+    if way < 128u {
+        let patchy = sin(c.p.x*.9+c.p.z*.7)*sin(c.p.y*.8-c.p.z*.5);
+        burnt = f32(way>>2u)/31.*mix(.2,.76+.1*patchy,smoothstep(2.4,3.2,c.p.z));
+    }
+    v.packed.y = pack4x8unorm(vec4(vec3(128./255.*(1.-burnt)),s.tint.w));
     return v;
 }
 @vertex fn bending(c: Corner, h: Hold, s: Stand) -> Solid {

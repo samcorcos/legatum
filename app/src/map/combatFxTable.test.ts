@@ -17,6 +17,7 @@ vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} closePath() {} });
 vi.mock('../unitArt', async (real) => ({ ...await real<object>(), airPlanImage: () => ({ naturalWidth: 100, naturalHeight: 60 }) }));
 const { drawTableFx } = await import('./combatFxTable');
 const { rnd, INTERCEPT_FALL_MS } = await import('./combatFx');
+const { MACHINES } = await import('./unitPoses');
 
 const KINDS: ShotKind[] = ['arrows', 'bolts', 'shot', 'stone', 'ball', 'shell', 'rocket', 'drone', 'bombs'];
 const shot = (kind: ShotKind, at: Partial<FxShot> = {}): FxShot => ({ kind, from: { x: 100, y: 200 }, to: { x: 260, y: 200 }, launch: 1000, flight: 700, hit: true, city: false, atCity: false, target: 2, shooter: 1, seed: 7, ...at });
@@ -191,6 +192,67 @@ it('tells a fallen man, a burning machine and a sinking boat apart, near and far
     expect([...lost('Spearman', { far })].filter((k) => k.startsWith('air'))).toEqual([far ? 'air-smoke' : 'air-earth']);
     for (const kind of ['Spearman', 'FieldCannon', 'Tank']) expect([...lost(kind, { far, wet: true })].filter((k) => k.startsWith('air')), kind).toEqual(['air-water']);
   }
+});
+
+/** What is drawn `ms` after a machine is lost at (260, 154) on screen. */
+const pyre = (kind: string, ms: number, lost = 1, seed = 9) => calls(plan({ solid: true, deaths: Array.from({ length: lost }, (_, i) => ({ unit: { id: 2 + i, kind } as UnitView, t: 1700, seed: seed + i * 31 })) }), 1700 + ms).filter((c) => c.name === 'drawImage');
+const puffs = (of: ReturnType<typeof pyre>, tone: string) => of.filter((c) => keys.get(c.args[0])?.startsWith(tone) && c.alpha > 0.15).map((c) => ({ left: c.args[1]!, right: c.args[1]! + c.args[3]!, y: c.args[2]! + c.args[4]! / 2 }));
+
+it('blows a machine up past its base with torn metal, and raises a column of smoke over its own hex', () => {
+  // A hex is 78 wide here, its base about 52, at 154 down.
+  for (const seed of [1, 9, 40, 77]) {
+    const fire = puffs(pyre('Tank', 150, 1, seed), 'table-air-fire');
+    expect(Math.min(...fire.map((p) => p.left)), `${seed}`).toBeLessThan(260 - 32);
+    expect(Math.max(...fire.map((p) => p.right)), `${seed}`).toBeGreaterThan(260 + 32);
+    for (const kind of MACHINES) {
+      const at = `${kind} ${seed}`;
+      expect(pyre(kind, 100, 1, seed).some((c) => keys.get(c.args[0])?.includes('metal')), at).toBe(true);
+      // The smoke is all over the middle of the base, which leaves the usual place of "Destroyed" below it free. Even a gun's is wider than the base.
+      const dark = puffs(pyre(kind, 800, 1, seed), 'table-air-soot');
+      expect(Math.max(...dark.map((p) => p.y)), at).toBeLessThan(154);
+      const middles = dark.map((p) => (p.left + p.right) / 2), wide = Math.max(...dark.map((p) => p.right)) - Math.min(...dark.map((p) => p.left));
+      expect(wide, at).toBeGreaterThan(52);
+      // It stays over its own hex.
+      for (const x of middles) expect(Math.abs(x - 260), at).toBeLessThan(39 + 6);
+    }
+  }
+});
+
+it('burns every machine from its loss on, and has cleared the air soon after the word is gone', () => {
+  // A turn never waits for the smoke: combatFxPacing.test.ts holds a real plan to this.
+  for (const kind of MACHINES) {
+    expect(pyre(kind, 1), kind).not.toEqual([]);
+    for (const ms of [200, 400, 600]) expect(puffs(pyre(kind, ms), 'table-air-fire'), `${kind} at ${ms}`).not.toEqual([]);
+    expect(puffs(pyre(kind, 900), 'table-air-soot'), kind).not.toEqual([]);
+    // The word "Destroyed" is gone 1140 ms after the loss, and the smoke with it but for a trace.
+    for (const c of pyre(kind, 1140).filter((c) => keys.get(c.args[0])?.startsWith('table-air-soot'))) expect(c.alpha, kind).toBeLessThan(0.15);
+    for (let ms = 1260; ms < 2000; ms += 20) expect(pyre(kind, ms), `${kind} at ${ms}`).toEqual([]);
+  }
+});
+
+it('burns a rocket truck hardest, then leaves a flame small enough to see its wreck past', () => {
+  const wide = (kind: string, ms: number) => { const fire = puffs(pyre(kind, ms), 'table-air-fire'); return Math.max(...fire.map((p) => p.right)) - Math.min(...fire.map((p) => p.left)); };
+  expect(wide('RocketArtillery', 100)).toBeGreaterThan(wide('Tank', 100));
+  // Its base is about 52 wide. The burst is over by 430 ms.
+  for (const ms of [450, 550, 650]) expect(wide('RocketArtillery', ms), `${ms}`).toBeLessThan(26);
+});
+
+it('keeps the badge of a neighbour readable through the smoke of a lost machine', () => {
+  const p = plan({ solid: true, deaths: [{ unit: { id: 2, kind: 'RocketArtillery' } as UnitView, t: 1700, seed: 9 }] });
+  // On the hex behind, right in the column.
+  const rect = { x: 250, y: 100, w: 20, h: 18 }, mid = { x: 260, y: 109 };
+  /** How much of the badge's middle still shows, if each picture were solid out to two thirds of its half-width. */
+  const shows = (t: number, badges: TableView['badges']) => calls(p, t, { badges }).filter((c) => c.name === 'drawImage' && c.args.length === 5)
+    .filter(({ args: [, x, y, w, h] }) => Math.hypot(x! + w! / 2 - mid.x, y! + h! / 2 - mid.y) < Math.min(w!, h!) / 3).reduce((left, c) => left * (1 - c.alpha), 1);
+  const times = Array.from({ length: 110 }, (_, i) => 1700 + i * 16);
+  expect(Math.min(...times.map((t) => shows(t, [])))).toBeLessThan(0.2);
+  expect(times.filter((t) => shows(t, [{ rect }]) < 0.6).length * 16).toBeLessThan(300);
+});
+
+it('thins the smoke when many machines are lost at once, and draws a bounded number of pictures for each', () => {
+  const thick = (lost: number) => Math.max(...pyre('Tank', 700, lost).filter((c) => keys.get(c.args[0])?.startsWith('table-air-soot')).map((c) => c.alpha));
+  expect(thick(6)).toBeLessThan(thick(1) * 0.7);
+  for (let ms = 0; ms < 1800; ms += 25) expect(pyre('RocketArtillery', ms).length, `${ms}`).toBeLessThanOrEqual(75);
 });
 
 it('draws a bounded number of small pictures for one blow, on a unit or on a town', () => {
