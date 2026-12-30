@@ -401,10 +401,11 @@ mod tests {
         let both = vec![set(1, works), set(2, works)];
         assert_eq!(within_budget(&stocks(11, 0), both.clone()), both);
         assert_eq!(within_budget(&stocks(0, 2), both.clone()), both);
-        // A bank that costs Niter comes first and leaves too little for the works.
-        let bank = vec![set(1, building(BuildingKind::Bank)), set(2, works)];
-        assert_eq!(within_budget(&stocks(20, 0), bank.clone()), bank[..1]);
-        assert_eq!(within_budget(&stocks(21, 0), bank.clone()), bank);
+        // Fertilizer Works cost Niter, come first and leave too little for the Munitions Works.
+        let fertilizer = building(BuildingKind::FertilizerWorks);
+        let farms = vec![set(1, fertilizer), set(2, works)];
+        assert_eq!(within_budget(&stocks(20, 0), farms.clone()), farms[..1]);
+        assert_eq!(within_budget(&stocks(21, 0), farms.clone()), farms);
         // Works bought this turn already use the Niter that comes in.
         let buy = Order::BuyItem {
             city: CityId(1),

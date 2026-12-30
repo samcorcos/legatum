@@ -12470,6 +12470,14 @@ mod coastal_fish_tests {
             .city_with_detail(3, ME, off(20, 5), 4)
             .build();
         v.rule_experiments.industry = true;
+        // `supply::affordable` drops what a city has no Steel for.
+        let crossbowman = ProductionItem::Unit {
+            unit: UnitKind::Crossbowman,
+        };
+        for c in &mut v.cities {
+            let d = c.detail.as_mut().unwrap();
+            d.options.retain(|o| o.item != crossbowman);
+        }
         let reserves = |v: &legatum_core::PlayerView| -> Vec<Order> {
             let mut p = crate::fixture::planner(v, 1);
             p.keep_for_units(&super::Tally {
@@ -12490,9 +12498,7 @@ mod coastal_fish_tests {
         assert_eq!(reserves(&v), [], "the order stands until changed");
         // Two cities have started theirs, so one still saves and the works take the rest again.
         for c in 0..2 {
-            v.cities[c].detail.as_mut().unwrap().producing = Some(ProductionItem::Unit {
-                unit: UnitKind::Crossbowman,
-            });
+            v.cities[c].detail.as_mut().unwrap().producing = Some(crossbowman);
         }
         assert_eq!(reserves(&v), [Order::SetReserve { kind, keep: 10 }]);
     }
