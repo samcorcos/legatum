@@ -883,6 +883,20 @@ test.describe('optional Rust map surface', () => {
     expect(errors).toEqual([]);
   });
 
+  // The store retains a finished animation. Both this solo turn and its replay run at 1×.
+  async function waitForFightEnd(page: Page, replay: boolean) {
+    await expect.poll(() => page.evaluate(() => {
+      const anim = (window as unknown as Host).legatum.getState().anim;
+      const queue = anim?.plan?.queue;
+      if (!anim || !queue) return null;
+      return {
+        replay: !!queue.replay, skipped: !!queue.skipped, held: !!anim.hold,
+        rate: anim.rate, ended: queue.end > 0 && performance.now() - anim.start >= queue.end,
+      };
+    }), { timeout: 30_000 }).toEqual({ replay, skipped: false, held: false, rate: 1, ended: true });
+    await expect(page.getByTestId('fight-strip')).toHaveCount(0);
+  }
+
   for (const viewport of desktops) test(`the same attack has the same forecast, order and next-turn hash at ${viewport.width}×${viewport.height}`, async ({ browser, baseURL }) => {
     const { fixture, open } = assaultFixture();
     // The test fixture normally has three human seats. Continue it as solo.
@@ -963,7 +977,7 @@ test.describe('optional Rust map surface', () => {
         expect(hash).toMatch(/^\d+$/);
         expect(hash).not.toBe(queued.hash);
         expect(errors).toEqual([]);
-        await page.waitForFunction(() => !(window as unknown as Host).legatum.getState().anim);
+        await waitForFightEnd(page, false);
         await clearOverlays(page);
         await page.keyboard.press('l');
         const panel = page.getByRole('complementary', { name: 'Turn report' });
@@ -978,7 +992,8 @@ test.describe('optional Rust map surface', () => {
         }, open.pos);
         expect(report.lines.length).toBeGreaterThan(0);
         expect(report.replay).toBe(true);
-        await page.waitForFunction(() => !(window as unknown as Host).legatum.getState().anim);
+        await expect(page.getByTestId('fight-strip')).toBeVisible();
+        await waitForFightEnd(page, true);
         await mode(page, target);
         expect(errors).toEqual([]);
         expect((await snapshot(page)).hash).toBe(hash);
