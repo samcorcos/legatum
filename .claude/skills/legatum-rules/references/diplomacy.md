@@ -237,18 +237,20 @@ says whether it is on.
   The AI (`crates/ai/src/deals.rs`) values GPT at an **80% discount rate** (`GPT_DISCOUNT_PERCENT = 80`), tracks cumulative same-turn
   commitments (`Planner::gpt_committed`) across incoming responses, outgoing offers, and projected funding, and preserves
   visible `gpt_deals` during search determinization.
-- **Strategic resources & standalone Trade (rules 107, #1008; lumps since stockpiles, #4200).** `TreatyKind::Trade` allows standalone
+- **Strategic resources, goods & standalone Trade (rules 107, #1008; lumps since stockpiles, #4200; goods since the world market, #4202).** `TreatyKind::Trade` allows standalone
   deals between met living teams not at War (at least one non-zero Gold, GPT, Food or resource term; no diplomatic-state
   change; 5-turn `DEAL_OFFER_COOLDOWN_TURNS` on rejection). `Order::ProposeTreaty::resources` and `PeaceProposal::resources`
-  (`Vec<ResourceTerm>`, omitted when empty, at most `MAX_DEAL_RESOURCE` = 999 either way) move a lump of a raw strategic
-  resource from one stockpile to the other **once, when the deal is signed** (`diplomacy::move_deal_resources`), standalone or
+  (`Vec<ResourceTerm>`, omitted when empty, at most `MAX_DEAL_RESOURCE` = 999 either way) move a lump of any of
+  the nine materials (`SupplyKind`: raw strategic resources, Steel, Munitions, Machines, Microchips) from one stockpile to the other **once, when the deal is signed** (`diplomacy::move_deal_resources`), standalone or
   bundled into a treaty, over a commercial connection (`requires_route`). Nothing keeps running afterwards, so a later War or
-  blocked road takes nothing back, and the buyer may sell it on. Steel, Munitions, Machines and Microchips can't be traded.
-  Both empires must have revealed the resource. A seller can offer what no build has set aside and none of its open offers
+  blocked road takes nothing back, and the buyer may sell it on.
+  Both empires must know the material (`stockpile::knows`): the technology that reveals a raw resource, or that opens the building
+  that makes a good (`stockpile::needs`). Goods exist only with Industry. Direct deals never move the world market's price
+  (`economy-and-purchases.md` "World market"), and they are the only way the Inca can trade materials. A seller can offer what no build has set aside and none of its open offers
   promises (`available_resource_for_new_deal`). It is checked again at signing: a seller that has since spent it gives "<Faction>
   could not supply N Iron", and nothing in the deal is signed (`deal_resources_short`). Asked of a team, one living member must
   know and hold everything the offer asks. What arrives can be used from the next turn. `DiplomacyView::spare_supply` shows what
-  each met living empire could sell of the resources both have revealed (`stockpile::public_for_sale`).
+  each met living empire could sell of the materials both know (`stockpile::public_for_sale`).
 - **Open Borders** (`TreatyKind::OpenBorders`, no upkeep, no breach cost). Offered and accepted only between two teams
   that have met, are at Peace (not War, not Alliance) and don't already have them. State:
   `DiplomacyState::open_borders` (team pairs, lower id first; omitted when empty); public in
@@ -357,7 +359,7 @@ says whether it is on.
     `DiplomacyView::deals`): prices a lump by the uses of 10 it pays for over the next 30 turns, best use first
     (`supply_value::lump_milli_cached`), so material no plan needs is worth nothing. It bids 40 Gold for each Production a turn a use
     is worth, at most 240 a use (`resource_buy_gold`), and asks 50, at least 50 a use, with 85% of that to allies
-    (`resource_ask_gold`), so its bid is always below its ask. It sells only what its own plans leave over (`surplus`), at most three
+    (`resource_ask_gold`), so its bid is always below its ask. Goods are not priced here yet: it accepts them but counts them as worth nothing, and never sells them (`resource_terms_value_gold`). It sells only what its own plans leave over (`surplus`), at most three
     uses to a deal (`MAX_LOTS`). It never sells (`resource_sell_refused`) to threats, runaway leaders, betrayers, enemies of
     its living allies, or, even if currently allied, any team that is `pact.target`, `diplomatic_target()` or
     `containment_target()`. Standalone `TreatyKind::Trade` uses an
