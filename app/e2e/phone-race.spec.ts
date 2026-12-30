@@ -19,7 +19,7 @@ const save = () => readSaveFile('p892-race-panel-t203.current.legatum.gz');
 const turn = (page: Page) => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views?.[s.seat]?.turn ?? 0; });
 
 /** Every lesson the advisor knows, seen: `except` stays to be taught. */
-const LESSONS = ['welcome', 'report', 'howToWin', 'researchQueue', 'garrisonLock', 'barbarianGuns', 'cityAutomation', 'autoExplore', 'tileImprovements',
+const LESSONS = ['welcome', 'report', 'howToWin', 'researchQueue', 'garrisonLock', 'warWeariness', 'barbarianGuns', 'cityAutomation', 'autoExplore', 'tileImprovements',
   'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy',
   'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints',
   'provinceSeat', 'tableView', 'foodTrade', 'foodSharing', 'alpinePasses'];

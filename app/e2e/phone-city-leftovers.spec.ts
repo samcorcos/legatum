@@ -52,7 +52,7 @@ async function tapClear(page: Page, testid: string, within = page.locator('body'
 }
 
 /** Every lesson the advisor knows, seen: `except` stays to be taught (phone-race.spec.ts's list). */
-const LESSONS = ['welcome', 'report', 'howToWin', 'researchQueue', 'garrisonLock', 'barbarianGuns', 'cityAutomation', 'autoExplore', 'tileImprovements',
+const LESSONS = ['welcome', 'report', 'howToWin', 'researchQueue', 'garrisonLock', 'warWeariness', 'barbarianGuns', 'cityAutomation', 'autoExplore', 'tileImprovements',
   'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy',
   'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints'];
 /** The advisor's saved state: off, or on with every lesson seen but `except`; `tips` marks strategy tips as shown this turn,

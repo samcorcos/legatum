@@ -247,6 +247,16 @@ describe('one decision at a time', () => {
       current: 0, acknowledge: true,
     });
     expect(advisorSuggestion(ctx(), [...seen, 'garrisonLock'], [])?.id).not.toBe('garrisonLock');
+    // War weariness: said once, when it first takes a noticeable share of the Gold.
+    const afterLock = [...seen, 'garrisonLock'];
+    view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 14 };
+    expect(advisorSuggestion(ctx(), afterLock, [])?.id).not.toBe('warWeariness');
+    view.diplomacy.limited.gold_percent = 15;
+    const weary = advisorSuggestion(ctx(), afterLock, []);
+    expect(weary?.id).toBe('warWeariness');
+    expect(weary?.why).toContain('takes 15% of your cities’ Gold');
+    expect(advisorSuggestion(ctx(), [...afterLock, 'warWeariness'], [])?.id).not.toBe('warWeariness');
+    delete view.diplomacy.limited;
     expect(advisorSuggestion({ ...ctx(), techOpen: true }, seen, [])?.id).not.toBe('garrisonLock');
     expect(advisorSuggestion(ctx([], { kind: 'unit', id: unit.id }), seen, [])?.id).not.toBe('garrisonLock');
     expect(advisorSuggestion(ctx([], { kind: 'city', id: city.id }), seen, [])?.id).not.toBe('garrisonLock');
