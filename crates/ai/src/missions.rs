@@ -1807,9 +1807,6 @@ const FIELD_BATTLE_VALUE: i32 = 120;
 /// The forecast of the race gives one VP almost no weight before the last Ages.
 const NAMED_CITY_VALUE: i32 = 250;
 
-/// Units a mission that needs a war abroad adds to the army we want.
-const MISSION_ARMY: i32 = 2;
-
 /// A unit and the tiles any of which will do for its next stop.
 type Step = (legatum_core::UnitId, Vec<Hex>);
 
@@ -1889,26 +1886,6 @@ impl Planner<'_> {
     /// The VP that taking `c` works towards: a mission under way names it.
     pub(crate) fn named_city_value(&self, c: &CityView) -> i32 {
         self.mission_conquest(c) * NAMED_CITY_VALUE
-    }
-
-    /// The field army a mission under way needs on top of the garrisons.
-    pub(crate) fn mission_army(&self) -> i32 {
-        let abroad = self.mission_need(|d| {
-            matches!(
-                d,
-                Deed::Take { .. }
-                    | Deed::Encamp { .. }
-                    | Deed::Rout {
-                        place: Place::Anywhere | Place::TheirLand,
-                        ..
-                    }
-            )
-        }) > 0;
-        if abroad && self.has_reachable_enemy_city() {
-            MISSION_ARMY
-        } else {
-            0
-        }
     }
 
     pub(crate) fn mission_conquest(&self, c: &CityView) -> i32 {
