@@ -1685,6 +1685,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         march,
         idle: idleLife,
         fx: plan && fxRunning ? { plan, t: fxT } : null,
+        ended: plan && fxT >= plan.total ? plan : null,
         moments: mplan && momentsRunning ? { plan: mplan, t: mT, hold: holdAt(mplan, mT) } : null,
         ambientT: still ? null : t,
         idleT,

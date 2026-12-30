@@ -741,7 +741,7 @@ export async function createMapSurface(
         if (!ready || shown && performance.now() - began > APART_MS) return 'defer';
       }
       board.waiting = false;
-      const poses = poser.pose(input, performance.now()), { rows, places, settling } = poses;
+      const poses = poser.pose(input, performance.now()), { rows, places, dust, settling } = poses;
       const standing = new Set(map.pose_units(rows));
       input.flyers = poser.looks(poses, standing);
       let painted: Map<number, { x: number; y: number }> | undefined;
@@ -762,6 +762,7 @@ export async function createMapSurface(
       input.modeledImprovements = works;
       input.modeledLandmarks = landmarks;
       input.modeledUnits = places;
+      input.dust = dust;
       input.paintedUnits = painted;
       // Once painted, a ruin stays painted until its piece is in, also while a pack that failed is asked for again.
       input.ruinsOnTheirWay = ruinsWait !== undefined && onItsWay('works') && !fails.has('works');
