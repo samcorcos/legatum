@@ -244,6 +244,11 @@ impl Gait {
     }
 }
 
+/// A blow can start in mid-step. Keep the existing idle blend and ease what remains of the walk back to rest.
+pub fn close(rest: u8, ms: f32) -> u8 {
+    255 - (f32::from(255 - rest) * relief::smooth(0., 210., ms)).round() as u8
+}
+
 /// Foot soldiers take one step per hex unless their pack says otherwise (`Gait::cycles`). A horse needs the full cycle to
 /// bring its hind legs through. Both blend over the outer quarter-step.
 pub fn step(share: f32, steps: f32, bones: u32) -> (f32, u8) {
@@ -251,11 +256,6 @@ pub fn step(share: f32, steps: f32, bones: u32) -> (f32, u8) {
     let edge = steps * share.min(1. - share);
     let rest = 1. - relief::smooth(0., 0.25, edge);
     (0.0625 + 0.5 * steps * share, (255. * rest).round() as u8)
-}
-
-/// A blow can start in mid-step. Keep the existing idle blend and ease what remains of the walk back to rest.
-pub fn close(rest: u8, ms: f32) -> u8 {
-    255 - (f32::from(255 - rest) * relief::smooth(0., 210., ms)).round() as u8
 }
 
 /// The packs walk on a treadmill. Keep their swing, but bring each chain back
