@@ -1,4 +1,4 @@
-"""Does the carrier's ramp meet its hinge, and the hinge the hull? Plain Python, so CI needs nothing installed.
+"""Does the carrier's base stay still, and does its ramp meet the hull? Plain Python, so CI needs nothing installed.
 
 It finds the ramp and the hinge rod in the finished mesh by their shape, moves them as the
 skin and poses say, and measures the real distance at both ends in every pose. A ramp that
@@ -69,6 +69,8 @@ def check(manifest, data):
     wide = bones * 12
     rows = [flat[k : k + wide] for k in range(0, len(flat), wide)]
     assert len(rows) == manifest["poses"]
+    assert all(row[:12] == (1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0) for row in rows), "the base moves"
+    diameter = 2 * manifest["base"]["radius"]
     report = []
     for copy, level in enumerate(manifest["models"]["carrier"]["levels"]):
         a, n = level["corners"]
@@ -77,14 +79,18 @@ def check(manifest, data):
         skin = [data["skin.v"][8 * k : 8 * k + 8] for k in range(a, a + n)]
         order = struct.unpack_from(f"<{m}H", data["mesh.i"], 2 * b)
         faces = [order[k : k + 3] for k in range(0, m, 3)]
-        ramps, rods = [], []
+        ramps, rods, stones = [], [], []
         for piece in pieces(points, faces):
             x, y, z = (max(c) - min(c) for c in zip(*(points[k] for k in piece)))
+            if abs(x - diameter) < 0.02 and abs(y - diameter) < 0.02:
+                stones.append(piece)
             if WIDE[0] < x < WIDE[1]:
                 if 4 < y < 6:
                     ramps.append(piece)
                 elif y < 1 and z < 1:
                     rods.append(piece)
+        assert len(stones) == 1, f"copy {copy}: expected one connected round base"
+        assert all(skin[k][0] == 0 and skin[k][4] == 255 for k in stones[0]), f"copy {copy}: part of the base moves with the vehicle"
         assert len(ramps) == 1 and len(rods) == 1, f"copy {copy}: {len(ramps)} ramps and {len(rods)} hinge rods"
         ramp, rod = set(ramps[0]), rods[0]
         sills = [[k for k, p in enumerate(points) if math.dist(p, (s * SILL[0], *SILL[1:])) < 0.02] for s in (1, -1)]

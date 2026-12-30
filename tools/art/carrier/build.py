@@ -701,9 +701,13 @@ def poses(J):
         t = i / (count - 1)
         calm = 1 - float(ease(t, 0.9, 1))
         shot, kick = fired(t, SHOTS["gun"])
-        nod = sum(0.28 * float(sway(np.array(t - s), 5, 12)) for s in SHOTS["gun"])
-        look = (9 * float(ease(t, 0, 0.12)) - 9 * float(ease(t, 0.14, 0.3)) + 3.5 * math.sin(11 * max(t - 0.35, 0)) * float(ease(t, 0.35, 0.45))) * calm
-        vehicle(first + i, spin(0, nod * calm, seat), look, 3 * float(ease(t, 0.1, 0.3)) * calm + 0.8 * kick * calm, 0.055 * SCALE * kick * calm, shot)
+        aim, recoil, spring = bake.tank.firing(t)
+        # One sustained burst. The hull takes the first impulse and stays loaded
+        # through the burst. The gun still moves on each flash.
+        load = 0.6 * recoil + 0.4 * spring
+        truck = spin(0, 1.8 * load, seat, [0, -0.085 * SCALE * load, 0])
+        vehicle(first + i, truck, 23 * aim, -4 * aim + 3 * float(ease(t, 0.1, 0.3)) * calm + 1.6 * kick * calm,
+                (0.055 * kick * calm + 0.045 * recoil) * SCALE, shot)
         for who, own in keys.items():
             s = between(own, t)
             shot, kick = fired(t, SHOTS[who])
@@ -716,15 +720,16 @@ def poses(J):
     low = np.array([0, 0, SOLE])
     for i in range(count):
         t = i / (count - 1)
-        # The blast lifts it, throws the driver's hatch open and knocks the turret askew on its ring, its gun drooping. The tyres
-        # on the right are gone, so it settles to that side. The map fades a lost machine from a third of the way on, so most
-        # of this is over by the middle.
+        # The right suspension collapses. The turret comes off its ring and
+        # catches on the edge of the roof, with the gun hanging over the side.
         jump = 1.1 * math.sin(math.pi * min(t / 0.24, 1))
-        truck = spin(0, 2 * float(ease(t, 0, 0.1)) - 3.5 * float(ease(t, 0.1, 0.38)), seat, [0, 0, jump - 0.15 * float(ease(t, 0.2, 0.4))]) @ spin(
-            1, 3 * float(ease(t, 0, 0.1)) - 10 * float(ease(t, 0.1, 0.38)) + 1.3 * float(sway(np.array(t - 0.38), 3, 7)), seat)
-        hop = 0.9 * math.sin(math.pi * min(t / 0.3, 1))
-        tower = spin(1, -8 * float(ease(t, 0.05, 0.4)), ring, [-0.4 * float(ease(t, 0.05, 0.4)), 0, hop + 0.25 * float(ease(t, 0.1, 0.35))])
-        vehicle(first + i, truck, 34 * float(ease(t, 0, 0.4)), 5 * float(ease(t, 0, 0.12)) - 15 * float(ease(t, 0.14, 0.42)) + 2 * float(sway(np.array(t - 0.42), 3, 8)), tower=tower)
+        settle = float(ease(t, 0.1, 0.38))
+        truck = spin(0, 2 * float(ease(t, 0, 0.1)) - 3.5 * settle, seat, [0, 0, jump - 0.42 * settle]) @ spin(
+            1, 3 * float(ease(t, 0, 0.1)) - 11 * settle + 1.3 * float(sway(np.array(t - 0.38), 3, 7)), seat)
+        torn = float(ease(t, 0.03, 0.43))
+        hop = 2.4 * math.sin(math.pi * min(t / 0.43, 1))
+        tower = spin(1, -22 * torn, ring, [-3.6 * torn, 0, hop + 0.98 * torn])
+        vehicle(first + i, truck, 78 * torn, 5 * float(ease(t, 0, 0.12)) - 12 * settle, tower=tower)
         out[first + i, HATCH] = truck @ spin(0, 122 * float(ease(t, 0, 0.18)) - 14 * float(ease(t, 0.18, 0.38)) + 4 * float(sway(np.array(t - 0.38), 3, 7)), hatch)
         down = float(ease(t, 0.04, 0.62)) ** 1.3
         limp = dict(bow=-8, look=25, nod=-10, aim=(65, 10))
