@@ -47,7 +47,7 @@ Legend: **P** = run freely in parallel · **C** = coordinate shared boundary · 
 | Loop pair | Mode | Coordination rule |
 | --- | :---: | --- |
 | **Loops 1 + 2 + 5 + 7** | **P** | Run these loops concurrently when capacity allows (isolated worktrees; coordinate GPU windows if Loop 6 is timing). |
-| **Loops 2 & 3** | **C** | Share `crates/ai/` and `crates/sim/tests/pins.json`. Claim individual files (diplomacy PRs often touch `crates/ai/src/search/win_plan.rs`) and serialize final merge and pin refresh. |
+| **Loops 2 & 3** | **C** | Share `crates/ai/`. Claim individual files (diplomacy PRs often touch `crates/ai/src/search/win_plan.rs`). |
 | **Loop 4 with Loops 2 or 3** | **B** | Prototype and test Loop 4 rules changes in parallel, then merge rules in **batches** (`RULES_VERSION` bump once per batch). Pause new Loop 2/3 confirmation baselines while a rules batch is landing, then re-baseline once on the merged batch. |
 | **Loop 6 with Loops 5 or 7** | **C** | Loop 6 needs exclusive **idle-GPU timing windows** on the measurement host. Do not run concurrent 3D renders (Loop 5) or headless Chromium screenshot suites (Loop 7) during a hardware timing run. |
 | **Within Loop 7** | **C** | Audit and fix disjoint UI surfaces in parallel (one ledger file per surface under `docs/status/ui-audit/` prevents ledger conflicts). Serialize edits to shared hubs (`app/src/ui/CityPanel.tsx`, `app/src/store.ts`, shared CSS). |

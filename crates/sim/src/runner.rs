@@ -1240,7 +1240,7 @@ pub fn first_divergence(a: &Tape, b: &Tape) -> Option<u32> {
     }
     let n = a.turns.len().max(b.turns.len());
     (0..n)
-        .find(|&i| a.turns.get(i).map(|t| &t.hash) != b.turns.get(i).map(|t| &t.hash))
+        .find(|&i| a.turns.get(i) != b.turns.get(i))
         .map(|i| i as u32 + 1)
 }
 
@@ -1359,7 +1359,10 @@ fn check_determinism(
         );
     }
     if let Some(t) = first_divergence(&first.tape, &second.tape) {
-        return fail(Some(t), "per-turn hashes differ between two plays".into());
+        return fail(
+            Some(t),
+            "orders or state hashes differ between two plays".into(),
+        );
     }
     // Save/load must keep the hash.
     let saved = legatum_wasm::json::state_to_json(&first.state);
@@ -1485,17 +1488,6 @@ mod tests {
         let rows = std::fs::read_to_string(&path).unwrap();
         assert!(rows.lines().any(|line| line.contains("\"decisions\"")));
         std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[derive(serde::Deserialize, serde::Serialize)]
-    struct RunnerPins {
-        default_ai_tapes: [u64; 3],
-        scripted_hard_city_fire_tape: u64,
-    }
-
-    fn runner_pins() -> RunnerPins {
-        serde_json::from_str(include_str!("../tests/pins.json"))
-            .expect("parse tests/pins.json; run tools/sim/repin.sh")
     }
 
     #[test]
@@ -1818,14 +1810,20 @@ mod tests {
     fn extra_settler_games_repeat_exactly_and_replay_from_their_tape() {
         let mut opts = standard_opts();
         opts.rule_experiments.apply("start-settlers=1").unwrap();
+        opts.turn_limit = Some(100);
+        assert_repeats_exactly(0, 8_220_001, opts);
+    }
+
+    /// Plays the game twice from scratch, then replays its tape with a save and load at every turn.
+    /// `tests/builds_agree.rs` compares whole games between two builds.
+    fn assert_repeats_exactly(index: usize, first_seed: u64, mut opts: super::RunOpts) {
         opts.record = true;
         opts.determinism = true;
-        opts.turn_limit = Some(100);
-        let (record, tape) = super::run_game(0, 8_220_001, &opts);
+        let (record, tape) = super::run_game(index, first_seed, &opts);
         assert_eq!(record.panic, None);
         assert!(
             record.determinism.as_ref().is_some_and(|d| d.ok),
-            "{:?}",
+            "game {index}: {:?}",
             record.determinism
         );
         assert_eq!(
@@ -1834,53 +1832,22 @@ mod tests {
         );
     }
 
-    /// Pins default AI orders as well as state hashes; fixtures also pin core replay.
-    /// Repinned for rules 45: the already-founded capital starts production on turn 1.
     #[test]
-    fn default_ai_tapes_are_pinned() {
-        let expected = runner_pins().default_ai_tapes;
-        let hashes = default_ai_tape_hashes();
-        assert_eq!(
-            hashes, expected,
-            "runner tape pins differ; run tools/sim/repin.sh"
-        );
-    }
-
-    fn default_ai_tape_hashes() -> [u64; 3] {
-        let mut opts = standard_opts();
-        opts.tuning = Default::default();
-        opts.brain = super::BrainMode::Mixed;
-        opts.turn_limit = Some(80);
-        opts.record = true;
-        std::array::from_fn(|i| {
-            let (_, tape) = super::run_game(i, u64::MAX - 2, &opts);
-            legatum_core::state::fnv1a(tape.unwrap().to_json().as_bytes())
-        })
+    fn default_ai_games_repeat_exactly_and_replay_from_their_tapes() {
+        for index in 0..3 {
+            let mut opts = standard_opts();
+            opts.brain = super::BrainMode::Mixed;
+            opts.turn_limit = Some(80);
+            assert_repeats_exactly(index, u64::MAX - 2, opts);
+        }
     }
 
     #[test]
-    fn scripted_hard_city_fire_tape_is_pinned() {
-        // Rules 45 starts every capital's output one turn earlier; repin with the opening.
-        let expected = runner_pins().scripted_hard_city_fire_tape;
-        let hash = scripted_hard_city_fire_tape_hash();
-        assert_eq!(
-            hash, expected,
-            "runner tape pin differs; run tools/sim/repin.sh"
-        );
-    }
-
-    fn scripted_hard_city_fire_tape_hash() -> u64 {
+    fn scripted_hard_game_repeats_exactly_and_replays_from_its_tape() {
         let mut opts = standard_opts();
-        opts.tuning = super::Tuning {
-            difficulty: Some(legatum_core::AiDifficulty::Hard),
-            ..Default::default()
-        };
+        opts.tuning.difficulty = Some(legatum_core::AiDifficulty::Hard);
         opts.turn_limit = Some(160);
-        opts.record = true;
-        let (record, tape) = super::run_game(0, 3_200_001, &opts);
-        let tape = tape.unwrap().to_json();
-        assert_eq!(super::check_tape(&tape), Ok(record.turns as usize));
-        legatum_core::state::fnv1a(tape.as_bytes())
+        assert_repeats_exactly(0, 3_200_001, opts);
     }
 
     #[test]
@@ -2197,21 +2164,6 @@ mod tests {
             }
             let proxy = record.telemetry.as_ref().unwrap().proxy.as_ref().unwrap();
             assert_eq!(proxy.seat, proxy_seat);
-        }
-    }
-
-    /// Run only through tools/sim/repin.sh after reviewing the intended engine change.
-    #[test]
-    #[ignore]
-    fn repin_runner_tapes() {
-        let pins = RunnerPins {
-            default_ai_tapes: default_ai_tape_hashes(),
-            scripted_hard_city_fire_tape: scripted_hard_city_fire_tape_hash(),
-        };
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/pins.json");
-        let json = format!("{}\n", serde_json::to_string_pretty(&pins).unwrap());
-        if std::fs::read_to_string(path).ok().as_deref() != Some(json.as_str()) {
-            std::fs::write(path, json).expect("write runner tape pins");
         }
     }
 
