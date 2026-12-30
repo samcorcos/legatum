@@ -56,7 +56,6 @@ import { upperFirst } from '../plural';
 import { RESOURCE_INFO, isStrategic, itemSupplyKinds, unitSupplyLine, nileYields, supplyPerMine, supplyRuleText, withThe } from '../resources';
 import { CostChip } from './CostChip';
 import { Amount, Amounts, Quantity } from './Amounts';
-import { upgradePrice } from './UnitImprovements';
 import { ResourceReason, openResourceChip } from './ResourceReason';
 import type { AmountUnit } from './amountParts';
 import { ForeignCityActions } from './ForeignCityActions';
@@ -615,7 +614,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   };
   /** Buying names the city, with Undo (G17): a buy in the wrong city is easy to miss before End Turn. */
   const buy = (item: ProductionItem, price: number | null) => answerDecision(
-    `Buying ${placedName(item)} in ${city.name}${price === null ? '' : ` ${upgradePrice(view, { cost: price, supplies: itemSupplyKinds(view, item) })}`}.`, (ord) => toggleBuy(ord, city.id, item), undefined, 'purchase');
+    `Buying ${placedName(item)} in ${city.name}${price === null ? '' : ` for ${thousands(price)} Gold`}.`, (ord) => toggleBuy(ord, city.id, item), undefined, 'purchase');
   /** A greyed-out item never adds an order; clicking it says why, on the card (never a silent bounce). */
   const refuse = (u: UnavailableOption) => {
     const why = whyUnavailable(u);
@@ -625,7 +624,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   // A queued purchase is said under "Now producing": it lands only when the turn ends, so the panel names what the Gold buys.
   const pendingBuy = (orders ?? []).find((o): o is Extract<Order, { type: 'BuyItem' }> => o.type === 'BuyItem' && o.city === city.id);
   const pendingBuyPrice = pendingBuy ? purchases.options.get(itemKey(pendingBuy.item))?.cost ?? null : null;
-  const pendingBuyText = pendingBuy ? `Buying ${placedName(pendingBuy.item)}${pendingBuyPrice === null ? '' : ` ${upgradePrice(view, { cost: pendingBuyPrice, supplies: itemSupplyKinds(view, pendingBuy.item) })}`}. It arrives when the turn ends.` : null;
+  const pendingBuyText = pendingBuy ? `Buying ${placedName(pendingBuy.item)}${pendingBuyPrice === null ? '' : ` for ${thousands(pendingBuyPrice)} Gold`}. It arrives when the turn ends.` : null;
   // A newer form receives the active unit's progress; other switches keep it with the old item.
   const oldItem = d.producing;
   // Said only when progress moves somewhere: an old build's banks, or a new one resuming or carrying some.
