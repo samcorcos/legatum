@@ -167,15 +167,15 @@ function brace(dt: number): number {
   return -0.08 * (1 - smooth((dt - 400) / (LEAN_MS - 400)));
 }
 /** How far a piece leans at `t`, for each unit of its height, away from the blows it took and from its own shots. */
-function leaning(beats: readonly Beat[], t: number, death: number | undefined, piece: UnitPiece): Pt {
+function leaning(beats: readonly Beat[], t: number, death: number | undefined, kind: UnitKind, give: number): Pt {
   if (!beats.length) return { x: 0, y: 0 };
-  const out = { x: 0, y: 0 }, give = giveOf(piece) * BENDS;
+  const out = { x: 0, y: 0 };
   for (const b of beats) {
     if (death !== undefined && b.at >= death) continue;
     const dt = t - b.at;
     if (dt <= 0 || dt >= LEAN_MS) continue;
-    const k = b.clip === Clip.Strike ? spring(dt) * (KICKS[piece.kind] ?? 0)
-      : give * Math.min(1, 0.6 + b.shove / 16) * brace(dt);
+    const k = b.clip === Clip.Strike ? spring(dt) * (KICKS[kind] ?? 0)
+      : give * BENDS * Math.min(1, 0.6 + b.shove / 16) * brace(dt);
     out.x += Math.sin(b.heading) * k; out.y -= Math.cos(b.heading) * k;
   }
   const k = Math.min(1, LEAN_MOST / (Math.hypot(out.x, out.y) || 1));
@@ -586,16 +586,18 @@ function locateMember(member: Member, view: PlayerView, plan: CombatPlan | undef
 /** Final world coordinates of a located member after its slide-into-place, shoves and giving-way. */
 function finishPlace(base: ReturnType<typeof locateMember>, slip: Pt, member: Member, view: PlayerView, plan: CombatPlan | undefined, t: number, all: readonly Member[], allied: Allied, small: ReadonlySet<string>, giving: ReturnType<typeof givingWay> | undefined, rooms: Map<Beat, number>, own: readonly Beat[]) {
   const { unit: u, death } = member;
+  // Every unit on water is drawn as a ship, even a rider with a distinctive mount.
+  const give = !own.length ? 0 : isWaterTerrain(view.tiles[base.home]?.terrain) ? 0.65 : giveOf(base.piece);
   const back = plan ? shoved(own, t, death, b => {
     let room = rooms.get(b);
-    if (room === undefined) rooms.set(b, room = giveOf(base.piece) * roomFor(b, u, all, view, plan, allied));
-    return room;
+    if (room === undefined) rooms.set(b, room = roomFor(b, u, all, view, plan, allied));
+    return room * give;
   }) : { x: 0, y: 0 };
   // One who falls stays where he was struck.
   const way = { ...(plan && giving?.at(member, base.fallen ? death! : t) || { x: 0, y: 0 }) }, rest = { x: base.still.x + slip.x, y: base.still.y + slip.y };
   // Before a small town the board sets out the places anew, and makes room there itself (`Board::feet`).
   if (small.has(base.here)) { const c = world(pixelToHex(base.middle.x, base.middle.y, HEX_SIZE)), k = smooth((span(c, rest) - 16) / 15); way.x *= k; way.y *= k; }
-  return { x: base.at.x + slip.x + back.x + way.x, y: base.at.y + slip.y + back.y + way.y, home: base.home, way };
+  return { x: base.at.x + slip.x + back.x + way.x, y: base.at.y + slip.y + back.y + way.y, home: base.home, way, give };
 }
 
 /** Residual slide-into-place offset at `t` after a recent stack change, matching `pose`'s `SLIP_MS` ease. */
@@ -788,8 +790,8 @@ export function unitPoser() {
         settling ||= facing === undefined && !fallen && m.turn > 0 || m.slip.x !== 0 || m.slip.y !== 0 || lag > 0 || !input.reducedMotion && (sway.x !== 0 || sway.y !== 0);
         next.set(u.id, m);
 
-        const { x, y, way } = finishPlace(base, m.slip, member, view, fx?.plan, t, shown!.members, allied, small, giving, rooms, own);
-        const lean = leaning(own, t, death, base.piece);
+        const { x, y, way, give } = finishPlace(base, m.slip, member, view, fx?.plan, t, shown!.members, allied, small, giving, rooms, own);
+        const lean = leaning(own, t, death, base.piece.kind, give);
         lean.x = input.reducedMotion ? 0 : lean.x + sway.x; lean.y = input.reducedMotion ? 0 : lean.y + sway.y;
         rows.push(index, home, x, y, m.facing, smooth(m.turn),
           clip, clip === Clip.Walk ? progress : clamp(progress), total, m.rolled, fade, m.at.x + m.gear.x, m.at.y + m.gear.y, m.at.x + way.x, m.at.y + way.y, lean.x, lean.y);
