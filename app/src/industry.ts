@@ -101,7 +101,7 @@ export function ammoniaPlant(city: CityView): 'working' | 'building' | null {
 export function factoryNote(plant: 'working' | 'building' | null): string {
   const machines = '1 Steel + 1 Oil → 1 Machines';
   if (plant === 'working') return `${machines}, plus 2 Niter each turn`;
-  if (plant === 'building') return `${machines} each turn. No Steel while the Haber–Bosch Plant is built`;
+  if (plant === 'building') return `${machines} each turn. It makes no Steel while the plant is being built`;
   return `1 Iron → 1 Steel, then ${machines} each turn`;
 }
 

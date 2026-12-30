@@ -10,7 +10,7 @@ import './GoldStepper.css';
 import { iconUrl, resourceArtUrl } from '../icons';
 import { STRATEGIC_RESOURCES, eraResource } from '../resources';
 import { COST, freeStock, shortKind } from '../stockpile';
-import type { Order, OrderError, PlayerView, Resource, StockpileView, SupplyKind } from '../types';
+import type { Order, OrderError, PlayerView, ProductionOption, Resource, StockpileView, SupplyKind } from '../types';
 import { AskNudge } from './ask/AskLink';
 import { Icon, MaskIcon, signed } from './bits';
 import { Tip } from './index';
@@ -42,26 +42,28 @@ export function chipStockpiles(view: PlayerView, stock: readonly StockpileView[]
 
 /** The materials that stop something the player chose: an order the engine refused, or the next build of a city with nothing under way. */
 export function blockingKinds(view: PlayerView, errors: readonly OrderError[]): Set<SupplyKind> {
-  const reasons = errors.map((e) => e.message);
-  for (const c of view.cities) {
-    const next = c.owner === view.me && !c.detail?.producing ? c.detail?.production_queue?.[0] : undefined;
-    const option = next && c.detail!.options.find((o) => sameItem(o.item, next));
-    if (option?.resource_blocker) reasons.push(option.resource_blocker);
-  }
+  const reasons = [...errors.map((e) => e.message), ...waitingBuilds(view).map((o) => o.resource_blocker!)];
   return new Set(reasons.map(shortKind).filter((k) => k !== null));
 }
 
-/** "Works leave 10", in steps of 10: raise it to save up a material your works would use. */
+/** The next build of each city with nothing under way, where a material it needs is short. */
+export const waitingBuilds = (view: PlayerView): ProductionOption[] => view.cities.flatMap((c) => {
+  const next = c.owner === view.me && !c.detail?.producing ? c.detail?.production_queue?.[0] : undefined;
+  const option = next && c.detail!.options.find((o) => sameItem(o.item, next));
+  return option?.resource_blocker ? [option] : [];
+});
+
+/** "Your buildings leave you 10", in steps of 10: raise it to save up a material they would use. */
 function ReserveStepper({ row }: { row: StockpileView }) {
   const editOrders = useGame((s) => s.editOrders);
   const standing = useGame((s) => s.views?.[s.seat]?.stockpiles?.find((r) => r.kind === row.kind)?.keep ?? row.keep);
   const playing = useGame((s) => !isReadOnlyObserver(s) && !s.views?.[s.seat]?.finished);
   const change = (by: number) => editOrders((orders) => setReserve(orders, row, Math.max(0, row.keep + by), standing), 'queue');
   return <div className="bd-row stock-keep" data-testid={`stockpile-keep-${row.kind}`}>
-    <span>Works leave {row.keep}</span>
+    <span>Your buildings leave you {row.keep}</span>
     {playing && <span className="gold-stepper">
-      <button type="button" className="gold-step" aria-label={`Works leave ${COST} ${row.kind} less`} disabled={row.keep <= 0} onClick={() => change(-COST)}>−</button>
-      <button type="button" className="gold-step" aria-label={`Works leave ${COST} ${row.kind} more`} onClick={() => change(COST)}>+</button>
+      <button type="button" className="gold-step" aria-label={`Buildings leave you ${COST} less ${row.kind}`} disabled={row.keep <= 0} onClick={() => change(-COST)}>−</button>
+      <button type="button" className="gold-step" aria-label={`Buildings leave you ${COST} more ${row.kind}`} onClick={() => change(COST)}>+</button>
     </span>}
   </div>;
 }

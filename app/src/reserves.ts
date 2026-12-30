@@ -2,7 +2,7 @@
 // changes in a stockpile chip's tip. A change queued this turn is already in the income the chips show.
 import { itemName } from './data';
 import { MICROCHIPS_PER_FAB, MUNITIONS_PER_WORKS, ammoniaPlant } from './industry';
-import { freeStock, pendingOutgoingResources } from './stockpile';
+import { KEPT, freeStock, pendingOutgoingResources } from './stockpile';
 import type { BuildingKind, CityId, Order, PlayerView, Resource, StockpileView, SupplyKind } from './types';
 
 const RECIPES: { good: SupplyKind; works: BuildingKind; inputs: readonly SupplyKind[] }[] = [
@@ -22,6 +22,10 @@ const inputsOf = (view: PlayerView, recipe: typeof RECIPES[number]) =>
 /** Whether the empire's working works use `kind`, so what they leave of it matters. */
 export const worksUse = (view: PlayerView, kind: SupplyKind): boolean =>
   RECIPES.some((r) => worksCities(view, r.good).length > 0 && inputsOf(view, r).includes(kind));
+
+/** What `works` leaves of each material it uses: "10 Niter", "10 Coal". */
+export const leftBy = (view: PlayerView, works: BuildingKind): [SupplyKind, number][] =>
+  inputsOf(view, RECIPES.find((r) => r.works === works)!).map((kind) => [kind, view.stockpiles?.find((s) => s.kind === kind)?.keep ?? KEPT]);
 
 /** The orders with `kind`'s reserve set to `keep`; none is needed for the setting already in force. */
 export function setReserve(orders: readonly Order[], row: Pick<StockpileView, 'kind' | 'keep'>, keep: number, standing: number): Order[] {

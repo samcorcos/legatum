@@ -231,7 +231,7 @@ describe('Industry (Beta) Web UI', () => {
     const view = makeView();
     const city = view.cities[0]!;
     city.detail!.producing = { kind: 'Building', building: 'HaberBoschPlant' };
-    expect(renderToStaticMarkup(<CityPanel city={city} view={view} />)).toContain('No Steel while the Haber–Bosch Plant is built');
+    expect(renderToStaticMarkup(<CityPanel city={city} view={view} />)).toContain('It makes no Steel while the plant is being built');
     city.detail!.producing = null;
     city.detail!.buildings.push('HaberBoschPlant');
     expect(renderToStaticMarkup(<CityPanel city={city} view={view} />)).toContain('plus ');
