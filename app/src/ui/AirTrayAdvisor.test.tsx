@@ -14,6 +14,7 @@ import { siegeFixture } from '../test/siegeFixture';
 import { targetElement } from './Advisor';
 import type { PlayerView } from '../types';
 import { AirTray } from '../mobile/trays/AirTray';
+import { stockRow } from '../test/stockFixture';
 
 const available = existsSync(fileURLToPath(new NodeURL('../wasm-pkg/legatum.js', import.meta.url)));
 let client: WasmClient;
@@ -84,7 +85,7 @@ describe.skipIf(!available)('the air tray', () => {
   it('rings Upgrade for the air defence tip: More on the tray, then the orb on the page', () => {
     render(901, true, (view) => {
       view.economy = { ...view.economy, gold: 5000 };
-      view.supply = [{ resource: 'Silicon', spare: 1 } as never];
+      view.stockpiles = [stockRow('Silicon', 10)];
       view.aircraft!.find((a) => a.id === 901)!.upgrade_options = [{ via: 'JetFighter', to: 'StealthFighter', cost: 100 }];
     });
     const more = targetElement({ kind: 'control', name: 'upgrade' })!;

@@ -222,7 +222,7 @@ export function parseUpgradeDetail(text: string): { from: string; to: string; fr
 const EFFECT_WHY: [RegExp, string][] = [
   [/^\+(\d+) (Food|Production|Gold|Science) in every city/, 'Every city you own gets it at once, however many you have: it rewards a wide empire.'],
   [/claims its best (?:available ring-2 tile|tile 2 tiles out)/, 'Existing cities gain a tile now; later cities gain one when founded.'],
-  [/^(?:Siege|Units can equip Siege): full damage to Walls/, 'Without Siege, attacks do half damage to Walls. Units equip Siege in your territory, using 1 Iron.'],
+  [/^(?:Siege|Units can equip Siege): full damage to Walls/, 'Without Siege, attacks do half damage to Walls. Units equip Siege in your territory, for 10 Iron.'],
   [/Upgrade Gold costs/, 'Every unit upgrade costs less Gold, so an old army modernises cheaply.'],
   [/Units that start a turn on a road get/, 'Armies on roads cover much more ground each turn.'],
   [/Each (.+) gains \+(\d+)/, 'A bigger yield from a building you already have: no new construction.'],
@@ -261,7 +261,7 @@ function effectHover(entry: TechCardUnlock, faction: Faction, industry = false):
       ? `Your ${entry.upgrades.map((u) => pluralUnit(itemName({ kind: 'Unit', unit: u.from }, faction))).join(' and ')} can be upgraded ${upgradeWhere}, keeping their experience.`
       : (EFFECT_WHY.find(([re]) => re.test(text))?.[1] ?? 'A permanent bonus that applies from the turn after the research.').replace(/\{(\w+)\}/, (_, family: string) => familyNames(faction, family));
   const why = industry && /^(?:Siege|Units can equip Siege): full damage to Walls/.test(text)
-    ? rawWhy.replace('using 1 Iron.', 'using 1 Steel.')
+    ? rawWhy.replace('for 10 Iron.', 'for 10 Steel.')
     : rawWhy;
   return {
     type: 'effect', text, icon: entry.icon, why,

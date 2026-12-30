@@ -234,10 +234,10 @@ describe('Industry (Beta) Web UI', () => {
     const view = makeView();
     const city = view.cities[0]!;
     city.detail!.producing = { kind: 'Building', building: 'HaberBoschPlant' };
-    expect(renderToStaticMarkup(<CityPanel city={city} view={view} />)).toContain('Steel reserved for Haber–Bosch Plant');
+    expect(renderToStaticMarkup(<CityPanel city={city} view={view} />)).toContain('No Steel while the Haber–Bosch Plant is built');
     city.detail!.producing = null;
     city.detail!.buildings.push('HaberBoschPlant');
-    expect(renderToStaticMarkup(<CityPanel city={city} view={view} />)).toContain('Factory: ');
+    expect(renderToStaticMarkup(<CityPanel city={city} view={view} />)).toContain('plus ');
   });
 
   it('shows working Factory, blocked Tank refusal, and road-corridor transfer lines in CityPanel', () => {
@@ -279,7 +279,7 @@ describe('Industry (Beta) Web UI', () => {
 
     const tileHtml = renderToStaticMarkup(<TileCard view={view} hex={blockedHex} />);
     expect(tileHtml).toContain('data-testid="tile-corridor-blocked"');
-    expect(tileHtml).toContain('Supply to Munich interrupted at this pass');
+    expect(tileHtml).toContain('interrupted at this pass');
   });
 
   it('preserves Factory and Machines blockers across desktop, queue, and phone whatever raw materials are held', () => {
@@ -478,7 +478,7 @@ describe('Industry (Beta) Web UI', () => {
     const cataphract: UnitView = {
       id: 51, owner: 0, kind: 'Cataphract', pos: { q: 1, r: 1 }, hp: 100, moves_left: 3, max_moves: 3,
       goto: null, fortify: 0, strength: 22, ranged: 0, range: 0, military: true,
-      upgrade_to: 'Knight', upgrade_cost: 60, upgrade_steps: ['Knight'],
+      upgrade_to: 'Knight', upgrade_supply_needs: ['Steel'], upgrade_cost: 60, upgrade_steps: ['Knight'],
     };
     const army = makeView({ units: [cataphract, { ...cataphract, id: 52, pos: { q: 2, r: 1 } }], stockpiles: [stockRow('Steel', 10)] });
     army.research.known.push('Chivalry');

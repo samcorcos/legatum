@@ -68,10 +68,8 @@ it('shows why trade is unavailable without a road while allowing a bare Alliance
   const v = await start({ roads: false });
   const rival = v.players.find((p) => p.team === 1)!.id;
   v.diplomacy.gpt_deals = [{ from: v.me, to: rival, gold_per_turn: 3, turns_left: 7 }];
-  v.diplomacy.resource_deals = [{ from: rival, to: v.me, amount: 2, resource: 'Iron', turns_left: 1 }];
   render();
   expect(container.querySelector('[data-testid=active-gpt-deal]')?.textContent).toContain('You agreed to send 3 Gold a turn (7 turns left).');
-  expect(container.querySelector('[data-testid=active-resource-deal]')?.textContent).toContain('They agreed to send 2 Iron (1 turn left).');
   expect(container.querySelector('[data-testid=trade-road-missing]')?.textContent).toMatch(/^No known road for a new deal\./);
   act(() => button('Make a deal')!.click());
   expect(table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Trade]')!.disabled).toBe(true);

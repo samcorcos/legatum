@@ -299,35 +299,6 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   BarbarianRaidLaunched: [['raid on you', ev({ type: 'BarbarianRaidLaunched', camp: 1, city: 1, owner: 0, direction: 'north' }), 'bad']],
   BarbarianCampCleared: [['you cleared it', ev({ type: 'BarbarianCampCleared', camp: 1, at, by: 0, unit: 7, gold: 50 }), 'good']],
   ResourcesRevealed: [['yours', ev({ type: 'ResourcesRevealed', player: 0, resource: 'Iron', city: 1, sources: 1, supply: 2 }), 'good']],
-  SupplyShortage: [
-    ['short, yours', ev({ type: 'SupplyShortage', player: 0, resource: 'Iron', idle: 2, supplied: 6, used: 8 }), 'bad'],
-    ['restored, yours', ev({ type: 'SupplyShortage', player: 0, resource: 'Iron', idle: 0, supplied: 8, used: 8 }), 'good'],
-    ['a rival’s', ev({ type: 'SupplyShortage', player: 2, resource: 'Iron', idle: 2, supplied: 6, used: 8 }), 'neutral'],
-  ],
-  SteelShortage: [
-    ['short, yours', ev({ type: 'SteelShortage', player: 0, idle: 1, supplied: 0, used: 1 }), 'bad'],
-    ['restored, yours', ev({ type: 'SteelShortage', player: 0, idle: 0, supplied: 1, used: 1 }), 'good'],
-    ['a rival’s', ev({ type: 'SteelShortage', player: 2, idle: 1, supplied: 0, used: 1 }), 'neutral'],
-  ],
-  MunitionsShortage: [
-    ['short, yours', ev({ type: 'MunitionsShortage', player: 0, idle: 1, supplied: 0, used: 1 }), 'bad'],
-    ['restored, yours', ev({ type: 'MunitionsShortage', player: 0, idle: 0, supplied: 1, used: 1 }), 'good'],
-    ['a rival’s', ev({ type: 'MunitionsShortage', player: 2, idle: 1, supplied: 0, used: 1 }), 'neutral'],
-  ],
-  MachinesShortage: [
-    ['short, yours', ev({ type: 'MachinesShortage', player: 0, idle: 1, supplied: 0, used: 1 }), 'bad'],
-    ['restored, yours', ev({ type: 'MachinesShortage', player: 0, idle: 0, supplied: 1, used: 1 }), 'good'],
-    ['a rival’s', ev({ type: 'MachinesShortage', player: 2, idle: 1, supplied: 0, used: 1 }), 'neutral'],
-  ],
-  MicrochipsShortage: [
-    ['short, yours', ev({ type: 'MicrochipsShortage', player: 0, idle: 1, supplied: 0, used: 1 }), 'bad'],
-    ['restored, yours', ev({ type: 'MicrochipsShortage', player: 0, idle: 0, supplied: 1, used: 1 }), 'good'],
-    ['a rival’s', ev({ type: 'MicrochipsShortage', player: 2, idle: 1, supplied: 0, used: 1 }), 'neutral'],
-  ],
-  ResourceLeaseExpiring: [
-    ['yours', ev({ type: 'ResourceLeaseExpiring', player: 0, from: 2, resource: 'Oil', amount: 2, turns_left: 5 }), 'bad'],
-    ['a rival’s', ev({ type: 'ResourceLeaseExpiring', player: 2, from: 0, resource: 'Oil', amount: 2, turns_left: 5 }), 'neutral'],
-  ],
   UnitPromoted: [['yours', ev({ type: 'UnitPromoted', unit: 7, owner: 0, unit_kind: 'Archer', level: 2, healed: 0, at }), 'good']],
   UnitSpecialized: [['yours', ev({ type: 'UnitSpecialized', unit: 7, owner: 0, unit_kind: 'Spearman', perk: 'Shock', at }), 'good']],
   UnitNamed: [['yours', ev({ type: 'UnitNamed', unit: 7, owner: 0, unit_kind: 'Spearman', name: 'Ironsides of Amyclae', deed: 'HeldGround', place: 'Amyclae', at }), 'good']],

@@ -7,6 +7,7 @@ import { test, expect } from './fixtures';
 import { openGame } from './autosave';
 import { improvementCity } from '../src/test/improvementsFixture';
 import { coreFixture } from '../src/test/coreFixture';
+import { stockRow } from '../src/test/stockFixture';
 
 const SHOTS = process.env.LEGATUM_SHOTS;
 type GameWindow = Window & { legatum: typeof useGame };
@@ -17,37 +18,29 @@ async function crowdedTopBar(page: Page, touch: boolean) {
   fixture.players[0].research = null;
   fixture.players[0].research_queue = [];
   await openGame(page, coreFixture(fixture), { turn: 12, names: ['Explorer'], tap: touch });
-  // The widest chips: Iron short (wants 12 of 10 supplied, 2 idle) and Coal with room to spare, staged in the view (render only).
-  await stageSupply(page);
-  await expect(page.getByTestId('supply-Iron')).toHaveText('0/10');
-  await expect(page.getByTestId('supply-Niter')).toHaveText('2/3');
-  await expect(page.getByTestId('supply-Coal')).toHaveText('1/4');
-  await expect(page.getByTestId('supply-Oil')).toHaveText('1/2');
-  const resourceMarks = page.locator('.supply-stat .supply-resource-icon');
-  await expect(resourceMarks).toHaveCount(4);
-  await expect(resourceMarks.nth(0)).toBeVisible();
-  await expect(resourceMarks.nth(1)).toBeVisible();
+  // The most chips there can be, all nine materials, with long figures and Iron blocking an order. Staged in the view (render only).
+  await stageStockpiles(page);
+  await expect(page.locator('.supply-stat')).toHaveCount(9);
+  await expect(page.locator('.supply-stat .supply-resource-icon')).toHaveCount(9);
+  await expect(page.getByTestId('supply-Iron')).toHaveText('4');
+  await expect(page.getByTestId('supply-Coal')).toHaveText('128');
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 
-/** Stage a shortage of Iron and a healthy Coal supply, in the Industrial era, in the local view (render only, no orders). */
-async function stageSupply(page: Page) {
-  await page.evaluate(() => {
+/** Stage nine stockpiles in the Industrial era, and a refused order short of Iron, in the local view (render only, no orders). */
+async function stageStockpiles(page: Page) {
+  await page.evaluate((stockpiles) => {
     const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = s.views![s.seat];
-    const views = [...s.views!];
+    const views = [...s.views!], errors = [...s.errors];
     // The Industrial era (4, 0-based) emphasizes Coal; all revealed resources remain accessible.
-    views[s.seat] = { ...v, research: { ...v.research, era: 4 }, supply: [
-      { resource: 'Iron', revealed_by: 'IronWorking', revealed: true, supplied: { total: 10, parts: [['Iron near Home', 5], ['Iron near Away, with a Mine', 5]] },
-        used: { total: 12, parts: [['Forge in Home', 1], ['Pikeman ×11', 11]] }, idle: ['Pikeman', 'Pikeman'], held: [], spare: -2 },
-      { resource: 'Niter', revealed_by: 'Gunpowder', revealed: true, supplied: { total: 3, parts: [['Niter near Home', 3]] },
-        used: { total: 1, parts: [['Bank in Home', 1]] }, idle: [], held: [], spare: 2 },
-      { resource: 'Coal', revealed_by: 'Industrialization', revealed: true, supplied: { total: 4, parts: [['Coal near Home', 4]] },
-        used: { total: 3, parts: [['Factory in Home', 1], ['Factory in Away', 2]] }, idle: [], held: [], spare: 1 },
-      { resource: 'Oil', revealed_by: 'Combustion', revealed: true, supplied: { total: 2, parts: [['Oil near Away', 2]] },
-        used: { total: 1, parts: [['Research Lab in Away', 1]] }, idle: [], held: [], spare: 1 },
-    ] };
-    store.setState({ views });
-  });
+    views[s.seat] = { ...v, research: { ...v.research, era: 4 }, stockpiles };
+    errors[s.seat] = [{ index: 0, message: 'Needs 10 Iron: you have 4. +5 a turn, ready in 2 turns.' } as (typeof errors)[number][number]];
+    store.setState({ views, errors });
+  }, [
+    stockRow('Iron', 4, { income: [['Iron near Home', 3], ['Iron near Away, with a Mine', 3], ['Forge in Home', -1]] }),
+    stockRow('Niter', 33, { income: 3 }), stockRow('Coal', 128, { income: 12 }), stockRow('Oil', 110, { aside: 10, income: 6 }), stockRow('Silicon', 45, { income: 3 }),
+    stockRow('Steel', 120, { income: 3 }), stockRow('Munitions', 60, { income: 4 }), stockRow('Machines', 30, { income: 2 }), stockRow('Microchips', 14, { income: 2 }),
+  ]);
 }
 
 /** Stage the treasury warning in the local view (render only, no orders). */
@@ -133,22 +126,22 @@ const sizes = [
 ];
 for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`${look} ${size.width}x${size.height}`, () => {
   test.use({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch });
-  test('top bar cells never overlap with Iron and Coal revealed', async ({ page }) => {
+  test('top bar cells never overlap with all nine materials', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await crowdedTopBar(page, size.touch);
     await expect(page.locator('.research-chip b')).toHaveText('Choose a technology');
     await expect.poll(() => topBarProblems(page)).toEqual([]);
     await expect.poll(() => researchTruncated(page)).toBe(false);
-    // A shortage marks Iron with an alert, never a lone name among the icons.
+    // Iron blocks an order, so it carries the alert, never a lone name among the icons.
     await expect(page.locator('.supply-iron .supply-alert')).toBeVisible();
     const visibleNames = page.locator('.topbar .supply-name:visible');
-    expect([0, 4]).toContain(await visibleNames.count());
+    expect([0, 9]).toContain(await visibleNames.count());
     if (size.width === 1000) {
       await expect(visibleNames).toHaveCount(0);
       expect(await page.getByTestId('supply-Iron').evaluate((el) => getComputedStyle(el).fontSize)).toBe('0px');
       await page.locator('.supply-iron').hover();
-      await expect(page.locator('.tip-summary').filter({ hasText: 'Iron: needs 12, supplies 10, so 2 buildings or units are idle. Click to see what uses it.' })).toBeVisible();
+      await expect(page.locator('.tip-summary').filter({ hasText: 'Iron: 4 free, +5 a turn. Click to see where it comes from.' })).toBeVisible();
       await page.mouse.move(5, size.height / 2);
     }
     if (size.width === 1440) {
@@ -163,7 +156,7 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
         expect(box.height).toBeGreaterThanOrEqual(24);
       }
       const names = await page.locator('.supply-stat .supply-resource-icon').evaluateAll((els) => els.map((e) => (e as HTMLImageElement).alt));
-      expect(names).toEqual(['Iron', 'Niter', 'Coal', 'Oil']);
+      expect(names).toEqual(['Iron', 'Niter', 'Coal', 'Oil', 'Silicon', 'Steel', 'Munitions', 'Machines', 'Microchips']);
     }
 
     await stageTreasuryWarning(page);

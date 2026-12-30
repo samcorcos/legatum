@@ -34,10 +34,7 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
     s.units = s.units.filter((u) => u.owner !== 0);
     const unit = spawnUnit(s, 0, scenario === 'siege-available' ? 'Phalangite' : 'Spearman', ring(s.cities[0].pos, 1)[1], false);
     if (scenario === 'technology-blocked') unit.xp = 0; // No promotion waiting.
-    if (scenario === 'resource-blocked') {
-      spawnUnit(s, 0, 'Phalangite', ring(s.cities[0].pos, 1)[2], false);
-      spawnUnit(s, 0, 'Phalangite', ring(s.cities[0].pos, 1)[4], false);
-    }
+    if (scenario === 'upgrade-available' || scenario === 'siege-available') s.players[0].stock = { Iron: 20 };
     refreshVision(s);
     let save = coreFixture(s);
     if (air) save = save.replace(/"next_unit_id":\d+/, '"next_unit_id":901')
@@ -149,15 +146,15 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
       await expect(panel.locator('.up-hints .hint')).toBeInViewport({ ratio: 1 });
     }
     if (scenario === 'resource-blocked') {
-      const ironReason = panel.locator('.improve-reason', { hasText: 'need 1 Iron. No spare Iron (2 in use)' });
+      const ironReason = panel.locator('.improve-reason', { hasText: /needs? 10 Iron: you have/ });
       await expect(ironReason.first()).toBeVisible();
-      await expect(ironReason.first().locator('.resource-reason-link')).toHaveAttribute('aria-label', 'Open Iron supply');
+      await expect(ironReason.first().locator('.resource-reason-link')).toHaveAttribute('aria-label', 'Open Iron stockpile');
       for (const button of await panel.locator('.improve-row button.act').all()) await expect(button).toBeDisabled();
     }
     if (scenario === 'upgrade-available' || scenario === 'siege-available') {
       const row = panel.locator('.improve-row').filter({ has: page.locator('button.primary') });
       await row.getByRole('button', { name: 'Show explanation' }).click();
-      await expect(page.locator('.tip-bubble.tip-pinned')).toContainText(scenario === 'upgrade-available' ? 'Upgrade cost' : 'Uses 1 Iron supply');
+      await expect(page.locator('.tip-bubble.tip-pinned')).toContainText(scenario === 'upgrade-available' ? 'Upgrade cost' : 'Costs 10 Iron');
       await page.keyboard.press('Escape');
       if (scenario === 'upgrade-available') {
         await page.locator('[data-game-map]').focus();
@@ -198,7 +195,7 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
       await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().orders[0].some((o) => o.type === 'SkipUnit'))).toBe(true);
     }
   });
-  // A promotion waiting is the panel's tallest state: the picker stands above the orders, and all Iron is in use.
+  // A promotion waiting is the panel's tallest state: the picker stands above the orders, and there is no Iron.
   for (const [kind, ladder] of Object.entries(LADDERS)) test(`promotion waiting: ${kind}`, async ({ page }) => {
     for (const tier of [1, 2, 3]) {
       const s = improvementCity({ techs: ['Mathematics', 'IronWorking'] });

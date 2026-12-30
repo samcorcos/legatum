@@ -154,7 +154,7 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
             const item = { kind: 'Unit', unit: 'Phalangite' } as const;
             return { ...c, detail: { ...c.detail, producing: null, production_queue: [item], options: c.detail.options
               .filter((o) => !(o.item.kind === 'Unit' && o.item.unit === 'Phalangite')).flatMap((o) => o !== spearman ? [o]
-                : [o, { ...o, item, resource_blocker: short ? 'No Iron to spare: 1 of 1 used.' : null, supply_need: short ? 'Iron' : null }]) } };
+                : [o, { ...o, item, resource_blocker: short ? 'Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.' : null, supply_need: short ? 'Iron' : null }]) } };
           }) }) } as never);
       }, blocked);
       await page.getByTestId('menu-medallion').click();

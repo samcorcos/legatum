@@ -5,7 +5,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { RULES } from '../data';
-import { STRATEGIC_RESOURCES } from '../resources';
 import { teamScores, thousands } from '../score';
 import { useGame } from '../store';
 import { FixtureClient, meetAll } from '../test/fixtureEngine';
@@ -15,6 +14,7 @@ import EndGamePlate from './moments/EndGamePlate';
 import { RaceLayer } from './pages/race/RaceLayer';
 import { MenuSheet } from './sheets/MenuSheet';
 import { Hud } from './shell/Hud';
+import { stockRow } from '../test/stockFixture';
 
 let host: HTMLElement, root: Root, view: PlayerView;
 const $ = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
@@ -74,10 +74,9 @@ it('an eliminated player watching on sees the leader\'s score, not their own fal
   expect(pill.getAttribute('aria-label')).toMatch(/^Victory race: leader .+, 4 of \d+ VP$/);
 });
 
-it('God view shows no single empire\'s Gold, Research or supplies; one empire\'s view does', () => {
+it('God view shows no single empire\'s Gold, Research or materials; one empire\'s view does', () => {
   const supplied = structuredClone(view);
-  supplied.supply!.find((s) => s.resource === STRATEGIC_RESOURCES[0])!.revealed = true;
-  supplied.industry = { steel_supply: 2, steel_used: 1, machines_supply: 2, machines_used: 1, factory_cities: [], active_corridors: [] };
+  supplied.stockpiles = [stockRow('Iron', 12), stockRow('Steel', 4), stockRow('Machines', 2)];
   act(() => { useGame.setState({ views: [supplied] }); root.render(<Hud menu={null} />); });
   const own = () => ['.m-top .m-treasury', '.m-top .m-research', '.m-rail .m-coin'].map((c) => host.querySelectorAll(c).length);
   expect(own()).toEqual([0, 0, 0]);
@@ -128,52 +127,4 @@ it('the end of a watched game says who won, never Defeat or You', () => {
   const plate = $('end-plate')!;
   expect(plate.textContent).toMatch(/India & Byzantium win/);
   expect(plate.textContent).not.toMatch(/\byou\b|\byour\b|Defeat|Victory|One more turn/i);
-});
-
-it('mobile SupplyRail announces live effective total supply when buying a Haber-Bosch Plant and reverts on cancel (#3347)', () => {
-  const ind = structuredClone(view);
-  ind.economy.gold = 5000;
-  ind.rule_experiments = { ...ind.rule_experiments, industry: true };
-  const ownCity = ind.cities.find((c) => c.owner === ind.me && c.detail)!;
-  ownCity.detail!.buildings = [...new Set([...ownCity.detail!.buildings, 'Workshop', 'Forge', 'Factory'] as const)];
-  ownCity.detail!.options = [
-    ...ownCity.detail!.options,
-    {
-      ...ownCity.detail!.options[0]!,
-      item: { kind: 'Building', building: 'HaberBoschPlant' },
-      buy_cost: 200,
-      buy_blocker: null,
-      supply_need: null,
-      no_room: false,
-      resource_blocker: null,
-    },
-  ];
-  ind.industry = { steel_supply: 1, steel_used: 0, machines_supply: 1, machines_used: 0, factory_cities: [ownCity.id], active_corridors: [] };
-  const niter = ind.supply!.find((s) => s.resource === 'Niter')!;
-  niter.revealed = true;
-  niter.supplied = { total: 0, parts: [] };
-  niter.used = { total: 0, parts: [] };
-  niter.held = [];
-  niter.spare = 0;
-
-  const buyPlant = [{ type: 'BuyItem' as const, city: ownCity.id, item: { kind: 'Building' as const, building: 'HaberBoschPlant' as const } }];
-  act(() => {
-    useGame.setState((s) => ({
-      seat: 0,
-      views: [ind],
-      orders: [buyPlant],
-      errors: [[]],
-      observer: { ...s.observer, active: false },
-      spectator: { ...s.spectator, unlocked: false, watching: false },
-    }));
-    root.render(<Hud menu={null} />);
-  });
-  const niterCoin = () => host.querySelector('[data-testid="supply-Niter"]')!;
-  expect(niterCoin().textContent).toBe('2');
-  expect(niterCoin().parentElement!.getAttribute('aria-label')).toBe('Niter: 2 spare of 2');
-
-  // Cancelling BuyItem(HaberBoschPlant) reverts both badge and aria-label to 0 of 0.
-  act(() => useGame.setState({ orders: [[]] }));
-  expect(niterCoin().textContent).toBe('0');
-  expect(niterCoin().parentElement!.getAttribute('aria-label')).toBe('Niter: 0 spare of 0');
 });

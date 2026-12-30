@@ -68,13 +68,16 @@ function strategicTradeSave() {
     p.gold = 400;
     p.techs = [...new Set([...p.techs, ironTech, niterTech])];
   }
+  s.players[0].stock = { Iron: 40 };
+  s.players[1].stock = { Niter: 30 };
+  s.players[2].stock = { Niter: 30 };
 
-  // Player 0 owns 2 Iron deposits (spare Iron to Sell).
+  // Player 0 owns 2 Iron deposits (Iron to Sell).
   s.resource[idxOf(s, fromOffset(4, 8))] = 'Iron';
   s.resource[idxOf(s, fromOffset(6, 8))] = 'Iron';
-  // Player 1 owns 1 Niter deposit (spare Niter to Buy) and 0 Iron (wants Iron).
+  // Player 1 owns 1 Niter deposit (Niter to Buy) and 0 Iron (wants Iron).
   s.resource[idxOf(s, fromOffset(13, 5))] = 'Niter';
-  // Player 2 owns 2 Niter deposits (spare Niter to Buy) and 0 Iron (wants Iron).
+  // Player 2 owns 2 Niter deposits (Niter to Buy) and 0 Iron (wants Iron).
   s.resource[idxOf(s, fromOffset(21, 11))] = 'Niter';
   s.resource[idxOf(s, fromOffset(23, 11))] = 'Niter';
 
@@ -109,7 +112,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
       await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/quick-deals-treaties-${width}x${height}.png` });
     }
 
-    // Switch to Sell tab: Iron is listed with spare supply
+    // Switch to Sell tab: Iron is listed with what is free
     await panel.getByTestId('quick-deals-tab-sell').click();
     await expect(panel.getByTestId('trade-sell-panel')).toBeVisible();
     await expect(panel.getByTestId('trade-res-iron')).toBeVisible();
@@ -123,8 +126,8 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await iron.fill('0');
     await expect(panel.getByRole('alert')).toContainText('whole number');
     await expect(panel.getByTestId('trade-res-propose')).toHaveCount(0);
-    await iron.fill('2');
-    await expect(iron).toHaveValue('2');
+    await iron.fill('12');
+    await expect(iron).toHaveValue('12');
     await panel.getByTestId('trade-res-food').click();
     const food = panel.getByRole('spinbutton', { name: 'Food a turn to sell' });
     await expect(food).toHaveValue('1');
@@ -177,7 +180,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     const dealTable = page.getByTestId('deal-table');
     await expect(dealTable).toBeVisible();
     await expect(dealTable.getByTestId('deal-kind-Trade')).toHaveAttribute('aria-pressed', 'true');
-    await expect(dealTable.getByTestId('deal-they-give')).toContainText('Niter, 30 turns');
+    await expect(dealTable.getByTestId('deal-they-give')).toContainText('Niter');
     await expect(dealTable.getByTestId('deal-you-give').getByTestId('deal-add-iron').locator('img')).toBeVisible();
     await dealTable.getByTestId('deal-you-give-add-food').click();
     await expect(dealTable.getByTestId('deal-you-give')).toContainText('Food a turn, 30 turns');
@@ -192,7 +195,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
   });
 }
 
-function industryOilCrisisSave() {
+function oilTradeSave() {
   const setup = makeStandardSetup('700041', 'Germany', 'Switzerland', 'Ada', 'Swiss envoy');
   setup.deals = true;
   setup.industry = true;
@@ -261,12 +264,13 @@ function industryOilCrisisSave() {
     p.techs = [...new Set([...p.techs, ...oilTechs])];
   }
 
-  // Player 0: 4 Iron, 4 Factories, 0 domestic Oil (imports 3 expiring Oil from Switzerland -> 3 < 4 Factories).
+  // Player 0: 4 Iron deposits, 4 Factories and no Oil.
   s.resource[idxOf(s, fromOffset(4, 4))] = 'Iron';
   s.resource[idxOf(s, fromOffset(4, 8))] = 'Iron';
   s.resource[idxOf(s, fromOffset(4, 12))] = 'Iron';
   s.resource[idxOf(s, fromOffset(4, 16))] = 'Iron';
-  // Player 1 (Switzerland): 1 unimproved Oil (2 Oil in Industry; 2 expiring lease = 0 ordinary spare, 2 renewable).
+  // Player 1 (Switzerland): 1 Oil deposit and 35 Oil.
+  s.players[1].stock = { Oil: 35 };
   s.resource[idxOf(s, fromOffset(15, 5))] = 'Oil';
   // Player 2 (Sparta, no road): 1 Oil deposit; plus 1 unowned explored Oil deposit.
   s.resource[idxOf(s, fromOffset(22, 12))] = 'Oil';
@@ -285,11 +289,6 @@ function industryOilCrisisSave() {
   spawnUnit(s, 1, 'Rifleman', fromOffset(14, 10), false);
   spawnUnit(s, 2, 'Spearman', fromOffset(23, 12), false);
 
-  if (s.diplomacy) {
-    s.diplomacy.resource_deals = [
-      { from: 1, to: 0, resource: 'Oil', amount: 2, turns_left: 4 },
-    ];
-  }
   for (const p of s.players) p.explored.fill(1);
   refreshVision(s);
   meetAll(s);
@@ -298,53 +297,32 @@ function industryOilCrisisSave() {
 }
 
 for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
-  test(`Industry Find Oil + known deposits + atomic lease Renew (${width}×${height})`, async ({ page }) => {
+  test(`Industry: buy Oil once, in steps of 10, and see the known deposits (${width}×${height})`, async ({ page }) => {
     await page.setViewportSize({ width, height });
-    await loadSave(page, industryOilCrisisSave(), 80);
-
-    // Click Machines chip in header -> Find Oil opens Quick Deals Buy pre-filtered to Oil.
-    const machinesChip = page.getByTestId('supply-Machines');
-    await expect(machinesChip).toBeVisible();
-    await machinesChip.click();
-    const findOil = page.getByTestId('machines-find-oil');
-    await expect(findOil).toBeVisible();
-    if (process.env.LEGATUM_SHOTS) {
-      await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/oil-crisis-machines-tip-${width}x${height}.png` });
-    }
-    await findOil.click();
-
+    await loadSave(page, oilTradeSave(), 80);
+    await openRivals(page);
+    await page.getByTestId('leader-ribbon-popover').getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
     const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
-    await expect(panel).toBeVisible();
-    await expect(panel.getByTestId('trade-buy-panel')).toBeVisible();
-    await expect(panel.getByTestId('trade-res-oil')).toHaveAttribute('aria-pressed', 'true');
-    // Switzerland has 0 ordinary spare Oil and 2 renewable Oil -> row explicitly discloses replacement.
-    await expect(panel).toContainText('2 renewable Oil (replaces expiring lease)');
+    await panel.getByRole('tab', { name: 'Quick deals' }).click();
+    await panel.getByTestId('quick-deals-tab-buy').click();
+    await panel.getByTestId('trade-res-oil').click();
+    await expect(panel.getByTestId('trade-buy-panel')).toContainText('35 Oil free');
+    const oil = panel.getByRole('spinbutton', { name: 'Oil to buy' });
+    await expect(oil).toHaveValue('10');
+    await panel.getByRole('button', { name: '10 Oil more' }).click();
+    await expect(oil).toHaveValue('20');
+    // Any whole number is allowed.
+    await oil.fill('23');
+    await expect(oil).toHaveValue('23');
     // Known Oil deposits outside own territory (Switzerland + Sparta + unowned) are listed with Show on map.
     await expect(panel.getByTestId('trade-known-deposits')).toBeVisible();
     await expect(panel.getByTestId('trade-deposit-row')).toHaveCount(3);
     // Sparta has no road, so its Buy row offers Show on map.
     await expect(panel.getByTestId('trade-res-show-road').first()).toBeVisible();
-    if (process.env.LEGATUM_SHOTS) {
-      await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/oil-crisis-find-oil-${width}x${height}.png` });
-    }
-
-    // Switch to Empires tab: expiring Oil lease from Switzerland shows inline Renew button.
-    await panel.getByRole('tab', { name: 'Empires' }).click();
-    const renewBtn = panel.getByTestId('active-deal-renew').first();
-    await expect(renewBtn).toBeVisible();
-    if (process.env.LEGATUM_SHOTS) {
-      await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/oil-crisis-active-renew-${width}x${height}.png` });
-    }
-    await renewBtn.click();
-
+    if (process.env.LEGATUM_SHOTS) await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/buy-oil-${width}x${height}.png` });
+    await panel.getByTestId('trade-res-customize').first().click();
     const dealTable = page.getByTestId('deal-table');
-    await expect(dealTable).toBeVisible();
-    await expect(dealTable.getByTestId('deal-kind-Trade')).toHaveAttribute('aria-pressed', 'true');
-    await expect(dealTable.getByTestId('deal-they-give')).toContainText('Oil, 30 turns');
-    await expect(dealTable).toContainText('replaces your expiring lease; no extra Oil now');
-    await expect(dealTable).not.toContainText('They have no spare Oil');
-    if (process.env.LEGATUM_SHOTS) {
-      await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/oil-crisis-renew-deal-${width}x${height}.png` });
-    }
+    await expect(dealTable.getByTestId('deal-they-give')).toContainText('Oil');
+    await expect(dealTable.getByTestId('deal-they-give')).not.toContainText('turns');
   });
 }

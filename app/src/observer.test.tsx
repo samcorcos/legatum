@@ -113,7 +113,7 @@ function makeView(
       upkeep_breakdown: [],
       bankruptcy: null,
     },
-    supply: [],
+    stockpiles: [],
     research: {
       known: [],
       current: null,
@@ -139,7 +139,7 @@ function makeView(
     royal_tombs: [],
     tomb_sites: [],
     aircraft: withAircraft
-      ? [{ id: 77, owner: 0, kind: 'Fighter', city: 10, hp: 100, xp: 0, promotions: [], unsupplied: null, upgrade_options: [] }]
+      ? [{ id: 77, owner: 0, kind: 'Fighter', city: 10, hp: 100, xp: 0, promotions: [], upgrade_options: [] }]
       : [],
     air_sightings: [],
     air_contacts: [],

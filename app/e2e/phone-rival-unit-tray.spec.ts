@@ -190,20 +190,15 @@ for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }]) t
     }
     await page.evaluate(() => {
       const st = (window as unknown as GameWindow).legatum, s = st.getState(), views = structuredClone(s.views!), v = views[s.seat]!;
-      const mine = v.cities.filter((c) => c.owner === v.me), supply = v.supply!.find((x) => x.resource === 'Coal')!;
-      supply.used = { total: 6, parts: Array.from({ length: 6 }, (_, i) => [`Factory in ${mine[i % mine.length]!.name}`, 1]) };
+      const coal = v.stockpiles!.find((x) => x.kind === 'Coal')!;
+      coal.set_aside = 10;
+      coal.income = { total: 12, parts: Array.from({ length: 6 }, (_, i) => [`Coal near ${v.cities[i % v.cities.length]!.name}`, 2]) };
       st.setState({ views });
     });
     await coal.tap();
     await expect(slip).toHaveCount(1);
-    const coalSlip = (await slip.boundingBox())!, spare = (await slip.locator('.bd-total').first().boundingBox())!;
-    expect(spare.y + spare.height, 'the Spare line shows without a scroll').toBeLessThanOrEqual(coalSlip.y + coalSlip.height);
-    const live = await slip.locator('.supply-show-map').first().evaluate((el) => {
-      el.scrollIntoView({ block: 'center' });
-      const r = el.getBoundingClientRect(), x = r.left + r.width / 2;
-      return Array.from({ length: Math.floor(r.height) }, (_, i) => document.elementFromPoint(x, r.top + i + 0.5)).filter((hit) => hit === el).length;
-    });
-    expect(live, 'the link takes taps over its full height').toBeGreaterThanOrEqual(43);
+    const coalSlip = (await slip.boundingBox())!, income = (await slip.locator('.bd-total').first().boundingBox())!;
+    expect(income.y + income.height, 'the income line shows without a scroll').toBeLessThanOrEqual(coalSlip.y + coalSlip.height);
     await slip.evaluate((el) => { el.scrollTop = el.scrollHeight; });
     const lastRow = (await slip.locator('.bd > :last-child').last().boundingBox())!;
     expect(lastRow.y + lastRow.height, 'the last line can be reached').toBeLessThanOrEqual(coalSlip.y + coalSlip.height);

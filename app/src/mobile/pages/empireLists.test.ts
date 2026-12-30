@@ -9,7 +9,7 @@ const view = () => ({
   cities: [{ id: 10, name: 'Bern', owner: 1, pos: { q: 0, r: 0 } }],
   units: [unit(1, 'Musketman'), unit(2, 'Spearman', { hp: 40, fortify: 1, pos: { q: 2, r: 0 } }), unit(3, 'Scout', { owner: 2 }), unit(4, 'Archer', { name: 'Old Guard', level: 6, pos: { q: 9, r: 9 } })],
   aircraft: [{ id: 7, owner: 1, kind: 'Fighter', city: 10, hp: 80 }],
-  economy: { gold: 500 }, research: { known: [] }, supply: [],
+  economy: { gold: 500 }, research: { known: [] }, stockpiles: [],
   tiles: Array.from({ length: 100 }, () => ({ owner: 1 })),
 }) as unknown as PlayerView;
 

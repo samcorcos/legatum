@@ -58,16 +58,17 @@ export const lowerFirst = (why: string): string => `${why.charAt(0).toLowerCase(
 /** Why the unit can't upgrade to `to`, and why it can't take Siege, in the core's words. The same
  * shortage or place blocks both: one sentence for both, as on the desktop panel. */
 export function blockedImprovements(to: string, upgradeWhy: string | null, siegeWhy: string | null): string[] {
+  const sentence = (text: string) => `${text.replace(/\.$/, '')}.`;
   const needs = (why: string | null) => /^(?:Siege: )?needs (.+)$/i.exec(why ?? '')?.[1] ?? null;
   const upgradeNeeds = needs(upgradeWhy);
-  if (upgradeNeeds && needs(siegeWhy) === upgradeNeeds) return [`Siege and the upgrade to ${to} each need ${upgradeNeeds}`];
+  if (upgradeNeeds && needs(siegeWhy) === upgradeNeeds) return [`Siege and the upgrade to ${to} each need ${sentence(upgradeNeeds)}`];
   if (upgradeWhy && upgradeWhy === siegeWhy) return [`Siege and the upgrade to ${to}: ${lowerFirst(upgradeWhy)}.`];
   if (upgradeWhy === UPGRADE_TERRITORY && siegeWhy === SIEGE_TERRITORY) return [`Siege and the upgrade to ${to}: only in your territory.`];
   const lines: string[] = [];
-  if (upgradeWhy) lines.push(upgradeNeeds ? `The upgrade to ${to} needs ${upgradeNeeds}` : `Upgrades to ${to}: ${lowerFirst(upgradeWhy)}.`);
+  if (upgradeWhy) lines.push(upgradeNeeds ? `The upgrade to ${to} needs ${sentence(upgradeNeeds)}` : `Upgrades to ${to}: ${lowerFirst(upgradeWhy)}.`);
   if (siegeWhy) {
     const why = siegeWhy.replace(/^Siege: /, '');
-    lines.push(why.startsWith('Siege ') ? `${why.replace(/\.$/, '')}.` : `Siege: ${lowerFirst(why)}.`);
+    lines.push(why.startsWith('Siege ') ? sentence(why) : `Siege: ${sentence(lowerFirst(why))}`);
   }
   return lines;
 }

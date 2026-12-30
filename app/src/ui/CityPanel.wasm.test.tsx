@@ -322,7 +322,7 @@ describe.skipIf(!available)('production controls on the Rust engine', () => {
     expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: cityNoFac.id, queue: [scout] }]);
     expect(clientNoFac.validate(0, useGame.getState().orders[0])).toEqual([]);
 
-    // Case 2: Factory is built but idle (no Iron), queue [Spearman, Tank, Tank, Scout].
+    // Case 2: the Factory is not a working one yet, queue [Spearman, Tank, Tank, Scout].
     const setupIdle = wallsFixture();
     const fIdle = setupIdle.fixture;
     Object.assign(fIdle.setup, { industry: true, rule_experiments: { industry: true } });

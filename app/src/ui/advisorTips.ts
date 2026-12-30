@@ -358,10 +358,10 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
 
 /**
  * At war beside a walled enemy city with no unit that can break Walls (rules, combat "Breakable Walls"): units without
- * Siege do half damage to Walls. Siege is equipped on a unit in your own territory once Mathematics is known, using 1
+ * Siege do half damage to Walls. Siege is equipped on a unit in your own territory once Mathematics is known, for 10
  * Iron, and is easy to miss because it sits under the unit's Improve section. The tip names the step that is missing:
  * Mathematics, a unit to equip, Iron, or a unit back in your territory. Iron comes before the trip home: a unit is
- * sent back only when there is Iron for it to use there.
+ * sent back only when there is enough Iron.
  */
 function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[]): Tip | null {
   const mine = v.units.filter((u) => u.owner === v.me && landMilitary(u) && u.hp > 0);

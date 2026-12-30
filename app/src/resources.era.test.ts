@@ -1,7 +1,7 @@
-// The era table the UI reads from the core's rules (strategic supply starts in the Classical era).
+// The era table the UI reads from the core's rules (strategic resources start in the Classical era).
 import { expect, it } from 'vitest';
 import { RULES } from './data';
-import { RESOURCES, RESOURCE_INFO, STRATEGIC_RESOURCES, SUPPLY_TIERS, eraResource, isStrategic, unitNeed, resourceBenefitLines, supplyRuleText, supplyPerMine, fixClause } from './resources';
+import { RESOURCES, RESOURCE_INFO, STRATEGIC_RESOURCES, eraResource, isStrategic, unitSupplyKinds, resourceBenefitLines, supplyRuleText, supplyPerMine, fixClause } from './resources';
 
 it('the ten resources split into five bonus ones and five strategic ones in era order', () => {
   expect(RESOURCES).toHaveLength(10);
@@ -22,22 +22,18 @@ it('every era resource is strategic and every strategic resource is some era’s
   expect(eraResource(-1)).toBeNull();
 });
 
-it('the supply tiers are the buildings with a need, lowest era first, and a Factory city keeps its Forge’s Iron', () => {
-  expect([...SUPPLY_TIERS].sort()).toEqual(Object.keys(RULES.supply.buildingNeeds).sort());
+it('turn-1 units and civilians are free, a Classical unit costs Iron, and a Renaissance one Niter', () => {
+  for (const u of ['Spearman', 'Archer', 'Horseman', 'Settler', 'Scout'] as const) expect(unitSupplyKinds(u, false), u).toEqual([]);
+  expect(unitSupplyKinds('Phalangite', false)).toEqual(['Iron']);
+  expect(unitSupplyKinds('Musketman', false)).toEqual(['Niter']);
 });
 
-it('turn-1 units and civilians are free, a Classical unit uses Iron, and an upgrade across eras switches resource', () => {
-  for (const u of ['Spearman', 'Archer', 'Horseman', 'Settler', 'Scout'] as const) expect(unitNeed(u), u).toBeNull();
-  expect(unitNeed('Phalangite')).toBe('Iron');
-  expect(unitNeed('Musketman')).toBe('Niter');
-});
-
-it('German deposit, tile, and improvement copy uses doubled supply', () => {
-  expect(supplyRuleText('Iron', 'Germany')).toContain('supplies 4 Iron, 6 with a Mine');
-  expect(resourceBenefitLines('Iron', ['IronWorking'], 'Germany')).toContain('Supplies 4 Iron inside your borders, 6 with a Mine');
+it('German deposit, tile, and improvement copy says twice as much', () => {
+  expect(supplyRuleText('Iron', 'Germany')).toContain('gives 4 Iron a turn, 6 with a Mine');
+  expect(resourceBenefitLines('Iron', ['IronWorking'], 'Germany')).toContain('+4 Iron a turn inside your borders, +6 with a Mine');
   expect(resourceBenefitLines('Niter', ['Gunpowder'], 'Germany')).toContain('Used by your gunpowder units and Banks');
   for (const r of STRATEGIC_RESOURCES) expect(resourceBenefitLines(r, [], 'Rome').some((l) => l.startsWith('Used by your ')), r).toBe(true);
   expect(supplyPerMine('Germany')).toBe(2);
   expect(fixClause('Iron', true, 'Germany')).toContain('+2 Iron');
-  expect(supplyRuleText('Iron', 'India')).toContain('supplies 2 Iron, 3 with a Mine');
+  expect(supplyRuleText('Iron', 'India')).toContain('gives 2 Iron a turn, 3 with a Mine');
 });

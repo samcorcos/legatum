@@ -14,7 +14,7 @@ const NAMED_ICONS: [string, string][] = [
 /** An effect's glyph is the first building or unit its text names, else its yield, so a card
  * shows what changes (a Library, Scouts, cheaper tiles) rather than a generic mark. */
 function effectIcon(label: string) {
-  if (label.startsWith('Stealth aircraft use Silicon')) return 'resource-silicon';
+  if (label.startsWith('Stealth aircraft cost 10 Silicon')) return 'resource-silicon';
   // Siege lines name Walls levels: the glyph is Siege's own.
   if (/\bSiege\b/.test(label)) return 'ui-siege';
   const named = NAMED_ICONS.map(([name, icon]) => ({ at: label.search(new RegExp(`\\b${name}`)), name, icon }))
@@ -117,7 +117,7 @@ export function techCardUnlocks(research: ResearchView, tech: TechId, faction: F
     }
     const detail = parseUpgradeDetail(label);
     if (detail && unitRow(detail.unit)) continue;
-    // "Stealth aircraft use Silicon instead of Oil": the cost is on each Stealth unit's row.
+    // "Stealth aircraft cost 10 Silicon instead of Oil": the cost is on each Stealth unit's row.
     const supply = /^(\w+) .+? use (Iron|Niter|Coal|Oil|Silicon)\b/.exec(label);
     const users = supply ? items.filter((item) => item.unlock?.item.kind === 'Unit' && (unitSupplyKinds(item.unlock.item.unit, false) as readonly string[]).includes(supply[2]) && item.label.startsWith(`${supply[1]} `)) : [];
     if (supply && users.length) {

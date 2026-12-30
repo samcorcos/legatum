@@ -8,6 +8,7 @@ import { builtInSiege, itemKey, UNIT_STATS } from '../../data';
 import { useGame } from '../../store';
 import { pendingDecisions } from '../../turnFlow';
 import type { PlayerView, ProductionItem, UnitKind } from '../../types';
+import { stockRow } from '../../test/stockFixture';
 import { siegeFixture } from '../../test/siegeFixture';
 import { isQuestion, matchQuestions, QUESTIONS, suggested, type AskContext } from './questions';
 
@@ -58,17 +59,17 @@ it('sends you to Mathematics first, then to a unit that can equip Siege', () => 
   const unit = { ...c.view.units.find((u) => u.owner === c.view.me && u.military)!, kind: 'Spearman' as const, siege: false,
     siege_offer: { price: { total: 0, parts: [] }, blocker: null as string | null } };
   c.view.units = [unit];
-  c.view.supply = c.view.supply?.map((s) => s.resource === 'Iron' ? { ...s, revealed: true, spare: 1 } : s);
+  c.view.stockpiles = [stockRow('Iron', 10)];
   const ready = answer('siege', c);
-  expect(ready.text.at(-1)).toMatch(/^Your Spearman .*can equip Siege now\. It uses 1 Iron/);
+  expect(ready.text.at(-1)).toMatch(/^Your Spearman .*can equip Siege now\. It costs 10 Iron/);
   const select = vi.fn();
   ready.show!.go({ ...useGame.getState(), select });
   expect(select).toHaveBeenCalledWith({ kind: 'unit', id: unit.id }, true);
   expect(ready.show!.ring).toEqual({ kind: 'control', name: 'siege' });
   // Already ordered this turn: it is not offered again.
   expect(answer('siege', { ...c, orders: [{ type: 'UpgradeSiege', unit: unit.id }] }).show).toBeUndefined();
-  unit.siege_offer = { price: { total: 0, parts: [] }, blocker: 'Siege: Needs 1 Iron.' };
-  expect(answer('siege', c).text.at(-1)).toContain('can’t equip Siege yet. Needs 1 Iron.');
+  unit.siege_offer = { price: { total: 0, parts: [] }, blocker: 'Siege: needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.' };
+  expect(answer('siege', c).text.at(-1)).toContain('can’t equip Siege yet. Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.');
 });
 
 const soldier = (c: AskContext, extra = {}) => ({ ...c.view.units.find((u) => u.owner === c.view.me && u.military)!, kind: 'Spearman' as const, siege: false, hp: 100,
@@ -76,7 +77,7 @@ const soldier = (c: AskContext, extra = {}) => ({ ...c.view.units.find((u) => u.
 const withIron = () => {
   const c = cities();
   c.view.research.known.push('Mathematics');
-  c.view.supply = c.view.supply?.map((s) => s.resource === 'Iron' ? { ...s, revealed: true, spare: 1 } : s);
+  c.view.stockpiles = [stockRow('Iron', 10)];
   return c;
 };
 
@@ -168,7 +169,7 @@ it('offers an upgrade to a unit under lethal city fire only when it saves the un
   c.view.units = [{ ...soldier(c, { id: 901, hp: 20 }), pos: c.city!.pos, upgrade_to: UNIT_STATS.Spearman.upgradesTo, upgrade_cost: 10, upgrade_supply_blocker: null } as never];
   c.view.economy.gold = 500;
   c.view.research.known.push(UNIT_STATS[UNIT_STATS.Spearman.upgradesTo!].requires!);
-  c.view.supply = c.view.supply?.map((s) => ({ ...s, revealed: true, spare: 5 }));
+  c.view.stockpiles = c.view.stockpiles?.map((s) => stockRow(s.kind, 50));
   expect(answer('upgrade', c).show).toBeDefined();
   fire.unit = 901;
   expect(answer('upgrade', c).show).toBeUndefined();
@@ -187,7 +188,7 @@ it('says why no unit can upgrade yet, the selected unit first', () => {
   expect(says()).toMatch(/^Your Spearman .* can’t become .* yet\. Research .* first\.$/);
   // Another that can upgrade is offered after it.
   c.view.economy.gold = 500;
-  c.view.supply = c.view.supply?.map((s) => ({ ...s, revealed: true, spare: 5 }));
+  c.view.stockpiles = c.view.stockpiles?.map((s) => stockRow(s.kind, 50));
   c.view.research.known = [UNIT_STATS[UNIT_STATS.Archer.upgradesTo!].requires!];
   const both = answer('upgrade', c);
   expect(both.text[1]).toMatch(/^Your Spearman .* can’t become .* yet\./);
@@ -266,7 +267,7 @@ it('still offers an upgrade after a free action, and not after a turn action', (
   c.view.units = [{ ...soldier(c, { id: 901 }), pos: c.city!.pos, upgrade_to: to, upgrade_cost: 10, upgrade_supply_blocker: null } as never];
   c.view.economy.gold = 500;
   c.view.research.known.push(UNIT_STATS[to].requires!);
-  c.view.supply = c.view.supply?.map((s) => ({ ...s, revealed: true, spare: 5 }));
+  c.view.stockpiles = c.view.stockpiles?.map((s) => stockRow(s.kind, 50));
   const ask = (...orders: AskContext['orders']) => answer('upgrade', { ...c, orders });
   expect(ask({ type: 'RenameUnit', unit: 901, name: 'First' }).show).toBeDefined();
   expect(ask({ type: 'PromoteUnit', unit: 901, perk: 'Shock' } as never).show).toBeDefined();
@@ -359,7 +360,7 @@ it.each(['Iron', 'room'])('a soldier waiting in the queue for %s is not one in t
   const { c, city } = oneCity(pikeman, spearman);
   c.view.units = [];
   const [waits, other] = city.detail!.options;
-  Object.assign(waits, need === 'Iron' ? { resource_blocker: 'No Iron to spare: 1 of 1 used.', supply_need: 'Iron' } : { no_room: true });
+  Object.assign(waits, need === 'Iron' ? { resource_blocker: 'Needs 10 Iron: you have 0. How to earn Iron.', supply_need: 'Iron' } : { no_room: true });
   city.detail!.production_queue = [pikeman];
   if (need === 'Iron') {
     const free = answer('siege', c);
@@ -389,16 +390,16 @@ it('promises no Iron and no start: it says what Siege and the soldier take', () 
   const { c, city } = oneCity(pikeman);
   c.view.units = [];
   Object.assign(city.detail!.options[0], { supply_need: 'Iron' });
-  c.view.supply = c.view.supply?.map((s) => s.resource === 'Iron' ? { ...s, revealed: true, spare: 1 } : s);
+  c.view.stockpiles = [stockRow('Iron', 10)];
   const says = (extra: Partial<AskContext> = {}) => answer('siege', { ...c, ...extra });
-  const price = 'That uses 1 spare Iron. A Reisläufer uses 1 as well.';
+  const price = 'That costs 10 Iron. A Reisläufer costs 10 as well.';
   // The same price before and after the build is chosen, whatever it replaces.
   expect(says().text.join(' ')).toContain(`Train a Reisläufer in ${city.name}. Then select it in your territory and choose Siege. ${price}`);
   const chosen = says({ orders: [{ type: 'SetProduction', city: city.id, item: pikeman }] });
   expect(chosen.text.join(' ')).toContain(`${city.name} is training a Reisläufer.`);
   expect(chosen.text.join(' ')).toContain(price);
   expect(chosen.next[0]).toBe('iron');
-  // Waiting in the queue: another city may take the last Iron first, so it is only in the queue.
+  // Waiting in the queue: another city may take the Iron first, so it is only in the queue.
   city.detail!.production_queue = [pikeman];
   const queued = says();
   expect(queued.text.join(' ')).toContain(`The Reisläufer in ${city.name} is first in its queue.`);
@@ -414,7 +415,7 @@ it('names a soldier whose card shows, not one folded under the newer one in the 
   const ring = (item: ProductionItem) => ({ kind: 'control', name: 'build', value: itemKey(item) });
   expect(answer('siege', c).show?.ring).toEqual(ring(archer));
   // Blocked, the newer one no longer leads its line: the Spearman does.
-  city.detail!.options[1] = { ...city.detail!.options[1], resource_blocker: 'No Iron to spare: 1 of 1 used.', supply_need: 'Iron' };
+  city.detail!.options[1] = { ...city.detail!.options[1], resource_blocker: 'Needs 10 Iron: you have 0. How to earn Iron.', supply_need: 'Iron' };
   expect(answer('siege', c).show?.ring).toEqual(ring(spearman));
   // Only a folded one could start: say what is next instead of pointing at a card that is not there.
   city.detail!.options = [city.detail!.options[0], { ...city.detail!.options[1], resource_blocker: null, supply_need: null }];

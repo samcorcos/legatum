@@ -3,6 +3,7 @@ import { FACTIONS, sameItem, siegeBonusOf } from '../../data';
 import { nileYields } from '../../resources';
 import type { CityView, Order, PlayerView, ProductionItem, ProductionOption, UnavailableOption } from '../../types';
 import { buildCards, cityNow, detailFacts, nowNext, queueAfterStop, rateParts, shortBuyWhy, shortWhy, splitWallsName, waitReason } from './cityCards';
+import { stockRow } from '../../test/stockFixture';
 
 const yields = { total: { food: 6, production: 4, gold: 3, science: 2 }, sources: [], focus: 'Balanced', focus_reason: '' };
 const opt = (item: ProductionOption['item'], cost: number, turns: number, extra: Partial<ProductionOption> = {}): ProductionOption =>
@@ -407,21 +408,17 @@ describe('a Settler\'s city upkeep', () => {
       ...viewWith(c1),
       cities: [c1, c2, c3],
       economy: { gold: 500, gold_per_turn: { total: 10, parts: [] }, science_per_turn: { total: 10, parts: [] } },
-      supply: [{
-        resource: 'Niter', revealed: true, revealed_by: 'Gunpowder',
-        supplied: { total: 2, parts: [['Niter near Bern', 2]] },
-        used: { total: 0, parts: [] }, idle: [], held: [], spare: 2,
-      }],
+      stockpiles: [stockRow('Niter', 20)],
     } as unknown as PlayerView;
     const orders: Order[] = [
       { type: 'SetProductionQueue', city: 10, queue: [musket] },
       { type: 'SetProductionQueue', city: 11, queue: [musket] },
     ];
-    // With both queued builds valid, all 2 Niter are committed and the 3rd city's Musketman is blocked.
+    // With both queued builds valid, all 20 Niter are taken and the 3rd city's Musketman is blocked.
     const blocked = buildCards({ view, city: c3, orders, errors: [] }, null).find((c) => c.key === 'u:Musketman')!;
     expect(blocked.state).toBe('blocked');
-    // When order index 1 is rejected, 1 Niter remains spare and the 3rd city's Musketman stays ready (matching SupplyRail 1/2).
-    const ready = buildCards({ view, city: c3, orders, errors: [{ index: 1, message: 'No Niter to spare' }] }, null).find((c) => c.key === 'u:Musketman')!;
+    // When order index 1 is rejected, 10 Niter are left and the 3rd city's Musketman stays ready.
+    const ready = buildCards({ view, city: c3, orders, errors: [{ index: 1, message: 'Needs 10 Niter: you have 0.' }] }, null).find((c) => c.key === 'u:Musketman')!;
     expect(ready.state).toBe('ready');
     expect(ready.why).toBeNull();
   });

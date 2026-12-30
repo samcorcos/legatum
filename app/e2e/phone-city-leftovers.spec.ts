@@ -12,6 +12,7 @@ import { buyCityState } from '../src/test/buyCityState';
 import { beginWonder } from '../src/test/fixtureEngine';
 import { goalCitiesFixture } from '../src/test/goalCitiesFixture';
 import { wallsFixture } from '../src/test/wallsFixture';
+import { stockRow } from '../src/test/stockFixture';
 import { BUILDING_NAME, TECHS } from '../src/data';
 import type { BuildingKind } from '../src/types';
 import type { GameWindow } from './tour/helpers';
@@ -574,14 +575,14 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
     await openLate(page, 'p892-race-panel-t203', '203', 'none', { 'resource:Iron': 203 });
     await skipAnswers(page);
     // The empire is short of Iron and a city can buy an Iron tile (phone-tile-aim.spec.ts's way).
-    const id = await page.evaluate(() => {
+    const id = await page.evaluate((iron) => {
       const g = (window as unknown as GameWindow).legatum, s = g.getState(), v = structuredClone(s.views![s.seat]);
       const city = v.cities.find((c) => c.owner === v.me && (c.detail?.buyable_tiles?.length ?? 0) > 0 && !c.detail?.buy_tile_blocker)!;
       const t = city.detail!.buyable_tiles[0]!;
       const r = t.tile.r, idx = r * v.width + (t.tile.q + Math.floor(r / 2));
       v.tiles[idx] = { ...v.tiles[idx]!, resource: 'Iron', owner: null };
       v.economy = { ...v.economy, gold: Math.max(v.economy.gold, t.price + 100) };
-      v.supply = [{ resource: 'Iron', revealed_by: 'BronzeWorking', revealed: true, supplied: { total: 0, parts: [] }, used: { total: 0, parts: [] }, spare: 0 } as unknown as NonNullable<typeof v.supply>[number]];
+      v.stockpiles = [iron];
       city.detail = { ...city.detail!, buyable_tiles: [t] };
       for (const c of v.cities) if (c.id !== city.id && c.detail) c.detail = { ...c.detail, buyable_tiles: [] };
       v.tiles[idx] = { ...v.tiles[idx]!, explored: true } as typeof v.tiles[number];
@@ -589,7 +590,7 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
       orders[s.seat] = (orders[s.seat] ?? []).filter((o) => !((o.type === 'BuyTile' || o.type === 'BuyItem') && o.city === city.id));
       g.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)), orders });
       return city.id;
-    });
+    }, stockRow('Iron', 0, { hint: 'Bring an Iron deposit inside your borders.', revealed_by: 'IronWorking' }));
     await select(page, id);
     const card = page.locator('[data-testid="advisor"][data-advisor-id="tip:resource:Iron"]');
     await expect(card).toBeVisible({ timeout: 20_000 });

@@ -28,14 +28,10 @@ export const MAX_ORBS = 5;
 
 /** A blocker sentence cut to the 2 to 4 words that fit under an orb (the full sentence is on the unit page). */
 export function shortBlocker(why: string): string {
-  const cut = /(\w+) from .+ isn't arriving/.exec(why);
-  if (cut) return `${cut[1]} not arriving`;
-  const needs = /^Needs ([^(.]+?)\s*(\(|\.|$)/.exec(why);
+  const needs = /^Needs ([^(.:]+?)\s*(?:[(.:]|$)/.exec(why);
   if (needs) return `Needs ${needs[1]}`;
   const research = /^Research (.+) first\.?$/.exec(why);
   if (research) return `Needs ${research[1]}`;
-  const spare = /^No (\w+) to spare/.exec(why);
-  if (spare) return `No spare ${spare[1]}`;
   if (/territory/i.test(why)) return 'Not in your territory';
   if (/own cities/i.test(why)) return 'Not in a city';
   return 'Not now';

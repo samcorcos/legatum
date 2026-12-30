@@ -67,7 +67,7 @@ import { revealBelowStickyHead, revealIdleProductionPicker } from './cityPanelSc
 import { WhereToBuild, WhereToBuildLine } from './WhereToBuild';
 import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { useCoarsePointer } from './useCoarsePointer';
-import { ammoniaPlant, cityCorridors, cityHasWorkingFactory, cityHasWorkingForge, corridorCityName, industryBuildingRecipe, isIndustryMode } from '../industry';
+import { ammoniaPlant, cityCorridors, cityHasWorkingFactory, cityHasWorkingForge, corridorCityName, factoryNote, industryBuildingRecipe, isIndustryMode } from '../industry';
 import { CityDispositionSection, CityProvinceSection } from './CityProvinces';
 import { isOccupied } from '../limitedWars';
 import { foodEaten, isProvinceManagedMember } from '../provinces';
@@ -1201,8 +1201,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         {wallsBlocked && !tombStopped && <div className="cp-now-blocked" data-testid="now-walls-under-attack" role="status"><Icon name="ui-alert" size={11} className="ui-mark" />{WALLS_UNDER_ATTACK_NOTE}</div>}
 
         {industryMode && !godView && city.owner === view.me && d.buildings.includes('Factory') && (cityHasWorkingFactory(view, city.id)
-          ? <div className="cp-industry-note working" data-testid="city-working-factory"><Icon name="building-factory" size={14} /> <span><Amounts text={`Factory: ${ammoniaPlant(city) === 'working' ? '2 Niter each turn' : '1 Iron → 1 Steel, then 1 Steel + 1 Oil → 1 Machines each turn'}`} /></span></div>
-          : <div className="cp-industry-note idle" data-testid="city-idle-factory"><Icon name="ui-alert" size={12} className="ui-mark" /> <span>{ammoniaPlant(city) === 'working' ? 'Factory stopped: it makes no Niter' : 'Factory stopped: it makes no Steel or Machines'}</span></div>)}
+          ? <div className="cp-industry-note working" data-testid="city-working-factory"><Icon name="building-factory" size={14} /> <span><Amounts text={`Factory: ${factoryNote(ammoniaPlant(city))}`} /></span></div>
+          : <div className="cp-industry-note idle" data-testid="city-idle-factory"><Icon name="ui-alert" size={12} className="ui-mark" /> <span>{ammoniaPlant(city) === 'working' ? 'Factory stopped: it makes no Niter or Machines' : 'Factory stopped: it makes no Steel or Machines'}</span></div>)}
         {industryMode && !godView && city.owner === view.me && !d.buildings.includes('Factory') && d.buildings.includes('Forge') && (() => {
           const forgeLabel = owner?.faction === 'Germany' ? 'Ruhr Foundry' : 'Forge';
           return cityHasWorkingForge(view, city.id)

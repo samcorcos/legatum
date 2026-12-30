@@ -41,7 +41,7 @@ it('separates agreed terms from current deliveries when a road is cut', async ()
   // The known road looks open, but the view says the running deal's is cut (#3695).
   const diplomacy = { ...view.diplomacy, commercial_partners: [rival], blocked_partners: [rival],
     gpt_deals: [{ from: rival, to: view.me, gold_per_turn: 3, turns_left: 7 }],
-    resource_deals: [{ from: view.me, to: rival, amount: 2, resource: 'Iron' as const, turns_left: 1 }],
+    food_deals: [{ from: view.me, to: rival, food_per_turn: 2, turns_left: 1 }],
   };
   act(() => root.render(<RaceLayer view={{ ...view, diplomacy }} />));
   expect($('trade-road-missing')?.textContent).toMatch(/^The road to .+ is blocked\. Deliveries and payments pause until a road is open\.$/);

@@ -748,8 +748,8 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     const { s, a } = fixture();
     const u = spawnUnit(s, 0, 'Spearman', a.pos, false);
     s.players[0].gold = upgradeCost(s, u)! + buyCost(s, a)! - 1;
-    // Spearman→Pikeman also uses 1 Iron supply: an Iron deposit inside A's border.
-    (s.resource ??= s.terrain.map(() => null))[idxOf(s, fromOffset(5, 4))] = 'Iron';
+    // Spearman→Pikeman also costs 10 Iron.
+    s.players[0].stock = { Iron: 10 };
     s.players[0].techs.push('BronzeWorking');
     const { reports: [events] } = play(s, [{ 0: [{ type: 'BuyItem', city: a.id, item: spearman }, { type: 'UpgradeUnit', unit: u.id }] }]);
     expect(purchases(events)).toEqual([]);
@@ -774,9 +774,8 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     const { s, a } = fixture();
     a.buildings = ['Workshop'];
     a.population = 6;
-    // The Forge uses 1 Iron and the Factory 1 Coal: a deposit of each inside the border.
-    (s.resource ??= s.terrain.map(() => null))[idxOf(s, neighbors(a.pos)[0])] = 'Iron';
-    s.resource[idxOf(s, neighbors(a.pos)[1])] = 'Coal';
+    // The Forge costs 10 Iron and the Factory 10 Coal.
+    s.players[0].stock = { Iron: 10, Coal: 10 };
     const machine = { kind: 'Building', building: 'Forge' } as const;
     const auto = { kind: 'Building', building: 'Factory' } as const;
     const { reports: [events], state } = play(s, [{ 0: [{ type: 'BuyItem', city: a.id, item: machine }, { type: 'SetProduction', city: a.id, item: auto }] }]);

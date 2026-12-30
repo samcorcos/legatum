@@ -113,7 +113,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
       tip={<><p>{siegeExplained(siegeTier(view.research.known))}</p><p>Equipping it uses the unit's turn, and you can remove it later.</p>
         {offer.price.total > 0 && <><p>Treasury: <Amounts text={`${thousands(siegeGold)} Gold → ${thousands(siegeGold - offer.price.total)} Gold`} />.</p>
           <BreakdownTable b={offer.price} title="Siege cost" unit="Gold" /></>}</>} />}
-    {removable && <ImproveRow label="Remove Siege" effect="Half damage to Walls again" icon="ui-siege" cost={null}
+    {removable && <ImproveRow label="Remove Siege" effect="Half damage to Walls again" icon="ui-siege" cost={0}
       primary={false} active={pending === 'RemoveSiege'} blocked={false} onClick={removeSiegeSelected}
       tip={<><p>Removing Siege uses the unit's turn. What it cost is not returned.</p><p>You can equip it again in your own territory.</p></>} />}
     {upgradeChecklist && check && <p className="act-reason improve-reason" id={upgradeReasonId}>
@@ -157,7 +157,7 @@ export function ImproveRow({ label, effect, icon, cost, supplies = [], closed, p
 }) {
   const materials = costText(supplies);
   const price = [cost !== null && cost > 0 ? `${thousands(cost)} Gold` : null, materials].filter(Boolean).join(' and ');
-  const costAria = price ? `Costs ${price}` : 'Price unavailable';
+  const costAria = price ? `Costs ${price}` : cost === 0 ? 'Free' : 'Price unavailable';
   return <div className={`improve-row${blocked ? ' blocked' : ''}${primary ? ' chosen-primary' : ''}`}>
     <Tip rich content={tip} summary={summary ?? effect} placement="top">
       <button className={`act${primary ? ' primary' : ''}${active ? ' active' : ''}`} disabled={blocked} data-command={label === 'Siege' ? 'Equip Siege' : label}

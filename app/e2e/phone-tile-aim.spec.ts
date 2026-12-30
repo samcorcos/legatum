@@ -9,6 +9,7 @@ import { test, expect } from './fixtures';
 import { seedSave, readSaveFile } from './autosave';
 import type { GameWindow } from './tour/helpers';
 import type { PlayerView } from '../src/types';
+import { stockRow } from '../src/test/stockFixture';
 import { setMapSeed } from './mapSeed';
 
 // The 390 px column is the gate; 320 px may fall at most 8 points below it. Aiming keeps the aim floor (65%), well over
@@ -301,7 +302,7 @@ for (const size of SIZES) test.describe(`Tile aim and the Cities list at ${size.
     // Put Iron on a buyable tile in open map, above the tray, and leave the empire short of it (advisorTips.test.ts's
     // way): the advisor's Buy the Iron tile lesson guides the placement.
     const tray = await page.getByTestId('city-placement').boundingBox();
-    const iron = await page.evaluate(({ id, floor }) => {
+    const iron = await page.evaluate(({ id, floor, stock }) => {
       const w = window as unknown as GameWindow, g = w.legatum, s = g.getState(), v: PlayerView = structuredClone(s.views![s.seat]);
       const b = document.querySelector('[data-game-map]')!.getBoundingClientRect();
       const city = v.cities.find((c) => c.id === id)!;
@@ -312,13 +313,13 @@ for (const size of SIZES) test.describe(`Tile aim and the Cities list at ${size.
         if (!(x > 40 && y > 160 && x < innerWidth - 40 && y < floor - 40 && document.elementFromPoint(x, y)?.closest('[data-game-map]'))) continue;
         const r = t.tile.r, idx = r * v.width + (t.tile.q + Math.floor(r / 2));
         v.tiles[idx] = { ...v.tiles[idx]!, resource: 'Iron' };
-        v.supply = [{ resource: 'Iron', revealed_by: 'BronzeWorking', revealed: true, supplied: { total: 0, parts: [] }, used: { total: 0, parts: [] }, spare: 0 } as unknown as NonNullable<PlayerView['supply']>[number]];
+        v.stockpiles = [stock];
         city.detail = { ...city.detail!, buyable_tiles: [t] };
         g.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) });
         return { tile: t.tile, x, y };
       }
       return null;
-    }, { id, floor: tray!.y });
+    }, { id, floor: tray!.y, stock: stockRow('Iron', 0, { hint: 'Bring an Iron deposit inside your borders.', revealed_by: 'IronWorking' }) });
     expect(iron, 'a buyable tile in open map').not.toBeNull();
     const card = page.locator('[data-testid="advisor"][data-advisor-id="tip:resource:Iron"]');
     const ring = page.getByTestId('advisor-ring');

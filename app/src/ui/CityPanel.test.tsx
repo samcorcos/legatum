@@ -964,7 +964,7 @@ it('a queued build nothing blocks starts when the turn ends: the panel and the l
   spearman.no_room = true;
   expect(listed()).toBe('Waiting: Spearman');
   spearman.no_room = undefined;
-  spearman.resource_blocker = 'No Iron to spare: all 2 of your Iron are in use.';
+  spearman.resource_blocker = 'Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.';
   expect(listed()).toBe('Waiting: Spearman');
   city.detail!.production_queue = [{ kind: 'Building', building: 'StockExchange' }];
   expect(listed()).toBe("Can't build: Stock Exchange");

@@ -155,8 +155,8 @@ describe('buildResourceTradeRows unavailable quotes', () => {
       diplomacy: {
         ...base.diplomacy,
         spare_supply: {
-          0: { Iron: 2 },
-          1: { Iron: 2 },
+          0: { Iron: 20 },
+          1: { Iron: 20 },
         },
         actions: [
           ...base.diplomacy.actions,
@@ -188,7 +188,7 @@ describe('buildResourceTradeRows without a road', () => {
     const view = makeView();
     view.diplomacy.commercial_partners = partners;
     // Empire 1 has revealed Iron; empire 2 has not.
-    view.diplomacy.spare_supply = { 0: { Iron: 4 }, 1: { Iron: 2 } };
+    view.diplomacy.spare_supply = { 0: { Iron: 40 }, 1: { Iron: 20 } };
     return view;
   };
   const reasonFor = (view: PlayerView, side: 'sell' | 'buy', team: number) =>
@@ -208,10 +208,10 @@ describe('buildResourceTradeRows without a road', () => {
 
   it('keeps a seller without a road on the Buy tab, with no offer to send', () => {
     const view = roadless([]);
-    expect(buyableResources(view, [])).toEqual([{ resource: 'Iron', totalSpare: 2, sellerCount: 1 }]);
+    expect(buyableResources(view, [])).toEqual([{ resource: 'Iron', totalFree: 20, sellerCount: 1 }]);
     const rows = buildResourceTradeRows(view, [], client, 'buy', 'Iron', 'lump');
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ team: 1, status: 'unavailable', theirSpare: 2, reason: ROAD_REQUIRED, canQuickOffer: false, canOpenDeal: false });
+    expect(rows[0]).toMatchObject({ team: 1, status: 'unavailable', theirSpare: 20, reason: ROAD_REQUIRED, canQuickOffer: false, canOpenDeal: false });
   });
 
   it('says At War before a missing technology', () => {
@@ -225,7 +225,7 @@ describe('buildResourceTradeRows without a road', () => {
     view.players[2].team = 1;
     const why = 'You need a road to their teammate who can trade Iron.';
     expect(reasonFor(view, 'sell', 1)).toBe(why);
-    expect(buyableResources(view, [])).toEqual([{ resource: 'Iron', totalSpare: 2, sellerCount: 1 }]);
+    expect(buyableResources(view, [])).toEqual([{ resource: 'Iron', totalFree: 20, sellerCount: 1 }]);
     const [row] = buildResourceTradeRows(view, [], client, 'buy', 'Iron', 'lump');
     expect(row).toMatchObject({ reason: why, canQuickOffer: false, canOpenDeal: false });
   });
@@ -233,7 +233,7 @@ describe('buildResourceTradeRows without a road', () => {
   it('never asks an online host about a seat it cannot price, but still lets you make the offer', () => {
     const view = roadless([2]);
     view.players[2].team = 1;
-    view.diplomacy.spare_supply = { 0: { Iron: 4 }, 2: { Iron: 2 } };
+    view.diplomacy.spare_supply = { 0: { Iron: 40 }, 2: { Iron: 20 } };
     const asked: number[] = [];
     const host = (to: number) => { asked.push(to); return { acceptable: false, gold: 0, affordable: false }; };
     for (const side of ['sell', 'buy'] as const) for (const mode of ['lump', 'gpt'] as const) {
@@ -249,19 +249,19 @@ describe('buildResourceTradeRows without a road', () => {
 });
 
 describe('Quick deals quantities', () => {
-  it('quotes the whole lease to one eligible seller and keeps smaller sellers visible', () => {
+  it('quotes the whole amount to one eligible seller and keeps smaller sellers visible', () => {
     const view = makeView();
     view.players.push({ ...view.players[1], id: 3 });
-    view.diplomacy.spare_supply = { 0: { Coal: 0 }, 1: { Coal: 1 }, 2: { Coal: 2 }, 3: { Coal: 4 } };
+    view.diplomacy.spare_supply = { 0: { Coal: 0 }, 1: { Coal: 10 }, 2: { Coal: 20 }, 3: { Coal: 40 } };
     const seen: number[] = [];
     const rows = buildResourceTradeRows(view, [], { suggestTradeGold: (_, to, kind, gpt, terms) => {
       seen.push(to);
-      expect([kind, gpt, terms]).toEqual(['Trade', 0, [{ resource: 'Coal', amount: -3 }]]);
+      expect([kind, gpt, terms]).toEqual(['Trade', 0, [{ resource: 'Coal', amount: -30 }]]);
       return { acceptable: true, gold: 72, affordable: true };
-    } }, 'buy', 'Coal', 'lump', undefined, undefined, 3);
+    } }, 'buy', 'Coal', 'lump', undefined, undefined, 30);
     expect(seen).toEqual([3]);
     expect(rows[0]).toMatchObject({ team: 1, gold: 72, canQuickOffer: true });
-    expect(rows[1]).toMatchObject({ team: 2, reason: 'They have only 2 spare Coal.', canQuickOffer: false });
+    expect(rows[1]).toMatchObject({ team: 2, reason: 'They have only 20 Coal free.', canQuickOffer: false });
   });
 
   it('uses the connected Food limit per seat, including every Gold-a-turn probe', () => {

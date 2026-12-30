@@ -7,6 +7,7 @@ import { test, expect } from '../fixtures';
 import { coreFixture } from '../../src/test/coreFixture';
 import { improvementCity } from '../../src/test/improvementsFixture';
 import { eraTechs } from '../../src/data';
+import { stockRow } from '../../src/test/stockFixture';
 import { fromOffset, ring } from '../../src/hex';
 import { idxOf } from '../../src/test/fixtureEngine';
 import type { MState } from '../../src/test/fixtureState';
@@ -128,16 +129,16 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       views[state.seat] = {
         ...view,
         research: { ...view.research, era: 4, known: [] },
-        units: view.units.slice(0, 2).map((u, i) => ({ ...u, kind: i ? 'Cavalry' as const : 'Pikeman' as const, upgrade_need: i ? 'Oil' as const : 'Niter' as const, upgrade_supply_blocker: `No ${i ? 'Oil' : 'Niter'} to spare` })),
+        units: view.units.slice(0, 2).map((u, i) => ({ ...u, kind: i ? 'Cavalry' as const : 'Pikeman' as const, upgrade_need: i ? 'Oil' as const : 'Niter' as const, upgrade_supply_blocker: `Needs 10 ${i ? 'Oil' : 'Niter'}: you have 0.` })),
         cities: view.cities.map((c) => ({ ...c, detail: c.detail ? { ...c.detail, options: [] } : c.detail })),
-        supply: (view.supply ?? []).map((resource) => ['Niter', 'Oil'].includes(resource.resource)
-          ? { ...resource, revealed: true, supplied: { total: 0, parts: [] }, used: { total: 0, parts: [] }, idle: [], held: [], spare: 0 }
-          : resource),
+        stockpiles: (view.stockpiles ?? []).map((row) => ['Niter', 'Oil'].includes(row.kind)
+          ? { ...row, revealed: true, held: 0, set_aside: 0, income: { total: 0, parts: [] } }
+          : row),
       };
       game.setState({ views, techOpen: false });
     });
     await page.mouse.move(5, size.height / 2);
-    await shot(page, size, 'e24-neutral-zero-supply');
+    await shot(page, size, 'e24-neutral-empty-stockpiles');
     for (const resource of ['Niter', 'Oil']) {
       const chip = page.locator(`.supply-${resource.toLowerCase()}`);
       await expect(chip).toBeVisible();
@@ -227,38 +228,38 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
   test('Industrial empire: Iron, Niter, Coal and Oil each have a chip and their own breakdown', async ({ page }) => {
     const s = improvementCity({ techs: known([0, 1, 2, 3], ['Industrialization', 'Electricity']) });
     await loadFixture(page, coreFixture(s), 12);
-    await page.evaluate(() => {
+    await page.evaluate((stockpiles) => {
       const game = (window as unknown as GameWindow).legatum;
       const state = game.getState(), views = [...state.views!], view = views[state.seat];
-      views[state.seat] = { ...view, research: { ...view.research, era: 4 }, supply: [
-        { resource: 'Iron', revealed_by: 'IronWorking', revealed: true, supplied: { total: 9, parts: [['Iron near Pylos', 3], ['Iron near Sparta', 6]] }, used: { total: 8, parts: [['Forge in Pylos', 1], ['University in Sparta', 1], ['Pikeman ×6', 6]] }, idle: [], held: ['University in Pylos'], spare: 0 },
-        { resource: 'Niter', revealed_by: 'Gunpowder', revealed: true, supplied: { total: 3, parts: [['Niter near Pylos', 3]] }, used: { total: 1, parts: [['Bank in Pylos', 1]] }, idle: [], held: [], spare: 2 },
-        { resource: 'Coal', revealed_by: 'Industrialization', revealed: true, supplied: { total: 4, parts: [['Coal near Sparta', 4]] }, used: { total: 5, parts: [['Factory in Sparta', 1], ['Industrial Infantry ×4', 4]] }, idle: ['Industrial Infantry'], held: [], spare: -1 },
-        { resource: 'Oil', revealed_by: 'Combustion', revealed: true, supplied: { total: 2, parts: [['Oil near Pylos', 2]] }, used: { total: 1, parts: [['Research Lab in Pylos', 1]] }, idle: [], held: [], spare: 1 },
-      ] };
+      views[state.seat] = { ...view, research: { ...view.research, era: 4 }, stockpiles };
       game.setState({ views, techOpen: false });
-    });
+    }, [
+      stockRow('Iron', 24, { aside: 10, income: [['Iron near Pylos', 3], ['Iron near Sparta', 6], ['Forge in Pylos', -1]] }),
+      stockRow('Niter', 6, { income: [['Niter near Pylos', 3]] }),
+      stockRow('Coal', 0, { hint: 'Bring a Coal deposit inside your borders.' }),
+      stockRow('Oil', 112, { income: [['Oil near Pylos', 2]] }),
+    ]);
     const chips = page.locator('.supply-stat');
     await expect(chips).toHaveCount(4);
     await expect(chips.locator('.supply-resource-icon')).toHaveCount(4);
     await expect(page.locator('.supply-coal')).toHaveClass(/supply-era/);
-    await expect(page.locator('.supply-iron')).not.toHaveClass(/supply-short/);
-    await expect(page.locator('.supply-coal')).toHaveClass(/supply-short/);
-    await expect(page.getByTestId('supply-Iron')).toHaveText('0/9');
-    await expect(page.getByTestId('supply-Niter')).toHaveText('2/3');
-    await expect(page.getByTestId('supply-Coal')).toHaveText('0/4');
-    await expect(page.getByTestId('supply-Oil')).toHaveText('1/2');
+    // An empty stockpile alone is no alert.
+    await expect(page.locator('.supply-short')).toHaveCount(0);
+    await expect(page.getByTestId('supply-Iron')).toHaveText('14');
+    await expect(page.getByTestId('supply-Niter')).toHaveText('6');
+    await expect(page.getByTestId('supply-Coal')).toHaveText('0');
+    await expect(page.getByTestId('supply-Oil')).toHaveText('112');
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'e18-industrial-four-resource-chips');
     for (const resource of ['Iron', 'Niter', 'Coal', 'Oil']) {
       await page.locator(`.supply-${resource.toLowerCase()}`).click();
       const tip = page.locator('.supply-tip');
       await expect(tip).toBeVisible();
-      await expect(tip).toContainText(`${resource} supplied`);
-      if (resource === 'Iron') await expect(tip).toContainText('Saved for the University in Pylos1');
-      if (resource === 'Coal') await expect(tip).toContainText('Short by 1');
+      await expect(tip.locator('.bd-title')).toHaveText(resource);
+      if (resource === 'Iron') await expect(tip).toContainText('10 set aside for builds in progress');
+      if (resource === 'Coal') await expect(tip).toContainText('Bring a Coal deposit inside your borders.');
       await page.mouse.move(5, size.height / 2);
-      await shot(page, size, `e19-${resource.toLowerCase()}-supply-breakdown`);
+      await shot(page, size, `e19-${resource.toLowerCase()}-stockpile-tip`);
       await page.keyboard.press('Escape');
     }
   });
@@ -289,12 +290,12 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
 
   });
 
-  test('How to Play: strategic supply begins with Iron', async ({ page }) => {
+  test('How to Play: strategic resources begin with Iron', async ({ page }) => {
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^How to Play/ }).click();
     const guide = page.getByRole('dialog', { name: 'How to Play', exact: true });
     await guide.getByRole('button', { name: /Cities & research/ }).click();
-    await guide.getByRole('heading', { name: 'Resources: strategic supply begins with Iron' }).evaluate(scrollPaneTo);
+    await guide.getByRole('heading', { name: 'Resources: strategic resources begin with Iron' }).evaluate(scrollPaneTo);
     await page.mouse.move(5, 5);
     await shot(page, size, 'e15-guide-era-resources');
     await guide.locator('.guide-era-table').evaluate(scrollPaneTo);

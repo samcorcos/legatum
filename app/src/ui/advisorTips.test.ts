@@ -13,7 +13,8 @@ vi.mock('../cityFire', async (importOriginal) => {
 import { missionTree } from '../missions/catalog';
 import { FixtureClient } from '../test/fixtureEngine';
 import { hexAt, hexEq, neighbors, distance, tileIndex } from '../hex';
-import type { Event, Order, PlayerView, ProductionItem, SupplyView } from '../types';
+import type { Event, Order, PlayerView, ProductionItem } from '../types';
+import { stockRow } from '../test/stockFixture';
 import { advisorSuggestion } from './advisorModel';
 import { EARLY_WAR_TURNS, effectiveTipLog, strategyTip, TIP_COOLDOWN, TIP_GAP, tipRationState } from './advisorTips';
 import { ownerName } from '../barbarians';
@@ -27,13 +28,11 @@ async function game(turn = 20): Promise<PlayerView> {
   const v = client.view(0);
   v.turn = turn;
   v.economy = { ...v.economy, gold: 50 };
-  v.supply = [];
+  v.stockpiles = [];
   return v;
 }
 const mine = (v: PlayerView) => v.cities.find((c) => c.owner === v.me)!;
 const rival = (v: PlayerView) => v.players.find((p) => p.id !== v.me && p.team !== v.team)!;
-const iron = (over: Partial<SupplyView> = {}): SupplyView => ({ resource: 'Iron', revealed_by: 'BronzeWorking' as SupplyView['revealed_by'], revealed: true,
-  supplied: { total: 0, parts: [] }, used: { total: 0, parts: [] }, spare: 0, ...over });
 
 describe('situational tips', () => {
   it('warns about a war declared on the team and an exposed city, using a military Hard build', async () => {
@@ -439,7 +438,7 @@ describe('situational tips', () => {
     const city = mine(v);
     const spot = v.tiles.map((t, i) => ({ t, pos: hexAt(i, v.width) })).find(({ t, pos }) => t.explored && t.owner === null && distance(pos, city.pos) === 3)!;
     v.tiles[tileIndex(spot.pos, v.width, v.height)] = { ...spot.t, resource: 'Iron' };
-    v.supply = [iron()];
+    v.stockpiles = [stockRow('Iron', 0)];
     city.detail = { ...city.detail!, buyable_tiles: [{ tile: spot.pos, ring: 3, price: 75 }] };
     const buy = strategyTip(v, {});
     expect(buy).toMatchObject({ id: 'tip:resource:Iron', title: `Buy the Iron tile near ${city.name}`, steps: [{ target: { kind: 'tile' } }, { target: { kind: 'control', name: 'buyTile' } }, { target: { kind: 'tile', hex: spot.pos } }] });
@@ -452,7 +451,7 @@ describe('situational tips', () => {
     const other = strategyTip(v, {}, true, { kind: 'city', id: city.id }, [], city.id, {}, [], null, true, null, city.pos);
     expect(other).toMatchObject({ current: 2 });
     expect(other?.steps).toHaveLength(3);
-    expect(buy!.why).toBe(`You have no Iron, and some units and buildings need it. ${city.name} can buy it for 75 Gold; then improve it.`);
+    expect(buy!.why).toBe(`You have no Iron, and some units and buildings cost it. ${city.name} can buy it for 75 Gold; then improve it.`);
     expect(strategyTip(v, {}, false, { kind: 'city', id: city.id })?.current).toBe(1);
     // Not when the treasury is short, the city can't buy, or the tile is already ordered: then settle instead.
     v.economy.gold = 74;
@@ -465,7 +464,7 @@ describe('situational tips', () => {
     city.detail = { ...city.detail!, buy_tile_blocker: null };
     city.detail = { ...city.detail!, buyable_tiles: [] };
     expect(strategyTip(v, {})).toMatchObject({ title: 'Found a city near the Iron', steps: [{ target: { kind: 'tile', hex: spot.pos } }] });
-    v.supply = [iron({ deposits: [{ hex: spot.pos, city: city.id, mined: true, supply: 1 }], supplied: { total: 1, parts: [] } })];
+    v.stockpiles = [stockRow('Iron', 0, { income: 1, deposits: [{ hex: spot.pos, city: city.id, mined: true, supply: 1 }] })];
     expect(strategyTip(v, {})).toBeNull();
   });
 
@@ -558,7 +557,7 @@ describe('siege tip', () => {
     v.research.current = null;
     v.research.known = [...v.research.known, 'Mathematics'];
     unit.siege_offer = { price: { total: 0, parts: [] }, blocker: null };
-    v.supply = [{ resource: 'Iron', spare: 1 } as never];
+    v.stockpiles = [stockRow('Iron', 10)];
     const equip = strategyTip(v, {})!;
     expect(equip).toMatchObject({ title: 'Equip Siege to break Walls', current: 0,
       why: 'Walledton has Walls II. Siege lets a unit do more damage to them, and full damage to Walls up to level I.' });
@@ -566,13 +565,13 @@ describe('siege tip', () => {
     // The panel's Improve heading hides while a promotion waits, so the step names only the button.
     expect(equip.steps.at(-1)?.instruction).toBe('Click Siege.');
     expect(strategyTip(v, {}, false, { kind: 'unit', id: unit.id })!.current).toBe(1);
-    // This turn's orders took the last spare Iron, or the Gold: the unit's card blocks Siege, so the tip doesn't name it.
+    // This turn's orders took the last 10 Iron, or the Gold: the unit's card blocks Siege, so the tip doesn't name it.
     const other = { ...unit, id: 9001, pos: { q: 0, r: 0 }, siege_offer: null, upgrade_cost: 60, upgrade_breakdown: null, upgrade_need: 'Iron' as const };
     v.units.push(other);
     const spent: Order[] = [{ type: 'UpgradeUnit', unit: other.id }];
     v.economy = { ...v.economy, gold: 100 };
     expect(strategyTip(v, {}, false, null, spent)?.title).not.toBe('Equip Siege to break Walls');
-    v.supply = [{ resource: 'Iron', spare: 2 } as never];
+    v.stockpiles = [stockRow('Iron', 20)];
     expect(strategyTip(v, {}, false, null, spent)?.title).toBe('Equip Siege to break Walls');
     unit.siege_offer = { price: { total: 50, parts: [] }, blocker: null };
     expect(strategyTip(v, {}, false, null, spent)?.title).not.toBe('Equip Siege to break Walls');
@@ -599,17 +598,15 @@ describe('siege tip', () => {
   it('names the missing Iron or the trip home, and stays quiet at peace, far away or once the Walls fall', async () => {
     const { v, unit, walled, city } = await besieging();
     v.research.known = [...v.research.known, 'Mathematics'];
-    unit.siege_offer = { price: { total: 0, parts: [] }, blocker: 'Siege: needs 1 Iron: you have none yet.' };
-    v.supply = [iron({ supplied: { total: 0, parts: [] } })];
-    expect(strategyTip(v, {})).toMatchObject({ title: 'Get Iron to equip Siege', steps: [{ instruction: 'Bring an Iron deposit inside your borders.' }] });
-    // All of it leased out: it has a deposit, so the tip asks for another or a Mine.
-    v.supply = [iron({ supplied: { total: 0, parts: [['Iron near Rome', 1], ['Leased out', -1]] } })];
-    expect(strategyTip(v, {})?.steps[0].instruction).toBe('Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron.');
-    // Outside your borders the engine names the territory, never the Iron: with none to spare the tip still asks
+    unit.siege_offer = { price: { total: 0, parts: [] }, blocker: 'Siege: needs 10 Iron: you have 0. Bring an Iron deposit inside your borders.' };
+    v.stockpiles = [stockRow('Iron', 0)];
+    expect(strategyTip(v, {})).toMatchObject({ title: 'Get Iron to equip Siege', steps: [{ instruction: 'Needs 10 Iron: you have 0. Bring an Iron deposit inside your borders.' }] });
+    // Outside your borders the engine names the territory, never the Iron: with too little the tip still asks
     // for Iron, instead of sending the unit home for nothing.
     unit.siege_offer = { price: { total: 0, parts: [] }, blocker: 'Siege is equipped only in your own territory' };
-    expect(strategyTip(v, {})).toMatchObject({ title: 'Get Iron to equip Siege', steps: [{ instruction: 'Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron.' }] });
-    v.supply = [iron({ supplied: { total: 1, parts: [['Iron near Rome', 1]] }, spare: 1 })];
+    v.stockpiles = [stockRow('Iron', 4, { income: 2 })];
+    expect(strategyTip(v, {})).toMatchObject({ title: 'Get Iron to equip Siege', steps: [{ instruction: 'Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.' }] });
+    v.stockpiles = [stockRow('Iron', 10)];
     expect(strategyTip(v, {})).toMatchObject({ title: 'Equip Siege at home', steps: [{ target: { kind: 'tile', hex: unit.pos } }, { target: { kind: 'tile', hex: city.pos } }] });
     // A nearer city that you only occupy (Limited wars) refuses Siege.
     const plain = v.diplomacy;
@@ -636,7 +633,7 @@ describe('siege tip', () => {
   it('sends no unit home to equip Siege when city fire destroys it this turn', async () => {
     const { v, unit, walled, city } = await besieging();
     v.research.known = [...v.research.known, 'Mathematics'];
-    v.supply = [iron({ spare: 1 })];
+    v.stockpiles = [stockRow('Iron', 10)];
     unit.siege_offer = { price: { total: 0, parts: [] }, blocker: 'Siege is equipped only in your own territory' };
     // Nearer to the walled city than the other one, so it would be the one sent home.
     const doomed = { ...unit, id: 9001, pos: walled.pos };
@@ -655,7 +652,7 @@ describe('siege tip', () => {
     const { v, unit } = await besieging();
     v.research.known = [...v.research.known, 'Mathematics'];
     v.economy = { ...v.economy, gold: 500 };
-    v.supply = [iron({ supplied: { total: 1, parts: [['Iron near Rome', 1]] }, spare: 1 })];
+    v.stockpiles = [stockRow('Iron', 10)];
     unit.siege_offer = { price: { total: 0, parts: [] }, blocker: 'Siege is equipped only in your own territory' };
     const other = { ...unit, id: 9001, siege_offer: null, upgrade_cost: 60, upgrade_breakdown: null, upgrade_need: 'Iron' as const };
     v.units.push(other);
@@ -675,16 +672,16 @@ describe('upgrade and buy tips follow the Hard plan', () => {
     v.units.push(second);
     v.research.known = [...v.research.known, 'Mathematics'];
     const plan: Order[] = [{ type: 'UpgradeUnit', unit: first.id }, { type: 'UpgradeUnit', unit: second.id }];
-    const tip = (gold: number, spare: number, orders: Order[]) => {
+    const tip = (gold: number, iron: number, orders: Order[]) => {
       v.economy = { ...v.economy, gold };
-      v.supply = [iron({ spare })];
+      v.stockpiles = [stockRow('Iron', iron)];
       return strategyTip(v, {}, false, null, orders, null, {}, [], plan);
     };
-    expect(tip(200, 2, [])?.why).toMatch(/for 60 Gold\.$/);
+    expect(tip(200, 20, [])?.why).toMatch(/for 60 Gold\.$/);
     // One is ordered: the tip moves on to the other while there is Gold and Iron for it.
-    expect(tip(120, 2, [plan[0]!])).toMatchObject({ id: 'tip:upgrade', steps: [{ target: { kind: 'tile', hex: second.pos } }, {}] });
-    expect(tip(119, 2, [plan[0]!])?.id).not.toBe('tip:upgrade');
-    expect(tip(120, 1, [plan[0]!])?.id).not.toBe('tip:upgrade');
+    expect(tip(120, 20, [plan[0]!])).toMatchObject({ id: 'tip:upgrade', steps: [{ target: { kind: 'tile', hex: second.pos } }, {}] });
+    expect(tip(119, 20, [plan[0]!])?.id).not.toBe('tip:upgrade');
+    expect(tip(120, 10, [plan[0]!])?.id).not.toBe('tip:upgrade');
   });
 
   it('points at a unit the Hard plan upgrades, then the Upgrade button, only when it is affordable', async () => {
@@ -1041,7 +1038,7 @@ describe('coalition tip', () => {
     // A Jet Fighter that can upgrade now comes before building one, and its card is one more click than the tile's units.
     v.aircraft = [{ id: 99, owner: v.me, kind: 'JetFighter', city: city.id, hp: 100, upgrade_options: [{ via: 'StealthFighter', to: 'StealthFighter', cost: 100 }] } as never];
     v.economy = { ...v.economy, gold: 500 };
-    v.supply = [{ resource: 'Silicon', spare: 1 } as never];
+    v.stockpiles = [stockRow('Silicon', 10)];
     expect(tip()!.id).toBe(id);
     expect(tip()!.title).toBe('Upgrade your Jet Fighter');
     expect(tip()!.current).toBe(0);

@@ -94,6 +94,14 @@ export function ammoniaPlant(city: CityView): 'working' | 'building' | null {
   return d?.producing?.kind === 'Building' && d.producing.building === 'HaberBoschPlant' ? 'building' : null;
 }
 
+/** What a working Factory turns into what each turn. Its Steel stops when work on a Haber–Bosch Plant starts (core `industry::steel_diverted`). */
+export function factoryNote(plant: 'working' | 'building' | null): string {
+  const machines = '1 Steel + 1 Oil → 1 Machines';
+  if (plant === 'working') return `${machines}, plus 2 Niter each turn`;
+  if (plant === 'building') return `${machines} each turn. No Steel while the Haber–Bosch Plant is built`;
+  return `1 Iron → 1 Steel, then ${machines} each turn`;
+}
+
 /** Working Forges (including those upgraded into Factories) making Steel. */
 export const cityHasWorkingForge = (view: Pick<PlayerView, 'industry'>, cityId: number): boolean =>
   Boolean(view.industry?.forge_cities?.includes(cityId));

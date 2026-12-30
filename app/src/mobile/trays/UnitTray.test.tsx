@@ -3,6 +3,7 @@ import { act } from 'react';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../../test/fixtureEngine';
+import { stockRow } from '../../test/stockFixture';
 import { HORSE_MOUNTED, NO_CLASS_BONUS, UNIT_STATS } from '../../data';
 import { Game } from '../../engineGame';
 import { tileIndex } from '../../hex';
@@ -51,15 +52,13 @@ it("a busy unit's tray keeps Fortify and Skip turn; a blocked order is no orb on
 
 it("the page names Siege once in the reason it can't be added", () => {
   const { unit, v } = busy();
-  const none = { resource: 'Iron', revealed: true, revealed_by: null, supplied: { total: 0, parts: [] }, used: { total: 0, parts: [] }, idle: [], held: [], spare: 0 };
-  const used = { ...none, supplied: { total: 2, parts: [['Iron near Bern', 2]] }, used: { total: 2, parts: [['Pikeman ×2', 2]] } };
   const lines = [
-    ['Siege: needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders.', 'Siege needs 1 Iron. You have no Iron: bring an Iron deposit inside your borders.', none],
-    ['Siege: no Iron to spare: all 2 of your Iron are in use. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron.', 'Siege needs 1 Iron. No spare Iron (2 in use): claim another Iron deposit or build a Mine on one (+1 Iron).', used],
-    ['Siege is equipped only in your own territory', 'Siege is equipped only in your own territory.', none],
+    ['Siege: needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.', 'Siege needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.', stockRow('Iron', 4, { income: 2 })],
+    ['Siege: needs 10 Iron: you have 0. Bring an Iron deposit inside your borders.', 'Siege needs 10 Iron: you have 0. Bring an Iron deposit inside your borders.', stockRow('Iron', 0, { hint: 'Bring an Iron deposit inside your borders.' })],
+    ['Siege is equipped only in your own territory', 'Siege is equipped only in your own territory.', stockRow('Iron', 0, { hint: 'Bring an Iron deposit inside your borders.' })],
   ] as const;
-  for (const [blocker, line, supply] of lines) {
-    render(<UnitPage unit={{ ...unit, siege_offer: { ...unit.siege_offer!, blocker } }} view={{ ...v, supply: [supply] } as unknown as PlayerView} onClose={() => {}} />);
+  for (const [blocker, line, iron] of lines) {
+    render(<UnitPage unit={{ ...unit, siege_offer: { ...unit.siege_offer!, blocker } }} view={{ ...v, stockpiles: [iron] }} onClose={() => {}} />);
     const rules = document.querySelector('[data-testid="unit-rules"]')!.textContent!;
     expect(rules).toContain(line);
     expect(rules).not.toMatch(/Siege: siege/i);
@@ -67,24 +66,22 @@ it("the page names Siege once in the reason it can't be added", () => {
   }
 });
 
-it('one shortage that blocks the upgrade and Siege is said once, with no Mine to build when you have no deposit', () => {
+it('one shortage that blocks the upgrade and Siege is said once', () => {
   const { unit, v } = busy();
-  const none = { resource: 'Iron', revealed: true, revealed_by: null, supplied: { total: 0, parts: [] }, used: { total: 0, parts: [] }, idle: [], held: [], spare: 0 };
-  const why = 'Needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders.';
+  const why = 'Needs 10 Iron: you have 0. Bring an Iron deposit inside your borders.';
   const spearman: UnitView = { ...unit, kind: 'Spearman', upgrade_to: 'Phalangite', upgrade_cost: 0, upgrade_need: 'Iron', upgrade_supply_blocker: why };
   const tiles = v.tiles.map((t, i) => (i === tileIndex(unit.pos, v.width, v.height) ? { ...t, owner: v.me } : t));
   const known = [...v.research.known, UNIT_STATS.Phalangite.requires!];
-  const at = { ...v, tiles, research: { ...v.research, known }, supply: [none] } as unknown as PlayerView;
+  const at = { ...v, tiles, research: { ...v.research, known }, stockpiles: [stockRow('Iron', 0, { hint: 'Bring an Iron deposit inside your borders.' })] };
   const rules = (siege: string | null) => {
     cleanup();
     render(<UnitPage unit={{ ...spearman, siege_offer: siege ? { ...unit.siege_offer!, blocker: siege } : null }} view={at} onClose={() => {}} />);
     return document.querySelector('[data-testid="unit-rules"]')!.textContent!;
   };
   const both = rules(`Siege: ${why[0]!.toLowerCase()}${why.slice(1)}`);
-  expect(both).toContain('Siege and the upgrade to Phalangite each need 1 Iron. You have no Iron: bring an Iron deposit inside your borders.');
+  expect(both).toContain('Siege and the upgrade to Phalangite each need 10 Iron: you have 0. Bring an Iron deposit inside your borders.');
   expect(both.match(/Iron deposit/g)).toHaveLength(1);
-  expect(both).not.toContain('Mine');
-  expect(rules(null)).toContain('The upgrade to Phalangite needs 1 Iron. You have no Iron: bring an Iron deposit inside your borders.');
+  expect(rules(null)).toContain('The upgrade to Phalangite needs 10 Iron: you have 0. Bring an Iron deposit inside your borders.');
 });
 
 it("a rider's page explains Harrying once", () => {

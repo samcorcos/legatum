@@ -1,3 +1,4 @@
+import { stockRow } from '../../src/test/stockFixture';
 import { testWithFailingRequests as test, expect } from '../fixtures';
 import { startOnline } from '../startOnline';
 import { SIZES, shot } from './helpers';
@@ -52,17 +53,16 @@ for (const size of SIZES) test(`pause an online game ${size.name}`, async ({ pag
       await guest.evaluate(() => (window as unknown as { legatum: { setState(s: object): void } }).legatum.setState({ selection: null }));
       await expect(guest.locator('.m-turn [role="timer"]')).toHaveText('Paused');
       // Play goes on, so who is away and the supply coins stay clear of the banner. Staged in the store, render only.
-      await guest.evaluate(() => {
-        type Seat = { seat: number }; type View = { supply: unknown };
+      await guest.evaluate((coins) => {
+        type Seat = { seat: number }; type View = { stockpiles: unknown };
         const store = (window as unknown as { legatum: { getState(): { net: { seats: Seat[] }; views: View[] }; setState(s: object): void } }).legatum;
         const { net, views } = store.getState();
         (window as unknown as { before: object }).before = { net, views };
-        const coin = (resource: string) => ({ resource, revealed: true, revealed_by: 'IronWorking', supplied: { total: 2, parts: [['Deposit', 2]] }, used: { total: 1, parts: [['Spearman', 1]] }, idle: [], held: [], spare: 1 });
         store.setState({
           net: { ...net, seats: net.seats.map((x) => x.seat === 0 ? { ...x, connected: false, reserved: true, stand_in: true } : x) },
-          views: [{ ...views[0], supply: ['Horses', 'Iron', 'Coal', 'Oil'].map(coin) }],
+          views: [{ ...views[0], stockpiles: coins }],
         });
-      });
+      }, (['Iron', 'Niter', 'Coal', 'Oil'] as const).map((kind) => stockRow(kind, 12, { income: 2 })));
       const banner = (await guest.getByTestId('paused-banner').boundingBox())!;
       for (const mark of [guest.getByTestId('away-plaque'), guest.locator('.m-coins')]) {
         await expect(mark).toBeVisible();

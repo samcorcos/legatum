@@ -28,7 +28,7 @@ export const eraResource = (era0: number): Resource | null => ERA_RESOURCES[Math
 /** Industry's works, as their tooltips, the command bar and the unit cards put them. */
 export const STEEL_RULE = `Each working Forge turns 1 Iron into 1 Steel each turn. A Factory keeps this unless its city has a Haber–Bosch Plant. Each ${COST} Steel you have free also lets one Factory city send Production by road.`;
 export const MUNITIONS_RULE = `Each Munitions Works turns 1 Niter and 1 Coal into 1 Munitions, up to ${RULES.industry.munitionsPerWorks} times each turn.`;
-export const MICROCHIPS_RULE = `Each Chip Fab turns 1 Machines and 1 Silicon into ${RULES.industry.microchipsPerFab} Microchips each turn. Until Nuclear Fission it also uses 1 Oil.`;
+export const MICROCHIPS_RULE = `Each Chip Fab turns 1 Machines and 1 Silicon into ${RULES.industry.microchipsPerFab} Microchips each turn. Until Nuclear Fission it also takes 1 Oil.`;
 export const MACHINES_RULE = 'Each working Factory turns 1 Steel and 1 Oil into 1 Machines each turn.';
 export const KEPT_RULE = `These buildings always leave you ${KEPT} of each material they use.`;
 
@@ -197,7 +197,7 @@ export function resourceBenefitLines(r: Resource, known: readonly TechId[], fact
   const bonus = YIELD_WORD.filter(([k]) => gain[k]).map(([k, word]) => `+${gain[k]} ${word}`).join(', ');
   const lines = bonus ? [`${bonus} with ${aWorks(r)}`] : info.class === 'Strategic' ? [] : [emptyBonusLine(r, faction, watching)];
   if (info.class === 'Strategic') {
-    lines.push(`Gives ${supplyPerDeposit(faction)} ${info.name} a turn inside ${!watching ? 'your' : holder ? possessiveName(holder) : 'an empire’s'} borders, ${supplyPerDeposit(faction) + supplyPerMine(faction)} with ${aWorks(r)}`);
+    lines.push(`+${supplyPerDeposit(faction)} ${info.name} a turn inside ${!watching ? 'your' : holder ? possessiveName(holder) : 'an empire’s'} borders, +${supplyPerDeposit(faction) + supplyPerMine(faction)} with ${aWorks(r)}`);
     // What the resource is for, so a first-time player can tell Niter from Coal by the card alone.
     const users = resourceUsers(r, faction, industry);
     if (users) lines.push(`Used by ${watching ? users.replace(/^your /, '') : users}`);
