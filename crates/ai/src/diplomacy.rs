@@ -197,6 +197,19 @@ pub(crate) fn caller_commitment_active(v: &PlayerView, against: TeamId) -> bool 
     pending_outgoing_call_in(v, against) || ally_recently_joined_age_in(v, against).is_some()
 }
 
+/// Bounded Peace-score continuation premium on Hard when `other` is an imminent public leader
+/// 1 VP short of victory (`s.vp + 1 >= s.target`, pre-Hold, no living third Victory Hold) and
+/// we have an active or strike-capable war front against `other`. Gold-independent and monotone
+/// across `-999..=999` Gold: calibrated at `50` (`-50`) because a weaker active challenger
+/// typically carries `+42..+48` base peace score (`base 10 + war age 20 + army advantage 25 -
+/// aggression 7..13`), so `-50` blocks free Peace (`0g`) while substantial tribute (`<= 500g`,
+/// well inside `MAX_DEAL_GOLD = 999`) still clears monotonically.
+pub(crate) const PRE_HOLD_PEACE_PREMIUM: i32 = 50;
+
+/// Maximum idle turns (since last fight or war start) for a ground-reachable war to count as
+/// an active front for `pre_hold_peace_premium` before units reach immediate contact range.
+const PRE_HOLD_ACTIVE_WAR_IDLE_TURNS: u32 = 8;
+
 /// Whether we have known the other teams long enough to offer an Alliance.
 pub fn alliance_acquainted(view: &PlayerView) -> bool {
     view.turn > ALLIANCE_ACQUAINTANCE_TURNS
@@ -784,9 +797,10 @@ impl Planner<'_> {
     /// that matters is with a rival leader (`rival_leader_pull`'s leaders). None when the gene
     /// is off, no such leader exists, `enemy` is that leader's ally (a Peace with it frees
     /// nothing against the leader), we declared/voluntarily joined this war fewer than
-    /// `FRESH_WAR_TURNS` ago and are not collapsing, or caller commitment is active without a
-    /// `caller_commitment_exempt` escape (endangered, collapsing, city falling, war reversal,
-    /// own Hold, walled Rome, or coalition disengage).
+    /// `FRESH_WAR_TURNS` ago and are not collapsing, caller commitment is active without a
+    /// `caller_commitment_exempt` escape, or `pre_hold_peace_premium(enemy) < 0` (so settling
+    /// for another rival never cancels out the pre-Hold 1-VP-short continuation premium when no
+    /// third party holds victory).
     pub(crate) fn settle_pull(&self, enemy: TeamId) -> Option<i32> {
         let gene = self.decisions.settle_for_runaway;
         if gene <= 0 || self.difficulty != legatum_core::AiDifficulty::Hard {
@@ -799,6 +813,7 @@ impl Planner<'_> {
         if (self.chose_fresh_war(enemy) && !self.collapsing())
             || (caller_commitment_active(v, enemy)
                 && !self.caller_commitment_exempt(enemy, coalition_disengage(v, enemy)))
+            || self.pre_hold_peace_premium(enemy) < 0
         {
             return None;
         }
@@ -923,6 +938,381 @@ impl Planner<'_> {
                 self.treaty_score(enemy, TreatyKind::Peace, &peace, budget)
                     .is_some_and(|s| s >= 0)
             })
+    }
+
+    /// Whether capturing `city` directly advances a decisive VP or capitals closeout
+    /// (capital capture/race VP, live goal VP swing, or a conquest-mission VP city).
+    /// Never exempts ordinary non-VP towns merely because our own team is at 9 VP.
+    fn decisive_side_war_city(&self, city: &legatum_core::view::CityView) -> bool {
+        city.is_capital
+            || self.capital_capture_vp(city) > 0
+            || self.capital_race_vp(city) > 0
+            || self.capture_goal_swing(city).0 > 0
+            || self.conquest_victory_value(city) > 0
+    }
+
+    fn decisive_side_war_capture_against(&self, against: TeamId) -> bool {
+        self.strike_against(against).is_some_and(|strike| {
+            self.view()
+                .cities
+                .iter()
+                .any(|c| c.pos == strike.pos && self.decisive_side_war_city(c))
+        })
+    }
+
+    fn rome_second_target_is_decisive(&self) -> bool {
+        self.campaigns
+            .rome_second_target
+            .and_then(|id| self.view().cities.iter().find(|c| c.id == id))
+            .is_some_and(|c| self.decisive_side_war_city(c))
+    }
+
+    /// Whether Hard already has an active plan targeting a living rival `VictoryHold` holder.
+    /// Rome's unpriced opening/second-war overrides must not overwrite such a plan (even with
+    /// an opening `Campaign` on a distant city of the holder that would stall behind muster
+    /// readiness checks).
+    pub(crate) fn active_plan_targets_rival_hold(&self) -> bool {
+        if self.difficulty != legatum_core::AiDifficulty::Hard {
+            return false;
+        }
+        let v = self.view();
+        self.campaigns
+            .plan
+            .active
+            .as_ref()
+            .and_then(|p| p.kind.war_target())
+            .is_some_and(|t| crate::hold::rival_hold_of(v, t).is_some())
+    }
+
+    /// Whether an active rival `VictoryHold` blocks Rome's unpriced opening or second-war
+    /// override from targeting `city` or overwriting an active plan already aimed at a living
+    /// rival Hold holder.
+    pub(crate) fn rome_override_blocked_by_rival_hold(
+        &self,
+        city: &legatum_core::view::CityView,
+    ) -> bool {
+        if self.difficulty != legatum_core::AiDifficulty::Hard {
+            return false;
+        }
+        let v = self.view();
+        if crate::hold::rival_hold(v).is_none() {
+            return false;
+        }
+        if self.active_plan_targets_rival_hold() {
+            return true;
+        }
+        let against = v.team_of(city.owner);
+        if crate::hold::rival_hold_of(v, against).is_some() {
+            return false;
+        }
+        !v.teams_at_war(v.team, against)
+            && !self.defensive_war_necessity(against)
+            && !self.decisive_side_war_city(city)
+    }
+
+    /// Whether Hard's active rival `VictoryHold` governance blocks a discretionary fallback or
+    /// shortcut `DeclareWar` against `against` (so fallback/Sparta/Rome overrides do not silently
+    /// bypass `plan.rs::new_war_terms`). Preserves attacks on every rival Hold holder, existing
+    /// wars, credible defensive necessities, and decisive high-value captures.
+    pub(crate) fn rival_hold_blocks_discretionary_side_war(&self, against: TeamId) -> bool {
+        if self.difficulty != legatum_core::AiDifficulty::Hard {
+            return false;
+        }
+        let v = self.view();
+        !v.teams_at_war(v.team, against)
+            && crate::hold::rival_hold(v).is_some()
+            && crate::hold::rival_hold_of(v, against).is_none()
+            && !self.defensive_war_necessity(against)
+            && !self.decisive_side_war_capture_against(against)
+    }
+
+    /// Whether our active War with `enemy` has an active, strike-capable combat front using
+    /// strictly proposer-observable evidence (Pillar 5 safe in the shared quote/reply scorer):
+    /// - recent recorded attack orders against `enemy` in this war (`war_fights` within 8 turns),
+    /// - a visible `enemy` non-Scout ground unit directly pressing one of our cities within
+    ///   mutual unobstructed `UNIT_SIGHT` with a local mutually visible ground path or legal
+    ///   ranged attack (never reading unseen city HP or global exploration),
+    /// - an own non-Scout ground military unit that `enemy` directly observes (inside `enemy`
+    ///   territory, within mutual unobstructed `CITY_SIGHT` of a currently visible `enemy` city,
+    ///   or within mutual unobstructed `UNIT_SIGHT` of a visible `enemy` military unit) AND that
+    ///   has a local mutually visible ground path (checking mutual visibility on both intermediate
+    ///   and destination tiles, never consulting fogged city memory, global `movement_path`, or
+    ///   distant fogged tiles, and using `v.can_cross_mountains` for Swiss mountain passage) or
+    ///   legal ranged attack against a currently visible `enemy` city or visible military unit,
+    /// - an own-team strike aircraft based in an own city with mutual unobstructed sight to a
+    ///   currently visible `enemy` city (`CITY_SIGHT`) or visible `enemy` military unit
+    ///   (`UNIT_SIGHT`) within legal strike range (`air_sightings`-safe).
+    pub(crate) fn has_active_war_front(&self, enemy: TeamId) -> bool {
+        let v = self.view();
+        let Some(war) = v
+            .diplomacy
+            .relations
+            .iter()
+            .find(|r| r.between(v.team, enemy) && r.state == RelationState::War)
+        else {
+            return false;
+        };
+        let recent_combat = self
+            .campaigns
+            .plan
+            .war_fights
+            .get(&enemy)
+            .is_some_and(|&turn| {
+                turn >= war.effective_turn
+                    && v.turn.saturating_sub(turn) <= PRE_HOLD_ACTIVE_WAR_IDLE_TURNS
+            });
+        if recent_combat {
+            return true;
+        }
+        let tile_visible = |pos: Hex| v.tile(pos).is_some_and(|t| t.visible);
+        let los_clear = |from: Hex, to: Hex| {
+            legatum_core::los::blocker(from, to, |h| {
+                v.tile(h).filter(|t| t.explored).and_then(|t| t.terrain)
+            })
+            .is_none()
+        };
+        let pos_seen_by_enemy = |pos: Hex| -> bool {
+            v.tile(pos).is_some_and(|t| {
+                t.owner
+                    .is_some_and(|o| !o.is_barbarian() && v.team_of(o) == enemy)
+            }) || v.cities.iter().any(|c| {
+                c.visible
+                    && tile_visible(c.pos)
+                    && !c.owner.is_barbarian()
+                    && v.team_of(c.owner) == enemy
+                    && pos.distance(c.pos) <= legatum_core::data::CITY_SIGHT
+                    && los_clear(c.pos, pos)
+                    && los_clear(pos, c.pos)
+            }) || v.units.iter().any(|e| {
+                tile_visible(e.pos)
+                    && !e.owner.is_barbarian()
+                    && v.team_of(e.owner) == enemy
+                    && e.military
+                    && pos.distance(e.pos) <= legatum_core::data::UNIT_SIGHT
+                    && los_clear(e.pos, pos)
+                    && los_clear(pos, e.pos)
+            })
+        };
+        let knows_steel = v.research.known.contains(&legatum_core::TechId::Steel);
+        let can_ranged_hit = |u: &legatum_core::view::UnitView, target: Hex, steel: bool| {
+            let stats = legatum_core::data::unit_stats(u.kind);
+            let walled_garrison = v.cities.iter().any(|c| {
+                c.pos == u.pos
+                    && !c.owner.is_barbarian()
+                    && v.team_of(c.owner) == v.team_of(u.owner)
+                    && c.walls
+            });
+            stats.ranged > 0
+                && u.pos.distance(target) >= 1
+                && u.pos.distance(target) <= stats.range
+                && legatum_core::los::ranged_clear_with_tech(
+                    u.kind,
+                    steel,
+                    walled_garrison,
+                    u.pos,
+                    target,
+                    |h| v.tile(h).filter(|t| t.explored).and_then(|t| t.terrain),
+                )
+        };
+        // Bounded local BFS restricted strictly to tiles observed by BOTH sides (including the
+        // destination tile; never calling global `movement_path` and never treating unexplored
+        // terrain as passable).
+        let local_ground_reachable = |mover: &legatum_core::view::UnitView,
+                                      target: Hex,
+                                      tile_allowed_by_both: &dyn Fn(Hex) -> bool|
+         -> bool {
+            if mover.pos == target {
+                return true;
+            }
+            if mover.pos.distance(target) > 4 {
+                return false;
+            }
+            let tile_passable = |h: Hex| -> bool {
+                let Some(t) = v.tile(h) else {
+                    return false;
+                };
+                if !t.explored {
+                    return false;
+                }
+                let Some(terrain) = t.terrain else {
+                    return false;
+                };
+                let terrain_ok = match terrain {
+                    legatum_core::Terrain::Ocean => false,
+                    legatum_core::Terrain::Mountains => v.can_cross_mountains(mover.owner),
+                    legatum_core::Terrain::Coast => {
+                        v.tile(mover.pos).and_then(|mt| mt.terrain)
+                            == Some(legatum_core::Terrain::Coast)
+                    }
+                    _ => true,
+                };
+                terrain_ok && v.passage_allowed(mover.owner, mover.kind, t.owner)
+            };
+            if !tile_allowed_by_both(target) || !tile_passable(target) {
+                return false;
+            }
+            let mut visited = Vec::with_capacity(24);
+            let mut queue = std::collections::VecDeque::with_capacity(24);
+            visited.push(mover.pos);
+            queue.push_back((mover.pos, 0u8));
+            while let Some((cur, steps)) = queue.pop_front() {
+                if steps >= 4 {
+                    continue;
+                }
+                for nb in cur.neighbors() {
+                    if nb == target {
+                        return true;
+                    }
+                    if visited.contains(&nb) {
+                        continue;
+                    }
+                    if !tile_allowed_by_both(nb) || !tile_passable(nb) {
+                        continue;
+                    }
+                    visited.push(nb);
+                    queue.push_back((nb, steps + 1));
+                }
+            }
+            false
+        };
+        // Incoming pressure observable by both sides without reading unseen city HP.
+        let enemy_pressing_our_city = self.ctx.enemy_units.iter().any(|e| {
+            tile_visible(e.pos)
+                && !e.owner.is_barbarian()
+                && v.team_of(e.owner) == enemy
+                && e.military
+                && e.kind != UnitKind::Scout
+                && !legatum_core::data::is_aircraft(e.kind)
+                && self.ctx.own_cities.iter().any(|c| {
+                    e.pos.distance(c.pos) <= legatum_core::data::UNIT_SIGHT
+                        && los_clear(e.pos, c.pos)
+                        && los_clear(c.pos, e.pos)
+                        && (local_ground_reachable(e, c.pos, &|nb| {
+                            (nb.distance(e.pos) <= 1
+                                || (nb.distance(e.pos) <= legatum_core::data::UNIT_SIGHT
+                                    && los_clear(e.pos, nb)))
+                                && (nb.distance(c.pos) <= 1
+                                    || (nb.distance(c.pos) <= legatum_core::data::CITY_SIGHT
+                                        && los_clear(c.pos, nb)))
+                        }) || can_ranged_hit(
+                            e,
+                            c.pos,
+                            legatum_core::data::indirect_fire(e.kind, true),
+                        ))
+                })
+        });
+        if enemy_pressing_our_city {
+            return true;
+        }
+        let ground_contact = self.ctx.own_units.iter().any(|u| {
+            u.military
+                && u.kind != UnitKind::Scout
+                && !legatum_core::data::is_aircraft(u.kind)
+                && pos_seen_by_enemy(u.pos)
+                && {
+                    let allowed = |nb: Hex| {
+                        pos_seen_by_enemy(nb)
+                            && (nb.distance(u.pos) <= 1
+                                || (nb.distance(u.pos) <= legatum_core::data::UNIT_SIGHT
+                                    && los_clear(u.pos, nb)))
+                    };
+                    v.cities.iter().any(|c| {
+                        c.visible
+                            && tile_visible(c.pos)
+                            && !c.owner.is_barbarian()
+                            && v.team_of(c.owner) == enemy
+                            && (local_ground_reachable(u, c.pos, &allowed)
+                                || (allowed(c.pos) && can_ranged_hit(u, c.pos, knows_steel)))
+                    }) || v.units.iter().any(|e| {
+                        tile_visible(e.pos)
+                            && !e.owner.is_barbarian()
+                            && v.team_of(e.owner) == enemy
+                            && e.military
+                            && (local_ground_reachable(u, e.pos, &allowed)
+                                || (allowed(e.pos) && can_ranged_hit(u, e.pos, knows_steel)))
+                    })
+                }
+        });
+        if ground_contact {
+            return true;
+        }
+        v.aircraft.iter().any(|a| {
+            if v.team_of(a.owner) != v.team {
+                return false;
+            }
+            let stats = legatum_core::data::unit_stats(a.kind);
+            if stats.ranged <= 0 {
+                return false;
+            }
+            let Some(base) = v
+                .cities
+                .iter()
+                .find(|c| c.id == a.city && c.owner == a.owner)
+            else {
+                return false;
+            };
+            let unlimited = legatum_core::data::has_unlimited_air_range(a.kind);
+            let in_range = |pos: Hex| {
+                let d = base.pos.distance(pos);
+                d >= 1 && (unlimited || d <= stats.range)
+            };
+            v.cities.iter().any(|c| {
+                c.visible
+                    && tile_visible(c.pos)
+                    && !c.owner.is_barbarian()
+                    && v.team_of(c.owner) == enemy
+                    && in_range(c.pos)
+                    && base.pos.distance(c.pos) <= legatum_core::data::CITY_SIGHT
+                    && los_clear(c.pos, base.pos)
+                    && los_clear(base.pos, c.pos)
+            }) || v.units.iter().any(|e| {
+                tile_visible(e.pos)
+                    && !e.owner.is_barbarian()
+                    && v.team_of(e.owner) == enemy
+                    && e.military
+                    && in_range(e.pos)
+                    && base.pos.distance(e.pos) <= legatum_core::data::UNIT_SIGHT
+                    && los_clear(e.pos, base.pos)
+                    && los_clear(base.pos, e.pos)
+            })
+        })
+    }
+
+    /// Bounded Peace-score continuation premium on Hard when `other` is an imminent public leader
+    /// 1 VP short of victory (`s.vp + 1 >= s.target`, pre-Hold) and no living third party holds a
+    /// `VictoryHold`. Gold-independent and monotone in `peace_terms` so actively fighting empires
+    /// do not grant free Peace to a 9-VP leader while substantial tribute still clears.
+    /// Exempts unreachable/inactive fronts, survival emergencies (`collapsing`, `city_falling_to`,
+    /// `severe_war_reversal`, `endangered_by`), our own active `VictoryHold`, and third-party Holds.
+    pub(crate) fn pre_hold_peace_premium(&self, other: TeamId) -> i32 {
+        if self.difficulty != legatum_core::AiDifficulty::Hard {
+            return 0;
+        }
+        let v = self.view();
+        if other == v.team || !v.teams_at_war(v.team, other) {
+            return 0;
+        }
+        let imminent_pre_hold = v.standings.iter().any(|s| {
+            s.team == other
+                && s.target > 0
+                && s.victory_hold.is_none()
+                && s.vp.saturating_add(1) >= s.target
+                && v.players.iter().any(|p| p.team == other && p.alive)
+        });
+        if !imminent_pre_hold
+            || crate::hold::holds(v)
+                .iter()
+                .any(|h| h.team != v.team && h.team != other)
+            || crate::hold::own_hold(v).is_some()
+            || self.collapsing()
+            || self.city_falling_to(other)
+            || self.severe_war_reversal(other)
+            || self.endangered_by(other)
+            || !self.has_active_war_front(other)
+        {
+            return 0;
+        }
+        -PRE_HOLD_PEACE_PREMIUM
     }
 
     /// Public city counts plus a recent declared war identify a locally expanding
@@ -1832,6 +2222,7 @@ impl Planner<'_> {
                     // finishes assembling. After a first capture, start this local
                     // follow-up while the army is already on its border.
                     if !breach
+                        && !self.rival_hold_blocks_discretionary_side_war(against)
                         && v.cities.iter().any(|city| {
                             v.team_of(city.owner) == against
                                 && (self.sparta_open_followup(city)
@@ -1889,6 +2280,9 @@ impl Planner<'_> {
                                 a.order.clone(),
                             ));
                         }
+                        continue;
+                    }
+                    if self.rival_hold_blocks_discretionary_side_war(against) {
                         continue;
                     }
                     let coalition = target == Some(against) && against != v.team;
@@ -2119,23 +2513,61 @@ impl Planner<'_> {
         }
         if let Some(city) = self.rome_opening_city() {
             let against = v.team_of(city.owner);
-            // Keep the opening's one target. The normal prospective siege forecast waits
-            // for a complete assault; here the three melee are already at its door.
-            decisions.retain(|order| !matches!(order, Order::DeclareWar { .. }));
-            if !city.walls
-                && !v.teams_at_war(v.team, against)
-                && self.rome_opening_ready(city)
-                && let Some(order) = v.diplomacy.actions.iter().find(|action| {
-                    action.blocked_reason.is_none()
-                        && matches!(action.order, Order::DeclareWar { against: team, breach: false } if team == against)
-                })
-            {
-                decisions.push(order.order.clone());
+            let has_holder_war = decisions.iter().any(|o| {
+                matches!(o, Order::DeclareWar { against: t, .. }
+                    if crate::hold::rival_hold_of(v, *t).is_some())
+            });
+            let ready_order =
+                (!city.walls && !v.teams_at_war(v.team, against) && self.rome_opening_ready(city))
+                    .then(|| {
+                        v.diplomacy.actions.iter().find(|action| {
+                            action.blocked_reason.is_none()
+                                && matches!(
+                                    action.order,
+                                    Order::DeclareWar {
+                                        against: team,
+                                        breach: false
+                                    } if team == against
+                                )
+                        })
+                    })
+                    .flatten();
+            let hold_blocked = self.difficulty == legatum_core::AiDifficulty::Hard
+                && crate::hold::rival_hold(v).is_some()
+                && ((has_holder_war
+                    && (crate::hold::rival_hold_of(v, against).is_none()
+                        || ready_order.is_none()))
+                    || self.rome_override_blocked_by_rival_hold(city));
+            if !hold_blocked {
+                // Keep the opening's one target. The normal prospective siege forecast waits
+                // for a complete assault; here the three melee are already at its door.
+                decisions.retain(|order| !matches!(order, Order::DeclareWar { .. }));
+                if let Some(order) = ready_order {
+                    decisions.push(order.order.clone());
+                }
             }
         }
         if let Some(order) = self.rome_second_declaration() {
-            decisions.retain(|existing| !matches!(existing, Order::DeclareWar { .. }));
-            decisions.push(order);
+            let has_holder_war = decisions.iter().any(|o| {
+                matches!(o, Order::DeclareWar { against: t, .. }
+                    if crate::hold::rival_hold_of(v, *t).is_some())
+            });
+            let hold_blocked = matches!(order, Order::DeclareWar { against, .. }
+                if self.difficulty == legatum_core::AiDifficulty::Hard
+                    && crate::hold::rival_hold(v).is_some()
+                    && crate::hold::rival_hold_of(v, against).is_none()
+                    && (has_holder_war
+                        || self
+                            .campaigns
+                            .rome_second_target
+                            .and_then(|id| v.cities.iter().find(|c| c.id == id))
+                            .is_some_and(|c| self.rome_override_blocked_by_rival_hold(c))
+                        || (!self.defensive_war_necessity(against)
+                            && !self.rome_second_target_is_decisive())));
+            if !hold_blocked {
+                decisions.retain(|existing| !matches!(existing, Order::DeclareWar { .. }));
+                decisions.push(order);
+            }
         }
         // Deals (rules 61): Gold a mission asks for, and Hard's aid to a partner fighting the
         // leader.
@@ -3044,6 +3476,10 @@ impl Planner<'_> {
             terms.push(("settle to face the leader", pull));
         }
         terms.push(("enemy of our enemy", self.enemy_of_enemy(other)));
+        let pre_hold = self.pre_hold_peace_premium(other);
+        if pre_hold != 0 {
+            terms.push(("pre-hold leader continuation", pre_hold));
+        }
         terms.retain(|(_, x)| *x != 0);
         terms
     }
@@ -7704,6 +8140,705 @@ mod multifront_tests {
             base_pen,
             base_clean - 30,
             "NeedsUpkeepFunding base_score must include the quick-exit penalty"
+        );
+    }
+
+    #[test]
+    fn d1_fallback_declare_war_and_rome_overrides_respect_active_rival_hold() {
+        use crate::fixture::ENEMY;
+        use legatum_core::diplomacy::{DiplomaticAction, Relation};
+        use legatum_core::view::{TeamStanding, VictoryHold};
+
+        let holder = PlayerId(3);
+        let build_rome_view = |with_rival_hold: bool, target_is_capital: bool| {
+            let mut v = ViewBuilder::new(30, 20)
+                .faction(Faction::Rome)
+                .city(1, ME, off(4, 8), 4)
+                .city(2, ENEMY, off(9, 8), 2)
+                .city(3, holder, off(24, 14), 4)
+                .unit(10, ME, UnitKind::Spearman, off(7, 8))
+                .unit(11, ME, UnitKind::Spearman, off(8, 8))
+                .unit(12, ME, UnitKind::Spearman, off(8, 9))
+                .build();
+            v.turn = 60;
+            v.diplomacy.legacy = false;
+            v.cities[1].is_capital = target_is_capital;
+            v.cities[1].original_capital = target_is_capital;
+            v.cities[1].original_capital_of = target_is_capital.then_some(ENEMY);
+            v.cities[1].walls = false;
+            let (me_t, enemy_t, holder_t) = (v.team, v.team_of(ENEMY), v.team_of(holder));
+            v.diplomacy.met = vec![enemy_t, holder_t];
+            v.diplomacy.relations = vec![
+                Relation {
+                    a: me_t,
+                    b: enemy_t,
+                    state: RelationState::Peace,
+                    effective_turn: 1,
+                    guarantee_until: 0,
+                    version: 1,
+                    security: None,
+                    war_id: None,
+                    declarers: Vec::new(),
+                },
+                Relation {
+                    a: me_t,
+                    b: holder_t,
+                    state: RelationState::Peace,
+                    effective_turn: 1,
+                    guarantee_until: 0,
+                    version: 1,
+                    security: None,
+                    war_id: None,
+                    declarers: Vec::new(),
+                },
+            ];
+            v.diplomacy.actions = vec![enemy_t, holder_t]
+                .into_iter()
+                .map(|against| DiplomaticAction {
+                    order: Order::DeclareWar {
+                        against,
+                        breach: false,
+                    },
+                    effective_turn: v.turn,
+                    cost: 0,
+                    upkeep: 0,
+                    betrayal: false,
+                    betrayed_teams: Vec::new(),
+                    blocked_reason: None,
+                    new_wars: Vec::new(),
+                    calls: Vec::new(),
+                    also_agree: Vec::new(),
+                })
+                .collect();
+            v.standings = vec![
+                TeamStanding {
+                    team: me_t,
+                    members: vec![ME],
+                    vp: 3,
+                    target: 10,
+                    victory_hold: None,
+                    fought: true,
+                },
+                TeamStanding {
+                    team: enemy_t,
+                    members: vec![ENEMY],
+                    vp: 3,
+                    target: 10,
+                    victory_hold: None,
+                    fought: true,
+                },
+                TeamStanding {
+                    team: holder_t,
+                    members: vec![holder],
+                    vp: if with_rival_hold { 10 } else { 3 },
+                    target: 10,
+                    victory_hold: with_rival_hold.then_some(VictoryHold {
+                        turns_held: 2,
+                        turns_needed: 10,
+                    }),
+                    fought: true,
+                },
+            ]
+            .into();
+            (v, enemy_t, holder_t)
+        };
+
+        // 1. Control (no rival Hold): Rome's second-war override declares on the staged non-capital.
+        let (v_ctrl, enemy_t, _) = build_rome_view(false, false);
+        let mut p_ctrl = Planner::new(&v_ctrl, Knobs::for_faction(Faction::Rome), Faction::Rome, 7);
+        p_ctrl.difficulty = legatum_core::AiDifficulty::Hard;
+        p_ctrl.campaigns.rome_second_target = Some(CityId(2));
+        p_ctrl.campaigns.rome_second_enemy = Some(enemy_t);
+        assert!(p_ctrl.rome_second_declaration().is_some());
+        p_ctrl.plan_diplomacy();
+        assert!(
+            p_ctrl.orders.iter().any(|o| matches!(
+                o,
+                Order::DeclareWar { against, .. } if *against == enemy_t
+            )),
+            "without rival Hold, Rome second-war override must still declare: {:?}",
+            p_ctrl.orders
+        );
+
+        // 2. Active rival Hold + non-capital side target: BOTH fallback DeclareWar AND Rome's
+        //    second-war override are blocked, AND a planned DeclareWar against the Hold holder
+        //    must NOT be stripped by Rome's override!
+        let (v_hold, enemy_t, holder_t) = build_rome_view(true, false);
+        let mut p_hold = Planner::new(&v_hold, Knobs::for_faction(Faction::Rome), Faction::Rome, 7);
+        p_hold.difficulty = legatum_core::AiDifficulty::Hard;
+        p_hold.campaigns.rome_second_target = Some(CityId(2));
+        p_hold.campaigns.rome_second_enemy = Some(enemy_t);
+        assert!(p_hold.rome_second_declaration().is_some());
+        assert!(p_hold.rival_hold_blocks_discretionary_side_war(enemy_t));
+        assert!(!p_hold.rival_hold_blocks_discretionary_side_war(holder_t));
+        // Even with a routed Contain plan against the Hold holder, Rome's second-war override
+        // must neither declare on enemy_t nor wipe out DeclareWar(holder_t).
+        p_hold.campaigns.plan.active = Some(crate::plan::Plan {
+            kind: crate::plan::PlanKind::Contain { against: holder_t },
+            start_turn: 60,
+            review_turn: 65,
+            reserve: 0,
+            value: 400,
+            terms: Vec::new(),
+            breach: false,
+            misses: 0,
+        });
+        p_hold.plan_diplomacy();
+        assert!(
+            !p_hold.orders.iter().any(|o| matches!(
+                o,
+                Order::DeclareWar { against, .. } if *against == enemy_t
+            )),
+            "active rival Hold must block discretionary Rome side-war override: {:?}",
+            p_hold.orders
+        );
+        assert!(
+            p_hold.orders.iter().any(|o| matches!(
+                o,
+                Order::DeclareWar { against, .. } if *against == holder_t
+            )),
+            "blocked Rome override must preserve DeclareWar against the Hold holder: {:?}",
+            p_hold.orders
+        );
+
+        // 3. Fallback path (routed_plan == None) during active rival Hold also blocks discretionary
+        //    side war on enemy_t while allowing DeclareWar on holder_t.
+        let mut p_fallback =
+            Planner::new(&v_hold, Knobs::for_faction(Faction::Rome), Faction::Rome, 7);
+        p_fallback.difficulty = legatum_core::AiDifficulty::Hard;
+        p_fallback.plan_diplomacy();
+        assert!(
+            !p_fallback.orders.iter().any(|o| matches!(
+                o,
+                Order::DeclareWar { against, .. } if *against == enemy_t
+            )),
+            "fallback DeclareWar must not declare discretionary side war during rival Hold: {:?}",
+            p_fallback.orders
+        );
+        assert!(
+            p_fallback.orders.iter().any(|o| matches!(
+                o,
+                Order::DeclareWar { against, .. } if *against == holder_t
+            )),
+            "fallback DeclareWar must still allow declaring on rival Hold holder: {:?}",
+            p_fallback.orders
+        );
+
+        // 4a. Even with a decisive capital target in `rome_second_declaration`, an already-planned
+        //     `DeclareWar` against the rival Hold holder is NEVER stripped.
+        let (v_cap_holder, enemy_t, holder_t) = build_rome_view(true, true);
+        let mut p_cap_holder = Planner::new(
+            &v_cap_holder,
+            Knobs::for_faction(Faction::Rome),
+            Faction::Rome,
+            7,
+        );
+        p_cap_holder.difficulty = legatum_core::AiDifficulty::Hard;
+        p_cap_holder.campaigns.rome_second_target = Some(CityId(2));
+        p_cap_holder.campaigns.rome_second_enemy = Some(enemy_t);
+        p_cap_holder.plan_diplomacy();
+        assert!(
+            p_cap_holder.orders.iter().any(|o| matches!(
+                o,
+                Order::DeclareWar { against, .. } if *against == holder_t
+            )),
+            "even a decisive capital target must not strip a planned DeclareWar on the Hold holder: {:?}",
+            p_cap_holder.orders
+        );
+
+        // 4b. When already at War with the Hold holder (no pending holder declaration to strip),
+        //     a decisive capital capture still clears during an active rival Hold.
+        let mut v_cap = v_cap_holder.clone();
+        v_cap.diplomacy.relations[1].state = RelationState::War;
+        v_cap.diplomacy.actions.retain(
+            |a| !matches!(a.order, Order::DeclareWar { against, .. } if against == holder_t),
+        );
+        let mut p_cap = Planner::new(&v_cap, Knobs::for_faction(Faction::Rome), Faction::Rome, 7);
+        p_cap.difficulty = legatum_core::AiDifficulty::Hard;
+        p_cap.campaigns.rome_second_target = Some(CityId(2));
+        p_cap.campaigns.rome_second_enemy = Some(enemy_t);
+        p_cap.plan_diplomacy();
+        assert!(
+            p_cap.orders.iter().any(|o| matches!(
+                o,
+                Order::DeclareWar { against, .. } if *against == enemy_t
+            )),
+            "decisive capital capture must still clear when already at War with Hold holder: {:?}",
+            p_cap.orders
+        );
+
+        // 5. Rome opening override (`rome_opening_city`, turn <= 50) also defers during an active
+        //    rival Hold against a non-capital side target and preserves DeclareWar(holder_t).
+        let (mut v_open, enemy_t, holder_t) = build_rome_view(true, false);
+        v_open.turn = 30;
+        let mut p_open = Planner::new(&v_open, Knobs::for_faction(Faction::Rome), Faction::Rome, 7);
+        p_open.difficulty = legatum_core::AiDifficulty::Hard;
+        p_open.plan_routing = true;
+        p_open.campaigns.rome_opening_target = Some(CityId(2));
+        assert!(p_open.rome_opening_city().is_some());
+        p_open.campaigns.plan.active = Some(crate::plan::Plan {
+            kind: crate::plan::PlanKind::Contain { against: holder_t },
+            start_turn: 30,
+            review_turn: 35,
+            reserve: 0,
+            value: 400,
+            terms: Vec::new(),
+            breach: false,
+            misses: 0,
+        });
+        p_open.choose_rome_opening();
+        p_open.plan_diplomacy();
+        assert!(
+            !p_open.orders.iter().any(|o| matches!(
+                o,
+                Order::DeclareWar { against, .. } if *against == enemy_t
+            )),
+            "active rival Hold must block discretionary Rome opening override with routing on: {:?}",
+            p_open.orders
+        );
+        assert!(
+            p_open.orders.iter().any(|o| matches!(
+                o,
+                Order::DeclareWar { against, .. } if *against == holder_t
+            )),
+            "blocked Rome opening override must preserve DeclareWar against Hold holder: {:?}",
+            p_open.orders
+        );
+
+        // 6. Walled capital side target in Rome opening must NEVER strip DeclareWar(holder_t)
+        //    and leave an empty order list.
+        let (mut v_walled_cap, enemy_t, holder_t) = build_rome_view(true, true);
+        v_walled_cap.turn = 30;
+        v_walled_cap.cities[1].walls = true;
+        let mut p_walled = Planner::new(
+            &v_walled_cap,
+            Knobs::for_faction(Faction::Rome),
+            Faction::Rome,
+            7,
+        );
+        p_walled.difficulty = legatum_core::AiDifficulty::Hard;
+        p_walled.plan_routing = true;
+        p_walled.campaigns.rome_opening_target = Some(CityId(2));
+        p_walled.campaigns.plan.active = Some(crate::plan::Plan {
+            kind: crate::plan::PlanKind::Contain { against: holder_t },
+            start_turn: 30,
+            review_turn: 35,
+            reserve: 0,
+            value: 400,
+            terms: Vec::new(),
+            breach: false,
+            misses: 0,
+        });
+        p_walled.plan_diplomacy();
+        assert!(
+            p_walled.orders.iter().any(|o| matches!(
+                o,
+                Order::DeclareWar { against, .. } if *against == holder_t
+            )),
+            "walled capital side target must never delete DeclareWar against Hold holder: {:?}",
+            p_walled.orders
+        );
+        assert!(
+            !p_walled.orders.iter().any(|o| matches!(
+                o,
+                Order::DeclareWar { against, .. } if *against == enemy_t
+            )),
+            "walled capital side target must not declare on non-holder: {:?}",
+            p_walled.orders
+        );
+
+        // 7. Production Hard sequence (`plan_routing = true` + `choose_rome_second_war()` after
+        //    `Contain { against: holder_t }` was chosen): Rome must keep the holder plan and
+        //    declare on holder Team 3 rather than overwriting with a Campaign on Team 2.
+        let (v_route, enemy_t, holder_t) = build_rome_view(true, false);
+        let mut p_route = Planner::new(
+            &v_route,
+            Knobs::for_faction(Faction::Rome),
+            Faction::Rome,
+            7,
+        );
+        p_route.difficulty = legatum_core::AiDifficulty::Hard;
+        p_route.plan_routing = true;
+        p_route.campaigns.plan.active = Some(crate::plan::Plan {
+            kind: crate::plan::PlanKind::Contain { against: holder_t },
+            start_turn: 60,
+            review_turn: 65,
+            reserve: 0,
+            value: 400,
+            terms: Vec::new(),
+            breach: false,
+            misses: 0,
+        });
+        p_route.choose_rome_second_war();
+        assert_eq!(
+            p_route
+                .campaigns
+                .plan
+                .active
+                .as_ref()
+                .and_then(|p| p.kind.war_target()),
+            Some(holder_t),
+            "choose_rome_second_war must preserve an active plan targeting the rival Hold holder"
+        );
+        p_route.plan_diplomacy();
+        assert!(
+            p_route.orders.iter().any(|o| matches!(
+                o,
+                Order::DeclareWar { against, .. } if *against == holder_t
+            )),
+            "routed Rome must declare on Hold holder Team 3: {:?}",
+            p_route.orders
+        );
+        assert!(
+            !p_route.orders.iter().any(|o| matches!(
+                o,
+                Order::DeclareWar { against, .. } if *against == enemy_t
+            )),
+            "routed Rome must not declare discretionary side war on Team 2: {:?}",
+            p_route.orders
+        );
+
+        // 8. Being at 9/10 VP by itself must NOT exempt an ordinary non-VP town from the
+        //    active rival-Hold side-war guard.
+        let (mut v_9vp, enemy_t, _) = build_rome_view(true, false);
+        v_9vp.standings[0].vp = 9;
+        let mut p_9vp = Planner::new(&v_9vp, Knobs::for_faction(Faction::Rome), Faction::Rome, 7);
+        p_9vp.difficulty = legatum_core::AiDifficulty::Hard;
+        assert!(
+            !p_9vp.decisive_side_war_city(&v_9vp.cities[1]),
+            "9/10 VP alone must not mark an ordinary non-VP town as a decisive closeout capture"
+        );
+        assert!(p_9vp.rome_override_blocked_by_rival_hold(&v_9vp.cities[1]));
+        p_9vp.campaigns.rome_second_target = Some(CityId(2));
+        p_9vp.campaigns.rome_second_enemy = Some(enemy_t);
+        p_9vp.plan_diplomacy();
+        assert!(
+            !p_9vp.orders.iter().any(|o| matches!(
+                o,
+                Order::DeclareWar { against, .. } if *against == enemy_t
+            )),
+            "9/10 VP alone must not bypass active rival-Hold block for an ordinary town: {:?}",
+            p_9vp.orders
+        );
+    }
+
+    #[test]
+    fn d2_pre_hold_peace_premium_and_all_exemptions() {
+        use crate::fixture::ENEMY;
+        use legatum_core::diplomacy::Relation;
+        use legatum_core::view::{AircraftView, TeamStanding, VictoryHold};
+
+        let third = PlayerId(3);
+        let build_view = |leader_vp: u32, own_unit_pos: Hex| {
+            let mut v = ViewBuilder::new(34, 20)
+                .faction(Faction::Byzantium)
+                .city(1, ME, off(4, 8), 4)
+                .city(2, ENEMY, off(14, 8), 4)
+                .city(3, third, off(28, 15), 4)
+                .unit(10, ME, UnitKind::Spearman, own_unit_pos)
+                .unit(11, ME, UnitKind::Spearman, off(4, 8))
+                .unit(20, ENEMY, UnitKind::Spearman, off(14, 8))
+                .build();
+            v.turn = 140;
+            v.diplomacy.legacy = false;
+            v.diplomacy.deals = true;
+            let (me_t, enemy_t, third_t) = (v.team, v.team_of(ENEMY), v.team_of(third));
+            v.diplomacy.met = vec![enemy_t, third_t];
+            v.diplomacy.relations = vec![
+                Relation {
+                    a: me_t,
+                    b: enemy_t,
+                    state: RelationState::War,
+                    effective_turn: 120, // age 20 (past fresh-war window)
+                    guarantee_until: 0,
+                    version: 2,
+                    security: None,
+                    war_id: Some(1),
+                    declarers: vec![enemy_t],
+                },
+                Relation {
+                    a: me_t,
+                    b: third_t,
+                    state: RelationState::Peace,
+                    effective_turn: 1,
+                    guarantee_until: 0,
+                    version: 1,
+                    security: None,
+                    war_id: None,
+                    declarers: Vec::new(),
+                },
+            ];
+            v.standings = vec![
+                TeamStanding {
+                    team: me_t,
+                    members: vec![ME],
+                    vp: 4,
+                    target: 10,
+                    victory_hold: None,
+                    fought: true,
+                },
+                TeamStanding {
+                    team: enemy_t,
+                    members: vec![ENEMY],
+                    vp: leader_vp,
+                    target: 10,
+                    victory_hold: None,
+                    fought: true,
+                },
+                TeamStanding {
+                    team: third_t,
+                    members: vec![third],
+                    vp: 4,
+                    target: 10,
+                    victory_hold: None,
+                    fought: true,
+                },
+            ]
+            .into();
+            (v, enemy_t, third_t)
+        };
+
+        fn make_planner<'a>(v: &'a PlayerView, diff: legatum_core::AiDifficulty) -> Planner<'a> {
+            let mut p = Planner::new(
+                v,
+                Knobs::for_faction(Faction::Byzantium),
+                Faction::Byzantium,
+                7,
+            );
+            p.difficulty = diff;
+            p
+        }
+
+        // 1. Active, proposer-visible ground front (dist 2 <= CITY_SIGHT=3 with open path to
+        //    off(14,8)) vs 9/10-VP pre-Hold leader -> -PRE_HOLD_PEACE_PREMIUM in peace_terms.
+        let (v_active, enemy_t, third_t) = build_view(9, off(12, 8));
+        let p_active = make_planner(&v_active, legatum_core::AiDifficulty::Hard);
+        assert_eq!(
+            p_active.pre_hold_peace_premium(enemy_t),
+            -PRE_HOLD_PEACE_PREMIUM
+        );
+        assert!(
+            p_active
+                .peace_terms(enemy_t, 20, 0, false)
+                .contains(&("pre-hold leader continuation", -PRE_HOLD_PEACE_PREMIUM)),
+            "peace_terms must contain pre-hold leader continuation premium"
+        );
+
+        // 2. Hard-only & below-threshold (8/10 VP) negative controls.
+        assert_eq!(
+            make_planner(&v_active, legatum_core::AiDifficulty::Normal)
+                .pre_hold_peace_premium(enemy_t),
+            0
+        );
+        let (v_8vp, enemy_t, _) = build_view(8, off(12, 8));
+        assert_eq!(
+            make_planner(&v_8vp, legatum_core::AiDifficulty::Hard).pre_hold_peace_premium(enemy_t),
+            0
+        );
+
+        // 3. Hidden non-visible own unit (dist 4 > CITY_SIGHT=3, outside enemy territory, no
+        //    recent combat) -> EXEMPT (0, prevents Pillar 5 quote leak).
+        let (v_hidden, enemy_t, _) = build_view(9, off(10, 8));
+        assert_eq!(
+            make_planner(&v_hidden, legatum_core::AiDifficulty::Hard)
+                .pre_hold_peace_premium(enemy_t),
+            0,
+            "hidden unit outside enemy sight must not activate D2 premium"
+        );
+
+        // 4. Mountain barrier exemption: set every row of column 12 to Mountains; even with a
+        //    Spearman right beside the ridge at off(10,8) or off(11,8) (even on an enemy-owned
+        //    tile!), there is no path or legal attack across the mountains -> EXEMPT (0).
+        let (mut v_mtn, enemy_t, _) = build_view(9, off(11, 8));
+        for row in 0..20 {
+            let pos = off(12, row);
+            if let Some(i) = v_mtn.index(pos) {
+                v_mtn.tiles[i].terrain = Some(legatum_core::Terrain::Mountains);
+            }
+        }
+        if let Some(i) = v_mtn.index(off(11, 8)) {
+            v_mtn.tiles[i].owner = Some(ENEMY);
+        }
+        let p_mtn = make_planner(&v_mtn, legatum_core::AiDifficulty::Hard);
+        assert!(!p_mtn.reachable_war_target(enemy_t));
+        assert!(!p_mtn.credible_incoming_pressure(enemy_t));
+        assert_eq!(
+            p_mtn.pre_hold_peace_premium(enemy_t),
+            0,
+            "mountain-blocked unreachable front must be exempted from pre-Hold Peace premium"
+        );
+
+        // 4b. Disabled `SwissAlpinePasses`: place Swiss Spearman at off(11,8) with enemy city at
+        //     off(13,8) (dist 2 over Ocean at off(12,8) so LOS is clear) and Mountains across the
+        //     rest of column 12 so the only path crosses a Mountain pass. Active with default
+        //     SwissAlpinePasses (-50), exempt (0) when `FactionRule::SwissAlpinePasses` is off!
+        let (mut v_swiss, enemy_t, _) = build_view(9, off(11, 8));
+        v_swiss.cities[1].pos = off(13, 8);
+        v_swiss.units.retain(|u| u.id != legatum_core::UnitId(20));
+        for p in &mut v_swiss.players {
+            if p.id == ME {
+                p.faction = Faction::Switzerland;
+            }
+        }
+        for row in 0..20 {
+            let pos = off(12, row);
+            if let Some(i) = v_swiss.index(pos) {
+                v_swiss.tiles[i].terrain = Some(if row == 8 {
+                    legatum_core::Terrain::Ocean
+                } else {
+                    legatum_core::Terrain::Mountains
+                });
+            }
+        }
+        let mut p_swiss_on = Planner::new(
+            &v_swiss,
+            Knobs::for_faction(Faction::Switzerland),
+            Faction::Switzerland,
+            7,
+        );
+        p_swiss_on.difficulty = legatum_core::AiDifficulty::Hard;
+        assert_eq!(
+            p_swiss_on.pre_hold_peace_premium(enemy_t),
+            -PRE_HOLD_PEACE_PREMIUM,
+            "Swiss Spearman with SwissAlpinePasses enabled must reach across the Mountain pass"
+        );
+        let mut v_swiss_off = v_swiss.clone();
+        v_swiss_off
+            .rule_experiments
+            .faction_rules_off
+            .insert(legatum_core::experiments::FactionRule::SwissAlpinePasses);
+        let mut p_swiss_off = Planner::new(
+            &v_swiss_off,
+            Knobs::for_faction(Faction::Switzerland),
+            Faction::Switzerland,
+            7,
+        );
+        p_swiss_off.difficulty = legatum_core::AiDifficulty::Hard;
+        assert_eq!(
+            p_swiss_off.pre_hold_peace_premium(enemy_t),
+            0,
+            "Swiss Spearman with SwissAlpinePasses disabled must be exempted across Mountains"
+        );
+
+        // 5. Inactive / distant front (age 20 > 8, units 10 hexes away, no air strike) -> EXEMPT (0).
+        let (v_inactive, enemy_t, _) = build_view(9, off(4, 9));
+        assert_eq!(
+            make_planner(&v_inactive, legatum_core::AiDifficulty::Hard)
+                .pre_hold_peace_premium(enemy_t),
+            0,
+            "stale inactive front must be exempted from pre-Hold Peace premium"
+        );
+
+        // 6. Recent mutually observed combat (`war_fights` within 8 turns) keeps the front active.
+        let mut p_recent_fight = make_planner(&v_inactive, legatum_core::AiDifficulty::Hard);
+        p_recent_fight
+            .campaigns
+            .plan
+            .war_fights
+            .insert(enemy_t, 136);
+        assert_eq!(
+            p_recent_fight.pre_hold_peace_premium(enemy_t),
+            -PRE_HOLD_PEACE_PREMIUM,
+            "recent mutually observed combat in this war must keep D2 active"
+        );
+
+        // 7. Lone Scout near leader on an otherwise inactive front -> EXEMPT (0).
+        let v_scout = ViewBuilder {
+            view: v_inactive.clone(),
+        }
+        .unit(55, ME, UnitKind::Scout, off(12, 8))
+        .build();
+        assert_eq!(
+            make_planner(&v_scout, legatum_core::AiDifficulty::Hard)
+                .pre_hold_peace_premium(enemy_t),
+            0,
+            "Scout alone must not count as an active combat front"
+        );
+
+        // 8. Air strike: hidden rear hangar (outside enemy sight) must NOT leak into D2 (0),
+        //    while a Bomber in a border hangar mutually visible to the enemy city qualifies (-50).
+        let make_bomber = || AircraftView {
+            id: legatum_core::UnitId(60),
+            owner: ME,
+            kind: UnitKind::Bomber,
+            city: CityId(1),
+            hp: 100,
+            level: 0,
+            xp: 0,
+            xp_next: None,
+            promotions: Vec::new(),
+            promotion_choices: None,
+            name: None,
+            record: Default::default(),
+            upgrade_cost: None,
+            upgrade_options: Vec::new(),
+            resting_heal: Default::default(),
+        };
+        let mut v_air_hidden = v_inactive.clone();
+        v_air_hidden.cities[1].pos = off(11, 8); // dist 7 > CITY_SIGHT=3 -> hangar hidden from enemy!
+        v_air_hidden.cities[1].visible = true;
+        v_air_hidden.aircraft.push(make_bomber());
+        assert_eq!(
+            make_planner(&v_air_hidden, legatum_core::AiDifficulty::Hard)
+                .pre_hold_peace_premium(enemy_t),
+            0,
+            "hidden rear hangar Bomber must NOT leak into shared quote/reply D2 score"
+        );
+        let mut v_air_visible = v_air_hidden.clone();
+        v_air_visible.cities[1].pos = off(7, 8); // dist 3 <= CITY_SIGHT=3 -> hangar visible in air_sightings!
+        assert_eq!(
+            make_planner(&v_air_visible, legatum_core::AiDifficulty::Hard)
+                .pre_hold_peace_premium(enemy_t),
+            -PRE_HOLD_PEACE_PREMIUM,
+            "Bomber in mutually visible border hangar within range must qualify as active front"
+        );
+
+        // 9. Living third-party VictoryHold -> EXEMPT (0).
+        let mut v_third_hold = v_active.clone();
+        v_third_hold
+            .standings
+            .iter_mut()
+            .find(|s| s.team == third_t)
+            .unwrap()
+            .victory_hold = Some(VictoryHold {
+            turns_held: 2,
+            turns_needed: 10,
+        });
+        assert_eq!(
+            make_planner(&v_third_hold, legatum_core::AiDifficulty::Hard)
+                .pre_hold_peace_premium(enemy_t),
+            0,
+            "living third-party VictoryHold must exempt pre-Hold Peace premium"
+        );
+
+        // 10. Own active VictoryHold -> EXEMPT (0).
+        let mut v_own_hold = v_active.clone();
+        v_own_hold.standings[0].victory_hold = Some(VictoryHold {
+            turns_held: 2,
+            turns_needed: 10,
+        });
+        assert_eq!(
+            make_planner(&v_own_hold, legatum_core::AiDifficulty::Hard)
+                .pre_hold_peace_premium(enemy_t),
+            0,
+            "own active VictoryHold must exempt pre-Hold Peace premium"
+        );
+
+        // 11. Survival emergency (`endangered_by` / `collapsing` / `city_falling_to`) -> EXEMPT (0).
+        let mut v_danger = ViewBuilder {
+            view: v_active.clone(),
+        }
+        .unit(70, ENEMY, UnitKind::Knight, off(5, 8))
+        .unit(71, ENEMY, UnitKind::Knight, off(5, 9))
+        .build();
+        v_danger.cities[0].hp = v_danger.cities[0].max_hp / 4;
+        v_danger.units.retain(|u| u.id != legatum_core::UnitId(11));
+        let p_danger = make_planner(&v_danger, legatum_core::AiDifficulty::Hard);
+        assert!(p_danger.endangered_by(enemy_t));
+        assert_eq!(
+            p_danger.pre_hold_peace_premium(enemy_t),
+            0,
+            "survival emergency must exempt pre-Hold Peace premium"
         );
     }
 }
