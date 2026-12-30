@@ -59,7 +59,7 @@ async function stageOnline(page: Page, conn: 'open' | 'reconnecting', warned: bo
   await page.evaluate(({ conn, warned, turn }) => {
     const store = (window as unknown as GameWindow).legatum, s = store.getState();
     const client = Object.create(s.client!, { kind: { value: 'remote' } }) as typeof s.client;
-    const views = s.views!.map((v, i) => (i === s.seat ? { ...v, turn, turn_limit: 300, players: v.players.map((p) => ({ ...p, score: [] as typeof p.score })), ...(warned ? {} : { economy: { ...v.economy, bankruptcy: null } }) } : v));
+    const views = s.views!.map((v, i) => (i === s.seat ? { ...v, turn, turn_limit: 300, ...(warned ? {} : { economy: { ...v.economy, bankruptcy: null } }) } : v));
     store.setState({ client, views, net: { status: { is_local: false, seats: [] } as unknown as NonNullable<typeof s.net>['status'], mySeat: s.seat, seats: [], conn } });
   }, { conn, warned, turn });
 }
@@ -172,20 +172,6 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     await expect(page.getByTestId('turn-of')).toHaveText('of 300'); // the last step hides it
     await expect.poll(() => topBarProblems(page)).toEqual([]);
     await expect.poll(() => researchTruncated(page)).toBe(false);
-    // With "of 40" hidden at the last step, a score game's last five turns redden the turn number.
-    if (size.touch) {
-      const inkAt = async (turn: number) => {
-        await page.evaluate((turn) => {
-          const store = (window as unknown as GameWindow).legatum, s = store.getState();
-          store.setState({ views: s.views!.map((v, i) => (i === s.seat ? { ...v, turn, turn_limit: 40, players: v.players.map((p) => ({ ...p, score: [['Cities', 1, 5]] as typeof p.score })) } : v)) });
-        }, turn);
-        await expect(page.getByTestId('turn-number')).toHaveText(`${turn}`);
-        await expect(page.getByTestId('turn-of')).toBeHidden();
-        if (SHOTS) await page.locator('.topbar').screenshot({ path: `${SHOTS}/topbar-score-${size.width}-${turn}.png` });
-        return page.getByTestId('turn-number').evaluate((e) => getComputedStyle(e).color);
-      };
-      expect(await inkAt(30)).not.toBe(await inkAt(38));
-    }
     // An online game adds its connection: its word gives way to the coloured mark, never the research text.
     // Turns 12, 120 and 299 differ in how wide the year and the turn number are.
     for (const turn of [12, 120, 299]) for (const conn of ['open', 'reconnecting'] as const) for (const warned of [true, false]) {

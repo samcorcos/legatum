@@ -3,7 +3,7 @@
 //! `plainBlocker` in `app/src/format.ts`, `victorySuffix` in `app/src/victoryReason.ts`).
 
 use super::Ctx;
-use super::names::{lower, possessive_of, thousands, with_the};
+use super::names::{lower, possessive_of, with_the};
 use crate::diplomacy::plural_people;
 use crate::founding::empire_if_met;
 use legatum_core::view::PlayerPublic;
@@ -266,12 +266,6 @@ pub fn victory_suffix(reason: &str) -> String {
     };
     if let Some(vp) = at_limit(" has the most VP (") {
         return format!(" with the most VP ({vp}) at the turn limit");
-    }
-    if let Some(score) = at_limit(" has the highest score (").and_then(|n| n.parse().ok()) {
-        return format!(
-            " with the highest score ({}) at the turn limit",
-            thousands(score)
-        );
     }
     if reason.ends_with(" holds the last capital: every rival's capital has fallen") {
         " by holding the last capital".into()

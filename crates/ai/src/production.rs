@@ -1718,8 +1718,7 @@ impl Planner<'_> {
     }
 
     /// Enforce `self.allocation.reserved_production_cities` once after the last planner pass
-    /// (including `finish_for_score`) and **after** `enforce_gold_floor`, so reservations
-    /// reconcile against surviving `BuyItem` orders:
+    /// and **after** `enforce_gold_floor`, so reservations reconcile against surviving `BuyItem` orders:
     /// - If a surviving purchase makes the reserved item illegal (e.g., buying a Settler drops
     ///   population below `SETTLER_MIN_POP`, or buying the reserved building/wonder/improvement
     ///   completes it), keep any legal fallback production instead of re-emitting an invalid
@@ -12466,14 +12465,25 @@ mod coastal_fish_tests {
             .faction(Faction::Germany)
             .known_techs(&known)
             .city_with_detail(1, ME, off(4, 5), 4)
+            .unit(10, ME, UnitKind::Spearman, off(4, 5))
             .city_with_detail(2, ME, off(12, 5), 4)
+            .unit(11, ME, UnitKind::Spearman, off(12, 5))
             .city_with_detail(3, ME, off(20, 5), 4)
+            .unit(12, ME, UnitKind::Spearman, off(20, 5))
             .build();
         v.rule_experiments.industry = true;
+        // `supply::affordable` drops what a city has no Steel for.
+        let crossbowman = ProductionItem::Unit {
+            unit: UnitKind::Crossbowman,
+        };
+        for c in &mut v.cities {
+            let d = c.detail.as_mut().unwrap();
+            d.options.retain(|o| o.item != crossbowman);
+        }
         let reserves = |v: &legatum_core::PlayerView| -> Vec<Order> {
             let mut p = crate::fixture::planner(v, 1);
             p.keep_for_units(&super::Tally {
-                army: 0,
+                army: 4,
                 rangers: 0,
                 scouts: 0,
                 settler_pipeline: 0,
@@ -12490,9 +12500,7 @@ mod coastal_fish_tests {
         assert_eq!(reserves(&v), [], "the order stands until changed");
         // Two cities have started theirs, so one still saves and the works take the rest again.
         for c in 0..2 {
-            v.cities[c].detail.as_mut().unwrap().producing = Some(ProductionItem::Unit {
-                unit: UnitKind::Crossbowman,
-            });
+            v.cities[c].detail.as_mut().unwrap().producing = Some(crossbowman);
         }
         assert_eq!(reserves(&v), [Order::SetReserve { kind, keep: 10 }]);
     }

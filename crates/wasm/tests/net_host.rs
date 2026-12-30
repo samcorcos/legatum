@@ -857,7 +857,6 @@ fn raze_aircraft_preserves_fog_when_free_tech_reveal_makes_raze_uncertain() {
             barbarians: false,
             rule_experiments: Default::default(),
             deals: false,
-            blitz: false,
             industry: false,
         };
         let mut s = legatum_core::game::blank_game(&setup, Map::new(12, 10, Terrain::Grassland));
@@ -1427,7 +1426,6 @@ fn raze_aircraft_preserves_fog_under_egypt_royal_tomb_r14() {
                 barbarians: false,
                 rule_experiments: Default::default(),
                 deals: false,
-                blitz: false,
                 industry: false,
             };
             let mut s =
@@ -1997,7 +1995,6 @@ fn raze_confirmation_uses_planning_visibility_for_road_corridor_blockers_r16() {
             barbarians: false,
             rule_experiments,
             deals: false,
-            blitz: false,
             industry: true,
         };
         let mut s = blank_game(&setup, Map::new(12, 14, Terrain::Plains));
