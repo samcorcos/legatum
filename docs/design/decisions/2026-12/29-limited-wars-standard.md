@@ -11,6 +11,13 @@
 - **The capitals victory stays as it is.** It is rarer, because a capital counts only once a Peace hands it over. Hard still values storming the last capital as if it won at once. No fix is needed.
 - **Normal's many repeat wars are not worked on here.** Separate work replaces Normal with a weaker version of Hard.
 
+**A one-time exception for the recorded human games (Sam, 2026-12-30).** The human bench replays won human games and counts how often the human loses a city by turn 60. It falls under these rules, so the bench says `Gate: FAIL`. The lead asked him about it with the figures, the cause and the downside. He chose "Accept it (Recommended)".
+
+- **Figures he saw:** about 38% to 32% (hybrid) and 32% to 22% (storm), all four games together.
+- **Cause:** the deadline from war weariness ends the Rome war around turn 50, before Hard's counter-attack takes a city. The deadline is working as designed.
+- **Downside:** an early rush is a bit safer.
+- **Limits:** the exception covers this drop only. The bench's checkpoints and Proxy parts must still pass. The gate and its thresholds stay as they are. Future changes to Hard are measured against games played under Limited wars.
+
 **Supersedes:** "off by default" in `29-limited-wars.md`, "Limited Wars (Beta) only" in `29-occupied-city-garrison-loss.md`, and "in Limited wars" in `30-raze-occupied-cities.md` (razing an occupied city is in every game too). The rules themselves stay as decided there.
 
 Issue: #4166.
