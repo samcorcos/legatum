@@ -36,6 +36,9 @@ async function ironScenario(page: Page, { coal = false, deposit = true, ironUnit
     // Quote big integers before parsing so nothing loses precision, then unquote them.
     const state = JSON.parse(raw.replace(/([:,[]\s*)(-?\d{16,})(?=\s*[,\]}])/g, '$1"__n$2"'));
     delete state.archive;
+    // These Iron checks exercise saved games from before Industry became the default.
+    // Industry makes Phalangites and Pikemen free. Keep the Coal case on the new rules.
+    if (!coal) state.setup.rule_experiments.industry = false;
     const me = state.players[0];
     if (gold !== undefined) {
       me.gold = gold;
