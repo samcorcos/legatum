@@ -4,7 +4,7 @@
 
 **What happened.** The test gives an attacker ranged and melee units, with Siege where their era can buy it, and counts the turns they need to breach the Walls of Constantinople. Siege used 1 Iron, and the units used their era's resource. The test never gave the attacker any Iron or other resource. Under the old rules a unit without its resource fought 25% weaker, so this army did. The test passed, and its numbers were read as the strength of a normal army. Stockpiles removed the penalty, and the numbers changed.
 
-**The real numbers.** Turns to breach, by era from 1 (Classical) to 8 (Future), at rules 119 (before) and rules 200 (full strength):
+**The real numbers.** Turns to breach, by era from 1 (Classical) to 8 (Future), at rules 119 (before) and rules 201 (full strength):
 
 | Army | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |

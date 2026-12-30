@@ -128,6 +128,34 @@ pub(crate) fn add(state: &mut GameState, p: PlayerId, kind: SupplyKind, amount: 
     }
 }
 
+/// The first rules with stockpiles.
+pub const SINCE_RULES: u64 = 201;
+
+/// Stockpiles for a position saved before there were any (tooling and test positions; the game
+/// refuses old saves): what its builds in progress set aside, and ten turns of deposit income,
+/// which is one use of each supply the empire had.
+pub fn open_older_state(state: &mut GameState) {
+    for p in state.players.iter().map(|p| p.id).collect::<Vec<_>>() {
+        if !state.player(p).alive {
+            continue;
+        }
+        let mut stock = Stock::new();
+        for d in resources::deposits(state, p) {
+            if let Some(kind) = SupplyKind::from_resource(d.resource) {
+                *stock.entry(kind).or_default() += COST * resources::deposit_row(state, p, &d).1;
+            }
+        }
+        for item in state.cities_of(p).filter_map(|c| c.producing) {
+            for kind in item_kinds(state, p, item) {
+                *stock.entry(kind).or_default() += COST;
+            }
+        }
+        for (kind, amount) in stock {
+            add(state, p, kind, amount);
+        }
+    }
+}
+
 /// Whether the materials a build in progress set aside are gone. No rule spends them, so this
 /// only happens in a state that was put together by hand (a scenario or an edited save): the city
 /// then drops the build instead of finishing it unpaid.
