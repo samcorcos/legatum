@@ -1559,6 +1559,61 @@ fn a_relief_from_the_coast_changes_places_when_the_guard_may_embark() {
     }
 }
 
+/// Gives players 1 and 2's Alliance terms to break, and the order that leaves it, `with` player 1 or 2.
+fn breaking(s: &mut GameState, with: u8) -> Order {
+    let pair = crate::diplomacy::pair(s.team_of(PlayerId(1)), s.team_of(PlayerId(2)));
+    let relations = &mut s.diplomacy.as_mut().unwrap().relations;
+    let r = relations.iter_mut().find(|r| (r.a, r.b) == pair).unwrap();
+    r.security = Some(crate::diplomacy::SecurityTreaty {
+        id: 1,
+        started_turn: 0,
+        protected_until: 0,
+        coalition_target: None,
+    });
+    Order::BreakTreaty {
+        with: s.team_of(PlayerId(with)),
+        agreement: crate::diplomacy::Agreement::Security,
+    }
+}
+
+/// An attack shows the attacked empire where the attacker ended the turn (#4204), and a guard whose
+/// Alliance ends that turn ends it outside the city.
+#[test]
+fn a_guard_that_attacked_and_left_is_seen_where_it_went() {
+    for shot in [false, true] {
+        let (mut f, mut both) = if shot {
+            let (mut f, at) = guarded(&[0, 1, 2]);
+            f.s.units.get_mut(&f.friend).unwrap().kind = UnitKind::Archer;
+            let target = Hex::new(at.q + 2, at.r);
+            unit(&mut f.s, 0, UnitKind::Spearman, target);
+            let shoot = Order::RangedAttack {
+                unit: f.friend,
+                target,
+            };
+            (f, orders(2, vec![shoot]))
+        } else {
+            let f = held(&[0, 1, 2]);
+            let walk = walk_in(&f);
+            (f, walk)
+        };
+        let end = breaking(&mut f.s, 2);
+        both.insert(PlayerId(1), vec![end]);
+        for (p, given) in &both {
+            assert_eq!(validate_orders(&f.s, *p, given), vec![], "shot: {shot}");
+        }
+        let (next, events) = resolve_turn(&f.s, &both);
+        let (at, now) = (next.cities[&f.city].pos, next.units[&f.friend].pos);
+        assert_ne!(now, at, "it left: {events:#?}");
+        let seen = crate::player_view(&next, PlayerId(0));
+        let guard = seen.units.iter().find(|u| u.id == f.friend);
+        assert_eq!(guard.map(|u| u.pos), Some(now), "shot: {shot}");
+        // For one turn only.
+        let (later, _) = resolve_turn(&next, &no_orders());
+        let seen = crate::player_view(&later, PlayerId(0));
+        assert!(seen.units.iter().all(|u| u.id != f.friend), "shot: {shot}");
+    }
+}
+
 #[test]
 fn the_report_of_a_guard_leaving_never_names_a_tile_its_reader_cannot_see() {
     for lost in [false, true] {
@@ -1571,19 +1626,7 @@ fn the_report_of_a_guard_leaving_never_names_a_tile_its_reader_cannot_see() {
                 f.s.map.get_mut(h).unwrap().terrain = Terrain::Coast;
             }
         }
-        let pair = crate::diplomacy::pair(f.s.team_of(PlayerId(1)), f.s.team_of(PlayerId(2)));
-        let relations = &mut f.s.diplomacy.as_mut().unwrap().relations;
-        let r = relations.iter_mut().find(|r| (r.a, r.b) == pair).unwrap();
-        r.security = Some(crate::diplomacy::SecurityTreaty {
-            id: 1,
-            started_turn: 0,
-            protected_until: 0,
-            coalition_target: None,
-        });
-        let end = Order::BreakTreaty {
-            with: f.s.team_of(PlayerId(1)),
-            agreement: crate::diplomacy::Agreement::Security,
-        };
+        let end = breaking(&mut f.s, 1);
         assert_eq!(
             validate_orders(&f.s, PlayerId(2), std::slice::from_ref(&end)),
             vec![]
