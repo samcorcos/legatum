@@ -2244,7 +2244,7 @@ fn sim_city_yields_with_tile_bonus(
     } else {
         0
     };
-    let capital_distance = if matches!(faction, Faction::India | Faction::Mongols) {
+    let capital_distance = if faction == Faction::India {
         view.cities
             .iter()
             .find(|x| x.owner == view.me && x.is_capital)
@@ -2270,6 +2270,7 @@ fn sim_city_yields_with_tile_bonus(
         wonders: &wonders,
         india_neighbors,
         capital_distance,
+        silk_road: d.silk_road,
         decadence_percent,
         all_researched: legatum_core::eras::all_researched(known_techs),
         science_conversion,

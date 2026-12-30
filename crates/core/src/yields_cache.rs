@@ -5,7 +5,7 @@
 //! technologies and post-research Science conversion; the tiles within the work radius;
 //! barbarians holding any of them; and where
 //! its owner's other cities and capital are (capital bonus, India network and distance,
-//! Mongols commerce); and every wonder in the city's territory, including beyond work radius.
+//! and whether the Mongols' Silk Road reaches it); and every wonder in the city's territory, including beyond work radius.
 //! `CityKey` holds exactly those inputs, compared by value, so an entry is reused only when
 //! every input is unchanged, from any state: a cache can be shared across
 //! turns, seats and even unrelated states (search rollouts) without ever going stale.
@@ -64,6 +64,8 @@ struct CityKey {
     tomb_work: bool,
     /// Inca's Mit'a army Food upkeep borne by this city (`economy::inca_city_food_upkeep`).
     inca_food_upkeep: i32,
+    /// The Mongols' Silk Road pays here (`economy::silk_road`).
+    silk_road: bool,
     /// Tiles within the work radius, in `Hex::within_iter` order: what yields read of the
     /// centre and of the city's own tiles (`tile_key`); None for every other tile.
     tiles: Vec<TileKey>,
@@ -138,6 +140,7 @@ impl CityKey {
             && self.science_conversion == owner.science_conversion
             && self.tomb_work == owner.tomb_work
             && self.inca_food_upkeep == economy::inca_city_food_upkeep(state, city.id)
+            && self.silk_road == economy::silk_road(state, city)
             && self.tiles.iter().copied().eq(city
                 .pos
                 .within_iter(CITY_WORK_RADIUS)
@@ -190,6 +193,7 @@ impl CityKey {
             science_conversion: owner.science_conversion,
             tomb_work: owner.tomb_work,
             inca_food_upkeep: economy::inca_city_food_upkeep(state, city.id),
+            silk_road: economy::silk_road(state, city),
             tiles: city
                 .pos
                 .within_iter(CITY_WORK_RADIUS)

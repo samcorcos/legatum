@@ -1125,6 +1125,7 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
                 .capital_of(city.owner)
                 .map(|cap| cap.pos.distance(city.pos))
         },
+        silk_road(state, city),
         |add_wonder| {
             if let Some(ws) = wonders {
                 for &(i, wonder) in ws {
@@ -1157,6 +1158,12 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
     y.y
 }
 
+/// Whether the Mongols' Silk Road pays in this city.
+pub(crate) fn silk_road(state: &GameState, city: &City) -> bool {
+    state.player(city.owner).faction == Faction::Mongols
+        && crate::roads::joined_to_own_city(state, city)
+}
+
 /// Apply all post-tile base city yield modifiers in core's exact order: minimum city Production
 /// floor, citizens Science, capital bonus, standing buildings (skipping idle tiers), Germany
 /// industry Food, tech bonuses, faction bonuses (Switzerland, India, Mongols), Recursive AI,
@@ -1174,6 +1181,7 @@ fn apply_yields_base_modifiers<'a, const FULL: bool>(
     idle_tier: impl Fn(BuildingKind) -> Option<crate::resources::Resource>,
     india_neighbors: impl FnOnce() -> i32,
     capital_distance: impl FnOnce() -> Option<i32>,
+    silk_road: bool,
     for_each_wonder: impl FnOnce(&mut dyn FnMut(crate::wonders::Wonder)),
     occupied: bool,
     occupied_label: impl FnOnce() -> String,
@@ -1334,13 +1342,8 @@ fn apply_yields_base_modifiers<'a, const FULL: bool>(
                 Yields::new(0, (CITY_MIN_PRODUCTION - y.y.total.production).max(0), 0, 0),
             );
         }
-        Faction::Mongols
-            if !rules.rule_off(FactionRule::MongolsCommerce)
-                && has_building(BuildingKind::Market)
-                && capital_distance().is_some_and(|dist| dist >= 8) =>
-        {
-            let gold = i32::from(rules.mongols_commerce_gold.unwrap_or(2));
-            y.add("Mongols: long-road commerce", Yields::new(0, 0, gold, 0));
+        Faction::Mongols if silk_road && !rules.rule_off(FactionRule::MongolsSilkRoad) => {
+            y.add("Silk Road", Yields::new(0, 0, data::SILK_ROAD_GOLD, 0));
         }
         _ => {}
     }
@@ -1381,6 +1384,8 @@ pub struct CityYieldInputs<'a> {
     pub wonders: &'a [crate::wonders::Wonder],
     pub india_neighbors: i32,
     pub capital_distance: Option<i32>,
+    /// `silk_road`: roads join this Mongol city to another of the empire.
+    pub silk_road: bool,
     pub decadence_percent: i32,
     pub all_researched: bool,
     pub science_conversion: ScienceConversion,
@@ -1425,6 +1430,7 @@ pub fn city_totals_from_tiles(
         |building| is_idle(building).then_some(crate::resources::Resource::Iron),
         || inputs.india_neighbors,
         || inputs.capital_distance,
+        inputs.silk_road,
         |add_wonder| {
             for &wonder in inputs.wonders {
                 add_wonder(wonder);
@@ -4205,6 +4211,7 @@ mod tests {
                     })
                     .count() as i32,
                 capital_distance: Some(0),
+                silk_road: silk_road(&s, c),
                 decadence_percent: crate::scoring::decadence_percent(&s, p0),
                 all_researched: crate::eras::all_researched(&owner.techs),
                 science_conversion: owner.science_conversion,
