@@ -281,6 +281,12 @@ pub(crate) fn determinize_with(
     if !view.air_contacts.is_empty() {
         state.air_contacts.insert(me, view.air_contacts.clone());
     }
+    state.fought = view
+        .standings
+        .iter()
+        .filter(|s| s.fought)
+        .map(|s| s.team)
+        .collect();
     state.winner = view.winner;
     state.finished = view.finished;
     state.continued_after_victory = view.continued_after_victory;

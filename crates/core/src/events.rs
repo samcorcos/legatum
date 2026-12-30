@@ -438,6 +438,8 @@ pub enum Event {
         population: i32,
     },
     CityCaptured {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        food: Option<i32>,
         city: CityId,
         from: PlayerId,
         to: PlayerId,
@@ -528,6 +530,8 @@ pub enum Event {
         overkill: i32,
     },
     CityRazed {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        food: Option<i32>,
         city: CityId,
         from: PlayerId,
         by: PlayerId,
@@ -557,6 +561,8 @@ pub enum Event {
     /// (`rules::cities::process_razing`). Visible to the owner's team, to an occupied
     /// city's legal owner and to anyone who can see the city tile.
     CityRazeTick {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        food: Option<i32>,
         city: CityId,
         owner: PlayerId,
         from: PlayerId,

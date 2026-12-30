@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Regenerate the three mixed AI tapes, rehash the fixed-order tapes, and repin runner digests.
+# Regenerate the three mixed AI tapes and rehash the fixed-order tapes.
 #
 # LEGATUM_REPIN_PROFILE selects the cargo profile (default release). Setting release-checked reuses the
 # artifacts of `cargo test --workspace --profile release-checked --no-run` (a no-op when fresh) instead of
 # compiling a second feature set of the same crates (a `-p legatum-sim` build and the workspace test build
-# invalidate each other's legatum-wasm artifacts). The pins are integer maths, so the profile does not change
+# invalidate each other's legatum-wasm artifacts). The tapes are integer maths, so the profile does not change
 # them. Callers wrap this whole script in tools/sim/build-slot.sh when they want a build slot; it takes none
 # itself (build-slot is not re-entrant).
 set -euo pipefail
@@ -26,10 +26,6 @@ if [ "$profile" = release ]; then
 
   cargo run --release -p legatum-sim --example rehash_fixtures -- "$fixtures"/*.json
 
-  # This ignored test uses exactly the same runner and hash functions as the pin assertions.
-  tools/sim/slot.sh --threads "$threads" -- cargo test --release -p legatum-sim --bin legatum-sim \
-    runner::tests::repin_runner_tapes -- --ignored --exact
-  tools/sim/slot.sh --threads "$threads" -- cargo test --release -p legatum-sim --bin legatum-sim pinned
   cargo test --release -p legatum-sim --test determinism
 else
   sim="target/$profile/legatum-sim"
@@ -45,9 +41,6 @@ else
   # feature set and legatum-wasm's artifacts) then stays the one the gate's test build made. A filter such as
   # `--test determinism` builds a smaller graph and forces a rebuild of five crates. Test-name filters do the
   # narrowing instead; binaries with no matching test start and exit at once.
-  tools/sim/slot.sh --threads "$threads" -- cargo test --workspace --profile "$profile" -- \
-    --ignored --exact runner::tests::repin_runner_tapes
-  tools/sim/slot.sh --threads "$threads" -- cargo test --workspace --profile "$profile" -- pinned
   if cargo nextest --version >/dev/null 2>&1; then
     cargo nextest run --workspace --cargo-profile "$profile" -E 'binary(=determinism)'
   else

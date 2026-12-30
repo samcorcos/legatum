@@ -5,7 +5,7 @@ use legatum_core::experiments::FactionRule;
 use legatum_core::game::{blank_game, spawn_unit};
 use legatum_core::state::{City, Map};
 use legatum_core::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const BYZ: PlayerId = PlayerId(0);
 const SELLER: PlayerId = PlayerId(1);
@@ -1055,6 +1055,57 @@ fn an_ally_rescues_the_capital() {
     }
 }
 
+/// Only a battle between two teams lets them win (`scoring::has_fought`): the siege counts for both
+/// sides and outlives Byzantium, while walking into a fallen capital and the raids do not.
+#[test]
+fn a_siege_counts_as_fighting_and_the_raids_do_not() {
+    let (mut s, cities) = collapse_world(&[]);
+    s.cities.get_mut(&cities[0]).unwrap().hp = 1;
+    let both = BTreeSet::from([s.team_of(BYZ), s.team_of(SELLER)]);
+    for _ in 0..5 {
+        s = step(&s, &[]).0;
+        assert_eq!(s.fought, both);
+        if !s.player(BYZ).alive {
+            break;
+        }
+        let to = s.cities[&cities[0]].pos;
+        for u in s.units.values_mut().filter(|u| u.owner == SELLER) {
+            u.goto = Some(to);
+        }
+    }
+    assert!(!s.player(BYZ).alive, "the siege ends in the fall");
+
+    let (s, _) = collapse_world(&[]);
+    let (mut s, events) = step(&s, &[]);
+    assert_eq!(fell(&events), [(BYZ, SELLER)]);
+    assert!(s.fought.is_empty(), "walked in");
+    let raided = (0..10).any(|_| {
+        let (next, events) = step(&s, &[]);
+        s = next;
+        events.iter().any(
+            |e| matches!(e, Event::Battle { attacker_owner, .. } if attacker_owner.is_barbarian()),
+        )
+    });
+    assert!(raided && s.fought.is_empty());
+}
+
+/// Rescuing Constantinople counts for the rescuer and the army it drives out, not for Byzantium.
+#[test]
+fn a_rescue_counts_as_fighting_for_the_two_that_fought() {
+    let (mut s, cities) = collapse_world(&[]);
+    ally(&mut s, BYZ, THIRD);
+    for u in s.units.values_mut().filter(|u| u.owner == SELLER) {
+        u.hp = 1;
+    }
+    let late = spawn_unit(&mut s, THIRD, UnitKind::Spearman, h(1, 5));
+    s.units.get_mut(&late).unwrap().goto = Some(s.cities[&cities[0]].pos);
+    let (next, events) = step(&s, &[]);
+    assert_eq!(fell(&events), []);
+    assert_eq!(next.cities[&cities[0]].owner, BYZ);
+    let fought = BTreeSet::from([s.team_of(SELLER), s.team_of(THIRD)]);
+    assert_eq!(next.fought, fought);
+}
+
 /// `THIRD`'s Byzantium takes ours while our ally `SELLER` takes `THIRD`'s, and so inherits ours.
 /// Ours goes home and only `THIRD` falls.
 #[test]
@@ -1743,5 +1794,40 @@ fn provinces_and_campaigns_follow_the_fall() {
     assert_eq!(kept, [held, lost, ours]);
     for g in groups {
         assert_eq!(g.stopped, None, "{}", g.name);
+    }
+}
+
+/// Byzantium and its teammate can order a unit into the capital that arrives after the enemy and
+/// wins it back. The same order from an ally is refused, as the Guide says.
+#[test]
+fn a_rescue_can_be_ordered_by_byzantium_or_a_teammate_but_not_an_ally() {
+    for friend in ["own", "teammate", "ally"] {
+        let (mut s, cities) = collapse_world(&[]);
+        let by = if friend == "own" { BYZ } else { THIRD };
+        match friend {
+            "teammate" => s.player_mut(THIRD).team = s.team_of(BYZ),
+            "ally" => ally(&mut s, BYZ, THIRD),
+            _ => {}
+        }
+        for u in s.units.values_mut().filter(|u| u.owner == SELLER) {
+            u.hp = 1;
+        }
+        let unit = spawn_unit(&mut s, by, UnitKind::Spearman, h(1, 5));
+        let to = s.cities[&cities[0]].pos;
+        let orders = vec![Order::MoveUnit { unit, to }];
+        let refused = legatum_core::validate_orders(&s, by, &orders);
+        if friend == "ally" {
+            assert!(refused[0].message.contains("can't stop there"));
+            continue;
+        }
+        assert!(refused.is_empty(), "{friend}: {refused:?}");
+        let (next, events) = step(&s, &[(by, orders)]);
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, Event::CityCaptured { to: SELLER, .. }))
+        );
+        assert!(next.player(BYZ).alive, "{friend}");
+        assert_eq!(next.cities[&cities[0]].owner, BYZ, "{friend}");
     }
 }

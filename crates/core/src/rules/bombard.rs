@@ -101,6 +101,7 @@ fn destroy_city(state: &mut GameState, city: CityId, by: PlayerId, events: &mut 
     crate::limited_wars::note_destroyed(state, city, by);
     super::cities::remove_city(state, city, events);
     events.push(Event::CityRazed {
+        food: None,
         city,
         from,
         by,

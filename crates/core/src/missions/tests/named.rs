@@ -77,6 +77,7 @@ fn seize(s: &mut GameState, city: CityId) -> Event {
         from,
         to: P0,
         bounty: None,
+        food: None,
     }
 }
 

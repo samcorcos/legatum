@@ -152,7 +152,7 @@ Enduring combat and campaign philosophy lives in [Principles of Warfare](princip
 
 ## Victory and anti-snowball
 
-A team wins immediately by being the **last team standing** or the **sole team still holding an original capital of its own** (every rival's original capital has fallen), or by reaching its **victory-point target** (10 VP for each member) and holding it for ten turns (`crates/core/src/scoring.rs`). If nobody wins before the turn limit (500 turns by default), the highest VP wins. Points count live on a public track, so everyone always knows the race.
+A team wins immediately by being the **last team standing** or the **sole team still holding an original capital of its own** (every rival's original capital has fallen), or by reaching its **victory-point target** (10 VP for each member) and holding it for ten turns (`crates/core/src/scoring.rs`). If nobody wins before the turn limit (500 turns by default), the highest VP wins. None of these ways is open to a team that has never fought a rival (`decisions/2026-12/30-every-win-needs-a-fight.md`). Points count live on a public track, so everyone always knows the race.
 
 | Point source | How it works |
 | --- | --- |

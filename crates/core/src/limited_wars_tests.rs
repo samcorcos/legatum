@@ -17,6 +17,7 @@ mod impose;
 const A: PlayerId = PlayerId(0);
 const B: PlayerId = PlayerId(1);
 const C: PlayerId = PlayerId(2);
+const D: PlayerId = PlayerId(3);
 
 struct World {
     s: GameState,
@@ -312,6 +313,7 @@ fn a_city_kept_on_the_last_turn_decides_the_winner() {
         let capital = w.b[0];
         w.s.cities.get_mut(&capital).unwrap().original_capital = true;
         take(&mut w.s, capital, A);
+        w.s.fought = [w.s.team_of(A), w.s.team_of(B)].into();
         let (s, _) = settle(&w.s, A, B, &[capital]);
         assert!(s.finished, "{limit:?}");
         assert_eq!(s.winner, Some(s.team_of(A)), "{limit:?}");
@@ -1460,6 +1462,7 @@ fn occupied_people_break_no_tie() {
     toll(&mut w.s, A, B).since = 49;
     // Both complete a hold this turn, level on VP: population decides, and it is level too.
     w.s.setup.rule_experiments.vp_target = Some(1);
+    w.s.fought = w.s.teams().into_iter().collect();
     for p in [A, B] {
         crate::missions::fixture::score(&mut w.s, p, 1);
         let team = w.s.team_of(p);
@@ -1685,6 +1688,25 @@ fn garrison(s: &GameState, city: CityId) -> &crate::state::Unit {
 }
 
 #[test]
+fn the_inca_gain_food_while_razing_an_occupied_city() {
+    let mut w = world_with([Faction::Inca, Faction::Germany, Faction::Athens]);
+    let town = w.b[1];
+    take(&mut w.s, town, A);
+    let (s, _) = turn(&w.s, &[]);
+    let (next, events) = turn(&s, &[(A, raze(town, true))]);
+    assert!(events.iter().any(|e| matches!(
+        e,
+        Event::CityRazeTick {
+            owner: A,
+            gold: 0,
+            food: Some(10),
+            ..
+        }
+    )));
+    assert_eq!(next.cities[&town].occupied_from, Some(B));
+}
+
+#[test]
 fn an_occupied_city_burns_one_population_a_turn_until_it_is_gone() {
     let mut w = world();
     let town = w.b[1];
@@ -1864,6 +1886,45 @@ fn razing_an_empires_last_city_ends_it_and_the_war() {
         serde_json::to_string(&told).unwrap().contains("decisive"),
         "the raze is the blow that ended it"
     );
+}
+
+/// Only a battle counts as fighting a rival (#4191): not a raze, tick by tick or to the ground.
+#[test]
+fn razing_a_city_is_no_fight() {
+    let (w, town) = occupier();
+    let mut s = w.s;
+    s.cities.get_mut(&town).unwrap().population = 2;
+    for _ in 0..2 {
+        (s, _) = turn(&s, &[(A, raze(town, true))]);
+    }
+    assert!(!s.cities.contains_key(&town));
+    assert!(s.fought.is_empty());
+}
+
+/// Nor is freeing a city whose garrison has gone.
+#[test]
+fn walking_in_to_free_a_teammates_city_is_no_fight() {
+    let mut w = world_with([
+        Faction::Switzerland,
+        Faction::Germany,
+        Faction::Athens,
+        Faction::Sparta,
+    ]);
+    add_city(&mut w.s, D, Hex::from_offset(26, 6), 4);
+    let town = w.b[1];
+    take(&mut w.s, town, A);
+    let (guard, to) = (garrison(&w.s, town).id, w.s.cities[&town].pos);
+    w.s.units.remove(&guard);
+    w.s.cities.get_mut(&town).unwrap().hp = 0;
+    let unit = spawn_unit(&mut w.s, D, UnitKind::Spearman, to.neighbor(1));
+    let (s, events) = turn(&w.s, &[(D, Order::MoveUnit { unit, to })]);
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::CityLiberated { by: Some(D), .. })),
+        "{events:?}"
+    );
+    assert!(s.fought.is_empty());
 }
 
 #[test]

@@ -1231,6 +1231,34 @@ fn a_guard_at_peace_with_the_attacker_steps_aside_and_the_city_can_fall() {
     }
 }
 
+/// The attacker's War is with the city's owner. The guard's empire, its ally until lately, steps
+/// aside, so attacking the city betrays nobody; only declaring War on that empire does.
+#[test]
+fn attacking_a_city_a_former_ally_guards_betrays_nobody() {
+    let (mut f, at) = guarded(&[0, 1, 2, 3]);
+    relate(&mut f.s, 0, 2, RelationState::Peace);
+    f.s.fought.clear();
+    let (leaver, former) = (TeamId(0), TeamId(2));
+    let mut d = serde_json::to_value(f.s.diplomacy.as_ref().unwrap()).unwrap();
+    d["recent_exits"] =
+        serde_json::json!([{ "leaver": leaver, "former": former, "until": f.s.turn + 10 }]);
+    f.s.diplomacy = Some(serde_json::from_value(d).unwrap());
+    let foe = unit(&mut f.s, 0, UnitKind::Horseman, at.neighbor(5));
+    let attack = Order::MoveUnit { unit: foe, to: at };
+    let (next, _) = resolve_turn(&f.s, &orders(0, vec![attack.clone()]));
+    assert_ne!(next.units[&f.friend].pos, at, "it stepped aside");
+    assert_eq!(next.fought, [TeamId(0), TeamId(1)].into());
+    assert!(next.diplomacy.as_ref().unwrap().betrayals.is_empty());
+    let declare = Order::DeclareWar {
+        against: former,
+        breach: false,
+    };
+    let (next, _) = resolve_turn(&f.s, &orders(0, vec![declare, attack]));
+    let b = &next.diplomacy.as_ref().unwrap().betrayals;
+    assert_eq!(b.len(), 1);
+    assert_eq!((b[0].by, b[0].against), (leaver, former));
+}
+
 #[test]
 fn a_guard_defends_with_the_city_exactly_as_the_forecast_says() {
     use crate::forecast::{AttackMode, forecast_city_assault};

@@ -56,6 +56,7 @@ export async function stageHold(page: Page, { mine = false }: { mine?: boolean }
     const reach = (st: typeof rival, held: number) => {
       st.victory_hold = { turns_held: held, turns_needed: 10 };
       st.vp = st.target;
+      st.fought = true;
       v.players = v.players.map((p) => (st.members.includes(p.id) ? { ...p, vp: Math.ceil(st.target / st.members.length) } : p));
     };
     reach(rival, 7);

@@ -633,6 +633,7 @@ mod tests {
             "another empire's losses do not count"
         );
         let captured = Event::CityCaptured {
+            food: None,
             city: CityId(1),
             from: b,
             to: a,
@@ -730,6 +731,7 @@ mod tests {
         let far = state.cities.values().find(|x| x.owner == b).unwrap().id;
         let near = state.cities.values().find(|x| x.owner == a).unwrap().id;
         let take = |city, to| Event::CityCaptured {
+            food: None,
             city,
             from: b,
             to,
@@ -767,6 +769,7 @@ mod tests {
             serde_json::to_string(&visible_events(events, &view, &view)).unwrap()
         };
         let sacked = |city, by, q| Event::CityRazed {
+            food: None,
             city,
             from: b,
             by,
@@ -880,6 +883,7 @@ mod tests {
         update_explored(&mut state);
         let view = player_view(&state, PlayerId(0));
         let sack = |from: u8, by: u8, ordered: bool| Event::CityRazed {
+            food: None,
             city: CityId(9),
             from: PlayerId(from),
             by: PlayerId(by),

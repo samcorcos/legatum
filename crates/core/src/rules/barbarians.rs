@@ -1209,6 +1209,7 @@ pub fn scatter_town(
         }
     }
     events.push(Event::CityRazed {
+        food: None,
         city: town,
         from,
         by: PlayerId::BARBARIAN,
@@ -1352,6 +1353,7 @@ pub fn burn_city(state: &mut GameState, city: CityId, unit: UnitId, events: &mut
     add_plunder(state, unit, at, gold);
     end_raid(state, unit, at);
     events.push(Event::CityRazed {
+        food: None,
         city,
         from,
         by: PlayerId::BARBARIAN,

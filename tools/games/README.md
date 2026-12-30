@@ -102,8 +102,8 @@ Anyone can upload a game, so everything in an upload is treated as hostile:
 - An agent that has tools (the nightly perf supervisor, the coach) never reads a raw record. The perf supervisor runs
   `analyse_games.py telemetry [--hours N] [--limit N] [--min-turns N]`, which prints one JSON line per recently
   uploaded game, newest first, holding only whole numbers that passed a range check (`telemetry_numbers`; rows
-  with any bad field are dropped, and no string from a record is copied), beside the game's key and its engine
-  commit, which are printed only when they match a fixed digits-and-hex pattern. The Worker checks a record's metadata and coach answers
+  with any bad field are dropped, and no string from a record is copied), beside the game's key, its engine
+  commit and its website build, which are printed only when they match a fixed digits-and-hex pattern. The Worker checks a record's metadata and coach answers
   only, so the tape and telemetry of an upload can hold any text. The `perf-report` command (the weekly player performance report, `docs/ops/loops/player-perf-report.md`) prints p50/p90 of load, turn, frame and memory numbers by kind of device; it reads only whole numbers in range and device words from its own fixed lists (`perf_numbers`), so no text from a record reaches it. The `meta-report` command aggregates submitted military unit orders by class (plus unique-unit orders) and first tech picked per era across finished human games, split by AI difficulty and engine build prefix, showing `human_win`, `human_loss`, and `ai` side by side (`meta_numbers`); it reads only whole numbers in range and enum words from its own fixed lists (skipping `training` mode, unfinished, AI-only, short, and `stand_ins` turns), and prints counts only with no flags below 15 games. The coach reads `facts.md`.
 - `install-mac.sh --token` hands the token to `wrangler` and `security` on stdin, never as an argument, so it
   never shows in the process list.
@@ -148,7 +148,7 @@ Same credential. Prints a Markdown table (or `--json`) of the week's uploads.
 python3 tools/games/analyse_games.py perf-report --hours 168
 ```
 
-Add `--by-build` to split every row by engine build. Rows are grouped by the device class in each record (a narrow desktop window counts as desktop); the engine load is shown for downloaded and cached visits separately.
+Add `--by-build` to split every row by website build (engine commit for older records). Rows are grouped by the device class in each record (a narrow desktop window counts as desktop); the engine load is shown for downloaded and cached visits separately.
 
 ## Unit-class and tech-order counts (`meta-report`)
 

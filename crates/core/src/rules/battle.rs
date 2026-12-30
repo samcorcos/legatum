@@ -1552,6 +1552,7 @@ pub fn capture_city(
             None
         };
         events.push(Event::CityRazed {
+            food: None,
             city,
             from,
             by: captor,
@@ -1577,14 +1578,10 @@ pub fn capture_city(
         state.setup.rule_experiments.faction_rules_off,
         state.player(captor).faction,
     );
-    let bounty = if captor_no_gold {
-        0
-    } else {
-        state
-            .cities
-            .get(&city)
-            .map_or(0, |c| crate::economy::swiss_capture_bounty(state, c))
-    };
+    let bounty = state
+        .cities
+        .get(&city)
+        .map_or(0, |c| crate::economy::swiss_capture_bounty(state, c));
     let sparta = state.player(captor).faction == Faction::Sparta
         && !state
             .setup
@@ -1672,10 +1669,15 @@ pub fn capture_city(
         crate::limited_wars::restore_capital(state, city);
     }
     destroy_garrison(state, pos, captor, events);
+    let reward = super::gold_as_food_target(state, captor, pos, bounty);
     if bounty > 0 {
         state.player_mut(from).gold -= bounty;
-        state.player_mut(captor).gold =
-            crate::validation::credit_gold(state.player(captor).gold, bounty);
+        if let Some(reward) = reward {
+            super::credit_food_reward(state, reward);
+        } else if !captor_no_gold {
+            state.player_mut(captor).gold =
+                crate::validation::credit_gold(state.player(captor).gold, bounty);
+        }
     }
     let mut conquest_healed = 0;
     if sparta {
@@ -1698,7 +1700,8 @@ pub fn capture_city(
         city,
         from,
         to: captor,
-        bounty: (bounty > 0).then_some(bounty),
+        food: reward.map(|r| r.food),
+        bounty: (!captor_no_gold && bounty > 0).then_some(bounty),
     });
     if let Some(from) = captive_from {
         events.push(Event::AthensCityCaptured {
@@ -2247,6 +2250,20 @@ mod tests {
                 ..
             }
         )));
+    }
+
+    #[test]
+    fn inca_take_the_swiss_bounty_in_their_nearest_unoccupied_city() {
+        let mut s = game(&[0, 1]);
+        s.player_mut(PlayerId(0)).faction = Faction::Inca;
+        let home = city(&mut s, 0, hex(1, 1), 2);
+        let target = city(&mut s, 1, hex(5, 5), 3);
+        s.player_mut(PlayerId(1)).gold = 100;
+        let before = s.cities[&home].food_stored;
+        capture_city(&mut s, target, PlayerId(0), &mut Vec::new());
+        assert_eq!(s.player(PlayerId(1)).gold, 0);
+        assert_eq!(s.cities[&home].food_stored, before + 100);
+        assert_eq!(s.cities[&target].food_stored, 0);
     }
 
     #[test]
