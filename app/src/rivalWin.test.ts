@@ -187,7 +187,8 @@ describe('rivalWin', () => {
     const fighting = (...pairs: [number, number][]): PlayerView => ({ ...v, diplomacy: { ...v.diplomacy, relations: [...v.diplomacy.relations.filter((r) => !pairs.some(([a, b]) => (r.a === a && r.b === b) || (r.a === b && r.b === a))), ...pairs.map(([a, b]) => war(a, b))] } });
     const launched = { ...joined, launched: 30 };
     expect(pactLine(fighting([v.team, 1], [2, 1]), launched)).toMatch(/^The coalition is at War with them: you, .+\.$/);
-    expect(pactLine(fighting([2, 1]), launched)).toMatch(/^The coalition is at War with them: .+\. You declare War next turn\.$/);
+    expect(pactLine(fighting([2, 1]), launched)).toMatch(/^The coalition is at War with them: .+\. You declare War this turn\.$/);
+    expect(pactLine({ ...fighting([2, 1]), finished: true }, launched)).toMatch(/^The coalition is at War with them: [^.]+\.$/);
     // Held back by your own units (or a truce), you aren't told that you declare; the others may be held back too.
     const held = fighting([2, 1]);
     const declareWar = { order: { type: 'DeclareWar' as const, against: 1 }, effective_turn: v.turn, cost: 0, blocked_reason: 'You have units in their territory' };
@@ -207,7 +208,8 @@ describe('rivalWin', () => {
     expect(pactAgainstYouLine(fighting([1, v.team], [2, v.team]), { ...mine, launched: 30 })).toEqual({ head: expect.stringMatching(/^The coalition is at War with you: .+\.$/), detail: null });
     expect(pactAgainstYouLine(fighting([1, v.team]), { ...mine, launched: 30 })!.detail).toMatch(/^Still to declare War: .+\.$/);
     // Launched with nobody at War yet: one line, the names once.
-    expect(pactAgainstYouLine(v, { ...mine, launched: 30 })).toEqual({ head: expect.stringMatching(/^Coalition against you: [^:]+\.$/), detail: 'Members who can declare War will do so next turn.' });
+    expect(pactAgainstYouLine(v, { ...mine, launched: 30 })).toEqual({ head: expect.stringMatching(/^Coalition against you: [^:]+\.$/), detail: 'Members who can declare War will do so this turn.' });
+    expect(pactAgainstYouLine({ ...v, finished: true }, { ...mine, launched: 30 })!.detail).toBeNull();
     // The leader's Declare War plate warns that War on a member brings in the rest; not once it has launched, nor on a non-member.
     const leader = { ...v, diplomacy: { ...v.diplomacy, pact: mine } };
     expect(pactLaunchLine(leader, 1)).toMatch(/^The coalition against you also includes [^,]+\. Members who can declare War will join the fight\.$/);
@@ -217,7 +219,7 @@ describe('rivalWin', () => {
     // A launched member still to declare is told the button brings its War forward.
     const joining = fighting([2, 1]);
     const asMember = { ...joining, diplomacy: { ...joining.diplomacy, pact: launched } };
-    expect(joinButtonLabel(asMember, 1, [2], [])).toBe('Declare War now and offer an Alliance');
+    expect(joinButtonLabel(asMember, 1, [2], [])).toBe('Declare War and offer an Alliance');
     expect(joinButtonLabel({ ...asMember, diplomacy: { ...asMember.diplomacy, pact: joined } }, 1, [2], [])).toBe('Declare War and offer an Alliance');
     // A holder outranks a team with more raw VP that is only close (as the core's pact target).
     const two = view.standings.filter((x) => x.team !== view.team).map((x) => x.team);

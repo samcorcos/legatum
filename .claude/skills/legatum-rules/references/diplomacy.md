@@ -120,7 +120,7 @@ One check, `diplomacy::units_inside`, serves every caller. It covers `DeclareWar
 who joins at once, an accepted call to arms, and offering or accepting an Alliance whose defensive wars start with it. Existing enemies' land never counts, and automatic defence is never checked.
 Land belongs to the empire that holds it (`Tile::owner`): around an occupied city that is its occupier until a Peace returns the city, and only the occupier's War is held up. A guard in an ally's freed city
 is inside that ally's land, so it holds up a betrayal until it leaves or is disbanded. A Peace, imposed or signed, moves only the units inside a city that changes hands. Others stay where they are: the truce is refused first, and after it any still inside hold up the next War.
-A War held up this way never starts, so it records no betrayal, of a former ally (#4172) included, and an Alliance it would have broken stands. The former-ally turns keep counting while the units walk out.
+A blocked order neither breaks the Alliance nor records a betrayal, of a former ally (#4172) included. The former-ally turns keep counting while the units walk out.
 `check_order` refuses at planning ("You can't declare War while you have units in their territory"). A surprise War starts before movement, so marching in with the declaration works.
 Betrayals, accepted calls and Alliances start in `resolve_boundary`, after movement, and are checked again there before any Gold, betrayal record or treaty change: the betrayal or the join fails (`OrderFailed`),
 the call stays open for the rest of its window, and the Alliance ends with "This Alliance would start a War that can't begin yet", which names nobody's units.

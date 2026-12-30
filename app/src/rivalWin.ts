@@ -197,13 +197,13 @@ export function pactLine(view: PlayerView, pact: PactView): string | null {
   if (!pact.members.length) return null;
   const list = (ts: TeamId[]) => headNamesIfMet(view, ts, 'you').join(', ');
   if (pact.launched !== undefined) {
-    // A member admitted after the launch declares at its next turn: it is listed, but not as at War yet.
+    // A member admitted after the launch declares as this turn ends: it is listed, but not as at War yet.
     const [fighting, joining] = splitAtWar(view, pact);
     const others = joining.filter((t) => t !== view.team);
     const blocked = view.diplomacy.actions.some((a) => a.order.type === 'DeclareWar' && a.order.against === pact.target && !a.order.breach && a.blocked_reason);
     return [fighting.length ? `The coalition is at War with them: ${list(fighting)}.` : '',
       others.length ? `Still to declare War: ${list(others)}.` : '',
-      others.length === joining.length ? '' : blocked ? "You can't declare War on them yet." : 'You declare War next turn.'].filter(Boolean).join(' ');
+      view.finished || others.length === joining.length ? '' : blocked ? "You can't declare War on them yet." : 'You declare War this turn.'].filter(Boolean).join(' ');
   }
   return `Coalition: ${list(pact.members)}. Pledged army points near them: ${pactFigure(pact)}.${pactTwoNote(pact)}`;
 }
@@ -219,16 +219,12 @@ export const DECLARE_AND_JOIN = 'Declare War and join';
 export function joinButtonLabel(view: PlayerView, team: TeamId, allies: readonly TeamId[], orders: readonly Order[]): string {
   if (!allies.length) return `Declare War on ${headNameIfMet(view, team)}`;
   if (pledgesWithWar(view, team, allies, orders)) return DECLARE_AND_JOIN;
-  // A member of a launched coalition still to declare does so next turn anyway: the button only brings that forward.
-  return allyWarLabel(view, team, allies.length);
+  return allyWarLabel(allies.length);
 }
 
-/** "Declare War and offer an Alliance", with "now" for a launched coalition member still to declare (the strip and the War plate). */
-export function allyWarLabel(view: PlayerView, team: TeamId, allies: number): string {
-  const pact = view.diplomacy?.pact;
-  const now = !!pact && pact.target === team && pact.launched !== undefined && splitAtWar(view, pact)[1].includes(view.team);
+/** "Declare War and offer an Alliance" (the strip and the War plate). */
+export function allyWarLabel(allies: number): string {
   // Whole labels, so tests and the e2e-strings gate can find each one.
-  if (now) return allies > 1 ? 'Declare War now and offer Alliances' : 'Declare War now and offer an Alliance';
   return allies > 1 ? 'Declare War and offer Alliances' : 'Declare War and offer an Alliance';
 }
 
@@ -267,7 +263,7 @@ export function pactAgainstYouLine(view: PlayerView, pact: PactView): { head: st
     const [fighting, joining] = splitAtWar(view, pact);
     return fighting.length
       ? { head: `The coalition is at War with you: ${list(fighting)}.`, detail: joining.length ? `Still to declare War: ${list(joining)}.` : null }
-      : { head: `Coalition against you: ${list(joining)}.`, detail: 'Members who can declare War will do so next turn.' };
+      : { head: `Coalition against you: ${list(joining)}.`, detail: view.finished ? null : 'Members who can declare War will do so this turn.' };
   }
   return {
     head: `Coalition against you: ${list(pact.members)}.`,

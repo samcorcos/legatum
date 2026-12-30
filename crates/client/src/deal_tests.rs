@@ -274,7 +274,7 @@ fn joining_offers_an_alliance_to_its_enemies_and_joins_the_pact() {
     };
     assert_eq!(
         pact_line(&v, &launched).unwrap(),
-        "The coalition is at War with them: the Celts. You declare War next turn."
+        "The coalition is at War with them: the Celts. You declare War this turn."
     );
     let mut held = v.clone();
     for a in &mut held.diplomacy.actions {

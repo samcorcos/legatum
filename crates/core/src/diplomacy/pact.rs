@@ -1403,6 +1403,41 @@ mod tests {
         assert_eq!(by, [(team(B), team(LEADER))]);
     }
 
+    /// Joining after the launch on turn 34, with a betrayal window through turn 35, starts War as
+    /// turn 35 resolves, with no orders: "this turn", never the next.
+    #[test]
+    fn a_late_joiner_declares_on_the_turn_after_it_joins_and_can_betray_on_the_windows_last() {
+        let mut state = race();
+        state.turn = 33;
+        let (mut state, _) = turn(&state, &[join(B)]);
+        state.vp_holds.insert(team(LEADER), 1);
+        // B launches the pact on the hold; A joins that same turn.
+        let exits = &mut state.diplomacy.as_mut().unwrap().recent_exits;
+        exits.push(super::super::AllianceExit {
+            leaver: team(A),
+            former: team(LEADER),
+            until: 36,
+        });
+        assert_eq!(state.turn, 34);
+        let (joined, _) = turn(&state, &[join(A)]);
+        let d = joined.diplomacy.as_ref().unwrap();
+        assert!(joined.turn == 35 && d.at_war(team(B), team(LEADER)));
+        assert!(!d.at_war(team(A), team(LEADER)) && d.betrayals.is_empty());
+        let pact = crate::view::player_view(&joined, A)
+            .diplomacy
+            .pact
+            .clone()
+            .unwrap();
+        assert!(pact.launched.is_some() && pact.members.contains(&team(A)));
+        assert_eq!(pact.betrayal_through, Some(35));
+        let (after, _) = turn(&joined, &[]);
+        let d = after.diplomacy.as_ref().unwrap();
+        assert!(d.at_war(team(A), team(LEADER)));
+        let by: Vec<_> = d.betrayals.iter().map(|b| (b.by, b.against)).collect();
+        assert_eq!(by, [(team(A), team(LEADER))]);
+        assert_eq!(d.betrayals[0].until, 55);
+    }
+
     /// The forecast can't say which pledged members will be held back by their own units, as
     /// that would give them away: the same public coalition can launch with or without B.
     #[test]

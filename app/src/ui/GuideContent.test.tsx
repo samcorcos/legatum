@@ -342,6 +342,6 @@ it('explains healing and Egypt’s research by the rules of the game being playe
 
 it('says what a member that joins after the War has started does, and promises no button it may not have', () => {
   const victory = renderToStaticMarkup(<GuideContent section="victory" />);
-  expect(victory).toContain('If you join after the coalition has gone to War, you declare War at the start of your next turn if you can. If you’re still at Peace at the end of that turn, you leave the coalition.');
+  expect(victory).toContain('If you join after the coalition has gone to War, you declare War when your next turn ends, if you can. If you’re still at Peace at the end of that turn, you leave the coalition.');
   expect(victory).not.toContain('Declare War now');
 });
