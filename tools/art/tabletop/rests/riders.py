@@ -18,6 +18,7 @@ import riders_late as late  # noqa: E402
 import riding as R  # noqa: E402
 
 PACKS = HERE.parents[3] / 'assets/tabletop'
+GRIPS = {'cavalry': (-9.9, -7.9, 40.2), 'cuirassier': (-12.5, -4.4, 38.4), 'horseman': (-9.7, .7, 36.4)}  # Where the fist holds the weapon, in the shape as stored.
 HELD = .28, .45
 STONE = 2.79  # The top of the stone, with the hair's breadth that the hooves keep from it.
 SIDES = {'fl': 3.8, 'fr': -3.54, 'hl': 3.95, 'hr': -4.3}  # How far out a leg's joints are. Its hinges leave that open.
@@ -93,7 +94,9 @@ def step(m, pack, leg, place, tip, up=0.):
 # When each hoof leaves its place for the blow, and when it is back on it, in shares of the strike.
 OFF = {'fl': (.03, .17), 'fr': (.02, .22), 'hl': (.04, .22), 'hr': (.08, .25)}
 BACK = {'fl': (.62, .84), 'fr': (.66, .88), 'hl': (.6, .82), 'hr': (.7, .92)}
-SINKS = {'cavalry': .26}  # How much of a fall it takes to come out of the rest, .16 if not here. It has to end before he lets go of what he holds.
+# How much of a fall it takes to come out of the rest, and how much of that is a soft start and a soft end. The fist of these two comes a long
+# way, and nothing may start with a jerk (`riderFall.test.ts`).
+SINKS = {'cavalry': (.42, .5, .5), 'cuirassier': (.247, .6, .4)}
 
 
 # Where the hooves stand at rest: how far ahead of its place in the stored shape each is, and how far its heel is off the stone, in degrees.
@@ -165,23 +168,40 @@ def riding_out(pack, rest, lift=.5):
                 reined(m, pack, rest, 1 - R.smooth(s, 0, .08) + R.smooth(s, .9, 1))
 
 
-def even(t, ramp=.2):
+def even(t, start=.2, end=.2):
     """From 0 to 1 at one pace, but for a soft start and end: its fastest step is smaller than that of `riding.smooth`."""
-    t, top = np.clip(t, 0, 1), 1 / (1 - ramp)
-    return top * (t * t / (2 * ramp) if t < ramp else t - ramp / 2 if t < 1 - ramp else 1 - ramp - (1 - t) ** 2 / (2 * ramp))
+    t, top = np.clip(t, 0, 1), 1 / (1 - (start + end) / 2)
+    return top * (t * t / (2 * start) if t < start else t - start / 2) if t < 1 - end else 1 - top * (1 - t) ** 2 / (2 * end)
 
 
 def going_down(pack, rest):
     """The first rows of every fall come out of the rest."""
     for name in [n for n in pack.clips if n.startswith('fall')]:
-        rows, was = pack.clip(name), {}
+        rows, was, share, (length, *soft) = pack.clip(name), {}, {}, SINKS.get(pack.unit, (.16,))
         for i, m in reversed(list(enumerate(rows))):
-            w = 1 - even(i / (len(rows) - 1) / SINKS.get(pack.unit, .16))
+            w = 1 - even(i / (len(rows) - 1) / length, *soft)
             if w > 0:
+                share[i] = w
                 grounded(m, pack, rest, w)
                 if pack.unit != 'keshig':
                     reined(m, pack, rest, w)
                 yield m, w, was if pack.unit != 'keshig' else i / (len(rows) - 1)
+        if pack.unit in GRIPS:
+            let_go(pack, name, share)
+
+
+def let_go(pack, name, share):
+    """Once his hand has opened, the weapon falls as before, and what it was off that way when he let go dies out with the rest of the pose."""
+    first, grip, hand, weapon = pack.clips[name]['first'], np.array(GRIPS[pack.unit]), pack.b['r.hand'], pack.b['weapon']
+    was, now = pack.was[first:first + pack.clips[name]['count']], pack.clip(name)
+    free = [i for i, m in enumerate(was) if np.linalg.norm(R.at(m[hand], grip) - R.at(m[weapon], grip)) > .01]
+    if not free or free[0] not in share:
+        return
+    last = free[0] - 1
+    turn, off = was[last][weapon][:, :3].T @ now[last][weapon][:, :3], R.at(now[last][weapon], grip) - R.at(was[last][weapon], grip)
+    for i in range(free[0], len(was)):
+        left = share.get(i, 0) / share[last]
+        now[i][weapon] = R.about(was[i][weapon][:, :3] @ R.part_way(turn, left), grip, R.at(was[i][weapon], grip) + off * left)
 
 
 # --- The rider's right arm ----------------------------------------------------------
@@ -208,7 +228,7 @@ def eased(m, pack, rest, w, was=None, swung=False):
     hand, was = b['r.hand'], {} if was is None else was
     mix = lambda a, c, on, name: R.about(round_by(c[:, :3], a[:, :3], 1 - w, was, name), on, R.at(a, on) * (1 - w) + R.at(c, on) * w)  # noqa: E731
     held = lambda a: K.after(np.linalg.inv(np.vstack([a[hand], [0, 0, 0, 1]]))[:3], a[b['weapon']])  # noqa: E731
-    kept = R.between(held(m), held(rest), w, W)
+    kept = R.between(held(m), held(rest), w, GRIPS.get(pack.unit, W))
     now = mix(local(m, hand), local(rest, hand), W, 'hand')
     side = lambda a: K.unit(a[b['chest']][:, :3].T @ (R.at(a[b['r.fore']], E) - R.at(a[b['r.upper']], S)))  # noqa: E731
     pole = chest[:, :3] @ (side(m) * (1 - w) + side(rest) * w + np.array([-1.2, 0, -.6]) * np.sin(np.pi * w))  # Round by the outside, never through his ribs.
