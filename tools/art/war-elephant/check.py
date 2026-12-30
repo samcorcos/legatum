@@ -105,6 +105,13 @@ def main(folder):
     def within(what, value, span):
         say(what, f"{value:.2f} (wanted {span[0]} to {span[1]})", span[0] <= value <= span[1])
 
+    # Check every joint, including the last step back into the first. A knee used to reverse as the foot passed the hip.
+    march = pack.list["clips"]["march"]
+    turns = pack.poses[march["first"] : march["first"] + march["count"], :, :, :3]
+    trace = (turns * np.roll(turns, -1, axis=0)).sum((2, 3))
+    angle = np.degrees(np.arccos(np.clip((trace.min() - 1) / 2, -1, 1)))
+    say("largest turn between march rows", f"{angle:.1f} degrees", angle <= 50)
+
     for k in range(len(pack.levels)):
         v, faces, hold = pack.level(k)
         p = v["p"].astype(float)
@@ -212,6 +219,10 @@ def main(folder):
                     off = np.linalg.norm(soles_at - rest[mine], axis=2).max(1)
                     if name == "march":
                         off = soles_at[:, :, 2].min(1) - top
+                        down = off <= 0.05
+                        step = soles_at[:, :, 1].mean(1)
+                        back = (step - np.roll(step, -1))[down & np.roll(down, -1)]
+                        say(f"{foot} sweeps back in the march", f"{back.sum():.2f}", back.sum() > 8 and back.min() > 0)
                     deep = soles_at[:, :, 2].min() - top
                     say(f"{foot} foot goes into the stone in the {name}", f"{deep:+.2f}", deep > -0.25)
                     up[foot] = off > 0.05
@@ -221,7 +232,7 @@ def main(folder):
                     starts = {foot: np.flatnonzero(u & ~np.roll(u, 1)) for foot, u in up.items()}
                     once = all(len(s) == 1 for s in starts.values())
                     order = sorted(starts, key=lambda foot: starts[foot][0]) if once else []
-                    say("footfalls in the march", " ".join(order), order == ["fore.right", "hind.left", "fore.left", "hind.right"])
+                    say("footfalls in the march", " ".join(order), order == ["hind.left", "fore.left", "hind.right", "fore.right"])
             if name == "fall":
                 low = min(pack.posed(k, r)[solid][:, 2].min() for r in rows)
                 say("lowest in the fall", f"{low:.2f}", low > -2.5)

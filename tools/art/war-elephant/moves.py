@@ -364,8 +364,8 @@ def fall(count):
 
 # When each foot leaves the ground, as a share of the round: a hind foot, then the fore foot of the same side. An elephant keeps this
 # order at every speed and never trots (Hutchinson and others 2006, https://doi.org/10.1242/jeb.02443); its fore feet are down longer.
-# Start at the right forefoot to bring the last step close to the sculpt's standing pose.
-ORDER = {"hind.left": 0.25, "fore.left": 0.50, "hind.right": 0.75, "fore.right": 0.0}
+# Half a round a hex gives each side a full half-second to take its two steps.
+ORDER = {"hind.left": 0.0, "fore.left": 0.25, "hind.right": 0.50, "fore.right": 0.75}
 SWING = {"hind": 0.35, "fore": 0.30}
 
 
@@ -389,7 +389,7 @@ def march(count):
             else:
                 ahead += 4.2 - 8.4 * (phase - swing) / (1 - swing)
             feet[name] = ((0, ahead, (2.7 if hind else 3.1) * lift), tip, None)
-        t -= 0.2  # Keep the sway and nod in time with the left hind foot.
+        t += 0.05  # Keep the sway and nod in time with the left hind foot.
         # Two sways a round would be a trot's; the weight goes from one side to the other once.
         side = -np.sin(2 * np.pi * (t - 0.06))  # to its right while the left feet are up
         nod = np.cos(4 * np.pi * (t - 0.30))
