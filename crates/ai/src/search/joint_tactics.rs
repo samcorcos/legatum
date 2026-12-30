@@ -5006,7 +5006,7 @@ impl SafeCandidateTracker {
     }
 }
 
-/// Teams we are proposing or accepting `TreatyKind::Peace` with this turn (empty when `!deep`).
+/// Teams we are proposing or accepting Peace with this turn, with city terms or without (empty when `!deep`).
 fn peace_teams_for_turn(
     view: &PlayerView,
     scripted: &[Order],
@@ -5022,7 +5022,8 @@ fn peace_teams_for_turn(
                 to,
                 kind: legatum_core::diplomacy::TreatyKind::Peace,
                 ..
-            } => Some(*to),
+            }
+            | Order::ProposeSettlement { to, .. } => Some(*to),
             Order::RespondToProposal {
                 proposal,
                 accept: true,
@@ -8495,38 +8496,40 @@ mod tests {
         v.cities[0].walls_max_hp = 100;
 
         let brain = ScriptedBrain::with_difficulty(Faction::Mongols, 42, ME, AiDifficulty::Hard);
-        let peace_scripted = vec![
-            Order::ProposeTreaty {
-                to: v.team_of(ENEMY),
-                kind: legatum_core::diplomacy::TreatyKind::Peace,
-                gold: 0,
-                gold_per_turn: 0,
-                food_per_turn: 0,
-                resources: Vec::new(),
-            },
-            Order::SkipUnit { unit: UnitId(1) },
-            Order::SkipUnit { unit: UnitId(2) },
-            Order::SkipUnit { unit: UnitId(3) },
-            Order::SkipUnit { unit: UnitId(4) },
-            Order::SkipUnit { unit: UnitId(5) },
-        ];
-        for spec in ["k=0,jt,jtd=2", "k=0,jt,jtd=3"] {
-            let cfg = SearchConfig::parse(spec).unwrap();
-            let (out, ev) = choose(
-                &brain,
-                &cfg,
-                &v,
-                peace_scripted.clone(),
-                &crate::OperationAllocation::default(),
-            );
-            assert_eq!(
-                out, peace_scripted,
-                "{spec} must not override units to storm a rival we are proposing Peace to"
-            );
-            assert!(
-                ev.is_none(),
-                "{spec} must skip the Attack theater when proposing Peace"
-            );
+        let plain = Order::ProposeTreaty {
+            to: v.team_of(ENEMY),
+            kind: legatum_core::diplomacy::TreatyKind::Peace,
+            gold: 0,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: Vec::new(),
+        };
+        let with_terms = Order::ProposeSettlement {
+            to: v.team_of(ENEMY),
+            cities: Vec::new(),
+            impose: false,
+        };
+        for offer in [plain, with_terms] {
+            let mut peace_scripted = vec![offer];
+            peace_scripted.extend((1..=5).map(|id| Order::SkipUnit { unit: UnitId(id) }));
+            for spec in ["k=0,jt,jtd=2", "k=0,jt,jtd=3"] {
+                let cfg = SearchConfig::parse(spec).unwrap();
+                let (out, ev) = choose(
+                    &brain,
+                    &cfg,
+                    &v,
+                    peace_scripted.clone(),
+                    &crate::OperationAllocation::default(),
+                );
+                assert_eq!(
+                    out, peace_scripted,
+                    "{spec} must not override units to storm a rival we are proposing Peace to"
+                );
+                assert!(
+                    ev.is_none(),
+                    "{spec} must skip the Attack theater when proposing Peace"
+                );
+            }
         }
     }
 
@@ -13328,12 +13331,12 @@ mod tests {
         let foe_gar_p2 = place_test_unit(&mut st, PlayerId(1), UnitKind::Archer, off(11, 4));
         // Add an extra friendly scout near (11,4) so foe_gar_p2 is visible to Player 0.
         let _scout = place_test_unit(&mut st, PlayerId(0), UnitKind::Scout, off(10, 4));
-
-        legatum_core::visibility::update_explored(&mut st);
-        let view = player_view(&st, PlayerId(0));
         let archer = place_test_unit(&mut st, PlayerId(0), UnitKind::Archer, off(9, 4));
         st.cities.get_mut(&foe_city_vs_p2).unwrap().hp = 0;
         st.units.get_mut(&foe_gar_p2).unwrap().hp = 1;
+
+        legatum_core::visibility::update_explored(&mut st);
+        let view = player_view(&st, PlayerId(0));
         assert_eq!(
             view.units
                 .iter()
