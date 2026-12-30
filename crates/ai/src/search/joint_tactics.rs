@@ -530,11 +530,14 @@ fn merge_shortages(
     }
 }
 
-/// The view's treaties between teams, without their wars' costs or open offers.
-fn relations_only(state: &GameState, view: &PlayerView) -> legatum_core::diplomacy::DiplomacyState {
+/// The treaties between teams, without their wars' costs or open offers.
+pub(crate) fn relations_only(
+    state: &GameState,
+    relations: &[legatum_core::diplomacy::Relation],
+) -> legatum_core::diplomacy::DiplomacyState {
     let teams = state.players.iter().map(|p| p.team);
     let mut d = legatum_core::diplomacy::DiplomacyState::new(teams);
-    d.relations.clone_from(&view.diplomacy.relations);
+    d.relations = relations.to_vec();
     d
 }
 
@@ -795,7 +798,7 @@ impl Arena {
                 s.player_mut(p).alive = true;
                 s.player_mut(p).explored = legatum_core::bitset::BitSet::new(tiles_len);
             }
-            s.diplomacy = Some(relations_only(&s, view));
+            s.diplomacy = Some(relations_only(&s, &view.diplomacy.relations));
         }
 
         // Recent remembered fog threats inside the window (on non-visible tiles).

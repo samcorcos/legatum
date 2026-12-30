@@ -242,7 +242,7 @@ pub fn plan_with_orders(
         }
     }
     if (defend || liberate) && !view.diplomacy.legacy {
-        arena.state.diplomacy = Some(relations_only(&arena.state, view));
+        arena.state.diplomacy = Some(relations_only(&arena.state, &view.diplomacy.relations));
     }
     let public = legatum_core::tactical_public_view(&arena.state);
     let local = legatum_core::tactical_view(&arena.state, me, &public);
