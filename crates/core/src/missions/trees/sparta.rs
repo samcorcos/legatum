@@ -112,10 +112,10 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Lend out your captains",
-                why: "Lend your best men to a foreign army, and they will learn how others fight.",
+                why: "Send your best men to a far war, and they will learn how others fight.",
                 history: "Theodoros Kolokotronis, an outlaw from Sparta’s part of Greece, fled to the island of Zante. There he joined Greek troops in British service as a captain and helped drive the French from a nearby island. In 1821 he led Greeks against the Ottomans.",
                 site: &[Provincial],
-                deeds: &[GreatDeed, Abroad { units: 1, turns: 3 }],
+                deeds: &[Veterans { level: 2, units: 1 }, Voyage(8)],
                 prize: Prize::Building { building: Factory },
             },
         ],
@@ -185,17 +185,9 @@ pub(super) const TREE: Tree = Tree {
                 why: "An ally is under attack far away, so send the most experienced soldiers you have.",
                 history: "In 1950 Greece sent an infantry unit called the Sparta Battalion to defend South Korea. Its men came from all over Greece. One night in January 1951 they held Hill 381 against a Chinese attack, fighting hand to hand.",
                 site: &[Provincial],
-                deeds: &[
-                    Veterans { level: 2, units: 2 },
-                    Rout {
-                        units: 2,
-                        by: None,
-                        place: Place::AllyLand,
-                    },
-                ],
-                prize: Prize::Units {
-                    unit: UnitKind::MechanisedInfantry,
-                    count: 1,
+                deeds: &[GreatDeed, Abroad { units: 1, turns: 3 }],
+                prize: Prize::Building {
+                    building: Supermarket,
                 },
             },
             Mission {
