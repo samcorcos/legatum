@@ -13,6 +13,26 @@ pub fn load<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> T {
     serde_json::from_reader(flate2::read::GzDecoder::new(bytes)).unwrap()
 }
 
+/// A revealed stockpile with `held` in stock and `income` a turn.
+pub fn stockpile(
+    kind: SupplyKind,
+    held: i32,
+    income: i32,
+) -> legatum_core::stockpile::StockpileView {
+    let mut per_turn = Breakdown::default();
+    per_turn.add("Deposits", income);
+    legatum_core::stockpile::StockpileView {
+        kind,
+        revealed_by: None,
+        revealed: true,
+        held,
+        set_aside: 0,
+        income: per_turn,
+        hint: String::new(),
+        deposits: Vec::new(),
+    }
+}
+
 /// A stable personality for hand-built AI tests. These fixtures exercise one decision at a
 /// time; their unrelated behavior must not move when a faction's climbed defaults are banked.
 pub const TEST_KNOBS: crate::Knobs = crate::Knobs::new(55, 40, 45, 80, 35);
@@ -226,11 +246,7 @@ impl ViewBuilder {
                     offer_gpt_cap: None,
                     exportable_food: Vec::new(),
                     effective_food_transfers: Vec::new(),
-                    resource_deals: Vec::new(),
-                    effective_resource_transfers: Vec::new(),
                     spare_supply: Default::default(),
-                    renewable_import_spare: Default::default(),
-                    renewable_export_credit: Default::default(),
                 }
                 .into(),
                 turn: 20,
@@ -264,7 +280,7 @@ impl ViewBuilder {
                     bankruptcy: None,
                 }
                 .into(),
-                supply: Default::default(),
+                stockpiles: Default::default(),
                 industry: None,
                 research: ResearchView {
                     ocean_tech: None,
@@ -448,10 +464,6 @@ impl ViewBuilder {
             record: Default::default(),
             upgrade_cost: None,
             upgrade_options: Vec::new(),
-            unsupplied: None,
-            also_unsupplied: None,
-            unsupplied_manufactured: None,
-            unsupplied_steel: false,
             resting_heal: Default::default(),
         });
         self
@@ -469,12 +481,6 @@ impl ViewBuilder {
             upgrade_breakdown: None,
             upgrade_need: None,
             upgrade_supply_needs: Vec::new(),
-            unsupplied: None,
-            unsupplied_manufactured: None,
-            also_unsupplied: None,
-            unsupplied_siege_steel: false,
-            unsupplied_steel: false,
-            unsupplied_loss: None,
             upgrade_supply_blocker: None,
             upgrade_held_back: None,
             upgrade_full_plan: None,
@@ -696,7 +702,6 @@ impl ViewBuilder {
             building_rate: 0,
             buy_cost: None,
             buildings: Vec::new(),
-            idle_buildings: Vec::new(),
             unavailable: Vec::new(),
             production_banked: Vec::new(),
             options: items
@@ -727,7 +732,6 @@ impl ViewBuilder {
                     ProductionOption {
                         fertilizer_food: None,
                         fertilizer_farms: Vec::new(),
-                        plant_machines_after: None,
                         wonder: None,
                         item,
                         cost,

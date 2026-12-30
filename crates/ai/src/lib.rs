@@ -369,8 +369,8 @@ pub trait Brain: Send {
         std::collections::BTreeSet::new()
     }
 
-    /// Every brain sees only production it has strategic supply for and never starts more
-    /// supply users than are spare, so its orders stay valid.
+    /// Every brain sees only production it has the materials for and never spends more of one
+    /// than is free, so its orders stay valid.
     fn orders(&mut self, view: &PlayerView) -> Vec<Order> {
         let view = supply::affordable(view);
         let mut orders = self.plan(&view);

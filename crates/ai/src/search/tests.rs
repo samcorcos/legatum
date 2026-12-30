@@ -606,7 +606,7 @@ fn search_options_parse() {
 }
 
 #[test]
-fn determinize_preserves_intact_and_pillaged_improvements_pillage_repair_and_supply() {
+fn determinize_preserves_intact_and_pillaged_improvements_pillage_repair_and_income() {
     use legatum_core::resources::Resource;
     use legatum_core::types::{ImprovementKind, ProductionItem, TechId, Terrain, UnitKind};
 
@@ -688,12 +688,10 @@ fn determinize_preserves_intact_and_pillaged_improvements_pillage_repair_and_sup
     let farm_tile = det.map.get(rival_farm).unwrap();
     assert!(farm_tile.improved && !farm_tile.pillaged);
 
-    // Resource supply in determinized state matches the true state (only intact Iron counts).
-    assert_eq!(
-        legatum_core::resources::supplied(&det, me, Resource::Iron),
-        legatum_core::resources::supplied(&state, me, Resource::Iron),
-    );
-    assert!(legatum_core::resources::supplied(&det, me, Resource::Iron) >= 3);
+    // What the stockpiles gain matches the true state (only intact Iron counts).
+    let income = legatum_core::stockpile::income(&det, me);
+    assert_eq!(income, legatum_core::stockpile::income(&state, me));
+    assert!(income[&legatum_core::SupplyKind::Iron].total >= 3);
 
     // Determinized view exposes legal Pillage for our Horseman and half-cost Repair for our pillaged Mine.
     let det_view = player_view(&det, me);
@@ -1177,81 +1175,34 @@ fn determinize_preserves_gpt_deals_income_expiry_and_war_cancellation() {
     let _ = TreatyKind::OpenBorders;
 }
 
+/// The model holds the empire's own stock exactly, and of a rival's only what the view shows it
+/// could sell.
 #[test]
-fn determinize_preserves_resource_deals_supply_expiry_and_war_cancellation() {
-    use legatum_core::diplomacy::ActiveResourceDeal;
-    use legatum_core::{Order, Resource, TeamId};
+fn determinize_keeps_own_stock_and_only_what_the_view_shows_of_a_rivals() {
+    use legatum_core::{SupplyKind, TechId};
 
     let mut setup = GameSetup::all_ai(11);
     setup.deals = true;
+    setup.rule_experiments.industry = true;
     setup.players.truncate(3);
     let mut state = legatum_core::game::new_game(&setup);
-    let p0 = PlayerId(0);
-    let p1 = PlayerId(1);
-    let p2 = PlayerId(2);
-    // Establish contact and add an active 2-turn Iron lease from p1 to p0, plus a private
-    // p1->p2 lease that p0 must not see.
-    if let Some(d) = state.diplomacy.as_mut() {
-        d.contacts = None;
-        d.resource_deals.push(ActiveResourceDeal {
-            from: p1,
-            to: p0,
-            resource: Resource::Iron,
-            amount: 1,
-            turns_left: 2,
-        });
-        d.resource_deals.push(ActiveResourceDeal {
-            from: p1,
-            to: p2,
-            resource: Resource::Iron,
-            amount: 1,
-            turns_left: 5,
-        });
+    let (me, met, unmet) = (PlayerId(0), PlayerId(1), PlayerId(2));
+    for p in [me, met, unmet] {
+        let player = state.player_mut(p);
+        player.techs.insert(TechId::BronzeWorking);
+        player.techs.insert(TechId::IronWorking);
+        player.stock.insert(SupplyKind::Iron, 34);
+        player.stock.insert(SupplyKind::Machines, 21);
     }
+    let contact = legatum_core::diplomacy::pair(state.team_of(me), state.team_of(met));
+    state.diplomacy.as_mut().unwrap().contacts = Some([contact].into());
 
-    let view = player_view(&state, p0);
-    assert_eq!(view.diplomacy.resource_deals.len(), 1);
-    let prior = prior_map(&view, 7);
-    let det = determinize(&view, &prior, 7);
-
-    // Determinized state preserves p0's visible resource lease and excludes third-party leases.
-    let det_deals = &det.diplomacy.as_ref().unwrap().resource_deals;
-    assert_eq!(det_deals.len(), 1);
-    assert_eq!(det_deals[0].from, p1);
-    assert_eq!(det_deals[0].to, p0);
-    assert_eq!(det_deals[0].resource, Resource::Iron);
-    assert_eq!(det_deals[0].amount, 1);
-    assert_eq!(det_deals[0].turns_left, 2);
-
-    // Expiry: after 2 turns, the lease decrements and expires cleanly.
-    let (det_t1, _) = resolve_turn(&det, &BTreeMap::new());
-    assert_eq!(det_t1.diplomacy.as_ref().unwrap().resource_deals.len(), 1);
-    assert_eq!(
-        det_t1.diplomacy.as_ref().unwrap().resource_deals[0].turns_left,
-        1
-    );
-    let (det_t2, _) = resolve_turn(&det_t1, &BTreeMap::new());
-    assert!(det_t2.diplomacy.as_ref().unwrap().resource_deals.is_empty());
-
-    // Cancellation on War: declaring war cancels the determinized resource lease immediately.
-    let mut war_orders = BTreeMap::new();
-    war_orders.insert(
-        p0,
-        vec![Order::DeclareWar {
-            against: TeamId(1),
-            breach: false,
-        }],
-    );
-    let (det_war, _) = resolve_turn(&det, &war_orders);
-    assert!(det_war.at_war(p0, p1));
-    assert!(
-        det_war
-            .diplomacy
-            .as_ref()
-            .unwrap()
-            .resource_deals
-            .is_empty()
-    );
+    let view = player_view(&state, me);
+    let det = determinize(&view, &prior_map(&view, 7), 7);
+    assert_eq!(det.player(me).stock, state.player(me).stock);
+    // Its Machines are private.
+    assert_eq!(det.player(met).stock, [(SupplyKind::Iron, 34)].into());
+    assert!(det.player(unmet).stock.is_empty());
 }
 
 #[test]
