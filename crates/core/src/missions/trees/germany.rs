@@ -72,20 +72,16 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Outrun the Swedes",
-                why: "They have settled into your town. Be back before they know you are coming.",
+                why: "They have settled into your land. Be back before they know you are coming.",
                 history: "In 1675 the Swedes occupied Brandenburg while its army was in Franconia. The elector brought it back in about three weeks, and his riders, with musketeers on carts, surprised them at Rathenow. Days later he won at Fehrbellin.",
                 site: &[River],
                 deeds: &[
-                    Take {
-                        aim: Aim::Lost,
-                        cities: 1,
-                        terms: Terms::Taken,
-                    },
                     Rout {
                         units: 2,
-                        by: None,
-                        place: Place::Home,
+                        by: Some(Mounted),
+                        place: Place::Anywhere,
                     },
+                    Voyage(6),
                 ],
                 prize: Prize::Units {
                     unit: Cuirassier,
@@ -132,16 +128,16 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Open the line to Paris",
-                why: "Two fortresses stand in your army’s way. Take them, and the trains can get through.",
+                why: "A fortress stands in your army’s way. Take it, and the trains can get through.",
                 history: "In 1870 the French fortress of Toul stopped trains to the German army around Paris. It fell on 23 September, and Strasbourg five days later. The shelling of Strasbourg killed 341 civilians, and Germany then annexed the city.",
                 site: &[Frontier(5)],
                 deeds: &[
                     Take {
                         aim: Aim::River,
-                        cities: 2,
-                        terms: Terms::Within(8),
+                        cities: 1,
+                        terms: Terms::Taken,
                     },
-                    Link(3),
+                    Link(2),
                 ],
                 prize: Prize::Units {
                     unit: Howitzer,

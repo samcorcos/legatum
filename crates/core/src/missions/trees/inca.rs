@@ -71,7 +71,6 @@ pub(super) const TREE: Tree = Tree {
                         cities: 1,
                         terms: Terms::Hold(3),
                     },
-                    Build(Mill),
                     Improve(Farm, 3),
                 ],
                 prize: Prize::Units {
@@ -137,16 +136,16 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Roll down the rocks",
-                why: "An army lives off your villages. Cut its supplies and take the town it holds.",
+                why: "An army lives off your villages. Beat it from the slopes above your own town.",
                 history: "Peruvian villagers fought the Chilean army with slings and spears, and one died as he went to roll a rock onto a column. In July 1882 villagers and soldiers killed all 77 Chileans holding Concepción, two women and a newborn baby.",
                 site: &[Provincial],
                 deeds: &[
-                    Take {
-                        aim: Aim::Heights,
-                        cities: 1,
-                        terms: Terms::Taken,
+                    Rout {
+                        units: 2,
+                        by: None,
+                        place: Place::Home,
                     },
-                    Raid(2),
+                    Veterans { level: 1, units: 1 },
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::Howitzer,

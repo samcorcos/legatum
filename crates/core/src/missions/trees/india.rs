@@ -60,9 +60,9 @@ pub(super) const TREE: Tree = Tree {
                     Take {
                         aim: Aim::Port,
                         cities: 1,
-                        terms: Terms::Keep,
+                        terms: Terms::Hold(3),
                     },
-                    Peace(10),
+                    Peace(8),
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::Knight,
@@ -107,7 +107,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Do not storm his guns. Burn his supplies, sit on his land and wait for him to pay.",
                 history: "In 1737 the Mughal emperor sent the Nizam of Hyderabad to drive out the Marathas. Bajirao’s horsemen shut him up in Bhopal and cut off his food. In January 1738 he signed away Malwa and promised five million rupees.",
                 site: &[Frontier(5)],
-                deeds: &[Raid(3), Encamp { units: 2, turns: 3 }, Treasury(150)],
+                deeds: &[Raid(2), Encamp { units: 2, turns: 3 }, Treasury(150)],
                 prize: Prize::Building { building: Bank },
             },
             Mission {
@@ -207,13 +207,13 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "End the last colonies",
-                why: "Two ports on your coast still answer to a far empire. Take both before help can sail.",
+                why: "A port on your coast still answers to a far empire. Take it before help can sail.",
                 history: "In December 1961 India sent about 30,000 troops into Goa, Daman and Diu, which Portugal ruled, and the Portuguese surrendered within two days. India said it was ending colonial rule. The United States and others said it broke the United Nations Charter.",
                 site: &[Frontier(5)],
                 deeds: &[Take {
                     aim: Aim::Port,
-                    cities: 2,
-                    terms: Terms::Within(4),
+                    cities: 1,
+                    terms: Terms::Taken,
                 }],
                 prize: Prize::Units {
                     unit: UnitKind::MainBattleTank,

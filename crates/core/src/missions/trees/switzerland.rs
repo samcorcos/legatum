@@ -69,14 +69,14 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Hold the gate to Italy",
-                why: "Whoever holds this town holds the road south. Take it, keep it, and wall your own side.",
+                why: "Whoever holds this town holds the road south. Take it, hold it, and wall your own side.",
                 history: "Swiss forces took Bellinzona, whose castles close the valley on the road to Milan, in 1500. The king of France accepted this by treaty in 1503. The people of the town became subjects of Uri, Schwyz and Nidwalden.",
                 site: &[Highland],
                 deeds: &[
                     Take {
                         aim: Aim::Heights,
                         cities: 1,
-                        terms: Terms::Keep,
+                        terms: Terms::Hold(3),
                     },
                     Fortify(1),
                 ],

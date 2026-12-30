@@ -171,11 +171,7 @@ pub(super) const TREE: Tree = Tree {
                         by: None,
                         place: Place::Home,
                     },
-                    Take {
-                        aim: Aim::Heights,
-                        cities: 1,
-                        terms: Terms::Taken,
-                    },
+                    Encamp { units: 2, turns: 2 },
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::Tank,

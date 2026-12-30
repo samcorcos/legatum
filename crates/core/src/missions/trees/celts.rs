@@ -173,12 +173,12 @@ pub(super) const TREE: Tree = Tree {
                 history: "In June 1940 some people on the Île de Sein, a small island off Brittany, heard General de Gaulle on the radio from London. Nearly all the men of fighting age there, 128 in all, crossed to England and joined the Free French.",
                 site: &[Coastal],
                 deeds: &[
-                    Abroad { units: 2, turns: 4 },
                     Take {
                         aim: Aim::Lost,
                         cities: 1,
                         terms: Terms::Taken,
                     },
+                    Voyage(8),
                 ],
                 prize: Prize::Gold { amount: 900 },
             },

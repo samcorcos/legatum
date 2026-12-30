@@ -47,14 +47,14 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Make peace with Hatti",
-                why: "You cannot break them. Win a city, give it back, and make a friend of an old enemy.",
+                why: "You cannot break them. Win in the field, then make a friend of an old enemy.",
                 history: "Ramesses II fought the Hittites of Hatti for years and stormed their city of Deper, but never broke their power. In his twenty-first year he signed a treaty. Each side promised to respect the other’s land and help it against attack.",
                 site: &[Frontier(5)],
                 deeds: &[
-                    Take {
-                        aim: Aim::Heights,
-                        cities: 1,
-                        terms: Terms::Return,
+                    Rout {
+                        units: 2,
+                        by: None,
+                        place: Place::Anywhere,
                     },
                     Friends(1),
                 ],
@@ -197,16 +197,12 @@ pub(super) const TREE: Tree = Tree {
                 history: "On 6 October 1973 Egyptian soldiers crossed the Suez Canal into Sinai, held by Israel since 1967. They cut its sand wall with water hoses, and infantry with missiles stopped Israeli tanks. Israeli troops crossed the other way before the ceasefire.",
                 site: &[Frontier(5)],
                 deeds: &[
-                    Take {
-                        aim: Aim::River,
-                        cities: 1,
-                        terms: Terms::Taken,
-                    },
                     Rout {
                         units: 2,
                         by: None,
                         place: Place::TheirLand,
                     },
+                    Road,
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::MainBattleTank,
@@ -227,12 +223,12 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Trade land for peace",
-                why: "You could keep their capital. Give it back, and end the wars that took it.",
+                why: "You could keep their city. Give it back, and end the wars that took it.",
                 history: "In 1979 Egypt and Israel made peace. Here it was the other side that gave land back: Israel left almost all of Sinai by 1982. A copy of Ramesses’ treaty with the Hittites hangs at the United Nations.",
                 site: &[Frontier(5)],
                 deeds: &[
                     Take {
-                        aim: Aim::Capital,
+                        aim: Aim::Nearest,
                         cities: 1,
                         terms: Terms::Return,
                     },

@@ -45,7 +45,7 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Take Kazan by river",
-                why: "Kazan blocks your way east. Put a fortress at its door, then take it for good.",
+                why: "Kazan blocks your way east. Put a fortress at its door, then take it and hold it.",
                 history: "Ivan the Terrible wanted the Tatar city of Kazan and needed a base beside it. In 1551 the parts of a whole fortress were floated down the Volga and put up in four weeks. Ivan conquered Kazan the next year and ended its khanate.",
                 site: &[River, Frontier(5)],
                 deeds: &[
@@ -53,7 +53,7 @@ pub(super) const TREE: Tree = Tree {
                     Take {
                         aim: Aim::River,
                         cities: 1,
-                        terms: Terms::Keep,
+                        terms: Terms::Hold(3),
                     },
                 ],
                 prize: Prize::Units {

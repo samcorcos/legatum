@@ -42,16 +42,17 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Ring the hill town",
-                why: "The town stands too high to storm. Shut in the people who defy you, then take it.",
+                why: "The town stands too high to storm. Dig in, and beat the army sent to save it.",
                 history: "In 52 BC Caesar shut Vercingetorix and his Gauls inside Alesia, a town on a high hill, behind eleven miles of siege works. Hunger and a failed rescue made them surrender. Caesar gave each of his soldiers a captive as plunder.",
                 site: &[Frontier(6)],
                 deeds: &[
-                    Ring(3),
-                    Take {
-                        aim: Aim::Heights,
-                        cities: 1,
-                        terms: Terms::Taken,
+                    Encamp { units: 2, turns: 3 },
+                    Rout {
+                        units: 2,
+                        by: None,
+                        place: Place::TheirLand,
                     },
+                    Fortify(1),
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::Pikeman,
@@ -160,17 +161,14 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Rise in the north",
-                why: "Burn what feeds their army, then rise and free the city before help arrives.",
+                why: "Their army is falling back. Rise now, and free the city before help arrives.",
                 history: "In April 1945 partisans across northern Italy rose against the German army and Mussolini’s Fascists. In Genoa a German general surrendered to them on 25 April, two days before Allied troops entered. They also freed Milan and Turin.",
                 site: &[Provincial],
-                deeds: &[
-                    Raid(2),
-                    Take {
-                        aim: Aim::Nearest,
-                        cities: 1,
-                        terms: Terms::Taken,
-                    },
-                ],
+                deeds: &[Take {
+                    aim: Aim::Nearest,
+                    cities: 1,
+                    terms: Terms::Taken,
+                }],
                 prize: Prize::Units {
                     unit: UnitKind::Infantry,
                     count: 1,
@@ -222,20 +220,16 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Bring the soldier home",
-                why: "Win the port and the peace, then walk one soldier home for all who never came back.",
+                why: "Win the war and the peace, then bring one soldier home for all who never came back.",
                 history: "In 1921 Maria Bergamas of Trieste, whose boy had died in the First World War, chose one of eleven unidentified Italian soldiers. A train carried him slowly to Rome, where he was buried on 4 November. Nobody knows his name.",
                 site: &[Capital],
                 deeds: &[
-                    Take {
-                        aim: Aim::Port,
-                        cities: 1,
-                        terms: Terms::Triumph,
-                    },
                     Rout {
                         units: 2,
                         by: None,
                         place: Place::Anywhere,
                     },
+                    Peace(8),
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::HunterKiller,

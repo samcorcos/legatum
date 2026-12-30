@@ -197,20 +197,16 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Launch the fleet again",
-                why: "Your power began in these harbours, so take a port across the water once more.",
+                why: "Your power began in these harbours, so put to sea again and win far from home.",
                 history: "By 2012 archaeologists had uncovered ancient ship sheds in the harbours of Piraeus. They think some held ships that beat Persia at Salamis in 480 BC. Athens later used its navy to force other Greek cities to pay and obey.",
                 site: &[Coastal],
                 deeds: &[
-                    Take {
-                        aim: Aim::Port,
-                        cities: 1,
-                        terms: Terms::Hold(3),
-                    },
                     Rout {
                         units: 2,
                         by: Some(Ranged),
                         place: Place::Anywhere,
                     },
+                    Voyage(10),
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::CombatDrone,
