@@ -1483,6 +1483,7 @@ mod tests {
             victory_type: outcome.victory_type(),
             mirrored: false,
             winner_team: winner,
+            never_fought: vec![],
             winner_players: winner.into_iter().collect(),
             winner_factions: vec![],
             turns,
