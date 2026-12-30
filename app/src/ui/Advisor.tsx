@@ -908,6 +908,7 @@ export function Advisor() {
   }, [placementMode, suggestion?.id, suggestion?.current, modal, selection, view, foot, stepTargetKey, touch]);
   if (hidden || !suggestion) return takenOver ? null : <RestingAdvisor />;
   const step = suggestion.steps[suggestion.current];
+  const opensCity = step?.target?.kind === 'control' && step.target.name === 'openCity';
   const welcome = suggestion.id === 'welcome';
   const lesson = suggestion.acknowledge && !welcome;
   const ask = () => openAsk(askable(suggestion) ? 'advice' : undefined);
@@ -930,13 +931,13 @@ export function Advisor() {
         <p>{keepTurns(suggestion.why)}</p>
         {/* The how-it-works line is for reading before acting: step 1 only, so later steps leave the map clear. */}
         {/* Once a unit on the city is in hand (step 1 rings its Open city link) the player has read it: the shorter card
-            then fits beside the map's panels instead of over the selection. */}
-        {suggestion.detail && suggestion.current === 0 && !(step?.target?.kind === 'control' && step.target.name === 'openCity') && <p className="advisor-detail">{suggestion.detail}</p>}
+            then fits beside the map's panels instead of over the selection. The question waits too: the face still asks it. */}
+        {suggestion.detail && suggestion.current === 0 && !opensCity && <p className="advisor-detail">{suggestion.detail}</p>}
       </div>
       {step && <div className="advisor-step">{suggestion.steps.length > 1 && <span className="advisor-count">Step {suggestion.current + 1} of {suggestion.steps.length}</span>}
         <strong>{stepInstruction(step, effectiveAnchorKind)}</strong>{step.key && <Kbd>{step.key}</Kbd>}{modal && <span className="advisor-dialog-why">{keepTurns(suggestion.why)}</span>}
       </div>}
-      {!modal && !inPlacement && !compact && askable(suggestion) && canAsk && <button type="button" className="advisor-reply" data-testid="advisor-reply" onClick={ask}>{adviceQuestion(view, suggestion)}</button>}
+      {!modal && !inPlacement && !compact && !opensCity && askable(suggestion) && canAsk && <button type="button" className="advisor-reply" data-testid="advisor-reply" onClick={ask}>{adviceQuestion(view, suggestion)}</button>}
       <div className="advisor-actions">
         {foot && <button className="advisor-link" aria-expanded={foot.expanded}
           onClick={() => setFoot({ ...foot, expanded: !foot.expanded })}>Why?</button>}
