@@ -56,7 +56,7 @@ Kolokotronis describes the entrenched camps, the paid men from Mani, the hunger,
 
 He entered the service on Zante with the rank of captain and helped drive the French from Meganisi. [Kolokotronis, autobiography, p. 123](https://archive.org/stream/kolokotroneskle00kolo/kolokotroneskle00kolo_djvu.txt).
 
-**Disputed or uncertain** His book gives no exact date here. The usual one is 1810. He came from the Peloponnese and not from Sparta itself. The great deed honours retired veterans, which is wider than this story.
+**Disputed or uncertain** His book gives no exact date here. The usual one is 1810. He came from the Peloponnese and not from Sparta itself.
 
 ## Machine Age
 
@@ -117,5 +117,5 @@ The numbers of each city’s men, the choice of men who had sons, the allies sen
 ## Three weakest missions
 
 - **Help the freed city**: Thebes built the walls, and Sparta tried to stop it.
-- **Lend out your captains**: the great deed honours veterans, and the story is about one captain in foreign pay.
+- **Answer the call for help**: the battalion that fought in Korea came from all over Greece, and the great deed honours veterans who retire.
 - **Stand with the few**: nothing in the rule makes the player bring only a few.

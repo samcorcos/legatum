@@ -120,4 +120,4 @@ The deaths are in [CAIN, Sutton Index of Deaths](https://cain.ulster.ac.uk/sutto
 
 - **Take the king’s castles** burns the city by the game’s rule, although Glyndŵr held his castles.
 - **Rise at Easter** asks you to take a whole port, although the rebels held only parts of Dublin for a week.
-- **Fight on from abroad** needs a city that a rival has already taken from you, so some games never offer the chance.
+- **Fight on from abroad** sends a unit away and back, which only loosely stands for exile in England.
