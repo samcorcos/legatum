@@ -1986,7 +1986,11 @@
     },
     {
      "k": "p",
-     "t": "**Price:** Your units get no terrain defence. You never build or upgrade Walls."
+     "t": "**Price:** Your units get no terrain defence."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** You never build or upgrade Walls."
     },
     {
      "k": "p",
@@ -2002,7 +2006,7 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** A city with a Market at least 8 tiles from your capital earns +2 Gold more."
+     "t": "**Strength:** Silk Road: Each city joined by road to another of your cities earns +1 Gold. It pays from the turn after the road is laid, and war or raiders on the road don’t stop it. A city that is resisting, burning or occupied earns nothing and doesn’t count as the other city."
     },
     {
      "k": "p",
