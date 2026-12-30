@@ -29,7 +29,7 @@ export function bigMoment(v: PlayerView, saved: TipLog, events: readonly Event[]
   const needed = (team: number) => v.standings.find((s) => s.team === team)?.victory_hold?.turns_needed ?? HOLD_TURNS;
   const left = mine ? mine.target - mine.vp : Infinity, shared = v.players.filter((p) => p.team === v.team).length > 1;
   const all = [
-    war && attacked && moment(war.key.replace('war:declared', 'war'), war.title, war.why, war.detail, { kind: 'tile', hex: attacked.pos }, ['defend', 'next', 'heal']),
+    war && attacked && { ...moment(war.key.replace('war:declared', 'war'), war.title, war.why, war.detail, { kind: 'tile', hex: attacked.pos }, ['defend', 'next', 'heal']), keepClear: war.keepClear },
     falls && city && moment(`falls:${city.id}`, falls.forecast.turns != null && falls.forecast.turns <= FALLS_IN ? `${city.name} is about to fall` : `${city.name} could fall soon`,
       `${falls.forecast.text}.`, `Move military units to ${city.name}.`, { kind: 'tile', hex: city.pos }, ['defend', 'heal', 'next']),
     rival && relationWith(v, rival.team)?.state !== 'Alliance' && moment(`rival:${rival.team}`, rivalLine(v, rival).replace(/\.$/, ''),

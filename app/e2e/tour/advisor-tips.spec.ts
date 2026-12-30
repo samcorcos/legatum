@@ -162,7 +162,8 @@ for (const size of SIZES) test.describe(`advisor tips ${size.name}`, () => {
     await page.keyboard.press('Escape');
     await expect(audience).toBeHidden();
     await expect(card).toBeVisible();
-    await expect(card).toContainText(`${name} holds`);
+    // He has just said why: the card only has the step.
+    await expect(card).not.toContainText(`${name} holds`);
     await expect(page.getByTestId('advisor-ring')).toBeVisible();
     await park(page, size.height);
     await shot(page, size, '11-early-war');

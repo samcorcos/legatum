@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Asking beside the advisor: the command bar's questions and chat, with the map still in play.
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGame } from '../store';
@@ -91,13 +91,34 @@ it('heads a chat with his suggestion only when it is about that', async () => {
   useAsk.setState({ advice: { at: turnOf(useGame.getState()), said } });
   ask();
   await userEvent.click(screen.getByRole('option', { name: 'How do I win?' }));
-  expect(screen.getByRole('heading', { level: 2 }).textContent).not.toBe('Build an Archer');
+  expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
   ask('advice');
   await userEvent.keyboard('{Escape}');
   ask('advice');
   expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Build an Archer');
   await userEvent.click(screen.getAllByRole('option')[0]);
   expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Build an Archer');
+});
+it('gives the keys back to what opened it, or to what has taken its place', async () => {
+  const button = document.createElement('button'), spare = document.createElement('button');
+  spare.className = 'ask-top';
+  document.body.append(button, spare);
+  button.focus(); ask('win');
+  await userEvent.keyboard('{Escape}');
+  await waitFor(() => expect(document.activeElement).toBe(button));
+  ask('win'); button.remove();
+  await userEvent.keyboard('{Escape}');
+  await waitFor(() => expect(document.activeElement).toBe(spare));
+  spare.remove();
+});
+it('leaves Escape to a dialog open over it', async () => {
+  ask('win');
+  const dialog = document.createElement('dialog');
+  dialog.open = true; dialog.dataset.dismissible = '';
+  document.body.append(dialog);
+  await userEvent.keyboard('{Escape}');
+  expect(talk()).not.toBeNull();
+  dialog.remove();
 });
 it('gives way to Research, a new turn and the advisor standing down', () => {
   for (const end of [() => useGame.setState({ techOpen: true }), () => useAdvisor.setState({ quiet: true }), () => useGame.setState({ views: [{ ...view, turn: view.turn + 1 }] })]) {

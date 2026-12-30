@@ -919,9 +919,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     return [...game.querySelectorAll(`.moment-lane, .report, ${rails}, .topbar, .d-chrome, .left-dock > *, .minimap, .minimap .lens-legend, .map-lenses`), ...document.querySelectorAll('.tip-bubble.tip-pinned, .command-bar.beside')]
       .map((el) => el.getBoundingClientRect()).filter((b) => b.width && b.height)
       .map((b) => ({ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }))
-      // The advisor only must not stand on the tile: he takes none of the open ground a panel keeps round it.
-      .concat([...game.querySelectorAll('.advisor-figure')].map((el) => el.getBoundingClientRect()).filter((b) => b.width > 100)
-        .map((b) => ({ left: b.left - r.left + 50, right: b.right - r.left - 50, top: b.top - r.top + 50, bottom: b.bottom - r.top })));
+      // The advisor only must not stand on the tile: he takes none of the open ground a panel keeps round it. In a conversation, what he shows keeps clear of all of him.
+      .concat([...game.querySelectorAll<HTMLElement>('.advisor-figure')].map((el) => ({ b: el.getBoundingClientRect(), in: el.dataset.stage === 'talk' ? 0 : 50 })).filter(({ b }) => b.width > 100)
+        .map(({ b, in: by }) => ({ left: b.left - r.left + by, right: b.right - r.left - by, top: b.top - r.top + by, bottom: b.bottom - r.top })));
   };
 
   // How far a city's whole banner reaches from its tile, never less than `room`: a city the camera brings into view

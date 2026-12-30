@@ -47,6 +47,15 @@ export function settlerErrand(v: PlayerView, unit: UnitView, to: Hex): string | 
   return close ? 'A foreign military unit is near your Settler.' : null;
 }
 
+/** Whether his answer says more than his card: a routine step's one reason is the whole of it. */
+export const saysMore = (s: Suggestion) => !!s.tip || !!s.about || !!s.detail;
+
+/** Where the map goes to show what he means: midway along the tiles named with it, level with the lowest, so the panel along the foot covers none of them. */
+export function framing(s: Suggestion, hex: Hex): Hex {
+  const named = [hex, ...(s.keepClear ?? []).filter((h) => Math.abs(h.r - hex.r) <= 3)], r = Math.max(...named.map((h) => h.r)), across = named.map((h) => h.q + h.r / 2);
+  return { q: Math.round((Math.min(...across) + Math.max(...across)) / 2 - r / 2), r };
+}
+
 /** Why this site, from the numbers the Settle lens shades the map with, and how the other good ones compare. */
 function siteLines(v: PlayerView, orders: Order[], id: number, pos: Hex): string[] {
   const unit = v.units.find((u) => u.id === id);
@@ -83,7 +92,7 @@ function lines(v: PlayerView, orders: Order[], s: Suggestion): string[] {
     // The card stands without the engine; so does its answer.
     const { unit: id, pos } = about.site, unit = v.units.find((u) => u.id === id), errand = unit && settlerErrand(v, unit, pos);
     // Moving for another reason, what the place is like for a city is beside the point.
-    if (errand) return [errand];
+    if (errand) return [errand, v.tiles[tileIndex(pos, v.width, v.height)]?.ruin ? 'The first explorer to reach a ruin gets a reward.' : 'A Settler can’t defend itself, so it is safer away from other units.'];
     try { const text = siteLines(v, orders, id, pos); if (text.length) return text; } catch { /* below */ }
     return own;
   }

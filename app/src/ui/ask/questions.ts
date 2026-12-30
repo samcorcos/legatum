@@ -22,7 +22,7 @@ import { pendingDecisions } from '../../turnFlow';
 import type { CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption, UnitView } from '../../types';
 import { holdOf, holdRule, HOLD_TURNS } from '../../victoryHold';
 import type { AdvisorTarget, Suggestion } from '../advisorModel';
-import { adviceLines, adviceQuestion, settlerErrand } from './advice';
+import { adviceLines, adviceQuestion, framing, settlerErrand } from './advice';
 import { waitingTag } from '../forecastWarnings';
 import { unitLines } from '../productionChoices';
 import { productionAdvice, type ProductionFacts } from '../productionAdvice';
@@ -338,10 +338,11 @@ function iron({ view: v, orders, errors }: AskContext): Answer {
 
 /** The advisor's own suggestion, explained. */
 /** Points at what the advisor's card rings, opening the place it is in first: the card may be gone by then. */
-function pointAt(target: AdvisorTarget, city?: number): Show | undefined {
+function pointAt(target: AdvisorTarget, city: number | undefined, said: Suggestion, first?: Show): Show | undefined {
   if (!target || (target.kind === 'control' && target.name === 'closeResearch')) return undefined;
   return { label: 'Show me', ring: target, go: (s) => {
-    if (target.kind === 'tile') s.jumpTo(target.hex, true);
+    first?.go(s);
+    if (target.kind === 'tile') s.jumpTo(framing(said, target.hex), true);
     else if (target.name === 'tech' || target.name === 'queueTech') s.set({ techOpen: true });
     else if (target.name === 'build' && city !== undefined) s.select({ kind: 'city', id: city }, true);
   } };
@@ -351,7 +352,9 @@ function why({ view: v, orders, advice }: AskContext): Answer {
   const about = advice.about, site = about && 'site' in about ? about.site : undefined, unit = site && v.units.find((u) => u.id === site.unit);
   const errand = !!site && !!unit && settlerErrand(v, unit, site.pos) !== null;
   const target: AdvisorTarget = errand ? { kind: 'tile', hex: site.pos } : advice.steps[advice.current]?.target ?? null;
-  const show = site && !errand ? goodSites(site.unit) : pointAt(target, about && 'item' in about ? about.city : undefined);
+  const point = pointAt(target, about && 'item' in about ? about.city : undefined, advice);
+  // The site itself, with the Settle view shading the land round it.
+  const show = site && !errand ? pointAt({ kind: 'tile', hex: site.pos }, undefined, advice, goodSites(site.unit)) : point;
   return { text: adviceLines(v, orders, advice), show,
     next: advice.next ?? (!about ? ['next', 'defend', 'win'] : 'site' in about ? ['food', 'defend', 'win'] : 'tech' in about ? ['next', 'win'] : ['production', 'next', 'defend']) };
 }
@@ -365,7 +368,7 @@ function todo({ view: v, orders, errors, local, ready }: AskContext): Answer {
 }
 
 export const QUESTIONS: Question[] = [
-  { id: 'advice', ask: (c) => c.advice ? c.advice.about ? adviceQuestion(c.view, c.advice) : c.advice.title : 'What do you suggest?', words: 'suggest recommend advise advice advisor reason', weak: 'why here there best', answer: why },
+  { id: 'advice', ask: (c) => c.advice ? c.advice.about ? adviceQuestion(c.view, c.advice) : c.advice.next ? c.advice.title : 'Why do you suggest that?' : 'What do you suggest?', words: 'suggest recommend advise advice advisor reason', weak: 'why here there best', answer: why },
   { id: 'siege', ask: () => 'What units are good for attacking cities?', words: 'attack siege wall besiege assault take conquer break catapult', weak: 'unit city good best', answer: siege },
   { id: 'capture', ask: () => 'How do I capture a city?', words: 'capture take conquer raze seize', weak: 'city', answer: capture },
   { id: 'production', ask: (c) => c.city ? `How can ${c.city.name} build faster?` : 'How can my cities build faster?', words: 'production build faster hammer construct quicker improve slow', weak: 'city', answer: production },

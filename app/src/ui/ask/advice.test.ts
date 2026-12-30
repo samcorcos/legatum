@@ -7,7 +7,7 @@ import { advisorSuggestion, advisorWhy, type Suggestion } from '../advisorModel'
 import { tileIndex } from '../../hex';
 import { advisor_orders } from '../../wasm-pkg/legatum.js';
 import type { Hex, Order } from '../../types';
-import { adviceLines, adviceQuestion, settlerErrand } from './advice';
+import { adviceLines, adviceQuestion, framing, saysMore, settlerErrand } from './advice';
 import { factsFor, requestFor, withoutNames } from './askClaude';
 import { QUESTIONS, type AskContext } from './questions';
 
@@ -42,7 +42,7 @@ describe('a city site', () => {
     expect(settlementSite(view, settler, city.pos, [])).toBeNull();
     const said = card({ site: { unit: settler.id, pos: city.pos } }, 'It is safer there.');
     expect(adviceQuestion(view, said)).toBe('Why move there?');
-    expect(adviceLines(view, [], said)).toEqual([`Bring your Settler back to ${city.name}.`]);
+    expect(adviceLines(view, [], said)).toEqual([`Bring your Settler back to ${city.name}.`, 'A Settler can’t defend itself, so it is safer away from other units.']);
   });
   it('is only called a good place on the card when the map says so too', async () => {
     const { view: start, city } = await opening(), view = structuredClone(start), settler = view.units.find((u) => u.kind === 'Settler' && u.owner === view.me)!;
@@ -81,7 +81,7 @@ describe('a city site', () => {
     const said = next();
     expect(said.why).toBe('A foreign military unit is near your Settler.');
     expect(adviceQuestion(view, said)).toBe('Why move there?');
-    expect(adviceLines(view, [], said)).toEqual(['A foreign military unit is near your Settler.']);
+    expect(adviceLines(view, [], said)).toEqual(['A foreign military unit is near your Settler.', 'A Settler can’t defend itself, so it is safer away from other units.']);
     // Show me leads to where he is sent, not to the city sites.
     const answer = QUESTIONS.find((q) => q.id === 'advice')!.answer({ view, orders: [], errors: [], advice: said });
     expect(answer.show).toMatchObject({ label: 'Show me', ring: { kind: 'tile', hex: said.about && 'site' in said.about && said.about.site.pos } });
@@ -178,6 +178,25 @@ it('never sends the Worker more than its 20 facts', async () => {
   expect(facts.at(-1)!.id).toBe('chat');
 });
 
+it('points at the very site it recommends, with the Settle view on', async () => {
+  const { view, settler, sites } = await opening(), jumpTo = vi.fn(), select = vi.fn();
+  const show = QUESTIONS.find((q) => q.id === 'advice')!.answer({ view, orders: [], errors: [], advice: card({ site: { unit: settler.id, pos: sites[0].pos } }) }).show!;
+  expect(show.ring).toEqual({ kind: 'tile', hex: sites[0].pos });
+  show.go({ jumpTo, select } as never);
+  expect(select).toHaveBeenCalledWith({ kind: 'unit', id: settler.id });
+  expect(jumpTo).toHaveBeenCalledWith(sites[0].pos, true);
+});
+it('has more to say than the card, but for a routine step with one reason', () => {
+  expect(saysMore(card())).toBe(false);
+  expect(saysMore({ ...card(), detail: 'How it works.' })).toBe(true);
+  expect(saysMore({ ...card(), tip: true })).toBe(true);
+  expect(saysMore(card({ tech: 'Mathematics' }))).toBe(true);
+});
+it('aims the map between a city and the army named with it, level with the lowest, so the panel covers neither', () => {
+  const at = { q: 5, r: 5 };
+  expect(framing(card(), at)).toEqual(at);
+  expect(framing({ ...card(), keepClear: [at, { q: 5, r: 7 }, { q: 4, r: 6 }, { q: 5, r: 12 }] }, at)).toEqual({ q: 4, r: 7 });
+});
 it('opens the place a control is in before pointing at it', async () => {
   const { view, city } = await opening(), set = vi.fn(), select = vi.fn();
   const showOf = (steps: Suggestion['steps'], about: Suggestion['about']) => QUESTIONS.find((q) => q.id === 'advice')!.answer({ view, orders: [], errors: [], advice: { ...card(about), steps, current: 0 } }).show;

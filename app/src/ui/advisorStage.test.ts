@@ -24,6 +24,14 @@ it('keeps a conversation beside an open unit or city panel where there is room',
   const wide = stageLayout('talk', laptop);
   expect(wide.panel.left + wide.panel.width).toBeLessThanOrEqual(wide.figure!.left);
 });
+it('keeps the conversation off the panels down the right side, and leaves room for its tail', () => {
+  const missions = new DOMRect(640, 132, 344, 74), open = stageLayout('talk', { ...laptop, above: [missions], open: 336 }).panel;
+  expect(open.left + open.width).toBeLessThanOrEqual(missions.left - 8);
+  // With no room beside them it stays below.
+  const tight = stageLayout('talk', { ...laptop, above: [missions], open: 380 }).panel;
+  expect(tight.bottom - tight.maxHeight).toBeGreaterThanOrEqual(missions.bottom + 8);
+  for (const screen of [laptop, desktop]) { const { figure, panel } = stageLayout('talk', screen); expect(figure!.left - panel.left - panel.width).toBeGreaterThanOrEqual(18); }
+});
 it('steps forward beside the minimap where there is room, else over it', () => {
   expect(stageLayout('audience', desktop).panel.left).toBeGreaterThan(299);
   const { figure, panel } = stageLayout('audience', laptop);

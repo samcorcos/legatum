@@ -9,6 +9,8 @@ import { AdvisorFace, AdvisorTail } from './AdvisorFigure';
 import { readScreen, stageLayout, useStage } from './advisorStage';
 import { targetElement } from './Advisor';
 import { Amounts } from './Amounts';
+import { Kbd } from './bits';
+import { framing } from './ask/advice';
 import { useSettingRows } from './commandSettings';
 import { useModalDialog } from './useModalDialog';
 import { askClaude, canAskClaude, choiceNow, keep, MAX_QUESTION, unnamed, useAskClaude, withoutNames, type Said } from './ask/askClaude';
@@ -102,7 +104,14 @@ function BesideFrame({ close, input, stage, children }: FrameProps & { stage: 't
     useAsk.setState({ talking: stage });
     return () => {
       useAsk.setState({ talking: null });
-      if (from instanceof HTMLElement && from.isConnected && (!document.activeElement || document.activeElement === document.body)) from.focus({ preventScroll: true });
+      // Back to what opened it, or to what has taken its place, once he and his card are drawn again.
+      const back = (tries: number) => requestAnimationFrame(() => {
+        if (document.activeElement && document.activeElement !== document.body) return;
+        const to = [from, ...['.advisor-reply', '.advisor-figure', '.ask-top'].map((s) => document.querySelector(s))]
+          .find((el): el is HTMLElement => el instanceof HTMLElement && el !== document.body && el.isConnected && !el.matches(':disabled') && !el.closest('.settling'));
+        if (tries && (!to || to !== from)) back(tries - 1); else to?.focus({ preventScroll: true });
+      });
+      if (stage === 'talk') back(20);
     };
   }, []);
   const placed = !!layout;
@@ -110,13 +119,13 @@ function BesideFrame({ close, input, stage, children }: FrameProps & { stage: 't
   useEffect(() => {
     if (!placed) return;
     if (stage === 'talk') return input.current?.focus({ preventScroll: true });
-    const at = useChat.getState().advice?.steps[0]?.target;
-    if (at?.kind === 'tile') useGame.getState().jumpTo(at.hex, true);
+    const said = useChat.getState().advice, at = said?.steps[0]?.target;
+    if (said && at?.kind === 'tile') useGame.getState().jumpTo(framing(said, at.hex), true);
   }, [placed]);
   useEffect(() => { if (quiet || covered) close(); }, [quiet, covered]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.isComposing || document.querySelector(blockers)) return;
+      if (e.key !== 'Escape' || e.isComposing || document.querySelector('dialog[open]') || document.querySelector(blockers)) return;
       e.preventDefault(); e.stopImmediatePropagation(); close();
     };
     const timer = window.setInterval(() => {
@@ -284,7 +293,7 @@ export function CommandBar({ close, places, ask = null, beside = null }: { close
     clearMap();
     entry.go();
   };
-  const title = chatting && chat.advice && !consent ? chat.advice.title : 'What would you like to know?';
+  const title = chatting && !consent ? chat.advice?.title : 'What would you like to know?';
   /** His heading already says it. */
   const isTitle = (question: string) => !!beside && plain(question) === plain(title);
   const search = <>
@@ -341,7 +350,7 @@ export function CommandBar({ close, places, ask = null, beside = null }: { close
     {text && <div className="command-text" id="destination-text">{text.map((line, i) => <p key={i}><Amounts text={line} /></p>)}</div>}
   </>;
   if (beside) return <BesideFrame close={close} input={input} stage={beside.stage}>
-    <header><h2>{title}</h2><button type="button" onClick={close} aria-label="Close">Close <kbd>Esc</kbd></button></header>
+    <header>{title && <h2>{title}</h2>}<button type="button" onClick={close} aria-label="Close">Close <Kbd>Esc</Kbd></button></header>
     {replies}{results}{search}
   </BesideFrame>;
   return <ModalFrame close={close} input={input}>

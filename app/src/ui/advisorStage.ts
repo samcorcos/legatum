@@ -22,7 +22,8 @@ interface Screen {
 const MARGIN = 10, TOP = 64;
 /** Panels down the right side: he stands below them, or not at all beside one that reaches the dock. */
 const ABOVE = '.game .leader-ribbon, .game .lr-popover, .game .sidebar-scroll > *, .game .ms-side, .game .city-list, .game .d-rail, .game .report, .game .moment-lane > *';
-const boxes = (selector: string) => [...document.querySelectorAll(selector)].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+/** What takes up room: a line only for screen readers is one pixel. */
+const boxes = (selector: string) => [...document.querySelectorAll(selector)].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 1 && r.height > 1);
 
 export function readScreen(): Screen | null {
   const parts = boxes('.game .hud-bottom-right, .game .d-turnbox');
@@ -56,9 +57,13 @@ export function stageLayout(stage: Stage, s: Screen): StageLayout {
     : stage === 'speak' ? stand(s.dock.right - large, large, tall, 150)
     : stand(s.dock.right - small, small, small, small);
   // Beside an open unit or city panel where there is room, else over it.
-  const right = s.dock.left - 40, wide = grow(326, 380), beside = right - s.open - 2;
+  const wide = grow(326, 380), free = Math.min(s.dock.left - 40, (figure?.left ?? Infinity) - 18);
+  // Left of the panels down the right side where it still fits, else below them.
+  const clear = Math.min(free, ...s.above.filter((r) => r.left < free && r.right > free - wide).map((r) => r.left - 8));
+  const right = clear - Math.max(s.open + 2, 12) >= 270 ? clear : free, beside = right - s.open - 2;
   const width = Math.min(right - 12, beside >= 270 ? Math.min(wide, beside) : wide);
-  return { figure, panel: { left: right - width, width, bottom, maxHeight: bottom - TOP } };
+  const under = Math.max(TOP, ...s.above.filter((r) => r.left < right && r.right > right - width && r.bottom < bottom - 200).map((r) => r.bottom + 8));
+  return { figure, panel: { left: right - width, width, bottom, maxHeight: bottom - under } };
 }
 
 const same = (a: StageLayout | null, b: StageLayout | null) => JSON.stringify(a) === JSON.stringify(b);

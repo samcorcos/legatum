@@ -27,7 +27,7 @@ import type { Stance } from '../map/view';
 import { discoveriesUsed } from './advisorDiscovery';
 import { researchChosen } from '../orders';
 import { WONDER_LIST } from '../missions/model';
-import { adviceQuestion } from './ask/advice';
+import { adviceQuestion, saysMore } from './ask/advice';
 import { openAsk, show, turnOf, useAsk, useCanAsk } from './ask/askState';
 import { askable, advisorSuggestion, eraEntryFromReport, isNewGameScope, itemsForTurn, practiceKind, useAdvisor, type AdvisorTarget, type PracticeKind } from './advisorModel';
 import { useCoarsePointer } from './useCoarsePointer';
@@ -628,7 +628,20 @@ export function Advisor() {
   useEffect(() => { setLiveAnchorKind(null); }, [stepTargetKey]);
   const talking = useAsk((s) => s.talking);
   // While he talks his card is off the screen, so nothing counts as shown.
-  const carded = !hidden && !talking;
+  // Nor while he is about to step forward for a big moment.
+  const big = view && !hidden && !awaitingGameSync && !techOpen && !place && !talking ? bigMoment(view, tips, report?.turn === view.turn - 1 ? report.events[seat] ?? [] : []) : null;
+  const [waited, setWaited] = useState<string | null>(null);
+  const bigId = big && `${view!.turn}:${big.id}`, forward = bigId !== null && bigId !== waited;
+  useEffect(() => {
+    if (!big || !forward) return;
+    // Once the turn has settled: whatever it opens with comes first. Where he has no room, the everyday card goes on.
+    const step = window.setTimeout(() => {
+      const screen = readScreen();
+      if (screen && stageLayout('audience', screen).panel.width >= 520) openAsk('advice', big); else setWaited(bigId);
+    }, 700), give = window.setTimeout(() => setWaited(bigId), 1000);
+    return () => { window.clearTimeout(step); window.clearTimeout(give); };
+  }, [bigId, forward]);
+  const carded = !hidden && !talking && !forward;
   const tipKey = carded && suggestion?.tip ? suggestion.id.slice('tip:'.length) : null;
   // A support tip's last step points at the city, which the unit panel and the card can cover: bring it to the free map.
   const supportCity = carded && suggestion?.id.startsWith('tip:support:') && suggestion.current === 1 ? suggestion.steps[1]?.target : null;
@@ -639,7 +652,7 @@ export function Advisor() {
   useEffect(() => { useAdvisor.setState({ showing, tileTarget }); return () => useAdvisor.setState({ showing: null, tileTarget: false }); }, [showing, tileTarget]);
   // What the player may ask about. It outlasts the card while something covers it, so the command bar opens on it.
   useEffect(() => {
-    if (!hidden) useAsk.setState({ advice: suggestion && askable(suggestion) ? { at: turnOf(useGame.getState()), said: suggestion } : null });
+    if (!hidden) useAsk.setState({ advice: suggestion && askable(suggestion) && saysMore(suggestion) ? { at: turnOf(useGame.getState()), said: suggestion } : null });
   });
   useEffect(() => { useAdvisor.setState({ quiet: hidden }); return () => useAdvisor.setState({ quiet: true }); }, [hidden]);
   const [modal, setModal] = useState<HTMLDialogElement | null>(null);
@@ -655,6 +668,12 @@ export function Advisor() {
   }, [techOpen]);
   const inPlacement = !!placingBuild && !modal;
   const placementMode = derivePlacementMode({ hidden, hasSuggestion: !!suggestion, hasModal: !!modal, inPlacement });
+  const stepKey = `${placementMode}:${suggestion?.id ?? ''}:${suggestion?.current ?? -1}`;
+  // The step whose card has its place. Before that the card is not drawn: it never opens in one place and moves to another.
+  const [settled, setSettled] = useState<string | null>(null);
+  const arrived = useRef<{ key: string; at: number } | null>(null);
+  /** The step whose card is still waiting for the map to rest. */
+  const [late, setLate] = useState<string | null>(null);
   const [placement, setPlacement] = useState<AdvisorPlacement>(() => initialPlacement(placementMode));
   // Measure the full card once per layout. Measuring the strip as a new candidate would
   // immediately make the collision disappear and alternate between the two layouts.
@@ -678,7 +697,6 @@ export function Advisor() {
         setPlacement(next);
       }
     };
-    const stepKey = `${placementMode}:${suggestion?.id ?? ''}:${suggestion?.current ?? -1}`;
     if (placementMode !== 'desktop') {
       decided.current = '';
       if (foot) setFoot(null);
@@ -698,6 +716,8 @@ export function Advisor() {
       const el = card.current;
       // The bubble's opening movement is not a change of size.
       if (el?.getAnimations?.().length) { frame = requestAnimationFrame(measure); return; }
+      if (!el) { arrived.current = null; setSettled(null); }
+      else if (arrived.current?.key !== stepKey) arrived.current = { key: stepKey, at: performance.now() };
       let nextPlacement: AdvisorPlacement = activeBaseline;
       if (placementMode === 'in-dialog' && modal) {
         const r = modal.getBoundingClientRect();
@@ -841,6 +861,9 @@ export function Advisor() {
         if (moved.current.camera !== camera) moved.current = { camera, at: moved.current.camera === null ? -Infinity : performance.now() };
         // A slow frame can outlast the grace period between two moves of the same drag.
         const panning = performance.now() - moved.current.at < 400 || !!document.querySelector('canvas[data-game-map]:active');
+        // A moment for the map to start moving, then until it rests, but not for as long as the player keeps dragging it.
+        const age = performance.now() - arrived.current!.at;
+        if (age > (panning ? 1600 : 100)) setSettled(stepKey); else if (age > 200) setLate(stepKey);
         const inWindow = box.left >= 0 && box.right <= innerWidth && box.top >= 64 && box.top <= floor;
         const was: Partial<Extract<AdvisorPlacement, { kind: 'desktop' }>> = activeBaseline.kind === 'desktop' ? activeBaseline : {};
         const bubble = (loose?: 'city' | 'map') => {
@@ -967,25 +990,23 @@ export function Advisor() {
   }, [placementMode, suggestion?.id, suggestion?.current, modal, selection, view, foot, stepTargetKey, touch]);
   // Below, `placement` may still be the last card's: it speaks only for a card on the screen.
   const beside = placementMode === 'desktop' && !compact && placement.kind === 'desktop' ? placement.beside : undefined;
-  const over = !hidden && !talking && placementMode === 'desktop' && !compact && placement.kind === 'desktop' && placement.over;
-  const figure = !takenOver && !modal && !over && <AdvisorFigure key="figure" stage={talking ?? (beside === 'large' ? 'speak' : 'rest')} speaking={!!beside} said={hidden ? undefined : suggestion?.id} about={!hidden && !!suggestion && askable(suggestion)} />;
-  const big = view && !hidden && !awaitingGameSync && !techOpen && !modal && !place && !talking ? bigMoment(view, tips, report?.turn === view.turn - 1 ? report.events[seat] ?? [] : []) : null;
-  useEffect(() => {
-    if (!big) return;
-    // Once the turn has settled: whatever it opens with comes first.
-    const timer = window.setTimeout(() => {
-      const screen = readScreen();
-      if (screen && stageLayout('audience', screen).panel.width >= 520) openAsk('advice', big);
-    }, 700);
-    return () => window.clearTimeout(timer);
-  }, [big?.id]);
-  if (hidden || !suggestion || talking) return figure || null;
+  const over = carded && placementMode === 'desktop' && !compact && placement.kind === 'desktop' && placement.over;
+  // Until a new step has its place, he stands as he last did.
+  const settling = placementMode === 'desktop' && !compact && settled !== stepKey;
+  const stood = useRef<{ beside?: 'large' | 'small'; over?: boolean }>({});
+  if (!settling) stood.current = { beside: carded ? beside : undefined, over };
+  const now = stood.current;
+  const more = !!suggestion && askable(suggestion) && saysMore(suggestion);
+  const figure = !takenOver && !modal && !(now.over && !talking && !(settling && late === stepKey)) && <AdvisorFigure key="figure" stage={talking ?? (now.beside === 'large' ? 'speak' : 'rest')} speaking={!!now.beside} said={hidden ? undefined : suggestion?.id} about={!hidden && more} />;
+  if (hidden || !suggestion || !carded) return figure || null;
   const step = suggestion.steps[suggestion.current];
   const opensCity = step?.target?.kind === 'control' && step.target.name === 'openCity';
   const welcome = suggestion.id === 'welcome';
   const lesson = suggestion.acknowledge && !welcome;
-  const ask = () => openAsk(askable(suggestion) ? 'advice' : undefined);
-  const reply = !modal && !inPlacement && !compact && !opensCity && askable(suggestion) && canAsk && <button type="button" className="advisor-reply" data-testid="advisor-reply" onClick={ask}>{adviceQuestion(view, suggestion)}</button>;
+  const ask = () => openAsk(more ? 'advice' : undefined);
+  // He has just said so himself, stepping forward: the card only has the step.
+  const told = suggestion.id.startsWith('tip:war:declared:') && tips[suggestion.id.replace('tip:war:declared:', 'moment:war:')] === view!.turn;
+  const reply = !modal && !inPlacement && !compact && !opensCity && more && canAsk && <button type="button" className="advisor-reply" data-testid="advisor-reply" onClick={ask}>{adviceQuestion(view, suggestion)}</button>;
   /** He points while it is ringed, until the next click. */
   const showTile = (target: AdvisorTarget) => { if (target?.kind === 'tile') show({ label: '', ring: target, go: (g) => g.jumpTo(target.hex, true) }); };
   const person = <button type="button" className="advisor-seal" aria-label="Ask your advisor" title="Ask your advisor" disabled={!canAsk} onClick={ask}><AdvisorFace size={modal || inPlacement || compact ? 24 : 48} /></button>;
@@ -999,17 +1020,17 @@ export function Advisor() {
     {/* Inside a dialog, only ring a control in that dialog: anything behind it can't be clicked. */}
     <AdvisorRing target={pointing || modal && !(step?.target?.kind === 'control' && modal.contains(resolvedStepTarget)) ? null : step?.target ?? null} still={!animationsOn} placed={inPlacement && step?.target?.kind === 'tile'} onTargetKind={setLiveAnchorKind}
       onDockOverflow={compact && step?.target?.kind === 'control' ? showFullCard : undefined} />
-    <aside ref={card} className={`advisor-card${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${compact ? ' in-placement dock-foot' : inPlacement ? ' in-placement' : ''}${beside ? ' beside' : ''}${beside && placement.kind === 'desktop' && placement.slim ? ' slim' : ''}`}
+    <aside ref={card} className={`advisor-card${settling ? ' settling' : ''}${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${compact ? ' in-placement dock-foot' : inPlacement ? ' in-placement' : ''}${beside ? ' beside' : ''}${beside && placement.kind === 'desktop' && placement.slim ? ' slim' : ''}`}
       style={cardStyle}
       data-overlay-slot="story-hint" data-testid="advisor" data-advisor-id={suggestion.id} data-advisor-control={step?.target?.kind === 'control' ? step.target.name : undefined} aria-label="Advisor" onKeyDown={(e) => e.stopPropagation()}>
       {person}
       <div className="advisor-copy" role="status" aria-live="polite" aria-atomic="true">
         <h3>{suggestion.title}</h3>
-        <p>{keepTurns(suggestion.why)}</p>
+        {!told && <p>{keepTurns(suggestion.why)}</p>}
         {/* The how-it-works line is for reading before acting: step 1 only, so later steps leave the map clear. */}
         {/* Once a unit on the city is in hand (step 1 rings its Open city link) the player has read it: the shorter card
             then fits beside the map's panels instead of over the selection. The question waits too: the face still asks it. */}
-        {suggestion.detail && suggestion.current === 0 && !opensCity && <p className={`advisor-detail${canAsk && askable(suggestion) ? ' told' : ''}`}>{suggestion.detail}</p>}
+        {suggestion.detail && !told && suggestion.current === 0 && !opensCity && <p className={`advisor-detail${canAsk && more ? ' told' : ''}`}>{suggestion.detail}</p>}
       </div>
       {step && <div className="advisor-step">{suggestion.steps.length > 1 && <span className="advisor-count">Step {suggestion.current + 1} of {suggestion.steps.length}</span>}
         <strong>{stepInstruction(step, effectiveAnchorKind)}</strong>{step.key && <Kbd>{step.key}</Kbd>}{modal && <span className="advisor-dialog-why">{keepTurns(suggestion.why)}</span>}

@@ -65,7 +65,7 @@
 .advisor-body img.on { opacity: 1; }
 /* Painted facing the viewer's right; standing on the right of the map, he is mirrored to look in at it. */
 .advisor-figure:not(.audience) .advisor-body img { transform: scaleX(-1); }
-.advisor-hit { position: absolute; inset: 4% 18% 0; cursor: pointer; pointer-events: auto; }
+.advisor-hit { position: absolute; z-index: 1; inset: 4% 18% 0; cursor: pointer; pointer-events: auto; }
 .advisor-figure:disabled .advisor-hit { cursor: default; pointer-events: none; }
 .advisor-figure:not(:disabled):hover .advisor-body { filter: brightness(1.05); }
 .advisor-figure:focus-visible { outline: none; }
@@ -76,6 +76,8 @@
 
 /* What he says, as a bubble whose tail comes from his mouth. How it works is one question away. */
 .advisor-card:not(.beside) .advisor-show { display: none; }
+/* Named like the question beside it, as in the conversation. */
+.advisor-show { text-transform: none; letter-spacing: normal; }
 /* One filled button: Got it, where there is one. */
 .advisor-show:has(~ .btn.primary) { border-color: var(--accent); background: var(--panel); color: var(--accent); box-shadow: none; outline: none; }
 .advisor-card.beside .advisor-seal, .advisor-card.beside .advisor-detail.told, .advisor-card.beside:not(.welcome) .advisor-off { display: none; }
@@ -89,14 +91,19 @@
 .advisor-tail { position: fixed; inset: 0; z-index: 65; width: 100%; height: 100%; pointer-events: none; }
 .advisor-tail path { fill: var(--tip-bg); stroke: var(--rule-2); }
 
+/* It is drawn once, in its place: until the map has come to rest it only takes measure. */
+.advisor-card.settling { visibility: hidden; animation: none !important; }
+:is(.advisor-ring, .advisor-tail):has(~ .settling) { visibility: hidden; }
+
 @media (prefers-reduced-motion: no-preference) {
   .advisor-figure:not(.still) { transition: left 0.55s cubic-bezier(0.2, 0.8, 0.2, 1), top 0.55s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.55s cubic-bezier(0.2, 0.8, 0.2, 1), height 0.55s cubic-bezier(0.2, 0.8, 0.2, 1); }
-  .advisor-figure:not(.still) .advisor-body { transform-origin: 50% 100%; animation: advisor-breath 5.2s ease-in-out infinite; }
+  .advisor-figure:not(.still) .advisor-body { transform-origin: 50% 100%; animation: advisor-arrive 0.45s ease-out, advisor-breath 5.2s ease-in-out infinite; }
   .advisor-figure:not(.still) .advisor-body img { transition: opacity 0.35s; }
   .advisor-label { transition: opacity 0.3s; }
   .advisor-figure:not(.still) ~ .advisor-card.beside { transform-origin: 95% 50%; animation: advisor-says 0.38s cubic-bezier(0.2, 1.2, 0.35, 1); }
 }
 @keyframes advisor-breath { 50% { transform: scale(1.004, 1.009); } }
+@keyframes advisor-arrive { from { opacity: 0; } }
 @keyframes advisor-says { from { opacity: 0; scale: 0.92; } }
 
 .advisor-card p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--ink-2); }

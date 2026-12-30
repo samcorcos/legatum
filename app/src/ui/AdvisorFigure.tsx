@@ -31,10 +31,11 @@ export function AdvisorFigure({ stage, speaking, said, about }: { stage: Stage; 
   if (!faction || !at) return null;
   const pose = pointing && stage !== 'audience' ? 'point' : 'speak';
   return <button type="button" className={`advisor-figure ${stage}${animated ? '' : ' still'}`} data-testid="advisor-figure" data-stage={stage} data-pose={pose}
-    aria-label="Ask your advisor" title={stage === 'rest' ? 'Ask a question' : undefined} disabled={!canAsk || stage === 'talk' || stage === 'audience'}
+    aria-label="Ask your advisor" title={stage === 'rest' ? 'Ask your advisor' : undefined} disabled={!canAsk || stage === 'talk' || stage === 'audience'}
     style={at} onClick={() => openAsk(about ? 'advice' : undefined)}>
     <span className="advisor-hit" />
-    <span className="advisor-body" ref={body}>{POSES.map((p) => { const art = advisorArt(faction, p);
+    {/* Forward, he is not mirrored: drawn afresh, he fades in facing the other way rather than flipping. */}
+    <span key={String(stage === 'audience')} className="advisor-body" ref={body}>{POSES.map((p) => { const art = advisorArt(faction, p);
       return art && <img key={p} className={p === pose ? 'on' : undefined} {...art} sizes={`${at.width}px`} alt="" draggable={false} />; })}</span>
     {stage === 'rest' && !speaking && canAsk && <span className={`advisor-label${turn <= LABEL_TURNS ? ' on' : ''}`}>Ask me anything</span>}
   </button>;

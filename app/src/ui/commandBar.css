@@ -56,9 +56,8 @@
 .beside header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex: none; padding: 13px 10px 5px 17px; }
 .beside h2 { margin: 0; font: var(--display-weight) 21px/1.15 var(--display); font-variant-numeric: lining-nums; }
 .beside.talk h2 { font-size: 19px; }
-.beside header button { flex: none; padding: 5px; border: 0; background: none; color: var(--ink-2); font: 600 12px/1.2 var(--sans); cursor: pointer; }
+.beside header button { flex: none; margin-left: auto; padding: 5px; border: 0; background: none; color: var(--ink-2); font: 600 12px/1.2 var(--sans); cursor: pointer; }
 .beside header button:hover { color: var(--ink); }
-.beside header kbd { font: inherit; }
 .command-bar.beside .command-answer:not(:empty) { flex: 0 1 auto; min-height: 64px; max-height: none; padding: 0 17px 8px; border: 0; scrollbar-width: thin; scrollbar-color: var(--rule-2) transparent; }
 .command-bar.beside .command-answer p { color: var(--ink-2); }
 .beside .command-past > div { margin: 0; padding: 0; border: 0; }

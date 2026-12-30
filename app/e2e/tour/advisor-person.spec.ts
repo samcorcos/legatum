@@ -77,6 +77,56 @@ for (const size of SIZES as readonly Size[]) test.describe(`the advisor is a per
     await page.keyboard.press('Escape');
     await expect(talk).toBeHidden();
   });
+  test('gives the keys back to whatever opened the conversation', async ({ page }) => {
+    await open(page);
+    const talk = page.getByTestId('advisor-talk'), card = page.getByTestId('advisor');
+    await expect(card).toBeVisible();
+    const seal = card.getByRole('button', { name: 'Ask your advisor' }), reply = page.getByTestId('advisor-reply');
+    for (const way of [reply, seal, page.getByTestId('advisor-figure')]) {
+      if (way !== reply && way !== seal) await nothingToSay(page);
+      // A narrow card hides the seal behind his figure, and a routine card has nothing more to say.
+      if (!await way.isVisible()) continue;
+      await way.focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('combobox')).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(talk).toBeHidden();
+      await expect(way).toBeFocused();
+    }
+  });
+  test('stays on the screen from step to step, and each card opens in its final place', async ({ page }) => {
+    await open(page);
+    const card = page.getByTestId('advisor');
+    await expect(card).toBeVisible();
+    // Every frame: is he drawn, and where is the card?
+    await page.evaluate(() => {
+      const log = { gone: 0, moves: {} as Record<string, string[]>, on: true };
+      Object.assign(window, { advisorLog: log });
+      const look = () => {
+        const drawn = (el: Element | null) => !!el && el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== 'hidden';
+        const aside = document.querySelector<HTMLElement>('[data-testid=advisor]');
+        if (!drawn(document.querySelector('[data-testid=advisor-figure]')) && !drawn(aside)) log.gone++;
+        if (aside && drawn(aside)) {
+          const id = `${aside.dataset.advisorId}:${aside.querySelector('.advisor-step')?.textContent ?? ''}`, at = `${Math.round(aside.offsetLeft / 8)},${Math.round((aside.offsetTop + aside.offsetHeight) / 8)}`;
+          const seen = log.moves[id] ??= [];
+          if (seen.at(-1) !== at) seen.push(at);
+        }
+        if (log.on) requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    for (let i = 0; i < 6; i++) {
+      const before = await card.getAttribute('data-advisor-id').catch(() => null);
+      await card.getByRole('button', { name: /^(Got it|Not now)/ }).first().click({ timeout: 2000 }).catch(() => {});
+      await page.waitForTimeout(2200);
+      if (!await card.isVisible() || before === await card.getAttribute('data-advisor-id')) break;
+    }
+    const log = await page.evaluate(() => { const l = (window as unknown as { advisorLog: { gone: number; moves: Record<string, string[]>; on: boolean } }).advisorLog; l.on = false; return l; });
+    expect(Object.keys(log.moves).length).toBeGreaterThan(1);
+    // Two places at most: where it opened, and one move when the map or a panel changes.
+    for (const [id, places] of Object.entries(log.moves)) expect(places.length, `${id}: ${places.join(' ')}`).toBeLessThanOrEqual(2);
+    expect(log.gone).toBeLessThanOrEqual(2);
+  });
   test('waits above the turn box in the desktop frame', async ({ page }) => {
     await open(page, '/?client=wasm&desk=1');
     await nothingToSay(page);
@@ -107,12 +157,15 @@ for (const size of SIZES as readonly Size[]) test.describe(`the advisor is a per
       }).toPass({ timeout: 30_000, intervals: [50] });
       await expect(ask).toHaveText(/^Why (settle here|move there)\?$/);
       await expect(page.getByTestId('advisor-ring')).toBeVisible();
+      await expect(card).toBeVisible();
+      await page.waitForTimeout(600);
       await shot(page, size, `04-settler-${turn}`);
       const question = (await ask.textContent())!;
       await ask.click();
       await expect(bar).toContainText(question);
       if (question === 'Why settle here?') await expect(bar).toContainText('can change as you explore');
       await expect(page.getByRole('combobox')).toBeFocused();
+      await page.waitForTimeout(900);
       // Not `shot`: its text check trips on the bar's own spaced key hints.
       await page.screenshot({ path: `test-results/advisor-answer-${size.name}-${turn}.png` });
       await expect(bar.getByText('can change as you explore')).toBeInViewport({ ratio: 1 });
