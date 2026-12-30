@@ -1792,6 +1792,13 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         at: m.met ? ctx.cityPos(e.city) : undefined, players: [e.player], weight: 2, tone: toneFor(e.player), openLedger: true,
       });
     }
+    case 'MissionTarget': {
+      const people = ctx.playerFaction?.(e.player), title = missionText(people, e.chapter, e.route)?.name ?? 'a mission';
+      const opts = { at: e.city !== undefined ? ctx.cityPos(e.city) : undefined, players: e.owner === undefined ? [e.player] : [e.player, e.owner], openLedger: true };
+      if (!mine(e.player)) return line('victory', `${who(ctx, e.player)} began a mission that names your city ${e.name}: ${title}`, { ...opts, weight: 2, tone: 'bad' });
+      const why = e.old ? { gone: `${e.old} was destroyed`, changed: `${e.old} belongs to another empire now`, missed: `${e.old} fell before the terms were met`, found: '' }[e.why] : '';
+      return line('victory', e.name ? `“${title}” ${e.old ? 'now ' : ''}names ${e.name}${e.owner !== undefined ? `, a city of ${whom(ctx, e.owner)}` : ''}${why ? `: ${why}` : ''}` : `“${title}” has no city to name${why ? `: ${why}` : ''}`, { ...opts, weight: e.old ? 2 : undefined });
+    }
     case 'MissionLost': {
       const m = missionParts(e, ctx);
       return line('victory', e.vp === 0 ? `${who(ctx, e.player)} lost ${m.lost}, so the mission there ended${m.title}`

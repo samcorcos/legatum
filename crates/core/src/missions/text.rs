@@ -373,7 +373,7 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
 /// What `Take` asks for. The names stand in the view: this is the rule that chose them.
 fn take(whose: Whose, faction: Faction, aim: Aim, cities: u8, terms: Terms) -> String {
     let own = whose.own();
-    let sacks = faction == Faction::Celts && aim != Aim::Capital;
+    let sacks = faction == Faction::Celts && !matches!(aim, Aim::Capital | Aim::Lost);
     let verb = if sacks { "Sack" } else { "Take" };
     let which = target_rule(whose, aim, cities);
     let them = if cities == 1 { "it" } else { "them" };
@@ -406,7 +406,7 @@ pub fn target_rule(whose: Whose, aim: Aim, cities: u8) -> String {
         Aim::Largest => format!("the {n}nearest {city} of the largest rival {} know", whose.subject()),
         Aim::Capital => "the nearest rival capital".into(),
         Aim::Lost => format!(
-            "back a city {} lost, or take the nearest rival city",
+            "back a city {} lost, or the nearest rival city",
             whose.subject()
         ),
     }
@@ -494,6 +494,9 @@ pub struct MissionText {
     /// Which deed names rival cities, if one does (`MissionView::targets`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub take: Option<usize>,
+    /// What must happen to them once taken.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terms: Option<Terms>,
     /// It can't be done without fighting a rival empire.
     pub fights: bool,
     /// Which deed is the world wonder, which the player chooses.
@@ -543,6 +546,10 @@ pub fn tree(faction: Faction) -> TreeText {
                     gift: m.deeds.iter().position(|d| matches!(d, Deed::Gift(_) | Deed::Subsidy(_))),
                     grow: m.deeds.iter().position(|d| matches!(d, Deed::Grow(_))),
                     take: m.deeds.iter().position(|d| matches!(d, Deed::Take { .. })),
+                    terms: m.deeds.iter().find_map(|d| match d {
+                        Deed::Take { terms, .. } => Some(*terms),
+                        _ => None,
+                    }),
                     fights: m.deeds.iter().any(|d| d.fights()),
                     wonder: m.deeds.iter().position(|d| matches!(d, Deed::Wonder(_))),
                     vp: slot.vp(),

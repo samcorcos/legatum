@@ -221,6 +221,9 @@ fn calls_of(e: &Event, view: &PlayerView, known: &[Warning]) -> Vec<&'static str
         Event::MissionCompleted { player, again, .. } if *player == me => {
             Some(if *again { "vpGained" } else { "greatWork" })
         }
+        Event::MissionTarget { player, owner, .. } => {
+            one(*owner == Some(me) && *player != me, "warning")
+        }
         Event::MissionLost { player, vp, .. } => one(*player == me && *vp > 0, "vpLost"),
         Event::CityStarved { city, owner, .. } => one(
             *owner == me && !known.contains(&Warning::Starving(city.0)),

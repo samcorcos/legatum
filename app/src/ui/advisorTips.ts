@@ -737,7 +737,7 @@ function missionRestTip(v: PlayerView, touch: boolean, orders: readonly Order[],
   if (!left || !city) return null;
   return { key: `missionRest:${node.chapter}-${node.route}`, kind: 'missionRest', title: `Finish “${node.text.name}”`,
     why: `${city} has nothing to build for it now. Still to do: ${left}.`,
-    detail: 'You can move or stop the mission from its card.',
+    detail: node.view?.targets?.some((t) => !t.done) ? 'Its card shows the way to the city it names. You can move or stop the mission there.' : 'You can move or stop the mission from its card.',
     steps: [{ instruction: shell ? `${click(touch)} ${shell.clock ? 'the turn medallion' : `Turn ${v.turn}`} to see your mission.` : `${click(touch)} the mission beside the map.`, target: { kind: 'control', name: 'mission', value: `${node.chapter}-${node.route}` } }] };
 }
 

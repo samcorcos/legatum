@@ -9,7 +9,7 @@ import type { PlayerView } from '../types';
 import { Icon } from '../ui/bits';
 import { beginMission } from './actions';
 import { missionText } from './catalog';
-import { allDone, cityChoices, missionNode, type CityChoice } from './model';
+import { allDone, cityChoices, missionNode, nameTargets, type CityChoice } from './model';
 import { openMissions, stopPicking, useMissionsUi } from './state';
 
 export function MissionPicker({ view, phone }: { view: PlayerView; phone?: boolean }) {
@@ -70,6 +70,7 @@ export function MissionPicker({ view, phone }: { view: PlayerView; phone?: boole
           <button type="button" data-city={c.city} aria-disabled={no} data-testid={`mission-city-${c.city}`} onClick={() => choose(c)} onPointerEnter={(e) => { if (e.pointerType === 'mouse') look(c.city); }}>
             <span><b>{c.name}</b>
               <small>{here ? 'Working on it now' : c.blocker ?? (allDone(c.deeds) ? 'All done: scores next turn' : c.next ? `First: ${itemName(c.next, faction)}` : text.wonder !== undefined && !c.deeds?.[text.wonder]?.done ? 'You start the wonder' : 'Keeps its own builds')}</small>
+              {!!c.targets?.length && <small className="ms-has" data-testid={`mission-names-${c.city}`}><Icon name="emblem-captured" size={12} /> {nameTargets(view, c)}</small>}
               {has.map((deed) => <small key={deed} className="ms-has"><Icon name="ui-check" size={12} /> {deed}</small>)}
             </span>
             {!no && <span className="ms-choose">Choose</span>}

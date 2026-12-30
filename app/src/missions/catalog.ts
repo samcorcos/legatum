@@ -31,6 +31,12 @@ export interface MissionText {
   gift?: number;
   /** Which of `deeds` is the city's growth; absent when none is. */
   grow?: number;
+  /** Which of `deeds` names rival cities to take; absent when none does. */
+  take?: number;
+  /** What must happen to them once taken. */
+  terms?: { kind: 'taken' | 'keep' | 'return' | 'triumph' } | { kind: 'hold' | 'within'; turns: number };
+  /** It cannot be done without fighting a rival empire. */
+  fights?: boolean;
   /** Which deed is a world wonder: the player chooses which, and where. */
   wonder?: number;
   vp: number;

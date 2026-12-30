@@ -146,6 +146,14 @@
 }
 /* The dot stands before each rule in a 16 px gutter that is clipped at the left edge, so no line begins or ends with one. */
 .ms-foot > .ms-why { margin: 0 0 8px; }
+.ms-targets { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.ms-targets button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 10px; border: 1px solid var(--rule); border-radius: 3px; background: var(--panel-2); color: var(--ink); text-align: left; cursor: pointer; }
+.ms-targets button:hover, .ms-targets button:focus-visible { border-color: var(--ink-2); }
+.ms-targets span { flex: 1; min-width: 0; }
+.ms-targets b { display: block; font: 600 16px/1.2 var(--display); }
+.ms-targets small { display: block; font: 500 13px/1.3 var(--sans); color: var(--ink-2); }
+.ms-targets i { font: 500 13px/1 var(--sans); text-decoration: underline; color: var(--ink-2); }
+.ms-targets .done b { color: var(--ink-2); }
 .ms-site { display: flex; flex-wrap: wrap; margin: 0 0 0 -16px; padding: 0; list-style: none; clip-path: inset(0 0 0 16px); }
 .ms-site li::before { content: '·'; display: inline-block; width: 16px; text-align: center; }
 .ms-keep { margin: 10px 0 0; font-size: 13px; color: var(--ink-2); }
