@@ -1,13 +1,13 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { BUILDING_NAME } from '../data';
+import { BUILDING_NAME, FACTIONS, UNIT_KINDS } from '../data';
 import { hexToPixel, tileIndex } from '../hex';
 import type { BuildingKind, Faction, PlayerView, UnitView } from '../types';
 import { CITY_TIERS, cityTier, type CityTier } from './cityArt';
 import type { TownLook } from './cityOrigin';
 import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, sealRadius, townStack } from './grid';
 import { alarmBy } from './render';
-import { badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceHeight, pieceRise, pieceSpot, townPlate, restingBadges, shotStart, TOWN_REACH, townBox, townCore, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
+import { badgeRadius, badgeRect, clashStart, drawPieceBadge, leftMark, pieceHeight, pieceRise, pieceSpot, townPlate, restingBadges, shotStart, TOWN_REACH, townBox, townCore, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
 import { CONTACT } from './unitPoses';
 import { drawUnitStandard, standardBox, symbolInk } from './unitStandard';
 import { FACTION_PALETTE } from '../theme';
@@ -97,10 +97,20 @@ describe('a unit\'s badge', () => {
   it('lets a Keshig shoot over his horse\'s head, and from the deck afloat like everyone else', () => {
     const v = view([{ pos: { q: 1, r: 1 }, kind: 'Cataphract' }]), at = v.units[0], usual = { reach: 14, side: 0, high: pieceHeight(v, at, 'Rome') * 0.6, tail: false };
     expect(shotStart(v, at, 'Mongols')).toEqual({ reach: 15, side: -3, high: 38.5, tail: true });
-    expect(shotStart(v, at, 'Rome').strike).toBe('thrust');
+    expect(shotStart(v, at, 'Rome')).toEqual(usual);
     expect(shotStart(v, { ...at, kind: 'CompositeArcher' }, 'Mongols')).toEqual(usual);
     v.tiles[21].terrain = 'Coast';
     expect(shotStart(v, at, 'Mongols')).toEqual(shotStart(v, at, 'Rome'));
+  });
+
+  it('keeps every shot at the shooter, even when a Keshig looks like a lancer', () => {
+    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Cataphract' }]), at = v.units[0];
+    const from = { x: 0, y: 0 }, to = { x: 200, y: 0 };
+    expect(clashStart(v, at, undefined).strike).toBe('thrust');
+    expect(weaponSpot(from, { from, to }, shotStart(v, at, undefined))).toEqual({ x: 14, y: 0 });
+    for (const kind of UNIT_KINDS) for (const faction of [undefined, ...FACTIONS]) {
+      expect(shotStart(v, { ...at, kind }, faction).strike, `${kind} of ${faction}`).toBeUndefined();
+    }
   });
 
   it('brings a short hand weapon to the defender’s rim but leaves a reaching point and a gun at their measured tips', () => {
@@ -162,7 +172,7 @@ describe('a unit\'s badge', () => {
       }
       return { ahead: to[1]!, right: -to[0]!, up: to[2]!, bone: skin[k * 8]! };
     }).filter((_, i) => own(i));
-    const v = view([{ pos: { q: 1, r: 1 }, kind, owner: pack === 'barbarian-spearman' ? 255 : 0 }]), { reach, side, high } = shotStart(v, v.units[0], faction);
+    const v = view([{ pos: { q: 1, r: 1 }, kind, owner: pack === 'barbarian-spearman' ? 255 : 0 }]), { reach, side, high } = clashStart(v, v.units[0], faction);
     const off = (c: Omit<typeof corners[number], 'bone'>) => Math.hypot(c.ahead - reach, c.right - side, c.up - high);
     // A number is the weapon's bone, where the stone or the Hunter-Killer's feet reach as far as the gun: the middle of the muzzle's rim, where that bone ends.
     const gun = corners.filter((c) => c.bone === barrel), end = Math.max(...gun.map((c) => c.ahead)), rim = gun.filter((c) => c.ahead > end - 0.2);

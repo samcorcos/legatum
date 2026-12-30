@@ -539,7 +539,8 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     const fleck = c.hit && c.guns && !!tip && !tip.strike && !v.reducedMotion;
     jolt(c.seed, c.t, on, p.x, p.y, hp * 0.32, 1, thick, { x: ux * 0.15, y: uy * 0.15 }, Math.atan2(uy, ux), fleck);
     if (!c.hit || age < 0 || age >= 110) return;
-    const contact = c.atCity ? { x: p.x, y: p.y + v.up(c.to, WALL).y - b.y } : tip ?? { x: p.x, y: p.y - hp * 0.36 };
+    const contact = c.atCity ? { x: p.x, y: p.y + v.up(c.to, WALL).y - b.y }
+      : tip?.strike ? tip : { x: p.x, y: p.y - hp * 0.36 };
     if (tip?.strike === 'thrust' && !v.reducedMotion && glintAlpha(age / 110, contact.x, contact.y) > 0.01) thrust(contact, ux, uy, age);
     else if (tip?.strike === 'cut' || tip?.strike === 'thrust') glint(c.t, contact.x, contact.y);
     else if (!c.guns) glint(c.t, contact.x, contact.y);

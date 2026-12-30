@@ -3,7 +3,7 @@ import type { CombatPlan, FxIntercept, FxShot, Pt, ShotKind } from './combatFx';
 import type { Ground, TableView } from './combatFxTable';
 import type { PlayerView, UnitView } from '../types';
 import { attacksInMelee, landMilitary, unitEraTier, UNIT_KINDS } from '../data';
-import { shotStart, type HandStrike } from './tableMarks';
+import { clashStart, type HandStrike } from './tableMarks';
 
 const brush = new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true });
 vi.stubGlobal('document', { createElement: () => ({ getContext: () => brush }) });
@@ -307,14 +307,14 @@ it('follows the solid aircraft of an interception with its smoke and fire, and p
 it('matches every gunpowder-era melee effect to the weapon used in its 3D strike', () => {
   const view = { tiles: [{ terrain: 'Grassland' }] } as unknown as PlayerView;
   const roster = UNIT_KINDS.filter(k => landMilitary(k) && attacksInMelee(k) && unitEraTier(k) >= 3);
-  const weapons = Object.fromEntries(roster.map(kind => [kind, shotStart(view, { kind } as UnitView, 'Russia', 0).strike ?? 'gun']));
+  const weapons = Object.fromEntries(roster.map(kind => [kind, clashStart(view, { kind } as UnitView, 'Russia', 0).strike ?? 'gun']));
   expect(weapons).toEqual({
     Cavalry: 'cut', TrenchInfantry: 'thrust', Infantry: 'throw',
     Cuirassier: 'gun', Musketman: 'gun', Rifleman: 'gun', MechanisedInfantry: 'gun', HunterKiller: 'gun',
     EarlyTank: 'gun', Tank: 'gun', MainBattleTank: 'gun', AutonomousArmour: 'gun',
   });
   for (const kind of roster) {
-    const { strike } = shotStart(view, { kind } as UnitView, 'Russia', 0);
+    const { strike } = clashStart(view, { kind } as UnitView, 'Russia', 0);
     const muzzle = { x: 150, y: 120, strike }, p = clash({ guns: true, mounted: kind === 'Cavalry' });
     const marks = sprites(p, 1600, 2050, { muzzle });
     expect(marks.has('tongue'), kind).toBe(!strike);
@@ -347,6 +347,18 @@ it('keeps a straight mark on the spearhead and clears it within 70 ms', () => {
     const draws = (reducedMotion: boolean) => calls(p, 1600 + dt, { muzzle, reducedMotion }).filter(c => c.name === 'drawImage').length;
     expect(draws(false)).toBeLessThanOrEqual(draws(true));
   }
+});
+
+it('puts a charging Keshig’s flash at the defender, away from his bow hand', () => {
+  const v = { tiles: [{ terrain: 'Grassland' }] } as unknown as PlayerView;
+  const { tail, strike } = clashStart(v, { kind: 'Cataphract' } as UnitView, 'Mongols', 0);
+  expect(tail).toBe(true);
+  expect(strike).toBeUndefined();
+  const fight = clash({ guns: false, mounted: true });
+  const marks = calls(fight, 1600, { muzzle: { x: 115, y: 110, tail, strike } });
+  const flash = marks.find(c => keys.get(c.args[0]) === 'table-glint')!;
+  expect(flash.args[1] + flash.args[3] / 2).toBeCloseTo(160 - 45 / 3);
+  expect(flash.args[2] + flash.args[4] / 2).toBeCloseTo(200 * 0.77 - 45 * 0.36);
 });
 
 it('puts a melee hit on the near wall of a town, clear of the houses', () => {

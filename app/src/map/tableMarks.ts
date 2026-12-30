@@ -48,11 +48,12 @@ export type HandStrike = 'cut' | 'thrust' | 'throw';
  *  starts there, or its feathers where `tail` says so. */
 interface ShotStart { reach: number; side: number; high: number; tail: boolean; strike?: HandStrike }
 const from = (reach: number, side: number, high: number, tail = false): ShotStart => ({ reach, side, high, tail });
+const BAYONET = from(36.5, 0.3, 32), SABRE = from(26.6, 15.1, 28), GRENADE = from(5.2, 4.2, 42.6);
 /** Measured on the packs in `assets/tabletop/`, 0.35 of the way through their strike: the end of the barrel, of the tubes, or of the crossbow.
  *  tableMarks.test.ts holds these rows against the packs, and prints the place to put here when a model has changed. */
 const SHOT_START: Partial<Record<UnitKind, ShotStart>> = {
   Crossbowman: from(22, 7, 35), Arquebusier: from(26, 1, 34.5), Musketman: from(31, -0.3, 31.5), Rifleman: from(28.5, 0, 34.5),
-  Infantry: { ...from(5.2, 4.2, 42.6), strike: 'throw' },
+  TrenchInfantry: BAYONET, Cavalry: SABRE, Infantry: GRENADE,
   FieldCannon: from(24, 0, 14.5), Howitzer: from(27, 0, 25.5), Artillery: from(25, 0, 23),
   Tank: from(17.5, 0, 15.8), MainBattleTank: from(26.2, 0, 11.5), AutonomousArmour: from(18.3, 0, 12.8),
   RocketArtillery: from(-6, 0, 21.5), HunterKiller: from(11, 0, 21.3),
@@ -76,8 +77,9 @@ const HAND: Partial<Record<string, ShotStart>> = {
   'unit-cataphract': thrust(38.6, 5.6, 31.1),
   'unit-knight': thrust(32.6, 3.9, 31.1),
   'unit-warelephant': thrust(3.6, 11, 38.5),
-  'unit-cavalry': blow(26.6, 15.1, 28),
-  'unit-trenchinfantry': thrust(36.5, 0.3, 32.1),
+  'unit-cavalry': { ...SABRE, strike: 'cut' },
+  'unit-trenchinfantry': { ...BAYONET, strike: 'thrust' },
+  'unit-infantry': { ...GRENADE, strike: 'throw' },
 };
 /** The feathers of the arrow on the Chariot: its archer stands behind the horses, on the right, so `tail` keeps the shafts clear of the cart. */
 const CHARIOT_SHOT = from(-1, 2, 27, true);
@@ -90,8 +92,13 @@ export function shotStart(view: PlayerView, u: UnitView, faction: Faction | unde
   const kind = u.kind as UnitKind, own = kind === 'Archer' && faction === 'Egypt' ? CHARIOT_SHOT
     : kind === 'Cataphract' && faction === 'Mongols' ? KESHIG_SHOT
     : kind === 'Tank' && faction === 'Germany' ? PANZER_SHOT
-    : SHOT_START[kind] ?? HAND[kind === 'Spearman' && isBarbarian(u.owner) ? 'unit-barbarian-spearman' : unitIconName(kind, faction)];
+    : SHOT_START[kind];
   return own && !isWaterTerrain(tileOf(view, u, home)?.terrain) ? own : from(14, 0, pieceHeight(view, u, faction, home) * 0.6);
+}
+// Only a clash can put a weapon at the defender. An unseen faction’s Keshig shoots as a plain Cataphract.
+export function clashStart(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1): ShotStart {
+  const hand = HAND[u.kind === 'Spearman' && isBarbarian(u.owner) ? 'unit-barbarian-spearman' : unitIconName(u.kind, faction)];
+  return hand && !isWaterTerrain(tileOf(view, u, home)?.terrain) ? hand : shotStart(view, u, faction, home);
 }
 /** Where on the ground that is for a piece that stands at `stand` and shoots from the hex `from` at `to`. It faces along that line wherever it
  *  stands in its hex, beside a partner or before a town, so its weapon is turned that way too and not from `stand` to the mark. */
