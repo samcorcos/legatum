@@ -2357,6 +2357,7 @@ fn assert_player_view_privacy_and_consistency(
     }
 
     // 2. Visible units: never leak fogged enemy units.
+    let viewer_team = state.team_of(p);
     for uv in view.units.iter() {
         let unit = state
             .units
@@ -2369,7 +2370,7 @@ fn assert_player_view_privacy_and_consistency(
             let on_visible = view.tiles[idx].visible;
             assert!(
                 on_visible,
-                "{context}: view leaked hidden enemy unit {:?} (owner {:?}) at {:?} ",
+                "{context}: view leaked hidden enemy unit {:?} (owner {:?}) at {:?}",
                 uv.id, uv.owner, uv.pos
             );
         }

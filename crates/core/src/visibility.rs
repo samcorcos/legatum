@@ -35,13 +35,17 @@ fn add_attack_sight(state: &GameState, team: TeamId, visible: &mut BitSet) {
 }
 
 /// End of a turn's resolution: fix where this turn's attackers stand, and drop reveals that have run out.
-pub fn settle_attack_reveals(state: &mut GameState) {
+/// `remember` also explores each tile for the attacked team; a playout that records nothing skips it.
+pub fn settle_attack_reveals(state: &mut GameState, remember: bool) {
     let mut unexplored = Vec::new();
     for u in state.units.values_mut() {
         if u.attack_revealed_turn != Some(state.turn) {
             continue;
         }
         u.attack_revealed_at = Some(u.pos);
+        if !remember {
+            continue;
+        }
         for p in &state.players {
             if u.attack_revealed_to.contains(&p.team)
                 && state.map.index(u.pos).is_some_and(|i| !p.explored.get(i))

@@ -11290,15 +11290,13 @@ mod tests {
                 "{name}: only its own tile"
             );
             assert!(!world.units.contains_key(&hidden), "{name}: no other unit");
-            let (next, _) = legatum_core::resolve_turn(&world, &BTreeMap::new());
-            if next.units.get(&shooter).is_some_and(|u| u.pos == target) {
-                assert!(
-                    !validate_orders(&next, p0, &shot).is_empty(),
-                    "{name}: the sight lasts one turn"
-                );
-            } else {
-                panic!("{name}: the shooter should have held");
-            }
+            let mut next = world.clone();
+            legatum_core::rules::play_tactical_turn(&mut next, &BTreeMap::new());
+            assert_eq!(next.units[&shooter].pos, target, "{name}: it held");
+            assert!(
+                !validate_orders(&next, p0, &shot).is_empty(),
+                "{name}: the sight lasts one turn"
+            );
         }
     }
 
