@@ -64,7 +64,7 @@ import { useReducedMotion } from '../ui/useReducedMotion';
 import { motionStill } from '../ui/motion';
 import { observerAnimElapsedMs, rebaseCueStart } from '../observer';
 import { feel, useCombatFx } from '../feel';
-import { captureTime, cueLeave, fxLive, fxUnits, glideMoveMotion, stepPos, type FxGhost, type FxUnitMotion } from './combatFx';
+import { captureTime, cueLeave, fxLive, fxUnits, glideMoveMotion, plainGlide, stepPos, type FxGhost, type FxUnitMotion } from './combatFx';
 import { IDLE_FPS } from './idleLife';
 import { resolveUnitSpriteConfig } from '../unitAnim';
 import { hasVisibleSmoulder } from './smoulder';
@@ -489,7 +489,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       activation.abort();
       stopWaiting();
       window.clearInterval(looking);
-      useMapDisplay.setState({ starting: false });
+      useMapDisplay.setState({ starting: false, solid: false });
       leaveInspection();
       leaveTable();
       surface.current = null;
@@ -575,7 +575,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
             layer.remove();
             stopWaiting = startWaiting();
             window.clearInterval(looking);
-            useMapDisplay.setState({ starting: true });
+            useMapDisplay.setState({ starting: true, solid: false });
             canvas.dataset.mapMode = '2d';
             canvas.dataset.mapStatus = 'loading';
           }
@@ -599,6 +599,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
           canvas.dataset.mapMode = '3d';
           canvas.dataset.mapStatus = 'active';
           setRendererMode('3d');
+          useMapDisplay.setState({ solid: true });
         }
         if (table) cam.current.table = table;
         return true;
@@ -1681,12 +1682,12 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
           }
         }
       } else if (!plan && f.anim && animating) {
-        const k = Math.min(1, Math.max(0, animT / f.anim.duration));
-        const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+        const { duration, stepMs } = f.anim;
         if (surface.current) walks = new Map();
         if (spriteEnabled) unitMotion = new Map();
         for (const [id, path] of f.anim.paths) {
           if (path.length < 2) continue;
+          const { k, e } = plainGlide(path.length - 1, animT, duration, stepMs);
           const {index: i, fraction: fr} = glideSegment(path.length, e);
           const a = hexToPixel(path[i], HEX_SIZE);
           const b = hexToPixel(path[i + 1], HEX_SIZE);
@@ -1696,15 +1697,13 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
             unitMotion.set(id, glideMoveMotion(a, b, animT));
           }
         }
-        if (marching && k > 0 && k < 1) {
+        if (marching && animT > 0 && animT < duration) {
           const anim = f.anim;
           march = new Map();
           for (const [id, path] of anim.paths) {
             if (path.length < 2) continue;
             const at = (tt: number) => {
-              const kk = Math.min(1, Math.max(0, tt / anim.duration));
-              const ee = kk < 0.5 ? 2 * kk * kk : 1 - Math.pow(-2 * kk + 2, 2) / 2;
-              const {index: i, fraction: fr} = glideSegment(path.length, ee);
+              const {index: i, fraction: fr} = glideSegment(path.length, plainGlide(path.length - 1, tt, duration, stepMs).e);
               const a = hexToPixel(path[i], HEX_SIZE), b = hexToPixel(path[i + 1], HEX_SIZE);
               return { x: a.x + (b.x - a.x) * fr, y: a.y + (b.y - a.y) * fr };
             };
