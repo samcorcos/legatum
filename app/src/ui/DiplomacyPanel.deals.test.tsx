@@ -315,6 +315,44 @@ it('Trade agreement: blocks empty Trade, adds mutually revealed Iron lease, quer
   ]);
 });
 
+it('when only the treaty is refused, the one filled button drops it and leaves the goods', async () => {
+  const v = await start({ gold: 200 });
+  vi.spyOn(client, 'suggestTradeGold').mockImplementation((_f, _t, kind) => ({ acceptable: kind === 'Trade', gold: 0, affordable: true }));
+  stubQuotes(() => ({ acceptable: false, gold: 0, affordable: false }));
+  render();
+  act(() => button('Make a deal')!.click());
+  agree('OpenBorders');
+  // The treaty alone: dropping it would leave nothing to trade.
+  expect(table()!.querySelector('[data-testid=deal-drop]')).toBeNull();
+  act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-you-give-add-food]')!.click());
+  const drop = table()!.querySelector<HTMLButtonElement>('[data-testid=deal-drop]')!;
+  expect(drop.textContent).toBe('Drop Open Borders');
+  expect([...table()!.querySelectorAll('.nt-act.primary')]).toEqual([drop]);
+  expect(verdict()!.textContent).toContain('They would still trade without it.');
+  act(() => drop.click());
+  expect(table()!.querySelector('.nt-sign')).toBeNull();
+  expect(verdict()!.getAttribute('data-verdict')).toBe('yes');
+  act(() => propose()!.click());
+  expect(orders()).toEqual([{ type: 'ProposeTreaty', kind: 'Trade', to: v.players.find((p) => p.team === 1)!.team, food_per_turn: 1 }]);
+});
+
+it('a click moves a good from what you could add into the deal and back, and the keyboard goes with it', async () => {
+  await start({ gold: 200 });
+  render();
+  act(() => button('Make a deal')!.click());
+  agree('Trade');
+  const add = () => side('deal-you-give').querySelector<HTMLButtonElement>('[data-testid=deal-you-give-add-gold]');
+  add()!.focus();
+  act(() => add()!.click());
+  expect(add()).toBeNull();
+  expect(document.activeElement).toBe(side('deal-you-give').querySelector('.nt-term input'));
+  const off = side('deal-you-give').querySelector<HTMLButtonElement>('.nt-term .nt-remove')!;
+  off.focus();
+  act(() => off.click());
+  expect(side('deal-you-give').querySelector('.nt-term')).toBeNull();
+  expect(document.activeElement).toBe(add());
+});
+
 it('unsupported quoting shows unavailable pricing rather than a refusal, and reason-less refusals stay bounded', async () => {
   await start({ gold: 200 });
   stubQuotes((_f, _t, kind) => kind === 'OpenBorders'

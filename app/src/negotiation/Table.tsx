@@ -83,7 +83,7 @@ function Leader({ view, team, own = false, children }: { view: PlayerView; team:
   const lead = members[0];
   if (!lead) return null;
   const unmet = !own && unmetTeam(view, team), src = unmet ? null : largePortraitUrl(lead.faction);
-  return <section className={`nt-lead ${own ? 'us' : 'them'}`} aria-label={own ? 'You' : unmet ? UNKNOWN_EMPIRE : empireTitle(view, team)}>
+  return <section className={`nt-lead ${own ? 'us' : 'them'}`} style={src ? { ['--nt-face' as string]: `url("${src}")` } : undefined} aria-label={own ? 'You' : unmet ? UNKNOWN_EMPIRE : empireTitle(view, team)}>
     <div className={`nt-portrait${unmet ? ' unknown' : ''}`} aria-hidden="true">{src ? <img src={src} alt="" draggable={false} /> : unmet && <span>?</span>}</div>
     <div className="nt-plate">
       <h2><EmpireCrest e={{ faction: lead.faction, ink: playerInk(lead.id), unmet }} size={32} /><span>{own ? 'You' : unmet ? 'Unknown empire' : empireTitle(view, team)}</span></h2>

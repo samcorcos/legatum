@@ -136,18 +136,18 @@ export function Goods({ side, title, testId, goldSync, onInvalidChange, sign, mo
   </Half>;
 }
 
-/** Everything else that side could put in, for its tray. What it has none of is a small mark at the end. */
+/** Everything else that side could put in, for its tray. What it has none of is greyed, at the end, with the reason. */
 export function Stock({ side, testId, noGold, gold: has, move }: { side: DealSide; testId: string; /** How much Gold that side has. */ gold?: number; /** Why no Gold can change hands. */ noGold: string | null; move: Move }) {
   const { gold, gpt, food, addableResources, spentResources, onGold, onGpt, onResource, startGold, startGpt } = side;
   const row = (k: string, item: Good, name: string, note: string, id: string, add: () => void) =>
     <button key={k} type="button" className="nt-row nt-stock" data-add={`${testId}:${k}`} data-testid={id} aria-label={`Add ${name} (${note})`} onClick={move(`${testId}:${k}`, add)}>
       <span className="nt-pic"><Picture item={item} name={name} /></span><span className="nt-what"><b>{name}</b><small>{note}</small></span><i className="nt-mark" aria-hidden="true">+</i></button>;
-  const none = [...(noGold ? [{ item: 'Gold' as Good, why: noGold }] : []), ...spentResources.map((r) => ({ item: r as Good, why: `No ${r} to spare.` }))];
+  const none = [...(noGold ? [{ item: 'Gold' as Good, why: noGold }] : []), ...spentResources.map((r) => ({ item: r as Good, why: 'None to spare' }))];
   return <>
     {!gold && onGold && row('gold', 'Gold', 'Gold', has === undefined ? 'once' : `once, up to ${thousands(has)}`, `${testId}-add-gold`, () => onGold(startGold))}
     {!gpt && onGpt && row('gpt', 'Gold', 'Gold a turn', `${GPT_DEAL_TURNS} turns`, `${testId}-add-gpt`, () => onGpt(startGpt))}
     {food && !food.amount && row('food', 'Food', 'Food a turn', food.spare === undefined ? `${FOOD_DEAL_TURNS} turns` : `${food.spare} spare`, `${testId}-add-food`, () => food.setAmount(1))}
     {addableResources.map((r) => row(r.resource, r.resource, r.resource, `${r.spare} spare`, `deal-add-${r.resource.toLowerCase()}`, () => onResource(r.resource, 1)))}
-    {none.length > 0 && <div className="nt-spent">{none.map(({ item, why }) => <Tip key={item} as="span" content={why}><TradeIcon item={item} size={22} /><span className="sr-only">{why}</span></Tip>)}{!noGold && <span aria-hidden="true">None to spare</span>}</div>}
+    {none.map(({ item, why }) => <div key={item} className="nt-row off"><span className="nt-pic"><Picture item={item} name={item} /></span><span className="nt-what"><b>{item}</b><small>{why}</small></span></div>)}
   </>;
 }

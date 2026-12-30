@@ -18,23 +18,25 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 .nt-close:hover { background: var(--panel-3); }
 
 /* A leader */
-.nt-lead { position: relative; min-width: 0; min-height: 0; display: grid; background: var(--nt-dark); color: var(--nt-light); }
-.nt-portrait { position: relative; grid-area: 1 / 1; min-height: 0; height: min(100%, calc(var(--nt-side) * 2.1)); overflow: hidden; }
-.nt-portrait img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
-.nt-portrait::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 48%, rgb(29 22 13 / .74) 78%, var(--nt-dark) 98%); }
+.nt-lead { position: relative; isolation: isolate; overflow: hidden; min-width: 0; min-height: 0; display: grid; align-content: start; background: var(--nt-dark); color: var(--nt-light); }
+.nt-lead::before { content: ''; position: absolute; z-index: -1; inset: -40px; background: var(--nt-face, none) 60% 100% / cover; filter: blur(16px); opacity: .32; }
+/* Two thirds of the painting's width: both faces whole, whichever people it is. */
+.nt-portrait { position: relative; grid-area: 1 / 1; height: calc(var(--nt-side) * 1.5); overflow: hidden; mask-image: linear-gradient(#000 68%, transparent); }
+.nt-portrait img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 58% 0; }
+.nt-portrait::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 62%, rgb(29 22 13 / .8) 92%); }
 .nt-portrait.unknown { background: linear-gradient(#4a3c28, var(--nt-dark)); }
 .nt-portrait.unknown span { position: absolute; inset: 22% 0 auto; text-align: center; font: 700 150px/1 var(--display); color: var(--mt-shut); }
-.nt-plate { grid-area: 1 / 1; position: relative; align-self: end; display: grid; gap: 6px; padding: 0 20px 14px; text-shadow: 0 1px 3px #000; }
+.nt-plate { grid-area: 1 / 1; position: relative; margin-top: calc(var(--nt-side) * 1.27); display: grid; gap: 9px; padding: 0 20px 14px; text-shadow: 0 1px 3px #000; }
 .nt-lead.them .nt-plate { justify-items: end; }
-.nt-plate h2 { display: flex; align-items: center; gap: 11px; font-size: 32px; }
+.nt-plate h2 { display: flex; align-items: center; gap: 11px; font-size: 36px; }
 .nt-lead.them :is(h2, .nt-stat) { flex-direction: row-reverse; }
 .nt-plate .medallion { background: var(--tip-bg); text-shadow: none; }
 .nt-allies { display: flex; gap: 6px; }
-.nt-stat { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
+.nt-stat { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; }
 .nt-stat .cost { color: #ff9d83; } .nt-stat .gain { color: #a9d98c; }
 .nt-soldiers { display: inline-flex; gap: 1px; }
 .nt-soldiers .down { color: #f08a70; }
-.nt-n { font-size: 15px; }
+.nt-n { font-size: 17px; }
 
 /* Gold and Food stand free, like the painted towns. */
 .nt .trade-yield { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; object-fit: contain; }
@@ -67,15 +69,15 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 
 /* What each side gives, and under it what it could still give: the same rows, on vellum in the deal and on tan below it */
 .nt-halves { flex: 1; min-height: 0; display: grid; grid-template: fit-content(72%) minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); border-block: 1px solid var(--rule); background: var(--tip-bg); }
-.nt-side { --nt-row: 74px; grid-row: 1 / 3; min-width: 0; min-height: 0; display: grid; grid-template-rows: subgrid; }
+.nt-side { --nt-row: 84px; grid-row: 1 / 3; min-width: 0; min-height: 0; display: grid; grid-template-rows: subgrid; }
 .nt-side + .nt-side { border-left: 1px solid var(--rule-2); }
 .nt-halves:has(.nt-rows > :nth-child(5)) .nt-side { --nt-row: 60px; }
 .nt-in { min-height: 0; padding: 11px 0 0; overflow-y: auto; }
 .nt-side h2 { padding: 0 16px 8px; font-size: 22px; }
 .nt-tray { min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--rule-2); background: #e6dabd; box-shadow: inset 0 6px 9px -6px rgb(36 23 8 / .35); }
 .nt-tray h3 { flex: none; padding: 10px 16px 7px; font-size: 17px; color: var(--ink-2); }
-.nt-side:not(:has(.nt-stocks .nt-row)) h3 { visibility: hidden; }
-.nt-halves:not(:has(.nt-stocks .nt-row)) h3 { display: none; }
+.nt-side:not(:has(.nt-stocks .nt-row:not(.off))) h3 { visibility: hidden; }
+.nt-halves:not(:has(.nt-stocks .nt-row:not(.off))) h3 { display: none; }
 .nt-halves:not(:has(.nt-stocks > *)) .nt-tray { background: none; box-shadow: none; }
 .nt-stocks { min-height: 0; overflow-y: auto; }
 .nt-rows { list-style: none; margin: 0; padding: 0; }
@@ -83,30 +85,30 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 .nt .nt-row { position: relative; box-sizing: border-box; width: 100%; min-height: var(--nt-row); display: flex; align-items: center; gap: 12px; padding: 0 14px 0 0; border: 0; border-top: 1px solid var(--rule); background: none; text-align: left; }
 .nt .nt-stocks > :last-child, .nt .nt-rows > :last-child { border-bottom: 1px solid var(--rule); }
 .nt-tray .nt-row, .nt-tray .nt-stocks > :last-child { border-color: #cdbd98 !important; }
-.nt button.nt-row:hover { background: var(--panel); } .nt .nt-tray button.nt-row:hover { background: var(--tip-bg); }
+.nt button.nt-row:is(:hover, :focus-visible) { background: var(--panel); box-shadow: inset 4px 0 0 var(--ink); }
+.nt .nt-tray button.nt-row:is(:hover, :focus-visible) { background: var(--tip-bg); }
+.nt-row.off { color: var(--ink-2); } .nt-row.off .nt-pic { filter: grayscale(1); opacity: .5; }
 .nt button.nt-row:focus-visible { outline-offset: -3px; }
 .nt-term.bad { background: rgb(163 57 42 / .12) !important; }
-.nt-pic { position: relative; flex: none; align-self: stretch; width: 108px; display: grid; place-items: center; overflow: hidden; }
-.nt-pic .trade-icon { width: 48px; height: 48px; }
-.nt-pic .trade-yield { width: 84px; height: 84px; margin-block: -12px; }
+.nt-pic { position: relative; flex: none; align-self: stretch; width: 122px; display: grid; place-items: center; overflow: hidden; }
+.nt-pic .trade-icon { width: 58px; height: 58px; }
+.nt-pic .trade-yield { width: 98px; height: 98px; margin-block: -12px; }
 .nt-each { position: absolute; right: 2px; bottom: 5px; padding: 1px 5px 2px; background: var(--ink); color: var(--panel); font: 600 11.5px/1.2 var(--sans); }
 .nt-what { flex: 1; min-width: 0; display: grid; gap: 1px; }
-.nt-what b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 19px/1.1 var(--display); }
-.nt-what small { font-size: 13px; line-height: 1.2; color: var(--ink-2); }
+.nt-what b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 21px/1.1 var(--display); }
+.nt-what small { font-size: 13.5px; line-height: 1.2; color: var(--ink-2); }
 .nt-what em { margin-left: 5px; font: 600 13px/1 var(--sans); color: var(--bad); }
 .nt .nt-mark { position: relative; flex: none; width: 26px; height: 26px; box-sizing: border-box; display: grid; place-items: center; padding: 0 0 2px; border: 1px solid var(--rule-2); border-radius: 50%; background: var(--tip-bg); font: 500 19px/1 var(--sans); }
 .nt-tray .nt-mark { border-color: var(--ink); background: var(--ink); color: var(--panel); }
 .nt-remove::before { content: ''; position: absolute; inset: -6px; }
-.nt .nt-remove:hover, .nt-in button.nt-row:hover .nt-mark { background: var(--ink); color: var(--panel); }
-.nt-spent { display: flex; align-items: center; gap: 8px; padding: 9px 16px; border: 0 !important; font-size: 13px; color: var(--ink-2); }
-.nt-spent .trade-icon { filter: grayscale(1); opacity: .5; }
+.nt .nt-remove:hover, .nt-in button.nt-row:is(:hover, :focus-visible) .nt-mark { background: var(--ink); color: var(--panel); }
 .nt-closed { padding: 10px 16px; border: 0 !important; font-size: 13.5px; color: var(--ink-2); }
 .nt-none { display: grid; align-items: center; min-height: var(--nt-row); padding: 0 16px; border-block: 1px solid var(--rule); font-size: 14px; color: var(--ink-2); }
 
 /* A city: its holder's colour, striped in its owner's while it is occupied, as on the map */
 .nt-land { background: linear-gradient(color-mix(in srgb, var(--holds) 34%, transparent), color-mix(in srgb, var(--holds) 34%, transparent)), #e6dcc0; }
 .nt-land.occupied { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--owns) 60%, transparent) 0 5px, transparent 5px 16px), linear-gradient(color-mix(in srgb, var(--holds) 34%, transparent), color-mix(in srgb, var(--holds) 34%, transparent)), #e6dcc0; }
-.nt-cityart { position: absolute; left: 50%; top: 50%; width: 94px; height: 94px; margin: -51px 0 0 -44px; object-fit: contain; filter: drop-shadow(0 1px 2px rgb(29 22 13 / .5)); }
+.nt-cityart { position: absolute; left: 50%; top: 50%; width: 110px; height: 110px; margin: -59px 0 0 -51px; object-fit: contain; filter: drop-shadow(0 1px 2px rgb(29 22 13 / .5)); }
 .nt-pop, .nt-cap { position: absolute; left: 3px; top: 3px; min-width: 17px; height: 17px; box-sizing: border-box; display: grid; place-items: center; padding: 0 3px; background: var(--tip-bg); color: var(--ink); box-shadow: 0 0 0 1px var(--ink); font: 700 12px/1 var(--sans); }
 .nt-cap { left: auto; right: 3px; }
 .nt-holder { position: absolute; left: 2px; bottom: 2px; }
@@ -178,10 +180,10 @@ dialog.nt::backdrop { background: var(--nt-dark); }
   .nt-title { padding: 10px 16px 8px; }
   .nt-title h1 { font-size: 24px; }
   .nt-facts { font-size: 12px; margin-top: 3px; }
-  .nt-plate { gap: 3px; padding: 0 12px 8px; }
-  .nt-plate h2 { font-size: 24px; gap: 8px; }
+  .nt-plate { gap: 7px; padding: 0 12px 8px; }
+  .nt-plate h2 { font-size: 26px; gap: 8px; }
   .nt-plate h2 .medallion { zoom: .84; }
-  .nt-stat { font-size: 12.5px; gap: 6px; }
+  .nt-stat { font-size: 13.5px; gap: 6px; }
   .nt-soldiers { gap: 0; zoom: .9; }
   .nt-pacts { gap: 6px; margin: 0 14px 8px; }
   .nt .nt-pact { min-height: 38px; padding: 3px 9px; gap: 7px; }
@@ -195,7 +197,7 @@ dialog.nt::backdrop { background: var(--nt-dark); }
   .nt-tray h3 { padding: 5px 10px 4px; font-size: 15px; }
   .nt .nt-row { gap: 8px; padding-right: 9px; }
   .nt-pic { width: 70px; }
-  .nt-sign .nt-pic svg, .nt-sign .nt-pic img { width: 36px; height: 36px; }
+  .nt-sign .te { zoom: .68; }
   .nt-pic .trade-icon { width: 36px; height: 36px; }
   .nt-pic .trade-yield { width: 62px; height: 62px; }
   .nt-each { bottom: 3px; padding: 0 4px 1px; font-size: 10.5px; }
@@ -206,8 +208,7 @@ dialog.nt::backdrop { background: var(--nt-dark); }
   .nt-what small { font-size: 12px; }
   .nt .nt-mark { width: 23px; height: 23px; font-size: 17px; }
   .nt .nt-term .gold-stepper { grid-template-columns: 24px 4ch 24px; }
-  .nt-spent, .nt-none, .nt-closed { padding-inline: 10px; font-size: 12.5px; }
-  .nt-spent { padding-block: 5px; }
+  .nt-none, .nt-closed { padding-inline: 10px; font-size: 12.5px; }
   .nt-strip { font-size: 12.5px; }
   .nt-backlash > * { padding: 3px 10px; }
   .nt-strip.long { padding: 5px 12px; }

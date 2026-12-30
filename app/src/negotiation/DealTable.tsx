@@ -107,9 +107,14 @@ export function DealTable({ view, team: asTeam, asked, offer, chain = false, clo
     </>;
   };
   const bare = d.kinds.some((k) => k.kind === 'Trade' && !k.why);
+  const sign = (i: 0 | 1) => {
+    if (!kind || !signs) return undefined;
+    const inside = <><span className="nt-pic"><TreatyEmblem kind={kind} size={58} /></span><span className="nt-what"><b>{treatyLabel(kind)}{!i && upkeep > 0 && <em> {upkeep} Gold a turn</em>}</b><small>{signs[i]}</small></span></>;
+    const off = () => { d.setKind('Trade'); document.querySelector<HTMLElement>(`.nt [data-testid="deal-kind-${kind}"]`)?.focus({ preventScroll: true }); };
+    return <li className="nt-sign">{bare && kind !== 'Peace' ? <button type="button" className="nt-row" aria-label={`Remove ${treatyLabel(kind)}. ${signs[i]}`} onClick={off}>{inside}<i className="nt-mark" aria-hidden="true">×</i></button> : <div className="nt-row">{inside}</div>}</li>;
+  };
   const side = (i: 0 | 1) => <Goods side={i ? d.sides.theirs : d.sides.ours} title={i ? 'You get' : 'You give'} testId={i ? 'deal-they-give' : 'deal-you-give'} goldSync={terms.goldSync} onInvalidChange={terms.onInvalidChange} move={move} tray={i ? 'You could ask for' : 'You could add'} stock={stock(i)}
-    sign={signs && <li className="nt-row nt-sign"><span className="nt-pic"><TreatyEmblem kind={kind!} size={48} /></span><span className="nt-what"><b>{treatyLabel(kind!)}{!i && upkeep > 0 && <em> {upkeep} Gold a turn</em>}</b><small>{signs[i]}</small></span>
-      {bare && kind !== 'Peace' && <button type="button" className="nt-mark nt-remove" aria-label={`Remove ${treatyLabel(kind!)}`} onClick={() => { d.setKind('Trade'); document.querySelector<HTMLElement>(`.nt [data-testid="deal-kind-${kind}"]`)?.focus({ preventScroll: true }); }}>×</button>}</li>} />;
+    sign={sign(i)} />;
   // A treaty is on the table or beside it; without one the deal is only its goods. At War there is only Peace to sign, and nothing to choose.
   const pacts = d.kinds.filter((k) => (k.kind === 'OpenBorders' || k.kind === 'Alliance') && !war && (k.kind === kind || !offer || !k.why));
   const errors = [...terms.errors.map((text) => ({ text, id: 'deal-term-error' })), ...(invalid ? [] : [...new Set(d.forecasts.flatMap((f) => f.error ?? []))].map((text) => ({ text, id: 'deal-forecast' })))];
