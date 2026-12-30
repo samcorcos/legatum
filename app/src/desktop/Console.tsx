@@ -54,7 +54,7 @@ function ThisTurn({ view, turn, tools, onOpenList }: { view: PlayerView; turn: T
   const trades = undeliveredTrades(view), cut = trades[0];
   // News that needs the player and has no card of its own (#4132), named here because the report stays closed.
   const news = urgentNews(useGame((s) => s.report), turn.seat), [first, second] = news;
-  const shown = CHIPS - (cut ? 1 : 0) - (first ? 1 : 0);
+  const shown = CHIPS - (cut ? 1 : 0) - (first ? 1 : 0) - (second ? 1 : 0);
   const more = decisions.length - shown;
   return (
     <div className="d-mid">
