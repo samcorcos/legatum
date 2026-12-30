@@ -90,6 +90,7 @@ const PANZER_SHOT = from(24.4, 0, 14.4);
 // Only the near view projects both ends of a held shaft. The point rests at the hand or rail.
 const AIM: Partial<Record<string, ShotStart>> = {
   // Rail at row 22, when the bolt clears the stock.
+  'unit-crossbowman': { ...from(21.3, 7.2, 36.3), rear: from(15.6, 7.15, 36.1) },
   // Bow hands during the volley, aligned with the arrow at full draw.
   'unit-archer': { ...from(15.1, 0.4, 34.8), rear: from(-0.5, 1.82, 34.3) },
   'unit-compositearcher': { ...from(13.2, 1, 24.7), rear: from(-0.8, 2.1, 24.1) },
