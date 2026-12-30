@@ -8,6 +8,17 @@ User, 30 December 2026 (issue 4350): with the advisor on there should be "an act
 - **Follow-ups travel in the existing chat.** Nothing new is sent to Claude, and players' names are taken out of the advisor's words, headings included. No retrieval system: the whole Guide already goes with each question.
 - **Always somewhere to ask.** Ask stays in the top bar and wears the advisor's face. With nothing to suggest, the figure also waits above the turn button, and gives way when anything else needs that space.
 
+## How the advisor looks (user, 30 December 2026)
+
+He saw the first card, with a small face at its corner: "the image of the person is way too small here. this doesn't feel like I have an advisor here, it feels like a card." From three layouts drawn on real game screens he chose:
+
+- **At your side, for most advice.** A large painted figure stands behind the turn panel and talks in a speech bubble.
+- **Smaller with nothing to say**, "so it doesn't always take up so much space, but he should always be there to ask questions".
+- **An audience, for very significant moments.** The advisor comes forward along the bottom of the screen, with replies beside them. Which moments count is left to us.
+- **It may animate, and it should feel high quality.**
+
+The third layout, walking over to the city or build and pointing at it, was not chosen as a layout of its own. The conversation itself is still being drawn. The small card in the code is not the final look.
+
 Rejected: a control that looks like a text field but isn't one, taking Ask out of the top bar while the advisor is on, and an extra fact for Claude (the server takes 20, and all can be in use).
 
 Still open: standing beside the row in the build list. The user asked for it. It is a separate trial, and he decides from the pictures.
