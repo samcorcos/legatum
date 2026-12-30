@@ -18,8 +18,8 @@ const cuts = (one: P[], other: P[]) => [0, 1, 2].some((k) => {
 });
 
 /** What he holds and where, as `kit.Hold` in `tools/art/tabletop/units/riders_late.py` has it. */
-describe.each<[string, P]>([['cavalry', [-9.9, -7.9, 40.2]], ['cuirassier', [-12.5, -4.4, 38.4]]])('as the %s falls', (unit, grip) => {
-  const pack = resolve(__dirname, `../../../assets/tabletop/unit-${unit}`), { bones, clips: { fall }, models } = JSON.parse(readFileSync(resolve(pack, 'manifest.json'), 'utf8'));
+describe.each<[string, string, P]>([['cavalry', 'fall', [-9.9, -7.9, 40.2]], ['cuirassier', 'fall', [-12.5, -4.4, 38.4]], ['cuirassier', 'fall-left', [-12.5, -4.4, 38.4]]])('as the %s falls: %s', (unit, clip, grip) => {
+  const pack = resolve(__dirname, `../../../assets/tabletop/unit-${unit}`), { bones, clips: { [clip]: fall }, models } = JSON.parse(readFileSync(resolve(pack, 'manifest.json'), 'utf8'));
   const [poses, mesh, skin, index] = ['poses.f32', 'mesh.v', 'skin.v', 'mesh.i'].map((f) => readFileSync(resolve(pack, f))) as [Buffer, Buffer, Buffer, Buffer];
   const moved = (i: number, bone: number, p: P) => [0, 1, 2].map((r) => {
     const k = (((fall.first + i) * bones + bone) * 12 + r * 4) * 4;
@@ -76,7 +76,7 @@ describe.each<[string, P]>([['cavalry', [-9.9, -7.9, 40.2]], ['cuirassier', [-12
 
 /** The horse has the bones from `HORSE` to the rider's hips, and the Knight's horse its cloth: `MOST` and `KNIGHT` in `tools/art/tabletop/units/riding.py`. */
 const HORSE = 1, KNIGHTS = 17, OTHERS = 18, KNIGHTS_CLOTH = [27, 28, 29, 30];
-describe.each(['horseman', 'cataphract', 'rider'])('the straps and reins of the %s', (unit) => {
+describe.each(['horseman', 'cataphract', 'rider', 'cuirassier', 'keshig'])('horse, straps and rider of the %s', (unit) => {
   const pack = resolve(__dirname, `../../../assets/tabletop/unit-${unit}`), { bones, clips, models } = JSON.parse(readFileSync(resolve(pack, 'manifest.json'), 'utf8'));
   const [poses, mesh, skin, index] = ['poses.f32', 'mesh.v', 'skin.v', 'mesh.i'].map((f) => readFileSync(resolve(pack, f))) as [Buffer, Buffer, Buffer, Buffer];
   const hips = unit === 'rider' ? KNIGHTS : OTHERS;
@@ -100,8 +100,27 @@ describe.each(['horseman', 'cataphract', 'rider'])('the straps and reins of the 
       if (both.some((bone) => bone >= HORSE && !rides(bone)) && both.some(rides)) edges.set(`${Math.min(a, b)} ${Math.max(a, b)}`, [a, b]);
     }
     for (const [name, clip] of Object.entries(clips as Record<string, { first: number; count: number }>)) for (let row = clip.first; row < clip.first + clip.count; row++) {
+      if (unit === 'keshig' && !name.startsWith('fall')) continue; // On the march his reins are drawn out to his hand on purpose: `drawn_up` in `tools/art/keshig/build.py`.
       const drawn = [...edges.values()].map(([a, b]) => apart(place(a, row), place(b, row)) - apart(rest(a), rest(b)));
       expect(Math.max(0, ...drawn), `${name}, row ${row - clip.first}: units longer than made`).toBeLessThan(1.5);
+    }
+  });
+
+  it.runIf(unit === 'cuirassier' || unit === 'keshig')('go over to either side from the same start', () => {
+    const [right, left] = [clips.fall, clips['fall-left']] as { first: number; count: number }[], middle: P = [0, 0, 30];
+    const at = (row: number, bone: number) => [0, 1, 2].map((r) => [0, 1, 2, 3].reduce((sum, c) => sum + poses.readFloatLE(((row * bones + bone) * 12 + r * 4 + c) * 4) * (middle[c] ?? 1), 0)) as P;
+    for (let bone = 0; bone < bones; bone++) expect(apart(at(right!.first, bone), at(left!.first, bone)), `bone ${bone}`).toBeLessThan(0.01);
+    expect(at(right!.first + 39, hips)[0]).toBeLessThan(-15);
+    expect(at(left!.first + 39, hips)[0]).toBeGreaterThan(15);
+  });
+
+  // The Keshig's bow once ended a third of a horse's height under the ground. The Cavalry's fall is older and is not held to this yet.
+  it.each([0, 1, 2])('leave no part of him under the ground as he lies: copy %i', (level) => {
+    const { corners: [first, count] } = models[unit].levels[level];
+    const his = Array.from({ length: count }, (_, i) => first + i).filter((corner) => held(corner).every(([bone]) => rides(bone)));
+    for (const name of ['fall', 'fall-left']) {
+      const fall = clips[name] as { first: number; count: number } | undefined;
+      if (fall) for (let row = fall.first + 26; row < fall.first + fall.count; row++) expect(Math.min(...his.map((corner) => place(corner, row)[2])), `${name}, row ${row - fall.first}`).toBeGreaterThan(0);
     }
   });
 });
