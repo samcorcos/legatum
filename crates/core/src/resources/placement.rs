@@ -175,7 +175,15 @@ pub fn place(
         let target = field_target(land, starts.len(), resource);
         let mut rng = stream(10 + step as u64);
         open = shuffled(open, &mut rng);
-        place_fields(map, starts, resource, target, &mut open, &mut centres)?;
+        place_fields(
+            map,
+            starts,
+            &setup.players,
+            resource,
+            target,
+            &mut open,
+            &mut centres,
+        )?;
     }
 
     // 4. Extra Copper and Iron on their own terrain away from the starts.
@@ -339,6 +347,7 @@ pub fn field_count(tiles: usize, target: usize) -> usize {
 fn place_fields(
     map: &mut Map,
     starts: &[Hex],
+    players: &[crate::state::PlayerSetup],
     resource: Resource,
     target: usize,
     open: &mut Vec<Hex>,
@@ -360,13 +369,21 @@ fn place_fields(
                 .filter(|&x| available[x])
                 .take(size)
                 .count();
-            let nearby = starts.iter().filter(|s| s.distance(h) <= 9).take(2).count();
+            // Two nearby allies cannot contest a field with one another.
+            let mut nearby = starts
+                .iter()
+                .zip(players)
+                .filter(|(s, _)| s.distance(h) <= 9)
+                .map(|(_, player)| player.team);
+            let contested = nearby
+                .next()
+                .is_some_and(|first| nearby.any(|team| team != first));
             (
                 room < size,
                 placed.iter().any(|p| p.distance(h) < 6),
                 centres.iter().any(|p| p.distance(h) < 5),
                 starts.iter().any(|s| s.distance(h) < 5),
-                nearby < 2,
+                !contested,
                 !terrain.contains(&map.get(h).unwrap().terrain),
             )
         })?;
@@ -478,4 +495,27 @@ pub fn validate_rivals(map: &Map, starts: &[Hex], setup: &GameSetup) -> Result<(
         ));
     }
     Ok(())
+}
+
+#[test]
+fn a_field_between_rivals_beats_an_equal_site_between_allies() {
+    let mut setup = GameSetup::all_ai(1);
+    setup.players.truncate(3);
+    setup.players[1].team = setup.players[0].team;
+    let at = |x| Hex::from_offset(x, 5);
+    let mut map = Map::new(30, 10, Terrain::Plains);
+    let mut centres = Vec::new();
+    // The opening pair wins a tie by order. Only the second pair is near two teams.
+    let mut open = vec![at(8), at(9), at(20), at(21)];
+    place_fields(
+        &mut map,
+        &[at(2), at(14), at(26)],
+        &setup.players,
+        Resource::Niter,
+        2,
+        &mut open,
+        &mut centres,
+    )
+    .unwrap();
+    assert_eq!(centres, [at(20)]);
 }

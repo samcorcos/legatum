@@ -149,7 +149,7 @@ increment 1, the Production line). Nothing is stored and nothing is paid:
 - **Map (2026-10-22):** every start gets a Copper deposit 2 hexes out and an Iron deposit 3-5 hexes out (each
   nearer to it than to any other start) and 2 bonus resources exactly 2 hexes out (ring 1 stays bare, see Balanced founding sites). Niter, Coal, Oil and Silicon each form two fields on Small and three on Standard and Large.
   Fields lie on the starting continent at least four tiles from every start. The generator favours
-  separated centres near more than one start and fills the closest free tiles first. A field can
+  separated centres near at least two rival teams and fills the closest free tiles first. A field can
   be nearer to one empire than to any rival. Each resource gets one deposit per 45 land tiles,
   capped at three times the player count across the whole map. Coal has a further limit of 22
   and Oil a limit of 11 on Small and Standard or 16 on Large (`resources::placement::field_target`).
