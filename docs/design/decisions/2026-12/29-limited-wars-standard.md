@@ -18,6 +18,6 @@
 - **Downside:** an early rush is a bit safer.
 - **Limits:** the exception covers this drop only. The bench's checkpoints and Proxy parts must still pass. The gate and its thresholds stay as they are. Future changes to Hard are measured against games played under Limited wars.
 
-**Supersedes:** "off by default" in `29-limited-wars.md`, "Limited Wars (Beta) only" in `29-occupied-city-garrison-loss.md`, and "in Limited wars" in `30-raze-occupied-cities.md` (razing an occupied city is in every game too). The rules themselves stay as decided there.
+**Supersedes:** "off by default" in `29-limited-wars.md`, "Limited Wars (Beta) only" in `29-occupied-city-garrison-loss.md`, "in Limited Wars (Beta) only" in `29-freed-city-goes-home.md`, and "in Limited wars" in `30-raze-occupied-cities.md` (razing an occupied city is in every game too). The rules themselves stay as decided there.
 
 Issue: #4166.

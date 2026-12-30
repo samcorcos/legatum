@@ -1277,6 +1277,10 @@
      "t": "**Losing the garrison.** If combat kills it, replace it by the end of movement that turn or the city returns to its legal owner. Only your own military units count, including Scouts and Archers. Teammates, civilians and aircraft cannot hold it. Ranged attacks and air strikes can free a city this way. Aircraft still based there are lost. The return costs no extra population."
     },
     {
+     "k": "p",
+     "t": "**Freeing a city.** Take back a city your ally or teammate lost, and it returns to them at once with all its people and buildings. You get no capture reward. In an ally’s city, the unit that freed it may stay on guard. Once it leaves, it can’t come back, and no other unit of yours can take its place. The guard leaves in three other cases. Your ally sends in a soldier who stands beside the city, and the two change places. An empire you are at Peace with attacks the city. Your Alliance ends. The turn report says which. Teammates’ units come and go freely."
+    },
+    {
      "k": "h",
      "t": "Rest and make space"
     },

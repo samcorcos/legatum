@@ -462,6 +462,12 @@ fn check_references(state: &GameState) -> Result<(), String> {
         | Chronicle::GreatWork { player: p, .. }
         | Chronicle::Wonder { player: p, .. }
         | Chronicle::Eliminated { player: p, .. } => player_or_barbarian(*p),
+        Chronicle::Liberated {
+            by,
+            from,
+            freed_by: Some(friend),
+            ..
+        } => [by, from, friend].iter().all(|p| player_or_barbarian(**p)),
         Chronicle::Captured { by, from, .. }
         | Chronicle::Liberated { by, from, .. }
         | Chronicle::Razed { by, from, .. } => {

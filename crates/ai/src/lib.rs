@@ -410,8 +410,10 @@ pub(crate) fn drop_stays_in_allied_cities(view: &PlayerView, orders: &mut Vec<Or
         })
     };
     let in_ally_city = |id: legatum_core::UnitId| {
+        // A soldier that freed the city may stay.
         view.units.iter().any(|u| {
             u.id == id
+                && !legatum_core::rules::is_military(u.kind)
                 && view.cities.iter().any(|c| {
                     c.pos == u.pos
                         && !view.same_team(view.me, c.owner)

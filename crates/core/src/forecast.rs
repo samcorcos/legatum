@@ -95,7 +95,8 @@ pub fn project_wars_on_view(view: &mut PlayerView, declared: &[TeamId]) {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BattleForecast {
-    /// The visible garrison falls without relief, capture or destruction of the city.
+    /// Whom the city goes back to: a friend this capture frees it for, or the empire that gets it
+    /// if the visible garrison falls without relief, capture or destruction of the city.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub liberated_to: Option<PlayerId>,
     /// Visible enemy shooters can kill the conquering unit on the fallen city.
@@ -722,11 +723,10 @@ pub fn forecast_attack_mode(
 ) -> Option<BattleForecast> {
     let mut forecast = forecast_attack_mode_inner::<true>(view, attacker, target, mode)?;
     // The same staged overflow, counterattack and interception as a pooled assault.
-    if view
-        .cities
-        .iter()
-        .any(|c| c.pos == target && (c.occupation_lock.is_some() || forecast.garrison.is_some()))
-        && let Some(a) = assault::project(view, attacker, target, &forecast, &[], &[])
+    if view.cities.iter().any(|c| {
+        c.pos == target
+            && (c.occupation_lock.is_some() || c.freed_for.is_some() || forecast.garrison.is_some())
+    }) && let Some(a) = assault::project(view, attacker, target, &forecast, &[], &[])
     {
         forecast.liberated_to = a.liberated_to;
         forecast.garrison_at_risk = a.garrison_at_risk;

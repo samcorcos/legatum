@@ -396,6 +396,18 @@ it('a unit locked in a captured city says it is the garrison once, and offers no
   expect(container.textContent!.match(/garrisoning/gi)).toHaveLength(1);
 });
 
+it("the first rescue teaches the one-stay rule on the guard's own card (#4135)", async () => {
+  const { view, unit, client } = await spearman({ tech: false, owned: true, gold: 100 });
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  Object.assign(city, { owner: rival.id, name: 'Bern' });
+  unit.pos = city.pos;
+  view.diplomacy = { ...view.diplomacy, relations: [{ a: view.team, b: rival.team, state: 'Alliance' }], limited: { target: 3, memory: 20, gold_percent: 0 } } as unknown as PlayerView['diplomacy'];
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0, selection: { kind: 'unit', id: unit.id } });
+  act(() => root.render(<UnitPanel unit={unit} view={view} />));
+  expect(container.querySelector('[data-testid="unit-guard"]')!.textContent).toMatch(/^Guards Bern until it leaves or .+ replaces? it\. Once out, it can't come back\.$/);
+});
+
 it('Heal rests a damaged unit like Fortify, shows its rate and turns to full, and returns it to the queue by itself', async () => {
   const { view, unit, client } = await spearman({ tech: false, owned: true, gold: 100 });
   unit.hp = 55;

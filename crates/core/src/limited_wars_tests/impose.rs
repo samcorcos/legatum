@@ -432,3 +432,88 @@ fn neither_signer_is_named_as_a_neighbour_who_could_join() {
     let w = world();
     assert_eq!(near(&w.s, A, B), []);
 }
+
+/// C, B's ally and at War with A, stands beside `city`, whose garrison is about to fall.
+fn relief(s: &mut GameState, city: CityId) -> Order {
+    war(s, C, A);
+    let pair = pair(s.team_of(B), s.team_of(C));
+    let d = s.diplomacy.as_mut().unwrap();
+    let r = d.relations.iter_mut().find(|r| (r.a, r.b) == pair);
+    r.unwrap().state = RelationState::Alliance;
+    let at = s.cities[&city].pos;
+    s.cities.get_mut(&city).unwrap().hp = 0;
+    let garrison = s.units_at(at).next().unwrap().id;
+    s.units.get_mut(&garrison).unwrap().hp = 1;
+    let unit = spawn_unit(s, C, UnitKind::Spearman, at.neighbor(2));
+    Order::MoveUnit { unit, to: at }
+}
+
+/// An ally that frees one city (rules 204) gives its friend a free city before any terms are
+/// read, imposed or signed: nobody is annexed, and freeing it is no conquest.
+#[test]
+fn an_ally_that_frees_a_city_stops_the_terms() {
+    for signed in [false, true] {
+        let mut w = beaten();
+        let mut orders = vec![(A, impose(&w.s, B, &w.b))];
+        if signed {
+            (w.s, _) = turn(&w.s, &[(A, proposes(&w.s, B, &w.b))]);
+            orders = vec![(B, answer(&w.s, true))];
+        }
+        let walk = relief(&mut w.s, w.b[1]);
+        orders.push((C, walk));
+        let (s, events) = turn(&w.s, &orders);
+        assert!(at_war(&s, A, B) && s.player(B).alive, "signed {signed}");
+        assert_eq!(imposed(&events), 0);
+        assert!(lapsed(&events, A) || signed);
+        assert_eq!(
+            w.b.iter().map(|c| owner(&s, *c)).collect::<Vec<_>>(),
+            [(A, Some(B)), (B, None), (A, Some(B)), (A, Some(B))]
+        );
+        for p in [A, B, C] {
+            assert_eq!(limited_wars::conquest_points(&s, s.team_of(p)), 0);
+        }
+        assert!(!front(&s, A, B).impose);
+    }
+}
+
+/// On the War's last turn the freed city is B's, and only the others are kept and counted.
+#[test]
+fn a_city_freed_on_the_last_turn_is_not_kept() {
+    let w = beaten();
+    let (s, _) = turn(&w.s, &[]);
+    let (mut s, _) = turn(&s, &[]);
+    assert_eq!(front(&s, A, B).ends_turn, Some(s.turn));
+    let walk = relief(&mut s, w.b[1]);
+    let (s, events) = turn(&s, &[(A, impose(&s, B, &w.b)), (C, walk)]);
+    assert!(lapsed(&events, A) && !at_war(&s, A, B) && s.player(B).alive);
+    assert_eq!(
+        w.b.iter().map(|c| owner(&s, *c)).collect::<Vec<_>>(),
+        [(A, None), (B, None), (A, None), (A, None)]
+    );
+    assert_eq!(limited_wars::conquest_points(&s, s.team_of(A)), 4);
+    assert_eq!(limited_wars::conquest_points(&s, s.team_of(C)), 0);
+    let at = s.cities[&w.b[1]].pos;
+    assert!(s.units_at(at).any(|u| u.owner == C), "the guard stays");
+}
+
+/// Guns destroy an occupied city instead of freeing it, so an ally's guns do too: a conquest.
+#[test]
+fn an_allys_guns_can_still_destroy_it() {
+    let mut w = beaten();
+    let city = w.b[1];
+    let _ = relief(&mut w.s, city);
+    let at = w.s.cities[&city].pos;
+    let gone: Vec<_> = w.s.units_at(at).map(|u| u.id).collect();
+    for u in gone {
+        w.s.units.remove(&u);
+    }
+    w.s.cities.get_mut(&city).unwrap().population = 1;
+    let archer = spawn_unit(&mut w.s, C, UnitKind::Archer, at.neighbor(4));
+    let shot = Order::RangedAttack {
+        unit: archer,
+        target: at,
+    };
+    let (s, _) = turn(&w.s, &[(C, shot)]);
+    assert!(!s.cities.contains_key(&city));
+    assert_eq!(limited_wars::conquest_points(&s, s.team_of(C)), 1);
+}
