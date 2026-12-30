@@ -524,7 +524,7 @@ pub fn shortage_text(
     if income > 0 {
         let turns = (COST - held + set_aside + income - 1) / income;
         text += &format!(
-            "+{income} a turn, ready in {turns} turn{}.",
+            "+{income}\u{a0}a\u{a0}turn, ready in {turns} turn{}.",
             if turns == 1 { "" } else { "s" }
         );
     } else {

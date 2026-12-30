@@ -110,7 +110,7 @@ it('presses the selected card’s own buttons, and gives a blocked one’s reaso
   cleanup();
   const pressed = vi.fn(), card = document.createElement('div');
   card.className = 'unit-panel';
-  card.innerHTML = '<button>Fortify<kbd>F</kbd></button><button class="ask-link">Where is Troy?</button><button disabled aria-describedby="why">Found city</button><p id="why">Too close to Bern</p>';
+  card.innerHTML = '<button>Fortify<kbd>F</kbd></button><button class="ask-link">Where is Troy?</button><button disabled aria-describedby="why price">Found city</button><p id="why">Too close to Bern</p>';
   card.querySelector('button')!.addEventListener('click', pressed);
   document.body.append(card);
   render(<CommandBar close={close} places={{ menu, sidebar: vi.fn() }} />);

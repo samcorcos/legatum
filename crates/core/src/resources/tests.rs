@@ -120,7 +120,7 @@ fn a_pikeman_starts_only_with_ten_iron_and_says_why_not() {
     let reason = start_blocker(&s, &s.cities[&id], PIKEMAN).unwrap();
     assert_eq!(
         reason,
-        "Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns."
+        "Needs 10 Iron: you have 4. +2\u{a0}a\u{a0}turn, ready in 3 turns."
     );
     let v = player_view(&s, P0);
     let option = v.cities[0]
