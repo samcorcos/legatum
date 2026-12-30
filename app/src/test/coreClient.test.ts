@@ -107,8 +107,8 @@ describe('research upgrade previews', () => {
     const s = c.debugState();
     const spearman = s.units.find((u) => u.owner === 0 && u.kind === 'Spearman')!;
     s.owner[tileIndex(spearman.pos, s.width, s.height)] = 0;
-    // The Phalangite uses 1 Iron: an Iron deposit under the Spearman, inside the border, with the technology that reveals it.
-    (s.resource ??= s.terrain.map(() => null))[tileIndex(spearman.pos, s.width, s.height)] = 'Iron';
+    // The Phalangite costs 10 Iron.
+    s.players[0].stock = { Iron: 10 };
     s.players[0].techs.push('Mathematics', 'IronWorking');
     s.players[0].gold = 1000;
     const advertised = c.view(0).research.unlocks.find((unlock) =>

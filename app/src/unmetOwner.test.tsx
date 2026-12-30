@@ -29,7 +29,7 @@ const city = { id: 5, owner: 1, name: 'Thun', pos: hex, visible: false, walls: t
 const view = (met: number[], over: Partial<PlayerView> = {}) => ({
   me: 0, team: 0, turn: 9, width: 4, height: 4,
   tiles: Array.from({ length: 16 }, () => ({ explored: true, visible: false, terrain: 'Hills', ruin: false, owner: 1 })),
-  units: [], cities: [], research: { known: [], available: [] }, supply: [],
+  units: [], cities: [], research: { known: [], available: [] }, stockpiles: [],
   players: [{ id: 0, team: 0, faction: 'India', name: 'You', era: 1, alive: true }, { id: 1, team: 1, faction: 'Switzerland', name: 'Alice', era: 1, alive: true }],
   diplomacy: { met, relations: [], actions: [], proposals: [] },
   ...over,

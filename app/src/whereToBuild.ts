@@ -9,10 +9,7 @@ import { effectiveProduction, isProductionOrder, productionQueue, queueAfterBuil
 import { tombOnAfterOrders } from './goalCities';
 import { vowelSound } from './plural';
 import { cityAfterOrders, unlockAfterTombOrder } from './tombForecast';
-import type { CityView, Order, PlayerView, ProductionItem, ProductionOption, Resource } from './types';
-
-/** Supply breakdown chip that a production refusal can open on the top bar. */
-export type SupplyChipKey = Resource | 'Steel' | 'Munitions' | 'Machines' | 'Microchips';
+import type { CityView, Order, PlayerView, ProductionItem } from './types';
 
 /**
  * Buildings whose listed price is this much or more are worth comparing between
@@ -49,7 +46,7 @@ export interface BuildSite {
   position: number | null;
   /** The Royal Tomb stops the city: it could build this, but nothing goes into a build until the work ends. */
   waits?: boolean;
-  /** Short of the resource it uses ("Needs Oil"): it can't start here now, only wait in the queue behind another build. */
+  /** Short of a material it costs ("Needs 10 Oil"): it can't start here now, only wait in the queue behind another build. */
   short?: boolean;
   /** The city has a build for this one to queue behind (read with `short`). */
   busy?: boolean;
@@ -95,41 +92,8 @@ export function plainReason(reason: string): string {
   return reason;
 }
 
-function processorInput(blocker: string): Resource | null {
-  return /^Needs [12] spare (Niter|Coal|Silicon|Oil)\b/.exec(blocker)?.[1] as Resource | undefined ?? null;
-}
-
-/** What a listed build lacks: its own resource, a working Factory / Machines, Munitions, Steel, or an idle lower building. */
-export function shortReason(blocker: string, need: ProductionOption['supply_need']): string {
-  const input = processorInput(blocker);
-  if (input) return blocker.includes('Niter and 1 spare Coal') ? 'Needs Niter and Coal' : `Needs ${input}`;
-  const idle = /^This city's (.+?) is idle \(no (.+?)\)/.exec(blocker);
-  if (idle) return `Its ${idle[1]} is idle (no ${idle[2]})`;
-  if (/^Needs a working Factory\b/.test(blocker)) return 'Needs a working Factory';
-  if (/\bMicrochips?\b/.test(blocker)) return 'Needs Microchips';
-  if (/\bMachines\b/.test(blocker)) return 'Needs Machines';
-  if (/\bMunitions\b/.test(blocker)) return 'Needs Munitions';
-  if (/\bSteel\b/.test(blocker)) return 'Needs Steel';
-  return need ? `Needs ${need}` : 'Waits for supply';
-}
-
-/**
- * Which top-bar supply breakdown explains a production refusal, or `null` when the refusal is local
- * (for example, a city needing its own working Factory) rather than an empire-wide supply shortage.
- */
-export function blockerChip(blocker: string, need: ProductionOption['supply_need']): SupplyChipKey | null {
-  const input = processorInput(blocker);
-  if (input) return input;
-  const idle = /^This city's .+? is idle \(no (Iron|Niter|Coal|Oil|Silicon)\)/.exec(blocker);
-  if (idle) return idle[1] as Resource;
-  if (/^Needs a working Factory\b/.test(blocker)) return null;
-  if (/^This Factory[’']s Steel\b/.test(blocker)) return 'Steel';
-  if (/\bMicrochips?\b/.test(blocker)) return 'Microchips';
-  if (/\bMachines\b/.test(blocker)) return 'Machines';
-  if (/\bMunitions\b/.test(blocker)) return 'Munitions';
-  if (/\bSteel\b/.test(blocker)) return 'Steel';
-  return need ?? null;
-}
+/** What a listed build lacks, without when it will be there: "Needs 10 Steel", "Needs a working Factory". */
+export const shortReason = (blocker: string): string => blocker.split(/[.:](?: |$)/)[0];
 
 /** Your own cities that have a city panel (own cities carry detail), as a Royal Tomb order given this turn leaves them. */
 const ownCities = (view: PlayerView, orders: Order[]): CityView[] => view.cities.filter((c) => c.owner === view.me && c.detail).map((c) => cityAfterOrders(view, c, orders));
@@ -174,7 +138,7 @@ function siteFor(view: PlayerView, city: CityView, item: ProductionItem, orders:
   }
   if (option?.resource_blocker) {
     // The core gives no resource blocker for the item a city is making, so this one can only wait.
-    return { ...base, state: position >= 0 ? 'queued' : 'blocked', turns: null, stored: option.production_stored, cost, reason: shortReason(option.resource_blocker, option.supply_need), replaces: null, pending: false, short: true, busy: queue.length > 0 };
+    return { ...base, state: position >= 0 ? 'queued' : 'blocked', turns: null, stored: option.production_stored, cost, reason: shortReason(option.resource_blocker), replaces: null, pending: false, short: true, busy: queue.length > 0 };
   }
   if (option) {
     const active = position === 0 && current !== null && (pending ? true : sameBuild(d.producing, item));
@@ -230,16 +194,14 @@ export function showsWhereToBuild(w: WhereToBuild): boolean {
 }
 
 /**
- * A city's reason, said for every city, for those without the building when some city has it (`some`), or for the
+ * A city's reason, said for every city, for those without the building, or for the
  * only one without it (`one`). A row's reason has no subject ("Needs a Bank first"); after "No city can build it now:"
  * it gets one.
  */
-function sharedReason(reason: string, some: boolean, one: boolean, supply: boolean): string {
+function sharedReason(reason: string, one: boolean, supply: boolean): string {
   // Supply and the count of a building are the empire's, not a city's.
   if (/\(you have \d+\)$/.test(reason) || (supply && reason.startsWith('Needs '))) return reason.replace(/^Needs /, 'you need ');
   if (one) return reason.replace(/^Needs /, 'it needs ').replace(/^[A-Z]/, (c) => c.toLowerCase());
-  // "Its Forge is idle" sits in a city's own row; this line speaks for them all.
-  if (reason.startsWith('Its ')) return reason.replace(/^Its /, some ? 'their ' : 'every ');
   if (reason.startsWith('Needs ')) return reason.replace(/^Needs /, 'they need ').replace(/\(has (\d+)\)$/, '(each has $1)');
   return `${reason.charAt(0).toLowerCase()}${reason.slice(1)}`;
 }
@@ -287,7 +249,7 @@ export function whereSummary(w: WhereToBuild, here?: number, why = true): WhereS
     const reasons = [...new Set(without.map((s) => s.reason))];
     const shared = reasons.length === 1 ? reasons[0] : null;
     if (!shared) return { kind: 'none', text: none };
-    return { kind: 'none', text: `${none}: ${sharedReason(shared, some, !!only, without.every((s) => s.short))}`, reason: shared };
+    return { kind: 'none', text: `${none}: ${sharedReason(shared, !!only, without.every((s) => s.short))}`, reason: shared };
   }
   const mine = here === undefined ? undefined : w.sites.find((s) => s.cityId === here);
   const when = best.turns === null ? '' : `, done in ${turnsWord(best.turns)}`;

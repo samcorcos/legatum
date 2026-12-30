@@ -24,7 +24,7 @@ describe('Egypt sees no Production', () => {
     expect(nileYields('Germany', y)).toBe(y);
   });
 
-  it('says a Quarry gives Egypt nothing, and keeps a strategic deposit to its supply', () => {
+  it('says a Quarry gives Egypt nothing, and a strategic deposit only its material', () => {
     expect(resourceBenefitLines('Stone', [], 'Egypt')).toEqual(['Nothing to build here: you have no Production']);
     // The Inca use no Gold: Copper gives them nothing until Steam Power adds +1 Production to Mines.
     expect(resourceBenefitLines('Copper', [], 'Inca')).toEqual(['Nothing to build here until Steam Power: the Inca use no Gold']);
@@ -32,7 +32,7 @@ describe('Egypt sees no Production', () => {
     expect(resourceBenefitLines('Stone', [], 'India')[0]).toContain('Production');
     const iron = resourceBenefitLines('Iron', [], 'Egypt');
     expect(iron.join(' ')).not.toContain('Production');
-    expect(iron[0]).toMatch(/^Supplies/);
+    expect(iron[0]).toBe('+2 Iron a turn inside your borders, +3 with a Mine');
     expect(resourceBenefitLines('Wheat', [], 'Egypt')[0]).toMatch(/^\+3 Food/);
   });
 });

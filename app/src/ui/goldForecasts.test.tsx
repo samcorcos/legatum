@@ -19,7 +19,7 @@ const view = (gold: number, over: Partial<PlayerView> = {}) => ({
     { id: 1, team: 0, alive: true, faction: 'Rome', name: 'Bo', gold: 30 },
     { id: 2, team: 2, alive: true, faction: 'Sparta', name: 'Cy' },
   ],
-  units: [{ id: 7, owner: 0, upgrade_cost: 100 }],
+  units: [{ id: 7, owner: 0, kind: 'Spearman', upgrade_to: 'Phalangite', upgrade_supply_needs: [], upgrade_cost: 100 }],
   aircraft: [{ id: 9, owner: 0, kind: 'Biplane', upgrade_cost: 80, upgrade_options: [{ to: 'Fighter', via: 'Fighter', cost: 80 }] }],
   cities: [{ id: 3, owner: 2, name: 'Pylos', pos: { q: 3, r: 0 }, is_capital: false, visible: true, population: 4 }],
   city_buys: [{ city: 3, buyer: 0, price: 400, breakdown }],
@@ -40,7 +40,7 @@ describe('Gold left for gifts, offers and Buy a city', () => {
   it('checks Buy a city against what this turn\'s purchases leave', () => {
     const pylos = view(500).cities[0] as CityView;
     expect(buyChoice(view(500), pylos, [upgrade])?.reason ?? null).toBeNull();
-    const short = view(500, { units: [{ id: 7, owner: 0, upgrade_cost: 200 }] } as Partial<PlayerView>);
+    const short = view(500, { units: [{ id: 7, owner: 0, kind: 'Spearman', upgrade_to: 'Phalangite', upgrade_supply_needs: [], upgrade_cost: 200 }] } as unknown as Partial<PlayerView>);
     expect(buyChoice(short, pylos, [upgrade])?.reason).toBe('Costs 400 Gold. You have 300.');
   });
 });
