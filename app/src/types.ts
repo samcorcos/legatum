@@ -1354,7 +1354,7 @@ export interface MissionView {
 }
 
 export interface Campaign {
-  city: CityId; at: Hex; owner: PlayerId; members: UnitId[]; stopped: string | null;
+  city: CityId; at: Hex; name: string; owner: PlayerId; members: UnitId[]; stopped: string | null;
   recovering: UnitId[]; quiet: number; stalled: number; lost: number;
 }
 

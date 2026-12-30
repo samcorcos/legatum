@@ -21,6 +21,7 @@ pub(crate) fn preview(v: &PlayerView, explicit: &[Order]) -> Vec<Preview> {
         return Vec::new();
     }
     let (groups, _) = campaigns::edited(v, explicit);
+    let mut fixed = explicit.to_vec();
     groups
         .into_iter()
         .map(|group| {
@@ -31,7 +32,8 @@ pub(crate) fn preview(v: &PlayerView, explicit: &[Order]) -> Vec<Preview> {
                 turns: None,
                 losses: None,
             };
-            p.reason = plan(v, explicit, &mut p);
+            p.reason = plan(v, &fixed, &mut p);
+            fixed.extend_from_slice(&p.orders);
             p
         })
         .collect()
@@ -64,7 +66,7 @@ fn plan(v: &PlayerView, explicit: &[Order], p: &mut Preview) -> &'static str {
     let old = v
         .campaigns
         .iter()
-        .find(|o| o.city == g.city && o.stopped.is_none());
+        .find(|o| o.city == g.city && o.owner == g.owner && o.stopped.is_none());
     if let Some(old) = old {
         g.lost += old
             .members
@@ -78,14 +80,14 @@ fn plan(v: &PlayerView, explicit: &[Order], p: &mut Preview) -> &'static str {
             .any(|u| u.id == *id && campaigns::eligible(v.me, u))
     });
     if g.members.is_empty() {
-        return stop(g, "No eligible units remain.");
+        return stop(g, "No units can continue this campaign.");
     }
     if defend && !campaigns::threat(v, g.at) {
         g.quiet += 1;
         if g.quiet >= 2 {
-            return stop(g, "No enemy within three hexes for two turns.");
+            return stop(g, "No enemy within three tiles for two turns.");
         }
-        return "Hold for one more turn. No enemy is visible within three hexes.";
+        return "Hold for one more turn. No enemy is visible within three tiles.";
     }
     g.quiet = 0;
     let active: Vec<_> = v
@@ -104,16 +106,25 @@ fn plan(v: &PlayerView, explicit: &[Order], p: &mut Preview) -> &'static str {
     if active.is_empty() {
         return "All members have other orders. They resume when those orders finish.";
     }
-    let distance = active.iter().map(|u| u.pos.distance(g.at)).sum::<i32>();
+    let distance = v
+        .units
+        .iter()
+        .filter(|u| g.members.contains(&u.id))
+        .map(|u| u.pos.distance(g.at))
+        .sum::<i32>();
     let resistance = c.hp
         + v.units
             .iter()
-            .filter(|u| u.pos.distance(g.at) <= 3 && v.at_war(v.me, u.owner) && u.military)
+            .filter(|u| u.pos.distance(g.at) <= 6 && u.owner == g.owner && u.military)
             .map(|u| u.hp)
             .sum::<i32>();
     if !defend {
-        let progress =
-            distance < g.distance || (c.visible && (!g.sighted || resistance < g.resistance));
+        let changed = old.is_some_and(|o| {
+            o.members.len() != g.members.len() || o.members.iter().any(|id| !g.members.contains(id))
+        });
+        let progress = changed
+            || distance < g.distance
+            || (c.visible && (!g.sighted || resistance < g.resistance));
         g.stalled = if progress { 0 } else { g.stalled + 1 };
         if g.stalled >= 3 {
             return stop(g, "No progress towards the city for three turns.");
@@ -125,7 +136,9 @@ fn plan(v: &PlayerView, explicit: &[Order], p: &mut Preview) -> &'static str {
         g.sighted = c.visible;
     }
     let ids = active.iter().map(|u| u.id).collect::<Vec<_>>();
-    let Some(plan) = objective::plan(v, g.city, &ids, g.lost) else {
+    let Some(plan) =
+        objective::plan_with_orders(v, g.city, &ids, g.lost, g.members.len(), explicit)
+    else {
         if ids.len() < g.members.len() {
             return "Waiting for members with other orders before committing the remaining force.";
         }
@@ -232,6 +245,56 @@ mod tests {
     }
 
     #[test]
+    fn campaign_recovery_begins_on_the_second_planned_rest() {
+        use legatum_core::{Faction, GameSetup, UnitKind, game::spawn_unit, new_game, visibility};
+        let mut state = new_game(&GameSetup::standard(
+            7,
+            [Faction::India, Faction::Byzantium],
+        ));
+        state.setup.rule_experiments.campaigns = true;
+        state.diplomacy = None;
+        let city = state
+            .cities
+            .values()
+            .find(|c| c.owner == ME)
+            .unwrap()
+            .clone();
+        state.units.clear();
+        let guard = spawn_unit(&mut state, ME, UnitKind::Spearman, city.pos);
+        state.units.get_mut(&guard).unwrap().hp = 40;
+        let at = city
+            .pos
+            .neighbors()
+            .into_iter()
+            .flat_map(|h| h.neighbors())
+            .find(|&h| {
+                h.distance(city.pos) == 2 && state.map.get(h).is_some_and(|t| t.terrain.is_land())
+            })
+            .unwrap();
+        spawn_unit(&mut state, PlayerId(2), UnitKind::Spearman, at);
+        visibility::update_explored(&mut state);
+        let mut session = Session::from_state(state.clone(), |_| BrainKind::Scripted);
+        let assign = Order::SetCampaign {
+            city: city.id,
+            members: vec![guard],
+        };
+        let rest = OrderMap::from([(ME, vec![Order::SkipUnit { unit: guard }])]);
+        session.step(&OrderMap::from([(ME, vec![assign])]));
+        assert_eq!(
+            session.state.units[&guard].hp,
+            resolve_turn(&state, &rest).0.units[&guard].hp
+        );
+        let mut manual = Session::from_state(session.state.clone(), |_| BrainKind::Scripted);
+        manual.step(&rest);
+        session.step(&OrderMap::new());
+        assert_eq!(
+            session.state.units[&guard].hp,
+            manual.state.units[&guard].hp + 5
+        );
+        assert!(session.state.player(ME).campaigns[0].recovering.is_empty());
+    }
+
+    #[test]
     fn campaign_replay_reload_and_override() {
         let (mut s, _) = recorded();
         let disabled = serde_json::to_string(&s).unwrap();
@@ -271,6 +334,19 @@ mod tests {
             loaded.state.player(ME).campaigns,
             session.state.player(ME).campaigns
         );
+        let mut absent = Session::from_state(session.state.clone(), |_| BrainKind::Scripted);
+        let roster = &session.state.player(ME).campaigns[0].members;
+        assert!(
+            absent
+                .stand_in_orders(ME)
+                .iter()
+                .filter_map(order_unit)
+                .all(|id| !roster.contains(&id))
+        );
+        let mut invalid = session.state.clone();
+        invalid.player_mut(ME).campaigns[0].members.push(roster[0]);
+        let bad = Session::from_state(invalid, |_| BrainKind::Scripted);
+        assert!(Session::from_save_json(&bad.save_json(), |_| BrainKind::Scripted).is_err());
         let forged = Order::CampaignReport { groups: Vec::new() };
         assert!(!validate_orders(&s, ME, std::slice::from_ref(&forged)).is_empty());
         loaded.step(&OrderMap::from([(ME, vec![forged])]));

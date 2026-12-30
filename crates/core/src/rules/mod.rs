@@ -685,6 +685,24 @@ pub fn resolve_turn(
     crate::provinces::schedule_member_builds_except(&mut s, &manual_production);
     battle_record::record(&mut s, &events);
     remember_air_contacts(state, &mut s, &events);
+    if s.setup.rule_experiments.campaigns {
+        for event in &events {
+            if let Event::CityCaptured { city, to, .. } = *event
+                && let Some(c) = s.cities.get(&city)
+                && c.owner != to
+                && state.cities.get(&city).is_some_and(|before| {
+                    before.owner != c.owner && before.occupied_from == Some(c.owner)
+                })
+                && let Some(g) = s
+                    .player_mut(to)
+                    .campaigns
+                    .iter_mut()
+                    .find(|g| g.city == city && g.stopped.is_none())
+            {
+                g.stopped = Some("City liberated.".into());
+            }
+        }
+    }
     crate::history::record(state, &mut s, &events, &production);
     s.turn = s.turn.checked_add(1).expect("turn has headroom");
     (s, events)

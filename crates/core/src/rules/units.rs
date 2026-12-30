@@ -3848,6 +3848,7 @@ mod tests {
         let members = vec![home, far, full];
         s.player_mut(me).campaigns.push(crate::campaigns::Campaign {
             city: target,
+            name: String::new(),
             at,
             owner: me,
             members: members.clone(),

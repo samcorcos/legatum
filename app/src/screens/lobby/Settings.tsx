@@ -5,7 +5,7 @@ import { randomSeed } from './randomSeed';
 
 const campaignCopy = <span className="lobby-mode-copy">
   <span className="seg-label"><b>Campaigns</b><span className="seg-tag">Beta</span></span>
-  <span className="lobby-mode-desc">Assign up to ten units to take or defend one city. They plan three turns ahead and recover 5 extra HP when resting nearby.</span>
+  <span className="lobby-mode-desc">Assign up to ten units to take or defend one city. They plan three turns ahead and recover 5 extra health when resting nearby.</span>
 </span>;
 
 const LEVEL_SUB: Record<AiLevel, string> = { Easy: 'Forgiving', Normal: 'Standard', Hard: 'Ruthless', Training: 'Research tool' };

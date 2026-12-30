@@ -8,6 +8,13 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 **Simultaneous turns**: all players submit orders for the same state; `resolve_turn` applies them
 together (`crates/core/src/rules/mod.rs::resolve_turn`). No "active player."
 
+**Campaigns (Beta)**. Before resolution, `crates/wasm/src/session.rs` applies
+`SetCampaign{city,members}` edits to the private roster. An empty list ends
+the objective. A manual unit order wins for its duration. The host appends
+ordinary orders and a trusted `CampaignReport{groups}` to the recorded
+orders. Guest reports are refused. Replay reads those orders directly.
+See `crates/wasm/src/campaigns.rs` and `crates/core/src/campaigns.rs`.
+
 **Order enum**, one per unit/city/research slot per turn (`crates/core/src/orders.rs`):
 diplomacy (`DeclareWar{against,breach}`, `BreakTreaty` = leave an Alliance or Open Borders,
 `ProposeTreaty`, `ProposeSettlement{to,cities}` (Limited wars beta), `Coalition{against,join}`, `RespondToProposal`, `WithdrawProposal`, `GiveGold{to,amount}`); units (`SetAutomation`, `SetAutoFire`, `MoveUnit{to}`,

@@ -28,5 +28,6 @@ export function campaignPlans(view: PlayerView, orders: Order[]): CampaignPlan[]
 }
 
 export function assign(orders: Order[], city: number, members: number[]): Order[] {
-  return [...orders.filter(o => o.type !== 'SetCampaign' || o.city !== city), { type: 'SetCampaign', city, members }];
+  // Preserve edit order. A unit can leave one roster and join another in the same turn.
+  return [...orders, { type: 'SetCampaign', city, members }];
 }

@@ -34,11 +34,12 @@ export function Campaigns({ view, orders, rows }: { view: PlayerView; orders: Or
   const draft = city && picked.length ? campaignPlans(view, assign(orders, city.id, picked)).find(p => p.group.city === city.id) : undefined;
   const description = (p: CampaignPlan) => {
     const defend = p.group.owner === view.me;
-    const team = view.players.find(x => x.id === p.group.owner)?.team;
-    const war = !defend && team != null ? warFront(view, team) : undefined;
+    const enemy = defend ? view.cities.find(c => c.id === p.group.city)?.occupied_from : p.group.owner;
+    const team = view.players.find(x => x.id === enemy)?.team;
+    const war = team != null ? warFront(view, team) : undefined;
     const due = war?.ends_turn ?? war?.due_turn;
     return <div className="campaign-reason">{p.reason} {forecast(p, defend)}
-      {due != null && <strong> {war?.waits ? 'Peace countdown paused while a side holds its victory target.' : `Peace due on turn ${due}.`}</strong>}
+      {(due != null || war?.waits) && <strong> {war?.waits ? 'Peace countdown paused while a side holds its victory target.' : `Peace due on turn ${due}.`}</strong>}
     </div>;
   };
   return <section className="campaigns" aria-label="Campaigns">
@@ -52,16 +53,16 @@ export function Campaigns({ view, orders, rows }: { view: PlayerView; orders: Or
         {cities.map(c => <option key={c.id} value={c.id}>{c.owner === view.me ? 'Defend' : 'Take'} {c.name}</option>)}
       </select>
     </div>
-    {view.campaigns?.filter(g => g.stopped).map(g => <p key={g.city}>{view.cities.find(c => c.id === g.city)?.name} · {g.stopped}</p>)}
+    {view.campaigns?.filter(g => g.stopped).map(g => <p key={g.city}>{g.name} · {g.stopped}</p>)}
     {plans.map(p => <div key={p.group.city} className="campaign-current">
-      <div className="campaign-head"><b>{p.group.owner === view.me ? 'Defend' : 'Take'} {view.cities.find(c => c.id === p.group.city)?.name}</b>
-        <span>{p.group.members.map(id => '#' + id).join(', ')}</span>
+      <div className="campaign-head"><b>{p.group.owner === view.me ? 'Defend' : 'Take'} {p.group.name}</b>
+        <span>{p.group.members.map(id => (rows.find(r => r.id === id)?.name ?? 'Unit') + ' ' + id).join(', ')}</span>
         <button className="btn" onClick={() => {
           useGame.getState().set({ citiesOpen: false });
           useGame.getState().jumpTo(p.group.at, true, true);
         }}>Show on map</button>
         {!p.group.stopped && <button className="btn" onClick={() => edit(p.group.city, p.group.members)}>Edit units</button>}
-        <button className="btn" onClick={() => submit(p.group.city, [])}>End campaign</button>
+        {!p.group.stopped && <button className="btn" onClick={() => submit(p.group.city, [])}>End campaign</button>}
       </div>
       {description(p)}
     </div>)}
@@ -70,7 +71,7 @@ export function Campaigns({ view, orders, rows }: { view: PlayerView; orders: Or
       <div className="campaign-pick">{available?.map(u => <label key={u.id}>
         <input type="checkbox" checked={picked.includes(u.id)} disabled={picked.length >= 10 && !picked.includes(u.id)}
           onChange={e => pick(e.target.checked ? [...picked,u.id] : picked.filter(id => id !== u.id))} />
-        {rows.find(r => r.id === u.id)?.name} #{u.id} · {u.hp} HP · {distance(u.pos, city.pos)} {distance(u.pos, city.pos) === 1 ? 'hex' : 'hexes'}{u.goto || u.standing_order || u.automation ? ' · ' + (rows.find(r => r.id === u.id)?.status ?? 'Busy') : ''}
+        {rows.find(r => r.id === u.id)?.name} {u.id} · {u.hp} health · {distance(u.pos, city.pos)} {distance(u.pos, city.pos) === 1 ? 'tile' : 'tiles'}{u.goto || u.standing_order || u.automation ? ' · ' + (rows.find(r => r.id === u.id)?.status ?? 'Busy') : ''}
       </label>)}</div>
       {draft && description(draft)}
       <div className="campaign-head"><button className="btn primary" disabled={!draft || !!draft.group.stopped} onClick={() => submit(city.id, picked)}>Assign {picked.length} / 10</button>

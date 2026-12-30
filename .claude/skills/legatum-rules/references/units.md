@@ -79,3 +79,5 @@ Defence ends after two quiet turns within the same three-hex radius.
 A continuously assigned member ordered to rest by the plan within three
 hexes receives 5 extra HP on a positive healing tick, up to full health.
 Fighting, moving, a manual skip or joining this turn gives no bonus.
+
+See `crates/core/src/rules/units.rs::resting_heal`, `crates/core/src/campaigns.rs` and `crates/ai/src/search/joint_tactics/objective.rs` (#4171).

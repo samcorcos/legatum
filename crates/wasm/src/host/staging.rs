@@ -756,6 +756,23 @@ mod faction_tests {
     }
 
     #[test]
+    fn campaigns_are_opt_in_and_visible_to_guests() {
+        let mut config: StagingConfig = serde_json::from_value(serde_json::json!({
+            "seed": "5", "width": 24, "height": 20,
+            "seats": [
+                {"kind":"host", "name":"Host", "faction":"Random", "team":0},
+                {"kind":"open", "name":"Guest", "faction":"Random", "team":1}
+            ]
+        }))
+        .unwrap();
+        assert!(!config.campaigns);
+        config.campaigns = true;
+        let room = Room::new("t".into(), config);
+        assert!(room.state(false).config.campaigns);
+        assert!(room.setup().rule_experiments.campaigns);
+    }
+
+    #[test]
     fn an_older_rooms_rule_switches_are_ignored() {
         let room = |extra: Option<serde_json::Value>| {
             let mut payload = serde_json::json!({

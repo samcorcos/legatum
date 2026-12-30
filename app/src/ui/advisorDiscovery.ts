@@ -33,6 +33,7 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
   const used = new Set<DiscoveryId>();
   const automaticCities = new Set(orders.filter((o) => o.type === 'SetCityAutomation' && o.picked != null).map((o) => (o as Extract<Order, { type: 'SetCityAutomation' }>).city));
   for (const order of orders) {
+    if (order.type === 'SetCampaign') used.add('campaigns');
     if (order.type === 'SetCityAutomation' && order.focus) used.add('cityAutomation');
     if (order.type === 'SetProvinceProgramme') used.add('provinceSeat');
     if (order.type === 'SetAutomation' && order.automation === 'Explore') used.add('autoExplore');
@@ -259,7 +260,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     'The Yields overlay shows Food, Production, Gold and Science directly on explored tiles.',
     [{ instruction: `${click} Lens, then turn on Yields.`, target: control('mapYields') }], 0);
   if (!ctx.selection && !ctx.touch && available('campaigns') && v.rule_experiments?.campaigns && !v.campaigns?.length
-    && v.players.some(p => p.alive && atWar(v, p.id))
+    && v.cities.some(c => atWar(v, c.owner) || (c.owner === v.me && v.units.some(u =>
+      u.military && v.players.some(p => p.id === u.owner) && atWar(v, u.owner) && distance(c.pos, u.pos) <= 3)))
     && v.units.filter(u => u.owner === v.me && u.military && u.kind !== 'Scout' && u.occupation_lock == null).length >= 3) {
     return lesson('campaigns', 'Give your army a city to take or defend',
       'A campaign plans three turns ahead. Direct orders still take priority.',

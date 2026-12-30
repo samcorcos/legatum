@@ -11,6 +11,7 @@ pub const RADIUS: i32 = 3;
 pub struct Campaign {
     pub city: CityId,
     pub at: Hex,
+    pub name: String,
     pub owner: PlayerId,
     pub members: Vec<UnitId>,
     pub lost: usize,
@@ -71,13 +72,15 @@ pub fn edited(v: &PlayerView, orders: &[Order]) -> (Vec<Campaign>, Vec<OrderErro
             reject("Choose an explored city");
             continue;
         };
-        let old = groups.iter().position(|g| g.city == *city);
+        let old = groups
+            .iter()
+            .position(|g| g.city == *city && g.owner == c.owner);
         if if c.owner == v.me {
             old.is_none() && !threat(v, c.pos)
         } else {
             !v.at_war(v.me, c.owner)
         } {
-            reject("Choose an enemy city at war or a threatened city you hold");
+            reject("Choose a city of an enemy you are fighting or a threatened city you hold");
             continue;
         }
         if members.len() > MAX_MEMBERS
@@ -95,9 +98,11 @@ pub fn edited(v: &PlayerView, orders: &[Order]) -> (Vec<Campaign>, Vec<OrderErro
         if let Some(i) = old {
             groups[i].members.clone_from(members);
         } else {
+            groups.retain(|g| g.city != *city);
             groups.push(Campaign {
                 city: *city,
                 at: c.pos,
+                name: c.name.clone(),
                 owner: c.owner,
                 members: members.clone(),
                 lost: 0,

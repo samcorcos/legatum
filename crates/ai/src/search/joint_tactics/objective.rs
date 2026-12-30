@@ -20,10 +20,22 @@ pub fn plan(
     members: &[UnitId],
     casualties: usize,
 ) -> Option<Plan> {
+    plan_with_orders(view, target, members, casualties, members.len(), &[])
+}
+
+/// Keep explicit orders and other groups fixed in the first simulated turn.
+pub fn plan_with_orders(
+    view: &PlayerView,
+    target: CityId,
+    members: &[UnitId],
+    casualties: usize,
+    committed: usize,
+    fixed: &[Order],
+) -> Option<Plan> {
     let me = view.me;
     // The limit is for the original force. Recalculating it on survivors
     // alone lets a siege lose a third of the army repeatedly.
-    let budget = (members.len() + casualties) / 3;
+    let budget = (committed + casualties) / 3;
     if casualties > budget {
         return None;
     }
@@ -77,7 +89,17 @@ pub fn plan(
     // as far as this turn allows. Stop short of visible threats and occupied tiles.
     let mut march = Vec::new();
     let mut local_ids = Vec::new();
-    let mut reserved = BTreeSet::new();
+    let mut reserved: BTreeSet<_> = fixed
+        .iter()
+        .filter_map(|o| match *o {
+            Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }
+                if view.units.iter().any(|u| u.id == unit && u.owner == me) =>
+            {
+                Some(to)
+            }
+            _ => None,
+        })
+        .collect();
     for id in units {
         let u = view.units.iter().find(|u| u.id == id)?;
         let contact = view
@@ -229,6 +251,15 @@ pub fn plan(
     let public = legatum_core::tactical_public_view(&arena.state);
     let local = legatum_core::tactical_view(&arena.state, me, &public);
     let foes = precompute_foes(&arena.state, &public, me, &theater, seed, profile);
+    let fixed_orders: Vec<_> = fixed
+        .iter()
+        .filter(|o| {
+            order_unit(o).is_some_and(|id| {
+                arena.state.units.get(&id).is_some_and(|u| u.owner == me) && !members.contains(&id)
+            })
+        })
+        .filter_map(|o| arena.fight_order_in(o))
+        .collect();
     let mut rollouts = Rollouts {
         arena: &arena.state,
         scratch: None,
@@ -236,7 +267,7 @@ pub fn plan(
         me,
         theater: &theater,
         center_arena: center,
-        base_other: &[],
+        base_other: &fixed_orders,
         foes: &foes,
         active_modes: vec![],
         value_ctx: None,
@@ -362,7 +393,7 @@ pub fn plan(
     let mut alternatives = 0;
     let mut tried = Vec::new();
     for (name, mut orders) in options {
-        let rests = orders
+        let rests: Vec<_> = orders
             .iter()
             .filter_map(|o| match *o {
                 Order::SkipUnit { unit } | Order::SleepUnit { unit, .. } => Some(unit),
@@ -443,10 +474,10 @@ pub fn plan(
                 .values()
                 .any(|c| c.id != target && c.owner != me && c.pos == to)
         };
-        if !orders.iter().all(legal) || tried.contains(&orders) {
+        if !orders.iter().all(legal) || tried.contains(&(orders.clone(), rests.clone())) {
             continue;
         }
-        tried.push(orders.clone());
+        tried.push((orders.clone(), rests.clone()));
         alternatives += 1;
         let mut losses = (usize::MAX, 0);
         let mut turns = Some(0);
@@ -501,6 +532,7 @@ pub fn plan(
             std::cmp::Reverse(losses.1),
             std::cmp::Reverse(turns.unwrap_or(4)),
             score,
+            rests.len(),
         );
         if safe && best.as_ref().is_none_or(|(r, _)| rank > *r) {
             best = Some((
@@ -583,7 +615,7 @@ fn turn_move(
         let city = view.cities.iter().find(|c| c.pos == to);
         let attack = occupant.is_some_and(|e| view.at_war(view.me, e.owner))
             || city.is_some_and(|c| view.at_war(view.me, c.owner));
-        if attack && !data::attacks_in_melee(u.kind) {
+        if attack && (!data::attacks_in_melee(u.kind) || claimed.contains(&to)) {
             break;
         }
         if foreign_city(view, to, target) {
