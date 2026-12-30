@@ -735,6 +735,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     return ids;
   }, [view, orders, orderErrors]);
 
+  const campaignTargets = useMemo(() => view ? campaignPlans(view, orders)
+    .filter(p => !p.group.stopped).map(p => ({ at: p.group.at, defend: p.group.owner === view.me })) : [], [view, orders]);
   const pendingLines = useMemo(() => {
     if (!view) return [];
     // An aircraft's strike, recon or rebase keeps a line from its base, as a land unit's order does (the card moves on).
@@ -889,6 +891,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     pathInfo,
     pathAttack,
     pathDoomed: previewDoomed,
+    campaignTargets,
     pendingLines,
     pendingMarks,
     wingMarks,
@@ -924,7 +927,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     celebration,
     siege,
   });
-  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityFocuses, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, targetTags, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, focus, cityPins, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
+  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, campaignTargets, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityFocuses, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, targetTags, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, focus, cityPins, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
   // Redraw only when something the map draws changed: a render for a card or a panel leaves the canvas alone.
   // A change of the tile under the pointer alone repaints only the hover mark and the route (hoverClipBoxes in 2D,
   // full 2D overlay over the unchanged 3D board unless a selected Settler's founding ring moved on TablePage).
@@ -1758,6 +1761,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         pathDoomed: f.pathDoomed,
         pathUnreachable: f.pathInfo?.unreachable ?? null,
         pathRisk: f.pathInfo?.risk?.hex ?? null,
+        campaignTargets: f.campaignTargets,
         pendingLines: f.pendingLines,
         pendingMarks: f.pendingMarks,
         wingMarks: f.wingMarks,

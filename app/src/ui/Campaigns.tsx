@@ -56,17 +56,21 @@ export function Campaigns({ view, orders, rows }: { view: PlayerView; orders: Or
     {plans.map(p => <div key={p.group.city} className="campaign-current">
       <div className="campaign-head"><b>{p.group.owner === view.me ? 'Defend' : 'Take'} {view.cities.find(c => c.id === p.group.city)?.name}</b>
         <span>{p.group.members.map(id => '#' + id).join(', ')}</span>
-        <button className="btn" onClick={() => edit(p.group.city, p.group.members)}>Edit units</button>
+        <button className="btn" onClick={() => {
+          useGame.getState().set({ citiesOpen: false });
+          useGame.getState().jumpTo(p.group.at, true, true);
+        }}>Show on map</button>
+        {!p.group.stopped && <button className="btn" onClick={() => edit(p.group.city, p.group.members)}>Edit units</button>}
         <button className="btn" onClick={() => submit(p.group.city, [])}>End campaign</button>
       </div>
       {description(p)}
     </div>)}
     {city && <div>
-      <p>Choose up to ten units. Closest first. Manual orders take priority until they finish.</p>
+      <p>Closest units first. Units with other orders join the plan when those orders finish.</p>
       <div className="campaign-pick">{available?.map(u => <label key={u.id}>
         <input type="checkbox" checked={picked.includes(u.id)} disabled={picked.length >= 10 && !picked.includes(u.id)}
           onChange={e => pick(e.target.checked ? [...picked,u.id] : picked.filter(id => id !== u.id))} />
-        {rows.find(r => r.id === u.id)?.name} #{u.id} · {u.hp} HP · {distance(u.pos, city.pos)} hexes
+        {rows.find(r => r.id === u.id)?.name} #{u.id} · {u.hp} HP · {distance(u.pos, city.pos)} {distance(u.pos, city.pos) === 1 ? 'hex' : 'hexes'}{u.goto || u.standing_order || u.automation ? ' · ' + (rows.find(r => r.id === u.id)?.status ?? 'Busy') : ''}
       </label>)}</div>
       {draft && description(draft)}
       <div className="campaign-head"><button className="btn primary" disabled={!draft || !!draft.group.stopped} onClick={() => submit(city.id, picked)}>Assign {picked.length} / 10</button>

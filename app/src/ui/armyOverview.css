@@ -169,5 +169,6 @@
 .campaign-head select { padding: 5px 8px; background: var(--panel-3); color: var(--ink); border: 1px solid var(--rule-2); border-radius: 4px; }
 .campaign-current { border-top: 1px solid var(--rule-2); margin-top: 8px; padding-top: 8px; }
 .campaign-reason { margin: 6px 0; color: var(--ink-2); }
-.campaign-pick { display: grid; grid-template-columns: repeat(auto-fit,minmax(225px,1fr)); gap: 6px; max-height: 22vh; overflow-y: auto; margin-bottom: 10px; }
+.campaign-pick { display: grid; grid-template-columns: repeat(auto-fit,minmax(225px,1fr)); gap: 6px; max-height: min(26vh, 220px); overflow-y: auto; margin-bottom: 10px; }
 .campaign-pick label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+.campaign-pick input { flex: none; accent-color: var(--primary-bg); }

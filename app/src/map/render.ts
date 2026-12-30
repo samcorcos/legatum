@@ -289,6 +289,7 @@ export interface RenderInput {
   pathConfirm?: boolean;
   /** A friend on this turn's route that may stop it (path.ts:previewRoute). */
   pathRisk?: Hex | null;
+  campaignTargets?: { at: Hex; defend: boolean }[];
   /** Queued moves and shots of units other than the selected one, and every planned air order (`air`: from its base). */
   pendingLines: { from: Hex; to: Hex; attack: boolean; air?: 'strike' | 'recon' | 'rebase' }[];
   /** Each own city's air-wing badge for the answers its aircraft have this turn (orderMarks.ts `wingMarksFor`). */
@@ -1015,6 +1016,21 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
 
   // Industry (Beta) (#3333): contestable Factory-to-Factory road corridors beneath units and banners.
   drawCorridorLines(ctx, view, inp.selectedCity, S2, hexPx, w, h, look);
+
+  // Mark the objective even on a turn when the entire force holds position.
+  for (const goal of inp.campaignTargets ?? []) {
+    const { x, y } = S2(goal.at);
+    ctx.save();
+    ctx.setLineDash([6, 4]);
+    for (const [stroke, width] of [[S.tone.vellum, 5], [goal.defend ? S.ink.route : S.ink.attack, 3]] as const) {
+      ctx.beginPath();
+      ctx.arc(x, y, Math.max(12, hexPx * 0.6), 0, Math.PI * 2);
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = width;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   // Pending move lines for other units.
   for (const l of inp.pendingLines) {
