@@ -441,6 +441,31 @@ test('on a slow computer the turn-117 advisor does not stay over the city panel'
   expect(await covered()).toEqual([]);
 });
 
+// The Victory race stays in view beside an open panel (#4260): the card moves to a free place, over a city's banner if it must.
+for (const width of [1000, 1024]) test(`the turn-117 advisor keeps clear of the race and the open panel at ${width}x600`, async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width, height: 600 });
+  await openSaveFile(page, 'sidebar-mid-t117.current.legatum.gz', { waitTurn: 117, timeout: 60_000, hints: true, seenHints: ['welcome'] });
+  const card = page.getByTestId('advisor');
+  for (const kind of ['unit', 'city'] as const) {
+    await page.evaluate((kind) => {
+      const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
+      s.select({ kind, id: (kind === 'unit' ? v.units : v.cities).find((u) => u.owner === v.me)!.id }, true);
+    }, kind);
+    await expect(page.locator(`.${kind}-panel`)).toBeVisible();
+    await expect(card).toHaveAttribute('data-advisor-id', 'report');
+    // The map moves to the selection first, and the card with it.
+    await page.waitForTimeout(1800);
+    expect(await card.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return [...document.querySelectorAll('.unit-panel, .city-panel, .leader-ribbon, .sidebar-goal, .minimap, .turn-action-dock')].filter((e) => {
+        const b = e.getBoundingClientRect();
+        return b.width && b.height && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
+      }).map((e) => e.className);
+    }), kind).toEqual([]);
+  }
+});
+
 test('the turn-117 advisor leaves the selection and race clear when its step fits the dock', async ({ page }) => {
   await page.setViewportSize({ width: 720, height: 600 });
   await openSaveFile(page, 'sidebar-mid-t117.current.legatum.gz', { waitTurn: 117, timeout: 60_000, hints: true, seenHints: ['welcome'] });
