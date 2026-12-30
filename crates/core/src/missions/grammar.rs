@@ -142,8 +142,6 @@ pub enum Terms {
     Return,
     /// Peace, and then the unit that held it comes home to your capital.
     Triumph,
-    /// The cities fall within this many turns of each other.
-    Within(u32),
 }
 
 /// Where a `Rout` counts.
@@ -154,8 +152,6 @@ pub enum Place {
     Home,
     /// On land of an empire you are at War with.
     TheirLand,
-    /// On land of a teammate, or of a partner by Open Borders or an Alliance.
-    AllyLand,
 }
 
 /// What finishing a mission hands over, once, in its city. Each should be of use to a mission

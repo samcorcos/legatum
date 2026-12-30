@@ -378,25 +378,6 @@ fn a_lost_city_freed_by_others_does_not_count() {
     assert!(r.targets[0].done);
 }
 
-#[test]
-fn two_cities_within_a_span_have_to_be_known_and_to_fall_together() {
-    let mut f = field();
-    let both = take(Aim::Nearest, 2, Terms::Within(3));
-    let (mut r, m) = began(&f, Box::leak(Box::new([both])));
-    let fell = seize(&mut f.s, f.near);
-    tend(&f.s, &mut r, &m, &[fell]);
-    assert!(!r.targets.iter().any(|t| t.done));
-    let mut late = (f.s.clone(), r.clone());
-    f.s.turn += 3;
-    let fell = seize(&mut f.s, f.far);
-    tend(&f.s, &mut r, &m, &[fell]);
-    assert!(r.targets.iter().all(|t| t.done));
-    // Too slow: the first no longer counts.
-    late.0.turn += 4;
-    tend(&late.0, &mut late.1, &m, &[]);
-    assert!(!names(&late.1).contains(&f.near));
-}
-
 /// Rivals read a name only of a city they know, of an empire they have met, wanted by one they
 /// have met. Nobody else reads how far it is.
 #[test]

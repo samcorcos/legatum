@@ -376,8 +376,6 @@ fn judge(
     }
     match terms {
         Terms::Taken => t.done = true,
-        // Both cities are judged together, in `tend`.
-        Terms::Within(_) => {}
         Terms::Hold(n) => {
             if c.owner == p {
                 t.done = state.turn - since + 1 >= n;
@@ -467,24 +465,6 @@ pub(super) fn tend(
         ) {
             Turn::Keep(t) => kept.push(t),
             Turn::Replace(t, why) => lost.push((t, why)),
-        }
-    }
-    if let Terms::Within(span) = terms {
-        let last = kept.iter().filter_map(|t| t.taken).max().unwrap_or(0);
-        let together = |t: &Target| t.taken.is_some_and(|at| last - at <= span);
-        if kept.iter().filter(|t| together(t)).count() >= n {
-            for t in kept.iter_mut().filter(|t| together(t)) {
-                t.done = true;
-            }
-        } else {
-            // One that fell too long ago has to be followed by another.
-            let (late, rest) = kept.into_iter().partition(|t| {
-                t.taken
-                    .is_some_and(|at| state.turn.saturating_sub(at) >= span)
-            });
-            kept = rest;
-            let late: Vec<Target> = late;
-            lost.extend(late.into_iter().map(|t| (t, Retarget::Missed)));
         }
     }
     // A city that was only missed may be named again if nothing else is known, but never in the

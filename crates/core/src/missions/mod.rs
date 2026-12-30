@@ -604,20 +604,11 @@ pub fn unfit(state: &GameState, p: PlayerId, slot: Slot, c: &City) -> Option<Str
             data::building_name_for(state.player(p).faction, b)
         ));
     }
-    if let Some((_, aim, n, terms)) = targets::take(mission) {
-        // Two that must fall together have to be known together.
-        let need = if matches!(terms, Terms::Within(_)) {
-            n
-        } else {
-            1
-        };
+    if let Some((_, aim, _, terms)) = targets::take(mission) {
         let other = targets::elsewhere(state, p, mission);
-        let known = targets::choose(state, p, c.pos, aim, terms, need, &other).len();
+        let known = targets::choose(state, p, c.pos, aim, terms, 1, &other).len();
         if known == 0 {
             return Some("No other rival city you know can be named".into());
-        }
-        if known < need {
-            return Some(format!("Needs {need} rival cities you know"));
         }
     }
     // A city where everything is done already is welcome: the mission scores next turn. Refusing
@@ -1553,11 +1544,6 @@ fn placed(
         Place::TheirLand => {
             land.is_some_and(|o| state.same_team(o, owner)) || on_enemy_land(state, p, at)
         }
-        Place::AllyLand => land.is_some_and(|o| {
-            o != p
-                && !o.is_barbarian()
-                && (state.same_team(o, p) || state.borders_open(p, o) || state.allied(p, o))
-        }),
     }
 }
 

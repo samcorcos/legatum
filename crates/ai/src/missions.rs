@@ -487,7 +487,7 @@ impl Planner<'_> {
         Some(
             turns
                 + match terms {
-                    Terms::Taken | Terms::Within(_) => 0,
+                    Terms::Taken => 0,
                     Terms::Hold(n) => n as i32,
                     Terms::Keep | Terms::Return | Terms::Triumph => 12,
                 },
@@ -701,7 +701,6 @@ impl Planner<'_> {
                         Place::Home if near(HOME_RANGE + 2) > 0 => 0,
                         Place::Home if fits(v, c.pos, Site::Frontier(6)) => 15,
                         Place::Home => 45,
-                        Place::AllyLand => 30,
                         Place::Anywhere | Place::TheirLand => 0,
                     };
                     6 * n + come + if war { 5 } else { 30 }
@@ -1728,11 +1727,7 @@ impl Planner<'_> {
                     .collect::<Vec<_>>()
             };
             let mut targets = match d {
-                Deed::Abroad { .. }
-                | Deed::Rout {
-                    place: Place::AllyLand,
-                    ..
-                } => land(&|o| self.partner(o)),
+                Deed::Abroad { .. } => land(&|o| self.partner(o)),
                 Deed::Encamp { .. } => land(&|o| !o.is_barbarian() && v.at_war(v.me, o)),
                 Deed::Ring(_) => named(v)
                     .filter(|(o, t, _)| slot(o) == slot(m) && t.taken.is_none())

@@ -296,9 +296,6 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
                 Place::Anywhere => String::new(),
                 Place::Home => format!(" within {HOME_RANGE} tiles of the city"),
                 Place::TheirLand => " on an enemy’s land".into(),
-                Place::AllyLand => {
-                    " on the land of a teammate, an ally or an Open Borders partner".into()
-                }
             };
             format!("Destroy {n}{with}{at}")
         }
@@ -385,7 +382,6 @@ fn take(whose: Whose, faction: Faction, aim: Aim, cities: u8, terms: Terms) -> S
         Terms::Triumph => {
             format!(", make Peace, then bring a unit that held {them} home to {own} capital")
         }
-        Terms::Within(n) => format!(" within {n} turns of each other"),
     };
     format!("{verb} {which}{end}")
 }
