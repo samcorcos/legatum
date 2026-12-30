@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { armyRows, withUpgrade, type ArmyOffer, type ArmyUnitRow } from '../armyUpgrades';
 import { thousands } from '../score';
 import { useGame } from '../store';
+import { useCoarsePointer } from './useCoarsePointer';
 import { eraName, isNoGoldPlayer } from '../data';
 import type { Order, OrderError, PlayerView } from '../types';
 import './armyOverview.css';
@@ -16,6 +17,7 @@ export { armyRows };
 
 export function ArmyOverview({ view, orders, errors, readOnly }: { view: PlayerView; orders: Order[]; errors: OrderError[]; readOnly: boolean }) {
   const [sort, setSort] = useState<{ key: SortKey; dir: number }>({ key: 'era', dir: 1 });
+  const touch = useCoarsePointer();
   const noGold = isNoGoldPlayer(view);
   const rows = armyRows(view, orders, errors).sort((a, b) => {
     const x = a[sort.key], y = b[sort.key];
@@ -31,7 +33,7 @@ export function ArmyOverview({ view, orders, errors, readOnly }: { view: PlayerV
     useGame.getState().editOrders((list, current) => withUpgrade(list, current, view.me, offer));
   };
   return <>
-    <p className="army-summary"><b>{rows.length} {rows.length === 1 ? 'unit' : 'units'}</b> · Oldest units first by default. Click a unit to show it on the map.{readOnly && ' Observation only.'}</p>
+    <p className="army-summary"><b>{rows.length} {rows.length === 1 ? 'unit' : 'units'}</b> · Oldest units first by default. {touch ? 'Tap' : 'Click'} a unit to show it on the map.{readOnly && ' Observation only.'}</p>
     <div className="co-scroll" tabIndex={-1}>
       {view.rule_experiments?.campaigns && !readOnly && <Campaigns view={view} orders={orders} rows={rows} />}
       {rows.length === 0 ? <p className="co-empty">You have no units.</p> : <table className="co-table army-table">

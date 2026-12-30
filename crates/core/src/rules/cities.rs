@@ -696,7 +696,7 @@ fn validate_city_orders_visible(
     (errors, sim)
 }
 
-/// Build the order list that Confirm Raze submits for `city`: replace any existing `Order::Raze`
+/// Build the order list that the Raze confirmation submits for `city`: replace any existing `Order::Raze`
 /// for `city` with `Order::Raze { city, razing: true }`, or append it if absent.
 fn orders_with_prospective_raze(city: CityId, orders: &[Order]) -> Vec<Order> {
     let mut prospective: Vec<Order> = orders
@@ -730,7 +730,7 @@ pub fn projected_raze_lost_aircraft(
     let carried = crate::deal_start::DealStart::planned(state, player);
     let (given, state) = (state, &*carried);
     // Pin start-of-turn planning visibility once so neither hidden enemies in fog nor newly bought
-    // units can leak unseen map state through Confirm Raze across corridors or shared Food.
+    // units can leak unseen map state through the Raze confirmation across corridors or shared Food.
     let visible = crate::visibility::visible_tiles(state, state.team_of(player));
     let pre_city = super::project_unit_orders_before_cities(given, state, player, &prospective);
     let sim_base = pre_city.after_units.as_ref().unwrap_or(state);

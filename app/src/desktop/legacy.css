@@ -76,6 +76,10 @@
 :root:root .d-rail .right-sidebar :is(.sidebar-scroll, .hud-card, .leader-ribbon, .sidebar-goal) { width: auto; max-width: 100%; min-width: 0; box-sizing: border-box; }
 :root:root .d-rail .right-sidebar .sidebar-scroll { align-items: stretch; max-height: none; overflow: visible; }
 :root:root .d-rail .right-sidebar .lr-track { flex-wrap: wrap; }
+/* The open Victory race table stays inside the rail: a name gets its own line, with the numbers under their headings. */
+:root:root .d-rail .lr-popover { width: auto; max-width: 100%; box-sizing: border-box; }
+:root .d-rail .rivals .rv-row > .rv-who { grid-column: 1 / -1; }
+:root .d-rail .rivals .rv-row > .rv-vp { grid-column: 2; }
 
 /* Cities and Ask (increment 6): today's buttons, at the strip's height. */
 :root .d-menu .tb-nav { height: 24px; min-height: 0; padding: 0 8px; margin-right: 6px; border: 1px solid var(--rule-2); background: var(--tip-bg); font: 600 12px/1 var(--sans); letter-spacing: 0; text-transform: none; display: inline-flex; align-items: center; gap: 4px; }
