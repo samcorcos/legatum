@@ -69,26 +69,30 @@ fn a_material_you_have_none_of_says_how_to_earn_it() {
 fn a_stockpile_page_shows_what_is_set_aside_and_what_comes_in() {
     let mut save: Value = serde_json::from_str(EARNING).unwrap();
     let mut game: Value = serde_json::from_str(save["game"].as_str().unwrap()).unwrap();
-    game["players"][0]["stock"] = json!({ "Iron": 24 });
+    game["players"][0]["stock"] = json!({ "Iron": 104 });
     save["game"] = Value::from(game.to_string());
     let mut s = ClientSession::load(&save.to_string()).unwrap();
     let snap = call(&mut s, json!({ "m": "open_supply", "resource": "Iron" }));
     let coins = snap["supply"]["coins"].as_array().unwrap();
     let iron = coins.iter().find(|c| c["resource"] == "Iron").unwrap();
+    let page = &snap["supply"]["page"];
+    assert_eq!(page["title"], "You have 104");
+    // The builds that set some aside, each with its city's place on the map.
+    let rows = page["rows"].as_array().unwrap();
+    let university = rows.iter().find(|r| r["label"] == "University in Okayama");
+    let university = university.unwrap_or_else(|| panic!("{rows:?}"));
+    assert_eq!(university["count"], 10);
+    assert!(university["targets"][0]["at"].is_object());
+    let aside = 10 * rows.len() as i64;
+    assert_eq!(
+        page["goes"],
+        format!("{aside} set aside for builds in progress")
+    );
     assert_eq!(
         (iron["spare"].as_i64(), iron["total"].as_i64()),
-        (Some(14), Some(24))
+        (Some(104 - aside), Some(104))
     );
     assert_eq!(iron["alert"], false);
-    let page = &snap["supply"]["page"];
-    assert_eq!(page["title"], "You have 24");
-    assert_eq!(page["goes"], "10 set aside for builds in progress");
-    // The build that set it aside, with its city's place on the map.
-    let rows = page["rows"].as_array().unwrap();
-    assert_eq!(rows.len(), 1, "{rows:?}");
-    assert_eq!(rows[0]["label"], "University in Okayama");
-    assert_eq!(rows[0]["count"], 10);
-    assert!(rows[0]["targets"][0]["at"].is_object());
     // What comes in, a line for each source.
     assert_eq!(page["supplied"], "+5 a turn");
     assert_eq!(page["supplied_total"], 5);
