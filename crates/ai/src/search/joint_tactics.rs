@@ -530,6 +530,14 @@ fn merge_shortages(
     }
 }
 
+/// The view's treaties between teams, without their wars' costs or open offers.
+fn relations_only(state: &GameState, view: &PlayerView) -> legatum_core::diplomacy::DiplomacyState {
+    let teams = state.players.iter().map(|p| p.team);
+    let mut d = legatum_core::diplomacy::DiplomacyState::new(teams);
+    d.relations.clone_from(&view.diplomacy.relations);
+    d
+}
+
 impl Arena {
     /// Local tactical arena built strictly from `PlayerView`.
     fn from_view(view: &PlayerView, theater: &Theater, seed: u64, arena_window: i32) -> Self {
@@ -736,7 +744,7 @@ impl Arena {
             }
             // Import visible enemy garrison occupation lock when the occupying war is between
             // active arena combatants (`from` alive in arena, different team from `u.owner`).
-            // Never flips non-combatant `player.alive` and does not touch `CityView.occupation_lock`.
+            // A third empire's lock comes with its city's public `occupied_from`, below.
             if is_hostile(u.owner)
                 && let Some(from) = u.occupation_lock
                 && is_combatant(from)
@@ -772,6 +780,22 @@ impl Arena {
         }
         for (owner, (records, ind_supply)) in shortages_by_owner {
             merge_shortages(s.player_mut(owner), records, ind_supply);
+        }
+        // A city held from a third empire: its garrison is locked while the two are at War, and the
+        // city goes home when that garrison falls or a friend of its owner takes it. That needs the
+        // empire alive and the real treaties; its army stays out of the arena.
+        let absent: BTreeSet<PlayerId> = s
+            .cities
+            .values()
+            .filter_map(|c| c.occupied_from)
+            .filter(|p| !s.player(*p).alive && view.players.iter().any(|v| v.id == *p && v.alive))
+            .collect();
+        if !absent.is_empty() && !view.diplomacy.legacy {
+            for p in absent {
+                s.player_mut(p).alive = true;
+                s.player_mut(p).explored = legatum_core::bitset::BitSet::new(tiles_len);
+            }
+            s.diplomacy = Some(relations_only(&s, view));
         }
 
         // Recent remembered fog threats inside the window (on non-visible tiles).
@@ -13307,6 +13331,9 @@ mod tests {
 
         legatum_core::visibility::update_explored(&mut st);
         let view = player_view(&st, PlayerId(0));
+        let archer = place_test_unit(&mut st, PlayerId(0), UnitKind::Archer, off(9, 4));
+        st.cities.get_mut(&foe_city_vs_p2).unwrap().hp = 0;
+        st.units.get_mut(&foe_gar_p2).unwrap().hp = 1;
         assert_eq!(
             view.units
                 .iter()
@@ -13354,13 +13381,27 @@ mod tests {
             "locked enemy archer garrison cannot shoot out in Arena"
         );
 
-        // The legal owner is public, but Player 2 stays !alive, so its lock is not enforced.
+        // So is the lock of a third empire, whose army stays out of the arena.
         assert_eq!(
             arena.state.cities[&foe_city_vs_p2].occupied_from,
             Some(PlayerId(2))
         );
-        assert!(!arena.state.player(PlayerId(2)).alive);
-        assert!(occupation::lock(&arena.state, &arena.state.units[&foe_gar_p2]).is_none());
+        assert!(occupation::lock(&arena.state, &arena.state.units[&foe_gar_p2]).is_some());
+        assert!(
+            occupation::ranged_refusal(&arena.state, &arena.state.units[&foe_gar_p2]).is_some()
+        );
+        assert!(arena.state.units.values().all(|u| u.owner != PlayerId(2)));
+        // When that garrison falls the city goes home to its owner, as in the game.
+        let target = arena.state.cities[&foe_city_vs_p2].pos;
+        for (state, target) in [(&st, off(11, 4)), (&arena.state, target)] {
+            let shot = Order::RangedAttack {
+                unit: archer,
+                target,
+            };
+            let orders = BTreeMap::from([(PlayerId(0), vec![shot])]);
+            let (after, _) = legatum_core::rules::resolve_tactical_turn(state, &orders);
+            assert_eq!(after.cities[&foe_city_vs_p2].owner, PlayerId(2));
+        }
     }
 
     #[test]
