@@ -73,7 +73,7 @@ export function RivalWin({ view, rival }: { view: PlayerView; rival: Rival }) {
  * to the coalition pact in one confirmation; with none, it is the pledge alone, and declaring War is a quieter link.
  * Already at War with it, the strip offers the Alliances alone.
  */
-export function CoalitionStrip({ view, rival }: { view: PlayerView; rival: Coalition }) {
+export function CoalitionStrip({ view, rival, onDetails }: { view: PlayerView; rival: Coalition; /** The race column's card: opens the race table, which has the lines a short window leaves out here. */ onDetails?: () => void }) {
   const orders = useGame((s) => s.orders[s.seat] ?? []);
   const editOrders = useGame((s) => s.editOrders);
   const people = headNameIfMet(view, rival.team);
@@ -108,7 +108,7 @@ export function CoalitionStrip({ view, rival }: { view: PlayerView; rival: Coali
   const pledged = !!(pledge && pledge.type === 'Coalition' && pledge.join);
   const quietDeclare = pledgeOffered || pledged || (!allies.length && member);
   const reason = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}${/[.!?]$/.test(text) ? '' : '.'}`;
-  return <div className="rv-coalition" data-testid="coalition-strip" role="group" aria-label={`Against ${people}`}>
+  return <div className="rv-coalition" data-testid="coalition-strip" role="group" aria-label={`Against ${people}`} tabIndex={-1}>
     <p className="rv-coalition-line"><Icon name="ui-alert" size={13} />{coalitionLine(view, rival)}</p>
     {!declared && (!pactText || (others.length > 0 && pact?.launched === undefined)) && <p className="rv-coalition-line muted rv-coalition-wars">{atWar}</p>}
     {pactText && <p className="rv-coalition-line muted" data-testid="coalition-pact">
@@ -136,6 +136,7 @@ export function CoalitionStrip({ view, rival }: { view: PlayerView; rival: Coali
         {declareLabel}
       </button>}
       {!canDeclare && <AllianceOffers view={view} offers={rival.offers} />}
+      {onDetails && <button type="button" className="link rv-coalition-details" data-testid="coalition-details" onClick={onDetails}>Full details</button>}
     </div>}
   </div>;
 }

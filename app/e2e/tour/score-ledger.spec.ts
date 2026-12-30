@@ -4,8 +4,9 @@ import { test, expect } from '../fixtures';
 import { coreFixture } from '../../src/test/coreFixture';
 import { progressFixture } from '../../src/test/progressFixture';
 import { withRace } from '../../src/test/raceFixture';
-import { openHolds, openLateRace, RACERS } from '../lateRaceSave';
-import { active, done, key, openMissionGame } from '../missionSave';
+import { openLateRace } from '../lateRaceSave';
+import { active, key, missionSave } from '../missionSave';
+import { openHolds, RACERS, type HoldOptions } from '../raceHolds';
 import { stageHoldings } from '../vpStage';
 import { SIZES, loadFixture, meetEveryone, shot, type GameWindow } from './helpers';
 
@@ -160,7 +161,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
 
   // Lucerne is under attack in this save. Whoever holds the VP target, the race panel and This Turn show whole without a scroll (#2462).
   const wholeBesideAlert = async (page: Page, who: string) => {
-    for (const height of size.height === 600 ? [600] : [701, 720, 780, 781, 860, 861, 900]) {
+    for (const height of size.height === 600 ? [600] : [701, 720, 780, 781, 860, 861, 900, 930, 931]) {
       await page.setViewportSize({ width: size.width, height });
       await expect.poll(() => page.locator('.right-sidebar').evaluate((bar) => {
         const box = (sel: string) => bar.querySelector(sel)!.getBoundingClientRect();
@@ -192,39 +193,46 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
   });
   // Anyone but an ally at or near the target brings up the coalition card too (#4234).
   const { celts, mongols, sparta } = RACERS;
-  for (const [who, turns, met] of [['an enemy', { [mongols]: 3 }, true], ['an empire at Peace', { [celts]: 3 }, true], ['an unmet empire', { [celts]: 3 }, false],
-    ['two enemies', { [mongols]: 3, [sparta]: 8 }, true], ['an enemy and an unmet empire', { [mongols]: 3, [celts]: 8 }, false], ['nobody yet, one close', { [celts]: 0 }, true]] as const)
-    test(`a city under attack and the coalition card: the race column is whole with ${who} holding`, async ({ page }) => {
-      await openHolds(page, turns);
-      if (met) await meetEveryone(page);
-      await page.evaluate(() => document.fonts.ready.then(() => undefined));
-      await expect(page.locator('.race-headline .vhc-hold')).toHaveCount(Object.values(turns).filter((n) => n > 0).length);
-      await expect(page.locator('.sidebar-scroll').getByTestId('coalition-strip')).toBeVisible();
-      for (const control of ['open-missions', 'mission-ready', ...(who.includes('enem') && met ? ['pledge-coalition'] : [])]) await expect(page.getByTestId(control)).toBeVisible();
-      await wholeBesideAlert(page, who);
-      if (who === 'two enemies') await shot(page, size, '80h-race-hold-coalition-city-alert');
-    });
-
-  // The tightest card keeps every control the advisor names: begin a mission, one under way, and the people's own act (#4234).
-  test('a city under attack, an enemy holding and missions under way: every mission control stays', async ({ page }) => {
-    await openMissionGame(page, { faction: 'Celts', missions: { [key(1, 1)]: done(14, 'Biel'), [key(2, 1)]: done(28, 'Bern'), [key(3, 1)]: done(28, 'Bern'), [key(4, 1)]: active(28, 'Bern', 2, [0, 0, 0]) } });
-    await meetEveryone(page);
-    await page.evaluate(() => {
-      const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = structuredClone(s.views![s.seat]);
-      const enemy = v.diplomacy.relations.find((r) => r.state === 'War' && [r.a, r.b].includes(v.team))!, team = enemy.a === v.team ? enemy.b : enemy.a;
-      const row = v.standings.find((r) => r.team === team)!;
-      row.vp = row.target; row.victory_hold = { turns_held: 3, turns_needed: 10 };
-      store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) });
-    });
-    await expect(page.getByTestId('siege-alerts')).toBeVisible();
-    await expect(page.locator('.sidebar-scroll').getByTestId('coalition-strip')).toBeVisible();
-    const card = page.getByTestId('sidebar-missions');
-    for (const control of [card.getByTestId('open-missions'), card.getByTestId('mission-ready'), card.getByTestId('side-mission-4-1'), card.locator('.goal-action-btn')]) {
-      await control.scrollIntoViewIfNeeded();
-      await control.click({ trial: true });
+  const cases: [who: string, turns: Record<number, number>, options?: HoldOptions][] = [['an enemy', { [mongols]: 3 }], ['an empire at Peace', { [celts]: 3 }, { metCelts: true }],
+    ['an empire you can declare War on', { [celts]: 3 }, { metCelts: true, celtsAlone: true }], ['an unmet empire', { [celts]: 3 }], ['two enemies', { [mongols]: 3, [sparta]: 8 }],
+    ['an enemy and an unmet empire', { [mongols]: 3, [celts]: 8 }], ['nobody yet, one close', { [celts]: 0 }, { metCelts: true }]];
+  for (const [who, turns, options] of cases) test(`a city under attack and the coalition card: the race column is whole with ${who} holding`, async ({ page }) => {
+    await openHolds(page, turns, options);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await expect(page.locator('.race-headline .vhc-hold')).toHaveCount(Object.values(turns).filter((n) => n > 0).length);
+    const strip = page.locator('.lr-coalition-card').getByTestId('coalition-strip');
+    await expect(strip).toBeVisible();
+    for (const control of ['open-missions', 'mission-ready']) await expect(page.getByTestId(control)).toBeVisible();
+    if (options?.celtsAlone) await expect(strip.getByTestId('join-coalition')).toBeVisible();
+    await wholeBesideAlert(page, who);
+    if (who === 'two enemies') await shot(page, size, '80h-race-hold-coalition-city-alert');
+    // A short window leaves out why War can't be declared, and the card says where it is.
+    if (size.height === 600 && who === 'an empire at Peace') {
+      await expect(strip.getByTestId('rival-declare-blocked')).toBeHidden();
+      await strip.getByTestId('coalition-details').click();
+      const full = page.getByTestId('leader-ribbon-popover').getByTestId('coalition-strip');
+      // Whole, and not under the table's sticky footer.
+      expect(await full.getByTestId('rival-declare-blocked').evaluate((el) => { const box = el.getBoundingClientRect(); return [box.top + 2, box.bottom - 2].every((y) => el.contains(document.elementFromPoint(box.left + 4, y))); })).toBe(true);
+      await expect(full.getByTestId('coalition-details')).toHaveCount(0);
+      await shot(page, size, '80j-race-coalition-full-details');
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('leader-ribbon-popover')).toHaveCount(0);
     }
-    await shot(page, size, '80i-race-hold-mission-controls');
-    expect(await page.locator('.right-sidebar .sidebar-scroll').evaluate((el) => el.scrollHeight - el.clientHeight), 'the race panel is not cut').toBeLessThanOrEqual(1);
+  });
+
+  // The tallest cards keep every control the advisor names: begin a mission, two under way, and the people's own act (#4234).
+  for (const [who, turns, options] of cases.slice(0, 2)) test(`a city under attack, ${who} holding and missions under way: every mission control stays`, async ({ page }) => {
+    const past = (city: number, city_name: string, started: number, done: number) => ({ city, city_name, started, base_population: 2, done, scoring: true as const, counts: [0, 0, 0] });
+    const from = missionSave({ faction: 'Celts', missions: { [key(1, 1)]: past(14, 'Biel', 60, 80), [key(2, 1)]: past(28, 'Bern', 90, 110), [key(3, 1)]: past(28, 'Bern', 120, 150),
+      [key(4, 1)]: active(28, 'Bern', 2, [0, 0, 0]), [key(4, 2)]: active(37, 'St. Gallen', 2, [0, 0, 0]) } });
+    await openHolds(page, turns, { ...options, from });
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await expect(page.locator('.lr-coalition-card')).toBeVisible();
+    const card = page.getByTestId('sidebar-missions');
+    for (const control of [card.getByTestId('open-missions'), card.getByTestId('side-mission-4-1'), card.getByTestId('side-mission-4-2'), card.locator('.goal-action-btn')]) await control.click({ trial: true });
+    await wholeBesideAlert(page, who);
+    await page.mouse.move(4, 300);
+    await shot(page, size, who === 'an enemy' ? '80i-race-hold-mission-controls' : '80i-race-peace-mission-controls');
   });
 
   test('a hold in progress: turns left under the holder VP', async ({ page }) => {

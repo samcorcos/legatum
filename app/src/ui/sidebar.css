@@ -324,20 +324,30 @@
   }
 }
 /* Beside a city alert and a coalition card, the missions take less height and keep every control: a mission that can
-   begin shares the heading's line, and one under way is a line of its own. The coalition card leaves out why you can't
-   act now and, with two teams holding, who is at War: the race table (▾) has the whole card (#4234). */
+   begin shares the heading's line, and one under way is a line of its own. The coalition card leaves who is at War and why
+   you can't act now to the race table, which its Full details opens (#4234). */
+.right-sidebar .rv-coalition-details { display: none; }
+.right-sidebar .rv-coalition:focus { outline: none; }
 @media (max-height: 860px) {
-  .right-sidebar:has(.siege-alerts) .sidebar-scroll > .lr-coalition-card .rv-coalition-blocked,
-  .right-sidebar:has(.siege-alerts) .sidebar-scroll:has(.vhc-hold + .vhc-hold) > .lr-coalition-card .rv-coalition-wars { display: none; }
-  .right-sidebar:has(.siege-alerts) .sidebar-scroll > .lr-coalition-card > .rv-coalition { padding-block: 4px 5px; }
+  .right-sidebar:has(.siege-alerts) .lr-coalition-card .rv-coalition-details { display: inline; }
+  .right-sidebar:has(.siege-alerts) .lr-coalition-card :is(.rv-coalition-wars, .rv-coalition-blocked) { display: none; }
+  .right-sidebar:has(.siege-alerts) .lr-coalition-card > .rv-coalition { padding-block: 4px; }
+  .right-sidebar:has(.siege-alerts) .sidebar-scroll:has(> :is(.lr-coalition-card, .rv-coalition-against)) > .race-headline { padding-block: 2px; }
+  :root .game .right-sidebar:has(.siege-alerts) .vp > .sidebar-scroll:has(> :is(.lr-coalition-card, .rv-coalition-against)) { gap: 4px; }
+}
+@media (max-height: 860px) and (pointer: fine) {
+  .right-sidebar:has(.siege-alerts) .lr-coalition-card .rv-coalition-actions .btn { min-height: 28px; padding-block: 3px; }
+}
+/* Two missions and a great deed at their full height fit from about 925px. */
+@media (max-height: 930px) {
   .right-sidebar:has(.siege-alerts) .sidebar-scroll > :is(.lr-coalition-card, .rv-coalition-against) ~ .ms-side {
-    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 3px 10px; padding-block: 3px;
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; padding-block: 2px;
     & > * { grid-column: 1 / -1; margin: 0; }
     & > header { display: contents; }
     & > header > .link { grid-area: 1 / 3; }
     & > :is(.ms-side-ready, p) { grid-area: 1 / 2; }
     & > .ms-side-ready { padding: 3px 6px; }
-    & > .ms-side-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 2px 6px; }
+    & > .ms-side-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 0 6px; }
     & .ms-side-name { flex: 1 1 auto; }
     & > .ms-side-row > :not(.ms-side-name, small) { display: none; }
     & > .sidebar-goal-action.goal-chip { width: auto; padding: 0 0 0 6px; }

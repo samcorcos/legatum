@@ -1,5 +1,6 @@
 import { AskNudge } from './ask/AskLink';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Icon } from './bits';
 import { coalitionTarget, PACT_AGAINST_YOU_RULE, pactAgainstYouLine } from '../rivalWin';
 import { Tip, tipOpen } from './Tip';
@@ -129,6 +130,15 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
   const againstYou = !readOnly && view.diplomacy?.pact ? pactAgainstYouLine(view, view.diplomacy.pact) : null;
   const activePerspective = observer.active ? observer.perspective : spectator.unlocked ? spectator.perspective : undefined;
 
+  // The strip goes to the top of the open table: the table's sticky footer would cover the end of a tall one.
+  const showCoalitionDetails = () => {
+    flushSync(() => setRivalsOpen(true));
+    const strip = drawerRef.current?.querySelector<HTMLElement>('[data-testid="coalition-strip"]');
+    strip?.scrollIntoView({ block: 'start' });
+    strip?.focus({ preventScroll: true });
+    feel.select();
+  };
+
   const openCharts = () => {
     setRivalsOpen(false);
     if (finished) useGame.getState().openGameReport(); else setChartsOpen(true);
@@ -200,7 +210,7 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
       )}
       {!rivalsOpen && rival && (
         <div className="hud-card lr-coalition-card">
-          <CoalitionStrip view={view} rival={rival} />
+          <CoalitionStrip view={view} rival={rival} onDetails={showCoalitionDetails} />
         </div>
       )}
       {!rivalsOpen && showGoal && <SidebarMissions view={view} />}
