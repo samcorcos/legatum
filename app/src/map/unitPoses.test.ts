@@ -1110,7 +1110,10 @@ const overBody = (kind: string, total = 9000, more: Partial<CombatPlan> = {}) =>
   return drive(kind, 38, [1700, 2170], total, { deaths: [{ unit: fallen, t: 1690, seed: 1 }], ghosts: new Map([[2, fallen]]), ...more });
 };
 /** When it stands on its new hex. */
-const standsAt = (f: ReturnType<typeof drive>) => { let t = 1700; while (Math.hypot(one(f.at(t), 1)!.x - pt(38).x, one(f.at(t), 1)!.y - pt(38).y) > 0.01) t += 10; return t; };
+const standsAt = (f: ReturnType<typeof drive>) => {
+  for (let t = 1700; t <= f.at(0).fx!.plan.total; t += 10) if (Math.hypot(one(f.at(t), 1)!.x - pt(38).x, one(f.at(t), 1)!.y - pt(38).y) <= 0.01) return t;
+  throw new Error('It never arrives in its replay');
+};
 
 it('folds a machine for the road as it sets off and brings it up once it stands, neither at a blow', () => {
   for (const kind of FOLDING) for (const legs of [1, 2, 4]) for (const dt of [10, 1000 / 60, 1000 / 30]) {
@@ -1192,6 +1195,34 @@ it('lets the gunner up without a jump when his replay is cut off, also with a bl
       row = next;
     }
     expect(folded(row!)).toBe(0);
+  }
+});
+
+it('lets the feet go on from where they were when a march is cut off, and tells the board that it stands', () => {
+  const struck = { ...plan().clashes[0]!, attacker: null, defender: 1, from: pt(35), to: pt(34), t: 700, lunge: true };
+  for (const kind of ['FieldCannon', ...FOLDING]) for (const clashes of [[], [struck]]) for (let from = 20; from < 760; from += 10) {
+    const f = drive(kind, 34, [0, 470], 2000, { clashes }, 33), after = quiet(v => { v.units = [unit(1, kind, 0, 34)]; }), run = player(), who = `${kind} from ${from}, ${clashes.length} blows`;
+    const whole = player(), steps = Array.from({ length: 47 }, (_, i) => whole.show(f.at(i * 10), 10).get(1)!), most = Math.max(...steps.map((r, i) => i && r.clip === WALK ? r.progress - steps[i - 1]!.progress : 0));
+    expect(most, who).toBeLessThan(0.08);
+    let row: Row | undefined;
+    for (let t = 0; t <= from; t += 10) row = run.show(f.at(t), 10).get(1)!;
+    for (let ms = 0; ms < 340; ms += 10) {
+      const next = run.show(after(), 10).get(1)!;
+      // `march::step` makes the pose from these two alone: where it is in its step, and how much of that shows. It steps no faster than on its march.
+      if (row!.clip === WALK && next.clip === WALK) expect(Math.abs(next.progress - row!.progress), who).toBeLessThan(most + 0.001);
+      expect(Math.abs(folded(next) - folded(row!)), who).toBeLessThan(steepest(10, clashes.length ? 60 : 140));
+      if (next.clip === WALK) expect(next.progress + next.fade, who).toBeCloseTo(next.total, 5);
+      row = next;
+    }
+    expect(row!.clip, who).toBe(REST);
+  }
+});
+
+it('tells the board how far a folded machine has gone, which stands as soon as any other', () => {
+  for (const kind of ['FieldCannon', ...FOLDING]) for (const legs of [1, 2, 4]) {
+    const path = [33, 34, 35, 36, 37].slice(0, legs + 1).map(hex), { rows, ends } = march(kind, path), tank = march('Tank', path).rows;
+    rows.forEach((r, i) => { if (r.clip === WALK) expect(r.progress + r.fade, `${kind}, ${legs} at ${r.t}`).toBeCloseTo(r.t < ends ? tank[i]!.progress : legs, 5); });
+    for (const r of tank) expect(r.fade).toBe(0);
   }
 });
 

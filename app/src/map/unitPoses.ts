@@ -67,7 +67,7 @@ interface Rolling {
   back?: { ms: number; at?: number };
   /** The crew that pushed gets up, or the barrel folded for the road comes up: how long that still takes, how long it takes in all, how far it
    *  was bent or folded on the last frame (0 to 1), and how many hexes it had gone. */
-  rises?: { ms: number; long: number; folded: number; legs: number };
+  rises?: { ms: number; long: number; folded: number; walked: number; legs: number };
   /** The ground covered since its last puff of dust. */
   since: number;
   puffs: Puff[];
@@ -891,7 +891,8 @@ export function unitPoser() {
         const turning = last?.turns !== undefined && t >= last.strike!.at && !input.reducedMotion && !fallen && !own.some(b => b.at > last.strike!.at && t >= starts(b, steps)) ? last : undefined;
         // He has turned back by the time he does anything else, also if no frame showed it.
         if (!turning && went > 0 && was?.turnsIn !== undefined && !input.reducedMotion) m.turn = 0;
-        let clip = Clip.Rest, progress = 0, total = 0, fade = 0;
+        // `ahead`: how many hexes further it has gone than its steps show. The board lifts it over a bridge by the way it has gone.
+        let clip = Clip.Rest, progress = 0, total = 0, fade = 0, ahead = 0;
         if (leg && !fighting) {
           clip = Clip.Walk;
           // The stone eases in and out. The figure completes one step per hex, even
@@ -924,10 +925,12 @@ export function unitPoser() {
               const { across } = legOf(step!.path, shareOf(step!, wait, at));
               return across + Math.max(0, across - (legs - 1));
             };
+            const goes = progress;
             progress = clock < over ? (clock - sets) / (over - sets) * FOLDS_IN
               : clock < from ? FOLDS_IN + (marched(clock) - marched(over)) / (marched(from) - marched(over) || 1) * (total - 2 * FOLDS_IN)
               : total - FOLDS_IN * clamp((up - clock) / long);
-            heavy.rises = { ms: up - clock, long, folded: clamp(Math.min(progress, total - progress) / FOLDS_IN), legs: total };
+            heavy.rises = { ms: up - clock, long, folded: clamp(Math.min(progress, total - progress) / FOLDS_IN), walked: progress, legs: total };
+            ahead = goes - progress;
           }
           const covered = m.road === road ? Math.max(0, leg.done - m.done) : leg.done;
           m.rolled += covered;
@@ -935,11 +938,15 @@ export function unitPoser() {
           m.done = leg.done;
         } else if (heavy?.rises && !fighting && !fallen && spent < heavy.rises.ms) {
           // Cut off on its way, it comes up from where it was.
-          const { long, folded, legs } = heavy.rises, ms = Math.min(heavy.rises.ms - spent, long * folded);
-          heavy.rises = { ms, long, folded: ms / long, legs };
+          const { long, folded, walked } = heavy.rises, ms = Math.min(heavy.rises.ms - spent, long * folded);
+          // Its feet go on from there too: only one that had the time to arrive, to the millisecond, has walked the whole way.
+          const legs = heavy.rises.ms - spent <= long + 1 ? heavy.rises.legs : Math.min(heavy.rises.legs, walked + FOLDS_IN * folded);
           clip = Clip.Walk;
           total = legs;
           progress = legs - FOLDS_IN * ms / long;
+          heavy.rises = { ms, long, folded: ms / long, walked: progress, legs };
+          // It stands already.
+          ahead = total - progress;
         } else if (heavy) heavy.rises = undefined;
         // How it goes over the ground, taken up by its body at once and by the rest of it later: between the two it leans.
         const sway = { x: 0, y: 0 }, bends = carried(u.kind as UnitKind), gone = bends && leg && !fighting ? { x: leg.a.x + (leg.b.x - leg.a.x) * leg.share, y: leg.a.y + (leg.b.y - leg.a.y) * leg.share } : undefined;
@@ -1044,7 +1051,7 @@ export function unitPoser() {
         const lean = leaning(own, t, member, base.piece.kind, give);
         lean.x = input.reducedMotion ? 0 : lean.x + sway.x; lean.y = input.reducedMotion ? 0 : lean.y + sway.y;
         rows.push(index, home, x, y, heavy ? short(heavy.way) : m.facing, heavy ? Number(m.turn > 0) : smooth(m.turn),
-          clip, clip === Clip.Walk ? progress : clamp(progress), total, m.rolled, fade, m.at.x + m.gear.x, m.at.y + m.gear.y, m.at.x + way.x, m.at.y + way.y, lean.x, lean.y);
+          clip, clip === Clip.Walk ? progress : clamp(progress), total, m.rolled, clip === Clip.Walk ? ahead : fade, m.at.x + m.gear.x, m.at.y + m.gear.y, m.at.x + way.x, m.at.y + way.y, lean.x, lean.y);
         places.set(u.id, { x, y, home });
       });
       memory = next;
