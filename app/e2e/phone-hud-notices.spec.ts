@@ -47,6 +47,12 @@ async function startTurnOne(page: Page) {
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^(Single Player|New game)/ }).tap();
   await setMapSeed(page, '424242');
+  // These scenes are the Swiss start: its treasury carries the Reserve, and its capital is Bern.
+  await page.getByTestId('setup-hero').tap();
+  const swiss = page.locator('[data-testid="roster-tile"][data-faction="Switzerland"]');
+  await swiss.scrollIntoViewIfNeeded();
+  await swiss.tap();
+  await page.getByTestId('pager-play').tap();
   await page.getByRole('button', { name: /^Start game/ }).tap();
   await expect(page.locator('.m-shell')).toBeAttached({ timeout: 60_000 });
   await expect.poll(() => turn(page)).toBe(1);
