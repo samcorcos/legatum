@@ -27,7 +27,7 @@ These are the enduring principles behind Legatum's diplomacy. They guide how rul
 5. **A good name is power.**
    Kept promises make the next deal easier, and broken ones make it dearer. Reputation is an asset you build, spend, and sometimes burn — not a measure of virtue.
    - *Teaches:* betrayal is a price, so know what you are buying.
-   - *Settles:* never forbid treachery and never make it free. Reputation changes what others will offer you; it never stops them acting to survive.
+   - *Settles:* never forbid treachery and never make it free. A short, visible limit on when or where an attack may begin is fine. Reputation changes what others will offer you; it never stops them acting to survive.
 
 6. **An ally is a rival you need today.**
    Only one side wins. Apart from permanent teammates, every partnership lasts as long as the interest behind it.
