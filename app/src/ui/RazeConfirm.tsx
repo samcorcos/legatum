@@ -11,7 +11,7 @@ import type { CityView, Order, PlayerView } from '../types';
 export function RazeForecast({ turns, noGold }: { turns: number; noGold: boolean }) {
   return <>
     Gone in {turns} {turns === 1 ? 'turn' : 'turns'}
-    {!noGold && <> · <span className="raze-income">+{RULES.razeGoldPerPopulation} Gold a turn</span></>}
+    <> · <span className="raze-income">+{RULES.razeGoldPerPopulation} {noGold ? 'Food' : 'Gold'} a turn</span></>
   </>;
 }
 
@@ -65,7 +65,7 @@ export function RazeConfirm({ view, city, orders, noGold, onCancel, onConfirm, d
           ))}
         </ul>
       )}
-      {!noGold && <p>+{razeGold} Gold in all.</p>}
+      <p>+{razeGold} {noGold ? 'Food in all, sent to your nearest city that is not being razed' : 'Gold in all'}.</p>
       <div className="raze-buttons">
         <button type="button" className="btn" data-testid="raze-keep" autoFocus onClick={onCancel}>
           Keep it

@@ -706,7 +706,7 @@ pub struct City {
     pub resistance: i32,
     /// Voluntary raze toggle (`Order::Raze`): while true, the city pauses growth and loses 1
     /// population per turn after combat and ownership changes, paying `RAZE_GOLD_PER_POP` Gold
-    /// per population removed (0 for no-Gold empires) and destroying the city at 0 population.
+    /// per population removed (the same amount of Food for the Inca) and destroying the city at 0 population.
     /// Cleared on any ownership transfer.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub razing: bool,

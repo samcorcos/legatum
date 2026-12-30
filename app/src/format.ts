@@ -1068,7 +1068,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           ...(details ? { details } : {}),
         });
       }
-      if (e.ordered) return line('combat', `${who(ctx, e.by)} razed ${at(ctx, e.at)}${e.sack_gold === undefined ? '' : ` and gained ${e.sack_gold} Gold`}`, {
+      if (e.ordered) return line('combat', `${who(ctx, e.by)} razed ${at(ctx, e.at)}${e.food ? ` and gained ${e.food} Food` : e.sack_gold === undefined ? '' : ` and gained ${e.sack_gold} Gold`}`, {
         at: e.at, players: [e.by, e.from], weight: mine(e.by) ? 2 : 1,
         tone: mine(e.by) ? 'neutral' : 'bad',
       });
@@ -1088,7 +1088,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'CityRazeTick': {
       const cityLabel = ctx.cityName(e.city) === 'a city' ? at(ctx, e.at) : ctx.cityName(e.city);
       const turns = e.population_left === 1 ? '1 turn left' : `${e.population_left} turns left`;
-      const goldPart = e.gold && e.gold > 0 ? ` (+${e.gold} Gold)` : '';
+      const goldPart = e.food ? ` (+${e.food} Food)` : e.gold && e.gold > 0 ? ` (+${e.gold} Gold)` : '';
       const subject = e.owner === ctx.me ? 'You are' : `${who(ctx, e.owner)} ${isOrAre(who(ctx, e.owner))}`;
       return line('combat', `${subject} razing ${cityLabel}: −1 population (${e.population_left} left, ${turns})${goldPart}`, {
         at: e.at, players: [e.owner, e.from], weight: mine(e.owner) || mine(e.from) ? 2 : 1,
@@ -1548,7 +1548,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const assault = combinedAssaults(ctx.events ?? []).get(assaultKey({ kind: 'City', city: e.city, owner: e.from }));
       const garrisonLost = (ctx.events ?? []).some((x) => x.type === 'UnitDestroyed' && x.owner === e.from
         && hexEq(x.at, ctx.cityPos(e.city)));
-      const bounty = e.bounty ? ` and seized ${e.bounty} Gold` : '';
+      const bounty = e.food ? ` and gained ${e.food} Food` : e.bounty ? ` and seized ${e.bounty} Gold` : '';
       // A city coming home to its founder keeps all its population (core `battle.rs::capture_city`).
       const home = ctx.cityFounder?.(e.city) === e.to;
       const homeText = home ? '. The city came home with its full population' : '';

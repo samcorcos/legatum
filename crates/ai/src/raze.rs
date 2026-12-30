@@ -83,8 +83,6 @@ impl Planner<'_> {
             return false;
         };
         let v = self.view();
-        let no_gold =
-            legatum_core::data::no_gold_rules(v.rule_experiments.faction_rules_off, self.faction);
         let horizon = (self.turns_remaining().min(HORIZON) - detail.resistance.max(0)).max(0);
         // Yield per population in hundredths, from our cities past resistance.
         let (out, pop) = self
@@ -154,7 +152,7 @@ impl Planner<'_> {
             0
         };
         // Gradual razing removes 1 pop/turn AFTER combat & ownership transfers, paying
-        // RAZE_GOLD_PER_POP per pop removed (0 for no-Gold empires). A same-turn capture
+        // RAZE_GOLD_PER_POP per pop removed (Food for the Inca). A same-turn capture
         // (`risk.falls`) clears `razing` and cancels this turn's tick and Gold payout, so
         // razing gains nothing when recapture happens first.
         if risk.falls {
@@ -171,11 +169,8 @@ impl Planner<'_> {
         } else {
             turns_to_raze
         };
-        let loot = if no_gold {
-            0
-        } else {
-            expected_ticks.saturating_mul(legatum_core::data::RAZE_GOLD_PER_POP)
-        };
+        // The Inca receive the same amount in Food.
+        let loot = expected_ticks.saturating_mul(legatum_core::data::RAZE_GOLD_PER_POP);
         let regain = if detail.former_owner.is_some() {
             (output + site_vp) * RIVAL_WEIGHT / 100
         } else {
@@ -306,6 +301,8 @@ mod tests {
         assert!(!razes(&v));
         // Nothing left to earn from it: the Gold wins.
         v.turn_limit = Some(v.turn);
+        assert!(razes(&v));
+        v.players.iter_mut().find(|p| p.id == v.me).unwrap().faction = legatum_core::Faction::Inca;
         assert!(razes(&v));
     }
 

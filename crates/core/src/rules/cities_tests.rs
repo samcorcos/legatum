@@ -610,6 +610,28 @@ fn celts_raze_removes_conquered_territory() {
 }
 
 #[test]
+fn inca_raze_food_reaches_a_surviving_city_on_every_tick() {
+    let mut s = test_game(&[(Faction::Inca, 0), (Faction::Rome, 1)]);
+    let home = found(&mut s, P0, at(3, 3));
+    found(&mut s, P1, at(16, 16));
+    let target = found(&mut s, P1, at(11, 5));
+    crate::rules::battle::capture_city(&mut s, target, P0, &mut Vec::new());
+    let c = s.cities.get_mut(&target).unwrap();
+    c.population = 2;
+    c.resistance = 0;
+    c.razing = true;
+    let before = s.cities[&home].food_stored;
+    for tick in 1..=2 {
+        process_razing(&mut s, &mut Vec::new());
+        assert_eq!(
+            s.cities[&home].food_stored,
+            before + tick * data::RAZE_GOLD_PER_POP
+        );
+    }
+    assert!(!s.cities.contains_key(&target));
+}
+
+#[test]
 fn captured_city_raze_pays_loot_releases_land_and_preserves_celtic_sack() {
     let mut s = two_players();
     found(&mut s, P0, at(3, 3));

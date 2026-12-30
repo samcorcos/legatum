@@ -1429,6 +1429,7 @@ mod tests {
         let mut state = legatum_core::new_game(&setup);
         state.players[0].faction = Faction::Athens;
         let razed = |bombed| Event::CityRazed {
+            food: None,
             city: CityId(90),
             from: PlayerId(0),
             by: PlayerId(1),
@@ -2247,12 +2248,14 @@ mod tests {
             battle(true, false),
             battle(false, true),
             Event::CityCaptured {
+                food: None,
                 city: CityId(2),
                 from: PlayerId(1),
                 to: PlayerId(0),
                 bounty: None,
             },
             Event::CityCaptured {
+                food: None,
                 city: CityId(2),
                 from: PlayerId(0),
                 to: PlayerId(1),

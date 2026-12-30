@@ -789,6 +789,7 @@ fn a_city_traded_back_and_forth_counts_once() {
     let mut r = fresh_record(&s, P0, &s.cities[&town], &m);
     let rival = s.cities_of(P1).next().unwrap().id;
     let take = |city| Event::CityCaptured {
+        food: None,
         city,
         from: P1,
         to: P0,
