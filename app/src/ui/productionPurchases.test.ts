@@ -270,6 +270,34 @@ describe('purchase previews', () => {
     expect(why(start(spearman))).toBeNull();
   });
 
+  it('a new Chip Fab counts the Machines that go with the Steel a Haber–Bosch Plant stops', () => {
+    const { client } = fixture();
+    const view = client.view(0);
+    view.rule_experiments = { ...view.rule_experiments, industry: true };
+    view.research!.known = [...view.research!.known, 'NuclearFission'];
+    view.economy.gold = 100_000;
+    const plant: ProductionItem = { kind: 'Building', building: 'HaberBoschPlant' };
+    const city = view.cities.find((c) => c.id === 1)!, other = view.cities.find((c) => c.id === 2)!;
+    const option: ProductionOption = { ...city.detail!.options[0]!, item: { kind: 'Building', building: 'ChipFab' }, supply_need: null, supply_needs: undefined, resource_blocker: null };
+    other.detail!.options.push({ ...other.detail!.options[0]!, item: plant, buy_cost: 100, supply_need: null, supply_needs: undefined, resource_blocker: null });
+    const start = (item: ProductionItem): Order => ({ type: 'SetProductionQueue', city: 2, queue: [item] });
+    const why = (...orders: Order[]) => liveResourceBlocker(view, city, option, pendingSpend(view, orders));
+    // Nothing takes the one Machine that comes in, and it is made of the only Steel.
+    const stockOf = (steel: number) => [stockRow('Silicon', 50), stockRow('Steel', 0, { income: steel, works_take: 1 }), stockRow('Machines', 0, { income: 1, hint: 'Trade for Machines.' })];
+    view.stockpiles = stockOf(1);
+    const none = 'Needs more than 10 Machines: you have 0 free. Trade for Machines.';
+    expect(why()).toBeNull();
+    expect(why(start(plant))).toBe(none);
+    expect(why({ type: 'BuyItem', city: 2, item: plant })).toBe(none);
+    view.stockpiles = stockOf(2);
+    expect(why(start(plant))).toBeNull();
+    view.stockpiles = stockOf(1);
+    other.detail!.producing = plant;
+    option.resource_blocker = none;
+    expect(why()).toBe(none);
+    expect(why(start(spearman))).toBeNull();
+  });
+
   it('walks a mixed queue by resolution phase, using each core view price and supply need', () => {
     const { client, unit } = fixture();
     const view = client.view(0);

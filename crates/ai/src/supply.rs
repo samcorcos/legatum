@@ -3,7 +3,9 @@
 //! a start, purchase or upgrade without the materials is an invalid order.
 
 use legatum_core::kind_set::KindSet;
-use legatum_core::stockpile::{COST, bought_build, has_input, works_inputs, works_take};
+use legatum_core::stockpile::{
+    COST, bought_build, comes_in_beside, has_input, works_inputs, works_take,
+};
 use legatum_core::view::ProductionOption;
 use legatum_core::{Order, PlayerView, ProductionItem, SupplyKind, TechId, industry};
 use std::borrow::Cow;
@@ -60,6 +62,8 @@ pub(crate) fn affordable(view: &PlayerView) -> Cow<'_, PlayerView> {
 #[derive(Clone)]
 pub(crate) struct Stock {
     rows: Option<BTreeMap<SupplyKind, Row>>,
+    /// Haber–Bosch Plants being built or bought this turn.
+    plants: i32,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -102,6 +106,7 @@ impl Stock {
         }
         let mut stock = Self {
             rows: (!rows.is_empty()).then_some(rows),
+            plants: 0,
         };
         let own = view.cities.iter().filter(|c| c.owner == view.me);
         for item in own.filter_map(|c| c.detail.as_ref()?.producing) {
@@ -168,17 +173,22 @@ impl Stock {
 
     /// Whether `item`, if it is new works, has every input in stock or coming in.
     fn feeds(&self, view: &PlayerView, item: ProductionItem) -> bool {
+        let steel = self.row(SupplyKind::Steel).comes_in;
         works_inputs(view.rule_experiments, &techs_for(view, item), item)
             .into_iter()
             .all(|kind| {
                 let row = self.row(kind);
-                has_input(row.free, row.comes_in, row.claimed)
+                let comes_in = comes_in_beside(kind, row.comes_in, steel, self.plants);
+                has_input(row.free, comes_in, row.claimed)
             })
     }
 
     /// Works being built (`sign` 1) take their inputs from what later works count on; works no
     /// longer being built (`sign` -1) don't.
     fn claim(&mut self, view: &PlayerView, item: ProductionItem, sign: i32) {
+        if item == industry::PLANT {
+            self.plants += sign;
+        }
         for (kind, n) in works_take(view.rule_experiments, &techs_for(view, item), item) {
             if let Some(row) = self.rows.as_mut().and_then(|rows| rows.get_mut(&kind)) {
                 row.claimed += sign * n;
@@ -447,6 +457,29 @@ mod tests {
         let bought = vec![buy, set(2, works)];
         assert_eq!(within_budget(&stocks(0, 2), bought.clone()), bought[..1]);
         assert_eq!(within_budget(&stocks(0, 3), bought.clone()), bought);
+    }
+
+    /// The Steel a Haber–Bosch Plant stops makes no Machines for a Chip Fab.
+    #[test]
+    fn a_chip_fab_does_not_count_machines_a_plant_stops() {
+        let fab = ProductionItem::Building {
+            building: BuildingKind::ChipFab,
+        };
+        let mut v = view(0);
+        v.rule_experiments.industry = true;
+        let orders = vec![set(1, industry::PLANT), set(2, fab)];
+        for (steel, fed) in [(1, 1), (2, 2)] {
+            v.stockpiles = vec![
+                stockpile(SupplyKind::Silicon, 50, 0),
+                stockpile(SupplyKind::Oil, 50, 0),
+                stockpile(SupplyKind::Steel, 0, steel),
+                stockpile(SupplyKind::Machines, 0, 1),
+            ]
+            .into();
+            assert_eq!(within_budget(&v, orders[1..].to_vec()), orders[1..]);
+            let kept = within_budget(&v, orders.clone());
+            assert_eq!(kept, orders[..fed], "+{steel} Steel");
+        }
     }
 
     #[test]

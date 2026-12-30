@@ -122,15 +122,26 @@ impl<'v> PlannedStock<'v> {
         row.works_take + new
     }
 
+    /// The Haber–Bosch Plants being built outside `except` or bought this turn.
+    fn plants(&self, except: Option<CityId>) -> i32 {
+        let builds = self.builds.iter();
+        let builds = builds.filter(|&(&city, _)| Some(city) != except);
+        let items = builds.map(|(_, item)| item).chain(&self.bought);
+        items.filter(|&&item| item == industry::PLANT).count() as i32
+    }
+
     /// The first input a new Factory, Munitions Works or Chip Fab would lack (`stockpile::works_inputs`).
     fn short_input(&self, item: ProductionItem, except: Option<CityId>) -> Option<&StockpileView> {
         let inputs = stockpile::works_inputs(self.rules, &self.techs, item);
+        let steel = self.rows.iter().find(|row| row.kind == SupplyKind::Steel);
+        let steel = steel.map_or(0, |row| row.comes_in);
+        let plants = self.plants(except);
         // In the engine's order, so both name the same material.
         self.rows.iter().find(|row| {
             inputs.contains(&row.kind)
                 && !stockpile::has_input(
                     self.free(row.kind, except),
-                    row.comes_in,
+                    stockpile::comes_in_beside(row.kind, row.comes_in, steel, plants),
                     self.claimed(row, except),
                 )
         })
@@ -735,6 +746,73 @@ mod tests {
         let late = [factory.clone(), settler.clone()];
         assert_as_the_engine(&s, &late, &[0], "given up after");
         assert_as_the_engine(&s, &[settler, factory], &[], "given up first");
+    }
+
+    /// Machines are made of the Steel a Haber–Bosch Plant stops, so a new Chip Fab can't count on them.
+    #[test]
+    fn a_plant_started_or_bought_counts_for_a_new_chip_fab_as_in_the_engine() {
+        let (mut s, [a, b], _) = fixture();
+        s.setup.industry = true;
+        s.setup = industry::apply(&s.setup);
+        s.player_mut(ME).techs.extend(TechId::ALL);
+        let around = hex(2, 2).neighbors();
+        for (tile, resource) in [
+            (around[0], legatum_core::resources::Resource::Iron),
+            (around[1], legatum_core::resources::Resource::Oil),
+        ] {
+            let tile = s.map.get_mut(tile).unwrap();
+            tile.resource = Some(resource);
+            tile.owner = Some(ME);
+            tile.city = Some(a);
+        }
+        for city in [a, b] {
+            s.cities.get_mut(&city).unwrap().population = 20;
+        }
+        legatum_core::economy::install_building(
+            s.cities.get_mut(&a).unwrap(),
+            BuildingKind::Factory,
+        );
+        let build = |city, item| Order::SetProduction { city, item };
+        let fab = build(
+            b,
+            ProductionItem::Building {
+                building: BuildingKind::ChipFab,
+            },
+        );
+        let plant = build(a, industry::PLANT);
+        let bought = Order::BuyItem {
+            city: a,
+            item: industry::PLANT,
+        };
+        stock(&mut s, 0, &[(SupplyKind::Silicon, 50)]);
+        let machines = |s: &GameState| {
+            let rows = stockpile::views(s, ME);
+            let row = rows.iter().find(|r| r.kind == SupplyKind::Machines);
+            row.unwrap().comes_in
+        };
+        assert_eq!(machines(&s), 1);
+        assert_as_the_engine(&s, std::slice::from_ref(&fab), &[], "no Plant");
+        let first = [plant.clone(), fab.clone()];
+        assert_as_the_engine(&s, &first, &[1], "a Plant first");
+        assert_as_the_engine(&s, &[bought, fab.clone()], &[1], "a Plant bought first");
+        assert_as_the_engine(&s, &[fab.clone(), plant], &[], "a Plant after");
+        s.cities.get_mut(&a).unwrap().producing = Some(industry::PLANT);
+        assert_eq!(machines(&s), 1);
+        assert_as_the_engine(&s, std::slice::from_ref(&fab), &[0], "a Plant going");
+        let settler = build(
+            a,
+            ProductionItem::Unit {
+                unit: UnitKind::Settler,
+            },
+        );
+        assert_as_the_engine(&s, &[settler, fab.clone()], &[], "given up first");
+        // Machines in stock are enough, whatever the Plant stops.
+        stock(
+            &mut s,
+            0,
+            &[(SupplyKind::Silicon, 50), (SupplyKind::Machines, 11)],
+        );
+        assert_as_the_engine(&s, &[fab], &[], "Machines in stock");
     }
 
     #[test]

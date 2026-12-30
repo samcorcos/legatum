@@ -179,9 +179,13 @@ const givenBack = (stock: Stock, back: readonly SupplyKind[]): Stock =>
 /** `stock` with what `works` would take each turn added to what the standing works take (core `stockpile::claimed`). */
 function withWorks(view: PlayerView, stock: Stock, works: readonly (ProductionItem | null)[]): Stock {
   const takes = works.map((item) => worksTake(item, view.research?.known ?? [], isIndustryMode(view)));
+  // Each Haber–Bosch Plant stops 1 of the Steel that comes in, and Machines are made of Steel (core `stockpile::comes_in_beside`).
+  const plants = works.filter((item) => item?.kind === 'Building' && item.building === 'HaberBoschPlant').length;
+  const steel = (stock.find((s) => s.kind === 'Steel')?.comes_in ?? 0) - plants;
   return stock.map((s) => {
     const more = takes.reduce((n, take) => n + (take[s.kind] ?? 0), 0);
-    return more ? { ...s, works_take: (s.works_take ?? 0) + more } : s;
+    const comesIn = plants && s.kind === 'Machines' ? Math.max(0, Math.min(s.comes_in ?? 0, steel)) : s.comes_in;
+    return more || comesIn !== s.comes_in ? { ...s, works_take: (s.works_take ?? 0) + more, comes_in: comesIn } : s;
   });
 }
 
@@ -486,9 +490,9 @@ function liveShortage(view: PlayerView, city: CityView, option: ProductionOption
     set_aside: Math.max(0, (s.set_aside ?? 0) - (back.includes(s.kind) ? COST : 0)),
   }));
   const building = view.cities.flatMap((c) => (c.owner !== view.me || (credit.start && c.id === city.id) ? [] : [c.detail?.producing ?? null]));
-  const before = withWorks(view, given(view.stockpiles ?? [], start, false), building);
-  const after = withWorks(view, given(pending.stock, now, credit.own !== undefined), pending.otherWorks(credit.now ? city.id : null, credit.own));
-  if (after.every((s, i) => freeStock(s) === freeStock(before[i]!) && s.works_take === before[i]!.works_take)) return base;
+  const before = given(withWorks(view, view.stockpiles ?? [], building), start, false);
+  const after = given(withWorks(view, pending.stock, pending.otherWorks(credit.now ? city.id : null, credit.own)), now, credit.own !== undefined);
+  if (after.every((s, i) => freeStock(s) === freeStock(before[i]!) && s.works_take === before[i]!.works_take && s.comes_in === before[i]!.comes_in)) return base;
   return materialShortage(after, kinds) ?? inputShortage(after, inputs);
 }
 
