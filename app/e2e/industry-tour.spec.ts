@@ -119,8 +119,8 @@ for (const vp of VIEWPORTS) {
       await page.getByRole('button', { name: /Start game/i }).click();
       await expect(page.locator('.loading-screen')).toHaveCount(0, { timeout: 90_000 });
       await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 30_000 });
-      await expect(page.getByTestId('supply-Steel')).toHaveCount(0);
-      await expect(page.getByTestId('supply-Machines')).toHaveCount(0);
+      await expect(page.getByTestId('supply-Steel')).toHaveCount(0); // gate-allow: the app builds this id from the resource name
+      await expect(page.getByTestId('supply-Machines')).toHaveCount(0); // gate-allow: the app builds this id from the resource name
 
       // Verify the live engine view has `industry` enabled, then advance a real turn past turn 1.
       const hasIndustry = await page.evaluate(() => {
@@ -146,8 +146,8 @@ for (const vp of VIEWPORTS) {
       const endAnyway = page.getByRole('button', { name: 'End turn anyway', exact: true });
       if (await endAnyway.isVisible({ timeout: 3_000 }).catch(() => false)) await endAnyway.click();
       await expect(page.getByTestId('turn-number')).toHaveText('2', { timeout: 60_000 });
-      await expect(page.getByTestId('supply-Steel')).toHaveCount(0);
-      await expect(page.getByTestId('supply-Machines')).toHaveCount(0);
+      await expect(page.getByTestId('supply-Steel')).toHaveCount(0); // gate-allow: the app builds this id from the resource name
+      await expect(page.getByTestId('supply-Machines')).toHaveCount(0); // gate-allow: the app builds this id from the resource name
     });
 
     test('Command search connects units and materials in both directions', async ({ page }) => {
@@ -487,9 +487,9 @@ for (const vp of VIEWPORTS) {
       });
 
       // Verify Steel, Munitions & Machines chips appear cleanly in TopBar with spare/total.
-      const steelChip = page.getByTestId('supply-Steel');
-      const munitionsChip = page.getByTestId('supply-Munitions');
-      const machinesChip = page.getByTestId('supply-Machines');
+      const steelChip = page.getByTestId('supply-Steel'); // gate-allow: the app builds this id from the resource name
+      const munitionsChip = page.getByTestId('supply-Munitions'); // gate-allow: the app builds this id from the resource name
+      const machinesChip = page.getByTestId('supply-Machines'); // gate-allow: the app builds this id from the resource name
       await expect(steelChip).toHaveText('1/3');
       await expect(munitionsChip).toHaveText('1/2');
       await expect(machinesChip).toHaveText('1/2');
@@ -601,7 +601,7 @@ for (const vp of VIEWPORTS) {
         return starvedTank.id;
       }, { tankId: staged.tankId, donorId: staged.donorId });
       expect(starvedId).toBe(950);
-      await expect(page.getByTestId('supply-Machines')).toHaveText('0/1');
+      await expect(page.getByTestId('supply-Machines')).toHaveText('0/1'); // gate-allow: the app builds this id from the resource name
       // gate-allow: the shared shortage formatter now inserts the material name.
       const missingMachines = 'no Machines';
       await expect(page.getByTestId('unit-unsupplied-steel')).toContainText(`${missingMachines} supply — Working Factories make Machines from Steel and Oil`);

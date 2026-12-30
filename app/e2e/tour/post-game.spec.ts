@@ -93,7 +93,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
         // out one empire and fades every other line (8.9.4 review: the shot showed Byzantium picked out).
         await p.mouse.move(5, size.height / 2);
         await shot(p, size, `${prefix}a-end-report-race-${fixture}`);
-        const tabs = [['growth', 'b-end-report-growth'], ['timeline', 'c-end-report-timeline'], ['stats', 'd-end-report-stats']] as const;
+        const tabs = [['growth', 'b-end-report-growth'], ['timeline', 'c-end-report-timeline'], ['stats', 'd-end-report-stats']] as const; // gate-allow: screenshot names
         for (const [tab, name] of tabs) {
           await p.locator(`[role="tab"][data-tab="${tab}"]`).click();
           await p.mouse.move(5, size.height / 2);
