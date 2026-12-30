@@ -1122,20 +1122,6 @@ impl ScriptedBrain {
 }
 
 impl ScriptedBrain {
-    /// Diagnostics: how this AI scores an Alliance with `other` this turn and what vetoed or
-    /// dragged it down.
-    #[doc(hidden)]
-    pub fn alliance_diagnosis(
-        &self,
-        view: &PlayerView,
-        other: legatum_core::TeamId,
-        tyrant: Option<legatum_core::TeamId>,
-    ) -> crate::AllianceDiagnosis {
-        let affordable = crate::supply::affordable(view);
-        self.planner_through_plan(&affordable, false)
-            .alliance_diagnosis(other, tyrant)
-    }
-
     /// Diagnostics: how this AI would answer a Peace with `against` this turn, as its
     /// diplomacy sees it (after the plan is chosen), and why.
     #[doc(hidden)]

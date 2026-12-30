@@ -1107,11 +1107,6 @@ impl SearchBrain {
         self.inner.op_ranker = Some(config);
         self
     }
-
-    #[doc(hidden)]
-    pub fn scripted(&self) -> &ScriptedBrain {
-        &self.inner
-    }
 }
 
 impl Brain for SearchBrain {
