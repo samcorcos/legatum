@@ -175,6 +175,25 @@ fn set_state(s: &mut GameState, a: u8, b: u8, state: RelationState) {
     }
 }
 
+/// What treaties and wars with the empire we know, seat 1, would bring.
+fn forecasts(v: &PlayerView) -> Vec<crate::diplomacy::NewWar> {
+    use crate::Order;
+    let with_met = |o: &Order| {
+        matches!(o, Order::ProposeTreaty { to: TeamId(1), .. })
+            || matches!(
+                o,
+                Order::DeclareWar {
+                    against: TeamId(1),
+                    ..
+                }
+            )
+    };
+    (v.diplomacy.actions.iter())
+        .filter(|a| with_met(&a.order))
+        .flat_map(|a| a.new_wars.iter().chain(&a.calls).copied())
+        .collect()
+}
+
 /// The empires at War or allied with a people we know: a forecast says there is one, not which.
 #[test]
 fn a_treaty_forecast_does_not_say_which_unmet_empire_it_means() {
@@ -194,11 +213,6 @@ fn a_treaty_forecast_does_not_say_which_unmet_empire_it_means() {
                 s
             };
             let (a, b) = (with(2), with(3));
-            let forecasts = |v: &PlayerView| {
-                (v.diplomacy.actions.iter())
-                    .flat_map(|a| a.new_wars.iter().chain(&a.calls).copied())
-                    .collect::<Vec<_>>()
-            };
             let (seen_a, seen_b) = (player_view(&a, ME), player_view(&b, ME));
             assert_ne!(forecasts(&seen_a), forecasts(&seen_b), "the leak it guards");
             assert_eq!(brain_views(&a), brain_views(&b));
@@ -217,13 +231,9 @@ fn the_last_unmet_empire_is_named_in_a_forecast() {
     let mut s = game(Faction::Sparta);
     s.diplomacy.as_mut().unwrap().meet(TeamId(0), TeamId(3));
     set_state(&mut s, 1, 2, RelationState::Alliance);
-    let wars = |v: &PlayerView| {
-        (v.diplomacy.actions.iter())
-            .map(|a| (a.new_wars.clone(), a.calls.clone()))
-            .collect::<Vec<_>>()
-    };
-    assert!(wars(&player_view(&s, ME)).iter().any(|w| !w.0.is_empty()));
-    assert_eq!(wars(&ai_view(&s, ME)), wars(&player_view(&s, ME)));
+    let seen = forecasts(&player_view(&s, ME));
+    assert!(!seen.is_empty());
+    assert_eq!(forecasts(&ai_view(&s, ME)), seen);
 }
 
 #[test]

@@ -201,11 +201,14 @@ pub fn hide_unmet(view: &mut PlayerView) {
 /// could work out.
 struct Unnamed(Vec<(TeamId, TeamId)>);
 
+/// One thing a forecast says of an unknown empire: which list and side it is on, and the empire opposite.
+type Line = (u8, Option<TeamId>);
+
 impl Unnamed {
     fn new(unknown: &[TeamId], wars: &[NewWar], calls: &[NewWar], agree: &[TeamId]) -> Self {
         // What the forecast says of each, with every other unknown empire left unnamed.
         let known = |t: TeamId| (!unknown.contains(&t)).then_some(t);
-        let mut said: Vec<(Vec<(u8, Option<TeamId>)>, TeamId)> = unknown
+        let mut said: Vec<(Vec<Line>, TeamId)> = unknown
             .iter()
             .map(|t| {
                 let pairs = |list: &[NewWar], kind: u8| {
