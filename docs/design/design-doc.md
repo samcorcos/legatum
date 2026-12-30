@@ -120,8 +120,8 @@ Every player, human or AI, plans at the same time. When everyone locks in (or th
 4. Movement rounds with melee combat (looping until nobody advances; moving onto a hostile unit or city is the attack, and meeting engagements resolve simultaneously), followed by barbarian camp clearing.
 5. Pillaging and city founding.
 6. Elimination (an empire with no cities is eliminated and its remaining army turns barbarian rebel), resting heal and fortification, and Heal-order wake-ups.
-7. City production, growth, Gold income and upkeep, research, borders, roads, then stockpiles (deposits pay in, works run).
-8. Scoring and victory checks, the diplomacy boundary (treaties, calls to arms, Peace, coalition pledges and pact upkeep; under the Limited wars beta, diplomacy and city settlement run just before scoring), and turn advance.
+7. City production, growth, Gold income and upkeep, research, borders and roads.
+8. Scoring and victory checks, the diplomacy boundary (treaties, calls to arms, Peace, coalition pledges and pact upkeep), then stockpiles (deposits pay in, works run) and turn advance. Under the Limited wars beta the order is diplomacy, city settlement, stockpiles, then scoring.
 
 Full order vocabulary and phase details live in [`.claude/skills/legatum-rules/references/turn-and-orders.md`](../../.claude/skills/legatum-rules/references/turn-and-orders.md).
 

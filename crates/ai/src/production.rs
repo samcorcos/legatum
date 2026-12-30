@@ -12437,6 +12437,8 @@ mod coastal_fish_tests {
         });
         v.stockpiles = vec![legatum_core::stockpile::StockpileView {
             set_aside: 10,
+            set_aside_by: Vec::new(),
+            keep: legatum_core::stockpile::KEPT,
             ..crate::fixture::stockpile(SupplyKind::Machines, 20, 0)
         }]
         .into();

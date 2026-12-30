@@ -944,7 +944,7 @@ fn resource_terms_need_the_reveal_the_stock_and_no_double_promise() {
             amount: 3,
         }],
     );
-    assert!(errors(&s, 0, &[too_much])[0].contains("you can spare 2"));
+    assert!(errors(&s, 0, &[too_much])[0].contains("you have 2 free"));
 
     // Cumulative same-turn overcommit (2 to P1 + 1 to P2 = 3 > 2) rejects the second order.
     let errs = errors(
@@ -1293,7 +1293,7 @@ fn resolver_enforces_evolving_capacity_and_validation_rolls_back_rejected_orders
         .id;
     let accept_errs = errors(&with_req, 1, &[accept(req_id)]);
     assert!(
-        accept_errs.iter().any(|e| e.contains("you can spare 0")),
+        accept_errs.iter().any(|e| e.contains("you have 0 free")),
         "target's own accept path must still enforce private reservations: {accept_errs:?}"
     );
 
@@ -1352,7 +1352,7 @@ fn resolver_enforces_evolving_capacity_and_validation_rolls_back_rejected_orders
     assert!(
         events
             .iter()
-            .any(|e| matches!(e, Event::OrderFailed { player, reason } if *player == PlayerId(0) && reason.contains("Iron") && reason.contains("spare"))),
+            .any(|e| matches!(e, Event::OrderFailed { player, reason } if *player == PlayerId(0) && reason.contains("Iron") && reason.contains("free"))),
         "second over-capacity proposal must emit OrderFailed: {events:?}"
     );
 }
@@ -1396,7 +1396,7 @@ fn requested_and_bundled_resources_move_with_peace_alliance_and_open_borders() {
             amount: -2,
         }],
     );
-    assert!(errors(&s, 3, &[too_much_req])[0].contains("can spare 1"));
+    assert!(errors(&s, 3, &[too_much_req])[0].contains("has 1 free"));
 
     // 2. Bundled into Alliance: P0 offers Alliance + 1 Iron to P3.
     let ally = propose_trade(

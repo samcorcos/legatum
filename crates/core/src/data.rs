@@ -1155,7 +1155,7 @@ pub fn tech_card_effect_list(
                 "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
                 Other,
             ),
-            ("Stealth aircraft use Silicon instead of Oil", Other),
+            ("Stealth aircraft cost Silicon instead of Oil", Other),
             ("Hangars hold 3 aircraft", Other),
         ],
         RecursiveAi => &[
@@ -1342,9 +1342,9 @@ pub fn tech_card_effects_in(
     match tech {
         TechId::SteamPower => {
             effects.push(if faction == Faction::Germany {
-                "Improved Iron deposits supply +4 Iron"
+                "Each improved Iron deposit gives +4 more Iron a turn"
             } else {
-                "Improved Iron deposits supply +2 Iron"
+                "Each improved Iron deposit gives +2 more Iron a turn"
             });
         }
         TechId::FusionPower => {

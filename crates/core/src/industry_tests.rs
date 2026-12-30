@@ -859,10 +859,7 @@ fn a_bought_unit_leaves_the_materials_of_the_build_in_progress_alone() {
     s.cities.get_mut(&c1).unwrap().production_stored = 0;
     stock(&mut s, p0, &[(SupplyKind::Microchips, 10)]);
     let short = economy::buy_blocker(&s, &s.cities[&c2], drone).unwrap();
-    assert!(
-        short.contains("you have 10, with 10 set aside for builds in progress"),
-        "{short}"
-    );
+    assert!(short.contains("you have 0 free"), "{short}");
     stock(&mut s, p0, &[(SupplyKind::Microchips, 20)]);
     assert_eq!(economy::buy_blocker(&s, &s.cities[&c2], drone), None);
     let orders = vec![crate::Order::BuyItem {

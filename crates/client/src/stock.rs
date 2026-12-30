@@ -103,7 +103,7 @@ impl<'v> PlannedStock<'v> {
 
     /// The first input a new Munitions Works or Chip Fab would lack (`stockpile::works_inputs`).
     fn short_input(&self, item: ProductionItem, except: Option<CityId>) -> Option<&StockpileView> {
-        let inputs = stockpile::works_inputs(&self.techs, item);
+        let inputs = stockpile::works_inputs(self.rules, &self.techs, item);
         // In the engine's order, so both name the same material.
         self.rows.iter().find(|row| {
             inputs.contains(&row.kind)
@@ -192,6 +192,12 @@ impl<'v> PlannedStock<'v> {
         }
     }
 
+    fn return_siege(&mut self) {
+        if let Some(kind) = industry::siege_supply_kind(self.rules) {
+            *self.held.entry(kind).or_default() += COST;
+        }
+    }
+
     /// A free technology can waive what a building needs (Fusion Power).
     pub(crate) fn learn(&mut self, tech: TechId) {
         self.techs.insert(tech);
@@ -248,6 +254,7 @@ impl<'v> PlannedStock<'v> {
                     Some(reason) => short.push(Shortage { index, reason }),
                     None => self.pay_siege(),
                 },
+                Order::RemoveSiege { .. } if u.siege => self.return_siege(),
                 _ => {}
             }
         }
@@ -527,7 +534,7 @@ mod tests {
     }
 
     #[test]
-    fn a_switched_build_returns_its_materials_and_nothing_else_does() {
+    fn a_switched_build_and_removed_siege_return_their_materials() {
         let (mut s, [a, b], [u, v]) = fixture();
         let phalangite = ProductionItem::Unit {
             unit: UnitKind::Phalangite,
@@ -551,7 +558,8 @@ mod tests {
             ("a disbanded unit", Order::DisbandUnit { unit: u }),
         ] {
             let orders = [first, Order::UpgradeSiege { unit: v }];
-            assert_as_the_engine(&s, &orders, &[1], case);
+            let refused: &[usize] = if case == "removed Siege" { &[] } else { &[1] };
+            assert_as_the_engine(&s, &orders, refused, case);
         }
     }
 
