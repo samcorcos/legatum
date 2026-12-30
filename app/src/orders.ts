@@ -32,7 +32,7 @@ import { eligibleUpgradeTarget, pendingSpend } from './ui/productionPurchases';
 import { hasRangedShot } from './rangedTargets';
 import { isKnownOrderKind } from './orderDecoding';
 import { peaceScope, peaceScopeForAction } from './peaceScope';
-import { settledCount } from './limitedWars';
+import { actTitle, demandName, ourAct, settledCount } from './limitedWars';
 import { perkName } from './promotion';
 import { sweepNext } from './sweep';
 import { missionText } from './missions/catalog';
@@ -432,7 +432,7 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
       const terms = sentOfferGold(o);
       return `${label}${cost ? `${cost} on activation` : ''}${terms ? ` · ${terms}` : ''} · arrives turn ${view.turn + 1}`;
     }
-    case 'ProposeSettlement': return `Offer Peace to ${them(o.to)}: ${settledCount(o.cities.length)} · arrives turn ${view.turn + 1}`;
+    case 'ProposeSettlement': return `${actTitle(view, o.to, ourAct(view, o))}: ${settledCount(o.cities.length)} · ${o.impose ? 'from' : 'arrives'} turn ${view.turn + 1}`;
     case 'RespondToProposal':
       if (call) {
         const lapse = o.accept && joinLapse(view, call);
@@ -441,12 +441,13 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
       }
       if (proposal && (proposal.kind ?? 'Peace') === 'Peace') {
         const scope = peaceScope(view, proposal);
-        const label = o.accept ? `Accept ${scope.subject}; when both teams agree, it ${scope.ending}.`
-          : `Decline ${scope.subject}; your wars continue.`;
+        const subject = demandName(view, proposal) ?? scope.subject;
+        const label = o.accept ? `Accept ${subject}; when both teams agree, it ${scope.ending}.`
+          : `Decline ${subject}; your wars continue.`;
         return `${[label, scope.reason].filter(Boolean).join(' ')}${cost} · takes effect turn ${view.turn + 1}`;
       }
       return `${o.accept ? 'Accept' : 'Decline'} ${kind} ${offer('from')}${cost} · takes effect turn ${view.turn + 1}`;
-    case 'WithdrawProposal': return `Withdraw ${kind} ${offer('to')} · takes effect turn ${view.turn + 1}`;
+    case 'WithdrawProposal': return `Withdraw ${(proposal && demandName(view, proposal)) ?? `${kind} ${offer('to')}`} · takes effect turn ${view.turn + 1}`;
     case 'SetAutomation':
       return `${unit(o.unit)}: ${o.automation ? 'exploring by itself' : 'stop auto-explore'}${o.path?.length ? ` → ${coord(o.path[o.path.length - 1])}` : ''}`;
     case 'SetAutoFire': return `${unit(o.unit)}: ${o.enabled ? 'auto-fire from city' : 'stop auto-fire'}`;

@@ -119,7 +119,7 @@ export function TradeCell({ row, kind, empire, onOpenDeal }: {
     const cancel = () => useGame.getState().editOrders((current) => current.filter((o) => !sameDiplomaticAction(o, row.action!.order)));
     return <span className="trade-cell queued" data-testid="trade-cell" data-status="queued">
       <span className="trade-cell-value"><span className="trade-check" aria-hidden="true">✓</span> {price.headline}</span>
-      <button type="button" className="trade-cancel" aria-label={`Cancel the ${treatyLabel(kind)} offer to ${withThe(empire)}`} onClick={cancel}>Cancel</button>
+      <button type="button" className="trade-cancel" aria-label={row.reason ? `Cancel: ${row.reason}` : `Cancel the ${treatyLabel(kind)} offer to ${withThe(empire)}`} onClick={cancel}>Cancel</button>
     </span>;
   }
   // A refusal or a lapse is said in place: a button would only open a deal they turn down.

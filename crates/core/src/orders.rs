@@ -48,6 +48,10 @@ pub enum Order {
         to: TeamId,
         #[serde(default)]
         cities: Vec<CityId>,
+        /// Not an offer: Peace on these terms this turn, which an enemy with no free city can't
+        /// refuse (`limited_wars::impose_blocker`).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        impose: bool,
     },
     /// Join (`join`) or leave the coalition pact against `against`, the race panel's coalition
     /// target (rules 97, `diplomacy::pact`). Takes effect at the turn boundary; one per turn.

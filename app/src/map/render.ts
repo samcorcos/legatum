@@ -2228,7 +2228,8 @@ export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFoc
       return [{
         kind: 'production',
         fraction: 0,
-        text: 'Outpost',
+        // Limited wars: an army holds it, and it is nobody's outpost until Peace.
+        text: c.occupied_from == null ? 'Outpost' : 'Occupied',
         paused: true,
         icon: 'fortify',
         inkIcon: true,

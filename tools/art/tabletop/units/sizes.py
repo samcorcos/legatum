@@ -99,8 +99,10 @@ def rockets(rest, driven, road, scale):
     spare = [p for p in truck if 1.5 < front - p[1] < 2.1 and p[2] > 2.3]
     cab = [p for p in truck if p[2] > 2.59 and abs(p[0]) < 0.95]
     nose = [p for p in truck if abs(p[0]) < 0.6 and p[2] > 1.55]
+    # Measure the complete launcher in travel order, including the projecting hub caps and mirrors.
+    outside = [p for bone, points in driven.items() if bone != 0 for p in points]
     sizes = {
-        "length": span(truck, 1), "width": span(truck + tubes, 0), "road height": high(driven[2], 2), "cab roof": high([p for p in truck if abs(p[0]) < 0.8], 2),
+        "length": span(truck, 1), "width": span(outside, 0), "road height": high(driven[2], 2), "cab roof": high([p for p in truck if abs(p[0]) < 0.8], 2),
         "front to middle axle": front - mid, "middle to rear axle": mid - rear, "track": 2 * middle([p for p in wheels[0] if abs(p[2] - 0.63) > 0.5], 0),
         "wheel": span(wheels[0], 2), "tyre width": tyre(wheels[0]), "tube length": span(along, 1), "launcher pivot behind front axle": front - pivot[0],
         "launcher pivot height": pivot[1], "cab back behind front axle": front - low(cab, 1), "nose ahead of front axle": high(nose, 1) - front}

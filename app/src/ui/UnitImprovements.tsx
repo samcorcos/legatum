@@ -1,12 +1,13 @@
 import { useId } from 'react';
 import type { ReactNode } from 'react';
-import type { Breakdown, Faction, PlayerView, SupplyKind, TechId, UnitKind, UnitView } from '../types';
+import type { Breakdown, CityView, Faction, PlayerView, SupplyKind, TechId, UnitKind, UnitView } from '../types';
 import { builtInSiege, isNoGoldPlayer, itemName, siegeExplained, techName, unitClass, unitStatsFor, unitRequires } from '../data';
 import { isIndustryMode } from '../industry';
 import { siegeTier } from '../combat';
 import { strengthBonus } from '../promotion';
 import { removeSiegeSelected, siegeSelected, upgradeSelected } from '../commands';
 import { tileIndex } from '../hex';
+import { isOccupied } from '../limitedWars';
 import { Amounts } from './Amounts';
 import { thousands } from '../score';
 import { COST, costText, freeStock, materialShortage } from '../stockpile';
@@ -195,8 +196,8 @@ export type UpgradeCheck = {
   heldBack?: ResolvedUpgradePlan['heldBack'];
 };
 
-/** The unit stands in an occupied outpost of its owner's (core `provinces::in_unannexed_outpost_territory`). */
-const standsInOutpost = (unit: UnitView, view: PlayerView): boolean => view.cities.some(
+/** The occupied outpost of its owner's the unit stands in (core `provinces::in_unannexed_outpost_territory`). */
+const outpostUnder = (unit: UnitView, view: PlayerView): CityView | undefined => view.cities.find(
   (c) => c.owner === unit.owner
     && c.detail?.disposition != null && c.detail.disposition !== 'Annexed'
     && ((c.pos.q === unit.pos.q && c.pos.r === unit.pos.r)
@@ -205,7 +206,7 @@ const standsInOutpost = (unit: UnitView, view: PlayerView): boolean => view.citi
 
 /** The unit has equipped Siege that can come off here (core `rules::siege::check_remove`). */
 export const canRemoveSiege = (unit: UnitView, view: PlayerView): boolean => !!unit.siege && unit.owner === view.me
-  && view.tiles[tileIndex(unit.pos, view.width, view.height)]?.owner === view.me && !standsInOutpost(unit, view);
+  && view.tiles[tileIndex(unit.pos, view.width, view.height)]?.owner === view.me && !outpostUnder(unit, view);
 
 /**
  * Why an upgrade can or can't happen, checked like the engine does (the technology, the unit
@@ -225,7 +226,8 @@ export function upgradeCheck(
   const tech = unitRequires(to, industry);
   const hasTech = !tech || view.research.known.includes(tech);
   const noGold = isNoGoldPlayer(view, unit.owner);
-  const inUnannexedOutpost = standsInOutpost(unit, view);
+  const outpost = outpostUnder(unit, view), inUnannexedOutpost = !!outpost;
+  const held = outpost && isOccupied(outpost) ? 'occupied city' : 'occupied outpost';
   const inOwnCity = view.cities.some((c) => c.owner === unit.owner && c.pos.q === unit.pos.q && c.pos.r === unit.pos.r);
   const inTerritory = view.tiles[tileIndex(unit.pos, view.width, view.height)]?.owner === view.me;
   const inSpot = !inUnannexedOutpost && (noGold ? inOwnCity : inTerritory);
@@ -238,13 +240,13 @@ export function upgradeCheck(
   const needs = [
     ...(tech ? [{ label: techName(tech, industry), met: hasTech }] : []),
     inUnannexedOutpost
-      ? { label: 'outside an occupied outpost', met: false }
+      ? { label: `outside an ${held}`, met: false }
       : { label: noGold ? 'in your own city' : 'in your territory', met: inSpot },
     ...(!noGold && cost !== null ? [{ label: `${thousands(cost)} Gold`, met: affordable }] : []),
     ...supplies.map(material),
   ];
   const blocker = !hasTech ? `Research ${techName(tech!, industry)} first`
-    : inUnannexedOutpost ? 'Units cannot upgrade in an occupied outpost.'
+    : inUnannexedOutpost ? `Units cannot upgrade in an ${held}.`
     : !inSpot ? (noGold ? UPGRADE_INCA_CITY : UPGRADE_TERRITORY)
     : !noGold && cost !== null && !affordable ? `Needs ${thousands(cost)} Gold (${goldOnHand(gold, view)})`
     : supplyBlocker
