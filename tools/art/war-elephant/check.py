@@ -105,6 +105,31 @@ def main(folder):
     def within(what, value, span):
         say(what, f"{value:.2f} (wanted {span[0]} to {span[1]})", span[0] <= value <= span[1])
 
+    # Check every joint, including the last step back into the first. A knee used to reverse as the foot passed the hip.
+    march = pack.list["clips"]["march"]
+    walk = pack.poses[march["first"] : march["first"] + march["count"]]
+    turns = walk[:, :, :, :3]
+    trace = (turns * np.roll(turns, -1, axis=0)).sum((2, 3))
+    angle = np.degrees(np.arccos(np.clip((trace.min() - 1) / 2, -1, 1)))
+    say("largest turn between march rows", f"{angle:.1f} degrees", angle <= 50)
+    # A long stride can keep all the feet level by bending even the legs that carry the animal.
+    center = walk[:, B["body"]] @ [0, -6, 19.5, 1]
+    drop = np.abs(center[:, 2] - 19.5).max()
+    say("height change at the middle of the back", f"{drop:.2f}", drop < 0.15)
+    roll = np.degrees(np.arctan2(turns[:, B["body"], 2, 0], turns[:, B["body"], 2, 2]))
+    change = np.abs(roll - np.roll(roll, 1)).max()
+    say("sideways tilt between march rows", f"{change:.2f} degrees", change < 0.2)
+    for foot, points in PARTS["legs"].items():
+        hip, knee, ankle = np.column_stack((points, np.ones(3)))
+        upper, lower, sole = (walk[:, B[f"{foot}.{part}"]] for part in ("upper", "lower", "foot"))
+        gap = np.linalg.norm(lower @ ankle - sole @ ankle, axis=1).max()
+        say(f"{foot} ankle gap in the march", f"{gap:.3f}", gap < 0.02)
+        down = np.abs((sole @ ankle)[:, 2] - ankle[2]) < 0.05
+        a, b = upper @ (knee - hip), lower @ (ankle - knee)
+        cosine = (a * b).sum(1) / (np.linalg.norm(a, axis=1) * np.linalg.norm(b, axis=1))
+        bend = np.degrees(np.arccos(np.clip(cosine[down].min(), -1, 1)))
+        say(f"{foot} knee bend while bearing weight", f"{bend:.1f} degrees", bend < 20)
+
     for k in range(len(pack.levels)):
         v, faces, hold = pack.level(k)
         p = v["p"].astype(float)
@@ -204,17 +229,27 @@ def main(folder):
                 say("the soldier's spear from the driver in the strike", f"{gap:.1f}", gap > 5)
             soles = {f"{a}.{b}": (bone == B[f"{a}.{b}.foot"]) & (z < top + 0.6) for a in ("hind", "fore") for b in ("left", "right")}
             if name != "fall":
-                # A foot is on the stone in its own place, or it is in the air. In a walk each goes up once a round, a hind foot and
+                # A supporting foot stays flat as it passes under the body. In a walk each goes up once a round, a hind foot and
                 # then the fore foot of the same side, and two or more bear weight; in the blow one forefoot stamps.
                 up = {}
                 for foot, mine in soles.items():
-                    off = np.array([np.linalg.norm(pack.posed(k, r)[mine] - rest[mine], axis=1).max() for r in range(clip["first"], clip["first"] + clip["count"])])
-                    deep = min(pack.posed(k, r)[mine][:, 2].min() for r in rows) - top
+                    soles_at = np.array([pack.posed(k, r)[mine] for r in range(clip["first"], clip["first"] + clip["count"])])
+                    off = np.linalg.norm(soles_at - rest[mine], axis=2).max(1)
+                    if name == "march":
+                        off = soles_at[:, :, 2].min(1) - top
+                        down = off <= 0.05
+                        step = soles_at[:, :, 1].mean(1)
+                        back = (step - np.roll(step, -1))[down & np.roll(down, -1)]
+                        say(f"{foot} sweeps back in the march", f"{back.sum():.2f}", back.sum() > 2.8 and back.min() > 0)
+                    deep = soles_at[:, :, 2].min() - top
                     say(f"{foot} foot goes into the stone in the {name}", f"{deep:+.2f}", deep > -0.25)
                     up[foot] = off > 0.05
                 most = sum(up.values()).max()
                 say(f"feet in the air at once in the {name}", most, most <= {"march": 2, "strike": 1, "idle": 0}[name])
                 if name == "march":
+                    support = sum(~(u | np.roll(u, -1)) for u in up.values())
+                    say("feet supporting the walk between rows", f"{support.min()} to {support.max()}",
+                        support.min() >= 2 and np.mean(support >= 3) >= 0.8)
                     starts = {foot: np.flatnonzero(u & ~np.roll(u, 1)) for foot, u in up.items()}
                     once = all(len(s) == 1 for s in starts.values())
                     order = sorted(starts, key=lambda foot: starts[foot][0]) if once else []

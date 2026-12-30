@@ -12,11 +12,14 @@
 - **An elephant walks hind foot, then the fore foot of the same side, at every speed, and never trots.** Hutchinson and others 2006
   (https://doi.org/10.1242/jeb.02443); its fore feet are down for longer than its hind ones. `check.py` tests the order, that no
   more than two feet are up at once, and that none goes into the stone.
-- **The stone travels, so the walk is not a treadmill.** Each foot goes up, back, ahead and down onto its own place. The clip needs no help
-  from `march::prepare`, which leaves a pack with this many bones alone.
+- **Keep the legs that carry an elephant nearly straight.** Drawing each foot back 8.4 units over the stone bent even the supporting knees
+  by up to 49 degrees. With 2.9 units at the rear and 3.2 at the front the bend stays under 20 degrees. The feet still slide about 96%
+  of the distance the stone travels during contact. A full round per hex looked hurried, so the elephant takes half a round.
+  Keep the hind knees pointing forward and the front ones back through the whole step. Recalculating the direction from the foot's
+  displacement made one knee reverse as the ankle passed under the hip. Check the last row against the first too.
 - **A mask by distance from the middle takes the inside of a foot too.** The hind feet had a spur behind them, because the stance moved only what lay
   more than 1.5 units out, and the tail's bone held what was nearer. Near the ground, whatever isn't the tail is foot.
-- **Bones are paid for by the row.** 38 bones make a row of 1,824 bytes, so 141 rows took a third of the pack. 24 rows for the walk, 28 for
+- **Bones are paid for by the row.** 38 bones make a row of 1,824 bytes, so 141 rows took a third of the pack. 20 rows for the walk, 28 for
   the blow, 21 for the fall and 16 for standing look the same, because the renderer blends between rows.
 - **Round the poses, and the file packs to half.** As plain floats their last digits are noise. In steps of 1/4096 for the turns and 1/256
   for the places no corner moves by more than 0.02.
