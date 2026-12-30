@@ -30,7 +30,7 @@ import type {
   UnitKind,
 } from './types';
 import { addAutomatedOrders, addCityAutomatedOrders, automatedUnits, hasAutomatedCities } from './automation';
-import { airOrderPlane, nextUnitNeedingOrders } from './orders';
+import { airOrderPlane, nextUnitNeedingOrders, refusalLine } from './orders';
 import { peacefulRangedAt } from './diplomacy';
 import { topDecision, nextDecision, pendingDecisions, type PendingDecision } from './turnFlow';
 import { aircraftNeedingOrders, effectiveRange, isFighter, settleHealing, withAirHealing, spotsIn, type Hold } from './airWing';
@@ -3099,7 +3099,11 @@ export const useGame = create<State>((set, get) => {
       if (feedback) {
         if (feedback === 'purchase' && get().client?.kind === 'remote') {
           pendingPurchase = { orders: JSON.stringify(next), changed };
-        } else orderFeedback(feedback, seatErrors, changed);
+        } else {
+          // Adding to a queue sends the whole queue again: a build it already refused is not news (the city panel shows it).
+          const known = feedback === 'queue' ? prevSeatErrors.map((err) => refusalLine(err.message)) : [];
+          orderFeedback(feedback, seatErrors.filter((err) => !known.includes(refusalLine(err.message))), changed);
+        }
       }
     },
 
