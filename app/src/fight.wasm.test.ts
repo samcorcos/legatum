@@ -15,7 +15,7 @@ import { distance } from './hex';
 import { atWar } from './diplomacy';
 import type { AlongsideAttack, AttackMode, BattleForecast, CityAssaultForecast, Hex, PlayerView, UnitView } from './types';
 import { bombardText, cityFireOutcome, homecoming } from './ui/forecastWarnings';
-import { assaultFixture, destructionFixture } from './test/assaultFixture';
+import { assaultFixture, lastPopulationFixture } from './test/assaultFixture';
 import { coreFixture } from './test/coreFixture';
 import { spawnUnit } from './test/fixtureEngine';
 import { assaultAlongside } from './map/battlePreview';
@@ -49,14 +49,14 @@ function web(f: BattleForecast, ranged: boolean, view: PlayerView, unit: UnitVie
   const m = forecastModel(f, ranged, view, unit, to, [], assault, partners);
   const bomb = bombardText(f, m.city?.name ?? null, false);
   if (f.bombard && bomb && m.sackGold == null) {
-    return { title: bomb.title, tone: 'good', mark: 'bombard', you: null, them: null, detail: bomb.detail, health: [], result: null, strengths: [null, null], blocks: [],
+    return { title: bomb.title, tone: f.bombard.camp || f.bombard.population_lost > 0 ? 'good' : 'even', mark: 'bombard', you: null, them: null, detail: bomb.detail, health: [], result: null, strengths: [null, null], blocks: [],
       notes: bomb.note ? [{ key: 'bombard', text: bomb.note, tone: 'plain', icon: 'ui-alert' }] : [], rules: [] };
   }
   const lines = forecastLines(f, m, view, unit, to, { ranged });
   const lost = m.loss >= 100;
   // A city keeps its tile at 0 health (or is captured: the title says which); a unit the attack destroys is lost.
   const cityHeld = !!m.city && !m.defUnit?.military;
-  const themLost = !!m.assault?.city_destroyed || (!cityHeld && m.win >= 100);
+  const themLost = !cityHeld && m.win >= 100;
   const walls = cityHeld && f.walls && (f.walls.max_hp ?? 0) > 0 ? { hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0 } : null;
   const split = healthSplit(f, m);
   const health: Health[] = [{ label: `Your ${m.unitLabel}`, hp: f.attacker_hp, after: lost ? null : m.hpAfter,
@@ -118,9 +118,9 @@ describe.skipIf(!available)('the Rust forecast says what the web says', () => {
     client = new WasmClient(mod.Game);
   });
 
-  it('distinguishes destruction, capture and a surviving garrison', () => {
-    for (const outcome of ['destroyed', 'shots only', 'captured', 'held']) {
-      const { fixture, open, city, shots } = destructionFixture();
+  it('distinguishes shots alone, capture and a surviving garrison', () => {
+    for (const outcome of ['last population', 'shots only', 'captured', 'held']) {
+      const { fixture, open, city, shots } = lastPopulationFixture();
       const melee = outcome !== 'shots only';
       if (outcome === 'captured') city.population = 2;
       if (outcome === 'held') {
@@ -139,29 +139,26 @@ describe.skipIf(!available)('the Rust forecast says what the web says', () => {
         const a = client.assault(0, id, city.pos, mode, assaultAlongside(view, id, city.pos, orders))!;
         const card = rust(call(view, unit, city.pos, f, a));
         expect(card).toEqual(web(f, ranged, view, unit, city.pos, a, []));
-        if (outcome !== 'held') {
-          expect(a.shares!.filter((x) => x.population).map((x) => x.unit)).toEqual([shots[1].unit]);
-        }
+        // Ranged fire kills one of two people, but never the last one (#4380).
+        expect((a.shares ?? []).filter((x) => x.population).map((x) => x.unit)).toEqual(outcome === 'captured' ? [shots[1].unit] : []);
         if (outcome === 'held') {
           expect(card.result).toMatchObject({ text: expect.stringContaining('is not captured this turn') });
-        } else if (outcome === 'captured') {
+        } else if (melee) {
           expect(card.blocks[0].result).toMatchObject({ text: `${city.name} is captured this turn.` });
         } else {
-          expect(a.can_capture).toBe(melee);
-          expect(card.title).toBe(`Destroys ${city.name}`);
-          expect(card.blocks[0].result).toEqual({ text: 'Kills its last population. Nothing is captured.', tone: 'plain' });
-          expect(card.notes.some((n) => ['city-heal', 'homecoming', 'lock', 'upkeep', 'sack'].includes(n.key))).toBe(false);
+          expect(a.can_capture).toBe(false);
+          expect(card.title).not.toMatch(/^Destroys/);
         }
       }
     }
   });
 
   it.each([
-    // Starting HP, population, health after the turn. At one population the city is destroyed.
+    // Starting HP, population, health after the turn. Shots never take the last one.
     [35, 1, 6], [5, 1, 0],
     [29, 2, 0], [33, 2, 2], [57, 2, 28], [61, 2, 33],
   ])('counts only city fire against a %i HP Spearman after shots empty a population %i city', async (hp, population, remaining) => {
-    const { fixture, open, city, shots } = destructionFixture();
+    const { fixture, open, city, shots } = lastPopulationFixture();
     city.population = population;
     city.buildings = ['Walls'];
     city.wallsLevel = 1;
@@ -176,9 +173,8 @@ describe.skipIf(!available)('the Rust forecast says what the web says', () => {
     const lost = remaining === 0;
     expect(fire.fire >= hp).toBe(lost);
     const a = client.assault(0, unit.id, city.pos, 'Melee', assaultAlongside(view, unit.id, city.pos, shots))!;
-    expect(!!a.city_destroyed).toBe(population === 1);
     expect(a.reply).toBe(0);
-    const capture = population === 2 && !lost;
+    const capture = !lost;
     expect(a.capture_chance).toBe(capture ? 100 : 0);
     client.endTurn({ 0: [...shots, { type: 'MoveUnit', unit: unit.id, to: city.pos }], 1: [], 2: [] });
     const next = client.view(0);
@@ -198,13 +194,12 @@ describe.skipIf(!available)('the Rust forecast says what the web says', () => {
     for (const component of [ForecastCard, ForecastSummary]) {
       const text = renderToStaticMarkup(createElement(component, props)).replace(/<[^>]*>/g, '');
       expect(text).toContain(`${hp} → ${after ?? 'lost'}`);
-      if (population === 2) expect(text.includes('will be destroyed')).toBe(lost);
+      expect(text.includes('will be destroyed')).toBe(lost);
     }
-    if (population === 1) expect(card.notes.find((n) => n.key === 'risk')?.text).toEqual(lost ? expect.stringContaining('will be destroyed (city fire included)') : undefined);
   });
 
   it('uses the wounded city’s reply even with a single melee attacker', () => {
-    const { fixture, open, city, shots } = destructionFixture();
+    const { fixture, open, city, shots } = lastPopulationFixture();
     Object.assign(city, { hp: 45, population: 3 });
     fixture.units.find((u) => u.id === open.first)!.hp = 25;
     client.load(coreFixture(fixture));

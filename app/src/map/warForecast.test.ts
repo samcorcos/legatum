@@ -62,7 +62,7 @@ describe('a forecast for the planned turn', () => {
     expect(warForecast(client, v, [strike(7)]).forecast(8, city, 'Ranged')?.expected_damage_to_defender).toBe(30);
     expect(warForecast(client, v, [strike(7)]).forecast(8, city, 'Ranged')?.air_defence_spent).toBe(true);
     // A stopped strike does nothing to a fallen city's people, whatever the core says one that lands would do.
-    const fallen = { forecast: vi.fn(() => ({ ...hit(0), air_defence: duel, bombard: { population: 3, population_lost: 1, destroys: false, camp: false } })) };
+    const fallen = { forecast: vi.fn(() => ({ ...hit(0), air_defence: duel, bombard: { population: 3, population_lost: 1, camp: false } })) };
     expect(warForecast(fallen, v, []).forecast(8, city, 'Ranged')?.bombard).toBeUndefined();
     // One a teammate's may shield keeps it aside, for the list that says both outcomes (#2539); a certain stop keeps nothing.
     const near = { ...v, cities: [{ id: 1, owner: 1, pos: { q: 5, r: 2 } }] } as unknown as PlayerView;

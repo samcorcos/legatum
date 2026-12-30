@@ -77,32 +77,36 @@ function decides what an attack on a hostile city's tile damages:
   (ground shot, held shot released after movement, or air strike) on a hostile city whose
   health is already 0 in the running stage, with no military unit of the city's side on the
   tile (`bombard::garrisoned`), kills `POPULATION_PER_HIT` = 1 population per hit
-  (`battle.rs::apply_stage` collects the hits, `bombard::apply` runs after `grant_xp`). The hit
-  on the last population destroys the city (`bombard::destroy_city`: its aircraft are lost,
-  tiles cleared, `Event::CityRazed { bombed: true, sack_gold: None }`); capitals included.
-  No Gold, no loot, no capture: the postgame captured count skips
-  `bombed`. Otherwise `Event::CityBombarded { population_lost, population_left }` and
-  `cities::settle_territory`. No experience (`promotion::city_attack_xp` already gives none
+  (`battle.rs::apply_stage` collects the hits, `bombard::apply` runs after `grant_xp`), but never
+  its last (`POPULATION_FLOOR`, #4380, 2026-12-30). The floor holds for every weapon, for all the hits of
+  a turn together, for overkill, for capitals and for occupied cities. Destroying a city needs a
+  ground unit to capture it and raze it; an original capital can't be razed. The event is
+  `Event::CityBombarded { population_lost, population_left }` (`population_lost` is 0 when a shot
+  found only the last population), then `cities::settle_territory`. No Gold, no loot, no capture.
+  At the floor (`bombard::at_floor`: 0 health, 1 population, nobody inside) an air strike is
+  refused with its reason (`air::validate_strike`), because it lands before anyone moves and could
+  do nothing. A ground shot stays legal: it waits for a unit that slips in ("Held shots" below). No experience (`promotion::city_attack_xp` already gives none
   at 0 HP), so a 0-HP city is no longer free XP or a free target. A melee unit walking in the
   same turn still captures the city whole: held shots only land after movement, and a city
   captured by then takes nothing. A unit inside takes the hits instead (but see "Overkill carries over" below for air strikes). Garrison auto-fire
   (`Automation`) never bombards. Forecast: `BattleForecast::bombard` (`BombardForecast {
-  population, population_lost, destroys, camp }`). UI: the city banner shows the population
+  population, population_lost, camp }`). UI: the city banner shows the population
   left as separate ochre pips on the empty health track (`map/siegeMark.ts::drawPopulationNotches`),
   the city card says the city is undefended (`app/src/bombard.ts`), the forecast card says
-  "Kills 1 population" / "Destroys X" / "Destroys the camp", and the map cue after the turn
-  says "−1 population" (`map/cues.ts`). AI: `tactics::bombard_shot_value`
-  for ground shooters (not auto-fire), `ai/air.rs` bombs when no own melee can take the city
-  this turn (`captor_near`), and `ai/cover_fallen.rs` moves a free unit into its own exposed
+  "Kills 1 population" / "Can't hurt X" / "Destroys the camp", and the map cue after the turn
+  says "−1 population" (`map/cues.ts`). A city at the floor is left out of the aircraft's target
+  list and doesn't count as a shot a unit could take (`bombard.ts::cityAtFloor`). AI: `tactics::bombard_shot_value`
+  for ground shooters (not auto-fire), worth nothing at the floor, counting shots already ordered.
+  `ai/air.rs` bombs when no own melee can take the city this turn (`captor_near`), never at the
+  floor. `production.rs::captor_missing` asks for a unit that can capture when a siege has only
+  ranged units, and `ai/cover_fallen.rs` moves a free unit into its own exposed
   0-HP city when an enemy shooter or aircraft can reach it. Timing: a ground shot is held until
   after movement, so an own melee walk-in the same turn captures first; an air strike lands in
-  the ranged phase, before movement, so a strike that kills the last population destroys the
-  city even if a melee unit was ordered in (the forecast says so).
+  the ranged phase, before movement, so it costs the city population before your unit walks in.
 - **Overkill carries over (rules 147, 2026-12-12; `rules/bombard.rs`, `battle.rs::Carry::spill`).**
   An air strike (aircraft only, never a ground shot) on a hostile city at 0 health that kills
   the last defender on the tile with damage to spare, or lands after every defender there is
-  already dead this stage, kills 1 population as if the city stood empty; the last population
-  destroys the city as above. The city must be at 0 health before the stage: the strike that
+  already dead this stage, kills 1 population as if the city stood empty, down to the same floor of 1. The city must be at 0 health before the stage: the strike that
   empties its health bar never reaches its people, even with damage left over. The Walls bar
   must also be empty when the strike lands. Recovered Walls leave the garrison exposed but
   stop overkill from reaching the population. `carried_damage` marks the spilling strikes in fight order (cities
@@ -112,12 +116,10 @@ function decides what an attack on a hostile city's tile damages:
   capitals not spared. The killing strike keeps its XP. `Event::CityBombarded::overkill` is the
   part of `population_lost` that came this way. Forecast: `BattleForecast::spill`
   (`forecast_air_strike`; exact, combat has no roll; counts the strike alone). UI: the strike
-  list says "Destroys the garrison · −1 population" / "Destroys the garrison and the city"
+  list says "Destroys the garrison · −1 population"
   (`forecastModel.ts::strikeOutcome`), the forecast card adds a "This strike kills the garrison and…" line
   (`forecastWarnings.ts::spillLine`), the turn report says "…to your air strikes spilling past
-  its garrison" (or folds with `CityRazed` when the last population falls). AI: `ai/air.rs` values a spilling strike like a bombard (40, 90 for the last
-  population), also for strikes after planned ones kill the garrison or leave damage to spare with them (`spill_population` requires an empty Walls bar and excludes exact kills), never
-  when its own melee nearby would see the city destroyed; Fighters guard a fallen own city at
+  its garrison". AI: `ai/air.rs` values a spilling strike like a bombard (40), also for strikes after planned ones kill the garrison or leave damage to spare with them (`spill_population` requires an empty Walls bar and excludes exact kills and the last population); Fighters guard a fallen own city at
   double population weight (`air/coverage.rs::guard_value`) and Air Defence scores
   `FALLEN_AIR_DEFENCE_BONUS` + 20/pop there (`production.rs`). Why: a volley of six Jet Bombers
   on a fallen one-population city spent 1,084 damage on a 32-HP Tank and nothing reached it.
@@ -138,7 +140,7 @@ function decides what an attack on a hostile city's tile damages:
   together (the stage is one snapshot), so a garrison the volley kills still gives that
   round's melee its counterattack. If nobody comes in all turn, the held shots land on the
   empty city after movement and bombard it (rules 141, "Bombardment kills population" above):
-  each kills 1 population and the last destroys the city; a city
+  each kills 1 population, but never the last; a city
   captured or no longer hostile by then takes nothing. A city razed during movement (a Celtic capture) leaves its held shots with no city: they besiege nothing (`movement.rs::reserves` reads the city with `cities.get`, `held_shot_tests::a_held_shot_whose_city_was_razed_does_not_stop_a_later_relief`) and are dropped. A held shooter counts toward its side's
   force in a rival assault. Aircraft never hold (they return to their hangars after the ranged
   phase). Replaying his tape at rules 47, the five volleys kill the Spearman (29 + 32 + 27 + 27
@@ -408,7 +410,7 @@ loss chance) by the number of this turn's queued friendly melee orders on the sa
 attackers, with none in later rounds. `military.rs::best_shot`
 (used by `ranged_fire` and `fire_from_holds`) shoots garrisoned cities with HP (it no longer skips
 them), scores shots at a shielded tile as capture progress against the city's remaining HP
-(`tactics.rs::city_shot_value`, see "Ranged fire" in section 8), and past 0 HP shoots only a fallen empty city it can't take this turn, valued by `tactics::bombard_shot_value` (rules 141; garrison auto-fire never does). `tactics.rs::city_shield` (Full /
+(`tactics.rs::city_shot_value`, see "Ranged fire" in section 8), and past 0 HP shoots only a fallen empty city it can't take this turn, valued by `tactics::bombard_shot_value` (rules 141; nothing at 1 population; garrison auto-fire never does). `tactics.rs::city_shield` (Full /
 MeleeOnly / None) makes a garrison of a city that cannot be broken this turn safe in
 `can_defend_at`, `garrison_doomed` and `unit_exposure_key`; when it can be broken, only melee
 reaches the garrison. `purchase_defense.rs::city_risk_with` applies hits to the city first and

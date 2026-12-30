@@ -1372,7 +1372,7 @@ fn an_occupied_city_destroyed_is_its_legal_owners_loss() {
     }
     let unit = spawn_unit(&mut sacked, C, UnitKind::Tank, at.neighbors()[0]);
     let (sacked, _) = turn(&sacked, &[(C, Order::MoveUnit { unit, to: at })]);
-    // Anyone may shell it once it stands empty, B included.
+    // Anyone may shell it once it stands empty, B included, but nobody destroys it that way.
     let shelled = |by: PlayerId| {
         let mut s = w.s.clone();
         for id in &garrison {
@@ -1381,23 +1381,20 @@ fn an_occupied_city_destroyed_is_its_legal_owners_loss() {
         let unit = spawn_unit(&mut s, by, UnitKind::Archer, at.neighbors()[0]);
         turn(&s, &[(by, Order::RangedAttack { unit, target: at })]).0
     };
-    let own = shelled(B);
-    for (s, by) in [(sacked, C), (shelled(C), C), (own.clone(), B)] {
-        for p in [A, B, by] {
-            let stopped = s.player(p).campaigns[0].stopped.as_deref();
-            assert_eq!(stopped, Some(crate::campaigns::DESTROYED), "{p:?}");
-        }
-        if by == B {
-            continue;
-        }
-        assert!(!s.cities.contains_key(&city));
-        assert_eq!((destroyed(&s, A, C), destroyed(&s, B, C)), (0, 1));
-        assert_eq!(limited_wars::conquest_points(&s, s.team_of(C)), 1);
-        assert!(s.diplomacy.unwrap().limited.destroyed.is_empty());
+    for by in [B, C] {
+        let s = shelled(by);
+        assert_eq!(s.cities[&city].population, 1, "{by:?}");
+        assert_eq!(limited_wars::conquest_points(&s, s.team_of(by)), 0);
+        assert_eq!((destroyed(&s, A, by), destroyed(&s, B, C)), (0, 0));
     }
-    assert!(!own.cities.contains_key(&city));
-    assert_eq!(limited_wars::conquest_points(&own, own.team_of(B)), 0);
-    assert_eq!((destroyed(&own, A, B), destroyed(&own, B, A)), (0, 0));
+    for p in [A, B, C] {
+        let stopped = sacked.player(p).campaigns[0].stopped.as_deref();
+        assert_eq!(stopped, Some(crate::campaigns::DESTROYED), "{p:?}");
+    }
+    assert!(!sacked.cities.contains_key(&city));
+    assert_eq!((destroyed(&sacked, A, C), destroyed(&sacked, B, C)), (0, 1));
+    assert_eq!(limited_wars::conquest_points(&sacked, sacked.team_of(C)), 1);
+    assert!(sacked.diplomacy.unwrap().limited.destroyed.is_empty());
 }
 
 #[test]

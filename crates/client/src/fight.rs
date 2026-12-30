@@ -626,10 +626,11 @@ fn bombard_card(b: &legatum_core::forecast::BombardForecast, city: Option<&CityV
             None,
         )
     } else {
-        let (title, detail) = if b.destroys {
+        let (title, detail) = if b.population_lost == 0 {
             (
-                format!("Destroys {name}"),
-                "Kills its last population. Nothing is captured.".into(),
+                format!("Can't hurt {name}"),
+                "Ranged attacks can't kill its last population. Capture it with a ground unit."
+                    .into(),
             )
         } else {
             (
@@ -647,7 +648,12 @@ fn bombard_card(b: &legatum_core::forecast::BombardForecast, city: Option<&CityV
             Some("A unit that moves in first takes the shot."),
         )
     };
-    let mut card = quiet_card(Mark::Bombard, title, Tone::Good, detail);
+    let tone = if b.camp || b.population_lost > 0 {
+        Tone::Good
+    } else {
+        Tone::Even
+    };
+    let mut card = quiet_card(Mark::Bombard, title, tone, detail);
     card.why.notes = note
         .map(|text| Note {
             key: "bombard",
@@ -776,7 +782,6 @@ pub fn fight_card(
     };
 
     let assault = assault.filter(|_| city.is_some());
-    let destroyed = assault.is_some_and(|a| a.city_destroyed);
     let mates = match assault {
         Some(a) if !ranged => a
             .shares
@@ -785,7 +790,7 @@ pub fn fight_card(
             .count(),
         _ => 0,
     };
-    let pooled_reply = destroyed || (!ranged && assault.is_some_and(|a| a.attacks > 1));
+    let pooled_reply = !ranged && assault.is_some_and(|a| a.attacks > 1);
     let full_counter = fire.map_or(f.expected_damage_to_attacker, |x| x.attack);
     let counter = match assault {
         Some(a) if pooled_reply => a.reply,
@@ -857,7 +862,7 @@ pub fn fight_card(
     let sacked = sack_gold.is_some()
         || city
             .is_some_and(|c| my_faction.is_some() && legatum_core::forecast::sacks_city(view, c));
-    let mut head = headline(&Ends {
+    let head = headline(&Ends {
         win: win >= 100,
         loss: loss >= 100,
         win_label,
@@ -872,11 +877,6 @@ pub fn fight_card(
         walls: walls_word,
         garrison_hit: city.is_some() && defender.is_some(),
     });
-    if let Some(c) = city.filter(|_| destroyed) {
-        head.mark = Mark::Survive;
-        head.title = format!("Destroys {}", c.name);
-        head.tone = Tone::Even;
-    }
     let lost = loss >= 100;
 
     // An empire's end, the occupation lock, then losing the unit (which the title may say).
@@ -903,8 +903,7 @@ pub fn fight_card(
     let exposed = assault.map_or(f.garrison_at_risk, |a| a.garrison_at_risk);
     let danger =
         "Visible ranged units can kill your new garrison next turn. Send relief or lose the city.";
-    let homecoming = !destroyed
-        && !ranged
+    let homecoming = !ranged
         && charges
         && city.is_some_and(|c| c.owner != unit.owner && c.founder == Some(unit.owner));
     let home_line = city.filter(|_| homecoming).map(|c| {
@@ -919,7 +918,6 @@ pub fn fight_card(
     };
     let peak = (!ranged && view.can_attack_peak(unit.owner, unit.kind, target))
         .then_some("Your unit stays beside the Mountain even if it wins.");
-    const DESTROYED: &str = "Kills its last population. Nothing is captured.";
     // Health: the parts of your loss sum to it (TS `healthSplit`).
     let split = fire.map_or_else(Vec::new, |x| {
         let shot = x.fire.min(f.attacker_hp);
@@ -955,7 +953,7 @@ pub fn fight_card(
             split: Vec::new(),
         });
     }
-    let them_lost = destroyed || (held.is_none() && win >= 100);
+    let them_lost = held.is_none() && win >= 100;
     // Walls that take the whole hit leave the city's own health as it was: that row says nothing.
     if !(walls_bar.is_some() && walls_loss > 0 && def_after == f.defender_hp) {
         health.push(Health {
@@ -1017,12 +1015,7 @@ pub fn fight_card(
             _ => None,
         };
         let falls = if sacked { "sacked" } else { "captured" };
-        let ends = if destroyed {
-            Said {
-                text: DESTROYED.into(),
-                tone: Tone::Plain,
-            }
-        } else if let Some(to) = a.liberated_to {
+        let ends = if let Some(to) = a.liberated_to {
             let who = if to == view.me {
                 "you".to_string()
             } else {
@@ -1113,7 +1106,7 @@ pub fn fight_card(
             icon,
         })
     };
-    if let Some(c) = city.filter(|_| !destroyed) {
+    if let Some(c) = city {
         if !ranged && capture_scores(view, c) {
             let text = if view.rule_experiments.limited_wars {
                 format!("+1 VP if you keep {} at Peace", c.name)
@@ -1230,7 +1223,7 @@ pub fn fight_card(
         {
             note("walls", text, tone, "ui-siege");
         }
-        if c.hp > 0 && c.hp < c.max_hp && dealt > 0 && !captured_now && !destroyed {
+        if c.hp > 0 && c.hp < c.max_hp && dealt > 0 && !captured_now {
             note(
                 "city-heal",
                 format!(
@@ -1337,23 +1330,18 @@ pub fn fight_card(
             ),
             _ => {}
         }
-        if !destroyed {
-            rules.push(match (ranged, charges) {
-                (_, false) if sacked => "Only a melee unit can sack this city.".into(),
-                (_, true) if sacked => {
-                    "To sack this city, your unit must survive and clear every enemy unit in it."
-                        .into()
-                }
-                (true, true) => "A shot can't take a city. Charge it to capture it.".into(),
-                (_, false) => {
-                    "Ranged units can't capture cities; move a melee unit in to take it.".into()
-                }
-                _ => {
-                    "To capture the city, your unit must survive and clear every enemy unit in it."
-                        .to_string()
-                }
-            });
-        }
+        rules.push(match (ranged, charges) {
+            (_, false) if sacked => "Only a melee unit can sack this city.".into(),
+            (_, true) if sacked => {
+                "To sack this city, your unit must survive and clear every enemy unit in it.".into()
+            }
+            (true, true) => "A shot can't take a city. Charge it to capture it.".into(),
+            (_, false) => {
+                "Ranged units can't capture cities; move a melee unit in to take it.".into()
+            }
+            _ => "To capture the city, your unit must survive and clear every enemy unit in it."
+                .to_string(),
+        });
     }
     if let Some(text) = risk {
         note("risk", text, Tone::Bad, "ui-alert");
@@ -1361,7 +1349,7 @@ pub fn fight_card(
     if let Some(text) = fortify_line(f, defender, &def_name, win, &fire) {
         note("fortify", text, Tone::Plain, "fortify");
     }
-    if !ranged && !destroyed {
+    if !ranged {
         rules.push(if rides_off {
             format!(
                 "If it rides away, your {label} stops where it is and needs orders. If it stays, your {label} attacks once."

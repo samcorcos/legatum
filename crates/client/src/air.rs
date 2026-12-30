@@ -100,7 +100,7 @@ pub struct Spot {
 }
 
 /// TS `spotsIn`: visible enemy military units, cities and empty barbarian camps within `range` of `from` (None: the
-/// whole map), one per tile, never your team's. `hostile` can be struck this turn; `peaceful` needs War first.
+/// whole map), one per tile, never your team's, nor an empty city whose last population no strike can kill. `hostile` can be struck this turn; `peaceful` needs War first.
 pub fn spots_in(
     view: &PlayerView,
     from: Hex,
@@ -126,6 +126,7 @@ pub fn spots_in(
         .cities
         .iter()
         .filter(|c| c.owner != view.me && c.visible && near(c.pos))
+        .filter(|c| !crate::look::city_at_floor(view, c))
     {
         let garrison = kinds_at(c.pos);
         let empire = row_owner(view, c.owner);
@@ -1150,18 +1151,14 @@ pub fn strike_outcome(
     if let Some(b) = &f.bombard {
         return if b.camp {
             "Destroys the camp (no Gold)".into()
-        } else if b.destroys {
-            "Destroys the city".into()
+        } else if b.population_lost == 0 {
+            "No effect: a strike can't kill the last population".into()
         } else {
             format!("−{} population", b.population_lost)
         };
     }
     if let Some(s) = &f.spill {
-        return if s.destroys {
-            "Destroys the garrison and the city".into()
-        } else {
-            format!("Destroys the garrison · −{} population", s.population_lost)
-        };
+        return format!("Destroys the garrison · −{} population", s.population_lost);
     }
     if f.win_chance >= 100 {
         return if !city {

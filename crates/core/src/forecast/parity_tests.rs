@@ -1031,7 +1031,7 @@ fn single_bomber_overkill_requires_empty_walls() {
     use crate::rules::test_support::{resolve_units, unit};
 
     for walls in [true, false] {
-        let (mut s, home, c) = recovered_walls(1);
+        let (mut s, home, c) = recovered_walls(2);
         let city = s.cities.get_mut(&c).unwrap();
         if !walls {
             city.buildings.clear();
@@ -1055,15 +1055,13 @@ fn single_bomber_overkill_requires_empty_walls() {
             .filter(|e| matches!(e, Event::CityBombarded { .. }));
         if walls {
             let city = &next.cities[&c];
-            assert_eq!((city.hp, city.walls_hp(), city.population), (0, 1000, 1));
+            assert_eq!((city.hp, city.walls_hp(), city.population), (0, 1000, 2));
             assert!(f.spill.is_none());
         } else {
-            assert!(!next.cities.contains_key(&c));
             let spill = f.spill.unwrap();
-            assert!(spill.destroys);
             assert_eq!(spill.population_lost, 1);
             assert!(matches!(bombards.next(), Some(Event::CityBombarded {
-                city, population_lost: 1, population_left: 0, overkill: 1, ..
+                city, population_lost: 1, population_left: 1, overkill: 1, ..
             }) if *city == c));
         }
         assert!(bombards.next().is_none());
@@ -1107,7 +1105,6 @@ fn recovered_walls_stop_air_overkill_and_held_shots_use_the_surviving_population
         let f = forecast_city_assault(&player_view(&s, P0), attacker, to, mode, &queue).unwrap();
         assert_eq!(next.cities[&c].owner == P0, guarded);
         assert_eq!(f.capture_chance, if guarded { 100 } else { 0 });
-        assert!(!f.city_destroyed);
         let lost: i32 = events
             .iter()
             .filter_map(|e| match e {

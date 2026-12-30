@@ -1,6 +1,7 @@
 // What an aircraft in a city's hangar is doing, in plain words, and whether it needs the player (user,
 // 2026-10-17, Fighter at T204: "it's not clear to me that anything happened after that"). One place
 // for the Air wing card, the Return queue, This Turn and the map's range rings, so they never disagree.
+import { cityAtFloor } from './bombard';
 import { isOccupied } from './limitedWars';
 import { RULES, UNIT_NAME, siegeBonusOf } from './data';
 import { guardRange, hasUnlimitedAirRange, isFighter, readyNotice, strikeRange } from './airText';
@@ -35,12 +36,12 @@ const rowOwner = (view: PlayerView, owner: number) => unmetPlayer(view, owner) ?
  * Visible enemy military units and cities within `range` of the city, one spot per tile: a strike targets a tile, so a
  * city and its garrison are one target, named together ("Surat (Rifleman)"). `hostile` can be struck this turn: at
  * war already, or a War declared this turn (in `orders`) opens before the strike resolves. `peaceful` needs a
- * War declaration first.
+ * War declaration first. An empty city down to its last population is left out: no strike can hurt it.
  */
 export function spotsIn(view: PlayerView, city: CityView, range: number, orders: Order[] = []): { hostile: Spot[]; peaceful: Spot[] } {
   const teamOf = (owner: number) => view.players.find((p) => p.id === owner)?.team ?? -1;
   const units = view.units.filter((u) => u.military && u.owner !== view.me && distance(u.pos, city.pos) <= range);
-  const cities = view.cities.filter((c) => c.owner !== view.me && c.visible && distance(c.pos, city.pos) <= range);
+  const cities = view.cities.filter((c) => c.owner !== view.me && c.visible && distance(c.pos, city.pos) <= range && !cityAtFloor(view, c));
   const kindsAt = (at: Hex) => units.filter((u) => hexEq(u.pos, at)).map((u) => UNIT_NAME[u.kind]).join(', ');
   const spots: Spot[] = [
     ...cities.map((c) => {
@@ -236,6 +237,8 @@ export function noTargetReason(view: PlayerView, city: CityView, kind: UnitKind,
   const unlimited = hasUnlimitedAirRange(kind);
   const range = strikeRange(kind);
   const { hostile, peaceful } = spotsIn(view, city, effectiveRange(kind), orders);
+  const floored = hostile.length ? undefined : view.cities.find((c) => atWar(view, c.owner) && cityAtFloor(view, c) && distance(c.pos, city.pos) <= effectiveRange(kind));
+  if (floored) return `Air strikes can't kill the last population of ${floored.name}. Capture it with a ground unit.`;
   if (peaceful.length) return `${peacefulNames(view, peaceful)} ${warToStrike(view, peaceful, orders)}.`;
   // Spared barbarians are in reach but never attack you, so the card asks for no answer over them (`airState`).
   if (hostile.length && barbariansSpareMe(view) && hostile.every((s) => isBarbarian(s.owner))) {

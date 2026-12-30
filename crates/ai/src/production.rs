@@ -6484,7 +6484,51 @@ impl Planner<'_> {
         } else {
             0
         };
-        matchup + balance + fast + self.walled_quota_value(class, &own)
+        let captor = if composition::charges(unit) && self.captor_missing() {
+            MATCHUP_VALUE
+        } else {
+            0
+        };
+        matchup + balance + fast + captor + self.walled_quota_value(class, &own)
+    }
+
+    /// A fallen enemy city stands under our guns or aircraft and no unit of ours that can take it
+    /// is near or in production. Ranged fire can't finish a city (`rules::bombard`), so such a
+    /// siege needs a unit that walks in.
+    fn captor_missing(&self) -> bool {
+        let v = self.view();
+        let building = self.ctx.own_cities.iter().any(|c| {
+            c.detail.as_ref().is_some_and(|d| {
+                matches!(d.producing, Some(ProductionItem::Unit { unit }) if composition::charges(unit))
+            })
+        });
+        !building
+            && self.ctx.enemy_cities.iter().any(|c| {
+                let own = |near: &dyn Fn(&UnitView) -> bool| {
+                    self.ctx.own_units.iter().any(|u| u.military && near(u))
+                };
+                c.visible
+                    && c.hp <= 0
+                    && !c.owner.is_barbarian()
+                    && v.at_war(v.me, c.owner)
+                    && (own(&|u| u.ranged > 0 && u.pos.distance(c.pos) <= u.range + 1)
+                        || v.aircraft.iter().any(|a| {
+                            a.owner == v.me
+                                && data::is_bomber(a.kind)
+                                && self.ctx.own_cities.iter().any(|base| {
+                                    base.id == a.city
+                                        && (data::has_unlimited_air_range(a.kind)
+                                            || base.pos.distance(c.pos)
+                                                <= data::unit_stats(a.kind).range)
+                                })
+                        }))
+                    && !own(&|u| {
+                        u.kind != UnitKind::Scout
+                            && composition::charges(u.kind)
+                            && u.pos.distance(c.pos) <= self.decisions.open_city_radius.max(4)
+                            && self.ctx.reachable(u.pos, c.pos)
+                    })
+            })
     }
 
     /// Gene `walled_quota`: the war our plan fights marches on a walled city, so shooters are
@@ -9630,6 +9674,42 @@ mod modernization_tests {
                 assert_ne!(chosen, archer, "{:?}", p.orders);
             }
         }
+    }
+
+    /// Ranged fire can't finish a fallen city, so a siege with only shooters or Bombers wants a
+    /// unit that can walk in, until one is near or in production.
+    #[test]
+    fn a_ranged_only_siege_of_a_fallen_city_asks_for_a_unit_that_can_take_it() {
+        use crate::fixture::{ENEMY, ME, ViewBuilder, off};
+        let wants = |unit: Option<UnitKind>, bomber: bool, producing: bool, hp: i32| {
+            let mut b = ViewBuilder::new(24, 14)
+                .city_with_detail(1, ME, off(4, 6), 4)
+                .city(2, ENEMY, off(10, 6), 1);
+            if let Some(kind) = unit {
+                b = b.unit(10, ME, kind, off(8, 6));
+            }
+            if bomber {
+                b = b
+                    .unit(11, ME, UnitKind::Scout, off(8, 7))
+                    .aircraft(30, UnitKind::Bomber, 1);
+            }
+            let mut v = b.build();
+            let detail = v.cities[0].detail.as_mut().unwrap();
+            detail.producing = producing.then_some(ProductionItem::Unit {
+                unit: UnitKind::Spearman,
+            });
+            v.cities.iter_mut().find(|c| c.owner == ENEMY).unwrap().hp = hp;
+            let p = crate::fixture::planner(&v, 1);
+            let bonus = p.composition_bonus(UnitKind::Spearman);
+            assert_eq!(p.captor_missing(), bonus >= MATCHUP_VALUE);
+            p.captor_missing()
+        };
+        assert!(wants(Some(UnitKind::Archer), false, false, 0));
+        assert!(wants(None, true, false, 0));
+        assert!(!wants(Some(UnitKind::Archer), false, true, 0), "on its way");
+        assert!(!wants(Some(UnitKind::Spearman), true, false, 0), "near");
+        assert!(!wants(Some(UnitKind::Archer), false, false, 50), "standing");
+        assert!(!wants(None, false, false, 0), "nobody is besieging it");
     }
 
     #[test]

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cityExposed, cityExposedLine } from './bombard';
+import { cityAtFloor, cityExposed, cityExposedLine } from './bombard';
 import type { CityView, PlayerView, UnitView } from './types';
 
 const players = [{ id: 0, team: 0 }, { id: 1, team: 1 }] as PlayerView['players'];
@@ -14,9 +14,15 @@ describe('exposed cities (rules 141)', () => {
     expect(cityExposed({ units: [unit(1, false)], players }, city(0))).toBe(true);
     expect(cityExposed({ units: [], players }, { ...city(0), visible: false })).toBe(false);
   });
+  it('names the floor: exposed with one population left', () => {
+    expect(cityAtFloor({ units: [], players }, city(0, 1))).toBe(true);
+    expect(cityAtFloor({ units: [], players }, city(0, 2))).toBe(false);
+    expect(cityAtFloor({ units: [unit(1)], players }, city(0, 1))).toBe(false);
+    expect(cityExposedLine({ me: 1, units: [], players }, city(0, 1))).toMatch(/can capture it\. Move a unit in/);
+  });
   it('tells the owner what to do and a rival what a hit does', () => {
     expect(cityExposedLine({ me: 1, units: [], players }, city(0))).toMatch(/Move a unit in/);
-    expect(cityExposedLine({ me: 0, units: [], players }, city(0, 1))).toMatch(/next hit destroys it/);
+    expect(cityExposedLine({ me: 0, units: [], players }, city(0, 1))).toMatch(/can't kill its last population/);
     expect(cityExposedLine({ me: 0, units: [], players }, city(50))).toBeNull();
   });
 });

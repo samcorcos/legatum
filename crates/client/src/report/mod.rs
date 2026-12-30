@@ -490,10 +490,6 @@ fn folded(
         } => ctx
             .complete()
             .any(|x| matches!(x, Event::AgeBegan { era: a, .. } if a == era)),
-        // When bombardment destroys a city, its destruction carries the loss.
-        Event::CityBombarded { city, .. } => ctx
-            .complete()
-            .any(|x| matches!(x, Event::CityRazed { bombed: true, city: c, .. } if c == city)),
         Event::UnitDestroyed {
             unit,
             owner,

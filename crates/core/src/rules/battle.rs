@@ -1564,7 +1564,6 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
             camp,
             ordered: false,
             occupied: false,
-            bombed: false,
         });
         if let Some(from) = captive_from {
             events.push(Event::AthensCityCaptured {

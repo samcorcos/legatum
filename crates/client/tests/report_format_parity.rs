@@ -2924,7 +2924,6 @@ fn city_sacks_and_gradual_razing() {
                 camp: Some(hex(3, 2)),
                 ordered: false,
                 occupied: false,
-                bombed: false,
             }
         )
         .text,
@@ -2943,7 +2942,6 @@ fn city_sacks_and_gradual_razing() {
                 camp: None,
                 ordered: true,
                 occupied: false,
-                bombed: false,
             }
         )
         .text,
@@ -2962,7 +2960,6 @@ fn city_sacks_and_gradual_razing() {
                 camp: None,
                 ordered: true,
                 occupied: true,
-                bombed: false,
             }
         )
         .text,
@@ -3266,7 +3263,7 @@ fn air_strike_volleys_bombardment_losses_and_single_death_rules() {
         "Your 2 Bombers struck Rome's city Tithe Station: 75 total damage (0 health left)"
     );
 
-    // CityBombarded overkill & folding into bombed CityRazed; non-bombed sack stays separate.
+    // CityBombarded: overkill, a shot at the last population, and a sack the same turn as its own line.
     let surv_bomb = format_one(
         &city_after,
         Event::CityBombarded {
@@ -3283,37 +3280,21 @@ fn air_strike_volleys_bombardment_losses_and_single_death_rules() {
         surv_bomb.text,
         "Rome's city Tithe Station lost 1 population to your air strikes spilling past its garrison: 2 left"
     );
-    let fatal_bomb = format_events(
-        None,
+    let floored = format_one(
         &city_after,
-        &complete(vec![
-            Event::CityBombarded {
-                city: foe_city,
-                owner: PlayerId(1),
-                by: PlayerId(0),
-                at: hex(2, 2),
-                population_lost: 1,
-                population_left: 0,
-                overkill: 1,
-            },
-            Event::CityRazed {
-                city: foe_city,
-                from: PlayerId(1),
-                by: PlayerId(0),
-                at: hex(2, 2),
-                original_capital: false,
-                sack_gold: None,
-                camp: None,
-                ordered: false,
-                occupied: false,
-                bombed: true,
-            },
-        ]),
+        Event::CityBombarded {
+            city: foe_city,
+            owner: PlayerId(1),
+            by: PlayerId(0),
+            at: hex(2, 2),
+            population_lost: 0,
+            population_left: 1,
+            overkill: 0,
+        },
     );
-    assert_eq!(fatal_bomb.len(), 1);
     assert_eq!(
-        fatal_bomb[0].text,
-        "You destroyed Rome's city Tithe Station: its last population killed by air strikes spilling past its garrison"
+        floored.text,
+        "Rome's city Tithe Station lost no population to your bombardment: ranged attacks can't kill the last one"
     );
     let separate_sack = format_events(
         None,
@@ -3338,7 +3319,6 @@ fn air_strike_volleys_bombardment_losses_and_single_death_rules() {
                 camp: None,
                 ordered: false,
                 occupied: false,
-                bombed: false,
             },
         ]),
     );

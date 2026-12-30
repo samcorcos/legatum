@@ -579,8 +579,8 @@ it('says who does what in a pooled city assault, air strikes included (#2106)', 
   expect(assaultShareLines({ ...falls, capture_chance: 0 }, 'Berea', L, N).at(-1)).toBe('Not needed: Archer, 3 Spearmen');
   const archer = { unit: 7, kind: 'Archer' as const, ranged: true, walls: 0, city_hp: 0 };
   const volley = { ...a, city_hp: 0, city_hp_after: 0, shares: [sp(1), archer, a.shares[3]] };
-  const destroyed = { ...volley, city_hp: 5, city_destroyed: true, shares: [{ ...archer, unit: 8, city_hp: 5 }, { ...archer, population: 1 }, sp(1), a.shares[3]] };
-  expect(assaultShareLines(destroyed, 'Berea', L, N, 7)).toEqual([
+  const shotDown = { ...volley, city_hp: 5, shares: [{ ...archer, unit: 8, city_hp: 5 }, { ...archer, population: 1 }, sp(1), a.shares[3]] };
+  expect(assaultShareLines(shotDown, 'Berea', L, N, 7)).toEqual([
     'Archer: −5 city health', 'Archer: −1 population', 'Bomber: stopped by Air Defence', 'Not needed: Spearman',
   ]);
   expect(assaultShareLines({ ...volley, capture_chance: 100 }, 'Berea', L, N, 7)).toEqual([

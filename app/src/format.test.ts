@@ -1183,7 +1183,7 @@ describe('upgrade report', () => {
   });
 });
 
-describe('air strike volleys and bombardment city destruction (#1719)', () => {
+describe('air strike volleys and bombardment (#1719)', () => {
   const b = (total: number) => ({ total, parts: [] });
   const strike = (attacker: number, damage: number, hpAfter: number): Event => ({
     type: 'Battle',
@@ -1294,7 +1294,7 @@ describe('air strike volleys and bombardment city destruction (#1719)', () => {
     expect(unknownCityLines[0].text).toBe("Your 2 Bombers struck Hollow Crown's city Tithe Station at this tile: 75 total damage (0 health left)");
   });
 
-  it('keeps surviving-city bombardment loss and folds last-population bombardment with bombed CityRazed, covering killing-strike overkill', () => {
+  it('reports bombardment losses, killing-strike overkill, and a shot at the last population', () => {
     const surviving: Event[] = [
       { type: 'CityBombarded', city: 1, owner: 2, by: 0, at: { q: 2, r: 2 }, population_lost: 1, population_left: 2, overkill: 1 },
     ];
@@ -1303,16 +1303,11 @@ describe('air strike volleys and bombardment city destruction (#1719)', () => {
     expect(survivingLines[0].text).toBe("Hollow Crown's city Tithe Station lost 1 population to your air strikes spilling past its garrison: 2 left");
     expect(survivingLines[0].details[0]).toContain('damage to spare');
 
-    const fatal: Event[] = [
-      { type: 'CityBombarded', city: 1, owner: 2, by: 0, at: { q: 2, r: 2 }, population_lost: 1, population_left: 0, overkill: 1 },
-      { type: 'CityRazed', city: 1, from: 2, by: 0, at: { q: 2, r: 2 }, bombed: true },
-    ];
-    const fatalLines = formatEvents(fatal, ctx);
-    expect(fatalLines).toHaveLength(1);
-    expect(fatalLines[0].text).toBe("You destroyed Hollow Crown's city Tithe Station: its last population killed by air strikes spilling past its garrison");
-    expect(fatalLines[0].details[0]).toContain('damage to spare');
+    const last = formatEvent({ type: 'CityBombarded', city: 1, owner: 2, by: 0, at: { q: 2, r: 2 }, population_lost: 0, population_left: 1 }, ctx);
+    expect(last.text).toBe("Hollow Crown's city Tithe Station lost no population to your bombardment: ranged attacks can't kill the last one");
+    expect(last.details[0]).toBe('Capture the city with a ground unit.');
 
-    // Non-bombardment raze stays separate from CityBombarded.
+    // A sack the same turn is its own line.
     const sack: Event[] = [
       { type: 'CityBombarded', city: 1, owner: 2, by: 0, at: { q: 2, r: 2 }, population_lost: 1, population_left: 1 },
       { type: 'CityRazed', city: 1, from: 2, by: 0, at: { q: 2, r: 2 }, sack_gold: 100 },

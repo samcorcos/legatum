@@ -492,11 +492,9 @@ pub enum Event {
         player: PlayerId,
         units_healed: u32,
     },
-    /// A Celtic capture sack or an ordered Raze: the city burned. `sack_gold` is the Gold taken
-    /// (60 per population for a sack, 10 for an ordered Raze); `camp` marks a Celtic warband camp.
     /// Ranged fire or air strikes killed population in a hostile city at 0 HP with nobody in it
-    /// (rules 141, `rules::bombard`). At 0 population left the city is destroyed (`CityRazed`
-    /// with `bombed`). Public, like the battles that caused it.
+    /// (rules 141, `rules::bombard`), never its last: `population_lost` is 0 for a shot that found
+    /// only that one left. Public, like the battles that caused it.
     CityBombarded {
         city: CityId,
         owner: PlayerId,
@@ -509,6 +507,8 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "is_zero_i32")]
         overkill: i32,
     },
+    /// A Celtic capture sack or an ordered Raze: the city burned. `sack_gold` is the Gold taken
+    /// (60 per population for a sack, 10 for an ordered Raze); `camp` marks a Celtic warband camp.
     CityRazed {
         city: CityId,
         from: PlayerId,
@@ -526,10 +526,6 @@ pub enum Event {
         /// Razed by the army that occupied it (`limited_wars`): `from` still owned it.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         occupied: bool,
-        /// Destroyed by bombardment (rules 141, `rules::bombard`): its last population was killed by
-        /// ranged fire or an air strike while it stood at 0 HP with nobody in it. Not a capture.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        bombed: bool,
     },
     /// A city with voluntary razing enabled lost 1 population this turn and still stands
     /// (`rules::cities::process_razing`). Visible to the owner's team, to an occupied

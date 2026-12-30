@@ -57,7 +57,7 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   const note = (key: string, text: string | null | undefined, tone: WhyNote['tone'], icon: string) => { if (text) notes.push({ key, text, tone, icon }); };
 
   // What a capture scores, first: it can decide the attack.
-  if (city && !m.assault?.city_destroyed) {
+  if (city) {
     if (!o.ranged && capturePointFor(view, city, unit.owner)) note('capital-vp', view.diplomacy?.limited ? `+1 VP if you keep ${city.name} at Peace` : `+1 VP while you hold ${city.name}`, 'vp', 'vp');
     if (melee && !sacks) note('hold', captureHoldLine(view, city), 'vp', 'vp');
     note('homecoming', homecomingLine(city, unit, o.ranged, capturedNow(m)), 'good', 'city');
@@ -76,7 +76,7 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   note('lock', m.lockWarning, 'bad', 'mark-lock');
   note('last-city', m.rebelWarning, 'bad', 'ui-alert');
   if (city && !m.assault && f.garrison) note('garrison', f.liberated_to != null ? liberationLine(view, city.name, f.liberated_to) : garrisonHeadline(f, view, city.name, o.ranged, air, sacks), 'plain', 'fortify');
-  if (city && f.spill) note('spill', spillLine(f.spill, city.name), f.spill.destroys ? 'bad' : 'plain', 'ui-alert');
+  if (city && f.spill) note('spill', spillLine(f.spill, city.name), 'plain', 'ui-alert');
   // A strike Air Defence stops never reaches the Walls: no Walls line, so no "This hit breaks them".
   // The city's Walls under its owner's name ("Bern's Alpine Redoubt. This hit breaks it."; #2183).
   const cityWalls = city ? itemName({ kind: 'Building', building: 'Walls' }, factionIfMet(view, city.owner)) : 'Walls';
@@ -85,7 +85,7 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   // Every plain Walls line goes then; the full-damage Siege line stays.
   const breakTogether = m.pooledCity && m.wallsLoss > 0 && m.wallsLoss >= (f.walls?.hp ?? 0) && (f.walls?.break_chance ?? 0) < 100;
   if (walls && !(breakTogether && walls.tone === 'plain')) note('walls', walls.text, walls.tone === 'good' ? 'good' : 'plain', 'ui-siege');
-  if (city && !m.assault?.city_destroyed && city.hp > 0 && city.hp < city.max_hp && m.dealt > 0 && !capturedNow(m)) note('city-heal', `Damaging ${city.name} stops its +${CITY_HEAL} health end-of-turn heal this turn.`, 'good', 'mark-heal');
+  if (city && city.hp > 0 && city.hp < city.max_hp && m.dealt > 0 && !capturedNow(m)) note('city-heal', `Damaging ${city.name} stops its +${CITY_HEAL} health end-of-turn heal this turn.`, 'good', 'mark-heal');
   notes.push(...airDefenceNote(f));
   if (air && !isFighter(unit.kind as UnitKind) && (!f.air_defence || f.air_defence_teammate)) {
     note('air-superiority', unit.kind === 'StealthBomber'
@@ -104,10 +104,10 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   const rules: WhyRule[] = [];
   if (m.fire && m.strike) rules.push({ key: 'city-fire-how', text: `A city fires at the unit with the least health in range. ${m.strike.details}${o.ranged ? '' : ' Your unit then attacks with the health it has left.'}` });
   else if (m.strike) rules.push({ key: 'city-fire-how', text: m.strike.details });
-  // With the whole-fight block the capture rule is still there to open, even when the spill destroys the unit.
+  // With the whole-fight block the capture rule is still there to open.
   // A strike Air Defence stops reaches nothing, so how to take the city is beside the point (#2539). A "may" strike keeps it.
-  if (city && !m.assault?.city_destroyed && (m.assault || !f.spill?.destroys) && !(f.air_defence && !f.air_defence_teammate)) rules.push({ key: 'capture', text: cityEntryWarning(unit, o.ranged, sacks) });
-  if (!o.ranged && !m.assault?.city_destroyed) {
+  if (city && !(f.air_defence && !f.air_defence_teammate)) rules.push({ key: 'capture', text: cityEntryWarning(unit, o.ranged, sacks) });
+  if (!o.ranged) {
     rules.push({ key: 'pursuit', text: outrider ? `If it rides away, your ${m.unitLabel} stops where it is and needs orders. If it stays, your ${m.unitLabel} attacks once.`
       : `Your ${m.unitLabel} attacks once, then needs orders.${!city && m.defUnit ? ` If the ${m.defName} moves, your ${m.unitLabel} follows if it can.` : ''}` });
     rules.push({ key: 'visible', text: 'A unit that moves in may defend instead. It gets no terrain or Fortify bonus.' });

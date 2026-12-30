@@ -424,7 +424,14 @@ fn validate_strike(
     }
     battle::check_visible(state, player, target, vision)?;
     match battle::target_at(state, player, target) {
-        Ok(_) => Ok(()),
+        Ok(_) => match super::bombard::at_floor(state, player, target) {
+            Some(c) => Err(format!(
+                "Air strikes can't take {} below {} population. Capture it with a ground unit.",
+                c.name,
+                super::bombard::POPULATION_FLOOR
+            )),
+            None => Ok(()),
+        },
         // Rules 141: an empty barbarian camp can be blown up from the air.
         Err(_) if super::bombard::empty_camp_at(state, player, target).is_some() => Ok(()),
         Err(reason) => Err(reason),
@@ -2278,9 +2285,9 @@ mod tests {
     }
 
     /// Rules 141: a strike on a fallen city with nobody in it kills one population, and earns no
-    /// XP; the strike on its last population destroys it.
+    /// XP; the last population stays, and a second strike is refused.
     #[test]
-    fn a_strike_on_an_empty_fallen_city_kills_population_then_destroys_it() {
+    fn a_strike_on_an_empty_fallen_city_kills_population_down_to_one() {
         let (mut s, a, b) = arena();
         city(&mut s, 1, hex(11, 0), 1);
         unit(&mut s, 0, UnitKind::Scout, hex(6, 4));
@@ -2294,12 +2301,9 @@ mod tests {
         let mut s2 = next.clone();
         s2.turn += 1;
         let (next, events) = resolve_tactical_turn(&s2, &strike(plane, hex(7, 4)));
-        assert!(!next.cities.contains_key(&b), "{events:#?}");
-        assert!(
-            events
-                .iter()
-                .any(|e| matches!(e, Event::CityRazed { bombed: true, .. }))
-        );
+        assert_eq!(next.cities[&b].population, 1);
+        assert!(events.iter().any(|e| matches!(e,
+            Event::OrderFailed { reason, .. } if reason.contains("below 1 population"))));
     }
 
     /// Rules 141: an empty barbarian camp can be blown up from the air, for no Gold.
@@ -2330,7 +2334,7 @@ mod tests {
         let gold = s.players[0].gold;
         let view = crate::view::player_view(&s, P0);
         let f = crate::forecast::forecast_air_strike(&view, plane, hex(5, 1)).expect("forecast");
-        assert!(f.bombard.is_some_and(|b| b.camp && b.destroys));
+        assert!(f.bombard.is_some_and(|b| b.camp));
         let (next, events) = resolve_tactical_turn(&s, &strike(plane, hex(5, 1)));
         assert!(
             next.barbarians.as_ref().unwrap().camps.is_empty(),

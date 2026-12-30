@@ -54,7 +54,7 @@ pub struct LimitedWars {
     /// a team that helped kill it, and the unit.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub fallen: BTreeSet<(TeamId, TeamId, UnitId)>,
-    /// This turn's cities sacked, bombarded or razed away, until its end counts them.
+    /// This turn's cities sacked or razed away, until its end counts them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub destroyed: Vec<Destroyed>,
 }
@@ -681,8 +681,8 @@ pub(crate) fn note_hangar(state: &mut GameState, city: CityId, by: PlayerId) {
     }
 }
 
-/// `by` sacks, bombards or razes `city` away; call before it goes. Destroying your own team's city, held
-/// by an enemy, is no conquest.
+/// `by` sacks or razes `city` away; call before it goes. Razing a city your own team already owns is
+/// no conquest.
 pub(crate) fn note_destroyed(state: &mut GameState, city: CityId, by: PlayerId) {
     let c = &state.cities[&city];
     let (legal, points) = (legal_owner(state, c), 1 + i32::from(c.original_capital));

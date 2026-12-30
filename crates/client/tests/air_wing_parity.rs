@@ -1207,7 +1207,6 @@ fn air_upgrades_gold_and_supply_blockers_and_strike_outcomes() {
                     camp: true,
                     population: 0,
                     population_lost: 0,
-                    destroys: true,
                 }),
                 ..base_f.clone()
             },
@@ -1223,7 +1222,6 @@ fn air_upgrades_gold_and_supply_blockers_and_strike_outcomes() {
                     camp: false,
                     population: 3,
                     population_lost: 1,
-                    destroys: false,
                 }),
                 ..base_f
             },
