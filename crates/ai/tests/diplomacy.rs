@@ -2344,7 +2344,7 @@ fn hard_keeps_useful_shared_war_ally_and_preserves_exits() {
 
     // 4. Counted coalition pact membership supplies public evidence of reach and holds.
     let mut s_pact = s_distant.clone();
-    s_pact.diplomacy.as_mut().unwrap().pact = Some(CoalitionPact {
+    s_pact.diplomacy.as_mut().unwrap().pact = Some(diplomacy::pact::CoalitionPact {
         target: TeamId(3),
         members: [(TeamId(0), 34), (TeamId(1), 34)].into_iter().collect(),
         formed_turn: 34,
