@@ -81,7 +81,7 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
     await expect(table.getByTestId('deal-propose')).toBeDisabled();
     await page.mouse.move(4, size.height / 2);
     await shot(page, size, 'd1c-offer-cant-pay');
-    await you.getByRole('button', { name: /^Remove/ }).click();
+    await you.getByRole('button', { name: 'Remove You give: Gold', exact: true }).click();
 
     // Asking them for Gold instead.
     await table.getByTestId('deal-they-give-add-gold').click();

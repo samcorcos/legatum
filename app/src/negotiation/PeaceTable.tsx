@@ -53,7 +53,8 @@ export function NoDealFact({ view, front, draft }: { view: PlayerView; front: Wa
 export function PeaceTable({ view, front, offer, asking = false, ask: first, chain = false, close }: { view: PlayerView; front: WarFront; offer?: PeaceProposal;
   /** Opened from an ordinary Peace to ask for a city, though none is occupied. */ asking?: boolean; /** That city. */ ask?: CityId; /** Go on to the next offer after answering. */ chain?: boolean; close(): void }) {
   const team = front.enemy;
-  const d = useSettlementDraft(view, front, offer, first);
+  // A plain Peace offer moves no city: the table opens on that, as it does on any offer of theirs.
+  const d = useSettlementDraft(view, front, offer && !offer.settlement ? { ...offer, settlement: { claims: [], cities: [] } } : offer, first);
   const client = useGame((s) => s.client);
   const name = empireTitle(view, team), them = withThe(name), They = upperFirst(them);
   const speaker = settlementSpeaker(view, team);

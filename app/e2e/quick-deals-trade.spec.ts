@@ -180,7 +180,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await expect(dealTable.getByTestId('deal-they-give')).toContainText(/Niter\s*30 turns/);
     await expect(dealTable.getByTestId('deal-add-iron').locator('img')).toBeVisible();
     await dealTable.getByTestId('deal-you-give-add-food').click();
-    await expect(dealTable.getByTestId('deal-you-give')).toContainText(/Food a turn\s*30 turns/);
+    await expect(dealTable.getByTestId('deal-you-give')).toContainText(/Food\s*30 turns/);
     await expect(dealTable.getByTestId('deal-they-give-add-food')).toHaveCount(0);
     const removeFood = dealTable.getByRole('button', { name: 'Remove You give: Food a turn' });
     await expect(removeFood).toBeInViewport({ ratio: 1 });

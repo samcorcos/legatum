@@ -111,9 +111,9 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await openDiplomacy(page);
     await page.getByTestId('make-deal').click();
     const terms = page.getByTestId('deal-table');
-    await expect(terms.locator('.nt-pact.on')).toHaveText('Peace');
-    await expect(terms.getByTestId('deal-you-give')).toBeVisible();
-    await expect(terms.getByTestId('deal-they-give')).toBeVisible();
+    // At War there is only Peace to sign: it is in the deal already, on both sides.
+    await expect(terms.locator('.nt-pact')).toHaveCount(0);
+    for (const side of ['deal-you-give', 'deal-they-give']) await expect(terms.getByTestId(side).locator('.nt-sign')).toContainText('Peace');
     // The terms you edit come first: their add buttons and the answer are on screen, not under the cut.
     for (const el of [terms.getByTestId('deal-they-give-add-gold'), terms.getByTestId('deal-verdict')]) {
       expect(await el.evaluate((node) => {
