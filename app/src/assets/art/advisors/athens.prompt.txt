@@ -1,0 +1,8 @@
+Tool: Nano Banana 3 (Gemini image-generator)
+Period: c. 440 BC, Classical Athens (matching people-athens-512.png), elder statesman.
+
+Speak prompt:
+Athenian elder statesman, c. 440 BC, grey beard, undyed wool himation with a thin dark border over one shoulder, a rolled papyrus in the lower hand, the other hand open in explanation
+
+Point edit prompt:
+the same man, same clothes and light, edited from the first picture, arm raised and pointing, eyes looking where he points

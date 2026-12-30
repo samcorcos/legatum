@@ -1,0 +1,90 @@
+// Where the advisor stands and where his words go (#4350), from the panels on the screen.
+import { useEffect, useState } from 'react';
+
+export interface Box { left: number; top: number; width: number; height: number }
+/** `rest`: small, nothing to say. `speak`: large, a bubble beside him. `talk`: a conversation beside him. `audience`: forward, for a big moment. */
+export type Stage = 'rest' | 'speak' | 'talk' | 'audience';
+export interface StageLayout { figure: Box | null; panel: { left: number; width: number; bottom: number; maxHeight: number } }
+interface Screen {
+  width: number; height: number;
+  /** This Turn, or the desktop frame's turn block: he stands on its top edge. */
+  dock: DOMRect;
+  /** Top of the desktop frame's console, else the window's foot. */
+  foot: number;
+  /** Panels that may stand above the dock. */
+  above: DOMRect[];
+  /** Right edge of an open unit or city panel, else 0. */
+  open: number;
+  /** Right edge of the minimap, else 0. */
+  map: number;
+}
+
+const MARGIN = 10, TOP = 64;
+/** Panels down the right side: he stands below them, or not at all beside one that reaches the dock. */
+const ABOVE = '.game .leader-ribbon, .game .lr-popover, .game .sidebar-scroll > *, .game .ms-side, .game .city-list, .game .d-rail, .game .report, .game .moment-lane > *';
+const boxes = (selector: string) => [...document.querySelectorAll(selector)].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+
+export function readScreen(): Screen | null {
+  const parts = boxes('.game .hud-bottom-right, .game .d-turnbox');
+  if (!parts.length) return null;
+  const left = Math.min(...parts.map((r) => r.left)), top = Math.min(...parts.map((r) => r.top)), right = Math.min(innerWidth - MARGIN, Math.max(...parts.map((r) => r.right)));
+  return { width: innerWidth, height: innerHeight, dock: new DOMRect(left, top, right - left, innerHeight - top),
+    foot: boxes('.game .d-console')[0]?.top ?? innerHeight, above: boxes(ABOVE), open: Math.max(0, ...boxes('.game .left-dock > *').map((r) => r.right)), map: Math.max(0, ...boxes('.game .minimap').map((r) => r.right)) };
+}
+
+export function stageLayout(stage: Stage, s: Screen): StageLayout {
+  // From the laptop's 600 px window to a tall one.
+  const k = Math.min(1, Math.max(0, (s.height - 600) / 300)), grow = (from: number, to: number) => Math.round(from + (to - from) * k);
+  const bottom = s.foot === s.height ? s.height - 12 : s.foot - 8;
+  if (stage === 'audience') {
+    // Beside the minimap where there is room, else over it.
+    const from = s.dock.left - 14 - (s.map + 12) >= 620 ? s.map + 12 : 16, width = Math.min(860, s.dock.left - 14 - from);
+    const left = Math.round(Math.max(from, from + (s.dock.left - 14 - from - width) / 2));
+    const w = Math.min(grow(212, 260), Math.round(width * 0.36));
+    const height = Math.min(Math.round(w * 1.48), bottom - TOP);
+    return { figure: { left: left + 10, top: bottom - height, width: w, height }, panel: { left, width, bottom, maxHeight: Math.min(grow(330, 420), bottom - TOP) } };
+  }
+  /** Standing on the dock with his left side at `left`: as tall as the panels above allow. */
+  const stand = (left: number, width: number, wanted: number, least: number): Box | null => {
+    const over = s.above.filter((r) => r.left < left + width && r.right > left && r.top < s.dock.top);
+    const room = s.dock.top - Math.max(TOP - 8, ...over.map((r) => r.bottom)) - 6;
+    const height = Math.min(wanted, room);
+    return left < 0 || height < least ? null : { left, top: s.dock.top - height, width, height };
+  };
+  const small = grow(116, 140), large = grow(206, 300), tall = grow(222, 440);
+  const figure = stage === 'talk' ? stand(Math.min(s.dock.left - 22, s.width - MARGIN - large), large, tall, 150) ?? stand(s.dock.left - 22, small, small, small)
+    : stage === 'speak' ? stand(s.dock.right - large, large, tall, 150)
+    : stand(s.dock.right - small, small, small, small);
+  // Beside an open unit or city panel where there is room, else over it.
+  const right = s.dock.left - 40, wide = grow(326, 380), beside = right - s.open - 2;
+  const width = Math.min(right - 12, beside >= 270 ? Math.min(wide, beside) : wide);
+  return { figure, panel: { left: right - width, width, bottom, maxHeight: bottom - TOP } };
+}
+
+const same = (a: StageLayout | null, b: StageLayout | null) => JSON.stringify(a) === JSON.stringify(b);
+/** Follows the panels: they open, close and grow without telling anyone. */
+export function useStage(stage: Stage, on = true): StageLayout | null {
+  const [layout, setLayout] = useState<StageLayout | null>(null);
+  useEffect(() => {
+    if (!on) return setLayout(null);
+    const place = () => {
+      const screen = readScreen(), next = screen && stageLayout(stage, screen);
+      setLayout((was) => same(was, next) ? was : next);
+    };
+    place();
+    const timer = window.setInterval(place, 150);
+    addEventListener('resize', place);
+    return () => { clearInterval(timer); removeEventListener('resize', place); };
+  }, [stage, on]);
+  return layout;
+}
+
+/** Places for a bubble of this size beside him, best first: low and close, then higher, then a little further off. */
+export function* bubbleSpots(figure: Box, dock: DOMRect, foot: number, width: number, height: number): Generator<DOMRect> {
+  const low = foot - (foot === innerHeight ? 12 : 8) - height;
+  for (const away of [0, 40, 80, 120]) for (let top = low; top >= TOP; top -= 12) {
+    const right = (top + height > dock.top - 8 ? Math.min(dock.left, figure.left) - 14 : figure.left - 14) - away;
+    // Level with him or below, never up beside the panels over his head.
+    if (right - width >= 12 && top + height > figure.top + 40) yield new DOMRect(right - width, top, width, height);
+  }
+}

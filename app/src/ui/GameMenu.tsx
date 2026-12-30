@@ -10,7 +10,7 @@ import { factionName } from '../data';
 import { listAutosaves } from '../platform/autosaveStore';
 import { EndGameDialog } from './EndGameDialog';
 import { EarlierTurnDialog } from './EarlierTurnDialog';
-import { AdvisorFigure } from './AdvisorFigure';
+import { AdvisorFace } from './AdvisorFigure';
 import { useAdvisor } from './advisorModel';
 import { openGuide } from './guideState';
 import { ReplaceGameDialog } from './ReplaceGameDialog';
@@ -237,13 +237,13 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
         if (open && to instanceof Node && !e.currentTarget.contains(to)) setOpenDialog('none');
       }}
     >
-      {!readOnly && !over && <button type="button" className="ask-top" aria-label="Ask a question" title="Ask a question (⌘K / Ctrl+K)" onClick={() => { setOpenDialog('none'); commands.open?.(); }}>{advisor ? <AdvisorFigure size={26} /> : <AskIcon />}<span className="ask-label">Ask</span></button>}
+      {!readOnly && !over && <button type="button" className="ask-top" aria-label="Ask a question" title="Ask a question (⌘K / Ctrl+K)" onClick={() => { setOpenDialog('none'); commands.open?.(); }}>{advisor ? <AdvisorFace size={26} /> : <AskIcon />}<span className="ask-label">Ask</span></button>}
       <button ref={trigger} className="icon-btn" onClick={() => setOpenDialog((cur) => (cur === 'menu' ? 'none' : 'menu'))} aria-label="Menu" title="Menu" aria-expanded={open} aria-controls={open ? 'game-menu' : undefined}>
         <svg width="18" height="18" viewBox="0 0 18 18">
           <path d="M3 5h12M3 9h12M3 13h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
         </svg>
       </button>
-      {commands.visible && <CommandBar close={commands.close} ask={commands.ask} places={{ menu: setOpenDialog, sidebar: (page) => showSidebar(page, openRail), actions }} />}
+      {commands.visible && <CommandBar key={commands.beside?.stage ?? 'bar'} close={commands.close} ask={commands.ask} beside={commands.beside} places={{ menu: setOpenDialog, sidebar: (page) => showSidebar(page, openRail), actions }} />}
       <AskRing />
       {loadFile.question}
       {openDialog === 'earlier' && turn !== undefined && <EarlierTurnDialog campaign={currentCampaign()} current={turn} onClose={() => setOpenDialog('none')} />}

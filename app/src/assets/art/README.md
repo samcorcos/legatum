@@ -36,6 +36,12 @@ Paired, unnamed adult portraits, one for each of the thirteen peoples (`Faction:
 
 For the paired portraits, `people-<faction>.png` (archived outside git, not in the tree) is 1024 × 1024 (Russia and the Inca have none: their `.png` in the tree is a copy of the 512 px file), `people-<faction>-512.png` is 512 × 512, `people-<faction>-360.jpg` is 360 × 360 JPEG quality 88, and `people-<faction>-112.jpg` is 112 × 112 JPEG quality 88, resized from the 512 px file, for the round portraits (`PortraitRoundel` offers it beside the 360 px file and the browser picks by device pixels). The `.prompt.txt` file beside each original records its prompt and any final image edit. Japan is not a playable people: its portrait was removed on 2026-11-21 (git history has it), and the older review sheets in `docs/design/historical-factions/` and `docs/design/art-pass-2/` still show it.
 
+## Advisers (2026-12-30)
+
+`advisors/` holds the painted adviser of each people, who stands on the map and gives the advisor's advice (`docs/design/decisions/2026-12/30-the-advisor-is-a-person.md`). Each is one unnamed older counsellor of the people and period of its paired portrait, with a face of his own. There are two poses of the same man, `speak` and `point`, both facing the viewer's right; the app mirrors him where he stands on the right of the map. The `.prompt.txt` file beside them records the period, both prompts and any later edit.
+
+`node tools/art/advisor_assets.mjs app/src/assets/art/advisors [people...]` makes the files the app loads from the cut-out masters (`<people>-<pose>-source.png`): 320 px and 640 px WebP of each pose on one shared canvas, so he does not jump between poses, and a face for the top bar. A new people needs both poses and a face (`advisorArt.test.ts`).
+
 ## Random choice painting (2026-11-22)
 
 `random-choice-360.jpg` fills the faction sheet's portrait frame when Random is chosen (`RANDOM_PORTRAIT_URL` in `src/brand/ornaments.tsx`), where it used to be a plain dice icon beside the painted peoples. It is a still life in the people portraits' oil technique: three cast knucklebones on an unfinished sea chart, since Random has no people of its own. The small roundels keep their "?" mark, which reads better at 38 px. Prompt and provenance in `random-choice.prompt.txt`.

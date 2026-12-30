@@ -149,8 +149,18 @@ for (const size of SIZES) test.describe(`advisor tips ${size.name}`, () => {
       return city.name;
     });
     const card = page.locator('[data-testid="advisor"][data-advisor-id^="tip:war:declared:"]');
+    // He steps forward to say it, and leaves the keys to the game. His everyday card follows.
+    const audience = page.getByTestId('advisor-talk');
+    await expect(audience).toContainText(`If they all attack, ${name}`);
+    await expect(page.locator('.advisor-figure.audience')).toBeVisible();
+    await expect(audience.getByRole('combobox')).not.toBeFocused();
+    await park(page, size.height);
+    await page.waitForTimeout(900);
+    await shot(page, size, '10-war-audience');
+    await page.keyboard.press('Escape');
+    await expect(audience).toBeHidden();
     await expect(card).toBeVisible();
-    await expect(card).toContainText(`If they all attack, ${name}`);
+    await expect(card).toContainText(`${name} holds`);
     await expect(page.getByTestId('advisor-ring')).toBeVisible();
     await park(page, size.height);
     await shot(page, size, '11-early-war');

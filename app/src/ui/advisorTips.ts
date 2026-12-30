@@ -155,8 +155,10 @@ export const EARLY_WAR_ENEMY_RANGE = 6, EARLY_WAR_OWN_RANGE = 3;
  * points at one defence: the Hard plan's defender or Walls there, else the first unit or Walls the city can start.
  * It shows only on the turn the declaration arrives, so once per declaration, and skips the tips' rationing.
  */
-function earlyWarTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, events: readonly Event[], plan: readonly Order[] | null): Tip | null {
-  if (v.turn > EARLY_WAR_TURNS) return null;
+const earlyWarTip = (v: PlayerView, ...rest: DropFirst<Parameters<typeof warDeclaredTip>>): Tip | null => v.turn > EARLY_WAR_TURNS ? null : warDeclaredTip(v, ...rest);
+type DropFirst<T extends unknown[]> = T extends [unknown, ...infer R] ? R : never;
+/** The same card at any turn. `city`: the one it is about. */
+export function warDeclaredTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, events: readonly Event[], plan: readonly Order[] | null): (Tip & { city: Suggestion['steps'][number]['target'] }) | null {
   const declaration = events.find((e) => e.type === 'WarDeclared' && [e.relation.a, e.relation.b].includes(v.team)
     && !e.relation.declarers.includes(v.team) && e.relation.declarers.length > 0);
   if (declaration?.type !== 'WarDeclared') return null;
@@ -189,7 +191,7 @@ function earlyWarTip(v: PlayerView, touch: boolean, selection: { kind: string; i
   const options = (city.detail?.options ?? []).filter((o) => canStart(o) && defends(o.item)).map((o) => o.item);
   const build = planned ?? options.find((i) => i.kind === 'Unit') ?? options[0];
   const faction = v.players.find((p) => p.id === v.me)?.faction;
-  return { key: `war:declared:${enemy}`, kind: 'war', title: `${people} declared War`,
+  return { key: `war:declared:${enemy}`, kind: 'war', city: tile(city.pos), title: `${people} declared War`,
     why: near.length && forecast.level !== 'quiet' ? `${forceText(near.map((u) => ({ kind: u.kind, faction: v.players.find((p) => p.id === u.owner)?.faction })))} ${near.length === 1 ? 'stands' : 'stand'} near ${city.name}. If they all attack, ${city.name} ${forecast.text.startsWith('At ') ? 'is ' : ''}${forecast.text.charAt(0).toLowerCase()}${forecast.text.slice(1)}.`
       : `You see no enemy army within ${EARLY_WAR_ENEMY_RANGE} tiles of ${city.name}. It is your closest city to them.`,
     // The forecast already carries the per-turn loss; the full breakdown is on the city alarm once they arrive.

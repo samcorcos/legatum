@@ -22,7 +22,7 @@ async function nothingToSay(page: Page) {
 }
 /** The figure waits just above the turn button, over none of the page's other controls. */
 async function expectClear(page: Page, dock: string) {
-  const figure = page.getByTestId('advisor-resting');
+  const figure = page.getByTestId('advisor-figure');
   await expect(figure).toBeVisible();
   const box = (await figure.boundingBox())!, turn = (await page.locator(dock).boundingBox())!;
   expect(box.y + box.height).toBeLessThanOrEqual(turn.y);
@@ -31,6 +31,15 @@ async function expectClear(page: Page, dock: string) {
     return r.width && r.left < b.x + b.width && r.right > b.x && r.top < b.y + b.height && r.bottom > b.y;
   }).map((el) => el.className), box);
   expect(covered).toEqual([]);
+}
+
+/** The conversation is whole, and his figure stands clear of its words. */
+async function expectInWindow(page: Page) {
+  const talk = (await page.getByTestId('advisor-talk').boundingBox())!, view = page.viewportSize()!;
+  expect(talk.x).toBeGreaterThanOrEqual(0);
+  expect(talk.y).toBeGreaterThanOrEqual(50);
+  expect(talk.x + talk.width).toBeLessThanOrEqual(view.width);
+  expect(talk.y + talk.height).toBeLessThanOrEqual(view.height);
 }
 
 for (const size of SIZES as readonly Size[]) test.describe(`the advisor is a person ${size.name}`, () => {
@@ -48,9 +57,25 @@ for (const size of SIZES as readonly Size[]) test.describe(`the advisor is a per
     await page.waitForTimeout(600);
     await expectClear(page, '.hud-bottom-right');
     await shot(page, size, '02-waiting-city');
-    await page.getByTestId('advisor-resting').click();
+    await page.getByTestId('advisor-figure').click();
     await expect(page.getByRole('combobox')).toBeFocused();
-    await expect(page.locator('dialog.command-bar')).toBeVisible();
+    const talk = page.getByTestId('advisor-talk');
+    await expect(talk).toContainText('What would you like to know?');
+    await page.waitForTimeout(700);
+    await shot(page, size, '02b-asked');
+    // A written question, then one he offers after it: the first stays above.
+    const first = talk.getByRole('option').first(), asked = (await first.locator('strong').textContent())!;
+    await first.click();
+    await expect(talk.locator('.command-typed')).toHaveText([asked]);
+    await page.waitForTimeout(900);
+    await shot(page, size, '02c-answer');
+    await talk.locator('[role=option]:not(.command-show)').first().click();
+    await expect(talk.locator('.command-typed')).toHaveCount(2);
+    await page.waitForTimeout(900);
+    await shot(page, size, '02d-second-answer');
+    await expectInWindow(page);
+    await page.keyboard.press('Escape');
+    await expect(talk).toBeHidden();
   });
   test('waits above the turn box in the desktop frame', async ({ page }) => {
     await open(page, '/?client=wasm&desk=1');
@@ -63,7 +88,7 @@ for (const size of SIZES as readonly Size[]) test.describe(`the advisor is a per
     await page.getByRole('button', { name: /^Single Player/ }).click();
     await setMapSeed(page, '4545');
     await page.getByRole('button', { name: /^Start game/ }).click();
-    const card = page.getByTestId('advisor'), ask = page.getByTestId('advisor-reply'), bar = page.locator('dialog.command-bar');
+    const card = page.getByTestId('advisor'), ask = page.getByTestId('advisor-reply'), bar = page.getByTestId('advisor-talk');
     for (const turn of [1, 2]) {
       await expect(page.getByTestId('turn-number')).toHaveText(String(turn), { timeout: 60_000 });
       await expect(card).toBeVisible();
@@ -91,7 +116,6 @@ for (const size of SIZES as readonly Size[]) test.describe(`the advisor is a per
       // Not `shot`: its text check trips on the bar's own spaced key hints.
       await page.screenshot({ path: `test-results/advisor-answer-${size.name}-${turn}.png` });
       await expect(bar.getByText('can change as you explore')).toBeInViewport({ ratio: 1 });
-      await page.keyboard.press('Escape');
       await page.keyboard.press('Escape');
       await expect(bar).toBeHidden();
       if (turn === 1) await endPlanning(page);

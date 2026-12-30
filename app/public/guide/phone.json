@@ -2648,7 +2648,7 @@
     },
     {
      "k": "p",
-     "t": "Open How to Play from the main menu, Menu in a game, or ?. The advisor is on by default. It explains one recommended action at a time and shows where to click. It never gives orders for you: you make each move yourself. Most of its cards have a button that asks about that suggestion, such as “Why settle here?” You can also click the advisor’s face to ask a question. When it has nothing to suggest, it waits above the turn button if there is room. Its routine recommendations draw on a strong AI empire’s plan; other tips react to what is happening on your map."
+     "t": "Open How to Play from the main menu, Menu in a game, or ?. The advisor is on by default. It explains one recommended action at a time and shows where to click. It never gives orders for you: you make each move yourself. Most of its cards have a button that asks about that suggestion, such as “Why settle here?” You can also click the advisor’s face to ask a question. The answer opens beside the advisor, and you can ask more there. When it has nothing to suggest, it waits behind the turn button if there is room. It steps forward when an empire declares War on you, when one of your cities is about to fall, or when a rival or you are close to winning. Its routine recommendations draw on a strong AI empire’s plan; other tips react to what is happening on your map."
     },
     {
      "k": "p",

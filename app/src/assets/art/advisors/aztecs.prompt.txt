@@ -1,0 +1,28 @@
+Period: Late Postclassic Mexica Tenochtitlan, c. 1500 (restrained knotted cotton tilmatli with step-fret border, jade earspools and beads, screenfold amatl codex).
+Tool: Google Antigravity built-in image-generator (Nano Banana 3 / gemini-nano-banana-3)
+
+=== SPEAK PROMPT (aztecs-speak) ===
+Generate ONE finished 2:3 vertical portrait (about 1024x1536) oil painting of a historical court adviser for a strategy game, matching the EXACT framing, head-to-mid-thigh scale, pose direction, warm upper-left lighting, painterly brushwork, muted parchment-compatible pigments, and flat pure magenta (#FF00FF) background of the reference adviser paintings:
+- Style, pose, framing, direction, and flat magenta background reference: athens-speak-raw.png and mongols-speak.png
+- Period, palette, and textile reference ONLY (do NOT copy the warrior's face or eagle headdress): people-aztecs-512.png
+
+Subject: ONE unnamed adult Mexica elder counsellor of Tenochtitlan around 1500, completely different face from the Athens man and from the younger warrior in people-aztecs-512.png. A Nahua man of central Mexico, about 55 years old, warm brown weathered skin, strong high cheekbones, dignified aquiline nose, calm intelligent dark eyes, clean-shaven face. Black hair streaked with grey, neatly tied up at the back with a plain woven cotton tie (no headdress, no feathers, no crown).
+
+Clothing & ornaments: An undyed cream woven cotton tunic beneath a draped knotted cotton cloak (tilmatli) tied cleanly at the shoulder, featuring a restrained geometric step-fret border in muted terracotta red, deep indigo blue-green, and ochre. Small modest jade ear ornaments (earspools) and a modest single-strand necklace of smooth muted green jade beads.
+
+Pose & direction: Match athens-speak-raw.png's exact direction and layout — standing head to mid-thigh, large in frame, torso facing mostly front and slightly toward the viewer's right, head turned slightly toward the viewer's right with eyes gazing calmly toward the viewer's right. His right hand (on the viewer's left) is raised near chest height with palm partially open in calm explanation, natural five-fingered hand. His left hand (on the viewer's right), held lower near his waist, holds a folded accordion-style painted Mesoamerican codex (amatl bark-paper book with subdued earth-tone pictographs, NO skulls or sacrifice motifs). Entire head, shoulders, cloak folds, and both hands comfortably inside the frame with clear magenta margin on top, left, and right; cut cleanly at mid-thigh along the bottom edge.
+
+Finish & background: Refined realistic classical oil painting with visible brushwork, subtle canvas-like texture, muted parchment-compatible earth pigments, warm soft light from the upper left. Solid, completely flat, uniform pure magenta (#FF00FF) background with ZERO gradient, ZERO shadows, ZERO cast shadow, ZERO glow, ZERO floor, ZERO furniture, ZERO text, ZERO border, ZERO skulls or sacrifice motifs, ZERO huge headdress. Not photographic, not 3D, not fantasy, not caricature.
+
+=== POINT EDIT PROMPT (aztecs-point, edit of aztecs-speak) ===
+Edit the FIRST reference image (aztecs-speak) into a pointing pose matching the SECOND reference image (athens-point-raw.png).
+
+CRITICAL CONSISTENCY RULES:
+- Keep the EXACT SAME person, EXACT SAME face, age (~55), strong cheekbones, clean-shaven Nahua features, grey-streaked black hair tied back, small round jade earspools, modest green jade bead necklace, cream cotton tunic and knotted tilmatli cloak with restrained terracotta/blue-green step-fret borders, warm upper-left lighting, painterly classical oil brushwork, head-to-mid-thigh scale, and completely flat pure magenta (#FF00FF) background from the FIRST image.
+- Change ONLY his arms, hands, codex placement, and gaze direction to match athens-point-raw.png:
+  1. His left arm (on the viewer's RIGHT side of the frame) is raised and extended forward and to the viewer's right, with his left index finger pointing clearly toward the viewer's upper-right, matching the exact angle, gesture, and hand placement of athens-point-raw.png. Make sure the entire pointing hand and fingertip stay comfortably INSIDE the right edge of the frame with clear magenta margin around the fingertip (never clipped!).
+  2. His right hand (on the viewer's LEFT side, lower near his waist) now holds the folded painted accordion Mesoamerican codex from the first image (subdued earth-tone pictographs, no skulls or sacrifice motifs).
+  3. His eyes look directly where his raised left hand is pointing (toward the viewer's right), with a calm, dignified, observant expression — keep his exact face and features unchanged.
+  4. Both hands must be completely natural five-fingered hands.
+
+Portrait 2:3 (about 1024x1536). Completely flat uniform pure magenta (#FF00FF) background with zero gradient, zero shadow, zero text, zero border.

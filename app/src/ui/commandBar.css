@@ -49,3 +49,38 @@
 .ask-top { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 32px; margin-right: 6px; padding: 0 9px; border: 1px solid var(--rule-2); border-radius: 4px; background: var(--panel); color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .ask-top:hover { border-color: var(--accent); }
 .command-bar [role=listbox]:empty { display: none; }
+
+/* Beside the advisor: a conversation, with the map still in play. */
+.command-bar.beside { position: fixed; z-index: 71; box-sizing: border-box; margin: 0; display: flex; flex-direction: column; background: var(--tip-bg); border: 1px solid var(--rule-2); border-radius: 7px; box-shadow: 0 8px 24px rgba(24, 18, 8, 0.26); font-size: 14px; line-height: 1.45; }
+.command-bar.audience { min-height: 236px; border: var(--slip-border); border-top: 4px solid var(--gilt); border-radius: 0; }
+.beside header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex: none; padding: 13px 10px 5px 17px; }
+.beside h2 { margin: 0; font: var(--display-weight) 21px/1.15 var(--display); font-variant-numeric: lining-nums; }
+.beside.talk h2 { font-size: 19px; }
+.beside header button { flex: none; padding: 5px; border: 0; background: none; color: var(--ink-2); font: 600 12px/1.2 var(--sans); cursor: pointer; }
+.beside header button:hover { color: var(--ink); }
+.beside header kbd { font: inherit; }
+.command-bar.beside .command-answer:not(:empty) { flex: 0 1 auto; min-height: 64px; max-height: none; padding: 0 17px 8px; border: 0; scrollbar-width: thin; scrollbar-color: var(--rule-2) transparent; }
+.command-bar.beside .command-answer p { color: var(--ink-2); }
+.beside .command-past > div { margin: 0; padding: 0; border: 0; }
+/* The player's own words, on the right. */
+.command-bar.beside .command-answer .command-typed { width: fit-content; max-width: 88%; margin: 10px 0 10px auto; padding: 6px 11px; border-radius: 5px 5px 0 5px; background: var(--panel-3); font-size: 14px; font-weight: 600; }
+.command-bar.beside [role=listbox] { flex: none; max-height: 190px; padding: 0 17px; }
+.command-bar.beside [role=option] { padding: 7px 2px; border-top: 1px solid var(--rule); border-radius: 0; color: var(--accent); font-size: 13px; }
+.command-bar.beside [role=option] span:empty { display: none; }
+.command-bar.beside [role=option]:not(.command-show)::after { content: '›'; font-size: 16px; line-height: 1; }
+.command-bar.beside [role=option]:hover { background: var(--panel-3); }
+.command-bar.beside [role=option][aria-selected=true] { background: var(--ink); color: var(--tip-bg); }
+.command-bar.beside .command-show { width: fit-content; margin: 2px 0 10px; padding: 7px 13px; border: 1px solid var(--accent); border-radius: 3px; background: var(--panel); }
+.command-bar.beside .command-search { flex: none; padding: 8px 17px 13px; background: none; border: 0; }
+.command-bar.beside .command-search input { box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--rule-2); border-radius: 3px; background: var(--panel); font-size: 14px; }
+.command-bar.beside .command-search input:focus { outline: 2px solid var(--ink); outline-offset: -1px; }
+@media (prefers-reduced-motion: no-preference) {
+  body:not(:has(.advisor-figure.still)) .command-bar.beside.talk { transform-origin: 100% 60%; animation: advisor-says 0.38s cubic-bezier(0.2, 1.2, 0.35, 1); }
+  body:not(:has(.advisor-figure.still)) .command-bar.beside.audience { transform-origin: 30% 100%; animation: advisor-says 0.38s cubic-bezier(0.2, 1.2, 0.35, 1); }
+  body:not(:has(.advisor-figure.still)) .beside .command-new > * { animation: command-in 0.4s both; }
+  body:not(:has(.advisor-figure.still)) .beside .command-new > p + p { animation-delay: 0.25s; }
+  body:not(:has(.advisor-figure.still)) .beside .command-new > p + p + p { animation-delay: 0.5s; }
+  body:not(:has(.advisor-figure.still)) .beside .command-waits { animation: command-waits 1.1s ease-in-out infinite; }
+}
+@keyframes command-in { from { opacity: 0; transform: translateY(5px); } }
+@keyframes command-waits { 50% { opacity: 0.4; } }

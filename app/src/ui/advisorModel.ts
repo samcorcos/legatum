@@ -39,6 +39,8 @@ export interface AdvisorStep { instruction: string; key?: string; target: Adviso
 export interface Suggestion { id: string; title: string; why: string; /** A second, quieter line: how a rule works, for the first showings. */ detail?: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean;
   /** Map tiles the card names (an enemy army): its placement keeps them in view where it can. */
   keepClear?: Hex[];
+  /** Questions to offer after it, for a big moment (`ask/moments.ts`). */
+  next?: string[];
   /** What it recommends, so the player can ask why (`ask/advice.ts`). */
   about?: { site: { unit: number; pos: Hex } } | { item: ProductionItem; city: number; repair?: boolean } | { tech: TechId } }
 /** Whether the player can ask about it: a recommendation or a tip, not a lesson or the welcome. */

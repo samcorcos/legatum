@@ -1,52 +1,65 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { openAsk, useCanAsk } from './ask/askState';
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react';
+import { useCombatFx } from '../feel';
+import { useGame } from '../store';
+import { advisorArt, advisorFace, POSES } from './advisorArt';
+import { useStage, type Stage } from './advisorStage';
+import { openAsk, useAsk, useCanAsk } from './ask/askState';
 
-/** The advisor: one stand-in for every people until each has a painted adviser of its own (#4350). */
-export const AdvisorFigure = ({ size }: { size: number }) => {
-  const disc = useId();
-  return <svg className="advisor-person" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
-    <circle cx="32" cy="32" r="30.5" fill="var(--panel-3)" stroke="var(--gilt)" strokeWidth="3" />
-    <clipPath id={disc}><circle cx="32" cy="32" r="29" /></clipPath>
-    <g clipPath={`url(#${disc})`}>
-      {/* Robe and its collar */}
-      <path d="M4 66c2-15 12-21 28-21s26 6 28 21z" fill="#3f4a4d" />
-      <path d="M22 46l10 11 10-11 3 3-13 17-13-17z" fill="var(--gilt)" />
-      {/* Cap, face and beard */}
-      <path d="M18 27c0-24 28-24 28 0z" fill="#3f4a4d" />
-      <path d="M19 27c0 13 5 22 13 22s13-9 13-22z" fill="#d9b48c" />
-      <path d="M20 35c2 13 7 21 12 21s10-8 12-21c-3 4-7 4-12 4s-9 0-12-4z" fill="#ece4d2" />
-      <rect x="16" y="23" width="32" height="5" rx="2.5" fill="var(--gilt)" />
-      <path d="M28.500 42.500q3.500 2.500 7 0" fill="none" stroke="#7a5a44" strokeWidth="1.800" strokeLinecap="round" />
-      <g className="advisor-eyes" fill="#241d14"><circle cx="26.500" cy="33.500" r="2.100" /><circle cx="37.500" cy="33.500" r="2.100" /></g>
-    </g>
-  </svg>;
-};
+const useFaction = () => useGame((s) => { const v = s.views?.[s.seat]; return v?.players.find((p) => p.id === v.me)?.faction ?? null; });
 
-/** What may reach the waiting figure's place: it gives way, since Ask in the top bar wears the same face. */
-const IN_THE_WAY = '.game .leader-ribbon, .game .sidebar-scroll > *, .game .ms-side, .game .city-list, .game .d-rail, .game .report, .game .left-dock > *, .game .minimap, .game .moment-lane > *';
-const boxes = (selector: string) => [...document.querySelectorAll(selector)].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
-const MARGIN = 10;
+/** His face alone, where there is no room for the rest of him. */
+export function AdvisorFace({ size }: { size: number }) {
+  const faction = useFaction(), src = faction && advisorFace(faction);
+  return <span className="advisor-face" style={{ '--face': `${size}px` } as CSSProperties} aria-hidden="true">{src && <img src={src} alt="" draggable={false} />}</span>;
+}
 
-/** Nothing to suggest: the advisor waits just above the turn button, and a click still opens the questions. */
-export function RestingAdvisor() {
-  const canAsk = useCanAsk();
-  const button = useRef<HTMLButtonElement>(null);
-  const [at, setAt] = useState<{ right: number; bottom: number } | null>(null);
+/** Turns in which the label under him shows by itself. After that it waits for the pointer. */
+const LABEL_TURNS = 5;
+const FIGURE = '.advisor-figure';
+
+/** The advisor himself. A click asks him something, or asks about what he has just said. `said`: he leans in when it changes. */
+export function AdvisorFigure({ stage, speaking, said, about }: { stage: Stage; /** A bubble is beside him. */ speaking: boolean; said?: string; /** His suggestion can be asked about. */ about: boolean }) {
+  const faction = useFaction(), canAsk = useCanAsk(), layout = useStage(stage);
+  const turn = useGame((s) => s.views?.[s.seat]?.turn ?? 0);
+  const animated = useCombatFx((s) => s.enabled), pointing = useAsk((s) => !!s.ring);
+  const body = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!said || !animated || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    body.current?.animate?.([{ transform: 'none' }, { transform: 'rotate(-1.1deg) translateY(-2px)', offset: 0.22 }, { transform: 'rotate(0.6deg)', offset: 0.55 }, { transform: 'none' }], { duration: 1500, easing: 'ease-in-out' });
+  }, [said, animated]);
+  const at = layout?.figure;
+  if (!faction || !at) return null;
+  const pose = pointing && stage !== 'audience' ? 'point' : 'speak';
+  return <button type="button" className={`advisor-figure ${stage}${animated ? '' : ' still'}`} data-testid="advisor-figure" data-stage={stage} data-pose={pose}
+    aria-label="Ask your advisor" title={stage === 'rest' ? 'Ask a question' : undefined} disabled={!canAsk || stage === 'talk' || stage === 'audience'}
+    style={at} onClick={() => openAsk(about ? 'advice' : undefined)}>
+    <span className="advisor-hit" />
+    <span className="advisor-body" ref={body}>{POSES.map((p) => { const art = advisorArt(faction, p);
+      return art && <img key={p} className={p === pose ? 'on' : undefined} {...art} sizes={`${at.width}px`} alt="" draggable={false} />; })}</span>
+    {stage === 'rest' && !speaking && canAsk && <span className={`advisor-label${turn <= LABEL_TURNS ? ' on' : ''}`}>Ask me anything</span>}
+  </button>;
+}
+
+/** The bubble's tail, drawn afresh each frame, since both ends may be moving. */
+export function AdvisorTail({ of }: { of: RefObject<HTMLElement | null> }) {
+  const path = useRef<SVGPathElement>(null);
   useLayoutEffect(() => {
-    if (!canAsk) return;
-    const place = () => {
-      const dock = boxes('.game .hud-bottom-right, .game .d-turnbox'), own = button.current?.getBoundingClientRect();
-      if (!dock.length || !own) return setAt(null);
-      const right = Math.min(Math.max(...dock.map((r) => r.right)), innerWidth - MARGIN), bottom = Math.min(...dock.map((r) => r.top)) - MARGIN;
-      const covered = bottom - own.height < 0 || boxes(IN_THE_WAY).some((r) => r.left < right && r.right > right - own.width && r.top < bottom + MARGIN && r.bottom + MARGIN > bottom - own.height);
-      setAt((was) => covered ? null : was?.right === innerWidth - right && was.bottom === innerHeight - bottom ? was : { right: innerWidth - right, bottom: innerHeight - bottom });
+    let frame = 0, last = '';
+    const draw = () => {
+      const bubble = of.current?.getBoundingClientRect(), man = document.querySelector(FIGURE)?.getBoundingClientRect();
+      let d = '';
+      if (bubble?.width && man?.width && man.left > bubble.right - 1 && man.left - bubble.right < 230) {
+        // Toward his mouth, but no longer than a tail should be.
+        const mouth = { x: man.left + man.width * 0.3, y: man.top + man.width * 0.42 }, above = mouth.y < bubble.top - 6;
+        const from = above ? { x: bubble.right - 56, y: bubble.top + 1 } : { x: bubble.right - 1, y: Math.max(bubble.top + 24, Math.min(mouth.y, bubble.bottom - 24)) };
+        const dx = mouth.x - from.x, dy = mouth.y - from.y, k = Math.min(1, (above ? 84 : 46) / Math.hypot(dx, dy)), tip = `${Math.round(from.x + dx * k)} ${Math.round(from.y + dy * k)}`;
+        d = above ? `M${from.x - 20} ${from.y} L${tip} L${from.x + 20} ${from.y}` : `M${from.x} ${from.y - 11} L${tip} L${from.x} ${from.y + 11}`;
+      }
+      if (d !== last) path.current?.setAttribute('d', last = d);
+      frame = requestAnimationFrame(draw);
     };
-    place();
-    const timer = window.setInterval(place, 200);
-    addEventListener('resize', place);
-    return () => { clearInterval(timer); removeEventListener('resize', place); };
-  }, [canAsk]);
-  return canAsk ? <button ref={button} type="button" className="advisor-resting" data-testid="advisor-resting" title="Ask a question (⌘K / Ctrl+K)" style={at ?? { visibility: 'hidden' }} onClick={() => openAsk()}>
-    <AdvisorFigure size={48} /><span>Ask a question</span>
-  </button> : null;
+    draw();
+    return () => cancelAnimationFrame(frame);
+  }, [of]);
+  return <svg className="advisor-tail" aria-hidden="true"><path ref={path} /></svg>;
 }

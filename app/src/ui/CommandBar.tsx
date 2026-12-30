@@ -1,15 +1,18 @@
-import { useMemo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useMemo, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { closeDismissibleOverlay, OVERLAY_DISMISS_ORDER } from '../gameplayKeys';
 import { isReadOnlyObserver, useGame } from '../store';
 import { useAdvisor, type Suggestion } from './advisorModel';
 import { actions, type MenuAction } from './commandActions';
 import { asksWhatIs, destinations, mustPick, searchDestinations, type Destination, type MenuPage } from './commandDestinations';
-import { AdvisorFigure } from './AdvisorFigure';
+import { AdvisorFace, AdvisorTail } from './AdvisorFigure';
+import { readScreen, stageLayout, useStage } from './advisorStage';
+import { targetElement } from './Advisor';
 import { Amounts } from './Amounts';
 import { useSettingRows } from './commandSettings';
 import { useModalDialog } from './useModalDialog';
 import { askClaude, canAskClaude, choiceNow, keep, MAX_QUESTION, unnamed, useAskClaude, withoutNames, type Said } from './ask/askClaude';
-import { ASK_EVENT, chatOf, NO_CHAT, show, turnOf, useAsk, useChat, type Chat } from './ask/askState';
+import { ASK_EVENT, chatOf, NO_CHAT, show, turnOf, useAsk, useChat, type AskRequest, type Chat } from './ask/askState';
 import { isQuestion, matchQuestions, QUESTIONS, suggested, type Answer, type AskContext } from './ask/questions';
 import './commandBar.css';
 
@@ -19,19 +22,26 @@ export function useCommandBar(openMenu: (page: MenuPage | 'none') => void) {
   const [seat, setSeat] = useState<string | null>(null);
   // The question a link asked for the player, if one opened the bar.
   const [ask, setAsk] = useState<string | null>(null);
+  // Asked beside the advisor, or by him: the same questions and chat, with the map still in play.
+  const [beside, setBeside] = useState<{ stage: 'talk' | 'audience'; moment?: Suggestion } | null>(null);
   // The game, turn and Ready belong to it: a bar left open over a new turn closes, or its Enter would answer the wrong one.
   const available = useGame((s) => !s.busy && !s.place && !!s.views?.[s.seat] && !s.views[s.seat]?.finished && !isReadOnlyObserver(s) ? [chatOf(s), s.views[s.seat]!.turn, !!s.ready[s.seat]].join() : null);
   const close = () => setSeat(null);
-  const openOn = (id: unknown) => {
+  const openOn = ({ id, moment }: AskRequest, person = false) => {
     if (available === null || document.querySelector(blockers)) return;
     openMenu('none');
     setSeat(available);
     setAsk(QUESTIONS.find((q) => q.id === id)?.id ?? null);
-    useAdvisor.getState().markSeen('commandBar');
+    const { enabled, quiet, markSeen } = useAdvisor.getState();
+    // He may be hidden behind his own card, but he needs room to step out and answer.
+    const screen = person && enabled && !quiet && !useGame.getState().techOpen ? readScreen() : null;
+    const here = !!screen && !!stageLayout(moment ? 'audience' : 'talk', screen).figure;
+    setBeside(!here ? null : moment ? { stage: 'audience', moment } : { stage: 'talk' });
+    markSeen('commandBar');
   };
-  const open = () => openOn(null);
+  const open = () => openOn({});
   useEffect(() => {
-    const link = (e: Event) => openOn((e as CustomEvent).detail);
+    const link = (e: Event) => openOn((e as CustomEvent<AskRequest>).detail, true);
     if (seat !== available) close();
     const key = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || e.altKey || e.shiftKey || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'k') return;
@@ -45,7 +55,7 @@ export function useCommandBar(openMenu: (page: MenuPage | 'none') => void) {
     window.addEventListener(ASK_EVENT, link);
     return () => { window.removeEventListener('keydown', key, true); window.removeEventListener(ASK_EVENT, link); };
   }, [available, seat]);
-  return { open: available !== null ? open : null, visible: seat !== null && seat === available, close, ask };
+  return { open: available !== null ? open : null, visible: seat !== null && seat === available, close, ask, beside };
 }
 
 /** The seat's own view, as the questions read it. */
@@ -75,10 +85,58 @@ function idsOf(rows: Destination[]): string[] {
   });
 }
 
-/** `places`: the game's screens, settings and names. */
-export function CommandBar({ close, places, ask = null }: { close(): void; ask?: string | null; places: { menu(page: MenuPage): void; sidebar(page: 'turn' | 'race'): void; actions?: readonly MenuAction[] } }) {
-  const input = useRef<HTMLInputElement>(null);
+interface FrameProps { close(): void; input: RefObject<HTMLInputElement | null>; children: ReactNode }
+function ModalFrame({ close, input, children }: FrameProps) {
   const { dialogProps } = useModalDialog({ onClose: close, initialFocus: input, restoreFocus: true, backdrop: 'pointerdown', trapKeys: true });
+  return <dialog {...dialogProps} className="command-bar" aria-label="Command bar" data-game-overlay>{children}</dialog>;
+}
+
+/** Beside the advisor. The game stays in play round it, so it gives way to anything that opens over it. */
+function BesideFrame({ close, input, stage, children }: FrameProps & { stage: 'talk' | 'audience' }) {
+  const frame = useRef<HTMLElement>(null), layout = useStage(stage), started = useRef(useGame.getState().selection);
+  const quiet = useAdvisor((s) => s.quiet), covered = useGame((s) => s.techOpen || stage === 'audience' && s.selection !== started.current);
+  useEffect(() => {
+    const from = document.activeElement;
+    useAsk.setState({ talking: stage });
+    return () => {
+      useAsk.setState({ talking: null });
+      if (from instanceof HTMLElement && from.isConnected && (!document.activeElement || document.activeElement === document.body)) from.focus({ preventScroll: true });
+    };
+  }, []);
+  const placed = !!layout;
+  // He steps forward by himself for a big moment, so he leaves the keys to the game, and brings what it is about into view.
+  useEffect(() => {
+    if (!placed) return;
+    if (stage === 'talk') return input.current?.focus({ preventScroll: true });
+    const at = useChat.getState().advice?.steps[0]?.target;
+    if (at?.kind === 'tile') useGame.getState().jumpTo(at.hex, true);
+  }, [placed]);
+  useEffect(() => { if (quiet || covered) close(); }, [quiet, covered]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.isComposing || document.querySelector(blockers)) return;
+      e.preventDefault(); e.stopImmediatePropagation(); close();
+    };
+    const timer = window.setInterval(() => {
+      if (document.querySelector(blockers)) return close();
+      // What "Show me" rings may be under the panel itself.
+      const ring = useAsk.getState().ring, at = ring?.kind === 'control' && targetElement(ring)?.getBoundingClientRect(), r = frame.current?.getBoundingClientRect();
+      if (at && r && at.width && at.left < r.right && at.right > r.left && at.top < r.bottom && at.bottom > r.top) close();
+    }, 200);
+    window.addEventListener('keydown', key, true);
+    return () => { window.removeEventListener('keydown', key, true); clearInterval(timer); };
+  }, []);
+  const panel = layout?.panel;
+  return createPortal(<>
+    <section ref={frame} role="dialog" aria-label="Your advisor" className={`command-bar beside ${stage}`} data-testid="advisor-talk" onKeyDown={(e) => e.stopPropagation()}
+      style={panel ? { left: panel.left, width: panel.width, bottom: innerHeight - panel.bottom, maxHeight: panel.maxHeight, paddingLeft: stage === 'audience' && layout.figure ? layout.figure.width + 14 : undefined } : { visibility: 'hidden' }}>{children}</section>
+    {stage === 'talk' && <AdvisorTail of={frame} />}
+  </>, document.body);
+}
+
+/** `places`: the game's screens, settings and names. */
+export function CommandBar({ close, places, ask = null, beside = null }: { close(): void; ask?: string | null; beside?: { stage: 'talk' | 'audience'; moment?: Suggestion } | null; places: { menu(page: MenuPage): void; sidebar(page: 'turn' | 'race'): void; actions?: readonly MenuAction[] } }) {
+  const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   // The row the player moved to. Rows come and go under it (the Guide arrives, another tab turns Claude off), and Enter must not take another.
   const [picked, setPicked] = useState<string | null>(null);
@@ -118,7 +176,7 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
   const things = useMemo(() => all.filter((r) => r.topic), [all]);
   const cardOf = (words: string) => searchDestinations(things, words).find((r) => asksWhatIs(words, r));
   const questions = (ids: string[]): Destination[] => ids.flatMap((id) => QUESTIONS.filter((q) => q.id === id)).map((q) => ({
-    label: q.ask(context!), detail: 'Ask', aliases: '', stays: true, go: () => {
+    label: q.ask(context!), detail: beside ? '' : 'Ask', aliases: '', stays: true, go: () => {
       // The city's own panel holds the forecast this answer reads.
       if (q.id === 'production' && context!.city && !context!.production) state.select({ kind: 'city', id: context!.city.id }, true);
       next({ asked: q.id });
@@ -150,6 +208,8 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
     if (useChat.getState().typed !== typed || chatOf(useGame.getState()) !== of) return;
     useChat.setState((c) => ({ typed: reply && 'trouble' in reply ? { text, reply: null, trouble: reply.trouble } : { text, reply }, kept: c.kept || !reply }));
   };
+  /** Beside him there is room for a few, and none he has just answered. */
+  const followUps = (ids: string[]) => beside ? questions(ids).filter((q) => !past.some((p) => p.question === q.label)).slice(0, beside.stage === 'audience' || innerHeight <= 700 ? 2 : 3) : questions(ids);
   const row = (label: string, detail: string, go: () => void): Destination => ({ label, detail, aliases: '', stays: true, go });
   const reply = typedAsk?.reply;
   // Not Claude's to answer, or it couldn't: the card of the thing asked about, else the written answer closest to the words.
@@ -188,15 +248,15 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
     })]
     : waits ? []
     : answer && !query.trim() ? [
-    ...(answer.show ? [{ label: answer.show.label, detail: '', aliases: '', go: () => show(answer.show!) }] : []), ...questions(answer.next)]
+    ...(answer.show ? [{ label: answer.show.label, detail: '', aliases: '', stays: !!beside, go: () => { if (beside) clearMap(); show(answer.show!); } }] : []), ...followUps(answer.next)]
     : !context ? found
-    : !query.trim() || unanswered ? [...(!chatting && !unanswered && (chat.asked || chat.typed) ? [row('Back to your chat', '', () => { setTalking(true); setPicked(null); })] : []), ...questions(suggested(context)), ...(unanswered ? [] : found)]
+    : !query.trim() || unanswered ? [...(!chatting && !unanswered && (chat.asked || chat.typed) ? [row('Back to your chat', '', () => { setTalking(true); setPicked(null); })] : []), ...questions(suggested(context)), ...(unanswered || beside && !query.trim() ? [] : found)]
     // A named thing asked for by name comes first; Claude comes before a Guide paragraph that only mentions the words.
     : chatting || isQuestion(query) && !asksWhatIs(query, named[0]) ? [...toClaude, ...typed, ...named, ...mentions] : [...named, ...toClaude, ...typed, ...mentions];
   // Without the Guide, a word it explains looks unknown: that is no reason to send it.
   const unsure = !guide && !isQuestion(query) && matches[0] === toClaude[0];
   // Questions offered in place of an answer are not one, and a yes must be meant: Enter takes one only once it is picked.
-  const mustChoose = unanswered || !!consent || !!query && (draft.changes !== claude.changes || draft.can !== canAskClaude(state)) || unsure || mustPick(query, matches);
+  const mustChoose = unanswered || !!beside && !query.trim() || !!consent || !!query && (draft.changes !== claude.changes || draft.can !== canAskClaude(state)) || unsure || mustPick(query, matches);
   const ids = idsOf(matches);
   const active = picked !== null ? ids.indexOf(picked) : mustChoose ? -1 : Math.min(0, matches.length - 1);
   const pick = (at: number) => setPicked(ids[at] ?? null);
@@ -204,33 +264,39 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
   useLayoutEffect(() => {
     document.getElementById('destination-' + active)?.scrollIntoView?.({ block: 'nearest' });
   }, [active, query, asked, typedAsk, consent]);
-  useLayoutEffect(() => { if (ask) next({ past: [], asked: ask }); }, []);
+  useLayoutEffect(() => { if (ask) next({ past: [], asked: ask, ...(beside?.moment && { advice: beside.moment }) });
+    if (beside?.moment) useAdvisor.getState().noteTip(beside.moment.id, context!.view.turn); }, []);
   // The newest question at the top of what shows, with its answer under it.
   const talk = useRef<HTMLDivElement>(null), newest = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (talk.current && newest.current) talk.current.scrollTop = past.length ? newest.current.offsetTop - talk.current.offsetTop - 14 : 0;
   }, [past.length, asked, typedAsk, consent]);
+  // An answer about the open city points into its panel, so nothing over the map is in its way either.
+  const clearMap = () => { for (const overlay of OVERLAY_DISMISS_ORDER) closeDismissibleOverlay(overlay); };
   const choose = (entry?: Destination) => {
     if (!entry || document.querySelector(blockers)) return;
     if (entry.stays) return entry.go();
     close();
-    // An answer about the open city points into its panel, so nothing over the map is in its way either.
-    for (const overlay of OVERLAY_DISMISS_ORDER) closeDismissibleOverlay(overlay);
+    clearMap();
     entry.go();
   };
-  return <dialog {...dialogProps} className="command-bar" aria-label="Command bar" data-game-overlay>
+  const title = chatting && chat.advice && !consent ? chat.advice.title : 'What would you like to know?';
+  /** His heading already says it. */
+  const isTitle = (question: string) => !!beside && plain(question) === plain(title);
+  const search = <>
     <div className="command-search">
-      {advisor ? <AdvisorFigure size={40} /> : <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      {beside ? null : advisor ? <AdvisorFace size={40} /> : <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
         <circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" />
       </svg>}
       <input ref={input} role="combobox" aria-label="Ask a question, or find anything in the game" aria-controls="destinations" aria-expanded="true"
         aria-autocomplete="list" aria-activedescendant={active >= 0 ? 'destination-' + active : undefined}
-        placeholder={chatting && canFollow ? 'Ask a follow-up' : 'Ask a question, or find or do anything'} value={query} autoComplete="off" spellCheck={false}
+        placeholder={chatting && (canFollow || beside) ? 'Ask a follow-up' : beside ? 'Ask your own question' : 'Ask a question, or find or do anything'} value={query} autoComplete="off" spellCheck={false}
         maxLength={MAX_QUESTION} onChange={(e) => {
           const { allowed, changes } = choiceNow(), can = canAskClaude(state);
           if (!query) setDraft({ allowed, changes, can });
           setQuery(e.target.value); setPicked(null);
-          if (consent || allowed === false || !can) leave();
+          if (beside) setConsent(null);
+          else if (consent || allowed === false || !can) leave();
         }}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return;
@@ -241,32 +307,43 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
             if (matches.length) pick((Math.max(active, e.key === 'ArrowDown' ? -1 : 0) + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length);
           }
         }} />
-      <button onClick={close} aria-label="Close command bar">Esc</button>
+      {!beside && <button onClick={close} aria-label="Close command bar">Esc</button>}
     </div>
+  </>;
+  const replies = <>
     <div className="command-answer" role="status" ref={talk}>
       {!consent && past.length > 0 && <div className="command-past" aria-live="off">{past.map((p, i) => <div key={i}>
-        <h3 className="command-typed">{p.question}</h3><p><Amounts text={p.answer} /></p>{p.claude && BY_CLAUDE}</div>)}</div>}
+        {!(i === 0 && isTitle(p.question)) && <h3 className="command-typed">{p.question}</h3>}<p><Amounts text={p.answer} /></p>{p.claude && BY_CLAUDE}</div>)}</div>}
       {consent ? <><h3 className="command-typed">{consent.text.trim()}</h3>
         <p>Send this and future typed questions to Claude, an AI made by Anthropic, in solo and online games? They include the chat so far and facts from your game, such as city names, units and Gold.</p>
         <p>Leave out private details. You can change this in Settings.</p></>
-        : (chatting || unanswered) && <div ref={newest}>
+        : (chatting || unanswered) && <div ref={newest} key={`${past.length} ${asked} ${waits}`} className="command-new">
           {typedAsk && <h3 className="command-typed">{typedAsk.text.trim()}</h3>}
-          {waits && <p>Thinking…</p>}
+          {waits && <p className="command-waits">Thinking…</p>}
           {typedAsk?.trouble && <p>{typedAsk.trouble}</p>}
-          {answer && <>{question && !reply && plain(question.ask(context!)) !== plain(typedAsk?.text) && <h3>{question.ask(context!)}</h3>}{answer.text.map((t) => <p key={t}><Amounts text={t} /></p>)}
+          {answer && <>{question && !reply && plain(question.ask(context!)) !== plain(typedAsk?.text) && !(!past.length && isTitle(question.ask(context!))) && <h3 className={beside ? 'command-typed' : undefined}>{question.ask(context!)}</h3>}{answer.text.map((t) => <p key={t}><Amounts text={t} /></p>)}
             {reply && BY_CLAUDE}</>}
           {(unanswered || typedAsk && !waits && !answer) && <p>I don’t know that one yet. You can ask me these.</p>}
         </div>}
     </div>
+  </>;
+  const results = <>
     <div role="listbox" id="destinations" aria-label="Results" data-text={text ? '' : undefined}>
-      {matches.map((entry, i) => <div key={ids[i]} id={'destination-' + i} role="option" aria-selected={i === active} aria-describedby={i === active && text ? 'destination-text' : undefined}
+      {matches.map((entry, i) => <div key={ids[i]} className={beside && answer?.show && !query.trim() && !consent && i === 0 ? 'command-show' : undefined} id={'destination-' + i} role="option" aria-selected={i === active} aria-describedby={i === active && text ? 'destination-text' : undefined}
         onMouseMove={() => pick(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => { pick(i); choose(entry); }}>
         <strong>{entry.label}</strong><span>{entry.detail}</span>
       </div>)}
     </div>
     {text && <div className="command-text" id="destination-text">{text.map((line, i) => <p key={i}><Amounts text={line} /></p>)}</div>}
+  </>;
+  if (beside) return <BesideFrame close={close} input={input} stage={beside.stage}>
+    <header><h2>{title}</h2><button type="button" onClick={close} aria-label="Close">Close <kbd>Esc</kbd></button></header>
+    {replies}{results}{search}
+  </BesideFrame>;
+  return <ModalFrame close={close} input={input}>
+    {search}{replies}{results}
     <footer>↑ ↓ Move　 Enter Choose　 {chatting || consent ? 'Backspace Back　 ' : ''}Esc Close</footer>
-  </dialog>;
+  </ModalFrame>;
 }
 
 const BY_CLAUDE = <p className="command-by">Answered by Claude. It can be wrong.</p>;

@@ -339,9 +339,11 @@ function iron({ view: v, orders, errors }: AskContext): Answer {
 /** The advisor's own suggestion, explained. */
 function why({ view: v, orders, advice }: AskContext): Answer {
   if (!advice) return { text: ['I have no suggestion for you right now.'], next: ['next', 'win', 'settle'] };
-  const about = advice.about;
-  return { text: adviceLines(v, orders, advice), ...(about && 'site' in about ? { show: goodSites(about.site.unit) } : {}),
-    next: !about ? ['next', 'defend', 'win'] : 'site' in about ? ['food', 'defend', 'win'] : 'tech' in about ? ['next', 'win'] : ['production', 'next', 'defend'] };
+  const about = advice.about, target = advice.steps[advice.current]?.target;
+  const show: Show | undefined = about && 'site' in about ? goodSites(about.site.unit)
+    : target ? { label: 'Show me', ring: target, go: (s) => { if (target.kind === 'tile') s.jumpTo(target.hex, true); } } : undefined;
+  return { text: adviceLines(v, orders, advice), show,
+    next: advice.next ?? (!about ? ['next', 'defend', 'win'] : 'site' in about ? ['food', 'defend', 'win'] : 'tech' in about ? ['next', 'win'] : ['production', 'next', 'defend']) };
 }
 
 function todo({ view: v, orders, errors, local, ready }: AskContext): Answer {
