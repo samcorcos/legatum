@@ -47,6 +47,17 @@ def tail_end(rig, name):
     return rig.J[name] if name else rig.J['tail2'] + [0, -5, -9]
 
 
+def tail_down(rig, row, t):
+    """The tail as `TAIL` has it."""
+    c = R.curve
+    for name, end, keys in TAIL:
+        row.hang(name)
+        m, start = row[name], rig.J[name]
+        now = m[:, :3] @ (tail_end(rig, end) - start)
+        way = norm(c([(0, norm(tail_end(rig, end) - start)), *keys], t))
+        row[name] = R.about(R.onto(now, way) @ m[:, :3], start, R.at(m, start))
+
+
 def topple(rig, t):
     """Struck, the horse pitches on its knees and rolls over on its left side. The rider goes over with it (`fall`)."""
     c, row = R.curve, rig.row()
@@ -59,12 +70,7 @@ def topple(rig, t):
               (c([(0, 0), (.12, 12), (.32, -4), (.62, 0), (1, -6)], t), 0, c([(0, 0), (.3, 5), (.60, -14), (.7, 2), (1, -1)], t)),
               (c([(0, 0), (.12, 14), (.36, -18), (.7, 10), (1, 4)], t), 0, 0), (c([(0, 0), (.3, -36), (.66, -20), (1, 0)], t), 0, c([(0, 0), (.5, 20), (1, 6)], t)))
     if low_down:
-        for name, end, keys in TAIL:
-            row.hang(name)
-            m, start = row[name], rig.J[name]
-            now = m[:, :3] @ (tail_end(rig, end) - start)
-            way = norm(c([(0, norm(tail_end(rig, end) - start)), *keys], t))
-            row[name] = R.about(R.onto(now, way) @ m[:, :3], start, R.at(m, start))
+        tail_down(rig, row, t)
     fold = R.smooth(t, .04, .34)
     lie = R.smooth(t, .30, .62)
     kick = np.sin(np.clip((t - .55) / .45, 0, 1) * np.pi)
@@ -76,6 +82,38 @@ def topple(rig, t):
         # A hoof goes with the trunk once it has left the stone.
         kicked = [0, .9 * kick * (1 if leg in ('fr', 'hl') else -1), .4 * kick]
         row.hoof(leg, a * (1 - lie) + (np.array(end) + kicked) * lie, bend * (fold * (leg == 'fl') * (1 - lie) + lie), free=lie)
+    return row, side
+
+
+# The Horseman's horse gives way at the front knees before it rolls. Its hooves stay where they are until then, and it falls back a little, onto its own
+# stone and off the winner's: how far, toward the side it goes to and toward its tail, and when.
+BACK = (-4, -5, 0), .14, .60
+HOPS = {False: {'fl': 2.5, 'fr': 1}, True: {'fl': 2.5, 'fr': 2}}  # How high each fore hoof is lifted as it rolls, or it would go into the stone; and in the glass.
+
+
+def kneel(rig, t):
+    """The horse goes down on its front knees with its nose to the ground and its rump still up, and then rolls over on its side."""
+    c, row = R.curve, rig.row()
+    side = c([(0, 0), (.22, 0), (.37, -12), (.50, -60), (.59, -86), (.66, -80), (.73, -84), (1, -84)], t)
+    low = c([(0, 0), (.09, -.6), (.24, -4.3), (.37, -5.7), (.49, -8), (.59, -10.3), (.66, -9.7), (.73, -10.4), (1, -10.4)], t)
+    dip, swing, off_side = TOWARD
+    back = np.array(BACK[0]) * R.smooth(t, *BACK[1:])
+    row.horse(back + (c([(0, 0), (.3, .3), (.59, off_side), (1, off_side)], t), c([(0, 0), (.12, .6), (.4, 2.4), (.59, 2.2), (1, 2.2)], t), low),
+              (c([(0, 0), (.08, 3), (.24, -26), (.37, -23.4), (.59, dip / 5), (1, 0)], t), side, c([(0, 0), (.3, 0), (.59, swing * 5 / 6), (1, swing)], t)),
+              (c([(0, 0), (.09, 8), (.24, -20), (.37, -20), (.49, -8), (.61, 0), (1, -6)], t), 0, c([(0, 0), (.3, 5), (.59, -14), (.7, 2), (1, -1)], t)),
+              (c([(0, 0), (.09, 10), (.24, -2), (.37, -2), (.7, 10), (1, 4)], t), 0, 0), (c([(0, 0), (.3, -36), (.66, -20), (1, 0)], t), 0, c([(0, 0), (.5, 20), (1, 6)], t)))
+    tail_down(rig, row, t)
+    fold, lie, hop = R.smooth(t, .04, .24), R.smooth(t, .20, .61), R.smooth(t, .28, .54)
+    kick = np.sin(np.clip((t - .55) / .45, 0, 1) * np.pi)
+    # The fore hooves slide back under it, and the one that stands lifted comes down to the stone.
+    up = rig.J['fr.fetlock'] - rig.J['fl.fetlock']
+    near, off = np.array([0, -5, -.4]), np.array([0, -3.5, -.4])
+    near, off = (near, off - up * [0, 1, 1]) if up[2] > 1 else (off + up * [0, 1, 1], off)
+    for leg, planted in (('fl', near), ('fr', off), ('hl', np.array([0, 2.2, 0])), ('hr', np.array([0, .8, 0]))):
+        end, bend = BENT[leg]
+        kicked = [0, .9 * kick * (1 if leg in ('fr', 'hl') else -1), .4 * kick]
+        lift = UP * HOPS[rig.glass].get(leg, 0) * 4 * hop * (1 - hop)
+        row.hoof(leg, planted * fold * (1 - lie) + (np.array(end) + kicked) * lie + lift, (55 if leg[0] == 'f' else 0) * fold * (1 - lie) + bend * lie, free=lie)
     return row, side
 
 
@@ -107,6 +145,28 @@ FALLEN = {
     'r.elbow': ((.24, (-.81, -.51, -.72)), (.44, (-1.01, -.32, -.75)), (.64, (-.77, -.48, -.76))),
     'l.elbow': ((.31, (1.22, -.02, -1.13)), (.47, (1.01, -.74, -.35)), (.64, (.79, -.28, .45))),
 }
+# With the horse that kneels: his chest lands first, and then his arms and legs, which end limp and close to him. Found from FALLEN; check it in the same way.
+LIMP = {
+    'path': ((0, (0, 0, 0)), (.12, (0, .1, -.3)), (.22, (-1.4, 1.4, -.9)), (.32, (-3.8, 4.9, -2.6)), (.41, (-8.7, 7.1, -6.6)), (.4775, (-14.7, 7.8, -14.1)), (.55, (-18.3, 8.3)), (.61, (-21.4, 9.6))),
+    'turn': ((0, (0, 0, 0)), (.12, (3, 0, 0)), (.22, (-6.2, -7.8, 5.1)), (.32, (-20.8, -18.7, 17.2)), (.41, (-39.3, -43.1, 7.1)), (.4775, (-65.2, -40.7, -6.3)), (.55, (-79.4, -13.8, 5.2)), (.61, (-65, 16.8, 29.9))),
+    'chest': ((0, (0, 0, 0)), (.12, (-5, 0, 0)), (.24, (-5.9, -8.9, 1.5)), (.35, (-7.5, -3.4, 2.6)), (.455, (-.1, 4.5, 2.6)), (.55, (4, -4.4, 3.5)), (.61, (-14, -6.5, -2.8))),
+    'head': ((0, (0, 0, 0)), (.12, (6, 0, 0)), (.24, (-5.2, -.5, .5)), (.35, (11, 1.5, 2.2)), (.47, (18.4, 4.8, 9.9)), (.652, (12.9, 8.5, 17.3)), (.73, (8.1, 8.4, 16.9))),
+    'l.thigh': ((0, (0, 0, 0)), (.12, (2, 0, 0)), (.24, (-.1, -9.5, 4.5)), (.35, (32.2, -16.8, -23.8)), (.47, (-8.1, -40, -24.6)), (.652, (-28.46, 31.31, -28.925)), (.695, (0, 46, -39)), (.76, (3, 46, -39))),
+    'r.thigh': ((0, (0, 0, 0)), (.12, (2, 0, 0)), (.24, (3.2, 5.2, 3.3)), (.35, (-10.4, 20.2, 5.9)), (.47, (-10.4, 16.1, 6)), (.652, (-24.565, -8.16, -6.985)), (.695, (-21, -30, -22)), (.76, (-18, -30, -22))),
+    'l.calf': ((0, 0), (.2, 1.8), (.37, -29.9), (.519, -49.09), (.73, -63)),
+    'r.calf': ((0, 0), (.2, 9.1), (.37, -7.1), (.519, -5.17), (.73, -4)),
+    'r.hand': ((0, (0, 0, 0)), (.12, (-.8, .1, 1.2)), (.24, (-3.1, 1.9, 1.5)), (.36, (-1.6, .6, 2.3)), (.46, (-.2, -1.9, 0)), (.614, (1.92, -1.455, -2.205)), (.73, (4, -1, -5))),
+    'way': ((0, (0, 0, 1)), (.14, (.09, .02, .97)), (.24, (.13, -.21, .94)), (.36, (-.54, .55, .72)), (.46, (-.11, .74, -.03)), (.614, (.03, 1.1, -.04)), (.73, (.15, .93, .01))),
+    'roll': ((0, 0), (.24, 13.9), (.42, -.2), (.614, -34.2), (.73, -32.8)),
+    'l.hand': ((0, (0, 0, 0)), (.12, (3.6, 2.3, 7.3)), (.22, (2.2, .6, 1.9)), (.32, (3.6, 1.1, 3.3)), (.42, (4.4, .5, 7.2)), (.5, (3.1, .2, 7.8)), (.652, (4.39, -2.555, 2.125)), (.73, (4, -6, -6))),
+    'r.elbow': ((.24, (-.81, -.51, -.72)), (.44, (-.926, -.376, -.754)), (.73, (-.77, -.48, -.76))),
+    'l.elbow': ((.31, (1.22, -.02, -1.13)), (.47, (1.006, -.691, -.157)), (.73, (1, -.6, .2))),
+}
+LIMP_LEFT = {  # What differs in the glass: there it is the hand that had the spear, and stays by it.
+    'l.hand': ((0, (0, 0, 0)), (.12, (3.6, 2.3, 7.3)), (.22, (2.2, .6, 1.9)), (.32, (3.6, 1.1, 3.3)), (.42, (4.4, .5, 7.2)), (.5, (3.1, .2, 7.8)), (.652, (4.915, -1.505, 5.275)), (.73, (5.5, -3, 3))),
+    'l.elbow': ((.31, (1.22, -.02, -1.13)), (.47, (1.006, -.691, -.122)), (.73, (1, -.6, .3))),
+}
+STAYS = .36, .54  # When he stops going down with the saddle, for the kneeling horse takes it lower than FALLEN has it.
 SLACK = 0, .16  # When he drops the reins: at once, for his hand flies up, and would draw them out.
 FREE = .07, .36  # When he comes out of the saddle.
 LYING = 7.88, 1.67  # How high above the ground his hips and his weapon come to lie.
@@ -121,16 +181,22 @@ PADDED = {'keshig': (1, (-14, 0, 10))}  # For a long quilted coat: how much high
 def fall(rig, t):
     """The rider goes over with his horse. He keeps his seat as it tips to its right, comes off that side shoulder first with his legs
     behind him, and lies on his face beside it."""
-    row, _ = topple(rig, t)
+    row, _ = (kneel if rig.kneels else topple)(rig, t)
     seat, g, legs = rig.J['hips'], rig.J['grip'], 'l.calf' in rig.b
     right, left = rig.poles if rig.glass else POLES[rig.kind]
     sits = {'r.elbow': ((0, right),), 'l.elbow': ((0, left), (.14, left))}
     ground = LYING[0] - seat[2]
-    now = {k: R.curve([(at, (*v, ground) if k == 'path' and len(v) == 2 else v) for at, v in sits.get(k, ()) + keys], t) for k, keys in FALLEN.items()}
+    table = FALLEN if not rig.kneels else LIMP | LIMP_LEFT if rig.glass else LIMP
+    now = {k: R.curve([(at, (*v, ground) if k == 'path' and len(v) == 2 else v) for at, v in sits.get(k, ()) + keys], t) for k, keys in table.items()}
     if rig.kind in PADDED:
         higher, more = PADDED[rig.kind]
         now['path'] = now['path'] + UP * higher * R.smooth(t, .2, .36)
         now['l.thigh'] = now['l.thigh'] + np.array(more) * R.curve([(.24, 0), (.35, 1), (.47, 0)], t)
+    if rig.kneels:
+        low = copy.copy(rig)
+        low.low, stays = True, 1 - R.smooth(t, *STAYS)
+        lower = R.at(row['barrel'], seat) - R.at(topple(low, t)[0]['barrel'], seat)
+        now['path'] = now['path'] + lower * stays + np.array(BACK[0]) * R.smooth(t, *BACK[1:]) * (1 - stays)
     saddle, away = R.hung(row['barrel'], (0, 0, 0), seat), R.about(R.turned(np.radians(now['turn'])), seat, seat + now['path'])
     row['hips'] = R.between(saddle, away, R.smooth(t, *FREE), seat)
     row.hang('chest', now['chest'])
@@ -191,12 +257,26 @@ def fall_low(rig, t):
     return fall(low, t)
 
 
+def kneeling(rig):
+    kneels = copy.copy(rig)
+    kneels.kneels = True
+    return kneels
+
+
+def fall_kneeling(rig, t):
+    """The fall with the horse that kneels first (`kneel`), to his right."""
+    return fall(kneeling(rig), t)
+
+
 # --- The fall to his left
 
 # In the glass his sword hand is the one that breaks the fall. So he starts as in the other fall and lets go early, and what he held drops on
 # the far side of the horse: when, where its grip lands, its heading, and how much higher than the other hand his own comes down.
 LET_GO = {'cuirassier': (.17, (-25, 21, 2.4), 40, 4)}
-SWAPS = .25  # How long his hand takes from there to where it breaks the fall.
+# Or he takes it over with him, lets go as he comes down, and it lies with its end by that hand: when his hand starts across and how much higher
+# it comes down; how his fist tilts to lift the butt over the horse's neck, and when; when he lets go and it is down, where its grip lies, its heading.
+KEEPS = {'horseman': (.14, 4, (9.5, 33.7, 7.6), (.261, .381, .394, .571), (.48, .588), (33.4, 12.9, 1.67), 94)}
+SWAPS = .25  # How long his hand takes from where it starts to where it breaks the fall.
 GLASS = np.array([-1., 1, 1])
 
 
@@ -214,7 +294,7 @@ def in_the_glass(rig):
     seen.b = {k: i for k, i in rig.b.items() if k != 'r.hand'}
     seen.poles = [np.array(p) * GLASS for p in POLES[rig.kind][::-1]]
     seen.brought = own['l.grip'] - seen.J['l.grip']  # From where he held his weapon to where the other hand was.
-    seen.higher = UP * LET_GO.get(rig.kind, (0, 0, 0, 0))[3]
+    seen.higher = UP * (KEEPS[rig.kind][1] if rig.kind in KEEPS else LET_GO.get(rig.kind, (0, 0, 0, 0))[3])
     seen.glass, seen.arms = True, None
     return seen
 
@@ -231,18 +311,30 @@ def fall_left(rig, t):
     if rig.arms:
         return rig.arms(row, t)
     row.reins(R.smooth(t, *SLACK))
-    gone, land, heading, _ = LET_GO[rig.kind]
+    if rig.kind in KEEPS:
+        starts, _, tilt, (up, held_up, down, level), (gone, lands), land, heading = KEEPS[rig.kind]
+    else:
+        gone, land, heading, _ = LET_GO[rig.kind]
+        starts, lands, tilt = gone, .62, None
     shoulder, elbow, wrist, chest = rig.J['r.upper'], rig.J['r.fore'], rig.J['r.hand'], row['chest']
-    first, over = fall(rig, t), R.smooth(t, gone, gone + SWAPS)
+    first, over = fall(rig, t), R.smooth(t, starts, starts + SWAPS)
     whole = lambda m: np.vstack([m, [0, 0, 0, 1]])  # noqa: E731
     held = chest @ np.linalg.inv(whole(first[rig.b['chest']])) @ whole(first[rig.b['r.hand']])  # By his chest, as the other fall has it.
     out = chest[:, :3] @ POLES[rig.kind][0] * (1 - over) + (R.at(row['r.fore'], elbow) - R.at(row['r.upper'], shoulder)) * over
     row['weapon'] = R.between(held, R.about(row['r.fore'][:, :3], wrist, R.at(row['r.fore'], wrist)), over, wrist)
+    if tilt:
+        turn = R.turned(np.radians(tilt) * R.smooth(t, up, held_up) * (1 - R.smooth(t, down, level)))
+        row['weapon'] = R.about(turn @ row['weapon'][:, :3], wrist, R.at(row['weapon'], wrist))
     row.right(out)
     if t > gone:  # As in `fall`: it leaves as fast as his hand goes.
         before, last = fall_left(rig, gone - .01)[rig.b['weapon']], fall_left(rig, gone)[rig.b['weapon']]
-        row['weapon'] = thrown(before, last, rig.J['grip'], rig.J['axis'], (t - gone) / (.62 - gone), .01 / (.62 - gone), land, heading, 0)
+        row['weapon'] = thrown(before, last, rig.J['grip'], rig.J['axis'], (t - gone) / (lands - gone), .01 / (lands - gone), land, heading, 0)
     return row.m
+
+
+def fall_left_kneeling(rig, t):
+    """The fall with the horse that kneels first (`kneel`), to his left."""
+    return fall_left(kneeling(rig), t)
 
 
 def thrown(before, last, grip, axis, s, step, land, heading, roll):

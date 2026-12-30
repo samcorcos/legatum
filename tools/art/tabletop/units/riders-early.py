@@ -28,7 +28,7 @@ K.SOURCE = '7450f6e19f3f2c27316f774be2e4493509fe028f'  # The last commit with th
 LEVY = '01fca49efcc77d2bb8961133fb5468e505748bc9'  # The plain Spearman, whose face the Horseman wears.
 sys.path.insert(0, str(Path(__file__).parent))
 import riding as R  # noqa: E402
-from rider_fall import POLES, UP, fall, fall_low, norm  # noqa: E402
+from rider_fall import POLES, UP, fall, fall_kneeling, fall_left_kneeling, norm  # noqa: E402
 
 
 def light(c):
@@ -1701,8 +1701,7 @@ def couch(rig, t):
     return row.m
 
 
-# The Horseman's `fall-left`, played when he faces to the left of the screen, is the older fall and goes to his right too: viewers preferred it there.
-PLAYS = {'horseman': (march, thrust, fall_low, fall), 'cataphract': (march, lunge, fall), 'rider': (march, couch, fall)}
+PLAYS = {'horseman': (march, thrust, fall_kneeling, fall_left_kneeling), 'cataphract': (march, lunge, fall), 'rider': (march, couch, fall)}
 
 UNITS = {'horseman': horseman, 'cataphract': cataphract, 'rider': knight}
 BOXES = {'wood': (8, 1032, 64, 512), 'steel': (80, 1032, 48, 128), 'helm': (136, 1088, 256, 144)}

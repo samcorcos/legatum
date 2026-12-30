@@ -17,8 +17,8 @@ const cuts = (one: P[], other: P[]) => [0, 1, 2].some((k) => {
   return u >= 0 && v >= 0 && u + v <= 1 && t >= 0 && t <= 1;
 });
 
-/** What he holds and where, as `kit.Hold` in `tools/art/tabletop/units/riders_late.py` has it. */
-describe.each<[string, string, P]>([['cavalry', 'fall', [-9.9, -7.9, 40.2]], ['cuirassier', 'fall', [-12.5, -4.4, 38.4]], ['cuirassier', 'fall-left', [-12.5, -4.4, 38.4]]])('as the %s falls: %s', (unit, clip, grip) => {
+/** What he holds and where, as `kit.Hold` in `tools/art/tabletop/units/riders_late.py` has it, and the Horseman's `grip` in `riders-early.py`. */
+describe.each<[string, string, P]>([['cavalry', 'fall', [-9.9, -7.9, 40.2]], ['cuirassier', 'fall', [-12.5, -4.4, 38.4]], ['cuirassier', 'fall-left', [-12.5, -4.4, 38.4]], ['horseman', 'fall-left', [-9.7, 0.8, 36.6]]])('as the %s falls: %s', (unit, clip, grip) => {
   const pack = resolve(__dirname, `../../../assets/tabletop/unit-${unit}`), { bones, clips: { [clip]: fall }, models } = JSON.parse(readFileSync(resolve(pack, 'manifest.json'), 'utf8'));
   const [poses, mesh, skin, index] = ['poses.f32', 'mesh.v', 'skin.v', 'mesh.i'].map((f) => readFileSync(resolve(pack, f))) as [Buffer, Buffer, Buffer, Buffer];
   const moved = (i: number, bone: number, p: P) => [0, 1, 2].map((r) => {
@@ -33,8 +33,8 @@ describe.each<[string, string, P]>([['cavalry', 'fall', [-9.9, -7.9, 40.2]], ['c
       if (!freed) {
         if (gap > 0.01) { freed = i; expect(gap, 'how far it is from his hand in the first row that it is free').toBeLessThan(1.6); }
       }
-      // It gathers speed as it falls, until it lies.
-      if (now[2] > 6) expect(Math.abs(step - last), `row ${i}`).toBeLessThan(0.5);
+      // It gathers speed as it falls, until it lies. The Horseman takes his over with him, and until he lets go it moves as his arm does.
+      if (now[2] > 6 && (freed || unit !== 'horseman')) expect(Math.abs(step - last), `row ${i}`).toBeLessThan(0.5);
       last = step;
     }
     expect(freed).toBeGreaterThan(5);
@@ -64,7 +64,7 @@ describe.each<[string, string, P]>([['cavalry', 'fall', [-9.9, -7.9, 40.2]], ['c
         return at;
       };
     };
-    for (let i = 11; i < fall.count - 1; i++) for (const part of [0, 0.5]) {
+    for (let i = unit === 'cavalry' ? 11 : 7; i < fall.count - 1; i++) for (const part of [0, 0.5]) {
       const [a, b] = [row(i), row(i + 1)], at = (c: number) => a(c).map((v, k) => v * (1 - part) + b(c)[k]! * part) as P;
       const blade = weapon.map((t) => t.map(at)), all = blade.flat();
       const low = [0, 1, 2].map((k) => Math.min(...all.map((p) => p[k]!))), high = [0, 1, 2].map((k) => Math.max(...all.map((p) => p[k]!)));
@@ -106,7 +106,7 @@ describe.each(['horseman', 'cataphract', 'rider', 'cuirassier', 'keshig'])('hors
     }
   });
 
-  it.runIf(unit === 'cuirassier' || unit === 'keshig')('go over to either side from the same start', () => {
+  it.runIf(clips['fall-left'])('go over to either side from the same start', () => {
     const [right, left] = [clips.fall, clips['fall-left']] as { first: number; count: number }[], middle: P = [0, 0, 30];
     const at = (row: number, bone: number) => [0, 1, 2].map((r) => [0, 1, 2, 3].reduce((sum, c) => sum + poses.readFloatLE(((row * bones + bone) * 12 + r * 4 + c) * 4) * (middle[c] ?? 1), 0)) as P;
     for (let bone = 0; bone < bones; bone++) expect(apart(at(right!.first, bone), at(left!.first, bone)), `bone ${bone}`).toBeLessThan(0.01);
