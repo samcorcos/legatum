@@ -1167,7 +1167,9 @@ dialog.settings-modal {
   .topbar[data-compact~='year'] .turn-year { display: none; }
   /* The very last step, below about 860 px with many materials: a chip's figure goes under its icon, and its income is in the tooltip. */
   .topbar[data-compact~='chips'] .supply-income { display: none; }
-  .topbar[data-compact~='chips'] .supplies.many .supply-stat { flex-direction: column; justify-content: center; gap: 1px; min-width: 32px; padding-inline: 2px; }
+  .topbar[data-compact~='chips'] .supplies.many .supply-stat { flex-direction: column; justify-content: center; gap: 1px; padding-inline: 2px; position: relative; }
+  /* The alert sits on the icon's corner, so the figure keeps its place. */
+  .topbar[data-compact~='chips'] .supplies.many .supply-alert { position: absolute; top: 1px; right: 0; border-radius: 50%; background: var(--field); }
   .topbar[data-compact~='chips'] .supplies.many .supply-stat b { font-size: 12px; }
   /* The city glyph is 15px wide; 4px gutters plus the border keep a 24px hit area. */
   .topbar[data-compact~='cities'] .tb-nav-cities { padding-inline: 4px; letter-spacing: 0; }
@@ -2171,7 +2173,9 @@ dialog.settings-modal {
 .prod[aria-disabled="true"] .prod-go { color: var(--muted, inherit); }
 /* A space, so it goes when the materials wrap under the Production. */
 .prod-supply-gap { letter-spacing: 5px; }
-.prod-supply-need { display: inline-block; white-space: nowrap; color: var(--ink); font-weight: 600; }
+.prod-supply-need { display: inline-block; color: var(--ink); font-weight: 600; }
+/* Two materials take a line each when they don't fit beside the Buy button. */
+.prod-material { white-space: nowrap; }
 .prod-effect {
   font-style: normal;
   font-family: var(--sans);

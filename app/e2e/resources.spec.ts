@@ -15,11 +15,16 @@ async function open(page: Page, iron: number) {
   const s = supplyCity(iron);
   s.players[0].gold = 600;
   await openGame(page, coreFixture(s), { turn: 12 });
+  await showCity(page, s.cities[0].id);
+  return s.cities[0].id;
+}
+
+async function showCity(page: Page, city: number) {
   await page.evaluate((id) => {
     const g = (window as unknown as GameWindow).legatum.getState();
     g.set({ techOpen: false });
     g.select({ kind: 'city', id }, true);
-  }, s.cities[0].id);
+  }, city);
   await expect(page.locator('.city-panel')).toBeVisible();
 }
 
@@ -36,7 +41,7 @@ for (const size of [{ name: '1000', width: 1000, height: 600 }, { name: '1440', 
 
   test('the Iron chip counts down as builds and buys are chosen this turn (#3347)', async ({ page }) => {
     test.setTimeout(90_000);
-    await open(page, 25);
+    const city = await open(page, 25);
     const chip = page.locator('.supply-stat.supply-iron'), free = page.getByTestId('supply-Iron');
     await expect(free).toHaveText('25');
     const cards = page.locator('.city-panel .production-choice').filter({ has: page.locator('.prod-supply-need', { hasText: '10 Iron' }) });
@@ -44,6 +49,9 @@ for (const size of [{ name: '1000', width: 1000, height: 600 }, { name: '1440', 
     await cards.first().getByRole('button', { name: /^Build / }).click();
     await expect(free).toHaveText('15');
     await shot(page, `iron-build-${size.name}`);
+    // Choosing the build moved on to the next decision.
+    await expect(page.locator('.city-panel')).toHaveCount(0);
+    await showCity(page, city);
     await cards.filter({ has: page.locator('.btn-buy:not(.active):enabled') }).last().getByRole('button', { name: /^Buy / }).click();
     await expect(free).toHaveText('5');
     expect(await page.locator('.topbar').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);

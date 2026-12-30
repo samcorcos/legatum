@@ -272,7 +272,8 @@ function oilTradeSave() {
   // Player 1 (Switzerland): 1 Oil deposit and 35 Oil.
   s.players[1].stock = { Oil: 35 };
   s.resource[idxOf(s, fromOffset(15, 5))] = 'Oil';
-  // Player 2 (Sparta, no road): 1 Oil deposit; plus 1 unowned explored Oil deposit.
+  s.players[2].stock = { Oil: 20 };
+  // Player 2 (Sparta, no road): 1 Oil deposit and 20 Oil; plus 1 unowned explored Oil deposit.
   s.resource[idxOf(s, fromOffset(22, 12))] = 'Oil';
   s.resource[idxOf(s, fromOffset(10, 14))] = 'Oil';
 

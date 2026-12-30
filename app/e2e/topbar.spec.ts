@@ -28,7 +28,7 @@ async function crowdedTopBar(page: Page, touch: boolean) {
 }
 
 /** Stage nine stockpiles in the Industrial era, and a refused order short of Iron, in the local view (render only, no orders). */
-async function stageStockpiles(page: Page) {
+async function stageStockpiles(page: Page, count = 9) {
   await page.evaluate((stockpiles) => {
     const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = s.views![s.seat];
     const views = [...s.views!], errors = [...s.errors];
@@ -41,7 +41,7 @@ async function stageStockpiles(page: Page) {
     stockRow('Iron', 4, { income: [['Iron near Home', 3], ['Iron near Away, with a Mine', 3], ['Forge in Home', -1]] }),
     stockRow('Niter', 33, { income: 3 }), stockRow('Coal', 128, { income: 12 }), stockRow('Oil', 110, { aside: 10, income: 6 }), stockRow('Silicon', 45, { income: 3 }),
     stockRow('Steel', 120, { income: 3 }), stockRow('Munitions', 60, { income: 4 }), stockRow('Machines', 30, { income: 2 }), stockRow('Microchips', 14, { income: 2 }),
-  ]);
+  ].slice(0, count));
 }
 
 /** Stage the treasury warning in the local view (render only, no orders). */
@@ -136,6 +136,8 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     await expect.poll(() => researchTruncated(page)).toBe(false);
     // Iron blocks an order, so it carries the alert, never a lone name among the icons.
     await expect(page.locator('.supply-iron .supply-alert')).toBeVisible();
+    const figure = (await page.getByTestId('supply-Iron').boundingBox())!, bar = (await page.locator('.topbar').boundingBox())!;
+    expect(figure.y + figure.height, 'the alert never pushes the figure out of the bar').toBeLessThanOrEqual(bar.y + bar.height);
     const visibleNames = page.locator('.topbar .supply-name:visible');
     expect([0, 9]).toContain(await visibleNames.count());
     if (size.width === 1000) {
@@ -181,8 +183,10 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
       await expect.poll(() => topBarProblems(page), `turn ${turn}, ${conn}, ${warned ? 'with' : 'without'} the treasury warning`).toEqual([]);
       await expect.poll(() => researchTruncated(page), `the research text is whole on turn ${turn}, ${conn}, ${warned ? 'with' : 'without'} the warning`).toBe(false);
     }
-    // At 1440 the resource names and research label survive even with the warning showing.
+    // At 1440 four materials keep their names and the research its label, even with the warning showing.
     if (size.width === 1440) {
+      await stageTreasuryWarning(page);
+      await stageStockpiles(page, 4);
       await expect(visibleNames).toHaveCount(4);
       await expect(page.locator('.topbar .research-label')).toBeVisible();
     }

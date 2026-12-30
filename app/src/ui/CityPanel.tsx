@@ -2,7 +2,7 @@ import { cityMissionLines, handPickNote, missionTag, missionThen, MISSION_ICON, 
 import { openMissions } from '../missions/state';
 import { AskCity } from './ask/AskCity';
 import { bearing, empireOfPlayer, hideUnmetLandmarks, UNKNOWN_EMPIRE, unmetPlayer, withDeclaredWars } from '../empires';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { liveResourceBlocker, pendingSpend, purchasePreviews, tilePurchasePreview } from './productionPurchases';
 import { cityUpkeepForecast } from './cityUpkeepForecast';
 import { isGodView, isReadOnlyObserver, useGame } from '../store';
@@ -849,7 +849,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const materialsTip = industryUnit
       ? unitSupplyLine(industryUnit, true, { canBuy: !noGold }) ?? undefined
       : materials ? `Costs ${materials.replace(' · ', ' and ')}.${kinds.map((k) => isStrategic(k as Resource) ? ` ${supplyRuleText(k as Resource, faction)}` : '').join('')}` : undefined;
-    const costLine = <span className="prod-cost">{progress ? <><span className="prod-progress">{progress}</span>{progressAt}</> : <>{costInFactionYield(owner?.faction ?? 'India', o.cost)} <YieldIcon k={costYield(owner?.faction ?? 'India') === 'Food' ? 'food' : 'production'} size={11} /></>}{materials && <><span className="prod-supply-gap"> </span><span className="prod-supply-need" title={materialsTip}><Amounts text={materials} /></span></>}</span>;
+    const costLine = <span className="prod-cost">{progress ? <><span className="prod-progress">{progress}</span>{progressAt}</> : <>{costInFactionYield(owner?.faction ?? 'India', o.cost)} <YieldIcon k={costYield(owner?.faction ?? 'India') === 'Food' ? 'food' : 'production'} size={11} /></>}{materials && <><span className="prod-supply-gap"> </span><span className="prod-supply-need" title={materialsTip}>{materials.split(/(?<=·) /).map((m, i) => <Fragment key={m}>{i > 0 && ' '}<span className="prod-material"><Amounts text={m} /></span></Fragment>)}</span></>}</span>;
     // A build that can't start has no turns to give: the reason on the card, or the tomb line above the list, says why.
     const stopped = resourceBlocked || (!active && !!d.walls_blocked && isWallsWork(o.item)) || (tombStopped && o.turns <= 0);
     const turnLine = !stopped && <span className="prod-turns">{o.turns > 0 ? `${o.turns} turn${o.turns === 1 ? '' : 's'}` : 'No output'}</span>;

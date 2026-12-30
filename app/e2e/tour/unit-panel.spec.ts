@@ -154,7 +154,8 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
     if (scenario === 'upgrade-available' || scenario === 'siege-available') {
       const row = panel.locator('.improve-row').filter({ has: page.locator('button.primary') });
       await row.getByRole('button', { name: 'Show explanation' }).click();
-      await expect(page.locator('.tip-bubble.tip-pinned')).toContainText(scenario === 'upgrade-available' ? 'Upgrade cost' : 'Costs 10 Iron');
+      await expect(page.locator('.tip-bubble.tip-pinned')).toContainText(scenario === 'upgrade-available' ? 'Upgrade cost' : "Equipping it uses the unit's turn");
+      if (scenario === 'siege-available') await expect(row.locator('.improve-cost')).toHaveAttribute('aria-label', 'Costs 10 Iron');
       await page.keyboard.press('Escape');
       if (scenario === 'upgrade-available') {
         await page.locator('[data-game-map]').focus();
@@ -278,9 +279,7 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
     s.units = s.units.filter((u) => u.owner !== 0);
     const siege = spawnUnit(s, 0, 'Phalangite', ring(s.cities[0].pos, 1)[1], false);
     const next = spawnUnit(s, 0, 'Spearman', ring(s.cities[0].pos, 1)[2], false);
-    const silicon = tileIndex(ring(s.cities[0].pos, 3)[5], s.width, s.height);
-    s.terrain[silicon] = 'Hills'; s.resource![silicon] = 'Silicon';
-    s.improved![tileIndex(ring(s.cities[0].pos, 3)[2], s.width, s.height)] = 1; // The Iron Mine leaves one slot for the next upgrade.
+    s.players[0].stock = { Iron: 20, Silicon: 10 }; // Siege leaves 10 Iron for the next upgrade.
     s.players[0].gold = 600;
     refreshVision(s);
     const save = coreFixture(s).replace(/"next_unit_id":\d+/, '"next_unit_id":901')
@@ -355,6 +354,7 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
     const f = citiesFixture('India');
     f.players[0].techs.push('Mathematics', 'IronWorking');
     f.players[0].gold = 150;
+    f.players[0].stock = { Iron: 10 };
     const city = f.cities.find((c) => c.owner === 0)!;
     f.resource![tileIndex(city.pos, f.width, f.height)] = 'Iron';
     spawnUnit(f, 0, 'Spearman', city.pos, false);

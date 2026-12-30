@@ -240,7 +240,7 @@ for (const size of SIZES) test.describe(`advisor tips ${size.name}`, () => {
     });
     const card = page.locator('[data-testid="advisor"][data-advisor-id="barbarianGuns"]');
     await expect(card).toBeVisible();
-    await expect(card).toContainText('Half the empires know Steel, so barbarian guns now fire over hills and forests.');
+    await expect(card).toContainText('Half the empires know Indirect Fire, so barbarian guns now fire over hills and forests.');
     await expect(page.getByTestId('advisor-ring')).toBeVisible();
     expect(camp).toBeTruthy();
     await park(page, size.height);
