@@ -4,9 +4,11 @@
 use legatum_core::experiments::RuleExperiments;
 use legatum_core::industry::{self, SupplyKind};
 use legatum_core::kind_set::KindSet;
-use legatum_core::{Event, GameState, Resource, TeamId, TechId, UnitId, UnitKind, stockpile};
+use legatum_core::{
+    Event, GameState, PlayerId, Resource, TeamId, TechId, UnitId, UnitKind, stockpile,
+};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A row is taken every this many turns.
 pub const EVERY: u32 = 50;
@@ -26,6 +28,12 @@ pub struct StockRow {
     /// Accepted deals that moved Gold, Food or materials, and the part that moved materials.
     pub deals: u32,
     pub material_deals: u32,
+    /// Cities that can't start something they otherwise could, by the material they lack.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub short_cities: BTreeMap<SupplyKind, i32>,
+    /// The most units it has upgraded in one turn.
+    #[serde(default)]
+    pub most_upgrades: u32,
 }
 
 /// The collector: running counts, and what the last turn's end showed of each empire (an event
@@ -38,6 +46,8 @@ pub struct Observer {
     kinds: BTreeMap<UnitId, UnitKind>,
     used: BTreeMap<u8, BTreeMap<SupplyKind, u32>>,
     deals: BTreeMap<u8, [u32; 2]>,
+    /// Per seat, the turn of its last upgrade, how many it made then, and the most in one turn.
+    upgrades: BTreeMap<u8, (u32, u32, u32)>,
     /// Per seat, the first turn it used each raw resource (`Resource::STRATEGIC` order).
     pub first_use: BTreeMap<u8, [Option<u32>; 5]>,
     rows: BTreeMap<u8, BTreeMap<u32, StockRow>>,
@@ -74,6 +84,10 @@ impl Observer {
             Event::UnitUpgraded {
                 owner, unit, to, ..
             } => {
+                let (last, count, most) = self.upgrades.entry(owner.0).or_default();
+                *count = if *last == turn { *count + 1 } else { 1 };
+                *last = turn;
+                *most = (*most).max(*count);
                 let from = self.kinds.insert(*unit, *to).unwrap_or(*to);
                 (owner, industry::upgrade_supply_needs(self.rules, from, *to))
             }
@@ -138,6 +152,8 @@ impl Observer {
                 used: self.used.get(&p.id.0).cloned().unwrap_or_default(),
                 deals,
                 material_deals,
+                short_cities: short_cities(state, p.id),
+                most_upgrades: self.upgrades.get(&p.id.0).map_or(0, |u| u.2),
             };
             self.rows.entry(p.id.0).or_default().insert(turn, row);
         }
@@ -148,10 +164,33 @@ impl Observer {
     }
 }
 
+fn short_cities(state: &GameState, seat: PlayerId) -> BTreeMap<SupplyKind, i32> {
+    let (rules, techs) = (state.setup.rule_experiments, &state.player(seat).techs);
+    let view = legatum_core::player_view(state, seat);
+    let mut cities = BTreeMap::new();
+    for d in view.cities.iter().filter_map(|c| c.detail.as_ref()) {
+        let short: BTreeSet<SupplyKind> = d
+            .options
+            .iter()
+            .filter(|o| o.resource_blocker.is_some())
+            .flat_map(|o| {
+                let mut kinds = industry::item_supply_kinds(rules, techs, o.item);
+                kinds.extend(stockpile::works_inputs(rules, techs, o.item));
+                kinds
+            })
+            .filter(|&kind| stockpile::affordable(state, seat, kind, None) == 0)
+            .collect();
+        for kind in short {
+            *cities.entry(kind).or_default() += 1;
+        }
+    }
+    cities
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use legatum_core::{CityId, PlayerId, ProductionItem};
+    use legatum_core::{CityId, ProductionItem};
 
     #[test]
     fn a_row_holds_the_stock_and_counts_each_use_once() {
@@ -198,6 +237,25 @@ mod tests {
         let row = &o.finish()[&0][&EVERY];
         assert_eq!(row.held[&SupplyKind::Iron], 34);
         assert_eq!(row.used, BTreeMap::from([(SupplyKind::Iron, 2)]));
+        assert_eq!(row.most_upgrades, 1);
         assert_eq!(o.first_use[&0][0], Some(40));
+    }
+
+    #[test]
+    fn a_city_without_iron_for_a_pikeman_counts_as_short() {
+        let mut state = legatum_core::new_game(&legatum_core::GameSetup::all_ai(1));
+        state.setup.rule_experiments.industry = false;
+        let seat = PlayerId(0);
+        for tech in TechId::ALL {
+            state.player_mut(seat).techs.insert(tech);
+        }
+        assert_eq!(short_cities(&state, seat).get(&SupplyKind::Iron), Some(&1));
+        for kind in Resource::STRATEGIC
+            .into_iter()
+            .filter_map(SupplyKind::from_resource)
+        {
+            state.player_mut(seat).stock.insert(kind, 10);
+        }
+        assert_eq!(short_cities(&state, seat), BTreeMap::new());
     }
 }
