@@ -51,3 +51,12 @@ it('accepts a save envelope and keeps the game string as it is', () => {
   const game = '{"setup":{"seed":"18446744073709551615"}}';
   expect(parseSaveFile(JSON.stringify({ format: 'legatum-save', version: 1, game })).game).toBe(game);
 });
+
+it('accepts a marker only through the fixture helper and preserves 64-bit state', async () => {
+  const { currentGame } = await import('./test/currentSave.mjs');
+  const raw = '{"bits":18446744073709551615,"archive":{"save_version":49},"save_version":"current"}';
+  expect(saveHasCurrentRules(raw)).toBe(false);
+  expect(currentGame(raw)).toBe(raw.replace('"current"', String(RULES.saveVersion)));
+  expect(() => currentGame('{"archive":{"save_version":"current"}}')).toThrow();
+  expect(() => currentGame('{"save_version":49}')).toThrow();
+});

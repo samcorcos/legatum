@@ -477,13 +477,23 @@ test('the turn-117 advisor leaves the selection and race clear when its step fit
     await page.setViewportSize({ width, height });
     for (const kind of ['unit', 'city', null] as const) {
       await page.evaluate((kind) => {
-        const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
+        const w = window as unknown as GameWindow & { legatumMap: { camera: { x: number; y: number; zoom: number }; redraw(): void } };
+        const s = w.legatum.getState(), v = s.views![s.seat]!;
+        // Leave a city in the gap between Missions and the turn buttons. On clear map
+        // the full explanation can fit there, so there is no Why? button to expand.
+        if (kind) {
+          const map = w.legatumMap, p = map.toScreen(v.cities.find((c) => c.owner === v.me)!.pos);
+          map.camera.x += (p.x - (innerWidth - 210)) / map.camera.zoom;
+          map.camera.y += (p.y - 320) / map.camera.zoom;
+          map.redraw();
+        }
         const units = kind === 'unit' ? v.units : v.cities;
-        s.select(kind ? { kind, id: units.find((u) => u.owner === v.me)!.id } : null, true);
+        s.select(kind ? { kind, id: units.find((u) => u.owner === v.me)!.id } : null);
       }, kind);
       await expect(card).toHaveAttribute('data-advisor-id', 'report');
       if (!kind) {
         await expect(why).toHaveCount(0);
+        await expect(card.getByText('The Turn report lists battles, discoveries and failed orders.')).toBeVisible();
         continue;
       }
       await expect(page.locator('.' + kind + '-panel')).toBeVisible();

@@ -140,7 +140,9 @@ change) or to CI, build scripts, dependencies, network or security code always w
    `fixtures/`). A rule change that is meant to change outcomes also changes the pins: regenerate them
    with `tools/sim/repin.sh`, review the diff, and say in the pull request why games changed.
 4. **Saves carry a rules version.** Any change to the rules or to the serialized state bumps
-   `legatum_core::RULES_VERSION` (`crates/core/src/lib.rs`). A save from another version is refused with
+   `legatum_core::RULES_VERSION` by adding one new `crates/core/rules-changes/<date>-<slug>.md` file.
+   Use lowercase letters, digits and hyphens. Explain the change there. A revert adds another file.
+   Never change BASE or an existing entry. A save from another version is refused with
    a clear message; there are no migrations. The hosted site keeps every replaced build at `v/<id>/`
    for 3 days, and the newest available build per rules version for 30 days (`docs/ops/releasing.md`), so a
    game opens in a build with its rules. The one exception to the

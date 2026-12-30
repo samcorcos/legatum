@@ -2,6 +2,7 @@
 import { awayPlayers } from './awayPlayers';
 import { readySelected } from './commands';
 import { feel } from './feel';
+import { freshPress } from './negotiation/guard';
 import { canResolveToEnd, isSeatEliminated, pendingAlarms, seatSpectator, useGame, type Seat } from './store';
 import { pendingDecisions } from './turnFlow';
 
@@ -56,10 +57,12 @@ export function confirmEndTurn() {
 }
 
 /** End the turn for this seat now, with no review (the caller has already asked). */
-function commitReady(seat: Seat) {
+export function commitReady(seat: Seat) {
   const s = useGame.getState();
   const view = s.views?.[seat];
   if (!view || view.finished || s.busy || s.resolvingToEnd) return;
+  // The one thing that can't be taken back: never with the press that has just closed a negotiating table.
+  if (!freshPress()) return;
   if (s.client?.kind === 'remote' && s.net?.conn !== 'open') return;
   const spec = seatSpectator(s.spectator, seat, s.views?.length ?? 0);
   if (isSeatEliminated(view, spec) && !canResolveToEnd(view, s.client?.kind === 'remote' ? s.net : null, spec)) {

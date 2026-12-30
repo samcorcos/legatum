@@ -65,7 +65,7 @@ TESTS = re.compile(r"^crates/[^/]+/tests/|_tests\.rs$|/tests\.rs$|^app/e2e/|\.te
 # AI measurement positions are data when the branch changes no other code.
 LAB_SCENARIO = re.compile(r"^scenarios/lab/[a-z0-9-]+\.json$")
 # Not code: a branch touching only these merges without a docs review.
-NON_CODE = re.compile(r"^(docs/|plans/|\.progress/|\.reviews/|\.claude/|\.gitignore$)|\.md$|" + TESTS.pattern)
+NON_CODE = re.compile(r"^(?!crates/core/rules-changes/)(?:(docs/|plans/|\.progress/|\.reviews/|\.claude/|\.gitignore$)|.*\.md$)|" + TESTS.pattern)
 UI = re.compile(r"^app/src/.*\.(tsx|css)$|^app/src/map/|^app/src/assets/|^app/public/|^app/index\.html$")
 COPY = re.compile(r"^app/src/(data|factionSheets|airText|buildLabel|notice|milestones)\.ts$|^app/src/map/labels\.ts$"
                   r"|^app/src/ui/(GuideContent|Tip|TurnReport|PostGameReport|DecisionNotice|EraNotice|ObjectiveSheet)\.tsx$"
@@ -78,7 +78,7 @@ PROSE = re.compile(
     r"|'\s*[A-Z](?:[a-z]|\\')*(?:[ ,;:]+(?:[A-Za-z0-9$%{}.+-]|\\')+){4,})"
 )
 COMMENT = re.compile(r"^\s*(//|/?\*)")
-ENGINE = re.compile(r"^crates/(core|ai)/(src/|Cargo\.toml$)")
+ENGINE = re.compile(r"^crates/core/(rules-changes/|build\.rs$)|^crates/(core|ai)/(src/|Cargo\.toml$)")
 # Cinematics (era films) are art too, though art.py has no video check: the art reviewer watches them.
 ART = re.compile(r"^app/src/assets/.*\.(png|svg|jpe?g|webp)$|^app/src/assets/cinematics/|^app/public/(wonders|terrain)/"
                  r"|^tools/art/(distinctness\.(py|json)|render-sets\.mjs)$")
@@ -122,7 +122,7 @@ ADVISOR_IMPACT = re.compile(r"^app/src/ui/(advisor|Advisor)\w*\.(ts|tsx|css)$|^a
 # diplomacy, provinces, resources, fog, eras and map generation. The design reviewer checks the change against the
 # principles charters, the pillars and settled decisions (2026-11-26, widened 2026-12-30). AI code is judged by its
 # measured games instead.
-DESIGN_IMPACT = re.compile(r"^crates/core/src/(lib|mapgen|goals|scoring|eras|data|combat|diplomacy|economy|industry|provinces"
+DESIGN_IMPACT = re.compile(r"^crates/core/rules-changes/|^crates/core/src/(lib|mapgen|goals|scoring|eras|data|combat|diplomacy|economy|industry|provinces"
                            r"|limited_wars|colonies|resources|visibility)\.rs$|^crates/core/src/(missions|diplomacy)/"
                            r"|^crates/core/src/resources/placement\.rs$|^crates/core/src/rules/")
 
@@ -149,7 +149,7 @@ def classify(repo, base, tip, files=None):
             out["ui"].append(f)
         if (COPY.search(f) and not test) or (f in prose_candidates and adds_prose(added.get(f, ({}, set())))):
             out["copy"].append(f)
-        if ENGINE.search(f) and not test:
+        if (ENGINE.search(f) and not test) or f.startswith(("crates/wasm/tests/fixtures/", "app/e2e/saves/", "app/src/test/fixtures/")):
             out["engine"].append(f)
         if ART.search(f):
             out["art"].append(f)

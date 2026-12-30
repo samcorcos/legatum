@@ -22,13 +22,13 @@ const BANDS = ['Poor', 'Fair', 'Good', 'Great', 'Exceptional'];
 
 const { rich, indiaThreeHexSite, ...setup } = settleLensFixture();
 
-/** The same scene with the Settler two tiles off the rich site, so Best spot is not its own tile
+/** The same scene with the Settler four tiles off the rich site, so Best spot is not its own tile
  * and the site inspector offers "Preview move to this site". */
 function settlerAwayFixture() {
   const away = settleLensFixture(), f = away.fixture, centre = away.rich;
-  const at = within(centre, 2).find((h) => {
+  const at = within(centre, 4).find((h) => {
     const i = tileIndex(h, f.width, f.height);
-    return distance(h, centre) === 2 && i >= 0 && moveCost(f.terrain[i]) !== null && !f.wonder?.[i]
+    return distance(h, centre) === 4 && i >= 0 && moveCost(f.terrain[i]) !== null && !f.wonder?.[i]
       && f.owner[i] < 0 && !f.units.some((u) => distance(u.pos, h) === 0);
   })!;
   f.units.find((u) => u.id === away.settler)!.pos = at;
