@@ -488,7 +488,6 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
   // Fade along the shaft as the hand draws back.
   function thrust(tip: Pt, ux: number, uy: number, age: number) {
     const k = age / 70;
-    if (k >= 1) return;
     const length = hp * 0.45, r = hp * 0.06;
     // Keep at least half the mark clear of badges and town plates. Try up to
     // a third of its length back towards the hand, then leave the usual glint.
@@ -500,6 +499,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
         if (veil(px, py, r) < 1 || v.badges?.some(({ rect: b }) => px + r > b.x && px - r < b.x + b.w && py + r > b.y && py - r < b.y + b.h)) break;
       }
       if (i < 4) continue;
+      if (k >= 1) return;
       const left = Math.max(76 * k, i > 6 ? 0 : 84 - 76 * (i - 1) / 6), sprite = thrustSprite();
       if (!sprite) return;
       ctx.save();
@@ -533,14 +533,16 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     }
     // Its smoke is pale: a dark cloud this near the struck piece would look like a loss.
     if (c.armour) { burst(c.seed, c.t, on, b.x - ux * hp * 0.4, b.y - uy * hp * 0.32, 0.8, true, thick, STILL, ux > 0 ? -1 : 1, 'smoke'); return; }
-    // The defender's near rim, one base radius from its centre. Hoof dust stays on the approach.
-    const p = { x: b.x - ux * hp / 3, y: b.y - uy * hp / 3 };
+    // A town takes the hit at the same wall as a cannonball. A unit takes it on the near rim of its base.
+    const p = c.atCity ? { x: b.x - ux * hp * 0.62, y: b.y - uy * hp * 0.62 * 0.76 }
+      : { x: b.x - ux * hp / 3, y: b.y - uy * hp / 3 };
     const fleck = c.hit && c.guns && !!tip && !tip.strike && !v.reducedMotion;
     jolt(c.seed, c.t, on, p.x, p.y, hp * 0.32, 1, thick, { x: ux * 0.15, y: uy * 0.15 }, Math.atan2(uy, ux), fleck);
     if (!c.hit || age < 0 || age >= 110) return;
-    if (tip?.strike === 'thrust' && !v.reducedMotion && glintAlpha(age / 110, tip.x, tip.y) > 0.01) thrust(tip, ux, uy, age);
-    else if (tip?.strike === 'cut' || tip?.strike === 'thrust') glint(c.t, tip.x, tip.y);
-    else if (!c.guns) glint(c.t, p.x, p.y - hp * 0.36);
+    const contact = c.atCity ? { x: p.x, y: p.y + v.up(c.to, WALL).y - b.y } : tip ?? { x: p.x, y: p.y - hp * 0.36 };
+    if (tip?.strike === 'thrust' && !v.reducedMotion && glintAlpha(age / 110, contact.x, contact.y) > 0.01) thrust(contact, ux, uy, age);
+    else if (tip?.strike === 'cut' || tip?.strike === 'thrust') glint(c.t, contact.x, contact.y);
+    else if (!c.guns) glint(c.t, contact.x, contact.y);
   }
 
   /** A loss. A man is seen to fall, and raises the dust as he lands; a machine burns under a dark column; a boat goes down in foam. */

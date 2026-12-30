@@ -349,6 +349,20 @@ it('keeps a straight mark on the spearhead and clears it within 70 ms', () => {
   }
 });
 
+it('puts a melee hit on the near wall of a town, clear of the houses', () => {
+  const town = clash({ atCity: true, defender: null, guns: false, mounted: false });
+  const wall = 160 - 45 * 0.62;
+  for (const strike of ['thrust', 'cut'] as const) {
+    const marks = calls(town, 1600, { muzzle: { x: 155, y: 121, strike } });
+    const dust = marks.filter(c => keys.get(c.args[0])?.includes('lump-stone'));
+    expect(dust).toHaveLength(7);
+    for (const c of dust) expect(c.args[1] + c.args[3] / 2).toBeCloseTo(wall);
+    const flash = marks.find(c => keys.get(c.args[0]) === 'table-glint');
+    const point = flash ? flash.args[1] + flash.args[3] / 2 : marks.findLast(c => c.name === 'translate')!.args[0];
+    expect(point).toBeCloseTo(wall);
+  }
+});
+
 it('throws clods from the near side of the defender away from the attacker, east and west', () => {
   for (const sign of [-1, 1]) {
     const p = clash({ mounted: false, from: { x: 160 - sign * 80, y: 200 } });
@@ -371,6 +385,9 @@ it('backs a crowded stroke towards the hand by at most a third and keeps the ord
   expect(y).toBe(muzzle.y);
   const blocked = calls(fight, 1600, { muzzle, badges: [{ rect: { x: 137, y: 105, w: 26, h: 25 } }] });
   expect(blocked).toEqual(calls(fight, 1600, { muzzle, reducedMotion: true }));
+  const late = calls(fight, 1690, { muzzle, badges: [{ rect: { x: 137, y: 105, w: 26, h: 25 } }] });
+  expect(late.some(c => keys.get(c.args[0]) === 'table-glint')).toBe(true);
+  expect(late).toEqual(calls(fight, 1690, { muzzle, reducedMotion: true }));
 });
 
 it('uses one of the gun hit dust dabs for a short flash, without adding a draw', () => {
