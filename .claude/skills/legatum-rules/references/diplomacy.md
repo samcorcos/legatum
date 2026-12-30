@@ -368,7 +368,7 @@ says whether it is on.
     offers its surplus to non-refused buyers, warring allies included, that hold too little for one use
     (`runs_short_of`): eligible buyers are ranked by lower VP
     standing, then greater hex distance (`nearest_known_city_pair`, with unseen empires treated as farthest), then
-    `TeamId`; buyers that cannot cover the lump-sum ask are offered it for 30 turns of Gold a turn at
+    `TeamId`; buyers that cannot cover the lump-sum ask, where `loan_allowed` gives them credit, are offered 10 for 30 turns of Gold a turn at
     `ceil(ask / trade_gpt_value(1))` GPT (when bounded by `1..=MAX_DEAL_GPT` and the buyer's public economy proxy
     covers it); and multi-unit surplus is spread across distinct buyers with at most one trade offer per buyer per
     3-turn window.
