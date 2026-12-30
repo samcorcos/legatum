@@ -1035,6 +1035,8 @@ pub enum BuyShort {
     Limit,
     /// The treasury held less than the order allowed.
     Treasury,
+    /// It could pay for more, but the units did not divide evenly between the buyers.
+    Shared,
 }
 
 /// Why a market sale was cut short.

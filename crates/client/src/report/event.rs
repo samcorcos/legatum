@@ -444,6 +444,7 @@ fn market_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
                 }
                 (BuyShort::Treasury, true) => "you had too little Gold left for the rest".into(),
                 (BuyShort::Treasury, false) => "too little Gold was left for the rest".into(),
+                (BuyShort::Shared, _) => "the last ones went to them".into(),
             };
             let reason = if others.is_empty() {
                 reason

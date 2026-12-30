@@ -289,7 +289,7 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
     } = project_unit_orders_before_cities(given, state, player, orders);
     // The city check also projects the state after the valid unit and city orders, which aircraft
     // upgrades (paid later, in the ranged phase) spend from.
-    let (city_errors, mut after_cities, evacuated) = cities::validate_city_orders_with_evacuations(
+    let (city_errors, after_cities, evacuated) = cities::validate_city_orders_with_evacuations(
         after_units.as_ref().unwrap_or(state),
         player,
         orders,
@@ -303,20 +303,20 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
         player,
         orders,
     ));
-    // Market purchases may spend what every other order leaves, and aircraft upgrades what they do.
-    let refused = errors.iter().chain(&diplomacy_errors).map(|e| e.index);
-    let (market_errors, committed) =
-        crate::market::validate_orders(state, &after_cities, player, orders, &refused.collect());
-    errors.extend(market_errors);
-    after_cities.player_mut(player).gold -= committed;
     // An air strike resolves in the same ranged phase, so it sees the same surprise wars.
-    errors.extend(air::validate_orders_with_evacuations(
+    let (air_errors, after_upgrades) = air::validate_orders_with_evacuations(
         ranged_state.as_ref().unwrap_or(state),
         player,
         orders,
         after_cities,
         &evacuated,
-    ));
+    );
+    errors.extend(air_errors);
+    // An aircraft upgrade takes its materials before the market sells any.
+    let refused = errors.iter().chain(&diplomacy_errors).map(|e| e.index);
+    let market_errors =
+        crate::market::validate_orders(state, &after_upgrades, player, orders, &refused.collect());
+    errors.extend(market_errors);
     errors.extend(diplomacy_errors);
     if orders
         .iter()
