@@ -16,7 +16,7 @@ LEGACY = {
     "app/e2e/saves": 6,
     "app/src/test/fixtures": 3,
     "crates/core/tests/fixtures": 2,
-    "crates/wasm/tests/fixtures": 6,
+    "crates/wasm/tests/fixtures": 17,
     "crates/sim/data": 2,
     "crates/sim/tests/fixtures": 17,
     "crates/sim/tests/fixtures-rules49": 1,
@@ -43,7 +43,7 @@ def setups(doc, key=""):
 def positions():
     for folder in LEGACY:
         for path in sorted((ROOT / folder).rglob("*")):
-            if path.suffix not in (".json", ".gz", ".zst"):
+            if path.suffix not in (".json", ".gz", ".zst", ".legatum"):
                 continue
             if path.suffix == ".zst":
                 raw = subprocess.check_output(["zstd", "-dc", path])
@@ -54,7 +54,7 @@ def positions():
             doc = json.loads(raw)
             if folder == "crates/sim/data":
                 doc = {"setup": doc}
-            if folder == "app/e2e/saves":
+            if ".legatum" in path.suffixes:
                 doc = json.loads(doc["game"])
             if isinstance(doc, dict) and doc.get("state", {}).get("encoding") == "gzip-base64":
                 doc = json.loads(gzip.decompress(base64.b64decode(doc["state"]["data"])))

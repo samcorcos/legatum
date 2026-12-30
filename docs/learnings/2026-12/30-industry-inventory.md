@@ -15,12 +15,12 @@ orders and reports without a full setup.
 | Scenarios | 61 |
 | Human replay games (rules 184) | 24 |
 | Web end-to-end saves and postgame fixtures | 6 + 3 |
-| Core and WASM saves and tapes | 2 + 6 |
+| Core and WASM saves and tapes | 2 + 17 |
 | Historical Proxy setup files | 2 |
 | Simulator (six fixed tapes, two compressed tapes, one archived initial state, eight decisive positions) | 17 |
 | Rules 49 and 50 upgrade inputs | 2 |
 | AI tests, AI source fixtures and search fixtures | 20 + 4 + 5 |
-| **Total** | **152** |
+| **Total** | **163** |
 
 The three mixed simulator tapes have both flags set. None of the 24 recorded
 human games qualifies as a post-stockpile Industry win. This says nothing about
@@ -35,7 +35,7 @@ already select Industry through the CLI default.
 | Raw setup | Both flags default off. An experiment alone also selects Industry. Starting a game preserves the outer flag. |
 | Same-version save | Loading preserves the recorded state. False flags are omitted. The loader does not start a new game. |
 | Older player save | The web client can hand it to a retained build with matching rules. Hosting a save rejects a rules mismatch. Joining a room requires matching build label, rules and protocol for redirection. |
-| Marked fixture | Rust and web helpers replace `current` with the running version. All 61 scenarios and six end-to-end saves carry this marker. |
+| Marked fixture | Rust and web helpers replace `current` with the running version. The 82 marked positions include 61 scenarios, six end-to-end saves, 14 WASM fixtures and one postgame fixture. |
 | Recorded human position | The unchecked decoder skips version and hash comparisons. For older numbered positions with empty stocks, the stockpile merge initializes stock. It leaves the tree unchanged. |
 | Tape or recording | Tape format 6 and historical formats 4 and 5 carry setups. Checked replay compares the initial hash and every turn. Recording replay also checks compatibility. |
 
