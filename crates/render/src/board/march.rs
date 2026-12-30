@@ -380,7 +380,8 @@ mod tests {
     fn passes_under(name: &str, pack: &pack::Pack, clip: &Clip, gait: &Gait) {
         let b = pack.bend.as_ref().unwrap();
         let (width, count) = (b.bones as usize * 12, usize::from(clip.count));
-        let high = pack.manifest["base"]["high"].as_f64().unwrap() as f32;
+        let stone = |what: &str| pack.manifest["base"][what].as_f64().unwrap() as f32;
+        let high = stone("high");
         // The middle of a sole, its height over the stone and its reach, at a half row of the march.
         let sole = |half: usize, foot: &Foot| {
             let bone = foot.bones[foot.bones.len() - 1];
@@ -401,13 +402,14 @@ mod tests {
         };
         for foot in &gait.feet {
             let bears = |i: usize| foot.lifted((i % count) as f32 / count as f32) == 0.;
-            // One who stands wide may walk as wide, and no wider.
+            // One who stands wide may walk as wide, and no wider, and never near the rim.
             let stands = (pack.corners.iter().zip(&b.holds))
                 .filter(|(c, h)| {
                     c.position[2] < 3.6 && share(h, &foot.bones[foot.bones.len() - 1..]) > 240
                 })
                 .map(|(c, _)| c.position[0].hypot(c.position[1]))
-                .fold(9.5, f32::max);
+                .fold(9.5, f32::max)
+                .min(stone("radius") - 0.3);
             let (mut back, mut side) = (0., [f32::MAX, f32::MIN]);
             for i in 0..count {
                 let (at, low, far) = sole(2 * i, foot);
@@ -520,9 +522,16 @@ mod tests {
     /// The feet of these pass under them. Each leads in turn, level on the stone while it bears weight, and no joint opens.
     #[test]
     fn a_man_whose_feet_pass_under_him_stays_whole() {
-        for name in ["unit-foot", "unit-scout", "unit-settler"] {
-            stays_whole(name);
+        let mut walkers = 0;
+        for piece in cast::PIECES {
+            let name = format!("unit-{piece}");
+            let gait = pack::Pack::read(&pack::files(&name)).unwrap().manifest["gait"].clone();
+            if gait["passes"] == true && gait["feet"].as_array().unwrap().len() == 2 {
+                stays_whole(&name);
+                walkers += 1;
+            }
         }
+        assert!(walkers >= 3, "only {walkers} walk so");
     }
 
     fn stays_whole(name: &str) {
@@ -586,8 +595,12 @@ mod tests {
 
         // All that a move draws: between two rows, and as he sets off and stops, from any moment of his standing.
         let mut drawn: Vec<Vec<Part>> = walk.to_vec();
-        for (steps, tick) in [2., 4.].iter().flat_map(|s| (0..=240).map(move |t| (s, t))) {
-            let (phase, rest) = step(tick as f32 / 240., *steps, 21);
+        for (steps, tick) in [1., 2.]
+            .map(|hexes| 2. * gait.cycles * hexes)
+            .into_iter()
+            .flat_map(|s| (0..=240).map(move |t| (s, t)))
+        {
+            let (phase, rest) = step(tick as f32 / 240., steps, 0);
             let ([a, z], part) = march.at(phase);
             let on = f64::from(part) / 255.;
             let moving = mix(&all[usize::from(a)], &all[usize::from(z)], on);

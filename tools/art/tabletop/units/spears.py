@@ -22,7 +22,7 @@ from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import footman as F  # noqa: E402
-from walk import walked  # noqa: E402
+from walk import CYCLES, walked  # noqa: E402
 from footman import (B, CHEST_AT, CLOAK, HEAD_AT, HEM, HIPS, MOST, ROOT, SHIELD, WEAPON, across, around, bent, bump, closed, facing, grid, hanging,  # noqa: E402
                     mix, noise, ring, share, skull, smooth, tone, trunk, tube, unit)
 
@@ -1484,7 +1484,7 @@ def march(stance, more, bones=21, count=48, sway=1.):
 
 # How the renderer moves him (`march::Gait`): two steps to a hex, his right foot first, as it stands behind. Each foot passes back under him while it bears
 # weight, and the other swings past it, so they lead in turn. A hex is one round, which begins and ends near his stance.
-STEPS = {'cycles': 1., 'passes': True, 'feet': [{'bones': [12], 'lift': .5625, 'swing': .5}, {'bones': [18], 'lift': .0625, 'swing': .5}]}
+STEPS = {'cycles': CYCLES, 'passes': True, 'feet': [{'bones': [12], 'lift': .5625, 'swing': .5}, {'bones': [18], 'lift': .0625, 'swing': .5}]}
 HEEL, TOE = 1.5, 1.9  # How far his sole reaches behind his ankle, and ahead of the ball of his foot.
 # Shares of the library's walk: his reach, as wide as the stone has room for, the height of a swinging foot, and the sway and turn of his hips.
 REACH, LIFT, SWAY, TURN = .56, .5, 1.5, 2.4

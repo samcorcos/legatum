@@ -16,6 +16,7 @@ from idle import BONES, HERE, PACKS, about, at, joints, turned
 STONE = 2.772  # The top of the stone.
 FLAT = 3.  # A heel or a toe that is up by so few degrees lies on the stone, or between two rows he would rock from one onto the other above it.
 HOLD = 14.  # How many degrees a heel may be up while the foot bears weight. A toe comes up as far as that too.
+CYCLES = 1.  # Rounds to a hex. Half a round is one step, and would end a move of one hex on the wrong foot.
 ROOM = .9985  # How much of its length a leg may use.
 # For each: how far he reaches, in legs for a leg's reach of the library's; how far ahead of the middle of his stance he walks; how high the
 # lowest point of a swinging sole goes; and how many degrees its heel comes up.
@@ -76,6 +77,7 @@ def bent(J, s, hips, end, ahead):
 def legs(folder, models, J, body, reach, middle, lift, heel):
     """The march's rows with new legs under them, and what the pack says of its gait."""
     count, rows = len(body), body.copy()
+    assert count % 16 == 0, 'the renderer lifts a foot at 1/16 and 9/16 of a round'
     corner = np.dtype([('p', '<f4', 3), ('rest', 'u1', 12)])
     near = slice(next(iter(models.values()))['levels'][0]['corners'][1])
     p = np.frombuffer((folder / 'mesh.v').read_bytes(), corner)['p'][near].astype(float)
@@ -113,7 +115,7 @@ def legs(folder, models, J, body, reach, middle, lift, heel):
             rows[i, BONES.index(f'foot_{s}')] = ends[s][i]
             for b, m in bent(J, s, rows[i, 1], ends[s][i], ahead[s]).items():
                 rows[i, BONES.index(b)] = m
-    return rows, {'cycles': 1., 'passes': True, 'feet': [{'bones': [BONES.index(f'foot_{s}')], 'lift': off[s], 'swing': .5} for s in 'lr']}
+    return rows, {'cycles': CYCLES, 'passes': True, 'feet': [{'bones': [BONES.index(f'foot_{s}')], 'lift': off[s], 'swing': .5} for s in 'lr']}
 
 
 def made(folder, unit):

@@ -1088,7 +1088,10 @@ def trench_clips(pack):
 def build(unit, folder):
     pack = Pack(unit, SOURCE, ROOT)
     UNITS[unit](pack)
+    soles = np.where(np.isin(pack.bone, [B['foot_l'], B['foot_r']]), np.minimum(pack.v['p'][:, 2], walk.STONE), -np.inf)
     tuck(pack, most=(.8, 1.3 if unit == 'scout' else .7))  # The far cloak has long flat sides.
+    if unit in walk.UNITS:
+        pack.v['p'][:, 2] = np.maximum(pack.v['p'][:, 2], soles)  # Not into the stone.
     pack.write(folder)
     roll.repair(folder)
     if unit in walk.UNITS:
