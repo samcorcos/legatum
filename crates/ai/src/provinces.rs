@@ -411,7 +411,6 @@ mod tests {
                 barbarians: true,
                 ai_alliances: false,
                 deals: true,
-                blitz: false,
                 industry: false,
                 rule_experiments: Default::default(),
             };

@@ -6,7 +6,6 @@ import type { Faction, PlayerId, PlayerView } from '../types';
 import { UNMET_NAME, buildVpModel } from '../vpModel';
 import { UNKNOWN_EMPIRE, empireOfPlayer, unmetTeam } from '../empires';
 import { distance } from '../hex';
-import { scoreVpOf } from '../score';
 import { playerColor } from '../theme';
 
 export interface TrackPiece { id: PlayerId; faction: Faction; color: string; name: string; isMine: boolean; /** Not met yet: a "?" piece, no crest. */ unmet: boolean; /** Its team's VP and that team's own target, for the piece's hover text. */ vp: number; target: number; /** "6/10", on the last crest of a group whose target isn't yours: the space's number isn't its VP. */ tag?: string }
@@ -42,8 +41,6 @@ export interface VpCard extends VpGain {
   /** The team's VP once this point is counted, and its target. */
   total: number;
   target: number;
-  /** A score game (Blitz): the points one VP adds. */
-  scoreVp?: number;
   /** A teammate scored it: the point counts for the team. */
   teammate: string | null;
   /** The public track, with the team's own pieces standing on `total`. */
@@ -117,5 +114,5 @@ export function vpCardFor(view: PlayerView, gain: VpGain, amount: number, total:
   const hold = total >= target ? (left !== null && left > 0
     ? `${you} ${target} VP. Keep it for ${left} more ${left === 1 ? 'turn' : 'turns'} to win.`
     : `${you} ${target} VP. Keep it to win.`) : null;
-  return { ...gain, amount, total, target, scoreVp: scoreVpOf(view), teammate, track, ours, next: gain.mission ? null : vpNext(view), hold };
+  return { ...gain, amount, total, target, teammate, track, ours, next: gain.mission ? null : vpNext(view), hold };
 }

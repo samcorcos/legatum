@@ -380,7 +380,8 @@ it('holds still when the player asked for less motion', () => {
 it('takes a single hit from either side, braces and recovers on the original clock', () => {
   for (const [kind, faction, weight] of [
     ['Spearman', 'Rome', 1], ['Archer', 'Rome', 1], ['Horseman', 'Rome', 0.85],
-    ['Knight', 'India', 0.65], ['Knight', 'Rome', 0.85], ['FieldCannon', 'Rome', 0.75], ['Tank', 'Rome', 0.55],
+    ['Knight', 'India', 0.65], ['Knight', 'Rome', 0.85], ['FieldCannon', 'Rome', 0.75],
+    ['Artillery', 'Rome', 0.75], ['Howitzer', 'Rome', 0.75], ['HunterKiller', 'Rome', 0.75], ['CombatDrone', 'Rome', 0.65],
   ] as const) for (const side of [-1, 1]) for (const ranged of [false, true]) {
     const p = plan(), tile = ranged ? 38 : 34, id = ranged ? 4 : 2, at = ranged ? 440 : 1700;
     p.shots[0]!.kind = 'arrows';
@@ -411,6 +412,25 @@ it('takes a single hit from either side, braces and recovers on the original clo
     expect(side * row(400).lean.x).toBeLessThan(0);
     expect([row(100).clip, row(100).fade, row(620).clip]).toEqual([HIT, 0, REST]);
   }
+});
+
+it('keeps the short flinch, lighter shove and small rock of tracked and wheeled vehicles on land', () => {
+  for (const kind of ['EarlyTank', 'Tank', 'MainBattleTank', 'AutonomousArmour', 'MechanisedInfantry', 'RocketArtillery']) {
+    const f = frame(plan(), 0, v => { v.units[3] = unit(4, kind, 1, 38); });
+    // The bolt lands at 440. Measure the 3D shove on top of the flinch already in the shared position.
+    const shove = (dt: number) => {
+      const input = f.at(440 + dt);
+      return one(input, 4)!.x - pt(38).x - (input.unitShift!.get(4)?.x ?? 0);
+    };
+    expect(shove(30)).toBeCloseTo(0.675, 3);
+    expect(shove(60)).toBeCloseTo(0.9, 3);
+    expect(shove(310)).toBeCloseTo(0.45, 3);
+    expect(shove(560)).toBeCloseTo(0, 3);
+    expect(one(f.at(510), 4)!.lean.x).toBeCloseTo(0.0325, 5);
+    expect(one(f.at(1040), 4)!.lean.x).toBe(0);
+  }
+  const ship = frame(plan(), 540, v => { v.units[3] = unit(4, 'Tank', 1, 38); v.tiles[38]!.terrain = 'Coast'; });
+  expect(one(ship, 4)!.x - pt(38).x).toBeCloseTo(6 * 0.65, 3);
 });
 
 it('limits the whole shove in a volley, and gives less ground beside a partner or at a town', () => {
