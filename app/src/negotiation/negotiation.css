@@ -163,7 +163,7 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 /* A War: what happens, and one decision */
 .nt-happens { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 16px 34px; text-align: center; border-block: 1px solid var(--rule); background: var(--tip-bg); }
 .nt-happens h2 { font-size: 22px; }
-.nt-lines { text-wrap: balance; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 10px; font-size: 15.5px; }
+.nt-lines { text-wrap: balance; min-height: 0; overflow-y: auto; padding-bottom: 5px; display: grid; align-content: start; gap: 10px; font-size: 15.5px; }
 .nt .for-you-list { margin: 0; padding: 0; display: grid; gap: 9px; }
 .nt-happens .for-you-line { text-align: left; }
 .nt .for-you-line { grid-template-columns: 26px minmax(0, 1fr); gap: 11px; align-items: center; }
