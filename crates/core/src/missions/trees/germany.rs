@@ -182,8 +182,8 @@ pub(super) const TREE: Tree = Tree {
                     Raid(3),
                     Rout {
                         units: 2,
-                        by: None,
-                        place: Place::TheirLand,
+                        by: Some(Ranged),
+                        place: Place::Anywhere,
                     },
                 ],
                 prize: Prize::Units {

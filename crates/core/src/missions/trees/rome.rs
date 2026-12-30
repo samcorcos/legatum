@@ -148,9 +148,9 @@ pub(super) const TREE: Tree = Tree {
                 site: &[River],
                 deeds: &[
                     Rout {
-                        units: 2,
-                        by: None,
-                        place: Place::Home,
+                        units: 3,
+                        by: Some(Ranged),
+                        place: Place::Anywhere,
                     },
                     Garrison { units: 3, turns: 4 },
                 ],

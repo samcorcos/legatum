@@ -80,8 +80,8 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Rout {
                         units: 2,
-                        by: Some(Melee),
-                        place: Place::Anywhere,
+                        by: None,
+                        place: Place::TheirLand,
                     },
                     Veterans { level: 2, units: 2 },
                 ],

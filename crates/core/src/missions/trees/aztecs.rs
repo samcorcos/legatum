@@ -139,9 +139,9 @@ pub(super) const TREE: Tree = Tree {
                         units: 2,
                     },
                     Rout {
-                        units: 2,
-                        by: None,
-                        place: Place::Home,
+                        units: 3,
+                        by: Some(Melee),
+                        place: Place::Anywhere,
                     },
                 ],
                 prize: Prize::Units {
