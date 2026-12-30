@@ -966,6 +966,21 @@ it('has a winning machine turned back by the end of the replay, without sliding 
   }
 });
 
+it('turns back without a jump when its own shot is over only just before it stops', () => {
+  for (const [to, launch] of AROUND.flatMap(to => [2300, 2400, 2450, 2480, 2700].map(launch => [to, launch] as const))) {
+    const shot = { ...plan().shots[1]!, shooter: 1, target: null, from: pt(37), to: pt(to), launch, flight: 200 };
+    const f = drive('Tank', to, [2430, 3138], 3560, { shots: [shot] }), run = player();
+    let was: Row | undefined;
+    for (let t = 1800; t <= 4400; t += 10) {
+      const row = run.show(f.at(t), 10).get(1)!;
+      // It may turn fast to aim, but never this fast to rest.
+      if (was && t > 2900) expect(Math.abs(wrap(drawnWay(row) - drawnWay(was))), `to ${to}, shot at ${launch}, ${t}`).toBeLessThan(Math.PI * 1.5 * 10 / 415);
+      was = row;
+    }
+    expect(drawnWay(was!)).toBeCloseTo(RESTS, 6);
+  }
+});
+
 it('is turned back in time however many frames were skipped', () => {
   // The frames stop well before he does, and go on once he stands, or after the replay.
   for (const [from, to] of [[2930, 3150], [2500, 3400], [3150, 3700]] as const) {

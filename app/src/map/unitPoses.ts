@@ -802,9 +802,9 @@ export function unitPoser() {
         m.rolling = heavy;
         // When it stops, how long a hex of its march takes, and what comes next: a blow or another step. A walk has no clock of its own.
         const ends = step ? wait?.end ?? step.t1 : 0, hexMs = step ? (step.t1 - step.t0) / (road!.length - 1) : SOLID_PACE.step;
-        let after = Infinity;
+        let after = Infinity, busy = -Infinity;
         if (heavy && step) {
-          for (const b of own) if (b.to > ends) after = Math.min(after, starts(b, steps));
+          for (const b of own) if (b.to > ends) after = Math.min(after, starts(b, steps)); else busy = Math.max(busy, b.to);
           for (const s of steps!) if (s.t0 >= ends) after = Math.min(after, s.t0);
         }
         let ending = false;
@@ -815,7 +815,7 @@ export function unitPoser() {
           } else if (after < ends + TURNS_BACK_MS) heavy.back = undefined;
           else {
             // It is done turning when the replay ends, also when it stops late, such as a winner who moves in.
-            const at = ends - TURNS_FROM * Math.min(SOLID_PACE.step, hexMs) * (wait ? 0.7 : 1);
+            const at = Math.max(busy, ends - TURNS_FROM * Math.min(SOLID_PACE.step, hexMs) * (wait ? 0.7 : 1));
             heavy.back = { at, ms: Math.max(RETURN_MS, Math.min(TURNS_BACK_MS, fx!.plan.total - at)) };
             ending = t >= at;
           }
