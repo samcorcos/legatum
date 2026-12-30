@@ -108,7 +108,7 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Fortify(2),
                     Rout {
-                        units: 3,
+                        units: 2,
                         by: Some(Ranged),
                         place: Place::Anywhere,
                     },

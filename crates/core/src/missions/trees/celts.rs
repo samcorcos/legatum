@@ -106,7 +106,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Every road charges you to use it. Go out at night and pull the gates down.",
                 history: "From 1839 to 1843 farmers in west Wales destroyed the tollgates that taxed their roads. Many of the men dressed as women and were called Rebecca’s daughters. The name may come from a Bible verse about possessing the gates of enemies.",
                 site: &[Provincial],
-                deeds: &[GreatDeed, Raid(3)],
+                deeds: &[GreatDeed, Raid(2)],
                 prize: Prize::Gold { amount: 700 },
             },
             Mission {
@@ -208,8 +208,8 @@ pub(super) const TREE: Tree = Tree {
                 name: "Save the Manx language",
                 why: "They say your language is dead. Visit every town and record the people who speak it.",
                 history: "In 1948 an Irish recording van toured the Isle of Man and recorded eight of the last native speakers of Manx. In 2009 UNESCO listed the language as extinct. Pupils at a Manx school wrote to complain, in Manx, and the listing was changed.",
-                site: &[Small(10)],
-                deeds: &[Tour(3)],
+                site: &[Provincial],
+                deeds: &[Tour(2)],
                 prize: Prize::Gold { amount: 1200 },
             },
             Mission {

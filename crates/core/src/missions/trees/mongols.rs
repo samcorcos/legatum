@@ -111,7 +111,7 @@ pub(super) const TREE: Tree = Tree {
                 site: &[Frontier(5)],
                 deeds: &[
                     Rout {
-                        units: 3,
+                        units: 2,
                         by: Some(Mounted),
                         place: Place::Anywhere,
                     },
@@ -170,7 +170,7 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Road,
                     Rout {
-                        units: 3,
+                        units: 2,
                         by: Some(Mounted),
                         place: Place::Anywhere,
                     },

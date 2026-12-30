@@ -128,7 +128,7 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Fortify(1),
                     Rout {
-                        units: 3,
+                        units: 2,
                         by: Some(Melee),
                         place: Place::Anywhere,
                     },
@@ -143,7 +143,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Your people have a country again. Bring them down from the hill to a new city.",
                 history: "After independence the new Greek state built Sparta again on its ancient site, with wide streets and squares. Most people left Mystras, ruined in the war, and came back down to the valley.",
                 site: &[Provincial, Small(8)],
-                deeds: &[Link(2), Grow(5)],
+                deeds: &[Link(2), Grow(3)],
                 prize: Prize::Building {
                     building: StockExchange,
                 },
@@ -214,9 +214,9 @@ pub(super) const TREE: Tree = Tree {
                 history: "In 480 BC Leonidas held the pass of Thermopylae against Persia with three hundred Spartans and thousands of allies. Most allies left before the end. The men of Thespiae chose to stay and died with him. His statue now stands in modern Sparta.",
                 site: &[Frontier(4)],
                 deeds: &[
-                    Veterans { level: 2, units: 2 },
+                    Veterans { level: 1, units: 2 },
                     Rout {
-                        units: 3,
+                        units: 2,
                         by: Some(Melee),
                         place: Place::Anywhere,
                     },

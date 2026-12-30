@@ -136,7 +136,7 @@ pub(super) const TREE: Tree = Tree {
                 site: &[River],
                 deeds: &[
                     Rout {
-                        units: 3,
+                        units: 2,
                         by: Some(Ranged),
                         place: Place::Anywhere,
                     },
@@ -220,7 +220,7 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Bring the soldier home",
-                why: "Win the war and the peace, then bring one soldier home for all who never came back.",
+                why: "Win the war, then bring one soldier home for all who never came back.",
                 history: "In 1921 Maria Bergamas of Trieste, whose boy had died in the First World War, chose one of eleven unidentified Italian soldiers. A train carried him slowly to Rome, where he was buried on 4 November. Nobody knows his name.",
                 site: &[Capital],
                 deeds: &[
@@ -229,7 +229,7 @@ pub(super) const TREE: Tree = Tree {
                         by: None,
                         place: Place::Anywhere,
                     },
-                    Peace(8),
+                    Voyage(8),
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::HunterKiller,

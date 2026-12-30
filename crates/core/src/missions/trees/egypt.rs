@@ -216,7 +216,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "A young king’s things lie in many places. Collect them, and pay for one great museum.",
                 history: "Tutankhamun’s tomb was found in 1922, but its treasures were never all shown together. Pieces were moved from older museums to the Grand Egyptian Museum near the pyramids. In November 2025 it put almost the whole collection on display.",
                 site: &[Capital],
-                deeds: &[Tour(2), Treasury(700)],
+                deeds: &[Tour(2), Treasury(400)],
                 prize: Prize::Building {
                     building: Supermarket,
                 },

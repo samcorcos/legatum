@@ -61,7 +61,7 @@ pub(super) const TREE: Tree = Tree {
                         by: Some(Melee),
                         place: Place::Anywhere,
                     },
-                    Raid(3),
+                    Raid(2),
                 ],
                 prize: Prize::Gold { amount: 500 },
             },

@@ -100,13 +100,13 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Beat Napoleon at Leipzig",
-                why: "Nobody can beat him alone. Bring your friends together, then attack from every side.",
+                why: "Nobody can beat him alone. Find a friend, then attack from every side.",
                 history: "In October 1813 Prussia, Russia, Austria and Sweden beat Napoleon at Leipzig. More than 90,000 men were killed or wounded. Some 20,000 Germans fought on Napoleon’s side, and Saxon and Württemberg soldiers deserted him during the battle.",
                 site: &[Frontier(5)],
                 deeds: &[
-                    Friends(2),
+                    Friends(1),
                     Rout {
-                        units: 3,
+                        units: 2,
                         by: None,
                         place: Place::Anywhere,
                     },
