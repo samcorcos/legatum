@@ -1396,6 +1396,8 @@ impl Host {
                     .collect();
                 let changed = old_diplomacy != new_diplomacy;
                 seat.orders = orders;
+                seat.orders
+                    .retain(|o| !matches!(o, Order::CampaignReport { .. }));
                 seat.set_ready(false);
                 let team = game.session.state.team_of(seat.player);
                 let updates: Vec<_> = game
@@ -2515,6 +2517,87 @@ mod tests {
         host.disconnect(1);
         let (sender, _receiver) = outbox::channel();
         assert!(host.connect(sender, true).is_ok());
+    }
+
+    #[test]
+    fn campaign_timer_uses_only_explicit_guest_orders_and_matches_ready() {
+        use legatum_core::{UnitKind, game::spawn_unit};
+        let mut host = two_seat_host();
+        let game = host.game.as_mut().unwrap();
+        let mut state = game.session.state.clone();
+        state.setup.rule_experiments.campaigns = true;
+        state.diplomacy = None;
+        let me = PlayerId(0);
+        let target = state
+            .cities
+            .values()
+            .find(|c| state.at_war(me, c.owner))
+            .unwrap()
+            .clone();
+        let members = target
+            .pos
+            .neighbors()
+            .into_iter()
+            .filter(|&h| {
+                state.map.get(h).is_some_and(|t| t.terrain.is_land())
+                    && state.units_at(h).next().is_none()
+            })
+            .take(3)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|h| spawn_unit(&mut state, me, UnitKind::Spearman, h))
+            .collect::<Vec<_>>();
+        assert!(!members.is_empty());
+        legatum_core::visibility::update_explored(&mut state);
+        game.session = Session::from_state(state, |_| BrainKind::Scripted);
+        game.turn_timer = TurnTimer::from_seconds(30);
+        let game_id = game.id.clone();
+        let (a, _a) = peer(&mut host);
+        let (b, _b) = peer(&mut host);
+        join(&mut host, a, 0);
+        join(&mut host, b, 1);
+        host.tick_turn_timer(0.0);
+        let explicit = vec![Order::SetCampaign {
+            city: target.id,
+            members,
+        }];
+        let errors = legatum_core::validate_orders(
+            &host.game.as_ref().unwrap().session.state,
+            me,
+            &explicit,
+        );
+        assert!(errors.is_empty(), "{errors:?}");
+        let mut submitted = explicit.clone();
+        submitted.push(Order::CampaignReport { groups: Vec::new() });
+        host.message(
+            a,
+            ClientMessage::Orders {
+                game_id,
+                turn: 1,
+                orders: submitted,
+            },
+        )
+        .unwrap();
+        assert_eq!(host.game.as_ref().unwrap().seats[0].orders, explicit);
+        host.message(a, ready(&host, true)).unwrap();
+        host.message(a, ready(&host, false)).unwrap();
+        let mut resumed = Host::new(Some(&host.save_game().unwrap()), 5).unwrap();
+        let (ea, _ea) = peer(&mut resumed);
+        let (eb, _eb) = peer(&mut resumed);
+        join(&mut resumed, ea, 0);
+        join(&mut resumed, eb, 1);
+        resumed.game.as_mut().unwrap().seats[0].orders = explicit;
+        resumed.message(ea, ready(&resumed, true)).unwrap();
+        resumed.message(eb, ready(&resumed, true)).unwrap();
+        let expected = &resumed.game.as_ref().unwrap().session;
+        host.tick_turn_timer(31_000.0);
+        let actual = &host.game.as_ref().unwrap().session;
+        assert_eq!(actual.state.turn, 2);
+        assert_eq!(actual.state.hash(), expected.state.hash());
+        assert_eq!(actual.last_orders()[&me], expected.last_orders()[&me]);
+        assert!(
+            matches!(actual.last_orders()[&me].last(),Some(Order::CampaignReport{groups}) if groups.len()==1)
+        );
     }
 
     #[test]

@@ -1,5 +1,7 @@
 # On the 3D map a struck piece gives way (2026-12-27)
 
+The [December 30 revision](30-3d-hit-recovery.md) changes the shove and removes the underlying shudder except on tracked and wheeled vehicles on land.
+
 **Decision (lead, issue 3484).** A blow on the 3D map shoves the piece it strikes away from it, and the piece eases back into its place within
 0.56 s. The shove follows the weapon: an arrow barely, a sword or a charge plainly, a shell or a rocket most, and never more than a quarter of
 a hex. A tank or a gun gives three tenths of that,

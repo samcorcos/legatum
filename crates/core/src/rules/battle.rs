@@ -1619,10 +1619,6 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
         .then_some(c.owner)
     });
     let spared = limited && !crate::limited_wars::first_storm(state, city, captor);
-    let colony = state
-        .cities
-        .get(&city)
-        .is_some_and(|c| state.overseas(c.pos));
     let Some(c) = state.cities.get_mut(&city) else {
         return;
     };
@@ -1654,20 +1650,8 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
     c.occupied_from = occupied_from;
     c.owner = keeper;
     c.razing = false;
-    c.province_seat = false;
-    c.province_programme = None;
-    c.province_pattern.clear();
-    c.province_manual_override = false;
-    c.disposition = if state.setup.rule_experiments.provinces
-        && !limited
-        && !colony
-        && c.founder != captor
-        && !c.original_capital
-    {
-        crate::provinces::CityDisposition::Pending
-    } else {
-        crate::provinces::CityDisposition::Annexed
-    };
+    c.governor_pick = None;
+    c.forge_declined = false;
     c.build_automation = None;
     c.last_auto_pick = None;
     c.auto_queued = None;

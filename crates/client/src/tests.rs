@@ -40,7 +40,6 @@ pub(crate) fn game_with(teams: &[u8], factions: &[Faction], relation: RelationSt
         barbarians: false,
         rule_experiments: Default::default(),
         deals: false,
-        blitz: false,
         industry: false,
     };
     let mut state = legatum_core::game::blank_game(&setup, Map::new(12, 10, Terrain::Grassland));
@@ -112,11 +111,8 @@ pub(crate) fn city(s: &mut GameState, owner: u8, at: Hex) -> CityId {
             founded_turn: 1,
             resistance: 0,
             razing: false,
-            province_seat: false,
-            province_programme: None,
-            province_pattern: Vec::new(),
-            province_manual_override: false,
-            disposition: legatum_core::CityDisposition::Annexed,
+            governor_pick: None,
+            forge_declined: false,
         },
     );
     for h in at.within(1) {

@@ -6,6 +6,7 @@ import { effectiveProduction } from '../orders';
 import { PlayerBadge } from './PlayerBadge';
 import { queueHeadBlock } from './forecastWarnings';
 import { feel } from '../feel';
+import { isOccupied } from '../limitedWars';
 
 /** Every known city is reachable without the canvas, including cities already producing. */
 export function CityList({ view }: { view: PlayerView }) {
@@ -30,12 +31,7 @@ export function CityList({ view }: { view: PlayerView }) {
               <PlayerBadge id={city.owner} name={empireOfPlayer(view, city.owner)} />
               <span>{city.name}</span>
               {city.detail && (() => {
-                if (city.detail.disposition === 'Occupied') {
-                  return <span className="muted city-list-production">Occupied outpost</span>;
-                }
-                if (city.detail.disposition === 'Pending') {
-                  return <span className="muted city-list-production">Choose disposition</span>;
-                }
+                if (isOccupied(city)) return <span className="muted city-list-production">Occupied</span>;
                 // Pending choices count. A queue with nothing in production starts next, waits, or holds an item the city can't build.
                 const current = effectiveProduction(orders, city.id, city.detail.producing);
                 const head = city.detail.production_queue?.[0];

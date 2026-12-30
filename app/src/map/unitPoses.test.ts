@@ -367,21 +367,77 @@ it('holds still when the player asked for less motion', () => {
   expect(after.get(1)!.turned).toBe(0);
 });
 
-it('shoves what a blow strikes away from it, by its weight, and lets it stand in its place again', () => {
-  const f = frame(plan(), 0), off = (id: number, t: number, tile: number, p = f) => one(p.at(t), id)!.x - pt(tile).x - (p.at(t).unitShift!.get(id)?.x ?? 0);
-  // The bolt comes from the west and lands at 440, the spear at 1700.
-  expect(off(4, 439, 38)).toBeCloseTo(0, 3);
-  expect(off(4, 500, 38)).toBeCloseTo(3, 1);
-  expect(off(2, 1760, 34)).toBeCloseTo(5, 1);
-  expect(off(4, 1000, 38)).toBeCloseTo(0, 3);
-  // A machine hardly moves, and a crowd of blows moves nobody out of his hex.
-  const tank = frame(plan(), 0, v => { v.units[3] = unit(4, 'Tank', 1, 38); });
-  expect(off(4, 500, 38, tank)).toBeCloseTo(0.9, 1);
-  // Beside a partner, or before the houses of a town, there is less room.
+it('takes a single hit from either side, braces and recovers on the original clock', () => {
+  for (const [kind, faction, weight] of [
+    ['Spearman', 'Rome', 1], ['Archer', 'Rome', 1], ['Horseman', 'Rome', 0.85],
+    ['Knight', 'India', 0.65], ['Knight', 'Rome', 0.85], ['FieldCannon', 'Rome', 0.75],
+    ['Artillery', 'Rome', 0.75], ['Howitzer', 'Rome', 0.75], ['HunterKiller', 'Rome', 0.75], ['CombatDrone', 'Rome', 0.65],
+  ] as const) for (const side of [-1, 1]) for (const ranged of [false, true]) {
+    const p = plan(), tile = ranged ? 38 : 34, id = ranged ? 4 : 2, at = ranged ? 440 : 1700;
+    p.shots[0]!.kind = 'arrows';
+    p.shots[0]!.from = pt(38 - side * 2);
+    p.clashes[0]!.from = pt(34 - side);
+    const f = frame(p, 0, v => {
+      v.players[1]!.faction = faction;
+      v.units[id - 1] = unit(id, kind, 1, tile);
+    });
+    const row = (dt: number) => one(f.at(at + dt), id)!;
+    const back = (dt: number) => side * (row(dt).x - pt(tile).x);
+    const peak = (ranged ? 5 : 8) * weight;
+    for (const dt of [-1, 0, 620]) {
+      expect(back(dt)).toBeCloseTo(0, 3);
+      expect(row(dt).lean.x).toBe(0);
+    }
+    // Count the whole displacement, including the shift shared with the painted map.
+    let last = 0;
+    for (let dt = 10; dt <= 620; dt += 10) {
+      const now = back(dt);
+      expect(dt <= 100 ? now >= last - 0.001 : now <= last + 0.001).toBe(true);
+      expect(now).toBeGreaterThan(-0.001);
+      last = now;
+    }
+    expect(back(100)).toBeCloseTo(peak, 3);
+    expect(back(160)).toBeCloseTo(peak, 3);
+    expect(side * row(70).lean.x).toBeGreaterThan(0.17 * weight);
+    expect(side * row(400).lean.x).toBeLessThan(0);
+    expect([row(100).clip, row(100).fade, row(620).clip]).toEqual([HIT, 0, REST]);
+  }
+});
+
+it('keeps the short flinch, lighter shove and small rock of tracked and wheeled vehicles on land', () => {
+  for (const kind of ['EarlyTank', 'Tank', 'MainBattleTank', 'AutonomousArmour', 'MechanisedInfantry', 'RocketArtillery']) {
+    const f = frame(plan(), 0, v => { v.units[3] = unit(4, kind, 1, 38); });
+    // The bolt lands at 440. Measure the 3D shove on top of the flinch already in the shared position.
+    const shove = (dt: number) => {
+      const input = f.at(440 + dt);
+      return one(input, 4)!.x - pt(38).x - (input.unitShift!.get(4)?.x ?? 0);
+    };
+    expect(shove(30)).toBeCloseTo(0.675, 3);
+    expect(shove(60)).toBeCloseTo(0.9, 3);
+    expect(shove(310)).toBeCloseTo(0.45, 3);
+    expect(shove(560)).toBeCloseTo(0, 3);
+    expect(one(f.at(510), 4)!.lean.x).toBeCloseTo(0.0325, 5);
+    expect(one(f.at(1040), 4)!.lean.x).toBe(0);
+  }
+  const ship = frame(plan(), 540, v => { v.units[3] = unit(4, 'Tank', 1, 38); v.tiles[38]!.terrain = 'Coast'; });
+  expect(one(ship, 4)!.x - pt(38).x).toBeCloseTo(6 * 0.65, 3);
+});
+
+it('limits the whole shove in a volley, and gives less ground beside a partner or at a town', () => {
   const pair = frame(plan(), 0, v => { v.units.push(unit(8, 'Settler', 1, 38)); }), gate = frame(plan(), 0, v => { v.cities = [{ id: 1, pos: hex(38) }] as never; });
-  for (const p of [pair, gate]) expect(off(4, 500, 38, p) - off(4, 439, 38, p)).toBeCloseTo(3 * 0.35, 1);
+  for (const p of [pair, gate]) expect(one(p.at(540), 4)!.x - one(p.at(439), 4)!.x).toBeCloseTo(6 * 0.35, 3);
   const crowd = frame({ ...plan(), shots: Array.from({ length: 9 }, () => plan().shots[0]!) }, 0);
-  expect(off(4, 500, 38, crowd)).toBeCloseTo(9, 1);
+  expect(one(crowd.at(540), 4)!.x - pt(38).x).toBeCloseTo(9, 3);
+  expect(one(crowd.at(540), 4)!.lean.x).toBeCloseTo(0.3, 5);
+});
+
+it('removes the painted token shake from a killing blow even when the fall has begun', () => {
+  const p = plan();
+  // The cannonball lands at 740. The combat planner starts the fall 60 ms later.
+  p.deaths[0]!.t = 800;
+  const hit = one(frame(p, 840), 6)!;
+  expect(hit.clip).toBe(FALL);
+  expect(hit.x - pt(42).x).toBeCloseTo(9, 3);
 });
 
 it('takes a lost machine down more slowly than a man, and both within the same time', () => {
@@ -397,21 +453,21 @@ it('has as much room for a shove as there was where the blow landed, wherever th
     const step = { t0, t1: t0 + 200, path: [pt(from), pt(to)], from: pt(from), to: pt(to) }, p = { ...plan(), moves: new Map([[4, [step]]]) };
     // Against the same turn with a bolt that does nothing.
     const x = (hit: boolean) => {
-      const input = frame({ ...p, shots: p.shots.map(s => ({ ...s, hit })) }, 500, v => { v.units[3] = unit(4, 'Spearman', 1, to); change(v); });
-      return one(input, 4)!.x - (input.unitShift!.get(4)?.x ?? 0);
+      const input = frame({ ...p, shots: p.shots.map(s => ({ ...s, hit })) }, 540, v => { v.units[3] = unit(4, 'Spearman', 1, to); change(v); });
+      return one(input, 4)!.x;
     };
     return x(true) - x(false);
   };
   const town = (tile: number) => (v: RenderInput['view']) => { v.cities = [{ id: 1, pos: hex(tile) }] as never; };
   const partner = (tile: number, owner = 1) => (v: RenderInput['view']) => { v.units.push(unit(8, 'Settler', owner, tile)); };
   for (const crowd of [town, partner]) {
-    expect(off(38, 39, 480, crowd(38))).toBeCloseTo(3 * 0.35, 1);
-    expect(off(38, 39, 480, crowd(39))).toBeCloseTo(3, 1);
-    expect(off(37, 38, 100, crowd(38))).toBeCloseTo(3 * 0.35, 1);
-    expect(off(37, 38, 100, crowd(37))).toBeCloseTo(3, 1);
+    expect(off(38, 39, 480, crowd(38))).toBeCloseTo(6 * 0.35, 1);
+    expect(off(38, 39, 480, crowd(39))).toBeCloseTo(6, 1);
+    expect(off(37, 38, 100, crowd(38))).toBeCloseTo(6 * 0.35, 1);
+    expect(off(37, 38, 100, crowd(37))).toBeCloseTo(6, 1);
   }
   // An enemy who steps in as he strikes is no partner.
-  expect(off(38, 39, 480, partner(38, 0))).toBeCloseTo(3, 1);
+  expect(off(38, 39, 480, partner(38, 0))).toBeCloseTo(6, 1);
 });
 
 /** Seat 0's man at 33 attacks `to` beside a partner in his hex, in a lunge or in a step that takes the hex. `partner` is the other's number: a lower one stands on the right. */
@@ -493,10 +549,10 @@ it('lets a teammate\'s unit stand aside like one of your own', () => {
 
 it('gives a teammate\'s unit in the hex as little room for a shove as one of your own', () => {
   const x = (hit: boolean, owner: number) => {
-    const p = { ...plan(), shots: plan().shots.map(s => ({ ...s, hit })) }, input = frame(p, 500, v => { v.units.push(settler(8, owner, 38)); v.players = [0, 1, 1].map((team, id) => ({ id, team, faction: 'Rome', era: 2 })) as never; });
-    return one(input, 4)!.x - (input.unitShift!.get(4)?.x ?? 0);
+    const p = { ...plan(), shots: plan().shots.map(s => ({ ...s, hit })) }, input = frame(p, 540, v => { v.units.push(settler(8, owner, 38)); v.players = [0, 1, 1].map((team, id) => ({ id, team, faction: 'Rome', era: 2 })) as never; });
+    return one(input, 4)!.x;
   };
-  expect(x(true, 2) - x(false, 2)).toBeCloseTo(3 * 0.35, 1);
+  expect(x(true, 2) - x(false, 2)).toBeCloseTo(6 * 0.35, 1);
 });
 
 it('keeps two who share a hex in their own places while others walk through it', () => {

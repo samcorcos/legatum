@@ -85,7 +85,6 @@ pub fn six_player_setup(seed: u64, width: i32, height: i32, turn_limit: Option<u
         barbarians: true,
         ai_alliances: false,
         deals: false,
-        blitz: false,
         industry: false,
     }
 }

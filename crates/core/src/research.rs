@@ -222,7 +222,7 @@ pub(crate) fn tech_unlocks_for(
                         let city = base.city;
                         if !full {
                             let yields = base.cached.yields(state, city, installed, false);
-                            let food = if crate::provinces::is_unannexed_outpost(state, city) {
+                            let food = if crate::limited_wars::is_occupied(state, city) {
                                 0
                             } else {
                                 yields.total.food - data::FOOD_PER_POP * city.population
@@ -261,12 +261,13 @@ pub(crate) fn tech_unlocks_for(
                         };
                         if city.resistance > 0 {
                             blocker = Some("Resisting occupation".into());
-                        } else if crate::provinces::is_occupied_outpost(state, city) {
-                            blocker = Some("Occupied outpost".into());
-                        } else if crate::provinces::is_pending_disposition(state, city) {
-                            blocker = Some("Awaiting conquest disposition".into());
+                        } else if crate::limited_wars::is_occupied(state, city) {
+                            blocker = Some("Occupied".into());
                         }
-                        let focus = economy::auto_focus(city, Some(item));
+                        let focus = (
+                            economy::auto_focus(city, Some(item)),
+                            crate::provinces::boosted(city, Some(item)),
+                        );
                         let production = match base.production.iter().find(|(f, _)| *f == focus) {
                             Some((_, p)) => *p,
                             None => {
@@ -287,12 +288,11 @@ pub(crate) fn tech_unlocks_for(
                         let build_turns = (blocker.is_none() && production > 0)
                             .then(|| (cost + production - 1) / production.max(1));
                         let yields_after = base.cached.yields(state, city, installed, true);
-                        let food_surplus_after =
-                            if crate::provinces::is_unannexed_outpost(state, city) {
-                                0
-                            } else {
-                                yields_after.total.food - data::FOOD_PER_POP * city.population
-                            };
+                        let food_surplus_after = if crate::limited_wars::is_occupied(state, city) {
+                            0
+                        } else {
+                            yields_after.total.food - data::FOOD_PER_POP * city.population
+                        };
                         // Growth forecasts (human views only) walk a copy with the item built.
                         let (turns_to_eight_after, turns_to_six_after) = if unlock.yields.food > 0
                             || installed == Some(BuildingKind::FertilizerWorks)
@@ -338,8 +338,8 @@ struct CityBase<'a> {
     city: &'a crate::state::City,
     /// This city's cached yields (across items, and across turns while its inputs hold).
     cached: crate::yields_cache::CityCache,
-    /// Current Production by auto focus.
-    production: Vec<(CityFocus, i32)>,
+    /// Current Production by auto focus and whether the governor's boost applies.
+    production: Vec<((CityFocus, bool), i32)>,
 }
 
 /// Actual city-by-city change from an immediate yield breakthrough, after faction penalties.

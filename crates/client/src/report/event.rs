@@ -2220,36 +2220,21 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         }
         Event::ProvinceFormed {
             owner,
-            seat: _,
+            city,
             name,
             at,
         } => line(
             Cities,
-            format!("{} formed a province seated at {name}", who(*owner)),
+            format!(
+                "{} formed a new province, {name}, at {}",
+                who(*owner),
+                ctx.city(*city)
+            ),
         )
         .at(*at)
         .players([*owner])
         .weight(2)
         .tone(ctx.tone_for(*owner, true)),
-        Event::CityDispositionSet {
-            owner,
-            city,
-            disposition,
-        } => {
-            let verb = match disposition {
-                legatum_core::CityDispositionChoice::Annex => "annexed",
-                legatum_core::CityDispositionChoice::Occupy => "occupied",
-                legatum_core::CityDispositionChoice::Raze => "began razing",
-            };
-            line(
-                Cities,
-                format!("{} {verb} {}", who(*owner), ctx.city(*city)),
-            )
-            .at(ctx.city_pos(*city))
-            .players([*owner])
-            .weight(2)
-            .tone(ctx.tone_for(*owner, true))
-        }
     })
 }
 
@@ -2469,8 +2454,9 @@ fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
             dip(
                 &[*a, *b],
                 format!(
-                    "{who} tired of War: Peace {} comes at the end of turn {ends_turn}",
-                    ctx.between(*a, *b)
+                    "{who} tired of War: Peace {} comes at the end of turn {ends_turn}{}",
+                    ctx.between(*a, *b),
+                    imposing(ctx, *a, *b)
                 ),
             )
             .weight(2)
@@ -2815,6 +2801,34 @@ fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
             .weight(1)
         }
         Event::ProposalAccepted {
+            proposal: p,
+            effective_turn,
+        } if p.settlement.as_ref().is_some_and(|s| s.imposed) => {
+            let us = is_own(p.to);
+            let name = |t: TeamId| {
+                if is_own(t) {
+                    "you".into()
+                } else {
+                    ctx.empire(t)
+                }
+            };
+            dip(
+                &offer_teams(p),
+                format!(
+                    "{} imposed Peace on {}{} · turn {effective_turn}",
+                    name(p.from),
+                    name(p.to),
+                    if us {
+                        ": all your cities were occupied, so you couldn’t refuse"
+                    } else {
+                        ""
+                    }
+                ),
+            )
+            .weight(2)
+            .tone(bad_if(us))
+        }
+        Event::ProposalAccepted {
             proposal,
             effective_turn,
         } => {
@@ -2919,6 +2933,21 @@ fn peace_war(ctx: &Ctx, p: &PeaceProposal) -> Option<String> {
             both(&ctx.empire(p.from), &ctx.empire(p.to))
         )
     })
+}
+
+/// Limited wars: who may impose the Peace of the viewer's War between `a` and `b` this turn.
+fn imposing(ctx: &Ctx, a: TeamId, b: TeamId) -> &'static str {
+    let enemy = match ctx.own_team() {
+        Some(own) if own == a => b,
+        Some(own) if own == b => a,
+        _ => return "",
+    };
+    let limited = ctx.after.diplomacy.limited.iter();
+    match limited.flat_map(|l| &l.wars).find(|w| w.enemy == enemy) {
+        Some(w) if w.impose => " · you may impose it now",
+        Some(w) if w.imposed_on => " · they may impose it now",
+        _ => "",
+    }
 }
 
 fn answered(ctx: &Ctx, p: &PeaceProposal, answer: &str, turn: u32) -> ReportLine {

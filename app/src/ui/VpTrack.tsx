@@ -10,7 +10,6 @@ import { buildVpModel, type VpRow } from '../vpModel';
 import { feel } from '../feel';
 import { HoldStrips, rowRelation, type RowRelation } from './VpHoldings';
 import { RivalsTable } from './RivalsTable';
-import { isScoreGame, ledgerName, scoreTurnLimit } from '../score';
 import { hasCharts } from '../postgame';
 import { ChartsDialog } from './ChartsDialog';
 import { LeaderRibbon } from './LeaderRibbon';
@@ -128,7 +127,6 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
   };
   // The coalition pact against your own team (rules 97): the leader sees who has joined and how close it is to War.
   const againstYou = !readOnly && view.diplomacy?.pact ? pactAgainstYouLine(view, view.diplomacy.pact) : null;
-  const scored = isScoreGame(view);
   const activePerspective = observer.active ? observer.perspective : spectator.unlocked ? spectator.perspective : undefined;
 
   const openCharts = () => {
@@ -157,16 +155,15 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
     />
     <div ref={sidebarScroll} className="sidebar-scroll" tabIndex={0} aria-label="Race and turn details">
       {rivalsOpen && (
-        <div ref={drawerRef} id="leader-ribbon-drawer" className={`lr-popover paper-grain${scored ? ' scored' : ''}`} data-testid="leader-ribbon-popover" role="region" aria-label="Rivals ledger">
+        <div ref={drawerRef} id="leader-ribbon-drawer" className="lr-popover paper-grain" data-testid="leader-ribbon-popover" role="region" aria-label="Rivals ledger">
           <header className="lr-popover-head vhc-head">
             <h3>Victory race</h3>
             <div className="lr-popover-head-actions">
               {hasCharts(view) && <button type="button" className="link" aria-haspopup="dialog" onClick={openCharts}>Charts</button>}
-              <button type="button" className="link" aria-haspopup="dialog" onClick={() => { setRivalsOpen(false); openLedger(); }}>{ledgerName(view)}</button>
+              <button type="button" className="link" aria-haspopup="dialog" onClick={() => { setRivalsOpen(false); openLedger(); }}>Score ledger</button>
               <button type="button" className="lr-popover-close" aria-label="Close Rivals table" onClick={() => { setRivalsOpen(false); restoreOpenerFocus(); }}>×</button>
             </div>
           </header>
-          {scored && <p className="lr-score-note">The highest score after turn {view.turn_limit ?? scoreTurnLimit()} wins.</p>}
           {!victoryClosed && model!.holds.length > 0 && (
             <div className="race-headline">
               <HoldStrips view={view} model={model!} named />
@@ -185,7 +182,7 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
               <button type="button" className="link" onClick={() => { setRivalsOpen(false); set({ diplomacyOpen: true }); }}>
                 Diplomacy{incoming ? ` (${incoming})` : ''}
               </button>
-              <AskNudge id="win" when={!victoryClosed && !scored && raceModel!.rows.some((r) => r.isMine && r.vp === 0)} />
+              <AskNudge id="win" when={!victoryClosed && raceModel!.rows.some((r) => r.isMine && r.vp === 0)} />
             </footer>
           )}
         </div>

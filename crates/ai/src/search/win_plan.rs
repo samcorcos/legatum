@@ -768,6 +768,24 @@ fn refine_diplomacy(
             if proposer_vp_threat {
                 continue;
             }
+            let war_rel = view
+                .diplomacy
+                .relations
+                .iter()
+                .find(|r| r.between(view.team, prop.from) && r.state == RelationState::War);
+            let war_age = war_rel.map_or(0, |r| view.turn.saturating_sub(r.effective_turn));
+            let we_declared = war_rel.is_some_and(|r| r.declarers.contains(&view.team));
+            // Do not override a declined Peace on a fresh war we declared or voluntarily joined
+            // (`age < 5`): victims keep the multi-front override, and genuine capital or hold
+            // emergencies still escape.
+            if war_age < crate::diplomacy::FRESH_WAR_TURNS
+                && we_declared
+                && !byz_cap_threatened
+                && !ctx.my_hold
+                && !own_cap_collapsing
+            {
+                continue;
+            }
             let ally_endangered_by_proposer = view.diplomacy.relations.iter().any(|r| {
                 r.state == RelationState::Alliance && (r.a == view.team || r.b == view.team) && {
                     let ally = if r.a == view.team { r.b } else { r.a };
@@ -3272,6 +3290,144 @@ mod tests {
         assert!(
             legatum_core::rules::validate_orders(&state, me, &out).is_empty(),
             "post-Block-B orders must have 0 core validation refusals"
+        );
+    }
+
+    #[test]
+    fn dogpile_peace_guards_fresh_chosen_wars_while_keeping_victim_and_collapse_escapes() {
+        use legatum_core::diplomacy::{PeaceProposal, ProposalId, Relation, RelationState};
+        use legatum_core::view::VictoryHold;
+        use legatum_core::{Faction, PlayerId};
+
+        let make_inca_two_front = |age: u32, we_declared: bool| {
+            let e2 = PlayerId(3);
+            let mut dv = ViewBuilder::new(24, 16)
+                .faction(Faction::Inca)
+                // Safe capital far from the front + frontier city with active-war enemy at dist 5.
+                .city(1, ME, Hex::new(1, 1), 5)
+                .city(2, ME, Hex::new(4, 6), 4)
+                .city(10, ENEMY, Hex::new(14, 6), 5)
+                .city(11, e2, Hex::new(14, 12), 5)
+                .unit(90, ENEMY, UnitKind::Cataphract, Hex::new(9, 6))
+                .build();
+            dv.cities[0].is_capital = true;
+            dv.cities[1].is_capital = false;
+            dv.players.iter_mut().find(|p| p.id == ME).unwrap().cities = 2;
+            let mut p2 = dv.players.iter().find(|p| p.id == ENEMY).unwrap().clone();
+            (p2.id, p2.team, dv.turn, dv.diplomacy.legacy) = (e2, TeamId(3), 85, false);
+            dv.players.push(p2);
+            let (me_t, t1, t2) = (dv.team, dv.team_of(ENEMY), dv.team_of(e2));
+            dv.diplomacy.relations = [t1, t2]
+                .map(|o| Relation {
+                    a: me_t.min(o),
+                    b: me_t.max(o),
+                    state: RelationState::War,
+                    effective_turn: dv.turn.saturating_sub(age),
+                    guarantee_until: 0,
+                    version: 1,
+                    security: None,
+                    war_id: Some(1),
+                    declarers: if we_declared { vec![me_t] } else { vec![o] },
+                })
+                .into();
+            *dv.standings = [(me_t, ME), (t1, ENEMY), (t2, e2)]
+                .map(|(team, p)| TeamStanding {
+                    team,
+                    members: vec![p],
+                    vp: 2,
+                    target: 10,
+                    victory_hold: None,
+                })
+                .into();
+            let pid = ProposalId(101);
+            dv.diplomacy.proposals.push(PeaceProposal {
+                settlement: None,
+                explanation: None,
+                id: pid,
+                kind: TreatyKind::Peace,
+                from: t2,
+                to: me_t,
+                proposer: e2,
+                created_turn: 85,
+                respond_by: 90,
+                relation_version: 1,
+                gold: 0,
+                gold_per_turn: 0,
+                food_per_turn: 0,
+                resources: Vec::new(),
+                consents: vec![t2],
+                needs: vec![me_t],
+                required_teams: vec![t2, me_t],
+            });
+            (dv, pid)
+        };
+
+        let accepted = |v: &PlayerView, pid: ProposalId| {
+            let decline = vec![Order::RespondToProposal {
+                proposal: pid,
+                accept: false,
+                explanation: None,
+            }];
+            refine_turn(
+                &mut WinPlanMemory::default(),
+                v,
+                decline,
+                &OperationAllocation::default(),
+            )
+            .iter()
+            .any(|o| matches!(o, Order::RespondToProposal { proposal, accept: true, .. } if *proposal == pid))
+        };
+
+        // 1. Declarer (Inca fighting target + defensive ally) refuses free Peace for age < 5.
+        for age in 0..5 {
+            let (dv, pid) = make_inca_two_front(age, true);
+            assert!(
+                !accepted(&dv, pid),
+                "declarer must NOT override free Peace at war age {age} < 5"
+            );
+        }
+        // At age == 5, the fresh-war guard expires and the 2-front override applies.
+        let (dv_age5, pid_age5) = make_inca_two_front(5, true);
+        assert!(
+            accepted(&dv_age5, pid_age5),
+            "declarer 2-front override resumes at war age == 5"
+        );
+
+        // 2. Victim (enemy declared) KEEPS the 2-front override even on age == 2.
+        let (dv_victim, pid_victim) = make_inca_two_front(2, false);
+        assert!(
+            accepted(&dv_victim, pid_victim),
+            "victim must KEEP the dogpile_peace override even on age < 5"
+        );
+
+        // 3. Collapsing declarer (capital damaged < 80% HP or enemy within 3 hexes of capital)
+        //    still escapes on age == 2.
+        let (mut dv_collapse, pid_collapse) = make_inca_two_front(2, true);
+        dv_collapse.cities[0].hp = dv_collapse.cities[0].max_hp / 2;
+        assert!(
+            accepted(&dv_collapse, pid_collapse),
+            "collapsing declarer must still escape fresh-war guard"
+        );
+
+        // 4. Own Victory Hold declarer still escapes on age == 2.
+        let (mut dv_hold, pid_hold) = make_inca_two_front(2, true);
+        dv_hold.standings[0].victory_hold = Some(VictoryHold {
+            turns_held: 2,
+            turns_needed: 10,
+        });
+        assert!(
+            accepted(&dv_hold, pid_hold),
+            "declarer on own Victory Hold must still escape fresh-war guard"
+        );
+
+        // 5. Byzantium threatened capital declarer still escapes on age == 2.
+        let (mut dv_byz, pid_byz) = make_inca_two_front(2, true);
+        dv_byz.players[0].faction = Faction::Byzantium;
+        dv_byz.cities[0].walls_max_hp = 100;
+        dv_byz.cities[0].walls_hp = 70;
+        assert!(
+            accepted(&dv_byz, pid_byz),
+            "Byzantium declarer with threatened capital must still escape fresh-war guard"
         );
     }
 }

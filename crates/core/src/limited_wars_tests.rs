@@ -12,6 +12,8 @@ use crate::types::*;
 use crate::{economy, player_view, resolve_turn, validate_orders};
 use std::collections::BTreeMap;
 
+mod impose;
+
 const A: PlayerId = PlayerId(0);
 const B: PlayerId = PlayerId(1);
 const C: PlayerId = PlayerId(2);
@@ -153,6 +155,7 @@ fn settle(
             Order::ProposeSettlement {
                 to: s.team_of(to),
                 cities: cities.to_vec(),
+                impose: false,
             },
         )],
     );
@@ -348,7 +351,11 @@ fn a_city_no_army_holds_may_be_demanded_and_counts_double() {
 fn an_offer_cannot_name_a_free_capital_an_unknown_city_or_the_proposers_own() {
     let mut w = world();
     let to_b = w.s.team_of(B);
-    let offer = |cities: Vec<CityId>| Order::ProposeSettlement { to: to_b, cities };
+    let offer = |cities: Vec<CityId>| Order::ProposeSettlement {
+        to: to_b,
+        cities,
+        impose: false,
+    };
     assert!(refused(&w.s, A, offer(vec![w.b[0]])).contains("capital"));
     refused(&w.s, A, offer(vec![w.a[1]]));
     refused(&w.s, A, offer(vec![w.b[1], w.b[1]]));
@@ -373,6 +380,7 @@ fn an_offer_lapses_without_a_cooldown_when_the_front_moves() {
     let order = Order::ProposeSettlement {
         to: w.s.team_of(B),
         cities: vec![held],
+        impose: false,
     };
     let (mut s, _) = turn(&w.s, &[(A, order.clone())]);
     let yes = answer(&s, true);
@@ -393,6 +401,7 @@ fn celts_demand_nothing_and_mongols_pull_the_walls_down() {
         Order::ProposeSettlement {
             to: w.s.team_of(B),
             cities: vec![w.b[1]],
+            impose: false,
         },
     );
     assert!(why.contains("sack"), "{why}");
@@ -501,6 +510,7 @@ fn an_open_offer_shortens_what_its_side_keeps_when_time_runs_out() {
     let offer = Order::ProposeSettlement {
         to: s.team_of(B),
         cities: vec![keep],
+        impose: false,
     };
     let (mut s, _) = turn(&s, &[(A, offer)]);
     let last = s.diplomacy.as_ref().unwrap().proposals[0].respond_by;
@@ -602,6 +612,7 @@ fn the_same_city_is_not_given_away_twice() {
             Order::ProposeSettlement {
                 to: TeamId(1),
                 cities: vec![town],
+                impose: false,
             },
         )
     };
@@ -844,6 +855,7 @@ fn an_offer_whose_maker_has_fallen_limits_nothing() {
     let give_all = Order::ProposeSettlement {
         to: tb,
         cities: Vec::new(),
+        impose: false,
     };
     let (mut s, _) = turn(&s, &[(A, give_all)]);
     let kept = |s: &GameState| {
@@ -899,6 +911,7 @@ fn a_named_settlement_lapses_when_the_city_is_freed_the_same_turn() {
                 Order::ProposeSettlement {
                     to,
                     cities: vec![town],
+                    impose: false,
                 },
             ),
             (
@@ -949,6 +962,7 @@ fn the_announcement_reopens_the_talks() {
             Order::ProposeSettlement {
                 to: tb,
                 cities: Vec::new(),
+                impose: false,
             },
         )],
     );
@@ -969,26 +983,17 @@ fn the_announcement_reopens_the_talks() {
 }
 
 #[test]
-fn an_occupied_city_seats_no_province() {
+fn an_occupied_city_joins_no_province_until_it_is_yours() {
     let mut w = world();
     w.s.setup.rule_experiments.provinces = true;
+    crate::provinces::reconcile(&mut w.s, &mut Vec::new());
     let town = w.b[1];
     take(&mut w.s, town, A);
-    for t in [TechId::Engineering, TechId::Feudalism] {
-        w.s.player_mut(A).techs.insert(t);
-    }
-    let c = w.s.cities.get_mut(&town).unwrap();
-    c.buildings.insert(BuildingKind::Roadworks);
-    c.resistance = 0;
-    let why = refused(
-        &w.s,
-        A,
-        Order::SetProvinceSeat {
-            city: town,
-            active: true,
-        },
-    );
-    assert!(why.contains("occupied"), "{why}");
+    let (s, _) = turn(&w.s, &[]);
+    let own = &s.player(A).provinces;
+    assert!(!own.hand_run.contains(&town) && own.of(town).is_none());
+    // Its rightful owner keeps the place for it.
+    assert!(s.player(B).provinces.hand_run.contains(&town));
 }
 
 #[test]
@@ -1019,6 +1024,7 @@ fn proposes(s: &GameState, to: PlayerId, cities: &[CityId]) -> Order {
     Order::ProposeSettlement {
         to: s.team_of(to),
         cities: cities.to_vec(),
+        impose: false,
     }
 }
 
@@ -1272,7 +1278,7 @@ fn aircraft_lost_with_their_city_count() {
     assert_eq!(losses(&s), [0, 2]);
 }
 
-/// India's network, the price of a Settler and of an Alliance, the score and the Diwan count the
+/// India's network, the price of a Settler and of an Alliance, and the Diwan count the
 /// cities an empire owns: an occupied one joins them with the Peace that keeps it.
 #[test]
 fn an_occupied_city_changes_no_price_and_links_no_network() {
@@ -1293,7 +1299,6 @@ fn an_occupied_city_changes_no_price_and_links_no_network() {
             economy::production_cost(s, A, settler),
             economy::city_totals(s, capital).food,
             action,
-            crate::scoring::score_parts(s, A)[0].1,
         )
     };
     let before = read(&w.s);
@@ -1314,7 +1319,7 @@ fn an_occupied_city_changes_no_price_and_links_no_network() {
     let mut kept = w.s.clone();
     kept.cities.get_mut(&near).unwrap().occupied_from = None;
     let after = read(&kept);
-    assert!(after.0 > before.0 && after.1 > before.1 && after.3 > before.3);
+    assert!(after.0 > before.0 && after.1 > before.1);
     assert!(after.2 > before.2, "{after:?}");
     assert_eq!(
         capital(&kept, &mut cache),
@@ -1445,8 +1450,13 @@ fn occupied_people_break_no_tie() {
     }
     w.s.turn = 50;
     toll(&mut w.s, A, B).since = 49;
-    w.s.setup.turn_limit = Some(50);
-    w.s.setup.rule_experiments.score_victory = true;
+    // Both complete a hold this turn, level on VP: population decides, and it is level too.
+    w.s.setup.rule_experiments.vp_target = Some(1);
+    for p in [A, B] {
+        crate::missions::fixture::score(&mut w.s, p, 1);
+        let team = w.s.team_of(p);
+        w.s.vp_holds.insert(team, crate::data::VP_HOLD_TURNS - 1);
+    }
     let (s, _) = turn(&w.s, &[]);
     assert!(s.finished);
     assert_eq!(s.winner, None);
@@ -1467,6 +1477,7 @@ fn a_settlement_that_changes_the_conqueror_dissolves_the_pact() {
     let offer = Order::ProposeSettlement {
         to: tb,
         cities: w.b[1..].to_vec(),
+        impose: false,
     };
     let (s, _) = turn(&w.s, &[(A, offer)]);
     let pledge = Order::Coalition {
@@ -1610,6 +1621,7 @@ fn a_fallen_empires_offer_frees_its_teams_slot_at_once() {
     let offer = |s: &GameState, to, cities: &[CityId]| Order::ProposeSettlement {
         to: s.team_of(to),
         cities: cities.to_vec(),
+        impose: false,
     };
     let (s, _) = turn(
         &w.s,

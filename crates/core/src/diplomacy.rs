@@ -1111,9 +1111,14 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
                 return Err("You already have an open offer with them".into());
             }
         }
-        Order::ProposeSettlement { cities, .. } => {
+        Order::ProposeSettlement { cities, impose, .. } => {
             check_kind_in(d, r, TreatyKind::Peace)?;
             crate::limited_wars::check_settlement(state, player, other, cities)?;
+            if *impose {
+                let blocker = crate::limited_wars::impose_blocker(state, player, other, cities);
+                // Nobody has to answer, so neither the last turn nor an open offer is a bar.
+                return blocker.map_or(Ok(()), |reason| Err(reason.into()));
+            }
             if crate::limited_wars::last_turn(state, team, other) {
                 return Err(crate::limited_wars::TOO_LATE.into());
             }
@@ -2934,6 +2939,8 @@ fn resolve_boundary_pass(
             ..
         } => (0, proposal.0, *player),
         Order::DeclareWar { .. } | Order::BreakTreaty { .. } => (1, 0, *player),
+        // Before any Peace that needs a signature.
+        Order::ProposeSettlement { impose: true, .. } => (2, 0, *player),
         Order::RespondToProposal {
             proposal,
             accept: true,
@@ -3168,7 +3175,60 @@ fn resolve_boundary_pass(
         };
         // A settlement is a Peace offer with city terms.
         let (order, demanded) = match order {
-            Order::ProposeSettlement { to, cities } => (
+            Order::ProposeSettlement {
+                cities,
+                impose: true,
+                ..
+            } => {
+                let terms = |s| crate::limited_wars::terms(s, player, other, &cities);
+                // The enemy may have won a city back since, from any army, or founded one.
+                let settlement = terms(after).ok().filter(|now| {
+                    terms(before).as_ref() == Ok(now)
+                        && crate::limited_wars::can_dictate(after, team, other)
+                });
+                let Some(settlement) = settlement else {
+                    events.push(Event::OrderFailed {
+                        player,
+                        reason: crate::limited_wars::WAR_MOVED_ON.into(),
+                    });
+                    continue;
+                };
+                promised.extend(&settlement.cities);
+                d.next_proposal_id += 1;
+                let p = PeaceProposal {
+                    settlement: Some(crate::limited_wars::Settlement {
+                        imposed: true,
+                        ..settlement
+                    }),
+                    explanation: None,
+                    id: ProposalId(d.next_proposal_id),
+                    kind: TreatyKind::Peace,
+                    from: team,
+                    to: other,
+                    proposer: player,
+                    created_turn: before.turn,
+                    respond_by: before.turn,
+                    relation_version: d.relation(team, other).expect("validated pair").version,
+                    gold: 0,
+                    gold_per_turn: 0,
+                    food_per_turn: 0,
+                    resources: Vec::new(),
+                    consents: vec![team],
+                    needs: Vec::new(),
+                    required_teams: Vec::new(),
+                };
+                let ended = make_peace(&mut d, team, other, effective_turn);
+                events.push(Event::ProposalAccepted {
+                    proposal: proposal_for_event(&d, p),
+                    effective_turn,
+                });
+                for relation in ended {
+                    clear_breaches(after, relation.a, relation.b);
+                    events.push(Event::PeaceEstablished { relation });
+                }
+                continue;
+            }
+            Order::ProposeSettlement { to, cities, .. } => (
                 Order::ProposeTreaty {
                     to,
                     kind: TreatyKind::Peace,

@@ -4,10 +4,11 @@ import { missionsOpen, missionWork } from '../missions/model';
 import { create } from 'zustand';
 import { DISCOVERY_IDS, discoverySuggestion } from './advisorDiscovery';
 import { advisorOrders } from '../automation';
-import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, RULES, EMBARK_TECH, improvementName, isWallsWork, itemKey, itemName, techName, wallsRepairing, wallsUpgradeName } from '../data';
+import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, EMBARK_TECH, improvementName, isWallsWork, itemKey, itemName, techName, wallsRepairing, wallsUpgradeName } from '../data';
 import { cityFireIsLethal } from '../cityFire';
 import { placeName } from '../empires';
 import { isThreat, peacefulAt } from '../diplomacy';
+import { canImpose } from '../limitedWars';
 import { campGunsInReach, ownerName } from '../barbarians';
 import { distance, hexEq, tileIndex } from '../hex';
 import { cityExposed } from '../bombard';
@@ -15,10 +16,8 @@ import { emptyCampAt } from '../rangedTargets';
 import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue, researchChosen, researchGoal } from '../orders';
 import { MICROCHIPS_RULE, MUNITIONS_RULE, revealedByTech, withThe } from '../resources';
 import { pendingDecisions } from '../turnFlow';
-import { isProvinceManagedMember } from '../provinces';
 import { tileCycle } from '../map/tileCycle';
 import { HOLD_TURNS } from '../victoryHold';
-import { isScoreGame, scoreTurnLimit } from '../score';
 import { techCardUnlocks } from './techCardUnlocks';
 import { YIELD_LABEL, type YieldKey } from './yieldKeys';
 import { effectiveTipLog, missionWonderTip, strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
@@ -32,18 +31,9 @@ import type { TurnReport } from '../store';
 
 /** Keep the old key: disabling first-game hints also disables the advisor. */
 export const ADVISOR_KEY = 'legatum.first-game-hints.v2';
-/**
- * Players direct Provinces & conquest disposition through the Slice 4B UI controls and first-Seat
- * discovery cue; the advisor skips Hard AI's province and disposition orders so it never dictates
- * Annex/Occupy/Raze or standing programme choices on the player's behalf.
- */
-export const PROVINCE_ADVISOR_SKIP_ORDERS: ReadonlySet<Order['type']> = new Set([
-  'SetCityDisposition',
-  'SetProvinceProgramme',
-  'SetProvinceSeat',
-  'SetCityProvinceOverride',
-]);
-export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'ask' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'automate' | 'provinceOverride' | 'provinceProgramme' | 'conquestDisposition' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'openCity' | 'missions' | 'missionTree' | 'mission' | 'wonders'; value?: string } | null;
+/** What a province puts first, which city you run by hand and a Forge are your choices: the advisor never makes them for you. */
+export const PROVINCE_ADVISOR_SKIP_ORDERS: ReadonlySet<Order['type']> = new Set(['SetProvinceFocus', 'RunByHand', 'DeclineForge']);
+export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'ask' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'automate' | 'provinceFocus' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'openCity' | 'missions' | 'missionTree' | 'mission' | 'wonders'; value?: string } | null;
 export interface AdvisorStep { instruction: string; key?: string; target: AdvisorTarget }
 export interface Suggestion { id: string; title: string; why: string; /** A second, quieter line: how a rule works, for the first showings. */ detail?: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean;
   /** Map tiles the card names (an enemy army): its placement keeps them in view where it can. */
@@ -334,17 +324,14 @@ function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Ord
   const verb = isRepair ? 'Repair' : 'Build';
   const press = ctx.touch ? 'Tap' : 'Click';
   const action = grow ? 'Grow' : `${verb} on ${name}`;
-  const managed = isProvinceManagedMember(ctx.view, city, validOrders(ctx));
   const steps: AdvisorStep[] = [
     { instruction: `${press} ${city.name}.`, target: tile(city.pos) },
-    // CityPanel hides the build picker for abstracted province members until manual override is clicked.
-    ...(managed ? [{ instruction: `${press} Manage city manually.`, target: control('provinceOverride') }] : []),
     { instruction: name ? `${press} ${action}.` : 'Choose a unit or building to build.', target: item ? control('build', itemKey(item)) : null },
     ...(wonder ? [{ instruction: `${press} the marked tile.`, target: tile(wonder.tile) }] : []),
   ];
   return { id: `city:${city.id}`, title: grow ? `Grow ${city.name}` : name ? `${verb} ${name} in ${city.name}` : `Choose a build in ${city.name}`,
     why: order ? advisorWhy(order, ctx.view, city) : `${city.name} needs something to build.`,
-    current: managed ? (selected(ctx, 'city', city.id) ? 1 : 0) : placing ? 2 : selected(ctx, 'city', city.id) ? 1 : 0,
+    current: placing ? 2 : selected(ctx, 'city', city.id) ? 1 : 0,
     steps };
 }
 function researchSuggestion(ctx: AdvisorContext, order?: Extract<Order, { type: 'SetResearch' | 'SetResearchQueue' }>): Suggestion {
@@ -374,7 +361,7 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
   const base = { id: `unit:${unit.id}`, current, steps: [first], why: order ? advisorWhy(order, ctx.view, undefined, unit, ctx.forecast, ctx.orders) : 'Each unit needs an order this turn.' };
   const canFortify = canUnitFortify(ctx.view, unit);
   const idleAction = canFortify ? 'Fortify' : 'Sleep';
-  if (!order && unit.kind === 'Settler') return { ...base, title: `Move your ${name} to a city site`, why: isScoreGame(ctx.view) ? `Each city scores ${RULES.blitz.score.Cities}, and each building in it ${RULES.blitz.score.Buildings}. Found yours early.` : 'A Settler founds a new city, and more cities grow your empire.',
+  if (!order && unit.kind === 'Settler') return { ...base, title: `Move your ${name} to a city site`, why: 'A Settler founds a new city, and more cities grow your empire.',
     steps: [first, { instruction: 'Move it to a safe city site and found a city there. If the map marks a Best spot, try that first.', target: null }] };
   if (!order) return { ...base, title: `Give your ${name} an order`, steps: [first, { instruction: ctx.touch ? `Tap ${idleAction}, or move it, or tap Skip this turn.` : `Click ${idleAction}, or move it, or press Space to skip.`, target: control('fortify') }] };
   if (order.type === 'MoveUnit' || order.type === 'MoveUnitPath' || order.type === 'RangedAttack') {
@@ -408,10 +395,6 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
 export function howToWin(v: PlayerView): Suggestion {
   const mine = v.standings.find((s) => s.team === v.team);
   const target = mine?.target ?? 10, team = (mine?.members.length ?? 1) > 1 ? ' with your team' : '';
-  // Blitz: the score decides, so the lesson is the score and what counts toward it.
-  if (isScoreGame(v)) return { id: 'howToWin', title: 'How to win', current: 0, acknowledge: true,
-    why: `Blitz: the highest score after turn ${v.turn_limit ?? scoreTurnLimit()} wins. Cities, buildings, technologies and population all score.`,
-    steps: [{ instruction: 'The Victory race shows how everyone stands.', target: control('race') }] };
   return { id: 'howToWin', title: 'How to win', current: 0, acknowledge: true,
     why: `Get ${target} victory points (VP)${team} and keep them for ${HOLD_TURNS} turns. If nobody does by turn ${effectiveTurnLimit(v.turn_limit)}, the most VP then wins.`,
     steps: [{ instruction: missionsOpen(v) ? 'Missions and rival capitals score VP. “See all” opens your mission tree.' : 'Rival capitals score VP now. Missions open in the Classical Age.', target: control('missionTree') }] };
@@ -560,10 +543,11 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   const garrison = ownUnits(v).find((u) => u.occupation_lock != null);
   if (garrison && !seen.includes('garrisonLock') && !ctx.techOpen && !ctx.selection) {
     const city = occupiedCityName(v, garrison), people = withThe(ownerName(v, garrison.occupation_lock!));
+    const imposing = canImpose(v, v.players.find((p) => p.id === garrison.occupation_lock)?.team ?? -1);
     return { id: 'garrisonLock', title: `Your ${unitName(v, garrison)} is garrisoning ${city}`,
       why: v.diplomacy.limited ? `In Limited Wars (Beta), you occupy ${city}, but it isn’t yours until Peace with ${people} gives it to you. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.`
         : `It cannot leave or shoot until Peace with ${people} or their elimination.`,
-      steps: [{ instruction: v.diplomacy.limited ? `Offer Peace to ${people} in Diplomacy and choose who keeps ${city}.` : `Make Peace with ${people} in Diplomacy to free your garrison.`, target: control('diplomacy') }],
+      steps: [{ instruction: imposing ? `Impose Peace on ${people} in Diplomacy and choose whether to keep ${city}.` : v.diplomacy.limited ? `Offer Peace to ${people} in Diplomacy and choose who keeps ${city}.` : `Make Peace with ${people} in Diplomacy to free your garrison.`, target: control('diplomacy') }],
       current: 0, acknowledge: true };
   }
   // Barbarian guns fire over terrain once half the empires know Steel (core `barbarians::knows_tech`): say it once,
@@ -607,20 +591,6 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     if (d.kind === 'city') {
       const city = ownCities(v).find((c) => c.id === d.id);
       if (!city || city.detail?.colony || skipped.includes(`city:${d.id}`)) continue;
-      if (d.disposition) {
-        const press = ctx.touch ? 'Tap' : 'Click';
-        const steps: AdvisorStep[] = [
-          { instruction: `${press} ${city.name}.`, target: tile(city.pos) },
-          { instruction: `Choose Annex, Occupy, or Raze for ${city.name}.`, target: control('conquestDisposition') },
-        ];
-        return withTouchPanHint({
-          id: `city:${city.id}`,
-          title: `Decide what to do with ${city.name}`,
-          why: `${city.name} was just conquered. Choose whether to Annex, Occupy as an outpost, or Raze it.`,
-          current: selected(ctx, 'city', city.id) ? 1 : 0,
-          steps,
-        });
-      }
       // The turn button asks for the mission's world wonder, so the card does too while the tip that says it is resting.
       const wonder = missionWonderTip(v, ctx.touch, ctx.selection, orders, city.id);
       if (wonder) {

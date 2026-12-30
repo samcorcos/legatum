@@ -33,6 +33,20 @@ async function fixture() {
 const seen = ['welcome', 'report', 'howToWin'];
 
 describe('feature discovery', () => {
+  it('teaches campaigns only with a target and records using one', async () => {
+    const { ctx, scout, view, city } = await fixture();
+    const known = [...seen, ...DISCOVERY_IDS.filter(id => id !== 'campaigns')];
+    view.rule_experiments = { ...view.rule_experiments, campaigns: true };
+    view.diplomacy = { ...view.diplomacy, legacy: true };
+    view.cities = [city];
+    view.units = [10, 11, 12].map(id => ({ ...scout, id, military: true, kind: 'Spearman', occupation_lock: null }));
+    expect(discoverySuggestion(ctx, known, [], {})?.id).not.toBe('campaigns');
+    const rival = view.players.find(p => p.team !== view.team)!;
+    view.cities.push({ ...city, id: 21, owner: rival.id });
+    expect(discoverySuggestion(ctx, known, [], {})?.id).toBe('campaigns');
+    expect(discoveriesUsed([{ type: 'SetCampaign', city: 21, members: [10, 11, 12] }])).toContain('campaigns');
+  });
+
   it('explains crossing a nearby ridge once when a Swiss unit is selected', async () => {
     const { ctx, scout, view } = await fixture();
     view.players.find((p) => p.id === view.me)!.faction = 'Switzerland';
@@ -317,34 +331,6 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, learned, [], {})).toBeNull();
     ctx.orders = []; city.detail!.build_automation = 'Economy';
     expect(discoverySuggestion(ctx, learned, [], {})).toBeNull();
-  });
-
-  it('does not teach Automate on a province-managed member city, while retaining it for manual cities', async () => {
-    const { ctx, view, city } = await fixture();
-    view.turn = 90;
-    view.rule_experiments = { ...(view.rule_experiments ?? {}), provinces: true };
-    const seat = { ...city, id: 50, name: 'Delhi', population: 5, detail: { ...city.detail!, province_seat: true, province_of: null } };
-    const member = {
-      ...city,
-      id: 51,
-      name: 'Agra',
-      population: 5,
-      detail: { ...city.detail!, province_seat: false, province_of: seat.id, province_manual_override: false, province_scheduled_programmes: ['Develop' as const] },
-    };
-    const third = { ...city, id: 52, name: 'Pataliputra', population: 3 };
-    view.cities = [seat, member, third];
-    view.provinces = [{ seat: seat.id, name: 'Delhi', programme: 'Develop', members: [member.id], pattern: [], remaining_pattern_production: 0, estimated_turns: null, manual_overrides: [] }];
-    ctx.selection = { kind: 'city', id: member.id };
-    // Managed member: Automate control is unavailable, so cityAutomation lesson must NOT trigger (desktop or touch).
-    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('cityAutomation');
-    expect(discoverySuggestion({ ...ctx, touch: true }, seen, [], {})?.id).not.toBe('cityAutomation');
-    // Manually overridden member: Automate control IS available, so cityAutomation lesson fires normally.
-    ctx.orders = [{ type: 'SetCityProvinceOverride', city: member.id, manual: true }];
-    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('cityAutomation');
-    // Provincial Seat (manual city): once the first-Seat cue is seen, cityAutomation fires normally.
-    ctx.orders = [];
-    ctx.selection = { kind: 'city', id: seat.id };
-    expect(discoverySuggestion(ctx, [...seen, 'provinceSeat'], [], {})?.id).toBe('cityAutomation');
   });
 
   it('preserves core unit and urgent teaching after learning Automate', async () => {
@@ -799,6 +785,11 @@ describe('feature discovery', () => {
       limited: { target: 3, memory: 20, gold_percent: 0, wars: [{ enemy: rival.team, mine: tired, theirs: tired, cities: [{ city: 9, name: 'Bern', legal: rival.id, holder, points: 1 }] }] } } } }, afterDiplomacy, [], {})!;
     expect(settling(view.me).why).toContain('Offer Peace and choose who keeps each city.');
     expect(settling(rival.id).why).not.toContain('who keeps each city');
+    // Only Impose Peace is on that table, and no closed offer slot stops it.
+    const imposing = discoverySuggestion({ ...ctx, canSuggestDeal: true, view: { ...peaceOnlyView, diplomacy: { ...peaceOnlyView.diplomacy,
+      actions: [{ ...peaceOnlyView.diplomacy.actions[0]!, blocked_reason: 'An offer is already outstanding.' }],
+      limited: { target: 3, memory: 20, gold_percent: 0, wars: [{ enemy: rival.team, mine: tired, theirs: tired, impose: true, cities: [{ city: 9, name: 'Bern', legal: rival.id, holder: view.me, points: 1 }] }] } } } }, afterDiplomacy, [], {})!;
+    expect(imposing).toMatchObject({ id: 'deals', why: 'Choose which cities to keep, then select Impose Peace.' });
     expect(discoveriesUsed([{ type: 'ProposeSettlement', to: rival.team, cities: [] }])).toContain('diplomacy');
     const peaceTouchAdvice = discoverySuggestion({ ...ctx, view: peaceOnlyView, touch: true, canSuggestDeal: true }, afterDiplomacy, [], {});
     expect(peaceTouchAdvice!.steps[0].instruction).toContain('Tap');
@@ -1277,113 +1268,22 @@ describe('feature discovery', () => {
     expect(discoverySuggestion({ ...ctx, touch: true }, seen, [], {})?.steps[0].instruction).toBe('Press and hold the river tile to see its yields and crossing rules.');
   });
 
-  it('defers production picker lessons (productionQueue, tileImprovements, projects) on province-managed members until manual override', async () => {
+  it('teaches what a province puts first once a governor has one, and offers Automate in no such game', async () => {
     const { ctx, view, city } = await fixture();
     view.rule_experiments = { ...view.rule_experiments, provinces: true };
-    const seat = { ...city, id: 900, name: 'Delhi', detail: { ...city.detail!, province_seat: true, province_of: null } };
-    city.detail!.disposition = 'Annexed';
-    city.detail!.province_seat = false;
-    city.detail!.province_of = seat.id;
-    city.detail!.province_manual_override = false;
-    view.cities = [seat, city];
-    view.provinces = [{
-      seat: seat.id,
-      name: 'Delhi',
-      programme: 'Develop',
-      members: [city.id],
-      pattern: [],
-      remaining_pattern_production: 0,
-      estimated_turns: null,
-      manual_overrides: [],
-    }];
-    ctx.selection = { kind: 'city', id: city.id };
-
-    // 1. productionQueue: city is producing, picker is hidden -> deferred until manual override.
-    const firstOpt = city.detail!.options.find((o) => o.item.kind !== 'Project' && !o.resource_blocker && o.turns >= 0)!;
-    city.detail!.producing = firstOpt.item;
-    city.detail!.production_queue = [];
-    const seenWithoutQueue = [...seen, 'cityAutomation', 'egyptGrow'].filter((id) => id !== 'productionQueue');
-    expect(discoverySuggestion(ctx, seenWithoutQueue, [], {})?.id).not.toBe('productionQueue');
-    expect(discoverySuggestion({
-      ...ctx,
-      orders: [{ type: 'SetCityProvinceOverride', city: city.id, manual: true }],
-    }, seenWithoutQueue, [], {})?.id).toBe('productionQueue');
-
-    // 2. tileImprovements: idle city with improvement option -> deferred on a managed member, fires on manual override.
-    const impOpt = city.detail!.options.find((o) => o.item.kind === 'Improvement' && !o.resource_blocker && o.turns >= 0);
-    if (impOpt) {
-      city.detail!.producing = null;
-      const seenWithoutImp = [...seen, 'cityAutomation', 'egyptGrow'].filter((id) => id !== 'tileImprovements');
-      expect(discoverySuggestion(ctx, seenWithoutImp, [], {})?.id).not.toBe('tileImprovements');
-      expect(discoverySuggestion({
-        ...ctx,
-        orders: [{ type: 'SetCityProvinceOverride', city: city.id, manual: true }],
-      }, seenWithoutImp, [], {})?.id).toBe('tileImprovements');
-    }
-
-    // 3. projects: idle city with only Gold project -> deferred on a managed member, fires on manual override.
-    city.detail!.producing = null;
-    city.detail!.options = [
-      { item: { kind: 'Project', project: 'Gold' }, cost: 0, turns: 0, buy_cost: null, yields: city.detail!.yields, production_stored: 0, production_banked: 0 },
-    ];
-    const seenWithoutProj = [...seen, 'cityAutomation', 'egyptGrow'].filter((id) => id !== 'projects');
-    expect(discoverySuggestion(ctx, seenWithoutProj, [], {})?.id).not.toBe('projects');
-    expect(discoverySuggestion({
-      ...ctx,
-      orders: [{ type: 'SetCityProvinceOverride', city: city.id, manual: true }],
-    }, seenWithoutProj, [], {})?.id).toBe('projects');
-  });
-
-  it('teaches standing programmes on the first Provincial Seat, and suppresses once used, seen, skipped, or retired', async () => {
-    const { ctx, view, city } = await fixture();
-    view.rule_experiments = { ...view.rule_experiments, provinces: true };
-    city.name = 'Delhi';
     city.detail!.resistance = 0;
     city.occupation_lock = null;
-    city.detail!.province_seat = true;
-    city.detail!.province_of = null;
-    view.provinces = [{
-      seat: city.id,
-      name: 'Delhi',
-      programme: 'Develop',
-      members: [],
-      pattern: [],
-      remaining_pattern_production: 0,
-      estimated_turns: null,
-      manual_overrides: [],
-    }];
-    const seenWithoutSeat = seen.filter((id) => id !== 'provinceSeat');
-
-    // Unselected -> step 0 points at Seat tile; selected -> step 1 rings provinceProgramme.
+    city.detail!.province = 0;
+    view.provinces = { hand_run: [], provinces: [{ id: 0, name: 'Oudh', focus: 'Balanced', cities: [city.id] }], next_name: 'Bihar', replacements: [], offer: false };
+    const left = seen.filter((id) => id !== 'provinceFocus');
     ctx.selection = null;
-    const before = discoverySuggestion(ctx, seenWithoutSeat, [], {});
-    expect(before).toMatchObject({
-      id: 'provinceSeat',
-      title: 'Direct Delhi Province',
-      current: 0,
-      steps: [
-        { target: { kind: 'tile', hex: city.pos } },
-        { target: { kind: 'control', name: 'provinceProgramme' } },
-      ],
-    });
-    expect(before!.why.split(/\s+/).length).toBeLessThanOrEqual(25);
-
+    expect(discoverySuggestion(ctx, left, [], {})).toMatchObject({ id: 'provinceFocus', title: 'Guide Oudh', current: 0,
+      steps: [{ target: { kind: 'tile', hex: city.pos } }, { target: { kind: 'control', name: 'provinceFocus' } }] });
     ctx.selection = { kind: 'city', id: city.id };
-    expect(discoverySuggestion(ctx, seenWithoutSeat, [], {})?.current).toBe(1);
-
-    // Setting a programme marks provinceSeat used and suppresses the cue.
-    const progOrder = [{ type: 'SetProvinceProgramme' as const, seat: city.id, programme: 'Industrialize' as const }];
-    expect(discoveriesUsed(progOrder)).toContain('provinceSeat');
-    expect(discoverySuggestion({ ...ctx, orders: progOrder }, seenWithoutSeat, [], {})?.id).not.toBe('provinceSeat');
-
-    // Retiring the Seat, marking seen/skipped, or disabling provinces suppresses it.
-    expect(discoverySuggestion({
-      ...ctx,
-      orders: [{ type: 'SetProvinceSeat', city: city.id, active: false }],
-    }, seenWithoutSeat, [], {})?.id).not.toBe('provinceSeat');
-    expect(discoverySuggestion(ctx, [...seenWithoutSeat, 'provinceSeat'], [], {})?.id).not.toBe('provinceSeat');
-    expect(discoverySuggestion(ctx, seenWithoutSeat, ['provinceSeat'], {})?.id).not.toBe('provinceSeat');
-    view.rule_experiments = { ...view.rule_experiments, provinces: false };
-    expect(discoverySuggestion(ctx, seenWithoutSeat, [], {})?.id).not.toBe('provinceSeat');
+    expect(discoverySuggestion(ctx, left, [], {})?.current).toBe(1);
+    expect(discoveriesUsed([{ type: 'SetProvinceFocus', province: 0, focus: 'Industry' }])).toContain('provinceFocus');
+    expect(discoverySuggestion(ctx, left, ['provinceFocus'], {})?.id).not.toBe('provinceFocus');
+    view.turn = 120;
+    expect(discoverySuggestion(ctx, seen.filter((id) => id !== 'cityAutomation'), [], {})?.id).not.toBe('cityAutomation');
   });
 });

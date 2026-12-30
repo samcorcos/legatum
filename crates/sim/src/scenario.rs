@@ -674,6 +674,12 @@ pub fn describe(state: &GameState, order: &Order) -> (String, String) {
             }
             .into(),
         ),
+        Order::SetCampaign { city: c, members } => {
+            (city(c), format!("campaign with {} units", members.len()))
+        }
+        Order::CampaignReport { groups } => {
+            ("Army".into(), format!("{} campaign reports", groups.len()))
+        }
         Order::SetProduction { city: c, item: i } => (city(c), format!("build {}", item(i))),
         Order::SetCityAutomation { city: c, focus, .. } => (
             city(c),
@@ -696,31 +702,19 @@ pub fn describe(state: &GameState, order: &Order) -> (String, String) {
                 if at.is_some() { "pursue" } else { "stop" }
             ),
         ),
-        Order::SetProvinceSeat { city: c, active } => (
-            city(c),
-            if *active {
-                "set provincial seat"
-            } else {
-                "retire provincial seat"
-            }
-            .into(),
-        ),
-        Order::SetProvinceProgramme { seat, programme } => {
-            (city(seat), format!("province programme {programme:?}"))
+        Order::SetProvinceFocus { province, focus } => {
+            (format!("province {province}"), format!("focus {focus:?}"))
         }
-        Order::SetCityProvinceOverride { city: c, manual } => (
-            city(c),
-            if *manual {
-                "manual province override"
+        Order::RunByHand { city: c } => (
+            c.as_ref().map(city).unwrap_or_default(),
+            if c.is_some() {
+                "run by hand"
             } else {
-                "return to province"
+                "leave to governors"
             }
             .into(),
         ),
-        Order::SetCityDisposition {
-            city: c,
-            disposition,
-        } => (city(c), format!("disposition {disposition:?}")),
+        Order::DeclineForge { city: c } => (city(c), "no Forge".into()),
         Order::SetProductionQueue { city: c, queue } => (
             city(c),
             format!(
@@ -787,9 +781,14 @@ pub fn describe(state: &GameState, order: &Order) -> (String, String) {
             "Diplomacy".into(),
             format!("propose {kind:?} to {}", team(to)),
         ),
-        Order::ProposeSettlement { to, cities } => (
+        Order::ProposeSettlement { to, cities, impose } => (
             "Diplomacy".into(),
-            format!("offer to settle {} cities with {}", cities.len(), team(to)),
+            format!(
+                "{} a Peace that settles {} cities with {}",
+                if *impose { "impose" } else { "offer" },
+                cities.len(),
+                team(to)
+            ),
         ),
         Order::RespondToProposal {
             proposal, accept, ..
