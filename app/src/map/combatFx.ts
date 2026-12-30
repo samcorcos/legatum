@@ -138,6 +138,8 @@ export interface CombatPlan {
   /** When the movement rounds start (the ranged phase is over). */
   volley: number;
   stepMs: number;
+  /** Paced for the 3D map's pieces (`SOLID_PACE`). A turn keeps the pace it began with, whichever map shows the rest of it. */
+  solid?: boolean;
   total: number;
   shots: FxShot[];
   clashes: FxClash[];
@@ -167,8 +169,13 @@ export const ARC: Record<ShotKind, number> = { arrows: 0.34, bolts: 0.12, shot: 
 const STAGGER_MS = 190;
 const STAGGER_CAP_MS = 1100;
 const VOLLEY_TAIL_MS = 220;
-const STEP_MS = 280;
-const MOVE_BUDGET_MS = 1400;
+/** How fast units cross the map: `step` ms a hex, sooner when a turn's longest march would pass `budget`, but never under `least`. */
+export interface Pace { step: number; budget: number; least: number; solid?: boolean }
+/** The painted tokens of the 2D map (and the native map, crates/client/src/combat_fx). */
+export const FLAT_PACE: Readonly<Pace> = { step: 280, budget: 1400, least: 0 };
+/** The solid pieces of the 3D map, whose legs, wheels and swings must match the ground they cover: one footfall a hex. */
+export const SOLID_PACE: Readonly<Pace> = { step: 500, budget: 2000, least: 400, solid: true };
+export const hexMs = (hexes: number, pace: Pace): number => Math.max(pace.least, Math.min(pace.step, pace.budget / Math.max(1, hexes)));
 /** How long a fallen unit takes to go, and the longest after-effect (a capture). */
 export const DEATH_MS = 700;
 export const CAPTURE_MS = 1300;
@@ -265,16 +272,17 @@ export function cityShotKind(era: number): ShotKind {
  * `before` is the viewer's view from before the turn (for shooters and units that died), `after` the new one.
  * With `queue`, the fights of the viewer's team play one engagement at a time after the moves (`queuedPlan`).
  */
-export function buildCombatPlan(events: Event[], before: PlayerView | null, after: PlayerView, opts: { queue?: boolean } = {}): CombatPlan | null {
+export function buildCombatPlan(events: Event[], before: PlayerView | null, after: PlayerView, opts: { queue?: boolean; pace?: Pace } = {}): CombatPlan | null {
   if (!events.some((e) => FOUGHT.has(e.type))) return null;
-  return opts.queue ? queuedPlan(events, before, after) ?? planFor(events, before, after) : planFor(events, before, after);
+  const pace = opts.pace ?? FLAT_PACE;
+  return (opts.queue ? queuedPlan(events, before, after, pace) : null) ?? planFor(events, before, after, pace);
 }
 
 /** The events a fight is made of; everything else (moves aside) is only looked up. */
 const FOUGHT = new Set<Event['type']>(['Battle', 'UnitDestroyed', 'CityCaptured', 'CityLiberated', 'CityRazed', 'CityLooted']);
 
 /** Every fight and move of `events` on one clock: the ranged phase, then the movement rounds with their clashes. */
-function planFor(events: Event[], before: PlayerView | null, after: PlayerView): CombatPlan {
+function planFor(events: Event[], before: PlayerView | null, after: PlayerView, pace: Pace): CombatPlan {
   // A bombarding hit (rules 141) does no health damage but lands: show its impact like a hit.
   const bombarded = (at: Hex) => events.some((x) => (x.type === 'CityBombarded' || (x.type === 'CityRazed' && x.bombed) || (x.type === 'BarbarianCampCleared' && x.bombed)) && x.at.q === at.q && x.at.r === at.r);
   const unitOf = (id: number | null): UnitView | null => id == null ? null
@@ -378,7 +386,7 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView):
     firstAt(meetHex, tMeet + INTERCEPT_EXCHANGE_MS);
   });
   const volley = Math.max(shots.length ? Math.max(...shots.map((s) => s.launch + s.flight)) + VOLLEY_TAIL_MS : 0, ...intercepts.map((x) => x.tOut + VOLLEY_TAIL_MS));
-  const stepMs = rounds ? Math.min(STEP_MS, MOVE_BUDGET_MS / rounds) : STEP_MS;
+  const stepMs = hexMs(rounds, pace);
 
   const moves = new Map<number, FxStep[]>();
   for (const s of steps) {
@@ -522,7 +530,7 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView):
 
   // A shot-only turn still leaves 600 ms after the volley marker to read the final impact.
   const ends = [volley + 100, endMoves, ...clashes.map((c) => c.t + 900), ...deaths.map((d) => d.t + DEATH_MS + 600), ...captures.map((c) => c.t + CAPTURE_MS), ...loots.map((l) => l.t + LOOT_MS + 400), ...breaches.map((b) => b.t + 900), ...intercepts.map(interceptEnd)];
-  return { seat: after.me, turn: after.turn, volley, stepMs, total: Math.max(...ends) + TAIL_MS, shots, clashes, deaths, captures, loots, intercepts, wallBars, breaches, moves, ghosts, cueDelay, hp };
+  return { seat: after.me, turn: after.turn, volley, stepMs, ...(pace.solid ? { solid: true } : {}), total: Math.max(...ends) + TAIL_MS, shots, clashes, deaths, captures, loots, intercepts, wallBars, breaches, moves, ghosts, cueDelay, hp };
 }
 
 // The engagement queue (#2097 Part 2; design review 2026-12-16, legatum-ui "Engagement queue"). Moves with no fight
@@ -669,18 +677,18 @@ const partOf = (events: Event[], members: Set<number>, units: Set<number>) =>
   events.filter((e, i) => (e.type === 'UnitMoved' ? units.has(e.unit) : FOUGHT.has(e.type) ? members.has(i) : true));
 
 /** The turn with the viewer's team's engagements queued after the rest; null when the team fought nothing. */
-function queuedPlan(events: Event[], before: PlayerView | null, after: PlayerView): CombatPlan | null {
+function queuedPlan(events: Event[], before: PlayerView | null, after: PlayerView, pace: Pace): CombatPlan | null {
   const all = engagements(events, before, after);
   const mine = all.filter((g) => g.mine).sort((a, b) => Number(b.loss) - Number(a.loss) || a.first - b.first);
   if (!mine.length) return null;
   const queuedFights = new Set(mine.flatMap((g) => [...g.members]));
   const queuedUnits = new Set(mine.flatMap((g) => [...g.units]));
   const rest = new Set(events.flatMap((e, i) => (FOUGHT.has(e.type) && !queuedFights.has(i) ? [i] : [])));
-  const background = planFor(partOf(events, rest, new Set(events.flatMap((e) => (e.type === 'UnitMoved' && !queuedUnits.has(e.unit) ? [e.unit] : [])))), before, after);
+  const background = planFor(partOf(events, rest, new Set(events.flatMap((e) => (e.type === 'UnitMoved' && !queuedUnits.has(e.unit) ? [e.unit] : [])))), before, after, pace);
   let end = background.volley;
   for (const steps of background.moves.values()) for (const s of steps) end = Math.max(end, s.t1);
   const start = end;
-  const plans = mine.map((g) => { const part = partOf(events, g.members, g.units); return { g, part, plan: planFor(part, before, after) }; });
+  const plans = mine.map((g) => { const part = partOf(events, g.members, g.units); return { g, part, plan: planFor(part, before, after, pace) }; });
   const gaps = beatGaps(plans.map((p) => decisiveMs(p.plan)), plans.map((p) => figuresMs(p.plan)));
   let t = start;
   const beats: FxBeat[] = plans.map(({ g, part, plan }, k) => {
@@ -778,6 +786,21 @@ export function glideEase(k: number, hexes: number): number {
   return v * (k - e / 2);
 }
 
+/**
+ * How long the moves of a turn without a fight take, and with a solid pace each unit's own time a hex: there every unit
+ * walks at the pace of a fight's rounds and is done after its own hexes. Tokens all glide for the whole of it.
+ */
+export function plainMoves(hexes: number, pace: Pace): { duration: number; stepMs?: number } {
+  if (!pace.solid) return { duration: Math.min(1400, 260 + hexes * 230) };
+  const stepMs = hexMs(hexes, pace);
+  return { duration: hexes * stepMs, stepMs };
+}
+/** A unit's progress on such a move at `t`: the even share `k` of its time, and the eased share `e` of its way. */
+export function plainGlide(hexes: number, t: number, duration: number, stepMs?: number): { k: number; e: number } {
+  const k = clamp01(t / (stepMs ? stepMs * hexes : duration));
+  return { k, e: stepMs ? glideEase(k, hexes) : easeInOut(k) };
+}
+
 /** A point `k` (0..1) of the way along a path, by length. */
 function along(path: Pt[], k: number): Pt {
   let total = 0;
@@ -833,13 +856,22 @@ export interface FxUnits {
   motion?: Map<number, FxUnitMotion>;
 }
 
+/** When a lunge sets out before the blow, how long it stays there after it, and how long it takes to come back (ms). */
+export interface LungeTimes { out: number; stay: number; back: number }
+/**
+ * A token darts at the pace of its round. A solid piece goes with its strike (`STRIKE_MS` in unitPoses.ts): it winds up in
+ * its place, is there as the weapon lands, stays for the follow-through and is back as the swing is over.
+ */
+export const lungeTimes = (stepMs: number, solid = false): LungeTimes =>
+  ({ out: stepMs * 0.42, ...(solid ? { stay: 100, back: 550 } : { stay: 0, back: stepMs * 0.9 }) });
+export const lungeReach = (mounted: boolean) => (mounted ? 0.5 : 0.4);
+
 /** The lunge's offset toward the target, as a share of the way: out fast, a beat at contact, back slower. */
-export function lungeAmount(dt: number, stepMs: number, mounted: boolean): number {
-  const out = stepMs * 0.42, back = stepMs * 0.9;
-  const reach = mounted ? 0.5 : 0.4;
-  if (dt < -out || dt > back) return 0;
+export function lungeAmount(dt: number, { out, stay, back }: LungeTimes, mounted: boolean): number {
+  const reach = lungeReach(mounted);
+  if (dt < -out || dt > stay + back) return 0;
   if (dt < 0) { const k = 1 + dt / out; return reach * k * k; }
-  return reach * (1 - easeInOut(dt / back));
+  return reach * (1 - easeInOut(clamp01((dt - stay) / back)));
 }
 
 /** A struck unit's flinch: a short damped shake away from the blow. */
@@ -881,7 +913,7 @@ export function fxUnits(plan: CombatPlan, t: number, includeMotion = false): FxU
   for (const c of plan.clashes) {
     const dx = c.to.x - c.from.x, dy = c.to.y - c.from.y;
     const d = Math.hypot(dx, dy) || 1;
-    if (c.lunge) { const k = lungeAmount(t - c.t, c.stepMs ?? plan.stepMs, c.mounted); add(c.attacker, dx * k, dy * k); }
+    if (c.lunge) { const k = lungeAmount(t - c.t, lungeTimes(c.stepMs ?? plan.stepMs, plan.solid), c.mounted); add(c.attacker, dx * k, dy * k); }
     if (c.hit) { const f = flinch(t - c.t); add(c.defender, dx / d * f, dy / d * f); }
     if (motion && c.attacker != null && Math.abs(t - c.t) <= 600) {
       motion.set(c.attacker, { kind: 'attack', attackKind: 'melee', facing: dx < -0.5 ? 'sw' : 'se', elapsedMs: Math.max(0, t - c.t + 300), dtFromContactMs: t - c.t });
