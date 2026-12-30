@@ -1,6 +1,8 @@
 // Small pieces every negotiating table shares: tiles, the leaders' figures and the other side's answer.
 import type { ReactNode } from 'react';
-import { wearinessParts } from '../limitedWars';
+import { conquestPoints, limitedWars, ours, wearinessParts, backlashText, type Backlash } from '../limitedWars';
+import { mapPlayerColor } from '../map/style';
+import { counted } from '../plural';
 import { cityStem, cityTier, cityUrl } from '../map/cityArt';
 import type { DealVerdict } from '../dealDraft';
 import { useCoarsePointer } from '../ui/useCoarsePointer';
@@ -8,23 +10,33 @@ import { Icon, Kbd } from '../ui/bits';
 import { Tip } from '../ui/Tip';
 import { thousands } from '../score';
 import { armyRows } from '../warPlate';
-import type { CityId, PlayerView, TeamId, Weariness } from '../types';
-import { empireMembers, unmetTeam } from '../empires';
+import type { CityId, ClaimView, PlayerView, TeamId, Weariness } from '../types';
 import { playerInk } from '../theme';
 import { EmpireCrest } from '../ui/vpParts';
-import { Face } from './Table';
 
 /** The city as the map paints it, for its size and its owner's era. */
-export function CityArt({ view, city }: { view: PlayerView; city: CityId }) {
+function CityArt({ view, city }: { view: PlayerView; city: CityId }) {
   const c = view.cities.find((x) => x.id === city);
   const stem = c && cityStem((view.players.find((p) => p.id === c.owner)?.era ?? 1) - 1, cityTier(c.population), c.id);
   const src = stem ? cityUrl(stem, 128) ?? cityUrl(stem) : null;
   return src ? <img className="nt-cityart" src={src} alt="" draggable={false} /> : <Icon name="ui-tally-city" size={30} />;
 }
 
-export function SideCrest({ view, team }: { view: PlayerView; team: TeamId }) {
-  const lead = team === view.team ? view.players.find((p) => p.id === view.me) : empireMembers(view, team)[0];
-  return lead ? <EmpireCrest e={{ faction: lead.faction, ink: playerInk(lead.id), unmet: unmetTeam(view, team) }} size={20} /> : null;
+/** A city, on the board or on a shelf: its picture on its holder's colour, striped in its owner's while an army occupies
+ *  it as on the map, its population, who holds it now, and what these terms do with it. */
+export function CityTile({ view, c, fate, does, small, away, onClick }: { view: PlayerView; c: ClaimView; /** Two or three words. */ fate: string; /** What a click does, for a screen reader. */ does?: string; small?: boolean; /** It is in the deal: its place on the shelf stays, faded. */ away?: boolean; onClick?(): void }) {
+  const occupied = c.holder !== c.legal, capital = occupied && c.points > 1;
+  const people = view.cities.find((x) => x.id === c.city)?.population, holder = view.players.find((p) => p.id === c.holder);
+  const inside = <><span className={`nt-tile-art${occupied ? ' occupied' : ''}`}><CityArt view={view} city={c.city} />
+      {people !== undefined && <span className="nt-pop">{people}</span>}{capital && <span className="nt-cap"><Icon name="capital" size={12} /></span>}
+      {occupied && holder && <span className="nt-holder"><EmpireCrest e={{ faction: holder.faction, ink: playerInk(holder.id), unmet: false }} size={18} /></span>}</span>
+    <span className="nt-tile-text"><b>{c.name}</b><small>{fate}</small></span></>;
+  const props = { className: `nt-tile${small ? ' small' : ''}`, 'data-testid': `settle-${c.city}`, style: { ['--holds' as string]: mapPlayerColor(c.holder), ['--owns' as string]: mapPlayerColor(c.legal) } };
+  if (away) return <div {...props} className="nt-tile away" data-testid={undefined} aria-hidden="true">{inside}</div>;
+  const tip = <><b>{c.name}</b>{people !== undefined && <p>{people} population</p>}{occupied && <p>{holder && ours(view, holder.id) ? 'Your army holds it' : 'Their army holds it'}</p>}
+    <p>{capital ? `Original capital: counts as ${c.points} conquests` : `Counts as ${counted(c.points, 'conquest')} for the empire that gains it`}</p></>;
+  return <Tip as="div" className="nt-tile-tip" content={tip}>{onClick
+    ? <button type="button" {...props} aria-label={`${c.name}. ${fate}. ${does}`} onClick={onClick}>{inside}</button> : <div {...props}>{inside}</div>}</Tip>;
 }
 
 /** How tired a side is of this War: ten soldiers, one falls for every ten points. */
@@ -42,23 +54,32 @@ export function ArmyStat({ view, team }: { view: PlayerView; team: TeamId }) {
   return row ? <Tip as="div" className="nt-stat" content="The fighting strength of all their units together."><Icon name="ui-tally-battle" size={15} /><span>{thousands(row.points)} army points</span></Tip> : null;
 }
 
-export function GoldStat({ text, tip }: { text: string; tip: string }) {
-  return <Tip as="div" className="nt-stat" content={tip}><Icon name="yield-gold" size={15} color="#d3b36a" /><span>{text}</span></Tip>;
+/** A figure these terms change shows both: before → after. */
+export function GoldStat({ from, to = from, plus = false, unit, tip, children }: { from: number; to?: number; plus?: boolean; unit: string; tip: ReactNode; children?: ReactNode }) {
+  const say = (n: number) => `${plus && n >= 0 ? '+' : ''}${thousands(n)}`;
+  return <Tip as="div" className="nt-stat" content={tip}><Icon name="yield-gold" size={16} color="#d3b36a" /><span>{say(from)}{to !== from && <> → <b className={to < from ? 'cost' : 'gain'}>{say(to)}</b></>} {unit}</span>{children}</Tip>;
 }
 
-/** What they say to the terms on the table, beside their face. */
-export function Answer({ view, team, tone, head, children, testId }: { view: PlayerView; team: TeamId; tone?: 'yes' | 'no'; head: ReactNode; children?: ReactNode; testId?: string }) {
+/** What a side has conquered lately, and what these terms make of it. */
+export function ConquestStat({ view, team, b }: { view: PlayerView; team: TeamId; b?: Backlash }) {
+  const now = conquestPoints(view, team), then = b?.after ?? now, target = limitedWars(view)?.target;
+  if (!now && !then) return null;
+  return <Tip as="div" className="nt-stat" content={b ? backlashText(view, b) : `At ${target}, neighbours may unite against them.`}><Icon name="ui-tally-city" size={15} />
+    <span>{b && then !== now ? <>{now} → <b className={target !== undefined && then >= target ? 'cost' : ''}>{then}</b></> : then} {then === 1 ? 'conquest' : 'conquests'}</span></Tip>;
+}
+
+/** What they say to the terms on the table. */
+export function Answer({ tone, head, children, testId }: { tone?: 'yes' | 'no'; head: ReactNode; children?: ReactNode; testId?: string }) {
   return <div className={`nt-answer${tone ? ` ${tone}` : ''}`} role="status" data-testid={testId} data-verdict={testId ? tone : undefined}>
-    <Face view={view} team={team} size={42} />
-    <div><strong>{tone === 'yes' && <Icon name="ui-check" size={13} />}{head}</strong>{children && <> <p>{children}</p></>}</div>
+    <strong>{tone === 'yes' && <Icon name="ui-check" size={13} />}{head}</strong>{children && <> <p>{children}</p></>}
   </div>;
 }
 
 /** A deal's live answer (`dealDraft.ts::dealVerdict`, shared with the phone's deal page). */
-export function Verdict({ view, team, verdict, retry }: { view: PlayerView; team: TeamId; verdict: DealVerdict | null; retry(): void }) {
+export function Verdict({ verdict, retry }: { verdict: DealVerdict | null; retry(): void }) {
   if (!verdict) return null;
   const tone = verdict.tone === 'muted' ? undefined : verdict.tone;
-  return <Answer view={view} team={team} tone={tone} testId="deal-verdict" head={verdict.strong ?? verdict.text}>
+  return <Answer tone={tone} testId="deal-verdict" head={verdict.strong ?? verdict.text}>
     {(verdict.strong || verdict.retry) && <>{verdict.strong && verdict.text}{verdict.retry && <button type="button" className="nt-link" onClick={retry}>Ask again</button>}</>}
   </Answer>;
 }

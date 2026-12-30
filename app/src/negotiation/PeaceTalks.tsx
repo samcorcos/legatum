@@ -33,7 +33,7 @@ export function PeaceTalks() {
     // Limited wars: while a city is occupied, or when you ask for one, Peace is about cities.
     const front = settlementFront(view, team, offer) ?? (screen.cities ? warFront(view, team) : undefined);
     // An offer that arrives while you ask for a city keeps your draft: sending it answers that offer.
-    if (front) return <PeaceTable key={screen.cities ? `${seat}:${team}:cities` : key} view={view} front={front} offer={offer} asking={screen.cities} close={closeManual} />;
+    if (front) return <PeaceTable key={screen.cities ? `${seat}:${team}:cities` : key} view={view} front={front} offer={offer} asking={screen.cities} ask={screen.ask} close={closeManual} />;
     // With an offer of theirs open, a deal is an answer to it: any other terms replace it.
     return <DealTable key={key} view={view} team={team} offer={offer} asked={!offer || gold !== undefined ? { kind, gold, gpt, food, resources } : undefined} close={closeManual} />;
   }

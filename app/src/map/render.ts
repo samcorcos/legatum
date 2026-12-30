@@ -343,8 +343,6 @@ export interface RenderInput {
   seatColor: string;
   /** Own cities under attack (city id → how soon it falls): drawn alarmed (siegeMark.ts). */
   siege?: ReadonlyMap<number, SiegeLevel>;
-  /** Cities the negotiating table labels itself (treatyMap.ts): the map leaves their banners out. */
-  unlabelled?: ReadonlyMap<number, unknown> | null;
   reducedMotion: boolean;
 }
 
@@ -567,7 +565,7 @@ interface ViewRenderCache {
   unitOrder: { selectedUnit: number | null; selectedAir: number | null; airUnit: UnitView | null; order: UnitView[] } | null;
   banners: {
     camX: number; camY: number; table?: Camera['table']; zoom: number; w: number; h: number; dpr: number; look: LookId;
-    selectedCity: number | null; siege: ReadonlyMap<number, SiegeLevel>; unlabelled: RenderInput['unlabelled'];
+    selectedCity: number | null; siege: ReadonlyMap<number, SiegeLevel>;
     cityFocuses: RenderInput['cityFocuses']; cityBuilds: RenderInput['cityBuilds']; cityPlans: RenderInput['cityPlans']; tombOrder: RenderInput['tombOrder']; epoch: string;
     solid?: ReadonlySet<number>; moves?: boolean; plane?: number; items: ReturnType<typeof cityBanners>; covers: Rect[]; liftCovers: Rect[];
   } | null;
@@ -732,9 +730,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const siege = inp.siege ?? NO_SIEGE;
   // A captured city's banner keeps its old owner until it flips (momentFx.ts).
   const held = moments?.hold.cityOwner;
-  const heldView = held?.size ? { ...view, cities: view.cities.map((c) => held.has(c.id) ? { ...c, owner: held.get(c.id)! } : c) } : view;
-  const unlabelled = inp.unlabelled ?? null;
-  const bannerView = unlabelled?.size ? { ...heldView, cities: heldView.cities.filter((c) => !unlabelled.has(c.id)) } : heldView;
+  const bannerView = held?.size ? { ...view, cities: view.cities.map((c) => held.has(c.id) ? { ...c, owner: held.get(c.id)! } : c) } : view;
   const focusOf = buildFocusOf(inp);
   const canCacheBanners = !held?.size && !moments?.hold.unscored.size;
   const spriteEpoch = `${fontEpoch()}|${iconEpoch()}`;
@@ -748,7 +744,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     const bc = vc.banners;
     if (canCacheBanners && bc
       && bc.camX === cam.x && bc.table === table && bc.camY === cam.y && bc.zoom === z && bc.w === w && bc.h === h && bc.dpr === dpr
-      && bc.look === look && bc.selectedCity === inp.selectedCity && bc.siege === siege && bc.unlabelled === unlabelled
+      && bc.look === look && bc.selectedCity === inp.selectedCity && bc.siege === siege
       && bc.cityFocuses === inp.cityFocuses && bc.cityBuilds === inp.cityBuilds && bc.cityPlans === inp.cityPlans && bc.tombOrder === inp.tombOrder && bc.solid === solidTowns && (!table || bc.moves === inp.viewMoves && bc.plane === plane?.id) && bc.epoch === spriteEpoch) {
       return { banners: bc.items, bannerCovers: bc.covers, liftCovers: bc.liftCovers };
     }
@@ -761,7 +757,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     if (canCacheBanners) {
       vc.banners = {
         camX: cam.x, camY: cam.y, table, zoom: z, w, h, dpr, look,
-        selectedCity: inp.selectedCity, siege, unlabelled, cityFocuses: inp.cityFocuses, cityBuilds: inp.cityBuilds, cityPlans: inp.cityPlans, tombOrder: inp.tombOrder,
+        selectedCity: inp.selectedCity, siege, cityFocuses: inp.cityFocuses, cityBuilds: inp.cityBuilds, cityPlans: inp.cityPlans, tombOrder: inp.tombOrder,
         solid: solidTowns, moves: inp.viewMoves, plane: plane?.id, epoch: spriteEpoch, items: banners, covers: bannerCovers, liftCovers,
       };
     }

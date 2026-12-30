@@ -1,7 +1,7 @@
 // The live main-map camera, shared with the minimap (and anything else that needs to pan the map
 // or show where it looks). MapCanvas owns the camera; it registers here and reports changes after
 // each drawn frame, so listeners hear about pans and zooms without polling.
-import { framed, panned, type Camera, type Inset, type Point, type Size } from './view';
+import { panned, type Camera, type Point, type Size } from './view';
 
 /** What the main map shows: camera center and zoom (world px) and canvas size (CSS px). */
 export interface MapViewport extends Camera, Size {}
@@ -174,8 +174,6 @@ interface Host {
   viewport(): MapViewport;
   /** Move the camera center to a world point (`smooth`: brief ease-out glide when motion is on; false snaps 1:1). */
   center(x: number, y: number, smooth?: boolean): void;
-  /** Move the camera to a place and a zoom at once. */
-  look?(to: { x: number; y: number; zoom: number }): void;
 }
 
 let host: Host | null = null;
@@ -214,18 +212,4 @@ export function slideMap(from: Point, to: Point): void {
   if (!v) return;
   const c = panned(v, v, from, to);
   centerOnWorld(c.x, c.y, true);
-}
-
-/** Show these world points in the part of the map that `inset` (screen px) leaves clear, no closer than `maxZoom`
- * nor further out than `minZoom`. */
-export function frameMap(points: readonly Point[], inset: Inset, maxZoom: number, minZoom?: number): void {
-  const v = mapViewport();
-  if (!v || !v.w || !v.h || !points.length) return;
-  const { x, y, zoom } = framed(v, v, points, inset, maxZoom, minZoom);
-  host?.look?.({ x, y, zoom });
-}
-
-/** Put the map back where `viewport` had it. */
-export function lookAgain({ x, y, zoom }: MapViewport): void {
-  host?.look?.({ x, y, zoom });
 }

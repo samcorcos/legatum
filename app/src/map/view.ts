@@ -206,30 +206,6 @@ export function aimedAt(cam: Camera, { w, h }: Size, ground: Point & { z: number
   return { x: cam.x + ground.x - under.x, y: cam.y + ground.y - under.y };
 }
 
-export interface Inset { left: number; top: number; right: number; bottom: number }
-
-/** The camera that shows every point inside what `inset` leaves of the screen, as large as `maxZoom` allows and no
- * smaller than `minZoom`, where points at the edges stay out. A leaned table narrows with distance, so it is found in
- * steps, each closer than the last. */
-export function framed(from: Camera, size: Size, points: readonly Point[], inset: Inset, maxZoom: number, minZoom = 0): Camera {
-  const wide = Math.max(80, size.w - inset.left - inset.right), high = Math.max(80, size.h - inset.top - inset.bottom);
-  const to = { x: inset.left + wide / 2, y: inset.top + high / 2 };
-  const mean = (k: 'x' | 'y') => points.reduce((n, p) => n + p[k], 0) / points.length;
-  let cam: Camera = { ...from, x: mean('x'), y: mean('y') };
-  for (let step = 0; step < 12; step++) {
-    const at = points.map((p) => worldToScreen(cam, size.w, size.h, p.x, p.y));
-    if (at.includes(AWAY)) { cam = { ...cam, zoom: cam.zoom / 2 }; continue; }
-    const xs = at.map((p) => p.x), ys = at.map((p) => p.y);
-    const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    const middle = { x: (left + right) / 2, y: (top + bottom) / 2 };
-    const zoom = Math.max(minZoom, Math.min(maxZoom, cam.zoom * Math.min(wide / Math.max(1, right - left), high / Math.max(1, bottom - top))));
-    if (Math.abs(zoom / cam.zoom - 1) < 0.002 && Math.hypot(middle.x - to.x, middle.y - to.y) < 0.5) break;
-    const next = { ...cam, zoom };
-    cam = { ...next, ...cam.table ? aimedAt(next, size, { ...cam.table.board.level(cam, size.w, size.h, middle.x, middle.y, LEVEL_GROUND), z: LEVEL_GROUND }, to) : zoomed(cam, size, middle, to, zoom) };
-  }
-  return cam;
-}
-
 /** The ground in view, as the four corners of the screen clockwise from the top left. */
 export function groundInView(cam: Camera, { w, h }: Size): Point[] {
   return [[0, 0], [w, 0], [w, h], [0, h]].map(([x, y]) => screenToWorld(cam, w, h, x, y));

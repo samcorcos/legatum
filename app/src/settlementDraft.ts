@@ -27,16 +27,16 @@ export interface SettlementDraft {
   propose(): boolean;
 }
 
-/** The settlement on the table with `team`: it opens on their offer, else on each side keeping what it holds. */
-export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: PeaceProposal): SettlementDraft {
+/** The settlement on the table with `team`: it opens on their offer, else on each side keeping what it holds; `ask` is a city asked for besides. */
+export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: PeaceProposal, ask?: CityId): SettlementDraft {
   const client = useGame((s) => s.client);
   const queued = useGame((s) => (s.orders[s.seat] ?? []).find((o): o is Extract<Order, { type: 'ProposeSettlement' }> => o.type === 'ProposeSettlement' && o.to === front.enemy));
   const impose = !!front.impose;
   // An imposed Peace keeps only cities your team occupies.
   const all = (front.cities ?? []).filter((c) => !impose || c.holder !== c.legal);
   const theirs = offer?.settlement?.cities;
-  const [cities, setCities] = useState<CityId[]>(() => queued?.cities
-    ?? (impose ? all.filter((c) => ours(view, c.holder)).map((c) => c.city) : theirs ? theirs.filter((id) => all.some((c) => c.city === id)) : offer ? [] : all.filter((c) => c.kept).map((c) => c.city)));
+  const [cities, setCities] = useState<CityId[]>(() => withCity(ask, queued?.cities
+    ?? (impose ? all.filter((c) => ours(view, c.holder)).map((c) => c.city) : theirs ? theirs.filter((id) => all.some((c) => c.city === id)) : offer ? [] : all.filter((c) => c.kept).map((c) => c.city))));
   const held = all.filter((c) => c.holder !== c.legal && ours(view, c.holder));
   const lost = all.filter((c) => c.holder !== c.legal && !ours(view, c.holder));
   const others = all.filter((c) => c.holder === c.legal);
@@ -69,6 +69,7 @@ export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: Pe
 /** When an imposed Peace takes effect. */
 export const IMPOSE_WHEN = 'Peace comes when you end the turn, unless one of their cities is won back first.';
 
+const withCity = (city: CityId | undefined, cities: CityId[]) => (city === undefined || cities.includes(city) ? cities : [...cities, city]);
 const lowerThe = (name: string) => name.replace(/^The /, 'the ');
 
 /** Their answer to the cities on the table: an AI empire's is live, a player's is their own. */

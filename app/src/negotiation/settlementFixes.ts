@@ -1,6 +1,6 @@
 // The peace table's one-click answers: what would make them sign, and the treaties worth starting from. Both are found by
 // asking the same question the table asks of the terms on it.
-import { backlash, ours } from '../limitedWars';
+import { backlash } from '../limitedWars';
 import type { SettlementAnswer, SettlementDraft } from '../settlementDraft';
 import type { CityId, ClaimView, PlayerView } from '../types';
 
@@ -43,18 +43,12 @@ export function quickTreaties(view: PlayerView, d: Pick<SettlementDraft, 'held' 
   if (d.held.length + lost.length < 2) return [];
   const ids = (cs: readonly ClaimView[]) => cs.map((c) => c.city);
   const all = [
-    { label: !lost.length ? 'Keep what you hold' : d.held.length ? 'Both keep what they hold' : 'They keep what they hold', cities: ids([...d.held, ...lost]) },
-    ...d.held.length && lost.length ? [{ label: 'Keep theirs, get yours back', cities: ids(d.held) }] : [],
+    { label: !lost.length ? 'Keep what you hold' : d.held.length ? 'Each keeps its gains' : 'They keep what they hold', cities: ids([...d.held, ...lost]) },
+    ...d.held.length && lost.length ? [{ label: 'Get yours back', cities: ids(d.held) }] : [],
     { label: d.held.length ? 'Return every city' : 'Get every city back', cities: [] as CityId[] },
   ];
   return all.filter((t, i) => all.findIndex((o) => key(o.cities) === key(t.cities)) === i).map((t) => ({
     ...t, answer: d.impose ? 'unknown' : ask(t.cities), on: key(t.cities) === key(d.cities),
     conquests: backlash(view, d.front, t.cities, d.impose ? 'at_signing' : 'at_answer').find((b) => b.team === view.team)?.after ?? 0,
   }));
-}
-
-/** Who a city belongs to under these terms. */
-export function cityOwner(view: PlayerView, c: ClaimView, cities: readonly CityId[]): number {
-  if (!cities.includes(c.city)) return c.legal;
-  return c.holder !== c.legal ? c.holder : ours(view, c.legal) ? c.legal : view.me;
 }
