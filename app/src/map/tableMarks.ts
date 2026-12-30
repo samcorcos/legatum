@@ -42,14 +42,18 @@ export function pieceHeight(view: PlayerView, u: UnitView, faction: Faction | un
   if (kind === 'Knight' && faction === 'India') return TALLEST + (tile?.landmark ? LIFT[tile.landmark.building] ?? 2 : tile?.wonder ? 2 : 0);
   return unitClass(kind) === 'Air' || kind === 'CombatDrone' ? AIRCRAFT : isRigid(kind, faction) ? 27 : 46;
 }
-/** Where a shot leaves a unit's weapon, in world units: ahead of the piece's middle, to the right of it, and over the ground. The point of the shot
+export type HandStrike = 'cut' | 'thrust' | 'throw';
+/** Where a unit strikes or fires, in world units: ahead of the piece's middle, to the right of it, and over the ground. The point of the shot
  *  starts there, or its feathers where `tail` says so. */
-interface ShotStart { reach: number; side: number; high: number; tail: boolean }
+interface ShotStart { reach: number; side: number; high: number; tail: boolean; strike?: HandStrike }
 const from = (reach: number, side: number, high: number, tail = false): ShotStart => ({ reach, side, high, tail });
 /** Measured on the packs in `assets/tabletop/`, 0.35 of the way through their strike: the end of the barrel, of the tubes, or of the crossbow.
  *  tableMarks.test.ts holds these rows against the packs, and prints the place to put here when a model has changed. */
 const SHOT_START: Partial<Record<UnitKind, ShotStart>> = {
-  Crossbowman: from(22, 7, 35), Arquebusier: from(26, 1, 34.5), Musketman: from(31, -0.3, 31.5), Rifleman: from(28.5, 0, 34.5), TrenchInfantry: from(36.5, 0.3, 32),
+  Crossbowman: from(22, 7, 35), Arquebusier: from(26, 1, 34.5), Musketman: from(31, -0.3, 31.5), Rifleman: from(28.5, 0, 34.5),
+  // The animation shows the bayonet point, the sabre tip or the grenade hand at contact. None fires a gun.
+  TrenchInfantry: { ...from(36.5, 0.3, 32), strike: 'thrust' }, Cavalry: { ...from(26.6, 15.1, 28), strike: 'cut' },
+  Infantry: { ...from(5.2, 4.2, 42.6), strike: 'throw' },
   FieldCannon: from(24, 0, 14.5), Howitzer: from(27, 0, 25.5), Artillery: from(25, 0, 23),
   Tank: from(17.5, 0, 15.8), MainBattleTank: from(26.2, 0, 11.5), AutonomousArmour: from(18.3, 0, 12.8),
   RocketArtillery: from(-6, 0, 21.5), HunterKiller: from(11, 0, 21.3),
