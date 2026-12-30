@@ -71,7 +71,7 @@ export function UnlockMomentCard({ moment, dismiss }: { moment: Moment; dismiss(
             <TileIllustration tile={t} multiple={card.tiles.length > 1} />
             <span className="unlock-text">
               <span className="unlock-name" title={t.name}>{t.name}</span>
-              {t.kind !== 'Effect' && (t.cost !== null || t.turns !== null || t.upgradeFrom) && <span className="unlock-cost">{t.cost !== null && <Amount n={costInFactionYield(t.faction, t.cost)} unit={costYield(t.faction)} />}{t.turns !== null && t.inCity && ` · ${turnsText(t.turns)} in ${t.inCity}`}{t.upgradeFrom && `${t.cost !== null || t.turns !== null ? ' · ' : ''}From ${t.upgradeFrom}`}</span>}
+              {t.kind !== 'Effect' && (t.cost !== null || t.turns !== null || t.upgradeFrom) && <span className="unlock-cost">{t.cost !== null && <Amount n={costInFactionYield(t.faction, t.cost)} unit={costYield(t.faction)} />}{t.materials && <> · <Amounts text={t.materials} /></>}{t.turns !== null && t.inCity && ` · ${turnsText(t.turns)} in ${t.inCity}`}{t.upgradeFrom && `${t.cost !== null || t.turns !== null ? ' · ' : ''}From ${t.upgradeFrom}`}</span>}
               {t.sentence && <span className="unlock-sentence" title={t.sentence}><Amounts text={t.sentence} /></span>}
               {/* A note the stat sentence already states ("3 moves", "range 3") is not repeated under it. */}
               {notesBeyond(t.notes, t.sentence).length > 0 && <span className="unlock-cost unlock-notes">{notesBeyond(t.notes, t.sentence).join(' · ').replace(/^./, (c) => c.toUpperCase())}</span>}

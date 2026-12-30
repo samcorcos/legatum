@@ -1,4 +1,3 @@
-import { COST } from '../stockpile';
 import { BUILDING_NAME, UNIT_NAME, industryBuildingLine, industryProduct, isGreatWork, itemKey, itemName, pluralUnit, buildingIconName, techCardEffectsFor, unitIconName } from '../data';
 import type { BuildingKind, Faction, ResearchView, TechId, TechUnlock, UnitKind } from '../types';
 import { YIELD_KEYS, YIELD_LABEL, type YieldKey } from './yieldKeys';
@@ -119,15 +118,7 @@ export function techCardUnlocks(research: ResearchView, tech: TechId, faction: F
     if (detail && unitRow(detail.unit)) continue;
     // "Stealth aircraft cost Silicon instead of Oil": the material is on each Stealth unit's row.
     const supply = /^(\w+) .+? cost (Iron|Niter|Coal|Oil|Silicon)\b/.exec(label);
-    const users = supply ? items.filter((item) => item.unlock?.item.kind === 'Unit' && (unitSupplyKinds(item.unlock.item.unit, false) as readonly string[]).includes(supply[2]!) && item.label.startsWith(`${supply[1]} `)) : [];
-    if (supply && users.length) {
-      // The unlock celebration also reads this note. Don't repeat it on the research row.
-      if (!industry) for (const row of users) {
-        row.notes.push(`costs ${COST} ${supply[2]}`);
-        row.supply = null;
-      }
-      continue;
-    }
+    if (supply && items.some((item) => item.unlock?.item.kind === 'Unit' && (unitSupplyKinds(item.unlock.item.unit, false) as readonly string[]).includes(supply[2]!) && item.label.startsWith(`${supply[1]} `))) continue;
     effects.push(effect(label));
   }
   const reveals = revealedByTech(tech, industry).map((resource): TechCardUnlock => ({
