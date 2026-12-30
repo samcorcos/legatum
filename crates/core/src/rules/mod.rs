@@ -675,6 +675,7 @@ pub fn resolve_turn(
     }
     units::wake_unhealable(&mut s, &mut events);
     occupation::clear_released(&mut s);
+    occupation::leave_foreign_cities(&mut s, &mut events);
     occupation::hold_locked_units(&mut s);
     crate::provinces::reconcile(&mut s, &mut events);
     crate::provinces::schedule(&mut s, None, &mut events);

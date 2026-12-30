@@ -700,7 +700,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           // A Byzantine capital can go home with its garrison alive.
           const relieved = !!returned && events.some((x) => x.type === 'UnitDestroyed' && x.owner === returned.from && x.at.q === returned.at.q && x.at.r === returned.at.r);
           push(i, e.from, { tier: 'major', at: city?.pos ?? null, title: cityName(e.city), effect: `${point ? '−1 VP · ' : ''}${returned ? 'Returned to' : 'Taken by'} ${nameOf(returned?.to ?? e.to)}`, kicker: point ? 'A loss' : 'A city is lost',
-            lore: relieved ? 'The garrison died and no replacement arrived.' : returned ? 'The city is home again.' : 'What was built there answers to another now.', details: [point ? 'It was a rival capital you held. Retake it and the point returns.' : 'Retake it to win back its territory and yields.'],
+            lore: returned?.by != null ? `${upperFirst(nameOf(returned.by))} freed it.` : relieved ? 'The garrison died and no replacement arrived.' : returned ? 'The city is home again.' : 'What was built there answers to another now.', details: [point ? 'It was a rival capital you held. Retake it and the point returns.' : 'Retake it to win back its territory and yields.'],
             deltas: point ? [{ counter: 'vp', amount: -1 }] : [], loss: true, emblem: 'captured' });
         }
         break;

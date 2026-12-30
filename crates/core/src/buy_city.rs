@@ -573,9 +573,11 @@ pub fn settle_orders(
 /// Whether a unit of `owner` of the given class (armed or not) may be put on `h`: passable land,
 /// no city of another team, no unit of another team and none of the same class.
 fn free_for(state: &GameState, h: Hex, owner: PlayerId, military: bool) -> bool {
-    if state.map.move_cost(h).is_none() {
-        return false;
-    }
+    state.map.move_cost(h).is_some() && vacant(state, h, owner, military)
+}
+
+/// The stacking half of `free_for`, whatever the terrain.
+fn vacant(state: &GameState, h: Hex, owner: PlayerId, military: bool) -> bool {
     if state
         .city_at(h)
         .is_some_and(|c| !state.same_team(c.owner, owner))
@@ -616,6 +618,72 @@ fn relocation(state: &GameState, from: Hex, owner: PlayerId, military: bool) -> 
 /// Hand `city` to `to` peacefully (a sale): no capture effects (module doc). Units of other teams
 /// in the city leave for their owner's nearest free city or tile; aircraft rebase or are lost.
 pub fn transfer_city(state: &mut GameState, city: CityId, to: PlayerId, events: &mut Vec<Event>) {
+    let Some(pos) = state.cities.get(&city).map(|c| c.pos) else {
+        return;
+    };
+    hand_over(state, city, to, events);
+    // Units of other teams leave the city.
+    let movers: Vec<UnitId> = state
+        .units_at(pos)
+        .filter(|u| !state.same_team(u.owner, to))
+        .map(|u| u.id)
+        .collect();
+    send_away(state, movers, events);
+}
+
+/// Set `id` down on `dest`, with no orders.
+pub(crate) fn put(state: &mut GameState, id: UnitId, dest: Hex, events: &mut Vec<Event>) {
+    let u = state.units.get_mut(&id).expect("unit");
+    let (owner, from) = (u.owner, u.pos);
+    u.pos = dest;
+    u.goto = None;
+    u.path.clear();
+    u.path_stop_on_block = false;
+    u.blocked_turns = 0;
+    u.attack_target = None;
+    u.standing_order = None;
+    u.fortify = 0;
+    u.needs_orders = true;
+    events.push(Event::UnitMoved {
+        unit: id,
+        owner,
+        from,
+        to: dest,
+    });
+}
+
+/// Whether `u` may stand on `h` by terrain and borders, as for any move it is ordered to make
+/// (Coast with Sailing, Mountains for the Swiss), whoever else is there.
+pub(crate) fn may_stand(state: &GameState, u: &crate::state::Unit, h: Hex) -> bool {
+    state.tile_move_cost_for(u.owner, h).is_some()
+        && state.passage_allowed(u.owner, u.kind, state.map.get(h).and_then(|t| t.owner))
+}
+
+/// The nearest free tile outside any city where `id` may stand (ties: land before water, then hex order).
+pub(crate) fn nearest_outside(state: &GameState, id: UnitId) -> Option<Hex> {
+    let u = &state.units[&id];
+    let military = crate::rules::is_military(u.kind);
+    state
+        .map
+        .hexes()
+        .filter(|h| {
+            state.city_at(*h).is_none()
+                && may_stand(state, u, *h)
+                && vacant(state, *h, u.owner, military)
+        })
+        .min_by_key(|h| {
+            let land = state.map.get(*h).is_some_and(|t| t.terrain.is_land());
+            (h.distance(u.pos), !land, *h)
+        })
+}
+
+/// [`transfer_city`], leaving the units in the city where they are.
+pub(crate) fn hand_over(
+    state: &mut GameState,
+    city: CityId,
+    to: PlayerId,
+    events: &mut Vec<Event>,
+) {
     let Some(c) = state.cities.get(&city) else {
         return;
     };
@@ -697,13 +765,6 @@ pub fn transfer_city(state: &mut GameState, city: CityId, to: PlayerId, events: 
         c.switch_production(None);
     }
     c.production_queue = queue;
-    // Units of other teams leave the city.
-    let movers: Vec<UnitId> = state
-        .units_at(pos)
-        .filter(|u| !state.same_team(u.owner, to))
-        .map(|u| u.id)
-        .collect();
-    send_away(state, movers, events);
 }
 
 /// Each of `units` goes to its owner's nearest free city or tile ([`relocation`]), its orders
@@ -711,26 +772,8 @@ pub fn transfer_city(state: &mut GameState, city: CityId, to: PlayerId, events: 
 pub(crate) fn send_away(state: &mut GameState, units: Vec<UnitId>, events: &mut Vec<Event>) {
     for id in units {
         let u = &state.units[&id];
-        let (from, owner, military) = (u.pos, u.owner, crate::rules::is_military(u.kind));
-        match relocation(state, from, owner, military) {
-            Some(dest) => {
-                let u = state.units.get_mut(&id).expect("listed above");
-                u.pos = dest;
-                u.goto = None;
-                u.path.clear();
-                u.path_stop_on_block = false;
-                u.blocked_turns = 0;
-                u.attack_target = None;
-                u.standing_order = None;
-                u.fortify = 0;
-                u.needs_orders = true;
-                events.push(Event::UnitMoved {
-                    unit: id,
-                    owner,
-                    from,
-                    to: dest,
-                });
-            }
+        match relocation(state, u.pos, u.owner, crate::rules::is_military(u.kind)) {
+            Some(dest) => put(state, id, dest, events),
             None => crate::rules::battle::destroy_unit(state, id, events),
         }
     }
@@ -857,7 +900,7 @@ fn return_capital(state: &mut GameState, byz: PlayerId, capital: CityId, events:
     };
     let (from, at) = (c.owner, c.pos);
     c.occupied_from = Some(byz);
-    crate::limited_wars::send_home(state, capital, events);
+    crate::limited_wars::send_home(state, capital, false, events);
     if let Some(c) = state.cities.get_mut(&capital) {
         c.is_capital = true;
         c.walls_breached_by = None;
@@ -867,6 +910,7 @@ fn return_capital(state: &mut GameState, byz: PlayerId, capital: CityId, events:
         from,
         to: byz,
         at,
+        by: None,
     });
 }
 

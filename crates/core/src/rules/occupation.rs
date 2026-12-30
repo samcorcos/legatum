@@ -8,14 +8,17 @@
 //! freezes the city (user, 2026-11-11). A locked unit is held automatically (`hold_locked_units`):
 //! it is never in the order cycle, because nothing it could be asked is a move or attack. If it
 //! dies, a replacement can move in and becomes locked. Only in Limited Wars (Beta) does the city return after
-//! movement without a replacement. A city retaken by the civ (or team) it was taken from carries no record.
+//! movement without a replacement. A city taken back for
+//! a friend goes home at once there too (`freed_for`). One retaken by the civ it was taken from carries no record.
 //!
 //! The same condition freezes the city itself (`city_freeze`): no Production progress and no
 //! purchases or hires until Peace with that civ or its elimination. Food, Gold, Science and
 //! growth are untouched (unlike capture resistance, which zeroes every yield).
 
+use crate::events::{Event, GuardExit};
+use crate::hex::Hex;
 use crate::state::{City, GameState, Unit};
-use crate::types::{PlayerId, StandingOrder, UnitId};
+use crate::types::{CityId, PlayerId, StandingOrder, UnitId};
 
 /// The city that holds `unit` and the civ it was taken from, while the lock applies.
 pub fn lock<'a>(state: &'a GameState, unit: &Unit) -> Option<(&'a City, PlayerId)> {
@@ -30,8 +33,7 @@ pub fn lock<'a>(state: &'a GameState, unit: &Unit) -> Option<(&'a City, PlayerId
 /// Only a military death on the tile triggers a return. A city may already be empty
 /// (for example after the fall of Constantinople or an upkeep disband). Snapshot the
 /// candidates before transfers can move civilians or emit more destruction events.
-pub(super) fn return_unrelieved(state: &mut GameState, events: &mut Vec<crate::Event>) {
-    use crate::Event;
+pub(super) fn return_unrelieved(state: &mut GameState, events: &mut Vec<Event>) {
     if !crate::limited_wars::enabled(state) {
         return;
     }
@@ -53,20 +55,287 @@ pub(super) fn return_unrelieved(state: &mut GameState, events: &mut Vec<crate::E
             fallen.insert((c.id, c.owner, to, c.pos));
         }
     }
-    for (city, from, to, at) in fallen {
-        crate::limited_wars::note_hangar(state, city, to);
-        super::air::lose_city_aircraft(state, city, events);
-        crate::limited_wars::send_home(state, city, events).expect("occupied city");
-        let slight = crate::data::never_walls(
-            state.setup.rule_experiments.faction_rules_off,
-            state.player(to).faction,
-        );
-        let c = state.cities.get_mut(&city).expect("returned city");
-        c.walls_breached_by = None;
-        if slight {
-            super::battle::destroy_walls(c);
+    for (city, _, to, _) in fallen {
+        give_back(state, city, to, None, events);
+    }
+}
+
+/// Whom `captor` frees `city` for by taking it (Limited wars only): the captor's teammate or ally
+/// it was taken from, alive and still at War with the holder. The resolver, forecasts and views
+/// all ask this, so it is the gate for all of #4135. A captor merely at Peace with that empire
+/// captures the city as before, and `limited_wars::settle` returns it at the end of the turn.
+pub fn freed_for(state: &GameState, city: &City, captor: PlayerId) -> Option<PlayerId> {
+    let home = city_freeze(state, city).filter(|_| crate::limited_wars::enabled(state))?;
+    (captor != home && (state.same_team(captor, home) || state.allied(captor, home)))
+        .then_some(home)
+}
+
+/// `city` goes back to `home` whole: no sack, resistance, lost people or reward. `by` is the
+/// empire whose army walked in to free it, and stays as a guard (`make_way`); None when the
+/// occupying garrison fell and nobody took its place.
+pub(super) fn give_back(
+    state: &mut GameState,
+    city: CityId,
+    home: PlayerId,
+    by: Option<PlayerId>,
+    events: &mut Vec<Event>,
+) {
+    let (from, at) = (state.cities[&city].owner, state.cities[&city].pos);
+    let victor = by.unwrap_or(home);
+    crate::limited_wars::note_hangar(state, city, victor);
+    super::air::lose_city_aircraft(state, city, events);
+    if by.is_some() {
+        super::battle::destroy_garrison(state, at, victor, events);
+    }
+    crate::limited_wars::send_home(state, city, by.is_some(), events).expect("occupied city");
+    let slight = crate::data::never_walls(
+        state.setup.rule_experiments.faction_rules_off,
+        state.player(home).faction,
+    );
+    let c = state.cities.get_mut(&city).expect("returned city");
+    c.walls_breached_by = None;
+    if slight {
+        super::battle::destroy_walls(c);
+    }
+    events.push(Event::CityLiberated {
+        city,
+        from,
+        to: home,
+        at,
+        by,
+    });
+    if by.is_some() {
+        super::battle::end_orders_into_city(state, at, victor);
+    }
+}
+
+/// Limited wars: whether `unit` guards `city` with its owner's own soldiers. Any other empire's
+/// soldier in a city freed it (allied units can't stop in cities), so it shares the city's fights.
+pub fn garrisons(state: &GameState, city: &City, unit: &Unit) -> bool {
+    super::is_military(unit.kind)
+        && (unit.owner == city.owner || crate::limited_wars::enabled(state))
+}
+
+/// The guards: soldiers of another team standing in a city, with that city.
+fn guards(state: &GameState) -> Vec<(UnitId, CityId)> {
+    if !crate::limited_wars::enabled(state) {
+        return Vec::new();
+    }
+    state
+        .units
+        .values()
+        .filter(|u| super::is_military(u.kind) && !u.owner.is_barbarian())
+        .filter_map(|u| {
+            let c = state.city_at(u.pos)?;
+            (!state.same_team(u.owner, c.owner)).then_some((u.id, c.id))
+        })
+        .collect()
+}
+
+/// Whether `attacker` can fight the city but not the guard in it: they are at Peace, or it is a
+/// barbarian and the guard is Celtic.
+fn shielded_from(state: &GameState, guard: UnitId, city: CityId, attacker: PlayerId) -> bool {
+    let guard = state.units[&guard].owner;
+    super::hostile(state, attacker, state.cities[&city].owner)
+        && (!super::hostile(state, attacker, guard)
+            || (attacker.is_barbarian() && super::barbarians::spares(state, guard)))
+}
+
+/// `guard` leaves `city` for the nearest free tile it may stand on, keeping any orders to march.
+/// With no such tile anywhere it is disbanded, so the city can always fall.
+fn step_out(
+    state: &mut GameState,
+    guard: UnitId,
+    city: CityId,
+    why: GuardExit,
+    events: &mut Vec<Event>,
+) {
+    let goto = state.units[&guard].goto;
+    let to = crate::buy_city::nearest_outside(state, guard);
+    report_exit(state, guard, city, to.is_none(), why, events);
+    match to {
+        Some(to) => {
+            crate::buy_city::put(state, guard, to, events);
+            state.units.get_mut(&guard).expect("guard").goto = goto.filter(|g| *g != to);
         }
-        events.push(Event::CityLiberated { city, from, to, at });
+        None => super::battle::destroy_unit(state, guard, events),
+    }
+}
+
+fn report_exit(
+    state: &GameState,
+    guard: UnitId,
+    city: CityId,
+    lost: bool,
+    why: GuardExit,
+    events: &mut Vec<Event>,
+) {
+    let (u, c) = (&state.units[&guard], &state.cities[&city]);
+    events.push(Event::GuardLeft {
+        unit: guard,
+        owner: u.owner,
+        unit_kind: u.kind,
+        city,
+        city_owner: c.owner,
+        at: c.pos,
+        lost,
+        why,
+    });
+}
+
+/// The ranged phase: a guard steps aside before the first shot at its city by an empire that may
+/// not shoot the guard. `shots` are this turn's legal ones.
+pub(super) fn step_aside_from_shots(
+    state: &mut GameState,
+    shots: &[(PlayerId, Hex)],
+    events: &mut Vec<Event>,
+) {
+    for (guard, city) in guards(state) {
+        let at = state.cities[&city].pos;
+        if shots
+            .iter()
+            .any(|(p, target)| *target == at && shielded_from(state, guard, city, *p))
+        {
+            step_out(state, guard, city, GuardExit::Attacked, events);
+        }
+    }
+}
+
+/// Each movement round, before anyone steps. The guard keeps the city until its player moves it,
+/// except that it steps aside for an assault by an empire it may not fight, and changes places
+/// with a soldier of the city's team that steps in from the next tile.
+pub(super) fn make_way(
+    state: &mut GameState,
+    stopped: &mut std::collections::BTreeSet<UnitId>,
+    events: &mut Vec<Event>,
+) {
+    for (guard, city) in guards(state) {
+        let at = state.cities[&city].pos;
+        // Everyone stepping onto the city's tile this round.
+        let entering: Vec<(UnitId, i32)> = state
+            .units
+            .values()
+            .filter(|u| {
+                u.goto == Some(at)
+                    && u.pos.distance(at) == 1
+                    && u.path.first().is_none_or(|h| *h == at)
+                    && super::is_military(u.kind)
+                    && !stopped.contains(&u.id)
+                    && state.unit_in_open_land(u)
+            })
+            .filter_map(|u| {
+                let cost = state.unit_edge_cost(u, u.pos, at)?;
+                super::movement::can_step(u.moves_left, state.unit_moves_of(u), cost)
+                    .then_some((u.id, cost))
+            })
+            .collect();
+        if entering
+            .iter()
+            .any(|(u, _)| shielded_from(state, guard, city, state.units[u].owner))
+        {
+            step_out(state, guard, city, GuardExit::Attacked, events);
+            continue;
+        }
+        // A guard on its way out needs no relief.
+        if state.units[&guard].goto.is_some() {
+            continue;
+        }
+        let owner = state.cities[&city].owner;
+        for (relief, cost) in entering {
+            if !state.same_team(state.units[&relief].owner, owner) {
+                continue;
+            }
+            let outside = state.units[&relief].pos;
+            if let Some(why) = relief_blocker(state, relief, at, true) {
+                stopped.insert(relief);
+                events.push(Event::MoveBlocked {
+                    unit: relief,
+                    owner: state.units[&relief].owner,
+                    at: outside,
+                    toward: at,
+                    reason: why,
+                });
+                continue;
+            }
+            report_exit(state, guard, city, false, GuardExit::Relieved, events);
+            crate::buy_city::put(state, guard, outside, events);
+            let left = state.units[&relief].moves_left - cost;
+            crate::buy_city::put(state, relief, at, events);
+            let u = state.units.get_mut(&relief).expect("relief");
+            u.moves_left = left.max(0);
+            u.acted = true;
+            break;
+        }
+    }
+}
+
+/// Why `relief` cannot change places with the guard in the city at `to`; None if it can, or if
+/// nobody guards that city for its team. `now` also counts who stands on its tile, which can
+/// still change before it moves.
+pub(super) fn relief_blocker(
+    state: &GameState,
+    relief: UnitId,
+    to: Hex,
+    now: bool,
+) -> Option<String> {
+    let r = &state.units[&relief];
+    if r.pos.distance(to) != 1 || !super::is_military(r.kind) {
+        return None;
+    }
+    let (guard, city) = guards(state)
+        .into_iter()
+        .find(|(_, c)| state.cities[c].pos == to)?;
+    if !state.same_team(state.cities[&city].owner, r.owner) {
+        return None;
+    }
+    let g = &state.units[&guard];
+    let crowd = now
+        && state
+            .units_at(r.pos)
+            .any(|u| u.id != relief && !state.same_team(u.owner, g.owner));
+    if !crowd && crate::buy_city::may_stand(state, g, r.pos) {
+        return None;
+    }
+    Some(format!(
+        "{}'s {} guards {} and can't change places with this unit here{}",
+        state.player(g.owner).name,
+        crate::data::unit_name_for(state.made_by(g), g.kind),
+        state.cities[&city].name,
+        if crowd {
+            ": the tile is shared"
+        } else {
+            ". Enter from another tile"
+        },
+    ))
+}
+
+/// End of turn, after diplomacy: only allies may stand in each other's cities, so a guard whose
+/// Alliance is over leaves for the nearest free tile outside a city that it can enter, land first at
+/// equal distance. A Settler taken with a city never stays there: allied units can't stop in cities.
+pub(super) fn leave_foreign_cities(state: &mut GameState, events: &mut Vec<Event>) {
+    if !crate::limited_wars::enabled(state) {
+        return;
+    }
+    for (guard, city) in guards(state) {
+        if !state.allied(state.units[&guard].owner, state.cities[&city].owner) {
+            step_out(state, guard, city, GuardExit::AllianceEnded, events);
+        }
+    }
+    let civilians: Vec<UnitId> = state
+        .units
+        .values()
+        .filter(|u| !super::is_military(u.kind))
+        .filter(|u| {
+            state
+                .city_at(u.pos)
+                .is_some_and(|c| !state.same_team(c.owner, u.owner))
+        })
+        .map(|u| u.id)
+        .collect();
+    for id in civilians {
+        if let Some(to) = crate::buy_city::nearest_outside(state, id) {
+            crate::buy_city::put(state, id, to, events);
+        }
     }
 }
 
@@ -193,9 +462,12 @@ pub fn ranged_refusal(state: &GameState, unit: &Unit) -> Option<String> {
 /// The civ a military unit of `me` would be locked against by ending a move in `city`: its own
 /// captured city at war with the recorded civ, or a hostile city it would capture (by its legal
 /// owner in the limited wars beta, and none unless at War with that empire; none for a
-/// city its own team is retaking, as in `battle::capture_city`, or a Byzantine capital, whose fall
+/// city it frees or retakes, as in `battle::capture_city`, or a Byzantine capital, whose fall
 /// settles it the same turn). For the views and forecasts.
 pub fn entering_lock(state: &GameState, me: PlayerId, city: &City) -> Option<PlayerId> {
+    if freed_for(state, city, me).is_some() {
+        return None;
+    }
     if city.owner == me {
         let from = city.occupied_from?;
         return (state.player(from).alive && state.at_war(me, from)).then_some(from);

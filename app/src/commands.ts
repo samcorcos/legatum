@@ -1,7 +1,7 @@
 // Player commands shared by the map, the action bar and keyboard shortcuts.
 import { coarsePointer } from './ui/useCoarsePointer';
 import { pledgesWithWar } from './rivalWin';
-import { atWar, peacefulAt, peacefulRangedAt, queueDiplomacy, queuedWarTeams, unqueuedTeams, warDeclaration, warQueuedLater, warQueuedNow, withQueuedWars } from './diplomacy';
+import { allyCityRefusal, atWar, peacefulAt, peacefulRangedAt, queueDiplomacy, queuedWarTeams, unqueuedTeams, warDeclaration, warQueuedLater, warQueuedNow, withQueuedWars } from './diplomacy';
 import { isReadOnlyObserver, useGame } from './store';
 import type { Hex, Order, PlayerView, TeamId, UnitKind, UnitView, VeteranPerk } from './types';
 import { clearAirOrder, clearUnitOrder, pendingUnitOrder, setAirOrder, setPromoteOrder, setRenameOrder, setUnitOrder, unitsNeedingOrders } from './orders';
@@ -223,6 +223,9 @@ export function moveSelected(to: Hex, waypoint = false) {
   if (shelter) return refuse(shelter);
   const peace = u.military ? peacefulAt(view, to) : null;
   if (peace) {
+    // An ally's city in Limited Wars is a place to pass through, not a target: say so. War on an ally is declared in Diplomacy.
+    const ally = allyCityRefusal(view, to);
+    if (ally && !warQueuedLater(view, st().orders[st().seat] ?? [], peace.team)) return refuse(ally);
     // Never a silent bounce: attacking a team at Peace is a decision, asked for explicitly.
     if (warQueuedNow(view, st().orders[st().seat] ?? [], peace.team)) issue({ type: 'MoveUnit', unit: u.id, to });
     else promptWar(peace.team, u.id, to);
