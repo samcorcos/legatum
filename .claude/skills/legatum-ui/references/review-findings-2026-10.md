@@ -6,7 +6,7 @@ Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current ru
 
 **Scoring words here are history.** Since rules 191 (2026-12-29) missions and rivals' first capitals are the only VP. Era objectives, Age cards, faction goals as a score, VP and races for wonders (Great Works), crowns and Sakoku no longer exist; read an entry about them for its reasoning, not as a rule.
 
-**So are words about resources as supply, in use, idle or spare.** Since rules 202 (2026-12-30, #4200) materials pile up and are spent once: nothing goes idle, and no unit weakens for want of a resource. The current chip and shortage rules are in SKILL.md.
+**So are words about resources as supply, in use, idle or spare.** Since rules 203 (2026-12-30, #4200) materials pile up and are spent once: nothing goes idle, and no unit weakens for want of a resource. The current chip and shortage rules are in SKILL.md.
 
 ## From the 8.9.6 UI review (2026-10-19)
 - **A card's headline, list and button agree** about whether there is something to do: never "No targets" over a non-empty target list. Test such cards in every state (at Peace, no sight, nothing in range).

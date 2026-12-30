@@ -5,7 +5,9 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 202 (2026-12-30).** Strategic resources and Industry goods pile up without a cap and are spent once (#4200, see `economy-and-purchases.md`). What used 1 supply now costs 10; deposits pay each turn what they used to supply. Nothing goes idle or fights weaker for want of a resource. A deal moves a lump at signing (see `diplomacy.md`) instead of leasing supply for 30 turns. `Player::stock` replaces `supply` and `industry_supply`; `DiplomacyState::resource_deals`, `Event::SupplyShortage`, its Industry versions and `Event::ResourceLeaseExpiring` are gone. Earlier saves and tapes require their matching engine.
+**Rules 203 (2026-12-30).** Strategic resources and Industry goods pile up without a cap and are spent once (#4200, see `economy-and-purchases.md`). What used 1 supply now costs 10; deposits pay each turn what they used to supply. Nothing goes idle or fights weaker for want of a resource. A deal moves a lump at signing (see `diplomacy.md`) instead of leasing supply for 30 turns. `Player::stock` replaces `supply` and `industry_supply`; `DiplomacyState::resource_deals`, `Event::SupplyShortage`, its Industry versions and `Event::ResourceLeaseExpiring` are gone. Earlier saves and tapes require their matching engine.
+
+**Rules 202 (2026-12-29).** Blitz is removed (#4223; decision `docs/design/decisions/2026-12/29-remove-blitz.md`), with the empire score only it used: `GameSetup::blitz`, `RuleExperiments::score_victory`, `PlayerPublic::score` and `EmpireHistory::score` are gone. A standard game plays exactly as before. A Blitz save or recording is refused with its reason (`wasm::json::refuse_blitz`), never replayed as a standard game.
 
 **Rules 201 (2026-12-30).** Limited wars (Beta, #4124): a team may impose Peace on an enemy with no free city: see `diplomacy.md` "Limited wars". `Order::ProposeSettlement` gains `impose` and `Settlement` gains `imposed`, both omitted when false. A game without the beta plays as in 200.
 

@@ -534,4 +534,4 @@ fn folded(
     }
 }
 
-pub use names::{plural_unit, thousands, with_article};
+pub use names::{plural_unit, with_article};

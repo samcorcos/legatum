@@ -1,5 +1,7 @@
 # Blitz: simulation results (2026-12-18, issue 2188)
 
+> Historical. Blitz was removed on 2026-12-29 ([decision](../../design/decisions/2026-12/29-remove-blitz.md)). `--blitz` and `blitz_bars.py` still exist at commit `1d7ca65f5b`.
+
 All games: Small map, 4 Hard AI empires drawn at random from the 13 factions, 40 turns. Run on a laptop (a 40-turn game takes about a tenth of a second, so these do not need the hosted benchmark).
 
 Reproduce the validation batch and its numbers:
