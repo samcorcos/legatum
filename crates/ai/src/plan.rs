@@ -512,6 +512,10 @@ pub struct PlanMemory {
     /// losing tribute if the enemy unit steps back or leaves sight.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub front_states: BTreeMap<TeamId, (u32, bool)>,
+    /// Visible threats at the same time as `front_states`. A visible retreat replaces
+    /// the old position in core's observations before we can answer a Peace offer.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub home_threats: BTreeMap<TeamId, Vec<UnitId>>,
     /// Recipient team we already started gifting toward our current active `Deed::Gift` mission,
     /// keyed by `(slot_key, recipient_team)`. Cleared once no `Deed::Gift` need is active.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1304,6 +1308,13 @@ impl Planner<'_> {
             .iter()
             .copied()
             .map(|t| (t, self.quiet_war_front(t)))
+            .collect();
+        self.campaigns.plan.home_threats = at_war
+            .iter()
+            .filter_map(|&team| {
+                let units: Vec<_> = self.visible_home_threats(team).collect();
+                (!units.is_empty()).then_some((team, units))
+            })
             .collect();
         let fronts = &mut self.campaigns.plan.front_states;
         for (t, quiet) in states_now {
