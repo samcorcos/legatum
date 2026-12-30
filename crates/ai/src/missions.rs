@@ -84,6 +84,13 @@ pub(crate) fn great_deed_finishes(v: &PlayerView) -> bool {
     })
 }
 
+/// The VP of the mission under way that asks for our great deed.
+pub(crate) fn great_deed_points(v: &PlayerView) -> u32 {
+    active(v)
+        .find(|(_, d, _)| *d == Deed::GreatDeed)
+        .map_or(0, |(m, _, _)| slot(m).vp())
+}
+
 /// Whether a mission under way still waits for our great deed.
 pub(crate) fn wants_great_deed(v: &PlayerView) -> bool {
     active(v).any(|(_, d, p)| d == Deed::GreatDeed && !p.done)
@@ -826,7 +833,10 @@ impl Planner<'_> {
                 },
                 Deed::Friends(_) => n * 10,
 
-                Deed::GreatDeed => 20,
+                Deed::GreatDeed => crate::goal_sparta_wild::retire_turns(v, |id| {
+                    self.unit_protected_by_allocation(id)
+                })
+                .unwrap_or(20),
                 Deed::Road | Deed::Link(_) => {
                     let hubs = self.road_hubs(c, d)?;
                     let cost = quote(building(B::Roadworks))
@@ -1941,9 +1951,7 @@ fn qualifies(u: &UnitView, d: Deed) -> bool {
 impl Planner<'_> {
     // A Great Deed reopens the existing advisers, but it pays its chapter's VP.
     pub(crate) fn great_deed_points(&self) -> i32 {
-        active(self.view())
-            .find(|(_, d, _)| *d == Deed::GreatDeed)
-            .map_or(0, |(m, _, _)| slot(m).vp() as i32)
+        great_deed_points(self.view()) as i32
     }
 
     pub(crate) fn wants_friends(&self) -> bool {
