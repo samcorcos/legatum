@@ -532,6 +532,8 @@ def poses():
 
     first, count = ROWS["strike"]
     release = [0.35 + 0.052 * k for k in range(SALVO)]
+    # The board blends in the loaded rack from 90% of the clip. Leave a row to put the unseen rounds back first.
+    last = math.floor(0.9 * (count - 1)) - 1
     for i in range(count):
         t = i / (count - 1)
         # The tubes are laid a little higher, held, and come back down once the last has gone.
@@ -542,10 +544,10 @@ def poses():
             nod += 1.9 * sway(t - at, 3.1, 6.5)
             side += (1.2 if FIRED[k][0] > 4 else -1.2) * sway(t - at, 2.6, 6.5)
             back -= 0.45 * sway(t - at, 3.1, 8)
-            gone = t - at
-            # It leaves within a few rows and is out of sight by the end of its run; a new one stands in the tube at the close.
-            size = 1 if gone <= 0 else float(np.clip(1 - (gone - 0.13) / 0.05, 0.01, 1)) if gone < 0.3 else 0.01
-            flown.append((0 if gone <= 0 else min(11 * gone / 0.05 * (0.55 + gone / 0.12), 62) if gone < 0.3 else 0, size))
+            # Give the last rounds a shorter flight without moving the release or recoil.
+            gone = max(0, t - at) * max(1, 0.18 / (last / (count - 1) - at))
+            far = min(11 * gone / 0.05 * (0.55 + gone / 0.12), 62)
+            flown.append((far, 1 - ease(gone, 0.13, 0.18)) if i <= last else (0, 0))
         calm = 1 - ease(t, 0.92, 1)
         if i == count - 1:
             flown = None

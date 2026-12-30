@@ -1,7 +1,9 @@
 import { expect, it, vi } from 'vitest';
 import type { CombatPlan, FxIntercept, FxShot, Pt, ShotKind } from './combatFx';
 import type { Ground, TableView } from './combatFxTable';
-import type { UnitView } from '../types';
+import type { PlayerView, UnitView } from '../types';
+import { attacksInMelee, landMilitary, unitEraTier, UNIT_KINDS } from '../data';
+import { shotStart, type HandStrike } from './tableMarks';
 
 const brush = new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true });
 vi.stubGlobal('document', { createElement: () => ({ getContext: () => brush }) });
@@ -31,7 +33,7 @@ const everything = () => plan({
 
 type Plane = { solid: boolean; share: number; at: Pt | null };
 /** Every call that `drawTableFx` makes at `t`, with the opacity and the line colour it is made with. */
-function calls(p: CombatPlan, t: number, over: { plates?: { x: number; y: number; w: number; h: number }[]; far?: boolean; wet?: boolean; hexPx?: number; ground?: (p: Pt) => Ground; muzzle?: Pt & { tail?: boolean }; plane?: Plane | TableView['plane'] } = {}) {
+function calls(p: CombatPlan, t: number, over: { plates?: { x: number; y: number; w: number; h: number }[]; far?: boolean; wet?: boolean; hexPx?: number; ground?: (p: Pt) => Ground; muzzle?: Pt & { tail?: boolean; strike?: HandStrike }; plane?: Plane | TableView['plane'] } = {}) {
   const state: Record<string, unknown> = { globalAlpha: 1 }, out: { name: string; args: number[]; alpha: number; stroke: unknown }[] = [];
   const ctx = new Proxy({}, {
     get: (_, name: string) => (...args: number[]) => { out.push({ name, args, alpha: state.globalAlpha as number, stroke: state.strokeStyle }); return { width: 10 }; },
@@ -333,6 +335,31 @@ it('follows the solid aircraft of an interception with its smoke and fire, and p
   }
   // What this seat may not see leaves no trace.
   expect(draw(1560, { solid: true, share: 0, at }).filter((c) => c.name === 'lineTo')).toEqual([]);
+});
+
+it('matches every gunpowder-era melee effect to the weapon used in its 3D strike', () => {
+  const view = { tiles: [{ terrain: 'Grassland' }] } as unknown as PlayerView;
+  const roster = UNIT_KINDS.filter(k => landMilitary(k) && attacksInMelee(k) && unitEraTier(k) >= 3);
+  const weapons = Object.fromEntries(roster.map(kind => [kind, shotStart(view, { kind } as UnitView, 'Russia', 0).strike ?? 'gun']));
+  expect(weapons).toEqual({
+    Cavalry: 'cut', TrenchInfantry: 'thrust', Infantry: 'throw',
+    Cuirassier: 'gun', Musketman: 'gun', Rifleman: 'gun', MechanisedInfantry: 'gun', HunterKiller: 'gun',
+    EarlyTank: 'gun', Tank: 'gun', MainBattleTank: 'gun', AutonomousArmour: 'gun',
+  });
+  for (const kind of roster) {
+    const { strike } = shotStart(view, { kind } as UnitView, 'Russia', 0);
+    const muzzle = { x: 150, y: 120, strike }, p = clash({ guns: true, mounted: kind === 'Cavalry' });
+    const marks = sprites(p, 1600, 2050, { muzzle });
+    expect(marks.has('tongue'), kind).toBe(!strike);
+    expect(marks.has('air-smoke'), kind).toBe(!strike);
+    expect(marks.has('air-earth'), kind).toBe(true);
+    const glint = calls(p, 1600, { muzzle }).find(c => keys.get(c.args[0]) === 'table-glint');
+    if (strike === 'cut' || strike === 'thrust') {
+      expect(glint!.args[1] + glint!.args[3] / 2).toBe(muzzle.x);
+      expect(glint!.args[2] + glint!.args[4] / 2).toBe(muzzle.y);
+    } else expect(glint, kind).toBeUndefined();
+  }
+  expect(sprites(clash({ guns: true }), 1480, 1540, { muzzle: { x: 150, y: 120, strike: 'cut' } })).toEqual(new Set(['air-earth']));
 });
 
 it('fires a melee gun flash at contact, not before, and starts its smoke at the projected muzzle', () => {

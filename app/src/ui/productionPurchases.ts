@@ -1,3 +1,4 @@
+import { isOccupied } from '../limitedWars';
 import type { GameClient } from '../client';
 import { BUILDING_STATS, buildingFamily, builtInSiege, FACTION_INFO, greatWorkRequirement, isNoGoldPlayer, itemKey, itemName, moveCost, RULES, sameItem, SIEGE_USES_IRON, UNIT_STATS, unitRequires } from '../data';
 import { isAircraft } from '../airText';
@@ -393,13 +394,13 @@ export function eligibleUpgradeTarget(
   const tech = unitRequires(plan.to, isIndustryMode(view));
   if (tech && !view.research.known.includes(tech)) return null;
   const noGold = isNoGoldPlayer(view, unit.owner);
-  const inUnannexedOutpost = view.cities.some(
+  const inOccupied = view.cities.some(
     (c) => c.owner === unit.owner
-      && c.detail?.disposition != null && c.detail.disposition !== 'Annexed'
+      && isOccupied(c)
       && ((c.pos.q === unit.pos.q && c.pos.r === unit.pos.r)
-        || c.detail.territory.some((h) => h.q === unit.pos.q && h.r === unit.pos.r)),
+        || c.detail?.territory.some((h) => h.q === unit.pos.q && h.r === unit.pos.r)),
   );
-  if (inUnannexedOutpost) return null;
+  if (inOccupied) return null;
   const inOwnCity = view.cities.some((c) => c.owner === unit.owner && c.pos.q === unit.pos.q && c.pos.r === unit.pos.r);
   const inTerritory = view.tiles[tileIndex(unit.pos, view.width, view.height)]?.owner === view.me;
   if (!(noGold ? inOwnCity : inTerritory)) return null;
@@ -733,11 +734,6 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
     if (view.barbarian_camps?.some((camp) => hexEq(camp.pos, at))) return true;
     return units.some((u) => hexEq(u.pos, at) && !disbandedUnits.has(u.id) && (isBarbarian(u.owner) || (u.military && atWar(view, u.owner))));
   };
-  const depositSuppressed = (c: CityView): boolean => {
-    if (!view.rule_experiments?.provinces) return false;
-    if (!c.detail?.disposition || c.detail.disposition === 'Annexed') return false;
-    return !units.some((u) => u.owner === view.me && u.military && hexEq(u.pos, c.pos) && !disbandedUnits.has(u.id));
-  };
   const switchCityBuild = (cityId: number, nextItem: ProductionItem | null) => {
     const prev = effectiveProducing.get(cityId) ?? null;
     if (sameItem(prev, nextItem)) return;
@@ -921,10 +917,6 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
       if (nextFocus && o.picked) {
         effectiveAutoQueued.set(o.city, tail.length > 0 && sameItem(tail[tail.length - 1]!, o.picked) ? o.picked : null);
       }
-    } else if (o.type === 'SetCityDisposition' && o.disposition === 'Occupy' && effectiveProducing.has(o.city)) {
-      effectiveAutoQueued.set(o.city, null);
-      effectiveQueue.set(o.city, []);
-      switchCityBuild(o.city, null);
     } else if (o.type === 'BuyTile' && affordableSpend.has(i)) {
       const c = cityById.get(o.city);
       const t = view.tiles?.[tileIndex(o.tile, view.width, view.height)];
@@ -936,7 +928,7 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
           r && isStrategic(r)
           && view.supply?.find((s) => s.resource === r)?.revealed
           && !tileOccupiedByEnemy(o.tile)
-          && !depositSuppressed(c)
+          && !isOccupied(c)
         ) {
           const mined = Boolean(t.improvement && t.improvement.kind === improvementKindFor(r) && !t.improvement.pillaged);
           addSupplyGain(r, depositSupplyGain(r, mined), `Buying ${RESOURCE_INFO[r].name} deposit in ${c.name}`, true);
@@ -972,7 +964,7 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
           && (t.owner === view.me || boughtTiles.has(tk))
           && !minedTiles.has(tk)
           && !tileOccupiedByEnemy(impTile)
-          && !depositSuppressed(c)
+          && !isOccupied(c)
         ) {
           const isCentre = cities.some((x) => x.owner === view.me && hexEq(x.pos, impTile));
           const alreadyMined = isCentre || Boolean(t.improvement && t.improvement.kind === impKind && !t.improvement.pillaged);
@@ -983,16 +975,16 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
         }
       }
       if (industry && c) {
-        if (o.item.kind === 'Building' && o.item.building === 'Forge' && !hadForgeBefore && !(c.detail?.resistance ?? 0) && (!c.detail?.disposition || c.detail.disposition === 'Annexed')) {
+        if (o.item.kind === 'Building' && o.item.building === 'Forge' && !hadForgeBefore && !(c.detail?.resistance ?? 0) && !isOccupied(c)) {
           runningSteelDelta += 1;
         }
-        if (o.item.kind === 'Building' && o.item.building === 'ChipFab' && !(c.detail?.resistance ?? 0) && (!c.detail?.disposition || c.detail.disposition === 'Annexed')) {
+        if (o.item.kind === 'Building' && o.item.building === 'ChipFab' && !(c.detail?.resistance ?? 0) && !isOccupied(c)) {
           runningChipFabs.add(c.id);
         }
-        if (o.item.kind === 'Building' && o.item.building === 'MunitionsWorks' && !runningMunitionsWorks.has(c.id) && !(c.detail?.resistance ?? 0) && (!c.detail?.disposition || c.detail.disposition === 'Annexed')) {
+        if (o.item.kind === 'Building' && o.item.building === 'MunitionsWorks' && !runningMunitionsWorks.has(c.id) && !(c.detail?.resistance ?? 0) && !isOccupied(c)) {
           runningMunitionsWorks.add(c.id);
         }
-        if (o.item.kind === 'Building' && o.item.building === 'Factory' && !runningFactories.has(c.id) && !(c.detail?.resistance ?? 0) && (!c.detail?.disposition || c.detail.disposition === 'Annexed')) {
+        if (o.item.kind === 'Building' && o.item.building === 'Factory' && !runningFactories.has(c.id) && !(c.detail?.resistance ?? 0) && !isOccupied(c)) {
           runningFactories.add(c.id);
         }
         if (isPlant(o.item)) {
@@ -1608,8 +1600,7 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
         const alreadyForge = view.industry
           ? Boolean(view.industry.forge_cities?.includes(c.id))
           : Boolean(c.detail?.buildings?.includes('Forge') || c.detail?.buildings?.includes('Factory'));
-        const annexed = !c.detail?.disposition || c.detail.disposition === 'Annexed';
-        if (!alreadyForge && !(c.detail?.resistance ?? 0) && annexed) {
+        if (!alreadyForge && !(c.detail?.resistance ?? 0) && !isOccupied(c)) {
           boughtForgeCities.add(c.id);
         }
       }
@@ -1617,22 +1608,20 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
         const alreadyMw = view.industry
           ? Boolean(view.industry.munitions_cities?.includes(c.id))
           : Boolean(c.detail?.buildings?.includes('MunitionsWorks'));
-        const annexed = !c.detail?.disposition || c.detail.disposition === 'Annexed';
-        if (!alreadyMw && !(c.detail?.resistance ?? 0) && annexed) {
+        if (!alreadyMw && !(c.detail?.resistance ?? 0) && !isOccupied(c)) {
           boughtMunitionsWorksCities.add(c.id);
         }
       }
       if (industry && order.item.kind === 'Building' && order.item.building === 'ChipFab' && c
         && !view.industry?.chip_fab_cities?.includes(c.id) && !c.detail?.resistance
-        && (!c.detail?.disposition || c.detail.disposition === 'Annexed')) {
+        && !isOccupied(c)) {
         boughtChipFabCities.add(c.id);
       }
       if (industry && order.item.kind === 'Building' && order.item.building === 'Factory' && c) {
         const alreadyFactory = view.industry
           ? Boolean(view.industry.factory_cities?.includes(c.id))
           : Boolean(c.detail?.buildings?.includes('Factory'));
-        const annexed = !c.detail?.disposition || c.detail.disposition === 'Annexed';
-        if (!alreadyFactory && !(c.detail?.resistance ?? 0) && annexed) {
+        if (!alreadyFactory && !(c.detail?.resistance ?? 0) && !isOccupied(c)) {
           boughtFactoryCities.add(c.id);
         }
       }

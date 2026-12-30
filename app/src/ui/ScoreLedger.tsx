@@ -2,8 +2,6 @@
 // columns, in rank order, with their VP. How close am I: your column is gilt wherever it falls. How do they score: the
 // two ways, missions and rival capitals, are the rows, split by what is kept for good and what can be lost. A row
 // expands in place for its rule and the public facts behind it; nothing here recommends a route (user, 2026-10-06).
-import { RULES } from '../data';
-import { isScoreGame, ledgerName } from '../score';
 import { Fragment, useState, type ReactNode } from 'react';
 import { holdBreakdown, lossToReset } from '../holdSources';
 import { useGame } from '../store';
@@ -167,12 +165,10 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
   const head = <header className="sl-head">
     <div>
       <span className="sl-kick"><Star size={8} /> Victory points · turn {turn}</span>
-      <h2 id="vh-sheet-title">{view ? ledgerName(view) : 'Score ledger'}</h2>
+      <h2 id="vh-sheet-title">Score ledger</h2>
     </div>
-    {view && isScoreGame(view)
-      ? <p className="sl-win">Each VP adds <b>{RULES.blitz.score.Vp}</b> to your score. {canLose}</p>
-      : <p className="sl-win">Hold <b>{target} VP</b> for 10 turns to win. {canLose}</p>}
-    <button ref={closeRef} type="button" className="btn quiet vh-close" onClick={close} aria-label={view && isScoreGame(view) ? 'Close VP ledger' : 'Close score ledger'}>Close <kbd className="kbd">Esc</kbd></button>
+    <p className="sl-win">Hold <b>{target} VP</b> for 10 turns to win. {canLose}</p>
+    <button ref={closeRef} type="button" className="btn quiet vh-close" onClick={close} aria-label="Close score ledger">Close <kbd className="kbd">Esc</kbd></button>
   </header>;
 
   const section = (title: string, sub: string, icon: string) => <tr className="sl-section"><th scope="colgroup" colSpan={n + 1}><span className="sl-sec"><Icon name={icon} size={11} />{title}<span className="sl-sec-sub">{sub}</span></span><span className="sl-sec-rule" /></th></tr>;
