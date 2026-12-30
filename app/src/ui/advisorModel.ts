@@ -808,6 +808,9 @@ function observeGameState(s: AdvisorState, view: PlayerView, gameKey?: string | 
   return next;
 }
 
+/** The advisor's card is on the screen: its step, or its own button, is the screen's main action. */
+export const useAdvisorCardOpen = (): boolean => useAdvisor((s) => !s.quiet && s.showing !== null);
+
 export const useAdvisor = create<AdvisorState>((set) => ({
   ...readAdvisorPreferences(),
   showing: null,
