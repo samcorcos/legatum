@@ -1,6 +1,5 @@
-// The words of the end of a game: who won and how, where you finished, and the title over it all. Shared by the
-// desktop reveal (`ui/GameOver.tsx`) and the phone's end plate (`mobile/moments/EndGamePlate.tsx`): one wording,
-// never two. Presentation only: every fact comes from the view and its standings.
+// The words of the end of a game: who won and how, where you finished, and the title over it all. Drawn by
+// the end reveal (`ui/GameOver.tsx`). Presentation only: every fact comes from the view and its standings.
 import { FACTION_INFO } from './data';
 import { pluralName, upperFirst } from './plural';
 import { withThe } from './resources';
@@ -19,7 +18,7 @@ export function winnerFirst<T extends { team: number }>(rows: T[], winner: { tea
 }
 
 /** A team's place in those standings: the winner is 1st, and the rest stand behind it, ties sharing a place. */
-export function finalPlace(rows: { team: number; rank: number }[], winner: { team: number } | null, row: { team: number; rank: number }): number {
+function finalPlace(rows: { team: number; rank: number }[], winner: { team: number } | null, row: { team: number; rank: number }): number {
   if (!winner) return row.rank;
   return row.team === winner.team ? 1 : 2 + rows.filter((r) => r.team !== winner.team && r.rank < row.rank).length;
 }

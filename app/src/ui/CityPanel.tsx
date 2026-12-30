@@ -181,7 +181,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const exposed = cityExposedLine(reader, city);
   const noGold = isNoGoldPlayer(view);
   // Your own city's bounty is what a captor would take: noise until it is worth defending over.
-  const bounty = captureBounty(contactView, city, true);
+  const bounty = captureBounty(contactView, city);
   const col = playerInk(city.owner);
   const d = city.detail;
   const purchases = useMemo(() => purchasePreviews(client, city, view, orders, errors), [client, city, view, orders, errors]);

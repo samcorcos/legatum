@@ -189,6 +189,7 @@ it('shows razing and Swiss capture rewards in Food for moneyless Inca Mit’a', 
   // Enemy Swiss city with a capture_bounty on the view must not advertise Gold to Inca.
   const swissCity = { ...city, id: 91, owner: 1, visible: true, capture_bounty: 240, detail: null };
   view.cities = [swissCity];
+  view.diplomacy.met = view.players.map((p) => p.team);
   act(() => root.render(<CityPanel city={swissCity} view={view} />));
   expect(container.textContent).toMatch(/Capture bounty.*Food/);
   act(() => root.render(<TileCard view={view} hex={swissCity.pos} />));

@@ -1,8 +1,7 @@
 // A rival's city seen from your side: where you stand with its empire, and whether the unit you had selected can attack
-// it from here (the desktop's foreign city card, ui/ForeignCityActions.tsx, and the phone's city tray for a city that is
-// not yours, mobile/trays/CityLookTray.tsx). No JSX.
+// it from here (the foreign city card, ui/ForeignCityActions.tsx). No JSX.
 import { isBarbarian } from './barbarians';
-import { attacksInMelee, isNoGoldPlayer, RULES } from './data';
+import { attacksInMelee } from './data';
 import { atWar, relationWith, warDeclaration } from './diplomacy';
 import { declaredWarTeams, unmetPlayer } from './empires';
 import { distance } from './hex';
@@ -38,25 +37,12 @@ export function returnsHome(view: PlayerView, city: Pick<CityView, 'occupied_fro
   return city.occupied_from != null && !atWar(view, city.occupied_from, captor);
 }
 
-/**
- * What taking this city does when you are the Celts (rules 160): any city you did not found burns for Gold, but an
- * original capital is kept like any capture and never burnt. Null for anyone else, and for a city you founded.
- */
-export function celticCapture(view: PlayerView, city: Pick<CityView, 'owner' | 'population' | 'original_capital' | 'founder' | 'occupied_from'>): { burns: boolean; gold: number; line: string } | null {
-  if (view.players.find((p) => p.id === view.me)?.faction !== 'Celts' || city.owner === view.me || city.founder === view.me || returnsHome(view, city)) return null;
-  if (city.original_capital) return { burns: false, gold: 0, line: 'Taking it keeps it: an original capital is never burnt' };
-  const gold = RULES.celtsSackGoldPerPopulation * city.population;
-  return { burns: true, gold, line: `Taking it burns it: +${gold} Gold` };
-}
-
 /** Your own city's capture bounty shows from this many Gold (playtest-6 H4: "~1 Gold" was noise). */
 export const OWN_BOUNTY_SHOWN = 25;
 
-/**
- * The capture reward in Gold, or Food for Inca displays that support it (core `capture_bounty`: a Switzerland city pays from its
- * treasury), or null: none, out of sight, an owner you have not met (only a Swiss city pays, so it would name them), a Gold-only display for the Inca, or your own city's bounty too small to defend over.
- */
-export function captureBounty(view: PlayerView, city: Pick<CityView, 'owner' | 'visible' | 'capture_bounty'>, showFood = false): number | null {
-  if ((!showFood && isNoGoldPlayer(view)) || !city.visible || unmetPlayer(view, city.owner) || city.capture_bounty === undefined || city.capture_bounty === null) return null;
+/** A Swiss city's Gold at risk, paid as Food to Inca captors. Hide small domestic
+ * amounts and never reveal a city owner through the bounty before contact. */
+export function captureBounty(view: PlayerView, city: Pick<CityView, 'owner' | 'visible' | 'capture_bounty'>): number | null {
+  if (!city.visible || unmetPlayer(view, city.owner) || city.capture_bounty === undefined || city.capture_bounty === null) return null;
   return city.owner === view.me && city.capture_bounty < OWN_BOUNTY_SHOWN ? null : city.capture_bounty;
 }

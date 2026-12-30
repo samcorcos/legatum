@@ -21,7 +21,7 @@ and score ledger (`app/src/lobby.ts::newLobby,rememberDifficulty,buildSetup`,
 **AI levels (2026-11-21; 3-layer search stack promoted to default Hard 2026-12-06, #1018; Asymmetric Compute Budget Fast/Live split 2026-12-26, RFC #3236):**
 players are offered **Easy, Normal and Hard**, and all three plan only from the seat's own
 `PlayerView`. Hard is the default: for human-facing live games (browser WASM `Session`, online
-`Host`, native desktop/iOS), `make_brain` wraps every non-Training Hard seat in `SearchBrain` with
+`Host`), `make_brain` wraps every non-Training Hard seat in `SearchBrain` with
 `SearchConfig::live_hard()` (win plan, deeper `jtd=3,jta` air-aware LiveTactical joint army tactics, and the fitted position
 value, `crates/ai/src/search/`). Headless batch simulations (`legatum-sim`), CI tape pins, and
 training sweeps explicitly construct `SearchConfig::fast_hard()` (`experimental_full()`, `jtd=0`, `jta=false`)

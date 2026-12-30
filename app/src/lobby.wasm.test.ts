@@ -1,6 +1,5 @@
 // Parity of the Rust game setup rules (`crates/client/src/lobby.rs`, through `Game.lobby_call`) with the TypeScript
-// lobby they port (`lobby.ts`, `lobbySeats.ts`, the phone's `opponentsSummary`). The native phone screens build their
-// New game page from the Rust; this test keeps the two in step on random sequences of changes.
+// lobby they port (`lobby.ts`), on random sequences of changes.
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -9,8 +8,6 @@ import {
   addSlot, buildSetup, gameLine, mapSizeLabel, newLobby, notes, problems, removeSlot, setBlitz, setDifficulty,
   setMapSize, setProvinces, setSlot, activeCount, type Lobby, type MapSizeId, type Slot,
 } from './lobby';
-import { sharedTeams, teamCount, teamLabels, sheetTeams, watchingAll } from './lobbySeats';
-import { opponentsSummary } from './mobile/pregame/OpponentsPage';
 import { blitzCardLines } from './score';
 import { OWN_EVERYTHING, STARTERS_ONLY, STARTER_FACTIONS } from './purchases';
 import type { AiDifficulty } from './types';
@@ -21,8 +18,7 @@ let lobbyCall: (request: string) => string;
 
 type Page = {
   lobby: Lobby; standardLine: string; blitzLine: string; blitzLines: string[]; notes: string[]; problems: string[];
-  empires: number; mapLabel: string; opponents: string; sharedTeams: boolean; teamCount: number; watching: boolean;
-  seats: { teamLabel: number; teams: { team: number; label: number; isNew: boolean }[] }[];
+  empires: number; mapLabel: string;
 };
 type Change = Record<string, unknown> & { m: string };
 
@@ -41,7 +37,7 @@ function normal(l: Lobby): unknown {
   return { ...clean(l), slots: l.slots.map((s: Slot) => clean(s)) };
 }
 
-/** The TypeScript side of one change, as the phone's setup page makes it. */
+/** The TypeScript side of one change. */
 function applyTs(l: Lobby, c: Change): Lobby {
   switch (c.m) {
     case 'set_slot': return setSlot(l, c.seat as number, c.patch as Partial<Slot>);
@@ -90,15 +86,6 @@ function expectSame(l: Lobby, page: Page) {
   expect(page.problems).toEqual(problems(l, OWN_EVERYTHING));
   expect(page.empires).toBe(activeCount(l));
   expect(page.mapLabel).toBe(mapSizeLabel(l.mapSize));
-  expect(page.opponents).toBe(opponentsSummary(l));
-  expect(page.sharedTeams).toBe(sharedTeams(l));
-  expect(page.teamCount).toBe(teamCount(l));
-  expect(page.watching).toBe(watchingAll(l));
-  const label = teamLabels(l);
-  page.seats.forEach((seat, i) => {
-    expect(seat.teamLabel).toBe(label(l.slots[i]!.team));
-    expect(seat.teams).toEqual(sheetTeams(l, i).map((t) => ({ team: t.team, label: label(t.team), isNew: t.isNew })));
-  });
   if (problems(l, OWN_EVERYTHING).length) return;
   const ts = buildSetup(l, OWN_EVERYTHING);
   const rust = call<{ seed: number | string; width: number; height: number; blitz?: boolean; industry?: boolean; barbarians: boolean; deals: boolean; turn_limit: null; rule_experiments?: { provinces?: boolean }; players: { name: string; faction: string; team: number; is_human: boolean; difficulty?: string }[] }>({ m: 'setup', lobby: page.lobby });

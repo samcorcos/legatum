@@ -201,7 +201,7 @@ export function GoalActionDialog() {
   const close = () => set({ goalDialog: null, goalDialogUnit: null });
   const { dialogProps } = useModalDialog({
     open: up, onClose: close, reopenKey: `${kind ?? ''}:${unitId ?? ''}`, initialFocus: first, restoreFocus: true,
-    // showModal() scrolls its own first focus into view: on a phone that opens a tall confirm at its buttons, below the question.
+    // showModal() scrolls its own first focus into view: in a short window that opens a tall confirm at its buttons, below the question.
     onOpen: (el) => { el.scrollTop = 0; },
   });
   const goal = me && greatDeed(me.faction);

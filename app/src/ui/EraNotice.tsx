@@ -14,7 +14,6 @@ import './EraNotice.css';
 /** How long a rival's era banner stays over the map. */
 const ERA_NOTICE_MS = 7000;
 
-/** Moved to `rivalNotices.ts` (shared with the phone's notice, `mobile/moments/RivalNotice.tsx`). */
 export { rivalPointNotices, type EraNoticeLine, type PointNotice };
 
 /** Rival empires entering an era this turn (`rivalNotices.ts`). */

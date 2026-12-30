@@ -14,9 +14,8 @@ import './minimap.css';
 import { useCityAlarms } from '../ui/useCityAlarms';
 import { cityNear, drawMinimapBase, drawMinimapOverlay, minimapLayout, miniToWorld, type MinimapInk, type MinimapLayout } from './minimapView';
 
-// Civ-style minimap: the whole map at small scale, from the viewer's knowledge only. Desktop and
-// tablet get a corner panel under the turn dock (or beside it where the bottom row is free); the
-// phone shell draws the same map in its world map sheet. See map/minimap.ts for what is drawn.
+// Civ-style minimap: the whole map at small scale, from the viewer's knowledge only. A corner
+// panel under the turn dock (or beside it where the bottom row is free). See map/minimapView.ts for what is drawn.
 
 const COLLAPSED_KEY = 'legatum.minimap.collapsed';
 
@@ -76,8 +75,7 @@ function minimapBase(view: PlayerView, layout: MinimapLayout, dpr: number): { ca
   return { canvas: c, drawn };
 }
 
-/** The minimap's drawing and its tap and drag: the desktop panel and the phone shell's world
- * map sheet (mobile/shell/MapTools.tsx) all draw with this one. */
+/** The minimap's drawing and its tap and drag. */
 export function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [dpr, setDpr] = useState(() => Math.min(2, globalThis.devicePixelRatio || 1));
@@ -277,24 +275,6 @@ export function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) 
       />
       {tip && <span className="minimap-tip" aria-hidden="true" style={{ left: tip.x, top: tip.y }}>{tip.name}</span>}
     </div>
-  );
-}
-
-/** The key to the minimap's marks, the alarm rings only while one is drawn. `label` names it for a screen reader (the phone's world map sheet: World map key). */
-export function MinimapLegend({ label }: { label: string }) {
-  const alarms = useCityAlarms();
-  return (
-    <ul className="minimap-legend" aria-label={label}>
-      <li><i className="mk city" aria-hidden="true" />City</li>
-      <li><i className="mk capital" aria-hidden="true" />Capital</li>
-      <li><i className="mk scout" aria-hidden="true" />Your scout</li>
-      <li><i className="mk unit" aria-hidden="true" />Unit</li>
-      <li><i className="mk view" aria-hidden="true" />Your view</li>
-      {alarms.some((a) => a.kind === 'attack') && <li><i className="mk attack" aria-hidden="true" />Under attack</li>}
-      {alarms.some((a) => a.kind === 'approach') && <li>
-        {/* Seven whole dashes round the ring, as an SVG: a dashed CSS border leaves uneven ones at this size. */}
-        <svg className="mk approach" viewBox="0 0 14 14" aria-hidden="true"><circle className="line" cx="7" cy="7" r="6.5" /><circle cx="7" cy="7" r="4.8" pathLength={35} strokeDasharray="3 2" /></svg>Army closing</li>}
-    </ul>
   );
 }
 

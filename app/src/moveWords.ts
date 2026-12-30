@@ -1,4 +1,4 @@
-// A unit's moves for the coming turn in words, shared by the desktop unit panel and the phone's tray and unit page.
+// A unit's moves for the coming turn in words (the unit panel).
 
 import { RAILWAY_MOVES, ROAD_MOVES } from './data';
 

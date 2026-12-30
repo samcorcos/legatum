@@ -11,7 +11,7 @@
 //! do): without one it says so and passes, unless LEGATUM_REQUIRE_GPU is set.
 //!
 //! `MARKS_CASES=1 cargo test -p legatum-render --test marks -- --ignored --nocapture` prints fresh case lines from
-//! the save (the marks are worked out by `legatum-client`, as the native session does).
+//! the save (the marks are worked out by `legatum-client`).
 //! `MARKS_DUMP=<dir>` writes the native frames (`native_<n>.rgba`).
 
 mod common;
@@ -257,7 +257,6 @@ fn cases() -> Vec<Value> {
         .max_by_key(|t| (t.distance(other.pos), t.q, t.r))
         .expect("somewhere to go");
     let marks = Marks {
-        advisor: None,
         selected: Some(unit.pos),
         reach: reach.clone(),
         reach_from: Some(unit.pos),
@@ -297,7 +296,7 @@ fn cases() -> Vec<Value> {
     };
     let mut first = mid(unit.pos, target);
     first["zoom"] = 1.2.into();
-    // The same unit with its route ordered (no tap waiting), zoomed out on a phone's dense screen.
+    // The same unit with its route ordered (no tap waiting), zoomed out on a dense screen.
     let mut ordered = marks.clone();
     if let Some(r) = &mut ordered.route {
         r.confirm = false;
@@ -368,13 +367,12 @@ fn cases() -> Vec<Value> {
             attack: false,
             colour: [154, 51, 34, 255],
             labels: Vec::new(),
-            raised: false,
         }),
         ..Marks::default()
     };
     let mut seventh = mid(base, base);
     seventh["zoom"] = 0.6.into();
-    // A camp in sight and one only remembered, at a phone's opening zoom.
+    // A camp in sight and one only remembered.
     let camps = Marks {
         camps: vec![
             CampMark {
@@ -406,7 +404,7 @@ fn cases() -> Vec<Value> {
     ninth["zoom"] = 1.2.into();
     let mut tenth = ninth.clone();
     tenth["zoom"] = 0.45.into();
-    // The screen's dark edge, on a phone's shape.
+    // The screen's dark edge, on a tall shape.
     let mut edge = with_map(&Marks::default());
     edge["vignette"] = true.into();
     vec![
@@ -424,7 +422,7 @@ fn cases() -> Vec<Value> {
     ]
 }
 
-/// The Settle lens's marks for the view with no founder selected, as the native session lists them (`lens.rs`).
+/// The Settle lens's marks for the view with no founder selected.
 fn settle_marks(view: &PlayerView) -> Vec<SettleMark> {
     use legatum_client::lens::{Lens, settle_sites};
     let sites = settle_sites(view, Lens::Settle, None, &[]);
@@ -501,7 +499,6 @@ fn changing_the_marks_repaints_no_chunk() {
             .collect();
         let to = reach.last().copied().unwrap_or(u.pos);
         assert!(overlay.set(Marks {
-            advisor: None,
             selected: Some(u.pos),
             reach,
             reach_from: Some(u.pos),
@@ -595,16 +592,4 @@ fn chunk_uploads_are_bounded_per_frame() {
          2 a frame: worst {worst:.1} ms over {} frames",
         frames.len()
     );
-}
-
-#[test]
-fn a_seal_is_a_png_of_the_factions_glyph() {
-    let terrain = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/public/terrain");
-    let png =
-        legatum_render::pieces::art::seal_png(&terrain, legatum_core::Faction::Switzerland, 48)
-            .expect("the Swiss seal");
-    assert_eq!(&png[1..4], b"PNG");
-    let img = image::load_from_memory(&png).unwrap().to_rgba8();
-    assert_eq!(img.dimensions(), (48, 48));
-    assert!(img.pixels().any(|p| p[3] > 200), "the glyph is drawn");
 }

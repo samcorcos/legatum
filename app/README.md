@@ -1,6 +1,6 @@
 # Legatum app
 
-The React/Vite web UI. The Rust engine runs inside it as WASM (`crates/wasm`, built into `src/wasm-pkg`). The game ships only as a static web app: there is no desktop app and no server program.
+The React/Vite web UI. The Rust engine runs inside it as WASM (`crates/wasm`, built into `src/wasm-pkg`). The game ships as a static web app: the desktop app ([desktop/](../desktop/README.md)) wraps the same build, and there is no server program.
 
 ## Web (development)
 

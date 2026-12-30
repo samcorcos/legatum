@@ -1,8 +1,8 @@
 //! Pure-Rust FFI validation, overflow guards, and frame-slot accounting shared between the
 //! `wasm32` [`crate::WebMap`] wrapper and native deterministic stress tests.
 //!
-//! Kept free of `legatum-render/landscape` so native workspace builds never unify the optional
-//! 3D-map feature into `legatum-native`.
+//! Kept free of `legatum-render/landscape` so other workspace builds never compile the optional
+//! 3D-map feature.
 
 use std::sync::{
     Arc,
