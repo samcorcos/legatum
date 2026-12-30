@@ -1721,6 +1721,7 @@ fn an_offer_naming_a_fallen_byzantiums_cities_lapses() {
     let offer = Order::ProposeSettlement {
         to: w.s.team_of(B),
         cities: vec![w.b[1]],
+        impose: false,
     };
     let (mut s, _) = turn(&w.s, &[(A, offer)]);
     let sign = answer(&s, true);

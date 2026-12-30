@@ -6,20 +6,20 @@ Files are `sparta-<chapter>-<route>.webp`. Entries below are numbered by these s
 | --- | --- | --- |
 | 1-1 | Take the rich valley | existing (half the harvest) |
 | 1-2 | Raise boys as soldiers | existing |
-| 2-1 | Free the city and leave | none yet: the game shows the seal |
-| 2-2 | Camp on their doorstep | none yet: the game shows the seal |
-| 3-1 | Refuse the peace | none yet: the game shows the seal |
+| 2-1 | Free the city and leave | OpenAI (#4190) |
+| 2-2 | Camp on their doorstep | OpenAI (#4190) |
+| 3-1 | Refuse the peace | OpenAI (#4190) |
 | 3-2 | Build the hill city | existing (uphill to Mystras) |
-| 4-1 | Camp round the capital | none yet: the game shows the seal |
-| 4-2 | Lend out your captains | none yet: the game shows the seal |
+| 4-1 | Camp round the capital | OpenAI (#4190) |
+| 4-2 | Lend out your captains | OpenAI (#4190) |
 | 5-1 | Beat them on the beach | existing (the sickles of Diros) |
 | 5-2 | Rebuild Sparta | existing |
-| 6-1 | Call the emigrants home | none yet: the game shows the seal |
-| 6-2 | Live on their letters | none yet: the game shows the seal |
-| 7-1 | Answer the call for help | none yet: the game shows the seal |
+| 6-1 | Call the emigrants home | OpenAI (#4190) |
+| 6-2 | Live on their letters | OpenAI (#4190) |
+| 7-1 | Answer the call for help | OpenAI (#4190) |
 | 7-2 | Run the old road | existing (the long run) |
 | 8-1 | Help the freed city | existing (ancient Messene) |
-| 8-2 | Stand with the few | none yet: the game shows the seal |
+| 8-2 | Stand with the few | OpenAI (#4190) |
 
 ## OpenAI paintings for #3522
 
@@ -57,3 +57,37 @@ Greek road to Sparta October 1982, British airmen retracing the ancient route on
 
 Rejected trials
 5-1 Diros Mani in Greece, 1826. Two Greek village women in early 19th century long dark wool skirts, linen blouses, red woven sashes, white headscarves seen from behind turning from golden harvest field toward tiny landing boats on turquoise bay below. A prominent single iron crescent harvest sickle with wooden handle resting on a foreground wheat sheaf. A Mani stone tower on right. No combat. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+## OpenAI paintings for #4190
+
+2026-12-30 · OpenAI built-in image_gen.imagegen, transparent_background=false. Lanczos3 to 768×512 WebP, quality 82, effort 6.
+
+Appended to each prompt:
+Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Refined nineteenth-century academic naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed adults from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers’ marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### sparta-2-1: Free the city and leave
+Attica, 510 BC. Seen from behind, a column of archaic Greek hoplites withdrawing along the dusty road from Athens. Plain unmarked large round bronze shields on their left arms, simple bronze Corinthian helmets with small dark horsehair crests, bronze bell cuirasses, short madder chitons. The receding rocky Acropolis behind them at far left has a low massive irregular stone wall and a single modest archaic tiled sanctuary. Olive groves. No Parthenon or classical gateway. No prisoners.
+
+### sparta-2-2: Camp on their doorstep
+Decelea, 413 BC, at the edge of a pine covered ridge overlooking the broad hazy Attic plain. A Spartan soldier with long hair in a red wool cloak and plain bronze conical pilos helmet watches from behind a rough dry stone and timber field fortification, large unmarked bronze round shield leaning against it. Small distant rocky Acropolis near the horizon, sea glimmering far beyond. Grey winter light and frost on grass. No modern city.
+
+### sparta-3-1: Refuse the peace
+Mani coast, southern Greece, 1480. A small boat with Greek rebels rowing off a rugged pale rocky beach towards a Neapolitan Mediterranean galley anchored just offshore. Long low slender wooden hull, many long oars, one long oblique yard carrying a furled lateen sail. Foreground from behind one captain in long dark crimson wool caftan with a broad woven belt and dark tall brimless felt hat steps aboard the little boat. Limestone slopes, choppy sea. No firearms or monuments.
+
+### sparta-4-1: Camp round the capital
+Siege of Tripolitsa, central Peloponnese, 1821. Quiet subdued wide view from an empty Greek camp, a rough trench with low parapet of rocks, two small patched canvas wedge tents and a blackened iron cooking pot on cold stones. Across the flat dry plain a distant low walled town of tiled roofs and thin Ottoman minarets, mountain ranges. Overcast leaden morning. No smoke, people, spectacle, destruction or victims.
+
+### sparta-4-2: Lend out your captains
+Ionian islands about 1810. From behind a Greek captain in British service in a short scarlet embroidered wool jacket over a linen shirt, white pleated knee length fustanella, red wool sash and red fez with dark tassel, standing on the rocky shore watching a small British wooden two-masted brig with square rig and furled sails off a green mountainous island. Blue-green water. Olive tree to one side. No epaulettes, weapons or standards.
+
+### sparta-6-1: Call the emigrants home
+New York 1912. Greek emigrants boarding an ocean liner to return to Greece, backs turned, seen from the wharf. Men in dark wool three piece suits, flat cloth caps and brown felt hats carrying small worn leather valises climb a stout wooden gangplank into an open side door of a large riveted black steamship hull, white upper decks, lifeboats and one ochre funnel with black rim visible. Hazy industrial piers behind, grey autumn day. No signs, markings or troops.
+
+### sparta-6-2: Live on their letters
+Laconia, Greece circa 1910. Rustic stone kitchen, close still life foreground of a plain unmarked opened paper envelope face down on a worn wooden table with a small stack of worn silver coins mostly seen edge on, folded paper with writing hidden, brass oil lamp. Through open wooden shutters a small village of red tiled roofs among olive groves below high rugged Mount Taygetus. Warm morning sunlight. No people, visible writing, stamps, inscriptions or banknotes.
+
+### sparta-7-1: Answer the call for help
+Greek Sparta Battalion, Korea, January 1951. Two Greek infantrymen viewed from behind wearing plain olive American M1 steel helmets, heavy olive drab field parkas and webbing crouch in a shallow earth foxhole on a snow-covered ridge, watching dark folded Korean hills at deep blue twilight. A wood stock M1 Garand rifle resting on sandbags pointing away. Bare branches rimmed with snow, cold air. No enemies, firing, insignia or wounded.
+
+### sparta-8-2: Stand with the few
+Thermopylae in 480 BC. Wide elevated view down the ancient narrow coastal pass with a precipitous rugged limestone mountainside at left and the still blue waters of the Malian Gulf immediately at right. A compact line of Greek allies and Spartan hoplites seen from behind blocking the narrow track, bronze helmets, a mixture of madder red and undyed wool tunics, overlapping plain round shields, vertical ash spears with small iron points. Soft dawn haze. No letters on shields, no statues, no enemies or violence.

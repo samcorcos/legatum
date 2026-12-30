@@ -26,7 +26,9 @@ use legatum_core::forecast::{
     city_fire_outcome, primitive_odds,
 };
 use legatum_core::view::{CityView, PlayerView, UnitView};
-use legatum_core::{Breakdown, BuildingKind, Faction, Hex, Order, PlayerId, UnitId, UnitKind};
+use legatum_core::{
+    Breakdown, BuildingKind, CityId, Faction, Hex, Order, PlayerId, UnitId, UnitKind,
+};
 use serde::Serialize;
 
 /// What a line or a headline claims, which colours it.

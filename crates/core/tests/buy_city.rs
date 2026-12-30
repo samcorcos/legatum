@@ -1718,7 +1718,10 @@ fn provinces_and_campaigns_follow_the_fall() {
         let mut run = next.player(swiss).provinces.hand_run.clone();
         run.sort();
         assert_eq!(run, [ours, theirs, held], "limited {limited}");
-        for g in &next.player(swiss).campaigns {
+        let groups = &next.player(swiss).campaigns;
+        let kept: Vec<_> = groups.iter().map(|g| g.city).collect();
+        assert_eq!(kept, [held, lost, ours], "limited {limited}");
+        for g in groups {
             assert_eq!(g.stopped, None, "limited {limited}, {}", g.name);
         }
     }

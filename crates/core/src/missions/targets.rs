@@ -96,10 +96,7 @@ fn nameable(state: &GameState, p: PlayerId, c: &City, aim: Aim) -> bool {
 /// Whether a Peace could still give `c` back. In Limited wars taking Constantinople ends Byzantium,
 /// so nobody is left to have it (`buy_city::collapse`).
 fn returnable(state: &GameState, c: &City) -> bool {
-    !(c.is_capital
-        && crate::limited_wars::enabled(state)
-        && crate::buy_city::collapse_on(state)
-        && state.player(c.owner).faction == Faction::Byzantium)
+    !(crate::limited_wars::enabled(state) && crate::buy_city::falls_with(state, c))
 }
 
 /// Whether a finished `Take` was already credited with `city` in the War `p` fights with `of` now.

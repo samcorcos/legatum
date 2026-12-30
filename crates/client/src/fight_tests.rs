@@ -277,7 +277,7 @@ fn taking_constantinople_says_what_is_kept_and_what_turns_barbarian() {
     let read = |view: &PlayerView| {
         let (c, ..) = card_in(view, soldier, to, AttackMode::Melee, &[]);
         let vp = note(&c, "capital-vp").expect("a capital's point");
-        (c.warn.expect("the fall"), vp)
+        (note(&c, "last-city").expect("the fall"), vp)
     };
     let name = s.cities[&capital].name.clone();
     let now = format!("+1 VP while you hold {name}");

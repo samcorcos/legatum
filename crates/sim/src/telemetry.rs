@@ -1745,7 +1745,7 @@ pub struct GameTelemetry {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub capital_falls: Vec<crate::capital_fall::CapitalFallRecord>,
     /// Byzantine capitals taken and returned the same turn (Limited wars). Older reports omit it.
-    #[serde(default, skip_serializing_if = "is_zero")]
+    #[serde(default, skip_serializing_if = "crate::stats::is_zero")]
     pub capital_returns: u32,
     /// Units disbanded for unpaid upkeep (`rules::cities::pay_gold`), by owner seat.
     #[serde(default)]
