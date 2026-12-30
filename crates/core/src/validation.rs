@@ -94,6 +94,9 @@ pub fn check_state(state: &GameState) -> Result<(), String> {
         {
             return Err(format!("Player {} counters are out of range", p.id.0));
         }
+        if p.stock.values().any(|n| !(1..=MAX_STORED).contains(n)) {
+            return Err(format!("Player {} stockpiles are out of range", p.id.0));
+        }
         if p.science_history
             .iter()
             .any(|&n| !(0..=MAX_STORED).contains(&n))
@@ -417,20 +420,6 @@ fn check_references(state: &GameState) -> Result<(), String> {
                 .any(|r| bad_proposal_resources(&r.proposal))
         {
             return fail("a treaty offer has invalid strategic resource terms");
-        }
-        if d.resource_deals.iter().any(|r| {
-            !player(r.from)
-                || !player(r.to)
-                || r.from == r.to
-                || !crate::resources::is_strategic(r.resource)
-                || r.amount <= 0
-                || r.amount > crate::diplomacy::MAX_DEAL_RESOURCE
-                || r.turns_left == 0
-                || r.turns_left > crate::diplomacy::RESOURCE_DEAL_TURNS
-        }) {
-            return fail(
-                "a strategic resource lease has invalid empires, resource, amount or duration",
-            );
         }
     }
     use crate::history::Chronicle;

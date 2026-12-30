@@ -168,8 +168,8 @@ pub const SETTLER_MIN_POP: i32 = 2;
 pub const START_GOLD: i32 = 60;
 /// Fixed duration in turns for Gold-per-turn (GPT) diplomatic deal obligations.
 pub const GPT_DEAL_TURNS: u32 = 30;
-/// Fixed duration in turns for strategic resource supply lease obligations.
-pub const RESOURCE_DEAL_TURNS: u32 = 30;
+/// Fixed duration in turns for Food deals.
+pub const FOOD_DEAL_TURNS: u32 = 30;
 /// Military units per empire (not per city) with no gold upkeep. Scouts never count
 /// (`pays_upkeep`).
 pub const FREE_MILITARY_UNITS: i32 = 2;
@@ -211,9 +211,9 @@ pub const YAM_RELAY_STATION_COST: i32 = 600;
 pub const ROADWORKS_COST: i32 = 140;
 /// Siege (user decision 2026-10-22; Iron-only rules 75 / #639, 2026-11-30): an upgrade
 /// that makes one land military unit ignore enemy Walls when it attacks a city. Costs 0 Gold and
-/// is gated solely by 1 Iron supply (`SIEGE_USES_IRON`), Mathematics, own territory, and the unit's turn.
+/// is gated solely by its materials (`SIEGE_USES_IRON`), Mathematics, own territory, and the unit's turn.
 pub const SIEGE_BASE_GOLD: i32 = 0;
-/// Each Siege unit uses 1 Iron supply while it exists, as the Pikeman does.
+/// Siege costs Steel (Iron without Industry), once (`industry::siege_supply_kind`).
 pub const SIEGE_USES_IRON: bool = true;
 pub const ROADWORKS_RANGE: i32 = 8;
 pub const RAILWAYS_ROADWORKS_RANGE: i32 = 12;

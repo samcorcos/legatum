@@ -6,16 +6,14 @@
 
 use super::*;
 use crate::rules::cities::{advance_queue_with_planning, announce_start, egypt_building};
-use crate::{economy, resources};
+use crate::{economy, stockpile};
 
 /// Whether the city could start `item` now. An imported resource arrives by road, so `sight`
 /// matters here too. A city always sees its own land and the tiles beside it.
 fn can_start(state: &GameState, c: &City, item: ProductionItem, sight: Option<&BitSet>) -> bool {
-    let supply =
-        sight.and_then(|v| resources::ViewSupply::planning_with_visible(state, c.owner, v));
     economy::production_blocker(state, c, item, true).is_none()
         && economy::placement_blocker(state, c, item).is_none()
-        && resources::start_check_with_supply::<String>(state, c, item, supply.as_ref()).is_none()
+        && stockpile::start_blocker(state, c, item).is_none()
 }
 
 /// The city's own tiles, nearest first.

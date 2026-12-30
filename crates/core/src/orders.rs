@@ -35,9 +35,9 @@ pub enum Order {
         /// Food supplied each turn. The proposer gives a positive amount or asks for a negative one.
         #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
         food_per_turn: i32,
-        /// Deals (`GameSetup::deals`): strategic resource supply leased for `RESOURCE_DEAL_TURNS`
-        /// (30) turns after the deal takes effect. Positive: proposer supplies recipient; negative:
-        /// recipient supplies proposer. Omitted when empty.
+        /// Deals (`GameSetup::deals`): strategic resources that change hands once, when
+        /// the deal takes effect. Positive: the proposer gives them; negative: the recipient does.
+        /// Omitted when empty.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         resources: Vec<crate::diplomacy::ResourceTerm>,
     },

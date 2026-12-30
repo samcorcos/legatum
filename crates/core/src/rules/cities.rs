@@ -207,15 +207,6 @@ fn check_order(
     {
         return crate::missions::check_order(state, player, chapter, route, city);
     }
-    let supply = || {
-        if let Some(vis) = planning_visible {
-            crate::resources::ViewSupply::planning_with_visible(state, player, vis)
-        } else if planning {
-            crate::resources::ViewSupply::planning(state, player)
-        } else {
-            None
-        }
-    };
     match *order {
         Order::SetCityAutomation { city, picked, .. } => {
             owned_city(state, player, city)?;
@@ -265,12 +256,7 @@ fn check_order(
                 ));
             }
             if c.producing != Some(item)
-                && let Some(reason) = crate::resources::start_check_with_supply::<String>(
-                    state,
-                    c,
-                    item,
-                    supply().as_ref(),
-                )
+                && let Some(reason) = crate::stockpile::start_blocker(state, c, item)
             {
                 return Err(format!(
                     "{} cannot start {}: {reason}",
@@ -304,12 +290,7 @@ fn check_order(
                 // Only the head starts now; later items pay when they start.
                 if index == 0
                     && !continuing
-                    && let Some(reason) = crate::resources::start_check_with_supply::<String>(
-                        state,
-                        c,
-                        item,
-                        supply().as_ref(),
-                    )
+                    && let Some(reason) = crate::stockpile::start_blocker(state, c, item)
                 {
                     return Err(format!(
                         "{} cannot start {}: {reason}",
@@ -335,12 +316,11 @@ fn check_order(
             if bought.contains(&city) {
                 return Err(format!("{} already bought something this turn", c.name));
             }
-            if let Some((_, reason)) = economy::buy_check_with_supply::<String>(
+            if let Some((_, reason)) = economy::buy_check::<String>(
                 state,
                 c,
                 item,
                 economy::buy_cost_for(state, c, item),
-                supply().as_ref(),
             ) {
                 return Err(reason);
             }
@@ -515,6 +495,7 @@ fn apply_order(
         Order::BuyItem { city, item } => {
             let gold = economy::buy_cost_for(state, &state.cities[&city], item).expect("checked");
             state.player_mut(player).gold -= gold;
+            crate::stockpile::pay_item(state, player, item);
             if matches!(item, ProductionItem::Unit { unit } if data::unit_stats(unit).military) {
                 state.player_mut(player).military_purchases += 1;
             }
@@ -668,17 +649,12 @@ fn validate_city_orders_with_manual(
     player: PlayerId,
     orders: &[Order],
 ) -> (Vec<OrderError>, GameState, BTreeSet<CityId>) {
-    let deals = state.diplomacy.as_ref().is_some_and(|d| {
-        d.resource_deals
-            .iter()
-            .any(|deal| deal.from == player || deal.to == player)
-    });
     // A city that begins a mission picks its first item from what the empire sees.
     let begins = orders
         .iter()
         .any(|o| matches!(o, Order::PursueMission { .. }));
     let owned_visible =
-        (deals || begins).then(|| crate::visibility::visible_tiles(state, state.team_of(player)));
+        begins.then(|| crate::visibility::visible_tiles(state, state.team_of(player)));
     validate_city_orders_with_manual_visible(state, player, orders, owned_visible.as_ref())
 }
 
@@ -2003,14 +1979,8 @@ pub(crate) fn advance_queue_with_planning(
         let automated = state.cities[&id].auto_queued == Some(item);
         let c = &state.cities[&id];
         let invalid = economy::production_blocker(state, c, item, true);
-        let supply = planning
-            .filter(|&(p, _)| p == c.owner)
-            .and_then(|(p, vis)| {
-                crate::resources::ViewSupply::planning_with_visible(state, p, vis)
-            });
-        let temporary = economy::placement_blocker(state, c, item).or_else(|| {
-            crate::resources::start_check_with_supply::<String>(state, c, item, supply.as_ref())
-        });
+        let temporary = economy::placement_blocker(state, c, item)
+            .or_else(|| crate::stockpile::start_blocker(state, c, item));
         if let Some(reason) = invalid.as_ref().or(temporary.as_ref()) {
             if invalid.is_some() || !c.production_queue_notified.contains(&item) {
                 events.push(Event::OrderFailed {
@@ -2321,6 +2291,7 @@ fn produce_with_planning(
     if state.cities[&id].production_stored < cost || !complete_item(state, id, item, events) {
         return;
     }
+    crate::stockpile::pay_item(state, state.cities[&id].owner, item);
     let egypt = egypt_building(state, &state.cities[&id], item);
     let c = state.cities.get_mut(&id).expect("city exists");
     if egypt {

@@ -3,21 +3,17 @@
 //! Food is pooled, so no rule says whose Food feeds whom. This picks one answer for the picture: what a city
 //! gives up beyond what comes back to it goes to the nearest cities that gain. Every city that gains is sent
 //! exactly what it gains (the road bonus included), and no other city is sent anything. A deal names two empires and
-//! no city. Its goods take the shortest open road between a city of each, Food only from or to the road network that the
+//! no city. Its Food takes the shortest open road between a city of each, only from or to the road network that the
 //! forecast says supplies or gets it. From there the viewer's own caravans carry on,
 //! unless that city shares in no network and the Food ends there.
 //! Nothing in the rules reads this.
 use crate::bitset::BitSet;
 use crate::food::{Flow, Leg};
-use crate::resources::Resource;
 use crate::roads::{self, CommercialSight};
 use crate::state::GameState;
 use crate::types::{CityId, PlayerId};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-
-/// How much Food one unit of a leased resource counts for as a load.
-pub const RESOURCE_LOAD: i32 = 5;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Caravan {
@@ -55,8 +51,7 @@ impl Traffic {
             };
             let state = &*crate::deal_start::DealStart::carried(state, p.id);
             let (food, legs) = crate::food::forecast_flows_and_legs(state, p.id, None);
-            let leases = crate::resources::effective_resource_transfers_visible(state, p.id);
-            let trades = trades(p.id, legs, &crate::diplomacy::signed_leases(p.id, &leases));
+            let trades = trades(p.id, legs);
             let roads = CommercialSight::with_visible(state, p.id, seen.clone());
             let known = state
                 .cities
@@ -111,29 +106,23 @@ impl Traffic {
     }
 }
 
-/// Goods between the viewer and another empire each turn, positive for what the viewer gets.
+/// Food between the viewer and another empire each turn, positive for what the viewer gets.
 #[derive(Clone, Debug)]
 pub(crate) struct Trade {
     pub with: PlayerId,
     pub food: i32,
-    pub resources: i32,
     /// The viewer's cities that they can leave from or come in at. All of them if `None`.
     pub cities: Option<Vec<CityId>>,
     /// Whether the Food counts in the sharing between the viewer's cities.
     pub pooled: bool,
 }
 
-/// The viewer's Food, and one trade for each partner and direction from its signed leases.
+/// The viewer's Food deals.
 pub(crate) fn trades(
     viewer: PlayerId,
     food: Vec<Leg>,
-    leases: &[(PlayerId, Resource, i32)],
 ) -> Vec<Trade> {
-    let mut sums: BTreeMap<(PlayerId, bool), i32> = BTreeMap::new();
-    for &(with, _, n) in leases {
-        *sums.entry((with, n > 0)).or_default() += n;
-    }
-    let food = food.into_iter().map(|leg| {
+    food.into_iter().map(|leg| {
         let (with, food) = if leg.to == viewer {
             (leg.from, leg.food)
         } else {
@@ -142,18 +131,10 @@ pub(crate) fn trades(
         Trade {
             with,
             food,
-            resources: 0,
             cities: Some(leg.cities),
             pooled: leg.pooled,
         }
-    });
-    food.chain(sums.into_iter().map(|((with, _), resources)| Trade {
-        with,
-        food: 0,
-        resources,
-        cities: None,
-        pooled: false,
-    }))
+    })
     .collect()
 }
 
@@ -233,7 +214,7 @@ pub(crate) fn caravans(
         let Some((_, own, mut road)) = shortest else {
             continue;
         };
-        let load = trade.food + trade.resources * RESOURCE_LOAD;
+        let load = trade.food;
         // What the nearest city hands on, or has to gather first. One that breaks even has no flow of its own.
         if trade.pooled {
             *gains.entry(own).or_default() -= trade.food;
@@ -445,24 +426,23 @@ mod tests {
     #[test]
     fn a_deal_runs_between_the_nearest_cities_and_goes_on_from_there() {
         let (s, sight) = fork([A, B, A, A]);
-        let trade = |food, resources| Trade {
+        let trade = |food| Trade {
             with: B,
             food,
-            resources,
             cities: None,
             pooled: true,
         };
-        let sold = see(&s, &sight, [0; 4], &[trade(0, -2)]);
+        let sold = see(&s, &sight, [0; 4], &[trade(-10)]);
         assert_eq!(
             (sold.len(), sold[0].1, sold[0].2),
-            (1, 2, 2 * RESOURCE_LOAD)
+            (1, 2, 10)
         );
         let gate = sold[0].0;
         // 12 Food come in at that city, and 8 of them are for city 3.
         let mut net = [0; 4];
         net[gate - 1] += 4;
         net[2] += 8;
-        let mut rows = see(&s, &sight, net, &[trade(12, 0)]);
+        let mut rows = see(&s, &sight, net, &[trade(12)]);
         rows.sort_unstable();
         let mut want = vec![(2, gate, 12)];
         if gate != 3 {
@@ -479,7 +459,6 @@ mod tests {
         let trade = |food| Trade {
             with: B,
             food,
-            resources: 0,
             cities: None,
             pooled: true,
         };
@@ -506,8 +485,7 @@ mod tests {
         let known = BTreeSet::from([CityId(1), CityId(3), CityId(4)]);
         let trades = [Trade {
             with: B,
-            food: 0,
-            resources: 1,
+            food: 1,
             cities: None,
             pooled: true,
         }];

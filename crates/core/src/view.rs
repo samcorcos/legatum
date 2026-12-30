@@ -662,29 +662,6 @@ pub struct UnitView {
     /// (e.g. `[Machines]` for Cavalry → Early Tank, `[Munitions]` for Musketman → Rifleman).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub upgrade_supply_needs: Vec<crate::industry::SupplyKind>,
-    /// Any visible unit short of the strategic supply it needs: it fights with
-    /// `resources::UNSUPPLIED_STRENGTH_PERCENT` less strength until supply returns.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub unsupplied: Option<crate::resources::Resource>,
-    /// Industry (Beta) (#3333, #3691): manufactured good (`Steel`, `Munitions`, `Machines`) this
-    /// unit's body is currently short of; fights at −25% strength (`unsupplied_loss`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub unsupplied_manufactured: Option<crate::industry::ManufacturedGood>,
-    /// Rocket Artillery may be short of Munitions and Microchips together.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub also_unsupplied: Option<crate::industry::ManufacturedGood>,
-    /// Industry (Beta) (#3691): true when this unit's equipped pre-Industrial Siege is short of
-    /// `Steel` (kept distinct from `unsupplied_manufactured` so units with both body and Siege
-    /// supply never conflate which slot is idle).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub unsupplied_siege_steel: bool,
-    /// Industry (Beta) (#3333): true whenever `unsupplied_manufactured` or `unsupplied_siege_steel` is set.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub unsupplied_steel: bool,
-    /// The strength an unsupplied unit loses in every fight (the forecast's "No Iron supply"
-    /// line): show `strength - unsupplied_loss`, "27, was 36: no Iron".
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub unsupplied_loss: Option<i32>,
     /// Own units: why the upgrade can't take the supply it needs now (the build card's sentence).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub upgrade_supply_blocker: Option<String>,
@@ -755,12 +732,6 @@ impl UnitView {
             upgrade_breakdown: None,
             upgrade_need: self.upgrade_need,
             upgrade_supply_needs: Vec::new(),
-            unsupplied: self.unsupplied,
-            unsupplied_manufactured: self.unsupplied_manufactured,
-            also_unsupplied: self.also_unsupplied,
-            unsupplied_siege_steel: self.unsupplied_siege_steel,
-            unsupplied_steel: self.unsupplied_steel,
-            unsupplied_loss: self.unsupplied_loss,
             upgrade_supply_blocker: None,
             upgrade_held_back: None,
             upgrade_full_plan: None,
@@ -821,9 +792,6 @@ pub struct ProductionOption {
     /// A human player's map highlights the affected Farms.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fertilizer_farms: Vec<Hex>,
-    /// Empire Machines capacity after this Factory commits its Steel to ammonia.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub plant_machines_after: Option<i32>,
     /// Progress this item would have if selected now: its own progress when active, else its
     /// banked progress plus any unassigned Production (overflow, idle banking).
     pub production_stored: i32,
@@ -942,13 +910,6 @@ pub struct UnavailableOption {
     pub production_banked: i32,
 }
 
-/// A building tier yielding nothing for lack of strategic supply ("Factory idle: no Coal").
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct IdleBuilding {
-    pub building: BuildingKind,
-    pub resource: crate::resources::Resource,
-}
-
 /// The current owner captured this city on `turn` (the chronicle records every capture).
 fn taken_on(state: &GameState, c: &City, turn: u32) -> bool {
     state.history.chronicle.iter().rev().any(|e| {
@@ -1013,9 +974,6 @@ pub struct CityDetail {
     pub building_rate: i32,
     pub buy_cost: Option<i32>,
     pub buildings: Vec<BuildingKind>,
-    /// Building tiers idle for lack of strategic supply: they yield nothing until it returns.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub idle_buildings: Vec<IdleBuilding>,
     pub options: Vec<ProductionOption>,
     /// Researched units and buildings this city can't choose or queue right now, with the
     /// reason (a Settler at population 1, a building's population gate or missing lower
@@ -1210,18 +1168,6 @@ pub struct AircraftView {
     /// when it cannot upgrade.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub upgrade_options: Vec<AircraftUpgradeOption>,
-    /// The supply missing at its base; an unsupplied plane strikes and intercepts at a penalty.
-    #[serde(default)]
-    pub unsupplied: Option<crate::resources::Resource>,
-    /// Industry (Beta) (#3691): first missing manufactured good for the combat breakdown.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub unsupplied_manufactured: Option<crate::industry::ManufacturedGood>,
-    /// Second shortage for a bomber missing both Machines and Munitions.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub also_unsupplied: Option<crate::industry::ManufacturedGood>,
-    /// Industry (Beta) (#3333): true whenever `unsupplied_manufactured` is set.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub unsupplied_steel: bool,
     /// What it regains on a turn it rests in its hangar (no order, no interception).
     #[serde(default)]
     pub resting_heal: Breakdown,
@@ -1254,8 +1200,6 @@ pub fn aircraft_views(state: &GameState, team: TeamId) -> Vec<AircraftView> {
         .iter()
         .filter_map(|a| {
             let owner = state.cities.get(&a.city)?.owner;
-            let mut shortages = crate::resources::aircraft_shortages(state, a).map(|(m, _)| m);
-            let missing = shortages.next();
             (state.team_of(owner) == team).then_some(AircraftView {
                 id: a.id,
                 owner,
@@ -1295,10 +1239,6 @@ pub fn aircraft_views(state: &GameState, team: TeamId) -> Vec<AircraftView> {
                     })
                     .collect(),
 
-                unsupplied: crate::resources::aircraft_unsupplied(state, a),
-                unsupplied_manufactured: missing,
-                also_unsupplied: shortages.next(),
-                unsupplied_steel: missing.is_some(),
                 resting_heal: crate::rules::air::resting_heal(state, a),
             })
         })
@@ -1833,9 +1773,9 @@ pub struct PlayerView {
     pub barbarian_camps: Vec<BarbarianCampView>,
     pub players: Shared<Vec<PlayerPublic>>,
     pub economy: Shared<EconomyView>,
-    /// Strategic supply, one per strategic resource, revealed or not.
+    /// The viewer's stockpiles: every raw resource, revealed or not, then every good.
     #[serde(default)]
-    pub supply: Shared<Vec<crate::resources::SupplyView>>,
+    pub stockpiles: Shared<Vec<crate::stockpile::StockpileView>>,
     /// Industry (Beta) supply & road-corridor state (`industry`, #3333). Present only when
     /// `rule_experiments.industry` is enabled; omitted in standard games.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2116,7 +2056,7 @@ impl PlayerView {
             barbarian_camps: Vec::new(),
             players: self.players.clone(),
             economy: self.economy.clone(),
-            supply: Shared::default(),
+            stockpiles: Shared::default(),
             industry: None,
             research: self.research.clone(),
             army_breakdown: Vec::new(),
@@ -3159,7 +3099,6 @@ fn tactical_city_detail(state: &GameState, c: &City) -> CityDetail {
         building_rate: 0,
         buy_cost: None,
         buildings: c.buildings.iter().copied().collect(),
-        idle_buildings: Vec::new(),
         options: Vec::new(),
         unavailable: Vec::new(),
         production_banked: Vec::new(),
@@ -3388,7 +3327,6 @@ fn build_player_view(
     let gold_per_turn = income.as_ref().map_or(0, |i| i.gold.total);
     // Counted against the forecast's unit total, like a build card's upkeep preview.
     let disband_saves = full.then(|| economy::disband_upkeep_saving(state, me, military_units));
-    let supply = (mode != BuildMode::Map).then(|| crate::resources::ViewSupply::visible(state, me));
     let tile_count = state.map.tiles.len();
     let mut own_city_count: usize = 0;
     let blocked_hexes: Vec<bool> = if tactical {
@@ -3626,7 +3564,7 @@ fn build_player_view(
                 || visibility::attack_revealed_to(state, team, u)
         })
         .map(|u| {
-            let mut v = unit_view(state, me, u, supply.as_ref(), disband_saves, mode);
+            let mut v = unit_view(state, me, u, disband_saves, mode);
             if state.team_of(u.owner) != team && !is_visible(u.pos) {
                 v.occupation_lock = None;
             }
@@ -3719,7 +3657,6 @@ fn build_player_view(
                         corridor_out.get(&c.id).copied().unwrap_or(0),
                         food.get(&c.id).copied().unwrap_or_default(),
                         detail,
-                        supply.as_ref().expect("city detail needs supply"),
                         cache.as_deref_mut().expect("city detail needs cache"),
                     ))
                 } else if tactical {
@@ -3788,7 +3725,7 @@ fn build_player_view(
                 ..Default::default()
             }
             .into(),
-            supply: Shared::default(),
+            stockpiles: Shared::default(),
             industry: None,
             research: ResearchView {
                 known: player.techs.iter().copied().collect(),
@@ -3985,8 +3922,7 @@ fn build_player_view(
     let caravans = if full && state.map.has_roads() {
         traffic
             .get_or_init(|| {
-                let trades =
-                    crate::caravans::trades(me, food_legs, &diplomacy.effective_resource_transfers);
+                let trades = crate::caravans::trades(me, food_legs);
                 let sight = crate::roads::CommercialSight::with_visible(state, me, visible.clone());
                 let own =
                     crate::caravans::caravans(state, me, &sight, &food, &trades, &known_cities);
@@ -4028,7 +3964,7 @@ fn build_player_view(
             .collect(),
         players,
         economy: economy.into(),
-        supply: crate::resources::supply_views_detail(state, me, supply.as_ref(), full).into(),
+        stockpiles: crate::stockpile::views(state, me).into(),
         industry: industry_view,
         research: research.into(),
         army_breakdown: if full {
@@ -4248,15 +4184,14 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
         .cities
         .values()
         .map(|c| {
-            let (gold_per_turn, forecasts, supply, cache) =
+            let (gold_per_turn, forecasts, cache) =
                 owner_ctx.entry(c.owner).or_insert_with(|| {
                     let income = economy::player_income(state, c.owner);
                     let net = crate::food::net_changes(snapshot.food.clone());
                     let forecasts = forecast::forecast_cities(state, c.owner, &income, &net);
-                    let supply = crate::resources::ViewSupply::new(state, c.owner);
                     let mut cache = crate::yields_cache::ViewCache::default();
                     cache.begin(state);
-                    (income.gold.total, forecasts, supply, cache)
+                    (income.gold.total, forecasts, cache)
                 });
             let military_units = forecasts.military_units;
             let observation = CityMemory::from(c);
@@ -4277,7 +4212,6 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
                     snapshot.corridor_out.get(&c.id).copied().unwrap_or(0),
                     snapshot.food.get(&c.id).copied().unwrap_or_default(),
                     ViewDetail::Full,
-                    supply,
                     cache,
                 )),
                 state.player(c.owner).faction,
@@ -4309,7 +4243,6 @@ fn unit_view(
     state: &GameState,
     me: PlayerId,
     u: &Unit,
-    supply: Option<&crate::resources::ViewSupply>,
     // The viewer's saving for disbanding one upkeep-paying unit; None leaves it off the view.
     disband_saves: Option<i32>,
     mode: BuildMode,
@@ -4319,31 +4252,17 @@ fn unit_view(
     let needs_upgrades = !map_only;
     let stats = state.unit_stats_of(u);
     let own = u.owner == me;
-    let unit_supply = own.then_some(supply).flatten();
     // The upgrade this unit takes: the most advanced researched form its supply allows.
     let plan = (own && needs_upgrades)
         .then(|| {
-            crate::rules::units::supplied_upgrade_plan_with_supply(
-                state,
-                u.owner,
-                u,
-                |_| 0,
-                unit_supply,
-            )
+            crate::rules::units::supplied_upgrade_plan(state, u.owner, u)
         })
         .flatten();
     // No form can be supplied: the panel names the next one up and what it lacks.
     let plan = match plan {
         Some(p)
             if full
-                && !crate::resources::upgrade_has_supply_with(
-                    state,
-                    u.owner,
-                    u,
-                    p.0,
-                    |_| 0,
-                    unit_supply,
-                ) =>
+                && !crate::rules::units::has_materials(state, u.owner, u.kind, p.0) =>
         {
             crate::rules::units::next_upgrade_step(state, u.owner, u.kind)
         }
@@ -4351,16 +4270,9 @@ fn unit_view(
     };
     let upgrade_supply_blocker = plan.as_ref().and_then(|plan| {
         if full {
-            crate::resources::upgrade_blocker_with_supply(state, u.owner, u, plan.0, 0, unit_supply)
+            crate::stockpile::upgrade_shortage::<String>(state, u.owner, u.kind, plan.0)
         } else {
-            (!crate::resources::upgrade_has_supply_with(
-                state,
-                u.owner,
-                u,
-                plan.0,
-                |_| 0,
-                unit_supply,
-            ))
+            (!crate::rules::units::has_materials(state, u.owner, u.kind, plan.0))
             .then(String::new)
         }
     });
@@ -4377,17 +4289,6 @@ fn unit_view(
         None
     };
     let unsupplied = crate::resources::unit_unsupplied(state, u);
-    let mut shortages = state
-        .setup
-        .rule_experiments
-        .industry
-        .then(|| state.player(u.owner))
-        .into_iter()
-        .flat_map(|p| crate::resources::material_shortages(p, u.id, u.kind))
-        .map(|(m, _)| m);
-    let unsupplied_manufactured = shortages.next();
-    let unsupplied_siege_steel = crate::resources::unit_siege_unsupplied_steel(state, u);
-    let unsupplied_steel = unsupplied_manufactured.is_some() || unsupplied_siege_steel;
     UnitView {
         id: u.id,
         owner: u.owner,
@@ -4479,13 +4380,7 @@ fn unit_view(
                 if upgrade_supply_blocker.is_some() {
                     return None;
                 }
-                crate::rules::units::upgrade_held_back_view(
-                    state,
-                    u.owner,
-                    u,
-                    plan.as_ref().map(|p| p.0),
-                    unit_supply,
-                )
+                crate::rules::units::upgrade_held_back(state, u.owner, u, plan.as_ref().map(|p| p.0))
             })
             .flatten(),
         upgrade_full_plan: (full && own)
@@ -4501,13 +4396,6 @@ fn unit_view(
             })
             .flatten(),
 
-        unsupplied,
-        unsupplied_manufactured,
-        also_unsupplied: shortages.next(),
-        unsupplied_siege_steel,
-        unsupplied_steel,
-        unsupplied_loss: (unsupplied.is_some() || unsupplied_steel)
-            .then(|| crate::resources::unsupplied_penalty(stats.strength)),
         upgrade_supply_blocker,
         siege: u.siege,
         siege_offer: (own
@@ -4520,27 +4408,16 @@ fn unit_view(
                 let blocker = worded(
                     full,
                     || {
-                        crate::rules::siege::check_with_supply_reason::<String>(
-                            state, u.owner, u.id, gold, 0, supply,
-                        )
+                        crate::rules::siege::check_reason::<String>(state, u.owner, u.id, gold)
                         .err()
                     },
                     || {
-                        crate::rules::siege::check_with_supply_reason::<economy::Blocked>(
-                            state, u.owner, u.id, gold, 0, supply,
-                        )
+                        crate::rules::siege::check_reason::<economy::Blocked>(state, u.owner, u.id, gold)
                         .err()
                     },
                 );
                 let waits_for_gold = blocker.is_some()
-                    && crate::rules::siege::check_with_supply_reason::<economy::Blocked>(
-                        state,
-                        u.owner,
-                        u.id,
-                        i32::MAX,
-                        0,
-                        supply,
-                    )
+                    && crate::rules::siege::check_reason::<economy::Blocked>(state, u.owner, u.id, i32::MAX)
                     .is_ok();
                 SiegeOffer {
                     price: crate::rules::siege::price(state, u.owner, u.kind),
@@ -4611,7 +4488,6 @@ fn city_detail(
     corridor_out: i32,
     road_food: crate::food::Flow,
     detail: ViewDetail,
-    supply: &crate::resources::ViewSupply,
     cache: &mut crate::yields_cache::ViewCache,
 ) -> CityDetail {
     let shared_food = road_food.net();
@@ -4823,7 +4699,6 @@ fn city_detail(
                 c,
                 item,
                 buy_cost,
-                Some(supply),
                 &mut buy_cache,
             )
             .map_or((None, None), |(b, r)| (Some(b), Some(r)))
@@ -4833,7 +4708,6 @@ fn city_detail(
                 c,
                 item,
                 buy_cost,
-                Some(supply),
                 &mut buy_cache,
             )
             .map_or((None, None), |(b, _)| (Some(b), Some(String::new())))
@@ -4866,25 +4740,6 @@ fn city_detail(
             fertilizer_food: works
                 .then_some(farms.len() as i32 * economy::FOOD_PER_FERTILIZED_FARM),
             fertilizer_farms: if full { farms } else { Vec::new() },
-            plant_machines_after: (item == crate::industry::PLANT).then(|| {
-                let summary = crate::industry::supply_summary_with_raw(
-                    state,
-                    c.owner,
-                    None,
-                    supply.supplied(c.owner, crate::resources::Resource::Niter),
-                    supply.supplied(c.owner, crate::resources::Resource::Coal),
-                    supply.supplied(c.owner, crate::resources::Resource::Oil),
-                    supply.supplied(c.owner, crate::resources::Resource::Silicon),
-                );
-                let diverted = if crate::industry::steel_diverted(c)
-                    || !crate::industry::city_has_working_factory(state, c)
-                {
-                    0
-                } else {
-                    crate::industry::STEEL_PER_FORGE
-                };
-                (summary.steel_for_machines - diverted).clamp(0, summary.machines_supply)
-            }),
             cost,
             production_stored: stored,
             production_banked: banked,
@@ -4926,8 +4781,8 @@ fn city_detail(
                 .then(|| {
                     worded(
                         full,
-                        || crate::resources::start_check_with_supply(state, c, item, Some(supply)),
-                        || crate::resources::start_check_with_supply(state, c, item, Some(supply)),
+                        || crate::stockpile::start_check(state, c, item),
+                        || crate::stockpile::start_check(state, c, item),
                     )
                 })
                 .flatten(),
@@ -5138,14 +4993,6 @@ fn city_detail(
         building_rate,
         buy_cost: economy::buy_cost(state, c),
         buildings: c.buildings.iter().copied().collect(),
-        idle_buildings: crate::resources::idle_tiers_in(
-            state.setup.rule_experiments,
-            state.player(c.owner),
-            c,
-        )
-        .into_iter()
-        .map(|(building, resource)| IdleBuilding { building, resource })
-        .collect(),
         options,
         unavailable,
         production_banked: c.production_banked.clone(),

@@ -7,16 +7,14 @@
 //! - **What.** `battle::siege_cover`: the unit's attacks on a city fight as if the city had no
 //!   Walls up to the tier of its owner's technology (Mathematics level I, Machinery II,
 //!   Metallurgy III). The tier follows the technology, so nothing is equipped twice.
-//! - **Price.** 0 Gold (`data::SIEGE_BASE_GOLD = 0`); Iron supply is the sole resource limit.
-//! - **Iron.** Each Siege unit uses 1 Iron supply while it exists (`data::SIEGE_USES_IRON`): the
-//!   upgrade needs 1 spare, and short of supply the newest users go idle and fight 25% weaker
-//!   (`resources::SupplyUser::Siege`).
+//! - **Price.** 0 Gold (`data::SIEGE_BASE_GOLD = 0`) and `stockpile::COST` Steel (Iron without
+//!   Industry), paid once and not returned.
 //! - **Kept** through unit upgrades; the unit cannot act on the turn it equips Siege.
 //! - **Removable** (user, 2026-12-28, #3692; `Order::RemoveSiege`): in the owner's own territory,
-//!   for the unit's turn and no Gold. The Iron is free for later orders in the same list.
+//!   for the unit's turn and no Gold. It returns nothing.
 //! - **Built in from the Industrial era** (designer, 2026-10-28; `data::built_in_siege`): an
 //!   Industrial or later land unit ignores every Walls tier without equipping anything, so it is not
-//!   offered Siege, and a Siege unit that upgrades into one drops the bought flag (and its Iron).
+//!   offered Siege, and a Siege unit that upgrades into one drops the bought flag.
 
 use crate::data;
 use crate::state::GameState;
@@ -32,40 +30,22 @@ pub fn price(_state: &GameState, _player: PlayerId, kind: UnitKind) -> Breakdown
     b
 }
 
-/// Why `unit` cannot be given Siege now, or its price. `gold` is the treasury left;
-/// `earlier_iron` the Siege upgrades and Iron-using upgrades ahead of this order in the same
-/// list (`rules::validate_orders`).
+/// Why `unit` cannot be given Siege now, or its price. `gold` is the treasury left.
 pub fn check(
     state: &GameState,
     player: PlayerId,
     unit: UnitId,
     gold: i32,
-    earlier_iron: i32,
 ) -> Result<Breakdown, String> {
-    check_with_supply(state, player, unit, gold, earlier_iron, None)
+    check_reason(state, player, unit, gold)
 }
 
-/// [`check`], reading Iron from one view's counts (`resources::ViewSupply`) when given.
-pub(crate) fn check_with_supply(
+/// [`check`], worded or not (`economy::Reason`), so decision views skip formatting.
+pub(crate) fn check_reason<R: crate::economy::Reason>(
     state: &GameState,
     player: PlayerId,
     unit: UnitId,
     gold: i32,
-    earlier_iron: i32,
-    supply: Option<&crate::resources::ViewSupply>,
-) -> Result<Breakdown, String> {
-    check_with_supply_reason(state, player, unit, gold, earlier_iron, supply)
-}
-
-/// [`check_with_supply`], worded or not (`economy::Reason`) so decision views skip formatting
-/// and the uncached shortage-text map scan.
-pub(crate) fn check_with_supply_reason<R: crate::economy::Reason>(
-    state: &GameState,
-    player: PlayerId,
-    unit: UnitId,
-    gold: i32,
-    earlier_iron: i32,
-    supply: Option<&crate::resources::ViewSupply>,
 ) -> Result<Breakdown, R> {
     let Some(u) = state.units.get(&unit) else {
         return Err(R::word(|| "no such unit".into()));
@@ -107,10 +87,9 @@ pub(crate) fn check_with_supply_reason<R: crate::economy::Reason>(
             format!("Siege costs {} Gold, you have {gold}", price.total)
         }));
     }
-    if iron_blocker_reason::<crate::economy::Blocked>(state, player, earlier_iron, supply).is_some()
-    {
+    if crate::stockpile::siege_shortage::<crate::economy::Blocked>(state, player).is_some() {
         return Err(R::word(|| {
-            let text = iron_blocker(state, player, earlier_iron, supply).unwrap_or_default();
+            let text = crate::stockpile::siege_shortage::<String>(state, player).unwrap_or_default();
             format!("Siege: {}", crate::rules::units::lowercase_first(&text))
         }));
     }
@@ -136,31 +115,4 @@ pub(crate) fn check_remove(
         return Err("Siege is removed only in your own territory".into());
     }
     Ok(())
-}
-
-/// Why no Iron can be spared for one more Siege unit (`None` when Siege uses none, or one is
-/// spare after `earlier` others in the same order list).
-pub(crate) fn iron_blocker(
-    state: &GameState,
-    player: PlayerId,
-    earlier: i32,
-    supply: Option<&crate::resources::ViewSupply>,
-) -> Option<String> {
-    iron_blocker_reason(state, player, earlier, supply)
-}
-
-fn iron_blocker_reason<R: crate::economy::Reason>(
-    state: &GameState,
-    player: PlayerId,
-    earlier: i32,
-    supply: Option<&crate::resources::ViewSupply>,
-) -> Option<R> {
-    if state.setup.rule_experiments.industry {
-        if !crate::data::SIEGE_USES_IRON {
-            return None;
-        }
-        return crate::industry::steel_shortage::<R>(state, player, None, earlier, supply);
-    }
-    let need = crate::resources::siege_need()?;
-    crate::resources::shortage_after_with_supply(state, player, need, None, earlier, supply)
 }

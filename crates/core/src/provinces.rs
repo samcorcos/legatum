@@ -620,12 +620,11 @@ fn can_schedule(
     state: &GameState,
     city: &City,
     item: ProductionItem,
-    supply: Option<&resources::ViewSupply>,
 ) -> bool {
     if economy::production_blocker(state, city, item, true).is_some() {
         return false;
     }
-    if resources::start_check_with_supply::<economy::Blocked>(state, city, item, supply).is_some() {
+    if crate::stockpile::start_check::<economy::Blocked>(state, city, item).is_some() {
         return false;
     }
     match item {
@@ -731,7 +730,6 @@ fn best_improvement(
     state: &GameState,
     city: &City,
     mode: ImprovementMode,
-    supply: Option<&resources::ViewSupply>,
 ) -> Option<ProductionItem> {
     let player = state.player(city.owner);
     let faction = player.faction;
@@ -741,7 +739,7 @@ fn best_improvement(
     improvements::candidates(state, city)
         .into_iter()
         .filter_map(|item| {
-            if !can_schedule(state, city, item, supply) {
+            if !can_schedule(state, city, item) {
                 return None;
             }
             let ProductionItem::Improvement { improvement, tile } = item else {
@@ -896,7 +894,6 @@ fn choose_city_build_for_programme_inner(
     city: &City,
     programme: ProvinceProgramme,
     check_override: bool,
-    supply: Option<&resources::ViewSupply>,
 ) -> Option<ProductionItem> {
     if !enabled(state)
         || city.disposition != CityDisposition::Annexed
@@ -931,9 +928,9 @@ fn choose_city_build_for_programme_inner(
         city.walls_damage,
         city.walls_upgrades,
         never_walls,
-        |item| can_schedule(state, city, item, supply),
+        |item| can_schedule(state, city, item),
         |item| economy::city_production_cost(state, city, item),
-        |mode| best_improvement(state, city, mode, supply),
+        |mode| best_improvement(state, city, mode),
     )
 }
 
@@ -986,7 +983,7 @@ pub(crate) fn schedule_member_builds_except(state: &mut GameState, skip_cities: 
 }
 
 /// Planning-visibility variant of [`schedule_member_builds_except`] for `projected_raze_lost_aircraft`:
-/// schedules `player`'s idle member cities using start-of-turn visibility for strategic resource leases.
+/// schedules `player`'s idle member cities.
 pub(crate) fn schedule_member_builds_planning(
     state: &mut GameState,
     skip_cities: &BTreeSet<CityId>,
@@ -1000,7 +997,6 @@ pub(crate) fn schedule_member_builds_planning(
 fn colony_build(
     state: &GameState,
     city: &City,
-    supply: Option<&resources::ViewSupply>,
 ) -> Option<ProductionItem> {
     use BuildingKind::*;
     let rules = state.setup.rule_experiments;
@@ -1012,7 +1008,7 @@ fn colony_build(
     };
     let fallback = || {
         let item = ProductionItem::Project { project };
-        can_schedule(state, city, item, supply).then_some(item)
+        can_schedule(state, city, item).then_some(item)
     };
     if project == IndustryProject::Grow
         && economy::city_yield_totals(state, city, None, None).food
@@ -1020,7 +1016,7 @@ fn colony_build(
     {
         return fallback();
     }
-    best_improvement(state, city, ImprovementMode::StrategicDepositsOnly, supply)
+    best_improvement(state, city, ImprovementMode::StrategicDepositsOnly)
         .or_else(|| {
             choose_programme_build(
                 ProvinceProgramme::Develop,
@@ -1030,9 +1026,9 @@ fn colony_build(
                 city.walls_damage,
                 city.walls_upgrades,
                 data::never_walls(rules.faction_rules_off, faction),
-                |item| can_schedule(state, city, item, supply),
+                |item| can_schedule(state, city, item),
                 |item| economy::city_production_cost(state, city, item),
-                |mode| best_improvement(state, city, mode, supply),
+                |mode| best_improvement(state, city, mode),
             )
         })
         .or_else(fallback)
@@ -1067,9 +1063,7 @@ fn schedule_member_builds_with_planning(
             {
                 continue;
             }
-            let supply = planning
-                .and_then(|(p, vis)| resources::ViewSupply::planning_with_visible(state, p, vis));
-            if let Some(item) = colony_build(state, c, supply.as_ref())
+            if let Some(item) = colony_build(state, c)
                 && c.producing != Some(item)
             {
                 let egypt = cities::egypt_building(state, c, item);
@@ -1093,10 +1087,8 @@ fn schedule_member_builds_with_planning(
         let programme = seat
             .province_programme
             .unwrap_or(ProvinceProgramme::Develop);
-        let supply = planning
-            .and_then(|(p, vis)| resources::ViewSupply::planning_with_visible(state, p, vis));
         let Some(item) =
-            choose_city_build_for_programme_inner(state, c, programme, true, supply.as_ref())
+            choose_city_build_for_programme_inner(state, c, programme, true)
         else {
             continue;
         };
@@ -1119,7 +1111,6 @@ pub fn scheduled_programmes_for_city(state: &GameState, city: &City) -> Vec<Prov
     {
         return Vec::new();
     }
-    let supply = resources::ViewSupply::planning(state, city.owner);
     [
         ProvinceProgramme::Develop,
         ProvinceProgramme::Industrialize,
@@ -1127,7 +1118,7 @@ pub fn scheduled_programmes_for_city(state: &GameState, city: &City) -> Vec<Prov
     ]
     .into_iter()
     .filter(|&prog| {
-        choose_city_build_for_programme_inner(state, city, prog, false, supply.as_ref()).is_some()
+        choose_city_build_for_programme_inner(state, city, prog, false).is_some()
     })
     .collect()
 }

@@ -1,0 +1,479 @@
+//! Stockpiles (maintainer, 2026-12-30, #4200; replaced per-turn supply): strategic resources and the
+//! goods made from them pile up each turn, and are spent when something is built.
+//!
+//! - **Income.** Every deposit pays its number (`resources::deposit_supply_for`) each turn. No cap.
+//! - **Cost.** Every material something needs costs [`COST`] once (`industry::item_supply_kinds`,
+//!   `upgrade_supply_needs`, `siege_supply_kind`). Purchases and upgrades pay at once. A build in
+//!   progress sets its materials aside and pays when it finishes, so switching away returns them.
+//! - **No upkeep.** Nothing that stands uses anything.
+//! - **Works.** Forges, Munitions Works, Factories and Chip Fabs turn materials into goods each
+//!   turn. They leave [`KEPT`] of each material alone, so there is always something to build with
+//!   or sell.
+//! - **Trade.** A deal moves a lump once, when it is signed (`diplomacy::add_deal_resources`).
+
+use crate::economy::Reason;
+use crate::industry::{self, SupplyKind};
+use crate::resources::{self, Resource};
+use crate::state::{City, GameState, Player};
+use crate::types::*;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// What one use of a material costs.
+pub const COST: i32 = 10;
+
+/// What the works leave of each material: enough for one use.
+pub const KEPT: i32 = COST;
+
+pub type Stock = BTreeMap<SupplyKind, i32>;
+
+pub fn held(player: &Player, kind: SupplyKind) -> i32 {
+    player.stock.get(&kind).copied().unwrap_or(0)
+}
+
+fn item_kinds(state: &GameState, p: PlayerId, item: ProductionItem) -> Vec<SupplyKind> {
+    industry::item_supply_kinds(
+        state.setup.rule_experiments,
+        &state.player(p).techs,
+        item,
+    )
+}
+
+/// The builds in progress that hold `kind`, outside `except` (a city whose build is replaced).
+pub fn builds_holding(
+    state: &GameState,
+    p: PlayerId,
+    kind: SupplyKind,
+    except: Option<CityId>,
+) -> Vec<(CityId, ProductionItem)> {
+    state
+        .cities_of(p)
+        .filter(|c| Some(c.id) != except)
+        .filter_map(|c| c.producing.map(|item| (c.id, item)))
+        .filter(|&(_, item)| item_kinds(state, p, item).contains(&kind))
+        .collect()
+}
+
+fn set_aside(state: &GameState, p: PlayerId, kind: SupplyKind, except: Option<CityId>) -> i32 {
+    builds_holding(state, p, kind, except).len() as i32 * COST
+}
+
+/// What is left of `kind` after the builds in progress take theirs. Can be negative after a city
+/// changes hands with its build.
+pub fn free(state: &GameState, p: PlayerId, kind: SupplyKind, except: Option<CityId>) -> i32 {
+    held(state.player(p), kind) - set_aside(state, p, kind, except)
+}
+
+/// How many more things that need `kind` the empire can start now.
+pub fn affordable(state: &GameState, p: PlayerId, kind: SupplyKind, except: Option<CityId>) -> i32 {
+    (free(state, p, kind, except) / COST).max(0)
+}
+
+/// What `p` could sell now: raw resources only, never what a build in progress has set aside.
+pub fn for_sale(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
+    SupplyKind::from_resource(resource).map_or(0, |kind| free(state, p, kind, None).max(0))
+}
+
+/// What `target` could sell, as `viewer` sees it: only between living empires that have met, and
+/// only for a resource both have revealed.
+pub fn public_for_sale(
+    state: &GameState,
+    viewer: PlayerId,
+    target: PlayerId,
+) -> BTreeMap<Resource, i32> {
+    if !state.setup.deals || !state.player(target).alive {
+        return BTreeMap::new();
+    }
+    let (a, b) = (state.team_of(viewer), state.team_of(target));
+    if a != b && !state.diplomacy.as_ref().is_some_and(|d| d.met(a, b)) {
+        return BTreeMap::new();
+    }
+    let known = |p, r| {
+        resources::known_to(state.setup.rule_experiments, r, &state.player(p).techs)
+    };
+    Resource::STRATEGIC
+        .into_iter()
+        .filter(|&r| known(viewer, r) && known(target, r))
+        .map(|r| (r, for_sale(state, target, r)))
+        .collect()
+}
+
+/// Pay for one use of each of `kinds`.
+pub fn pay(state: &mut GameState, p: PlayerId, kinds: &[SupplyKind]) {
+    for &kind in kinds {
+        add(state, p, kind, -COST);
+    }
+}
+
+pub fn pay_item(state: &mut GameState, p: PlayerId, item: ProductionItem) {
+    let kinds = item_kinds(state, p, item);
+    pay(state, p, &kinds);
+}
+
+pub fn pay_upgrade(state: &mut GameState, p: PlayerId, from: UnitKind, to: UnitKind) {
+    let kinds = industry::upgrade_supply_needs(state.setup.rule_experiments, from, to);
+    pay(state, p, &kinds);
+}
+
+pub fn pay_siege(state: &mut GameState, p: PlayerId) {
+    if let Some(kind) = industry::siege_supply_kind(state.setup.rule_experiments) {
+        pay(state, p, &[kind]);
+    }
+}
+
+pub(crate) fn add(state: &mut GameState, p: PlayerId, kind: SupplyKind, amount: i32) {
+    let stock = &mut state.player_mut(p).stock;
+    let now = stock.get(&kind).copied().unwrap_or(0);
+    let next = now
+        .saturating_add(amount)
+        .clamp(0, crate::validation::MAX_STORED);
+    if next == 0 {
+        stock.remove(&kind);
+    } else {
+        stock.insert(kind, next);
+    }
+}
+
+/// Why `city` can't start `item` for want of materials. The build it replaces gives its own back.
+pub fn start_blocker(state: &GameState, city: &City, item: ProductionItem) -> Option<String> {
+    start_check(state, city, item)
+}
+
+/// `start_blocker`, worded or not (`economy::Reason`).
+pub fn start_check<R: Reason>(state: &GameState, city: &City, item: ProductionItem) -> Option<R> {
+    item_check(state, city, item, Some(city.id))
+}
+
+/// Why `city` can't buy `item` for want of materials. Buying a building in progress uses what it
+/// set aside; a bought unit leaves the build in progress alone.
+pub fn buy_blocker(state: &GameState, city: &City, item: ProductionItem) -> Option<String> {
+    buy_check(state, city, item)
+}
+
+/// `buy_blocker`, worded or not (`economy::Reason`).
+pub fn buy_check<R: Reason>(state: &GameState, city: &City, item: ProductionItem) -> Option<R> {
+    item_check(state, city, item, bought_build(city.id, city.producing, item))
+}
+
+/// The city whose build in progress a purchase of `item` finishes, if it does.
+pub fn bought_build(
+    city: CityId,
+    producing: Option<ProductionItem>,
+    item: ProductionItem,
+) -> Option<CityId> {
+    (producing == Some(item) && !matches!(item, ProductionItem::Unit { .. })).then_some(city)
+}
+
+fn item_check<R: Reason>(
+    state: &GameState,
+    city: &City,
+    item: ProductionItem,
+    except: Option<CityId>,
+) -> Option<R> {
+    if state.setup.rule_experiments.industry
+        && item == industry::PLANT
+        && !industry::city_has_working_factory(state, city)
+    {
+        return Some(R::word(|| industry::NEEDS_WORKING_FACTORY.into()));
+    }
+    shortage(state, city.owner, &item_kinds(state, city.owner, item), except)
+}
+
+/// Why the empire can't pay for the upgrade, worded like production.
+pub(crate) fn upgrade_shortage<R: Reason>(
+    state: &GameState,
+    p: PlayerId,
+    from: UnitKind,
+    to: UnitKind,
+) -> Option<R> {
+    let kinds = industry::upgrade_supply_needs(state.setup.rule_experiments, from, to);
+    shortage(state, p, &kinds, None)
+}
+
+pub(crate) fn siege_shortage<R: Reason>(state: &GameState, p: PlayerId) -> Option<R> {
+    let kind = industry::siege_supply_kind(state.setup.rule_experiments)?;
+    shortage(state, p, &[kind], None)
+}
+
+fn shortage<R: Reason>(
+    state: &GameState,
+    p: PlayerId,
+    kinds: &[SupplyKind],
+    except: Option<CityId>,
+) -> Option<R> {
+    let kind = *kinds
+        .iter()
+        .find(|&&kind| free(state, p, kind, except) < COST)?;
+    Some(R::word(|| {
+        shortage_text(
+            kind,
+            held(state.player(p), kind),
+            set_aside(state, p, kind, except),
+            income(state, p).get(&kind).map_or(0, |b| b.total),
+            &source_hint(state, p, kind),
+        )
+    }))
+}
+
+/// "Needs 10 Steel: you have 4. +1 a turn, ready in 6 turns." `hint` says how to earn the material
+/// when nothing comes in ([`StockpileView::hint`]). Shared with the client's plan forecasts.
+pub fn shortage_text(
+    kind: SupplyKind,
+    held: i32,
+    set_aside: i32,
+    income: i32,
+    hint: &str,
+) -> String {
+    let mut text = format!("Needs {COST} {}: you have {held}", kind.name());
+    if set_aside > 0 {
+        text += &format!(", with {set_aside} set aside for builds in progress");
+    }
+    text += ". ";
+    if income > 0 {
+        let turns = (COST - held + set_aside + income - 1) / income;
+        text += &format!(
+            "+{income} a turn, ready in {turns} turn{}.",
+            if turns == 1 { "" } else { "s" }
+        );
+    } else {
+        text += hint;
+    }
+    text
+}
+
+/// How to start earning a material that brings in nothing now.
+fn source_hint(state: &GameState, p: PlayerId, kind: SupplyKind) -> String {
+    let player = state.player(p);
+    let rules = state.setup.rule_experiments;
+    if let Some(r) = kind.as_resource() {
+        if !resources::known_to(rules, r, &player.techs) {
+            let tech = resources::revealed_by(rules, r).map_or("", crate::data::tech_name);
+            return format!("{tech} reveals {} on the map.", kind.name());
+        }
+        return resources::fix_clause(
+            r,
+            resources::deposits(state, p).iter().any(|d| d.resource == r),
+            resources::mine_supply_gain_for(rules, player.faction, &player.techs, r),
+        );
+    }
+    let recipe = recipe(player, kind);
+    let works = crate::data::building_name_for(player.faction, recipe.works);
+    let inputs: Vec<String> = recipe
+        .inputs
+        .iter()
+        .map(|(k, n)| format!("{n} {}", k.name()))
+        .collect();
+    format!(
+        "{} turns {} into {} {} each turn, once you hold more than {KEPT} of each.",
+        capitalised(&resources::with_article_name(works)),
+        inputs.join(" and "),
+        recipe.output,
+        kind.name()
+    )
+}
+
+fn capitalised(s: &str) -> String {
+    let mut chars = s.chars();
+    chars
+        .next()
+        .map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
+}
+
+struct Recipe {
+    works: BuildingKind,
+    inputs: Vec<(SupplyKind, i32)>,
+    output: i32,
+}
+
+fn recipe(player: &Player, good: SupplyKind) -> Recipe {
+    use SupplyKind as S;
+    let (works, inputs, output) = match good {
+        S::Steel => (BuildingKind::Forge, vec![(S::Iron, 1)], 1),
+        S::Munitions => (
+            BuildingKind::MunitionsWorks,
+            vec![(S::Niter, 1), (S::Coal, 1)],
+            1,
+        ),
+        S::Machines => (BuildingKind::Factory, vec![(S::Steel, 1), (S::Oil, 1)], 1),
+        _ => {
+            let mut inputs = vec![(S::Machines, 1), (S::Silicon, 1)];
+            if !player.techs.contains(&TechId::NuclearFission) {
+                inputs.push((S::Oil, 1));
+            }
+            (BuildingKind::ChipFab, inputs, industry::MICROCHIPS_PER_FAB)
+        }
+    };
+    Recipe {
+        works,
+        inputs,
+        output,
+    }
+}
+
+/// Runs `good` can be made this turn by the works that stand.
+fn runs(state: &GameState, p: PlayerId, good: SupplyKind) -> i32 {
+    let count = |works: &dyn Fn(&City) -> bool| state.cities_of(p).filter(|c| works(c)).count();
+    (match good {
+        SupplyKind::Steel => count(&|c| {
+            industry::city_has_working_forge(state, c) && !industry::steel_diverted(c)
+        }) * industry::STEEL_PER_FORGE as usize,
+        SupplyKind::Munitions => {
+            count(&|c| industry::city_has_working_munitions_works(state, c))
+                * industry::MUNITIONS_PER_WORKS as usize
+        }
+        SupplyKind::Machines => {
+            count(&|c| industry::city_has_working_factory(state, c))
+                * industry::MACHINES_PER_FACTORY as usize
+        }
+        _ => count(&|c| industry::city_has_working_chip_fab(state, c)),
+    }) as i32
+}
+
+const GOODS: [SupplyKind; 4] = [
+    SupplyKind::Steel,
+    SupplyKind::Munitions,
+    SupplyKind::Machines,
+    SupplyKind::Microchips,
+];
+
+/// What each stockpile gains or loses at the end of this turn as things stand, with the reasons.
+pub fn income(state: &GameState, p: PlayerId) -> BTreeMap<SupplyKind, Breakdown> {
+    let mut out: BTreeMap<SupplyKind, Breakdown> = BTreeMap::new();
+    let player = state.player(p);
+    let deposits = resources::deposits(state, p);
+    for r in Resource::STRATEGIC {
+        let Some(kind) = SupplyKind::from_resource(r) else {
+            continue;
+        };
+        let mut row = Breakdown::default();
+        for d in deposits.iter().filter(|d| d.resource == r) {
+            let (label, amount) = resources::deposit_row(state, p, d);
+            // A deposit that pays nothing keeps its row: the label says why.
+            row.parts.push((label, amount));
+            row.total += amount;
+        }
+        let synthetic = resources::plant_supply(state, p, r);
+        if synthetic > 0 {
+            row.add("Synthetic ammonia (Haber–Bosch)", synthetic);
+        }
+        if !row.parts.is_empty() {
+            out.insert(kind, row);
+        }
+    }
+    if !state.setup.rule_experiments.industry {
+        return out;
+    }
+    let mut free: BTreeMap<SupplyKind, i32> = Resource::STRATEGIC
+        .into_iter()
+        .filter_map(SupplyKind::from_resource)
+        .chain(GOODS)
+        .map(|kind| {
+            let gain = out.get(&kind).map_or(0, |b| b.total);
+            (kind, self::free(state, p, kind, None) + gain)
+        })
+        .collect();
+    for good in GOODS {
+        let recipe = recipe(player, good);
+        let runs = recipe
+            .inputs
+            .iter()
+            .map(|(kind, n)| (free[kind] - KEPT) / n)
+            .fold(runs(state, p, good), i32::min);
+        if runs <= 0 {
+            continue;
+        }
+        for (kind, n) in recipe.inputs {
+            *free.get_mut(&kind).expect("a stocked material") -= n * runs;
+            out.entry(kind)
+                .or_default()
+                .add(format!("Made into {}", good.name()), -n * runs);
+        }
+        let made = recipe.output * runs;
+        *free.get_mut(&good).expect("a stocked good") += made;
+        let works = crate::data::building_name_for(player.faction, recipe.works);
+        out.entry(good)
+            .or_default()
+            .add(format!("Made at your {works}"), made);
+    }
+    out
+}
+
+/// End of turn: every living empire's deposits pay in and its works run.
+pub(crate) fn collect(state: &mut GameState) {
+    let gains: Vec<_> = state
+        .players
+        .iter()
+        .filter(|p| p.alive)
+        .map(|p| (p.id, income(state, p.id)))
+        .collect();
+    for (p, rows) in gains {
+        for (kind, row) in rows {
+            add(state, p, kind, row.total);
+        }
+    }
+}
+
+/// One stockpile as its owner sees it (`PlayerView::stockpiles`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StockpileView {
+    pub kind: SupplyKind,
+    /// The technology that reveals a raw resource; none for goods.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revealed_by: Option<TechId>,
+    /// Known to the viewer. Goods always are.
+    pub revealed: bool,
+    pub held: i32,
+    /// Held for builds in progress.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub set_aside: i32,
+    /// The change at the end of this turn as things stand.
+    pub income: Breakdown,
+    /// How to earn it, or more of it.
+    pub hint: String,
+    /// The deposits of a raw resource inside the empire's borders, in map order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deposits: Vec<resources::DepositView>,
+}
+
+impl StockpileView {
+    pub fn free(&self) -> i32 {
+        self.held - self.set_aside
+    }
+
+    /// How many more things that need it can start now.
+    pub fn affordable(&self) -> i32 {
+        (self.free() / COST).max(0)
+    }
+}
+
+fn is_zero(n: &i32) -> bool {
+    *n == 0
+}
+
+/// Every raw resource, then (with Industry) every good, in `SupplyKind` order.
+pub fn views(state: &GameState, p: PlayerId) -> Vec<StockpileView> {
+    let rules = state.setup.rule_experiments;
+    let player = state.player(p);
+    let deposits = resources::deposits(state, p);
+    let mut income = income(state, p);
+    Resource::STRATEGIC
+        .into_iter()
+        .filter_map(SupplyKind::from_resource)
+        .chain(GOODS.into_iter().filter(|_| rules.industry))
+        .map(|kind| {
+            let resource = kind.as_resource();
+            StockpileView {
+                kind,
+                revealed_by: resource.and_then(|r| resources::revealed_by(rules, r)),
+                revealed: resource.is_none_or(|r| resources::known_to(rules, r, &player.techs)),
+                held: held(player, kind),
+                set_aside: set_aside(state, p, kind, None),
+                income: income.remove(&kind).unwrap_or_default(),
+                hint: source_hint(state, p, kind),
+                deposits: resource.map_or_else(Vec::new, |r| {
+                    resources::deposit_views(state, p, &deposits, r)
+                }),
+            }
+        })
+        .collect()
+}

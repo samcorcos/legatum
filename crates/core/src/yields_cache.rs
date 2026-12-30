@@ -58,8 +58,6 @@ struct CityKey {
     /// The owner's decadence, the cut taken from every yield when enabled.
     decadence: i32,
     buildings: KindSet<BuildingKind>,
-    /// Building tiers idle for lack of strategic supply (`resources::idle_tiers`).
-    idle: Vec<(BuildingKind, Resource)>,
     techs: KindSet<TechId>,
     science_conversion: ScienceConversion,
     /// Egypt's Royal Tomb takes the city's Production and surplus Food (`economy::yields_for_item`).
@@ -135,8 +133,6 @@ impl CityKey {
             && self.occupied == crate::limited_wars::is_occupied(state, city)
             && self.decadence == crate::scoring::decadence_percent(state, owner.id)
             && self.buildings == city.buildings
-            && self.idle
-                == crate::resources::idle_tiers_in(state.setup.rule_experiments, owner, city)
             && self.techs == owner.techs
             && self.science_conversion == owner.science_conversion
             && self.tomb_work == owner.tomb_work
@@ -189,7 +185,6 @@ impl CityKey {
             occupied: crate::limited_wars::is_occupied(state, city),
             decadence: crate::scoring::decadence_percent(state, owner.id),
             buildings: city.buildings.clone(),
-            idle: crate::resources::idle_tiers_in(state.setup.rule_experiments, owner, city),
             techs: owner.techs.clone(),
             science_conversion: owner.science_conversion,
             tomb_work: owner.tomb_work,

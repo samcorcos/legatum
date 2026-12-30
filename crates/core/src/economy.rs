@@ -1094,9 +1094,6 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
         &city.buildings,
         |building| city.buildings.has_building(building),
         knows,
-        |building| {
-            crate::resources::idle_tier_in(state.setup.rule_experiments, owner, city.id, building)
-        },
         || {
             crate::limited_wars::owned_cities(state, city.owner)
                 .filter(|other| {
@@ -1142,7 +1139,7 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
 }
 
 /// Apply all post-tile base city yield modifiers in core's exact order: minimum city Production
-/// floor, citizens Science, capital bonus, standing buildings (skipping idle tiers), Germany
+/// floor, citizens Science, capital bonus, standing buildings, Germany
 /// industry Food, tech bonuses, faction bonuses (Switzerland, India, Mongols), Recursive AI,
 /// natural wonders, and occupation freeze. Shared by [`yields_base`] and
 /// [`city_totals_from_tiles`].
@@ -1155,7 +1152,6 @@ fn apply_yields_base_modifiers<'a, const FULL: bool>(
     buildings: impl IntoIterator<Item = &'a BuildingKind> + Copy,
     has_building: impl Fn(BuildingKind) -> bool,
     knows: impl Fn(TechId) -> bool,
-    idle_tier: impl Fn(BuildingKind) -> Option<crate::resources::Resource>,
     india_neighbors: impl FnOnce() -> i32,
     capital_distance: impl FnOnce() -> Option<i32>,
     for_each_wonder: impl FnOnce(&mut dyn FnMut(crate::wonders::Wonder)),
@@ -1180,7 +1176,7 @@ fn apply_yields_base_modifiers<'a, const FULL: bool>(
     for &b in buildings {
         let mut tier = Some(b);
         while let Some(building) = tier {
-            let yields = if building == BuildingKind::FertilizerWorks && rules.industry {
+            if building == BuildingKind::FertilizerWorks && rules.industry {
                 let bonus = Yields::new(fertilized_farms * FOOD_PER_FERTILIZED_FARM, 0, 0, 0);
                 y.add(
                     || {
@@ -1190,24 +1186,9 @@ fn apply_yields_base_modifiers<'a, const FULL: bool>(
                     },
                     bonus,
                 );
-                bonus
             } else {
                 let yields = rules.building_stats_for(faction, building).yields;
                 y.add(data::building_name_for(faction, building), yields);
-                yields
-            };
-            // Short of strategic supply, the tier yields nothing until supply returns.
-            if let Some(r) = idle_tier(building) {
-                y.add(
-                    || {
-                        format!(
-                            "{} idle: no {}",
-                            data::building_name_for(faction, building),
-                            crate::resources::name(r)
-                        )
-                    },
-                    Yields::ZERO - yields,
-                );
             }
             tier = data::building_predecessor(building);
         }
@@ -1259,7 +1240,6 @@ fn apply_yields_base_modifiers<'a, const FULL: bool>(
     if !egypt_stripped_workshop
         && knows(TechId::AssemblyLine)
         && has_building(BuildingKind::Factory)
-        && idle_tier(BuildingKind::Factory).is_none()
     {
         y.add("Assembly Line: Factory", Yields::new(0, 2, 0, 0));
     }
@@ -2889,22 +2869,11 @@ pub fn buy_check<R: Reason>(
     item: ProductionItem,
     buy_cost: Option<i32>,
 ) -> Option<(BuyBlock, R)> {
-    buy_check_with_supply(state, city, item, buy_cost, None)
-}
-
-pub(crate) fn buy_check_with_supply<R: Reason>(
-    state: &GameState,
-    city: &City,
-    item: ProductionItem,
-    buy_cost: Option<i32>,
-    supply: Option<&crate::resources::ViewSupply>,
-) -> Option<(BuyBlock, R)> {
     buy_check_cached(
         state,
         city,
         item,
         buy_cost,
-        supply,
         &mut CityBuyCache::default(),
     )
 }
@@ -2955,7 +2924,6 @@ pub(crate) fn buy_check_cached<R: Reason>(
     city: &City,
     item: ProductionItem,
     buy_cost: Option<i32>,
-    supply: Option<&crate::resources::ViewSupply>,
     cache: &mut CityBuyCache,
 ) -> Option<(BuyBlock, R)> {
     debug_assert_eq!(buy_cost, buy_cost_for(state, city, item));
@@ -3123,7 +3091,7 @@ pub(crate) fn buy_check_cached<R: Reason>(
             }),
         ));
     }
-    if let Some(reason) = crate::resources::buy_check_with_supply::<R>(state, city, item, supply) {
+    if let Some(reason) = crate::stockpile::buy_check::<R>(state, city, item) {
         return Some((BuyBlock::Resource, reason));
     }
     let gold = owner.gold;

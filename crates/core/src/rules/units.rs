@@ -327,23 +327,9 @@ fn steps_price_for(
     price
 }
 
-/// The upgrade this unit takes: the most advanced researched form of its line whose strategic
-/// supply is spare, and every paid step to reach it. Only the final form uses supply, so a
-/// Phalangite with Iron but no Niter stops at the Pikeman while the Musketman waits for Niter.
-/// When no form can be supplied, this is the newest researched one (its shortage is the refusal).
-/// `earlier` counts upgrades earlier in the same order list that use a resource.
-pub fn supplied_upgrade_plan(
-    state: &GameState,
-    player: PlayerId,
-    unit: &crate::state::Unit,
-    earlier: impl Fn(crate::resources::Resource) -> i32,
-) -> Option<(UnitKind, Vec<UnitKind>, Breakdown)> {
-    supplied_upgrade_plan_with_supply(state, player, unit, earlier, None)
-}
-
 /// State-free [`supplied_upgrade_plan`]: picks the most advanced researched form of `from`'s
-/// upgrade line whose additional strategic supply is satisfied by `has_supply(to)`, falling
-/// back to the newest researched form when no form can be supplied. Shared with client-side order
+/// upgrade line whose materials the empire can pay for (`has_supply(to)`), falling back to the
+/// newest researched form when it can pay for none. Shared with client-side order
 /// projection.
 pub fn supplied_upgrade_plan_for(
     faction: Faction,
@@ -366,12 +352,14 @@ pub fn supplied_upgrade_plan_for(
     Some((newest, steps, price))
 }
 
-pub(crate) fn supplied_upgrade_plan_with_supply(
+/// The upgrade this unit takes: the most advanced researched form of its line whose materials the
+/// empire can pay for, and every paid step to reach it. Only the final form costs materials, so a
+/// Phalangite with Iron but no Niter stops at the Pikeman while the Musketman waits for Niter.
+/// When it can pay for no form, this is the newest researched one (its shortage is the refusal).
+pub fn supplied_upgrade_plan(
     state: &GameState,
     player: PlayerId,
     unit: &crate::state::Unit,
-    earlier: impl Fn(crate::resources::Resource) -> i32,
-    supply: Option<&crate::resources::ViewSupply>,
 ) -> Option<(UnitKind, Vec<UnitKind>, Breakdown)> {
     let p = state.player(player);
     supplied_upgrade_plan_for(
@@ -379,8 +367,17 @@ pub(crate) fn supplied_upgrade_plan_with_supply(
         state.setup.rule_experiments,
         &p.techs,
         unit.kind,
-        |to| crate::resources::upgrade_has_supply_with(state, player, unit, to, &earlier, supply),
+        |to| has_materials(state, player, unit.kind, to),
     )
+}
+
+pub(crate) fn has_materials(
+    state: &GameState,
+    player: PlayerId,
+    from: UnitKind,
+    to: UnitKind,
+) -> bool {
+    crate::stockpile::upgrade_shortage::<crate::economy::Blocked>(state, player, from, to).is_none()
 }
 
 /// The next form up and its price. A refusal for want of supply names this one, not the newest
@@ -398,65 +395,13 @@ pub(crate) fn next_upgrade_step(
     Some((next, vec![next], price))
 }
 
-/// When the upgrade stops short of the newest researched form for want of supply: that form
-/// the resource it needs, and the first sentence of why it can't be supplied (the unit panel's
-/// line under the upgrade, "Musketman needs Niter", and its tooltip).
-pub fn upgrade_held_back(
-    state: &GameState,
-    player: PlayerId,
-    unit: &crate::state::Unit,
-) -> Option<(UnitKind, crate::resources::Resource, String)> {
-    let plan = supplied_upgrade_plan_with_supply(state, player, unit, |_| 0, None);
-    upgrade_held_back_with_supply(state, player, unit, plan.as_ref().map(|p| p.0), None)
-}
-
-pub(crate) fn upgrade_held_back_with_supply(
+/// When the upgrade stops short of the newest researched form for want of materials: that form,
+/// what it needs and the first sentence of why ("Early Tank needs Machines").
+pub(crate) fn upgrade_held_back(
     state: &GameState,
     player: PlayerId,
     unit: &crate::state::Unit,
     planned_to: Option<UnitKind>,
-    supply: Option<&crate::resources::ViewSupply>,
-) -> Option<(UnitKind, crate::resources::Resource, String)> {
-    let to = planned_to?;
-    let (newest, _, _) = upgrade_plan(state, player, unit.kind)?;
-    if to == newest {
-        return None;
-    }
-    let rules = state.setup.rule_experiments;
-    if rules.industry {
-        // `UpgradeHeldBack` names a single raw `Resource`; when a manufactured good (`Steel`,
-        // `Munitions`, or `Machines`) is the missing link, `upgrade_held_back_supply` carries the
-        // direct `SupplyKind` instead of blaming a raw resource falsely.
-        let mfg_blocked = crate::industry::unit_manufactured_need(newest).is_some()
-            && crate::industry::upgrade_supply_check::<crate::economy::Blocked>(
-                state,
-                player,
-                unit.id,
-                unit.kind,
-                unit.siege,
-                newest,
-                |_| 0,
-                supply,
-            )
-            .is_some();
-        if mfg_blocked {
-            return None;
-        }
-    }
-    let need = crate::resources::unit_upgrade_need_to_in(rules, unit, newest)?;
-    let reason =
-        crate::resources::upgrade_blocker_with_supply(state, player, unit, newest, 0, supply)?;
-    Some((newest, need, supply_headline(&reason)))
-}
-
-/// Industry-aware `UpgradeHeldBack` that also surfaces Steel, Munitions, or Machines bottlenecks
-/// via `SupplyKind` (e.g. "Early Tank needs Machines").
-pub(crate) fn upgrade_held_back_view(
-    state: &GameState,
-    player: PlayerId,
-    unit: &crate::state::Unit,
-    planned_to: Option<UnitKind>,
-    supply: Option<&crate::resources::ViewSupply>,
 ) -> Option<crate::view::UpgradeHeldBack> {
     let to = planned_to?;
     let (newest, _, _) = upgrade_plan(state, player, unit.kind)?;
@@ -464,18 +409,8 @@ pub(crate) fn upgrade_held_back_view(
         return None;
     }
     let rules = state.setup.rule_experiments;
-    if !rules.industry {
-        let (to, need, reason) =
-            upgrade_held_back_with_supply(state, player, unit, planned_to, supply)?;
-        return Some(crate::view::UpgradeHeldBack {
-            to,
-            need,
-            supply_need: None,
-            reason,
-        });
-    }
     let reason =
-        crate::resources::upgrade_blocker_with_supply(state, player, unit, newest, 0, supply)?;
+        crate::stockpile::upgrade_shortage::<String>(state, player, unit.kind, newest)?;
     let headline = supply_headline(&reason);
     let candidates = crate::industry::upgrade_supply_needs(rules, to, newest);
     let fallback_candidates = crate::industry::upgrade_supply_needs(rules, unit.kind, newest);
@@ -506,20 +441,11 @@ pub(crate) fn upgrade_held_back_view(
     })
 }
 
-/// The first sentence of a supply refusal, for a tooltip line: "No Niter to spare." or "Needs 1
-/// Niter: you have none yet." The fix is on the unit's build card.
+/// The first sentence of a refusal, for a tooltip line: "Needs 10 Niter: you have 4." When it is
+/// ready and how to get more are on the unit's build card.
 fn supply_headline(reason: &str) -> String {
-    let first = reason
-        .split(". ")
-        .next()
-        .unwrap_or(reason)
-        .trim_end_matches('.');
-    let first = match first.split_once(" to spare:") {
-        // Goods a deal promises and that don't arrive are the news: keep that part.
-        Some((head, why)) if !why.contains("isn't arriving") => format!("{head} to spare"),
-        _ => first.to_string(),
-    };
-    format!("{first}.")
+    let first = reason.split(". ").next().unwrap_or(reason);
+    format!("{}.", first.trim_end_matches('.'))
 }
 
 pub(crate) fn lowercase_first(s: &str) -> String {
@@ -558,20 +484,6 @@ pub fn check_upgrade(
     unit: UnitId,
     gold: i32,
 ) -> Result<(UnitKind, i32), String> {
-    check_upgrade_with(state, player, unit, gold, |_| 0, None)
-}
-
-/// Like [`check_upgrade`], accounting for strategic supply already claimed by earlier upgrades
-/// in the same order list (`earlier`) so validation picks the exact same fallback form and Gold
-/// price as resolution.
-pub(crate) fn check_upgrade_with(
-    state: &GameState,
-    player: PlayerId,
-    unit: UnitId,
-    gold: i32,
-    earlier: impl Fn(crate::resources::Resource) -> i32,
-    supply: Option<&crate::resources::ViewSupply>,
-) -> Result<(UnitKind, i32), String> {
     let u = &state.units[&unit];
     let Some(first) = data::unit_stats(u.kind).upgrades_to else {
         return Err(format!("{} has no upgrade", data::unit_name(u.kind)));
@@ -589,9 +501,8 @@ pub(crate) fn check_upgrade_with(
         return Err(reason);
     }
     let (mut to, _, mut price) =
-        supplied_upgrade_plan_with_supply(state, player, u, &earlier, supply)
-            .expect("researched upgrade");
-    if !crate::resources::upgrade_has_supply_with(state, player, u, to, &earlier, supply) {
+        supplied_upgrade_plan(state, player, u).expect("researched upgrade");
+    if !has_materials(state, player, u.kind, to) {
         (to, _, price) = next_upgrade_step(state, player, u.kind).expect("researched upgrade");
     }
     let cost = price.total;
@@ -599,7 +510,7 @@ pub(crate) fn check_upgrade_with(
         return Err(format!("upgrade costs {cost} Gold, you have {gold}"));
     }
     if let Some(reason) =
-        crate::resources::upgrade_blocker_with_fn(state, player, u, to, &earlier, supply)
+        crate::stockpile::upgrade_shortage::<String>(state, player, u.kind, to)
     {
         return Err(format!(
             "upgrading to {}: {}",
@@ -823,17 +734,11 @@ pub(crate) fn validate_unit_order(
         }
         Order::UpgradeUnit { .. } => {
             let cur = projected.as_ref().unwrap_or(state);
-            let (to, cost) = check_upgrade_with(
-                cur,
-                player,
-                id,
-                *gold,
-                |_| 0,
-                crate::resources::ViewSupply::planning(cur, player).as_ref(),
-            )?;
+            let (to, cost) = check_upgrade(cur, player, id, *gold)?;
             *gold -= cost;
             let proj = projected.get_or_insert_with(|| state.clone());
             proj.player_mut(player).gold = *gold;
+            crate::stockpile::pay_upgrade(proj, player, u.kind, to);
             if let Some(u) = proj.units.get_mut(&id) {
                 u.kind = to;
                 if data::built_in_siege(to) {
@@ -844,17 +749,11 @@ pub(crate) fn validate_unit_order(
         }
         Order::UpgradeSiege { .. } => {
             let cur = projected.as_ref().unwrap_or(state);
-            let price = super::siege::check_with_supply(
-                cur,
-                player,
-                id,
-                *gold,
-                0,
-                crate::resources::ViewSupply::planning(cur, player).as_ref(),
-            )?;
+            let price = super::siege::check(cur, player, id, *gold)?;
             *gold -= price.total;
             let proj = projected.get_or_insert_with(|| state.clone());
             proj.player_mut(player).gold = *gold;
+            crate::stockpile::pay_siege(proj, player);
             if let Some(u) = proj.units.get_mut(&id) {
                 u.siege = true;
             }
@@ -1758,9 +1657,10 @@ pub fn apply_unit_orders(
                 }
                 Order::UpgradeSiege { .. } => {
                     let gold = state.player(player).gold;
-                    match super::siege::check(state, player, id, gold, 0) {
+                    match super::siege::check(state, player, id, gold) {
                         Ok(price) => {
                             state.player_mut(player).gold -= price.total;
+                            crate::stockpile::pay_siege(state, player);
                             let u = state.units.get_mut(&id).expect("unit");
                             u.siege = true;
                             u.moves_left = 0;
@@ -1824,6 +1724,7 @@ pub fn apply_unit_orders(
                                     c.owner == player && c.buildings.contains(&BuildingKind::Walls)
                                 });
                             state.player_mut(player).gold -= cost;
+                            crate::stockpile::pay_upgrade(state, player, kind, to);
                             let u = state.units.get_mut(&id).expect("unit");
                             u.kind = to;
                             u.moves_left = 0;
@@ -1832,7 +1733,7 @@ pub fn apply_unit_orders(
                             }
 
                             // An Industrial or later unit has Siege built in: the bought one
-                            // (and the Iron it used) goes.
+                            // goes.
                             if data::built_in_siege(to) {
                                 u.siege = false;
                             }

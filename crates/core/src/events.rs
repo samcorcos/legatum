@@ -2,16 +2,6 @@ use crate::hex::Hex;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 
-/// Why no supply reached idle users in this allocation pass. Private to the owner.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind")]
-pub enum ShortageReason {
-    Undelivered,
-    LeasedOut,
-    InactiveDeposits,
-    NoDeposit,
-}
-
 /// A quote at the instant a find made a city's current Buy affordable.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuinBuy {
@@ -855,59 +845,6 @@ pub enum Event {
         sources: u32,
         #[serde(alias = "per_turn")]
         supply: i32,
-    },
-    /// The number of this empire's buildings and units idle for lack of `resource` changed
-    /// (0: supply covers every user again). Team-private.
-    SupplyShortage {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        reason: Option<ShortageReason>,
-        player: PlayerId,
-        resource: crate::resources::Resource,
-        idle: u32,
-        supplied: i32,
-        used: u32,
-    },
-    /// Industry (Beta) (#3333, #3691): the number of this empire's Steel-using units (including
-    /// pre-Industrial Siege) idle for lack of `Steel` changed. Team-private.
-    SteelShortage {
-        player: PlayerId,
-        idle: u32,
-        supplied: i32,
-        used: u32,
-    },
-    /// Industry (Beta) (#3691): the number of this empire's Munitions-using units idle for lack of
-    /// `Munitions` (`1 Niter + 1 Coal` at a working Munitions Works) changed. Team-private.
-    MunitionsShortage {
-        player: PlayerId,
-        idle: u32,
-        supplied: i32,
-        used: u32,
-    },
-    /// Industry (Beta) (#3691): the number of this empire's Machines-using units and hangared
-    /// aircraft idle for lack of `Machines` (`1 Steel + 1 Oil` at a working Factory) changed.
-    /// Team-private.
-    MachinesShortage {
-        player: PlayerId,
-        idle: u32,
-        supplied: i32,
-        used: u32,
-    },
-    /// The count of units short of Microchips changed. Team-private.
-    MicrochipsShortage {
-        player: PlayerId,
-        idle: u32,
-        supplied: i32,
-        used: u32,
-    },
-    /// An active strategic resource lease that `player` imports from `from` has `turns_left`
-    /// turns remaining (`diplomacy::LEASE_RENEWAL_WINDOW`) and losing it would leave supply short
-    /// of current demand. Team-private.
-    ResourceLeaseExpiring {
-        player: PlayerId,
-        from: PlayerId,
-        resource: crate::resources::Resource,
-        amount: i32,
-        turns_left: u32,
     },
     /// A unit's combat experience reached a new promotion level (see rules::promotion).
     UnitPromoted {

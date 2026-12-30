@@ -444,12 +444,6 @@ pub fn visible_events(
                 | Event::FreeTechsChosen { player, .. }
                 | Event::VeteranRetired { player, .. }
                 | Event::ResourcesRevealed { player, .. }
-                | Event::SupplyShortage { player, .. }
-                | Event::SteelShortage { player, .. }
-                | Event::MunitionsShortage { player, .. }
-                | Event::MachinesShortage { player, .. }
-                | Event::MicrochipsShortage { player, .. }
-                | Event::ResourceLeaseExpiring { player, .. }
                 | Event::ResearchQueueAdvanced { player, .. }
                 | Event::OrderFailed { player, .. } => teammates.contains(player),
             };
@@ -457,11 +451,6 @@ pub fn visible_events(
                 return None;
             }
             let mut event = event.clone();
-            if let Event::SupplyShortage { player, reason, .. } = &mut event
-                && *player != before.me
-            {
-                *reason = None;
-            }
             // A no-Gold empire's Food reward (rules 144) names its receiving city: an observer
             // outside that team who cannot see the city learns the amount, not the city.
             if let Event::BarbarianCampCleared {

@@ -165,17 +165,8 @@ pub(crate) fn project_air_orders(
         }
     }
     for (plane, via) in upgrades {
-        if let Ok((to, cost)) = validate_upgrade(
-            state,
-            player,
-            plane,
-            via,
-            crate::resources::ViewSupply::planning_with_visible(state, player, visible).as_ref(),
-        ) {
-            state.player_mut(player).gold -= cost;
-            if let Some(a) = find_mut(state, plane) {
-                a.kind = to;
-            }
+        if let Ok((to, cost)) = validate_upgrade(state, player, plane, via) {
+            pay_upgrade(state, player, plane, to, cost);
         }
     }
 }
@@ -286,18 +277,9 @@ pub(crate) fn validate_orders_with_evacuations(
         need_sort = true;
         upgrades.sort();
         for (plane, via, index) in upgrades {
-            match validate_upgrade(
-                &economy,
-                player,
-                plane,
-                via,
-                crate::resources::ViewSupply::planning(&economy, player).as_ref(),
-            ) {
+            match validate_upgrade(&economy, player, plane, via) {
                 Ok((to, cost)) => {
-                    economy.player_mut(player).gold -= cost;
-                    if let Some(a) = find_mut(&mut economy, plane) {
-                        a.kind = to;
-                    }
+                    pay_upgrade(&mut economy, player, plane, to, cost);
                 }
                 Err(message) => errors.push(crate::orders::OrderError { index, message }),
             }
@@ -353,7 +335,6 @@ fn validate_upgrade(
     player: PlayerId,
     plane: UnitId,
     via: Option<UnitKind>,
-    supply: Option<&crate::resources::ViewSupply>,
 ) -> Result<(UnitKind, i32), String> {
     let (to, cost) = upgrade_price(state, player, plane, via)?;
     if state.player(player).gold < cost {
@@ -362,31 +343,23 @@ fn validate_upgrade(
             data::unit_name(to)
         ));
     }
-    let rules = state.setup.rule_experiments;
     let (aircraft, _) = own_plane(state, player, plane)?;
-    // The hangar assembles new planes locally, but an upgrade keeps the plane's empire supply.
-    if rules.industry {
-        if let Some(reason) = crate::industry::upgrade_supply_check::<String>(
-            state,
-            player,
-            aircraft.id,
-            aircraft.kind,
-            false,
-            to,
-            |_| 0,
-            supply,
-        ) {
-            return Err(reason);
-        }
-    } else if let Some(need) = crate::resources::unit_need_in(rules, to)
-        && crate::resources::unit_need_in(rules, aircraft.kind) != Some(need)
-        && let Some(reason) = crate::resources::shortage_after_with_supply::<String>(
-            state, player, need, None, 0, supply,
-        )
+    if let Some(reason) =
+        crate::stockpile::upgrade_shortage::<String>(state, player, aircraft.kind, to)
     {
         return Err(reason);
     }
     Ok((to, cost))
+}
+
+/// Upgrade `plane` to `to`, paying its Gold and materials.
+fn pay_upgrade(state: &mut GameState, player: PlayerId, plane: UnitId, to: UnitKind, cost: i32) {
+    let Some(aircraft) = find_mut(state, plane) else {
+        return;
+    };
+    let from = std::mem::replace(&mut aircraft.kind, to);
+    state.player_mut(player).gold -= cost;
+    crate::stockpile::pay_upgrade(state, player, from, to);
 }
 
 pub(super) fn own_plane(

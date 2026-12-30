@@ -97,8 +97,6 @@ fn fighter<'a>(state: &GameState, u: &'a crate::state::Unit) -> combat::Fighter<
         phalanx: has_phalanx_neighbour(state, u),
         homeland: data::is_cossack_rules(off, made_by, u.kind)
             && combat::in_or_adjacent_own_territory(state, u.owner, u.pos),
-        unsupplied: crate::resources::unit_unsupplied(state, u),
-        unsupplied_steel: crate::resources::unit_unsupplied_steel(state, u),
         barbarian: u.owner.is_barbarian(),
     }
 }

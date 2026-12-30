@@ -386,13 +386,7 @@ pub fn resolve_turn(
     visibility::remember_threats(&mut s);
     let resource_sources = crate::resources::source_counts(&s);
     // 0. Surprise wars at plain Peace begin now, before ranged fire and movement (G20).
-    let resource_deals_before = s.diplomacy.as_ref().map_or(0, |d| d.resource_deals.len());
     let surprise = crate::diplomacy::declare_surprise_wars(&mut s, &orders, &mut events);
-    // A war against a transit state suspends third-party supply even when
-    // the contract survives. Combat must use the new supply immediately.
-    if resource_deals_before > 0 && !surprise.is_empty() {
-        crate::resources::update_supply(&mut s, &mut events);
-    }
     // 1. Orders (barbarians choose their moves from the same start-of-turn state).
     let barbarian = barbarians::plan_turn(&mut s, &mut events);
     let mut plan = unit_phases_before_cities(&mut s, &orders, &mut events);
@@ -530,7 +524,7 @@ pub fn resolve_turn(
     crate::roads::extend(&mut s, &mut events);
     crate::roads::extend_roadworks_after_production(&mut s, &events);
     crate::resources::announce(&resource_sources, &s, &mut events);
-    crate::resources::update_supply(&mut s, &mut events);
+    crate::stockpile::collect(&mut s);
     let need_seen_mid = units::has_sleeping_units(&s);
     let seen_mid = visibility::update_explored_and_seen(&mut s, need_seen_mid, true);
     crate::wonders::discover(&mut s, &mut events);
@@ -562,9 +556,6 @@ pub fn resolve_turn(
     if raze_outcome.destroyed {
         units::check_elimination(&mut s, &mut events);
     }
-    if raze_outcome.ticked {
-        crate::resources::update_supply(&mut s, &mut events);
-    }
     // 11. Scoring, then diplomacy (so an eliminated team or ended game cannot activate treaties,
     // and coalition dissolution sees final VP standings).
     // Limited wars settle first: a treaty moves cities, so victory is judged once, below.
@@ -572,10 +563,6 @@ pub fn resolve_turn(
     if !limited {
         scoring::update(&mut s, &mut events, &capitals);
     }
-    let had_resource_deals = s
-        .diplomacy
-        .as_ref()
-        .is_some_and(|d| !d.resource_deals.is_empty());
     let sight_shares = |st: &GameState| -> Vec<(crate::TeamId, crate::TeamId)> {
         st.diplomacy
             .as_ref()
@@ -595,17 +582,6 @@ pub fn resolve_turn(
         scoring::update(&mut s, &mut events, &capitals);
         crate::diplomacy::pact::finalize(&mut s, &mut events);
     }
-    if had_resource_deals
-        || s.diplomacy
-            .as_ref()
-            .is_some_and(|d| !d.resource_deals.is_empty())
-    {
-        crate::resources::update_supply(&mut s, &mut events);
-    } else {
-        // Everyone else keeps this turn's count: a new War or a sold city shows in the next one.
-        crate::resources::update_supply_after_prizes(&mut s, &mut events);
-    }
-    crate::diplomacy::emit_expiring_lease_warnings(&s, &mut events);
     // Sync standing regular Walls after both research (era advances) and late ownership transfers
     // (city purchases), so the newly returned planning view and the next turn's combat both see
     // the owner's current era tier immediately.
