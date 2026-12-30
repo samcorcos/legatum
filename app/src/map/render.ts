@@ -34,7 +34,7 @@ import { BANNER_BOTTOM, CITY_UNIT_DROP, HEX_SIZE, K, PIP_HALF, sealRadius, bound
 import { computeLabels, type MapLabel } from './labels';
 import { reachTiles } from './reach';
 import { cueBox, cueSpot, lossAlpha, spreadCues, tableCueSpot, type MapCue, type ReportArrow } from './cues';
-import { drawPopulationNotches, drawSiegeBadge, drawSiegeBar, drawSiegeRing, drawSiegeSealRing, SIEGE_BAR_GAP, SIEGE_BAR_H, siegeRingBox, siegeSealRingBox, WALLS_STONE, WALLS_TRACK } from './siegeMark';
+import { drawPopulationNotches, drawSiegeBadge, drawSiegeBar, drawSiegeRing, drawSiegeSealRing, SIEGE_BAR_GAP, SIEGE_BAR_H, siegeBadgeBox, siegeRingBox, siegeSealRingBox, WALLS_STONE, WALLS_TRACK } from './siegeMark';
 import { cityExposed } from '../bombard';
 import type { SiegeLevel } from '../siege';
 import { embarkHullImage, miniatureImage } from '../unitArt';
@@ -937,6 +937,12 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     : view;
   // Reserve the place where each unit falls. Following its march would move every marker it passes.
   const resourceCovers = pieces.map((p) => p.rect);
+  if (table && !far && inp.unitPos.size) for (const u of [...view.units, ...(fxNow?.plan.deaths ?? []).map((d) => d.unit)]) {
+    const from = leaving(inp, u.id);
+    if (!from) continue;
+    const faction = factionOf.get(u.owner), spot = pieceSpot(cam, w, h, from, pieceHeight(view, u, faction, tileIndex(pixelToHex(from.x, from.y, HEX_SIZE), view.width, view.height)));
+    resourceCovers.push(pieceRect(spot, badgeRect(spot.badge, badgeRadius(hexPx), u, faction, u.owner === view.me, !!leftMark(view, u)), z));
+  }
   const losses = new Map<number, { front: Point; rect: Rect; badge: Rect; alpha: number }>();
   const reserveLoss = (u: UnitView, at: Point, alpha: number) => {
     const faction = factionOf.get(u.owner);
@@ -1577,7 +1583,9 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         if (off) ctx.translate(-off.x, -off.y);
         drawSiegeRing(ctx, cover, level, inp.pulseTime ?? inp.time, inp.reducedMotion);
         ambient.push(siegeRingBox(cover));
-        ctx.globalAlpha = healthAlpha;
+        // On the 3D table the badge keeps its corner and fades over a unit under it, also where the banner itself is clear of that unit.
+        const under = table ? bannerUnitOverlapAlpha(siegeBadgeBox(cover), null, false, drawnUnits, inp.hover, inp.selectedUnit ?? selAir) : 1;
+        ctx.globalAlpha = under < 1 ? under * baseAlpha : healthAlpha;
         drawSiegeBadge(ctx, cover.x + cover.w, cover.y, 11, dpr);
       } else {
         const bar = cityBar(c);
@@ -2477,11 +2485,16 @@ const buildFocusOf = ({ view, cityFocuses }: Pick<RenderInput, 'view' | 'cityFoc
   c.owner === view.me ? (cityFocuses?.has(c.id) ? cityFocuses.get(c.id) : c.detail?.build_automation) ?? null : null;
 
 /** How far a city's banner, with its bars and meters, reaches from the centre of its tile at this zoom, in screen pixels. */
-export function bannerReach(c: CityView, inp: Pick<RenderInput, 'view' | 'siege' | 'cityFocuses' | 'cityBuilds' | 'cityPlans' | 'tombOrder'>, zoom: number) {
-  const { x, y } = hexToPixel(c.pos, HEX_SIZE);
-  // A screen of no size, centred on the city: its tile is at 0, 0.
-  const [{ cover }] = cityBanners({ ...inp.view, cities: [c] }, { x, y, zoom }, 0, 0, 1, 'atlas', null, inp.siege ?? NO_SIEGE, buildFocusOf(inp), undefined, inp.cityBuilds, inp.cityPlans, inp.tombOrder);
-  return { left: -cover.x, top: -cover.y, right: cover.x + cover.w, bottom: cover.y + cover.h };
+export function bannerReach(c: CityView, inp: Pick<RenderInput, 'view' | 'siege' | 'cityFocuses' | 'cityBuilds' | 'cityPlans' | 'tombOrder' | 'modeledCities'>, zoom: number, on?: { cam: Camera; w: number; h: number }) {
+  const { x, y } = hexToPixel(c.pos, HEX_SIZE), siege = inp.siege ?? NO_SIEGE;
+  // The view centred on the city. On the flat map a screen of no size does: its tile is at 0, 0.
+  const flat = !on?.cam.table, cam = flat ? { x, y, zoom } : { ...on.cam, x, y, zoom }, w = flat ? 0 : on.w, h = flat ? 0 : on.h;
+  const items = cityBanners({ ...inp.view, cities: [c] }, cam, w, h, 1, 'atlas', null, siege, buildFocusOf(inp), undefined, inp.cityBuilds, inp.cityPlans, inp.tombOrder);
+  // The 3D table sets the plate over the skyline, higher than the flat map's, and an alarm goes round it.
+  if (!flat && !isFar(HEX_SIZE * zoom)) platesOnTable(items, cam, w, h, 1, inp.modeledCities?.has(tileIndex(c.pos, inp.view.width, inp.view.height)) ? new Map([[c.id, townLook(inp.view, c)]]) : new Map(), siege);
+  const at = worldToScreen(cam, w, h, x, y), plate = items[0]!.cover;
+  const cover = !flat && siege.has(c.id) ? siegeRingBox(plate) : plate;
+  return { left: at.x - cover.x, top: at.y - cover.y, right: cover.x + cover.w - at.x, bottom: cover.y + cover.h - at.y };
 }
 
 /**
@@ -2854,6 +2867,13 @@ function resolveUnitAnimFrame(u: UnitView, faction: Faction | undefined, inp: Re
   return null;
 }
 
+/** The middle of the hex that a unit with a road ahead of it still stands in, or null once it has left it. */
+export function leaving({ unitPos, walks, fx }: Pick<RenderInput, 'unitPos' | 'walks' | 'fx'>, id: number): Point | null {
+  const at = unitPos.get(id), step = fx?.plan.moves?.get(id)?.find((s) => fx.t < s.t1), start = walks?.get(id)?.path[0];
+  const from = fx ? step?.from : start && hexToPixel(start, HEX_SIZE);
+  return at && from && hexEq(pixelToHex(at.x, at.y, HEX_SIZE), pixelToHex(from.x, from.y, HEX_SIZE)) ? from : null;
+}
+
 /** On the 3D table, a unit with no solid piece: its painting, or on the water its boat, with its base at `foot`. The badge says the rest. */
 function drawPaintedPiece(ctx: CanvasRenderingContext2D, look: LookId, view: PlayerView, u: UnitView, foot: { x: number; y: number }, zoom: number, dpr: number, faction?: Faction) {
   const kind = u.kind as UnitKind, w = PAINTED_HALF * zoom, y = foot.y - miniatureGeometry(w).baseDy;
@@ -2865,8 +2885,8 @@ function drawPaintedPiece(ctx: CanvasRenderingContext2D, look: LookId, view: Pla
     }
   }
   // The token draws its engraved counter until the picture arrives.
-  if (isBarbarian(u.owner)) drawBarbarianToken(ctx, look, kind, u.military, foot.x, y, w, dpr);
-  else drawToken(ctx, look, kind, mapPlayerColor(u.owner), u.military, foot.x, y, w, dpr, null, 1, faction);
+  if (isBarbarian(u.owner)) drawBarbarianToken(ctx, look, kind, u.military, foot.x, y, w, dpr, null, true);
+  else drawToken(ctx, look, kind, mapPlayerColor(u.owner), u.military, foot.x, y, w, dpr, null, 1, faction, null, true);
 }
 
 function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: number, y: number, w: number, dpr: number, mine: boolean, mark: PendingMark | undefined, faction?: Faction, prop?: SiegeProp | null, hexBox?: { cx: number; half: number }, colonia = false, embarked = false, animFrame?: UnitAnimFrame | null, names: { hexPx: number; out: VeteranRibbon[] } | null = null, doomed = false) {

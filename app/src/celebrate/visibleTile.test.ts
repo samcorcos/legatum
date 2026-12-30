@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { nearestWithRoom, visibleTilePoint } from './visibleTile';
+import { coverRails, firstWithRoom, nearestWithRoom, visibleTilePoint } from './visibleTile';
 
 const area = { left: 8, top: 8, right: 1432, bottom: 892 };
 it('clears the full celebrated tile below a 1440px legendary banner with the shortest pan', () => {
@@ -49,4 +49,31 @@ it('takes a near spot with a little less room before a far corner with all of it
   // With all the room at hand it takes that, and stays where it is.
   expect(nearestWithRoom(from, 100, 44, (room) => visibleTilePoint(from, room, laptop, []))).toEqual(from);
   expect(nearestWithRoom(from, 100, 44, () => null)).toBeNull();
+});
+
+it('takes a tighter place that shows the city\'s banner before a roomier one that shows only its tile', () => {
+  // The Age cards lie over the banner, and a panel below leaves too little height for the banner with the most room.
+  const from = { x: 500, y: 190 }, laptop = { left: 8, top: 8, right: 992, bottom: 592 };
+  const covers = [{ left: 0, top: 0, right: 1000, bottom: 126 }, { left: 0, top: 386, right: 1000, bottom: 600 }];
+  const tile = (room: number) => visibleTilePoint(from, { left: room, right: room, top: Math.min(room, 60), bottom: Math.min(room, 60) }, laptop, covers);
+  const banner = (room: number) => visibleTilePoint(from, { left: 106, right: 106, top: Math.max(room, 150), bottom: room }, laptop, covers);
+  expect(banner(114)).toBeNull();
+  expect(tile(114)).toEqual(from);
+  const at = firstWithRoom(from, 114, 57, [banner, tile])!;
+  expect(at.y - 150).toBeGreaterThanOrEqual(126);
+  // Nowhere for the banner: the tile alone.
+  expect(firstWithRoom(from, 114, 57, [() => null, tile])).toEqual(from);
+  expect(firstWithRoom(from, 114, 57, [() => null])).toBeNull();
+});
+
+it('counts the Age cards and Missions apart on the 3D map, so a city under attack finds room beside Missions', () => {
+  // The laptop with Lucerne selected: its panel, the minimap, the turn dock, and the alarmed sign round its tile.
+  const laptop = { left: 8, top: 8, right: 992, bottom: 592 }, sign = { left: 97, right: 97, top: 128, bottom: 57 };
+  const rest = [{ left: 0, top: 0, right: 1000, bottom: 62 }, { left: 6, top: 62, right: 346, bottom: 592 }, { left: 338, top: 376, right: 643, bottom: 594 }, { left: 694, top: 316, right: 994, bottom: 598 }];
+  const cards = { left: 476, top: 52, right: 994, bottom: 136 }, missions = { left: 662, top: 122, right: 994, bottom: 218 };
+  const place = (covers: typeof rest) => visibleTilePoint({ x: 620, y: 204 }, sign, laptop, [...rest, ...covers]);
+  expect(place([{ ...cards, bottom: missions.bottom }])).toBeNull();
+  expect(place([cards, missions])).toEqual({ x: 565, y: 264 });
+  expect(coverRails(true, false)).toBe('.leader-ribbon, .sidebar-scroll, .seatbar > *');
+  expect(coverRails(false, false)).toBe('.vp, .seatbar > *');
 });
