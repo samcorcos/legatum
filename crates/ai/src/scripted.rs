@@ -708,6 +708,8 @@ impl ScriptedBrain {
         p.stalk_settlers();
         p.pass("refresh_stale_nominee");
         p.refresh_stale_nominee();
+        p.pass("send_abroad");
+        p.send_abroad();
         p.pass("plan_scouts");
         p.plan_scouts();
         p.choose_stance();
@@ -1556,6 +1558,9 @@ impl ScriptedBrain {
         allocation
             .protected_units
             .extend(p.active_operation_protected_units());
+        allocation
+            .protected_units
+            .extend(p.allocation.protected_units.iter().copied());
         if let Some((city_id, _, _)) = p.active_defend_operation() {
             let ordered_item = orders.iter().rev().find_map(|o| match *o {
                 Order::SetProduction { city, item } if city == city_id => Some(item),

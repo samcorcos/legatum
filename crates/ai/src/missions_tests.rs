@@ -317,11 +317,108 @@ fn abroad_sends_a_unit_into_an_open_border() {
     v.diplomacy.open_borders.push((v.team, TeamId(2)));
     let mut p = hard(&v);
     assert!(p.wants_friends());
-    p.mission_troops(&[&v.units[1]]);
+    p.send_abroad();
     assert!(p.orders.contains(&Order::MoveUnit {
         unit: UnitId(2),
         to: target
     }));
+}
+
+/// The AI's Scout goes before a soldier, and the city's only defender never goes.
+#[test]
+fn abroad_prefers_a_scout_and_leaves_a_threatened_city_its_defender() {
+    let mut v = fixture(|d| matches!(d, Deed::Abroad { .. }));
+    let i = v.index(off(8, 3)).unwrap();
+    v.tiles[i].owner = Some(ENEMY);
+    v.diplomacy.open_borders.push((v.team, TeamId(2)));
+    let sent = |v: &PlayerView| {
+        let mut p = hard(v);
+        p.send_abroad();
+        p.allocation
+            .protected_units
+            .iter()
+            .copied()
+            .collect::<Vec<_>>()
+    };
+    let mut scouted = v.clone();
+    let mut scout = v.units[1].clone();
+    (scout.id, scout.kind) = (UnitId(77), UnitKind::Scout);
+    scout.pos = v.cities[0].pos.neighbors()[3];
+    scouted.units.push(scout);
+    assert_eq!(sent(&scouted), [UnitId(77)]);
+    let mut p = hard(&v);
+    p.ctx.threat.fill(500);
+    assert!(p.last_defender(&v.units[0]));
+}
+
+/// A soldier locked in a captured city cannot go, so the next one does.
+#[test]
+fn abroad_passes_over_a_locked_garrison() {
+    let mut v = fixture(|d| matches!(d, Deed::Abroad { .. }));
+    let i = v.index(off(8, 3)).unwrap();
+    v.tiles[i].owner = Some(ENEMY);
+    v.diplomacy.open_borders.push((v.team, TeamId(2)));
+    let mut locked = v.units[1].clone();
+    (locked.id, locked.pos, locked.occupation_lock) = (UnitId(9), off(7, 3), Some(ENEMY));
+    v.units.push(locked);
+    let mut p = hard(&v);
+    p.send_abroad();
+    assert!(!p.has_acted(UnitId(9)));
+    assert!(p.has_acted(UnitId(2)));
+}
+
+/// Of two soldiers at a threatened city, a mission that wants two units takes only one.
+#[test]
+fn abroad_for_two_units_leaves_one_defender() {
+    let mut v = fixture(|d| matches!(d, Deed::Abroad { units: 2, .. }));
+    for h in [off(8, 3), off(8, 4)] {
+        let i = v.index(h).unwrap();
+        v.tiles[i].owner = Some(ENEMY);
+    }
+    v.diplomacy.open_borders.push((v.team, TeamId(2)));
+    let home = v.cities[0].pos;
+    v.units[1].pos = home.neighbors()[0];
+    let gone = |threat: i32| {
+        let mut p = hard(&v);
+        p.ctx.threat.fill(threat);
+        p.send_abroad();
+        p.orders
+            .iter()
+            .filter(|o| matches!(o, Order::MoveUnit { to, .. } if to.distance(home) > 1))
+            .count()
+    };
+    assert_eq!((gone(0), gone(500)), (2, 1));
+}
+
+/// The defence passes neither hold a unit back from its journey nor call it home.
+#[test]
+fn abroad_orders_outlast_the_defence() {
+    for arrived in [false, true] {
+        let mut v = fixture(|d| matches!(d, Deed::Abroad { units: 1, .. }));
+        let home = v.cities[0].pos;
+        let partner = if arrived {
+            home.neighbors()[0]
+        } else {
+            off(8, 3)
+        };
+        let i = v.index(partner).unwrap();
+        v.tiles[i].owner = Some(ENEMY);
+        v.diplomacy.open_borders.push((v.team, TeamId(2)));
+        v.units.remove(if arrived { 0 } else { 1 });
+        v.units[0].pos = if arrived { partner } else { home };
+        let id = v.units[0].id;
+        let mut p = hard(&v);
+        p.send_abroad();
+        let order = |p: &Planner| {
+            let of = |o: &&Order| legatum_core::rules::units::order_unit(o) == Some(id);
+            p.orders.iter().find(of).cloned()
+        };
+        let before = order(&p);
+        assert_eq!(matches!(before, Some(Order::MoveUnit { .. })), !arrived);
+        p.replace_supported_order(id, Order::MoveUnit { unit: id, to: home });
+        p.supported_defence_orders();
+        assert_eq!(order(&p), before);
+    }
 }
 
 #[test]
@@ -622,14 +719,14 @@ fn abroad_keeps_arrivals_until_the_counter_finishes() {
     v.tiles[i].owner = Some(ENEMY);
     v.diplomacy.open_borders.push((v.team, TeamId(2)));
     let mut p = hard(&v);
-    p.mission_troops(&[&v.units[1]]);
+    p.send_abroad();
     assert!(p.has_acted(UnitId(2)));
     assert!(!p.orders.iter().any(|o| matches!(o, Order::MoveUnit { .. })));
     for d in &mut v.missions[0].deeds {
         d.done = true;
     }
     let mut p = hard(&v);
-    p.mission_troops(&[&v.units[1]]);
+    p.send_abroad();
     assert!(!p.has_acted(UnitId(2)));
 }
 

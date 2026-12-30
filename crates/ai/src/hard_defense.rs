@@ -969,7 +969,7 @@ impl Planner<'_> {
         }
     }
 
-    fn replace_supported_order(&mut self, unit: legatum_core::UnitId, order: Order) {
+    pub(crate) fn replace_supported_order(&mut self, unit: legatum_core::UnitId, order: Order) {
         if self.allocation.protected_units.contains(&unit) {
             return;
         }
