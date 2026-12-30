@@ -1,6 +1,6 @@
 //! Rivals, the victory race and diplomacy from the player's side: pure functions over a `PlayerView` and the
 //! seat's pending orders. Mirrors `app/src/empires.ts` (`unmetTeam`, `empireNameOf`), `app/src/vp.ts`
-//! (`buildTracks`), `app/src/score.ts` (`isScoreGame`, `teamScores`), `app/src/diplomacy.ts` (`otherTeam`,
+//! (`buildTracks`), `app/src/diplomacy.ts` (`otherTeam`,
 //! `diplomacySlot`, `queueDiplomacy`, `incomingOffers`, `offerSettledBy`, `callEnding`, `warDeclaration`),
 //! `app/src/deals.ts` (`promisedGold`, `canGiftTo`, `giftRecipient`), `app/src/quickTrade.ts`
 //! (`relationMisfit`) and the diplomacy part of `app/src/turnFlow.ts::pendingDecisions`.
@@ -107,19 +107,17 @@ fn no_gold(view: &PlayerView, player: PlayerId) -> bool {
         })
 }
 
-/// A team in the race, best first (TS `buildTracks` with `aliveOnly`, and `teamScores` in a score game).
+/// A team in the race, best first (TS `buildTracks` with `aliveOnly`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct RaceTeam {
     pub team: TeamId,
     pub you: bool,
-    /// A rival not met yet: only its VP (or score) is public.
+    /// A rival not met yet: only its VP is public.
     pub unmet: bool,
     pub vp: u32,
     pub target: u32,
     /// 1-based; ties share a rank.
     pub rank: u32,
-    /// A score (Blitz) game's score: the highest at the turn limit wins.
-    pub score: Option<u32>,
     /// Turns held at the target, and the turns it must be held to win.
     pub hold: Option<(u32, u32)>,
     pub factions: Vec<Faction>,
@@ -127,18 +125,9 @@ pub struct RaceTeam {
     pub face: Option<Faction>,
 }
 
-/// A score game: the view carries every empire's score parts (TS `isScoreGame`).
-pub fn is_score_game(view: &PlayerView) -> bool {
-    view.players.iter().any(|p| !p.score.is_empty())
-}
-
-/// The living teams (and yours), best first: in a VP game by progress toward each team's own target, then VP,
-/// then team id (TS `buildTracks`); in a score game by score, then VP, then citizens (TS `teamScores`).
+/// The living teams (and yours), best first by progress toward each team's own target, then VP, then team id
+/// (TS `buildTracks`).
 pub fn race(view: &PlayerView) -> Vec<RaceTeam> {
-    ranked_race(view, is_score_game(view), false)
-}
-
-fn ranked_race(view: &PlayerView, score_game: bool, eliminated: bool) -> Vec<RaceTeam> {
     let members = |s: &TeamStanding| -> Vec<&PlayerPublic> {
         s.members
             .iter()
@@ -146,43 +135,25 @@ fn ranked_race(view: &PlayerView, score_game: bool, eliminated: bool) -> Vec<Rac
             .collect()
     };
     let alive = |team: TeamId| view.players.iter().any(|p| p.team == team && p.alive);
-    let score_of = |s: &TeamStanding| -> (u32, u32) {
-        let mut points = 0;
-        let mut citizens = 0;
-        for m in members(s) {
-            for (part, n, pts) in &m.score {
-                points += pts;
-                if matches!(part, legatum_core::scoring::ScorePart::Citizens) {
-                    citizens += n;
-                }
-            }
-        }
-        (points, citizens)
-    };
-    let mut rows: Vec<(RaceTeam, u32)> = view
+    let mut rows: Vec<RaceTeam> = view
         .standings
         .iter()
-        .filter(|s| eliminated || s.team == view.team || alive(s.team))
+        .filter(|s| s.team == view.team || alive(s.team))
         .map(|s| {
-            let (points, citizens) = score_of(s);
             let unmet = unmet_team(view, s.team);
             let players = members(s);
             let first = players.iter().find(|p| p.alive).or(players.first());
-            (
-                RaceTeam {
-                    team: s.team,
-                    you: s.team == view.team,
-                    unmet,
-                    vp: s.vp,
-                    target: s.target,
-                    rank: 0,
-                    score: score_game.then_some(points),
-                    hold: s.victory_hold.map(|h| (h.turns_held, h.turns_needed)),
-                    face: first.filter(|_| !unmet).map(|p| p.faction),
-                    factions: players.iter().map(|p| p.faction).collect(),
-                },
-                citizens,
-            )
+            RaceTeam {
+                team: s.team,
+                you: s.team == view.team,
+                unmet,
+                vp: s.vp,
+                target: s.target,
+                rank: 0,
+                hold: s.victory_hold.map(|h| (h.turns_held, h.turns_needed)),
+                face: first.filter(|_| !unmet).map(|p| p.faction),
+                factions: players.iter().map(|p| p.faction).collect(),
+            }
         })
         .collect();
     // Progress as a fraction vp/target, compared without rounding: a/b > c/d when a·d > c·b (a target of 0 is 0).
@@ -198,41 +169,17 @@ fn ranked_race(view: &PlayerView, score_game: bool, eliminated: bool) -> Vec<Rac
         let (bn, bd) = progress(b);
         (bn * ad).cmp(&(an * bd))
     };
-    if score_game {
-        rows.sort_by(|(a, ac), (b, bc)| {
-            alive(b.team)
-                .cmp(&alive(a.team))
-                .then(b.score.cmp(&a.score))
-                .then(b.vp.cmp(&a.vp))
-                .then(bc.cmp(ac))
-                .then(a.team.cmp(&b.team))
-        });
-    } else {
-        rows.sort_by(|(a, _), (b, _)| {
-            cmp_progress(a, b)
-                .then(b.vp.cmp(&a.vp))
-                .then(a.team.cmp(&b.team))
-        });
-    }
+    rows.sort_by(|a, b| {
+        cmp_progress(a, b)
+            .then(b.vp.cmp(&a.vp))
+            .then(a.team.cmp(&b.team))
+    });
     let mut out: Vec<RaceTeam> = Vec::with_capacity(rows.len());
-    let mut prev_citizens = 0;
-    for (i, (mut row, citizens)) in rows.into_iter().enumerate() {
-        let tied = out.last().is_some_and(|p: &RaceTeam| {
-            if score_game {
-                alive(p.team) == alive(row.team)
-                    && p.score == row.score
-                    && p.vp == row.vp
-                    && prev_citizens == citizens
-            } else {
-                cmp_progress(p, &row).is_eq() && p.vp == row.vp
-            }
-        });
-        row.rank = if tied {
-            out.last().map_or(1, |p| p.rank)
-        } else {
-            i as u32 + 1
+    for (i, mut row) in rows.into_iter().enumerate() {
+        row.rank = match out.last() {
+            Some(p) if cmp_progress(p, &row).is_eq() && p.vp == row.vp => p.rank,
+            _ => i as u32 + 1,
         };
-        prev_citizens = citizens;
         out.push(row);
     }
     out

@@ -153,6 +153,7 @@ class Chooser {
     return {
       id: 1, kind: this.of(['Peace', 'Peace', 'Alliance', 'OpenBorders', 'Trade'] as const), from, to, proposer: this.of(this.players), created_turn: 1,
       respond_by: this.view.turn + 2, relation_version: 1, gold: this.of([0, 40, -40]), ...(this.chance() ? { required_teams: [from, to] } : {}),
+      ...(this.chance(0.3) ? { settlement: { cities: [], claims: [], imposed: true } } : {}),
     };
   }
   call() {
@@ -347,7 +348,7 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   VictoryHoldBroken: (p) => ({ team: p.team(), turns_held: 3, vp: 9, target: 10 }),
   GameWon: (p) => ({
     team: p.team(), reason: p.of([
-      `${p.seat()} held 10 of 10 VP for 10 turns`, `${p.seat()} has the most VP (8) at the turn limit`, `${p.seat()} has the highest score (12345) at the turn limit`,
+      `${p.seat()} held 10 of 10 VP for 10 turns`, `${p.seat()} has the most VP (8) at the turn limit`,
       `${p.seat()} holds the last capital: every rival's capital has fallen`, `${p.seat()} is the last team standing`, 'another way',
     ]),
   }),
