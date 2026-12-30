@@ -560,8 +560,9 @@ jobs:
           restore-keys: |
             webp-v1-
       - name: Install dependencies, Chromium, and build the 3D site
+        id: build-site
         env:
-          LEGATUM_RELAY_URL: none
+          LEGATUM_RELAY_URL: ${{ matrix.id == 'rest' && 'http://127.0.0.1:8787' || 'none' }}
           LEGATUM_SKIP_LICENSES: 1
           LEGATUM_SKIP_VERSION_ARCHIVE: 1
           LEGATUM_WEBP_CACHE_DIR: ${{ github.workspace }}/app/.webp-cache
@@ -572,11 +573,14 @@ jobs:
           (cd app && npx playwright install chromium) &
           pid_pw=$!
           rc=0
+          if ${{ matrix.id == 'rest' }}; then
+            npm ci --prefer-offline --no-audit --no-fund --prefix infra/relay || rc=$?
+          fi
           wait "$pid_build" || rc=$?
           wait "$pid_pw" || rc=$?
           exit "$rc"
       - name: 3D map tests (${{ matrix.label }})
-        # The long match has the machine to itself. Everything else runs two at a time. A failure does not stop the next
+        # The long match and local relay each run alone. Other tests run in pairs. A failure does not stop the next
         # group, and each group keeps its own results folder, because Playwright empties the folder it writes to.
         run: |
           rc=0
@@ -587,10 +591,21 @@ jobs:
             tests 1 long-match --grep @long-match
           fi
           for shard in ${{ matrix.shards }}; do
-            tests 2 "shard-${shard%/*}" --grep-invert @long-match --shard="$shard"
+            tests 2 "shard-${shard%/*}" --grep-invert '@long-match| online ' --shard="$shard"
           done
           exit "$rc"
         working-directory: app
+      - name: Online 3D tests with local Wrangler
+        if: ${{ !cancelled() && matrix.id == 'rest' && steps.build-site.outcome == 'success' }}
+        working-directory: app
+        env:
+          LEGATUM_HOSTED_WORKERS: 1
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ github.workspace }}/app/test-results/online.json
+        run: |
+          # One worker owns Wrangler's port. Playwright exits successfully even if the whole group skips.
+          npm run e2e:hosted -- mapSurface --grep ' online ' --output test-results/online --trace off --reporter=list,json
+          node -e 'const { expected, skipped } = require("./test-results/online.json").stats;
+            if (expected < 5 || skipped) throw Error(`Online 3D: ${expected} passed, ${skipped} skipped`)'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
