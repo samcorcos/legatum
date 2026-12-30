@@ -15,7 +15,7 @@ import type { BuildingKind, CityView, Hex, Order, OrderError, PlayerView, Produc
 import { cancelSelected, upgradeSelected } from '../commands';
 import { useGame } from '../store';
 import { WasmClient } from '../wasmClient';
-import { COST, freeStock, materialShortage } from '../stockpile';
+import { COST, freeStock, inputShortage, materialShortage } from '../stockpile';
 import { itemSupplyKinds } from '../resources';
 import { stockRow } from '../test/stockFixture';
 import { liveResourceBlocker, pendingSpend, purchasePreviews, tilePurchasePreview } from './productionPurchases';
@@ -680,11 +680,28 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
 
   it('a Factory bought this turn lets the Tank queued behind it start', () => {
     const core = makeCore();
-    core.load(coreFixture(world({ Machines: 10, Steel: 11 }, { industry: true, buildings: [['Workshop', 'Forge'], ['Workshop', 'Forge', 'Factory']] }).s));
+    // The Factory that stands takes 1 Steel a turn.
+    core.load(coreFixture(world({ Machines: 10, Steel: 12 }, { industry: true, buildings: [['Workshop', 'Forge'], ['Workshop', 'Forge', 'Factory']] }).s));
     const tank: ProductionItem = { kind: 'Unit', unit: 'Tank' };
     const queue: Order = { type: 'SetProductionQueue', city: 1, queue: [building('Factory'), tank] };
     agree(core, [queue], tank, 'Machines', 10, building('Factory'));
     agree(core, [queue, { type: 'BuyItem', city: 1, item: building('Factory') }], tank, 'Machines', 0, tank);
+  });
+
+  it('refuses new works in the core’s words, with and without other works', () => {
+    const refusals = (stock: Partial<Record<SupplyKind, number>>, other: BuildingKind[]) => {
+      const core = makeCore();
+      core.load(coreFixture(world(stock, { industry: true, buildings: [['Workshop', 'Forge'], other] }).s));
+      const view = core.view(0), option = view.cities.find((c) => c.id === 1)!.detail!.options.find((o) => sameItem(o.item, building('Factory')))!;
+      return [option.resource_blocker ?? null, inputShortage(view.stockpiles!, ['Steel'])];
+    };
+    const [none, sameNone] = refusals({ Steel: 4 }, ['Workshop']);
+    expect(none).toMatch(/^Needs more than 10 Steel: you have 4 free\. /);
+    expect(sameNone).toBe(none);
+    const [taken, sameTaken] = refusals({ Steel: 11 }, ['Workshop', 'Forge', 'Factory']);
+    expect(taken).toMatch(/^Needs more Steel: your other buildings take 1 a turn\. /);
+    expect(sameTaken).toBe(taken);
+    expect(refusals({ Steel: 12 }, ['Workshop', 'Forge', 'Factory'])).toEqual([null, null]);
   });
 
   it('a queued change to what works leave gives the income the core will', () => {
