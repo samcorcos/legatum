@@ -613,3 +613,39 @@ describe('phoneAlarmFacts', () => {
     expect([near[0], hold[0]].map(alarmKicker)).toEqual(['A rival is close to victory', 'A rival reached the VP target']);
   });
 });
+
+describe('Limited Wars garrison losses', () => {
+  const at = { q: 3, r: 3 };
+  const returned: Event = { type: 'CityLiberated', city: 77, from: 1, to: 2, at };
+  const cityView = () => {
+    const v = structuredClone(view);
+    v.cities.push({ ...v.cities[0]!, id: 77, owner: 1, name: 'Brasslock', pos: at });
+    return v;
+  };
+
+  it('names a teammate’s returned capital and says which point went with it', () => {
+    const v = cityView();
+    const alarms = alarmsForTurn([returned, { type: 'CapitalLost', player: 1, capital: 77, name: 'Brasslock' }], v, v);
+    expect(alarms).toMatchObject([{ kind: 'cityLost', city: { owner: 1, name: 'Brasslock' }, vpLost: expect.stringMatching(/^You lose 1 VP: it was a rival capital/) }]);
+    expect(alarmHeadline(v, alarms)).toBe('You lost Brasslock');
+    const facts = alarmFacts(v, alarms[0]!).map((f) => f.text).join(' ');
+    expect(facts).toContain('Brasslock returned to');
+    expect(facts).not.toMatch(/Taken by|half their population/i);
+  });
+
+  it('attributes mission points only when one city was lost', () => {
+    const v = cityView();
+    const mission: Event = { type: 'MissionLost', player: 1, chapter: 1, route: 0, name: 'Hold', vp: 2 };
+    expect(alarmsForTurn([returned, mission], v, v)[0]?.vpLost).toContain('You lose 2 VP');
+    expect(alarmsForTurn([returned, mission, { type: 'CityCaptured', city: 88, from: 1, to: 3 }], v, v)[0]?.vpLost).toBeUndefined();
+  });
+
+  it('does not warn the original holder or a team that keeps the city', () => {
+    const v = cityView();
+    const capture: Event = { type: 'CityCaptured', city: 77, from: 0, to: 2 };
+    const back: Event = { type: 'CityLiberated', city: 77, from: 2, to: 0, at };
+    expect(alarmsForTurn([capture, back], v, v)).toEqual([]);
+    expect(alarmsForTurn([{ ...back, from: 1 }], v, v)).toEqual([]);
+    expect(feedbackForTurn([capture, back], v, v).filter((x) => x.startsWith('city'))).toEqual(['cityCaptured']);
+  });
+});

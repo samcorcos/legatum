@@ -695,6 +695,7 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         &[Faction::India, Faction::Rome, Faction::Switzerland],
         RelationState::War,
     );
+    s3.setup.rule_experiments.limited_wars = true;
     for r in &mut s3.diplomacy.as_mut().unwrap().relations {
         if (r.a, r.b) == (TeamId(0), TeamId(2)) {
             r.state = RelationState::Alliance;

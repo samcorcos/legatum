@@ -528,7 +528,7 @@ pub(crate) fn send_home(
     freed: bool,
     events: &mut Vec<Event>,
 ) -> Option<SettledCity> {
-    let c = state.cities.get(&city)?;
+    let c = state.cities.get(&city).filter(|c| is_occupied(state, c))?;
     let row = SettledCity {
         city,
         name: c.name.clone(),

@@ -1312,7 +1312,7 @@ pub struct CityView {
     /// Limited wars (Beta): the empire this city belongs to while `owner`'s army occupies it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub occupied_from: Option<PlayerId>,
-    /// The friend this city goes back to if the viewer takes it (`rules::occupation::freed_for`).
+    /// Limited wars: the friend this city goes back to if the viewer takes it (`rules::occupation::freed_for`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub freed_for: Option<PlayerId>,
     pub name: String,

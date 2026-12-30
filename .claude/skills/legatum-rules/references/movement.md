@@ -25,7 +25,7 @@ An allied city is transit-only: a unit may cross its tile during a route but may
 there. Crossing the city and reaching the first tile beyond it is one atomic move; if the unit
 cannot pay for the exit this turn, it stays outside the city or takes another route (`rules/movement.rs::next_step`,
 `movement_round`). An order targeting one is refused with “Allied units can pass through Bern but can't stop
-there.” The one exception is a unit that freed the city (`combat.md`, "The guard"): it may stay until it leaves. Order validation and the
+there.” The one exception, in Limited Wars (Beta), is a unit that freed the city (`combat.md`, "The guard"): it may stay until it leaves. Order validation and the
 scenario state validator mirror this (`rules/units.rs::allied_city_destination`,
 `scenario::validate_state`). AI destination selection, client path preview apply the
 same endpoint rule while leaving the city traversable en route (`proxy_playbook/mod.rs::go`, `diplomacy.ts`,

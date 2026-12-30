@@ -1615,6 +1615,7 @@ mod tests {
             &[Faction::India, Faction::Switzerland, Faction::Mongols],
             RelationState::War,
         );
+        state.setup.rule_experiments.limited_wars = true;
         for r in &mut state.diplomacy.as_mut().unwrap().relations {
             if (r.a, r.b) == (TeamId(0), TeamId(1)) {
                 r.state = RelationState::Alliance;

@@ -2,6 +2,7 @@
 // you lost this turn and to whom ("Lost 2 Tanks and Kazan to Celtic air strikes"), lists each loss (a tap shows it on
 // the map) and stays until you close it or the next turn resolves. The wording and the tier live here, apart from the
 // other moments, so they are easy to change. Design: docs/design/decisions/2026-12/16-losses-are-never-silent.md.
+import { cityChangedHands } from '../cityChanges';
 import type { Event, Hex, PlayerId, PlayerView, UnitKind } from '../types';
 import { attackerUnit } from '../types';
 import { FACTION_ADJECTIVE, itemName, pluralUnit } from '../data';
@@ -90,7 +91,7 @@ export function fightLabel(events: readonly Event[], viewer: PlayerId, before: P
   const { team, empire, cities, killerOf, own } = namer(viewer, before, after);
   const battles = events.filter((e): e is Battle => e.type === 'Battle');
   const lost = events.flatMap((e) => (e.type === 'UnitDestroyed' && team.has(e.owner) ? [e.unit_kind] : []));
-  const lostCities = events.flatMap((e) => ((e.type === 'CityCaptured' || e.type === 'CityRazed') && team.has(e.from) && !team.has(e.type === 'CityCaptured' ? e.to : e.by) ? [cities.get(e.city)?.name ?? 'a city'] : []));
+  const lostCities = events.flatMap((e) => ((cityChangedHands(e, events) || e.type === 'CityRazed') && team.has(e.from) && !team.has(e.type === 'CityRazed' ? e.by : e.to) ? [cities.get(e.city)?.name ?? 'a city'] : []));
   const lostPart = [...(lost.length ? unitsPhrase(lost, own) : []), ...lostCities];
   // What you lost leads, so a strip cut short still says it (UI re-review of #2119).
   const lostText = lostPart.length ? `Lost ${listed(lostPart)}` : '';
@@ -130,9 +131,9 @@ export function lossesCard(events: readonly Event[], viewer: PlayerId, before: P
         if (b.type === 'Battle' && ((b.defender.kind === 'Unit' && b.defender.unit === e.unit) || attackerUnit(b.attacker) === e.unit)) { killer = killerOf(b, e.unit); break; }
       }
       units.push({ kind: e.unit_kind, at: e.at, index: i, killer });
-    } else if (e.type === 'CityCaptured' && e.from === viewer && !team.has(e.to)) {
-      const at = cities.get(e.city)?.pos;
-      if (at) lostCities.push({ city: e.city, at, index: i, killer: { key: `empire:${e.to}`, owner: e.to, one: empire(e.to), many: empire(e.to) }, how: `taken by ${empire(e.to)}` });
+    } else if (cityChangedHands(e, events) && (e.from === viewer || (e.type === 'CityLiberated' && team.has(e.from))) && !team.has(e.to)) {
+      const at = e.type === 'CityLiberated' ? e.at : cities.get(e.city)?.pos;
+      if (at) lostCities.push({ city: e.city, at, index: i, killer: { key: `empire:${e.to}`, owner: e.to, one: empire(e.to), many: empire(e.to) }, how: e.type === 'CityLiberated' ? `returned to ${empire(e.to)}` : `taken by ${empire(e.to)}` });
     } else if (e.type === 'CityRazed' && e.from === viewer && !team.has(e.by) && !e.ordered) {
       const how = e.bombed ? 'bombarded to ruins' : isBarbarian(e.by) ? 'burned by Barbarians' : `sacked by ${empire(e.by)}`;
       lostCities.push({ city: e.city, at: cities.get(e.city)?.pos ?? e.at, index: i, killer: { key: `empire:${e.by}`, owner: e.by, one: empire(e.by), many: empire(e.by) }, how });

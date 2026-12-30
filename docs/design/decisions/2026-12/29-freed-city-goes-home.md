@@ -1,12 +1,16 @@
-# 2026-12-29: A freed city goes home
+# 2026-12-29: A freed city goes home, in Limited Wars (Beta) only
 
 Sam, on [#4135](https://github.com/samcorcos/legatum/issues/4135):
 
 > If I am Athens and my ally is Switzerland and the city is occupied by the Mongols, I should be able to attack that city, kill the Mongol army, and then […] it should just automatically return to them. […] It should not be occupied by me. This is one of the flaws in Civilization that's very frustrating. […] I free the city, but now it becomes my city, and now my ally hates me.
 
-When a unit takes a city from the empire that captured it, and the captor is an ally or teammate of the owner, the city returns to its owner at once. The owner must be alive and still at War with the occupier. The city keeps its people and buildings. Nobody gets a capture reward, and there is no choice to keep it. The forecast says so before the attack. The report names who freed it.
+Sam then limited this to the Limited Wars beta. Nothing changes in other games. He expects the beta to become the normal game soon.
 
-In Limited wars this already happened at the end of the turn for any captor not at War with the owner. It now happens at once, by the same code.
+The beta already sent such a city home, but only at the end of the turn, unless the captor was the owner's teammate. Until then the captor occupied it, and the city took the damage of another capture. Now the city goes back the moment a unit takes it from the occupier. This applies to any captor not at War with the owner: a teammate, an ally or an empire at Peace.
+
+The owner must be alive and still at War with the occupier. The city keeps its people and buildings. Nobody gets a capture reward, and there is no choice to keep it. The forecast says so before the attack. The report names who freed it.
+
+It shares its return path with [#4111](https://github.com/samcorcos/legatum/issues/4111), which returns a city whose garrison is killed and not replaced.
 
 ## The guard
 

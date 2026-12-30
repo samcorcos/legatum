@@ -1622,7 +1622,7 @@ impl Planner<'_> {
             (supply_gain + supply_loss / 2) * self.decisions.supply_term * shortage / 100;
         let supply_gain = supply_gain * self.decisions.supply_value_percent / 100;
         let supply_loss = supply_loss * self.decisions.supply_value_percent / 100;
-        // A city freed for an ally hurts its holder and adds nothing to our team.
+        // Limited wars: a city freed for a friend hurts its holder and adds nothing to our team.
         let given_away =
             legatum_core::forecast::freed_for(v, city).is_some_and(|home| !v.same_team(v.me, home));
         // A capture after a holder's countdown ends comes too late to matter: it has won.

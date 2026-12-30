@@ -242,14 +242,14 @@ describe('one decision at a time', () => {
     const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === view.me)!.faction);
     expect(advisorSuggestion(ctx(), seen, [])).toEqual({
       id: 'garrisonLock', title: `Your ${name} is garrisoning ${city.name}`,
-      why: `It cannot leave or shoot until Peace with ${people} or their elimination. If the garrison dies and you don’t replace it this turn, ${city.name} returns to ${people}.`,
+      why: `It cannot leave or shoot until Peace with ${people} or their elimination.`,
       steps: [{ instruction: `Make Peace with ${people} in Diplomacy to free your garrison.`, target: { kind: 'control', name: 'diplomacy', value: undefined } }],
       current: 0, acknowledge: true,
     });
     // Limited wars: the first occupation says whose the city is, and points at the Peace that settles it.
     view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0 };
     const occupied = advisorSuggestion(ctx(), seen, []);
-    expect(occupied?.why).toBe(`You occupy ${city.name}, but it isn’t yours until Peace with ${people} gives it to you. Until then your garrison can’t leave or shoot. If the garrison dies and you don’t replace it this turn, ${city.name} returns to ${people}.`);
+    expect(occupied?.why).toBe(`In Limited Wars (Beta), you occupy ${city.name}, but it isn’t yours until Peace with ${people} gives it to you. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.`);
     expect(occupied?.steps[0]!.instruction).toBe(`Offer Peace to ${people} in Diplomacy and choose who keeps ${city.name}.`);
     delete view.diplomacy.limited;
     expect(advisorSuggestion(ctx(), [...seen, 'garrisonLock'], [])?.id).not.toBe('garrisonLock');

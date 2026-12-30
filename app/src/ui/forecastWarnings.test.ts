@@ -575,7 +575,8 @@ it('says whom a freed city goes back to, and that its guard cannot return (#4135
   expect(liberationLine(view, 'Bern', view.me, true)).toBe('You free Bern. It returns to you.');
   expect(liberationLine(view, 'Bern', view.me)).toBe('Bern returns to you unless a replacement arrives.');
   const unit = { ...view.units.find((u) => u.owner === view.me)!, pos: base.pos };
-  const held = { ...view, cities: [city] } as unknown as PlayerView;
+  const held = { ...view, cities: [city], diplomacy: { ...view.diplomacy, limited: { target: 3, memory: 20, gold_percent: 0 } } } as unknown as PlayerView;
+  expect(guardLine({ ...held, diplomacy: view.diplomacy } as unknown as PlayerView, unit)).toBeNull();
   expect(guardLine(held, unit)).toBe("Guards Bern. If it leaves, it can't come back.");
   expect(guardLine({ ...held, cities: [{ ...city, owner: view.me }] } as unknown as PlayerView, unit)).toBeNull();
   expect(guardLine(held, { ...unit, owner: rival.id })).toBeNull();

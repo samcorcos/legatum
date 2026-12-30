@@ -672,15 +672,7 @@ pub fn visible_volley_kills(view: &PlayerView, city: &CityView, guard: &UnitView
 }
 
 fn exposed_after_capture(view: &PlayerView, city: &CityView, att: &UnitView, hp: i32) -> bool {
-    if hp <= 0
-        || city.occupation_lock.is_none()
-        || super::sacks_city(view, city)
-        || (!view.rule_experiments.limited_wars
-            && view
-                .players
-                .iter()
-                .any(|p| p.id == city.owner && p.cities == 1))
-    {
+    if hp <= 0 || city.occupation_lock.is_none() || super::sacks_city(view, city) {
         return false;
     }
     let mut guard = att.clone();
@@ -816,6 +808,7 @@ pub(super) fn project(
     let attacks = 1 + others.len() as u32;
     let can_capture = !ranged || others.iter().any(|h| !h.ranged);
     let liberated_to = garrison
+        .filter(|_| view.rule_experiments.limited_wars)
         .filter(|u| {
             u.owner == city.owner
                 && out.garrison == Some(0)
@@ -827,7 +820,8 @@ pub(super) fn project(
         .or_else(|| super::freed_for(view, city).filter(|_| out.captured));
     Some(CityAssaultForecast {
         liberated_to,
-        garrison_at_risk: out.captured
+        garrison_at_risk: view.rule_experiments.limited_wars
+            && out.captured
             && !ranged
             && exposed_after_capture(view, city, att, left - out.reply),
         attacks,

@@ -747,8 +747,7 @@ impl Arena {
         // team (`crates/core/src/view.rs:3875`, `rules::occupation::entering_lock`).
         // Runs AFTER the A3 garrison-lock pass so any explicit garrison record keeps precedence.
         // `Some(me)` is team-equivalent for recapture (`rules::battle::capture_one` compares
-        // teams). A city we would free for a teammate or ally (`CityView::freed_for`) already
-        // carries its owner here (`determinize::city_from_view`). Never infer from fogged (`!c.visible`) cities or non-hostile owners; requires
+        // teams). Never infer from fogged (`!c.visible`) cities or non-hostile owners; requires
         // a real current at-war view (never a synthetic war-projection view).
         for c in &view.cities {
             if c.visible
@@ -13893,8 +13892,8 @@ mod tests {
         st.cities.get_mut(&lib_own).unwrap().occupied_from = Some(PlayerId(0));
         st.cities.get_mut(&lib_own).unwrap().hp = 0;
 
-        // 2. Visible ungarrisoned P2 city formerly teammate P1's -> imports P1, who gets it back
-        //    when P0 frees it (zero lock in both core and Arena).
+        // 2. Visible ungarrisoned P2 city formerly teammate P1's -> should import `Some(PlayerId(0))`
+        //    (team-equivalent: recapture by P0 leaves zero lock in both core and Arena).
         let lib_ally = place_test_city(&mut st, PlayerId(2), off(8, 9));
         st.cities.get_mut(&lib_ally).unwrap().occupied_from = Some(PlayerId(1));
 
@@ -13902,7 +13901,9 @@ mod tests {
         let ordinary_enemy = place_test_city(&mut st, PlayerId(2), off(11, 6));
 
         // 4. Visible P2 city formerly teammate P1's WITH a visible garrison carrying lock `Some(P1)`:
-        //    the city's own `freed_for` already names P1, so A3 and I12-5 leave it alone.
+        //    P1 is not an arena combatant (`!is_combatant(P1)`), so A3 skips `Some(P1)` and I12-5
+        //    imports the team-equivalent active arena combatant `Some(PlayerId(0))`, preserving BOTH
+        //    enemy garrison lock and team-recapture parity.
         let a3_city = place_test_city(&mut st, PlayerId(2), off(11, 9));
         st.cities.get_mut(&a3_city).unwrap().occupied_from = Some(PlayerId(1));
         let _a3_gar = place_test_unit(&mut st, PlayerId(2), UnitKind::Spearman, off(11, 9));
@@ -13962,13 +13963,13 @@ mod tests {
         );
         assert_eq!(
             arena.state.cities[&lib_ally].occupied_from,
-            Some(PlayerId(1))
+            Some(PlayerId(0))
         );
         assert_eq!(arena.state.cities[&ordinary_enemy].occupied_from, None);
         assert_eq!(
             arena.state.cities[&a3_city].occupied_from,
-            Some(PlayerId(1)),
-            "a teammate's city keeps its owner, who gets it back (#4135)"
+            Some(PlayerId(0)),
+            "former teammate city imports team-equivalent active arena combatant Some(me)"
         );
         assert_eq!(
             arena.state.cities[&third_party_city].occupied_from, None,

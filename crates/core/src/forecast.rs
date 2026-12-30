@@ -723,10 +723,14 @@ pub fn forecast_attack_mode(
 ) -> Option<BattleForecast> {
     let mut forecast = forecast_attack_mode_inner::<true>(view, attacker, target, mode)?;
     // The same staged overflow, counterattack and interception as a pooled assault.
-    if view.cities.iter().any(|c| {
-        c.pos == target
-            && (c.occupation_lock.is_some() || c.freed_for.is_some() || forecast.garrison.is_some())
-    }) && let Some(a) = assault::project(view, attacker, target, &forecast, &[], &[])
+    if view.rule_experiments.limited_wars
+        && view.cities.iter().any(|c| {
+            c.pos == target
+                && (c.occupation_lock.is_some()
+                    || c.freed_for.is_some()
+                    || forecast.garrison.is_some())
+        })
+        && let Some(a) = assault::project(view, attacker, target, &forecast, &[], &[])
     {
         forecast.liberated_to = a.liberated_to;
         forecast.garrison_at_risk = a.garrison_at_risk;

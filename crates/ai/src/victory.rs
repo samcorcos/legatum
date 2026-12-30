@@ -142,7 +142,7 @@ impl Planner<'_> {
             && !legatum_core::forecast::returns_home(self.view(), city)
     }
 
-    /// Whether taking `city` only frees it for an ally or teammate: we keep nothing.
+    /// Limited wars: whether taking `city` only frees it for its legal owner, so we keep nothing.
     pub(crate) fn frees_city(&self, city: &CityView) -> bool {
         legatum_core::forecast::freed_for(self.view(), city).is_some()
     }

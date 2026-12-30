@@ -7,9 +7,9 @@
 //! also clears the record for good (`clear_released`): a later war with that civ neither locks nor
 //! freezes the city (user, 2026-11-11). A locked unit is held automatically (`hold_locked_units`):
 //! it is never in the order cycle, because nothing it could be asked is a move or attack. If it
-//! dies, a replacement can move in and becomes locked. Without relief the city goes back after
-//! movement. A city taken back for a friend goes home too (`freed_for`), and one retaken by the civ
-//! it was taken from carries no record.
+//! dies, a replacement can move in and becomes locked. Only in Limited Wars (Beta) does the city return after
+//! movement without a replacement. A city taken back for
+//! a friend goes home at once there too (`freed_for`). One retaken by the civ it was taken from carries no record.
 //!
 //! The same condition freezes the city itself (`city_freeze`): no Production progress and no
 //! purchases or hires until Peace with that civ or its elimination. Food, Gold, Science and
@@ -33,6 +33,9 @@ pub fn lock<'a>(state: &'a GameState, unit: &Unit) -> Option<(&'a City, PlayerId
 /// candidates before transfers can move civilians or emit more destruction events.
 pub(super) fn return_unrelieved(state: &mut GameState, events: &mut Vec<crate::Event>) {
     use crate::Event;
+    if !crate::limited_wars::enabled(state) {
+        return;
+    }
     let mut fallen = std::collections::BTreeSet::new();
     for event in events.iter() {
         if let Event::UnitDestroyed {
@@ -44,6 +47,7 @@ pub(super) fn return_unrelieved(state: &mut GameState, events: &mut Vec<crate::E
             && super::is_military(*unit_kind)
             && let Some(c) = state.city_at(*at)
             && c.owner == *owner
+            && crate::limited_wars::is_occupied(state, c)
             && let Some(to) = city_freeze(state, c)
             && !crate::provinces::city_garrisoned(state, c)
         {
@@ -55,16 +59,12 @@ pub(super) fn return_unrelieved(state: &mut GameState, events: &mut Vec<crate::E
     }
 }
 
-/// Whom `captor` frees `city` for by taking it: the living empire it was taken from, still at War
-/// with the holder, when that is the captor's ally or teammate (in Limited wars, any other empire
-/// the captor is not at War with). None for the captor's own lost city. The resolver, forecasts
-/// and views all ask this.
+/// Whom `captor` frees `city` for by taking it (Limited wars only): the living empire it was taken
+/// from, still at War with the holder, unless the captor is that empire or at War with it. The
+/// resolver, forecasts and views all ask this, so it is the gate for all of #4135.
 pub fn freed_for(state: &GameState, city: &City, captor: PlayerId) -> Option<PlayerId> {
-    let home = city_freeze(state, city)?;
-    let friend = state.same_team(captor, home)
-        || state.allied(captor, home)
-        || (crate::limited_wars::enabled(state) && !state.at_war(captor, home));
-    (friend && captor != home && !captor.is_barbarian()).then_some(home)
+    let home = city_freeze(state, city).filter(|_| crate::limited_wars::enabled(state))?;
+    (captor != home && !captor.is_barbarian() && !state.at_war(captor, home)).then_some(home)
 }
 
 /// `city` goes back to `home` whole: no sack, resistance, lost people or reward. `by` is the
@@ -106,11 +106,14 @@ pub(super) fn give_back(
     }
 }
 
-/// End of turn, after diplomacy: a friend's unit guards the city it freed only while its owner is
+/// Limited wars, end of turn, after diplomacy: a friend's unit guards the city it freed only while its owner is
 /// at War with everyone the city's owner is at War with. Otherwise it steps outside, so no enemy
 /// of the city ever finds its gates held by a unit it may not attack. A unit of the city's team
 /// that waits beside it with orders to go in relieves the guard: they change places.
 pub fn dismiss_guards(state: &mut GameState, events: &mut Vec<crate::Event>) {
+    if !crate::limited_wars::enabled(state) {
+        return;
+    }
     let guards: Vec<(UnitId, bool, Option<UnitId>)> = state
         .units
         .values()

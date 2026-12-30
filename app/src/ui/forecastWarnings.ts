@@ -108,7 +108,7 @@ export function occupationLead(view: PlayerView, unit: UnitView): string | null 
 
 /** Your unit standing guard in an ally's city it freed. Null for any other unit. */
 export function guardLine(view: PlayerView, unit: UnitView): string | null {
-  if (unit.owner !== view.me) return null;
+  if (!view.diplomacy?.limited || unit.owner !== view.me) return null;
   const city = view.cities.find((c) => hexEq(c.pos, unit.pos));
   if (!city || view.players.find((p) => p.id === city.owner)?.team === view.team) return null;
   return `Guards ${city.name}. If it leaves, it can't come back.`;
@@ -118,7 +118,8 @@ export function guardLine(view: PlayerView, unit: UnitView): string | null {
 export function occupationNote(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
   const by = ownerName(view, unit.occupation_lock);
-  return `${occupiedCityName(view, unit)}'s people will not accept your rule while ${withThe(by)} still ${verbFor(by, 'fight')}. This unit cannot leave, shoot, or disband. If it dies, replace it this turn or lose the city.`;
+  return `${occupiedCityName(view, unit)}'s people will not accept your rule while ${withThe(by)} still ${verbFor(by, 'fight')}. This unit cannot leave, shoot, or disband.`
+    + (view.diplomacy?.limited ? ' In Limited Wars (Beta), replace a fallen garrison by the end of movement or lose the city.' : '');
 }
 
 /** The tile card's line for a held unit, yours or a rival's (the lock follows from public facts, #2104). */

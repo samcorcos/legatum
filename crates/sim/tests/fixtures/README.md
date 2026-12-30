@@ -10,19 +10,6 @@ determinism tests. The runner pin tests read that file and name the command when
 a digest differs. Keep `pins.json` outside this directory: replay import and the
 WASM checker treat every JSON file here as a tape.
 
-## Rules 199: a freed city goes home (2026-12-29)
-
-A city taken from an occupier returns at once to the ally or teammate it was taken from (#4135). `tools/sim/repin.sh`
-changed only the 160-turn scripted-Hard city-fire digest, from `4310942750833762326` to
-`12404374945920746627`. The three 80-turn digests and all nine tapes here stayed unchanged.
-
-## Rules 198 — Losing an occupied city (2026-12-29)
-
-An occupying garrison killed without relief can now cost its owner the city. Hard sends relief
-and checks visible ranged fire before taking a city. Only the 160-turn scripted-Hard city-fire
-digest changed, from `10369098638468277798` to `4310942750833762326` after #4108. Its recorded orders replay
-to the same hashes. The three 80-turn digests and all nine tapes here stayed unchanged.
-
 ## Rules 196: mission prizes count for supply at once (2026-12-29)
 
 `rehash_fixtures` left every tape here unchanged. In `pins.json` only the 160-turn scripted-Hard city-fire

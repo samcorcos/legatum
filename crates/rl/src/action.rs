@@ -615,6 +615,14 @@ pub fn diplomacy_mask(state: &GameState, player: PlayerId, rival: PlayerId) -> [
     mask
 }
 
+/// Whether the unit must leave the allied city it stands in (never in Limited wars, where it may guard one it freed).
+fn is_standing_in_allied_city(state: &GameState, unit: &Unit) -> bool {
+    !legatum_core::limited_wars::enabled(state)
+        && state
+            .city_at(unit.pos)
+            .is_some_and(|c| state.allied(c.owner, unit.owner))
+}
+
 fn can_step_to(
     state: &GameState,
     player: PlayerId,
@@ -656,6 +664,9 @@ fn best_ranged_target(
     unit: &Unit,
     vision: &mut Option<BitSet>,
 ) -> Option<Hex> {
+    if is_standing_in_allied_city(state, unit) {
+        return None;
+    }
     let stats = state.unit_stats_of(unit);
     if stats.ranged <= 0 || stats.range <= 0 {
         return None;
@@ -684,16 +695,27 @@ pub fn unit_mask(
     vision_cache: &mut Option<BitSet>,
 ) -> [u8; UNIT_ACTIONS] {
     let mut mask = [0u8; UNIT_ACTIONS];
+    let in_allied_city = is_standing_in_allied_city(state, unit);
 
+    let mut any_move = false;
     for dir in 0..6 {
         let to = unit.pos.neighbor(dir);
         if can_step_to(state, player, unit, to, visible) {
             mask[1 + dir] = 1;
+            any_move = true;
         }
     }
 
-    mask[0] = 1; // skip always legal
-    mask[9] = 1; // sleep always legal
+    if in_allied_city {
+        // Core rules require moving out of an allied city; fall back to skip only if boxed in.
+        if !any_move {
+            mask[0] = 1;
+        }
+        return mask;
+    }
+
+    mask[0] = 1; // skip always legal outside allied cities
+    mask[9] = 1; // sleep always legal outside allied cities
 
     if best_ranged_target(state, player, unit, vision_cache).is_some() {
         mask[7] = 1;
@@ -980,6 +1002,7 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
     let mut vision_cache = Some(visible.clone());
     for (idx, unit) in state.units_of(player).take(MAX_UNITS).enumerate() {
         let choice = action.units[idx];
+        let in_allied_city = is_standing_in_allied_city(state, unit);
         match choice {
             1..=6 => {
                 let dir = (choice - 1) as usize;
@@ -988,7 +1011,7 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
                     orders.push(Order::MoveUnit { unit: unit.id, to });
                 }
             }
-            7 => {
+            7 if !in_allied_city => {
                 if let Some(target) = best_ranged_target(state, player, unit, &mut vision_cache) {
                     orders.push(Order::RangedAttack {
                         unit: unit.id,
@@ -996,21 +1019,22 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
                     });
                 }
             }
-            8 => {
+            8 if !in_allied_city => {
                 let ord = Order::FoundCity { unit: unit.id };
                 if rules::validate_orders(state, player, std::slice::from_ref(&ord)).is_empty() {
                     orders.push(ord);
                 }
             }
-            9 => {
+            9 if !in_allied_city => {
                 orders.push(Order::SleepUnit {
                     unit: unit.id,
                     until_healed: false,
                 });
             }
-            _ => {
+            _ if !in_allied_city => {
                 orders.push(Order::SkipUnit { unit: unit.id });
             }
+            _ => {}
         }
     }
 

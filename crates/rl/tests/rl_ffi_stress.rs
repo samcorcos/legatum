@@ -576,7 +576,7 @@ fn closed_border_barbarian_and_allied_city_unit_masks_match_core_rules() {
         "closed-border tile with barbarian must not be marked legal"
     );
 
-    // Also verify allied city destination is blocked, and a unit that stands in one (it freed the city) may hold.
+    // Also verify allied city destination is blocked and standing in an allied city requires moving out.
     if let Some(d) = state.diplomacy.as_mut() {
         d.start_alliance(t0, t1);
     }
@@ -597,10 +597,20 @@ fn closed_border_barbarian_and_allied_city_unit_masks_match_core_rules() {
             "stopping inside an allied city must be masked illegal"
         );
     }
+    // Place p0's unit inside p1's allied capital -> skip/sleep must be masked illegal when an exit exists.
     state.units.get_mut(&unit_id).expect("u").pos = p1_cap_pos;
     let masks = compute_action_masks(&state, p0);
-    assert_eq!(masks.units[unit_slot][0], 1, "skip");
-    assert_eq!(masks.units[unit_slot][9], 1, "sleep");
+    let any_exit = (1..=6).any(|a| masks.units[unit_slot][a] == 1);
+    if any_exit {
+        assert_eq!(
+            masks.units[unit_slot][0], 0,
+            "skip in allied city must be masked"
+        );
+        assert_eq!(
+            masks.units[unit_slot][9], 0,
+            "sleep in allied city must be masked"
+        );
+    }
     // Also verify occupation-locked garrison cannot move out (all 1..=6 directions masked 0).
     let p0_cap_id = state.capital_of(p0).expect("p0 cap").id;
     let p0_cap_pos = state.cities[&p0_cap_id].pos;
