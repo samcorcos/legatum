@@ -2316,6 +2316,55 @@ fn an_aircraft_and_the_fallen_fade_over_the_land() {
     }
 }
 
+/// A lost machine is black by the time it lies there. A horse and its rider keep their colours.
+#[test]
+fn a_lost_machine_blackens_and_a_rider_does_not() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let tiles = vec![("Plains", true, 0); (SIZE[0] * SIZE[1]) as usize];
+    let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+    let kept = ["Tank", "Horseman"].map(|kind| {
+        let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
+        let mut board = small_board(&gpu, &land.to_string(), shore);
+        let unit = serde_json::json!({"id": 1, "kind": kind, "color": [20, 80, 100, 255]});
+        board
+            .update_units(&serde_json::json!([0, [unit]]).to_string())
+            .unwrap();
+        gpu.packs(&mut board);
+        let home = SIZE[0] * 4 + 5;
+        let [x, y] = middle(home);
+        board
+            .set_view([x, y - 14.], 2.4, 50., 0., [160., 120.])
+            .unwrap();
+        let mut draw = |fallen: f32, gone: f32| {
+            let home = home as f32;
+            let row = [
+                0., home, x, y, 0., 1., 4., fallen, 1., 0., gone, x, y, x, y, 0., 0.,
+            ];
+            assert_eq!(board.pose_units(&row), [1]);
+            gpu.picture_at(&mut board, [320, 240], 0.)
+        };
+        let bare = draw(0., 1.);
+        // How bright the middle of the piece is on average, where it covers the land.
+        let [stands, lies] = [0., 1.].map(|fallen| {
+            let (mut sum, mut seen) = (0., 0.);
+            for (x, y, p) in draw(fallen, 0.).enumerate_pixels() {
+                let apart = |i: usize| p.0[i].abs_diff(bare.get_pixel(x, y).0[i]) > 20;
+                if (120..200).contains(&x) && (70..150).contains(&y) && (0..3).any(apart) {
+                    sum += p.0[..3].iter().map(|&v| f32::from(v)).sum::<f32>();
+                    seen += 1.;
+                }
+            }
+            assert!(seen > 500., "{kind}: {seen}");
+            sum / seen
+        });
+        eprintln!("drew a {kind}: {stands} bright as it stands, {lies} as it lies");
+        lies / stands
+    });
+    assert!(kept[0] < 0.75 && kept[1] > 0.85, "{kept:?}");
+}
+
 /// A blow rolls a boat as far on a stopped clock and too far off for the swell as it does on the swell.
 #[test]
 fn a_struck_boat_rolls_as_far_with_the_swell_as_without() {
