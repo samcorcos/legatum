@@ -3,7 +3,7 @@
 - `march.rs` knew legs by the number of bones and the pack's name, so any other body glided. `gait` in `manifest.json` now names the feet, when
   each lifts and for how long, the rounds to a hex, the wheels and the tracks (`march::Gait`). Packs without one draw the same pictures as before: 200
   contact sheets of all 50 units came out byte for byte the same.
-- The stone travels with the piece, so a foot that bears weight stays in pose zero. Only the swing has to be authored.
+- A supporting foot stays in pose zero by default. With `passes: true`, the clip also draws the foot back under the body while it bears weight.
 - Two poses are blended, so a foot stands between two rows only if it does in both. Counting feet row by row would let two lift at once.
 - The breath of a pack without an `idle` knows only the bones of the first people. A pack with a `gait` doesn't get it, or it would
   move a declared foot or axle.

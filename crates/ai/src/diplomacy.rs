@@ -1171,7 +1171,7 @@ impl Planner<'_> {
             .collect();
         if v.diplomacy.limited.is_some() {
             for &enemy in &wars {
-                if handled.contains(&enemy) {
+                if handled.contains(&enemy) && !self.can_impose(enemy) {
                     continue;
                 }
                 if let Some(order) = self.settlement_offer(enemy) {
@@ -1277,6 +1277,9 @@ impl Planner<'_> {
                         continue;
                     }
                     if kind == TreatyKind::Peace && !self.wants_peace(to) {
+                        continue;
+                    }
+                    if kind == TreatyKind::OpenBorders && self.open_borders_offer_throttled(to) {
                         continue;
                     }
                     let score = self.treaty_score(to, kind, &a.order, &budget);

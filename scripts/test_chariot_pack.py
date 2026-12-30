@@ -29,8 +29,8 @@ JOINTS = {(41, 43): (-3.764, -10.701, 25.829), (43, 44): (-5.943, -7.967, 25.277
           (41, 46): (-2.097, -14.628, 25.606), (46, 47): (0.153, -13.057, 27.842), (47, 48): (-2.734, -12.339, 26.719),
           (58, 59): (6.578, -10.729, 22.341), (59, 60): (5.151, -7.904, 22.642), (61, 62): (0.122, -10.729, 22.341), (62, 63): (1.549, -7.904, 22.642)}
 GRIP = (-9.102, -5.363, 25.929)
-# The first row of the fall, his bow with its string, and the bones of both horses' legs.
-FALL, BOWS = 62, {49, 50, 51, 52, 53}
+# His bow with its string, and the bones of both horses' legs.
+BOWS = {49, 50, 51, 52, 53}
 LEGS = {first + k for first in (4, 22) for k in range(5, 17)}
 
 
@@ -61,6 +61,7 @@ class Chariot(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.listed = json.loads((PACK / "manifest.json").read_text())
+        cls.fall = cls.listed["clips"]["fall"]["first"]
         cls.places = [row[:3] for row in struct.iter_unpack("<3f12x", (PACK / "mesh.v").read_bytes())]
         cls.holds = [{b: s / 255 for b, s in zip(row[:4], row[4:]) if s} for row in struct.iter_unpack("<8B", (PACK / "skin.v").read_bytes())]
         order = [i for i, in struct.iter_unpack("<H", (PACK / "mesh.i").read_bytes())]
@@ -191,25 +192,28 @@ class Chariot(unittest.TestCase):
         """app/src/map/tableStrike.test.ts allows people and riders 70 degrees a row, and looks at their first bones only. His draw arm once
         rolled over by 175 as he set the next arrow on the string."""
         for name, clip in self.listed["clips"].items():
-            for row in range(clip["first"], clip["first"] + clip["count"] - 1):
+            rows = list(range(clip["first"], clip["first"] + clip["count"]))
+            if clip.get("loop"):
+                rows.append(rows[0])
+            for row, following in zip(rows, rows[1:]):
                 for bone in set(range(self.listed["bones"])) - STRINGS - {ARROW}:
-                    turn = turned(self.poses[row][bone], self.poses[row + 1][bone])
+                    turn = turned(self.poses[row][bone], self.poses[following][bone])
                     self.assertLessEqual(turn, 50, f"{name}, bone {bone}, after row {row - clip['first']}")
 
     def test_the_arms_stay_whole_and_the_hands_hold(self):
         for row in range(len(self.poses)):
             for (one, other), place in JOINTS.items():
                 self.assertLess(math.dist(self.carried(place, one, row), self.carried(place, other, row)), 0.05, f"row {row}: bones {one} and {other} come apart")
-            if row not in range(FALL + 1, FALL + self.listed["clips"]["fall"]["count"]):
+            if row not in range(self.fall + 1, self.fall + self.listed["clips"]["fall"]["count"]):
                 self.assertLess(math.dist(self.carried(GRIP, HAND, row), self.carried(GRIP, BOW, row)), 0.05, f"row {row}: the bow is out of his hand")
 
     def test_the_bow_drops_when_he_falls(self):
         """It stayed stiff in his hand, up in the air."""
-        last = FALL + self.listed["clips"]["fall"]["count"] - 1
+        last = self.fall + self.listed["clips"]["fall"]["count"] - 1
         for n in range(3):
             for things in (BOWS, {ARROW}):
                 corners = self.corners(n, things)
-                heights = [sum(self.at(c, row)[2] for c in corners) / len(corners) for row in range(FALL, last + 1)]
+                heights = [sum(self.at(c, row)[2] for c in corners) / len(corners) for row in range(self.fall, last + 1)]
                 # The arrow may roll flat once it is down: a hair, not a lift.
                 self.assertTrue(all(b < a + 0.03 for a, b in zip(heights, heights[1:])), f"copy {n}: {things} goes up: {heights}")
                 lies = [self.at(c, last) for c in corners]
@@ -232,24 +236,47 @@ class Chariot(unittest.TestCase):
             for hand in (60, 63):
                 self.assertTrue(any(0 < self.holds[c][hand] < 1 for c in self.corners(n, {hand})), f"copy {n}: no rein in hand {hand}")
 
-    def test_a_hoof_that_bears_weight_stands_still(self):
-        """Always, but on the march while it swings, and in the fall."""
+    def test_the_team_trots_in_step(self):
+        gait = self.listed["gait"]
+        # The second horse is mirrored. Each diagonal pair should move with the same pair on the other horse.
+        phase = {foot["bones"][-1]: foot["lift"] for foot in gait["feet"]}
+        self.assertEqual(set(phase), {11, 14, 17, 20, 29, 32, 35, 38})
+        for group in ((11, 20, 32, 35), (14, 17, 29, 38)):
+            self.assertEqual(len({phase[k] for k in group}), 1)
+        self.assertAlmostEqual(abs(phase[11] - phase[14]), 0.5)
+        self.assertTrue(all(foot["swing"] == 0.5 for foot in gait["feet"]))
+
+    def test_a_supporting_hoof_passes_under_the_horse(self):
+        """A stationary hoof on a moving stone slides with it. Require a level, even sweep during contact."""
         gait, march = self.listed["gait"], self.listed["clips"]["march"]
         self.assertEqual(len(gait["feet"]), 8)
         for foot in gait["feet"]:
             hoof = foot["bones"][-1]
             soles = [c for c in self.corners(0, {hoof}) if self.at(c, 0)[2] < STONE + 0.6]
             self.assertGreater(len(soles), 3, f"bone {hoof} doesn't stand on the stone")
-            up = 0
-            for name in ("strike", "march", "idle"):
+            for name in ("strike", "idle"):
                 clip = self.listed["clips"][name]
                 for i in range(clip["count"]):
                     off = max(math.dist(self.at(c, clip["first"] + i), self.at(c, 0)) for c in soles)
-                    if name == "march" and (i / clip["count"] - foot["lift"]) % 1 < foot["swing"]:
-                        up = max(up, off)
-                    else:
-                        self.assertLess(off, 0.05, f"{name} row {i}: hoof {hoof}")
+                    self.assertLess(off, 0.05, f"{name} row {i}: hoof {hoof}")
+            # Begin at lift-off so that the supporting part is continuous even across the loop boundary.
+            count = march["count"]
+            start, swing = round(foot["lift"] * count), round(foot["swing"] * count)
+            rows = [march["first"] + (start + i) % count for i in range(count + 1)]
+            up = max(min(self.at(c, r)[2] for c in soles) - STONE for r in rows[:swing])
             self.assertGreater(up, 1, f"hoof {hoof} never leaves the stone")
+            for c in soles:
+                x, _, z = self.at(c, 0)
+                contact = [self.at(c, r) for r in rows[swing:]]
+                self.assertLess(max(math.hypot(a - x, h - z) for a, _, h in contact), 0.05, f"hoof {hoof}")
+                sweep = contact[0][1] - contact[-1][1]
+                self.assertGreater(sweep, 5.5, f"hoof {hoof} barely moves")
+                for a, b in zip(contact, contact[1:]):
+                    self.assertAlmostEqual(a[1] - b[1], sweep / (count - swing), delta=0.05)
+        self.assertTrue(gait["passes"])
+
+    def test_wheels_turn_only_by_distance(self):
+        gait, march = self.listed["gait"], self.listed["clips"]["march"]
         self.assertEqual([w["bone"] for w in gait["wheels"]], list(WHEELS))
         # The renderer turns the wheels by the ground they cover, so no clip may.
         for i in range(march["count"]):

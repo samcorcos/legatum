@@ -97,7 +97,7 @@ is against the viewer; `forecastWarnings.ts::occupationTileLine`). No rule chang
 `RULES_VERSION` change.
 
 
-**An attack reveals the attacker's tile** (rules 200, #4204): the attacked team sees the tile the attacker
+**An attack reveals the attacker's tile** (rules 202, #4204): the attacked team sees the tile the attacker
 ended the turn on, and so everyone on it, for its next turn, whatever hides it (`Unit::attack_revealed_at`,
 `visibility.rs::settle_attack_reveals`, `add_attack_sight`). It is ordinary native sight: active allies share it
 and the attacker can be shot back at if the shot is otherwise legal (range and line of sight still
