@@ -56,7 +56,7 @@
     },
     {
      "k": "p",
-     "t": "A standard game ends at turn 500, when the team with the most VP wins. A Blitz game ends sooner, on score: see Victory. After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. New games always have barbarians. The lobby shows each team’s victory target. Hard AI looks a few turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses."
+     "t": "The game ends at turn 500, when the team with the most VP wins. After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. New games always have barbarians. The lobby shows each team’s victory target. Hard AI looks a few turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses."
     },
     {
      "k": "p",
@@ -572,7 +572,7 @@
     },
     {
      "k": "p",
-     "t": "Machinery reveals Coal, the fuel for your Munitions Works. Gunpowder reveals Niter and unlocks the **Munitions Works** (200 Production, population 4). Each Works supplies up to 2 Munitions on demand at **1 Niter + 1 Coal → 1 Munitions**. Musketmen, Arquebusiers, Riflemen, Field Cannons, Trench Infantry, Howitzers, Infantry, Artillery, Bombers, Rocket Artillery, Jet Bombers and Stealth Bombers each use 1 Munitions."
+     "t": "Machinery reveals Coal, the fuel for your Munitions Works. Gunpowder reveals Niter and unlocks the **Munitions Works** (200 Production, population 4). To start or buy one, you need 1 Niter and 1 Coal left after supplying Works already built or under construction. Imports count. Each Works supplies up to 2 Munitions on demand at **1 Niter + 1 Coal → 1 Munitions**. Musketmen, Arquebusiers, Riflemen, Field Cannons, Trench Infantry, Howitzers, Infantry, Artillery, Bombers, Rocket Artillery, Jet Bombers and Stealth Bombers each use 1 Munitions."
     },
     {
      "k": "p",
@@ -580,7 +580,7 @@
     },
     {
      "k": "p",
-     "t": "Semiconductors reveals Silicon and unlocks the **Chip Fab** (400 Production, population 8). Each Fab supplies up to two units anywhere in your empire. The first takes **1 Machines + 1 Oil + 1 Silicon → 2 Microchips**. The second needs no more inputs. Nuclear Fission removes the extra Oil cost. Machines still need Oil."
+     "t": "Semiconductors reveals Silicon and unlocks the **Chip Fab** (400 Production, population 8). To start or buy one, you need the inputs for one batch beyond Fabs already built or under construction. Imports count. Each Fab supplies up to two units anywhere in your empire. The first takes **1 Machines + 1 Oil + 1 Silicon → 2 Microchips**. The second needs no more inputs. Nuclear Fission removes the extra Oil cost. Machines still need Oil."
     },
     {
      "k": "p",
@@ -608,15 +608,19 @@
     },
     {
      "k": "p",
-     "t": "**Limited wars (Beta).** A city you capture is occupied, not yours. It pays nobody, gives no VP, counts for no mission, and can’t build, grow or be razed. An empire is not eliminated while it still owns an occupied city. On the map an occupied city wears stripes in its owner’s colour. An offer of Peace names the cities each side keeps, and every other occupied city goes home. While either side occupies a city, you may also ask for one your army never took, but not for a capital."
+     "t": "**Limited wars (Beta).** A city you capture is occupied, not yours. It pays nobody, gives no VP, counts for no mission, and can’t build, grow or be razed. An empire is not eliminated while it still owns an occupied city. On the map an occupied city wears stripes in its owner’s colour. An offer of Peace names the cities each side keeps. The other cities occupied by either side in this War go home. Terms that ask for the other side’s cities are demands. Terms that take its last city demand its surrender. While either side occupies a city, you may also ask for one your army never took, but not for a capital. You can ask when no city is occupied too: choose Peace in a deal, then Ask for a city."
     },
     {
      "k": "p",
-     "t": "**Conquests.** Each foreign city you keep at Peace or destroy in War counts as 1 conquest for 20 turns. An original capital counts as 2. A city your army never took counts as 2. At 3 conquests, the neighbours may unite against you in a coalition."
+     "t": "**Conquests.** Each foreign city you keep at Peace or destroy in War counts as 1 conquest for 20 turns. An original capital counts as 2. A city your army never took counts as 2. At 3 conquests, the neighbours may unite against you in a coalition. They attack once those in reach are together as strong as you. An empire near victory comes first."
     },
     {
      "k": "p",
      "t": "**War weariness.** Each side of a War tires: 3 for each turn, 4 for each unit it loses, and 15 for each city the enemy occupies or destroys. At 100 it is at its limit, or at once if all its cities are occupied. Weariness takes up to half of your cities’ Gold. The Inca use no Gold, so they pay nothing. When either side reaches 100, Peace comes two turns later, signed or not. Each side keeps the cities it held when Peace was announced and still holds. If a side has an open offer that keeps fewer, it keeps only those. Decline that offer and it keeps them all. Nobody can offer Peace on the last turn. This waits while either side is holding its victory target."
+    },
+    {
+     "k": "p",
+     "t": "**Imposed Peace.** Once every city an enemy team owns is occupied, you can impose Peace. Your team needs a free city and must occupy at least one of theirs. You choose which cities to keep, only from those your team occupies. An empire that loses its last city is out of the game. The button says Annex if the whole enemy team is eliminated. Other cities occupied by either side in this War go home. Cities held by a third army stay occupied. They can’t refuse, and the War ends that turn. If the enemy team regains or founds a free city first, your terms fail. Normal offers and the War deadline still apply. Nobody can impose Peace while either side is holding its victory target."
     },
     {
      "k": "p",
@@ -1308,42 +1312,6 @@
     },
     {
      "k": "h",
-     "t": "Blitz"
-    },
-    {
-     "k": "p",
-     "t": "The game ends after turn 40. The team with the highest score wins."
-    },
-    {
-     "k": "p",
-     "t": "Score: 100 per city, 50 per building, 40 per technology, 10 per population and 100 per VP."
-    },
-    {
-     "k": "p",
-     "t": "Every empire starts with 3 extra Settlers, and research costs half."
-    },
-    {
-     "k": "p",
-     "t": "If scores tie, the team with more VP wins. If that ties too, the team with more population wins."
-    },
-    {
-     "k": "p",
-     "t": "Anything you build, found or take on the last turn counts. An empire with no cities scores 0."
-    },
-    {
-     "k": "p",
-     "t": "Taking every rival capital wins at once, as in a standard game."
-    },
-    {
-     "k": "p",
-     "t": "Holding your team's VP target (10 VP solo, +10 per teammate) for 10 turns also wins at once."
-    },
-    {
-     "k": "p",
-     "t": "Every empire's score is public, met or not."
-    },
-    {
-     "k": "h",
      "t": "The coalition"
     },
     {
@@ -1762,11 +1730,15 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Each city earns +1 Gold for every 2 population. Every 100 Gold in your treasury earns +1 Gold a turn in interest."
+     "t": "**Strength:** Each city earns +1 Gold for every 2 population."
     },
     {
      "k": "p",
      "t": "**Price:** Military unit upkeep is triple: 3 Gold a turn instead of 1."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Every 100 Gold in your treasury earns +1 Gold a turn in interest."
     },
     {
      "k": "p",
@@ -1822,7 +1794,11 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Cities can be founded 3 tiles apart, closer than anyone else. Every city gets +1 Food."
+     "t": "**Strength:** Cities can be founded 3 tiles apart, closer than anyone else."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Each of your cities gets +1 Food."
     },
     {
      "k": "p",
@@ -2030,6 +2006,10 @@
     },
     {
      "k": "p",
+     "t": "**Strength:** Your melee units fight at full strength when wounded. Other wounded units lose 1 strength for every 10 health lost."
+    },
+    {
+     "k": "p",
      "t": "**Strength:** Capturing a city fully heals your melee units within 2 tiles."
     },
     {
@@ -2146,7 +2126,11 @@
     },
     {
      "k": "p",
-     "t": "**Price:** Egypt has no Production. A city that is building doesn't grow: switch it to Grow to grow it."
+     "t": "**Price:** You have no Production."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** A city that is building doesn't grow: switch it to Grow to grow it."
     },
     {
      "k": "p",
@@ -2194,11 +2178,15 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Roman units gain +50% combat strength against barbarians. Clearing a camp on a valid site founds a city instead of paying Gold."
+     "t": "**Strength:** Clearing a camp on a valid site founds a city instead of paying Gold."
     },
     {
      "k": "p",
      "t": "**Price:** Barbarians spawn more camps on Rome’s frontier and prefer raiding Roman cities."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Your units get +50% strength against barbarians."
     },
     {
      "k": "p",
@@ -2294,11 +2282,19 @@
     },
     {
      "k": "p",
-     "t": "**Price:** You have no Gold. Each military unit past two costs 3 Food a turn, paid by your cities."
+     "t": "**Price:** You have no Gold."
     },
     {
      "k": "p",
-     "t": "**Strength:** Start with a Warak'aq instead of a Spearman. All Inca units spend 1 move to enter Hills or Forest (river crossings still add 1)."
+     "t": "**Price:** Each military unit past two costs 3 Food a turn, paid by your cities."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** You start with a Warak'aq instead of a Spearman."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** All Inca units spend 1 move to enter Hills or Forest (river crossings still add 1)."
     },
     {
      "k": "p",
@@ -2314,7 +2310,7 @@
     },
     {
      "k": "p",
-     "t": "Tambos compared with the Roadworks: +1 Food, costs 70 less Production, links cities within 10 tiles (14 with Railways); friendly units resting here heal +10 health faster."
+     "t": "Tambos compared with the Roadworks: +1 Food, costs 70 less Production, links cities within 10 tiles (14 with Railways); units resting here heal 10 more health."
     },
     {
      "k": "p",

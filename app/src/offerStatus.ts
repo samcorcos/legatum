@@ -8,7 +8,8 @@ import { replyReason, replyScore } from './diplomaticReplies';
 import type { Event, Order, PeaceProposal, PlayerView, TeamId } from './types';
 import { diplomacySlot, incomingOffers, sameDiplomaticAction, treatyLabel } from './diplomacy';
 import { declaredWarTeams, empireTitle } from './empires';
-import { possessiveName } from './plural';
+import { demandName, ourAct } from './limitedWars';
+import { possessiveName, upperFirst } from './plural';
 import { withThe } from './resources';
 
 /**
@@ -36,7 +37,8 @@ export function pendingOffer(view: PlayerView, team: TeamId): PeaceProposal | un
 export function pendingOfferReason(view: PlayerView, team: TeamId): string | null {
   const p = pendingOffer(view, team);
   if (!p) return null;
-  return `Waiting for ${possessiveName(withThe(empireTitle(view, team)))} answer to your ${treatyLabel(p.kind)} offer, due turn\u00a0${p.respond_by}.`;
+  const them = possessiveName(withThe(empireTitle(view, team))), demands = demandName(view, p);
+  return demands ? `Waiting for ${them} answer to ${demands}, due turn\u00a0${p.respond_by}.` : `Waiting for ${them} answer to your ${treatyLabel(p.kind)} offer, due turn\u00a0${p.respond_by}.`;
 }
 
 /** Core's reason for an offer blocked by your own open offer to the same empire. */
@@ -65,11 +67,11 @@ export function recentOfferOutcomes(view: PlayerView, reports: readonly { events
     const p = e.proposal;
     if (p.from !== view.team || p.to !== team || e.effective_turn + OUTCOME_TURNS <= view.turn) continue;
     if (open && (open.kind ?? 'Peace') === (p.kind ?? 'Peace')) continue;
-    const kind = treatyLabel(p.kind);
-    out.push(e.type === 'ProposalRejected' ? { turn: e.effective_turn, kind: 'declined', text: `Declined your ${kind} offer · turn\u00a0${e.effective_turn}`, why: replyReason({ proposal: p, accepted: false }), score: replyScore({ proposal: p, accepted: false }) }
-      : e.type === 'ProposalExpired' ? { turn: e.effective_turn, kind: 'lapsed', text: `Didn’t answer your ${kind} offer · turn\u00a0${e.effective_turn}` }
-      : e.type === 'ProposalInvalidated' && e.reason === COUNTERED ? { turn: e.effective_turn, kind: 'ended', text: `Answered your ${kind} offer with a counter-offer · turn\u00a0${e.effective_turn}` }
-      : { turn: e.effective_turn, kind: 'ended', text: `Your ${kind} offer ended: ${e.type === 'ProposalInvalidated' ? e.reason : 'no deal'} · turn\u00a0${e.effective_turn}` });
+    const kind = treatyLabel(p.kind), demands = demandName(view, p), what = demands ?? `your ${kind} offer`;
+    out.push(e.type === 'ProposalRejected' ? { turn: e.effective_turn, kind: 'declined', text: demands ? `Declined ${demands} · turn\u00a0${e.effective_turn}` : `Declined your ${kind} offer · turn\u00a0${e.effective_turn}`, why: replyReason({ proposal: p, accepted: false }), score: replyScore({ proposal: p, accepted: false }) }
+      : e.type === 'ProposalExpired' ? { turn: e.effective_turn, kind: 'lapsed', text: `Didn’t answer ${what} · turn\u00a0${e.effective_turn}` }
+      : e.type === 'ProposalInvalidated' && e.reason === COUNTERED ? { turn: e.effective_turn, kind: 'ended', text: `Answered ${what} with a counter-offer · turn\u00a0${e.effective_turn}` }
+      : { turn: e.effective_turn, kind: 'ended', text: `${upperFirst(what)} ended: ${e.type === 'ProposalInvalidated' ? e.reason : 'no deal'} · turn\u00a0${e.effective_turn}` });
   }
   // One line per offer, newest first (a replayed turn's report replaces its old entry, so none repeats).
   return out.sort((a, b) => b.turn - a.turn);
@@ -79,13 +81,16 @@ export function recentOfferOutcomes(view: PlayerView, reports: readonly { events
 function queuedNoun(view: PlayerView, order: Order): string {
   switch (order.type) {
     case 'ProposeTreaty': return `your ${treatyLabel(order.kind)} offer`;
-    case 'ProposeSettlement': return 'your Peace offer';
+    case 'ProposeSettlement': {
+      const act = ourAct(view, order), them = withThe(empireTitle(view, order.to));
+      return act === 'annex' ? `annexing ${them}` : act === 'impose' ? 'imposing Peace' : act === 'surrender' ? `your demand for ${possessiveName(them)} surrender` : act === 'demand' ? 'your demands' : 'your Peace offer';
+    }
     case 'DeclareWar': return 'your declaration of War';
     case 'BreakTreaty': return order.agreement === 'OpenBorders' ? 'closing the borders' : 'leaving the Alliance';
     case 'RespondToProposal': {
       if (typeof diplomacySlot(view, order) === 'string') return 'your reply to the call to arms';
       const p = view.diplomacy.proposals.find((x) => x.id === order.proposal);
-      return `your ${order.accept ? 'acceptance' : 'refusal'} of their ${p ? treatyLabel(p.kind) : 'offer'}${p ? ' offer' : ''}`;
+      return `your ${order.accept ? 'acceptance' : 'refusal'} of ${(p && demandName(view, p)) ?? `their ${p ? `${treatyLabel(p.kind)} offer` : 'offer'}`}`;
     }
     case 'WithdrawProposal': return 'withdrawing your offer';
     default: return 'your queued order';
@@ -107,5 +112,5 @@ export function replacesText(view: PlayerView, orders: readonly Order[], order: 
 /** What a one-click offer to `team` would end: "Ends their Alliance offer to you". Null when none of theirs waits. */
 export function endsTheirOffer(view: PlayerView, team: TeamId): string | null {
   const theirs = incomingOffers(view).find((p) => p.from === team);
-  return theirs ? `Ends their ${treatyLabel(theirs.kind)} offer to you` : null;
+  return theirs ? `Ends ${demandName(view, theirs) ?? `their ${treatyLabel(theirs.kind)} offer to you`}` : null;
 }

@@ -20,7 +20,7 @@ Maintained by the `legatum-ops-supervisor` agent; the lead may edit it too. Keep
 - Claude and Codex budgets are both limited and cannot grow; pace both, and move work to whichever is further ahead of its pace (user, 2026-10-04).
 - Default to at most 4-5 concurrent Claude agents; about 12 Opus agents once exhausted the 5-hour window and every agent died mid-task (2026-10-03). Above 60% of the window stop spawning; above 80% have agents commit WIP and pause.
 - Extra usage stays off; never suggest turning it on (user, 2026-10-04).
-- Model choice: cheapest model that meets the bar (table in `legatum-workflow`). Fable is allowed for diagnosis and audit agents (user, 2026-11-11, CLAUDE.md; this replaces "Never use Fable", user 2026-10-04; he may bring the ban back).
+- Model choice: cheapest model that meets the bar (table in `legatum-workflow`). Use Opus 5.6 instead of Fable, including for diagnosis and audits, unless the user asks for Fable by name (user, 2026-12-30; ends the 2026-11-11 allowance).
 - Near 90% of the main session's context, the lead writes current state to the handoff before compaction.
 
 ## Standing rules
