@@ -591,7 +591,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
   }
 
   /** A machine blows up before anything of it breaks: fire and torn plates fly out past its base, it burns for as long as it lies there, and a
-   *  dark column, wider than the word over it, climbs and drifts off. All of it is gone before the plan is (`total` in combatFx.ts). */
+   *  dark column climbs, clear of the word below its base, and drifts off. All of it is gone before the plan is (`total` in combatFx.ts). */
   function blaze(d: FxDeath, p: Pt, on: Ground, lands: number) {
     const big = BLAZE[d.unit.kind] ?? 1, thick = pyreOf(plan), dt = t - d.t, lies = fallTimes(plan).lies, badges = (v.badges ?? []).map((b) => b.rect);
     // The column stands behind the fire. It is fed while the wreck burns, and opens out as it climbs. Each puff goes well aside of the last, in no

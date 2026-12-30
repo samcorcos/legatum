@@ -198,8 +198,8 @@ it('tells a fallen man, a burning machine and a sinking boat apart, near and far
 const pyre = (kind: string, ms: number, lost = 1, seed = 9) => calls(plan({ solid: true, deaths: Array.from({ length: lost }, (_, i) => ({ unit: { id: 2 + i, kind } as UnitView, t: 1700, seed: seed + i * 31 })) }), 1700 + ms).filter((c) => c.name === 'drawImage');
 const puffs = (of: ReturnType<typeof pyre>, tone: string) => of.filter((c) => keys.get(c.args[0])?.startsWith(tone) && c.alpha > 0.15).map((c) => ({ left: c.args[1]!, right: c.args[1]! + c.args[3]!, y: c.args[2]! + c.args[4]! / 2 }));
 
-it('blows a machine up past its base, and raises a column wider than the word over it', () => {
-  // A hex is 78 wide here, its base about 52, and "Destroyed" 96, some 46 over the middle.
+it('blows a machine up past its base with torn metal, and raises a broad column clear of the word below it', () => {
+  // A hex is 78 wide here, its base about 52. "Destroyed" stands below the base.
   for (const seed of [1, 9, 40, 77]) {
     const fire = puffs(pyre('Tank', 150, 1, seed), 'table-air-fire');
     expect(Math.min(...fire.map((p) => p.left)), `${seed}`).toBeLessThan(260 - 32);
@@ -207,11 +207,19 @@ it('blows a machine up past its base, and raises a column wider than the word ov
     const smoke = puffs(pyre('Tank', 800, 1, seed), 'table-air-soot').filter((p) => p.y < 154 - 30);
     expect(Math.min(...smoke.map((p) => p.left)), `${seed}`).toBeLessThan(260 - 50);
     expect(Math.max(...smoke.map((p) => p.right)), `${seed}`).toBeGreaterThan(260 + 50);
+    for (const kind of MACHINES) {
+      const at = `${kind} ${seed}`;
+      expect(pyre(kind, 100, 1, seed).some((c) => keys.get(c.args[0])?.includes('metal')), at).toBe(true);
+      // Nothing hides the smoke: all of it is over the middle of the base, and even a gun's is wider than the base.
+      const dark = puffs(pyre(kind, 800, 1, seed), 'table-air-soot');
+      expect(Math.max(...dark.map((p) => p.y)), at).toBeLessThan(154);
+      expect(Math.max(...dark.map((p) => p.right)) - Math.min(...dark.map((p) => p.left)), at).toBeGreaterThan(52);
+    }
   }
 });
 
 it('burns every machine from its loss on, and has cleared the air before the plan is over', () => {
-  // `planFor` ends 1800 ms after the last loss: a turn never waits for the smoke.
+  // A turn never waits for the smoke: combatFxPacing.test.ts holds a real plan to this.
   for (const kind of MACHINES) {
     expect(pyre(kind, 1), kind).not.toEqual([]);
     for (const ms of [200, 400, 600]) expect(puffs(pyre(kind, ms), 'table-air-fire'), `${kind} at ${ms}`).not.toEqual([]);
