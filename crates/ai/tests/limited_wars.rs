@@ -1709,3 +1709,50 @@ fn a_rollout_knows_which_capitals_stand() {
     }
     assert!(!sample.cities[&w.b[1]].original_capital);
 }
+
+/// A whole turn in the copy leaves each empire the stock the game does: an occupied city's deposit
+/// pays nobody, and once the War ends it pays whoever keeps the city.
+#[test]
+fn a_rollout_pays_the_deposits_of_settled_cities_as_the_game_does() {
+    use legatum_core::SupplyKind::Iron;
+    let mut w = due_today();
+    // A took one more city after the announcement: it goes home. C's city stays occupied by A.
+    let (kept, home) = (w.b[0], w.b[1]);
+    take(&mut w.s, home, A);
+    let theirs = w.s.cities.values().find(|c| c.owner == C).unwrap().id;
+    let wars = &mut w.s.diplomacy.as_mut().unwrap().relations;
+    let with_c = wars.iter_mut().find(|r| r.between(TeamId(0), TeamId(2)));
+    with_c.unwrap().state = RelationState::War;
+    take(&mut w.s, theirs, A);
+    for p in [A, B, C] {
+        let player = w.s.player_mut(p);
+        player.techs.insert(TechId::BronzeWorking);
+        player.techs.insert(TechId::IronWorking);
+        player.stock = [(Iron, 23)].into();
+        player.reserve = [(Iron, 15)].into();
+    }
+    for id in [kept, home, theirs] {
+        let c = w.s.cities.get_mut(&id).unwrap();
+        c.resistance = 0;
+        let at = c.pos.neighbor(0);
+        w.s.map.get_mut(at).unwrap().resource = Some(legatum_core::resources::Resource::Iron);
+    }
+    let iron = |s: &GameState, p| s.player(p).stock.get(&Iron).copied().unwrap_or(0);
+    let (real, _) = resolve_turn(&w.s, &BTreeMap::new());
+    let owner = |s: &GameState| [kept, home, theirs].map(|id| s.cities[&id].owner);
+    assert_eq!(owner(&real), [A, B, A]);
+    assert!(iron(&real, A) > 23 && iron(&real, B) > 23);
+    assert_eq!(iron(&real, C), 23);
+    for me in [A, B] {
+        let copy = rollout(&w.s, me);
+        assert_eq!(copy.player(me).stock, w.s.player(me).stock, "{me:?}");
+        assert_eq!(copy.player(me).reserve, w.s.player(me).reserve, "{me:?}");
+        let (after, _) = resolve_turn(&copy, &BTreeMap::new());
+        assert_eq!(owner(&after), owner(&real), "{me:?}");
+        // A rival's private stock is unknown; what comes in is not.
+        for p in [A, B, C] {
+            let gain = iron(&after, p) - iron(&copy, p);
+            assert_eq!(gain, iron(&real, p) - 23, "{me:?} {p:?}");
+        }
+    }
+}
