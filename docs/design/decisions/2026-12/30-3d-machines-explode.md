@@ -12,10 +12,11 @@ flew off, and the smoke was one thin puff behind the word "Destroyed" (issue 423
 - The wreck turns black in the first 0.3 s, in patches, and stays black while it lies and fades. The renderer does this for every pack
   alike (`lean::char`), because soot painted into a pack hardly showed. Its stone and its owner's ring keep most of their colour.
 - The wreck burns while it lies (0.7 s, `30-3d-the-fallen-lie-and-fade.md`).
-- A dark column of smoke climbs, wider than the word "Destroyed" at normal zoom. It drifts off and thins after the wreck has faded.
+- A dark column of smoke climbs, about a hex and a half wide at normal zoom. It drifts off and thins after the wreck has faded.
 - The size fits the machine. A field cannon has only its powder; a rocket truck burns the most (`BLAZE` in `app/src/map/combatFxTable.ts`).
 - When several machines are lost in one turn, the smoke of each is thinner, so that the map stays readable.
 
 **What stays the same.** Turns take no longer: the last smoke is gone 1.75 s after the loss, and playback already ran 1.8 s. The marks are
 solid and painted, with no ink and no gore (`25-combat-marks-on-the-3d-table.md`). People, horses, boats, the far view and the 2D map
-don't change. The word "Destroyed" stays where it is.
+don't change. This change does not move the word "Destroyed". Issue 3745's label work puts it just
+below the base, clear of the smoke and fire.
