@@ -139,7 +139,7 @@ test.describe('Celts', () => {
 
 test.describe('Switzerland', () => {
   const shots = process.env.SWISS_SHOTS;
-  const SENTENCE = 'Each city earns +1 Gold for every 2 population. Every 100 Gold in your treasury earns +1 Gold a turn in interest.';
+  const SENTENCES = ['Each city earns +1 Gold for every 2 population.', 'Every 100 Gold in your treasury earns +1 Gold a turn in interest.'];
 
   async function chooseSwitzerland(page: Page) {
     await disableHints(page);
@@ -160,7 +160,7 @@ test.describe('Switzerland', () => {
         const stage = await chooseSwitzerland(page);
         const sheet = stage.getByTestId('faction-sheet');
         await expect(sheet.locator('.fs-sheet-name')).toContainText('Switzerland');
-        await expect(sheet).toContainText(SENTENCE);
+        for (const sentence of SENTENCES) await expect(sheet).toContainText(sentence);
         await expect(sheet).toContainText('Swiss units cross Mountains at the same movement cost as Hills.');
         await expect(sheet).not.toContainText(/complete pair|up to \+5|max 5|Gold held adds/i);
         expect(await sheet.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
@@ -204,7 +204,7 @@ test.describe('Switzerland', () => {
     const chapters = guide.getByRole('navigation', { name: 'How to Play chapters' }).getByRole('button');
     for (const label of ['Cities & research', 'The peoples']) {
       await chapters.filter({ hasText: label }).click();
-      await expect(guide).toContainText(SENTENCE);
+      await expect(guide).toContainText(SENTENCES.join(' '));
       await expect(guide).not.toContainText(/up to 5 Gold interest|one per 100 Gold held|complete pair|max 5/);
     }
   });

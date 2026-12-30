@@ -3,6 +3,7 @@ import { FACTIONS, FACTION_INFO } from './data';
 import { FACTION_SHEETS, sheetCards } from './factionSheets';
 import { iconUrl } from './icons';
 import { leaderPortraitUrl } from './brand/ornaments';
+import type { Faction } from './types';
 
 describe('faction sheets', () => {
   it('draws an icon for every strength and price, and does not repeat one within a sheet', () => {
@@ -28,12 +29,12 @@ describe('faction sheets', () => {
     for (const line of copy) {
       expect(line).not.toMatch(/free lunch|forever|bleed yields|nothing is cheap/i);
     }
-    const swiss = FACTION_SHEETS.Switzerland.pairs[0].strength;
+    const swiss = FACTION_SHEETS.Switzerland.pairs.slice(0, 2).map((p) => p.strength).join(' ');
     expect(swiss).toBe('Each city earns +1 Gold for every 2 population. Every 100 Gold in your treasury earns +1 Gold a turn in interest.');
     expect(swiss).toBe(FACTION_INFO.Switzerland.ability.split(' You buy buildings and units')[0]);
-    // One rule, one wording: the sheet's second row keeps, for the Guide, the faction info's buying and capture sentences.
-    expect(FACTION_INFO.Switzerland.ability).toContain(FACTION_SHEETS.Switzerland.pairs[1].strengthDetail);
-    expect(FACTION_INFO.Switzerland.weakness).toContain(FACTION_SHEETS.Switzerland.pairs[1].priceDetail);
+    // One rule, one wording: the sheet's third row keeps, for the Guide, the faction info's buying and capture sentences.
+    expect(FACTION_INFO.Switzerland.ability).toContain(FACTION_SHEETS.Switzerland.pairs[2].strengthDetail);
+    expect(FACTION_INFO.Switzerland.weakness).toContain(FACTION_SHEETS.Switzerland.pairs[2].priceDetail);
     expect(swiss).not.toMatch(/pair|up to|max/i);
     expect(FACTION_SHEETS.Germany.pairs[0].strength).toContain('Ruhr Foundry: +6 Production');
     expect(FACTION_SHEETS.Germany.pairs[0].price).toBeUndefined();
@@ -46,7 +47,7 @@ describe('faction sheets', () => {
     expect(FACTION_SHEETS.Germany.pairs[3].price).toBeUndefined();
     expect(FACTION_SHEETS.India.pairs[0].priceDetail).toContain('Production never falls below 3');
     expect(FACTION_SHEETS.India.pairs[1].price).toBeUndefined();
-    expect(FACTION_SHEETS.India.pairs[2].strength).toContain('Imperial Diwan');
+    expect(FACTION_SHEETS.India.pairs[3].strength).toContain('Imperial Diwan');
     expect(FACTION_SHEETS.Mongols.pairs[0].price).toContain('You never build or upgrade Walls.');
     expect(FACTION_SHEETS.Mongols.pairs[0].price).not.toContain('buy no Siege');
     expect(FACTION_SHEETS.Mongols.pairs[1].strength).toContain('Horse-mounted units cost 33% less Production and Gold.');
@@ -54,13 +55,14 @@ describe('faction sheets', () => {
     expect(FACTION_SHEETS.Athens.lore).not.toContain('excluded many residents');
   });
 
-  it('shows Rome’s two faction-wide strengths and its unit and building as cards', () => {
+  it('shows Rome’s three faction-wide strengths and its unit and building as cards', () => {
     expect(sheetCards('Rome').map((card) => card.name)).toEqual(['Legionary', 'Castrum']);
     expect(FACTION_SHEETS.Rome.pairs[0].strengthDetail).toBe('A full-health melee veteran (level 1 or higher) can found a city; the unit is consumed.');
     expect(FACTION_SHEETS.Rome.pairs[0].price).toBe('Rome cannot train or buy Settlers.');
-    expect(FACTION_SHEETS.Rome.pairs[1].strength).toBe('Clearing a barbarian camp can found a city there. Your units get +50% strength against barbarians.');
-    expect(FACTION_SHEETS.Rome.pairs[1].onCard).toBeUndefined();
-    expect(FACTION_SHEETS.Rome.pairs.slice(2).every((pair) => pair.onCard)).toBe(true);
+    expect(FACTION_SHEETS.Rome.pairs[1].strength).toBe('Clearing a barbarian camp can found a city there.');
+    expect(FACTION_SHEETS.Rome.pairs[2].strength).toBe('Your units get +50% strength against barbarians.');
+    expect(FACTION_SHEETS.Rome.pairs.slice(0, 3).some((pair) => pair.onCard)).toBe(false);
+    expect(FACTION_SHEETS.Rome.pairs.slice(3).every((pair) => pair.onCard)).toBe(true);
     expect(FACTION_SHEETS.Rome).not.toHaveProperty('piece');
     expect(FACTION_SHEETS.Rome).not.toHaveProperty('win');
     expect(FACTION_SHEETS.Rome).not.toHaveProperty('lose');
@@ -70,6 +72,14 @@ describe('faction sheets', () => {
     const sheet = FACTION_SHEETS.Byzantium;
     const text = [sheet.identity, sheet.lore, sheet.lose, sheet.counteredBy, ...sheet.pairs.flatMap((p) => [p.strength, p.price ?? ''])].join(' ');
     expect(text).not.toMatch(/Company|Companies|levies|tribute|bought peace/i);
+  });
+
+  it('gives each separate rule its own line', () => {
+    const lines = (f: Faction, side: 'strength' | 'price') => FACTION_SHEETS[f].pairs.flatMap((p) => (!p.onCard && p[side] ? [p[side]] : []));
+    expect(lines('Egypt', 'price')).toEqual(['You have no Production.', 'A city that builds stops growing.']);
+    expect(lines('Inca', 'price')).toEqual(['You have no Gold.', 'Each military unit past two costs 3 Food a turn.']);
+    expect(lines('Inca', 'strength').slice(1)).toEqual(["Start with a Warak'aq instead of a Spearman.", 'Your units cross Hills and Forest for 1 move.']);
+    expect(lines('India', 'strength').slice(1)).toEqual(['Your cities can be just 3 tiles apart.', 'Each of your cities gets +1 Food.']);
   });
 
   it('lists Russia’s population cost and combat strength penalty as two separate drawbacks', () => {
