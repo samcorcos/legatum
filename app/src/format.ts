@@ -1611,11 +1611,12 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const got = e.filled > 0 ? `only ${e.filled} of ${e.asked} ${e.kind} for ${e.gold} Gold` : e.asked === 1 ? `no ${e.kind}` : `none of the ${e.asked} ${e.kind}`;
       const met = (e.rivals ?? []).filter((p) => (ctx.empireOf?.(p) ?? ctx.playerName(p)) !== UNKNOWN_EMPIRE);
       const rivals = met.map((p) => whom(ctx, p));
-      if (e.unmet_rivals || met.length < (e.rivals ?? []).length) rivals.push(rivals.length ? 'others' : 'other empires');
       const limit = e.short === 'Limit', shared = e.short === 'Shared';
+      // Units that did not divide evenly always went to another buyer.
+      if (e.unmet_rivals || met.length < (e.rivals ?? []).length || (shared && !rivals.length)) rivals.push(rivals.length ? 'others' : 'other empires');
       const why = limit ? `${e.asked === 1 ? '1' : `all ${e.asked}`} cost more than ${you ? 'your' : 'the'} limit of ${e.max_gold} Gold`
-        : `${whom(ctx, e.player)} ran out of Gold`;
-      return line('economy', `${who(ctx, e.player)} got ${got}: ${shared ? 'other empires bought too, and the last ones went to them' : rivals.length ? `${andList(rivals)} bought too, ${limit ? 'so' : 'and'} ${why}` : why}.`, {
+        : shared ? 'the last ones went to them' : `${whom(ctx, e.player)} ran out of Gold`;
+      return line('economy', `${who(ctx, e.player)} got ${got}: ${rivals.length ? `${andList(rivals)} bought too, ${limit ? 'so' : 'and'} ${why}` : why}.`, {
         ...opts, weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false), ...(you ? { buyMore: { kind: e.kind, amount: e.asked - e.filled } } : {}),
       });
     }

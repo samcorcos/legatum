@@ -4,7 +4,7 @@
  * tile to get iron"). The failure mode is repetitive advice, so every tip is rationed: one key per situation, a
  * cooldown per key, a gap between any two tips, and a tip shows only while its situation still holds.
  */
-import { canTrade, howToGet } from '../market';
+import { canTrade, howToGet, marketLimits } from '../market';
 import { distance, hexAt, hexEq, neighbors } from '../hex';
 import { attacksInMelee, buildingStatsFor, builtInSiege, isNoGoldPlayer, itemKey, itemName, sameItem, techName, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
 import { siegeTier } from '../combat';
@@ -562,7 +562,7 @@ function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; i
     const tileBought = orders.some((o) => o.type === 'BuyTile' && free.some((f) => hexEq(f.pos, o.tile)));
     if (tileBought) continue;
     // Gold a market order or an offer already promises is not for spending twice.
-    const gold = Math.min(v.economy.gold, freeGold(v, [...orders]));
+    const gold = Math.min(v.economy.gold, freeGold(v, [...orders]) - marketLimits(orders));
     const canBuy = (city: CityView) => !isNoGoldPlayer(v) && !city.detail?.buy_tile_blocker && !orders.some((o) => (o.type === 'BuyTile' || o.type === 'BuyItem') && o.city === city.id);
     const offers = cities.filter(canBuy).flatMap((city) => (city.detail?.buyable_tiles ?? []).filter((b) => b.price <= gold).filter((b) => free.some((f) => hexEq(f.pos, b.tile))).map((b) => ({ city, ...b })))
       .sort((a, b) => a.price - b.price);

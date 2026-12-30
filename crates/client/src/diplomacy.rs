@@ -427,14 +427,12 @@ pub fn gold_for_viewer(view: &PlayerView, p: &PeaceProposal) -> i32 {
 }
 
 /// Gold that queued orders already promise (TS `promisedGold`): gifts, offers you pay for, accepting an offer
-/// that asks you for Gold, the most a market purchase may cost, and Byzantium's city purchase.
+/// that asks you for Gold, and Byzantium's city purchase. Not market purchases: they are paid last, from what is left.
 pub fn promised_gold(view: &PlayerView, orders: &[Order]) -> i32 {
     orders
         .iter()
         .map(|o| match o {
             Order::GiveGold { amount, .. } => *amount,
-            // All of the limit: the price can rise to it.
-            Order::MarketBuy { max_gold, .. } => *max_gold,
             Order::BuyCity { city } => view
                 .city_buys
                 .iter()

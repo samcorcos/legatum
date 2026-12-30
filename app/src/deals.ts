@@ -143,8 +143,6 @@ export const treatyNoun = (kind: TreatyKind | null | undefined): string =>
 export function promisedGold(view: Pick<PlayerView, 'team' | 'diplomacy'> & Partial<Pick<PlayerView, 'me' | 'city_buys'>>, orders: Order[]): number {
   return orders.reduce((n, o) => {
     if (o.type === 'GiveGold') return n + o.amount;
-    // A market order can cost up to its limit.
-    if (o.type === 'MarketBuy') return n + o.max_gold;
     // Byzantium's city purchase: its price leaves the treasury when the turn ends.
     if (o.type === 'BuyCity') return n + (view.city_buys?.find((b) => b.city === o.city && b.buyer === view.me)?.price ?? 0);
     if (o.type === 'ProposeTreaty') return n + Math.max(0, o.gold ?? 0);

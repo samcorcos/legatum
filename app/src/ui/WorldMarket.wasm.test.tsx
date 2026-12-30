@@ -245,10 +245,13 @@ describe('selling', () => {
   });
 });
 
-it('counts a market order against the Gold and the materials other orders can use', () => {
+it('counts a market order against other purchases, and the materials other orders can use', () => {
   const view = open();
   const buy: Order = { type: 'MarketBuy', kind: 'Machines', amount: 10, max_gold: 900 };
-  expect(freeGold(view, [buy])).toBe(view.economy.gold - 900);
+  // Gifts and deals are paid before the market, so only another purchase counts this one's limit as spent.
+  expect(freeGold(view, [buy])).toBe(view.economy.gold);
+  expect(goldFor(view, [buy], 'Iron')).toBe(view.economy.gold - 900);
+  expect(goldFor(view, [buy], 'Machines')).toBe(view.economy.gold);
   expect(freeExportableResource(view, [{ type: 'MarketSell', kind: 'Steel', amount: 15 }], 'Steel')).toBe(25);
 });
 

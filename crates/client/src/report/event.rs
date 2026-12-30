@@ -430,7 +430,9 @@ fn market_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
                 .iter()
                 .partition(|p| ctx.empire_of(**p) != crate::report::UNKNOWN_EMPIRE);
             let mut others: Vec<String> = met.iter().map(|p| ctx.whom(**p)).collect();
-            if *unmet_rivals || !unmet.is_empty() {
+            // Units that did not divide evenly always went to another buyer.
+            let unnamed = others.is_empty() && matches!(why, BuyShort::Shared);
+            if *unmet_rivals || !unmet.is_empty() || unnamed {
                 others.push(if others.is_empty() {
                     "other empires".into()
                 } else {
@@ -446,6 +448,7 @@ fn market_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
                     ("so", reason)
                 }
                 BuyShort::Treasury => ("and", format!("{} ran out of Gold", ctx.whom(*player))),
+                BuyShort::Shared => ("and", "the last ones went to them".into()),
             };
             let reason = if others.is_empty() {
                 reason

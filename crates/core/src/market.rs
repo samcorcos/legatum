@@ -269,51 +269,31 @@ pub(crate) fn check_order(
 }
 
 /// Check a list's purchases and sales by hand (`SetSellAbove` is a city-phase setting,
-/// `rules::cities`). `state` is what the list's unit and city orders leave. `refused` are the orders
-/// already turned down, which spend nothing. Also returns the Gold the valid purchases may spend.
+/// `rules::cities`). `state` is what the list's unit and city orders and aircraft upgrades leave.
+/// `refused` are the orders already turned down, which give nothing away.
+///
+/// A purchase is never refused for want of Gold: it buys what the Gold left at the end of the turn
+/// pays for ([`settle`]), so spending elsewhere after ordering cuts it short instead of cancelling it.
 pub(crate) fn validate_orders(
     start: &GameState,
     state: &GameState,
     p: PlayerId,
     orders: &[Order],
     refused: &BTreeSet<usize>,
-) -> (Vec<OrderError>, i32) {
+) -> Vec<OrderError> {
     let mut errors = Vec::new();
-    let mut committed = 0;
-    if !orders
-        .iter()
-        .any(|o| matches!(o, Order::MarketBuy { .. } | Order::MarketSell { .. }))
-    {
-        return (errors, committed);
-    }
-    // What the list's other orders give away after the city phase.
-    let valid = || {
-        orders
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| !refused.contains(i))
-            .map(|(_, o)| o)
-    };
-    let gold_out: i64 = valid()
-        .map(|o| i64::from(gold_after_cities(start, p, o)))
-        .sum();
-    let mut gold = (i64::from(state.player(p).gold) - gold_out).max(0) as i32;
     let mut ordered = BTreeSet::new();
     for (index, order) in orders.iter().enumerate() {
         let result = match *order {
-            Order::MarketBuy { max_gold, .. } => check_order(state, p, order, &mut ordered)
-                .and_then(|()| {
-                    if max_gold > gold {
-                        return Err(format!("You have {gold} Gold left to spend."));
-                    }
-                    gold -= max_gold;
-                    committed += max_gold;
-                    Ok(())
-                }),
+            Order::MarketBuy { .. } => check_order(state, p, order, &mut ordered),
             Order::MarketSell { kind, amount } => check_order(state, p, order, &mut ordered)
                 .and_then(|()| {
-                    let given: i32 = valid()
-                        .flat_map(|o| diplomacy::resources_given(start, o))
+                    // What the list's other orders give away before the market sells.
+                    let given: i32 = orders
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, _)| !refused.contains(i))
+                        .flat_map(|(_, o)| diplomacy::resources_given(start, o))
                         .filter(|&(r, _)| r == kind)
                         .map(|(_, n)| n)
                         .sum();
@@ -329,20 +309,7 @@ pub(crate) fn validate_orders(
             errors.push(OrderError { index, message });
         }
     }
-    (errors, committed)
-}
-
-/// Gold `order` pays after the city phase and before the market. A new offer pays nothing until the
-/// other side accepts it.
-fn gold_after_cities(start: &GameState, p: PlayerId, order: &Order) -> i32 {
-    match order {
-        Order::GiveGold { amount, .. } => *amount,
-        Order::BuyCity { city } => crate::buy_city::price(start, p, *city),
-        Order::ProposeTreaty { .. } => 0,
-        _ => start.diplomacy.as_ref().map_or(0, |d| {
-            diplomacy::order_cost(start, d, start.team_of(p), order, start.turn + 1)
-        }),
-    }
+    errors
 }
 
 /// One empire's purchase: at most `want` units for at most `gold`.
@@ -619,7 +586,9 @@ fn settle_one(
         if filled > 0 {
             arriving.push((p, kind, filled as i32));
         }
-        let short = (filled < bid.want).then_some(if bid.gold < i64::from(max_gold) {
+        let short = (filled < bid.want).then_some(if caps[i] > filled {
+            BuyShort::Shared
+        } else if bid.gold < i64::from(max_gold) {
             BuyShort::Treasury
         } else {
             BuyShort::Limit

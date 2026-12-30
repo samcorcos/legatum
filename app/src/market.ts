@@ -33,9 +33,12 @@ export const withoutHandOrder = (orders: readonly Order[], kind: SupplyKind): Or
 /** One order by hand per material: a new one replaces it. */
 export const setHandOrder = (orders: readonly Order[], order: HandOrder): Order[] => [...withoutHandOrder(orders, order.kind), order];
 
-/** The Gold a purchase of `kind` could spend, beside this turn's other orders. */
+/** The Gold this turn's market purchases may spend. Everything else is paid before them, so nothing but a new purchase counts it as gone. */
+export const marketLimits = (orders: readonly Order[]): number => orders.reduce((n, o) => n + (o.type === 'MarketBuy' ? o.max_gold : 0), 0);
+
+/** The Gold a new purchase of `kind` can use: not already spent, nor promised to another purchase. */
 export const goldFor = (view: PlayerView, orders: readonly Order[], kind: SupplyKind): number =>
-  Math.max(0, freeGold(view, withoutHandOrder(orders, kind)));
+  Math.max(0, freeGold(view, withoutHandOrder(orders, kind)) - marketLimits(withoutHandOrder(orders, kind)));
 
 export type BuyOrder = Extract<Order, { type: 'MarketBuy' }>;
 export interface BuyForecast {
@@ -63,7 +66,7 @@ export function buyForecasts(view: PlayerView, orders: readonly Order[], errors:
   const valid = orders.filter((_, i) => !errors.some((e) => e.index === i));
   if (!valid.some((o) => o.type === 'MarketBuy')) return [];
   // An offer pays nothing until the other side accepts it.
-  const promised = promisedGold(view, valid.filter((o) => o.type !== 'MarketBuy' && o.type !== 'ProposeTreaty'));
+  const promised = promisedGold(view, valid.filter((o) => o.type !== 'ProposeTreaty'));
   let left = view.economy.gold - pendingSpend(view, valid, []).entries.reduce((n, entry) => n + entry.gold, 0) - promised;
   const net = view.economy.gold_per_turn.total;
   const out: BuyForecast[] = [];

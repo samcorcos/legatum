@@ -432,25 +432,38 @@ fn a_sale_leaves_what_builds_and_open_offers_need() {
 }
 
 #[test]
-fn gold_for_a_purchase_counts_against_other_spending() {
+fn spending_elsewhere_cuts_a_purchase_short_instead_of_cancelling_it() {
     let mut s = two();
     s.player_mut(P0).gold = 100;
-    let gift = |amount| Order::GiveGold { to: P1, amount };
+    let gift = Order::GiveGold { to: P1, amount: 40 };
     s.setup.deals = true;
     s.diplomacy.as_mut().unwrap().meet(TeamId(0), TeamId(1));
-    assert!(refusals(&s, &[gift(40), buy(Iron, 5, 60)]).is_empty());
-    let left = |n| format!("You have {n} Gold left to spend.");
-    assert_eq!(refusals(&s, &[buy(Iron, 5, 61), gift(40)]), [(0, left(60))]);
-    assert_eq!(
-        refusals(&s, &[buy(Iron, 5, 70), buy(Coal, 5, 40)]),
-        [(1, left(30))]
-    );
-    // Forced past validation, it spends what the treasury holds and says so.
-    let (next, events) = play(&s, &[(P0, vec![buy(Machines, 100, 4_000)])]);
-    let (filled, paid, short) = bought(&events, P0);
-    assert!(filled > 0 && filled < 100);
-    assert!(paid <= 200 && gold(&next, P0) >= 0);
-    assert_eq!(short, Some(BuyShort::Treasury));
+    // The limit was all 100 Gold. The gift, ordered before or after, leaves it less.
+    let purchase = buy(Iron, 15, 100);
+    let (_, events) = play(&s, &[(P0, vec![purchase.clone()])]);
+    assert_eq!(bought(&events, P0).2, None, "alone, it is filled");
+    for orders in [[purchase.clone(), gift.clone()], [gift, purchase]] {
+        assert_eq!(refusals(&s, &orders), []);
+        let (next, events) = play(&s, &[(P0, orders.into())]);
+        let (filled, paid, short) = bought(&events, P0);
+        assert!(filled > 0 && filled < 15, "{filled}");
+        assert!(paid < 100 && gold(&next, P0) >= 0);
+        assert_eq!(short, Some(BuyShort::Treasury));
+    }
+}
+
+/// Two purchases that together cost more than the treasury holds: the first material in
+/// `SupplyKind` order is paid for first.
+#[test]
+fn purchases_are_paid_for_in_material_order() {
+    let mut s = two();
+    s.player_mut(P0).gold = 100;
+    let orders = vec![buy(Coal, 30, 5_000), buy(Iron, 10, 5_000)];
+    assert_eq!(refusals(&s, &orders), []);
+    let (next, _) = play(&s, &[(P0, orders)]);
+    assert_eq!(held(next.player(P0), Iron), 10);
+    assert!((1..30).contains(&held(next.player(P0), Coal)));
+    assert!(gold(&next, P0) >= 0);
 }
 
 #[test]
@@ -614,4 +627,67 @@ fn the_market_survives_a_save_and_is_absent_until_used() {
         play(&loaded, &orders).0.hash(),
         play(&next, &orders).0.hash()
     );
+}
+
+/// Seven units for two buyers of four: whoever loses the draw could have paid for the last one.
+#[test]
+fn a_buyer_who_loses_the_draw_is_not_told_that_its_limit_was_too_low() {
+    let mut losers = std::collections::BTreeSet::new();
+    for turn in 1..=40 {
+        let mut s = two();
+        s.turn = turn;
+        let orders = [(P0, vec![buy(Iron, 4, 100)]), (P1, vec![buy(Iron, 4, 20)])];
+        let (_, events) = play(&s, &orders);
+        let (mine, theirs) = (bought(&events, P0), bought(&events, P1));
+        assert_eq!(mine.0 + theirs.0, 7);
+        let (loser, short) = if mine.0 < theirs.0 {
+            (P0, mine.2)
+        } else {
+            (P1, theirs.2)
+        };
+        assert_eq!(short, Some(BuyShort::Shared), "turn {turn}");
+        losers.insert(loser);
+    }
+    assert_eq!(losers.len(), 2, "both ways of the draw");
+}
+
+/// An aircraft upgrade spends its materials before the market sells any.
+#[test]
+fn an_aircraft_upgrade_and_a_sale_never_share_material() {
+    use UnitKind::{JetFighter, StealthFighter};
+    let mut s = two();
+    s.setup.rule_experiments.industry = false;
+    s.player_mut(P0).gold = 100_000;
+    let city = *s.cities.iter().find(|(_, c)| c.owner == P0).unwrap().0;
+    let plane = UnitId(9_001);
+    s.aircraft.push(crate::state::Aircraft {
+        id: plane,
+        kind: JetFighter,
+        city,
+        hp: 100,
+        xp: 0,
+        promotions: Vec::new(),
+        name: None,
+        record: Default::default(),
+    });
+    let rules = s.setup.rule_experiments;
+    let kinds = crate::industry::upgrade_supply_needs(rules, JetFighter, StealthFighter);
+    let &kind = kinds.first().expect("a material");
+    stock(&mut s, P0, &[(kind, crate::stockpile::COST + 4)]);
+    let upgrade = Order::UpgradeAircraft {
+        plane,
+        to: Some(StealthFighter),
+    };
+    assert_eq!(refusals(&s, &[upgrade.clone(), sell(kind, 4)]), []);
+    for (orders, at) in [
+        ([upgrade.clone(), sell(kind, 5)], 1),
+        ([sell(kind, 5), upgrade.clone()], 0),
+    ] {
+        let told = refusals(&s, &orders);
+        assert_eq!(
+            told.iter().map(|e| e.0).collect::<Vec<_>>(),
+            [at],
+            "{told:?}"
+        );
+    }
 }

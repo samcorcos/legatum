@@ -3615,7 +3615,7 @@ fn a_short_market_order_says_why() {
         rivals: rivals.iter().map(|&p| PlayerId(p)).collect(),
         unmet_rivals,
     };
-    use legatum_core::events::BuyShort::{Limit, Treasury};
+    use legatum_core::events::BuyShort::{Limit, Shared, Treasury};
     let mine = format_one(&v, bought(0, Limit, &[2], false));
     assert_eq!(
         mine.text,
@@ -3633,6 +3633,14 @@ fn a_short_market_order_says_why() {
     assert_eq!(
         format_one(&v, bought(1, Treasury, &[2], false)).text,
         "India got only 80 of 100 Machines for 3000 Gold: the Mongols bought too, and India ran out of Gold."
+    );
+    assert_eq!(
+        format_one(&v, bought(0, Shared, &[2], false)).text,
+        "You got only 80 of 100 Machines for 3000 Gold: the Mongols bought too, and the last ones went to them."
+    );
+    assert_eq!(
+        format_one(&v, bought(0, Shared, &[], true)).text,
+        "You got only 80 of 100 Machines for 3000 Gold: other empires bought too, and the last ones went to them."
     );
     let none = |asked| Event::MarketBought {
         player: PlayerId(0),

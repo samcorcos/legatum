@@ -285,7 +285,7 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   BuildingDismantled: (p) => ({ city: p.city(), owner: p.player(false), building: p.building(), reason: 'the city was captured' }),
   ItemBought: (p) => ({ city: p.city(), owner: p.player(false), item: p.item(), gold: 120 }),
   MarketBought: (p) => { const asked = 100, short = p.chance(0.7), filled = short ? p.of([0, 80]) : asked; return { player: p.player(false), kind: p.of(['Iron', 'Machines'] as const), asked, filled, gold: filled * 12, max_gold: 1200,
-    ...(short ? { short: p.of(['Limit', 'Treasury'] as const), ...(p.chance() ? { rivals: Array.from({ length: 1 + p.int(1) }, () => p.player(false)) } : {}), ...(p.chance() ? { unmet_rivals: true } : {}) } : {}) }; },
+    ...(short ? { short: p.of(['Limit', 'Treasury', 'Shared'] as const), ...(p.chance() ? { rivals: Array.from({ length: 1 + p.int(1) }, () => p.player(false)) } : {}), ...(p.chance() ? { unmet_rivals: true } : {}) } : {}) }; },
   MarketSold: (p) => { const short = p.chance(), filled = short ? p.of([0, 20]) : 30, standing = filled ? p.of([0, 10, filled]) : 0; return { player: p.player(false), kind: 'Iron' as const, asked: 30, filled, gold: filled * 3,
     ...(standing ? { standing } : {}), ...(short ? { short: p.of(['Stock', 'Price'] as const) } : {}) }; },
   CityBought: (p) => ({ city: p.city(), buyer: p.player(false), seller: p.player(false), paid: 800 }),
