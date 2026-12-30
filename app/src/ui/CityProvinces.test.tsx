@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CityList } from './CityList';
 import { CityPanel } from './CityPanel';
 import { CitiesOverview } from './CitiesOverview';
 import { endTurnPrimaryLabel } from './EndTurnConfirmation';
@@ -279,6 +280,24 @@ describe('Provinces & Conquest Disposition UI', () => {
     expect(container.querySelector('[data-testid="city-raze"]')!.textContent).toContain('your army must stay');
     act(() => { button('Stop razing').click(); });
     expect(useGame.getState().orders[0]).toEqual([{ type: 'Raze', city: city.id, razing: false }]);
+  });
+
+  it('calls a city held under Limited wars occupied, never an outpost or your city', async () => {
+    const { view, city } = await setupView();
+    city.detail!.disposition = 'Occupied';
+    city.detail!.producing = null;
+    city.occupied_from = 1;
+    act(() => root.render(<CityPanel city={city} view={view} />));
+    expect(container.querySelector('.cp-kicker')!.textContent).toBe('Occupied city');
+    expect(container.querySelector('[data-testid="occupied-peace"]')!.textContent).toBe('Settle it at Peace');
+    const tired = { total: 0, turns: 0, units: 0, cities: 0 };
+    view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, wars: [{ enemy: view.players.find((p) => p.id === 1)!.team, mine: tired, theirs: tired, impose: true, cities: [] }] };
+    act(() => root.render(<CityPanel city={city} view={{ ...view }} />));
+    expect(container.querySelector('[data-testid="occupied-peace"]')!.textContent).toBe('Impose Peace');
+    expect(container.textContent).not.toMatch(/outpost/i);
+    expect(bannerMeters(city, 'Germany')).toEqual([expect.objectContaining({ text: 'Occupied', paused: true })]);
+    act(() => root.render(<CityList view={view} />));
+    expect(container.querySelector('.city-list-production')!.textContent).toBe('Occupied');
   });
 
   it('requires inline Raze loss confirmation with Keep it focus, Escape cancel, and Undo on both Pending and Occupied cards', async () => {

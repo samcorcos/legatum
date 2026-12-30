@@ -247,6 +247,9 @@ describe('one decision at a time', () => {
     city.original_capital = false;
     expect(advisorSuggestion(ctx(), seen, [])?.why).toContain(`Or select ${city.name} and raze it: your army is free once the city is destroyed.`);
     expect(occupied?.steps[0]!.instruction).toBe(`Offer Peace to ${people} in Diplomacy and choose who keeps ${city.name}.`);
+    const tired = { total: 0, turns: 0, units: 0, cities: 0 };
+    view.diplomacy.limited.wars = [{ enemy: rival.team, mine: tired, theirs: tired, impose: true }];
+    expect(advisorSuggestion(ctx(), seen, [])?.steps[0]!.instruction).toBe(`Impose Peace on ${people} in Diplomacy and choose whether to keep ${city.name}.`);
     delete view.diplomacy.limited;
     expect(advisorSuggestion(ctx(), [...seen, 'garrisonLock'], [])?.id).not.toBe('garrisonLock');
     expect(advisorSuggestion({ ...ctx(), techOpen: true }, seen, [])?.id).not.toBe('garrisonLock');

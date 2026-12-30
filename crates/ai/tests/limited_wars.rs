@@ -234,6 +234,7 @@ fn nobody_signs_its_last_city_away_when_waiting_saves_one() {
     let offer = Order::ProposeSettlement {
         to: TeamId(1),
         cities: b.clone(),
+        impose: false,
     };
     let (s, _) = resolve_turn(&s, &[(A, vec![offer])].into());
     let id = s.diplomacy.as_ref().unwrap().proposals[0].id;
@@ -275,6 +276,7 @@ fn last_turns(held: usize, taken_later: bool, cities: impl Fn(&[CityId]) -> Vec<
     let offer = Order::ProposeSettlement {
         to: TeamId(1),
         cities: cities(&b),
+        impose: false,
     };
     let (s, _) = resolve_turn(&s, &[(A, vec![offer])].into());
     assert_eq!(s.diplomacy.as_ref().unwrap().proposals.len(), 1);
@@ -314,6 +316,7 @@ fn a_quoted_answer_is_the_one_the_ai_gives() {
         let offer = Order::ProposeSettlement {
             to: TeamId(1),
             cities: vec![b[3]],
+            impose: false,
         };
         let (s, _) = resolve_turn(&s, &[(A, vec![offer])].into());
         let live = s.diplomacy.as_ref().unwrap().proposals[0].clone();
@@ -346,6 +349,13 @@ fn nobody_offers_a_settlement_on_the_last_turn() {
     }
 }
 
+/// `who` raises an army to match any conqueror's.
+fn reinforce(s: &mut GameState, who: PlayerId) {
+    for i in 0..20 {
+        spawn_unit(s, who, UnitKind::Horseman, at(34, 1 + i));
+    }
+}
+
 /// Whether A, one point short of uniting its neighbours with Berlin, offers to keep `city`.
 fn volunteers(s: &GameState, city: CityId) -> bool {
     let mut s = s.clone();
@@ -365,18 +375,28 @@ fn volunteers(s: &GameState, city: CityId) -> bool {
 
 #[test]
 fn an_offer_stops_before_the_conquest_that_unites_the_neighbours() {
-    // C, a third team, keeps its capital.
+    // C, a third team, keeps its capital: too weak to stop A, until its army is as strong.
     let World { mut s, b } = world(true);
+    take(&mut s, b[0], A);
+    assert!(volunteers(&s, b[0]));
+    let world = |teams: &[usize], strong| {
+        let mut w = seats(true, teams);
+        reinforce(&mut w.s, strong);
+        w
+    };
+    let World { mut s, b } = world(&[2], C);
+    city(&mut s, C, 22, 3);
     take(&mut s, b[0], A);
     assert!(!volunteers(&s, b[0]));
 
-    // C is B's teammate: its capital stands for both.
-    let World { mut s, b } = world_with(true, true);
+    // C is B's teammate: its capital stands for both. D is the neighbour.
+    let World { mut s, b } = world(&[1, 3], D);
+    city(&mut s, D, 22, 3);
     take(&mut s, b[0], A);
     assert!(!volunteers(&s, b[0]));
 
     // B holds C's capital by law beside its own: losing one leaves it Berlin.
-    let World { mut s, .. } = world(true);
+    let World { mut s, .. } = world(&[2], C);
     let athens = s.cities.values().find(|c| c.founder == C).unwrap().id;
     city(&mut s, C, 31, 16);
     s.cities.get_mut(&athens).unwrap().owner = B;
@@ -384,7 +404,7 @@ fn an_offer_stops_before_the_conquest_that_unites_the_neighbours() {
     assert!(!volunteers(&s, athens));
 
     // Berlin is the last capital but A's own: taking it wins.
-    let World { mut s, b } = world(true);
+    let World { mut s, b } = world(&[2], C);
     let athens = s.cities.values().find(|c| c.founder == C).unwrap().id;
     city(&mut s, C, 31, 16);
     s.cities.get_mut(&athens).unwrap().owner = A;
@@ -490,6 +510,7 @@ fn an_ai_does_not_sign_away_a_teammates_last_city() {
         let offer = Order::ProposeSettlement {
             to: s.team_of(B),
             cities: b.clone(),
+            impose: false,
         };
         let (s, _) = resolve_turn(&s, &[(A, vec![offer])].into());
         assert_eq!(s.diplomacy.as_ref().unwrap().proposals.len(), 1);
@@ -525,6 +546,7 @@ fn keep(s: &GameState, to: PlayerId, cities: &[CityId]) -> Vec<Order> {
     vec![Order::ProposeSettlement {
         to: s.team_of(to),
         cities: cities.to_vec(),
+        impose: false,
     }]
 }
 
@@ -699,8 +721,10 @@ fn a_city_promised_to_one_enemy_counts_when_answering_another() {
 #[test]
 fn two_offers_together_stop_before_the_neighbours_unite() {
     for level in LEVELS {
-        let World { mut s, b } = world(true);
-        let second = city(&mut s, C, 31, 16);
+        // D is the neighbour who could join.
+        let World { mut s, b } = seats(true, &[2, 3]);
+        reinforce(&mut s, D);
+        let second = city(&mut s, C, 27, 16);
         at_war(&mut s, A, C, 30);
         for c in [b[1], b[2], second] {
             take(&mut s, c, A);
@@ -822,7 +846,11 @@ fn no_answer_ruins_a_team_that_waiting_spares() {
                             cities.push(c.id);
                         }
                     }
-                    let offer = Order::ProposeSettlement { to: *to, cities };
+                    let offer = Order::ProposeSettlement {
+                        to: *to,
+                        cities,
+                        impose: false,
+                    };
                     if roll(3) > 0
                         && validate_orders(&s, p, std::slice::from_ref(&offer)).is_empty()
                     {
@@ -1162,5 +1190,26 @@ fn an_ai_counts_the_conquests_still_remembered_when_the_city_is_gone() {
         s.diplomacy.as_mut().unwrap().limited.conquests[0].turn = turn;
         let burning = burned(&s, A, AiDifficulty::Hard);
         assert_eq!(!burning.is_empty(), burns, "{forgotten_in}");
+    }
+}
+
+#[test]
+fn an_ai_burns_nothing_the_turn_it_or_its_teammate_imposes_peace() {
+    // Every city B owns is held: A imposes Peace now, for its teammate C too.
+    for (teams, holder) in [(&[2], A), (&[0], C)] {
+        let World { mut s, b } = seats(true, teams);
+        for id in &b {
+            take(&mut s, *id, holder);
+            let c = s.cities.get_mut(id).unwrap();
+            (c.resistance, c.population, c.razing) = (0, 1, !c.original_capital);
+        }
+        let orders = brain(&s, A, AiDifficulty::Hard).orders(&player_view(&s, A));
+        let imposes = |o: &Order| matches!(o, Order::ProposeSettlement { impose: true, .. });
+        assert!(orders.iter().any(imposes), "{holder:?}: {orders:?}");
+        let orders = brain(&s, holder, AiDifficulty::Hard).orders(&player_view(&s, holder));
+        let raze =
+            |on: bool| move |o: &&Order| matches!(o, Order::Raze { razing, .. } if *razing == on);
+        assert_eq!(orders.iter().filter(raze(true)).count(), 0, "{holder:?}");
+        assert_eq!(orders.iter().filter(raze(false)).count(), 3, "{holder:?}");
     }
 }

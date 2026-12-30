@@ -66,6 +66,8 @@ export interface CityRow {
   build: CityBuild | null;
   focus?: CityBuildFocus | null;
   disposition?: CityDisposition;
+  /** Limited wars: an army holds it until Peace, so it is nobody’s outpost. */
+  occupied?: boolean;
   pendingDisposition?: CityDispositionChoice | null;
   provinceManaged?: boolean;
   colony?: boolean;
@@ -152,7 +154,7 @@ export function cityRows(view: PlayerView, orders: Order[]): CityRow[] {
       }
     }
     return {
-      id: city.id, name: city.name, isCapital: city.is_capital, population: city.population,
+      id: city.id, name: city.name, isCapital: city.is_capital, population: city.population, occupied: isOccupied(city),
       growth: unannexed ? null : growth,
       growthText: unannexed ? (isOccupied(city) ? 'Occupied' : disposition === 'Pending' ? 'Decide' : 'Outpost') : razing ? 'Paused' : growthText(growth, taken?.word),
       growthBad: unannexed ? false : (growth?.state === 'starving' || growth?.state === 'shortage'),

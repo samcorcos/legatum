@@ -8,6 +8,7 @@ import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, RULES,
 import { cityFireIsLethal } from '../cityFire';
 import { placeName } from '../empires';
 import { isThreat, peacefulAt } from '../diplomacy';
+import { canImpose } from '../limitedWars';
 import { campGunsInReach, ownerName } from '../barbarians';
 import { distance, hexEq, tileIndex } from '../hex';
 import { cityExposed } from '../bombard';
@@ -562,10 +563,11 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     const city = occupiedCityName(v, garrison), people = withThe(ownerName(v, garrison.occupation_lock!));
     const held = v.cities.find((c) => c.pos.q === garrison.pos.q && c.pos.r === garrison.pos.r);
     const canRaze = held && !held.original_capital && !held.detail?.raze_blocker;
+    const imposing = canImpose(v, v.players.find((p) => p.id === garrison.occupation_lock)?.team ?? -1);
     return { id: 'garrisonLock', title: `Your ${unitName(v, garrison)} is garrisoning ${city}`,
       why: v.diplomacy.limited ? `In Limited Wars (Beta), you occupy ${city}, but it isn’t yours until Peace with ${people} gives it to you. While it holds the city, your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.${canRaze ? ` Or select ${city} and raze it: your army is free once the city is destroyed.` : ''}`
         : `It cannot leave or shoot until Peace with ${people} or their elimination.`,
-      steps: [{ instruction: v.diplomacy.limited ? `Offer Peace to ${people} in Diplomacy and choose who keeps ${city}.` : `Make Peace with ${people} in Diplomacy to free your garrison.`, target: control('diplomacy') }],
+      steps: [{ instruction: imposing ? `Impose Peace on ${people} in Diplomacy and choose whether to keep ${city}.` : v.diplomacy.limited ? `Offer Peace to ${people} in Diplomacy and choose who keeps ${city}.` : `Make Peace with ${people} in Diplomacy to free your garrison.`, target: control('diplomacy') }],
       current: 0, acknowledge: true };
   }
   // Barbarian guns fire over terrain once half the empires know Steel (core `barbarians::knows_tech`): say it once,

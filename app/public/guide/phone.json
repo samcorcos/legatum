@@ -608,15 +608,19 @@
     },
     {
      "k": "p",
-     "t": "**Limited wars (Beta).** A city you capture is occupied, not yours. It pays nobody, gives no VP, counts for no mission, and can’t build or grow. From the turn after capture you can raze it while your army holds it. Destroying it counts as a conquest and gives you no land. If the city is freed or Peace comes first, the razing stops and the city keeps the population it has left. An empire is not eliminated while it still owns an occupied city. On the map an occupied city wears stripes in its owner’s colour. An offer of Peace names the cities each side keeps, and every other occupied city goes home. While either side occupies a city, you may also ask for one your army never took, but not for a capital."
+     "t": "**Limited wars (Beta).** A city you capture is occupied, not yours. It pays nobody, gives no VP, counts for no mission, and can’t build, grow or be razed. An empire is not eliminated while it still owns an occupied city. On the map an occupied city wears stripes in its owner’s colour. An offer of Peace names the cities each side keeps. The other cities occupied by either side in this War go home. Terms that ask for the other side’s cities are demands. Terms that take its last city demand its surrender. While either side occupies a city, you may also ask for one your army never took, but not for a capital. You can ask when no city is occupied too: choose Peace in a deal, then Ask for a city."
     },
     {
      "k": "p",
-     "t": "**Conquests.** Each foreign city you keep at Peace or destroy in War counts as 1 conquest for 20 turns. An original capital counts as 2. A city your army never took counts as 2. At 3 conquests, the neighbours may unite against you in a coalition."
+     "t": "**Conquests.** Each foreign city you keep at Peace or destroy in War counts as 1 conquest for 20 turns. An original capital counts as 2. A city your army never took counts as 2. At 3 conquests, the neighbours may unite against you in a coalition. They attack once those in reach are together as strong as you. An empire near victory comes first."
     },
     {
      "k": "p",
      "t": "**War weariness.** Each side of a War tires: 3 for each turn, 4 for each unit it loses, and 15 for each city the enemy occupies or destroys. At 100 it is at its limit, or at once if all its cities are occupied. Weariness takes up to half of your cities’ Gold. The Inca use no Gold, so they pay nothing. When either side reaches 100, Peace comes two turns later, signed or not. Each side keeps the cities it held when Peace was announced and still holds. If a side has an open offer that keeps fewer, it keeps only those. Decline that offer and it keeps them all. Nobody can offer Peace on the last turn. This waits while either side is holding its victory target."
+    },
+    {
+     "k": "p",
+     "t": "**Imposed Peace.** Once every city an enemy team owns is occupied, you can impose Peace. Your team needs a free city and must occupy at least one of theirs. You choose which cities to keep, only from those your team occupies. An empire that loses its last city is out of the game. The button says Annex if the whole enemy team is eliminated. Other cities occupied by either side in this War go home. Cities held by a third army stay occupied. They can’t refuse, and the War ends that turn. If the enemy team regains or founds a free city first, your terms fail. Normal offers and the War deadline still apply. Nobody can impose Peace while either side is holding its victory target."
     },
     {
      "k": "p",

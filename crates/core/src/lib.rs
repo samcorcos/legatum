@@ -204,8 +204,9 @@ pub mod rules;
 /// 198: Only in Limited Wars (Beta), an occupied city returns when its garrison is killed and not replaced by the end of movement (#4111).
 /// 199: Group late deposits into fields on newly generated maps (#4161).
 /// 200: Industry processors need spare inputs to start or buy (#4158).
-/// 201: Only in Limited Wars (Beta), an army can raze a city it occupies, one population a turn, for a conquest (#4196).
-pub const RULES_VERSION: u32 = 201;
+/// 201: Limited wars (Beta, #4124): a team may impose Peace on an enemy whose every city is occupied, one of them by it, while it has a free city of its own (`Order::ProposeSettlement::impose`, `Settlement::imposed`, both omitted when false). Games without the beta play as in 200.
+/// 202: Only in Limited Wars (Beta), an army can raze a city it occupies, one population a turn, for a conquest (#4196).
+pub const RULES_VERSION: u32 = 202;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
