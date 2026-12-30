@@ -1124,7 +1124,7 @@ fn an_ai_burns_what_it_would_hand_back_when_nobody_is_left_to_object() {
 }
 
 #[test]
-fn an_ai_never_burns_a_city_of_a_peace_it_signs_or_offers() {
+fn an_ai_never_voids_its_own_peace_by_burning_a_city() {
     let World { s, b } = three_taken(2, true);
     let (mut s, offer) = limited_wars::draft_offer(&s, B, TeamId(0), &[]).unwrap();
     for id in &b[1..] {
@@ -1140,10 +1140,13 @@ fn an_ai_never_burns_a_city_of_a_peace_it_signs_or_offers() {
         let stops = orders.iter().filter(|o| matches!(o, Order::Raze { .. }));
         assert_eq!(stops.count(), if burning { 3 } else { 0 });
     }
-    // Its own open offer holds the fire too, until it lapses.
+    // Its own open offer holds only the tick that would destroy a city and void it.
     let World { s, .. } = three_taken(2, true);
+    let (mut s, _) = limited_wars::draft_offer(&s, A, TeamId(1), &[]).unwrap();
     assert!(!burned(&s, A, AiDifficulty::Hard).is_empty());
-    let (s, _) = limited_wars::draft_offer(&s, A, TeamId(1), &[]).unwrap();
+    for id in &b[1..] {
+        s.cities.get_mut(id).unwrap().population = 1;
+    }
     assert_eq!(burned(&s, A, AiDifficulty::Hard), []);
 }
 

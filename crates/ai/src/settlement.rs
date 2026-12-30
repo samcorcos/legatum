@@ -71,10 +71,10 @@ impl PeacePlan {
 }
 
 impl Planner<'_> {
-    /// The cities we would keep are those of the settlement we would offer now, or, if there is
-    /// none the enemy should sign, those the War's end would leave us. None while a Peace is signed
-    /// or on the table: burning one of its cities would void it. `destroyed` is the turn that first
-    /// sees the city gone.
+    /// The cities we would keep are those of the settlement we offer, else of the one we would
+    /// offer now, or, if there is none the enemy should sign, those the War's end would leave us.
+    /// `destroyed` is the turn that first sees the city gone. None once a Peace is signed, or if
+    /// destroying the city this turn would void one on the table.
     pub(crate) fn peace_plan(
         &self,
         enemy: TeamId,
@@ -83,10 +83,12 @@ impl Planner<'_> {
     ) -> Option<PeacePlan> {
         let v = self.view();
         let front = self.war_front(enemy)?;
-        if self.settled.contains_key(&enemy) || self.peace_on_the_table(enemy) {
+        let offered = self.offered_cities(enemy);
+        let open = offered.is_some() || self.teammate_may_sign(enemy);
+        if self.signed.contains(&enemy) || (open && destroyed == v.turn + 1) {
             return None;
         }
-        let planned = self.best_settlement(front);
+        let planned = offered.or_else(|| self.best_settlement(front));
         let gained: Vec<&ClaimView> = front
             .cities
             .iter()
@@ -112,16 +114,26 @@ impl Planner<'_> {
         })
     }
 
-    /// An open Peace offer with `enemy` that someone may still sign: ours, or one a teammate could
-    /// answer this turn. One made to us alone we have already judged.
-    fn peace_on_the_table(&self, enemy: TeamId) -> bool {
+    fn open_peace(&self, from: TeamId, to: TeamId) -> Option<&PeaceProposal> {
+        let mut open = self.view().diplomacy.proposals.iter();
+        open.find(|p| p.kind == TreatyKind::Peace && p.from == from && p.to == to)
+    }
+
+    /// The cities that change owner in our own offer to `enemy`: this turn's, or one still open.
+    fn offered_cities(&self, enemy: TeamId) -> Option<Vec<CityId>> {
+        if let Some(titles) = self.settled.get(&enemy) {
+            return Some(titles.keys().copied().collect());
+        }
+        let p = self.open_peace(self.view().team, enemy)?;
+        let cities = p.settlement.iter().flat_map(|s| s.cities.iter().copied());
+        Some(cities.collect())
+    }
+
+    /// `enemy` offers Peace and a teammate could sign it this turn. If we play alone, we have
+    /// already answered.
+    fn teammate_may_sign(&self, enemy: TeamId) -> bool {
         let v = self.view();
-        let teammate = self.alive(v.team).any(|p| p != v.me);
-        v.diplomacy.proposals.iter().any(|p| {
-            p.kind == TreatyKind::Peace
-                && ((p.from == v.team && p.to == enemy)
-                    || (teammate && p.from == enemy && p.to == v.team))
-        })
+        self.alive(v.team).any(|p| p != v.me) && self.open_peace(enemy, v.team).is_some()
     }
 
     fn war_front(&self, enemy: TeamId) -> Option<&WarFront> {
@@ -428,6 +440,7 @@ impl Planner<'_> {
             let cities = p.settlement.iter().flat_map(|s| s.cities.iter().copied());
             let titles = self.ceded(&front, &cities.collect(), p.proposer);
             self.settled.insert(other, titles);
+            self.signed.insert(other);
         }
     }
 
