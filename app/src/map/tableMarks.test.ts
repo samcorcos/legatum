@@ -136,6 +136,17 @@ describe('a unit\'s badge', () => {
     expect(off(tip), `unit-${pack} has changed: ${barrel ? 'its weapon ends' : 'the nearest part of it is'} at from(${now}), and its row in tableMarks.ts says ${reach}, ${side}, ${high}`).toBeLessThan(typeof barrel === 'number' ? 0.5 : barrel ? 3 : 2.5);
   });
 
+  it.each(['tank', 'panzer', 'main-battle-tank'])('holds the muzzle on target across the two release samples of %s', (pack) => {
+    const at = `../assets/tabletop/unit-${pack}/`;
+    const { bones, clips: { strike } } = JSON.parse(readFileSync(`${at}manifest.json`, 'utf8'));
+    const poses = readFileSync(`${at}poses.f32`);
+    const gun = (row: number) => poses.subarray((row * bones + 3) * 48, (row * bones + 4) * 48);
+    const first = strike.first + Math.floor(CONTACT * (strike.count - 1));
+    expect(strike.hit).toBe(CONTACT);
+    expect(gun(first)).toEqual(gun(first + 1));
+    expect(gun(first + 2)).not.toEqual(gun(first));
+  });
+
   it('turns a weapon the way its piece faces, also where the piece stands beside the middle of its hex', () => {
     const from = { x: 0, y: 0 }, crossbow = { reach: 24, side: 5 };
     for (const to of [{ x: 31.2, y: 54 }, { x: -62.4, y: 0 }, { x: 0, y: 108 }]) {

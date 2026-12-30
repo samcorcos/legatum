@@ -249,7 +249,9 @@ pub(crate) fn caravans(
     for cities in networks.into_values() {
         let (from, to): (Vec<_>, Vec<_>) = cities.into_iter().partition(|c| c.2 < 0);
         let (given, wanted) = (
-            from.iter().map(|c| -c.2).sum::<i32>(),
+            // Sum magnitudes. Rust 1.98.1 on arm64 can miscompile a sum of negations
+            // by subtracting the partial sums, even cancelling four equal senders (#4168).
+            from.iter().map(|c| c.2.abs()).sum::<i32>(),
             to.iter().map(|c| c.2).sum::<i32>(),
         );
         // The bonus is made on the road: share it among the senders by what each gives.
@@ -314,7 +316,7 @@ mod tests {
         (s, CommercialSight::default())
     }
 
-    fn flows(net: [i32; 4]) -> BTreeMap<CityId, Flow> {
+    fn flows(net: impl IntoIterator<Item = i32>) -> BTreeMap<CityId, Flow> {
         let flow = |n: i32| Flow {
             sent: 50,
             received: 50 + n,
@@ -331,7 +333,7 @@ mod tests {
     fn see(
         s: &GameState,
         sight: &CommercialSight,
-        net: [i32; 4],
+        net: impl IntoIterator<Item = i32>,
         trades: &[Trade],
     ) -> Vec<(usize, usize, i32)> {
         let known = s.cities.keys().copied().collect();
@@ -387,6 +389,24 @@ mod tests {
                     .sum::<i32>(),
                 11
             );
+        }
+    }
+
+    #[test]
+    fn four_senders_share_the_road_bonus() {
+        let (mut s, sight) = fork([A; 4]);
+        let pos = Hex::from_offset(4, 3);
+        s.cities
+            .insert(CityId(5), bare_city(CityId(5), A, pos, false));
+        roads::connect(&mut s.map, s.cities[&CityId(1)].pos, &[pos]);
+        // Seed 4138 turn 139 and Colonies seed 42 turn 150, each reduced to one receiver.
+        for (net, [a, b, c, d]) in [
+            ([-1, -1, -1, -1, 7], [1, 2, 2, 2]),
+            ([-1, -2, -3, -2, 10], [1, 2, 4, 3]),
+        ] {
+            let mut rows = see(&s, &sight, net, &[]);
+            rows.sort_unstable();
+            assert_eq!(rows, [(1, 5, a), (2, 5, b), (3, 5, c), (4, 5, d)]);
         }
     }
 
