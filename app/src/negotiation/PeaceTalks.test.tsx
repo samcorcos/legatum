@@ -91,7 +91,6 @@ it('Offer Peace opens the deal table on Peace: Gold either way, capped, the answ
   render();
   // Only Peace can be signed at War, so the table asks for no agreement.
   expect(host.querySelector('h1')!.textContent).toMatch(/^Peace with /);
-  expect(host.querySelector('.nt-kind')).toBeNull();
   expect(host.textContent?.match(/At War since turn 1/g)).toHaveLength(1);
   expect(host.querySelector('[data-testid=deal-window]')?.textContent).toMatch(/^Sent when you end the turn; .+ has up to 3 turns to answer\. If they accept, it can start on turn \d+\.$/);
   expect(document.activeElement).toBe(propose());
@@ -124,7 +123,7 @@ it('Peace with no city occupied still offers a way to ask for one (Limited wars)
     wars: [{ enemy: 1, mine: tired, theirs: tired, ends_turn: null, joiners: [], enemy_joiners: [], cities }],
   } } } as unknown as PlayerView);
   const open = (view: PlayerView) => act(() => useGame.setState({ views: [view], orders: [[]], diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Peace' } }));
-  const ask = () => host.querySelector<HTMLButtonElement>('[data-testid=deal-ask-city]');
+  const ask = () => host.querySelector<HTMLButtonElement>('[data-testid=settle-41]');
   render();
   // Nothing to ask for: no beta, or no city of theirs you know and may demand.
   open(plain);
@@ -133,9 +132,13 @@ it('Peace with no city occupied still offers a way to ask for one (Limited wars)
   expect(propose()).toBeTruthy();
   expect(ask()).toBeNull();
   open(beta([{ city: 41, name: 'Nicaea', legal: 2, holder: 2, points: 2, kept: false } as ClaimView]));
+  // One click on their city asks for it; one more takes that back, to the Peace where Gold can be part of it.
+  const got = () => host.querySelector('[aria-label="You get"]')!.textContent;
   act(() => ask()!.click());
-  // The list of their cities is already open.
-  act(() => host.querySelector<HTMLButtonElement>('[data-testid=ask-41]')!.click());
+  expect(got()).toContain('Nicaea');
+  act(() => ask()!.click());
+  expect(host.querySelector('[data-testid=deal-you-give-add-gold]')).toBeTruthy();
+  act(() => ask()!.click());
   act(() => host.querySelector<HTMLButtonElement>('[data-testid=settlement-propose]')!.click());
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'ProposeSettlement', to: 1, cities: [41] });
 });
@@ -149,19 +152,16 @@ it('a plain Peace offer can be answered with a demand for a city, and never wipe
     wars: [{ enemy: 1, mine: tired, theirs: tired, ends_turn: null, joiners: [], enemy_joiners: [], cities: [{ city: 41, name: 'Nicaea', legal: 2, holder: 2, points: 2, kept: false }] }],
   } } } as unknown as PlayerView);
   const theirs = offered.diplomacy.proposals;
-  const click = (id: string) => act(() => host.querySelector<HTMLButtonElement>(`[data-testid=${id}]`)!.click());
-  const demand = () => host.querySelector<HTMLButtonElement>('[data-testid=ask-41]')!;
+  const demand = () => host.querySelector<HTMLButtonElement>('[data-testid=settle-41]')!;
   const send = () => host.querySelector<HTMLButtonElement>('[data-testid=settlement-propose]')!;
   render();
   act(() => useGame.setState({ views: [beta(theirs)], orders: [[]], diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Peace' } }));
-  click('deal-ask-city');
-  expect(send().disabled).toBe(true);
   act(() => demand().click());
   expect(send().textContent).toBe('Send counter-offer');
   // Their offer goes and comes back while the demand is drafted: it stays.
   for (const now of [[], theirs]) {
     act(() => useGame.setState({ views: [beta(now)] }));
-    expect(demand().getAttribute('aria-pressed')).toBe('true');
+    expect(host.querySelector('[aria-label="You get"]')!.textContent).toContain('Nicaea');
   }
   act(() => send().click());
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'ProposeSettlement', to: 1, cities: [41] });
@@ -194,17 +194,17 @@ it('isolates focus inside the modal dialog on Tab and Shift+Tab and restores foc
   expect(dialog).not.toBeNull();
   expect(showModal).toHaveBeenCalledOnce();
 
-  const buttons = [...dialog.querySelectorAll<HTMLButtonElement>('button:not([disabled])')];
+  const buttons = [...dialog.querySelectorAll<HTMLButtonElement>('button:not([disabled]), input:not([disabled]), [tabindex="0"]')];
   expect(buttons.length).toBeGreaterThanOrEqual(2);
   const first = buttons[0], last = buttons[buttons.length - 1];
 
-  // Shift+Tab on the first button wraps to the last button inside the dialog, never to the opener.
+  // Shift+Tab on the first control wraps to the last inside the dialog, never to the opener.
   first.focus();
   act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true })); });
   expect(document.activeElement).toBe(last);
   expect(dialog.contains(document.activeElement)).toBe(true);
 
-  // Tab on the last button wraps back to the first button inside the dialog.
+  // Tab on the last control wraps back to the first inside the dialog.
   last.focus();
   act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })); });
   expect(document.activeElement).toBe(first);

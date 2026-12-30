@@ -36,8 +36,8 @@ const shells = [['desktop', desktop], ['phone', phone]] as const;
 /** Gives an occupied city back: a click on its tile on the desktop, its second choice on the phone. */
 const giveBack = (id: number) => { const el = tid(`settle-${id}`); act(() => (el.tagName === 'BUTTON' ? el : el.querySelectorAll('button')[1]!).click()); };
 const keep = (id: number) => { const el = tid(`settle-${id}`); act(() => (el.tagName === 'BUTTON' ? el : el.querySelector('button')!).click()); };
-/** Asks for a city nobody occupies, from the list the table opened. */
-const demand = (id: number) => act(() => (tid(`ask-${id}`) ?? tid(`settle-${id}`).querySelector('button')!).click());
+/** Asks for a city nobody occupies: a click on its tile on the desktop, "Take it" in the phone's list. */
+const demand = (id: number) => act(() => { const el = tid(`settle-${id}`); (el.tagName === 'BUTTON' ? el : el.querySelector('button')!).click(); });
 
 it.each(shells)('%s: imposes Peace on the cities you occupy, whatever the offer slot says', (shell, open) => {
   war({ impose: true, cities: [city(10, 2, 0), city(11, 2, 0), city(12, 0, 2), city(13, 2, 2)] });
@@ -77,11 +77,11 @@ it.each(shells)('%s: tells the beaten side, whose own offer stays an ordinary on
   expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [12] }]);
 });
 
-it.each(shells)('%s: asks for a city though none is occupied', (_, open) => {
+it.each(shells)('%s: asks for a city though none is occupied', (shell, open) => {
   view.diplomacy.deals = true;
   war({ cities: [city(13, 2, 2)] });
   open();
-  act(() => tid('deal-ask-city').click());
+  if (shell === 'phone') act(() => tid('deal-ask-city').click());
   demand(13);
   act(() => tid('settlement-propose').click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [13] }]);
@@ -92,6 +92,7 @@ it.each(shells)('%s: has no such button with nothing to ask for', (_, open) => {
   war({});
   open();
   expect(tid('deal-ask-city')).toBeNull();
+  expect(container.querySelector('[data-testid^=settle-]')).toBeNull();
 });
 
 it('phone: answers a plain Peace offer with a demand for a city', () => {

@@ -323,7 +323,7 @@ it('Buy tab lists rivals with spare supply cheapest-first and Customize opens De
   // Customize opens DealTable pre-filled with Trade, 55 Gold on our side, and 1 Iron on their side.
   act(() => resRows[0].querySelector<HTMLButtonElement>('[data-testid=trade-res-customize]')!.click());
   expect(table()).toBeTruthy();
-  expect(table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Trade]')!.getAttribute('aria-pressed')).toBe('true');
+  expect(table()!.querySelector('.nt-pact[aria-pressed=true]')).toBeNull();
   expect(table()!.querySelector<HTMLInputElement>('[data-testid=deal-you-give] input')!.value).toBe('55');
   expect(table()!.querySelector('[data-testid=deal-they-give]')!.textContent).toContain('Iron30 turns');
 });

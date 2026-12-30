@@ -42,7 +42,7 @@ function priceReason(d: Pick<DealDraft, 'price' | 'gold' | 'answer'>): string {
 /** What the agreement itself gives each side. A Trade is only its goods. */
 const SIGNS: Partial<Record<TreatyKind, [ours: string, theirs: string]>> = {
   OpenBorders: ['Their units may enter your land', 'Your units may enter their land'],
-  Alliance: ['You defend them and share your sight', 'They defend you and share their sight'],
+  Alliance: ['You defend them', 'They defend you'],
 };
 
 const NO_DEALS = 'Gold trades are off in this game.';
@@ -90,7 +90,7 @@ export function DealTable({ view, team: asTeam, asked, offer, chain = false, clo
   const move = useMovedGood();
   const signs = kind ? SIGNS[kind] : undefined;
   const side = (i: 0 | 1) => <Goods side={i ? d.sides.theirs : d.sides.ours} title={i ? 'You get' : 'You give'} testId={i ? 'deal-they-give' : 'deal-you-give'} goldSync={terms.goldSync} onInvalidChange={terms.onInvalidChange} move={move}
-    sign={signs && <p className="nt-sign"><TreatyEmblem kind={kind!} size={22} /><span>{signs[i]}</span></p>} />;
+    sign={signs && <li className="nt-term nt-sign"><span className="nt-tile-art"><TreatyEmblem kind={kind!} size={48} /></span><p>{signs[i]}</p></li>} />;
   // At War a Peace can still ask for one of their cities: the first one opens the terms about cities (PeaceTable).
   const asks = war && kind === 'Peace' ? (askFront(view, team)?.cities ?? []).filter((c) => c.holder === c.legal && !ours(view, c.legal)) : [];
   const shelf = (i: 0 | 1) => {
@@ -99,7 +99,7 @@ export function DealTable({ view, team: asTeam, asked, offer, chain = false, clo
     return <Shelf title={title}>
       {d.deals && <Stock side={i ? d.sides.theirs : d.sides.ours} testId={id} move={move} gold={i ? empireMembers(view, team)[0]?.gold : Math.max(0, d.freeGold)} noGold={d.goldBoth ? null : isNoGoldPlayer(view) ? 'You use no Gold.' : `${They} ${verbFor(name, 'use')} no Gold.`} />}
       {!!i && asks.map((c) => <CityTile key={c.city} view={view} c={c} fate="" does="Ask for it" onClick={() => useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team, kind: 'Peace', cities: true, ask: c.city } })} />)}
-      {closed && !(i && asks.length) && <p className="nt-closed">{closed}</p>}
+      {closed && !i && <p className="nt-closed">{closed}</p>}
     </Shelf>;
   };
   // A treaty is on the table or beside it; without one the deal is only its goods. At War there is only Peace to sign.
@@ -115,7 +115,9 @@ export function DealTable({ view, team: asTeam, asked, offer, chain = false, clo
   const scope = offer && kind === 'Peace' ? peaceScope(view, offer).reason : null;
   const verdict = d.verdict && d.price !== null && !d.bestIsTheirs && (d.answer === 'yes' || d.answer === 'more') ? { ...d.verdict, text: priceReason(d) } : d.verdict;
   const upkeep = isNoGoldPlayer(view) ? 0 : (reading ? accept : d.action)?.upkeep ?? 0, turn = (reading ? accept : d.action)?.effective_turn;
-  const spare = !d.goldForecast?.error, spareGpt = !d.gptForecast?.error;
+  // While an amount typed can't be read, the leaders' figures stay as they are now.
+  const goldTo = invalid ? null : d.goldForecast, gptTo = invalid ? null : d.gptForecast;
+  const spare = !invalid && !goldTo?.error, spareGpt = !invalid && !gptTo?.error;
   const front = kind === 'Peace' ? warFront(view, team) : undefined;
   const lead = empireMembers(view, team)[0];
   const when = `Sent when you end the turn${front ? `. ${answerWindow(front, them)}` : `; ${them} ${pluralName(name) ? 'have' : 'has'} up to 3 turns to answer.`} If they accept, it can start on turn ${d.action?.effective_turn}.`;
@@ -128,8 +130,8 @@ export function DealTable({ view, team: asTeam, asked, offer, chain = false, clo
       {(war ? warFacts(view, team) : []).map((f) => <span key={f} className="nt-fact">{f}</span>)}
       {offer && !reading && <span className="nt-fact" data-testid="answer-theirs">Their offer: {treatyLabel(offer.kind)}. {given.map((t) => t.text).join(' ')}</span>}</>}
     us={{ shelf: shelf(0), figures: <>
-      {!isNoGoldPlayer(view) && <><GoldStat from={d.freeGold} to={spare ? d.freeGold - d.gold : undefined} unit="Gold" tip={<><p>The Gold you can promise: what your other orders already spend is taken off.</p>{d.goldForecast && !d.goldForecast.error && <p>{d.goldForecast.text}</p>}</>}>{forecast(d.goldForecast)}</GoldStat>
-        <GoldStat plus from={d.freeGpt} to={spareGpt ? d.freeGpt - d.gpt - upkeep : undefined} unit="Gold a turn" tip={<><p>What you can promise each turn.</p>{d.gptForecast && !d.gptForecast.error && <p>{d.gptForecast.text}</p>}{upkeep > 0 && <p>Upkeep {upkeep} Gold a turn</p>}</>}>{forecast(d.gptForecast)}</GoldStat></>}
+      {!isNoGoldPlayer(view) && <><GoldStat from={d.freeGold} to={spare ? d.freeGold - d.gold : undefined} unit="Gold" tip={<><p>The Gold you can promise: what your other orders already spend is taken off.</p>{goldTo && !goldTo.error && <p>{goldTo.text}</p>}</>}>{forecast(goldTo)}</GoldStat>
+        <GoldStat plus from={d.freeGpt} to={spareGpt ? d.freeGpt - d.gpt - upkeep : undefined} unit="Gold a turn" tip={<><p>What you can promise each turn.</p>{gptTo && !gptTo.error && <p>{gptTo.text}</p>}{upkeep > 0 && <p>Upkeep {upkeep} Gold a turn</p>}</>}>{forecast(gptTo)}</GoldStat></>}
       <ArmyStat view={view} team={view.team} /></> }}
     them={{ shelf: shelf(1), figures: !unmetTeam(view, team) && <>
       {lead?.gold !== undefined && d.goldBoth && <GoldStat from={lead.gold} to={spare ? Math.max(0, lead.gold + d.gold) : undefined} unit="Gold" tip="Every treasury is public." />}

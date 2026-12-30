@@ -71,7 +71,7 @@ it('says which war you would join before you sign', () => {
   client.debugState().diplomacy!.next_war_id = 1;
   show(client.view(0), { diplomacyTeam: 1 });
   // Beside their answer, before the button that sends it.
-  expect(dealTable(1, 'Alliance').querySelector('.nt-answer-col [data-testid=join-war]')!.textContent).toMatch(/^Joins you to the war against/);
+  expect(dealTable(1, 'Alliance').querySelector('.nt-foot [data-testid=join-war]')!.textContent).toMatch(/^Joins you to the war against/);
   const joins = client.view(0).diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === 1 && a.order.kind === 'Alliance')!.new_wars;
   expect(joins).toEqual([{ team: 0, enemy: 2 }]);
 });

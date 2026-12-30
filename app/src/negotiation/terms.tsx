@@ -122,8 +122,8 @@ export function Goods({ side, title, testId, goldSync, onInvalidChange, sign, mo
   const key = (k: string) => `${testId}:${k}`;
   return <section className="nt-side" data-testid={testId} aria-label={title}>
     <h2>{title}</h2>
-    {sign}
-    {empty ? !sign && <p className="nt-none">Nothing yet</p> : <ul className="nt-terms">
+    {empty && !sign ? <p className="nt-none">Nothing yet</p> : <ul className="nt-terms">
+      {sign}
       {gold > 0 && onGold && <Term termKey="gold" at={key('gold')} item="Gold" name="Gold" when="once" label={`${title}: Gold`} value={gold} max={MAX_DEAL_GOLD} step={DEAL_GOLD_STEP} syncVersion={goldSync} onChange={onGold} onRemove={move(key('gold'), () => onGold(0))} onInvalidChange={onInvalidChange} />}
       {gpt > 0 && onGpt && <Term termKey="gpt" at={key('gpt')} item="Gold" name="Gold a turn" when={`${GPT_DEAL_TURNS} turns`} label={`${title}: Gold a turn`} value={gpt} max={MAX_DEAL_GPT} step={DEAL_GPT_STEP} onChange={onGpt} onRemove={move(key('gpt'), () => onGpt(0))} onInvalidChange={onInvalidChange} />}
       {food && food.amount > 0 && <Term termKey="food" at={key('food')} item="Food" name="Food a turn" when={`${FOOD_DEAL_TURNS} turns`} label={`${title}: Food a turn`} value={food.amount} max={food.max} step={1} forecast={food.forecast} onChange={food.setAmount} onRemove={move(key('food'), () => food.setAmount(0))} onInvalidChange={onInvalidChange} />}

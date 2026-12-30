@@ -6,6 +6,8 @@ dialog.nt {
   background: radial-gradient(ellipse at 50% 30%, #40321f, var(--nt-dark) 75%); color: var(--ink); font: 500 13px/1.35 var(--sans); text-align: left; font-variant-numeric: lining-nums;
 }
 dialog.nt[open] { display: grid; grid-template: minmax(0, 1fr) auto / var(--nt-side) minmax(0, 1fr) var(--nt-side); }
+dialog.nt.war { --nt-side: 470px; }
+.nt.war .nt-portrait img { height: 100%; }
 dialog.nt::backdrop { background: var(--nt-dark); }
 .nt h1, .nt h2, .nt h3 { margin: 0; font-family: var(--display); font-weight: 700; line-height: 1.05; }
 .nt p { margin: 0; }
@@ -23,6 +25,7 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 .nt-portrait::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 48%, rgb(29 22 13 / .74) 78%, var(--nt-dark) 98%); }
 .nt-portrait.unknown { background: linear-gradient(#4a3c28, var(--nt-dark)); }
 .nt-portrait.unknown span { position: absolute; inset: 22% 0 auto; text-align: center; font: 700 150px/1 var(--display); color: var(--mt-shut); }
+.nt-lead:not(:has(.nt-shelf)) > * { grid-row: 1 / 3; }
 .nt-plate { grid-area: 1 / 1; position: relative; align-self: end; display: grid; gap: 6px; padding: 0 20px 14px; text-shadow: 0 1px 3px #000; }
 .nt-lead.them .nt-plate { justify-items: end; }
 .nt-plate h2 { display: flex; align-items: center; gap: 11px; font-size: 32px; }
@@ -39,6 +42,9 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 .nt-shelf { grid-row: 2; position: relative; min-height: 0; max-height: var(--nt-shelf); box-sizing: border-box; display: flex; flex-direction: column; gap: 9px; padding: 11px 16px 14px; border-top: 1px solid rgb(255 248 230 / .2); background: rgb(14 10 5 / .5); }
 .nt-shelf h3 { flex: none; font-size: 17px; color: var(--mt-ink-2); }
 .nt-lead.them h3 { text-align: right; }
+/* The board's frame lies over the shelf's inner edge. */
+.nt-lead.us .nt-shelf { padding-right: 22px; } .nt-lead.them .nt-shelf { padding-left: 22px; }
+.nt-shelf:not(:has(.nt-shelf-tiles > *)) h3 { display: none; }
 .nt-shelf-tiles { min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; padding: 2px; margin: -2px; }
 .nt .nt-shelf :is(.nt-stock, .nt-tile) { position: relative; box-sizing: border-box; width: 100%; min-width: 0; height: 104px; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: center; gap: 1px; padding: 5px 3px; border: 0; background: #2e2417; color: var(--nt-light); box-shadow: inset 0 0 0 1px rgb(255 248 230 / .22); text-align: center; transition: background .12s; }
 .nt .nt-shelf button:is(.nt-stock, .nt-tile):hover { background: #493a25; box-shadow: inset 0 0 0 2px var(--nt-light); }
@@ -46,13 +52,14 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 .nt-shelf small { font-size: 12px; line-height: 1.15; color: var(--mt-ink-2); white-space: nowrap; }
 .nt-stock .trade-icon:not(.trade-yield) { width: 46px; height: 46px; }
 .nt-stock .trade-yield { width: 64px; height: 64px; margin: -7px 0 -5px; }
-.nt-shelf .nt-tile { align-content: start !important; padding: 0 0 3px !important; }
+.nt-shelf .nt-tile { grid-template-rows: auto minmax(0, 1fr); align-content: stretch !important; padding: 0 0 3px !important; }
 .nt-shelf .nt-tile-art { width: 100%; height: 62px; }
 .nt-shelf .nt-cityart { width: 76px; height: 76px; margin-top: -11px; }
 .nt .nt-shelf .away { background: none; box-shadow: none; outline: 1.5px dashed rgb(255 248 230 / .25); outline-offset: -2px; }
 .nt-shelf .away > :first-child { opacity: .3; filter: grayscale(.7); }
 .nt-shelf .away b { color: var(--mt-ink-2); font-weight: 600; }
-.nt-shelf .nt-tile-text { width: 100%; display: grid; justify-items: center; box-sizing: border-box; padding: 0 3px; }
+.nt-shelf small:empty { display: none; }
+.nt-shelf .nt-tile-text { width: 100%; display: grid; justify-items: center; align-content: center; box-sizing: border-box; padding: 0 3px; }
 .nt-lead.them .nt-shelf-tiles { direction: rtl; }
 .nt-lead.them .nt-shelf-tiles > * { direction: ltr; }
 .nt-lead.them .nt-spent { justify-content: end; }
@@ -95,12 +102,12 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 .nt-side + .nt-side { border-left: 1px solid var(--rule); }
 .nt-side h2 { flex: none; font-size: 21px; text-align: center; }
 .nt-none { flex: 1; display: grid; place-items: center; min-height: 60px; color: var(--ink-2); outline: 1.5px dashed var(--rule-2); outline-offset: -2px; }
-.nt-sign { flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; line-height: 1.2; }
+.nt-sign > p { display: grid; place-items: center; min-height: 36px; padding: 6px 8px 8px; text-align: center; text-wrap: balance; font-weight: 600; line-height: 1.2; }
 .nt-terms, .nt-tiles { list-style: none; margin: 0; padding: 2px; display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 14px; margin-block: auto; }
 .nt-tile-tip { min-width: 0; display: block; }
 .nt-term, .nt-tiles .nt-tile { position: relative; box-sizing: border-box; width: 138px; display: grid; background: var(--panel); box-shadow: 0 0 0 1px var(--rule-2), 0 3px 8px rgb(36 23 8 / .18); }
 .nt-term.bad { box-shadow: 0 0 0 2px var(--bad); }
-.nt-tile-art { position: relative; height: 96px; display: grid; place-items: center; overflow: hidden; background: var(--panel-2); }
+.nt-tile-art { position: relative; height: 112px; display: grid; place-items: center; overflow: hidden; background: var(--panel-2); }
 .nt-term .trade-icon { width: 60px; height: 60px; }
 .nt-term .trade-yield { width: 100px; height: 100px; }
 .nt .nt-remove, .nt-tiles button.nt-tile::after { position: absolute; z-index: 1; right: 4px; top: 4px; width: 24px; height: 24px; box-sizing: border-box; display: grid; place-items: center; padding: 0 0 2px; border: 1px solid var(--ink); border-radius: 50%; background: var(--tip-bg); font: 500 18px/1 var(--sans); }
@@ -115,7 +122,7 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 /* A city: its holder's colour, striped in its owner's while it is occupied, as on the map */
 .nt-tile .nt-tile-art { background: linear-gradient(color-mix(in srgb, var(--holds) 34%, transparent), color-mix(in srgb, var(--holds) 34%, transparent)), #e6dcc0; }
 .nt-tile .nt-tile-art.occupied { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--owns) 60%, transparent) 0 5px, transparent 5px 16px), linear-gradient(color-mix(in srgb, var(--holds) 34%, transparent), color-mix(in srgb, var(--holds) 34%, transparent)), #e6dcc0; }
-.nt-cityart { display: block; width: 120px; height: 120px; margin-top: -16px; object-fit: contain; filter: drop-shadow(0 1px 2px rgb(29 22 13 / .5)); }
+.nt-cityart { display: block; width: 136px; height: 136px; margin-top: -14px; object-fit: contain; filter: drop-shadow(0 1px 2px rgb(29 22 13 / .5)); }
 .nt-pop, .nt-cap { position: absolute; left: 4px; top: 4px; min-width: 18px; height: 18px; box-sizing: border-box; display: grid; place-items: center; padding: 0 3px; background: var(--tip-bg); color: var(--ink); box-shadow: 0 0 0 1px var(--ink); font: 700 12px/1 var(--sans); }
 .nt-cap { top: 26px; }
 .nt-holder { position: absolute; left: 3px; bottom: 3px; }
@@ -163,9 +170,11 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 .nt-acts { width: 100%; max-width: 560px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 3px; }
 .nt .btn.nt-act { flex: 1 1 auto; min-height: 46px; padding: 8px 14px; font: 600 13.5px/1.15 var(--sans); letter-spacing: 0; text-transform: none; white-space: normal; border: 1px solid var(--control-border); background: var(--tip-bg); color: var(--ink); }
 .nt-acts.nt-reply { flex-wrap: nowrap; }
+.nt.war .nt-reply { flex-wrap: wrap; }
 .nt .btn.nt-act:hover:not(:disabled) { background: var(--panel-3); }
 .nt .btn.nt-act.primary { flex: 3 1 auto; font: 700 22px/1 var(--display); background: var(--primary-bg); color: var(--primary-ink); border-color: var(--primary-bg); }
 .nt.war .btn.nt-act.primary { background: var(--accent); border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 3px var(--primary-rule); color: #fff; }
+.nt.war .nt-reply .btn.nt-act.primary { flex: 1 0 100%; }
 .nt .btn.nt-act.primary:hover:not(:disabled) { background: #463a28; }
 .nt.war .btn.nt-act.primary:hover:not(:disabled) { background: #b23c28; }
 .nt .btn.nt-act:disabled { opacity: 1; border: 1px dashed var(--control-border); background: none; box-shadow: none; color: var(--ink-2); cursor: not-allowed; }
@@ -178,14 +187,15 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 .nt-joins { display: flex; gap: 7px; align-items: center; font-weight: 600; color: var(--bad); }
 
 /* A War: what happens, and one decision */
-.nt-happens { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 16px 34px; border-block: 1px solid var(--rule); background: var(--tip-bg); }
+.nt-happens { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 16px 34px; text-align: center; border-block: 1px solid var(--rule); background: var(--tip-bg); }
 .nt-happens h2 { font-size: 22px; }
-.nt-lines { min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 10px; font-size: 15.5px; }
+.nt-lines { text-wrap: balance; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 10px; font-size: 15.5px; }
 .nt .for-you-list { margin: 0; padding: 0; display: grid; gap: 9px; }
+.nt-happens .for-you-line { text-align: left; }
 .nt .for-you-line { grid-template-columns: 26px minmax(0, 1fr); gap: 11px; align-items: center; }
-.nt-lines .nt-bad { display: flex; gap: 8px; align-items: center; font-weight: 600; color: var(--bad); }
+.nt-lines .nt-bad { display: flex; justify-content: center; gap: 8px; align-items: center; font-weight: 600; color: var(--bad); }
 .nt-cost { color: var(--bad); }
-.nt-muster { display: flex; flex-wrap: wrap; gap: 10px 26px; margin-top: 10px; }
+.nt-muster { display: flex; flex-wrap: wrap; justify-content: center; text-align: left; gap: 10px 26px; margin-top: 10px; }
 .nt-muster > span { display: flex; align-items: center; gap: 9px; }
 .nt-muster b { display: block; font: 700 17px/1.05 var(--display); }
 .nt-muster small { font-size: 12.5px; color: var(--ink-2); }
@@ -197,6 +207,7 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 
 @media (max-width: 1240px), (max-height: 720px) {
   dialog.nt { --nt-side: 244px; --nt-shelf: 226px; }
+  dialog.nt.war { --nt-side: 310px; }
   .nt-close { right: 10px; top: 10px; width: 36px; height: 36px; }
   .nt-facts blockquote { display: none; }
   .nt-title { padding: 10px 16px 8px; }
@@ -208,6 +219,7 @@ dialog.nt::backdrop { background: var(--nt-dark); }
   .nt-stat { font-size: 12.5px; gap: 6px; }
   .nt-soldiers { gap: 0; zoom: .9; }
   .nt-shelf { gap: 6px; padding: 7px 10px 10px; }
+  .nt-lead.us .nt-shelf { padding-right: 15px; } .nt-lead.them .nt-shelf { padding-left: 15px; }
   .nt-shelf h3 { font-size: 15px; }
   .nt-shelf-tiles { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 5px; }
   .nt .nt-shelf :is(.nt-stock, .nt-tile) { height: 76px; }
@@ -226,7 +238,7 @@ dialog.nt::backdrop { background: var(--nt-dark); }
   .nt-pact small { font-size: 11.5px; }
   .nt-side { gap: 7px; padding: 8px 10px; }
   .nt-side h2 { font-size: 18px; }
-  .nt-sign { font-size: 12px; gap: 6px; }
+  .nt-sign > p { font-size: 12px; min-height: 30px; padding: 4px 4px 5px; }
   .nt-terms, .nt-tiles { gap: 9px; }
   .nt-term, .nt-tiles .nt-tile { width: 108px; }
   .nt-tile-art { height: 58px; }

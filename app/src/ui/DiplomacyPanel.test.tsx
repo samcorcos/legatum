@@ -310,7 +310,7 @@ it('answers an offer on one card: who, what each side gives, what it costs, and 
   // The row's swatch is the empire's crest and seat number in its map color.
   expect(container.querySelector<HTMLElement>('.answer-row .empire-mark .player-badge')!.style.background).toBe(playerColor(from.id));
   expect(card().querySelector('h1')!.textContent).toBe(`${empireTitle(view, from.team)} offers an Alliance`);
-  expect([...card().querySelectorAll('.nt-sign')].map((p) => p.textContent)).toEqual(['They defend you and share their sight', 'You defend them and share your sight']);
+  expect([...card().querySelectorAll('.nt-sign')].map((p) => p.textContent)).toEqual(['You defend them', 'They defend you']);
   expect([...card().querySelectorAll('.nt-acts button > span:not([aria-hidden])')].map((b) => b.textContent)).toEqual(['Accept', 'Decline', 'Decide later']);
   expect(card().textContent).toContain('Answer by turn 3.');
   expect(container.querySelector<HTMLDetailsElement>('details.diplomacy-rules')!.open).toBe(false);
