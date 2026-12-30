@@ -2122,12 +2122,15 @@ impl Planner<'_> {
     ///   team's richest living Gold-using seat (`v.economy.gold > partner_max_gold + MIN_GIFT`),
     ///   capped at half the public Gold gap `((v.economy.gold - partner_max_gold) / 2)`, and
     ///   skipping any team with an active `Deed::Gift` mission so ordinary aid never refunds
-    ///   mission progress.
+    ///   mission progress from the turn after that mission begins.
     /// - Mission `Deed::Gift` Gold (`gift > 0`): keeps every legal met Gold-using recipient
-    ///   eligible so a lone rival never blocks completion, ranking candidates by strategic tier
-    ///   (existing mission target -> Ally / shared-leader-war -> Neutral -> Recent-peace /
-    ///   invasion target / rival active `Deed::Gift` -> strict VP leader / `pact.target` /
-    ///   `diplomatic_target` / `VictoryHold` holder last).
+    ///   eligible so a lone rival never blocks completion, ranking candidates by tier: (0) the
+    ///   harmless team we already started gifting for this mission; (1) other harmless teams
+    ///   (`vp_pct < 50` and army no larger than ours), weakest effective army first, with
+    ///   co-belligerents at 50% and Allies at 75%; (2) stronger teams or contenders; (3)
+    ///   recent-peace teams and invasion targets; (4) the strict VP leader, `pact.target`,
+    ///   `diplomatic_target()` and, last, a `VictoryHold` holder. Within tiers 1 and 2, teams
+    ///   without an active `Deed::Gift` come first.
     ///
     /// `declaring` lists the teams our own declarations put at War with us before core resolves
     /// gifts (`war_before_gifts`): a gift to one of them would fail.
@@ -8394,10 +8397,10 @@ mod tests {
 
     #[test]
     fn coalition_gift_skips_partner_with_active_gift_mission_preventing_refund() {
-        // B (Team 1, Mongols) has its Classical Gift(80) mission active (Ch1R1: Capital site,
-        // Friends(1), Gift(80), Grow(2)) and gifts A (Team 0) 100g on turn 4. On turn 5
-        // (GIFT_EVERY_TURNS), A is richer than B and both fight leader Team 2, yet A must NOT
-        // send an ordinary coalition gift back to B while B's Deed::Gift mission is active!
+        // B (Team 1, Mongols) has its Classical Gift(80) mission active (chapter 1, route 2:
+        // Capital site, Friends(1), Gift(80), Grow(2)) and gifts A (Team 0) 100g on turn 4. On
+        // turn 5 (GIFT_EVERY_TURNS), A is richer than B and both fight leader Team 2, yet A must
+        // NOT send an ordinary coalition gift back to B while B's Deed::Gift mission is active!
         let mut s = three_player_state(false);
         s.turn = GIFT_EVERY_TURNS - 1;
         s.world_age = 2;
@@ -8489,7 +8492,7 @@ mod tests {
     fn mission_gift_ranks_recipients_without_ever_filtering_out_lone_rival() {
         // 6-player deals game: P0 (Egypt, Team 0) has an active Deed::Gift(100) mission.
         // Rivals:
-        //   Team 1: Ally (strongest army 90)
+        //   Team 1: Ally (army 80)
         //   Team 2: Neutral (army 80)
         //   Team 3: Recent-peace (Peace, version 2, effective_turn = turn - 5, army 20)
         //   Team 4: Strict VP leader (army 15)

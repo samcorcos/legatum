@@ -20,7 +20,7 @@ In Round 1 blind chronicles (`2200201..2200206`) and Mode A review on `#3937`, `
    - Deliver to the poorest living Gold-using seat on the chosen team (`(p.gold, p.id)`).
 2. **Refund prevention via public `PlayerView::missions` (`gift == 0`):**
    - `ViewDetail::Decisions` omits `GameHistory` and carries no `Event::GoldGiven` list, whereas `PlayerView::missions` publicly publishes every rival's `Status::Active` mission slots.
-   - Added `missions::team_has_active_gift_mission(v, team)` and skipped such teams for ordinary coalition gifts (`gift == 0`). This prevents same-turn, partial, and multi-deed (>10-turn) `Deed::Gift` refunds with zero hidden information and immediately resumes ordinary coalition aid once the rival's mission completes (`Status::Scored`).
+   - Added `missions::team_has_active_gift_mission(v, team)` and skipped such teams for ordinary coalition gifts (`gift == 0`). This prevents same-turn, partial, and multi-deed (>10-turn) `Deed::Gift` refunds from the turn after the rival's mission begins (simultaneous orders on the mission's opening turn cannot yet see the rival's newly begun mission in `PlayerView::missions`), with zero hidden information, and immediately resumes ordinary coalition aid once the rival's mission completes (`Status::Scored`).
 3. **Ranked, non-filtering mission gift selection (`gift > 0`):**
    - Added `missions::active_gift_mission` and `PlanMemory::mission_gift_target: Option<(u8, TeamId)>` (serde-defaulted, save-compatible).
    - Every legal met Gold-using team (not at War, not in `declaring`) remains eligible so a lone rival never blocks mission completion.
@@ -47,7 +47,7 @@ Four ablations on the same 1,200 seeds (`2261001..2262200`, 6p `--random-all-fac
 | **`v3` Batch 2 (disjoint `2262201..2263400`)** | `52653795712` | 1,200 | 1,186 | 1,214 | `-0.389` | 0.506 | `[-1.381, +0.603]` | 0.4756 | `6.323 → 6.351` | `940 → 920` |
 | **`v3` Pooled (`2261001..2263400`)** | `52653789523` + `52653795712` | **2,400** | **2,359** | **2,441** | **`-0.569`** | **0.349** | **`[-1.254, +0.115]`** | **0.1118** | **`6.326 → 6.352`** | **`1,891 → 1,839`** |
 
-Moving `rival_gift_mission` out of Tier 3 into Tier 1/2 subtier (`v3`) ensured a weak harmless rival with an active `Deed::Gift` was never bypassed in favor of a strong contender. Across all 4,800 pooled games (`2,400` seeds, `0` panics, `2,400/2,400` decided in both arms), `v3` passed the `> -1.50 pp/seat` stop rule (`95% CI = [-1.254, +0.115] pp/seat`), raised mean VP (`+0.026`), reduced eliminations (`-52`), and raised `Deed::Gift` completions (`7,409/10,667 [69.46%] -> 7,433/10,702 [69.45%]`, `+24` completions, avg `24.59 -> 24.37` turns) and total mission completions (`90,872 -> 91,264`, `+392`). All 13 factions stayed within `±1.56 pp`.
+Moving `rival_gift_mission` out of Tier 3 into Tier 1/2 subtier (`v3`) ensured a weak harmless rival with an active `Deed::Gift` was never bypassed in favor of a strong contender. Across all 4,800 pooled games (`2,400` seeds, `0` panics, `2,400/2,400` decided in both arms), `v3` passed the `> -1.50 pp/seat` stop rule (`95% CI = [-1.254, +0.115] pp/seat`), raised mean VP (`+0.026`), reduced eliminations (`-52`), and raised `Deed::Gift` completions across all 18 core `Deed::Gift` slots (`7,141/10,128 [70.51%] -> 7,178/10,188 [70.46%]`, `+37` completions) and total mission completions (`90,872 -> 91,264`, `+392`). All 13 factions stayed within `±1.56 pp`.
 
 ## Evidence
 
@@ -85,4 +85,4 @@ Measured directly on replayed `Order::GiveGold` orders (excluding deal-bundled `
 
 ## Takeaway
 
-Enforcing a strict start-of-turn public-Gold DAG with a half-gap cap and skipping teams with active `Deed::Gift` missions eliminates 100% of circular ordinary coalition swaps and ordinary mission-gift refunds with zero `crates/core` edits and zero pin drift. For large `Deed::Gift` transfers (`100–560` Gold), ranking recipients must guard against kingmaking strong contender Allies: keeping harmless non-contenders (`vp_pct < 50%`, `army <= own_strength`) ahead of contenders preserves both diplomatic realism and FFA competitiveness.
+Enforcing a strict start-of-turn public-Gold DAG with a half-gap cap and skipping teams with active `Deed::Gift` missions eliminates 100% of circular ordinary coalition swaps and post-opening-turn ordinary mission-gift refunds with zero `crates/core` edits and zero pin drift. For large `Deed::Gift` transfers (`100–560` Gold), ranking recipients must guard against kingmaking strong contender Allies: keeping harmless non-contenders (`vp_pct < 50%`, `army <= own_strength`) ahead of contenders preserves both diplomatic realism and FFA competitiveness.
