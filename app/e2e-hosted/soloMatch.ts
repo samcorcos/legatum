@@ -2,7 +2,7 @@ import type { useGame } from '../src/store';
 import type { CityView, Hex, Order, ProductionItem } from '../src/types';
 
 /**
- * Queue one plain turn for the player: settle, explore, research, build. Runs in the page and uses only what the
+ * Queue one plain turn for the player: settle, explore, research, begin missions, build. Runs in the page and uses only what the
  * player's own screen has (the fogged view, the settling advice, the order check), so it can win a short Easy game
  * without knowing anything hidden.
  */
@@ -29,6 +29,11 @@ export function planTurn(): Order[] {
     const first = ['Irrigation', 'BronzeWorking', 'Writing', 'Currency', 'Masonry', 'Sailing'];
     const rank = (t: { tech: string; cost: { total: number } }) => first.includes(t.tech) ? first.indexOf(t.tech) : 10 + t.cost.total;
     v.research.available.filter((t) => t.researchable).sort((a, b) => rank(a) - rank(b)).find((t) => submit({ type: 'SetResearch', tech: t.tech }));
+  }
+  // Missions are where the VP come from: every open one goes to its best city, listed first.
+  for (const m of v.missions ?? []) {
+    const at = m.player === me && m.status === 'available' && m.cities?.find((c) => !c.blocker);
+    if (at) submit({ type: 'PursueMission', chapter: m.chapter, route: m.route, city: at.city });
   }
   const early = ['Workshop', 'Granary', 'RiceStorehouse', 'Library', 'Market', 'Mill', 'University', 'Forge', 'Walls'];
   const build = (c: CityView) => {

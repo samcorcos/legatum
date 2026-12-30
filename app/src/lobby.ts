@@ -43,9 +43,9 @@ export interface Lobby {
   liveFeedback?: boolean;
   /** AI-vs-AI observer mode: every seat is AI-controlled (solo lobby only). */
   observer?: boolean;
-  /** Provinces & Outposts (Beta) opt-in rule experiment (#3333). Standard games only. */
+  /** Provinces & Outposts (Beta) opt-in rule experiment (#3333). */
   provinces?: boolean;
-  /** Limited wars (Beta) opt-in rule experiment (#4041). Standard games only. */
+  /** Limited wars (Beta) opt-in rule experiment (#4041). */
   limitedWars?: boolean;
   colonies?: boolean;
 }
