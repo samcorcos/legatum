@@ -34,7 +34,7 @@ export interface MissionText {
   /** Which of `deeds` names rival cities to take; absent when none does. */
   take?: number;
   /** What must happen to them once taken. */
-  terms?: { kind: 'taken' | 'keep' | 'return' | 'triumph' } | { kind: 'hold' | 'within'; turns: number };
+  terms?: { kind: 'taken' | 'keep' | 'return' | 'triumph' } | { kind: 'hold'; turns: number };
   /** It cannot be done without fighting a rival empire. */
   fights?: boolean;
   /** Which deed is a world wonder: the player chooses which, and where. */

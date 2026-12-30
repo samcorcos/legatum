@@ -17,6 +17,24 @@ Issue [#4022](https://github.com/samcorcos/legatum/issues/4022), pull request [#
 9. **In nearly every Age one mission needs a fight and the other does not.** At most one Age in a tree has two that fight. In 200 Hard games, an empire finished at least one of the pair in 38% of the Ages where both needed a fight, against 68% where one did, and games ran long. After the change 183 of 200 games ended on VP, up from 156, and the average fell from 363 turns to 323.
 10. **The source files no longer list each mission's trade-off.** Those lines repeated the deeds and went stale with every change of number.
 
+11. **Every difficulty pays the Gold its own missions ask for.** Only Hard did, so on master no Normal or Easy game was ever won on VP.
+
+**Measured before merging** (six players drawn from all peoples, hosted benchmark, master `a51dc78a` against this branch):
+
+| | Master | This change |
+|---|---|---|
+| Hard, 1,000 games (seeds 1100001 on): average length | 269 turns | 289 turns |
+| Hard: games that reach turn 500 | 0.1% | 2.6% |
+| Hard: best people's win rate over the worst's | 6.1 | 1.9 |
+| Hard: wins without destroying a rival's unit or taking its city | not recorded | 0 |
+| Normal, 400 games: average length, games that reach turn 500 | 500 turns, 100% | 295 turns, 4.5% |
+| Easy, 400 games: average length, games that reach turn 500 | 500 turns, 100% | 328 turns, 11% |
+
+- On Hard an empire finishes 36% of the missions to destroy units that open to it, 14% of those to take a city and 51% of the rest. Cities taken a game stay at about 13.5.
+- Two more runs of 1,000 Hard games, on the seeds used for tuning and on other new ones, gave spreads of 1.9 and 2.2.
+- **Still short of the goal:** the spread should be 1.5 at most. The Inca win 23% of the games they play, the Byzantines and the Celts 12%. On Normal it is 9.8 and on Easy 13.4 (#4284).
+- **Accepted:** games are about 20 turns longer, inside the 250 to 300 we aim for, and about 1 in 40 on Hard now runs to the turn limit.
+
 **Studied:** mission files of Europa Universalis IV for the Teutonic Order, the Mongols, Portugal, Byzantium and Ethiopia. We took: fix the target when the mission opens and print the replacement rule; give a conquest a use; make the two branches different methods; let peaceful missions prepare the next war.
 
 **Left out:** claims that waive conquest points (they would weaken the rule that unites neighbours against an aggressor), three-way peace talks, a league treasury, moving a capital by order, named heroes, contracts to be paid for a war, and missions that change with every nearer city.
