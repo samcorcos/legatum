@@ -37,9 +37,6 @@ export const CORRIDOR_BUILDINGS: readonly BuildingKind[] = ['Workshop', 'Forge',
 
 const CORRIDOR_BUILDING_SET = new Set<BuildingKind>(CORRIDOR_BUILDINGS);
 
-/** Plain-language summary for Egypt's 0-Production Workshop/Forge/Factory cards in Industry (Beta). */
-export const EGYPT_INDUSTRY_NOTE = '0 Production (Egypt); unlocks Steel, Machines, tanks and aircraft';
-
 export const unitSteelNeed = (unit: UnitKind): boolean => unitIndustrySupplyKinds(unit).includes('Steel');
 export const unitMunitionsNeed = (unit: UnitKind): boolean => unitIndustrySupplyKinds(unit).includes('Munitions');
 export const unitMachinesNeed = (unit: UnitKind): boolean => unitIndustrySupplyKinds(unit).includes('Machines');
@@ -228,7 +225,7 @@ export function showMicrochipsChip(view: Pick<PlayerView, 'industry' | 'research
   );
 }
 
-/** Whether at least one Industry manufactured supply chip should appear in the header / phone rail. */
+/** Whether at least one Industry manufactured supply chip should appear in the header. */
 export function showIndustryChips(view: Pick<PlayerView, 'industry' | 'cities' | 'me' | 'research'>): boolean {
   return showSteelChip(view) || showMunitionsChip(view) || showMachinesChip(view) || showMicrochipsChip(view);
 }

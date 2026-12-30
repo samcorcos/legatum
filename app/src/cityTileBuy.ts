@@ -1,5 +1,4 @@
-// What a city's "Buy a tile" control says, shared by the old city panel (ui/CityBorders.tsx) and the phone shell's city
-// page (mobile/pages/CityPage.tsx). No JSX: the button, its reason and the queued tile are worded here once.
+// What a city's "Buy a tile" control says (ui/CityBorders.tsx). No JSX: the button, its reason and the queued tile are worded here once.
 import { bearing } from './empires';
 import { itemName, TERRAIN_NAME } from './data';
 import { distance, tileIndex } from './hex';
@@ -24,7 +23,7 @@ export interface TileBuyState {
 }
 
 /** A tile as a player names it from the city: "Hills (Iron), 2 tiles NE". */
-export function tileWhere(view: PlayerView, city: Pick<CityView, 'pos'>, at: Hex): string {
+function tileWhere(view: PlayerView, city: Pick<CityView, 'pos'>, at: Hex): string {
   const tile = view.tiles[tileIndex(at, view.width, view.height)];
   const n = distance(city.pos, at);
   return `${tile?.terrain ? TERRAIN_NAME[tile.terrain] : 'Tile'}${tile?.resource ? ` (${RESOURCE_INFO[tile.resource].name})` : ''}, ${n} tile${n === 1 ? '' : 's'} ${bearing(city.pos, at)}`;

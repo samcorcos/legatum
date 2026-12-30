@@ -4,10 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { RULES } from '../data';
-import { Hud } from '../mobile/shell/Hud';
 import { useGame } from '../store';
 import type { PlayerView, ScorePart } from '../types';
-import { RacePage } from '../mobile/pages/race/RacePage';
 import { VpTrack } from './VpTrack';
 
 let host: HTMLElement;
@@ -75,63 +73,3 @@ it('shows no score anywhere in a standard game', () => {
   expect(host.querySelector('.link')!.textContent).toBe('Score ledger');
 });
 
-it('the phone Victory race is one list in score order: rank and score, the parts on your row, no pips', () => {
-  const view = scored(base);
-  const rival = view.players.find((p) => p.team !== view.team)!;
-  rival.score = [['Cities', 15, 1500], ['Buildings', 0, 0], ['Technologies', 0, 0], ['Citizens', 0, 0], ['Vp', 0, 0]];
-  act(() => root.render(<RacePage view={view} tab="race" onTab={() => {}} onClose={() => {}} onAnswer={() => {}} />));
-  expect(host.querySelector('[data-testid="score-table"]')).toBeNull();
-  expect(host.querySelector('[data-testid="race-tab-ledger"]')!.textContent).toBe('Ledger');
-  const rows = [...host.querySelectorAll('.m-vr-team')];
-  expect(rows.map((r) => r.querySelector('.m-vr-vp')!.textContent).slice(0, 2)).toEqual(['1,500', '920']);
-  // Unmet leader gets its own ranked row (never folded without a rank).
-  expect(host.querySelector('[data-testid="race-unmet-fold"]')).toBeNull();
-  expect(rows[0]!.textContent).toContain('Unknown empire');
-  expect(rows[0]!.textContent).toContain('1st');
-  const mine = host.querySelector(`[data-testid="race-score-${view.team}"]`)!;
-  expect(mine.textContent).toBe('2nd · 6 cities: 600 · 2 buildings: 100 · 4 technologies: 160 · 6 population: 60');
-  expect(host.querySelector('.m-vr-pips')).toBeNull();
-});
-
-it('the phone HUD shows the turn counter and the score chip in a score game only, clamping at game end', () => {
-  act(() => root.render(<Hud menu={null} />));
-  expect(host.querySelector('[data-testid="turn-counter"]')).toBeNull();
-  expect(host.querySelector('[data-testid="score-chip"]')).toBeNull();
-  act(() => useGame.setState({ views: [scored(base, 12)] }));
-  const turn = host.querySelector('[data-testid="turn-counter"]')!;
-  expect(turn.getAttribute('aria-label')).toBe('Turn 12 of 40');
-  expect(turn.textContent).toBe('12/40');
-  expect(turn.classList.contains('warn')).toBe(false);
-  expect(host.querySelector('[data-testid="score-chip"]')!.textContent).toBe('920 · 1st');
-  expect(host.querySelector('.m-race')!.getAttribute('aria-label')).toMatch(/^Score: 920, 1st of \d\. Leader 920\./);
-  act(() => useGame.setState({ views: [scored(base, 36)] }));
-  expect(host.querySelector('[data-testid="turn-counter"]')!.classList.contains('warn')).toBe(true);
-  act(() => useGame.setState({ views: [scored(base, 35)] }));
-  expect(host.querySelector('[data-testid="turn-counter"]')!.classList.contains('warn')).toBe(false);
-  // After turn 40 resolves, view.turn advances to 41 with finished: true — clamp to 40/40.
-  act(() => useGame.setState({ views: [{ ...scored(base, 41), finished: true }] }));
-  expect(host.querySelector('[data-testid="turn-counter"]')!.textContent).toBe('40/40');
-});
-
-it("the phone race chip and race row count a rival's hold down to \"this turn\", never \"in 0 turns\"", () => {
-  const holding = (held: number) => {
-    const view = structuredClone(base);
-    const rival = view.standings.find((r) => r.team !== view.team)!;
-    rival.vp = rival.target;
-    rival.victory_hold = { turns_held: held, turns_needed: 10 };
-    return view;
-  };
-  const read = (held: number) => {
-    const view = holding(held);
-    act(() => { useGame.setState({ views: [view] }); root.render(<><Hud menu={null} /><RacePage view={view} tab="race" onTab={() => {}} onClose={() => {}} onAnswer={() => {}} /></>); });
-    return [host.querySelector('.m-race')!.textContent, host.querySelector('.m-race')!.getAttribute('aria-label'), host.querySelector('[data-testid="race-hold"] .m-vr-when')!.textContent];
-  };
-  const soon = read(9);
-  expect(soon[0]).toMatch(/wins in 1 turn$/);
-  expect(soon[1]).toMatch(/ wins in 1 turn$/);
-  expect(soon[2]).toBe('wins in 1 turn');
-  const now = read(10);
-  expect(now[0]).toMatch(/wins this turn$/);
-  expect(now[1]).toMatch(/ wins this turn$/);
-  expect(now[2]).toBe('wins this turn');
-});

@@ -307,8 +307,7 @@ export function siteOffers(w: WhereToBuild, s: BuildSite): { build: boolean; que
 
 /**
  * Build here (replacing what the city makes, whose progress stays banked) or Queue here (at the end of its queue), for
- * a site in the list: the orders after it. The desktop list (ui/WhereToBuild.tsx) and the phone's (mobile/pages/
- * WherePage.tsx) give the same order.
+ * a site in the list: the orders after it.
  */
 export function whereOrders(orders: Order[], view: PlayerView, cityId: number, item: ProductionItem, mode: 'build' | 'queue'): Order[] {
   const d = view.cities.find((c) => c.id === cityId)?.detail;
@@ -317,6 +316,3 @@ export function whereOrders(orders: Order[], view: PlayerView, cityId: number, i
   const next = mode === 'build' ? queueAfterBuild(queue, effectiveProduction(orders, cityId, d.producing), item) : [...queue, item];
   return setProductionQueue(orders, cityId, next);
 }
-
-/** A tile-placed build (a world wonder, the Yam Relay Station) is chosen in its city, on the map: no Build here. */
-export const whereNeedsTile = (item: ProductionItem): boolean => oncePerEmpire(item);

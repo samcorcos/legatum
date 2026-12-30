@@ -29,6 +29,8 @@ LITERAL = re.compile(r"'((?:[^'\\\n]|\\.)*)'|\"((?:[^\"\\\n]|\\.)*)\"|`((?:[^`\\
 JSX_TEXT = re.compile(r">\s*([^<>{}\n]*[A-Za-z][^<>{}\n]*?)\s*<")
 # A JSX child on a line of its own: words only, no code punctuation.
 JSX_LINE = re.compile(r"^\s*([A-Z][^<>{}=;()'\"`]*[A-Za-z.!?])\s*$")
+# A screenshot's file name expects nothing of the page: these calls (no nested call inside) are cut before the match.
+SHOT = re.compile(r"\b(?:shot|shoot|capture)\([^()]*\)|\bscreenshot\(\{ path: (?:'[^']*'|`[^`()]*`|path\.join\([^()]*\))")
 COMMENT = re.compile(r"^\s*(//|/?\*)")
 INLINE_COMMENT = re.compile(r"\s//\s.*$")
 # Short or code-shaped strings match too much: import paths, single identifiers like 'none', CSS values.
@@ -94,6 +96,7 @@ def check(repo, base, tip):
         for i, line in enumerate(lines):
             if COMMENT.match(line):
                 continue
+            line = SHOT.sub("", line)
             plain = unescape(line)
             for s, where in gone.items():
                 if (s in line or s in plain) and not allowed(lines, i):
