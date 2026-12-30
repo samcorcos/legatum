@@ -100,11 +100,13 @@
     const ctx = canvas.getContext('2d'), proto = CanvasRenderingContext2D.prototype;
     if (ctx.filmed) return;
     ctx.filmed = true;
-    for (const name of ['fill', 'stroke', 'fillRect', 'strokeRect', 'fillText', 'strokeText', 'putImageData', 'drawImage']) {
+    for (const name of ['fill', 'stroke', 'putImageData', 'drawImage']) {
       ctx[name] = function (...args) {
         if (!bare || ink || args[0]?.dataset?.mapSurface === '3d') return proto[name].apply(ctx, args);
       };
     }
+    // A fight's own words and their plates ("Dogfight"), which are drawn among its smoke.
+    for (const name of ['fillText', 'strokeText', 'fillRect', 'strokeRect']) ctx[name] = function (...args) { if (!bare) return proto[name].apply(ctx, args); };
     ctx.clearRect = function (...args) { ink = false; return proto.clearRect.apply(ctx, args); };
     let n = map.perf.fxFrames;
     Object.defineProperty(map.perf, 'fxFrames', { get: () => n, set: (v) => { n = v; ink = false; } });
@@ -179,11 +181,26 @@
       goBare(canvas, window.legatumMap);
       bare = without;
     },
-    /** The map as last drawn, raw, sent to the recorder. */
+    /** Leaves the empires' border lines and tints out of the picture, now and as turns pass. Units, towns and effects always stay in. */
+    noBorders() {
+      const done = new WeakSet(), wipe = ({ views }) => {
+        if (!views?.[0] || done.has(views[0])) return;
+        const view = { ...views[0], tiles: views[0].tiles.map((t) => ({ ...t, owner: null })) };
+        done.add(view);
+        window.legatum.setState({ views: [view, ...views.slice(1)] });
+      };
+      window.legatum.subscribe(wipe);
+      wipe(window.legatum.getState());
+    },
+    /** The map as last drawn, raw, sent to the recorder. Returns how long reading and sending took. */
     async send(url) {
+      const from = real.now();
       const canvas = mapCanvas(), { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
-      const res = await fetch(url, { method: 'POST', body: data });
+      const read = real.now();
+      // As a Blob: Chromium sends the plain array about six times slower.
+      const res = await fetch(url, { method: 'POST', body: new Blob([data]) });
       if (!res.ok) throw new Error(`the recorder refused a frame: ${res.status}`);
+      return [read - from, real.now() - read];
     },
   };
 })();
