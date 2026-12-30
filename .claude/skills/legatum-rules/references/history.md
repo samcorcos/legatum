@@ -5,7 +5,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 205 (2026-12-30).** Only in Limited Wars (Beta), an army can raze a city it occupies (#4196, see `combat.md`). `Event::CityRazed` gains `occupied`, omitted when false. No new save fields. Normal play rejects earlier versions.
+**Rules 204 (2026-12-30).** Campaigns (Beta) saves private city objectives and unit rosters and applies host-planned recovery (#4171). The option defaults to off. Empty rosters are omitted.
 
 **Rules 203 (2026-12-30).** Provinces (Beta) replaces Provinces & Outposts (#4107, see `cities-and-production.md`). Save shape gains `Player::provinces`, `City::governor_pick` and `City::forge_declined`, omitted when empty, and drops the old beta's city fields. The analysis upgrade path reads older saves; normal play rejects them.
 

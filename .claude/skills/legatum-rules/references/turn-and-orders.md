@@ -8,6 +8,15 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 **Simultaneous turns**: all players submit orders for the same state; `resolve_turn` applies them
 together (`crates/core/src/rules/mod.rs::resolve_turn`). No "active player."
 
+**Campaigns (Beta)**. Before resolution, `crates/wasm/src/session.rs` applies
+`SetCampaign{city,members}` edits to the private roster. An empty list ends
+the objective. A manual unit order wins for its duration. The host appends
+ordinary orders and a trusted `CampaignReport{groups}` to the recorded
+orders. Guest reports are refused. Replay reads those orders directly.
+When Peace returns or cedes a city, the parties’ campaigns for that city stop and the Army list explains the result.
+A destroyed city ends the campaigns of the army that held it and of its legal owner (`campaigns::destroyed`), even unseen; anyone else's ends once they see it is gone. Ordering a Raze ends your own campaign to defend that city. An attack on a city its holder is razing goes on until the city is gone.
+See `crates/wasm/src/campaigns.rs` and `crates/core/src/campaigns.rs`.
+
 **Order enum**, one per unit/city/research slot per turn (`crates/core/src/orders.rs`):
 diplomacy (`DeclareWar{against,breach}`, `BreakTreaty` = leave an Alliance or Open Borders,
 `ProposeTreaty`, `ProposeSettlement{to,cities,impose}` (Limited wars beta), `Coalition{against,join}`, `RespondToProposal`, `WithdrawProposal`, `GiveGold{to,amount}`); units (`SetAutomation`, `SetAutoFire`, `MoveUnit{to}`,

@@ -1718,6 +1718,42 @@ fn an_occupied_city_burns_one_population_a_turn_until_it_is_gone() {
 }
 
 #[test]
+fn a_city_burned_down_ends_the_campaigns_of_both_sides() {
+    let (mut w, town) = occupier();
+    w.s.setup.rule_experiments.campaigns = true;
+    w.s.cities.get_mut(&town).unwrap().population = 2;
+    let at = w.s.cities[&town].pos;
+    let near = at
+        .neighbors()
+        .into_iter()
+        .find(|h| w.s.map.get(*h).is_some());
+    let unit = spawn_unit(&mut w.s, B, UnitKind::Spearman, near.unwrap());
+    for player in [A, B] {
+        let member = if player == B {
+            unit
+        } else {
+            spawn_unit(&mut w.s, A, UnitKind::Spearman, at)
+        };
+        let order = Order::SetCampaign {
+            city: town,
+            members: vec![member],
+        };
+        let (groups, errors) = crate::campaigns::edited(&player_view(&w.s, player), &[order]);
+        assert!(errors.is_empty(), "{player:?}: {errors:?}");
+        w.s.player_mut(player).campaigns = groups;
+    }
+    // Its owner must see it fall even with nobody left near.
+    w.s.units.remove(&unit);
+    let stopped = |s: &GameState, p| player_view(s, p).campaigns[0].stopped.clone();
+    let (s, _) = turn(&w.s, &[(A, raze(town, true))]);
+    assert_eq!((stopped(&s, A), stopped(&s, B)), (None, None));
+    let (s, _) = turn(&s, &[]);
+    assert!(!s.cities.contains_key(&town));
+    let gone = Some(crate::campaigns::DESTROYED.to_string());
+    assert_eq!((stopped(&s, A), stopped(&s, B)), (gone.clone(), gone));
+}
+
+#[test]
 fn a_raze_stops_when_ordered_and_keeps_the_people_left() {
     let (w, town) = occupier();
     let (s, _) = turn(&w.s, &[(A, raze(town, true))]);

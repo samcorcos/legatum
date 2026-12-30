@@ -3,6 +3,11 @@ import { offeredLevels, LIMITED_WARS_DESCRIPTION, PROVINCES_DESCRIPTION, setColo
 import { speechRecognitionSupported } from '../../liveFeedback';
 import { randomSeed } from './randomSeed';
 
+const campaignCopy = <span className="lobby-mode-copy">
+  <span className="seg-label"><b>Campaigns</b><span className="seg-tag">Beta</span></span>
+  <span className="lobby-mode-desc">Assign up to ten units to take or defend one city. They plan three turns ahead and recover 5 extra health when resting nearby.</span>
+</span>;
+
 const LEVEL_SUB: Record<AiLevel, string> = { Easy: 'Forgiving', Normal: 'Standard', Hard: 'Ruthless', Training: 'Research tool' };
 
 function Segmented<T extends string>({
@@ -65,9 +70,10 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
     lobby.colonies ? 'Colonies on' : null,
     lobby.provinces ? 'Provinces on' : null,
     lobby.limitedWars ? 'Limited wars on' : null,
+    lobby.campaigns ? 'Campaigns on' : null,
     lobby.liveFeedback ? 'Live game feedback on' : null,
   ].filter(Boolean).join(' · ');
-  const anyOptionalOn = Boolean(lobby.provinces || lobby.limitedWars || lobby.colonies);
+  const anyOptionalOn = Boolean(lobby.campaigns || lobby.provinces || lobby.limitedWars || lobby.colonies);
   return (
     <>
     <section className="lobby-card">
@@ -102,6 +108,7 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
         <div className="lobby-field" data-testid="optional-rules-readonly">
           <div className="lbl">Optional rules</div>
           <div className="lobby-mode-list">
+            {lobby.campaigns && <div className="lobby-mode-row on">{campaignCopy}</div>}
             {lobby.colonies && <div className="lobby-mode-row on"><div className="lobby-mode-copy">
               <span className="seg-label"><b>Colonies</b><span className="seg-tag">Beta</span></span>
               <span className="lobby-mode-desc">Research Sailing and Banking to cross the Ocean east of home.</span>
@@ -150,6 +157,10 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
                   {PROVINCES_DESCRIPTION}
                 </span>
               </span>
+            </label>
+            <label className={`lobby-mode-row${lobby.campaigns ? ' on' : ''}`} data-testid="beta-toggle-campaigns">
+              <input type="checkbox" checked={!!lobby.campaigns} onChange={(e) => onChange({ ...lobby, campaigns: e.target.checked })} />
+              {campaignCopy}
             </label>
             <label className={`lobby-mode-row${lobby.limitedWars ? ' on' : ''}`} data-testid="beta-toggle-limited-wars">
               <input
