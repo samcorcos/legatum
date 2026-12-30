@@ -154,6 +154,28 @@ describe.skipIf(!available)('movement WASM behavior', () => {
     expect(news.map((ls) => ls.map((l) => [l.urgent!.label, l.tone, l.category]))).toEqual([1, 1, 0].slice(0, turns).map((n) => Array(n).fill(['Settler stopped moving', 'neutral', 'orders'])));
     if (turns === 3) expect(reports[2].some((e) => e.type === 'MoveBlocked' && e.unit === u.id)).toBe(false);
   });
+  it.each([
+    ['Spearman', true, 'stopped supporting Redoubt', ' stayed beside Redoubt: nobody attacked it. Needs orders'],
+    ['Spearman', false, null, ' stayed beside Redoubt: nobody attacked it'],
+    ['Settler', true, 'stopped moving', /and needs orders: blocked by .*Settler, which did not move$/],
+    ['Settler', false, null, /was blocked .* by .*Settler, which did not move$/],
+  ] as const)('a %s sent into its own held city, stop on block %s, is news only when it needs orders (#4132)', (kind, stop, label, text) => {
+    const s = fixture([0, 1]);
+    for (const p of s.players) p.explored.fill(1);
+    addCity(s, 0, 200);
+    spawnUnit(s, 0, kind, middle, false);
+    const start = neighbors(middle)[0], u = spawnUnit(s, 0, kind, start, false);
+    const { core, reports } = play(s, [{ 0: [{ type: 'MoveUnitPath', unit: u.id, to: middle, path: [middle], stop_on_block: stop }] }]);
+    const v = core.view(0), after = v.units.find((x) => x.id === u.id)!;
+    expect(after.pos).toEqual(start);
+    expect(!!after.needs_orders).toBe(stop);
+    const own = reports[0].filter((e) => e.type === 'MoveBlocked' && e.unit === u.id);
+    const lines = formatEvents(own, contextFromViews(null, v));
+    expect(lines).toHaveLength(1);
+    expect(lines[0].text).toMatch(typeof text === 'string' ? new RegExp(`${text}$`) : text);
+    expect(lines[0].urgent?.label ?? null).toBe(label && `${kind} ${label}`);
+    if (stop) expect(lines[0]).toMatchObject({ category: 'orders', tone: 'neutral' });
+  });
   it('a follower whose friend stayed to attack is named once as stopped (#4132)', () => {
     const s = fixture([0, 1]);
     for (const p of s.players) p.explored.fill(1);

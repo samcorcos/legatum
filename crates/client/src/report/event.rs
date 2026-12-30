@@ -113,10 +113,16 @@ pub fn blocked_line(ctx: &Ctx, b: &Block) -> ReportLine {
     }
     let stopped = b.reason.strip_prefix(MOVE_STOPPED_PREFIX);
     let friend = b.reason.strip_prefix(FRIEND_BLOCK_PREFIX);
-    // Supported defence: a move into your own held city supports it when it is attacked, and stands by otherwise.
+    // Supported defence: a military unit's move into your own held city supports it when it is attacked, and stands by
+    // otherwise. A civilian's is an ordinary blocked move.
     if let Some(city) = b
         .toward
-        .filter(|_| ctx.is_me(b.owner))
+        .filter(|_| {
+            ctx.is_me(b.owner)
+                && ctx
+                    .unit_kind(b.unit)
+                    .is_none_or(legatum_core::rules::is_military)
+        })
         .and_then(|h| ctx.own_city_at(h))
     {
         if b.reason == CITY_HELD {
@@ -124,7 +130,8 @@ pub fn blocked_line(ctx: &Ctx, b: &Block) -> ReportLine {
             return make(Category::Combat, text, 1, Tone::Neutral);
         }
         if stopped.is_some() || friend.is_some() {
-            let (next, weight) = if stopped.is_some() {
+            // It asks for orders after a second quiet turn, or at once when it was sent on a confirmed route.
+            let (next, weight) = if stopped.is_some() || ctx.needs_orders(b.unit) {
                 (". Needs orders", 2)
             } else {
                 ("", 1)

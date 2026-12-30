@@ -1333,9 +1333,11 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           ...urgent(e.owner, 'stopped', `${unitName(ctx, e.unit, e.owner)} didn’t attack`),
         });
       }
-      // Supported defence: a move into your own held city supports it when the city is attacked, and stands by otherwise.
+      // Supported defence: a military unit's move into your own held city supports it when the city is attacked, and stands
+      // by otherwise. A civilian's is an ordinary blocked move.
       {
-        const supported = e.owner === ctx.me && e.toward ? ctx.ownCityAt?.(e.toward) ?? null : null;
+        const mover = ctx.unitKind(e.unit);
+        const supported = e.owner === ctx.me && e.toward && !(mover && !UNIT_STATS[mover].military) ? ctx.ownCityAt?.(e.toward) ?? null : null;
         if (supported && e.reason === CITY_HELD_REASON) {
           return line('combat', `${unitLabel(ctx, e.unit, e.owner)} supported ${supported} from beside it`, {
             at: e.at, players: [e.owner], weight: 1,
@@ -1343,7 +1345,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           });
         }
         if (supported && (e.reason.startsWith(MOVE_STOPPED_PREFIX) || e.reason.startsWith(FRIEND_BLOCK_PREFIX))) {
-          const stopped = e.reason.startsWith(MOVE_STOPPED_PREFIX);
+          // It asks for orders after a second quiet turn, or at once when it was sent on a confirmed route.
+          const stopped = e.reason.startsWith(MOVE_STOPPED_PREFIX) || !!ctx.needsOrders?.(e.unit);
           return line('orders', `${unitLabel(ctx, e.unit, e.owner)} stayed beside ${supported}: nobody attacked it${stopped ? '. Needs orders' : ''}`, {
             at: e.at, players: [e.owner], weight: stopped ? 2 : 1, tone: 'neutral',
             details: [stopped ? 'Support lasts one turn. Order it again while enemies can reach the city.'
