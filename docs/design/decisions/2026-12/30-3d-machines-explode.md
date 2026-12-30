@@ -20,3 +20,5 @@ flew off, and the smoke was one thin puff behind the word "Destroyed" (issue 423
 solid and painted, with no ink and no gore (`25-combat-marks-on-the-3d-table.md`). People, horses, boats, the far view and the 2D map
 don't change. This change does not move the word "Destroyed". Issue 3745's label work puts it just
 below the base, clear of the smoke and fire.
+- **The smoke keeps off badges.** It climbs over the hex behind, so it thins over the badge of anyone there, as it does over a town's plate. The
+  badge doesn't move. The puffs are scattered: three abreast showed as rows once the fire was out.

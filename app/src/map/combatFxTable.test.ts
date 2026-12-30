@@ -208,6 +208,18 @@ it('burns every machine from its loss on, and has cleared the air before the pla
   }
 });
 
+it('keeps the badge of a neighbour readable through the smoke of a lost machine', () => {
+  const p = plan({ solid: true, deaths: [{ unit: { id: 2, kind: 'RocketArtillery' } as UnitView, t: 1700, seed: 9 }] });
+  // On the hex behind, right in the column.
+  const rect = { x: 250, y: 100, w: 20, h: 18 }, mid = { x: 260, y: 109 };
+  /** How much of the badge's middle still shows, if each picture were solid out to two thirds of its half-width. */
+  const shows = (t: number, badges: TableView['badges']) => calls(p, t, { badges }).filter((c) => c.name === 'drawImage' && c.args.length === 5)
+    .filter(({ args: [, x, y, w, h] }) => Math.hypot(x! + w! / 2 - mid.x, y! + h! / 2 - mid.y) < Math.min(w!, h!) / 3).reduce((left, c) => left * (1 - c.alpha), 1);
+  const times = Array.from({ length: 110 }, (_, i) => 1700 + i * 16);
+  expect(Math.min(...times.map((t) => shows(t, [])))).toBeLessThan(0.2);
+  expect(times.filter((t) => shows(t, [{ rect }]) < 0.6).length * 16).toBeLessThan(300);
+});
+
 it('thins the smoke when many machines are lost at once, and draws a bounded number of pictures for each', () => {
   const thick = (lost: number) => Math.max(...pyre('Tank', 700, lost).filter((c) => keys.get(c.args[0])?.startsWith('table-air-soot')).map((c) => c.alpha));
   expect(thick(6)).toBeLessThan(thick(1) * 0.7);

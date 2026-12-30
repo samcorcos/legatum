@@ -208,15 +208,16 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
   const shades = new Path2D();
 
   /** How much of a puff of this size may show here: none of it over a town's sign. */
-  const veil = (x: number, y: number, r: number) => {
+  const clearOf = (rects: readonly Rect[], x: number, y: number, r: number) => {
     let k = 1;
-    for (const p of v.plates) {
+    for (const p of rects) {
       if (x + r < p.x || y + r < p.y || x - r > p.x + p.w || y - r > p.y + p.h) continue;
       const d = Math.hypot(Math.max(p.x - x, 0, x - p.x - p.w), Math.max(p.y - y, 0, y - p.y - p.h));
       k = Math.min(k, Math.max(0, (d - r * 0.4) / (r * 0.45)));
     }
     return k;
   };
+  const veil = (x: number, y: number, r: number) => clearOf(v.plates, x, y, r);
   // All round an explosion, or in a fan away from the attacker for a melee blow.
   const scatter = (share: number, away?: number) => away == null ? share * Math.PI * 2 : away + (share - 0.5) * 2.4;
   /** Puffs that set out from one place: each goes its own way out and up, quickly and then slower, swelling and thinning. Sizes in hexes. */
@@ -591,13 +592,15 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
   /** A machine blows up before anything of it breaks: fire and torn plates fly out past its base, it burns for as long as it lies there, and a
    *  dark column, wider than the word over it, climbs and drifts off. All of it is gone before the plan is (`total` in combatFx.ts). */
   function blaze(d: FxDeath, p: Pt, on: Ground) {
-    const big = BLAZE[d.unit.kind] ?? 1, thick = pyreOf(plan), dt = t - d.t, lies = fallTimes(plan).lies;
-    // The column stands behind the fire. It is fed while the wreck burns, and opens out as it climbs.
+    const big = BLAZE[d.unit.kind] ?? 1, thick = pyreOf(plan), dt = t - d.t, lies = fallTimes(plan).lies, badges = (v.badges ?? []).map((b) => b.rect);
+    // The column stands behind the fire. It is fed while the wreck burns, and opens out as it climbs. Each puff goes well aside of the last, in no
+    // pattern: three abreast showed as rows once the fire was out.
+    // It climbs over the hexes behind, and is only a breath over the badge of anyone there.
     for (let i = 0; i < COLUMN; i++) {
       const born = 50 + i * 36, k = (dt - born) / (830 + 90 * rnd(d.seed, i + 100));
       if (k < 0 || k >= 1) continue;
-      const e = 1 - (1 - k) ** 2.2, r = (0.2 + 0.34 * e) * big * mark, x = p.x + (((i % 3) - 1) * 0.6 + (rnd(d.seed, i + 130) - 0.5) * 0.5) * (0.35 + 0.75 * e) * big * mark + 0.3 * k * k * mark, y = p.y - (0.1 + (1.15 + 0.5 * rnd(d.seed, i + 160)) * e * big) * mark;
-      stamp(billow('soot', i % 3), x, y, r, r, 0.92 * thick * Math.min(1, (dt - born) / 70) * Math.min(1, (1 - k) / 0.6) * veil(x, y, r));
+      const e = 1 - (1 - k) ** 2.2, r = (0.2 + 0.34 * e) * big * mark, x = p.x + ((i * 0.618 + rnd(d.seed, 130)) % 1 - 0.5) * 1.7 * (0.35 + 0.75 * e) * big * mark + 0.3 * k * k * mark, y = p.y - (0.1 + (1.15 + 0.5 * rnd(d.seed, i + 160)) * e * big) * mark;
+      stamp(billow('soot', i % 3), x, y, r, r, 0.92 * thick * Math.min(1, (dt - born) / 70) * Math.min(1, (1 - k) / 0.6) * veil(x, y, r) * Math.max(0.1, clearOf(badges, x, y, r)));
     }
     air(on, d.seed + 2, d.t + 40, 820, p.x, p.y + hp * 0.06, 12, 0.1 * big, 0.25 * big, 0.95 * big, 0.06, 0.8);
     // The burst itself.
