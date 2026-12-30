@@ -465,15 +465,16 @@ pub enum Event {
         by: Option<PlayerId>,
     },
     /// Limited wars, told to both empires: a soldier guarding an ally's freed city left it without
-    /// its player's order. `to` is where it stands now (none: no tile was free, and it is lost).
+    /// its player's order. `at` is the city; where the soldier went is only in its `UnitMoved`, which
+    /// each reader gets as far as it can see. `lost`: no tile was free, so it was disbanded.
     GuardLeft {
         unit: UnitId,
         owner: PlayerId,
         unit_kind: UnitKind,
         city: CityId,
         city_owner: PlayerId,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        to: Option<Hex>,
+        at: Hex,
+        lost: bool,
         why: GuardExit,
     },
     /// Public: a city's Walls bar was broken this turn, so its Walls are destroyed (level 0; it

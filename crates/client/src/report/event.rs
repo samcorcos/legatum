@@ -990,7 +990,8 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             unit_kind,
             city,
             city_owner,
-            to,
+            at,
+            lost,
             why,
         } => {
             let guard = cap(&ctx.unit(*unit, *owner, Some(*unit_kind)));
@@ -1006,16 +1007,16 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                 ),
                 GuardExit::AllianceEnded => format!("{guard} left {city}: the Alliance ended"),
             };
-            let lost = if to.is_none() {
+            let end = if *lost {
                 ". No tile was free, so it disbanded"
             } else {
                 ""
             };
-            line(Combat, format!("{text}{lost}"))
-                .at(*to)
+            line(Combat, format!("{text}{end}"))
+                .at(Some(*at))
                 .players([*owner, *city_owner])
                 .weight(1)
-                .tone(if to.is_none() {
+                .tone(if *lost {
                     ctx.tone_for(*owner, false)
                 } else {
                     Tone::Neutral

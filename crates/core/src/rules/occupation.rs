@@ -152,7 +152,7 @@ fn step_out(
 ) {
     let goto = state.units[&guard].goto;
     let to = crate::buy_city::nearest_outside(state, guard);
-    report_exit(state, guard, city, to, why, events);
+    report_exit(state, guard, city, to.is_none(), why, events);
     match to {
         Some(to) => {
             crate::buy_city::put(state, guard, to, events);
@@ -166,7 +166,7 @@ fn report_exit(
     state: &GameState,
     guard: UnitId,
     city: CityId,
-    to: Option<Hex>,
+    lost: bool,
     why: GuardExit,
     events: &mut Vec<Event>,
 ) {
@@ -177,7 +177,8 @@ fn report_exit(
         unit_kind: u.kind,
         city,
         city_owner: c.owner,
-        to,
+        at: c.pos,
+        lost,
         why,
     });
 }
@@ -256,14 +257,7 @@ pub(super) fn make_way(
                 });
                 continue;
             }
-            report_exit(
-                state,
-                guard,
-                city,
-                Some(outside),
-                GuardExit::Relieved,
-                events,
-            );
+            report_exit(state, guard, city, false, GuardExit::Relieved, events);
             crate::buy_city::put(state, guard, outside, events);
             let left = state.units[&relief].moves_left - cost;
             crate::buy_city::put(state, relief, at, events);

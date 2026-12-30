@@ -546,9 +546,11 @@ pub fn settle_orders(
 /// Whether a unit of `owner` of the given class (armed or not) may be put on `h`: passable land,
 /// no city of another team, no unit of another team and none of the same class.
 fn free_for(state: &GameState, h: Hex, owner: PlayerId, military: bool) -> bool {
-    if state.map.move_cost(h).is_none() {
-        return false;
-    }
+    state.map.move_cost(h).is_some() && vacant(state, h, owner, military)
+}
+
+/// The stacking half of `free_for`, whatever the terrain.
+fn vacant(state: &GameState, h: Hex, owner: PlayerId, military: bool) -> bool {
     if state
         .city_at(h)
         .is_some_and(|c| !state.same_team(c.owner, owner))
@@ -630,14 +632,14 @@ pub(crate) fn put(state: &mut GameState, id: UnitId, dest: Hex, events: &mut Vec
     });
 }
 
-/// Whether `u` may stand on `h` by terrain and borders, whoever else is there.
+/// Whether `u` may stand on `h` by terrain and borders, as for any move it is ordered to make
+/// (Coast with Sailing, Mountains for the Swiss), whoever else is there.
 pub(crate) fn may_stand(state: &GameState, u: &crate::state::Unit, h: Hex) -> bool {
-    state.map.move_cost(h).is_some()
-        && state.tile_move_cost_for(u.owner, h).is_some()
+    state.tile_move_cost_for(u.owner, h).is_some()
         && state.passage_allowed(u.owner, u.kind, state.map.get(h).and_then(|t| t.owner))
 }
 
-/// The nearest free tile outside any city where `id` may stand (ties: hex order).
+/// The nearest free tile outside any city where `id` may stand (ties: land before water, then hex order).
 pub(crate) fn nearest_outside(state: &GameState, id: UnitId) -> Option<Hex> {
     let u = &state.units[&id];
     let military = crate::rules::is_military(u.kind);
@@ -647,9 +649,12 @@ pub(crate) fn nearest_outside(state: &GameState, id: UnitId) -> Option<Hex> {
         .filter(|h| {
             state.city_at(*h).is_none()
                 && may_stand(state, u, *h)
-                && free_for(state, *h, u.owner, military)
+                && vacant(state, *h, u.owner, military)
         })
-        .min_by_key(|h| (h.distance(u.pos), *h))
+        .min_by_key(|h| {
+            let land = state.map.move_cost(*h).is_some();
+            (h.distance(u.pos), !land, *h)
+        })
 }
 
 /// [`transfer_city`], leaving the units in the city where they are.
