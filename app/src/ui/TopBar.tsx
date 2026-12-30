@@ -27,7 +27,7 @@ import { empireOfPlayer } from '../empires';
 import './eraChip.css';
 import { Fill, Roll } from './settle';
 import { counted } from '../plural';
-import { isScoreGame, LAST_TURNS_WARNING, thousands } from '../score';
+import { thousands } from '../score';
 
 /**
  * Desktop and tablet top bar compaction, in order: each step hides more secondary text (all of it
@@ -139,8 +139,7 @@ export function TopBar() {
   const shownTurn = endTurn(view);
   const turnTip = continued
     ? `After victory, VP and the turn limit no longer end play. ${CALENDAR_NOTE}`
-    : shownTurn >= lastTurn && isScoreGame(view) ? `Final turn. The highest score wins when it ends. ${CALENDAR_NOTE}`
-    : `${counted(Math.max(0, lastTurn - shownTurn), 'turn')} until turn ${lastTurn}, when the team with the ${isScoreGame(view) ? 'highest score' : 'most VP'} wins. ${CALENDAR_NOTE}`;
+    : `${counted(Math.max(0, lastTurn - shownTurn), 'turn')} until turn ${lastTurn}, when the team with the most VP wins. ${CALENDAR_NOTE}`;
   return (
     <header ref={bar} className="topbar" data-overlay-slot="top-bar">
       <div className="brand">
@@ -229,7 +228,7 @@ export function TopBar() {
             <span className="turn-sep" aria-hidden="true">·</span>
             <span className="turn-label">Turn</span>
             <span className="turn-number" data-testid="turn-number">{shownTurn}</span>
-            {!continued && showsTurnLimit(shownTurn, lastTurn) && <span className={`turn-of${isScoreGame(view) && lastTurn - shownTurn < LAST_TURNS_WARNING ? ' last' : ''}`} data-testid="turn-of">of {lastTurn}</span>}
+            {!continued && showsTurnLimit(shownTurn, lastTurn) && <span className="turn-of" data-testid="turn-of">of {lastTurn}</span>}
           </span>
           {continued && <span className="turn-continued" data-testid="continued-badge">Post-victory</span>}
           <TrainingLine />

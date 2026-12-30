@@ -884,7 +884,6 @@ fn a_friend_frees_the_city_whole() {
                 assert_eq!((c.occupied_from, c.resistance, c.razing), (None, 0, false));
                 assert_eq!(c.population, 4, "only the first capture costs people");
                 assert!(c.is_capital, "its first capital again");
-                assert_eq!(c.disposition, crate::provinces::CityDisposition::Annexed);
                 assert_eq!(next.map.get(at).unwrap().owner, Some(PlayerId(1)));
                 assert_eq!(
                     liberations(&events),

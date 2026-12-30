@@ -86,18 +86,13 @@ struct Cli {
     /// Play each requested seed twice, reversing policies on the same map/factions.
     #[arg(long, conflicts_with_all = ["proxy", "strategy_matchups", "replay", "replay_export", "tape_in"])]
     mirror: bool,
-    /// Play Blitz (`legatum_core::blitz`): its rules, and its turn limit unless `--turn-limit`
-    /// is given. Pair it with `--map-size small --players 4`, the lobby's Blitz game.
-    #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
-    blitz: bool,
     /// Industry is standard. Accept the explicit flag for existing benchmark commands.
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     industry: bool,
     /// Play the pre-Industry economy for controlled comparisons.
     #[arg(long, conflicts_with_all = ["industry", "replay", "replay_export", "tape_in"])]
     no_industry: bool,
-    /// Enable Provinces (#3333), standing programmes, paid Pattern
-    /// blueprint, opt-in city manual override, and Annex/Occupy/Raze conquest disposition.
+    /// Enable Provinces (#4107): five cities run by hand, governors for the rest.
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     provinces: bool,
     /// Enable Limited wars (#4041): occupation until Peace, conquest backlash and war weariness.
@@ -715,9 +710,6 @@ fn build_run_opts(cli: &Cli) -> Result<(RunOpts, usize), String> {
     for rule in &cli.rule_off {
         rule_experiments.faction_rules_off.insert(*rule);
     }
-    if cli.blitz {
-        legatum_core::blitz::rules(&mut rule_experiments);
-    }
     if cli.no_industry && rule_experiments.industry {
         return Err("--no-industry conflicts with --rules-experiment industry".into());
     }
@@ -743,9 +735,7 @@ fn build_run_opts(cli: &Cli) -> Result<(RunOpts, usize), String> {
         barbarians: cli.barbarians.unwrap_or(cli.proxy.is_none()),
         deals,
         safety_cap: cli.safety_cap,
-        turn_limit: cli
-            .turn_limit
-            .or(cli.blitz.then_some(legatum_core::blitz::TURN_LIMIT)),
+        turn_limit: cli.turn_limit,
         brain: cli.brain,
         proxy: cli.proxy.map(|seat| proxy_benchmark::Config {
             seat,

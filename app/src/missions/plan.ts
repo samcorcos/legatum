@@ -3,6 +3,7 @@
 // (core `missions/auto.rs::take_up`). Given as orders, every screen that reads a city's production agrees from the click.
 import { isGreatWork, sameItem } from '../data';
 import { effectiveProduction, isProductionOrder, isPurchase, productionQueue, removeOrderAt, setProductionQueue } from '../orders';
+import { playerQueue } from '../provinces';
 import type { CityId, Order, PlayerView, ProductionItem } from '../types';
 import { missionText } from './catalog';
 import { MAX_UNDER_WAY, missionOrder, sameSlot, underWay, viewOf, type PursueMission, type Slot } from './model';
@@ -37,8 +38,10 @@ function production(view: PlayerView, orders: Order[], city: CityId) {
 interface Change { city: CityId; next: ProductionItem | undefined; to: (queue: Queue) => ProductionItem[] }
 function changesOf(view: PlayerView, order: PursueMission): Change[] {
   const v = viewOf(view, view.me, order), next = v?.cities?.find((c) => c.city === order.city)?.next, out: Change[] = [];
+  // In a province the governor's own pick never becomes the player's order: the governor returns to it.
+  const own = (id: CityId, before: Queue, after: ProductionItem[]) => { const c = view.cities.find((x) => x.id === id); return c ? playerQueue(c, before, after) : after; };
   if (v?.status === 'active' && v.city !== undefined) out.push({ city: v.city, next: undefined, to: (q) => withoutWork(q, v.next, asksWonder(view, order)) });
-  if (order.city !== null && (next || asksWonder(view, order))) out.push({ city: order.city, next, to: (q) => (!next || (q[0] && sameItem(q[0], next)) ? [...q] : withNext(q, next)) });
+  if (order.city !== null && (next || asksWonder(view, order))) out.push({ city: order.city, next, to: (q) => (!next || (q[0] && sameItem(q[0], next)) ? [...q] : own(order.city!, q, withNext(q, next))) });
   return out;
 }
 

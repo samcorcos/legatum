@@ -16,11 +16,14 @@ import { useModalDialog } from './useModalDialog';
 import type { CityBuildFocus, Faction } from '../types';
 import { costYield, isNoGoldPlayer } from '../data';
 import { setCityAutomation } from '../automation';
-import { cityRows, DEFAULT_CITY_SORT, nextSort, sortRows, type CityRow, type CitySort, type CitySortKey } from '../citiesOverview';
+import { GOVERNOR_BOOST_PERCENT, provincesOn } from '../provinces';
+import { FocusPicker, ReplacementChoice } from './ProvinceControls';
+import { cityGroups, cityRows, DEFAULT_CITY_SORT, nextSort, replacementRows, sortRows, type CityRow, type CitySort, type CitySortKey } from '../citiesOverview';
 import { growThenText } from '../cityProgress';
 import { tombCityNote, tombOnAfterOrders, tombShort } from '../goalCities';
 import './citiesOverview.css';
 import { ArmyOverview } from './ArmyOverview';
+import { useCoarsePointer } from './useCoarsePointer';
 
 const SORT_KEY = 'legatum.cities-sort.v1';
 const KEYS: CitySortKey[] = ['name', 'population', 'food', 'production', 'gold', 'science', 'defence', 'build'];
@@ -53,23 +56,16 @@ function BuildCell({ row, faction, tomb }: { row: CityRow; faction?: Faction; to
     const finishes = row.build?.turns === 1;
     return <Tip content={tombCityNote(row.growth?.state === 'growing', finishes)}><span className="co-building co-tomb" data-testid="city-tomb"><span className="co-build-top"><Icon name="goal-royal-tomb" size={14} /><span className="co-build-name">Royal Tomb</span></span><span className="co-sub">{row.build ? `${row.build.name}${finishes ? ' · 1 turn' : ' waits'}` : 'Nothing queued'}</span></span></Tip>;
   }
-  if (row.disposition === 'Pending') {
-    if (row.pendingDisposition) {
-      return <span className="co-building" data-testid="city-disposition-queued"><b>{row.pendingDisposition}</b><span className="co-sub">at turn end</span></span>;
-    }
-    return <span className="co-idle" data-testid="city-disposition-pending"><span className="co-idle-mark" aria-hidden="true">!</span><b>Conquered</b><span className="co-sub">choose Annex, Occupy, or Raze</span></span>;
-  }
-  if (row.disposition === 'Occupied') {
-    return <span className="co-building" data-testid="city-outpost"><b>{row.pendingDisposition ? `${row.pendingDisposition} at turn end` : row.occupied ? 'Occupied' : 'Occupied outpost'}</b><span className="co-sub">{row.occupied ? 'cannot build until Peace' : 'cannot build until Annexed'}</span></span>;
-  }
-  if (row.provinceManaged && !row.build) {
-    return <span className="co-building" data-testid="city-province-wait"><b>{row.colony ? 'Colony' : 'Province'}</b><span className="co-sub">{row.colony ? 'Automatic development' : 'choosing at turn end'}</span></span>;
+  if (row.occupied) return <span className="co-building" data-testid="city-held"><b>Occupied</b><span className="co-sub">until Peace settles who owns it</span></span>;
+  if (row.runsItself && !row.build) {
+    return <span className="co-building" data-testid="city-province-wait"><b>{row.colony ? 'Colony' : 'The governor'}</b><span className="co-sub">{row.colony ? 'Automatic development' : 'picks at turn end'}</span></span>;
   }
   if (row.focus && !row.build) return <span className="co-building" data-testid="city-auto-wait">Choosing at Ready</span>;
   if (row.idle || !row.build) {
     return <span className="co-idle" data-testid="city-idle"><span className="co-idle-mark" aria-hidden="true">!</span><b>Idle</b><span className="co-sub">choose what it builds</span></span>;
   }
   const b = row.build;
+  const governed = row.governed ? ` · governor, +${GOVERNOR_BOOST_PERCENT}%` : null;
   if (b.rate) {
     // A project never finishes: no fraction, no bar, no "stalled"; the per-turn result stands in. Grow with an item
     // queued after it is the exception: it ends when the city grows, so it says what starts next.
@@ -81,7 +77,7 @@ function BuildCell({ row, faction, tomb }: { row: CityRow; faction?: Faction; to
           <b className="co-turns">{b.state === 'waiting' ? 'waiting' : b.then ? 'grow once' : 'ongoing'}</b>
           {b.pending && <span className="co-pending">pending</span>}
         </span>
-        <span className="co-sub">{b.then ? growThenText(b.rate, b.then) : b.rate}</span>
+        <span className="co-sub">{b.then ? growThenText(b.rate, b.then) : b.rate}{governed}</span>
       </span>
     );
   }
@@ -96,7 +92,7 @@ function BuildCell({ row, faction, tomb }: { row: CityRow; faction?: Faction; to
         {b.pending && <span className="co-pending">pending</span>}
       </span>
       <span className="co-bar" role="progressbar" aria-label={`${b.name} progress`} aria-valuemin={0} aria-valuemax={b.cost} aria-valuenow={b.stored}><i style={{ width: `${f * 100}%` }} /></span>
-      <span className="co-sub">{b.stored}/{b.cost} {faction ? costYield(faction) : 'Production'}</span>
+      <span className="co-sub">{b.stored}/{b.cost} {faction ? costYield(faction) : 'Production'}{governed}</span>
     </span>
   );
 }
@@ -113,11 +109,15 @@ export function CitiesOverview() {
   const [selected, setSelected] = useState<number[]>([]);
   const editOrders = useGame((s) => s.editOrders);
   const closeButton = useRef<HTMLButtonElement>(null);
+  const act = useCoarsePointer() ? 'Tap' : 'Click';
   const shown = open && !!view;
   const noGold = !!view && isNoGoldPlayer(view);
   const effectiveSort = noGold && sort.key === 'gold' ? DEFAULT_CITY_SORT : sort;
   const rows = useMemo(() => (view ? sortRows(cityRows(view, orders ?? []), effectiveSort) : []), [view, orders, effectiveSort]);
   useEffect(() => setSelected([]), [view?.me]);
+  const governed = !!view && provincesOn(view);
+  const groups = view ? cityGroups(view, rows) : [];
+  const replacements = view ? replacementRows(view, rows) : [];
   const automatableRows = rows.filter((row) => row.automatable !== false);
   const chosen = selected.filter((id) => automatableRows.some((row) => row.id === id));
   const close = () => set({ citiesOpen: false });
@@ -154,18 +154,22 @@ export function CitiesOverview() {
         <button ref={closeButton} className="btn quiet co-close" onClick={close} aria-label={tab === 'cities' ? 'Close cities' : 'Close army'}>Close <kbd className="kbd">Esc</kbd></button>
       </header>
       {tab === 'army' ? <ArmyOverview view={view} orders={orders ?? []} errors={errors ?? []} readOnly={readOnly} /> : <>
-      <div className="co-automation" aria-label="Automate selected cities" data-chosen={chosen.length || undefined}>
+      {governed ? <div className="co-automation" data-testid="cities-provinces">
+        {replacements.length > 0 && <div className="co-replace" data-testid="cities-replacements"><b>You can run one more city yourself</b>
+          <ReplacementChoice view={view} rows={replacements} orders={orders ?? []} disabled={readOnly} /></div>}
+        <p className="co-help">{act} a heading to sort · {act} a city to go to it</p>
+      </div> : <div className="co-automation" aria-label="Automate selected cities" data-chosen={chosen.length || undefined}>
         <span className="co-auto-label">{chosen.length ? `${chosen.length} selected` : 'Select cities to automate'}</span>
         <button type="button" className={`btn${chosen.length ? ' primary' : ''}`} disabled={readOnly || !chosen.length} onClick={() => apply('Economy')}>Automate</button>
         <button type="button" className="btn" disabled={readOnly || !chosen.length} onClick={() => apply(null)}>Stop automating</button>
-        <p className="co-help">Click a heading to sort · Click a city to go to it</p>
-      </div>
+        <p className="co-help">{act} a heading to sort · {act} a city to go to it</p>
+      </div>}
       <div className="co-scroll" tabIndex={-1}>
         {rows.length === 0 ? <p className="co-empty">You have no cities yet. Found one with a Settler.</p> : (
-          <table className="co-table">
+          <table className={`co-table${governed ? ' governed' : ''}`}>
             <thead>
               <tr>
-                <th className="co-select"><label className="co-check"><input type="checkbox" disabled={readOnly || automatableRows.length === 0} aria-label="Select all cities" checked={chosen.length === automatableRows.length && automatableRows.length > 0} onChange={(e) => setSelected(e.target.checked ? automatableRows.map((r) => r.id) : [])} /></label></th>
+                {!governed && <th className="co-select"><label className="co-check"><input type="checkbox" disabled={readOnly || automatableRows.length === 0} aria-label="Select all cities" checked={chosen.length === automatableRows.length && automatableRows.length > 0} onChange={(e) => setSelected(e.target.checked ? automatableRows.map((r) => r.id) : [])} /></label></th>}
                 {visibleColumns.map((c) => {
                   const active = effectiveSort.key === c.key;
                   return (
@@ -181,10 +185,14 @@ export function CitiesOverview() {
                 <th className="co-go" aria-hidden="true" />
               </tr>
             </thead>
-            <tbody>
-              {rows.map((row) => (
+            {groups.map((g) => <tbody key={g.key} data-testid={g.title ? 'city-group' : undefined}>
+              {g.title && <tr className="co-group"><th scope="rowgroup" colSpan={visibleColumns.length + 1}><div>
+                <b>{g.title}</b><span className="co-sub">{g.rows.length} {g.rows.length === 1 ? 'city' : 'cities'}</span>
+                {g.province && <FocusPicker province={g.province} orders={orders ?? []} disabled={readOnly} />}
+              </div></th></tr>}
+              {g.rows.map((row) => (
                 <tr key={row.id} data-testid="city-row" data-city={row.id} className={row.idle && !tomb ? 'idle' : undefined} onClick={() => go(row)}>
-                  <td className="co-select" onClick={(e) => e.stopPropagation()}><label className="co-check"><input type="checkbox" disabled={readOnly || row.automatable === false} aria-label={`Select ${row.name}`} checked={row.automatable !== false && selected.includes(row.id)} onChange={(e) => setSelected((ids) => e.target.checked ? [...ids, row.id] : ids.filter((id) => id !== row.id))} /></label></td>
+                  {!governed && <td className="co-select" onClick={(e) => e.stopPropagation()}><label className="co-check"><input type="checkbox" disabled={readOnly || row.automatable === false} aria-label={`Select ${row.name}`} checked={row.automatable !== false && selected.includes(row.id)} onChange={(e) => setSelected((ids) => e.target.checked ? [...ids, row.id] : ids.filter((id) => id !== row.id))} /></label></td>}
                   <th scope="row" className="co-name">
                     <button type="button" className="co-city" onClick={(e) => { e.stopPropagation(); go(row); }} aria-label={`Go to ${row.name}`}>
                       {row.isCapital && <span className="co-capital" title="Capital"><Star size={9} /></span>}
@@ -202,7 +210,7 @@ export function CitiesOverview() {
                   <td className="co-go" aria-hidden="true"><span className="co-chevron">›</span></td>
                 </tr>
               ))}
-            </tbody>
+            </tbody>)}
           </table>
         )}
       </div>

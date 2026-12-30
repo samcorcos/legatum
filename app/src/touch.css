@@ -75,6 +75,8 @@
 @media (pointer: coarse) {
   :where(span.tip-trigger) { display: inline-block; }
   :root .touch-only { display: block; }
+  /* The Guide's Controls rows keep their two columns. */
+  :root .guide-definitions > .touch-only { display: grid; }
   :root .mouse-only { display: none; }
   /* Reserve the connection tip's touch target before TopBar measures it. Tip adds data-tip-static after mounting. */
   .topbar .net,

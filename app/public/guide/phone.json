@@ -56,7 +56,7 @@
     },
     {
      "k": "p",
-     "t": "A standard game ends at turn 500, when the team with the most VP wins. A Blitz game ends sooner, on score: see Victory. After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. New games always have barbarians. The lobby shows each team’s victory target. Hard AI looks a few turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses."
+     "t": "The game ends at turn 500, when the team with the most VP wins. After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. New games always have barbarians. The lobby shows each team’s victory target. Hard AI looks a few turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses."
     },
     {
      "k": "p",
@@ -608,6 +608,14 @@
     },
     {
      "k": "p",
+     "t": "**Campaigns (Beta).** Choose Campaigns under Optional rules when setting up a game. In Army, choose a city to take from an enemy you are fighting or one you hold to defend against enemies within three tiles. Assign up to ten combat units. Scouts, aircraft and locked guards cannot join. The army compares three turns of possible moves using your map. Its estimates cannot predict hidden reinforcements. It never starts a war or negotiates."
+    },
+    {
+     "k": "p",
+     "t": "Give any member a direct order and it rejoins when the order finishes. Use Edit units to remove it permanently. From the next turn, units the plan rests within three tiles of the city recover 5 extra health if they can heal normally. The campaign stops when the city changes hands, the war ends, no safe plan remains or the attack makes no progress for three turns. Defence ends after two turns without a visible enemy within three tiles. Occupation still locks the guard."
+    },
+    {
+     "k": "p",
      "t": "**Limited wars (Beta).** A city you capture is occupied, not yours. It pays nobody, gives no VP, counts for no mission, and can’t build, grow or be razed. An empire is not eliminated while it still owns an occupied city. On the map an occupied city wears stripes in its owner’s colour. An offer of Peace names the cities each side keeps. The other cities occupied by either side in this War go home. Terms that ask for the other side’s cities are demands. Terms that take its last city demand its surrender. While either side occupies a city, you may also ask for one your army never took, but not for a capital. You can ask when no city is occupied too: choose Peace in a deal, then Ask for a city."
     },
     {
@@ -624,7 +632,11 @@
     },
     {
      "k": "p",
-     "t": "**Provinces & Outposts (Beta).** Once you know Feudalism and have Roadworks (or Inca Tambos), a city can become a Provincial Seat. A Seat can manage cities within six tiles, or ten with Railways. Choose Develop, Industrialize or Fortify at the Seat. Member cities build locally to match its Pattern. Turn on Manage city manually to choose a member’s builds yourself. Freshly conquered cities choose Annex, Occupy or Raze. An Occupied outpost has no upkeep and keeps its roads and deposits active while your military unit garrisons it. You can Annex or Raze an outpost later."
+     "t": "**Provinces (Beta).** You run your first five cities. Each later city joins a province, whose governor chooses what it builds. A province holds up to five cities, each within six tiles of another. In one of its cities or on the Cities screen, choose what each governor puts first: Food, Industry, Gold, Science or a balance. What a governor chooses gets +10% Production; Egypt gets +10% build progress, or +10% surplus Food on Grow. You can order anything in a province city at normal speed, and the governor carries on when your queue is empty. Governors never build units, Walls or wonders, and they ask you before they build a Forge."
+    },
+    {
+     "k": "p",
+     "t": "You can start a mission in a province city. The governor then builds what the mission needs first, at normal speed. If you lose a city you run, you may choose a neighbouring province city to run in its place."
     },
     {
      "k": "h",
@@ -1316,42 +1328,6 @@
     },
     {
      "k": "h",
-     "t": "Blitz"
-    },
-    {
-     "k": "p",
-     "t": "The game ends after turn 40. The team with the highest score wins."
-    },
-    {
-     "k": "p",
-     "t": "Score: 100 per city, 50 per building, 40 per technology, 10 per population and 100 per VP."
-    },
-    {
-     "k": "p",
-     "t": "Every empire starts with 3 extra Settlers, and research costs half."
-    },
-    {
-     "k": "p",
-     "t": "If scores tie, the team with more VP wins. If that ties too, the team with more population wins."
-    },
-    {
-     "k": "p",
-     "t": "Anything you build, found or take on the last turn counts. An empire with no cities scores 0."
-    },
-    {
-     "k": "p",
-     "t": "Taking every rival capital wins at once, as in a standard game."
-    },
-    {
-     "k": "p",
-     "t": "Holding your team's VP target (10 VP solo, +10 per teammate) for 10 turns also wins at once."
-    },
-    {
-     "k": "p",
-     "t": "Every empire's score is public, met or not."
-    },
-    {
-     "k": "h",
      "t": "The coalition"
     },
     {
@@ -1396,7 +1372,19 @@
     },
     {
      "k": "p",
-     "t": "**Opening.** An Age’s two missions open when the Age begins, if you have finished either mission of the Age before. You can still do the one you skipped. You can score both."
+     "t": "**Opening.** An Age’s two missions open when the Age begins, if you have finished either mission of the Age before. If you have finished neither, they open one Age later. The last two need one of the Modern Age missions first. You can still do a mission you skipped, and you can score both."
+    },
+    {
+     "k": "p",
+     "t": "**Fighting.** At least seven missions in every tree need a War: you take a rival city or destroy rival units. Without a War you can score nine at most, so no empire wins in peace."
+    },
+    {
+     "k": "p",
+     "t": "**Named cities.** A mission to take a city names up to three when you begin it: the nearest rival cities to the mission’s city that fit the card. Take any one of them. A mission for two cities names up to four. You must have explored them and met their owners. They are never a teammate’s or an ally’s. If no city fits, it names the nearest of any kind. Each wears the mission’s mark on the map, and its owner is told. If one is destroyed or becomes another empire’s, the mission names the next and tells you. Cities you have already taken for it still count. One capture never counts for two missions, and your own army must take the city."
+    },
+    {
+     "k": "p",
+     "t": "**After the capture.** To hold a city, keep your army in charge of it for those turns in a row. To keep it, still own it once the War is over. To give it back, make a Peace that returns it. To bring a unit home, make Peace, then march the unit that held it to your capital."
     },
     {
      "k": "p",
@@ -1420,7 +1408,7 @@
     },
     {
      "k": "p",
-     "t": "**Prizes.** Each mission also gives a prize: Gold, units or a building. You get it once. If you lose the city, you keep the Gold and units, but a building goes with the city. If the building already stands in the city, or there is no free tile for the units, you get their Production cost in Gold. The Inca get it in Food."
+     "t": "**Prizes.** Each mission also gives a prize. Missions that need a War may give units. The others give Gold or a building. You get it once. If you lose the city, you keep the Gold and units, but a building goes with the city. If the building already stands in the city, or there is no free tile for the units, you get their Production cost in Gold. The Inca get it in Food."
     },
     {
      "k": "p",
@@ -1428,7 +1416,7 @@
     },
     {
      "k": "p",
-     "t": "**Fine points.** Open Borders or an Alliance with 2 rival teams means all of them if fewer remain. An enemy counts as destroyed only if your own units or city fought it that turn. Barbarians count as enemy units. Retaking a city you founded does not count as a capture."
+     "t": "**Fine points.** Open Borders or an Alliance with 2 rival teams means all of them if fewer remain. A rival unit counts as destroyed only if your own units or city fought it that turn. Barbarians never count. A unit sent on a journey must start in the mission’s city and come back to it; if it dies, send another. Gold in a Peace counts when a rival pays it to you as the War ends."
     },
     {
      "k": "p",
@@ -1770,11 +1758,15 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Each city earns +1 Gold for every 2 population. Every 100 Gold in your treasury earns +1 Gold a turn in interest."
+     "t": "**Strength:** Each city earns +1 Gold for every 2 population."
     },
     {
      "k": "p",
      "t": "**Price:** Military unit upkeep is triple: 3 Gold a turn instead of 1."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Every 100 Gold in your treasury earns +1 Gold a turn in interest."
     },
     {
      "k": "p",
@@ -1830,7 +1822,11 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Cities can be founded 3 tiles apart, closer than anyone else. Every city gets +1 Food."
+     "t": "**Strength:** Cities can be founded 3 tiles apart, closer than anyone else."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Each of your cities gets +1 Food."
     },
     {
      "k": "p",
@@ -1890,7 +1886,7 @@
     },
     {
      "k": "p",
-     "t": "Missions: **The queen of cities**. Everything hangs on one city. How far beyond its walls will you dare to build?"
+     "t": "Missions: **The queen of cities**. Everything hangs on one city. How far beyond its walls will you dare to reach?"
     },
     {
      "k": "h",
@@ -1930,7 +1926,7 @@
     },
     {
      "k": "p",
-     "t": "Missions: **Iron, trade and learning**. Can you feed the towns that supply your workshops and still give their inventors time to experiment?"
+     "t": "Missions: **Iron, railways and learning**. You can strike before anyone is ready. Can you build the towns, mines and railways that make it possible?"
     },
     {
      "k": "h",
@@ -1970,7 +1966,7 @@
     },
     {
      "k": "p",
-     "t": "Missions: **The edge of the map**. You sack the cities you take. What will you build that is worth staying for?"
+     "t": "Missions: **The edge of the map**. You burn the cities you take, and you fight on when you lose. What would make you stop?"
     },
     {
      "k": "h",
@@ -2158,7 +2154,11 @@
     },
     {
      "k": "p",
-     "t": "**Price:** Egypt has no Production. A city that is building doesn't grow: switch it to Grow to grow it."
+     "t": "**Price:** You have no Production."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** A city that is building doesn't grow: switch it to Grow to grow it."
     },
     {
      "k": "p",
@@ -2182,7 +2182,7 @@
     },
     {
      "k": "p",
-     "t": "Missions: **The gift of the river**. Every loaf can feed a family or raise a wall, never both. What will Egypt go hungry for?"
+     "t": "Missions: **The gift of the river**. Every loaf can feed a family or an army, never both. What will Egypt fight for, and what will it give back?"
     },
     {
      "k": "h",
@@ -2206,11 +2206,15 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Roman units gain +50% combat strength against barbarians. Clearing a camp on a valid site founds a city instead of paying Gold."
+     "t": "**Strength:** Clearing a camp on a valid site founds a city instead of paying Gold."
     },
     {
      "k": "p",
      "t": "**Price:** Barbarians spawn more camps on Rome’s frontier and prefer raiding Roman cities."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Your units get +50% strength against barbarians."
     },
     {
      "k": "p",
@@ -2306,11 +2310,19 @@
     },
     {
      "k": "p",
-     "t": "**Price:** You have no Gold. Each military unit past two costs 3 Food a turn, paid by your cities."
+     "t": "**Price:** You have no Gold."
     },
     {
      "k": "p",
-     "t": "**Strength:** Start with a Warak'aq instead of a Spearman. All Inca units spend 1 move to enter Hills or Forest (river crossings still add 1)."
+     "t": "**Price:** Each military unit past two costs 3 Food a turn, paid by your cities."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** You start with a Warak'aq instead of a Spearman."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** All Inca units spend 1 move to enter Hills or Forest (river crossings still add 1)."
     },
     {
      "k": "p",
@@ -2326,7 +2338,7 @@
     },
     {
      "k": "p",
-     "t": "Tambos compared with the Roadworks: +1 Food, costs 70 less Production, links cities within 10 tiles (14 with Railways); friendly units resting here heal +10 health faster."
+     "t": "Tambos compared with the Roadworks: +1 Food, costs 70 less Production, links cities within 10 tiles (14 with Railways); units resting here heal 10 more health."
     },
     {
      "k": "p",

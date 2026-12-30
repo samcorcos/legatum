@@ -1,37 +1,11 @@
 import { test, expect, soloContext } from '../fixtures';
 import { coreFixture } from '../../src/test/coreFixture';
 import { improvementCity } from '../../src/test/improvementsFixture';
-import { empireOfPlayer } from '../../src/empires';
 import { ring, tileIndex } from '../../src/hex';
-import { pluralName } from '../../src/plural';
-import { SIZES, frameHall, loadFixture, selectThing, shot, stageHallReport, type GameWindow } from './helpers';
+import { SIZES, frameHall, loadFixture, shot, stageHallReport, type GameWindow } from './helpers';
 
 for (const size of SIZES) test.describe(`world wonders ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
-
-  test('a city building a wonder a met rival also builds warns with both paces', async ({ page }) => {
-    const fixture = improvementCity({ techs: ['Masonry'] });
-    await loadFixture(page, coreFixture(fixture), 12);
-    const city = fixture.cities[0];
-    const rival = await page.evaluate((id) => {
-      const s = (window as unknown as GameWindow).legatum.getState();
-      const v = s.views![s.seat];
-      const rival = v.players.find((p) => p.id !== v.me && v.diplomacy.met?.includes(p.team))!;
-      const views = [...s.views!];
-      views[s.seat] = { ...v, units: v.units.filter((u) => u.owner !== v.me),
-        great_works: [...(v.great_works ?? []).filter((w) => w.player !== rival.id),
-          { player: rival.id, completed: null, building: 'MaribDam', city: null, progress: 200, cost: 240, production_per_turn: 20, turns: null, blocker: null }],
-        cities: v.cities.map((c) => c.id !== id || !c.detail ? c : { ...c, detail: { ...c.detail,
-          producing: { kind: 'Wonder', building: 'MaribDam', tile: { q: c.pos.q + 1, r: c.pos.r } }, production_stall: null } }) };
-      s.set({ views });
-      return { id: rival.id, view: views[s.seat] };
-    }, city.id);
-    await selectThing(page, 'city', city.id);
-    // gate-allow: the article now comes from data.ts theName(), which still prints "the" before these names
-    await expect(page.locator('.production-warning')).toContainText(`${empireOfPlayer(rival.view, rival.id)} ${pluralName(empireOfPlayer(rival.view, rival.id)) ? 'are' : 'is'} also building the Marib Dam and should finish in about 2 turns`);
-    await page.mouse.move(5, size.height / 2);
-    await shot(page, size, 'marib-dam-race-warning');
-  });
 
   test('wonder capture: the builder regains and loses a world wonder city', async ({ page, browser, baseURL }) => {
     const stageWonderCapture = async (p: import('@playwright/test').Page, regained: boolean) => {

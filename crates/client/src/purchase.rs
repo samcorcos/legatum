@@ -76,12 +76,14 @@ pub fn spent_elsewhere(view: &PlayerView, orders: &[Order], city: Option<CityId>
 
 /// TS `cityAutomationFocus`: whether the city picks its own builds after this turn's edit.
 pub fn city_automated(view: &PlayerView, orders: &[Order], city: CityId) -> bool {
-    if let Some(target) = view.cities.iter().find(|c| c.id == city)
-        && (target
-            .detail
-            .as_deref()
-            .is_some_and(crate::plan::is_unannexed_outpost)
-            || crate::plan::is_province_managed_member(view, target, orders))
+    // Governors replace Automate, and an occupied city or a colony has none.
+    if view.rule_experiments.provinces
+        || view
+            .cities
+            .iter()
+            .find(|c| c.id == city)
+            .and_then(|c| c.detail.as_ref())
+            .is_some_and(|d| d.occupied || d.colony)
     {
         return false;
     }

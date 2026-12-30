@@ -8,6 +8,7 @@ import { WasmClient } from '../wasmClient';
 import { useGame } from '../store';
 import { BUILDING_NAME, BUILDING_STATS, GREAT_WORKS, TECHS, greatWorkRequirement, theName } from '../data';
 import type { BuildingKind, CityId } from '../types';
+import { missionTree } from '../missions/catalog';
 import { CityPanel } from './CityPanel';
 import { VpTrack } from './VpTrack';
 
@@ -45,8 +46,9 @@ describe.skipIf(!available)('Bicycle victory routes through the WASM app boundar
     const cost = BUILDING_STATS[building].cost;
     saved.cities[ids[0]].production_stored = cost - 1;
     for (const tile of saved.map.tiles) if (tile.owner === 1) tile.owner = 0;
-    // Germany's Industrial mission asks this city for a world wonder.
-    saved.players[0].missions = { 15: { city: ids[0], city_name: saved.cities[ids[0]].name, started: saved.turn, base_population: 8, active: true, counts: [0, 0] } };
+    // A German mission asks this city for a world wonder.
+    const wonder = missionTree('Germany')!.missions.find((m) => m.wonder !== undefined)!;
+    saved.players[0].missions = { [(wonder.chapter - 1) * 2 + wonder.route]: { city: ids[0], city_name: saved.cities[ids[0]].name, started: saved.turn, base_population: 8, active: true, counts: wonder.deeds.map(() => 0) } };
     client.load(JSON.stringify(saved).replace(/"u64:(\d+)"/g, '$1'));
     const view = client.view(0), city = view.cities.find((c) => c.id === ids[0])!;
     const unlock = view.research.unlocks.find((u) => u.item.kind === 'Building' && u.item.building === building)!;

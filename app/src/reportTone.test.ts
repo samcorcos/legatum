@@ -152,12 +152,8 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['theirs', ev({ type: 'CityFounded', city: 5, owner: 2, name: 'Far', at }), 'neutral'],
   ],
   ProvinceFormed: [
-    ['yours', ev({ type: 'ProvinceFormed', owner: 0, seat: 1, name: 'Beacon', at }), 'good'],
-    ['theirs', ev({ type: 'ProvinceFormed', owner: 2, seat: 5, name: 'Far', at }), 'neutral'],
-  ],
-  CityDispositionSet: [
-    ['yours', ev({ type: 'CityDispositionSet', owner: 0, city: 5, disposition: 'Occupy' }), 'good'],
-    ['theirs', ev({ type: 'CityDispositionSet', owner: 2, city: 1, disposition: 'Annex' }), 'neutral'],
+    ['yours', ev({ type: 'ProvinceFormed', owner: 0, city: 1, name: 'Beacon', at }), 'good'],
+    ['theirs', ev({ type: 'ProvinceFormed', owner: 2, city: 5, name: 'Far', at }), 'neutral'],
   ],
   FlowerWars: [['yours', ev({ type: 'FlowerWars', city: 1, owner: 0, population: 3 }), 'good'], ['theirs', ev({ type: 'FlowerWars', city: 1, owner: 2, population: 3 }), 'neutral']],
   CityGrew: [['yours', ev({ type: 'CityGrew', city: 1, owner: 0, population: 3 }), 'good']],
@@ -214,6 +210,10 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   MegaprojectStarted: [['theirs', ev({ type: 'MegaprojectStarted', city: 5, owner: 2, building: 'GreatLibrary' }), 'neutral']],
   MissionBegun: [['you begin one', ev({ type: 'MissionBegun', player: 0, chapter: 1, route: 1, city: 1, name: 'Tver' }), 'neutral']],
   MissionCompleted: [['yours', ev({ type: 'MissionCompleted', player: 0, chapter: 1, route: 1, city: 1, name: 'Tver', vp: 1 }), 'good'], ['a rival’s', ev({ type: 'MissionCompleted', player: 2, chapter: 1, route: 1, city: 4, name: 'Kiev', vp: 1 }), 'neutral']],
+  MissionTarget: [
+    ['your mission names a city', ev({ type: 'MissionTarget', player: 0, chapter: 1, route: 1, city: 4, name: 'Kiev', owner: 2, why: 'found' }), 'neutral'],
+    ['a rival’s names yours', ev({ type: 'MissionTarget', player: 2, chapter: 1, route: 1, city: 1, name: 'Beacon', owner: 0, why: 'found' }), 'bad'],
+  ],
   MissionLost: [['yours', ev({ type: 'MissionLost', player: 0, chapter: 4, route: 1, name: 'Tver', vp: 2 }), 'bad'], ['a rival’s', ev({ type: 'MissionLost', player: 2, chapter: 4, route: 1, name: 'Kiev', vp: 2 }), 'good']],
   EraEntered: [
     ['yours', ev({ type: 'EraEntered', player: 0, era: 2, first: true }), 'good'],

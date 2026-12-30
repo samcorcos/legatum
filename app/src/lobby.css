@@ -407,25 +407,6 @@ select.lobby-select option {
 .lobby-victory-lede:last-child {
   margin-bottom: 0;
 }
-.lobby-blitz-rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 10px;
-}
-.lobby-blitz-row {
-  display: grid;
-  grid-template-columns: 18px 1fr;
-  gap: 8px;
-  align-items: start;
-  font: italic 400 15px/1.4 var(--display);
-  color: var(--ink-2);
-}
-.lobby-blitz-icon {
-  margin-top: 3px;
-  color: var(--accent);
-}
 .team-targets {
   display: grid;
   border-top: 1px solid var(--rule);
@@ -742,7 +723,7 @@ select.lobby-select option {
   font-weight: 400;
   color: var(--muted);
 }
-/* Optional Beta rules under Advanced settings (Provinces & Outposts). */
+/* Optional Beta rules under Advanced settings (Provinces). */
 .lobby-mode-list {
   display: grid;
   gap: 8px;
@@ -762,16 +743,12 @@ select.lobby-select option {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 8%, var(--panel));
 }
-.lobby-mode-row.disabled {
-  opacity: 0.65;
-  cursor: default;
-}
 @media (hover: hover) {
-  .lobby-mode-row:hover:not(.disabled) {
+  .lobby-mode-row:hover {
     border-color: var(--control-border);
     background: var(--tip-bg);
   }
-  .lobby-mode-row.on:hover:not(.disabled) {
+  .lobby-mode-row.on:hover {
     border-color: var(--accent);
     background: color-mix(in srgb, var(--accent) 12%, var(--panel));
   }

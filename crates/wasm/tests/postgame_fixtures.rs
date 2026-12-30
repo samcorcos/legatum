@@ -18,9 +18,12 @@ const RIVAL_WIN: &str =
 fn load_game(raw: &str, wrapped: bool) -> Game {
     if wrapped {
         let wrapper: Value = serde_json::from_str(raw).unwrap();
-        Game::from_save_json(wrapper["game"].as_str().unwrap()).unwrap()
+        Game::from_save_json(
+            &legatum_wasm::json::fixture_state(wrapper["game"].as_str().unwrap()).unwrap(),
+        )
+        .unwrap()
     } else {
-        Game::from_save_json(raw).unwrap()
+        Game::from_save_json(&legatum_wasm::json::fixture_state(raw).unwrap()).unwrap()
     }
 }
 
@@ -53,19 +56,13 @@ fn narrow_input_json(view: &PlayerView) -> String {
         .players
         .iter()
         .map(|p| {
-            let mut obj = json!({
+            json!({
                 "id": p.id,
                 "name": p.name,
                 "faction": p.faction,
                 "team": p.team,
                 "alive": p.alive,
-            });
-            if !p.score.is_empty() {
-                obj.as_object_mut()
-                    .unwrap()
-                    .insert("score".into(), json!(p.score));
-            }
-            obj
+            })
         })
         .collect();
     let standings: Vec<Value> = view
@@ -76,7 +73,6 @@ fn narrow_input_json(view: &PlayerView) -> String {
     json!({
         "me": view.me,
         "team": view.team,
-        "finished": view.finished,
         "winner": view.winner,
         "players": players,
         "standings": standings,

@@ -2,11 +2,9 @@
 //! `GameHistory::during_play` for the charts until then) for the web report. Every number is one the core recorded: this
 //! file only picks, sorts, counts and words them.
 
-use crate::deals::thousands;
 use crate::diplomacy::plural_people;
 use crate::report::{cap, with_the};
 use legatum_core::history::{Chronicle, EmpireHistory};
-use legatum_core::scoring::ScorePart;
 use legatum_core::state::GameState;
 use legatum_core::view::PlayerView;
 use legatum_core::{BuildingKind, Faction, PlayerId, TeamId};
@@ -23,17 +21,13 @@ pub struct GameReport {
     /// First and last recorded turns.
     pub first_turn: u32,
     pub last_turn: u32,
-    /// A score game (Blitz): empires rank by final score.
-    pub scored: bool,
-    /// The score decided it: false when a score game ended early (a VP hold, the last capital or the last team standing).
-    pub decided_on_score: bool,
-    /// The VP target the chart draws: None when the score decided the game or when any team has more than one empire.
+    /// The VP target the chart draws: None when any team has more than one empire.
     pub target: Option<u32>,
     /// Whether the record starts mid-game (a save from before history was kept).
     pub partial: bool,
     /// True in AI-vs-AI observer games where no seat is "You".
     pub neutral: bool,
-    /// Ordered: winners first, then by final score in a score game, then by final VP, then (in a score game) by population, then alive, then seat.
+    /// Ordered: winners first, then by final VP, then alive, then seat.
     pub empires: Vec<ReportEmpire>,
     /// The turn the first empire entered each era (2..=9).
     pub eras: Vec<EraBand>,
@@ -99,7 +93,6 @@ pub struct TimelineEntry {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct StatRow {
     pub empire_id: PlayerId,
-    pub score: u32,
     pub vp: u32,
     pub peak_vp: u32,
     pub cities: u32,
@@ -136,7 +129,6 @@ pub struct Entry {
 pub struct PostGameInput {
     pub me: PlayerId,
     pub team: TeamId,
-    pub finished: bool,
     #[serde(default)]
     pub winner: Option<TeamId>,
     pub players: Vec<PostGamePlayer>,
@@ -153,8 +145,6 @@ pub struct PostGamePlayer {
     pub faction: Faction,
     pub team: TeamId,
     pub alive: bool,
-    #[serde(default)]
-    pub score: Vec<(ScorePart, u32, u32)>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -196,7 +186,6 @@ struct PlayerRef<'a> {
     faction: Faction,
     team: TeamId,
     alive: bool,
-    score: &'a [(ScorePart, u32, u32)],
 }
 
 struct EmpireSeriesRef<'a> {
@@ -243,7 +232,6 @@ impl<'a> From<&'a PostGameEmpireHistory> for EmpireSeriesRef<'a> {
 struct InputRef<'a> {
     me: PlayerId,
     team: TeamId,
-    finished: bool,
     winner: Option<TeamId>,
     players: Vec<PlayerRef<'a>>,
     standings: Vec<(usize, u32)>,
@@ -258,7 +246,6 @@ impl<'a> InputRef<'a> {
         Some(Self {
             me: view.me,
             team: view.team,
-            finished: view.finished,
             winner: view.winner,
             players: view
                 .players
@@ -269,7 +256,6 @@ impl<'a> InputRef<'a> {
                     faction: p.faction,
                     team: p.team,
                     alive: p.alive,
-                    score: &p.score,
                 })
                 .collect(),
             standings: view
@@ -288,7 +274,6 @@ impl<'a> InputRef<'a> {
         Some(Self {
             me: input.me,
             team: input.team,
-            finished: input.finished,
             winner: input.winner,
             players: input
                 .players
@@ -299,7 +284,6 @@ impl<'a> InputRef<'a> {
                     faction: p.faction,
                     team: p.team,
                     alive: p.alive,
-                    score: &p.score,
                 })
                 .collect(),
             standings: input
@@ -311,10 +295,6 @@ impl<'a> InputRef<'a> {
             empires: h.empires.iter().map(EmpireSeriesRef::from).collect(),
             chronicle: &h.chronicle,
         })
-    }
-
-    fn is_score_game(&self) -> bool {
-        self.players.iter().any(|p| !p.score.is_empty())
     }
 
     fn player_name(&self, p: &PlayerRef<'a>) -> String {
@@ -364,7 +344,6 @@ struct Empire {
     winner: bool,
     alive: bool,
     fell: Option<u32>,
-    score: u32,
 }
 
 /// The report, or None while the game goes on or without a record of it. `neutral` is for AI-vs-AI observer games where no seat is "You".
@@ -395,31 +374,19 @@ pub fn game_report_from_state(
         return None;
     }
     let me = state.players.iter().find(|p| p.id == player)?;
-    let scores: Vec<Vec<(ScorePart, u32, u32)>> = if state.setup.rule_experiments.score_victory {
-        state
-            .players
-            .iter()
-            .map(|p| legatum_core::scoring::score_parts(state, p.id))
-            .collect()
-    } else {
-        vec![Vec::new(); state.players.len()]
-    };
     let input = InputRef {
         me: player,
         team: me.team,
-        finished: state.finished,
         winner: state.winner,
         players: state
             .players
             .iter()
-            .zip(&scores)
-            .map(|(p, score)| PlayerRef {
+            .map(|p| PlayerRef {
                 id: p.id,
                 name: &p.name,
                 faction: p.faction,
                 team: p.team,
                 alive: p.alive,
-                score,
             })
             .collect(),
         standings: state
@@ -450,15 +417,13 @@ fn build_report(input: &InputRef<'_>, neutral: bool) -> Option<GameReport> {
         return None;
     }
     let last_turn = input.first_turn + turns - 1;
-    let score_game = input.is_score_game();
-    let on_score = decided_on_score(input);
     let solo = input.standings.iter().all(|(len, _)| *len == 1);
     let target = input
         .standings
         .first()
         .map(|(_, t)| *t)
-        .filter(|t| solo && !on_score && input.standings.iter().all(|(_, s)| s == t));
-    let empires = empires(input, last_turn, score_game, neutral);
+        .filter(|t| solo && input.standings.iter().all(|(_, s)| s == t));
+    let empires = empires(input, last_turn, neutral);
     let mut timeline: Vec<Told> = input
         .chronicle
         .iter()
@@ -508,8 +473,6 @@ fn build_report(input: &InputRef<'_>, neutral: bool) -> Option<GameReport> {
         story: story_entries,
         first_turn: input.first_turn,
         last_turn,
-        scored: score_game,
-        decided_on_score: on_score,
         target,
         partial: input.first_turn > 1,
         neutral,
@@ -521,7 +484,7 @@ fn build_report(input: &InputRef<'_>, neutral: bool) -> Option<GameReport> {
     })
 }
 
-fn empires(input: &InputRef<'_>, last_turn: u32, score_game: bool, neutral: bool) -> Vec<Empire> {
+fn empires(input: &InputRef<'_>, last_turn: u32, neutral: bool) -> Vec<Empire> {
     let mut fell = BTreeMap::new();
     for c in input.chronicle {
         if let Chronicle::Eliminated { turn, player } = c {
@@ -548,39 +511,15 @@ fn empires(input: &InputRef<'_>, last_turn: u32, score_game: bool, neutral: bool
                 winner: input.winner == Some(p.team),
                 alive: p.alive,
                 fell: fell.get(&p.id).copied().or((!p.alive).then_some(last_turn)),
-                score: p.score.iter().map(|(_, _, points)| points).sum(),
             }
         })
         .collect();
     empires.sort_by_key(|e| {
         let s = input.series_for(e.id);
         let vp = i64::from(s.and_then(|x| x.vp.last().copied()).unwrap_or(0));
-        let population = if score_game {
-            i64::from(s.and_then(|x| x.population.last().copied()).unwrap_or(0))
-        } else {
-            0
-        };
-        Reverse((e.winner, e.score, vp, population, e.alive, Reverse(e.id)))
+        Reverse((e.winner, vp, e.alive, Reverse(e.id)))
     });
     empires
-}
-
-/// Whether the score decided a score game: not one that ended early on a VP hold or the last capital.
-fn decided_on_score(input: &InputRef<'_>) -> bool {
-    input.is_score_game()
-        && (!input.finished
-            || input
-                .chronicle
-                .iter()
-                .find_map(|c| match c {
-                    Chronicle::Won { reason, .. } => {
-                        Some(reason.contains(" has the highest score ("))
-                    }
-                    Chronicle::Drawn { .. } => Some(true),
-                    _ => None,
-                })
-                // Neither won nor drawn: the players ended it before the score was final.
-                .unwrap_or(false))
 }
 
 fn stat_row(e: &Empire, input: &InputRef<'_>) -> StatRow {
@@ -612,7 +551,6 @@ fn stat_row(e: &Empire, input: &InputRef<'_>) -> StatRow {
     }
     StatRow {
         empire_id: e.id,
-        score: e.score,
         vp: s.and_then(|x| x.vp.last().copied()).unwrap_or(0),
         peak_vp: s.and_then(|x| x.vp.iter().copied().max()).unwrap_or(0),
         cities: s.and_then(|x| x.cities.last().copied()).unwrap_or(0),
@@ -1128,13 +1066,6 @@ fn victory_suffix(reason: &str) -> String {
         format!(" by holding the {target} VP target for {turns} turns")
     } else if let Some([vp]) = numbers(" has the most VP (", ") at the turn limit").as_deref() {
         format!(" with the most VP ({vp}) at the turn limit")
-    } else if let Some([score]) =
-        numbers(" has the highest score (", ") at the turn limit").as_deref()
-    {
-        format!(
-            " with the highest score ({}) at the turn limit",
-            thousands(*score as i32)
-        )
     } else if reason.ends_with(" holds the last capital: every rival's capital has fallen") {
         " by holding the last capital".into()
     } else if reason.ends_with(" is the last team standing") {
@@ -1190,7 +1121,6 @@ mod tests {
     use super::*;
     use legatum_core::Terrain;
     use legatum_core::history::GameHistory;
-    use legatum_core::scoring::ScorePart;
     use legatum_core::state::{GameSetup, Map, PlayerSetup};
     use legatum_core::view::player_view;
 
@@ -1320,7 +1250,6 @@ mod tests {
             barbarians: false,
             rule_experiments: Default::default(),
             deals: true,
-            blitz: false,
             industry: false,
         };
         let state = legatum_core::game::blank_game(&setup, Map::new(8, 6, Terrain::Grassland));
@@ -1357,10 +1286,6 @@ mod tests {
             (
                 "AI 2 has the most VP (8) at the turn limit",
                 " with the most VP (8) at the turn limit",
-            ),
-            (
-                "AI 2 has the highest score (12400) at the turn limit",
-                " with the highest score (12,400) at the turn limit",
             ),
             (
                 "AI 2 holds the last capital: every rival's capital has fallen",
@@ -1425,118 +1350,6 @@ mod tests {
         };
         assert_eq!((stat(0).captured, stat(0).lost), (1, 0));
         assert_eq!((stat(1).captured, stat(1).lost), (0, 1));
-    }
-
-    #[test]
-    fn ranks_score_game_by_final_score_without_vp_target() {
-        let mut h = base_history();
-        h.empires.push(empire_history(&[0, 0, 0, 0, 0, 0]));
-        h.chronicle = vec![won(
-            6,
-            1,
-            "AI 2 has the highest score (900) at the turn limit",
-        )];
-        let mut v = finished_view(
-            &[
-                Faction::Switzerland,
-                Faction::Mongols,
-                Faction::Sparta,
-                Faction::Rome,
-            ],
-            Some(h),
-        );
-        v.winner = Some(TeamId(1));
-        for (p, pts) in v.players.iter_mut().zip([300u32, 900, 0, 500]) {
-            p.score = vec![(ScorePart::Cities, 1, pts)];
-        }
-        let report = game_report(&v).unwrap();
-        let ranked: Vec<_> = report
-            .stats
-            .iter()
-            .map(|r| (r.empire_id.0, r.score))
-            .collect();
-        assert_eq!(ranked, [(1, 900), (3, 500), (0, 300), (2, 0)]);
-        assert!(report.scored && report.decided_on_score && report.target.is_none());
-        let non_score = game_report(&sample_view(Some(base_history()))).unwrap();
-        assert!(!non_score.scored && non_score.target == Some(10));
-    }
-
-    #[test]
-    fn decided_on_score_reads_win_reason_and_breaks_vp_tie_by_population() {
-        let run = |reason: &str| {
-            let (mut e1, mut e2) = (empire_history(&[1, 1]), empire_history(&[1, 1]));
-            e1.population = vec![5, 6];
-            e2.population = vec![5, 9];
-            let h = GameHistory {
-                first_turn: 1,
-                empires: vec![empire_history(&[1, 2]), e1, e2],
-                chronicle: vec![won(6, 0, reason)],
-                ..Default::default()
-            };
-            let mut v = finished_view(
-                &[Faction::Switzerland, Faction::Mongols, Faction::Sparta],
-                Some(h),
-            );
-            for p in &mut v.players {
-                p.score = vec![(ScorePart::Cities, 1, 300)];
-            }
-            game_report(&v).unwrap()
-        };
-        let by_score = run("Player 1 has the highest score (300) at the turn limit");
-        assert!(by_score.decided_on_score && by_score.target.is_none());
-        assert_eq!(
-            by_score.empires.iter().map(|e| e.id.0).collect::<Vec<_>>(),
-            [0, 2, 1]
-        );
-        let by_hold = run("Player 1 held 10 of 10 VP for 10 turns");
-        assert!(by_hold.scored && !by_hold.decided_on_score && by_hold.target == Some(10));
-        assert!(
-            !run("Player 1 holds the last capital: every rival's capital has fallen")
-                .decided_on_score
-        );
-    }
-
-    #[test]
-    fn a_drawn_score_game_is_told_by_score() {
-        // `Chronicle::Drawn` keeps no reason, so every draw in a score game counts as one on score.
-        let input = PostGameInput {
-            me: PlayerId(0),
-            team: TeamId(0),
-            finished: true,
-            winner: None,
-            players: [Faction::Switzerland, Faction::Mongols, Faction::Sparta]
-                .into_iter()
-                .zip([900, 600, 0])
-                .enumerate()
-                .map(|(i, (faction, score))| PostGamePlayer {
-                    id: PlayerId(i as u8),
-                    name: format!("Player {}", i + 1),
-                    faction,
-                    team: TeamId(i as u8),
-                    alive: i != 2,
-                    score: vec![(ScorePart::Cities, 1, score)],
-                })
-                .collect(),
-            standings: (0..3)
-                .map(|i| PostGameStanding {
-                    members: vec![PlayerId(i)],
-                    target: 10,
-                })
-                .collect(),
-            history: Some(PostGameHistory {
-                first_turn: 1,
-                empires: [0, 1, 0]
-                    .into_iter()
-                    .map(|vp| PostGameEmpireHistory {
-                        vp: vec![vp; 6],
-                        ..Default::default()
-                    })
-                    .collect(),
-                chronicle: vec![Chronicle::Drawn { turn: 6 }],
-            }),
-        };
-        let r = game_report_from_input(&input, false).unwrap();
-        assert!(r.decided_on_score && r.target.is_none());
     }
 
     #[test]
@@ -1710,10 +1523,6 @@ mod tests {
             (
                 "has the most VP (8) at the turn limit",
                 " with the most VP (8) at the turn limit",
-            ),
-            (
-                "has the highest score (12400) at the turn limit",
-                " with the highest score (12,400) at the turn limit",
             ),
             ("won another way", ""),
         ] {

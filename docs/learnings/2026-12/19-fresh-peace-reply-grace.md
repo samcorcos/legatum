@@ -1,5 +1,7 @@
 ## 2026-12-19: 1-turn drift grace on freshly-arrived Peace replies (#2239 / PR #2244)
 
+**Correction (2026-12-30, #4125).** The original check below missed arrival. Both a new offer and a live quote can have `created_turn == v.turn`. Only actual replies get the allowances, on arrival or one turn later. See [the corrected timing and tests](30-peace-offer-arrival.md).
+
 - **Cause.** In a human Rome playtest (`web-1797639535187`, T25–T28), the player clicked "What would it take?" on Germany (`-21` Gold for Peace, Germany's exact `truce_cap` at `65` Gold), proposed `-21` on T25, and retreated Unit 22 expecting Peace. Germany even proposed Peace itself on T25, yet declined `-21` on T26 before accepting the identical `-21` on T28. Unlike #2100 (where Sparta spent 144 Gold the same turn, see `16-deal-quote-vs-answer.md`), here small Turn `T` resolution shifts (treasury/strength/Walls + pulling back a unit out of sight) flipped a razor-thin Turn `T` quote to a decline on Turn `T+1`.
 - **What changed.** Preserved `suggest_deal_gold`'s exact same-turn contract (`created_turn == v.turn`), and added a small 1-turn drift grace only when answering a freshly-arrived incoming `TreatyKind::Peace` proposal (`p.from == other && p.created_turn + 1 == v.turn`, across Easy, Normal, and Hard since all difficulties quote and answer on Turn `T+1`):
   1. `crates/ai/src/deals.rs::deal_response_with_veto`: `10%` (min `2` Gold, capped at liquid `deal_gold`) grace on `truce_cap`, `price / 20` (min `2` Gold) grace on winning tribute, and `+5` grace on the base score.

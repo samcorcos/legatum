@@ -86,7 +86,6 @@ mod rome_found_now;
 mod rome_opening;
 mod rome_second_war;
 mod runaway;
-mod score_race;
 mod scripted;
 pub mod search;
 mod settlement;

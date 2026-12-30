@@ -66,6 +66,10 @@ export function feedbackForTurn(events: readonly Event[], viewer: PlayerView, pr
       case 'GreatWorkCompleted':
         if (e.player === viewer.me && !e.again) calls.add('greatWork');
         break;
+      // A rival's mission has named a city of yours.
+      case 'MissionTarget':
+        if (e.owner === viewer.me && e.player !== viewer.me) calls.add('warning');
+        break;
       case 'MissionLost':
         if (e.player === viewer.me) calls.add(e.vp > 0 ? 'vpLost' : 'warning');
         break;

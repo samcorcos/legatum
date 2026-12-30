@@ -1,3 +1,4 @@
+import { campaignPlans } from '../campaigns';
 import { glideSegment } from './glideSegment';
 import type { Walk } from './unitPoses';
 import { chooseMap, mapFailed, previewEnabled, useMapDisplay } from '../platform/mapDisplay';
@@ -345,13 +346,13 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const v = views?.[seat];
     if (!report || !v) return null;
     const list = battleCues(report.events[seat] ?? [], v);
-    return list.length ? { list, start: performance.now() } : null;
+    return list.length ? { list, table: battleCues(report.events[seat] ?? [], v, '3d'), start: performance.now() } : null;
   }, [report, seat]); // eslint-disable-line react-hooks/exhaustive-deps
   // A fight you asked to see again shows its own results, never the rest of the turn's (#2428).
   const replayed = anim?.plan?.queue?.replay ? anim.plan.queue.beats[0] : null;
   const ownCues = useMemo(() => {
     const v = views?.[seat];
-    return replayed && v ? { list: replayCues(replayed, v), start: performance.now() } : null;
+    return replayed && v ? { list: replayCues(replayed, v), table: replayCues(replayed, v, '3d'), start: performance.now() } : null;
   }, [replayed, seat]); // eslint-disable-line react-hooks/exhaustive-deps
   // Once a replay starts the turn's own figures are done: skipping it early never brings them back.
   if (replayed && turnCues) turnCues.start = -Infinity;
@@ -711,12 +712,15 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     return ids;
   }, [view, orders, orderErrors]);
 
+  const campaignTargets = useMemo(() => view ? campaignPlans(view, orders)
+    .filter(p => !p.group.stopped).map(p => ({ at: p.group.at, defend: p.group.owner === view.me })) : [], [view, orders]);
   const pendingLines = useMemo(() => {
     if (!view) return [];
     // An aircraft's strike, recon or rebase keeps a line from its base, as a land unit's order does (the card moves on).
     const lines: { from: Hex; to: Hex; attack: boolean; air?: 'strike' | 'recon' | 'rebase' }[] = airOrderLines(view, orders, orderErrors);
     const seen = new Set<number>();
-    for (const [i, o] of orders.entries()) {
+    const planned = campaignPlans(view, orders).flatMap(p => p.orders);
+    for (const [i, o] of [...orders, ...planned].entries()) {
       if (o.type !== 'MoveUnit' && o.type !== 'MoveUnitPath' && o.type !== 'RangedAttack') continue;
       // An order that will fail never looks accepted: no line, and the unit's mark says it needs fixing.
       if (orderErrors?.some((e) => e.index === i)) continue;
@@ -852,6 +856,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     pathInfo,
     pathAttack,
     pathDoomed: previewDoomed,
+    campaignTargets,
     pendingLines,
     pendingMarks,
     wingMarks,
@@ -874,7 +879,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     lensTiles,
     overlays,
     yieldTiles: overlayTiles.yields,
-    cues: null as { list: MapCue[]; start: number } | null,
+    cues: null as { list: MapCue[]; table: MapCue[]; start: number } | null,
     arrow: null as { from: Hex | null; to: Hex; start: number } | null,
     pings: livePings,
     focus,
@@ -886,7 +891,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     celebration,
     siege,
   });
-  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityFocuses, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, focus, cityPins, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
+  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, campaignTargets, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityFocuses, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, focus, cityPins, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
   // Redraw only when something the map draws changed: a render for a card or a panel leaves the canvas alone.
   // A change of the tile under the pointer alone repaints only the hover mark and the route (hoverClipBoxes in 2D,
   // full 2D overlay over the unchanged 3D board unless a selected Settler's founding ring moved on TablePage).
@@ -943,11 +948,15 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         const origin = { x: r.width / 2, y: r.height / 2 };
         const bounds = { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 }, obstacles = hudObstacles(canvas, game);
         const roomy = Math.max(selection ? 100 : 48, HEX_SIZE * zoom + 24);
-        const withBanner = bannerRoom(focus.hex, zoom, roomy);
-        // A small window's clear band can be too short for the roomy margin: the tile itself in view still beats none.
-        const visible = (withBanner && visibleTilePoint(origin, withBanner, bounds, obstacles))
+        // In the gap beside a report, give up the extra space around the tile before its banner.
+        const tight = HEX_SIZE * zoom + 8;
+        const withBanner = (room: number) => {
+          const margin = bannerRoom(focus.hex, zoom, room);
+          return margin && visibleTilePoint(origin, margin, bounds, obstacles);
+        };
+        const visible = withBanner(roomy) ?? withBanner(tight)
           ?? visibleTilePoint(origin, roomy, bounds, obstacles)
-          ?? visibleTilePoint(origin, HEX_SIZE * zoom + 8, bounds, obstacles);
+          ?? visibleTilePoint(origin, tight, bounds, obstacles);
         if (visible) p = panned({ ...start, ...p }, { w: r.width, h: r.height }, origin, visible);
       }
     }
@@ -1012,7 +1021,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const at = selection.kind === 'unit' ? view.units.find((u) => u.id === selection.id)?.pos
       : view.cities.find((c) => c.id === (selection.kind === 'air'
         ? view.aircraft?.find((p) => p.id === selection.id)?.city : selection.id))?.pos;
-    const canvas = canvasRef.current, game = canvas?.closest('.game');
+    const canvas = canvasRef.current, game = canvas?.closest<HTMLElement>('.game');
     if (!at || !canvas || !game) return;
     let cancelPending = () => {};
     let glideToken = 0;
@@ -1088,14 +1097,15 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       aimFrom ??= { x: e.clientX, y: e.clientY };
       if (Math.hypot(e.clientX - aimFrom.x, e.clientY - aimFrom.y) > 8) cancel();
     };
-    canvas.addEventListener('pointermove', aim);
+    // The unit panel can open under the pointer and receive every move on the way to the next tile.
+    game.addEventListener('pointermove', aim, true);
     canvas.addEventListener('pointerdown', cancel);
     canvas.addEventListener('wheel', cancel);
     canvas.addEventListener('keydown', cancel);
     schedule();
     return () => {
       cancel(); observer.disconnect();
-      canvas.removeEventListener('pointermove', aim);
+      game.removeEventListener('pointermove', aim, true);
       canvas.removeEventListener('pointerdown', cancel);
       canvas.removeEventListener('wheel', cancel);
       canvas.removeEventListener('keydown', cancel);
@@ -1420,6 +1430,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       const animating = fxRunning || momentsRunning || glideRunning || !!played;
       // On the 3D table only a selected piece's badge breathes: the mark on the page lies still.
       const pulse = !still && !!f.selection && (!onTable || !!lastRing) && t - lastPulse > 33;
+      const cueList = onTable ? f.cues?.table : f.cues?.list;
       const cueDelay = plan ? (hex: Hex) => plan.cueDelay.get(`${hex.q},${hex.r}`) ?? 0 : undefined;
       const cueSpan = CUE_HOLD_MS + CUE_FADE_MS + 100 + (plan ? Math.max(0, ...plan.cueDelay.values()) : 0);
       // When combat playback is active, evaluate battle cues on the same rate-scaled clock as `plan.cueDelay`
@@ -1627,6 +1638,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         overlays: f.overlays,
         yieldTiles: f.yieldTiles,
         lensAvoid: panels.current,
+        panelFaces: panelFaces.current,
         compass: compassFace.current,
         selectedUnit: f.selection?.kind === 'unit' ? f.selection.id : null,
         selectedAir,
@@ -1637,6 +1649,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         pathDoomed: f.pathDoomed,
         pathUnreachable: f.pathInfo?.unreachable ?? null,
         pathRisk: f.pathInfo?.risk?.hex ?? null,
+        campaignTargets: f.campaignTargets,
         pendingLines: f.pendingLines,
         pendingMarks: f.pendingMarks,
         wingMarks: f.wingMarks,
@@ -1646,7 +1659,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         cityBuilds: f.cityBuilds,
         cityPlans: f.cityPlans,
         tombOrder: f.tombOrder,
-        cues: f.cues ? cuesAt(plan?.intercepts?.length ? f.cues.list.filter((c) => !c.air) : f.cues.list, cueElapsed, still, cueDelay, plan ? (hex) => cueLeave(plan, hex) : undefined) : [],
+        cues: cueList && (!onTable || cueLive || fxRunning) ? cuesAt(plan?.intercepts?.length ? cueList.filter((c) => !c.air) : cueList, cueElapsed, still, cueDelay, plan ? (hex) => cueLeave(plan, hex) : undefined) : [],
         pings: pingMarks,
         shimmer: shimmerLive ? { hex: f.focus!.hex, look: cityShimmer(shimmerMs, still) } : null,
         cityPins: f.cityPins,

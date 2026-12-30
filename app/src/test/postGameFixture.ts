@@ -5,6 +5,7 @@
 // current rules: the end plate's podium and the report agree.
 // The Swiss win's player also has the cards of Ages 7 and 8 marked paid on turn 193 (3 VP), so it holds the 10 VP it won with.
 // Read in Node (Playwright specs) only; the JSON is passed to the app as an opaque save string.
+import { currentGame } from './currentSave.mjs';
 import { readFileSync } from 'node:fs';
 
 export type PostGameFixture = 'swiss-win' | 'rival-win';
@@ -16,5 +17,5 @@ export function postGameSave(f: PostGameFixture): { game: string; turn: number }
     : read('./fixtures/postgame-rival-win.current.json');
   // Only the top-level turn is read; the string itself stays exact (it holds u64 words).
   const turn = (JSON.parse(game) as { turn: number }).turn;
-  return { game, turn };
+  return { game: currentGame(game), turn };
 }

@@ -1,5 +1,6 @@
 import { OWN_EVERYTHING, STARTERS_ONLY } from './purchases';
 import { teamTarget } from './gameSetup';
+import { DEFAULT_PEOPLE, FACTIONS } from './data';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   addSlot,
@@ -21,7 +22,6 @@ import {
   problems,
   removeSlot,
   rememberDifficulty,
-  setBlitz,
   setDifficulty,
   setMapSize,
   setSlot,
@@ -57,6 +57,16 @@ const retag = (l: L, team: (i: number) => number): L => {
 const fourTeams = (l: L) => retag(l, (i) => i % 4);
 /** The first two seats together, every other seat on its own team. */
 const coop = (l: L) => retag(l, (i) => (i < 2 ? 0 : i - 1));
+
+// #4173: Athens is only the starting choice. FACTIONS keeps its order, and any people can still be picked.
+it.each(['solo', 'host'] as const)('a new %s lobby selects Athens for you, and a choice you make stays', (mode) => {
+  const lobby = newLobby(mode, '42');
+  expect(lobby.slots[0].faction).toBe(DEFAULT_PEOPLE);
+  expect(DEFAULT_PEOPLE).toBe('Athens');
+  expect(FACTIONS[0]).toBe('Switzerland');
+  expect(setSlot(lobby, 0, { faction: 'Sparta' }).slots[0].faction).toBe('Sparta');
+  expect(buildSetup(lobby).players[0].faction).toBe('Athens');
+});
 
 describe('the levels a player is offered', () => {
   it('are exactly Easy, Normal and Hard', () => {
@@ -486,59 +496,46 @@ describe('lobby', () => {
         l = setMapSize(l, 'Standard');
         expect(spy).toHaveBeenCalledTimes(3);
 
-        l = setBlitz(l, true);
-        expect(spy).toHaveBeenCalledTimes(4);
-        // No-op toggle: already on Blitz -> 0 calls and same object reference.
-        const sameBlitz = setBlitz(l, true);
-        expect(sameBlitz).toBe(l);
-        expect(spy).toHaveBeenCalledTimes(4);
-
-        l = setBlitz(l, false);
-        expect(spy).toHaveBeenCalledTimes(5);
-        expect(l.blitz).toBe(false);
-        expect(setBlitz(l, false)).toBe(l);
-        expect(spy).toHaveBeenCalledTimes(5);
-
         l = addSlot(l);
-        expect(spy).toHaveBeenCalledTimes(6);
+        expect(spy).toHaveBeenCalledTimes(4);
         l = addSlot(l);
-        expect(spy).toHaveBeenCalledTimes(7);
+        expect(spy).toHaveBeenCalledTimes(5);
         // Already at MAX_PLAYERS (8) -> 0 calls and same object reference.
         expect(addSlot(l)).toBe(l);
-        expect(spy).toHaveBeenCalledTimes(7);
+        expect(spy).toHaveBeenCalledTimes(5);
 
         l = removeSlot(l, 7);
-        expect(spy).toHaveBeenCalledTimes(8);
+        expect(spy).toHaveBeenCalledTimes(6);
         // Protected seat 0, out-of-bounds, and non-integer indices -> 0 calls and same reference.
         expect(removeSlot(l, 0)).toBe(l);
         expect(removeSlot(l, 99)).toBe(l);
         expect(removeSlot(l, -1)).toBe(l);
         expect(removeSlot(l, Number.NaN)).toBe(l);
         expect(removeSlot(l, 1.5)).toBe(l);
-        expect(spy).toHaveBeenCalledTimes(8);
+        expect(spy).toHaveBeenCalledTimes(6);
 
         // setSlot: 1 call on valid index, 0 calls on out-of-bounds / non-integer indices.
         l = setSlot(l, 1, { faction: 'Sparta' });
-        expect(spy).toHaveBeenCalledTimes(9);
+        expect(spy).toHaveBeenCalledTimes(7);
         expect(setSlot(l, -1, { faction: 'Rome' })).toBe(l);
         expect(setSlot(l, 99, { faction: 'Rome' })).toBe(l);
         expect(setSlot(l, Number.NaN, { faction: 'Rome' })).toBe(l);
         expect(setSlot(l, 1.5, { faction: 'Rome' })).toBe(l);
-        expect(spy).toHaveBeenCalledTimes(9);
+        expect(spy).toHaveBeenCalledTimes(7);
 
         // setDifficulty: 1 call on change, 0 calls when already at the target level.
         l = setDifficulty(l, 'Easy');
-        expect(spy).toHaveBeenCalledTimes(10);
+        expect(spy).toHaveBeenCalledTimes(8);
         expect(setDifficulty(l, 'Easy')).toBe(l);
-        expect(spy).toHaveBeenCalledTimes(10);
+        expect(spy).toHaveBeenCalledTimes(8);
 
         // buildSetup: 1 call for both full and starter ownership.
         const setupAll = buildSetup(l, OWN_EVERYTHING);
         expect(setupAll.players).toHaveLength(l.slots.length);
-        expect(spy).toHaveBeenCalledTimes(11);
+        expect(spy).toHaveBeenCalledTimes(9);
         const setupStarters = buildSetup(setSlot(l, 0, { faction: 'Random' }), STARTERS_ONLY);
         expect(setupStarters.players).toHaveLength(l.slots.length);
-        expect(spy).toHaveBeenCalledTimes(13);
+        expect(spy).toHaveBeenCalledTimes(11);
 
         while (l.slots.length > 2) l = removeSlot(l, l.slots.length - 1);
         const beforeMin = spy.mock.calls.length;
@@ -549,7 +546,7 @@ describe('lobby', () => {
       }
     });
 
-    it('propagates Training (Hard + search) across newLobby, setDifficulty, setSlot, setMapSize, setBlitz and buildSetup only when the dev switch is on', () => {
+    it('propagates Training (Hard + search) across newLobby, setDifficulty, setSlot, setMapSize and buildSetup only when the dev switch is on', () => {
       const data = researchProfile();
       data.set(LOBBY_DIFFICULTY_KEY, JSON.stringify({ level: 'Training' }));
       const freshTraining = newLobby('solo', '19');
@@ -563,9 +560,6 @@ describe('lobby', () => {
       const large = setMapSize(small, 'Large');
       expect(large.slots.slice(1).every((s) => levelOf(s) === 'Training')).toBe(true);
       expect(buildSetup(large).players.slice(1).every((p) => p.difficulty === 'Hard' && p.search === true)).toBe(true);
-
-      const blitzBack = setBlitz(setBlitz(solo, true), false);
-      expect(blitzBack.slots.slice(1).every((s) => levelOf(s) === 'Training')).toBe(true);
 
       let host = setDifficulty(newLobby('host', '19'), 'Training');
       host = setMapSize(setMapSize(setMapSize(host, 'Large'), 'Small'), 'Standard');

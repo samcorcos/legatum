@@ -712,11 +712,8 @@ pub(crate) fn hand_over(
     let c = state.cities.get_mut(&city).expect("checked");
     c.owner = to;
     c.razing = false;
-    c.province_seat = false;
-    c.province_programme = None;
-    c.province_pattern.clear();
-    c.province_manual_override = false;
-    c.disposition = crate::provinces::CityDisposition::Annexed;
+    c.governor_pick = None;
+    c.forge_declined = false;
     c.occupied_from = None;
     c.build_automation = None;
     c.last_auto_pick = None;

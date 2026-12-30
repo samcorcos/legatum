@@ -19,8 +19,11 @@ function NearbyWonders({ site }: { site: SettlementSite }) {
   ))}</ul>;
 }
 
+/** Provinces (Beta): who will run a city founded here. */
+const JoinsLine = ({ text }: { text?: string }) => (text ? <p className="settlement-joins" data-testid="settle-joins">{text}</p> : null);
+
 /** The hover: one plain sentence, the key numbers, then the relative half (top-three marker, travel). */
-function SettlementSummary({ site, faction }: { site: SettlementSite; faction?: string }) {
+function SettlementSummary({ site, faction, joins }: { site: SettlementSite; faction?: string; joins?: string }) {
   const verdict = siteVerdict(site, faction);
   return <>
     {/* Rome's goal leads the card: a city founded here is the Colonia Victrix. */}
@@ -28,6 +31,7 @@ function SettlementSummary({ site, faction }: { site: SettlementSite; faction?: 
     <p className="settlement-summary" data-settle-band={site.band} title={bandTitle(site)}><i className={`settle-swatch band-${site.band.toLowerCase()}`} aria-hidden="true" /><span><b>{verdict.head}:</b> {verdict.rest}</span></p>
     <ul className="settlement-reasons" aria-label="Key numbers for this spot">{qualityLines(site).map((line) => <li key={line.id} data-settle-line={line.id}><Amounts text={line.text} /></li>)}</ul>
     <NearbyWonders site={site} />
+    <JoinsLine text={joins} />
     <p className="settlement-route" data-settle-route>{settleSummary(site)}</p>
   </>;
 }
@@ -39,10 +43,10 @@ function revealDetails(details: HTMLDetailsElement) {
   const first = details.querySelector('.settlement-score')!, r = first.getBoundingClientRect();
   if (!first.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 1))) scrollToTopWithin(details);
 }
-export function SettlementDetails({ site, faction }: { site: SettlementSite; faction?: string }) {
+export function SettlementDetails({ site, faction, joins }: { site: SettlementSite; faction?: string; joins?: string }) {
   const [expanded, setExpanded] = useState(false);
   return <>
-    <SettlementSummary site={site} faction={faction} />
+    <SettlementSummary site={site} faction={faction} joins={joins} />
     <details className="settlement-breakdown" open={expanded} onToggle={(e) => {
       setExpanded(e.currentTarget.open);
       if (e.currentTarget.open) revealDetails(e.currentTarget);
@@ -65,10 +69,10 @@ export function SettlementDetails({ site, faction }: { site: SettlementSite; fac
     </details>
   </>;
 }
-export function SettlementCard({ site, anchor, faction, pinClick }: { pinClick?: 'add' | 'remove'; site: SettlementSite; anchor: CardAnchor; faction?: string }) {
+export function SettlementCard({ site, anchor, faction, joins, pinClick }: { pinClick?: 'add' | 'remove'; site: SettlementSite; anchor: CardAnchor; faction?: string; joins?: string }) {
   const placed = usePlacedCard<HTMLDivElement>(anchor);
   return <div className="tilecard settlement-card" ref={placed.ref} style={placed.style} aria-label="Settlement suitability">
-    <SettlementSummary site={site} faction={faction} />
+    <SettlementSummary site={site} faction={faction} joins={joins} />
     <p className="muted">{pinClick === 'add' ? 'Click to pin a city here.' : pinClick ? 'Click to remove this pin.' : 'Click the tile for details.'}</p>
   </div>;
 }
