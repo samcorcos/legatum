@@ -3917,3 +3917,66 @@ fn signing_into_an_existing_war_is_a_choice_but_a_new_attack_is_not() {
     assert!(at_war(&defended, 0, 1));
     assert!(defended.diplomacy.as_ref().unwrap().betrayals.is_empty());
 }
+
+#[test]
+fn an_early_exit_and_war_share_only_the_same_turn_record() {
+    let s = alliance(&rich(game(&[0, 1])), 0, 1);
+    let exited = step(&s, &[(0, vec![leave(1)])]).0;
+    for delay in 0..=1 {
+        let mut ready = exited.clone();
+        if delay == 1 {
+            ready = step(&ready, &[]).0;
+        }
+        let fought = step(&ready, &[(0, vec![war(1)])]).0;
+        assert!(at_war(&fought, 0, 1));
+        let records = &fought.diplomacy.as_ref().unwrap().betrayals;
+        assert_eq!(records.len(), 1 + delay);
+        assert_eq!(records[delay].turn, ready.turn);
+        assert_eq!(records[delay].until, ready.turn + 20);
+    }
+}
+
+#[test]
+fn calls_use_the_turn_the_team_joins_the_war() {
+    let exited = after_free_exit(&[0, 1, 2]);
+    for delay in [8, 9] {
+        let mut s = alliance(&exited, 0, 2);
+        while s.turn < exited.turn + delay - 1 {
+            s = step(&s, &[]).0;
+        }
+        let called = step(&s, &[(2, vec![war(1)])]).0;
+        let join = response(calls_for(&called, 0)[0].id.0, true);
+        let forecast = forecast_targets(&called, 0, join.clone());
+        let joined = step(&called, &[(0, vec![join])]).0;
+        assert!(at_war(&joined, 0, 1));
+        assert_eq!(joined.turn, exited.turn + delay + 1);
+        assert_eq!(forecast, if delay == 8 { vec![TeamId(1)] } else { vec![] });
+        assert_eq!(
+            joined.diplomacy.as_ref().unwrap().betrayals.len(),
+            forecast.len()
+        );
+    }
+}
+
+#[test]
+fn sent_alliance_offers_keep_the_warning_until_signing_is_safe() {
+    let exited = after_free_exit(&[0, 1, 2]);
+    let mut attacked = step(&exited, &[(1, vec![war(2)])]).0;
+    for delay in [7, 8] {
+        while attacked.turn < exited.turn + delay {
+            attacked = step(&attacked, &[]).0;
+        }
+        let expected = if delay == 7 { vec![TeamId(1)] } else { vec![] };
+        assert_eq!(forecast_targets(&attacked, 0, ally_offer(2)), expected);
+        let sent = step(&attacked, &[(0, vec![ally_offer(2)])]).0;
+        assert_eq!(forecast_targets(&sent, 0, ally_offer(2)), expected);
+        let id = sent.diplomacy.as_ref().unwrap().proposals[0].id.0;
+        let signed = step(&sent, &[(2, vec![response(id, true)])]).0;
+        assert!(at_war(&signed, 0, 1));
+        assert_eq!(signed.turn, exited.turn + delay + 2);
+        assert_eq!(
+            signed.diplomacy.as_ref().unwrap().betrayals.len(),
+            expected.len()
+        );
+    }
+}

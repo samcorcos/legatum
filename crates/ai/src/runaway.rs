@@ -2004,6 +2004,7 @@ mod tests {
         let target = v.team_of(ENEMY);
         standings(&mut v, [(0, 2), (2, 7), (3, 2)]);
         v.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            betrayal_through: None,
             target,
             members: Vec::new(),
             launched: None,

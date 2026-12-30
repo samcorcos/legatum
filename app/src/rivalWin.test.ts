@@ -218,6 +218,7 @@ describe('rivalWin', () => {
     const ranked: PlayerView = { ...view, standings: view.standings.map((x) => (x.team === two[0] ? { ...x, vp: 19, target: 20, victory_hold: null }
       : x.team === two[1] ? { ...x, vp: 10, target: 10, victory_hold: { turns_held: 1, turns_needed: 10 } } : x)) };
     expect(nearestRival(ranked)?.team).toBe(two[1]);
+    expect(pactRule(v, { ...pact, betrayal_through: 35 })).toMatch(/War on .+ by turn 35, your team commits a betrayal/);
     // The Join tooltip never builds a possessive from a people's name.
     expect(pactRule(v, { ...pact, target: 2 })).not.toMatch(/s's\b/);
   });

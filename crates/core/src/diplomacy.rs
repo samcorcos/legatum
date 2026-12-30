@@ -1993,6 +1993,18 @@ pub(crate) fn view_detail_with_public(
                         }
                     })
                 }
+                // An outstanding offer can be accepted this turn. Its sent card uses
+                // this same action to forecast joining the partner's wars.
+                Order::ProposeTreaty {
+                    to,
+                    kind: TreatyKind::Alliance,
+                    ..
+                } if proposals
+                    .iter()
+                    .any(|p| p.from == team && p.to == *to && p.kind == TreatyKind::Alliance) =>
+                {
+                    effective
+                }
                 Order::ProposeTreaty { .. } => state.turn + 2,
                 _ => effective,
             };

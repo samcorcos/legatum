@@ -910,7 +910,6 @@ function buyCityLine(e: ByzantineEvent, ctx: ReportContext, mine: (p: PlayerId) 
 
 /** Rules and reasons that end in advice to a player, without the advice. */
 const plainFor = (text: string) => text
-  .replace('declaring war on an empire you owe Gold a turn to is', 'declaring war on an empire while paying it Gold each turn is')
   .replace(' Order it again to attack next turn.', '').replace('; move a melee unit in', '')
   .replace('Kill it before it reaches its camp, or raiders will follow.', 'If it reaches its camp, raiders will follow.')
   .replace(/Destroy its guard, then move a military unit onto the camp for (.+?)\. /, 'A military unit that moves onto the camp after its guard falls earns $1. ')
@@ -1162,7 +1161,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const them = b.by === ctx.teamId ? 'you' : 'them';
       return diplomacyLine(`${cap(sideName(b.by))} betrayed ${sideName(b.against)}: ${sideName(b.against)} won't ally with ${them} until turn ${b.until}`, {
         weight: 2,
-        details: [`Leaving an Alliance within ${terms.protectedTurns} turns of signing, declaring war on an ally, choosing war against an ally you left in the last 10 turns, or declaring war on an empire you owe Gold a turn to is a betrayal: the betrayed team won't ally with the betrayer for ${b.until - b.turn} turns.`],
+        details: [`Leaving an Alliance within ${terms.protectedTurns} turns of signing or declaring war on an ally is a betrayal. So is choosing war against a former ally within 10 turns of leaving, or declaring war on an empire while paying it Gold each turn. The betrayed team won't ally with the betrayer for ${b.until - b.turn} turns.`],
         // Betrayed, you lost an ally; betraying, you're shut out of an Alliance with them. Both cost you.
         tone: b.against === ctx.teamId || b.by === ctx.teamId ? 'bad' : 'neutral',
       });
