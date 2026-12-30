@@ -768,7 +768,7 @@ fn is_land_combat(u: &UnitView) -> bool {
 /// Standing unit power on the canonical `strength^2 / 20` scale (`legatum_core::army::combat_value`),
 /// matching public `PlayerSummary::army` so local forces and public army scores compare on one scale.
 fn unit_combat_power(u: &UnitView) -> i32 {
-    army::combat_value(u.strength, u.ranged, u.hp, u.level, u.unsupplied.is_some()).max(1)
+    army::combat_value(u.strength, u.ranged, u.hp, u.level).max(1)
 }
 
 /// City defensive power on the same `strength^2 / 20` scale (`legatum_core::army::full_health_value`).

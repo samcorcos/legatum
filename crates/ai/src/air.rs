@@ -521,9 +521,8 @@ pub(crate) fn air_orders_with_offense_floor_and_held(
     }
     let mut gold_left = view.economy.gold - planned_gold_spent(view, ground_orders);
     let net_gold = crate::funding::projected_net_gold(view, ground_orders, 0);
-    // Supply left after the ground and city orders; each upgrade below takes its share.
-    let mut spare = (!view.supply.is_empty() || view.rule_experiments.industry)
-        .then(|| crate::supply::AirBudget::after(view, ground_orders));
+    // Materials left after the ground and city orders; each upgrade below pays its share.
+    let mut stock = crate::supply::Stock::after(view, ground_orders);
     let mut own_bombers = view
         .aircraft
         .iter()
@@ -564,7 +563,7 @@ pub(crate) fn air_orders_with_offense_floor_and_held(
         .iter()
         .filter(|a| a.owner == view.me)
         .collect();
-    // Upgrades resolve in aircraft id order, so they take spare supply in that order.
+    // Upgrades resolve in aircraft id order, so they pay for materials in that order.
     planes.sort_by_key(|a| a.id);
     let mut available = Vec::new();
     for &plane in &planes {
@@ -947,7 +946,7 @@ pub(crate) fn planned_gold_spent(view: &PlayerView, orders: &[Order]) -> i32 {
 
 /// Upgrade a based aircraft when the stronger range and Stealth interception are worth the
 /// Gold this turn. This is the hangar counterpart of the ground planner's hold_or_upgrade.
-/// Only new inputs need spare supply. In Industry a Biplane adds Munitions on the bomber line.
+/// Only materials the old aircraft did not use are paid for.
 #[allow(clippy::too_many_arguments)]
 fn hold_or_upgrade(
     view: &PlayerView,
@@ -955,7 +954,7 @@ fn hold_or_upgrade(
     gold_left: i32,
     gold_floor: i32,
     net_gold: i32,
-    spare: Option<&mut crate::supply::AirBudget>,
+    stock: &mut crate::supply::Stock,
     prefer_bomber: bool,
     to_guard: bool,
 ) -> Option<(Order, i32, UnitKind)> {
@@ -986,7 +985,11 @@ fn hold_or_upgrade(
             || data::unit_stats(to).range > data::unit_stats(plane.kind).range
             || (to == UnitKind::StealthFighter
                 && view.cities.iter().any(|c| view.at_war(view.me, c.owner))))
-        && spare.is_none_or(|s| s.reserve(view, plane, to))
+        && stock.pay(&legatum_core::industry::upgrade_supply_needs(
+            view.rule_experiments,
+            plane.kind,
+            to,
+        ))
     {
         Some((
             Order::UpgradeAircraft {
@@ -1853,10 +1856,6 @@ mod tests {
             record: Default::default(),
             upgrade_cost: None,
             upgrade_options: vec![],
-            unsupplied: None,
-            also_unsupplied: None,
-            unsupplied_manufactured: None,
-            unsupplied_steel: false,
             resting_heal: Default::default(),
         });
         assert!(off(2, 8).distance(off(35, 7)) > 25);

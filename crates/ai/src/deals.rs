@@ -18,6 +18,7 @@ use crate::supply_value;
 use legatum_core::diplomacy::{
     MAX_DEAL_GOLD, MAX_DEAL_GPT, PeaceProposal, ProposalId, RelationState, ResourceTerm, TreatyKind,
 };
+use legatum_core::stockpile::COST;
 use legatum_core::view::{CityView, UnitView};
 use legatum_core::{CityId, Hex, Order, PlayerId, PlayerView, Resource, TeamId, UnitId, UnitKind};
 use std::collections::BTreeSet;
@@ -241,21 +242,23 @@ pub const GPT_DISCOUNT_PERCENT: i32 = 80;
 pub const TRADE_INCOMING_GPT_PERCENT: i32 = 70;
 /// Standalone Trade outgoing GPT valuation (100%: 30 lump Gold per 1 GPT over 30 turns).
 pub const TRADE_OUTGOING_GPT_PERCENT: i32 = 100;
-// What one Production a turn is worth over a 30-turn lease, in lump-sum Gold: 30 turns at the
+// What one Production a turn is worth over a 30-turn horizon, in lump-sum Gold: 30 turns at the
 // tile score's exchange rate (Production 3 : Gold 2, so 1.5 Gold per Production) is 45 Gold. The
-// bid sits just under it and the ask just over it, so both sides of a lease gain: an idle Iron
-// building worth 3-4 Production a turn is bid 120-160 Gold (4-5 Gold a turn), not 36-48.
+// bid sits just under it and the ask just over it, so both sides of a deal gain: the Iron for a
+// building worth 3-4 Production a turn is bid 120-160 Gold.
 
-/// Lump-sum Gold per Production/turn of unmet demand the AI will bid for a 30-turn resource lease.
+/// Lump-sum Gold the AI bids per Production/turn that a material's next uses are worth.
 const RESOURCE_BUY_GOLD_PER_PPT: i32 = 40;
-/// Maximum lump-sum Gold bid per unit of strategic supply (a Research Lab's 6 Production a turn).
-const MAX_RESOURCE_BUY_UNIT_GOLD: i32 = 240;
-/// Lump-sum Gold per Production/turn of opportunity loss the AI asks when exporting strategic supply
-/// (strictly above `RESOURCE_BUY_GOLD_PER_PPT` so `bid < ask` holds in every state).
+/// Maximum lump-sum Gold bid for one use of a material (a Research Lab's 6 Production a turn).
+const MAX_RESOURCE_BUY_USE_GOLD: i32 = 240;
+/// Lump-sum Gold per Production/turn of the uses given up that the AI asks when it sells a
+/// material (strictly above `RESOURCE_BUY_GOLD_PER_PPT` so `bid < ask` holds in every state).
 const RESOURCE_SELL_GOLD_PER_PPT: i32 = 50;
-/// Minimum lump-sum Gold per unit the AI asks when exporting strategic supply to a non-ally: one
-/// Production a turn at the ask rate (spare supply today can still feed a building started later).
+/// Minimum lump-sum Gold the AI asks for one use of a material from a non-ally: one Production a
+/// turn at the ask rate (what is spare today can still feed a building started later).
 pub const RESOURCE_ASK_FLOOR_GOLD: i32 = RESOURCE_SELL_GOLD_PER_PPT;
+/// The most uses of a material the AI offers to buy or sell in one deal.
+const MAX_LOTS: i32 = 3;
 /// Friendly ask discount for an Ally (85%: 42 Gold per Production a turn and a 42 Gold
 /// floor, both still strictly above `RESOURCE_BUY_GOLD_PER_PPT`).
 const ALLY_ASK_DISCOUNT_PERCENT: i32 = 85;
@@ -689,18 +692,10 @@ impl Planner<'_> {
         }
     }
 
-    /// Exportable spare supply of `resource` available to this AI seat for new outgoing deals,
-    /// reading core-computed `DiplomacyView::spare_supply` minus pending outgoing proposals and
-    /// same-turn commitments.
+    /// What this AI can still put in a new deal: core's `DiplomacyView::spare_supply` less its
+    /// open offers and what it has sold this turn.
     pub(crate) fn available_resource(&self, resource: Resource) -> i32 {
         let v = self.view();
-        let base_exportable = v
-            .diplomacy
-            .spare_supply
-            .get(&v.me)
-            .and_then(|m| m.get(&resource))
-            .copied()
-            .unwrap_or(0);
         let pending: i32 = v
             .diplomacy
             .proposals
@@ -711,26 +706,25 @@ impl Planner<'_> {
             .map(|t| t.amount)
             .sum();
         let committed = self.resource_committed.get(&resource).copied().unwrap_or(0);
-        (base_exportable - pending - committed).max(0)
+        (self.for_sale_by(v.me, resource) - pending - committed).max(0)
     }
 
-    /// Maximum lump-sum Gold this AI will pay for `amount` additional units of `resource` over 30
-    /// turns, priced marginally after pending outgoing buy proposals and same-turn accepted buys.
-    /// Returns `0` when the AI has no remaining unmet demand (refuses to pay for unwanted surplus).
-    pub(crate) fn resource_buy_gold(&self, resource: Resource, amount: i32) -> i32 {
-        if amount <= 0 {
-            return 0;
-        }
+    fn for_sale_by(&self, player: PlayerId, resource: Resource) -> i32 {
+        self.view()
+            .diplomacy
+            .spare_supply
+            .get(&player)
+            .and_then(|m| m.get(&resource))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// Production per turn, in thousandths, of the uses `amount` more of `resource` pays for (less
+    /// when negative), after what this AI has bought, asked for and sold this turn. Bids and asks
+    /// read the same curve at the same place, so no order of small deals beats one large one.
+    fn lump_worth(&self, resource: Resource, amount: i32) -> i32 {
         let v = self.view();
-        // Never pay to buy a resource we are already exporting to someone else.
-        if v.diplomacy
-            .resource_deals
-            .iter()
-            .any(|d| d.from == v.me && d.resource == resource)
-        {
-            return 0;
-        }
-        let pending_imports: i32 = v
+        let asked: i32 = v
             .diplomacy
             .proposals
             .iter()
@@ -739,26 +733,24 @@ impl Planner<'_> {
             .filter(|t| t.resource == resource && t.amount < 0)
             .map(|t| -t.amount)
             .sum();
-        let already_incoming = pending_imports
-            + self
-                .resource_bought_committed
-                .get(&resource)
-                .copied()
-                .unwrap_or(0);
-        let marginal_ppt =
-            supply_value::own_gain_cached(
-                v,
-                &self.supply_demand,
-                resource,
-                already_incoming + amount,
-            ) - supply_value::own_gain_cached(v, &self.supply_demand, resource, already_incoming);
-        if marginal_ppt <= 0 {
-            return 0;
-        }
-        (marginal_ppt * RESOURCE_BUY_GOLD_PER_PPT).min(MAX_RESOURCE_BUY_UNIT_GOLD * amount)
+        let settled =
+            |m: &std::collections::BTreeMap<Resource, i32>| m.get(&resource).copied().unwrap_or(0);
+        let already =
+            asked + settled(&self.resource_bought_committed) - settled(&self.resource_committed);
+        supply_value::lump_milli_cached(v, &self.supply_demand, resource, already, amount)
     }
 
-    /// Whether this AI refuses to sell strategic supply to `other`: threats, leaders, teams
+    /// Maximum lump-sum Gold this AI pays for `amount` of `resource`: 0 when its stock and the
+    /// income of the next turns cover everything it plans.
+    pub(crate) fn resource_buy_gold(&self, resource: Resource, amount: i32) -> i32 {
+        if amount <= 0 {
+            return 0;
+        }
+        (self.lump_worth(resource, amount) * RESOURCE_BUY_GOLD_PER_PPT / 1000)
+            .min(MAX_RESOURCE_BUY_USE_GOLD * amount / COST)
+    }
+
+    /// Whether this AI refuses to sell strategic resources to `other`: threats, leaders, teams
     /// holding victory, coalition/containment targets, teams fighting our living allies, or teams
     /// with an active betrayal against us.
     pub(crate) fn resource_sell_refused(&self, other: TeamId) -> bool {
@@ -796,7 +788,7 @@ impl Planner<'_> {
         if fighting_our_ally {
             return true;
         }
-        // Allies outside the runaway/target/betrayal checks above may buy strategic supply even
+        // Allies outside the runaway/target/betrayal checks above may buy strategic resources even
         // when they are strong neighbours; non-allies must pass the Open Borders threat check.
         let allied = v
             .diplomacy
@@ -806,17 +798,18 @@ impl Planner<'_> {
         !allied && self.borders_threat(other, Threat::Open)
     }
 
-    /// Minimum lump-sum Gold this AI demands to export `amount` units of `resource` to `other`
-    /// over 30 turns. Strictly greater than `resource_buy_gold` for every trade (including allies
-    /// at the 85% allied discount) so buy-low/sell-high arbitrage and sham-war free supply
-    /// exploits are impossible.
+    /// Minimum lump-sum Gold this AI takes from `other` for `amount` of `resource`. Always above
+    /// `resource_buy_gold`, the 85% allied price included, so buying from it and selling back in
+    /// one state never pays.
     pub(crate) fn resource_ask_gold(&self, other: TeamId, resource: Resource, amount: i32) -> i32 {
         if amount <= 0 {
             return 0;
         }
-        let loss_ppt =
-            supply_value::own_loss_cached(self.view(), &self.supply_demand, resource, amount);
-        let base = (RESOURCE_ASK_FLOOR_GOLD * amount).max(loss_ppt * RESOURCE_SELL_GOLD_PER_PPT);
+        let up = |n: i32, by: i32| (n + by - 1) / by;
+        let base = up(RESOURCE_ASK_FLOOR_GOLD * amount, COST).max(up(
+            self.lump_worth(resource, -amount) * RESOURCE_SELL_GOLD_PER_PPT,
+            1000,
+        ));
         let allied = self
             .view()
             .diplomacy
@@ -824,7 +817,7 @@ impl Planner<'_> {
             .iter()
             .any(|r| r.between(self.view().team, other) && r.state == RelationState::Alliance);
         if allied {
-            (base * ALLY_ASK_DISCOUNT_PERCENT / 100).max(1)
+            up(base * ALLY_ASK_DISCOUNT_PERCENT, 100)
         } else {
             base
         }
@@ -878,7 +871,7 @@ impl Planner<'_> {
         false
     }
 
-    /// Whether this AI is willing to lend lump-sum Gold for 30-turn GPT to `other`.
+    /// Whether this AI hands `other` Gold or goods now for Gold or Food that arrives over 30 turns.
     pub(crate) fn loan_allowed(&self, other: TeamId) -> bool {
         let v = self.view();
         if self.endangered()
@@ -891,88 +884,37 @@ impl Planner<'_> {
         !self.resource_sell_refused(other)
     }
 
-    /// Extra export capacity this AI unlocks when renewing expiring leases to a specific buyer
-    /// (`Some(buyer)`) or any living member of `other` (`None`, used for team quotes).
-    fn renewal_export_credit_for(
-        &self,
-        other: TeamId,
-        known_buyer: Option<PlayerId>,
-        resource: Resource,
-    ) -> i32 {
-        let v = self.view();
-        if let Some(buyer) = known_buyer {
-            return v
-                .diplomacy
-                .renewable_export_credit
-                .get(&buyer)
-                .and_then(|m| m.get(&resource))
-                .copied()
-                .unwrap_or(0);
-        }
-        v.players
-            .iter()
-            .filter(|p| p.team == other && p.alive)
-            .filter_map(|p| {
-                v.diplomacy
-                    .renewable_export_credit
-                    .get(&p.id)
-                    .and_then(|m| m.get(&resource))
-                    .copied()
-            })
-            .fold(0, i32::max)
-    }
-
-    /// Best ordinary (non-renewal) public spare supply of `resource` held by a living member of
-    /// `other` (or a specific `known_seller` when evaluating a real incoming proposal).
-    fn ordinary_spare_of(
+    /// The most of `resource` a living member of `other` could sell (or `known_seller`, when
+    /// evaluating a real incoming proposal).
+    fn for_sale_of(
         &self,
         other: TeamId,
         known_seller: Option<PlayerId>,
         resource: Resource,
     ) -> i32 {
-        let v = self.view();
         if let Some(seller) = known_seller {
-            return v
-                .diplomacy
-                .spare_supply
-                .get(&seller)
-                .and_then(|m| m.get(&resource))
-                .copied()
-                .unwrap_or(0);
+            return self.for_sale_by(seller, resource);
         }
-        v.players
+        self.view()
+            .players
             .iter()
             .filter(|p| p.team == other && p.alive)
-            .filter_map(|p| {
-                v.diplomacy
-                    .spare_supply
-                    .get(&p.id)
-                    .and_then(|m| m.get(&resource))
-                    .copied()
-            })
+            .map(|p| self.for_sale_by(p.id, resource))
             .fold(0, i32::max)
     }
 
-    /// Best renewal-inclusive public spare supply of `resource` available from `other`.
-    fn renewable_spare_of(&self, other: TeamId, resource: Resource) -> i32 {
+    /// Whether a living member of `other` knows `resource` and has too little for one use to sell.
+    fn runs_short_of(&self, other: TeamId, resource: Resource) -> bool {
         let v = self.view();
-        v.players
-            .iter()
-            .filter(|p| p.team == other && p.alive)
-            .filter_map(|p| {
-                v.diplomacy
-                    .renewable_import_spare
+        v.players.iter().any(|p| {
+            p.team == other
+                && p.alive
+                && v.diplomacy
+                    .spare_supply
                     .get(&p.id)
                     .and_then(|m| m.get(&resource))
-                    .or_else(|| {
-                        v.diplomacy
-                            .spare_supply
-                            .get(&p.id)
-                            .and_then(|m| m.get(&resource))
-                    })
-                    .copied()
-            })
-            .fold(0, i32::max)
+                    .is_some_and(|&n| n < COST)
+        })
     }
 
     /// Whether Gold is barred between this AI and `known_proposer` (real proposal from a bound
@@ -1008,40 +950,8 @@ impl Planner<'_> {
         self.no_gold_between(other)
     }
 
-    /// Units of `resource` this AI currently imports from `other` on active leases within
-    /// `LEASE_RENEWAL_WINDOW` turns of expiry.
-    fn expiring_import_from(&self, other: TeamId, resource: Resource) -> i32 {
-        let v = self.view();
-        v.diplomacy
-            .resource_deals
-            .iter()
-            .filter(|d| {
-                d.to == v.me
-                    && d.resource == resource
-                    && d.turns_left > 0
-                    && d.turns_left <= legatum_core::diplomacy::LEASE_RENEWAL_WINDOW
-                    && v.team_of(d.from) == other
-            })
-            .map(|d| d.amount)
-            .sum()
-    }
-
-    /// Lump-sum Gold value of renewing `amount` units of an expiring incoming lease of `resource`,
-    /// priced by the Production/turn loss avoided if that lease lapses.
-    fn resource_renewal_buy_gold(&self, resource: Resource, amount: i32) -> i32 {
-        if amount <= 0 {
-            return 0;
-        }
-        let loss_ppt =
-            supply_value::own_loss_cached(self.view(), &self.supply_demand, resource, amount);
-        if loss_ppt <= 0 {
-            return 0;
-        }
-        (loss_ppt * RESOURCE_BUY_GOLD_PER_PPT).min(MAX_RESOURCE_BUY_UNIT_GOLD * amount)
-    }
-
     /// Net lump-sum Gold value to this AI of `p.resources` (`None` = refuse outright because of
-    /// invalid/duplicate terms, unrevealed resource, insufficient exportable supply, or threat/leader refusal).
+    /// invalid/duplicate terms, unrevealed resource, too little to sell, or threat/leader refusal).
     fn resource_terms_value_gold(
         &self,
         p: &PeaceProposal,
@@ -1067,51 +977,20 @@ impl Planner<'_> {
                 -term.amount
             };
             let revealed = v
-                .supply
+                .stockpiles
                 .iter()
-                .any(|s| s.resource == term.resource && s.revealed);
+                .any(|s| s.kind.as_resource() == Some(term.resource) && s.revealed);
             if !revealed {
                 return None;
             }
             if signed_for_us > 0 {
-                // Value incoming supply by both the renewal loss it prevents (up to expiring
-                // imports, regardless of whether the seller fulfills from ordinary spare or
-                // replacement) and any immediate marginal need met by ordinary spare.
-                let ordinary = self.ordinary_spare_of(other, known_proposer, term.resource);
-                let expiring = if let Some(seller) = known_proposer {
-                    v.diplomacy
-                        .resource_deals
-                        .iter()
-                        .filter(|d| {
-                            d.from == seller
-                                && d.to == v.me
-                                && d.resource == term.resource
-                                && d.turns_left > 0
-                                && d.turns_left <= legatum_core::diplomacy::LEASE_RENEWAL_WINDOW
-                        })
-                        .map(|d| d.amount)
-                        .sum()
-                } else {
-                    self.expiring_import_from(other, term.resource)
-                };
-                let renewed_cap = signed_for_us.min(expiring);
-                let new_from_spare = signed_for_us.min(ordinary);
-                let renew_first_val = self.resource_renewal_buy_gold(term.resource, renewed_cap)
-                    + self.resource_buy_gold(
-                        term.resource,
-                        (signed_for_us - renewed_cap).min(ordinary),
-                    );
-                let spare_first_val = self.resource_buy_gold(term.resource, new_from_spare)
-                    + self.resource_renewal_buy_gold(
-                        term.resource,
-                        (signed_for_us - new_from_spare).min(expiring),
-                    );
-                net += renew_first_val.max(spare_first_val);
+                let there = self.for_sale_of(other, known_proposer, term.resource);
+                net += self.resource_buy_gold(term.resource, signed_for_us.min(there));
             } else {
                 let need = -signed_for_us;
-                let avail = self.available_resource(term.resource)
-                    + self.renewal_export_credit_for(other, known_proposer, term.resource);
-                if self.resource_sell_refused(other) || avail < need {
+                if self.resource_sell_refused(other)
+                    || self.available_resource(term.resource) < need
+                {
                     return None;
                 }
                 net -= self.resource_ask_gold(other, term.resource, need);
@@ -1216,8 +1095,8 @@ impl Planner<'_> {
         Some(-trade_gpt_value(-GRAIN_PRICE_GPT * starving) + trade_gpt_value(growth))
     }
 
-    /// An incoming offer's score once its Gold, discounted Gold-per-turn, and strategic resource
-    /// lease terms are counted. `score` is the plain treaty's score (`None`: refused).
+    /// An incoming offer's score once its Gold, discounted Gold-per-turn, and strategic
+    /// resources are counted. `score` is the plain treaty's score (`None`: refused).
     pub(crate) fn deal_response_score(
         &self,
         p: &PeaceProposal,
@@ -1303,8 +1182,9 @@ impl Planner<'_> {
             return Ok(-100);
         };
         // Grain can stop arriving as soon as the seller loses its harvest or
-        // breaks the road. It can pay for recurring outflows only, never cash.
-        let grain_credit = |recurring: i32| food_value.min((-recurring).max(0));
+        // breaks the road. It pays for recurring outflows, and for goods handed over now only
+        // where this AI gives credit. Never cash.
+        let grain_credit = |outflow: i32| food_value.min((-outflow).max(0));
         let goods_net = if p.resources.is_empty() {
             0
         } else {
@@ -1313,6 +1193,8 @@ impl Planner<'_> {
             };
             val
         };
+        let gives_credit = lump_pays_us + goods_net >= 0 || self.loan_allowed(other);
+        let goods_on_credit = if gives_credit { goods_net.min(0) } else { 0 };
         if p.kind == TreatyKind::Trade {
             if !self.deals_on() {
                 return Ok(-100);
@@ -1325,13 +1207,11 @@ impl Planner<'_> {
                 if lump_cost > self.trade_lump_cap() || lump_cost > self.deal_gold() {
                     return Ok(-100);
                 }
-                // Apply lending safeguards to any cash paid beyond the actual value of inbound
-                // goods so bundling zero-value surplus resources cannot bypass `loan_allowed`.
-                let goods_value = goods_net.max(0);
-                let loan_portion = (lump_cost - goods_value).max(0);
-                if loan_portion > 0 && !self.loan_allowed(other) {
-                    return Ok(-100);
-                }
+            }
+            // Cash and goods leave at once, so whatever this side's upfront terms don't cover is
+            // a loan. Bundling goods worth nothing to us changes nothing.
+            if !gives_credit {
+                return Ok(-100);
             }
             if gpt_pays_us < 0
                 && (-gpt_pays_us > self.available_gpt()
@@ -1341,8 +1221,8 @@ impl Planner<'_> {
                 return Ok(-100);
             }
             let recurring = trade_gpt_value(gpt_pays_us);
-            let recurring_outflow = recurring.min(0) + goods_net.min(0);
-            let net_gold = lump_pays_us + recurring + goods_net + grain_credit(recurring_outflow);
+            let outflow = recurring.min(0) + goods_on_credit;
+            let net_gold = lump_pays_us + recurring + goods_net + grain_credit(outflow);
             return if net_gold >= 0 {
                 Ok(net_gold / GOLD_PER_POINT)
             } else {
@@ -1350,8 +1230,8 @@ impl Planner<'_> {
             };
         }
         let recurring = gpt_lump_equivalent(gpt_pays_us);
-        let recurring_outflow = recurring.min(0) + goods_net.min(0);
-        let pays_us = lump_pays_us + recurring + goods_net + grain_credit(recurring_outflow);
+        let outflow = recurring.min(0) + goods_on_credit;
+        let pays_us = lump_pays_us + recurring + goods_net + grain_credit(outflow);
         let fresh_peace_reply = p.kind == TreatyKind::Peace
             && p.from == other
             && p.created_turn + 1 == self.view().turn;
@@ -1398,7 +1278,8 @@ impl Planner<'_> {
                     if (quiet && !was_active_at_quote) || self.refuses_pact_target_tribute(other) {
                         return Ok(-100);
                     }
-                    let lump_cost = (-lump_pays_us).max(0);
+                    // Goods given up count like the Gold they are worth.
+                    let lump_cost = (-lump_pays_us).max(-(lump_pays_us + goods_net)).max(0);
                     let gpt_cost = (-gpt_pays_us).max(0);
                     let base_cap = self.truce_cap();
                     let effective_cap = if fresh_peace_reply {
@@ -1475,44 +1356,22 @@ impl Planner<'_> {
     /// to acquire `qty` units of `need_res` from `other` (used by moneyless Inca or when trading
     /// with Inca). Refuses any partner blocked by `resource_sell_refused` (including pact-only
     /// targets).
-    fn plan_barter_buy_order(
-        &self,
-        other: TeamId,
-        need_res: Resource,
-        qty: i32,
-        is_renewal: bool,
-    ) -> Option<Order> {
+    fn plan_barter_buy_order(&self, other: TeamId, need_res: Resource, qty: i32) -> Option<Order> {
         if self.resource_sell_refused(other) {
             return None;
         }
         let v = self.view();
-        let bid = if is_renewal {
-            self.resource_renewal_buy_gold(need_res, qty)
-        } else {
-            self.resource_buy_gold(need_res, qty)
-        };
+        let bid = self.resource_buy_gold(need_res, qty);
         if bid < MIN_DEAL_GOLD {
             return None;
         }
         // 1. Prefer strategic-for-strategic barter when we hold a spare resource `other` lacks.
-        for s in &v.supply {
-            if !s.revealed
-                || s.resource == need_res
-                || self.available_resource(s.resource) < 1
-                || supply_value::unmet_cached(v, &self.supply_demand, s.resource) > 0
+        for resource in self.known_resources() {
+            if resource != need_res
+                && self.surplus(resource) >= COST
+                && self.runs_short_of(other, resource)
+                && self.resource_ask_gold(other, resource, COST) <= bid
             {
-                continue;
-            }
-            let other_lacks = v.players.iter().any(|p| {
-                p.team == other
-                    && p.alive
-                    && v.diplomacy
-                        .spare_supply
-                        .get(&p.id)
-                        .and_then(|m| m.get(&s.resource))
-                        == Some(&0)
-            });
-            if other_lacks && self.resource_ask_gold(other, s.resource, 1) <= bid {
                 return Some(Order::ProposeTreaty {
                     to: other,
                     kind: TreatyKind::Trade,
@@ -1521,8 +1380,8 @@ impl Planner<'_> {
                     food_per_turn: 0,
                     resources: vec![
                         ResourceTerm {
-                            resource: s.resource,
-                            amount: 1,
+                            resource,
+                            amount: COST,
                         },
                         ResourceTerm {
                             resource: need_res,
@@ -1549,7 +1408,7 @@ impl Planner<'_> {
             return None;
         }
         let food_unit_val = trade_gpt_value(1).max(1);
-        let min_useful = (RESOURCE_ASK_FLOOR_GOLD * qty + food_unit_val - 1) / food_unit_val;
+        let min_useful = (RESOURCE_ASK_FLOOR_GOLD * qty / COST + food_unit_val - 1) / food_unit_val;
         let max_by_bid = (bid / food_unit_val).max(1);
         let food_offer = max_by_bid.min(safe_cap);
         if food_offer < min_useful {
@@ -1568,11 +1427,29 @@ impl Planner<'_> {
         })
     }
 
+    /// The raw resources this AI has revealed.
+    fn known_resources(&self) -> impl Iterator<Item = Resource> + '_ {
+        self.view()
+            .stockpiles
+            .iter()
+            .filter(|s| s.revealed)
+            .filter_map(|s| s.kind.as_resource())
+    }
+
+    /// How much of `resource` this AI can sell, in whole uses, without giving up anything it plans.
+    fn surplus(&self, resource: Resource) -> i32 {
+        let lots = (self.available_resource(resource) / COST).min(MAX_LOTS);
+        (1..=lots)
+            .rev()
+            .map(|lots| lots * COST)
+            .find(|&amount| self.lump_worth(resource, -amount) == 0)
+            .unwrap_or(0)
+    }
+
     /// Proactive `TreatyKind::Trade` offers when deals are enabled:
     /// 1. Seek Food for a starving city, then buy a needed strategic resource from a non-threat.
-    /// 2. Renew expiring incoming strategic leases (`turns_left <= 5`).
-    /// 3. Periodically sell 1 unit of spare strategic supply to eligible buyers (including allies
-    ///    at the 85% allied discount) who lack it and do not already hold an active lease from us.
+    /// 2. Periodically sell what no plan needs to eligible buyers (including allies at the 85%
+    ///    allied discount) who have too little for one use.
     pub(crate) fn plan_trade_offers(
         &self,
         handled: &BTreeSet<TeamId>,
@@ -1658,17 +1535,8 @@ impl Planner<'_> {
                     },
                 ));
             }
-            for s in &v.supply {
-                if !s.revealed {
-                    continue;
-                }
-                let unmet = supply_value::unmet_cached(v, &self.supply_demand, s.resource);
-                let max_want = if v.rule_experiments.industry && s.resource == Resource::Oil {
-                    unmet.clamp(0, 3)
-                } else {
-                    unmet.clamp(0, 2)
-                };
-                if max_want <= 0 {
+            for resource in self.known_resources() {
+                if self.resource_buy_gold(resource, COST) < MIN_DEAL_GOLD {
                     continue;
                 }
                 let mut sent_for_resource = false;
@@ -1678,27 +1546,28 @@ impl Planner<'_> {
                     {
                         continue;
                     }
-                    // Step 2 buys new supply from ordinary spare; expiring lease renewals are
-                    // handled separately in Step 2b with renewal pricing.
-                    let other_spare = self.ordinary_spare_of(other, None, s.resource);
-                    if other_spare < 1 {
+                    let lots = (self.for_sale_of(other, None, resource) / COST).min(MAX_LOTS);
+                    if lots < 1 {
                         continue;
                     }
                     if self.no_gold_between(other) {
                         // Non-Gold barter with a moneyless empire (e.g. buying Oil from Inca):
                         // offer a spare strategic resource they lack, or surplus connected Food.
-                        if let Some(order) = self.plan_barter_buy_order(other, s.resource, 1, false)
-                        {
+                        if let Some(order) = self.plan_barter_buy_order(other, resource, COST) {
                             out.push((std::cmp::Reverse(20), other, TreatyKind::Trade, order));
                             break;
                         }
                         continue;
                     }
-                    for qty in (1..=max_want.min(other_spare)).rev() {
-                        let bid = self.resource_buy_gold(s.resource, qty);
-                        if bid < MIN_DEAL_GOLD {
+                    for qty in (1..=lots).rev().map(|lots| lots * COST) {
+                        // Every use in the lot must be worth paying for.
+                        if self.resource_buy_gold(resource, qty)
+                            - self.resource_buy_gold(resource, qty - COST)
+                            < MIN_DEAL_GOLD
+                        {
                             continue;
                         }
+                        let bid = self.resource_buy_gold(resource, qty);
                         let (pay_gold, pay_gpt) =
                             if bid <= self.trade_lump_cap() && bid <= self.deal_gold() {
                                 (bid, 0)
@@ -1721,7 +1590,7 @@ impl Planner<'_> {
                                 gold_per_turn: pay_gpt,
                                 food_per_turn: 0,
                                 resources: vec![ResourceTerm {
-                                    resource: s.resource,
+                                    resource,
                                     amount: -qty,
                                 }],
                             },
@@ -1736,24 +1605,18 @@ impl Planner<'_> {
             }
         } else {
             // Moneyless empire (Inca): proactively barter spare strategic resources or connected
-            // Food surplus for needed strategic supplies (especially Oil in Industry mode).
-            for s in &v.supply {
-                if !s.revealed
-                    || supply_value::unmet_cached(v, &self.supply_demand, s.resource) <= 0
-                {
-                    continue;
-                }
+            // Food surplus for needed strategic resources (especially Oil in Industry mode).
+            for resource in self.known_resources() {
                 for &other in &teams {
                     if self.borders_threat(other, Threat::Open)
                         || self.is_active_invasion_target(other)
                     {
                         continue;
                     }
-                    let other_spare = self.ordinary_spare_of(other, None, s.resource);
-                    if other_spare < 1 {
+                    if self.for_sale_of(other, None, resource) < COST {
                         continue;
                     }
-                    if let Some(order) = self.plan_barter_buy_order(other, s.resource, 1, false) {
+                    if let Some(order) = self.plan_barter_buy_order(other, resource, COST) {
                         out.push((std::cmp::Reverse(20), other, TreatyKind::Trade, order));
                         break;
                     }
@@ -1761,73 +1624,9 @@ impl Planner<'_> {
             }
         }
 
-        // 2b. Proactively renew expiring incoming strategic leases (`turns_left <= 5`) whose
-        // lapse would hurt our economy or military (using the supplier's atomic renewal capacity).
-        for &other in &teams {
-            if self.borders_threat(other, Threat::Open) || self.is_active_invasion_target(other) {
-                continue;
-            }
-            if out.iter().any(|(_, to, _, _)| *to == other) {
-                continue;
-            }
-            for s in &v.supply {
-                if !s.revealed {
-                    continue;
-                }
-                let expiring = self.expiring_import_from(other, s.resource);
-                if expiring <= 0 {
-                    continue;
-                }
-                let renew_cap = self.renewable_spare_of(other, s.resource);
-                let qty = expiring.min(renew_cap);
-                if qty <= 0 {
-                    continue;
-                }
-                let bid = self.resource_renewal_buy_gold(s.resource, qty);
-                if bid < MIN_DEAL_GOLD {
-                    continue;
-                }
-                if self.no_gold_between(other) {
-                    if let Some(order) = self.plan_barter_buy_order(other, s.resource, qty, true) {
-                        out.push((std::cmp::Reverse(22), other, TreatyKind::Trade, order));
-                        break;
-                    }
-                    continue;
-                }
-                let (pay_gold, pay_gpt) = if bid <= self.trade_lump_cap() && bid <= self.deal_gold()
-                {
-                    (bid, 0)
-                } else {
-                    let gpt = (bid / 30).clamp(1, MAX_DEAL_GPT);
-                    if gpt <= self.trade_gpt_cap() {
-                        (0, gpt)
-                    } else {
-                        continue;
-                    }
-                };
-                out.push((
-                    std::cmp::Reverse(22),
-                    other,
-                    TreatyKind::Trade,
-                    Order::ProposeTreaty {
-                        to: other,
-                        kind: TreatyKind::Trade,
-                        gold: pay_gold,
-                        gold_per_turn: pay_gpt,
-                        food_per_turn: 0,
-                        resources: vec![ResourceTerm {
-                            resource: s.resource,
-                            amount: -qty,
-                        }],
-                    },
-                ));
-                break;
-            }
-        }
-
-        // 3. Periodically sell spare strategic supply to non-threats that lack it, ranking
-        // trailing and distant buyers first, falling back to a 30-turn GPT lease when the
-        // buyer lacks lump-sum Gold, and spreading multi-unit surplus across distinct buyers.
+        // 2. Periodically sell what no plan needs to non-threats that lack it, ranking trailing
+        // and distant buyers first. A buyer without the Gold pays over 30 turns, where this AI
+        // gives credit.
         if !self.no_gold() && v.turn.is_multiple_of(TRADE_SELL_EVERY_TURNS) {
             let mut offered_teams: BTreeSet<TeamId> = out.iter().map(|(_, to, _, _)| *to).collect();
             let mut ranked_buyers: Vec<TeamId> = teams
@@ -1846,47 +1645,13 @@ impl Planner<'_> {
             });
 
             let gpt_unit = trade_gpt_value(1).max(1);
-            for s in &v.supply {
-                let mut spare = self.available_resource(s.resource);
-                if !s.revealed
-                    || spare <= 0
-                    || supply_value::unmet_cached(v, &self.supply_demand, s.resource) > 0
-                {
-                    continue;
-                }
+            for resource in self.known_resources() {
+                let mut spare = self.surplus(resource);
                 for &other in &ranked_buyers {
-                    if spare <= 0 {
+                    if spare < COST {
                         break;
                     }
-                    if offered_teams.contains(&other) {
-                        continue;
-                    }
-                    let already_supplying = v.diplomacy.resource_deals.iter().any(|d| {
-                        d.from == v.me
-                            && d.resource == s.resource
-                            && d.amount > 0
-                            && d.turns_left > 0
-                            && v.players
-                                .iter()
-                                .any(|p| p.id == d.to && p.team == other && p.alive)
-                    });
-                    if already_supplying {
-                        continue;
-                    }
-                    let other_lacks = v.players.iter().any(|p| {
-                        p.team == other
-                            && p.alive
-                            && v.diplomacy
-                                .spare_supply
-                                .get(&p.id)
-                                .and_then(|m| m.get(&s.resource))
-                                == Some(&0)
-                    });
-                    if !other_lacks {
-                        continue;
-                    }
-                    let ask = self.resource_ask_gold(other, s.resource, 1);
-                    if ask < MIN_DEAL_GOLD {
+                    if offered_teams.contains(&other) || !self.runs_short_of(other, resource) {
                         continue;
                     }
                     let other_treasury = v
@@ -1896,9 +1661,19 @@ impl Planner<'_> {
                         .map(|p| p.gold)
                         .min()
                         .unwrap_or(0);
-                    let (gold, gold_per_turn) = if other_treasury >= ask {
+                    // The largest lot the buyer can pay for, else one use on credit.
+                    let affordable = (1..=spare / COST)
+                        .rev()
+                        .map(|lots| lots * COST)
+                        .find(|&n| self.resource_ask_gold(other, resource, n) <= other_treasury);
+                    let amount = affordable.unwrap_or(COST);
+                    let ask = self.resource_ask_gold(other, resource, amount);
+                    let (gold, gold_per_turn) = if affordable.is_some() {
                         (-ask, 0)
                     } else {
+                        if !self.loan_allowed(other) {
+                            continue;
+                        }
                         let ask_gpt = (ask + gpt_unit - 1) / gpt_unit;
                         // Public `economy` (Gold + Production) is a loose affordability proxy;
                         // the buyer's `available_gpt` (AI) or core payment caps (human) remain
@@ -1925,14 +1700,11 @@ impl Planner<'_> {
                             gold,
                             gold_per_turn,
                             food_per_turn: 0,
-                            resources: vec![ResourceTerm {
-                                resource: s.resource,
-                                amount: 1,
-                            }],
+                            resources: vec![ResourceTerm { resource, amount }],
                         },
                     ));
                     offered_teams.insert(other);
-                    spare -= 1;
+                    spare -= amount;
                 }
             }
         }
@@ -2399,7 +2171,7 @@ impl Planner<'_> {
     }
 
     /// Find the exact integer Gold threshold at which this AI accepts an incoming `kind` offer
-    /// from `from_team` with optional strategic resource lease terms.
+    /// from `from_team` with optional strategic resources.
     #[cfg(test)]
     pub(crate) fn suggest_deal_gold_with_resources(
         &mut self,
@@ -2455,24 +2227,18 @@ impl Planner<'_> {
                     return DealSuggestion::Refused { reason: None };
                 }
             }
-            // Requester-side legality from public `spare_supply` (plus atomic renewal capacity):
+            // Requester-side legality from public `spare_supply`:
             // at least one living member of `from_team` must have mutually revealed every resource
-            // in the offer and have enough public/renewable spare for every resource `from_team`
+            // in the offer and have enough to sell of every resource `from_team`
             // proposes to export (`amount > 0`).
             let requester_can_propose = v.players.iter().any(|p| {
                 p.team == from_team
                     && p.alive
                     && resources.iter().all(|t| {
                         v.diplomacy
-                            .renewable_import_spare
+                            .spare_supply
                             .get(&p.id)
                             .and_then(|m| m.get(&t.resource))
-                            .or_else(|| {
-                                v.diplomacy
-                                    .spare_supply
-                                    .get(&p.id)
-                                    .and_then(|m| m.get(&t.resource))
-                            })
                             .is_some_and(|&sp| t.amount <= 0 || sp >= t.amount)
                     })
             });

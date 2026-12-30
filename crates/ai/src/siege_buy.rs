@@ -75,17 +75,10 @@ impl<'a> Planner<'a> {
         self.gold_left - self.ordinary_gold_reserve()
     }
 
-    /// The Iron supply left for more Siege units, `i32::MAX` when Siege uses none (or the view
-    /// lists no Iron: a unit's offer already says so when none can be spared).
-    fn siege_iron_spare(&self) -> i32 {
-        if !data::SIEGE_USES_IRON {
-            return i32::MAX;
-        }
-        self.view()
-            .supply
-            .iter()
-            .find(|s| s.resource == legatum_core::resources::Resource::Iron)
-            .map_or(i32::MAX, |s| s.spare)
+    /// How many more units the materials left can equip with Siege.
+    fn siege_uses(&self) -> i32 {
+        legatum_core::industry::siege_supply_kind(self.view().rule_experiments)
+            .map_or(i32::MAX, |kind| self.stock_left().uses(kind))
     }
 
     /// Whether Walls are a price this AI can pay rather than a reason to look elsewhere: it reads
@@ -95,7 +88,7 @@ impl<'a> Planner<'a> {
             && self.siege_useful()
             && (!self.own_siege().is_empty() || {
                 let mut gold = self.siege_budget();
-                let mut iron = self.siege_iron_spare();
+                let mut iron = self.siege_uses();
                 self.siege_buyable()
                     .into_iter()
                     .filter(|u| {
@@ -162,7 +155,7 @@ impl<'a> Planner<'a> {
         }
         // The Gold we may spend and the Iron we can spare, buying the cheapest units first.
         let mut gold = self.siege_budget();
-        let mut iron = self.siege_iron_spare();
+        let mut iron = self.siege_uses();
         let mut planned: Vec<(UnitId, i32)> = Vec::new();
         for (id, _) in units.iter().take(wanted) {
             let Some(u) = sim
@@ -351,7 +344,7 @@ impl<'a> Planner<'a> {
             )
         });
         let keep = self.ordinary_gold_reserve();
-        let mut iron = self.siege_iron_spare();
+        let mut iron = self.siege_uses();
         // The war needs `wanted - have` Siege units: what the treasury cannot pay yet is saved for.
         self.siege_savings = 0;
         let mut saving = 0;
@@ -402,7 +395,7 @@ impl<'a> Planner<'a> {
         }
     }
 
-    /// Hard Rome only: Siege costs 0 Gold (1 spare Iron, equipped in own land once Mathematics
+    /// Hard Rome only: Siege costs 0 Gold (Iron or Steel, equipped in own land once Mathematics
     /// is known). Runs after `plan_settlers` so viable Roman melee founders claim their turns
     /// first (`self.rome_founders_now` and `self.has_acted`), then pre-equips up to 3 remaining
     /// military units standing in own territory at Peace so Roman armies march out already able
@@ -419,30 +412,10 @@ impl<'a> Planner<'a> {
         if have >= 3 {
             return;
         }
-        let mut iron = if self.view().rule_experiments.industry
-            && data::SIEGE_USES_IRON
-            && self
-                .view()
-                .supply
-                .iter()
-                .any(|s| s.resource == legatum_core::Resource::Iron)
-        {
-            self.remaining_spare_resource(legatum_core::Resource::Iron)
-        } else {
-            self.siege_iron_spare()
-        };
+        let mut iron = self.siege_uses();
         if iron < 1 {
             return;
         }
-        let industry_floor = if self.view().rule_experiments.industry && data::SIEGE_USES_IRON {
-            crate::supply_value::industry_building_reserve_after(
-                self.view(),
-                &self.orders,
-                legatum_core::Resource::Iron,
-            )
-        } else {
-            0
-        };
         let keep = self.ordinary_gold_reserve();
         let mut buyers: Vec<&UnitView> = self
             .siege_buyable()
@@ -471,7 +444,7 @@ impl<'a> Planner<'a> {
             )
         });
         for u in buyers {
-            let reserve_iron = i32::from(self.view().turn < 45 && have >= 1).max(industry_floor);
+            let reserve_iron = i32::from(self.view().turn < 45 && have >= 1);
             if have >= 3 || iron <= reserve_iron {
                 break;
             }

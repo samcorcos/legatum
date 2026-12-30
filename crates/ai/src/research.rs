@@ -295,16 +295,15 @@ impl Planner<'_> {
         let has_flight = v.research.known.contains(&TechId::Flight);
         let proactive = (self.decisions.air_offense & 1) != 0;
         if proactive {
-            let has_oil = v.supply.iter().any(|s| {
-                s.resource == legatum_core::Resource::Oil
-                    && (s.supplied.total > 0 || !s.deposits.is_empty())
-            });
-            let has_silicon = v.supply.iter().any(|s| {
-                s.resource == legatum_core::Resource::Silicon
-                    && (s.supplied.total > 0 || !s.deposits.is_empty())
-            });
+            let has = |kind| {
+                v.stockpiles
+                    .iter()
+                    .any(|s| s.kind == kind && (s.affordable() > 0 || !s.deposits.is_empty()))
+            };
+            let has_oil = has(legatum_core::SupplyKind::Oil);
+            let has_silicon = has(legatum_core::SupplyKind::Silicon);
             // Combustion reveals Oil so it is boosted unconditionally; downstream air techs require
-            // supplied or deposited Oil (or Silicon for Stealth). Scale AirPower / JetEngines /
+            // saved or deposited Oil (or Silicon for Stealth). Scale AirPower / JetEngines /
             // StealthTechnology with their higher Era 6–8 tech costs so they aren't buried by
             // cheaper skipped Era 4/5 techs under `value * 2000 / cost`.
             let proactive_bonus = match tech {
@@ -769,7 +768,7 @@ impl Planner<'_> {
                 }
                 TechId::IronWorking => {
                     // This technology is also the first chance to see Iron. Price that
-                    // information when our cities and army are ready to use Iron supply.
+                    // information when our cities and army are ready to use Iron.
                     let iron_users = self
                         .view()
                         .cities
@@ -847,14 +846,14 @@ impl Planner<'_> {
                     100 + k.economy + k.military / 2 + self.decisions.industry_tech_bonus
                 }
                 // The Suez Canal, +1 Production from Mines on a resource, and in Industry
-                // +2 Iron supply (+4 Germany) from each improved Iron deposit.
+                // +2 Iron a turn (+4 Germany) from each improved Iron deposit.
                 TechId::SteamPower => {
                     let steam_iron = if self.view().rule_experiments.industry {
                         let mined_iron = self
                             .view()
-                            .supply
+                            .stockpiles
                             .iter()
-                            .find(|s| s.resource == legatum_core::Resource::Iron)
+                            .find(|s| s.kind == legatum_core::SupplyKind::Iron)
                             .map_or(0, |s| {
                                 s.deposits
                                     .iter()

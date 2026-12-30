@@ -22,13 +22,14 @@
 
 use crate::allocation::{OperationAllocation, ProductionConstraint};
 use crate::search::value_fn::PositionFeatures;
+use crate::supply::Stock;
 use legatum_core::diplomacy::{RelationState, TreatyKind};
 use legatum_core::experiments::FactionRule;
-use legatum_core::resources::Resource;
 use legatum_core::rules::is_military;
 use legatum_core::types::{BuildingKind, ProductionItem};
 use legatum_core::{
-    CityId, Faction, Order, PlayerView, TeamId, TechId, UnitClass, UnitId, UnitKind, data, goals,
+    CityId, Faction, Order, PlayerView, SupplyKind, TeamId, TechId, UnitClass, UnitId, UnitKind,
+    data, goals,
 };
 use std::collections::BTreeSet;
 
@@ -749,7 +750,7 @@ fn refine_diplomacy(
             {
                 continue;
             }
-            // Only accept free or favorable peace (proposer pays us or 0/0, no unpriced resource leases).
+            // Only accept free or favorable peace (proposer pays us or 0/0, no unpriced resources).
             if prop.gold < 0
                 || prop.gold_per_turn != 0
                 || prop.food_per_turn != 0
@@ -1049,15 +1050,8 @@ fn refine_gold_spending(
     };
     let gold_floor = allocation.effective_gold_floor(net_gpt);
 
-    // Track remaining spare strategic supply after orders already in `orders`.
-    let (mut spare_supply, mut machines_spare) = if view.rule_experiments.industry {
-        crate::supply::spare_after_with_machines(view, orders)
-    } else {
-        (
-            view.supply.iter().map(|s| (s.resource, s.spare)).collect(),
-            i32::MAX,
-        )
-    };
+    // The materials left after orders already in `orders`.
+    let mut stock = Stock::after(view, orders);
 
     let no_gold = data::no_gold_rules(view.rule_experiments.faction_rules_off, faction);
 
@@ -1080,22 +1074,15 @@ fn refine_gold_spending(
             }
         }
 
-        let air_oil_reserve = if view.rule_experiments.industry {
-            crate::supply_value::industry_bomber_machines_reserve(view, orders)
-        } else if view.research.known.contains(&TechId::AirPower)
-            || view.research.current == Some(TechId::AirPower)
-        {
-            let own_bombers = view
-                .aircraft
-                .iter()
-                .filter(|a| a.owner == me && data::is_bomber(a.kind))
-                .count() as i32;
-            (3 - own_bombers).max(0)
+        // Oil, or in Industry the Machines, kept for Bombers.
+        let bombers = crate::supply_value::bomber_reserve(view, orders);
+        let bomber_kind = if view.rule_experiments.industry {
+            SupplyKind::Machines
         } else {
-            0
+            SupplyKind::Oil
         };
 
-        let mut candidates: Vec<(i64, i32, UnitId, Option<Resource>, bool, bool)> = Vec::new();
+        let mut candidates: Vec<(i64, i32, UnitId, Vec<SupplyKind>)> = Vec::new();
         for u in view.units.iter().filter(|u| u.owner == me) {
             if !is_military(u.kind) || u.kind == UnitKind::Scout || u.hp < 40 {
                 continue;
@@ -1124,51 +1111,27 @@ fn refine_gold_spending(
             {
                 score = score * 135 / 100;
             }
-            let rules = view.rule_experiments;
-            let new_oil = legatum_core::resources::unit_need_in(rules, u.kind)
-                != Some(Resource::Oil)
-                && legatum_core::resources::unit_need_in(rules, new_kind) == Some(Resource::Oil);
-            let new_machines = rules.industry
-                && !legatum_core::industry::unit_machines_need(u.kind)
-                && legatum_core::industry::unit_machines_need(new_kind);
-            candidates.push((score, cost, u.id, u.upgrade_need, new_oil, new_machines));
+            let needs = legatum_core::industry::upgrade_supply_needs(
+                view.rule_experiments,
+                u.kind,
+                new_kind,
+            );
+            candidates.push((score, cost, u.id, needs));
         }
 
-        candidates
-            .sort_by_key(|&(score, cost, uid, _, _, _)| (std::cmp::Reverse(score), cost, uid));
+        candidates.sort_by_key(|&(score, cost, uid, _)| (std::cmp::Reverse(score), cost, uid));
 
-        for (_, cost, uid, need, new_oil, new_machines) in candidates {
+        for (_, cost, uid, needs) in candidates {
             if !(no_gold && cost == 0)
                 && (available_gold - cost < gold_floor
                     || (swiss_strict && !swiss_keeps_reserve(orders, available_gold - cost, 0)))
             {
                 continue;
             }
-            if new_machines && machines_spare <= air_oil_reserve {
+            if (needs.contains(&bomber_kind) && stock.uses_soon(bomber_kind) <= bombers)
+                || !stock.pay(&needs)
+            {
                 continue;
-            }
-            if let Some(res) = need {
-                let spare = spare_supply.get(&res).copied().unwrap_or(0);
-                let floor = if res == Resource::Oil && new_oil {
-                    if view.rule_experiments.industry {
-                        0
-                    } else {
-                        air_oil_reserve
-                    }
-                } else if view.rule_experiments.industry
-                    && matches!(res, Resource::Iron | Resource::Coal)
-                {
-                    crate::supply_value::industry_building_reserve_after(view, orders, res)
-                } else {
-                    0
-                };
-                if spare <= floor {
-                    continue;
-                }
-                spare_supply.insert(res, spare - 1);
-            }
-            if new_machines {
-                machines_spare -= 1;
             }
             // Replace any passive SleepUnit/SkipUnit for this unit with UpgradeUnit.
             orders.retain(|o| {
@@ -1267,23 +1230,8 @@ fn refine_gold_spending(
                 {
                     continue;
                 }
-                if view.rule_experiments.industry
-                    && legatum_core::industry::unit_machines_need(unit)
-                    && machines_spare <= 0
-                {
+                if !stock.covers(&crate::supply::item_needs(view, opt.item)) {
                     continue;
-                }
-                if let Some(res) = opt.supply_need {
-                    let floor = if view.rule_experiments.industry
-                        && matches!(res, Resource::Iron | Resource::Coal)
-                    {
-                        crate::supply_value::industry_building_reserve_after(view, orders, res)
-                    } else {
-                        0
-                    };
-                    if spare_supply.get(&res).copied().unwrap_or(0) <= floor {
-                        continue;
-                    }
                 }
                 if opt
                     .upkeep

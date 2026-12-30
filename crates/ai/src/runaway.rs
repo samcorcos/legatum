@@ -74,7 +74,7 @@ pub(crate) fn unit_army_value(u: &UnitView) -> i32 {
     if !u.military || u.kind == UnitKind::Scout || data::is_aircraft(u.kind) {
         return 0;
     }
-    legatum_core::army::combat_value(u.strength, u.ranged, u.hp, u.level, false)
+    legatum_core::army::combat_value(u.strength, u.ranged, u.hp, u.level)
 }
 
 /// The runaway score of `team` from public numbers, before the strict-leader test.
@@ -366,8 +366,7 @@ impl Planner<'_> {
                     / 100)
                     .max(1);
                 let count = (p.gold.max(0) / cost).min(p.cities as i32);
-                let value =
-                    legatum_core::army::combat_value(stats.strength, stats.ranged, 100, 0, false);
+                let value = legatum_core::army::combat_value(stats.strength, stats.ranged, 100, 0);
                 let known = cities.iter().filter(|c| c.owner == p.id).count() as u32;
                 (
                     p.id,

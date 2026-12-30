@@ -102,6 +102,10 @@ impl Stock {
         )
     }
 
+    pub(crate) fn free(&self, kind: SupplyKind) -> i32 {
+        self.row(kind).free
+    }
+
     /// Uses of `kind` the empire can pay for now.
     pub(crate) fn uses(&self, kind: SupplyKind) -> i32 {
         (self.row(kind).free / COST).max(0)
@@ -111,6 +115,19 @@ impl Stock {
     pub(crate) fn uses_soon(&self, kind: SupplyKind) -> i32 {
         let row = self.row(kind);
         ((row.free + row.income.max(0) * PLAN_TURNS) / COST).max(0)
+    }
+
+    /// Turns until income pays for one use of each of `kinds`. None when nothing comes in for one
+    /// that is short.
+    pub(crate) fn turns_until(&self, kinds: &[SupplyKind]) -> Option<i32> {
+        kinds
+            .iter()
+            .map(|&kind| {
+                let row = self.row(kind);
+                let short = (COST - row.free).max(0);
+                (short == 0 || row.income > 0).then(|| (short + row.income - 1) / row.income.max(1))
+            })
+            .try_fold(0, |most, turns| Some(most.max(turns?)))
     }
 
     pub(crate) fn covers(&self, kinds: &[SupplyKind]) -> bool {

@@ -241,7 +241,7 @@ fn army_value_matches_core_for_ranged_promoted_and_unsupplied_units() {
     unit.unsupplied = Some(legatum_core::resources::Resource::Oil);
     assert_eq!(
         crate::hold::army_value(&unit),
-        legatum_core::army::combat_value(77, 98, 50, 2, true)
+        legatum_core::army::combat_value(77, 98, 50, 2)
     );
     unit.military = false;
     assert_eq!(crate::hold::army_value(&unit), 0);

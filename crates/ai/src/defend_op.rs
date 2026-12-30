@@ -544,7 +544,7 @@ impl<'a> Planner<'a> {
                     && !self.has_acted(u.id)
                     && !self.allocation.protected_units.contains(&u.id)
                     && u.upgrade_supply_blocker.is_none()
-                    && !self.bomber_oil_blocks_upgrade(u)
+                    && !self.bombers_block_upgrade(u)
                     && self.upgrade_gains(u)
                     && self.upgrade_supply_worth(u)
                     && !self.defend_ranged_has_worthwhile_shot(u, foes)
@@ -1272,8 +1272,7 @@ impl<'a> Planner<'a> {
                     .view()
                     .rule_experiments
                     .unit_stats_for(self.faction, unit);
-                let base_power =
-                    self.modernization_power(unit, level, data::UNIT_HP, false, city.pos);
+                let base_power = self.modernization_power(unit, level, data::UNIT_HP, city.pos);
                 let wants_role =
                     (city.hp * 2 > city.max_hp.max(1) && !has_ranged && stats.ranged > 0)
                         || ((city.hp * 2 <= city.max_hp.max(1) || !has_melee)
@@ -1856,7 +1855,12 @@ impl<'a> Planner<'a> {
                         .iter()
                         .filter(|e| e.owner == *owner)
                         .map(|e| {
-                            crate::supply::attack_total(self.view().faction_of(e.owner), e, e.hp)
+                            legatum_core::combat::unit_attack_total(
+                                self.view().faction_of(e.owner),
+                                e.kind,
+                                e.hp,
+                                e.level,
+                            )
                         })
                         .sum::<i32>(),
                     Reverse(*owner),
