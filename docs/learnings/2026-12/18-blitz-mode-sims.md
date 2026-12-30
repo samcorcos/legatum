@@ -1,6 +1,6 @@
 # Blitz: what 40-turn sims taught (2026-12-18)
 
-> Historical. Blitz was removed on 2026-12-29 ([decision](../../design/decisions/2026-12/29-remove-blitz.md)). The mode, code and commands described here are no longer in the game.
+> Historical. Blitz and its empire score were removed on 2026-12-29 ([decision](../../design/decisions/2026-12/29-remove-blitz.md)).
 
 From building Blitz mode (issue 2188). Numbers and method: `docs/sim-results/blitz/README.md`.
 

@@ -1,6 +1,6 @@
 # The game setup rules are in Rust, checked against the web's lobby
 
-> Blitz was removed on 2026-12-29 ([decision](../../design/decisions/2026-12/29-remove-blitz.md)). What this says about Blitz is history; the rest still applies.
+> Blitz ([decision](../../design/decisions/2026-12/29-remove-blitz.md)) and the native phone app ([decision](../../design/decisions/2026-12/29-mobile-removed.md)) were removed on 2026-12-29, so what this says about them is history. The setup rules in `crates/client/src/lobby.rs` and the test that checks them against the web lobby remain.
 
 2026-12-21, native New game page (Phase 2b).
 

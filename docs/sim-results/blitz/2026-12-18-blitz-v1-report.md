@@ -1,6 +1,6 @@
 # Simulation: blitz-v1 (2026-12-18)
 
-> Historical. Blitz was removed on 2026-12-29 ([decision](../../design/decisions/2026-12/29-remove-blitz.md)). The mode, code and commands described here are no longer in the game.
+> Historical. Blitz and its empire score were removed on 2026-12-29 ([decision](../../design/decisions/2026-12/29-remove-blitz.md)).
 
 1300 games, first seed 30001, brain `scripted`, turn limit 40, safety cap 1200, 16 threads, started 2026-12-18T22:58:25Z. Wall time 27.3s.
 

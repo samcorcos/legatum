@@ -1,6 +1,6 @@
 # Blitz: the first full playtest (2026-12-18)
 
-> Historical. Blitz was removed on 2026-12-29 ([decision](../../design/decisions/2026-12/29-remove-blitz.md)). The mode, code and commands described here are no longer in the game.
+> Historical. Blitz and its empire score were removed on 2026-12-29 ([decision](../../design/decisions/2026-12/29-remove-blitz.md)).
 
 One 40-turn Blitz game at phone size (375x812), played by a cheaper model through real taps: Sparta against three Hard AIs on a Small map. Issue 2188.
 

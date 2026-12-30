@@ -1,6 +1,6 @@
 # India wins Blitz on close cities, and has no headroom in standard games
 
-> Blitz was removed on 2026-12-29 ([decision](../../design/decisions/2026-12/29-remove-blitz.md)). What this says about Blitz is history; the rest still applies.
+> Blitz was removed on 2026-12-29 ([decision](../../design/decisions/2026-12/29-remove-blitz.md)). The win rates below, Blitz and standard, were measured on 2026-12-21 under rules 163. They are a dated comparison, not today's balance.
 
 **Date:** 2026-12-21 (issue #2232). Rules 163, Hard AI.
 
