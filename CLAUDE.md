@@ -9,6 +9,7 @@ A historical 4X on a hex map (real peoples such as Switzerland, the Mongols and 
 | What | Where |
 | --- | --- |
 | Design: what we're building, why, and the decisions log | `docs/design/design-doc.md` and the decisions log `docs/design/decisions/` (in the repo since 2026-12-15, issue 1907; the old Claude Doc is frozen) — read them before any design work |
+| Principles: what each part of the game should be, and which source wins when two disagree | the charters `docs/design/principles-of-*.md`, indexed in `docs/design/design-doc.md`. Read the one for your subject before changing it. Charter first, then the newest decision, then a skill; the rules reference describes what exists today. A charter changes only to record what the maintainer said, quoted and dated in the pull request |
 | Engineering learnings: bug causes, balance findings, dead ends, gotchas | `docs/learnings.md` (short digest, read it) and `docs/learnings/` (full archive: each new entry is its own file, `docs/learnings/<YYYY-MM>/<DD>-<slug>.md`; the `<YYYY-MM>.md` month files are closed) |
 | AI work: method, gates, progress | Do not rely on private out-of-Git tapes: validate AI changes against **checked-in saved games where the human won** (`docs/sim-results/human-bench/README.md`, `tools/sim/human_bench.py`, `tools/sim/fixtures/human-checkpoints.json`) alongside paired hosted benchmarks (`.github/workflows/ai-bench.yml`, `.claude/skills/legatum-ai-bench/SKILL.md`). `tools/hill-climb/README.md` is historical. `plans/ai-war.md` and `plans/ai-war.prd.json` are the background plan; `plans/ai-war-progress.txt` is still appended every session that touches AI work |
 | Simulation results | `docs/sim-results/`, written by the simulation runner |
@@ -16,7 +17,7 @@ A historical 4X on a hex map (real peoples such as Switzerland, the Mongols and 
 
 Each kind of knowledge lives in exactly one place. Don't duplicate design content into this repo.
 
-## Pillars (test every change against these)
+## Pillars (test every change against these and the matching principles charter)
 
 1. Question every requirement. A mechanic stays only if it serves explore → expand → build → compete.
 2. Familiar to Civ 6 players, unless we're deliberately fixing a known Civ problem.
@@ -27,7 +28,7 @@ Each kind of knowledge lives in exactly one place. Don't duplicate design conten
 7. Simultaneous turns: nobody waits.
 8. Asymmetry with compensating drawbacks (TI4, StarCraft; not Eclipse): each faction leans hard into its own play style, and its signature strength is paid for by a weakness elsewhere that pushes it further into that style. Balance by adding or deepening drawbacks and by making weak identities pay off; never by weakening strengths or homogenizing. The measure: the best faction's win rate is at most 1.5x the worst's at Standard speed (the only speed; Quick removed 2026-10-10), validated on about 2,000 games plus held-out seeds.
 9. The next action is always obvious: every screen makes clear what decision or action it wants from the player, with one unmistakable primary call to action. Anything clickable looks clickable before it's hovered.
-10. Strategic diversity, no dominant strategy: every strategy (rush, wide, turtle, economic, diplomatic) has a real counter, rock-paper-scissors style, so the best plan depends on your faction, map, neighbours and what opponents do. Measured in the sims: winning strategies stay varied, and no archetype beats all others. This starts at turn 1: several openings (e.g. rush, greedy expand, defended expand, snowball) must be viable, each with a counter. If an opening phase has one right answer, cut it (e.g. start with more Settlers) rather than make players sit through it. Expansion, by settling or by conquest, is the core loop: "tall" (staying small) is deliberately not a viable strategy.
+10. Strategic diversity, no dominant strategy: every strategy (rush, wide, defensive expand, economic, diplomatic) has a real counter, rock-paper-scissors style, so the best plan depends on your faction, map, neighbours and what opponents do. Measured in the sims: winning strategies stay varied, and no archetype beats all others. This starts at turn 1: several openings (e.g. rush, greedy expand, defended expand, snowball) must be viable, each with a counter. If an opening phase has one right answer, cut it (e.g. start with more Settlers) rather than make players sit through it. Expansion, by settling or by conquest, is the core loop: "tall" (staying small) is deliberately not a viable strategy.
 
 11. Competitive to the end: a leader can pull ahead and win, but nobody should know the winner by turn 100 of 300. Alliances against a runaway are the core balance of power (`legatum-design`), with tech diffusion; never a leader penalty.
 

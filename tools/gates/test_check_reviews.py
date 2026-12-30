@@ -101,6 +101,12 @@ class Reviews(unittest.TestCase):
                       design=["crates/core/src/rules/cities.rs"])
         self.assertIn("legatum-design-reviewer", [r for _, r, _ in check.required_reviews(design)])
 
+    def test_mission_unit_and_combat_changes_need_the_design_reviewer(self):
+        rules = ["crates/core/src/missions/rome.rs", "crates/core/src/data.rs", "crates/core/src/combat.rs",
+                 "crates/core/src/diplomacy.rs", "crates/core/src/visibility.rs"]
+        files = rules + ["crates/core/src/path.rs", "crates/core/src/view.rs", "crates/ai/src/diplomacy.rs"]
+        self.assertEqual(check.classify(".", "HEAD", "HEAD", files)["design"], rules)
+
     def test_prose_stops_at_closing_quotes(self):
         # Object literals and short quoted identifiers must not match across a closing quote.
         non_prose = [

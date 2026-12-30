@@ -31,8 +31,8 @@ By changed path:
   UI                      legatum-ui-reviewer
   what the advisor teaches  legatum-advisor-reviewer  (controls, turn flow, orders and the rules its advice and
                                                reasons state: ADVISOR_IMPACT; or the advisor itself)
-  how the game plays      legatum-design-reviewer  (turn rules, the rules version, map generation, goals, scoring,
-                                               objectives, eras: DESIGN_IMPACT)
+  how the game plays      legatum-design-reviewer  (turn rules, the rules version, map generation, missions, scoring,
+                                               combat, economy, diplomacy, fog, eras: DESIGN_IMPACT)
   art, or art-related code  legatum-art-reviewer  (art files, or the names/kinds/wiring that art depends on:
                                                ART_IMPACT)
   public front door       legatum-docs-reviewer (README.md, docs/media/, the link-preview card: FRONT);
@@ -121,7 +121,8 @@ ADVISOR_IMPACT = re.compile(r"^app/src/ui/(advisor|Advisor)\w*\.(ts|tsx|css)$|^a
 # How the game plays: the rules version, the turn rules, victory and scoring, eras and map generation. The design
 # reviewer checks the change against the pillars and settled decisions (2026-11-26). AI code is left to the hill-climb
 # gate and its measurements.
-DESIGN_IMPACT = re.compile(r"^crates/core/src/(lib|mapgen|goals|scoring|objectives|eras)\.rs$"
+DESIGN_IMPACT = re.compile(r"^crates/core/src/(lib|mapgen|goals|scoring|objectives|eras|data|combat|diplomacy|economy|industry|provinces"
+                           r"|limited_wars|colonies|resources|visibility)\.rs$|^crates/core/src/missions/"
                            r"|^crates/core/src/resources/placement\.rs$|^crates/core/src/rules/")
 
 def classify(repo, base, tip, files=None):

@@ -53,7 +53,7 @@ PINNED_USES_LINE = re.compile(
 # first-party (`actions/*`, `github/*`) `uses:` lines in existing workflow files to commits at
 # least DEPENDABOT_COOLDOWN_DAYS old (#1879).
 OUTSIDE_FENCE = re.compile(
-    r"^(\.github/|\.claude/|\.cargo/|tools/|infra/|scripts/|docs/ops/|app/hosted/"
+    r"^(\.github/|\.claude/|\.cargo/|tools/|infra/|scripts/|docs/ops/|docs/design/principles-of-|app/hosted/"
     r"|app/src/net/|app/src/platform/"
     r"|(SECURITY|CLAUDE|AGENTS|GEMINI)\.md$|\.git(attributes|modules|ignore)$|rust-toolchain(\.toml)?$)"
     r"|(^|/)(Cargo\.(toml|lock)|package(-lock)?\.json|\.npmrc|build\.rs|Makefile|[^/]*\.sh"

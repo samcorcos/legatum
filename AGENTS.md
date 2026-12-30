@@ -4,7 +4,7 @@
 
 The full project instructions for AI agents are in [CLAUDE.md](CLAUDE.md) and `.claude/skills/`; this is the short version.
 
-A historical 4X on a hex map. Rust engine, React/TypeScript UI. Read [CONTRIBUTING.md](CONTRIBUTING.md) for
+A historical 4X on a hex map. Rust engine, React/TypeScript UI. Before changing how the game plays, looks or reads, read the matching principles charter (`docs/design/principles-of-*.md`, indexed in `docs/design/design-doc.md`); it wins over a skill or an older decision. Read [CONTRIBUTING.md](CONTRIBUTING.md) for
 setup and the rules, [ARCHITECTURE.md](ARCHITECTURE.md) for the design, and [the rules reference](.claude/skills/legatum-rules/references/index.md) for how the
 game actually works before proposing any mechanic.
 
