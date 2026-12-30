@@ -815,6 +815,29 @@ fn a_signed_deal_moves_a_lump_once_and_leaves_nothing_running() {
 }
 
 #[test]
+fn the_works_leave_what_an_open_offer_promises() {
+    let mut s = game(3, true);
+    s.setup.industry = true;
+    s.setup = legatum_core::industry::apply(&s.setup.clone());
+    for p in &mut s.players {
+        p.techs.insert(TechId::IronWorking);
+    }
+    let city = s.cities_of(PlayerId(0)).next().unwrap().id;
+    let forge = legatum_core::BuildingKind::Forge;
+    economy::install_building(s.cities.get_mut(&city).unwrap(), forge);
+    give(&mut s, 0, SupplyKind::Iron, 50);
+    let steel = |s: &GameState| held(s.player(PlayerId(0)), SupplyKind::Steel);
+    assert_eq!(steel(&step(&s, &[]).0), 1, "the Forge runs");
+
+    // All 50 are offered: the Forge waits while the offer is open, and signs before it runs.
+    let (s, _) = step(&s, &[(0, vec![iron_trade(1, -50, 50)])]);
+    assert_eq!((iron(&s, 0), steel(&s)), (50, 0));
+    let id = proposal_id(&s);
+    let (s, _) = step(&s, &[(1, vec![accept(id)])]);
+    assert_eq!((iron(&s, 0), iron(&s, 1), steel(&s)), (0, 50, 0));
+}
+
+#[test]
 fn a_deal_swaps_one_resource_for_another() {
     let mut s = game(2, true);
     for p in &mut s.players {

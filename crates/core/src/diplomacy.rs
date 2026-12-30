@@ -3571,7 +3571,16 @@ pub fn available_resource_for_new_deal(
     player: PlayerId,
     resource: crate::resources::Resource,
 ) -> i32 {
-    let pending: i32 = state.diplomacy.as_ref().map_or(0, |d| {
+    (crate::stockpile::for_sale(state, player, resource) - promised(state, player, resource)).max(0)
+}
+
+/// What `player`'s open offers promise of `resource`. Its works leave this alone too.
+pub(crate) fn promised(
+    state: &GameState,
+    player: PlayerId,
+    resource: crate::resources::Resource,
+) -> i32 {
+    state.diplomacy.as_ref().map_or(0, |d| {
         d.proposals
             .iter()
             .filter(|p| p.proposer == player)
@@ -3579,8 +3588,7 @@ pub fn available_resource_for_new_deal(
             .filter(|t| t.resource == resource && t.amount > 0)
             .map(|t| t.amount)
             .sum()
-    });
-    (crate::stockpile::for_sale(state, player, resource) - pending).max(0)
+    })
 }
 
 /// Enemies may only negotiate Peace. Evaluate the route that would exist if

@@ -524,7 +524,6 @@ pub fn resolve_turn(
     crate::roads::extend(&mut s, &mut events);
     crate::roads::extend_roadworks_after_production(&mut s, &events);
     crate::resources::announce(&resource_sources, &s, &mut events);
-    crate::stockpile::collect(&mut s);
     let need_seen_mid = units::has_sleeping_units(&s);
     let seen_mid = visibility::update_explored_and_seen(&mut s, need_seen_mid, true);
     crate::wonders::discover(&mut s, &mut events);
@@ -578,6 +577,8 @@ pub fn resolve_turn(
     let sight_before = sight_shares(&s);
     crate::diplomacy::resolve_boundary(state, &mut s, &orders, pre_sale.as_ref(), &mut events);
     let settled = crate::limited_wars::settle(state, &mut s, &mut events);
+    // After the deals, so an empire can sell all it saw in stock before its works use any.
+    crate::stockpile::collect(&mut s);
     if limited {
         scoring::update(&mut s, &mut events, &capitals);
         crate::diplomacy::pact::finalize(&mut s, &mut events);

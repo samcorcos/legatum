@@ -339,7 +339,7 @@ fn an_aircraft_is_disbanded_from_its_page_and_kept_again() {
         disband["confirm"],
         "Disband this Bomber? It is gone for good."
     );
-    assert_eq!(disband["frees"], "Frees a hangar slot and 1 Oil");
+    assert_eq!(disband["frees"], "Frees a hangar slot");
     assert_eq!(disband["on"], false);
 
     // A quick second tap disbands it still.

@@ -13,6 +13,8 @@ use legatum_client::city::YieldPart;
 use legatum_client::unit_facts::{
     UnitFacts, unit_facts, upgrade_after, upgrade_gain, upgrade_steps,
 };
+use legatum_core::industry::{siege_supply_kind, upgrade_supply_needs};
+use legatum_core::stockpile::COST;
 
 /// A veteran promotion the unit holds, or takes this turn.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -71,7 +73,7 @@ pub struct UpgradeLine {
     pub gain: String,
     /// "80 Gold"; None when it is free or can't be priced yet.
     pub price: Option<String>,
-    /// The supply it uses while it exists ("Uses 1 Iron").
+    /// What it takes from your stockpiles ("Costs 10 Iron").
     pub uses: Option<String>,
     /// The price of each form on the way ("Spearman → Phalangite", 80).
     pub steps: Vec<YieldPart>,
@@ -81,7 +83,7 @@ pub struct UpgradeLine {
     pub after: String,
     /// Why it can't upgrade now, in the core's words.
     pub why: Option<String>,
-    /// The newer form its supply holds back ("Musketman needs Niter, and you have none to spare.").
+    /// The newer form your stockpiles hold back ("Musketman needs Niter, ...").
     pub held_back: Option<String>,
 }
 
@@ -237,11 +239,11 @@ impl ClientSession {
             let note = legatum_client::unit_facts::siege_note(&self.view, unit);
             let does = sentence(note.strip_prefix("Siege: ").unwrap_or(&note));
             let does = does.trim_end_matches('.').to_string();
-            // It takes supply, unless its reason names that already, and Gold when the rules price it.
-            let uses = legatum_core::resources::siege_need()
-                .map(legatum_core::resources::name)
+            // It costs materials, unless its reason names that already, and Gold when the rules price it.
+            let uses = siege_supply_kind(self.view.rule_experiments)
+                .map(|kind| kind.name())
                 .filter(|r| row.why_full.as_ref().is_none_or(|w| !w.contains(r)))
-                .map(|r| format!("Uses 1 {r}"));
+                .map(|r| format!("Costs {COST} {r}"));
             row.sub = Some(
                 [Some(does), uses, row.sub.take()]
                     .into_iter()
@@ -288,12 +290,16 @@ impl ClientSession {
             name: name(to).into(),
             gain: upgrade_gain(view, unit, to),
             price: action.and_then(|a| a.sub.clone()),
-            uses: unit
-                .upgrade_need
-                .map(legatum_core::resources::name)
-                // Its reason names the supply already.
-                .filter(|r| why.as_ref().is_none_or(|w| !w.contains(r)))
-                .map(|r| format!("Uses 1 {r}")),
+            uses: {
+                let costs: Vec<String> = upgrade_supply_needs(view.rule_experiments, unit.kind, to)
+                    .into_iter()
+                    .map(|kind| kind.name())
+                    // Its reason names the material already.
+                    .filter(|r| why.as_ref().is_none_or(|w| !w.contains(r)))
+                    .map(|r| format!("{COST} {r}"))
+                    .collect();
+                (!costs.is_empty()).then(|| format!("Costs {}", costs.join(" · ")))
+            },
             steps: upgrade_steps(view, unit),
             queued: action.is_some_and(|a| a.on),
             after: upgrade_after(view, unit),

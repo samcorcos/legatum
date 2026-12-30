@@ -302,30 +302,34 @@ fn mean_breach(defender_era: u8, attacker_era: u8, ranged: usize, melee: usize) 
     (total * 10 / 16, failed)
 }
 
-// Measured 2026-12-07 at rules 119 (#1108, 10× ordinary Walls: 1,000..5,000 HP; deterministic
-// combat, pop-8 Constantinople with no garrison):
-// - Fixed 3+3 Siege army (no replacements): wiped out before breaching in Classical..Machine Age;
-//   breaches in 15t (World War), 11t (Modern), 8t (Future).
-// - Persistent 3+3 Siege army (replacing losses): 15–16t (7–10 losses) in Classical..Industrial,
-//   13t (4L) Machine Age, 11t (3L) World War, 10t (2L) Modern, 7t (1L) Future.
-// - Heavy 6+6 Siege army (no replacements): breaches in 5–8 turns across Classical..Future.
+// Measured 2026-12-30 at rules 199 (#4200; 10× ordinary Walls: 1,000..5,000 HP; deterministic
+// combat, pop-8 Constantinople with no garrison). The rules 119 numbers were slower because these
+// armies had no Iron and fought at -25%, a penalty that no longer exists.
 
 #[test]
 fn a_fixed_small_siege_fails_early_while_a_massive_assault_breaches() {
-    // At 10× ordinary Walls, an unsupported 3+3 contemporary army cannot breach Constantinople in
-    // Classical through Machine Age, whereas a massive 6+6 Siege army breaches in every era.
-    for era in 1..=5 {
-        let (_tenths, failed) = mean_breach(era, era, 3, 3);
-        assert_eq!(failed, 16, "fixed 3+3 should fail in era {era}");
-    }
-    for era in 1..=8 {
-        let (tenths, failed) = mean_breach(era, era, 6, 6);
-        assert_eq!(failed, 0, "6+6 should breach in era {era}");
-        assert!(
-            (30..=100).contains(&tenths),
-            "6+6 breach in era {era}: {tenths} tenths"
-        );
-    }
+    // At 10× ordinary Walls, a 3+3 contemporary army with no replacements is wiped out before it
+    // breaches Constantinople from the Classical era through the Renaissance, and needs 14 turns
+    // in the Industrial era. A massive 6+6 Siege army breaches in every era.
+    let table = |n| -> Vec<_> { (1..=8).map(|era| mean_breach(era, era, n, n)).collect() };
+    let failed = (160, 16);
+    assert_eq!(
+        table(3),
+        [
+            failed,
+            failed,
+            failed,
+            (140, 0),
+            (90, 0),
+            (70, 0),
+            (60, 0),
+            (60, 0)
+        ]
+    );
+    assert_eq!(
+        table(6),
+        [60, 60, 50, 50, 40, 40, 30, 30].map(|tenths| (tenths, 0))
+    );
 }
 
 #[test]
