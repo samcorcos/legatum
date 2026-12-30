@@ -45,8 +45,10 @@ export function battleSoundCues(plan: CombatPlan | null | undefined): BattleCue[
     else if (s.kind === 'drone') {
       add(s.launch, 'drone', s.seed);
       add(s.launch + s.flight, 'explosion', s.seed);
-    } else if (s.kind === 'ball') add(s.launch, 'cannon', s.seed);
-    else if (s.kind === 'shell') {
+    } else if (s.kind === 'ball') {
+      add(s.launch, 'cannon', s.seed);
+      if (s.fieldCannon && s.hit) add(s.launch + s.flight, 'siegeHit', s.seed);
+    } else if (s.kind === 'shell') {
       add(s.launch, 'shellFire', s.seed);
       add(s.launch + s.flight, 'explosion', s.seed);
     } else if (s.kind === 'rocket') {
