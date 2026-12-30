@@ -11,7 +11,7 @@ export interface MapCue {
   /** The unit that lost health. Null for a tile's own result, including a loss on the 2D map. */
   unit: number | null;
   /** The piece that falls on the 3D board. A city or camp can also say "Destroyed". */
-  fallen?: boolean;
+  fallen?: Extract<Event, { type: 'UnitDestroyed' }>;
   text: string;
   /** good: the player's side came out ahead here; bad: the player lost something. */
   tone: 'good' | 'bad' | 'neutral';
@@ -67,7 +67,7 @@ export function battleCues(events: Event[], view: PlayerView, map: '2d' | '3d' =
       const attacker = view.units.find((u) => u.id === attackerUnit(e.attacker));
       if (attacker && e.damage_to_attacker > 0) put(map === '3d' ? e.attacker_at ?? attacker.pos : attacker.pos, `−${e.damage_to_attacker}`, team.has(e.attacker_owner), false, attacker.id);
     } else if (e.type === 'UnitDestroyed') {
-      if (map === '3d') put(e.at, 'Destroyed', team.has(e.owner), true, e.unit).fallen = true;
+      if (map === '3d') put(e.at, 'Destroyed', team.has(e.owner), true, e.unit).fallen = e;
       else put(e.at, 'Destroyed', team.has(e.owner), true);
     } else if (e.type === 'CityBombarded') {
       // Bombardment (rules 141): the hit costs people, not health.
@@ -87,26 +87,50 @@ export function replayCues(beat: Pick<FxBeat, 'events' | 'hexes'>, view: PlayerV
 }
 
 type Box = { x: number; y: number; w: number; h: number };
-/** On the 3D board a unit's result sits just below its base, without a second lift from its banner.
- * If that space is taken, try beside the base, then just above the banner. Keep the outline on screen. */
-export function tableCueSpot(front: { x: number; y: number }, piece: Box, width: number, size: number, w: number, h: number, covers: readonly Box[]) {
+/** A 3D loss stays beside the base, with the fallen unit's symbol, even when the winner enters.
+ * Other figures sit just below their base. Keep clear of banners first, then of bodies and resources.
+ * If a ring of units leaves no clear spot, take the least covered one. */
+export function tableCueSpot(front: { x: number; y: number }, piece: Box, width: number, size: number, w: number, h: number,
+  banners: readonly Box[], bodies: readonly Box[] = [], loss = false) {
   if (front.x < 0 || front.x > w || front.y < 0 || piece.y > h) return;
   const half = width / 2 + 3, high = size / 2 + 3;
-  const x = Math.max(half, Math.min(w - half, front.x)), y = front.y + high + 2;
-  // A resource tucked beside the base can meet the bottom line. Leave it just enough room.
-  const below = covers.reduce((bottom, b) => x + half > b.x && x - half < b.x + b.w && b.y < y + high
-    ? Math.max(bottom, b.y + b.h + high + 2) : bottom, y);
-  const beside = Math.min(front.y - high, h - high);
-  const at = [
-    { x, y: Math.min(below, y + high * 2) },
-    { x: piece.x + piece.w + half + 2, y: beside },
-    { x: piece.x - half - 2, y: beside },
-    { x, y: piece.y - high - 2 },
-  ].find((p) => p.x >= half && p.x <= w - half && p.y >= high && p.y <= h - high &&
-    !covers.some((b) => p.x + half > b.x && p.x - half < b.x + b.w && p.y + high > b.y && p.y - high < b.y + b.h));
-  if (!at) return;
-  return { ...at, box: { x: at.x - half, y: at.y - high, w: half * 2, h: high * 2 } };
+  const x = front.x, y = front.y + high + 2;
+  const beside = front.y - high;
+  const overlap = (at: Box, boxes: readonly Box[]) => boxes.reduce((area, b) => area +
+    Math.max(0, Math.min(at.x + at.w, b.x + b.w) - Math.max(at.x, b.x)) *
+    Math.max(0, Math.min(at.y + at.h, b.y + b.h) - Math.max(at.y, b.y)), 0);
+  let best: { x: number; y: number; box: Box } | undefined, blocked = Infinity, least = Infinity;
+  const tryAt = (cx: number, cy: number) => {
+    const x = Math.max(half, Math.min(w - half, cx)), y = Math.max(high, Math.min(h - high, cy));
+    const box = { x: x - half, y: y - high, w: half * 2, h: high * 2 };
+    const ink = overlap(box, banners), score = ink + overlap(box, bodies);
+    if (ink < blocked || ink === blocked && score < least) {
+      best = { x, y, box };
+      blocked = ink;
+      least = score;
+    }
+  };
+  if (loss) { tryAt(x + half - high, y); tryAt(x - half + high, y); }
+  if (least) tryAt(x, y);
+  if (least) {
+    tryAt(x, y + high * 2);
+    tryAt(piece.x + piece.w + half + 2, beside);
+    tryAt(piece.x - half - 2, beside);
+    tryAt(x, piece.y - high - 2);
+  }
+  // If every nearby spot covers a banner, search outwards on the same column.
+  for (let dy = high; blocked && dy < h; dy += high) {
+    tryAt(x, y + dy);
+    tryAt(x, y - dy);
+  }
+  return best;
 }
+
+/** Start at this unit's fatal blow, even if another blow landed on the same hex first. */
+export function lossAlpha(age: number) {
+  return age < 0 ? 0 : Math.min(1, Math.max(0, 1 - (age - CUE_MIN_MS) / CUE_LEAVE_FADE_MS));
+}
+
 /** A figure's middle on screen; `down`: it hangs below what it is about; `under`: how far down that is (null: a city's own, which never changes sides). */
 export interface CueSpot { x: number; y: number; down: boolean; under: number | null }
 /** Whether a figure `half` as wide as its words, its middle at `x`, `y`, would meet a banner, drift and all. */

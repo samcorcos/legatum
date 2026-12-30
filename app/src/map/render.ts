@@ -12,7 +12,7 @@ import type { CityPlan } from './orderMarks';
 import type { BuildingKind, CityBuildFocus, CityView, Faction, Hex, PlayerId, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
 import { growthProgress, productionProgress, type GrowthProgress } from '../cityProgress';
 import type { GoalPreview } from '../goalActions';
-import { isWaterTerrain, itemIcon, itemName, sameItem, unitClass } from '../data';
+import { isWaterTerrain, unitIconName, itemIcon, itemName, sameItem, unitClass } from '../data';
 import { isFighter } from '../airText';
 import { capitalStar } from '../capitalMark';
 import { hexEq, hexCorner, hexToPixel, pixelToHex, neighbors, tileIndex } from '../hex';
@@ -32,7 +32,7 @@ import { getTerrainVariant } from './terrainVariant';
 import { BANNER_BOTTOM, CITY_UNIT_DROP, HEX_SIZE, K, PIP_HALF, sealRadius, boundary, centerX, centerY, hexPath, isFar, neighborIndex, stackOffset, stackSpacing, tokenHalf, tracePolylines } from './grid';
 import { computeLabels, type MapLabel } from './labels';
 import { reachTiles } from './reach';
-import { cueBox, cueSpot, spreadCues, tableCueSpot, type MapCue, type ReportArrow } from './cues';
+import { cueBox, cueSpot, lossAlpha, spreadCues, tableCueSpot, type MapCue, type ReportArrow } from './cues';
 import { drawPopulationNotches, drawSiegeBadge, drawSiegeBar, drawSiegeRing, drawSiegeSealRing, SIEGE_BAR_GAP, SIEGE_BAR_H, siegeRingBox, siegeSealRingBox, WALLS_STONE, WALLS_TRACK } from './siegeMark';
 import { cityExposed } from '../bombard';
 import type { SiegeLevel } from '../siege';
@@ -80,7 +80,7 @@ import { type ConfirmMark, drawConfirmMark } from './confirmMark';
 import { drawAirCandidates, drawAirLabels, drawAirOffscreen, drawAirRings, drawTileCandidates, type AirOverlay } from './airOverlay';
 import { shownPlane } from './aircraftHud';
 import { isOut, middleOf, seenIn, type AirLook } from './airFlights';
-import { standardBox, traceStandard } from './unitStandard';
+import { standardBox, symbolInk, traceStandard } from './unitStandard';
 import { bySeal, badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceHeight, pieceRank, pieceRect, pieceSpot, restingBadges, shotStart, townBox, townCore, townPlate, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
 import { contactPlace } from './unitPoses';
 import { townLook, type TownLook } from './cityOrigin';
@@ -928,16 +928,20 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const iconView = moments?.hold.resources.size
     ? { ...view, tiles: view.tiles.map((tile, i) => moments.hold.resources.has(i) ? { ...tile, resource: null } : tile) }
     : view;
-  // The new roster has already lost these units. Keep their space until they actually leave the board.
-  const falling = table && fxNow && fxNow.plan.seat === view.me && fxNow.plan.turn === view.turn ? (inp.ghosts ?? []).flatMap((g) => {
-    const u = g.unit, faction = factionOf.get(u.owner), solid = inp.modeledUnits?.get(u.id);
-    const spot = pieceSpot(cam, w, h, solid ?? g, pieceHeight(view, u, faction, solid?.home));
-    if (spot.foot.x < -60 || spot.foot.x > w + 60 || spot.foot.y < -60 || spot.badge.y > h + 60) return [];
-    const flag = badgeRect(spot.badge, badgeRadius(hexPx), u, faction, u.owner === view.me, !!leftMark(view, u));
-    return [{ g, faction, spot, rect: far ? flag : pieceRect(spot, flag, z) }];
-  }) : [];
+  // Reserve the place where each unit falls. Following its march would move every marker it passes.
   const resourceCovers = pieces.map((p) => p.rect);
-  if (!far) for (const p of falling) resourceCovers.push(p.rect);
+  const losses = new Map<number, { front: Point; rect: Rect; alpha: number }>();
+  if (table && fxNow && fxNow.plan.seat === view.me && fxNow.plan.turn === view.turn) {
+    for (const death of fxNow.plan.deaths) {
+      const u = death.unit, faction = factionOf.get(u.owner);
+      const spot = pieceSpot(cam, w, h, deathPos(fxNow.plan, death), pieceHeight(view, u, faction));
+      if (spot.foot.x < -60 || spot.foot.x > w + 60 || spot.foot.y < -60 || spot.badge.y > h + 60) continue;
+      const flag = badgeRect(spot.badge, badgeRadius(hexPx), u, faction, u.owner === view.me, !!leftMark(view, u));
+      const rect = pieceRect(spot, flag, z);
+      if (!far && inp.ghosts?.some((g) => g.unit.id === u.id)) resourceCovers.push(rect);
+      losses.set(u.id, { front: spot.front, rect, alpha: lossAlpha(fxNow.t - death.t) });
+    }
+  }
   const medallions: Rect[] | undefined = table && inp.cues?.length ? [] : undefined;
   drawResourceIcons(ctx, iconView, cam, w, h, dpr, look, bannerCovers, townCovers, solidWorks, resourceCovers, steady('resource'), medallions);
   // On the table a wonder's name keeps clear of the plates, with the alarm round a city under attack, and of the pieces and pills.
@@ -1443,17 +1447,20 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   wonderPillsOverUnits();
 
   // Units that fell this turn stand (from the view before the turn) until their blow lands, then sink and fade.
-  for (const { g, faction, spot, rect } of falling) {
-    if (inp.cues?.length) tableUnits.set(g.unit.id, { front: spot.front, rect });
-    if (g.alpha <= 0) continue;
-    ctx.save();
-    ctx.globalAlpha = g.alpha;
-    drawPieceBadge(ctx, g.unit, spot.badge, badgeRadius(hexPx), dpr, faction);
-    ctx.restore();
-  }
-  if (!table) for (const g of inp.ghosts ?? []) {
+  const ghostBadges: Rect[] = [];
+  for (const g of inp.ghosts ?? []) {
     let { x, y } = worldToScreen(cam, w, h, g.x, g.y);
     if (x < -60 || x > w + 60 || y < -60 || y > h + 60 || g.alpha <= 0) continue;
+    if (table) {
+      // Its body falls in 3D, and its badge fades with it.
+      const faction = factionOf.get(g.unit.owner), solid = inp.modeledUnits?.get(g.unit.id), { badge } = pieceSpot(cam, w, h, solid ?? g, pieceHeight(view, g.unit, faction, solid?.home));
+      if (inp.cues?.length) ghostBadges.push(badgeRect(badge, badgeRadius(hexPx), g.unit, faction, false, false));
+      ctx.save();
+      ctx.globalAlpha = g.alpha;
+      drawPieceBadge(ctx, g.unit, badge, badgeRadius(hexPx), dpr, faction);
+      ctx.restore();
+      continue;
+    }
     if (cityTiles.has(`${g.unit.pos.q},${g.unit.pos.r}`) && !far) y += hexPx * CITY_UNIT_DROP;
     y += g.sink * z;
     ctx.save();
@@ -1665,32 +1672,27 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   }).sort((a, b) => Number(b.own) - Number(a.own));
   // A city's figure keeps its place; the others step clear of it.
   const spots = spreadCues(figures, cueSize, bannerCovers);
+  const figureBoxes = figures.map((f, i) => cueBox(f.text, cueSize, spots[i]));
   if (table && cues.length) {
-    const covers = [...bannerCovers, ...(medallions ?? []), ...(inp.lensAvoid ?? []), ...unitHits.map((u) => u.rect),
-      ...Array.from(tableUnits.values(), (u) => u.rect),
-      ...figures.map((f, i) => cueBox(f.text, cueSize, spots[i]))];
+    const covers = [...bannerCovers, ...ghostBadges, ...unitHits.map((u) => u.rect), ...(inp.lensAvoid ?? []),
+      ...figureBoxes];
+    const bodies = [...(medallions ?? []), ...Array.from(tableUnits.values(), (u) => u.rect), ...Array.from(losses.values(), (l) => l.rect)];
     ctx.save();
     ctx.font = `700 ${cueSize}px ${FONTS[look].sans}`;
-    for (const c of cues) {
-      const id = c.unit;
-      if (id == null) continue;
-      let alpha = c.alpha;
-      if (c.fallen) {
-        // Several blows can land on this hex. Only the fatal one starts the word. Fade it
-        // in the first half of the banner's fade so the incoming winner never inherits it.
-        const death = fxNow?.plan.deaths.find((d) => d.unit.id === id);
-        const ghost = falling.find((p) => p.g.unit.id === id);
-        if (death && fxNow) {
-          if (!ghost) continue;
-          alpha = fxNow.t < death.t ? 0 : Math.max(0, 2 * ghost.g.alpha - 1);
-        } else if (!inp.reducedMotion || vc.byTile.has(`${c.hex.q},${c.hex.r}`)) continue;
-      }
-      const unit = tableUnits.get(id), front = unit?.front ?? S2(c.hex);
+    // A survivor keeps the space by its base while a loss beside it fades.
+    for (const c of [...cues].sort((a, b) => Number(!!a.fallen) - Number(!!b.fallen))) {
+      if (c.unit == null) continue;
+      const lost = losses.get(c.unit);
+      if (c.fallen && !lost && !inp.reducedMotion) continue;
+      const alpha = lost?.alpha ?? c.alpha;
+      const unit = lost ?? tableUnits.get(c.unit), front = unit?.front ?? S2(c.hex);
       const rect = unit?.rect ?? { ...front, w: 0, h: 0 };
-      const at = tableCueSpot(front, rect, ctx.measureText(c.text).width, cueSize, w, h, covers);
+      const width = ctx.measureText(c.text).width + (c.fallen ? cueSize + 4 : 0);
+      const at = tableCueSpot(front, rect, width, cueSize, w, h, covers, bodies, !!c.fallen);
       if (!at) continue;
       const spot = { x: at.x, y: at.y, down: true, under: at.y };
       covers.push(at.box);
+      figureBoxes.push(at.box);
       figures.push({ cue: { ...c, alpha, rise: 0 }, text: c.text, own: false, spot });
       spots.push(spot);
     }
@@ -1701,7 +1703,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // The 3D map shows none of a fight of another seat or turn: its board casts nobody for it, and its marks could tell what this seat may not see.
   if (inp.fx && (!table || inp.fx.plan.seat === view.me && inp.fx.plan.turn === view.turn)) {
     const f0 = performance.now();
-    const fxView: FxView = { toScreen: (p) => worldToScreen(cam, w, h, p.x, p.y), hexPx, far, w, h, colorOf: mapPlayerColor, plates: bannerCovers, figures: figures.map((f, i) => cueBox(f.text, cueSize, spots[i])),
+    const fxView: FxView = { toScreen: (p) => worldToScreen(cam, w, h, p.x, p.y), hexPx, far, w, h, colorOf: mapPlayerColor, plates: bannerCovers, figures: figureBoxes,
       cityGround: (id) => {
         const c = view.cities.find((x) => x.id === id);
         if (!c) return null;
@@ -1836,9 +1838,23 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     ctx.lineWidth = 4;
     ctx.strokeStyle = S.tone.vellum;
     const ty = p.y - c.rise;
-    ctx.strokeText(c.text, p.x, ty);
+    let tx = p.x;
+    if (c.fallen) {
+      // The winner may now stand on this hex. Keep the fallen unit's own colour and symbol with the word.
+      const { owner, unit_kind } = c.fallen, cloth = mapPlayerColor(owner);
+      const icon = tintedIcon(unitIconName(unit_kind, factionOf.get(owner)), symbolInk(cloth), (cueSize - 3) * dpr);
+      const x = p.x - ctx.measureText(c.text).width / 2 - 2;
+      ctx.beginPath();
+      ctx.arc(x, ty, cueSize / 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = cloth;
+      ctx.fill();
+      if (icon) ctx.drawImage(icon, x - icon.width / dpr / 2, ty - icon.height / dpr / 2, icon.width / dpr, icon.height / dpr);
+      tx += (cueSize + 4) / 2;
+    }
+    ctx.strokeText(c.text, tx, ty);
     ctx.fillStyle = c.tone === 'bad' ? S.tone.bad : c.tone === 'good' ? S.tone.good : S.tone.ink;
-    ctx.fillText(c.text, p.x, ty);
+    ctx.fillText(c.text, tx, ty);
     ctx.restore();
   }
 

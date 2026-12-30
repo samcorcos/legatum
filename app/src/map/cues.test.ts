@@ -186,13 +186,21 @@ it.each([[1000, 600], [1440, 900]])('keeps 3D results by the base, clear of bann
   expect(tableCueSpot({ x: -100, y }, box(-100, y), 98, 18, w, h, [])).toBeUndefined();
 });
 
+it('keeps a surrounded loss visible, giving banners priority over crowded bodies', () => {
+  const piece = { x: 470, y: 210, w: 60, h: 90 };
+  const banners = [{ x: 340, y: 240, w: 320, h: 110 }];
+  const bodies = [{ x: 300, y: 100, w: 400, h: 400 }];
+  const { box } = tableCueSpot({ x: 500, y: 300 }, piece, 120, 18, 1000, 600, banners, bodies, true)!;
+  expect(box.y + box.h <= 240 || box.y >= 350).toBe(true);
+});
+
 it('keeps the injured winner and the fallen defender separate in 3D, even on the same hex', () => {
   const at = { q: 4, r: 3 }, from = view.units[0].pos;
   const after = { ...view, units: [{ ...view.units[0], pos: at }] };
   const events = [battle({ attacker_at: from }), { type: 'UnitDestroyed', unit: 9, owner: 2, unit_kind: 'Scout', at } as Event];
   const replay = { events, hexes: ['4,3'] };
   expect(replayCues(replay, after, '3d')).toMatchObject([
-    { text: 'Destroyed', unit: 9, fallen: true, hex: at },
+    { text: 'Destroyed', unit: 9, fallen: events[1], hex: at },
     { text: '−6', unit: 7, hex: from },
   ]);
   expect(replayCues(replay, after)).toEqual([expect.objectContaining({ text: 'Destroyed', unit: null, hex: at })]);

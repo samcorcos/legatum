@@ -4,7 +4,8 @@ import { hexAt, hexToPixel } from '../hex';
 import type { PlayerView } from '../types';
 import { HEX_SIZE } from './grid';
 import type { CombatPlan, FxClash, FxShot } from './combatFx';
-import { fxUnits } from './combatFx';
+import { CUE_LEAVE_FADE_MS } from './cues';
+import { CUE_MIN_MS, fxUnits } from './combatFx';
 import { drawTableFx } from './combatFxTable';
 import { draw, type RenderInput } from './render';
 import { badgeRadius, badgeRect, pieceSpot } from './tableMarks';
@@ -240,7 +241,7 @@ it('projects a melee gun muzzle at contact with stack and lunge offsets, keeps i
 it('keeps the resource aside through the fall and times the word to the dying unit alone', () => {
   const { input, at } = shotScene(true);
   input.view.tiles[14].resource = 'Wheat';
-  input.cues = [{ unit: 7, fallen: true, text: 'Destroyed', tone: 'good', hex: A, alpha: 1, rise: 10 }];
+  input.cues = [{ unit: 7, fallen: { type: 'UnitDestroyed', unit: 7, owner: 1, unit_kind: 'Archer', at: A }, text: 'Destroyed', tone: 'good', hex: A, alpha: 1, rise: 10 }];
   const death = input.fx!.plan.deaths[0], ghost = input.ghosts![0];
   const sample = (t: number, alpha?: number) => {
     input.fx!.t = t;
@@ -249,14 +250,30 @@ it('keeps the resource aside through the fall and times the word to the dying un
     draw(paper({ fillText, drawImage }), input);
     return { word: fillText.mock.calls.find(([text]) => text === 'Destroyed'), marker: drawImage.mock.calls.find(([img]) => img === wheat)?.slice(1) };
   };
-  const waiting = sample(death.t - 1, 1), falling = sample(death.t, 1), fading = sample(death.t + 1, 0.5), gone = sample(death.t + 2);
+  const waiting = sample(death.t - 1, 1), falling = sample(death.t, 1), fading = sample(death.t + 1, 0.5);
+  const front = pieceSpot(input.cam, W, H, at, 40).front;
   expect(waiting.word).toBeUndefined();
-  expect(falling.word![1]).toBeCloseTo(pieceSpot(input.cam, W, H, at, 40).front.x);
-  expect(falling.word![2]).toBeGreaterThan(pieceSpot(input.cam, W, H, at, 40).front.y);
-  expect(fading.word).toBeUndefined();
-  expect(gone.word).toBeUndefined();
+  expect(Math.abs(falling.word![1] - front.x)).toBeLessThan(60);
+  expect(falling.word![2]).toBeGreaterThan(front.y);
+  expect(fading.word).toEqual(falling.word);
   expect(waiting.marker).toBeDefined();
   expect(falling.marker).toEqual(waiting.marker);
   expect(fading.marker).toEqual(waiting.marker);
+  // A casualty crossing another tile does not move the marker on its destination.
+  input.modeledUnits = new Map();
+  input.ghosts = [{ ...ghost, ...hexToPixel(B, HEX_SIZE) }];
+  const drawImage = vi.fn();
+  draw(paper({ drawImage }), input);
+  expect(drawImage.mock.calls.find(([img]) => img === wheat)?.slice(1)).toEqual(waiting.marker);
+  const gone = sample(death.t + CUE_MIN_MS);
+  expect(gone.word).toBeDefined();
   expect(gone.marker).not.toEqual(waiting.marker);
+  expect(sample(death.t + CUE_MIN_MS + CUE_LEAVE_FADE_MS).word).toBeUndefined();
+  // With animations off the winner is already standing on the tile.
+  input.view.units = [{ ...death.unit, id: 8, owner: 0 }];
+  input.reducedMotion = true;
+  input.fx = null;
+  const fillText = vi.fn();
+  draw(paper({ fillText }), input);
+  expect(fillText.mock.calls.some(([text]) => text === 'Destroyed')).toBe(true);
 });
