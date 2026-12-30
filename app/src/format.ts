@@ -121,7 +121,7 @@ export interface ReportLine {
 }
 
 /** The kinds of news This Turn names, most urgent first. Rare news leads, so frequent failed orders never hide it. */
-export const URGENT_ORDER = ['settler', 'raid', 'scout', 'disbanded', 'failed', 'stopped'] as const;
+export const URGENT_ORDER = ['peace', 'settler', 'raid', 'scout', 'disbanded', 'failed', 'stopped'] as const;
 /** What This Turn calls a line of `ReportLine.urgent`: "Settler captured", "Hymnal stopped building Settler". */
 export interface Urgent { kind: (typeof URGENT_ORDER)[number]; label: string }
 
@@ -1293,7 +1293,10 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const enemy = e.a === ctx.teamId ? e.b : e.a, by = [e.a, e.b].includes(ctx.teamId ?? -1) ? ctx.imposing?.(enemy) : null;
       const who = e.tired === ctx.teamId ? 'Your people are' : `${empire(e.tired)} ${pluralName(label(e.tired)) ? 'are' : 'is'}`;
       return diplomacyLine(`${who} tired of War: Peace ${between(e.a, e.b)} comes at the end of turn ${e.ends_turn}${
-        by ? ` · ${by === 'ours' ? 'you' : 'they'} may impose it now` : ''}`, { weight: 2, ...(by ? { openInboxTeam: enemy } : {}) });
+        by ? ` · ${by === 'ours' ? 'you' : 'they'} may impose it now` : ''}`, { weight: 2,
+        // The countdown has no card: it is the last chance to agree terms, or to win back a city before Peace is imposed.
+        ...([e.a, e.b].includes(ctx.teamId ?? -1) ? urgent(ctx.me, 'peace', by === 'theirs' ? `${cap(empire(enemy))} may impose Peace`
+          : by === 'ours' ? `You may impose Peace on ${empire(enemy)}` : `War with ${empire(enemy)} ends on turn ${e.ends_turn}`) : {}), ...(by ? { openInboxTeam: enemy } : {}) });
     }
     case 'ProposalCreated': return diplomacyLine(`${demanded(e.proposal) ?? offerFrom(e.proposal)}${dealGold(e.proposal)} · ${answerWords(e.proposal)} by turn ${e.proposal.respond_by}`, { weight: 1, details: peaceDetails(e.proposal), ...(ctx.teamId === e.proposal.to ? { openInboxTeam: e.proposal.from } : {}) });
     case 'ProposalAccepted': case 'ProposalRejected': case 'ProposalWithdrawn': case 'ProposalExpired':

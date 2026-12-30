@@ -8,7 +8,7 @@ import { CelebrationProvider } from '../celebrate/MomentLane';
 import { momentsForTurn } from '../celebrate/moments';
 import { FixtureClient } from '../test/fixtureEngine';
 import { pushReport, useGame, type TurnReport as Report } from '../store';
-import { contextFromViews, formatEvents } from '../format';
+import { contextFromViews, formatEvents, turnLines } from '../format';
 import type { Event, PlayerView } from '../types';
 import { SeatBar } from './SeatBar';
 import { TurnReport } from './TurnReport';
@@ -308,6 +308,26 @@ describe('urgent news in This Turn (#4132)', () => {
     expect($('.urgent-news')).toBeNull();
     news([{ type: 'UnitDisbanded', unit: id, owner: 0, reason: 'Disbanded by order' }]);
     expect($('.urgent-news')).toBeNull();
+  });
+
+  it.each([
+    [{}, /^War with .+ ends on turn 5$/],
+    [{ impose: true }, /^You may impose Peace on .+$/],
+    [{ imposed_on: true }, /^.+ may impose Peace$/],
+  ])('names a War of yours that is about to end, before other news (%o)', (front, label) => {
+    const enemy = view.players.find((p) => p.team !== view.team)!.team;
+    const toll = { total: 100, turns: 60, units: 40, cities: 0 };
+    const at_war = { ...view, diplomacy: { ...view.diplomacy, limited: { wars: [{ enemy, mine: toll, theirs: toll, cities: [], ...front }] } } } as unknown as PlayerView;
+    useGame.setState({ views: [at_war] });
+    const ends: Event = { type: 'WarWearied', a: view.team, b: enemy, tired: enemy, ends_turn: 5 };
+    render();
+    act(() => useGame.setState({ report: { ...report(3, [taken, ends]), lines: [turnLines([taken, ends], at_war, at_war, false)] } }));
+    expect($('.urgent-label')?.textContent).toMatch(label);
+    expect($('.report'), 'the report stays closed').toBeNull();
+    click('.urgent-first');
+    expect($('.rline.asked')?.textContent).toContain('tired of War');
+    // Other empires' War is routine news.
+    expect(turnLines([{ ...ends, a: 90, b: 91, tired: 90 }], at_war, at_war, false).every((l) => !l.urgent)).toBe(true);
   });
 
   it("leaves out another empire's news", () => {

@@ -8,12 +8,13 @@
 
 The order, most urgent first:
 
-1. A Settler was captured.
-2. Barbarians will raid a city.
-3. A barbarian Scout spotted a city.
-4. A unit was disbanded, unless the player ordered it.
-5. An order failed.
-6. A unit stopped exploring, healing or moving, or did not attack.
+1. A War of yours is about to end because one side is tired of it, or Peace may be imposed.
+2. A Settler was captured.
+3. Barbarians will raid a city.
+4. A barbarian Scout spotted a city.
+5. A unit was disbanded, unless the player ordered it.
+6. An order failed.
+7. A unit stopped exploring, healing or moving, or did not attack.
 
 **The exception.** When a player rejoins an online game and turns were played while they were away, the report still opens by itself.
 
