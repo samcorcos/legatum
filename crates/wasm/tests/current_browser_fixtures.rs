@@ -27,7 +27,9 @@ fn current_browser_saves_load() {
             .read_to_string(&mut text)
             .unwrap();
         let wrapper: serde_json::Value = serde_json::from_str(&text).unwrap();
-        if let Err(error) = Game::from_save_json(wrapper["game"].as_str().unwrap()) {
+        if let Err(error) = Game::from_save_json(
+            &legatum_wasm::json::fixture_state(wrapper["game"].as_str().unwrap()).unwrap(),
+        ) {
             failures.push(format!("{name}: {error}"));
         }
     }
@@ -58,13 +60,18 @@ fn current_browser_saves_load() {
         ),
     ] {
         let wrapper: serde_json::Value = serde_json::from_str(text).unwrap();
-        if let Err(error) = Game::from_save_json(wrapper["game"].as_str().unwrap()) {
+        if let Err(error) = Game::from_save_json(
+            &legatum_wasm::json::fixture_state(wrapper["game"].as_str().unwrap()).unwrap(),
+        ) {
             failures.push(format!("{name}: {error}"));
         }
     }
-    if let Err(error) = Game::from_save_json(include_str!(
-        "../../../app/src/test/fixtures/postgame-rival-win.current.json"
-    )) {
+    if let Err(error) = Game::from_save_json(
+        &legatum_wasm::json::fixture_state(include_str!(
+            "../../../app/src/test/fixtures/postgame-rival-win.current.json"
+        ))
+        .unwrap(),
+    ) {
         failures.push(format!("postgame-rival: {error}"));
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
