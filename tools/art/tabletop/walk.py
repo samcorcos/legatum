@@ -1,4 +1,4 @@
-"""Give a person's pack the legs of a real walk, on his own stance. His builder draws the rest of his march.
+"""Give a person's pack the legs of a real walk, at two steps a hex. The builder draws the rest of the march.
 
     python3 tools/art/tabletop/walk.py UNIT ...             write the legs into assets/tabletop/unit-<unit>/, then run idle.py
     python3 tools/art/tabletop/walk.py --verify             make them again and compare with the packs
@@ -15,13 +15,13 @@ from idle import BONES, HERE, PACKS, about, at, joints, turned
 
 STONE = 2.772  # The top of the stone.
 FLAT = 3.  # A heel or a toe that is up by so few degrees lies on the stone, or between two rows he would rock from one onto the other above it.
-RIM = 10.4  # How far from the middle of the stone a sole may reach while it bears weight. The Scout stands as far out as that.
+RIM = 10.4  # How far from the middle of the stone a sole may reach while it bears weight. The rim is at 10.8.
 CYCLES = 1.  # Rounds to a hex. Half a round is one step, and would end a move of one hex on the wrong foot.
 PUSH = 1.5  # How much more he pushes off than the clip does. With his heel up, his foot has room to go farther back.
-HOLD = 21.  # How many degrees a heel may be up while the foot bears weight or has just left the stone, for the same reason.
+HOLD = 21.  # How many degrees a heel may be up while the foot bears weight or has just left the stone. More, and it shrinks as he sets off (see SPLAY).
 ROOM = .9985  # How much of its length a leg may use.
-# For each: how far each ankle walks from the line under his hips; how high the lowest point of a swinging sole goes; and how many degrees its heel comes up.
-UNITS = {'foot': (1.85, 3.2, 52.), 'scout': (1.85, 2.5, 44.), 'settler': (1.85, 3., 45.)}
+# For each unit: how far each ankle walks from the line under his hips; how high the lowest point of a swinging sole goes; and how many degrees its heel comes up.
+UNITS = {'settler': (1.85, 3., 45.)}
 SPLAY = .7  # How much of his own way of pointing his toes out he keeps. Feet that turn far from where they stand shrink as he sets off or stops.
 OUT = 5.  # How many degrees his knees point out, whatever his toes do. From the front a knee that goes aside looks like a squat.
 

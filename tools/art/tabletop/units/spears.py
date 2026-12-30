@@ -22,7 +22,6 @@ from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import footman as F  # noqa: E402
-import walk
 from walk import walked  # noqa: E402
 from footman import (B, CHEST_AT, CLOAK, HEAD_AT, HEM, HIPS, MOST, ROOT, SHIELD, WEAPON, across, around, bent, bump, closed, facing, grid, hanging,  # noqa: E402
                     mix, noise, ring, share, skull, smooth, tone, trunk, tube, unit)
@@ -1484,19 +1483,38 @@ def march(stance, more, bones=21, count=48, sway=1.):
     return keys, count, bones, True
 
 
+# How the renderer moves him (`march::Gait`): one step to a hex, his right foot first, as it stands behind. Each foot passes back under him while it bears
+# weight, and the other swings past it, so they lead in turn. Two hexes are one round, which begins and ends near his stance.
+STEPS = {'cycles': .5, 'passes': True, 'feet': [{'bones': [12], 'lift': .5625, 'swing': .5}, {'bones': [18], 'lift': .0625, 'swing': .5}]}
+HEEL, TOE = 1.5, 1.9  # How far his sole reaches behind his ankle, and ahead of the ball of his foot.
+# Shares of the library's walk: his reach, as wide as the stone has room for, the height of a swinging foot, and the sway and turn of his hips.
+REACH, LIFT, SWAY, TURN = .56, .22, 1.5, 2.4
+
+
 def stride(stance, more, bones=21, count=32):
-    """The trunk of the walk whose legs walk.py makes. He leans a little into it, his shield swings against his legs, and his spear keeps still."""
+    """That walk on his own stance, with his hands on spear and shield. His shield and head keep still."""
     base, keys, leg = stance | more, [], F.THIGH + F.SHIN
     feet, hips = walked(count)
+    middle = (base['fl'][1] + base['fr'][1]) / 2
     for i in range(count + 1):
-        k, j = dict(more), (i - count // 16) % count
+        t, j, k = i / count, (i - count // 16) % count, dict(more)
+        for s, foot in zip('lr', STEPS['feet']):
+            y, z, up = feet[s][j]
+            q = (t - foot['lift']) % 1 / foot['swing']
+            most = 18 + 30 * smooth(q, .12, .4) if q < 1 else 18  # A sandal doesn't hang straight down, and one that turns far shrinks as he sets off or stops.
+            up = most * np.tanh(up / most)
+            a = np.radians(up)
+            under = TOE * np.sin(a) if a > 0 else -(F.BALL + HEEL) * np.sin(a)
+            over = leg * LIFT * max(z - .125, 0) * np.sin(np.pi * q) ** .7 if q < 1 else 0  # The library's ankle is .125 up when it stands.
+            k['f' + s] = (base['f' + s][0] * .85, middle + .36 + leg * REACH * y, under + over)
+            k['t' + s] = (base['t' + s][0] * .45, up)
         x, _, z, tip, yaw = hips[j]
-        ahead = (feet['l'][j][0] - feet['r'][j][0]) / .75  # 1 where his left foot is farthest ahead.
-        k['hip'] = (base['hip'][0] * .3 + leg * x * 1.2, .25, base['hip'][2] + leg * z)
-        k['hips'], k['chest'], k['head'] = (3, tip * 1.6, base['hips'][2] * .3 + yaw * 2.4), (8, 0, base['chest'][2] * .7 + 4 * ahead), (-3, 0, 2 - 3 * ahead)
-        k['grip'] = tuple(np.array(base['grip']) + [0, .9, 0])
-        k['left'] = tuple(np.array(base['left']) + [0, .4 - 1.5 * ahead, .3 * abs(ahead)])
-        keys.append((i / count, k))
+        x, z, yaw = leg * x, leg * z - .25, yaw * TURN
+        k['hip'] = (base['hip'][0] * .3 + x * SWAY, middle + .1, base['hip'][2] + z)
+        k['hips'], k['chest'], k['head'] = (0, tip * 1.6, base['hips'][2] * .3 + yaw), (4, 0, base['chest'][2] * .7 - yaw * .9), (2, 0, 2)
+        k['grip'] = tuple(np.array(base['grip']) + [x * .8, .6 + .22 * yaw, z])
+        k['left'] = tuple(np.array(base['left']) + [x * .8, .4, z])
+        keys.append((t, k))
     return keys, count, bones, True
 
 
@@ -1546,11 +1564,7 @@ def build(name, folder):
     if bones > F.CLOAK:
         man.wear(levels[0])
     levels = [[s, *m] for s, m in zip(stones, levels)]
-    files = F.write(name, folder, man, sheet, levels, base, clips(man), turn, bones)
-    if name in walk.UNITS:
-        walk.write(folder, name)
-        files = {k: (folder / k).read_bytes() for k in files}
-    return files
+    return F.write(name, folder, man, sheet, levels, base, clips(man), turn, bones, gait=STEPS if name == 'foot' else None)
 
 
 def main():

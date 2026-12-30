@@ -662,23 +662,21 @@ def scout_clips(pack):
     wrist = pack.J['hand_l']
     still, one = np.eye(3), np.eye(3)
 
-    def worn(row, flow=0., down=0., aside=0.):
+    def worn(row, flow=0., down=0.):
         m = row[B['spine_03']]
         hang = between(m[:, :3], np.eye(3), .5 * (1 - down))  # Cloth doesn't lean as far as he does, until it lies on his back.
-        row[19] = about(tip(0, -8 * aside, 11 * aside) @ hang @ tip(flow), pack.J['neck_01'], at(m, pack.J['neck_01']))
+        row[19] = about(hang @ tip(flow), pack.J['neck_01'], at(m, pack.J['neck_01']))
         row[21] = row[B['pelvis']]
 
-    walk = march(p, ahead=(1.4, 5.5), lean=-10, bob=1.5, twist=9, low=0)
+    walk = march(p, ahead=(1.4, 5.5), lean=-6, twist=7)
 
     def go(row, t):
-        t = (t + .5) % 1  # His right foot stands behind, so it goes first (walk.py).
         side = walk(row, t)
         # The staff is lifted with the left foot, swings ahead and is set down again.
         k = keys([(0, 0), (.0625, 0), (.27, 1), (.48, 0), (1, 0)], t)[0]
         p.hold(row, [20], staff, tip(-9 * k, 2 * k), staff + [0, 2.4 * k, 1.9 * k], [('r', 0)])
-        p.free(row, 'l', [9.6, 6.2 - 3.6 * side, 27.2 + .7 * side], to((-.45, .85, .1 - .15 * side), (.1, -.35, .9)))
-        # Blown to his left, or it hides his feet from behind. It gives as he rises in each step and sways once in two, or it would flap.
-        worn(row, -3 - 1.2 * np.cos(2 * TAU * (t - .1)), aside=1 + .15 * np.sin(TAU * (t - .1)))
+        p.free(row, 'l', [9.6, 6.2 - 2.6 * side, 27.2 + .5 * side], to((-.45, .85, .1 - .15 * side), (.1, -.35, .9)))
+        worn(row, -3 + 2.5 * np.cos(2 * TAU * (t - .1)))
 
     def blow(row, t):
         # He draws the staff up and back, steps in, and brings its fork down in front of him.
@@ -1089,10 +1087,7 @@ def trench_clips(pack):
 def build(unit, folder):
     pack = Pack(unit, SOURCE, ROOT)
     UNITS[unit](pack)
-    soles = np.where(np.isin(pack.bone, [B['foot_l'], B['foot_r']]), np.minimum(pack.v['p'][:, 2], walk.STONE + .018), -np.inf)  # Where the near copy's soles are.
     tuck(pack, most=(.8, 1.3 if unit == 'scout' else .7))  # The far cloak has long flat sides.
-    if unit in walk.UNITS:
-        pack.v['p'][:, 2] = np.maximum(pack.v['p'][:, 2], soles)  # Not into the stone.
     pack.write(folder)
     roll.repair(folder)
     if unit in walk.UNITS:

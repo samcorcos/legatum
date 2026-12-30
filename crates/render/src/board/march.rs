@@ -548,7 +548,7 @@ mod tests {
                 walkers += 1;
             }
         }
-        assert!(walkers >= 3, "only {walkers} walk so");
+        assert!(walkers >= 2, "only {walkers} walk so");
     }
 
     fn stays_whole(name: &str) {
