@@ -1807,6 +1807,7 @@ fn next_step(
             }
         }
     }
+    let railways = state.knows_railways(owner);
     let max_moves = state.unit_moves_of(u);
     let moves_left = if harrying {
         u.moves_left.max(max_moves)
@@ -1982,14 +1983,7 @@ fn next_step(
                 |h| state.map.index(h).is_some_and(avoid),
                 |h| state.map.index(h).is_some_and(passable),
                 max_moves,
-                |h| {
-                    i32::from(
-                        state
-                            .map
-                            .index(h)
-                            .is_some_and(|i| (tile_info[i] & TILE_COAST) != 0),
-                    ) * crate::data::COAST_MOVES
-                },
+                |h| state.map.turn_start_bonus(h, &state.setup.rule_experiments, railways),
             )
             .is_empty())
     {
@@ -2040,7 +2034,8 @@ fn next_step(
         let unit_bits = u64::from(can_embark)
             | (u64::from(is_chariot) << 1)
             | (u64::from(ignores_rough) << 2)
-            | (u64::from(state.can_cross_ocean(owner)) << 3);
+            | (u64::from(state.can_cross_ocean(owner)) << 3)
+            | (u64::from(railways) << 4);
         let cache_key = (start_idx as u64)
             | ((goto_idx as u64) << 8)
             | ((moves_left as u64) << 16)
@@ -2064,6 +2059,7 @@ fn next_step(
                     state.map.width,
                     state.map.height,
                     state.map.has_roads(),
+                    railways,
                     pos,
                     goto,
                     &step_cost,
@@ -2107,6 +2103,7 @@ fn next_step(
                 state.map.width,
                 state.map.height,
                 state.map.has_roads(),
+                railways,
                 pos,
                 goto,
                 &tracked,
@@ -2147,6 +2144,7 @@ fn next_step(
             state.map.width,
             state.map.height,
             state.map.has_roads(),
+            railways,
             pos,
             goto,
             &step_cost,
@@ -2747,7 +2745,15 @@ fn movement_round_cached(
                 if !foe && (total <= u.moves_left || (harrying && total <= max_moves)) {
                     to = landing;
                     hop_cost = Some(total);
-                } else if !foe && total <= max_moves {
+                } else if !foe
+                    && total
+                        <= max_moves
+                            + state.map.turn_start_bonus(
+                                u.pos,
+                                &state.setup.rule_experiments,
+                                state.knows_railways(u.owner),
+                            )
+                {
                     stopped.insert(id);
                     continue;
                 }

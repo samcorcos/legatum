@@ -245,6 +245,17 @@ pub const RAILWAY_MOVES: i32 = 2;
 /// Extra moves for an embarked unit that starts its turn on `Terrain::Coast`.
 pub const COAST_MOVES: i32 = 1;
 
+/// Extra movement for a turn starting here. A road takes precedence over embarkation.
+pub fn turn_start_bonus(road: bool, embarked: bool, railways: bool) -> i32 {
+    if road {
+        if railways { RAILWAY_MOVES } else { ROAD_MOVES }
+    } else if embarked {
+        COAST_MOVES
+    } else {
+        0
+    }
+}
+
 pub const UNIT_SIGHT: i32 = 2;
 pub const CITY_SIGHT: i32 = 3;
 /// Extra sight for a unit or city on Hills.

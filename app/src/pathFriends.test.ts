@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Hex, Order } from './types';
 import { fromOffset, neighbors, tileIndex } from './hex';
-import { crossingFaults, findPath, hop, pathTurns, previewRoute, routeAroundFriends, routeRiskText, routeTurnsText, suresToClear, type CostFn } from './path';
+import { crossingFaults, findPath, hop, pathTurns, planTurns, previewRoute, routeAroundFriends, routeRiskText, routeTurnsText, suresToClear, type CostFn } from './path';
 import { createState, makeStandardSetup, spawnUnit } from './test/fixtureEngine';
 import { idxOf, refreshVision } from './test/fixtureEngine';
 import { viewFromFixture } from './test/fixtureEngine';
@@ -182,6 +182,24 @@ describe('previewRoute: the screenshot case and its warnings', () => {
     Object.assign(view.players[1], { name: 'AI 3', faction: 'Mongols', team: view.team });
     const unit = { ...view.units[0], owner: 1 };
     expect(routeRiskText(view, { hex: unit.pos, unit, stays: false })).toBe("Mongols' Spearman is in the way. This unit gets through only if it moves away first.");
+  });
+
+  it('uses the road move to cross a parked friend and land on Hills even with a detour', () => {
+    const s = fixture();
+    const from = fromOffset(3, 5), friend = fromOffset(4, 5), to = fromOffset(5, 5);
+    s.terrain[idxOf(s, to)] = 'Hills';
+    const mover = spawnUnit(s, 0, 'Spearman', from, false);
+    spawnUnit(s, 0, 'Spearman', friend, false);
+    refreshVision(s);
+    const view = viewFromFixture(s, 0);
+    view.tiles[idxOf(s, from)].road = 64;
+    const route = previewRoute(view, from, to, [], mover.id);
+    expect(route.path).toEqual([friend, to]);
+    expect(route.crossed).toEqual([friend]);
+    expect(planTurns(view, route.path!, from, 2, (h) => eq(h, friend))).toEqual([
+      { hex: friend, turn: 1, endsTurn: false },
+      { hex: to, turn: 1, endsTurn: true },
+    ]);
   });
 
   it('passes through a friend that stays, and warns when it cannot', () => {
