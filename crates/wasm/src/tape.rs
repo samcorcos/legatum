@@ -137,6 +137,9 @@ impl Tape {
                                     | "UpgradeAircraft"
                                     | "SetScienceConversion"
                                     | "SetReserve"
+                                    | "MarketBuy"
+                                    | "MarketSell"
+                                    | "SetSellAbove"
                                     | "SetCityAutomation"
                                     | "GiveGold"
                                     | "BuyCity"
@@ -624,6 +627,19 @@ mod tests {
                 kind: legatum_core::industry::SupplyKind::Steel,
                 keep: 40,
             },
+            Order::MarketBuy {
+                kind: legatum_core::SupplyKind::Machines,
+                amount: 100,
+                max_gold: 4_500,
+            },
+            Order::MarketSell {
+                kind: legatum_core::SupplyKind::Niter,
+                amount: 30,
+            },
+            Order::SetSellAbove {
+                kind: legatum_core::SupplyKind::Iron,
+                above: Some(50),
+            },
             Order::RangedAttack {
                 unit: UnitId(20),
                 target: Hex::new(0, 2),
@@ -695,7 +711,7 @@ mod tests {
         ]
     }
 
-    const ORDER_VARIANTS: usize = 47;
+    const ORDER_VARIANTS: usize = 50;
 
     fn variant_index(order: &Order) -> usize {
         match order {
@@ -744,6 +760,9 @@ mod tests {
             Order::RemoveSiege { .. } => 43,
             Order::ProposeSettlement { .. } => 40,
             Order::SetReserve { .. } => 46,
+            Order::MarketBuy { .. } => 47,
+            Order::MarketSell { .. } => 48,
+            Order::SetSellAbove { .. } => 49,
             Order::SetCampaign { .. } => 44,
             Order::CampaignReport { .. } => 45,
         }

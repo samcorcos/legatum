@@ -120,6 +120,7 @@ fn is_city_order(order: &Order) -> bool {
             | Order::SetResearchGoal { .. }
             | Order::SetScienceConversion { .. }
             | Order::SetReserve { .. }
+            | Order::SetSellAbove { .. }
             | Order::PursueMission { .. }
     ) || crate::provinces::is_province_order(order)
 }
@@ -379,6 +380,9 @@ fn check_order(
                 return Err("Your buildings can't leave that amount.".into());
             }
         }
+        Order::SetSellAbove { .. } => {
+            crate::market::check_order(state, player, order, &mut BTreeSet::new())?;
+        }
         Order::SetResearchGoal { tech: Some(tech) } if p.techs.contains(&tech) => {
             return Err(format!(
                 "{} is already researched",
@@ -609,6 +613,13 @@ fn apply_order(
             } else {
                 reserve.insert(kind, keep);
             }
+        }
+        Order::SetSellAbove { kind, above } => {
+            let rules = &mut state.player_mut(player).sell_above;
+            match above {
+                Some(above) => rules.insert(kind, above),
+                None => rules.remove(&kind),
+            };
         }
         _ => {}
     }

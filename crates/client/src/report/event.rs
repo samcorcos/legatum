@@ -399,6 +399,8 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
     Some(match e {
         // Read from the turn's battles and steps before this (`format_events`).
         Event::Battle { .. } | Event::UnitMoved { .. } | Event::MoveBlocked { .. } => return None,
+        // The market has no screen yet (#4202): its report lines come with it.
+        Event::MarketBought { .. } | Event::MarketSold { .. } => return None,
 
         Event::TreatyActivated { .. }
         | Event::TreatyEnded { .. }

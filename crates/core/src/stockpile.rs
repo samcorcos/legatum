@@ -10,6 +10,7 @@
 //!   turn, after deals are signed. They leave [`KEPT`] of each material alone, or what the player set ([`reserve`]), and what the empire's
 //!   open offers promise, so there is always something to build with or sell.
 //! - **Trade.** A deal moves a lump once, when it is signed (`diplomacy::add_deal_resources`).
+//!   Anything can also be bought or sold for Gold at the world `market`.
 
 use crate::economy::Reason;
 use crate::experiments::RuleExperiments;
@@ -579,6 +580,11 @@ fn recipe(player: &Player, good: SupplyKind) -> Recipe {
         inputs,
         output,
     }
+}
+
+/// The building that makes `good`.
+pub(crate) fn works_that_make(good: SupplyKind) -> BuildingKind {
+    recipe_parts(&KindSet::default(), good).0
 }
 
 fn recipe_parts(

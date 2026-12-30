@@ -285,6 +285,7 @@ impl ViewBuilder {
                 }
                 .into(),
                 stockpiles: Default::default(),
+                market: Default::default(),
                 industry: None,
                 research: ResearchView {
                     ocean_tech: None,
@@ -1207,6 +1208,7 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                 assert_eq!(view.research.known.len(), legatum_core::TechId::ALL.len());
             }
             Order::PursueMission { city: None, .. } | Order::SetReserve { .. } => {}
+            Order::MarketBuy { .. } | Order::MarketSell { .. } | Order::SetSellAbove { .. } => {}
             Order::SetResearchGoal { .. } => panic!("the AI never sets a research goal"),
             Order::PursueMission {
                 city: Some(city), ..

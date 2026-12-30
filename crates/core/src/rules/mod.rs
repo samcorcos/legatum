@@ -278,7 +278,7 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
     } = project_unit_orders_before_cities(given, state, player, orders);
     // The city check also projects the state after the valid unit and city orders, which aircraft
     // upgrades (paid later, in the ranged phase) spend from.
-    let (city_errors, after_cities, evacuated) = cities::validate_city_orders_with_evacuations(
+    let (city_errors, mut after_cities, evacuated) = cities::validate_city_orders_with_evacuations(
         after_units.as_ref().unwrap_or(state),
         player,
         orders,
@@ -292,6 +292,12 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
         player,
         orders,
     ));
+    // Market purchases may spend what every other order leaves, and aircraft upgrades what they do.
+    let refused = errors.iter().chain(&diplomacy_errors).map(|e| e.index);
+    let (market_errors, committed) =
+        crate::market::validate_orders(state, &after_cities, player, orders, &refused.collect());
+    errors.extend(market_errors);
+    after_cities.player_mut(player).gold -= committed;
     // An air strike resolves in the same ranged phase, so it sees the same surprise wars.
     errors.extend(air::validate_orders_with_evacuations(
         ranged_state.as_ref().unwrap_or(state),
@@ -595,8 +601,13 @@ pub fn resolve_turn(
     let sight_before = sight_shares(&s);
     crate::diplomacy::resolve_boundary(state, &mut s, &orders, pre_sale.as_ref(), &mut events);
     let settled = crate::limited_wars::settle(state, &mut s, &mut events);
-    // After the deals, so an empire can sell all it saw in stock before its works use any.
+    // After the deals, so an empire can sell all it saw in stock before its works use any. Goods
+    // bought at the market are stored last: they are there next turn, untouched by the works.
+    let arriving = crate::market::settle(&mut s, &orders, &mut events);
     crate::stockpile::collect(&mut s);
+    for (p, kind, amount) in arriving {
+        crate::stockpile::add(&mut s, p, kind, amount);
+    }
     if limited {
         scoring::update(&mut s, &mut events, &capitals);
         crate::diplomacy::pact::finalize(&mut s, &mut events);

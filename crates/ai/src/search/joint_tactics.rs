@@ -2769,6 +2769,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
         continued_after_victory,
         vp_holds,
         era_firsts,
+        market,
         aircraft,
         air_recons,
         air_contacts,
@@ -2804,6 +2805,9 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
     }
     if dst.era_firsts != *era_firsts {
         dst.era_firsts.clone_from(era_firsts);
+    }
+    if dst.market != *market {
+        dst.market.clone_from(market);
     }
     if dst.aircraft != *aircraft {
         dst.aircraft.clone_from(aircraft);
@@ -2869,6 +2873,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             veterans_retired,
             stock,
             reserve,
+            sell_above,
             cities_bought,
             campaigns: _,
             wild_called_turn,
@@ -2932,6 +2937,9 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
         }
         if dp.reserve != *reserve {
             dp.reserve.clone_from(reserve);
+        }
+        if dp.sell_above != *sell_above {
+            dp.sell_above.clone_from(sell_above);
         }
     }
     debug_assert_eq!(dst, src, "arena scratch reset diverged from arena state");

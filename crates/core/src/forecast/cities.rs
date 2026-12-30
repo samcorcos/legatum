@@ -67,6 +67,7 @@ fn clone_for_city_forecast(state: &GameState) -> GameState {
         continued_after_victory,
         vp_holds,
         era_firsts,
+        market: _,
         world_age,
         aircraft,
         air_recons: _,
@@ -121,6 +122,7 @@ fn clone_for_city_forecast(state: &GameState) -> GameState {
                 veterans_retired,
                 stock,
                 reserve,
+                sell_above: _,
                 cities_bought,
                 wild_called_turn,
             } = p;
@@ -168,6 +170,7 @@ fn clone_for_city_forecast(state: &GameState) -> GameState {
                 veterans_retired: *veterans_retired,
                 stock: stock.clone(),
                 reserve: reserve.clone(),
+                sell_above: Default::default(),
                 cities_bought: *cities_bought,
                 wild_called_turn: *wild_called_turn,
             }
@@ -191,6 +194,7 @@ fn clone_for_city_forecast(state: &GameState) -> GameState {
         continued_after_victory: *continued_after_victory,
         vp_holds: vp_holds.clone(),
         era_firsts: era_firsts.clone(),
+        market: Default::default(),
         world_age: *world_age,
         aircraft: aircraft.clone(),
         air_recons: Vec::new(),

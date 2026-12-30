@@ -78,6 +78,13 @@ pub fn check_state(state: &GameState) -> Result<(), String> {
     if state.units.len() > area * 2 || state.cities.len() > area {
         return Err(damaged("it holds more units or cities than the map can"));
     }
+    if state
+        .market
+        .values()
+        .any(|q| *q == 0 || !(crate::market::MIN_Q..=crate::market::MAX_Q).contains(q))
+    {
+        return Err(damaged("a market price is out of range"));
+    }
     let player = |id: PlayerId| (id.0 as usize) < state.players.len();
     for p in &state.players {
         if !p.campaigns.is_empty() {
@@ -121,6 +128,9 @@ pub fn check_state(state: &GameState) -> Result<(), String> {
                 "Player {} works' reserves are out of range",
                 p.id.0
             ));
+        }
+        if p.sell_above.values().any(|n| !(0..=MAX_STORED).contains(n)) {
+            return Err(format!("Player {} market rules are out of range", p.id.0));
         }
         if p.stock.values().any(|n| !(1..=MAX_STORED).contains(n)) {
             return Err(format!("Player {} stockpiles are out of range", p.id.0));

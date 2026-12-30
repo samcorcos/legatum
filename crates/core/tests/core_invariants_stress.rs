@@ -65,6 +65,9 @@ fn order_tag(order: &Order) -> &'static str {
         Order::SetResearchGoal { .. } => "SetResearchGoal",
         Order::SetScienceConversion { .. } => "SetScienceConversion",
         Order::SetReserve { .. } => "SetReserve",
+        Order::MarketBuy { .. } => "MarketBuy",
+        Order::MarketSell { .. } => "MarketSell",
+        Order::SetSellAbove { .. } => "SetSellAbove",
         Order::RangedAttack { .. } => "RangedAttack",
         Order::UpgradeUnit { .. } => "UpgradeUnit",
         Order::UpgradeSiege { .. } => "UpgradeSiege",
@@ -122,6 +125,9 @@ const ALL_ORDER_TAGS: &[&str] = &[
     "SetResearchGoal",
     "SetScienceConversion",
     "SetReserve",
+    "MarketBuy",
+    "MarketSell",
+    "SetSellAbove",
     "RangedAttack",
     "UpgradeUnit",
     "UpgradeSiege",
@@ -1424,6 +1430,19 @@ fn generate_exhaustive_fuzz_orders(
         list.push(Order::SetReserve {
             kind: legatum_core::SupplyKind::Steel,
             keep: rng.range(0, 70) as i32 - 10,
+        });
+        list.push(Order::MarketBuy {
+            kind: pick(&mut rng, &legatum_core::SupplyKind::ALL),
+            amount: rng.range(-5, 200) as i32,
+            max_gold: rng.range(-5, 2_000) as i32,
+        });
+        list.push(Order::MarketSell {
+            kind: pick(&mut rng, &legatum_core::SupplyKind::ALL),
+            amount: rng.range(-5, 200) as i32,
+        });
+        list.push(Order::SetSellAbove {
+            kind: pick(&mut rng, &legatum_core::SupplyKind::ALL),
+            above: rng.chance(75).then(|| rng.range(-5, 60) as i32),
         });
 
         // 4. Air variants

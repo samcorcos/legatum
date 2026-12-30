@@ -300,6 +300,9 @@ pub(crate) mod tests {
             | Order::SetResearchGoal { .. }
             | Order::SetScienceConversion { .. }
             | Order::SetReserve { .. }
+            | Order::MarketBuy { .. }
+            | Order::MarketSell { .. }
+            | Order::SetSellAbove { .. }
             | Order::RangedAttack { .. }
             | Order::UpgradeUnit { .. }
             | Order::UpgradeSiege { .. }

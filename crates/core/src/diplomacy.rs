@@ -1348,30 +1348,7 @@ fn validate_treaty_orders(
                         ));
                     }
                 }
-                let out_resources: Vec<(crate::resources::Resource, i32)> = match o {
-                    Order::ProposeTreaty { resources, .. } => resources
-                        .iter()
-                        .filter(|t| t.amount > 0)
-                        .map(|t| (t.resource, t.amount))
-                        .collect(),
-                    Order::RespondToProposal {
-                        proposal,
-                        accept: true,
-                        ..
-                    } => state
-                        .diplomacy
-                        .as_ref()
-                        .and_then(|d| d.proposals.iter().find(|p| p.id == *proposal))
-                        .map(|p| {
-                            p.resources
-                                .iter()
-                                .filter(|t| t.amount < 0)
-                                .map(|t| (t.resource, -t.amount))
-                                .collect()
-                        })
-                        .unwrap_or_default(),
-                    _ => Vec::new(),
-                };
+                let out_resources = resources_given(state, o);
                 for &(res, amt) in &out_resources {
                     let cap = available_resource_for_new_deal(state, player, res);
                     let next_total = resource_committed
@@ -1425,6 +1402,32 @@ fn validate_treaty_orders(
             });
             result.err().map(|message| OrderError { index, message })
         })
+        .collect()
+}
+
+/// The strategic resources `order` promises (a new offer) or hands over (an acceptance).
+pub(crate) fn resources_given(
+    state: &GameState,
+    order: &Order,
+) -> Vec<(crate::resources::Resource, i32)> {
+    let (terms, sign) = match order {
+        Order::ProposeTreaty { resources, .. } => (Some(resources), 1),
+        Order::RespondToProposal {
+            proposal,
+            accept: true,
+            ..
+        } => {
+            let open = state.diplomacy.as_ref().map(|d| &d.proposals);
+            let offer = open.and_then(|open| open.iter().find(|p| p.id == *proposal));
+            (offer.map(|p| &p.resources), -1)
+        }
+        _ => (None, 1),
+    };
+    terms
+        .into_iter()
+        .flatten()
+        .map(|t| (t.resource, t.amount.saturating_mul(sign)))
+        .filter(|&(_, amount)| amount > 0)
         .collect()
 }
 
