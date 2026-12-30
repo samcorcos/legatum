@@ -170,7 +170,7 @@
     },
     {
      "k": "p",
-     "t": "**Make a deal** opens the deal table. Pick the agreement and put Gold, Gold a turn, Food a turn or strategic resources on either side. The table says at once whether an AI rival would accept now. An AI rival normally has 3 turns to answer. It answers from what it holds on the turn it answers, so battles and spending in between can change its answer. When it wants more, **What would it take?** fills in its lowest price. **Quick deals** in Diplomacy shows available prices for Open Borders, Peace and an Alliance. Click a price to open that deal. On **Sell** or **Buy**, choose Food or a strategic resource and enter how much you want to trade. Food is the amount each turn for 30 turns. A strategic resource arrives once. Compare offers in Lump Gold or Gold a turn, then click **Propose** or **Customize**. A price can change by next turn, because wars, stockpiles and treasuries change."
+     "t": "**Make a deal** opens the deal table. Pick a treaty, or none for a Trade. Under each side is what it can put in: Gold, Gold a turn, Food a turn or strategic resources. Click one to add it, and its × to take it out. Change anything in an offer they made you, and it becomes a counter-offer. The table says at once whether an AI rival would accept now. An AI rival normally has 3 turns to answer. It answers from what it holds on the turn it answers, so battles and spending in between can change its answer. When it wants more, **What would it take?** fills in its lowest price. **Quick deals** in Diplomacy shows available prices for Open Borders, Peace and an Alliance. Click a price to open that deal. On **Sell** or **Buy**, choose Food or a strategic resource and enter how much you want to trade. Food is the amount each turn for 30 turns. A strategic resource arrives once. Compare offers in Lump Gold or Gold a turn, then click **Propose** or **Customize**. A price can change by next turn, because wars, stockpiles and treasuries change."
     },
     {
      "k": "p",
@@ -1874,7 +1874,7 @@
     },
     {
      "k": "p",
-     "t": "Missions: **The queen of cities**. Everything hangs on one city. How far beyond its walls will you dare to reach?"
+     "t": "Missions: **The queen of cities**. Everything hangs on one city. How far beyond its walls will you dare to build?"
     },
     {
      "k": "h",
@@ -1914,7 +1914,7 @@
     },
     {
      "k": "p",
-     "t": "Missions: **Iron, railways and learning**. You can strike before anyone is ready. Can you build the towns, mines and railways that make it possible?"
+     "t": "Missions: **Iron, trade and learning**. Can you feed the towns that supply your workshops and still give their inventors time to experiment?"
     },
     {
      "k": "h",
@@ -1954,7 +1954,7 @@
     },
     {
      "k": "p",
-     "t": "Missions: **The edge of the map**. You burn the cities you take, and you fight on when you lose. What would make you stop?"
+     "t": "Missions: **The edge of the map**. You sack the cities you take. What will you build that is worth staying for?"
     },
     {
      "k": "h",
@@ -2170,7 +2170,7 @@
     },
     {
      "k": "p",
-     "t": "Missions: **The gift of the river**. Every loaf can feed a family or an army, never both. What will Egypt fight for, and what will it give back?"
+     "t": "Missions: **The gift of the river**. Every loaf can feed a family or raise a wall, never both. What will Egypt go hungry for?"
     },
     {
      "k": "h",
