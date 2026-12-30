@@ -5,7 +5,9 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 201 (2026-12-30).** Campaigns (Beta) saves private city objectives and unit rosters and applies host-planned recovery (#4171). The option defaults to off. Empty rosters are omitted.
+**Rules 202 (2026-12-30).** Campaigns (Beta) saves private city objectives and unit rosters and applies host-planned recovery (#4171). The option defaults to off. Empty rosters are omitted.
+
+**Rules 201 (2026-12-30).** Limited wars (Beta, #4124): a team may impose Peace on an enemy with no free city: see `diplomacy.md` "Limited wars". `Order::ProposeSettlement` gains `impose` and `Settlement` gains `imposed`, both omitted when false. A game without the beta plays as in 200.
 
 **Rules 200 (2026-12-30).** In Industry, starting or buying a Munitions Works or Chip Fab requires the inputs for at least one more output or batch beyond existing capacity. Delivered imports count (#4158).
 

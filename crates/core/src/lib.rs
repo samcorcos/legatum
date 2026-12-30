@@ -205,7 +205,8 @@ pub mod rules;
 /// 198: Only in Limited Wars (Beta), an occupied city returns when its garrison is killed and not replaced by the end of movement (#4111).
 /// 199: Group late deposits into fields on newly generated maps (#4161).
 /// 200: Industry processors need spare inputs to start or buy (#4158).
-/// 201: Campaigns (Beta, #4171) saves private city objectives and applies host-planned recovery.
+/// 201: Limited wars (Beta, #4124): a team may impose Peace on an enemy whose every city is occupied, one of them by it, while it has a free city of its own (`Order::ProposeSettlement::impose`, `Settlement::imposed`, both omitted when false). Games without the beta play as in 200.
+/// 202: Campaigns (Beta, #4171) saves private city objectives and applies host-planned recovery.
 pub const RULES_VERSION: u32 = 201;
 pub mod scenario;
 pub mod scoring;
