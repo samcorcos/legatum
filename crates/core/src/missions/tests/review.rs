@@ -1,7 +1,5 @@
 use super::*;
 use crate::diplomacy::{ActiveGptDeal, RelationState};
-use crate::resources::Resource;
-use crate::rules::cities::tests::P2;
 use crate::view::player_view;
 
 const SPEARMAN: ProductionItem = ProductionItem::Unit {
