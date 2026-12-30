@@ -794,6 +794,15 @@ fn a_veteran_retires_first_only_while_the_others_can_still_follow() {
     let mut v = one_ready(46);
     v.turn_limit = Some(v.turn + 20);
     assert!(retired(&v).is_empty());
+    // Soldiers learn far more slowly at Peace, so the same class needs more turns.
+    let at_peace = |turns: u32| {
+        let mut v = one_ready(80);
+        v.diplomacy.legacy = false;
+        v.turn_limit = Some(v.turn + turns);
+        retired(&v)
+    };
+    assert!(at_peace(20).is_empty());
+    assert_eq!(at_peace(60), [UnitId(10)]);
 }
 
 #[test]
@@ -830,4 +839,7 @@ fn hard_sparta_keeps_a_last_defender_until_retiring_him_wins() {
         d.done = true;
     }
     assert_eq!(hard(&v), 1);
+    // The same mission, but its points do not reach the target: he stays.
+    standing(&mut v, 16, 30);
+    assert_eq!(hard(&v), 0);
 }
