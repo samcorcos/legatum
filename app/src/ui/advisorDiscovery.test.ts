@@ -799,6 +799,11 @@ describe('feature discovery', () => {
       limited: { target: 3, memory: 20, gold_percent: 0, wars: [{ enemy: rival.team, mine: tired, theirs: tired, cities: [{ city: 9, name: 'Bern', legal: rival.id, holder, points: 1 }] }] } } } }, afterDiplomacy, [], {})!;
     expect(settling(view.me).why).toContain('Offer Peace and choose who keeps each city.');
     expect(settling(rival.id).why).not.toContain('who keeps each city');
+    // Only Impose Peace is on that table, and no closed offer slot stops it.
+    const imposing = discoverySuggestion({ ...ctx, canSuggestDeal: true, view: { ...peaceOnlyView, diplomacy: { ...peaceOnlyView.diplomacy,
+      actions: [{ ...peaceOnlyView.diplomacy.actions[0]!, blocked_reason: 'An offer is already outstanding.' }],
+      limited: { target: 3, memory: 20, gold_percent: 0, wars: [{ enemy: rival.team, mine: tired, theirs: tired, impose: true, cities: [{ city: 9, name: 'Bern', legal: rival.id, holder: view.me, points: 1 }] }] } } } }, afterDiplomacy, [], {})!;
+    expect(imposing).toMatchObject({ id: 'deals', why: 'Choose which cities to keep, then select Impose Peace.' });
     expect(discoveriesUsed([{ type: 'ProposeSettlement', to: rival.team, cities: [] }])).toContain('diplomacy');
     const peaceTouchAdvice = discoverySuggestion({ ...ctx, view: peaceOnlyView, touch: true, canSuggestDeal: true }, afterDiplomacy, [], {});
     expect(peaceTouchAdvice!.steps[0].instruction).toContain('Tap');
