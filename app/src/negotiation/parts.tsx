@@ -1,5 +1,5 @@
 // Small pieces every negotiating table shares: a city's row, the leaders' figures and the other side's answer.
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { conquestPoints, limitedWars, ours, wearinessParts, backlashText, type Backlash } from '../limitedWars';
 import { mapPlayerColor } from '../map/style';
 import { counted } from '../plural';
@@ -85,6 +85,17 @@ export function Verdict({ verdict, retry }: { verdict: DealVerdict | null; retry
 
 /** Puts the keyboard on the table's next step, or on Close when there is none yet, never on nothing. */
 export const focusStep = (el: HTMLButtonElement | null) => (el?.disabled ? el.closest('dialog')?.querySelector<HTMLButtonElement>('.nt-close') : el)?.focus({ preventScroll: true });
+
+/** After a click that swaps the buttons, the keyboard goes to the new next step instead of nowhere. */
+export function useNextStep(primary: React.RefObject<HTMLButtonElement | null>) {
+  const wanted = useRef(false);
+  useLayoutEffect(() => {
+    if (!wanted.current) return;
+    wanted.current = false;
+    if (!document.activeElement || document.activeElement === document.body) focusStep(primary.current);
+  });
+  return () => { wanted.current = true; };
+}
 
 /** A table's button, with its single key when it has one. The primary is the one thing to do next. */
 export function Act({ hotkey, primary, children, ref, ...rest }: { hotkey?: string; primary?: boolean; children: ReactNode; ref?: React.Ref<HTMLButtonElement> } & React.ButtonHTMLAttributes<HTMLButtonElement>) {

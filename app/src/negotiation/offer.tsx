@@ -1,6 +1,6 @@
 // Answering an offer or a call to arms, on whichever table shows it: Accept, Decline and Decide later, their keys, and the
 // guard that keeps a double click from answering the next offer unread.
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { withLocalDiplomacy } from '../diplomacy';
 import { useGame } from '../store';
 import type { DiplomaticAction, PlayerView } from '../types';
@@ -12,6 +12,14 @@ const SWAP_GUARD_MS = 400;
 let answered = { id: -1, at: -Infinity };
 const tooSoon = (id: number) => answered.id !== id && performance.now() - answered.at < SWAP_GUARD_MS;
 export const markAnswered = (id: number) => { answered = { id, at: performance.now() }; };
+/** Their terms came back to the table: the answers take the place of other buttons, on this table or another. */
+let returnedAt = -Infinity;
+export const markReturned = () => { returnedAt = performance.now(); };
+/** Marks a table that goes back to showing their own offer, however it does. */
+export function useReturnGuard(reading: boolean) {
+  const was = useRef(reading);
+  useLayoutEffect(() => { if (reading && !was.current) markReturned(); was.current = reading; }, [reading]);
+}
 
 export const replyAction = (view: PlayerView, id: number, accept: boolean) =>
   view.diplomacy.actions.find((a) => a.order.type === 'RespondToProposal' && a.order.proposal === id && a.order.accept === accept);
@@ -37,16 +45,16 @@ function useAnswerKeys(keys: Record<string, (() => void) | undefined>) {
   }, []);
 }
 
-/** The three answers. They take the place of the counter-offer's buttons when their terms come back: the second click of a
- * double click must not answer (`returned`). Key it by the offer. */
-export function ReplyActs({ id, accept, decline, acceptLabel = 'Accept', primary = true, returned = false, onAnswer, onLater }: {
-  id: number; accept?: DiplomaticAction; decline?: DiplomaticAction; acceptLabel?: ReactNode; primary?: boolean; returned?: boolean;
+/** The three answers. The second click of a double click must not press one (`tooSoon`, `markReturned`). Key it by the offer. */
+export function ReplyActs({ id, accept, decline, acceptLabel = 'Accept', primary = true, onAnswer, onLater }: {
+  id: number; accept?: DiplomaticAction; decline?: DiplomaticAction; acceptLabel?: ReactNode; primary?: boolean;
   onAnswer(a: DiplomaticAction): void; onLater(): void;
 }) {
-  const later = useRef<HTMLButtonElement>(null), shownAt = useRef(returned ? performance.now() : -Infinity);
+  const later = useRef<HTMLButtonElement>(null);
   // After the dialog is open (Table's layout effect): opening it puts the focus on its first button.
-  useEffect(() => { later.current?.focus({ preventScroll: true }); }, []);
-  const early = () => tooSoon(id) || performance.now() - shownAt.current < SWAP_GUARD_MS;
+  // An amount typed back to theirs keeps the keyboard.
+  useEffect(() => { if (!document.activeElement?.closest('.nt-term')) later.current?.focus({ preventScroll: true }); }, []);
+  const early = () => tooSoon(id) || performance.now() - returnedAt < SWAP_GUARD_MS;
   const answer = (a: DiplomaticAction | undefined) => {
     if (!a || a.blocked_reason || early()) return;
     markAnswered(id);

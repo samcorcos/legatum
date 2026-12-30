@@ -756,7 +756,7 @@ describe('diplomacy tips from the Hard plan', () => {
     v.players = v.players.map((p) => (p.team === enemy ? { ...p, army: 40 } : p.team === v.team ? { ...p, army: 6 } : p));
     const plan: Order[] = [{ type: 'ProposeTreaty', to: enemy, kind: 'Peace' }];
     const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
-    expect(tip).toMatchObject({ id: `tip:peace:${enemy}`, steps: [{ instruction: expect.stringMatching(/^Click .+ in the rivals list, then click Make a deal, then click Propose deal\.$/), target: { kind: 'control', name: 'rivalRow', value: String(enemy) } }] });
+    expect(tip).toMatchObject({ id: `tip:peace:${enemy}`, steps: [{ instruction: expect.stringMatching(/^Click .+ in the rivals list, then click Make a deal, then click Offer Peace\.$/), target: { kind: 'control', name: 'rivalRow', value: String(enemy) } }] });
     expect(tip.steps).toHaveLength(1);
     expect(tip.title).toMatch(/^Make Peace with /);
     expect(tip.why).toMatch(/^Army points: 40 for .+, \d+ for you\. They can't attack you at Peace, so you can rebuild\.$/);

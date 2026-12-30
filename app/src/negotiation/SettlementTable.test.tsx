@@ -194,7 +194,7 @@ it('desktop: a refused demand for their last city still sends, and a title names
   desktop();
   expect(container.querySelector('h1')!.textContent).toMatch(/^Demand .+ surrender$/);
   expect(tid('settle-fallen').textContent).toMatch(/ out of the game\.$/);
-  expect(tid('settlement-propose').textContent).toBe('Send anyway');
+  expect(tid('settlement-propose').textContent).toMatch(/^Demand .+ surrender$/);
 });
 
 // Quick deals, on both shells: the same table, whatever closes the ordinary offer.

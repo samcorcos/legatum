@@ -785,7 +785,7 @@ type DealPrice = (team: TeamId, kind: TreatyKind) => number | 'refused' | null;
 const unknownPrice: DealPrice = () => null;
 /** The deal table's steps: when they ask for Gold, its own button fills it in. At War the desktop table has only Peace, so there is nothing to pick. */
 const dealAct = (touch: boolean, kind: 'Peace' | 'Alliance', gold: number, pages: boolean) => kind === 'Peace' && !pages
-  ? `${click(touch)} Make a deal, then ${click(touch).toLowerCase()} ${gold > 0 ? 'What would it take?' : 'Propose deal.'}` : gold > 0
+  ? `${click(touch)} Make a deal, then ${click(touch).toLowerCase()} ${gold > 0 ? 'What would it take?' : 'Offer Peace.'}` : gold > 0
   ? `${click(touch)} Make a deal, pick ${kind}, then ${click(touch).toLowerCase()} What would it take?` : `${click(touch)} Make a deal and pick ${kind}.`;
 /** The Gold in a price (0 when nothing is asked or it isn't known). */
 const goldAsked = (price: number | 'refused' | null) => (typeof price === 'number' ? price : 0);

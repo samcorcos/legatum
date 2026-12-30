@@ -42,10 +42,12 @@ export function canAskDealPrice(
   return d.canAsk && !d.engineBlocked && !d.gptForecast?.error && !d.supplyError && nonGoldTermError === null;
 }
 
-/** The terms whose typed text is not a usable number yet, and the counter that resets the Gold field after a set price. */
+/** Counters that make a field show its term again: `gold` after a set price, both after Back. */
+interface TermSync { gold: number; all: number }
+/** The terms whose typed text is not a usable number yet, and the counters that reset the fields. */
 export function useTermErrors() {
   const [invalid, setInvalid] = useState<Record<string, string>>({});
-  const [goldSync, setGoldSync] = useState(0);
+  const [sync, setSync] = useState<TermSync>({ gold: 0, all: 0 });
   const onInvalidChange = useCallback((key: string, error: string | null) => {
     setInvalid((prev) => {
       if (error === null) {
@@ -58,9 +60,9 @@ export function useTermErrors() {
     });
   }, []);
   return {
-    errors: Object.values(invalid), nonGoldError: Object.entries(invalid).find(([k]) => k !== 'gold')?.[1] ?? null, goldSync, onInvalidChange,
-    syncGold: () => { onInvalidChange('gold', null); setGoldSync((n) => n + 1); },
-    clear: () => { setInvalid({}); setGoldSync((n) => n + 1); },
+    errors: Object.values(invalid), nonGoldError: Object.entries(invalid).find(([k]) => k !== 'gold')?.[1] ?? null, sync, onInvalidChange,
+    syncGold: () => { onInvalidChange('gold', null); setSync((n) => ({ ...n, gold: n.gold + 1 })); },
+    clear: () => { setInvalid({}); setSync((n) => ({ gold: n.gold + 1, all: n.all + 1 })); },
   };
 }
 
@@ -117,8 +119,8 @@ export function useMovedGood() {
 type Move = ReturnType<typeof useMovedGood>;
 
 /** One side of the board: every good that side gives, its amount set in place. */
-export function Goods({ side, title, testId, goldSync, onInvalidChange, sign, move, tray, stock }: {
-  side: DealSide; /** Names each field: "You give". */ title: string; testId: string; goldSync: number; onInvalidChange(key: string, error: string | null): void;
+export function Goods({ side, title, testId, sync, onInvalidChange, sign, move, tray, stock }: {
+  side: DealSide; /** Names each field: "You give". */ title: string; testId: string; sync: TermSync; onInvalidChange(key: string, error: string | null): void;
   /** What the agreement itself gives this side. */ sign?: ReactNode; move: Move; tray: string; stock: ReactNode;
 }) {
   const { gold, gpt, food, resources, onGold, onGpt, onResource } = side;
@@ -127,10 +129,10 @@ export function Goods({ side, title, testId, goldSync, onInvalidChange, sign, mo
   return <Half title={title} testId={testId} tray={tray} stock={stock}>
     {empty && !sign ? <p className="nt-none">Nothing yet</p> : <ul className="nt-rows">
       {sign}
-      {gold > 0 && onGold && <Term termKey="gold" at={key('gold')} item="Gold" name="Gold" when="once" label={`${title}: Gold`} value={gold} max={MAX_DEAL_GOLD} step={DEAL_GOLD_STEP} syncVersion={goldSync} onChange={onGold} onRemove={move(key('gold'), () => onGold(0))} onInvalidChange={onInvalidChange} />}
-      {gpt > 0 && onGpt && <Term termKey="gpt" at={key('gpt')} item="Gold" name="Gold a turn" when={`${GPT_DEAL_TURNS} turns`} label={`${title}: Gold a turn`} value={gpt} max={MAX_DEAL_GPT} step={DEAL_GPT_STEP} onChange={onGpt} onRemove={move(key('gpt'), () => onGpt(0))} onInvalidChange={onInvalidChange} />}
-      {food && food.amount > 0 && <Term termKey="food" at={key('food')} item="Food" name="Food a turn" when={`${FOOD_DEAL_TURNS} turns`} label={`${title}: Food a turn`} value={food.amount} max={food.max} step={1} forecast={food.forecast} onChange={food.setAmount} onRemove={move(key('food'), () => food.setAmount(0))} onInvalidChange={onInvalidChange} />}
-      {resources.map((r) => <Term key={r.resource} termKey={`res:${r.resource}`} at={key(r.resource)} item={r.resource} name={r.resource} when={`${RESOURCE_DEAL_TURNS} turns`} label={`${title}: ${r.resource}`} value={r.amount} max={Math.min(r.max, MAX_DEAL_RESOURCE)} step={1} forecast={r.forecast}
+      {gold > 0 && onGold && <Term termKey="gold" at={key('gold')} item="Gold" name="Gold" when="once" label={`${title}: Gold`} value={gold} max={MAX_DEAL_GOLD} step={DEAL_GOLD_STEP} syncVersion={sync.gold} onChange={onGold} onRemove={move(key('gold'), () => onGold(0))} onInvalidChange={onInvalidChange} />}
+      {gpt > 0 && onGpt && <Term termKey="gpt" at={key('gpt')} item="Gold" name="Gold a turn" when={`${GPT_DEAL_TURNS} turns`} label={`${title}: Gold a turn`} value={gpt} max={MAX_DEAL_GPT} step={DEAL_GPT_STEP} syncVersion={sync.all} onChange={onGpt} onRemove={move(key('gpt'), () => onGpt(0))} onInvalidChange={onInvalidChange} />}
+      {food && food.amount > 0 && <Term termKey="food" at={key('food')} item="Food" name="Food a turn" when={`${FOOD_DEAL_TURNS} turns`} label={`${title}: Food a turn`} value={food.amount} max={food.max} step={1} syncVersion={sync.all} forecast={food.forecast} onChange={food.setAmount} onRemove={move(key('food'), () => food.setAmount(0))} onInvalidChange={onInvalidChange} />}
+      {resources.map((r) => <Term key={r.resource} termKey={`res:${r.resource}`} at={key(r.resource)} item={r.resource} name={r.resource} when={`${RESOURCE_DEAL_TURNS} turns`} label={`${title}: ${r.resource}`} value={r.amount} max={Math.min(r.max, MAX_DEAL_RESOURCE)} step={1} syncVersion={sync.all} forecast={r.forecast}
         onChange={(n) => onResource(r.resource, n)} onRemove={move(key(r.resource), () => onResource(r.resource, 0))} onInvalidChange={onInvalidChange} />)}
     </ul>}
   </Half>;

@@ -45,8 +45,8 @@ const view = { team: 1, players: [], diplomacy: { limited: { target: 3, memory: 
 const starts = (over: Partial<Parameters<typeof quickTreaties>[1]>, ask = vi.fn(they((c) => c.length > 1))) => quickTreaties(view, { held, lost, front, cities: [1, 2, 3], impose: false, ...over }, ask);
 
 it('starts from at most three whole treaties, each with their answer', () => {
-  expect(starts({}).map((t) => [t.label, t.cities, t.answer, t.on])).toEqual([
-    ['Each keeps its gains', [1, 2, 3], 'yes', true], ['Get yours back', [1, 2], 'yes', false], ['Return every city', [], 'no', false]]);
+  expect(starts({}).map((t) => [t.label, t.cities, t.answer])).toEqual([
+    ['Each keeps its gains', [1, 2, 3], 'yes'], ['Get yours back', [1, 2], 'yes'], ['Return every city', [], 'no']]);
   expect(starts({ lost: [] }).map((t) => t.label)).toEqual(['Keep what you hold', 'Return every city']);
   expect(starts({ held: [], lost: [...lost, city(5, 1, 2)] }).map((t) => t.label)).toEqual(['They keep what they hold', 'Get every city back']);
 });

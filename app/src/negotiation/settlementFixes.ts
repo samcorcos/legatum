@@ -35,7 +35,7 @@ export function settlementFixes(d: Pick<SettlementDraft, 'held' | 'lost' | 'othe
     label: verbs.length > 1 ? `Change ${need.length} cities` : need.length > 2 ? `${verbs[0]} ${need.length} cities` : `${verbs[0]} ${names(need.map((f) => f.c))}` }];
 }
 
-export interface QuickTreaty { label: string; cities: CityId[]; answer: SettlementAnswer; conquests: number; on: boolean }
+export interface QuickTreaty { label: string; cities: CityId[]; answer: SettlementAnswer; conquests: number }
 /** Up to three whole treaties for a War with occupied cities, never the same one twice. */
 export function quickTreaties(view: PlayerView, d: Pick<SettlementDraft, 'held' | 'lost' | 'front' | 'cities' | 'impose'>, ask: Ask): QuickTreaty[] {
   // An imposed Peace brings every city of yours home, and needs no answer.
@@ -48,7 +48,7 @@ export function quickTreaties(view: PlayerView, d: Pick<SettlementDraft, 'held' 
     { label: d.held.length ? 'Return every city' : 'Get every city back', cities: [] as CityId[] },
   ];
   return all.filter((t, i) => all.findIndex((o) => key(o.cities) === key(t.cities)) === i).map((t) => ({
-    ...t, answer: d.impose ? 'unknown' : ask(t.cities), on: key(t.cities) === key(d.cities),
+    ...t, answer: d.impose ? 'unknown' : ask(t.cities),
     conquests: backlash(view, d.front, t.cities, d.impose ? 'at_signing' : 'at_answer').find((b) => b.team === view.team)?.after ?? 0,
   }));
 }

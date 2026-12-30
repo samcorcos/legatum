@@ -129,7 +129,7 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
       await followRing(page, phone, page.getByTestId('empire-page').getByTestId('make-deal'));
       await expect(page.getByTestId('deal-page')).toBeVisible();
     } else {
-      await expect(card).toContainText(treaty === 'Peace' ? 'Make a deal, then click Propose deal.' : `Make a deal and pick ${treaty}.`);
+      await expect(card).toContainText(treaty === 'Peace' ? 'Make a deal, then click Offer Peace.' : `Make a deal and pick ${treaty}.`);
       await followRing(page, phone, page.locator(`.game .panel.vp [data-rival-team="${to}"]:visible`).first());
       // The card is hidden over Diplomacy, so the button it named must be on screen without scrolling.
       const deal = page.getByTestId('make-deal');

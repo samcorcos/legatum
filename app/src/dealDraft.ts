@@ -133,6 +133,8 @@ export interface DealDraft {
   bestIsTheirs: boolean;
   /** Their offer can be accepted now, so going back to it is worth pointing to. */
   canAcceptTheirs: boolean;
+  /** A treaty they refuse, when they would take the rest of these exact terms as a Trade. */
+  drop: TreatyKind | null;
   /** Put their own terms back on the table. */
   reset(): void;
   /** What would it take?: set the Gold to their price. */
@@ -243,8 +245,13 @@ export function useDealDraft(view: PlayerView, team: TeamId, init: { kind?: Trea
       ? { tone: 'no', strong: `${dealSubject(view, team)} won’t change this offer right now.`, text: quote.quote.reason ?? (canAcceptTheirs ? 'You can still accept it as it is.' : 'You can’t accept it now either.') } : verdict0;
   const order = action && !blocked ? withDealTerms(action.order, gold, gpt, resources, food) : null;
   const countering = !!theirs0 && (kind !== theirs0.kind || termsKey(gold, gpt, food, resources) !== termsKey(theirs0.gold, theirs0.gpt, theirs0.food, theirs0.resources));
+  // Without the treaty the same goods are a Trade: only that deal's own price says whether they would take it.
+  const goods = gold !== 0 || gpt !== 0 || food !== 0 || resources.length > 0;
+  const refused = answer === 'no' && !init.offer && !blocked && goods && kind && kind !== 'Trade' && kind !== 'Peace' && kinds.some((k) => k.kind === 'Trade' && !k.why) ? kind : null;
+  const [without] = useDealQuote(view, team, refused ? 'Trade' : null, gpt, resources, food);
+  const drop = refused && without.status === 'done' && acceptsAt(without.quote, gold) ? refused : null;
   const draft: Omit<DealDraft, 'sides'> = {
-    countering, bestIsTheirs, canAcceptTheirs, order,
+    drop, countering, bestIsTheirs, canAcceptTheirs, order,
     reset: () => { if (theirs0) { setKind(theirs0.kind); setGold(theirs0.gold); setGpt(theirs0.gpt); setFood(theirs0.food); setResources(theirs0.resources); } },
     connected,
     ourFood: food > 0 || (connected && food === 0 && spareFood > 0) ? {

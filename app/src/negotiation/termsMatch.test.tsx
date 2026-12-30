@@ -1,0 +1,198 @@
+// @vitest-environment happy-dom
+// What the negotiating table shows is exactly what Accept takes and what Send sends, for every kind of deal.
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { offerTerms } from '../dealDraft';
+import { connectForTrade, FixtureClient, meetAll } from '../test/fixtureEngine';
+import { useGame } from '../store';
+import type { ClaimView, DealSuggestion, Order, PeaceProposal, PlayerView, TreatyKind, WarFront } from '../types';
+import { PeaceTalks } from './PeaceTalks';
+
+let host: HTMLDivElement, root: Root, view: PlayerView, now: number;
+let quote: (kind: TreatyKind) => DealSuggestion;
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  now = 1_000_000;
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  host = document.body.appendChild(document.createElement('div')); root = createRoot(host);
+  useGame.setState(useGame.getInitialState(), true);
+  quote = () => ({ acceptable: true, gold: 0, affordable: true });
+});
+afterEach(() => { act(() => root.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+const tired = { total: 40, turns: 40, units: 0, cities: 0 };
+const city = (id: number, legal: number, holder: number): ClaimView => ({ city: id, name: `City ${id}`, legal, holder, points: 1, kept: legal !== holder });
+const base = { id: 7, from: 1, to: 0, proposer: 2, created_turn: 1, respond_by: 3, relation_version: 0, consents: [1] };
+/** A game with trades, an open offer of theirs, and (at War) the Limited wars front as the engine shows it to you. */
+async function start({ offer, war, edit }: { offer?: Partial<PeaceProposal>; war?: Partial<WarFront>; edit?(v: PlayerView): void }) {
+  const client = new FixtureClient();
+  await client.newGame(await client.standardSetup('700040', 'India', 'Byzantium', 'Ada', 'Bo'));
+  const s = client.debugState();
+  meetAll(s); s.setup.deals = true; connectForTrade(s);
+  s.players[0].gold = 500;
+  if (war || offer?.kind === 'Peace') Object.assign(s.diplomacy!.relations.find((r) => r.a === 0 && r.b === 1)!, { state: 'War', war_id: 1, declarers: [1], effective_turn: 1, version: 0 });
+  s.diplomacy!.proposals = offer ? [{ ...base, ...offer } as PeaceProposal] : [];
+  view = client.view(0);
+  if (war) view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, conquests: [], wars: [{ enemy: 1, mine: tired, theirs: tired, joiners: [], enemy_joiners: [], cities: [], ...war }] };
+  edit?.(view);
+  const suggest = (_me: number, _to: number, kind: TreatyKind) => quote(kind);
+  const priced = Object.assign(Object.create(Object.getPrototypeOf(client)), client, { suggestDealGold: suggest, suggestTradeGold: suggest, settlementAnswer: () => true });
+  useGame.setState({ client: priced, views: [view], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0,
+    diplomacyTakeover: offer ? { mode: 'offer', id: 7 } : { mode: 'deal', team: 1, ...(war ? { kind: 'Peace' as const } : {}) } });
+  act(() => root.render(<PeaceTalks />));
+}
+const $ = (id: string) => host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`);
+const click = (id: string) => act(() => $(id)!.click());
+const half = (title: string) => host.querySelector<HTMLElement>(`[aria-label="${title}"]`)!;
+const press = (title: string, label: string) => act(() => half(title).querySelector<HTMLButtonElement>(`button[aria-label^="${label}"]`)!.click());
+const type = (title: string, label: string, text: string) => {
+  const box = half(title).querySelector<HTMLInputElement>(`input[aria-label*="${label}"]`)!;
+  act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, text); box.dispatchEvent(new Event('input', { bubbles: true })); });
+  return box;
+};
+const orders = () => useGame.getState().orders[0]!;
+
+/** The terms on the board, read off the screen: goods by amount (positive you give), and the cities that change owner. */
+function shown() {
+  const goods: Record<string, number> = {}, cities: number[] = [];
+  for (const [title, sign] of [['You give', 1], ['You get', -1]] as const) {
+    for (const li of half(title).querySelectorAll<HTMLElement>('.nt-rows [data-testid="deal-term"]')) goods[li.dataset.term!.split(':')[1]!] = sign * Number(li.querySelector('input')!.value);
+    for (const el of half(title).querySelectorAll<HTMLElement>('.nt-rows [data-testid^="settle-"]')) cities.push(Number(el.dataset.testid!.slice(7)));
+  }
+  return { goods, cities: cities.sort((a, b) => a - b) };
+}
+const goodsOf = (t: { gold?: number; gpt?: number; food?: number; resources?: { resource: string; amount: number }[] }) =>
+  Object.fromEntries([['gold', t.gold], ['gpt', t.gpt], ['food', t.food], ...(t.resources ?? []).map((r) => [r.resource, r.amount])].filter(([, n]) => n));
+const sentGoods = (o: Order) => (o.type === 'ProposeTreaty' ? goodsOf({ gold: o.gold, gpt: o.gold_per_turn, food: o.food_per_turn, resources: o.resources }) : {});
+
+const goods = { gold: -40, gold_per_turn: 3, food_per_turn: 2, resources: [{ resource: 'Iron' as const, amount: 1 }] };
+it.each([['Trade', goods], ['OpenBorders', goods], ['Alliance', { gold: 25 }], ['Peace', { gold: -40 }]] as const)('%s: their offer is all on the board, and a counter sends what the board shows', async (kind, terms) => {
+  await start({ offer: { kind, ...terms } as Partial<PeaceProposal> });
+  expect(shown()).toEqual({ goods: goodsOf(offerTerms(view, view.diplomacy.proposals[0]!)), cities: [] });
+  expect($('answer-accept')).not.toBeNull();
+  press(terms.gold < 0 ? 'You give' : 'You get', '10 Gold more');
+  const board = shown().goods;
+  click('deal-propose');
+  expect(orders()).toEqual([expect.objectContaining({ type: 'ProposeTreaty', to: 1, kind })]);
+  expect(sentGoods(orders()[0]!)).toEqual(board);
+});
+
+// Sparta asks for unoccupied Sendai (city 9): your own front never lists it, since you can't ask for it.
+const demand = { kind: 'Peace' as const, settlement: { cities: [9, 11], claims: [{ city: 9, legal: 0, holder: 0 }, { city: 10, legal: 2, holder: 0 }, { city: 11, legal: 0, holder: 2 }] } };
+const front = { cities: [city(10, 2, 0), city(11, 0, 2), city(13, 2, 2)] };
+it('Peace: a city of yours they ask for is on the board before Accept, and after Back', async () => {
+  await start({ offer: demand, war: front });
+  expect(shown().cities).toEqual([9, 11]);
+  expect(half('You give').querySelector('[data-testid=settle-9]')!.textContent).toContain('They get it');
+  expect([$('answer-accept'), $('answer-decline')].every(Boolean)).toBe(true);
+  // None of the ready-made treaties is this offer.
+  expect(host.querySelector('.nt-pact.on')).toBeNull();
+  // Asking for a city of theirs is a counter-offer: core never lets you offer Sendai yourself, so it leaves the deal.
+  click('settle-13');
+  expect($('answer-accept')).toBeNull();
+  expect(shown().cities).toEqual([11, 13]);
+  expect($('settle-9')!.textContent).toContain('You keep it');
+  now += 1000;
+  click('answer-back');
+  expect(shown().cities).toEqual([9, 11]);
+  now += 1000;
+  click('answer-accept');
+  expect(orders()).toEqual([expect.objectContaining({ type: 'RespondToProposal', proposal: 7, accept: true })]);
+});
+
+it('Peace: taking off the city they ask for sends a counter without it', async () => {
+  await start({ offer: demand, war: front });
+  click('settle-9');
+  const board = shown().cities;
+  expect(board).toEqual([11]);
+  click('settlement-propose');
+  expect(orders()).toEqual([{ type: 'ProposeSettlement', to: 1, cities: board }]);
+});
+
+it('Peace: every settlement you send is the board', async () => {
+  await start({ war: front });
+  for (const id of ['settle-13', 'settle-10', 'settle-11', 'settle-11']) click(id);
+  const board = shown().cities;
+  expect(board).toEqual([11, 13]);
+  click('settlement-propose');
+  expect(orders()).toEqual([{ type: 'ProposeSettlement', to: 1, cities: board }]);
+});
+
+it('asking for a city drops the Gold their offer carried, and says so', async () => {
+  await start({ offer: { kind: 'Peace', gold: -40 }, war: { cities: [city(13, 2, 2)] } });
+  expect(shown().goods).toEqual({ gold: 40 });
+  click('settle-13');
+  expect(shown()).toEqual({ goods: {}, cities: [13] });
+  expect($('answer-theirs')!.textContent).toContain('You pay 40 Gold.');
+});
+
+it('Back clears every amount typed over, not only Gold', async () => {
+  await start({ offer: { kind: 'Trade', ...goods, gold: 60 } });
+  type('You get', 'Gold a turn', '1000'); type('You get', 'Food a turn', '');
+  type('You get', 'Iron', 'x'); type('You get', ': Gold', '5');
+  now += 1000;
+  click('answer-back');
+  expect(shown().goods).toEqual(goodsOf(offerTerms(view, view.diplomacy.proposals[0]!)));
+  expect(host.querySelector('.nt-term.bad')).toBeNull();
+  expect($('deal-term-error')).toBeNull();
+  expect($('answer-accept')!.disabled).toBe(false);
+});
+
+it('accepting an Alliance names the War it starts beside Accept, and a waived upkeep costs nothing', async () => {
+  await start({ offer: { kind: 'Alliance' }, edit: (v) => {
+    const accept = v.diplomacy.actions.find((a) => a.order.type === 'RespondToProposal' && a.order.accept)!;
+    Object.assign(accept, { upkeep: 1, new_wars: [{ team: 0, enemy: 3 }] });
+    v.diplomacy.upkeep_waivers = [[1, 3]];
+  } });
+  const foot = host.querySelector('.nt-foot')!;
+  const seen = [...foot.querySelectorAll('p')].filter((p) => !p.closest('.sr-only')).map((p) => p.textContent).join(' ');
+  expect(seen).toMatch(/join the war against/);
+  expect(half('You give').textContent).toContain('No upkeep for now');
+  expect(half('You give').textContent).not.toContain('1 Gold a turn');
+  expect(host.querySelector('section[aria-label="You"]')!.textContent).not.toContain('→');
+});
+
+it('coming back to their offer from its cities never answers it with the same double click', async () => {
+  const plain = { offer: { kind: 'Peace' as const }, war: { cities: [city(13, 2, 2)] } };
+  await start(plain);
+  const wayBack = [() => click('answer-back'), () => click('settle-13')];
+  for (const back of wayBack) {
+    click('settle-13');
+    now += 1000;
+    back();
+    now += 30;
+    click('answer-accept'); click('answer-decline');
+    expect(orders()).toEqual([]);
+    expect($('answer-accept')).not.toBeNull();
+    now += 1000;
+  }
+  click('answer-accept');
+  expect(orders()).toHaveLength(1);
+});
+
+it.each([['Gold they won’t pay', 0, null], ['Gold they would pay', -50, 'Drop Open Borders']] as const)('Drop a treaty only when they take the exact trade left: %s', async (_, price, label) => {
+  quote = (kind) => (kind === 'Trade' ? { acceptable: true, gold: price, affordable: true } : { acceptable: false, gold: 0, affordable: false });
+  await start({});
+  expect($('deal-kind-OpenBorders')!.getAttribute('aria-pressed')).toBe('true');
+  click('deal-they-give-add-gold');
+  expect($('deal-drop')?.textContent ?? null).toBe(label);
+  if (!label) return expect(host.textContent).not.toContain('still trade without it');
+  click('deal-drop');
+  expect($('deal-verdict')!.dataset.verdict).toBe('yes');
+});
+
+it('Drop a treaty works for Food on either side', async () => {
+  quote = (kind) => (kind === 'Trade' ? { acceptable: true, gold: 0, affordable: true } : { acceptable: false, gold: 0, affordable: false });
+  await start({});
+  click('deal-they-give-add-food');
+  expect($('deal-drop')!.textContent).toBe('Drop Open Borders');
+});
+
+it('an ordinary Peace says Offer Peace, refused or not', async () => {
+  for (const acceptable of [true, false]) {
+    quote = () => ({ acceptable, gold: 0, affordable: true });
+    await start({ war: {} });
+    expect($('deal-propose')!.textContent).toBe('Offer Peace');
+  }
+});

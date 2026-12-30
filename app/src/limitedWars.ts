@@ -173,6 +173,28 @@ export function backlashText(view: PlayerView, b: Backlash): string {
   return `${whose}: ${b.before} → ${b.after}. ${risk}`;
 }
 
+/** Every city an offer names, as the table lists it. Core lists in `front` only the cities the viewer may ask for, so a free
+ *  city they ask you for is here alone; it is worth 2, as every unoccupied one is. */
+export function offerClaims(view: PlayerView, p: Pick<PeaceProposal, 'settlement' | 'from' | 'to'>): ClaimView[] {
+  const front = warFront(view, p.from === view.team ? p.to : p.from);
+  return (p.settlement?.claims ?? []).map((c) => front?.cities?.find((x) => x.city === c.city) ?? { ...c, name: view.cities.find((x) => x.id === c.city)?.name ?? 'A city', points: 2 });
+}
+/** What signing an offer does to each side's conquest points. */
+export function offerBacklash(view: PlayerView, p: Pick<PeaceProposal, 'settlement' | 'from' | 'to'>): Backlash[] {
+  const other = p.from === view.team ? p.to : p.from, front = warFront(view, other), s = p.settlement;
+  if (!front || !s) return [];
+  const known = offerClaims(view, p);
+  // A city asked for goes to the proposer's side (`backlash` reads an unoccupied city as ours to gain).
+  const asked = known.filter((c) => c.holder === c.legal && s.cities.includes(c.city)).reduce((n, c) => n + c.points, 0);
+  const taken = backlash(view, { ...front, cities: known.filter((c) => c.holder !== c.legal) }, s.cities, 'at_signing');
+  return [view.team, other].flatMap((team) => {
+    const row = taken.find((b) => b.team === team), extra = team === p.from ? asked : 0;
+    if (!row && !extra) return [];
+    return [{ team, before: conquestPoints(view, team), after: (row?.after ?? pointsThen(view, team, 'at_signing')) + extra, target: limitedWars(view)?.target ?? 0,
+      joiners: (team === view.team ? front.joiners : front.enemy_joiners) ?? [] }];
+  });
+}
+
 /** A Peace offer's cities as the viewer's gains and costs. Nothing for an offer without occupied or asked-for cities. */
 export function settlementTerms(view: PlayerView, p: Pick<PeaceProposal, 'settlement' | 'from' | 'to' | 'proposer'>): ForYou[] {
   const s = p.settlement;
@@ -189,19 +211,8 @@ export function settlementTerms(view: PlayerView, p: Pick<PeaceProposal, 'settle
   const other = p.from === view.team ? p.to : p.from;
   const front = warFront(view, other);
   out.push(...fallenLines(view, other, { ...s, proposer: p.proposer }));
-  // Core prices the cities we can see from our side; a city they ask us for is worth 2, as every unoccupied one is.
   if (front) {
-    const known: ClaimView[] = s.claims.map((c) => front.cities?.find((x) => x.city === c.city) ?? { ...c, name: name(c.city), points: 2 });
-    // A city asked for goes to the proposer's side (`backlash` reads an unoccupied city as ours to gain).
-    const asked = known.filter((c) => c.holder === c.legal && s.cities.includes(c.city)).reduce((n, c) => n + c.points, 0);
-    const taken = backlash(view, { ...front, cities: known.filter((c) => c.holder !== c.legal) }, s.cities, 'at_signing');
-    for (const team of [view.team, other]) {
-      const row = taken.find((b) => b.team === team), extra = team === p.from ? asked : 0;
-      if (!row && !extra) continue;
-      const joiners = (team === view.team ? front.joiners : front.enemy_joiners) ?? [];
-      out.push({ tone: team === view.team ? 'cost' : 'note', text: backlashText(view, {
-        team, before: conquestPoints(view, team), after: (row?.after ?? pointsThen(view, team, 'at_signing')) + extra, target: limitedWars(view)?.target ?? 0, joiners }) });
-    }
+    for (const b of offerBacklash(view, p)) out.push({ tone: b.team === view.team ? 'cost' : 'note', text: backlashText(view, b) });
     // Near a War's end their open offer still counts unsigned, so declining it can cost more than waiting.
     const waived = (front.cities ?? []).filter((c) => c.waived && !ours(view, c.holder));
     if (p.to === view.team && waived.length > 0) out.push({ tone: 'note', text: `Decline and they keep ${list(waived.map((c) => c.name))}. Leave it open and ${waived.length === 1 ? 'it goes' : 'they go'} home.` });

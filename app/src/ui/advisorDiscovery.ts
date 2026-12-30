@@ -316,7 +316,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
           : `Click ${rivalName} in the leader ribbon, then Make a deal.`;
       const steps = [{ instruction, target: control('rivalRow', String(dealRival)) }];
       if (foodRival != null) return lesson('foodTrade', `Trade Food with ${rivalName}`,
-        `Choose Trade, then + Food a turn to offer surplus Food for ${FOOD_DEAL_TURNS} turns. Deliveries pause if the road is cut.`, steps, 0);
+        `${ctx.phone ? 'Choose Trade, then + Food a turn' : 'Take any treaty off the table, then add Food a turn under You give'} to offer surplus Food for ${FOOD_DEAL_TURNS} turns. Deliveries pause if the road is cut.`, steps, 0);
       const why = !roadTo(v, dealRival) && !peaceOnly
         ? 'You can offer a treaty without a road. Trade needs a road that avoids enemy territory.'
         : peaceOnly && canImpose(v, dealRival) ? `Choose which cities to keep, then select ${imposeButtons(v, dealRival)}.`
