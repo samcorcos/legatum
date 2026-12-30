@@ -20,6 +20,7 @@ use crate::supply::{
 };
 use crate::unit_facts::{ClassRule, StatTile, unit_facts};
 use crate::unit_orders::{may_shoot, shot_at};
+use legatum_core::buy_city::CapitalFallView;
 use legatum_core::diplomacy::{RelationState, possessive_of};
 use legatum_core::experiments::FactionRule;
 use legatum_core::landmarks::Landmark;
@@ -60,34 +61,51 @@ fn line(tone: Tone, text: impl Into<String>) -> LookLine {
 
 /// TS `capitalFallLine`, for a rival's or a teammate's Byzantine capital.
 fn capital_fall_line(view: &PlayerView, city: &CityView) -> String {
-    let towns = fallen_towns(view, city.id);
     if team_of(view, city.owner) == Some(view.team) {
-        "Lose this city and Byzantium falls.".into()
-    } else if towns > 0 {
-        format!("Take it and Byzantium falls: {}.", towns_turn(view, towns))
-    } else {
+        return "Lose this city and Byzantium falls.".into();
+    }
+    let rest = capital_fall_of(view, city.id).map_or_else(String::new, |f| towns_turn(view, f));
+    if rest.is_empty() {
         "Take it and Byzantium falls.".into()
+    } else {
+        format!("Take it and Byzantium falls: {rest}.")
     }
 }
 
-/// The cities that would become barbarian camps if this Byzantine capital fell; 0 for any other city.
-pub(crate) fn fallen_towns(view: &PlayerView, city: CityId) -> i32 {
-    (view.byzantine_capitals.iter())
-        .find(|f| f.capital == Some(city))
-        .map_or(0, |f| f.towns)
+/// TS `capitalFallOf`: the fall that taking this city brings, if it is a Byzantine capital.
+pub(crate) fn capital_fall_of(view: &PlayerView, city: CityId) -> Option<&CapitalFallView> {
+    (view.byzantine_capitals.iter()).find(|f| f.capital == Some(city))
 }
 
-/// TS `townsTurn`.
-pub(crate) fn towns_turn(view: &PlayerView, n: i32) -> String {
-    let (what, raid) = if n == 1 {
-        ("other city becomes a barbarian camp", "raids")
-    } else {
-        ("other cities become barbarian camps", "raid")
+/// TS `townsTurn`: what the fall does besides the capital. Empty when it does nothing more.
+pub(crate) fn towns_turn(view: &PlayerView, fall: &CapitalFallView) -> String {
+    let (n, unseen) = (fall.towns, fall.unseen);
+    let raid = |raids: &str| match view.barbarians_spare_me() {
+        true => String::new(),
+        false => format!(" and {raids} you"),
     };
-    if view.barbarians_spare_me() {
-        format!("{n} {what}")
-    } else {
-        format!("{n} {what} and {raid} you")
+    let known = match (n, fall.camps) {
+        (1, true) => format!("1 other city becomes a barbarian camp{}", raid("raids")),
+        (1, false) => "1 other city is destroyed".into(),
+        (_, true) => format!("{n} other cities become barbarian camps{}", raid("raid")),
+        (_, false) => format!("{n} other cities are destroyed"),
+    };
+    let cities = if unseen == 1 { "city" } else { "cities" };
+    match (n, unseen, fall.camps) {
+        (0, 0, _) => String::new(),
+        (_, 0, _) => known,
+        (0, _, false) => format!("{unseen} {cities} you have not seen may be destroyed"),
+        (0, _, true) => format!(
+            "{unseen} {cities} you have not seen may become {}{}",
+            if unseen == 1 {
+                "a barbarian camp"
+            } else {
+                "barbarian camps"
+            },
+            raid("raid")
+        ),
+        (_, _, true) => format!("{known}, and {unseen} you have not seen may too"),
+        (_, _, false) => format!("{known}, and {unseen} you have not seen may be too"),
     }
 }
 

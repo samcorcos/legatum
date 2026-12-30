@@ -297,6 +297,7 @@ fn a_settlement_keeps_the_named_cities_and_returns_the_rest() {
             ceded,
             returned,
             forced,
+            ..
         } => Some((ceded.len(), returned.len(), *forced)),
         _ => None,
     });

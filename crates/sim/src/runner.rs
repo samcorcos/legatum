@@ -645,25 +645,26 @@ fn observe_events(
             }
         }
         if let Event::PlayerEliminated { player, .. } = event {
-            let with_capital = |town: &legatum_core::CityId| {
-                events[..index].iter().find_map(|e| match e {
-                    Event::CapitalFell { captor, cities, .. } if cities.contains(town) => {
-                        Some(captor.0)
-                    }
+            // A Byzantium that fell with its capital was ended by whoever took that.
+            let conquered = events[..index].iter().find_map(|e| match e {
+                Event::CapitalFell {
+                    player: fell,
+                    captor,
+                    ..
+                } if fell == player => Some(captor.0),
+                _ => None,
+            });
+            let by = conquered.or_else(|| {
+                events[..index].iter().rev().find_map(|event| match event {
+                    Event::CityCaptured { from, to, .. } if from == player => Some(to.0),
+                    Event::CityRazed {
+                        from,
+                        by,
+                        ordered: false,
+                        ..
+                    } if from == player => Some(by.0),
                     _ => None,
                 })
-            };
-            let by = events[..index].iter().rev().find_map(|event| match event {
-                Event::CityCaptured { from, to, .. } if from == player => Some(to.0),
-                // The towns that turned barbarian with a capital are its captor's doing.
-                Event::CityRazed { city, .. } if with_capital(city).is_some() => with_capital(city),
-                Event::CityRazed {
-                    from,
-                    by,
-                    ordered: false,
-                    ..
-                } if from == player => Some(by.0),
-                _ => None,
             });
             eliminations.push(Elimination {
                 player: player.0,
@@ -1471,6 +1472,74 @@ mod tests {
         };
         assert_eq!(count(&[razed(false)]), (1, 1));
         assert_eq!(count(&[razed(true)]), (0, 0));
+    }
+
+    /// Each elimination is credited to whoever ended that empire, with a fall of Constantinople in
+    /// the same turn.
+    #[test]
+    fn a_fall_of_constantinople_credits_only_its_own_byzantium() {
+        use super::*;
+        use legatum_core::{CityId, Hex, PlayerId};
+        let state = legatum_core::new_game(&GameSetup::all_ai(1));
+        let (byz, captor, other, ally) = (PlayerId(0), PlayerId(1), PlayerId(2), PlayerId(3));
+        let razed = |city, from| Event::CityRazed {
+            city: CityId(city),
+            from,
+            by: PlayerId::BARBARIAN,
+            at: Hex::new(0, 0),
+            original_capital: false,
+            sack_gold: None,
+            camp: Some(Hex::new(0, 0)),
+            ordered: false,
+            bombed: false,
+        };
+        let captured = |city, from, to| Event::CityCaptured {
+            city: CityId(city),
+            from,
+            to,
+            bounty: None,
+        };
+        let fell = |cities: &[u32]| Event::CapitalFell {
+            player: byz,
+            captor,
+            capital: CityId(1),
+            cities: cities.iter().map(|c| CityId(*c)).collect(),
+            camps: true,
+        };
+        let out = |player| Event::PlayerEliminated { player, rebels: 0 };
+        let credits = |events: &[Event]| -> Vec<_> {
+            let mut eliminations = Vec::new();
+            observe_events(
+                &state,
+                10,
+                events,
+                &mut crate::telemetry::Collector::default(),
+                &mut 0,
+                &mut 0,
+                &mut 0,
+                &mut 0,
+                &mut eliminations,
+            );
+            eliminations.iter().map(|e| (e.player, e.by)).collect()
+        };
+        // Another empire loses its last city before the fall scatters a town.
+        let events = [
+            captured(9, other, ally),
+            captured(1, byz, captor),
+            fell(&[2]),
+            razed(2, byz),
+            out(byz),
+            out(other),
+        ];
+        assert_eq!(credits(&events), [(byz.0, Some(1)), (other.0, Some(3))]);
+        // With nothing to scatter, a town another army took after the capital is not the blow.
+        let events = [
+            captured(1, byz, captor),
+            captured(2, byz, ally),
+            fell(&[]),
+            out(byz),
+        ];
+        assert_eq!(credits(&events), [(byz.0, Some(1))]);
     }
 
     #[test]

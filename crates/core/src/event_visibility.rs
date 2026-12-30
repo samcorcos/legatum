@@ -238,6 +238,7 @@ pub fn visible_events(
                     ceded,
                     returned,
                     forced,
+                    fallen,
                 } => {
                     let told = |rows: &[crate::limited_wars::SettledCity]| -> Vec<_> {
                         rows.iter()
@@ -256,6 +257,7 @@ pub fn visible_events(
                             ceded,
                             returned,
                             forced: *forced,
+                            fallen: *fallen,
                         }),
                     );
                 }

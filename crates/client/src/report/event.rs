@@ -1124,11 +1124,14 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             captor,
             capital,
             cities,
+            camps,
         } => {
-            let more = if cities.is_empty() {
-                String::new()
-            } else {
-                format!(": {} turned barbarian", count_other(cities.len()))
+            let more = match (cities.len(), camps) {
+                (0, _) => String::new(),
+                (1, true) => ": 1 other city became a barbarian camp".into(),
+                (n, true) => format!(": {} became barbarian camps", count_other(n)),
+                (1, false) => ": 1 other city was destroyed".into(),
+                (n, false) => format!(": {} were destroyed", count_other(n)),
             };
             let fallen = if Some(*player) == ctx.me() {
                 "your empire".into()
@@ -2374,6 +2377,7 @@ fn settled_line(
     ctx: &Ctx,
     ceded: &[legatum_core::limited_wars::SettledCity],
     returned: &[legatum_core::limited_wars::SettledCity],
+    fallen: Option<PlayerId>,
 ) -> ReportLine {
     use legatum_core::limited_wars::SettledCity;
     let groups = |rows: &[SettledCity]| {
@@ -2416,21 +2420,24 @@ fn settled_line(
             }
         }
     }
-    line(
-        Category::Diplomacy,
-        cap(&format!("War settled: {}", parts.join(" · "))),
-    )
-    .at(ceded
-        .first()
-        .or(returned.first())
-        .and_then(|r| ctx.city_pos(r.city)))
-    .players(players)
-    .weight(2)
-    .tone(match (won, lost) {
-        (true, false) => Tone::Good,
-        (false, true) => Tone::Bad,
-        _ => Tone::Neutral,
-    })
+    // An empire that fell signed no Peace, and its teammates may still be at War.
+    let why = match fallen {
+        None => "War settled".into(),
+        Some(p) if Some(p) == ctx.me() => "After your empire fell".into(),
+        Some(p) => format!("After {} fell", ctx.whom(p)),
+    };
+    line(Category::Diplomacy, format!("{why}: {}", parts.join(" · ")))
+        .at(ceded
+            .first()
+            .or(returned.first())
+            .and_then(|r| ctx.city_pos(r.city)))
+        .players(players)
+        .weight(2)
+        .tone(match (won, lost) {
+            (true, false) => Tone::Good,
+            (false, true) => Tone::Bad,
+            _ => Tone::Neutral,
+        })
 }
 
 /// A diplomacy event: treaties and offers are named by the empires involved, never by their ids.
@@ -2443,8 +2450,11 @@ fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
     let bad_if = |bad: bool| if bad { Tone::Bad } else { Tone::Neutral };
     Some(match e {
         Event::WarSettled {
-            ceded, returned, ..
-        } => settled_line(ctx, ceded, returned),
+            ceded,
+            returned,
+            fallen,
+            ..
+        } => settled_line(ctx, ceded, returned, *fallen),
         Event::WarWearied {
             a,
             b,

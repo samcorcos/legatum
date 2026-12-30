@@ -363,7 +363,9 @@ fn sorted(mut all: Vec<Hex>) -> Vec<Hex> {
 #[test]
 fn the_other_towns_become_camps_that_raid_the_conqueror() {
     let (s, cities) = collapse_world(&[]);
-    assert_eq!(player_view(&s, SELLER).byzantine_capitals[0].towns, 2);
+    // It has seen neither town, so it is told only how many there are.
+    let shown = &player_view(&s, SELLER).byzantine_capitals[0];
+    assert_eq!((shown.towns, shown.unseen, shown.camps), (0, 2, true));
     let (next, events) = step(&s, &[]);
     assert_eq!(next.cities[&cities[0]].owner, SELLER);
     assert!(cities[1..].iter().all(|c| !next.cities.contains_key(c)));
@@ -964,7 +966,7 @@ fn a_town_returned_the_same_turn_becomes_a_camp() {
     let (mut s, cities) = collapse_world(&[]);
     s.setup.rule_experiments.limited_wars = true;
     let c = s.cities.get_mut(&cities[1]).unwrap();
-    (c.owner, c.occupied_from) = (THIRD, Some(BYZ));
+    (c.owner, c.occupied_from, c.hp) = (THIRD, Some(BYZ), 0);
     let guard = spawn_unit(&mut s, THIRD, UnitKind::Spearman, h(3, 10));
     s.units.get_mut(&guard).unwrap().hp = 1;
     let archer = spawn_unit(&mut s, BYZ, UnitKind::Archer, h(3, 12));

@@ -126,6 +126,35 @@ fn the_first_raid_plays_its_film_once() {
     assert!(super::moments(&before, &view, &looted, &mut seen).is_empty());
 }
 
+/// The towns the fall of Constantinople leaves behind bring no raid film; a real raid that turn does.
+#[test]
+fn a_fallen_byzantium_was_not_raided() {
+    let (_, view, _) = setup();
+    let home = view.cities.iter().find(|c| c.owner == view.me).unwrap();
+    let razed = |city| Event::CityRazed {
+        city,
+        from: view.me,
+        by: PlayerId::BARBARIAN,
+        at: home.pos,
+        original_capital: false,
+        sack_gold: None,
+        camp: None,
+        ordered: false,
+        bombed: false,
+    };
+    let town = legatum_core::CityId(901);
+    let fell = Event::CapitalFell {
+        player: view.me,
+        captor: PlayerId(1),
+        capital: legatum_core::CityId(900),
+        cities: vec![town],
+        camps: true,
+    };
+    let film = |events: &[Event]| reveals::raid(&view, events, &mut Seen::default()).is_some();
+    assert!(!film(&[fell.clone(), razed(town)]));
+    assert!(film(&[razed(home.id), fell, razed(town)]));
+}
+
 #[test]
 fn every_point_is_told_and_counts_up() {
     let (mut before, mut view, _) = setup();

@@ -5,7 +5,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 199 (2026-12-29).** The fall of Constantinople (#4123, `factions.md`): the conqueror keeps the capital and the Byzantine cities it already holds, and every other Byzantine city becomes a barbarian camp that raids it, instead of all of them passing to the conqueror. `CapitalFell::cities` now lists the towns that turned barbarian. `CapitalFallView` gains `towns`. The save shape is unchanged. Earlier saves and tapes require their matching engine.
+**Rules 199 (2026-12-29).** The fall of Constantinople (#4123, `factions.md`): the conqueror keeps the capital and the Byzantine cities it already holds, and every other Byzantine city becomes a barbarian camp that raids it, instead of all of them passing to the conqueror. `CapitalFell::cities` now lists the towns that were lost, and `camps` says whether camps stand there. `CapitalFallView` gains `towns`, `unseen` and `camps`. `WarSettled` gains `fallen`. The save shape is unchanged. Earlier saves and tapes require their matching engine.
 
 **Rules 198 (2026-12-29).** Only in Limited Wars (Beta), an occupied city returns when its garrison dies and nobody replaces it by the end of movement (#4111, see `combat.md`). Adds `Event::CityLiberated` and `Chronicle::Liberated`. No new required save fields. Normal play rejects earlier versions.
 

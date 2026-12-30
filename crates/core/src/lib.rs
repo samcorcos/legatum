@@ -202,7 +202,7 @@ pub mod rules;
 /// 196: A unit or building a mission hands over is counted for supply the turn it arrives (#4056). `EmpireHistory::score` records each empire's score every turn in a `score_victory` game (#2235), omitted when empty.
 /// 197: A building can be neither started nor bought over an idle tier below it, whatever it needs itself (#3967). A coalition pact's declaration replaces a member's other diplomatic order to the target, unless that order declares War or accepts the target's offer (#4088). Save shape unchanged.
 /// 198: Only in Limited Wars (Beta), an occupied city returns when its garrison is killed and not replaced by the end of movement (#4111).
-/// 199: When Constantinople falls the captor keeps it and the Byzantine cities it holds; every other Byzantine city becomes a barbarian camp that raids the captor, and Byzantium is out of the game (#4123, `buy_city::collapse`). `CapitalFell::cities` lists those towns, each with its own `CityRazed`; `CapitalFallView` gains `towns`.
+/// 199: When Constantinople falls the captor keeps it and the Byzantine cities it holds; every other Byzantine city becomes a barbarian camp that raids the captor, and Byzantium is out of the game (#4123, `buy_city::collapse`). `CapitalFell::cities` lists those towns, each with its own `CityRazed`; `CapitalFallView` gains `towns`, `unseen` and `camps`; `WarSettled` gains `fallen`.
 pub const RULES_VERSION: u32 = 199;
 pub mod scenario;
 pub mod scoring;

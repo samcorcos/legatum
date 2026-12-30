@@ -310,13 +310,13 @@ pub(super) fn natural_wonders(
 pub(super) fn raid(after: &PlayerView, events: &[Event], seen: &mut Seen) -> Option<Moment> {
     let raided = events.iter().any(|e| match e {
         Event::CityLooted { owner, .. } => *owner == after.me,
-        // Not the towns that turn barbarian with Constantinople: that is the end of the empire.
-        Event::CityRazed { from, by, .. } => {
+        // Not the towns the fall of Constantinople leaves behind: nobody raided them.
+        Event::CityRazed { city, from, by, .. } => {
             *from == after.me
                 && by.is_barbarian()
-                && !events
-                    .iter()
-                    .any(|x| matches!(x, Event::CapitalFell { player, .. } if player == from))
+                && !events.iter().any(
+                    |x| matches!(x, Event::CapitalFell { cities, .. } if cities.contains(city)),
+                )
         }
         _ => false,
     });

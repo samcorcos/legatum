@@ -329,23 +329,60 @@ fn taking_constantinople_says_what_is_kept_and_what_turns_barbarian() {
     );
     let to = hex(7, 5);
     let capital = city(&mut s, 1, to);
-    city(&mut s, 1, hex(12, 9));
-    city(&mut s, 1, hex(16, 5));
+    let towns = [hex(12, 9), hex(16, 5)].map(|at| city(&mut s, 1, at));
     let c = s.cities.get_mut(&capital).unwrap();
     (c.hp, c.is_capital, c.original_capital) = (1, true, true);
     let soldier = unit(&mut s, 0, UnitKind::Spearman, to.neighbor(3));
-    let warn = |s: &GameState| {
+    let said = |s: &GameState| {
         let (c, ..) = card(s, soldier, to, AttackMode::Melee, &[]);
-        c.warn.expect("the fall")
+        let vp = note(&c, "capital-vp").expect("a capital's point");
+        (c.warn.expect("the fall"), vp)
     };
-    let raided = "You keep it, but 2 other cities become barbarian camps and raid you.";
-    assert!(warn(&s).ends_with(raided), "{}", warn(&s));
-    s.setup.rule_experiments.limited_wars = true;
-    assert!(warn(&s).ends_with(raided), "{}", warn(&s));
-    s.players[0].faction = Faction::Celts;
-    assert!(
-        warn(&s).ends_with("You keep it, but 2 other cities become barbarian camps."),
-        "{}",
-        warn(&s)
+    let name = s.cities[&capital].name.clone();
+    let now = format!("+1 VP while you hold {name}");
+    let storm = format!("Taking {name} eliminates Byzantium.");
+    let hold = format!("Hold {name} to the end of this turn and Byzantium falls.");
+    let camps = "but 2 other cities become barbarian camps and raid you.";
+    // Every city in sight, then only the capital.
+    let known = |s: &mut GameState, yes: bool| {
+        s.players[0].explored = legatum_core::bitset::BitSet::new(s.map.tiles.len());
+        for i in 0..s.map.tiles.len() {
+            let near = s.map.hex_at(i).distance(to) <= 2;
+            if yes || near {
+                s.players[0].explored.set(i);
+            }
+        }
+    };
+    known(&mut s, true);
+    assert_eq!(
+        said(&s),
+        (format!("{storm} You keep it, {camps}"), now.clone())
     );
+    known(&mut s, false);
+    let hidden = "but 2 cities you have not seen may become barbarian camps and raid you.";
+    assert_eq!(said(&s).0, format!("{storm} You keep it, {hidden}"));
+    known(&mut s, true);
+    s.setup.rule_experiments.limited_wars = true;
+    assert_eq!(
+        said(&s),
+        (format!("{hold} You keep it, {camps}"), now.clone())
+    );
+    // Every occupier keeps what it holds, even with nothing else left to fall.
+    for (town, owner) in towns.iter().zip([0, 0]) {
+        let c = s.cities.get_mut(town).unwrap();
+        (c.owner, c.occupied_from) = (PlayerId(owner), Some(PlayerId(1)));
+    }
+    assert_eq!(
+        said(&s),
+        (
+            format!("{hold} You keep it and the 2 cities you occupy."),
+            now
+        )
+    );
+    for town in towns {
+        s.cities.remove(&town);
+    }
+    assert_eq!(said(&s).0, format!("{hold} You keep it."));
+    s.setup.rule_experiments.limited_wars = false;
+    assert_eq!(said(&s).0, format!("{storm} You keep it."));
 }

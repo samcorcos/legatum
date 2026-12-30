@@ -1146,9 +1146,9 @@ fn raise_camp(
 
 /// A town the fall of Constantinople leaves behind (`buy_city::collapse`): it is destroyed, and an
 /// ordinary camp stands where it stood and sends one ordinary raid at `captor`'s nearest city. The
-/// town's garrison marches out as the first of the `RAID_SIZE` raiders. There is no raid on an
-/// empire barbarians spare (the Celts), and no camp with barbarians off or while another empire's
-/// unit stands on the tile.
+/// town's garrison marches out as the first of the `RAID_SIZE` raiders. Another empire's units leave
+/// first, as they leave a city that is sold. There is no raid on an empire barbarians spare (the
+/// Celts), and no camp with barbarians off.
 pub fn scatter_town(
     state: &mut GameState,
     town: CityId,
@@ -1156,8 +1156,16 @@ pub fn scatter_town(
     events: &mut Vec<Event>,
 ) {
     let (from, at) = (state.cities[&town].owner, state.cities[&town].pos);
+    let camp = state.barbarians.is_some();
+    if camp {
+        let guests: Vec<UnitId> = state
+            .units_at(at)
+            .filter(|u| u.owner != from)
+            .map(|u| u.id)
+            .collect();
+        crate::buy_city::send_away(state, guests, events);
+    }
     super::cities::remove_city(state, town, events);
-    let camp = state.barbarians.is_some() && state.units_at(at).all(|u| u.owner == from);
     if camp {
         let garrison: Vec<UnitId> = state
             .units_at(at)

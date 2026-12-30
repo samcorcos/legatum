@@ -721,7 +721,7 @@ pub fn moments(
                 bombed,
                 ..
             } if *from == me && *by != me && !*ordered => {
-                // A town that turned barbarian with Constantinople is on that plate.
+                // A town lost with Constantinople is on that plate.
                 if events.iter().any(
                     |x| matches!(x, Event::CapitalFell { cities, .. } if cities.contains(city)),
                 ) {
@@ -752,6 +752,7 @@ pub fn moments(
                 captor,
                 capital,
                 cities,
+                camps,
             } if *player == me && *captor != me => {
                 let mut m = Moment::new(
                     "city_lost",
@@ -762,7 +763,11 @@ pub fn moments(
                 m.lines
                     .push(format!("Taken by {}.", empire(after, *captor)));
                 if !cities.is_empty() {
-                    m.lines.push("Your other cities turned barbarian.".into());
+                    m.lines.push(if *camps {
+                        "Your other cities became barbarian camps.".into()
+                    } else {
+                        "Your other cities were destroyed.".into()
+                    });
                 }
                 m.art = Some(era_art(world_era(after)));
                 m.at = city_pos(*capital);

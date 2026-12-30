@@ -571,6 +571,8 @@ mod tests {
                 player,
                 capital: Some(first),
                 towns,
+                unseen: 0,
+                camps: true,
             }];
             assert!(target(&v).is_some(), "{towns} towns");
         }

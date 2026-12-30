@@ -173,6 +173,8 @@ fn empire(n: u32) -> PlayerView {
         player: ME,
         capital: Some(CityId(1)),
         towns: n as i32 - 1,
+        unseen: 0,
+        camps: true,
     }];
     v
 }
@@ -267,6 +269,8 @@ fn rivals_want_the_byzantine_towns_before_the_capital() {
             player: byz,
             capital: Some(CityId(30)),
             towns,
+            unseen: 0,
+            camps: true,
         }];
     };
     towns(&mut v, 3);
@@ -276,6 +280,9 @@ fn rivals_want_the_byzantine_towns_before_the_capital() {
     assert_eq!(p.byz_scatter_cost(&v.cities[1]), (3 * town / 2).min(300));
     assert_eq!(p.byz_scatter_cost(&v.cities[2]), 0, "not the capital");
     assert_eq!(p.byz_scatter_cost(&v.cities[0]), 0, "ours");
+    // Cities we have not seen count at most: their public number.
+    v.byzantine_capitals[0].unseen = 1;
+    assert_eq!(planner(&v).byz_doomed_towns(&v.cities[1]), 4);
     // With no town left to lose, the capital is an ordinary prize.
     towns(&mut v, 0);
     assert_eq!(planner(&v).byz_scatter_cost(&v.cities[1]), 0);
@@ -488,6 +495,8 @@ fn hard_byzantium_capital_guard_does_not_reward_delay_and_respects_hangar_cap() 
         player: ME,
         capital: Some(CityId(1)),
         towns: 1,
+        unseen: 0,
+        camps: true,
     }];
     let d = v.cities[0].detail.as_mut().unwrap();
     d.options = vec![
@@ -611,6 +620,8 @@ fn hard_byzantium_capital_recall_counts_new_reinforcements_once_and_guard_replac
         player: ME,
         capital: Some(CityId(1)),
         towns: 1,
+        unseen: 0,
+        camps: true,
     }];
     let mut p = hard_byz_planner(&v);
     let army: Vec<_> = p
@@ -720,6 +731,8 @@ fn hard_byzantium_outer_city_garrison_stays_when_barbarian_raider_is_nearby() {
         player: ME,
         capital: Some(CityId(1)),
         towns: 1,
+        unseen: 0,
+        camps: true,
     }];
     let mut p = hard_byz_planner(&v);
     let army: Vec<_> = p
@@ -764,6 +777,8 @@ fn hard_byzantium_rally_and_guard_skip_occupation_locked_garrison_in_full_orders
         player: ME,
         capital: Some(CityId(1)),
         towns: 1,
+        unseen: 0,
+        camps: true,
     }];
     v.units
         .iter_mut()

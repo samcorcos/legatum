@@ -3,9 +3,7 @@
 // Byzantium's price and the capital's public line; and the faction sheet.
 import { test, expect } from '../fixtures';
 import { coreFixture } from '../../src/test/coreFixture';
-import { buyCityState, type BuyCityState } from '../../src/test/buyCityState';
-import { spawnUnit } from '../../src/test/fixtureEngine';
-import { fromOffset } from '../../src/hex';
+import { besiegeConstantinople as siege, buyCityState } from '../../src/test/buyCityState';
 import { SIZES, aim, loadFixture, parkMouse, primaries, selectThing, shot, type GameWindow } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
@@ -15,16 +13,6 @@ const cityPos = (page: import('@playwright/test').Page, id: number) => page.eval
   const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat].cities.find((c) => c.id === id)!.pos;
 }, id);
 const zoom = (page: import('@playwright/test').Page, z: number) => page.evaluate((z) => { const w = window as unknown as MapWindow; w.legatumMap.camera.zoom = z; w.legatumMap.redraw(); }, z);
-
-/** Sparta is at War with Byzantium and stands beside Constantinople, which one more attack takes. */
-function siege(fx: BuyCityState): number {
-  const r = fx.state.diplomacy!.relations.find((r) => r.a === Math.min(fx.byzantium, fx.seller) && r.b === Math.max(fx.byzantium, fx.seller))!;
-  Object.assign(r, { state: 'War', effective_turn: 10, version: 1, war_id: 1, declarers: [fx.seller] });
-  fx.state.diplomacy!.next_war_id = 2;
-  fx.state.cities.find((c) => c.id === fx.constantinople)!.hp = 1;
-  spawnUnit(fx.state, fx.seller, 'Spearman', fromOffset(4, 8), false);
-  return fx.state.units[fx.state.units.length - 1].id;
-}
 
 for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
@@ -136,12 +124,30 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await shot(page, size, '16-attack-forecast-constantinople');
   });
 
+  test('the attack forecast on Constantinople in Limited wars, with Nicaea already occupied', async ({ page }) => {
+    test.setTimeout(120_000);
+    const fx = buyCityState('seller');
+    const unit = siege(fx);
+    const fixture = coreFixture(fx.state);
+    const state = JSON.parse(fixture);
+    state.setup.rule_experiments = { ...state.setup.rule_experiments, limited_wars: true };
+    const nicaea = Object.values(state.cities as Record<string, { id: number; owner: number; occupied_from?: number }>).find((c) => c.id === fx.nicaea)!;
+    Object.assign(nicaea, { owner: fx.seller, occupied_from: fx.byzantium });
+    await loadFixture(page, JSON.stringify(state), fx.turn);
+    await selectThing(page, 'unit', unit);
+    const warning = page.getByText('Hold Constantinople to the end of this turn and Byzantium falls. You keep it and the city you occupy.');
+    await aim(page, await cityPos(page, fx.constantinople), warning);
+    await expect(page.getByText('+1 VP while you hold Constantinople')).toBeVisible();
+    await expect(page.getByText(/until Peace|Send relief/)).toHaveCount(0);
+    await shot(page, size, '17-attack-forecast-limited-wars');
+  });
+
   test('the advisor: buyer tip', async ({ page }) => {
     test.setTimeout(120_000);
     await page.addInitScript(() => {
       const set = Storage.prototype.setItem;
       Storage.prototype.setItem = function (k: string, v: string) {
-        if (k === 'legatum.first-game-hints.v2') { const p = JSON.parse(v); p.seen = [...new Set([...(p.seen ?? []), 'welcome', 'report', 'race'])]; v = JSON.stringify(p); }
+        if (k === 'legatum.first-game-hints.v2') { const p = JSON.parse(v); p.seen = [...new Set([...(p.seen ?? []), 'welcome', 'report', 'race', 'howToWin'])]; v = JSON.stringify(p); }
         return set.call(this, k, v);
       };
     });
@@ -149,6 +155,9 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await loadFixture(page, coreFixture(fx.state), fx.turn, true);
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
     await parkMouse(page);
+    const tip = page.getByTestId('advisor');
+    await expect(tip).toHaveAttribute('data-advisor-id', 'tip:buy');
+    await expect(tip).toContainText('You can buy Pylos');
     await shot(page, size, '18-advisor-buy-tip');
   });
 

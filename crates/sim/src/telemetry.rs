@@ -1234,6 +1234,7 @@ impl Collector {
             celts_razes: self.celts_razes.clone(),
             byzantium: self.byzantium.clone(),
             capital_falls: self.capital_falls.finish(),
+            capital_returns: self.capital_falls.returns,
             upkeep_disbands: self.upkeep_disbands.clone(),
             city_combat: Some(self.city_combat.clone()),
             germany_project_city_turns: self.germany_project_city_turns.clone(),
@@ -1693,6 +1694,9 @@ pub struct GameTelemetry {
     /// What each fall of Constantinople gave its captor. Older reports omit it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub capital_falls: Vec<crate::capital_fall::CapitalFallRecord>,
+    /// Byzantine capitals taken and returned the same turn (Limited wars). Older reports omit it.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub capital_returns: u32,
     /// Units disbanded for unpaid upkeep (`rules::cities::pay_gold`), by owner seat.
     #[serde(default)]
     pub upkeep_disbands: BTreeMap<u8, u64>,
@@ -2941,6 +2945,7 @@ mod tests {
                 captor: seller,
                 capital: CityId(1),
                 cities: vec![CityId(2), CityId(3)],
+                camps: true,
             },
         );
         let b = &c.byzantium[&1];

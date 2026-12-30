@@ -557,6 +557,7 @@ pub(crate) fn release_occupations(state: &mut GameState, p: PlayerId, events: &m
             ceded: Vec::new(),
             returned,
             forced: false,
+            fallen: Some(p),
         });
     }
 }
@@ -597,6 +598,7 @@ pub(crate) fn annex_fallen(state: &mut GameState, fallen: PlayerId, events: &mut
             ceded: ceded.into_iter().map(|(row, _)| row).collect(),
             returned: Vec::new(),
             forced: false,
+            fallen: Some(fallen),
         });
     }
 }
@@ -879,6 +881,7 @@ pub fn settle(before: &GameState, state: &mut GameState, events: &mut Vec<Event>
                 ceded,
                 returned,
                 forced: due.iter().any(|t| (t.a, t.b) == war),
+                fallen: None,
             });
         }
         crate::rules::units::check_elimination(state, events);

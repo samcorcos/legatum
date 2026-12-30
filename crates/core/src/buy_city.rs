@@ -50,11 +50,14 @@
 //!
 //! - Every army keeps the Byzantine towns it holds, the conqueror's and anyone else's.
 //! - Every other Byzantine city is destroyed. A barbarian camp stands where it stood and sends one
-//!   ordinary raid at the conqueror's nearest city (`rules::barbarians::scatter_town`).
+//!   ordinary raid at the conqueror's nearest city (`rules::barbarians::scatter_town`). Units of
+//!   other empires in it leave first, as they leave a city that is sold.
 //! - Another people's first capital can't be destroyed (#2044): it goes back to that empire, or to
 //!   the conqueror if that empire is gone.
 //! - The Byzantine army in the field turns rebel and the empire is out of the game
 //!   (`rules::units::eliminate`), before anyone founds a city.
+//! - Two Byzantiums that hold each other's capitals both stand, and both capitals go home. A
+//!   conqueror that falls to a third empire leaves its conquest to that empire.
 //! - Limited wars: nobody is left to sign a Peace, so each army that occupies a Byzantine city owns
 //!   it at once, at the ordinary conquest points (`limited_wars::annex_fallen`). A city Byzantium
 //!   only occupied goes home.
@@ -65,7 +68,7 @@
 //! - State: `Player::cities_bought: u32`.
 //! - View (`PlayerView`): `city_buys` ([`CityBuyView`]: price, breakdown, refusal, and the machine
 //!   fields the AI reads) and `byzantine_capitals` ([`CapitalFallView`]: each Byzantium's capital
-//!   and the towns that would be lost with it).
+//!   and the towns that would be lost with it, as far as the viewer knows).
 //! - Events: `CityBought` and `CapitalFell` (the collapse).
 use crate::data;
 use crate::events::Event;
@@ -74,6 +77,7 @@ use crate::hex::Hex;
 use crate::orders::{Order, OrderError};
 use crate::state::{City, GameState};
 use crate::types::*;
+use crate::view::CityView;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -132,9 +136,18 @@ pub struct CapitalFallView {
     pub player: PlayerId,
     /// The current capital: whoever takes it ends the empire.
     pub capital: Option<CityId>,
-    /// How many of its other cities the fall would destroy now ([`doomed_towns`]).
+    /// How many of its other cities, of those the viewer knows, the fall would destroy now
+    /// ([`doomed_towns`]).
     #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
     pub towns: i32,
+    /// How many more cities it holds that the viewer has not seen (the public city count less the
+    /// known ones). The fall destroys at most this many more: which of them Byzantium only
+    /// occupies, or may not lose, stays hidden.
+    #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
+    pub unseen: i32,
+    /// Barbarian camps rise where the cities stood (barbarians are on).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub camps: bool,
 }
 
 /// Whether Buy a city is in this game.
@@ -693,10 +706,16 @@ pub fn transfer_city(state: &mut GameState, city: CityId, to: PlayerId, events: 
         .filter(|u| !state.same_team(u.owner, to))
         .map(|u| u.id)
         .collect();
-    for id in movers {
+    send_away(state, movers, events);
+}
+
+/// Each of `units` goes to its owner's nearest free city or tile ([`relocation`]), its orders
+/// cleared; one with nowhere to go is destroyed.
+pub(crate) fn send_away(state: &mut GameState, units: Vec<UnitId>, events: &mut Vec<Event>) {
+    for id in units {
         let u = &state.units[&id];
-        let (owner, military) = (u.owner, crate::rules::is_military(u.kind));
-        match relocation(state, pos, owner, military) {
+        let (from, owner, military) = (u.pos, u.owner, crate::rules::is_military(u.kind));
+        match relocation(state, from, owner, military) {
             Some(dest) => {
                 let u = state.units.get_mut(&id).expect("listed above");
                 u.pos = dest;
@@ -711,7 +730,7 @@ pub fn transfer_city(state: &mut GameState, city: CityId, to: PlayerId, events: 
                 events.push(Event::UnitMoved {
                     unit: id,
                     owner,
-                    from: pos,
+                    from,
                     to: dest,
                 });
             }
@@ -733,93 +752,175 @@ pub fn capitals(state: &GameState) -> Vec<(PlayerId, CityId)> {
         .collect()
 }
 
+/// Whether losing `city` to an enemy ends a Byzantium: its current capital, with the rule on.
+pub fn falls_with(state: &GameState, city: &City) -> bool {
+    city.is_capital && collapse_on(state) && state.player(city.owner).faction == Faction::Byzantium
+}
+
 /// The cities the fall of Byzantium `p` would destroy, in id order: its own, its capital and
 /// other peoples' first capitals left out.
 pub fn doomed_towns(state: &GameState, p: PlayerId) -> impl Iterator<Item = &City> {
     crate::limited_wars::owned_cities(state, p).filter(|c| !c.is_capital && !c.original_capital)
 }
 
+/// One Byzantium that falls this turn, and the living empire that conquered it.
+struct Fall {
+    byz: PlayerId,
+    capital: CityId,
+    captor: PlayerId,
+}
+
 /// The fall of Constantinople (module doc), once every army has moved. `before` is [`capitals`]
-/// before anyone moved; the first army into each is its conqueror. Two Byzantiums that take each
-/// other's capital fall in the order the cities did: the fallen conquer nothing.
+/// before anyone moved. Who falls, to whom, and what becomes of every city is settled from one
+/// position before anything changes, so neither unit ids nor player order decide it.
 pub fn collapse(state: &mut GameState, before: &[(PlayerId, CityId)], events: &mut Vec<Event>) {
-    if before.is_empty() {
-        return;
-    }
-    let mut falls: Vec<(PlayerId, CityId, PlayerId)> = Vec::new();
-    for e in events.iter() {
-        let (city, from, captor) = match e {
-            Event::CityCaptured { city, from, to, .. } => (*city, *from, *to),
+    // The army that ends the turn in each lost capital, or the last to storm one that is gone or
+    // back in its own team's hands. A capital Byzantium holds again (won back, or returned when its
+    // garrison fell: Limited wars, `occupation::return_unrelieved`) is not lost.
+    let mut taken: BTreeMap<PlayerId, (CityId, PlayerId)> = BTreeMap::new();
+    for &(byz, capital) in before {
+        let enemy = |p: &PlayerId| !p.is_barbarian() && !state.same_team(*p, byz);
+        let holder = state.cities.get(&capital).map(|c| c.owner);
+        let stormed_by = events.iter().rev().find_map(|e| match e {
+            Event::CityCaptured { city, to, .. } if *city == capital => Some(*to).filter(enemy),
             Event::CityRazed {
                 city,
-                from,
                 by,
                 ordered: false,
                 bombed: false,
                 ..
-            } => (*city, *from, *by),
-            _ => continue,
-        };
-        if !captor.is_barbarian()
-            && before.contains(&(from, city))
-            && !falls.iter().any(|f| f.0 == from)
+            } if *city == capital => Some(*by).filter(enemy),
+            _ => None,
+        });
+        if holder != Some(byz)
+            && let Some(captor) = holder.filter(enemy).or(stormed_by)
         {
-            falls.push((from, city, captor));
+            taken.insert(byz, (capital, captor));
         }
     }
-    for (byz, capital, captor) in falls {
-        // Won back, or returned when its garrison fell (Limited wars, `occupation::return_unrelieved`).
-        let held = state.cities.get(&capital).is_some_and(|c| c.owner == byz);
-        if !held && state.player(captor).alive {
-            fall(state, byz, capital, captor, events);
-        }
+    // Byzantiums that hold each other's capitals: neither falls, and each capital goes home.
+    let swapped: Vec<PlayerId> = taken
+        .keys()
+        .copied()
+        .filter(|byz| {
+            let mut at = *byz;
+            (0..taken.len()).any(|_| match taken.get(&at) {
+                Some((_, captor)) => {
+                    at = *captor;
+                    at == *byz
+                }
+                None => false,
+            })
+        })
+        .collect();
+    for byz in swapped {
+        let (capital, _) = taken.remove(&byz).expect("listed above");
+        return_capital(state, byz, capital, events);
     }
+    // A conqueror that falls too leaves its conquest to whoever took its own capital.
+    let falls: Vec<Fall> = taken
+        .iter()
+        .map(|(&byz, &(capital, mut captor))| {
+            while let Some((_, next)) = taken.get(&captor) {
+                captor = *next;
+            }
+            Fall {
+                byz,
+                capital,
+                captor,
+            }
+        })
+        .collect();
+    resolve_falls(state, &falls, events);
 }
 
-fn fall(
-    state: &mut GameState,
-    byz: PlayerId,
-    capital: CityId,
-    captor: PlayerId,
-    events: &mut Vec<Event>,
-) {
-    let towns: Vec<CityId> = doomed_towns(state, byz).map(|c| c.id).collect();
-    let protected: Vec<(CityId, PlayerId)> = crate::limited_wars::owned_cities(state, byz)
-        .filter(|c| c.original_capital)
-        .map(|c| (c.id, c.founder))
-        .collect();
-    events.push(Event::CapitalFell {
-        player: byz,
-        captor,
-        capital,
-        cities: towns.clone(),
+/// `byz` gets its capital back from the Byzantium whose own capital it took this turn.
+fn return_capital(state: &mut GameState, byz: PlayerId, capital: CityId, events: &mut Vec<Event>) {
+    let c = state.cities.get_mut(&capital).expect("an army holds it");
+    let (from, at) = (c.owner, c.pos);
+    c.occupied_from = Some(byz);
+    crate::limited_wars::send_home(state, capital, events).expect("just marked");
+    let c = state.cities.get_mut(&capital).expect("sent home");
+    c.is_capital = true;
+    c.walls_breached_by = None;
+    events.push(Event::CityLiberated {
+        city: capital,
+        from,
+        to: byz,
+        at,
     });
-    for (city, founder) in protected {
-        if founder != byz && state.player(founder).alive {
-            // `units::eliminate` sends it home with the cities Byzantium only occupied.
-            let c = state.cities.get_mut(&city).expect("listed above");
-            c.occupied_from = Some(founder);
-            if data::never_walls(
-                state.setup.rule_experiments.faction_rules_off,
-                state.player(founder).faction,
-            ) {
-                crate::rules::battle::destroy_walls(
-                    state.cities.get_mut(&city).expect("listed above"),
-                );
-            }
-        } else {
+}
+
+fn resolve_falls(state: &mut GameState, falls: &[Fall], events: &mut Vec<Event>) {
+    let falling = |p: PlayerId| falls.iter().any(|f| f.byz == p);
+    // A city one falling Byzantium occupies from another has no owner to go home to.
+    let orphans: Vec<CityId> = state
+        .cities
+        .values()
+        .filter(|c| falling(c.owner) && c.occupied_from.is_some_and(falling))
+        .map(|c| c.id)
+        .collect();
+    for id in orphans {
+        state
+            .cities
+            .get_mut(&id)
+            .expect("listed above")
+            .occupied_from = None;
+    }
+    let capital = |id: CityId| falls.iter().any(|f| f.capital == id);
+    let mut lost: Vec<(CityId, PlayerId)> = Vec::new();
+    // Cities that can't be destroyed: first capitals, and the ones lost this turn, with the founder each goes back to.
+    let mut protected: Vec<(CityId, PlayerId, Option<PlayerId>)> = Vec::new();
+    for f in falls {
+        let towns: Vec<CityId> = doomed_towns(state, f.byz)
+            .map(|c| c.id)
+            .filter(|id| !capital(*id))
+            .collect();
+        lost.extend(towns.iter().map(|t| (*t, f.captor)));
+        for c in crate::limited_wars::owned_cities(state, f.byz)
+            .filter(|c| c.original_capital || capital(c.id))
+        {
+            let lives = c.founder != f.byz && state.player(c.founder).alive && !falling(c.founder);
+            protected.push((c.id, f.captor, lives.then_some(c.founder)));
+        }
+        events.push(Event::CapitalFell {
+            player: f.byz,
+            captor: f.captor,
+            capital: f.capital,
+            cities: towns,
+            camps: state.barbarians.is_some(),
+        });
+    }
+    for (city, captor, founder) in protected {
+        let Some(founder) = founder else {
             crate::rules::battle::capture_city(state, city, captor, events);
+            continue;
+        };
+        // `units::eliminate` sends it home with the cities Byzantium only occupied.
+        let slight = data::never_walls(
+            state.setup.rule_experiments.faction_rules_off,
+            state.player(founder).faction,
+        );
+        let c = state.cities.get_mut(&city).expect("listed above");
+        c.occupied_from = Some(founder);
+        if slight {
+            crate::rules::battle::destroy_walls(c);
         }
     }
-    for town in towns {
+    for (town, captor) in lost {
         crate::rules::barbarians::scatter_town(state, town, captor, events);
     }
-    crate::rules::units::eliminate(state, byz, events);
-    crate::limited_wars::annex_fallen(state, byz, events);
+    for f in falls {
+        crate::rules::units::eliminate(state, f.byz, events);
+    }
+    for f in falls {
+        crate::limited_wars::annex_fallen(state, f.byz, events);
+    }
 }
 
-/// The public capital of every living Byzantium, with the rule on.
-pub fn capital_views(state: &GameState) -> Vec<CapitalFallView> {
+/// The public capital of every living Byzantium, with the rule on. `known` is the cities in the
+/// viewer's view: nothing here may depend on what an unseen city is.
+pub fn capital_views(state: &GameState, known: &[CityView]) -> Vec<CapitalFallView> {
     if !collapse_on(state) {
         return Vec::new();
     }
@@ -827,10 +928,17 @@ pub fn capital_views(state: &GameState) -> Vec<CapitalFallView> {
         .players
         .iter()
         .filter(|p| p.alive && p.faction == Faction::Byzantium)
-        .map(|p| CapitalFallView {
-            player: p.id,
-            capital: state.capital_of(p.id).map(|c| c.id),
-            towns: doomed_towns(state, p.id).count() as i32,
+        .map(|p| {
+            let held = || known.iter().filter(|c| c.owner == p.id);
+            CapitalFallView {
+                player: p.id,
+                capital: state.capital_of(p.id).map(|c| c.id),
+                towns: held()
+                    .filter(|c| !c.is_capital && !c.original_capital && c.occupied_from.is_none())
+                    .count() as i32,
+                unseen: (state.cities_of(p.id).count() - held().count()) as i32,
+                camps: state.barbarians.is_some(),
+            }
         })
         .collect()
 }

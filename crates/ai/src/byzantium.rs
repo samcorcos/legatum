@@ -537,8 +537,9 @@ impl Planner<'_> {
 
     // ---------- Rivals' targets ----------
 
-    /// The Byzantine towns that would turn barbarian if `city` fell now: a rival Byzantium's
-    /// current capital, by the public count (`CapitalFallView::towns`). 0 for any other city.
+    /// The most Byzantine towns that would turn barbarian if `city` fell now: a rival Byzantium's
+    /// current capital, by the ones we know and the public count of those we have not seen
+    /// (`CapitalFallView`). 0 for any other city.
     pub(crate) fn byz_doomed_towns(&self, city: &CityView) -> i32 {
         let v = self.view();
         if v.same_team(v.me, city.owner) {
@@ -547,7 +548,7 @@ impl Planner<'_> {
         v.byzantine_capitals
             .iter()
             .find(|b| b.player == city.owner && b.capital == Some(city.id))
-            .map_or(0, |b| b.towns)
+            .map_or(0, |b| b.towns + b.unseen)
     }
 
     /// What taking `city` now throws away: each town still in a Byzantium's hands is one we could

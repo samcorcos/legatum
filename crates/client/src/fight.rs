@@ -10,7 +10,7 @@
 //! victory hold (`holdSources.ts`).
 
 use crate::founding::empire_if_met;
-use crate::look::{fallen_towns, kind_name, met_faction, towns_turn};
+use crate::look::{capital_fall_of, kind_name, met_faction, towns_turn};
 use crate::marks::own_unit;
 use crate::path::PathStep;
 use crate::pickers::unit_name;
@@ -409,21 +409,40 @@ fn capture_scores(view: &PlayerView, city: &CityView) -> bool {
 /// TS `lastCityWarning`: taking an empire's last city eliminates it, and its army turns barbarian.
 fn last_city_line(view: &PlayerView, city: &CityView, sacked: bool) -> Option<String> {
     // Byzantium's capital ends the empire whatever else it holds.
-    let towns = fallen_towns(view, city.id);
-    if towns > 0 {
-        let mine = |c: &&CityView| c.owner == view.me && c.occupied_from == Some(city.owner);
-        let keep = match view.cities.iter().filter(mine).count() {
-            _ if sacked => String::new(),
-            0 => "You keep it, but ".into(),
-            1 => "You keep it and the city you occupy, but ".into(),
-            n => format!("You keep it and the {n} cities you occupy, but "),
+    if let Some(fall) = capital_fall_of(view, city.id).filter(|_| city.owner != view.me) {
+        let held = |c: &&CityView| c.occupied_from == Some(city.owner) && c.owner != city.owner;
+        let mine = |c: &&CityView| held(c) && c.owner == view.me;
+        let occupied = view.cities.iter().filter(mine).count();
+        let empire = with_the(&empire_if_met(view, city.owner));
+        // Limited wars: the city goes back if its new garrison falls this turn, and then nothing
+        // else happens.
+        let falls = if view.rule_experiments.limited_wars {
+            let verb = verb_for(&empire, "fall");
+            format!(
+                "Hold {} to the end of this turn and {empire} {verb}.",
+                city.name
+            )
+        } else {
+            format!("Taking {} eliminates {empire}.", city.name)
         };
-        return Some(format!(
-            "Taking {} eliminates {}. {keep}{}.",
-            city.name,
-            with_the(&empire_if_met(view, city.owner)),
-            towns_turn(view, towns)
-        ));
+        let keep = match occupied {
+            _ if sacked => String::new(),
+            0 => "You keep it".into(),
+            1 => "You keep it and the city you occupy".into(),
+            n => format!("You keep it and the {n} cities you occupy"),
+        };
+        let rest = towns_turn(view, fall);
+        let mut text = falls;
+        match (keep.is_empty(), rest.is_empty()) {
+            (true, true) => {}
+            (true, false) => text += &format!(" {rest}."),
+            (false, true) => text += &format!(" {keep}."),
+            (false, false) => text += &format!(" {keep}, but {rest}."),
+        }
+        if view.cities.iter().filter(held).count() > occupied {
+            text += " Other armies keep the cities they hold.";
+        }
+        return Some(text);
     }
     // Limited wars: a captured city is still its owner's, so only a sack takes a last one.
     let legally_theirs =
@@ -1259,11 +1278,12 @@ pub fn fight_card(
     };
     if let Some(c) = city.filter(|_| !destroyed) {
         if !ranged && capture_scores(view, c) {
-            let text = if view.rule_experiments.limited_wars {
-                format!("+1 VP if you keep {} at Peace", c.name)
-            } else {
-                format!("+1 VP while you hold {}", c.name)
-            };
+            let text =
+                if view.rule_experiments.limited_wars && capital_fall_of(view, c.id).is_none() {
+                    format!("+1 VP if you keep {} at Peace", c.name)
+                } else {
+                    format!("+1 VP while you hold {}", c.name)
+                };
             note("capital-vp", text, Tone::Vp, "vp");
         }
         if let Some(text) = home_line.clone().filter(|_| !captured_now) {

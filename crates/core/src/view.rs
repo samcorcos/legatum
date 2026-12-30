@@ -2902,7 +2902,6 @@ pub struct PublicView {
     colonias: Vec<GoalCityView>,
     royal_tombs: Vec<GoalCityView>,
     tomb_sites: Vec<GoalCityView>,
-    byzantine_capitals: Vec<crate::buy_city::CapitalFallView>,
     /// Per-team `visible_tiles` computed once in a single batched pass and shared across all seats
     /// viewing this fixed state.
     visible_by_team: Arc<std::sync::OnceLock<BTreeMap<TeamId, crate::bitset::BitSet>>>,
@@ -3032,7 +3031,6 @@ pub fn public_view(state: &GameState) -> PublicView {
         colonias: crate::goals::colonias(state),
         royal_tombs: crate::goals::royal_tombs(state),
         tomb_sites: crate::goals::tomb_sites(state),
-        byzantine_capitals: crate::buy_city::capital_views(state),
         visible_by_team: Default::default(),
         traffic: Default::default(),
         diplomacy_shared: Default::default(),
@@ -3102,7 +3100,6 @@ pub fn tactical_public_view(state: &GameState) -> PublicView {
         colonias: crate::goals::colonias(state),
         royal_tombs: crate::goals::royal_tombs(state),
         tomb_sites: crate::goals::tomb_sites(state),
-        byzantine_capitals: crate::buy_city::capital_views(state),
         visible_by_team: Default::default(),
         traffic: Default::default(),
         diplomacy_shared: Default::default(),
@@ -3760,6 +3757,7 @@ fn build_player_view(
         })
         .collect();
     cities.sort_by_key(|c| c.id);
+    let byzantine_capitals = crate::buy_city::capital_views(state, &cities);
 
     let (Some(income), Some(forecasts)) = (income, forecasts) else {
         return PlayerView {
@@ -3811,7 +3809,7 @@ fn build_player_view(
             air_contacts: Vec::new(),
             city_buys: Vec::new(),
             cities_bought: 0,
-            byzantine_capitals: public.byzantine_capitals.clone(),
+            byzantine_capitals,
             caravans: Vec::new(),
             great_works: Vec::new(),
             standings: Default::default(),
@@ -3833,7 +3831,6 @@ fn build_player_view(
         colonias,
         royal_tombs,
         tomb_sites,
-        byzantine_capitals,
         visible_by_team: _,
         traffic,
         diplomacy_shared,
@@ -4290,6 +4287,7 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
         })
         .collect();
     cities.sort_by_key(|c| c.id);
+    view.byzantine_capitals = crate::buy_city::capital_views(state, &cities);
     view.cities = cities.into();
 
     let teams: BTreeSet<TeamId> = state.players.iter().map(|p| p.team).collect();
