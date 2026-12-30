@@ -18,7 +18,7 @@ import type {
 } from './types';
 import { industryBuildingRecipe } from './industry';
 // The attribute lets Node's ESM loader (Playwright specs import data.ts) load it, as Vite does.
-import { COST, KEPT } from './stockpile';
+import { COST } from './stockpile';
 import coreRules from './rules.generated.json' with { type: 'json' };
 
 /** Offline presentation data exported and checked by crates/ai/tests/ui_rules.rs. */
@@ -284,8 +284,8 @@ export const BUILDING_STATS: Record<
   Walls: { cost: 100, yields: {}, cityStrength: 10, requires: 'Masonry', warBuilding: true, summary: '+10 city strength and a Walls bar of 100 that takes hits first. Fires at enemies', blurb: '+10 city strength. Hits land on the Walls first; the city fires at enemies within 2 tiles.' },
   FertilizerWorks: { cost: 220, yields: {}, cityStrength: 0, requires: 'Industrialization', summary: 'Each working Farm here adds 2 extra Food per turn.', blurb: 'Requires a Mill and a working Farm. All worked, unpillaged Farms benefit, including Wheat Farms. There is no limit.' },
   HaberBoschPlant: { cost: 360, yields: {}, cityStrength: 0, requires: 'MassMobilisation', summary: 'This Factory makes 2 Niter each turn instead of 1 Steel, for good.', blurb: 'The Steel and the road support stop when construction starts.' },
-  ChipFab: { cost: 400, yields: {}, cityStrength: 0, requires: 'Semiconductors', minPopulation: 8, summary: industryBuildingRecipe('ChipFab')!, blurb: `It leaves you ${KEPT} of each material it uses. Nuclear Fission removes the Oil.` },
-  MunitionsWorks: { cost: 200, yields: {}, cityStrength: 0, requires: 'Gunpowder', minPopulation: 4, summary: industryBuildingRecipe('MunitionsWorks')!, blurb: `For gunpowder infantry, artillery and bombers. It leaves you ${KEPT} Niter and ${KEPT} Coal.` },
+  ChipFab: { cost: 400, yields: {}, cityStrength: 0, requires: 'Semiconductors', minPopulation: 8, summary: industryBuildingRecipe('ChipFab')!, blurb: 'Nuclear Fission removes the Oil.' },
+  MunitionsWorks: { cost: 200, yields: {}, cityStrength: 0, requires: 'Gunpowder', minPopulation: 4, summary: industryBuildingRecipe('MunitionsWorks')!, blurb: 'For gunpowder infantry, artillery and bombers.' },
   Supermarket: { cost: 360, yields: { food: 4 }, cityStrength: 0, requires: 'GreenRevolution', predecessor: 'Mill', summary: '+4 Food; upgrades your Mill', blurb: '+4 Food, on top of the Granary and Mill' },
   WallsOfConstantinople: { cost: 600, yields: {}, cityStrength: 0, requires: 'Engineering', summary: 'First capital only: Walls that grow and mend; they can count toward a mission', blurb: `Byzantium, first capital only: bigger Walls, growing each era, mending after ${RULES.constantinopleWallsQuietTurns} turns unattacked. Can count toward a mission; lost with the city.` },
   AirDefence: { cost: 320, yields: {}, cityStrength: 0, requires: 'GuidedMissiles', summary: 'Meets enemy air strikes on this city', blurb: 'Stops one enemy air strike on this city each turn. Stealth Bombers pass it.' },

@@ -163,7 +163,7 @@ for (const vp of VIEWPORTS) {
       const search = page.getByRole('combobox', { name: 'Ask a question, or find anything in the game' });
       const description = page.locator('.command-text');
       for (const [query, expected, name] of [
-        ['Tank', /Costs 10 Machines.*1 Steel.*1 Oil/, 'tank'],
+        ['Tank', /Costs 10 Machines.*in a city with a working Factory/, 'tank'],
         ['what units need munitions?', /Musketmen.*Rocket Artillery.*Bombers/, 'munitions'],
         ['what units need chips?', /Rocket Artillery.*Jet Fighters.*Stealth Bombers/, 'chips'],
         ['Jet Bomber', /Costs 10 Microchips.*10 Munitions/, 'jet'],
@@ -204,8 +204,7 @@ for (const vp of VIEWPORTS) {
       const card = page.getByTestId('unlock-card');
       // gate-allow: the price line builds this from the stockpile costs
       await expect(card).toContainText('Costs 10 Machines · 10 Munitions');
-      await expect(card).toContainText('1 Steel and 1 Oil');
-      await expect(card).toContainText('1 Niter and 1 Coal');
+      await expect(card).toContainText('in a city with a working Factory.');
       await shot(page, `industry-bomber-${vp.name}`);
       await page.locator('.tree-node[data-tech="Semiconductors"]').click();
       const inspector = page.locator('.tree-inspector');
@@ -222,9 +221,8 @@ for (const vp of VIEWPORTS) {
       // gate-allow: the price line builds this from the stockpile costs
       await expect(rocket).toContainText('Costs 10 Microchips · 10 Munitions');
       await rocket.hover();
-      await expect(card).toContainText('Chip Fab');
-      await expect(card).toContainText('1 Silicon');
-      await expect(card).toContainText('1 Niter and 1 Coal');
+      // gate-allow: the price line builds this from the stockpile costs
+      await expect(card).toContainText('Costs 10 Microchips · 10 Munitions.');
       await shot(page, `industry-rocket-${vp.name}`);
     });
 

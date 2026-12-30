@@ -154,7 +154,7 @@ function unitHover(entry: TechCardUnlock, unit: UnitKind, faction: Faction, indu
     era: eraName(unitEraTier(unit)),
     flavour: PIECE_LORE[name] ?? UNIT_LORE[unit],
     matchup: unitMatchup(cls, bow, unitEraTier(unit) >= RULES.triangleEndsAtEraTier),
-    supply: entry.locked ? null : unitSupplyLine(unit, faction, industry, { canBuy: u?.buy_cost != null }),
+    supply: entry.locked ? null : unitSupplyLine(unit, industry, { canBuy: u?.buy_cost != null }),
     rule,
     stats,
     replaces: prevKind ? { kind: prevKind, name: itemName({ kind: 'Unit', unit: prevKind }, faction) } : null,

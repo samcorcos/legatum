@@ -147,7 +147,7 @@ describe.skipIf(!available)('WASM resource behavior', () => {
     turn(client, { 0: [{ type: 'SetProduction', city: a.id, item: PIKEMAN }] });
     const v = client.view(0);
     expect(stockOf(v, 'Iron')).toMatchObject({ held: 12, set_aside: 10 });
-    expect(option(v, b.id).resource_blocker).toBe('Needs 10 Iron: you have 12, with 10 set aside for builds in progress. Bring an Iron deposit inside your borders.');
+    expect(option(v, b.id).resource_blocker).toBe('Needs 10 Iron: you have 2 free. Bring an Iron deposit inside your borders.');
     // The city's own build doesn't count against it; replacing it gives the Iron back.
     expect(option(v, a.id).resource_blocker).toBeUndefined();
     turn(client, { 0: [{ type: 'SetProduction', city: a.id, item: WALLS }, { type: 'SetProduction', city: b.id, item: PIKEMAN }] });
@@ -191,8 +191,8 @@ describe.skipIf(!available)('WASM resource behavior', () => {
     s.players[0].stock = { Iron: 10 };
     client = start(s);
     turn(client, { 0: [{ type: 'SetProduction', city: b.id, item: PIKEMAN }] });
-    expect(client.validate(0, buy)[0].message).toMatch(/Needs 10 Iron: you have 10, with 10 set aside for builds in progress\./);
-    expect(client.validate(0, [{ type: 'BuyItem', city: b.id, item: PIKEMAN }])[0].message).toMatch(/with 10 set aside for builds in progress\./);
+    expect(client.validate(0, buy)[0].message).toMatch(/Needs 10 Iron: you have 0 free\./);
+    expect(client.validate(0, [{ type: 'BuyItem', city: b.id, item: PIKEMAN }])[0].message).toMatch(/you have 0 free\./);
 
     const more = structuredClone(client.debugState());
     more.players[0].stock = { Iron: 20 };

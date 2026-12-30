@@ -19,8 +19,8 @@ import type {
 /** What each unit costs in Industry, as exported by core industry::unit_supply_kinds. */
 const unitNeeds = rules.industry.unitNeeds as Record<UnitKind, SupplyKind[]>;
 export const unitIndustrySupplyKinds = (unit: UnitKind): readonly SupplyKind[] => unitNeeds[unit] ?? [];
-const MICROCHIPS_PER_FAB = rules.industry.microchipsPerFab;
-const MUNITIONS_PER_WORKS = rules.industry.munitionsPerWorks;
+export const MICROCHIPS_PER_FAB = rules.industry.microchipsPerFab;
+export const MUNITIONS_PER_WORKS = rules.industry.munitionsPerWorks;
 
 /** Show upgrades in the same order in material answers and in their raw ingredient answers. */
 export const INDUSTRY_UNITS_BY_ERA: readonly UnitKind[] = (rules.unitOrder as UnitKind[]).slice()
@@ -45,9 +45,10 @@ export const INDUSTRY_INPUTS: Partial<Record<SupplyKind, readonly Resource[]>> =
   Microchips: ['Iron', 'Oil', 'Silicon'],
 };
 
-/** What a new Munitions Works or Chip Fab works with (core `stockpile::works_inputs`): neither may start without every input. */
-export const worksInputs = (item: ProductionItem | null, known: readonly TechId[]): readonly SupplyKind[] =>
-  item?.kind !== 'Building' ? []
+/** What a new Factory, Munitions Works or Chip Fab works with (core `stockpile::works_inputs`): none may start without every input. */
+export const worksInputs = (item: ProductionItem | null, known: readonly TechId[], industry: boolean): readonly SupplyKind[] =>
+  !industry || item?.kind !== 'Building' ? []
+    : item.building === 'Factory' ? ['Steel']
     : item.building === 'MunitionsWorks' ? ['Niter', 'Coal']
       : item.building === 'ChipFab' ? ['Machines', 'Silicon', ...(known.includes('NuclearFission') ? [] : ['Oil' as const])] : [];
 

@@ -528,6 +528,7 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
       return o.techs.length ? `Research ${o.techs.map((t) => techName(t, isIndustryMode(view))).join(' → ')}` : 'Clear research queue';
     case 'SetResearchGoal': return o.tech ? `Research goal: ${techName(o.tech, isIndustryMode(view))}` : 'Clear the research goal';
     case 'SetScienceConversion': return `Convert Science to ${o.to}`;
+    case 'SetReserve': return `Works leave ${o.keep} ${o.kind}`;
     case 'Coalition': return `${o.join ? 'Join' : 'Leave'} the coalition against ${headNameIfMet(view, o.against)}`;
     case 'GiveGold': return `Give ${o.amount} Gold to ${withThe(empireOfPlayer(view, o.to))}`;
     case 'BuyCity': {

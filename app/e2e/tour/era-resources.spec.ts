@@ -195,7 +195,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
         if (await card.isVisible()) break;
       }
       await expect(card, `${name}: the deposit card must be captured`).toBeVisible();
-      if (name.startsWith('e05')) await expect(card).toContainText(/hold(s)? this deposit\. You have no Niter yet: take it or find another\./);
+      if (name.startsWith('e05')) await expect(card).toContainText(/hold(s)? this deposit\. You don’t have enough Niter: take it or find another\./);
       await shot(page, size, name);
     }
 

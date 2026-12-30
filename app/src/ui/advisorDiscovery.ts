@@ -15,6 +15,8 @@ import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWi
 import { siegeBlocker, upgradeCheck } from './UnitImprovements';
 import { isUnannexedOutpost } from './forecastWarnings';
 import { effectiveProvinceSeat, isProvinceManagedMember } from '../provinces';
+import { blockingKinds, chipStockpiles } from './SupplyChips';
+import { COST, shortKind } from '../stockpile';
 import { pendingSpend } from './productionPurchases';
 import { incomingOffers, isThreat, unqueuedTeams } from '../diplomacy';
 import { distance, hexEq, neighbors, tileIndex } from '../hex';
@@ -24,7 +26,7 @@ import type { Order, PlayerView } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
 
-export const DISCOVERY_IDS = ['cityAutomation', 'provinceSeat', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints'] as const;
+export const DISCOVERY_IDS = ['cityAutomation', 'provinceSeat', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'stockpiles'] as const;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
 
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
@@ -186,6 +188,15 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         { instruction: `${click} a standing programme.`, target: control('provinceProgramme') },
       ],
       ctx.selection?.kind === 'city' && ctx.selection.id === seat.id ? 1 : 0);
+  }
+  // The first shortage: an idle city's next build waits for a material, or the open city can't start a build for want of one.
+  if (!ctx.placingBuild && available('stockpiles')) {
+    const open = ctx.selection?.kind === 'city' ? cities.find((c) => c.id === ctx.selection!.id)?.detail?.options ?? [] : [];
+    const short = new Set([...blockingKinds(v, []), ...open.map((o) => (o.resource_blocker ? shortKind(o.resource_blocker) : null))]);
+    const chip = chipStockpiles(v).find((s) => short.has(s.kind));
+    if (chip) return lesson('stockpiles', `You need more ${chip.kind}`,
+      `Resources pile up each turn. A build that needs one costs ${COST}, once. If you switch the build, you get them back.`,
+      [{ instruction: `${click} ${chip.kind} to see where it comes from.`, target: control('stockpile', chip.kind) }], 0);
   }
   // After the opening, offer delegation when city management becomes repetitive. A large,
   // mature empire reaches this sooner; a late-era small empire can benefit too.
