@@ -1137,9 +1137,9 @@ dialog.settings-modal {
   .topbar[data-compact~='art'] .supply-stat .supply-art { width: 24px; height: 24px; }
   /* Four chips and a treasury warning can share a laptop bar without clipping research. */
   .topbar[data-compact~='erachip'] .supply-stat { padding-inline: 4px; }
-  /* Late in the game there are up to nine: the art and the figures close up so all of them show. */
+  /* Late in the game there are up to nine: they close up and drop their income (the tooltip has it), so the art stays 24 px. */
   .topbar[data-compact~='erachip'] .supplies.many .supply-stat { padding-inline: 3px; gap: 2px; }
-  .topbar[data-compact~='erachip'] .supplies.many .supply-stat .supply-art { width: 18px; height: 18px; }
+  .topbar[data-compact~='erachip'] .supplies.many .supply-income { display: none; }
   .topbar[data-compact~='erachip'] .supplies.many .supply-stat b { font-size: 14px; }
   .topbar[data-compact~='erachip'] :is(.gold-stat, .science-stat, .turn) { padding-inline: 6px; }
   /* With every resource visible, the full research prompt can use two lines before clipping. */
@@ -1180,6 +1180,8 @@ dialog.settings-modal {
 .supply-stat .supply-alert, .supply-stat .supply-alert .icon { color: var(--bad); }
 /* A long source name that wraps keeps its lines close, so it reads as one entry. */
 .supply-tip .bd-row:not(.bd-total) { padding-block: 3px; line-height: 18px; }
+/* A line with no figure at its end has no dots leading to one. */
+.supply-tip .bd-row > span:only-child::after { content: none; }
 .supply-tip .stock-aside { padding-left: 12px; color: var(--muted); }
 .supply-tip .stock-keep { align-items: center; border-top: 1px solid var(--rule); margin-top: 4px; }
 .supply-tip .stock-keep .gold-stepper { flex: none; }
@@ -2162,7 +2164,9 @@ dialog.settings-modal {
 .prod.pending /* G11: an item waiting for its strategic resource says why and when (pillar 5). */
 .prod-effect.prod-blocked { color: var(--bad); }
 .prod[aria-disabled="true"] .prod-go { color: var(--muted, inherit); }
-.prod-supply-need { display: inline-block; margin-left: 8px; white-space: nowrap; color: var(--ink); font-weight: 600; }
+/* A space, so it goes when the materials wrap under the Production. */
+.prod-supply-gap { letter-spacing: 5px; }
+.prod-supply-need { display: inline-block; white-space: nowrap; color: var(--ink); font-weight: 600; }
 .prod-effect {
   font-style: normal;
   font-family: var(--sans);

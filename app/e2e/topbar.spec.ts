@@ -140,17 +140,14 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     expect([0, 9]).toContain(await visibleNames.count());
     if (size.width === 1000) {
       await expect(visibleNames).toHaveCount(0);
-      expect(await page.getByTestId('supply-Iron').evaluate((el) => getComputedStyle(el).fontSize)).toBe('0px');
       await page.locator('.supply-iron').hover();
       await expect(page.locator('.tip-summary').filter({ hasText: 'Iron: 4 free, +5 a turn. Click to see where it comes from.' })).toBeVisible();
       await page.mouse.move(5, size.height / 2);
     }
-    if (size.width === 1440) {
-      expect(await page.getByTestId('supply-Iron').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThan(0);
-    }
+    if (size.width >= 1000) await expect(page.getByTestId('supply-Iron')).toBeVisible();
     // Iron and Coal read apart at a glance on a desktop bar: painted art at 24 px (8.9.4 review), and the Research chip
     // button is the first thing the bar drops (the research cell opens the same dialog).
-    if (size.width >= 1280) {
+    if (size.width >= 1000) {
       for (const mark of await page.locator('.supply-stat .supply-resource-icon').all()) {
         const box = (await mark.boundingBox())!;
         expect(box.width, 'a supply mark is at least 24 px').toBeGreaterThanOrEqual(24);
