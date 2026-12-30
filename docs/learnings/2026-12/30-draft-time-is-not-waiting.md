@@ -1,0 +1,6 @@
+## 2026-12-30: Time spent as a draft is work, not waiting
+
+- **What happened.** The constraint loop's first run ranked "opened, but the final commit was not pushed yet" as the largest delay: 222 of about 360 hours in a day. 119 of those hours came before the pull request was first marked ready. Drafts are opened as claims before the work starts, so that is building time.
+- **What is left.** Once ready, the largest parts were the time until a push that brought in `master` (about 40 to 60 hours, depending on which pull requests fall in the window) and the time after a failed review (about 40 to 45).
+- **A likely part of the `master` time, not yet measured.** `crates/sim/tests/pins.json` holds a fingerprint of one recorded Hard game. Any merged change to how the AI plays moves it, so other approved branches conflict on that line, or fail on it, and need another full CI run. Of 60 failed CI runs, 32 failed `scripted_hard_city_fire_tape_is_pinned`, 10 of them with nothing but pinned results wrong. About six of the 32 came from #4317 (`release` and `ci-test` builds disagreed), fixed by #4329.
+- **Reading failed CI logs.** `gh run view --job <id> --log-failed` works where `gh api .../jobs/<id>/logs` returned nothing.

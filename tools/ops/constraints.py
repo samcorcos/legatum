@@ -5,25 +5,31 @@
   python3 tools/ops/constraints.py --dry-run  the same, without the ledger row
 
 For every pull request merged in the window, the time from opening to live is cut into stages that
-add up exactly, so the longest total is where the next fix should go. Two times are estimates: the
-final push is when GitHub created that commit's first CI run, and going live is when the deploy
-workflow finished. Runner figures come from an evenly spaced sample of CI runs, because reading every
+add up exactly, so the longest total is where the next fix should go. "draft" is work being built, not
+work waiting. Two times are estimates: a push is when GitHub created that commit's first checks (one that
+was later force-pushed away is not seen), and going live is when the deploy workflow finished. Runner figures come from an evenly spaced sample of CI runs, because reading every
 run would use up the shared API allowance.
 The ledger is a local file ($LEGATUM_CONSTRAINTS_DIR, default ~/.local/state/legatum-constraints).
 """
-import argparse, concurrent.futures as cf, json, os, pathlib, subprocess, sys
+import argparse, concurrent.futures as cf, json, os, pathlib, re, subprocess, sys
 from datetime import datetime, timedelta, timezone
 
 REPO = "samcorcos/legatum"
 SAMPLE = 60
 STAGES = {
-    "revising": "Opened, but the final commit was not pushed yet (more work, fixes, merge conflicts)",
+    "draft": "Being built: not marked ready for the first time yet",
+    "after_fail": "Ready, then a review failed: until the next push",
+    "merge_master": "Ready, until a push that brings in master",
+    "revising": "Ready, until any other push (more work, CI fixes)",
     "checks_and_review": "Final commit pushed, and neither CI nor review has passed yet",
     "ci_only": "Approved, waiting only for CI",
     "review_only": "CI is green, waiting only for review",
     "merge": "Green and approved, waiting for someone to merge",
     "deploy": "Merged, waiting for the site to update",
 }
+
+
+FAILED = re.compile(r"^[a-z-]+: FAIL\s*$", re.M)  # a review verdict line; see tools/gates/peer_review.py
 
 
 def when(s):
@@ -52,13 +58,37 @@ def actions(path):
 
 # ---- pull requests ----------------------------------------------------------
 
-def stages(opened, pushed, ci, review, merged, live=None):
-    """Cut opened -> merged (-> live) into stages. The first five always add up to opened -> merged."""
+def before_final_push(opened, pushed, pr):
+    """Cut opened -> final push by what each later push answered. The parts always add up."""
+    out = dict.fromkeys(("draft", "after_fail", "merge_master", "revising"), 0.0)
+    marked = pr["timelineItems"]["nodes"]
+    ready = min(max(when(marked[0]["createdAt"]), opened), pushed) if marked else opened
+    out["draft"] = hours(opened, ready)
+    fails = [when(c["createdAt"]) for c in pr["comments"]["nodes"] if FAILED.search(c["body"])]
+    start, merged_master = ready, False
+    for c in (n["commit"] for n in pr["history"]["nodes"]):
+        merged_master |= c["parents"]["totalCount"] > 1
+        final = c["oid"] == pr["headRefOid"]
+        checks = c["checkSuites"]["nodes"]
+        if not checks and not final:
+            continue  # pushed together with a later commit
+        end = pushed if final else min(when(checks[0]["createdAt"]), pushed)
+        if end > start:
+            why = "after_fail" if any(start <= f < end for f in fails) else "merge_master" if merged_master else "revising"
+            out[why] += hours(start, end)
+            start = end
+        merged_master = False
+    out["revising"] += hours(start, pushed)
+    return out
+
+
+def stages(opened, pushed, ci, review, merged, pr, live=None):
+    """Cut opened -> merged (-> live) into stages. All but "deploy" always add up to opened -> merged."""
     clamp = lambda t, low: min(max(t, low), merged)
     pushed = clamp(pushed, opened)
     ci, review = clamp(ci, pushed), clamp(review, pushed)
     first, ready = min(ci, review), max(ci, review)
-    out = {"revising": hours(opened, pushed), "checks_and_review": hours(pushed, first),
+    out = {**before_final_push(opened, pushed, pr), "checks_and_review": hours(pushed, first),
            "ci_only": hours(review, ci), "review_only": hours(ci, review), "merge": hours(ready, merged)}
     if live:
         out["deploy"] = hours(merged, live)
@@ -67,6 +97,9 @@ def stages(opened, pushed, ci, review, merged, live=None):
 
 PR_QUERY = """query($q:String!,$after:String){search(query:$q,type:ISSUE,first:25,after:$after){
  pageInfo{hasNextPage endCursor} nodes{... on PullRequest{number createdAt mergedAt headRefOid mergeCommit{oid}
+ timelineItems(first:1,itemTypes:READY_FOR_REVIEW_EVENT){nodes{... on ReadyForReviewEvent{createdAt}}}
+ comments(last:100){nodes{createdAt body}}
+ history:commits(last:100){nodes{commit{oid parents{totalCount} checkSuites(first:1){nodes{createdAt}}}}}
  commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{
   ... on CheckRun{name conclusion completedAt checkSuite{createdAt workflowRun{workflow{name}}}}}}}}}}}}}}"""
 
@@ -219,7 +252,7 @@ def measure(now, window):
         live = go_live(pr, deploys)
         if live == "waiting":
             undeployed, live = undeployed + 1, now
-        cut.append((pr["number"], stages(when(pr["createdAt"]), *land, when(pr["mergedAt"]), live)))
+        cut.append((pr["number"], stages(when(pr["createdAt"]), *land, when(pr["mergedAt"]), pr, live)))
     table = {}
     for s in STAGES:
         v = [(c[s], n) for n, c in cut if s in c]
