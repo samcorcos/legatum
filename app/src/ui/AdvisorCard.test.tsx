@@ -310,11 +310,18 @@ it('targets Diplomacy in the rivals footer, or the toggle that opens it, and sho
   expect(stepInstruction(step, toggle)).toBe('Open Rivals, then make Peace with Switzerland in Diplomacy to free your garrison.');
   expect(stepInstruction({ ...step, instruction: 'Offer Peace to Switzerland in Diplomacy.' }, toggle)).toBe('Open Rivals, then offer Peace to Switzerland in Diplomacy.');
   expect(stepInstruction({ ...step, instruction: 'Impose Peace on Switzerland in Diplomacy.' }, toggle)).toBe('Open Rivals, then impose Peace on Switzerland in Diplomacy.');
+  // Any lesson that points into Rivals says so, whatever its verb, and only once.
+  const weary = { ...step, instruction: 'Click Diplomacy to see how tired each side is.' };
+  const lastTurn = { ...step, instruction: 'Open Diplomacy to see who keeps Bern. Peace comes at the end of this turn.' };
+  const quick = { ...step, instruction: 'Open Rivals in the leader ribbon, click Diplomacy, then open Quick deals.' };
+  expect(stepInstruction(weary, toggle)).toBe('Open Rivals, then click Diplomacy to see how tired each side is.');
+  expect(stepInstruction(lastTurn, toggle)).toBe('Open Rivals, then open Diplomacy to see who keeps Bern. Peace comes at the end of this turn.');
+  expect(stepInstruction(quick, toggle)).toBe(quick.instruction);
   collapsed.unmount();
 
   const open = render(<div className="game"><section className="panel vp"><footer className="rivals-foot"><button>Diplomacy</button></footer></section></div>);
   const dipBtn = targetElement({ kind: 'control', name: 'diplomacy' });
-  expect(stepInstruction(step, dipBtn)).toBe('Make Peace with Switzerland in Diplomacy to free your garrison.');
+  for (const s of [step, weary, lastTurn]) expect(stepInstruction(s, dipBtn)).toBe(s.instruction);
   open.unmount();
 });
 

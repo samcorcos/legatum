@@ -552,7 +552,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     const lastTurn = !!front && !front.waits && front.ends_turn != null && front.ends_turn <= v.turn;
     return { id: 'garrisonLock', title: `Your ${unitName(v, garrison)} is garrisoning ${city}`,
       why: `You occupy ${city}, but it isn’t yours until Peace with ${people} gives it to you. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.${canRaze ? ` Or select ${city} and raze it: your army is free once the city is destroyed.` : ''}`,
-      steps: [{ instruction: canImpose(v, enemy) ? `Impose Peace on ${people} in Diplomacy and choose whether to keep ${city}.` : lastTurn ? `Peace comes at the end of this turn. Open Diplomacy to see who keeps ${city}.` : `Offer Peace to ${people} in Diplomacy and choose who keeps ${city}.`, target: control('diplomacy') }],
+      steps: [{ instruction: canImpose(v, enemy) ? `Impose Peace on ${people} in Diplomacy and choose whether to keep ${city}.` : lastTurn ? `Open Diplomacy to see who keeps ${city}. Peace comes at the end of this turn.` : `Offer Peace to ${people} in Diplomacy and choose who keeps ${city}.`, target: control('diplomacy') }],
       current: 0, acknowledge: true };
   }
   // Weariness is a cost no other rule explains, so say it once, when it first takes a noticeable share of the Gold.

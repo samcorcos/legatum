@@ -250,7 +250,7 @@ describe('one decision at a time', () => {
     expect(advisorSuggestion(ctx(), seen, [])?.steps[0]!.instruction).toBe(`Impose Peace on ${people} in Diplomacy and choose whether to keep ${city.name}.`);
     // Nobody can answer an offer on a War's last turn, unless the clock waits for a victory hold.
     view.diplomacy.limited.wars = [{ enemy: rival.team, mine: tired, theirs: tired, ends_turn: view.turn }];
-    expect(advisorSuggestion(ctx(), seen, [])?.steps[0]!.instruction).toBe(`Peace comes at the end of this turn. Open Diplomacy to see who keeps ${city.name}.`);
+    expect(advisorSuggestion(ctx(), seen, [])?.steps[0]!.instruction).toBe(`Open Diplomacy to see who keeps ${city.name}. Peace comes at the end of this turn.`);
     view.diplomacy.limited.wars = [{ enemy: rival.team, mine: tired, theirs: tired, ends_turn: view.turn, waits: true }];
     expect(advisorSuggestion(ctx(), seen, [])?.steps[0]!.instruction).toBe(`Offer Peace to ${people} in Diplomacy and choose who keeps ${city.name}.`);
     delete view.diplomacy.limited;

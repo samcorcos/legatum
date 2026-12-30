@@ -169,7 +169,7 @@ export function stepInstruction(
   if (kind === 'production-row') return 'Open the highlighted row to see the build options.';
   if (kind === 'strip-faces' && step.target?.kind === 'control' && step.target.name !== 'race') return `${/\b[Tt]ap\b/.test(step.instruction) ? 'Tap' : 'Click'} the faces at the top right. ${step.instruction}`;
   if (step.target?.kind === 'control' && step.target.name === 'rivalRow') {
-    if (kind === 'rivals-toggle') {
+    if (kind === 'rivals-toggle' && / in the leader ribbon/.test(step.instruction)) {
       return step.instruction
         .replace(/^(Click|Tap) (.+?) in the leader ribbon, then /, (_, verb: string, name: string) =>
           `Open Rivals in the leader ribbon, ${verb.toLowerCase()} ${name}, then `)
@@ -180,14 +180,13 @@ export function stepInstruction(
       return step.instruction.replace(/^(Click|Tap) (.+?) in the leader ribbon/, '$1 $2 in Rivals');
     }
   }
-  if (step.target?.kind === 'control' && step.target.name === 'diplomacy') {
-    if (kind === 'rivals-toggle') {
-      return step.instruction.replace(/^Make Peace /, 'Open Rivals, then make Peace ').replace(/^(Offer|Impose) Peace /, (_, verb: string) => `Open Rivals, then ${verb.toLowerCase()} Peace `);
-    }
-    if (kind === 'rivals-diplomacy') {
-      return step.instruction.replace(/^Open Rivals in the leader ribbon, (click|tap) Diplomacy/, (_, verb: string) =>
-        `${verb.charAt(0).toUpperCase()}${verb.slice(1)} Diplomacy in Rivals`);
-    }
+  // Rivals is closed, and what the lesson points at is inside it.
+  if (kind === 'rivals-toggle' && !/^Open Rivals\b/.test(step.instruction)) {
+    return `Open Rivals, then ${step.instruction.charAt(0).toLowerCase()}${step.instruction.slice(1)}`;
+  }
+  if (kind === 'rivals-diplomacy') {
+    return step.instruction.replace(/^Open Rivals in the leader ribbon, (click|tap) Diplomacy/, (_, verb: string) =>
+      `${verb.charAt(0).toUpperCase()}${verb.slice(1)} Diplomacy in Rivals`);
   }
   return step.instruction;
 }
