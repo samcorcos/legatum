@@ -27,6 +27,7 @@
 //
 // The saves are copies of the user's autosaves (crates/wasm/tests/fixtures/saves/p892-*.legatum). The check: after zooms,
 // a pan and a turn, the cache fills every visible chunk, goes quiet, and the map equals the same map drawn fresh.
+import { currentSave } from '../src/test/currentSave.mjs';
 import { newestAutosave, openSave } from './autosave';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -149,7 +150,7 @@ for (const { name, sizes } of SAVES) {
     test(`terrain chunks fill, go quiet and match a fresh map: ${name} at ${width}x${height}`, async ({ page, browser, serverURL }: { page: Page; browser: Browser; serverURL: string }) => {
       test.setTimeout(480_000);
       await page.setViewportSize({ width, height });
-      const save = readFileSync(`${dir}${name}.current.legatum`, 'utf8');
+      const save = currentSave(readFileSync(`${dir}${name}.current.legatum`, 'utf8'));
       await open(page, save);
       const cities = await cityPositions(page);
       const zooms = [1.25, 0.6, 2.0, 0.35, 0.9];
@@ -214,7 +215,7 @@ async function wheelZoom(page: Page, dy: number, ticks: number, gapMs: number, a
 test('a wheel zoom holds its chunk level until it rests, and the soft stand-in layer clears soon after the camera stops', async ({ page, browserName }: { page: Page; browserName: string }) => {
   test.setTimeout(300_000);
   await page.setViewportSize({ width: 1000, height: 700 });
-  await open(page, readFileSync(`${dir}p893-zoom-scout-t34.current.legatum`, 'utf8'));
+  await open(page, currentSave(readFileSync(`${dir}p893-zoom-scout-t34.current.legatum`, 'utf8')));
   const pos = await page.evaluate(() => { const s = (window as unknown as Win).legatum.getState(), v = s.views[s.seat]; return v.units.find((u: any) => u.owner === v.me).pos; });
 
   // 1. A quick zoom across a level boundary keeps the level in use (no new set of chunks) until the zoom rests.
@@ -242,7 +243,7 @@ test('a wheel zoom holds its chunk level until it rests, and the soft stand-in l
 test('a pointer moving as a wheel zoom settles leaves the whole map at one zoom level', async ({ page }: { page: Page }) => {
   test.setTimeout(300_000);
   await page.setViewportSize({ width: 1000, height: 700 });
-  await open(page, readFileSync(`${dir}p893-zoom-scout-t34.current.legatum`, 'utf8'));
+  await open(page, currentSave(readFileSync(`${dir}p893-zoom-scout-t34.current.legatum`, 'utf8')));
   const pos = await page.evaluate(() => { const s = (window as unknown as Win).legatum.getState(), v = s.views[s.seat]; return v.units.find((u: any) => u.owner === v.me).pos; });
   await camTo(page, pos, 0.84); await settle(page);
   let worst = 0;
@@ -273,7 +274,7 @@ test('late city art repaints the chunks that hold a town once each: p892-sea-rec
     await route.continue();
     served++;
   });
-  await open(page, readFileSync(`${dir}p892-sea-rect-t141.current.legatum`, 'utf8'));
+  await open(page, currentSave(readFileSync(`${dir}p892-sea-rect-t141.current.legatum`, 'utf8')));
   const cities = await cityPositions(page);
   await camTo(page, cities[0], 1.25);
   // Every sprite has been asked for and has arrived (a few seconds past the last response to decode).

@@ -171,7 +171,17 @@ pub struct ScenarioFile {
 }
 
 pub fn encode_state(state: &GameState) -> EncodedState {
-    let json = json::state_to_json(state);
+    encode_json(state, &json::state_to_json(state))
+}
+
+/// Only for checked-in positions. Exports retain the real version.
+pub fn encode_fixture(state: &GameState) -> EncodedState {
+    let mut value = json::state_to_value(state);
+    value["save_version"] = "current".into();
+    encode_json(state, &value.to_string())
+}
+
+fn encode_json(state: &GameState, json: &str) -> EncodedState {
     let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
     gz.write_all(json.as_bytes()).expect("in-memory gzip");
     let bytes = gz.finish().expect("in-memory gzip");
@@ -226,6 +236,14 @@ fn decode_state_payload(encoded: &EncodedState, for_rehash: bool) -> Result<Game
 }
 
 impl ScenarioFile {
+    /// Repository data only. Ordinary imports use parse and never expand a marker.
+    pub fn parse_fixture(text: &str) -> Result<Self, String> {
+        let mut file = Self::parse(text)?;
+        file.state.data = json::fixture_state(&state_json(&file.state)?)?;
+        file.state.encoding = "json".into();
+        Ok(file)
+    }
+
     pub fn parse(json: &str) -> Result<Self, String> {
         json::check_json_size(json)?;
         let file: ScenarioFile =
@@ -559,7 +577,7 @@ mod target_tests {
 
     fn targets(id: &str) -> (ScenarioFile, Vec<Target>) {
         let path = format!("{}/../../scenarios/{id}.json", env!("CARGO_MANIFEST_DIR"));
-        let file = ScenarioFile::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let file = ScenarioFile::parse_fixture(&std::fs::read_to_string(path).unwrap()).unwrap();
         let start = file.prepare().unwrap();
         let t = objective_targets(&file.objective, file.seat, &start, &start);
         (file, t)

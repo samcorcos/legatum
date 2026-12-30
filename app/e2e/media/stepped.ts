@@ -1,5 +1,6 @@
 // Frame-stepped capture for the README and launch media (launch.media.ts): real saves from e2e/saves, the real app, and
 // Playwright's fake clock, so every frame is exactly 1/60 s of game time however loaded the machine is.
+import { currentSave } from '../../src/test/currentSave.mjs';
 import { gunzipSync } from 'node:zlib';
 import { readFileSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -33,7 +34,7 @@ export const FX_ON = { 'legatum.combat-fx': JSON.stringify({ enabled: true }) };
 const RENAMED: Record<string, string> = { Kyoto: 'Agra', Edo: 'Delhi', Osaka: 'Lahore', Nara: 'Fatehpur Sikri', Nagasaki: 'Ajmer', Sendai: 'Allahabad', Fukuoka: 'Jaunpur', Matsue: 'Varanasi', Sakai: 'Patna', Sapporo: 'Ahmedabad', Okayama: 'Surat', Kamakura: 'Burhanpur', Nagoya: 'Gwalior' };
 
 export function save(name: string, opts: { seat?: number; factions?: Record<number, string>; patch?: (g: any) => void } = {}): { raw: string; turn: number } {
-  const w = JSON.parse(gunzipSync(readFileSync(join(SAVES, `${name}.current.legatum.gz`))).toString('utf8'));
+  const w = JSON.parse(currentSave(gunzipSync(readFileSync(join(SAVES, `${name}.current.legatum.gz`))).toString('utf8')));
   const g = JSON.parse(w.game);
   if (opts.seat !== undefined) {
     const seat = opts.seat;

@@ -1,4 +1,5 @@
 // Records the launch media from the real app (docs/media/PLAN.md). Each clip is a test; MEDIA_ONLY=a,b picks clips.
+import { currentSave } from '../../src/test/currentSave.mjs';
 import { gunzipSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -36,7 +37,7 @@ async function loadGame(page: Page, game: string, turn: number) {
 }
 
 async function loadLate(page: Page) {
-  const save = gunzipSync(readFileSync(fileURLToPath(new URL('../saves/p892-race-panel-t203.current.legatum.gz', import.meta.url)))).toString('utf8');
+  const save = currentSave(gunzipSync(readFileSync(fileURLToPath(new URL('../saves/p892-race-panel-t203.current.legatum.gz', import.meta.url)))).toString('utf8'));
   await seedSave(page, save);
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();

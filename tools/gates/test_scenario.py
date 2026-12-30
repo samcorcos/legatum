@@ -21,3 +21,10 @@ class PositionShape(unittest.TestCase):
                 "state": {"encoding": "json", "hash": "1", "data": json.dumps({"save_version": 52})}}
         self.assertTrue(any("rules version 52" in x for x in
                             scenario.shape_findings("probe.json", json.dumps(file), 53, "probe")))
+
+    def test_gate_expands_only_the_outer_marker(self):
+        state = {"encoding": "json", "data": json.dumps({"save_version": "current",
+                 "bits": 2**64 - 1, "archive": {"save_version": 49}})}
+        self.assertEqual(scenario.state_save_version(state, 204), "current")
+        self.assertEqual(json.loads(state["data"]), {"save_version": 204, "bits": 2**64 - 1,
+                                                     "archive": {"save_version": 49}})

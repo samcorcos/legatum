@@ -1,6 +1,7 @@
 // The advisor's plan for a human seat makes the treaty offers an AI empire would make from the same position. Only a
 // team's first AI seat originates offers (crates/ai `plan_diplomacy`), so planning the seat as a human hid every Peace,
 // Alliance and coalition tip in real games (#2131). The other tip tests hand the plan in, so they could not see it.
+import { currentGame } from '../test/currentSave.mjs';
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -15,7 +16,7 @@ initSync({ module: readFileSync('src/wasm-pkg/legatum_bg.wasm') });
 function humanGame(save: string, seat: number, later: number): Game {
   const file = JSON.parse(gunzipSync(readFileSync(`e2e/saves/${save}.current.legatum.gz`)).toString('utf8')) as { game: string };
   let n = 0;
-  const game = Game.load(file.game.replace(/("is_human":)(?:true|false)/g, (_, key: string) => `${key}${n++ % 8 === seat}`));
+  const game = Game.load(currentGame(file.game).replace(/("is_human":)(?:true|false)/g, (_, key: string) => `${key}${n++ % 8 === seat}`));
   for (let i = 0; i < later; i++) game.end_turn(JSON.stringify({ [seat]: [] }));
   return game;
 }

@@ -8,7 +8,10 @@ use legatum_render::{Camera, Headless, build, geom, palette};
 fn view() -> PlayerView {
     let text = include_str!("../../wasm/tests/fixtures/saves/p892-sea-rect-t141.current.legatum");
     let wrapper: serde_json::Value = serde_json::from_str(text).unwrap();
-    let game = legatum_wasm::Game::from_save_json(wrapper["game"].as_str().unwrap()).unwrap();
+    let game = legatum_wasm::Game::from_save_json(
+        &legatum_wasm::json::fixture_state(wrapper["game"].as_str().unwrap()).unwrap(),
+    )
+    .unwrap();
     serde_json::from_str(&game.view_json(0).unwrap()).unwrap()
 }
 
