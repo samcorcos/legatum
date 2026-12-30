@@ -205,7 +205,7 @@ function starts(b: Beat, steps: readonly FxStep[] | undefined): number {
 }
 
 /** A step onto a hex where someone is still falling: it stops at the edge until the body lies, and goes on as it fades (`fallTimes`). */
-interface Wait { until: number; end: number; strike?: Beat }
+interface Wait { until: number; end: number; strike?: Beat; drive?: boolean }
 /** The least time the half hex over a body takes, and how long a winner takes over it if nothing hurries him. */
 const HURRY_MS = 238, STEP_IN_MS = 500;
 /** The least time in which a man on foot takes two steps there. */
@@ -219,16 +219,17 @@ function waitsOf(plan: CombatPlan): Map<FxStep, Wait> {
   const waits = new Map<FxStep, Wait>();
   const { enter, entered, lies, gone } = fallTimes(plan), bodies = plan.deaths.map(d => ({ id: d.unit.id, at: deathPos(plan, d), atContact: d.atContact, fell: d.t, until: d.t + enter, end: d.t + entered }));
   for (const [id, steps] of plan.moves) steps.forEach((s, i) => {
-    const won = (b: typeof bodies[number]) => !!b.atContact && plan.clashes.some(c => !c.lunge && c.attacker === id && c.defender === b.id && c.t === b.fell && c.t >= s.t0);
+    const won = (b: typeof bodies[number]) => b.atContact && plan.clashes.find(c => !c.lunge && c.attacker === id && c.defender === b.id && c.t === b.fell && c.t >= s.t0);
     const body = bodies.filter(b => b.id !== id && Math.hypot(b.at.x - s.to.x, b.at.y - s.to.y) < HEX_SIZE / 2 && b.fell <= s.t1)
-      .sort((a, b) => b.end - a.end || Number(won(b)) - Number(won(a)))[0];
+      .sort((a, b) => b.end - a.end || Number(!!won(b)) - Number(!!won(a)))[0];
     // Someone who marches on soon hurries over the rest, or has no time to wait at all.
     if (!body) return;
     const next = steps[i + 1]?.t0 ?? Infinity;
     let end = Math.min(body.end, next);
     let until = body.until;
     let strike: Beat | undefined;
-    if (won(body)) {
+    const win = won(body);
+    if (win) {
       // About a quarter of the body remains this far into the smooth fade.
       const sets = body.fell + lies + (gone - lies) * 0.68;
       // He is there before he goes on, or falls there himself.
@@ -239,6 +240,13 @@ function waitsOf(plan: CombatPlan): Map<FxStep, Wait> {
         if (b.at > body.fell) end = Math.min(end, starts(b, steps));
       }
       until = Math.min(sets, end - HURRY_MS);
+      // A vehicle fires from home and crosses a whole hex. Keep the existing charge on
+      // a continuous march or if the next order leaves less than a normal step to drive.
+      const driveAt = body.fell + 730;
+      if (win.vehicle && s.path.length === 2 && end - driveAt >= s.t1 - s.t0) {
+        waits.set(s, { until: driveAt, end, strike, drive: true });
+        return;
+      }
     }
     if (until >= body.until && end - until >= HURRY_MS && eased(s, until) > edgeOf(s)) waits.set(s, { until, end, strike });
   });
@@ -248,6 +256,7 @@ function waitsOf(plan: CombatPlan): Map<FxStep, Wait> {
 /** The share of a step behind its unit. */
 function shareOf(s: FxStep, wait: Wait | undefined, t: number): number {
   if (!wait) return eased(s, t);
+  if (wait.drive) return smooth((t - wait.until) / (wait.end - wait.until));
   const edge = edgeOf(s);
   return t < wait.until ? Math.min(eased(s, t), edge) : edge + (1 - edge) * smooth((t - wait.until) / (wait.end - wait.until));
 }
