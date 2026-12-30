@@ -265,7 +265,7 @@ Do **not** merge autonomously if a PR matches **any** of these. Complete permiss
 
 The maintainer agreed on 2026-12-30 that agents may merge changes that only affect how fast CI runs or when it is scheduled, after independent review. This covers same-repo agent PRs (`claude/*`, `chatgpt/*`, `gemini/*`). Every point below must hold. Anything not listed as allowed, or any doubt, stays with the maintainer.
 
-**Files:** the only fenced paths it touches are existing `ci.yml`, `ai-bench.yml`, `ai-bench-profile.yml`, `e2e-nightly.yml` or `render-3d-nightly.yml` in `.github/workflows/`. It does not change build scripts that the deploy also runs (`scripts/build-*.sh`, `tools/release/`).
+**Files:** the only fenced paths it touches are existing `ci.yml`, `ai-bench.yml`, `e2e-nightly.yml` or `render-3d-nightly.yml` in `.github/workflows/`. It does not change build scripts that the deploy also runs (`scripts/build-*.sh`, `tools/release/`).
 
 **Allowed:**
 - **Runners:** another of GitHub's free hosted runners, with the same operating system and graphics support the job needs. Never self-hosted or paid runners.
@@ -276,12 +276,12 @@ The maintainer agreed on 2026-12-30 that agents may merge changes that only affe
 - **Nightly start times:** at the same frequency or more often.
 
 **Never:**
-- changes to `permissions`, secrets, tokens, `persist-credentials`, deploys, or any `uses:` action or its pinned commit;
+- changes to `permissions`, secrets, tokens or deploys; removing `persist-credentials: false`, or a new checkout without it; an action the workflow does not already use, or a changed pinned commit;
 - changes to `on:` other than a nightly start time, or to conditions and path filters in a way that runs a check less often;
 - a new download or remote script, or `${{ }}` inside a `run:` step (pass values through `env:`);
 - a check that is removed, skipped, moved to nightly, allowed to fail (`continue-on-error`, swallowed exit codes), missing from `ci-ok`, or run on a weaker build.
 
-**Proof:** the PR shows CI times before and after, except for a change of start time. The independent reviewer confirms each point in the comment with the verdict.
+**Proof:** the PR shows run times before and after, except for a change of start time. Workflows that do not run on pull requests are run on the branch with `workflow_dispatch`. The independent reviewer confirms each point in the comment with the verdict.
 
 ### Outside pull requests: when an agent may merge
 
