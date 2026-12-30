@@ -2470,6 +2470,31 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                                     return false;
                                 }
                             }
+                            if industry && q == MUNITIONS_WORKS_ITEM {
+                                let Some(iv) = &view.industry else {
+                                    return false;
+                                };
+                                let available = |r| {
+                                    view.supply
+                                        .iter()
+                                        .find(|s| s.resource == r && s.revealed)
+                                        .map_or(0, |sv| {
+                                            sv.spare + running_added.get(&r).copied().unwrap_or(0)
+                                                - running_net.get(&r).copied().unwrap_or(0)
+                                        })
+                                };
+                                let spare = running_munitions_works.len() as i32
+                                    * MUNITIONS_PER_WORKS
+                                    - iv.munitions_used
+                                    - iv.munitions_reserved
+                                    - running_munitions_delta;
+                                return industry::works_blocker(
+                                    available(Resource::Niter),
+                                    available(Resource::Coal),
+                                    spare,
+                                )
+                                .is_none();
+                            }
                             if is_munitions {
                                 if let Some(iv) = &view.industry {
                                     let mw_spare = running_munitions_works.len() as i32
@@ -2494,7 +2519,8 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                                     }
                                 }
                             }
-                            if industry && industry::item_microchips_need(q) {
+                            if industry && (industry::item_microchips_need(q) || q == CHIP_FAB_ITEM)
+                            {
                                 let Some(iv) = &view.industry else {
                                     return false;
                                 };
@@ -2513,6 +2539,9 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                                     running_added.get(&Resource::Silicon).copied().unwrap_or(0);
                                 inputs.oil +=
                                     running_added.get(&Resource::Oil).copied().unwrap_or(0);
+                                if q == CHIP_FAB_ITEM {
+                                    return inputs.new_fab_blocker().is_none();
+                                }
                                 if inputs.capacity()
                                     <= iv.microchips_used
                                         + iv.microchips_reserved
