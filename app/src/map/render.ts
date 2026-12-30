@@ -19,7 +19,8 @@ import { hexEq, hexCorner, hexToPixel, pixelToHex, neighbors, tileIndex } from '
 import { unmetSeats } from '../empires';
 import { healthColor, playerInk, rgba } from '../theme';
 import { GOAL_CITY_ICON, goalCities, goalSealFor, isColoniaFounder, tombChip, tombStatus, type GoalCityKind, type TombStatus } from '../goalCities';
-import { provinceWillScheduleBuild } from '../provinces';
+import { isOccupied } from '../limitedWars';
+import { runsItself } from '../provinces';
 import type { PathStep } from '../path';
 import { iconEpoch, tintedIcon } from '../icons';
 import type { LookId } from '../brand/look';
@@ -83,6 +84,7 @@ import { bySeal, badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceHeight, 
 import { contactPlace } from './unitPoses';
 import { townLook, type TownLook } from './cityOrigin';
 import { occupiedLand } from './occupied';
+import { drawProvinceDots, provinceLand, type ProvinceLand } from './provinceDots';
 import { unworkedClaimIndexes } from './unworkedClaims';
 import { cityRing, clearOfTown, TOWN_GAP, wallTierOf } from './cityArt';
 
@@ -289,6 +291,7 @@ export interface RenderInput {
   pathConfirm?: boolean;
   /** A friend on this turn's route that may stop it (path.ts:previewRoute). */
   pathRisk?: Hex | null;
+  campaignTargets?: { at: Hex; defend: boolean }[];
   /** Queued moves and shots of units other than the selected one, and every planned air order (`air`: from its base). */
   pendingLines: { from: Hex; to: Hex; attack: boolean; air?: 'strike' | 'recon' | 'rebase' }[];
   /** Each own city's air-wing badge for the answers its aircraft have this turn (orderMarks.ts `wingMarksFor`). */
@@ -551,6 +554,7 @@ interface ViewRenderCache {
   unworkedClaims: Set<number>;
   /** Limited wars: land held by an army that doesn't own it. */
   occupied: { legal: PlayerId; tiles: Set<number> }[];
+  provinces: ProvinceLand[];
   byTile: Map<string, TileUnitStack>;
   unitsByRow: UnitView[];
   unitsAtTile: Map<number, number>;
@@ -647,6 +651,7 @@ function viewCacheOf(view: PlayerView): ViewRenderCache {
     wonderUnits,
     unworkedClaims: unworkedClaimIndexes(view, W, H),
     occupied: occupiedLand(view, W, H),
+    provinces: provinceLand(view, W, H),
     byTile,
     unitsByRow,
     unitsAtTile,
@@ -1032,6 +1037,21 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
 
   // Industry (Beta) (#3333): contestable Factory-to-Factory road corridors beneath units and banners.
   drawCorridorLines(ctx, view, inp.selectedCity, S2, hexPx, w, h, look);
+
+  // Mark the objective even on a turn when the entire force holds position.
+  for (const goal of inp.campaignTargets ?? []) {
+    const { x, y } = S2(goal.at);
+    ctx.save();
+    ctx.setLineDash([6, 4]);
+    for (const [stroke, width] of [[S.tone.vellum, 5], [goal.defend ? S.ink.route : S.ink.attack, 3]] as const) {
+      ctx.beginPath();
+      ctx.arc(x, y, Math.max(12, hexPx * 0.6), 0, Math.PI * 2);
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = width;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   // Pending move lines for other units.
   for (const l of inp.pendingLines) {
@@ -2012,6 +2032,11 @@ function drawLandMarks(ctx: CanvasRenderingContext2D, inp: RenderInput, z: numbe
     ctx.setLineDash([]);
   }
 
+  if (vc.provinces.length) {
+    const settling = ownSel?.kind === 'Settler';
+    drawProvinceDots(ctx, vc.provinces, W, H, px, (p) => settling || (inp.selectedCity !== null && p.cities.includes(inp.selectedCity)), { dot: S.ink.reachEdge, halo: S.ink.markerFill });
+  }
+
   // Population is territory: tiles an own city has claimed beyond its work radius are owned but
   // not worked (they only block rivals). They read as yours: player-colour hatch lines and a
   // dashed outline around the whole unworked claim; zoomed out, a flat wash and a lighter outline.
@@ -2271,8 +2296,8 @@ export function drawTablePage(ctx: CanvasRenderingContext2D, inp: RenderInput, s
 const q24 = (f: number) => Math.round(Math.max(0, Math.min(1, f)) * 24) / 24;
 
 /** Growth (the territory bar: each growth claims a tile) and production meters for an own city's banner, from the same forecasts as the city panel. */
-export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFocus | null = null, chosen: ProductionItem | null = null, tomb: TombStatus | null = null, planned?: GrowthProgress, provinceManaged = false, pendingDisposition: 'Annex' | 'Occupy' | 'Raze' | null = null): BannerMeter[] {
-  if (c.razing || pendingDisposition === 'Raze') {
+export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFocus | null = null, chosen: ProductionItem | null = null, tomb: TombStatus | null = null, planned?: GrowthProgress, self = false): BannerMeter[] {
+  if (c.razing) {
     return [{
       kind: 'production',
       fraction: 1,
@@ -2281,39 +2306,8 @@ export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFoc
       icon: 'goal-new-fire',
     }];
   }
-  // Unannexed conquest outposts cannot produce or grow: show the queued choice (never a red Build
-  // banner while building is still impossible), quiet Outpost for Occupied, or Decide for Pending.
-  const disp = c.detail?.disposition;
-  if (disp === 'Occupied' || disp === 'Pending') {
-    if (pendingDisposition === 'Annex') {
-      return [{
-        kind: 'production',
-        fraction: 0,
-        text: 'Annex',
-        paused: true,
-        icon: 'city',
-        inkIcon: true,
-      }];
-    }
-    if (disp === 'Occupied' || pendingDisposition === 'Occupy') {
-      return [{
-        kind: 'production',
-        fraction: 0,
-        // Limited wars: an army holds it, and it is nobody's outpost until Peace.
-        text: c.occupied_from == null ? 'Outpost' : 'Occupied',
-        paused: true,
-        icon: 'fortify',
-        inkIcon: true,
-      }];
-    }
-    return [{
-      kind: 'production',
-      fraction: 0,
-      text: 'Decide',
-      bad: true,
-      icon: null,
-    }];
-  }
+  // An occupied city neither builds nor grows: a quiet word, never a red Build banner.
+  if (isOccupied(c)) return [{ kind: 'production', fraction: 0, text: 'Occupied', paused: true, icon: 'fortify', inkIcon: true }];
   const growth = planned ?? growthProgress(c);
   if (!growth) return [];
   // Egypt's Royal Tomb: the production meter is the tomb's mark and count. Growth keeps its own state, because a city
@@ -2341,9 +2335,9 @@ export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFoc
   } else if (production) {
     const auto = focus ? { label: 'Auto', icon: 'building-workshop' } : undefined;
     out.push(production.state === 'idle'
-      // An automated or province-managed idle city chooses at Ready: never show the red "Build" prompt.
+      // An automated idle city, a province's or a colony chooses at Ready: never show the red "Build" prompt.
       ? auto ? { kind: 'production', fraction: 0, text: 'Auto', paused: true, icon: auto.icon, inkIcon: true }
-        : provinceManaged ? { kind: 'production', fraction: 0, text: c.detail?.colony ? 'Colony' : 'Province', paused: true, icon: 'building-workshop', inkIcon: true }
+        : self ? { kind: 'production', fraction: 0, text: c.detail?.colony ? 'Colony' : 'Province', paused: true, icon: 'building-workshop', inkIcon: true }
         : { kind: 'production', fraction: 0, text: 'Build', bad: true, icon: null }
       : {
         kind: 'production', fraction: q24(production.needed > 0 ? production.stored / production.needed : 0),
@@ -2415,7 +2409,7 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
     // shows its razing countdown so everyone with sight sees it (Pillar 5).
     const meters = c.visible && hexPx >= 20
       ? (mine
-        ? bannerMeters(plans?.get(c.id)?.city ?? c, faction, focusOf(c), builds?.get(c.id) ?? null, myTomb, plans?.get(c.id)?.growth, plans?.get(c.id)?.provinceManaged ?? provinceWillScheduleBuild(view, c, []), plans?.get(c.id)?.pendingDisposition ?? null)
+        ? bannerMeters(plans?.get(c.id)?.city ?? c, faction, focusOf(c), builds?.get(c.id) ?? null, myTomb, plans?.get(c.id)?.growth, runsItself(view, c))
         : c.razing
           ? [{ kind: 'production' as const, fraction: 1, text: `Raze ${c.population}t`, bad: true, icon: 'goal-new-fire' }]
           : [])

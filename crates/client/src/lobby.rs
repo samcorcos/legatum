@@ -16,6 +16,9 @@ pub const MAX_PLAYERS: usize = 8;
 pub const MIN_SEATS: usize = 2;
 /// VP a team of one plays to (`gameSetup.ts::SOLO_VP_TARGET`).
 const SOLO_VP_TARGET: u32 = 10;
+/// The people your own seat starts on in a new lobby, the simplest to learn (`data.ts::DEFAULT_PEOPLE`; #4173).
+/// Named here because `Faction::ALL`'s order feeds the seeded Random draws and saved data, so it never changes.
+pub const DEFAULT_PEOPLE: Faction = Faction::Athens;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -157,12 +160,14 @@ pub struct Lobby {
     /// Every seat is an AI: the player watches (solo only).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub observer: bool,
-    /// Provinces & Outposts (Beta) opt-in rule experiment (#3333).
+    /// Provinces (Beta) opt-in rule experiment (#4107).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub provinces: bool,
     /// Limited wars (Beta) opt-in rule experiment (#4041).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub limited_wars: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub campaigns: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub colonies: bool,
 }
@@ -201,7 +206,7 @@ fn ai(i: usize, team: u32, difficulty: AiDifficulty, search: bool) -> Slot {
 }
 
 /// A new lobby: a free-for-all at the Standard map's default count, every seat on its own team, the AIs at `level`.
-/// Solo seats you (Switzerland, the first faction); Host seats you and one other person.
+/// Solo seats you (`DEFAULT_PEOPLE`); Host seats you and one other person.
 pub fn new_lobby(mode: LobbyMode, seed: String, level: AiDifficulty) -> Lobby {
     new_lobby_with_search(mode, seed, level, false)
 }
@@ -226,6 +231,7 @@ pub fn new_lobby_with_search(
         observer: false,
         provinces: false,
         limited_wars: false,
+        campaigns: false,
         colonies: false,
     };
     let humans = if mode == LobbyMode::Host { 2 } else { 1 };
@@ -240,7 +246,11 @@ pub fn new_lobby_with_search(
             Slot {
                 kind,
                 name: default_name(kind, i),
-                faction: FactionChoice::Is(Faction::ALL[i]),
+                faction: FactionChoice::Is(if i == 0 {
+                    DEFAULT_PEOPLE
+                } else {
+                    Faction::ALL[i]
+                }),
                 team: i as u32,
                 difficulty: level,
                 search: false,
@@ -439,7 +449,7 @@ pub fn set_map_size(l: &Lobby, size: MapSizeId) -> Lobby {
     next
 }
 
-/// Toggle Provinces & Outposts (Beta).
+/// Toggle Provinces (Beta).
 pub fn set_provinces(l: &Lobby, on: bool) -> Lobby {
     if on == l.provinces {
         return l.clone();
@@ -720,6 +730,7 @@ pub fn build_setup_with(
     setup.deals = true;
     setup.industry = true;
     setup.rule_experiments.provinces = l.provinces;
+    setup.rule_experiments.campaigns = l.campaigns;
     setup.rule_experiments.limited_wars = l.limited_wars;
     Ok(setup)
 }
@@ -892,6 +903,46 @@ mod tests {
         new_lobby(LobbyMode::Solo, "12345".into(), AiDifficulty::Hard)
     }
 
+    /// Athens is only the starting choice (#4173): the peoples' order, which the seeded draws read, is unchanged, so a seat
+    /// set to any people, or to Random, gets the same rivals from a seed as before.
+    #[test]
+    fn athens_is_selected_first_and_the_seeded_draws_are_unchanged() {
+        let host = new_lobby(LobbyMode::Host, "42".into(), AiDifficulty::Hard);
+        assert_eq!(host.slots[0].faction, FactionChoice::Is(Faction::Athens));
+        assert_eq!(host.slots[1].faction, FactionChoice::Is(Faction::India));
+        assert_eq!(Faction::ALL[0], Faction::Switzerland);
+        let drawn = |choice| {
+            let patch = SlotPatch {
+                faction: Some(choice),
+                ..Default::default()
+            };
+            let setup = build_setup(&set_slot(&solo(), 0, &patch)).unwrap();
+            setup.players.iter().map(|p| p.faction).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            drawn(FactionChoice::Is(Faction::Switzerland)),
+            [
+                Faction::Switzerland,
+                Faction::Germany,
+                Faction::Byzantium,
+                Faction::Athens,
+                Faction::Aztecs,
+                Faction::Egypt
+            ]
+        );
+        assert_eq!(
+            drawn(FactionChoice::Random),
+            [
+                Faction::Sparta,
+                Faction::Byzantium,
+                Faction::India,
+                Faction::Athens,
+                Faction::Aztecs,
+                Faction::Egypt
+            ]
+        );
+    }
+
     #[test]
     fn a_new_solo_lobby_is_you_and_five_hard_ais_on_standard() {
         let l = solo();
@@ -902,6 +953,7 @@ mod tests {
                 .iter()
                 .all(|s| s.kind == SlotKind::Ai && s.difficulty == AiDifficulty::Hard)
         );
+        assert_eq!(l.slots[0].faction, FactionChoice::Is(Faction::Athens));
         assert!(problems(&l).is_empty());
         let setup = build_setup(&l).unwrap();
         assert_eq!((setup.width, setup.height), (48, 32));

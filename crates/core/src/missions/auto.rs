@@ -138,6 +138,15 @@ fn wanted(
     })
 }
 
+/// What `city`'s mission would have it make next, for the governor to leave room for.
+pub(crate) fn wants(
+    state: &GameState,
+    city: CityId,
+    planning: Option<(PlayerId, &BitSet)>,
+) -> Option<ProductionItem> {
+    before_queue(state, city, planning.map(|(_, sight)| sight), &[])
+}
+
 /// What the city's mission wants now, if one is under way there.
 fn before_queue(
     state: &GameState,
@@ -205,6 +214,8 @@ pub(super) fn take_up(
     };
     let c = state.cities.get_mut(&city).expect("the mission's city");
     if c.producing == Some(item) {
+        // Provinces: the player's choice now, so it loses the governor's boost.
+        c.governor_pick = None;
         return;
     }
     if let Some(old) = c.producing

@@ -29,17 +29,17 @@ const LIES = 0.66;
 /** Vehicles, and guns with their powder beside them. One that is lost burns and goes down slowly. */
 export const MACHINES: ReadonlySet<string> = new Set(['FieldCannon', 'Howitzer', 'Artillery', 'RocketArtillery', 'EarlyTank', 'Tank', 'MainBattleTank', 'MechanisedInfantry', 'CombatDrone', 'HunterKiller', 'AutonomousArmour']);
 const MACHINE_LIES = 0.35;
-/** Strength of each kind of shot. A hit moves the base three world units plus this much, up to SHOVE_MOST. */
+/** Strength of each kind of shot. All but tracked and wheeled vehicles add three world units before scaling. */
 const SHOVE: Record<ShotKind, number> = { arrows: 2, bolts: 3, shot: 3, stone: 6, ball: 6, shell: 7, rocket: 8, drone: 5, bombs: 5 };
 const SHOVE_MS = 560, SHOVE_MOST = 9;
 /** How far a body gives under a blow, for each unit of its height, at the hardest shove and under several blows at once. */
-const BENDS = 0.24, LEAN_MOST = 0.3;
+const BENDS = 0.24, ROCKS = 0.05, LEAN_MOST = 0.3;
 /** How far its own shot rocks a machine back. */
 const KICKS: Partial<Record<UnitKind, number>> = { FieldCannon: 0.04, Howitzer: 0.05, Artillery: 0.05, RocketArtillery: 0.035, EarlyTank: 0.04, Tank: 0.07, MainBattleTank: 0.07, MechanisedInfantry: 0.025, AutonomousArmour: 0.045 };
 /** When the gun reaches the end of its recoil, and when it settles. */
 const DEEP_MS = 70, LEAN_MS = 600;
-/** The share of a shove there is room for before a town's houses or beside a partner. */
-const TIGHT = 0.35;
+/** Share of a shove taken by a vehicle, and the share there is room for before a town or beside a partner. */
+const HEAVY = 0.3, TIGHT = 0.35;
 /** How far apart two of one side keep as one attacks or walks past the other, middle to middle, in world units. */
 const PASS = 21;
 /** How far behind the blow of a lunge the partner stands by then, so that its figure doesn't hide the one that strikes. */
@@ -125,28 +125,31 @@ function roomFor(b: Beat, u: UnitView, everyone: readonly Member[], view: Player
   // An enemy in the hex is the one that struck.
   return view.cities.some(c => same(c.pos)) || everyone.some(m => m.unit.id !== u.id && allied(m.unit.owner, u.owner) && !(m.death! <= b.at) && same(hexOf(m.unit, plan, b.at))) ? TIGHT : 1;
 }
-/** Scale both the step back and the bend by the weight of the visible piece. */
-function giveOf({ kind, faction }: UnitPiece): number {
+/** Vehicles flinch and rock. Other pieces scale both the step back and the bend by weight. */
+type Give = number | 'vehicle';
+function giveOf({ kind, faction }: UnitPiece): Give {
   if (isStaticMountBase(kind) && mountFactions[kind] === faction) return 0.65;
-  if (isArmourKind(kind)) return 0.55;
+  if (isArmourKind(kind) || kind === 'MechanisedInfantry' || kind === 'RocketArtillery') return 'vehicle';
   if (kind === 'CombatDrone' || unitClass(kind) === 'Air') return 0.65;
   if (MACHINES.has(kind)) return 0.75;
   return unitClass(kind) === 'Mounted' ? 0.85 : 1;
 }
 
-/** The base follows the body, holds briefly and settles without crossing its starting point. */
-function shoved(beats: readonly Beat[], t: number, death: number | undefined, room: (b: Beat) => number): Pt {
+/** The base follows the body. A vehicle reaches the end of its shorter shove in 60 ms. */
+function shoved(beats: readonly Beat[], t: number, death: number | undefined, weight: Give, room: (b: Beat) => number): Pt {
   if (!beats.length) return { x: 0, y: 0 };
+  const vehicle = weight === 'vehicle';
   const whole = { x: 0, y: 0 }, given = { x: 0, y: 0 }, shake = { x: 0, y: 0 };
   for (const b of beats) {
     const dt = t - b.at;
     if (!b.shove || dt <= 0 || dt >= SHOVE_MS || death !== undefined && b.at >= death) continue;
     const dx = Math.sin(b.heading), dy = -Math.cos(b.heading);
-    // fxUnits already shook the painted token. Remove only that part of its shift, keeping any lunge or shot.
-    const f = flinch(dt);
+    // Keep the shake from fxUnits on vehicles. Elsewhere remove it without disturbing a lunge or shot.
+    const f = vehicle ? 0 : flinch(dt);
     shake.x += dx * f; shake.y += dy * f;
-    const k = Math.min(SHOVE_MOST, 3 + b.shove) * smooth(dt / 100) * (1 - smooth((dt - 160) / (SHOVE_MS - 160)));
-    const x = dx * k, y = dy * k, give = room(b);
+    const k = vehicle ? b.shove * (dt < 60 ? 1 - (1 - dt / 60) ** 2 : 1 - smooth((dt - 60) / (SHOVE_MS - 60)))
+      : Math.min(SHOVE_MOST, 3 + b.shove) * smooth(dt / 100) * (1 - smooth((dt - 160) / (SHOVE_MS - 160)));
+    const x = dx * k, y = dy * k, give = room(b) * (vehicle ? HEAVY : weight);
     whole.x += x; whole.y += y;
     given.x += x * give; given.y += y * give;
   }
@@ -154,7 +157,7 @@ function shoved(beats: readonly Beat[], t: number, death: number | undefined, ro
   return { x: given.x * k - shake.x, y: given.y * k - shake.y };
 }
 
-/** How much recoil remains after the gun fires. */
+/** How much recoil remains after a gun fires or a vehicle takes a hit. */
 function spring(dt: number): number {
   if (dt < DEEP_MS) return smooth(dt / DEEP_MS);
   const k = (dt - DEEP_MS) / (LEAN_MS - DEEP_MS);
@@ -167,7 +170,7 @@ function brace(dt: number): number {
   return -0.08 * (1 - smooth((dt - 400) / (LEAN_MS - 400)));
 }
 /** How far a piece leans at `t`, for each unit of its height, away from the blows it took and from its own shots. */
-function leaning(beats: readonly Beat[], t: number, death: number | undefined, kind: UnitKind, give: number): Pt {
+function leaning(beats: readonly Beat[], t: number, death: number | undefined, kind: UnitKind, give: Give): Pt {
   if (!beats.length) return { x: 0, y: 0 };
   const out = { x: 0, y: 0 };
   for (const b of beats) {
@@ -175,6 +178,7 @@ function leaning(beats: readonly Beat[], t: number, death: number | undefined, k
     const dt = t - b.at;
     if (dt <= 0 || dt >= LEAN_MS) continue;
     const k = b.clip === Clip.Strike ? spring(dt) * (KICKS[kind] ?? 0)
+      : give === 'vehicle' ? spring(dt) * ROCKS * Math.min(1, 0.4 + b.shove / 12)
       : give * BENDS * Math.min(1, 0.6 + b.shove / 16) * brace(dt);
     out.x += Math.sin(b.heading) * k; out.y -= Math.cos(b.heading) * k;
   }
@@ -588,10 +592,10 @@ function finishPlace(base: ReturnType<typeof locateMember>, slip: Pt, member: Me
   const { unit: u, death } = member;
   // Every unit on water is drawn as a ship, even a rider with a distinctive mount.
   const give = !own.length ? 0 : isWaterTerrain(view.tiles[base.home]?.terrain) ? 0.65 : giveOf(base.piece);
-  const back = plan ? shoved(own, t, death, b => {
+  const back = plan ? shoved(own, t, death, give, b => {
     let room = rooms.get(b);
     if (room === undefined) rooms.set(b, room = roomFor(b, u, all, view, plan, allied));
-    return room * give;
+    return room;
   }) : { x: 0, y: 0 };
   // One who falls stays where he was struck.
   const way = { ...(plan && giving?.at(member, base.fallen ? death! : t) || { x: 0, y: 0 }) }, rest = { x: base.still.x + slip.x, y: base.still.y + slip.y };

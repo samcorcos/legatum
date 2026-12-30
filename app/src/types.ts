@@ -562,21 +562,31 @@ export interface UnavailableOption {
   production_banked: number;
 }
 
-export type CityDisposition = 'Annexed' | 'Pending' | 'Occupied';
-export type CityDispositionChoice = 'Annex' | 'Occupy' | 'Raze';
-export type ProvinceProgramme = 'Develop' | 'Industrialize' | 'Fortify';
+/** What a province's governor puts first (core `provinces::ProvinceFocus`). */
+export type ProvinceFocus = 'Balanced' | 'Food' | 'Industry' | 'Gold' | 'Science';
 
-/** Core `provinces::ProvinceView`: one of this empire's provincial Seats. */
-export interface ProvinceView {
-  seat: CityId;
+/** Core `provinces::Province`: up to five neighbouring cities one governor develops. */
+export interface Province {
+  id: number;
   name: string;
-  programme: ProvinceProgramme;
-  members: CityId[];
-  pattern: BuildingKind[];
-  remaining_pattern_production: number;
-  estimated_turns?: number | null;
-  manual_overrides?: CityId[];
+  focus: ProvinceFocus;
+  cities: CityId[];
 }
+
+/** Core `provinces::ProvincesView`: your own hand-run cities and provinces. */
+export interface ProvincesView {
+  hand_run: CityId[];
+  provinces: Province[];
+  /** The name the next new province takes; null when the list has run out. */
+  next_name: string | null;
+  /** Province cities that may take an empty hand-run place, largest first. */
+  replacements: CityId[];
+  /** Ask about `replacements` now. After a no they stay available without a prompt. */
+  offer: boolean;
+}
+
+/** Where a city founded on a tile would go (core `provinces::Joins`). A null name: the province is named after the city. */
+export type ProvinceJoins = 'HandRun' | { Province: { id: number; name: string } } | { NewProvince: { name: string | null } };
 
 export interface CityDetail {
   /** Net change from sharing and trade already included in this city's Food yield. */
@@ -647,14 +657,17 @@ export interface CityDetail {
   walls_repair_blocked?: boolean;
   /** Items this city makes only from a population (Settler at 2, upgrade buildings), reached or not. */
   population_unlocks?: PopulationUnlock[];
-  /** Conquest disposition under `rule_experiments.provinces` (omitted when Annexed / off). */
-  disposition?: CityDisposition;
-  province_seat?: boolean;
+  /** Held in a limited war, not owned. */
+  occupied?: boolean;
   colony?: boolean;
-  province_of?: CityId | null;
-  province_manual_override?: boolean;
-  annex_remaining_production?: number | null;
-  province_scheduled_programmes?: ProvinceProgramme[];
+  /** Provinces (Beta): the province this city is in; absent in a city run by hand. */
+  province?: number;
+  /** The governor picked the current build, so it gets +10% Production. */
+  governed?: boolean;
+  /** What the governor builds next if nobody orders anything. */
+  governor_next?: ProductionItem;
+  /** The governor asks whether to build a Forge here. */
+  asks_forge?: boolean;
 }
 
 /** The tile a city's next growth claims, with what it adds. */
@@ -1354,13 +1367,19 @@ export interface MissionView {
   cities?: MissionCity[];
 }
 
+export interface Campaign {
+  city: CityId; at: Hex; name: string; owner: PlayerId; members: UnitId[]; stopped: string | null;
+  recovering: UnitId[]; quiet: number; stalled: number; lost: number;
+}
+
 export interface PlayerView {
+  campaigns?: Campaign[];
   /** Watched, not played (AI against AI, or a spectator's whole-map view): omitted when false. */
   observer?: boolean;
   /** Missions (#3430): absent or empty in a game saved before they were the standard. */
   missions?: MissionView[];
-  /** Provinces (#3333): this empire's provincial Seats, member cities, paid Patterns, and catch-up forecasts. */
-  provinces?: ProvinceView[];
+  /** Provinces (Beta): your hand-run cities and provinces. Absent when off. */
+  provinces?: ProvincesView;
   /** Extra Gold per turn if this empire gains one city. */
   added_city_upkeep?: number;
   army_breakdown?: ArmyContribution[];
@@ -1529,6 +1548,8 @@ export type Chronicle =
 export type AirPick = 'strike' | 'rebase' | 'recon';
 
 export type Order =
+  | { type: 'SetCampaign'; city: CityId; members: UnitId[] }
+  | { type: 'CampaignReport'; groups: Campaign[] }
   /** Mission trees: begin a mission in a city, move it to another (it starts over), or stop it (`city: null`). Free. */
   | { type: 'PursueMission'; chapter: number; route: number; city: CityId | null }
   | { type: 'DeclareWar'; against: TeamId; breach?: boolean }
@@ -1552,10 +1573,9 @@ export type Order =
   | { type: 'Raze'; city: CityId; razing?: boolean }
   | { type: 'SetProduction'; city: CityId; item: ProductionItem }
   | { type: 'SetCityAutomation'; city: CityId; focus: CityBuildFocus | null; picked?: ProductionItem | null }
-  | { type: 'SetProvinceSeat'; city: CityId; active: boolean }
-  | { type: 'SetProvinceProgramme'; seat: CityId; programme: ProvinceProgramme }
-  | { type: 'SetCityProvinceOverride'; city: CityId; manual: boolean }
-  | { type: 'SetCityDisposition'; city: CityId; disposition: CityDispositionChoice }
+  | { type: 'SetProvinceFocus'; province: number; focus: ProvinceFocus }
+  | { type: 'RunByHand'; city: CityId | null }
+  | { type: 'DeclineForge'; city: CityId }
   | { type: 'SetProductionQueue'; city: CityId; queue: ProductionItem[] }
   | { type: 'BuyItem'; city: CityId; item: ProductionItem }
   | { type: 'SetResearch'; tech: TechId }
@@ -1798,8 +1818,7 @@ export type Event =
   /** A team that was holding its VP target dropped below it (or was eliminated): its count is back to zero. Public. */
   | { type: 'VictoryHoldBroken'; team: TeamId; turns_held: number; vp: number; target: number }
   | { type: 'GameWon'; team: TeamId; reason: string }
-  | { type: 'ProvinceFormed'; owner: PlayerId; seat: CityId; name: string; at: Hex }
-  | { type: 'CityDispositionSet'; owner: PlayerId; city: CityId; disposition: CityDispositionChoice }
+  | { type: 'ProvinceFormed'; owner: PlayerId; city: CityId; name: string; at: Hex }
   | { type: 'GameDrawn'; reason: string };
 
 
@@ -1951,10 +1970,11 @@ export interface RuleSwitches {
   no_purchase_under_threat?: boolean;
   /** Opt-in Industry (Beta) mode (#3333): uneven Coal/Oil fields, Steel & Machines chain, and road corridors. */
   industry?: boolean;
-  /** Beta: Provinces & Outposts (#3333). */
+  /** Beta: Provinces (#4107). */
   provinces?: boolean;
   /** Beta: Limited wars (#4041). */
   limited_wars?: boolean;
+  campaigns?: boolean;
   colonies?: boolean;
 }
 

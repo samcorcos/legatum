@@ -239,9 +239,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-201 saved state as a current (rules-202) one, for analysis that starts from
+/// Read a rules-49 to rules-203 saved state as a current (rules-204) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 201) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 203) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). A state
 /// of another edition of the mission trees, or on rules it does not name, is refused. See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
@@ -270,9 +270,8 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(174) | Some(175) | Some(176) | Some(177) | Some(178) | Some(179) | Some(180)
         | Some(181) | Some(182) | Some(183) | Some(184) | Some(185) | Some(186) | Some(187)
         | Some(188) | Some(189) | Some(190) | Some(191) | Some(192) | Some(193) | Some(194)
-        | Some(195) | Some(196) | Some(197) | Some(198) | Some(199) | Some(200) | Some(201) => {
-            upgrade_value_from_50(v)
-        }
+        | Some(195) | Some(196) | Some(197) | Some(198) | Some(199) | Some(200) | Some(201)
+        | Some(202) | Some(203) => upgrade_value_from_50(v),
         Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(
@@ -339,6 +338,17 @@ pub fn upgrade_value_from_49(mut v: Value) -> Result<GameState, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn analysis_reader_accepts_every_supported_rules_version() {
+        let state = legatum_core::new_game(&GameSetup::all_ai(2));
+        let mut save = state_to_value(&state);
+        for version in UPGRADABLE_RULES_VERSION..=legatum_core::RULES_VERSION {
+            save["save_version"] = Value::from(version);
+            upgrade_from_49(&save.to_string())
+                .unwrap_or_else(|error| panic!("rules {version}: {error}"));
+        }
+    }
 
     #[test]
     fn old_states_upgrade_castle_and_star_fort_to_walls_levels_for_tooling() {
@@ -722,7 +732,9 @@ mod tests {
         // Rules 200: New Industry processors need spare inputs. No new required fields.
         // Rules 201: Imposed Peace (Limited wars beta, #4124): one flag, omitted when false.
         // Rules 202: Blitz and its score are removed (#4223).
-        assert_eq!(legatum_core::RULES_VERSION, 202);
+        // Rules 203: Provinces (Beta, #4107) replaces Provinces & Outposts; the old beta's city fields are ignored on load.
+        // Rules 204: Campaigns (Beta), with private rosters omitted when empty (#4171).
+        assert_eq!(legatum_core::RULES_VERSION, 204);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -866,5 +878,39 @@ mod tests {
             let known = tech == TechId::BronzeWorking || !legatum_core::eras::in_tree(rules, tech);
             assert_eq!(p.techs.contains(&tech), known, "{tech:?}");
         }
+    }
+
+    /// Rules 203 deleted the Provinces & Outposts beta. A game played with it loads into the new
+    /// rules: its city fields are dropped, and the next turn sorts the cities into provinces.
+    #[test]
+    fn a_save_of_the_retired_provinces_beta_upgrades() {
+        let owner = legatum_core::PlayerId(0);
+        let mut setup = GameSetup::all_ai(3);
+        setup.rule_experiments.provinces = true;
+        let state = legatum_core::new_game(&setup);
+        let mut old: Value = serde_json::from_str(&state_to_json(&state)).unwrap();
+        old["save_version"] = Value::from(198);
+        for p in old["players"].as_array_mut().unwrap() {
+            p.as_object_mut().unwrap().remove("provinces");
+        }
+        let cities = match &mut old["cities"] {
+            Value::Object(m) => m.values_mut().collect::<Vec<_>>(),
+            Value::Array(a) => a.iter_mut().collect(),
+            other => panic!("cities: {other}"),
+        };
+        for c in cities {
+            let c = if c.is_array() { &mut c[1] } else { c };
+            c["province_seat"] = Value::from(true);
+            c["province_programme"] = Value::from("Industrialize");
+            c["province_pattern"] = serde_json::json!(["Granary"]);
+            c["province_manual_override"] = Value::from(true);
+            c["disposition"] = Value::from("Occupied");
+        }
+        let up = upgrade_from_49(&old.to_string()).unwrap();
+        assert!(!state_to_json(&up).contains("province_seat"));
+        let (next, _) = legatum_core::resolve_turn(&up, &Default::default());
+        let own = &next.player(owner).provinces;
+        assert_eq!(own.hand_run.len(), next.cities_of(owner).count());
+        assert!(own.provinces.is_empty());
     }
 }

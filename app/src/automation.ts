@@ -1,6 +1,7 @@
 import type { CityBuildFocus, Order, PlayerView, UnitView } from './types';
 import { pendingUnitOrder, UNIT_ACTIONS } from './orders';
-import { isProvinceManagedMember, isUnannexedOutpost } from './provinces';
+import { isOccupied } from './limitedWars';
+import { provincesOn } from './provinces';
 import { loadedWasmModule } from './wasmClient';
 
 export const STOP_REASON = {
@@ -74,18 +75,13 @@ export function cityAutomationPreview(view: PlayerView, orders: Order[]): CityAu
   }
 }
 
-/** Raw stored or pending city automation focus, ignoring provincial/outpost suppression (e.g. when clearing on Return to province). */
-export function storedCityAutomationFocus(city: number, view: PlayerView, orders: Order[]): CityBuildFocus | null {
-  const pending = orders.findLast((o) => o.type === 'SetCityAutomation' && o.city === city);
-  const active = pending?.type === 'SetCityAutomation' ? pending.focus : view.cities.find((c) => c.id === city)?.detail?.build_automation;
-  return active ? 'Economy' : null;
-}
-
-/** Effective city automation focus: null for unannexed outposts and active province-managed members (skipped at Ready). */
+/** Effective city automation focus. A colony, an occupied city and every city of a game with provinces have none. */
 export function cityAutomationFocus(city: number, view: PlayerView, orders: Order[]): CityBuildFocus | null {
   const target = view.cities.find((c) => c.id === city);
-  if (target && (isUnannexedOutpost(target) || isProvinceManagedMember(view, target, orders))) return null;
-  return storedCityAutomationFocus(city, view, orders);
+  if (provincesOn(view) || (target && (target.detail?.colony || isOccupied(target)))) return null;
+  const pending = orders.findLast((o) => o.type === 'SetCityAutomation' && o.city === city);
+  const active = pending?.type === 'SetCityAutomation' ? pending.focus : target?.detail?.build_automation;
+  return active ? 'Economy' : null;
 }
 
 /** A player's edit supersedes only a previously generated choice, never their own queue. */

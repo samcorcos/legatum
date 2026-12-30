@@ -396,14 +396,15 @@ pub struct RuleExperiments {
     /// contestable road production corridors.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub industry: bool,
-    /// Industry (Beta) Slice 2 (#3333): Provinces, standing programmes, paid Pattern blueprint,
-    /// opt-in city manual override, and Annex/Occupy/Raze conquest disposition.
+    /// Provinces (Beta, #4107): five cities run by hand, governors for the rest (`provinces`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub provinces: bool,
     /// Limited wars (Beta, #4041): a captured city is only occupied until a Peace settles who
     /// owns it, conquest alarms the neighbours, and long wars wear every side down.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub limited_wars: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub campaigns: bool,
     /// Overseas expansion playtest (#4035).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub colonies: bool,
@@ -476,12 +477,6 @@ impl RuleExperiments {
             ),
             (Grow, _) => 0,
         }
-    }
-
-    /// Whether a city can stand outside its holder's economy: an outpost of the Provinces beta or
-    /// a city occupied in a limited war (`provinces::is_unannexed_outpost`).
-    pub fn outposts(self) -> bool {
-        self.provinces || self.limited_wars
     }
 
     /// Whether `rule` is switched off.
