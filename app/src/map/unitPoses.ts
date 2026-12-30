@@ -53,7 +53,7 @@ const RETURN_MS = 420;
 const CORNER_MS = 80;
 const SLIP_MS = 90;
 
-interface Beat { clip: Clip.Strike | Clip.Hit; from: number; at: number; to: number; heading: number; shove: number }
+interface Beat { clip: Clip.Strike | Clip.Hit; from: number; at: number; to: number; heading: number; shove: number; meleeHit?: boolean }
 interface Member { unit: UnitView; death?: number }
 /** Whether two players are one side: the same one, or on one permanent team, whose units share hexes too. */
 type Allied = (a: number, b: number) => boolean;
@@ -91,15 +91,15 @@ function beatsOf(plan: CombatPlan): Map<number, Beat[]> {
   const add = (id: number | null, b: Beat) => { if (id != null) beats.set(id, [...beats.get(id) ?? [], b]); };
   const strike = (id: number | null, at: number, from: Pt, to: Pt) =>
     add(id, { clip: Clip.Strike, from: Math.max(0, at - STRIKE_MS * CONTACT), at, to: at + STRIKE_MS * (1 - CONTACT), heading: heading(from, to), shove: 0 });
-  const hit = (id: number | null, at: number, from: Pt, to: Pt, shove: number) =>
-    add(id, { clip: Clip.Hit, from: Math.max(0, at - TURN_MS), at, to: at + HIT_MS, heading: heading(to, from), shove });
+  const hit = (id: number | null, at: number, from: Pt, to: Pt, shove: number, meleeHit = false) =>
+    add(id, { clip: Clip.Hit, from: Math.max(0, at - TURN_MS), at, to: at + HIT_MS, heading: heading(to, from), shove, meleeHit });
   for (const s of plan.shots) {
     strike(s.shooter, s.launch, s.from, s.to);
     if (s.hit) hit(s.target, s.launch + s.flight, s.from, s.to, SHOVE[s.kind]);
   }
   for (const c of plan.clashes) {
     strike(c.attacker, c.t, c.from, c.to);
-    if (c.hit) hit(c.defender, c.t, c.from, c.to, c.mounted || c.armour ? 7 : 5);
+    if (c.hit) hit(c.defender, c.t, c.from, c.to, c.mounted || c.armour ? 7 : 5, true);
   }
   // Of two at the same moment, the blow it deals goes before the one it takes.
   for (const list of beats.values()) list.sort((a, b) => a.at - b.at || Number(a.clip === Clip.Strike) - Number(b.clip === Clip.Strike));
@@ -132,6 +132,9 @@ function giveOf({ kind, faction }: UnitPiece): Give {
   return unitClass(kind) === 'Mounted' ? 0.85 : 1;
 }
 
+// A melee blow can still push the opponent as he starts falling at contact.
+const afterDeath = (b: Beat, death?: number) => death !== undefined && (b.at > death || (b.at === death && !b.meleeHit));
+
 /** The base follows the body. A vehicle reaches the end of its shorter shove in 60 ms. */
 function shoved(beats: readonly Beat[], t: number, death: number | undefined, weight: Give, room: (b: Beat) => number): Pt {
   if (!beats.length) return { x: 0, y: 0 };
@@ -139,7 +142,7 @@ function shoved(beats: readonly Beat[], t: number, death: number | undefined, we
   const whole = { x: 0, y: 0 }, given = { x: 0, y: 0 }, shake = { x: 0, y: 0 };
   for (const b of beats) {
     const dt = t - b.at;
-    if (!b.shove || dt <= 0 || dt >= SHOVE_MS || death !== undefined && b.at > death) continue;
+    if (!b.shove || dt <= 0 || dt >= SHOVE_MS || afterDeath(b, death)) continue;
     const dx = Math.sin(b.heading), dy = -Math.cos(b.heading);
     // Keep the shake from fxUnits on vehicles. Elsewhere remove it without disturbing a lunge or shot.
     const f = vehicle ? 0 : flinch(dt);
@@ -171,7 +174,7 @@ function leaning(beats: readonly Beat[], t: number, death: number | undefined, k
   if (!beats.length) return { x: 0, y: 0 };
   const out = { x: 0, y: 0 };
   for (const b of beats) {
-    if (death !== undefined && b.at > death) continue;
+    if (afterDeath(b, death)) continue;
     const dt = t - b.at;
     if (dt <= 0 || dt >= LEAN_MS) continue;
     const k = b.clip === Clip.Strike ? spring(dt) * (KICKS[kind] ?? 0)

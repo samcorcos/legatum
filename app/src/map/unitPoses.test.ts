@@ -808,7 +808,7 @@ it('leans a struck unit away from the blow, and rocks a gun back as it fires', (
   expect(much(one(f.at(70), 3)!)).toBe(0);
 });
 
-it('leans nobody when nothing may move, and nobody who falls', () => {
+it('keeps reduced motion still and adds no lean to a fall from a fatal shot', () => {
   const f = frame(plan(), 0);
   for (const t of [70, 270, 510, 800, 1770]) {
     const rows = player().show(Object.assign(f.at(t), { reducedMotion: true }));
@@ -1231,6 +1231,7 @@ it('holds a lethal thrust, recovers as the Cuirassier falls, then walks in as th
   const f = frame(p, 0, killed(34)), row = (dt: number, id = 1) => one(f.at(1700 + dt), id)!;
   expect(row(0, 2).progress).toBe(0);
   expect(row(60, 2).progress).toBeGreaterThan(0.15);
+  expect(row(60, 2).lean.x).toBeGreaterThan(0);
   expect(row(140, 2).progress).toBeCloseTo(0.328);
   expect(row(DEATH_MS, 2).progress).toBe(1);
   expect(row(0).progress).toBe(Math.fround(0.35));
