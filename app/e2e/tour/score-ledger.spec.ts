@@ -5,12 +5,23 @@ import { coreFixture } from '../../src/test/coreFixture';
 import { progressFixture } from '../../src/test/progressFixture';
 import { withRace } from '../../src/test/raceFixture';
 import { openLateRace } from '../lateRaceSave';
-import { active, key, missionSave } from '../missionSave';
-import { openHolds, RACERS, type HoldOptions } from '../raceHolds';
+import { active, key } from '../missionSave';
+import { openRace, SEAT, type RaceTurn } from '../raceHolds';
 import { stageHoldings } from '../vpStage';
 import { SIZES, loadFixture, meetEveryone, shot, type GameWindow } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
+
+/** Whether this seat has met the empires holding their VP target. */
+const setUnmet = (page: Page, unmet: boolean) => page.evaluate((unmet) => {
+  const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = structuredClone(s.views![s.seat]);
+  const rivals = v.standings.filter((r) => r.team !== v.team);
+  const holders = unmet ? rivals.filter((r) => r.victory_hold).map((r) => r.team) : [];
+  v.diplomacy!.met = rivals.map((r) => r.team).filter((t) => !holders.includes(t));
+  // A War names an empire too, so nobody is at War with a holder this seat has not met.
+  v.diplomacy!.relations = v.diplomacy!.relations.map((r) => holders.includes(r.a) || holders.includes(r.b) ? { ...r, state: 'Peace' as const, guarantee_until: 0 } : r);
+  store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) });
+}, unmet);
 
 async function openLedger(page: Page) {
   await page.getByTestId('leader-ribbon-ledger').click();
@@ -102,7 +113,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
   });
 
   test('two teams holding: both countdowns whole in the race panel and in the ledger', async ({ page }) => {
-    await openHolds(page, { [RACERS.mongols]: 3, [RACERS.sparta]: 8 });
+    await openRace(page, 289, SEAT.switzerland);
     await meetEveryone(page);
     const strips = page.locator('.race-headline .vhc-hold');
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -116,27 +127,17 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     if (size.height === 600) for (const strip of await strips.all()) expect((await strip.boundingBox())!.height, 'one line').toBeLessThan(36);
     await shot(page, size, '80f-race-two-holds');
     // A long one-empire line, "An unknown empire wins in 7 turns", keeps to one line too.
-    // Sparta stays met: it is the one attacking Lucerne.
-    const setUnmet = (unmet: boolean) => page.evaluate(({ unmet, sparta }) => {
-      const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = structuredClone(s.views![s.seat]);
-      const rivals = v.standings.filter((r) => r.team !== v.team);
-      const holders = unmet ? rivals.filter((r) => r.victory_hold && r.team !== sparta).map((r) => r.team) : [];
-      v.diplomacy!.met = rivals.map((r) => r.team).filter((t) => !holders.includes(t));
-      // A War names an empire too, so nobody is at War with a holder this seat has not met.
-      v.diplomacy!.relations = v.diplomacy!.relations.map((r) => holders.includes(r.a) || holders.includes(r.b) ? { ...r, state: 'Peace' as const, guarantee_until: 0 } : r);
-      store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) });
-    }, { unmet, sparta: RACERS.sparta });
     if (size.height === 600) {
-      await setUnmet(true);
-      await expect(strips.locator('.vhc-hold-text b')).toHaveText([/^Sparta wins in/, /^An unknown empire wins in/]);
+      await setUnmet(page, true);
+      await expect(strips.locator('.vhc-hold-text b')).toHaveText([/^An unknown empire wins in/, /^An unknown empire wins in/]);
       for (const strip of await strips.all()) expect((await strip.boundingBox())!.height, 'one line for an unmet empire').toBeLessThan(36);
-      // Lucerne is under attack in this save, and the race column still fits beside the alert.
+      // A city is under attack in this save, and the race column still fits beside the alert.
       await expect(page.getByTestId('siege-alerts')).toBeVisible();
       expect(await page.locator('.right-sidebar .sidebar-scroll').evaluate((el) => el.scrollHeight - el.clientHeight), 'the race panel is not cut').toBeLessThanOrEqual(1);
-      await setUnmet(false);
+      await setUnmet(page, false);
     } else {
       // The heights either side of the one-line layout: the second countdown, two lines long for an unmet empire, is never cut.
-      await setUnmet(true);
+      await setUnmet(page, true);
       for (const height of [701, 801, 899, 900]) {
         await page.setViewportSize({ width: size.width, height });
         await expect.poll(async () => {
@@ -145,16 +146,14 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
         }, { message: `the second countdown is whole at ${height}px` }).toBeLessThanOrEqual(0);
       }
       await page.setViewportSize({ width: size.width, height: size.height });
-      await setUnmet(false);
+      await setUnmet(page, false);
     }
     const sheet = await openLedger(page);
     await expect(sheet.locator('.sl-countdown')).toHaveCount(2);
-    // Each rival can lose four missions, every one with its place, and the whole table still shows below.
-    for (const countdown of await sheet.locator('.sl-countdown').all()) {
-      const places = countdown.getByRole('button', { name: /Show on map/ });
-      await expect(places).toHaveCount(4);
-      for (const place of await places.all()) await expect(place).toBeInViewport({ ratio: 1 });
-    }
+    // Byzantium can lose five missions and Athens seven, every one with its place, and the whole table still shows below.
+    const places = sheet.locator('.sl-countdown').getByRole('button', { name: /Show on map/ });
+    await expect(places).toHaveCount(12);
+    for (const place of await places.all()) await expect(place).toBeInViewport({ ratio: 1 });
     await fitLedger(page, size.height);
     await shot(page, size, '80g-score-ledger-two-holds');
   });
@@ -191,21 +190,21 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
       await wholeBesideAlert(page, `${holders} allies`);
     }
   });
-  // Anyone but an ally at or near the target brings up the coalition card too (#4234).
-  const { celts, mongols, sparta } = RACERS;
-  const cases: [who: string, turns: Record<number, number>, options?: HoldOptions][] = [['an enemy', { [mongols]: 3 }], ['an empire at Peace', { [celts]: 3 }, { metCelts: true }],
-    ['an empire you can declare War on', { [celts]: 3 }, { metCelts: true, celtsAlone: true }], ['an unmet empire', { [celts]: 3 }], ['two enemies', { [mongols]: 3, [sparta]: 8 }],
-    ['an enemy and an unmet empire', { [mongols]: 3, [celts]: 8 }], ['nobody yet, one close', { [celts]: 0 }, { metCelts: true }]];
-  for (const [who, turns, options] of cases) test(`a city under attack and the coalition card: the race column is whole with ${who} holding`, async ({ page }) => {
-    await openHolds(page, turns, options);
+  // Anyone but an ally at or near the target brings up the coalition card too (#4234). Byzantium is the one, but for the last.
+  const cases: [who: string, turn: RaceTurn, seat: number, holders: number][] = [['an enemy', 288, SEAT.india, 1], ['an empire at Peace', 288, SEAT.aztecs, 1], ['an empire you can declare War on', 288, SEAT.switzerland, 1],
+    ['an unmet empire', 288, SEAT.switzerland, 1], ['an enemy and an empire at Peace', 289, SEAT.india, 2], ['two empires at Peace', 289, SEAT.switzerland, 2], ['nobody yet, one close', 285, SEAT.switzerland, 0]];
+  for (const [who, turn, seat, holders] of cases) test(`a city under attack and the coalition card: the race column is whole with ${who} holding`, async ({ page }) => {
+    await openRace(page, turn, seat);
+    if (who === 'an unmet empire') await setUnmet(page, true);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    await expect(page.locator('.race-headline .vhc-hold')).toHaveCount(Object.values(turns).filter((n) => n > 0).length);
+    await expect(page.getByTestId('siege-alerts')).toBeVisible();
+    await expect(page.locator('.race-headline .vhc-hold')).toHaveCount(holders);
     const strip = page.locator('.lr-coalition-card').getByTestId('coalition-strip');
     await expect(strip).toBeVisible();
-    for (const control of ['open-missions', 'mission-ready']) await expect(page.getByTestId(control)).toBeVisible();
-    if (options?.celtsAlone) await expect(strip.getByTestId('join-coalition')).toBeVisible();
+    await expect(page.getByTestId('open-missions')).toBeVisible();
+    if (who === 'an empire you can declare War on') await expect(strip.getByTestId('join-coalition')).toBeVisible();
     await wholeBesideAlert(page, who);
-    if (who === 'two enemies') await shot(page, size, '80h-race-hold-coalition-city-alert');
+    if (who === 'an enemy and an empire at Peace') await shot(page, size, '80h-race-hold-coalition-city-alert');
     // A short window leaves out why War can't be declared, and the card says where it is.
     if (size.height === 600 && who === 'an empire at Peace') {
       await expect(strip.getByTestId('rival-declare-blocked')).toBeHidden();
@@ -221,22 +220,33 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
   });
 
   // The tallest cards keep every control the advisor names: two missions under way and the people's own act (#4234).
-  const both: (typeof cases)[number] = ['two rivals', { [mongols]: 3, [celts]: 8 }, { metCelts: true }];
-  const acts: [faction: string, chapter: number, holding: (typeof cases)[number], name: string, oneCanBegin?: true][] = [['Celts', 4, cases[0]!, 'hold'], ['Celts', 4, cases[1]!, 'peace'], ['Celts', 4, both, 'two-holds'], ['Celts', 4, both, 'two-holds-one-ready', true], ['Athens', 4, both, 'athens'], ['Sparta', 5, both, 'sparta']];
-  for (const [faction, chapter, [who, turns, options], name, oneCanBegin] of acts) test(`a city under attack, ${who} holding and ${oneCanBegin ? 'one mission' : 'two missions'} of ${faction} under way: every mission control stays`, async ({ page }) => {
-    const past = (city: number, city_name: string, started: number, done: number) => ({ city, city_name, started, base_population: 2, done, scoring: true as const, counts: [] });
-    const missions = { [key(1, 1)]: past(14, 'Biel', 60, 80), [key(2, 1)]: past(28, 'Bern', 90, 110), [key(3, 1)]: past(28, 'Bern', 120, 150), ...(chapter > 4 && { [key(4, 1)]: past(28, 'Bern', 160, 190) }),
-      [key(chapter, 1)]: active(28, 'Bern', 2, [0, 0, 0]), ...(!oneCanBegin && { [key(chapter, 2)]: active(37, 'St. Gallen', 2, [0, 0, 0]) }) };
-    // This save's player has done a great deed already: here it is still to do.
-    await openHolds(page, turns, { ...options, from: missionSave({ faction, missions }).replace('\\"faction_goal_done\\":true', '\\"faction_goal_done\\":false') });
+  // The player's people and missions are staged; the race is the real one.
+  // Each mission is in a city that meets its rules: Bern is the capital, Zürich is on the coast, Lucerne is neither.
+  const BERN = [1, 'Bern'] as const, ZURICH = [14, 'Zürich'] as const, LUCERNE = [16, 'Lucerne'] as const;
+  type Act = { faction: string; chapter: number; cities: (readonly [id: number, name: string])[]; turn: RaceTurn; name: string; wildCalled?: number };
+  const celts = { faction: 'Celts', chapter: 4, cities: [LUCERNE, ZURICH] }, acts: Act[] = [{ ...celts, turn: 288, name: 'one-hold' }, { ...celts, turn: 289, name: 'two-holds' },
+    { ...celts, cities: [LUCERNE], turn: 289, name: 'two-holds-one-ready' }, { ...celts, turn: 289, name: 'cooldown', wildCalled: 288 },
+    { faction: 'Athens', chapter: 4, cities: [LUCERNE, BERN], turn: 289, name: 'athens' }, { faction: 'Sparta', chapter: 7, cities: [LUCERNE, ZURICH], turn: 289, name: 'sparta' }];
+  for (const { faction, chapter, cities, turn, name, wildCalled } of acts) test(`a city under attack, rivals holding and missions under way: every mission control stays (${name})`, async ({ page }) => {
+    const past = (c: number) => ({ city: ZURICH[0], city_name: ZURICH[1], started: 30 * c + 10, base_population: 2, done: 30 * c + 35, scoring: true as const, counts: [] });
+    const missions = Object.fromEntries([...Array.from({ length: chapter - 1 }, (_, i) => [key(i + 1, 1), past(i + 1)] as const),
+      ...cities.map(([id, city], i) => [key(chapter, i + 1), { ...active(id, city, 2, [0, 0, 0]), started: 270 }] as const)]);
+    await openRace(page, turn, SEAT.switzerland, { faction, missions, ...(wildCalled && { wildCalled }) });
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await expect(page.locator('.lr-coalition-card')).toBeVisible();
     const card = page.getByTestId('sidebar-missions');
-    for (const control of [card.getByTestId('open-missions'), card.getByTestId(`side-mission-${chapter}-1`), card.getByTestId(oneCanBegin ? 'mission-ready' : `side-mission-${chapter}-2`)]) await control.click({ trial: true });
-    // Sparta's waits for a veteran: a short window says why in the button's place.
-    const act = card.locator('.goal-action-btn');
-    if (faction === 'Sparta' && size.height === 600) { await expect(act).toBeHidden(); await expect(card.locator('.goal-action-why')).toBeInViewport({ ratio: 1 }); } else if (faction !== 'Sparta') await act.click({ trial: true });
-    await wholeBesideAlert(page, who);
+    for (const control of [card.getByTestId('open-missions'), card.getByTestId(`side-mission-${chapter}-1`), card.getByTestId(cities.length < 2 ? 'mission-ready' : `side-mission-${chapter}-2`)]) await control.click({ trial: true });
+    // An act that can't be done yet gives its button's place to the reason, which has the button's hover.
+    const act = card.locator('.goal-action-btn'), why = card.locator('.goal-action-why');
+    if (faction !== 'Sparta' && !wildCalled) await act.click({ trial: true });
+    else {
+      await expect(act).toBeHidden();
+      await expect(why).toBeInViewport({ ratio: 1 });
+      await why.hover();
+      await expect(page.locator('.tip-bubble:visible')).toContainText(wildCalled ? /cities have a wild camp in their territory/ : /of 3 veterans retired/);
+      await page.mouse.move(4, 300);
+    }
+    await wholeBesideAlert(page, name);
     await page.mouse.move(4, 300);
     await shot(page, size, `80i-race-${name}-mission-controls`);
   });

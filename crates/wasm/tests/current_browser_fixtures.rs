@@ -18,6 +18,21 @@ fn current_browser_saves_load() {
                 .as_slice(),
         ),
         (
+            "race-t285",
+            include_bytes!("../../../app/e2e/saves/sim-9156-race-t285.current.legatum.gz")
+                .as_slice(),
+        ),
+        (
+            "race-t288",
+            include_bytes!("../../../app/e2e/saves/sim-9156-race-t288.current.legatum.gz")
+                .as_slice(),
+        ),
+        (
+            "race-t289",
+            include_bytes!("../../../app/e2e/saves/sim-9156-race-t289.current.legatum.gz")
+                .as_slice(),
+        ),
+        (
             "sidebar",
             include_bytes!("../../../app/e2e/saves/sidebar-mid-t117.current.legatum.gz").as_slice(),
         ),

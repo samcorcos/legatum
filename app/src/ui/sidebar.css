@@ -324,18 +324,32 @@
   }
 }
 /* Beside a city alert and a coalition card, the missions take less height and keep every control: a mission that can
-   begin shares the heading's line, and one under way is a line of its own. The coalition card leaves who is at War and why
-   you can't act now to the race table, which its Full details opens (#4234). */
+   begin shares the heading's line, and one under way is a line of its own. The coalition card leaves who is at War, why
+   you can't act now and further Alliance offers to the race table, which its Full details opens (#4234). */
 .right-sidebar .rv-coalition-details { display: none; }
 .right-sidebar .rv-coalition:focus { outline: none; }
-@media (max-height: 860px) {
+@media (max-height: 1080px) {
   .right-sidebar:has(.siege-alerts) .lr-coalition-card .rv-coalition-details { display: inline; }
+  /* One act stays here: Join, Declare War or the first Alliance offer. The other offers are in the race table. */
+  .right-sidebar:has(.siege-alerts) .lr-coalition-card .rv-coalition-actions > * ~ :is(.rival-offer, .rival-waiver) { display: none; }
+}
+@media (max-height: 860px) {
   .right-sidebar:has(.siege-alerts) .lr-coalition-card :is(.rv-coalition-wars, .rv-coalition-blocked) { display: none; }
   .right-sidebar:has(.siege-alerts) .lr-coalition-card > .rv-coalition { padding-block: 3px; }
+  /* With nothing to do here, Full details follows the last sentence. */
+  .right-sidebar:has(.siege-alerts) .lr-coalition-card > .rv-coalition:has(.rv-coalition-details:only-child) {
+    display: block;
+    & > .rv-coalition-line.muted:not(.rv-coalition-wars, .rv-coalition-blocked), & > .rv-coalition-actions { display: inline; }
+    & .rv-coalition-details { margin-left: 8px; }
+  }
   .right-sidebar:has(.siege-alerts) .lr-coalition-card .rv-coalition-actions { margin-top: 0; }
   .right-sidebar:has(.siege-alerts) .sidebar-scroll:has(> :is(.lr-coalition-card, .rv-coalition-against)) > .race-headline { padding-block: 1px; }
   .right-sidebar:has(.siege-alerts) .sidebar-scroll:has(> :is(.lr-coalition-card, .rv-coalition-against)) .vhc-hold:not(:only-child) { padding-block: 1px; }
   :root .game .right-sidebar:has(.siege-alerts) .vp > .sidebar-scroll:has(> :is(.lr-coalition-card, .rv-coalition-against)) { gap: 4px; }
+  /* This Turn gives up its spare space too, so the race column above gets it. */
+  .right-sidebar:has(.sidebar-scroll > :is(.lr-coalition-card, .rv-coalition-against)) .siege-alerts { margin-bottom: 0; padding-block: 2px; }
+  .right-sidebar:has(.siege-alerts):has(.sidebar-scroll > :is(.lr-coalition-card, .rv-coalition-against)) .sidebar-turn-more { padding-bottom: 0; }
+  .right-sidebar:has(.siege-alerts):has(.sidebar-scroll > :is(.lr-coalition-card, .rv-coalition-against)) .sidebar-turn-more summary { padding-block: 3px; }
 }
 @media (max-height: 860px) and (pointer: fine) {
   .right-sidebar:has(.siege-alerts) .lr-coalition-card .rv-coalition-actions .btn { min-height: 28px; padding-block: 3px; }
