@@ -1223,3 +1223,366 @@ fn an_ai_burns_nothing_the_turn_it_or_its_teammate_imposes_peace() {
         assert_eq!(orders.iter().filter(raze(false)).count(), 3, "{holder:?}");
     }
 }
+
+#[test]
+fn launched_pact_refuses_voluntary_limited_wars_settlement_on_missed_draw_and_keeps_forced_peace() {
+    use legatum_core::diplomacy::pact::CoalitionPact;
+
+    let build_state = |with_launched_pact: bool| {
+        let World { mut s, .. } = world(true);
+        s.turn = 44;
+        // Give B a modest VP lead (+1 VP) so `runaway_read()` exists with low score, allowing us
+        // to select a seed where the seeded `runaway_leads` draw misses.
+        legatum_core::missions::fixture::score(&mut s, B, 1);
+        let d = s.diplomacy.as_mut().unwrap();
+        let r01 = d
+            .relations
+            .iter_mut()
+            .find(|r| r.between(TeamId(0), TeamId(1)))
+            .unwrap();
+        r01.state = RelationState::War;
+        r01.effective_turn = 40; // war_age = 4 (< 8)
+        r01.war_id = Some(1);
+        r01.declarers = vec![TeamId(0)];
+        // Make Team 0 tired (`weariness = 4*3 + 15*4 = 72 >= TIRED_AT = 60`, `< WEARY = 100`)
+        // with no occupied cities and no collapse.
+        d.limited.tolls = vec![WarToll {
+            a: TeamId(0),
+            b: TeamId(1),
+            since: 40,
+            units_lost: [15, 0],
+            cities_destroyed: [0; 2],
+            countdown: None,
+        }];
+        if with_launched_pact {
+            d.limited.conquests.push(Conquest {
+                team: TeamId(1),
+                points: 3,
+                turn: 40,
+            });
+            let r12 = d
+                .relations
+                .iter_mut()
+                .find(|r| r.between(TeamId(1), TeamId(2)))
+                .unwrap();
+            r12.state = RelationState::War;
+            r12.effective_turn = 40;
+            r12.war_id = Some(1);
+            r12.declarers = vec![TeamId(0), TeamId(2)];
+            d.pact = Some(CoalitionPact {
+                target: TeamId(1),
+                members: [(TeamId(0), 39), (TeamId(2), 39)].into_iter().collect(),
+                formed_turn: 39,
+                launched: Some(40),
+            });
+        }
+        s
+    };
+
+    // Find a deterministic seed where the seeded runaway draw misses on the non-pact control
+    // (proved by the tired Hard AI accepting 0-Gold settlement quote and offering voluntary Peace).
+    let s_ctrl = build_state(false);
+    let v_ctrl = player_view(&s_ctrl, A);
+    let missed_draw_seed = (1u64..128)
+        .find(|&seed| {
+            let mut b = legatum_ai::ScriptedBrain::with_difficulty(
+                s_ctrl.player(A).faction,
+                seed,
+                A,
+                AiDifficulty::Hard,
+            );
+            let quote_ok = b.suggest_deal_gold(&v_ctrl, TeamId(1), TreatyKind::Peace, 0, 500, 500)
+                == DealSuggestion::Accepted {
+                    gold: 0,
+                    affordable: true,
+                };
+            let offers_settlement = b
+                .orders(&v_ctrl)
+                .iter()
+                .any(|o| matches!(o, Order::ProposeSettlement { to, .. } if *to == TeamId(1)));
+            quote_ok && offers_settlement
+        })
+        .expect("must find a seed where seeded runaway draw misses on control");
+
+    let make_hard = |state: &GameState| {
+        legatum_ai::ScriptedBrain::with_difficulty(
+            state.player(A).faction,
+            missed_draw_seed,
+            A,
+            AiDifficulty::Hard,
+        )
+    };
+
+    // With a launched pact targeting Team 1 (war_age = 4 < 8, no collapse) on the exact same
+    // missed-draw seed: voluntary settlement offers, quotes, and incoming answers are all refused.
+    let s_pact = build_state(true);
+    let v_pact = player_view(&s_pact, A);
+    let out_orders = make_hard(&s_pact).orders(&v_pact);
+    assert!(
+        !out_orders.iter().any(|o| matches!(
+            o,
+            Order::ProposeSettlement { to, .. }
+                | Order::ProposeTreaty {
+                    to,
+                    kind: TreatyKind::Peace,
+                    ..
+                } if *to == TeamId(1)
+        )),
+        "launched pact (< 8t) must suppress voluntary Limited Wars settlement offers: {out_orders:?}"
+    );
+    assert_eq!(
+        make_hard(&s_pact).suggest_deal_gold(&v_pact, TeamId(1), TreatyKind::Peace, 0, 999, 999),
+        DealSuggestion::Refused { reason: None },
+        "launched pact (< 8t) must refuse tired Limited Wars quote even on missed runaway draw"
+    );
+
+    // Live incoming no-cost Peace proposal from Team 1 is declined and war continues.
+    let (s_sent, _) = resolve_turn(
+        &s_pact,
+        &[(
+            B,
+            vec![Order::ProposeSettlement {
+                to: TeamId(0),
+                cities: Vec::new(),
+                impose: false,
+            }],
+        )]
+        .into(),
+    );
+    let v_sent = player_view(&s_sent, A);
+    let pid = v_sent
+        .diplomacy
+        .proposals
+        .iter()
+        .find(|p| p.kind == TreatyKind::Peace && p.from == TeamId(1))
+        .expect("incoming settlement proposal pending")
+        .id;
+    let reply_orders = make_hard(&s_sent).orders(&v_sent);
+    assert!(
+        reply_orders.iter().any(|o| matches!(
+            o,
+            Order::RespondToProposal { proposal, accept: false, .. } if *proposal == pid
+        )),
+        "launched pact (< 8t) must decline incoming tired settlement on missed runaway draw: {reply_orders:?}"
+    );
+    let (s_after_reply, _) = resolve_turn(&s_sent, &[(A, reply_orders)].into());
+    assert!(
+        s_after_reply
+            .diplomacy
+            .as_ref()
+            .unwrap()
+            .at_war(TeamId(0), TeamId(1)),
+        "war must continue after declining voluntary settlement"
+    );
+
+    // Core's forced weariness Peace is completely preserved when the war countdown expires.
+    let mut s_forced = s_pact.clone();
+    s_forced.diplomacy.as_mut().unwrap().limited.tolls[0].countdown =
+        Some(limited_wars::Countdown {
+            ends_turn: s_forced.turn,
+            tired: TeamId(0),
+            held: Vec::new(),
+        });
+    let v_forced = player_view(&s_forced, A);
+    let forced_orders = make_hard(&s_forced).orders(&v_forced);
+    let (s_after_forced, _) = resolve_turn(&s_forced, &[(A, forced_orders)].into());
+    assert_eq!(
+        s_after_forced
+            .diplomacy
+            .as_ref()
+            .unwrap()
+            .relation(TeamId(0), TeamId(1))
+            .unwrap()
+            .state,
+        RelationState::Peace,
+        "core forced weariness Peace must still take effect when the countdown ends"
+    );
+}
+
+#[test]
+fn launched_pact_uses_team_defenders_across_all_limited_wars_peace_paths() {
+    use legatum_core::diplomacy::pact::CoalitionPact;
+
+    let build_team_state = |deals: bool, teammate_defenders: bool| {
+        // D (PlayerId(3)) is A's (PlayerId(0)) teammate on TeamId(0); C is on TeamId(2).
+        let World { mut s, .. } = seats(true, &[2, 0]);
+        s.setup.deals = deals;
+        s.turn = 44;
+        for p in &mut s.players {
+            p.gold = 500;
+        }
+        // A's frontier city at (10,19) at 40/200 HP beside B's Horseman at (11,19), plus ten
+        // additional B Horsemen elsewhere so ordinary Peace scoring strongly wants Peace.
+        let low_city = city(&mut s, A, 10, 19);
+        s.cities.get_mut(&low_city).unwrap().hp = 40;
+        spawn_unit(&mut s, B, UnitKind::Horseman, at(11, 19));
+        for x in 14..=23 {
+            spawn_unit(&mut s, B, UnitKind::Horseman, at(x, 7));
+        }
+        if teammate_defenders {
+            for x in 9..=11 {
+                spawn_unit(&mut s, D, UnitKind::Spearman, at(x, 20));
+            }
+        }
+        legatum_core::visibility::update_explored(&mut s);
+
+        let d = s.diplomacy.as_mut().unwrap();
+        let r01 = d
+            .relations
+            .iter_mut()
+            .find(|r| r.between(TeamId(0), TeamId(1)))
+            .unwrap();
+        r01.state = RelationState::War;
+        r01.effective_turn = 40; // war_age = 4 (< 8)
+        r01.war_id = Some(1);
+        r01.declarers = vec![TeamId(0)];
+        let r12 = d
+            .relations
+            .iter_mut()
+            .find(|r| r.between(TeamId(1), TeamId(2)))
+            .unwrap();
+        r12.state = RelationState::War;
+        r12.effective_turn = 40;
+        r12.war_id = Some(1);
+        r12.declarers = vec![TeamId(0), TeamId(2)];
+        d.limited.tolls = vec![WarToll {
+            a: TeamId(0),
+            b: TeamId(1),
+            since: 40,
+            units_lost: [15, 0],
+            cities_destroyed: [0; 2],
+            countdown: None,
+        }];
+        d.limited.conquests.push(Conquest {
+            team: TeamId(1),
+            points: 3,
+            turn: 40,
+        });
+        d.pact = Some(CoalitionPact {
+            target: TeamId(1),
+            members: [(TeamId(0), 39), (TeamId(2), 39)].into_iter().collect(),
+            formed_turn: 39,
+            launched: Some(40),
+        });
+        s
+    };
+
+    for deals in [false, true] {
+        // 1. Teammate D's three Spearmen defend A's 40/200 HP city: team is NOT collapsing, so
+        //    launched pact (< 8t) refuses outgoing offers, quotes, and live empty settlements.
+        let s_def = build_team_state(deals, true);
+        let v_def = player_view(&s_def, A);
+        let out_def = brain(&s_def, A, AiDifficulty::Hard).orders(&v_def);
+        assert!(
+            !out_def.iter().any(|o| matches!(
+                o,
+                Order::ProposeSettlement { to, .. }
+                    | Order::ProposeTreaty {
+                        to,
+                        kind: TreatyKind::Peace,
+                        ..
+                    } if *to == TeamId(1)
+            )),
+            "deals={deals}: teammate-defended team must not offer Peace/settlement against launched pact: {out_def:?}"
+        );
+        assert_eq!(
+            brain(&s_def, A, AiDifficulty::Hard).suggest_deal_gold(
+                &v_def,
+                TeamId(1),
+                TreatyKind::Peace,
+                0,
+                500,
+                500
+            ),
+            DealSuggestion::Refused { reason: None },
+            "deals={deals}: teammate-defended team must refuse Peace quote against launched pact"
+        );
+
+        let (s_def_t45, _) = resolve_turn(
+            &s_def,
+            &[(
+                B,
+                vec![Order::ProposeSettlement {
+                    to: TeamId(0),
+                    cities: Vec::new(),
+                    impose: false,
+                }],
+            )]
+            .into(),
+        );
+        assert_eq!(
+            s_def_t45
+                .diplomacy
+                .as_ref()
+                .unwrap()
+                .pact
+                .as_ref()
+                .and_then(|p| p.launched),
+            Some(40),
+            "deals={deals}: launched pact must remain active on T45"
+        );
+        let v_def_t45 = player_view(&s_def_t45, A);
+        let pid_def = v_def_t45
+            .diplomacy
+            .proposals
+            .iter()
+            .find(|p| p.kind == TreatyKind::Peace && p.from == TeamId(1))
+            .expect("empty settlement proposal pending on T45")
+            .id;
+        let reply_def = brain(&s_def_t45, A, AiDifficulty::Hard).orders(&v_def_t45);
+        assert!(
+            reply_def.iter().any(|o| matches!(
+                o,
+                Order::RespondToProposal { proposal, accept: false, .. } if *proposal == pid_def
+            )),
+            "deals={deals}: teammate-defended team must decline incoming empty settlement on T45: {reply_def:?}"
+        );
+
+        // 2. Undefended control (without D's Spearmen): A's 40/200 HP city is collapsing, so
+        //    team collapse lifts the launched-pact veto and A can settle.
+        let s_undef = build_team_state(deals, false);
+        let v_undef = player_view(&s_undef, A);
+        assert!(
+            matches!(
+                brain(&s_undef, A, AiDifficulty::Hard).suggest_deal_gold(
+                    &v_undef,
+                    TeamId(1),
+                    TreatyKind::Peace,
+                    0,
+                    500,
+                    500
+                ),
+                DealSuggestion::Accepted { .. }
+            ),
+            "deals={deals}: undefended collapsing team must be allowed to settle against launched pact"
+        );
+        let (s_undef_t45, _) = resolve_turn(
+            &s_undef,
+            &[(
+                B,
+                vec![Order::ProposeSettlement {
+                    to: TeamId(0),
+                    cities: Vec::new(),
+                    impose: false,
+                }],
+            )]
+            .into(),
+        );
+        let v_undef_t45 = player_view(&s_undef_t45, A);
+        let pid_undef = v_undef_t45
+            .diplomacy
+            .proposals
+            .iter()
+            .find(|p| p.kind == TreatyKind::Peace && p.from == TeamId(1))
+            .expect("undefended empty settlement proposal pending on T45")
+            .id;
+        let reply_undef = brain(&s_undef_t45, A, AiDifficulty::Hard).orders(&v_undef_t45);
+        assert!(
+            reply_undef.iter().any(|o| matches!(
+                o,
+                Order::RespondToProposal { proposal, accept: true, .. } if *proposal == pid_undef
+            )),
+            "deals={deals}: undefended collapsing team must accept incoming empty settlement on T45: {reply_undef:?}"
+        );
+    }
+}

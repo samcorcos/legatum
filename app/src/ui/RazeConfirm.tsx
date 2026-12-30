@@ -1,6 +1,5 @@
-// Shared inline Raze loss confirmation (used by CityPanel's annexed Raze block and
-// CityProvinces' Pending / Occupied Raze actions so every Raze path shows identical losses,
-// Escape dismissal, and focused "Keep it").
+// Shared inline Raze loss confirmation: every Raze path shows the same losses, closes on Escape and
+// starts with "Keep it" focused.
 import { useEffect } from 'react';
 import { RULES } from '../data';
 import { backlashText, isOccupied, razeBacklash, razeCutShort } from '../limitedWars';

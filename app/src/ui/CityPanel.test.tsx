@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { playerQueue } from '../provinces';
+import { bannerMeters } from '../map/render';
 import { CityPanel } from './CityPanel';
 import { CityList } from './CityList';
 import { signed, TileFocusNote } from './bits';
@@ -868,12 +870,12 @@ it('shows all four city yields outside Tiles, keeps their source tips, and opens
   expect(useGame.getState().citiesOpen).toBe(true);
 });
 
-it('a city that neither eats nor makes Food shows 0 and no meal: in resistance, or an outpost of any empire', async () => {
+it('a city that neither eats nor makes Food shows 0 and no meal: in resistance, or occupied by any empire', async () => {
   const { city, view } = await renderCity('Switzerland', undefined, 3);
   const zero = { food: 0, production: 0, gold: 0, science: 0 };
-  const show = (owner: number, change: Partial<NonNullable<CityView['detail']>>) => {
+  const show = (owner: number, change: Partial<NonNullable<CityView['detail']>>, occupied_from?: number) => {
     const detail = { ...city.detail!, ...change, yields: { ...city.detail!.yields, total: zero, sources: [] } };
-    act(() => root.render(<CityPanel city={{ ...city, owner, detail }} view={view} />));
+    act(() => root.render(<CityPanel city={{ ...city, owner, detail, occupied_from }} view={view} />));
     act(() => container.querySelector<HTMLElement>('.cp-yield')!.click());
     const table = [...document.querySelectorAll('.bd-row')].map((e) => e.textContent!);
     act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
@@ -882,7 +884,7 @@ it('a city that neither eats nor makes Food shows 0 and no meal: in resistance, 
   };
   expect(show(0, { resistance: 2 })).toEqual(['0', false]);
   // The observer sees every empire's cities in full, beside one seat's view.
-  expect(show(1, { disposition: 'Occupied' })).toEqual(['0', false]);
+  expect(show(1, {}, 0)).toEqual(['0', false]);
   // Once resistance ends the people eat again.
   expect(show(0, { resistance: 0 })).toEqual(['−6', true]);
 });
@@ -1906,4 +1908,100 @@ it('guards blocked desktop queue moves and removes in place while preserving leg
   act(() => root.render(<CityPanel city={city} view={view} />));
   expect(btn('Remove Mill from queue').getAttribute('aria-disabled')).toBe('true');
   expect(validate).not.toHaveBeenCalled();
+});
+
+describe('a province city', () => {
+  const FORGE = { kind: 'Building', building: 'Forge' } as const;
+  async function governed() {
+    const made = await renderCity('Switzerland', undefined, 3);
+    const pick = { kind: 'Building', building: 'Granary' } as const;
+    const detail = { ...made.city.detail!, producing: pick, production_queue: [], province: 4, governed: true, governor_next: { kind: 'Building', building: 'Library' } as const };
+    const city = { ...made.city, detail };
+    const view = { ...made.view, cities: made.view.cities.map((c) => (c.id === city.id ? city : c)), rule_experiments: { provinces: true },
+      provinces: { hand_run: [], provinces: [{ id: 4, name: 'Raetia', focus: 'Balanced' as const, cities: [city.id] }], next_name: null, replacements: [], offer: false } };
+    useGame.setState({ views: [view], orders: [[]] });
+    act(() => root.render(<CityPanel city={city} view={view} />));
+    return { city, view, pick };
+  }
+
+  it('names its province, says who chose the build and what comes next, and offers no Automate', async () => {
+    await governed();
+    const text = container.textContent!;
+    expect(text).toContain('Raetia');
+    expect(text).toContain('The governor chose this: +10% Production.');
+    expect(text).toContain('Library');
+    expect(container.querySelector('[data-advisor-target="automate"]')).toBeNull();
+  });
+
+  it('orders a focus, and takes the order back when the old one is chosen again', async () => {
+    await governed();
+    const pick = (name: string) => act(() => [...container.querySelectorAll<HTMLButtonElement>('[data-testid="province-focus"] button')].find((b) => b.textContent === name)!.click());
+    pick('Industry');
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProvinceFocus', province: 4, focus: 'Industry' }]);
+    pick('Balanced');
+    expect(useGame.getState().orders[0]).toEqual([]);
+  });
+
+  it('never sends the governor’s build back as the player’s order once something goes ahead of it', async () => {
+    const { city, pick } = await governed();
+    expect(playerQueue(city, [pick], [FORGE, pick])).toEqual([FORGE]);
+    // Work behind it leaves it first, where it keeps its boost.
+    expect(playerQueue(city, [pick], [pick, FORGE])).toEqual([pick, FORGE]);
+  });
+});
+
+it('calls a city held under Limited wars occupied, and offers to impose Peace once it can', async () => {
+  const client = new FixtureClient();
+  await client.newGame(await client.standardSetup('42', 'Rome', 'Germany', 'Ada', 'Bo'));
+  const view = structuredClone(client.view(0)), city = view.cities.find((c) => c.owner === view.me)!;
+  city.detail!.producing = null;
+  city.occupied_from = 1;
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.querySelector('.cp-kicker')!.textContent).toBe('Occupied city');
+  expect(container.querySelector('[data-testid="occupied-peace"]')!.textContent).toBe('Settle it at Peace');
+  const tired = { total: 0, turns: 0, units: 0, cities: 0 };
+  view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, wars: [{ enemy: view.players.find((p) => p.id === 1)!.team, mine: tired, theirs: tired, impose: true, cities: [] }] };
+  act(() => root.render(<CityPanel city={city} view={{ ...view }} />));
+  expect(container.querySelector('[data-testid="occupied-peace"]')!.textContent).toBe('Impose Peace');
+  expect(bannerMeters(city, 'Germany')).toEqual([expect.objectContaining({ text: 'Occupied', paused: true })]);
+  act(() => root.render(<CityList view={view} />));
+  expect(container.querySelector('.city-list-production')!.textContent).toBe('Occupied');
+});
+
+it('says what razing an occupied city costs before the click, and lets it be stopped', async () => {
+  const { view, city } = await renderCity('Germany');
+  view.rule_experiments = { ...view.rule_experiments, limited_wars: true };
+  view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, conquests: [], wars: [] } as never;
+  Object.assign(city, { is_capital: false, original_capital: false, founder: 1, population: 3, occupied_from: 1, occupation_lock: 1 });
+  Object.assign(city.detail!, { captured: true, producing: null, raze_blocker: undefined });
+  const render = () => act(() => root.render(<CityPanel city={city} view={view} />));
+  render();
+  const button = (name: string) => [...container.querySelectorAll('button')].find((b) => b.textContent === name)!;
+  expect(container.querySelector('[data-testid="occupied-city-card"]')).not.toBeNull();
+  expect(container.querySelector('[data-testid="city-raze"]')!.textContent).toContain('counts as 1 conquest');
+  expect(container.textContent).not.toContain('Food, Gold and Science continue');
+  act(() => { button('Raze city').click(); });
+  const confirm = container.querySelector('[data-testid="raze-confirm"]')!.textContent!;
+  for (const said of ['destroyed in 3 turns', 'Your army must hold it', 'sign Peace first', 'no land and no VP', 'Neighbours count it as a conquest', 'Your conquests: 0 → 1']) {
+    expect(confirm).toContain(said);
+  }
+  expect(confirm).not.toContain('Growth stops');
+  // Peace due this turn: only one population burns, for its Gold, and nothing is conquered.
+  const wars = [{ enemy: view.players[1]!.team, mine: { total: 100 }, theirs: { total: 0 }, ends_turn: view.turn }];
+  const peace = structuredClone(view);
+  peace.diplomacy.limited!.wars = wars as never;
+  act(() => root.render(<CityPanel city={peace.cities.find((c) => c.id === city.id)!} view={peace} />));
+  const cut = container.querySelector('[data-testid="raze-confirm"]')!.textContent!;
+  expect(cut).toContain(`Peace comes at the end of turn ${view.turn}, before the city is gone. It loses 1 population.`);
+  expect(cut).toContain('+10 Gold in all');
+  expect(cut).not.toContain('conquest');
+  render();
+  act(() => { container.querySelector<HTMLButtonElement>('[data-testid="raze-confirm-go"]')!.click(); });
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'Raze', city: city.id, razing: true }]);
+  city.razing = true;
+  useGame.setState({ orders: [[]] });
+  render();
+  expect(container.querySelector('[data-testid="city-raze"]')!.textContent).toContain('your army must stay');
+  act(() => { button('Stop razing').click(); });
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'Raze', city: city.id, razing: false }]);
 });

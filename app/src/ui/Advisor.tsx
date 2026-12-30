@@ -99,9 +99,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'ping': return first('[data-testid="ping-button"]');
     case 'autoFire': return action(/^Auto-fire from city/i);
     case 'automate': return first('.city-panel [data-advisor="automate"]');
-    case 'provinceOverride': return first('.city-panel [data-advisor="provinceOverride"]');
-    case 'provinceProgramme': return first('.city-panel [data-advisor="provinceProgramme"]');
-    case 'conquestDisposition': return first('.city-panel [data-advisor="conquestDisposition"]');
+    case 'provinceFocus': return first('.city-panel [data-advisor="provinceFocus"]');
     case 'openCity': return first('[data-testid="unit-open-city"] button');
     // The sidebar's line for a mission that can begin.
     case 'missions': return first('[data-testid="mission-ready"]', '[data-testid="sidebar-missions"]');
@@ -234,7 +232,7 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
 }
 
 /** Controls in the city or unit panel. */
-const PANEL_CONTROLS = new Set(['ranged', 'pillage', 'heal', 'upgrade', 'siege', 'airRecon', 'autoFire', 'promote', 'renameVeteran', 'automate', 'provinceProgramme', 'buyCity', 'buyTile', 'egyptGrow']);
+const PANEL_CONTROLS = new Set(['ranged', 'pillage', 'heal', 'upgrade', 'siege', 'airRecon', 'autoFire', 'promote', 'renameVeteran', 'automate', 'provinceFocus', 'buyCity', 'buyTile', 'egyptGrow']);
 
 /** Leave one hex radius beyond the target tile when placing the card. */
 export function tileCardBlocker(x: number, y: number, radius: number): DOMRect {
@@ -621,6 +619,7 @@ export function Advisor() {
   const [foot, setFoot] = useState<{ key: string; rect: PlacementBox; expanded: boolean } | null>(null);
   const showFullCard = useCallback(() => setFoot(null), []);
   const decided = useRef('');
+  const tried = useRef('');
   const compact = foot && !foot.expanded && placementMode === 'desktop';
   const committedPlacement = useRef<AdvisorPlacement>(placement);
   const lastPlacementKey = useRef<{ key: string; modal: HTMLDialogElement | null }>({ key: '', modal: null });
@@ -689,6 +688,7 @@ export function Advisor() {
           column.left, column.top, column.width, bottom].join(':') : '';
         if (foot && foot.key !== layout) {
           decided.current = '';
+          tried.current = '';
           setFoot(null);
           return;
         }
@@ -869,17 +869,21 @@ export function Advisor() {
         }
         if (nextLeft === null && slot < centre) nextLeft = slot + box.width / 2;
         nextPlacement = { kind: 'desktop', top: next, left: nextLeft };
-        if (layout !== decided.current) {
+        const full = new DOMRect((nextLeft ?? innerWidth / 2) - box.width / 2, next ?? home, box.width, box.height);
+        // The map can start to move just after the choice and push the full card over the open panel. Choose again once it
+        // rests, unless the strip was already tried here and its text did not fit.
+        const pushed = tried.current !== layout && !panning && cardCovers(panels, full);
+        if (layout !== decided.current || pushed) {
           decided.current = layout;
           // Keep at least 110px of usable panel, as for a connection banner over the dock.
           if (column && column.height > 110 + 72) {
-            const full = new DOMRect((nextLeft ?? innerWidth / 2) - box.width / 2, next ?? home, box.width, box.height);
             const strip = new DOMRect(column.left, bottom - 64, column.width, 64);
             const outside = panelElements.filter((e) => e !== panel).map((e) => e.getBoundingClientRect());
             const needsStrip = relaxedCities || cardCovers(panels, full);
             // A card held during a pan can still need the city retry at rest. Decide again then.
             if (panning && !needsStrip) decided.current = '';
             if (needsStrip && !cardCovers(outside, strip)) {
+              tried.current = layout;
               setFoot({ key: layout, rect: strip, expanded: false });
             }
           }

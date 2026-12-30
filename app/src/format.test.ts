@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { copyIssuesIn } from './test/textArtifacts';
 import { FixtureClient } from './test/fixtureEngine';
 import { tileIndex } from './hex';
 import type { Event, Faction, PlayerView, ProductionItem, UnitKind } from './types';
@@ -623,6 +624,24 @@ describe('event formatting', () => {
     expect(formatEvent(events[1], victim).text).toBe('The Mongols allied with Athens and joined its war against you');
     const twin = { ...victim, empireName: () => 'Mongols · AI 7' };
     expect(formatEvent(events[1], twin).text).toMatch(/^The Mongols · AI 7 allied with the Mongols · AI 7 and joined their war against you/);
+  });
+
+  it('keeps other teams’ melee reports short and the attack origin on the map (#4194)', () => {
+    const attacker_at = { q: 2, r: 1 };
+    const clash = { ...battle, attacker: 42, attacker_owner: 2, attacker_at, meeting: true, defender_hp_after: 45,
+      defender: { kind: 'Unit', unit: 9, owner: 3, unit_kind: 'Spearman' } } as const;
+    const view: ReportContext = { ...ctx, empireOf: (p) => p === 2 ? 'Athens' : 'Aztecs',
+      playerFaction: (p) => p === 3 ? 'Aztecs' : undefined, place: () => '10 tiles E of Karakorum' };
+    const athens = formatEvent(clash, view);
+    const camp = formatEvent({ ...clash, meeting: false, defender: { ...clash.defender, owner: 255 } },
+      { ...view, empireOf: () => 'Mongols', campAt: () => true, place: () => '7 tiles S of Bern' });
+    expect(athens.text).toBe("Athens' unit clashed with the Aztecs' Eagle Warrior 10 tiles E of Karakorum. Losses: the unit −12 health, the Eagle Warrior −55 health (88 vs 45 health left).");
+    expect(camp.text).toBe("The Mongols' unit attacked the Barbarian Spearman at the camp 7 tiles S of Bern. Losses: the unit −12 health, the Spearman −55 health (88 vs 45 health left).");
+    for (const report of [athens, camp]) {
+      expect(copyIssuesIn(report.text)).toEqual([]);
+      expect(report.from).toEqual(attacker_at);
+    }
+    expect(formatEvent(clash, { ...view, team: [0, 3] }).text).toContain(', from 1 tile W:');
   });
 
   it('marks ranged and meeting engagements', () => {

@@ -412,15 +412,8 @@ pub fn visible_events(
                         || at(*pos)
                         || ours_by_law.contains(city)
                 }
-                Event::ProvinceFormed {
-                    owner,
-                    seat,
-                    at: pos,
-                    ..
-                } => teammates.contains(owner) || cities.contains(seat) || at(*pos),
-                Event::CityDispositionSet { owner, city, .. } => {
-                    teammates.contains(owner) || cities.contains(city)
-                }
+                // How an empire groups its cities is its own business.
+                Event::ProvinceFormed { owner, .. } => teammates.contains(owner),
                 Event::CityBombarded {
                     owner, by, at: pos, ..
                 } => teammates.contains(owner) || teammates.contains(by) || at(*pos),

@@ -69,9 +69,9 @@ import { WhereToBuild, WhereToBuildLine } from './WhereToBuild';
 import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { useCoarsePointer } from './useCoarsePointer';
 import { ammoniaPlant, cityCorridors, cityHasWorkingFactory, cityHasWorkingForge, corridorCityName, formatSupplyNeeds, isIndustryMode, unitIndustrySupplyKinds } from '../industry';
-import { CityDispositionSection, CityProvinceSection } from './CityProvinces';
-import { isOccupied, razeCutShort } from '../limitedWars';
-import { foodEaten, isProvinceManagedMember } from '../provinces';
+import { FocusPicker } from './ProvinceControls';
+import { isOccupied, occupiedLine as heldLine, razeCutShort, settleButton } from '../limitedWars';
+import { foodEaten, governedNote, governorNext, onlyGovernor, OWN_PICK_NOTE, playerQueue, provinceOf, provincesOn, runsItself } from '../provinces';
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
@@ -559,7 +559,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const whyUnavailable = (u: UnavailableOption) => unavailableText(u, city.name, city.population, growth, itemName(u.item, faction), foodTaken?.short);
   const standingQueue = [...(d.producing ? [d.producing] : []), ...(d.production_queue ?? [])];
   const queueSig = queue.map(itemKey).join('|');
-  const changeQueue = (items: ProductionItem[]) => { setQueueNotice(null); editOrders((o) => setProductionQueue(o, city.id, items, standingQueue), 'queue'); };
+  const changeQueue = (items: ProductionItem[]) => { setQueueNotice(null); editOrders((o) => setProductionQueue(o, city.id, playerQueue(city, queue, items), standingQueue), 'queue'); };
   const refuseQueueEdit = (text: string) => { feel.invalid(); setQueueNotice({ city: city.id, queueSig, text }); };
   const queueEditCtx = { producing: d.producing, buildings: d.buildings, options: listOptions, unavailable: listUnavailable, nameOf: placedName };
   const append = (item: ProductionItem, from?: Element | null) => {
@@ -1094,13 +1094,14 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     ? 'Earns Gold while further investment would not pay back soon enough. Automate picks again at Ready.'
     : autoPick.kind === 'Project' ? 'Grows sooner to work another tile. Automate picks again at Ready.'
       : 'Invests in income and useful growth. Automate picks again at Ready.';
+  const automatable = !provincesOn(view) && !d.colony;
   const autoSelect = <button type="button" className="btn" id={`city-automation-${city.id}`} data-advisor="automate"
     aria-label={`Automate ${city.name}`} aria-pressed={!!buildFocus} title="Chooses economic buildings and tile improvements. Your queue goes first."
     disabled={view.finished} onClick={() => editOrders((list) => setCityAutomation(list, city.id, buildFocus ? null : 'Economy'))}>
     Automate <kbd className="kbd">I</kbd>
   </button>;
   const autoReason = buildFocus && !idleChoice ? <p className="cp-automation-reason">Your queue goes first. When it empties, the city chooses economic investments.</p> : null;
-  const automationRow = !observerActive && city.owner === view.me ? <section className="cp-automation" aria-label="City building automation">
+  const automationRow = automatable && !observerActive && city.owner === view.me ? <section className="cp-automation" aria-label="City building automation">
     {autoSelect}
     {autoReason}
   </section> : null;
@@ -1135,7 +1136,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   }
 
   const wallsBlocked = !!d.walls_blocked && isWallsWork(producing);
-  const stopBuild = !observerActive && city.owner === view.me && queue.length > 0 && (producing || (waitingQueue)) && (() => {
+  const stopBuild = !observerActive && city.owner === view.me && queue.length > 0 && !onlyGovernor(city, queue) && (producing || (waitingQueue)) && (() => {
     // One click to stop the active build (user, 2026-11-01): the next queued item that can start takes over, or the city goes idle.
     const headItem = producing ?? queue[0];
     if (!headItem) return null;
@@ -1177,13 +1178,14 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       <Tip content={`Gold available for purchases this turn. Gold/turn: ${signed(view.economy.gold_per_turn.total)}.`}><span><Amount n={purchases.gold} unit="Gold" /> to spend</span></Tip>
     </div>}
     {saving && <p className="cp-saving" data-testid="saving-warning">{saving}</p>}
-    {idleChoice && <div className="cp-automation-inline" role="group" aria-label="City building automation">
+    {idleChoice && automatable && <div className="cp-automation-inline" role="group" aria-label="City building automation">
       {autoSelect}
     </div>}
   </div>;
-  const unannexedOutpost = Boolean((view.rule_experiments?.provinces || isOccupied(city)) && city.owner === view.me && d.disposition && d.disposition !== 'Annexed');
-  const provinceManaged = isProvinceManagedMember(view, city, orders);
-  const provinceProps = { view, city, orders, faction: owner?.faction, noGold, producing, razeTurns, observerActive };
+  const enemy = view.players.find((p) => p.id === city.occupied_from)?.team;
+  const held = isOccupied(city) && city.owner === view.me;
+  const province = held || city.owner !== view.me ? undefined : provinceOf(view, city.id);
+  const next = province ? governorNext(view, city, orders, queue) : null;
   const tombFinishes = tombStopped && !!producing && buildTurns === 1;
   const nowBlock = <>
       <div className="cp-block">
@@ -1210,6 +1212,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
           </span>}
           value={storedProduction} max={waitingCap !== null ? Math.max(1, waitingCap) : pendingQueue ? producing ? option?.cost ?? d.production_cost ?? 1 : d.idle_production_cap : d.production_cost ?? d.idle_production_cap} />
 
+        {province && d.governed && !buildChanged && <div className="cp-now-mission" data-testid="now-governed">{governedNote(faction, d.producing)}</div>}
+        {province && !producing && !waitingQueue && <div className="cp-now-mission">The governor picks at turn end.</div>}
         {missionNote && <div className="cp-now-mission" data-testid="now-mission"><Icon name={MISSION_ICON} size={12} className="ui-mark" />{missionNote}</div>}
         {wallsBlocked && !tombStopped && <div className="cp-now-blocked" data-testid="now-walls-under-attack" role="status"><Icon name="ui-alert" size={11} className="ui-mark" />{WALLS_UNDER_ATTACK_NOTE}</div>}
 
@@ -1258,7 +1262,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
           </Tip>
         ) : (
           <Tip key={k} content={<YieldSourceTable yields={yields} k={k} population={eaten ? city.population : undefined} />} summary={<CityYieldHover yields={yields} k={k} eaten={k === 'food' && eaten ? eaten : undefined} />} className="cp-yield" placement="top">
-            {/* Food is what is left after the population eats, so a starving city reads negative (8.9.23 review: a gross "+2 Food" beside "losing population"). Unannexed outposts and cities in resistance neither eat nor grow. */}
+            {/* Food is what is left after the population eats, so a starving city reads negative (8.9.23 review: a gross "+2 Food" beside "losing population"). Occupied cities and cities in resistance neither eat nor grow. */}
             <span><YieldIcon k={k} size={15} /> <b className={k === 'food' && surplus < 0 ? 'neg' : undefined} data-testid={k === 'food' ? 'city-food-net' : undefined}>{k === 'food' ? signed(surplus) : yields.total[k]}</b></span>
             <span className="cp-yield-l">{YIELD_LABEL[k]}</span>
           </Tip>
@@ -1271,15 +1275,19 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       </div>}
       </>)}
       {status}
-      {!observerActive && city.owner === view.me && !unannexedOutpost && !provinceManaged && !occupiedLine && !effectiveRazing && !view.finished && <AskCity key={city.id}
+      {!observerActive && city.owner === view.me && !held && !runsItself(view, city) && !occupiedLine && !effectiveRazing && !view.finished && <AskCity key={city.id}
         view={view} cityId={city.id} orders={orders} surplus={surplus} faction={faction} yields={yields} idle={d.idle_yields ?? d.yields} queue={queue} producing={producing}
         turns={buildTurns} warning={productionWarning} options={d.resistance > 0 ? [] : [...listOptions.filter(o => o.item.kind === 'Building'), ...directImprovementOptions, ...terrainPlaceCards]} />}
       {d.colony ? <section className="cp-block" data-testid="colony-status">
         <b>Colony · Automatic development</b>
         <p>This colony improves deposits for your empire and chooses its own builds. Send military units to defend it.</p>
-      </section> : <CityDispositionSection {...provinceProps} />}
-      {unannexedOutpost && isOccupied(city) && !observerActive && razeControl}
-      {!unannexedOutpost && !provinceManaged && !idleChoice && automationRow}
+      </section> : held && <section className="cp-block pv-card" data-testid="occupied-city-card" aria-label={`${city.name} is occupied`}>
+        <p className="pv-note">{heldLine(view, city)}</p>
+        {!observerActive && enemy !== undefined && <button type="button" className="btn primary" data-testid="occupied-peace" disabled={view.finished}
+          onClick={() => useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team: enemy, kind: 'Peace' } })}>{settleButton(view, enemy)}</button>}
+      </section>}
+      {held && !observerActive && razeControl}
+      {!held && !idleChoice && automationRow}
       {city.owner === view.me && based.length > 0 && <div className="city-hangar" aria-label={`City hangar: ${based.length} of ${hangarCap} slots used`} data-testid="city-hangar">
         {/* A capacity of 2 or 3 is a slot count: one slot per place, filled with the aircraft's icon and a health tick, empty slots outlined. */}
         <Tip content={`Aircraft based in ${city.name}: ${based.length} of ${hangarCap} hangar slots used.`}><b>Hangar</b></Tip>
@@ -1309,7 +1317,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
             turns={`${d.resistance} turn${d.resistance === 1 ? '' : 's'} left`} />
         </Tip>
       )}
-      {!unannexedOutpost && <div className="cp-progress" data-testid="city-progress">
+      {!held && <div className="cp-progress" data-testid="city-progress">
         <div className="cp-progress-cell cp-territory-bar" onPointerEnter={() => setClaimHover(true)} onPointerLeave={() => setClaimHover(false)}
           onFocus={() => setClaimHover(true)} onBlur={() => setClaimHover(false)}>
           <Tip as="div" content={growthTip} summary={growthHeld ?? `Grows at ${d.growth_threshold} Food. Each growth claims one more tile.`}>
@@ -1340,18 +1348,23 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         </details>
         {city.owner === view.me && <button className="link cp-compare" onClick={() => useGame.getState().set({ citiesOpen: true })}>Compare cities <kbd>C</kbd></button>}
       </div>
-      {/* A building city (or an abstracted Province member, whose picker is hidden) has no picker header, so the tile purchase sits right under the tile count. */}
-      {!d.colony && !unannexedOutpost && (!idleChoice || provinceManaged) && !occupiedLine && buyTile('territory')}
+      {/* A building city has no picker header, so the tile purchase sits right under the tile count. */}
+      {!d.colony && !held && !idleChoice && !occupiedLine && buyTile('territory')}
 
-      {!d.colony && !unannexedOutpost && <CityProvinceSection {...provinceProps} />}
-      {!unannexedOutpost && nowBlock}
+      {province && <section className="cp-block pv-card" data-testid="city-province" aria-label={province.name}>
+        <div className="pv-card-head"><b>{province.name}</b><small>Its governor puts first:</small></div>
+        <FocusPicker province={province} orders={orders} disabled={observerActive || view.finished} />
+      </section>}
+      {!held && nowBlock}
 
-      {!d.colony && !observerActive && !unannexedOutpost && <>
-      {/* The production queue: its own section under "Now producing", never hidden on manual cities; hidden when empty on abstracted Province members. */}
-      {city.owner === view.me && !(provinceManaged && queue.length === 0) && <section className="cp-block production-queue" data-testid="production-queue" aria-label="Production queue">
+      {!d.colony && !observerActive && !held && <>
+      {/* The production queue: its own section under "Now producing", never hidden. */}
+      {city.owner === view.me && <section className="cp-block production-queue" data-testid="production-queue" aria-label="Production queue">
         {/* The first item is the one in "Now producing" above, so it is not listed twice; the rows start at #2 and the up arrow on #2 swaps it in. */}
         {queue.length <= 1 && missionFirst
           ? <><div className="queue-head"><span className="lbl">Next</span></div>{missionFirst}</>
+          : next
+          ? <p className="queue-empty" data-testid="governor-next"><span className="lbl">Next</span> {next} · the governor’s choice</p>
           : queue.length === 0
           ? <p className="queue-empty"><span className="lbl">Queue</span> Empty{!occupiedLine && ' · add from the list below'}</p>
           : queue.length === 1
@@ -1441,12 +1454,13 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       </section>}
 
       {!d.colony && razeControl}
-      {occupiedLine ? <><p className="hint warn" data-testid="city-occupied">{occupiedLine}.{!isOccupied(city) && ' Food, Gold and Science continue.'}{view.diplomacy?.limited && ' In Limited Wars (Beta), if the garrison dies, replace it with your own military unit by the end of movement or lose the city.'}</p></> : provinceManaged ? null : <>
+      {occupiedLine ? <><p className="hint warn" data-testid="city-occupied">{occupiedLine}.{!isOccupied(city) && ' Food, Gold and Science continue.'}{view.diplomacy?.limited && ' In Limited Wars (Beta), if the garrison dies, replace it with your own military unit by the end of movement or lose the city.'}</p></> : <>
       <div className="cp-block production-choose-block">
         {/* How Build and Queue differ is one hover away, so the choices start right under the title. */}
-        <Tip as="div" className="cp-choose-title" content={autoPickReason ?? BUILD_RULE}>{autoHeading ?? (tombStopped ? 'Queue for after the Royal Tomb' : `Choose what ${city.name} builds`)}</Tip>
+        <Tip as="div" className="cp-choose-title" content={autoPickReason ?? BUILD_RULE}>{autoHeading ?? (province ? 'Choose a build yourself' : tombStopped ? 'Queue for after the Royal Tomb' : `Choose what ${city.name} builds`)}</Tip>
         {!touch && !autoHeading && !tombStopped && <span className="cp-queue-hint" data-testid="queue-hint">Shift+click to queue</span>}
       </div>
+      {province && <p className="hint" data-testid="own-pick-note">{OWN_PICK_NOTE}</p>}
       {tombStopped && <p className="hint" data-testid="city-tomb-picker">You can still buy with Gold.</p>}
       {buyline}
       {idleChoice && buyTile('row')}
