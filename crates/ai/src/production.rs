@@ -12482,6 +12482,9 @@ mod coastal_fish_tests {
         }
         let reserves = |v: &legatum_core::PlayerView| -> Vec<Order> {
             let mut p = crate::fixture::planner(v, 1);
+            p.difficulty = AiDifficulty::Hard;
+            p.decisions =
+                crate::DecisionParams::builtin_for_difficulty(Faction::Germany, AiDifficulty::Hard);
             p.keep_for_units(&super::Tally {
                 army: 4,
                 rangers: 0,
