@@ -7,8 +7,8 @@
 //!   progress sets its materials aside and pays when it finishes, so switching away returns them.
 //! - **No upkeep.** Nothing that stands uses anything.
 //! - **Works.** Forges, Munitions Works, Factories and Chip Fabs turn materials into goods each
-//!   turn. They leave [`KEPT`] of each material alone, so there is always something to build with
-//!   or sell.
+//!   turn, after deals are signed. They leave [`KEPT`] of each material alone, and what the empire's
+//!   open offers promise, so there is always something to build with or sell.
 //! - **Trade.** A deal moves a lump once, when it is signed (`diplomacy::add_deal_resources`).
 
 use crate::economy::Reason;
@@ -421,7 +421,10 @@ fn income_from(
         .chain(GOODS)
         .map(|kind| {
             let gain = out.get(&kind).map_or(0, |b| b.total);
-            (kind, self::free(state, p, kind, None) + gain)
+            let promised = kind
+                .as_resource()
+                .map_or(0, |r| crate::diplomacy::promised(state, p, r));
+            (kind, self::free(state, p, kind, None) - promised + gain)
         })
         .collect();
     for good in GOODS {

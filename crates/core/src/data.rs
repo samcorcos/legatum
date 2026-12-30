@@ -1155,10 +1155,7 @@ pub fn tech_card_effect_list(
                 "Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them",
                 Other,
             ),
-            (
-                "Stealth aircraft use Silicon instead of Oil",
-                Other,
-            ),
+            ("Stealth aircraft use Silicon instead of Oil", Other),
             ("Hangars hold 3 aircraft", Other),
         ],
         RecursiveAi => &[

@@ -81,7 +81,7 @@ Plains or Hills, Copper +2 Gold on Hills, Fish +2 Food on Coast, placed sparsely
 - **When a city changes hands,** the stockpile stays with its old owner; a build whose materials are not there is dropped (`stockpile::build_unpaid`).
 - **View:** `PlayerView.stockpiles: Vec<StockpileView>` (`held`, `set_aside`, `income` with a line per source, `hint`, `deposits`; `free()`, `affordable()`), own empire only. `ProductionOption.resource_blocker`; `UnitView.upgrade_supply_needs`, `upgrade_supply_blocker`, `upgrade_held_back`. What others could sell is in `diplomacy.md`.
 
-**Works (Industry; `stockpile::recipe`, `runs`, `income_from`).** At the end of each turn, after deposits pay in, works turn materials into goods in this order, so one turn can run the whole chain. They leave 10 of every input (`stockpile::KEPT`) and never use what a build has set aside. They stop in a resisting city and in an unannexed outpost, garrisoned or not (`resources::building_is_working`, `provinces::buildings_dormant`).
+**Works (Industry; `stockpile::recipe`, `runs`, `income_from`).** At the end of each turn, after deposits pay in, works turn materials into goods in this order, so one turn can run the whole chain. They leave 10 of every input (`stockpile::KEPT`) and never use what a build has set aside or an open offer promises (`diplomacy::promised`). Deals are signed before the works run. They stop in a resisting city and in an unannexed outpost, garrisoned or not (`resources::building_is_working`, `provinces::buildings_dormant`).
 
 | Works | Technology, cost | Each turn | Building it costs |
 |---|---|---|---|
