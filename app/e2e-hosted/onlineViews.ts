@@ -71,7 +71,10 @@ function lastStandOn(seed: number) {
       const { players }: PlayerView = JSON.parse(game.observer_view_for(1));
       // The test watches the other seats next, so they must still be playing.
       if (result.finished || players.some(p => p.id !== 1 && !p.alive)) return;
-      if (!players[1].alive) return lawful.length === 1 && lawful[0].owner !== 1 ? { game: save, turn } : undefined;
+      if (!players[1].alive) {
+        const told = result.events.some(e => e.type === 'PlayerEliminated' && e.player === 1);
+        return told && lawful.length === 1 && lawful[0].owner !== 1 ? { game: save, turn } : undefined;
+      }
     }
   } finally { game.free(); }
 }

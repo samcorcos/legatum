@@ -251,13 +251,14 @@ pub fn hide_unmet(view: &mut PlayerView) {
     });
     // Explored land and an ally's borrowed sight show cities of empires we have not met. What marks one people's
     // work there stays hidden; Great Works anyone may build are public.
-    // An empire that founded, lost or first held a city of someone else stays unnamed there.
+    // An empire that founded, lost or first held a city of someone else stays unnamed there, our own cities included.
     let once = |c: &CityView| {
         [
             c.founder,
             c.original_capital_of,
             c.occupied_from,
             c.occupation_lock,
+            c.detail.as_ref().and_then(|d| d.former_owner),
         ]
     };
     let named = |c: &CityView| {
@@ -288,6 +289,10 @@ pub fn hide_unmet(view: &mut PlayerView) {
                 } else {
                     unnamed(*p, Some(owner))
                 };
+            }
+            let former = c.detail.as_ref().and_then(|d| d.former_owner);
+            if let (Some(p), Some(d)) = (former.filter(|p| of_unmet(*p)), &mut c.detail) {
+                d.former_owner = Some(unnamed(p, Some(owner)));
             }
             if !of_unmet(owner) {
                 continue;
@@ -334,6 +339,10 @@ pub fn hide_unmet(view: &mut PlayerView) {
         for (_, p) in &mut view.research.era_firsts {
             *p = unnamed(*p, None);
         }
+    }
+    // The prompt says "an unknown empire shared its learning".
+    if let Some(from) = (view.actions.free_techs.as_mut()).and_then(|f| f.from.as_mut()) {
+        *from = unnamed(*from, None);
     }
     for c in &mut view.campaigns {
         c.owner = seats.of(c.owner);

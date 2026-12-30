@@ -674,6 +674,45 @@ fn a_city_does_not_say_it_is_the_only_one_of_an_unmet_empire() {
     assert!(brain_views(&s).iter().all(|v| marked(v) == 1));
 }
 
+#[test]
+fn a_shared_learning_does_not_say_which_unmet_empire_sent_it() {
+    let with = |x: u8| {
+        let mut s = game(Faction::Sparta);
+        let p = s.player_mut(ME);
+        (p.free_techs_pending, p.free_techs_from) = (2, Some(PlayerId(x)));
+        s
+    };
+    let from = |v: &PlayerView| v.actions.free_techs.as_ref().unwrap().from;
+    let (a, b) = (with(2), with(3));
+    assert_ne!(from(&player_view(&a, ME)), from(&player_view(&b, ME)));
+    assert_eq!(brain_views(&a), brain_views(&b));
+    // An empire we know is still named.
+    assert!((brain_views(&with(1)).iter()).all(|v| from(v) == Some(MET)));
+}
+
+/// We bought or were ceded a city that an empire we never met founded, so no capture of ours is on record.
+#[test]
+fn a_city_we_own_does_not_say_which_unmet_empire_founded_it() {
+    let with = |x: u8| {
+        let mut s = game(Faction::Sparta);
+        let at = s.units.values().find(|u| u.owner == ME).unwrap().pos;
+        let settler = crate::game::spawn_unit(&mut s, ME, crate::UnitKind::Settler, at);
+        let city = crate::rules::cities::found_city(&mut s, settler, &mut Vec::new()).unwrap();
+        s.cities.get_mut(&city).unwrap().founder = PlayerId(x);
+        s
+    };
+    let past = |v: &PlayerView| {
+        let c = v.cities.iter().find(|c| c.owner == ME).unwrap();
+        (c.founder, c.detail.as_ref().unwrap().former_owner)
+    };
+    let (a, b) = (with(2), with(3));
+    assert_eq!(past(&player_view(&a, ME)).1, Some(PlayerId(2)));
+    assert_eq!(past(&player_view(&b, ME)).1, Some(PlayerId(3)));
+    assert_eq!(brain_views(&a), brain_views(&b));
+    // It is still a city somebody else founded.
+    assert!((brain_views(&a).iter()).all(|v| past(v).1.is_some_and(|p| p != ME && p != MET)));
+}
+
 /// Two unmet empires known only from an air battle an ally saw: one struck, one intercepted with a Fighter.
 #[test]
 fn two_air_reports_of_one_turn_do_not_say_whose_they_are() {
