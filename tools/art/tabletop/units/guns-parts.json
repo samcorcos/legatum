@@ -5,6 +5,7 @@
     "length": 5.78,
     "elevation": 38,
     "sources": [
+      "Service Handbook of the 155-mm Howitzer Materiel, Model of 1918, pp. 47 and 173. The trail is lifted and the sleigh retracted for travel. The 1.18 m shift is a model estimate within the published 1.305 m recoil stroke. https://www.bulletpicker.com/pdf/ODN-2017.pdf",
       "Handbook of Artillery, US Ordnance Department, May 1920, pages 211 to 221: table of dimensions, and scale drawings 'Traveling position' and 'Section, in battery'. https://archive.org/details/handbookofartill00unitrich",
       "https://en.wikipedia.org/wiki/Canon_de_155_C_mod%C3%A8le_1917_Schneider (length, barrel) and its photographs, for the shield and the breech"
     ],
@@ -30,6 +31,8 @@
   "artillery": {
     "reference": "105 mm howitzer M2A1 on carriage M2A1",
     "length": 5.94,
+    "travel": [5.94, 2.1463, 1.524],
+    "travel_note": "Length, width over hub caps and height in metres, TM 9-1325, dimensions in traveling position. Both copies checked throughout march.",
     "elevation": 40,
     "sources": [
       "TM 9-1325, Ordnance Maintenance: 105-mm Howitzers M2 and M2A1, US War Department, September 1944, pages 2 to 13: table of data and figures 2 to 6. https://archive.org/details/TM9-1325",

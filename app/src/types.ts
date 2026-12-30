@@ -730,9 +730,6 @@ export interface CityView {
 /** One way a player scored: the core's `types::VpSource`. */
 export type VpSource = { kind: 'Mission'; chapter: number; route: number } | { kind: 'CapitalTaken'; capital: CityId };
 
-/** The parts of a Blitz score, in the engine's order. */
-export type ScorePart = 'Cities' | 'Buildings' | 'Technologies' | 'Citizens' | 'Vp';
-
 export interface PlayerPublic {
   id: PlayerId;
   name: string;
@@ -744,8 +741,6 @@ export interface PlayerPublic {
   is_human: boolean;
   alive: boolean;
   vp: number;
-  /** Blitz only: [part, how many, points] per part. Absent or empty in a standard game. */
-  score?: [ScorePart, number, number][];
   /** What the VP are made of, by id: missions and captured capitals. */
   vp_sources: [VpSource, number][];
   capitals_taken?: [CityId, string][];
@@ -961,7 +956,7 @@ export interface PeaceProposal {
 /** Limited wars (Beta): one city a settlement covers (core `limited_wars::Claim`). */
 export interface SettlementClaim { city: CityId; legal: PlayerId; holder: PlayerId }
 /** The city terms of a Peace offer: `cities` change owner, every other claimed city goes home (core `limited_wars::Settlement`). */
-export interface Settlement { cities: CityId[]; claims: SettlementClaim[] }
+export interface Settlement { cities: CityId[]; claims: SettlementClaim[]; /** The proposer imposed it: nobody signed for the other side. */ imposed?: boolean }
 /** One side's weariness of a War, by cause; `total` is capped at 100 (core `limited_wars::Weariness`). */
 export interface Weariness { total: number; turns: number; units: number; cities: number; /** Every city it owns is occupied. */ overrun?: boolean }
 export interface ClaimView extends SettlementClaim {
@@ -980,12 +975,18 @@ export interface WarFront {
   ends_turn?: number;
   /** Not announced yet, but time alone brings Peace by the end of this turn. */
   due_turn?: number;
+  /** Conquests your team and the enemy will still have when that Peace comes. */
+  at_deadline?: [number, number];
   /** That clock waits: a side holds its victory target. */
   waits?: boolean;
   /** Occupied cities, then those the viewer may ask for. */
   cities?: ClaimView[];
   /** Teams that could unite against the viewer, and against the enemy. */
   joiners?: TeamId[]; enemy_joiners?: TeamId[];
+  /** The viewer may impose Peace now, and the enemy may on the viewer, as far as the viewer can tell. */
+  impose?: boolean; imposed_on?: boolean;
+  /** Enemy empires whose every city is in `cities`: taking them all puts that empire out of the game. */
+  last_cities?: PlayerId[];
 }
 /** Limited wars (Beta): core `limited_wars::LimitedWarsView`. */
 export interface LimitedWarsView {
@@ -993,6 +994,8 @@ export interface LimitedWarsView {
   conquests?: { team: TeamId; points: number; at_signing: number; at_answer: number }[];
   /** Points at which the neighbours may unite, and the turns a conquest is remembered. */
   target: number; memory: number;
+  /** The team near victory: its neighbours turn on it before any conqueror. */
+  first_target?: TeamId | null;
   wars?: WarFront[];
   /** Percent of the viewer's city Gold lost to weariness. */
   gold_percent: number;
@@ -1525,8 +1528,6 @@ export interface EmpireHistory {
   production?: number[];
   /** Map tiles owned after the turn; absent for a game recorded before it was kept. */
   territory?: number[];
-  /** Score after the turn; only a score game (Blitz) records it. */
-  score?: number[];
 }
 
 export type Chronicle =
@@ -1559,7 +1560,7 @@ export type Order =
   /** `gold` / `gold_per_turn` / `resources` (deals only): positive, the proposer pays/supplies; negative, the other team is asked to pay/supply. Omitted when 0/empty. */
   | { type: 'ProposeTreaty'; to: TeamId; kind: TreatyKind; gold?: number; gold_per_turn?: number; food_per_turn?: number; resources?: ResourceTerm[] }
   /** Limited wars (Beta): Peace naming the cities that change owner. */
-  | { type: 'ProposeSettlement'; to: TeamId; cities: CityId[] }
+  | { type: 'ProposeSettlement'; to: TeamId; cities: CityId[]; impose?: boolean }
   | { type: 'RespondToProposal'; proposal: number; accept: boolean; explanation?: DecisionExplanation }
   | { type: 'WithdrawProposal'; proposal: number }
   | { type: 'SetAutomation'; unit: UnitId; automation: Automation | null; path?: Hex[]; stop_reason?: ExploreStopReason | null }
@@ -1957,8 +1958,6 @@ export interface GameSetup {
   ai_alliances?: boolean;
   /** Deals (rules 61): Gold in offers, gifts to any met empire not at War, Open Borders. Omitted when off. */
   deals?: boolean;
-  /** Blitz (decision 2026-12/18): the engine sets the 40-turn limit and the Blitz rules itself. Omitted for a standard game. */
-  blitz?: boolean;
   /** Industry (Beta) (#3333): uneven Coal/Oil fields, Steel & Machines supply, and road corridors. Omitted when off. */
   industry?: boolean;
   /** Core rule experiments (only the switches the app reads); omitted when all default. */
@@ -1970,6 +1969,7 @@ export interface RuleSwitches {
   faction_rules_off?: string[];
   start_met?: boolean;
   start_settlers?: number;
+  tech_cost_percent?: number;
   walls_cost?: number;
   decadence_slope?: number; vp_target?: number;
   /** Experiment: a city can't buy a military unit while an enemy unit at War is within 2 tiles. */

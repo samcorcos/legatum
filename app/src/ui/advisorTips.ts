@@ -27,8 +27,8 @@ import { queuedBuy, withoutBuy } from '../buyCity';
 import { freeGold } from '../deals';
 import { allianceCost, coalitionLine, coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel } from '../rivalWin';
 import { strongerRivalClose, teamArmy } from '../rivalArmies';
-import { isScoreGame, scoreTurnLimit, thousands } from '../score';
-import { isOccupied, settlementFront } from '../limitedWars';
+import { thousands } from '../score';
+import { imposeButtons, isOccupied, settlementFront } from '../limitedWars';
 import { foodEaten, isProvinceManagedMember, isUnannexedOutpost } from '../provinces';
 import { allDone, cityOf, deedsLeft, missionAt, missionSummary, pursuingGift, savingFor, savingWarning, targetWords, wonderToChoose } from '../missions/model';
 
@@ -40,7 +40,7 @@ const canStart = (o: ProductionOption) => !o.resource_blocker && !o.no_room;
  * Turns before a tip of the same kind may show again (and only if its situation still holds). Each repeat of a kind
  * doubles its wait, so advice the player chose not to follow fades instead of nagging.
  */
-export const TIP_COOLDOWN = { mission: 25, missionWonder: 10, missionRest: 25, army: 25, war: 30, airDefense: 25, heal: 15, food: 20, resource: 20, gold: 20, buy: 20, upgrade: 20, offer: 1, garrison: 25, defender: 20, siege: 25, peace: 25, ally: 25, aid: 20, support: 0, limit: 4 } as const;
+export const TIP_COOLDOWN = { mission: 25, missionWonder: 10, missionRest: 25, army: 25, war: 30, airDefense: 25, heal: 15, food: 20, resource: 20, gold: 20, buy: 20, upgrade: 20, offer: 1, garrison: 25, defender: 20, siege: 25, peace: 25, ally: 25, aid: 20, support: 0 } as const;
 /** Turns between any two different tips, so advice never piles up. (An enemy army at a city is This Turn's alarm, not a tip.) */
 export const TIP_GAP = 4;
 /** Turn last shown, per tip key; `#<kind>` counts how often that kind has shown this game. */
@@ -68,10 +68,8 @@ export function tipRationState(log: TipLog, key: string, kind: TipKind, turn: nu
   const lastOfKind = Math.max(-Infinity, ...shown.filter(([k]) => tipKind(k) === kind).map(([, t]) => t));
   const wait = TIP_COOLDOWN[kind] * 2 ** Math.max(0, (log[`#${kind}`] ?? 0) - 1);
   if (turn - lastOfKind < wait) return { status: 'cooling-down', untilTurn: lastOfKind + wait };
-  if (kind !== 'limit') {
-    const lastOther = Math.max(-Infinity, ...shown.filter(([k]) => k !== key && k !== 'limit').map(([, t]) => t));
-    if (turn - lastOther < TIP_GAP) return { status: 'gap-blocked', untilTurn: lastOther + TIP_GAP };
-  }
+  const lastOther = Math.max(-Infinity, ...shown.filter(([k]) => k !== key).map(([, t]) => t));
+  if (turn - lastOther < TIP_GAP) return { status: 'gap-blocked', untilTurn: lastOther + TIP_GAP };
   return { status: 'ready' };
 }
 interface Tip { key: string; kind: TipKind; title: string; why: string; detail?: string; steps: AdvisorStep[]; current?: number; keepClear?: Hex[] }
@@ -628,15 +626,6 @@ function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; i
   return null;
 }
 
-/** Blitz: the last five turns. It is last in the list, so a defence or war tip always comes first, and it never holds another tip back. */
-export function limitTip(v: PlayerView): Tip | null {
-  if (!isScoreGame(v) || v.finished || v.continued_after_victory) return null;
-  const left = (v.turn_limit ?? scoreTurnLimit()) - v.turn + 1;
-  if (left < 1 || left > 5) return null;
-  return { key: 'limit', kind: 'limit', title: 'Final turns', steps: [{ instruction: 'The Victory race shows the score.', target: { kind: 'control', name: 'race' } }],
-    why: left === 1 ? 'Final turn. Only what finishes this turn scores.' : `${left} turns left. Only what finishes by then scores.` };
-}
-
 function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], plan: readonly Order[] | null): Tip | null {
   const gold = v.economy.gold;
   // Swiss Gold earns interest in the treasury, so saving it is a real plan there; Inca has no Gold.
@@ -738,10 +727,12 @@ function missionRestTip(v: PlayerView, touch: boolean, orders: readonly Order[])
     steps: [{ instruction: `${click(touch)} the mission beside the map.`, target: { kind: 'control', name: 'mission', value: `${node.chapter}-${node.route}` } }] };
 }
 
-/** Already talking to `team` this turn: an order queued to it, or an offer either way still open. */
-const talking = (v: PlayerView, orders: readonly Order[], team: TeamId) =>
+/** An order to `team` is queued this turn. */
+const ordered = (v: PlayerView, orders: readonly Order[], team: TeamId) =>
   orders.some((o) => ((o.type === 'ProposeTreaty' || o.type === 'ProposeSettlement') && o.to === team) || (o.type === 'DeclareWar' && o.against === team)
-    || (o.type === 'GiveGold' && v.players.find((p) => p.id === o.to)?.team === team))
+    || (o.type === 'GiveGold' && v.players.find((p) => p.id === o.to)?.team === team));
+/** Already talking to `team` this turn: an order queued to it, or an offer either way still open. */
+const talking = (v: PlayerView, orders: readonly Order[], team: TeamId) => ordered(v, orders, team)
   || (v.diplomacy?.proposals ?? []).some((p) => (p.from === v.team && p.to === team) || (p.from === team && p.to === v.team));
 /** The race leader other than your team, once it holds half its VP target (the public VP track). An empire you
  * haven't met stays unnamed, as in the Victory race, so it gives no reason here. */
@@ -773,7 +764,9 @@ const thenAct = (act: string) => act.charAt(0).toLowerCase() + act.slice(1).repl
 /** The Hard plan offers Peace to an empire you are at War with (core `diplomacy`; AI `wants_peace`). */
 function peaceTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: readonly Order[] | null, dealPrice: DealPrice = unknownPrice): Tip | null {
   const offer = (plan ?? []).find((o): o is Extract<Order, { type: 'ProposeTreaty' | 'ProposeSettlement' }> => (o.type === 'ProposeSettlement' || (o.type === 'ProposeTreaty' && o.kind === 'Peace'))
-    && relationWith(v, o.to)?.state === 'War' && !talking(v, orders, o.to) && (!!settlementFront(v, o.to) || dealPrice(o.to, 'Peace') !== 'refused'));
+    && relationWith(v, o.to)?.state === 'War'
+    // An imposed Peace replaces any open offer.
+    && !(o.type === 'ProposeSettlement' && o.impose ? ordered : talking)(v, orders, o.to) && (!!settlementFront(v, o.to) || dealPrice(o.to, 'Peace') !== 'refused'));
   if (!offer) return null;
   const name = withThe(empireTitle(v, offer.to)), limited = !!settlementFront(v, offer.to);
   const theirs = teamArmy(v, offer.to), mine = teamArmy(v, v.team);
@@ -786,8 +779,10 @@ function peaceTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan:
     : leader && leader.team !== offer.to && relationWith(v, leader.team)?.state !== 'Alliance'
       ? `${leads(v, leader)} Peace with ${name} ${costs}frees your army to stop ${withThe(empireTitle(v, leader.team))}.`
       : `Peace with ${name} ${costs}frees your army for other work.`;
-  const act = limited ? `${click(touch)} Make a deal, choose who keeps each city, then ${click(touch).toLowerCase()} Offer Peace.` : dealAct(touch, 'Peace', gold);
-  return { key: `peace:${offer.to}`, kind: 'peace', title: `Make Peace with ${name}`, why,
+  const imposing = offer.type === 'ProposeSettlement' && !!offer.impose;
+  const act = imposing ? `${click(touch)} Make a deal, choose which cities to keep, then select ${imposeButtons(v, offer.to)}.`
+    : limited ? `${click(touch)} Make a deal, choose who keeps each city, then send it.` : dealAct(touch, 'Peace', gold);
+  return { key: `peace:${offer.to}`, kind: 'peace', title: imposing ? `Impose Peace on ${name}` : `Make Peace with ${name}`, why: imposing ? 'All their cities are occupied, so they can’t refuse your terms.' : why,
     steps: diplomacySteps(touch, offer.to, name, thenAct(act)) };
 }
 
@@ -878,7 +873,7 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
   if (support) return support;
   // An early War declared on you is shown the turn it arrives, past the rationing: it comes once per declaration.
   const early = earlyWarTip(view, touch, selection, orders, events, plan);
-  const tips = [missionTip(view, touch, orders), missionWonderTip(view, touch, selection, orders), garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, orders, events, plan), airDefenseTip(view, touch, selection, orders, events), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), missionRestTip(view, touch, orders), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, orders, plan, dealPrice), allyTip(view, touch, orders, plan, dealPrice), aidTip(view, touch, orders, plan), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan), limitTip(view)].filter((t): t is Tip => !!t);
+  const tips = [missionTip(view, touch, orders), missionWonderTip(view, touch, selection, orders), garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, orders, events, plan), airDefenseTip(view, touch, selection, orders, events), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), missionRestTip(view, touch, orders), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, orders, plan, dealPrice), allyTip(view, touch, orders, plan, dealPrice), aidTip(view, touch, orders, plan), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan)].filter((t): t is Tip => !!t);
   const tip = early
     ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'active-this-turn')
     ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'ready');

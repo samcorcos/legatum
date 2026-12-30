@@ -77,12 +77,6 @@ dialog.gameover.go-reveal {
 .gameover.go-end .gr-row.win { padding-left: 3px; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--panel)); }
 .gameover.go-end .gr-row.out { color: var(--muted); }
 
-/* Blitz: under the standings, the parts of the winner's score and of yours. */
-.gameover.go-end .gr-breakdown { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 3px; font: 500 13px/1.35 var(--sans); color: var(--gr-paper); text-shadow: none; animation: gr-fade 500ms 3000ms ease-out backwards; }
-/* Parts that don't fit beside the name go under it together, so no part is left alone on a second line. */
-.gameover.go-end .gr-breakdown li { display: flex; flex-wrap: wrap; column-gap: 1em; }
-.gameover.go-end .gr-breakdown b { color: var(--gr-gold); font-weight: 700; }
-
 .gameover.go-end .gr-actions { --focus-ring: var(--gr-paper); display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 10px; margin-top: 14px; animation: gr-fade 400ms 350ms ease-out backwards; }
 .gr-actions .btn:not(.primary) { color: var(--gr-paper); border-color: rgb(243 234 214 / .55); background: rgb(21 15 8 / .55); }
 .gr-actions .btn:not(.primary):hover:not(:disabled) { background: rgb(21 15 8 / .8); }
@@ -106,7 +100,7 @@ dialog.gameover.go-reveal {
   .gr-main .gr-rule { margin: 8px 0 7px; }
 }
 
-/* Leave room for a second line of explanation above eight standings and two wrapped scores. */
+/* Leave room for a second line of explanation above eight standings. */
 @media (min-width: 700px) and (max-height: 640px) {
   .gr-stage { overflow-y: auto; }
   .gameover.go-end .gr-title { font-size: clamp(42px, 8vh, 52px); }

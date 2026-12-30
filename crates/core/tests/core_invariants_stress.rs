@@ -747,7 +747,6 @@ fn make_rich_midgame(seed: u64, faction_offset: usize) -> GameState {
         barbarians: true,
         ai_alliances: false,
         deals: true,
-        blitz: false,
         industry: false,
         rule_experiments: Default::default(),
     };
@@ -1182,6 +1181,7 @@ fn generate_exhaustive_fuzz_orders(
         list.push(Order::ProposeSettlement {
             to: pick_team(&mut rng),
             cities: vec![sample_city],
+            impose: false,
         });
         list.push(Order::Coalition {
             against: pick_team(&mut rng),
@@ -2181,7 +2181,6 @@ fn simultaneous_order_submission_permutation_invariance() {
         barbarians: false,
         ai_alliances: false,
         deals: true,
-        blitz: false,
         industry: false,
         rule_experiments: Default::default(),
     };
@@ -2703,7 +2702,6 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
         barbarians: true,
         ai_alliances: false,
         deals: true,
-        blitz: false,
         industry: false,
         rule_experiments: Default::default(),
     };

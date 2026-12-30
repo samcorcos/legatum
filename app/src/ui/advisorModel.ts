@@ -4,10 +4,11 @@ import { missionsOpen, missionWork } from '../missions/model';
 import { create } from 'zustand';
 import { DISCOVERY_IDS, discoverySuggestion } from './advisorDiscovery';
 import { advisorOrders } from '../automation';
-import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, RULES, EMBARK_TECH, improvementName, isWallsWork, itemKey, itemName, techName, wallsRepairing, wallsUpgradeName } from '../data';
+import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, EMBARK_TECH, improvementName, isWallsWork, itemKey, itemName, techName, wallsRepairing, wallsUpgradeName } from '../data';
 import { cityFireIsLethal } from '../cityFire';
 import { placeName } from '../empires';
 import { isThreat, peacefulAt } from '../diplomacy';
+import { canImpose } from '../limitedWars';
 import { campGunsInReach, ownerName } from '../barbarians';
 import { distance, hexEq, tileIndex } from '../hex';
 import { cityExposed } from '../bombard';
@@ -18,7 +19,6 @@ import { pendingDecisions } from '../turnFlow';
 import { isProvinceManagedMember } from '../provinces';
 import { tileCycle } from '../map/tileCycle';
 import { HOLD_TURNS } from '../victoryHold';
-import { isScoreGame, scoreTurnLimit } from '../score';
 import { techCardUnlocks } from './techCardUnlocks';
 import { YIELD_LABEL, type YieldKey } from './yieldKeys';
 import { effectiveTipLog, missionWonderTip, strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
@@ -374,7 +374,7 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
   const base = { id: `unit:${unit.id}`, current, steps: [first], why: order ? advisorWhy(order, ctx.view, undefined, unit, ctx.forecast, ctx.orders) : 'Each unit needs an order this turn.' };
   const canFortify = canUnitFortify(ctx.view, unit);
   const idleAction = canFortify ? 'Fortify' : 'Sleep';
-  if (!order && unit.kind === 'Settler') return { ...base, title: `Move your ${name} to a city site`, why: isScoreGame(ctx.view) ? `Each city scores ${RULES.blitz.score.Cities}, and each building in it ${RULES.blitz.score.Buildings}. Found yours early.` : 'A Settler founds a new city, and more cities grow your empire.',
+  if (!order && unit.kind === 'Settler') return { ...base, title: `Move your ${name} to a city site`, why: 'A Settler founds a new city, and more cities grow your empire.',
     steps: [first, { instruction: 'Move it to a safe city site and found a city there. If the map marks a Best spot, try that first.', target: null }] };
   if (!order) return { ...base, title: `Give your ${name} an order`, steps: [first, { instruction: ctx.touch ? `Tap ${idleAction}, or move it, or tap Skip this turn.` : `Click ${idleAction}, or move it, or press Space to skip.`, target: control('fortify') }] };
   if (order.type === 'MoveUnit' || order.type === 'MoveUnitPath' || order.type === 'RangedAttack') {
@@ -408,10 +408,6 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
 export function howToWin(v: PlayerView): Suggestion {
   const mine = v.standings.find((s) => s.team === v.team);
   const target = mine?.target ?? 10, team = (mine?.members.length ?? 1) > 1 ? ' with your team' : '';
-  // Blitz: the score decides, so the lesson is the score and what counts toward it.
-  if (isScoreGame(v)) return { id: 'howToWin', title: 'How to win', current: 0, acknowledge: true,
-    why: `Blitz: the highest score after turn ${v.turn_limit ?? scoreTurnLimit()} wins. Cities, buildings, technologies and population all score.`,
-    steps: [{ instruction: 'The Victory race shows how everyone stands.', target: control('race') }] };
   return { id: 'howToWin', title: 'How to win', current: 0, acknowledge: true,
     why: `Get ${target} victory points (VP)${team} and keep them for ${HOLD_TURNS} turns. If nobody does by turn ${effectiveTurnLimit(v.turn_limit)}, the most VP then wins.`,
     steps: [{ instruction: missionsOpen(v) ? 'Missions and rival capitals score VP. “See all” opens your mission tree.' : 'Rival capitals score VP now. Missions open in the Classical Age.', target: control('missionTree') }] };
@@ -560,10 +556,11 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   const garrison = ownUnits(v).find((u) => u.occupation_lock != null);
   if (garrison && !seen.includes('garrisonLock') && !ctx.techOpen && !ctx.selection) {
     const city = occupiedCityName(v, garrison), people = withThe(ownerName(v, garrison.occupation_lock!));
+    const imposing = canImpose(v, v.players.find((p) => p.id === garrison.occupation_lock)?.team ?? -1);
     return { id: 'garrisonLock', title: `Your ${unitName(v, garrison)} is garrisoning ${city}`,
       why: v.diplomacy.limited ? `In Limited Wars (Beta), you occupy ${city}, but it isn’t yours until Peace with ${people} gives it to you. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.`
         : `It cannot leave or shoot until Peace with ${people} or their elimination.`,
-      steps: [{ instruction: v.diplomacy.limited ? `Offer Peace to ${people} in Diplomacy and choose who keeps ${city}.` : `Make Peace with ${people} in Diplomacy to free your garrison.`, target: control('diplomacy') }],
+      steps: [{ instruction: imposing ? `Impose Peace on ${people} in Diplomacy and choose whether to keep ${city}.` : v.diplomacy.limited ? `Offer Peace to ${people} in Diplomacy and choose who keeps ${city}.` : `Make Peace with ${people} in Diplomacy to free your garrison.`, target: control('diplomacy') }],
       current: 0, acknowledge: true };
   }
   // Barbarian guns fire over terrain once half the empires know Steel (core `barbarians::knows_tech`): say it once,
@@ -807,6 +804,9 @@ function observeGameState(s: AdvisorState, view: PlayerView, gameKey?: string | 
   if (locksChanged || tipsChanged || gameKeyChanged) savePreferences(next);
   return next;
 }
+
+/** The advisor's card is on the screen: its step, or its own button, is the screen's main action. */
+export const useAdvisorCardOpen = (): boolean => useAdvisor((s) => !s.quiet && s.showing !== null);
 
 export const useAdvisor = create<AdvisorState>((set) => ({
   ...readAdvisorPreferences(),

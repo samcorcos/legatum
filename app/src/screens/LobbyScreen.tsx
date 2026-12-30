@@ -12,10 +12,8 @@ import { HexBackdrop } from './HexBackdrop';
 import { activeCount, mapSizeLabel, slotColorFactions, teams, type Lobby, type LobbyMode } from '../lobby';
 import { useLobbyFlow } from '../lobbyFlow';
 import { RULES } from '../data';
-import { blitzCardLines } from '../score';
 import { HOLD_TURNS, turnsWord } from '../victoryHold';
 import { Amount } from '../ui/Amounts';
-import { Icon } from '../ui/bits';
 import { SeatsTable } from './lobby/SeatsTable';
 import { Settings } from './lobby/Settings';
 import { HOST_AWAY } from '../platform/relayLobby';
@@ -60,7 +58,7 @@ export function LobbyScreen() {
       <button className="btn big primary lobby-go" disabled={blockers.length > 0 || !!busy} onClick={start}>
         {busy ? busy : mode === 'host' && !room ? 'Host the game' : lobby.observer ? 'Watch AI vs AI' : 'Start game'}
         <span className="btn-sub">
-          {lobby.blitz ? 'Blitz · ' : ''}{activeCount(lobby)} empires · {mapSizeLabel(lobby.mapSize).toLowerCase()} map
+          {activeCount(lobby)} empires · {mapSizeLabel(lobby.mapSize).toLowerCase()} map
         </span>
       </button>
       {replacing && <ReplaceGameDialog saved={replacing} onCancel={cancelReplace} onStart={confirmReplace} />}
@@ -123,22 +121,6 @@ export function Victory({ lobby }: { lobby: Lobby }) {
   const colored = slotColorFactions(lobby);
   const firstTeam = ts[0];
   const uniform = !!firstTeam && ts.every((t) => t.target === firstTeam.target);
-  if (lobby.blitz) {
-    const icons = ['vp', 'unit-settler'] as const;
-    return (
-      <section className="lobby-card">
-        <div className="lobby-card-head"><h3>Victory</h3></div>
-        <ul className="lobby-blitz-rows">
-          {blitzCardLines().map((line, i) => (
-            <li key={line} className="lobby-blitz-row">
-              <Icon name={icons[i] ?? 'vp'} size={16} className="lobby-blitz-icon" />
-              <span>{line}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-    );
-  }
   const lastTurn = RULES.defaultTurnLimit;
   return (
     <section className="lobby-card">

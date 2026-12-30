@@ -7,7 +7,6 @@
 
 pub mod army;
 pub mod bitset;
-pub mod blitz;
 pub mod buy_city;
 pub mod calendar;
 pub mod caravans;
@@ -203,8 +202,11 @@ pub mod rules;
 /// 197: A building can be neither started nor bought over an idle tier below it, whatever it needs itself (#3967). A coalition pact's declaration replaces a member's other diplomatic order to the target, unless that order declares War or accepts the target's offer (#4088). Save shape unchanged.
 /// 198: Only in Limited Wars (Beta), an occupied city returns when its garrison is killed and not replaced by the end of movement (#4111).
 /// 199: Group late deposits into fields on newly generated maps (#4161).
-/// 200: New mission trees (#4022, `missions::EDITION` 3): each people needs a fight to win, `Take` names rival cities (`MissionRecord::targets`), and the deeds `Take`, `Ring`, `Rout`, `Encamp`, `Tribute`, `Subsidy`, `Buy`, `Voyage` and `Tour` are new. `MissionRecord::taken` gives way to `Player::mission_cities` and `MissionRecord::travellers` is new, each omitted when empty. A chapter also opens an Age later, whatever was finished.
-pub const RULES_VERSION: u32 = 200;
+/// 200: Industry processors need spare inputs to start or buy (#4158).
+/// 201: Limited wars (Beta, #4124): a team may impose Peace on an enemy whose every city is occupied, one of them by it, while it has a free city of its own (`Order::ProposeSettlement::impose`, `Settlement::imposed`, both omitted when false). Games without the beta play as in 200.
+/// 202: Blitz is removed (#4223): `GameSetup::blitz`, `RuleExperiments::score_victory`, `EmpireHistory::score` and `PlayerPublic::score` are gone, and VP alone decides a game that reaches the turn limit. A standard game plays as in 201.
+/// 203: New mission trees (#4022, `missions::EDITION` 3): each people needs a fight to win, `Take` names rival cities (`MissionRecord::targets`), and the deeds `Take`, `Ring`, `Rout`, `Encamp`, `Tribute`, `Subsidy`, `Buy`, `Voyage` and `Tour` are new. `MissionRecord::taken` gives way to `Player::mission_cities` and `MissionRecord::travellers` is new, each omitted when empty. A chapter also opens an Age later, whatever was finished.
+pub const RULES_VERSION: u32 = 203;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
