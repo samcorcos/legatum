@@ -1,5 +1,7 @@
 # Separator dots that vanish where a line wraps
 
+> The components named here, `ui/ScoreParts.tsx` and the phone's `SeatLines`, were deleted on 2026-12-29 with Blitz ([decision](../../design/decisions/2026-12/29-remove-blitz.md)) and the phone layout ([decision](../../design/decisions/2026-12/29-mobile-removed.md)). The layout method still works.
+
 Date: 2026-12-23
 Issue: #2734.
 

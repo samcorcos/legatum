@@ -1,4 +1,4 @@
-// Which incoming offer, call to arms or manual diplomacy takeover opens now, for celebrate/PeaceTalks.tsx. The turn's story owns the screen first;
+// Which incoming offer, call to arms or manual diplomacy takeover opens now, for negotiation/PeaceTalks.tsx. The turn's story owns the screen first;
 // each pending Peace offer then opens once for this seat, unless a war prompt, Diplomacy or another dialog is up.
 // Valid manually shown offers (`diplomacyTakeover`) are recorded in the shared seen set for this seat so deferring/closing them does not immediately trigger an automatic
 // reopen, while still allowing deliberate manual reopening. A new game, seat switch, or new turn clears active
@@ -8,7 +8,7 @@ import type { GameClient } from './client';
 import { incomingCalls, incomingOffers, proposalCounterparty } from './diplomacy';
 import { useGame, type State } from './store';
 import { pendingDecisions } from './turnFlow';
-import type { PeaceProposal, PlayerView, ResourceTerm, TeamId, TreatyKind, WarCall } from './types';
+import type { CityId, PeaceProposal, PlayerView, ResourceTerm, TeamId, TreatyKind, WarCall } from './types';
 
 type RemoteLike = GameClient & { gameId?: string | null };
 
@@ -48,7 +48,7 @@ function pendingOffers(
 /** Explicit arbitration between manual `diplomacyTakeover` requests and automatic incoming Peace offers. */
 export type PeaceTalksScreen =
   | { kind: 'idle' }
-  | { kind: 'deal'; team: TeamId; /** Their open offer to you: the table answers it. */ offer?: PeaceProposal; /** Limited wars: ask for a city though none is occupied. */ cities?: boolean; initialKind?: TreatyKind | null; initialGold?: number; initialGpt?: number; initialFood?: number; initialResources?: ResourceTerm[] }
+  | { kind: 'deal'; team: TeamId; /** Their open offer to you: the table answers it. */ offer?: PeaceProposal; /** Limited wars: ask for a city though none is occupied. */ cities?: boolean; /** That city. */ ask?: CityId; initialKind?: TreatyKind | null; initialGold?: number; initialGpt?: number; initialFood?: number; initialResources?: ResourceTerm[] }
   | { kind: 'war'; team: TeamId }
   | { kind: 'offer'; proposal: PeaceProposal; source: 'manual' | 'automatic' }
   | { kind: 'call'; call: WarCall };
@@ -166,7 +166,7 @@ export function usePeaceOffer(storyHolds: boolean): {
   const screen: PeaceTalksScreen = (() => {
     if (!view || view.finished) return { kind: 'idle' };
     if (request?.mode === 'deal') {
-      return { kind: 'deal', team: request.team, offer: incomingOffers(view).find((p) => proposalCounterparty(view, p, view.team) === request.team), cities: request.cities, initialKind: request.kind, initialGold: request.gold, initialGpt: request.gpt, initialFood: request.food, initialResources: request.resources };
+      return { kind: 'deal', team: request.team, offer: incomingOffers(view).find((p) => proposalCounterparty(view, p, view.team) === request.team), cities: request.cities, ask: request.ask, initialKind: request.kind, initialGold: request.gold, initialGpt: request.gpt, initialFood: request.food, initialResources: request.resources };
     }
     if (request?.mode === 'war') return { kind: 'war', team: request.team };
     if (request?.mode === 'offer') {

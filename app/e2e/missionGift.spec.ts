@@ -46,7 +46,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await hint.scrollIntoViewIfNeeded();
     await expect(hint).toBeInViewport();
     if (process.env.LEGATUM_SHOTS) await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/3885-deal-${size.width}.png` });
-    await table.getByTestId('deal-they-give').getByRole('button', { name: '+ Gold a turn' }).click();
+    await table.getByTestId('deal-they-give-add-gpt').click();
     await expect(hint).toHaveCount(0);
   });
 });

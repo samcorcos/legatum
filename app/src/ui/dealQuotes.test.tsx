@@ -2,6 +2,7 @@
 import { act, StrictMode } from 'react';
 import { cleanup, render, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { deliberateClicks } from '../test/deliberateClicks';
 import { FixtureClient, meetAll } from '../test/fixtureEngine';
 import { dealPrice } from '../quickTrade';
 import { useGame } from '../store';
@@ -26,6 +27,7 @@ let client: FixtureClient;
 let view: PlayerView;
 
 beforeEach(async () => {
+  deliberateClicks();
   useGame.setState(useGame.getInitialState(), true);
   client = new FixtureClient();
   const setup = await client.standardSetup('700041', 'India', 'Byzantium', 'Ada', 'Bo');
