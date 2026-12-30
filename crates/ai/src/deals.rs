@@ -6783,7 +6783,8 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        // Inca has Iron to spare and no Oil; Rome the reverse, so Inca offers Iron for Oil.
+        // Inca has Iron to spare and no Oil; Rome the reverse, so Inca offers Iron for Oil, at
+        // half its price.
         hold(&mut s_barter, p0, SupplyKind::Iron, PLENTY);
         hold(&mut s_barter, p1, SupplyKind::Oil, PLENTY);
         visibility::update_explored(&mut s_barter);
@@ -6808,7 +6809,7 @@ mod tests {
             matches!(
                 control_new,
                 Some(Order::ProposeTreaty { ref resources, .. })
-                    if resources.iter().any(|r| r.resource == SupplyKind::Iron && r.amount == COST)
+                    if resources.iter().any(|r| r.resource == SupplyKind::Iron && r.amount == 2 * COST)
                         && resources.iter().any(|r| r.resource == SupplyKind::Oil && r.amount == -COST)
             ),
             "eligible control must allow Iron-for-Oil barter: {control_new:?}"
