@@ -2,7 +2,7 @@
 
 Player text in briefs, the AI-impact gate, open-source rules, release note checks, and historical notes on the retired AWS cloud build box and verify profiles.
 
-> **Retired (2026-12-25, #3161):** The AWS cloud build box, AWS spot batches, `verify-branch.sh`, Mac Docker WebKit container, and `tools/{cloud,astra,ops}` were retired (`docs/design/decisions/2026-12/26-retire-aws-mac-tooling.md`). CI and verification now run on GitHub Actions (`.github/workflows/ci.yml`) and `tools/ci/local-ci.sh`, paired benchmarks run on `.github/workflows/ai-bench.yml`, and GPU/heavy self-play runs on prepaid Google Colab.
+> **Retired (2026-12-25, #3161):** The AWS cloud build box, AWS spot batches, `verify-branch.sh`, Mac Docker WebKit container, and `tools/{cloud,astra,ops}` were retired (`docs/design/decisions/2026-12/26-retire-aws-mac-tooling.md`). CI and verification now run on GitHub Actions (`.github/workflows/ci.yml`) and `tools/ci/local-ci.sh`, paired benchmarks run on `.github/workflows/ai-bench.yml`, and only jobs that need a GPU run on prepaid Google Colab.
 
 ## Standing rules from this era
 

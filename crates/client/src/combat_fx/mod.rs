@@ -259,7 +259,7 @@ pub struct HpTrack {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CombatPlan {
-    /// When the movement rounds start (the ranged phase is over).
+    /// When the ranged phase is over: the movement rounds start then, or sooner if a blow follows a march.
     pub volley: f64,
     pub step_ms: f64,
     /// When nothing of it is on screen any more.
@@ -316,11 +316,8 @@ pub fn build_combat_plan(
         .then(|| queue::queued_plan(events, before, after))
         .flatten()
         .or_else(|| {
-            Some(plan::plan_for(
-                &events.iter().collect::<Vec<_>>(),
-                before,
-                after,
-            ))
+            let all: Vec<_> = events.iter().collect();
+            Some(plan::fight_plan(&all, before, after, 0.0).plan)
         })
 }
 

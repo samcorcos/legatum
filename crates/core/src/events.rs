@@ -523,14 +523,17 @@ pub enum Event {
         camp: Option<Hex>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         ordered: bool,
+        /// Razed by the army that occupied it (`limited_wars`): `from` still owned it.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        occupied: bool,
         /// Destroyed by bombardment (rules 141, `rules::bombard`): its last population was killed by
         /// ranged fire or an air strike while it stood at 0 HP with nobody in it. Not a capture.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         bombed: bool,
     },
     /// A city with voluntary razing enabled lost 1 population this turn and still stands
-    /// (`rules::cities::process_razing`). Visible to the owner's team and anyone who can see
-    /// the city tile.
+    /// (`rules::cities::process_razing`). Visible to the owner's team, to an occupied
+    /// city's legal owner and to anyone who can see the city tile.
     CityRazeTick {
         city: CityId,
         owner: PlayerId,

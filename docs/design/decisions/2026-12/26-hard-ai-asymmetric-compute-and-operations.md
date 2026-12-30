@@ -2,6 +2,8 @@
 
 **Date:** 2026-12-26 (decided by the user, issue 3236)
 
+> **Partly replaced on 2026-12-30:** Colab is now for GPU jobs only, so self-play sweeps that need no GPU no longer run there; see [30-colab-is-for-gpu-jobs-only.md](30-colab-is-for-gpu-jobs-only.md).
+
 **Decision (user).**
 - Hard AI being competitive against skilled humans matters more than minimal live turn time.
 - **Simulation, training and CI (`Fast`):** keep at least 95% of current baseline throughput.

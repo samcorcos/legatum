@@ -629,7 +629,7 @@ pub fn resolve_turn(
     // the owner's current era tier immediately.
     let walls_changed = cities::scale_walls_to_era(&mut s);
     // An attack reveal lasts one planning turn.
-    visibility::expire_attack_reveals(&mut s);
+    visibility::settle_attack_reveals(&mut s, true);
     // Newly allied sight must enter observation memory before its sources can disappear.
     // update_explored records borrowed tiles without awarding native exploration credit.
     let need_seen_end = units::has_sleeping_units(&s);
@@ -688,6 +688,15 @@ pub fn resolve_turn(
                     "The city was ceded under the Peace terms.",
                 );
                 crate::campaigns::settled(&mut s, returned, "The city returned to its owner.");
+            }
+            if crate::limited_wars::enabled(&s)
+                && let Event::CityRazed { city, from, by, .. } = *event
+            {
+                let before = state.cities.get(&city);
+                let legal = before.map(|c| crate::limited_wars::legal_owner(state, c));
+                let holder = before.map(|c| c.owner);
+                let parties = [Some(from), Some(by), legal, holder];
+                crate::campaigns::destroyed(&mut s, city, &parties);
             }
             if let Event::CityCaptured { city, to, .. } = *event
                 && let Some(c) = s.cities.get(&city)
@@ -775,6 +784,7 @@ fn tactical_phases(
     units::heal_and_fortify(s);
     units::wake_healed(s, events);
     units::finish_automation(s, &plan);
+    visibility::settle_attack_reveals(s, remember);
 }
 
 /// Keep only aircraft facts in a battle report visible to a participating or sighted team.
@@ -1127,6 +1137,14 @@ mod tests {
         );
         let (tactical, tactical_events) = resolve_tactical_turn(&s, &os);
         let (full, full_events) = resolve_turn(&s, &os);
+        let mut played = s.clone();
+        play_tactical_turn(&mut played, &os);
+        assert_eq!(full.units[&siege].attack_revealed_at, Some(hex(3, 5)));
+        assert_eq!(
+            played.units[&siege].attack_revealed_at,
+            Some(hex(3, 5)),
+            "a playout keeps the sight for the next turn too"
+        );
         assert_eq!(tactical.units, full.units);
         assert_eq!(tactical.cities[&city].hp, full.cities[&city].hp);
         let battles = |events: Vec<Event>| {
