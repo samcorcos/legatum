@@ -12,7 +12,7 @@ const nextFrame = () => act(() => { const due = frames; frames = []; due.forEach
 
 function Map() {
   const wrapRef = useRef<HTMLDivElement>(null), inspectorRef = useRef<HTMLElement>(null);
-  useSettleInspector({ phone: false, hex: { q: 0, r: 0 }, open: true, inspectorRef, wrapRef, toScreen: () => ({ x: 600, y: 450 }), zoom: () => 1 });
+  useSettleInspector({ hex: { q: 0, r: 0 }, open: true, inspectorRef, wrapRef, toScreen: () => ({ x: 600, y: 450 }), zoom: () => 1 });
   return <div className="wrap" ref={wrapRef}><section className="card" ref={inspectorRef} /></div>;
 }
 const card = () => {

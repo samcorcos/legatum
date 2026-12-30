@@ -24,7 +24,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "tabletop/units"))
 import rider_kit as kit  # noqa: E402
-from riders_late import Pack as Shipped, check_saddle, dropped, groomed, legs_of, sleeve_paint, trot, tumbled  # noqa: E402
+from riders_late import Pack as Shipped, dropped, groomed, legs_of, sleeve_paint, trot, tumbled  # noqa: E402
 
 SOURCE = "c48ef4dd781d994966224625a1587a833bff102e"
 VISIBILITY = "c599747f4ee4f65f22974e4d8126489c02209077"
@@ -490,15 +490,13 @@ FULL = dict(REST, yaw=-24, lean=3, cant=26, lift=3)
 KEYS = {
     # share of the strike: pose
     0.0: REST,
-    # Lower the bow as he turns, then draw up to his cheek and hold through the shot.
-    0.12: dict(REST, yaw=4, lean=9, lift=-10, slack=4.5, look=-16, cant=7),
-    0.295: FULL,
+    0.13: FULL,
     0.345: dict(FULL, lean=4),
     0.36: dict(FULL, lean=2, slack=SLACK, let=SLACK, hold=0.75, arrow=0.0),
-    0.42: dict(FULL, lean=-7, slack=SLACK, let=SLACK, hold=0.0, arrow=0.0, lift=9, cant=18),
-    0.56: dict(FULL, lean=4, slack=SLACK, hold=0.0, arrow=0.0, yaw=-7, lift=-16, cant=14),
-    0.60: dict(FULL, lean=5, slack=SLACK, hold=0.0, arrow=0.15, yaw=-4, lift=-16, cant=12),
-    0.76: dict(FULL, lean=2, slack=SLACK, hold=1.0, arrow=1.0, yaw=-4, lift=-12, cant=10),
+    0.42: dict(FULL, lean=-1, slack=SLACK, let=SLACK, hold=0.0, arrow=0.0, lift=1),
+    0.56: dict(FULL, lean=2, slack=SLACK, hold=0.0, arrow=0.0, yaw=-14, lift=-12, cant=20),
+    0.60: dict(FULL, lean=2, slack=SLACK, hold=0.0, arrow=0.15, yaw=-12, lift=-13, cant=18),
+    0.76: dict(FULL, lean=1, slack=SLACK, hold=1.0, arrow=1.0, yaw=-8, lift=-12, cant=14),
     0.80: dict(FULL, lean=1, slack=SLACK, hold=1.0, arrow=1.0, yaw=-7, lift=-10, cant=12),
     0.97: REST,
     1.0: REST,
@@ -1272,7 +1270,6 @@ def main():
     samples = np.frombuffer(views, "<f4").reshape(-1, 32, 3, 4)
     meshes = [join([lighten(m, samples, most), arms(k, paints)]) for k, (m, most) in enumerate(zip(meshes, THIN_TO))]
     for m in meshes:
-        check_saddle(m.h, m.f)
         print(len(m.f), "triangles,", len(m.v), "corners")
     within_limits(meshes)
     levels, corners, indices = [], 0, 0

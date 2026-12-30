@@ -1,6 +1,5 @@
-// The combat forecast's words and numbers, with no JSX: what a fight does, said once and shared by the desktop forecast
-// card (ui/ForecastCard.tsx), the air wing's target list (ui/AirWing.tsx) and the phone's target tags and forecast strip
-// (map/targetTags.ts, mobile/trays/ForecastStrip.tsx), so they never disagree. Combat has no roll (rules 103): each
+// The combat forecast's words and numbers, with no JSX: what a fight does, said once and shared by the forecast card
+// (ui/ForecastCard.tsx) and the air wing's target list (ui/AirWing.tsx), so they never disagree. Combat has no roll (rules 103): each
 // chance is 0 or 100.
 import { ownerName as ownerNameOf } from './barbarians';
 import { factionIfMet, unmetPlayer } from './empires';
@@ -12,7 +11,7 @@ import { cityFireStatus } from './format';
 import { defenderAt, exactOdds, damage } from './combat';
 import { peakAttackCost, previewPath } from './path';
 import { attackAftermath } from './aftermath';
-import { CITY_DESTROYED, liberationLine, assaultSummary, attackerRisk, lastCityWarning, occupationLockWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, celticSack, forecastWinLabel, homecoming, homecomingLine } from './ui/forecastWarnings';
+import { liberationLine, assaultSummary, attackerRisk, lastCityWarning, occupationLockWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, celticSack, forecastWinLabel, homecoming, homecomingLine } from './ui/forecastWarnings';
 
 /** The target's name for titles ("Attack Sunken India"), never raw coordinates. */
 export function forecastTargetName(view: PlayerView, target: Hex): string | null {
@@ -555,77 +554,6 @@ export function strikeOutcome(f: BattleForecast, city: boolean, walls = 'Walls')
     .filter(Boolean).join(' · ');
 }
 
-/** The phone's target tag: the expected result of attacking this target, as a number and a mark (02-spec.md, Attack and
- * the forecast). `kill`: the target is destroyed (or a city falls to 0 health or is captured); `loss`: your unit is
- * destroyed (drawn with ▼; both destroyed reads `−44 ✕`); `stopped`: an Air Defence stops a strike the plane survives;
- * `hit`: both stand. Combat is exact (rules 103): each chance is 0 or 100. */
-export interface TargetTag { text: string; tone: 'kill' | 'hit' | 'loss' | 'stopped' }
-
-export function targetTag(f: BattleForecast, m: ReturnType<typeof forecastModel> | null): TargetTag {
-  // Rules 141: nothing defends it, so a hit takes population, and the last one (or an empty camp) is destroyed.
-  if (m?.assault?.city_destroyed) return { text: '✕', tone: 'kill' };
-  if (f.bombard) return f.bombard.camp || f.bombard.destroys ? { text: '✕', tone: 'kill' } : { text: `−${f.bombard.population_lost}`, tone: 'hit' };
-  const lost = (m ? m.loss : f.loss_chance) >= 100;
-  if (f.air_defence) return { text: f.air_defence_teammate ? 'Stopped?' : 'Stopped', tone: lost && !f.air_defence_teammate ? 'loss' : 'stopped' };
-  const walls = m ? m.wallsLoss : 0;
-  // When other attacks are pooled on a city, match the forecast strip's pooled Walls and health figures (#2159).
-  const pooledHpLoss = m?.pooledCity ? Math.max(0, f.defender_hp - m.defAfter) : null;
-  const dealt = pooledHpLoss !== null ? walls + pooledHpLoss : m ? m.dealt : f.expected_damage_to_defender;
-  const killed = (m ? m.win : f.win_chance) >= 100;
-  if (killed) return { text: `−${dealt} ✕`, tone: lost ? 'loss' : 'kill' };
-  if (lost) return { text: `−${dealt}`, tone: 'loss' };
-  // A walled city takes the hit on its Walls first: the tag says so when the health is untouched.
-  if (walls > 0 && (pooledHpLoss !== null ? pooledHpLoss === 0 : dealt <= walls)) return { text: `Walls −${walls}`, tone: 'hit' };
-  // Past the Walls, the number is the city's health lost, as on the strip's health bar (the Walls' share is in the strip).
-  return { text: `−${pooledHpLoss ?? Math.max(0, dealt - walls)}`, tone: 'hit' };
-}
-
-/** One side of the phone's forecast strip: health before and after (a lost side says so), and a city's Walls first. */
-export interface StripSide {
-  name: string; hp: number; after: number; max: number; lost: boolean; walls: { hp: number; after: number; max: number } | null;
-}
-
 /** Why a strike lands on a city whose Air Defence stops one strike a turn. With a teammate's older aircraft in reach, the one stopped may be theirs. */
 export const airDefenceSpentText = (f: BattleForecast): string | null =>
   !f.air_defence_spent ? null : f.air_defence_teammate ? 'Air Defence stops another strike, not this one.' : 'Air Defence stops your other strike, not this one.';
-
-/** The phone's forecast strip, from the same model as the desktop card: the outcome in words, both sides as numbers on
- * health bars, the strengths for "Why?", and the one order the strip gives. */
-export interface ForecastStrip {
-  /** `later`: a melee route that reaches the target on a later turn (no fight this turn); `bombard`: rules 141. */
-  mark: 'win' | 'loss' | 'survive' | 'later' | 'bombard';
-  title: string;
-  tone: 'good' | 'bad' | 'even';
-  /** One plain line under the title when the numbers cannot say it (a later attack, a bombardment). */
-  line: string | null;
-  you: StripSide | null;
-  them: StripSide | null;
-  strength: [number, number] | null;
-  verb: 'Attack' | 'Ranged Attack' | 'Bombard' | 'Strike' | 'Move';
-}
-
-export function forecastStrip(f: BattleForecast, m: ReturnType<typeof forecastModel>, o: { ranged: boolean; air?: boolean; reachTurns?: number; canShoot?: boolean; doomed?: boolean; bombard?: { title: string; detail: string } | null }): ForecastStrip {
-  const verb: ForecastStrip['verb'] = o.air ? 'Strike' : f.bombard && m.sackGold == null ? 'Bombard' : o.ranged ? 'Ranged Attack' : 'Attack';
-  if (f.bombard && o.bombard && m.sackGold == null) return { mark: 'bombard', title: o.bombard.title, tone: 'good', line: o.bombard.detail, you: null, them: null, strength: null, verb };
-  if (!o.ranged && o.reachTurns && o.reachTurns > 1) {
-    return { mark: 'later', title: laterAttackTitle(!!o.canShoot), tone: 'even', line: o.doomed ? null : laterAttackText(m.unitLabel, m.city ? m.city.name : `the enemy ${m.defName}`, o.reachTurns), you: null, them: null, strength: null, verb: 'Move' };
-  }
-  const lost = m.loss >= 100;
-  // A Celtic capture sacks the city (rules 160: the core sends no sack for an original capital, which cannot burn).
-  const sack = m.city && m.takenNow && m.sackGold != null ? (m.sackGold > 0 ? `The city burns: +${m.sackGold} Gold.` : 'The city burns.') : null;
-  // A city you founded comes home whole (#2105): said with the capture, or as "If you take it" when it holds, as on the desktop card.
-  const home = m.city && m.home
-    ? m.win >= 100 && /capture/.test(m.winLabel) ? 'It keeps its full population (you founded it).' : m.homeLine
-    : null;
-  // Why a strike on a defended city fails or gets through. A stopped one the aircraft survives has it as its title.
-  const airDefence = airDefenceSpentText(f) ?? (m.intercepted && (lost || f.air_defence_teammate) ? m.headline.detail : null);
-  const cityHeld = !!m.city && !(m.defUnit && m.defUnit.military);
-  const walls = cityHeld && f.walls && (f.walls.max_hp ?? 0) > 0 ? { hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0 } : null;
-  return {
-    mark: m.headline.kind, title: m.headline.title, tone: m.tone, line: m.assault?.city_destroyed ? CITY_DESTROYED : airDefence ?? sack ?? home ?? m.peak, verb,
-    you: { name: m.unitLabel, hp: f.attacker_hp, after: lost ? 0 : m.hpAfter, max: 100, lost, walls: null },
-    // A unit the attack destroys is lost; a city keeps its tile at 0 health (or is captured: the title says which).
-    them: { name: m.defName, hp: f.defender_hp, after: m.defAfter, max: m.defMax, lost: !!m.assault?.city_destroyed || (!cityHeld && m.win >= 100), walls },
-    strength: [m.strengths.you.total, m.strengths.them.total],
-  };
-}

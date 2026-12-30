@@ -205,18 +205,23 @@ def sponson(fine):
 BORE = [(0.130, 0.16), (0.130, 0.30), (0.100, 0.32), (0.096, 0.62), (0.082, 0.66), (0.076, 1.10), (0.090, 1.12), (0.090, 1.17), (0.066, 1.18)]
 
 
+def shield(fine):
+    b = Part()
+    b.box((0.30, 0.10, 0.36), (GUN_X, GUN_Y + 0.225, FIRE), fine, bevel=0.02)
+    if fine == WHOLE:
+        for x in (-0.145, 0.11):
+            for z in (-0.14, 0.14):
+                b.round([(0.022, 0), (0, 0.018)], 7, (GUN_X + x, GUN_Y + 0.275, FIRE + z), AHEAD, "steel")
+    return b
+
+
 def gun(fine):
     """The left six-pounder, short as it was cut down for tanks."""
     b, whole = Part(), fine == WHOLE
     n = 24 if whole else 11 if fine else 6
     at = (GUN_X, GUN_Y, FIRE)
-    b.box((0.30, 0.10, 0.36), (GUN_X, GUN_Y + 0.225, FIRE), fine, bevel=0.02)
     b.round(BORE if fine else [BORE[k] for k in (0, 1, 3, 5, 8)], n, at, AHEAD, "tube", 35)
     b.round([(0.066, 1.18), (0.045, 1.16), (0, 1.14)][::1 if fine else 2], n, at, AHEAD, "dark", chart="black")
-    if whole:
-        for x in (-0.145, 0.11):
-            for z in (-0.14, 0.14):
-                b.round([(0.022, 0), (0, 0.018)], 7, (GUN_X + x, GUN_Y + 0.275, FIRE + z), AHEAD, "steel")
     return b
 
 
@@ -255,8 +260,9 @@ def charts():
     }
 
 
-PARTS = {"hull": (hull, HULL, False), "frame": (frame, HULL, True), "sponson": (sponson, HULL, True), "gun": (gun, GUN, True), "hatch": (hatch, HATCH, False)}
-SHARES = {"hatch": "hull"}
+PARTS = {"hull": (hull, HULL, False), "frame": (frame, HULL, True), "sponson": (sponson, HULL, True),
+         "shield": (shield, HULL, True), "gun": (gun, GUN, True), "hatch": (hatch, HATCH, False)}
+SHARES = {"hatch": "hull", "shield": "gun"}
 SHADED = {}
 BAR = ((0.02, 0.055), (0.12, 0.105), (0.34, 0.066))
 
@@ -265,15 +271,23 @@ def rig():
     middle, hinge = np.array([0, -0.4, 0.3]) * M, np.array([0, 2.14, 2.47]) * M
     seat = np.array([0, GUN_Y, FIRE]) * M
 
-    def shot(t, back, spring):
-        # Two guns at once shove nearly thirty tons a little way; without springs it only rocks on its tracks.
-        return T.tilt(1.5 * spring, 0, middle, (0, -0.45 * max(spring, 0), 0)), T.STILL, T.tilt(0, 0, seat, (0, -0.30 * M * back, 0)), T.STILL
+    def shot(t):
+        # No springs or turret. Both six-pounders elevate together, and the
+        # whole tank rocks on the rear edge of its footprint, then the front.
+        aim, back, spring = T.tank.firing(t)
+        edge = np.array([0, RIM[-1 if spring > 0 else 1][0], 0]) * M
+        body = T.tilt(2.1 * spring, at=edge, move=(0, -0.145 * M * spring, 0))
+        return body, T.STILL, T.tilt(12 * aim, at=seat, move=(0, -0.30 * M * back, 0)), T.STILL
 
     def loss(t):
-        # The petrol burns: it heaves, settles nose down on one side, the guns droop and the lid is thrown open.
-        up, fall = math.sin(min(t / 0.45, 1) * math.pi), T.ease((t - 0.1) / 0.6)
-        body = T.tilt(-3.2 * fall + 2.6 * up, -3.4 * fall, middle, (0, 0, 0.9 * up + 0.25 * fall))
-        return body, T.STILL, T.tilt(-14 * T.ease((t - 0.2) / 0.5), 0, seat), T.tilt(118 * T.ease(t / 0.3), 0, hinge)
+        # The blast rolls the rigid frame onto the left track and sponson.
+        # Pivot around the outer edge so the belt never cuts through the stone.
+        up = math.sin(min(t / 0.48, 1) * math.pi)
+        fall = T.ease((t - 0.05) / 0.55)
+        edge = np.array([TRACK[1], 0, 0]) * M
+        contact = math.degrees(math.atan2(0.98, 2.03 - TRACK[1]))  # outside corner of the sponson
+        body = T.tilt(0, -contact * fall - 4 * up, edge, (-0.62 * M * fall, 0, 1.5 * up))
+        return body, T.STILL, T.tilt(-14 * fall, at=seat), T.tilt(118 * T.ease(t / 0.3), at=hinge)
     return {"sprung": False, "drive": 0.7, "middle": middle, "shot": shot, "loss": loss}
 
 

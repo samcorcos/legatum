@@ -1,6 +1,6 @@
 //! What a tap or hover on a tile means, and when a second tap confirms. Mirrors
 //! `app/src/map/intent.ts::pointerIntent` (with `commands.ts::enemyAt` and
-//! `diplomacy.ts::peacefulAt`) and `app/src/map/tapOrders.ts` (`tapOrder`, `retapsPreview`).
+//! `diplomacy.ts::peacefulAt`) and `app/src/map/tapOrders.ts` (`tapOrder`).
 
 use crate::rel::{at_war, team_of};
 use legatum_core::view::{PlayerView, UnitView};
@@ -153,28 +153,4 @@ pub fn tap_order(
     } else {
         TapAction::Preview { order }
     }
-}
-
-/// Where the tap that made a preview landed, and where the camera stood then (TS `PreviewTap`).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct PreviewTap {
-    pub point: (f64, f64),
-    /// Camera x, y and zoom.
-    pub cam: (f64, f64, f64),
-}
-
-/// The screen distance within which a second tap means the previewed tile (TS `retapsPreview`).
-pub const RETAP_RADIUS: f64 = 16.0;
-
-/// TS `retapsPreview`: a phone's map glides after a preview so the tapped tile clears its card,
-/// which leaves another tile under the finger. A second tap at the same place on the screen still
-/// means the previewed tile. A map that has not moved is hit-tested as usual.
-pub fn retaps_preview(made: Option<&PreviewTap>, point: (f64, f64), cam: (f64, f64, f64)) -> bool {
-    let Some(made) = made else {
-        return false;
-    };
-    if made.cam == cam {
-        return false;
-    }
-    (point.0 - made.point.0).hypot(point.1 - made.point.1) <= RETAP_RADIUS
 }

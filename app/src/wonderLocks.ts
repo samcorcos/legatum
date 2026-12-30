@@ -1,5 +1,5 @@
-// The one-per-empire builds: the world wonder under way in another city, and the Mongols' Yam Relay Station. The desktop
-// city panel (ui/CityPanel.tsx) and the phone's city page (mobile/pages/CityPage.tsx) both show these. No JSX.
+// The one-per-empire builds: the world wonder under way in another city, and the Mongols' Yam Relay Station. Shown
+// by the city panel (ui/CityPanel.tsx). No JSX.
 import { isGreatWork } from './data';
 import type { BuildingKind, CityView, PlayerView, ProductionItem } from './types';
 
@@ -14,9 +14,6 @@ export function otherWonderSite(view: PlayerView, city: CityView): { city: CityV
   }
   return null;
 }
-
-/** The world wonder this empire completed (each builds only one), if any. */
-export const ownWonder = (view: PlayerView): BuildingKind | null => view.great_works?.find((w) => w.player === view.me && w.completed)?.completed ?? null;
 
 /**
  * Why a Mongol city offers no Yam Relay Station to place: it stands already (here, elsewhere, or in a rival's hands),

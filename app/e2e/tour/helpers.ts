@@ -115,8 +115,7 @@ export async function loadFixture(page: Page, game: string, turn: number, hints 
   await expect(page.locator('.loading-screen')).toHaveCount(0);
 }
 
-/** The game is on screen at `turn`. Read from the store: on a phone the turn medallion steps aside while a tray is up
- * (a save can open with a unit selected), so the turn number is not always on screen. */
+/** The game is on screen at `turn`. Read from the store, not from the turn number on screen. */
 export async function expectGameTurn(page: Page, turn: number, timeout = 10_000) {
   await expect(page.locator('[data-game-map]')).toBeVisible({ timeout });
   await expect.poll(() => page.evaluate(() => {

@@ -1,4 +1,4 @@
-// tools/release/bundle-films.mjs packs every cinematic into the iPhone app's build (issue 2268), checked against the
+// tools/release/bundle-films.mjs packs every cinematic into the desktop app's build (issue 2268), checked against the
 // manifest's size and SHA-256. Here a local server stands in for the cinematics host.
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';

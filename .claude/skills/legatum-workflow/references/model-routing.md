@@ -19,7 +19,7 @@ The lead judges the model for every task, delivered or requested, to maximise to
 | **Cheap tier, plenty of credit (user 2026-10-17: "you can use haiku 5.5 and luna on codex for tasks that don't need peak intelligence and we have way more credits for that")**: log or status sweeps, file moves, scripted checks, summarising sim reports, running sims and reporting numbers, simple copy and UI tweaks with a clear spec, docs | Claude Haiku 5.5 (the Agent tool's `haiku`) or Codex Luna, or a plain script with no model |
 | Implementation, AI changes, analysis | Codex Sol where the sandbox allows it (user 2026-10-23: "we have a lot of ChatGPT credits right now... sol is a good model... use your judgment"); otherwise Claude Sonnet 5.5 |
 | **First choice for any well-specified task** (user 2026-10-07: plenty of ChatGPT credit, "anytime we can hand something off to luna without losing quality"): implementation with a clear spec and a measurable test, AI tuning, playtest analyses, small UI fixes, docs, scripts, running sims | Codex Luna |
-| Diagnosis, valuation audits, trace reading, design research | Fable, while the 2026-11-11 lift lasts |
+| Diagnosis, valuation audits, trace reading, design research | Claude Opus 5.6 (Fable until 2026-12-30) |
 
 Patterns:
 - **Sub-agents hand back every time they wait on a box job** (2026-10-23: the bisect agent sent about a dozen full "PARTIAL" reports in a row). Brief long jobs to send a one-line interim note while waiting and the full report only when done or blocked; that saves the lead's context and the user's attention.

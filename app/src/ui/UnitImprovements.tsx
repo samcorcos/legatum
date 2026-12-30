@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import type { ReactNode } from 'react';
-import type { Breakdown, Faction, PlayerView, Resource, SupplyKind, TechId, UnitKind, UnitView } from '../types';
+import type { Breakdown, CityView, Faction, PlayerView, Resource, SupplyKind, TechId, UnitKind, UnitView } from '../types';
 import { builtInSiege, isNoGoldPlayer, itemName, siegeExplained, SIEGE_USES_IRON, techName, unitClass, unitStatsFor, unitRequires } from '../data';
 import { formatSupplyNeeds, isIndustryMode, upgradeIndustrySupplyNeeds } from '../industry';
 import { siegeTier } from '../combat';
@@ -8,6 +8,7 @@ import { aWorks, fixClause, supplyPerMine, withArticle } from '../resources';
 import { strengthBonus } from '../promotion';
 import { removeSiegeSelected, siegeSelected, upgradeSelected } from '../commands';
 import { tileIndex } from '../hex';
+import { isOccupied } from '../limitedWars';
 import { Amounts } from './Amounts';
 import { thousands } from '../score';
 import { goldOnHand, resolveUpgradePlan } from './productionPurchases';
@@ -42,9 +43,9 @@ export function improvementReason(reason: string | null, resource: Resource | nu
 }
 
 /** Why an upgrade is blocked outside the owner's territory: the rule, in the checklist's own noun. */
-export const UPGRADE_TERRITORY = 'Units upgrade only in your territory';
+const UPGRADE_TERRITORY = 'Units upgrade only in your territory';
 /** The core's words for Siege outside the owner's territory. */
-export const SIEGE_TERRITORY = 'Siege is equipped only in your own territory';
+const SIEGE_TERRITORY = 'Siege is equipped only in your own territory';
 /** Why an Inca Mit'a upgrade is blocked outside the owner's cities (core `rules::units::check_upgrade`). */
 export const UPGRADE_INCA_CITY = 'Units upgrade only in your own cities';
 
@@ -236,8 +237,8 @@ export type UpgradeCheck = {
   heldBack?: { to: UnitKind; need: Resource; supply_need?: SupplyKind | null; reason: string } | null;
 };
 
-/** The unit stands in an occupied outpost of its owner's (core `provinces::in_unannexed_outpost_territory`). */
-const standsInOutpost = (unit: UnitView, view: PlayerView): boolean => view.cities.some(
+/** The occupied outpost of its owner's the unit stands in (core `provinces::in_unannexed_outpost_territory`). */
+const outpostUnder = (unit: UnitView, view: PlayerView): CityView | undefined => view.cities.find(
   (c) => c.owner === unit.owner
     && c.detail?.disposition != null && c.detail.disposition !== 'Annexed'
     && ((c.pos.q === unit.pos.q && c.pos.r === unit.pos.r)
@@ -246,7 +247,7 @@ const standsInOutpost = (unit: UnitView, view: PlayerView): boolean => view.citi
 
 /** The unit has equipped Siege that can come off here (core `rules::siege::check_remove`). */
 export const canRemoveSiege = (unit: UnitView, view: PlayerView): boolean => !!unit.siege && unit.owner === view.me
-  && view.tiles[tileIndex(unit.pos, view.width, view.height)]?.owner === view.me && !standsInOutpost(unit, view);
+  && view.tiles[tileIndex(unit.pos, view.width, view.height)]?.owner === view.me && !outpostUnder(unit, view);
 
 /**
  * Why an upgrade can or can't happen, checked like the engine does (the technology, the unit
@@ -270,7 +271,8 @@ export function upgradeCheck(
   const tech = unitRequires(to, industry);
   const hasTech = !tech || view.research.known.includes(tech);
   const noGold = isNoGoldPlayer(view, unit.owner);
-  const inUnannexedOutpost = standsInOutpost(unit, view);
+  const outpost = outpostUnder(unit, view), inUnannexedOutpost = !!outpost;
+  const held = outpost && isOccupied(outpost) ? 'occupied city' : 'occupied outpost';
   const inOwnCity = view.cities.some((c) => c.owner === unit.owner && c.pos.q === unit.pos.q && c.pos.r === unit.pos.r);
   const inTerritory = view.tiles[tileIndex(unit.pos, view.width, view.height)]?.owner === view.me;
   const inSpot = !inUnannexedOutpost && (noGold ? inOwnCity : inTerritory);
@@ -285,14 +287,14 @@ export function upgradeCheck(
   const needs = [
     ...(tech ? [{ label: techName(tech, industry), met: hasTech }] : []),
     inUnannexedOutpost
-      ? { label: 'outside an occupied outpost', met: false }
+      ? { label: `outside an ${held}`, met: false }
       : { label: noGold ? 'in your own city' : 'in your territory', met: inSpot },
     ...(!noGold && cost !== null ? [{ label: `${thousands(cost)} Gold`, met: affordable }] : []),
     ...(need ? [{ label: `${need} supply: needs 1 spare, you have ${spare > 0 ? spare : 'none'}`, met: hasRawSupply }] : []),
     ...(extraSupplyBlocker ? [{ label: extraSupplyBlocker.replace(/^Needs\s+/i, '').replace(/\.$/, ''), met: false }] : []),
   ];
   const blocker = !hasTech ? `Research ${techName(tech!, industry)} first`
-    : inUnannexedOutpost ? 'Units cannot upgrade in an occupied outpost.'
+    : inUnannexedOutpost ? `Units cannot upgrade in an ${held}.`
     : !inSpot ? (noGold ? UPGRADE_INCA_CITY : UPGRADE_TERRITORY)
     : !noGold && cost !== null && !affordable ? `Needs ${thousands(cost)} Gold (${goldOnHand(gold, view)})`
     : supplyBlocker

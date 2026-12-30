@@ -1,5 +1,4 @@
-// A moment card's picture, shared by the desktop moment card (`MomentLane.tsx`) and the phone's moment strip and plates
-// (`mobile/moments/PhoneMoment.tsx`): its own painting (a wonder, a resource, a unit, a building), and the small
+// A moment card's picture (`MomentLane.tsx`): its own painting (a wonder, a resource, a unit, a building), and the small
 // celebration vignette a timed card carries (a city founded, a camp cleared, a ruin explored). No JSX.
 import { resourceArtUrl } from '../icons';
 import { unitMiniatureUrl } from '../unitArt';

@@ -8,7 +8,7 @@ import { kindReasons, useDealDraft, type DealDraft, type DealSide, type DealVerd
 import { relationWith, treatyLabel } from '../diplomacy';
 import { useGame } from '../store';
 import { empireTitle } from '../empires';
-import { answerWindow, warFront } from '../limitedWars';
+import { answerWindow, askFront, warFront } from '../limitedWars';
 import { withThe } from '../resources';
 import { treatyDefinition } from '../treaties';
 import { pluralName, upperFirst, verbFor } from '../plural';
@@ -136,7 +136,7 @@ export function Side({ title, crest, lead, gold, gpt, food, resources, addableRe
   </section>;
 }
 
-/** Their answer to the terms on the table (`dealDraft.ts::dealVerdict`, shared with the phone's deal page). */
+/** Their answer to the terms on the table (`dealDraft.ts::dealVerdict`). */
 export function Verdict({ verdict, retry }: { verdict: DealVerdict | null; retry(): void }) {
   if (!verdict) return null;
   return <p className={`dt-verdict ${verdict.tone}`} role="status" data-testid="deal-verdict" data-verdict={verdict.tone === 'muted' ? undefined : verdict.tone}>
@@ -170,7 +170,7 @@ export function useTermErrors() {
 
 /** Limited wars: with no city occupied, Peace is about Gold, and this is the way to demand a city. */
 export function AskForCity({ view, team }: { view: PlayerView; team: TeamId }) {
-  if (!warFront(view, team)?.cities?.length) return null;
+  if (!askFront(view, team)) return null;
   return <button type="button" className="st-more" data-testid="deal-ask-city"
     onClick={() => useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team, kind: 'Peace', cities: true } })}>Ask for a city instead</button>;
 }
