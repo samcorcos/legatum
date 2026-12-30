@@ -1,5 +1,6 @@
-//! Limited wars: a city an army only occupies fills no mission and no great deed before a Peace
-//! gives it to the occupier.
+//! Limited wars: a city an army only occupies hosts no mission and is not one of the empire's own
+//! for any mission or great deed before a Peace gives it to the occupier. Taking and holding it
+//! for a `Take` do count (`named.rs`).
 use super::*;
 use crate::goals;
 use crate::limited_wars::owned_cities;

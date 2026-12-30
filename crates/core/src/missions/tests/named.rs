@@ -312,6 +312,54 @@ fn holding_giving_back_and_keeping_follow_the_war() {
     assert!(r.targets[0].done, "given back");
 }
 
+/// In every people's tree: an occupied city counts at once where the mission only takes it, after
+/// its turns where it holds it, and never before Peace where it asks for more.
+#[test]
+fn an_occupied_city_counts_only_for_taking_and_holding_in_every_tree() {
+    let mut seen = [0; 3];
+    for faction in Faction::ALL {
+        for slot in Slot::all() {
+            let deeds = slot.mission(faction).deeds;
+            let Some(&deed) = deeds.iter().find(|d| matches!(d, Deed::Take { .. })) else {
+                continue;
+            };
+            let Deed::Take { aim, cities, terms } = deed else {
+                unreachable!()
+            };
+            let mut f = field();
+            if aim == Aim::Lost {
+                for c in [f.near, f.far] {
+                    f.s.cities.get_mut(&c).unwrap().founder = P0;
+                }
+            }
+            let (mut r, m) = began(&f, &[deed]);
+            let mut s = f.s.clone();
+            let falls: Vec<Event> = [f.near, f.far][..cities as usize]
+                .iter()
+                .map(|c| seize(&mut s, *c))
+                .collect();
+            tend(&s, &mut r, &m, &falls);
+            for turn in 1..=6 {
+                let done = r.targets.iter().filter(|t| t.done).count() == cities as usize;
+                let counts = match terms {
+                    Terms::Taken => true,
+                    Terms::Hold(n) => turn >= n,
+                    Terms::Keep | Terms::Return | Terms::Triumph => false,
+                };
+                assert_eq!(done, counts, "{faction:?} {deed:?}, turn {turn}");
+                s.turn += 1;
+                tend(&s, &mut r, &m, &[]);
+            }
+            seen[match terms {
+                Terms::Taken => 0,
+                Terms::Hold(_) => 1,
+                _ => 2,
+            }] += 1;
+        }
+    }
+    assert!(seen.iter().all(|n| *n > 0), "{seen:?}");
+}
+
 /// Military units on every land side of `city`.
 fn surround(s: &mut GameState, city: CityId) -> Vec<UnitId> {
     let sides = s.cities[&city].pos.neighbors();

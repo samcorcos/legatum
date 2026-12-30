@@ -4,7 +4,7 @@
 
 - **One rule set.** There is no switch and no second capture rule. Every game has occupied cities, settlements, war weariness, coalitions after conquests, and cities that go home when their garrison falls.
 - **The old rule is deleted.** Before this, a captured city was its captor's at once, with a garrison that could not leave until Peace.
-- **What a capture no longer does by itself:** give the captor the city's yields, count for a mission or a great deed, score the VP of an original capital, or eliminate its owner. A Peace does that.
+- **What a capture no longer does by itself:** give the captor the city's yields, host a mission, count as one of the captor's cities for a mission or a great deed, score the VP of an original capital, or eliminate its owner. A Peace does that.
 
 **Known effects he accepted (Sam, 2026-12-30, after the measurements on #4166):**
 
