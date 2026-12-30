@@ -769,7 +769,9 @@ pub fn describe(state: &GameState, order: &Order) -> (String, String) {
         Order::SetScienceConversion { to } => {
             ("Research".into(), format!("convert Science to {to:?}"))
         }
-        Order::SetReserve { kind, keep } => ("Works".into(), format!("leave {keep} {kind:?}")),
+        Order::SetReserve { kind, keep } => {
+            ("Works".into(), format!("leave {keep} {}", kind.name()))
+        }
         Order::SetResearchGoal { tech } => (
             "Research".into(),
             tech.map_or_else(|| "no goal".into(), |t| format!("goal {t:?}")),

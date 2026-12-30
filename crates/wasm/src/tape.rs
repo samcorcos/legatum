@@ -134,6 +134,7 @@ impl Tape {
                                     | "Action"
                                     | "UpgradeAircraft"
                                     | "SetScienceConversion"
+                                    | "SetReserve"
                                     | "SetCityAutomation"
                                     | "GiveGold"
                                     | "BuyCity"
@@ -594,6 +595,10 @@ mod tests {
             Order::SetScienceConversion {
                 to: ScienceConversion::Production,
             },
+            Order::SetReserve {
+                kind: legatum_core::industry::SupplyKind::Steel,
+                keep: 40,
+            },
             Order::RangedAttack {
                 unit: UnitId(20),
                 target: Hex::new(0, 2),
@@ -667,7 +672,7 @@ mod tests {
         ]
     }
 
-    const ORDER_VARIANTS: usize = 45;
+    const ORDER_VARIANTS: usize = 46;
 
     fn variant_index(order: &Order) -> usize {
         match order {
@@ -716,6 +721,7 @@ mod tests {
             Order::PursueMission { .. } => 42,
             Order::RemoveSiege { .. } => 43,
             Order::ProposeSettlement { .. } => 44,
+            Order::SetReserve { .. } => 45,
         }
     }
 

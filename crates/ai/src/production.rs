@@ -1908,7 +1908,7 @@ impl Planner<'_> {
     /// Have the works leave one use of a material for each city that saves for a unit with it.
     fn keep_for_units(&mut self, tally: &Tally) {
         let v = self.view();
-        let mut uses: BTreeMap<SupplyKind, i32> = BTreeMap::new();
+        let mut uses = std::collections::BTreeMap::new();
         for (ci, c) in self.ctx.own_cities.iter().enumerate() {
             let Some(d) = c.detail.as_ref() else {
                 continue;
@@ -12454,20 +12454,27 @@ mod coastal_fish_tests {
 
         let mut v = ViewBuilder::new(28, 18)
             .faction(Faction::Germany)
+            .known_techs(&[TechId::IronWorking, TechId::Mathematics])
             .city_with_detail(1, ME, off(4, 5), 4)
             .city_with_detail(2, ME, off(12, 5), 4)
             .city_with_detail(3, ME, off(20, 5), 4)
-            .known_techs(&[TechId::IronWorking, TechId::Mathematics])
             .build();
         v.rule_experiments.industry = true;
         let reserves = |v: &PlayerView| -> Vec<Order> {
             let mut p = crate::fixture::planner(v, 1);
-            p.keep_for_units(&tally());
+            p.keep_for_units(&Tally {
+                army: 0,
+                rangers: 0,
+                scouts: 0,
+                settler_pipeline: 0,
+                relay_started: false,
+                sites: 0,
+            });
             p.orders
         };
-        // Nobody can start a Phalangite yet, and Iron for one comes in before a bank fills.
-        v.stockpiles = vec![stockpile(SupplyKind::Iron, 4, 3)].into();
-        let kind = SupplyKind::Iron;
+        // Nobody can start a Phalangite yet, and Steel for one comes in before a bank fills.
+        v.stockpiles = vec![stockpile(SupplyKind::Steel, 4, 3)].into();
+        let kind = SupplyKind::Steel;
         assert_eq!(reserves(&v), [Order::SetReserve { kind, keep: 30 }]);
         v.stockpiles[0].keep = 30;
         assert_eq!(reserves(&v), [], "the order stands until changed");
