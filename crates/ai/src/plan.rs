@@ -514,6 +514,12 @@ pub struct PlanMemory {
     /// losing tribute if the enemy unit steps back or leaves sight.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub front_states: BTreeMap<TeamId, (u32, bool)>,
+    /// Previous turn's paying-side credible incoming pressure `(turn, had_credible_pressure)` for
+    /// each active enemy team. Recorded alongside `front_states` so a freshly-arrived next-turn
+    /// Peace demand honors a losing AI's quoted payment if real enemy pressure steps back or
+    /// leaves sight, without letting an `ours_seen_by_them`-only active front unlock payments.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub credible_pressure_states: BTreeMap<TeamId, (u32, bool)>,
     /// Visible threats at the same time as `front_states`. A visible retreat replaces
     /// the old position in core's observations before we can answer a Peace offer.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -1306,10 +1312,16 @@ impl Planner<'_> {
     pub(crate) fn note_front_states(&mut self) {
         let turn = self.view().turn;
         let at_war = self.active_war_teams();
-        let states_now: Vec<(TeamId, bool)> = at_war
+        let states_now: Vec<(TeamId, bool, bool)> = at_war
             .iter()
             .copied()
-            .map(|t| (t, self.quiet_war_front(t)))
+            .map(|t| {
+                (
+                    t,
+                    self.quiet_war_front(t),
+                    self.credible_incoming_pressure(t),
+                )
+            })
             .collect();
         self.campaigns.plan.home_threats = at_war
             .iter()
@@ -1319,10 +1331,13 @@ impl Planner<'_> {
             })
             .collect();
         let fronts = &mut self.campaigns.plan.front_states;
-        for (t, quiet) in states_now {
+        let credible = &mut self.campaigns.plan.credible_pressure_states;
+        for (t, quiet, has_credible) in states_now {
             fronts.insert(t, (turn, quiet));
+            credible.insert(t, (turn, has_credible));
         }
         fronts.retain(|t, _| at_war.contains(t));
+        credible.retain(|t, _| at_war.contains(t));
     }
 
     /// Record which enemy teams this turn's orders attack (a shot or a move onto a tile holding

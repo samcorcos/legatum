@@ -1,5 +1,7 @@
 # India wins Blitz on close cities, and has no headroom in standard games
 
+> Blitz was removed on 2026-12-29 ([decision](../../design/decisions/2026-12/29-remove-blitz.md)). The win rates below, Blitz and standard, were measured on 2026-12-21 under rules 163. They are a dated comparison, not today's balance.
+
 **Date:** 2026-12-21 (issue #2232). Rules 163, Hard AI.
 
 **Finding.** India wins 62% of four-empire Blitz games and only 15.1% of standard six-empire games (fair shares 25% and 16.7%). A drawback deep enough to matter in Blitz would push a faction that is already below average in the standard game further down.

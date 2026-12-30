@@ -1,6 +1,6 @@
 // What the Declare War plate says (Civ 6's war moment): the facts between you, what happens if you declare, each
 // side's army points, the Alliances offered with it and the coalition it launches or joins. Drawn by
-// celebrate/PeaceTalks.tsx::WarPlate, through ui/DeclareWarPrompt.tsx. Pure: no JSX.
+// negotiation/WarTables.tsx::WarPlate, through ui/DeclareWarPrompt.tsx. Pure: no JSX.
 import { cityTileDefender, outriderBlocks } from './combat';
 import { itemName } from './data';
 import { relationWith, warDeclaration } from './diplomacy';

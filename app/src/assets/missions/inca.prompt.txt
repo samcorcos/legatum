@@ -7,15 +7,15 @@ The prompts of the existing paintings are further down under their OLD ids (last
 | --- | --- | --- | --- |
 | 1-1 | Put inns on the road | existing | 1-1 |
 | 1-2 | Make the stones fight | existing | 3-1 |
-| 2-1 | Carry off the goldsmiths | none yet |  |
+| 2-1 | Carry off the goldsmiths | OpenAI (#4190) |  |
 | 2-2 | Build in the clouds | existing |  |
 | 3-1 | Plant the army’s maize | existing | 2-2 |
-| 3-2 | Flood the plain | none yet |  |
+| 3-2 | Flood the plain | OpenAI (#4190) |  |
 | 4-1 | March before they rally | existing | 3-3 |
-| 4-2 | Win the last battle | none yet |  |
+| 4-2 | Join the last battle | OpenAI (#4190) |  |
 | 5-1 | Lay rails to the sky | existing |  |
-| 5-2 | Roll down the rocks | none yet |  |
-| 6-1 | Hold the dry fort | none yet |  |
+| 5-2 | Roll down the rocks | OpenAI (#4190) |  |
+| 6-1 | Hold the dry fort | OpenAI (#4190) |  |
 | 6-2 | Take back the valley | existing | 3-4 |
 | 7-1 | Bring the potatoes home | existing | 2-4 |
 | 7-2 | Weave the bridge anew | existing | 1-4 |
@@ -82,3 +82,34 @@ Andean uprising Peru 1780, the urgent letter to march on Cusco. Candlelit close 
 
 inca-3-4
 Land strike in La Convención, Peru 1960. A small assembly of Quechua tenant farmers in faded cotton shirts, trousers, felt hats and women in dark gathered skirts and woven shawls seen from behind gathered at the edge of a lush valley field by a newly built adobe farm house. Foreground a striking pair of worn brown leather lace up work shoes sitting side by side on a low stack of sun dried adobe bricks. Slanting sunshine, tropical green valley. No signs or banners. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, dignified, no likenesses, no deaths, sacrifice, blood, gore or nudity. No text, letters, glyphs, national symbols, coat of arms or flags, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+## OpenAI paintings for #4190
+
+2026-12-30 · OpenAI built-in image_gen.imagegen, transparent_background=false. Lanczos3 to 768×512 WebP, quality 82, effort 6.
+
+Appended to each prompt:
+Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Refined nineteenth-century academic naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed adults from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers’ marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### inca-2-1: Carry off the goldsmiths
+Chan Chan near the north coast of Peru circa 1470. A small file of displaced Chimú goldsmiths, backs turned, carrying bundles of simple tools and a shallow beaten gold bowl, led away by two distant Inca guards with long spears and simple square woven shields. Knee-length Andean woven tunics, narrow headbands and sandals. Tall tapering ochre adobe enclosure walls bearing shallow repeated fish reliefs and diamond lattice. Desert sand, low grey Pacific coastal fog. No stone terraces, pyramids, feathers, weapons raised or triumph.
+
+Edit of the 768×512 painting, without the shared suffix:
+Edit only the two open pouches carried by the men in blue and green. Remove every protruding tool and handle from both bags, closing both pouches with drawstrings and showing only soft brown woven cloth. Preserve everything else including the bowl. No lettering or signatures. Full bleed 3:2.
+
+### inca-3-2: Flood the plain
+Ollantaytambo in Peru, 1530s. Three Spanish cavalrymen in simple early sixteenth-century steel helmets and quilted jackets, seen from behind on dark horses wading belly-deep through a flooded field of muddy water. A struggling horse turns back, splashing, its rider pulling the reins. Above them rise immense regular ranks of narrow green agricultural terraces supported by grey stone retaining walls up a steep Andean mountainside, tiny distant defenders on top. Cool overcast light, no gunfire, no falling or drowning men.
+
+### inca-4-2: Join the last battle
+The high plain at Quinua near Ayacucho, Peru, 9 December 1824. A line of Peruvian and Colombian republican infantry in dark blue short uniform jackets with red collars, white crossed straps and white trousers, black shakos, marching away diagonally across tawny open grassland with long flintlock muskets on their shoulders. Opposing lines small in the distance at the base of broad barren brown Condorcunca ridge. Luminous high altitude clouds. Quiet moment before battle, no firing, no standards or banners.
+
+Edit of the 768×512 painting, without the shared suffix:
+Correct the musket carry throughout this 1824 Peruvian oil painting. Show every soldier with right elbow bent sharply, right hand raised gripping the long walnut stock of his flintlock musket level with his chest, wood butt visible extending down behind the elbow near the waist. Each barrel pointed skyward, resting on the right shoulder. No dangling right hands. Preserve the landscape, colours, shakos, marching formation and period uniforms. No text or flags or signature. Landscape 3:2.
+
+### inca-5-2: Roll down the rocks
+Central Peruvian highlands near Acostambo, May 1882. Looking steeply down past two distant Andean villagers in dark woven wool ponchos, plain felt hats, trousers and sandals, crouching beside a great loose boulder at the edge of a rocky mountain slope. One holds a loose braided wool sling with a woven pouch in his hand. Far below a tiny column of troops on a winding dirt road in a dry steep gorge. Cold muted light. No attack, no celebration, no victims.
+
+Edit of the 768×512 painting, without the shared suffix:
+The soldiers must be on the SAME slope directly underneath the two men. Move the dirt road and marching column from across the ravine to the near slope immediately below the boulder, running diagonally down from the left to the bottom right corner, high above the stream. Remove the entire road and soldiers on the opposite slope. Keep both men in dark wool ponchos, felt hats and sandals, the sling and boulder exactly as they are. No text, flags, weapons firing or casualties. Same 3:2.
+
+### inca-6-1: Hold the dry fort
+Boquerón, Paraguayan Chaco, September 1932. Hot flat dry thorn scrub in dusty glare. Inside a shallow earthen trench reinforced with rough quebracho logs, three tired Bolivian infantrymen of Andean origin in dusty khaki cotton shirts, trousers and soft peaked field caps seen from behind. One tilts an empty metal canteen over a tin cup without a drop. A wooden-stock bolt action rifle leans against the trench. Dry cracked earth, bleached light, low horizon. Quiet documentary tone, no mountains, no dead or wounded, no fighting.

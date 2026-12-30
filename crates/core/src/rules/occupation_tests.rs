@@ -40,6 +40,10 @@ fn a_move_out_is_refused_with_the_reason_and_the_unit_stays() {
         errors[0].message,
         "Spearman is garrisoning City 1 and cannot leave until Peace with Switzerland"
     );
+    let mut burning = s.clone();
+    burning.cities.get_mut(&c).unwrap().razing = true;
+    let refusal = &validate_orders(&burning, PlayerId(0), &step(u))[0].message;
+    assert!(refusal.ends_with("until Peace with Switzerland, or until City 1 is destroyed"));
     let (next, _) = resolve_units(&s, &orders(0, step(u)));
     assert_eq!(next.units[&u].pos, hex(AT.0, AT.1));
     // A standing route is dropped too.
@@ -940,6 +944,81 @@ fn a_full_turn_frees_it_once_and_tells_the_friend() {
             .count(),
         1
     );
+}
+
+#[test]
+fn a_friend_who_frees_a_burning_city_saves_the_people_left() {
+    // (people left, whether the raze is only ordered this turn)
+    for (people, ordered_now) in [(3, false), (3, true), (1, false), (1, true)] {
+        let why = format!("{people} people, ordered now: {ordered_now}");
+        let mut f = held(&[0, 1, 2]);
+        let c = f.s.cities.get_mut(&f.city).unwrap();
+        (c.population, c.razing) = (people, !ordered_now);
+        (c.is_capital, c.original_capital) = (false, false);
+        let raze = Order::Raze {
+            city: f.city,
+            razing: true,
+        };
+        let burn = if ordered_now { vec![raze] } else { vec![] };
+        assert_eq!(validate_orders(&f.s, PlayerId(0), &burn), vec![], "{why}");
+        // Left alone it burns.
+        let (burned, _) = resolve_turn(&f.s, &orders(0, burn.clone()));
+        let left = burned.cities.get(&f.city).map_or(0, |c| c.population);
+        assert_eq!(left, people - 1, "{why}");
+        // The friend walks in: nobody dies, nothing burns, and it is no conquest.
+        let mut both = walk_in(&f);
+        both.insert(PlayerId(0), burn);
+        let (next, events) = resolve_turn(&f.s, &both);
+        let c = &next.cities[&f.city];
+        assert_eq!((c.owner, c.occupied_from), (PlayerId(1), None), "{why}");
+        assert_eq!((c.population, c.razing), (people, false), "{why}");
+        assert_eq!(liberations(&events).len(), 1, "{why}");
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, Event::CityRazeTick { .. } | Event::CityRazed { .. })),
+            "{why}: {events:#?}"
+        );
+        for p in [0, 2] {
+            let team = next.team_of(PlayerId(p));
+            let points = crate::limited_wars::conquest_points(&next, team);
+            assert_eq!(points, 0, "{why}");
+        }
+        // It stays out for good, with the guard inside.
+        let (later, _) = resolve_turn(&next, &no_orders());
+        let c = &later.cities[&f.city];
+        assert!(!c.razing && c.population >= people, "{why}");
+        assert_eq!(later.units[&f.friend].pos, c.pos, "{why}");
+    }
+}
+
+#[test]
+fn the_peace_table_lists_a_guarded_city_as_its_owners_own() {
+    let mut f = held(&[0, 1, 2]);
+    // Its owner has another capital, so this one could be asked for in a Peace.
+    city(&mut f.s, 1, hex(9, 8), 3);
+    let c = f.s.cities.get_mut(&f.city).unwrap();
+    (c.is_capital, c.original_capital) = (false, false);
+    (f.s, _) = resolve_turn(&f.s, &no_orders());
+    // (who holds it, whose it is) in `me`'s War with `enemy`.
+    let listed = |s: &GameState, me: u8, enemy: u8| {
+        let view = crate::player_view(s, PlayerId(me));
+        let limited = view.diplomacy.limited.unwrap();
+        let enemy = s.team_of(PlayerId(enemy));
+        let front = limited.wars.into_iter().find(|w| w.enemy == enemy).unwrap();
+        let claim = front.cities.into_iter().find(|c| c.city == f.city);
+        claim.map(|c| (c.holder, c.legal))
+    };
+    let (home, foe) = (PlayerId(1), PlayerId(0));
+    assert_eq!(listed(&f.s, 0, 1), Some((foe, home)));
+    assert_eq!(listed(&f.s, 1, 0), Some((foe, home)));
+    let (next, _) = resolve_turn(&f.s, &walk_in(&f));
+    assert_eq!(next.units[&f.friend].pos, next.cities[&f.city].pos);
+    // The enemy may ask for it like any free city. Nobody has it to give back, and the guard's
+    // empire has no say over it.
+    assert_eq!(listed(&next, 0, 1), Some((home, home)));
+    assert_eq!(listed(&next, 1, 0), None);
+    assert_eq!((listed(&next, 0, 2), listed(&next, 2, 0)), (None, None));
 }
 
 #[test]
