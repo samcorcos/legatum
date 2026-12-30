@@ -2252,11 +2252,15 @@ pub fn quickest_way(
     }
 
     // (tile, moves left, crossing), cheapest first by (turn, steps). `crossing` is set on a tile it
-    // may pass but not stop on: the moves a road gave, which can't pay for a crossing
-    // (`path::crossing_faults_with_bonus`) and are back once it lands.
+    // may pass but not stop on: the moves it had over the most a crossing from its first tile may
+    // cost (`path::crossing_faults_with_bonus`), which are back once it lands.
     type At = (Hex, i32, Option<i32>);
     let fresh = |h: Hex| (h, view.next_turn_moves(u, h), None);
-    let road = |h: Hex| view.tile(h).is_some_and(|t| t.road != 0);
+    let most = |h: Hex| {
+        let coast = (view.tile(h).and_then(|t| t.terrain))
+            .is_some_and(|t| view.rule_experiments.embarked_on(t));
+        u.max_moves + i32::from(coast) * data::COAST_MOVES
+    };
     let start: At = fresh(u.pos);
     let mut best: BTreeMap<At, ((i32, i32), At)> = BTreeMap::from([(start, ((0, 0), start))]);
     let mut queue = BinaryHeap::from([Reverse(((0, 0), start))]);
@@ -2309,8 +2313,8 @@ pub fn quickest_way(
             if bits & BIT_AVOID != 0 && !capture || blocked {
                 continue;
             }
-            let held = crossing.unwrap_or_else(|| match pass && road(at) {
-                true => (moves - u.max_moves).max(0),
+            let held = crossing.unwrap_or_else(|| match pass {
+                true => (moves - most(at)).max(0),
                 false => 0,
             });
             let moves = if crossing.is_none() {
