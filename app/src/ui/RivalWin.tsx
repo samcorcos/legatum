@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { openLedger } from '../missions/state';
 import { useGame } from '../store';
 import { openDeclareWar, openJoinCoalition, useCoalitionAllies } from '../warPrompt';
@@ -5,6 +6,7 @@ import { openDeclareWar, openJoinCoalition, useCoalitionAllies } from '../warPro
 export { openDeclareWar, openJoinCoalition, useCoalitionAllies };
 import { queueDiplomacy } from '../diplomacy';
 import { empireTitle, headNameIfMet, headNamesIfMet } from '../empires';
+import { counted } from '../plural';
 import { withThe } from '../resources';
 import { allianceCost, andList, atWarLine, coalitionLine, DECLARE_AND_JOIN, declareBlockedLine, declareWithAlliesHint, joinButtonLabel, pactAgainst, pactBreakdown, pactLine, pactReachRule, pactRule, waiverNote, type CoalitionTarget as Coalition, type RivalWin as Rival } from '../rivalWin';
 import { QueuedDiplomacyLine, useJustQueued } from './QueuedDiplomacyLine';
@@ -107,8 +109,15 @@ export function CoalitionStrip({ view, rival, onDetails }: { view: PlayerView; r
   const joins = declareLabel === DECLARE_AND_JOIN;
   const pledged = !!(pledge && pledge.type === 'Coalition' && pledge.join);
   const quietDeclare = pledgeOffered || pledged || (!allies.length && member);
+  // A short window folds two or more queued lines into a count, and its link leads to every Cancel.
+  const given = (declared ? 1 + rival.offers.filter((o) => offered(o.team)).length : 0) + (pledge ? 1 : 0);
+  const folds = !!onDetails && given > 1;
+  const offers = !declared && !canDeclare && rival.offers.length > 0;
+  const details = useRef<HTMLButtonElement>(null);
+  // The queued War's Cancel takes the focus where it shows; folded away, the link does.
+  useEffect(() => { if (justJoined && folds) details.current?.focus(); }, [justJoined, folds]);
   const reason = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}${/[.!?]$/.test(text) ? '' : '.'}`;
-  return <div className="rv-coalition" data-testid="coalition-strip" role="group" aria-label={`Against ${people}`} tabIndex={-1}>
+  return <div className={`rv-coalition${folds ? ' rv-coalition-folds' : ''}`} data-testid="coalition-strip" role="group" aria-label={`Against ${people}`} tabIndex={-1}>
     <p className="rv-coalition-line"><Icon name="ui-alert" size={13} />{coalitionLine(view, rival)}</p>
     {!declared && (!pactText || (others.length > 0 && pact?.launched === undefined)) && <p className="rv-coalition-line muted rv-coalition-wars">{atWar}</p>}
     {pactText && <p className="rv-coalition-line muted" data-testid="coalition-pact">
@@ -128,15 +137,16 @@ export function CoalitionStrip({ view, rival, onDetails }: { view: PlayerView; r
     {!view.finished && pledge && <QueuedDiplomacyLine name={pledge.type === 'Coalition' && pledge.join ? 'Joining the coalition' : 'Leaving the coalition'} testId="coalition-queued-pledge" onCancel={() => setPledge(null)}>
       starts next turn
     </QueuedDiplomacyLine>}
-    {!view.finished && !declared && <div className="rv-coalition-actions">
-      {pledgeOffered && <Tip placement="left" content={pactRule(view, pact!)}>
+    {!view.finished && (!declared || onDetails) && <div className="rv-coalition-actions">
+      {!declared && pledgeOffered && <Tip placement="left" content={pactRule(view, pact!)}>
         <button className="btn" data-testid="pledge-coalition" onClick={() => setPledge(true)}>Join the coalition</button>
       </Tip>}
-      {canDeclare && <button className={quietDeclare ? 'link' : 'btn'} data-testid="join-coalition" title={allies.length ? declareWithAlliesHint(people, allies.map((t) => headNameIfMet(view, t)), joins) : undefined} onClick={() => (allies.length ? openJoinCoalition(view, rival.team, allies) : openDeclareWar(view, rival.team))}>
+      {!declared && canDeclare && <button className={quietDeclare ? 'link' : 'btn'} data-testid="join-coalition" title={allies.length ? declareWithAlliesHint(people, allies.map((t) => headNameIfMet(view, t)), joins) : undefined} onClick={() => (allies.length ? openJoinCoalition(view, rival.team, allies) : openDeclareWar(view, rival.team))}>
         {declareLabel}
       </button>}
-      {!canDeclare && <AllianceOffers view={view} offers={rival.offers} />}
-      {onDetails && <button type="button" className="link rv-coalition-details" data-testid="coalition-details" onClick={onDetails}>Full details</button>}
+      {offers && <AllianceOffers view={view} offers={rival.offers} />}
+      {folds && <span className="rv-coalition-given">{counted(given, 'order')} given.</span>}
+      {onDetails && <button ref={details} type="button" className="link rv-coalition-details" data-testid="coalition-details" onClick={onDetails}>{folds ? 'See or cancel' : offers ? 'Details and Alliance offers' : 'Full details'}</button>}
     </div>}
   </div>;
 }

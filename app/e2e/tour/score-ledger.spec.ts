@@ -31,7 +31,7 @@ async function openLedger(page: Page) {
   return sheet;
 }
 
-async function fitLedger(page: Page, height: number) {
+async function fitLedger(page: Page) {
   const metrics = await page.locator('.sl-body').evaluate((el) => {
     const last = [...el.querySelectorAll('.sl-row')].at(-1)!;
     const body = el.getBoundingClientRect(), row = last.getBoundingClientRect();
@@ -40,10 +40,8 @@ async function fitLedger(page: Page, height: number) {
       dialogHeight: el.closest('dialog')!.getBoundingClientRect().height, headHeight: el.previousElementSibling!.getBoundingClientRect().height };
   });
   expect(metrics.sideways, 'no horizontal scroll').toBeLessThanOrEqual(1);
-  if (height === 600) {
-    expect(metrics.scroll, `closed ledger fits vertically: ${JSON.stringify(metrics)}`).toBeLessThanOrEqual(1);
-    expect(metrics.lastBottom, 'last row above fold').toBeLessThanOrEqual(metrics.bodyBottom + 1);
-  }
+  expect(metrics.scroll, `closed ledger fits vertically: ${JSON.stringify(metrics)}`).toBeLessThanOrEqual(1);
+  expect(metrics.lastBottom, 'last row above fold').toBeLessThanOrEqual(metrics.bodyBottom + 1);
 }
 
 for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
@@ -63,7 +61,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
       expect(box.x + box.width, 'VP seal stays inside the ledger').toBeLessThanOrEqual(dialog.x + dialog.width);
     }
     await expect(sheet.locator('.sl-row-detail')).toHaveCount(0);
-    await fitLedger(page, size.height);
+    await fitLedger(page);
     await page.mouse.move(4, size.height / 2);
     await shot(page, size, '80a-score-ledger-2-empires');
   });
@@ -72,7 +70,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     await openLateRace(page);
     const sheet = await openLedger(page);
     await expect(sheet.locator('.sl-col')).toHaveCount(8);
-    await fitLedger(page, size.height);
+    await fitLedger(page);
     await page.mouse.move(4, size.height / 2);
     await shot(page, size, '80b-score-ledger-8-empires');
   });
@@ -95,7 +93,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     await expect(sheet.locator('.sl-col.mine')).toHaveCount(1);
     await expect(mine.first().locator('.sl-col-vp')).toContainText('/20');
     await expect(mine.nth(1).locator('.sl-col-vp')).toContainText('/20 VP');
-    await fitLedger(page, size.height);
+    await fitLedger(page);
     await page.mouse.move(4, size.height / 2);
     await shot(page, size, '80c-score-ledger-team');
     await page.evaluate(() => {
@@ -150,17 +148,17 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     }
     const sheet = await openLedger(page);
     await expect(sheet.locator('.sl-countdown')).toHaveCount(2);
-    // Byzantium can lose five missions and Athens seven, every one with its place, and the whole table still shows below.
+    // Byzantium can lose five missions, and Athens six and a captured capital, every one with its place, and the whole table still shows below.
     const places = sheet.locator('.sl-countdown').getByRole('button', { name: /Show on map/ });
     await expect(places).toHaveCount(12);
     for (const place of await places.all()) await expect(place).toBeInViewport({ ratio: 1 });
-    await fitLedger(page, size.height);
+    await fitLedger(page);
     await shot(page, size, '80g-score-ledger-two-holds');
   });
 
   // Lucerne is under attack in this save. Whoever holds the VP target, the race panel and This Turn show whole without a scroll (#2462).
   const wholeBesideAlert = async (page: Page, who: string) => {
-    for (const height of size.height === 600 ? [600] : [701, 720, 800, 801, 860, 861, 900, 1080, 1081]) {
+    for (const height of size.height === 600 ? [600] : [701, 720, 800, 801, 860, 861, 900, 1080, 1081, 1120, 1121]) {
       await page.setViewportSize({ width: size.width, height });
       await expect.poll(() => page.locator('.right-sidebar').evaluate((bar) => {
         const box = (sel: string) => bar.querySelector(sel)!.getBoundingClientRect();
@@ -190,6 +188,28 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
       await wholeBesideAlert(page, `${holders} allies`);
     }
   });
+  /** Takes the coalition card's own act, if it has one, and returns how many orders that gave. Each stays one step from its Cancel. */
+  const actOnCoalition = async (page: Page) => {
+    const strip = page.locator('.lr-coalition-card').getByTestId('coalition-strip');
+    const act = strip.locator('.rv-coalition-actions .btn:visible');
+    if (!await act.count()) return 0;
+    const orders = () => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return (s.orders[s.seat] ?? []).filter((o) => ['DeclareWar', 'ProposeTreaty', 'Coalition'].includes(o.type)).length; });
+    const before = await orders();
+    await act.click();
+    const confirm = page.getByRole('button', { name: /^Declare War( and offer (an Alliance|Alliances))?$/ });
+    if (await confirm.isVisible()) await confirm.click();
+    await expect.poll(orders).toBeGreaterThan(before);
+    await page.mouse.move(4, 300);
+    return await orders() - before;
+  };
+  const cancelsInDetails = async (page: Page, given: number) => {
+    await page.locator('.lr-coalition-card').getByTestId('coalition-details').click();
+    const cancels = page.getByTestId('leader-ribbon-popover').getByTestId('coalition-strip').getByRole('button', { name: 'Cancel', exact: true });
+    await expect(cancels).toHaveCount(given);
+    for (const cancel of await cancels.all()) await cancel.click({ trial: true });
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('leader-ribbon-popover')).toHaveCount(0);
+  };
   // Anyone but an ally at or near the target brings up the coalition card too (#4234). Byzantium is the one, but for the last.
   const cases: [who: string, turn: RaceTurn, seat: number, holders: number][] = [['an enemy', 288, SEAT.india, 1], ['an empire at Peace', 288, SEAT.aztecs, 1], ['an empire you can declare War on', 288, SEAT.switzerland, 1],
     ['an unmet empire', 288, SEAT.switzerland, 1], ['an enemy and an empire at Peace', 289, SEAT.india, 2], ['two empires at Peace', 289, SEAT.switzerland, 2], ['nobody yet, one close', 285, SEAT.switzerland, 0]];
@@ -216,7 +236,14 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
       await shot(page, size, '80j-race-coalition-full-details');
       await page.keyboard.press('Escape');
       await expect(page.getByTestId('leader-ribbon-popover')).toHaveCount(0);
+      // An offer and what it costs are there together, so the card shows neither.
+      await expect(strip.locator('.rival-offer:visible, .rival-waiver:visible')).toHaveCount(0);
     }
+    // The card is as tall as it gets once its orders are given.
+    const given = await actOnCoalition(page);
+    if (!given) return;
+    await wholeBesideAlert(page, `${who}, with ${given} orders given,`);
+    await cancelsInDetails(page, given);
   });
 
   // The tallest cards keep every control the advisor names: two missions under way and the people's own act (#4234).
@@ -235,7 +262,8 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await expect(page.locator('.lr-coalition-card')).toBeVisible();
     const card = page.getByTestId('sidebar-missions');
-    for (const control of [card.getByTestId('open-missions'), card.getByTestId(`side-mission-${chapter}-1`), card.getByTestId(cities.length < 2 ? 'mission-ready' : `side-mission-${chapter}-2`)]) await control.click({ trial: true });
+    const controls = async () => { for (const control of [card.getByTestId('open-missions'), card.getByTestId(`side-mission-${chapter}-1`), card.getByTestId(cities.length < 2 ? 'mission-ready' : `side-mission-${chapter}-2`)]) await control.click({ trial: true }); };
+    await controls();
     // An act that can't be done yet gives its button's place to the reason, which has the button's hover.
     const act = card.locator('.goal-action-btn'), why = card.locator('.goal-action-why');
     if (faction !== 'Sparta' && !wildCalled) await act.click({ trial: true });
@@ -249,6 +277,14 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     await wholeBesideAlert(page, name);
     await page.mouse.move(4, 300);
     await shot(page, size, `80i-race-${name}-mission-controls`);
+    // Declaring War, offering Alliances and joining leaves every one of them in reach.
+    const given = await actOnCoalition(page);
+    expect(given).toBeGreaterThan(1);
+    await controls();
+    if (await act.isVisible()) await act.click({ trial: true });
+    await wholeBesideAlert(page, `${name}, with ${given} orders given,`);
+    await cancelsInDetails(page, given);
+    await shot(page, size, `80k-race-${name}-orders-given`);
   });
 
   test('a hold in progress: turns left under the holder VP', async ({ page }) => {
@@ -266,7 +302,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     const sheet = await openLedger(page);
     await expect(sheet.locator('.sl-col.mine .sl-hold')).toContainText('win in 3');
     await expect(sheet.locator('.sl-col:not(.mine) .sl-hold')).toHaveCount(0);
-    await fitLedger(page, size.height);
+    await fitLedger(page);
     await page.mouse.move(4, size.height / 2);
     await shot(page, size, '80d-score-ledger-hold');
   });
