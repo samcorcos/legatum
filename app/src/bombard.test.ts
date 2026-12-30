@@ -42,7 +42,7 @@ describe('exposed cities (rules 141)', () => {
     expect(bombardText(wasted, 'Geneva', false)).toEqual({ title: 'Adds nothing at Geneva',
       detail: 'Your other attacks already take it to 1 population. Capture it with a melee unit.', note: 'The shot does nothing unless an enemy unit moves in.' });
     expect(strikeOutcome(wasted, true)).toBe('No effect: your other attacks already take it to 1 population');
-    expect(bombardText(after(3, [shot(2)]), 'Geneva', false)).toMatchObject({ title: 'Kills 1 population', detail: 'Geneva has 3 population; with your other attacks it will have 1.' });
+    expect(bombardText(after(3, [shot(2)]), 'Geneva', false)).toMatchObject({ title: 'Kills 1 population', detail: 'Geneva has 3 population; it will have 1 with your other attacks.' });
     // At its last population no other attack is to blame.
     expect(bombardText(after(1, [shot(2)]), 'Geneva', false)).toMatchObject({ title: "Can't hurt Geneva", note: 'The shot does nothing unless an enemy unit moves in.' });
     // An Air Defence stops one strike, never a Stealth Bomber's.

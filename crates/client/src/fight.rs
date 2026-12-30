@@ -656,14 +656,14 @@ fn bombard_card(
             (
                 format!("Kills {lost} population"),
                 format!(
-                    "{name} has {} population; {}it will have {}.",
+                    "{name} has {} population; it will have {}{}.",
                     b.population,
+                    b.population - earlier - lost,
                     if earlier > 0 {
-                        "with your other attacks "
+                        " with your other attacks"
                     } else {
                         ""
-                    },
-                    b.population - earlier - lost
+                    }
                 ),
             )
         };

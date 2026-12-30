@@ -598,5 +598,5 @@ export function bombardText(f: BattleForecast, cityName: string | null, air: boo
   if (b.population_lost === 0) return { title: `Can't hurt ${name}`, detail: "Ranged attacks can't kill its last population. Capture it with a melee unit.", note };
   const killed = b.population_lost === 1 ? '1 population' : `${b.population_lost} population`;
   const left = b.population - earlier - b.population_lost;
-  return { title: `Kills ${killed}`, detail: `${name} has ${b.population} population; ${earlier > 0 ? 'with your other attacks ' : ''}it will have ${left}.`, note };
+  return { title: `Kills ${killed}`, detail: `${name} has ${b.population} population; it will have ${left}${earlier > 0 ? ' with your other attacks' : ''}.`, note };
 }

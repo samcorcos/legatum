@@ -1347,7 +1347,7 @@ fn bombard_outrider_era_fortify_upkeep_later_line_and_alongside() {
         after(1),
         (
             "Kills 1 population".into(),
-            "Roma has 3 population; with your other attacks it will have 1.".into()
+            "Roma has 3 population; it will have 1 with your other attacks.".into()
         )
     );
     assert_eq!(after(2).0, "Adds nothing at Roma");
