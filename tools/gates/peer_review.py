@@ -46,7 +46,7 @@ PINNED_USES_LINE = re.compile(
     r"@(?P<sha>[0-9a-f]{40})"
     r"(?:[ \t]+#[\x20-\x7e]*)?\Z")
 # An outside pull request may be peer-merged by any agent family, except when it touches these paths:
-# CI and repository settings, tools (gates, CI and scripts agents run with credentials), agent configuration, infrastructure, governance and security docs,
+# CI and repository settings, tools (gates, CI and scripts agents run with credentials), agent configuration, infrastructure, governance and security docs, the principles charters,
 # build scripts, dependencies and toolchains, hosted headers, and network or upload code.
 # Those always need explicit maintainer approval, however confident the review — with one narrow,
 # mechanically verified carve-out: same-repo dependabot[bot] PRs that only bump SHA-pinned

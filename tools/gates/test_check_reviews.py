@@ -103,7 +103,7 @@ class Reviews(unittest.TestCase):
 
     def test_mission_unit_and_combat_changes_need_the_design_reviewer(self):
         rules = ["crates/core/src/missions/rome.rs", "crates/core/src/data.rs", "crates/core/src/combat.rs",
-                 "crates/core/src/diplomacy.rs", "crates/core/src/visibility.rs"]
+                 "crates/core/src/diplomacy.rs", "crates/core/src/diplomacy/pact.rs", "crates/core/src/visibility.rs"]
         files = rules + ["crates/core/src/path.rs", "crates/core/src/view.rs", "crates/ai/src/diplomacy.rs"]
         self.assertEqual(check.classify(".", "HEAD", "HEAD", files)["design"], rules)
 
