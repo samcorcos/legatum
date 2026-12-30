@@ -1577,8 +1577,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const why = e.why === 'Relieved' ? `: ${possessive(ctx, e.city_owner).replace(/^Your$/, 'your')} soldier took its place`
         : e.why === 'Attacked' ? `: it can't fight an attacker at Peace with ${whom(ctx, e.owner)}`
           : ': the Alliance ended';
-      return line('combat', `${guard} left ${ctx.cityName(e.city)}${why}${e.to ? '' : '. No tile was free, so it disbanded'}`, {
-        at: e.to ?? null, players: [e.owner, e.city_owner], weight: 1, tone: e.to ? 'neutral' : toneFor(e.owner, false),
+      return line('combat', `${guard} left ${ctx.cityName(e.city)}${why}${e.lost ? '. No tile was free, so it disbanded' : ''}`, {
+        at: e.at, players: [e.owner, e.city_owner], weight: 1, tone: e.lost ? toneFor(e.owner, false) : 'neutral',
       });
     }
     case 'CityCaptured': {

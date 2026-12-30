@@ -1766,7 +1766,7 @@ export type Event =
   | { type: 'CityStarved'; city: CityId; owner: PlayerId; population: number }
   | { type: 'CityLiberated'; city: CityId; from: PlayerId; to: PlayerId; at: Hex; by?: PlayerId }
   /** Limited wars: a guard left its ally's freed city without an order. `to`: where it stands now (missing: no free tile, so it is lost). */
-  | { type: 'GuardLeft'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; city: CityId; city_owner: PlayerId; to?: Hex; why: 'Relieved' | 'Attacked' | 'AllianceEnded' }
+  | { type: 'GuardLeft'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; city: CityId; city_owner: PlayerId; at: Hex; lost: boolean; why: 'Relieved' | 'Attacked' | 'AllianceEnded' }
   /** `decisive` (also on `CityRazed`): the empires your team's blow ended this turn. Core decides it from the full log. */
   | { type: 'CityCaptured'; city: CityId; from: PlayerId; to: PlayerId; bounty?: number; decisive?: PlayerId[] }
   | { type: 'AthensCityCaptured'; city: CityId; from: PlayerId; to: PlayerId }

@@ -152,7 +152,7 @@ fn step_out(
 ) {
     let goto = state.units[&guard].goto;
     let to = crate::buy_city::nearest_outside(state, guard);
-    report_exit(state, guard, city, to, why, events);
+    report_exit(state, guard, city, to.is_none(), why, events);
     match to {
         Some(to) => {
             crate::buy_city::put(state, guard, to, events);
@@ -166,7 +166,7 @@ fn report_exit(
     state: &GameState,
     guard: UnitId,
     city: CityId,
-    to: Option<Hex>,
+    lost: bool,
     why: GuardExit,
     events: &mut Vec<Event>,
 ) {
@@ -177,7 +177,8 @@ fn report_exit(
         unit_kind: u.kind,
         city,
         city_owner: c.owner,
-        to,
+        at: c.pos,
+        lost,
         why,
     });
 }
@@ -256,14 +257,7 @@ pub(super) fn make_way(
                 });
                 continue;
             }
-            report_exit(
-                state,
-                guard,
-                city,
-                Some(outside),
-                GuardExit::Relieved,
-                events,
-            );
+            report_exit(state, guard, city, false, GuardExit::Relieved, events);
             crate::buy_city::put(state, guard, outside, events);
             let left = state.units[&relief].moves_left - cost;
             crate::buy_city::put(state, relief, at, events);
@@ -316,8 +310,8 @@ pub(super) fn relief_blocker(
 }
 
 /// End of turn, after diplomacy: only allies may stand in each other's cities, so a guard whose
-/// Alliance is over leaves for the nearest land open to it. A Settler taken with a city never
-/// stays there: allied units can't stop in cities.
+/// Alliance is over leaves for the nearest free tile outside a city that it can enter, land first at
+/// equal distance. A Settler taken with a city never stays there: allied units can't stop in cities.
 pub(super) fn leave_foreign_cities(state: &mut GameState, events: &mut Vec<Event>) {
     if !crate::limited_wars::enabled(state) {
         return;

@@ -165,8 +165,8 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['returned', ev({ type: 'CityLiberated', city: 1, from: 2, to: 0, at: { q: 1, r: 1 } }), 'good'],
   ],
   GuardLeft: [
-    ['your guard relieved', ev({ type: 'GuardLeft', unit: 7, owner: 0, unit_kind: 'Pikeman', city: 1, city_owner: 1, to: { q: 1, r: 1 }, why: 'Relieved' }), 'neutral'],
-    ['your guard lost', ev({ type: 'GuardLeft', unit: 7, owner: 0, unit_kind: 'Pikeman', city: 1, city_owner: 1, why: 'Attacked' }), 'bad'],
+    ['your guard relieved', ev({ type: 'GuardLeft', unit: 7, owner: 0, unit_kind: 'Pikeman', city: 1, city_owner: 1, at: { q: 1, r: 1 }, lost: false, why: 'Relieved' }), 'neutral'],
+    ['your guard lost', ev({ type: 'GuardLeft', unit: 7, owner: 0, unit_kind: 'Pikeman', city: 1, city_owner: 1, at: { q: 1, r: 1 }, lost: true, why: 'Attacked' }), 'bad'],
   ],
   CityCaptured: [
     ['yours lost', ev({ type: 'CityCaptured', city: 1, from: 0, to: 2 }), 'bad'],
