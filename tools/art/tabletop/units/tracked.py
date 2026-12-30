@@ -231,16 +231,28 @@ STILL = np.eye(3, 4)
 DRIVE, SHOT, LOSS = 64, 32, 15  # rows
 
 
-def blow(t, hit=0.35):
-    """A gun's way back at a share of the strike: at once, then slowly home."""
-    d = t - hit
-    return 0.0 if d <= 0 else d / 0.03 if d < 0.03 else max(1 - ((d - 0.03) / 0.3), 0) ** 1.6
+def fire(t, middle, seat, stroke, pitch, travel, ring):
+    """The turret trains as a whole. Only the tube recoils inside the shield."""
+    aim, back, spring = tank.firing(t)
+    hull = tilt(pitch * spring, at=middle, move=(0, -travel * spring, 0))
+    centre = ring + [0, 0, STONE]
+    turn = bake.turned(2, -15 * aim)
+    turret = np.column_stack([turn, centre - turn @ centre])
+    gun = tilt(4 * aim, at=seat, move=(0, -stroke * back, 0))
+    return hull, turret, gun, STILL
 
 
-def swing(t, hit=0.35):
-    """How a sprung hull answers: back, forward past its rest, and still."""
-    d = t - hit
-    return 0.0 if d <= 0 else math.sin(d * math.tau / 0.42) * math.exp(-d * 6.0) * min(1, (1 - t) / 0.12)
+def wreck(t, middle, ring, seat, hinge, scale, side):
+    """The turret flies off its ring and catches on the hull edge. The open lid follows it."""
+    jump = math.sin(min(t / 0.48, 1) * math.pi)
+    drop = ease((t - 0.08) / 0.45)
+    body = tilt(1.5 * jump - 1.8 * drop, -side * 4 * drop, middle, (0, 0, 0.5 * jump))
+    centre = ring + [0, 0, STONE]
+    turn = bake.turned(2, -side * 52 * drop)
+    spin = np.column_stack([turn, centre - turn @ centre])
+    shift = np.array([side * 0.75 * drop, -0.22 * drop, 0.72 * jump + 0.21 * drop]) * scale
+    crown = then(tilt(3 * jump, -side * 21 * drop, ring, shift), spin)
+    return body, crown, tilt(-13 * drop, at=seat), tilt(112 * ease(t / 0.3), at=hinge)
 
 
 def movement(belt, wheels, rig):
@@ -261,7 +273,7 @@ def movement(belt, wheels, rig):
         rows.append(row(t, then(rock, tilt(0, -0.3 * rig["drive"] * math.sin(0.6), rig["middle"]))))
     for k in range(SHOT):
         t = k / (SHOT - 1)
-        rows.append(row(0, *rig["shot"](t, blow(t), swing(t))))
+        rows.append(row(0, *rig["shot"](t)))
     for k in range(LOSS):
         rows.append(row(0, *rig["loss"](k / (LOSS - 1))))
     clips = {"march": {"count": DRIVE, "first": 1, "loop": True, "seconds": 1.6, "stride": round(belt.long, 3)},
