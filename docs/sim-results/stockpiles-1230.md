@@ -4,7 +4,7 @@ Six random empires, Hard, all 13 peoples. **Best to worst win rate is 3.5x with 
 
 - Run: https://github.com/samcorcos/legatum/actions/runs/52721904304 (2,000 paired games, seeds 4400001 to 4402000, not used before, no panics)
 - Baseline `46d54ad25b` (master with Provinces), candidate `efb5dfde0f` (stockpiles)
-- Both sides were measured before the mission trees that need a fight (#4187, rules 205). Stockpiles and those trees have not been measured together. On its own, #4187 took the best people's win rate over the worst's from 5.2 to 2.3 (`docs/status/state-of-the-ai.md`).
+- Both sides were measured before the mission trees that need a fight (#4187, rules 205). Stockpiles and those trees have not been measured together. On its own, #4187 took the best people's win rate over the worst's from 5.2 to 2.3 (`docs/status/ai-landings/2026-12/30-missions-need-a-fight.md`).
 
 ## Win rates
 
