@@ -76,7 +76,7 @@ pub struct PactView {
     /// The target's army.
     pub target_strength: i32,
     pub launch_percent: i32,
-    /// Limited wars (Beta): the conquest points that made this team the target.
+    /// The conquest points that made this team the target.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conquest: Option<i32>,
     /// The viewer's team has met that conqueror and has a city within reach of theirs: it may be next.
@@ -466,14 +466,9 @@ pub fn check_pledge(
     if against == team || !state.team_alive(against) {
         return Err("No such rival".into());
     }
-    if pact_target(state) != Some(against) && crate::limited_wars::enabled(state) {
-        return Err(format!(
-            "A coalition forms only against a conqueror, a leader {PACT_LEAD} VP ahead or near victory"
-        ));
-    }
     if pact_target(state) != Some(against) {
         return Err(format!(
-            "A coalition forms only against a leader {PACT_LEAD} VP ahead or near victory"
+            "A coalition forms only against a conqueror, a leader {PACT_LEAD} VP ahead or near victory"
         ));
     }
     if !d.met(team, against) {
@@ -572,13 +567,10 @@ pub(crate) fn resolve(
             },
         });
     }
-    // Limited wars: treaties and scoring still to come may change the target (`finalize`).
-    if !crate::limited_wars::enabled(after) {
-        dissolve_obsolete(d, after, events);
-    }
+    // Treaties and scoring still to come may change the target, so obsolete pacts end in `finalize`.
 }
 
-/// Limited wars, after settlements and scoring: close the pact against the coming turn's
+/// After settlements and scoring: close the pact against the coming turn's
 /// target, so nobody plans or launches a War against a team that is no longer it.
 pub(crate) fn finalize(state: &mut GameState, events: &mut Vec<Event>) {
     let Some(mut d) = state.diplomacy.take() else {

@@ -404,7 +404,7 @@ fn switched_off_only_the_capital_falls() {
 }
 
 #[test]
-fn a_collapse_in_battle_is_deterministic_and_eliminates_an_empire_left_with_nothing() {
+fn a_collapse_in_battle_is_deterministic_and_leaves_every_city_byzantine_by_law() {
     let (mut s, cities) = collapse_world(&[]);
     s.cities.get_mut(&cities[0]).unwrap().hp = 0;
     let spear = spawn_unit(&mut s, SELLER, UnitKind::Spearman, h(4, 5));
@@ -414,7 +414,12 @@ fn a_collapse_in_battle_is_deterministic_and_eliminates_an_empire_left_with_noth
     assert_eq!(a.hash(), b.hash());
     assert_eq!(ea, eb);
     assert!(cities.iter().all(|c| a.cities[c].owner == SELLER), "{ea:?}");
-    assert!(!a.player(BYZ).alive, "no city left");
+    assert!(
+        cities
+            .iter()
+            .all(|c| a.cities[c].occupied_from == Some(BYZ))
+    );
+    assert!(a.player(BYZ).alive, "its cities are only occupied");
 }
 
 #[test]

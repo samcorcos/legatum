@@ -34,7 +34,7 @@ import { CITY_HEAL_RULE, CITY_STRIKE_RULE, wallsBarRule, wallsBarLine, WALLS_UND
 import { BOMBARD_RULE, cityExposedLine } from '../bombard';
 import { Icon, ToneIcon } from './bits';
 import { PlayerBadge } from './PlayerBadge';
-import { cityOccupiedLine, cityProductionWarning, FORECAST_ASSUMPTIONS, queueHeadBlock, waitingTag } from './forecastWarnings';
+import { cityProductionWarning, FORECAST_ASSUMPTIONS, queueHeadBlock, waitingTag } from './forecastWarnings';
 import { pendingDecisions } from '../turnFlow';
 import { closeTips } from './Tip';
 import { CapitalNote, CapitalStarGlyph, KickerDot } from './CapitalStar';
@@ -71,7 +71,7 @@ import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { useCoarsePointer } from './useCoarsePointer';
 import { ammoniaPlant, cityCorridors, cityHasWorkingFactory, cityHasWorkingForge, corridorCityName, factoryNote, industryBuildingRecipe, isIndustryMode } from '../industry';
 import { FocusPicker } from './ProvinceControls';
-import { isOccupied, occupiedLine as heldLine, razeCutShort, settleButton } from '../limitedWars';
+import { isOccupied, occupiedLine, razeCutShort, settleButton } from '../limitedWars';
 import { foodEaten, governedNote, governorNext, onlyGovernor, OWN_PICK_NOTE, playerQueue, provinceOf, provincesOn, runsItself } from '../provinces';
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
@@ -465,8 +465,6 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const productionWarning = cityProductionWarning(city, orders, owner?.faction, view);
   // A queued build that nothing blocks is not a warning: it is drawn neutral, not red (#2051).
   const headStarts = waitingQueue && !!d.production_queue?.[0] && !queueHeadBlock(d, d.production_queue[0]);
-  // Occupation lock: a frozen city's build list is replaced by this note.
-  const occupiedLine = cityOccupiedLine(view, city);
   const unlockItems = growth?.unlocks ?? [];
   const unlockNames = unlockItems.map((item) => itemName(item, owner?.faction)).join(', ');
   // One rule, one wording (legatum-ui): "Grows to N · unlocks X" everywhere this is shown
@@ -1269,14 +1267,15 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       </div>}
       </>)}
       {status}
-      {!observerActive && city.owner === view.me && !held && !runsItself(view, city) && !occupiedLine && !effectiveRazing && !view.finished && <AskCity key={city.id}
+      {!observerActive && city.owner === view.me && !held && !runsItself(view, city) && !effectiveRazing && !view.finished && <AskCity key={city.id}
         view={view} cityId={city.id} orders={orders} surplus={surplus} faction={faction} yields={yields} idle={d.idle_yields ?? d.yields} queue={queue} producing={producing}
         turns={buildTurns} warning={productionWarning} options={d.resistance > 0 ? [] : [...listOptions.filter(o => o.item.kind === 'Building'), ...directImprovementOptions, ...terrainPlaceCards]} />}
       {d.colony ? <section className="cp-block" data-testid="colony-status">
         <b>Colony · Automatic development</b>
         <p>This colony improves deposits for your empire and chooses its own builds. Send military units to defend it.</p>
       </section> : held && <section className="cp-block pv-card" data-testid="occupied-city-card" aria-label={`${city.name} is occupied`}>
-        <p className="pv-note">{heldLine(view, city)}</p>
+        <p className="pv-note">{occupiedLine(view, city)}</p>
+        <p className="hint warn">If the garrison dies, replace it with your own military unit by the end of movement or lose the city.</p>
         {!observerActive && enemy !== undefined && <button type="button" className="btn primary" data-testid="occupied-peace" disabled={view.finished}
           onClick={() => useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team: enemy, kind: 'Peace' } })}>{settleButton(view, enemy)}</button>}
       </section>}
@@ -1343,7 +1342,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         {city.owner === view.me && <button className="link cp-compare" onClick={() => useGame.getState().set({ citiesOpen: true })}>Compare cities <kbd>C</kbd></button>}
       </div>
       {/* A building city has no picker header, so the tile purchase sits right under the tile count. */}
-      {!d.colony && !held && !idleChoice && !occupiedLine && buyTile('territory')}
+      {!d.colony && !held && !idleChoice && buyTile('territory')}
 
       {province && <section className="cp-block pv-card" data-testid="city-province" aria-label={province.name}>
         <div className="pv-card-head"><b>{province.name}</b><small>Its governor puts first:</small></div>
@@ -1360,9 +1359,9 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
           : next
           ? <p className="queue-empty" data-testid="governor-next"><span className="lbl">Next</span> {next} · the governor’s choice</p>
           : queue.length === 0
-          ? <p className="queue-empty"><span className="lbl">Queue</span> Empty{!occupiedLine && ' · add from the list below'}</p>
+          ? <p className="queue-empty"><span className="lbl">Queue</span> Empty · add from the list below</p>
           : queue.length === 1
-            ? <p className="queue-empty"><span className="lbl">Queue</span> Nothing after this{!occupiedLine && ' · add from the list below'}</p>
+            ? <p className="queue-empty"><span className="lbl">Queue</span> Nothing after this · add from the list below</p>
           : <>
             <div className="queue-head"><span className="lbl">Next in queue</span><span className="queue-count-note">{queue.length - 1} item{queue.length === 2 ? '' : 's'} · {(missionNote || missionNext) && !projectHolds(view, city.id, orders ?? [], producing) ? 'after the mission’s work' : 'builds in this order'}</span></div>
             {missionFirst}
@@ -1448,7 +1447,6 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       </section>}
 
       {!d.colony && razeControl}
-      {occupiedLine ? <><p className="hint warn" data-testid="city-occupied">{occupiedLine}.{!isOccupied(city) && ' Food, Gold and Science continue.'}{view.diplomacy?.limited && ' In Limited Wars (Beta), if the garrison dies, replace it with your own military unit by the end of movement or lose the city.'}</p></> : <>
       <div className="cp-block production-choose-block">
         {/* How Build and Queue differ is one hover away, so the choices start right under the title. */}
         <Tip as="div" className="cp-choose-title" content={autoPickReason ?? BUILD_RULE}>{autoHeading ?? (province ? 'Choose a build yourself' : tombStopped ? 'Queue for after the Royal Tomb' : `Choose what ${city.name} builds`)}</Tip>
@@ -1482,7 +1480,6 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       {/* Projects come last, as in Civ 6: the fallback when nothing else is worth building (Sam, 2026-11-22). */}
       {d.options.some((o) => o.item.kind === 'Project' && !isGrow(o.item)) && <><div className="cp-sub">Projects</div><div className="prod-list">{d.options.filter((o) => o.item.kind === 'Project' && !isGrow(o.item)).map((o) => renderOption(o))}</div></>}
 
-      </>}
       </>}
 
       <div className="cp-foot">

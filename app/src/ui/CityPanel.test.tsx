@@ -2015,14 +2015,13 @@ it('calls a city held under Limited wars occupied, and offers to impose Peace on
 
 it('says what razing an occupied city costs before the click, and lets it be stopped', async () => {
   const { view, city } = await renderCity('Germany');
-  view.rule_experiments = { ...view.rule_experiments, limited_wars: true };
   view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, conquests: [], wars: [] } as never;
   Object.assign(city, { is_capital: false, original_capital: false, founder: 1, population: 3, occupied_from: 1, occupation_lock: 1 });
   Object.assign(city.detail!, { captured: true, producing: null, raze_blocker: undefined });
   const render = () => act(() => root.render(<CityPanel city={city} view={view} />));
   render();
   const button = (name: string) => [...container.querySelectorAll('button')].find((b) => b.textContent === name)!;
-  expect(container.querySelector('[data-testid="occupied-city-card"]')).not.toBeNull();
+  expect(container.querySelector('[data-testid="occupied-city-card"]')!.textContent).toContain('If the garrison dies, replace it with your own military unit by the end of movement or lose the city.');
   expect(container.querySelector('[data-testid="city-raze"]')!.textContent).toContain('counts as 1 conquest');
   expect(container.textContent).not.toContain('Food, Gold and Science continue');
   act(() => { button('Raze city').click(); });

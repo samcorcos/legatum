@@ -676,8 +676,10 @@ interface PopulationUnlock {
 export interface CityView {
   id: CityId;
   owner: PlayerId;
-  /** Limited wars (Beta): the empire this city belongs to while `owner`'s army occupies it. */
+  /** The empire this city belongs to while `owner`'s army occupies it. */
   occupied_from?: PlayerId | null;
+  /** The only city its empire owns by law: destroying it ends that empire. */
+  last_city?: boolean;
   /** The friend this city goes back to if you take it (core `occupation::freed_for`). */
   freed_for?: PlayerId | null;
   name: string;
@@ -946,14 +948,14 @@ export interface PeaceProposal {
   resources?: ResourceTerm[];
   /** Peace only: the teams that have agreed so far, the proposer first. A Peace binds only its two named teams. */
   consents?: TeamId[];
-  /** Limited wars (Beta), Peace only: which cities change owner. */
+  /** Peace only: which cities change owner. */
   settlement?: Settlement;
   /** Views only: the teams whose answer is still awaited (never the proposer). */
   needs?: TeamId[];
   /** Views and Peace events only: the core's two named teams, including one that already agreed. */
   required_teams?: TeamId[];
 }
-/** Limited wars (Beta): one city a settlement covers (core `limited_wars::Claim`). */
+/** One city a settlement covers (core `limited_wars::Claim`). */
 export interface SettlementClaim { city: CityId; legal: PlayerId; holder: PlayerId }
 /** The city terms of a Peace offer: `cities` change owner, every other claimed city goes home (core `limited_wars::Settlement`). */
 export interface Settlement { cities: CityId[]; claims: SettlementClaim[]; /** The proposer imposed it: nobody signed for the other side. */ imposed?: boolean }
@@ -988,7 +990,7 @@ export interface WarFront {
   /** Enemy empires whose every city is in `cities`: taking them all puts that empire out of the game. */
   last_cities?: PlayerId[];
 }
-/** Limited wars (Beta): core `limited_wars::LimitedWarsView`. */
+/** Occupations, conquests and weariness: core `limited_wars::LimitedWarsView`. */
 export interface LimitedWarsView {
   /** Conquest points now, and those still remembered when a Peace signed, or offered, this turn takes effect. */
   conquests?: { team: TeamId; points: number; at_signing: number; at_answer: number; fades?: [turn: number, points: number][] }[];
@@ -1068,7 +1070,7 @@ export interface PactView {
   target_strength: number;
   /** The coalition launches when `strength` reaches this percent of `target_strength` (two members or more). */
   launch_percent: number;
-  /** Limited wars (Beta): the conquest points that made this team the target. */
+  /** The conquest points that made this team the target. */
   conquest?: number;
   /** Why your team can't join; omitted when it may, or already belongs. */
   join_blocked?: string;
@@ -1091,7 +1093,7 @@ export interface PactPart {
 export interface DiplomacyView {
   /** The coalition against the race leader (rules 97). Omitted when there is none and nobody leads by enough. */
   pact?: PactView;
-  /** Limited wars (Beta). Omitted in every other game. */
+  /** Omitted only in a game without treaties. */
   limited?: LimitedWarsView;
   /** Calls to arms waiting for this team's answer. */
   calls?: WarCall[];
@@ -1528,7 +1530,7 @@ export type Order =
   | { type: 'BreakTreaty'; with: TeamId; agreement: Agreement }
   /** `gold` / `gold_per_turn` / `resources` (deals only): positive, the proposer pays/supplies; negative, the other team is asked to pay/supply. Omitted when 0/empty. */
   | { type: 'ProposeTreaty'; to: TeamId; kind: TreatyKind; gold?: number; gold_per_turn?: number; food_per_turn?: number; resources?: ResourceTerm[] }
-  /** Limited wars (Beta): Peace naming the cities that change owner. */
+  /** Peace naming the cities that change owner. */
   | { type: 'ProposeSettlement'; to: TeamId; cities: CityId[]; impose?: boolean }
   | { type: 'RespondToProposal'; proposal: number; accept: boolean; explanation?: DecisionExplanation }
   | { type: 'WithdrawProposal'; proposal: number }
@@ -1634,7 +1636,7 @@ export type RuinReward =
 export type Event =
   | { type: 'WonderDiscovered'; owner: PlayerId; at: Hex; wonder: Wonder; gold: number; science: number }
   | { type: 'WarDeclared' | 'PeaceEstablished'; relation: Relation }
-  /** Limited wars (Beta): cities annexed and sent home by a Peace; `forced` when a weary War ran out. */
+  /** Cities annexed and sent home by a Peace; `forced` when a weary War ran out. */
   | { type: 'WarSettled'; ceded: SettledCity[]; returned: SettledCity[]; forced: boolean }
   | { type: 'WarWearied'; a: TeamId; b: TeamId; tired: TeamId; ends_turn: number }
   /** An Alliance carried `team` into `ally`'s war: `relation` is `team`'s war with the enemy. */
@@ -1936,8 +1938,6 @@ export interface RuleSwitches {
   industry?: boolean;
   /** Beta: Provinces (#4107). */
   provinces?: boolean;
-  /** Beta: Limited wars (#4041). */
-  limited_wars?: boolean;
   campaigns?: boolean;
   colonies?: boolean;
 }

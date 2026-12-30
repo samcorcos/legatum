@@ -1,4 +1,4 @@
-// Limited wars (Beta): the peace table. At War the only deal is a Peace, and what it settles is cities: each one
+// Limited wars: the peace table. At War the only deal is a Peace, and what it settles is cities: each one
 // waits on its rightful owner's tray until a click puts it in the deal, where it changes hands (settlementDraft.ts).
 // With an offer of theirs open it is your counter-offer; with no free city left to them, it imposes Peace.
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
