@@ -1508,7 +1508,7 @@ export type Order =
   | { type: 'BuyTile'; city: CityId; tile: Hex }
   /** Buy Siege for a land military unit in own territory: its attacks do full damage to enemy Walls up to its owner's Siege level, until it is removed (core `rules::siege`). */
   | { type: 'UpgradeSiege'; unit: UnitId }
-  /** Take equipped Siege off a unit in own territory, which frees its Iron (core `rules::siege`). */
+  /** Take equipped Siege off a unit in own territory. What it cost is not returned (core `rules::siege`). */
   | { type: 'RemoveSiege'; unit: UnitId }
   /** Choose one of the two A/B veteran specializations for a ground combat unit (core `Order::PromoteUnit`). */
   | { type: 'PromoteUnit'; unit: UnitId; perk: VeteranPerk }
