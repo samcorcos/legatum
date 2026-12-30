@@ -123,3 +123,16 @@ export async function endPlanning(page: Page) {
     await dialog.getByRole('button', { name: 'End turn anyway', exact: true }).click();
   }
 }
+
+/** The turn report, asked for as a player does once the turn's cards are put away. No turn opens it by itself (#4132). */
+export async function shownReport(page: Page) {
+  const report = page.getByRole('complementary', { name: 'Turn report' });
+  await expect.poll(async () => {
+    const dismiss = page.getByRole('button', { name: 'Dismiss celebration' }).first();
+    const button = page.locator('button.last-turn[aria-expanded="false"]').first();
+    if (await dismiss.isVisible()) await dismiss.dispatchEvent('click');
+    else if (await button.isVisible()) await button.click({ timeout: 2_000 }).catch(() => undefined);
+    return report.isVisible();
+  }).toBe(true);
+  return report;
+}

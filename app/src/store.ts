@@ -327,7 +327,8 @@ export interface State {
   reportOpen: boolean;
   /** A player asked for this report while a story card or fight was holding it back. */
   heldReportRequest?: { report: TurnReport; seat: Seat };
-  reportFocus?: EventCategory;
+  /** What the report opens at: a category, or one line of the latest report. */
+  reportFocus?: EventCategory | ReportLine;
   /** Seats that have dismissed the latest report's alarm screen (each local seat sees its own). */
   alarmSeen: Seat[];
   /** Number of this turn's priority-ordered interstitials already dismissed by each local seat. */
@@ -1590,6 +1591,7 @@ export const useGame = create<State>((set, get) => {
     }
   };
 
+  /** Whether a turn missed while disconnected opens the report: no story card replays it. */
   const hasTeamNews = (lines: ReportLine[], seatView: PlayerView) => {
     const team = seatView.players.filter((p) => p.team === seatView.team).map((p) => p.id);
     return lines.some((l) => l.weight > 0 && l.category !== 'movement' && l.players.some((p) => team.includes(p)));
@@ -1697,7 +1699,7 @@ export const useGame = create<State>((set, get) => {
       return p === prev && n === next && s.seat === seat && s.observer === obs && s.spectator === spec
         && s.eliminationTurns === turnsOut && s.eliminationRanks === ranksOut && s.unitIntros === introsBefore;
     };
-    return { seat, obs, spec, isRemote, seatView, readOnly, lines, seatEvents, paths, plan, glide, stepMs, moments, board, eliminationTurns, eliminationRanks, unitIntros, report, current };
+    return { seat, obs, spec, isRemote, seatView, readOnly, seatEvents, paths, plan, glide, stepMs, moments, board, eliminationTurns, eliminationRanks, unitIntros, report, current };
   };
 
   /** New views after a resolution: report, slide animation, fresh orders. */
@@ -1706,7 +1708,7 @@ export const useGame = create<State>((set, get) => {
     const turn = early?.current(prev, next) ? early : deriveTurn(prev, next, result);
     if (!turn) return;
     trainedThisTurn = null;
-    const { seat, obs, spec, isRemote, seatView, readOnly, lines, seatEvents, paths, plan, glide, stepMs, moments, board, eliminationTurns, eliminationRanks, unitIntros, report } = turn;
+    const { seat, obs, spec, isRemote, seatView, readOnly, seatEvents, paths, plan, glide, stepMs, moments, board, eliminationTurns, eliminationRanks, unitIntros, report } = turn;
     const specFor = (i: number) => seatSpectator(spec, i, next.length);
     if (plan) warmAirArt(plan.shots.flatMap((s) => s.kind === 'bombs' ? [s.craft ?? 'Bomber'] : s.kind === 'drone' ? ['drone' as const] : []));
     const prepSheets = plan && !isTimelapseSpeed(obs) ? combatSheetsToPrepare(plan, prev[seat] ?? null, seatView) : [];
@@ -1732,10 +1734,8 @@ export const useGame = create<State>((set, get) => {
       reportArrow: null,
       fights: plan?.queue ? { turn: result.turn, beats: plan.queue.beats } : null,
       pings: [],
-      // Open the report when something notable happened to this team (in observer/spectator mode keep the spectator's drawer state).
-      reportOpen: readOnly
-        ? get().reportOpen
-        : hasTeamNews(lines[seat] ?? [], seatView),
+      // A turn never opens the report (#4132): This Turn names what is urgent. Someone who only watches keeps their drawer as it was.
+      reportOpen: readOnly && get().reportOpen,
       anim: !isTimelapseSpeed(obs) && (paths.size || plan || moments)
         ? { start: performance.now(), duration: glide, ...(stepMs ? { stepMs } : {}), rate: obs.active ? observerAnimRate(obs.speed) : 1, paths, plan, moments, board, ...(prepSheets.length ? { hold: true } : {}) }
         : null,

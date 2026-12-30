@@ -3,7 +3,7 @@
 // each line good or bad for you, and a combat line shows where the attack came from.
 import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CelebrationProvider } from '../celebrate/MomentLane';
 import { momentsForTurn } from '../celebrate/moments';
 import { FixtureClient } from '../test/fixtureEngine';
@@ -268,4 +268,70 @@ it('while your fights play, Esc only skips them; the next Esc closes the report 
     expect($('.report')).toBeNull();
     expect(skipFights).toHaveBeenCalledTimes(1);
   } finally { stop(); window.removeEventListener('keydown', handleOverlayKey, true); }
+});
+
+describe('urgent news in This Turn (#4132)', () => {
+  const at = { q: 2, r: 2 };
+  const news = (events: Event[]) => act(() => useGame.setState({ report: report(3, events) }));
+  const lease = (): Event => ({ type: 'ResourceLeaseExpiring', player: 0, from: view.players.find((p) => p.team !== view.team)!.id, resource: 'Iron', amount: 2, turns_left: 5 });
+  const taken: Event = { type: 'SettlerCaptured', unit: 5, from: 0, to: 1, at };
+  const failed: Event = { type: 'OrderFailed', player: 0, reason: 'Hymnal can no longer produce Settler: Settler needs population 2 (currently 1); its 38 Production stays banked' };
+  const click = (sel: string) => act(() => $<HTMLButtonElement>(sel)!.click());
+
+  it('says nothing after an ordinary turn', () => {
+    render();
+    expect($('.urgent-news')).toBeNull();
+  });
+
+  it.each<[string, Event]>([
+    ['Settler captured', taken],
+    ['Hymnal stopped building Settler', failed],
+    ['An order failed', { type: 'OrderFailed', player: 0, reason: 'The offer had already closed' }],
+    ['City not bought', { type: 'OrderFailed', player: 0, reason: 'City not bought: War began this turn' }],
+  ])('names it: %s', (label, event) => {
+    render(); news([event]);
+    expect($('.urgent-label')?.textContent).toBe(label);
+    expect($('.urgent-act')?.textContent).toBe('See why');
+    expect($('.urgent-more')).toBeNull();
+  });
+
+  it('names a stopped unit and one lost to an empty treasury, but not one you disbanded', () => {
+    render();
+    const id = view.units.find((u) => u.owner === 0 && u.kind === 'Spearman')!.id;
+    news([{ type: 'AutomationStopped', unit: id, owner: 0, at, reason: 'Threatened' }]);
+    expect($('.urgent-label')?.textContent).toBe('Spearman stopped exploring');
+    news([{ type: 'UnitDisbanded', unit: id, owner: 0, reason: 'Treasury ran dry, 4 Gold short of upkeep' }]);
+    expect($('.urgent-label')?.textContent).toBe('Spearman disbanded');
+    news([{ type: 'UnitDisbanded', unit: id, owner: 0, reason: 'Disbanded by order' }]);
+    expect($('.urgent-news')).toBeNull();
+  });
+
+  it("leaves out another empire's news", () => {
+    render(); news([{ ...failed, player: 1 }, { ...lease(), player: 1 } as Event, { ...taken, from: 1, to: 0 }]);
+    expect($('.urgent-news')).toBeNull();
+  });
+
+  it('names only the most urgent, and each click opens the report at its own line with the reason unfolded', () => {
+    render();
+    news([failed, { type: 'BarbarianRaidLaunched', camp: 1, city: 1, owner: 0, direction: 'north' }, taken]);
+    expect(host.querySelectorAll('.urgent-label')).toHaveLength(1);
+    expect($('.urgent-label')?.textContent).toBe('Settler captured');
+    expect($('.urgent-more')?.textContent).toBe('2 more');
+    click('.urgent-first');
+    expect($('.rline.asked')?.textContent).toContain('captured your Settler');
+    expect(host.querySelectorAll('.rline.urgent')).toHaveLength(3);
+    click('.urgent-more');
+    expect(host.querySelectorAll('.rline.asked')).toHaveLength(1);
+    expect($('.rline.asked')?.textContent).toContain('Barbarian raiders are gathering');
+    expect($('.rline.asked .rline-details')?.hidden).toBe(false);
+  });
+
+  it('Renew on an ending lease opens the deal, not the report', () => {
+    useGame.setState({ views: [{ ...view, diplomacy: { ...view.diplomacy, deals: true } }] });
+    render(); news([failed, lease()]);
+    expect($('.urgent-label')?.textContent).toBe('Iron lease ends in 5 turns');
+    expect($('.urgent-act')?.textContent).toBe('Renew');
+    click('.urgent-first');
+    expect(useGame.getState()).toMatchObject({ reportOpen: false, diplomacyTakeover: { mode: 'deal', kind: 'Trade', resources: [{ resource: 'Iron', amount: -2 }] } });
+  });
 });

@@ -17,6 +17,8 @@ import { StarDivider } from './premium';
 import { useCoarsePointer } from './useCoarsePointer';
 import { Amounts } from './Amounts';
 import { RankMark } from './RankMark';
+import { actOnUrgent, openReportAt, renewLeaseDeal, urgentNews } from '../urgentNews';
+import './urgentNews.css';
 
 /** Never colour alone: each tone has a mark and words for screen readers. */
 const TONE_MARK: Record<Tone, { label: string }> = {
@@ -68,6 +70,27 @@ export function LastTurnButton({ className = '' }: { className?: string }) {
   );
 }
 
+/**
+ * In This Turn: the last turn's most urgent news by name, since the report stays closed (#4132). Never more than one:
+ * the rest are a count that opens the report, where each is marked.
+ */
+export function UrgentNews() {
+  const report = useGame((s) => s.report);
+  const seat = useGame((s) => s.seat);
+  const view = useGame((s) => s.views?.[s.seat]);
+  const [first, second, ...rest] = urgentNews(report, seat);
+  if (!first || !view) return null;
+  const renew = renewLeaseDeal(view, first);
+  return (
+    <div className={`urgent-news${first.tone === 'bad' ? ' bad' : ''}`} role="region" aria-label="Urgent news from last turn" data-testid="urgent-news">
+      <button type="button" className="urgent-first" title={first.text} onClick={() => actOnUrgent(view, first)}>
+        <span className="urgent-label">{first.urgent!.label}</span> <span className="urgent-act">{renew ? 'Renew' : 'See why'}</span>
+      </button>
+      {second && <button type="button" className="urgent-more" onClick={() => openReportAt(second)}>{rest.length + 1} more</button>}
+    </div>
+  );
+}
+
 /** Up to 960 px the report takes the left column: over the unit and city panel (touch.css). */
 const COLUMN_QUERY = '(min-width: 700px) and (max-width: 960px)';
 const matches = (query: string) => !!globalThis.matchMedia?.(query).matches;
@@ -114,7 +137,7 @@ export function TurnReport() {
   const [picked, setFilter] = useState<ReportFilter>(() => (godView ? 'all' : 'team'));
   useEffect(() => { if (godView) setFilter('all'); }, [godView]);
   const [hidden, setHidden] = useState<Set<EventCategory>>(new Set(['movement']));
-  const [expanded, setExpanded] = useState<number | null>(null);
+  const [expanded, setExpanded] = useState<ReportLine | null>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const storyCard = useCelebration().active, fighting = useFightsPlaying();
@@ -145,11 +168,15 @@ export function TurnReport() {
       game.style.removeProperty('--report-drop');
     };
   }, [open, report, storyCard, fighting]);
+  useEffect(() => { setExpanded(null); }, [report]);
   useEffect(() => {
     if (!open || !reportFocus) return;
     setFilter('team');
-    setHidden((old) => { const next = new Set(old); next.delete(reportFocus); return next; });
-    const frame = requestAnimationFrame(() => document.querySelector(`.report-group[data-category="${reportFocus}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'instant' }));
+    const line = typeof reportFocus === 'string' ? null : reportFocus;
+    const category = line ? line.category : reportFocus as EventCategory;
+    setHidden((old) => { const next = new Set(old); next.delete(category); return next; });
+    if (line?.details.length) setExpanded(line);
+    const frame = requestAnimationFrame(() => document.querySelector(line ? '.rline.asked' : `.report-group[data-category="${category}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'instant' }));
     return () => cancelAnimationFrame(frame);
   }, [open, reportFocus, report]);
   // A tall window can show the drawer under a second card. Keep the request until
@@ -170,15 +197,14 @@ export function TurnReport() {
       if (s.reportOpen && s.selection && s.selection !== prev.selection && reportTakesColumn()) set({ reportOpen: false });
     });
   }, [requested, set]);
-  useEffect(() => { setExpanded(null); }, [report]);
   // An opened line's detail is brought into view (#2174: near the bottom at 1000x600 it opened below the fold).
   // 'nearest' leaves the list where it is when the detail is already fully visible.
   useEffect(() => {
-    if (expanded !== null) document.getElementById(`report-details-${expanded}`)?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+    if (expanded) document.querySelector('.rline-details:not([hidden])')?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
   }, [expanded]);
   useEffect(() => {
     if (!open || !report) return;
-    // The report is a non-modal drawer: it opens after most turns without taking focus, so arrows
+    // The report is a non-modal drawer: it opens without taking focus, so arrows
     // keep panning and Return keeps selecting decisions. Opened from the game menu (a keyboard path), it
     // takes focus and gives it back.
     const opener = document.activeElement as HTMLElement | null;
@@ -272,14 +298,14 @@ export function TurnReport() {
               </div>
               {g.lines.map((l, i) => {
                 const id = lines.indexOf(l) * 1000 + i;
-                const isOpen = expanded === id;
+                const isOpen = expanded === l;
                 const detailsId = `report-details-${id}`;
                 const Line = l.at || l.details.length || l.reopenTech || l.reopenEra ? 'button' : 'div';
                 const mark = TONE_MARK[l.tone];
                 return (
                   <div
                     key={i}
-                    className={`rline ${l.tone} w${l.weight} ${l.at || l.reopenTech || l.reopenEra ? 'jump' : ''}`}
+                    className={`rline ${l.tone} w${l.weight} ${l.at || l.reopenTech || l.reopenEra ? 'jump' : ''}${l.urgent && isLatest ? ' urgent' : ''}${l === reportFocus ? ' asked' : ''}`}
                     data-tone={l.tone}
                   >
                     <Line className="rline-text"
@@ -290,7 +316,7 @@ export function TurnReport() {
                         if (l.reopenTech) { useGame.getState().reopenUnlock(l.reopenTech); return; }
                         if (l.reopenEra) { useGame.getState().reopenEra(l.reopenEra.era, l.reopenEra.first); return; }
                         show(l);
-                        if (l.details.length) setExpanded(isOpen ? null : id);
+                        if (l.details.length) setExpanded(isOpen ? null : l);
                       }}
                     >
                       <span className="rline-main">
@@ -319,20 +345,9 @@ export function TurnReport() {
                     {l.findResource && seatView?.diplomacy?.deals && <button className="btn" data-testid="report-find-resource" onClick={() => set({
                       diplomacyOpen: true, diplomacyTab: 'trade', dealsTab: 'buy', dealsResource: l.findResource!, reportOpen: false, techOpen: false,
                     })}>Find {l.findResource}</button>}
-                    {l.renewLease && seatView?.diplomacy?.deals && (() => {
-                      const partnerTeam = seatView.players.find((p) => p.id === l.renewLease!.from && p.alive)?.team;
-                      if (partnerTeam === undefined) return null;
-                      return <button className="btn" data-testid="report-renew-lease" onClick={() => set({
-                        diplomacyOpen: false,
-                        reportOpen: false,
-                        techOpen: false,
-                        diplomacyTakeover: {
-                          mode: 'deal',
-                          team: partnerTeam,
-                          kind: 'Trade',
-                          resources: [{ resource: l.renewLease!.resource, amount: -l.renewLease!.amount }],
-                        },
-                      })}>Renew</button>;
+                    {(() => {
+                      const renew = seatView && renewLeaseDeal(seatView, l);
+                      return renew && <button className="btn" data-testid="report-renew-lease" onClick={renew}>Renew</button>;
                     })()}
                     {l.details.length > 0 && (
                       <div id={detailsId} className="rline-details" hidden={!isOpen}>

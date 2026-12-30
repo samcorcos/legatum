@@ -1,0 +1,104 @@
+import type { Page } from '@playwright/test';
+import type { useGame } from '../src/store';
+import type { Event } from '../src/types';
+import { openSaveFile } from './autosave';
+import { test, expect } from './fixtures';
+import { dismissInterstitials, endPlanning } from './turnActions';
+
+// The turn report stays closed (#4132). What needs the player and has no card of its own is named in This Turn, beside
+// the same turn's routine news and story cards. The news joins a real turn's own events on a late save.
+type GameWindow = Window & { legatum: typeof useGame };
+const shots = process.env.URGENT_SHOTS;
+
+async function shot(page: Page, name: string) {
+  if (!shots) return;
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${shots}/${name}.png`, animations: 'disabled' });
+}
+
+async function openWithNews(page: Page, width: number, height: number, kinds: ('settler' | 'failed' | 'lease')[]) {
+  await page.setViewportSize({ width, height });
+  await openSaveFile(page, 'p892-race-panel-t203.current.legatum.gz');
+  await page.evaluate((wanted) => {
+    const s = (window as unknown as GameWindow).legatum.getState(), view = s.views![s.seat]!, client = s.client!;
+    const me = view.me, city = view.cities.find((c) => c.owner === me)!, unit = view.units.find((u) => u.owner === me)!;
+    const rival = view.players.find((p) => p.team !== view.team && p.alive && view.diplomacy.met?.includes(p.team))!;
+    const news: Record<string, Event> = {
+      settler: { type: 'SettlerCaptured', unit: 9_999, from: me, to: rival.id, at: city.pos },
+      failed: { type: 'OrderFailed', player: me, reason: `${city.name} can no longer produce Settler: Settler needs population 2 (currently 1); its 38 Production stays banked` },
+      lease: { type: 'ResourceLeaseExpiring', player: me, from: rival.id, resource: 'Iron', amount: 2, turns_left: 5 },
+    };
+    const events: Event[] = [
+      { type: 'RuinExplored', unit: unit.id, owner: me, at: unit.pos, reward: { kind: 'Gold', amount: 40, balance: 80, affordable: null } },
+      { type: 'EraEntered', player: rival.id, era: 5, first: false },
+      ...wanted.map((k) => news[k]),
+    ];
+    const real = client.endTurnAsync!.bind(client);
+    client.endTurnAsync = async (...args) => {
+      const out = await real(...args), mine = out.result.events_by_player?.[me];
+      return { ...out, result: { ...out.result, events: [...out.result.events, ...events], ...(mine && { events_by_player: { ...out.result.events_by_player, [me]: [...mine, ...events] } }) } };
+    };
+  }, kinds);
+}
+
+const report = (page: Page) => page.getByRole('complementary', { name: 'Turn report' });
+
+for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
+  test(`${width}x${height}: a captured Settler and a failed order are named, and each opens its own line`, async ({ page }) => {
+    await openWithNews(page, width, height, ['failed', 'lease', 'settler']);
+    await endPlanning(page);
+    const news = page.getByTestId('urgent-news').first();
+    await expect(news.locator('.urgent-label')).toHaveText('Settler captured', { timeout: 30_000 });
+    await shot(page, `${width}-cards`);
+    await dismissInterstitials(page);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'Dismiss celebration' })).toHaveCount(0);
+    await expect(report(page)).toHaveCount(0);
+    await expect(news).toBeInViewport({ ratio: 1 });
+    expect(await news.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await shot(page, `${width}-closed`);
+    await news.locator('.urgent-first').click();
+    await expect(report(page).locator('.rline.asked')).toContainText('captured your Settler');
+    await expect(report(page).locator('.rline.asked')).toBeInViewport({ ratio: 1 });
+    await shot(page, `${width}-settler`);
+    await page.keyboard.press('l');
+    await expect(report(page)).toHaveCount(0);
+    await news.locator('.urgent-more').click();
+    await expect(report(page).locator('.rline.asked')).toBeInViewport();
+    await expect(report(page).locator('.rline.urgent')).toHaveCount(3);
+    await expect(report(page).getByRole('button', { name: /Renew/ })).toBeVisible();
+    await expect(report(page)).toContainText('Settler needs population 2');
+    await shot(page, `${width}-more`);
+  });
+
+  test(`${width}x${height}: an ending lease offers Renew where it is named`, async ({ page }) => {
+    await openWithNews(page, width, height, ['lease']);
+    await endPlanning(page);
+    const news = page.getByTestId('urgent-news').first();
+    await expect(news.locator('.urgent-label')).toHaveText('Iron lease ends in 5 turns', { timeout: 30_000 });
+    await dismissInterstitials(page);
+    await page.keyboard.press('Escape');
+    await shot(page, `${width}-lease`);
+    await news.locator('.urgent-first').click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().diplomacyTakeover?.mode)).toBe('deal');
+    await expect(report(page)).toHaveCount(0);
+  });
+
+  test(`desktop frame ${width}x${height}: a chip in the console names it`, async ({ page }) => {
+    await page.addInitScript(() => { if (location.protocol.startsWith('http')) localStorage.setItem('legatum.desk-shell', '1'); });
+    await openWithNews(page, width, height, ['failed', 'settler']);
+    await page.keyboard.press('Shift+Enter');
+    await page.locator('dialog').getByRole('button', { name: 'End turn anyway' }).click();
+    const chip = page.getByTestId('desk-urgent-news');
+    await expect(chip).toContainText('Settler captured', { timeout: 30_000 });
+    await dismissInterstitials(page);
+    await page.keyboard.press('Escape');
+    await expect(chip).toBeInViewport({ ratio: 1 });
+    await expect(report(page)).toHaveCount(0);
+    await shot(page, `desk-${width}`);
+    await chip.click();
+    await expect(report(page).locator('.rline.asked')).toContainText('captured your Settler');
+    await shot(page, `desk-${width}-report`);
+  });
+}

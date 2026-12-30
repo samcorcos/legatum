@@ -84,6 +84,8 @@ export interface ReportLine {
   findResource?: Resource;
   /** Opens the Deal Table pre-filled to renew an expiring strategic resource lease. */
   renewLease?: { from: PlayerId; resource: Resource; amount: number };
+  /** News that needs you and has no card of its own: This Turn names it in one line (`urgentNews.ts`). */
+  urgent?: Urgent;
   /** Your own finished technology: clicking the line shows its unlock card again. */
   reopenTech?: TechId;
   /** Your own era-up: clicking the line shows the takeover again (`era` is the 1-based `EraEntered.era`). */
@@ -110,6 +112,11 @@ export interface ReportLine {
   /** A newly earned promotion, shown with the same insignia as its unit. */
   promotion?: { level: number; faction?: Faction };
 }
+
+/** The kinds of news This Turn names, most urgent first. Rare news leads, so frequent failed orders never hide it. */
+export const URGENT_ORDER = ['settler', 'raid', 'scout', 'lease', 'disbanded', 'failed', 'stopped'] as const;
+/** What This Turn calls a line of `ReportLine.urgent`: "Settler captured", "Iron lease ends in 5 turns". */
+export interface Urgent { kind: (typeof URGENT_ORDER)[number]; label: string }
 
 /** What the victory-hold card needs about one team's hold: the event's own numbers. */
 export interface HoldCard { team: number; vp: number; target: number; turnsNeeded: number; /** True for the near-victory warning (two VP short) rather than a started countdown. */ near?: boolean }
@@ -995,6 +1002,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
   });
   const mine = (p: PlayerId) => p === ctx.me || ctx.team.includes(p);
   const toneFor = (p: PlayerId, good = true) => (mine(p) ? (good ? 'good' : 'bad') : 'neutral');
+  // Only the player's own news: a teammate's failed order is theirs to fix, and a watcher has none.
+  const urgent = (owner: PlayerId, kind: Urgent['kind'], label: string) => (owner === ctx.me && !ctx.watching ? { urgent: { kind, label } } : {});
   const treaty = (id: number) => ctx.treatyKind?.(id) ?? 'Treaty';
   // Treaties and offers are named by the empires involved, never by their internal ids.
   const between = (a: number, b: number) => a === ctx.teamId ? `with ${empire(b)}` : b === ctx.teamId ? `with ${empire(a)}` : `between ${both(empire(a), empire(b))}`;
@@ -1351,6 +1360,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           players: [e.owner],
           weight: mine(e.owner) ? 2 : 0,
           tone: toneFor(e.owner, false),
+          ...urgent(e.owner, 'stopped', `${unitName(ctx, e.unit, e.owner)} didn’t attack`),
         });
       }
       // Supported defence: a move into your own held city supports it when the city is attacked, and stands by otherwise.
@@ -1380,6 +1390,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           players: [e.owner],
           weight: mine(e.owner) ? 2 : 0,
           tone: toneFor(e.owner, false),
+          ...urgent(e.owner, 'stopped', `${unitName(ctx, e.unit, e.owner)} stopped moving`),
         });
       }
       // A move onto a unit of a team at Peace never attacks it: say so plainly, never as hidden movement.
@@ -1389,7 +1400,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         const why = isCity ? `${atPeace} with its owner` : `${rename(e.reason.slice(PEACE_BLOCK_PREFIX.length))} is there and ${atPeace}`;
         const kind = ctx.unitKind(e.unit);
         return line('orders', `${unitLabel(ctx, e.unit, e.owner)} couldn't enter ${e.toward ? location(ctx, e.toward) : 'the tile'}: ${why}`, {
-          at: e.at, players: [e.owner], weight: 2, tone: 'neutral',
+          at: e.at, players: [e.owner], weight: 2, tone: 'neutral', ...urgent(e.owner, 'failed', `${unitName(ctx, e.unit, e.owner)} couldn’t move`),
           details: e.owner !== ctx.me ? [] : [kind && !UNIT_STATS[kind].military ? 'Give this unit a new order.'
             : 'A move never attacks at Peace. Declare War to attack, or give this unit a new order.'],
         });
@@ -1398,7 +1409,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       if (e.reason.startsWith(OUTMATCHED_PREFIX)) {
         const reason = rename(e.reason.slice(OUTMATCHED_PREFIX.length)).replace(/([ (])-(\d)/g, '$1−$2');
         return line('orders', `${unitLabel(ctx, e.unit, e.owner)} couldn't enter ${e.toward ? location(ctx, e.toward) : 'the tile'}: ${reason}`, {
-          at: e.at, players: [e.owner], weight: mine(e.owner) ? 2 : 0, tone: 'neutral',
+          at: e.at, players: [e.owner], weight: mine(e.owner) ? 2 : 0, tone: 'neutral', ...urgent(e.owner, 'failed', `${unitName(ctx, e.unit, e.owner)} couldn’t move`),
           details: [mine(e.owner)
             ? 'Empires not at War never fight over a tile: the stronger side moves in. This unit stayed put and keeps its order; give it a new route.'
             : 'Empires not at War never fight over a tile: the stronger side moves in. This unit stayed put.'],
@@ -1409,7 +1420,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         const place = e.toward ? ctx.place?.(e.toward) : null;
         const target = !place ? 'its target' : place.includes(' of ') ? `its target, ${place}` : place;
         return line('orders', `${unitLabel(ctx, e.unit, e.owner)} held: enemies block the way to ${target}. Needs orders.`, {
-          at: e.at, players: [e.owner], weight: mine(e.owner) ? 2 : 0, tone: 'neutral',
+          at: e.at, players: [e.owner], weight: mine(e.owner) ? 2 : 0, tone: 'neutral', ...urgent(e.owner, 'stopped', `${unitName(ctx, e.unit, e.owner)} didn’t attack`),
           ...(mine(e.owner) ? { details: ['An attack never walks away from its target. Attack the enemy in the way, or give a new order.'] } : {}),
         });
       }
@@ -1433,16 +1444,17 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const own = unitLabel(ctx, e.unit, e.owner).replace(/^Your /, 'your ');
       const where = e.target_at ? ` ${at(ctx, e.target_at)}` : '';
       const base = { at: e.target_at ?? e.at, players: [e.owner, e.target_owner] };
+      const missed = urgent(e.owner, 'stopped', `${unitName(ctx, e.unit, e.owner)} didn’t attack`);
       switch (e.outcome) {
         case 'Followed': return line('orders', `${prey} slipped away; ${own} followed but couldn't reach it this turn. Needs orders.`, {
-          ...base, at: e.at, weight: 2, tone: toneFor(e.owner, false), details: [ONE_TURN_ATTACK],
+          ...base, at: e.at, weight: 2, tone: toneFor(e.owner, false), details: [ONE_TURN_ATTACK], ...missed,
         });
         case 'OutOfReach': return line('orders', `${cap(own)} couldn't reach ${prey}${where} this turn. Needs orders.`, {
-          ...base, at: e.at, weight: 2, details: [ONE_TURN_ATTACK],
+          ...base, at: e.at, weight: 2, details: [ONE_TURN_ATTACK], ...missed,
         });
         case 'Attacked': return line('combat', `${prey} slipped away; ${own} followed and attacked it${where}`, { ...base, weight: 1 });
         case 'LostSight': return line('orders', `${prey} slipped away; ${own} lost sight of it and needs orders`, {
-          ...base, at: e.at, weight: 2, tone: toneFor(e.owner, false),
+          ...base, at: e.at, weight: 2, tone: toneFor(e.owner, false), ...missed,
         });
         case 'AwaitingWar': return line('combat', `${own.replace(/^your /, 'Your ')} will attack ${prey}${where} when War starts next turn`, { ...base, weight: 1 });
       }
@@ -1510,11 +1522,11 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     case 'HealStopped':
       return line('orders', `${unitLabel(ctx, e.unit, e.owner, e.unit_kind)} stopped healing: closed foreign territory. Needs orders.`, {
-        at: e.at, players: [e.owner], weight: 2, tone: 'neutral',
+        at: e.at, players: [e.owner], weight: 2, tone: 'neutral', ...urgent(e.owner, 'stopped', `${unitName(ctx, e.unit, e.owner, e.unit_kind)} stopped healing`),
       });
     case 'AutomationStopped':
       return line('orders', `${unitLabel(ctx, e.unit, e.owner)} stopped auto-explore: ${STOP_REASON[e.reason]}. Needs orders.`, {
-        at: e.at, players: [e.owner], weight: 2, tone: 'neutral',
+        at: e.at, players: [e.owner], weight: 2, tone: 'neutral', ...urgent(e.owner, 'stopped', `${unitName(ctx, e.unit, e.owner)} stopped exploring`),
       });
     case 'ProvinceFormed':
       return line('cities', `${who(ctx, e.owner)} formed a new province, ${e.name}, at ${ctx.cityName(e.city)}`, {
@@ -1525,6 +1537,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       return line('orders', `${unitLabel(ctx, e.unit, e.owner)} was disbanded${e.reason === 'Disbanded by order' ? '' : `: ${e.reason}`}`, {
         players: [e.owner],
         tone: toneFor(e.owner, false),
+        ...(e.reason === 'Disbanded by order' ? {} : urgent(e.owner, 'disbanded', `${cap(unitName(ctx, e.unit, e.owner))} disbanded`)),
       });
     case 'SettlerCaptured':
       if (isBarbarian(e.from)) {
@@ -1537,6 +1550,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         players: [e.from, e.to],
         weight: 2,
         tone: mine(e.to) ? 'good' : mine(e.from) ? 'bad' : 'neutral',
+        ...urgent(e.from, 'settler', 'Settler captured'),
       });
     case 'CityFounded':
       return line('cities', `${who(ctx, e.owner)} founded ${e.name}`, {
@@ -1992,6 +2006,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         players: [e.player, e.from],
         weight: mine(e.player) ? 2 : 0,
         tone: toneFor(e.player, false),
+        ...urgent(e.player, 'lease', `${rname} lease ends in ${e.turns_left} ${turnWord}`),
         ...(e.player === ctx.me ? { renewLease: { from: e.from, resource: e.resource, amount: e.amount } } : {}),
       });
     }
@@ -2023,7 +2038,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       if (production) {
         const at = ctx.cityNamed?.(production.city) ?? null;
         return line('cities', e.player === ctx.me ? production.text : `${who(ctx, e.player)}: ${production.text}`, {
-          at, players: [e.player], weight: mine(e.player) ? 1 : 0, tone: toneFor(e.player, false),
+          at, players: [e.player], weight: mine(e.player) ? 1 : 0, tone: toneFor(e.player, false), ...urgent(e.player, 'failed', production.label),
         });
       }
       // Core names units by id ("Settler 62 could not found a city"): name them by kind and place.
@@ -2031,7 +2046,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         const pos = ctx.unitPos?.(id);
         return `${unitLabel(ctx, id, e.player)}${pos ? ` ${at(ctx, pos)}` : ''}`;
       };
-      const named = (text: string) => rename(text.replace(/\b(?:Settler|[Uu]nit) (\d+)\b/g, (_, id: string) => unit(Number(id)).replace(/^Your /, 'your ')));
+      const named = (text: string) => rename(text.replace(/\b(?:Settler|[Uu]nit|aircraft) (\d+)\b/g, (_, id: string) => unit(Number(id)).replace(/^Your /, 'your ')));
       // A reason that starts with the unit is the whole sentence: "Your Settler at Brasslock could not found a city: …".
       const lead = /^(?:Settler|Unit) (\d+)(:?) (.*)$/s.exec(e.reason);
       const text = lead ? `${unit(Number(lead[1]))}${lead[2]} ${named(lead[3])}`
@@ -2040,6 +2055,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         players: [e.player],
         weight: mine(e.player) ? 1 : 0,
         tone: toneFor(e.player, false),
+        ...urgent(e.player, 'failed', failedOrderLabel(e.reason, (id) => cap(unitName(ctx, id, e.player)))),
       });
     }
     case 'PlayerEliminated': {
@@ -2103,6 +2119,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         players: [e.owner],
         weight: 2,
         tone: toneFor(e.owner, false),
+        ...urgent(e.owner, 'scout', `Barbarian scout spotted ${ctx.cityName(e.city)}`),
       });
     case 'BarbarianRaidLaunched':
       return line('combat', `Barbarian raiders are gathering to raid ${ctx.cityName(e.city)} from a camp to the ${e.direction}`, {
@@ -2110,6 +2127,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         players: [e.owner],
         weight: 2,
         tone: toneFor(e.owner, false),
+        ...urgent(e.owner, 'raid', `Barbarians will raid ${ctx.cityName(e.city)}`),
         details: ['Three raiders muster at the camp, one per turn, then head for the city. They capture Settlers, attack units in the open and pillage improvements. A city without Walls can be burned, or looted if it is a capital. Clear the camp to stop future raids.'],
       });
     case 'BarbarianCampCleared':
@@ -2161,22 +2179,30 @@ const plainBlocker = (reason: string) => reason
   .replace(/^no .+? to spare: (?=all )/, '') // the caller's sentence already has its colon
   .replace(/\.+$/, ''); // the caller adds the full stop ("build Upgrade Walls instead.." read twice)
 
+/** A failed order's name in This Turn: whose it was, or what didn't happen. The report has the reason. */
+function failedOrderLabel(reason: string, unit: (id: number) => string): string {
+  const what = /^(City not bought|Gold gift not given)\b/.exec(reason);
+  if (what) return what[1]!;
+  const id = /\b(?:Settler|unit|aircraft) (\d+)\b/i.exec(reason);
+  return id ? `${unit(Number(id[1]))}’s order failed` : 'An order failed';
+}
+
 /**
  * Core reports a city's production changes it didn't choose as OrderFailed: "Hymnal can no longer
  * produce Settler: Settler needs population 2 (currently 1); its 38 Production stays banked", and
  * "Hymnal skipped queued Pikeman: Needs 10 Iron …; kept in queue". These read as city news, not a
  * failed order, and say what happens to the progress and what to do next.
  */
-function cityProductionFailure(reason: string): { city: string; text: string } | null {
+function cityProductionFailure(reason: string): { city: string; text: string; label: string } | null {
   const stopped = /^(.+?) can no longer produce (.+?): (.+?)(?:; its (\d+) Production stays banked)?$/s.exec(reason);
   if (stopped) {
     const [, city, item, why, banked] = stopped;
-    return { city, text: `${city} can no longer build ${item}: ${plainBlocker(why)}. ${banked ? `Its ${banked} Production is kept for the ${item}. ` : ''}Choose a new build.` };
+    return { city, label: `${city} stopped building ${item}`, text: `${city} can no longer build ${item}: ${plainBlocker(why)}. ${banked ? `Its ${banked} Production is kept for the ${item}. ` : ''}Choose a new build.` };
   }
   const skipped = /^(.+?) skipped queued (.+?): (.+?)(; kept in queue)?$/s.exec(reason);
   if (skipped) {
     const [, city, item, why, kept] = skipped;
-    return { city, text: kept
+    return { city, label: kept ? `${city}: ${item} is waiting` : `${city} dropped ${item}`, text: kept
       ? `${city}'s queued ${item} is waiting: ${plainBlocker(why).replace(/: move a unit away from the city$/, '')}. It stays in the queue and starts by itself once it can.`
       : `${city} dropped ${item} from its plan: ${plainBlocker(why)}.` };
   }
@@ -2440,9 +2466,9 @@ export function settlerSiteLines(before: PlayerView | null, after: PlayerView, c
     const settler = `${unitLabel(ctx, u.id, u.owner, u.kind)} ${at(ctx, u.pos)}`;
     return [hexEq(u.pos, dest)
       ? line('orders', `${settler} stopped at its destination, but no city can be founded there now: ${why}`, {
-        at: dest, players: [u.owner], weight: 2, tone: 'bad', details: ['Pick another site: the Settle lens shows the best spots.'] })
+        at: dest, players: [u.owner], weight: 2, tone: 'bad', urgent: { kind: 'failed', label: 'Settler needs a new city site' }, details: ['Pick another site: the Settle lens shows the best spots.'] })
       : line('orders', `${settler} is heading for a site where no city can be founded now: ${why}`, {
-        at: dest, players: [u.owner], weight: 2, tone: 'bad', details: ['It keeps moving there until you give it a new destination. The Settle lens shows the best spots.'] })];
+        at: dest, players: [u.owner], weight: 2, tone: 'bad', urgent: { kind: 'failed', label: 'Settler needs a new city site' }, details: ['It keeps moving there until you give it a new destination. The Settle lens shows the best spots.'] })];
   });
 }
 
