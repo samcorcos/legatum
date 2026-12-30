@@ -116,7 +116,7 @@ export function missionNode(view: PlayerView, player: PlayerId, text: MissionTex
   const occupied = tomb?.holder === player && view.cities.some((c) => c.id === tomb.city && isOccupied(c));
   const lost = tomb && (occupied || tomb.holder !== player) ? tomb : undefined;
   const muster = v?.muster;
-  const names = v?.targets?.filter((t) => !t.done).map((t) => t.name).join(' and ');
+  const names = orList(v?.targets?.filter((t) => !t.done).map((t) => t.name) ?? []);
   const say = (words: readonly string[]) => lost || muster || names ? words.map((w, i) => {
     if (names && i === text.take) return `${w}: ${names}`;
     if (lost && i === at) return occupied ? `Keep ${lost.name} in a Peace for its Royal Tomb` : `Retake ${lost.name} and its Royal Tomb`;
@@ -323,9 +323,12 @@ export function targetWords(t: MissionTarget, terms: MissionText['terms'], turn:
 /** An empire by its people's name. */
 export const empireOf = (view: Pick<PlayerView, 'players'>, p: PlayerId): string => view.players.find((x) => x.id === p)?.faction ?? 'a rival';
 
-/** What beginning in this city would ask for: "Names Sardis (Egypt)". */
+/** "Kiev, Oslo or Bern". */
+export const orList = (names: readonly string[]): string => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
+
+/** What beginning in this city would ask for: "Names Sardis (Egypt) or Thebes (Egypt)". */
 export const nameTargets = (view: PlayerView, c: MissionCity): string =>
-  `Names ${(c.targets ?? []).map((t) => `${t.name} (${empireOf(view, t.owner)})`).join(' and ')}`;
+  `Names ${orList((c.targets ?? []).map((t) => `${t.name} (${empireOf(view, t.owner)})`))}`;
 
 /** Missions that name a city: whose, and which. For the city's own panel. */
 export function namedBy(view: PlayerView, city: CityId): { player: PlayerId; text: MissionText }[] {

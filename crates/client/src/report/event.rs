@@ -3022,15 +3022,19 @@ fn mission_target_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
             Retarget::Missed => "fell before the terms were met",
             Retarget::Gone | Retarget::Found => "was destroyed",
         };
-        format!(": {old} {what}")
+        (city.is_some(), old, what)
     });
     let whose = owner.map_or_else(String::new, |o| format!(", a city of {}", ctx.whom(o)));
     let now = if old.is_some() { "now " } else { "" };
-    let gone_words = gone.unwrap_or_default();
+    // "names Bern: Kiev was destroyed", or "no longer names Kiev: it was destroyed".
+    let gone_words = gone.map_or_else(String::new, |(renamed, old, what)| {
+        format!(": {} {what}", if renamed { old.as_str() } else { "it" })
+    });
     let text = if city.is_some() {
         format!("“{title}” {now}names {name}{whose}{gone_words}")
     } else {
-        format!("“{title}” has no city to name{gone_words}")
+        let name = old.as_deref().unwrap_or("a city");
+        format!("“{title}” no longer names {name}{gone_words}")
     };
     let out = line(Category::Victory, text).at(at).players(players);
     Some(if old.is_some() { out.weight(2) } else { out })

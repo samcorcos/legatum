@@ -7,12 +7,13 @@ Issue [#4022](https://github.com/samcorcos/legatum/issues/4022), pull request [#
 **Decided**
 
 1. **At least 7 of the 16 missions in every tree need a fight with a rival empire.** 16 minus 7 is 9, and a win needs 10. Only taking a city and destroying a rival's units count. A test enforces it.
-2. **`Take` names real cities by a rule printed on the card:** the nearest to the mission's city that fits, from what the empire knows. The name stays until the city is destroyed or belongs to somebody else. It is public, and its owner is told. We chose the nearest city because the player can check it on the map, and a fixed name because a target that moves cannot be planned for.
+2. **`Take` names real cities by a rule printed on the card:** the nearest to the mission's city that fit, from what the empire knows. It names two more than it needs (one of three, or two of four), and any of them counts. The first version named exactly what it needed; in 1,000 Hard games fewer than 1 in 5 of those missions were finished, because one walled or far city stopped them. A name stays until the city is destroyed or belongs to somebody else. It is public, and its owner is told. We chose the nearest city because the player can check it on the map, and a fixed name because a target that moves cannot be planned for.
 3. **No farming.** One capture counts for one mission, one city counts once in each War, and one destroyed unit counts once. The empire's own army has to do it. A city that falls on the turn the mission begins does not count.
 4. **Six terms** (Taken, Hold, Keep, Return, Triumph, Within) so a mission works with occupation and a peace settlement. At most two Keep in a tree, because kept cities unite the neighbours.
 5. **A pair opens to everyone one Age later.** Before, one mission of each pair had to be possible for any empire on any map. That allowed only building and waiting, and it is why the trees read alike. The last pair still needs one of chapter 7.
 6. **No two peoples share a set of deeds**, across all 208 missions. A test enforces it.
 7. **Units are prizes for fighting missions only.** The rest give a building or Gold (Food for the Inca).
+8. **A mission to destroy units names a class or a place, not both.** With both, almost none of an empire's fights counted (a winner destroyed about 235 rival units in a game and still failed them).
 
 **Studied:** mission files of Europa Universalis IV for the Teutonic Order, the Mongols, Portugal, Byzantium and Ethiopia. We took: fix the target when the mission opens and print the replacement rule; give a conquest a use; make the two branches different methods; let peaceful missions prepare the next war.
 

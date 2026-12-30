@@ -390,26 +390,28 @@ fn take(whose: Whose, faction: Faction, aim: Aim, cities: u8, terms: Terms) -> S
     format!("{verb} {which}{end}")
 }
 
-/// "the nearest rival city on the coast". Distances are from the mission's city.
+/// "one of the 3 nearest rival cities on the coast". Distances are from the mission's city.
 pub fn target_rule(whose: Whose, aim: Aim, cities: u8) -> String {
-    let city = if cities == 1 { "city" } else { "cities" };
+    let named = usize::from(cities) + super::targets::SPARE;
     let n = match cities {
-        1 => String::new(),
-        2 => "two ".into(),
-        n => format!("{n} "),
+        1 => "one".into(),
+        2 => "two".into(),
+        n => n.to_string(),
     };
     match aim {
-        Aim::Nearest => format!("the {n}nearest rival {city}"),
-        Aim::Port => format!("the {n}nearest rival {city} on the coast"),
-        Aim::River => format!("the {n}nearest rival {city} on a river"),
-        Aim::Heights => format!("the {n}nearest rival {city} next to Hills or Mountains"),
+        Aim::Nearest => format!("{n} of the {named} nearest rival cities"),
+        Aim::Port => format!("{n} of the {named} nearest rival cities on the coast"),
+        Aim::River => format!("{n} of the {named} nearest rival cities on a river"),
+        Aim::Heights => {
+            format!("{n} of the {named} nearest rival cities next to Hills or Mountains")
+        }
         Aim::Largest => format!(
-            "the {n}nearest {city} of the largest rival {} know",
+            "{n} of the {named} nearest cities of the largest rival {} know",
             whose.subject()
         ),
-        Aim::Capital => "the nearest rival capital".into(),
+        Aim::Capital => format!("{n} of the {named} nearest rival capitals"),
         Aim::Lost => format!(
-            "back a city {} lost, or the nearest rival city",
+            "back a city {} lost, or {n} of the {named} nearest rival cities",
             whose.subject()
         ),
     }

@@ -1,11 +1,15 @@
 //! The rival cities a `Deed::Take` names.
 //!
 //! They are chosen when the mission begins, from what the empire knows, by the rule on its card:
-//! the nearest city of the kind, measured from the mission's city. A name then stays until the
+//! the nearest cities of the kind, measured from the mission's city, with `SPARE` more than it
+//! needs, so the player chooses which to march on. A name then stays until the
 //! city is gone or belongs to somebody else. The next one is chosen by the same rule, and what
 //! was done already still counts. Names are public.
 
 use super::*;
+
+/// How many more cities a mission names than it asks for.
+pub const SPARE: usize = 2;
 
 /// One named city and how far the empire has come with it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -147,8 +151,10 @@ pub(super) fn elsewhere(state: &GameState, p: PlayerId, mission: &Mission) -> Ve
         .collect()
 }
 
-/// Up to `n` cities for a mission in `from`, the best first, besides those in `not`. A city this
-/// empire has already been credited for is named again only when no other is known.
+/// Up to `n` cities for a mission in `from`, the best first, besides those in `not`, and up to
+/// `SPARE` more to choose from. A city this empire has already been credited for is named again
+/// only when no other is known. A spare is always as good a match as the card asks for, unless no
+/// city is.
 pub fn choose(
     state: &GameState,
     p: PlayerId,
@@ -175,10 +181,18 @@ pub fn choose(
         .map(|(id, _)| *id);
     let used = &state.player(p).mission_cities;
     let mut out: Vec<Target> = Vec::new();
-    while out.len() < n {
+    let some_fit = known.iter().any(|c| fits(state, p, c, aim, largest));
+    while out.len() < n + SPARE {
+        let spare = out.len() >= n;
         let next = known
             .iter()
             .filter(|c| !not.contains(&c.id) && !out.iter().any(|t| t.city == c.id))
+            .filter(|c| {
+                !spare
+                    || (!some_fit || fits(state, p, c, aim, largest))
+                        && !used.contains_key(&c.id)
+                        && !(terms == Terms::Keep && aim != Aim::Capital && c.original_capital)
+            })
             .min_by_key(|c| {
                 (
                     // A city the empire really lost comes before any other.
@@ -188,7 +202,7 @@ pub fn choose(
                     terms == Terms::Keep && aim != Aim::Capital && c.original_capital,
                     !fits(state, p, c, aim, largest),
                     // A second city comes from the same empire if it can.
-                    out.first().is_some_and(|t| t.owner != against(state, p, c)),
+                    !spare && out.first().is_some_and(|t| t.owner != against(state, p, c)),
                     c.pos.distance(from),
                     c.id,
                 )
@@ -457,12 +471,11 @@ pub(super) fn tend(
     }
     if let Terms::Within(span) = terms {
         let last = kept.iter().filter_map(|t| t.taken).max().unwrap_or(0);
-        if kept.len() == n
-            && kept
-                .iter()
-                .all(|t| t.taken.is_some_and(|at| last - at <= span))
-        {
-            kept.iter_mut().for_each(|t| t.done = true);
+        let together = |t: &Target| t.taken.is_some_and(|at| last - at <= span);
+        if kept.iter().filter(|t| together(t)).count() >= n {
+            for t in kept.iter_mut().filter(|t| together(t)) {
+                t.done = true;
+            }
         } else {
             // One that fell too long ago has to be followed by another.
             let (late, rest) = kept.into_iter().partition(|t| {
@@ -486,7 +499,23 @@ pub(super) fn tend(
         )
         .chain(elsewhere(state, p, mission))
         .collect();
-    let fresh = choose(state, p, from, aim, terms, n - kept.len(), &not);
+    let fresh = if kept.iter().filter(|t| t.done).count() >= n {
+        // Enough of them: nobody has to fear for the rest.
+        kept.retain(|t| t.done);
+        Vec::new()
+    } else {
+        let mut more = choose(
+            state,
+            p,
+            from,
+            aim,
+            terms,
+            n.saturating_sub(kept.len()),
+            &not,
+        );
+        more.truncate((n + SPARE).saturating_sub(kept.len()));
+        more
+    };
     let mut news = Vec::new();
     let mut lost = lost.into_iter();
     for t in &fresh {

@@ -102,7 +102,7 @@ fn tend(s: &GameState, r: &mut MissionRecord, m: &Mission, events: &[Event]) -> 
 fn the_nearest_known_rival_city_is_named() {
     let mut f = field();
     let (r, _) = hand_made(&f.s, f.town, &[NEAREST]);
-    assert_eq!(names(&r), [f.near]);
+    assert_eq!(names(&r), [f.near, f.far]);
     let (r, _) = hand_made(&f.s, f.town, &[take(Aim::Nearest, 2, Terms::Taken)]);
     assert_eq!(names(&r), [f.near, f.far]);
     // A city never seen is never named, nor hinted at.
@@ -117,11 +117,11 @@ fn friends_and_empires_never_met_are_not_named() {
     let mut f = field();
     let close = found(&mut f.s, PlayerId(2), at(16, 4));
     let named = |s: &GameState| names(&hand_made(s, f.town, &[NEAREST]).0);
-    assert_eq!(named(&f.s), [close]);
+    assert_eq!(named(&f.s), [close, f.near, f.far]);
     let (a, b) = (f.s.team_of(P0), f.s.team_of(PlayerId(2)));
     let mut allied = f.s.clone();
     allied.diplomacy.as_mut().unwrap().start_alliance(a, b);
-    assert_eq!(named(&allied), [f.near]);
+    assert_eq!(named(&allied), [f.near, f.far]);
     let mut unmet = f.s.clone();
     unmet
         .diplomacy
@@ -131,7 +131,7 @@ fn friends_and_empires_never_met_are_not_named() {
         .as_mut()
         .unwrap()
         .retain(|pair| *pair != (a, b) && *pair != (b, a));
-    assert_eq!(named(&unmet), [f.near]);
+    assert_eq!(named(&unmet), [f.near, f.far]);
 }
 
 /// Land the empire has not seen changes neither the name nor the ring's size.
@@ -187,18 +187,36 @@ fn a_destroyed_or_traded_city_is_replaced() {
 #[test]
 fn a_named_city_stays_until_it_is_taken() {
     let mut f = field();
+    let third = found(&mut f.s, P1, at(20, 14));
     let (mut r, m) = began(&f, &[NEAREST]);
+    let three = [f.near, third, f.far];
+    assert_eq!(names(&r), three);
     // A nearer one founded later changes nothing.
-    found(&mut f.s, P1, at(16, 4));
+    let later = found(&mut f.s, P1, at(16, 4));
     assert!(tend(&f.s, &mut r, &m, &[]).is_empty());
-    assert_eq!(names(&r), [f.near]);
+    assert_eq!(names(&r), three);
     // Another city taken does not count.
-    let other = seize(&mut f.s.clone(), f.far);
+    let other = seize(&mut f.s.clone(), later);
     assert!(tend(&f.s, &mut r, &m, &[other]).is_empty());
-    assert!(!r.targets[0].done);
-    let fell = seize(&mut f.s, f.near);
-    tend(&f.s, &mut r, &m, &[fell]);
+    assert!(!r.targets.iter().any(|t| t.done));
+    // Any one of them is enough, and then the others are no longer named.
+    let fell = seize(&mut f.s, f.far);
+    assert!(tend(&f.s, &mut r, &m, &[fell]).is_empty());
+    assert_eq!(names(&r), [f.far]);
     assert!(r.targets[0].done);
+}
+
+/// A spare is of the kind the card asks for. Only when no such city is known are others named.
+#[test]
+fn a_spare_city_fits_the_card() {
+    let mut f = field();
+    f.s.cities.get_mut(&f.far).unwrap().is_capital = true;
+    f.s.cities.get_mut(&f.near).unwrap().is_capital = false;
+    let named =
+        |s: &GameState| names(&hand_made(s, f.town, &[take(Aim::Capital, 1, Terms::Taken)]).0);
+    assert_eq!(named(&f.s), [f.far]);
+    f.s.cities.get_mut(&f.far).unwrap().is_capital = false;
+    assert_eq!(named(&f.s), [f.near, f.far]);
 }
 
 /// The owner gets one turn to answer: a capture on the turn the mission begins does not count.

@@ -861,10 +861,13 @@ fn progress(
                         .min()
                         .map(|at| ((state.turn - at) as i32, n as i32)),
                     Terms::Taken => None,
-                    _ => Some((r.targets.iter().filter(taken).count() as i32, cities.into())),
+                    _ => {
+                        let held = r.targets.iter().filter(taken).count() as i32;
+                        Some((held.min(cities.into()), cities.into()))
+                    }
                 },
                 ..of(
-                    r.targets.iter().filter(|t| t.done).count() as i32,
+                    (r.targets.iter().filter(|t| t.done).count() as i32).min(cities.into()),
                     cities.into(),
                 )
             }

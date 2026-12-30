@@ -43,13 +43,16 @@ fn named(v: &PlayerView) -> impl Iterator<Item = (&MissionView, &TargetView, Ter
     active(v)
         .filter(|(_, _, p)| !p.done)
         .filter_map(|(m, d, _)| match d {
-            Deed::Take { terms, .. } => Some((m, terms)),
+            Deed::Take { terms, cities, .. } => Some((m, terms, usize::from(cities))),
             _ => None,
         })
-        .flat_map(|(m, terms)| {
+        .flat_map(|(m, terms, cities)| {
+            // It names more than it needs. With enough taken, the rest are left alone.
+            let taken = |t: &TargetView| t.done || t.taken.is_some();
+            let enough = m.targets.iter().filter(|t| taken(t)).count() >= cities;
             m.targets
                 .iter()
-                .filter(|t| !t.done)
+                .filter(move |t| !t.done && (!enough || t.taken.is_some()))
                 .map(move |t| (m, t, terms))
         })
 }
@@ -375,12 +378,16 @@ impl Planner<'_> {
     }
 
     /// Turns until our army can have done what `terms` ask with the cities still to take.
-    fn take_turns(&self, targets: &[TargetView], terms: Terms) -> Option<i32> {
+    fn take_turns(&self, targets: &[TargetView], cities: u8, terms: Terms) -> Option<i32> {
         let v = self.view();
         if targets.is_empty() {
             return None;
         }
-        let mut turns = 0;
+        let taken = targets
+            .iter()
+            .filter(|t| t.done || t.taken.is_some())
+            .count();
+        let mut each = Vec::new();
         for t in targets.iter().filter(|t| !t.done && t.taken.is_none()) {
             let march = v
                 .cities
@@ -398,8 +405,14 @@ impl Planner<'_> {
                 60.. => 30,
                 _ => 70,
             };
-            turns += 8 + march + start + odds;
+            each.push(8 + march + start + odds);
         }
+        // The easiest of those it names.
+        each.sort_unstable();
+        let turns: i32 = each
+            .iter()
+            .take(usize::from(cities).saturating_sub(taken))
+            .sum();
         Some(
             turns
                 + match terms {
@@ -598,7 +611,7 @@ impl Planner<'_> {
                     production += (data::building_stats(plan.building).cost - stored).max(0);
                     plan.turns
                 }
-                Deed::Take { terms, .. } => self.take_turns(targets, terms)?,
+                Deed::Take { cities, terms, .. } => self.take_turns(targets, cities, terms)?,
                 // It closes round the city the army marches to anyway.
                 Deed::Ring(_) => 4,
                 Deed::Rout { place, .. } => {
