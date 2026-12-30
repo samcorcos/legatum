@@ -2709,7 +2709,9 @@ impl Planner<'_> {
         let mut active_raze_cities = Vec::new();
         for (i, city) in self.ctx.own_cities.iter().enumerate() {
             let Some(detail) = &city.detail else { continue };
-            if self.view().rule_experiments.outposts()
+            let occupied = city.occupied_from.is_some();
+            if !occupied
+                && self.view().rule_experiments.outposts()
                 && detail.disposition != legatum_core::CityDisposition::Annexed
             {
                 continue;
@@ -2723,7 +2725,10 @@ impl Planner<'_> {
             // Hard Rome cannot train Settlers, so burning conquered cities destroys
             // irreplaceable empire capacity (audit showed Hard Rome razing >50% of captures).
             // Only allow razing if the city is forecast to fall this exact turn.
-            let want_raze = if (self.faction == Faction::Rome
+            let want_raze = if occupied {
+                !self.rome_finish_keeps(detail.former_owner)
+                    && self.raze_occupied(i, city, active_raze_cities.len() as i32)
+            } else if (self.faction == Faction::Rome
                 && self.hard_defense()
                 && !self.defense_risk(city, None).falls)
                 || self.rome_finish_keeps(detail.former_owner)

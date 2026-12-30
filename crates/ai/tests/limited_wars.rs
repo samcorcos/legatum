@@ -1062,3 +1062,63 @@ fn an_occupied_town_about_to_fall_is_no_reason_to_settle_with_a_runaway() {
         assert_eq!(signs(&s, B, C, &[]), Some(!occupied), "{occupied}");
     }
 }
+
+fn burned(s: &GameState, who: PlayerId, level: AiDifficulty) -> Vec<CityId> {
+    brain(s, who, level)
+        .orders(&player_view(s, who))
+        .into_iter()
+        .filter_map(|o| match o {
+            Order::Raze { city, razing: true } => Some(city),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A holds B's three towns from last turn on; C may join a coalition unless it already fights A.
+fn three_taken(points: i32, c_fights: bool) -> World {
+    let World { mut s, b } = world(true);
+    for id in &b[1..] {
+        take(&mut s, *id, A);
+        let c = s.cities.get_mut(id).unwrap();
+        c.resistance = 0;
+    }
+    let turn = s.turn;
+    let d = s.diplomacy.as_mut().unwrap();
+    if points > 0 {
+        let team = TeamId(0);
+        d.limited.conquests.push(Conquest { team, points, turn });
+    }
+    if c_fights {
+        for r in &mut d.relations {
+            r.state = RelationState::War;
+        }
+    }
+    World { s, b }
+}
+
+#[test]
+fn an_ai_keeps_the_cities_its_peace_would_keep() {
+    let World { mut s, b } = world(true);
+    take(&mut s, b[1], A);
+    s.cities.get_mut(&b[1]).unwrap().resistance = 0;
+    for level in LEVELS {
+        assert_eq!(burned(&s, A, level), [], "{level:?}");
+    }
+}
+
+#[test]
+fn an_ai_burns_nothing_that_would_unite_a_neighbour_against_it() {
+    // Two conquests already: a third, kept or burned, brings the coalition.
+    let World { s, .. } = three_taken(2, false);
+    for level in LEVELS {
+        assert_eq!(burned(&s, A, level), [], "{level:?}");
+    }
+}
+
+#[test]
+fn an_ai_burns_what_it_would_hand_back_when_nobody_is_left_to_object() {
+    let World { s, b } = three_taken(2, true);
+    let burning = burned(&s, A, AiDifficulty::Hard);
+    assert!(!burning.is_empty());
+    assert!(burning.iter().all(|c| b[1..].contains(c)));
+}

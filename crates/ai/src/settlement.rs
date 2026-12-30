@@ -48,7 +48,60 @@ struct Outlook<'a> {
     paths: Vec<Path>,
 }
 
+/// What the Peace we plan with one enemy means for one city we occupy (`Planner::peace_plan`).
+pub(crate) struct PeacePlan {
+    /// The city would become ours.
+    pub kept: bool,
+    /// The War's last turn, once it is known.
+    pub last_turn: Option<i32>,
+    /// The wearier side's weariness.
+    pub weariness: i32,
+    /// Our conquests by then without this city.
+    points: i32,
+    /// A neighbour not already at War with us could join a coalition against us.
+    neighbours: bool,
+}
+
+impl PeacePlan {
+    /// What destroying the city costs in city value, with `burning` others destroyed before it.
+    pub(crate) fn conquest_cost(&self, burning: i32) -> i32 {
+        let crosses = self.points + burning + 1 >= CONQUEST_TARGET;
+        POINT_COST * i32::from(crosses && self.neighbours)
+    }
+}
+
 impl Planner<'_> {
+    /// The cities we would keep are those of the settlement we would offer now, or, if there is
+    /// none the enemy should sign, those the War's end would leave us.
+    pub(crate) fn peace_plan(&self, enemy: TeamId, city: CityId) -> Option<PeacePlan> {
+        let v = self.view();
+        let front = self.war_front(enemy)?;
+        let planned = self.best_settlement(front);
+        let gained: Vec<&ClaimView> = front
+            .cities
+            .iter()
+            .filter(|c| v.team_of(c.legal) == enemy)
+            .filter(|c| match &planned {
+                Some(cities) => cities.contains(&c.city),
+                None => c.kept && occupied(c),
+            })
+            .collect();
+        let limited = v.diplomacy.limited.as_ref()?;
+        let ours = limited.conquests.iter().find(|c| c.team == v.team);
+        let end = front.ends_turn.or(front.due_turn).filter(|_| !front.waits);
+        Some(PeacePlan {
+            kept: gained.iter().any(|c| c.city == city),
+            last_turn: end.map(|t| t as i32),
+            weariness: front.mine.total.max(front.theirs.total),
+            points: ours.map_or(0, |c| c.at_answer)
+                + self.committed(enemy)
+                + (gained.iter().filter(|c| c.city != city))
+                    .map(|c| c.points)
+                    .sum::<i32>(),
+            neighbours: (front.joiners.iter()).any(|t| !v.teams_at_war(v.team, *t)),
+        })
+    }
+
     fn war_front(&self, enemy: TeamId) -> Option<&WarFront> {
         self.view()
             .diplomacy
@@ -59,7 +112,7 @@ impl Planner<'_> {
             .find(|w| w.enemy == enemy)
     }
 
-    fn settled_value(&self, city: CityId) -> i32 {
+    pub(crate) fn settled_value(&self, city: CityId) -> i32 {
         self.view()
             .cities
             .iter()
