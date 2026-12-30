@@ -13,6 +13,7 @@ marks use the Tank's tools (`../tank/build.py`).
 A gun is made in metres: x to its left, y ahead of the axle, z up from the ground. What lies on the barrel is placed by `to(x, up,
 along)`, counted from the trunnions. `Gun.whole` turns that into map units on the stone, whose top is at STONE.
 Bones of the two towed guns: 0 the stone, 1 the carriage, 2 the cradle, 3 what slides in it at the shot, 4 the left wheel, 5 the right.
+The Artillery adds the right and left trails and the drawbar on the right trail.
 """
 import argparse
 import hashlib
@@ -37,8 +38,8 @@ spec.loader.exec_module(T)
 SOURCE = "7450f6e19"
 STONE = 2.772
 SHEET = (1024, 640)
-QUALITY = {"artillery": 90, "howitzer": 90, "gun": 88}
-LIMIT = {"artillery": 700_000, "howitzer": 700_000, "gun": 1_700_000}
+QUALITY = {"artillery": 90, "howitzer": 90, "gun": 84}
+LIMIT = 700_000
 PARTS = json.loads((HERE / "guns-parts.json").read_text())
 # Map units a metre, then how far ahead of the stone's middle the axle stands: as large as the feet of each piece fit on it.
 PLACED = {"howitzer": (9.1, 14.6), "artillery": (8.9, 13.7), "gun": (10.5, 9.8)}
@@ -330,8 +331,12 @@ def shared(loops):
 
 # ---------------------------------------------------------------- the Artillery: a split-trail light howitzer of the 1940s
 
+TRAIL_PIN = np.array([0.30, -0.18, 0.50])
+RIGHT_TRAIL, LEFT_TRAIL, DRAWBAR = 6, 7, 8
+
+
 def artillery(fine):
-    g = Gun("artillery", (0, -0.05, 1.2))
+    g = Gun("artillery", (0, -0.05, 1.2), (CARRIAGE, CRADLE, BARREL, LEFT, RIGHT, RIGHT_TRAIL, LEFT_TRAIL, DRAWBAR))
     to, up = g.to, g.up
     r, half, x = 0.508, 0.122, 0.89
     axle = (0, r)
@@ -471,34 +476,40 @@ def artillery(fine):
     across = np.array([way[1], -way[0], 0])
     for side in (-1, 1):
         m = np.array([side, 1, 1])
-        a, b = np.array([0.30, -0.18, 0.50]), np.array([0.30, -0.18, 0]) + way * 3.24 + [0, 0, 0.32]
+
+        def trail(part, name=None):
+            g.add(part, LEFT_TRAIL if side > 0 else RIGHT_TRAIL, name=name)
+
+        a, b = TRAIL_PIN, TRAIL_PIN + way * 3.24 - [0, 0, 0.18]
         d = (b - a) / np.linalg.norm(b - a)
-        g.add(beam(a * m, b * m, 0.115, 0.21, (0.10, 0.17), RIVETS), name="trail" if side > 0 else None)
+        trail(beam(a * m, b * m, 0.115, 0.21, (0.10, 0.17), RIVETS, skip="" if fine else "ab"), name="trail" if side > 0 else None)
         for k in (0.03, 0.42, 0.70) if fine else ():
             c = a + (b - a) * k
-            g.add(beam((c - d * 0.035) * m, (c + d * 0.035) * m, 0.145, 0.245 - 0.035 * k, pic=IRON))
+            trail(beam((c - d * 0.035) * m, (c + d * 0.035) * m, 0.145, 0.245 - 0.035 * k, pic=IRON))
         # The nose of the trail and the spade: a raked blade with a web behind it.
         c = b + d * 0.12
-        g.add(beam((b - d * 0.02) * m, c * m, 0.15, 0.17, (0.17, 0.10)))
-        g.add(beam((b + [0, 0, 0.0] - d * 0.10) * m, (b * [1, 1, 0] + d * [1, 1, 0] * 0.14 + [0, 0, 0.01]) * m, 0.33, 0.035, (0.30, 0.03), PLATE, up=d))
-        g.add(beam((b * [1, 1, 0] + way * 0.02 + [0, 0, 0.02]) * m, (b * [1, 1, 0] + way * 0.30 + [0, 0, 0.02]) * m, 0.38, 0.04, (0.30, 0.04), PLATE))
+        trail(beam((b - d * 0.02) * m, c * m, 0.15, 0.17, (0.17, 0.10), skip="" if fine else "a"))
+        trail(beam((b + [0, 0, 0.0] - d * 0.10) * m, (b * [1, 1, 0] + d * [1, 1, 0] * 0.14 + [0, 0, 0.01]) * m, 0.33, 0.035, (0.30, 0.03), PLATE, up=d * m, skip="" if fine else "ab"))
+        trail(beam((b * [1, 1, 0] + way * 0.02 + [0, 0, 0.02]) * m, (b * [1, 1, 0] + way * 0.30 + [0, 0, 0.02]) * m, 0.38, 0.04, (0.30, 0.04), PLATE))
         if fine:
             for e in (-1, 1):
-                g.add(beam((b + across * 0.10 * e - [0, 0, 0.06]) * m, (b * [1, 1, 0] + way * 0.20 + across * 0.11 * e + [0, 0, 0.03]) * m, 0.03, 0.03, pic=IRON, skip="ab"))
+                trail(beam((b + across * 0.10 * e - [0, 0, 0.06]) * m, (b * [1, 1, 0] + way * 0.20 + across * 0.11 * e + [0, 0, 0.03]) * m, 0.03, 0.03, pic=IRON, skip="ab"))
             # Lifting handles, and the staffs strapped along the left trail.
             c = a + (b - a) * 0.80 + [0, 0, 0.13]
-            g.add(beam((c - d * 0.09) * m, (c + d * 0.09) * m, 0.03, 0.03, pic=IRON))
+            trail(beam((c - d * 0.09) * m, (c + d * 0.09) * m, 0.03, 0.03, pic=IRON))
             for e in (-0.08, 0.08):
-                g.add(beam((c + d * e - [0, 0, 0.05]) * m, (c + d * e) * m, 0.028, 0.028, pic=IRON, up=d, skip="ab"))
+                trail(beam((c + d * e - [0, 0, 0.05]) * m, (c + d * e) * m, 0.028, 0.028, pic=IRON, up=d, skip="ab"))
             if side > 0:
                 for z in (0.05, -0.02):
                     p, q = (a + (b - a) * k + across * -0.085 + [0, 0, z] for k in (0.30, 0.78))
-                    g.add(rod(p, q, 0.02, 5))
-            else:  # the drawbar, folded up over the right trail
-                e = b + d * 0.02 + [0, 0, 0.10]
-                f = e - d * 0.62 + [0, 0, 0.16]
-                g.add(beam(e * m, f * m, 0.06, 0.06, pic=IRON))
-                g.add(T.ring(0.055, 0.02, 8), 1, np.eye(3), (f - d * 0.07) * m)
+                    trail(rod(p, q, 0.02, 5))
+        if side < 0:  # The drawbar folds over the right trail.
+            e = b + d * 0.02 + [0, 0, 0.10]
+            f = e - d * 0.62 + [0, 0, 0.16]
+            g.drawbar = e * m
+            g.add(beam(g.drawbar, f * m, 0.065, 0.065, pic=IRON, skip="a"), DRAWBAR)
+            if fine:
+                g.add(T.ring(0.055, 0.02, 8), DRAWBAR, np.eye(3), (f - d * 0.07) * m)
     return g
 
 
@@ -673,21 +684,20 @@ def howitzer(fine):
 # ---------------------------------------------------------------- the Field Cannon: a bronze gun on a wooden carriage, 1765 to 1815
 
 def cannon(fine):
-    """`fine` is 2 for the nearest copy, 1 for the one at play distance and 0 for the far one."""
+    """The play and far copies use the same gun with different gunners."""
     g = Gun("gun", (0, 0.13, 1.08), (CARRIAGE, TUBE_BONE, LEFT_WHEEL, RIGHT_WHEEL), (LEFT_WHEEL, RIGHT_WHEEL))
     to, r, x = g.to, 0.73, 0.76
-    pick = (lambda a, b, c: (c, b, a)[fine])
 
     # ---- wheels: six felloes under an iron tyre, twelve spokes, a long banded nave
-    n = pick(30, 18, 12)
-    rim = pick([(0.60, 0.036), (0.612, 0.044), (0.70, 0.044), (0.73, 0.038), (0.73, -0.038), (0.70, -0.044), (0.60, -0.040), (0.60, 0.036)],
-               [(0.60, 0.040), (0.73, 0.040), (0.73, -0.040), (0.60, -0.040), (0.60, 0.040)], [(0.60, 0.040), (0.73, 0.040), (0.73, -0.040), (0.60, -0.040)])
+    n = 24 if fine else 12
+    rim = ([(0.60, 0.036), (0.612, 0.044), (0.70, 0.044), (0.73, 0.038), (0.73, -0.038), (0.70, -0.044), (0.60, -0.040), (0.60, 0.036)]
+           if fine else [(0.60, 0.040), (0.73, 0.040), (0.73, -0.040), (0.60, -0.040)])
     s = T.Solid()
     a = np.arange(n) * math.tau / n + math.pi / n
     v = np.array([[p * math.cos(t), p * math.sin(t), h] for p, h in rim for t in a])
     f = T.grid(len(rim), n, True)[:, ::-1]
     ring = f.min(1) // n
-    tyre, hole = ring == pick(3, 1, 1), (ring == len(rim) - 2) & (fine > 0)
+    tyre, hole = ring == (3 if fine else 1), (ring == len(rim) - 2) & (fine)
     s.mesh(v, f[~tyre & ~hole], T.disc(FACE, r)(v), 30, 30)
     for which, box in ((tyre, TYRE), (hole, SPOKE)):
         if which.any():
@@ -696,15 +706,15 @@ def cannon(fine):
     for i in range(12):
         t = (i + 0.5) * math.tau / 12
         c, d = math.cos(t), math.sin(t)
-        g.wheel(beam((x, 0.11 * c, r + 0.11 * d), (x, 0.61 * c, r + 0.61 * d), 0.078, 0.066, (0.052, 0.052), SPOKE, up=(1, 0, 0), skip=pick("ab", "abu", "abu")),
+        g.wheel(beam((x, 0.11 * c, r + 0.11 * d), (x, 0.61 * c, r + 0.61 * d), 0.078, 0.066, (0.052, 0.052), SPOKE, up=(1, 0, 0), skip="ab" if fine else "abu"),
                 (0, 0, 0), np.eye(3))
-    n = pick(12, 7, 5)
+    n = 9 if fine else 5
     nave = [(0.148, 0.0), (0.148, 0.045), (0.128, 0.055), (0.118, 0.115), (0.126, 0.12), (0.126, 0.15), (0.110, 0.155), (0.092, 0.235), (0.060, 0.24)]
-    g.wheel(T.lathe(some(nave, (0, 1, 4, 7, 8), fine > 1), n, uv=T.disc(FACE, r), crease=40, gloss=40), (x, 0, r))
+    g.wheel(T.lathe(some(nave, (0, 1, 4, 7, 8), fine), n, uv=T.disc(FACE, r), crease=40, gloss=40), (x, 0, r))
     inner = [(0.148, 0.0), (0.148, 0.045), (0.125, 0.06), (0.105, 0.24), (0.05, 0.245)]
-    g.wheel(T.lathe(some(inner, (0, 1, 3), fine > 1), n, uv=T.disc(FACE, r), crease=40), (x, 0, r), INWARD)
-    g.add(rod((-1.045, 0, r), (1.045, 0, r), 0.038, pick(8, 6, 4)), name="axle")
-    if fine > 1:  # the linchpins
+    g.wheel(T.lathe(some(inner, (0, 1, 3), fine), n, uv=T.disc(FACE, r), crease=40), (x, 0, r), INWARD)
+    g.add(rod((-1.045, 0, r), (1.045, 0, r), 0.038, (8 if fine else 4)), name="axle")
+    if fine:  # the linchpins
         for side in (-1, 1):
             g.add(beam((side * 1.022, 0, r - 0.065), (side * 1.022, 0, r + 0.065), 0.02, 0.026, pic=IRON, up=(1, 0, 0), skip="ab"))
     g.add(beam((-0.51, 0, r - 0.02), (0.51, 0, r - 0.02), 0.13, 0.17, pic=LONG, skip="" if fine else "ab"))
@@ -715,27 +725,23 @@ def cannon(fine):
                (0.172, -0.015), (0.172, 0.020), (0.158, 0.028), (0.151, 0.590), (0.161, 0.600), (0.161, 0.625), (0.146, 0.635), (0.139, 0.960),
                (0.149, 0.970), (0.149, 0.995), (0.132, 1.005), (0.103, 1.880), (0.114, 1.890), (0.114, 1.910), (0.104, 1.920), (0.112, 1.980),
                (0.138, 2.050), (0.138, 2.070), (0.124, 2.095), (0.122, 2.110), (0.064, 2.110)]
-    keep = (0, 2, 4, 8, 11, 13, 14, 18, 19, 22, 24, 27, 28) if fine else (0, 2, 4, 8, 11, 18, 19, 24, 27, 28)
-    tubes = [(a, b + base) for a, b in some(outline, keep, fine > 1)]
-    g.lay(tube(tubes, pick(18, 9, 6), gloss=95), TUBE_BONE, name="tube")
+    keep = (0, 2, 4, 8, 11, 18, 19, 24, 27, 28)
+    tubes = [(a, b + base) for a, b in some(outline, keep, fine)]
+    g.lay(tube(tubes, (12 if fine else 6), gloss=95), TUBE_BONE, name="tube")
     g.sizes["barrel"] = np.array([to(0, 0, base), to(0, 0, base + 2.11)])
-    bore(g, base + 2.111, 0.0606, fine > 0, bone=TUBE_BONE)
+    bore(g, base + 2.111, 0.0606, fine, bone=TUBE_BONE)
     if fine:
-        g.add(rod(to(-0.27, 0, 0), to(0.27, 0, 0), 0.060, pick(12, 6, 6), BRONZE), TUBE_BONE)
-    if fine:  # the two handles over the trunnions
+        g.add(rod(to(-0.27, 0, 0), to(0.27, 0, 0), 0.060, 8, BRONZE), TUBE_BONE)
+        # The two handles over the trunnions.
         arch = [(-0.135, 0.125), (-0.105, 0.195), (-0.04, 0.215), (0.04, 0.215), (0.105, 0.190), (0.135, 0.120)]
-        arch = some(arch, (0, 1, 4, 5), fine > 1)
         for side in (-1, 1):
             for (a, b), (c, d) in zip(arch[:-1], arch[1:]):
-                g.add(rod(to(side * 0.062, b, a + 0.02), to(side * 0.062, d, c + 0.02), 0.019, pick(6, 3, 3), BRONZE, caps=False), TUBE_BONE)
-    if fine > 1:
+                g.add(rod(to(side * 0.062, b, a + 0.02), to(side * 0.062, d, c + 0.02), 0.019, 4, BRONZE, caps=False), TUBE_BONE)
         g.add(beam(to(0, 0.155, base + 0.10), to(0, 0.155, base + 0.19), 0.055, 0.02, pic=BRONZE, up=g.up), TUBE_BONE)  # the vent's patch
 
     # ---- the carriage: two long cheeks that part towards the tail, joined by four transoms
     top = [(0.42, 1.10), (0.24, 1.12), (0.20, 1.07), (0.06, 1.07), (0.02, 1.12), (-0.60, 1.00), (-0.68, 0.965), (-1.35, 0.72), (-1.95, 0.42), (-2.50, 0.36), (-2.61, 0.25)]
     under = [(-2.61, 0.14), (-2.52, 0.04), (-2.36, 0), (-2.00, 0.04), (-1.70, 0.17), (-1.20, 0.42), (-0.50, 0.63), (-0.15, 0.66), (0.34, 0.70), (0.42, 0.78)]
-    if fine == 1:
-        top, under = [top[k] for k in (0, 1, 4, 6, 7, 8, 9, 10)], [under[k] for k in (1, 2, 4, 5, 7, 9)]
     if not fine:
         top, under = [top[k] for k in (0, 6, 8, 10)], [under[k] for k in (2, 5, 9)]
     front, tail = 0.263, 0.298
@@ -750,18 +756,17 @@ def cannon(fine):
     # The elevating screw stands on a sole between the cheeks and bears the breech.
     if fine:
         foot = to(0, -0.17, -0.70)
-        g.add(rod((0, foot[1], 0.72), (0, foot[1], foot[2] + 0.01), 0.030, pick(8, 5, 4), BRONZE))
+        g.add(rod((0, foot[1], 0.72), (0, foot[1], foot[2] + 0.01), 0.030, 8, BRONZE))
         g.add(beam((-0.18, foot[1], 0.71), (0.18, foot[1], 0.71), 0.16, 0.07, pic=LONG, skip="abu"))
-        for t in range(2 if fine > 1 else 0):
+        for t in range(2):
             c, d = 0.10 * math.cos(t * math.pi / 2 + 0.5), 0.10 * math.sin(t * math.pi / 2 + 0.5)
             g.add(beam((-c, foot[1] - d, 0.83), (c, foot[1] + d, 0.83), 0.022, 0.022, pic=IRON))
     for side in (-1, 1):
         if fine:  # cap squares over the trunnions, and the ends of the trunnions under them
             cap = [(-0.095, 1.10), (-0.07, 1.145), (0.07, 1.155), (0.14, 1.135), (0.17, 1.10)]
-            cap = [(a + g.trunnion[1] - 0.02, b) for a, b in some(cap, (0, 2, 4), fine > 1)]
+            cap = [(a + g.trunnion[1] - 0.02, b) for a, b in cap]
             for (a, b), (c, d) in zip(cap[:-1], cap[1:]):
                 g.add(beam((side * 0.211, a, b), (side * 0.211, c, d), 0.095, 0.028, pic=IRON, skip="abu"))
-        if fine > 1:
             g.add(T.lathe([(0.058, 0), (0.058, 0.012), (0, 0.014)], 12, uv=spot(BRASS), crease=40), CARRIAGE, T.OUT if side > 0 else INWARD, (side * 0.268, *g.trunnion[1:]))
             for y, z0, z1, wide in ((0.33, 0.78, 1.10, 0.05), (-0.16, 0.67, 1.075, 0.06), (-0.60, 0.61, 0.99, 0.05), (-1.42, 0.33, 0.68, 0.05), (-2.02, 0.05, 0.40, 0.05)):
                 g.add(beam((side * (edge(y) + 0.006), y, z0), (side * (edge(y) + 0.006), y, z1), wide, 0.014, pic=IRON, up=(1, 0, 0), skip="u"))
@@ -772,12 +777,12 @@ def cannon(fine):
     if fine:
         # A handspike hangs on the left cheek, and the sponger's bucket under the axle.
         a, b = (0.335, 0.05, 0.90), (0.375, -1.75, 0.45)
-        g.add(rod(a, b, 0.024, pick(6, 3, 3), SPOKE, end=0.034, caps=fine > 1))
-        g.add(T.lathe([(0, -0.24), (0.105, -0.24), (0.125, 0), (0.112, 0), (0.09, -0.05), (0, -0.05)][:pick(6, 4, 4)], pick(12, 6, 6), uv=round_(ROD, (-0.24, 0)), crease=40), CARRIAGE, np.eye(3), (0.42, 0.02, 0.53))
-    if fine > 1:  # its strap, and the pin of the ring on the tail that turns the piece
+        g.add(rod(a, b, 0.024, 4, SPOKE, end=0.034, caps=True))
+        g.add(T.lathe([(0, -0.24), (0.105, -0.24), (0.125, 0), (0.112, 0), (0.09, -0.05), (0, -0.05)], 8, uv=round_(ROD, (-0.24, 0)), crease=40), CARRIAGE, np.eye(3), (0.42, 0.02, 0.53))
+        # Its strap, and the pin of the ring on the tail that turns the piece
         g.add(rod((0.42, 0.02, 0.50), (0.42, 0.02, 0.66), 0.010, 4, caps=False))
         g.add(rod((0, -2.36, 0.26), (0, -2.36, 0.34), 0.022, 5))
-    g.add(T.ring(0.085, 0.017, pick(12, 6, 4)), CARRIAGE, np.eye(3), (0, -2.36, 0.33))
+    g.add(T.ring(0.085, 0.017, (8 if fine else 4)), CARRIAGE, np.eye(3), (0, -2.36, 0.33))
     return g
 
 
@@ -1022,21 +1027,48 @@ def recoil(t):
     return 1 - ease((t - 0.13) / 0.50) ** 0.9
 
 
+def travelling(g, axle, trunnion, t):
+    """The spades ride clear of the ground, the locked tube nearly level. The board blends this into battery at either end."""
+    angle = 8 if g.name == "artillery" else 9
+    bump = 0.9 * math.sin(2 * t) + 0.45 * math.sin(3 * t)
+    body = about_x(-angle + bump, axle)
+    cradle = after(body, about_x(angle + 1 - PARTS[g.name]["elevation"], trunnion))
+    barrel = cradle
+    if g.name == "howitzer":
+        # The Schneider travels with the sleigh drawn back on the cradle.
+        barrel = after(cradle, shift(-g.turn[:, 2] * 1.18 * PLACED[g.name][0]))
+    return body, cradle, barrel
+
+
+def packed(g, body, road):
+    """The M2A1's trails turn at their pins, bringing the two spades side by side. The drawbar swings out from the right trail."""
+    if g.name != "artillery":
+        return []
+    if not road:
+        return [body, body, body]
+    trails = []
+    for side in (-1, 1):
+        turn = T.turned(2, -side * 31.7)
+        pin = g.placed(TRAIL_PIN * [side, 1, 1])
+        trails.append(after(body, np.column_stack([turn, pin - turn @ pin])))
+    # The drawbar hinge runs across the folded trail.
+    turn = T.turned(2, 30)
+    lift = turn.T @ T.turned(0, 159) @ turn
+    pin = g.placed(g.drawbar)
+    return [*trails, after(trails[0], np.column_stack([lift, pin - lift @ pin]))]
+
+
 def movements(name, g):
     """Every row: the stone, the carriage, the cradle, the barrel, the two wheels."""
-    (k, ahead), (back, jump) = PLACED[name], KICK[name]
+    k, (back, jump) = PLACED[name][0], KICK[name]
     trunnion, along = g.placed(g.trunnion), g.turn[:, 2]
     axle = g.placed((0, 0, g.sizes["wheel"][:, 2].max() / 2))
     r, spade = axle[2] - STONE, g.placed((0, g.extent("trail", "y")[0] * 0.92, 0))
     still = np.eye(3, 4)
-    rows = [np.tile(still, (6, 1, 1))]
+    rows = [np.tile(still, (1 + len(g.on), 1, 1))]
     for i in range(MARCH):
-        # The ground jolts the carriage about its axle, so its trail hops, and the barrel nods a little later. The wheels turn by
-        # themselves (`gait` in the manifest).
-        t = math.tau * i / MARCH
-        body = about_x(-0.55 * (1 - math.cos(2 * t)) - 0.25 * (1 - math.cos(3 * t)), axle)
-        cradle = after(body, about_x(0.7 * math.sin(2 * t - 0.9) + 0.4 * math.sin(3 * t), trunnion))
-        rows.append(np.stack([still, body, cradle, cradle, still, still]))
+        body, cradle, barrel = travelling(g, axle, trunnion, math.tau * i / MARCH)
+        rows.append(np.stack([still, body, cradle, barrel, still, still, *packed(g, body, True)]))
     for i in range(STRIKE):
         t = i / (STRIKE - 1) - HIT
         # Before the shot the layer lifts the barrel a little and brings it back on the mark.
@@ -1045,13 +1077,27 @@ def movements(name, g):
         hop = jump * (math.sin(math.pi * min(t / 0.13, 1)) + 0.28 * math.sin(math.pi * min(max((t - 0.13) / 0.10, 0), 1))) if t > 0 else 0
         body = about_x(hop, spade)
         cradle = after(body, about_x(lay - 0.5 * hop, trunnion))
-        rows.append(np.stack([still, body, cradle, after(cradle, shift(-along * recoil(t) * back * k)), body, body]))
-    rows += lost(name, g, k, axle, r, spade, trunnion, along)
+        rows.append(np.stack([still, body, cradle, after(cradle, shift(-along * recoil(t) * back * k)), body, body, *packed(g, body, False)]))
+    if name == "artillery":
+        # The uphill trail swings down at its pin until the lower edge of the spade bears on the stone.
+        pin = g.placed(TRAIL_PIN)
+        trail = np.concatenate(g.on[LEFT_TRAIL].p).reshape(-1, 3)
+        blade = g.placed(trail[trail[:, 2] < 0.01])
+    for row in buckled(name, k, axle, r, spade, trunnion):
+        body = row[CARRIAGE]
+        trails = packed(g, body, False)
+        if trails:
+            pivot = body[:, :3] @ pin + body[:, 3]
+            ends = blade @ body[:, :3].T + body[:, 3] - pivot
+            reach = np.hypot(ends[:, 1], ends[:, 2])
+            angle = np.arcsin(ends[:, 2] / reach) + np.arcsin((pivot[2] - STONE) / reach)
+            trails[1] = after(about_x(math.degrees(angle.min()), pivot), body)
+        rows.append(np.stack([*row, *trails]))
     return np.round(np.stack(rows), 5).astype("<f4")
 
 
 # How far right of its middle a lost gun's tail bears, in metres.
-BEARS = {"howitzer": 0.30, "artillery": 1.10, "gun": 0.30}
+BEARS = {"howitzer": 0.30, "artillery": 2.08}
 
 
 def tipped(axis, degrees):
@@ -1062,44 +1108,34 @@ def tipped(axis, degrees):
     return np.eye(3) + math.sin(a) * m + (1 - math.cos(a)) * m @ m
 
 
-def lost(name, g, k, axle, r, spade, trunnion, along):
-    """The end of a gun: it is thrown up at the front, its right wheel comes off and rolls away to fall flat, the axle drops on the
-    stone at that side, and the barrel sinks to its stop."""
+def buckled(name, k, axle, r, spade, trunnion):
+    """The right wheel buckles at its hub. The carriage follows it down, bearing on the opposite tyre and the tail."""
     still, out = np.eye(3, 4), []
-    x = g.sizes["wheel"][:, 0].max() * k
-    hub = np.array([-(g.sizes["wheel"][:, 0].max() - 0.06) * k, axle[1], axle[2]])
-    # The axle's end comes down to a hand's breadth over the stone. The carriage tips about a line from its left wheel's foot to where
-    # its tail still bears (`BEARS`), so that the tail doesn't sink.
-    foot = np.array([x * 0.93, axle[1], STONE])
-    line = np.array([-BEARS[name] * k, spade[1], STONE]) - foot
-    line /= np.linalg.norm(line)
-    end = np.array([-x * 0.93, axle[1], STONE]) - foot
-    tilt = math.degrees(math.asin((r - 0.13 * k) / np.linalg.norm(end - line * (end @ line))))
-    if np.cross(line, end)[2] > 0:
-        line = -line
-    sink = g.extent("tube", "along")[1]
-    drop = PARTS[name]["elevation"] + {"howitzer": 7, "artillery": 9, "gun": 6}[name]
+    track = (0.89 if name == "artillery" else 0.762) * k
+    hub = axle - [track, 0, 0]
+    foot = np.array([track, axle[1], STONE])
+    tail = np.array([-BEARS[name] * k, spade[1], STONE])
+    line = (foot - tail) / np.linalg.norm(foot - tail)
+    # Distance from the bent axle end to the line about which the carriage rolls.
+    arm = 2 * track * line[1]
+    drop = PARTS[name]["elevation"] + 5
     for i in range(FALL):
         t = i / (FALL - 1)
-        up = 3.2 * math.sin(math.pi * min(t / 0.34, 1)) if t < 0.34 else 0
-        down = ease((t - 0.16) / 0.30) + 0.10 * math.sin(math.pi * min(max((t - 0.46) / 0.16, 0), 1)) * -1
-        roll = tipped(line, tilt * down)
-        body = after(np.column_stack([roll, foot - roll @ foot]), about_x(up, spade))
-        fall = ease((t - 0.20) / 0.36) ** 1.3 - 0.07 * math.sin(math.pi * min(max((t - 0.56) / 0.18, 0), 1))
+        up = 3.2 * math.sin(math.pi * min(t / 0.30, 1))
+        down = ease((t - 0.08) / 0.36) - 0.07 * math.sin(math.pi * min(max((t - 0.44) / 0.16, 0), 1))
+        lean = math.radians(65 * down)
+        # Allow for the width of the tyre when the wheel is on its side.
+        height = r * math.cos(lean) + k * (0.10 if name == "artillery" else 0.078) * math.sin(lean)
+        angle = math.asin(max(0, r - height) / arm)
+        roll = tipped(line, -math.degrees(angle))
+        # The blast drives the axle back from the edge. Allow for the width of the supporting wheel as the axle tips.
+        back = [0, -0.21 * k * ease(t / 0.28), 0]
+        body = after(np.column_stack([roll, foot - roll @ foot + back]), about_x(up + 0.36 * down, spade))
+        bend = T.turned(1, -math.degrees(lean - angle * line[1]))
+        wheel = after(body, np.column_stack([bend, hub - bend @ hub]))
+        fall = ease((t - 0.12) / 0.36) - 0.06 * math.sin(math.pi * min(max((t - 0.48) / 0.16, 0), 1))
         cradle = after(body, about_x(-drop * fall, trunnion))
-        slide = 0.30 * k * ease((t - 0.10) / 0.4)
-        # The wheel rolls off the stone, leaning more and more, and lies down flat on the grass.
-        go = 1 - (1 - min(max((t - 0.08) / 0.72, 0), 1)) ** 2
-        lean = 90 * ease((t - 0.30) / 0.55) ** 1.4
-        away = np.array([-0.45 * k * go, 0.98 * k * go, -(STONE - 0.25) * ease((t - 0.16) / 0.26) ** 1.5])
-        spin = about_x(-math.degrees(0.98 * k * go / r), axle)
-        half = 0.06 * k
-        tip = T.turned(1, -lean)
-        edge = np.array([hub[0], axle[1], STONE])
-        lying = np.column_stack([tip, edge - tip @ edge])
-        lifted = np.array([0, 0, half * math.sin(math.radians(lean))])
-        wheel = after(shift(away + lifted), after(lying, spin))
-        out.append(np.stack([still, body, cradle, after(cradle, shift(-along * slide)), body, wheel]))
+        out.append(np.stack([still, body, cradle, cradle, body, wheel]))
     return out
 
 
@@ -1147,6 +1183,26 @@ def level(base, order, g, size=SHEET, at=(0, 0)):
     return np.concatenate([base, c[first]]), np.concatenate([order, tris]).astype("<u2"), hold
 
 
+def check_road(name, parts, poses):
+    """Measure the rolling pieces in both finished meshes. Leave out only the stone."""
+    k, ahead = PLACED[name]
+    for v, _, hold in parts:
+        bone = hold["b"][:, 0]
+        on = bone != 0
+        p = v["p"][on].astype(float)
+        for row in poses[1:MARCH + 1]:
+            m = row[bone[on]]
+            q = (np.einsum("ijk,ik->ij", m[:, :, :3], p) + m[:, :, 3] - [0, ahead, STONE]) / k
+            # A trail dragging on the ground, or a tube still laid for a shot, is not a travelling position.
+            trail = np.isin(bone[on], [RIGHT_TRAIL, LEFT_TRAIL]) if name == "artillery" else bone[on] == CARRIAGE
+            assert q[trail, 2].min() > 0.15
+            if name == "artillery":
+                size = np.array([np.ptp(q[:, 1]), np.ptp(q[:, 0]), q[:, 2].max()])
+                assert np.all(np.abs(size / PARTS[name]["travel"] - 1) <= 0.05), size
+            else:
+                assert q[bone[on] == BARREL, 1].max() < 0.9
+
+
 def towed(name):
     listed = json.loads(source(name, "manifest.json"))
     make = {"artillery": artillery, "howitzer": howitzer}[name]
@@ -1166,7 +1222,7 @@ def towed(name):
         base, order = stone(listed, name, k)
         base["uv"] = np.round((base["uv"] / 65535 * (768, 512) + (256, 0)) / SHEET * 65535)
         parts.append(level(base, order, g))
-    listed["bones"] = 6
+    listed["bones"] = 1 + len(near.on)
     listed["paint"]["size"] = list(SHEET)
     x = near.sizes["hubs" if name == "artillery" else "wheels"][:, 0].max() * PLACED[name][0] * 0.9
     y, z = near.placed((0, 0, near.sizes["wheel"][:, 2].max() / 2))[1:]
@@ -1177,7 +1233,9 @@ def towed(name):
         "march": {"count": MARCH, "first": 1, "loop": True, "seconds": 0.8, "stride": round(math.tau * r, 3)},
         "strike": {"count": STRIKE, "first": 1 + MARCH, "hit": HIT, "seconds": 1.0},
         "fall": {"count": FALL, "first": 1 + MARCH + STRIKE, "seconds": 0.7}}
-    return parts, sheet.getvalue(), movements(name, near), listed
+    poses = movements(name, near)
+    check_road(name, parts, poses)
+    return parts, sheet.getvalue(), poses, listed
 
 
 def build(name):
@@ -1208,7 +1266,7 @@ def main():
         levels = listed["models"][name]["levels"]
         print(name, "triangles", [k["indices"][1] // 3 for k in levels], "corners", [k["corners"][1] for k in levels], "bytes", size,
               "high", listed["models"][name]["high"], "radius", listed["models"][name]["radius"])
-        assert size <= LIMIT[name], f"{size} bytes is over the limit of {LIMIT[name]}"
+        assert size <= LIMIT, f"{size} bytes is over the limit of {LIMIT}"
         for file, b in files.items():
             at = ask.out / f"unit-{name}" / file
             if ask.check:
