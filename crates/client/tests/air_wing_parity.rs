@@ -1146,6 +1146,8 @@ fn air_upgrades_gold_and_supply_blockers_and_strike_outcomes() {
         air_defence: None,
         bombard: None,
         spill: None,
+        liberated_to: None,
+        garrison_at_risk: false,
         city_hp_percent: Some(100),
     };
     assert_eq!(strike_outcome(&base_f, false, "Walls"), "−35 health");

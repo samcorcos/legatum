@@ -95,6 +95,9 @@ pub struct Collector {
     upkeep_disbands: BTreeMap<u8, u64>,
     borders: crate::border_telemetry::Collector,
     city_combat: CityCombatTelemetry,
+    // Captures awaiting a ten-turn observation, including those already lost.
+    capture_checks: Vec<(u32, legatum_core::CityId, PlayerId)>,
+    exchanges: BTreeMap<(legatum_core::CityId, PlayerId, PlayerId), u32>,
     /// City tiles before the turn being resolved: tile -> (city, owner).
     city_tiles: BTreeMap<legatum_core::Hex, (legatum_core::CityId, PlayerId)>,
     /// Open sieges by city tile: (first hit turn, last hit turn).
@@ -115,6 +118,16 @@ pub struct CityCombatTelemetry {
     /// One entry per capture or raze: (captor, turns from the first non-barbarian hit on the
     /// city tile to the capture, inclusive). A siege ends after 5 turns without a hit.
     pub siege_turns: Vec<(u8, u32)>,
+    /// Captures with ten subsequent resolved turns, and how many then had the same owner.
+    #[serde(default)]
+    pub captures_observed: u32,
+    #[serde(default)]
+    pub held_after_ten: u32,
+    /// City and empire pairs with at least one (or at least three) changes in one war.
+    #[serde(default)]
+    pub contested_city_wars: u32,
+    #[serde(default)]
+    pub repeated_city_wars: u32,
 }
 
 /// A siege with no hit on the city tile for this many turns is over.
@@ -777,6 +790,19 @@ impl Collector {
         }
     }
 
+    fn changed_hands(&mut self, city: legatum_core::CityId, from: PlayerId, to: PlayerId) {
+        if from.is_barbarian() || to.is_barbarian() {
+            return;
+        }
+        let count = self
+            .exchanges
+            .entry((city, from.min(to), from.max(to)))
+            .or_default();
+        *count += 1;
+        self.city_combat.contested_city_wars += u32::from(*count == 1);
+        self.city_combat.repeated_city_wars += u32::from(*count == 3);
+    }
+
     fn observe_city_combat(&mut self, turn: u32, event: &Event) {
         let mut ended = |tile: legatum_core::Hex, captor: PlayerId| {
             let start = self.sieges.remove(&tile).map_or(turn, |(start, _)| start);
@@ -814,10 +840,16 @@ impl Collector {
                 let siege = self.sieges.entry(*at).or_insert((turn, turn));
                 siege.1 = turn;
             }
-            Event::CityCaptured { city, to, .. } => {
+            Event::CityCaptured { city, from, to, .. } => {
                 if let Some((&tile, _)) = self.city_tiles.iter().find(|(_, (c, _))| c == city) {
                     ended(tile, *to);
                 }
+                self.capture_checks.push((turn + 10, *city, *to));
+                self.changed_hands(*city, *from, *to);
+            }
+            Event::CityLiberated { city, from, to, at } => {
+                self.sieges.remove(at);
+                self.changed_hands(*city, *from, *to);
             }
             Event::CityRazed { at, by, .. } => ended(*at, *by),
             _ => {}
@@ -828,6 +860,16 @@ impl Collector {
     pub fn observe_resolved_turn(&mut self, resolved_turn: u32, state: &GameState) {
         self.observe_mission_sites(state);
         self.holds.observe_resolved_turn(resolved_turn);
+        self.exchanges.retain(|&(_, a, b), _| state.at_war(a, b));
+        self.capture_checks.retain(|&(due, city, captor)| {
+            if due > resolved_turn {
+                return true;
+            }
+            self.city_combat.captures_observed += 1;
+            self.city_combat.held_after_ten +=
+                u32::from(state.cities.get(&city).is_some_and(|c| c.owner == captor));
+            false
+        });
         self.alpine.sheltered_settler_turns += state
             .units
             .values()
@@ -2248,6 +2290,36 @@ mod tests {
             player.faction = Faction::Athens;
         }
         state
+    }
+
+    #[test]
+    fn a_return_counts_as_an_exchange_but_not_a_capture() {
+        let mut observer = Collector::default();
+        let city = legatum_core::CityId(1);
+        let (a, b) = (PlayerId(0), PlayerId(2));
+        let take = Event::CityCaptured {
+            city,
+            from: b,
+            to: a,
+            bounty: None,
+        };
+        observer.observe_event(3, &take);
+        observer.observe_event(
+            6,
+            &Event::CityLiberated {
+                city,
+                from: a,
+                to: b,
+                at: legatum_core::Hex::from_offset(0, 0),
+            },
+        );
+        observer.observe_event(8, &take);
+        assert_eq!(observer.city_combat.contested_city_wars, 1);
+        assert_eq!(observer.city_combat.repeated_city_wars, 1);
+        observer.observe_resolved_turn(13, &state());
+        assert_eq!(observer.city_combat.captures_observed, 1);
+        assert_eq!(observer.city_combat.held_after_ten, 0);
+        assert_eq!(observer.capture_checks.len(), 1);
     }
 
     #[test]

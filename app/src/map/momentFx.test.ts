@@ -177,11 +177,11 @@ describe('payoff moments plan', () => {
     expect(momentTime(plan, { q: 10, r: 6 })).toBe(plan.builds[1].t + buildPhases(plan.builds[1]).flourish);
   });
 
-  it('flips a captured banner at the capture and floods the land after it', () => {
+  it.each(['CityCaptured', 'CityLiberated'] as const)('flips a banner at %s and floods the land after it', (type) => {
     const own = ring1.map((h) => [h, 2] as [Hex, number]);
     const before = view(tiles([[CITY, 2], ...own]), [{ id: 4, owner: 2, pos: CITY }]);
     const after = view(tiles([[CITY, 0], ...ring1.map((h) => [h, 0] as [Hex, number])]), [{ id: 4, owner: 0, pos: CITY }]);
-    const events = [{ type: 'CityCaptured', city: 4, from: 2, to: 0 }] as Event[];
+    const events = [{ type, city: 4, from: 2, to: 0, at: CITY }] as Event[];
     const plan = buildMomentPlan(events, before, after, 300, () => 1200)!;
     const flip = plan.flips[0];
     expect(flip.t).toBe(1200);

@@ -129,7 +129,7 @@ faction_rules! {
     // Buy a city (rules 66): Byzantium buys a rival's city with Gold, the seller paid, after three
     // turns' public warning (`buy_city`).
     ByzantiumBuyCity = 70 => ("byzantium_buy_city", Byzantium, Strength),
-    // The fall of Constantinople (rules 66, 198): taking Byzantium's capital ends the empire and
+    // The fall of Constantinople (rules 66, 199): taking Byzantium's capital ends the empire and
     // turns every city nobody holds into a barbarian camp (`buy_city::collapse`).
     ByzantiumCollapse => ("byzantium_collapse", Byzantium, Drawback),
     // Mongols' 33% discount on pre-Modern horse-mounted units (#463): Horseman through Cavalry

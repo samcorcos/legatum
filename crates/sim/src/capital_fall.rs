@@ -30,7 +30,7 @@ pub struct CapitalFallRecord {
     pub turn: u32,
     pub player: u8,
     pub captor: u8,
-    /// Towns that went with the capital: destroyed since rules 198, handed over before.
+    /// Towns that went with the capital: destroyed since rules 199, handed over before.
     pub towns: u32,
     /// Cities Byzantium founded that the captor's team already held. 0 is a capital-first attack.
     pub taken_first: u32,

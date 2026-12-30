@@ -5,7 +5,9 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 198 (2026-12-29).** The fall of Constantinople (#4123, `factions.md`): the conqueror keeps the capital and the Byzantine cities it already holds, and every other Byzantine city becomes a barbarian camp that raids it, instead of all of them passing to the conqueror. `CapitalFell::cities` now lists the towns that turned barbarian. `CapitalFallView` gains `towns`. The save shape is unchanged. Earlier saves and tapes require their matching engine.
+**Rules 199 (2026-12-29).** The fall of Constantinople (#4123, `factions.md`): the conqueror keeps the capital and the Byzantine cities it already holds, and every other Byzantine city becomes a barbarian camp that raids it, instead of all of them passing to the conqueror. `CapitalFell::cities` now lists the towns that turned barbarian. `CapitalFallView` gains `towns`. The save shape is unchanged. Earlier saves and tapes require their matching engine.
+
+**Rules 198 (2026-12-29).** Only in Limited Wars (Beta), an occupied city returns when its garrison dies and nobody replaces it by the end of movement (#4111, see `combat.md`). Adds `Event::CityLiberated` and `Chronicle::Liberated`. No new required save fields. Normal play rejects earlier versions.
 
 **Rules 197 (2026-12-29).** A building can be neither started nor bought over an idle tier below it (#3967, see `economy-and-purchases.md`). Before, buying skipped the check, and so did a building with no need of its own: every Factory in Industry, and any tier Fusion Power had freed. A coalition pact's declaration now replaces a member's own offer, or refusal of an offer, to the target (#4088, see `diplomacy.md`). Before, a junk offer from the target could keep a member out of the War. Save shape unchanged. Earlier saves and tapes require their matching engine.
 

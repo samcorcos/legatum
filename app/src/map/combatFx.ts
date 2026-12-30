@@ -271,7 +271,7 @@ export function buildCombatPlan(events: Event[], before: PlayerView | null, afte
 }
 
 /** The events a fight is made of; everything else (moves aside) is only looked up. */
-const FOUGHT = new Set<Event['type']>(['Battle', 'UnitDestroyed', 'CityCaptured', 'CityRazed', 'CityLooted']);
+const FOUGHT = new Set<Event['type']>(['Battle', 'UnitDestroyed', 'CityCaptured', 'CityLiberated', 'CityRazed', 'CityLooted']);
 
 /** Every fight and move of `events` on one clock: the ranged phase, then the movement rounds with their clashes. */
 function planFor(events: Event[], before: PlayerView | null, after: PlayerView): CombatPlan {
@@ -491,11 +491,11 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView):
   // Captures: when the taker's unit arrives in the city (else at the end of the moves).
   const captures: FxCapture[] = [];
   for (const e of events) {
-    if (e.type !== 'CityCaptured' && e.type !== 'CityRazed') continue;
+    if (e.type !== 'CityCaptured' && e.type !== 'CityLiberated' && e.type !== 'CityRazed') continue;
     const c = cityOf(e.city);
-    const pos = e.type === 'CityRazed' ? e.at : c?.pos;
+    const pos = e.type === 'CityCaptured' ? c?.pos : e.at;
     if (!pos) continue;
-    const taker = e.type === 'CityCaptured' ? e.to : e.by;
+    const taker = e.type === 'CityRazed' ? e.by : e.to;
     const arrive = steps.filter((s) => hexEq(s.to, pos) && unitOf(s.unit)?.owner === taker).map((s) => volley + s.round * stepMs + stepMs * 0.94);
     captures.push({ city: e.city, at: world(pos), t: arrive.length ? Math.min(...arrive) : Math.max(volley, endMoves), owner: taker,
       razed: e.type === 'CityRazed', orderedRaze: e.type === 'CityRazed' && !!e.ordered });
@@ -626,6 +626,7 @@ function engagements(events: Event[], before: PlayerView | null, after: PlayerVi
   });
   events.forEach((e, i) => {
     if (e.type === 'UnitDestroyed') attach(i, [`u${e.unit}`], e.at, false);
+    else if (e.type === 'CityLiberated') attach(i, [`c${e.city}`], e.at, false);
     else if (e.type === 'CityCaptured') attach(i, [`c${e.city}`], cityPos(e.city), false);
     else if (e.type === 'CityRazed' || e.type === 'CityLooted') attach(i, [`c${e.city}`], e.at, false);
     else return;
@@ -635,7 +636,7 @@ function engagements(events: Event[], before: PlayerView | null, after: PlayerVi
   for (const i of fought.sort((a, b) => a - b)) {
     const e = events[i];
     const root = find(i);
-    const at = e.type === 'Battle' || e.type === 'UnitDestroyed' || e.type === 'CityRazed' || e.type === 'CityLooted' ? e.at : e.type === 'CityCaptured' ? cityPos(e.city) : null;
+    const at = e.type === 'Battle' || e.type === 'UnitDestroyed' || e.type === 'CityRazed' || e.type === 'CityLiberated' || e.type === 'CityLooted' ? e.at : e.type === 'CityCaptured' ? cityPos(e.city) : null;
     let g = groups.get(root);
     if (!g) { g = { members: new Set(), units: new Set(), hexes: new Set(), at: at ?? { q: 0, r: 0 }, mine: false, loss: false, first: i }; groups.set(root, g); }
     g.members.add(i);
@@ -649,8 +650,8 @@ function engagements(events: Event[], before: PlayerView | null, after: PlayerVi
     } else if (e.type === 'UnitDestroyed') {
       g.units.add(e.unit);
       if (team.has(e.owner)) g.mine = g.loss = true;
-    } else if (e.type === 'CityCaptured' || e.type === 'CityRazed') {
-      const taker = e.type === 'CityCaptured' ? e.to : e.by;
+    } else if (e.type === 'CityCaptured' || e.type === 'CityLiberated' || e.type === 'CityRazed') {
+      const taker = e.type === 'CityRazed' ? e.by : e.to;
       g.mine ||= team.has(e.from) || team.has(taker);
       if (team.has(e.from) && !team.has(taker)) g.loss = true;
       // The unit that walks in to take it plays in its beat.

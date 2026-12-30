@@ -1764,20 +1764,28 @@ mod tests {
     fn twenty_standard_games_have_no_panics_and_at_most_two_stalls() {
         let opts = standard_opts();
         // The twenty games are independent and seeded by index, so they play side by side (this one test was the
-        // whole critical path of the gate's test step: about 280 s run one after another). The checks below run
-        // over the finished records in index order, so a failure reads the same as before.
+        // whole critical path of the gate's test step: about 280 s run one after another). Use a dynamic work queue
+        // so two slow or capped games never serialize on the same static-stride worker. The checks below run over
+        // the finished records in index order, so a failure reads the same as before.
         let workers = std::thread::available_parallelism()
             .map_or(4, |n| n.get())
             .clamp(2, 6);
+        let next = std::sync::atomic::AtomicUsize::new(0);
         let mut games: Vec<(usize, super::GameRecord)> = std::thread::scope(|scope| {
             let handles: Vec<_> = (0..workers)
-                .map(|w| {
+                .map(|_| {
                     let opts = &opts;
+                    let next = &next;
                     scope.spawn(move || {
-                        (w..20)
-                            .step_by(workers)
-                            .map(|i| (i, super::run_game(i, 8_120_001, opts).0))
-                            .collect::<Vec<_>>()
+                        let mut done = Vec::new();
+                        loop {
+                            let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if i >= 20 {
+                                break;
+                            }
+                            done.push((i, super::run_game(i, 8_120_001, opts).0));
+                        }
+                        done
                     })
                 })
                 .collect();

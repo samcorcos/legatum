@@ -45,7 +45,8 @@
 //!
 //! When an empire takes a Byzantium's current capital (`City::is_capital`), that Byzantium falls in
 //! the same turn ([`collapse`], after every army has moved, so a town entered that turn is its
-//! captor's whatever the unit ids; rules 198, #4123):
+//! captor's whatever the unit ids; rules 199, #4123). It does not fall if it holds the capital again
+//! by then:
 //!
 //! - Every army keeps the Byzantine towns it holds, the conqueror's and anyone else's.
 //! - Every other Byzantine city is destroyed. A barbarian camp stands where it stood and sends one
@@ -767,7 +768,9 @@ pub fn collapse(state: &mut GameState, before: &[(PlayerId, CityId)], events: &m
         }
     }
     for (byz, capital, captor) in falls {
-        if state.player(captor).alive {
+        // Won back, or returned when its garrison fell (Limited wars, `occupation::return_unrelieved`).
+        let held = state.cities.get(&capital).is_some_and(|c| c.owner == byz);
+        if !held && state.player(captor).alive {
             fall(state, byz, capital, captor, events);
         }
     }

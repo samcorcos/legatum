@@ -522,7 +522,11 @@ pub(crate) fn restore_capital(state: &mut GameState, city: CityId) {
     }
 }
 
-fn send_home(state: &mut GameState, city: CityId, events: &mut Vec<Event>) -> Option<SettledCity> {
+pub(crate) fn send_home(
+    state: &mut GameState,
+    city: CityId,
+    events: &mut Vec<Event>,
+) -> Option<SettledCity> {
     let c = state.cities.get(&city)?;
     let row = SettledCity {
         city,

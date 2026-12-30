@@ -118,7 +118,8 @@ export function occupationLead(view: PlayerView, unit: UnitView): string | null 
 export function occupationNote(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
   const by = ownerName(view, unit.occupation_lock);
-  return `${occupiedCityName(view, unit)}'s people will not accept your rule while ${withThe(by)} still ${verbFor(by, 'fight')}. This unit cannot leave, shoot, or disband.`;
+  return `${occupiedCityName(view, unit)}'s people will not accept your rule while ${withThe(by)} still ${verbFor(by, 'fight')}. This unit cannot leave, shoot, or disband.`
+    + (view.diplomacy?.limited ? ' In Limited Wars (Beta), replace a fallen garrison by the end of movement or lose the city.' : '');
 }
 
 /** The tile card's line for a held unit, yours or a rival's (the lock follows from public facts, #2104). */
@@ -226,6 +227,11 @@ export function garrisonHeadline(f: BattleForecast, view: PlayerView, cityName: 
     return `${cityName} has fallen: this ${noun} hits its ${name} garrison (${g.hp} health).`;
   }
   return `${cityName} has fallen: you fight its ${name} garrison (${g.hp} health), and destroying it ${sacks ? 'sacks' : 'captures'} the city.`;
+}
+
+export function liberationLine(view: PlayerView, city: string, to: PlayerId): string {
+  const who = to === view.me ? 'you' : withThe(empireIfMet(view, to));
+  return `${city} returns to ${who} unless a replacement arrives.`;
 }
 
 export const CITY_DESTROYED = 'Kills its last population. Nothing is captured.';

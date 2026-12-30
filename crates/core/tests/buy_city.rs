@@ -595,6 +595,38 @@ fn founding_a_city_that_turn_does_not_save_byzantium() {
     assert_eq!(next.cities_of(BYZ).count(), 4);
 }
 
+/// The captor enters with 1 health and a third empire's Archer shoots it there. With Limited wars
+/// on, the city goes back to Byzantium the same turn (#4111), so nothing falls.
+#[test]
+fn a_capital_returned_the_same_turn_does_not_fall() {
+    for limited in [true, false] {
+        let (mut s, cities) = collapse_world(&[]);
+        s.setup.rule_experiments.limited_wars = limited;
+        for u in s.units.values_mut().filter(|u| u.owner == SELLER) {
+            u.hp = 1;
+        }
+        let archer = spawn_unit(&mut s, THIRD, UnitKind::Archer, h(2, 5));
+        let shot = Order::RangedAttack {
+            unit: archer,
+            target: s.cities[&cities[0]].pos,
+        };
+        let (next, events) = step(&s, &[(THIRD, vec![shot])]);
+        let has = |f: fn(&Event) -> bool| events.iter().any(f);
+        assert!(
+            has(|e| matches!(e, Event::CityCaptured { .. })),
+            "{events:#?}"
+        );
+        assert_eq!(has(|e| matches!(e, Event::CityLiberated { .. })), limited);
+        assert_eq!(has(|e| matches!(e, Event::CapitalFell { .. })), !limited);
+        assert_eq!(next.player(BYZ).alive, limited);
+        assert_eq!(next.cities_of(BYZ).count(), if limited { 3 } else { 0 });
+        assert_eq!(
+            next.capital_of(BYZ).map(|c| c.id),
+            limited.then_some(cities[0])
+        );
+    }
+}
+
 #[test]
 fn a_teammate_survives_the_fall_and_its_units_keep_a_town_from_becoming_a_camp() {
     let (mut s, cities) = collapse_world(&[]);
