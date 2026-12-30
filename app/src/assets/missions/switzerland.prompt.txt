@@ -5,22 +5,22 @@ The prompts of the older paintings are further down under their OLD ids (last co
 
 | Slot | Mission | Painting | Old id |
 | --- | --- | --- | --- |
-| 1-1 | Send Rome under the yoke | none yet |  |
-| 1-2 | Keep the toll road | none yet |  |
+| 1-1 | Send Rome under the yoke | OpenAI (#4190) |  |
+| 1-2 | Keep the toll road | OpenAI (#4190) |  |
 | 2-1 | Swear the oath | existing | 3-1 |
 | 2-2 | Take the duke’s treasure | existing |  |
-| 3-1 | Hold the gate to Italy | none yet |  |
+| 3-1 | Hold the gate to Italy | OpenAI (#4190) |  |
 | 3-2 | Hire out the pikes | OpenAI edit | 3-2 |
 | 4-1 | End the civil war | existing | 3-3 |
 | 4-2 | Mint the franc | existing | 2-2 |
 | 5-1 | Tunnel the Alps | existing |  |
-| 5-2 | Fight for a second home | none yet |  |
+| 5-2 | Fight for a second home | OpenAI (#4190) |  |
 | 6-1 | Man the mountain forts | existing |  |
 | 6-2 | Care for the wounded | existing | 3-4 |
 | 7-1 | Hold the world’s gold | existing | 2-4 |
 | 7-2 | Become the crossroads | existing | 1-4 |
 | 8-1 | Give the world the Web | existing |  |
-| 8-2 | Stand between two armies | none yet |  |
+| 8-2 | Stand between two armies | OpenAI (#4190) |  |
 
 ## switzerland-3-2.webp — art review edit for #3522
 
@@ -128,3 +128,28 @@ First edit of the new OpenAI painting:
 Correct only the overhead wiring on this new oil painting. Preserve absolutely everything else including the exact mountain, train, both concrete tunnel mouths, contact wire masts, and the four steel rails, one track per bore. Replace the two short vertical dangling strings on the front faces of the concrete portals with the missing diagonal extensions of the actual taut contact wires. The left overhead wire must continue in one uninterrupted straight diagonal line from the left cantilever tips down and right into the black opening of the LEFT tunnel, above the track. Mirror this on the right, one uninterrupted straight taut diagonal line from the right cantilever tips down and left into the black opening of the RIGHT tunnel just above the silver train roof. No wires hanging vertically from the concrete, no wires across the gap between portals. No lettering, symbols, numbers, logos or flags. Keep the 1536x1024 image framing, realistic oil brushwork, colours, scale and light identical.
 Second edit:
 Very small correction to overhead wires only. Keep the two railway track beds with four rails and all other details of this oil painting exactly as is. Raise both wires where they enter the dark tunnel openings: on the right, the overhead line must pass ABOVE the train with a clear black gap of air between wire and roof. Erase the part of wire touching the windshield and the train. Both fine diagonal wires should vanish into darkness just inside the TOP of their respective arches, just below the concrete arch crown, at the same height as each other. Keep both main wires straight and fine. No other changes. Preserve unmarked white train, no text or symbols. 1536x1024.
+
+## OpenAI paintings for #4190
+
+2026-12-30 · OpenAI built-in image_gen.imagegen, transparent_background=false. Lanczos3 to 768×512 WebP, quality 82, effort 6.
+
+Appended to each prompt:
+Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Refined nineteenth-century academic naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed adults from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers’ marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### switzerland-1-1: Send Rome under the yoke
+Southern Gaul in 107 BCE. A line of disarmed Roman republican soldiers in plain belted knee-length undyed or faded madder tunics and leather sandals, without armour or helmets, stoop to go under a very low yoke formed by two upright spears with one horizontal spear lashed across them at chest height. Seen side on with the foremost man bent at the waist directly beneath the crosspiece. Two Tigurini warriors in wool trousers and checked cloaks with oval wooden shields stand guard beyond. Rolling grassy hills, muted daylight, no parade, no humiliation for spectacle.
+
+### switzerland-1-2: Keep the toll road
+Octodurus near modern Martigny, winter 57 BCE. High view over the steep-sided Alpine valley, snow on high summits and a rushing braided river on the valley floor. Several distant local Gallic fighters from behind in long wool trousers, simple tunics and checked cloaks running downhill with spears and elongated oval shields towards an embankment with Roman timber palisade around a few timber huts and leather tents on the riverbank below. No pointed Alps fantasy, horned helmets or medieval stone castles, no pitched fighting or casualties.
+
+### switzerland-3-1: Hold the gate to Italy
+Bellinzona in Ticino circa 1500, view looking east across the valley from the meadows. Long low grey crenellated defensive wall leads from foreground up to Castelgrande, two slender plain square stone towers on a rugged low rock outcrop in the valley floor. Behind it to the right, Montebello on a higher wooded spur and a third much smaller Sasso Corbaro high up the slope. A small knot of terracotta tiled roofs between the two lower castles. Steep green southern Alpine slopes, warm evening. No modern town, roads, railway, banners, spires or fantasy turrets.
+
+### switzerland-5-2: Fight for a second home
+Champagne front, northern France, September 1915. Two anonymous Swiss volunteers in French Foreign Legion uniform from behind in a cramped pale chalk trench lined with wicker revetments and sandbags. Faded horizon-blue greatcoats, plain blue-grey Adrian steel helmets with narrow central ridge, brown leather webbing. One rests a wooden-stock long rifle at his side. They look out over a flat scarred chalk field with tangled barbed wire, grey autumn mist and distant shattered trees. No insignia, no fighting or wounds. Sombre restrained scene.
+
+### switzerland-8-2: Stand between two armies
+Panmunjom, Korea, present day. Two anonymous unarmed Swiss truce observers from behind in plain olive green military field uniforms and dark berets holding a closed folder stand quietly near a low powder blue wooden meeting hut with shallow grey gabled roof and small rectangular windows. A straight low concrete boundary strip across pale gravel leads between two parallel blue huts. Distant tree-covered green Korean hills. Quiet hazy morning. No symbols or insignia on clothing or buildings. No fence across the huts, no weapons, texts, people facing camera or flags.
+
+Edit of the 768×512 painting, without the shared suffix:
+Correct the boundary between the two Korean blue huts. Remove the concrete line running away from the viewer and replace it with gravel. A single narrow low concrete strip runs horizontally left to right across the picture from the side wall of the left blue hut to the side wall of the right blue hut, perpendicular to both buildings, at their midpoints. Preserve both unarmed Swiss observers from behind in plain olive uniforms and dark berets with closed folders. No text, symbols or flags. Same 3:2.
