@@ -1218,7 +1218,7 @@
     },
     {
      "k": "p",
-     "t": "**Freeing a city: Limited Wars (Beta) only.** When you take a city from the empire occupying it, and you are not at War with its legal owner, it returns to that owner at once, with all its people and buildings. You get no capture reward. The unit that freed it may stay on guard. If it leaves, it can’t come back, and no other unit of yours can take its place. In an ally’s city, it also steps out at the end of the turn if you are not at War with every enemy of the city’s owner."
+     "t": "**Freeing a city: Limited Wars (Beta) only.** Suppose you take a city from the empire occupying it. If you are not at War with its legal owner, it returns to them at once, with all its people and buildings. You get no capture reward. The unit that freed it may stay on guard. If it leaves, it can’t come back, and no other unit of yours can take its place. In an ally’s city, it also steps out at the end of the turn if you are not at War with every enemy of the city’s owner."
     },
     {
      "k": "h",
