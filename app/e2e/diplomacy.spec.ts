@@ -139,7 +139,7 @@ test('Diplomacy: a human offers an alliance and sees the AI decision and its rea
   await page.getByTestId('make-deal').click();
   const table = page.getByTestId('deal-table');
   await table.getByTestId('deal-kind-Alliance').click();
-  await expect(table.getByText(/Upkeep \d+ Gold a turn/)).toBeVisible();
+  await expect(table.getByTestId('deal-you-give')).toContainText(/Alliance \d+ Gold a turn/);
   await table.getByTestId('deal-propose').click();
   await expect(table).toHaveCount(0);
   await expect(page.getByTestId('leader-agree').locator('[data-status=queued]')).toContainText('Offer queued');
@@ -200,7 +200,7 @@ for (const size of [{ width: 1440, height: 900 }, { width: 1000, height: 600 }])
     await expect(page.locator('.nt h1')).toHaveText('Switzerland offers an Alliance');
     await expect(page.getByTestId('peace-talks')).toContainText('Nearest city Harmonia about ');
     // G16: the upkeep, as a red cost (no net income line: designer, 2026-11-07).
-    await expect(card.getByTestId('deal-you-give')).toContainText('Upkeep 1 Gold a turn');
+    await expect(card.getByTestId('deal-you-give')).toContainText('Alliance 1 Gold a turn');
     await expect(card).not.toContainText('Net income');
     await expect(page.locator('.nt-portrait img')).toHaveCount(2);
     await expect(card.locator('.btn.primary')).toHaveCount(1);
@@ -226,7 +226,7 @@ for (const size of [{ width: 1440, height: 900 }, { width: 1000, height: 600 }])
     await loadSave(page, leaderAllianceOfferCoreSave(), 16);
     await page.getByRole('button', { name: /Answer offer/ }).first().click();
     const card = page.getByTestId('answer-table');
-    await expect(card.getByTestId('deal-you-give').getByText('Upkeep 1 Gold a turn')).toBeVisible();
+    await expect(card.getByTestId('deal-you-give').getByText('1 Gold a turn')).toBeVisible();
     const accept = card.getByTestId('answer-accept');
     await expect(accept).toBeEnabled();
     await expect(accept).toHaveClass(/primary/);
