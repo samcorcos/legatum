@@ -225,7 +225,7 @@ fn a_hit_that_takes_points_off_a_holders_margin_is_worth_more() {
 }
 
 #[test]
-fn army_value_matches_core_for_ranged_promoted_and_unsupplied_units() {
+fn army_value_matches_core_for_ranged_promoted_units() {
     let view = ViewBuilder::new(12, 12)
         .faction(Faction::Sparta)
         .unit(1, ME, UnitKind::Artillery, off(3, 3))
@@ -236,9 +236,7 @@ fn army_value_matches_core_for_ranged_promoted_and_unsupplied_units() {
     unit.ranged = 98;
     unit.hp = 50;
     unit.level = 2;
-    unit.unsupplied = None;
     assert_eq!(crate::hold::army_value(&unit), 342);
-    unit.unsupplied = Some(legatum_core::resources::Resource::Oil);
     assert_eq!(
         crate::hold::army_value(&unit),
         legatum_core::army::combat_value(77, 98, 50, 2)

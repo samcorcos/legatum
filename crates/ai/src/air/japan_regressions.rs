@@ -218,7 +218,6 @@ fn fighter_production_counts_coverage_and_a_pending_fighter() {
         record: Default::default(),
         upgrade_cost: None,
         upgrade_options: Vec::new(),
-        unsupplied: None,
         also_unsupplied: None,
         unsupplied_manufactured: None,
         unsupplied_steel: false,

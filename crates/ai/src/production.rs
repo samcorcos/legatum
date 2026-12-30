@@ -10619,8 +10619,6 @@ mod obsolete_and_thrashing_tests {
                 t.resource = None;
             }
         }
-        let mut events = Vec::new();
-        legatum_core::resources::update_supply(&mut state, &mut events);
         let mut enemy = state
             .units
             .values()

@@ -294,6 +294,12 @@ fn works_uses(view: &PlayerView, kind: SupplyKind) -> i32 {
     };
     // Cities that could still build one.
     let sites = |building| {
+        if !knows(
+            view,
+            data::building_requires(view.rule_experiments, building),
+        ) {
+            return 0;
+        }
         let gate = view.rule_experiments.building_min_population(building);
         own()
             .filter(|(c, d)| c.population >= gate && !data::has_building(&d.buildings, building))
@@ -308,13 +314,6 @@ fn works_uses(view: &PlayerView, kind: SupplyKind) -> i32 {
         runs(factories, industry::MACHINES_PER_FACTORY, S::Machines, 1)
     };
     let chips = || {
-        if !view
-            .research
-            .known
-            .contains(&legatum_core::TechId::Semiconductors)
-        {
-            return 0;
-        }
         let fabs = ind.chip_fab_cities.len().max(
             ind.factory_cities
                 .len()
@@ -835,4 +834,386 @@ pub(crate) fn site_gain_cached(view: &PlayerView, cache: &SupplyDemandCache, pos
         .into_iter()
         .map(|(r, n)| own_gain_cached(view, cache, r, n))
         .sum()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fixture::{ENEMY, ME, ViewBuilder, stockpile};
+    use legatum_core::{TechId, UnitKind};
+
+    fn ready_view(cities: u32) -> PlayerView {
+        let mut b = ViewBuilder::new(30, 20);
+        for i in 0..cities {
+            b = b.city_with_detail(i + 1, ME, Hex::new(3 + 6 * i as i32, 5), 5);
+        }
+        let mut v = b.build();
+        for c in &mut v.cities {
+            c.detail.as_mut().unwrap().buildings = vec![BuildingKind::Workshop];
+        }
+        v.research.known.push(TechId::IronWorking);
+        v.research.known.push(TechId::BronzeWorking);
+        v
+    }
+
+    /// What `lump` more of `resource` is worth now, in thousandths.
+    fn lump(v: &PlayerView, resource: Resource, already: i32, amount: i32) -> i32 {
+        lump_milli_cached(v, &SupplyDemandCache::default(), resource, already, amount)
+    }
+
+    fn unmet(v: &PlayerView, resource: Resource) -> i32 {
+        unmet_cached(v, &SupplyDemandCache::default(), resource)
+    }
+
+    #[test]
+    fn a_settlement_gains_the_deposits_in_its_work_radius() {
+        let mut v = ready_view(1);
+        v.stockpiles = vec![stockpile(SupplyKind::Iron, 0, 0)].into();
+        let site = Hex::new(14, 10);
+        let owned = Hex::new(15, 10);
+        let i = v.index(owned).unwrap();
+        v.tiles[i].owner = Some(ME);
+        v.tiles[i].resource = Some(Resource::Iron);
+        assert!(site_gain(&v, site) > 0);
+    }
+
+    #[test]
+    fn iron_is_worth_the_best_uses_the_stock_leaves_unpaid() {
+        let mut v = ready_view(3);
+        v.stockpiles = vec![stockpile(SupplyKind::Iron, 0, 0)].into();
+        let forge = building_worth(v.rule_experiments, v.faction_of(ME), BuildingKind::Forge);
+        // One a turn for 30 turns pays for three Forges, half of the time on average.
+        assert_eq!(own_gain(&v, Resource::Iron, 1), 3 * forge / 2);
+        assert_eq!(lump(&v, Resource::Iron, 0, COST), forge * 1000);
+        let unpaid = unmet(&v, Resource::Iron);
+        assert!(unpaid >= 3);
+        // A pile pays for uses exactly as income does, whatever the income is.
+        v.stockpiles[0].held = 20;
+        assert_eq!(unmet(&v, Resource::Iron), unpaid - 2);
+        assert_eq!(lump(&v, Resource::Iron, 0, COST), forge * 1000);
+        assert!(lump(&v, Resource::Iron, COST, COST) < forge * 1000);
+        v.stockpiles[0].held = unpaid * COST;
+        assert_eq!(own_gain(&v, Resource::Iron, 3), 0);
+        assert_eq!(lump(&v, Resource::Iron, 0, COST), 0);
+    }
+
+    #[test]
+    fn a_pikeman_waits_for_a_forge_unless_a_war_makes_its_strength_pay() {
+        let mut v = ready_view(2);
+        // No war: the fixture's default is the legacy all-war rule.
+        v.diplomacy.legacy = false;
+        let outbids = |v: &PlayerView, pct| {
+            unit_outbids_industry(
+                v,
+                UnitKind::Phalangite,
+                UnitKind::Pikeman,
+                Resource::Iron,
+                pct,
+                false,
+            )
+        };
+        // Iron for two and two cities ready for a Forge: every use is wanted.
+        v.stockpiles = vec![stockpile(SupplyKind::Iron, 20, 0)].into();
+        assert!(!outbids(&v, 800));
+        // Iron for more than the cities want: no Forge waits.
+        v.stockpiles[0].held = 40;
+        assert!(outbids(&v, 800));
+        // At war the unit's strength counts several times over.
+        v.stockpiles[0].held = 20;
+        v.diplomacy.legacy = true;
+        assert!(outbids(&v, 2000));
+        assert!(!outbids(&v, 100));
+    }
+
+    #[test]
+    fn a_hidden_resource_is_worth_nothing() {
+        let mut v = ready_view(2);
+        v.stockpiles = vec![stockpile(SupplyKind::Iron, 0, 0)].into();
+        v.stockpiles[0].revealed = false;
+        assert_eq!(own_gain(&v, Resource::Iron, 2), 0);
+    }
+
+    #[test]
+    fn oil_prices_a_useful_bomber_even_without_a_ready_lab() {
+        let mut v = ViewBuilder::new(24, 16)
+            .city_with_detail(1, ME, Hex::new(5, 8), 5)
+            .city(2, ENEMY, Hex::new(12, 8), 5)
+            .build();
+        v.research.known.push(TechId::Flight);
+        v.stockpiles = vec![stockpile(SupplyKind::Oil, 0, 0)].into();
+        assert_eq!(unmet(&v, Resource::Oil), 1);
+        assert!(own_gain(&v, Resource::Oil, 1) > 0);
+        // A second Oil source has no further air use in this one-city empire.
+        assert_eq!(
+            own_gain(&v, Resource::Oil, 2),
+            own_gain(&v, Resource::Oil, 1)
+        );
+    }
+
+    /// One city ready for a Research Lab.
+    fn lab_view() -> PlayerView {
+        let mut v = ready_view(1);
+        v.cities[0].population = 8;
+        v.cities[0].detail.as_mut().unwrap().buildings = vec![BuildingKind::University];
+        v.research.known.push(TechId::Electronics);
+        v
+    }
+
+    #[test]
+    fn an_aircraft_prices_the_lab_it_would_displace() {
+        let mut v = lab_view();
+        v.stockpiles = vec![stockpile(SupplyKind::Oil, 10, 0)].into();
+        assert_eq!(
+            aircraft_oil_opportunity(&v, 800),
+            building_worth(
+                v.rule_experiments,
+                v.faction_of(ME),
+                BuildingKind::ResearchLab,
+            )
+        );
+        v.stockpiles[0].held = 20;
+        assert_eq!(aircraft_oil_opportunity(&v, 800), 0);
+    }
+
+    #[test]
+    fn a_pile_absorbs_a_lost_deposit() {
+        let mut v = lab_view();
+        v.stockpiles = vec![stockpile(SupplyKind::Oil, 200, 2)].into();
+        assert_eq!(own_loss(&v, Resource::Oil, 2), 0);
+        v.stockpiles[0].held = 0;
+        assert!(own_loss(&v, Resource::Oil, 2) > 0);
+    }
+
+    #[test]
+    fn a_city_holding_iron_is_a_prize_worth_its_income() {
+        let mut v = ready_view(4);
+        v.stockpiles = vec![stockpile(SupplyKind::Iron, 0, 0)].into();
+        let enemy = ViewBuilder::new(30, 20)
+            .city(9, ENEMY, Hex::new(20, 12), 6)
+            .build()
+            .cities
+            .remove(0);
+        v.cities.push(enemy.clone());
+        let deposit = Hex::new(21, 12);
+        let i = v.index(deposit).unwrap();
+        v.tiles[i].owner = Some(ENEMY);
+        v.tiles[i].resource = Some(Resource::Iron);
+        assert_eq!(city_deposits(&v, &enemy), vec![(Resource::Iron, 2)]);
+        let (gain, _) = capture_value(&v, &enemy);
+        assert!(gain > 0);
+        assert_eq!(gain, own_gain(&v, Resource::Iron, 2));
+        v.players.iter_mut().find(|p| p.id == ME).unwrap().faction = Faction::Germany;
+        let (german_gain, _) = capture_value(&v, &enemy);
+        assert_eq!(german_gain, own_gain(&v, Resource::Iron, 4));
+    }
+
+    #[test]
+    fn supply_demand_cache_matches_uncached_queries() {
+        let mut v = ready_view(3);
+        v.stockpiles = vec![
+            stockpile(SupplyKind::Iron, 10, 1),
+            stockpile(SupplyKind::Coal, 0, 0),
+            stockpile(SupplyKind::Oil, 0, 1),
+        ]
+        .into();
+        v.research.known.push(TechId::Flight);
+        let site = Hex::new(14, 10);
+        let i = v.index(Hex::new(15, 10)).unwrap();
+        v.tiles[i].resource = Some(Resource::Iron);
+        let cache = SupplyDemandCache::default();
+        // The second pass reads the warm cache.
+        for _ in 0..2 {
+            for r in Resource::STRATEGIC {
+                assert_eq!(unmet_cached(&v, &cache, r), unmet(&v, r));
+                for n in 0..=4 {
+                    assert_eq!(own_gain_cached(&v, &cache, r, n), own_gain(&v, r, n));
+                    assert_eq!(own_loss_cached(&v, &cache, r, n), own_loss(&v, r, n));
+                }
+            }
+            assert_eq!(site_gain_cached(&v, &cache, site), site_gain(&v, site));
+        }
+    }
+
+    #[test]
+    fn industry_plant_needs_unserved_farms() {
+        use legatum_core::{CityId, Order};
+        let mut v = ready_view(2);
+        v.rule_experiments.industry = true;
+        v.research.known.push(TechId::Industrialization);
+        v.industry = Some(legatum_core::industry::IndustryView {
+            factory_cities: vec![CityId(1), CityId(2)],
+            ..Default::default()
+        });
+        v.stockpiles = vec![
+            stockpile(SupplyKind::Niter, 0, 0),
+            stockpile(SupplyKind::Oil, 0, 1),
+        ]
+        .into();
+        let farm = Hex::new(4, 5);
+        let idx = v.index(farm).unwrap();
+        v.tiles[idx].improvement = Some(legatum_core::view::TileImprovement {
+            kind: legatum_core::ImprovementKind::Farm,
+            upgraded: false,
+            railways: false,
+            pillaged: false,
+            fertilizer_food: 0,
+        });
+        assert_eq!(plant_value(&v, &[]), 0);
+        let city = v.cities[0].detail.as_mut().unwrap();
+        city.buildings.push(BuildingKind::Mill);
+        city.yields.worked = vec![farm];
+        // Blocked Works are missing from the affordable view.
+        assert!(plant_value(&v, &[]) > 0);
+        assert!(own_gain(&v, Resource::Niter, 1) > 0);
+        let plant = Order::SetProduction {
+            city: CityId(1),
+            item: industry::PLANT,
+        };
+        assert_eq!(plant_value(&v, std::slice::from_ref(&plant)), 0);
+        v.stockpiles[0] = stockpile(SupplyKind::Niter, 0, 1);
+        assert_eq!(plant_value(&v, &[]), 0);
+    }
+
+    #[test]
+    fn industry_values_oil_and_coal_for_the_works_not_for_a_building() {
+        let mut v = ready_view(3);
+        v.rule_experiments.industry = true;
+        v.research.known.extend([
+            TechId::Machinery,
+            TechId::Gunpowder,
+            TechId::Industrialization,
+            TechId::Combustion,
+        ]);
+        v.industry = Some(legatum_core::industry::IndustryView {
+            factory_cities: vec![legatum_core::CityId(1), legatum_core::CityId(2)],
+            ..Default::default()
+        });
+        v.stockpiles = vec![
+            stockpile(SupplyKind::Coal, 0, 0),
+            stockpile(SupplyKind::Oil, 0, 1),
+        ]
+        .into();
+        assert_eq!(aircraft_oil_opportunity(&v, 800), 0);
+        assert!(own_gain(&v, Resource::Oil, 2) > 0);
+        assert!(own_gain(&v, Resource::Coal, 2) > 0);
+    }
+
+    #[test]
+    fn industry_can_trade_surplus_for_the_missing_works_input() {
+        let mut v = ready_view(5);
+        v.rule_experiments.industry = true;
+        v.industry = Some(Default::default());
+        v.research
+            .known
+            .extend([TechId::Machinery, TechId::Gunpowder]);
+        let mut needs = |coal, niter| {
+            v.stockpiles = vec![
+                stockpile(SupplyKind::Coal, coal, 0),
+                stockpile(SupplyKind::Niter, niter, 0),
+            ]
+            .into();
+            (unmet(&v, Resource::Coal), unmet(&v, Resource::Niter))
+        };
+        assert_eq!(needs(0, 0), (1, 1));
+        assert_eq!(needs(60, 0), (0, 6));
+        assert_eq!(needs(0, 60), (6, 0));
+        assert_eq!(needs(60, 30), (0, 3));
+    }
+
+    #[test]
+    fn industry_works_want_no_more_inputs_than_the_empire_has_uses_for() {
+        let mut v = ready_view(1);
+        v.rule_experiments.industry = true;
+        v.cities[0]
+            .detail
+            .as_mut()
+            .unwrap()
+            .buildings
+            .push(BuildingKind::MunitionsWorks);
+        v.industry = Some(legatum_core::industry::IndustryView {
+            munitions_cities: vec![legatum_core::CityId(1)],
+            ..Default::default()
+        });
+        v.stockpiles = vec![
+            stockpile(SupplyKind::Coal, 0, 0),
+            stockpile(SupplyKind::Niter, 0, 0),
+            stockpile(SupplyKind::Munitions, 0, 0),
+        ]
+        .into();
+        for r in [Resource::Coal, Resource::Niter] {
+            assert!(own_gain(&v, r, 1) > 0);
+        }
+        v.stockpiles[2].held = UNITS_PER_CITY as i32 * COST;
+        for r in [Resource::Coal, Resource::Niter] {
+            assert_eq!(own_gain(&v, r, 1), 0);
+        }
+    }
+
+    #[test]
+    fn industry_values_enemy_munitions_inputs_for_visible_gunpowder_units() {
+        let mut v = ViewBuilder::new(12, 12)
+            .unit(1, ENEMY, UnitKind::Infantry, Hex::new(3, 5))
+            .build();
+        v.rule_experiments.industry = true;
+        for r in [Resource::Coal, Resource::Niter] {
+            assert!(rival_loss(&v, ENEMY, r, 1) > 0);
+        }
+        assert_eq!(rival_loss(&v, ENEMY, Resource::Oil, 1), 0);
+    }
+
+    #[test]
+    fn industry_values_a_shared_fab_for_rockets_and_drones() {
+        let mut v = ViewBuilder::new(12, 12)
+            .unit(1, ENEMY, UnitKind::RocketArtillery, Hex::new(3, 5))
+            .unit(2, ENEMY, UnitKind::CombatDrone, Hex::new(4, 5))
+            .build();
+        v.rule_experiments.industry = true;
+        for r in [Resource::Oil, Resource::Silicon] {
+            let pair = rival_loss(&v, ENEMY, r, 1);
+            assert!(pair > 0);
+            // One a turn already replaces both units.
+            assert_eq!(pair, rival_loss(&v, ENEMY, r, 2));
+        }
+        assert!(rival_loss(&v, ENEMY, Resource::Niter, 1) > 0);
+    }
+
+    #[test]
+    fn industry_empty_queue_clear_restores_the_bomber_reserve() {
+        let mut v = ready_view(2);
+        v.rule_experiments.industry = true;
+        v.research
+            .known
+            .extend([TechId::Combustion, TechId::Flight, TechId::AirPower]);
+        v.cities[0].detail.as_mut().unwrap().producing = Some(legatum_core::ProductionItem::Unit {
+            unit: UnitKind::Bomber,
+        });
+        v.industry = Some(legatum_core::industry::IndustryView {
+            munitions_cities: vec![legatum_core::CityId(1)],
+            factory_cities: vec![legatum_core::CityId(1), legatum_core::CityId(2)],
+            ..Default::default()
+        });
+        let with_bomber = |kind, held| legatum_core::stockpile::StockpileView {
+            set_aside: COST,
+            ..stockpile(kind, held, 0)
+        };
+        v.stockpiles = vec![
+            with_bomber(SupplyKind::Munitions, 10),
+            with_bomber(SupplyKind::Machines, 20),
+        ]
+        .into();
+
+        // The Bomber in city 1 is the one the empire wants.
+        assert_eq!(bomber_reserve(&v, &[]), 0);
+
+        // Clearing city 1's queue gives its materials back, and the empire wants a Bomber again.
+        let clear = vec![legatum_core::Order::SetProductionQueue {
+            city: legatum_core::CityId(1),
+            queue: Vec::new(),
+        }];
+        assert_eq!(Stock::after(&v, &clear).uses(SupplyKind::Machines), 2);
+        assert_eq!(bomber_reserve(&v, &clear), 1);
+        // Nothing is kept for a Bomber that can't be armed.
+        v.stockpiles[0] = stockpile(SupplyKind::Munitions, 0, 0);
+        assert_eq!(bomber_reserve(&v, &clear), 0);
+    }
 }

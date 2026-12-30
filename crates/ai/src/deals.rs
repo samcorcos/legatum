@@ -2385,7 +2385,7 @@ impl Planner<'_> {
 mod tests {
     use super::*;
     use crate::Knobs;
-    use legatum_core::diplomacy::{ActiveResourceDeal, ProposalId};
+    use legatum_core::diplomacy::ProposalId;
     use legatum_core::game::{blank_game, spawn_unit};
     use legatum_core::state::Map;
     use legatum_core::{
@@ -3401,6 +3401,20 @@ mod tests {
         );
     }
 
+    /// More of a material than any empire in these games has a use for.
+    const PLENTY: i32 = 400;
+
+    fn hold(s: &mut GameState, p: PlayerId, kind: SupplyKind, amount: i32) {
+        s.player_mut(p).stock.insert(kind, amount);
+    }
+
+    /// How much Iron covers everything `p` would use it for.
+    fn iron_wanted(s: &GameState, p: PlayerId) -> i32 {
+        let v = player_view(s, p);
+        let planner = planner(&v);
+        supply_value::unmet_cached(&v, &planner.supply_demand, Resource::Iron) * COST
+    }
+
     fn peaceful_deals_game(n: usize) -> GameState {
         let mut setup = GameSetup::all_ai(77);
         setup.width = 28;
@@ -3581,33 +3595,27 @@ mod tests {
         let mut s = peaceful_deals_game(3);
         let p0 = PlayerId(0);
         let p1 = PlayerId(1);
-        // Give P0 2 spare Iron and P1 2 spare Iron (P2 has 0 Iron).
-        let idx0 = s.map.index(Hex::from_offset(3, 9)).unwrap();
-        s.map.tiles[idx0].terrain = Terrain::Hills;
-        s.map.tiles[idx0].resource = Some(Resource::Iron);
-        s.map.tiles[idx0].owner = Some(p0);
-        let idx1 = s.map.index(Hex::from_offset(10, 9)).unwrap();
-        s.map.tiles[idx1].terrain = Terrain::Hills;
-        s.map.tiles[idx1].resource = Some(Resource::Iron);
-        s.map.tiles[idx1].owner = Some(p1);
+        // P0 and P1 have more Iron than they need (P2 has none).
+        hold(&mut s, p0, SupplyKind::Iron, PLENTY);
+        hold(&mut s, p1, SupplyKind::Iron, PLENTY);
         visibility::update_explored(&mut s);
 
         let v = player_view(&s, p0);
         let mut p = planner(&v);
         // Unwanted surplus: bid is 0, ask is >= RESOURCE_ASK_FLOOR_GOLD.
-        assert_eq!(p.resource_buy_gold(Resource::Iron, 1), 0);
-        let ask = p.resource_ask_gold(TeamId(1), Resource::Iron, 1);
+        assert_eq!(p.resource_buy_gold(Resource::Iron, COST), 0);
+        let ask = p.resource_ask_gold(TeamId(1), Resource::Iron, COST);
         assert!(ask >= RESOURCE_ASK_FLOOR_GOLD, "ask={ask}");
-        assert!(p.resource_buy_gold(Resource::Iron, 1) < ask);
+        assert!(p.resource_buy_gold(Resource::Iron, COST) < ask);
 
-        // Quoting offering 1 Iron from P1 (who actually has Iron) to P0: P0 refuses to pay even 1 Gold.
+        // Quoting offering 10 Iron from P1 (who actually has Iron) to P0: P0 refuses to pay even 1 Gold.
         let sell_to_ai = p.suggest_deal_gold_with_resources(
             TeamId(1),
             TreatyKind::Trade,
             0,
             &[ResourceTerm {
                 resource: Resource::Iron,
-                amount: 1,
+                amount: COST,
             }],
             500,
             500,
@@ -3620,7 +3628,7 @@ mod tests {
             }
         );
 
-        // Quoting offering 1 Iron from P2 (who has 0 Iron) is refused by requester-side legality.
+        // Quoting offering 10 Iron from P2 (who has 0 Iron) is refused by requester-side legality.
         assert_eq!(
             p.suggest_deal_gold_with_resources(
                 TeamId(2),
@@ -3628,7 +3636,7 @@ mod tests {
                 0,
                 &[ResourceTerm {
                     resource: Resource::Iron,
-                    amount: 1,
+                    amount: COST,
                 }],
                 500,
                 500,
@@ -3645,11 +3653,11 @@ mod tests {
                 &[
                     ResourceTerm {
                         resource: Resource::Iron,
-                        amount: 1,
+                        amount: COST,
                     },
                     ResourceTerm {
                         resource: Resource::Iron,
-                        amount: 1,
+                        amount: COST,
                     },
                 ],
                 500,
@@ -3665,14 +3673,14 @@ mod tests {
             }
         );
 
-        // Quoting buying 1 Iron from P0: human must pay at least `ask`.
+        // Quoting buying 10 Iron from P0: human must pay at least `ask`.
         let buy_from_ai = p.suggest_deal_gold_with_resources(
             TeamId(1),
             TreatyKind::Trade,
             0,
             &[ResourceTerm {
                 resource: Resource::Iron,
-                amount: -1,
+                amount: -COST,
             }],
             500,
             500,
@@ -3684,6 +3692,54 @@ mod tests {
                 affordable: true
             }
         );
+    }
+
+    /// Buying from an AI and selling back to it never leaves the player with free Gold, whatever
+    /// the AI holds, however either side of it is split into deals, in either order.
+    #[test]
+    fn no_purchase_and_sale_with_one_ai_gives_free_gold() {
+        let mut s = peaceful_deals_game(3);
+        let p0 = PlayerId(0);
+        for r in &mut s.diplomacy.as_mut().unwrap().relations {
+            if r.between(TeamId(0), TeamId(2)) {
+                r.state = RelationState::Alliance;
+            }
+        }
+        visibility::update_explored(&mut s);
+        let wanted = iron_wanted(&s, p0);
+        assert!(wanted >= 2 * COST);
+        // Splits of the same 24 Iron: one deal, uneven deals, and single units.
+        let splits: [&[i32]; 4] = [&[24], &[10, 14], &[1, 3, 20], &[1; 24]];
+        for held in [0, 7, COST, wanted - 5, wanted, wanted + 13, PLENTY] {
+            hold(&mut s, p0, SupplyKind::Iron, held);
+            let v = player_view(&s, p0);
+            for (buyer, buy_first) in [(1, true), (1, false), (2, true), (2, false)] {
+                for (buys, sells) in splits
+                    .iter()
+                    .flat_map(|b| splits.iter().map(move |s| (b, s)))
+                {
+                    let mut p = planner(&v);
+                    let mut gold = 0;
+                    for buying in [buy_first, !buy_first] {
+                        for &n in if buying { *buys } else { *sells } {
+                            let settled = if buying {
+                                gold -= p.resource_ask_gold(TeamId(buyer), Resource::Iron, n);
+                                &mut p.resource_committed
+                            } else {
+                                gold += p.resource_buy_gold(Resource::Iron, n);
+                                &mut p.resource_bought_committed
+                            };
+                            *settled.entry(Resource::Iron).or_default() += n;
+                        }
+                    }
+                    assert!(
+                        gold < 0,
+                        "holding {held}, team {buyer}, buy first {buy_first}: \
+                         {buys:?} bought and {sells:?} sold left {gold} Gold"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
@@ -3757,11 +3813,8 @@ mod tests {
     fn resource_sell_refuses_leaders_and_prices_warring_ally_at_allied_discount() {
         let mut s = peaceful_deals_game(3);
         let p0 = PlayerId(0);
-        // Give P0 2 spare Iron and P1 a treasury to pay the allied ask.
-        let idx = s.map.index(Hex::from_offset(3, 9)).unwrap();
-        s.map.tiles[idx].terrain = Terrain::Hills;
-        s.map.tiles[idx].resource = Some(Resource::Iron);
-        s.map.tiles[idx].owner = Some(p0);
+        // P0 has Iron to sell, and P1 a treasury to pay the allied ask.
+        hold(&mut s, p0, SupplyKind::Iron, PLENTY);
         s.players[1].gold = 500;
         // Make P1 a living Ally of P0 fighting an unrelated war against P2 (P0 is at peace with P2).
         if let Some(d) = s.diplomacy.as_mut() {
@@ -3782,15 +3835,14 @@ mod tests {
         }
         visibility::update_explored(&mut s);
 
-        let expected_ally_ask = (RESOURCE_ASK_FLOOR_GOLD * ALLY_ASK_DISCOUNT_PERCENT / 100).max(1);
-        assert_eq!(expected_ally_ask, 42);
+        let expected_ally_ask = 43; // 85% of 50, rounded up
 
-        // Sham-war ally must NOT get 0-Gold free supply; pays the 85% allied discount.
+        // Sham-war ally must NOT get free Iron; pays the 85% allied discount.
         s.turn = 5; // not divisible by TRADE_SELL_EVERY_TURNS -> no proactive 0-Gold gift either
         let v = player_view(&s, p0);
         let p = planner(&v);
         assert_eq!(
-            p.resource_ask_gold(TeamId(1), Resource::Iron, 1),
+            p.resource_ask_gold(TeamId(1), Resource::Iron, COST),
             expected_ally_ask
         );
         let off_cadence_offers = p.plan_trade_offers(&BTreeSet::new());
@@ -3817,12 +3869,12 @@ mod tests {
             &Order::ProposeTreaty {
                 to: TeamId(1),
                 kind: TreatyKind::Trade,
-                gold: -expected_ally_ask,
+                gold: -p_sell.resource_ask_gold(TeamId(1), Resource::Iron, MAX_LOTS * COST),
                 gold_per_turn: 0,
                 food_per_turn: 0,
                 resources: vec![ResourceTerm {
                     resource: Resource::Iron,
-                    amount: 1,
+                    amount: MAX_LOTS * COST,
                 }],
             }
         );
@@ -3845,7 +3897,7 @@ mod tests {
                 0,
                 &[ResourceTerm {
                     resource: Resource::Iron,
-                    amount: -1,
+                    amount: -COST,
                 }],
                 500,
                 500,
@@ -3879,7 +3931,7 @@ mod tests {
                 0,
                 &[ResourceTerm {
                     resource: Resource::Iron,
-                    amount: -1,
+                    amount: -COST,
                 }],
                 500,
                 500,
@@ -3902,162 +3954,55 @@ mod tests {
     }
 
     #[test]
-    fn proactive_trade_sell_skips_duplicate_while_lease_active_and_renews_on_expiry() {
+    fn proactive_trade_sells_to_an_ally_until_it_has_enough_for_one_use() {
         let mut s = peaceful_deals_game(4);
-        let p0 = PlayerId(0);
-        let p1 = PlayerId(1);
-        let p3 = PlayerId(3);
-        // Give P0 two Iron deposits (4 supply) so P0 still has exportable spare Iron even while
-        // supplying two active leases; P1 and P3 have no domestic Iron deposits.
-        for (col, row) in [(3, 9), (4, 9)] {
-            let idx = s.map.index(Hex::from_offset(col, row)).unwrap();
-            s.map.tiles[idx].terrain = Terrain::Hills;
-            s.map.tiles[idx].resource = Some(Resource::Iron);
-            s.map.tiles[idx].owner = Some(p0);
-        }
+        let (p0, p1, p3) = (PlayerId(0), PlayerId(1), PlayerId(3));
+        hold(&mut s, p0, SupplyKind::Iron, PLENTY);
         s.players[p1.0 as usize].gold = 500;
         s.players[p3.0 as usize].gold = 500;
         s.turn = TRADE_SELL_EVERY_TURNS * 2;
         // Make P1 a living Ally of P0 at War with P2; P3 remains at Peace with P0.
-        if let Some(d) = s.diplomacy.as_mut() {
-            if let Some(r) = d
-                .relations
-                .iter_mut()
-                .find(|r| r.between(TeamId(0), TeamId(1)))
-            {
+        for r in &mut s.diplomacy.as_mut().unwrap().relations {
+            if r.between(TeamId(0), TeamId(1)) {
                 r.state = RelationState::Alliance;
-            }
-            if let Some(r) = d
-                .relations
-                .iter_mut()
-                .find(|r| r.between(TeamId(1), TeamId(2)))
-            {
+            } else if r.between(TeamId(1), TeamId(2)) {
                 r.state = RelationState::War;
             }
         }
         visibility::update_explored(&mut s);
-
-        let ally_ask = (RESOURCE_ASK_FLOOR_GOLD * ALLY_ASK_DISCOUNT_PERCENT / 100).max(1);
-        let iron_sale_to_p1 = Order::ProposeTreaty {
-            to: TeamId(1),
-            kind: TreatyKind::Trade,
-            gold: -ally_ask,
-            gold_per_turn: 0,
-            food_per_turn: 0,
-            resources: vec![ResourceTerm {
-                resource: Resource::Iron,
-                amount: 1,
-            }],
-        };
-
-        // (a) Initial paid Iron sale to an unsupplied warring ally fires at 85% allied discount.
-        let v = player_view(&s, p0);
-        let p = planner(&v);
-        let offers = p.plan_trade_offers(&BTreeSet::new());
-        assert!(
-            offers.iter().any(|(_, _, _, o)| o == &iron_sale_to_p1),
-            "expected initial paid allied Iron sale, got {offers:?}"
-        );
-
-        // (b) Fixture with zero exportable supply and two live Iron leases from P0 to P1:
-        // no-re-export keeps P1's public spare_supply at 0, yet P0 must not offer another Iron lease.
-        s.diplomacy.as_mut().unwrap().resource_deals.extend([
-            ActiveResourceDeal {
-                from: p0,
-                to: p1,
-                resource: Resource::Iron,
-                amount: 1,
-                turns_left: 26,
-            },
-            ActiveResourceDeal {
-                from: p0,
-                to: p1,
-                resource: Resource::Iron,
-                amount: 1,
-                turns_left: 21,
-            },
-        ]);
-        let v_active = player_view(&s, p0);
-        assert_eq!(
-            v_active
-                .diplomacy
-                .spare_supply
-                .get(&p1)
-                .and_then(|m| m.get(&Resource::Iron)),
-            Some(&0),
-            "no-re-export rule must keep import-only ally's public spare_supply at 0"
-        );
-        let p_active = planner(&v_active);
-        assert!(
-            p_active.available_resource(Resource::Iron) > 0,
-            "donor must still hold spare Iron so only the active-lease guard suppresses the duplicate"
-        );
-        let offers_active = p_active.plan_trade_offers(&BTreeSet::new());
-        assert!(
-            !offers_active.iter().any(|(_, to, _, _)| *to == TeamId(1)),
-            "must not propose duplicate Iron lease while an active lease exists, got {offers_active:?}"
-        );
-        // Paid trade to a non-ally lacking Iron is unaffected by the active-lease guard.
-        assert!(
-            offers_active.iter().any(|(_, to, kind, order)| {
-                *to == TeamId(3)
-                    && *kind == TreatyKind::Trade
-                    && matches!(
-                        order,
-                        Order::ProposeTreaty {
-                            gold,
-                            resources,
-                            ..
-                        } if *gold == -RESOURCE_ASK_FLOOR_GOLD
-                            && resources.iter().any(|r| r.resource == Resource::Iron && r.amount == 1)
-                    )
-            }),
-            "paid Iron sale to peaceful P3 must still fire, got {offers_active:?}"
-        );
-
-        // (c) A different resource (Niter) lacking at P1 is still offered at allied discount while Iron is active.
-        s.players[p0.0 as usize]
-            .techs
-            .insert(legatum_core::TechId::Gunpowder);
-        s.players[p1.0 as usize]
-            .techs
-            .insert(legatum_core::TechId::Gunpowder);
-        let niter_idx = s.map.index(Hex::from_offset(5, 9)).unwrap();
-        s.map.tiles[niter_idx].terrain = Terrain::Plains;
-        s.map.tiles[niter_idx].resource = Some(Resource::Niter);
-        s.map.tiles[niter_idx].owner = Some(p0);
-        let v_other_res = player_view(&s, p0);
-        let p_other_res = planner(&v_other_res);
-        let offers_other_res = p_other_res.plan_trade_offers(&BTreeSet::new());
-        assert!(
-            offers_other_res.iter().any(|(_, _, _, o)| {
-                o == &Order::ProposeTreaty {
-                    to: TeamId(1),
-                    kind: TreatyKind::Trade,
-                    gold: -ally_ask,
-                    gold_per_turn: 0,
-                    food_per_turn: 0,
-                    resources: vec![ResourceTerm {
-                        resource: Resource::Niter,
-                        amount: 1,
-                    }],
-                }
-            }),
-            "expected paid allied sale for a different unleased resource (Niter), got {offers_other_res:?}"
-        );
-
-        // (d) Once the active Iron leases expire (removed by core turn resolution), sale fires again.
-        s.map.tiles[niter_idx].resource = None;
-        s.diplomacy.as_mut().unwrap().resource_deals.clear();
-        let v_expired = player_view(&s, p0);
-        let p_expired = planner(&v_expired);
-        let offers_expired = p_expired.plan_trade_offers(&BTreeSet::new());
-        assert!(
-            offers_expired
+        let sale = |s: &GameState, to: TeamId, resource: Resource| {
+            let v = player_view(s, p0);
+            let p = planner(&v);
+            let amount = MAX_LOTS * COST;
+            p.plan_trade_offers(&BTreeSet::new())
                 .iter()
-                .any(|(_, _, _, o)| o == &iron_sale_to_p1),
-            "expected paid Iron sale renewal once active leases expire, got {offers_expired:?}"
-        );
+                .any(|(_, _, _, order)| {
+                    order
+                        == &Order::ProposeTreaty {
+                            to,
+                            kind: TreatyKind::Trade,
+                            gold: -p.resource_ask_gold(to, resource, amount),
+                            gold_per_turn: 0,
+                            food_per_turn: 0,
+                            resources: vec![ResourceTerm { resource, amount }],
+                        }
+                })
+        };
+        assert!(sale(&s, TeamId(1), Resource::Iron), "the ally has no Iron");
+
+        // The ally can build something with what it holds now; P3 still has none.
+        hold(&mut s, p1, SupplyKind::Iron, COST);
+        assert!(!sale(&s, TeamId(1), Resource::Iron));
+        assert!(sale(&s, TeamId(3), Resource::Iron));
+
+        // Niter, which the ally lacks, is still offered to it.
+        for p in [p0, p1] {
+            s.player_mut(p)
+                .techs
+                .insert(legatum_core::TechId::Gunpowder);
+        }
+        hold(&mut s, p0, SupplyKind::Niter, PLENTY);
+        assert!(sale(&s, TeamId(1), Resource::Niter));
     }
 
     #[test]
@@ -4065,27 +4010,17 @@ mod tests {
         let mut s = peaceful_deals_game(3);
         let p0 = PlayerId(0);
         let p1 = PlayerId(1);
-        // P0 has 2 spare Iron; P1 has 0 Iron and an unsupplied Forge (needs Iron).
-        let idx = s.map.index(Hex::from_offset(3, 9)).unwrap();
-        s.map.tiles[idx].terrain = Terrain::Hills;
-        s.map.tiles[idx].resource = Some(Resource::Iron);
-        s.map.tiles[idx].owner = Some(p0);
-        let p1_city = s.cities.values().find(|c| c.owner == p1).unwrap().id;
-        s.cities
-            .get_mut(&p1_city)
-            .unwrap()
-            .buildings
-            .insert(legatum_core::BuildingKind::Forge);
-        legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+        // P0 has more Iron than it needs; P1 has none and wants some.
+        hold(&mut s, p0, SupplyKind::Iron, PLENTY);
         // Equalize armies so neither is a threat.
         spawn_unit(&mut s, p0, UnitKind::Spearman, Hex::from_offset(3, 11));
         spawn_unit(&mut s, p1, UnitKind::Spearman, Hex::from_offset(10, 11));
         s.turn = 6; // divisible by TRADE_SELL_EVERY_TURNS (3)
-        // A Forge's lease is worth ~120 Gold; give P1 a treasury that can pay it.
+        // Give P1 a treasury that can pay what the Iron is worth to it.
         s.players[1].gold = 2000;
         visibility::update_explored(&mut s);
 
-        // P0 proactively offers to sell 1 spare Iron to P1.
+        // P0 proactively offers to sell Iron to P1.
         let v0 = player_view(&s, p0);
         let p0_planner = planner(&v0);
         let sell_offers = p0_planner.plan_trade_offers(&BTreeSet::new());
@@ -4101,13 +4036,10 @@ mod tests {
             "proactive sell order must pass core validation"
         );
 
-        // P1 has unmet Iron demand (city pop 4 ready for Forge) and proactively offers to buy 1 Iron from P0.
+        // P1 wants Iron and proactively offers to buy some from P0.
         let v1 = player_view(&s, p1);
         let p1_planner = planner(&v1);
-        assert!(supply_value::unmet(&v1, Resource::Iron) > 0);
-        // An idle Iron user is priced at Iron's best building (University, worth 4 Production a
-        // turn): 4 x 40 = 160 Gold for the 30 turns, not the old 48 Gold no sensible seller takes.
-        assert_eq!(p1_planner.resource_buy_gold(Resource::Iron, 1), 160);
+        assert!(p1_planner.resource_buy_gold(Resource::Iron, COST) >= RESOURCE_ASK_FLOOR_GOLD);
         let buy_offers = p1_planner.plan_trade_offers(&BTreeSet::new());
         let buy = buy_offers
             .iter()
@@ -4121,7 +4053,7 @@ mod tests {
             "proactive buy order must pass core validation"
         );
 
-        // Quote-matches-live-response: P0's quote for selling 1 Iron to P1 is `ask`; live
+        // Quote-matches-live-response: P0's quote for selling 10 Iron to P1 is `ask`; live
         // `plan_diplomacy` accepts at `ask` and declines at `ask - 1`.
         let mut p0_q = planner(&v0);
         let DealSuggestion::Accepted { gold: quoted, .. } = p0_q.suggest_deal_gold_with_resources(
@@ -4130,7 +4062,7 @@ mod tests {
             0,
             &[ResourceTerm {
                 resource: Resource::Iron,
-                amount: -1,
+                amount: -COST,
             }],
             500,
             500,
@@ -4149,7 +4081,7 @@ mod tests {
                 food_per_turn: 0,
                 resources: vec![ResourceTerm {
                     resource: Resource::Iron,
-                    amount: -1,
+                    amount: -COST,
                 }],
             }],
         );
@@ -4176,7 +4108,7 @@ mod tests {
                 food_per_turn: 0,
                 resources: vec![ResourceTerm {
                     resource: Resource::Iron,
-                    amount: -1,
+                    amount: -COST,
                 }],
             }],
         );
@@ -4200,15 +4132,9 @@ mod tests {
         let mut s = peaceful_deals_game(3);
         let p0 = PlayerId(0);
         let p1 = PlayerId(1);
-        // Both P0 and P1 have 2 spare Iron (so Iron is worth 0 Gold to P0).
-        let idx0 = s.map.index(Hex::from_offset(3, 9)).unwrap();
-        s.map.tiles[idx0].terrain = Terrain::Hills;
-        s.map.tiles[idx0].resource = Some(Resource::Iron);
-        s.map.tiles[idx0].owner = Some(p0);
-        let idx1 = s.map.index(Hex::from_offset(10, 9)).unwrap();
-        s.map.tiles[idx1].terrain = Terrain::Hills;
-        s.map.tiles[idx1].resource = Some(Resource::Iron);
-        s.map.tiles[idx1].owner = Some(p1);
+        // Both P0 and P1 have more Iron than they need (so Iron is worth 0 Gold to P0).
+        hold(&mut s, p0, SupplyKind::Iron, PLENTY);
+        hold(&mut s, p1, SupplyKind::Iron, PLENTY);
         // P1 betrayed P0 -> loans to P1 are disallowed.
         s.diplomacy
             .as_mut()
@@ -4224,7 +4150,7 @@ mod tests {
 
         let v = player_view(&s, p0);
         let mut p = planner(&v);
-        // P1 offers 1 unwanted Iron (worth 0 to P0) + 10 GPT trying to borrow lump Gold:
+        // P1 offers 10 unwanted Iron (worth 0 to P0) + 10 GPT trying to borrow lump Gold:
         // P0 must lend 0 Gold (cannot bypass `loan_allowed` via zero-value goods).
         assert_eq!(
             p.suggest_deal_gold_with_resources(
@@ -4233,7 +4159,7 @@ mod tests {
                 10,
                 &[ResourceTerm {
                     resource: Resource::Iron,
-                    amount: 1,
+                    amount: COST,
                 }],
                 500,
                 500,
@@ -4251,34 +4177,25 @@ mod tests {
         let p0 = PlayerId(0);
         let p1 = PlayerId(1);
         let p2 = PlayerId(2);
-        // P0 has 0 Iron and 1 unsupplied Forge (exact unmet demand = 1 Iron).
-        let p0_city = s.cities.values().find(|c| c.owner == p0).unwrap().id;
-        s.cities
-            .get_mut(&p0_city)
-            .unwrap()
-            .buildings
-            .insert(legatum_core::BuildingKind::Forge);
-        // Both P1 and P2 have 2 spare Iron to sell.
-        for (pid, x) in [(p1, 10), (p2, 17)] {
-            let idx = s.map.index(Hex::from_offset(x, 9)).unwrap();
-            s.map.tiles[idx].terrain = Terrain::Hills;
-            s.map.tiles[idx].resource = Some(Resource::Iron);
-            s.map.tiles[idx].owner = Some(pid);
+        // P0 has Iron for everything it wants but one use. P1 and P2 have plenty to sell.
+        let wanted = iron_wanted(&s, p0);
+        hold(&mut s, p0, SupplyKind::Iron, wanted - COST);
+        for p in [p1, p2] {
+            hold(&mut s, p, SupplyKind::Iron, PLENTY);
         }
-        legatum_core::resources::update_supply(&mut s, &mut Vec::new());
         visibility::update_explored(&mut s);
 
         let v0 = player_view(&s, p0);
-        let bid = planner(&v0).resource_buy_gold(Resource::Iron, 1);
+        let buyer = planner(&v0);
+        let bid = buyer.resource_buy_gold(Resource::Iron, COST);
         assert!(bid > 0);
         assert_eq!(
-            supply_value::own_gain(&v0, Resource::Iron, 2)
-                - supply_value::own_gain(&v0, Resource::Iron, 1),
-            0,
-            "second Iron must have 0 marginal value"
+            buyer.resource_buy_gold(Resource::Iron, 2 * COST),
+            bid,
+            "a second lot adds nothing"
         );
 
-        // Both P1 and P2 offer 1 Iron for `bid` Gold in the same turn.
+        // Both P1 and P2 offer 10 Iron for `bid` Gold in the same turn.
         let mut orders = std::collections::BTreeMap::new();
         for pid in [p1, p2] {
             orders.insert(
@@ -4291,12 +4208,12 @@ mod tests {
                     food_per_turn: 0,
                     resources: vec![ResourceTerm {
                         resource: Resource::Iron,
-                        amount: 1,
+                        amount: COST,
                     }],
                 }],
             );
         }
-        // A lease is worth ~120 Gold; give P0 a treasury that can pay it.
+        // Give P0 a treasury that can pay it.
         s.players[0].gold = 2000;
         let (s_offers, _) = rules::resolve_turn(&s, &orders);
         let v_offers = player_view(&s_offers, p0);
@@ -4314,7 +4231,7 @@ mod tests {
             .count();
         assert_eq!(
             accepted, 1,
-            "AI must buy only 1 Iron for 1 unmet demand: {:?}",
+            "AI must buy only the Iron it wants: {:?}",
             p.orders
         );
         assert_eq!(
@@ -4332,10 +4249,7 @@ mod tests {
         // Make P1 a human team so AI offer slots rotate between P0 (rank 0) and P2 (rank 1).
         s.players[1].is_human = true;
         s.players[1].gold = 500;
-        let idx = s.map.index(Hex::from_offset(3, 9)).unwrap();
-        s.map.tiles[idx].terrain = Terrain::Hills;
-        s.map.tiles[idx].resource = Some(Resource::Iron);
-        s.map.tiles[idx].owner = Some(p0);
+        hold(&mut s, p0, SupplyKind::Iron, PLENTY);
         // Make P1 a warring ally so P0 wants to send a paid Iron sale whenever P1's slot is open.
         if let Some(d) = s.diplomacy.as_mut() {
             if let Some(r) = d
@@ -5164,23 +5078,7 @@ mod tests {
 
         // 2. Trade proposals must not offer Gold/GPT to buy Iron from Inca (control: Rome gets one).
         let mut s_trade = peaceful_deals_game(3);
-        let p0_city = s_trade
-            .cities
-            .values()
-            .find(|c| c.owner == PlayerId(0))
-            .unwrap()
-            .id;
-        s_trade
-            .cities
-            .get_mut(&p0_city)
-            .unwrap()
-            .buildings
-            .insert(legatum_core::BuildingKind::Forge);
-        let idx = s_trade.map.index(Hex::from_offset(10, 9)).unwrap();
-        s_trade.map.tiles[idx].terrain = Terrain::Hills;
-        s_trade.map.tiles[idx].resource = Some(Resource::Iron);
-        s_trade.map.tiles[idx].owner = Some(PlayerId(1));
-        legatum_core::resources::update_supply(&mut s_trade, &mut Vec::new());
+        hold(&mut s_trade, PlayerId(1), SupplyKind::Iron, PLENTY);
         visibility::update_explored(&mut s_trade);
 
         let mut v_trade = player_view(&s_trade, PlayerId(0));
@@ -5191,7 +5089,7 @@ mod tests {
                 .plan_trade_offers(&BTreeSet::new())
                 .iter()
                 .any(|(_, to, _, _)| *to == TeamId(1)),
-            "control: AI should offer Gold Trade to non-Inca with spare Iron"
+            "control: AI should offer Gold Trade to non-Inca with Iron to sell"
         );
         if let Some(p1) = v_trade.players.iter_mut().find(|p| p.team == TeamId(1)) {
             p1.faction = Faction::Inca;
@@ -5481,11 +5379,7 @@ mod tests {
         let mut s = peaceful_deals_game(3);
         let p0 = PlayerId(0);
         let p1 = PlayerId(1);
-        let idx = s.map.index(Hex::from_offset(3, 9)).unwrap();
-        s.map.tiles[idx].terrain = Terrain::Hills;
-        s.map.tiles[idx].resource = Some(Resource::Iron);
-        s.map.tiles[idx].owner = Some(p0);
-        legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+        hold(&mut s, p0, SupplyKind::Iron, PLENTY);
         spawn_unit(&mut s, p0, UnitKind::Spearman, Hex::from_offset(3, 11));
         spawn_unit(&mut s, p1, UnitKind::Spearman, Hex::from_offset(10, 11));
         s.turn = 6;
@@ -5512,7 +5406,7 @@ mod tests {
             None
         });
         let (gold, gpt, resources, order) =
-            gpt_sell.expect("seller should offer GPT lease when buyer lacks lump Gold");
+            gpt_sell.expect("seller should ask for GPT when buyer lacks lump Gold");
         assert_eq!(gold, 0);
         assert!(gpt < 0, "seller should ask positive GPT from buyer: {gpt}");
         assert!(
@@ -5523,7 +5417,7 @@ mod tests {
             resources,
             vec![ResourceTerm {
                 resource: Resource::Iron,
-                amount: 1
+                amount: COST
             }]
         );
         assert!(
@@ -5536,22 +5430,13 @@ mod tests {
     fn proactive_sell_ranks_trailing_and_distant_buyers_first_and_spreads_surplus() {
         let mut s = peaceful_deals_game(3);
         let p0 = PlayerId(0);
-        // Give P0 a single spare Iron first: P1 is closer/higher-VP, P2 is trailing and farther.
-        let idx = s.map.index(Hex::from_offset(3, 9)).unwrap();
-        s.map.tiles[idx].terrain = Terrain::Hills;
-        s.map.tiles[idx].resource = Some(Resource::Iron);
-        s.map.tiles[idx].owner = Some(p0);
-        // Consume 1 of the 2 Iron from the deposit so P0 has exactly 1 spare Iron.
-        let p0_city = s.cities.values().find(|c| c.owner == p0).unwrap().id;
-        s.cities
-            .get_mut(&p0_city)
-            .unwrap()
-            .buildings
-            .insert(legatum_core::BuildingKind::Forge);
-        legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+        // P0 can spare one lot: P1 is closer/higher-VP, P2 is trailing and farther.
+        let wanted = iron_wanted(&s, p0);
+        hold(&mut s, p0, SupplyKind::Iron, wanted + COST);
         s.turn = 6;
-        s.players[1].gold = 500;
-        s.players[2].gold = 500;
+        // Each buyer can pay for one lot.
+        s.players[1].gold = RESOURCE_ASK_FLOOR_GOLD;
+        s.players[2].gold = RESOURCE_ASK_FLOOR_GOLD;
         visibility::update_explored(&mut s);
 
         // Make Team 0 the leader (3 VP), Team 1 middle (2 VP, eligible), and Team 2 trailing (0 VP).
@@ -5563,7 +5448,7 @@ mod tests {
                 st.vp = 2;
             }
         }
-        assert_eq!(planner(&v0).available_resource(Resource::Iron), 1);
+        assert_eq!(planner(&v0).surplus(Resource::Iron), COST);
         let single_offers = planner(&v0).plan_trade_offers(&BTreeSet::new());
         let targets: Vec<TeamId> = single_offers
             .iter()
@@ -5573,16 +5458,11 @@ mod tests {
         assert_eq!(
             targets,
             vec![TeamId(2)],
-            "with 1 spare Iron, seller should prioritize trailing buyer Team 2 over Team 1"
+            "with one lot, the seller should prioritize trailing buyer Team 2 over Team 1"
         );
 
-        // Remove P0's Forge so P0 has 2 spare Iron: both Team 2 and Team 1 should receive offers.
-        s.cities
-            .get_mut(&p0_city)
-            .unwrap()
-            .buildings
-            .remove(&legatum_core::BuildingKind::Forge);
-        legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+        // With two lots to spare, both Team 2 and Team 1 should receive offers.
+        hold(&mut s, p0, SupplyKind::Iron, wanted + 2 * COST);
         let mut v0_multi = player_view(&s, p0);
         for st in &mut v0_multi.standings {
             if st.team == TeamId(0) {
@@ -5591,7 +5471,7 @@ mod tests {
                 st.vp = 2;
             }
         }
-        assert_eq!(planner(&v0_multi).available_resource(Resource::Iron), 2);
+        assert_eq!(planner(&v0_multi).surplus(Resource::Iron), 2 * COST);
         let multi_offers = planner(&v0_multi).plan_trade_offers(&BTreeSet::new());
         let multi_targets: Vec<TeamId> = multi_offers
             .iter()
@@ -5601,7 +5481,7 @@ mod tests {
         assert_eq!(
             multi_targets,
             vec![TeamId(2), TeamId(1)],
-            "with 2 spare Iron, seller should spread surplus across both ranked buyers"
+            "with two lots, the seller should spread them across both ranked buyers"
         );
     }
 
@@ -6146,7 +6026,7 @@ mod tests {
     }
 
     #[test]
-    fn inca_barters_food_for_oil_and_ai_seller_accepts_atomic_renewal_with_zero_ordinary_spare() {
+    fn inca_barters_food_or_iron_for_oil_and_never_arms_a_pact_target() {
         let mut s = peaceful_deals_game(2);
         s.setup.industry = true;
         s.setup.rule_experiments.industry = true;
@@ -6160,7 +6040,6 @@ mod tests {
         let c0 = s.cities.values().find(|c| c.owner == p0).unwrap().id;
         let c1 = s.cities.values().find(|c| c.owner == p1).unwrap().id;
         let c0_pos = s.cities[&c0].pos;
-        let c1_pos = s.cities[&c1].pos;
         s.cities.get_mut(&c0).unwrap().population = 8;
         s.cities.get_mut(&c1).unwrap().population = 8;
         s.cities.get_mut(&c0).unwrap().buildings = [
@@ -6170,32 +6049,18 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        // Give Inca fertile Farms so it has connected Food surplus, plus Iron for Forge -> Steel, zero Oil.
-        for (i, h) in c0_pos.neighbors().into_iter().enumerate() {
+        // Give Inca fertile Farms so it has connected Food surplus. It has no Oil.
+        for h in c0_pos.neighbors() {
             if let Some(t) = s.map.get_mut(h) {
                 t.owner = Some(p0);
                 t.city = Some(c0);
-                if i == 0 {
-                    t.resource = Some(Resource::Iron);
-                } else {
-                    t.improved = true;
-                    t.pillaged = false;
-                }
+                t.improved = true;
+                t.pillaged = false;
             }
         }
-        // Give Rome spare Oil (3 Oil in Industry) and Iron so Inca uses Food-for-Oil barter.
-        let r_neighbors = c1_pos.neighbors();
-        if let Some(t) = s.map.get_mut(r_neighbors[0]) {
-            t.owner = Some(p1);
-            t.city = Some(c1);
-            t.resource = Some(Resource::Oil);
-        }
-        if let Some(t) = s.map.get_mut(r_neighbors[1]) {
-            t.owner = Some(p1);
-            t.city = Some(c1);
-            t.resource = Some(Resource::Iron);
-        }
-        legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+        // Rome has Oil to sell, and Iron, so Inca offers Food rather than Iron.
+        hold(&mut s, p1, SupplyKind::Oil, PLENTY);
+        hold(&mut s, p1, SupplyKind::Iron, PLENTY);
         visibility::update_explored(&mut s);
 
         let v_inca = player_view(&s, p0);
@@ -6214,7 +6079,7 @@ mod tests {
                 && *food_per_turn > 0
                 && resources
                     .iter()
-                    .any(|r| r.resource == Resource::Oil && r.amount == -1) =>
+                    .any(|r| r.resource == Resource::Oil && r.amount == -COST) =>
             {
                 Some((*food_per_turn, ord.clone()))
             }
@@ -6237,7 +6102,7 @@ mod tests {
                 food_per_turn: food_offered,
                 resources: vec![ResourceTerm {
                     resource: Resource::Oil,
-                    amount: -1,
+                    amount: -COST,
                 }],
             }],
         );
@@ -6255,8 +6120,8 @@ mod tests {
             "Rome should accept fair Inca Food-for-Oil barter, got score={score:?}"
         );
 
-        // Verify `plan_barter_buy_order` enforces `resource_sell_refused` on BOTH new and renewal
-        // barter (including a pact-only Limited Wars conquest target that is neither strict VP
+        // Verify `plan_barter_buy_order` enforces `resource_sell_refused`
+        // (including a pact-only Limited Wars conquest target that is neither strict VP
         // leader nor invasion/containment target), while an eligible non-target control succeeds.
         let mut s_barter = peaceful_deals_game(3);
         s_barter.setup.industry = true;
@@ -6270,8 +6135,6 @@ mod tests {
         }
         let b_c0 = s_barter.cities.values().find(|c| c.owner == p0).unwrap().id;
         let b_c1 = s_barter.cities.values().find(|c| c.owner == p1).unwrap().id;
-        let b_c0_pos = s_barter.cities[&b_c0].pos;
-        let b_c1_pos = s_barter.cities[&b_c1].pos;
         s_barter.cities.get_mut(&b_c0).unwrap().population = 8;
         s_barter.cities.get_mut(&b_c1).unwrap().population = 8;
         s_barter.cities.get_mut(&b_c0).unwrap().buildings = [
@@ -6281,22 +6144,9 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        // Give Inca 2 Iron deposits (4 Iron -> spare Iron after Forge) and zero Oil.
-        for h in b_c0_pos.neighbors().into_iter().take(2) {
-            if let Some(t) = s_barter.map.get_mut(h) {
-                t.owner = Some(p0);
-                t.city = Some(b_c0);
-                t.resource = Some(Resource::Iron);
-            }
-        }
-        // Give Rome spare Oil and zero Iron so Inca prefers Iron-for-Oil barter.
-        let r_n = b_c1_pos.neighbors()[0];
-        if let Some(t) = s_barter.map.get_mut(r_n) {
-            t.owner = Some(p1);
-            t.city = Some(b_c1);
-            t.resource = Some(Resource::Oil);
-        }
-        legatum_core::resources::update_supply(&mut s_barter, &mut Vec::new());
+        // Inca has Iron to spare and no Oil; Rome the reverse, so Inca offers Iron for Oil.
+        hold(&mut s_barter, p0, SupplyKind::Iron, PLENTY);
+        hold(&mut s_barter, p1, SupplyKind::Oil, PLENTY);
         visibility::update_explored(&mut s_barter);
 
         let v_eligible = player_view(&s_barter, p0);
@@ -6314,13 +6164,13 @@ mod tests {
             !p_eligible.resource_sell_refused(TeamId(1)),
             "eligible control must pass resource_sell_refused"
         );
-        let control_new = p_eligible.plan_barter_buy_order(TeamId(1), Resource::Oil, 1, false);
+        let control_new = p_eligible.plan_barter_buy_order(TeamId(1), Resource::Oil, COST);
         assert!(
             matches!(
                 control_new,
                 Some(Order::ProposeTreaty { ref resources, .. })
-                    if resources.iter().any(|r| r.resource == Resource::Iron && r.amount == 1)
-                        && resources.iter().any(|r| r.resource == Resource::Oil && r.amount == -1)
+                    if resources.iter().any(|r| r.resource == Resource::Iron && r.amount == COST)
+                        && resources.iter().any(|r| r.resource == Resource::Oil && r.amount == -COST)
             ),
             "eligible control must allow Iron-for-Oil barter: {control_new:?}"
         );
@@ -6352,9 +6202,9 @@ mod tests {
         );
         assert!(
             p_pact_only
-                .plan_barter_buy_order(TeamId(1), Resource::Oil, 1, false)
+                .plan_barter_buy_order(TeamId(1), Resource::Oil, COST)
                 .is_none(),
-            "new barter must refuse exporting strategic supply to a pact-only target"
+            "barter must refuse to send Iron to a pact-only target"
         );
         assert!(
             !p_pact_only
@@ -6362,90 +6212,6 @@ mod tests {
                 .iter()
                 .any(|(_, to, _, _)| *to == TeamId(1)),
             "proactive trade offers must not barter with a pact-only target"
-        );
-
-        // Renewal barter path (`is_renewal = true`): eligible control succeeds, pact-only refused.
-        let mut s_ren_barter = s_barter.clone();
-        s_ren_barter
-            .diplomacy
-            .as_mut()
-            .unwrap()
-            .resource_deals
-            .push(legatum_core::diplomacy::ActiveResourceDeal {
-                from: p1,
-                to: p0,
-                resource: Resource::Oil,
-                amount: 1,
-                turns_left: 3,
-            });
-        legatum_core::resources::update_supply(&mut s_ren_barter, &mut Vec::new());
-        let v_ren_ok = player_view(&s_ren_barter, p0);
-        let p_ren_ok = Planner::new(
-            &v_ren_ok,
-            Knobs::for_faction(Faction::Inca),
-            Faction::Inca,
-            1,
-        );
-        assert!(
-            p_ren_ok
-                .plan_barter_buy_order(TeamId(1), Resource::Oil, 1, true)
-                .is_some(),
-            "eligible control must allow renewal Iron-for-Oil barter"
-        );
-        let mut v_ren_pact = v_ren_ok.clone();
-        v_ren_pact.diplomacy.pact = v_pact_only.diplomacy.pact.clone();
-        let p_ren_pact = Planner::new(
-            &v_ren_pact,
-            Knobs::for_faction(Faction::Inca),
-            Faction::Inca,
-            1,
-        );
-        assert!(
-            p_ren_pact
-                .plan_barter_buy_order(TeamId(1), Resource::Oil, 1, true)
-                .is_none(),
-            "renewal barter must refuse exporting strategic supply to a pact-only target"
-        );
-
-        // Now verify atomic renewal: Rome leases all spare Oil to P0 (turns_left = 4), so Rome's
-        // ordinary spare Oil is 0, yet Rome still quotes/accepts renewal via renewable_export_credit!
-        let mut s_ren = s.clone();
-        s_ren.players[0].faction = Faction::Germany;
-        let rome_oil = legatum_core::resources::exportable_spare(&s_ren, p1, Resource::Oil);
-        assert!(rome_oil >= 2);
-        s_ren.diplomacy.as_mut().unwrap().resource_deals.push(
-            legatum_core::diplomacy::ActiveResourceDeal {
-                from: p1,
-                to: p0,
-                resource: Resource::Oil,
-                amount: rome_oil,
-                turns_left: 4,
-            },
-        );
-        legatum_core::resources::update_supply(&mut s_ren, &mut Vec::new());
-        let v_rome_ren = player_view(&s_ren, p1);
-        assert_eq!(
-            v_rome_ren
-                .diplomacy
-                .spare_supply
-                .get(&p1)
-                .and_then(|m| m.get(&Resource::Oil)),
-            Some(&0)
-        );
-        let quote = planner(&v_rome_ren).suggest_deal_gold_with_resources(
-            TeamId(0),
-            TreatyKind::Trade,
-            0,
-            &[ResourceTerm {
-                resource: Resource::Oil,
-                amount: -1,
-            }],
-            999,
-            500,
-        );
-        assert!(
-            matches!(quote, DealSuggestion::Accepted { gold, .. } if gold > 0),
-            "AI seller with 0 ordinary spare must still quote atomic renewal, got {quote:?}"
         );
 
         // Mixed-team Gold proposer regression (Astra #4): Athens (Gold) teamed with a living Inca
@@ -6483,110 +6249,6 @@ mod tests {
         assert!(
             mixed_score.is_none_or(|sc| sc < 0),
             "Gold proposer on mixed Gold+Inca team must not buy GPT with growth Food, got {mixed_score:?}"
-        );
-
-        // Renewal symmetry regression (Opus R2 #3): when an AI leases Oil with 4 turns left
-        // and has no current unmet need, it must accept its own Step 2b renewal terms even when
-        // the seller ALSO holds ordinary spare Oil.
-        let mut s_sym = s.clone();
-        s_sym.players[0].faction = Faction::Germany;
-        s_sym.players[0].gold = 600;
-        // Remove Rome's spare Iron so Step 2 doesn't compete for Rome's offer slot, and give
-        // Rome two extra Oil deposits so it still holds >= 3 ordinary spare alongside the 3-Oil lease.
-        if let Some(t) = s_sym.map.get_mut(r_neighbors[1]) {
-            t.resource = None;
-        }
-        for h in [r_neighbors[2], r_neighbors[3]] {
-            if let Some(t) = s_sym.map.get_mut(h) {
-                t.resource = Some(Resource::Oil);
-                t.owner = Some(p1);
-                t.city = Some(c1);
-            }
-        }
-        // Give Germany an active Tank so losing the expiring 3-Oil lease actually hurts (own_loss > 0),
-        // while current Oil need is fully met (unmet == 0).
-        legatum_core::game::spawn_unit(&mut s_sym, p0, legatum_core::UnitKind::Tank, c0_pos);
-        s_sym.diplomacy.as_mut().unwrap().resource_deals.push(
-            legatum_core::diplomacy::ActiveResourceDeal {
-                from: p1,
-                to: p0,
-                resource: Resource::Oil,
-                amount: 3,
-                turns_left: 4,
-            },
-        );
-        legatum_core::resources::update_supply(&mut s_sym, &mut Vec::new());
-        let v_buyer = player_view(&s_sym, p0);
-        assert!(
-            v_buyer
-                .diplomacy
-                .spare_supply
-                .get(&p1)
-                .and_then(|m| m.get(&Resource::Oil))
-                .copied()
-                .unwrap_or(0)
-                >= 3
-        );
-        let buyer_planner = Planner::new(
-            &v_buyer,
-            Knobs::for_faction(Faction::Germany),
-            Faction::Germany,
-            1,
-        );
-        let offers = buyer_planner.plan_trade_offers(&BTreeSet::new());
-        let (
-            _,
-            _,
-            _,
-            Order::ProposeTreaty {
-                gold,
-                gold_per_turn,
-                resources,
-                ..
-            },
-        ) = offers
-            .into_iter()
-            .find(|(_, to, _, o)| {
-                *to == TeamId(1)
-                    && matches!(
-                        o,
-                        Order::ProposeTreaty { resources, .. }
-                            if resources.iter().any(|t| t.resource == Resource::Oil && t.amount < 0)
-                    )
-            })
-            .expect("buyer Step 2b should propose Oil lease renewal")
-        else {
-            unreachable!()
-        };
-        let seller_offer = PeaceProposal {
-            settlement: None,
-            id: ProposalId(100),
-            kind: TreatyKind::Trade,
-            from: TeamId(1),
-            to: TeamId(0),
-            proposer: p1,
-            created_turn: v_buyer.turn,
-            respond_by: v_buyer.turn + 3,
-            relation_version: 0,
-            gold: -gold,
-            gold_per_turn: -gold_per_turn,
-            food_per_turn: 0,
-            resources: resources
-                .into_iter()
-                .map(|t| ResourceTerm {
-                    resource: t.resource,
-                    amount: -t.amount,
-                })
-                .collect(),
-            consents: Vec::new(),
-            needs: vec![TeamId(0)],
-            required_teams: vec![TeamId(1), TeamId(0)],
-            explanation: None,
-        };
-        let sym_score = buyer_planner.deal_response_score(&seller_offer, TeamId(1), Some(0));
-        assert!(
-            sym_score.is_some_and(|sc| sc >= 0),
-            "buyer must accept its own Step 2b renewal terms even when seller has ordinary spare, got {sym_score:?}"
         );
     }
 
