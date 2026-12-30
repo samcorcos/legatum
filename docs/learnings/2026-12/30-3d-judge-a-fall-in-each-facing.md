@@ -2,8 +2,8 @@
 
 From the Horseman's three falls (#3745). Code: `kneel` and `LIMP` in `tools/art/tabletop/units/rider_fall.py`, `fell` in `crates/render/src/board.rs`.
 
-- **A fall must be judged in each facing it plays in.** One fall for W, SW and NW lost three times, each time because of NW, although it won facing
-  W and SW. Facing NW the horse's back is toward the player and his neck points up the screen, so he can seem to sit up. In the oldest fall his
+- **A fall must be judged in each facing it plays in.** One fall for W, SW and NW failed the rule three times, each time because of NW. By
+  the last two tries it won facing W and SW. Facing NW the horse's back is toward the player and his neck points up the screen, so he can seem to sit up. In the oldest fall his
   legs stick out to the side and show that he lies.
 - **The word on the map covers what lies below the stone.** "Destroyed" begins 15 pixels under the middle of the unit's stone and 10 to its left
   (1000x600, zoom 1.25). Facing E and W it hid most of a rider who fell toward the player. Draw it on the plan and count how much of his trunk and

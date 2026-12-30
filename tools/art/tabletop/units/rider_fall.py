@@ -1,4 +1,4 @@
-"""How a horse and its rider go down together: the one fall of the mounted figures on the 3D map. `Rig` in riding.py has their joints."""
+"""How a horse and its rider go down together: the falls of the mounted figures on the 3D map. `Rig` in riding.py has their joints."""
 import copy
 
 import numpy as np
@@ -30,7 +30,7 @@ SIDES = {'fl': (3.9, 3.8, 3.8), 'fr': (-3.5, -3.5, -3.5), 'hl': (3.9, 3.9, 4.), 
 
 # Where each hoof comes to lie, from its place on the trunk, and how far it is tipped back. Bent legs lie close to the belly: straight ones stood
 # up from it to the player's eye. The Cataphract and the Knight still have the straight ones, and so has
-# the Horseman in the older of his two falls.
+# the Horseman's horse in `fall-up-left`, the one of his three falls that plays when he faces up and to the left.
 STRAIGHT = {'fl': ((0, 1.8, 3.6), 74), 'fr': ((0, 3.2, 1.4), 26), 'hl': ((0, 2.4, 2.0), 22), 'hr': ((0, -.8, 1.4), 28)}
 BENT = {'fl': ((-7, -1.5, -1.5), 74), 'fr': ((-4.5, 3.2, 1.4), 40), 'hl': ((-6, 3.5, -2.0), 40), 'hr': ((-4, -.8, 1.4), 34)}
 FOLDS = 'cuirassier', 'keshig'
@@ -117,7 +117,7 @@ def kneel(rig, t):
     return row, side
 
 
-# One fall for the riders. Times are shares of the clip. He lies still from .64, the last row before the page lets the fallen sink (.66).
+# One fall for the riders. Times are shares of the clip. With these keys he lies still from .64, the last row before the page lets the fallen sink (.66).
 # Found by a search on the Horseman, the Cataphract and the Knight together, against the horse as it falls. After any change check every rider against the horse, the ground and
 # themselves, in half rows too and at every level of detail (docs/learnings/2026-12/29-3d-a-rider-goes-over-with-his-horse.md).
 FALLEN = {
@@ -146,7 +146,8 @@ FALLEN = {
     'l.elbow': ((.31, (1.22, -.02, -1.13)), (.47, (1.01, -.74, -.35)), (.64, (.79, -.28, .45))),
 }
 # With the horse that kneels, for the fall to his left, so in the glass (`fall_left`): his chest lands first, and then his arms and legs, which end limp and close to him.
-# He lies near the horse, or the word "Destroyed" covers him when he faces E or W. Found from FALLEN; check it in the same way.
+# He lies near the horse, or the word "Destroyed" covers him when he faces W. Found from FALLEN; check it in the same way.
+# His arms and legs settle later than there, until .76, as he begins to fade.
 LIMP = {
     'path': ((0, (0, 0, 0)), (.12, (0, .1, -.3)), (.22, (-1.4, 1.4, -.9)), (.32, (-3.8, 4.9, -2.6)), (.41, (-8.7, 7.1, -6.6)), (.4775, (-11.7, 7.8, -14.1)), (.55, (-14.3, 8.3)), (.61, (-15.4, 9.6))),
     'turn': ((0, (0, 0, 0)), (.12, (3, 0, 0)), (.22, (-6.2, -7.8, 5.1)), (.32, (-20.8, -18.7, 17.2)), (.41, (-39.3, -43.1, 7.1)), (.4775, (-65.2, -40.7, -6.3)), (.55, (-79.4, -13.8, 5.2)), (.61, (-65, 16.8, 29.9))),
