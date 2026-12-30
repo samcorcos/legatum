@@ -102,6 +102,8 @@ impl Tape {
                                     | "BreakTreaty"
                                     | "ProposeTreaty"
                                     | "ProposeSettlement"
+                                    | "SetCampaign"
+                                    | "CampaignReport"
                                     | "RespondToProposal"
                                     | "WithdrawProposal"
                                     | "SetAutomation"
@@ -675,6 +677,11 @@ mod tests {
                 city: Some(CityId(35)),
             },
             Order::DeclineForge { city: CityId(36) },
+            Order::SetCampaign {
+                city: CityId(36),
+                members: vec![UnitId(1)],
+            },
+            Order::CampaignReport { groups: Vec::new() },
             Order::ProposeSettlement {
                 to: TeamId(1),
                 cities: vec![CityId(36)],
@@ -683,7 +690,7 @@ mod tests {
         ]
     }
 
-    const ORDER_VARIANTS: usize = 44;
+    const ORDER_VARIANTS: usize = 46;
 
     fn variant_index(order: &Order) -> usize {
         match order {
@@ -731,6 +738,8 @@ mod tests {
             Order::PursueMission { .. } => 42,
             Order::RemoveSiege { .. } => 43,
             Order::ProposeSettlement { .. } => 40,
+            Order::SetCampaign { .. } => 44,
+            Order::CampaignReport { .. } => 45,
         }
     }
 

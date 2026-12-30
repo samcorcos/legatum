@@ -1,3 +1,4 @@
+import { campaignPlans } from './campaigns';
 // Pure helpers for building and editing a seat's pending orders. Orders stay pending until the
 // seat is Ready; every edit goes through here so the rules (one unit action per unit, one
 // production/buy per city, one research choice) hold before validate() is even called.
@@ -264,12 +265,14 @@ export function removeOrderAt(orders: Order[], index: number): Order[] {
 
 /** Resting defence never suspends the cycle; only explicit standing orders do. A unit that city fire is sure to destroy this turn is never asked, unless it can still shoot. */
 export function unitsNeedingOrders(view: PlayerView, orders: Order[]): UnitView[] {
+  const assigned = new Set(campaignPlans(view, orders).flatMap(p => p.group.stopped ? [] : p.group.members));
   let spend: ReturnType<typeof pendingSpend> | null = null;
   return view.units
     .filter((u) => {
       if (u.owner !== view.me) return false;
       const pending = pendingUnitOrder(orders, u.id);
       if (pending) return pending.type === 'SetAutomation' && !pending.automation && !pending.path?.length;
+      if (assigned.has(u.id)) return false;
       // Walled-city fire destroys it before anyone moves: no order can save it, so it never asks (#1632).
       // A ranged unit with a target still asks: its shot lands together with the city's (core `resolve_ranged`).
       // So does one an upgrade saves (the upgrade lands before the shot, `cityFire.ts::upgradeSaves`).
@@ -504,6 +507,14 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
       const now = view.missions?.find((m) => m.player === view.me && m.chapter === o.chapter && m.route === o.route && m.status === 'active');
       if (o.city === null) return `${now?.city !== undefined ? `${city(now.city)}: ` : ''}stop ${name}`;
       return `${city(o.city)}: ${now ? 'move' : 'begin'} ${name}${now ? ' here' : ''}`;
+    }
+    case 'SetCampaign': {
+      const target = view.cities.find((c) => c.id === o.city);
+      const name = target?.name ?? view.campaigns?.find((g) => g.city === o.city)?.name ?? city(o.city);
+      if (!o.members.length) return `End the campaign for ${name}`;
+      const units = o.members.length === 1 ? '1 unit' : `${o.members.length} units`;
+      if (!target) return `Assign ${units} to the campaign for ${name}`;
+      return `Assign ${units} to ${target.owner === view.me ? 'defend' : 'take'} ${name}`;
     }
     case 'SetProvinceFocus':
       return `${view.provinces?.provinces.find((p) => p.id === o.province)?.name ?? 'Province'}: focus on ${o.focus === 'Balanced' ? 'everything' : o.focus}`;
