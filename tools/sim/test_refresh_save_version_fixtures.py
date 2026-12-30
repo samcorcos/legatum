@@ -93,9 +93,19 @@ class PureBump(unittest.TestCase):
         self.commit()
         self.run_script("--verify", "HEAD^")
         self.save.write_bytes(gzip.compress(gzip.decompress(self.save.read_bytes()).replace(b":7", b":9")))
-        self.assertIn("changes beyond", self.run_script("--verify", "HEAD^", ok=False))
+        self.assertIn("clean checkout", self.run_script("--verify", "HEAD^", ok=False))
+        self.commit()
+        self.assertIn("changes beyond", self.run_script("--verify", "HEAD~2", ok=False))
         self.historical.write_bytes(b"{}")
-        self.assertIn("expected only", self.run_script("--verify", "HEAD^", ok=False))
+        self.commit()
+        self.assertIn("expected only", self.run_script("--verify", "HEAD~3", ok=False))
+
+    def test_uncommitted_restore_cannot_hide_a_committed_edit(self):
+        self.run_script("--bump", "8")
+        self.historical.write_bytes(b"{}")
+        self.commit()
+        self.historical.write_bytes(self.state)
+        self.assertIn("clean checkout", self.run_script("--verify", "HEAD^", ok=False))
 
     def test_stale_fixture_stops_before_writing(self):
         self.put("app/e2e/saves/test.current.json", b'{"save_version":4}')

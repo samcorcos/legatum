@@ -2,7 +2,7 @@
 """Renumber current-rule test positions without migrating user saves.
 
 --bump NEW    Update core, the UI snapshot and fixtures from a clean checkout.
---verify BASE Check the tracked checkout against a commit before a pure bump.
+--verify BASE Check a clean HEAD against a commit before a pure bump.
 OLD NEW       Refresh only the fixtures (also works outside a Git checkout).
 
 Commit the rules history separately. A number alone never changes GameState::hash.
@@ -121,10 +121,10 @@ def main():
         paths = [CORE, UI, *sorted(fixture_paths(tracked))]
         if new <= old or new > 2**32 - 1:
             parser.error("expected a higher u32 version")
+        if git("status", "--porcelain", "--untracked-files=no"):
+            parser.error("a pure bump or verification requires a clean checkout")
         if args.verify is not None:
             return verify(base, paths, old, new)
-        if git("status", "--porcelain", "--untracked-files=no"):
-            parser.error("commit tracked edits before a pure bump")
     else:
         if len(args.versions) != 2 or args.versions[0] == args.versions[1]:
             parser.error("supply distinct OLD NEW versions")

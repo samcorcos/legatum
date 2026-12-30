@@ -4,7 +4,7 @@ Facts below are cited to file (and usually function), read 2026-10-02 and code-a
 recommendations that assume Civ 6 defaults this game doesn't have. If a fact isn't in the cited
 file, say so rather than guessing.
 
-**Rules and compatibility.** Every save carries the version defined by `crates/core/src/lib.rs::RULES_VERSION`. Normal play refuses saves from other versions (`parse_state`). The analysis-only reader `upgrade_from_49` lists which archived states it accepts. Tapes still require their matching rules version. See `history.md` for the version log.
+**Rules and compatibility.** Every save carries the version defined by `crates/core/src/lib.rs::RULES_VERSION`. Normal play refuses saves from other versions (`parse_state`). The analysis-only reader `upgrade_from_49` accepts saves from rules 49 through the current version. Tapes still require their matching rules version. See `history.md` for the version log.
 
 The reference was one file, `game-rules.md`, until 2026-11-22. It is now one file per system, each holding its original text verbatim and in its original order. Open only the files your question needs, plus `not-in-game.md` before proposing anything.
 
