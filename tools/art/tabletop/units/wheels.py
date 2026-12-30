@@ -510,9 +510,9 @@ def poses():
     pivot, seat = PIVOT * SCALE + low, np.array([0, -1.0, 0.9]) * SCALE + low  # the truck rocks about its springs
     aim, hinge = turned(0, RISE) @ [0, 1, 0], HINGE * SCALE + low
 
-    def put(row, truck, raised, flown=None):
+    def put(row, truck, raised, flown=None, mount=None):
         out[row, TRUCK] = out[row, HOOD] = truck
-        out[row, TUBES] = truck @ spin(0, raised, pivot)
+        out[row, TUBES] = (truck if mount is None else truck @ mount) @ spin(0, raised, pivot)
         for k in range(SALVO):
             far, size = (0, 1) if flown is None else flown[k]
             m = np.eye(4)
@@ -558,16 +558,19 @@ def poses():
         # with a short rebound, while the bonnet springs open on the hinge under the windscreen.
         jump = 1.12 * math.sin(math.pi * min(t / 0.24, 1))
         flat = ease(t, 0.12, 0.36)
-        heel = 3 * ease(t, 0, 0.1) - 8 * flat + 1.3 * sway(t - 0.36, 3, 7)
-        nose = 2.5 * ease(t, 0, 0.1) - 4.75 * flat + 0.9 * sway(t - 0.36, 3, 7)
+        heel = 3 * ease(t, 0, 0.1) - 9 * flat + 1.3 * sway(t - 0.36, 3, 7)
+        nose = 2.5 * ease(t, 0, 0.1) - 5.5 * flat + 0.9 * sway(t - 0.36, 3, 7)
         truck = spin(0, nose, seat, [0, 0, jump - 0.2 * flat]) @ spin(1, heel, seat)
-        put(first + i, truck, 4 * ease(t, 0, 0.1) - 35 * ease(t, 0.1, 0.44) + 3 * sway(t - 0.44, 3, 8))
-        out[first + i, HOOD] = truck @ spin(0, 54 * ease(t, 0, 0.17) - 24 * ease(t, 0.17, 0.4) + 4 * sway(t - 0.4, 3, 7), hinge)
+        # The bent mount slews to the right as the rack drops. Keep all ten rounds in their tubes.
+        mount = spin(2, 19 * ease(t, 0.1, 0.41), pivot) @ spin(1, -6 * flat, pivot)
+        put(first + i, truck, 4 * ease(t, 0, 0.1) - 43 * ease(t, 0.1, 0.41) + 3 * sway(t - 0.41, 3, 8), mount=mount)
+        lid = 79 * ease(t, 0, 0.17) - 11 * ease(t, 0.17, 0.34) + 4 * sway(t - 0.34, 3, 7)
+        out[first + i, HOOD] = truck @ spin(0, lid, hinge)
         for k in range(6):
             hub = np.array([TRACK * (1, -1)[k % 2], AXLES[k // 2], R]) * SCALE + low
             # The wheels follow their axles in the air. On landing the springs take up the difference in height.
             at = truck[:3, :3] @ hub + truck[:3, 3]
-            squash = 0.45 * flat if k == BURST else 0
+            squash = 0.56 * flat if k == BURST else 0
             at[2] += flat * (hub[2] - R * SCALE * squash - at[2])
             wheel = np.diag([1 + 0.3 * squash, 1, 1 - squash, 1])
             wheel[:3, 3] = at - wheel[:3, :3] @ hub
