@@ -15,7 +15,7 @@ import { endPlanning } from './turnActions';
 import { chooseCapitalProduction } from './opening';
 import { stageCityDecadence, stageHold, stageHoldings } from './vpStage';
 import type { PlayerView } from '../src/types';
-import { setMapSeed } from './mapSeed';
+import { choosePeople, setMapSeed } from './mapSeed';
 import { openRivals } from './rivalsDrawer';
 
 type GameWindow = Window & { legatum: typeof useGame };
@@ -30,6 +30,7 @@ async function startEightEmpires(page: Page, addAi = 0) {
   await page.getByRole('button', { name: /^Single Player/ }).click();
   for (let i = 0; i < addAi; i++) await page.getByRole('button', { name: /^\+ Add an AI empire/ }).click();
   await setMapSeed(page, '424242');
+  await choosePeople(page, 'Switzerland');
   await page.getByRole('button', { name: /^Start game/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
   await expect(page.locator('.loading-screen')).toHaveCount(0);

@@ -1,5 +1,6 @@
 // What stands upright over the pieces of the 3D table: one badge for each unit and one plate for each town. A piece is a
 // painted miniature, so its badge alone has to say what it is, whose, how hurt and how seasoned.
+import { isBarbarian } from '../barbarians';
 import { isWaterTerrain, unitClass, unitIconName } from '../data';
 import { isColoniaFounder } from '../goalCities';
 import { hexToPixel, tileIndex } from '../hex';
@@ -42,17 +43,43 @@ export function pieceHeight(view: PlayerView, u: UnitView, faction: Faction | un
   if (kind === 'Knight' && faction === 'India') return TALLEST + (tile?.landmark ? LIFT[tile.landmark.building] ?? 2 : tile?.wonder ? 2 : 0);
   return unitClass(kind) === 'Air' || kind === 'CombatDrone' ? AIRCRAFT : isRigid(kind, faction) ? 27 : 46;
 }
-/** Where a shot leaves a unit's weapon, in world units: ahead of the piece's middle, to the right of it, and over the ground. The point of the shot
+export type HandStrike = 'cut' | 'thrust' | 'throw';
+/** Where a unit strikes or fires, in world units: ahead of the piece's middle, to the right of it, and over the ground. The point of the shot
  *  starts there, or its feathers where `tail` says so. */
-interface ShotStart { reach: number; side: number; high: number; tail: boolean }
+interface ShotStart { reach: number; side: number; high: number; tail: boolean; strike?: HandStrike }
 const from = (reach: number, side: number, high: number, tail = false): ShotStart => ({ reach, side, high, tail });
+const BAYONET = from(36.5, 0.3, 32), SABRE = from(26.6, 15.1, 28), GRENADE = from(5.2, 4.2, 42.6);
 /** Measured on the packs in `assets/tabletop/`, 0.35 of the way through their strike: the end of the barrel, of the tubes, or of the crossbow.
  *  tableMarks.test.ts holds these rows against the packs, and prints the place to put here when a model has changed. */
 const SHOT_START: Partial<Record<UnitKind, ShotStart>> = {
-  Crossbowman: from(22, 7, 35), Arquebusier: from(26, 1, 34.5), Musketman: from(31, -0.3, 31.5), Rifleman: from(28.5, 0, 34.5), TrenchInfantry: from(36.5, 0.3, 32),
+  Crossbowman: from(22, 7, 35), Arquebusier: from(26, 1, 34.5), Musketman: from(31, -0.3, 31.5), Rifleman: from(28.5, 0, 34.5),
+  TrenchInfantry: BAYONET, Cavalry: SABRE, Infantry: GRENADE,
   FieldCannon: from(24, 0, 14.5), Howitzer: from(27, 0, 25.5), Artillery: from(25, 0, 23),
   Tank: from(17.5, 0, 15.8), MainBattleTank: from(26.2, 0, 11.5), AutonomousArmour: from(18.3, 0, 12.8),
   RocketArtillery: from(-6, 0, 21.5), HunterKiller: from(11, 0, 21.3),
+};
+// The weapon bone at contact. The same unit kind can carry different weapons in different armies.
+const thrust = (reach: number, side: number, high: number): ShotStart => ({ ...from(reach, side, high), strike: 'thrust' });
+const blow = (reach: number, side: number, high: number): ShotStart => ({ ...from(reach, side, high), strike: 'cut' });
+const HAND: Partial<Record<string, ShotStart>> = {
+  'unit-scout': blow(24.7, 6, 36.9),
+  'unit-spearman': thrust(32.1, 0.5, 27.6),
+  'unit-barbarian-spearman': thrust(35.6, 0.8, 31),
+  'unit-spartanhoplite': thrust(36.6, 1.2, 31.3),
+  'unit-eaglewarrior': blow(34.3, 0.3, 33.2),
+  'unit-phalangite': thrust(52, 0.2, 25.3),
+  'unit-legionary': thrust(35.5, 0.6, 28.1),
+  'unit-gaesatae': thrust(35.6, 2.2, 31.1),
+  'unit-pikeman': thrust(54.1, 3.7, 24.8),
+  'unit-reislaufer': thrust(50.2, 2.7, 25.8),
+  'unit-tagmatic': thrust(36.9, 0, 29.2),
+  'unit-horseman': thrust(26.3, 5.2, 31.6),
+  'unit-cataphract': thrust(38.6, 5.6, 31.1),
+  'unit-knight': thrust(32.6, 3.9, 31.1),
+  'unit-warelephant': thrust(3.6, 11, 38.5),
+  'unit-cavalry': { ...SABRE, strike: 'cut' },
+  'unit-trenchinfantry': { ...BAYONET, strike: 'thrust' },
+  'unit-infantry': { ...GRENADE, strike: 'throw' },
 };
 /** The feathers of the arrow on the Chariot: its archer stands behind the horses, on the right, so `tail` keeps the shafts clear of the cart. */
 const CHARIOT_SHOT = from(-1, 2, 27, true);
@@ -68,11 +95,24 @@ export function shotStart(view: PlayerView, u: UnitView, faction: Faction | unde
     : SHOT_START[kind];
   return own && !isWaterTerrain(tileOf(view, u, home)?.terrain) ? own : from(14, 0, pieceHeight(view, u, faction, home) * 0.6);
 }
+// Only a clash can put a weapon at the defender. An unseen faction’s Keshig shoots as a plain Cataphract.
+export function clashStart(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1): ShotStart {
+  const hand = HAND[u.kind === 'Spearman' && isBarbarian(u.owner) ? 'unit-barbarian-spearman' : unitIconName(u.kind, faction)];
+  return hand && !isWaterTerrain(tileOf(view, u, home)?.terrain) ? hand : shotStart(view, u, faction, home);
+}
 /** Where on the ground that is for a piece that stands at `stand` and shoots from the hex `from` at `to`. It faces along that line wherever it
  *  stands in its hex, beside a partner or before a town, so its weapon is turned that way too and not from `stand` to the mark. */
-export function weaponSpot(stand: Point, { from, to }: { from: Point; to: Point }, { reach, side }: Pick<ShotStart, 'reach' | 'side'>): Point {
+export function weaponSpot(stand: Point, { from, to }: { from: Point; to: Point }, { reach, side, strike }: Pick<ShotStart, 'reach' | 'side' | 'strike'>): Point {
   const far = Math.hypot(to.x - from.x, to.y - from.y) || 1, dx = (to.x - from.x) / far, dy = (to.y - from.y) / far;
-  return { x: stand.x + dx * reach - dy * side, y: stand.y + dy * reach + dx * side };
+  const x = stand.x + dx * reach - dy * side, y = stand.y + dy * reach + dx * side;
+  if (strike === 'cut' || strike === 'thrust') {
+    // A long weapon can pass through the defender. Show the hit on the side it entered.
+    const ax = to.x - x, ay = to.y - y, gap = Math.hypot(ax, ay);
+    if (ax * dx + ay * dy < 0) return { x: to.x - dx * PIECE_BASE, y: to.y - dy * PIECE_BASE };
+    // A short weapon meets the closest part of the rim.
+    if (gap > PIECE_BASE) return { x: to.x - ax * PIECE_BASE / gap, y: to.y - ay * PIECE_BASE / gap };
+  }
+  return { x, y };
 }
 /** Half the width of a piece's base, in world units. */
 const PIECE_BASE = 12;

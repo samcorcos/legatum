@@ -80,7 +80,7 @@ import { drawAirCandidates, drawAirLabels, drawAirOffscreen, drawAirRings, drawT
 import { shownPlane } from './aircraftHud';
 import { isOut, middleOf, seenIn, type AirLook } from './airFlights';
 import { standardBox, symbolInk, traceStandard } from './unitStandard';
-import { bySeal, badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceHeight, pieceRank, pieceRect, pieceSpot, restingBadges, shotStart, townBox, townCore, townPlate, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
+import { bySeal, badgeRadius, badgeRect, clashStart, drawPieceBadge, leftMark, pieceHeight, pieceRank, pieceRect, pieceSpot, restingBadges, shotStart, townBox, townCore, townPlate, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
 import { contactPlace } from './unitPoses';
 import { townLook, type TownLook } from './cityOrigin';
 import { occupiedLand } from './occupied';
@@ -291,6 +291,7 @@ export interface RenderInput {
   pathConfirm?: boolean;
   /** A friend on this turn's route that may stop it (path.ts:previewRoute). */
   pathRisk?: Hex | null;
+  campaignTargets?: { at: Hex; defend: boolean }[];
   /** Queued moves and shots of units other than the selected one, and every planned air order (`air`: from its base). */
   pendingLines: { from: Hex; to: Hex; attack: boolean; air?: 'strike' | 'recon' | 'rebase' }[];
   /** Each own city's air-wing badge for the answers its aircraft have this turn (orderMarks.ts `wingMarksFor`). */
@@ -1037,6 +1038,21 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // Industry (Beta) (#3333): contestable Factory-to-Factory road corridors beneath units and banners.
   drawCorridorLines(ctx, view, inp.selectedCity, S2, hexPx, w, h, look);
 
+  // Mark the objective even on a turn when the entire force holds position.
+  for (const goal of inp.campaignTargets ?? []) {
+    const { x, y } = S2(goal.at);
+    ctx.save();
+    ctx.setLineDash([6, 4]);
+    for (const [stroke, width] of [[S.tone.vellum, 5], [goal.defend ? S.ink.route : S.ink.attack, 3]] as const) {
+      ctx.beginPath();
+      ctx.arc(x, y, Math.max(12, hexPx * 0.6), 0, Math.PI * 2);
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = width;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   // Pending move lines for other units.
   for (const l of inp.pendingLines) {
     const a = S2(l.from);
@@ -1737,8 +1753,9 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
           u = posed && (view.units.find((x) => x.id === s.shooter) ?? inp.ghosts?.find((g) => g.unit.id === s.shooter)?.unit);
         }
         if (!u || !posed) return null;
-        const at = table.board.stand(cam, w, h, posed), start = shotStart(view, u, factionOf.get(u.owner), posed.home), tip = weaponSpot(at, s, start);
-        return { ...worldToScreen(cam, w, h, tip.x, tip.y, start.high), tail: start.tail };
+        const origin = 'attacker' in s ? clashStart : shotStart;
+        const at = table.board.stand(cam, w, h, posed), start = origin(view, u, factionOf.get(u.owner), posed.home), tip = weaponSpot(at, s, start);
+        return { ...worldToScreen(cam, w, h, tip.x, tip.y, start.high), tail: start.tail, strike: start.strike };
       },
     };
     const { plan } = inp.fx, up = (p: Pt, rise: number) => worldToScreen(cam, w, h, p.x, p.y, rise);
@@ -1747,7 +1764,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       return { solid, share, at: solid && spot ? middleOf(cam, w, h, spot) : null };
     };
     const fell = (d: FxDeath) => deathPos(inp.fx!.plan, d);
-    if (table) drawTableFx(ctx, inp.fx.plan, inp.fx.t, { ...fxView, plates: bannerCovers, up,
+    if (table) drawTableFx(ctx, inp.fx.plan, inp.fx.t, { ...fxView, plates: bannerCovers, up, badges: unitHits, reducedMotion: inp.reducedMotion,
       ground: (p) => groundUnder(view.tiles[tileIndex(pixelToHex(p.x, p.y, HEX_SIZE), view.width, view.height)]?.terrain) }, fell);
     else drawCombatFx(ctx, inp.fx.plan, inp.fx.t, fxView, fell);
     const fms = performance.now() - f0;
