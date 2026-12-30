@@ -877,6 +877,7 @@ test.describe('optional Rust map surface', () => {
       await page.mouse.click(at.x, at.y, { button: 'right' });
       await expect.poll(async () => (await snapshot(page)).orders[0]).toContainEqual(
         { type: 'MoveUnitPath', unit: rightmost, to: cityPos, path: [free, cityPos] });
+      await mode(page, target);
       await page.mouse.move(4, 20);
     }
     expect(errors).toEqual([]);
@@ -978,6 +979,8 @@ test.describe('optional Rust map surface', () => {
         expect(report.lines.length).toBeGreaterThan(0);
         expect(report.replay).toBe(true);
         await page.waitForFunction(() => !(window as unknown as Host).legatum.getState().anim);
+        await mode(page, target);
+        expect(errors).toEqual([]);
         expect((await snapshot(page)).hash).toBe(hash);
         console.log(target, viewport, 'imported assault hashes', queued.hash, hash);
         return { prices, forecast, orders: queued.orders, hash, fog, report, messages };
