@@ -21,6 +21,9 @@ async function openWithNews(page: Page, width: number, height: number, kinds: ('
   await page.setViewportSize({ width, height });
   await openSaveFile(page, 'p892-race-panel-t203.current.legatum.gz');
   await page.evaluate((wanted) => {
+    // The era notice leaves after 7 seconds (`ERA_NOTICE_MS`), less than a busy machine takes to measure it: it stays here.
+    const later = window.setTimeout.bind(window);
+    window.setTimeout = ((run: TimerHandler, ms?: number, ...args: unknown[]) => (ms === 7000 ? 0 : later(run, ms, ...args))) as typeof window.setTimeout;
     const s = (window as unknown as GameWindow).legatum.getState(), view = s.views![s.seat]!, client = s.client!;
     const me = view.me, city = view.cities.find((c) => c.owner === me)!, unit = view.units.find((u) => u.owner === me)!;
     const met = view.players.filter((p) => p.team !== view.team && p.alive && view.diplomacy.met?.includes(p.team));
@@ -84,8 +87,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await expect(report(page)).toHaveCount(0);
     await expect(news).toBeInViewport({ ratio: 1 });
     expect(await news.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    // The rival's era notice follows the cards and never covers the leaders' faces, with a unit open or without. It is up
-    // for a few seconds, so both are measured before any picture.
+    // The rival's era notice follows the cards and never covers the leaders' faces, with a unit open or without.
     await expectNoticeClearOfLeaders(page);
     await page.evaluate(() => {
       const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
@@ -99,17 +101,17 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await shot(page, `${width}-closed`);
     await news.locator('.urgent-first').click();
     await expect(report(page).locator('.rline.asked')).toContainText('captured your Settler');
-    await expect(report(page).locator('.rline.asked')).toBeInViewport({ ratio: 1 });
+    await expect(report(page).locator('.rline.asked .rline-text')).toBeInViewport({ ratio: 1 });
     await shot(page, `${width}-settler`);
     // Its category hidden, See why brings the line back into view, not only onto the page.
     await report(page).locator('.chip[data-category="combat"]').click();
     await expect(report(page).locator('.rline.asked')).toHaveCount(0);
     await news.locator('.urgent-first').click();
-    await expect(report(page).locator('.rline.asked')).toBeInViewport({ ratio: 1 });
+    await expect(report(page).locator('.rline.asked .rline-text')).toBeInViewport({ ratio: 1 });
     await page.keyboard.press('l');
     await expect(report(page)).toHaveCount(0);
     await news.locator('.urgent-more').click();
-    await expect(report(page).locator('.rline.asked')).toBeInViewport();
+    await expect(report(page).locator('.rline.asked .rline-text')).toBeInViewport();
     await expect(report(page).locator('.rline.urgent')).toHaveCount(3);
     await expect(report(page)).toContainText('can no longer build Settler: it needs 2 population');
     await shot(page, `${width}-more`);
@@ -123,7 +125,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await putCardsAway(page);
     await news.locator('.urgent-first').click();
     await expect(report(page).locator('.rline.asked')).toContainText('needs orders: the route you gave it is blocked');
-    await expect(report(page).locator('.rline.asked')).toBeInViewport({ ratio: 1 });
+    await expect(report(page).locator('.rline.asked .rline-text')).toBeInViewport({ ratio: 1 });
     await shot(page, `${width}-blocked`);
   });
 
@@ -146,7 +148,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await expect(report(page)).toHaveCount(0);
     await chip.click();
     await expect(report(page).locator('.rline.asked')).toContainText('Barbarian raiders are gathering');
-    await expect(report(page).locator('.rline.asked')).toBeInViewport({ ratio: 1 });
+    await expect(report(page).locator('.rline.asked .rline-text')).toBeInViewport({ ratio: 1 });
   });
 
   test(`desktop frame ${width}x${height}: a chip in the console names it`, async ({ page }) => {

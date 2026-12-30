@@ -169,6 +169,8 @@ export function TurnReport() {
   useEffect(() => { setExpanded(null); }, [report]);
   // The line or category asked for, until it is on the page and scrolled to: once per request.
   const toShow = useRef<typeof reportFocus>(undefined);
+  /** The open line was opened by a click on it, not by a request. */
+  const clicked = useRef(false);
   useEffect(() => {
     if (!open || !hasReport || !reportFocus) return;
     toShow.current = reportFocus;
@@ -187,7 +189,9 @@ export function TurnReport() {
     const el = panelRef.current?.querySelector(line ? '.rline.asked' : `.report-group[data-category="${asked}"]`);
     if (!el) return;
     toShow.current = undefined;
-    el.scrollIntoView?.({ block: line ? 'center' : 'nearest', behavior: 'instant' });
+    // A line longer than the drawer has room for starts at its headline.
+    const tall = el.clientHeight > (el.closest('.report-body')?.clientHeight ?? Infinity);
+    el.scrollIntoView?.({ block: !line ? 'nearest' : tall ? 'start' : 'center', behavior: 'instant' });
   });
   // A tall window can show the drawer under a second card. Keep the request until
   // the story ends so that card's Choose research can still put the drawer back.
@@ -207,10 +211,11 @@ export function TurnReport() {
       if (s.reportOpen && s.selection && s.selection !== prev.selection && reportTakesColumn()) set({ reportOpen: false });
     });
   }, [requested, set]);
-  // An opened line's detail is brought into view (#2174: near the bottom at 1000x600 it opened below the fold).
+  // A clicked line's opened detail is brought into view (#2174: near the bottom at 1000x600 it opened below the fold).
   // 'nearest' leaves the list where it is when the detail is already fully visible.
   useEffect(() => {
-    if (expanded) document.querySelector('.rline-details:not([hidden])')?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+    if (expanded && clicked.current) document.querySelector('.rline-details:not([hidden])')?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+    clicked.current = false;
   }, [expanded]);
   useEffect(() => {
     if (!open || !report) return;
@@ -326,7 +331,7 @@ export function TurnReport() {
                         if (l.reopenTech) { useGame.getState().reopenUnlock(l.reopenTech); return; }
                         if (l.reopenEra) { useGame.getState().reopenEra(l.reopenEra.era, l.reopenEra.first); return; }
                         show(l);
-                        if (l.details.length) setExpanded(isOpen ? null : l);
+                        if (l.details.length) { clicked.current = true; setExpanded(isOpen ? null : l); }
                       }}
                     >
                       <span className="rline-main">

@@ -83,6 +83,18 @@ fn name_tile(ctx: &Ctx, why: &str, toward: Option<Hex>) -> String {
     }
 }
 
+/// Core's short reasons for a blocked step, in a sentence that says why the unit stopped (TS `BLOCK_WORDS`).
+fn block_words(reason: &str) -> Option<&'static str> {
+    Some(match reason {
+        "confirmed route is blocked" => "the route you gave it is blocked",
+        "no route to the destination" => "there is no route to its destination",
+        "enemy in the way" => "an enemy is in the way",
+        "tile occupied" => "the next tile is occupied",
+        "cannot attack from closed foreign territory" => "it can't attack from closed borders",
+        _ => return None,
+    })
+}
+
 /// A step that did not happen: news when the unit now needs orders, else routine movement.
 pub fn blocked_line(ctx: &Ctx, b: &Block) -> ReportLine {
     let mine = ctx.mine(b.owner);
@@ -95,10 +107,9 @@ pub fn blocked_line(ctx: &Ctx, b: &Block) -> ReportLine {
             .tone(tone)
     };
     let news = if mine { 2 } else { 0 };
-    let bad = ctx.tone_for(b.owner, false);
     let orders = Category::Orders;
     if quarry_escaped(b.reason) {
-        return make(orders, ctx.rename(b.reason), news, bad);
+        return make(orders, ctx.rename(b.reason), news, Tone::Neutral);
     }
     let stopped = b.reason.strip_prefix(MOVE_STOPPED_PREFIX);
     let friend = b.reason.strip_prefix(FRIEND_BLOCK_PREFIX);
@@ -128,7 +139,7 @@ pub fn blocked_line(ctx: &Ctx, b: &Block) -> ReportLine {
             orders,
             format!("{unit} stopped and needs orders: {why}"),
             news,
-            bad,
+            Tone::Neutral,
         );
     }
     let tile = || match b.toward {
@@ -163,10 +174,24 @@ pub fn blocked_line(ctx: &Ctx, b: &Block) -> ReportLine {
         let text = format!("{unit} held: enemies block the way to {target}. Needs orders.");
         return make(orders, text, news, Tone::Neutral);
     }
+    // A confirmed route that is blocked, or a route that is gone, asks for orders at once: news, not a wait.
+    if ctx.is_me(b.owner) && (ctx.needs_orders(b.unit) || b.reason == "no route to the destination")
+    {
+        let place = b.at.map(|h| format!(" {}", ctx.at(h))).unwrap_or_default();
+        let why = block_words(b.reason).map_or_else(
+            || {
+                let why = ctx.rename(b.reason);
+                why.strip_suffix('.').unwrap_or(&why).to_owned()
+            },
+            str::to_owned,
+        );
+        let text = format!("{unit} stopped{place} and needs orders: {why}");
+        return make(orders, text, 2, Tone::Neutral);
+    }
     let place = b.at.map_or_else(|| "beyond sight".into(), |h| ctx.at(h));
     if let Some(friend) = friend.filter(|f| mine && f.contains(", which ")) {
         let text = format!("{unit} was blocked {place} by {}", ctx.rename(friend));
-        return make(orders, text, 2, bad);
+        return make(orders, text, 2, ctx.tone_for(b.owner, false));
     }
     make(
         Category::Movement,
@@ -623,7 +648,6 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             let place = target_at
                 .map(|h| format!(" {}", ctx.at(h)))
                 .unwrap_or_default();
-            let bad = ctx.tone_for(*owner, false);
             let (category, text, at, weight, tone) = match outcome {
                 PursuitOutcome::Followed => (
                     Orders,
@@ -632,7 +656,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                     ),
                     *at,
                     2,
-                    bad,
+                    Tone::Neutral,
                 ),
                 PursuitOutcome::OutOfReach => (
                     Orders,
@@ -656,7 +680,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                     format!("{prey} slipped away; {own} lost sight of it and needs orders"),
                     *at,
                     2,
-                    bad,
+                    Tone::Neutral,
                 ),
                 PursuitOutcome::AwaitingWar => (
                     Combat,
@@ -706,15 +730,30 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                 .weight(ctx.news_weight(*owner))
                 .tone(ctx.tone_for(*owner, !fell && !lost))
         }
-        Event::Bounce { units, tile } => line(
-            Category::Movement,
-            format!(
+        Event::Bounce { units, tile } => {
+            let text = format!(
                 "{} units tried to enter {} at once, so all stayed where they were",
                 units.len(),
                 ctx.location(*tile)
-            ),
-        )
-        .at(*tile),
+            );
+            // One of yours on a confirmed route asks for orders at once.
+            let waiting: Vec<String> = units
+                .iter()
+                .filter(|u| ctx.needs_orders(**u))
+                .filter_map(|u| Some(ctx.unit(*u, ctx.me()?, None)))
+                .enumerate()
+                .map(|(i, name)| if i == 0 { name } else { lower(name) })
+                .collect();
+            if waiting.is_empty() {
+                line(Category::Movement, text).at(*tile)
+            } else {
+                let need = if waiting.len() > 1 { "need" } else { "needs" };
+                let who = waiting.join(" and ");
+                line(Orders, format!("{text}. {who} {need} orders."))
+                    .at(*tile)
+                    .weight(2)
+            }
+        }
         Event::UnitDestroyed {
             unit,
             owner,
