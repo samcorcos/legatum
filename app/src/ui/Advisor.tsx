@@ -621,6 +621,7 @@ export function Advisor() {
   const [foot, setFoot] = useState<{ key: string; rect: PlacementBox; expanded: boolean } | null>(null);
   const showFullCard = useCallback(() => setFoot(null), []);
   const decided = useRef('');
+  const tried = useRef('');
   const compact = foot && !foot.expanded && placementMode === 'desktop';
   const committedPlacement = useRef<AdvisorPlacement>(placement);
   const lastPlacementKey = useRef<{ key: string; modal: HTMLDialogElement | null }>({ key: '', modal: null });
@@ -689,6 +690,7 @@ export function Advisor() {
           column.left, column.top, column.width, bottom].join(':') : '';
         if (foot && foot.key !== layout) {
           decided.current = '';
+          tried.current = '';
           setFoot(null);
           return;
         }
@@ -869,17 +871,21 @@ export function Advisor() {
         }
         if (nextLeft === null && slot < centre) nextLeft = slot + box.width / 2;
         nextPlacement = { kind: 'desktop', top: next, left: nextLeft };
-        if (layout !== decided.current) {
+        const full = new DOMRect((nextLeft ?? innerWidth / 2) - box.width / 2, next ?? home, box.width, box.height);
+        // The map can start to move just after the choice and push the full card over the open panel. Choose again once it
+        // rests, unless the strip was already tried here and its text did not fit.
+        const pushed = tried.current !== layout && !panning && cardCovers(panels, full);
+        if (layout !== decided.current || pushed) {
           decided.current = layout;
           // Keep at least 110px of usable panel, as for a connection banner over the dock.
           if (column && column.height > 110 + 72) {
-            const full = new DOMRect((nextLeft ?? innerWidth / 2) - box.width / 2, next ?? home, box.width, box.height);
             const strip = new DOMRect(column.left, bottom - 64, column.width, 64);
             const outside = panelElements.filter((e) => e !== panel).map((e) => e.getBoundingClientRect());
             const needsStrip = relaxedCities || cardCovers(panels, full);
             // A card held during a pan can still need the city retry at rest. Decide again then.
             if (panning && !needsStrip) decided.current = '';
             if (needsStrip && !cardCovers(outside, strip)) {
+              tried.current = layout;
               setFoot({ key: layout, rect: strip, expanded: false });
             }
           }
