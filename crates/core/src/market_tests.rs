@@ -5,7 +5,6 @@ use crate::events::{BuyShort, Event, SellShort};
 use crate::industry::SupplyKind::{self, *};
 use crate::market::{self, DOUBLING, MAX_Q, buy_price, buy_total, sell_price, sell_total};
 use crate::orders::Order;
-use crate::resources::Resource;
 use crate::rng::Rng;
 use crate::rules::test_support::{city, hex, stock, war_game};
 use crate::state::GameState;
@@ -89,7 +88,7 @@ fn iron_offer(s: &GameState, from: PlayerId, amount: i32) -> PeaceProposal {
         gold_per_turn: 0,
         food_per_turn: 0,
         resources: vec![ResourceTerm {
-            resource: Resource::Iron,
+            resource: Iron,
             amount,
         }],
         consents: vec![TeamId(from.0)],

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { DEAL_GOLD_STEP, DEAL_GPT_STEP, FOOD_DEAL_TURNS, GPT_DEAL_TURNS, MAX_DEAL_GOLD, MAX_DEAL_GPT, MAX_DEAL_RESOURCE, DEAL_RESOURCE_STEP } from '../deals';
 import type { DealDraft, DealSide } from '../dealDraft';
 import type { DealForecast } from '../deals';
-import type { Resource } from '../types';
+import type { SupplyKind } from '../types';
 import { GoldStepper } from '../ui/GoldStepper';
 import { thousands } from '../score';
 import { Tip } from '../ui/Tip';
@@ -66,7 +66,7 @@ export function useTermErrors() {
   };
 }
 
-type Good = Resource | 'Gold' | 'Food';
+type Good = SupplyKind | 'Gold' | 'Food';
 
 /** A good's picture. What is paid every turn says so on the picture, so Gold a turn is never read as Gold. */
 const Picture = ({ item, name }: { item: Good; name: string }) => <><TradeIcon item={item} size={52} />{name.endsWith(' a turn') && <i className="nt-each" aria-hidden="true">/ turn</i>}</>;

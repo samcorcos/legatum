@@ -191,7 +191,7 @@ fn the_table_offers_trade_at_peace_and_the_verdict_reads_the_price() {
         resources: Vec::new(),
     };
     let terms = [ResourceTerm {
-        resource: legatum_core::resources::Resource::Iron,
+        resource: legatum_core::SupplyKind::Iron,
         amount: 0,
     }];
     assert_eq!(

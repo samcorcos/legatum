@@ -180,19 +180,6 @@ const ALL_PERKS: &[VeteranPerk] = &[
     VeteranPerk::Pathfinder,
 ];
 
-const ALL_RESOURCES: &[Resource] = &[
-    Resource::Wheat,
-    Resource::Cattle,
-    Resource::Stone,
-    Resource::Copper,
-    Resource::Fish,
-    Resource::Iron,
-    Resource::Niter,
-    Resource::Coal,
-    Resource::Oil,
-    Resource::Silicon,
-];
-
 const ALL_IMPROVEMENTS: &[ImprovementKind] = &[
     ImprovementKind::Farm,
     ImprovementKind::Pasture,
@@ -1212,7 +1199,7 @@ fn generate_exhaustive_fuzz_orders(
         let res_count = rng.range(0, 3) as usize;
         let resources: Vec<ResourceTerm> = (0..res_count)
             .map(|_| ResourceTerm {
-                resource: pick(&mut rng, ALL_RESOURCES),
+                resource: pick(&mut rng, &SupplyKind::ALL),
                 amount: pick(&mut rng, &extreme_ints),
             })
             .collect();
@@ -1685,15 +1672,15 @@ fn extreme_numeric_and_payload_boundaries_never_panic_or_overflow() {
             food_per_turn: 0,
             resources: vec![
                 ResourceTerm {
-                    resource: Resource::Iron,
+                    resource: SupplyKind::Iron,
                     amount: i32::MAX,
                 },
                 ResourceTerm {
-                    resource: Resource::Iron,
+                    resource: SupplyKind::Iron,
                     amount: i32::MIN,
                 },
                 ResourceTerm {
-                    resource: Resource::Wheat,
+                    resource: SupplyKind::Steel,
                     amount: 0,
                 },
             ],
@@ -2971,7 +2958,7 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
                     gold_per_turn: 5,
                     food_per_turn: 0,
                     resources: vec![ResourceTerm {
-                        resource: Resource::Iron,
+                        resource: SupplyKind::Iron,
                         amount: 60,
                     }],
                 },
