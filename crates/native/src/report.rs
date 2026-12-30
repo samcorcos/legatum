@@ -890,6 +890,7 @@ mod tests {
                 let me = view.me;
                 let c = view.cities.iter_mut().find(|c| c.owner == me).unwrap();
                 c.id = legatum_core::CityId(900);
+                c.name = "Saint-Maurice-d'Agaune".into();
             },
             json!([
                 { "type": "Battle", "attacker": { "city": 900 }, "attacker_owner": 0,
