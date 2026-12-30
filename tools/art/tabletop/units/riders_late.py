@@ -535,7 +535,7 @@ def polished_steel(u, v):
     """Keep the same painted reflection along the blade even when it is only a pixel across."""
     t = v + .04 * np.sin(2 * np.pi * u)
     shine = 1 - step(.25, .38, t) + step(.74, .86, t)
-    return kit.mix(np.full(3, 67), np.full(3, 247), shine)
+    return kit.mix(np.full(3, 208), np.full(3, 250), shine)
 
 
 def blade_paint(u, v):
