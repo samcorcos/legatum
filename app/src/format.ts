@@ -33,6 +33,7 @@ import { renameSeats } from './buyCity';
 import { pluralName, pluralPeople, possessiveName, upperFirst, verbFor } from './plural';
 import { offerAct, type PeaceAct } from './limitedWars';
 import { missionText, prizeGiven } from './missions/catalog';
+import { COST } from './stockpile';
 
 /** Core `MOVE_STOPPED_PREFIX`: the MoveBlocked reason that stops a move after repeated blocked turns. */
 export const MOVE_STOPPED_PREFIX = 'move stopped after 2 blocked turns: ';
@@ -1889,7 +1890,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         icon: ctx.unitKind(e.unit) ? unitIconName(ctx.unitKind(e.unit)!, ctx.playerFaction?.(e.owner)) : undefined,
       });
     case 'SiegeRemoved':
-      return line('economy', `${unitLabel(ctx, e.unit, e.owner)} removed Siege, freeing 1 ${ctx.industry ? 'Steel' : 'Iron'}`, {
+      return line('economy', `${unitLabel(ctx, e.unit, e.owner)} removed Siege: +${COST} ${ctx.industry ? 'Steel' : 'Iron'}`, {
         players: [e.owner],
         icon: ctx.unitKind(e.unit) ? unitIconName(ctx.unitKind(e.unit)!, ctx.playerFaction?.(e.owner)) : undefined,
       });

@@ -240,7 +240,7 @@ it('says what uses each resource in this game, Industry or not', () => {
   expect(told('banks')).toContain('Universities, Banks, Stock Exchanges and Research Labs cost no resource.');
   expect(told('niter banks')).not.toContain('Cuirassiers and Banks');
   expect(told('munitions')).toContain('Munitions Works');
-  expect(told('steam power')).toContain('Improved Iron deposits supply +2 Iron');
+  expect(told('steam power')).toContain('Each improved Iron deposit gives +2 more Iron a turn');
   const fusion = () => find('fusion power')[0]!.text!.join(' ');
   expect(fusion()).not.toMatch(/Coal|Oil|Stock Exchanges|Labs/);
   load();

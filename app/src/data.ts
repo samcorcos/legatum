@@ -185,7 +185,7 @@ export const siegeExplained = (reach: number): string =>
   `Without Siege, attacks do half damage to Walls. With Siege, this unit does full damage to Walls up to level ${wallLevelLabel(reach)}.`;
 export const siegeRule = (industry = false): string => {
   const mat = industry ? 'Steel' : 'Iron';
-  return `A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory and costs ${COST} ${mat}. The unit keeps it until you remove it, which gives nothing back. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era.`;
+  return `A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory and costs ${COST} ${mat}. The unit keeps it until you remove it, which gives the ${COST} ${mat} back. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era.`;
 };
 /** Core `data::siege_gold`: Gold for Siege on a unit of this kind, the base price scaled by the unit's era. */
 export const siegeGold = (kind: UnitKind): number => eraScaled(RULES.siege.baseGold, unitEraTier(kind));
