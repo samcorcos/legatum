@@ -32,7 +32,7 @@ getrandom = "0.4"
 
 [features]
 default = ["browser"]
-# Browser and native UI helpers (`client`, `host`, `lobby_call`, `music_call`). Headless
+# Browser UI helpers (`client`, `host`, `lobby_call`, `music_call`). Headless
 # simulator/archive/analysis crates disable this so `legatum-sim` skips `legatum-client`.
 browser = ["dep:legatum-client"]
 # Measurement builds: time each AI seat's planning in `Session::ai_orders` (docs/sim-results/perf).

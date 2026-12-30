@@ -12,7 +12,7 @@ export function HoardReadout({ view, gold }: { view: PlayerView; gold?: number }
 }
 
 /** Egypt's own tomb work beside the Gold readout while it is on: every city is stopped, so the count stays in sight. */
-/** `short`: phones, where only the icon and "6/15" fit beside Gold. */
+/** `short`: only the icon and "6/15" (the desktop-native strip). */
 export function TombReadout({ view, short = false }: { view: PlayerView; short?: boolean }) {
   const r = tombReadout(view);
   if (!r) return null;

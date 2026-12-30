@@ -152,16 +152,43 @@ fn open_borders_offer(to: u8) -> Order {
 
 #[test]
 fn open_borders_go_to_a_harmless_neighbour_whose_land_lies_on_the_road_to_war() {
-    // At War with Team 2 beyond Team 1: offered, and accepted when Team 1 asks.
-    let s = borders(true);
-    assert!(choices(&view_with(&s, &CALM)).contains(&open_borders_offer(1)));
+    // Equal armies and Sparta's garrison pulled back (> 5 hexes from Team 1's city at (11,6))
+    // so neither side triggers `borders_threat(Threat::Open)`.
+    let equal = [(PlayerId(0), 100), (PlayerId(1), 100), (PlayerId(2), 50)];
+    let pull_back = |mut s: GameState| {
+        for (u, pos) in s
+            .units
+            .values_mut()
+            .zip([h(3, 6), h(4, 6), h(3, 7), h(4, 7), h(2, 6)])
+        {
+            u.pos = pos;
+        }
+        visibility::update_explored(&mut s);
+        s
+    };
+    // At War with Team 2 beyond Team 1: offered immediately, and accepted when Team 1 asks.
+    let s_clear = pull_back(borders(true));
+    assert!(choices(&view_with(&s_clear, &equal)).contains(&open_borders_offer(1)));
     assert!(answer(&view_with(
-        &offered(&s, 1, TreatyKind::OpenBorders, 0),
+        &offered(&s_clear, 1, TreatyKind::OpenBorders, 0),
+        &equal
+    )));
+    // When we are strictly stronger next door (`CALM`: 100 vs 50 at distance 7 <= 10) or have
+    // Pikemen within 5 hexes of Team 1's city (`borders(true)`), outgoing offers are throttled
+    // on non-retry turns (turn 50: 50 % 29 != 1) and retry slowly on turn 59 (59 % 29 == 1),
+    // while incoming offers from the harmless neighbour remain accepted.
+    assert!(!choices(&view_with(&s_clear, &CALM)).contains(&open_borders_offer(1)));
+    assert!(!choices(&view_with(&borders(true), &equal)).contains(&open_borders_offer(1)));
+    assert!(answer(&view_with(
+        &offered(&s_clear, 1, TreatyKind::OpenBorders, 0),
         &CALM
     )));
+    let mut s_retry = borders(true);
+    s_retry.turn = 59;
+    assert!(choices(&view_with(&s_retry, &CALM)).contains(&open_borders_offer(1)));
     // No war beyond: the road leads nowhere, so neither offered nor accepted...
-    let s = borders(false);
-    assert!(!choices(&view_with(&s, &CALM)).contains(&open_borders_offer(1)));
+    let s = pull_back(borders(false));
+    assert!(!choices(&view_with(&s, &equal)).contains(&open_borders_offer(1)));
     assert!(!answer(&view_with(
         &offered(&s, 1, TreatyKind::OpenBorders, 0),
         &CALM
@@ -177,9 +204,9 @@ fn open_borders_go_to_a_harmless_neighbour_whose_land_lies_on_the_road_to_war() 
         &CALM
     )));
     // Without deals the AI never offers them (and the view lists no such order).
-    let mut s = borders(true);
+    let mut s = pull_back(borders(true));
     s.setup.deals = false;
-    assert!(!choices(&view_with(&s, &CALM)).iter().any(|o| matches!(
+    assert!(!choices(&view_with(&s, &equal)).iter().any(|o| matches!(
         o,
         Order::ProposeTreaty {
             kind: TreatyKind::OpenBorders,

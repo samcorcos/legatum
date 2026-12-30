@@ -58,7 +58,7 @@ describe('a melee attack that lands on a later turn', () => {
     expect(container.querySelector('.forecast')!.getAttribute('data-verdict')).toBe('later');
   });
 
-  it('counts the turns when it is further than next turn, on the phone summary too', async () => {
+  it('counts the turns when it is further than next turn, on the touch summary too', async () => {
     const { v, horse, f, target } = await scene();
     render(<ForecastSummary forecast={f} ranged={false} view={v} unit={horse} target={target} reachTurns={3} />);
     expect(container.textContent).toContain('No attack this turn');

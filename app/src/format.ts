@@ -11,7 +11,7 @@ import { STOP_REASON } from './automation';
 // Turn report: events -> human-readable lines, grouped and filterable. Battles are explained
 // with the numbers that decided them (pillar 5: no hidden math).
 import { improvementName, improvementTitle } from './improvements';
-import type { Breakdown, CityView, Event, Faction, Hex, MissionPrize, PlayerId, PlayerView, ProductionItem, Resource, SettledCity, TechId, UnitKind, UpkeepPreview } from './types';
+import type { Breakdown, CityView, Event, Faction, Hex, MissionPrize, PeaceProposal, PlayerId, PlayerView, ProductionItem, Resource, SettledCity, TechId, UnitKind, UpkeepPreview } from './types';
 import { techCardUnlocks, techUnlockSummary } from './ui/techCardUnlocks';
 import { eraName } from './ui/eraResearch';
 import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_REPAIR_PER_TURN, cityCanFire } from './combat';
@@ -30,7 +30,8 @@ import { eventIcon } from './reportIcons';
 import { HOLD_TURNS, holdRule, turnsWord } from './victoryHold';
 import { isAircraft, isDogfight, isFighter, readyNotice } from './airText';
 import { renameSeats } from './buyCity';
-import { pluralName, pluralPeople, upperFirst, verbFor } from './plural';
+import { pluralName, pluralPeople, possessiveName, upperFirst, verbFor } from './plural';
+import { offerAct, type PeaceAct } from './limitedWars';
 import { missionText, prizeGiven } from './missions/catalog';
 
 /** Core `MOVE_STOPPED_PREFIX`: the MoveBlocked reason that stops a move after repeated blocked turns. */
@@ -152,6 +153,10 @@ export interface ReportContext {
   /** A tile by the nearest known city ("2 tiles NE of Brasslock"), or null when none is near. */
   place?(hex: Hex): string | null;
   treatyKind?(id: number): 'Alliance' | null;
+  /** Limited wars: whether the viewer may impose Peace on this team now, or this team on the viewer. */
+  imposing?(team: number): 'ours' | 'theirs' | null;
+  /** What a Peace does (`limitedWars.peaceAct`): read on the board it is answered on, or `signed`, on the one it was signed on. */
+  peaceAct?(p: PeaceProposal, signed: boolean): PeaceAct;
   /** Whether the viewer's team has an Alliance with this team (before or after the turn). */
   allied?(team: number): boolean;
   /** Wars still open after a pair signs Peace. */
@@ -240,6 +245,11 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     // An empire this seat has not met is "an unknown empire" in every line, as in Civ (`unmetTeam`).
     empireName: (team) => (unmetTeam(after, team) ? UNKNOWN_EMPIRE : empireTitle(after, team)),
     treatyKind: (id) => treaties.get(id) ?? null,
+    peaceAct: (p, signed) => { const v = signed ? before : after; return v ? offerAct(v, p) : 'offer'; },
+    imposing: (t) => {
+      const front = after.diplomacy?.limited?.wars?.find((w) => w.enemy === t);
+      return front?.impose ? 'ours' : front?.imposed_on ? 'theirs' : null;
+    },
     ownCityAt: (hex) => after.cities.find((c) => c.owner === after.me && hexEq(c.pos, hex))?.name ?? null,
     allied: (t) => [before, after].some((v) => v?.diplomacy?.relations.some((r) =>
       r.state === 'Alliance' && ((r.a === after.team && r.b === t) || (r.b === after.team && r.a === t)))),
@@ -504,17 +514,6 @@ function battleTone(e: Battle, mine: Mine): Tone {
 export const CITY_STRIKE_RULE = 'Once a turn, before anyone moves, each walled city fires at the enemy military unit with the least health within 2 tiles.';
 
 /** How a city's HP comes back, for its health tooltip, the Guide and the attack forecast. */
-/**
- * The phone city page's defence tip, board-game short (#2183): the Walls bar under its owner's name, where hits land,
- * strength and healing. "Hits land on the Alpine Redoubt first. The city heals 20 health a turn, unless an enemy is next to it or
- * hit it." The strength sum, the Walls level and the carry-over to the garrison are in the Guide.
- */
-export function cityDefenceTip(city: CityView, faction?: Faction): string {
-  const walls = itemName({ kind: 'Building', building: 'Walls' }, faction);
-  const bar = (city.walls_max_hp ?? 0) > 0 ? `Hits land on the ${walls} first. ` : '';
-  return `${bar}The city heals ${CITY_HEAL} health a turn, unless an enemy is next to it or hit it.`;
-}
-
 export const CITY_HEAL_RULE = `A city regains ${CITY_HEAL} health at the end of each turn, unless it took damage that turn or an enemy military unit is next to it. Empty to full takes ${CITY_HP / CITY_HEAL} turns.`;
 /**
  * The Walls tip's rule and live repair status: at most two short sentences, so the tip with its level line stays
@@ -1008,6 +1007,17 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
   // An offer still waiting for its answer: "Peace offer from the Mongols".
   const offerFrom = (p: Parameters<typeof offer>[0]) =>
     `${offerLabel(p)} offer ${ctx.teamId === p.to ? `from ${empire(p.from)}` : ctx.teamId === p.from ? `to ${empire(p.to)}` : `from ${empire(p.from)} to ${empire(p.to)}`}`;
+  // Limited wars: terms that ask for cities are demands, not an offer.
+  const demands = (p: PeaceProposal) => {
+    const act = ctx.peaceAct?.(p, true), whose = (t: number) => (t === ctx.teamId ? 'your' : possessiveName(empire(t)));
+    return act === 'demand' ? `${whose(p.from)} demands` : act === 'surrender' ? `${whose(p.from)} demand for ${whose(p.to)} surrender` : null;
+  };
+  const demanded = (p: PeaceProposal) => {
+    const act = ctx.peaceAct?.(p, false), us = p.from === ctx.teamId;
+    if (act !== 'surrender' && act !== 'demand') return null;
+    const what = act === 'demand' ? `cities${us ? ` from ${empire(p.to)}` : ''}` : `${us ? possessiveName(empire(p.to)) : 'your'} surrender`;
+    return `${us ? 'you demanded' : `${empire(p.from)} ${verbFor(label(p.from), 'demand')}`} ${what}`;
+  };
   // Deals: an offer's Gold, from the viewer's side ("they offer 40 Gold", "you ask 40 Gold"). Between two other
   // empires "they" could be either one, so the sender is named ("Sparta asks 40 Gold").
   const dealGold = (p: { gold?: number; from: number; to: number }) => {
@@ -1302,13 +1312,24 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     }
     case 'WarWearied': {
+      const enemy = e.a === ctx.teamId ? e.b : e.a, by = [e.a, e.b].includes(ctx.teamId ?? -1) ? ctx.imposing?.(enemy) : null;
       const who = e.tired === ctx.teamId ? 'Your people are' : `${empire(e.tired)} ${pluralName(label(e.tired)) ? 'are' : 'is'}`;
-      return diplomacyLine(`${who} tired of War: Peace ${between(e.a, e.b)} comes at the end of turn ${e.ends_turn}`, { weight: 2 });
+      return diplomacyLine(`${who} tired of War: Peace ${between(e.a, e.b)} comes at the end of turn ${e.ends_turn}${
+        by ? ` · ${by === 'ours' ? 'you' : 'they'} may impose it now` : ''}`, { weight: 2, ...(by ? { openInboxTeam: enemy } : {}) });
     }
-    case 'ProposalCreated': return diplomacyLine(`${offerFrom(e.proposal)}${dealGold(e.proposal)} · ${answerWords(e.proposal)} by turn ${e.proposal.respond_by}`, { weight: 1, details: peaceDetails(e.proposal), ...(ctx.teamId === e.proposal.to ? { openInboxTeam: e.proposal.from } : {}) });
+    case 'ProposalCreated': return diplomacyLine(`${demanded(e.proposal) ?? offerFrom(e.proposal)}${dealGold(e.proposal)} · ${answerWords(e.proposal)} by turn ${e.proposal.respond_by}`, { weight: 1, details: peaceDetails(e.proposal), ...(ctx.teamId === e.proposal.to ? { openInboxTeam: e.proposal.from } : {}) });
     case 'ProposalAccepted': case 'ProposalRejected': case 'ProposalWithdrawn': case 'ProposalExpired':
-      return diplomacyLine(`${offer(e.proposal)} ${e.type === 'ProposalRejected' ? 'declined' : e.type.slice(8).toLowerCase()}${e.type === 'ProposalAccepted' && e.proposal.kind === 'Peace' && e.proposal.required_teams?.length ? ` · ended ${peaceWar(e.proposal)}` : ''} · turn ${e.effective_turn}`, { weight: 1, details: e.type === 'ProposalAccepted' ? peaceDetails(e.proposal, true) : [] });
-    case 'ProposalInvalidated': return diplomacyLine(e.reason === COUNTERED ? `${offerFrom(e.proposal)} answered with a counter-offer` : `${offer(e.proposal)} ended: ${rename(e.reason)}`, { weight: 1 });
+      if (e.type === 'ProposalAccepted' && e.proposal.settlement?.imposed) {
+        const { from, to } = e.proposal, us = to === ctx.teamId;
+        const verb = ctx.peaceAct?.(e.proposal, true) === 'annex' ? 'annexed' : 'imposed Peace on';
+        return diplomacyLine(`${from === ctx.teamId ? 'you' : empire(from)} ${verb} ${us ? 'you' : empire(to)}${us ? ': all your cities were occupied, so you couldn’t refuse' : ''} · turn ${e.effective_turn}`, { weight: 2, tone: us ? 'bad' : 'neutral', details: peaceDetails(e.proposal, true) });
+      }
+      if (e.type === 'ProposalAccepted' && ctx.peaceAct?.(e.proposal, true) === 'surrender') {
+        const { from, to } = e.proposal, us = to === ctx.teamId;
+        return diplomacyLine(`${us ? 'you' : empire(to)} surrendered to ${from === ctx.teamId ? 'you' : empire(from)} · turn ${e.effective_turn}`, { weight: 2, tone: us ? 'bad' : 'good', details: peaceDetails(e.proposal, true) });
+      }
+      return diplomacyLine(`${(e.type !== 'ProposalAccepted' && demands(e.proposal)) || offer(e.proposal)} ${e.type === 'ProposalRejected' ? 'declined' : e.type.slice(8).toLowerCase()}${e.type === 'ProposalAccepted' && e.proposal.kind === 'Peace' && e.proposal.required_teams?.length ? ` · ended ${peaceWar(e.proposal)}` : ''} · turn ${e.effective_turn}`, { weight: 1, details: e.type === 'ProposalAccepted' ? peaceDetails(e.proposal, true) : [] });
+    case 'ProposalInvalidated': return diplomacyLine(e.reason === COUNTERED ? `${demands(e.proposal) ?? offerFrom(e.proposal)} answered with a counter-offer` : `${demands(e.proposal) ?? offer(e.proposal)} ended: ${rename(e.reason)}`, { weight: 1 });
     case 'OrderSuperseded': return diplomacyLine(`${possessive(ctx, e.decision.player)} diplomatic order was dropped; ${whom(ctx, e.decision.winner)} gave the order that was used`, {
       weight: 1, players: [e.decision.player, e.decision.winner], details: [
         `The lower-numbered seat's order is used. ${e.decision.winner_order.type} was used; ${e.decision.order.type} was dropped.`,
@@ -1875,7 +1896,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     }
     case 'UnitSpecialized': {
-      // The player's choice, not a fight: filed under Orders (the phone's Empire section), never War.
+      // The player's choice, not a fight: filed under Orders, never War.
       return line('orders', `${unitLabel(ctx, e.unit, e.owner, e.unit_kind)} specialized in ${perkName(e.perk)} (${perkSummary(e.perk)})`, {
         at: e.at,
         players: [e.owner],

@@ -18,7 +18,7 @@ Helper programs around the engine. Everything here is optional for building and 
 | `tools/release/` | Public export, release checks, link checker and license texts. | `ci.yml`, `THIRD_PARTY_NOTICES.md`, `app/` | active |
 | `tools/scenarios/` | Extract, cut, compare and publish saved game states and scenarios. | App scenario tests and loaders, `app/e2e/scenarios.spec.ts` | active |
 | `tools/sim/` | Simulation, combat, `human_bench.py`, and `repin.sh` (regenerates pinned determinism tapes and hashes after an intended rule change). | `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `plans/`, `crates/ai` | active |
-| `tools/ui/` | Phone screen tour and Mac WebKit tooling for UI checks. | `app/e2e/`, workflow skill | active |
+| `tools/ui/` | Mac WebKit tooling for UI checks. | `app/e2e/`, workflow skill | active |
 
 ## Main scripts
 

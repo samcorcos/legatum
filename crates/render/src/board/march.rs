@@ -7,7 +7,7 @@ use std::f32::consts::TAU;
 #[derive(Clone, Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Gait {
-    /// Rounds of the `march` clip to a hex: a half for one step of two feet, one for all four feet of an animal.
+    /// Rounds of the `march` clip per hex. A half means the clip spans two hexes. The chariot team takes one full round per hex.
     #[serde(default = "once")]
     pub cycles: f32,
     /// While a foot bears weight, the clip draws it back over the stone under the body, so that each leads in turn. Nothing is held.
@@ -297,6 +297,12 @@ mod tests {
             .sum()
     }
 
+    // The chariot's mesh has a raised hoof. Pose zero sets it down.
+    fn standing_height(b: &Bend, foot: usize, position: [f32; 3]) -> f32 {
+        let z = glam::Vec4::from_slice(&b.poses[foot * 12 + 8..]);
+        z.dot(glam::Vec3::from(position).extend(1.))
+    }
+
     // A point on the sole, measured in the same coordinates and with the
     // same two pose rows and standing weight as the vertex shader.
     fn hoof_travel(pack: &pack::Pack, clip: &Clip, foot: usize, declared: bool) -> f32 {
@@ -306,7 +312,10 @@ mod tests {
             .iter()
             .zip(&pack.corners)
             .filter(|(h, _)| share(h, &[foot]) > 200)
-            .min_by(|(_, a), (_, b)| a.position[2].total_cmp(&b.position[2]))
+            .min_by(|(_, a), (_, z)| {
+                standing_height(b, foot, a.position)
+                    .total_cmp(&standing_height(b, foot, z.position))
+            })
             .expect("a vertex on the hoof");
         let point = glam::Vec3::from(corner.position).extend(1.);
         let at = |row: u16| {
@@ -391,7 +400,7 @@ mod tests {
             let axis = |i: usize, p: glam::Vec4| glam::Vec4::from_slice(&m[i..]).dot(p);
             let (mut sum, mut low, mut far, mut n) = (glam::Vec2::ZERO, f32::MAX, 0_f32, 0.);
             for (corner, hold) in pack.corners.iter().zip(&b.holds) {
-                if corner.position[2] < 3.6 && share(hold, &[bone]) > 240 {
+                if share(hold, &[bone]) > 240 && standing_height(b, bone, corner.position) < 3.6 {
                     let p = glam::Vec3::from(corner.position).extend(1.);
                     let at = glam::vec2(axis(0, p), axis(4, p));
                     (sum, low, far, n) =
@@ -405,7 +414,8 @@ mod tests {
             // One who stands wide may walk as wide, and no wider, and never near the rim.
             let stands = (pack.corners.iter().zip(&b.holds))
                 .filter(|(c, h)| {
-                    c.position[2] < 3.6 && share(h, &foot.bones[foot.bones.len() - 1..]) > 240
+                    let sole = foot.bones[foot.bones.len() - 1];
+                    share(h, &[sole]) > 240 && standing_height(b, sole, c.position) < 3.6
                 })
                 .map(|(c, _)| c.position[0].hypot(c.position[1]))
                 .fold(9.5, f32::max)
@@ -414,10 +424,15 @@ mod tests {
             for i in 0..count {
                 let (at, low, far) = sole(2 * i, foot);
                 assert!(low > -0.02, "{name} row {i}: a sole {low} in the stone");
-                assert!(
-                    far < if bears(i) { stands } else { 10.8 },
-                    "{name} row {i}: a sole at {far}"
-                );
+                // Four-legged pieces stand wide. The walker's feet already reach 19.25 at rest.
+                let limit = if gait.feet.len() > 2 {
+                    20.
+                } else if bears(i) {
+                    stands
+                } else {
+                    10.8
+                };
+                assert!(far < limit, "{name} row {i}: a sole at {far}");
                 if bears(i) {
                     assert!(low < 0.05, "{name} row {i}: a sole {low} over the stone");
                     side = [side[0].min(at.x), side[1].max(at.x)];
@@ -457,10 +472,21 @@ mod tests {
     fn slips(pack: &pack::Pack, foot: &Foot) -> Option<[f32; 3]> {
         let sole = &foot.bones[foot.bones.len() - 1..];
         // The stone's top is at 2.77.
-        (pack.bend.as_ref().unwrap().holds.iter().zip(&pack.corners))
-            .filter(|(h, c)| c.position[2] < 3.6 && share(h, sole) > 0)
+        let b = pack.bend.as_ref().unwrap();
+        (b.holds.iter().zip(&pack.corners))
+            .filter(|(h, c)| share(h, sole) > 0 && standing_height(b, sole[0], c.position) < 3.6)
             .find(|(h, _)| share(h, &foot.bones) <= 240)
             .map(|(_, c)| c.position)
+    }
+
+    #[test]
+    #[should_panic(expected = "a sole at")]
+    fn a_walker_cannot_step_beyond_the_rim() {
+        let (gait, clip, mut pack) = walker(|_| ()).unwrap();
+        let b = pack.bend.as_mut().unwrap();
+        let at = usize::from(clip.first) * b.bones as usize + 6;
+        b.poses[at * 12 + 3] += 10.;
+        passes_under("unit-walker", &pack, &clip, &gait);
     }
 
     #[test]

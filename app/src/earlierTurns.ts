@@ -1,5 +1,4 @@
-// "Load an earlier turn" (local games only): the rules both the desktop dialog (ui/EarlierTurnDialog.tsx) and the phone
-// page (mobile/pages/EarlierTurnPage.tsx) follow. The turns this browser kept for one game, newest first, below the turn
+// "Load an earlier turn" (local games only): the rules its dialog (ui/EarlierTurnDialog.tsx) follows. The turns this browser kept for one game, newest first, below the turn
 // being left; choosing one opens it at its start, and the turns after it are discarded (store.ts rewindTo).
 import { AUTOSAVE_SLOTS, listCampaignTurns, readAutosaveText, type AutosaveTurn } from './platform/autosaveStore';
 import { endTurn } from './gameOutcome';
@@ -29,18 +28,6 @@ export function earlierTurnForecast(pick: number, current: number, orders: boole
   const turns = `Turns ${pick} ${last - pick === 1 ? 'and' : 'to'} ${last}`;
   return orders ? `${turns} are played again. What you did in them, and your orders this turn, are lost.`
     : `${turns} are played again. What you did in them is lost.`;
-}
-
-/** How long ago a turn was saved: "just now", "12 min ago", "3 hours ago", then the day ("16 Dec"). */
-export function savedAgo(iso: string, now: Date = new Date()): string {
-  const at = new Date(iso);
-  if (Number.isNaN(at.getTime())) return '';
-  const min = Math.floor((now.getTime() - at.getTime()) / 60_000);
-  if (min < 1) return 'just now';
-  if (min < 60) return `${min} min ago`;
-  const hours = Math.floor(min / 60);
-  if (hours < 24) return `${hours} ${hours === 1 ? 'hour' : 'hours'} ago`;
-  return at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 }
 
 /** What the list says when nothing earlier is kept. */

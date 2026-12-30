@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
+import { isWaterTerrain } from '../data';
 import { hexAt } from '../hex';
-import type { UnitView } from '../types';
+import type { Terrain, UnitView } from '../types';
 import { fxUnits, world, type CombatPlan, type Pt } from './combatFx';
 import { HEX_SIZE } from './grid';
 import type { RenderInput } from './render';
@@ -88,7 +89,7 @@ const ME = 18, hex = (i: number) => hexAt(i, 8), middle = world(hex(ME));
 const SIDES = ['E', 'SE', 'SW', 'W', 'NW', 'NE'].map((name, i) => ({ name, x: Math.cos(i * Math.PI / 3) * HEX_SIZE * Math.sqrt(3), y: Math.sin(i * Math.PI / 3) * HEX_SIZE * Math.sqrt(3) }));
 const CONTACT = 400;
 
-interface Scene { town?: boolean; stack?: 0 | 1; turn?: number; zoom?: number; faction?: string; size?: number; tile?: object; met?: boolean }
+interface Scene { town?: boolean; stack?: 0 | 1; turn?: number; zoom?: number; faction?: string; size?: number; tile?: { terrain?: Terrain; [key: string]: unknown }; met?: boolean }
 /** What the poser sends the board, frame by frame, from before a blow until all is at rest. */
 function* played(scene: Scene, side: { x: number; y: number }, struck: boolean, every = 50) {
   const { town = false, stack, turn = 0, zoom = 1.25, faction = 'India', size = 1.05, tile = {}, met = true } = scene;
@@ -154,20 +155,32 @@ const elsewhere: [string, Scene][] = [
   ['first of two on open ground', { stack: 0 }], ['second of two on open ground', { stack: 1 }],
   ['on a natural wonder', { tile: { wonder: 'Uluru' } }], ['at sea', { tile: { terrain: 'Coast' } }], ['for a seat that has not met its empire', { met: false }], ['on a landmark', { tile: { landmark: { building: 'MaribDam', city: 1, of: 0 } } }],
 ];
+const elephantToHorse = 0.65 / 0.85;
 it.each(elsewhere)('stands, charges and keeps its gear as any other rider does %s', (_, scene) => {
   for (const side of SIDES) for (const struck of [false, true]) {
     const own = [...played(scene, side, struck)], other = [...played({ ...scene, faction: 'Rome' }, side, struck)];
     expect(own.length).toBeGreaterThan(20);
-    expect(own.map(f => f.sent), `${side.name}, ${struck}`).toEqual(other.map(f => f.sent));
+    // Only the shove from rest and lean change, and only when this seat actually sees an elephant.
+    const visible = scene.met !== false && !isWaterTerrain(scene.tile?.terrain);
+    const expected = other.map(({ sent }) => {
+      if (!struck || !visible) return sent;
+      const row: unknown[] = [...sent];
+      for (const i of [2, 3, 15, 16]) {
+        const rest = i < 4 ? sent[i + 11]! : 0;
+        row[i] = expect.closeTo(rest + (sent[i]! - rest) * elephantToHorse, 3);
+      }
+      return row;
+    });
+    expect(own.map(f => f.sent), `${side.name}, ${struck}`).toEqual(expected);
   }
 });
 
-it('takes a blow on open ground as any other rider does', () => {
+it('gives less ground than a horse on the same line of impact', () => {
   const moves = (faction: string, side: { x: number; y: number }) => { const all = [...played({ faction }, side, true)].map(f => f.posed); return all.map(p => [p.x - all[0]!.x, p.y - all[0]!.y]); };
   for (const side of SIDES) {
     const own = moves('India', side), other = moves('Rome', side);
     expect(Math.max(...other.map(([x, y]) => Math.hypot(x!, y!))), side.name).toBeGreaterThan(5);
-    own.forEach((p, k) => expect(Math.hypot(p[0]! - other[k]![0]!, p[1]! - other[k]![1]!), `${side.name}, frame ${k}`).toBeLessThan(0.001));
+    own.forEach((p, k) => expect(Math.hypot(p[0]! - other[k]![0]! * elephantToHorse, p[1]! - other[k]![1]! * elephantToHorse), `${side.name}, frame ${k}`).toBeLessThan(0.001));
   }
 });
 

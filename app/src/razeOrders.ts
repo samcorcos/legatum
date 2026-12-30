@@ -1,6 +1,6 @@
 // The raze toggle on one of your captured cities (core `Order::Raze { city, razing }`, rules 151 and 160): where the
-// toggle stands after this turn's orders, and the order edits that turn it on, stop it, or take back either. The desktop
-// city panel (ui/CityPanel.tsx) and the phone's city page (mobile/pages/CityPage.tsx) both give these orders. No JSX.
+// toggle stands after this turn's orders, and the order edits that turn it on, stop it, or take back either. The city
+// panel (ui/CityPanel.tsx) gives these orders. No JSX.
 import type { CityView, Order } from './types';
 
 /** off: not razing and nothing queued; starting: Raze ordered this turn; on: razing; stopping: Stop ordered this turn. */
@@ -24,9 +24,3 @@ export const withRaze = (orders: readonly Order[], city: number, razing: boolean
 /** Take back this turn's raze order (Undo). */
 export const withoutRaze = (orders: readonly Order[], city: number): Order[] =>
   orders.filter((o) => !(o.type === 'Raze' && o.city === city));
-
-/** Why a city of yours offers no Raze: never for an original capital (rules 160); otherwise only a city you captured. */
-export function razeOffered(city: Pick<CityView, 'original_capital'> & { detail?: { captured?: boolean } | null }): 'yes' | 'capital' | 'no' {
-  if (!city.detail?.captured) return 'no';
-  return city.original_capital ? 'capital' : 'yes';
-}

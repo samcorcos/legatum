@@ -88,7 +88,7 @@ export function drawReplayTerrain(
 }
 
 export interface DrawReplayTurnOptions {
-  /** Boost territory tint and border keylines for downscaled video / mobile readability. */
+  /** Boost territory tint and border keylines for downscaled video readability. */
   emphasizeBorders?: boolean;
   /** Optional canvas offset (CSS px) when compositing the map inside a larger 16:9 export frame. */
   offsetX?: number;

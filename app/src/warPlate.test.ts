@@ -4,7 +4,7 @@ import type { BattleForecast, DiplomaticAction, PlayerView } from './types';
 import { withQueuedWars } from './diplomacy';
 import { forecastModel } from './forecastModel';
 import { empireTitle, headNameIfMet, nameIfMet } from './empires';
-import { armyRows, warAttackOutcome, warPlateTerms, warPromptTerms } from './warPlate';
+import { armyRows, warPlateTerms, warPromptTerms } from './warPlate';
 
 const fight = (over: Partial<BattleForecast> = {}): BattleForecast => ({
   attacker_strength: { total: 30, parts: [['Spearman', 30]] }, defender_strength: { total: 10, parts: [['Scout', 10]] }, win_chance: 100, loss_chance: 0,
@@ -17,38 +17,13 @@ function declarable(v: PlayerView, team: number) {
   v.diplomacy = { ...v.diplomacy!, actions: [...v.diplomacy!.actions.filter((a) => !(a.order.type === 'DeclareWar' && a.order.against === team)), declare] };
 }
 
-describe('the war plate forecasts the attack it starts (issue 2142)', () => {
-  it('says what the attack does, with this War and the queued ones in the forecast', async () => {
-    const v = await arenaView('Mongols');
-    const spear = addUnit(v, 0, 'Spearman', { q: 6, r: 5 });
-    const scout = addUnit(v, 2, 'Scout', { q: 7, r: 5 });
-    const team = v.players.find((p) => p.id === 2)!.team;
-    declarable(v, team);
-    const calls: unknown[][] = [];
-    const client = { forecast: (...args: unknown[]) => { calls.push(args); return fight(); } };
-    const prompt = { seat: 0, view: v, unit: spear.id, target: scout.pos, team };
-    const outcome = warAttackOutcome(client, prompt, []);
-    expect(calls[0]?.[5]).toEqual([team]);
-    expect(outcome).toBe('Scout destroyed, you lose 12 health');
-    expect(warPromptTerms(prompt, outcome).attackText).toMatch(/^War starts now\. Your Spearman attacks their Scout: it is destroyed, you lose 12 health\./);
-    // Without a forecast the plate says it plainly, as on desktop.
-    expect(warPromptTerms(prompt).attackText).toMatch(/^War starts now\. Your Spearman attacks their Scout this turn\./);
-    // An untouched side reads the same way on both sides: "<unit> unhurt", without repeating the target name after the colon.
-    const shot = warAttackOutcome({ forecast: () => fight({ expected_damage_to_attacker: 0, expected_damage_to_defender: 30, win_chance: 0 }) }, prompt, []);
-    expect(shot).toBe('Scout loses 30 health, your Spearman is unhurt');
-    expect(warPromptTerms(prompt, shot).attackText).toMatch(/^War starts now\. Your Spearman attacks their Scout: it loses 30 health, your Spearman is unhurt\./);
-  });
-
-  it('says nothing when the War starts later, or there is no forecast', async () => {
-    const v = await arenaView('Mongols');
-    const spear = addUnit(v, 0, 'Spearman', { q: 6, r: 5 });
-    const scout = addUnit(v, 2, 'Scout', { q: 7, r: 5 });
-    const team = v.players.find((p) => p.id === 2)!.team;
-    declarable(v, team);
-    expect(warAttackOutcome({ forecast: () => null }, { seat: 0, view: v, unit: spear.id, target: scout.pos, team }, [])).toBeNull();
-    v.diplomacy!.actions.find((a) => a.order.type === 'DeclareWar' && a.order.against === team)!.effective_turn = v.turn + 1;
-    expect(warAttackOutcome({ forecast: () => fight() }, { seat: 0, view: v, unit: spear.id, target: scout.pos, team }, [])).toBeNull();
-  });
+it('the war plate says what the attack that starts the War does', async () => {
+  const v = await arenaView('Mongols');
+  const spear = addUnit(v, 0, 'Spearman', { q: 6, r: 5 });
+  const scout = addUnit(v, 2, 'Scout', { q: 7, r: 5 });
+  const team = v.players.find((p) => p.id === 2)!.team;
+  declarable(v, team);
+  expect(warPromptTerms({ seat: 0, view: v, unit: spear.id, target: scout.pos, team }).attackText).toMatch(/^War starts now\. Your Spearman attacks their Scout this turn\./);
 });
 
 describe('the Alliances offered with a War', () => {
@@ -112,14 +87,9 @@ describe('War on an empire not met yet (#2805)', () => {
     v.players = v.players.map((p) => (p.id === 2 ? { ...p, faction: 'Rome' as const } : p));
     const team = v.players.find((p) => p.id === 2)!.team;
     declarable(v, team);
-    const client = { forecast: () => fight({ defender_strength: { total: 10, parts: [['Legionary', 10]] } }) };
-    const said = () => warAttackOutcome(client, { seat: 0, view: v, unit: spear.id, target: foe.pos, team }, []);
-    v.diplomacy = { ...v.diplomacy!, met: [team] };
-    expect(said()).toBe('Legionary destroyed, you lose 12 health');
+    const f = fight({ defender_strength: { total: 10, parts: [['Legionary', 10]] } });
     v.diplomacy = { ...v.diplomacy!, met: [] };
-    expect(said()).toBe('Phalangite destroyed, you lose 12 health');
-    // So does the forecast card, down to the table behind "Why?".
-    const card = (view: PlayerView) => { const m = forecastModel(client.forecast(), false, view, spear, foe.pos, []); return [m.defName, m.ownerName, m.strengths.them.parts]; };
+    const card = (view: PlayerView) => { const m = forecastModel(f, false, view, spear, foe.pos, []); return [m.defName, m.ownerName, m.strengths.them.parts]; };
     expect(card(v)).toEqual(['Phalangite', 'Unknown empire', [['Phalangite', 10]]]);
     // Once you have declared that War, every screen names them.
     expect(card(withQueuedWars(v, [team]))).toEqual(['Legionary', 'Rome', [['Legionary', 10]]]);

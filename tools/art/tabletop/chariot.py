@@ -57,7 +57,7 @@ FLOOR = AXLE[2] + 0.75
 HORSES = {"left": (5.55, 6.7), "right": (-5.55, 6.7)}
 
 # The clips. The page sends the arrow off 0.35 of the way through a shot (CONTACT in app/src/map/unitPoses.ts): a whole row.
-SHOT, LOOSES, STEPS, FALLS, STANDS = 41, 14, 20, 14, 16
+SHOT, LOOSES, STEPS, FALLS, STANDS = 41, 14, 16, 14, 16
 TAKES, CLEARS, NOCKS = 21, 26, 31  # The hand is at the quiver; the next arrow is out of it, and on the string.
 
 
@@ -1200,23 +1200,31 @@ class Horse:
         return out
 
 
-# When each foot leaves the stone in a round of the trot, and for how much of it. The right horse is this much ahead.
-LIFTS, SWING, APART = {"fore_l": 0.0, "hind_r": 0.02, "fore_r": 0.5, "hind_l": 0.52}, 0.44, 0.10
+# Diagonal pairs alternate (Clayton and Hobbs, https://doi.org/10.3390/ani9100763).
+# The horses are mirror images. Offset the right by half a round so their left hooves move together.
+LIFTS = {"fore_l": 0.75, "hind_r": 0.75, "fore_r": 0.25, "hind_l": 0.25}
+SWING, APART = 0.5, 0.5
+
+
+def rise_at(phase):
+    # Leave room to straighten the supporting legs at either end of the stride.
+    return -1.35 - 0.18 * math.cos(2 * math.tau * phase)
 
 
 def trot(horse, phase):
-    """A collected trot: the fore of one side and the hind of the other swing together. A foot that is down does not move at all, for
-    the stone carries the team; the renderer holds it there by the `gait` in the manifest."""
+    """The fetlock goes back under the body at a steady speed, then the hoof folds and reaches ahead."""
     lifts = {}
     for leg, start in LIFTS.items():
         s = ((phase - start) % 1) / SWING
-        if s >= 1:
-            continue
-        up, fore = math.sin(math.pi * s) ** 1.4, leg.startswith("fore")
-        lifts[leg] = ((0, -(1.5 if fore else 1.2) * math.sin(math.tau * s) * math.sin(math.pi * s), (3.5 if fore else 2.3) * up),
-                      -(78 if fore else 46) * math.sin(math.pi * s ** 0.8) ** 1.5)
+        fore = leg.startswith("fore")
+        # Centre the swing under the shoulder or just behind the hip. The sculpt stands with its hind legs apart.
+        center = JOINT[LEGS[leg][0]][1] - (0 if fore else 1.4)
+        reach = 4.2 if fore else 5.0
+        ahead = center - PLANTED[leg][0][1] + reach * (2 * smooth(s) - 1 if s < 1 else 3 - 2 * s)
+        up = math.sin(math.pi * s) ** 1.4 if s < 1 else 0
+        lifts[leg] = ((0, ahead, (4.6 if fore else 3.8) * up), -(58 if fore else 36) * up)
     beat = math.tau * 2 * phase
-    rise = -0.38 + 0.34 * math.cos(beat - 1.4)
+    rise = rise_at(phase)
     body = shift(0, 0, rise) @ turn((1, 0, 0), 0.7 * math.sin(beat - 0.6), (0, 0, 20)) @ turn((0, 1, 0), 0.8 * math.sin(math.tau * phase), (0, 0, 20))
     return horse.pose(body, (2.6 * math.sin(beat - 2.2) - 1.0, 0), (-2.4 * math.sin(beat - 2.8), 0), (-9 + 3 * math.sin(beat), 7 * math.sin(math.tau * phase)), lifts,
                       (7 * math.sin(beat - 3.6) + 5, 3 * math.sin(math.tau * phase)))
@@ -1817,7 +1825,7 @@ def movements(elephant, team, points, holds):
     for i in range(STEPS):
         t = i / STEPS
         # The car tips about its axle as the withers under the yoke rise and fall, and the crew ride it with loose knees.
-        ride = (-0.30 + 0.26 * math.cos(math.tau * 2 * t - 1.6)) * HORSE
+        ride = rise_at(t) * HORSE
         tilt = turn((1, 0, 0), math.degrees(ride / 26), AXLE)
         bounce = np.array([0.18 * wave(t, 1, 0.1), 0.10 * wave(t, 2, 0.3), 0.22 * wave(t, 2, 0.35) - 0.25])
         crew = archer(WATCHES + 2 * wave(t, 1, 0.2), sway=bounce) | driver(rein=0.28 * wave(t, 2, 0.1), sway=bounce * (-1, 1, 1), lean=11 + 1.5 * wave(t, 2, 0.4), nod=6 - 1.5 * wave(t, 2, 0.45))
@@ -1858,7 +1866,7 @@ def movements(elephant, team, points, holds):
         crew = archer(WATCHES + 3.0 * wave(t, 1, 0.1), sway=breath, low=math.radians(1.6) * wave(t, 2, 0.2), pull=0.12 * wave(t, 2)) | driver(rein=0.12 * wave(t, 2, 0.3), look=20 * wave(t, 1, 0.55), sway=breath * (-1, 1, 1), lean=9 + 1.2 * wave(t, 2, 0.1))
         rows.append(row(crew, horses))
     clips, first = {}, 1
-    for name, count, more in (("strike", SHOT, {"hit": LOOSES / (SHOT - 1), "seconds": 1.0}), ("march", STEPS, {"loop": True, "seconds": 0.8, "stride": 62.354}),
+    for name, count, more in (("strike", SHOT, {"hit": LOOSES / (SHOT - 1), "seconds": 1.0}), ("march", STEPS, {"loop": True, "seconds": 0.5, "stride": 62.354}),
                               ("fall", FALLS, {"seconds": fall["seconds"]}), ("idle", STANDS, {"loop": True, "seconds": 7.0})):
         clips[name] = {"count": count, "first": first} | more
         first += count
@@ -1871,7 +1879,7 @@ def gait():
             for side, ahead in (("left", 0), ("right", APART)) for leg, start in LIFTS.items()]
     wheels = [{"bone": B[f"wheel.{side}"], "axle": [round(float(v), 3) for v in AXLE + (s * CAR["track"] / 2, 0, 0)], "radius": round(RADIUS, 3)}
               for side, s in (("left", 1), ("right", -1))]
-    return {"cycles": 1, "feet": feet, "wheels": wheels}
+    return {"cycles": 1, "passes": True, "feet": feet, "wheels": wheels}
 
 
 def whole_arrow(holds, order, levels):

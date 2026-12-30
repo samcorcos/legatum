@@ -1,3 +1,4 @@
+import { demandName } from '../limitedWars';
 import { isWonderRelease, withoutOrderAt } from '../missions/plan';
 import { isPaused } from '../pause';
 import { keepTurns } from '../format';
@@ -80,9 +81,8 @@ function PendingOrderList({ orders, errors, automated, view, busy, eliminated, e
 
 export { confirmEndTurn, readyAndPass, requestReady } from '../turnReady';
 
-/** `phoneDetails` draws This turn's list on its own, with its rows and End turn anyway (the desktop console's rail;
- * the name is from the old phone sheet it was built for). */
-export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?: boolean; onDone?: () => void; race?: ReactNode }) {
+/** `railList` draws This turn's list on its own, with its rows (the desktop console's rail). */
+export function SeatBar({ railList = false, onDone, race }: { railList?: boolean; onDone?: () => void; race?: ReactNode }) {
   const views = useGame((s) => s.views);
   const observerActive = useGame((s) => s.observer.active);
   const spectator = useGame((s) => s.spectator);
@@ -114,7 +114,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
   // An alarm still waiting for your fights is not on screen yet, so the dock keeps Return meanwhile (#2241).
   const fightsFirst = useStoryWaits();
   const alarmUp = useGame((s) => pendingAlarms(s).length > 0) && !fightsFirst;
-  // The hook runs on every render; the layout flags only gate its result (a flag gating the call crashed at 700 -> 699 px, #1926).
+  // The hook runs on every render; the layout flags only gate its result (a flag gating the call crashed, #1926).
   const welcomeUnseen = useAdvisor((s) => s.enabled && !s.seen.includes('welcome'));
   const advisorWelcome = !touch && welcomeUnseen && views?.[seat]?.turn === 1;
   const returnOwned = alarmUp || advisorWelcome || (!!moment && moment.tier !== 'minor' && !momentDeferred);
@@ -204,7 +204,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
     const call = view.diplomacy?.calls?.find((c) => c.id === next.id);
     cta = call
       ? { label: 'Answer call to arms', sub: `${teamName(view, call.ally)} · war on ${withThe(teamName(view, call.target))} · by turn ${call.respond_by}`, onClick: goToPending, kind: 'todo' }
-      : { label: 'Answer offer', sub: offer ? `${teamName(view, next.team)} · by turn ${offer.respond_by}` : next.label, onClick: goToPending, kind: 'todo' };
+      : { label: offer && demandName(view, offer) ? 'Answer demands' : 'Answer offer', sub: offer ? `${teamName(view, next.team)} · by turn ${offer.respond_by}` : next.label, onClick: goToPending, kind: 'todo' };
   } else if (next?.kind === 'siege') {
     // A city an enemy can strike next turn outranks every routine decision (user, 2026-10-08).
     const alarm = alarms.find((a) => a.cityId === next.id);
@@ -247,8 +247,8 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
   // Beside the race, a This Turn with nothing in it (no report link, order, seat or review) is only a heading over
   // "0 orders": it hides (sidebar.css also waits for no siege or air card) until it has something to show.
   const quiet = eliminated
-    ? !remote && !report && !phoneDetails
-    : !showOrders && !!race && !phoneDetails && !report && !remote && humans.length <= 1 && !bankruptcy && !wounded.length && seatOrders.length + automated.length === 0;
+    ? !remote && !report && !railList
+    : !showOrders && !!race && !railList && !report && !remote && humans.length <= 1 && !bankruptcy && !wounded.length && seatOrders.length + automated.length === 0;
   const details = eliminated ? (
     <div id="turn-details" className={`turn-details${quiet ? ' quiet' : ''}`}>
       <PanelHead title={remote ? 'Room Progress' : 'Observing'} sub={report ? <LastTurnButton /> : undefined} />
@@ -258,21 +258,21 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
     </div>
   ) : <div id="turn-details" className={`turn-details${quiet ? ' quiet' : ''}`}>
       {/* Once a turn has resolved, the subtitle line becomes the way back to its report. */}
-      <PanelHead title="This Turn" sub={report && !phoneDetails ? <LastTurnButton /> : race || phoneDetails ? undefined : remote ? 'Every seat plans at once' : 'Plan, then end the turn'} />
+      <PanelHead title="This Turn" sub={report && !railList ? <LastTurnButton /> : race || railList ? undefined : remote ? 'Every seat plans at once' : 'Plan, then end the turn'} />
       {/* Everything that grows (seats, cities, orders, reviews) scrolls in this body on desktop, so
           the turn's primary action below stays pinned in view (styles.css, "Seats, orders"). */}
       <div ref={body} className={`turn-body${bodyScrolls ? ' scrolls' : ''}`}>
       {/* The rail's This Turn lists what the End turn check would name, each row opening its decision, then the way
           back to the last turn's report as a row of its own. */}
-      {phoneDetails && decisions.length > 0 && <section className="phone-turn-pending" aria-label="Still needs you">
+      {railList && decisions.length > 0 && <section className="rail-turn-pending" aria-label="Still needs you">
         <h4 className="lbl">{decisions.length === 1 ? 'Still needs you' : `${decisions.length} still need you`}</h4>
         <ul>{decisions.map((d) => <li key={`${d.kind}-${'id' in d ? d.id : 'action' in d ? d.action : ''}`}>
-          <button type="button" className="phone-turn-row" disabled={!!busy || ready[seat]} onClick={() => { onDone?.(); useGame.getState().openDecision(d); }}>
-            <span>{decisionRowLabel(view, d)}</span><span className="phone-turn-chev" aria-hidden="true">›</span>
+          <button type="button" className="rail-turn-row" disabled={!!busy || ready[seat]} onClick={() => { onDone?.(); useGame.getState().openDecision(d); }}>
+            <span>{decisionRowLabel(view, d)}</span><span className="rail-turn-chev" aria-hidden="true">›</span>
           </button>
         </li>)}</ul>
       </section>}
-      {phoneDetails && report && <LastTurnButton className="phone-turn-row" />}
+      {railList && report && <LastTurnButton className="rail-turn-row" />}
       {/* A city under attack is the turn's first concern: its card leads the body, outside the collapsed details. */}
       <SiegeAlerts />
       <TradeAlerts view={view} />
@@ -282,7 +282,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
       {remote && net && <OnlineSeats />}
       <CityList view={view} />
       {/* The rail's list leaves out an empty orders list: "Pending orders 0" says nothing a player can act on. */}
-      {!(phoneDetails && seatOrders.length + automated.length === 0 && myErrors.length === 0) && <div className="orders-box">
+      {!(railList && seatOrders.length + automated.length === 0 && myErrors.length === 0) && <div className="orders-box">
         <button className="orders-toggle" aria-expanded={showOrders} aria-controls="pending-orders" onClick={() => setShowOrders(!showOrders)}>
           {/* The same disclosure mark as Cities above: a lone accent chevron read as a red dot. */}
           <span className={`orders-disclosure${showOrders ? ' open' : ''}`} aria-hidden="true">▶</span>
@@ -316,16 +316,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
   const countdown = remote && !view.finished && net?.turnSecondsLeft != null && <div className="turn-countdown" role="timer">
     {disconnected ? held && !eliminated ? 'Timer unavailable' : `Timer unavailable · ${connectionWord(net).toLowerCase()}` : `${isPaused(net) ? 'Paused with' : 'Turn ends in'} ${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')}${isPaused(net) ? ' left' : ''}`}
   </div>;
-  const phoneEndAnyway = phoneDetails && decisions.length > 0 && !ready[seat] && !view.finished && (
-    <div className="phone-turn-anyway-foot">
-      {/* Quiet pinned footer so ending early stays reachable even when pending rows scroll; still asks first. */}
-      <button type="button" className="phone-turn-anyway" data-testid="phone-end-anyway"
-        onClick={() => { onDone?.(); readyAndPass(); }} disabled={!!busy || !!disconnected || resolvingToEnd}>
-        {!remote && humans.length === 1 ? 'End turn anyway' : 'Ready anyway'}
-      </button>
-    </div>
-  );
-  if (phoneDetails) return <div className="phone-turn-details">{countdown}{details}{observerControl}{phoneEndAnyway}</div>;
+  if (railList) return <div className="rail-turn-details">{countdown}{details}{observerControl}</div>;
   // Pillar 9: a rival city's card offering an attack makes that attack the one primary, so the turn's
   // call to action steps back while the card is open (a broken order still outranks it).
   const selectedCity = selection?.kind === 'city' ? view.cities.find((c) => c.id === selection.id) : undefined;

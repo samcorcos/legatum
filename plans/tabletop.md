@@ -6,8 +6,8 @@ and test the 3D map: `map-surface.md`.
 ## One view, owned by the renderer
 
 `crates/render` owns the camera: aim, zoom, lean, turn and field of view. It gives the matrix, turns a point on the board into a
-point on the screen, and turns a point on the screen into a hex by following the line of sight to the ground. The browser and
-later the native apps ask it; none has its own sum. The page's present flat view is the 2D map's and stays there.
+point on the screen, and turns a point on the screen into a hex by following the line of sight to the ground. The browser
+asks it and has no sum of its own. The page's present flat view is the 2D map's and stays there.
 
 | What | How it is drawn |
 | --- | --- |

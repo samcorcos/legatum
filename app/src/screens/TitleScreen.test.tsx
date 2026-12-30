@@ -516,13 +516,12 @@ it.each([
 });
 
 it.each([
-  ['Settings', '.title-settings button', false],
-  ['Sign in', '.title-account-trigger', false],
-  ["A phone's Settings", '.title-gear', true],
+  ['Settings', '.title-settings button'],
+  ['Sign in', '.title-account-trigger'],
 ])(
-  '%s takes the focus before its window opens, so closing the window gives it back', async (_name, selector, phone) => {
+  '%s takes the focus before its window opens, so closing the window gives it back', async (_name, selector) => {
     setAccountsUrlForTest('https://accounts.playlegatum.com');
-    await show(<TitleScreen phone={phone} />);
+    await show(<TitleScreen />);
     // Neither Safari nor happy-dom focuses a clicked button. The dialog's own fields come second: a browser can't focus
     // them until it is open, though happy-dom can.
     const focused: (EventTarget | null)[] = [];

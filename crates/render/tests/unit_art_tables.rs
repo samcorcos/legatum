@@ -1,7 +1,7 @@
-//! The native map's unit art tables copy the web's by hand (`app/src/unitArt.ts` `UNIT_ART` and `FACTION_ART`,
+//! The Rust map's unit art tables copy the web's by hand (`app/src/unitArt.ts` `UNIT_ART` and `FACTION_ART`,
 //! `app/src/data.ts` `FACTION_UNIT_ICON`). This reads those TypeScript tables and checks every entry against
 //! `unit_art`, `unit_art_slug` and `unit_icon`, so a faction special added on the web cannot quietly fall back to
-//! the plain unit's painting in the apps (art review of PR 2313).
+//! the plain unit's painting there (art review of PR 2313).
 
 use legatum_core::types::{Faction, UnitKind};
 use legatum_render::pieces::art::{unit_art, unit_art_slug, unit_icon};
