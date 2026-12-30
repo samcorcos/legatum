@@ -10,7 +10,8 @@ import { key, objectAt, withMissions, type MissionRecord } from './missionSave';
 export const RACERS = { celts: 5, mongols: 6, sparta: 7 } as const;
 export const TURN = 203;
 
-/** `end` 0: done on the turn the hold began. `counts`: each deed's count, 0 for one the map itself shows. `taken`: cities captured for it. */
+/** `end` 0: done on the turn the hold began. `counts`: each deed's count that day, 0 for one the map itself shows, and
+ *  `taken`: cities captured for it. The engine clears both when a mission is done, so only the test uses them. */
 type Done = [chapter: number, route: number, city: number, name: string, started: number, end: number, counts: number[], taken?: number[]];
 export const HISTORY: Record<number, readonly Done[]> = {
   [RACERS.celts]: [
@@ -36,19 +37,22 @@ export const HISTORY: Record<number, readonly Done[]> = {
   ],
 };
 interface City { buildings: string[]; walls_level?: number; walls_upgrades?: number }
-/** What those missions left standing. A University takes the Library's place, and a Bank the Market's. */
-const build = (add: string, instead?: string) => (c: City) => { c.buildings = [...c.buildings.filter((b) => b !== instead), add]; };
+/** What those missions left standing, prizes included. An upgrade takes the place of the building it improves. */
+const build = (...added: (string | [building: string, instead: string])[]) => (c: City) => {
+  for (const one of added) { const [building, instead] = [one].flat(); c.buildings = [...c.buildings.filter((b) => b !== instead), building!]; }
+};
 const BUILT: Record<number, Record<number, (c: City) => void>> = {
-  [RACERS.celts]: { 19: build('University', 'Laboratory') },
-  [RACERS.mongols]: { 16: build('Bank', 'Market'), 17: build('GrandCanal'), 20: build('University'), 24: build('Bank', 'Market'), 32: build('YamRelayStation') },
-  [RACERS.sparta]: { 22: build('Agoge'), 23: (c) => { c.walls_level = 1; c.walls_upgrades = 2; } },
+  [RACERS.celts]: { 19: build(['University', 'Laboratory'], ['StockExchange', 'Market']), 26: build(['Bank', 'Market'], ['Factory', 'Workshop']) },
+  [RACERS.mongols]: { 6: build(['Forge', 'Workshop']), 16: build(['Bank', 'Market']), 17: build('GrandCanal'), 20: build('University'), 24: build(['StockExchange', 'Market']), 32: build('YamRelayStation') },
+  [RACERS.sparta]: { 10: build('Roadworks', ['Mill', 'Granary']), 13: build(['Bank', 'Market']), 22: build('Agoge', ['Factory', 'Workshop']), 23: (c) => { c.walls_level = 1; c.walls_upgrades = 2; } },
 };
 /** The Mongols' two monuments, each on its city's own land. */
 const MONUMENTS = [{ building: 'GrandCanal', city: 17, q: -4, r: 19 }, { building: 'YamRelayStation', city: 32, q: 7, r: 13 }];
+/** Only Sparta's is a deed done once and for all; the others are read from the map and the last call. */
 const GREAT_DEEDS: Record<number, Record<string, unknown>> = {
-  [RACERS.celts]: { faction_goal_done: true },
-  [RACERS.mongols]: { faction_goal_done: true, great_work_completed: 'GrandCanal', hall_city: 32 },
-  [RACERS.sparta]: { faction_goal_done: true },
+  [RACERS.celts]: { faction_goal_done: false, wild_called_turn: 149 },
+  [RACERS.mongols]: { faction_goal_done: false, great_work_completed: 'GrandCanal', great_work_holder: RACERS.mongols, hall_city: 32 },
+  [RACERS.sparta]: { faction_goal_done: true, veterans_retired: 3 },
 };
 
 /** Change one small object of the save in place: the rest of its text keeps its u64 words. */
@@ -79,8 +83,8 @@ export function raceSave(turnsHeld: Record<number, number>, { from = readSaveFil
   const file = JSON.parse(from) as { game: string };
   let game = file.game;
   for (const [seat, turns] of Object.entries(turnsHeld).map(([s, n]) => [+s, n] as const)) {
-    const missions = Object.fromEntries(HISTORY[seat]!.filter(([chapter]) => turns > 0 || chapter < 5).map(([chapter, route, city, city_name, started, end, counts, taken]): [number, MissionRecord] =>
-      [key(chapter, route), { city, city_name, started, base_population: 2, done: end || TURN - turns, scoring: true, counts, ...(taken && { taken }) }]));
+    const missions = Object.fromEntries(HISTORY[seat]!.filter(([chapter]) => turns > 0 || chapter < 5).map(([chapter, route, city, city_name, started, end]): [number, MissionRecord] =>
+      [key(chapter, route), { city, city_name, started, base_population: 2, done: end || TURN - turns, scoring: true, counts: [] }]));
     for (const [city, change] of Object.entries(BUILT[seat]!)) game = edit(game, game.indexOf(`"${city}":{"bought"`) + city.length + 3, change);
     if (seat === RACERS.mongols) for (const { building, city, q, r } of MONUMENTS) {
       // The save's rows are offset: a tile's column is q + r / 2.

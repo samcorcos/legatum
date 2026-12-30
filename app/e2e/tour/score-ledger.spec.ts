@@ -137,7 +137,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     } else {
       // The heights either side of the one-line layout: the second countdown, two lines long for an unmet empire, is never cut.
       await setUnmet(true);
-      for (const height of [701, 781, 899, 900]) {
+      for (const height of [701, 801, 899, 900]) {
         await page.setViewportSize({ width: size.width, height });
         await expect.poll(async () => {
           const box = (await page.locator('.right-sidebar .sidebar-scroll').boundingBox())!, last = (await strips.last().boundingBox())!;
@@ -161,7 +161,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
 
   // Lucerne is under attack in this save. Whoever holds the VP target, the race panel and This Turn show whole without a scroll (#2462).
   const wholeBesideAlert = async (page: Page, who: string) => {
-    for (const height of size.height === 600 ? [600] : [701, 720, 780, 781, 860, 861, 900, 930, 931]) {
+    for (const height of size.height === 600 ? [600] : [701, 720, 800, 801, 860, 861, 900, 1080, 1081]) {
       await page.setViewportSize({ width: size.width, height });
       await expect.poll(() => page.locator('.right-sidebar').evaluate((bar) => {
         const box = (sel: string) => bar.querySelector(sel)!.getBoundingClientRect();
@@ -220,19 +220,25 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     }
   });
 
-  // The tallest cards keep every control the advisor names: begin a mission, two under way, and the people's own act (#4234).
-  for (const [who, turns, options] of cases.slice(0, 2)) test(`a city under attack, ${who} holding and missions under way: every mission control stays`, async ({ page }) => {
-    const past = (city: number, city_name: string, started: number, done: number) => ({ city, city_name, started, base_population: 2, done, scoring: true as const, counts: [0, 0, 0] });
-    const from = missionSave({ faction: 'Celts', missions: { [key(1, 1)]: past(14, 'Biel', 60, 80), [key(2, 1)]: past(28, 'Bern', 90, 110), [key(3, 1)]: past(28, 'Bern', 120, 150),
-      [key(4, 1)]: active(28, 'Bern', 2, [0, 0, 0]), [key(4, 2)]: active(37, 'St. Gallen', 2, [0, 0, 0]) } });
-    await openHolds(page, turns, { ...options, from });
+  // The tallest cards keep every control the advisor names: two missions under way and the people's own act (#4234).
+  const both: (typeof cases)[number] = ['two rivals', { [mongols]: 3, [celts]: 8 }, { metCelts: true }];
+  const acts: [faction: string, chapter: number, holding: (typeof cases)[number], name: string, oneCanBegin?: true][] = [['Celts', 4, cases[0]!, 'hold'], ['Celts', 4, cases[1]!, 'peace'], ['Celts', 4, both, 'two-holds'], ['Celts', 4, both, 'two-holds-one-ready', true], ['Athens', 4, both, 'athens'], ['Sparta', 5, both, 'sparta']];
+  for (const [faction, chapter, [who, turns, options], name, oneCanBegin] of acts) test(`a city under attack, ${who} holding and ${oneCanBegin ? 'one mission' : 'two missions'} of ${faction} under way: every mission control stays`, async ({ page }) => {
+    const past = (city: number, city_name: string, started: number, done: number) => ({ city, city_name, started, base_population: 2, done, scoring: true as const, counts: [] });
+    const missions = { [key(1, 1)]: past(14, 'Biel', 60, 80), [key(2, 1)]: past(28, 'Bern', 90, 110), [key(3, 1)]: past(28, 'Bern', 120, 150), ...(chapter > 4 && { [key(4, 1)]: past(28, 'Bern', 160, 190) }),
+      [key(chapter, 1)]: active(28, 'Bern', 2, [0, 0, 0]), ...(!oneCanBegin && { [key(chapter, 2)]: active(37, 'St. Gallen', 2, [0, 0, 0]) }) };
+    // This save's player has done a great deed already: here it is still to do.
+    await openHolds(page, turns, { ...options, from: missionSave({ faction, missions }).replace('\\"faction_goal_done\\":true', '\\"faction_goal_done\\":false') });
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await expect(page.locator('.lr-coalition-card')).toBeVisible();
     const card = page.getByTestId('sidebar-missions');
-    for (const control of [card.getByTestId('open-missions'), card.getByTestId('side-mission-4-1'), card.getByTestId('side-mission-4-2'), card.locator('.goal-action-btn')]) await control.click({ trial: true });
+    for (const control of [card.getByTestId('open-missions'), card.getByTestId(`side-mission-${chapter}-1`), card.getByTestId(oneCanBegin ? 'mission-ready' : `side-mission-${chapter}-2`)]) await control.click({ trial: true });
+    // Sparta's waits for a veteran: a short window says why in the button's place.
+    const act = card.locator('.goal-action-btn');
+    if (faction === 'Sparta' && size.height === 600) { await expect(act).toBeHidden(); await expect(card.locator('.goal-action-why')).toBeInViewport({ ratio: 1 }); } else if (faction !== 'Sparta') await act.click({ trial: true });
     await wholeBesideAlert(page, who);
     await page.mouse.move(4, 300);
-    await shot(page, size, who === 'an enemy' ? '80i-race-hold-mission-controls' : '80i-race-peace-mission-controls');
+    await shot(page, size, `80i-race-${name}-mission-controls`);
   });
 
   test('a hold in progress: turns left under the holder VP', async ({ page }) => {
