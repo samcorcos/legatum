@@ -34,6 +34,9 @@ async function start({ offer, war, edit }: { offer?: Partial<PeaceProposal>; war
   if (war || offer?.kind === 'Peace') Object.assign(s.diplomacy!.relations.find((r) => r.a === 0 && r.b === 1)!, { state: 'War', war_id: 1, declarers: [1], effective_turn: 1, version: 0 });
   s.diplomacy!.proposals = offer ? [{ ...base, ...offer } as PeaceProposal] : [];
   view = client.view(0);
+  // They have an Iron to lease, and their offer can be accepted.
+  view.diplomacy.spare_supply = Object.fromEntries(view.players.map((p) => [p.id, { Iron: 2 }]));
+  for (const a of view.diplomacy.actions) if (a.order.type === 'RespondToProposal') a.blocked_reason = null;
   if (war) view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, conquests: [], wars: [{ enemy: 1, mine: tired, theirs: tired, joiners: [], enemy_joiners: [], cities: [], ...war }] };
   edit?.(view);
   const suggest = (_me: number, _to: number, kind: TreatyKind) => quote(kind);
@@ -189,10 +192,8 @@ it('Drop a treaty works for Food on either side', async () => {
   expect($('deal-drop')!.textContent).toBe('Drop Open Borders');
 });
 
-it('an ordinary Peace says Offer Peace, refused or not', async () => {
-  for (const acceptable of [true, false]) {
-    quote = () => ({ acceptable, gold: 0, affordable: true });
-    await start({ war: {} });
-    expect($('deal-propose')!.textContent).toBe('Offer Peace');
-  }
+it.each([true, false])('an ordinary Peace says Offer Peace (they would sign: %s)', async (acceptable) => {
+  quote = () => ({ acceptable, gold: 0, affordable: true });
+  await start({ war: {} });
+  expect($('deal-propose')!.textContent).toBe('Offer Peace');
 });

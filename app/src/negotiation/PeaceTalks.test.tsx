@@ -13,12 +13,16 @@ import { PeaceTalksLayer, RaceLayer } from '../mobile/pages/race/RaceLayer';
 import type { Moment } from '../celebrate/moments';
 import type { ClaimView, PlayerView } from '../types';
 
+let clock = 0;
 let host: HTMLDivElement, root: Root, client: FixtureClient;
 const render = () => act(() => root.render(<CelebrationProvider><PeaceTalks /></CelebrationProvider>));
 const press = (label: string) => act(() => [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.startsWith(label))!.click());
 
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  // Each test starts long after the last one's clicks: the double-click guard outlives a table.
+  clock += 10_000;
+  vi.spyOn(performance, 'now').mockReturnValue(clock);
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) { this.setAttribute('open', ''); };
   HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) { this.removeAttribute('open'); };
