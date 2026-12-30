@@ -1,8 +1,6 @@
 //! Research and sources: `docs/design/missions/celts.md`.
 use super::prelude::*;
-use crate::types::UnitKind::{
-    Arquebusier, Artillery, Crossbowman, Howitzer, Pikeman, Rifleman, Spearman,
-};
+use crate::types::UnitKind::{Arquebusier, Crossbowman, Howitzer, Pikeman, Rifleman, Spearman};
 
 pub(super) const TREE: Tree = Tree {
     title: "The edge of the map",
