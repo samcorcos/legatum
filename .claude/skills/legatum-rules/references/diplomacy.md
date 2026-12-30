@@ -451,7 +451,7 @@ says whether it is on.
     incoming response in the sender→AI direction (`incoming_treaty_legal`, so an AI's own betrayal cooldown against the
     player does not block quoting the player's incoming Alliance offer, while a player betrayal against the AI is refused),
     runs the shared live response preparation (`diplomacy.rs::prepare_and_answer_incoming`, `response_base_score`) on a
-    read-only brain copy (including `ScriptedBrain`'s opponent assessment / campaign memory selection), and checks Easy's seeded response lapse (`difficulty::order_lapses`), returning `NoAnswer`
+    read-only brain copy (including `ScriptedBrain`'s opponent assessment / campaign memory selection), and checks the seeded response lapse (`difficulty::order_lapses`, which no level uses since 2026-12-30), returning `NoAnswer`
     distinctly from `Refused`. For moneyless Inca pairs (`no_gold_rules`, #1406 / PR #1408),
     `crates/wasm/src/lib.rs::suggest_deal_with_resources` checks the exact proposer player (`from_id`) and every living
     member of the recipient team (`to_team`), while the internal team-only `suggest_deal_gold_with_resources` checks any
