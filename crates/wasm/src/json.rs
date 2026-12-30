@@ -227,7 +227,7 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-198 saved state as a current (rules-199) one, for analysis that starts from
+/// Read a rules-49 to rules-199 saved state as a current (rules-200) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
 /// (`save_version` 49 to 198) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). A state
@@ -703,8 +703,9 @@ mod tests {
         // Rules 196: Mission prizes count for supply the turn they arrive; score history in Blitz (#4056, #2235).
         // Rules 197: No building over an idle tier; pact declarations replace junk diplomacy (#3967, #4088).
         // Rules 198: A slain occupation garrison can return a city. No new required fields.
-        // Rules 199: An occupied city can be razed (#4196). Save shape unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 199);
+        // Rules 199: New maps group late resources in fields. Save shape unchanged.
+        // Rules 200: An occupied city can be razed (#4196). Save shape unchanged.
+        assert_eq!(legatum_core::RULES_VERSION, 200);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);

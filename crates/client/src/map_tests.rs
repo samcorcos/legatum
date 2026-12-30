@@ -1,16 +1,26 @@
-//! Tests for the map's marks and taps (`marks`, `map_tap`), which the iPhone and the web's Rust map share.
+//! Tests for the map's marks and taps (`marks`, `map_tap`), which the web's Rust map draws and follows.
 
 use crate::PointerIntent;
 use crate::intent::{TapMode, TapOrder};
 use crate::map_tap::{MapTap, confirmed_order, map_tap};
 use crate::marks::{
-    OrderMark, PendingLine, Picked, Pointer, TagTone, UnitMark, preview_destination,
-    strength_marks, target_tag, turn_marks, turn_marks_with,
+    OrderMark, PendingLine, Picked, Pointer, TurnMarks, UnitMark, preview_destination,
+    strength_marks, turn_marks_with,
 };
 use crate::tests::{city, game_with, hex, terrain, unit, unit_view, view_of};
 use legatum_core::diplomacy::RelationState;
 use legatum_core::view::PlayerView;
 use legatum_core::*;
+
+/// The marks when none of the orders fails.
+fn turn_marks(
+    view: &PlayerView,
+    orders: &[Order],
+    pointer: &Pointer,
+    other: impl Fn(&Order) -> Option<PendingLine>,
+) -> TurnMarks {
+    turn_marks_with(view, orders, &[], pointer, other)
+}
 
 /// You (team 0) with a Spearman at (5, 5) and a Settler at (2, 2); an enemy Spearman beside the Spearman; a team at
 /// Peace with a Spearman on its other side; your city at (8, 2).
@@ -310,7 +320,6 @@ fn an_archer_walks_into_an_empty_camp_and_shoots_a_guarded_one() {
             ..pointer(Some(Picked::Unit(archer)))
         };
         let route = turn_marks(&v, &[], &hover, |_| None).route;
-        let tags = crate::marks::land_targets(&v, av);
         if empty {
             let MapTap::Order { order } = tap(TapMode::Normal) else {
                 panic!("a move to order")
@@ -319,11 +328,9 @@ fn an_archer_walks_into_an_empty_camp_and_shoots_a_guarded_one() {
                 matches!(order, Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } if to == camp)
             );
             assert!(route.is_some_and(|r| !r.attack));
-            assert!(tags.is_empty());
         } else {
             assert_eq!(tap(TapMode::Normal), shot);
             assert!(route.is_none());
-            assert_eq!(tags, vec![(camp, true)]);
         }
     }
 }
@@ -435,38 +442,6 @@ fn the_strength_cue_marks_the_enemies_the_selected_unit_can_attack() {
     assert!(strength_marks(v, unit_view(v, b.settler)).is_empty());
     let marks = turn_marks(v, &[], &pointer(Some(Picked::Unit(b.soldier))), |_| None);
     assert_eq!(marks.strength.len(), 1);
-    let tag = tag_on(b.foe);
-    assert!(marks.with_tags(vec![tag]).strength.is_empty());
-}
-
-fn tag_on(hex: Hex) -> crate::marks::TargetTag {
-    crate::marks::TargetTag {
-        hex,
-        text: "−12".into(),
-        tone: TagTone::Hit,
-    }
-}
-
-#[test]
-fn a_target_tag_reads_like_the_forecast_strip() {
-    let f: legatum_core::forecast::BattleForecast = serde_json::from_value(serde_json::json!({
-        "attacker_strength": {"total": 20, "parts": []},
-        "defender_strength": {"total": 20, "parts": []},
-        "win_chance": 0, "loss_chance": 0,
-        "expected_damage_to_attacker": 10, "expected_damage_to_defender": 24,
-        "attacker_hp": 100, "defender_hp": 100, "ranged": false
-    }))
-    .expect("a forecast");
-    let at = hex(1, 1);
-    let text = |win, loss, dealt, walls| {
-        let t = target_tag(at, &f, win, loss, dealt, walls);
-        (t.text, t.tone)
-    };
-    assert_eq!(text(0, 0, 24, 0), ("−24".into(), TagTone::Hit));
-    assert_eq!(text(100, 0, 40, 0), ("−40 ✕".into(), TagTone::Kill));
-    assert_eq!(text(0, 100, 8, 0), ("−8".into(), TagTone::Loss));
-    assert_eq!(text(0, 0, 10, 12), ("Walls −12".into(), TagTone::Hit));
-    assert_eq!(text(0, 0, 30, 12), ("−18".into(), TagTone::Hit));
 }
 
 #[test]
@@ -558,8 +533,8 @@ fn shift_plans_the_next_stop_from_the_end_of_the_queued_route() {
     assert_eq!(loose.route.unwrap().steps.last().map(|s| s.hex), Some(next));
 }
 
-/// A one-tile move is queued as `MoveUnit`; a stop added to it keeps that tile (the Guide: "After you give a move, tap
-/// Add a stop in its tray"). Shift draws the route through it, and `route_leg` joined on it queues both tiles in order.
+/// A one-tile move is queued as `MoveUnit`; a stop added to it keeps that tile. Shift draws the route
+/// through it, and `route_leg` joined on it queues both tiles in order.
 #[test]
 fn a_stop_added_to_a_one_tile_move_keeps_that_tile() {
     let b = board();

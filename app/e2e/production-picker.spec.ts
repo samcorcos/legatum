@@ -180,7 +180,7 @@ for (const faction of ['Switzerland', 'India'] as const) {
 
 test.describe('build card summaries and unit class labels', () => {
   const SIZES = [{ width: 1000, height: 600 }, { width: 1440, height: 900 }] as const;
-  const SUMMARY_SHOTS = path.resolve('test-results/build-card-text');
+  const SUMMARY_SHOTS = path.resolve('test-results/build-card-text'); // gate-allow: a folder name
   const CLASS_SHOTS = path.resolve('test-results/unit-class-label');
 
   async function openResearchCapital(page: Page, techThrough: (typeof TECHS)[number] | null) {

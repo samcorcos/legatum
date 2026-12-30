@@ -223,7 +223,7 @@ for (const size of SIZES) test.describe(`city under attack ${size.name}`, () => 
     expect(await redAround(page, pos), 'the alarm stays still with Map animations Off').toBe(a);
   });
 
-  test('an army closing on a city is an early warning in This Turn, not a siege', async ({ page }) => {
+  test('an army closing on a city is an early warning in This Turn, not a siege', async ({ page }) => { // gate-allow: the test name
     test.setTimeout(90_000);
     const setup = await start(page, { approach: true });
     const dock = page.locator('.seatbar');

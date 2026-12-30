@@ -15,10 +15,10 @@ type GameWindow = Window & { legatum: typeof useGame };
 const SIZES = [{ width: 1000, height: 600 }, { width: 1024, height: 600 }, { width: 1440, height: 900 }];
 const out = fileURLToPath(new URL('../test-results/cities-overview/', import.meta.url));
 
-async function load(page: Page, mutate?: (f: ReturnType<typeof citiesFixture>) => void, phone = false) {
+async function load(page: Page, mutate?: (f: ReturnType<typeof citiesFixture>) => void) {
   const f = citiesFixture();
   mutate?.(f);
-  await openGame(page, coreFixture(f), { turn: 2, storage: { 'legatum.cities-sort.v1': null }, phone, tap: false, waitTurn: phone ? false : 2 });
+  await openGame(page, coreFixture(f), { turn: 2, storage: { 'legatum.cities-sort.v1': null }, waitTurn: 2 });
 }
 
 interface CityFacts { id: number; name: string; pos: { q: number; r: number }; population: number; production: number; gl: number | null }
@@ -367,49 +367,5 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
     await expect(where.getByTestId('wtb-row')).toHaveCount(5);
     await expect(where.getByRole('button', { name: /^(Build|Queue) here/ })).toHaveCount(0);
     await shot(page, size, '09-research-details');
-  });
-});
-
-for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) test.describe(`Where to build on a phone ${size.width}x${size.height}`, () => {
-  test.use({ viewport: size, hasTouch: true, isMobile: true });
-
-  test('short of Oil, a city offers only Queue, and only behind another build', async ({ page }) => {
-    await load(page, (f) => { bankCities(f); zurichBuilds(f); }, true);
-    const bern = (await facts(page)).find((c) => c.name === 'Bern')!;
-    await select(page, bern.id);
-    const card = page.locator('[data-testid="build-card"][data-item="b:StockExchange"]');
-    await card.scrollIntoViewIfNeeded();
-    await card.tap();
-    await page.getByTestId('build-where').tap();
-    const where = page.getByTestId('where-page');
-    await expect(where.getByTestId('where-line')).toHaveText(/^Best city for this: Zurich, done in \d+ turns?\. Not here yet: needs Oil\.$/);
-    const row = where.locator(`[data-testid="where-row"][data-city="${bern.id}"]`);
-    await expect(row).toContainText('Needs Oil');
-    await expect(where.getByTestId('where-build')).toHaveCount(0);
-    await shot(page, size, '01-no-oil', false);
-    await row.getByTestId('where-queue').tap();
-    await expect(row).toContainText('Needs Oil · queued #2');
-    await expect(where.getByTestId('where-queue')).toHaveCount(0);
-    await shot(page, size, '02-no-oil-queued', false);
-  });
-
-  test('a busy city with saved progress shows both its kept progress and what Build pauses (#2650)', async ({ page }) => {
-    await load(page, (f) => {
-      bankCities(f);
-      f.players[0].techs.push('Combustion');
-      f.resource![f.owner.indexOf(0)] = 'Oil';
-      f.cities.find((c) => c.name === 'Bern')!.productionBanked = [{ item: { kind: 'Building', building: 'StockExchange' }, progress: 120 }];
-    }, true);
-    const bern = (await facts(page)).find((c) => c.name === 'Bern')!;
-    await select(page, bern.id);
-    const card = page.locator('[data-testid="build-card"][data-item="b:StockExchange"]');
-    await card.scrollIntoViewIfNeeded();
-    await card.tap();
-    await page.getByTestId('build-where').tap();
-    const where = page.getByTestId('where-page');
-    const row = where.locator(`[data-testid="where-row"][data-city="${bern.id}"]`);
-    await expect(row).toContainText(/120\s+of\s+\d+\s+kept/);
-    await expect(row).toContainText('pauses Granary');
-    await shot(page, size, '03-kept-and-pauses', false);
   });
 });

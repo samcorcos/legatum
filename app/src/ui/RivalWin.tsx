@@ -2,7 +2,6 @@ import { openLedger } from '../missions/state';
 import { useGame } from '../store';
 import { openDeclareWar, openJoinCoalition, useCoalitionAllies } from '../warPrompt';
 
-/** Moved to `warPrompt.ts` (shared with the phone's Race page). */
 export { openDeclareWar, openJoinCoalition, useCoalitionAllies };
 import { queueDiplomacy } from '../diplomacy';
 import { empireTitle, headNameIfMet, headNamesIfMet } from '../empires';

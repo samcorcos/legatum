@@ -15,7 +15,7 @@ Ptolemaic mould in the Allard Pierson Museum. Ours is 50 cm, not the 64 to 66 of
 Legionary: banded armour after the Corbridge hoard; helmet with brow and neck guard after British Museum 1950,0706.1; the shield's
 height and its deep curve after the one from Dura-Europos (Yale 1933.715: 105.5 cm high, 30 deep), a little flatter and wider.
 Barbarian Spearman: Tacitus, Germania 17 for the pelts and the cloak held by a clasp, and 6 for shield and short spear."""
-import argparse, sys, tempfile
+import argparse, json, sys, tempfile
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
@@ -343,7 +343,7 @@ def levy_clips(man):
               (.6, dict(hip=(-.2, .3, 22.1), hips=(0, 0, -10), chest=(2, 0, -14), head=(2, 0, 4), fl=(3.7, 2.4, 0), tl=(18, 0), tr=(-36, 4), grip=(-8.4, 2.4, 26.4), er=(-1, -.3, .1), left=(7.8, 7.2, 25.6), face=(.3, .95, .06), point=(.1, 1, .16))),
               (.78, dict(hip=(-.5, -.6, 22.5), chest=(-3, -1, -20), grip=(-9.4, 3.2, 27.8), point=(-.02, .32, .95), left=(6.2, 5.6, 26.2), face=(.48, .88, .06))),
               (1, {})]
-    return [('march', planted(man.clip(*stride(LEVY, dict(grip=(-9.3, 3.8, 29.3), left=(5.8, 5.8, 26.2))))), LOOP), ('strike', man.clip(strike, 61, 21), BLOW), ('fall', man.clip(falls(man, LEVY), 40, 21), DROP)]
+    return [('march', man.clip(*stride(LEVY, dict(grip=(-9.3, 3.8, 29.3), left=(5.8, 5.8, 26.2)))), LOOP), ('strike', man.clip(strike, 61, 21), BLOW), ('fall', man.clip(falls(man, LEVY), 40, 21), DROP)]
 
 
 # --- What soldiers wear ---------------------------------------------------------------------
@@ -1481,69 +1481,66 @@ def march(stance, more, bones=21, count=48, sway=1.):
     return keys, count, bones, True
 
 
-# How the renderer moves him (`march::Gait`): one step to a hex, his left foot first, and never both feet off the stone. Only the feet are
-# named: the knee and hip of the leg he stands on follow his body, which could not move over a leg held whole.
-STEPS = {'cycles': .5, 'feet': [{'bones': [12], 'lift': .0625, 'swing': .5}, {'bones': [18], 'lift': .5625, 'swing': .5}]}
-HEEL, TOE = 2.5, 1.9  # How far his sole reaches behind his ankle, and ahead of the ball of his foot.
-# A leg's turn, from the lift (0) to the landing (1), blocked from Muybridge's plates 1 and 6 of 1887: the heel comes up over the toes, the foot passes the
-# other leg, reaches ahead, comes down heel first and settles. The way from its place at rest, the height of the lowest point of its sole, how far its heel is up.
-SWING = {'l': [(0, 0, 0, 0), (.14, -.1, .05, 14), (.28, -.6, 2.2, 12), (.4, 1., 2.85, 4), (.53, 2.7, 1.7, -8), (.67, 2.1, .4, -10), (.82, .8, .05, -5), (1, 0, 0, 0)],
-         'r': [(0, 0, 0, 0), (.13, .1, .05, 14), (.27, 2., 2., 12), (.39, 4.7, 2.9, 2), (.52, 5.3, 1.6, -8), (.64, 4.1, .5, -10), (.8, 1.6, .05, -6), (1, 0, 0, 0)]}
-# His body, from the same plates: how far his hips go over the foot he stands on (across, and along towards it), ahead with each step, and up and down from
-# how much lower he walks than he stands. Then in degrees the drop and reach of the free hip, and the lean, tilt and turn of his chest.
-BODY = dict(across=2.3, along=.7, ahead=.4, surge=.45, low=.8, bob=.6, early=.05, drop=3.5, reach=6., tuck=10., lean=11., push=3., tilt=3., turn=11.)
+# How the renderer moves him (`march::Gait`): one step to a hex, his right foot first, as it stands behind. Each foot passes back under him while it bears
+# weight, and the other swings past it, so they lead in turn. Two hexes are one round, which begins and ends near his stance.
+STEPS = {'cycles': .5, 'passes': True, 'feet': [{'bones': [12], 'lift': .5625, 'swing': .5}, {'bones': [18], 'lift': .0625, 'swing': .5}]}
+HEEL, TOE = 1.5, 1.9  # How far his sole reaches behind his ankle, and ahead of the ball of his foot.
+# Shares of the library's walk: his reach, as wide as the stone has room for, the height of a swinging foot, and the sway and turn of his hips.
+REACH, LIFT, SWAY, TURN = .56, .22, 1.5, 2.4
 
 
-def stride(stance, more, bones=21, count=32, lag=.04):
-    """A march whose feet stand (`STEPS`). The stone carries him, so the foot he stands on keeps its place, and his hips go over it."""
-    base, keys, w = stance | more, [], BODY
-    ways = {s: np.array(v, float) for s, v in SWING.items()}
+def walked(count):
+    """`Walk_Loop` of ual.npz on his axes, in `count` rows from where the left heel lands. Of each foot, how far ahead and how high it is, in legs, and how far its
+    heel is up; of the hips, their way from the middle in legs, and their tip and yaw."""
+    data, rest = np.load(ROOT / 'tools/art/tabletop/ual.npz'), json.loads((ROOT / 'tools/art/tabletop/ual.json').read_text())
+    (first, many, _), rest = rest['clips']['walk'], rest['rest']
+    names, flip, leg = list(data['names']), np.diag([1., -1, 1]), rest['thigh_l'][2] - rest['foot_l'][2]
 
-    def body(t):
-        """Where his hips are from their place at rest, and which way his free hip has come, at a point of the round."""
-        phase = 2 * np.pi * (t - .0625)
-        over = np.sin(phase + 2 * np.pi * w['early'])  # Above 0 over his right foot.
-        full = np.tanh(1.5 * over) / np.tanh(1.5)
-        rise = -np.cos(2 * (phase - .35))  # Lowest just after a foot has landed, highest as the other passes it.
-        return np.array([-w['across'] * full, w['ahead'] - w['along'] * over + w['surge'] * rise, w['bob'] * rise - w['low']]), full, np.sin(phase - .25), rise
+    def place(bone, p):
+        k = names.index(bone)
+        return (data['R'][first:first + many, k] @ np.array(p) + data['T'][first:first + many, k]) @ flip / leg
 
+    def turns(bone):
+        r = flip @ data['R'][first:first + many, names.index(bone)] @ flip
+        return np.degrees(np.stack([-np.arcsin(r[:, 2, 1]), np.arcsin(-r[:, 2, 0]), np.arctan2(-r[:, 0, 1], r[:, 1, 1])], 1))
+
+    def even(v):
+        at = np.arange(count) / count * (many - 1)
+        return np.stack([np.interp(at, np.arange(many), c) for c in v.T], 1)
+
+    def foot(s):
+        y, z, up = even(np.c_[place(f'foot_{s}', rest[f'foot_{s}'])[:, 1:], turns(f'foot_{s}')[:, 0]]).T
+        return np.stack([y, z, sum(w * np.roll(up, d) for d, w in ((-2, .1), (-1, .25), (0, .3), (1, .25), (2, .1)))], 1)  # It comes down flat within one row, too fast to be mixed.
+
+    hips = place('pelvis', (np.array(rest['thigh_l']) + rest['thigh_r']) / 2)
+    return {s: foot(s) for s in 'lr'}, even(np.c_[hips - hips.mean(0), turns('pelvis')[:, 1:]])
+
+
+def stride(stance, more, bones=21, count=32):
+    """That walk on his own stance, with his hands on spear and shield. His shield and head keep still."""
+    base, keys, leg = stance | more, [], F.THIGH + F.SHIN
+    feet, hips = walked(count)
+    middle = (base['fl'][1] + base['fr'][1]) / 2
     for i in range(count + 1):
-        t = i / count
-        k = dict(more)
-        q = ((t - .0625) % 1) * 2  # 0 to 1 while his left leg swings, then 1 to 2 for his right.
-        s, q = ('l', q) if q < 1 else ('r', q - 1)
-        y, z, up = F.curve(ways[s][:, 0], ways[s][:, 1:], q)
-        a = np.radians(up)
-        z += TOE * np.sin(a) if a > 0 else -(F.BALL + HEEL) * np.sin(a)
-        x, y0, _ = base['f' + s]
-        k['f' + s], k['t' + s] = (x, y0 + y, z), (base['t' + s][0] * (1 - .6 * np.sin(np.pi * q) ** 2), up)
-        move, full, drive, rise = body(t)
-        k['hip'] = tuple(np.array(base['hip']) + move)
-        a, b, c = base['hips']
-        k['hips'] = (a - w['tuck'], b + w['drop'] * full, c - w['reach'] * drive)
-        a, b, c = base['chest']
-        k['chest'] = (a + w['lean'] - w['push'] * rise, b - w['tilt'] * full, c + w['turn'] * drive)
-        a, b, c = base['head']
-        k['head'] = (a + 3, b, c)
-        move, full, drive, rise = body(t - lag)  # What he carries follows him.
-        k['grip'] = tuple(np.array(base['grip']) + move * [.9, 1, .85] + [0, 1.5 * drive, 0])
-        k['left'] = tuple(np.array(base['left']) + move * [.9, 1, .85] + [0, -1.3 * drive, 0])
-        k['point'] = tuple(np.array(base['point'], float) + [-.02 * full, .05 * drive, 0])
+        t, j, k = i / count, (i - count // 16) % count, dict(more)
+        for s, foot in zip('lr', STEPS['feet']):
+            y, z, up = feet[s][j]
+            q = (t - foot['lift']) % 1 / foot['swing']
+            most = 18 + 30 * smooth(q, .12, .4) if q < 1 else 18  # A sandal doesn't hang straight down, and one that turns far shrinks as he sets off or stops.
+            up = most * np.tanh(up / most)
+            a = np.radians(up)
+            under = TOE * np.sin(a) if a > 0 else -(F.BALL + HEEL) * np.sin(a)
+            over = leg * LIFT * max(z - .125, 0) * np.sin(np.pi * q) ** .7 if q < 1 else 0  # The library's ankle is .125 up when it stands.
+            k['f' + s] = (base['f' + s][0] * .85, middle + .36 + leg * REACH * y, under + over)
+            k['t' + s] = (base['t' + s][0] * .45, up)
+        x, _, z, tip, yaw = hips[j]
+        x, z, yaw = leg * x, leg * z - .25, yaw * TURN
+        k['hip'] = (base['hip'][0] * .3 + x * SWAY, middle + .1, base['hip'][2] + z)
+        k['hips'], k['chest'], k['head'] = (0, tip * 1.6, base['hips'][2] * .3 + yaw), (4, 0, base['chest'][2] * .7 - yaw * .9), (2, 0, 2)
+        k['grip'] = tuple(np.array(base['grip']) + [x * .8, .6 + .22 * yaw, z])
+        k['left'] = tuple(np.array(base['left']) + [x * .8, .4, z])
         keys.append((t, k))
     return keys, count, bones, True
-
-
-def planted(rows):
-    """The renderer mixes each foot of `STEPS` with its place at rest by how far it is off the stone. Written so that what comes out is the row as it was."""
-    still, rows = np.eye(3, 4), rows.copy()
-    for foot in STEPS['feet']:
-        k = ((np.arange(len(rows)) / len(rows) - foot['lift']) % 1) / foot['swing']
-        edge = np.minimum(k, 1 - k)
-        up, off, b = F.smooth(edge, 0, .3), edge >= 1e-3, foot['bones'][-1]  # As `march::Foot::lifted` has it.
-        if np.abs(rows[~off, b] - still).max() > 1e-6 or up[off].min() < .05:
-            raise ValueError('a foot that bears weight has moved, or one is lifted too little to be written')
-        rows[off, b] = still + (rows[off, b] - still) / up[off, None, None]
-    return rows
 
 
 def falls(man, stance, spear=(-13., -5., 3.4), cloak=False, el=(1, -.3, -1)):

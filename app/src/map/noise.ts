@@ -373,9 +373,9 @@ export function blurCanvas(c: AnyCanvas, sigma: number) {
     g.restore();
     return;
   }
-  // No canvas filter (iPhone WebKit): blur the pixels in JS. A blur of radius 4 or more runs on a copy scaled down
+  // No canvas filter (Safari): blur the pixels in JS. A blur of radius 4 or more runs on a copy scaled down
   // by half the radius (at most a quarter) and is drawn back smoothed: the result is the same soft field at a fraction of
-  // the work (on an iPhone the full-size blurs held the first map frame for about 2.6 s).
+  // the work (full-size blurs held the first map frame for up to 2.6 s).
   const f = sigma >= 4 ? Math.min(4, Math.floor(sigma / 2)) : 1;
   if (f > 1) {
     const sw = Math.max(1, Math.ceil(c.width / f)), sh = Math.max(1, Math.ceil(c.height / f));

@@ -11,7 +11,7 @@ let recordings: string[] = [];
 const uploads = vi.hoisted(() => ({ on: false }));
 
 vi.mock('../wasmClient', () => ({
-  loadWasmPackage: () => new Promise((resolve) => {
+  loadWasmModule: () => new Promise((resolve) => {
     const finish = () => resolve({
       BrowserHost: class FakeWasmHost implements HostEngine {
         freed = false;

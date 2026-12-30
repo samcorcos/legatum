@@ -11,7 +11,7 @@ Measured on the live build (playlegatum.com, 2026-12-15) with two saved games fr
 | Clear map, city selected (turn 203) | 28% | 55% |
 | Clear map, nothing / unit / city (turn 20) | 67% / 53% / 39% | 81% / 71% / 59% |
 
-At the size the game is played at most (1000×600), selecting a unit in a late game leaves about a quarter of the window as map. The phone redesign's floors are 70 / 65 / 50; the desktop is below the phone on every one.
+At the size the game is played at most (1000×600), selecting a unit in a late game leaves about a quarter of the window as map.
 
 | Code | |
 | --- | --- |
