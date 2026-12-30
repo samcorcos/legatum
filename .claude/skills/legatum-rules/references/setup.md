@@ -32,6 +32,11 @@ ignored by `make_brain`): historical Rules 106 tapes (plain Hard or `"experiment
 their `initial_hash` and replay their recorded orders bit-identically, while continuing a loaded old
 Hard save adopts the current Live Hard opponent policy for subsequent turns.
 
+On a rival’s last public VP hold turn, Fast and Live Hard reserve a melee capture if the
+visible city would cost the rival enough VP to break the hold. The unit needs a legal route
+this turn and a successful city assault forecast. A truce blocks the attack. The opening
+and tactical search leave the reserved attack in place (`hold.rs::break_final_hold`).
+
 **Training is a research tool, not a level a player can choose:**
 its battle study reads the true state, including units the seat cannot see, so no production build
 lists it in any picker (solo lobby and online staging). A development build (`npm run dev`)

@@ -814,8 +814,11 @@ impl ScriptedBrain {
         p.update_roster();
         p.reconcile_campaign();
         p.choose_plan();
-        p.choose_rome_opening();
-        p.choose_rome_second_war();
+        p.break_final_hold();
+        if p.hold_attack.is_none() {
+            p.choose_rome_opening();
+            p.choose_rome_second_war();
+        }
         p.note_operation_took();
         p
     }
@@ -1556,6 +1559,9 @@ impl ScriptedBrain {
         allocation
             .protected_units
             .extend(p.active_operation_protected_units());
+        if let Some((unit, _)) = p.hold_attack {
+            allocation.protected_units.insert(unit);
+        }
         if let Some((city_id, _, _)) = p.active_defend_operation() {
             let ordered_item = orders.iter().rev().find_map(|o| match *o {
                 Order::SetProduction { city, item } if city == city_id => Some(item),
@@ -1969,6 +1975,8 @@ pub(crate) type WalkTurnMemo = RefCell<
 >;
 
 pub(crate) struct Planner<'a> {
+    /// Attacker and rival for this turn only. Keep the capture through tactical search.
+    pub(crate) hold_attack: Option<(UnitId, legatum_core::TeamId)>,
     pub conquest_city: std::cell::OnceCell<Option<legatum_core::CityId>>,
     /// Per unit, tiles it can't reach this pass once a campaign approach search failed.
     pub(crate) approach_reach: std::cell::RefCell<
@@ -2317,6 +2325,7 @@ impl<'a> Planner<'a> {
         seed: u64,
     ) -> Self {
         Self {
+            hold_attack: None,
             conquest_city: Default::default(),
             diplomatic_campaigns: Default::default(),
             strike_forces: Default::default(),

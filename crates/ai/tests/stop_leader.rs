@@ -1,5 +1,8 @@
-//! StopLeader calibration (#1103). Prove the position is solvable from the planner's
-//! public information before measuring how often any particular brain finds the move.
+//! A final-turn VP capture must survive both the conquest opening and tactical search (#1103).
+use legatum_ai::{
+    Brain,
+    search::{SearchBrain, SearchConfig},
+};
 mod common;
 
 use common::{assert_valid, at, flat_game_with, found_city_at, resolve_player};
@@ -14,7 +17,7 @@ const US: PlayerId = PlayerId(0);
 const LEADER: PlayerId = PlayerId(1);
 const ROME: PlayerId = PlayerId(2);
 
-fn last_turn() -> (GameState, UnitId) {
+fn last_turn(mirror: bool) -> (GameState, UnitId) {
     let mut state = flat_game_with(
         7,
         16,
@@ -33,8 +36,8 @@ fn last_turn() -> (GameState, UnitId) {
     );
     found_city_at(&mut state, US, at(1, 1));
     found_city_at(&mut state, LEADER, at(13, 2));
-    let rome = found_city_at(&mut state, ROME, at(7, 5));
-    let alternative = found_city_at(&mut state, ROME, at(3, 5));
+    let rome = found_city_at(&mut state, ROME, at(if mirror { 3 } else { 7 }, 5));
+    let alternative = found_city_at(&mut state, ROME, at(if mirror { 7 } else { 3 }, 5));
     capture_city(&mut state, rome, LEADER, &mut vec![]);
     for _ in 1..data::VP_HOLD_TURNS {
         state = resolve_turn(&state, &BTreeMap::new()).0;
@@ -49,7 +52,7 @@ fn last_turn() -> (GameState, UnitId) {
 
 #[test]
 fn taking_rome_breaks_the_visible_hold_on_the_last_turn() {
-    let (state, unit) = last_turn();
+    let (state, unit) = last_turn(false);
     let view = player_view(&state, US);
     let team = view.team_of(LEADER);
     let standing = view.standings.iter().find(|s| s.team == team).unwrap();
@@ -94,4 +97,121 @@ fn taking_rome_breaks_the_visible_hold_on_the_last_turn() {
     );
     assert!(!take.vp_holds.contains_key(&team));
     assert!(!take.finished);
+}
+
+fn hard(state: &GameState, config: SearchConfig) -> Vec<Order> {
+    let mut brain = SearchBrain::new(common::seat_brain(state, US), config);
+    let orders = brain.orders(&legatum_core::view::ai_view(state, US));
+    assert_valid(state, US, &orders);
+    orders
+}
+
+#[test]
+fn hard_breaks_the_hold_on_either_side() {
+    for mirror in [true, false] {
+        let (state, _) = last_turn(mirror);
+        for config in [SearchConfig::fast_hard(), SearchConfig::live_hard()] {
+            let orders = hard(&state, config);
+            let (next, events) = resolve_player(&state, US, orders);
+            assert!(!next.finished, "mirror={mirror}, {config:?}");
+            assert!(events.iter().any(|e| matches!(e, Event::VictoryHoldBroken {team,..} if *team==state.player(LEADER).team)));
+        }
+    }
+}
+
+#[test]
+fn hard_can_defend_home_and_break_the_hold() {
+    let (mut state, _) = last_turn(false);
+    let home = state.cities.values().find(|c| c.owner == US).unwrap().id;
+    state.cities.get_mut(&home).unwrap().hp = 1;
+    let attacker = spawn_unit(&mut state, LEADER, UnitKind::Spearman, at(2, 1));
+    state.units.get_mut(&attacker).unwrap().hp = 50;
+    spawn_unit(&mut state, US, UnitKind::Archer, at(2, 2));
+    update_explored(&mut state);
+    let attack = vec![Order::MoveUnit {
+        unit: attacker,
+        to: state.cities[&home].pos,
+    }];
+    assert_valid(&state, LEADER, &attack);
+    assert_eq!(
+        resolve_player(&state, LEADER, attack.clone()).0.cities[&home].owner,
+        LEADER
+    );
+    for config in [SearchConfig::fast_hard(), SearchConfig::live_hard()] {
+        let orders = hard(&state, config);
+        let (next, _) = resolve_turn(
+            &state,
+            &BTreeMap::from([(US, orders), (LEADER, attack.clone())]),
+        );
+        assert_eq!(next.cities[&home].owner, US);
+        assert!(!next.finished);
+    }
+}
+
+fn diplomacy(state: &mut GameState) {
+    state.setup.legacy_all_war = false;
+    let mut d = legatum_core::diplomacy::DiplomacyState::new((0..3).map(TeamId));
+    d.meet(TeamId(0), TeamId(1));
+    d.meet(TeamId(0), TeamId(2));
+    state.diplomacy = Some(d);
+    common::set_relation(state, 0, 2, legatum_core::diplomacy::RelationState::War, 1);
+}
+
+#[test]
+fn hard_declares_only_when_the_capture_is_legal() {
+    let (mut state, _) = last_turn(false);
+    diplomacy(&mut state);
+    let war = Order::DeclareWar {
+        against: state.player(LEADER).team,
+        breach: false,
+    };
+    for cfg in [SearchConfig::fast_hard(), SearchConfig::live_hard()] {
+        let orders = hard(&state, cfg);
+        assert!(orders.contains(&war));
+        assert!(!resolve_player(&state, US, orders).0.finished);
+    }
+    common::relation_mut(&mut state, 0, 1).guarantee_until = state.turn + 5;
+    assert!(!validate_orders(&state, US, &[war]).is_empty());
+    assert_original_orders(&state, UnitKind::Archer);
+}
+
+// Full order lists recorded before the fix on d00ded94. Only production differs
+// between the no-hold and the other controls.
+fn assert_original_orders(state: &GameState, production: UnitKind) {
+    let unit = state.units.values().find(|u| u.owner == US).unwrap().id;
+    let city = state.cities.values().find(|c| c.owner == US).unwrap().id;
+    let expected = [
+        Order::SetResearch {
+            tech: TechId::Masonry,
+        },
+        Order::SetProduction {
+            city,
+            item: ProductionItem::Unit { unit: production },
+        },
+        Order::PromoteUnit {
+            unit,
+            perk: VeteranPerk::Shock,
+        },
+        Order::MoveUnit { unit, to: at(3, 5) },
+    ];
+    for cfg in [SearchConfig::fast_hard(), SearchConfig::live_hard()] {
+        assert_eq!(hard(state, cfg), expected);
+    }
+}
+
+#[test]
+fn no_deadline_or_no_reachable_capture_preserves_orders() {
+    let (mut state, unit) = last_turn(false);
+    state.units.get_mut(&unit).unwrap().pos = at(4, 5);
+    update_explored(&mut state);
+    assert_original_orders(&state, UnitKind::Archer);
+
+    let (mut state, _) = last_turn(false);
+    state
+        .vp_holds
+        .insert(state.player(LEADER).team, data::VP_HOLD_TURNS - 2);
+    assert_original_orders(&state, UnitKind::Archer);
+    state.vp_holds.clear();
+    state.setup.rule_experiments.vp_target = Some(10);
+    assert_original_orders(&state, UnitKind::Spearman);
 }

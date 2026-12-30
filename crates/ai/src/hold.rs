@@ -5,7 +5,9 @@
 //! here reads only the seat's own `PlayerView` (pillar 6).
 
 use legatum_core::view::{CityView, PlayerView, UnitView};
-use legatum_core::{PlayerId, TeamId};
+use legatum_core::{
+    AiDifficulty, AttackMode, Order, PlayerId, TeamId, data, forecast_city_assault,
+};
 
 /// A team counting down to victory.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,6 +105,107 @@ pub fn denial_priority(
 }
 
 impl crate::scripted::Planner<'_> {
+    /// Reserve one immediate capture before the conquest opening commits the army.
+    /// Use the public countdown and the VP actually lost, including held missions.
+    pub(crate) fn break_final_hold(&mut self) {
+        if self.difficulty != AiDifficulty::Hard {
+            return;
+        }
+        let v = self.view();
+        for h in holds(v)
+            .into_iter()
+            .filter(|h| h.team != v.team && h.turns_left == 1)
+        {
+            let at_war = v.teams_at_war(v.team, h.team);
+            let war;
+            let attack = if at_war {
+                v
+            } else if crate::opportunity::legal_declaration(v, h.team)
+                && let Some(view) = self.war_view_with(h.team)
+            {
+                war = view;
+                &war
+            } else {
+                continue;
+            };
+            for city in v.cities.iter().filter(|c| {
+                c.visible
+                    && !c.owner.is_barbarian()
+                    && v.team_of(c.owner) == h.team
+                    && self.hold_city_points(c) > h.margin()
+            }) {
+                for &u in &self.ctx.own_units {
+                    if !u.military
+                        || !data::attacks_in_melee(u.kind)
+                        || u.occupation_lock.is_some()
+                        || self.has_acted(u.id)
+                        || self.unit_protected_by_allocation(u.id)
+                        || self.last_garrison_under_attack(u)
+                        || u.pos.distance(city.pos) > u.max_moves
+                    {
+                        continue;
+                    }
+                    let Some(path) = self.hold_attack_path(attack, u, city) else {
+                        continue;
+                    };
+                    let Some(f) =
+                        forecast_city_assault(attack, u.id, city.pos, AttackMode::Melee, &[])
+                    else {
+                        continue;
+                    };
+                    if f.capture_chance == 0 {
+                        continue;
+                    }
+                    let unit = u.id;
+                    self.pass("break_final_hold");
+                    self.unit_order(
+                        unit,
+                        Order::MoveUnitPath {
+                            unit,
+                            to: city.pos,
+                            path,
+                            stop_on_block: false,
+                        },
+                    );
+                    self.allocation.protected_units.insert(unit);
+                    self.hold_attack = Some((unit, h.team));
+                    return;
+                }
+            }
+        }
+    }
+
+    /// Check the exact route we submit. A melee forecast alone assumes arrival.
+    fn hold_attack_path(
+        &self,
+        v: &PlayerView,
+        u: &UnitView,
+        city: &CityView,
+    ) -> Option<Vec<legatum_core::Hex>> {
+        legatum_core::path::find_path_by_index_within(
+            self.movement_map(),
+            u.pos,
+            city.pos,
+            u.max_moves,
+            |a, b| {
+                let from = self.ctx.hex_at(a);
+                let to = self.ctx.hex_at(b);
+                if !v.passage_allowed(u.owner, u.kind, v.tiles[b].owner)
+                    || (to != city.pos && self.ctx.occupied[b])
+                {
+                    return None;
+                }
+                let cost = v.unit_step_cost_from(u, from, to)?;
+                // A full movement budget always permits one expensive first step.
+                Some(if from == u.pos {
+                    cost.min(u.max_moves)
+                } else {
+                    cost
+                })
+            },
+        )
+    }
+
     pub(crate) fn hold_city_points(&self, city: &CityView) -> u32 {
         if self.decisions.vp_hold_break == 0 {
             return 0;
