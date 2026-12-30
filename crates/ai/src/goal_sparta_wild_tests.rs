@@ -107,15 +107,22 @@ fn retired(v: &PlayerView) -> Vec<UnitId> {
 #[test]
 fn veterans_retire_only_when_the_two_vp_decide_something() {
     let levels = [RETIRE_LEVEL, RETIRE_LEVEL, RETIRE_LEVEL + 1];
-    // Far from the target and early: three veterans are worth more than 2 VP.
-    assert!(retired(&sparta(20, 5, 17, 0, &levels)).is_empty());
-    assert!(retired(&sparta(40, 14, 17, 0, &levels)).is_empty());
+    // A mission under way asks for them: they go at once.
+    assert_eq!(retired(&sparta(20, 5, 17, 0, &levels)).len(), 3);
+    let sparta = |turn, vp| {
+        let mut v = sparta(turn, vp, 17, 0, &levels);
+        v.missions.clear();
+        v
+    };
+    // Without one, far from the target and early: three veterans are worth more than 2 VP.
+    assert!(retired(&sparta(20, 5)).is_empty());
+    assert!(retired(&sparta(40, 14)).is_empty());
     // The 2 VP take the team to the target with time to hold it.
-    assert_eq!(retired(&sparta(70, 15, 17, 0, &levels)).len(), 3);
+    assert_eq!(retired(&sparta(70, 15)).len(), 3);
     // Late in the game they are banked whatever the standing: the window opens at 55% of the
     // Former-pacing save's turn 83; this path now runs at Standard.
-    assert_eq!(retired(&sparta(85, 5, 17, 0, &levels)).len(), 3);
-    assert!(retired(&sparta(80, 5, 17, 0, &levels)).is_empty());
+    assert_eq!(retired(&sparta(85, 5)).len(), 3);
+    assert!(retired(&sparta(80, 5)).is_empty());
 }
 
 #[test]
@@ -207,6 +214,14 @@ fn veterans_gather_at_an_agoge_city_in_the_window() {
         }
         gather_orders(&v, Normal)
     };
+    let without_mission = |turn, vp| {
+        let mut v = sparta(turn, vp, 17, 0, &[4, 4, 4]);
+        v.missions.clear();
+        for u in v.units.iter_mut().filter(|u| u.level >= 4) {
+            u.pos = off(3, 10);
+        }
+        gather_orders(&v, Normal)
+    };
     let orders = moved(70, 15, &[4, 4, 4]);
     let agoge = off(3, 3);
     for id in [10, 11, 12] {
@@ -214,7 +229,9 @@ fn veterans_gather_at_an_agoge_city_in_the_window() {
             Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }
                 if *unit == UnitId(id) && to.distance(agoge) <= 1)));
     }
-    assert!(moved(20, 5, &[4, 4, 4]).is_empty());
+    // The mission that asks for them opens the window early.
+    assert!(!moved(20, 5, &[4, 4, 4]).is_empty());
+    assert!(without_mission(20, 5).is_empty());
     assert!(moved(70, 15, &[4, 4]).is_empty());
     let home = gather_orders(&sparta(70, 15, 17, 0, &[4, 4, 4]), Normal);
     assert!(

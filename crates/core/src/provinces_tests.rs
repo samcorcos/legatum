@@ -178,22 +178,22 @@ fn a_governors_project_is_boosted_and_gives_way_to_the_players_queue() {
     assert_eq!((c.producing, c.governor_pick), (Some(LIBRARY), None));
 }
 
-/// Switzerland's banking mission, whose work is a Gold project, begun in a province city.
+/// The Mongols' tank brigade, whose work is a Gold project, begun in a province city.
 #[test]
 fn a_mission_takes_over_what_the_governor_was_already_making() {
     use crate::missions::{Deed, Slot};
     let slot = Slot::all()
         .find(|s| {
-            let m = s.mission(Faction::Switzerland);
+            let m = s.mission(Faction::Mongols);
             matches!(
                 m.deeds,
-                [Deed::Link(_), Deed::Work(IndustryProject::Gold, _)]
+                [Deed::Subsidy(_), Deed::Work(IndustryProject::Gold, _)]
             )
         })
         .unwrap();
     let [gold, science] = [IndustryProject::Gold, IndustryProject::Science]
         .map(|project| ProductionItem::Project { project });
-    let mut s = world(Faction::Switzerland);
+    let mut s = world(Faction::Mongols);
     let ids: Vec<CityId> = (0..6)
         .map(|i| add_city(&mut s, ME, (3 + 3 * i, 3 + 3 * (i / 5)), 4))
         .collect();
