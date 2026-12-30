@@ -6,7 +6,7 @@ import { resourceThumbUrls } from './icons';
 import { midUnitArtUrls, smallUnitArtUrls } from './unitArt';
 import { midArtUrls, thumbArtUrls } from './unlockArt';
 import { RANDOM_PORTRAIT_URL, leaderPortraitUrl, smallCrestUrl } from './brand/ornaments';
-import { FACTIONS } from './data';
+import { DEFAULT_PEOPLE } from './data';
 import { eraArt, worldEra } from './celebrate/eraArt';
 import { isIndustryMode } from './industry';
 import { techTreeArtUrls } from './ui/techTreeArt';
@@ -117,7 +117,6 @@ let setupWarmed = false;
 export function warmSetupArt(): void {
   if (setupWarmed || typeof Image === 'undefined' || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
   setupWarmed = true;
-  const you = FACTIONS[0];
-  const urls = [you ? leaderPortraitUrl(you) : null, RANDOM_PORTRAIT_URL].filter((u): u is string => !!u);
+  const urls = [leaderPortraitUrl(DEFAULT_PEOPLE), RANDOM_PORTRAIT_URL].filter((u): u is string => !!u);
   queueWarm(urls);
 }

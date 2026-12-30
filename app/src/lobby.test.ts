@@ -1,5 +1,6 @@
 import { OWN_EVERYTHING, STARTERS_ONLY } from './purchases';
 import { teamTarget } from './gameSetup';
+import { DEFAULT_PEOPLE, FACTIONS } from './data';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   addSlot,
@@ -57,6 +58,16 @@ const retag = (l: L, team: (i: number) => number): L => {
 const fourTeams = (l: L) => retag(l, (i) => i % 4);
 /** The first two seats together, every other seat on its own team. */
 const coop = (l: L) => retag(l, (i) => (i < 2 ? 0 : i - 1));
+
+// #4173: Athens is only the starting choice. FACTIONS keeps its order, and any people can still be picked.
+it.each(['solo', 'host'] as const)('a new %s lobby selects Athens for you, and a choice you make stays', (mode) => {
+  const lobby = newLobby(mode, '42');
+  expect(lobby.slots[0].faction).toBe(DEFAULT_PEOPLE);
+  expect(DEFAULT_PEOPLE).toBe('Athens');
+  expect(FACTIONS[0]).toBe('Switzerland');
+  expect(setSlot(lobby, 0, { faction: 'Sparta' }).slots[0].faction).toBe('Sparta');
+  expect(buildSetup(lobby).players[0].faction).toBe('Athens');
+});
 
 describe('the levels a player is offered', () => {
   it('are exactly Easy, Normal and Hard', () => {
