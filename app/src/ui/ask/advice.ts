@@ -44,7 +44,7 @@ export function settlerErrand(v: PlayerView, unit: UnitView, to: Hex): string | 
   if (home) return `Bring your Settler back to ${home.name}.`;
   if (v.tiles[tileIndex(to, v.width, v.height)]?.ruin) return 'Your Settler is heading to a ruin.';
   const close = v.units.some((u) => u.military && ['War', 'Peace'].includes(relationKindOf(v, u.owner)!) && distance(u.pos, unit.pos) <= u.max_moves + Math.max(2, u.range));
-  return close ? 'Other units are close to your Settler.' : null;
+  return close ? 'A foreign military unit is near your Settler.' : null;
 }
 
 /** Why this site, from the numbers the Settle lens shades the map with, and how the other good ones compare. */
@@ -71,7 +71,7 @@ function siteLines(v: PlayerView, orders: Order[], id: number, pos: Hex): string
   const other = scores.filter((s) => s.rank !== null && !hexEq(s.pos, pos)).sort((a, b) => a.rank! - b.rank!)[0];
   const there = other && describe(other.pos), place = other && placeName(v, other.pos, Infinity);
   if (there) text.push(`${other.rank === 1 ? 'The map marks another spot as best' : 'The next best spot is'}${place ? `${other.rank === 1 ? ',' : ''} ${place}` : other.rank === 1 ? '' : ' nearby'}. It is ${/^[ae]/.test(there.band) ? 'an' : 'a'} ${there.band} spot${there.turns ? `, ${counted(there.turns, 'turn')} away` : ''}. ${sentence(there.land)}`);
-  if (other?.rank === 1 && !settlerErrand(v, unit, pos)) text.push('I look at more than the map’s mark, so my pick can differ.');
+  if (other?.rank === 1) text.push('I look at more than the map’s mark, so my pick can differ.');
   text.push('The best spot can change as you explore and move.');
   return text;
 }
@@ -81,9 +81,10 @@ function lines(v: PlayerView, orders: Order[], s: Suggestion): string[] {
   if (!about) return own;
   if ('site' in about) {
     // The card stands without the engine; so does its answer.
-    // Moving for another reason, it says that first, then what the place is like for a city.
     const { unit: id, pos } = about.site, unit = v.units.find((u) => u.id === id), errand = unit && settlerErrand(v, unit, pos);
-    try { const text = siteLines(v, orders, id, pos); if (text.length) return errand ? [errand, ...text] : text; } catch { /* below */ }
+    // Moving for another reason, what the place is like for a city is beside the point.
+    if (errand) return [errand];
+    try { const text = siteLines(v, orders, id, pos); if (text.length) return text; } catch { /* below */ }
     return own;
   }
   const industry = isIndustryMode(v), faction = factionOf(v);

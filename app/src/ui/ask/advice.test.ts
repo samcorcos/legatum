@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { itemSummary } from '../../data';
 import { FixtureClient } from '../../test/fixtureEngine';
 import { settlementScores, settlementSite } from '../../settlement';
@@ -9,7 +9,7 @@ import { advisor_orders } from '../../wasm-pkg/legatum.js';
 import type { Hex, Order } from '../../types';
 import { adviceLines, adviceQuestion, settlerErrand } from './advice';
 import { factsFor, requestFor, withoutNames } from './askClaude';
-import type { AskContext } from './questions';
+import { QUESTIONS, type AskContext } from './questions';
 
 const card = (about?: Suggestion['about'], why = 'This is a good place for a city.'): Suggestion => ({ id: 'x', title: 'Do this', why, steps: [], current: 0, about });
 async function opening() {
@@ -42,7 +42,7 @@ describe('a city site', () => {
     expect(settlementSite(view, settler, city.pos, [])).toBeNull();
     const said = card({ site: { unit: settler.id, pos: city.pos } }, 'It is safer there.');
     expect(adviceQuestion(view, said)).toBe('Why move there?');
-    expect(adviceLines(view, [], said)).toEqual(['It is safer there.']);
+    expect(adviceLines(view, [], said)).toEqual([`Bring your Settler back to ${city.name}.`]);
   });
   it('is only called a good place on the card when the map says so too', async () => {
     const { view: start, city } = await opening(), view = structuredClone(start), settler = view.units.find((u) => u.kind === 'Settler' && u.owner === view.me)!;
@@ -64,7 +64,7 @@ describe('a city site', () => {
     expect(why(to)).toMatch(/place for a city|room for a city/);
     const rival = { ...structuredClone(settler), id: 9999, owner: view.players.find((p) => p.team !== view.team)!.id, kind: 'Archer' as const, military: true };
     view.units.push(rival);
-    expect(why(to)).toBe('Other units are close to your Settler.');
+    expect(why(to)).toBe('A foreign military unit is near your Settler.');
     view.tiles[tileIndex(to, view.width, view.height)].ruin = true;
     expect(why(to)).toBe('Your Settler is heading to a ruin.');
   });
@@ -79,9 +79,12 @@ describe('a city site', () => {
     const skipped: string[] = [], next = () => advisorSuggestion({ view, orders: [], selection: { kind: 'unit', id: settler.id }, plan, humans: 1, touch: false }, ['welcome', 'report', 'howToWin'], skipped)!;
     while (next().id !== `unit:${settler.id}`) skipped.push(next().id);
     const said = next();
-    expect(said.why).toBe('Other units are close to your Settler.');
+    expect(said.why).toBe('A foreign military unit is near your Settler.');
     expect(adviceQuestion(view, said)).toBe('Why move there?');
-    expect(adviceLines(view, [], said)[0]).toBe('Other units are close to your Settler.');
+    expect(adviceLines(view, [], said)).toEqual(['A foreign military unit is near your Settler.']);
+    // Show me leads to where he is sent, not to the city sites.
+    const answer = QUESTIONS.find((q) => q.id === 'advice')!.answer({ view, orders: [], errors: [], advice: said });
+    expect(answer.show).toMatchObject({ label: 'Show me', ring: { kind: 'tile', hex: said.about && 'site' in said.about && said.about.site.pos } });
     expect(city.pos).toEqual({ q: 14, r: 26 });
   });
   it('is settled where it stands, whoever is close', async () => {
@@ -173,4 +176,14 @@ it('never sends the Worker more than its 20 facts', async () => {
   expect(facts.length).toBeLessThanOrEqual(20);
   expect(facts.some((f) => f.id === 'advice')).toBe(false);
   expect(facts.at(-1)!.id).toBe('chat');
+});
+
+it('opens the place a control is in before pointing at it', async () => {
+  const { view, city } = await opening(), set = vi.fn(), select = vi.fn();
+  const showOf = (steps: Suggestion['steps'], about: Suggestion['about']) => QUESTIONS.find((q) => q.id === 'advice')!.answer({ view, orders: [], errors: [], advice: { ...card(about), steps, current: 0 } }).show;
+  showOf([{ instruction: '', target: { kind: 'control', name: 'tech', value: 'Mathematics' } }], { tech: 'Mathematics' })!.go({ set } as never);
+  expect(set).toHaveBeenCalledWith({ techOpen: true });
+  showOf([{ instruction: '', target: { kind: 'control', name: 'build', value: 'x' } }], { item: { kind: 'Unit', unit: 'Archer' }, city: city.id })!.go({ select } as never);
+  expect(select).toHaveBeenCalledWith({ kind: 'city', id: city.id }, true);
+  expect(showOf([{ instruction: '', target: { kind: 'control', name: 'closeResearch' } }], undefined)).toBeUndefined();
 });

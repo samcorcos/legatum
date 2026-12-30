@@ -38,9 +38,9 @@ For the paired portraits, `people-<faction>.png` (archived outside git, not in t
 
 ## Advisers (2026-12-30)
 
-`advisors/` holds the painted adviser of each people, who stands on the map and gives the advisor's advice (`docs/design/decisions/2026-12/30-the-advisor-is-a-person.md`). Each is one unnamed older counsellor of the people and period of its paired portrait, with a face of his own. There are two poses of the same man, `speak` and `point`, both facing the viewer's right; the app mirrors him where he stands on the right of the map. The `.prompt.txt` file beside them records the period, both prompts and any later edit.
+`advisors/` holds the painted adviser of each people, who stands on the map and gives the advisor's advice (`docs/design/decisions/2026-12/30-the-advisor-is-a-person.md`). Each is one unnamed counsellor of the people and period of its paired portrait, with a face of his own. There are two poses of the same man, `speak` and `point`, both facing the viewer's right; the app mirrors him where he stands on the right of the map. The `.prompt.txt` file beside them records the period, both prompts and any later edit.
 
-`node tools/art/advisor_assets.mjs app/src/assets/art/advisors [people...]` makes the files the app loads from the cut-out masters (`<people>-<pose>-source.png`): 320 px and 640 px WebP of each pose on one shared canvas, so he does not jump between poses, and a face for the top bar. A new people needs both poses and a face (`advisorArt.test.ts`).
+`node tools/art/advisor_assets.mjs app/src/assets/art/advisors [people...]` cuts each painting out of its flat magenta field with soft edges (`<people>-<pose>-raw-source.png`) and makes the files the app loads: 320 px and 640 px WebP of each pose on one shared canvas, so he does not jump between poses, and a face for the top bar. A new people needs both poses and a face (`advisorArt.test.ts`).
 
 ## Random choice painting (2026-11-22)
 

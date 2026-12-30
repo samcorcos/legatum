@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { viewFromFixture } from '../../test/fixtureEngine';
 import { siegeFixture } from '../../test/siegeFixture';
+import { citiesUnderAttack } from '../../siege';
 import type { Event, PlayerView } from '../../types';
 import { EARLY_WAR_TURNS } from '../advisorTips';
 import { bigMoment } from './moments';
@@ -35,6 +36,12 @@ it('steps forward when War is declared on you, at any turn', () => {
   v.diplomacy.relations = [relation];
   const events: Event[] = [{ type: 'WarDeclared', relation }];
   expect(bigMoment(v, {}, events)).toMatchObject({ id: `moment:war:${r.team}`, title: expect.stringContaining('declared War') });
+  // The army already closing in, with its own alarm up, changes nothing: War is still news.
+  const near = viewFromFixture(siegeFixture({ approach: true }).fixture, 0), enemy = near.players.find((p) => p.team !== near.team)!;
+  const same = { ...relation, a: near.team, b: enemy.team, declarers: [enemy.team] };
+  near.diplomacy.relations = [same];
+  expect(citiesUnderAttack(near, null).length).toBeGreaterThan(0);
+  expect(bigMoment(near, {}, [{ type: 'WarDeclared', relation: same }])?.id).toBe(`moment:war:${enemy.team}`);
   // A War you declared yourself is no news to you.
   relation.declarers = [v.team];
   expect(bigMoment(v, {}, events)?.id ?? '').not.toContain('war');
@@ -44,6 +51,20 @@ it('steps forward when a rival, or you, are close to winning', () => {
   v.diplomacy.met = v.players.map((p) => p.team);
   expect(bigMoment(score(v, r.team, 8), {}, [])).toMatchObject({ id: `moment:rival:${r.team}`, title: expect.stringMatching(/2 VP from winning$/) });
   expect(bigMoment(score(score(calm(), r.team, 0), 0, 9), {}, [])).toMatchObject({ id: 'moment:win', title: expect.stringMatching(/ 1 VP from winning$/) });
+});
+it('states the target of whoever is winning, not yours', () => {
+  const v = calm(), r = rivalOf(v);
+  v.diplomacy.met = v.players.map((p) => p.team);
+  // Your team of two needs 20 VP; the empire on its own needs 10.
+  v.standings = v.standings.map((s) => s.team === r.team ? { ...s, vp: 8, target: 10 } : { ...s, vp: 0, target: 20 });
+  expect(bigMoment(v, {}, [])).toMatchObject({ id: `moment:rival:${r.team}`, why: 'An empire wins by holding 10 VP for 10 turns.' });
+  v.standings = v.standings.map((s) => ({ ...s, vp: s.team === v.team ? 19 : 0 }));
+  expect(bigMoment(v, {}, [])).toMatchObject({ id: 'moment:win', why: 'Hold 20 VP for 10 turns to win.' });
+});
+it('comes forward once in a turn', () => {
+  const v = siege(10);
+  expect(bigMoment(v, { 'moment:war:9': v.turn }, [])).toBeNull();
+  expect(bigMoment(v, { 'moment:war:9': v.turn - 1 }, [])?.id).toMatch(/^moment:falls:/);
 });
 it('says a thing once, not every turn', () => {
   const v = siege(10), first = bigMoment(v, {}, [])!;

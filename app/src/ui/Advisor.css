@@ -63,7 +63,7 @@
 .advisor-body { overflow: hidden; }
 .advisor-body img { width: 100%; height: auto; opacity: 0; }
 .advisor-body img.on { opacity: 1; }
-/* Painted facing right-to-left for the audience; on the right of the map he looks in at it. */
+/* Painted facing the viewer's right; standing on the right of the map, he is mirrored to look in at it. */
 .advisor-figure:not(.audience) .advisor-body img { transform: scaleX(-1); }
 .advisor-hit { position: absolute; inset: 4% 18% 0; cursor: pointer; pointer-events: auto; }
 .advisor-figure:disabled .advisor-hit { cursor: default; pointer-events: none; }

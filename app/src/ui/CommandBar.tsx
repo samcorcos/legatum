@@ -29,13 +29,15 @@ export function useCommandBar(openMenu: (page: MenuPage | 'none') => void) {
   const close = () => setSeat(null);
   const openOn = ({ id, moment }: AskRequest, person = false) => {
     if (available === null || document.querySelector(blockers)) return;
-    openMenu('none');
-    setSeat(available);
-    setAsk(QUESTIONS.find((q) => q.id === id)?.id ?? null);
     const { enabled, quiet, markSeen } = useAdvisor.getState();
     // He may be hidden behind his own card, but he needs room to step out and answer.
     const screen = person && enabled && !quiet && !useGame.getState().techOpen ? readScreen() : null;
     const here = !!screen && !!stageLayout(moment ? 'audience' : 'talk', screen).figure;
+    // A big moment is his to bring up beside the map, never the bar's.
+    if (moment && !here) return;
+    openMenu('none');
+    setSeat(available);
+    setAsk(QUESTIONS.find((q) => q.id === id)?.id ?? null);
     setBeside(!here ? null : moment ? { stage: 'audience', moment } : { stage: 'talk' });
     markSeen('commandBar');
   };
@@ -191,10 +193,12 @@ export function CommandBar({ close, places, ask = null, beside = null }: { close
   /** The next question of the chat, or the first of a new one. */
   const next = (change: Partial<Chat>) => {
     const now = choiceNow(), off = now.allowed === false || now.withdrawals !== claude.withdrawals, past = talking ? said() : [];
-    const chat: Chat = { ...NO_CHAT, of: chatOf(state), past: off ? keep(past) : past, kept: off || !!query && (draft.allowed === false || draft.changes !== now.changes), advice: context?.advice, ...change };
-    useChat.setState(chat);
+    const following: Chat = { ...NO_CHAT, of: chatOf(state), past: off ? keep(past) : past, kept: off || !!query && (draft.allowed === false || draft.changes !== now.changes), 
+      // His suggestion heads the chat it began, and what is asked on from there; any other question stands alone.
+      advice: change.asked === 'advice' ? context?.advice : talking ? chat.advice : undefined, ...change };
+    useChat.setState(following);
     setTalking(true); setConsent(null); setPicked(null); setQuery('');
-    return chat;
+    return following;
   };
   /** Back to the list. The chat is kept; a reply still on its way joins it. */
   const leave = () => { setTalking(false); setConsent(null); setPicked(null); };

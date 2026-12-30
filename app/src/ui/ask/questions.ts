@@ -22,7 +22,7 @@ import { pendingDecisions } from '../../turnFlow';
 import type { CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption, UnitView } from '../../types';
 import { holdOf, holdRule, HOLD_TURNS } from '../../victoryHold';
 import type { AdvisorTarget, Suggestion } from '../advisorModel';
-import { adviceLines, adviceQuestion } from './advice';
+import { adviceLines, adviceQuestion, settlerErrand } from './advice';
 import { waitingTag } from '../forecastWarnings';
 import { unitLines } from '../productionChoices';
 import { productionAdvice, type ProductionFacts } from '../productionAdvice';
@@ -337,11 +337,21 @@ function iron({ view: v, orders, errors }: AskContext): Answer {
 }
 
 /** The advisor's own suggestion, explained. */
+/** Points at what the advisor's card rings, opening the place it is in first: the card may be gone by then. */
+function pointAt(target: AdvisorTarget, city?: number): Show | undefined {
+  if (!target || (target.kind === 'control' && target.name === 'closeResearch')) return undefined;
+  return { label: 'Show me', ring: target, go: (s) => {
+    if (target.kind === 'tile') s.jumpTo(target.hex, true);
+    else if (target.name === 'tech' || target.name === 'queueTech') s.set({ techOpen: true });
+    else if (target.name === 'build' && city !== undefined) s.select({ kind: 'city', id: city }, true);
+  } };
+}
 function why({ view: v, orders, advice }: AskContext): Answer {
   if (!advice) return { text: ['I have no suggestion for you right now.'], next: ['next', 'win', 'settle'] };
-  const about = advice.about, target = advice.steps[advice.current]?.target;
-  const show: Show | undefined = about && 'site' in about ? goodSites(about.site.unit)
-    : target ? { label: 'Show me', ring: target, go: (s) => { if (target.kind === 'tile') s.jumpTo(target.hex, true); } } : undefined;
+  const about = advice.about, site = about && 'site' in about ? about.site : undefined, unit = site && v.units.find((u) => u.id === site.unit);
+  const errand = !!site && !!unit && settlerErrand(v, unit, site.pos) !== null;
+  const target: AdvisorTarget = errand ? { kind: 'tile', hex: site.pos } : advice.steps[advice.current]?.target ?? null;
+  const show = site && !errand ? goodSites(site.unit) : pointAt(target, about && 'item' in about ? about.city : undefined);
   return { text: adviceLines(v, orders, advice), show,
     next: advice.next ?? (!about ? ['next', 'defend', 'win'] : 'site' in about ? ['food', 'defend', 'win'] : 'tech' in about ? ['next', 'win'] : ['production', 'next', 'defend']) };
 }

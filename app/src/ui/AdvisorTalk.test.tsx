@@ -8,7 +8,7 @@ import { citiesFixture } from '../test/citiesFixture';
 import { viewFromFixture } from '../test/fixtureEngine';
 import type { PlayerView } from '../types';
 import { useAdvisor, type Suggestion } from './advisorModel';
-import { NO_CHAT, openAsk, useAsk, useChat } from './ask/askState';
+import { NO_CHAT, openAsk, turnOf, useAsk, useChat } from './ask/askState';
 import { CommandBar, useCommandBar } from './CommandBar';
 
 const laptop = { width: 1000, height: 600, dock: new DOMRect(704, 434, 280, 166), foot: 600, above: [], open: 0, map: 299 };
@@ -78,6 +78,26 @@ it('steps forward for a big moment once, without taking the keys, and goes when 
   expect(useAdvisor.getState().tips['moment:win']).toBe(view.turn);
   act(() => useGame.getState().select({ kind: 'city', id: view.cities[0].id }));
   expect(talk()).toBeNull();
+});
+it('never brings up the command bar for a big moment', () => {
+  useGame.setState({ techOpen: true });
+  ask('advice', { id: 'moment:win', title: 'You are 1 VP from winning', why: 'Hold it.', current: 0, steps: [], next: ['win'] });
+  expect(talk()).toBeNull();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(useAdvisor.getState().tips['moment:win']).toBeUndefined();
+});
+it('heads a chat with his suggestion only when it is about that', async () => {
+  const said: Suggestion = { id: 'x', title: 'Build an Archer', why: 'A reason.', current: 0, steps: [] };
+  useAsk.setState({ advice: { at: turnOf(useGame.getState()), said } });
+  ask();
+  await userEvent.click(screen.getByRole('option', { name: 'How do I win?' }));
+  expect(screen.getByRole('heading', { level: 2 }).textContent).not.toBe('Build an Archer');
+  ask('advice');
+  await userEvent.keyboard('{Escape}');
+  ask('advice');
+  expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Build an Archer');
+  await userEvent.click(screen.getAllByRole('option')[0]);
+  expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Build an Archer');
 });
 it('gives way to Research, a new turn and the advisor standing down', () => {
   for (const end of [() => useGame.setState({ techOpen: true }), () => useAdvisor.setState({ quiet: true }), () => useGame.setState({ views: [{ ...view, turn: view.turn + 1 }] })]) {

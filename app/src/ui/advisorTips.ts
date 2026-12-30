@@ -158,8 +158,13 @@ export const EARLY_WAR_ENEMY_RANGE = 6, EARLY_WAR_OWN_RANGE = 3;
  */
 const earlyWarTip = (v: PlayerView, ...rest: DropFirst<Parameters<typeof warDeclaredTip>>): Tip | null => v.turn > EARLY_WAR_TURNS ? null : warDeclaredTip(v, ...rest);
 type DropFirst<T extends unknown[]> = T extends [unknown, ...infer R] ? R : never;
-/** The same card at any turn. `city`: the one it is about. */
-export function warDeclaredTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, events: readonly Event[], plan: readonly Order[] | null): (Tip & { city: Suggestion['steps'][number]['target'] }) | null {
+/** The same card at any turn, unless a city already under This Turn's alarm has its forecast on screen: a tip never repeats it. */
+function warDeclaredTip(...args: Parameters<typeof warDeclared>): Tip | null {
+  const tip = warDeclared(...args);
+  return tip && !citiesUnderAttack(args[0], null).some((a) => a.cityId === tip.city) ? tip : null;
+}
+/** War declared on the player's team last turn. `city`: the one of theirs it is about. */
+export function warDeclared(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, events: readonly Event[], plan: readonly Order[] | null): (Tip & { city: number }) | null {
   const declaration = events.find((e) => e.type === 'WarDeclared' && [e.relation.a, e.relation.b].includes(v.team)
     && !e.relation.declarers.includes(v.team) && e.relation.declarers.length > 0);
   if (declaration?.type !== 'WarDeclared') return null;
@@ -170,8 +175,7 @@ export function warDeclaredTip(v: PlayerView, touch: boolean, selection: { kind:
   const marks = army.length ? army : v.cities.filter((c) => teamOf(c.owner) === enemy);
   const reach = (city: CityView) => Math.min(Infinity, ...marks.map((m) => distance(m.pos, city.pos)));
   const city = buildCities(v).filter((c) => c.occupation_lock == null).sort((a, b) => reach(a) - reach(b) || a.id - b.id)[0];
-  // A city already under This Turn's alarm has its forecast on screen: a tip never repeats it.
-  if (!city || citiesUnderAttack(v, null).some((a) => a.cityId === city.id)) return null;
+  if (!city) return null;
   const owner = v.players.find((p) => p.team === enemy)?.id;
   if (owner == null) return null;
   const people = upperFirst(withThe(empireOfPlayer(v, owner)));
@@ -192,7 +196,7 @@ export function warDeclaredTip(v: PlayerView, touch: boolean, selection: { kind:
   const options = (city.detail?.options ?? []).filter((o) => canStart(o) && defends(o.item)).map((o) => o.item);
   const build = planned ?? options.find((i) => i.kind === 'Unit') ?? options[0];
   const faction = v.players.find((p) => p.id === v.me)?.faction;
-  return { key: `war:declared:${enemy}`, kind: 'war', city: tile(city.pos), title: `${people} declared War`,
+  return { key: `war:declared:${enemy}`, kind: 'war', city: city.id, title: `${people} declared War`,
     why: near.length && forecast.level !== 'quiet' ? `${forceText(near.map((u) => ({ kind: u.kind, faction: v.players.find((p) => p.id === u.owner)?.faction })))} ${near.length === 1 ? 'stands' : 'stand'} near ${city.name}. If they all attack, ${city.name} ${forecast.text.startsWith('At ') ? 'is ' : ''}${forecast.text.charAt(0).toLowerCase()}${forecast.text.slice(1)}.`
       : `You see no enemy army within ${EARLY_WAR_ENEMY_RANGE} tiles of ${city.name}. It is your closest city to them.`,
     // The forecast already carries the per-turn loss; the full breakdown is on the city alarm once they arrive.

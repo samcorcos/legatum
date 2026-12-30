@@ -19,6 +19,6 @@ describe('painted advisors', () => {
       expect(head[20] & 0x10, `${id}-${name} is see-through`).toBe(0x10);
     }
     expect(existsSync(`${art}${id}.prompt.txt`)).toBe(true);
-    for (const pose of ['speak', 'point']) expect(masters.has(`app/src/assets/art/advisors/${id}-${pose}-source.png`), `${id} ${pose} master`).toBe(true);
+    for (const pose of ['speak', 'point']) expect(masters.has(`app/src/assets/art/advisors/${id}-${pose}-raw-source.png`), `${id} ${pose} master`).toBe(true);
   });
 });

@@ -626,13 +626,16 @@ export function Advisor() {
   const activeStep = suggestion?.steps[suggestion.current];
   const stepTargetKey = activeStep?.target?.kind === 'control' ? `${activeStep.target.name}:${activeStep.target.value ?? ''}` : activeStep?.target?.kind === 'tile' ? `${activeStep.target.hex.q},${activeStep.target.hex.r}` : '';
   useEffect(() => { setLiveAnchorKind(null); }, [stepTargetKey]);
-  const tipKey = !hidden && suggestion?.tip ? suggestion.id.slice('tip:'.length) : null;
+  const talking = useAsk((s) => s.talking);
+  // While he talks his card is off the screen, so nothing counts as shown.
+  const carded = !hidden && !talking;
+  const tipKey = carded && suggestion?.tip ? suggestion.id.slice('tip:'.length) : null;
   // A support tip's last step points at the city, which the unit panel and the card can cover: bring it to the free map.
-  const supportCity = !hidden && suggestion?.id.startsWith('tip:support:') && suggestion.current === 1 ? suggestion.steps[1]?.target : null;
+  const supportCity = carded && suggestion?.id.startsWith('tip:support:') && suggestion.current === 1 ? suggestion.steps[1]?.target : null;
   useEffect(() => { if (supportCity?.kind === 'tile') useGame.getState().jumpTo(supportCity.hex); }, [supportCity?.kind === 'tile' ? `${supportCity.hex.q},${supportCity.hex.r}` : null]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (tipKey && view) noteTip(tipKey, view.turn); }, [tipKey, view?.turn, noteTip]);
-  const showing = !hidden && suggestion ? suggestion.id : null;
-  const tileTarget = !hidden && activeStep?.target?.kind === 'tile';
+  const showing = carded && suggestion ? suggestion.id : null;
+  const tileTarget = carded && activeStep?.target?.kind === 'tile';
   useEffect(() => { useAdvisor.setState({ showing, tileTarget }); return () => useAdvisor.setState({ showing: null, tileTarget: false }); }, [showing, tileTarget]);
   // What the player may ask about. It outlasts the card while something covers it, so the command bar opens on it.
   useEffect(() => {
@@ -962,12 +965,11 @@ export function Advisor() {
     measure();
     return () => cancelAnimationFrame(frame);
   }, [placementMode, suggestion?.id, suggestion?.current, modal, selection, view, foot, stepTargetKey, touch]);
-  const talking = useAsk((s) => s.talking);
   // Below, `placement` may still be the last card's: it speaks only for a card on the screen.
   const beside = placementMode === 'desktop' && !compact && placement.kind === 'desktop' ? placement.beside : undefined;
   const over = !hidden && !talking && placementMode === 'desktop' && !compact && placement.kind === 'desktop' && placement.over;
   const figure = !takenOver && !modal && !over && <AdvisorFigure key="figure" stage={talking ?? (beside === 'large' ? 'speak' : 'rest')} speaking={!!beside} said={hidden ? undefined : suggestion?.id} about={!hidden && !!suggestion && askable(suggestion)} />;
-  const big = view && !hidden && !awaitingGameSync && !modal && !place && !talking ? bigMoment(view, tips, report?.turn === view.turn - 1 ? report.events[seat] ?? [] : []) : null;
+  const big = view && !hidden && !awaitingGameSync && !techOpen && !modal && !place && !talking ? bigMoment(view, tips, report?.turn === view.turn - 1 ? report.events[seat] ?? [] : []) : null;
   useEffect(() => {
     if (!big) return;
     // Once the turn has settled: whatever it opens with comes first.
