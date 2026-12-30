@@ -64,7 +64,7 @@ Spearman, Archer and Horseman are available from turn 1, so the triangle exists 
 
 ## Campaigns (Beta)
 
-Optional in Standard and Blitz, off by default. In Army, assign up to ten
+Optional in Standard games, off by default. In Army, assign up to ten
 land combat units other than Scouts and locked occupiers to take one known
 city at war or defend a held city with a visible enemy within three hexes.
 A unit can belong to one campaign. A manual order overrides the plan until
