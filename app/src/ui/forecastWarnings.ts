@@ -412,7 +412,7 @@ export function bankruptcyWarning(view: PlayerView): string | null {
   const forecast = view.economy.bankruptcy;
   if (!forecast || forecast.gold.total >= 0) return null;
   const unit = disbandUnitLabel(view);
-  return `Next turn −${Math.abs(forecast.gold.total)} Gold: ${unit ? `${unit} will be disbanded` : 'treasury will reset to 0 (no military unit to disband)'}`;
+  return `Next turn −${Math.abs(forecast.gold.total)} Gold: ${unit ? `${unit} will be disbanded. Switch a city to a Gold project, or choose a unit to disband.` : 'your treasury resets to 0. Switch a city to a Gold project.'}`;
 }
 
 export function idleProductionWarning(detail: CityDetail | null): string | null {
