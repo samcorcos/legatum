@@ -165,8 +165,13 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     }
     const sheet = await openLedger(page);
     await expect(sheet.locator('.sl-countdown')).toHaveCount(2);
-    await expect(sheet.locator('.sl-countdown').first().getByRole('button', { name: /Show on map/ })).toBeInViewport();
-    if (size.height === 600) for (const banner of await sheet.locator('.sl-countdown').all()) expect((await banner.boundingBox())!.height, 'one line').toBeLessThan(40);
+    // Each rival can lose four: the capital and three missions, every one with its place, and the whole table still shows below.
+    for (const countdown of await sheet.locator('.sl-countdown').all()) {
+      const places = countdown.getByRole('button', { name: /Show on map/ });
+      await expect(places).toHaveCount(4);
+      for (const place of await places.all()) await expect(place).toBeInViewport({ ratio: 1 });
+    }
+    await fitLedger(page, size.height);
     await shot(page, size, '80g-score-ledger-two-holds');
   });
 
