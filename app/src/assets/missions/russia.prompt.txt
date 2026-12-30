@@ -8,18 +8,38 @@ Slot is <Age chapter 1-8>-<mission 1-2>. The older record under this section num
 | russia-1-2 | Win the fur trade | existing | Novgorod’s market |
 | russia-2-1 | Plant a fort in Siberia | existing | Ostrog |
 | russia-2-2 | Take Kazan by river | existing | Down the Volga |
-| russia-3-1 | Win back Moscow | none yet: the game shows the people’s seal |  |
+| russia-3-1 | Win back Moscow | new (#4190) |  |
 | russia-3-2 | Arm the runaways | existing | Cossack host |
 | russia-4-1 | Raise a city on a marsh | existing | Hare Island |
 | russia-4-2 | Outlast Napoleon | existing | The camp at Tarutino |
 | russia-5-1 | Cross Siberia by rail | existing | Trans-Siberian Railway |
-| russia-5-2 | Lay rails to the oasis | none yet: the game shows the people’s seal |  |
+| russia-5-2 | Lay rails to the oasis | new (#4190) |  |
 | russia-6-1 | Hold the ruined city | existing |  |
-| russia-6-2 | Bring the banners home | none yet: the game shows the people’s seal |  |
+| russia-6-2 | Bring the banners home | new (#4190) |  |
 | russia-7-1 | Build a city of science | existing | Akademgorodok |
 | russia-7-2 | Put a man in orbit | existing |  |
-| russia-8-1 | Break ice to the Pole | none yet: the game shows the people’s seal |  |
+| russia-8-1 | Break ice to the Pole | new (#4190) |  |
 | russia-8-2 | Shake hands in orbit | existing |  |
+
+## OpenAI paintings for #4190
+
+2026-12-30 · OpenAI built-in image_gen.imagegen, transparent_background=false. Lanczos3 to 768×512 WebP, quality 82, effort 6.
+Reference for the shape of Arktika only: https://rgo.ru/upload/iblock/5f9/pmkpc7cl17593flwfyvz557iazl83pmx/92dfd6180f36f461a8002a32db1c7860.jpg
+
+Appended to each prompt:
+Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Refined nineteenth-century academic naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed adults from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers’ marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### russia-3-1: Win back Moscow
+Nizhny Novgorod, Muscovy, late autumn 1611. In a timber market porch an ordinary townsman seen from behind in a russet wool caftan with a sash and low fur cap tips small silver coins from a purse onto a rough plank table already heaped with silver cups and coins, brightly lit at centre. Several neighbours in long belted wool coats gather beyond the table, backs turned, looking towards the sunlit log houses and brick Kremlin wall above the Volga. Quiet resolve, no soldiers.
+
+### russia-5-2: Lay rails to the oasis
+Transcaspian railway construction, 1880. A single pair of iron rails on rough wooden sleepers runs diagonally from lower left across pale gritty sand to an unfinished railhead halfway into the picture. Several tiny railway labourers in loose off-white Russian linen shirts, peaked forage caps and boots lay sleepers beside a stack of rails. A vast empty dry plain runs beyond towards a distant low earthwork fort of sun-dried mud and the hazy Kopet Dag mountains. Stark noon, bleached sky. No train, no fighting, no celebration.
+
+### russia-6-2: Bring the banners home
+Moscow, rain on Red Square, June 1945. A row of four Soviet infantrymen from behind at left in dark olive belted 1945 parade tunics, tall boots, peaked service caps and gloves, solemnly lowering captured wooden standard poles towards the wet cobbles at right in front of a stepped dark red granite reviewing platform seen from the side. Plain dark cloth rolled tightly around each lowered shaft, no loose fabric, nothing flying, absolutely no symbols. Red brick Kremlin wall behind them. Grey rain, muted reflections. No spectacle or cheering.
+
+### russia-8-1: Break ice to the Pole
+Paint an original scene of the August 1977 Soviet nuclear icebreaker Arktika at the North Pole. Use the supplied Russian Geographical Society photograph as a technical reference only for silhouette, proportions, position of masts and red superstructure. Match ship shape precisely, including the flat stern helicopter deck and two masts close to midships. No smoke, absolutely no markings. Wide view from slightly above of the ship breaking through great slabs of white and blue pack ice at sea, full broadside bow to right, vessel takes up two thirds width. A curving channel of broken ice fades left to the flat horizon, pearl midnight sunshine. No mountains, land, people, lettering or markings.
 
 ## OpenAI paintings for #3522
 
