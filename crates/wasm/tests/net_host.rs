@@ -927,6 +927,7 @@ fn raze_aircraft_preserves_fog_when_free_tech_reveal_makes_raze_uncertain() {
         let base = add_city(0, hex(2, 8));
         let dest = add_city(1, hex(8, 2));
         legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+        s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
         s.cities.get_mut(&base).unwrap().population = 4;
         {
@@ -1505,6 +1506,7 @@ fn raze_aircraft_preserves_fog_under_egypt_royal_tomb_r14() {
             let base = add_city(p_egypt, hex(2, 8));
             let dest = add_city(p_other, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p_egypt, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
             s.cities.get_mut(&base).unwrap().population = 4;
             {
@@ -2076,6 +2078,7 @@ fn raze_confirmation_uses_planning_visibility_for_road_corridor_blockers_r16() {
         let dest = add_city(p1, hex(8, 2));
         let recip = add_city(p0, hex(8, 12));
         legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+        s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
         for (at, res) in [
             (hex(3, 2), Resource::Oil),
@@ -3603,7 +3606,9 @@ fn raze_confirmation_resumed_import_fog_control_r18() {
         let dest = add_city(p1, hex(8, 2));
         let outpost = add_city(p1, hex(2, 7));
         legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+        s.cities.get_mut(&dest).unwrap().occupied_from = None;
         legatum_core::rules::battle::capture_city(&mut s, outpost, p0, &mut Vec::new());
+        s.cities.get_mut(&outpost).unwrap().occupied_from = None;
 
         // Connect only `outpost` (2,7) to `p1_cap` (10,8); leave `home` and `dest` off-road.
         assert!(legatum_core::roads::connect(&mut s.map, hex(2, 7), &[hex(10, 8)]) > 0);

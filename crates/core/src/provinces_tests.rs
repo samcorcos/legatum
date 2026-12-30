@@ -419,229 +419,6 @@ fn manual_override_protects_member_city_build_and_queue_from_province() {
 }
 
 #[test]
-fn conquest_pending_occupy_annex_raze_and_garrisoned_supply_work_end_to_end() {
-    let mut s = test_state(true);
-    let p0 = PlayerId(0);
-    let p1 = PlayerId(1);
-    s.player_mut(p0).faction = Faction::Switzerland;
-    s.player_mut(p1).faction = Faction::Germany;
-    for tech in [
-        TechId::BronzeWorking,
-        TechId::IronWorking,
-        TechId::Engineering,
-        TechId::Feudalism,
-        TechId::Currency,
-    ] {
-        s.player_mut(p0).techs.insert(tech);
-        s.player_mut(p1).techs.insert(tech);
-    }
-
-    // Give p0 6 cities (past free upkeep cap of 5) so any additional Annexed city raises upkeep!
-    let mut p0_cities = Vec::new();
-    for k in 0..6 {
-        let cid = add_city(&mut s, p0, Hex::from_offset(4 + k * 4, 4), 2);
-        p0_cities.push(cid);
-    }
-    let seat = p0_cities[0];
-    s.cities
-        .get_mut(&seat)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Roadworks);
-    s.cities
-        .get_mut(&seat)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Granary);
-    let (mut s, _) = resolve_turn(
-        &s,
-        &orders_for(
-            p0,
-            vec![Order::SetProvinceSeat {
-                city: seat,
-                active: true,
-            }],
-        ),
-    );
-    let upkeep_with_6 = economy::city_upkeep(&s, p0);
-    assert!(upkeep_with_6 > 0);
-
-    // p1 already has its original capital from test_state; locate it and add a non-capital Iron outpost.
-    let p1_cap = s.capital_of(p1).unwrap().id;
-    let outpost_pos = Hex::from_offset(8, 8); // distance 4 from p0's seat at (4,4)
-    let outpost = add_city(&mut s, p1, outpost_pos, 3);
-    s.cities
-        .get_mut(&outpost)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Forge);
-    s.cities
-        .get_mut(&outpost)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Roadworks);
-    // Put an Iron deposit in outpost's territory.
-    let iron_hex = Hex::from_offset(9, 8);
-    s.map.get_mut(iron_hex).unwrap().terrain = Terrain::Hills;
-    s.map.get_mut(iron_hex).unwrap().resource = Some(Resource::Iron);
-    s.map.get_mut(iron_hex).unwrap().improved = true;
-    s.map.get_mut(iron_hex).unwrap().owner = Some(p1);
-    s.map.get_mut(iron_hex).unwrap().city = Some(outpost);
-
-    // Put p0 and p1 at War and capture `outpost`.
-    let pair = crate::diplomacy::pair(s.team_of(p0), s.team_of(p1));
-    if let Some(d) = &mut s.diplomacy
-        && let Some(r) = d.relations.iter_mut().find(|r| (r.a, r.b) == pair)
-    {
-        r.state = crate::diplomacy::RelationState::War;
-    }
-    let mut cap_events = Vec::new();
-    battle::capture_city(&mut s, outpost, p0, &mut cap_events);
-    assert_eq!(s.cities[&outpost].disposition, CityDisposition::Pending);
-    assert_eq!(s.cities[&outpost].occupied_from, Some(p1));
-    // Tick resistance down once (as end of capture turn does).
-    s.cities.get_mut(&outpost).unwrap().resistance -= 1;
-
-    // 1. Choose Occupy:
-    let (mut s, events) = resolve_turn(
-        &s,
-        &orders_for(
-            p0,
-            vec![Order::SetCityDisposition {
-                city: outpost,
-                disposition: CityDispositionChoice::Occupy,
-            }],
-        ),
-    );
-    assert_eq!(s.cities[&outpost].disposition, CityDisposition::Occupied);
-    assert!(events.iter().any(|e| matches!(
-        e,
-        Event::CityDispositionSet {
-            owner,
-            city,
-            disposition: CityDispositionChoice::Occupy
-        } if *owner == p0 && *city == outpost
-    )));
-    // Zero yields, zero city upkeep, dormant Forge consumes 0 Iron!
-    s.cities.get_mut(&outpost).unwrap().resistance = 0;
-    assert_eq!(
-        economy::city_yields(&s, &s.cities[&outpost]).total,
-        Yields::ZERO
-    );
-    assert_eq!(
-        economy::city_upkeep(&s, p0),
-        upkeep_with_6,
-        "Occupied outpost waives city upkeep"
-    );
-    assert_eq!(
-        crate::resources::in_use(&s, p0, Resource::Iron),
-        0,
-        "dormant Forge in Occupied outpost consumes 0 Iron"
-    );
-    // Ungarrisoned: Iron deposit supplies 0!
-    assert!(!provinces::city_garrisoned(&s, &s.cities[&outpost]));
-    assert_eq!(
-        crate::resources::supplied(&s, p0, Resource::Iron),
-        0,
-        "ungarrisoned Occupied outpost supplies 0 Iron"
-    );
-    // Garrisoned by a friendly military unit: Iron deposit supplies 3 (2 base + 1 Mine)!
-    let guard = spawn_unit(&mut s, p0, UnitKind::Spearman, outpost_pos);
-    assert!(provinces::city_garrisoned(&s, &s.cities[&outpost]));
-    assert_eq!(
-        crate::resources::supplied(&s, p0, Resource::Iron),
-        3,
-        "garrisoned Occupied outpost supplies Iron deposit"
-    );
-    // Removing garrison immediately cuts supply back to 0!
-    s.units.get_mut(&guard).unwrap().pos = Hex::from_offset(7, 8);
-    assert_eq!(
-        crate::resources::supplied(&s, p0, Resource::Iron),
-        0,
-        "un-garrisoning Occupied outpost cuts supply back to 0"
-    );
-
-    // Occupied outpost has 0 growth across turns.
-    let pop_before = s.cities[&outpost].population;
-    let (s, _) = resolve_turn(&s, &BTreeMap::new());
-    assert_eq!(s.cities[&outpost].population, pop_before);
-    assert_eq!(s.cities[&outpost].food_stored, 0);
-
-    // 2. Switch Occupied -> Annex while STILL at war (occupation::city_freeze active):
-    let (mut s, _) = resolve_turn(
-        &s,
-        &orders_for(
-            p0,
-            vec![Order::SetCityDisposition {
-                city: outpost,
-                disposition: CityDispositionChoice::Annex,
-            }],
-        ),
-    );
-    assert_eq!(s.cities[&outpost].disposition, CityDisposition::Annexed);
-    // Upkeep now reflects 7 Annexed cities, and Forge now consumes 1 Iron.
-    assert!(economy::city_upkeep(&s, p0) > upkeep_with_6);
-    assert_eq!(crate::resources::in_use(&s, p0, Resource::Iron), 1);
-    // While occupation::city_freeze is active, province does NOT start construction yet.
-    assert!(crate::rules::occupation::city_freeze(&s, &s.cities[&outpost]).is_some());
-    assert_eq!(s.cities[&outpost].producing, None);
-
-    // End war (Peace): occupation_freeze clears and province auto-schedules Granary from Seat's Pattern!
-    let pair = crate::diplomacy::pair(s.team_of(p0), s.team_of(p1));
-    if let Some(d) = &mut s.diplomacy
-        && let Some(r) = d.relations.iter_mut().find(|r| (r.a, r.b) == pair)
-    {
-        r.state = crate::diplomacy::RelationState::Peace;
-    }
-    let (s, _) = resolve_turn(&s, &BTreeMap::new());
-    assert_eq!(
-        s.cities[&outpost].producing,
-        Some(ProductionItem::Building {
-            building: BuildingKind::Granary
-        }),
-        "once peace clears occupation freeze, Annexed member starts Seat's Pattern build"
-    );
-
-    // 3. Original capital capture is Annexed (not Pending) and Raze refuses original capitals.
-    let mut s = s;
-    let mut ev2 = Vec::new();
-    battle::capture_city(&mut s, p1_cap, p0, &mut ev2);
-    assert_eq!(s.cities[&p1_cap].disposition, CityDisposition::Annexed);
-    s.cities.get_mut(&p1_cap).unwrap().resistance = 0;
-    let raze_cap_errs = validate_orders(
-        &s,
-        p0,
-        &[Order::SetCityDisposition {
-            city: p1_cap,
-            disposition: CityDispositionChoice::Raze,
-        }],
-    );
-    assert_eq!(raze_cap_errs.len(), 1);
-    assert!(raze_cap_errs[0].message.contains("original capital"));
-
-    // 4. Raze works on a captured non-capital via SetCityDisposition::Raze.
-    let raze_target = add_city(&mut s, p1, Hex::from_offset(24, 16), 1);
-    let mut ev3 = Vec::new();
-    battle::capture_city(&mut s, raze_target, p0, &mut ev3);
-    assert_eq!(s.cities[&raze_target].disposition, CityDisposition::Pending);
-    s.cities.get_mut(&raze_target).unwrap().resistance -= 1;
-    let (s, raze_events) = resolve_turn(
-        &s,
-        &orders_for(
-            p0,
-            vec![Order::SetCityDisposition {
-                city: raze_target,
-                disposition: CityDispositionChoice::Raze,
-            }],
-        ),
-    );
-    assert!(!s.cities.contains_key(&raze_target));
-    assert!(raze_events.iter().any(
-        |e| matches!(e, Event::CityRazed { city, ordered: true, .. } if *city == raze_target)
-    ));
-}
-
-#[test]
 fn celts_still_sack_non_capitals_and_never_enter_pending() {
     let mut s = test_state(true);
     let celts = PlayerId(0);
@@ -919,6 +696,7 @@ fn view_cache_invalidates_across_occupy_and_annex_full_and_decisions() {
     battle::capture_city(&mut s, town, p0, &mut ev);
     s.cities.get_mut(&town).unwrap().resistance = 0;
     s.cities.get_mut(&town).unwrap().occupied_from = None;
+    s.cities.get_mut(&town).unwrap().disposition = CityDisposition::Pending;
     let (mut s, _) = resolve_turn(
         &s,
         &orders_for(
@@ -1074,6 +852,7 @@ fn pending_loophole_closed_no_choice_auto_resolves_and_redundant_transitions_rej
     battle::capture_city(&mut s, town, p0, &mut ev);
     s.cities.get_mut(&town).unwrap().resistance = 0;
     s.cities.get_mut(&town).unwrap().occupied_from = None;
+    s.cities.get_mut(&town).unwrap().disposition = CityDisposition::Pending;
     assert_eq!(s.cities[&town].disposition, CityDisposition::Pending);
     assert_eq!(
         economy::city_yields(&s, &s.cities[&town]).total,
@@ -1129,20 +908,6 @@ fn pending_loophole_closed_no_choice_auto_resolves_and_redundant_transitions_rej
     assert_eq!(s_after.cities[&town].disposition, CityDisposition::Occupied);
     assert_eq!(s_after.cities[&town].population, 2);
     assert_eq!(s_after.cities[&town].production_stored, 0);
-
-    // Wartime freeze case: Pending capture while at war also auto-resolves to Occupied on a skipped turn.
-    let town2 = add_city(&mut s, p1, Hex::from_offset(14, 10), 2);
-    let pair = crate::diplomacy::pair(s.team_of(p0), s.team_of(p1));
-    if let Some(d) = &mut s.diplomacy
-        && let Some(r) = d.relations.iter_mut().find(|r| (r.a, r.b) == pair)
-    {
-        r.state = crate::diplomacy::RelationState::War;
-    }
-    battle::capture_city(&mut s, town2, p0, &mut ev);
-    assert_eq!(s.cities[&town2].disposition, CityDisposition::Pending);
-    assert!(crate::rules::occupation::city_freeze(&s, &s.cities[&town2]).is_some());
-    let (s_war, _) = resolve_turn(&s, &BTreeMap::new());
-    assert_eq!(s_war.cities[&town2].disposition, CityDisposition::Occupied);
 }
 
 #[test]

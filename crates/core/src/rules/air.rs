@@ -3534,7 +3534,7 @@ mod tests {
         let _home = city(&mut s, 0, hex(2, 2), 3);
         let _enemy_cap = city(&mut s, 1, hex(12, 2), 3);
         let target = city(&mut s, 1, hex(7, 5), 2);
-        crate::rules::battle::capture_city(&mut s, target, P0, &mut Vec::new());
+        crate::rules::test_support::annex(&mut s, target, P0);
         {
             let c = s.cities.get_mut(&target).unwrap();
             c.resistance = 0;
@@ -3574,7 +3574,7 @@ mod tests {
         let home = city(&mut s, 0, hex(2, 2), 3);
         let _enemy_cap = city(&mut s, 1, hex(12, 2), 3);
         let target = city(&mut s, 1, hex(7, 5), 2);
-        crate::rules::battle::capture_city(&mut s, target, P0, &mut Vec::new());
+        crate::rules::test_support::annex(&mut s, target, P0);
         {
             let c = s.cities.get_mut(&target).unwrap();
             c.resistance = 0;
@@ -3615,7 +3615,7 @@ mod tests {
             let home = city(&mut s, 0, hex(2, 2), 3);
             let _enemy_cap = city(&mut s, 1, hex(12, 2), 3);
             let target = city(&mut s, 1, hex(7, 5), 2);
-            crate::rules::battle::capture_city(&mut s, target, P0, &mut Vec::new());
+            crate::rules::test_support::annex(&mut s, target, P0);
             let settler = ProductionItem::Unit {
                 unit: UnitKind::Settler,
             };
@@ -3677,7 +3677,7 @@ mod tests {
         let home = city(&mut s, 0, hex(2, 2), 3);
         let _enemy_cap = city(&mut s, 1, hex(12, 2), 3);
         let target = city(&mut s, 1, hex(7, 5), 2);
-        crate::rules::battle::capture_city(&mut s, target, P0, &mut Vec::new());
+        crate::rules::test_support::annex(&mut s, target, P0);
         let settler = ProductionItem::Unit {
             unit: UnitKind::Settler,
         };
@@ -3759,7 +3759,7 @@ mod tests {
             let _enemy_cap = city(&mut s, 1, hex(10, 8), 2);
             let home = city(&mut s, 0, hex(2, 2), 2);
             let dest = city(&mut s, 1, hex(8, 2), 2);
-            crate::rules::battle::capture_city(&mut s, dest, P0, &mut Vec::new());
+            crate::rules::test_support::annex(&mut s, dest, P0);
             {
                 let t = s.map.get_mut(hex(3, 2)).unwrap();
                 t.owner = Some(P0);
@@ -3840,7 +3840,7 @@ mod tests {
             let _enemy_cap = city(&mut s, 1, hex(10, 8), 2);
             let home = city(&mut s, 0, hex(2, 2), 2);
             let dest = city(&mut s, 1, hex(8, 2), 3);
-            crate::rules::battle::capture_city(&mut s, dest, P0, &mut Vec::new());
+            crate::rules::test_support::annex(&mut s, dest, P0);
             {
                 let t = s.map.get_mut(hex(3, 2)).unwrap();
                 t.owner = Some(P0);
@@ -3940,7 +3940,7 @@ mod tests {
             let _enemy_cap = city(&mut s, 1, hex(10, 8), 2);
             let home = city(&mut s, 0, hex(2, 2), 2);
             let dest = city(&mut s, 1, hex(8, 2), 3);
-            crate::rules::battle::capture_city(&mut s, dest, P0, &mut Vec::new());
+            crate::rules::test_support::annex(&mut s, dest, P0);
             {
                 let t = s.map.get_mut(hex(3, 2)).unwrap();
                 t.owner = Some(P0);

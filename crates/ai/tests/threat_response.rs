@@ -193,12 +193,8 @@ fn watching_ais_mark_the_conqueror_within_a_few_turns() {
     assert_eq!(
         first,
         BTreeMap::from([
-            // Rules 68 (enemy-occupied tile denial) eliminates Athens on T50 during the siege of
-            // Carrier, so P1 also marks the human top threat on T51; none names another threat.
-            (PlayerId(1), 51),
-            // Rules 66 (Buy a city, the fall of Constantinople, no thin levies) moved three
-            // watchers a turn or two earlier; none names another threat.
-            (PlayerId(2), 40),
+            (PlayerId(1), 38),
+            (PlayerId(2), 38),
             (SPARTA, 36),
             (ATHENS, 35),
             (SWITZERLAND, 36),

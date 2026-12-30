@@ -1464,6 +1464,7 @@ mod tests {
             let dest = city(&mut s, 1, hex(8, 2));
             let home = city(&mut s, 0, hex(2, 8));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
             let fill_around = |s: &mut legatum_core::GameState, center: Hex| {
                 game::spawn_unit(s, p0, UnitKind::Settler, center);
@@ -1588,6 +1589,7 @@ mod tests {
         let earlier = city(&mut s, 0, hex(2, 2));
         let dest = city(&mut s, 1, hex(8, 2));
         legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+        s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
         let initial_cost = legatum_core::economy::production_cost(&s, p0, settler);
         assert_eq!(initial_cost, 220);
@@ -1672,6 +1674,7 @@ mod tests {
             legatum_core::missions::fixture::begin_great_deed(&mut s, p0);
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
             let cost = legatum_core::economy::production_cost(&s, p0, settler);
             {
@@ -1768,6 +1771,7 @@ mod tests {
         let home = city(&mut s, 0, hex(2, 2));
         let dest = city(&mut s, 1, hex(8, 2));
         legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+        s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
         let center_settler = game::spawn_unit(&mut s, p0, UnitKind::Settler, hex(8, 2));
         for n in hex(8, 2).neighbors() {
@@ -1881,6 +1885,7 @@ mod tests {
         let home = city(&mut s, 0, hex(2, 2));
         let dest = city(&mut s, 1, hex(8, 2));
         legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+        s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
         // One improved Oil deposit supplies exactly 3 Oil (2 base + 1 well).
         let oil_tile = hex(3, 2);
@@ -2037,6 +2042,7 @@ mod tests {
         let home = city(&mut s, 0, hex(2, 2));
         let dest = city(&mut s, 1, hex(8, 2));
         legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+        s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
         let distant_settler = game::spawn_unit(&mut s, p0, UnitKind::Settler, hex(2, 6));
         assert_eq!(legatum_core::economy::production_cost(&s, p0, settler), 170);
@@ -2151,6 +2157,7 @@ mod tests {
         let home = city(&mut s, 0, hex(2, 2));
         let dest = city(&mut s, 1, hex(8, 2));
         legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+        s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
         // One improved Oil deposit supplies 3 Oil (2 base + 1 well); 2 Early Tanks + 1 Fighter
         // consume all 3/3 Oil.
@@ -2386,6 +2393,7 @@ mod tests {
             let home = city(&mut s, 0, hex(2, 2));
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
             assert_eq!(legatum_core::economy::production_cost(&s, p0, settler), 120);
             {
@@ -2574,6 +2582,7 @@ mod tests {
             let home = city(&mut s, 0, hex(2, 2));
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
             // Unimproved Oil at (3,2) in home's founding ring supplies 2 Oil (1 Fighter +
             // 1 EarlyTank) with no Production bonus, so home produces +7 (1 center + 2 capital +
@@ -2821,6 +2830,7 @@ mod tests {
             let home = city(&mut s, 0, hex(2, 2));
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
             {
                 let t = s.map.get_mut(hex(3, 2)).unwrap();
@@ -3004,6 +3014,7 @@ mod tests {
             let home = city(&mut s, 0, hex(2, 2));
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
             {
                 let t = s.map.get_mut(hex(3, 2)).unwrap();
@@ -3177,6 +3188,7 @@ mod tests {
                 matches!(mode, ResidentMode::RebasedAway).then(|| city(&mut s, 0, hex(2, 6)));
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
             {
                 let t = s.map.get_mut(hex(3, 2)).unwrap();
@@ -3306,6 +3318,7 @@ mod tests {
         let home = city(&mut s, 0, hex(2, 2));
         let dest = city(&mut s, 1, hex(8, 2));
         legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+        s.cities.get_mut(&dest).unwrap().occupied_from = None;
         {
             let c = s.cities.get_mut(&dest).unwrap();
             c.resistance = 0;
@@ -3408,6 +3421,7 @@ mod tests {
             let home = city(&mut s, 0, hex(2, 2));
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
             {
                 let t = s.map.get_mut(hex(3, 2)).unwrap();
@@ -3570,6 +3584,7 @@ mod tests {
             let home = city(&mut s, 0, hex(2, 2));
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
             {
                 let t = s.map.get_mut(hex(3, 2)).unwrap();
@@ -3760,6 +3775,7 @@ mod tests {
             let home = city(&mut s, 0, hex(2, 2));
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
             {
                 let t = s.map.get_mut(hex(3, 2)).unwrap();
@@ -3949,6 +3965,7 @@ mod tests {
             let home = city(&mut s, 0, hex(2, 2));
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
             assert_eq!(legatum_core::economy::production_cost(&s, p0, settler), 108);
             {
@@ -4063,6 +4080,7 @@ mod tests {
             let base = city(&mut s, 0, hex(2, 8));
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
             {
                 let b = s.cities.get_mut(&base).unwrap();
@@ -4309,6 +4327,7 @@ mod tests {
                 let home = city(&mut s, 0, hex(2, 8));
                 let dest = city(&mut s, 1, hex(8, 2));
                 legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+                s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
                 {
                     let h = s.cities.get_mut(&home).unwrap();
@@ -4544,6 +4563,7 @@ mod tests {
             let home = city(&mut s, 0, hex(2, 8));
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
             let home_pos = s.cities[&home].pos;
             s.map.get_mut(home_pos).unwrap().terrain = Terrain::Grassland;
@@ -4750,6 +4770,7 @@ mod tests {
             let home = city(&mut s, 0, hex(2, 8));
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
             {
                 let h = s.cities.get_mut(&home).unwrap();
@@ -4877,6 +4898,7 @@ mod tests {
             let base = city(&mut s, 0, hex(2, 8));
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
             {
                 let b = s.cities.get_mut(&base).unwrap();
@@ -5195,6 +5217,7 @@ mod tests {
             let base = city(&mut s, 0, hex(2, 8));
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
             s.cities.get_mut(&base).unwrap().population = 4;
             {
@@ -5431,6 +5454,7 @@ mod tests {
             let home = city(&mut s, 0, hex(2, 8));
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
             s.cities.get_mut(&home).unwrap().population = 4;
             {
@@ -5715,6 +5739,7 @@ mod tests {
             let home = city(&mut s, 0, hex(2, 2));
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
             for (at, res) in [
                 (hex(3, 2), Resource::Oil),
@@ -5871,6 +5896,7 @@ mod tests {
             let home = city(&mut s, 0, hex(2, 2));
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
             let recip = city(&mut s, 0, hex(8, 7));
 
             for (at, res) in [
@@ -6287,8 +6313,10 @@ mod tests {
                 let home = city(&mut s, 0, hex(2, 2));
                 let dest = city(&mut s, 1, hex(8, 2));
                 legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+                s.cities.get_mut(&dest).unwrap().occupied_from = None;
                 let outpost = city(&mut s, 1, hex(2, 7));
                 legatum_core::rules::battle::capture_city(&mut s, outpost, p0, &mut Vec::new());
+                s.cities.get_mut(&outpost).unwrap().occupied_from = None;
                 // Under #3378, active resource leases require a commercial road connecting P0 and P1.
                 legatum_core::roads::connect(&mut s.map, hex(2, 2), &[hex(10, 8)]);
                 for i in 0..s.map.len() {
@@ -6495,6 +6523,7 @@ mod tests {
             let home = city(&mut s, 0, hex(2, 2));
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
             let recip = city(&mut s, 0, hex(8, 7));
 
             for (at, res) in [
@@ -6694,7 +6723,9 @@ mod tests {
             }
 
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
             legatum_core::rules::battle::capture_city(&mut s, recip, p0, &mut Vec::new());
+            s.cities.get_mut(&recip).unwrap().occupied_from = None;
 
             for (at, res) in [
                 (hex(3, 2), Resource::Oil),
@@ -7006,8 +7037,10 @@ mod tests {
                 let home = city(&mut s, 0, hex(2, 2));
                 let dest = city(&mut s, 1, hex(8, 2));
                 legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+                s.cities.get_mut(&dest).unwrap().occupied_from = None;
                 let outpost = city(&mut s, 1, hex(2, 7));
                 legatum_core::rules::battle::capture_city(&mut s, outpost, p0, &mut Vec::new());
+                s.cities.get_mut(&outpost).unwrap().occupied_from = None;
                 // Under #3378, active resource leases require a commercial road connecting P0 and P1.
                 legatum_core::roads::connect(&mut s.map, hex(2, 2), &[hex(10, 8)]);
                 for i in 0..s.map.len() {
@@ -7245,6 +7278,7 @@ mod tests {
             let earlier = city(&mut s, 0, hex(0, 2));
             let dest = city(&mut s, 1, hex(0, 7));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
             let feeder = city(&mut s, 0, hex(11, 2));
             assert!(earlier < dest && dest < feeder);
 
@@ -7474,8 +7508,10 @@ mod tests {
             let home = city(&mut s, 0, hex(2, 2));
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
             let outpost = city(&mut s, 1, hex(2, 7));
             legatum_core::rules::battle::capture_city(&mut s, outpost, p0, &mut Vec::new());
+            s.cities.get_mut(&outpost).unwrap().occupied_from = None;
             // Deliberately NO road between P0 and P1: lease is suspended!
             {
                 let t = s.map.get_mut(hex(3, 7)).unwrap();
@@ -7633,6 +7669,7 @@ mod tests {
             let home = city(&mut s, 0, hex(1, 8));
             let dest = city(&mut s, 1, hex(7, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
             // Give P1 an improved Oil deposit (3 Oil) to fund the 2-Oil lease.
             {
@@ -7863,6 +7900,7 @@ mod tests {
             city(&mut s, 2, hex(10, 8));
             let dest = city(&mut s, 1, hex(2, 7));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
             if label == SOLD {
                 // A hungry city beyond the buyer, by a road cut out of sight: the seller thinks
                 // earlier feeds it and has nothing to sell.
@@ -8115,8 +8153,10 @@ mod tests {
             let home = city(&mut s, 0, hex(2, 2));
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
             let outpost = city(&mut s, 1, hex(2, 7));
             legatum_core::rules::battle::capture_city(&mut s, outpost, p0, &mut Vec::new());
+            s.cities.get_mut(&outpost).unwrap().occupied_from = None;
 
             // Connect only `outpost` (2,7) to `p1_cap` (10,8); leave `home` and `dest` off-road.
             assert!(legatum_core::roads::connect(&mut s.map, hex(2, 7), &[hex(10, 8)]) > 0);
@@ -8489,6 +8529,7 @@ mod tests {
             // The mission asks for a town far from the capital.
             let host = city(&mut s, 0, hex(2, 9));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
             // Complete one mission of every Age before it, so the great deed's is unlocked.
             for ch in 1..chapter {
@@ -8874,6 +8915,7 @@ mod tests {
         let home = city(&mut s, 0, hex(2, 2));
         let dest = city(&mut s, 1, hex(8, 2));
         legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+        s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
         for cid in [home, dest] {
             let c = s.cities.get_mut(&cid).unwrap();

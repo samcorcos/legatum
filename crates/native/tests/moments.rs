@@ -144,10 +144,10 @@ fn a_city_lost_and_the_end_fire_when_a_neighbour_takes_everything() {
         .unwrap_or_else(|| panic!("a city lost: {seen:?}"));
     assert_eq!(lost.tone, "bad");
     assert!(lost.lines[0].starts_with("Taken by "), "{lost:?}");
-    // The end waits behind it: Continue goes on, and leaves the map where the city stood.
+    // The city is only occupied, so the end does not wait behind it.
     assert_eq!(
         (lost.primary.as_str(), lost.action),
-        ("Continue", Some("show"))
+        ("Show on map", Some("show"))
     );
     assert!(lost.at.is_some());
     let end = seen

@@ -789,7 +789,7 @@ mod tests {
         assert!(s.history.empires.iter().all(|e| e.score.len() == 3));
         assert_eq!(last_scores(&s), totals(&s));
 
-        // A building, then a capture that leaves its owner with nothing.
+        // A building, then a sack that leaves its owner with nothing.
         let theirs = s.cities_of(PlayerId(1)).next().unwrap().id;
         let before = last_scores(&s)[1];
         let c = s.cities.get_mut(&theirs).unwrap();
@@ -801,6 +801,8 @@ mod tests {
         let at = s.cities[&theirs].pos;
         let c = s.cities.get_mut(&theirs).unwrap();
         c.hp = 1;
+        c.original_capital = false;
+        s.player_mut(PlayerId(0)).faction = Faction::Celts;
         let beside = at.neighbors()[0];
         let taker = unit(&mut s, 0, UnitKind::Phalangite, beside);
         let storm = Order::MoveUnit {

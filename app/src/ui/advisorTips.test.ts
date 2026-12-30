@@ -611,15 +611,11 @@ describe('siege tip', () => {
     expect(strategyTip(v, {})).toMatchObject({ title: 'Get Iron to equip Siege', steps: [{ instruction: 'Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron.' }] });
     v.supply = [iron({ supplied: { total: 1, parts: [['Iron near Rome', 1]] }, spare: 1 })];
     expect(strategyTip(v, {})).toMatchObject({ title: 'Equip Siege at home', steps: [{ target: { kind: 'tile', hex: unit.pos } }, { target: { kind: 'tile', hex: city.pos } }] });
-    // A nearer city that you only occupy (Limited wars) refuses Siege.
-    const plain = v.diplomacy;
-    v.diplomacy = { ...plain, limited: { conquests: [], target: 3, memory: 20, wars: [] } } as unknown as typeof plain;
+    // A nearer city that you only occupy refuses Siege.
     v.cities.push({ ...city, id: 990, name: 'Sardis', occupied_from: walled.owner, pos: unit.pos });
     city.pos = v.tiles.map((_, i) => hexAt(i, v.width)).find((pos) => distance(pos, unit.pos) === 1)!;
     expect(strategyTip(v, {})!.steps[1].target).toEqual({ kind: 'tile', hex: city.pos });
-    // With the beta off the tip is as it was.
-    v.diplomacy = plain;
-    Object.assign(v.cities.at(-1)!, { occupied_from: undefined, detail: { ...city.detail, disposition: 'Pending' } });
+    v.cities.at(-1)!.occupied_from = undefined;
     expect(strategyTip(v, {})!.steps[1].target).toEqual({ kind: 'tile', hex: unit.pos });
     city.pos = unit.pos;
     v.cities.pop();

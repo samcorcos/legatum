@@ -229,7 +229,8 @@ fn only_a_sack_of_the_last_city_eliminates_a_people() {
         let mut s = game_with(&[0, 1], &[attacker, Faction::Mongols], RelationState::War);
         let to = hex(7, 5);
         let town = city(&mut s, 1, to);
-        s.cities.get_mut(&town).unwrap().hp = 1;
+        let c = s.cities.get_mut(&town).unwrap();
+        (c.hp, c.original_capital) = (1, false);
         let soldier = unit(&mut s, 0, UnitKind::Spearman, to.neighbor(3));
         (s, soldier, to, town)
     };

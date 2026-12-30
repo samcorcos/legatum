@@ -45,8 +45,7 @@ mod tests {
     use super::*;
     use crate::{
         Faction, GameSetup, Order, Terrain, UnitKind, game, mapgen, new_game, player_view,
-        provinces,
-        rules::{battle, cities},
+        provinces, rules::cities,
     };
 
     fn setup(seed: u64) -> GameSetup {
@@ -191,7 +190,7 @@ mod tests {
             let id = cities::found_city(&mut s, u, &mut vec![]).unwrap();
             for who in [p, PlayerId(2)] {
                 if who != p {
-                    battle::capture_city(&mut s, id, who, &mut vec![]);
+                    crate::rules::test_support::annex(&mut s, id, who);
                     s.cities.get_mut(&id).unwrap().resistance = 0;
                 }
                 assert_eq!(s.cities[&id].owner, who);

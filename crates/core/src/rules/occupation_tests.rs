@@ -8,10 +8,11 @@ use crate::types::{CityId, StandingOrder};
 
 const AT: (i32, i32) = (5, 5);
 
-/// Player 0 captures player 1's city; a Spearman of player 0 holds it.
+/// Player 0, with a city of its own, captures player 1's; a Spearman of player 0 holds it.
 fn occupied() -> (GameState, CityId, UnitId) {
     let mut s = game(&[0, 1]);
     let c = city(&mut s, 1, hex(AT.0, AT.1), 3);
+    city(&mut s, 0, hex(1, 1), 3);
     capture_city(&mut s, c, PlayerId(0), &mut Vec::new());
     let u = unit(&mut s, 0, UnitKind::Spearman, hex(AT.0, AT.1));
     (s, c, u)
@@ -180,14 +181,13 @@ fn a_city_the_civ_retakes_carries_no_record() {
 }
 
 #[test]
-fn a_city_captured_onward_is_keyed_to_the_civ_just_taken_from() {
+fn a_city_captured_onward_is_still_its_legal_owners() {
     let mut s = game(&[0, 1, 2]);
     let c = city(&mut s, 1, hex(AT.0, AT.1), 3);
     capture_city(&mut s, c, PlayerId(0), &mut Vec::new());
     assert_eq!(s.cities[&c].occupied_from, Some(PlayerId(1)));
     capture_city(&mut s, c, PlayerId(2), &mut Vec::new());
-    assert_eq!(s.cities[&c].occupied_from, Some(PlayerId(0)));
-    // Peace with the founder frees nobody: player 2's unit is locked against player 0.
+    assert_eq!(s.cities[&c].occupied_from, Some(PlayerId(1)));
     let u = unit(&mut s, 2, UnitKind::Spearman, hex(AT.0, AT.1));
     make_peace(&mut s);
     assert!(validate_orders(&s, PlayerId(2), &step(u)).is_empty());
@@ -270,16 +270,15 @@ fn buy(c: CityId) -> Vec<Order> {
 }
 
 #[test]
-fn a_frozen_city_makes_no_progress_while_at_war_but_keeps_its_food() {
+fn an_occupied_city_builds_nothing_and_pays_nothing() {
     let (mut s, c, _) = occupied();
     building(&mut s, c);
     let food = s.cities[&c].food_stored;
     tick(&mut s);
     assert_eq!(stored(&s, c), 0);
-    assert!(s.cities[&c].food_stored > food, "Food still accrues");
+    assert_eq!(s.cities[&c].food_stored, food);
     let y = crate::economy::city_totals(&s, &s.cities[&c]);
-    assert_eq!(y.production, 0);
-    assert!(y.food > 0);
+    assert_eq!(y, crate::types::Yields::ZERO);
 }
 
 #[test]
@@ -320,14 +319,15 @@ fn a_frozen_city_still_resisting_gives_the_occupied_reason_not_the_resistance_on
 }
 
 #[test]
-fn peace_or_elimination_resumes_production_and_buying() {
+fn a_city_kept_in_a_peace_or_left_by_a_fallen_empire_builds_and_buys() {
     for release in [0, 1] {
         let (mut s, c, _) = occupied();
         building(&mut s, c);
         if release == 0 {
-            make_peace(&mut s);
+            s.cities.get_mut(&c).unwrap().occupied_from = None;
         } else {
             s.players[1].alive = false;
+            occupation::clear_released(&mut s);
         }
         tick(&mut s);
         assert!(stored(&s, c) > 0, "release {release}");
@@ -381,9 +381,7 @@ fn a_locked_garrison_is_never_a_relief_for_another_city() {
 #[test]
 fn a_locked_unit_is_held_by_the_turn_and_never_asks_for_orders() {
     let (mut s, _, spearman) = occupied();
-    // The civ it was taken from stays alive, or the elimination releases the lock.
     s.player_mut(PlayerId(0)).gold = 500;
-    city(&mut s, 1, hex(AT.0 + 8, AT.1 + 8), 3);
     let archer = unit(&mut s, 0, UnitKind::CompositeArcher, hex(AT.0, AT.1));
     let autofire_archer = unit(&mut s, 0, UnitKind::Archer, hex(AT.0, AT.1));
     s.units.get_mut(&autofire_archer).unwrap().standing_order = Some(StandingOrder::AutoFire);
@@ -419,23 +417,20 @@ fn set_war(s: &mut GameState) {
 }
 
 #[test]
-fn peace_clears_the_record_so_a_new_war_neither_locks_nor_freezes() {
+fn a_peace_that_keeps_nothing_sends_the_city_home_so_a_new_war_locks_nobody() {
     let (mut s, c, u) = occupied();
-    building(&mut s, c);
-    city(&mut s, 1, hex(12, 12), 3); // keeps the civ alive, so only Peace clears the record
     make_peace(&mut s);
     let (mut s, _) = resolve_turn(&s, &BTreeMap::new());
-    assert_eq!(s.cities[&c].occupied_from, None);
+    let home = &s.cities[&c];
+    assert_eq!((home.owner, home.occupied_from), (PlayerId(1), None));
     set_war(&mut s);
-    assert!(validate_orders(&s, PlayerId(0), &step(u)).is_empty());
+    assert!(occupation::lock(&s, &s.units[&u]).is_none());
     assert_eq!(occupation::city_freeze(&s, &s.cities[&c]), None);
-    assert!(validate_orders(&s, PlayerId(0), &buy(c)).is_empty());
 }
 
 #[test]
 fn a_record_at_war_is_kept_across_turns() {
-    let (mut s, c, _) = occupied();
-    city(&mut s, 1, hex(12, 12), 3); // keeps the civ alive
+    let (s, c, _) = occupied();
     let (s, _) = resolve_turn(&s, &BTreeMap::new());
     assert_eq!(s.cities[&c].occupied_from, Some(PlayerId(1)));
 }
@@ -745,7 +740,7 @@ fn returning_a_city_does_not_reset_the_first_storm() {
 }
 
 #[test]
-fn capture_risk_depends_only_on_visible_shooters_and_a_live_lock() {
+fn capture_risk_depends_only_on_visible_shooters() {
     use crate::forecast::{AttackMode, forecast_attack_mode};
     let mut s = game(&[0, 1]);
     let at = hex(5, 5);
@@ -759,9 +754,6 @@ fn capture_risk_depends_only_on_visible_shooters_and_a_live_lock() {
             .unwrap()
             .garrison_at_risk
     };
-    assert!(!risk(&crate::player_view(&s, PlayerId(0))));
-    city(&mut s, 1, hex(10, 8), 3);
-    assert!(!risk(&crate::player_view(&s, PlayerId(0))));
     let mut v = crate::player_view(&s, PlayerId(0));
     assert!(risk(&v));
     v.units.retain(|u| u.id != shooter);

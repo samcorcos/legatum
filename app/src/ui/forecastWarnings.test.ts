@@ -764,11 +764,12 @@ describe('occupation lock experiment', () => {
     expect(forecastModel(f, false, view, attacker, target, [], taken).lockWarning).toBeNull();
   });
 
-  it('a capture of an empire\'s last city warns that its army turns rebel', () => {
+  it('a sack of an empire\'s last city warns that its army turns rebel', () => {
     const rival = view.players.find((p) => p.team !== view.team)!;
+    view.players.find((p) => p.id === view.me)!.faction = 'Celts';
     const attacker = view.units.find((u) => u.owner === view.me && u.military)!;
     const target = { q: city.pos.q + 5, r: city.pos.r };
-    const enemy = { ...city, id: city.id + 200, owner: rival.id, name: 'Lastholt', pos: target, hp: 0, occupation_lock: null as never };
+    const enemy = { ...city, id: city.id + 200, owner: rival.id, name: 'Lastholt', pos: target, hp: 0, original_capital: false, occupation_lock: null as never };
     view.cities.push(enemy);
     const f: BattleForecast = { attacker_strength: { total: 20, parts: [] }, defender_strength: { total: 12, parts: [] },
       win_chance: 100, loss_chance: 0, expected_damage_to_attacker: 0, expected_damage_to_defender: 0, attacker_hp: 100, defender_hp: 0, ranged: false };
@@ -776,7 +777,7 @@ describe('occupation lock experiment', () => {
     const cities = rival.cities;
     rival.cities = 1;
     const known = { ...view, diplomacy: { ...view.diplomacy, met: [rival.team] } };
-    expect(forecastModel(f, false, known, attacker, target, [], taken).rebelWarning).toBe(`Taking Lastholt eliminates ${ownerName(view, rival.id)}. Their army turns barbarian and raids the cities taken from them.`);
+    expect(forecastModel(f, false, known, attacker, target, [], taken).rebelWarning).toBe(`Taking Lastholt eliminates ${ownerName(view, rival.id)}. Their army turns barbarian, but leaves the Celts alone.`);
     // An empire not met yet stays unnamed (#2805).
     const strangers = { ...view, diplomacy: { ...view.diplomacy, met: [], relations: [] } };
     expect(forecastModel(f, false, strangers, attacker, target, [], taken).rebelWarning).toMatch(/^Taking Lastholt eliminates an unknown empire\. /);

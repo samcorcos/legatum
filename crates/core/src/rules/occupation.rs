@@ -3,16 +3,16 @@
 //! The lock belongs to the city. `battle::capture_city` records the civ the city was taken from
 //! (`City::occupied_from`). A military unit inside a city its owner captured cannot leave it or
 //! shoot out of it while its owner is at war with that civ; Peace, or that civ's elimination,
-//! releases it. The unit can only fortify, heal, and defend itself. Peace or the civ's elimination
-//! also clears the record for good (`clear_released`): a later war with that civ neither locks nor
-//! freezes the city (user, 2026-11-11). A locked unit is held automatically (`hold_locked_units`):
+//! releases it. The unit can only fortify, heal, and defend itself. Peace settles whose the city is
+//! (`limited_wars::settle`) and the civ's elimination leaves it to its captor (`clear_released`): a
+//! later war with that civ neither locks nor freezes the city (user, 2026-11-11). A locked unit is held automatically (`hold_locked_units`):
 //! it is never in the order cycle, because nothing it could be asked is a move or attack. If it
 //! dies, a replacement can move in and becomes locked. Without one by the end of
 //! movement, the city returns to its legal owner. A city retaken by the civ (or team) it was taken from carries no record.
 //!
 //! The same condition freezes the city itself (`city_freeze`): no Production progress and no
-//! purchases or hires until Peace with that civ or its elimination. Food, Gold, Science and
-//! growth are untouched (unlike capture resistance, which zeroes every yield).
+//! purchases or hires until Peace with that civ or its elimination. It pays nobody either
+//! (`provinces::is_unannexed_outpost`).
 
 use crate::state::{City, GameState, Unit};
 use crate::types::{PlayerId, StandingOrder, UnitId};
@@ -165,7 +165,7 @@ pub fn ranged_refusal(state: &GameState, unit: &Unit) -> Option<String> {
 
 /// The civ a military unit of `me` would be locked against by ending a move in `city`: its own
 /// captured city at war with the recorded civ, or a hostile city it would capture (by its legal
-/// owner in the limited wars beta, and none unless at War with that empire; none for a
+/// owner, and none unless at War with that empire; none for a
 /// city its own team is retaking, as in `battle::capture_city`). For the views and forecasts.
 pub fn entering_lock(state: &GameState, me: PlayerId, city: &City) -> Option<PlayerId> {
     if city.owner == me {

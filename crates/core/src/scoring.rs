@@ -754,9 +754,10 @@ mod capitals_victory_tests {
         let b = capital(&mut s, 1, 8);
         found_in_chronicle(&mut s, 1);
         s.player_mut(PlayerId(0)).faction = Faction::Celts;
-        let mut events = Vec::new();
-        crate::rules::battle::capture_city(&mut s, b, PlayerId(0), &mut events);
+        crate::rules::battle::capture_city(&mut s, b, PlayerId(0), &mut Vec::new());
         assert_eq!(s.cities.get(&b).map(|c| c.owner), Some(PlayerId(0)));
+        assert_eq!(won_by(&mut s).0, None, "only occupied so far");
+        s.cities.get_mut(&b).unwrap().occupied_from = None;
         assert_eq!(won_by(&mut s).0, Some(TeamId(0)));
     }
 
@@ -819,14 +820,14 @@ mod capitals_victory_tests {
     }
 
     #[test]
-    fn an_occupation_locked_capital_counts_as_fallen() {
+    fn an_occupied_capital_still_stands() {
         let mut s = game(&[0, 1]);
         capital(&mut s, 0, 2);
         let b = capital(&mut s, 1, 8);
         let c = s.cities.get_mut(&b).unwrap();
         c.owner = PlayerId(0);
         c.occupied_from = Some(PlayerId(1));
-        assert_eq!(won_by(&mut s).0, Some(TeamId(0)));
+        assert_eq!(won_by(&mut s).0, None);
     }
 
     #[test]

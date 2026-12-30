@@ -964,6 +964,12 @@ pub(crate) mod test_support {
         id
     }
 
+    /// `captor` takes `city` and keeps it in a Peace: theirs by law, still in resistance.
+    pub fn annex(s: &mut GameState, city: CityId, captor: PlayerId) {
+        super::battle::capture_city(s, city, captor, &mut Vec::new());
+        s.cities.get_mut(&city).expect("kept").occupied_from = None;
+    }
+
     /// A city with Walls: only walled cities fire (city strike).
     pub fn walled_city(s: &mut GameState, owner: u8, at: Hex, pop: i32) -> CityId {
         let id = city(s, owner, at, pop);

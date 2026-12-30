@@ -527,7 +527,6 @@ fn inca_no_gold_from_raze_wonder_consolation_or_swiss_bounty() {
             c.founder = P1;
             c.original_capital = false;
             c.is_capital = false;
-            c.occupied_from = Some(P1);
             c.resistance = 0;
         }
         s.turn = 3;

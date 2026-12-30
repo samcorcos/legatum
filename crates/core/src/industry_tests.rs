@@ -2566,7 +2566,7 @@ mod nitrogen {
         let captor = PlayerId(1);
         s.player_mut(captor).techs.extend(TechId::ALL);
         install(&mut s, FACTORY, BuildingKind::HaberBoschPlant);
-        crate::rules::battle::capture_city(&mut s, FACTORY, captor, &mut vec![]);
+        crate::rules::test_support::annex(&mut s, FACTORY, captor);
         resources::update_supply(&mut s, &mut vec![]);
         assert!(s.cities[&FACTORY].resistance > 0);
         assert_eq!(resources::supplied(&s, OWNER, Resource::Niter), 0);

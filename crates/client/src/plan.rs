@@ -8582,6 +8582,7 @@ mod tests {
             let factory_city = city(&mut s, 0, hex(2, 2));
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
             // Give factory_city Iron, Coal, Oil (0 Niter) and a working Factory.
             let [iron_h, coal_h, oil_h, ..] = s.cities[&factory_city].pos.neighbors();
@@ -8728,6 +8729,7 @@ mod tests {
             let factory_city = city(&mut s, 0, hex(2, 8));
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
             let [iron_h, coal_h, oil_h, ..] = s.cities[&factory_city].pos.neighbors();
             for (h, r) in [
@@ -8905,7 +8907,9 @@ mod tests {
             let dest = city(&mut s, 1, hex(8, 2));
             let outpost = city(&mut s, 1, hex(2, 7));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
             legatum_core::rules::battle::capture_city(&mut s, outpost, p0, &mut Vec::new());
+            s.cities.get_mut(&outpost).unwrap().occupied_from = None;
 
             // 1 Oil deposit = 3 Oil total. 2 existing Fighters at home leave 1 spare Oil.
             {
@@ -9077,6 +9081,7 @@ mod tests {
             let home = city(&mut s, 0, hex(2, 2));
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
             // 1 Oil (3 Oil) + 2 Coal (6 Coal) + 1 Iron (3 Iron). `dest` has Factory (1 Steel);
             // `home` has Forge (not Factory, so Fighter is NOT in `home`'s initial view options).

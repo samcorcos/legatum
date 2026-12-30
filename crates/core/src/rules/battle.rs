@@ -2923,6 +2923,7 @@ mod tests {
                 }
                 let mut events = Vec::new();
                 capture_city(&mut s, c, PlayerId(0), &mut events);
+                s.cities.get_mut(&c).unwrap().occupied_from = None;
                 let loot = if enabled && !walls { 120 } else { 0 };
                 assert_eq!(s.player(PlayerId(0)).gold, loot);
                 assert_eq!(
@@ -2937,7 +2938,7 @@ mod tests {
                     usize::from(loot > 0)
                 );
                 capture_city(&mut s, c, PlayerId(1), &mut events);
-                // The sole captured city holds the entire Swiss treasury.
+                // The sole city, kept in a Peace, holds the entire Swiss treasury.
                 assert_eq!(s.player(PlayerId(1)).gold, loot);
             }
         }
@@ -3136,25 +3137,32 @@ mod tests {
         let capital = city(&mut s, 1, hex(5, 5), 3);
         let mut events = Vec::new();
         capture_city(&mut s, capital, PlayerId(0), &mut events);
-        // Scored by holding it, not by the capture: end-of-turn scoring reports the change.
+        assert!(
+            (0..3).all(|p| !holds_capital_point(&s, PlayerId(p), capital)),
+            "an occupied capital scores for nobody"
+        );
+        // Kept in a Peace, it scores. End-of-turn scoring reports the change, not the capture.
+        s.cities.get_mut(&capital).unwrap().occupied_from = None;
         assert!(
             !events
                 .iter()
                 .any(|e| matches!(e, Event::CapitalTaken { .. }))
         );
         assert!(holds_capital_point(&s, PlayerId(0), capital));
-        // A third empire takes it: the point moves with the city.
+        // A third empire storms it: its owner still scores until a Peace moves the city.
         capture_city(&mut s, capital, PlayerId(2), &mut events);
+        assert!(!holds_capital_point(&s, PlayerId(2), capital));
+        s.cities.get_mut(&capital).unwrap().occupied_from = None;
         assert!(!holds_capital_point(&s, PlayerId(0), capital));
         assert!(holds_capital_point(&s, PlayerId(2), capital));
-        // The founder takes it back: nobody scores it.
-        capture_city(&mut s, capital, PlayerId(1), &mut events);
+        // The founder gets it back: nobody scores it.
+        annex(&mut s, capital, PlayerId(1));
         assert!(
             (0..3).all(|p| !holds_capital_point(&s, PlayerId(p), capital)),
             "the founder never scores its own capital"
         );
-        // Taking it again scores again: the point is held, not once per captor.
-        capture_city(&mut s, capital, PlayerId(0), &mut events);
+        // Keeping it again scores again: the point is held, not once per captor.
+        annex(&mut s, capital, PlayerId(0));
         assert!(holds_capital_point(&s, PlayerId(0), capital));
         let loaded: GameState = serde_json::from_value(serde_json::to_value(&s).unwrap()).unwrap();
         assert!(holds_capital_point(&loaded, PlayerId(0), capital));
@@ -3165,12 +3173,11 @@ mod tests {
         // Players 0 and 2 share a team; player 1 is a rival of both.
         let mut s = game(&[0, 1, 0]);
         let capital = city(&mut s, 0, hex(5, 5), 3);
-        let mut events = Vec::new();
-        capture_city(&mut s, capital, PlayerId(1), &mut events);
+        annex(&mut s, capital, PlayerId(1));
         assert!(holds_capital_point(&s, PlayerId(1), capital));
         // The founder's teammate takes it back from the rival: nothing is scored, and the rival's
         // point is gone.
-        capture_city(&mut s, capital, PlayerId(2), &mut events);
+        annex(&mut s, capital, PlayerId(2));
         assert!(!holds_capital_point(&s, PlayerId(2), capital));
         assert!(!holds_capital_point(&s, PlayerId(1), capital));
     }
@@ -3199,16 +3206,18 @@ mod tests {
         let mut events = Vec::new();
         capture_city(&mut s, capital, PlayerId(0), &mut events);
         // Original capitals cannot be razed even by the Celts (#2044): Celts keep it intact,
-        // earn no sack Gold, and score its +1 VP only while holding it.
+        // earn no sack Gold, and score its +1 VP once a Peace makes it theirs.
         assert_eq!(s.cities.get(&capital).map(|c| c.owner), Some(PlayerId(0)));
         assert_eq!(s.player(PlayerId(0)).gold, gold_before);
         assert!(!events.iter().any(|e| matches!(e, Event::CityRazed { .. })));
+        assert!(!holds_capital_point(&s, PlayerId(0), capital));
+        s.cities.get_mut(&capital).unwrap().occupied_from = None;
         assert!(holds_capital_point(&s, PlayerId(0), capital));
         let (next, _) = crate::resolve_turn(&s, &BTreeMap::new());
         assert!(holds_capital_point(&next, PlayerId(0), capital));
-        // If recaptured, the Celts lose the held capital VP.
+        // If they lose it in a Peace, the Celts lose the held capital VP.
         let mut back = next;
-        capture_city(&mut back, capital, PlayerId(1), &mut Vec::new());
+        annex(&mut back, capital, PlayerId(1));
         assert!(!holds_capital_point(&back, PlayerId(0), capital));
     }
 
