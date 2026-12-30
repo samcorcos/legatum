@@ -716,10 +716,8 @@ fn an_alliance_does_not_say_which_unmet_empire_had_the_most_cities() {
 fn a_city_we_own_does_not_say_which_unmet_empire_founded_it() {
     let with = |x: u8| {
         let mut s = game(Faction::Sparta);
-        let at = s.units.values().find(|u| u.owner == ME).unwrap().pos;
-        let settler = crate::game::spawn_unit(&mut s, ME, crate::UnitKind::Settler, at);
-        let city = crate::rules::cities::found_city(&mut s, settler, &mut Vec::new()).unwrap();
-        s.cities.get_mut(&city).unwrap().founder = PlayerId(x);
+        let c = s.cities.values_mut().find(|c| c.owner == ME).unwrap();
+        (c.founder, c.original_capital) = (PlayerId(x), false);
         s
     };
     let past = |v: &PlayerView| {

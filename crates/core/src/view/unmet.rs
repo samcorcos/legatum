@@ -121,8 +121,8 @@ pub fn hide_unmet(view: &mut PlayerView) {
         r.war_id = None;
         r.declarers.clear();
     }
-    // Each Alliance records whom the neighbours feared when it was signed. With this experiment that is the empire
-    // with the most cities, which no screen says of an unmet one.
+    // Each Alliance records whom the neighbours feared when it was signed. With this experiment that depends on how
+    // many cities each empire had, which no screen says of an unmet one.
     if view.rule_experiments.expansion_coalitions {
         for s in d.relations.iter_mut().filter_map(|r| r.security.as_mut()) {
             s.coalition_target = None;
