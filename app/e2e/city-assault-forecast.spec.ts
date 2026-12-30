@@ -15,12 +15,10 @@ type GameWindow = Window & { legatum: typeof useGame; legatumMap: { toScreen(hex
 const fx = assaultFixture();
 const destruction = destructionFixture();
 const liberation = assaultFixture(true);
-liberation.fixture.setup.rule_experiments = { ...liberation.fixture.setup.rule_experiments, limited_wars: true };
 const occupied = liberation.fixture.cities.find((c) => c.id === liberation.walled.city)!;
 Object.assign(occupied, { buildings: [], wallsLevel: 0, hp: 0, founder: 0 });
 const liberationSave = coreFixture(liberation.fixture).replace(`"id":${occupied.id},"owner":${occupied.owner},"founder":0`, '$&,"occupied_from":0');
 const exposed = assaultFixture();
-exposed.fixture.setup.rule_experiments = { ...exposed.fixture.setup.rule_experiments, limited_wars: true };
 exposed.fixture.cities.find((c) => c.id === exposed.open.city)!.hp = 0;
 exposed.fixture.units.find((u) => u.id === exposed.open.first)!.hp = 1;
 Object.assign(exposed.fixture.units.find((u) => u.id === exposed.garrison)!, {

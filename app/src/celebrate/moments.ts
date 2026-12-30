@@ -732,6 +732,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
             effect: e.bombed ? 'Destroyed by bombardment' : e.ordered ? 'Razed by order' : `Sacked from ${nameOf(e.from)}`, lore: e.bombed ? 'Nothing was taken: the city is simply gone.' : e.ordered ? 'Its tiles are released.' : 'The walls fell, and the spoils passed to the victors.', emblem: e.bombed ? 'ruin' : 'captured', deltas: [],
             details: [
               ...(e.sack_gold === undefined ? [] : [e.ordered ? `Gold gained: ${e.sack_gold}.` : `Gold taken: ${e.sack_gold}.`]),
+              ...(e.food === undefined ? [] : [`Food gained: ${e.food}.`]),
               ...(e.camp === undefined ? [] : ['A warband camp was raised among the ruins.']),
             ] });
         } else if (team.has(e.from) && !team.has(e.by)) {

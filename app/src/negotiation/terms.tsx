@@ -1,6 +1,6 @@
 // The goods on a deal table: one row per term, its amount set in place, and rows for what else each side could put in.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { DEAL_GOLD_STEP, DEAL_GPT_STEP, FOOD_DEAL_TURNS, GPT_DEAL_TURNS, MAX_DEAL_GOLD, MAX_DEAL_GPT, MAX_DEAL_RESOURCE, RESOURCE_DEAL_TURNS } from '../deals';
+import { DEAL_GOLD_STEP, DEAL_GPT_STEP, FOOD_DEAL_TURNS, GPT_DEAL_TURNS, MAX_DEAL_GOLD, MAX_DEAL_GPT, MAX_DEAL_RESOURCE, DEAL_RESOURCE_STEP } from '../deals';
 import type { DealDraft, DealSide } from '../dealDraft';
 import type { DealForecast } from '../deals';
 import type { Resource } from '../types';
@@ -132,7 +132,7 @@ export function Goods({ side, title, testId, sync, onInvalidChange, sign, move, 
       {gold > 0 && onGold && <Term termKey="gold" at={key('gold')} item="Gold" name="Gold" when="once" label={`${title}: Gold`} value={gold} max={MAX_DEAL_GOLD} step={DEAL_GOLD_STEP} syncVersion={sync.gold} onChange={onGold} onRemove={move(key('gold'), () => onGold(0))} onInvalidChange={onInvalidChange} fixed={fixed} />}
       {gpt > 0 && onGpt && <Term termKey="gpt" at={key('gpt')} item="Gold" name="Gold a turn" when={`${GPT_DEAL_TURNS} turns`} label={`${title}: Gold a turn`} value={gpt} max={MAX_DEAL_GPT} step={DEAL_GPT_STEP} syncVersion={sync.all} onChange={onGpt} onRemove={move(key('gpt'), () => onGpt(0))} onInvalidChange={onInvalidChange} fixed={fixed} />}
       {food && food.amount > 0 && <Term termKey="food" at={key('food')} item="Food" name="Food a turn" when={`${FOOD_DEAL_TURNS} turns`} label={`${title}: Food a turn`} value={food.amount} max={food.max} step={1} syncVersion={sync.all} forecast={food.forecast} onChange={food.setAmount} onRemove={move(key('food'), () => food.setAmount(0))} onInvalidChange={onInvalidChange} fixed={fixed} />}
-      {resources.map((r) => <Term key={r.resource} termKey={`res:${r.resource}`} at={key(r.resource)} item={r.resource} name={r.resource} when={`${RESOURCE_DEAL_TURNS} turns`} label={`${title}: ${r.resource}`} value={r.amount} max={Math.min(r.max, MAX_DEAL_RESOURCE)} step={1} syncVersion={sync.all} forecast={r.forecast}
+      {resources.map((r) => <Term key={r.resource} termKey={`res:${r.resource}`} at={key(r.resource)} item={r.resource} name={r.resource} when="once" label={`${title}: ${r.resource}`} value={r.amount} max={Math.min(r.max, MAX_DEAL_RESOURCE)} step={DEAL_RESOURCE_STEP} syncVersion={sync.all} forecast={r.forecast}
         onChange={(n) => onResource(r.resource, n)} onRemove={move(key(r.resource), () => onResource(r.resource, 0))} onInvalidChange={onInvalidChange} fixed={fixed} />)}
     </ul>}
   </Half>;
@@ -144,12 +144,12 @@ export function Stock({ side, testId, noGold, gold: has, move }: { side: DealSid
   const row = (k: string, item: Good, name: string, note: string, id: string, add: () => void) =>
     <button key={k} type="button" className="nt-row nt-stock" data-add={`${testId}:${k}`} data-testid={id} aria-label={`Add ${name} (${note})`} onClick={move(`${testId}:${k}`, add)}>
       <span className="nt-pic"><Picture item={item} name={name} /></span><span className="nt-what"><b>{name}</b><small>{note}</small></span><i className="nt-mark" aria-hidden="true">+</i></button>;
-  const none = [...(noGold ? [{ item: 'Gold' as Good, why: noGold }] : []), ...spentResources.map((r) => ({ item: r as Good, why: 'None to spare' }))];
+  const none = [...(noGold ? [{ item: 'Gold' as Good, why: noGold }] : []), ...spentResources.map((r) => ({ item: r as Good, why: 'None free' }))];
   return <>
     {!gold && onGold && row('gold', 'Gold', 'Gold', has === undefined ? 'once' : `once, up to ${thousands(has)}`, `${testId}-add-gold`, () => onGold(startGold))}
     {!gpt && onGpt && row('gpt', 'Gold', 'Gold a turn', `${GPT_DEAL_TURNS} turns`, `${testId}-add-gpt`, () => onGpt(startGpt))}
-    {food && !food.amount && row('food', 'Food', 'Food a turn', food.spare === undefined ? `${FOOD_DEAL_TURNS} turns` : `${food.spare} spare`, `${testId}-add-food`, () => food.setAmount(1))}
-    {addableResources.map((r) => row(r.resource, r.resource, r.resource, `${r.spare} spare`, `deal-add-${r.resource.toLowerCase()}`, () => onResource(r.resource, 1)))}
+    {food && !food.amount && row('food', 'Food', 'Food a turn', food.spare === undefined ? `${FOOD_DEAL_TURNS} turns` : `${FOOD_DEAL_TURNS} turns, up to ${food.spare}`, `${testId}-add-food`, () => food.setAmount(1))}
+    {addableResources.map((r) => row(r.resource, r.resource, r.resource, `once, up to ${thousands(r.free)}`, `deal-add-${r.resource.toLowerCase()}`, () => onResource(r.resource, r.start)))}
     {none.map(({ item, why }) => <div key={item} className="nt-row off"><span className="nt-pic"><Picture item={item} name={item} /></span><span className="nt-what"><b>{item}</b><small>{why}</small></span></div>)}
   </>;
 }

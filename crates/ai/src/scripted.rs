@@ -808,6 +808,7 @@ impl ScriptedBrain {
         p.spare_own_camp_guards();
         p.prepare_hard_defense();
         p.note_city_sightings();
+        p.reconcile_alliance_memory();
         p.review_operation();
         p.start_defend_operation();
         p.start_second_front();
@@ -834,6 +835,7 @@ impl ScriptedBrain {
         p.adopt_started_siege(view, &orders);
         p.note_front_states();
         p.note_war_fights(&orders);
+        p.note_self_broke_allies(&orders);
         crate::threat::log_decisions(p, &orders, log);
         orders
     }
@@ -1168,7 +1170,7 @@ impl ScriptedBrain {
         )
     }
 
-    /// Read-only valuation query with optional strategic resource lease terms.
+    /// Read-only valuation query with optional strategic resources.
     #[allow(clippy::too_many_arguments)]
     pub fn suggest_deal_gold_with_resources(
         &self,
@@ -2051,9 +2053,9 @@ pub(crate) struct Planner<'a> {
     /// Per-turn grain commitments from proposals answered in this pass.
     pub(crate) food_sold: i32,
     pub(crate) food_bought: i32,
-    /// Outgoing strategic resource supply committed this turn by accepted demands or outgoing offers.
+    /// Outgoing strategic resources committed this turn by accepted demands or outgoing offers.
     pub(crate) resource_committed: BTreeMap<legatum_core::Resource, i32>,
-    /// Incoming strategic resource supply already accepted or requested this turn (for marginal bid pricing).
+    /// Incoming strategic resources already accepted or requested this turn (for marginal bid pricing).
     pub(crate) resource_bought_committed: BTreeMap<legatum_core::Resource, i32>,
     /// Gold set aside for the Siege the war on a walled city still needs (`siege_buy.rs`).
     pub siege_savings: i32,

@@ -56,7 +56,7 @@
     },
     {
      "k": "p",
-     "t": "The game ends at turn 500, when the team with the most VP wins. After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. New games always have barbarians. The lobby shows each team’s victory target. Hard AI looks a few turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses."
+     "t": "The game ends at turn 500, when the most VP wins, among teams that have fought a rival. After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. New games always have barbarians. The lobby shows each team’s victory target. Hard AI looks a few turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses."
     },
     {
      "k": "p",
@@ -162,15 +162,15 @@
     },
     {
      "k": "p",
-     "t": "**Deals.** Peace, Alliance, Open Borders and **Trade** deals can include Gold now, **Gold a turn for 30 turns**, **Food a turn for 30 turns**, and **30-turn strategic resource leases**. You can sell surplus Food from cities connected to the buyer. You cannot resell imports. A smaller harvest can reduce deliveries even while the buyer keeps paying. You can lease spare Iron, Niter, Coal, Oil or Silicon once both sides have revealed them. When a strategic resource lease has 5 turns or fewer left, the same two empires can renew it. Any spare supply adds new units first, and the rest replaces the expiring lease with a fresh 30-turn deal. Gold now moves when the deal starts. You can only offer Gold a turn up to what you earn each turn. Deals end if the partners go to War with each other or either empire falls. Declaring War on a partner you owe Gold a turn counts as a betrayal. If either side cannot meet the terms when the deal starts, nothing is signed."
+     "t": "**Deals.** Peace, Alliance, Open Borders and **Trade** deals can include Gold now, **Gold a turn for 30 turns**, **Food a turn for 30 turns**, and **strategic resources**. Once either side occupies a city in a War, Peace only decides who keeps the cities. You can sell surplus Food from cities connected to the buyer. You cannot resell imports. A smaller harvest can reduce deliveries even while the buyer keeps paying. You can sell Iron, Niter, Coal, Oil or Silicon once both sides have revealed it. You can’t sell what a build in progress has set aside or another open offer of yours promises. Resources and lump Gold move once, when the deal is signed. You can only offer Gold a turn up to what you earn each turn. Deals end if the partners go to War with each other or either empire falls. Declaring War on a partner you owe Gold a turn counts as a betrayal. If either side cannot meet the terms when the deal starts, nothing is signed."
     },
     {
      "k": "p",
-     "t": "Trade needs a road between the two empires. Trading does not change your diplomatic relations. You can still sign treaties without payments or goods, and Gold paid up front for Peace needs no road. If the last route closes, trade deliveries and payments pause, and the game tells you what isn’t arriving, even if you can’t see what blocks the road. The 30 turns keep counting down. Reopen a route before the deal expires to resume trade."
+     "t": "Trade needs a road between the two empires. Trading does not change your diplomatic relations. You can still sign treaties without payments or goods, and Gold paid up front for Peace needs no road. If the last route closes, Food and Gold a turn pause, and the game tells you what isn’t arriving, even if you can’t see what blocks the road. The 30 turns keep counting down. Reopen a route before the deal expires to resume trade."
     },
     {
      "k": "p",
-     "t": "**Make a deal** opens the deal table. Pick a treaty, or none for a Trade. Under each side is what it can put in: Gold, Gold a turn, Food a turn or strategic resources. Click one to add it, and its × to take it out. Change anything in an offer they made you, and it becomes a counter-offer. The table says at once whether an AI rival would accept now. An AI rival normally has 3 turns to answer. It answers from what it holds on the turn it answers, so battles and spending in between can change its answer. When it wants more, **What would it take?** fills in its lowest price. **Quick deals** in Diplomacy shows available prices for Open Borders, Peace and an Alliance. Click a price to open that deal. On **Sell** or **Buy**, choose Food or a strategic resource and enter how much you want to trade. Food is the amount each turn for 30 turns. Compare offers in Lump Gold or Gold a turn, then click **Propose** or **Customize**. A price can change by next turn, because wars, supply and treasuries change."
+     "t": "**Make a deal** opens the deal table. Pick a treaty, or none for a Trade. Under each side is what it can put in: Gold, Gold a turn, Food a turn or strategic resources. Click one to add it, and its × to take it out. Change anything in an offer they made you, and it becomes a counter-offer. The table says at once whether an AI rival would accept now. An AI rival normally has 3 turns to answer. It answers from what it holds on the turn it answers, so battles and spending in between can change its answer. When it wants more, **What would it take?** fills in its lowest price. **Quick deals** in Diplomacy shows available prices for Open Borders, Peace and an Alliance. Click a price to open that deal. On **Sell** or **Buy**, choose Food or a strategic resource and enter how much you want to trade. Food is the amount each turn for 30 turns. A strategic resource arrives once. Compare offers in Lump Gold or Gold a turn, then click **Propose** or **Customize**. A price can change by next turn, because wars, stockpiles and treasuries change."
     },
     {
      "k": "p",
@@ -210,7 +210,7 @@
     },
     {
      "k": "p",
-     "t": "For its first 10 turns an Alliance is protected: leaving inside that window costs 120 Gold and is a betrayal. The Inca use no Gold, so they can’t leave inside that window. Leaving later is free. Either way, leaving takes effect next turn and returns both teams to Peace. Declaring War on an ally is always a betrayal. It takes effect next turn and ends the Alliance. A betrayed team won’t ally with the betrayer for 20 turns, and Diplomacy shows who broke an Alliance and until when."
+     "t": "For its first 10 turns an Alliance is protected: leaving inside that window costs 120 Gold and is a betrayal. The Inca use no Gold, so they can’t leave inside that window. Leaving later costs no Gold. Leaving takes effect next turn. For 10 turns from then, starting or choosing to join a war against the ally you left is a betrayal. This includes answering a call to arms or signing an Alliance that puts you into an existing war. A coalition counts if it declares War for your team during those 10 turns. Automatic defence of an existing ally is exempt. The team you left can attack you without this penalty. Declaring War on an ally is always a betrayal. It takes effect next turn and ends the Alliance. A betrayed team won’t ally with the betrayer for 20 turns, and Diplomacy shows who betrayed whom and when."
     },
     {
      "k": "p",
@@ -300,7 +300,7 @@
     },
     {
      "k": "p",
-     "t": "From the planning turn after capture, select a city you hold but did not found, other than an original capital (original capitals cannot be razed), and turn Raze on. While Raze is on, growth is paused and the city loses 1 population each turn after combat and ownership changes. You gain 10 Gold per population removed (0 for the Inca), and the city is destroyed at 0 population, which releases its tiles. Turning Raze off stops further losses without restoring lost population; recapturing the city clears Raze and cancels that turn’s loss and Gold payout. World wonders, an Imperial Diwan and a Yam Relay Station in the city are destroyed when it reaches 0 population. You lose the VP for any mission that requires you to keep that city. Anyone who can see the city sees its razing countdown. The Celts instead burn cities automatically on capture for a stronger sack, except original capitals and cities they founded."
+     "t": "From the planning turn after capture, select a city you hold but did not found, other than an original capital (original capitals cannot be razed), and turn Raze on. An occupied city needs your army in it. While Raze is on, growth is paused and the city loses 1 population each turn after combat. You gain 10 Gold per population removed. The Inca gain 10 Food instead in their nearest city that is neither occupied nor being razed. At 0 population the razed city is destroyed and releases its tiles. Turning Raze off stops further losses without restoring lost population. Raze also stops if the city is retaken, freed or bought, with no loss or reward that turn. If Peace decides who keeps the city, Raze stops after that turn’s loss and reward. World wonders, an Imperial Diwan and a Yam Relay Station in the city are destroyed when it reaches 0 population. You lose the VP for any mission that requires you to keep that city. Anyone who can see the city sees its razing countdown. The Celts instead burn cities automatically on capture for a stronger sack, except original capitals and cities they founded."
     },
     {
      "k": "h",
@@ -416,7 +416,7 @@
     },
     {
      "k": "p",
-     "t": "Your first two military units cost no upkeep. Each extra one costs 1 Gold a turn (3 for Switzerland). Scouts and Settlers never cost upkeep and never use up a free unit. Every empire starts with 60 Gold in its treasury. Switzerland’s income: Each city earns +1 Gold for every 2 population. Every 100 Gold in your treasury earns +1 Gold a turn in interest. Capturing a Swiss city takes a share of its owner’s treasury that matches the city’s share of that owner’s population. The share is doubled for a capital and never more than the whole treasury."
+     "t": "Your first two military units cost no upkeep. Each extra one costs 1 Gold a turn (3 for Switzerland). Scouts and Settlers never cost upkeep and never use up a free unit. Every empire starts with 60 Gold in its treasury. Switzerland’s income: Each city earns +1 Gold for every 2 population. Every 100 Gold in your treasury earns +1 Gold a turn in interest. Capturing a Swiss city takes a share of its owner’s treasury that matches the city’s share of that owner’s population. The share is doubled for a capital and never more than the whole treasury. The Inca receive that much Food in their nearest city that is not occupied."
     },
     {
      "k": "p",
@@ -472,7 +472,7 @@
     },
     {
      "k": "h",
-     "t": "Resources: strategic supply begins with Iron"
+     "t": "Resources: strategic resources begin with Iron"
     },
     {
      "k": "p",
@@ -484,7 +484,7 @@
     },
     {
      "k": "p",
-     "t": "The Ancient era has no resource requirements. Raw deposits feed converter buildings: Forges make Steel, Munitions Works make Munitions, Factories make Machines and Chip Fabs make Microchips. Fertilizer Works use Niter."
+     "t": "The Ancient era has no resource requirements. From the Classical era on, most new units cost Steel, Munitions, Machines or Microchips. Your Forges, Munitions Works, Factories and Chip Fabs make them from strategic resources."
     },
     {
      "k": "row",
@@ -496,63 +496,59 @@
     },
     {
      "k": "row",
-     "t": "Classical · **Iron** · Forges (1 Iron → 1 Steel); Siege uses Steel. Phalangites, Composite Archers and Cataphracts need nothing · Iron Working"
+     "t": "Classical · **Iron** · Forges, which turn Iron into Steel. Siege costs Steel. Phalangites, Composite Archers and Cataphracts cost no resource · Iron Working"
     },
     {
      "k": "row",
-     "t": "Medieval · **Iron** · Forges supply Steel for Crossbowmen and Knights. Pikemen need nothing. Machinery reveals Coal for the next era · Iron Working (Iron continues)"
+     "t": "Medieval · **Iron** · Crossbowmen and Knights cost Steel. Pikemen cost no resource. Machinery reveals Coal for the next era · Iron Working (Iron continues)"
     },
     {
      "k": "row",
-     "t": "Renaissance · **Niter** · Musketmen and Arquebusiers use Munitions made from Niter and Coal. Cuirassiers use Steel · Gunpowder"
+     "t": "Renaissance · **Niter** · Musketmen and Arquebusiers cost Munitions, made from Niter and Coal. Cuirassiers cost Steel · Gunpowder"
     },
     {
      "k": "row",
-     "t": "Industrial · **Coal** · Riflemen and Field Cannons use Munitions. Cavalry use Steel. Fertilizer Works use Niter · Machinery"
+     "t": "Industrial · **Coal** · Riflemen and Field Cannons cost Munitions. Cavalry cost Steel. Fertilizer Works cost Niter · Machinery"
     },
     {
      "k": "row",
-     "t": "Machine Age · **Oil** · Factories (1 Steel + 1 Oil → 1 Machines) for Early Tanks and Biplanes. Trench Infantry and Howitzers use Munitions · Combustion"
+     "t": "Machine Age · **Oil** · Early Tanks and Biplanes cost Machines, made from Steel and Oil. Trench Infantry and Howitzers cost Munitions · Combustion"
     },
     {
      "k": "row",
-     "t": "World War · **Oil** · Tanks and Fighters use Machines. Infantry and Artillery use Munitions. Bombers use both · Combustion"
+     "t": "World War · **Oil** · Tanks and Fighters cost Machines. Infantry and Artillery cost Munitions. Bombers cost both · Combustion"
     },
     {
      "k": "row",
-     "t": "Modern · **Silicon** · Mechanised Infantry and Main Battle Tanks use Machines. Jets and Rocket Artillery use Microchips. Jet Bombers and Rocket Artillery also use Munitions · Semiconductors"
+     "t": "Modern · **Silicon** · Mechanised Infantry and Main Battle Tanks cost Machines. Jets and Rocket Artillery cost Microchips. Jet Bombers and Rocket Artillery also cost Munitions · Semiconductors"
     },
     {
      "k": "row",
-     "t": "Future · **Silicon** · Combat Drones, Autonomous Armour and stealth aircraft use Microchips. Stealth Bombers also use Munitions. Hunter-Killers use Machines · Semiconductors"
+     "t": "Future · **Silicon** · Combat Drones, Autonomous Armour and stealth aircraft cost Microchips. Stealth Bombers also cost Munitions. Hunter-Killers cost Machines · Semiconductors"
     },
     {
      "k": "p",
-     "t": "Everything on offer on turn 1 is free: the Spearman, Archer and Horseman, Settlers and the early buildings. So are Walls, the Granary and Mill, Roadworks, world wonders and faction landmarks. One upgrade order reaches the most advanced researched unit in its line that you can supply, and pays the sum of each step’s Gold price. Upgrades keep any supply the new unit still needs and free the rest. A Pikeman needs 1 spare Munitions to become a Musketman. That same supply carries over to a Rifleman. A Biplane keeps its Machines when it upgrades. Choosing a Bomber adds 1 Munitions, which later bomber upgrades keep. A Factory city uses Iron for its Forge and needs no Coal."
+     "t": "Nothing on offer on turn 1 costs a resource: the Spearman, Archer and Horseman, Settlers and the early buildings. Neither do Walls, the Granary and Mill, Roadworks, world wonders and faction landmarks. One upgrade order reaches the most advanced researched unit in its line that you can pay for, and pays the sum of each step’s Gold price. It also costs 10 of each resource the new unit needs and the old one didn’t. Turning a Pikeman into a Musketman costs 10 Munitions. Turning a Musketman into a Rifleman costs none. Upgrading a Biplane to a Fighter costs no Machines. Upgrading it to a Bomber costs 10 Munitions."
     },
     {
      "k": "p",
-     "t": "Iron Working reveals Iron on the map. Later deposits appear with Machinery (Coal), Gunpowder (Niter), Combustion (Oil) and Semiconductors (Silicon). Once revealed, each deposit inside your borders supplies 2 of its resource, whether or not you work it. Improved, it supplies 3 (a Mine, Saltpetre Works, Oil Well or Quartz Mine). German deposits supply twice as much: 4, or 6 improved. The improvement also adds its tile's yield. Nothing is stored: supply is what your deposits give you right now."
+     "t": "Iron Working reveals Iron on the map. Later deposits appear with Machinery (Coal), Gunpowder (Niter), Combustion (Oil) and Semiconductors (Silicon). Once revealed, each deposit inside your borders gives 2 of its resource every turn, whether or not you work it. Improved, it gives 3 (a Mine, Saltpetre Works, Oil Well or Quartz Mine). German deposits give twice as much: 4, or 6 improved. The improvement also adds its tile's yield."
     },
     {
      "k": "p",
-     "t": "Each building or unit that needs a resource uses 1 supply for as long as it exists, and a build in progress holds its supply until it finishes. A new building or unit can start, be bought or be upgraded to only while supply is spare. If you don’t have any to spare, the production list says so and how to get more. You can still queue the item behind other work. A queued item starts by itself as soon as the supply is spare."
+     "t": "**Stockpiles.** Resources pile up in your stockpile, with no limit. Each unit, building, upgrade or Siege that needs a resource costs 10 of it, once. Once built, it uses no more. Losing a deposit only stops its income. A build sets its resources aside when it starts and pays them when it finishes. Switch the city to something else and you get them back. You pay at once when you buy, upgrade or equip Siege. Removing Siege gives its 10 back at once. Disbanding a unit gives nothing back."
     },
     {
      "k": "p",
-     "t": "Supply is counted at the end of every turn. When your buildings and units need more than your deposits supply, the newest go idle until supply returns. An idle building stops yielding. You can’t start or buy an upgrade while the building is idle. If the upgrade is already underway, you can keep building it or finish it with Gold. An idle unit fights 25% weaker. Losing a deposit, or having it taken, can idle your army. Winning one can set it right."
+     "t": "If you have too little, the production list says how much you have and when you will have enough. You can still queue the item behind other work. It starts when its turn comes and you can pay. Until then it stays in the queue."
     },
     {
      "k": "p",
-     "t": "The top bar shows every revealed strategic resource in its own chip, as “Iron 1 / 6”: spare supply over total supply. The Research screen shows which technology reveals your era’s resource. If your era’s revealed resource is missing, its chip shows an alert and the tooltip names who holds the deposits you have seen."
+     "t": "The top bar shows a chip for each resource: what you can spend now, and what the next turn adds. Click it to see where it comes from. An alert on it means something you chose is waiting for it. The Research screen shows which technology reveals your era’s resource."
     },
     {
      "k": "p",
-     "t": "Click a chip to see where that resource goes: your units by kind and your buildings by city. Show on map finds one on the map; when there are several, Show next on map steps through them. The list also shows builds in progress that hold supply, idle buildings or units, what the spare can still pay for and every deposit that supplies it."
-    },
-    {
-     "k": "p",
-     "t": "Every start has a Copper deposit two tiles away and an Iron deposit three to five tiles away, within reach of your borders or a nearby second city. Niter, Coal, Oil and Silicon each occur in a few rich fields. Your region may lack one entirely. Scout for a field, settle near it, trade for supplies or capture a city that controls it."
+     "t": "Every start has a Copper deposit two tiles away and an Iron deposit three to five tiles away, within reach of your borders or a nearby second city. Niter, Coal, Oil and Silicon each occur in a few rich fields. Your region may lack one entirely. Scout for a field, settle near it, trade for the resource or capture a city that controls it."
     },
     {
      "k": "p",
@@ -564,39 +560,35 @@
     },
     {
      "k": "p",
-     "t": "Raw deposits feed converter buildings that supply Steel, Munitions, Machines and Microchips. Universities, Banks, Stock Exchanges and Research Labs need no strategic supply."
+     "t": "Some buildings turn resources into goods at the end of every turn. They only use what you have above 10 of each resource or good, and never what you have offered in a deal. To change the 10, open its chip in the top bar. Universities, Banks, Stock Exchanges and Research Labs cost no resource."
     },
     {
      "k": "p",
-     "t": "**Steel, Munitions, Machines and Microchips.** Each working **Forge** (or Germany’s Ruhr Foundry, 180 Production at population 3) converts **1 Iron → 1 Steel**, and keeps making Steel when upgraded to a Factory. Steel equips Siege, Crossbowmen, Knights, Cuirassiers and Cavalry. Steam Power adds +2 Iron supply from each improved Iron deposit (+4 for Germany)."
+     "t": "**Steel, Munitions, Machines and Microchips.** A **Forge** (or Germany’s Ruhr Foundry, 180 Production at population 3) turns **1 Iron into 1 Steel** each turn, and keeps doing so as a Factory. A Forge itself costs 10 Iron, and Siege costs 10 Steel. Steam Power adds 2 Iron a turn to each improved Iron deposit (4 for Germany)."
     },
     {
      "k": "p",
-     "t": "Machinery reveals Coal, the fuel for your Munitions Works. Gunpowder reveals Niter and unlocks the **Munitions Works** (200 Production, population 4). To start or buy one, you need 1 Niter and 1 Coal left after supplying Works already built or under construction. Imports count. Each Works supplies up to 2 Munitions on demand at **1 Niter + 1 Coal → 1 Munitions**. Musketmen, Arquebusiers, Riflemen, Field Cannons, Trench Infantry, Howitzers, Infantry, Artillery, Bombers, Rocket Artillery, Jet Bombers and Stealth Bombers each use 1 Munitions."
+     "t": "Machinery reveals Coal, and Gunpowder reveals Niter. Gunpowder also unlocks the **Munitions Works** (200 Production, population 4). Each turn it turns **1 Niter and 1 Coal into 1 Munitions**, up to 2 times. You can start one only if more of each input comes in each turn than your other buildings use, or you have more than that free above 10. Goods made only from what you have stored don’t count as coming in. The same goes for a Chip Fab. A Factory waits only for Steel."
     },
     {
      "k": "p",
-     "t": "A **Factory** needs no Coal. Once you know Combustion, it converts **1 Steel + 1 Oil → 1 Machines** on demand. Early Tanks, Biplanes, Tanks, Fighters, Bombers, Mechanised Infantry, Main Battle Tanks and Hunter-Killers each use 1 Machines. Only cities with a working Factory can build or buy them. Aircraft can upgrade at any base."
+     "t": "Once you know Combustion, a **Factory** turns **1 Steel and 1 Oil into 1 Machines** each turn. Only cities with a working Factory can build or buy units that cost Machines. Aircraft can upgrade at any base."
     },
     {
      "k": "p",
-     "t": "Semiconductors reveals Silicon and unlocks the **Chip Fab** (400 Production, population 8). To start or buy one, you need the inputs for one batch beyond Fabs already built or under construction. Imports count. Each Fab supplies up to two units anywhere in your empire. The first takes **1 Machines + 1 Oil + 1 Silicon → 2 Microchips**. The second needs no more inputs. Nuclear Fission removes the extra Oil cost. Machines still need Oil."
+     "t": "Semiconductors reveals Silicon and unlocks the **Chip Fab** (400 Production, population 8). Each turn it turns **1 Machines, 1 Oil and 1 Silicon into 2 Microchips**. Nuclear Fission removes the Oil."
     },
     {
      "k": "p",
-     "t": "Rocket Artillery, Jet Fighters, Jet Bombers, Autonomous Armour, Combat Drones, Stealth Fighters and Stealth Bombers each use 1 Microchip. Rocket Artillery and bombers also use 1 Munitions. A Bomber upgrading to a Jet Bomber keeps its Munitions. Its Chip Fab can use the Machines the Bomber frees."
+     "t": "**Egypt.** Egypt researches Bronze Working and Assembly Line like everyone else. Its cities still pay in Food to build Workshops, Forges, Munitions Works and Factories. Those buildings give 0 Production, but make Steel, Munitions and Machines, and let Egypt build armour and aircraft."
     },
     {
      "k": "p",
-     "t": "**Egypt.** Egypt researches Bronze Working and Assembly Line like everyone else. Its cities still pay in Food to build Workshops, Forges, Munitions Works and Factories. Those buildings give 0 Production, but supply Steel, Munitions, Machines, armour and aircraft."
+     "t": "**Niter and fertilizer.** After Industrialization, build **Fertilizer Works** in a city with a Mill and a working Farm. It costs 10 Niter. Every worked, unpillaged Farm here adds 2 extra Food per turn, including Wheat Farms. Five Farms add 10 extra Food, six add 12."
     },
     {
      "k": "p",
-     "t": "**Niter and fertilizer.** After Industrialization, build **Fertilizer Works** in a city with a Mill and a working Farm. It commits 1 Niter. Every worked, unpillaged Farm here adds 2 extra Food per turn, including Wheat Farms. Five Farms add 10 extra Food, six add 12. Losing Niter stops the bonus."
-    },
-    {
-     "k": "p",
-     "t": "With Mass Mobilisation, build a **Haber–Bosch Plant** to switch a working Factory’s Forge permanently from 1 Steel to 2 Niter. Construction reserves the Steel immediately. You lose its road support and have 1 less Steel for equipment and Machines. The plant supplies your own farms, Munitions Works and army while the Factory runs. You can lease only mined Niter to other empires."
+     "t": "With Mass Mobilisation, a **Haber–Bosch Plant** makes a working Factory give 2 Niter each turn instead of 1 Steel, for good. The Steel and the city’s road support stop as soon as construction starts."
     },
     {
      "k": "p",
@@ -604,7 +596,7 @@
     },
     {
      "k": "p",
-     "t": "**Road corridors.** A working Factory city that is idle or running a project with spare Steel sends its Production along an open road. It speeds up a friendly city building a Workshop, Forge or Factory. An enemy military unit standing on the road cuts the link until cleared, unless another open road connects the two cities."
+     "t": "**Road corridors.** A working Factory city that is building nothing or running a project can send its Production along an open road. Each 10 Steel you have free lets one city do this, and none of it is spent. It speeds up a friendly city building a Workshop, Forge or Factory. An enemy military unit standing on the road cuts the link until cleared, unless another open road connects the two cities."
     },
     {
      "k": "p",
@@ -612,11 +604,11 @@
     },
     {
      "k": "p",
-     "t": "Give any member a direct order and it rejoins when the order finishes. Use Edit units to remove it permanently. From the next turn, units the plan rests within three tiles of the city recover 5 extra health if they can heal normally. The campaign stops when the city changes hands, the war ends, no safe plan remains or the attack makes no progress for three turns. Defence ends after two turns without a visible enemy within three tiles. In Limited wars (Beta), a campaign also stops when its city is destroyed, or when you order the city you are defending to be razed. Occupation still locks the guard."
+     "t": "Give any member a direct order and it rejoins when the order finishes. Use Edit units to remove it permanently. From the next turn, units the plan rests within three tiles of the city recover 5 extra health if they can heal normally. The campaign stops when the city changes hands, the war ends, no safe plan remains or the attack makes no progress for three turns. Defence ends after two turns without a visible enemy within three tiles. A campaign also stops when its city is destroyed, or when you order the city you are defending to be razed. Occupation still locks the guard."
     },
     {
      "k": "p",
-     "t": "**Limited wars (Beta).** A city you capture is occupied, not yours. It pays nobody, gives no VP, counts for no mission, and can’t build or grow. From the turn after capture you can raze it while your army holds it, unless you founded it or it is an original capital. Destroying it counts as a conquest and gives you no land. If the city is freed or Peace comes first, the razing stops and the city keeps the population it has left. An empire is not eliminated while it still owns an occupied city. On the map an occupied city wears stripes in its owner’s colour. An offer of Peace names the cities each side keeps. The other cities occupied by either side in this War go home. Terms that ask for the other side’s cities are demands. Terms that take its last city demand its surrender. While either side occupies a city, you may also ask for one your army never took, but not for a capital. You can ask when no city is occupied too: choose Peace in a deal, then Ask for a city."
+     "t": "**Occupied cities and Peace.** A city you capture is occupied, not yours. It pays nobody, gives no VP, and can’t build or grow. You can’t start a mission in an occupied city, and it doesn’t count as one you own. Taking it, or holding it for the turns a mission asks, does count. From the turn after capture you can raze it while your army holds it, unless you founded it or it is an original capital. Destroying it counts as a conquest and gives you no land. If the city is retaken or freed, the razing stops at once. Peace stops it after that turn’s loss. Either way the city keeps the population it has left. An empire is not eliminated while it still owns an occupied city. On the map an occupied city wears stripes in its owner’s colour. An offer of Peace names the cities each side keeps. The other cities occupied by either side in this War go home. Terms that ask for the other side’s cities are demands. Terms that take its last city demand its surrender. In a Peace you may also ask for a city your army never took, even when no city is occupied, but not for a capital."
     },
     {
      "k": "p",
@@ -656,7 +648,7 @@
     },
     {
      "k": "p",
-     "t": "**Pillaging and occupying tiles:** While an enemy military unit or barbarian sits on one of your non-city tiles, that tile yields nothing and supplies no strategic resource. A land military unit (not a Scout or locked garrison) on an at-War rival’s improved land tile can **Pillage** (Shift+P). Coastal Fishing Boats and Aquaculture cannot be pillaged. Pillaging uses the unit’s turn, clears resting defence, and happens after combat if the unit survives. Pillaging a Farm or Pasture restores 50 health (up to 100). Pillaging a Quarry, Mine, Lumber Mill, Saltpetre Works, Oil Well or Quartz Mine pays instant Gold scaled by your era (25 × era). The Inca get that much Food in their nearest city instead. A pillaged tile loses its improvement yield bonus and improved strategic supply bonus until the owning city repairs it at half cost."
+     "t": "**Pillaging and occupying tiles:** While an enemy military unit or barbarian sits on one of your non-city tiles, that tile gives no yields and no strategic resource. A land military unit (not a Scout or locked garrison) on an at-War rival’s improved land tile can **Pillage** (Shift+P). Coastal Fishing Boats and Aquaculture cannot be pillaged. Pillaging uses the unit’s turn, clears resting defence, and happens after combat if the unit survives. Pillaging a Farm or Pasture restores 50 health (up to 100). Pillaging a Quarry, Mine, Lumber Mill, Saltpetre Works, Oil Well or Quartz Mine pays instant Gold scaled by your era (25 × era). The Inca get that much Food in their nearest city instead. A pillaged tile loses what its improvement adds until the owning city repairs it at half cost."
     },
     {
      "k": "h",
@@ -672,7 +664,7 @@
     },
     {
      "k": "p",
-     "t": "There are nine eras: Ancient, Classical, Medieval, Renaissance, Industrial, Machine Age, World War, Modern and Future, with five to seven technologies each. Researching a technology requires its direct prerequisites and every technology two or more eras back. You can research into the next era along an unlocked branch before finishing your current era. If a technology gives your people nothing, you skip it. You know it from the start, and it counts as met for later branches. Egypt can research Bronze Working and Assembly Line and use its Workshops and Factories for industry. The Aztecs skip Chivalry because they have no horses. They still research Horsemanship because it improves Pastures and Ranches. Finishing the last technology of an era enters the next era that turn, and every empire sees it. Research opens a full-screen tree. Each card lists everything the technology gives you. Click a card to switch your research path to it; if it needs other technologies first, they are queued ahead of it. That works for a technology several eras ahead too: one click sets the path through every technology on the way, cheapest first. Lines connect prerequisites, and numbered cards show your research order. With a mouse, hover a card to preview the path a click would switch to and when it would finish. Hover its + button, or hold Shift, to preview adding it to your queue."
+     "t": "There are nine eras: Ancient, Classical, Medieval, Renaissance, Industrial, Machine Age, World War, Modern and Future, with five to seven technologies each. Researching a technology requires its direct prerequisites and every technology two or more eras back. You can research into the next era along an unlocked branch before finishing your current era. If a technology gives your people nothing, you skip it. You know it from the start, and it counts as met for later branches. Egypt can research Bronze Working and Assembly Line and use its Workshops and Factories for industry. Egypt’s Markets start at 2 Gold and its Banks add 3. Guilds adds 1 Gold per Market and Assembly Line adds 1 per Bank, including upgraded buildings. A technology lists a wonder only if one of your missions can ask for it and you can build any building it needs. The Aztecs skip Chivalry because they have no horses. They still research Horsemanship because it improves Pastures and Ranches. Finishing the last technology of an era enters the next era that turn, and every empire sees it. Research opens a full-screen tree. Each card lists everything the technology gives you. Click a card to switch your research path to it; if it needs other technologies first, they are queued ahead of it. That works for a technology several eras ahead too: one click sets the path through every technology on the way, cheapest first. Lines connect prerequisites, and numbered cards show your research order. With a mouse, hover a card to preview the path a click would switch to and when it would finish. Hover its + button, or hold Shift, to preview adding it to your queue."
     },
     {
      "k": "p",
@@ -1022,7 +1014,7 @@
     },
     {
      "k": "p",
-     "t": "In your own territory, any unit can upgrade along its line for Gold, plus 1 of the new era’s resource where the new unit needs it. The Inca upgrade only in their own cities, and pay no Gold. The unit panel shows the price and how it adds up."
+     "t": "In your own territory, any unit can upgrade along its line for Gold. If the new unit needs a resource or good the old one didn’t, it also costs 10 of it. The Inca upgrade only in their own cities, and pay no Gold. The unit panel shows the price and how it adds up."
     },
     {
      "k": "h",
@@ -1030,7 +1022,7 @@
     },
     {
      "k": "p",
-     "t": "Flight unlocks the Biplane. Air Power, in the World War era, unlocks the Fighter and the Bomber. Jet Engines, in the Modern era, unlocks the Jet Fighter and the Jet Bomber. Biplanes, Fighters and Bombers use 1 Machines each. Jets use 1 Microchip each. Every bomber also needs 1 Munitions. Aircraft keep their supply while waiting in a city’s hangar. You need all its supplies to start building one. Missing one or more makes its strikes and interceptions 25% weaker until supply returns. You build aircraft like units, but they live in a city's hangar (2 per city). Select one from the city's Hangar line or the unit rotation to see its side card and its art on the city. They are never a garrison, cannot be attacked on a tile, never capture and cost no Gold upkeep. They are lost with their city when it is destroyed, unless you queue a Rebase to another of your cities with hangar room on its final turn. If the destination is full or also being destroyed this turn, they are lost with the city. The map rings what they cover while the aircraft or city is selected. When one is built, a card says what it does."
+     "t": "Flight unlocks the Biplane. Air Power, in the World War era, unlocks the Fighter and the Bomber. Jet Engines, in the Modern era, unlocks the Jet Fighter and the Jet Bomber. Biplanes, Fighters and Bombers cost 10 Machines each. Jets and stealth aircraft cost 10 Microchips each. Every bomber also costs 10 Munitions. You build aircraft like units, but they live in a city's hangar (2 per city). Select one from the city's Hangar line or the unit rotation to see its side card and its art on the city. They are never a garrison, cannot be attacked on a tile, never capture and cost no Gold upkeep. They are lost with their city when it is destroyed, unless you queue a Rebase to another of your cities with hangar room on its final turn. If the destination is full or also being destroyed this turn, they are lost with the city. The map rings what they cover while the aircraft or city is selected. When one is built, a card says what it does."
     },
     {
      "k": "p",
@@ -1038,7 +1030,7 @@
     },
     {
      "k": "p",
-     "t": "**Disband.** Select your aircraft in the city’s Hangar or the unit rotation, then choose Disband. You can cancel before ending the turn. The aircraft leaves when the turn ends. You can buy or rebase another aircraft into its slot that turn. Any supply it used goes back to you."
+     "t": "**Disband.** Select your aircraft in the city’s Hangar or the unit rotation, then choose Disband. You can cancel before ending the turn. The aircraft leaves when the turn ends. You can buy or rebase another aircraft into its slot that turn."
     },
     {
      "k": "p",
@@ -1066,7 +1058,7 @@
     },
     {
      "k": "p",
-     "t": "Once you know Stealth Technology, Jet Fighters upgrade to Stealth Fighters and Jet Bombers to Stealth Bombers. A Stealth Fighter strikes and guards 7 tiles around its city. A Stealth Bomber strikes visible enemies and scouts anywhere on the map, with +34 against city health. Each keeps its 1 Microchip. A Stealth Bomber also keeps its 1 Munitions. Only a Stealth Fighter can intercept a Stealth Bomber, and your hangars hold 3 aircraft. An aircraft can move to any other of your cities that has room, at any distance. It cannot strike that turn. The turn report says when a Fighter met a strike."
+     "t": "Once you know Stealth Technology, Jet Fighters upgrade to Stealth Fighters and Jet Bombers to Stealth Bombers. A Stealth Fighter strikes and guards 7 tiles around its city. A Stealth Bomber strikes visible enemies and scouts anywhere on the map, with +34 against city health. Neither upgrade costs any resource. Only a Stealth Fighter can intercept a Stealth Bomber, and your hangars hold 3 aircraft. An aircraft can move to any other of your cities that has room, at any distance. It cannot strike that turn. The turn report says when a Fighter met a strike."
     },
     {
      "k": "p",
@@ -1122,7 +1114,7 @@
     },
     {
      "k": "p",
-     "t": "Send a Settler east across the Ocean and found a city on the new continent. Rome can also use a melee veteran at full health who has reached level 1. A colony starts with 2 population. Its deposits supply your empire as usual. Normal city upkeep and Settler costs apply."
+     "t": "Send a Settler east across the Ocean and found a city on the new continent. Rome can also use a melee veteran at full health who has reached level 1. A colony starts with 2 population. Its deposits add to your stockpile as usual. Normal city upkeep and Settler costs apply."
     },
     {
      "k": "p",
@@ -1142,7 +1134,7 @@
     },
     {
      "k": "p",
-     "t": "Celts sack and burn the cities they capture, carrying off 60 Gold per population. Original capitals are the exception: the Celts keep one they capture and hold it for its 1 VP like any other empire. A city you founded comes home intact when you retake it."
+     "t": "Celts sack and burn the cities they capture, carrying off 60 Gold per population. Original capitals are the exception: the Celts occupy one they capture, and score its 1 VP only once a Peace gives it to them. A city you founded comes home intact when you retake it."
     },
     {
      "k": "p",
@@ -1210,7 +1202,7 @@
     },
     {
      "k": "p",
-     "t": "The answer is Siege, an upgrade you equip on a land military unit once you know Mathematics. It costs no Gold, and the unit rests that turn. It uses 1 Steel supply until you remove it. Short of supply, the newest units go idle and fight 25% weaker. A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory using 1 Steel supply. The unit keeps it until you remove it in your own territory, which frees the Steel. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era."
+     "t": "The answer is Siege, an upgrade you equip on a land military unit once you know Mathematics. It costs no Gold, and the unit rests that turn. A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory and costs 10 Steel. The unit keeps it until you remove it, which gives the 10 Steel back. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era."
     },
     {
      "k": "p",
@@ -1218,7 +1210,7 @@
     },
     {
      "k": "p",
-     "t": "From the Industrial era, guns break walls: a Rifleman, Cavalry, Field Cannon and every later land unit has Siege built in, without equipping anything or using Steel. In the Future era it does full damage up to level VIII, so a level IX city still slows the attack. A Siege unit that upgrades into one keeps the effect and frees its Steel."
+     "t": "From the Industrial era, guns break walls: a Rifleman, Cavalry, Field Cannon and every later land unit has Siege built in, without equipping anything or paying Steel for it. In the Future era it does full damage up to level VIII, so a level IX city still slows the attack. A Siege unit that upgrades into one keeps the effect."
     },
     {
      "k": "p",
@@ -1262,23 +1254,23 @@
     },
     {
      "k": "p",
-     "t": "A captured city loses half its population, but never drops below 1; a city that returns to its founder keeps its people. Every captured city then spends 6 turns in resistance and produces nothing. Retaking a city you lost gives back its territory at once and its yields when resistance ends."
+     "t": "A city loses half its population the first time it falls in a War, but never drops below 1. A city its founder takes back keeps its people. It is occupied and makes nothing until Peace decides whose it is. A city of your own that you retake is yours at once, but resists for 6 turns and makes nothing until then."
     },
     {
      "k": "p",
-     "t": "**Elimination.** An empire that loses its last city is eliminated, even if it still has Settlers. Its Settlers, Scouts and other non-combat units disband. Its other military units turn barbarian: they keep their health and promotions, and raid the nearest city that was taken from them. Units in a city, or on a tile with an ally’s unit, disband instead. With barbarians off, every unit disbands. Like all barbarians, rebels leave the Celts alone."
+     "t": "**Elimination.** An empire is eliminated when it no longer owns any city, even if it still has Settlers. It still owns a city that an enemy only occupies. So it falls when a Peace gives its last city away, or its last city is destroyed. Its Settlers, Scouts and other non-combat units disband. Its other military units turn barbarian: they keep their health and promotions, and raid the nearest city their empire founded that another empire holds. Units in a city, or on a tile with an ally’s unit, disband instead. With barbarians off, every unit disbands. Like all barbarians, rebels leave the Celts alone."
     },
     {
      "k": "p",
-     "t": "**Occupation lock.** A conquered city will not accept your rule while its old empire still fights. The unit that captures it stays as its garrison: it cannot move, shoot, or disband, and it fortifies by itself. Even ranged units cannot shoot out while occupying a city. Another unit that steps into the city later is held too. The city itself is frozen: it builds nothing and buys nothing, though its Food, Gold and Science carry on. Both end as soon as you make Peace with the empire you took the city from, or that empire is eliminated. The tile card and the attack forecast warn you before a unit enters or captures such a city. The same rule holds rivals: a padlock marks any unit, yours or theirs, held in a city it took."
+     "t": "**Occupation lock.** The unit that captures a city stays as its garrison: it cannot move, shoot, or disband, and it fortifies by itself. Even ranged units cannot shoot out while occupying a city. Another unit that steps into the city later is held too. The city makes nothing, builds nothing and buys nothing. Both end as soon as you make Peace with the empire that owns the city. The tile card and the attack forecast warn you before a unit enters or captures such a city. The same rule holds rivals: a padlock marks any unit, yours or theirs, held in a city it took."
     },
     {
      "k": "p",
-     "t": "**Limited Wars (Beta) only.** If combat kills the garrison, replace it by the end of movement that turn or the city returns to its legal owner. Only your own military units count, including Scouts and Archers. Teammates, civilians and aircraft cannot hold it. Ranged attacks and air strikes can free a city this way. Aircraft still based there are lost. The return costs no extra population."
+     "t": "**Losing the garrison.** If combat kills it, replace it by the end of movement that turn or the city returns to its legal owner. Only your own military units count, including Scouts and Archers. Teammates, civilians and aircraft cannot hold it. Ranged attacks and air strikes can free a city this way. Aircraft still based there are lost. The return costs no extra population."
     },
     {
      "k": "p",
-     "t": "**Freeing a city: Limited Wars (Beta) only.** Take back a city your ally or teammate lost, and it returns to them at once with all its people and buildings. You get no capture reward. In an ally’s city, the unit that freed it may stay on guard. Once it leaves, it can’t come back, and no other unit of yours can take its place. The guard leaves in three other cases. Your ally sends in a soldier who stands beside the city, and the two change places. An empire you are at Peace with attacks the city. Your Alliance ends. The turn report says which. Teammates’ units come and go freely."
+     "t": "**Freeing a city.** Take back a city your ally or teammate lost, and it returns to them at once with all its people and buildings. You get no capture reward. In an ally’s city, the unit that freed it may stay on guard. Once it leaves, it can’t come back, and no other unit of yours can take its place. The guard leaves in three other cases. Your ally sends in a soldier who stands beside the city, and the two change places. An empire you are at Peace with attacks the city. Your Alliance ends. The turn report says which. Teammates’ units come and go freely."
     },
     {
      "k": "h",
@@ -1324,7 +1316,7 @@
     },
     {
      "k": "p",
-     "t": "Open Rivals in the leader ribbon to see teams ranked by how much of its VP target each has. Each row shows the team’s VP, any War or Alliance with you, and its Gold, army points, cities and Science per turn. Army points: each military unit and hangar aircraft adds its strength squared, divided by 20, scaled by its health. Army points at least 1.5 times yours are red. An empire you haven’t met shows only its VP, unless you are at War with it. Unmet teams with 0 VP and the same target share one row. Select a rival you’ve met to open Diplomacy. Charts, in Rivals, draws every empire’s VP, cities, Science and more, turn by turn. There too, an empire you haven’t met shows only its VP."
+     "t": "Open Rivals in the leader ribbon to see teams ranked by how much of its VP target each has. Each row shows the team’s VP, any War or Alliance with you, and its Gold, army points, cities and Science per turn. Army points: each military unit and hangar aircraft adds its strength squared, divided by 20, scaled by its health. Army points at least 1.5 times yours are red. An empire you haven’t met shows only its VP, unless you are at War with it. Unmet teams with 0 VP and the same target share one row, or two if only some of them have fought a rival. Select a rival you’ve met to open Diplomacy. Charts, in Rivals, draws every empire’s VP, cities, Science and more, turn by turn. There too, an empire you haven’t met shows only its VP."
     },
     {
      "k": "p",
@@ -1352,11 +1344,23 @@
     },
     {
      "k": "p",
-     "t": "Reaching the target is not enough: a team wins by VP only after it **holds** its target at the end of 10 turns in a row. The turn the target is reached counts as the first."
+     "t": "Reaching the target is not enough: a team wins by VP only after it **holds** its target at the end of 10 turns in a row. The turn the target is reached counts as the first, if the team has fought a rival by then."
     },
     {
      "k": "p",
-     "t": "The moment any team reaches its target, every player gets an alarm and a countdown starts, shown in the Victory race. Open the Score ledger to see how many points the team must lose, which points are permanent and where to find known objectives on the map. If that team ends a turn below its target, its count goes back to zero and the turn report says so. The game also ends when only one team survives, or at turn 500."
+     "t": "The moment a team that has fought a rival is at its target, every player gets an alarm and a countdown starts, shown in the Victory race. Open the Score ledger to see how many points the team must lose, which points are permanent and where to find known objectives on the map. If that team ends a turn below its target, its count goes back to zero and the turn report says so. The game also ends when only one team survives, or at turn 500, when the most VP wins, among teams that have fought a rival."
+    },
+    {
+     "k": "h",
+     "t": "Winning · fight a rival"
+    },
+    {
+     "k": "p",
+     "t": "A team that has never fought a rival cannot win. You have fought once you deal or take damage in a battle with a rival’s unit or city, attacking or defending. Barbarians don’t count. One battle is enough, and one member’s battle counts for the whole team, even if that member falls later. Walking into a city or freeing one without a battle does not count. Nor does razing a city, trading for it or taking it in a Peace."
+    },
+    {
+     "k": "p",
+     "t": "Until a team has fought, a lock marks it in the Victory race, met or not. Its count does not start at the VP target, it cannot win by holding the last capital, and it is left out when VP decides the game at turn 500. If the last team left has never fought, or no team has fought by turn 500, the game is a draw."
     },
     {
      "k": "h",
@@ -1364,7 +1368,7 @@
     },
     {
      "k": "p",
-     "t": "Each empire’s first capital is its original capital. A team **holds its own** while one of its members’ original capitals stands in the hands of that team. Capturing it or destroying it by bombardment makes it fall; retaking it restores it. No empire can raze an original capital, including the Celts. A team wins at the end of the turn in which it is the only team still holding an original capital of its own. A team whose capital has fallen can still win by VP, but not this way. If no team holds its own, the game goes on. The Victory race shows each empire’s capital as standing or fallen."
+     "t": "Each empire’s first capital is its original capital. A team **holds its own** while one of its members’ original capitals stands in the hands of that team. An occupied capital still counts as its owner’s. It falls when a Peace gives it away or bombardment destroys it, and retaking it restores it. No empire can raze an original capital, including the Celts. A team that has fought a rival wins at the end of the turn in which it is the only team still holding an original capital of its own. A team whose capital has fallen can still win by VP, but not this way. If no team holds its own, the game goes on. The Victory race shows each empire’s capital as standing or fallen."
     },
     {
      "k": "h",
@@ -1428,11 +1432,11 @@
     },
     {
      "k": "h",
-     "t": "Original capitals · +1 VP each while you hold it"
+     "t": "Original capitals · +1 VP each while it is yours"
     },
     {
      "k": "p",
-     "t": "The first city an empire founds is its original capital. Hold a rival’s first capital: 1 VP while you hold it. The point moves with the city. Original capitals cannot be razed, even by the Celts. If anyone takes the city from you, or it is destroyed by bombardment, you lose the point that turn, and a victory hold it was part of can break. Take it again and the point comes back. The founder and its teammates never score their own capital. A star marks every original capital on the map for the whole game, in the colour of the empire that founded it, even after it changes hands. A hollow star means you hold it now. A city that became a capital only after the original was lost has no star and scores nothing. Hover a starred city to read the rule."
+     "t": "The first city an empire founds is its original capital. Keep a rival’s first capital at Peace: 1 VP for as long as it is yours. A capital that is only occupied scores for nobody. Original capitals cannot be razed, even by the Celts. If an enemy occupies the city, or it is destroyed by bombardment, you lose the point that turn, and a victory hold it was part of can break. Take it back and the point returns. The founder and its teammates never score their own capital. A star marks every original capital on the map for the whole game, in the colour of the empire that founded it, even after it changes hands. A hollow star means you hold it now. A city that became a capital only after the original was lost has no star and scores nothing. Hover a starred city to read the rule."
     },
     {
      "k": "h",
@@ -1732,7 +1736,7 @@
     },
     {
      "k": "p",
-     "t": "If several teams finish holding their target on the same turn, the higher VP wins, then the higher population. An exact tie is a draw. A team still counting down when the last turn arrives does not win early. The team with the most VP at that turn wins instead, and tied leaders draw. The last surviving team also wins."
+     "t": "If several teams finish holding their target on the same turn, the higher VP wins, then the higher population. An exact tie is a draw. A team still counting down when the last turn arrives does not win early. The most VP at that turn wins instead, among teams that have fought a rival, and tied leaders draw. The last surviving team also wins, if it has fought a rival."
     }
    ]
   },
@@ -1914,7 +1918,7 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Your strategic deposits supply twice as much."
+     "t": "**Strength:** Your strategic deposits give twice as much."
     },
     {
      "k": "p",
@@ -1926,7 +1930,7 @@
     },
     {
      "k": "p",
-     "t": "Ruhr Foundry replaces Forge: 320 Production. Needs Iron Working. Upgrades a Workshop in a city of 4 or more. Needs Iron."
+     "t": "Ruhr Foundry replaces Forge: 320 Production. Needs Iron Working. Upgrades a Workshop in a city of 4 or more. Costs 10 Iron."
     },
     {
      "k": "p",
@@ -3494,7 +3498,7 @@
     },
     {
      "k": "p",
-     "t": "Legatum’s code is source-available under the PolyForm Noncommercial License 1.0.0 (free for personal and non-commercial use; commercial use requires a licence). The game is built on open-source software and bundles the Cormorant and Libre Franklin typefaces under the SIL Open Font License."
+     "t": "Legatum’s code is public on GitHub under the PolyForm Noncommercial License 1.0.0 (free for personal and non-commercial use; commercial use requires a licence). The game is built on open-source software and bundles the Cormorant and Libre Franklin typefaces under the SIL Open Font License."
     },
     {
      "k": "h4",

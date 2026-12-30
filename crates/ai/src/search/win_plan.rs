@@ -22,13 +22,14 @@
 
 use crate::allocation::{OperationAllocation, ProductionConstraint};
 use crate::search::value_fn::PositionFeatures;
+use crate::supply::Stock;
 use legatum_core::diplomacy::{RelationState, TreatyKind};
 use legatum_core::experiments::FactionRule;
-use legatum_core::resources::Resource;
 use legatum_core::rules::is_military;
 use legatum_core::types::{BuildingKind, ProductionItem};
 use legatum_core::{
-    CityId, Faction, Order, PlayerView, TeamId, TechId, UnitClass, UnitId, UnitKind, data, goals,
+    CityId, Faction, Order, PlayerView, SupplyKind, TeamId, TechId, UnitClass, UnitId, UnitKind,
+    data, goals,
 };
 use std::collections::BTreeSet;
 
@@ -593,7 +594,7 @@ fn tech_intrinsic_value(
         _ => {}
     }
 
-    let reveals_strat = Resource::STRATEGIC
+    let reveals_strat = legatum_core::Resource::STRATEGIC
         .into_iter()
         .any(|r| legatum_core::resources::revealed_by(view.rule_experiments, r) == Some(tech));
     if reveals_strat {
@@ -749,7 +750,7 @@ fn refine_diplomacy(
             {
                 continue;
             }
-            // Only accept free or favorable peace (proposer pays us or 0/0, no unpriced resource leases).
+            // Only accept free or favorable peace (proposer pays us or 0/0, no unpriced resources).
             if prop.gold < 0
                 || prop.gold_per_turn != 0
                 || prop.food_per_turn != 0
@@ -1065,15 +1066,8 @@ fn refine_gold_spending(
     };
     let gold_floor = allocation.effective_gold_floor(net_gpt);
 
-    // Track remaining spare strategic supply after orders already in `orders`.
-    let (mut spare_supply, mut machines_spare) = if view.rule_experiments.industry {
-        crate::supply::spare_after_with_machines(view, orders)
-    } else {
-        (
-            view.supply.iter().map(|s| (s.resource, s.spare)).collect(),
-            i32::MAX,
-        )
-    };
+    // The materials left after orders already in `orders`.
+    let mut stock = Stock::after(view, orders);
 
     let no_gold = data::no_gold_rules(view.rule_experiments.faction_rules_off, faction);
 
@@ -1096,22 +1090,15 @@ fn refine_gold_spending(
             }
         }
 
-        let air_oil_reserve = if view.rule_experiments.industry {
-            crate::supply_value::industry_bomber_machines_reserve(view, orders)
-        } else if view.research.known.contains(&TechId::AirPower)
-            || view.research.current == Some(TechId::AirPower)
-        {
-            let own_bombers = view
-                .aircraft
-                .iter()
-                .filter(|a| a.owner == me && data::is_bomber(a.kind))
-                .count() as i32;
-            (3 - own_bombers).max(0)
+        // Oil, or in Industry the Machines, kept for Bombers.
+        let bombers = crate::supply_value::bomber_reserve(view, orders);
+        let bomber_kind = if view.rule_experiments.industry {
+            SupplyKind::Machines
         } else {
-            0
+            SupplyKind::Oil
         };
 
-        let mut candidates: Vec<(i64, i32, UnitId, Option<Resource>, bool, bool)> = Vec::new();
+        let mut candidates: Vec<(i64, i32, UnitId, Vec<SupplyKind>)> = Vec::new();
         for u in view.units.iter().filter(|u| u.owner == me) {
             if !is_military(u.kind) || u.kind == UnitKind::Scout || u.hp < 40 {
                 continue;
@@ -1140,51 +1127,27 @@ fn refine_gold_spending(
             {
                 score = score * 135 / 100;
             }
-            let rules = view.rule_experiments;
-            let new_oil = legatum_core::resources::unit_need_in(rules, u.kind)
-                != Some(Resource::Oil)
-                && legatum_core::resources::unit_need_in(rules, new_kind) == Some(Resource::Oil);
-            let new_machines = rules.industry
-                && !legatum_core::industry::unit_machines_need(u.kind)
-                && legatum_core::industry::unit_machines_need(new_kind);
-            candidates.push((score, cost, u.id, u.upgrade_need, new_oil, new_machines));
+            let needs = legatum_core::industry::upgrade_supply_needs(
+                view.rule_experiments,
+                u.kind,
+                new_kind,
+            );
+            candidates.push((score, cost, u.id, needs));
         }
 
-        candidates
-            .sort_by_key(|&(score, cost, uid, _, _, _)| (std::cmp::Reverse(score), cost, uid));
+        candidates.sort_by_key(|&(score, cost, uid, _)| (std::cmp::Reverse(score), cost, uid));
 
-        for (_, cost, uid, need, new_oil, new_machines) in candidates {
+        for (_, cost, uid, needs) in candidates {
             if !(no_gold && cost == 0)
                 && (available_gold - cost < gold_floor
                     || (swiss_strict && !swiss_keeps_reserve(orders, available_gold - cost, 0)))
             {
                 continue;
             }
-            if new_machines && machines_spare <= air_oil_reserve {
+            if (needs.contains(&bomber_kind) && stock.uses_soon(bomber_kind) <= bombers)
+                || !stock.pay(&needs)
+            {
                 continue;
-            }
-            if let Some(res) = need {
-                let spare = spare_supply.get(&res).copied().unwrap_or(0);
-                let floor = if res == Resource::Oil && new_oil {
-                    if view.rule_experiments.industry {
-                        0
-                    } else {
-                        air_oil_reserve
-                    }
-                } else if view.rule_experiments.industry
-                    && matches!(res, Resource::Iron | Resource::Coal)
-                {
-                    crate::supply_value::industry_building_reserve_after(view, orders, res)
-                } else {
-                    0
-                };
-                if spare <= floor {
-                    continue;
-                }
-                spare_supply.insert(res, spare - 1);
-            }
-            if new_machines {
-                machines_spare -= 1;
             }
             // Replace any passive SleepUnit/SkipUnit for this unit with UpgradeUnit.
             orders.retain(|o| {
@@ -1283,23 +1246,8 @@ fn refine_gold_spending(
                 {
                     continue;
                 }
-                if view.rule_experiments.industry
-                    && legatum_core::industry::unit_machines_need(unit)
-                    && machines_spare <= 0
-                {
+                if !stock.covers(&crate::supply::item_needs(view, opt.item)) {
                     continue;
-                }
-                if let Some(res) = opt.supply_need {
-                    let floor = if view.rule_experiments.industry
-                        && matches!(res, Resource::Iron | Resource::Coal)
-                    {
-                        crate::supply_value::industry_building_reserve_after(view, orders, res)
-                    } else {
-                        0
-                    };
-                    if spare_supply.get(&res).copied().unwrap_or(0) <= floor {
-                        continue;
-                    }
                 }
                 if opt
                     .upkeep
@@ -1502,6 +1450,7 @@ mod tests {
                     turns_held: 2,
                     turns_needed: 5,
                 }),
+                fought: true,
             },
             TeamStanding {
                 team: TeamId(1),
@@ -1509,6 +1458,7 @@ mod tests {
                 vp: 14,
                 target: 20,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();
@@ -1533,6 +1483,7 @@ mod tests {
                 turns_held: 2,
                 turns_needed: 5,
             }),
+            fought: true,
         }]
         .into();
         let mut mem = WinPlanMemory::default();
@@ -1563,6 +1514,7 @@ mod tests {
                 vp: 10,
                 target: 20,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: TeamId(1),
@@ -1570,6 +1522,7 @@ mod tests {
                 vp: 18,
                 target: 20,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();
@@ -1788,6 +1741,7 @@ mod tests {
                 turns_held: 2,
                 turns_needed: 5,
             }),
+            fought: true,
         }]
         .into();
         war.players.iter_mut().find(|p| p.id == ME).unwrap().era = 4;
@@ -1960,6 +1914,7 @@ mod tests {
                 vp: 2,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             })
             .into();
         let pid = ProposalId(77);
@@ -2019,6 +1974,7 @@ mod tests {
                 vp,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             })
             .into();
         let out = refine_turn(
@@ -2130,6 +2086,7 @@ mod tests {
                 vp: 2,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             })
             .into();
         let pid = ProposalId(88);
@@ -2220,6 +2177,7 @@ mod tests {
                     vp: 2,
                     target: 10,
                     victory_hold: None,
+                    fought: true,
                 })
                 .into();
             let pid = ProposalId(99);
@@ -2344,6 +2302,7 @@ mod tests {
             vp: 2,
             target: 10,
             victory_hold: None,
+            fought: true,
         });
         assert!(
             !accepted(&dv_neutral, pid, true),
@@ -2353,6 +2312,7 @@ mod tests {
         // 5. Proposer that is `pact.target` is never overridden.
         let (mut dv_pact, pid) = make_base(Faction::Athens);
         dv_pact.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            betrayal_through: None,
             target: TeamId(3),
             members: vec![dv_pact.team],
             launched: None,
@@ -2399,6 +2359,7 @@ mod tests {
             vp: 2,
             target: 10,
             victory_hold: None,
+            fought: true,
         });
         let mut ally_city = dv_ally.cities[1].clone();
         ally_city.id = CityId(20);
@@ -2591,18 +2552,11 @@ mod tests {
             .unit(10, ME, UnitKind::Cavalry, Hex::new(4, 5))
             .known_techs(&[TechId::Combustion, TechId::Flight, TechId::AirPower])
             .build();
-        view.supply.push(legatum_core::resources::SupplyView {
-            resource: Resource::Oil,
-            revealed_by: None,
-            revealed: true,
-            supplied: Default::default(),
-            deposits: Vec::new(),
-            used: Default::default(),
-            idle: Vec::new(),
-            undelivered: Vec::new(),
-            held: Vec::new(),
-            spare: 2,
-        });
+        view.stockpiles.push(crate::fixture::stockpile(
+            legatum_core::SupplyKind::Oil,
+            20,
+            0,
+        ));
         view.turn = 140;
         view.economy.gold = 2_000;
         view.economy.gold_per_turn.total = 100;
@@ -2611,28 +2565,25 @@ mod tests {
             u.upgrade_cost = Some(200);
             u.upgrade_need = Some(Resource::Oil);
         }
-        // With 2 spare Oil and 0 Bombers, all 2 Oil are reserved for Bombers (<= 3).
+        // Oil for 2 and no Bombers: all of it is kept for Bombers (3 wanted).
         let mut mem = WinPlanMemory::default();
         let out_reserved = refine_turn(&mut mem, &view, vec![], &OperationAllocation::default());
         assert!(
             !out_reserved
                 .iter()
                 .any(|o| matches!(o, Order::UpgradeUnit { unit } if *unit == UnitId(10))),
-            "expected Oil ground upgrade to be skipped when spare Oil <= 3 Bomber reserve: {out_reserved:?}"
+            "expected Oil ground upgrade to be skipped while the Bombers need the Oil: {out_reserved:?}"
         );
 
-        // With 4 spare Oil (> 3 reserve), the ground upgrade proceeds.
-        if let Some(oil) = view.supply.iter_mut().find(|s| s.resource == Resource::Oil) {
-            oil.spare = 4;
-            oil.supplied.total = 4;
-        }
+        // Oil for 4: the ground upgrade proceeds.
+        view.stockpiles[0].held = 40;
         let mut mem2 = WinPlanMemory::default();
         let out_surplus = refine_turn(&mut mem2, &view, vec![], &OperationAllocation::default());
         assert!(
             out_surplus
                 .iter()
                 .any(|o| matches!(o, Order::UpgradeUnit { unit } if *unit == UnitId(10))),
-            "expected Oil ground upgrade to proceed when spare Oil exceeds 3 Bomber reserve: {out_surplus:?}"
+            "expected Oil ground upgrade to proceed with more Oil than the Bombers need: {out_surplus:?}"
         );
     }
 
@@ -2701,36 +2652,20 @@ mod tests {
         view.turn = 180;
         view.economy.gold = 2_000;
         view.economy.gold_per_turn.total = 100;
-        // City 1 is already building a Bomber (reserving 1 of 2 Machines); City 2 is a working
-        // Factory city with an open hangar and 1 remaining spare Machine.
+        // City 1 is already building a Bomber (10 of 20 Machines set aside); City 2 is a
+        // working Factory city with an open hangar.
         view.cities[0].detail.as_mut().unwrap().producing = Some(ProductionItem::Unit {
             unit: UnitKind::Bomber,
         });
         view.industry = Some(legatum_core::industry::IndustryView {
-            steel_supply: 2,
-            steel_used: 0,
-            machines_supply: 2,
-            machines_used: 0,
-            machines_reserved: 1,
             factory_cities: vec![CityId(1), CityId(2)],
-            active_corridors: Vec::new(),
             ..Default::default()
         });
-        view.supply.push(legatum_core::resources::SupplyView {
-            resource: Resource::Oil,
-            revealed_by: None,
-            revealed: true,
-            supplied: legatum_core::types::Breakdown {
-                total: 2,
-                parts: Vec::new(),
-            },
-            deposits: Vec::new(),
-            used: Default::default(),
-            idle: Vec::new(),
-            undelivered: Vec::new(),
-            held: Vec::new(),
-            spare: 1,
-        });
+        view.stockpiles
+            .push(legatum_core::stockpile::StockpileView {
+                set_aside: 10,
+                ..crate::fixture::stockpile(SupplyKind::Machines, 20, 0)
+            });
         if let Some(u) = view.units.iter_mut().find(|u| u.id == UnitId(10)) {
             u.upgrade_to = Some(UnitKind::EarlyTank);
             u.upgrade_cost = Some(200);
@@ -2742,7 +2677,7 @@ mod tests {
         assert!(
             out.iter()
                 .any(|o| matches!(o, Order::UpgradeUnit { unit } if *unit == UnitId(10))),
-            "queued Bomber already satisfies Industry Bomber target; win_plan must allow EarlyTank upgrade with the remaining Machine: {out:?}"
+            "queued Bomber already satisfies Industry Bomber target; win_plan must allow EarlyTank upgrade with the Machines left: {out:?}"
         );
     }
 
@@ -2841,6 +2776,7 @@ mod tests {
         // against non-VP-threat `peace_team`.
         state.turn = 30;
         state.vp_holds.insert(me_team, 2);
+        state.fought.insert(me_team);
 
         let u_cross_move = spawn_unit(&mut state, me, UnitKind::Spearman, base);
         let u_cross_path = spawn_unit(&mut state, me, UnitKind::Spearman, peace_from2);
@@ -3045,7 +2981,9 @@ mod tests {
         state.turn = 30;
         // Both `me` and `x_team` in VP hold: `DeclareWar(v_team)` vetoed, `DeclareWar(x_team)` survives!
         state.vp_holds.insert(me_team, 2);
+        state.fought.insert(me_team);
         state.vp_holds.insert(x_team, 2);
+        state.fought.insert(x_team);
 
         let u_egress_move = spawn_unit(&mut state, me, UnitKind::Spearman, x_inner);
         let u_egress_path = spawn_unit(&mut state, me, UnitKind::Spearman, w_inner);
@@ -3334,6 +3272,7 @@ mod tests {
                     vp: 2,
                     target: 10,
                     victory_hold: None,
+                    fought: true,
                 })
                 .into();
             let pid = ProposalId(101);

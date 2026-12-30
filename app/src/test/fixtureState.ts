@@ -7,6 +7,7 @@ import type {
   Hex,
   PlayerId,
   ProductionItem,
+  SupplyKind,
   Resource,
   TeamId,
   TechId,
@@ -153,8 +154,10 @@ export interface MPlayer {
   aggressive: boolean;
   start: Hex;
   citiesNamed: number;
-  /** Strategic supply users (Forges, Factories, Pikemen), with since when each has used supply and whether it is idle (core `Player::supply`, `resources.ts updateSupply`). Absent in old saves. */
-  supply?: { user: { kind: 'Building'; city: CityId; building: BuildingKind } | { kind: 'Unit'; unit: UnitId }; resource: Resource; since: number; idle?: boolean }[];
+  /** What it has saved up of each strategic resource and good (core `Player::stock`). */
+  stock?: Partial<Record<SupplyKind, number>>;
+  /** What its works leave of a material, where changed (core `Player::reserve`). */
+  reserve?: Partial<Record<SupplyKind, number>>;
 }
 
 export interface MState {
@@ -206,6 +209,8 @@ export interface MState {
   finished: boolean;
   /** Core `GameState::vp_holds`: consecutive turn ends each team has held its VP target (present only while holding). */
   vpHolds?: Record<number, number>;
+  /** Core `GameState::fought`: teams that have fought a rival, which every win needs. */
+  fought?: TeamId[];
   /** Core `GameState::era_firsts`: the first empire into each era (era index to player); Ancient has none. */
   eraFirsts?: Record<number, PlayerId>;
 }

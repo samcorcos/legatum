@@ -11,7 +11,7 @@ import type { CityView, Order, PlayerView } from '../types';
 export function RazeForecast({ turns, noGold, occupied = false, burns }: { turns: number; noGold: boolean; occupied?: boolean; burns?: number }) {
   return <>
     {burns === undefined ? `Gone in ${turns} ${turns === 1 ? 'turn' : 'turns'}` : `Loses ${burns} population before Peace`}
-    {!noGold && <> · <span className="raze-income">+{RULES.razeGoldPerPopulation} Gold a turn</span></>}
+    <> · <span className="raze-income">+{RULES.razeGoldPerPopulation} {noGold ? 'Food' : 'Gold'} a turn</span></>
     {occupied && burns === undefined && ' · counts as 1 conquest'}
   </>;
 }
@@ -74,7 +74,7 @@ export function RazeConfirm({ view, city, orders, noGold, onCancel, onConfirm, d
       )}
       {occupied && <p>{cut ? 'Your army must hold it until then.' : 'Your army must hold it until then. If you lose it or sign Peace first, the razing stops.'} You gain no land and no VP.</p>}
       {conquest && <p data-testid="raze-conquest"><b>Neighbours count it as a conquest.</b> {backlashText(view, conquest)}</p>}
-      {!noGold && <p>+{razeGold} Gold in all.</p>}
+      <p>+{razeGold} {noGold ? 'Food in all, sent to your nearest city that is not being razed' : 'Gold in all'}.</p>
       <div className="raze-buttons">
         <button type="button" className="btn" data-testid="raze-keep" autoFocus onClick={onCancel}>
           Keep it

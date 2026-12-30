@@ -28,14 +28,19 @@ pub static TECHS: [TechDef; TechId::ALL.len()] = {
         // Classical
         t(Mathematics, "Mathematics", 1, 48),
         t(Engineering, "Engineering", 1, 48),
+        industry(Automobile, "Automobile", 1, 48),
+        industry(Penicillin, "Penicillin", 1, 48),
     ]
-};"""
+};
+const STANDARD_ONLY: [TechId; 1] = [
+    TechId::Engineering,
+];"""
 GOALS = """        Faction::Celts => GoalRule::Camps,
         Faction::Rome => GoalRule::None,"""
 DATA = 'export const FACTIONS: Faction[] = ["Switzerland", "Celts", "Rome"];'
 README = """You research through two eras.
 - **Three peoples, two of them finished.** Switzerland and the Celts are done. Rome is early. <!-- peoples-count -->
-- **Two eras, 4 technologies.** You finish an era's two technologies to enter the next. <!-- eras-count -->
+- **Two eras, 5 technologies.** You finish an era's technologies to enter the next. <!-- eras-count -->
 """
 
 
@@ -68,8 +73,18 @@ class PublicClaims(unittest.TestCase):
         self.assertTrue(any('"seven eras"' in f for f in found), found)
 
     def test_wrong_technology_count(self):
-        found = run(README.replace("4 technologies", "35 technologies"))
-        self.assertTrue(any("says 35 technologies" in f and "has 4" in f for f in found), found)
+        found = run(README.replace("5 technologies", "35 technologies"))
+        self.assertTrue(any("says 35 technologies" in f and "has 5" in f for f in found), found)
+
+    def test_the_older_tree_count_is_wrong(self):
+        # The older tree has the four `t` rows; the Industry tree has five of the six rows.
+        found = run(README.replace("5 technologies", "4 technologies"))
+        self.assertTrue(any("says 4 technologies" in f and "has 5" in f for f in found), found)
+
+    def test_unreadable_older_tree_list_is_a_finding_not_a_pass(self):
+        for eras in (ERAS.replace("STANDARD_ONLY", "OLD_ONLY"), ERAS.replace("TechId::Engineering", "TechId::Gone")):
+            found = run(eras=eras)
+            self.assertTrue(any("cannot read STANDARD_ONLY" in f for f in found), found)
 
     def test_a_removed_marker_is_a_finding(self):
         found = run(README.replace(" <!-- peoples-count -->", "").replace(" <!-- eras-count -->", ""))

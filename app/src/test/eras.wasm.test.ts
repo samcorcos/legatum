@@ -150,8 +150,9 @@ describe.skipIf(!available)('eras: core behavior', () => {
     const v = core.view(0), mine = v.cities.find((x) => x.id === c.id)!;
     const line = (label: string) => mine.detail!.yields.sources.find((x) => x.label === label)?.yields;
     expect(line('Printing Press')).toEqual({ food: 0, production: 0, gold: 0, science: 1 });
-    // A building with no Iron still shows its yield, and an idle line that takes it away again.
-    expect(line('Research Lab')!.science + line('Research Lab idle: no Iron')!.science).toBe(0);
+    // A finished building needs nothing more: with no Oil its yield stays.
+    expect(line('Research Lab')!.science).toBeGreaterThan(0);
+    expect(mine.detail!.yields.sources.some((x) => /idle/.test(x.label))).toBe(false);
     // Railways: two more moves for a unit that starts its turn on a road.
     expect(v.units.find((u) => u.id === spearman.id)!.moves_left).toBe(unitStatsFor('Athens', 'Spearman').moves + 2);
     // Of the build cards, only Walls says it adds city strength.

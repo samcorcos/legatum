@@ -8,7 +8,6 @@ use super::names::{
 use super::reasons::{city_production_failure, quarry_escaped, true_minus, victory_suffix};
 use super::{Block, Category, Ctx, ReportLine, Step, Target, Tone, battle, line, literal_line};
 use crate::diplomacy::{plural_name, plural_people, treaty_name, verb_for};
-use crate::supply::fix_clause;
 use legatum_core::data::{
     self, PROMOTION_STRENGTH_PERCENT, VP_HOLD_TURNS, building_name, is_great_work, tech_name_in,
     unit_name,
@@ -17,15 +16,17 @@ use legatum_core::diplomacy::pact::PactChange;
 use legatum_core::diplomacy::{PeaceProposal, Relation, RelationState, TreatyKind, WarCall};
 use legatum_core::event_visibility::VisibleEvent;
 use legatum_core::events::{
-    Defender, FoodReward, GuardExit, PursuitOutcome, RuinReward, ShortageReason, TileContestRule,
+    Defender, FoodReward, GuardExit, PursuitOutcome, RuinReward, TileContestRule,
 };
 use legatum_core::goals::TOMB_TURNS;
-use legatum_core::resources::{self, Resource};
+use legatum_core::industry;
+use legatum_core::resources;
 use legatum_core::rules::movement::{
     CITY_HELD, ENEMIES_IN_THE_WAY, FRIEND_BLOCK_PREFIX, MOVE_STOPPED_PREFIX, OUTMATCHED_PREFIX,
     PEACE_BLOCK_PREFIX,
 };
 use legatum_core::rules::promotion::{perk_name, perk_summary};
+use legatum_core::stockpile::COST;
 use legatum_core::types::ExploreStopReason;
 use legatum_core::{
     BuildingKind, CityId, Event, Faction, Hex, PlayerId, ProductionItem, TeamId, TechId, UnitKind,
@@ -315,39 +316,6 @@ impl Ctx<'_> {
         items.into_iter().map(|(_, name)| name).collect()
     }
 
-    /// Where one of the buildings or units idle for lack of `resource` is (TS `idleEntries`, the first placed).
-    fn idle_at(&self, resource: Resource) -> Option<Hex> {
-        let v = self.after;
-        let supply = v.supply.iter().find(|s| s.resource == resource)?;
-        let faction = Some(v.faction_of(v.me));
-        let mut cities: Vec<_> = v.cities.iter().filter(|c| c.owner == v.me).collect();
-        cities.sort_by_key(|c| std::cmp::Reverse(c.name.encode_utf16().count()));
-        supply.idle.iter().find_map(|label| {
-            let home = cities
-                .iter()
-                .find(|c| label.ends_with(&format!(" in {}", c.name)));
-            if let Some(c) = home {
-                return Some(c.pos);
-            }
-            let unit = v
-                .units
-                .iter()
-                .filter(|u| u.owner == v.me && u.unsupplied == Some(resource))
-                .filter(|u| unit_item(u.kind, faction) == *label)
-                .max_by_key(|u| u.id);
-            let plane = || {
-                v.aircraft
-                    .iter()
-                    .filter(|a| a.owner == v.me && a.unsupplied == Some(resource))
-                    .filter(|a| unit_item(a.kind, faction) == *label)
-                    .max_by_key(|a| a.id)
-                    .and_then(|a| cities.iter().find(|c| c.id == a.city))
-                    .map(|c| c.pos)
-            };
-            unit.map(|u| u.pos).or_else(plane)
-        })
-    }
-
     /// "a Hills tile (+2 Production)", when the player knows the tile.
     fn claimed(&self, tile: Hex, owner: PlayerId) -> Option<String> {
         let terrain = format!("{:?}", self.after.tile(tile)?.terrain?);
@@ -491,6 +459,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             from,
             by,
             at,
+            food,
             sack_gold,
             camp,
             ordered,
@@ -548,6 +517,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             if *ordered {
                 let gold = sack_gold
                     .map(|g| format!(" and gained {g} Gold"))
+                    .or_else(|| food.map(|f| format!(" and gained {f} Food")))
                     .unwrap_or_default();
                 let whose = if *occupied {
                     format!("{} city ", ctx.whose(*from))
@@ -587,6 +557,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             base(category, text).weight(if mine(*by) || mine(*from) { 2 } else { 1 })
         }
         Event::CityRazeTick {
+            food,
             city,
             owner,
             from,
@@ -607,6 +578,8 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             let left = turns_left(*population_left);
             let gold = if *gold > 0 {
                 format!(" (+{gold} Gold)")
+            } else if let Some(f) = food {
+                format!(" (+{f} Food)")
             } else {
                 String::new()
             };
@@ -1036,6 +1009,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             city,
             from,
             to,
+            food,
             bounty,
             ..
         } => {
@@ -1049,6 +1023,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             let bounty = bounty
                 .filter(|g| *g != 0)
                 .map(|g| format!(" and seized {g} Gold"))
+                .or_else(|| food.map(|f| format!(" and gained {f} Food")))
                 .unwrap_or_default();
             // A city coming home to its founder keeps all its population.
             let home = ctx
@@ -1930,7 +1905,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                 Some(c) => line(
                     Economy,
                     format!(
-                        "{name} found near {}: +{supply} {name} supply",
+                        "{name} found near {}: +{supply} {name} a turn",
                         ctx.city(*c)
                     ),
                 )
@@ -1938,102 +1913,6 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             }
             .players([*player])
             .tone(tone)
-        }
-        Event::SupplyShortage {
-            reason,
-            player,
-            resource,
-            idle,
-            supplied,
-            used,
-        } => shortage_line(ctx, *player, *resource, *idle, *supplied, *used, *reason),
-        Event::SteelShortage {
-            player, idle, used, ..
-        } => {
-            if *idle == 0 && *used == 0 {
-                line(Economy, "No unit uses Steel any more")
-                    .players([*player])
-                    .weight(0)
-                    .tone(Tone::Neutral)
-            } else if *idle == 0 {
-                line(Economy, "Steel supply restored")
-                    .players([*player])
-                    .weight(if mine(*player) { 2 } else { 0 })
-                    .tone(ctx.tone_for(*player, true))
-            } else {
-                line(
-                    Economy,
-                    "Short of Steel. Build or restore a Forge for +1 Steel.",
-                )
-                .players([*player])
-                .weight(if mine(*player) { 2 } else { 0 })
-                .tone(ctx.tone_for(*player, false))
-            }
-        }
-        Event::MunitionsShortage {
-            player, idle, used, ..
-        }
-        | Event::MachinesShortage {
-            player, idle, used, ..
-        }
-        | Event::MicrochipsShortage {
-            player, idle, used, ..
-        } => {
-            let (good, advice) = match e {
-                Event::MunitionsShortage { .. } => (
-                    "Munitions",
-                    "Build a Munitions Works and secure Niter and Coal.",
-                ),
-                Event::MicrochipsShortage { .. } => (
-                    "Microchips",
-                    "Check your Chip Fabs, Machines, Silicon and Oil.",
-                ),
-                _ => (
-                    "Machines",
-                    "Build a working Factory and secure Steel and Oil.",
-                ),
-            };
-            if *idle == 0 && *used == 0 {
-                line(Economy, format!("No unit uses {good} any more"))
-                    .players([*player])
-                    .weight(0)
-                    .tone(Tone::Neutral)
-            } else if *idle == 0 {
-                line(Economy, format!("{good} supply restored"))
-                    .players([*player])
-                    .weight(if mine(*player) { 2 } else { 0 })
-                    .tone(ctx.tone_for(*player, true))
-            } else {
-                line(Economy, format!("Short of {good}. {advice}"))
-                    .players([*player])
-                    .weight(if mine(*player) { 2 } else { 0 })
-                    .tone(ctx.tone_for(*player, false))
-            }
-        }
-        Event::ResourceLeaseExpiring {
-            player,
-            from,
-            resource,
-            amount,
-            turns_left,
-        } => {
-            let rname = resources::name(*resource);
-            let turn_word = if *turns_left == 1 { "turn" } else { "turns" };
-            let supplier = who(*from);
-            let text = if is_me(*player) {
-                format!(
-                    "Your {amount} {rname} lease from {supplier} ends in {turns_left} {turn_word}. Renew it to keep your supply."
-                )
-            } else {
-                format!(
-                    "{} {amount} {rname} lease from {supplier} ends in {turns_left} {turn_word}.",
-                    cap(&ctx.possessive(*player))
-                )
-            };
-            line(Economy, text)
-                .players([*player, *from])
-                .weight(if mine(*player) { 2 } else { 0 })
-                .tone(ctx.tone_for(*player, false))
         }
         Event::SiegeBought { unit, owner, gold } => {
             let unit = ctx.unit(*unit, *owner, None);
@@ -2046,12 +1925,10 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         }
         Event::SiegeRemoved { unit, owner } => {
             let unit = ctx.unit(*unit, *owner, None);
-            let freed = if ctx.after.rule_experiments.industry {
-                "Steel"
-            } else {
-                "Iron"
-            };
-            line(Economy, format!("{unit} removed Siege, freeing 1 {freed}")).players([*owner])
+            let back = industry::siege_supply_kind(ctx.after.rule_experiments)
+                .map(|kind| format!(": +{COST} {}", kind.name()))
+                .unwrap_or_default();
+            line(Economy, format!("{unit} removed Siege{back}")).players([*owner])
         }
         Event::UnitUpgraded {
             unit,
@@ -2335,76 +2212,6 @@ impl Ctx<'_> {
             .find(|c| self.city(c.id) == name)
             .and_then(|c| self.city_pos(c.id))
     }
-}
-
-fn shortage_line(
-    ctx: &Ctx,
-    player: PlayerId,
-    resource: Resource,
-    idle: u32,
-    supplied: i32,
-    used: u32,
-    reason: Option<ShortageReason>,
-) -> ReportLine {
-    let name = resources::name(resource);
-    let news = if ctx.mine(player) { 2 } else { 0 };
-    let base = |text: String| line(Category::Economy, text).players([player]);
-    if idle == 0 && used == 0 {
-        // The last user was lost, so supply did not come back.
-        return base(format!("No building or unit uses {name} any more"));
-    }
-    if idle == 0 {
-        return base(format!("{name} supply restored"))
-            .weight(news)
-            .tone(ctx.tone_for(player, true));
-    }
-    let names: &[String] = ctx
-        .after
-        .supply
-        .iter()
-        .find(|s| s.resource == resource && ctx.mine(player))
-        .map_or(&[], |s| &s.idle);
-    let users = if names.is_empty() {
-        String::new()
-    } else {
-        let more = if names.len() > 3 {
-            format!(", and {} more", names.len() - 3)
-        } else {
-            String::new()
-        };
-        let first = names[..names.len().min(3)].join(", ");
-        format!(" Idle: {first}{more}.")
-    };
-    let short = if idle == 1 {
-        format!("Short of {name}: 1 building or unit is idle")
-    } else {
-        format!("Short of {name}: {idle} buildings or units are idle")
-    };
-    let text = match reason {
-        Some(ShortageReason::Undelivered) => {
-            format!("{short} ({used} needed).{users} Your delivery did not arrive.")
-        }
-        Some(ShortageReason::LeasedOut) => {
-            format!("{short} ({used} needed).{users} All your {name} is leased out.")
-        }
-        Some(ShortageReason::InactiveDeposits) => {
-            format!("{short} ({used} needed).{users} Your {name} deposits give no supply now.")
-        }
-        None if supplied == 0 => format!("{short}.{users} 0 {name} available, {used} needed."),
-        Some(ShortageReason::NoDeposit) | None => {
-            let have = if supplied > 0 {
-                format!("{supplied} {name}")
-            } else {
-                format!("no {name}")
-            };
-            let fix = fix_clause(resource, supplied > 0, ctx.faction(player));
-            format!("{short}.{users} You have {have} and need {used}. {fix}")
-        }
-    };
-    base(text)
-        .at(ctx.idle_at(resource))
-        .weight(news)
-        .tone(ctx.tone_for(player, false))
 }
 
 /// Two sides of a war or treaty: a team of two ("the Mongols and Rome") takes a comma before the other side.

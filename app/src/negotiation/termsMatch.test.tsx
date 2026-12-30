@@ -37,7 +37,7 @@ async function start({ offer, war, edit, answer = () => true }: { offer?: Partia
   if (war || offer?.kind === 'Peace') Object.assign(s.diplomacy!.relations.find((r) => r.a === 0 && r.b === 1)!, { state: 'War', war_id: 1, declarers: [1], effective_turn: 1, version: 0 });
   s.diplomacy!.proposals = offer ? [{ ...base, ...offer } as PeaceProposal] : [];
   view = client.view(0);
-  // They have an Iron to lease, and their offer can be accepted.
+  // They have Iron to sell, and their offer can be accepted.
   view.diplomacy.spare_supply = Object.fromEntries(view.players.map((p) => [p.id, { Iron: 2 }]));
   for (const a of view.diplomacy.actions) if (a.order.type === 'RespondToProposal') a.blocked_reason = null;
   if (war) view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, conquests: [], wars: [{ enemy: 1, mine: tired, theirs: tired, joiners: [], enemy_joiners: [], cities: [], ...war }] };
@@ -149,15 +149,16 @@ it('Back clears every amount typed over, not only Gold', async () => {
   expect($('answer-accept')!.disabled).toBe(false);
 });
 
-it('accepting an Alliance names the War it starts beside Accept, and a waived upkeep costs nothing', async () => {
+it('accepting an Alliance names the War and betrayal beside Accept, and a waived upkeep costs nothing', async () => {
   await start({ offer: { kind: 'Alliance' }, edit: (v) => {
     const accept = v.diplomacy.actions.find((a) => a.order.type === 'RespondToProposal' && a.order.accept)!;
-    Object.assign(accept, { upkeep: 1, new_wars: [{ team: 0, enemy: 3 }] });
+    Object.assign(accept, { upkeep: 1, betrayal: true, betrayed_teams: [3], new_wars: [{ team: 0, enemy: 3 }] });
     v.diplomacy.upkeep_waivers = [[1, 3]];
   } });
   const foot = host.querySelector('.nt-foot')!;
   const seen = [...foot.querySelectorAll('p')].filter((p) => !p.closest('.sr-only')).map((p) => p.textContent).join(' ');
   expect(seen).toMatch(/join the war against/);
+  expect(seen).toMatch(/Betrayal: .+ won't ally with you for 20 turns/);
   expect(half('You give').textContent).toContain('No upkeep for now');
   expect(half('You give').textContent).not.toContain('1 Gold a turn');
   expect(host.querySelector('section[aria-label="You"]')!.textContent).not.toContain('→');

@@ -76,7 +76,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) test.describe('Claude 
     await expect(bar.getByRole('option').first()).toContainText('Munitions');
     await page.screenshot({ path: `test-results/claude-munitions-typed-${width}.png` });
     await input.press('Enter');
-    await expect(status).toContainText('each use 1');
+    await expect(status).toContainText('each cost 10 Munitions');
     expect(sent).toBe('');
     await page.screenshot({ path: `test-results/claude-munitions-${width}.png` });
     await input.fill('how do I get them?');

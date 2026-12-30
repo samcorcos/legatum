@@ -2,6 +2,7 @@
 //! strings (JS numbers lose precision above 2^53), so the setup seed is written as a string and
 //! accepted as either a string or a number. Core types stay unchanged.
 
+use legatum_core::stockpile;
 use legatum_core::{GameSetup, GameState};
 use serde_json::Value;
 
@@ -144,6 +145,12 @@ pub fn state_from_value(mut v: Value, check_version: bool) -> Result<GameState, 
     // version (rules 104 four-way card splits; rules 111 Currency -> Sailing embarkation).
     if !check_version {
         legatum_core::eras::grant_split_techs_for_version(&mut state, version);
+        // A position from before stockpiles holds nothing; any played since then does.
+        if version.is_some_and(|n| n < u64::from(legatum_core::RULES_VERSION))
+            && state.players.iter().all(|p| p.stock.is_empty())
+        {
+            stockpile::open_older_state(&mut state);
+        }
     }
     legatum_core::validation::check_state(&state)?;
     Ok(state)
@@ -322,8 +329,9 @@ pub fn upgrade_value_from_49(mut v: Value) -> Result<GameState, String> {
         refuse_blitz(setup)?;
         seed_from_string(setup, "seed")?;
     }
-    let state: GameState =
+    let mut state: GameState =
         serde_json::from_value(v).map_err(|e| format!("invalid rules-49 state: {e}"))?;
+    stockpile::open_older_state(&mut state);
     legatum_core::validation::check_state(&state)?;
     Ok(state)
 }

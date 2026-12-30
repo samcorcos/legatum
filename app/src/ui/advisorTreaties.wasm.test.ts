@@ -27,7 +27,7 @@ describe('treaty offers in the advisor’s plan', () => {
     ['Alliance', 'ally', 'sidebar-mid-t119', 2, 0, 5, false],
     // The plan would still ask, but the deal page says they won't agree at any price: no tip.
     ['Peace', 'peace', 'sidebar-mid-t117', 0, 0, 6, true],
-    ['Alliance', 'ally', 'sidebar-mid-t119', 0, 0, 2, true],
+    ['Alliance', 'ally', 'sidebar-mid-t119', 0, 1, 2, true],
   ] as const)('%s: %s tip from %s, seat %i, %i turns on, to team %i, refused: %s', (kind, tip, save, seat, later, to, refused) => {
     const game = humanGame(save, seat, later);
     const view = JSON.parse(game.view(seat)) as PlayerView;
@@ -36,9 +36,12 @@ describe('treaty offers in the advisor’s plan', () => {
     const client = { suggestDealGold: (from: number, other: number, k: TreatyKind, gold = 0) => JSON.parse(game.suggest_deal_gold(from, other, k, gold)) as DealSuggestion };
     // Every other tip shown too lately to come up again.
     const log = Object.fromEntries(Object.keys(TIP_COOLDOWN).filter((k) => k !== tip).map((k) => [k, view.turn - TIP_GAP]));
-    const shown = strategyTip(view, log, false, null, [], null, {}, [], plan, (team, k) => dealPrice(client, view, [], team, k))?.id;
-    if (refused) expect(shown).not.toBe(`tip:${tip}:${to}`);
-    else expect(shown).toBe(`tip:${tip}:${to}`);
+    const shown = (price?: (team: number, k: TreatyKind) => ReturnType<typeof dealPrice>) => strategyTip(view, log, false, null, [], null, {}, [], plan, price)?.id;
+    // With no price known the tip shows, so in a refused case only the refusal hides it.
+    expect(shown()).toBe(`tip:${tip}:${to}`);
+    const priced = shown((team, k) => dealPrice(client, view, [], team, k));
+    if (refused) expect(priced).not.toBe(`tip:${tip}:${to}`);
+    else expect(priced).toBe(`tip:${tip}:${to}`);
   });
 
   it('with deals on, names what they ask and the button that fills it in', () => {

@@ -71,7 +71,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "gold_per_turn": inc.gold.total, "upkeep": inc.upkeep,
                     "science": inc.science.total, "science_stored": p.science_stored,
                     "researching": p.researching, "queue": p.research_queue,
-                    "techs": p.techs, "supply": p.supply,
+                    "techs": p.techs, "stock": p.stock,
                     "settlers_trained": p.settlers_trained,
                     "military_purchases": p.military_purchases,
                     "failed_sites": p.failed_city_sites.len(),

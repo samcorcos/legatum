@@ -79,9 +79,11 @@
 //! that AI seat's public research evidence and shipped threat read each turn. Training cells only.
 use legatum_ai::{AiParams, Brain, OpponentMemory, ScriptedBrain};
 use legatum_core::economy::player_income;
+use legatum_core::industry::SupplyKind;
 use legatum_core::kind_set::KindSet;
 use legatum_core::orders::Action;
 use legatum_core::rng::{Rng, purpose};
+use legatum_core::stockpile;
 use legatum_core::{
     AiDifficulty, BuildingKind, Event, Faction, GameState, Hex, Order, PlayerId, PlayerView,
     ProductionItem, TechId, UnitId, UnitKind, ai_view, data, resolve_turn, validate_orders,
@@ -783,24 +785,7 @@ fn recorded_state(line: &str, accept: Option<u32>) -> GameState {
         !line.contains("\"capitals_taken\""),
         "a rules-49 recorded state (it carries capitals_taken): pass --accept-rules 49"
     );
-    match serde_json::from_str(line) {
-        Ok(state) => state,
-        Err(error) if error.to_string().contains("unknown variant `extra`") => {
-            // Check the original line's hash first, then omit only retired supply users.
-            let mut value: Value = serde_json::from_str(line).expect("recorded state json");
-            if let Some(players) = value.get_mut("players").and_then(Value::as_array_mut) {
-                for player in players {
-                    if let Some(supply) = player.get_mut("supply").and_then(Value::as_array_mut) {
-                        supply.retain(|record| {
-                            record.pointer("/user/kind").and_then(Value::as_str) != Some("extra")
-                        });
-                    }
-                }
-            }
-            serde_json::from_value(value).expect("recorded state without retired supply")
-        }
-        Err(error) => panic!("recorded state json: {error}"),
-    }
+    serde_json::from_str(line).expect("recorded state json")
 }
 
 fn report_line(state: &GameState, founded: &[u32]) -> Value {
@@ -1580,7 +1565,8 @@ struct AirContest {
     ai_fighters_end: u32,
     ai_fighter_turns: u32,
     air_turns: u32,
-    /// Oil supplied to, and left spare by, the other living seats, summed over those turns.
+    /// The Oil the other living seats' stockpiles gain a turn, and what they hold that no build
+    /// has set aside, summed over those turns.
     ai_oil_supplied: i64,
     ai_oil_spare: i64,
     ai_player_turns: u32,
@@ -1665,9 +1651,12 @@ impl AirContest {
         self.ai_fighter_turns += fighters;
         self.air_turns += 1;
         for p in next.players.iter().filter(|p| p.alive && p.id != seat) {
-            let oil = legatum_core::Resource::Oil;
-            self.ai_oil_supplied += i64::from(legatum_core::resources::supplied(next, p.id, oil));
-            self.ai_oil_spare += i64::from(legatum_core::resources::spare(next, p.id, oil, None));
+            let oil = SupplyKind::Oil;
+            let gain = stockpile::income(next, p.id)
+                .get(&oil)
+                .map_or(0, |row| row.total);
+            self.ai_oil_supplied += i64::from(gain);
+            self.ai_oil_spare += i64::from(stockpile::free(next, p.id, oil, None));
             self.ai_player_turns += 1;
         }
     }
@@ -1701,36 +1690,16 @@ impl AirContest {
     }
 }
 
-/// One `HILL_OIL` line: where the seat's Oil is this turn, before its orders resolve.
+/// One `HILL_OIL` line: the seat's Oil this turn, before its orders resolve.
 fn oil_trace_line(state: &GameState, seat: PlayerId, orders: &[Order]) -> Value {
-    use legatum_core::resources::{self, SupplyUser};
+    use legatum_core::{industry, resources};
     let oil = legatum_core::Resource::Oil;
     let player = state.player(seat);
-    let mut held: BTreeMap<String, u32> = BTreeMap::new();
-    for (user, r) in resources::current_users(state, seat) {
-        if r != oil {
-            continue;
-        }
-        let name = match user {
-            SupplyUser::Building { building, .. } => format!("{building:?}"),
-            SupplyUser::Siege { .. } => "Siege".to_string(),
-            SupplyUser::Unit { unit } | SupplyUser::Machines { unit } => state
-                .units
-                .get(&unit)
-                .map(|u| format!("{:?}", u.kind))
-                .or_else(|| {
-                    state
-                        .aircraft
-                        .iter()
-                        .find(|a| a.id == unit)
-                        .map(|a| format!("{:?}", a.kind))
-                })
-                .unwrap_or_default(),
-        };
-        *held.entry(name).or_default() += 1;
-    }
+    let rules = state.setup.rule_experiments;
+    let uses_oil =
+        |item| industry::item_supply_kinds(rules, &player.techs, item).contains(&SupplyKind::Oil);
     let mut building: BTreeMap<String, u32> = BTreeMap::new();
-    for (_, item) in resources::reserved(state, seat, oil, None) {
+    for (_, item) in stockpile::builds_holding(state, seat, SupplyKind::Oil, None) {
         let name = match item {
             ProductionItem::Unit { unit } => format!("{unit:?}"),
             ProductionItem::Building { building } => format!("{building:?}"),
@@ -1784,27 +1753,19 @@ fn oil_trace_line(state: &GameState, seat: PlayerId, orders: &[Order]) -> Value 
         .iter()
         .filter_map(|o| match o {
             Order::SetProduction { item, .. }
-                if resources::item_need_for(player, *item) == Some(oil)
-                    || format!("{item:?}").contains("Oil") =>
+                if uses_oil(*item) || format!("{item:?}").contains("Oil") =>
             {
                 Some(format!("build {item:?}"))
             }
             Order::BuyItem { item, .. }
-                if resources::item_need_for(player, *item) == Some(oil)
-                    || format!("{item:?}").contains("Oil") =>
+                if uses_oil(*item) || format!("{item:?}").contains("Oil") =>
             {
                 Some(format!("buy {item:?}"))
             }
             Order::UpgradeUnit { unit, .. } => state
                 .units
                 .get(unit)
-                .filter(|u| resources::upgrade_need(u.kind) == Some(oil))
                 .map(|u| format!("upgrade {:?}", u.kind)),
-            Order::DisbandUnit { unit } => state
-                .units
-                .get(unit)
-                .filter(|u| resources::unit_need(u.kind) == Some(oil))
-                .map(|u| format!("disband {:?}", u.kind)),
             _ => None,
         })
         .collect();
@@ -1815,11 +1776,8 @@ fn oil_trace_line(state: &GameState, seat: PlayerId, orders: &[Order]) -> Value 
         "gold": player.gold,
         "techs": [knows(TechId::Combustion), knows(TechId::Flight), knows(TechId::AirPower)],
         "researching": player.researching,
-        "supplied": resources::supplied(state, seat, oil),
-        "lease": resources::net_resource_transfer(state, seat, oil),
-        "in_use": resources::in_use(state, seat, oil),
-        "spare": resources::spare(state, seat, oil, None),
-        "held": held,
+        "income": stockpile::income(state, seat).get(&SupplyKind::Oil).map_or(0, |row| row.total),
+        "held": stockpile::held(player, SupplyKind::Oil),
         "building": building,
         "deposits": deposits.len(),
         "unimproved": deposits.iter().filter(|d| !d.mined).map(|d| format!("{},{}", d.at.q, d.at.r)).collect::<Vec<_>>(),
@@ -2092,8 +2050,8 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
                 );
             }
         }
-        // `HILL_OIL=<salt>:<arm>`: the seat's Oil each turn (supply, what holds it, deposits,
-        // air techs, and this turn's orders that take or add Oil) on stderr.
+        // `HILL_OIL=<salt>:<arm>`: the seat's Oil each turn (income, stock, builds that need it, deposits,
+        // air techs, and this turn's orders that may take or add Oil) on stderr.
         if std::env::var("HILL_OIL").is_ok_and(|v| v == format!("{salt}:{}", arm.0)) {
             eprintln!(
                 "HILL_OIL {}",
@@ -2304,23 +2262,6 @@ mod tests {
         view.cities.retain(|c| c.owner == view.me);
         view.units.retain(|u| u.owner == view.me);
         assert_eq!(science_trace_line(&view, &memory, &[]), row);
-    }
-
-    #[test]
-    fn recorded_state_drops_only_retired_extra_supply() {
-        let state = legatum_core::new_game(&legatum_core::GameSetup::all_ai(1));
-        let mut historical = serde_json::to_value(&state).unwrap();
-        historical["players"][0]["supply"] = json!([
-            {"user": {"kind": "unit", "unit": 1}, "resource": "Iron", "since": 1},
-            {"user": {"kind": "extra", "unit": 1}, "resource": "Oil", "since": 1}
-        ]);
-        let loaded = recorded_state(&historical.to_string(), None);
-        let mut expected = historical;
-        expected["players"][0]["supply"]
-            .as_array_mut()
-            .unwrap()
-            .pop();
-        assert_eq!(serde_json::to_value(loaded).unwrap(), expected);
     }
 
     #[test]

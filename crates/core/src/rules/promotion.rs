@@ -923,16 +923,11 @@ mod tests {
         s.units.get_mut(&a).unwrap().xp = 46;
         s.player_mut(PlayerId(0)).gold = 500;
         s.player_mut(PlayerId(0)).techs.insert(TechId::Feudalism);
-        // Phalangite→Pikeman also uses 1 Iron supply: an Iron deposit inside the border.
-        s.player_mut(PlayerId(0))
-            .techs
-            .extend([TechId::BronzeWorking, TechId::IronWorking]);
         for h in hex(3, 3).within(1) {
             if let Some(t) = s.map.get_mut(h) {
                 t.owner = Some(PlayerId(0));
             }
         }
-        s.map.get_mut(hex(3, 4)).unwrap().resource = Some(crate::Resource::Iron);
         let os = orders(0, vec![Order::UpgradeUnit { unit: a }]);
         let (next, events) = resolve_units(&s, &os);
         assert!(
@@ -1397,13 +1392,17 @@ mod tests {
             TechId::Feudalism,
         ]);
         let a = unit(&mut s, 0, UnitKind::Spearman, hex(4, 4));
-        // Own territory + Iron supply so UpgradeUnit is valid.
+        // Own territory and 10 Iron, so UpgradeUnit is valid.
         for h in hex(4, 4).within(1) {
             if let Some(t) = s.map.get_mut(h) {
                 t.owner = Some(PlayerId(0));
             }
         }
-        s.map.get_mut(hex(4, 5)).unwrap().resource = Some(crate::Resource::Iron);
+        crate::rules::test_support::stock(
+            &mut s,
+            PlayerId(0),
+            &[(crate::industry::SupplyKind::Iron, 10)],
+        );
         s.units.get_mut(&a).unwrap().xp = threshold(3).unwrap();
 
         // Tier 1 & Tier 2 do not assign a name.

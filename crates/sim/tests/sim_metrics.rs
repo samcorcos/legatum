@@ -662,3 +662,75 @@ fn diversity_cli_exits_fail_or_insufficient_after_writing_reports_and_rejects_in
         assert!(!run(&args, "invalid").status.success(), "{args:?}");
     }
 }
+
+#[test]
+fn industry_runner_records_both_selectors_and_replays_each_tree() {
+    for (flag, enabled) in [("--industry", true), ("--no-industry", false)] {
+        let temp = TempDir::new(flag);
+        let tapes = temp.0.join("tapes");
+        let (report, _) = report(
+            &temp,
+            &[
+                flag,
+                "--games",
+                "1",
+                "--seed",
+                "3200001",
+                "--threads",
+                "1",
+                "--difficulty",
+                "hard",
+                "--turn-limit",
+                "2",
+                "--tape-out",
+                tapes.to_str().unwrap(),
+            ],
+        );
+        let setup =
+            legatum_wasm::json::setup_from_value(report["meta"]["first_setup"].clone()).unwrap();
+        assert_eq!(setup.industry, enabled);
+        assert_eq!(setup.rule_experiments.industry, enabled);
+        let raw = fs::read_to_string(tapes.join("game-00000-seed-3200001.json")).unwrap();
+        let tape = Tape::from_json(&raw).unwrap();
+        assert_eq!(tape.setup, setup);
+        assert_eq!(
+            legatum_wasm::tape::replay_checked(&tape)
+                .unwrap()
+                .hashes
+                .len(),
+            2
+        );
+    }
+}
+
+#[test]
+fn industry_save_preserves_the_effective_tree_even_with_one_selector() {
+    use legatum_core::{GameSetup, TechId};
+    use legatum_wasm::json::{parse_state, state_to_value};
+
+    for (outer, experiment) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut setup = GameSetup::all_ai(42);
+        setup.industry = outer;
+        setup.rule_experiments.industry = experiment;
+        let state = new_game(&setup);
+        let save = state_to_value(&state);
+        let enabled = outer || experiment;
+        assert_eq!(
+            save["setup"]["industry"],
+            if outer { json!(true) } else { Value::Null }
+        );
+        assert_eq!(
+            save["setup"]["rule_experiments"]["industry"],
+            if enabled { json!(true) } else { Value::Null }
+        );
+        let loaded = parse_state(&save.to_string()).unwrap();
+        assert_eq!(loaded.hash(), state.hash());
+        for tech in [
+            TechId::MilitaryEngineering,
+            TechId::Rocketry,
+            TechId::CompositeArmour,
+        ] {
+            assert_eq!(loaded.players[0].techs.contains(&tech), enabled);
+        }
+    }
+}

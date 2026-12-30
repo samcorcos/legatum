@@ -481,12 +481,6 @@ pub fn visible_events(
                 | Event::FreeTechsChosen { player, .. }
                 | Event::VeteranRetired { player, .. }
                 | Event::ResourcesRevealed { player, .. }
-                | Event::SupplyShortage { player, .. }
-                | Event::SteelShortage { player, .. }
-                | Event::MunitionsShortage { player, .. }
-                | Event::MachinesShortage { player, .. }
-                | Event::MicrochipsShortage { player, .. }
-                | Event::ResourceLeaseExpiring { player, .. }
                 | Event::ResearchQueueAdvanced { player, .. }
                 | Event::OrderFailed { player, .. } => teammates.contains(player),
             };
@@ -494,11 +488,6 @@ pub fn visible_events(
                 return None;
             }
             let mut event = event.clone();
-            if let Event::SupplyShortage { player, reason, .. } = &mut event
-                && *player != before.me
-            {
-                *reason = None;
-            }
             // The city's return is news to anyone who sees it; its liberator is named only to those
             // who have met them.
             if let Event::CityLiberated { by, .. } = &mut event {
@@ -563,6 +552,7 @@ mod tests {
     fn only_the_last_city_loss_before_an_elimination_is_decisive() {
         let (a, mate, b, c) = (PlayerId(0), PlayerId(1), PlayerId(2), PlayerId(3));
         let take = |city, from, to| Event::CityCaptured {
+            food: None,
             city: CityId(city),
             from,
             to,
@@ -643,6 +633,7 @@ mod tests {
         let far = state.cities.values().find(|x| x.owner == b).unwrap().id;
         let near = state.cities.values().find(|x| x.owner == a).unwrap().id;
         let take = |city, to| Event::CityCaptured {
+            food: None,
             city,
             from: b,
             to,
@@ -673,6 +664,7 @@ mod tests {
             serde_json::to_string(&visible_events(events, &view, &view)).unwrap()
         };
         let sacked = Event::CityRazed {
+            food: None,
             city: near,
             from: b,
             by: mate,
@@ -785,6 +777,7 @@ mod tests {
         update_explored(&mut state);
         let view = player_view(&state, PlayerId(0));
         let sack = |from: u8, by: u8, ordered: bool| Event::CityRazed {
+            food: None,
             city: CityId(9),
             from: PlayerId(from),
             by: PlayerId(by),
@@ -829,25 +822,6 @@ mod tests {
             assert_eq!(
                 visible_events(&events, &view, &view).len(),
                 usize::from(player != PlayerId(2))
-            );
-        }
-    }
-
-    #[test]
-    fn only_the_owner_gets_the_reason_and_old_events_stay_unchanged() {
-        let setup = GameSetup::standard(7, [Faction::India, Faction::Byzantium]);
-        let state = blank_game(&setup, Map::new(48, 32, Terrain::Grassland));
-        let old = serde_json::json!({"type":"SupplyShortage", "player":0, "resource":"Iron", "idle":1, "supplied":0, "used":1});
-        let legacy: Event = serde_json::from_value(old.clone()).unwrap();
-        assert_eq!(serde_json::to_value(&legacy).unwrap(), old);
-        let mut full = old.clone();
-        full["reason"] = serde_json::json!({"kind":"LeasedOut"});
-        let events: Vec<Event> = vec![serde_json::from_value(full.clone()).unwrap()];
-        for (seat, expected) in [(1, vec![old]), (2, vec![]), (0, vec![full])] {
-            let view = player_view(&state, PlayerId(seat));
-            assert_eq!(
-                serde_json::to_value(visible_events(&events, &view, &view)).unwrap(),
-                serde_json::json!(expected)
             );
         }
     }

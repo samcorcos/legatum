@@ -217,6 +217,7 @@ pub mod scenario;
 pub mod scoring;
 pub mod settlement;
 pub mod state;
+pub mod stockpile;
 pub mod types;
 pub mod validation;
 pub mod view;
@@ -236,10 +237,10 @@ pub use forecast::{
 };
 pub use game::{new_game, try_new_game};
 pub use hex::Hex;
-pub use industry::{ManufacturedGood, SupplyBottleneck, SupplyKind};
+pub use industry::{ManufacturedGood, SupplyKind};
 pub use orders::{Order, OrderError};
 pub use provinces::{Joins, Province, ProvinceFocus, ProvincesView};
-pub use resources::{Resource, ResourceClass, SupplyUser};
+pub use resources::{Resource, ResourceClass};
 pub use rules::{resolve_turn, validate_orders};
 pub use state::{AiDifficulty, GameSetup, GameState, PlayerSetup, dice_reads};
 
@@ -287,3 +288,5 @@ mod industry_tests;
 mod pillage_tests;
 #[cfg(test)]
 mod rome_tests;
+#[cfg(test)]
+mod stockpile_tests;

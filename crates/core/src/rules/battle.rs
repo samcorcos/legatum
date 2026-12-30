@@ -97,8 +97,6 @@ fn fighter<'a>(state: &GameState, u: &'a crate::state::Unit) -> combat::Fighter<
         phalanx: has_phalanx_neighbour(state, u),
         homeland: data::is_cossack_rules(off, made_by, u.kind)
             && combat::in_or_adjacent_own_territory(state, u.owner, u.pos),
-        unsupplied: crate::resources::unit_unsupplied(state, u),
-        unsupplied_steel: crate::resources::unit_unsupplied_steel(state, u),
         barbarian: u.owner.is_barbarian(),
     }
 }
@@ -321,7 +319,7 @@ pub fn carried_damage(
         supporters.sort();
         let garrison = state
             .units_at(city.pos)
-            .find(|u| super::occupation::garrisons(state, city, u) && !supporters.contains(&u.id))
+            .find(|u| is_military(u.kind) && !supporters.contains(&u.id))
             .map(|u| u.id);
         let garrison_leaving = garrison.is_some_and(|g| leaving.contains(&g));
         // The front layer: the city's HP, or a garrison leaving a fallen city.
@@ -564,9 +562,10 @@ fn counterattack_spent(state: &GameState, target: Target, events: &[Event]) -> b
             (Target::Unit(id), Defender::City { city, .. }) => {
                 state.cities.get(city).is_some_and(|c| {
                     c.pos == *at
-                        && state.units.get(&id).is_some_and(|u| {
-                            u.pos == *at && super::occupation::garrisons(state, c, u)
-                        })
+                        && state
+                            .units
+                            .get(&id)
+                            .is_some_and(|u| u.pos == *at && is_military(u.kind))
                 })
             }
             _ => false,
@@ -866,16 +865,14 @@ fn apply_stage(
             is_military(u.kind).then_some((*id, u.owner, u.kind, u.pos))
         })
         .collect();
-    if crate::limited_wars::enabled(state) {
-        for id in &dead {
-            let u = &state.units[id];
-            let chained = carry.relief.get(id).map(|_| stage_start);
-            let at = carry.relief.get(id).copied().unwrap_or(u.pos);
-            let owner = u.owner;
-            let by = kill_participants(events, *id, owner, at, stage_start, chained);
-            for (by, _) in by {
-                crate::limited_wars::note_loss(state, *id, owner, by);
-            }
+    for id in &dead {
+        let u = &state.units[id];
+        let chained = carry.relief.get(id).map(|_| stage_start);
+        let at = carry.relief.get(id).copied().unwrap_or(u.pos);
+        let owner = u.owner;
+        let by = kill_participants(events, *id, owner, at, stage_start, chained);
+        for (by, _) in by {
+            crate::limited_wars::note_loss(state, *id, owner, by);
         }
     }
     for id in &dead {
@@ -1245,9 +1242,7 @@ pub struct HeldShot {
 fn held_city(state: &GameState, unit: UnitId, target: Target) -> Option<CityId> {
     let Target::City(c) = target else { return None };
     let city = state.cities.get(&c)?;
-    let garrisoned = state
-        .units_at(city.pos)
-        .any(|u| super::occupation::garrisons(state, city, u));
+    let garrisoned = state.units_at(city.pos).any(|u| is_military(u.kind));
     let ground = state
         .units
         .get(&unit)
@@ -1290,7 +1285,7 @@ pub fn resolve_ranged(
     events: &mut Vec<Event>,
 ) -> Vec<HeldShot> {
     let mut vision: BTreeMap<TeamId, Option<BitSet>> = BTreeMap::new();
-    if crate::limited_wars::enabled(state) {
+    {
         let shots: Vec<(PlayerId, Hex)> = orders
             .iter()
             .filter(|(player, unit, target)| {
@@ -1595,6 +1590,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
             None
         };
         events.push(Event::CityRazed {
+            food: None,
             city,
             from,
             by: captor,
@@ -1619,14 +1615,10 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
         state.setup.rule_experiments.faction_rules_off,
         state.player(captor).faction,
     );
-    let bounty = if captor_no_gold {
-        0
-    } else {
-        state
-            .cities
-            .get(&city)
-            .map_or(0, |c| crate::economy::swiss_capture_bounty(state, c))
-    };
+    let bounty = state
+        .cities
+        .get(&city)
+        .map_or(0, |c| crate::economy::swiss_capture_bounty(state, c));
     let sparta = state.player(captor).faction == Faction::Sparta
         && !state
             .setup
@@ -1643,25 +1635,17 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
     super::air::lose_city_aircraft(state, city, events);
     // Occupation lock: the new record is the civ just taken from; none for a city its captor's
     // team is retaking, and barbarians never lock.
-    // Limited wars: the record is the legal owner, so it survives a change of occupier, and a
-    // legal owner retaking its city has none. A friend's city never gets here (`freed_for`).
-    let limited = crate::limited_wars::enabled(state);
-    let legal = state
-        .cities
-        .get(&city)
-        .and_then(|c| c.occupied_from.filter(|_| limited));
+    // The record is the legal owner, so it survives a change of occupier, and a legal owner
+    // retaking its city has none. A friend's city never gets here (`freed_for`).
+    let legal = state.cities.get(&city).and_then(|c| c.occupied_from);
     let occupied_before = legal.is_some();
     let occupied_from = state.cities.get(&city).and_then(|c| {
         if occupied_before {
             return legal.filter(|legal| !state.same_team(captor, *legal));
         }
-        (!captor.is_barbarian()
-            && !c.owner.is_barbarian()
-            && c.occupied_from
-                .is_none_or(|prev| state.team_of(captor) != state.team_of(prev)))
-        .then_some(c.owner)
+        (!captor.is_barbarian() && !c.owner.is_barbarian()).then_some(c.owner)
     });
-    let spared = limited && !crate::limited_wars::first_storm(state, city, captor);
+    let spared = !crate::limited_wars::first_storm(state, city, captor);
     let Some(c) = state.cities.get_mut(&city) else {
         return;
     };
@@ -1699,7 +1683,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
     c.last_auto_pick = None;
     c.auto_queued = None;
     // A captured city loses half its population (rounded down, never below 1); one coming home
-    // to its founder keeps it all, and in a limited war only the first capture costs it.
+    // to its founder keeps it all, and only the first capture in a War costs it.
     if c.founder != captor && !occupied_before && !spared {
         c.population = (c.population / 2).max(1);
     }
@@ -1722,10 +1706,15 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
         crate::limited_wars::restore_capital(state, city);
     }
     destroy_garrison(state, pos, captor, events);
+    let reward = super::gold_as_food_target(state, captor, pos, bounty);
     if bounty > 0 {
         state.player_mut(from).gold -= bounty;
-        state.player_mut(captor).gold =
-            crate::validation::credit_gold(state.player(captor).gold, bounty);
+        if let Some(reward) = reward {
+            super::credit_food_reward(state, reward);
+        } else if !captor_no_gold {
+            state.player_mut(captor).gold =
+                crate::validation::credit_gold(state.player(captor).gold, bounty);
+        }
     }
     let mut conquest_healed = 0;
     if sparta {
@@ -1748,7 +1737,8 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
         city,
         from,
         to: captor,
-        bounty: (bounty > 0).then_some(bounty),
+        food: reward.map(|r| r.food),
+        bounty: (!captor_no_gold && bounty > 0).then_some(bounty),
     });
     if let Some(from) = captive_from {
         events.push(Event::AthensCityCaptured {
@@ -1978,24 +1968,16 @@ mod tests {
     }
 
     #[test]
-    fn overflow_uses_the_same_unsupplied_garrison_defense_as_direct_combat() {
+    fn overflow_uses_the_same_garrison_defense_as_direct_combat() {
         let mut s = game(&[0, 1]);
         let pos = hex(5, 3);
         set_terrain(&mut s, pos, Terrain::Plains);
         let c = city(&mut s, 1, pos, 1);
         s.cities.get_mut(&c).unwrap().hp = 200;
         let g = unit(&mut s, 1, UnitKind::Pikeman, pos);
-        s.player_mut(PlayerId(1))
-            .supply
-            .push(crate::resources::SupplyRecord {
-                user: crate::resources::SupplyUser::Unit { unit: g },
-                resource: crate::resources::Resource::Iron,
-                since: 0,
-                idle: true,
-            });
         let a = unit(&mut s, 0, UnitKind::Spearman, hex(4, 3));
         let direct = plan_fight(&s, a, Target::Unit(g), FightKind::Melee);
-        assert_eq!(direct.defender_strength.total, 22);
+        let defense = direct.defender_strength.total;
 
         let mut fight = plan_fight(&s, a, Target::City(c), FightKind::Melee);
         fight.damage_to_defender = 216;
@@ -2005,11 +1987,12 @@ mod tests {
             &BTreeSet::new(),
             &BTreeMap::new(),
         );
-        let direct_damage = combat::damage(direct.attacker_strength.total, 22, fight.attacker_roll);
+        let direct_damage =
+            combat::damage(direct.attacker_strength.total, defense, fight.attacker_roll);
         assert_eq!(
             carry.damage,
             BTreeMap::from([(g, combat::carried_share(direct_damage, 16, 216))]),
-            "16 of the 216 carries on, as that share of the damage the unsupplied garrison (22) takes directly"
+            "16 of the 216 carries on, as that share of the damage the garrison takes directly"
         );
     }
 
@@ -2304,6 +2287,20 @@ mod tests {
                 ..
             }
         )));
+    }
+
+    #[test]
+    fn inca_take_the_swiss_bounty_in_their_nearest_unoccupied_city() {
+        let mut s = game(&[0, 1]);
+        s.player_mut(PlayerId(0)).faction = Faction::Inca;
+        let home = city(&mut s, 0, hex(1, 1), 2);
+        let target = city(&mut s, 1, hex(5, 5), 3);
+        s.player_mut(PlayerId(1)).gold = 100;
+        let before = s.cities[&home].food_stored;
+        capture_city(&mut s, target, PlayerId(0), &mut Vec::new());
+        assert_eq!(s.player(PlayerId(1)).gold, 0);
+        assert_eq!(s.cities[&home].food_stored, before + 100);
+        assert_eq!(s.cities[&target].food_stored, 0);
     }
 
     #[test]
@@ -2962,6 +2959,7 @@ mod tests {
                 }
                 let mut events = Vec::new();
                 capture_city(&mut s, c, PlayerId(0), &mut events);
+                s.cities.get_mut(&c).unwrap().occupied_from = None;
                 let loot = if enabled && !walls { 120 } else { 0 };
                 assert_eq!(s.player(PlayerId(0)).gold, loot);
                 assert_eq!(
@@ -2976,7 +2974,7 @@ mod tests {
                     usize::from(loot > 0)
                 );
                 capture_city(&mut s, c, PlayerId(1), &mut events);
-                // The sole captured city holds the entire Swiss treasury.
+                // The sole city, kept in a Peace, holds the entire Swiss treasury.
                 assert_eq!(s.player(PlayerId(1)).gold, loot);
             }
         }
@@ -3175,25 +3173,33 @@ mod tests {
         let capital = city(&mut s, 1, hex(5, 5), 3);
         let mut events = Vec::new();
         capture_city(&mut s, capital, PlayerId(0), &mut events);
-        // Scored by holding it, not by the capture: end-of-turn scoring reports the change.
+        assert!(
+            (0..3).all(|p| !holds_capital_point(&s, PlayerId(p), capital)),
+            "an occupied capital scores for nobody"
+        );
+        // Kept in a Peace, it scores. End-of-turn scoring reports the change, not the capture.
+        s.cities.get_mut(&capital).unwrap().occupied_from = None;
         assert!(
             !events
                 .iter()
                 .any(|e| matches!(e, Event::CapitalTaken { .. }))
         );
         assert!(holds_capital_point(&s, PlayerId(0), capital));
-        // A third empire takes it: the point moves with the city.
+        // A third empire storms it: its owner loses the point at once, and nobody scores it.
         capture_city(&mut s, capital, PlayerId(2), &mut events);
+        assert!((0..3).all(|p| !holds_capital_point(&s, PlayerId(p), capital)));
+        // Kept in a Peace, it scores for the third empire.
+        s.cities.get_mut(&capital).unwrap().occupied_from = None;
         assert!(!holds_capital_point(&s, PlayerId(0), capital));
         assert!(holds_capital_point(&s, PlayerId(2), capital));
-        // The founder takes it back: nobody scores it.
-        capture_city(&mut s, capital, PlayerId(1), &mut events);
+        // The founder gets it back: nobody scores it.
+        annex(&mut s, capital, PlayerId(1));
         assert!(
             (0..3).all(|p| !holds_capital_point(&s, PlayerId(p), capital)),
             "the founder never scores its own capital"
         );
-        // Taking it again scores again: the point is held, not once per captor.
-        capture_city(&mut s, capital, PlayerId(0), &mut events);
+        // Keeping it again scores again: the point is held, not once per captor.
+        annex(&mut s, capital, PlayerId(0));
         assert!(holds_capital_point(&s, PlayerId(0), capital));
         let loaded: GameState = serde_json::from_value(serde_json::to_value(&s).unwrap()).unwrap();
         assert!(holds_capital_point(&loaded, PlayerId(0), capital));
@@ -3204,12 +3210,11 @@ mod tests {
         // Players 0 and 2 share a team; player 1 is a rival of both.
         let mut s = game(&[0, 1, 0]);
         let capital = city(&mut s, 0, hex(5, 5), 3);
-        let mut events = Vec::new();
-        capture_city(&mut s, capital, PlayerId(1), &mut events);
+        annex(&mut s, capital, PlayerId(1));
         assert!(holds_capital_point(&s, PlayerId(1), capital));
         // The founder's teammate takes it back from the rival: nothing is scored, and the rival's
         // point is gone.
-        capture_city(&mut s, capital, PlayerId(2), &mut events);
+        annex(&mut s, capital, PlayerId(2));
         assert!(!holds_capital_point(&s, PlayerId(2), capital));
         assert!(!holds_capital_point(&s, PlayerId(1), capital));
     }
@@ -3238,16 +3243,18 @@ mod tests {
         let mut events = Vec::new();
         capture_city(&mut s, capital, PlayerId(0), &mut events);
         // Original capitals cannot be razed even by the Celts (#2044): Celts keep it intact,
-        // earn no sack Gold, and score its +1 VP only while holding it.
+        // earn no sack Gold, and score its +1 VP once a Peace makes it theirs.
         assert_eq!(s.cities.get(&capital).map(|c| c.owner), Some(PlayerId(0)));
         assert_eq!(s.player(PlayerId(0)).gold, gold_before);
         assert!(!events.iter().any(|e| matches!(e, Event::CityRazed { .. })));
+        assert!(!holds_capital_point(&s, PlayerId(0), capital));
+        s.cities.get_mut(&capital).unwrap().occupied_from = None;
         assert!(holds_capital_point(&s, PlayerId(0), capital));
         let (next, _) = crate::resolve_turn(&s, &BTreeMap::new());
         assert!(holds_capital_point(&next, PlayerId(0), capital));
-        // If recaptured, the Celts lose the held capital VP.
+        // If they lose it in a Peace, the Celts lose the held capital VP.
         let mut back = next;
-        capture_city(&mut back, capital, PlayerId(1), &mut Vec::new());
+        annex(&mut back, capital, PlayerId(1));
         assert!(!holds_capital_point(&back, PlayerId(0), capital));
     }
 

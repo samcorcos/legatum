@@ -42,6 +42,8 @@ function provincesSave() {
   const cityAt = ([col, row]: readonly [number, number]) => { const h = fromOffset(col, row); return f.cities.find((c) => c.pos.q === h.q && c.pos.r === h.r)!; };
   const hand = HAND.map((at) => cityAt(at).id), governed = GOVERNED.map((at) => cityAt(at).id), taken = cityAt(TAKEN);
   f.turn = TURN;
+  // Iron for a Forge in each governed city: governors ask only when it is there.
+  f.players[0]!.stock = { Iron: 20 };
   for (const c of f.cities) { c.population = 5; c.food = 0; c.producing = hand.includes(c.id) ? { kind: 'Unit', unit: 'Spearman' } : null; c.buildings = ['Granary', 'Workshop', 'Library']; }
   // Two rings of land each, so neighbours share a border.
   for (const c of f.cities) for (const h of within(c.pos, 2)) {
@@ -57,7 +59,7 @@ function provincesSave() {
   spawnUnit(f, 0, 'Spearman', taken.pos, false);
   const near = spawnUnit(f, 0, 'Settler', fromOffset(19, 8), false), far = spawnUnit(f, 0, 'Settler', fromOffset(22, 16), false);
   for (const r of f.diplomacy!.relations) r.state = 'War';
-  f.setup.rule_experiments = { ...f.setup.rule_experiments, provinces: true, limited_wars: true };
+  f.setup.rule_experiments = { ...f.setup.rule_experiments, provinces: true };
   refreshVision(f);
   const save = (own: object) => coreFixture(f)
     .replace(new RegExp(`("id":${taken.id},"owner":0,"founder":1)`), '$1,"occupied_from":1')
@@ -105,7 +107,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await openGame(page, fix.game, { turn: TURN });
     const prompts = page.getByTestId('province-prompts');
 
-    // Two cities ask; one Iron each is there. A yes puts the Forge ahead of the governor's build, a no is an order too.
+    // Two cities ask: there is Iron for both. A yes puts the Forge ahead of the governor's build, a no is an order too.
     await expect(prompts.getByTestId('forge-ask')).toHaveCount(2);
     await shot(page, info, `forge-${tag}`);
     await prompts.getByRole('button', { name: /^No Forge in/ }).first().click();
@@ -150,10 +152,10 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await page.keyboard.press('Escape');
     await expect(cities).toHaveCount(0);
 
-    // An occupied city waits for Peace: no build list and no Raze.
+    // An occupied city waits for Peace: no build list, but it can be razed.
     await select(page, 'city', fix.taken);
     await expect(page.getByTestId('occupied-city-card')).toBeVisible();
-    await expect(page.getByTestId('city-raze')).toHaveCount(0);
+    await expect(page.getByTestId('city-raze')).toBeVisible();
     await shot(page, info, `occupied-${tag}`);
   });
 

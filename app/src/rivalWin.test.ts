@@ -5,7 +5,7 @@ import { empireTitle, headNameIfMet } from './empires';
 import { upperFirst } from './plural';
 import { withThe } from './resources';
 import type { DiplomaticAction, PlayerView } from './types';
-import { allianceCost, andList, atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, declareWithAlliesHint, joinButtonLabel, nearestRival, pactAgainst, pactAgainstYouLine, pactBreakdown, pactLaunchLine, pactLine, pactRule, pactTwoNote, rivalLine, rivalWin, waiverNote } from './rivalWin';
+import { allianceCost, andList, atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, declareWithAlliesHint, joinButtonLabel, nearestRival, pactAgainst, pactAgainstYouLine, pactBetrayal, pactBreakdown, pactLaunchLine, pactLine, pactRule, pactTwoNote, rivalLine, rivalWin, waiverNote } from './rivalWin';
 import { meetEveryone } from './test/meetEveryone';
 
 let view: PlayerView;
@@ -218,6 +218,10 @@ describe('rivalWin', () => {
     const ranked: PlayerView = { ...view, standings: view.standings.map((x) => (x.team === two[0] ? { ...x, vp: 19, target: 20, victory_hold: null }
       : x.team === two[1] ? { ...x, vp: 10, target: 10, victory_hold: { turns_held: 1, turns_needed: 10 } } : x)) };
     expect(nearestRival(ranked)?.team).toBe(two[1]);
+    const warning = { ...pact, members: [], betrayal_through: 35 };
+    expect(pactBetrayal(v, warning)).toMatch(/^If you join and the coalition declares War on .+ by turn 35, your team commits a betrayal/);
+    expect(pactBetrayal(v, { ...warning, members: [v.team] })).toMatch(/^If the coalition declares War/);
+    expect(pactRule(v, warning)).toMatch(/^Members declare War/);
     // The Join tooltip never builds a possessive from a people's name.
     expect(pactRule(v, { ...pact, target: 2 })).not.toMatch(/s's\b/);
   });
