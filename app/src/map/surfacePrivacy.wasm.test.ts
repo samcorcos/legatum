@@ -98,14 +98,14 @@ describe.each(['p892-race-panel-t203', 'sidebar-mid-t117', 'p892-fighter-t204-14
     map.dispose();
   });
 
-  it('place nothing but the towns and works last seen on tiles that have gone dark, whatever the view still lists there', async () => {
+  it('place nothing but the towns and works last seen, and the units the view still lists, on tiles that have gone dark', async () => {
     const map = await recorder();
     let works = 0;
     for (const view of views) {
       const dark = { ...view, tiles: view.tiles.map((t) => ({ ...t, visible: false })) };
       const { uploads } = map.draw(dark);
       expect(audit(dark, uploads), `player ${view.me}`).toEqual([]);
-      for (const { method } of uploads) if (method === 'update_units') expect(placed(uploads, method), `player ${view.me}: ${method}`).toEqual([]);
+      for (const { method } of uploads) if (method === 'update_units') expect((placed(uploads, method) as { id: number }[]).map((u) => u.id), `player ${view.me}: ${method}`).toEqual(dark.units.map((u) => u.id));
       works += placed(uploads, 'update_improvements').length;
     }
     expect(works).toBeGreaterThan(0);

@@ -537,14 +537,19 @@ it('shows nothing of a unit that this seat may not see', () => {
   for (const path of [[33, 49], [32, 33, 49]]) for (const hidden of [1, 30]) for (const lunge of [false, true]) {
     const run = (there: boolean) => {
       const p = bare({ moves: new Map(there ? [[hidden, [glide(path, 2200)]]] : []), clashes: there ? [{ ...plan().clashes[0]!, attacker: hidden, defender: null, from: pt(33), to: pt(49), t: 2620, lunge }] : [] });
-      const units = [unit(5, 'Infantry', 0, 33), ...there ? [unit(hidden, 'Musketman', 0, 49)] : []], f = frame(p, 0, v => { v.units = units; v.tiles[49]!.visible = false; }), show = player();
+      const units = [unit(5, 'Infantry', 0, 33)], f = frame(p, 0, v => { v.units = units; v.tiles[49]!.visible = false; }), show = player();
       return Array.from({ length: 150 }, (_, i) => [...show.show(f.at(1000 + i * 16), 16)]);
     };
     expect(run(true)).toEqual(run(false));
   }
-  // The same on a quiet map.
-  const still = (there: boolean) => [...player().show(frame(plan(), 0, v => { v.units = [unit(5, 'Infantry', 0, 33), ...there ? [settler(9, 0, 49)] : []]; v.tiles[49]!.visible = false; }))];
+  // Nor of one that is listed on land it has never explored, on a quiet map.
+  const still = (there: boolean) => [...player().show(frame(plan(), 0, v => { v.units = [unit(5, 'Infantry', 0, 33), ...there ? [settler(9, 0, 49)] : []]; v.tiles[49]!.visible = v.tiles[49]!.explored = false; }))];
   expect(still(true)).toEqual(still(false));
+});
+
+it('stands an attacker on the remembered tile it was revealed on', () => {
+  const f = frame(bare(), 0, v => { v.units = [unit(7, 'Cataphract', 1, 49)]; v.tiles[49]!.visible = false; });
+  expect(player().show(f).get(7)).toMatchObject({ home: 49, x: pt(49).x, y: pt(49).y });
 });
 
 const WAYS = [32, 34, 16, 17, 48, 49];

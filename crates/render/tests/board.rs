@@ -2360,7 +2360,7 @@ fn a_struck_boat_rolls_as_far_with_the_swell_as_without() {
 }
 
 /// A boat in sight rides the swell and asks for the water's own frames. It holds still while the clock does, too far off to be seen
-/// moving, and on water that the seat only remembers; and it goes into a voyage, a shot and a sinking from where it lies.
+/// moving; and it goes into a voyage, a shot and a sinking from where it lies.
 #[test]
 fn a_boat_rides_the_swell_only_in_sight() {
     let Some(gpu) = gpu() else {
@@ -2435,8 +2435,6 @@ fn a_boat_rides_the_swell_only_in_sight() {
         assert_eq!(board.ambient(), asked, "{aside} aside");
     }
 
-    let mut board = sea(&gpu, [home, -1], -400.);
-    board.update_units(units).unwrap();
     let row = [
         0.,
         home as f32,
@@ -2456,7 +2454,12 @@ fn a_boat_rides_the_swell_only_in_sight() {
         0.,
         0.,
     ];
-    assert!(board.pose_units(&row).is_empty(), "only remembered");
+    // An attack reveals a unit but not its tile, so it may stand on remembered land. Nobody stands on unexplored land.
+    for (land, stands) in [([home, -1], 1), ([-1, home], 0)] {
+        let mut board = sea(&gpu, land, -400.);
+        board.update_units(units).unwrap();
+        assert_eq!(board.pose_units(&row).len(), stands, "{land:?}");
+    }
 }
 
 /// How it leaves and takes up its standing is in `people_stand_still_on_a_stopped_clock_and_never_jump`.

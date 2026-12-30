@@ -1361,7 +1361,7 @@ impl Board {
         let mut seen = BTreeSet::new();
         self.poses = (rows.as_chunks().0.iter())
             .filter_map(Pose::read)
-            .filter(|p| p.unit < self.units.len() && seen.insert(p.unit) && self.sees(p.home))
+            .filter(|p| p.unit < self.units.len() && seen.insert(p.unit) && self.knows(p.home))
             .collect();
         self.track_lunges();
         let solid = |p: &&Pose| {
@@ -1383,12 +1383,12 @@ impl Board {
         piece(unit, wet && !legatum_core::data::is_aircraft(unit.kind))
     }
 
-    fn sees(&self, tile: u32) -> bool {
+    /// Whether a piece may stand there: in sight, or on remembered land where an attack revealed the unit but not its tile.
+    fn knows(&self, tile: u32) -> bool {
         self.land
             .sight
             .as_ref()
-            .and_then(|s| s.tile(tile))
-            .is_some_and(|t| t.1)
+            .is_some_and(|s| s.tile(tile).is_some())
     }
 
     // ---- paintings and models
@@ -2575,7 +2575,6 @@ impl Board {
             });
             let at = [x, y, land.under(x, y, base).max(over) + on];
             let march = loaded.clips.get("march");
-            // pose_units already rejects tiles that are only remembered.
             // Whatever has no march, such as an aircraft, stands as it glides along.
             // Without a movement of its own for a blow it goes on standing, and only leans.
             let own = |c: &&str| !matches!(*c, "march" | "hit") || loaded.clips.contains_key(*c);

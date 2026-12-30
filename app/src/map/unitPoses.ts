@@ -84,6 +84,11 @@ function footing(view: PlayerView, h: Hex): number {
   const i = tileIndex(h, view.width, view.height);
   return view.tiles[i]?.visible ? i : -1;
 }
+/** The same for a unit the view lists, which may be on remembered land: its attack showed this seat the unit, but not its tile. */
+function listed(view: PlayerView, h: Hex): number {
+  const i = tileIndex(h, view.width, view.height);
+  return view.tiles[i]?.explored ? i : -1;
+}
 
 const beatLists = new WeakMap<CombatPlan, Map<number, Beat[]>>();
 function beatsOf(plan: CombatPlan): Map<number, Beat[]> {
@@ -219,7 +224,7 @@ function members(view: PlayerView, plan: CombatPlan | undefined, plane: UnitView
   const add = (unit: UnitView, death?: number) => {
     if (footing(view, unit.pos) >= 0) out.push({ unit, death });
   };
-  for (const u of view.units) add(u);
+  for (const unit of view.units) if (listed(view, unit.pos) >= 0) out.push({ unit });
   if (plane) add(plane);
   const living = new Set(view.units.map(u => u.id));
   // Only a fight built from this seat's own events of this turn can add someone the view no longer lists.
@@ -544,7 +549,7 @@ function locateMember(member: Member, view: PlayerView, plan: CombatPlan | undef
   if (stacked) { const o = (town ? townStack : pieceOffset)(slot); at.x += o.x; at.y += o.y; }
   // The tile it stands on, by its own road rather than by a lunge or a place in a stack.
   const under = footing(view, leg ? pixelToHex(leg.share < 0.5 ? leg.a.x : leg.b.x, leg.share < 0.5 ? leg.a.y : leg.b.y, HEX_SIZE)
-    : moved ? pixelToHex(at.x, at.y, HEX_SIZE) : u.pos), home = under >= 0 ? under : footing(view, u.pos);
+    : moved ? pixelToHex(at.x, at.y, HEX_SIZE) : u.pos), home = under >= 0 ? under : listed(view, u.pos);
   const elephant = !stacked && !!piece && elephantWithGear(view, piece, home);
   if (elephant) { at.x += ELEPHANT_ASIDE.x; at.y += ELEPHANT_ASIDE.y; }
   const still = { ...at }, shift = opts.ghost ? undefined : opts.unitShift;

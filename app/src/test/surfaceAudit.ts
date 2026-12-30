@@ -8,7 +8,7 @@ import type { Event, PlayerView } from '../types';
  *     `Silicon`) need the tile only explored (live or remembered, and already tech-revealed by `view`), while live-only entries (none
  *     yet; future `Fish`) need the tile explored and in sight now.
  *   - Shores and rivers follow explored tiles only (`shore`).
- *   - A unit stands on a tile in sight now.
+ *   - A unit stands on a tile in sight now, or on the explored tile where the view itself lists it: an attack reveals the unit, not its tile.
  *   - A town is one the view lists on that explored tile, in sight or remembered: its size, its health, its owner's age and whether Walls
  *     stand are the view's, and its people are its owner's, or left out when the seat has not met them.
  *   - An improvement is the one the view lists on that explored tile, burnt if the view has it pillaged. Out of sight it has no level.
@@ -37,6 +37,7 @@ export function leaks(view: PlayerView, method: string, args: readonly unknown[]
     const t = tiles[tile as number];
     if (!t?.explored || !t.visible) found.push(`${what} on tile ${String(tile)} out of sight`);
   };
+  const revealed = (tile: number, id?: number) => !!tiles[tile]?.explored && view.units.some((u) => at(u.pos) === tile && (id === undefined || u.id === id));
   // The board counts a hex's sides clockwise from the east, the engine the other way round.
   const sides = (bits = 0) => [0, 5, 4, 3, 2, 1].reduce((all, side, d) => (bits >> d & 1 ? all | 1 << side : all), 0);
   const seat = (value: unknown) => { if (value !== me) found.push(`${method} for seat ${String(value)}, not ${me}`); };
@@ -56,7 +57,7 @@ export function leaks(view: PlayerView, method: string, args: readonly unknown[]
       return;
     }
     if (!u) { found.push(`${row.kind} ${row.id} is not in the view`); return; }
-    if ('pos' in u) seen(at(u.pos), `unit ${row.id}`);
+    if ('pos' in u && !revealed(at(u.pos), row.id)) seen(at(u.pos), `unit ${row.id}`);
     if (row.faction !== null && row.faction !== people(u.owner)) found.push(`unit ${row.id} of ${row.faction}, the view has ${String(people(u.owner))}`);
     if (row.gear !== undefined && !geared(u, row.gear)) found.push(`unit ${row.id} with ${row.gear}`);
   };
@@ -164,7 +165,7 @@ export function leaks(view: PlayerView, method: string, args: readonly unknown[]
     // unitPoses.ts sends `POSE_WIDTH` numbers a unit, the second its tile. The caller passes it: this function also runs without its imports.
     if (!poseWidth) return ['no width for the poses'];
     const rows = args[0] as Float32Array;
-    for (let i = 1; i < rows.length; i += poseWidth) seen(rows[i], 'a unit placed');
+    for (let i = 1; i < rows.length; i += poseWidth) if (!revealed(rows[i]!)) seen(rows[i], 'a unit placed');
     return found;
   }
   const [owner, rows] = JSON.parse(args[0] as string) as [number, unknown[]];
