@@ -259,11 +259,11 @@ def collar(fine):
 
 
 # Along the barrel: (radius, y). The sleeve over the brake cylinders, then the tube, which draws in once.
-TUBE = [(0.185, 1.28), (0.185, 1.42), (0.155, 1.46), (0.150, 1.86), (0.125, 1.90), (0.115, 2.40), (0.103, 2.44), (0.092, 3.76)]
+TUBE = [(0.185, 1.12), (0.185, 1.42), (0.155, 1.46), (0.150, 1.86), (0.125, 1.90), (0.115, 2.40), (0.103, 2.44), (0.092, 3.76)]
 BRAKE = [(0.092, 3.74), (0.152, 3.78), (0.155, 3.86), (0.098, 3.875), (0.098, 3.945), (0.155, 3.96), (0.152, 4.02), (0.088, 4.035), (0.092, 4.09), (0.075, MUZZLE)]
 
 
-def gun(fine):
+def shield(fine):
     b, whole = Part(), fine == WHOLE
     # The mantlet, rounded in height, in its frame.
     t = np.linspace(-70, 70, 9 if whole else 5 if fine else 3)
@@ -273,19 +273,25 @@ def gun(fine):
     for x, flip in ((0.46, 1), (-0.46, -1)):
         o = [(x, y, z) for _, y, z in rows[0]] + [(x, 0.93, FIRE + 0.265), (x, 0.93, FIRE - 0.205)]
         b.mesh(o, [(0, k, k + 1)[::flip] for k in range(1, len(o) - 1)])
+    if fine:
+        rod(b, (-0.30, 1.22, FIRE + 0.02), (-0.30, 1.38, FIRE + 0.02), 0.03, 5, "tube", "gunmetal")
+    if whole:
+        for x in (-0.38, 0.38):
+            for z in (-0.12, 0.17):
+                b.round([(0.025, 0), (0, 0.02)], 8, (x, 1.225, FIRE + z), AHEAD, "steel")
+    return b
+
+
+def gun(fine):
+    b, whole = Part(), fine == WHOLE
     n = 24 if whole else 12 if fine else 7
     b.round(TUBE if fine else [TUBE[k] for k in (0, 3, 4, 7)], n, (0, 0, FIRE), AHEAD, crease=40)
     b.round(BRAKE if fine else [BRAKE[k] for k in (0, 1, 6, 9)], n, (0, 0, FIRE), AHEAD, "tube", 35)
     b.round([(0.075, MUZZLE), (0.05, MUZZLE - 0.02), (0, MUZZLE - 0.03)][::1 if fine else 2], n, (0, 0, FIRE), AHEAD, "dark", chart="black")
     if fine:
-        rod(b, (-0.30, 1.22, FIRE + 0.02), (-0.30, 1.38, FIRE + 0.02), 0.03, 5, "tube", "gunmetal")
         for s in (-1, 1):  # the brake's two open windows a side
             for y in (3.91, 3.99 + 0.005):
                 b.box((0.02, 0.055, 0.10), (s * 0.097, y, FIRE), fine, "dark", 0.004, chart="black")
-    if whole:
-        for x in (-0.38, 0.38):
-            for z in (-0.12, 0.17):
-                b.round([(0.025, 0), (0, 0.02)], 8, (x, 1.225, FIRE + z), AHEAD, "steel")
     return b
 
 
@@ -414,9 +420,9 @@ def charts():
 
 # Each part's builder, its bone, and whether it is made for the left side alone and mirrored.
 PARTS = {"hull": (hull, HULL, False), "skirt": (skirts, HULL, True), "rollers": (rollers, HULL, True), "turret": (turret, TURRET, False),
-         "collar": (collar, TURRET, False), "gun": (gun, GUN, False), "hatch": (hatch, HATCH, False)}
-SHARES = {"hatch": "turret"}  # parts painted on another's pictures
-SHADED = {k: ("turret", "hatch", "gun", "collar") for k in ("turret", "collar")}
+         "collar": (collar, TURRET, False), "shield": (shield, TURRET, False), "gun": (gun, GUN, False), "hatch": (hatch, HATCH, False)}
+SHARES = {"hatch": "turret", "shield": "gun"}  # parts painted on another's pictures
+SHADED = {k: ("turret", "hatch", "gun", "shield", "collar") for k in ("turret", "collar")}
 ROLLING = {"wheel": road_wheel, "idler": idler, "sprocket": sprocket}
 PLACES = [("wheel", y, WHEEL_Z, WHEEL_R) for y in WHEELS] + [("idler", *IDLER, IDLER_R), ("sprocket", *SPROCKET, SPROCKET_R)]
 BAR = ((0.12, 0.040), (0.88, 0.040))  # where along a link its edge rises, and how high
@@ -426,19 +432,11 @@ def rig():
     middle = np.array([0, 0, 0.6]) * M
     ring_at, seat, hinge = np.array([0, RING_Y, 1.82]) * M, np.array(TRUNNION) * M, np.array([0, RING_Y - 0.94, 2.66]) * M
 
-    def shot(t, back_, spring):
-        # The hull is thrown back on its springs and squats at the tail; the gun slides home more slowly.
-        body = T.tilt(2.6 * spring, 0, middle, (0, -0.55 * max(spring, 0), 0))
-        return body, T.STILL, T.tilt(0, 0, seat, (0, -0.47 * M * back_, 0)), T.STILL
+    def shot(t):
+        return T.fire(t, middle, seat, 0.47 * M, 3.2, 0.18 * M, ring_at)
 
     def loss(t):
-        # Its ammunition goes up: the hatch flies open, the turret jumps in its ring and settles askew, the hull drops on one side.
-        up = math.sin(min(t / 0.45, 1) * math.pi)
-        fall = T.ease((t - 0.1) / 0.6)
-        body = T.tilt(-0.9 * fall + 1.5 * up, -2.4 * fall, middle, (0, 0, 0.5 * up))
-        crown = np.array(T.tilt(3.5 * up + 5.0 * fall, 7.0 * fall, ring_at, (0.5 * fall, -0.5 * fall, 2.6 * up + 0.75 * fall)))
-        spin = np.column_stack([turned(2, 9 * fall), ring_at + [0, 0, T.STONE] - turned(2, 9 * fall) @ (ring_at + [0, 0, T.STONE])])
-        return body, T.then(crown, spin), T.tilt(-9.0 * T.ease((t - 0.2) / 0.5), 0, seat), T.tilt(112 * T.ease(t / 0.3), 0, hinge)
+        return T.wreck(t, middle, ring_at, seat, hinge, M, -1)
     return {"sprung": True, "drive": 0.55, "middle": middle, "shot": shot, "loss": loss}
 
 

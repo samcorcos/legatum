@@ -73,3 +73,35 @@ describe.each<[string, P]>([['cavalry', [-9.9, -7.9, 40.2]], ['cuirassier', [-12
     }
   });
 });
+
+/** The horse has the bones from `HORSE` to the rider's hips, and the Knight's horse its cloth: `MOST` and `KNIGHT` in `tools/art/tabletop/units/riding.py`. */
+const HORSE = 1, KNIGHTS = 17, OTHERS = 18, KNIGHTS_CLOTH = [27, 28, 29, 30];
+describe.each(['horseman', 'cataphract', 'rider'])('the straps and reins of the %s', (unit) => {
+  const pack = resolve(__dirname, `../../../assets/tabletop/unit-${unit}`), { bones, clips, models } = JSON.parse(readFileSync(resolve(pack, 'manifest.json'), 'utf8'));
+  const [poses, mesh, skin, index] = ['poses.f32', 'mesh.v', 'skin.v', 'mesh.i'].map((f) => readFileSync(resolve(pack, f))) as [Buffer, Buffer, Buffer, Buffer];
+  const hips = unit === 'rider' ? KNIGHTS : OTHERS;
+  const rides = (bone: number) => bone >= hips && !(unit === 'rider' && KNIGHTS_CLOTH.includes(bone));
+  const held = (corner: number) => [0, 1, 2, 3].filter((j) => skin[corner * 8 + 4 + j]! > 0).map((j) => [skin[corner * 8 + j]!, skin[corner * 8 + 4 + j]! / 255] as const);
+  const rest = (corner: number) => [0, 4, 8].map((o) => mesh.readFloatLE(corner * 24 + o)) as P;
+  const place = (corner: number, row: number) => {
+    const p = rest(corner), at: P = [0, 0, 0];
+    for (const [bone, share] of held(corner)) for (let r = 0; r < 3; r++) {
+      const k = ((row * bones + bone) * 12 + r * 4) * 4;
+      at[r]! += share * (poses.readFloatLE(k) * p[0] + poses.readFloatLE(k + 4) * p[1] + poses.readFloatLE(k + 8) * p[2] + poses.readFloatLE(k + 12));
+    }
+    return at;
+  };
+
+  // A strap that the horse and his leg both held was drawn out to four times its length when he fell clear of the horse.
+  it.each([0, 1, 2])('are never drawn out between him and his horse: copy %i', (level) => {
+    const { corners: [first], indices: [from, count] } = models[unit].levels[level], edges = new Map<string, [number, number]>();
+    for (let t = from; t < from + count; t += 3) for (const k of [0, 1, 2]) {
+      const a = first + index.readUInt16LE((t + k) * 2), b = first + index.readUInt16LE((t + (k + 1) % 3) * 2), both = [...held(a), ...held(b)].map(([bone]) => bone);
+      if (both.some((bone) => bone >= HORSE && !rides(bone)) && both.some(rides)) edges.set(`${Math.min(a, b)} ${Math.max(a, b)}`, [a, b]);
+    }
+    for (const [name, clip] of Object.entries(clips as Record<string, { first: number; count: number }>)) for (let row = clip.first; row < clip.first + clip.count; row++) {
+      const drawn = [...edges.values()].map(([a, b]) => apart(place(a, row), place(b, row)) - apart(rest(a), rest(b)));
+      expect(Math.max(0, ...drawn), `${name}, row ${row - clip.first}: units longer than made`).toBeLessThan(1.5);
+    }
+  });
+});
