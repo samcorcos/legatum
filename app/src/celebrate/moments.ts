@@ -90,7 +90,7 @@ export interface Moment {
   goalMark?: string;
   /** The city a wonder card is about, shown under its title (the kicker names the event). */
   place?: string;
-  /** Keep `.moment-details` visible on short windows (1000x600) and include the lead detail on the phone strip. */
+  /** Keep `.moment-details` visible on short windows (1000x600). */
   keepDetails?: true;
   /**
    * The turn's Losses card (`losses.ts`): each loss, a tap shows it on the map. It is not part of the story: it stays
@@ -682,7 +682,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         if (team.has(e.to) && !team.has(e.from)) {
           const d = city?.detail;
           push(i, e.to, { tier: 'major', at: city?.pos ?? null, title: cityName(e.city), kicker: 'A city taken',
-            // What resistance costs is in the effect: short windows and phones hide the detail lines. The phrase stays on one line.
+            // What resistance costs is in the effect: short windows hide the detail lines. The phrase stays on one line.
             effect: (city?.founder === e.to ? `Retaken from ${nameOf(e.from)}` : `Captured from ${nameOf(e.from)}`) + (d?.resistance ? ` · ${`Makes nothing for ${turnsWord(d.resistance)}`.replaceAll(' ', '\u00a0')}` : ''),
             lore: 'The banners changed. The city remains.', deltas: [], emblem: 'captured',
             details: [

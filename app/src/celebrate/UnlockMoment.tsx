@@ -35,7 +35,7 @@ function TileIllustration({ tile, multiple }: { tile: UnlockTile; multiple: bool
 /** Open the tech panel to pick what to research next (`momentActions.ts`). */
 export { chooseResearch };
 
-/** The card's primary action (Return), moved to `momentActions.ts` (shared with the phone's unlock plate). */
+/** The card's primary action (Return, `momentActions.ts`). */
 export { activateUnlock };
 
 /** A unit's notes that its stat sentence does not already state. */

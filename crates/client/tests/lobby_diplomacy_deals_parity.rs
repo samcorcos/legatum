@@ -17,9 +17,8 @@ use legatum_client::diplomacy::{
 use legatum_client::enemy_reach::{EnemyReach, is_threat};
 use legatum_client::lobby::{
     FactionChoice, Lobby, LobbyMode, MapSize, MapSizeId, SlotKind, SlotPatch, active_count,
-    add_slot, blitz_lines, build_setup, new_lobby, notes, opponents_summary, problems, remove_slot,
-    set_difficulty, set_map_size, set_slot, shared_teams, sheet_teams, team_label, teams,
-    watching_all,
+    add_slot, build_setup, new_lobby, notes, problems, remove_slot, set_difficulty, set_map_size,
+    set_slot, teams,
 };
 use legatum_client::reach::reach_tiles;
 use legatum_client::rel::{allied_owner, at_war, can_enter, relation_with};
@@ -449,53 +448,6 @@ fn lobby_set_map_size_snapping_customised_seats_humans_and_host_rooms() {
         let (_, _, min, max, def) = size.spec();
         assert!((min..=max).contains(&def), "{size:?}");
     }
-}
-
-#[test]
-fn lobby_seats_team_labels_watching_sheet_teams_and_opponents_summary() {
-    let l = solo("1");
-    assert!(!shared_teams(&l));
-    assert!(!watching_all(&l));
-    assert_eq!(opponents_summary(&l), "5 random peoples");
-    assert_eq!(blitz_lines().len(), 2);
-
-    // Team labels numbered 1, 2, 3 in order of first appearance with no gaps.
-    let mut gapped = l.clone();
-    for (i, t) in [5u32, 2, 5, 9].into_iter().enumerate() {
-        gapped.slots[i].team = t;
-    }
-    assert_eq!([5, 2, 9].map(|t| team_label(&gapped, t)), [1, 2, 3]);
-    assert!(shared_teams(&gapped));
-
-    // Watching mode flips true when seat 0 becomes AI.
-    let watch = set_slot(&l, 0, &patch_kind(SlotKind::Ai));
-    assert!(watching_all(&watch));
-
-    // sheet_teams: lone seat gets only in-use teams; shared seat also gets one new team.
-    let alone_opts = sheet_teams(&l, 1);
-    assert_eq!(alone_opts.len(), l.slots.len());
-    assert!(alone_opts.iter().all(|(_, is_new)| !is_new));
-
-    let shared = set_slot(&l, 1, &patch_team(0));
-    let shared_opts = sheet_teams(&shared, 1);
-    assert_eq!(shared_opts.iter().filter(|(_, n)| *n).count(), 1);
-    let (new_team, is_new) = *shared_opts.last().unwrap();
-    assert!(is_new);
-    assert!(shared.slots.iter().all(|s| s.team != new_team));
-
-    let named_opp = set_slot(
-        &set_slot(
-            &shared,
-            1,
-            &patch_faction(FactionChoice::Is(Faction::Sparta)),
-        ),
-        2,
-        &patch_faction(FactionChoice::Is(Faction::Rome)),
-    );
-    assert_eq!(
-        opponents_summary(&named_opp),
-        "Sparta, Rome and 3 random · 5 teams"
-    );
 }
 
 // ---- deals.test.ts parity ----

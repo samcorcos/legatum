@@ -2,10 +2,9 @@
 // the app skip Lockdown Mode's web restrictions brings WebAssembly back, but the game still runs in a slow
 // interpreter there: a game takes many seconds to start and a turn can take 30. No API reports Lockdown Mode, so
 // a short integer loop is timed instead: compiled code runs it in a few milliseconds, an interpreter in a hundred or more.
-// Only Apple's WebKit has Lockdown Mode, so the check runs nowhere else: a slow Android phone must never be told
+// Only Apple's WebKit has Lockdown Mode, so the check runs nowhere else: a slow Android tablet must never be told
 // to change an Apple setting.
 import { useEffect, useState } from 'react';
-import { nativeEngineAvailable } from './nativeEngine';
 
 const ITERATIONS = 4_000_000;
 /** Compiled code needs about 2-25 ms; an interpreter about six times that or more. The gap between FAST_MS and
@@ -56,8 +55,7 @@ export function resetEngineSpeedCheck() {
 export function useEngineRunsSlow(): boolean {
   const [slow, setSlow] = useState(() => verdict === true);
   useEffect(() => {
-    // The iPhone app's engine is native code (platform/nativeEngine.ts): Lockdown Mode does not slow its turns.
-    if (verdict !== null || !isAppleWebKit() || nativeEngineAvailable()) return;
+    if (verdict !== null || !isAppleWebKit()) return;
     const t = window.setTimeout(() => setSlow(engineRunsSlow()), 600);
     return () => window.clearTimeout(t);
   }, []);

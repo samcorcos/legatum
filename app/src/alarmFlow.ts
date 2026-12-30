@@ -1,6 +1,5 @@
-// The alarm queue a turn leaves (a war declared on you, a treaty broken, a lost city, a team nearing victory), as both
-// alarm screens step through it: the desktop leader screen (`celebrate/AlarmScreen.tsx`) and the phone's alarm plate
-// (`mobile/pages/race/AlarmPlate.tsx`). Which alarms are up, closing one (and centring the map on its place), closing
+// The alarm queue a turn leaves (a war declared on you, a treaty broken, a lost city, a team nearing victory), as the
+// leader screen (`celebrate/AlarmScreen.tsx`) steps through it. Which alarms are up, closing one (and centring the map on its place), closing
 // them all, and the one primary each leads with. The words are `celebrate/alarms.ts`.
 import { useMemo } from 'react';
 import { holdAlarm, nearAlarm, alarmFocus, type Alarm } from './celebrate/alarms';

@@ -40,9 +40,6 @@ async function startOnline(host: Page, guest: Page) {
   }
 }
 
-// advisorDiscovery.ts's DISCOVERY_IDS (importing it here pulls the app's assets into the test runner).
-const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints'];
-
 const pingCount = (page: Page) => page.evaluate(() => (window as unknown as { legatum: { getState(): { pings: unknown[] } } }).legatum.getState().pings.length);
 
 for (const [w, h] of [[1000, 600], [1440, 900]]) {
@@ -75,72 +72,6 @@ for (const [w, h] of [[1000, 600], [1440, 900]]) {
     if (SHOTS) await guest.screenshot({ path: `${SHOTS}/ping-teammate-${w}x${h}.png` });
   });
 }
-
-// A phone gets the shell (2026-12-17, #2178): the game starts at the desktop size, then the host's window narrows
-// (the host's page has no touch screen, so it clicks).
-async function narrowHost(host: Page) {
-  await host.setViewportSize({ width: 320, height: 568 });
-  await expect(host.locator('.m-shell')).toBeVisible();
-  await host.evaluate(() => (window as unknown as { legatum: { getState(): { select(s: null): void } } }).legatum.getState().select(null));
-}
-
-/** The centre of a control is the control itself, not something drawn over it. */
-const uncovered = (button: import('@playwright/test').Locator) => button.evaluate((el) => {
-  const b = el.getBoundingClientRect();
-  return el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2));
-});
-
-/** A map point clear of the shell's top row and tools: the middle of the window, a little high. */
-async function clearMapPoint(host: Page) {
-  const at = await host.evaluate(() => ({ x: Math.round(innerWidth / 2), y: Math.round(innerHeight * .4) }));
-  expect(await host.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('[data-game-map]'), at)).toBe(true);
-  return at;
-}
-
-test('on a phone, Ping is a map tool over the map uncovered and a ping reaches the teammate', async ({ page: host, guestPage: guest, relay: _relay }) => {
-  test.setTimeout(150_000);
-  await host.setViewportSize({ width: 1000, height: 600 });
-  await guest.setViewportSize({ width: 1000, height: 600 });
-  await startOnline(host, guest);
-  await narrowHost(host);
-  const button = host.getByTestId('ping-button');
-  await expect(button).toBeInViewport({ ratio: 1 });
-  expect(await uncovered(button)).toBe(true);
-  await button.click();
-  await expect(button).toHaveAttribute('aria-pressed', 'true');
-  const at = await clearMapPoint(host);
-  await host.mouse.click(at.x, at.y);
-  await expect.poll(() => pingCount(host)).toBe(1);
-  await expect(guest.getByTestId('ping-go')).toHaveText(/Ada pinged · Go to ping$/, { timeout: 20_000 });
-});
-
-test('on a short phone the Ping lesson rings Ping, uncovered, and a tap arms it', async ({ page: host, guestPage: guest, relay: _relay }) => {
-  test.setTimeout(150_000);
-  // The advisor on with every other lesson learned (advisorDiscovery.ts's DISCOVERY_IDS), so Ping's lesson is next.
-  await host.addInitScript((seen) => {
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: true, seen }));
-  }, ['welcome', 'report', 'howToWin', ...DISCOVERY_IDS.filter((id) => id !== 'teamPing')]);
-  await host.setViewportSize({ width: 1000, height: 600 });
-  await guest.setViewportSize({ width: 1000, height: 600 });
-  await startOnline(host, guest);
-  await narrowHost(host);
-  // The lesson starts from turn 3 with nothing selected.
-  await host.evaluate(() => {
-    const store = (window as unknown as { legatum: { getState(): { views: { turn: number }[] | null; seat: number; select(s: null): void }; setState(p: object): void } }).legatum;
-    const s = store.getState();
-    store.setState({ views: s.views!.map((v, i) => (i === s.seat ? { ...v, turn: 3 } : v)) });
-    s.select(null);
-  });
-  const card = host.getByTestId('advisor');
-  await expect(card).toHaveAttribute('data-advisor-id', 'teamPing', { timeout: 15_000 });
-  // The lesson rings the Ping medallion in the tools column, uncovered.
-  await expect(host.getByTestId('advisor-ring')).toBeVisible();
-  const button = host.getByTestId('ping-button');
-  await expect(button).toBeInViewport({ ratio: 1 });
-  expect(await uncovered(button)).toBe(true);
-  await button.click();
-  await expect(button).toHaveAttribute('aria-pressed', 'true');
-});
 
 test('a solo game has no Ping control', async ({ page }) => {
   await page.goto('/?client=wasm');

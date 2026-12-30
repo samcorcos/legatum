@@ -17,8 +17,8 @@ Run Legatum Loop 7 (Oldest-first UI audit and polish) for samcorcos/legatum as <
 ```text
 Run one pass of Loop 7 (Oldest-first UI audit and polish) on samcorcos/legatum as <gemini|claude|chatgpt>. Follow AGENTS.md, CLAUDE.md, docs/ops/multi-agent.md, docs/ops/loops/README.md, and `.claude/skills/legatum-ui/SKILL.md`.
 
-0. Environment requirement (Web first)
-- Focus on desktop web surfaces (`1000x600` and `1440x900`). Skip native iPhone work unless explicitly requested (`Web first`, `deferred:iphone`).
+0. Environment requirement
+- Focus on desktop web surfaces (`1000x600` and `1440x900`).
 - Live visual inspection is mandatory: you must have `wasm-pack`, Playwright, and Chromium working locally so you can render and inspect the running game. If your environment cannot render live Chromium screenshots, hand off instead of shipping blind UI changes.
 - Coordinate with Loop 6: do not run headless Chromium screenshot suites during an active Loop 6 hardware GPU timing window on the same machine.
 

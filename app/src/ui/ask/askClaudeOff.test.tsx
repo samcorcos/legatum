@@ -9,8 +9,7 @@ beforeEach(() => { vi.resetModules(); localStorage.clear(); localStorage.setItem
 afterEach(() => { cleanup(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 // An installed app would keep the address until its next update, so it never has one.
-it.each([['a build with no address', '', {}], ['the desktop app', 'https://ask.example', { legatumDesktop: { platform: 'linux' } }],
-  ['the iPhone app', 'https://ask.example', { Capacitor: { isNativePlatform: () => true, getPlatform: () => 'ios' } }]])(
+it.each([['a build with no address', '', {}], ['the desktop app', 'https://ask.example', { legatumDesktop: { platform: 'linux' } }]])(
   '%s offers no Claude and sends nothing', async (_, url, bridge: Record<string, unknown>) => {
     vi.stubEnv('VITE_LEGATUM_ASK_URL', url);
     for (const [name, value] of Object.entries(bridge)) vi.stubGlobal(name, value);

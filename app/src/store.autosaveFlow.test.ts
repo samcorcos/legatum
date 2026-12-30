@@ -6,7 +6,6 @@ import { coopVsAiSetup } from './gameSetup';
 import { FixtureClient } from './test/fixtureEngine';
 import { onlineSaveFile, parseAutosave, useGame } from './store';
 import { setProductionQueue } from './orders';
-import { getPerfSummary, resetGamePerf } from './perfTelemetry';
 import { autosavesSettled, listAutosaves, listCampaignTurns, readPendingOrders, resetAutosaveStoreForTests, writePendingOrders } from './platform/autosaveStore';
 import * as archive from './platform/archive';
 import { resetAccountStateForTest, setAccountsUrlForTest, setCampaignOwner, setKnownCloudRevision, syncAfterSignIn, verifySignInCode } from './platform/accounts';
@@ -101,50 +100,6 @@ it.each([
   expect(checkpoint).toHaveBeenCalledTimes(5);
   for (const [recorded] of checkpoint.mock.calls) expect(JSON.parse(recorded).playtest).toBe(marker);
   await archive.retryGameHistory();
-});
-
-it.each([699, 700])('retains the starting width at %ipx through setup, reload, and rewind', async (width) => {
-  viewport.setViewport({ width });
-  const starting = start();
-  viewport.setViewport({ width: width === 699 ? 1200 : 390 });
-  await starting;
-  await autosavesSettled();
-
-  const [record] = await listAutosaves();
-  const save = parseAutosave(record.text)!;
-  expect(save.turn).toBe(1);
-  expect(save.startedAtPhoneWidth).toBe(width === 699);
-  expect(getPerfSummary().load.startedAtPhoneWidth).toBe(width === 699);
-
-  reload();
-  resetGamePerf();
-  await continueNewest();
-  expect(getPerfSummary().load.startedAtPhoneWidth).toBe(width === 699);
-  await endTurn();
-  await useGame.getState().rewindTo(record.campaign, save);
-  expect(useGame.getState().views?.[0].turn).toBe(1);
-  expect(getPerfSummary().load.startedAtPhoneWidth).toBe(width === 699);
-});
-
-it('keeps the original width unknown for a legacy save and for a fresh archive forked from a known save', async () => {
-  viewport.setViewport({ width: 390 });
-  await start();
-  await autosavesSettled();
-  const [record] = await listAutosaves();
-  const save = parseAutosave(record.text)!;
-  expect(save.startedAtPhoneWidth).toBe(true);
-  const legacy = { ...save };
-  delete legacy.startedAtPhoneWidth;
-  reload();
-  await useGame.getState().continueAutosave(record, legacy);
-  expect(useGame.getState().views?.[0].turn).toBe(1);
-  expect(getPerfSummary().load).not.toHaveProperty('startedAtPhoneWidth');
-
-  await useGame.getState().loadSave(save, true);
-  expect(useGame.getState().error).toBeNull();
-  expect(getPerfSummary().load).not.toHaveProperty('startedAtPhoneWidth');
-  await autosavesSettled();
-  expect(parseAutosave((await listAutosaves())[0].text)).not.toHaveProperty('startedAtPhoneWidth');
 });
 
 it('saves each turn as its own slot and keeps the game\'s earlier turns', async () => {
