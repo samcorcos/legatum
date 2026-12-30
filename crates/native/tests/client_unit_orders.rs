@@ -164,11 +164,9 @@ fn upgrade_costs_gold_and_says_why_when_it_cannot() {
         city(state, ME, at(4, 4));
         archer = spawn_unit(state, ME, UnitKind::Spearman, at(5, 4));
         away = spawn_unit(state, ME, UnitKind::Spearman, at(16, 10));
-        // An improved Iron deposit at home: the Phalangite's Iron.
-        let mine = state.map.get_mut(at(4, 4).neighbors()[3]).unwrap();
-        mine.resource = Some(legatum_core::resources::Resource::Iron);
-        mine.improved = true;
         let p = state.player_mut(ME);
+        p.stock
+            .insert(legatum_core::industry::SupplyKind::Iron, 100);
         p.techs.extend([TechId::Mathematics, TechId::IronWorking]);
         p.gold = 500;
     });
@@ -209,10 +207,9 @@ fn more_opens_the_unit_page_and_its_upgrade_goes_back_to_the_tray() {
         city(state, ME, at(4, 4));
         home = spawn_unit(state, ME, UnitKind::Spearman, at(5, 4));
         away = spawn_unit(state, ME, UnitKind::Spearman, at(16, 10));
-        let mine = state.map.get_mut(at(4, 4).neighbors()[3]).unwrap();
-        mine.resource = Some(legatum_core::resources::Resource::Iron);
-        mine.improved = true;
         let p = state.player_mut(ME);
+        p.stock
+            .insert(legatum_core::industry::SupplyKind::Iron, 100);
         p.techs.extend([TechId::Mathematics, TechId::IronWorking]);
         p.gold = 500;
     });
@@ -300,10 +297,9 @@ fn an_upgrade_waits_beside_a_promotion_on_the_unit_page() {
         city(state, ME, at(4, 4));
         unit = spawn_unit(state, ME, UnitKind::Spearman, at(5, 4));
         state.units.get_mut(&unit).unwrap().xp = 20;
-        let mine = state.map.get_mut(at(4, 4).neighbors()[3]).unwrap();
-        mine.resource = Some(legatum_core::resources::Resource::Iron);
-        mine.improved = true;
         let p = state.player_mut(ME);
+        p.stock
+            .insert(legatum_core::industry::SupplyKind::Iron, 100);
         p.techs.extend([TechId::Mathematics, TechId::IronWorking]);
         p.gold = 500;
     });
@@ -331,52 +327,41 @@ fn a_missing_supply_is_explained_once_on_the_unit_page() {
     });
     select(&mut s, unit);
     let page = order(&mut s, "page")["unit_page"].clone();
-    let why = "Needs 1 Iron, and you have none. Bring an Iron deposit inside your borders.";
+    let why = "Needs 10 Iron: you have 0. Bring an Iron deposit inside your borders.";
     assert_eq!(page["upgrade"]["why"], why);
     assert!(page["upgrade"]["uses"].is_null());
     let rows = page["orders"].as_array().unwrap();
     let siege = rows.iter().find(|a| a["key"] == "siege").unwrap();
-    assert_eq!(siege["why_full"], "Needs 1 Iron.");
+    assert_eq!(siege["why_full"], "Needs 10 Iron.");
     assert_eq!(siege["sub"], "Full damage to Walls up to level I");
 }
 
-/// The same with all the Iron in use: neither the count nor the builds that hold some are repeated here.
+/// The same with some Iron stored: the reason says what builds in progress have set aside.
 #[test]
-fn a_supply_all_in_use_is_explained_shortly_on_the_unit_page() {
+fn a_supply_set_aside_is_explained_on_the_unit_page() {
     use legatum_core::ProductionItem;
-    use legatum_core::resources::{Resource, shortage};
-    for held in [false, true] {
-        let mut unit = UnitId(0);
-        let mut core = String::new();
-        let mut s = staged(false, |state| {
-            let home = city(state, ME, at(4, 4));
-            unit = spawn_unit(state, ME, UnitKind::Spearman, at(5, 4));
-            for col in 6..10 {
-                spawn_unit(state, ME, UnitKind::Phalangite, at(col, 8));
-            }
-            let mine = state.map.get_mut(at(4, 4).neighbors()[3]).unwrap();
-            mine.resource = Some(Resource::Iron);
-            mine.improved = true;
-            if held {
-                state.cities.get_mut(&home).unwrap().producing = Some(ProductionItem::Unit {
-                    unit: UnitKind::Phalangite,
-                });
-            }
-            let p = state.player_mut(ME);
-            p.techs.extend([TechId::Mathematics, TechId::IronWorking]);
-            p.gold = 500;
-            core = shortage(state, ME, Resource::Iron, None).expect("no Iron to spare");
+    use legatum_core::industry::SupplyKind;
+    let mut unit = UnitId(0);
+    let mut s = staged(false, |state| {
+        let home = city(state, ME, at(4, 4));
+        unit = spawn_unit(state, ME, UnitKind::Spearman, at(5, 4));
+        state.cities.get_mut(&home).unwrap().producing = Some(ProductionItem::Unit {
+            unit: UnitKind::Phalangite,
         });
-        assert!(core.starts_with("No Iron to spare: all "), "{core}");
-        assert_eq!(core.contains(" held for "), held, "{core}");
-        select(&mut s, unit);
-        let page = order(&mut s, "page")["unit_page"].clone();
-        let why = "No Iron to spare. Bring another Iron deposit inside your borders, or build a Mine on one.";
-        assert_eq!(page["upgrade"]["why"], why, "{core}");
-        let rows = page["orders"].as_array().unwrap();
-        let siege = rows.iter().find(|a| a["key"] == "siege").unwrap();
-        assert_eq!(siege["why_full"], "No spare Iron.");
-    }
+        let p = state.player_mut(ME);
+        p.techs.extend([TechId::Mathematics, TechId::IronWorking]);
+        p.gold = 500;
+        p.stock.insert(SupplyKind::Iron, 14);
+    });
+    select(&mut s, unit);
+    let page = order(&mut s, "page")["unit_page"].clone();
+    assert_eq!(
+        page["upgrade"]["why"],
+        "Needs 10 Iron: you have 14, with 10 set aside for builds in progress. Bring an Iron deposit inside your borders."
+    );
+    let rows = page["orders"].as_array().unwrap();
+    let siege = rows.iter().find(|a| a["key"] == "siege").unwrap();
+    assert_eq!(siege["why_full"], "Needs 10 Iron.");
 }
 
 #[test]
@@ -1057,10 +1042,9 @@ fn queued_unit_orders_leave_a_trace_with_its_own_cancel() {
         let t = state.map.get_mut(farm).unwrap();
         t.improved = true;
         t.terrain_improvement = Some(ImprovementKind::Farm);
-        let mine = state.map.get_mut(at(4, 4).neighbors()[3]).unwrap();
-        mine.resource = Some(legatum_core::resources::Resource::Iron);
-        mine.improved = true;
         let p = state.player_mut(ME);
+        p.stock
+            .insert(legatum_core::industry::SupplyKind::Iron, 100);
         p.techs.extend([TechId::Mathematics, TechId::IronWorking]);
         p.gold = 500;
         units = [
@@ -1293,10 +1277,9 @@ fn an_order_sent_twice_is_given_once() {
         state.units.get_mut(&hurt).unwrap().hp = 40;
         settler = spawn_unit(state, ME, UnitKind::Settler, at(12, 10));
         spawn_unit(state, FOE, UnitKind::Spearman, at(6, 4));
-        let mine = state.map.get_mut(at(4, 4).neighbors()[3]).unwrap();
-        mine.resource = Some(legatum_core::resources::Resource::Iron);
-        mine.improved = true;
         let p = state.player_mut(ME);
+        p.stock
+            .insert(legatum_core::industry::SupplyKind::Iron, 100);
         p.techs.extend([TechId::Mathematics, TechId::IronWorking]);
         p.gold = 500;
     });

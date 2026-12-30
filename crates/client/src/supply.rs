@@ -209,3 +209,91 @@ pub fn signed(n: i32) -> String {
         format!("+{n}")
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::{city, game_with, hex, stock, view_of};
+    use legatum_core::diplomacy::RelationState;
+    use legatum_core::{GameState, PlayerId, TechId, UnitKind};
+
+    fn iron(view: &PlayerView, orders: &[Order], errors: &[OrderError]) -> StockpileTip {
+        let tips = stockpile_tips(view, orders, errors);
+        tips.into_iter()
+            .find(|t| t.chip.kind == SupplyKind::Iron)
+            .expect("an Iron chip")
+    }
+
+    fn game() -> GameState {
+        let mut s = game_with(
+            &[0, 1],
+            &[Faction::Switzerland, Faction::Rome],
+            RelationState::Peace,
+        );
+        let techs = [TechId::Mathematics, TechId::IronWorking];
+        s.player_mut(PlayerId(0)).techs.extend(techs);
+        s
+    }
+
+    #[test]
+    fn a_tip_says_what_is_held_set_aside_and_earned() {
+        let mut s = game();
+        assert!(
+            stockpile_tips(&view_of(s.clone(), 0), &[], &[]).is_empty(),
+            "no chips before the first city"
+        );
+        let home = city(&mut s, 0, hex(2, 2));
+        let tip = iron(&view_of(s.clone(), 0), &[], &[]);
+        assert_eq!((tip.chip.free, tip.chip.income), (0, 0));
+        assert_eq!((tip.have.as_str(), &tip.set_aside), ("You have 0", &None));
+        assert_eq!((&tip.income, tip.sources.len()), (&None, 0));
+        let hint = "Bring an Iron deposit inside your borders.";
+        assert_eq!(tip.hint.as_deref(), Some(hint));
+
+        stock(&mut s, 0, &[(SupplyKind::Iron, 24)]);
+        let mine = s.map.get_mut(hex(3, 2)).unwrap();
+        mine.resource = Some(Resource::Iron);
+        mine.improved = true;
+        let view = view_of(s, 0);
+        let tip = iron(&view, &[], &[]);
+        assert_eq!((tip.chip.free, tip.chip.income), (24, 3));
+        assert_eq!(tip.have, "You have 24");
+        assert_eq!(tip.income.as_deref(), Some("+3 a turn"));
+        assert_eq!(tip.sources.iter().map(|s| s.1).sum::<i32>(), 3);
+        assert_eq!((tip.set_aside, tip.hint), (None, None));
+
+        // A build queued this turn sets its Iron aside at once, unless the engine refused the order.
+        let build = [Order::SetProduction {
+            city: home,
+            item: ProductionItem::Unit {
+                unit: UnitKind::Phalangite,
+            },
+        }];
+        let tip = iron(&view, &build, &[]);
+        assert_eq!((tip.chip.free, tip.have.as_str()), (14, "You have 24"));
+        let aside = "10 set aside for builds in progress";
+        assert_eq!(tip.set_aside.as_deref(), Some(aside));
+        let refused = OrderError {
+            player: PlayerId(0),
+            index: 0,
+            message: String::new(),
+        };
+        assert_eq!(iron(&view, &build, &[refused]).chip.free, 24);
+    }
+
+    /// Only revealed materials get a chip, and goods only once you hold, make or can make them.
+    #[test]
+    fn chips_are_the_revealed_materials_and_the_goods_you_have() {
+        let mut s = game();
+        city(&mut s, 0, hex(2, 2));
+        s.setup.industry = true;
+        legatum_core::industry::rules(&mut s.setup.rule_experiments);
+        let kinds = |s: &GameState| -> Vec<SupplyKind> {
+            let tips = stockpile_tips(&view_of(s.clone(), 0), &[], &[]);
+            tips.iter().map(|t| t.chip.kind).collect()
+        };
+        assert_eq!(kinds(&s), [SupplyKind::Iron]);
+        stock(&mut s, 0, &[(SupplyKind::Steel, 5)]);
+        assert_eq!(kinds(&s), [SupplyKind::Iron, SupplyKind::Steel]);
+    }
+}

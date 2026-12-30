@@ -803,6 +803,7 @@ fn raze_aircraft_answers_for_the_senders_own_city_only() {
 #[test]
 fn raze_aircraft_preserves_fog_when_free_tech_reveal_makes_raze_uncertain() {
     use legatum_core::diplomacy::RelationState;
+    use legatum_core::industry::SupplyKind;
     use legatum_core::orders::Action;
     use legatum_core::resources::Resource;
     use legatum_core::state::{Aircraft, City, Map};
@@ -1364,6 +1365,7 @@ fn raze_aircraft_preserves_fog_when_free_tech_reveal_makes_raze_uncertain() {
 fn raze_aircraft_preserves_fog_under_egypt_royal_tomb_r14() {
     use legatum_core::diplomacy::RelationState;
     use legatum_core::events::Event;
+    use legatum_core::industry::SupplyKind;
     use legatum_core::orders::Action;
     use legatum_core::resources::Resource;
     use legatum_core::state::{Aircraft, City, Map};
@@ -1944,6 +1946,7 @@ fn raze_aircraft_preserves_fog_under_egypt_royal_tomb_r14() {
 fn raze_confirmation_uses_planning_visibility_for_road_corridor_blockers_r16() {
     use legatum_core::diplomacy::RelationState;
     use legatum_core::game::{blank_game, spawn_unit};
+    use legatum_core::industry::SupplyKind;
     use legatum_core::resources::Resource;
     use legatum_core::state::{Aircraft, BankedProduction, City, Map, PlayerSetup};
     use legatum_core::types::{BuildingKind, CityId, ProductionItem, TeamId, Terrain, UnitKind};
@@ -2067,6 +2070,8 @@ fn raze_confirmation_uses_planning_visibility_for_road_corridor_blockers_r16() {
         let recip = add_city(p0, hex(8, 12));
         legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
 
+        // Free Steel for one road corridor.
+        s.player_mut(p0).stock.insert(SupplyKind::Steel, 10);
         for (at, res) in [
             (hex(3, 2), Resource::Oil),
             (hex(1, 2), Resource::Iron),
