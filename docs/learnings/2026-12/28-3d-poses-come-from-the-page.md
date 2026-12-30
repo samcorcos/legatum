@@ -13,8 +13,11 @@ away from it. Every drawing test and picture passed, because their poses were wr
   very spot of the one already there, for most of the last stretch. It still crosses his place for a moment at some turns of the
   view, as the place before a small town goes round with the camera and every road in crosses it. `two_in_a_town_stand_beside_each_other_clear_of_its_houses` walks one in past the other.
 - The page keeps two in one hex apart in a fight, but only in its own places. Before a small town the board moved a lunge back toward
-  the page's place as it went out, and at some turns of the view that led onto the partner. `Board::feet` now sends the one further
-  from its rest straight on from where it is drawn, and the other steps aside and stays there until it is back. For that a row also carries where the piece rests.
+  the page's place as it went out, and at some turns of the view that led onto the partner. `Board::feet` now sends the one with the
+  greater peak displacement from its rest straight on from where it is drawn, and the other steps aside along its remembered hex
+  attack line until it is back. For that a row also carries where the piece rests. Note that a row's `heading` is an eased drawn
+  facing, not the attack direction until it settles (guaranteed at strike contact, `share >= 0.35`): trusting it while turning from a
+  walk can flip the passing side mid-lunge.
 - What a row leaves out of the rest counts as a lunge. The page's own step aside for a partner did, so the partner became the one who
   lunged and the attacker jumped half a hex in one frame. The page now leaves that step to the board before a small town, and counts
   it in the rest everywhere else (`unitPoses.ts`). A test with rows made by hand missed it: replay the page's real rows too.

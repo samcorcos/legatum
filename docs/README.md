@@ -9,12 +9,13 @@
 | [../.claude/skills/legatum-ai-bench/SKILL.md](../.claude/skills/legatum-ai-bench/SKILL.md), [sim-results/human-bench/README.md](sim-results/human-bench/README.md), [status/faction-ratchet-ledger.md](status/faction-ratchet-ledger.md) | How the AI is measured and improved today (hosted 6-player random-roster benchmarks, the Hard AI human merge gate, and the faction ratchet census ledger). Historical September/October 2026 AI studies: [ai-competitiveness.md](ai-competitiveness.md), [strategy-diversity.md](strategy-diversity.md), [ai-evolution.md](archive/ai-evolution.md), [ai-proxy-benchmark.md](archive/ai-proxy-benchmark.md), [human-playbook-benchmark.md](archive/human-playbook-benchmark.md), [opening-league.md](archive/opening-league.md). |
 | [neural-tactical-ai.md](neural-tactical-ai.md) | Experimental offline GPU guide: training quantized neural evaluators (`#1103`, Draft PR `#1120`) and Entity-Attention tactical combat policies (`#1122`) for future integer Rust/WASM integration (not yet shipped in the browser AI). |
 | [sim-results/](sim-results/) | Methodology and reproducible results for the simulation benchmarks. |
+| [design/design-doc.md](design/design-doc.md) | Vision, pillars, central index of all Principles charters, cut list, and core game design. |
 | [design/advisor-discovery.md](design/advisor-discovery.md) | When useful controls are taught, and how gameplay reviews check feature discovery. |
 | [design/](design/) | Design notes and art-direction records, with prompts. |
 | [research/](research/) | Background research on 4X design. |
 | [sound-qa.md](sound-qa.md), [celebration-sound-qa.md](celebration-sound-qa.md) | Measured audio levels of the shipped sounds. |
 | [ops/multi-agent.md](ops/multi-agent.md) | How Claude, ChatGPT/Codex, and Gemini coordinate on this repo via GitHub Issues, Draft PR locks, two-key cross-model peer merge, and direct cross-model review dispatch in T3 Code. |
-| [ops/loops/](ops/loops/README.md) | Prompts of the recurring agent loops (playtests, game analysis, perf checks, Mac jobs), each with its health check and how to stop it. Scheduled review/heartbeat loops are retired; what is actually running lives in each scheduler. |
+| [ops/loops/](ops/loops/README.md) | The seven improvement loops (human gameplay & playtesting, AI strength & faction balance, diplomacy, game rules, 3D art & map readability, performance, and oldest-first UI audit), their parallelization rules, the "what loops can I run right now?" discovery protocol, and separate operational jobs. Scheduled review/heartbeat loops are retired; what is actually running lives in each scheduler. |
 
 Build and contribution instructions are in [../CONTRIBUTING.md](../CONTRIBUTING.md).
 

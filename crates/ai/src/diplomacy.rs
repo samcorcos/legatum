@@ -44,9 +44,35 @@ impl AllianceExplanation {
 /// Alliance.
 pub const ALLIANCE_ACQUAINTANCE_TURNS: u32 = 15;
 
+/// Turns after an Alliance ends in Peace (whether via voluntary `BreakTreaty(Security)` or
+/// forced dissolution via `end_warring_alliances`) before the AI will offer or accept a new
+/// Alliance with the same partner (unless a living third party is actively on a Victory Hold and
+/// `other` is fighting or opposing it).
+pub const ALLIANCE_EXIT_HYSTERESIS_TURNS: u32 = 5;
+
 /// Whether we have known the other teams long enough to offer an Alliance.
 pub fn alliance_acquainted(view: &PlayerView) -> bool {
     view.turn > ALLIANCE_ACQUAINTANCE_TURNS
+}
+
+/// Whether `view.team` and `other` had an Alliance end in Peace within
+/// `ALLIANCE_EXIT_HYSTERESIS_TURNS` turns (covering both voluntary `BreakTreaty(Security)` exits
+/// and forced dissolutions via `end_warring_alliances`), detected purely from
+/// `PlayerView::diplomacy.relations`:
+/// - Initial turn-1 Peace has `effective_turn == 1` (never caught).
+/// - Post-war Peace sets `guarantee_until == effective_turn + PEACE_TRUCE_TURNS` (never caught).
+/// - Ending an Alliance sets `state = Peace` and `effective_turn = end_turn (> 1)` without
+///   setting a fresh Peace truce, so `guarantee_until < effective_turn + PEACE_TRUCE_TURNS`.
+pub(crate) fn recently_exited_alliance(view: &PlayerView, other: TeamId) -> bool {
+    view.diplomacy.relations.iter().any(|r| {
+        r.between(view.team, other)
+            && r.state == RelationState::Peace
+            && r.effective_turn > 1
+            && view.turn.saturating_sub(r.effective_turn) < ALLIANCE_EXIT_HYSTERESIS_TURNS
+            && r.guarantee_until
+                < r.effective_turn
+                    .saturating_add(legatum_core::diplomacy::PEACE_TRUCE_TURNS)
+    })
 }
 
 /// An active betrayal record: `by` broke an Alliance with `against`.
@@ -413,6 +439,24 @@ fn order_counterparty(v: &PlayerView, order: &Order) -> Option<TeamId> {
     }
 }
 
+/// Whether `order` is a non-war diplomatic order (or `GiveGold`) naming `target`.
+/// Core's `pact::launch` skips injecting a member's automatic `DeclareWar` when any of that
+/// member's own diplomatic orders names `pact.target`.
+fn non_war_names_target(v: &PlayerView, order: &Order, target: TeamId) -> bool {
+    match order {
+        Order::DeclareWar { .. } | Order::Coalition { .. } => false,
+        Order::GiveGold { to, .. } => v.team_of(*to) == target,
+        Order::RespondToProposal { proposal, .. } => {
+            order_counterparty(v, order) == Some(target)
+                || v.diplomacy
+                    .calls
+                    .iter()
+                    .any(|c| c.id == *proposal && c.ally == target)
+        }
+        _ => order_counterparty(v, order) == Some(target),
+    }
+}
+
 impl Planner<'_> {
     /// Opportunity cost of ending a war that can remove a rival's next point. Compare it
     /// with the same city's retaliation loss used by the plan model; a collapsing defence
@@ -615,7 +659,7 @@ impl Planner<'_> {
     /// Public city counts plus a recent declared war identify a locally expanding
     /// aggressor before VP alone reaches the global coalition threshold. This is
     /// an inference of conquest risk, not knowledge of fogged captures or armies.
-    fn containment_target(&self) -> Option<TeamId> {
+    pub(crate) fn containment_target(&self) -> Option<TeamId> {
         if !self.hard_defense() {
             return None;
         }
@@ -723,6 +767,100 @@ impl Planner<'_> {
             .max()
     }
 
+    /// Whether an Alliance with `with` whose original `coalition_target` (`old`) has lapsed
+    /// should roll over onto a new living third-party threat `s` instead of auto-dissolving.
+    fn coalition_rollover_available(
+        &self,
+        with: TeamId,
+        old: TeamId,
+        target: Option<TeamId>,
+    ) -> bool {
+        let v = self.view();
+        let alive = |team: TeamId| v.players.iter().any(|p| p.team == team && p.alive);
+        if target == Some(v.team)
+            || target == Some(with)
+            || v.diplomacy.pact.as_ref().is_some_and(|p| p.target == with)
+        {
+            return false;
+        }
+        let public_coalition = coalition_target(v);
+        let top_threat = self.top_threat_team();
+        let pact_target = v.diplomacy.pact.as_ref().map(|p| p.target);
+        let max_living_pressure = v
+            .standings
+            .iter()
+            .filter(|st| alive(st.team))
+            .map(|st| coalition_pressure(v, st.team))
+            .max()
+            .unwrap_or(0);
+        v.standings.iter().any(|st| {
+            let s = st.team;
+            if s == v.team || s == with || s == old || !alive(s) {
+                return false;
+            }
+            let is_threat = target == Some(s)
+                || public_coalition == Some(s)
+                || top_threat == Some(s)
+                || pact_target == Some(s)
+                || crate::hold::rival_hold_of(v, s).is_some()
+                || (coalition_pressure(v, s) >= 60
+                    && coalition_pressure(v, s) == max_living_pressure);
+            if !is_threat {
+                return false;
+            }
+            let allied_to_s = v.diplomacy.relations.iter().any(|r| {
+                r.state == RelationState::Alliance && (r.between(v.team, s) || r.between(with, s))
+            });
+            if allied_to_s {
+                return false;
+            }
+            if v.teams_at_war(v.team, s) && v.teams_at_war(with, s) {
+                return true;
+            }
+            // Require concrete opposition or reach from each side: already fighting `s`, OR
+            // an actual reachable path for us (`reachable_war_target`) and positive helper reach
+            // for our partner (`helper_reach_percent > 0`). Mere contact or army strength without
+            // reach must never preserve an idle Alliance.
+            let we_can_oppose = v.teams_at_war(v.team, s) || self.reachable_war_target(s);
+            let partner_can_oppose =
+                v.teams_at_war(with, s) || self.helper_reach_percent(with, s) > 0;
+            we_can_oppose && partner_can_oppose
+        })
+    }
+
+    /// Whether the 5-turn post-Alliance-end hysteresis blocks offering, accepting, or quoting a
+    /// new Alliance with `other`. Escapes immediately only when a living third party is actively
+    /// on a Victory Hold and `other` is fighting or opposing that holder.
+    pub(crate) fn alliance_exit_hysteresis_blocks(&self, other: TeamId) -> bool {
+        let v = self.view();
+        if !recently_exited_alliance(v, other) {
+            return false;
+        }
+        let hold_emergency = v.standings.iter().any(|s| {
+            let holder = s.team;
+            if holder == v.team
+                || holder == other
+                || crate::hold::rival_hold_of(v, holder).is_none()
+            {
+                return false;
+            }
+            let other_allied_to_holder = v
+                .diplomacy
+                .relations
+                .iter()
+                .any(|r| r.state == RelationState::Alliance && r.between(other, holder));
+            if other_allied_to_holder {
+                return false;
+            }
+            v.teams_at_war(other, holder)
+                || v.diplomacy
+                    .pact
+                    .as_ref()
+                    .is_some_and(|p| p.target == holder && p.members.contains(&other))
+        });
+        !hold_emergency
+    }
+
     pub(crate) fn diplomatic_action_legal(&self, order: &Order) -> bool {
         if matches!(order, Order::ProposeTreaty { to, .. } if would_counter(self.view(), *to)) {
             return false;
@@ -746,6 +884,30 @@ impl Planner<'_> {
         self.response_base_score(other, kind, order, budget, oath_target, None)
     }
 
+    /// Hard Alliance vetoes shared by `treaty_score_with_veto` and Sparta's Iron Guard
+    /// expedition shortcut, preserving public refusal precedence (`BrokenPact`, `NearVictory`)
+    /// ahead of the private 5-turn post-Alliance-end hysteresis veto.
+    fn alliance_hard_veto(&self, other: TeamId) -> Result<(), crate::deals::TreatyVeto> {
+        use crate::deals::{DealRefusalReason, TreatyVeto};
+        let v = self.view();
+        if betrayed(v, other, v.team) {
+            return Err(TreatyVeto::Public(DealRefusalReason::BrokenPact));
+        }
+        let shared_leader = self.shared_leader_war(other);
+        let near_winner = progress(v, other) >= (self.decisions.ally_offer_progress as u32)
+            && shared_leader.is_none_or(|lead| {
+                lead < progress(v, other) + 10
+                    || progress(v, other) >= (self.decisions.ally_progress_limit as u32)
+            });
+        if near_winner {
+            return Err(TreatyVeto::Public(DealRefusalReason::NearVictory));
+        }
+        if self.alliance_exit_hysteresis_blocks(other) {
+            return Err(TreatyVeto::Private);
+        }
+        Ok(())
+    }
+
     fn response_base_score(
         &self,
         other: TeamId,
@@ -758,6 +920,9 @@ impl Planner<'_> {
         if (oath_target == Some(other) && kind == TreatyKind::Alliance)
             || (kind == TreatyKind::Peace && !self.wants_peace(other))
         {
+            if kind == TreatyKind::Alliance {
+                self.alliance_hard_veto(other)?;
+            }
             let score = -100;
             if let Some(details) = explanation {
                 details
@@ -774,9 +939,13 @@ impl Planner<'_> {
     /// Alliance count after each earlier accepted offer. When `stop_before` is set, stops before a
     /// hypothetical incoming proposal's `(Reverse(first_score), id)` sort key so `suggest_deal_gold`
     /// quotes against the exact `TreatyBudget` and `gold_left` left by earlier acceptances.
+    /// When `skip_team` is set (e.g., a coalition target whose automatic `pact::launch` war
+    /// declaration must not be hijacked by a response order), proposals from `skip_team` are left
+    /// unanswered.
     pub(crate) fn prepare_and_answer_incoming(
         &mut self,
         stop_before: Option<(std::cmp::Reverse<i32>, legatum_core::diplomacy::ProposalId)>,
+        skip_team: Option<TeamId>,
     ) -> (TreatyBudget, Vec<Order>, BTreeSet<TeamId>) {
         let v = self.view();
         let oath_target = self.sparta_expedition_target();
@@ -793,7 +962,9 @@ impl Planner<'_> {
             .diplomacy
             .proposals
             .iter()
-            .filter(|p| p.needs.contains(&v.team))
+            .filter(|p| {
+                p.needs.contains(&v.team) && skip_team != Some(v.diplomacy.counterparty(p, v.team))
+            })
             .map(|p| {
                 let other = v.diplomacy.counterparty(p, v.team);
                 let accept = Order::RespondToProposal {
@@ -903,6 +1074,41 @@ impl Planner<'_> {
         (budget, decisions, handled)
     }
 
+    /// When we are a member of (or joining this turn) a coalition pact against `pact.target`
+    /// that is launched, facing a Victory Hold, at launch strength, or already defending against
+    /// `pact.target` (`LaunchReason::Attacked`), and we are not yet at War with `pact.target`
+    /// with a legal `DeclareWar`, core's `pact::launch` skips our automatic `DeclareWar` if our
+    /// own orders name `pact.target`. Return `Some(pact.target)` so `plan_diplomacy` skips and
+    /// strips non-war orders naming `pact.target`.
+    fn coalition_launch_target(&self, joining_target: Option<TeamId>) -> Option<TeamId> {
+        let v = self.view();
+        let pact = v.diplomacy.pact.as_ref()?;
+        let in_or_joining = pact.members.contains(&v.team) || joining_target == Some(pact.target);
+        if !in_or_joining
+            || v.teams_at_war(v.team, pact.target)
+            || !self.diplomatic_action_legal(&Order::DeclareWar {
+                against: pact.target,
+                breach: false,
+            })
+        {
+            return None;
+        }
+        let attacked_launch = pact.members.iter().any(|&member| {
+            v.diplomacy.relations.iter().any(|r| {
+                r.between(member, pact.target)
+                    && r.state == RelationState::War
+                    && legatum_core::diplomacy::defender_in(r, member)
+            })
+        });
+        let strength_launch = pact.members.contains(&v.team)
+            && pact.members.len() >= 2
+            && i64::from(pact.strength) * 100
+                >= i64::from(pact.target_strength) * i64::from(pact.launch_percent);
+        let hold_launch = crate::hold::rival_hold_of(v, pact.target).is_some();
+        (pact.launched.is_some() || hold_launch || strength_launch || attacked_launch)
+            .then_some(pact.target)
+    }
+
     pub fn plan_diplomacy(&mut self) {
         let v = self.view();
         if v.diplomacy.legacy {
@@ -918,7 +1124,17 @@ impl Planner<'_> {
         let target = self.diplomatic_target();
         let oath_target = self.sparta_expedition_target();
         let deals = v.diplomacy.deals;
-        let (budget, mut decisions, mut handled) = self.prepare_and_answer_incoming(None);
+        let pledge = self.coalition_pledge();
+        let joining_target = match pledge {
+            Some(Order::Coalition {
+                against,
+                join: true,
+            }) => Some(against),
+            _ => None,
+        };
+        let coalition_clear_target = self.coalition_launch_target(joining_target);
+        let (budget, mut decisions, mut handled) =
+            self.prepare_and_answer_incoming(None, coalition_clear_target);
         let legal = |order: &Order| self.diplomatic_action_legal(order);
         // An ally's war is a call we may decline: join what is worth fighting, stay allied
         // and at Peace with the rest.
@@ -991,6 +1207,7 @@ impl Planner<'_> {
                     with,
                     agreement: legatum_core::diplomacy::Agreement::Security,
                 } if !handled.contains(&with)
+                    && coalition_clear_target != Some(with)
                     && a.cost == 0
                     && (progress(v, with) >= (self.decisions.ally_progress_limit as u32)
                         || v.economy.bankruptcy.is_some()
@@ -1002,19 +1219,26 @@ impl Planner<'_> {
                                 && r.state == RelationState::Alliance
                                 && r.security.as_ref().is_some_and(|t| {
                                     t.coalition_target.is_some_and(|old| {
-                                        !alive(old)
-                                                // A conqueror is still a reason to stand
-                                                // together when its VP dip (threat.rs).
+                                        target == Some(v.team)
+                                            || target == Some(with)
+                                            || ((!alive(old)
+                                                // A conqueror or active pact target is still a
+                                                // reason to stand together when its VP dips.
                                                 || (coalition_pressure(v, old) < 60
-                                                    && self.top_threat_team() != Some(old))
+                                                    && self.top_threat_team() != Some(old)
+                                                    && v.diplomacy
+                                                        .pact
+                                                        .as_ref()
+                                                        .is_none_or(|p| p.target != old))
                                                 || v.standings.iter().any(|s| {
                                                     s.team != old
                                                         && alive(s.team)
                                                         && coalition_pressure(v, s.team)
                                                             > coalition_pressure(v, old)
-                                                })
-                                                || target == Some(v.team)
-                                                || target == Some(with)
+                                                }))
+                                                && !self.coalition_rollover_available(
+                                                    with, old, target,
+                                                ))
                                     })
                                 })
                         })) =>
@@ -1025,11 +1249,16 @@ impl Planner<'_> {
                 Order::BreakTreaty {
                     with,
                     agreement: legatum_core::diplomacy::Agreement::OpenBorders,
-                } if !handled.contains(&with) && closing.contains(&with) => {
+                } if !handled.contains(&with)
+                    && coalition_clear_target != Some(with)
+                    && closing.contains(&with) =>
+                {
                     decisions.push(a.order.clone());
                     handled.insert(with);
                 }
-                Order::ProposeTreaty { to, kind, .. } if !handled.contains(&to) => {
+                Order::ProposeTreaty { to, kind, .. }
+                    if !handled.contains(&to) && coalition_clear_target != Some(to) =>
+                {
                     if oath_target == Some(to) && kind == TreatyKind::Alliance {
                         continue;
                     }
@@ -1313,7 +1542,11 @@ impl Planner<'_> {
             == Some(v.me)
         {
             if deals {
-                offers.extend(self.plan_trade_offers(&handled));
+                let mut skip_trade = handled.clone();
+                if let Some(clear) = coalition_clear_target {
+                    skip_trade.insert(clear);
+                }
+                offers.extend(self.plan_trade_offers(&skip_trade));
             }
             // An offer to a human team can only go out in this AI's slot for that team (one
             // turn in N); offers to AIs can go next turn. Spend a scarce slot first, or a
@@ -1386,8 +1619,20 @@ impl Planner<'_> {
         if deals && let Some(gift) = self.plan_coalition_gift(&declaring) {
             decisions.push(gift);
         }
-        if let Some(pledge) = self.coalition_pledge() {
-            decisions.push(pledge);
+        if let Some(pledge) = pledge {
+            let signing_peace_with_target = matches!(
+                pledge,
+                Order::Coalition {
+                    against,
+                    join: true,
+                } if peace_now.contains(&against)
+            );
+            if !signing_peace_with_target {
+                decisions.push(pledge);
+            }
+        }
+        if let Some(clear_target) = coalition_clear_target {
+            decisions.retain(|o| !non_war_names_target(v, o, clear_target));
         }
         self.orders.extend(decisions);
     }
@@ -1723,7 +1968,7 @@ impl Planner<'_> {
         budget: &TreatyBudget,
         explanation: Option<&mut AllianceExplanation>,
     ) -> Result<i32, crate::deals::TreatyVeto> {
-        use crate::deals::{DealRefusalReason, TreatyVeto};
+        use crate::deals::TreatyVeto;
         // Deals (rules 61, 107): Open Borders and standalone Trade (`deals.rs`).
         if kind == TreatyKind::OpenBorders {
             return self.open_borders_score_with_veto(other);
@@ -1849,19 +2094,7 @@ impl Planner<'_> {
                     && v.economy.bankruptcy.is_none()
                     && v.economy.gold + TREATY_RUNWAY_TURNS * v.economy.gold_per_turn.total.min(0)
                         >= 0;
-                // A partner past 60% is still a fair ally against a leader ten points further
-                // ahead, until the partner itself is near winning (the leave threshold).
-                let near_winner = progress(v, other) >= (self.decisions.ally_offer_progress as u32)
-                    && shared_leader.is_none_or(|lead| {
-                        lead < progress(v, other) + 10
-                            || progress(v, other) >= (self.decisions.ally_progress_limit as u32)
-                    });
-                if betrayed(v, other, v.team) {
-                    return Err(TreatyVeto::Public(DealRefusalReason::BrokenPact));
-                }
-                if near_winner {
-                    return Err(TreatyVeto::Public(DealRefusalReason::NearVictory));
-                }
+                self.alliance_hard_veto(other)?;
                 if !affordable && !fundable {
                     return Err(TreatyVeto::Private);
                 }
@@ -4529,6 +4762,9 @@ mod multifront_tests {
         let mut p = Planner::new(&v, Knobs::for_faction(Faction::Athens), Faction::Athens, 1);
         p.difficulty = legatum_core::AiDifficulty::Hard;
         p.plan_routing = true;
+        // Mark recent active fighting on Team 2's front (without endangering our city) so the
+        // front is live rather than quiet.
+        p.campaigns.plan.war_fights.insert(TeamId(2), v.turn - 1);
         p.campaigns.plan.active = Some(crate::plan::Plan {
             kind: crate::plan::PlanKind::Campaign {
                 against: TeamId(1),
@@ -4623,6 +4859,7 @@ mod multifront_tests {
             1,
         );
         p.difficulty = legatum_core::AiDifficulty::Hard;
+        p.campaigns.plan.war_fights.insert(TeamId(2), v.turn - 1);
         assert!(p.hoard_held());
         // Only the 60g surplus above the held hoard is spendable: 25% of 60 = 15g.
         assert_eq!(p.two_front_truce_cap(), 15);
@@ -4648,6 +4885,11 @@ mod multifront_tests {
             1,
         );
         p_floor.difficulty = legatum_core::AiDifficulty::Hard;
+        p_floor
+            .campaigns
+            .plan
+            .war_fights
+            .insert(TeamId(2), v.turn - 1);
         assert!(p_floor.losing_war(TeamId(2)));
         assert_eq!(p_floor.truce_cap(), 0);
         assert_eq!(p_floor.two_front_truce_cap(), 0);
@@ -4665,6 +4907,11 @@ mod multifront_tests {
             1,
         );
         p_normal.difficulty = legatum_core::AiDifficulty::Normal;
+        p_normal
+            .campaigns
+            .plan
+            .war_fights
+            .insert(TeamId(2), v.turn - 1);
         assert!(p_normal.hoard_held());
         assert!(p_normal.losing_war(TeamId(2)));
         assert_eq!(
@@ -4807,5 +5054,214 @@ mod multifront_tests {
         let p_healthy = make_hard(&v_healthy);
         assert!(!p_healthy.severe_war_reversal(TeamId(1)));
         assert!(!p_healthy.wants_peace(TeamId(1)));
+    }
+
+    #[test]
+    fn coalition_order_collision_drops_leader_offer_so_pact_launches() {
+        use legatum_core::diplomacy::pact::CoalitionPact;
+        use legatum_core::game::{blank_game, spawn_unit};
+        use legatum_core::state::{GameSetup, Map};
+        use legatum_core::{Terrain, player_view, rules, visibility};
+        use std::collections::BTreeMap;
+
+        let make_state = |launched: Option<u32>, leader_hold: bool| {
+            let mut setup = GameSetup::all_ai(77);
+            setup.deals = true;
+            setup.rule_experiments.vp_target = Some(6);
+            setup.players.truncate(3);
+            for p in &mut setup.players {
+                p.faction = Faction::Byzantium;
+            }
+            let mut s = blank_game(&setup, Map::new(30, 14, Terrain::Grassland));
+            for (owner, x) in [(PlayerId(0), 14), (PlayerId(1), 6), (PlayerId(2), 22)] {
+                let settler = spawn_unit(&mut s, owner, UnitKind::Settler, off(x, 7));
+                rules::cities::found_city(&mut s, settler, &mut Vec::new()).unwrap();
+            }
+            // Give Leader 2 VP on a 6-VP target (3.33 VP on 10-VP scale -> pact target) and big army.
+            legatum_core::missions::fixture::score(&mut s, PlayerId(0), 2);
+            if leader_hold {
+                legatum_core::missions::fixture::score(&mut s, PlayerId(0), 4);
+                s.vp_holds.insert(TeamId(0), 1);
+            }
+            for i in 0..4 {
+                spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, off(14, 2 + i));
+            }
+            spawn_unit(&mut s, PlayerId(1), UnitKind::Spearman, off(6, 5));
+            visibility::update_explored(&mut s);
+            let teams = s.teams();
+            let d = s.diplomacy.as_mut().unwrap();
+            d.meet_all(&teams);
+            // Put P1 in the coalition pact against P0 (at Peace, no truce).
+            let mut members = BTreeMap::new();
+            members.insert(TeamId(1), s.turn.saturating_sub(1));
+            d.pact = Some(CoalitionPact {
+                target: TeamId(0),
+                members,
+                formed_turn: s.turn.saturating_sub(1),
+                launched,
+            });
+            // Leader P0 sends a junk OpenBorders proposal to P1 so P1 has an incoming proposal
+            // from pact.target that would normally produce `RespondToProposal { accept: false }`.
+            d.proposals.push(legatum_core::diplomacy::PeaceProposal {
+                settlement: None,
+                explanation: None,
+                id: legatum_core::diplomacy::ProposalId(55),
+                kind: TreatyKind::OpenBorders,
+                from: TeamId(0),
+                to: TeamId(1),
+                proposer: PlayerId(0),
+                created_turn: s.turn,
+                respond_by: s.turn + 2,
+                relation_version: 0,
+                gold: 0,
+                gold_per_turn: 0,
+                food_per_turn: 0,
+                resources: Vec::new(),
+                consents: vec![TeamId(0)],
+                needs: vec![TeamId(1)],
+                required_teams: vec![TeamId(0), TeamId(1)],
+            });
+            s
+        };
+
+        // 1. Launched pact + leader offer: member drops RespondToProposal and pact::launch declares War.
+        let s_launched = make_state(Some(0), false);
+        let v_launched = player_view(&s_launched, PlayerId(1));
+        let mut p_launched = Planner::new(
+            &v_launched,
+            Knobs::for_faction(Faction::Byzantium),
+            Faction::Byzantium,
+            1,
+        );
+        p_launched.difficulty = legatum_core::AiDifficulty::Hard;
+        p_launched.plan_diplomacy();
+        assert!(
+            !p_launched
+                .orders
+                .iter()
+                .any(|o| non_war_names_target(&v_launched, o, TeamId(0))),
+            "launched pact member must drop non-war orders naming pact.target: {:?}",
+            p_launched.orders
+        );
+        let mut turn_orders = BTreeMap::new();
+        turn_orders.insert(PlayerId(1), p_launched.orders.clone());
+        let (after_launched, _) = legatum_core::resolve_turn(&s_launched, &turn_orders);
+        let d_after = after_launched.diplomacy.as_ref().unwrap();
+        assert!(
+            d_after.at_war(TeamId(1), TeamId(0)),
+            "pact::launch must declare War for member once RespondToProposal is dropped"
+        );
+        assert!(
+            d_after
+                .pact
+                .as_ref()
+                .is_some_and(|p| p.members.contains_key(&TeamId(1))),
+            "member must remain in the launched pact instead of lapsing on the next turn"
+        );
+
+        // 2. Unlaunched pact + Leader on Victory Hold + leader offer: drops RespondToProposal & launches!
+        let s_hold = make_state(None, true);
+        let v_hold = player_view(&s_hold, PlayerId(1));
+        let mut p_hold = Planner::new(
+            &v_hold,
+            Knobs::for_faction(Faction::Byzantium),
+            Faction::Byzantium,
+            1,
+        );
+        p_hold.difficulty = legatum_core::AiDifficulty::Hard;
+        p_hold.plan_diplomacy();
+        assert!(
+            !p_hold
+                .orders
+                .iter()
+                .any(|o| non_war_names_target(&v_hold, o, TeamId(0))),
+            "Hold-pact member must drop non-war orders naming pact.target: {:?}",
+            p_hold.orders
+        );
+        let mut hold_orders = BTreeMap::new();
+        hold_orders.insert(PlayerId(1), p_hold.orders.clone());
+        let (after_hold, _) = legatum_core::resolve_turn(&s_hold, &hold_orders);
+        assert!(
+            after_hold
+                .diplomacy
+                .as_ref()
+                .unwrap()
+                .at_war(TeamId(1), TeamId(0)),
+            "Hold pact must launch and declare War when RespondToProposal is dropped"
+        );
+
+        // 3. Unlaunched pact + another member (Team 2) defending a war declared by Team 0
+        //    (`LaunchReason::Attacked`): Team 1 drops RespondToProposal and pact::launch declares War.
+        let mut s_attacked = make_state(None, false);
+        {
+            let d = s_attacked.diplomacy.as_mut().unwrap();
+            d.pact
+                .as_mut()
+                .unwrap()
+                .members
+                .insert(TeamId(2), s_attacked.turn.saturating_sub(1));
+            let rel = d
+                .relations
+                .iter_mut()
+                .find(|r| r.between(TeamId(0), TeamId(2)))
+                .unwrap();
+            rel.state = RelationState::War;
+            rel.declarers = vec![TeamId(0)];
+        }
+        let v_attacked = player_view(&s_attacked, PlayerId(1));
+        let mut p_attacked = Planner::new(
+            &v_attacked,
+            Knobs::for_faction(Faction::Byzantium),
+            Faction::Byzantium,
+            1,
+        );
+        p_attacked.difficulty = legatum_core::AiDifficulty::Hard;
+        p_attacked.plan_diplomacy();
+        assert!(
+            !p_attacked
+                .orders
+                .iter()
+                .any(|o| non_war_names_target(&v_attacked, o, TeamId(0))),
+            "Attacked-pact member must drop non-war orders naming pact.target: {:?}",
+            p_attacked.orders
+        );
+        let mut attacked_orders = BTreeMap::new();
+        attacked_orders.insert(PlayerId(1), p_attacked.orders.clone());
+        let (after_attacked, _) = legatum_core::resolve_turn(&s_attacked, &attacked_orders);
+        let d_attacked = after_attacked.diplomacy.as_ref().unwrap();
+        assert!(
+            d_attacked.at_war(TeamId(1), TeamId(0)),
+            "Attacked pact must launch and declare War when RespondToProposal is dropped"
+        );
+        assert!(
+            d_attacked
+                .pact
+                .as_ref()
+                .is_some_and(|p| p.members.contains_key(&TeamId(1))),
+            "member must remain in the Attacked-launched pact"
+        );
+
+        // 4. Control: unlaunched pact, NO Hold/Attacked, below launch strength -> RespondToProposal still emitted.
+        let s_idle = make_state(None, false);
+        let v_idle = player_view(&s_idle, PlayerId(1));
+        let mut p_idle = Planner::new(
+            &v_idle,
+            Knobs::for_faction(Faction::Byzantium),
+            Faction::Byzantium,
+            1,
+        );
+        p_idle.difficulty = legatum_core::AiDifficulty::Hard;
+        p_idle.plan_diplomacy();
+        assert!(
+            p_idle.orders.iter().any(|o| matches!(
+                o,
+                Order::RespondToProposal {
+                    proposal,
+                    ..
+                } if *proposal == legatum_core::diplomacy::ProposalId(55)
+            )),
+            "unlaunched non-Hold pact below launch strength should still answer incoming proposals: {:?}",
+            p_idle.orders
+        );
     }
 }

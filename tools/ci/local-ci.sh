@@ -51,6 +51,7 @@ step "Test groups cover every target" python3 tools/ci/rust_test_groups.py check
 step "App test shards cover every test file" node tools/ci/app_test_shard.mjs check 5
 step "Rust format" cargo fmt --all --check
 step "Rust lint (clippy --all-targets)" cargo clippy --workspace --all-targets -- -D warnings
+step "Rust lint (3D map)" cargo clippy -p legatum-render --all-targets --features landscape -- -D warnings
 step "Doctests" cargo test --workspace --doc
 for g in $(python3 tools/ci/rust_test_groups.py names | tr -d '[]",'); do
   step "Rust tests: $g" rust_group "$g"
