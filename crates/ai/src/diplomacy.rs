@@ -916,6 +916,59 @@ impl Planner<'_> {
         !hold_emergency
     }
 
+    /// Hard: whether `with` is a useful ally in an active shared war against a living
+    /// third-party enemy (`with` has a non-token public army — at least 5% of that enemy's
+    /// army — and either observed reach within 16 hexes or counted coalition pact membership
+    /// against that enemy). Strictly `PlayerView`-only.
+    fn useful_shared_war_ally(&self, with: TeamId) -> bool {
+        if self.difficulty != legatum_core::AiDifficulty::Hard {
+            return false;
+        }
+        let v = self.view();
+        let partner_army = strength(v, with);
+        if partner_army <= 0 {
+            return false;
+        }
+        let alive = |team: TeamId| v.players.iter().any(|p| p.team == team && p.alive);
+        v.standings.iter().any(|s| {
+            let enemy = s.team;
+            if enemy == v.team || enemy == with || !alive(enemy) {
+                return false;
+            }
+            if !v.teams_at_war(v.team, enemy) || !v.teams_at_war(with, enemy) {
+                return false;
+            }
+            let enemy_army = strength(v, enemy);
+            if partner_army * 20 < enemy_army {
+                return false;
+            }
+            let in_pact = v
+                .diplomacy
+                .pact
+                .as_ref()
+                .is_some_and(|p| p.target == enemy && p.members.contains(&with));
+            in_pact || self.helper_reach_percent(with, enemy) > 0
+        })
+    }
+
+    /// Hard: keep an Alliance with a useful shared-war ally rather than breaking it mid-war
+    /// for local `containment_target` or a lapsed `coalition_target`, while preserving
+    /// victory, betrayal, insolvency, and Sparta oath exits.
+    fn keep_useful_shared_war_ally(&self, with: TeamId, oath_target: Option<TeamId>) -> bool {
+        if !self.useful_shared_war_ally(with) {
+            return false;
+        }
+        let v = self.view();
+        let victory_exit = progress(v, with) >= (self.decisions.ally_progress_limit as u32)
+            || crate::hold::rival_hold_of(v, with).is_some()
+            || coalition_target(v) == Some(with)
+            || v.diplomacy.pact.as_ref().is_some_and(|p| p.target == with);
+        let betrayal_or_insolvency = v.economy.bankruptcy.is_some()
+            || betrayed(v, with, v.team)
+            || oath_target == Some(with);
+        !victory_exit && !betrayal_or_insolvency
+    }
+
     pub(crate) fn diplomatic_action_legal(&self, order: &Order) -> bool {
         if matches!(order, Order::ProposeTreaty { to, .. } if would_counter(self.view(), *to)) {
             return false;
@@ -1267,6 +1320,7 @@ impl Planner<'_> {
                 } if !handled.contains(&with)
                     && coalition_clear_target != Some(with)
                     && a.cost == 0
+                    && !self.keep_useful_shared_war_ally(with, oath_target)
                     && (progress(v, with) >= (self.decisions.ally_progress_limit as u32)
                         || v.economy.bankruptcy.is_some()
                         || self.containment_target() == Some(with)

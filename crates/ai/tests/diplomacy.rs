@@ -2225,3 +2225,250 @@ fn anti_blink_war_quote_monotonicity_next_turn_consistency_and_pact_hold_refusal
         "active rival VictoryHold must refuse Peace even with 20 GPT"
     );
 }
+
+#[test]
+fn hard_keeps_useful_shared_war_ally_and_preserves_exits() {
+    let mut s = four_team_coalition_game();
+    // Free-exit Alliance between Team 0 and Team 1 whose original coalition_target (Team 2)
+    // has lapsed (0 VP), while both Team 0 and Team 1 are at War with Team 3 (living, reachable,
+    // and Team 1 has a real army).
+    {
+        let r01 = relation_mut(&mut s, 0, 1);
+        r01.state = RelationState::Alliance;
+        r01.effective_turn = 10;
+        r01.security = Some(diplomacy::SecurityTreaty {
+            id: 1,
+            started_turn: 10,
+            protected_until: 25,
+            coalition_target: Some(TeamId(2)),
+        });
+    }
+    for pair in [(0, 3), (1, 3)] {
+        let r = relation_mut(&mut s, pair.0, pair.1);
+        r.state = RelationState::War;
+        r.effective_turn = 35;
+        r.war_id = Some(9);
+        r.declarers = vec![TeamId(0)];
+    }
+    let breaks_team_1 = |v: &PlayerView, diff: AiDifficulty| {
+        let mut brain = ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), diff);
+        brain.orders(v).into_iter().any(|o| {
+            matches!(
+                o,
+                Order::BreakTreaty {
+                    with: TeamId(1),
+                    agreement: legatum_core::diplomacy::Agreement::Security,
+                }
+            )
+        })
+    };
+
+    // 1. Hard holds the useful shared-war ally; Easy and Normal still break the lapsed coalition.
+    let v_base = player_view(&s, PlayerId(0));
+    assert!(
+        !breaks_team_1(&v_base, AiDifficulty::Hard),
+        "Hard must keep a useful ally during an active shared war"
+    );
+    assert!(
+        breaks_team_1(&v_base, AiDifficulty::Easy),
+        "Easy must remain unchanged and break the lapsed coalition"
+    );
+    assert!(
+        breaks_team_1(&v_base, AiDifficulty::Normal),
+        "Normal must remain unchanged and break the lapsed coalition"
+    );
+
+    // 2. Unarmed (paper) ally is NOT held on Hard.
+    let mut s_unarmed = s.clone();
+    s_unarmed.units.retain(|_, u| u.owner != PlayerId(1));
+    assert!(
+        breaks_team_1(&player_view(&s_unarmed, PlayerId(0)), AiDifficulty::Hard),
+        "Hard must not hold an unarmed ally"
+    );
+
+    // 3. Distant ally with no observed reach and no pact is NOT held on Hard.
+    let mut s_distant = flat_game(
+        88,
+        40,
+        24,
+        Terrain::Grassland,
+        &[
+            Faction::Athens,
+            Faction::Switzerland,
+            Faction::India,
+            Faction::Mongols,
+        ],
+    );
+    s_distant.turn = 40;
+    found_cities(
+        &mut s_distant,
+        &[
+            (PlayerId(0), h(4, 6)),
+            (PlayerId(1), h(38, 22)),
+            (PlayerId(2), h(20, 6)),
+            (PlayerId(3), h(10, 6)),
+        ],
+    );
+    spawn_unit(&mut s_distant, PlayerId(0), UnitKind::Spearman, h(5, 6));
+    spawn_unit(&mut s_distant, PlayerId(1), UnitKind::Spearman, h(37, 22));
+    spawn_unit(&mut s_distant, PlayerId(2), UnitKind::Spearman, h(21, 6));
+    spawn_unit(&mut s_distant, PlayerId(3), UnitKind::Spearman, h(11, 6));
+    for p in &mut s_distant.players {
+        p.gold = 400;
+    }
+    visibility::update_explored(&mut s_distant);
+    let teams = s_distant.teams();
+    s_distant.diplomacy.as_mut().unwrap().meet_all(&teams);
+    {
+        let r01 = relation_mut(&mut s_distant, 0, 1);
+        r01.state = RelationState::Alliance;
+        r01.effective_turn = 10;
+        r01.security = Some(diplomacy::SecurityTreaty {
+            id: 1,
+            started_turn: 10,
+            protected_until: 25,
+            coalition_target: Some(TeamId(2)),
+        });
+    }
+    for pair in [(0, 3), (1, 3)] {
+        let r = relation_mut(&mut s_distant, pair.0, pair.1);
+        r.state = RelationState::War;
+        r.effective_turn = 35;
+        r.war_id = Some(9);
+        r.declarers = vec![TeamId(0)];
+    }
+    assert!(
+        breaks_team_1(&player_view(&s_distant, PlayerId(0)), AiDifficulty::Hard),
+        "Hard must not hold an out-of-reach ally with no pact evidence"
+    );
+
+    // 4. Counted coalition pact membership supplies public evidence of reach and holds.
+    let mut s_pact = s_distant.clone();
+    s_pact.diplomacy.as_mut().unwrap().pact = Some(CoalitionPact {
+        target: TeamId(3),
+        members: [(TeamId(0), 34), (TeamId(1), 34)].into_iter().collect(),
+        formed_turn: 34,
+        launched: Some(35),
+    });
+    assert!(
+        !breaks_team_1(&player_view(&s_pact, PlayerId(0)), AiDifficulty::Hard),
+        "Hard holds an armed shared-war ally backed by public coalition pact membership"
+    );
+
+    // 5. Victory exit preserved (ally reaches ally_progress_limit or holds victory).
+    let mut v_vp = v_base.clone();
+    for st in &mut v_vp.standings {
+        st.target = 10;
+        st.vp = if st.team == TeamId(1) { 8 } else { 2 };
+    }
+    assert!(
+        breaks_team_1(&v_vp, AiDifficulty::Hard),
+        "Hard must still break when the shared-war ally nears victory"
+    );
+    let mut s_hold = s.clone();
+    s_hold.vp_holds.insert(TeamId(1), 2);
+    assert!(
+        breaks_team_1(&player_view(&s_hold, PlayerId(0)), AiDifficulty::Hard),
+        "Hard must still break when the shared-war ally holds victory"
+    );
+
+    // 6. Insolvency exit preserved.
+    let mut v_bankrupt = v_base.clone();
+    v_bankrupt.economy.bankruptcy = Some(legatum_core::forecast::BankruptcyForecast {
+        gold: legatum_core::Breakdown::default(),
+        disband: None,
+    });
+    assert!(
+        breaks_team_1(&v_bankrupt, AiDifficulty::Hard),
+        "Hard must still break on bankruptcy"
+    );
+
+    // 7. Betrayal exit preserved.
+    let mut s_betray = s.clone();
+    s_betray
+        .diplomacy
+        .as_mut()
+        .unwrap()
+        .betrayals
+        .push(diplomacy::Betrayal {
+            by: TeamId(1),
+            against: TeamId(0),
+            turn: 38,
+            until: 68,
+        });
+    assert!(
+        breaks_team_1(&player_view(&s_betray, PlayerId(0)), AiDifficulty::Hard),
+        "Hard must still break when the ally has an active betrayal record against us"
+    );
+}
+
+#[test]
+fn easy_and_normal_keep_alliance_war_opportunity_exit_unchanged() {
+    // Reviewer test 3: start at Peace with a free-exit Alliance, a viable campaign against
+    // the ally (alliance_war_opportunity true), no other exit reason, and an unrelated
+    // public leader at 8/10. Easy, Normal, and peaceful Hard must all still take the
+    // opportunity exit cleanly.
+    let mut s = flat_game(
+        91,
+        36,
+        24,
+        Terrain::Grassland,
+        &[Faction::Sparta, Faction::Switzerland, Faction::India],
+    );
+    s.turn = 40;
+    found_cities(
+        &mut s,
+        &[
+            (PlayerId(0), h(4, 6)),
+            (PlayerId(1), h(10, 6)),
+            (PlayerId(2), h(30, 18)),
+        ],
+    );
+    // Strong Spartan army next to weak, unwalled Team 1 city -> viable diplomatic_campaign
+    // and positive alliance_war_opportunity.
+    for pos in [h(5, 6), h(6, 6), h(7, 6), h(8, 6), h(6, 7), h(7, 7)] {
+        spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, pos);
+    }
+    spawn_unit(&mut s, PlayerId(2), UnitKind::Spearman, h(29, 18));
+    for col in 4..=10 {
+        s.map.get_mut(h(col, 6)).unwrap().road = 1;
+    }
+    for p in &mut s.players {
+        p.gold = 400;
+    }
+    visibility::update_explored(&mut s);
+    let teams = s.teams();
+    s.diplomacy.as_mut().unwrap().meet_all(&teams);
+    {
+        let r01 = relation_mut(&mut s, 0, 1);
+        r01.state = RelationState::Alliance;
+        r01.effective_turn = 10; // Free exit (age 30 >= protected window).
+        r01.security = Some(diplomacy::SecurityTreaty {
+            id: 1,
+            started_turn: 10,
+            protected_until: 25,
+            coalition_target: None,
+        });
+    }
+    let mut v = player_view(&s, PlayerId(0));
+    // Unrelated public leader Team 2 at 8/10 VP.
+    for st in &mut v.standings {
+        st.target = 10;
+        st.vp = if st.team == TeamId(2) { 8 } else { 2 };
+    }
+
+    for diff in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+        let mut brain = ScriptedBrain::with_difficulty(Faction::Sparta, 91, PlayerId(0), diff);
+        let orders = brain.orders(&v);
+        assert!(
+            orders.iter().any(|o| matches!(
+                o,
+                Order::BreakTreaty {
+                    with: TeamId(1),
+                    agreement: legatum_core::diplomacy::Agreement::Security,
+                }
+            )),
+            "{diff:?} must keep the peaceful alliance_war_opportunity exit even with an 8/10 leader: {orders:?}"
+        );
+    }
+}
