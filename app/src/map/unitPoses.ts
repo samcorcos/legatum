@@ -733,7 +733,7 @@ export function unitPoser() {
   let giving: ReturnType<typeof givingWay> | undefined;
   let allied: Allied = (a, b) => a === b;
   let last = 0;
-  let played: { plan: CombatPlan; t: number } | undefined;
+  let played: { plan: CombatPlan; t: number; speed: number } | undefined;
   return {
     /** The units to name, when they differ from the last call's. */
     cast(input: RenderInput): UnitPiece[] | undefined {
@@ -766,10 +766,11 @@ export function unitPoser() {
       const small = new Set(view.cities.filter(c => c.visible && c.population < WIDE_FROM).map(c => hexKey(c.pos)));
       // How far the fight went on since the last frame, on its own clock, which may run faster than the frames.
       const same = !!fx && played?.plan === fx.plan, went = same ? Math.max(0, fx.t - played!.t) : 0;
-      // The frame after a replay also covers what was left of it, or a fast replay would end with someone still turning.
-      const unseen = !fx && played ? Math.max(0, played.plan.total - played.t) : 0;
+      // A replay that ran out between two frames ran to its end: the first frame without it covers what was left. One cut off before that did not.
+      const speed = same && dt > 0 && went > 0 ? went / dt : played?.speed ?? 1, rest = !fx && played ? Math.max(0, played.plan.total - played.t) : 0;
+      const unseen = rest <= dt * Math.max(1, speed) * 1.2 ? rest : 0;
       const cut = played !== undefined && played.plan !== fx?.plan;
-      played = fx ? { plan: fx.plan, t: fx.t } : undefined;
+      played = fx ? { plan: fx.plan, t: fx.t, speed: same ? speed : 1 } : undefined;
       const beats = fx && beatsOf(fx.plan), waits = fx && waitsOf(fx.plan);
       shown.members.forEach((member, index) => {
         const { unit: u, death } = member;
@@ -795,7 +796,7 @@ export function unitPoser() {
           m.slip = input.reducedMotion || !arrives && Math.hypot(gap.x, gap.y) > HEX_SIZE * 0.95 ? { x: 0, y: 0 } : gap;
         }
         m.enters = wait?.strike && step!.to;
-        const keep = Math.exp(-Math.max(dt, went) / SLIP_MS);
+        const keep = Math.exp(-Math.max(dt, went, unseen) / SLIP_MS);
         m.slip = input.reducedMotion || Math.hypot(m.slip.x, m.slip.y) * keep < 0.05 ? { x: 0, y: 0 } : { x: m.slip.x * keep, y: m.slip.y * keep };
         m.state = state;
         m.at = { x: still.x + m.slip.x, y: still.y + m.slip.y };
@@ -810,9 +811,7 @@ export function unitPoser() {
         const beat = running.find(b => b.clip === Clip.Strike || t >= b.at) ?? running[0];
         // A second attack may begin exactly as the winner arrives.
         const fighting = beat && (!wait || t < wait.until || (wait.strike && t === wait.end && beat !== wait.strike));
-        const water = isWaterTerrain(view.tiles[home]?.terrain),
-          // A winner cut off with some way still to go turns as he goes it, or he would slide in sideways.
-          comes = broken && Math.hypot(m.slip.x, m.slip.y) > HEX_SIZE * 0.1, spent = Math.max(dt, went, leg || comes ? 0 : unseen);
+        const water = isWaterTerrain(view.tiles[home]?.terrain), spent = Math.max(dt, went, leg ? 0 : unseen);
         const rolls = !water && !input.reducedMotion && DIPS[u.kind as UnitKind] !== undefined, rests = restsAt(u.kind as UnitKind);
         // Going aboard or ashore, it goes on the way it was drawn.
         if (!rolls) {

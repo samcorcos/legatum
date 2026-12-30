@@ -1028,20 +1028,25 @@ it('is turned back in time however many frames were skipped, and however fast it
   }
 });
 
-it('has a winner who walked in turned back in time however many frames were skipped, unless he still has some way to go', () => {
+it('stands a winner at rest when the replay runs out between two frames, and turns him gently when it is cut off', () => {
   for (const to of AROUND) for (const rate of [1, 2, 4]) {
     const fallen = unit(2, 'Spearman', 1, to), won = duel(), total = 3560;
     const f = drive('Tank', to, [won.moves.get(1)![0]!.t0, won.moves.get(1)![0]!.t1], total,
       { clashes: [{ ...won.clashes[0]!, from: pt(37), to: pt(to) }], deaths: [{ ...won.deaths[0]!, unit: fallen }], ghosts: new Map([[2, fallen]]) });
     const after = quiet(v => { v.units = [unit(1, 'Tank', 0, to)]; });
     for (let from = 2700; from < total; from += 30) {
-      const run = player(), who = `to ${to} from ${from} at ${rate}x`;
-      for (let t = 1400; t <= from; t += 10) run.show(f.at(t), 10 / rate);
-      let row = run.show(after(), (total - from) / rate).get(1)!;
-      const way = Math.hypot(row.x - pt(to).x, row.y - pt(to).y);
-      if (from >= 3050) expect(way, who).toBeLessThan(1);
-      if (way < HEX_SIZE * 0.1 - 0.01) expect(drawnWay(row), who).toBeCloseTo(RESTS, 6);
-      for (let ms = 0; ms < 430; ms += 10) row = run.show(after(), 10).get(1)!;
+      const who = `to ${to} from ${from} at ${rate}x`, start = () => { const run = player(); let row: Row; for (let t = 1400; t <= from; t += 10) row = run.show(f.at(t), 10 / rate).get(1)!; return { run, row: row! }; };
+      const out = start().run.show(after(), (total - from) / rate).get(1)!;
+      expect(drawnWay(out), who).toBeCloseTo(RESTS, 6);
+      expect(Math.hypot(out.x - pt(to).x, out.y - pt(to).y), who).toBeLessThan(0.3);
+      // Cut off instead: no jump, and at rest soon.
+      if (total - from < 100) continue;
+      let { run, row } = start();
+      for (let ms = 0; ms < 820; ms += 10) {
+        const next = run.show(after(), 10).get(1)!;
+        expect(Math.abs(wrap(drawnWay(next) - drawnWay(row))), `${who}, cut off`).toBeLessThan(Math.PI * 1.5 * 10 / 415);
+        row = next;
+      }
       expect(drawnWay(row), who).toBeCloseTo(RESTS, 6);
     }
   }
@@ -1049,7 +1054,7 @@ it('has a winner who walked in turned back in time however many frames were skip
 
 it('takes a new order in the middle of its turn without a jump, whichever way it goes', () => {
   // Every first and second direction, so that some cross the angle opposite to how it rests.
-  for (const first of AROUND) for (const second of [-17, -16, -1, 1, 16, 17].map(d => first + d)) for (const after of [20, 200, 500]) {
+  for (const first of AROUND) for (const second of Array.from({ length: 35 }, (_, i) => first + i - 17).filter(n => n !== first)) for (const after of [20, 200, 500]) {
     if (Math.hypot(pt(second).x - pt(first).x, pt(second).y - pt(first).y) > HEX_SIZE * 1.8) continue;
     const { rows, ends } = march('FieldCannon', [37, first].map(hex), 10, { after, path: [first, second].map(hex) });
     for (let i = 1; i < rows.length; i++) if (rows[i]!.t > ends - 100)
