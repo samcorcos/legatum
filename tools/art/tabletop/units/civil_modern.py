@@ -554,8 +554,11 @@ def remake_settler(pack, J):
     skirts, tassels = [7, 8, 10, 11], range(99, 127)
     small = [k for k in np.unique(fig.part[0]).tolist() if (fig.part[0] == k).sum() < 11]
     fig.drop([1, 2, 3, 5, 6, 21, 31, 64, 69, 72, 78, 93, 94, 83, 101, *skirts, *small], far=[16, 15, 48, 51, 52, 63, 66, 71, 87, *tassels[::2]])
-    fringe = ~np.isin(fig.part[1], tassels[::2])
-    fig.levels[1][0].f, fig.part[1] = fig.levels[1][0].f[fringe], fig.part[1][fringe]
+    middle = fig.levels[1][0]
+    place = np.unique(middle.v['p'].round(2), axis=0, return_inverse=True)[1].ravel()[middle.f]
+    alone = (np.bincount(place.ravel())[place] == 1).all(1) & (middle.v['p'][middle.f][..., 2].max(1) < 28)  # Scraps of the old skirts: a knee carried one out through the new.
+    keep = ~np.isin(fig.part[1], tassels[::2]) & ~alone
+    middle.f, fig.part[1] = middle.f[keep], fig.part[1][keep]
     fig.thin(0, {4: 710, 27: 390} | {k: 12 for k in tassels})
     fig.thin(1, {4: 460, 27: 130} | {k: 10 for k in tassels})
     fig.thin(2, {17: 130, 4: 120, 27: 60})
