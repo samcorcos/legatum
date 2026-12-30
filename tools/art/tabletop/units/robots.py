@@ -273,6 +273,9 @@ SIDEWAYS = AHEAD  # and, along a limb, across it
 
 BODY, TURRET, GUN = 1, 2, 3
 LEGS = [(1, 1), (-1, 1), (1, -1), (-1, -1)]  # left or right, ahead or behind
+# Opposite corners lift together. Each handover has a short interval on all four pads.
+LIFT = (0.25, 0.75, 0.75, 0.25)
+SWING = 7 / 16
 WAY = np.array([0.76, 0.65])
 WAY = WAY / np.linalg.norm(WAY)
 HIP, KNEE, ANKLE = (8.8, 13.0), (15.1, 8.3), (16.2, 2.6)  # how far out, how high
@@ -557,24 +560,24 @@ def moves():
         return stand(body, 20 * ease(0.2, 0.8, t), -11 * ease(0.1, 0.8, t) + 3 * jolt, 0, feet)
 
     def march(t):
-        # A trot on a stone that travels: two feet across from each other bear the hull while the other two swing. The swing starts behind,
-        # heel first, reaches out ahead and draws back as it lands, as a trotting robot's does. Twice round in the clip: one full trot a hex.
-        g = 2 * t % 1
-        feet = [np.eye(4)] * 4
-        swing = [0.0, 0.0]
-        for pair, start in enumerate((0.02, 0.52)):
-            x = (g - start) % 1 / 0.44
-            if x < 1:
-                up = math.sin(math.pi * x)
-                swing[pair] = up
-                for k in ((0, 3), (1, 2))[pair]:
-                    ahead = -2.6 * math.sin(math.tau * x) * (0.9 if x < 0.5 else 1.15)
-                    feet[k] = step_(k, ahead, 3.3 * up ** 1.2, -20 * math.sin(math.pi * min(2 * x, 1)) + 13 * math.sin(math.pi * max(2 * x - 1, 0)))
-        a, b = swing
-        # The hull rides up over the legs that bear it, sinks as the next two land, and leans off the side in the air.
-        body = shift(0.45 * (b - a), 0.35 * math.sin(2 * math.tau * g), 0.55 * (a + b) - 0.75) @ about(middle, 1, 2.2 * (a - b)) @ about(middle, 0, 1.5 * math.sin(2 * math.tau * g + 0.6))
-        # The station holds its aim while the hull works under it.
-        return stand(body, 1.2 * (b - a), -1.3 * math.sin(2 * math.tau * g + 0.6), 0, feet)
+        # One round per hex. At rest the pads already reach the rim, so most of the stroke runs in towards the hull.
+        feet = []
+        for k, (_, end) in enumerate(LEGS):
+            phase = (t - LIFT[k]) % 1
+            if phase < SWING:
+                x = phase / SWING
+                step = ease(0, 1, x)
+                high = 4.5 * math.sin(math.pi * x) ** 1.5
+                pitch = -14 * math.sin(math.tau * x)
+            else:
+                step = (1 - phase) / (1 - SWING)
+                high = pitch = 0.
+            feet.append(step_(k, 7.8 * (step - 0.5) - 3.2 * end, high, pitch))
+        # The hull rides up slightly between handovers. The gun stays trained on the target.
+        rise = math.cos(math.tau * t) ** 2
+        nod = 0.8 * math.sin(2 * math.tau * t)
+        body = shift(0, 0, 0.28 * rise) @ about(middle, 0, nod)
+        return stand(body, lift=-nod, feet=feet)
 
     def idle(t):
         # It looks to one side, holds, then to the other, and the gun follows its eyes up and down.
@@ -583,7 +586,7 @@ def moves():
 
     clip("strike", 36, strike, hit=0.35, seconds=1.0)
     clip("fall", 30, fall, seconds=0.7)
-    clip("march", 48, march, seconds=1.6, stride=124.708, loop=True)
+    clip("march", 48, march, seconds=0.5, stride=62.354, loop=True)
     clip("idle", 24, idle, seconds=11.0, loop=True)
     return np.stack(rows).astype("<f4"), clips
 
@@ -941,16 +944,29 @@ def likeness(unit, sheet, near):
 
 
 def sound(unit, poses, clips, corners, holds):
-    """What must hold in every row: the feet that carry weight stay where they stand, and each rod ends inside its drone."""
+    """What must hold in every row: the pads that carry weight lie flat, and each rod ends inside its drone."""
     if unit == "walker":
         still = np.eye(3, 4)
         for name in ("strike", "idle", "march"):
             rows = poses[clips[name]["first"]:][:clips[name]["count"]]
-            down = np.stack([abs(rows[:, 6 + 3 * k] - still).max((1, 2)) < 1e-6 for k in range(4)], 1)
-            if name == "march":
-                assert (down.sum(1) >= 2).all() and (~down).any(0).all(), "it takes a step it cannot stand on"
-            else:
-                assert down.all(), f"a foot slides in its {name}"
+            feet = rows[:, 6::3]
+            if name != "march":
+                assert np.abs(feet - still).max() < 1e-6, f"a foot slides in its {name}"
+                continue
+            center = rows[:, BODY] @ [0, 0, 12.5 + STONE, 1]
+            assert np.abs(center[:, 2] - (12.5 + STONE)).max() < 0.3, "the hull dips or bounces"
+            # At every handover one diagonal pair must stay flat across the gap between rows.
+            down = np.abs(feet[:, :, 2, 3]) < 1e-6
+            assert np.array_equal(down, down[:, ::-1]), "opposite feet must lift together"
+            assert ((down & np.roll(down, -1, axis=0)).sum(1) >= 2).all(), "the hull loses support"
+            assert np.allclose(feet[down, :, :3], still[:, :3]), "a loaded foot tips"
+            for k, start in enumerate(LIFT):
+                phase = (np.arange(len(rows)) / len(rows) - start) % 1
+                assert np.array_equal(down[:, k], (phase == 0) | (phase >= SWING)), "a foot misses its beat"
+                y = feet[:, k, 1, 3]
+                support = down[:, k] & np.roll(down[:, k], -1)
+                back = (y - np.roll(y, -1))[support]
+                assert back.sum() > 7 and back.min() > 0, "a supporting pad must sweep back"
         # Each limb still meets the next one: hip to hull, knee to thigh, ankle to foot.
         for k, one in enumerate(LEGS):
             points = [np.append(p + [0, 0, STONE], 1) for p in leg_points(one)[0]]
@@ -1030,6 +1046,9 @@ def build(unit):
     }
     manifest = {**old, "bones": poses.shape[1], "poses": len(poses), "clips": clips}
     if unit == "walker":
+        manifest["gait"] = {"cycles": 1, "passes": True, "feet": [
+            {"bones": [4 + 3 * k, 5 + 3 * k, 6 + 3 * k], "lift": start, "swing": SWING} for k, start in enumerate(LIFT)
+        ]}
         # As its painting shows it: the front turned to the player, with no leg before it.
         manifest["base"] = {**old["base"], "rest": -0.45}
     manifest["models"] = {unit: {"high": round(float(p[:, 2].max()), 3), "levels": levels, "radius": round(float(np.hypot(p[:, 0], p[:, 1]).max()), 3)}}

@@ -8,6 +8,7 @@
   instead of sliding into itself, which can't be seen at 10 to 20%.
 - **True proportions are thin.** The first drones were a third larger than the old ones and still weaker at 1.25x, because real arms and
   legs are thin. They needed 15 to 50% more thickness and a paler coat. Compare at 1.25x and 2.4x before close-ups.
-- **A clip that already plants its feet doesn't want a `gait` in the manifest.** The renderer then holds a standing leg in pose zero, and
-  this machine's knees flex under a hull that rides up and down. Without a `gait` the clip plays as authored.
+- **Give the Hunter-Killer room to step.** Its pads already reach the rim at rest. Draw each towards the middle of the stone for
+  most of its stroke and lift opposite corners together. With `passes: true` in the gait, the renderer keeps the supporting pads
+  moving back under the hull. Without it the renderer holds each supporting leg in pose zero.
 - `flight::prepare` now takes a pack with a bone for each body too. The three drones dive and fall one after another.
