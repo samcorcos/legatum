@@ -46,7 +46,7 @@ for (const size of SIZES) test.describe(`desktop frame at ${size.width}×${size.
     // What the advisor's lessons point at is on the frame: Cities at the top, the lens on the minimap.
     await expect(page.locator('.d-strip [data-testid="cities-button"]')).toBeVisible();
     await expect(page.locator('.minimap .lens-toggle')).toBeVisible();
-    await expect(block).toHaveAttribute('aria-label', 'Next decision: Bern (choose production)');
+    await expect(block).toHaveAttribute('aria-label', 'Next decision: Athens (choose production)');
 
     // Three fixed places: the strip along the top, the console along the foot with the minimap in its left corner
     // and the turn block at its right end.

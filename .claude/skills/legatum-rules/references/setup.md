@@ -12,7 +12,7 @@ once all factions are in use, a repeated draw is limited to the least-used facti
 `GameSetup::all_ai` seats eight distinct factions from the original nine-faction pool, rotating the omitted faction with the seed; Egypt is selected explicitly in the app or test setups so established seeded tapes do not change
 (`crates/core/src/state.rs::GameSetup::all_ai`).
 
-New app lobbies default every AI seat to **Hard**. The single game-wide AI level is stored under the release-independent `legatum.lobby.difficulty` key; Normal remains an explicit choice. The game view
+New app lobbies select **Athens** for your own seat, solo and hosted (2026-12-30, #4173; `crates/client/src/lobby.rs::DEFAULT_PEOPLE`); the peoples' order, which the seeded draws use, is unchanged. New app lobbies default every AI seat to **Hard**. The single game-wide AI level is stored under the release-independent `legatum.lobby.difficulty` key; Normal remains an explicit choice. The game view
 exposes each seat's recorded difficulty and Search (Training) flag, shown in Diplomacy and the victory race
 and score ledger (`app/src/lobby.ts::newLobby,rememberDifficulty,buildSetup`,
 `crates/core/src/view.rs::public_view`, `app/src/ui/DiplomacyPanel.tsx`, `app/src/ui/VpTrack.tsx`,
