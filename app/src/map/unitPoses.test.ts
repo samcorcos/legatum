@@ -942,6 +942,39 @@ it('goes no further sideways in a replay that runs faster', () => {
   }
 });
 
+it('keeps its way as it comes ashore or goes aboard, and slides no further sideways', () => {
+  for (const wet of [37, 0]) for (const to of AROUND) for (const total of [1000, 2000]) for (const ms of [10, 1000 / 60]) {
+    const step = { t0: 0, t1: 470, path: [pt(37), pt(to)], from: pt(37), to: pt(to) };
+    const f = frame({ ...plan(), shots: [], clashes: [], deaths: [], ghosts: new Map(), moves: new Map([[1, [step]]]), total }, 0, v => {
+      v.units = [unit(1, 'Tank', 0, to)];
+      v.tiles[wet || to]!.terrain = 'Coast';
+    }), run = player(), goes = Math.atan2(pt(37).x - pt(to).x, pt(to).y - pt(37).y);
+    let was: Row | undefined, aside = 0;
+    for (let t = 0; t <= 470 + ms; t += ms) {
+      const row = run.show(f.at(t), ms).get(1)!;
+      // From the first quarter on, by when it has turned, until it begins to turn back.
+      if (t > 200 && t < 280) expect(Math.abs(wrap(drawnWay(row) - goes)), `${wet ? 'from' : 'to'} the water, ${to} at ${t}`).toBeLessThan(0.15);
+      if (was && t > 200) aside += sideways(was, row);
+      was = row;
+    }
+    if (wet) expect(aside, `ashore to ${to}`).toBeLessThan(4.5);
+  }
+});
+
+it('slides no further sideways when a frame comes late', () => {
+  for (const to of AROUND) for (const gap of [40, 70, 100]) for (let late = 200; late <= 470; late += 10) for (const replay of [false, true]) {
+    const f = drive('Tank', to, [0, 500], 2000), show = quiet(v => { v.units = [unit(1, 'Tank', 0, to)]; }), run = player(), path = [37, to].map(hex);
+    let was: Row | undefined, aside = 0;
+    for (let t = 0; t <= 700; t += t === late ? gap : 10) {
+      const dt = t === late + gap ? gap : 10, k = t / 500;
+      const row = run.show(replay ? f.at(t) : show(k > 0 && k < 1 ? { id: 1, path, elapsed: k, share: glideEase(k, 1) } : undefined), dt).get(1)!;
+      if (was && t > 250) aside += sideways(was, row);
+      was = row;
+    }
+    expect(aside, `to ${to}, ${gap} ms late at ${late}, ${replay ? 'replay' : 'walk'}`).toBeLessThan(3.5);
+  }
+});
+
 it('has a winning machine turned back by the end of the replay, without sliding it sideways', () => {
   // How long the replay goes on after he stops (ms). He waits for the one who fell, or drives the whole way at once.
   for (const drives of [false, true]) for (const over of [410, 660]) for (const to of AROUND) {
@@ -981,16 +1014,16 @@ it('turns back without a jump when its own shot is over only just before it stop
   }
 });
 
-it('is turned back in time however many frames were skipped', () => {
+it('is turned back in time however many frames were skipped, and however fast it plays', () => {
   // The frames stop well before he does, and go on once he stands, or after the replay.
-  for (const [from, to] of [[2930, 3150], [2500, 3400], [3150, 3700]] as const) {
+  for (const rate of [1, 2, 4]) for (const [from, to] of [[2930, 3150], [2500, 3400], [3150, 3700], [2930, 3570], [3300, 3570]] as const) {
     const f = drive('Tank', 20, [2430, 3138], 3560), run = player();
-    for (let t = 2400; t <= from; t += 10) run.show(f.at(t), 10);
-    let row: Row | undefined;
-    for (let t = to; t <= 3560; t += 10) row = run.show(f.at(t), t === to ? to - from : 10).get(1)!;
+    let last = 2400, row: Row | undefined;
+    for (let t = last; t <= from; t += 10) { run.show(f.at(t), 10 / rate); last = t; }
+    for (let t = to; t <= 3560; t += 10) { row = run.show(f.at(t), (t - last) / rate).get(1)!; last = t; }
     // The first picture without the replay.
-    if (to > 3560) row = run.show(quiet(v => { v.units = [unit(1, 'Tank', 0, 20)]; })(), to - from).get(1)!;
-    expect(drawnWay(row!)).toBeCloseTo(RESTS, 6);
+    if (to > 3560) row = run.show(quiet(v => { v.units = [unit(1, 'Tank', 0, 20)]; })(), (to - last) / rate).get(1)!;
+    expect(drawnWay(row!), `${from} to ${to} at ${rate}x`).toBeCloseTo(RESTS, 6);
   }
 });
 
@@ -1037,11 +1070,18 @@ it('has the gunner push until the stop also when a blow is due, and up before it
 });
 
 it('hands nothing on to another machine that takes the place of a gun', () => {
-  const p = player(), show = (kind: string) => quiet(v => { v.units = [unit(1, kind, 0, 34)]; });
-  for (let t = 10; t < 300; t += 10) p.show(show('FieldCannon')({ id: 1, path: [33, 34].map(hex), elapsed: t / 500, share: glideEase(t / 500, 1) }), 10);
-  const drawn = p.show(show('Howitzer')()), row = drawn.get(1)!;
-  expect(row.clip).toBe(REST);
-  expect(drawnWay(row)).toBeCloseTo(RESTS, 6);
+  const show = (kind: string) => quiet(v => { v.units = [unit(1, kind, 0, 34)]; }), path = [33, 34].map(hex), fresh = player().show(show('Howitzer')()).get(1)!;
+  for (const until of [100, 300, 490]) {
+    const p = player();
+    for (let t = 10; t < until; t += 10) p.show(show('FieldCannon')({ id: 1, path, elapsed: t / 500, share: glideEase(t / 500, 1) }), 10);
+    // How it leans, how far its wheels went and where it stands are its own.
+    expect(p.show(show('Howitzer')(), 10).get(1)!, `${until}`).toEqual(fresh);
+    // Also when it takes over on the way.
+    const q = player(), walk = { id: 1, path, elapsed: 0.6, share: glideEase(0.6, 1) };
+    for (let t = 10; t < until; t += 10) q.show(show('FieldCannon')({ id: 1, path, elapsed: t / 500, share: glideEase(t / 500, 1) }), 10);
+    const row = q.show(show('Howitzer')(walk), 10).get(1)!, alone = player().show(show('Howitzer')(walk), 10).get(1)!;
+    expect(row, `${until}, on the way`).toEqual(alone);
+  }
 });
 
 /** The dust of a march from 33 on over `tiles`, frame by frame. */

@@ -59,9 +59,8 @@ interface Member { unit: UnitView; death?: number; atContact?: boolean }
 type Allied = (a: number, b: number) => boolean;
 /** Dust a machine left on a tile, how long ago, and how fast it went (1 is its usual pace). */
 interface Puff { x: number; y: number; ms: number; big: number; seed: number; tile: number }
-/** What a machine that rolls does besides: `Memory` has one only for as long as it is that machine. */
+/** What a machine that rolls does besides, for as long as it rolls. */
 interface Rolling {
-  kind: string;
   /** Which way it is drawn. It turns `from` one angle to `Memory.facing`, or back again, and neither ever jumps by a full turn. */
   way: number; from: number; out: boolean;
   /** Turning back from this march: how long it takes, and when it begins on the clock of a replay. */
@@ -72,7 +71,7 @@ interface Rolling {
   since: number;
   puffs: Puff[];
 }
-interface Memory { at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; rolling?: Rolling; road?: readonly unknown[]; done: number; gone?: Pt; pace: Pt; usual: Pt; left?: boolean }
+interface Memory { kind: string; at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; rolling?: Rolling; road?: readonly unknown[]; done: number; gone?: Pt; pace: Pt; usual: Pt; left?: boolean }
 
 const clamp = (k: number) => Math.max(0, Math.min(1, k));
 const smooth = (k: number) => { const c = clamp(k); return c * c * (3 - 2 * c); };
@@ -755,7 +754,9 @@ export function unitPoser() {
       const towns = new Set(view.cities.map(c => `${c.pos.q},${c.pos.r}`));
       const small = new Set(view.cities.filter(c => c.visible && c.population < WIDE_FROM).map(c => hexKey(c.pos)));
       // How far the fight went on since the last frame, on its own clock, which may run faster than the frames.
-      const went = fx && played?.plan === fx.plan ? Math.max(0, fx.t - played.t) : 0;
+      const same = !!fx && played?.plan === fx.plan, went = same ? Math.max(0, fx.t - played!.t) : 0;
+      // The frame after a replay also covers what was left of it, or a fast replay would end with someone still turning.
+      const left = !fx && played ? Math.max(0, played.plan.total - played.t) : 0;
       played = fx ? { plan: fx.plan, t: fx.t } : undefined;
       const beats = fx && beatsOf(fx.plan), waits = fx && waitsOf(fx.plan);
       shown.members.forEach((member, index) => {
@@ -768,8 +769,9 @@ export function unitPoser() {
         });
         const { middle, still, town, slot, stacked, home, elephant, step, wait, road, leg, moved, fallen } = base;
 
-        const was = memory.get(u.id);
-        const m: Memory = was ? { ...was, slip: { ...was.slip } } : { at: still, state: '', slip: { x: 0, y: 0 }, facing: 0, turn: 0, rolled: 0, done: 0, pace: { x: 0, y: 0 }, usual: { x: 0, y: 0 } };
+        // Another model in its place starts afresh.
+        const before = memory.get(u.id), was = before?.kind === u.kind ? before : undefined;
+        const m: Memory = was ? { ...was, slip: { ...was.slip } } : { kind: u.kind, at: still, state: '', slip: { x: 0, y: 0 }, facing: 0, turn: 0, rolled: 0, done: 0, pace: { x: 0, y: 0 }, usual: { x: 0, y: 0 } };
         // Between a stack's two places, the open hex and a town gate the painted token jumps a little. A body steps across.
         const state = `${!!moved}${slot}${stacked && town}${elephant}`;
         if (was && was.state !== state) {
@@ -791,15 +793,21 @@ export function unitPoser() {
         const beat = running.find(b => b.clip === Clip.Strike || t >= b.at) ?? running[0];
         // A second attack may begin exactly as the winner arrives.
         const fighting = beat && (!wait || t < wait.until || (wait.strike && t === wait.end && beat !== wait.strike));
-        const water = isWaterTerrain(view.tiles[home]?.terrain), spent = Math.max(dt, went);
+        const water = isWaterTerrain(view.tiles[home]?.terrain), spent = Math.max(dt, went, leg ? 0 : left);
         const rolls = !water && !input.reducedMotion && DIPS[u.kind as UnitKind] !== undefined, rests = restsAt(u.kind as UnitKind);
-        if (!rolls) m.rolling = undefined;
-        else if (m.rolling?.kind !== u.kind) {
-          m.rolling = { kind: u.kind, way: rests, from: rests, out: false, since: DUST_APART, puffs: [] };
-          m.turn = 0;
+        // Going aboard or ashore, it goes on the way it was drawn.
+        if (!rolls) {
+          if (m.rolling && m.turn > 0) { m.facing = m.rolling.way; m.turn = 1; }
+          m.rolling = undefined;
+        } else if (!m.rolling) {
+          const out = m.turn > 0, way = out ? rests + short(m.facing - rests) * smooth(m.turn) : rests;
+          m.rolling = { way, from: way, out, since: DUST_APART, puffs: [] };
+          if (out) { m.facing = way; m.turn = 1; }
         }
         const heavy = m.rolling && { ...m.rolling };
         m.rolling = heavy;
+        // The time it began to turn back was one on the clock of that replay only.
+        if (heavy?.back && !same) heavy.back = { ms: heavy.back.ms };
         // When it stops, how long a hex of its march takes, and what comes next: a blow or another step. A walk has no clock of its own.
         const ends = step ? wait?.end ?? step.t1 : 0, hexMs = step ? (step.t1 - step.t0) / (road!.length - 1) : SOLID_PACE.step;
         let after = Infinity, busy = -Infinity;
@@ -807,11 +815,12 @@ export function unitPoser() {
           for (const b of own) if (b.to > ends) after = Math.min(after, starts(b, steps)); else busy = Math.max(busy, b.to);
           for (const s of steps!) if (s.t0 >= ends) after = Math.min(after, s.t0);
         }
-        let ending = false;
+        let ending = false, begun = Infinity;
         if (heavy && leg) {
           if (!step) {
             heavy.back = { ms: TURNS_BACK_MS };
-            ending = (1 - walk!.elapsed) * (road!.length - 1) < TURNS_FROM;
+            begun = (TURNS_FROM - (1 - walk!.elapsed) * (road!.length - 1)) * SOLID_PACE.step;
+            ending = begun > 0;
           } else if (after < ends + TURNS_BACK_MS) heavy.back = undefined;
           else {
             // It is done turning when the replay ends, also when it stops late, such as a winner who moves in.
@@ -910,8 +919,8 @@ export function unitPoser() {
           } else if (!fallen) {
             if (heavy.out) { heavy.out = false; heavy.from = heavy.way + short(rests - heavy.way); m.facing = heavy.way; m.turn = 1; }
             const { ms, at } = heavy.back ?? { ms: RETURN_MS };
-            // However many frames were skipped, it is as far as the clock of the replay says.
-            m.turn = clamp(Math.min(m.turn - spent / ms, fx && at !== undefined ? 1 - (t - at) / ms : 1));
+            // However many frames were skipped, it is as far as the clock says, and no further: it still moves.
+            m.turn = clamp(at === undefined ? m.turn - Math.min(spent, begun) / ms : Math.min(m.turn, 1 - (t - at) / ms));
           }
           heavy.way = heavy.from + (m.facing - heavy.from) * smooth(m.turn);
         } else {
