@@ -1152,10 +1152,15 @@ fn an_ai_never_voids_its_own_peace_by_burning_a_city() {
 
 #[test]
 fn an_ai_counts_the_conquests_still_remembered_when_the_city_is_gone() {
-    // Two old conquests are forgotten before a city of 5 has burned: nobody unites over one more.
-    let World { mut s, .. } = three_taken(2, false);
-    assert_eq!(burned(&s, A, AiDifficulty::Hard), []);
-    let turn = s.turn + 3 - limited_wars::CONQUEST_TURNS;
-    s.diplomacy.as_mut().unwrap().limited.conquests[0].turn = turn;
-    assert!(!burned(&s, A, AiDifficulty::Hard).is_empty());
+    // Cities of 4 are gone in four turns. Two older conquests forgotten by then unite nobody.
+    let World { mut s, b } = three_taken(2, false);
+    for id in &b[1..] {
+        s.cities.get_mut(id).unwrap().population = 4;
+    }
+    for (forgotten_in, burns) in [(3, true), (4, true), (5, false)] {
+        let turn = s.turn + forgotten_in - limited_wars::CONQUEST_TURNS;
+        s.diplomacy.as_mut().unwrap().limited.conquests[0].turn = turn;
+        let burning = burned(&s, A, AiDifficulty::Hard);
+        assert_eq!(!burning.is_empty(), burns, "{forgotten_in}");
+    }
 }
