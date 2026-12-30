@@ -302,6 +302,11 @@ describe('urgent news in This Turn (#4132)', () => {
     expect($('.urgent-label')?.textContent).toBe('Spearman stopped exploring');
     news([{ type: 'UnitDisbanded', unit: id, owner: 0, reason: 'Treasury ran dry, 4 Gold short of upkeep' }]);
     expect($('.urgent-label')?.textContent).toBe('Spearman disbanded');
+    const guard: Event = { type: 'GuardLeft', unit: id, owner: 0, unit_kind: 'Spearman', city: 1, city_owner: 1, at, lost: true, why: 'AllianceEnded' };
+    news([guard]);
+    expect($('.urgent-label')?.textContent).toBe('Spearman disbanded');
+    news([{ ...guard, lost: false }]);
+    expect($('.urgent-news')).toBeNull();
     news([{ type: 'UnitDisbanded', unit: id, owner: 0, reason: 'Disbanded by order' }]);
     expect($('.urgent-news')).toBeNull();
   });

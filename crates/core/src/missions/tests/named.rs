@@ -112,6 +112,24 @@ fn the_nearest_known_rival_city_is_named() {
     assert_eq!(names(&r), [f.far]);
 }
 
+/// A mission's own cities are not another mission's, wherever its text is in memory (#4317).
+#[test]
+fn a_mission_is_told_from_the_others_by_name_not_by_address() {
+    let Field { mut s, near, .. } = field();
+    let faction = s.player(P0).faction;
+    let mut takes = Slot::all().filter(|x| targets::take(x.mission(faction)).is_some());
+    let (own, other) = (takes.next().unwrap(), takes.next().unwrap());
+    let town = s.cities_of(P0).next().unwrap().clone();
+    let mut r = fresh_record(&s, P0, &town, own.mission(faction));
+    r.targets.retain(|t| t.city == near);
+    assert_eq!(names(&r), [near]);
+    s.player_mut(P0).missions.insert(own.key(), r);
+    let copy = *own.mission(faction);
+    assert_eq!(targets::elsewhere(&s, P0, &copy), []);
+    let copy = *other.mission(faction);
+    assert_eq!(targets::elsewhere(&s, P0, &copy), [near]);
+}
+
 #[test]
 fn friends_and_empires_never_met_are_not_named() {
     let mut f = field();
@@ -385,12 +403,14 @@ fn a_lost_city_freed_by_others_does_not_count() {
     let c = f.s.cities.get_mut(&home).unwrap();
     (c.owner, c.occupied_from) = (P0, None);
     let pos = c.pos;
-    let freed = Event::CityLiberated {
+    let freed_by = |by| Event::CityLiberated {
         city: home,
         from: P1,
         to: P0,
         at: pos,
+        by,
     };
+    let freed = freed_by(None);
     let mut r = start.clone();
     tend(&f.s, &mut r, &m, std::slice::from_ref(&freed));
     assert!(!names(&r).contains(&home), "freed by others");
@@ -419,6 +439,11 @@ fn a_lost_city_freed_by_others_does_not_count() {
     };
     let mut r = start.clone();
     tend(&f.s, &mut r, &m, &[assault(PlayerId(2)), freed.clone()]);
+    assert!(!names(&r).contains(&home));
+    // An ally that marches in frees it, whoever wore the garrison down (#4135).
+    let mut r = start.clone();
+    let ally = freed_by(Some(PlayerId(2)));
+    tend(&f.s, &mut r, &m, &[assault(P0), ally]);
     assert!(!names(&r).contains(&home));
     let mut r = start;
     tend(&f.s, &mut r, &m, &[assault(P0), freed]);

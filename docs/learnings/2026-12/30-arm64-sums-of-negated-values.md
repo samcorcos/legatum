@@ -2,7 +2,7 @@
 
 Refs #4199, #4168, #4170. Toolchain bump: #4257.
 
-**What goes wrong.** `items.map(|x| -x).sum()` can return a wrong total for four or more items, with no error. LLVM's loop unroller splits the sum into partial sums, then combines them with the loop's own operation. Here that is a subtraction, so the partial sums cancel instead of adding up. The upstream report is [rust-lang/rust#162398](https://github.com/rust-lang/rust/issues/162398) and the fix is [llvm/llvm-project#210957](https://github.com/llvm/llvm-project/pull/210957). **Rust 1.99.0 is the first release with the fix.** Our pinned 1.98.1 does not have it.
+**What goes wrong.** `items.map(|x| -x).sum()` can return a wrong total for four or more items, with no error. LLVM's loop unroller splits the sum into partial sums, then combines them with the loop's own operation. Here that is a subtraction, so the partial sums cancel instead of adding up. The upstream report is [rust-lang/rust#162398](https://github.com/rust-lang/rust/issues/162398) and the fix is [llvm/llvm-project#210957](https://github.com/llvm/llvm-project/pull/210957). **Rust 1.99.0 is the first release with the fix.** The previous pin, 1.98.1, lacked the fix.
 
 **Which builds.** In 1.98.1's LLVM source, AArch64 turns this splitting on only for Apple M-series tuning, the default for `aarch64-apple-darwin`. The loop must also be a single block with no calls. Generic arm64, Neoverse N2, x86 and WASM never use it. So the browser game, the desktop app, CI and the hosted benchmarks cannot hit this bug.
 
@@ -25,4 +25,4 @@ Refs #4199, #4168, #4170. Toolchain bump: #4257.
 
 **How to check a sum again.** Build with `RUSTFLAGS="--emit=llvm-ir,link"` for the Apple target and search the `.ll` files for `%bin.rdx` followed by `= sub`. The unroller names its combining step `bin.rdx`, and in a correct integer sum that step is an `add`. This shows what the compiler really did to each loop, which reading the source cannot.
 
-**Until the bump.** In native code, sum magnitudes (`.map(|x| x.abs()).sum()`) rather than negated values, and give the test four or more items.
+**Regression coverage.** The tests use four or more items to exercise the loop that failed on 1.98.1.

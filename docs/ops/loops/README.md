@@ -26,7 +26,7 @@ Legatum uses **one shared diagnostic feeder** (Loop 1) and **six focused hill-cl
 | **6. Performance** | [perf-supervisor.md](perf-supervisor.md) (with [player-perf-report.md](player-perf-report.md), [graphics-perf-ratchet.md](graphics-perf-ratchet.md)) | Cut player load times, turn waits, frame drops, and download/compute costs until every budget is met, then keep only the regression alarm running. | [Design](../../design/principles-of-design.md), [Empire Management](../../design/principles-of-empire-management.md) | Interleaved before/after hardware timings on idle GPUs exceeding ~5% noise and real-player `perf-report --by-build` (`>= 20` games/device group) meeting every budget (dense 3D p95 `<= 17 ms` / p99 `<= 20 ms`, title screen p90 `<= 5 s`, game start to first map draw p90 `<= 5 s`, early-turn p50 `<= 2 s`, dropped frames `< 10%`, native AI p95 `<= 1 s`). |
 | **7. Oldest-first UI audit & polish** | [ui-audit.md](ui-audit.md) | Audit every player-facing UI surface oldest-first against [Principles of Design](../../design/principles-of-design.md), removing clutter, moving popups on demand, and modernizing dated controls. | [Design](../../design/principles-of-design.md), [Empire Management](../../design/principles-of-empire-management.md) | Per-surface ledger audit (Delete → On-demand → Merge → Keep → Redesign), live `1000×600` & `1440×900` before/after screenshots, `legatum-ui-reviewer: PASS`, and `≥ 5/6` blind preference across two non-builder families for redesigns. |
 
-Operational and growth jobs stay separate from the seven product-improvement loops: [codex-moderation.md](codex-moderation.md), [feedback-triage.md](feedback-triage.md), [mac-housekeeping.md](mac-housekeeping.md), [commitments-check.md](commitments-check.md), [growth-daily.md](growth-daily.md), and [growth-weekly.md](growth-weekly.md). Retired prompts ([codex-supervisor.md](codex-supervisor.md) and [claude-playtest.md](claude-playtest.md)) stay only for archive or redirect compatibility.
+Operational and growth jobs stay separate from the seven product-improvement loops: [constraints.md](constraints.md) (hourly: finds and fixes what slows development down), [codex-moderation.md](codex-moderation.md), [feedback-triage.md](feedback-triage.md), [mac-housekeeping.md](mac-housekeeping.md), [commitments-check.md](commitments-check.md), [growth-daily.md](growth-daily.md), and [growth-weekly.md](growth-weekly.md). Retired prompts ([codex-supervisor.md](codex-supervisor.md) and [claude-playtest.md](claude-playtest.md)) stay only for archive or redirect compatibility.
 
 ## Shared measurement and anti-waste rules
 
@@ -69,6 +69,10 @@ When the maintainer asks *"I have a lot of tokens available, what loops can I ru
    - **Which loops to hold or sequence** right now (for example, holding heavy Loop 2/3 AI confirmation runs while a `lane:core` rules batch is mid-merge, or separating Loop 6 GPU timings from Loop 5 renders).
    - **A concrete parallel batch** ready to launch immediately on approval.
 
+## Keeping a long task moving
+
+The lead of a long task with many parts ("keep working until...", "handle all the tickets") sets one hourly timer in its own thread and follows [check-in.md](check-in.md) on each run (maintainer, 2026-12-30). So does the lead of a running loop whose file says nothing about how it wakes up. A loop file with its own stub, schedule, reporting limit or pause rule wins, and an existing timer is reused.
+
 ## Prompt and scheduler rules
 
 1. **Prompts live here; schedulers hold only a stub.** A loop's prompt is a file in this folder. Its scheduler holds only a short stub that fetches `origin/master` and follows that file, read fresh on every run. So a change merged here reaches every runner of that loop, in every agent family, on its next run, with no one editing a scheduler. Each file shows its stub. A prompt that exists only in a scheduler is drift: move it here and replace it with the stub.
@@ -85,4 +89,4 @@ When the maintainer asks *"I have a lot of tokens available, what loops can I ru
 
 ## Retired review heartbeats
 
-Scheduled review sweeps and hourly agent heartbeats (including the former `claude-heartbeat.md` loop) are retired (2026-12-27). Peer reviews, code reviews, and design reviews are dispatched directly to an independent model family in T3 Code via `delegate_task` as soon as a PR or RFC is ready; see [multi-agent.md](../multi-agent.md). The one exception is the nightly [player feedback triage](feedback-triage.md) (maintainer, 2026-12-28).
+Scheduled review sweeps and hourly agent heartbeats (including the former `claude-heartbeat.md` loop) are retired (2026-12-27). Peer reviews, code reviews, and design reviews are dispatched directly to an independent model family in T3 Code via `delegate_task` as soon as a PR or RFC is ready; see [multi-agent.md](../multi-agent.md). The one exception is the nightly [player feedback triage](feedback-triage.md) (maintainer, 2026-12-28). The hourly [check-in](check-in.md) is different: it moves a thread's own task forward and does not look for other agents' work to review.

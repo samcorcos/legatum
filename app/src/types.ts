@@ -695,6 +695,8 @@ export interface CityView {
   owner: PlayerId;
   /** Limited wars (Beta): the empire this city belongs to while `owner`'s army occupies it. */
   occupied_from?: PlayerId | null;
+  /** The friend this city goes back to if you take it (core `occupation::freed_for`). */
+  freed_for?: PlayerId | null;
   name: string;
   pos: Hex;
   population: number;
@@ -1004,7 +1006,7 @@ export interface WarFront {
 /** Limited wars (Beta): core `limited_wars::LimitedWarsView`. */
 export interface LimitedWarsView {
   /** Conquest points now, and those still remembered when a Peace signed, or offered, this turn takes effect. */
-  conquests?: { team: TeamId; points: number; at_signing: number; at_answer: number }[];
+  conquests?: { team: TeamId; points: number; at_signing: number; at_answer: number; fades?: [turn: number, points: number][] }[];
   /** Points at which the neighbours may unite, and the turns a conquest is remembered. */
   target: number; memory: number;
   /** The team near victory: its neighbours turn on it before any conqueror. */
@@ -1553,7 +1555,7 @@ export interface EmpireHistory {
 
 export type Chronicle =
   | { kind: 'Founded'; turn: number; player: PlayerId; city: string }
-  | { kind: 'Liberated'; turn: number; by: PlayerId; from: PlayerId; city: string }
+  | { kind: 'Liberated'; turn: number; by: PlayerId; from: PlayerId; city: string; freed_by?: PlayerId }
   | { kind: 'Captured'; turn: number; by: PlayerId; from: PlayerId; city: string }
   | { kind: 'Razed'; turn: number; by: PlayerId; from: PlayerId; city: string; ordered?: boolean; bombed?: boolean }
   | { kind: 'War'; turn: number; a: TeamId; b: TeamId; by?: TeamId | null }
@@ -1756,7 +1758,9 @@ export type Event =
   | { type: 'CityFounded'; city: CityId; owner: PlayerId; name: string; at: Hex }
   | { type: 'CityGrew'; city: CityId; owner: PlayerId; population: number }
   | { type: 'CityStarved'; city: CityId; owner: PlayerId; population: number }
-  | { type: 'CityLiberated'; city: CityId; from: PlayerId; to: PlayerId; at: Hex }
+  | { type: 'CityLiberated'; city: CityId; from: PlayerId; to: PlayerId; at: Hex; by?: PlayerId }
+  /** Limited wars: a guard left its ally's freed city without an order. `at`: the city. `lost`: no tile was free, so it was disbanded. */
+  | { type: 'GuardLeft'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; city: CityId; city_owner: PlayerId; at: Hex; lost: boolean; why: 'Relieved' | 'Attacked' | 'AllianceEnded' }
   /** `decisive` (also on `CityRazed`): your team's blow took the last city of an empire eliminated this turn. Core decides it from the full log. */
   | { type: 'CityCaptured'; city: CityId; from: PlayerId; to: PlayerId; bounty?: number; decisive?: true }
   | { type: 'AthensCityCaptured'; city: CityId; from: PlayerId; to: PlayerId }
@@ -1767,7 +1771,7 @@ export type Event =
   | { type: 'CapitalLost'; player: PlayerId; capital: CityId; name: string }
   /** Rules 141: shots or air strikes killed population in a city at 0 health with nobody in it (public). */
   | { type: 'CityBombarded'; city: CityId; owner: PlayerId; by: PlayerId; at: Hex; population_lost: number; population_left: number; /** Of `population_lost`, what air strikes killed after the garrison fell (rules 147). */ overkill?: number }
-  | { type: 'CityRazed'; city: CityId; from: PlayerId; by: PlayerId; at: Hex; original_capital?: boolean; sack_gold?: number; camp?: Hex; ordered?: boolean; bombed?: boolean; decisive?: true }
+  | { type: 'CityRazed'; city: CityId; from: PlayerId; by: PlayerId; at: Hex; original_capital?: boolean; sack_gold?: number; camp?: Hex; ordered?: boolean; occupied?: boolean; bombed?: boolean; decisive?: true }
   | { type: 'CityRazeTick'; city: CityId; owner: PlayerId; from: PlayerId; at: Hex; population_left: number; gold?: number }
   | { type: 'BuildingDismantled'; city: CityId; owner: PlayerId; building: BuildingKind; reason: string }
   | { type: 'ItemBought'; city: CityId; owner: PlayerId; item: ProductionItem; gold: number }

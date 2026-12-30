@@ -32,6 +32,17 @@ pub struct RuinResearch {
     pub completes: bool,
 }
 
+/// Why a guard left the ally's city it stood in without its player's order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GuardExit {
+    /// A soldier of the city's own team changed places with it.
+    Relieved,
+    /// An empire it may not fight attacked the city.
+    Attacked,
+    /// The Alliance with the city's owner is over.
+    AllianceEnded,
+}
+
 /// How an attack order on a unit ended this turn. An attack order lasts one turn and makes at
 /// most one attack (G18); only `AwaitingWar` keeps it for the next turn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -443,12 +454,28 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         bounty: Option<i32>,
     },
-    /// The occupying garrison fell and no replacement held the city after movement.
+    /// An occupied city went back to the empire it was taken from: `by`'s army took it back for
+    /// that friend, or (none) the garrison fell and no replacement held it after movement.
     CityLiberated {
         city: CityId,
         from: PlayerId,
         to: PlayerId,
         at: Hex,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<PlayerId>,
+    },
+    /// Limited wars, told to both empires: a soldier guarding an ally's freed city left it without
+    /// its player's order. `at` is the city; where the soldier went is only in its `UnitMoved`, which
+    /// each reader gets as far as it can see. `lost`: no tile was free, so it was disbanded.
+    GuardLeft {
+        unit: UnitId,
+        owner: PlayerId,
+        unit_kind: UnitKind,
+        city: CityId,
+        city_owner: PlayerId,
+        at: Hex,
+        lost: bool,
+        why: GuardExit,
     },
     /// Public: a city's Walls bar was broken this turn, so its Walls are destroyed (level 0; it
     /// stops firing and must build Walls again). `by`: the empire of the first attacker that hit
@@ -523,14 +550,17 @@ pub enum Event {
         camp: Option<Hex>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         ordered: bool,
+        /// Razed by the army that occupied it (`limited_wars`): `from` still owned it.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        occupied: bool,
         /// Destroyed by bombardment (rules 141, `rules::bombard`): its last population was killed by
         /// ranged fire or an air strike while it stood at 0 HP with nobody in it. Not a capture.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         bombed: bool,
     },
     /// A city with voluntary razing enabled lost 1 population this turn and still stands
-    /// (`rules::cities::process_razing`). Visible to the owner's team and anyone who can see
-    /// the city tile.
+    /// (`rules::cities::process_razing`). Visible to the owner's team, to an occupied
+    /// city's legal owner and to anyone who can see the city tile.
     CityRazeTick {
         city: CityId,
         owner: PlayerId,

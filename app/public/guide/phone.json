@@ -612,11 +612,11 @@
     },
     {
      "k": "p",
-     "t": "Give any member a direct order and it rejoins when the order finishes. Use Edit units to remove it permanently. From the next turn, units the plan rests within three tiles of the city recover 5 extra health if they can heal normally. The campaign stops when the city changes hands, the war ends, no safe plan remains or the attack makes no progress for three turns. Defence ends after two turns without a visible enemy within three tiles. Occupation still locks the guard."
+     "t": "Give any member a direct order and it rejoins when the order finishes. Use Edit units to remove it permanently. From the next turn, units the plan rests within three tiles of the city recover 5 extra health if they can heal normally. The campaign stops when the city changes hands, the war ends, no safe plan remains or the attack makes no progress for three turns. Defence ends after two turns without a visible enemy within three tiles. In Limited wars (Beta), a campaign also stops when its city is destroyed, or when you order the city you are defending to be razed. Occupation still locks the guard."
     },
     {
      "k": "p",
-     "t": "**Limited wars (Beta).** A city you capture is occupied, not yours. It pays nobody, gives no VP, counts for no mission, and can’t build, grow or be razed. An empire is not eliminated while it still owns an occupied city. On the map an occupied city wears stripes in its owner’s colour. An offer of Peace names the cities each side keeps. The other cities occupied by either side in this War go home. Terms that ask for the other side’s cities are demands. Terms that take its last city demand its surrender. While either side occupies a city, you may also ask for one your army never took, but not for a capital. You can ask when no city is occupied too: choose Peace in a deal, then Ask for a city."
+     "t": "**Limited wars (Beta).** A city you capture is occupied, not yours. It pays nobody, gives no VP, counts for no mission, and can’t build or grow. From the turn after capture you can raze it while your army holds it, unless you founded it or it is an original capital. Destroying it counts as a conquest and gives you no land. If the city is freed or Peace comes first, the razing stops and the city keeps the population it has left. An empire is not eliminated while it still owns an occupied city. On the map an occupied city wears stripes in its owner’s colour. An offer of Peace names the cities each side keeps. The other cities occupied by either side in this War go home. Terms that ask for the other side’s cities are demands. Terms that take its last city demand its surrender. While either side occupies a city, you may also ask for one your army never took, but not for a capital. You can ask when no city is occupied too: choose Peace in a deal, then Ask for a city."
     },
     {
      "k": "p",
@@ -1238,6 +1238,10 @@
     },
     {
      "k": "p",
+     "t": "When a unit attacks you from the fog, you see it and its tile on your next turn. You can fire back if you have a clear shot in range."
+    },
+    {
+     "k": "p",
      "t": "A city’s strength is 10, plus 2 per population, plus 10 while its Walls stand (15 for Switzerland’s Alpine Redoubt), less damage. All three numbers grow with its owner’s era. The city absorbs damage first. Hits land one at a time. The hit that empties the city’s health carries over to the garrison with the part of its damage the city did not absorb. Later hits strike the garrison in full. If that kills the garrison and a melee unit attacked the city that round, the strongest such unit captures it at once. Damage carried over from a ranged attack can kill a garrison, but never captures the city. A garrison that steps out of its city that round is not reached. When several of your attacks hit a city in the same turn, the forecast lists each one’s share. It shows how much each takes off the Walls, off the city’s health, and off the garrison behind them. An air strike stopped by Air Defence deals nothing."
     },
     {
@@ -1271,6 +1275,10 @@
     {
      "k": "p",
      "t": "**Limited Wars (Beta) only.** If combat kills the garrison, replace it by the end of movement that turn or the city returns to its legal owner. Only your own military units count, including Scouts and Archers. Teammates, civilians and aircraft cannot hold it. Ranged attacks and air strikes can free a city this way. Aircraft still based there are lost. The return costs no extra population."
+    },
+    {
+     "k": "p",
+     "t": "**Freeing a city: Limited Wars (Beta) only.** Take back a city your ally or teammate lost, and it returns to them at once with all its people and buildings. You get no capture reward. In an ally’s city, the unit that freed it may stay on guard. Once it leaves, it can’t come back, and no other unit of yours can take its place. The guard leaves in three other cases. Your ally sends in a soldier who stands beside the city, and the two change places. An empire you are at Peace with attacks the city. Your Alliance ends. The turn report says which. Teammates’ units come and go freely."
     },
     {
      "k": "h",
@@ -1982,7 +1990,11 @@
     },
     {
      "k": "p",
-     "t": "**Price:** Your units get no terrain defence. You never build or upgrade Walls."
+     "t": "**Price:** Your units get no terrain defence."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** You never build or upgrade Walls."
     },
     {
      "k": "p",
@@ -1998,7 +2010,7 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** A city with a Market at least 8 tiles from your capital earns +2 Gold more."
+     "t": "**Strength:** Silk Road: Each city joined by road to another of your cities earns +1 Gold. It pays from the turn after the road is laid, and war or raiders on the road don’t stop it. A city that is resisting, burning or occupied earns nothing and doesn’t count as the other city."
     },
     {
      "k": "p",

@@ -147,7 +147,9 @@ fn fits(state: &GameState, p: PlayerId, c: &City, aim: Aim, largest: Option<Play
 pub(super) fn elsewhere(state: &GameState, p: PlayerId, mission: &Mission) -> Vec<CityId> {
     let player = state.player(p);
     Slot::all()
-        .filter(|s| !std::ptr::eq(s.mission(player.faction), mission))
+        // By name: a `const` tree has no fixed address, so comparing pointers gave another answer
+        // in an optimized build (#4317).
+        .filter(|s| s.mission(player.faction).name != mission.name)
         .filter_map(|s| player.missions.get(&s.key()))
         .filter(|r| r.active)
         .flat_map(|r| r.targets.iter().map(|t| t.city))
@@ -334,12 +336,14 @@ fn judge(
         let fought = events.iter().any(|e| {
             matches!(e, Event::Battle { attacker_owner, at, .. } if *attacker_owner == p && *at == c.pos)
         });
-        let freed = events.iter().any(
-            |e| matches!(e, Event::CityLiberated { city, to, .. } if *city == t.city && *to == p),
-        );
-        captured |= freed && fought;
+        // Whose army marched in to free it: None when its garrison just fell.
+        let freed = events.iter().find_map(|e| match e {
+            Event::CityLiberated { city, to, by, .. } if *city == t.city && *to == p => Some(*by),
+            _ => None,
+        });
+        captured |= freed == Some(None) && fought;
         if t.taken.is_none() && !captured && !(c.owner == t.owner && of == p) {
-            let why = if freed {
+            let why = if freed.is_some() {
                 Retarget::Missed
             } else {
                 Retarget::Changed

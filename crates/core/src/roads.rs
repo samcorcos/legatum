@@ -333,9 +333,7 @@ impl CommercialSight {
                     && map.tiles[i].is_road()
                     && (crate::rules::is_threat(state, a, u.owner)
                         || crate::rules::is_threat(state, b, u.owner))
-                    && sight.as_ref().is_none_or(|(p, visible)| {
-                        visible.get(i) || crate::visibility::attack_revealed_to(state, p.team, u)
-                    })
+                    && sight.as_ref().is_none_or(|(_, visible)| visible.get(i))
                 {
                     closed.set(i);
                 }
@@ -448,6 +446,47 @@ pub fn commercial_components_from(
     components
 }
 
+/// Whether roads join `city` to another working city of its empire. The roads alone count, as in
+/// `CommercialSight::physical_components`: War, borders and raiders don't break the link.
+pub fn joined_to_own_city(state: &GameState, city: &crate::state::City) -> bool {
+    let map = &state.map;
+    if !map.is_road(city.pos) {
+        return false;
+    }
+    let active = |c: &crate::state::City| {
+        !c.razing && c.resistance == 0 && !crate::limited_wars::is_occupied(state, c)
+    };
+    let goals: Vec<Hex> = state
+        .cities_of(city.owner)
+        .filter(|c| c.id != city.id && map.is_road(c.pos) && active(c))
+        .map(|c| c.pos)
+        .collect();
+    if goals.is_empty() || !active(city) {
+        return false;
+    }
+    let mut seen = crate::bitset::BitSet::new(map.len());
+    let mut pending = std::collections::VecDeque::from([city.pos]);
+    seen.set(map.index(city.pos).expect("a city stands on the map"));
+    while let Some(h) = pending.pop_front() {
+        let road = map.get(h).map_or(0, |t| t.road);
+        for (d, next) in h.neighbors().into_iter().enumerate() {
+            if road & (1 << d) == 0 {
+                continue;
+            }
+            if goals.contains(&next) {
+                return true;
+            }
+            if let Some(i) = map.index(next)
+                && !seen.get(i)
+            {
+                seen.set(i);
+                pending.push_back(next);
+            }
+        }
+    }
+    false
+}
+
 /// Gold and strategic goods can use any active city at either end.
 pub fn commercial_connected(state: &GameState, a: PlayerId, b: PlayerId) -> bool {
     commercial_connected_inner(state, a, b, None)
@@ -544,8 +583,8 @@ pub fn connected_unblocked(
 
 /// Fog-of-war-safe variant of [`connected_unblocked`] for `PlayerView` and turn forecasts:
 /// traverses only road tiles explored by `player` (`visible`, `explored`, or `tile_memory`) and
-/// treats only hostile military units currently visible to `player`'s team (or attack-revealed
-/// this turn) as blockers.
+/// treats only hostile military units currently visible to `player`'s team
+/// as blockers.
 pub fn connected_unblocked_visible(
     state: &crate::state::GameState,
     player: crate::types::PlayerId,
@@ -574,7 +613,6 @@ fn connected_unblocked_inner(
         return RoadLinkStatus::Disconnected;
     };
     let owner_player = state.player(player);
-    let team = owner_player.team;
     let can_cross_mountains = state.can_cross_mountains(player);
     let tile_allowed = |idx: usize| -> bool {
         if let Some(vis) = visible {
@@ -609,7 +647,7 @@ fn connected_unblocked_inner(
         {
             let seen = match visible {
                 None => true,
-                Some(vis) => vis.get(idx) || crate::visibility::attack_revealed_to(state, team, u),
+                Some(vis) => vis.get(idx),
             };
             if seen {
                 interdicted[idx] = true;

@@ -263,7 +263,9 @@ it('a captured city is a major card with what you gain; a lost city is a sober l
   const taken: Event = { type: 'CityCaptured', city: city.id, from: rival.id, to: 0 };
   const founder = city.founder;
   city.founder = rival.id;
-  expect(map([taken, { type: 'CityLiberated', city: city.id, from: 0, to: rival.id, at: city.pos }])).toMatchObject([{ loss: true, effect: expect.stringMatching(/^Returned to/) }]);
+  expect(map([taken, { type: 'CityLiberated', city: city.id, from: 0, to: rival.id, at: city.pos }])).toMatchObject([{ loss: true, effect: expect.stringMatching(/^Returned to/), lore: 'The garrison died and no replacement arrived.' }]);
+  const [freed] = map([{ type: 'CityLiberated', city: city.id, from: 0, to: rival.id, at: city.pos, by: rival.id }]);
+  expect(freed).toMatchObject({ loss: true, lore: expect.stringMatching(/ freed it\.$/) });
   const [gain] = map([taken]);
   expect(gain).toMatchObject({ tier: 'major', title: city.name, effect: `Captured from ${empireOfPlayer(view, rival.id)}`, kicker: 'A city taken', at: city.pos });
   expect(gain.loss).toBeUndefined();
@@ -403,6 +405,7 @@ it('an ordered raze is named as razing, not a fresh loss for the former owner', 
   const after = structuredClone(view);
   after.cities = after.cities.filter((c) => c.id !== city.id);
   expect(momentsForTurn([event], former.id, view, after)[0]).toMatchObject({ kicker: 'A former city razed', loss: false });
+  expect(momentsForTurn([{ ...event, occupied: true }], former.id, view, after)[0]).toMatchObject({ kicker: 'A city is lost', loss: true });
   after.team = holder.team;
   expect(momentsForTurn([event], holder.id, view, after)[0]).toMatchObject({ kicker: 'A city razed', effect: 'Razed by order', details: ['Gold gained: 30.'] });
 });

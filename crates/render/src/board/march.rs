@@ -421,7 +421,7 @@ mod tests {
                 } else if bears(i) {
                     stone("radius") - 0.3 // Never near the rim.
                 } else {
-                    10.8
+                    stone("radius") // The gunner walks beside his gun, on a stone much wider than a man's.
                 };
                 assert!(far < limit, "{name} row {i}: a sole at {far}");
                 if bears(i) {
@@ -626,6 +626,8 @@ mod tests {
                 drawn.push(mix(&moving, still, f64::from(rest) / 255.));
             }
         }
+        // The gun's carriage and wheel come before its gunner's own bones.
+        let ahead = foot(&gait.feet[0]) - 12;
         for (what, limb, body) in [
             ("left hip", 10, 1),
             ("left knee", 11, 10),
@@ -634,6 +636,7 @@ mod tests {
             ("right knee", 17, 16),
             ("right ankle", 18, 17),
         ] {
+            let (limb, body) = (limb + ahead, body + ahead);
             // The one point that both bones put in the same place in every row. A knee has a line of those; the small share keeps to one.
             let apart = |r: &[Part]| (r[limb].0 - r[body].0, r[limb].1 - r[body].1);
             let (mut square, mut sum) = (DMat3::IDENTITY * 1e-6, DVec3::ZERO);

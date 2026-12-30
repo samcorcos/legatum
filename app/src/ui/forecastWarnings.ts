@@ -5,7 +5,7 @@ import { damage } from '../combat';
 import { attacksInMelee, costYield, itemName, pluralUnit, sameItem, wallLevelLabel } from '../data';
 import { Game } from '../wasm-pkg/legatum.js';
 import { effectiveProduction } from '../orders';
-import { atWar, barbariansSpareMe, isThreat } from '../diplomacy';
+import { allyCityAt, atWar, barbariansSpareMe, isThreat } from '../diplomacy';
 import { distance, hexEq, hexToPixel } from '../hex';
 import { formatBreakdown } from '../format';
 import { ownerName } from '../barbarians';
@@ -74,31 +74,44 @@ export function occupiedCityName(view: PlayerView, unit: UnitView): string {
   return view.cities.find((c) => hexEq(c.pos, unit.pos))?.name ?? 'this city';
 }
 
+/** Until when a held unit stays, as core `occupation::held_until` words it: razing the city frees it too. */
+function heldUntil(view: PlayerView, unit: UnitView, people: string): string {
+  const city = view.cities.find((c) => hexEq(c.pos, unit.pos));
+  return `until Peace with ${people}${city?.razing ? `, or until ${city.name} is destroyed` : ''}`;
+}
+
 /** Occupation lock: why a locked unit cannot leave, as core words its refusal (`occupation::refusal`); the refused click says this. Null when the unit is free. */
 export function occupationRefusal(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
   const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction);
-  return `${name} is garrisoning ${occupiedCityName(view, unit)} and cannot leave until Peace with ${withThe(ownerName(view, unit.occupation_lock))}`;
+  return `${name} is garrisoning ${occupiedCityName(view, unit)} and cannot leave ${heldUntil(view, unit, withThe(ownerName(view, unit.occupation_lock)))}`;
 }
 
 /** Occupation lock: why a locked unit cannot shoot or auto-fire, matching core `occupation::ranged_refusal`. Null when the unit is free. */
 export function occupationRangedRefusal(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
   const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction);
-  return `${name} is garrisoning ${occupiedCityName(view, unit)}: no shooting until Peace with ${withThe(ownerName(view, unit.occupation_lock))}`;
+  return `${name} is garrisoning ${occupiedCityName(view, unit)}: no shooting ${heldUntil(view, unit, withThe(ownerName(view, unit.occupation_lock)))}`;
 }
 
 /** Occupation lock: toast notice shown when clicking a non-selectable occupation-locked unit on the map or in the Army overview. */
 export function occupationSelectionNotice(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
   const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction);
-  return `${name} is garrisoning ${occupiedCityName(view, unit)}: it cannot leave or shoot until Peace with ${withThe(ownerName(view, unit.occupation_lock))}.`;
+  return `${name} is garrisoning ${occupiedCityName(view, unit)}: it cannot leave or shoot ${heldUntil(view, unit, withThe(ownerName(view, unit.occupation_lock)))}.`;
 }
 
 /** Occupation lock: the unit card's lead line, the map's lock mark and the tile card say the same thing: the unit is the city's garrison. Null when the unit is free. */
 export function occupationLead(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
-  return `Garrisoning ${occupiedCityName(view, unit)} until Peace with ${withThe(ownerName(view, unit.occupation_lock))}.`;
+  return `Garrisoning ${occupiedCityName(view, unit)} ${heldUntil(view, unit, withThe(ownerName(view, unit.occupation_lock)))}.`;
+}
+
+/** Your soldier standing guard in an ally's city it freed. Null for any other unit, a teammate's city included: teammates come and go freely. */
+export function guardLine(view: PlayerView, unit: UnitView): string | null {
+  if (!unit.military || unit.owner !== view.me) return null;
+  const city = allyCityAt(view, unit.pos);
+  return city && `Guards ${city.name} until it leaves or ${withThe(ownerName(view, city.owner))} ${verbFor(ownerName(view, city.owner), 'replace')} it. Once out, it can't come back.`;
 }
 
 /** The muted line under the lead: the reason, and what the lock costs. */
@@ -115,7 +128,7 @@ export function occupationTileLine(view: PlayerView, unit: UnitView): string | n
   // The city may be taken from an empire you haven't met.
   const by = unit.occupation_lock;
   const people = by === view.me ? 'you' : withThe(empireIfMet(view, by));
-  return `Garrison of ${occupiedCityName(view, unit)} · held here until Peace with ${people}`;
+  return `Garrison of ${occupiedCityName(view, unit)} · held here ${heldUntil(view, unit, people)}`;
 }
 
 /**
@@ -216,8 +229,10 @@ export function garrisonHeadline(f: BattleForecast, view: PlayerView, cityName: 
   return `${cityName} has fallen: you fight its ${name} garrison (${g.hp} health), and destroying it ${sacks ? 'sacks' : 'captures'} the city.`;
 }
 
-export function liberationLine(view: PlayerView, city: string, to: PlayerId): string {
+/** Whom the city goes back to. `freed`: your unit takes it for them; otherwise its garrison falls to a shot. */
+export function liberationLine(view: PlayerView, city: string, to: PlayerId, freed = false): string {
   const who = to === view.me ? 'you' : withThe(empireIfMet(view, to));
+  if (freed) return `You free ${city}. It returns to ${who}.`;
   return `${city} returns to ${who} unless a replacement arrives.`;
 }
 
@@ -538,15 +553,15 @@ export function reinforcementNote(view: PlayerView, unit: Pick<UnitView, 'owner'
  * A city you founded comes home with all its population when you retake it (core `battle.rs::capture_city`): say so,
  * or the player assumes the usual halving (#2105). False for any other city or attack.
  */
-export function homecoming(city: { owner: number; founder?: number | null }, unit: Pick<UnitView, 'kind' | 'owner'>, shot = false): boolean {
-  return !shot && attacksInMelee(unit.kind) && city.owner !== unit.owner && city.founder === unit.owner;
+export function homecoming(city: { owner: number; founder?: number | null; freed_for?: number | null }, unit: Pick<UnitView, 'kind' | 'owner'>, shot = false): boolean {
+  return !shot && attacksInMelee(unit.kind) && city.owner !== unit.owner && city.founder === unit.owner && city.freed_for == null;
 }
 
 /**
  * The homecoming as its own line, for when this attack does not take the city this turn. A capture this turn says it
  * inside the capture line instead (`assaultSummary`'s `homecoming`). Null for any other city or attack.
  */
-export function homecomingLine(city: { name: string; owner: number; founder?: number | null }, unit: Pick<UnitView, 'kind' | 'owner'>, shot = false, capturedNow = false): string | null {
+export function homecomingLine(city: { name: string; owner: number; founder?: number | null; freed_for?: number | null }, unit: Pick<UnitView, 'kind' | 'owner'>, shot = false, capturedNow = false): string | null {
   if (capturedNow || !homecoming(city, unit, shot)) return null;
   return `If you take it, ${city.name} keeps its full population (you founded it).`;
 }
