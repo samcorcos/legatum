@@ -68,7 +68,7 @@ describe('buying', () => {
     submit();
     expect(orders()).toEqual([{ type: 'MarketBuy', kind: 'Machines', amount: 40, max_gold: limit }]);
     expect(useGame.getState().errors[0]).toEqual([]);
-    expect(text()).toContain('Buying 40 Machines');
+    expect(text()).toContain('Ordered: 40 Machines');
     const { after, lines } = report(before, { 0: orders() });
     expect(lines.map((l) => l.text)).toContain(`You bought 40 Machines for ${cost} Gold`);
     expect(after.stockpiles!.find((s) => s.kind === 'Machines')!.held).toBe(44);
@@ -89,7 +89,7 @@ describe('buying', () => {
     pick('Machines');
     type('Machines to buy', '100');
     type('Most Gold you’ll pay', '1000');
-    const expected = Number(/about ([\d,]+) of 100 Machines/.exec(forecast())![1]);
+    const expected = Number(/about ([\d,]+) Machines, not 100/.exec(forecast())![1]);
     expect(expected).toBeGreaterThan(0);
     expect(button(/^Buy up to 100 Machines/)).toBeTruthy();
     submit();
@@ -102,7 +102,7 @@ describe('buying', () => {
     submit();
     expect(orders()).toMatchObject([{ type: 'MarketBuy', amount: 100 - expected }]);
     expect(useGame.getState().marketDraft).toEqual({ kind: 'Machines' });
-    expect(text()).toContain(`Buying ${100 - expected} Machines`);
+    expect(text()).toContain(`Ordered: ${100 - expected} Machines`);
   });
 
   it('names a rival that bought too only once you have met it', () => {

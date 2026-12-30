@@ -18,6 +18,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await page.locator('.supply-iron').first().click();
     const link = page.getByTestId('stockpile-market-Iron');
     await expect(link).toBeVisible();
+    await expect(page.locator('.tip-bubble, [role=tooltip]').first()).toHaveCSS('opacity', '1');
     await shot(page, 'chip');
     await link.click();
     const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
@@ -34,10 +35,10 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await panel.getByRole('button', { name: 'Get all 100' }).click();
     await shot(page, 'buy-get-all');
     await panel.getByRole('spinbutton', { name: 'Most Gold you’ll pay' }).fill('1500');
-    await expect(panel.getByTestId('market-forecast')).toContainText('of 100 Machines');
+    await expect(panel.getByTestId('market-forecast')).toContainText('Machines, not 100');
     await shot(page, 'buy-short');
     await panel.getByRole('button', { name: 'Buy up to 100 Machines' }).click();
-    await expect(panel.getByTestId('market-ordered')).toContainText('Buying 100 Machines');
+    await expect(panel.getByTestId('market-ordered')).toContainText('Ordered: 100 Machines');
     await shot(page, 'ordered');
 
     // A sale and the standing rule on another material.
@@ -54,7 +55,8 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await page.evaluate(() => (window as unknown as { legatum: { getState(): { toggleReady(): Promise<void> } } }).legatum.getState().toggleReady());
     const more = page.getByTestId('report-buy-more');
     await expect(more).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByText(/You got \d+ of 100 Machines/)).toBeVisible();
+    await more.scrollIntoViewIfNeeded();
+    await expect(page.locator('.rline').filter({ hasText: /You got\s+\d+ of\s+100/ })).toBeVisible();
     await shot(page, 'report');
     const left = /\d+/.exec(await more.innerText())![0];
     await more.click();
@@ -62,6 +64,22 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await shot(page, 'buy-the-rest');
   });
 }
+
+for (const [width, height] of [[1440, 900], [1000, 600]] as const) test(`deals show the market’s price for the same amount (${width}×${height})`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
+  await openGame(page, coreFixture(marketState()), { turn: 120, waitTurn: false });
+  const set = (state: object) => page.evaluate((s) => (window as unknown as { legatum: { getState(): { set(s: object): void } } }).legatum.getState().set(s), state);
+  await set({ diplomacyOpen: true, diplomacyTab: 'trade', dealsTab: 'buy' });
+  const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
+  await panel.getByTestId('trade-res-machines').click();
+  await expect(panel.getByTestId('trade-market')).toContainText('World market price for');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/quick-deals-${width}x${height}.png` });
+  await set({ diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Trade', gold: 0, resources: [{ resource: 'Machines', amount: -30 }, { resource: 'Iron', amount: 20 }] } });
+  const table = page.locator('dialog.nt');
+  await expect(table.getByTestId('term-market')).toHaveCount(2);
+  await expect(table.getByTestId('term-market').first()).toBeInViewport({ ratio: 1 });
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/deal-table-${width}x${height}.png` });
+});
 
 test('the Inca have no world market', async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 600 });

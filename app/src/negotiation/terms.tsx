@@ -6,6 +6,7 @@ import type { DealForecast } from '../deals';
 import type { SupplyKind } from '../types';
 import { GoldStepper } from '../ui/GoldStepper';
 import { thousands } from '../score';
+import { Amounts } from '../ui/Amounts';
 import { Tip } from '../ui/Tip';
 import { marketPrice } from '../market';
 import { useGame } from '../store';
@@ -101,9 +102,10 @@ function Term({ termKey, at, item, name, when, label, value, max, step, forecast
   const bad = !!error || !!forecast?.error;
   return <li className={`nt-row nt-term${bad ? ' bad' : ''}`} data-testid="deal-term" data-term={at}>
     <Tip as="div" className="nt-pic" content={<><b>{value} {name}</b>{forecast && <p>{forecast.error ?? forecast.text}</p>}</>}><Picture item={item} name={name} />{forecast && !bad && <span className="sr-only" data-testid="deal-forecast">{forecast.text}</span>}</Tip>
-    <span className="nt-what"><b>{name.replace(/ a turn$/, '')}</b><small>{when}</small>{market && <small data-testid="term-market">Market: {market.buy !== null && <>buy {thousands(market.buy)}, </>}sell {thousands(market.sell)}</small>}</span>
+    <span className="nt-what"><b>{name.replace(/ a turn$/, '')}</b><small>{when}</small></span>
     {fixed ? <b className="nt-amount">{thousands(value)}</b> : <><GoldStepper showIcon={false} value={input.status === 'synced' ? String(input.value) : input.text} onChange={set} onBlur={onBlur} max={max} step={step} label={label} resource={item === 'Gold' || item === 'Food' ? undefined : item} food={item === 'Food'} />
     <button type="button" className="nt-mark nt-remove" aria-label={`Remove ${label}`} onClick={onRemove}>×</button></>}
+    {market && <small className="nt-market" data-testid="term-market"><Amounts text={`World market: ${market.buy !== null ? `buy for ${thousands(market.buy)} Gold, ` : ''}sell for ${thousands(market.sell)} Gold`} /></small>}
   </li>;
 }
 

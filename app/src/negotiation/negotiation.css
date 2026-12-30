@@ -89,6 +89,8 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 .nt .nt-tray button.nt-row:is(:hover, :focus-visible) { background: var(--tip-bg); }
 .nt-row.off { color: var(--ink-2); } .nt-row.off .nt-pic { filter: grayscale(1); opacity: .5; }
 .nt button.nt-row:focus-visible { outline-offset: -3px; }
+.nt .nt-term:has(.nt-market) { flex-wrap: wrap; row-gap: 0; }
+.nt-term .nt-market { flex: 1 0 100%; box-sizing: border-box; padding: 3px 0 6px 14px; font-size: 13.5px; line-height: 1.2; color: var(--ink-2); }
 .nt-term.bad { background: rgb(163 57 42 / .12) !important; }
 .nt-pic { position: relative; flex: none; align-self: stretch; width: 122px; display: grid; place-items: center; overflow: hidden; }
 .nt-pic .trade-icon { width: 58px; height: 58px; }
@@ -212,6 +214,7 @@ dialog.nt::backdrop { background: var(--nt-dark); }
   .nt-holder { zoom: .9; }
   .nt-what b { font-size: 16px; }
   .nt-what small { font-size: 12px; }
+  .nt-term .nt-market { padding-left: 10px; font-size: 12px; }
   .nt .nt-mark { width: 23px; height: 23px; font-size: 17px; }
   .nt .nt-term .gold-stepper { grid-template-columns: 24px 4ch 24px; }
   .nt-none, .nt-closed { padding-inline: 10px; font-size: 12.5px; }

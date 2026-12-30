@@ -7,6 +7,7 @@ import { worksUse } from '../reserves';
 import { thousands } from '../score';
 import { freeStock } from '../stockpile';
 import { isReadOnlyObserver, useGame } from '../store';
+import { YIELD_COLORS } from '../theme';
 import type { MarketView, Order, OrderError, PlayerView, SupplyKind } from '../types';
 import { loadWasmModule } from '../wasmClient';
 import { Amounts } from './Amounts';
@@ -38,7 +39,7 @@ export function WorldMarket({ view, orders, errors }: { view: PlayerView; orders
   return <div className="market" data-testid="world-market">
     <table className="market-list">
       <caption className="sr-only">World market prices in Gold</caption>
-      <thead><tr><th scope="col">Material</th><th scope="col">Free</th><th scope="col">Buy at</th><th scope="col">Sell at</th></tr></thead>
+      <thead><tr><th scope="col">Material</th><th scope="col">Free</th><th scope="col">Buy at <Icon name="yield-gold" size={12} color={YIELD_COLORS.gold} /></th><th scope="col">Sell at <Icon name="yield-gold" size={12} color={YIELD_COLORS.gold} /></th></tr></thead>
       <tbody>{rows.map((row) => {
         if (row.blocked) return <tr key={row.kind} className="market-closed" data-testid={`market-row-${row.kind}`}>
           <th scope="row"><span className="market-name"><SupplyIcon resource={row.kind} size={24} />{row.kind}</span></th>
@@ -83,7 +84,7 @@ function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amoun
   const refusal = order && errors.find((e) => orders[e.index] === order)?.message;
 
   if (order && !editing) return <div className="market-ordered" data-testid="market-ordered">
-    <p><Icon name={refusal ? 'ui-alert' : 'ui-check'} size={14} className="ui-mark" /> <strong><Amounts text={order.type === 'MarketBuy' ? `Buying ${thousands(order.amount)} ${kind}` : `Selling ${thousands(order.amount)} ${kind}`} /></strong></p>
+    <p><Icon name={refusal ? 'ui-alert' : 'ui-check'} size={14} className="ui-mark" /> <strong><Amounts text={order.type === 'MarketBuy' ? `Ordered: ${thousands(order.amount)} ${kind} for at most ${thousands(order.max_gold)} Gold` : `Selling ${thousands(order.amount)} ${kind} this turn`} /></strong></p>
     {refusal ? <p className="market-refused" role="alert"><Amounts text={refusal} /></p> : <Forecast row={row} order={order} gold={goldFor(view, orders, kind)} />}
     <Arrives />
     {!readOnly && <div className="market-actions">
@@ -163,7 +164,7 @@ function Forecast({ row, order, gold }: { row: MarketView; order: HandOrder; gol
   const short = quote.within_limit < order.amount;
   const text = !short
     ? `${n} ${kind}, about ${thousands(quote.cost!)} Gold. You get all ${n} unless other empires’ orders push the cost above your limit of ${limit} Gold.`
-    : `You will get about ${thousands(quote.within_limit)} of ${n} ${kind}. ${quote.cost === null ? 'Nobody has the Gold for all of them.' : `All ${n} cost about ${thousands(quote.cost)} Gold, and ${quote.cost > gold ? `you have ${thousands(gold)} free` : `your limit is ${limit}`}.`}`;
+    : `You will get about ${thousands(quote.within_limit)} ${kind}, not ${n}. ${quote.cost === null ? 'Nobody has the Gold for all of them.' : `All ${n} cost about ${thousands(quote.cost)} Gold, and ${quote.cost > gold ? `you have ${thousands(gold)} Gold free` : `your limit is ${limit} Gold`}.`}`;
   return <p className={`market-forecast${short ? ' short' : ''}`} data-testid="market-forecast">{short && <Icon name="ui-alert" size={14} className="ui-mark" />} <Amounts text={text} /></p>;
 }
 
