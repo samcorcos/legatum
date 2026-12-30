@@ -1759,7 +1759,7 @@ export type Event =
   | { type: 'CityGrew'; city: CityId; owner: PlayerId; population: number }
   | { type: 'CityStarved'; city: CityId; owner: PlayerId; population: number }
   | { type: 'CityLiberated'; city: CityId; from: PlayerId; to: PlayerId; at: Hex; by?: PlayerId }
-  /** Limited wars: a guard left its ally's freed city without an order. `to`: where it stands now (missing: no free tile, so it is lost). */
+  /** Limited wars: a guard left its ally's freed city without an order. `at`: the city. `lost`: no tile was free, so it was disbanded. */
   | { type: 'GuardLeft'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; city: CityId; city_owner: PlayerId; at: Hex; lost: boolean; why: 'Relieved' | 'Attacked' | 'AllianceEnded' }
   /** `decisive` (also on `CityRazed`): your team's blow took the last city of an empire eliminated this turn. Core decides it from the full log. */
   | { type: 'CityCaptured'; city: CityId; from: PlayerId; to: PlayerId; bounty?: number; decisive?: true }
