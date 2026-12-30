@@ -80,7 +80,7 @@ import { drawAirCandidates, drawAirLabels, drawAirOffscreen, drawAirRings, drawT
 import { shownPlane } from './aircraftHud';
 import { isOut, middleOf, seenIn, type AirLook } from './airFlights';
 import { standardBox, symbolInk, traceStandard } from './unitStandard';
-import { bySeal, badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceHeight, pieceRank, pieceRect, pieceSpot, restingBadges, shotStart, townBox, townCore, townPlate, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
+import { bySeal, badgeRadius, badgeRect, clashStart, drawPieceBadge, leftMark, pieceHeight, pieceRank, pieceRect, pieceSpot, restingBadges, shotStart, townBox, townCore, townPlate, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
 import { contactPlace } from './unitPoses';
 import { townLook, type TownLook } from './cityOrigin';
 import { occupiedLand } from './occupied';
@@ -1735,7 +1735,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         // Use the same ground anchor as the town/ring artwork.
         return { x: p.x, y: p.y + (far ? CITY_DROP : cityDrawDrop()) * z };
       },
-      muzzle: (s) => {
+      muzzle: (s, defender) => {
         if (!table) return null;
         let u: UnitView | undefined, posed: (Pt & { home?: number }) | undefined;
         if ('attacker' in s) {
@@ -1753,7 +1753,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
           u = posed && (view.units.find((x) => x.id === s.shooter) ?? inp.ghosts?.find((g) => g.unit.id === s.shooter)?.unit);
         }
         if (!u || !posed) return null;
-        const at = table.board.stand(cam, w, h, posed), start = shotStart(view, u, factionOf.get(u.owner), posed.home), tip = weaponSpot(at, s, start);
+        const origin = 'attacker' in s ? clashStart : shotStart;
+        const at = table.board.stand(cam, w, h, posed), start = origin(view, u, factionOf.get(u.owner), posed.home), tip = weaponSpot(at, s, start, defender);
         return { ...worldToScreen(cam, w, h, tip.x, tip.y, start.high), tail: start.tail, strike: start.strike };
       },
     };
@@ -1763,7 +1764,12 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       return { solid, share, at: solid && spot ? middleOf(cam, w, h, spot) : null };
     };
     const fell = (d: FxDeath) => deathPos(inp.fx!.plan, d);
-    if (table) drawTableFx(ctx, inp.fx.plan, inp.fx.t, { ...fxView, plates: bannerCovers, up,
+    if (table) drawTableFx(ctx, inp.fx.plan, inp.fx.t, { ...fxView, plates: bannerCovers, up, badges: unitHits, reducedMotion: inp.reducedMotion,
+      defender: (c) => {
+        if (c.defender == null || !inp.modeledUnits?.has(c.defender)) return null;
+        const posed = contactPlace(inp, c, 'defender');
+        return posed && table.board.stand(cam, w, h, posed);
+      },
       ground: (p) => groundUnder(view.tiles[tileIndex(pixelToHex(p.x, p.y, HEX_SIZE), view.width, view.height)]?.terrain) }, fell);
     else drawCombatFx(ctx, inp.fx.plan, inp.fx.t, fxView, fell);
     const fms = performance.now() - f0;
