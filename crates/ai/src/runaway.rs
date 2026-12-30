@@ -40,6 +40,8 @@ pub(crate) const FRONT_TURNS: u32 = 15;
 const FRONT_COOLDOWN: u32 = 5;
 /// Score weight of the share of the runaway's army an Alliance can bring against it.
 const ALLY_SLOW_WEIGHT: i32 = 50;
+/// Minimum turns of war against a launched coalition `pact.target` before Peace is considered.
+pub(crate) const LAUNCHED_PACT_MIN_WAR_TURNS: u32 = 8;
 
 /// The public read of a runaway leader.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -591,6 +593,56 @@ impl Planner<'_> {
             return None;
         }
         self.runaway().map(|r| r.team)
+    }
+
+    /// Whether `against` is a deterministic public coalition-pact (`< 8t` war) or active rival
+    /// Victory-Hold Peace refusal target (`runaway_coalition` bit 1, Hard only; never calls seeded
+    /// `wary_draw` which re-rolls every 8 turns), before checking collapse escape hatches.
+    pub(crate) fn coalition_pact_or_hold_active(&self, against: TeamId) -> bool {
+        if !self.runaway_gene(1) {
+            return false;
+        }
+        let v = self.view();
+        if !v.teams_at_war(v.team, against) {
+            return false;
+        }
+        let rival_holds = crate::hold::rival_hold_of(v, against).is_some();
+        let launched_pact_fresh = v.diplomacy.pact.as_ref().is_some_and(|p| {
+            p.target == against
+                && p.launched.is_some()
+                && v.diplomacy
+                    .relations
+                    .iter()
+                    .find(|r| {
+                        r.between(v.team, against)
+                            && r.state == legatum_core::diplomacy::RelationState::War
+                    })
+                    .is_some_and(|r| {
+                        v.turn.saturating_sub(r.effective_turn) < LAUNCHED_PACT_MIN_WAR_TURNS
+                    })
+        });
+        rival_holds || launched_pact_fresh
+    }
+
+    /// Deterministic public Coalition Pact / Victory-Hold Peace guard (`runaway_coalition` bit 1,
+    /// Hard only; never relies on seeded `wary_draw` which re-rolls every 8 turns).
+    ///
+    /// Built strictly on public `PlayerView` facts (`pact.target`, `pact.launched`, `victory_hold`,
+    /// `war_age`): refuses Peace against a launched coalition `pact.target` for the first
+    /// `LAUNCHED_PACT_MIN_WAR_TURNS` (8) turns of war and throughout any active rival
+    /// `VictoryHold`. Escapes only on `city_falling_to(against)` or `collapsing()` in standard
+    /// games, or `team_collapsing()` under Limited Wars so ordinary Peace fallbacks (offers,
+    /// quotes, and empty-claims replies) count teammates' cities and defenders consistently with
+    /// `settlement_vetoed`.
+    pub(crate) fn coalition_pact_or_hold_refuses_peace(&self, against: TeamId) -> bool {
+        if !self.coalition_pact_or_hold_active(against) {
+            return false;
+        }
+        if self.view().diplomacy.limited.is_some() {
+            !self.team_collapsing()
+        } else {
+            !self.city_falling_to(against) && !self.collapsing()
+        }
     }
 
     /// Bit 1: no Peace with the runaway while it runs away, unless one of our cities is about

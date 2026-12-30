@@ -345,13 +345,13 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const v = views?.[seat];
     if (!report || !v) return null;
     const list = battleCues(report.events[seat] ?? [], v);
-    return list.length ? { list, start: performance.now() } : null;
+    return list.length ? { list, table: battleCues(report.events[seat] ?? [], v, '3d'), start: performance.now() } : null;
   }, [report, seat]); // eslint-disable-line react-hooks/exhaustive-deps
   // A fight you asked to see again shows its own results, never the rest of the turn's (#2428).
   const replayed = anim?.plan?.queue?.replay ? anim.plan.queue.beats[0] : null;
   const ownCues = useMemo(() => {
     const v = views?.[seat];
-    return replayed && v ? { list: replayCues(replayed, v), start: performance.now() } : null;
+    return replayed && v ? { list: replayCues(replayed, v), table: replayCues(replayed, v, '3d'), start: performance.now() } : null;
   }, [replayed, seat]); // eslint-disable-line react-hooks/exhaustive-deps
   // Once a replay starts the turn's own figures are done: skipping it early never brings them back.
   if (replayed && turnCues) turnCues.start = -Infinity;
@@ -874,7 +874,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     lensTiles,
     overlays,
     yieldTiles: overlayTiles.yields,
-    cues: null as { list: MapCue[]; start: number } | null,
+    cues: null as { list: MapCue[]; table: MapCue[]; start: number } | null,
     arrow: null as { from: Hex | null; to: Hex; start: number } | null,
     pings: livePings,
     focus,
@@ -1420,6 +1420,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       const animating = fxRunning || momentsRunning || glideRunning || !!played;
       // On the 3D table only a selected piece's badge breathes: the mark on the page lies still.
       const pulse = !still && !!f.selection && (!onTable || !!lastRing) && t - lastPulse > 33;
+      const cueList = onTable ? f.cues?.table : f.cues?.list;
       const cueDelay = plan ? (hex: Hex) => plan.cueDelay.get(`${hex.q},${hex.r}`) ?? 0 : undefined;
       const cueSpan = CUE_HOLD_MS + CUE_FADE_MS + 100 + (plan ? Math.max(0, ...plan.cueDelay.values()) : 0);
       // When combat playback is active, evaluate battle cues on the same rate-scaled clock as `plan.cueDelay`
@@ -1627,6 +1628,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         overlays: f.overlays,
         yieldTiles: f.yieldTiles,
         lensAvoid: panels.current,
+        panelFaces: panelFaces.current,
         compass: compassFace.current,
         selectedUnit: f.selection?.kind === 'unit' ? f.selection.id : null,
         selectedAir,
@@ -1646,7 +1648,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         cityBuilds: f.cityBuilds,
         cityPlans: f.cityPlans,
         tombOrder: f.tombOrder,
-        cues: f.cues ? cuesAt(plan?.intercepts?.length ? f.cues.list.filter((c) => !c.air) : f.cues.list, cueElapsed, still, cueDelay, plan ? (hex) => cueLeave(plan, hex) : undefined) : [],
+        cues: cueList && (!onTable || cueLive || fxRunning) ? cuesAt(plan?.intercepts?.length ? cueList.filter((c) => !c.air) : cueList, cueElapsed, still, cueDelay, plan ? (hex) => cueLeave(plan, hex) : undefined) : [],
         pings: pingMarks,
         shimmer: shimmerLive ? { hex: f.focus!.hex, look: cityShimmer(shimmerMs, still) } : null,
         cityPins: f.cityPins,
