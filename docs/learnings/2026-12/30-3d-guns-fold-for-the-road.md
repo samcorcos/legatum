@@ -1,0 +1,6 @@
+## 2026-12-30: 3D units: guns fold for the road and come up over a third of a second
+
+- **Cause:** the Howitzer, Artillery and Rocket Artillery fold their barrel, trails or rack for the march. The board blends the march with the standing pose over the first and last eighth of a hex, which is 62 ms. The barrel moved up to 39 degrees in two to four frames, and before the stop.
+- **What changed:** the rule that bends the Field Cannon's gunner (`FOLDS` in `unitPoses.ts`) now covers all four. They fold over 0.3 of a hex and come up over 300 ms after the stop. When a shot or a step follows at once, they start sooner, over the last 200 ms of the way, and are up when it begins. The replay is no longer than before.
+- **A replay can be cut off in the middle.** Then a piece must come up from where it was on the last frame. Remember how far it was folded, not only how long was left: with a blow due right after the stop, nothing was left, and the gunner snapped upright in one frame.
+- **Move a carriage and its crew in one drawing.** The gunner's trail, his rammer and his hands on the wheel all turn about the axle. Check that arms and legs reach (`limb` stops at 0.998 of their length): the first hand positions, drawn on paper, needed arms half as long again.
