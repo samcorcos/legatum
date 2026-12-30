@@ -29,7 +29,7 @@ import type { Event, PlayerView } from '../types';
  *   - Siege gear stands only by a unit the view lists with Siege, or by one that fell and had it in the seat's own view of the turn before
  *     (`told.seen`). A rival's is never finer than its public era allows.
  */
-export function leaks(view: PlayerView, method: string, args: readonly unknown[], before?: PlayerView, told?: { events?: readonly Event[]; last?: PlayerView; seen?: PlayerView }, poseWidth?: number): string[] {
+export function leaks(view: PlayerView, method: string, args: readonly unknown[], before?: PlayerView, told?: { events?: readonly Event[]; last?: PlayerView; seen?: PlayerView }, poseWidth?: number, cast?: readonly unknown[]): string[] {
   const found: string[] = [];
   const { width, height, tiles, me } = view, views = before ? [view, before] : [view];
   const at = (p: { q: number; r: number }) => p.r * width + Math.floor(p.r / 2) + p.q;
@@ -37,7 +37,7 @@ export function leaks(view: PlayerView, method: string, args: readonly unknown[]
     const t = tiles[tile as number];
     if (!t?.explored || !t.visible) found.push(`${what} on tile ${String(tile)} out of sight`);
   };
-  const revealed = (tile: number, id?: number) => !!tiles[tile]?.explored && view.units.some((u) => at(u.pos) === tile && (id === undefined || u.id === id));
+  const revealed = (tile: number, id?: number) => !!tiles[tile]?.explored && view.units.some((u) => u.id === id && at(u.pos) === tile);
   // The board counts a hex's sides clockwise from the east, the engine the other way round.
   const sides = (bits = 0) => [0, 5, 4, 3, 2, 1].reduce((all, side, d) => (bits >> d & 1 ? all | 1 << side : all), 0);
   const seat = (value: unknown) => { if (value !== me) found.push(`${method} for seat ${String(value)}, not ${me}`); };
@@ -162,10 +162,15 @@ export function leaks(view: PlayerView, method: string, args: readonly unknown[]
     return found;
   }
   if (method === 'pose_units') {
-    // unitPoses.ts sends `POSE_WIDTH` numbers a unit, the second its tile. The caller passes it: this function also runs without its imports.
+    // unitPoses.ts sends `POSE_WIDTH` numbers a unit, the first its place in the last `update_units` (`cast`), the second its tile.
+    // The caller passes the width: this function also runs without its imports.
     if (!poseWidth) return ['no width for the poses'];
     const rows = args[0] as Float32Array;
-    for (let i = 1; i < rows.length; i += poseWidth) if (!revealed(rows[i]!)) seen(rows[i], 'a unit placed');
+    const named = (index: number) => cast && (JSON.parse(cast[0] as string) as [number, { id: number }[]])[1][index]?.id;
+    for (let i = 0; i < rows.length; i += poseWidth) {
+      const tile = rows[i + 1]!;
+      if (!tiles[tile]?.visible && !revealed(tile, named(rows[i]!))) seen(tile, 'a unit placed');
+    }
     return found;
   }
   const [owner, rows] = JSON.parse(args[0] as string) as [number, unknown[]];

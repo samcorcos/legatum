@@ -65,7 +65,7 @@ async function recorder() {
   };
   return { draw, dispose: () => surface.dispose() };
 }
-const audit = (view: PlayerView, uploads: Upload[]) => uploads.flatMap((u) => leaks(view, u.method, u.args, undefined, undefined, POSE_WIDTH));
+const audit = (view: PlayerView, uploads: Upload[]) => uploads.flatMap((u) => leaks(view, u.method, u.args, undefined, undefined, POSE_WIDTH, uploads.filter((x) => x.method === 'update_units').at(-1)?.args));
 const placed = (uploads: Upload[], method: string) => {
   const last = uploads.filter((u) => u.method === method).at(-1);
   return last ? (JSON.parse(last.args[0] as string) as [number, unknown[]])[1] : [];
@@ -257,6 +257,11 @@ describe.each(['p892-race-panel-t203', 'sidebar-mid-t117', 'p892-fighter-t204-14
     expect(leaks(view, 'update_borders', [sides])).toHaveLength(1);
     const pose = Float32Array.from({ length: POSE_WIDTH }, (_, i) => i === 1 ? fog : 0);
     expect(leaks(view, 'pose_units', [pose], undefined, undefined, POSE_WIDTH)).toHaveLength(1);
+    // An attacker revealed on remembered land may stand there, and nobody else may.
+    const attacker = { ...own, id: 9998, pos: hexAt(fog, view.width) }, attacked = { ...view, units: [...view.units, attacker] };
+    const stood = (id: number) => leaks(attacked, 'pose_units', [pose], undefined, undefined, POSE_WIDTH, [JSON.stringify([view.me, [{ id }]])]);
+    expect(stood(attacker.id)).toEqual([]);
+    expect(stood(own.id)).toHaveLength(1);
     expect(units(view, own.id)).toEqual([]);
     expect(units(view, 0xffffffff)).toHaveLength(1);
     const armed = (v: PlayerView, siege: boolean) => ({ ...v, units: v.units.map((u) => ({ ...u, siege })) });

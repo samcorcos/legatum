@@ -93,7 +93,7 @@ function monitor(WebMap: { prototype: Record<string, (...args: unknown[]) => unk
     const upload = WebMap.prototype[method]!;
     WebMap.prototype[method] = function (this: object, ...args) {
       const v = view();
-      note(audit.leaks, method, v ? check(v, method, args, before(), told(v), poseWidth) : ['no view']);
+      note(audit.leaks, method, v ? check(v, method, args, before(), told(v), poseWidth, uploads.get(this)?.update_units) : ['no view']);
       uploads.set(this, { ...uploads.get(this), [method]: args });
       return upload.apply(this, args);
     };
@@ -143,7 +143,7 @@ function monitor(WebMap: { prototype: Record<string, (...args: unknown[]) => unk
     for (const [where, pictures] of [['layer', shown], ['recording', ground]] as const) for (const [canvas, sent] of pictures) {
       const last = checked.get(canvas);
       if (!canvas.isConnected || (last?.[0] === sent && last[1] === v && last[2] === old && last[3] === now.last)) continue;
-      const found = Object.entries(sent).flatMap(([method, args]) => check(v, method, args, old, now, poseWidth).map((x) => `${method}: ${x}`));
+      const found = Object.entries(sent).flatMap(([method, args]) => check(v, method, args, old, now, poseWidth, sent.update_units).map((x) => `${method}: ${x}`));
       const turns = held.get(where) ?? 0;
       if (found.length && drawnFor.get(canvas) === viewer() && turns < HOLD) { held.set(where, turns + 1); if (!audit.frozen) audit.longestHold = Math.max(audit.longestHold, turns + 1); continue; }
       held.delete(where);

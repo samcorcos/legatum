@@ -2458,6 +2458,7 @@ fn a_boat_rides_the_swell_only_in_sight() {
     for (land, stands) in [([home, -1], 1), ([-1, home], 0)] {
         let mut board = sea(&gpu, land, -400.);
         board.update_units(units).unwrap();
+        gpu.packs(&mut board);
         assert_eq!(board.pose_units(&row).len(), stands, "{land:?}");
     }
 }
