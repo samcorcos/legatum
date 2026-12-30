@@ -44,7 +44,7 @@ Instead, every session working in T3 Code (or any environment with cross-provide
 
 The maintainer asked for this on 2026-12-30: "have the session themselves trigger one of [the] other model families to do the code review and iterate until it passes", before the work is posted to GitHub. Reasons and numbers: [decision](../design/decisions/2026-12/30-review-before-the-pull-request.md).
 
-1. **Finish the commit.** Merge `origin/master` if it conflicts or touches the same code, run the checks for what you changed, commit, then run `python3 tools/gates/check.py HEAD --base origin/master` (it reads only committed changes). Push the branch **without opening a PR** if the reviewer is on another machine.
+1. **Finish the commit.** Merge `origin/master` if it conflicts or touches the same code, run the checks for what you changed, finish any screen check or blind comparison that could still change it ([why](../learnings/2026-12/30-pushes-after-approval.md)), commit, then run `python3 tools/gates/check.py HEAD --base origin/master` (it reads only committed changes). Push the branch **without opening a PR** if the reviewer is on another machine.
 2. **Dispatch the independent reviewer** with the branch, the full commit SHA, the issue, what was tested, and every specialist role `check.py` lists. The reviewer reads that exact commit and reports all its findings at once, to the author's session. Nothing is posted on GitHub yet.
 3. **Fix, commit and send it back** to the same reviewer until it passes. [Escalate](#5-continue-productive-reviews-escalate-when-stuck) only when rounds stop making progress.
 4. **Open the PR from the commit that passed, unchanged,** ready for review, with its labels. CI starts now.
