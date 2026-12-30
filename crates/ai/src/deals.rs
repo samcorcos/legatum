@@ -8411,14 +8411,14 @@ mod tests {
 
     #[test]
     fn coalition_gift_skips_partner_with_active_gift_mission_preventing_refund() {
-        // B (Team 1, Mongols) has its Classical Gift(80) mission active (chapter 1, route 2:
-        // Capital site, Friends(1), Gift(80), Grow(2)) and gifts A (Team 0) 100g on turn 4. On
+        // B (Team 1, India) has its Medieval Gift(100) mission active (chapter 2, route 1, in a
+        // town that is not its capital) and gifts A (Team 0) 50g on turn 4. On
         // turn 5 (GIFT_EVERY_TURNS), A is richer than B and both fight leader Team 2, yet A must
         // NOT send an ordinary coalition gift back to B while B's Deed::Gift mission is active!
         let mut s = three_player_state(false);
         s.turn = GIFT_EVERY_TURNS - 1;
-        s.world_age = 2;
-        s.players[1].faction = Faction::Mongols;
+        s.world_age = 4;
+        s.players[1].faction = Faction::India;
         s.players[0].gold = 400;
         s.players[1].gold = 250;
         for r in &mut s.diplomacy.as_mut().unwrap().relations {
@@ -8427,34 +8427,35 @@ mod tests {
                 r.effective_turn = 1;
             }
         }
-        // Start Mongols' Ch1R2 Deed::Gift(80) mission on B's capital.
-        let b_city = s
-            .cities
-            .values()
-            .find(|c| c.owner == PlayerId(1))
-            .unwrap()
-            .id;
-        let gift_slot = legatum_core::missions::Slot::new(1, 2).unwrap();
+        // Start India's Deed::Gift(100) mission in B's second city.
+        let settler = spawn_unit(
+            &mut s,
+            PlayerId(1),
+            UnitKind::Settler,
+            Hex::from_offset(18, 6),
+        );
+        let b_city = rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        let gift_slot = legatum_core::missions::Slot::new(2, 1).unwrap();
         assert!(
             gift_slot
-                .mission(Faction::Mongols)
+                .mission(Faction::India)
                 .deeds
                 .iter()
                 .any(|d| matches!(d, legatum_core::missions::Deed::Gift(_))),
-            "expected Mongols Ch1R2 to contain Deed::Gift"
+            "expected India's 2-1 to contain Deed::Gift"
         );
         let mut begin_orders = std::collections::BTreeMap::new();
         begin_orders.insert(
             PlayerId(1),
             vec![
                 Order::PursueMission {
-                    chapter: 1,
-                    route: 2,
+                    chapter: 2,
+                    route: 1,
                     city: Some(b_city),
                 },
                 Order::GiveGold {
                     to: PlayerId(0),
-                    amount: 100,
+                    amount: 50,
                 },
             ],
         );
@@ -8504,7 +8505,7 @@ mod tests {
 
     #[test]
     fn mission_gift_ranks_recipients_without_ever_filtering_out_lone_rival() {
-        // 6-player deals game: P0 (Egypt, Team 0) has an active Deed::Gift(100) mission.
+        // 6-player deals game: P0 (Egypt, Team 0) has an active Deed::Gift(200) mission.
         // Rivals:
         //   Team 1: Ally (army 80)
         //   Team 2: Neutral (army 80)
@@ -8558,8 +8559,8 @@ mod tests {
                 _ => 2,
             };
         }
-        // Attach P0's active Egypt Ch1R1 Deed::Gift(100) mission view (have=0, need=100).
-        let gift_slot = legatum_core::missions::Slot::new(1, 1).unwrap();
+        // Attach P0's active Egypt 4-1 Deed::Gift(200) mission view (have=0, need=200).
+        let gift_slot = legatum_core::missions::Slot::new(4, 1).unwrap();
         let deeds = gift_slot
             .mission(Faction::Egypt)
             .deeds
@@ -8585,7 +8586,7 @@ mod tests {
             .collect();
         v.missions.push(legatum_core::missions::MissionView {
             player: PlayerId(0),
-            chapter: 1,
+            chapter: 4,
             route: 1,
             status: legatum_core::missions::Status::Active,
             blocker: None,
