@@ -30,7 +30,7 @@ describe.each(OWN)('%s names its Walls %s on every surface', (faction, name) => 
   it('the city tips and the strength rule', () => {
     const { view, own } = setup(faction);
     const city = view.cities.find((c) => c.id === own)! as CityView;
-    const texts = [...cityStrengthParts(city, faction, 0, name).parts.map(([label]) => label), cityDefenceTip(city, faction), wallsBarLine(city, name), wallsBarRule(city, name), cityFireStatus(view, city).text];
+    const texts = [...cityStrengthParts(view, city).parts.map(([label]) => label), cityDefenceTip(city, faction), wallsBarLine(city, name), wallsBarRule(city, name), cityFireStatus(view, city).text];
     for (const t of texts) {
       expect(t, t).not.toMatch(generic);
     }

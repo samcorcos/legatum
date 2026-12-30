@@ -284,7 +284,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
           <span className="cp-population" title={`${city.population} population`}>
             <span className="cp-pop">{city.population}</span> population
           </span>
-          <Tip content={<CityStrengthTip parts={cityStrengthParts(city, owner?.faction, owner ? owner.era - 1 : 0, baseItemName({ kind: 'Building', building: 'Walls' }, shownFaction))} />}>
+          <Tip content={<CityStrengthTip parts={cityStrengthParts(contactView, city)} />}>
             <span className="lbl">Strength</span>
             <b>{city.strength}</b>
           </Tip>

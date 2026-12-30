@@ -61,8 +61,7 @@ export interface CityRow {
   maxHp: number;
   /** The wall tier the city has, named for the faction ("Walls", "Alpine Redoubt"), or null. */
   fort: string | null;
-  /** How the strength is made up (the city panel's own tooltip). */
-  /** What `strength` is made of. */
+  /** What `strength` is made of (the city panel's own tooltip). */
   strengthParts: Breakdown;
   build: CityBuild | null;
   focus?: CityBuildFocus | null;
@@ -162,7 +161,7 @@ export function cityRows(view: PlayerView, orders: Order[]): CityRow[] {
       production: unannexed ? 0 : yields.production,
       gold: unannexed ? 0 : yields.gold,
       science: unannexed ? 0 : yields.science,
-      strength: city.strength, hp: city.hp, maxHp: city.max_hp, fort: fortName(city, faction), strengthParts: cityStrengthParts(city, faction, (view.players.find((p) => p.id === city.owner)?.era ?? 1) - 1, itemName({ kind: 'Building', building: 'Walls' }, faction)),
+      strength: city.strength, hp: city.hp, maxHp: city.max_hp, fort: fortName(city, faction), strengthParts: cityStrengthParts(view, city),
       build, focus, disposition, pendingDisposition, provinceManaged, colony: d.colony, automatable: !unannexed && !provinceMember,
       idle: !unannexed && !producing && !focus && !provinceManaged && d.resistance === 0 && city.occupation_lock == null,
     };
