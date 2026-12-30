@@ -1,8 +1,8 @@
 # Show who took a blow on the 3D map (2026-12-30)
 
-In the viewer test two of six people picked a melee hit that the defender survived as the hardest event to see.
-The [3D units team](https://github.com/samcorcos/legatum/issues/3745) proposes the following strengths, subject to the blind comparison.
-This revises the [December 27 shove](27-3d-struck-pieces-give-way.md).
+In a blind test, two of six AI viewers picked a melee hit that the defender survived as the hardest event to see.
+The [3D units team](https://github.com/samcorcos/legatum/issues/3745) chose the following strengths
+to revise the [December 27 shove](27-3d-struck-pieces-give-way.md).
 
 The 2D token shakes back and forth. On the 3D map that shake sometimes pulled a figure back towards the attacker
 while it was still taking the blow. Subtract the shake from the shared position, keeping any lunge or recoil.
@@ -18,3 +18,9 @@ Scale the shove and lean together so heavier pieces give less ground. Riders tak
 machines 75%, elephants, chariots, aircraft and ships 65%, and tanks 55%. Use the piece the player sees.
 All units at sea show the same ship, and a Knight of an unmet empire has an ordinary horse.
 In a town or beside an ally the base still travels only 35% of its usual distance.
+
+In the [blind comparison](https://github.com/samcorcos/legatum/pull/4217), one AI judge preferred the new reaction
+in all nine cases. The other preferred it in seven and saw no difference in the two running-game scenes
+or the tank taking spear and arrow hits. Both identified the identical pair. Both preferred the new reaction
+to a bolt and a cavalry charge on foot. We kept the lean, though one judge found the Spearman's strongest bend
+rubbery. The upper body still moves as one piece.
