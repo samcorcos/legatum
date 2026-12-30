@@ -37,6 +37,8 @@ it('new works need more of each input than the other works take, coming in or fr
   expect(niter(10)).toBe('Needs more than 10 Niter: you have 10 free. Trade for Niter.');
   expect(niter(11)).toBeNull();
   expect(niter(0, { income: 1 })).toBeNull();
+  // Steel made only from Iron in stock is not coming in.
+  expect(niter(0, { income: 1, comes_in: 0 })).toMatch(/^Needs more than 10 Niter/);
   // What a build has set aside is not free.
   expect(niter(14, { aside: 10 })).toMatch(/^Needs more than 10 Niter: you have 4 free/);
   // Standing works take 2 a turn: 2 coming in is all theirs, whatever the net is, and so is 12 in stock.

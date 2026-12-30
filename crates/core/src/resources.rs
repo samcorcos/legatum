@@ -549,9 +549,8 @@ pub(crate) fn deposit_views(
 }
 
 /// The building tier's own need, its era's resource (`SUPPLY_TIERS`): Forge and
-/// University Iron, Bank Niter, Factory Coal, Stock Exchange and Research Lab Oil. A higher tier keeps its lower
-/// tiers' needs (a Factory city holds the Forge tier below it, so it uses Iron and Coal; a Stock Exchange
-/// city uses Niter and Oil). Walls, food buildings, Air Defence, Roadworks, Great Works and faction landmarks need nothing.
+/// University Iron, Bank Niter, Factory Coal, Stock Exchange and Research Lab Oil.
+/// Each tier costs only its own. Walls, food buildings, Air Defence, Roadworks, Great Works and faction landmarks need nothing.
 pub fn building_need(building: BuildingKind) -> Option<Resource> {
     if building != BuildingKind::FertilizerWorks && SUPPLY_TIERS.contains(&building) {
         era_resource(

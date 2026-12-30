@@ -318,27 +318,37 @@ describe('feature discovery', () => {
       city.detail!.options = [{ ...option, item, resource_blocker: reason }];
       return discoverySuggestion(ctx, others, [], {})?.why;
     };
-    const saves = (kind: string) => `You save up ${kind} over the turns. Something that needs it costs 10, once. If you switch what the city builds, you get the 10 back.`;
-    expect(why('Iron', 'Needs 10 Iron: you have 4. How to earn Iron.', true)).toBe(`${saves('Iron')} You can also buy it from another empire in a deal.`);
+    const saves = (kind: string) => `Something that needs ${kind} costs 10 ${kind}, once. Save up, then build.`;
+    expect(why('Iron', 'Needs 10 Iron: you have 4. How to earn Iron.', true)).toBe('Something that needs Iron costs 10 Iron, once. Save up, or buy Iron in a deal.');
     expect(why('Iron', 'Needs 10 Iron: you have 4. How to earn Iron.', false)).toBe(saves('Iron'));
     expect(why('Steel', 'Needs 10 Steel: you have 4. How to earn Steel.', true)).toBe(saves('Steel'));
     for (const reason of ['Needs more than 10 Niter: you have 4 free. How to earn Niter.', 'Needs more Niter: your other buildings take 2 a turn. How to earn Niter.'])
       expect(why('Niter', reason, false, { kind: 'Building', building: 'MunitionsWorks' }))
-        .toBe('A Munitions Works uses Niter every turn. Earn more of it before you build one.');
+        .toBe('A Munitions Works uses Niter every turn. Earn more first.');
   });
 
-  it('teaches raising what buildings leave when a build waits for a resource they turn into a good', async () => {
+  it('teaches raising what buildings leave when more waits for a resource than they leave', async () => {
     const { ctx, view, city } = await fixture();
     const others = [...seen, 'cityAutomation', 'stockpiles'];
     const option = city.detail!.options[0]!;
     city.detail!.producing = null; city.detail!.production_queue = [option.item];
     city.detail!.options = [{ ...option, resource_blocker: 'Needs 10 Iron: you have 4. How to earn Iron.' }];
-    view.stockpiles = [stockRow('Iron', 4, { income: 2 })];
+    const other = { ...structuredClone(city), id: 200 };
+    view.cities.push(other);
+    view.stockpiles = [stockRow('Iron', 4, { income: 8 })];
     expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('worksReserve');
-    view.stockpiles = [stockRow('Iron', 4, { income: [['Iron near Bern', 2], ['Made into Steel', -1]] })];
+    view.stockpiles = [stockRow('Iron', 4, { income: [['Iron near Bern', 8], ['Made into Steel', -2]] })];
+    // One waiting build is paid from the 10 they leave, so raising it would gain nothing.
+    other.detail!.production_queue = [];
+    expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('worksReserve');
+    other.detail!.production_queue = [option.item];
     expect(discoverySuggestion(ctx, others, [], {})).toMatchObject({ id: 'worksReserve', title: 'Save more Iron',
-      why: 'Your buildings turn Iron above 10 into Steel. Raise what they leave you to save more.',
+      why: 'Your buildings turn Iron above 10 into Steel. To pay for 2 builds at once, raise what they leave you to 20.',
       steps: [{ target: { kind: 'control', name: 'stockpileKeep', value: 'Iron' } }] });
+    // Told to leave nothing, they take what even one build waits for.
+    other.detail!.production_queue = [];
+    view.stockpiles = [stockRow('Iron', 4, { keep: 0, income: [['Iron near Bern', 2], ['Made into Steel', -2]] })];
+    expect(discoverySuggestion(ctx, others, [], {})?.why).toBe('Your buildings turn all your Iron into Steel. Raise what they leave you to 10.');
     ctx.selection = { kind: 'city', id: city.id };
     expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('worksReserve');
     expect(discoveriesUsed([{ type: 'SetReserve', kind: 'Iron', keep: 20 }])).toEqual(['worksReserve']);

@@ -341,6 +341,29 @@ fn a_new_factory_needs_steel() {
     }
 }
 
+/// Steel made only from Iron in stock is not income to build a Factory on, so nothing that spends
+/// or keeps Iron in the same turn changes the answer.
+#[test]
+fn a_new_factory_counts_steel_only_from_iron_that_comes_in() {
+    let (mut s, a) = works(&[BuildingKind::Forge]);
+    let factory = ProductionItem::Building {
+        building: BuildingKind::Factory,
+    };
+    let starts = |s: &GameState| stockpile::start_blocker(s, &s.cities[&a], factory).is_none();
+    stock(&mut s, P0, &[(Iron, 11)]);
+    assert_eq!(income(&s, P0, Steel), 1);
+    assert!(!starts(&s));
+    s.cities.get_mut(&a).unwrap().population = 10;
+    deposit(&mut s, hex(5, 4), Resource::Iron);
+    for (iron, keep) in [(11, KEPT), (11, 20), (0, KEPT)] {
+        stock(&mut s, P0, &[(Iron, iron)]);
+        let orders = [Order::SetReserve { kind: Iron, keep }, start(a, factory)];
+        assert_eq!(validate_orders(&s, P0, &orders), [], "{iron}, {keep}");
+        let (next, _) = play(&s, &orders);
+        assert_eq!(next.cities[&a].producing, Some(factory), "{iron}, {keep}");
+    }
+}
+
 #[test]
 fn new_works_need_every_input_in_stock_or_coming_in() {
     let (mut s, a) = works(&[]);

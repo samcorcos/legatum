@@ -23,6 +23,7 @@ import { growThenText } from '../cityProgress';
 import { tombCityNote, tombOnAfterOrders, tombShort } from '../goalCities';
 import './citiesOverview.css';
 import { ArmyOverview } from './ArmyOverview';
+import { useCoarsePointer } from './useCoarsePointer';
 
 const SORT_KEY = 'legatum.cities-sort.v1';
 const KEYS: CitySortKey[] = ['name', 'population', 'food', 'production', 'gold', 'science', 'defence', 'build'];
@@ -108,6 +109,7 @@ export function CitiesOverview() {
   const [selected, setSelected] = useState<number[]>([]);
   const editOrders = useGame((s) => s.editOrders);
   const closeButton = useRef<HTMLButtonElement>(null);
+  const act = useCoarsePointer() ? 'Tap' : 'Click';
   const shown = open && !!view;
   const noGold = !!view && isNoGoldPlayer(view);
   const effectiveSort = noGold && sort.key === 'gold' ? DEFAULT_CITY_SORT : sort;
@@ -155,12 +157,12 @@ export function CitiesOverview() {
       {governed ? <div className="co-automation" data-testid="cities-provinces">
         {replacements.length > 0 && <div className="co-replace" data-testid="cities-replacements"><b>You can run one more city yourself</b>
           <ReplacementChoice view={view} rows={replacements} orders={orders ?? []} disabled={readOnly} /></div>}
-        <p className="co-help">Click a heading to sort · Click a city to go to it</p>
+        <p className="co-help">{act} a heading to sort · {act} a city to go to it</p>
       </div> : <div className="co-automation" aria-label="Automate selected cities" data-chosen={chosen.length || undefined}>
         <span className="co-auto-label">{chosen.length ? `${chosen.length} selected` : 'Select cities to automate'}</span>
         <button type="button" className={`btn${chosen.length ? ' primary' : ''}`} disabled={readOnly || !chosen.length} onClick={() => apply('Economy')}>Automate</button>
         <button type="button" className="btn" disabled={readOnly || !chosen.length} onClick={() => apply(null)}>Stop automating</button>
-        <p className="co-help">Click a heading to sort · Click a city to go to it</p>
+        <p className="co-help">{act} a heading to sort · {act} a city to go to it</p>
       </div>}
       <div className="co-scroll" tabIndex={-1}>
         {rows.length === 0 ? <p className="co-empty">You have no cities yet. Found one with a Settler.</p> : (

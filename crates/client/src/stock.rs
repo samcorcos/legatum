@@ -130,7 +130,7 @@ impl<'v> PlannedStock<'v> {
             inputs.contains(&row.kind)
                 && !stockpile::has_input(
                     self.free(row.kind, except),
-                    stockpile::gross(&row.income),
+                    row.comes_in,
                     self.claimed(row, except),
                 )
         })
@@ -653,6 +653,88 @@ mod tests {
                 assert_as_the_engine(&s, &[first.clone(), second.clone()], &refused, &case);
             }
         }
+    }
+
+    /// What the works are told to leave changes how much Steel is made, not whether a Factory may start.
+    #[test]
+    fn a_changed_reserve_never_makes_the_plan_disagree_with_the_engine_about_a_factory() {
+        let (mut s, [a, _], _) = fixture();
+        s.setup.industry = true;
+        s.setup = industry::apply(&s.setup);
+        s.player_mut(ME).techs.extend(TechId::ALL);
+        let city = s.cities.get_mut(&a).unwrap();
+        city.population = 10;
+        legatum_core::economy::install_building(city, BuildingKind::Forge);
+        let item = ProductionItem::Building {
+            building: BuildingKind::Factory,
+        };
+        let factory = Order::SetProduction { city: a, item };
+        for before in [10, 20] {
+            s.player_mut(ME).reserve = [(SupplyKind::Iron, before)].into();
+            for (steel, refused) in [(0, vec![1]), (11, vec![])] {
+                stock(
+                    &mut s,
+                    0,
+                    &[(SupplyKind::Iron, 11), (SupplyKind::Steel, steel)],
+                );
+                let keep = Order::SetReserve {
+                    kind: SupplyKind::Iron,
+                    keep: 30 - before,
+                };
+                let case = format!("{steel} Steel, {before} Iron kept before");
+                assert_as_the_engine(&s, &[keep, factory.clone()], &refused, &case);
+            }
+        }
+    }
+
+    /// A Haber–Bosch Plant stops its Factory's Steel from the start, and gives it back when given up.
+    #[test]
+    fn a_plant_started_or_given_up_counts_for_a_new_factory_as_in_the_engine() {
+        let (mut s, [a, b], _) = fixture();
+        s.setup.industry = true;
+        s.setup = industry::apply(&s.setup);
+        s.player_mut(ME).techs.extend(TechId::ALL);
+        for (city, works, near) in [
+            (a, BuildingKind::Factory, hex(2, 2).neighbors()[0]),
+            (b, BuildingKind::Forge, hex(7, 4).neighbors()[0]),
+        ] {
+            let c = s.cities.get_mut(&city).unwrap();
+            c.population = 20;
+            legatum_core::economy::install_building(c, works);
+            let tile = s.map.get_mut(near).unwrap();
+            tile.resource = Some(legatum_core::resources::Resource::Iron);
+            tile.owner = Some(ME);
+            tile.city = Some(city);
+        }
+        stock(&mut s, 0, &[]);
+        let steel = |s: &GameState| {
+            let rows = stockpile::views(s, ME);
+            let row = rows.iter().find(|r| r.kind == SupplyKind::Steel).unwrap();
+            (row.comes_in, row.works_take)
+        };
+        assert_eq!(steel(&s), (2, 1));
+        let build = |city, item| Order::SetProduction { city, item };
+        let factory = build(
+            b,
+            ProductionItem::Building {
+                building: BuildingKind::Factory,
+            },
+        );
+        assert_as_the_engine(&s, std::slice::from_ref(&factory), &[], "no Plant");
+        let plant = build(a, industry::PLANT);
+        assert_as_the_engine(&s, &[plant, factory.clone()], &[1], "a Plant first");
+        s.cities.get_mut(&a).unwrap().producing = Some(industry::PLANT);
+        assert_eq!(steel(&s), (2, 1));
+        assert_as_the_engine(&s, std::slice::from_ref(&factory), &[0], "a Plant going");
+        let settler = build(
+            a,
+            ProductionItem::Unit {
+                unit: UnitKind::Settler,
+            },
+        );
+        let late = [factory.clone(), settler.clone()];
+        assert_as_the_engine(&s, &late, &[0], "given up after");
+        assert_as_the_engine(&s, &[settler, factory], &[], "given up first");
     }
 
     #[test]

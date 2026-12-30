@@ -1616,6 +1616,85 @@ fn accepting_two_paid_alliances_with_pending_city_sale_cannot_double_spend_gold(
 }
 
 #[test]
+fn a_bought_citys_build_and_a_signed_sale_cannot_claim_the_same_iron() {
+    use crate::diplomacy::{RelationState, ResourceTerm, TreatyKind};
+    use crate::industry::SupplyKind::Iron;
+    // P1 (Byzantium) holds 10 Iron, buys P0's city, which is building a Pikeman, and accepts
+    // P2's offer for 10 Iron in the same turn.
+    for iron in [10, 20] {
+        let mut s = crate::rules::test_support::game(&[0, 1, 2]);
+        s.setup.deals = true;
+        s.players[0].faction = Faction::Switzerland;
+        s.players[1].faction = Faction::Byzantium;
+        s.players[2].faction = Faction::Rome;
+        let teams = s.teams();
+        let d = s.diplomacy.as_mut().unwrap();
+        d.meet_all(&teams);
+        for r in &mut d.relations {
+            r.state = RelationState::Peace;
+        }
+        let _seller = found(&mut s, P0, at(2, 5));
+        let buyer = found(&mut s, P1, at(11, 5));
+        let _rome = found(&mut s, PlayerId(2), at(10, 1));
+        let target = found(&mut s, P0, at(6, 5));
+        let border = s.map.get_mut(at(8, 5)).unwrap();
+        border.owner = Some(P1);
+        border.city = Some(buyer);
+        let pikeman = ProductionItem::Unit {
+            unit: UnitKind::Pikeman,
+        };
+        let c = s.cities.get_mut(&target).unwrap();
+        c.population = 2;
+        c.is_capital = false;
+        c.original_capital = false;
+        c.producing = Some(pikeman);
+        for p in &mut s.players {
+            p.gold = 5000;
+            p.techs.extend([TechId::IronWorking, TechId::Feudalism]);
+            p.stock = [(Iron, 10)].into();
+        }
+        connect_alliance_partners(&mut s, &[at(10, 1)]);
+        let offer = Order::ProposeTreaty {
+            to: TeamId(1),
+            kind: TreatyKind::Trade,
+            gold: 50,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: vec![ResourceTerm {
+                resource: crate::resources::Resource::Iron,
+                amount: -10,
+            }],
+        };
+        let (mut s, ev) = crate::resolve_turn(&s, &BTreeMap::from([(PlayerId(2), vec![offer])]));
+        let proposal = s.diplomacy.as_ref().unwrap().proposals.first();
+        let proposal = proposal.unwrap_or_else(|| panic!("{ev:?}")).id;
+        s.player_mut(P1).stock = [(Iron, iron)].into();
+        assert_eq!(s.cities[&target].producing, Some(pikeman));
+        assert_eq!(crate::buy_city::blocker(&s, P1, target), None);
+        let orders = vec![
+            Order::BuyCity { city: target },
+            Order::RespondToProposal {
+                proposal,
+                accept: true,
+                explanation: None,
+            },
+        ];
+        let (next, ev) = crate::resolve_turn(&s, &BTreeMap::from([(P1, orders)]));
+        assert_eq!(next.cities[&target].owner, P1, "{ev:?}");
+        assert_eq!(next.cities[&target].producing, Some(pikeman), "{ev:?}");
+        // With 10 the build keeps it and the sale fails; with 20 both go through.
+        assert_eq!(
+            crate::stockpile::held(next.player(P1), Iron),
+            10,
+            "{iron}: {ev:?}"
+        );
+        assert_eq!(crate::stockpile::free(&next, P1, Iron, None), 0);
+        let refused = |e: &Event| matches!(e, Event::ProposalInvalidated { .. });
+        assert_eq!(ev.iter().any(refused), iron == 10, "{ev:?}");
+    }
+}
+
+#[test]
 fn replacement_after_original_capital_is_destroyed_is_not_original() {
     let mut s = two_players();
     let original = found(&mut s, P0, at(3, 3));

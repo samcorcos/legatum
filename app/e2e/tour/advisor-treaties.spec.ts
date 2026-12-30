@@ -1,4 +1,4 @@
-// The advisor's treaty tips walked live (#2131): Peace, an Alliance, the coalition, and the wonders a mission asks for.
+// The advisor's treaty tips walked live (#2131): Peace, an Alliance, the coalition, Gold for a partner, and the wonders a mission asks for.
 // Peace and Alliance override nothing: each checked-in save is played from the seat whose Hard plan really makes that
 // offer, so those walks also prove the plan reaches the card. The coalition walk stages a runaway leader in the on-screen
 // view. Each step's ring is on the control it names, and following the ring ends in the queued order.
@@ -208,6 +208,38 @@ for (const size of SIZES) test.describe(`advisor treaties ${size.name}`, () => {
       const o = await queued(page);
       return o.some((x) => x.type === 'DeclareWar' && x.against === leader) && o.some((x) => x.type === 'ProposeTreaty' && x.kind === 'Alliance' && x.to === enemy);
     }).toBe(true);
+    await expect(card).toHaveCount(0);
+  });
+
+  test('Gold for a partner at War with the race leader: from the tip to the queued gift', async ({ page }) => {
+    test.setTimeout(180_000);
+    await open(page, 'p892-race-panel-t203', 0, 205, 'aid', { later: 2, deals: true });
+    // Render only: empire 7 leads the race. Empire 1 really is at War with it, and the seat's Hard plan really sends the Gold.
+    const [leader, partner, amount] = [7, 1, 50];
+    await page.evaluate((leader) => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState();
+      const v: PlayerView = structuredClone(s.views![s.seat]);
+      v.standings = v.standings.map((x) => ({ ...x, vp: x.team === leader ? 5 : 2 }));
+      store.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) });
+    }, leader);
+    const card = tipCard(page, 'aid');
+    const urgent = page.locator('[data-testid="advisor"]').filter({ hasText: 'Answer this first' }).getByRole('button', { name: 'Not now' });
+    await expect(card.or(urgent).first()).toBeVisible();
+    if (await urgent.count()) await urgent.click();
+    await expect(card).toContainText('Give Gold to ');
+    await expect(card).toContainText(`then click Give Gold and send ${amount} Gold.`);
+    await picture(page, 'aid-1-tip');
+    await followRing(page, page.locator(`.game .panel.vp [data-rival-team="${partner}"]:visible`).first());
+    // The card is hidden over Diplomacy, so the button it named must be on screen without scrolling.
+    const give = page.getByTestId('give-gold-open');
+    await expect(give).toBeInViewport({ ratio: 1 });
+    await picture(page, 'aid-2-diplomacy');
+    await give.click();
+    const gift = page.getByTestId('rival-gift');
+    await gift.getByRole('spinbutton').fill(String(amount));
+    await picture(page, 'aid-3-gift');
+    await gift.getByTestId('give-gold').click();
+    await expect.poll(async () => (await queued(page)).some((o) => o.type === 'GiveGold' && o.to === partner && o.amount === amount)).toBe(true);
     await expect(card).toHaveCount(0);
   });
 

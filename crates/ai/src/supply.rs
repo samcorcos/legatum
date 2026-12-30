@@ -3,7 +3,7 @@
 //! a start, purchase or upgrade without the materials is an invalid order.
 
 use legatum_core::kind_set::KindSet;
-use legatum_core::stockpile::{COST, bought_build, gross, has_input, works_inputs, works_take};
+use legatum_core::stockpile::{COST, bought_build, has_input, works_inputs, works_take};
 use legatum_core::view::ProductionOption;
 use legatum_core::{Order, PlayerView, ProductionItem, SupplyKind, TechId, industry};
 use std::borrow::Cow;
@@ -67,7 +67,7 @@ struct Row {
     free: i32,
     income: i32,
     /// What comes in before any works take from it.
-    gross: i32,
+    comes_in: i32,
     /// What works take in a turn: those that stand and those being built.
     claimed: i32,
 }
@@ -82,7 +82,7 @@ impl Stock {
                 let row = Row {
                     free: s.free(),
                     income: s.income.total,
-                    gross: gross(&s.income),
+                    comes_in: s.comes_in,
                     claimed: s.works_take,
                 };
                 (s.kind, row)
@@ -172,7 +172,7 @@ impl Stock {
             .into_iter()
             .all(|kind| {
                 let row = self.row(kind);
-                has_input(row.free, row.gross, row.claimed)
+                has_input(row.free, row.comes_in, row.claimed)
             })
     }
 
@@ -227,8 +227,8 @@ fn spend(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, Stock) {
         return (keep, stock);
     }
     let rules = view.rule_experiments;
-    // Deals are signed before anything is built. What a partner sends may not come (it can
-    // spend it first), so only what we give counts.
+    // Deals are signed after things are built, so what we give must still be there then. What a
+    // partner sends may not come (it can spend it first), so only what we give counts.
     for order in orders {
         let Order::RespondToProposal {
             proposal,
