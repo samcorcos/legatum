@@ -727,6 +727,7 @@ fn tactical_phases(
     units::heal_and_fortify(s);
     units::wake_healed(s, events);
     units::finish_automation(s, &plan);
+    visibility::settle_attack_reveals(s);
 }
 
 /// Keep only aircraft facts in a battle report visible to a participating or sighted team.
@@ -1083,6 +1084,14 @@ mod tests {
         );
         let (tactical, tactical_events) = resolve_tactical_turn(&s, &os);
         let (full, full_events) = resolve_turn(&s, &os);
+        let mut played = s.clone();
+        play_tactical_turn(&mut played, &os);
+        assert_eq!(full.units[&siege].attack_revealed_at, Some(hex(3, 5)));
+        assert_eq!(
+            played.units[&siege].attack_revealed_at,
+            Some(hex(3, 5)),
+            "a playout keeps the sight for the next turn too"
+        );
         assert_eq!(tactical.units, full.units);
         assert_eq!(tactical.cities[&city].hp, full.cities[&city].hp);
         let battles = |events: Vec<Event>| {

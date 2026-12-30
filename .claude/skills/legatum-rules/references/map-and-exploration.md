@@ -100,7 +100,9 @@ is against the viewer; `forecastWarnings.ts::occupationTileLine`). No rule chang
 **An attack reveals the attacker's tile** (rules 199, #4204): the attacked team sees the tile the attacker
 ended the turn on, and so everyone on it, for its next turn, whatever hides it (`Unit::attack_revealed_at`,
 `visibility.rs::settle_attack_reveals`, `add_attack_sight`). It is ordinary native sight: active allies share it
-and the attacker can be shot back at. It shows no tile beyond that one, and not where the unit goes next. Their battle report retains the attacker position when that unit
+and the attacker can be shot back at if the shot is otherwise legal (range and line of sight still
+apply: a forest in between blocks an Archer, not a Howitzer). The AI's search worlds get the same sight
+(`determinize.rs::grant_known_sight`). It shows no tile beyond that one, and not where the unit goes next. Their battle report retains the attacker position when that unit
 is revealed (`event_visibility.rs::visible_events`).
 
 ### Colonies (Beta, #4035)

@@ -1289,6 +1289,21 @@ mod tests {
             crate::rules::battle::check_visible(&next, P0, shooter, &mut None).is_ok(),
             "it may be shot back at"
         );
+        // Range and line of sight still apply: the forest stops an Archer, not a Howitzer.
+        let mut answer = next.clone();
+        let gun = spawn_unit(&mut answer, P0, UnitKind::Howitzer, Hex::new(20, 13));
+        let bow = spawn_unit(&mut answer, P0, UnitKind::Archer, Hex::new(20, 12));
+        let shot = |state: &GameState, unit| {
+            let order = Order::RangedAttack {
+                unit,
+                target: shooter,
+            };
+            crate::validate_orders(state, P0, &[order])
+        };
+        assert_eq!(shot(&answer, gun), vec![]);
+        assert!(!shot(&answer, bow).is_empty());
+        answer.units.get_mut(&attacker).unwrap().attack_revealed_at = None;
+        assert!(!shot(&answer, gun).is_empty(), "only the reveal shows it");
         // The sight stays on the tile it attacked from: where it goes next is not shown.
         let mut moved = next.clone();
         let away = Hex::new(26, 12);

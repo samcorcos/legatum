@@ -333,7 +333,7 @@ impl CommercialSight {
                     && map.tiles[i].is_road()
                     && (crate::rules::is_threat(state, a, u.owner)
                         || crate::rules::is_threat(state, b, u.owner))
-                    && sight.as_ref().is_none_or(|(p, visible)| visible.get(i))
+                    && sight.as_ref().is_none_or(|(_, visible)| visible.get(i))
                 {
                     closed.set(i);
                 }
@@ -542,8 +542,8 @@ pub fn connected_unblocked(
 
 /// Fog-of-war-safe variant of [`connected_unblocked`] for `PlayerView` and turn forecasts:
 /// traverses only road tiles explored by `player` (`visible`, `explored`, or `tile_memory`) and
-/// treats only hostile military units currently visible to `player`'s team (or attack-revealed
-/// this turn) as blockers.
+/// treats only hostile military units currently visible to `player`'s team
+/// as blockers.
 pub fn connected_unblocked_visible(
     state: &crate::state::GameState,
     player: crate::types::PlayerId,
@@ -572,7 +572,6 @@ fn connected_unblocked_inner(
         return RoadLinkStatus::Disconnected;
     };
     let owner_player = state.player(player);
-    let team = owner_player.team;
     let can_cross_mountains = state.can_cross_mountains(player);
     let tile_allowed = |idx: usize| -> bool {
         if let Some(vis) = visible {
