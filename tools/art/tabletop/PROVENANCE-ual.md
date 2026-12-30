@@ -8,5 +8,5 @@
 - **Checked against the source:** `Idle_Loop` agrees with the author's file to within 0.04 degrees (five bones, 16 frames each).
 - **What we make from it:** `idle.py` puts the clip's small turns of the trunk and shift of the hips on the stances of our own
   people on foot, and works out their arms and legs itself. Their figures, weapons, strikes and falls are
-  Legatum's own. The six riders' upper bodies take the same turns; their horses' and the War Elephant's movements are not from the library. `spears.py` puts the feet and hips of `Walk_Loop` on the Spearman's march. The clips `idle.py` writes are listed in `app/src/assets/PROVENANCE.md`.
+  Legatum's own. The six riders' upper bodies take the same turns; their horses' and the War Elephant's movements are not from the library. `walk.py` puts the feet of `Walk_Loop` under the Scout's and the Settler's march, and `spears.py` its feet and hips on the Spearman's. The clips `idle.py` writes are listed in `app/src/assets/PROVENANCE.md`.
 - SHA-256 of `ual.npz`: `c7ef330b21b794330684a2978de89514be70379b8b5b0e52dce3110c4833c74d`.

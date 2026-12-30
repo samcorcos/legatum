@@ -1,0 +1,16 @@
+## 2026-12-30: 3D units: two shorter steps a hex (Refs #3745)
+
+- **The step count is pack data.** `gait.cycles` 1 means two steps a hex. A pack with `passes` needs no renderer change for it.
+- **Only a whole round a hex ends in the stance.** With an odd number of steps in a move, the wrong foot is in front at the end and
+  the feet slide back to rest: up to 10 units for the Scout, against 3.7 with two steps a hex. So one and a half steps is no middle way.
+- **The mean pace is not the pace seen.** A move eases in and out. Two steps a hex are 240 a minute on average, but 320 at the
+  fastest point of a two-hex move and 478 on one hex.
+- **The foot still slides over the ground, only less.** Share of the way, on two hexes: Spearman 92% to 80%, Scout 100% to 65%, Settler 101% to
+  68%. A shorter step more often covers more ground than a long step once.
+- **Bound a foot's reach by its own stance.** The Scout stands with a foot 10.4 out from the middle of the stone. A fixed bound of 9.5 for a
+  bearing foot refuses a walk that stays inside where he stands.
+- **A knee solved from the hip's own axis flips when the leg is nearly straight.** Solve it in a frame that points the way he goes, and leave
+  the leg a little slack (`bent` and `ROOM` in `walk.py`).
+- **A gown can't follow both legs of a real walk.** Hung on each leg, it tears between them. Hung mostly on the hips, it sways and the feet
+  show at the hem. Hung on the hips alone, the figure glides. The fall then needs its feet brought together, or a leg sticks out.
+- Near the ground, count a heel that is up by 3 degrees as flat. Otherwise the foot rocks from one row to the next and floats between them.

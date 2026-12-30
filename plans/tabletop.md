@@ -166,7 +166,8 @@ rest.
 ## Walking on the 3D map
 
 A march row carries elapsed steps and total steps, plus the distance the wheels have rolled. A foot
-soldier takes one step per hex. A horse goes through a full cycle. A winner waiting at the edge takes
+soldier takes one step per hex. The Spearman, the Scout and the Settler take two shorter ones (`gait.cycles` 1 in their
+packs; `tools/art/tabletop/walk.py` makes their legs). A horse goes through a full cycle. A winner waiting at the edge takes
 a separate step for each half of the last hex.
 The page keeps its usual move and combat times. Legs follow the steps across bends, while the stone eases
 along the path. At either end the figure blends with its current standing pose over a quarter of a footfall.
