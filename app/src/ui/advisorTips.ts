@@ -730,9 +730,10 @@ const diplomacySteps = (touch: boolean, team: TeamId, name: string, then: string
 /** Skip pending or refused offers. An unavailable quote leaves the advice unpriced. */
 type DealPrice = (team: TeamId, kind: TreatyKind) => number | 'refused' | null;
 const unknownPrice: DealPrice = () => null;
-/** The deal table's steps: when they ask for Gold, its own button fills it in. */
-const dealAct = (touch: boolean, kind: 'Peace' | 'Alliance', gold: number) => gold > 0
-  ? `${click(touch)} Make a deal, pick ${kind}, then ${click(touch).toLowerCase()} What would it take?` : `${click(touch)} Make a deal and pick ${kind}.`;
+/** The deal table's steps: when they ask for Gold, its own button fills it in. At War the table has only Peace, so there is nothing to pick; at Peace it opens on the first agreement they could sign. */
+const dealAct = (touch: boolean, kind: 'Peace' | 'Alliance', gold: number) => kind === 'Peace'
+  ? `${click(touch)} Make a deal, then ${click(touch).toLowerCase()} ${gold > 0 ? 'What would it take?' : 'Offer Peace.'}`
+  : `${click(touch)} Make a deal${gold > 0 ? ',' : ' and'} add ${kind} if it isn’t already on the table${gold > 0 ? `, then ${click(touch).toLowerCase()} What would it take?` : '.'}`;
 /** The Gold in a price (0 when nothing is asked or it isn't known). */
 const goldAsked = (price: number | 'refused' | null) => (typeof price === 'number' ? price : 0);
 /** `act` after another step in the same sentence. */

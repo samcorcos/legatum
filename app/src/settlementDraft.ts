@@ -1,5 +1,5 @@
 // Limited wars (Beta): the settlement being drafted on the peace table.
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { queueDiplomacy } from './diplomacy';
 import { actButton, actTitle, backlash, fallenLines, ourAct, ours, settlementSpeaker, type Backlash } from './limitedWars';
 import { empireTitle } from './empires';
@@ -13,10 +13,11 @@ export interface SettlementDraft {
   front: WarFront;
   held: ClaimView[]; lost: ClaimView[]; others: ClaimView[];
   cities: CityId[];
-  toggle(city: CityId): void;
-  /** Every city your team occupies at once. */
-  keepAll(keep: boolean): void;
+  /** Put a whole treaty on the table. */
+  set(cities: readonly CityId[]): void;
   answer: SettlementAnswer;
+  /** What they would say to other cities. */
+  ask(cities: CityId[]): SettlementAnswer;
   backlash: Backlash[];
   action: DiplomaticAction | undefined;
   blocked: string | null;
@@ -31,40 +32,45 @@ export interface SettlementDraft {
   propose(): boolean;
 }
 
-/** The settlement on the table with `team`: it opens on their offer, else on each side keeping what it holds. */
-export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: PeaceProposal): SettlementDraft {
+const same = (a: readonly CityId[], b: readonly CityId[]) => a.length === b.length && a.every((id) => b.includes(id));
+
+/** The settlement on the table with `team`: it opens on their offer, else on each side keeping what it holds; `first` is a city asked for besides.
+ *  Their untouched offer is held whole: they can ask for a free city of yours, which you can never offer. */
+export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: PeaceProposal, first?: CityId): SettlementDraft {
   const client = useGame((s) => s.client);
   const queued = useGame((s) => (s.orders[s.seat] ?? []).find((o): o is Extract<Order, { type: 'ProposeSettlement' }> => o.type === 'ProposeSettlement' && o.to === front.enemy));
   const impose = !!front.impose;
   // An imposed Peace keeps only cities your team occupies.
   const all = (front.cities ?? []).filter((c) => !impose || c.holder !== c.legal);
   const theirs = offer?.settlement?.cities;
-  const [cities, setCities] = useState<CityId[]>(() => queued?.cities
-    ?? (impose ? all.filter((c) => ours(view, c.holder)).map((c) => c.city) : theirs ? theirs.filter((id) => all.some((c) => c.city === id)) : all.filter((c) => c.kept).map((c) => c.city)));
+  /** What a draft can hold: their exact terms, or cities the front lists. */
+  const valid = (next: readonly CityId[]) => (theirs && same(next, theirs) ? [...theirs] : next.filter((id) => all.some((c) => c.city === id)));
+  const [cities, setCities] = useState<CityId[]>(() => withCity(first, queued?.cities
+    ?? (impose ? all.filter((c) => ours(view, c.holder)).map((c) => c.city) : theirs ? valid(theirs) : all.filter((c) => c.kept).map((c) => c.city))));
   const held = all.filter((c) => c.holder !== c.legal && ours(view, c.holder));
   const lost = all.filter((c) => c.holder !== c.legal && !ours(view, c.holder));
   const others = all.filter((c) => c.holder === c.legal);
   const action = view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.kind === 'Peace' && a.order.to === front.enemy);
   const lead = settlementSpeaker(view, front.enemy);
   const key = [...cities].sort((a, b) => a - b).join(',');
-  const answer = useMemo<SettlementAnswer>(() => {
+  const ask = useCallback((asked: CityId[]): SettlementAnswer => {
     if (!lead) return 'human';
-    const says = client?.settlementAnswer?.(view.me, lead.id, cities);
+    const says = client?.settlementAnswer?.(view.me, lead.id, asked);
     return says == null ? 'unknown' : says ? 'yes' : 'no';
-  }, [client, view, lead?.id, key]);
+  }, [client, view, lead?.id]);
   const blocked = view.finished ? 'The game is over' : impose ? null : action?.blocked_reason ?? (action ? null : 'Peace can’t be offered now');
   // A plain Peace offer moves no city.
-  const unchanged = !impose && !!offer && [...(theirs ?? [])].sort((a, b) => a - b).join(',') === key;
+  const unchanged = !impose && !!offer && same(cities, theirs ?? []);
+  const answer = useMemo(() => (unchanged ? 'unknown' : ask(cities)), [ask, key, unchanged]);
   const act = ourAct(view, { to: front.enemy, cities, impose });
   // A counter-offer that asks for nothing is still named as one.
   const countering = !!offer && !impose;
   const title = countering && act !== 'surrender' ? `Your counter-offer to ${withThe(empireTitle(view, front.enemy))}` : act === 'offer' ? `Peace with ${withThe(empireTitle(view, front.enemy))}` : actTitle(view, front.enemy, act);
-  const button = countering && act === 'offer' ? 'Send counter-offer' : actButton(view, front.enemy, act);
+  const button = actButton(view, front.enemy, act);
   return {
     title, button, fallen: fallenLines(view, front.enemy, { cities, claims: front.cities ?? [], proposer: view.me }).map((l) => l.text),
-    front, held, lost, others, cities, answer, action, blocked, unchanged, impose,
-    toggle: (city) => setCities((now) => (now.includes(city) ? now.filter((c) => c !== city) : [...now, city])),
-    keepAll: (keep) => setCities((now) => [...now.filter((c) => !held.some((h) => h.city === c)), ...(keep ? held.map((h) => h.city) : [])]),
+    front, held, lost, others, cities, answer, ask, action, blocked, unchanged, impose,
+    set: (next) => setCities(valid(next)),
     backlash: backlash(view, front, cities, impose ? 'at_signing' : 'at_answer'),
     propose: () => {
       if (blocked || unchanged) return false;
@@ -75,8 +81,7 @@ export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: Pe
   };
 }
 
-/** When an imposed Peace takes effect. */
-
+const withCity = (city: CityId | undefined, cities: CityId[]) => (city === undefined || cities.includes(city) ? cities : [...cities, city]);
 const lowerThe = (name: string) => name.replace(/^The /, 'the ');
 
 /** Their answer to the cities on the table: an AI empire's is live, a player's is their own. */

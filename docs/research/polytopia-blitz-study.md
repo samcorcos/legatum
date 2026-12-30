@@ -1,5 +1,7 @@
 # Polytopia play study for Blitz (2026-12-17)
 
+> Blitz was removed on 2026-12-29 ([decision](../design/decisions/2026-12/29-remove-blitz.md)). The findings about Polytopia stand; the plans for Blitz are history.
+
 Study behind issue 2188 (Blitz mode). The maintainer wants a short Legatum game for phones that feels like *The Battle of Polytopia*. Three full games were played on the Android emulator to find out why a 30-turn Polytopia game feels complete, and what that means for Blitz.
 
 The turn-by-turn logs are in `polytopia-blitz-study/` (`game1-log.md`, `game2-log.md`, `game3-log.md`), with the question list the players worked from (`question-list.md`).

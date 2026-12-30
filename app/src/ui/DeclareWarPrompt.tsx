@@ -1,6 +1,6 @@
 import { useGame } from '../store';
 import { cancelWarPrompt, declareWarAndAttack } from '../commands';
-import { WarPlate } from '../celebrate/PeaceTalks';
+import { WarPlate } from '../negotiation/WarTables';
 import { warPromptTerms } from '../warPlate';
 
 /** The attack-triggered declaration keeps its planned attack when War can start this turn (`warPlate.ts::warPromptTerms`). */

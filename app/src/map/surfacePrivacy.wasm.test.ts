@@ -1,4 +1,5 @@
 // The 3D map's uploads, built from real saves for every empire. No GPU: a recording renderer accepts whatever it is sent.
+import { currentGame } from '../test/currentSave.mjs';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
@@ -19,7 +20,7 @@ import { POSE_WIDTH } from './poseWidth';
 vi.mock('./tablePage', () => ({ TablePage: class { update() {} dispose() {} } }));
 
 type Upload = { method: string; args: unknown[] };
-const text = (name: string) => (JSON.parse(gunzipSync(readFileSync(fileURLToPath(new URL(`../../e2e/saves/${name}.current.legatum.gz`, import.meta.url)))).toString('utf8')) as { game: string }).game;
+const text = (name: string) => currentGame((JSON.parse(gunzipSync(readFileSync(fileURLToPath(new URL(`../../e2e/saves/${name}.current.legatum.gz`, import.meta.url)))).toString('utf8')) as { game: string }).game);
 const load = (name: string) => Game.load(text(name));
 
 beforeAll(() => {

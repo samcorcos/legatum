@@ -5,7 +5,7 @@ import { hexAt, hexToPixel } from '../hex';
 import type { Event, UnitView } from '../types';
 import { buildCombatPlan, DEATH_MS, fallTimes, FLAT_PACE, fxUnits, glideEase, lungeTimes, SOLID_PACE, world, type CombatPlan } from './combatFx';
 import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, townStack } from './grid';
-import type { RenderInput } from './render';
+import { defenderAtContact, type RenderInput } from './render';
 import { POSE_WIDTH } from './poseWidth';
 import { pieceHeight, pieceSpot, restingBadges } from './tableMarks';
 import { tableStandIn } from './tableStandIn';
@@ -291,7 +291,8 @@ it('lands a whole step at the edge while a body blocks the last half hex', () =>
 
 atEveryPace('lets the winner wait at the edge until the fallen one is down, and step in as he fades, within the same time', () => {
   const f = frame(duel(), 0, killed(34)), p = player(), hexes = pt(34).x - pt(33).x;
-  const { enter, entered } = fallTimes(pace);
+  // The winner of a melee on the 3D map takes longer over it than anyone else who steps in.
+  const { enter } = fallTimes(pace), entered = pace.solid ? 1438 : fallTimes(pace).entered;
   let last = pt(33).x;
   for (let t = 1500; t <= 1700 + entered + 100; t += 1000 / 60) {
     const rows = p.show(f.at(t), 1000 / 60), winner = rows.get(1)!, body = rows.get(2);
@@ -1518,12 +1519,180 @@ it('holds a lethal thrust, recovers as the Cuirassier falls, then walks in as th
   }
   expect(row(937).progress).toBeCloseTo(1, 2);
   expect(row(938, 2).fade).toBeGreaterThan(0.75);
-  for (const dt of [938, 1000, 1069, 1170, 1200]) {
+  // Two steps over the last half hex.
+  for (const dt of [938, 1000, 1188, 1300, 1438]) {
     const step = row(dt);
-    expect([step.clip, step.total]).toEqual([WALK, 1]);
-    expect(step.progress).toBeCloseTo((dt - 938) / 262, 5);
+    expect([step.clip, step.total]).toEqual([WALK, 2]);
+    expect(step.progress).toBeCloseTo(2 * (dt - 938) / 500, 5);
   }
-  expect(row(1200).x).toBeCloseTo(pt(34).x, 4);
+  expect(pt(34).x - row(1300).x).toBeGreaterThan(1);
+  expect(row(1438).x).toBeCloseTo(pt(34).x, 4);
+  expect(1700 + 1438).toBeLessThan(p.total);
+});
+
+it('gives only a man on foot two steps over the last half hex, and one if he has to hurry', () => {
+  const steps = (kind: string, tune: (p: CombatPlan) => void = () => {}, faction = 'Switzerland', terrain = 'Grassland') => {
+    const p = duel();
+    tune(p);
+    const f = frame(p, 0, v => {
+      killed(34)(v); v.units[0] = unit(1, kind, 0, 34); v.players[0]!.faction = faction as never;
+      if (terrain !== 'Grassland') v.tiles.forEach(t => { t.terrain = terrain as never; });
+    });
+    const row = one(f.at(1700 + 940), 1)!;
+    expect(row.clip).toBe(WALK);
+    return row.total;
+  };
+  for (const kind of ['Spearman', 'Pikeman', 'Musketman', 'Infantry']) expect(steps(kind), kind).toBe(2);
+  for (const kind of ['Horseman', 'Cuirassier', 'Cavalry', 'Tank', 'HunterKiller']) expect(steps(kind), kind).toBe(1);
+  expect(steps('Knight', undefined, 'India')).toBe(1);
+  expect(steps('Spearman', undefined, 'Switzerland', 'Ocean')).toBe(1);
+  const path = [pt(34), pt(35)], next = 1700 + 1250;
+  expect(steps('Spearman', p => p.moves.get(1)!.push({ t0: next, t1: next + 470, path, from: path[0]!, to: path[1]! }))).toBe(1);
+});
+
+it('walks a winner in the same way when he falls later in the turn, and brings him there first', () => {
+  const far = pt(34).x - pt(33).x;
+  for (const kind of ['Spearman', 'Cuirassier']) {
+    const drawn = (dies?: number) => {
+      const p = duel(), winner = unit(1, kind, 0, 34);
+      if (dies !== undefined) {
+        p.clashes.push({ ...p.clashes[0]!, attacker: 9, defender: 1, from: pt(35), to: pt(34), t: 1700 + dies });
+        p.deaths.push({ unit: winner, t: 1700 + dies, seed: 2, atContact: true }); p.ghosts.set(1, winner);
+      }
+      const f = frame(p, 0, v => { killed(34)(v); v.units[0] = winner; v.units = v.units.filter(u => u.id !== 9 && (dies === undefined || u.id !== 1)).concat(unit(9, 'Spearman', 1, 35)); });
+      return (dt: number) => one(f.at(1700 + dt), 1)!;
+    };
+    const lives = drawn(), late = drawn(1500), soon = drawn(1000);
+    // Until the blow is on its way he does what a survivor does.
+    for (let dt = 0; dt < 1250; dt += 25) {
+      const [a, b] = [late(dt), lives(dt)];
+      expect(a.x, `${kind} ${dt}`).toBeCloseTo(b.x, 3);
+      expect([a.clip, a.progress, a.total]).toEqual([b.clip, b.progress, b.total]);
+    }
+    expect(pt(34).x - late(1188).rest.x).toBeCloseTo(far / 4, 1);
+    expect(late(1438).rest.x).toBeCloseTo(pt(34).x, 2);
+    // With less time he stays at the edge as long, and hurries.
+    expect(pt(34).x - soon(760).rest.x).toBeGreaterThan(far * 0.49);
+    expect(pt(34).x - soon(881).rest.x).toBeCloseTo(far / 4, 1);
+    expect(soon(999.9).rest.x).toBeCloseTo(pt(34).x, 1);
+    // The blow itself moves him a little.
+    expect(Math.abs(pt(34).x - soon(1001).rest.x)).toBeLessThan(0.5);
+  }
+});
+
+it('keeps the times of a turn from the 2D map for a winner who falls later', () => {
+  pace = PACES[2]!;
+  const p = duel(), winner = unit(1, 'Spearman', 0, 34);
+  p.clashes.push({ ...p.clashes[0]!, attacker: 9, defender: 1, from: pt(35), to: pt(34), t: 1700 + 620 });
+  p.deaths.push({ unit: winner, t: 1700 + 620, seed: 2 }); p.ghosts.set(1, winner);
+  const f = frame(p, 0, v => { killed(34)(v); v.units = v.units.filter(u => u.id !== 1); });
+  for (const dt of [550, 600]) expect(one(f.at(1700 + dt), 1)!.clip, `${dt}`).toBe(WALK);
+});
+
+it('waits for the one he killed when two bodies lie there', () => {
+  const step = (first: boolean) => {
+    const p = duel(), other = unit(8, 'Settler', 1, 34);
+    p.deaths[first ? 'unshift' : 'push']({ unit: other, t: 1700, seed: 3 }); p.ghosts.set(8, other);
+    const row = one(frame(p, 0, killed(34)).at(1700 + 1188), 1)!;
+    return [row.clip, row.progress, row.total];
+  };
+  expect(step(true)).toEqual(step(false));
+  expect(step(true)).toEqual([WALK, 1, 2]);
+});
+
+it('brings a winner cut off on his way to his place beside another', () => {
+  for (const city of [false, true]) for (const cut of [1000, 1100, 1200, 1400]) {
+    const f = frame(duel(), 0, v => {
+      killed(34)(v); v.units.push(unit(7, 'Settler', 0, 34));
+      if (city) v.cities = [{ id: 1, owner: 0, pos: hex(34), population: 5, visible: true, buildings: [], districts: [] }] as never;
+    }), p = player();
+    let last = { x: 0, y: 0 };
+    for (let t = 1700; t <= 1700 + cut; t += 1000 / 60) last = p.show(f.at(t), 1000 / 60).get(1)!;
+    const quietly = { ...f.at(0), fx: undefined, ghosts: undefined, unitPos: new Map(), unitShift: undefined } as unknown as RenderInput;
+    const place = one(quietly, 1)!;
+    for (let k = 0; k < 60; k++) {
+      const row = p.show(quietly, 1000 / 60).get(1)!;
+      expect(Math.hypot(row.x - last.x, row.y - last.y), `${city} ${cut} ${k}`).toBeLessThan((pt(34).x - pt(33).x) * 0.15);
+      last = row;
+    }
+    expect(last.x).toBeCloseTo(place.x, 1);
+    expect(last.y).toBeCloseTo(place.y, 1);
+  }
+});
+
+it('carries a winner cut off on his way into his next march', () => {
+  const far = pt(34).x - pt(33).x;
+  for (const [to, first] of [[35, 0], [35, 0.02], [50, 0]] as const) for (const cut of [1000, 1100, 1200, 1400]) for (const still of [false, true]) {
+    const f = frame(duel(), 0, killed(34)), p = player(), seen = (input: RenderInput) => Object.assign(input, { reducedMotion: still });
+    let last = { x: 0, y: 0 };
+    for (let t = 1700; t <= 1700 + cut; t += 1000 / 60) last = p.show(seen(f.at(t)), 1000 / 60).get(1)!;
+    const { view } = frame(plan(), 0, killed(to)), path = [hex(34), hex(to)];
+    for (let k = 0; k <= 50; k++) {
+      const share = Math.min(1, first + k / 30), a = pt(34), b = pt(to), on = { x: a.x + (b.x - a.x) * share, y: a.y + (b.y - a.y) * share };
+      const row = p.show(seen({ view, cam: { zoom: 2 }, unitPos: share < 1 ? new Map([[1, on]]) : new Map(), walks: share < 1 ? new Map([[1, { path, share, elapsed: share }]]) : undefined } as unknown as RenderInput), 1000 / 60).get(1)!;
+      if (still) { if (share < 1) expect(Math.hypot(row.rest.x - on.x, row.rest.y - on.y)).toBeLessThan(0.01); }
+      else expect(Math.hypot(row.x - last.x, row.y - last.y), `${to} ${first} ${cut} ${k}`).toBeLessThan(far * 0.15);
+      last = row;
+    }
+    expect(last.x).toBeCloseTo(pt(to).x, 1);
+    expect(last.y).toBeCloseTo(pt(to).y, 1);
+  }
+});
+
+it('eases a winner out of a shove when his fight is cut off, and stops him at once when motion is turned off', () => {
+  const far = pt(34).x - pt(33).x;
+  for (const mounted of [false, true]) for (const struck of [950, 1000, 1150]) for (let cut = struck + 20; cut < 1438; cut += 40) for (const off of [undefined, 0, 6]) {
+    const p = duel(), winner = unit(1, mounted ? 'Cuirassier' : 'Spearman', 0, 34);
+    p.clashes.push({ ...p.clashes[0]!, attacker: 9, defender: 1, from: pt(35), to: pt(34), t: 1700 + struck, lunge: true });
+    const f = frame(p, 0, v => { killed(34)(v); v.units[0] = winner; v.units = v.units.filter(u => u.id !== 9).concat(unit(9, 'Horseman', 1, 35)); }), run = player();
+    let last = { x: 0, y: 0 };
+    for (let t = 1700; t <= 1700 + cut; t += 1000 / 60) last = run.show(f.at(t), 1000 / 60).get(1)!;
+    const quietly = { ...f.at(0), fx: undefined, ghosts: undefined, unitPos: new Map(), unitShift: undefined } as unknown as RenderInput;
+    for (let k = 0; k < 60; k++) {
+      const still = off !== undefined && k >= off, row = run.show({ ...quietly, reducedMotion: still }, 1000 / 60), at = row.get(1)!;
+      if (still) { expect(at.x, `${mounted} ${struck} ${cut} ${off} ${k}`).toBeCloseTo(pt(34).x, 3); expect(row.settling).toBe(false); }
+      else expect(Math.hypot(at.x - last.x, at.y - last.y), `${mounted} ${struck} ${cut} ${k}`).toBeLessThan(far * 0.15);
+      last = at;
+    }
+    expect(last.x).toBeCloseTo(pt(34).x, 1);
+    expect(last.y).toBeCloseTo(pt(34).y, 1);
+  }
+});
+
+it('never jumps a winner on his way in, whoever strikes or kills him then', () => {
+  const far = pt(34).x - pt(33).x;
+  for (const mounted of [false, true]) for (const fatal of [false, true]) for (let dt = 400; dt <= 1700; dt += 50) {
+    const p = duel(), at = 1700 + dt, winner = unit(1, mounted ? 'Cuirassier' : 'Spearman', 0, 34);
+    p.clashes.push({ ...p.clashes[0]!, attacker: 9, defender: 1, from: pt(35), to: pt(34), t: at, lunge: !fatal });
+    if (fatal) { p.deaths.push({ unit: winner, t: at, seed: 2, atContact: true }); p.ghosts.set(1, winner); }
+    const f = frame(p, 0, v => { killed(34)(v); v.units[0] = winner; v.units = v.units.filter(u => u.id !== 9 && (!fatal || u.id !== 1)).concat(unit(9, 'Spearman', 1, 35)); });
+    const run = player();
+    let last: number | undefined, rest = NaN;
+    // Until he has arrived and recovered, or has nearly faded away.
+    for (let t = 1700; t < (fatal ? at + 1000 : Math.max(at + 900, 1700 + 1500)); t += 1000 / 60) {
+      const row = run.show(f.at(t), 1000 / 60).get(1)!;
+      // A glide over a whole hex peaks near a tenth of it a frame. A shove adds a little.
+      if (last !== undefined) expect(Math.abs(row.rest.x - last), `${mounted} ${fatal} ${dt} at ${t - 1700}`).toBeLessThan(far / 8);
+      last = row.rest.x; rest = row.rest.x;
+    }
+    expect(rest).toBeCloseTo(pt(34).x, 1);
+  }
+});
+
+it('brings a winner cut off half-way to his place without a jump', () => {
+  const f = frame(duel(), 0, killed(34)), p = player();
+  let last = 0;
+  for (let t = 1700; t <= 1700 + 1150; t += 1000 / 60) last = p.show(f.at(t), 1000 / 60).get(1)!.x;
+  expect(pt(34).x - last).toBeGreaterThan(10);
+  // The replay was skipped, or the next turn began.
+  const quietly = { ...f.at(0), fx: undefined, ghosts: undefined, unitPos: new Map(), unitShift: undefined } as unknown as RenderInput;
+  for (let k = 0; k < 40; k++) {
+    const x = p.show(quietly, 1000 / 60).get(1)!.x;
+    expect(x).toBeGreaterThanOrEqual(last - 1e-3);
+    expect(x - last).toBeLessThan((pt(34).x - pt(33).x) / 8);
+    last = x;
+  }
+  expect(last).toBeCloseTo(pt(34).x, 3);
 });
 
 it('leaves the winner time for the next wind-up', () => {
@@ -1534,4 +1703,20 @@ it('leaves the winner time for the next wind-up', () => {
   expect(start.x).toBeCloseTo(pt(34).x, 4);
   expect([start.clip, start.progress]).toEqual([STRIKE, 0]);
   expect(one(f.at(next), 1)!.progress).toBe(Math.fround(0.35));
+});
+
+it('only aims at the visible defender, even beside a hidden one or after a cached lookup', () => {
+  const shot = { ...plan().shots[1]!, target: 4, to: pt(38), fieldCannon: true as const };
+  const f = frame(bare({ shots: [shot] }), shot.launch + shot.flight, view => {
+    view.units.push(unit(10, 'Tank', 1, 39));
+    view.tiles[39]!.visible = false;
+  });
+  const shown = player().show(f);
+  expect(shown.has(10)).toBe(false);
+  const input = { ...f, modeledUnits: shown };
+  const visible = defenderAtContact(input, shot);
+  expect(visible?.x).toBeCloseTo(shown.get(4)!.x);
+  expect(defenderAtContact(input, { ...shot, target: 10 })).toBeNull();
+  expect(defenderAtContact({ ...input, modeledUnits: new Map() }, shot)).toBeNull();
+  expect(defenderAtContact({ ...input, view: { ...f.view, me: 1 } }, shot)).toBeNull();
 });

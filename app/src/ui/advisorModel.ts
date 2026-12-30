@@ -543,9 +543,11 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   const garrison = ownUnits(v).find((u) => u.occupation_lock != null);
   if (garrison && !seen.includes('garrisonLock') && !ctx.techOpen && !ctx.selection) {
     const city = occupiedCityName(v, garrison), people = withThe(ownerName(v, garrison.occupation_lock!));
+    const held = v.cities.find((c) => c.pos.q === garrison.pos.q && c.pos.r === garrison.pos.r);
+    const canRaze = held && !held.original_capital && !held.detail?.raze_blocker;
     const imposing = canImpose(v, v.players.find((p) => p.id === garrison.occupation_lock)?.team ?? -1);
     return { id: 'garrisonLock', title: `Your ${unitName(v, garrison)} is garrisoning ${city}`,
-      why: v.diplomacy.limited ? `In Limited Wars (Beta), you occupy ${city}, but it isn’t yours until Peace with ${people} gives it to you. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.`
+      why: v.diplomacy.limited ? `In Limited Wars (Beta), you occupy ${city}, but it isn’t yours until Peace with ${people} gives it to you. While it holds the city, your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.${canRaze ? ` Or select ${city} and raze it: your army is free once the city is destroyed.` : ''}`
         : `It cannot leave or shoot until Peace with ${people} or their elimination.`,
       steps: [{ instruction: imposing ? `Impose Peace on ${people} in Diplomacy and choose whether to keep ${city}.` : v.diplomacy.limited ? `Offer Peace to ${people} in Diplomacy and choose who keeps ${city}.` : `Make Peace with ${people} in Diplomacy to free your garrison.`, target: control('diplomacy') }],
       current: 0, acknowledge: true };
@@ -591,8 +593,8 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     if (d.kind === 'city') {
       const city = ownCities(v).find((c) => c.id === d.id);
       if (!city || city.detail?.colony || skipped.includes(`city:${d.id}`)) continue;
-      // The turn button asks for the mission's world wonder, so the card does too while the tip that says it is resting.
-      const wonder = missionWonderTip(v, ctx.touch, ctx.selection, orders, city.id);
+      // Once the player chooses a wonder, let the plan point to its tile instead of asking them to choose again.
+      const wonder = !ctx.placingBuild && missionWonderTip(v, ctx.touch, ctx.selection, orders, city.id);
       if (wonder) {
         if (skipped.includes(`tip:${wonder.key}`)) continue;
         return withTouchPanHint({ id: `city:${city.id}`, title: wonder.title, why: wonder.why, steps: wonder.steps, current: wonder.current ?? 0 });

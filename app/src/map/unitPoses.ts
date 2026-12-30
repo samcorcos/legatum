@@ -3,7 +3,7 @@ import { pixelToHex, tileIndex } from '../hex';
 import type { Hex, PlayerView, Terrain, UnitKind, UnitView } from '../types';
 import { shownPlane } from './aircraftHud';
 import { asPiece, flyersOf, sighted, type AirLook, type AirSpot, type Flyer } from './airFlights';
-import { deathPos, DEATH_MS, fallenAway, fallTimes, flinch, fxUnits, glideEase, lungeAmount, lungeReach, lungeTimes, SOLID_PACE, stepPos, world, type CombatPlan, type FxClash, type FxDeath, type FxStep, type Pt, type ShotKind } from './combatFx';
+import { deathPos, DEATH_MS, fallenAway, fallTimes, flinch, fxUnits, glideEase, lungeAmount, lungeReach, lungeTimes, SOLID_PACE, stepPos, world, type CombatPlan, type FxClash, type FxDeath, type FxShot, type FxStep, type Pt, type ShotKind } from './combatFx';
 import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, pieceOffset, townStack } from './grid';
 import { isArmourKind, isStaticMountBase, mountFactions } from './gunKind';
 import type { RenderInput } from './render';
@@ -71,7 +71,7 @@ interface Rolling {
   since: number;
   puffs: Puff[];
 }
-interface Memory { kind: string; at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; rolling?: Rolling; road?: readonly unknown[]; done: number; gone?: Pt; pace: Pt; usual: Pt; left?: boolean }
+interface Memory { kind: string; at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; rolling?: Rolling; road?: readonly unknown[]; done: number; /** The middle of the hex a winner is walking onto, and how far a blow or a passer has pushed him off his way. */ enters?: Pt; off?: Pt; eases?: Pt; gone?: Pt; pace: Pt; usual: Pt; left?: boolean }
 
 const clamp = (k: number) => Math.max(0, Math.min(1, k));
 const smooth = (k: number) => { const c = clamp(k); return c * c * (3 - 2 * c); };
@@ -237,8 +237,10 @@ function starts(b: Beat, steps: readonly FxStep[] | undefined): number {
 
 /** A step onto a hex where someone is still falling: it stops at the edge until the body lies, and goes on as it fades (`fallTimes`). */
 interface Wait { until: number; end: number; strike?: Beat }
-/** The least time the half hex over a body takes. */
-const HURRY_MS = 238;
+/** The least time the half hex over a body takes, and how long a winner takes over it if nothing hurries him. */
+const HURRY_MS = 238, STEP_IN_MS = 500;
+/** The least time in which a man on foot takes two steps there. */
+const TWO_STEPS_MS = 400;
 const waitLists = new WeakMap<CombatPlan, Map<FxStep, Wait>>();
 const edgeOf = (s: FxStep) => 1 - 0.5 / (s.path.length - 1);
 const eased = (s: FxStep, t: number) => glideEase((t - s.t0) / (s.t1 - s.t0), s.path.length - 1);
@@ -248,21 +250,26 @@ function waitsOf(plan: CombatPlan): Map<FxStep, Wait> {
   const waits = new Map<FxStep, Wait>();
   const { enter, entered, lies, gone } = fallTimes(plan), bodies = plan.deaths.map(d => ({ id: d.unit.id, at: deathPos(plan, d), atContact: d.atContact, fell: d.t, until: d.t + enter, end: d.t + entered }));
   for (const [id, steps] of plan.moves) steps.forEach((s, i) => {
+    const won = (b: typeof bodies[number]) => !!b.atContact && plan.clashes.some(c => !c.lunge && c.attacker === id && c.defender === b.id && c.t === b.fell && c.t >= s.t0);
     const body = bodies.filter(b => b.id !== id && Math.hypot(b.at.x - s.to.x, b.at.y - s.to.y) < HEX_SIZE / 2 && b.fell <= s.t1)
-      .sort((a, b) => b.end - a.end)[0];
+      .sort((a, b) => b.end - a.end || Number(won(b)) - Number(won(a)))[0];
     // Someone who marches on soon hurries over the rest, or has no time to wait at all.
     if (!body) return;
-    let end = Math.min(body.end, steps[i + 1]?.t0 ?? Infinity);
+    const next = steps[i + 1]?.t0 ?? Infinity;
+    let end = Math.min(body.end, next);
     let until = body.until;
     let strike: Beat | undefined;
-    if (body.atContact && plan.clashes.some(c => !c.lunge && c.attacker === id && c.defender === body.id && c.t === body.fell && c.t >= s.t0)) {
+    if (won(body)) {
+      // About a quarter of the body remains this far into the smooth fade.
+      const sets = body.fell + lies + (gone - lies) * 0.68;
+      // He is there before he goes on, or falls there himself.
+      end = Math.min(sets + STEP_IN_MS, next, plan.deaths.find(d => d.unit.id === id && d.t > body.fell)?.t ?? Infinity);
       // Only the winner draws back his weapon while he waits. Leave a later strike its full wind-up.
       for (const b of beatsOf(plan).get(id) ?? []) if (b.clip === Clip.Strike) {
         if (b.at === body.fell) strike = b;
         if (b.at > body.fell) end = Math.min(end, starts(b, steps));
       }
-      // About a quarter of the body remains this far into the smooth fade.
-      until = Math.min(body.fell + lies + (gone - lies) * 0.68, end - HURRY_MS);
+      until = Math.min(sets, end - HURRY_MS);
     }
     if (until >= body.until && end - until >= HURRY_MS && eased(s, until) > edgeOf(s)) waits.set(s, { until, end, strike });
   });
@@ -589,7 +596,8 @@ const slotOffset = (m: Member, plan: CombatPlan, t: number, slot: number | undef
   slot === undefined ? { x: 0, y: 0 } : (towns.has(hexKey(whereabouts(m, plan, t))) ? townStack : pieceOffset)(slot);
 
 type Side = 'attacker' | 'defender';
-type ContactCache = Map<FxClash, Partial<Record<Side, (Pt & { home: number }) | null>>>;
+type Contact = Pt & { home: number; kind?: UnitKind };
+type ContactCache = Map<FxClash | FxShot, Partial<Record<Side, Contact | null>>>;
 interface FightContext { all: Member[]; allied: Allied; towns: Set<string>; small: Set<string>; giving: ReturnType<typeof givingWay>; rooms: Map<Beat, number>; places: Map<number | null, [ContactCache, ContactCache]> }
 const fightCache = new WeakMap<PlayerView, WeakMap<CombatPlan, Map<number | null, FightContext>>>();
 function fightContext(view: PlayerView, plan: CombatPlan, plane: UnitView | null): FightContext {
@@ -614,17 +622,19 @@ function locateMember(member: Member, view: PlayerView, plan: CombatPlan | undef
   const wait = step && waits?.get(step), road = step ? step.path : opts.walk && opts.walk.share > 0 && opts.walk.share < 1 ? opts.walk.path : undefined;
   const leg = step ? legOf(step.path, shareOf(step, wait, t)) : road && legOf(opts.walk!.path.map(world), opts.walk!.share);
   const held = wait && leg && { x: leg.a.x + (leg.b.x - leg.a.x) * leg.share, y: leg.a.y + (leg.b.y - leg.a.y) * leg.share };
-  const moved = opts.ghost ?? held ?? opts.unitPos, at = moved ? { x: moved.x, y: moved.y } : world(u.pos);
+  // A winner who falls later in the turn walks in like any other until then. His ghost knows only the road.
+  const ghost = wait?.strike ? undefined : opts.ghost;
+  const moved = ghost ?? held ?? opts.unitPos, at = moved ? { x: moved.x, y: moved.y } : world(u.pos);
   const middle = { ...at }, here = hexKey(pixelToHex(at.x, at.y, HEX_SIZE)), town = towns.has(here);
   // One who waits for his step, or has made it, shares a hex like anyone else.
-  const slot = !moved || opts.ghost || steps && !step ? slots.get(u.id) : undefined, stacked = slot !== undefined;
+  const slot = !moved || ghost || steps && !step ? slots.get(u.id) : undefined, stacked = slot !== undefined;
   if (stacked) { const o = (town ? townStack : pieceOffset)(slot); at.x += o.x; at.y += o.y; }
   // The tile it stands on, by its own road rather than by a lunge or a place in a stack.
   const under = footing(view, leg ? pixelToHex(leg.share < 0.5 ? leg.a.x : leg.b.x, leg.share < 0.5 ? leg.a.y : leg.b.y, HEX_SIZE)
     : moved ? pixelToHex(at.x, at.y, HEX_SIZE) : u.pos), home = under >= 0 ? under : footing(view, u.pos);
   const elephant = !stacked && elephantWithGear(view, piece, home);
   if (elephant) { at.x += ELEPHANT_ASIDE.x; at.y += ELEPHANT_ASIDE.y; }
-  const still = { ...at }, shift = opts.ghost ? undefined : opts.unitShift;
+  const still = { ...at }, shift = ghost ? undefined : opts.unitShift;
   if (shift) { at.x += shift.x; at.y += shift.y; }
   // A charge ends as deep in the next hex as any rider's, though this one starts nearer. What else moves it, such as a blow it takes, stays whole.
   if (elephant) for (const c of plan?.clashes ?? []) if (c.lunge && c.attacker === u.id) {
@@ -675,28 +685,29 @@ function slipAt(member: Member, view: PlayerView, plan: CombatPlan, t: number, a
   }
 }
 
-/** Where either piece stands in world coordinates at contact (`clash.t`), including stack, slide, lunge and giving-way offsets, so the smoke and dirt stay where they started. */
-export function contactPlace(input: Pick<RenderInput, 'view' | 'fx' | 'selectedAir' | 'reducedMotion'>, clash: FxClash, role: Side = 'attacker'): (Pt & { home: number }) | null {
-  const { view } = input, plan = input.fx?.plan, id = clash[role];
+/** Where either piece stands in world coordinates at contact, including stack, slide, lunge and giving-way offsets, so the smoke and dirt stay where they started. */
+export function contactPlace(input: Pick<RenderInput, 'view' | 'fx' | 'selectedAir' | 'reducedMotion'>, blow: FxClash | FxShot, role: Side = 'attacker'): Contact | null {
+  const { view } = input, plan = input.fx?.plan, id = 'target' in blow ? blow.target : blow[role];
   if (!plan || id == null || plan.seat !== view.me || plan.turn !== view.turn) return null;
-  const ctx = fightContext(view, plan, shownPlane({ ...input, fx: { plan, t: clash.t } } as RenderInput, true));
+  const t = 'target' in blow ? blow.launch + blow.flight : blow.t;
+  const ctx = fightContext(view, plan, shownPlane({ ...input, fx: { plan, t } } as RenderInput, true));
   const airUnit = shownPlane({ view, selectedAir: input.selectedAir } as RenderInput, true);
   const airKey = airUnit?.id ?? null;
   let pair = ctx.places.get(airKey);
   if (!pair) ctx.places.set(airKey, pair = [new Map(), new Map()]);
   const cache = pair[Number(!!input.reducedMotion)]!;
-  let places = cache.get(clash);
-  if (!places) cache.set(clash, places = {});
+  let places = cache.get(blow);
+  if (!places) cache.set(blow, places = {});
   if (places[role] !== undefined) return places[role];
   const member = ctx.all.find(m => m.unit.id === id);
-  if (!member || member.death !== undefined && clash.t >= member.death + fallTimes(plan).gone) { places[role] = null; return null; }
-  const t = clash.t, steps = plan.moves.get(member.unit.id);
+  if (!member || member.death !== undefined && t >= member.death + fallTimes(plan).gone) { places[role] = null; return null; }
+  const steps = plan.moves.get(member.unit.id);
   const base = locateMember(member, view, plan, t, slotsAt(ctx.all, plan, t, ctx.allied), ctx.towns, unitPiece(view, member.unit), waitsOf(plan), {
     unitPos: steps?.length ? stepPos(steps, Math.min(t, member.death ?? t)) : undefined, unitShift: fxUnits(plan, t).shift.get(member.unit.id),
   });
   const slip = input.reducedMotion ? { x: 0, y: 0 } : slipAt(member, view, plan, t, ctx.all, ctx.allied, ctx.towns, airUnit);
   const { x, y, home } = finishPlace(base, slip, member, view, plan, t, ctx.all, ctx.allied, ctx.small, ctx.giving, ctx.rooms, beatsOf(plan).get(member.unit.id) ?? []);
-  const place = { x, y, home };
+  const place = { x, y, home, ...('target' in blow && { kind: member.unit.kind as UnitKind }) };
   places[role] = place;
   return place;
 }
@@ -756,7 +767,8 @@ export function unitPoser() {
       // How far the fight went on since the last frame, on its own clock, which may run faster than the frames.
       const same = !!fx && played?.plan === fx.plan, went = same ? Math.max(0, fx.t - played!.t) : 0;
       // The frame after a replay also covers what was left of it, or a fast replay would end with someone still turning.
-      const left = !fx && played ? Math.max(0, played.plan.total - played.t) : 0;
+      const unseen = !fx && played ? Math.max(0, played.plan.total - played.t) : 0;
+      const cut = played !== undefined && played.plan !== fx?.plan;
       played = fx ? { plan: fx.plan, t: fx.t } : undefined;
       const beats = fx && beatsOf(fx.plan), waits = fx && waitsOf(fx.plan);
       shown.members.forEach((member, index) => {
@@ -774,12 +786,17 @@ export function unitPoser() {
         const m: Memory = was ? { ...was, slip: { ...was.slip } } : { kind: u.kind, at: still, state: '', slip: { x: 0, y: 0 }, facing: 0, turn: 0, rolled: 0, done: 0, pace: { x: 0, y: 0 }, usual: { x: 0, y: 0 } };
         // Between a stack's two places, the open hex and a town gate the painted token jumps a little. A body steps across.
         const state = `${!!moved}${slot}${stacked && town}${elephant}`;
-        if (was && was.state !== state) {
+        // A winner cut off on his way in has up to half a hex to go, and then to his place beside another. He may march on from there at once.
+        const from = step ? step.path[0]! : road ? world(walk!.path[0]!) : middle;
+        const arrives = was?.enters && Math.hypot(from.x - was.enters.x, from.y - was.enters.y) < 1;
+        const broken = cut && arrives;
+        if (was && (was.state !== state || broken)) {
           const gap = { x: was.at.x - still.x, y: was.at.y - still.y };
-          m.slip = input.reducedMotion || Math.hypot(gap.x, gap.y) > HEX_SIZE * 0.95 ? { x: 0, y: 0 } : gap;
+          m.slip = input.reducedMotion || !arrives && Math.hypot(gap.x, gap.y) > HEX_SIZE * 0.95 ? { x: 0, y: 0 } : gap;
         }
+        m.enters = wait?.strike && step!.to;
         const keep = Math.exp(-Math.max(dt, went) / SLIP_MS);
-        m.slip = Math.hypot(m.slip.x, m.slip.y) * keep < 0.05 ? { x: 0, y: 0 } : { x: m.slip.x * keep, y: m.slip.y * keep };
+        m.slip = input.reducedMotion || Math.hypot(m.slip.x, m.slip.y) * keep < 0.05 ? { x: 0, y: 0 } : { x: m.slip.x * keep, y: m.slip.y * keep };
         m.state = state;
         m.at = { x: still.x + m.slip.x, y: still.y + m.slip.y };
         // Its gear keeps its place on the ground through a lunge, and slides across when the unit changes places.
@@ -793,7 +810,7 @@ export function unitPoser() {
         const beat = running.find(b => b.clip === Clip.Strike || t >= b.at) ?? running[0];
         // A second attack may begin exactly as the winner arrives.
         const fighting = beat && (!wait || t < wait.until || (wait.strike && t === wait.end && beat !== wait.strike));
-        const water = isWaterTerrain(view.tiles[home]?.terrain), spent = Math.max(dt, went, leg ? 0 : left);
+        const water = isWaterTerrain(view.tiles[home]?.terrain), spent = Math.max(dt, went, leg || broken && (m.slip.x || m.slip.y) ? 0 : unseen);
         const rolls = !water && !input.reducedMotion && DIPS[u.kind as UnitKind] !== undefined, rests = restsAt(u.kind as UnitKind);
         // Going aboard or ashore, it goes on the way it was drawn.
         if (!rolls) {
@@ -842,8 +859,10 @@ export function unitPoser() {
           if (wait?.strike && t >= wait.until) {
             // The strike ends in guard. Begin a fresh walking step there and let the feet
             // keep their ordinary, linear clock while the base eases across the last half hex.
-            total = 1;
-            progress = (t - wait.until) / (wait.end - wait.until);
+            // A man slides less in two short steps. A horse's one round is as long as the way.
+            const takes = wait.end - wait.until;
+            total = takes >= TWO_STEPS_MS && giveOf(base.piece) === 1 && !isWaterTerrain(view.tiles[home]?.terrain) ? 2 : 1;
+            progress = total * (t - wait.until) / takes;
           }
           if (heavy) heavy.rises = undefined;
           if (heavy && u.kind === 'FieldCannon' && !wait) {
@@ -935,7 +954,13 @@ export function unitPoser() {
         }
         next.set(u.id, m);
 
-        const { x, y, way, give } = finishPlace(base, m.slip, member, view, fx?.plan, t, shown!.members, allied, small, giving, rooms, own);
+        const placed = finishPlace(base, m.slip, member, view, fx?.plan, t, shown!.members, allied, small, giving, rooms, own);
+        const { way, give } = placed, off = { x: placed.x - m.at.x, y: placed.y - m.at.y };
+        // What had pushed him when he was cut off eases away as well, but for what still does.
+        const left = broken && was!.off ? { x: was!.off.x - off.x, y: was!.off.y - off.y } : m.eases ?? { x: 0, y: 0 };
+        m.eases = input.reducedMotion || Math.hypot(left.x, left.y) * keep < 0.05 ? undefined : { x: left.x * keep, y: left.y * keep };
+        const x = placed.x + (m.eases?.x ?? 0), y = placed.y + (m.eases?.y ?? 0);
+        m.off = m.enters && { x: x - m.at.x, y: y - m.at.y };
         if (heavy) {
           const { puffs } = heavy, dry = (tile: number) => view.tiles[tile]?.visible && !isWaterTerrain(view.tiles[tile]!.terrain);
           for (const p of puffs) p.ms += dt;
@@ -950,7 +975,7 @@ export function unitPoser() {
           }
           for (const p of puffs) if (dry(p.tile)) dust.push({ x: p.x, y: p.y, big: p.big, seed: p.seed, k: p.ms / DUST_MS, land: view.tiles[p.tile]!.terrain });
         }
-        settling ||= !fallen && facing === undefined && m.turn > 0 || !!heavy && (!!heavy.rises || heavy.puffs.length > 0) || m.slip.x !== 0 || m.slip.y !== 0 || lag > 0 || !input.reducedMotion && (sway.x !== 0 || sway.y !== 0);
+        settling ||= !!m.eases || !fallen && facing === undefined && m.turn > 0 || !!heavy && (!!heavy.rises || heavy.puffs.length > 0) || m.slip.x !== 0 || m.slip.y !== 0 || lag > 0 || !input.reducedMotion && (sway.x !== 0 || sway.y !== 0);
         const lean = leaning(own, t, member, base.piece.kind, give);
         lean.x = input.reducedMotion ? 0 : lean.x + sway.x; lean.y = input.reducedMotion ? 0 : lean.y + sway.y;
         rows.push(index, home, x, y, heavy ? short(heavy.way) : m.facing, heavy ? Number(m.turn > 0) : smooth(m.turn),

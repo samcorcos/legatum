@@ -1,5 +1,7 @@
 # A 40-turn game on standard rules is nearly empty; two existing switches recover an arc (2026-12-18)
 
+> Historical. Blitz and its empire score were removed on 2026-12-29 ([decision](../../design/decisions/2026-12/29-remove-blitz.md)).
+
 Superseded the same day by Blitz mode (`18-blitz-mode-sims.md`): the `?blitz=1` switch and the 33% research price are gone.
 
 From building the `?blitz=1` test switch (issue 2188, `app/src/blitz.ts`).

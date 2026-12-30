@@ -1,5 +1,7 @@
 # Polytopia play study: what the player must record
 
+> Historical. Blitz, the mode this study was for, was removed on 2026-12-29 ([decision](../../design/decisions/2026-12/29-remove-blitz.md)).
+
 Purpose: learn why a 30-turn Polytopia game feels complete on a phone, to inform a short "Blitz" mode for a longer 4X game. The analyst reads only your log and screenshots, so record facts and numbers, not opinions alone.
 
 ## Record at game setup

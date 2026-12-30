@@ -127,7 +127,7 @@ for (const size of SIZES) test.describe(`advisor treaties ${size.name}`, () => {
     await expect(card).toBeVisible();
     await expect(card).toContainText(kind === 'peace' ? 'Make Peace with ' : 'Ally with ');
     await picture(page, `${kind}-1-tip`);
-    await expect(card).toContainText(`Make a deal and pick ${treaty}.`);
+    await expect(card).toContainText(treaty === 'Peace' ? 'Make a deal, then click Offer Peace.' : `Make a deal and add ${treaty} if it isn’t already on the table.`);
     await followRing(page, page.locator(`.game .panel.vp [data-rival-team="${to}"]:visible`).first());
     // The card is hidden over Diplomacy, so the button it named must be on screen without scrolling.
     const deal = page.getByTestId('make-deal');
@@ -137,7 +137,8 @@ for (const size of SIZES) test.describe(`advisor treaties ${size.name}`, () => {
     expect(await deal.evaluate((el, { x, y }) => el.contains(document.elementFromPoint(x, y)), { x: b.x + b.width / 2, y: b.y + b.height / 2 }), 'nothing covers Make a deal').toBe(true);
     await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
     const chip = page.getByTestId(`deal-kind-${treaty}`);
-    await chip.click();
+    // At War the table has only Peace; a treaty already in the deal stays there.
+    if (treaty !== 'Peace' && await chip.getAttribute('aria-pressed') !== 'true') await chip.click();
     await picture(page, `${kind}-4-deal`);
     // The advisor never sends you to a sure refusal: they take the offer as it stands.
     await expect(page.getByText(/would accept these terms now\./)).toBeVisible();
@@ -163,12 +164,11 @@ for (const size of SIZES) test.describe(`advisor treaties ${size.name}`, () => {
     const price = Number(priced.exec((await card.textContent())!)![1].replace(/,/g, ''));
     expect(price, 'the tip names the engine’s price').toBe(gold);
     await picture(page, 'priced-1-tip');
-    await expect(card).toContainText('Make a deal, pick Peace, then click What would it take?');
+    await expect(card).toContainText('Make a deal, then click What would it take?');
     await followRing(page, page.locator('.game .panel.vp [data-rival-team="6"]:visible').first());
     const deal = page.getByTestId('make-deal');
     await expect(deal).toBeInViewport({ ratio: 1 });
     await deal.click();
-    await page.getByTestId('deal-kind-Peace').click();
     await page.getByTestId('deal-suggest').click();
     await expect(page.getByText(/would accept these terms now\./)).toBeVisible();
     await picture(page, 'priced-3-deal');
