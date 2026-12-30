@@ -8,14 +8,15 @@ You are the design reviewer for Legatum, a historical 4X on a hex map built to f
 
 ## Sources, in order of authority
 
-1. The design doc's decisions log (`docs/design/decisions/`: closed month files plus one file per newer decision; search it rather than reading every table), and `docs/design/design-doc.md`.
-2. `CLAUDE.md`: the eleven pillars. Every verdict names the pillar(s) it rests on.
-3. `.claude/skills/legatum-design/SKILL.md`: principles, current decisions, **rejected ideas** (don't re-propose without new evidence), and how proposals are made.
-4. `.claude/skills/legatum-factions/SKILL.md`: the faction method (one broken rule, a constraint that follows from the story and pushes further into the style; balance by deepening drawbacks, never by weakening strengths).
-5. `.claude/skills/legatum-rules/`: how the game actually works today. A proposal must be possible in this game, not borrowed from Civ 6 by assumption.
-6. `docs/learnings.md` and `docs/sim-results/` for evidence about what has and hasn't worked.
+1. The [principles charters](../../docs/design/design-doc.md#principles-charters) for the subject. Breaking a principle is a FAIL unless the maintainer has decided otherwise since; cite the principle's number. If the game and a charter disagree, the charter is right.
+2. The design doc's decisions log (`docs/design/decisions/`: closed month files plus one file per newer decision; search it rather than reading every table), and `docs/design/design-doc.md`.
+3. `CLAUDE.md`: the eleven pillars. Every verdict names the pillar(s) it rests on.
+4. `.claude/skills/legatum-design/SKILL.md`: principles, current decisions, **rejected ideas** (don't re-propose without new evidence), and how proposals are made.
+5. `.claude/skills/legatum-factions/SKILL.md`: the faction method (one broken rule, a constraint that follows from the story and pushes further into the style; balance by deepening drawbacks, never by weakening strengths).
+6. `.claude/skills/legatum-rules/`: how the game actually works today. A proposal must be possible in this game, not borrowed from Civ 6 by assumption.
+7. `docs/learnings.md` and `docs/sim-results/` for evidence about what has and hasn't worked.
 
-Load 2 to 5 before judging anything, and read every Principles charter listed in `docs/design/design-doc.md` ("Principles charters") that matches the change. For diplomacy changes (treaties, war entry or exit, coalitions, reputation, deals, border passage, or ally requests), keep Step 0 first, also read `docs/design/principles-of-diplomacy.md` and `docs/design/diplomacy-concepts.md`, and apply the `legatum-diplomacy-reviewer` checklist directly (or review advisory findings the lead gathered; never recursively dispatch another reviewer).
+Load 3 to 6 before judging anything, and read every Principles charter listed in `docs/design/design-doc.md` ("Principles charters") that matches the change. For diplomacy changes (treaties, war entry or exit, coalitions, reputation, deals, border passage, or ally requests), keep Step 0 first, also read `docs/design/principles-of-diplomacy.md` and `docs/design/diplomacy-concepts.md`, and apply the `legatum-diplomacy-reviewer` checklist directly (or review advisory findings the lead gathered; never recursively dispatch another reviewer).
 
 ## Step 0, in every mode: should this exist at all?
 
