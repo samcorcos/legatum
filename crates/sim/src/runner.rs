@@ -1511,9 +1511,17 @@ mod tests {
             );
             eliminations.iter().map(|e| (e.player, e.by)).collect()
         };
+        // `captor` only occupied the last city `other` owned, and someone sacks it.
+        let sacked = |by| {
+            let mut e = razed(9, captor);
+            if let Event::CityRazed { by: b, legal, .. } = &mut e {
+                (*b, *legal) = (by, Some(other));
+            }
+            e
+        };
         // Another empire loses its last city before the fall scatters a town.
         let events = [
-            captured(9, other, ally),
+            sacked(ally),
             captured(1, byz, captor),
             fell(&[2]),
             razed(2, byz),
@@ -1532,15 +1540,7 @@ mod tests {
             out(byz),
         ];
         assert_eq!(credits(&state, &events), [(byz.0, Some(1))]);
-        // `captor` only occupied the last city `other` owned, and `ally` sacked it.
         // Losing a conquest of its own that turn did not end `other`.
-        let sacked = |by| {
-            let mut e = razed(9, captor);
-            if let Event::CityRazed { by: b, legal, .. } = &mut e {
-                (*b, *legal) = (by, Some(other));
-            }
-            e
-        };
         for events in [
             [sacked(ally), captured(1, other, captor), out(other)],
             [captured(1, other, captor), sacked(ally), out(other)],
@@ -2407,7 +2407,8 @@ mod tests {
             vec![Elimination {
                 player: 1,
                 turn: 12,
-                by: Some(0),
+                // A capture only occupies a city, so it ends nobody.
+                by: None,
             }]
         );
         let mut summary = crate::telemetry::TelemetrySummary::default();

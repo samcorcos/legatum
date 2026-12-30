@@ -327,8 +327,7 @@ mod tests {
         view.cities.iter_mut().find(|c| c.id == city).unwrap().owner = ME;
         assert_eq!(preview(&view, &[])[0].reason, "City taken.");
         view.cities.retain(|c| c.id != city);
-        let gone = "The city is no longer on the map.";
-        assert_eq!(preview(&view, &[])[0].reason, gone);
+        assert_eq!(preview(&view, &[])[0].reason, campaigns::DESTROYED);
     }
 
     #[test]
