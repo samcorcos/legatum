@@ -1374,6 +1374,25 @@ it('brings a winner cut off on his way to his place beside another', () => {
   }
 });
 
+it('carries a winner cut off on his way into his next march', () => {
+  const far = pt(34).x - pt(33).x;
+  for (const [to, first] of [[35, 0], [35, 0.02], [50, 0]] as const) for (const cut of [1000, 1100, 1200, 1400]) for (const still of [false, true]) {
+    const f = frame(duel(), 0, killed(34)), p = player(), seen = (input: RenderInput) => Object.assign(input, { reducedMotion: still });
+    let last = { x: 0, y: 0 };
+    for (let t = 1700; t <= 1700 + cut; t += 1000 / 60) last = p.show(seen(f.at(t)), 1000 / 60).get(1)!;
+    const { view } = frame(plan(), 0, killed(to)), path = [hex(34), hex(to)];
+    for (let k = 0; k <= 50; k++) {
+      const share = Math.min(1, first + k / 30), a = pt(34), b = pt(to), on = { x: a.x + (b.x - a.x) * share, y: a.y + (b.y - a.y) * share };
+      const row = p.show(seen({ view, cam: { zoom: 2 }, unitPos: share < 1 ? new Map([[1, on]]) : new Map(), walks: share < 1 ? new Map([[1, { path, share, elapsed: share }]]) : undefined } as unknown as RenderInput), 1000 / 60).get(1)!;
+      if (still) { if (share < 1) expect(Math.hypot(row.rest.x - on.x, row.rest.y - on.y)).toBeLessThan(0.01); }
+      else expect(Math.hypot(row.x - last.x, row.y - last.y), `${to} ${first} ${cut} ${k}`).toBeLessThan(far * 0.15);
+      last = row;
+    }
+    expect(last.x).toBeCloseTo(pt(to).x, 1);
+    expect(last.y).toBeCloseTo(pt(to).y, 1);
+  }
+});
+
 it('never jumps a winner on his way in, whoever strikes or kills him then', () => {
   const far = pt(34).x - pt(33).x;
   for (const mounted of [false, true]) for (const fatal of [false, true]) for (let dt = 400; dt <= 1700; dt += 50) {

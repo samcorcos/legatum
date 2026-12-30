@@ -6,8 +6,8 @@ covered half-way through. The stand went first. Legs, shields and spears stuck o
 
 **Decision.** A defender killed in 3D melee starts falling when the blow lands. The body tips faster at first, so the movement shows when
 “Destroyed” appears 60 ms later. A fatal shot still pushes the piece on impact and starts its fall 60 ms later, with the original lean and fall speed.
-The table gives milliseconds from the start of the fall. `SOLID_FALL` in `app/src/map/combatFx.ts` sets the fade and the time of arrival.
-`waitsOf` in `app/src/map/unitPoses.ts` times the winner’s step.
+The table gives milliseconds from the start of the fall. `SOLID_FALL` in `app/src/map/combatFx.ts` sets the fade.
+`waitsOf` in `app/src/map/unitPoses.ts` times the winner’s step (`STEP_IN_MS`). `SOLID_FALL` still times anyone else who steps onto the hex.
 
 | | Before | Now |
 | --- | --- | --- |
@@ -25,6 +25,7 @@ The table gives milliseconds from the start of the fall. `SOLID_FALL` in `app/sr
 - **The winner recovers while the loser falls.** The thrust stays extended for about a quarter second. He draws the weapon back until
   about a quarter of the body remains, then walks the last half hex in 500 ms, on foot with two steps.
   If another order follows sooner, or he is killed there, he hurries.
+  A winner who moved in the same fight before he struck still has the older times, 600 to 1,200 ms (#4338).
   At first he took one step in 262 ms. Three blind judges saw him slide in without a step.
 - **No turn is longer.** Playback already ran 1.8 s past the last death. The next fight of a queue starts as before, 0.90 s after a fatal melee blow and as
   little as 0.35 s in a turn of nine fights, so there a body may still lie as the next fight begins.

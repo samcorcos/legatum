@@ -731,6 +731,7 @@ export function unitPoser() {
       const small = new Set(view.cities.filter(c => c.visible && c.population < WIDE_FROM).map(c => hexKey(c.pos)));
       // How far the fight went on since the last frame, on its own clock, which may run faster than the frames.
       const went = fx && played?.plan === fx.plan ? Math.max(0, fx.t - played.t) : 0;
+      const cut = played !== undefined && played.plan !== fx?.plan;
       played = fx ? { plan: fx.plan, t: fx.t } : undefined;
       const beats = fx && beatsOf(fx.plan), waits = fx && waitsOf(fx.plan);
       shown.members.forEach((member, index) => {
@@ -747,10 +748,11 @@ export function unitPoser() {
         const m: Memory = was ? { ...was, slip: { ...was.slip } } : { at: still, state: '', slip: { x: 0, y: 0 }, facing: 0, turn: 0, rolled: 0, done: 0, pace: { x: 0, y: 0 }, usual: { x: 0, y: 0 } };
         // Between a stack's two places, the open hex and a town gate the painted token jumps a little. A body steps across.
         const state = `${!!moved}${slot}${stacked && town}${elephant}`;
-        if (was && was.state !== state) {
+        // A winner cut off on his way in has up to half a hex to go, and then to his place beside another. He may march on from there at once.
+        const from = step ? step.path[0]! : road ? world(walk!.path[0]!) : middle;
+        const arrives = was?.enters && Math.hypot(from.x - was.enters.x, from.y - was.enters.y) < 1;
+        if (was && (was.state !== state || cut && arrives)) {
           const gap = { x: was.at.x - still.x, y: was.at.y - still.y };
-          // A winner cut off on his way in has up to half a hex to go, and then to his place beside another.
-          const arrives = was.enters && Math.hypot(middle.x - was.enters.x, middle.y - was.enters.y) < 1;
           m.slip = input.reducedMotion || !arrives && Math.hypot(gap.x, gap.y) > HEX_SIZE * 0.95 ? { x: 0, y: 0 } : gap;
         }
         m.enters = wait?.strike && step!.to;
