@@ -244,14 +244,17 @@ def fire(t, middle, seat, stroke, pitch, travel, ring):
 
 def wreck(t, middle, ring, seat, hinge, scale, side):
     """The turret flies off its ring and catches on the hull edge. The open lid follows it."""
-    jump = math.sin(min(t / 0.48, 1) * math.pi)
-    drop = ease((t - 0.08) / 0.45)
+    jump = math.sin(min(t / 0.43, 1) * math.pi)
+    drop = ease((t - 0.06) / 0.38)
+    # The rim bites into the deck on landing. A smaller bounce takes the
+    # last of the motion out of the turret before it wedges in the ring.
+    bounce = math.sin(math.pi * min(max((t - 0.43) / 0.21, 0), 1))
     body = tilt(1.5 * jump - 1.8 * drop, -side * 4 * drop, middle, (0, 0, 0.5 * jump))
     centre = ring + [0, 0, STONE]
     turn = bake.turned(2, -side * 52 * drop)
     spin = np.column_stack([turn, centre - turn @ centre])
-    shift = np.array([side * 0.75 * drop, -0.22 * drop, 0.72 * jump + 0.21 * drop]) * scale
-    crown = then(tilt(3 * jump, -side * 21 * drop, ring, shift), spin)
+    shift = np.array([side * 0.32 * drop, -0.07 * drop, 0.53 * jump + 0.085 * bounce - 0.11 * drop]) * scale
+    crown = then(tilt(3 * jump, -side * (11 * drop + 4 * bounce), ring, shift), spin)
     return body, crown, tilt(-13 * drop, at=seat), tilt(112 * ease(t / 0.3), at=hinge)
 
 
@@ -367,6 +370,9 @@ def level(k, body, belt, belt_body, charts, size, trim):
     p, n, uv, bone, mat, ring, chart = rows(body)
     if trim:
         keep = ~bake.hidden(np.concatenate([p, belt_body.get("p"), belt_body.get("p") * [-1, 1, 1]]) + [0, 0, STONE])[:len(p)] | (ring != 0)
+        # A dislodged turret uncovers the deck that was hidden at rest.
+        if np.any(bone == TURRET):
+            keep |= (bone == HULL) & (n[:, :, 2].mean(1) > 0.6) & (np.linalg.norm(p.mean(1)[:, :2], axis=1) < 1.4 * Part.metre)
         p, n, uv, bone, mat, ring, chart = (a[keep] for a in (p, n, uv, bone, mat, ring, chart))
     two, share = np.repeat(bone[:, None], 3, 1), np.ones((len(p), 3))
     b = rows(belt_body)

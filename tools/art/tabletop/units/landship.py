@@ -285,7 +285,8 @@ def rig():
         up = math.sin(min(t / 0.48, 1) * math.pi)
         fall = T.ease((t - 0.05) / 0.55)
         edge = np.array([TRACK[1], 0, 0]) * M
-        body = T.tilt(0, -53 * fall - 4 * up, edge, (-0.62 * M * fall, 0, 1.5 * up))
+        contact = math.degrees(math.atan2(0.98, 2.03 - TRACK[1]))  # outside corner of the sponson
+        body = T.tilt(0, -contact * fall - 4 * up, edge, (-0.62 * M * fall, 0, 1.5 * up))
         return body, T.STILL, T.tilt(-14 * fall, at=seat), T.tilt(118 * T.ease(t / 0.3), at=hinge)
     return {"sprung": False, "drive": 0.7, "middle": middle, "shot": shot, "loss": loss}
 

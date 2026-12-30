@@ -697,13 +697,14 @@ def turret_of_the_tank(m):
         x0, x1 = side * 0.03, side * 0.88
         m.plate("hold", [(x0, 2.0, 2.433), (x1, 2.0, 2.433), (x1, 2.95, 2.433), (x0, 2.95, 2.433)], (0, 0, 1), shade=0.25)
         with m.on(LOOSE if side > 0 else OTHER, "lids"):
-            m.plate(name, [(x0, 2.0, 2.47), (x1, 2.0, 2.47), (x1, 2.95, 2.47), (x0, 2.95, 2.47)], (0, 0, 1), [
-                bolts((side * 0.09, 2.08, 2.47), (side * 0.82, 2.08, 2.47), 5), bolts((side * 0.09, 2.87, 2.47), (side * 0.82, 2.87, 2.47), 5)])
-            for a, b in (((x0, 2.0), (x1, 2.0)), ((x1, 2.0), (x1, 2.95)), ((x0, 2.95), (x1, 2.95))):
-                m.plate("lidrim", [(*a, 2.42), (*b, 2.42), (*b, 2.47), (*a, 2.47)], (a[0] + b[0] - side * 0.91, a[1] + b[1] - 4.95, 0), shade=0.8)
+            m.plate(name, [(x0, 2.0, 2.515), (x1, 2.0, 2.515), (x1, 2.95, 2.515), (x0, 2.95, 2.515)], (0, 0, 1), [
+                bolts((side * 0.09, 2.08, 2.515), (side * 0.82, 2.08, 2.515), 5), bolts((side * 0.09, 2.87, 2.515), (side * 0.82, 2.87, 2.515), 5)])
+            for a, b in (((x0, 2.0), (x1, 2.0)), ((x1, 2.0), (x1, 2.95)), ((x0, 2.95), (x1, 2.95)), ((x0, 2.95), (x0, 2.0))):
+                m.plate("lidrim", [(*a, 2.42), (*b, 2.42), (*b, 2.515), (*a, 2.515)], (a[0] + b[0] - side * 0.91, a[1] + b[1] - 4.95, 0), shade=0.8)
             # In flight the reverse is exposed steel. Give it its own rivets and the light of open sky.
             m.plate("lidfoot", [(x0, 2.0, 2.42), (x1, 2.0, 2.42), (x1, 2.95, 2.42), (x0, 2.95, 2.42)], (0, 0, -1), [
-                bolts((x0, 2.08, 2.42), (x1, 2.08, 2.42), 5), bolts((x0, 2.87, 2.42), (x1, 2.87, 2.42), 5)], exposed=True)
+                panel([(side * 0.14, 2.2, 2.42), (side * 0.77, 2.75, 2.42)], dark=0.28),
+                bolts((x0, 2.08, 2.42), (x1, 2.08, 2.42), 5), bolts((x0, 2.87, 2.42), (x1, 2.87, 2.42), 5)], shade=1.28, exposed=True)
 
     # The gun with its shield: a thick sleeve, the fume chest halfway, the sight collar at the muzzle.
     z = 1.892
@@ -875,30 +876,57 @@ def turret_without_a_crew(m):
     ringed(m, "turret", [foot, waist, roof], {
         (1, 0): [bolts((0.27, 4.02, 1.75), (0.88, 4.02, 1.75), 4), bolts((0.27, 3.95, 2.13), (0.88, 3.95, 2.13), 4)],
         (1, 1): [bolts((0.96, 3.92, 1.76), (0.95, 3.87, 2.12), 3)],
-        (1, 2): [seam((1.16, 2.95, 1.7), (1.03, 2.95, 2.18)), bolts((1.15, 3.55, 1.75), (1.15, 2.07, 1.75), 7),
+        (1, 2): [panel([(1.05, 2.7, 2.12), (1.13, 2.47, 1.82)], 4, 0.68), seam((1.16, 2.95, 1.7), (1.03, 2.95, 2.18)), bolts((1.15, 3.55, 1.75), (1.15, 2.07, 1.75), 7),
                  bolts((1.04, 3.55, 2.13), (1.04, 2.12, 2.13), 6)],
         (1, 4): [panel([(0.12, 1.72, 2.03), (0.62, 1.72, 1.8)], 3, 0.4)]}, 2.85)
     m.plate("roof", roof[:-1] + [(-x, y, z) for x, y, z in reversed(roof[1:-1])], (0, 0, 1), [
-        panel([(0.26, 3.72, 2.18), (0.85, 3.12, 2.18)]), panel([(-0.88, 3.75, 2.18), (-0.25, 3.17, 2.18)]),
+        panel([(0.26, 3.76, 2.18), (0.85, 3.12, 2.18)], dark=0.26),
+        panel([(-0.88, 3.75, 2.18), (-0.25, 3.17, 2.18)], dark=0.18),
+        panel([(-0.45, 2.98, 2.18), (0.47, 2.53, 2.18)], dark=0.22),
+        panel([(-0.32, 3.16, 2.18), (0.32, 3.98, 2.18)], dark=0.38),
+        seam((-0.98, 3.05, 2.18), (0.98, 3.05, 2.18), 1.1),
+        bolts((-0.92, 3.84, 2.18), (0.92, 3.84, 2.18), 10),
         seam((-1.03, 2.45, 2.18), (1.03, 2.45, 2.18), 0.8, 0.5), bolts((-0.76, 2.24, 2.18), (0.76, 2.24, 2.18), 9)])
+    # Roof fasteners, grab handles on the two access panels and lifting eyes
+    # on the shoulders are visible from above in the firing-trial photographs.
+    for sign in (-1, 1):
+        x = sign * 0.55
+        m.box((0.3, 0.06, 0.05), (x, 3.46, 2.205), skin="dark")
+        if m.fine:
+            for y in (2.2, 3.58):
+                for dy in (-0.06, 0.06):
+                    m.box((0.046, 0.045, 0.09), (sign * 0.95, y + dy, 2.22))
+                m.box((0.046, 0.17, 0.045), (sign * 0.95, y, 2.295))
+            m.box((0.42, 0.07, 0.055), (x, 3.13, 2.205))
+        m.box((0.245, 0.24, 0.072), (x, 2.08, 2.208), skin="dark", top=(0.8, 0.8))
     # The optic sits inside a deep black bezel. Its two lenses are stacked vertically, beside a rectangular window.
     face = turned(0, 10)
     m.box((0.57, 0.12, 0.49), (-0.55, 3.955, 1.93), face, skin="dark")
+    if m.fine:
+        m.box((0.64, 0.26, 0.055), (-0.55, 4.02, 2.16))
+        m.box((0.62, 0.26, 0.055), (-0.55, 4.09, 1.686))
+        m.box((0.055, 0.23, 0.45), (-0.847, 4.07, 1.925))
     with m.on(LOOSE, "head"):
         m.box((0.42, 0.22, 0.37), SIGHT, top=(0.96, 0.95))
         for z, r in ((2.02, 0.077), (1.85, 0.086)):
             m.disc("lens", r, sides(m, 6, 12, 16), (-0.66, 4.164, z), AHEAD)
         pane(m, "glass", (0.14, 0.29), (-0.44, 4.164, 1.93), UP)
+        if m.fine:
+            m.box((0.054, 0.13, 0.31), (-0.55, 4.161, 1.93))
+            m.tube([(0.108, 0), (0.106, 0.06), (0.085, 0.061)], 10, (-0.66, 4.12, 1.85), AHEAD, "pipe")
     # A tapered sleeve, with only the dark muzzle end exposed.
     z = 1.89
     m.box((0.43, 0.55, 0.64), (0, 3.58, 1.84), skin="dark")
     m.tube([(0.21, 3.7), (0.20, 4.07), (0.134, 4.17)], sides(m, 8, 14, 18), (0, 0, z), AHEAD, "pipe")
     with m.on(GUN, "gun"):
         m.tube([(0.125, 3.91), (0.125, 4.3), (0.085, 4.7), (0.068, 6.18)], sides(m, 6, 10, 14), (0, 0, z), AHEAD, "pipe")
-        m.tube([(0.067, 6.16), (0.081, 6.2), (0.081, 6.32)], sides(m, 6, 10, 14), (0, 0, z), AHEAD, "gun")
+        tip = [(0.067, 6.16), (0.096, 6.19), (0.096, 6.28), (0.08, 6.32)]
+        m.tube(tip, sides(m, 6, 10, 14), (0, 0, z), AHEAD, "gun")
         m.disc("bore", 0.081, sides(m, 6, 10, 14), (0, 6.321, z), AHEAD)
-    whip(m, (0.6, 1.96, 2.18), 0.48)
-    whip(m, (-0.6, 1.96, 2.18), 0.4)
+    whip(m, (0.55, 2.08, 2.23), 0.84, 0.06)
+    whip(m, (-0.55, 2.08, 2.23), 0.92, 0.06)
+    if m.fine:
+        m.tube([(0.055, 0), (0.05, 0.27), (0.03, 0.28), (0.016, 0.68)], 5, (0.43, 2.1, 2.19), UP, "gun")
 
 
 # ---------------------------------------------------------------- held to the real sizes
@@ -1014,9 +1042,12 @@ def poses(name, m):
         shake = math.sin(math.tau * 3 * t) * math.exp(-t / 0.16) * 1.6
         hull = turned(1, 2.0 * sink + shake * 0.6) @ turned(0, 2.7 * sink + 1.8 * math.sin(math.pi * min(t / 0.3, 1)))
         # The turret tears out of the ring and comes to rest across one track.
-        drop = smooth(t, 0.04, 0.5)
-        hop = 0.58 * math.sin(math.pi * min(t / 0.49, 1))
-        torn = moved(turned(1, -19 * drop), ring, np.array([-0.8 * drop, 0, hop + 0.19 * drop]) * k)
+        drop = smooth(t, 0.04, 0.43)
+        hop = 0.53 * math.sin(math.pi * min(t / 0.42, 1))
+        bounce = math.sin(math.pi * min(max((t - 0.42) / 0.21, 0), 1))
+        # Seat the low edge across the deck after the initial blow and one small bounce.
+        shift = [-0.38 * drop, 0, hop + 0.075 * bounce - 0.12 * drop]
+        torn = moved(turned(1, -10 * drop - 4 * bounce), ring, np.array(shift) * k)
         row = body(hull, (0, 0, jolt), (43 if tank_ else 73) * drop, -11 * drop, 0,
                    moved(turned(0, -18 * smooth(t, 0.1, 0.38)), head),
                    moved(turned(1, -34 * smooth(t, 0, 0.12) + 9 * smooth(t, 0.12, 0.3)), hinge), torn)
@@ -1025,8 +1056,8 @@ def poses(name, m):
             fly = min(t / 0.86, 1)
             for bone, side in ((LOOSE, 1), (OTHER, -1)):
                 about = np.array([side * 0.455, 2.475, 2.42])
-                across = 2.1 * (1 - (1 - fly) ** (2.8 if side > 0 else 1.7))
-                across += (0.35 if side > 0 else 0.6) * math.sin(math.pi * fly)
+                across = 2.28 * (1 - (1 - fly) ** (2.8 if side > 0 else 2.2))
+                across += (1.05 if side > 0 else 0.6) * math.sin(math.pi * fly)
                 by = np.array([side * across, 0.1 * fly, 10.0 * fly - 12.41 * fly * fly])
                 row[bone] = moved(turned(2, side * 24 * fly) @ turned(0, -360 * fly), at(about), by * k)
         rows.append(row)
