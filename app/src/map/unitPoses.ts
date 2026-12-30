@@ -71,7 +71,7 @@ interface Rolling {
   since: number;
   puffs: Puff[];
 }
-interface Memory { kind: string; at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; rolling?: Rolling; road?: readonly unknown[]; done: number; /** The middle of the hex a winner is walking onto, and how far a blow or a passer has pushed him off his way. */ enters?: Pt; off?: Pt; eases?: Pt; gone?: Pt; pace: Pt; usual: Pt; left?: boolean }
+interface Memory { kind: string; at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; rolling?: Rolling; road?: readonly unknown[]; done: number; /** The middle of the hex a winner is walking onto, and how far a blow or a passer has pushed him off his way. */ enters?: Pt; off?: Pt; eases?: Pt; /** How soon a winner begins to turn back (ms on the clock of the replay). */ turnsIn?: number; gone?: Pt; pace: Pt; usual: Pt; left?: boolean }
 
 const clamp = (k: number) => Math.max(0, Math.min(1, k));
 const smooth = (k: number) => { const c = clamp(k); return c * c * (3 - 2 * c); };
@@ -236,9 +236,13 @@ function starts(b: Beat, steps: readonly FxStep[] | undefined): number {
 }
 
 /** A step onto a hex where someone is still falling: it stops at the edge until the body lies, and goes on as it fades (`fallTimes`). */
-interface Wait { until: number; end: number; strike?: Beat; drive?: boolean }
+interface Wait { until: number; end: number; strike?: Beat; drive?: boolean; /** Only for a winner on foot or mounted with nothing else to do: when he begins to turn back to how he stands. */ turns?: number }
 /** The least time the half hex over a body takes, and how long a winner takes over it if nothing hurries him. */
 const HURRY_MS = 238, STEP_IN_MS = 500;
+/** After the blow, a winner on foot or mounted sets off once nine tenths of the body are gone, and is there as soon as any other. */
+const LEAVES_MS = 982;
+/** How long before he is there he begins to turn back, on foot or mounted, and how long after it his legs go on stepping. */
+const TURNS_EARLY_MS = { foot: 250, mounted: 200 }, STEPS_ON_MS = 252;
 /** The least time in which a man on foot takes two steps there. */
 const TWO_STEPS_MS = 400;
 const waitLists = new WeakMap<CombatPlan, Map<FxStep, Wait>>();
@@ -262,17 +266,22 @@ function waitsOf(plan: CombatPlan): Map<FxStep, Wait> {
     let end = Math.min(body?.end ?? Infinity, next);
     let until = body?.until ?? 0;
     let strike: Beat | undefined;
+    let turns: number | undefined;
     if (win) {
       // About a quarter of the body remains this far into the smooth fade.
-      const sets = win.t + lies + (gone - lies) * 0.68;
+      const fades = win.t + lies + (gone - lies) * 0.68, there = fades + STEP_IN_MS;
       // He is there before he goes on, or falls there himself.
-      end = Math.min(sets + STEP_IN_MS, next, plan.deaths.find(d => d.unit.id === id && d.t > win.t)?.t ?? Infinity);
+      end = Math.min(there, next, plan.deaths.find(d => d.unit.id === id && d.t > win.t)?.t ?? Infinity);
       // Only the winner draws back his weapon while he waits. Leave a later strike its full wind-up.
       for (const b of beatsOf(plan).get(id) ?? []) if (b.clip === Clip.Strike) {
         if (b.at === win.t) strike = b;
         if (b.at > win.t) end = Math.min(end, starts(b, steps));
       }
-      until = Math.min(sets, end - HURRY_MS);
+      // Only one who has nothing else to do until his last step sets off later, draws his weapon back over that wait and turns as he arrives.
+      const free = there + STEPS_ON_MS;
+      if (win.walksIn && end === there && next >= free && !plan.deaths.some(d => d.unit.id === id && d.t > win.t && d.t < free)
+        && !(beatsOf(plan).get(id) ?? []).some(b => b.at > win.t && b.from < free)) turns = there - (win.mounted ? TURNS_EARLY_MS.mounted : TURNS_EARLY_MS.foot);
+      until = Math.min(turns === undefined ? fades : win.t + LEAVES_MS, end - HURRY_MS);
       // A vehicle fires from home and crosses a whole hex. Keep the existing charge on
       // a continuous march or if the next order leaves less than a normal step to drive.
       const driveAt = win.t + 730;
@@ -281,11 +290,25 @@ function waitsOf(plan: CombatPlan): Map<FxStep, Wait> {
         return;
       }
     }
-    if (body && until >= body.until && end - until >= HURRY_MS && eased(s, until) > edgeOf(s)) waits.set(s, { until, end, strike });
+    if (body && until >= body.until && end - until >= HURRY_MS && eased(s, until) > edgeOf(s)) waits.set(s, { until, end, strike, turns });
   });
   waitLists.set(plan, waits);
   return waits;
 }
+/** Whether a unit's weapon is home long before its strike clip ends (measured on the packs in recovery.test.ts). */
+function homeEarly({ kind, faction }: UnitPiece): boolean {
+  switch (kind) {
+    case 'Spearman': return faction !== 'Sparta' && faction !== 'Aztecs';
+    case 'Phalangite': return faction === 'Celts';
+    case 'Pikeman': return faction === 'Byzantium';
+    case 'Cataphract': return faction !== 'Mongols';
+    case 'Knight': return faction !== 'India';
+    default: return kind === 'Horseman';
+  }
+}
+/** How far the winner has drawn back his weapon, a share `k` of his wait after the thrust. One that is home early gets most of the
+ *  wait for the first part of the way, so that he never stands frozen before he sets off. */
+const recovery = (piece: UnitPiece, k: number) => !homeEarly(piece) ? k : k < 0.85 ? k / 0.85 * 0.615 : 0.615 + 0.385 * (k - 0.85) / 0.15;
 /** The share of a step behind its unit. */
 function shareOf(s: FxStep, wait: Wait | undefined, t: number): number {
   if (!wait) return eased(s, t);
@@ -857,6 +880,11 @@ export function unitPoser() {
             ending = t >= at;
           }
         }
+        // A winner on foot or mounted who has nothing else to do turns back as he arrives.
+        const latest = steps?.findLast(s => s.t0 <= t), last = latest && waits?.get(latest);
+        const turning = last?.turns !== undefined && t >= last.strike!.at && !input.reducedMotion && !fallen && !own.some(b => b.at > last.strike!.at && t >= starts(b, steps)) ? last : undefined;
+        // He has turned back by the time he does anything else, also if no frame showed it.
+        if (!turning && went > 0 && was?.turnsIn !== undefined && !input.reducedMotion) m.turn = 0;
         let clip = Clip.Rest, progress = 0, total = 0, fade = 0;
         if (leg && !fighting) {
           clip = Clip.Walk;
@@ -874,6 +902,7 @@ export function unitPoser() {
             const takes = wait.end - wait.until;
             total = takes >= TWO_STEPS_MS && giveOf(base.piece) === 1 && !isWaterTerrain(view.tiles[home]?.terrain) ? 2 : 1;
             progress = total * (t - wait.until) / takes;
+            if (turning) total *= 1.5;
           }
           if (heavy) heavy.rises = undefined;
           if (heavy && u.kind === 'FieldCannon' && !wait) {
@@ -910,15 +939,20 @@ export function unitPoser() {
           if (Math.hypot(x, y) >= 0.0005) { sway.x = x; sway.y = y; }
         }
         m.road = road;
+        if (turning && !leg && !fighting && t < turning.end + STEPS_ON_MS) {
+          // He goes on stepping where he stands while he turns.
+          const steps = giveOf(base.piece) === 1 ? 2 : 1;
+          clip = Clip.Walk; total = steps * 1.5; progress = steps * (1 + (t - turning.end) / STEPS_ON_MS / 2);
+        }
         if (fighting && beat.clip === Clip.Strike) {
           clip = Clip.Strike;
           progress = t < beat.at ? CONTACT * (t - beat.from) / Math.max(1, beat.at - beat.from) : CONTACT + (1 - CONTACT) * (t - beat.at) / (beat.to - beat.at);
           if (beat === wait?.strike && t >= beat.at) {
             // The spear is still extended at 48% of the clip. Stay at contact briefly,
             // reach that pose at a quarter second, then recover up to the step.
-            const elapsed = t - beat.at, hold = 60, withdraw = 250, extended = 0.48;
+            const elapsed = t - beat.at, hold = 60, withdraw = 250, extended = 0.48, drawn = (elapsed - withdraw) / (wait.until - beat.at - withdraw);
             progress = elapsed < withdraw ? CONTACT + (extended - CONTACT) * clamp((elapsed - hold) / (withdraw - hold))
-              : extended + (1 - extended) * (elapsed - withdraw) / (wait.until - beat.at - withdraw);
+              : extended + (1 - extended) * (wait.turns === undefined ? drawn : recovery(base.piece, drawn));
           }
         } else if (fighting) {
           // He faces the blow before it lands. One he has no time to recover from only shoves and tips him.
@@ -963,6 +997,10 @@ export function unitPoser() {
           else if (facing !== undefined) m.turn = clamp(m.turn + Math.max(dt / TURN_MS, (1 - m.turn) * due));
           else if (!fallen) m.turn = clamp(m.turn - dt / RETURN_MS);
         }
+        // His turn runs by the clock of the fight, also over what a fast replay left out at its end.
+        m.turnsIn = turning && turning.turns! - t;
+        const turnsIn = m.turnsIn ?? (unseen && !input.reducedMotion ? was?.turnsIn : undefined);
+        if (turnsIn !== undefined && turnsIn <= unseen) m.turn = Math.min(m.turn, clamp(1 - (unseen - turnsIn) / RETURN_MS));
         next.set(u.id, m);
 
         const placed = finishPlace(base, m.slip, member, view, fx?.plan, t, shown!.members, allied, small, giving, rooms, own);
