@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { openSave, readSaveFile } from '../autosave';
 import { fileURLToPath } from 'node:url';
 import type { Locator, Page } from '@playwright/test';
-import type { Order, PlayerView } from '../../src/types';
+import type { DealSuggestion, Order, PlayerView } from '../../src/types';
 import { Game, initSync } from '../../src/wasm-pkg/legatum.js';
 import { test, expect } from '../fixtures';
 import { active, key, withMissions } from '../missionSave';
@@ -42,6 +42,13 @@ function saveFor(name: string, seat: number, { later = 0, deals = false, wonderI
   const game = Game.load(file.game);
   for (let i = 0; i < later; i++) game.end_turn(JSON.stringify({ [seat]: [] }));
   return JSON.stringify({ ...file, game: game.save(), turn: file.turn + later });
+}
+
+/** What AI seat `to` asks `from` for Peace in this save: the engine's own answer, as the deal table shows it. */
+function peaceQuote(save: string, from: number, to: number) {
+  initSync({ module: readFileSync(fileURLToPath(new URL('../../src/wasm-pkg/legatum_bg.wasm', import.meta.url))) });
+  const game = Game.load((JSON.parse(save) as { game: string }).game);
+  return JSON.parse(game.suggest_deal_gold(from, to, 'Peace', 0)) as DealSuggestion;
 }
 
 /** Continue `name` as `seat`, with every lesson learned and every tip but `kind` shown too lately to come up again. */
@@ -135,7 +142,12 @@ for (const size of SIZES) test.describe(`advisor treaties ${size.name}`, () => {
 
   test('a Peace they want Gold for: the tip names the price, and What would it take? fills it in', async ({ page }) => {
     test.setTimeout(180_000);
-    await open(page, 'p892-race-panel-t203', 0, 203, 'peace', { deals: true });
+    // Three turns on, the Mongols ask for Gold. An AI change can move their price: then stage another position here.
+    const [save, options] = ['p892-race-panel-t203', { later: 3, deals: true }] as const;
+    const quote = peaceQuote(saveFor(save, 0, options), 0, 6);
+    expect(quote, 'this tour needs a position where the Mongols sell Peace for Gold you have').toMatchObject({ acceptable: true, affordable: true });
+    expect(quote.gold, 'this tour needs a position where the Mongols ask for Gold, not free Peace').toBeGreaterThan(0);
+    await open(page, save, 0, 206, 'peace', options);
     const card = tipCard(page, 'peace:6');
     const urgent = page.locator('[data-testid="advisor"]').filter({ hasText: 'Answer this first' }).getByRole('button', { name: 'Not now' });
     await expect(card.or(urgent).first()).toBeVisible();
@@ -144,7 +156,7 @@ for (const size of SIZES) test.describe(`advisor treaties ${size.name}`, () => {
     const priced = /For ([\d,]+) Gold, they stop attacking and you can rebuild\./;
     await expect(card).toContainText(priced);
     const price = Number(priced.exec((await card.textContent())!)![1].replace(/,/g, ''));
-    expect(price).toBeGreaterThan(0);
+    expect(price, 'the tip names the engine’s price').toBe(quote.gold);
     await picture(page, 'priced-1-tip');
     await expect(card).toContainText('Make a deal, pick Peace, then click What would it take?');
     await followRing(page, page.locator('.game .panel.vp [data-rival-team="6"]:visible').first());
