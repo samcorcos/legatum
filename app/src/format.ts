@@ -40,6 +40,14 @@ export const MOVE_STOPPED_PREFIX = 'move stopped after 2 blocked turns: ';
 export const CITY_HELD_REASON = 'another of your units holds the city';
 /** Core `FRIEND_BLOCK_PREFIX`: a step into a friend's tile that the friend did not leave; the rest names it. */
 export const FRIEND_BLOCK_PREFIX = 'blocked by ';
+/** Core's short reasons for a blocked step, in a sentence that says why the unit stopped. */
+const BLOCK_WORDS: Record<string, string> = {
+  'confirmed route is blocked': 'the route you gave it is blocked',
+  'no route to the destination': 'there is no route to its destination',
+  'enemy in the way': 'an enemy is in the way',
+  'tile occupied': 'the next tile is occupied',
+  'cannot attack from closed foreign territory': "it can't attack from closed borders",
+};
 /** Core `movement::ENEMIES_IN_THE_WAY`: an attacker held because going round the enemies in front of it would walk it away from its target. */
 export const ENEMIES_IN_THE_WAY = 'enemies block the way to its target';
 /** Core `PEACE_BLOCK_PREFIX`: a move onto a unit of a team at Peace; the rest names that unit. */
@@ -174,6 +182,8 @@ export interface ReportContext {
   turn?: number;
   /** Whether the viewer knows a barbarian camp on this tile. */
   campAt?(hex: Hex): boolean;
+  /** Whether this unit of the viewer's own waits for a new order after the turn. */
+  needsOrders?(id: number): boolean;
   /** Where the viewer last saw one of its units (before or after the turn), for naming it by place. */
   unitPos?(id: number): Hex | null;
   cityName(id: number): string;
@@ -272,6 +282,7 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     unitKind: (id) => units.get(id) ?? null,
     turn: before?.turn ?? after.turn - 1,
     campAt: (hex) => [before, after].some((v) => v?.barbarian_camps?.some((c) => hexEq(c.pos, hex))),
+    needsOrders: (id) => after.units.some((u) => u.id === id && u.owner === after.me && !!u.needs_orders),
     unitPos: (id) => unitPos.get(id) ?? null,
     cityName: (id) => cities.get(id)?.name ?? `a city`,
     cityPos: (id) => cities.get(id)?.pos ?? null,
@@ -310,7 +321,7 @@ export function watcherContext(before: PlayerView | null, after: PlayerView): Re
   const reader = unseated(after);
   return {
     ...ctx, watching: true, me: reader.me, team: [], teamId: reader.team, noGold: false, teamName: ctx.empireName,
-    allied: () => false, ownCityAt: () => null,
+    allied: () => false, ownCityAt: () => null, needsOrders: () => false,
     renamePlayers: (text) => renamePlayers(reader, text, empireOfPlayer), renameSubject: (text) => renameSubject(reader, text, empireOfPlayer),
   };
 }
@@ -1355,12 +1366,11 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     case 'MoveBlocked':
       // A pursuit whose quarry rode away or took shelter in a city: an orders line, not a block.
-      if (/ (rode away|took shelter in a city) before your .+ reached it\.$/.test(e.reason)) {
+      if (/ (rode away|took shelter in a city) before your .+ reached it\.$|took shelter in the Mountains\./.test(e.reason)) {
         return line('orders', rename(e.reason), {
           at: e.at,
           players: [e.owner],
           weight: mine(e.owner) ? 2 : 0,
-          tone: toneFor(e.owner, false),
           ...urgent(e.owner, 'stopped', `${unitName(ctx, e.unit, e.owner)} didn’t attack`),
         });
       }
@@ -1391,7 +1401,6 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           at: e.at,
           players: [e.owner],
           weight: mine(e.owner) ? 2 : 0,
-          tone: toneFor(e.owner, false),
           ...urgent(e.owner, 'stopped', `${unitName(ctx, e.unit, e.owner)} stopped moving`),
         });
       }
@@ -1413,7 +1422,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         return line('orders', `${unitLabel(ctx, e.unit, e.owner)} couldn't enter ${e.toward ? location(ctx, e.toward) : 'the tile'}: ${reason}`, {
           at: e.at, players: [e.owner], weight: mine(e.owner) ? 2 : 0, tone: 'neutral', ...urgent(e.owner, 'failed', `${unitName(ctx, e.unit, e.owner)} couldn’t move`),
           details: [mine(e.owner)
-            ? 'Empires not at War never fight over a tile: the stronger side moves in. This unit stayed put and keeps its order; give it a new route.'
+            ? `Empires not at War never fight over a tile: the stronger side moves in. This unit stayed put${ctx.needsOrders?.(e.unit) ? '. Give' : ' and keeps its order; give'} it a new route.`
             : 'Empires not at War never fight over a tile: the stronger side moves in. This unit stayed put.'],
         });
       }
@@ -1424,6 +1433,13 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         return line('orders', `${unitLabel(ctx, e.unit, e.owner)} held: enemies block the way to ${target}. Needs orders.`, {
           at: e.at, players: [e.owner], weight: mine(e.owner) ? 2 : 0, tone: 'neutral', ...urgent(e.owner, 'stopped', `${unitName(ctx, e.unit, e.owner)} didn’t attack`),
           ...(mine(e.owner) ? { details: ['An attack never walks away from its target. Attack the enemy in the way, or give a new order.'] } : {}),
+        });
+      }
+      // A confirmed route that is blocked, or a route that is gone, asks for orders at once: news, not a wait.
+      if (e.owner === ctx.me && !ctx.watching && (ctx.needsOrders?.(e.unit) || e.reason === 'no route to the destination')) {
+        const why = BLOCK_WORDS[e.reason] ?? rename(e.reason).replace(/\.$/, '');
+        return line('orders', `${unitLabel(ctx, e.unit, e.owner)} stopped${e.at ? ` ${at(ctx, e.at)}` : ''} and needs orders: ${why}`, {
+          at: e.at, players: [e.owner], weight: 2, ...urgent(e.owner, 'stopped', `${unitName(ctx, e.unit, e.owner)} stopped moving`),
         });
       }
       // A friend held a tile on the route (core `stayed_reason`): name it, from the viewer's side.
@@ -1449,14 +1465,14 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const missed = urgent(e.owner, 'stopped', `${unitName(ctx, e.unit, e.owner)} didn’t attack`);
       switch (e.outcome) {
         case 'Followed': return line('orders', `${prey} slipped away; ${own} followed but couldn't reach it this turn. Needs orders.`, {
-          ...base, at: e.at, weight: 2, tone: toneFor(e.owner, false), details: [ONE_TURN_ATTACK], ...missed,
+          ...base, at: e.at, weight: 2, details: [ONE_TURN_ATTACK], ...missed,
         });
         case 'OutOfReach': return line('orders', `${cap(own)} couldn't reach ${prey}${where} this turn. Needs orders.`, {
           ...base, at: e.at, weight: 2, details: [ONE_TURN_ATTACK], ...missed,
         });
         case 'Attacked': return line('combat', `${prey} slipped away; ${own} followed and attacked it${where}`, { ...base, weight: 1 });
         case 'LostSight': return line('orders', `${prey} slipped away; ${own} lost sight of it and needs orders`, {
-          ...base, at: e.at, weight: 2, tone: toneFor(e.owner, false), ...missed,
+          ...base, at: e.at, weight: 2, ...missed,
         });
         case 'AwaitingWar': return line('combat', `${own.replace(/^your /, 'Your ')} will attack ${prey}${where} when War starts next turn`, { ...base, weight: 1 });
       }
@@ -1480,11 +1496,15 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         details: ['A unit stepping into its own city arrives before an enemy attack on it and becomes the garrison that attack meets: the city\'s health absorbs first, then the garrison fights.'],
       });
     }
-    case 'Bounce':
-      return line('movement', `${e.units.length} units tried to enter ${location(ctx, e.tile)} at once, so all stayed where they were`, {
-        at: e.tile,
+    case 'Bounce': {
+      // One of yours on a confirmed route asks for orders at once.
+      const waiting = e.units.filter((id) => ctx.needsOrders?.(id));
+      const names = waiting.map((id, i) => (i ? unitLabel(ctx, id, ctx.me).replace(/^Your /, 'your ') : unitLabel(ctx, id, ctx.me)));
+      return line(waiting.length ? 'orders' : 'movement', `${e.units.length} units tried to enter ${location(ctx, e.tile)} at once, so all stayed where they were${waiting.length ? `. ${names.join(' and ')} ${waiting.length > 1 ? 'need' : 'needs'} orders.` : ''}`, {
+        at: e.tile, ...(waiting.length ? { weight: 2, ...urgent(ctx.me, 'stopped', `${unitName(ctx, waiting[0], ctx.me)} stopped moving`) } : {}),
         details: ['They couldn\'t all fit on that tile, so none of them moved in. Each keeps its destination.'],
       });
+    }
     case 'Battle': return battleLine(e, ctx, mine);
     case 'UnitDestroyed': {
       // Name who did it and from where, from this turn's battle, when the viewer saw it.
@@ -2277,6 +2297,7 @@ function siegeLines(events: Event[], ctx: ReportContext): ReportLine[] {
 export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] {
   ctx = { ...ctx, events };
   const out: ReportLine[] = siegeLines(events, ctx);
+  const named = new Set<unknown>();
   const moved = new Map<number, { idx: number; steps: number; to: Hex; owner: PlayerId }>();
   // Split counterattack: one line per defender that several units attacked, and only that line
   // says whether it was destroyed. A captured city's line is its CityCaptured line.
@@ -2289,8 +2310,8 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
     if (e.type === 'EraEntered' && e.first && events.some((x) => x.type === 'AgeBegan' && x.era === e.era)) continue;
     // When bombardment destroys a city, CityRazed carries the loss in one line.
     if (e.type === 'CityBombarded' && events.some((x) => x.type === 'CityRazed' && x.bombed && x.city === e.city)) continue;
-    // A support order that stood by a second quiet turn has one line, its stop.
-    if (e.type === 'MoveBlocked' && e.toward && !e.reason.startsWith(MOVE_STOPPED_PREFIX) && ctx.ownCityAt?.(e.toward)
+    // A move that stops after a second blocked turn has one line, its stop.
+    if (e.type === 'MoveBlocked' && !e.reason.startsWith(MOVE_STOPPED_PREFIX)
       && events.some((x) => x.type === 'MoveBlocked' && x.unit === e.unit && x.reason.startsWith(MOVE_STOPPED_PREFIX))) continue;
     if (e.type === 'UnitDestroyed') {
       const unitKey = assaultKey({ kind: 'Unit', unit: e.unit, owner: e.owner, unit_kind: e.unit_kind });
@@ -2460,7 +2481,13 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
       }
       moved.set(e.unit, { idx: out.length, steps: 1, to: e.to, owner: e.owner });
     }
-    out.push(formatEvent(e, ctx));
+    const l = formatEvent(e, ctx);
+    // Two events can tell of one stop (a blocked attack, then its missed target): the first, which has the cause, names it.
+    if (l.urgent?.kind === 'stopped' && 'unit' in e) {
+      if (named.has(e.unit)) delete l.urgent;
+      named.add(e.unit);
+    }
+    out.push(l);
   }
   return out;
 }

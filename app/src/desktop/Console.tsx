@@ -13,7 +13,7 @@ import { nextStep, pendingDecisions, type PendingDecision } from '../turnFlow';
 import { readyAndPass, requestReady } from '../turnReady';
 import type { PlayerView } from '../types';
 import { openTrade, undeliveredTrades, undeliveredWhy } from '../undelivered';
-import { actOnUrgent, urgentNews } from '../urgentNews';
+import { actOnUrgent, openReportAt, renewLeaseDeal, urgentNews } from '../urgentNews';
 import { Glyph } from '../ui/glyph';
 import { Kbd } from '../ui/index';
 
@@ -53,7 +53,7 @@ function ThisTurn({ view, turn, tools, onOpenList }: { view: PlayerView; turn: T
   // Goods a deal promises that don't arrive (#3695): no decision, so Return never stops here, but always in view.
   const trades = undeliveredTrades(view), cut = trades[0];
   // News that needs the player and has no card of its own (#4132), named here because the report stays closed.
-  const news = urgentNews(useGame((s) => s.report), turn.seat), first = news[0];
+  const news = urgentNews(useGame((s) => s.report), turn.seat), [first, second] = news;
   const shown = CHIPS - (cut ? 1 : 0) - (first ? 1 : 0);
   const more = decisions.length - shown;
   return (
@@ -75,10 +75,11 @@ function ThisTurn({ view, turn, tools, onOpenList }: { view: PlayerView; turn: T
           <span className="d-chip-art"><Glyph name="ui-alert" size={20} /></span>
           <span><small>Not arriving</small><b>{cut.goods[0]}{trades.length + cut.goods.length > 2 && ` +${trades.reduce((n, t) => n + t.goods.length, 0) - 1}`}</b></span>
         </button>}
-        {first && <button type="button" className={`d-chip${first.tone === 'bad' ? ' alarm' : ''}`} data-testid="desk-urgent-news" title={first.text} onClick={() => actOnUrgent(view, first)}>
+        {first && <span className="d-news"><button type="button" className={`d-chip${first.tone === 'bad' ? ' alarm' : ''}`} data-testid="desk-urgent-news" title={first.text} onClick={() => actOnUrgent(view, first)}>
           <span className="d-chip-art"><Glyph name="ui-alert" size={20} /></span>
-          <span><small>Last turn{news.length > 1 && ` · ${news.length - 1} more`}</small><b>{first.urgent!.label}</b></span>
-        </button>}
+          <span><small>Last turn · {renewLeaseDeal(view, first) ? 'Renew' : 'See why'}</small><b>{first.urgent!.label}</b></span>
+        </button>
+        {second && <button type="button" className="d-more" data-testid="desk-urgent-more" aria-label={`${news.length - 1} more from last turn: open the turn report`} onClick={() => openReportAt(second)}>{news.length - 1} more in report</button>}</span>}
         {more > 0 && <button type="button" className="d-more" aria-label={`${more} more: open the list`} onClick={onOpenList}>{more} more</button>}
         {decisions.length === 0 && !view.finished && <p className="d-quiet">{ready && connected ? 'You are ready.' : 'Nothing is waiting for you.'}</p>}
       </div>

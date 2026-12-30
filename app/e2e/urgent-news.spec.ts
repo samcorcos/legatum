@@ -17,7 +17,7 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: `${shots}/${name}.png`, animations: 'disabled' });
 }
 
-async function openWithNews(page: Page, width: number, height: number, kinds: ('settler' | 'failed' | 'lease')[]) {
+async function openWithNews(page: Page, width: number, height: number, kinds: ('settler' | 'failed' | 'lease' | 'blocked')[]) {
   await page.setViewportSize({ width, height });
   await openSaveFile(page, 'p892-race-panel-t203.current.legatum.gz');
   await page.evaluate((wanted) => {
@@ -30,6 +30,7 @@ async function openWithNews(page: Page, width: number, height: number, kinds: ('
       settler: { type: 'SettlerCaptured', unit: 9_999, from: me, to: enemy.id, at: city.pos },
       failed: { type: 'OrderFailed', player: me, reason: `${city.name} can no longer produce Settler: Settler needs population 2 (currently 1); its 38 Production stays banked` },
       lease: { type: 'ResourceLeaseExpiring', player: me, from: seller.id, resource: 'Iron', amount: 2, turns_left: 5 },
+      blocked: { type: 'MoveBlocked', unit: unit.id, owner: me, at: unit.pos, toward: city.pos, reason: 'confirmed route is blocked' },
     };
     const events: Event[] = [
       { type: 'RuinExplored', unit: unit.id, owner: me, at: unit.pos, reward: { kind: 'Gold', amount: 40, balance: 80, affordable: null } },
@@ -41,7 +42,7 @@ async function openWithNews(page: Page, width: number, height: number, kinds: ('
       return { ...result, events: [...result.events, ...events], ...(mine && { events_by_player: { ...result.events_by_player, [me]: [...mine, ...events] } }) };
     };
     // This save has no deals yet; an empire with a lease does.
-    const withDeals = (views: PlayerView[]) => { for (const v of views) v.diplomacy.deals = true; };
+    const withDeals = (views: PlayerView[]) => { for (const v of views) v.diplomacy.deals = true; if (wanted.includes('blocked')) for (const u of views[me].units) if (u.id === unit.id) u.needs_orders = true; };
     const real = client.endTurnAsync!.bind(client);
     // The turn's report is worked out in a `prepare` step, before the reply lands: both must see the added news.
     client.endTurnAsync = async (orders, options) => {
@@ -101,6 +102,11 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await expect(report(page).locator('.rline.asked')).toContainText('captured your Settler');
     await expect(report(page).locator('.rline.asked')).toBeInViewport({ ratio: 1 });
     await shot(page, `${width}-settler`);
+    // Its category hidden, See why brings the line back into view, not only onto the page.
+    await report(page).locator('.chip[data-category="combat"]').click();
+    await expect(report(page).locator('.rline.asked')).toHaveCount(0);
+    await news.locator('.urgent-first').click();
+    await expect(report(page).locator('.rline.asked')).toBeInViewport({ ratio: 1 });
     await page.keyboard.press('l');
     await expect(report(page)).toHaveCount(0);
     await news.locator('.urgent-more').click();
@@ -120,6 +126,40 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await expect(news.locator('.urgent-act')).toHaveText('Renew');
     await shot(page, `${width}-lease`);
     await news.locator('.urgent-first').click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().diplomacyTakeover?.mode)).toBe('deal');
+    await expect(report(page)).toHaveCount(0);
+  });
+
+  test(`${width}x${height}: a blocked confirmed route is named with its reason`, async ({ page }) => {
+    await openWithNews(page, width, height, ['blocked']);
+    await endPlanning(page);
+    const news = page.getByTestId('urgent-news').first();
+    await expect(news.locator('.urgent-label')).toHaveText(/ stopped moving$/, { timeout: 30_000 });
+    await putCardsAway(page);
+    await news.locator('.urgent-first').click();
+    await expect(report(page).locator('.rline.asked')).toContainText('needs orders: the route you gave it is blocked');
+    await expect(report(page).locator('.rline.asked')).toBeInViewport({ ratio: 1 });
+    await shot(page, `${width}-blocked`);
+  });
+
+  test(`desktop frame ${width}x${height}: Renew opens the deal and the rest of the news opens the report`, async ({ page }) => {
+    await page.addInitScript(() => { if (location.protocol.startsWith('http')) localStorage.setItem('legatum.desk-shell', '1'); });
+    await openWithNews(page, width, height, ['lease', 'failed']);
+    await page.keyboard.press('Shift+Enter');
+    await page.locator('dialog').getByRole('button', { name: 'End turn anyway' }).click();
+    const chip = page.getByTestId('desk-urgent-news'), more = page.getByTestId('desk-urgent-more');
+    await expect(chip).toContainText('Iron lease ends in 5 turns', { timeout: 30_000 });
+    await expect(chip).toContainText('Renew');
+    await putCardsAway(page);
+    await expect(chip).toBeInViewport({ ratio: 1 });
+    await expect(more).toHaveText('1 more in report');
+    expect(await page.locator('.d-chips').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await shot(page, `desk-${width}-lease`);
+    await more.click();
+    await expect(report(page).locator('.rline.asked')).toContainText('can no longer build Settler');
+    expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().diplomacyTakeover ?? null)).toBeNull();
+    await page.keyboard.press('l');
+    await chip.click();
     await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().diplomacyTakeover?.mode)).toBe('deal');
     await expect(report(page)).toHaveCount(0);
   });

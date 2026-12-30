@@ -337,8 +337,14 @@ describe('urgent news in This Turn (#4132)', () => {
     expect($('.rline.asked')).not.toBeNull();
     act(() => [...host.querySelectorAll<HTMLButtonElement>('.report button[aria-pressed]')].find((b) => /combat/i.test(b.textContent!))!.click());
     expect($('.rline.asked')).toBeNull();
+    const scrolled: Element[] = [];
+    const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) { scrolled.push(this); });
     click('.urgent-first');
     expect($('.rline.asked')?.textContent).toContain('captured your Settler');
+    expect(scrolled, 'the restored line is scrolled to once').toEqual([$('.rline.asked')]);
+    act(() => [...host.querySelectorAll<HTMLButtonElement>('.report button[aria-pressed]')].find((b) => b.textContent === 'Everyone')!.click());
+    expect(scrolled, 'and not again by a later click').toHaveLength(1);
+    spy.mockRestore();
   });
 
   it('Renew on an ending lease opens the deal, not the report', () => {

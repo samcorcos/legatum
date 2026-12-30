@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { Event, Faction, Hex, Order, UnitKind } from '../types';
 import { fromOffset, hexEq, neighbors } from '../hex';
 import { WasmClient } from '../wasmClient';
+import { contextFromViews, formatEvents } from '../format';
 import { previewRoute } from '../path';
 import { unitsNeedingOrders } from '../orders';
 import { coreFixture } from '../test/coreFixture';
@@ -148,7 +149,27 @@ describe.skipIf(!available)('movement WASM behavior', () => {
       expect(saved.blocked_turns ?? 0).toBe(turns === 1 ? 1 : 0);
     }
     if (turns >= 2) expect(reports[1]).toContainEqual(expect.objectContaining({ type: 'MoveBlocked', unit: u.id, reason: `move stopped after 2 blocked turns: blocked by ${s.players[1].name}'s Settler at 5,5` }));
+    // The turn report names the stop once a turn, the first blocked turn included (#4132).
+    const news = reports.map((es, t) => formatEvents(es, contextFromViews(null, play(s, [{ 0: [order] }, ...Array.from({ length: t }, () => ({}))]).core.view(0))).filter((l) => l.urgent));
+    expect(news.map((ls) => ls.map((l) => [l.urgent!.label, l.tone, l.category]))).toEqual([1, 1, 0].slice(0, turns).map((n) => Array(n).fill(['Settler stopped moving', 'neutral', 'orders'])));
     if (turns === 3) expect(reports[2].some((e) => e.type === 'MoveBlocked' && e.unit === u.id)).toBe(false);
+  });
+  it('a follower whose friend stayed to attack is named once as stopped (#4132)', () => {
+    const s = fixture([0, 1]);
+    for (const p of s.players) p.explored.fill(1);
+    const at = (col: number) => fromOffset(col, 4);
+    const friend = spawnUnit(s, 0, 'Spearman', at(5), false), follower = spawnUnit(s, 0, 'Spearman', at(4), false);
+    spawnUnit(s, 1, 'Spearman', at(6), false);
+    const { core, reports } = play(s, [{ 0: [
+      { type: 'MoveUnit', unit: friend.id, to: at(6) },
+      { type: 'MoveUnitPath', unit: follower.id, to: at(5), path: [at(5)], stop_on_block: false },
+    ] }]);
+    const v = core.view(0);
+    expect(v.units.find((u) => u.id === follower.id)).toMatchObject({ pos: at(4), needs_orders: true });
+    const news = formatEvents(reports[0], contextFromViews(null, v)).filter((l) => l.urgent);
+    expect(news).toHaveLength(1);
+    expect(news[0]).toMatchObject({ category: 'orders', tone: 'neutral', urgent: { label: 'Spearman stopped moving' } });
+    expect(news[0].text).toMatch(/needs orders: .*Spearman, which stayed to attack$/);
   });
   it.each(['border', 'civilian', 'soldier'] as const)('confirmed routes respect Peace %s through save/load', (blocker) => {
     const s = fixture(); for (const r of s.diplomacy!.relations) r.state = 'Peace';

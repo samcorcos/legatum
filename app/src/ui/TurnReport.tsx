@@ -128,7 +128,7 @@ export function TurnReport() {
   // Someone watching AI empires has no side: the playback bar picks whose news this is, so there is no Mine or Team.
   const watching = useGame((s) => s.observer.active);
   const heldBack = useReportHeldBack();
-  const open = requested && !heldBack;
+  const open = requested && !heldBack, hasReport = !!report;
   const seat = useGame((s) => s.seat);
   const views = useGame((s) => s.views);
   const set = useGame((s) => s.set);
@@ -169,16 +169,28 @@ export function TurnReport() {
     };
   }, [open, report, storyCard, fighting]);
   useEffect(() => { setExpanded(null); }, [report]);
+  // The line or category asked for, until it is on the page and scrolled to: once per request.
+  const toShow = useRef<typeof reportFocus>(undefined);
   useEffect(() => {
-    if (!open || !reportFocus) return;
+    if (!open || !hasReport || !reportFocus) return;
+    toShow.current = reportFocus;
     setFilter('team');
     const line = typeof reportFocus === 'string' ? null : reportFocus.line;
     const category = typeof reportFocus === 'string' ? reportFocus : reportFocus.line.category;
     setHidden((old) => { const next = new Set(old); next.delete(category); return next; });
     if (line?.details.length) setExpanded(line);
-    const frame = requestAnimationFrame(() => document.querySelector(line ? '.rline.asked' : `.report-group[data-category="${category}"]`)?.scrollIntoView({ block: line ? 'center' : 'nearest', behavior: 'instant' }));
-    return () => cancelAnimationFrame(frame);
-  }, [open, reportFocus, report]);
+  }, [open, hasReport, reportFocus]);
+  // Runs after every render: the effect above always causes one, and only then is a hidden category's line back.
+  useLayoutEffect(() => {
+    const asked = toShow.current;
+    if (!asked || !open) return;
+    const line = typeof asked === 'string' ? null : asked.line;
+    if (line?.details.length && expanded !== line) return;
+    const el = panelRef.current?.querySelector(line ? '.rline.asked' : `.report-group[data-category="${asked}"]`);
+    if (!el) return;
+    toShow.current = undefined;
+    el.scrollIntoView?.({ block: line ? 'center' : 'nearest', behavior: 'instant' });
+  });
   // A tall window can show the drawer under a second card. Keep the request until
   // the story ends so that card's Choose research can still put the drawer back.
   useEffect(() => {
