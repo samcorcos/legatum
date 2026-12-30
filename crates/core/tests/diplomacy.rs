@@ -3911,12 +3911,24 @@ fn a_unit_with_no_way_out_can_be_disbanded_even_in_an_allied_city() {
     let (s, _) = step(&s, &[(0, vec![Order::DisbandUnit { unit }])]);
     assert_eq!(blocked(&s, 0, &war(1)), None);
 
-    let mut s = alliance(&rich(game(&[0, 1])), 0, 1);
-    let unit = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(5, 11));
-    let disband = Order::DisbandUnit { unit };
-    assert!(validate_orders(&s, PlayerId(0), std::slice::from_ref(&disband)).is_empty());
-    let (s, _) = step(&s, &[(0, vec![disband])]);
-    assert!(!s.units.contains_key(&unit));
+    for kind in [UnitKind::Spearman, UnitKind::Settler] {
+        let mut s = alliance(&rich(game(&[0, 1])), 0, 1);
+        let at = h(5, 11);
+        assert_eq!(s.city_at(at).unwrap().owner, PlayerId(1));
+        let unit = spawn_unit(&mut s, PlayerId(0), kind, at);
+        assert_eq!(units_listed(&s, 0, &betray(1)), [unit], "{kind:?}");
+        let disband = Order::DisbandUnit { unit };
+        assert!(validate_orders(&s, PlayerId(0), std::slice::from_ref(&disband)).is_empty());
+        let (s, events) = step(&s, &[(0, vec![disband])]);
+        assert!(!s.units.contains_key(&unit));
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, Event::UnitDisbanded { unit: u, reason, .. }
+            if *u == unit && reason == "Disbanded by order"))
+        );
+        assert_eq!(blocked(&s, 0, &betray(1)), None, "{kind:?}");
+    }
 }
 
 #[test]

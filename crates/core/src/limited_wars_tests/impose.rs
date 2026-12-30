@@ -537,15 +537,19 @@ fn after_an_imposed_peace_units_left_inside_hold_up_the_next_war() {
     let now = (at(ours), at(theirs));
     assert_eq!(now, (Some(returned), Some(ceded)), "{events:#?}");
     let sides = [(A, B, ours), (B, A, theirs)];
-    for (me, enemy, _) in sides {
-        let said = war_refused(&s, me, enemy).expect("a truce");
-        assert_ne!(said, INSIDE);
+    let until = w.s.turn + 1 + crate::diplomacy::PEACE_TRUCE_TURNS;
+    for (me, enemy, name) in [(A, B, "Germany"), (B, A, "Switzerland")] {
+        let truce = format!(
+            "Peace with {name} holds through turn {}; earliest War: turn {until}",
+            until - 1
+        );
+        assert_eq!(war_refused(&s, me, enemy), Some(truce));
     }
     let teams = pair(s.team_of(A), s.team_of(B));
     let relations = &mut s.diplomacy.as_mut().unwrap().relations;
     let relation = relations.iter_mut().find(|r| (r.a, r.b) == teams).unwrap();
-    assert!(relation.guarantee_until > s.turn);
-    s.turn = relation.guarantee_until;
+    assert_eq!(relation.guarantee_until, until);
+    s.turn = until;
     // The soldiers who held the other cities walked out of them, but not out of B's land.
     s.units.retain(|id, _| *id == ours || *id == theirs);
     for (me, enemy, unit) in sides {
