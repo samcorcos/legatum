@@ -71,6 +71,8 @@ territory, so the staged unit may attack (`rules/movement.rs`, `rules/battle.rs`
 `core/tests/diplomacy.rs::closed_borders_require_progress_to_exit_and_forbid_healing_fortifying_or_attacking`).
 This passage and the 10-turn free exit are costs in AI Alliance scoring.
 
+**Former allies (#4172).** If your team chooses to leave an Alliance effective on turn E, declaring War on that team or accepting a call against it effective on E through E+9 is a betrayal. Signing a new Alliance that joins an existing war against the former ally counts too. Automatic defence against a new attack does not count. Attacking a third party that the former ally defends does not count. Only the side that left is marked, or both if both chose to leave. A fresh Alliance clears the pair’s exit records. Existing truce rules still apply. The forecasts use the effective turn, including immediate surprise wars, and name the affected teams in `DiplomaticAction.betrayed_teams`.
+
 A betrayal is one visible record, `Betrayal{by,against,turn,until = turn + 20}`
 (`BETRAYAL_TURNS`, `DiplomacyState::betrayals`, public in `DiplomacyView.betrayals`, event
 `AllianceBetrayed`): while it lasts the betrayer cannot propose an Alliance to its victim ("X won't
@@ -232,7 +234,7 @@ says whether it is on.
   expire at 0. Active GPT deals cancel immediately if **War** breaks out
   between the two teams or either empire is **eliminated**. **War-default betrayal (rules 107, #1008):** declaring War
   on a team to whom you currently owe active net GPT (`diplomacy::owes_gpt_to`) records a visible 20-turn `Betrayal`
-  (`diplomacy::record_gpt_war_betrayal`, `Event::AllianceBetrayed`, flagged on `DiplomaticAction::betrayal` via `betrays_in`).
+  (`diplomacy::record_declaration_betrayal`, `Event::AllianceBetrayed`, flagged on `DiplomaticAction::betrayal` via `betrayal_targets`).
   The AI (`crates/ai/src/deals.rs`) values GPT at an **80% discount rate** (`GPT_DISCOUNT_PERCENT = 80`), tracks cumulative same-turn
   commitments (`Planner::gpt_committed`) across incoming responses, outgoing offers, and projected funding, and preserves
   visible `gpt_deals` during search determinization.

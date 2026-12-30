@@ -14,6 +14,7 @@ import { TurnReport } from './TurnReport';
 import { contextFromViews, formatEvents } from '../format';
 import type { DiplomaticAction, Event, PlayerView } from '../types';
 import { playerColor } from '../theme';
+import { betrayalLines } from '../diplomacyTerms';
 import { allianceTerms } from '../treaties';
 import { empireTitle } from '../empires';
 import { withThe } from '../resources';
@@ -233,9 +234,9 @@ it('after the protected window, leaving is free and says so plainly', () => {
   const detail = container.querySelector('.empire-detail')!;
   expect(labelled('Leave the Alliance')!.querySelector('.cost-chip')).toBeNull();
   expect(detail.textContent).not.toContain('Betrayal');
-  // Said once: "free" or "no cost" appears in one line only.
-  expect(detail.textContent).toContain('You can leave now at no cost.');
-  expect(detail.textContent!.match(/\bfree\b|no cost/gi) ?? []).toHaveLength(1);
+  // The ten turns start when the exit takes effect.
+  expect(detail.textContent).toContain('Leaving now costs no Gold.');
+  expect(detail.textContent).toContain(`through turn ${useGame.getState().views![0].turn + 10} is a betrayal`);
 });
 
 it('a rival row shows its public betrayals, and an Alliance offer it refuses says why; no trust numbers', () => {
@@ -248,7 +249,7 @@ it('a rival row shows its public betrayals, and an Alliance offer it refuses say
   act(() => root.render(<DiplomacyPanel />));
   const rows = [...container.querySelectorAll('.empire-row')];
   const betrayer = rows.find((r) => r.querySelector('.empire-pick-name')!.textContent === empireTitle(view, 1))!;
-  expect(betrayer.querySelector('.betrayal-line')!.textContent!.trim()).toBe(`Broke an Alliance on turn 52: ${withThe(empireTitle(view, 2))} won't ally until turn 72`);
+  expect(betrayer.querySelector('.betrayal-line')!.textContent!.trim()).toBe(`Betrayal on turn 52: ${withThe(empireTitle(view, 2))} won't ally until turn 72`);
   expect(container.querySelectorAll('.betrayal-line')).toHaveLength(1);
   expect(container.querySelector('.empire-detail .diplomacy-unavailable')!.textContent).toContain(`Alliance. ${refused}`);
   expect(container.textContent!.toLowerCase()).not.toMatch(/\btrust\b|\bnotice\b|\bpacts?\b/);
@@ -466,7 +467,7 @@ it('omits Gold upkeep/breach copy for Inca sent/incoming/active Alliances, clari
   activeAfter.turn = activeBefore.turn + 10;
   useGame.setState({ views: [activeAfter], diplomacyTeam: 1 });
   act(() => root.render(<DiplomacyPanel />));
-  expect(container.textContent).toContain('You can leave now at no cost.');
+  expect(container.textContent).toContain('Leaving now costs no Gold.');
 
   // 2. Gold-using viewer with an all-Inca ally/proposer sees "You pay", not "Each of you pays" or "Each empire pays".
   const goldView = structuredClone(useGame.getState().views![0]);
@@ -503,3 +504,12 @@ it('omits Gold upkeep/breach copy for Inca sent/incoming/active Alliances, clari
 });
 
 
+
+it('names the former ally when joining a different team’s war', () => {
+  const view = priced();
+  const lines = betrayalLines({
+    order: { type: 'RespondToProposal', proposal: 1, accept: true },
+    effective_turn: view.turn + 1, cost: 0, blocked_reason: null, betrayal: true, betrayed_teams: [2],
+  }, view);
+  expect(lines[0].text).toContain(`Betrayal: ${withThe(empireTitle(view, 2))} won't ally`);
+});

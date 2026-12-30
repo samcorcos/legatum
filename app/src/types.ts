@@ -1038,6 +1038,7 @@ export interface DiplomaticAction {
   upkeep?: number;
   /** Leaves an Alliance inside its protected window, or declares war on an ally. */
   betrayal?: boolean;
+  betrayed_teams?: TeamId[];
   /** The wars this action starts besides the one it names: for an Alliance, the wars either partner already defends (the other joins at once); for a declaration, the allies of the target who defend it. */
   new_wars?: NewWar[];
   /** The calls to arms this action raises: for a declaration, the allies asked to join; for an Alliance, the wars either partner started, asked of the other. */

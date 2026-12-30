@@ -1496,8 +1496,8 @@ fn validate_treaty_orders(
 
 /// Exact Gold costs and earliest boundary. `cost` is the one-off Gold payment from the ordering
 /// empire (the cost of breaking an Alliance inside its protected window); `upkeep` is the Gold per turn each empire on both
-/// teams pays while a signed Alliance lasts. `betrayal` marks orders that leave an Alliance
-/// inside its protected window or declare war on an ally.
+/// teams pays while a signed Alliance lasts. `betrayed_teams` names the teams
+/// that will refuse Alliance offers if this order takes effect.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DiplomaticAction {
     pub order: Order,
