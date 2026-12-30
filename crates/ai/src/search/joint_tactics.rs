@@ -662,14 +662,16 @@ impl Arena {
         for ps in &mut setup.players {
             ps.name.clear();
         }
-        setup.legacy_all_war = true;
+        let all_war = std::mem::replace(&mut setup.legacy_all_war, true);
         setup.barbarians = false;
         // Local coordinates have no continental boundary.
         setup.rule_experiments.colonies = false;
         setup.width = w;
         setup.height = h;
 
+        // The arena drops the treaties, not the game's rule that a captured city is occupied.
         let mut s = blank_game(&setup, map);
+        s.setup.legacy_all_war = all_war;
         s.turn = view.turn;
         let my_techs: KindSet<_> = view.research.known.iter().copied().collect();
         let tiles_len = s.map.len();
@@ -13332,6 +13334,13 @@ mod tests {
         assert!(
             occupation::lock(&arena.state, &arena.state.units[&foe_gar_me]).is_some(),
             "enemy garrison locked against me must be locked in Arena"
+        );
+        assert!(
+            legatum_core::limited_wars::is_occupied(
+                &arena.state,
+                &arena.state.cities[&foe_city_vs_me]
+            ),
+            "the Arena plays the game's occupation rule"
         );
         assert!(
             occupation::ranged_refusal(&arena.state, &arena.state.units[&foe_gar_me]).is_some(),
