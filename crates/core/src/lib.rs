@@ -204,8 +204,9 @@ pub mod rules;
 /// 198: Only in Limited Wars (Beta), an occupied city returns when its garrison is killed and not replaced by the end of movement (#4111).
 /// 199: Group late deposits into fields on newly generated maps (#4161).
 /// 200: Industry processors need spare inputs to start or buy (#4158).
-/// 201: Strategic resources and Industry goods pile up and are spent (2026-12-30, #4200, `stockpile`), in every game. Each deposit pays its number each turn, with no cap; whatever used 1 supply costs 10 once. A build sets its materials aside and pays when it finishes; purchases, upgrades and Siege pay at once. Nothing has material upkeep, idles or fights unsupplied. Works leave 10 of each material. A deal moves a lump once, when signed; the 30-turn resource leases, their renewals and the shortage events are gone. `Player::stock` replaces `supply` and `industry_supply`, and `DiplomacyState::resource_deals` is removed.
-pub const RULES_VERSION: u32 = 201;
+/// 201: Limited wars (Beta, #4124): a team may impose Peace on an enemy whose every city is occupied, one of them by it, while it has a free city of its own (`Order::ProposeSettlement::impose`, `Settlement::imposed`, both omitted when false). Games without the beta play as in 200.
+/// 202: Strategic resources and Industry goods pile up and are spent (2026-12-30, #4200, `stockpile`), in every game. Each deposit pays its number each turn, with no cap; whatever used 1 supply costs 10 once. A build sets its materials aside and pays when it finishes; purchases, upgrades and Siege pay at once. Nothing has material upkeep, idles or fights unsupplied. Works leave 10 of each material. A deal moves a lump once, when signed; the 30-turn resource leases, their renewals and the shortage events are gone. `Player::stock` replaces `supply` and `industry_supply`, and `DiplomacyState::resource_deals` is removed.
+pub const RULES_VERSION: u32 = 202;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

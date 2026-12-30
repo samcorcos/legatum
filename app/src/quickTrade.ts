@@ -9,7 +9,7 @@ import { relationWith, sameDiplomaticAction, withoutOrdersTo } from './diplomacy
 import { distance, hexAt } from './hex';
 import { empireMembers, empireOfPlayer, headNamesIfMet, isTeamAlive, unmetPlayer, upkeepPrice, upkeepWaiver } from './empires';
 import { hiddenEmpire, endsTheirOffer, OUTSTANDING, pendingOffer, pendingOfferReason, replacesText } from './offerStatus';
-import { settlementFront } from './limitedWars';
+import { actButton, canImpose, imposable, ourAct, settleButton, settlementFront } from './limitedWars';
 import { STRATEGIC_RESOURCES } from './resources';
 import { thousands } from './score';
 import type { DealSuggestion, DiplomaticAction, Hex, Order, PlayerView, Relation, Resource, ResourceTerm, TeamId, TreatyKind } from './types';
@@ -53,7 +53,7 @@ export interface TradeRow {
   /** True when the player can jump to the empire's deal builder to negotiate manually. */
   canOpenDeal: boolean;
   /** Limited wars: this Peace opens the peace table, which settles cities instead of a price. */
-  settlesCities?: boolean;
+  settlesCities?: string;
   replaces: string | null;
   joinWar: string | null;
   /** Gold a turn you would pay while it lasts (an Alliance's upkeep); absent when there is none. */
@@ -155,7 +155,7 @@ function syntheticTradeAction(view: PlayerView, team: TeamId): DiplomaticAction 
 /** The treaty offer we could send `team` now, if any. */
 export function proposeAction(view: PlayerView, team: TeamId, kind: TreatyKind): DiplomaticAction | undefined {
   const existing = view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === team && a.order.kind === kind);
-  const action = existing ?? (kind === 'Trade' ? syntheticTradeAction(view, team) : undefined);
+  const action = (existing && imposable(view, existing)) ?? (kind === 'Trade' ? syntheticTradeAction(view, team) : undefined);
   return action && kind === 'Trade' && !action.blocked_reason && !roadTo(view, team)
     ? { ...action, blocked_reason: ROAD_REQUIRED } : action;
 }
@@ -250,20 +250,20 @@ export function buildQuickTradeRows(
   const rows = metTeams.map((standing): TradeRow => {
     const team = standing.team;
     const relation = relationWith(view, team);
-    const action = view.diplomacy.actions.find(
-      (a) => a.order.type === 'ProposeTreaty' && a.order.to === team && a.order.kind === kind,
-    );
+    const action = proposeAction(view, team, kind);
     const queuedOrder = action
       ? orders.find((o) => sameDiplomaticAction(o, action.order))
       : undefined;
 
     if (queuedOrder?.type === 'ProposeTreaty' || queuedOrder?.type === 'ProposeSettlement') {
+      const act = queuedOrder.type === 'ProposeSettlement' ? ourAct(view, queuedOrder) : 'offer';
       return {
         team,
         relation,
         status: 'queued',
         gold: queuedOrder.type === 'ProposeTreaty' ? queuedOrder.gold ?? 0 : 0,
-        reason: null,
+        // Terms that are more than an offer say what they are.
+        reason: act === 'offer' ? null : actButton(view, team, act),
         action,
         queuedOrder,
         canQuickOffer: false,
@@ -292,7 +292,7 @@ export function buildQuickTradeRows(
     // Limited wars: this Peace is about cities, so there is no Gold price to quote.
     if (kind === 'Peace' && settlementFront(view, team)) {
       return {
-        team, relation, action, status: 'unavailable', gold: null, reason: 'Choose who keeps each city.', settlesCities: true, queuedOrder: undefined,
+        team, relation, action, status: 'unavailable', gold: null, reason: 'Choose who keeps each city.', settlesCities: canImpose(view, team) ? settleButton(view, team) : 'Settles cities', queuedOrder: undefined,
         canQuickOffer: false, canOpenDeal: !view.finished, replaces: null, joinWar: null,
       };
     }

@@ -1171,7 +1171,7 @@ impl Planner<'_> {
             .collect();
         if v.diplomacy.limited.is_some() {
             for &enemy in &wars {
-                if handled.contains(&enemy) {
+                if handled.contains(&enemy) && !self.can_impose(enemy) {
                     continue;
                 }
                 if let Some(order) = self.settlement_offer(enemy) {

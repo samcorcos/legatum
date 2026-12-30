@@ -6,6 +6,7 @@ import { effectiveProduction } from '../orders';
 import { PlayerBadge } from './PlayerBadge';
 import { queueHeadBlock } from './forecastWarnings';
 import { feel } from '../feel';
+import { isOccupied } from '../limitedWars';
 
 /** Every known city is reachable without the canvas, including cities already producing. */
 export function CityList({ view }: { view: PlayerView }) {
@@ -31,7 +32,7 @@ export function CityList({ view }: { view: PlayerView }) {
               <span>{city.name}</span>
               {city.detail && (() => {
                 if (city.detail.disposition === 'Occupied') {
-                  return <span className="muted city-list-production">Occupied outpost</span>;
+                  return <span className="muted city-list-production">{isOccupied(city) ? 'Occupied' : 'Occupied outpost'}</span>;
                 }
                 if (city.detail.disposition === 'Pending') {
                   return <span className="muted city-list-production">Choose disposition</span>;

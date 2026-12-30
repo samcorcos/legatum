@@ -668,6 +668,7 @@ mod tests {
             Order::ProposeSettlement {
                 to: TeamId(1),
                 cities: vec![CityId(36)],
+                impose: false,
             },
         ]
     }

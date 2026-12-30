@@ -13,7 +13,7 @@ vi.mock('../cityFire', async (importOriginal) => {
 import { missionTree } from '../missions/catalog';
 import { FixtureClient } from '../test/fixtureEngine';
 import { hexAt, hexEq, neighbors, distance, tileIndex } from '../hex';
-import type { Event, Order, PlayerView, ProductionItem } from '../types';
+import type { Event, Order, PeaceProposal, PlayerView, ProductionItem } from '../types';
 import { stockRow } from '../test/stockFixture';
 import { advisorSuggestion } from './advisorModel';
 import { EARLY_WAR_TURNS, effectiveTipLog, strategyTip, TIP_COOLDOWN, TIP_GAP, tipRationState } from './advisorTips';
@@ -772,6 +772,17 @@ describe('diplomacy tips from the Hard plan', () => {
     settle(them);
     expect(tip()).toMatchObject({ id: `tip:peace:${enemy}`, steps: [{ instruction: expect.stringContaining('choose who keeps each city') }] });
     expect(tip(plan)?.id).not.toBe(`tip:peace:${enemy}`);
+    // An imposed Peace needs no offer: an open one doesn't hide it, only the queued order does.
+    const open = { id: 9, from: v.team, to: enemy, proposer: me, kind: 'Peace', created_turn: v.turn, respond_by: v.turn + 2, relation_version: 0 } as PeaceProposal;
+    v.diplomacy.proposals = [open];
+    expect(tip()?.id).not.toBe(`tip:peace:${enemy}`);
+    const impose: Order[] = [{ type: 'ProposeSettlement', to: enemy, cities: [], impose: true }];
+    const press = (orders: Order[] = [], touch = false) => strategyTip(v, {}, touch, null, orders, null, {}, [], impose, () => 'refused');
+    for (const touch of [false, true]) {
+      expect(press([], touch)).toMatchObject({ id: `tip:peace:${enemy}`, title: expect.stringMatching(/^Impose Peace on /), steps: [{ instruction: expect.stringMatching(/choose which cities to keep, then select Impose Peace\.$/) }] });
+      expect(press(impose, touch)?.id).not.toBe(`tip:peace:${enemy}`);
+    }
+    v.diplomacy.proposals = [];
     // Nothing occupied: an ordinary Peace, at a price they refuse.
     settle(me);
     v.diplomacy.deals = true;

@@ -62,6 +62,7 @@ it('Limited wars: quotes no Gold for a Peace that settles occupied cities', () =
   expect(row()).toMatchObject({ status: 'unavailable', gold: null, reason: 'Choose who keeps each city.', canOpenDeal: true });
   expect(priceSummary(row()).headline).toBe('Settles cities');
   expect(priceSummary({ ...row(), settlesCities: undefined, reason: ROAD_REQUIRED }).headline).toBe('Not now');
+  view.cities = [];
   const sent = { type: 'ProposeSettlement', to: 1, cities: [9] } as never;
   expect(buildQuickTradeRows(view, [sent], client, 'buy', 'Peace').find((r) => r.team === 1)).toMatchObject({ status: 'queued', queuedOrder: sent });
 });

@@ -144,6 +144,10 @@ it('names the occupied outpost restriction instead of unmet territory in the mul
   expect(check.needs.some((n) => n.label === 'in your territory')).toBe(false);
   expect(check.needs.find((n) => n.label === 'outside an occupied outpost')?.met).toBe(false);
   expect(check.needs.find((n) => n.label.startsWith('10 Iron'))?.met).toBe(false);
+  // Limited wars: a city held until Peace is no outpost.
+  city.occupied_from = 1;
+  expect(upgradeCheck(unit, view, 200)!.blocker).toBe('Units cannot upgrade in an occupied city.');
+  delete city.occupied_from;
 
   const container = document.body.appendChild(document.createElement('div'));
   const root = createRoot(container);

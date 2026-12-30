@@ -29,7 +29,7 @@ import { allianceCost, coalitionLine, coalitionTarget, DECLARE_AND_JOIN, joinBut
 import { strongerRivalClose, teamArmy } from '../rivalArmies';
 import { isIndustryMode } from '../industry';
 import { isScoreGame, scoreTurnLimit, thousands } from '../score';
-import { isOccupied, settlementFront } from '../limitedWars';
+import { imposeButtons, isOccupied, settlementFront } from '../limitedWars';
 import { foodEaten, isProvinceManagedMember, isUnannexedOutpost } from '../provinces';
 import { allDone, cityOf, deedsLeft, missionAt, missionSummary, pursuingGift, savingFor, savingWarning, wonderToChoose } from '../missions/model';
 
@@ -714,10 +714,12 @@ function missionRestTip(v: PlayerView, touch: boolean, orders: readonly Order[])
     steps: [{ instruction: `${click(touch)} the mission beside the map.`, target: { kind: 'control', name: 'mission', value: `${node.chapter}-${node.route}` } }] };
 }
 
-/** Already talking to `team` this turn: an order queued to it, or an offer either way still open. */
-const talking = (v: PlayerView, orders: readonly Order[], team: TeamId) =>
+/** An order to `team` is queued this turn. */
+const ordered = (v: PlayerView, orders: readonly Order[], team: TeamId) =>
   orders.some((o) => ((o.type === 'ProposeTreaty' || o.type === 'ProposeSettlement') && o.to === team) || (o.type === 'DeclareWar' && o.against === team)
-    || (o.type === 'GiveGold' && v.players.find((p) => p.id === o.to)?.team === team))
+    || (o.type === 'GiveGold' && v.players.find((p) => p.id === o.to)?.team === team));
+/** Already talking to `team` this turn: an order queued to it, or an offer either way still open. */
+const talking = (v: PlayerView, orders: readonly Order[], team: TeamId) => ordered(v, orders, team)
   || (v.diplomacy?.proposals ?? []).some((p) => (p.from === v.team && p.to === team) || (p.from === team && p.to === v.team));
 /** The race leader other than your team, once it holds half its VP target (the public VP track). An empire you
  * haven't met stays unnamed, as in the Victory race, so it gives no reason here. */
@@ -749,7 +751,9 @@ const thenAct = (act: string) => act.charAt(0).toLowerCase() + act.slice(1).repl
 /** The Hard plan offers Peace to an empire you are at War with (core `diplomacy`; AI `wants_peace`). */
 function peaceTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: readonly Order[] | null, dealPrice: DealPrice = unknownPrice): Tip | null {
   const offer = (plan ?? []).find((o): o is Extract<Order, { type: 'ProposeTreaty' | 'ProposeSettlement' }> => (o.type === 'ProposeSettlement' || (o.type === 'ProposeTreaty' && o.kind === 'Peace'))
-    && relationWith(v, o.to)?.state === 'War' && !talking(v, orders, o.to) && (!!settlementFront(v, o.to) || dealPrice(o.to, 'Peace') !== 'refused'));
+    && relationWith(v, o.to)?.state === 'War'
+    // An imposed Peace replaces any open offer.
+    && !(o.type === 'ProposeSettlement' && o.impose ? ordered : talking)(v, orders, o.to) && (!!settlementFront(v, o.to) || dealPrice(o.to, 'Peace') !== 'refused'));
   if (!offer) return null;
   const name = withThe(empireTitle(v, offer.to)), limited = !!settlementFront(v, offer.to);
   const theirs = teamArmy(v, offer.to), mine = teamArmy(v, v.team);
@@ -762,8 +766,10 @@ function peaceTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan:
     : leader && leader.team !== offer.to && relationWith(v, leader.team)?.state !== 'Alliance'
       ? `${leads(v, leader)} Peace with ${name} ${costs}frees your army to stop ${withThe(empireTitle(v, leader.team))}.`
       : `Peace with ${name} ${costs}frees your army for other work.`;
-  const act = limited ? `${click(touch)} Make a deal, choose who keeps each city, then ${click(touch).toLowerCase()} Offer Peace.` : dealAct(touch, 'Peace', gold);
-  return { key: `peace:${offer.to}`, kind: 'peace', title: `Make Peace with ${name}`, why,
+  const imposing = offer.type === 'ProposeSettlement' && !!offer.impose;
+  const act = imposing ? `${click(touch)} Make a deal, choose which cities to keep, then select ${imposeButtons(v, offer.to)}.`
+    : limited ? `${click(touch)} Make a deal, choose who keeps each city, then send it.` : dealAct(touch, 'Peace', gold);
+  return { key: `peace:${offer.to}`, kind: 'peace', title: imposing ? `Impose Peace on ${name}` : `Make Peace with ${name}`, why: imposing ? 'All their cities are occupied, so they can’t refuse your terms.' : why,
     steps: diplomacySteps(touch, offer.to, name, thenAct(act)) };
 }
 
