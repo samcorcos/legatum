@@ -10,7 +10,7 @@
 //! population x 10 Gold and denies that recapture. Celtic sacks are a capture rule, not this
 //! order, and stay as they are.
 //!
-//! In limited wars a captured city is only occupied, and `raze_occupied` judges it instead: by
+//! A captured city is only occupied until Peace, and `raze_occupied` judges it instead: by
 //! what the Peace the AI plans would leave it (`settlement.rs`), not by who holds it today.
 use crate::analysis::defense_power;
 use crate::purchase_defense::purchased_defender;

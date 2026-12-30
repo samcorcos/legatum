@@ -45,7 +45,8 @@ export async function guestConnection(guest: Page) {
   };
 }
 
-/** Play a seeded match up to the turn before the guest falls. The saved position is never edited. */
+/** Play a seeded match up to the turn the guest falls: its last city is occupied, and the occupier then imposes a Peace
+ *  that takes it. The saved position is never edited. */
 function lastStand() {
   const game = new Game(JSON.stringify({
     seed: '9012', width: 40, height: 26, turn_limit: null, barbarians: true, deals: true, industry: true,

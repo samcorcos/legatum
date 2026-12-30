@@ -870,7 +870,7 @@ impl Planner<'_> {
     /// The melee support pass misses a lone Archer. Give a doomed garrison
     /// one reachable replacement, keeping other city guards and commitments in place.
     pub(crate) fn protect_occupations(&mut self) {
-        if !self.view().rule_experiments.limited_wars || !self.hard_defense() {
+        if !self.hard_defense() {
             return;
         }
         let v = self.view();
@@ -1881,10 +1881,6 @@ mod tests {
         v.units[0].hp = 1;
         let mut p = planner(&v);
         p.protect_occupations();
-        assert!(p.orders.is_empty());
-        v.rule_experiments.limited_wars = true;
-        let mut p = planner(&v);
-        p.protect_occupations();
         assert!(
             p.orders.contains(&Order::MoveUnit {
                 unit: UnitId(2),
@@ -1906,11 +1902,6 @@ mod tests {
             unit: UnitId(2),
             to: at,
         };
-        let mut p = planner(&v);
-        p.orders.push(charge.clone());
-        p.protect_occupations();
-        assert_eq!(p.orders, vec![charge.clone()]);
-        v.rule_experiments.limited_wars = true;
         let mut p = planner(&v);
         p.orders.push(charge.clone());
         p.protect_occupations();

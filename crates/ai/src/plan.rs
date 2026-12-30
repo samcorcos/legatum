@@ -2666,7 +2666,7 @@ impl Planner<'_> {
         let v = self.view();
         if v.units
             .iter()
-            .any(|u| u.pos == city.pos && u.military && u.owner == city.owner)
+            .any(|u| crate::analysis::defends_city(v, u, city))
         {
             return None;
         }
@@ -2719,7 +2719,7 @@ impl Planner<'_> {
                 let garrisoned = v
                     .units
                     .iter()
-                    .any(|u| u.pos == c.pos && u.military && u.owner == c.owner);
+                    .any(|u| crate::analysis::defends_city(v, u, c));
                 let bought = self
                     .bought_defender(c)
                     .map_or(0, |u| crate::analysis::threat_power(v, &u));

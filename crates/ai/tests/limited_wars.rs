@@ -1,4 +1,4 @@
-//! Limited wars (Beta): what the AI offers, signs and does about a conqueror.
+//! Limited wars: what the AI offers, signs and does about a conqueror.
 mod common;
 
 use common::{at, brain, found_city_at};
@@ -29,22 +29,21 @@ fn city(s: &mut GameState, owner: PlayerId, x: i32, y: i32) -> CityId {
     id
 }
 
-fn world(limited: bool) -> World {
-    world_with(limited, false)
+fn world() -> World {
+    world_with(false)
 }
 
 /// `allied`: C is on B's team.
-fn world_with(limited: bool, allied: bool) -> World {
-    seats(limited, if allied { &[1] } else { &[2] })
+fn world_with(allied: bool) -> World {
+    seats(if allied { &[1] } else { &[2] })
 }
 
 /// `teams`: the seat whose team C, then D (a city beside C's), plays on.
-fn seats(limited: bool, teams: &[usize]) -> World {
+fn seats(teams: &[usize]) -> World {
     let mut setup = GameSetup::all_ai(11);
     setup.width = 36;
     setup.height = 24;
     setup.barbarians = false;
-    setup.rule_experiments.limited_wars = limited;
     setup.rule_experiments.start_met = true;
     setup.players.truncate(2 + teams.len());
     for (p, f) in setup.players.iter_mut().zip([
@@ -87,16 +86,14 @@ fn seats(limited: bool, teams: &[usize]) -> World {
         .find(|r| (r.a, r.b) == teams)
         .unwrap()
         .state = RelationState::War;
-    if limited {
-        d.limited.tolls.push(WarToll {
-            a: teams.0,
-            b: teams.1,
-            since: 30,
-            units_lost: [0, 5],
-            cities_destroyed: [0; 2],
-            countdown: None,
-        });
-    }
+    d.limited.tolls.push(WarToll {
+        a: teams.0,
+        b: teams.1,
+        since: 30,
+        units_lost: [0, 5],
+        cities_destroyed: [0; 2],
+        countdown: None,
+    });
     World { s, b }
 }
 
@@ -137,7 +134,7 @@ fn offered(s: &GameState, who: PlayerId) -> Option<Vec<CityId>> {
 
 #[test]
 fn a_loser_signs_away_what_it_lost_and_takes_a_better_deal() {
-    let World { mut s, b } = world(true);
+    let World { mut s, b } = world();
     take(&mut s, b[1], A);
     take(&mut s, b[2], A);
     assert_eq!(signs(&s, B, A, &[b[1], b[2]]), Some(true));
@@ -147,14 +144,14 @@ fn a_loser_signs_away_what_it_lost_and_takes_a_better_deal() {
 
 #[test]
 fn a_loser_refuses_a_city_nobody_took_unless_its_own_come_home() {
-    let World { mut s, b } = world(true);
+    let World { mut s, b } = world();
     take(&mut s, b[1], A);
     assert_eq!(signs(&s, B, A, &[b[1], b[3]]), Some(false));
 }
 
 #[test]
 fn a_winner_does_not_hand_everything_back() {
-    let World { mut s, b } = world(true);
+    let World { mut s, b } = world();
     take(&mut s, b[1], A);
     take(&mut s, b[2], A);
     assert_eq!(signs(&s, A, B, &[]), Some(false));
@@ -163,7 +160,7 @@ fn a_winner_does_not_hand_everything_back() {
 
 #[test]
 fn a_tired_war_draws_an_offer_the_other_side_signs() {
-    let World { mut s, b } = world(true);
+    let World { mut s, b } = world();
     take(&mut s, b[1], A);
     let (who, other) = [(A, B), (B, A)]
         .into_iter()
@@ -175,7 +172,7 @@ fn a_tired_war_draws_an_offer_the_other_side_signs() {
 
 #[test]
 fn a_neighbor_pledges_against_a_conqueror_at_every_level() {
-    let World { mut s, b } = world(true);
+    let World { mut s, b } = world();
     take(&mut s, b[1], A);
     let turn = s.turn;
     for _ in 0..3 {
@@ -211,16 +208,8 @@ fn a_neighbor_pledges_against_a_conqueror_at_every_level() {
 }
 
 #[test]
-fn without_the_beta_no_settlement_is_offered() {
-    let World { mut s, b } = world(false);
-    take(&mut s, b[1], A);
-    assert_eq!(offered(&s, A), None);
-    assert_eq!(offered(&s, B), None);
-}
-
-#[test]
 fn nobody_signs_its_last_city_away_when_waiting_saves_one() {
-    let World { mut s, b } = world(true);
+    let World { mut s, b } = world();
     for c in &b[..3] {
         take(&mut s, *c, A);
     }
@@ -253,7 +242,7 @@ fn nobody_signs_its_last_city_away_when_waiting_saves_one() {
 
 #[test]
 fn a_peace_that_asks_for_food_is_priced_as_any_deal() {
-    let World { mut s, .. } = world(true);
+    let World { mut s, .. } = world();
     s.diplomacy.as_mut().unwrap().limited.tolls[0].since = 15;
     let (s, mut offer) = limited_wars::draft_offer(&s, A, TeamId(1), &[]).unwrap();
     let hard =
@@ -266,7 +255,7 @@ fn a_peace_that_asks_for_food_is_priced_as_any_deal() {
 /// A holds `held` of B's cities when Peace is announced, then offers to keep `cities`; `s` is B's
 /// turn to answer, with the offer open.
 fn last_turns(held: usize, taken_later: bool, cities: impl Fn(&[CityId]) -> Vec<CityId>) -> World {
-    let World { mut s, b } = world(true);
+    let World { mut s, b } = world();
     for c in &b[..held] {
         take(&mut s, *c, A);
     }
@@ -309,7 +298,7 @@ fn an_offer_that_saves_cities_is_never_declined() {
 fn a_quoted_answer_is_the_one_the_ai_gives() {
     // Peace already announced, announced as the offer opens or while it stands, and too far away.
     for (since, signed) in [(1, false), (20, false), (21, false), (26, true)] {
-        let World { mut s, b } = world(true);
+        let World { mut s, b } = world();
         take(&mut s, b[0], A);
         s.diplomacy.as_mut().unwrap().limited.tolls[0].since = since;
         let (s, _) = resolve_turn(&s, &Default::default());
@@ -334,7 +323,7 @@ fn a_quoted_answer_is_the_one_the_ai_gives() {
 #[test]
 fn nobody_offers_a_settlement_on_the_last_turn() {
     for occupied in [false, true] {
-        let World { mut s, b } = world(true);
+        let World { mut s, b } = world();
         if occupied {
             take(&mut s, b[1], A);
         }
@@ -378,11 +367,11 @@ fn volunteers(s: &GameState, city: CityId) -> bool {
 #[test]
 fn an_offer_stops_before_the_conquest_that_unites_the_neighbours() {
     // C, a third team, keeps its capital: too weak to stop A, until its army is as strong.
-    let World { mut s, b } = world(true);
+    let World { mut s, b } = world();
     take(&mut s, b[0], A);
     assert!(volunteers(&s, b[0]));
     let world = |teams: &[usize], strong| {
-        let mut w = seats(true, teams);
+        let mut w = seats(teams);
         reinforce(&mut w.s, strong);
         w
     };
@@ -420,7 +409,7 @@ fn a_tired_side_signs_any_peace_that_asks_nothing_and_the_quote_says_so() {
     let mut signed = 0;
     // A is at 54, 57 and 60 weariness when quoted: the last two are tired by the answer.
     for since in [23, 22, 21, 1] {
-        let World { mut s, .. } = world(true);
+        let World { mut s, .. } = world();
         s.setup.deals = true;
         s.player_mut(B).gold = 150;
         s.diplomacy.as_mut().unwrap().limited.tolls[0].since = since;
@@ -464,7 +453,7 @@ fn a_tired_side_signs_any_peace_that_asks_nothing_and_the_quote_says_so() {
 #[test]
 fn a_refused_or_ignored_settlement_is_not_sent_again_at_once() {
     for refused in [true, false] {
-        let World { mut s, b } = world(true);
+        let World { mut s, b } = world();
         s.player_mut(B).is_human = true;
         take(&mut s, b[1], A);
         s.diplomacy.as_mut().unwrap().limited.tolls[0].since = 24;
@@ -500,7 +489,7 @@ fn a_refused_or_ignored_settlement_is_not_sent_again_at_once() {
 #[test]
 fn an_ai_does_not_sign_away_a_teammates_last_city() {
     for allied in [true, false] {
-        let World { mut s, b } = world_with(true, allied);
+        let World { mut s, b } = world_with(allied);
         for c in &b[..3] {
             take(&mut s, *c, A);
         }
@@ -564,7 +553,7 @@ fn sign(s: &GameState) -> Vec<Order> {
 fn an_ai_never_signs_the_last_capital_to_any_rival() {
     // Berlin is the last capital but one, whoever took the third.
     for (winner, loser) in [(A, C), (C, A)] {
-        let World { mut s, b } = world(true);
+        let World { mut s, b } = world();
         city(&mut s, C, 31, 16);
         at_war(&mut s, A, C, 30);
         let mut cities = s.cities.values();
@@ -599,7 +588,7 @@ fn an_ai_never_signs_the_last_capital_to_any_rival() {
 fn two_settlements_signed_together_never_end_an_empire() {
     for level in LEVELS {
         // Both offers wait for one answer; then with both Wars at their deadline.
-        let World { mut s, b } = seats(true, &[2, 1]);
+        let World { mut s, b } = seats(&[2, 1]);
         at_war(&mut s, B, C, 30);
         s.diplomacy.as_mut().unwrap().limited.tolls[0].units_lost = [0; 2];
         for (i, c) in b.iter().enumerate() {
@@ -613,7 +602,7 @@ fn two_settlements_signed_together_never_end_an_empire() {
         s = resolve_turn(&s, &answers.into()).0;
         assert!(s.player(B).alive, "{level:?}");
 
-        let World { mut s, b } = seats(true, &[2, 1]);
+        let World { mut s, b } = seats(&[2, 1]);
         at_war(&mut s, B, C, 1);
         s.diplomacy.as_mut().unwrap().limited.tolls[0].since = 1;
         for (c, by) in b.iter().zip([A, A, C]) {
@@ -644,7 +633,7 @@ fn answered(s: &GameState, who: &[PlayerId], level: AiDifficulty) -> GameState {
 
 #[test]
 fn a_win_only_a_later_deadline_prevents_is_refused() {
-    let World { mut s, b } = world(true);
+    let World { mut s, b } = world();
     city(&mut s, C, 31, 16);
     at_war(&mut s, A, C, 30);
     at_war(&mut s, B, C, 14);
@@ -666,7 +655,7 @@ fn a_win_only_a_later_deadline_prevents_is_refused() {
 
 /// B holds C's town while A holds all of B.
 fn overrun_with_a_prize(since: u32) -> (World, CityId) {
-    let World { mut s, b } = seats(true, &[2, 1]);
+    let World { mut s, b } = seats(&[2, 1]);
     s.diplomacy.as_mut().unwrap().limited.tolls[0].units_lost = [0; 2];
     at_war(&mut s, B, C, since);
     let prize = city(&mut s, C, 30, 7);
@@ -704,7 +693,7 @@ fn an_ai_does_not_count_on_a_city_it_has_yet_to_get() {
 #[test]
 fn a_city_promised_to_one_enemy_counts_when_answering_another() {
     for level in LEVELS {
-        let World { mut s, b } = seats(true, &[2, 1]);
+        let World { mut s, b } = seats(&[2, 1]);
         s.diplomacy.as_mut().unwrap().limited.tolls[0].units_lost = [0; 2];
         at_war(&mut s, B, C, 30);
         let sparta = capital(&s, D);
@@ -724,7 +713,7 @@ fn a_city_promised_to_one_enemy_counts_when_answering_another() {
 fn two_offers_together_stop_before_the_neighbours_unite() {
     for level in LEVELS {
         // D is the neighbour who could join.
-        let World { mut s, b } = seats(true, &[2, 3]);
+        let World { mut s, b } = seats(&[2, 3]);
         reinforce(&mut s, D);
         let second = city(&mut s, C, 27, 16);
         at_war(&mut s, A, C, 30);
@@ -790,7 +779,7 @@ fn no_answer_ruins_a_team_that_waiting_spares() {
     for case in cases {
         let mut rng = Rng::new(case);
         let mut roll = |n: u32| rng.range(0, i64::from(n) - 1) as u32;
-        let World { mut s, .. } = seats(true, [&[2, 1][..], &[2, 3], &[2, 2]][roll(3) as usize]);
+        let World { mut s, .. } = seats([&[2, 1][..], &[2, 3], &[2, 2]][roll(3) as usize]);
         for (p, x, y) in [(C, 31, 6), (D, 31, 21)] {
             if roll(2) == 0 {
                 city(&mut s, p, x, y);
@@ -949,7 +938,7 @@ fn no_answer_ruins_a_team_that_waiting_spares() {
 fn an_ai_does_not_stake_its_last_city_on_a_treaty_that_can_lapse() {
     for level in LEVELS {
         for withdrawn in [false, true] {
-            let World { mut s, b } = seats(true, &[2, 1]);
+            let World { mut s, b } = seats(&[2, 1]);
             s.diplomacy.as_mut().unwrap().limited.tolls[0].units_lost = [0; 2];
             at_war(&mut s, B, C, 30);
             let prize = city(&mut s, A, 30, 7);
@@ -986,7 +975,7 @@ fn an_ai_does_not_stake_its_last_city_on_a_treaty_that_can_lapse() {
 #[test]
 fn a_team_trades_either_empires_town_for_a_capital() {
     for theirs in [B, D] {
-        let World { mut s, b } = seats(true, &[2, 1]);
+        let World { mut s, b } = seats(&[2, 1]);
         at_war(&mut s, B, C, 30);
         let towns = [(31, 21), (26, 19)].map(|(x, y)| city(&mut s, D, x, y));
         let sparta = capital(&s, D);
@@ -1008,7 +997,7 @@ fn a_teammates_falling_town_and_its_defenders_count_as_ours() {
     // Hard AIs fight a runaway on, unless a city of the team is about to fall.
     for owner in [B, D] {
         for near in [None, Some(B), Some(D)] {
-            let World { mut s, .. } = seats(true, &[2, 1]);
+            let World { mut s, .. } = seats(&[2, 1]);
             at_war(&mut s, B, C, 30);
             legatum_core::missions::fixture::score(&mut s, C, 3);
             let falling = city(&mut s, owner, 31, 21);
@@ -1048,7 +1037,7 @@ fn a_teammates_constantinople_counts_as_ours() {
         (D, Some(A), false),
         (D, Some(D), true),
     ] {
-        let World { mut s, .. } = seats(true, &[2, 1]);
+        let World { mut s, .. } = seats(&[2, 1]);
         at_war(&mut s, B, C, 30);
         legatum_core::missions::fixture::score(&mut s, C, 3);
         let town = city(&mut s, B, 26, 19);
@@ -1077,7 +1066,7 @@ fn a_teammates_constantinople_counts_as_ours() {
 #[test]
 fn an_occupied_town_about_to_fall_is_no_reason_to_settle_with_a_runaway() {
     for occupied in [false, true] {
-        let World { mut s, .. } = seats(true, &[2, 1]);
+        let World { mut s, .. } = seats(&[2, 1]);
         at_war(&mut s, B, C, 30);
         legatum_core::missions::fixture::score(&mut s, C, 3);
         let town = city(&mut s, D, 26, 19);
@@ -1107,7 +1096,7 @@ fn burned(s: &GameState, who: PlayerId, level: AiDifficulty) -> Vec<CityId> {
 /// A holds B's three towns from last turn on; C, stronger than A, may join a coalition unless it
 /// already fights A.
 fn three_taken(points: i32, c_fights: bool) -> World {
-    let World { mut s, b } = world(true);
+    let World { mut s, b } = world();
     for id in &b[1..] {
         take(&mut s, *id, A);
         let c = s.cities.get_mut(id).unwrap();
@@ -1133,7 +1122,7 @@ fn three_taken(points: i32, c_fights: bool) -> World {
 
 #[test]
 fn an_ai_keeps_the_cities_its_peace_would_keep() {
-    let World { mut s, b } = world(true);
+    let World { mut s, b } = world();
     take(&mut s, b[1], A);
     s.cities.get_mut(&b[1]).unwrap().resistance = 0;
     for level in LEVELS {
@@ -1209,7 +1198,7 @@ fn an_ai_counts_the_conquests_still_remembered_when_the_city_is_gone() {
 fn an_ai_burns_nothing_the_turn_it_or_its_teammate_imposes_peace() {
     // Every city B owns is held: A imposes Peace now, for its teammate C too.
     for (teams, holder) in [(&[2], A), (&[0], C)] {
-        let World { mut s, b } = seats(true, teams);
+        let World { mut s, b } = seats(teams);
         for id in &b {
             take(&mut s, *id, holder);
             let c = s.cities.get_mut(id).unwrap();
@@ -1231,7 +1220,7 @@ fn launched_pact_refuses_voluntary_limited_wars_settlement_on_missed_draw_and_ke
     use legatum_core::diplomacy::pact::CoalitionPact;
 
     let build_state = |with_launched_pact: bool| {
-        let World { mut s, .. } = world(true);
+        let World { mut s, .. } = world();
         s.turn = 44;
         // Give B a modest VP lead (+1 VP) so `runaway_read()` exists with low score, allowing us
         // to select a seed where the seeded `runaway_leads` draw misses.
@@ -1407,7 +1396,7 @@ fn launched_pact_uses_team_defenders_across_all_limited_wars_peace_paths() {
 
     let build_team_state = |deals: bool, teammate_defenders: bool| {
         // D (PlayerId(3)) is A's (PlayerId(0)) teammate on TeamId(0); C is on TeamId(2).
-        let World { mut s, .. } = seats(true, &[2, 0]);
+        let World { mut s, .. } = seats(&[2, 0]);
         s.setup.deals = deals;
         s.turn = 44;
         for p in &mut s.players {
@@ -1586,5 +1575,186 @@ fn launched_pact_uses_team_defenders_across_all_limited_wars_peace_paths() {
             )),
             "deals={deals}: undefended collapsing team must accept incoming empty settlement on T45: {reply_undef:?}"
         );
+    }
+}
+
+/// What the search plays on from says what each War has cost and when it ends, as the view does.
+#[test]
+fn a_rollout_starts_from_the_wars_as_they_stand() {
+    let mut w = world();
+    let held = w.b[1];
+    take(&mut w.s, held, A);
+    let turn = w.s.turn;
+    let claims = limited_wars::occupations(&w.s, TeamId(0), TeamId(1));
+    assert_eq!(claims.len(), 1);
+    let limited = &mut w.s.diplomacy.as_mut().unwrap().limited;
+    let toll = &mut limited.tolls[0];
+    (toll.since, toll.units_lost, toll.cities_destroyed) = (turn - 10, [3, 14], [1, 0]);
+    toll.countdown = Some(limited_wars::Countdown {
+        ends_turn: turn,
+        tired: TeamId(1),
+        held: claims,
+    });
+    // One conquest is forgotten next turn, the other later.
+    let conquest = |turn, points| Conquest {
+        team: TeamId(0),
+        turn,
+        points,
+    };
+    limited.conquests = vec![
+        conquest(turn + 1 - limited_wars::CONQUEST_TURNS, 1),
+        conquest(turn - 5, 2),
+    ];
+    for me in [A, B] {
+        let view = player_view(&w.s, me);
+        let prior = legatum_ai::search::prior_map(&view, 3);
+        let sample = legatum_ai::search::determinize(&view, &prior, 5);
+        let sampled = player_view(&sample, me);
+        let (real, guess) = (
+            view.diplomacy.limited.as_ref().unwrap(),
+            sampled.diplomacy.limited.as_ref().unwrap(),
+        );
+        let (r, g) = (&real.wars[0], &guess.wars[0]);
+        assert_eq!((g.mine, g.theirs), (r.mine, r.theirs), "{me:?}");
+        assert_eq!(g.ends_turn, Some(turn), "{me:?}");
+        assert_eq!(guess.gold_percent, real.gold_percent, "{me:?}");
+        assert_eq!(guess.conquests, real.conquests, "{me:?}");
+        // The War ends this turn, and the city held since before it was announced is kept.
+        let (after, _) = resolve_turn(&sample, &BTreeMap::new());
+        assert!(!after.at_war(A, B), "{me:?}");
+        let c = &after.cities[&held];
+        assert_eq!((c.owner, c.occupied_from), (A, None), "{me:?}");
+    }
+}
+
+fn rollout(s: &GameState, me: PlayerId) -> GameState {
+    let view = player_view(s, me);
+    let prior = legatum_ai::search::prior_map(&view, 3);
+    legatum_ai::search::determinize(&view, &prior, 5)
+}
+
+/// B's capital, held by A since before Peace was announced for the end of this turn.
+fn due_today() -> World {
+    let mut w = world();
+    let capital = w.b[0];
+    assert!(w.s.cities[&capital].original_capital);
+    take(&mut w.s, capital, A);
+    let held = limited_wars::occupations(&w.s, TeamId(0), TeamId(1));
+    let toll = &mut w.s.diplomacy.as_mut().unwrap().limited.tolls[0];
+    toll.countdown = Some(limited_wars::Countdown {
+        ends_turn: w.s.turn,
+        tired: TeamId(1),
+        held,
+    });
+    w
+}
+
+/// The War's clock waits while a side holds its victory target, in a rollout too.
+#[test]
+fn a_rollout_waits_for_a_victory_hold_as_the_game_does() {
+    let mut w = due_today();
+    w.s.vp_holds.insert(TeamId(0), 3);
+    for me in [A, B, C] {
+        for s in [w.s.clone(), rollout(&w.s, me)] {
+            assert_eq!(s.vp_holds, w.s.vp_holds, "{me:?}");
+            let (after, _) = resolve_turn(&s, &BTreeMap::new());
+            assert!(after.at_war(A, B), "{me:?}");
+        }
+    }
+}
+
+/// Every seat sees whose capital it was, so the Peace that hands it over scores it.
+#[test]
+fn a_rollout_scores_a_capital_kept_at_peace_from_every_seat() {
+    let w = due_today();
+    for me in [A, B, C] {
+        for s in [w.s.clone(), rollout(&w.s, me)] {
+            assert_eq!(s.cities[&w.b[0]].founder, B, "{me:?}");
+            if me == C {
+                continue; // Not at War with either, it isn't told when their War ends.
+            }
+            let (after, _) = resolve_turn(&s, &BTreeMap::new());
+            let held = legatum_core::scoring::capitals_held(&after, A);
+            assert_eq!(held.len(), 1, "{me:?}");
+        }
+    }
+}
+
+/// Which original capitals stand is public, whether or not the seat has seen them.
+#[test]
+fn a_rollout_knows_which_capitals_stand() {
+    use legatum_core::scoring::capital_stands;
+    let mut w = world();
+    let second = city(&mut w.s, C, 31, 16);
+    let capital = |s: &GameState, p| {
+        let mut own = s.cities.values().filter(|c| c.founder == p);
+        own.find(|c| c.original_capital).unwrap().id
+    };
+    let (hers, seen) = (capital(&w.s, C), w.s.cities[&second].pos);
+    // A has seen C's second city but not its capital.
+    let at = w.s.map.index(w.s.cities[&hers].pos).unwrap();
+    let mut explored = legatum_core::bitset::BitSet::new(w.s.map.len());
+    (0..w.s.map.len())
+        .filter(|i| *i != at)
+        .for_each(|i| explored.set(i));
+    w.s.player_mut(A).explored = explored;
+    let view = player_view(&w.s, A);
+    assert!(view.cities.iter().any(|c| c.pos == seen));
+    assert!(view.cities.iter().all(|c| c.id != hers));
+    // B's was razed: another city is its capital now, not its original one.
+    w.s.cities.remove(&w.b[0]);
+    w.s.cities.get_mut(&w.b[1]).unwrap().is_capital = true;
+    let sample = rollout(&w.s, A);
+    for p in [A, B, C] {
+        assert_eq!(capital_stands(&sample, p), p != B, "{p:?}");
+        assert_eq!(capital_stands(&w.s, p), p != B, "{p:?}");
+    }
+    assert!(!sample.cities[&w.b[1]].original_capital);
+}
+
+/// A whole turn in the copy leaves each empire the stock the game does: an occupied city's deposit
+/// pays nobody, and once the War ends it pays whoever keeps the city.
+#[test]
+fn a_rollout_pays_the_deposits_of_settled_cities_as_the_game_does() {
+    use legatum_core::SupplyKind::Iron;
+    let mut w = due_today();
+    // A took one more city after the announcement: it goes home. C's city stays occupied by A.
+    let (kept, home) = (w.b[0], w.b[1]);
+    take(&mut w.s, home, A);
+    let theirs = w.s.cities.values().find(|c| c.owner == C).unwrap().id;
+    let wars = &mut w.s.diplomacy.as_mut().unwrap().relations;
+    let with_c = wars.iter_mut().find(|r| r.between(TeamId(0), TeamId(2)));
+    with_c.unwrap().state = RelationState::War;
+    take(&mut w.s, theirs, A);
+    for p in [A, B, C] {
+        let player = w.s.player_mut(p);
+        player.techs.insert(TechId::BronzeWorking);
+        player.techs.insert(TechId::IronWorking);
+        player.stock = [(Iron, 23)].into();
+        player.reserve = [(Iron, 15)].into();
+    }
+    for id in [kept, home, theirs] {
+        let c = w.s.cities.get_mut(&id).unwrap();
+        c.resistance = 0;
+        let at = c.pos.neighbor(0);
+        w.s.map.get_mut(at).unwrap().resource = Some(legatum_core::resources::Resource::Iron);
+    }
+    let iron = |s: &GameState, p| s.player(p).stock.get(&Iron).copied().unwrap_or(0);
+    let (real, _) = resolve_turn(&w.s, &BTreeMap::new());
+    let owner = |s: &GameState| [kept, home, theirs].map(|id| s.cities[&id].owner);
+    assert_eq!(owner(&real), [A, B, A]);
+    assert!(iron(&real, A) > 23 && iron(&real, B) > 23);
+    assert_eq!(iron(&real, C), 23);
+    for me in [A, B] {
+        let copy = rollout(&w.s, me);
+        assert_eq!(copy.player(me).stock, w.s.player(me).stock, "{me:?}");
+        assert_eq!(copy.player(me).reserve, w.s.player(me).reserve, "{me:?}");
+        let (after, _) = resolve_turn(&copy, &BTreeMap::new());
+        assert_eq!(owner(&after), owner(&real), "{me:?}");
+        // A rival's private stock is unknown; what comes in is not.
+        for p in [A, B, C] {
+            let gain = iron(&after, p) - iron(&copy, p);
+            assert_eq!(gain, iron(&real, p) - 23, "{me:?} {p:?}");
+        }
     }
 }
