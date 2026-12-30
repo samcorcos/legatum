@@ -30,6 +30,6 @@
 .at-card .pt-actions { justify-content: flex-start; }
 .at-card .pt-actions > :last-child { margin-left: auto; }
 .at-card .pt-actions .kbd { margin-left: 8px; }
-@media (min-height: 800px) { .pt-deal-card.dt-card.at-card { height: 580px; } .at-face { --pw: 140px; --ph: 175px; } .at-party .dt-side { min-height: 175px; } }
+@media (min-height: 800px) { .pt-deal-card.dt-card.at-card { height: min(100%, clamp(580px, 69vh, 620px)); } .at-face { --pw: 140px; --ph: 175px; } .at-party .dt-side { min-height: 175px; } }
 /* A laptop window: smaller faces while countering leave room for what the treaty does. */
 @media (max-height: 799px) { .at-card[data-editing] .at-face { --pw: 80px; --ph: 100px; } .at-card[data-editing] .at-party .dt-side { min-height: 100px; } }
