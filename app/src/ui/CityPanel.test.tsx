@@ -277,7 +277,8 @@ it('promises the Inca no Food when no city of theirs can take it (#4434)', async
   const lost = { ...view, cities: [swiss, { ...home, owner: 1, occupied_from: view.me }] };
   lost.diplomacy = { ...view.diplomacy, met: view.players.map((p) => p.team) };
   act(() => root.render(<CityPanel city={swiss} view={lost} />));
-  expect(container.textContent).toContain('No capture bounty: no city of yours can take the Food');
+  expect(container.querySelector('[data-testid="no-bounty"]')!.textContent).toBe('You gain no Food for capturing it: you have no unoccupied city.');
+  expect(container.querySelector('.cp-bounty')).toBeNull();
   act(() => root.render(<TileCard view={lost} hex={swiss.pos} />));
   expect(container.textContent).not.toContain('Capture bounty');
 });
