@@ -24,10 +24,10 @@ vi.mock('./combatFxTable', async (original) => ({ ...await original<object>(), d
 const getContext = HTMLCanvasElement.prototype.getContext;
 const transforms: number[][] = [];
 const paper = (record = {}) => new Proxy({
-  ...record,
   canvas: { width: 1000, height: 600 }, measureText: () => ({ width: 20 }), createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }),
   createPattern: () => ({ setTransform() {} }), getImageData: () => ({ data: new Uint8ClampedArray(16) }), createImageData: () => ({ data: new Uint8ClampedArray(16) }),
   setTransform: (...m: number[]) => { transforms.push(m); },
+  ...record,
 }, { get: (o, k) => (o as Record<PropertyKey, unknown>)[k] ?? (() => {}), set: () => true }) as unknown as CanvasRenderingContext2D;
 beforeAll(() => {
   vi.stubGlobal('OffscreenCanvas', undefined);
@@ -364,4 +364,25 @@ it('uses the gap below the leader ribbon for a diagonal charge at 1000×600', ()
   expect(ny - 12).toBeGreaterThan(126);
   expect(lx - 11).toBeCloseTo(500, 0);
   expect(ly - 12).toBeGreaterThan(305);
+});
+
+it('keeps the whole loss including its symbol beside the open sidebar', () => {
+  const { input } = shotScene(true);
+  input.cam.x -= 100;
+  input.cam.table!.board.look(input.cam, W, H);
+  input.fx!.t = input.fx!.plan.deaths[0].t + 150;
+  input.cues = [{ unit: 7, fallen: { type: 'UnitDestroyed', unit: 7, owner: 1, unit_kind: 'Archer', at: A }, text: 'Destroyed', tone: 'good', hex: A, alpha: 1, rise: 0 }];
+  const panel = { x: 672, y: 132, w: 312, h: 248 };
+  const sample = () => {
+    const fillText = vi.fn();
+    draw(paper({ fillText, measureText: () => ({ width: 94 }) }), input);
+    return fillText.mock.calls.find(([text]) => text === 'Destroyed')!;
+  };
+  expect(sample()[1] + 47).toBeGreaterThan(panel.x);
+  input.panelFaces = [panel];
+  const [, x, y] = sample();
+  expect(x + 47 + 3).toBeLessThan(panel.x);
+  expect(x - 47 - 22 - 3).toBeGreaterThan(0);
+  expect(y).toBeGreaterThan(panel.y);
+  expect(y).toBeLessThan(panel.y + panel.h);
 });
