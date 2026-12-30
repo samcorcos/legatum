@@ -1691,7 +1691,7 @@ impl Planner<'_> {
     /// after surviving `self.orders` (avoiding displacing a legal fallback with an order that
     /// `supply::within_budget` would later drop).
     fn materials_cover(&self, city_id: legatum_core::CityId, required: ProductionItem) -> bool {
-        if crate::supply::item_needs(self.view(), required).is_empty() {
+        if crate::supply::starts_freely(self.view(), required) {
             return true;
         }
         let mut candidate: Vec<Order> = self
