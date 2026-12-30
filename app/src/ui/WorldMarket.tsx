@@ -119,6 +119,8 @@ function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amoun
     if (!next || why) return;
     edit((os) => setHandOrder(os, next));
     setEditing(false);
+    // The amount the turn report asked for is ordered: next turn starts from a fresh ticket.
+    if (amount0 !== undefined) useGame.getState().set({ marketDraft: { kind } });
   }}>
     <div className="trade-subtabs" role="group" aria-label="Buy or sell">
       {(['buy', 'sell'] as const).map((s) => <button type="button" key={s} className={`trade-subtab${side === s ? ' on' : ''}`} aria-pressed={side === s}

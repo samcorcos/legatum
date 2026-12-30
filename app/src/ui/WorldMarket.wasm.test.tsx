@@ -99,6 +99,10 @@ describe('buying', () => {
     expect(line).toMatchObject({ tone: 'bad', buyMore: { kind: 'Machines', amount: 100 - expected } });
     act(() => useGame.setState({ orders: [[]], marketDraft: { ...line.buyMore!, side: 'buy' } }));
     expect(host.querySelector<HTMLInputElement>('input[aria-label="Machines to buy"]')!.value).toBe(String(100 - expected));
+    submit();
+    expect(orders()).toMatchObject([{ type: 'MarketBuy', amount: 100 - expected }]);
+    expect(useGame.getState().marketDraft).toEqual({ kind: 'Machines' });
+    expect(text()).toContain(`Buying ${100 - expected} Machines`);
   });
 
   it('names a rival that bought too only once you have met it', () => {
