@@ -125,8 +125,8 @@ change) or to CI, build scripts, dependencies, network or security code always w
 - If the change makes a line in `README.md`, `CONTRIBUTING.md`, `ARCHITECTURE.md`, `docs/README.md` or the
   in-app How to Play untrue, fix that line in the same pull request.
 - Art and audio: add the prompt or source and its licence next to the file (see `LICENSE-ART` and
-  `app/public/audio/CREDITS.md`). Third-party assets must carry a licence compatible with both non-commercial
-  and commercial distribution (for example CC0 or CC BY; do not add new GPL, AGPL, CC BY-NC or unattributed assets).
+  `app/public/audio/CREDITS.md`). The licence for each third-party asset must let us publish the file on
+  GitHub and distribute it with both free and commercial versions of the game (for example CC0 or CC BY; do not add new GPL, AGPL, CC BY-NC or unattributed assets).
 
 ## The rules that matter
 
