@@ -12481,7 +12481,7 @@ mod coastal_fish_tests {
         let reserves = |v: &legatum_core::PlayerView| -> Vec<Order> {
             let mut p = crate::fixture::planner(v, 1);
             p.keep_for_units(&super::Tally {
-                army: 0,
+                army: 4,
                 rangers: 0,
                 scouts: 0,
                 settler_pipeline: 0,
