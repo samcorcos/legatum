@@ -886,6 +886,9 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
     let mut research = 0;
     for o in orders {
         match o {
+            Order::SetCampaign { .. } | Order::CampaignReport { .. } => {
+                panic!("AI seats do not submit player campaigns")
+            }
             Order::SetAutoFire { .. } => panic!("AI seats do not set human garrison automation"),
             Order::SetCityAutomation { .. } => panic!("AI seats do not delegate city production"),
             Order::BuyTile { city, tile } => {

@@ -312,6 +312,8 @@ pub(crate) mod tests {
             | Order::SetProvinceProgramme { .. }
             | Order::SetCityProvinceOverride { .. }
             | Order::SetCityDisposition { .. }
+            | Order::SetCampaign { .. }
+            | Order::CampaignReport { .. }
             | Order::PursueMission { .. } => false,
         }
     }
