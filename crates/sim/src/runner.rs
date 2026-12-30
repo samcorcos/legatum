@@ -645,8 +645,14 @@ fn observe_events(
             }
         }
         if let Event::PlayerEliminated { player, .. } = event {
-            let by = legatum_core::event_visibility::final_blow(&events[..index], *player)
-                .map(|(_, by)| by.0);
+            let limited = state.setup.rule_experiments.limited_wars;
+            let blow =
+                legatum_core::event_visibility::final_blow(&events[..index], *player, limited);
+            // A partner that destroyed its last city, held by an enemy, did not defeat it.
+            let by = blow
+                .map(|(_, by)| by)
+                .filter(|by| by.is_barbarian() || !state.same_team(*by, *player))
+                .map(|by| by.0);
             eliminations.push(Elimination {
                 player: player.0,
                 turn,
@@ -1432,6 +1438,7 @@ mod tests {
             camp: None,
             ordered: false,
             bombed,
+            legal: None,
         };
         let count = |events: &[Event]| {
             let mut telemetry = crate::telemetry::Collector::default();
@@ -1461,7 +1468,7 @@ mod tests {
     fn a_fall_of_constantinople_credits_only_its_own_byzantium() {
         use super::*;
         use legatum_core::{CityId, Hex, PlayerId};
-        let state = legatum_core::new_game(&GameSetup::all_ai(1));
+        let mut state = legatum_core::new_game(&GameSetup::all_ai(1));
         let (byz, captor, other, ally) = (PlayerId(0), PlayerId(1), PlayerId(2), PlayerId(3));
         let razed = |city, from| Event::CityRazed {
             city: CityId(city),
@@ -1473,6 +1480,7 @@ mod tests {
             camp: Some(Hex::new(0, 0)),
             ordered: false,
             bombed: false,
+            legal: None,
         };
         let captured = |city, from, to| Event::CityCaptured {
             city: CityId(city),
@@ -1488,10 +1496,10 @@ mod tests {
             camps: true,
         };
         let out = |player| Event::PlayerEliminated { player, rebels: 0 };
-        let credits = |events: &[Event]| -> Vec<_> {
+        let credits = |state: &GameState, events: &[Event]| -> Vec<_> {
             let mut eliminations = Vec::new();
             observe_events(
-                &state,
+                state,
                 10,
                 events,
                 &mut crate::telemetry::Collector::default(),
@@ -1512,7 +1520,10 @@ mod tests {
             out(byz),
             out(other),
         ];
-        assert_eq!(credits(&events), [(byz.0, Some(1)), (other.0, Some(3))]);
+        assert_eq!(
+            credits(&state, &events),
+            [(byz.0, Some(1)), (other.0, Some(3))]
+        );
         // With nothing to scatter, a town another army took after the capital is not the blow.
         let events = [
             captured(1, byz, captor),
@@ -1520,7 +1531,29 @@ mod tests {
             fell(&[]),
             out(byz),
         ];
-        assert_eq!(credits(&events), [(byz.0, Some(1))]);
+        assert_eq!(credits(&state, &events), [(byz.0, Some(1))]);
+        // Limited wars: `captor` only occupied the last city `other` owned, and `ally` sacked it.
+        // Losing a conquest of its own that turn did not end `other`.
+        state.setup.rule_experiments.limited_wars = true;
+        let sacked = |by| {
+            let mut e = razed(9, captor);
+            if let Event::CityRazed { by: b, legal, .. } = &mut e {
+                (*b, *legal) = (by, Some(other));
+            }
+            e
+        };
+        for events in [
+            [sacked(ally), captured(1, other, captor), out(other)],
+            [captured(1, other, captor), sacked(ally), out(other)],
+        ] {
+            assert_eq!(credits(&state, &events), [(other.0, Some(3))]);
+        }
+        // A partner that destroyed it did not defeat it.
+        state.player_mut(ally).team = state.player(other).team;
+        assert_eq!(
+            credits(&state, &[sacked(ally), out(other)]),
+            [(other.0, None)]
+        );
     }
 
     #[test]

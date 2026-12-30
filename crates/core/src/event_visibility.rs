@@ -62,10 +62,13 @@ pub fn event_visibility_view(state: &GameState, player: PlayerId) -> PlayerView 
     crate::view::order_check_view(state, player)
 }
 
-/// What ended `fallen`: the index of its last city loss in `earlier`, the events before its
-/// elimination, and who struck it. Everyone who credits an elimination asks here, so it has one
-/// answer. None for a sale or its own raze.
-pub fn final_blow(earlier: &[Event], fallen: PlayerId) -> Option<(usize, PlayerId)> {
+/// What ended `fallen`: the index of the event in `earlier`, the log before its elimination, that
+/// took the last city it owned, and who struck it. Everyone who credits an elimination asks here, so
+/// it has one answer. None for a sale, a Peace or its own doing.
+///
+/// In `limited` wars an empire lives while it owns a city by law, whoever holds it. A capture only
+/// changes the holder there, so only destruction ends an empire.
+pub fn final_blow(earlier: &[Event], fallen: PlayerId, limited: bool) -> Option<(usize, PlayerId)> {
     // The fall of Constantinople: the blow was its conqueror's capture of the capital, whoever
     // held the city just before, not the last town's to scatter.
     let fall = earlier.iter().find_map(|e| match e {
@@ -88,7 +91,7 @@ pub fn final_blow(earlier: &[Event], fallen: PlayerId) -> Option<(usize, PlayerI
     }
     // A city handed back (`CityLiberated`) was never its own.
     let last = earlier.iter().enumerate().rev().find_map(|(i, e)| match e {
-        Event::CityCaptured { from, to, .. } if *from == fallen => Some((i, Some(*to))),
+        Event::CityCaptured { from, to, .. } if *from == fallen && !limited => Some((i, Some(*to))),
         Event::CityRazed {
             by, ordered: true, ..
         } if *by == fallen => Some((i, None)),
@@ -96,9 +99,13 @@ pub fn final_blow(earlier: &[Event], fallen: PlayerId) -> Option<(usize, PlayerI
             from,
             by,
             ordered: false,
+            legal,
             ..
-        } if *from == fallen => Some((i, Some(*by))),
+        } if legal.unwrap_or(*from) == fallen => Some((i, Some(*by).filter(|p| *p != fallen))),
         Event::CityBought { seller, .. } if *seller == fallen => Some((i, None)),
+        Event::WarSettled { ceded, .. } if ceded.iter().any(|c| c.legal == fallen) => {
+            Some((i, None))
+        }
         _ => None,
     });
     last.and_then(|(i, by)| Some((i, by?)))
@@ -106,12 +113,16 @@ pub fn final_blow(earlier: &[Event], fallen: PlayerId) -> Option<(usize, PlayerI
 
 /// The final blows struck by one of `team`, by event index, with the rivals each one ended.
 /// Barbarians and other empires earn no credit.
-fn decisive_losses(events: &[Event], team: &BTreeSet<PlayerId>) -> BTreeMap<usize, Vec<PlayerId>> {
+fn decisive_losses(
+    events: &[Event],
+    team: &BTreeSet<PlayerId>,
+    limited: bool,
+) -> BTreeMap<usize, Vec<PlayerId>> {
     let mut ended: BTreeMap<usize, Vec<PlayerId>> = BTreeMap::new();
     for (end, e) in events.iter().enumerate() {
         if let Event::PlayerEliminated { player, .. } = e
             && !team.contains(player)
-            && let Some((blow, by)) = final_blow(&events[..end], *player)
+            && let Some((blow, by)) = final_blow(&events[..end], *player, limited)
             && team.contains(&by)
         {
             ended.entry(blow).or_default().push(*player);
@@ -166,7 +177,7 @@ pub fn visible_events(
         .chain(&after.cities)
         .map(|c| c.name.as_str())
         .collect();
-    let decisive = decisive_losses(events, &teammates);
+    let decisive = decisive_losses(events, &teammates, before.rule_experiments.limited_wars);
     events
         .iter()
         .enumerate()
@@ -486,6 +497,9 @@ pub fn visible_events(
             {
                 *reason = None;
             }
+            if let Event::CityRazed { legal, .. } = &mut event {
+                *legal = None;
+            }
             // A no-Gold empire's Food reward (rules 144) names its receiving city: an observer
             // outside that team who cannot see the city learns the amount, not the city.
             if let Event::BarbarianCampCleared {
@@ -559,7 +573,8 @@ mod tests {
             paid: 5,
         };
         let team = BTreeSet::from([a, mate]);
-        let marked = |events: &[Event]| Vec::from_iter(decisive_losses(events, &team).into_keys());
+        let marked =
+            |events: &[Event]| Vec::from_iter(decisive_losses(events, &team, false).into_keys());
         assert_eq!(marked(&[take(1, b, a), out(b)]), [0]);
         assert_eq!(
             marked(&[take(1, b, mate), out(b)]),
@@ -658,6 +673,7 @@ mod tests {
             camp: None,
             ordered: false,
             bombed: false,
+            legal: None,
         };
         for blow in [won.clone(), [sacked, out.clone()]] {
             for p in [a, mate] {
@@ -769,6 +785,7 @@ mod tests {
             camp: Some(Hex::new(6, 5)),
             ordered,
             bombed: false,
+            legal: None,
         };
         let field = |events: &Vec<VisibleEvent>, name: &str| {
             serde_json::to_value(events).unwrap()[0].get(name).cloned()

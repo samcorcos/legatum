@@ -1733,6 +1733,7 @@ mod tests {
             camp: None,
             ordered: false,
             bombed: false,
+            legal: None,
         };
         let out = moments(&view, &view, &[razed]);
         // The first raid's film, then what it cost.

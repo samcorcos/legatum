@@ -141,6 +141,7 @@ fn a_fallen_byzantium_was_not_raided() {
         camp: None,
         ordered: false,
         bombed: false,
+        legal: None,
     };
     let town = legatum_core::CityId(901);
     let fell = Event::CapitalFell {

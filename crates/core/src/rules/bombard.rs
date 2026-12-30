@@ -96,6 +96,7 @@ fn destroy_city(state: &mut GameState, city: CityId, by: PlayerId, events: &mut 
         return;
     };
     let (from, at, original_capital) = (victim.owner, victim.pos, victim.original_capital);
+    let legal = crate::limited_wars::legal_if_occupied(state, victim);
     crate::limited_wars::note_hangar(state, city, by);
     crate::limited_wars::note_destroyed(state, city, by);
     super::cities::remove_city(state, city, events);
@@ -109,6 +110,7 @@ fn destroy_city(state: &mut GameState, city: CityId, by: PlayerId, events: &mut 
         camp: None,
         ordered: false,
         bombed: true,
+        legal,
     });
 }
 

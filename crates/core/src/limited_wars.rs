@@ -165,6 +165,11 @@ pub fn legal_owner(state: &GameState, city: &City) -> PlayerId {
         .unwrap_or(city.owner)
 }
 
+/// Whose `city` is by law, when its holder only occupies it (`Event::CityRazed::legal`).
+pub(crate) fn legal_if_occupied(state: &GameState, city: &City) -> Option<PlayerId> {
+    Some(legal_owner(state, city)).filter(|p| *p != city.owner)
+}
+
 /// Whether `city` is `p`'s both on the map and by law: what a mission or a great deed counts.
 #[inline]
 pub fn owns(state: &GameState, p: PlayerId, city: &City) -> bool {

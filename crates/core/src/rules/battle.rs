@@ -1497,6 +1497,7 @@ pub fn capture_city(
             return;
         };
         let (from, at) = (victim.owner, victim.pos);
+        let legal = crate::limited_wars::legal_if_occupied(state, victim);
         let takes = !rules.rule_off(FactionRule::CeltsSack);
         let sack_gold = if takes {
             crate::economy::celts_sack_gold(victim.population)
@@ -1524,6 +1525,7 @@ pub fn capture_city(
             camp,
             ordered: false,
             bombed: false,
+            legal,
         });
         if let Some(from) = captive_from {
             events.push(Event::AthensCityCaptured {

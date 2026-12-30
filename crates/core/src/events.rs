@@ -528,6 +528,10 @@ pub enum Event {
         /// ranged fire or an air strike while it stood at 0 HP with nobody in it. Not a capture.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         bombed: bool,
+        /// Limited wars: whose city it was by law, when `from` only occupied it. Full log only, for
+        /// `event_visibility::final_blow`; no player's report carries it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        legal: Option<PlayerId>,
     },
     /// A city with voluntary razing enabled lost 1 population this turn and still stands
     /// (`rules::cities::process_razing`). Visible to the owner's team and anyone who can see

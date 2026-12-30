@@ -2924,6 +2924,7 @@ fn city_sacks_and_gradual_razing() {
                 camp: Some(hex(3, 2)),
                 ordered: false,
                 bombed: false,
+                legal: None,
             }
         )
         .text,
@@ -2942,6 +2943,7 @@ fn city_sacks_and_gradual_razing() {
                 camp: None,
                 ordered: true,
                 bombed: false,
+                legal: None,
             }
         )
         .text,
@@ -3285,6 +3287,7 @@ fn air_strike_volleys_bombardment_losses_and_single_death_rules() {
                 camp: None,
                 ordered: false,
                 bombed: true,
+                legal: None,
             },
         ]),
     );
@@ -3316,6 +3319,7 @@ fn air_strike_volleys_bombardment_losses_and_single_death_rules() {
                 camp: None,
                 ordered: false,
                 bombed: false,
+                legal: None,
             },
         ]),
     );

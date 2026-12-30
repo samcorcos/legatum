@@ -1221,6 +1221,176 @@ fn each_empire_that_falls_was_ended_by_one_team() {
     }
 }
 
+/// `city` belongs to its owner by law, and an army of `by` holds it from an earlier turn, with a
+/// garrison of `hp` when that is above 0.
+fn occupy(s: &mut GameState, city: CityId, by: PlayerId, hp: i32) {
+    let c = s.cities.get_mut(&city).unwrap();
+    (c.occupied_from, c.owner, c.is_capital) = (Some(c.owner), by, false);
+    let pos = c.pos;
+    if hp > 0 {
+        let garrison = spawn_unit(s, by, UnitKind::Spearman, pos);
+        s.units.get_mut(&garrison).unwrap().hp = hp;
+    }
+}
+
+/// Limited wars: Athens holds the last town the Swiss own by law, and the Swiss take Constantinople
+/// and lose it to Athens. When the Celts then destroy that town, they ended the Swiss, not Athens.
+#[test]
+fn an_empire_is_ended_by_whoever_destroys_its_last_legal_city() {
+    let (byz, swiss, athens, celts) = (PlayerId(0), PlayerId(1), PlayerId(2), PlayerId(3));
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum How {
+        Untouched,
+        Sacked,
+        Bombarded,
+    }
+    for how in [How::Untouched, How::Sacked, How::Bombarded] {
+        for reversed in [false, true] {
+            for late in [false, true] {
+                let mut s = empires(&[
+                    (Faction::Byzantium, 0),
+                    (Faction::Switzerland, 1),
+                    (Faction::Athens, 2),
+                    (Faction::Celts, 3),
+                ]);
+                s.setup.rule_experiments.limited_wars = true;
+                let ours = s.capital_of(byz).unwrap().id;
+                let first = s.capital_of(swiss).unwrap().id;
+                s.cities.remove(&first);
+                for t in &mut s.map.tiles {
+                    t.city = t.city.filter(|c| *c != first);
+                }
+                let town = city(&mut s, swiss, h(12, 10), 1);
+                let garrison = if how == How::Bombarded { 0 } else { 1 };
+                occupy(&mut s, town, athens, garrison);
+                s.cities.get_mut(&town).unwrap().hp = 0;
+                let mut armies = vec![(swiss, h(4, 3), 1), (athens, h(1, 3), 100)];
+                if reversed {
+                    armies.reverse();
+                }
+                for (by, from, hp) in armies {
+                    let unit = storm(&mut s, ours, by, from);
+                    s.units.get_mut(&unit).unwrap().hp = hp;
+                }
+                let mut orders = vec![];
+                match how {
+                    How::Untouched => {}
+                    How::Sacked => {
+                        let from = if late { h(15, 10) } else { h(13, 10) };
+                        let rider = spawn_unit(&mut s, celts, UnitKind::Horseman, from);
+                        s.units.get_mut(&rider).unwrap().goto = Some(h(12, 10));
+                    }
+                    How::Bombarded => {
+                        let archer = spawn_unit(&mut s, celts, UnitKind::Archer, h(13, 10));
+                        orders.push(Order::RangedAttack {
+                            unit: archer,
+                            target: h(12, 10),
+                        });
+                    }
+                }
+                let (next, events) = step(&s, &[(celts, orders)]);
+                let tag = format!("{how:?}, reversed {reversed}, late {late}");
+                let gone = how != How::Untouched;
+                assert_eq!(next.player(swiss).alive, !gone, "{tag}");
+                assert_eq!(next.cities.contains_key(&town), !gone, "{tag}");
+                let blows = |p| decisive(&s, &next, &events, p);
+                assert_eq!(blows(athens), [(byz, ours, athens)], "{tag}");
+                let theirs = if gone {
+                    vec![(swiss, town, celts)]
+                } else {
+                    vec![]
+                };
+                assert_eq!(blows(celts), theirs, "{tag}");
+                // Whose town it was by law stays out of every report.
+                for p in [byz, swiss, athens, celts] {
+                    let (before, after) = (player_view(&s, p), player_view(&next, p));
+                    let told =
+                        legatum_core::event_visibility::visible_events(&events, &before, &after);
+                    assert!(
+                        !serde_json::to_string(&told)
+                            .unwrap()
+                            .contains("\"legal\":1")
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Who ended each empire, worked out from the turn's captures and sacks alone: replay who holds
+/// each city and whose it is by law. A Byzantium falls to whoever holds its capital when armies
+/// stop, or on to that one's own conqueror. Anyone else ends when the last city it owns goes.
+fn expected_blows(
+    s: &GameState,
+    next: &GameState,
+    events: &[Event],
+) -> BTreeMap<PlayerId, (CityId, PlayerId)> {
+    let limited = s.setup.rule_experiments.limited_wars;
+    let mut holder: BTreeMap<CityId, PlayerId> =
+        s.cities.values().map(|c| (c.id, c.owner)).collect();
+    let mut law: BTreeMap<CityId, PlayerId> = (s.cities.values())
+        .map(|c| (c.id, c.occupied_from.filter(|_| limited).unwrap_or(c.owner)))
+        .collect();
+    let mut sacked: BTreeMap<CityId, PlayerId> = BTreeMap::new();
+    let mut last: BTreeMap<PlayerId, (CityId, PlayerId)> = BTreeMap::new();
+    let mut armies_stopped = None;
+    for e in events {
+        let was = law.clone();
+        let mut blow = None;
+        match e {
+            Event::CapitalFell { .. } if armies_stopped.is_none() => {
+                armies_stopped = Some((holder.clone(), sacked.clone()));
+            }
+            Event::CityCaptured { city, to, .. } => {
+                blow = Some((*city, *to));
+                let home = law[city];
+                let freed = limited && s.same_team(*to, home);
+                holder.insert(*city, if freed { home } else { *to });
+                if !limited {
+                    law.insert(*city, *to);
+                }
+            }
+            Event::CityLiberated { city, to, .. } => {
+                holder.insert(*city, *to);
+                law.insert(*city, *to);
+            }
+            Event::CityRazed { city, by, .. } => {
+                blow = Some((*city, *by));
+                holder.remove(city);
+                law.remove(city);
+                sacked.insert(*city, *by);
+            }
+            _ => {}
+        }
+        // Whoever owned the city and has none left was ended by this, unless it gains another.
+        if let Some((city, by)) = blow
+            && let Some(loser) = was.get(&city)
+            && law.get(&city) != Some(loser)
+            && !law.values().any(|p| p == loser)
+        {
+            last.insert(*loser, (city, by));
+        }
+    }
+    let (holder, sacked) = armies_stopped.unwrap_or((holder, sacked));
+    let taker = |p: PlayerId| {
+        let capital = s.capital_of(p)?.id;
+        let by = *holder.get(&capital).or(sacked.get(&capital))?;
+        (s.player(p).faction == Faction::Byzantium && !s.same_team(by, p)).then_some((capital, by))
+    };
+    let mut ended = BTreeMap::new();
+    for p in s.players.iter().map(|p| p.id) {
+        if let Some((capital, mut by)) = taker(p) {
+            while let Some((_, next)) = taker(by) {
+                by = next;
+            }
+            ended.insert(p, (capital, by));
+        } else if !next.player(p).alive {
+            ended.extend(last.get(&p).map(|blow| (p, *blow)));
+        }
+    }
+    ended
+}
+
 /// Random small wars around one or more Byzantiums: every outcome keeps the same promises.
 #[test]
 fn every_way_constantinople_can_fall_keeps_the_same_promises() {
@@ -1262,11 +1432,36 @@ fn every_way_constantinople_can_fall_keeps_the_same_promises() {
                 );
             }
         }
+        // Limited wars: some towns are already occupied, by a garrison that may be about to die.
+        let mut occupied = Vec::new();
+        for c in base.cities.values().filter(|c| !c.is_capital) {
+            let by = PlayerId(roll(n) as u8);
+            if roll(3) > 0 && !base.same_team(by, c.owner) {
+                occupied.push((c.id, by, [0, 1, 1, 100][roll(4)]));
+            }
+        }
+        // An empire with a town may have lost its first capital long ago.
+        for p in 1..n as u8 {
+            let owned: Vec<_> = base.cities_of(PlayerId(p)).map(|c| c.id).collect();
+            if seats[usize::from(p)].0 != Faction::Byzantium && owned.len() > 1 && roll(3) > 0 {
+                base.cities.remove(&owned[0]);
+                for t in &mut base.map.tiles {
+                    t.city = t.city.filter(|c| *c != owned[0]);
+                }
+            }
+        }
         for c in base.cities.values_mut().filter(|c| c.is_capital) {
             c.original_capital = roll(2) == 0 && !(partner && c.owner == BYZ);
         }
         // Up to four armies near each city, some about to die, some arriving after the others.
         let mut armies = Vec::new();
+        // Often one weak army takes Constantinople and another takes it from them.
+        if roll(3) > 0 {
+            let ours = base.capital_of(BYZ).unwrap().id;
+            let second = if partner && roll(2) == 0 { 1 } else { roll(n) };
+            armies.push((ours, PlayerId(roll(n) as u8), h(4, 3), 1));
+            armies.push((ours, PlayerId(second as u8), h(1, 3), 100));
+        }
         for c in base.cities.values() {
             let mut from: Vec<Hex> = c.pos.within(2);
             from.retain(|at| {
@@ -1282,6 +1477,9 @@ fn every_way_constantinople_can_fall_keeps_the_same_promises() {
                 let tag = format!("seed {seed}, limited {limited}, reversed {reversed}, {seats:?}");
                 let mut s = base.clone();
                 s.setup.rule_experiments.limited_wars = limited;
+                for (town, by, hp) in occupied.iter().filter(|_| limited) {
+                    occupy(&mut s, *town, *by, *hp);
+                }
                 let mut order = armies.clone();
                 if reversed {
                     order.reverse();
@@ -1299,6 +1497,10 @@ fn every_way_constantinople_can_fall_keeps_the_same_promises() {
                 );
 
                 let falls = fell(&events);
+                let expected = expected_blows(&s, &next, &events);
+                let credited: BTreeMap<_, _> = (expected.iter())
+                    .filter(|(p, (_, by))| !by.is_barbarian() && !s.same_team(**p, *by))
+                    .collect();
                 // Every seat's report, with the reader's team.
                 let ended = next.players.iter().any(|p| !p.alive);
                 let marks: Vec<_> = (s.players.iter().filter(|_| ended))
@@ -1316,17 +1518,29 @@ fn every_way_constantinople_can_fall_keeps_the_same_promises() {
                     let now = next.player(p.id);
                     assert_eq!(out, usize::from(!now.alive), "told once: {tag}");
                     let blows: Vec<_> = marks.iter().filter(|(_, b)| b.0 == p.id).collect();
-                    let teams: std::collections::BTreeSet<_> = blows.iter().map(|b| b.0).collect();
-                    let struck: std::collections::BTreeSet<_> = blows.iter().map(|b| b.1).collect();
-                    assert_eq!(
-                        (teams.len(), struck.len()),
-                        (out, out),
-                        "one credit: {:?}, {tag}",
-                        p.id
-                    );
-                    for (team, (_, _, by)) in &blows {
-                        assert_eq!(*team, s.team_of(*by), "{tag}");
-                        assert_ne!(*team, p.team, "credit for its own member: {tag}");
+                    // Everyone on the team that ended it is told so, of that one blow, and nobody else.
+                    let due: Vec<_> = (credited.get(&p.id).into_iter())
+                        .flat_map(|(city, by)| {
+                            let mates = s.players.iter().filter(|v| s.same_team(v.id, *by));
+                            mates.map(|v| (v.team, (p.id, *city, *by)))
+                        })
+                        .collect();
+                    assert_eq!(blows, due.iter().collect::<Vec<_>>(), "{:?}, {tag}", p.id);
+                    let captor = conquered.first().map(|f| f.1);
+                    if captor.is_some() {
+                        let conqueror = expected.get(&p.id).map(|b| b.1);
+                        assert_eq!(captor, conqueror, "{:?}, {tag}", p.id);
+                    }
+                    let relay = p.faction != Faction::Byzantium
+                        && events.iter().any(|e| {
+                            matches!(e, Event::CityCaptured { city, from, .. }
+                                if *from == p.id && s.cities[city].owner != p.id)
+                        });
+                    if out == 1 && relay {
+                        *seen.entry("ended after losing a conquest").or_default() += 1;
+                    }
+                    if limited && out == 1 && captor.is_none() {
+                        *seen.entry("ended by law").or_default() += 1;
                     }
                     if out == 1 {
                         *seen.entry("eliminated").or_default() += 1;
@@ -1370,6 +1584,8 @@ fn every_way_constantinople_can_fall_keeps_the_same_promises() {
         "came home",
         "held",
         "sacked by a partner",
+        "ended by law",
+        "ended after losing a conquest",
     ] {
         assert!(
             seen.get(outcome).is_some_and(|n| *n >= 10),

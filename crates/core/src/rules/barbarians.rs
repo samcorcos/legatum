@@ -1218,6 +1218,7 @@ pub fn scatter_town(
         camp: camp.then_some(at),
         ordered: false,
         bombed: false,
+        legal: None,
     });
 }
 
@@ -1343,6 +1344,7 @@ pub fn burn_city(state: &mut GameState, city: CityId, unit: UnitId, events: &mut
         return;
     };
     let (from, at, original_capital) = (victim.owner, victim.pos, victim.original_capital);
+    let legal = crate::limited_wars::legal_if_occupied(state, victim);
     let gold = BURN_GOLD_PER_POP * victim.population.max(1);
     super::cities::remove_city(state, city, events);
     add_plunder(state, unit, at, gold);
@@ -1357,6 +1359,7 @@ pub fn burn_city(state: &mut GameState, city: CityId, unit: UnitId, events: &mut
         camp: None,
         ordered: false,
         bombed: false,
+        legal,
     });
 }
 
