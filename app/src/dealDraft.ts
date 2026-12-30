@@ -192,7 +192,7 @@ export function useDealDraft(view: PlayerView, team: TeamId, init: { kind?: Trea
   const forecastOf = (t: ResourceTerm) => resForecasts[resources.indexOf(t)];
   const ourCap = (r: Resource) => freeExportableResource(view, rest, r);
   const addable = (cap: (r: Resource) => number): AddableResource[] => revealed.filter((r) => !inDeal.has(r)).map((resource) => {
-    const free = cap(resource);
+    const free = Math.min(MAX_DEAL_RESOURCE, cap(resource));
     return { resource, free, start: firstResourceAmount(free) };
   }).filter((r) => r.free > 0);
   const ours = resources.filter((t) => t.amount > 0)

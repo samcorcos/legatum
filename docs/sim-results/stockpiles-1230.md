@@ -1,6 +1,6 @@
 # Stockpiles against per-turn supply (2026-12-30, #4200)
 
-Six random empires, Hard, all 13 peoples. **Best to worst win rate is 3.5x with stockpiles, against 5.4x on master. The 1.5x bar is not met.** The human gate fails.
+Six random empires, Hard, all 13 peoples. **Best to worst win rate is 3.5x with stockpiles, against 5.4x on master as it was before #4187. The 1.5x bar is not met.** #4187 alone has since brought master to 2.3x, and stockpiles have not been measured with it, so this is not an improvement on today's master. The human gate fails.
 
 - Run: https://github.com/samcorcos/legatum/actions/runs/52721904304 (2,000 paired games, seeds 4400001 to 4402000, not used before, no panics)
 - Baseline `46d54ad25b` (master with Provinces), candidate `efb5dfde0f` (stockpiles, then rules 204, now 207)

@@ -468,9 +468,17 @@ it('caps resource inputs and error ranges at MAX_DEAL_RESOURCE (999) on both sid
   agree('Trade');
 
   // Our side: 1,000 Iron free, 999 on the table: entering 1000 is refused with the range 1 to 999, and never quietly sends 999.
+  expect(table()!.querySelector('[data-testid=deal-add-iron]')!.textContent).toContain('up to 999');
   act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-add-iron]')!.click());
   const ourIronInput = side('deal-you-give').querySelector('input')!;
   expect(ourIronInput.max).toBe('999');
+  // Buttons and arrow keys move by ten; any whole number from 1 can be typed.
+  expect(ourIronInput.value).toBe('10');
+  expect(ourIronInput.validity.stepMismatch).toBe(false);
+  act(() => { fireEvent.keyDown(ourIronInput, { key: 'ArrowUp' }); });
+  expect(ourIronInput.value).toBe('20');
+  act(() => { fireEvent.change(ourIronInput, { target: { value: '13' } }); });
+  expect(ourIronInput.validity.stepMismatch).toBe(false);
   act(() => { fireEvent.change(ourIronInput, { target: { value: '999' } }); });
   expect(propose()!.disabled).toBe(false);
   expect(table()!.querySelector('[data-testid=deal-forecast]')!.textContent).toContain('You give 999 Iron when they accept. You have 1000 free.');

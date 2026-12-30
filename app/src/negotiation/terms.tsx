@@ -148,7 +148,7 @@ export function Stock({ side, testId, noGold, gold: has, move }: { side: DealSid
   return <>
     {!gold && onGold && row('gold', 'Gold', 'Gold', has === undefined ? 'once' : `once, up to ${thousands(has)}`, `${testId}-add-gold`, () => onGold(startGold))}
     {!gpt && onGpt && row('gpt', 'Gold', 'Gold a turn', `${GPT_DEAL_TURNS} turns`, `${testId}-add-gpt`, () => onGpt(startGpt))}
-    {food && !food.amount && row('food', 'Food', 'Food a turn', food.spare === undefined ? `${FOOD_DEAL_TURNS} turns` : `${food.spare} free`, `${testId}-add-food`, () => food.setAmount(1))}
+    {food && !food.amount && row('food', 'Food', 'Food a turn', food.spare === undefined ? `${FOOD_DEAL_TURNS} turns` : `${FOOD_DEAL_TURNS} turns, up to ${food.spare}`, `${testId}-add-food`, () => food.setAmount(1))}
     {addableResources.map((r) => row(r.resource, r.resource, r.resource, `once, up to ${thousands(r.free)}`, `deal-add-${r.resource.toLowerCase()}`, () => onResource(r.resource, r.start)))}
     {none.map(({ item, why }) => <div key={item} className="nt-row off"><span className="nt-pic"><Picture item={item} name={item} /></span><span className="nt-what"><b>{item}</b><small>{why}</small></span></div>)}
   </>;
