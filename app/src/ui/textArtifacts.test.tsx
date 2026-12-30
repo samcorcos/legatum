@@ -35,7 +35,7 @@ it('the copy lint flags mechanics-speak, glossary synonyms, doubled words and lo
     'Military units (Scouts excepted) act.', 'Live: the VP is lost while the treasury is below it.', 'Each level adds 10% base strength.',
     'Needs population 2; costs 1 pop.', 'Within 5 hexes of the capital.', 'Spartan regiments march.', 'The the city grows.',
     'Build a War Shrine.', 'Already built in this family.', 'Nutrient Synthesis lowers growth cost.', 'The lowest axial coordinate wins.',
-    'You gain gold from ruins.', 'While at war, pay an enemy.', 'Moving and firing remain mutually exclusive.', 'You have 2 spare Coal.',
+    'You gain gold from ruins.', 'While at war, pay an enemy.', 'Moving and firing remain mutually exclusive.', 'You have 2 spare Coal.', 'You have 24 Iron to spare.', 'The most Iron you can spare is 24.', 'It gives no Iron supply.',
     '4 Iron in use.', 'A Pikeman uses 1 Iron.', 'Your unsupplied units fight weaker.', '+2 Iron supply when built.', 'Bring an Coal deposit inside your borders.',
     'The Ruhr Foundry gives +6 Production and -2 Food.', 'Costs -2 Food.', 'Needs 10 Iron: you have −1.', 'Guards 4 tiles against air strikes, or strikes within 5', 'Strikes within 5.',
     'One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two twenty-three twenty-four twenty-five twenty-six twenty-seven twenty-eight twenty-nine thirty thirty-one.',
