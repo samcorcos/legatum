@@ -2591,6 +2591,9 @@ impl Board {
                 continue;
             };
             let base = loaded.base.map_or(0., |b| b.radius);
+            let scale = loaded.base.map_or(1., |b| b.scale);
+            // Wheels, links and clip strides are measured in the pack's own units.
+            let rolled = p.rolled / scale;
             let over = match bridges::lift(&self.bridges, [x, y], base) * p.lifted(land.width()) {
                 0. => f32::MIN,
                 up => land::BANK + up,
@@ -2613,7 +2616,7 @@ impl Board {
             let gun = name == "unit-gun" && gait.is_none();
             // Keep the wheel angle through a strike or fall as well as at rest.
             if let Some(clip) = march.filter(|_| gun) {
-                let ([a, b], part) = clip.at(p.rolled / clip.stride);
+                let ([a, b], part) = clip.at(rolled / clip.stride);
                 blend = [0, part, a as u8, b as u8];
             }
             // The belts and wheels of a pack that rests where its march left it stay there too, under a shot or a fall.
@@ -2622,14 +2625,14 @@ impl Board {
                 && loaded.idle.is_none()
                 && clip.is_some_and(|c| c != "march");
             if let Some(clip) = march.filter(|_| belts) {
-                let ([a, b], part) = clip.at(p.rolled / clip.stride);
+                let ([a, b], part) = clip.at(rolled / clip.stride);
                 blend = [0, part, a as u8, b as u8];
             }
             let (rows, part) = match (clip, march) {
                 (Some("march") | None, Some(clip))
                     if loaded.idle.is_none() && !gun && gait.is_none() =>
                 {
-                    clip.at(p.rolled / clip.stride)
+                    clip.at(rolled / clip.stride)
                 }
                 (Some("march"), Some(clip)) => {
                     let steps = gait.map_or(p.steps, |g| 2. * g.cycles * p.steps);
@@ -2660,6 +2663,7 @@ impl Board {
                     continue;
                 };
                 let mut body = Stand {
+                    scale,
                     rows,
                     blend,
                     owner: [r, g, b, part],
@@ -2675,20 +2679,22 @@ impl Board {
             }
             if let Some(model) = loaded.pack.models.get(piece).filter(|_| p.fade < 1.) {
                 let base = loaded.base.map_or(model.radius, |b| b.radius);
+                let high = model.high * scale;
                 let sinks = piece == "ship";
-                let down = if sinks { p.sunk(model.high, base) } else { 0. };
+                let down = if sinks { p.sunk(high, base) } else { 0. };
                 let at = [x, y, at[2] - down];
                 room.push(scatter::Stand {
                     at: [x, y],
                     base,
-                    high: (model.high - down).max(0.),
+                    high: (high - down).max(0.),
                 });
                 shown.push(windows::Piece {
                     at: [x, y, at[2] + down],
                     base,
-                    high: (model.high - down).max(0.),
+                    high: (high - down).max(0.),
                 });
                 let mut body = Stand {
+                    scale,
                     rows,
                     blend,
                     owner: [r, g, b, part],
@@ -2698,14 +2704,14 @@ impl Board {
                     body.tint[3] = models::shows(1. - p.fade);
                 }
                 if gait.is_some() {
-                    [body.tint[0], body.tint[1]] = march::rolled(p.rolled);
+                    [body.tint[0], body.tint[1]] = march::rolled(rolled);
                 } else if belts {
                     body.tint[0] = 0;
                 }
                 // A boat asks for its frames with the swell below, and for none where that can't be seen.
                 if idle.is_some() && piece != "ship" {
-                    let middle = [x, y, at[2] + model.high / 2.];
-                    if sees(middle, model.radius.hypot(model.high / 2.)) {
+                    let middle = [x, y, at[2] + high / 2.];
+                    if sees(middle, (model.radius * scale).hypot(high / 2.)) {
                         let flies = flight::flies(&name);
                         let rate = if flies { flight::rate(near(middle)) } else { 4 };
                         self.ambient = self.ambient.max(rate);
@@ -2747,7 +2753,7 @@ impl Board {
                 let visible = stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 2.);
                 if let Some(lap) = lap.filter(|_| visible) {
                     self.afloat.laps.push(lap);
-                    let (middle, radius) = afloat::bound(body.at, base, model.radius, model.high);
+                    let (middle, radius) = afloat::bound(body.at, base, model.radius * scale, high);
                     if self.drawn > 0. && sees(middle, radius) {
                         self.ambient = self.ambient.max(afloat::RATE);
                     }

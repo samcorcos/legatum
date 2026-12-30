@@ -109,10 +109,36 @@ impl Clip {
 
 #[derive(Clone, Copy, Debug, serde::Deserialize)]
 pub struct Base {
+    pub high: f32,
+    #[serde(skip)]
+    pub scale: f32,
     pub radius: f32,
     /// Which way it faces between orders, as a heading: the side its painting shows.
     #[serde(default)]
     pub rest: f32,
+}
+
+impl Base {
+    /// Size the whole posed piece with Stand::scale, including any propellers. Narrow the
+    /// stone first so its footprint stays the same. Bone zero also holds some aircraft
+    /// rods and tank fittings above the stone.
+    fn size(&mut self, name: &str, pack: &mut Pack) {
+        static SIZES: std::sync::LazyLock<BTreeMap<String, f32>> = std::sync::LazyLock::new(|| {
+            serde_json::from_str(include_str!("../../../../app/src/map/unitScale.json")).unwrap()
+        });
+        self.scale = SIZES.get(name).copied().unwrap_or(1.);
+        if self.scale != 1.
+            && let Some(bend) = &pack.bend
+        {
+            for (corner, hold) in pack.corners.iter_mut().zip(&bend.holds) {
+                let [x, y, z] = &mut corner.position;
+                if hold.bones[0] == 0 && *z <= self.high {
+                    *x /= self.scale;
+                    *y /= self.scale;
+                }
+            }
+        }
+    }
 }
 
 pub struct Loaded {
@@ -218,6 +244,9 @@ impl Moves {
             (None, None) => None,
         };
         (moves.idle, moves.flight, moves.aloft) = (idle, flight, aloft);
+        if let Some(base) = &mut moves.base {
+            base.size(name, pack);
+        }
         Ok(moves)
     }
 }
