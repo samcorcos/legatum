@@ -241,7 +241,6 @@ fn a_brain_reads_only_the_announced_conquests_of_an_unmet_empire() {
     let with = |vp: u32, conquests: &[(u32, i32)]| {
         let mut s = game(Faction::Sparta);
         s.turn = 40;
-        s.setup.rule_experiments.limited_wars = true;
         s.setup.rule_experiments.vp_target = Some(5);
         if vp > 0 {
             crate::missions::fixture::score(&mut s, UNMET, vp);
@@ -467,7 +466,6 @@ fn the_past_of_a_city_does_not_say_which_unmet_empire_it_was() {
         let c = (s.cities.values_mut()).find(|c| c.owner == MET).unwrap();
         c.founder = x;
         c.occupied_from = Some(x);
-        s.setup.rule_experiments.limited_wars = true;
         set_state(&mut s, 1, x.0, RelationState::War);
         s.era_firsts.insert(1, x);
         s
@@ -658,6 +656,19 @@ fn the_free_technology_does_not_mark_an_unmet_athenian_city() {
     s.player_mut(UNMET).techs.insert(extra.unwrap());
     let marked = |v: &PlayerView| v.cities.iter().filter(|c| c.greece_captive_tech).count();
     assert_eq!(marked(&player_view(&s, ME)), 1, "the leak it guards");
+    assert!(brain_views(&s).iter().all(|v| marked(v) == 0));
+    s.diplomacy.as_mut().unwrap().meet(TeamId(0), TeamId(2));
+    assert!(brain_views(&s).iter().all(|v| marked(v) == 1));
+}
+
+#[test]
+fn a_city_does_not_say_it_is_the_only_one_of_an_unmet_empire() {
+    let mut s = two_grey_cities(2, 3);
+    let marked = |v: &PlayerView| {
+        let only = v.cities.iter().filter(|c| c.last_city);
+        only.filter(|c| c.pos.to_offset().0 >= 28).count()
+    };
+    assert_eq!(marked(&player_view(&s, ME)), 2, "the leak it guards");
     assert!(brain_views(&s).iter().all(|v| marked(v) == 0));
     s.diplomacy.as_mut().unwrap().meet(TeamId(0), TeamId(2));
     assert!(brain_views(&s).iter().all(|v| marked(v) == 1));

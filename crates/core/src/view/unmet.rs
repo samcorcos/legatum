@@ -139,6 +139,7 @@ pub fn hide_unmet(view: &mut PlayerView) {
             let offered = matches!(a.order, Order::DeclareWar { .. }) && target == Some(with);
             if !offered {
                 a.betrayal = false;
+                a.betrayed_teams.clear();
                 a.blocked_reason = Some(crate::diplomacy::NOT_MET.into());
             }
             continue;
@@ -270,6 +271,8 @@ pub fn hide_unmet(view: &mut PlayerView) {
         let rules = view.rule_experiments;
         for c in view.cities.iter_mut().filter(|c| named(c)) {
             let (real, owner) = (c.owner, seats.of(c.owner));
+            // It would tell how many cities an unmet empire has.
+            c.last_city &= !of_unmet(c.occupied_from.unwrap_or(real));
             c.owner = owner;
             for p in [
                 &mut c.founder,
