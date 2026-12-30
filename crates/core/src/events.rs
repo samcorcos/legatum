@@ -32,6 +32,17 @@ pub struct RuinResearch {
     pub completes: bool,
 }
 
+/// Why a guard left the ally's city it stood in without its player's order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GuardExit {
+    /// A soldier of the city's own team changed places with it.
+    Relieved,
+    /// An empire it may not fight attacked the city.
+    Attacked,
+    /// The Alliance with the city's owner is over.
+    AllianceEnded,
+}
+
 /// How an attack order on a unit ended this turn. An attack order lasts one turn and makes at
 /// most one attack (G18); only `AwaitingWar` keeps it for the next turn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -452,6 +463,18 @@ pub enum Event {
         at: Hex,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<PlayerId>,
+    },
+    /// Limited wars, told to both empires: a soldier guarding an ally's freed city left it without
+    /// its player's order. `to` is where it stands now (none: no tile was free, and it is lost).
+    GuardLeft {
+        unit: UnitId,
+        owner: PlayerId,
+        unit_kind: UnitKind,
+        city: CityId,
+        city_owner: PlayerId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to: Option<Hex>,
+        why: GuardExit,
     },
     /// Public: a city's Walls bar was broken this turn, so its Walls are destroyed (level 0; it
     /// stops firing and must build Walls again). `by`: the empire of the first attacker that hit

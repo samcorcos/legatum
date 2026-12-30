@@ -6,7 +6,7 @@ Sam, on [#4135](https://github.com/samcorcos/legatum/issues/4135):
 
 Sam then limited this to the Limited Wars beta. Nothing changes in other games. He expects the beta to become the normal game soon.
 
-The beta already sent such a city home, but only at the end of the turn, unless the captor was the owner's teammate. Until then the captor occupied it, and the city took the damage of another capture. Now the city goes back the moment a unit takes it from the occupier. This applies to any captor not at War with the owner: a teammate, an ally or an empire at Peace.
+The beta already sent such a city home, but only at the end of the turn, unless the captor was the owner's teammate. Until then the captor occupied it, and the city took the damage of another capture. Now the city goes back the moment a unit takes it from the occupier. This applies to the owner's allies and teammates. An empire merely at Peace with the owner still captures the city, and the beta returns it at the end of the turn.
 
 The owner must be alive and still at War with the occupier. The city keeps its people and buildings. Nobody gets a capture reward, and there is no choice to keep it. The forecast says so before the attack. The report names who freed it.
 
@@ -20,7 +20,13 @@ Sam, 2026-12-29:
 
 Only the unit that freed the city may stay. After it leaves, the ordinary rule for allied cities applies. No other unit of that empire can replace it.
 
-Peace is made between two empires at a time. A guard whose empire made its own Peace with the invader could not be attacked, so the city could never be taken. The guard therefore steps outside at the end of a turn unless its empire is at War with every enemy of the city's owner. The owner can also relieve the guard by ordering a unit in from the next tile. The two change places.
+The guard stays until its player moves it. The first version of this rule moved guards out at the end of any turn in which the owner had an enemy the guard's empire did not fight. Review found that players would lose guards for no visible reason, so that was dropped. The guard now leaves without an order in only three cases, and the report tells both empires which:
+
+- **The owner relieves it.** A soldier of the owner's team steps in from the next tile and the two change places. If the guard can't stand on that tile, the relief is refused with the reason.
+- **An empire at Peace with the guard's attacks the city.** Peace is made between two empires at a time, so without this a neutral guard would make the city impossible to take. The guard steps aside when the attack happens, not before. If there is no free tile anywhere, it disbands.
+- **The Alliance ends.** Only allies may stand in each other's cities, so the guard leaves for the nearest land open to it.
+
+Teammates keep their usual free access. Ordering a unit into an ally's city explains the restriction and never asks about War.
 
 ## Left as it was
 

@@ -5,7 +5,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 199 (2026-12-29).** Only in Limited Wars (Beta), a city freed for an empire the captor is not at War with returns at once, not at the end of the turn, and the freeing unit may stay as a guard until it leaves (#4135, see `combat.md`). Adds the optional `CityLiberated::by` and `Chronicle::Liberated::freed_by`. No new required save fields.
+**Rules 199 (2026-12-29).** Only in Limited Wars (Beta), a city freed for an ally returns at once, not at the end of the turn, and the freeing unit may stay as a guard until it leaves (#4135, see `combat.md`). Adds the optional `CityLiberated::by` and `Chronicle::Liberated::freed_by`, and `Event::GuardLeft`. No new required save fields.
 
 **Rules 198 (2026-12-29).** Only in Limited Wars (Beta), an occupied city returns when its garrison dies and nobody replaces it by the end of movement (#4111, see `combat.md`). Adds `Event::CityLiberated` and `Chronicle::Liberated`. No new required save fields. Normal play rejects earlier versions.
 

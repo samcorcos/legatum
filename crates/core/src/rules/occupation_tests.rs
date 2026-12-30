@@ -1223,15 +1223,13 @@ fn a_guard_at_peace_with_the_attacker_steps_aside_and_the_city_can_fall() {
 
 #[test]
 fn a_guard_defends_with_the_city_exactly_as_the_forecast_says() {
-    use crate::forecast::{AttackMode, forecast_attack_mode};
+    use crate::forecast::{AttackMode, forecast_city_assault};
     // (city health, guard health)
     for (city_hp, guard_hp) in [(1, 1), (1, 100), (200, 100), (0, 1), (0, 100)] {
         let (mut f, at) = guarded(&[0, 1, 2]);
         f.s.cities.get_mut(&f.city).unwrap().hp = city_hp;
         f.s.units.get_mut(&f.friend).unwrap().hp = guard_hp;
         let foe = unit(&mut f.s, 0, UnitKind::Pikeman, at.neighbor(5));
-        let v = crate::player_view(&f.s, PlayerId(0));
-        assert!(forecast_attack_mode(&v, foe, at, AttackMode::Melee).is_some());
         let mut own = f.s.clone();
         // The same city with the owner's own soldier in it must go the same way.
         own.units.get_mut(&f.friend).unwrap().owner = PlayerId(1);
@@ -1242,6 +1240,14 @@ fn a_guard_defends_with_the_city_exactly_as_the_forecast_says() {
         let charge = orders(0, vec![Order::MoveUnit { unit: foe, to: at }]);
         let (next, events) = resolve_tactical_turn(&f.s, &charge);
         let (same, _) = resolve_tactical_turn(&own, &charge);
+        let v = crate::player_view(&f.s, PlayerId(0));
+        let told = forecast_city_assault(&v, foe, at, AttackMode::Melee, &[]).unwrap();
+        let taken = next.cities[&f.city].owner == PlayerId(0);
+        assert_eq!(told.capture_chance, if taken { 100 } else { 0 });
+        assert_eq!(
+            told.garrison.map(|g| g.hp_after),
+            Some(next.units.get(&f.friend).map_or(0, |u| u.hp))
+        );
         let end = |s: &GameState| {
             (
                 s.cities[&f.city].owner,

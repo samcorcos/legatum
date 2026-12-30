@@ -5,7 +5,7 @@ import { damage } from '../combat';
 import { attacksInMelee, costYield, itemName, pluralUnit, sameItem, wallLevelLabel } from '../data';
 import { Game } from '../engineGame';
 import { effectiveProduction } from '../orders';
-import { atWar, barbariansSpareMe, isThreat } from '../diplomacy';
+import { allyCityAt, atWar, barbariansSpareMe, isThreat } from '../diplomacy';
 import { distance, hexEq, hexToPixel } from '../hex';
 import { formatBreakdown } from '../format';
 import { ownerName } from '../barbarians';
@@ -106,12 +106,11 @@ export function occupationLead(view: PlayerView, unit: UnitView): string | null 
   return `Garrisoning ${occupiedCityName(view, unit)} until Peace with ${withThe(ownerName(view, unit.occupation_lock))}.`;
 }
 
-/** Your unit standing guard in an ally's city it freed. Null for any other unit. */
+/** Your soldier standing guard in an ally's city it freed. Null for any other unit, a teammate's city included: teammates come and go freely. */
 export function guardLine(view: PlayerView, unit: UnitView): string | null {
-  if (!view.diplomacy?.limited || unit.owner !== view.me) return null;
-  const city = view.cities.find((c) => hexEq(c.pos, unit.pos));
-  if (!city || view.players.find((p) => p.id === city.owner)?.team === view.team) return null;
-  return `Guards ${city.name}. If it leaves, it can't come back.`;
+  if (!unit.military || unit.owner !== view.me) return null;
+  const city = allyCityAt(view, unit.pos);
+  return city && `Guards ${city.name} until it leaves or ${withThe(ownerName(view, city.owner))} ${verbFor(ownerName(view, city.owner), 'replace')} it. Once out, it can't come back.`;
 }
 
 /** The muted line under the lead: the reason, and what the lock costs. */

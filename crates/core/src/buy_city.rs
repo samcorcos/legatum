@@ -630,19 +630,26 @@ pub(crate) fn put(state: &mut GameState, id: UnitId, dest: Hex, events: &mut Vec
     });
 }
 
-/// Move `id` out of the city it stands in to the nearest free tile (ties: hex order). It stays if
-/// there is none.
-pub(crate) fn step_outside(state: &mut GameState, id: UnitId, events: &mut Vec<Event>) {
+/// Whether `u` may stand on `h` by terrain and borders, whoever else is there.
+pub(crate) fn may_stand(state: &GameState, u: &crate::state::Unit, h: Hex) -> bool {
+    state.map.move_cost(h).is_some()
+        && state.tile_move_cost_for(u.owner, h).is_some()
+        && state.passage_allowed(u.owner, u.kind, state.map.get(h).and_then(|t| t.owner))
+}
+
+/// The nearest free tile outside any city where `id` may stand (ties: hex order).
+pub(crate) fn nearest_outside(state: &GameState, id: UnitId) -> Option<Hex> {
     let u = &state.units[&id];
-    let (from, owner, military) = (u.pos, u.owner, crate::rules::is_military(u.kind));
-    let dest = state
+    let military = crate::rules::is_military(u.kind);
+    state
         .map
         .hexes()
-        .filter(|h| state.city_at(*h).is_none() && free_for(state, *h, owner, military))
-        .min_by_key(|h| (h.distance(from), *h));
-    if let Some(dest) = dest {
-        put(state, id, dest, events);
-    }
+        .filter(|h| {
+            state.city_at(*h).is_none()
+                && may_stand(state, u, *h)
+                && free_for(state, *h, u.owner, military)
+        })
+        .min_by_key(|h| (h.distance(u.pos), *h))
 }
 
 /// [`transfer_city`], leaving the units in the city where they are.

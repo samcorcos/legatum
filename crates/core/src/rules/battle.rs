@@ -321,7 +321,7 @@ pub fn carried_damage(
         supporters.sort();
         let garrison = state
             .units_at(city.pos)
-            .find(|u| is_military(u.kind) && u.owner == city.owner && !supporters.contains(&u.id))
+            .find(|u| super::occupation::garrisons(state, city, u) && !supporters.contains(&u.id))
             .map(|u| u.id);
         let garrison_leaving = garrison.is_some_and(|g| leaving.contains(&g));
         // The front layer: the city's HP, or a garrison leaving a fallen city.
@@ -564,10 +564,9 @@ fn counterattack_spent(state: &GameState, target: Target, events: &[Event]) -> b
             (Target::Unit(id), Defender::City { city, .. }) => {
                 state.cities.get(city).is_some_and(|c| {
                     c.pos == *at
-                        && state
-                            .units
-                            .get(&id)
-                            .is_some_and(|u| u.pos == *at && u.owner == c.owner)
+                        && state.units.get(&id).is_some_and(|u| {
+                            u.pos == *at && super::occupation::garrisons(state, c, u)
+                        })
                 })
             }
             _ => false,
@@ -1247,7 +1246,7 @@ fn held_city(state: &GameState, unit: UnitId, target: Target) -> Option<CityId> 
     let city = state.cities.get(&c)?;
     let garrisoned = state
         .units_at(city.pos)
-        .any(|u| is_military(u.kind) && u.owner == city.owner);
+        .any(|u| super::occupation::garrisons(state, city, u));
     let ground = state
         .units
         .get(&unit)
@@ -1290,6 +1289,25 @@ pub fn resolve_ranged(
     events: &mut Vec<Event>,
 ) -> Vec<HeldShot> {
     let mut vision: BTreeMap<TeamId, Option<BitSet>> = BTreeMap::new();
+    if crate::limited_wars::enabled(state) {
+        let shots: Vec<(PlayerId, Hex)> = orders
+            .iter()
+            .filter(|(player, unit, target)| {
+                state.city_at(*target).is_some()
+                    && state
+                        .units
+                        .get(unit)
+                        .is_some_and(|u| u.moves_left > 0 && !u.acted)
+                    && {
+                        let v = vision.entry(state.team_of(*player)).or_default();
+                        ranged_target(state, *player, *unit, *target, v).is_ok()
+                    }
+            })
+            .map(|(player, _, target)| (*player, *target))
+            .collect();
+        super::occupation::step_aside_from_shots(state, &shots, events);
+        vision.clear();
+    }
     let mut fights = Vec::new();
     let mut held = Vec::new();
     let mut camps = Vec::new();

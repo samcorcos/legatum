@@ -575,11 +575,15 @@ it('says whom a freed city goes back to, and that its guard cannot return (#4135
   expect(liberationLine(view, 'Bern', view.me, true)).toBe('You free Bern. It returns to you.');
   expect(liberationLine(view, 'Bern', view.me)).toBe('Bern returns to you unless a replacement arrives.');
   const unit = { ...view.units.find((u) => u.owner === view.me)!, pos: base.pos };
-  const held = { ...view, cities: [city], diplomacy: { ...view.diplomacy, limited: { target: 3, memory: 20, gold_percent: 0 } } } as unknown as PlayerView;
-  expect(guardLine({ ...held, diplomacy: view.diplomacy } as unknown as PlayerView, unit)).toBeNull();
-  expect(guardLine(held, unit)).toBe("Guards Bern. If it leaves, it can't come back.");
-  expect(guardLine({ ...held, cities: [{ ...city, owner: view.me }] } as unknown as PlayerView, unit)).toBeNull();
-  expect(guardLine(held, { ...unit, owner: rival.id })).toBeNull();
+  const related = (state: 'Peace' | 'Alliance') => ({ ...view, cities: [city], diplomacy: { ...view.diplomacy, relations: [{ a: view.team, b: rival.team, state }], limited: { target: 3, memory: 20, gold_percent: 0 } } }) as unknown as PlayerView;
+  const held = related('Alliance');
+  expect(guardLine({ ...held, diplomacy: view.diplomacy } as unknown as PlayerView, { ...unit, military: true })).toBeNull();
+  expect(guardLine(held, { ...unit, military: true })).toMatch(/^Guards Bern until it leaves or .+ replaces? it\. Once out, it can't come back\.$/);
+  // Only an ally's city has a guard, and only a soldier guards.
+  expect(guardLine(related('Peace'), { ...unit, military: true })).toBeNull();
+  expect(guardLine(held, { ...unit, military: false })).toBeNull();
+  expect(guardLine({ ...held, cities: [{ ...city, owner: view.me }] } as unknown as PlayerView, { ...unit, military: true })).toBeNull();
+  expect(guardLine(held, { ...unit, military: true, owner: rival.id })).toBeNull();
 });
 
 it('says who does what in a pooled city assault, air strikes included (#2106)', () => {

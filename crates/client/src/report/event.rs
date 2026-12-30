@@ -17,7 +17,7 @@ use legatum_core::diplomacy::pact::PactChange;
 use legatum_core::diplomacy::{PeaceProposal, Relation, RelationState, TreatyKind, WarCall};
 use legatum_core::event_visibility::VisibleEvent;
 use legatum_core::events::{
-    Defender, FoodReward, PursuitOutcome, RuinReward, ShortageReason, TileContestRule,
+    Defender, FoodReward, GuardExit, PursuitOutcome, RuinReward, ShortageReason, TileContestRule,
 };
 use legatum_core::goals::TOMB_TURNS;
 use legatum_core::resources::{self, Resource};
@@ -984,6 +984,43 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         )
         .weight(2)
         .tone(ctx.swing(by.filter(|b| mine(*b)).unwrap_or(*to), *from)),
+        Event::GuardLeft {
+            unit,
+            owner,
+            unit_kind,
+            city,
+            city_owner,
+            to,
+            why,
+        } => {
+            let guard = cap(&ctx.unit(*unit, *owner, Some(*unit_kind)));
+            let city = ctx.city(*city);
+            let text = match why {
+                GuardExit::Relieved => format!(
+                    "{guard} left {city}: {} soldier took its place",
+                    ctx.whose(*city_owner)
+                ),
+                GuardExit::Attacked => format!(
+                    "{guard} left {city}: it can't fight an attacker at Peace with {}",
+                    ctx.whom(*owner)
+                ),
+                GuardExit::AllianceEnded => format!("{guard} left {city}: the Alliance ended"),
+            };
+            let lost = if to.is_none() {
+                ". No tile was free, so it disbanded"
+            } else {
+                ""
+            };
+            line(Combat, format!("{text}{lost}"))
+                .at(*to)
+                .players([*owner, *city_owner])
+                .weight(1)
+                .tone(if to.is_none() {
+                    ctx.tone_for(*owner, false)
+                } else {
+                    Tone::Neutral
+                })
+        }
         Event::CityCaptured {
             city,
             from,

@@ -732,10 +732,11 @@ pub(crate) fn validate_unit_order(
             data::unit_name_for(state.player(player).faction, u.kind)
         ));
     }
-    // Limited wars: the unit that freed an ally's city may stay (`occupation::dismiss_guards`).
+    // Limited wars: the soldier that freed an ally's city may stay (`occupation::make_way`).
+    let guards = is_military(u.kind) && crate::limited_wars::enabled(state);
     if let Some(city) = state
         .city_at(u.pos)
-        .filter(|c| state.allied(c.owner, u.owner) && !crate::limited_wars::enabled(state))
+        .filter(|c| state.allied(c.owner, u.owner) && !guards)
         && !matches!(order, Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } if *to != u.pos)
     {
         return Err(format!(
@@ -753,7 +754,8 @@ pub(crate) fn validate_unit_order(
             check_declared_path(path_view, u.kind, u.pos, *to, path, |team| {
                 declared.contains(&team)
             })?;
-            allied_city_destination(path_view, player, *to)
+            allied_city_destination(path_view, player, *to)?;
+            super::occupation::relief_blocker(state, id, *to, false).map_or(Ok(()), Err)
         }
         Order::SetAutomation {
             automation,
@@ -785,7 +787,8 @@ pub(crate) fn validate_unit_order(
                 check_known_move(check_view, u.kind, u.pos, *to)
                     .map_err(|_| shelter_notice(check_view, *to).map_or(err, String::from))
             })?;
-            allied_city_destination(views.plain(state, player), player, *to)
+            allied_city_destination(views.plain(state, player), player, *to)?;
+            super::occupation::relief_blocker(state, id, *to, false).map_or(Ok(()), Err)
         }
         Order::FoundCity { .. }
             if u.kind != UnitKind::Settler

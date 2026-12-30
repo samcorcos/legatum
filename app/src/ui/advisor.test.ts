@@ -839,6 +839,18 @@ describe('one decision at a time', () => {
     expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`This shot kills 1 population in ${city.name}. Walking in captures it instead.`);
     view.cities[view.cities.length - 1].population = 1;
     expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`This shot destroys ${city.name}. Walking in captures it instead.`);
+    // An ally's city goes home (#4135): walking in frees it, for a charge or a shot's alternative, and for the Celts too.
+    const last = view.cities.length - 1;
+    const ally = 77;
+    view.players.push({ ...rival, id: ally, team: 77 });
+    view.cities[last] = { ...view.cities[last], freed_for: ally };
+    for (const faction of ['Rome', 'Celts'] as const) {
+      const v = { ...view, players: view.players.map((p) => (p.id === view.me ? { ...p, faction } : p)) };
+      expect(advisorWhy(order, v, undefined, unit, stub(100))).toBe(`Walking in frees ${city.name}.`);
+      expect(advisorWhy(shot, v, undefined, unit, stub(100))).toBe(`This shot destroys ${city.name}. Walking in frees it instead.`);
+    }
+    view.players.pop();
+    view.cities[last] = { ...view.cities[last], freed_for: null };
     // The Celts burn a city they take: the advisor says "sacks", as the forecast does (#2180).
     const celts = { ...view, players: view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Celts' as const } : p)) };
     celts.cities[celts.cities.length - 1] = { ...celts.cities[celts.cities.length - 1], founder: rival.id, original_capital: false };

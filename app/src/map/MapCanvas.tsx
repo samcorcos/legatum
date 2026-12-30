@@ -68,7 +68,7 @@ import { IDLE_FPS } from './idleLife';
 import { resolveUnitSpriteConfig } from '../unitAnim';
 import { hasVisibleSmoulder } from './smoulder';
 import { holdAt, marchOf, momentTime, momentsLive, type March } from './momentFx';
-import { atWar, queuedWarTeams, relationKindOf, warQueuedLater, withQueuedWars } from '../diplomacy';
+import { allyCityAt, atWar, queuedWarTeams, relationKindOf, warQueuedLater, withQueuedWars } from '../diplomacy';
 import { hideUnmetLandmarks, withDeclaredWars } from '../empires';
 
 import { clampCamera, emptyGesture, fitWorldCamera, gestureStep, isDoubleTap, LONG_PRESS_MS, MIN_ZOOM, MAX_ZOOM, INSPECTION_ZOOM, zoomCamera, type GestureEvent, type Point, type Tap } from './gestures';
@@ -168,7 +168,7 @@ interface Hover {
 function peaceTapAsksWar(v: PlayerView, orders: Order[], unit: UnitView, hex: Hex, aiming: boolean): 'shot' | 'attack' | null {
   const wv = withQueuedWars(v, queuedWarTeams(v, orders));
   const inRange = unit.ranged > 0 && distance(unit.pos, hex) <= unit.range && !rangedEnemyAt(wv, hex);
-  const shoots = aiming || (inRange && !attacksInMelee(unit.kind));
+  const shoots = aiming || (inRange && !attacksInMelee(unit.kind) && !allyCityAt(v, hex));
   const peace = shoots ? (inRange ? peacefulRangedAt(wv, hex) : null) : peacefulAt(wv, hex);
   if (!peace || warQueuedLater(v, orders, peace.team)) return null;
   return shoots ? 'shot' : 'attack';

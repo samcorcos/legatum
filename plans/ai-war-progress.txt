@@ -523,4 +523,4 @@ Card-search-loop result (Codex, not yet verified by the lead): Hold Biel hit the
 
 2026-12-29 (ChatGPT, #4111 / PR #4114): Only in Limited Wars (Beta), Hard sends a reachable replacement when visible ranged fire threatens an occupied city. It waits before taking a city with a vulnerable unit if no relief can reach it. The rule comparison keeps the AI fixed. A separate comparison tested both planners with the new rule before the version bump to 198.
 
-2026-12-29 (Claude, #4135 / PR #4138): Only in Limited Wars (Beta), a city taken back for an empire we are not at War with returns to it, so Hard gives it no capture gain, capital VP or supply value, and still counts the loss to the empire that held it. A unit that freed a city may hold in it.
+2026-12-29 (Claude, #4135 / PR #4138): Only in Limited Wars (Beta), a city taken back for an ally or teammate returns to it, so Hard gives it no capture gain, capital VP or supply value, and still counts the loss to the empire that held it. A unit that freed a city may hold in it.

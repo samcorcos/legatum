@@ -398,6 +398,9 @@ pub fn visible_events(
                         .any(|p| teammates.contains(p))
                         || cities.contains(city)
                 }
+                Event::GuardLeft {
+                    owner, city_owner, ..
+                } => teammates.contains(owner) || teammates.contains(city_owner),
                 Event::SpartaConquest { player, .. } => teammates.contains(player),
                 Event::CityRazed {
                     from, by, at: pos, ..
@@ -469,6 +472,16 @@ pub fn visible_events(
                 && *player != before.me
             {
                 *reason = None;
+            }
+            // The city's return is news to anyone who sees it; its liberator is named only to those
+            // who have met them.
+            if let Event::CityLiberated { by, .. } = &mut event {
+                *by = by.filter(|p| {
+                    let team = before.team_of(*p);
+                    team == before.team
+                        || before.diplomacy.met.contains(&team)
+                        || after.diplomacy.met.contains(&team)
+                });
             }
             // A no-Gold empire's Food reward (rules 144) names its receiving city: an observer
             // outside that team who cannot see the city learns the amount, not the city.
