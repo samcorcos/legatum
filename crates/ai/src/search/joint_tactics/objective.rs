@@ -234,6 +234,17 @@ pub fn plan(view: &PlayerView, target: CityId, members: &[UnitId]) -> Option<Pla
                 }
             })
             .collect::<Vec<_>>();
+        // Compare committing the melee line now with softening the city first.
+        let bombard: Vec<_> = direct
+            .iter()
+            .map(|o| match *o {
+                Order::MoveUnit { unit, to } if to == center => Order::SkipUnit { unit },
+                _ => o.clone(),
+            })
+            .collect();
+        if !options.iter().any(|(_, os)| *os == bombard) {
+            options.push(("bombard", bombard));
+        }
         if !options.iter().any(|(_, os)| *os == direct) {
             options.push(("direct", direct))
         }
@@ -246,6 +257,28 @@ pub fn plan(view: &PlayerView, target: CityId, members: &[UnitId]) -> Option<Pla
                 options.push(("relief", relief));
             }
         }
+    }
+    // Hard's normal approach can find a better crossing than the fast continuation.
+    // Ask only about the local battle, without any unrelated friendly army.
+    let mut squad_view = local.clone();
+    squad_view
+        .units
+        .retain(|u| u.owner != me || theater.units.contains(&u.id));
+    let hard = ScriptedBrain::with_difficulty(view.faction_of(me), seed, me, AiDifficulty::Hard)
+        .tactical_orders(&squad_view, (!defend).then_some(target));
+    let approach: Vec<_> = theater
+        .units
+        .iter()
+        .map(
+            |&unit| match hard.iter().find(|o| order_unit(o) == Some(unit)) {
+                Some(Order::MoveUnitPath { to, .. }) => Order::MoveUnit { unit, to: *to },
+                Some(o @ (Order::MoveUnit { .. } | Order::RangedAttack { .. })) => o.clone(),
+                _ => Order::SkipUnit { unit },
+            },
+        )
+        .collect();
+    if !options.iter().any(|(_, os)| *os == approach) {
+        options.push(("approach", approach))
     }
     let mut best = None;
     let mut alternatives = 0;

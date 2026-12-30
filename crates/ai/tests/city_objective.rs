@@ -5,14 +5,14 @@ use legatum_core::{CityId, GameState, PlayerId, UnitId, player_view, rules::unit
 
 #[test]
 fn allahabad_is_the_only_objective() {
-    // Rules 139 recorded Objective chronicle entries that no longer exist.
+    // Rules 139 recorded Objective and Goal chronicle entries that no longer exist.
     // Keep the original recording intact and omit only those events in this test.
     let mut raw: serde_json::Value =
         common::load_gz(include_bytes!("fixtures/campaign-leash-t131.json.gz"));
     raw["history"]["chronicle"]
         .as_array_mut()
         .unwrap()
-        .retain(|e| e["kind"] != "Objective");
+        .retain(|e| e["kind"] != "Objective" && e["kind"] != "Goal");
     let state: GameState = serde_json::from_value(raw).unwrap();
     assert_eq!(state.turn, 131);
     let view = player_view(&state, PlayerId(0));
