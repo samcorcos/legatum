@@ -84,13 +84,14 @@ pub(crate) fn great_deed_finishes(v: &PlayerView) -> bool {
     })
 }
 
-/// Whether any living member of `team` currently has an active mission containing a `Deed::Gift`
-/// deed (`PlayerView::missions` publishes every rival's active mission slot). Sending an ordinary
-/// coalition gift to such a team subtracts from its net `Deed::Gift` progress.
+/// Whether a mission under way still waits for our great deed.
 pub(crate) fn wants_great_deed(v: &PlayerView) -> bool {
     active(v).any(|(_, d, p)| d == Deed::GreatDeed && !p.done)
 }
 
+/// Whether any living member of `team` currently has an active mission containing a `Deed::Gift`
+/// deed (`PlayerView::missions` publishes every rival's active mission slot). Sending an ordinary
+/// coalition gift to such a team subtracts from its net `Deed::Gift` progress.
 pub(crate) fn team_has_active_gift_mission(v: &PlayerView, team: legatum_core::TeamId) -> bool {
     v.missions.iter().any(|m| {
         m.status == Status::Active
