@@ -15,7 +15,7 @@ import { improvementCity, UPGRADE_TECHS } from '../../src/test/improvementsFixtu
 import { turnReportFixture } from '../../src/test/turnReportFixture';
 import { supplyCity } from '../../src/test/supplyFixture';
 import { diplomacyState } from '../../src/test/diplomacyFixture';
-import { SIZES, closeReportIfOpen, dismissCelebrations, expectReasonsFit, hexPoint, loadFixture, mapSettled, openReport, selectThing, shot, type GameWindow } from './helpers';
+import { SIZES, closeReportIfOpen, dismissCelebrations, hexPoint, loadFixture, mapSettled, openReport, selectThing, shot, type GameWindow } from './helpers';
 import { setMapSeed } from '../mapSeed';
 
 // Each test starts from its own save, so tests can run on separate workers.
@@ -464,101 +464,41 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     expect(fits).toBe(true);
     await shot(page, size, '11a-turn1-city-panel');
   });
-  test('strategic supply: the chip tooltip in a shortage, an idle Factory in the city panel and a greyed-out Forge card', async ({ page }) => {
+  test('stockpiles: the Iron chip and its tooltip, and a Forge card greyed out until there is enough Iron', async ({ page }) => {
     test.setTimeout(150_000);
-    await loadFixture(page, coreFixture(supplyCity('short')), 12);
+    await loadFixture(page, coreFixture(supplyCity(4)), 12);
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ techOpen: false }));
-    // Both chips show a shortage with the alert mark and the idle count; the top bar still fits.
-    await expect(page.getByTestId('supply-Iron')).toHaveText('0/2');
-    await expect(page.getByTestId('supply-Coal')).toHaveText('0/0');
+    // The chip shows what is free and what comes in; a small stock alone is no alert.
+    await expect(page.getByTestId('supply-Iron')).toHaveText('4');
+    await expect(page.locator('.supply-iron .supply-income')).toHaveText('+2');
+    await expect(page.locator('.supply-iron')).not.toHaveClass(/supply-short/);
     expect(await page.locator('.topbar').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
     await page.locator('.supply-stat.supply-iron').click();
     const tip = page.locator('.supply-tip');
     await expect(tip).toBeVisible();
-    await expect(tip.locator('.bd-title').first()).toHaveText('2 of 2 Iron at work, 2 idle');
-    await expect(tip).toContainText('Idle buildings yield nothing, and idle units fight 25% weaker until supply returns.');
-    await expect(tip).toContainText('Needs 4, supplies 2');
-    await expect(tip).toContainText('Short by 2');
-    await expect(tip).not.toContainText(/in use|users?\b/);
-    await expect(tip).toContainText(/Iron(?: with a Mine)?, (?:\d+ tiles? [NESW]+ of |in your land)/);
-    await expect(tip).toContainText('Forge in');
-    // Idle buildings and units are counted on their own row of "Where your Iron goes", and every row can be found on the map.
-    await expect(tip.locator('.supply-user .supply-row-idle').first()).toHaveText(/^, \d+ idle$/);
-    await expect(tip.getByRole('button', { name: /^Show .* on the map$/ }).first()).toBeVisible();
+    await expect(tip.locator('.bd-title')).toHaveText('Iron');
+    await expect(tip).toContainText('You have 4');
+    await expect(tip).toContainText('+2 a turn');
+    await expect(tip).toContainText('Iron near');
     await page.mouse.move(5, size.height / 2);
-    await shot(page, size, '98a-supply-chip-shortage');
+    await shot(page, size, '98a-stockpile-chip');
     await page.keyboard.press('Escape');
     // Esc closes the tooltip and leaves a focus frame on the chip.
     await expect(tip).toBeHidden();
     await expect(page.locator('.supply-stat.supply-iron[data-esc-focus]')).toHaveCount(1);
-    await page.locator('.supply-stat.supply-iron').click();
-    // Show on map leaves the breakdown open and lands what it shows beside it, never under it.
-    const unitRow = tip.locator('.supply-user').filter({ hasNot: page.locator('text=/ in /') }).first();
-    await unitRow.getByRole('button', { name: /^Show .* on the map$/ }).click();
-    await expect(tip).toBeVisible();
-    await page.waitForTimeout(900);
-    await shot(page, size, '98a2-supply-show-on-map');
-    await page.keyboard.press('Escape');
-    await expect(tip).toBeHidden();
-    // An idle unit shows the strength it fights with, what it lost and why; the map marks it with the alert badge.
-    const idleUnit = await page.evaluate(() => { const st = (window as unknown as GameWindow).legatum.getState(), v = st.views![st.seat]; return v.units.find((u) => u.unsupplied)?.id ?? -1; });
-    expect(idleUnit).toBeGreaterThan(-1);
-    await selectThing(page, 'unit', idleUnit);
-    await expect(page.getByTestId('unit-unsupplied')).toContainText('Idle: you are short of Iron');
-    await expect(page.getByTestId('unit-strength-was')).toHaveText(/^was \d+: no Iron$/);
-    await expect(page.getByTestId('unit-strength-idle')).toHaveText(/^\d+$/);
-    const idleAction = page.locator('.unit-panel .act-pair .act-wrap').first();
-    await expect(idleAction).not.toHaveClass(/primary/);
-    await expect(page.locator('.unit-panel button.primary')).toHaveCount(1);
-    const keyFits = await idleAction.evaluate((el) => {
-      const button = el.querySelector('.act')!.getBoundingClientRect();
-      const key = el.querySelector('.kbd')!.getBoundingClientRect();
-      return key.left >= button.left && key.right <= button.right;
-    });
-    expect(keyFits, 'Fortify key hint stays inside its button').toBe(true);
-    await expectReasonsFit(page);
-    if (size.width === 1000) {
-      const stats = await page.locator('.unit-panel .up-stats').evaluate((el) => {
-        const scroller = el.closest('.unit-panel-body')!;
-        const bounds = scroller.getBoundingClientRect();
-        const labels = [...el.querySelectorAll('.lbl')].filter((label) => /^(Health|Moves)$/i.test(label.textContent?.trim() ?? ''))
-          .map((label) => { const b = label.getBoundingClientRect(); return { top: b.top, bottom: b.bottom }; });
-        return { labels, top: bounds.top, bottom: bounds.bottom, scroll: scroller.scrollTop };
-      });
-      expect(stats.labels).toHaveLength(2);
-      for (const label of stats.labels) {
-        expect(label.top).toBeGreaterThanOrEqual(stats.top - 1);
-        expect(label.bottom).toBeLessThanOrEqual(stats.bottom + 1);
-      }
-      expect(stats.scroll).toBe(0);
-    }
-    await page.mouse.move(5, size.height / 2);
-    await shot(page, size, '98d-idle-unit-panel');
-    // The idle Factory says why, next to the building list.
+    // The Forge card is greyed out with the core's reason, which says when there will be enough.
     const city = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]; return v.cities.find((c) => c.owner === v.me)!.id; });
     await selectThing(page, 'city', city);
-    const note = page.locator('.idle-building-note').first();
-    await note.scrollIntoViewIfNeeded();
-    await expect(note).toContainText('The Factory is idle: you have no Coal. It yields nothing until you get some.');
-    await expect(page.locator('.cp-foot .idle-building')).toContainText('Idle: no Coal');
-    await shot(page, size, '98b-idle-factory-city-panel');
-    // A city short of Iron: the Forge card is greyed out with the core's reason where its price would be.
-    const p2 = await page.context().newPage();
-    await p2.setViewportSize({ width: size.width, height: size.height });
-    await loadFixture(p2, coreFixture(supplyCity('blocked')), 12);
-    await p2.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ techOpen: false }));
-    const city2 = await p2.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]; return v.cities.find((c) => c.owner === v.me)!.id; });
-    await selectThing(p2, 'city', city2);
-    const forge = p2.locator('.production-choice.supply-blocked').filter({ hasText: 'Forge' });
+    const forge = page.locator('.production-choice.supply-blocked').filter({ hasText: 'Forge' });
     await expect(forge).toHaveCount(1);
-    await expect(forge).toContainText('No Iron to spare: all 2 of your Iron are in use. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron.');
-    await expect(forge.locator('.prod-supply-need')).toContainText('Uses 1 Iron');
+    // gate-allow: the core's stockpile wording
+    await expect(forge).toContainText('Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.');
+    await expect(forge.locator('.prod-supply-need')).toHaveText('10 Iron');
     // Buying is blocked too, so the button carries no price.
     await expect(forge.getByRole('button', { name: /^Buy Forge/ })).toBeDisabled();
     await forge.scrollIntoViewIfNeeded();
-    await p2.mouse.move(5, size.height / 2);
-    await shot(p2, size, '98c-forge-card-blocked');
-    await p2.close();
+    await page.mouse.move(5, size.height / 2);
+    await shot(page, size, '98c-forge-card-blocked');
   });
 
   test('Buy a tile: the city panel button, the priced placement on the map, and the queued purchase', async ({ page }) => {

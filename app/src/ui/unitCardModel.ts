@@ -81,9 +81,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const moves = comingTurnMoves(view, unit);
   const moveBonus = moveBonusSource(view, unit);
   const level = unit.level ?? 0;
-  // An idle unit's strength as the forecast counts it: the core's own loss, off the strength shown.
-  const idleLoss = (unit.unsupplied || unit.unsupplied_manufactured || unit.unsupplied_steel) ? unit.unsupplied_loss ?? 0 : 0;
-  const fullStrength = unit.strength + strengthBonus(unit.strength, level);
+  const strength = unit.strength + strengthBonus(unit.strength, level);
   const teammate = !mine && !observerActive && owner?.team === view.team;
   const exploring = isExploring(unit, orders);
   const pending = pendingUnitOrder(orders, unit.id);
@@ -128,7 +126,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const siegeBalance = spend.available(siegeOrder, siegeAt < 0 ? orders?.length ?? 0 : siegeAt);
   const gold = upgradeBalance.gold;
   const siegeGold = siegeBalance.gold;
-  const upgrade = upgradeCheck(unit, view, gold, upgradeBalance.supply, upgradeBalance.machines, upgradeBalance.steel, upgradeBalance.munitions, upgradeBalance.microchips);
+  const upgrade = upgradeCheck(unit, view, gold, upgradeBalance.stock);
   const liveUpgradeTarget = upgrade && (!upgrade.blocker || upgradeAt >= 0) && upgrade.cost !== null ? upgrade.to : null;
   // Or an upgrade: it lands before the shot, and the new kind's defense can survive it (core `unit_phases_before_cities`).
   // Independent of the shot: a ranged unit can have both, and then chooses (one order a turn).
@@ -154,7 +152,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
     : upgradeSavesIt && lastShot && upgrade && !upgrade.blocker ? `${cityFire} Upgrade to save it, or take a last shot.`
     : upgradeSavesIt ? `${cityFire} Only an upgrade saves it.`
     : `${cityFire} No order can save it.`;
-  const siegeBlocked = siegeBlocker(unit, view, siegeGold, siegeBalance.supply, siegeBalance.steel, siegeBalance.machines);
+  const siegeBlocked = siegeBlocker(unit, view, siegeGold, siegeBalance.stock);
   const roleAction = unit.kind === 'Scout' || unit.kind === 'Settler';
   const improvePrimary = doomed ? (upgradeSavesIt && upgrade && !upgrade.blocker ? 'upgrade' : null) : !roleAction && upgrade && !upgrade.blocker ? 'upgrade'
     : !roleAction && unit.siege_offer && !siegeBlocked ? 'siege' : null;
@@ -177,5 +175,5 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const lead = unitLead({ leads: leads && !pending, scout: unit.kind === 'Scout', roleAction, canFound, coloniaHere, improvePrimary, movePrimary,
     preferShot, canExplore: canAutoExplore(unit.kind), locked, moveLessonTile });
   const primaryImprovement = lead === 'upgrade' || lead === 'siege' ? lead : null;
-  return { orders, leads, quiet, errors, mode, observerActive, mine, over, strengthTargets, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, unitTile, onWater, ground, canFortify, closed, owner, cityHere, roadOwner, onRoad, moves, moveBonus, level, idleLoss, fullStrength, teammate, exploring, pending, pendingPromote, pendingRename, veteranName, canRename, healedLastTurn, releasedFrom, released, standing, errs, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, canShoot, lastShot, upgradeSavesIt, pendingText, status, broken, why, spend, upgradeOrder, siegeOrder, upgradeAt, siegeAt, upgradeBalance, siegeBalance, gold, siegeGold, upgrade, fireLine, siegeBlocked, roleAction, improvePrimary, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, moveLessonTile, lead, primaryImprovement };
+  return { orders, leads, quiet, errors, mode, observerActive, mine, over, strengthTargets, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, unitTile, onWater, ground, canFortify, closed, owner, cityHere, roadOwner, onRoad, moves, moveBonus, level, strength, teammate, exploring, pending, pendingPromote, pendingRename, veteranName, canRename, healedLastTurn, releasedFrom, released, standing, errs, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, canShoot, lastShot, upgradeSavesIt, pendingText, status, broken, why, spend, upgradeOrder, siegeOrder, upgradeAt, siegeAt, upgradeBalance, siegeBalance, gold, siegeGold, upgrade, fireLine, siegeBlocked, roleAction, improvePrimary, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, moveLessonTile, lead, primaryImprovement };
 }

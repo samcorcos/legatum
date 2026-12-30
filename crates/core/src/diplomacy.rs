@@ -1376,8 +1376,7 @@ fn validate_treaty_orders(
                         .saturating_add(amt);
                     if next_total > cap {
                         return Err(format!(
-                            "Your {} offers add up to {next_total}, more than the {cap} {} you can spare",
-                            crate::resources::name(res),
+                            "Your {} offers add up to {next_total}, but you have only {cap} free",
                             crate::resources::name(res)
                         ));
                     }
@@ -3783,7 +3782,7 @@ fn check_trade_route(
     Err(if matched {
         "Insufficient connected Food surplus to supply this offer"
     } else if connected {
-        "No single empire can supply these resources over a connected road"
+        "No single empire can give these resources over a connected road"
     } else {
         NO_TRADE_ROUTE
     }
@@ -3844,7 +3843,7 @@ fn check_resource_terms_propose(
             let best_avail = available_resource_for_new_deal(state, player, term.resource);
             if best_avail < term.amount {
                 return Err(format!(
-                    "This offer gives {} {rname}; you can spare {best_avail}",
+                    "This offer gives {} {rname}; you have {best_avail} free",
                     term.amount
                 ));
             }
@@ -3868,7 +3867,7 @@ fn check_resource_terms_propose(
         if best_public < need {
             let rname = crate::resources::name(res);
             return Err(format!(
-                "This offer asks for {need} {rname}; {} can spare {best_public}",
+                "This offer asks for {need} {rname}; {} has {best_public} free",
                 empire_label(state, other)
             ));
         }
@@ -3890,7 +3889,7 @@ fn check_resource_terms_propose(
         .collect();
     if eligible.is_empty() {
         return Err(format!(
-            "No single empire on {} can supply all these resources: ask for fewer",
+            "No single empire on {} can give all these resources: ask for fewer",
             empire_label(state, other)
         ));
     }
@@ -3922,7 +3921,7 @@ fn check_resource_terms_accept(
             let avail = available_resource_for_new_deal(state, accepter, term.resource);
             if avail < need {
                 return Err(format!(
-                    "Accepting this offer costs {need} {rname}; you can spare {avail}"
+                    "Accepting this offer costs {need} {rname}; you have {avail} free"
                 ));
             }
         }
@@ -3955,7 +3954,7 @@ fn deal_resources_short(
             || crate::stockpile::for_sale(state, supplier, term.resource) < amount
         {
             return Some(format!(
-                "{} could not supply {amount} {rname}",
+                "{} did not have {amount} {rname}",
                 crate::data::faction_name(sp.faction)
             ));
         }

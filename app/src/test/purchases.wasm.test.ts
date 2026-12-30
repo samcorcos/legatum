@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { BUILDING_NAME, BUILDING_STATS, FACTIONS, GREAT_WORKS, TECHS, UNIT_KINDS, greatWorkRequirement, unitStatsFor } from '../data';
-import { fromOffset, hexEq, neighbors, within } from '../hex';
+import { fromOffset, hexEq, within } from '../hex';
 import type { Breakdown, BuildingKind, Event, Order, ProductionItem, TechId, UnitKind } from '../types';
 import { WasmClient } from '../wasmClient';
 import { FixtureClient, beginWonder } from './fixtureEngine';
@@ -409,11 +409,8 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     a.buildings = ['University'];
     a.producing = null;
     b.producing = null;
-    // The Research Lab uses Oil and the Musketman Niter (and the Pikeman's upgrade into it): one deposit of each inside A's border.
-    s.resource = s.terrain.map(() => null);
-    const [niter, oil] = within(a.pos, 1).filter((h) => !hexEq(h, a.pos));
-    s.resource[idxOf(s, niter)] = 'Niter';
-    s.resource[idxOf(s, oil)] = 'Oil';
+    // The Research Lab costs 10 Oil, the Pikeman’s upgrade 10 Niter, and the Musketman 10 for the build and 10 for the one bought beside it.
+    s.players[0].stock = { Niter: 30, Oil: 10 };
     const infantry = spawnUnit(s, 0, 'Pikeman', b.pos, false);
     const coreItem = { kind: 'Building', building: 'ResearchLab' } as const;
     const assault = { kind: 'Unit', unit: 'Musketman' } as const;
@@ -458,6 +455,8 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     a.population = 8; a.producing = null; b.producing = null;
     a.buildings = ['Mill', 'Factory', 'Bank', 'ResearchLab', 'Library', 'GreatLibrary'];
     spawnUnit(s, 0, 'Pikeman', b.pos, false);
+    // The view quotes a price only for an upgrade the empire can pay for.
+    s.players[0].stock = { Iron: 10, Niter: 10, Oil: 10 };
     for (let i = 0; i < 6; i++) spawnUnit(s, 0, 'Scout', fromOffset(5 + i, 7), false);
     const check = () => {
       const core = makeCore(); core.load(coreFixture(s));
@@ -748,8 +747,8 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     const { s, a } = fixture();
     const u = spawnUnit(s, 0, 'Spearman', a.pos, false);
     s.players[0].gold = upgradeCost(s, u)! + buyCost(s, a)! - 1;
-    // Spearman→Pikeman also uses 1 Iron supply: an Iron deposit inside A's border.
-    (s.resource ??= s.terrain.map(() => null))[idxOf(s, fromOffset(5, 4))] = 'Iron';
+    // Spearman→Pikeman also costs 10 Iron.
+    s.players[0].stock = { Iron: 10 };
     s.players[0].techs.push('BronzeWorking');
     const { reports: [events] } = play(s, [{ 0: [{ type: 'BuyItem', city: a.id, item: spearman }, { type: 'UpgradeUnit', unit: u.id }] }]);
     expect(purchases(events)).toEqual([]);
@@ -774,9 +773,8 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     const { s, a } = fixture();
     a.buildings = ['Workshop'];
     a.population = 6;
-    // The Forge uses 1 Iron and the Factory 1 Coal: a deposit of each inside the border.
-    (s.resource ??= s.terrain.map(() => null))[idxOf(s, neighbors(a.pos)[0])] = 'Iron';
-    s.resource[idxOf(s, neighbors(a.pos)[1])] = 'Coal';
+    // The Forge costs 10 Iron and the Factory 10 Coal.
+    s.players[0].stock = { Iron: 10, Coal: 10 };
     const machine = { kind: 'Building', building: 'Forge' } as const;
     const auto = { kind: 'Building', building: 'Factory' } as const;
     const { reports: [events], state } = play(s, [{ 0: [{ type: 'BuyItem', city: a.id, item: machine }, { type: 'SetProduction', city: a.id, item: auto }] }]);

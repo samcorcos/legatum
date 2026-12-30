@@ -7,6 +7,7 @@ import type {
   Hex,
   PlayerId,
   ProductionItem,
+  SupplyKind,
   Resource,
   TeamId,
   TechId,
@@ -153,8 +154,8 @@ export interface MPlayer {
   aggressive: boolean;
   start: Hex;
   citiesNamed: number;
-  /** Strategic supply users (Forges, Factories, Pikemen), with since when each has used supply and whether it is idle (core `Player::supply`, `resources.ts updateSupply`). Absent in old saves. */
-  supply?: { user: { kind: 'Building'; city: CityId; building: BuildingKind } | { kind: 'Unit'; unit: UnitId }; resource: Resource; since: number; idle?: boolean }[];
+  /** What it has saved up of each strategic resource and good (core `Player::stock`). */
+  stock?: Partial<Record<SupplyKind, number>>;
 }
 
 export interface MState {

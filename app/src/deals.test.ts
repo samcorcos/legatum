@@ -6,7 +6,7 @@ import {
   clampDealGold,
   clampDealGpt,
   clampDealResource,
-  eligibleTeamRecipients,
+  firstResourceAmount,
   freeExportableResource,
   freeGold,
   freeGpt,
@@ -24,9 +24,10 @@ import {
 } from './deals';
 import { describeOrder } from './orders';
 import { canEnter, endsOffers, sameDiplomaticAction } from './diplomacy';
+import { stockRow } from './test/stockFixture';
 import { diplomacySpends } from './ui/CostChip';
 import { formatEvents, type ReportContext } from './format';
-import type { DiplomaticAction, Event, PeaceProposal, PlayerView } from './types';
+import type { DiplomaticAction, Event, Order, PeaceProposal, PlayerView } from './types';
 
 const view = (gold: number, open: [number, number][] = [], gpt = 15) => ({
   team: 0, me: 0, economy: { gold, gold_per_turn: { total: gpt, parts: [] } }, players: [{ id: 0, team: 0 }, { id: 1, team: 1 }, { id: 2, team: 2 }],
@@ -75,7 +76,7 @@ it('describes both sides of queued shipments and recurring payments', () => {
   const line = describeOrder({ type: 'ProposeTreaty', to: 1, kind: 'Trade', food_per_turn: -3,
     gold_per_turn: 4, resources: [{ resource: 'Iron', amount: 1 }] }, v);
   expect(line).toContain('4 Gold a turn for 30 turns');
-  expect(line).toContain('1 Iron for 30 turns');
+  expect(line).toContain('1 Iron and 4 Gold a turn for 30 turns');
   expect(line).toContain('ask them for 3 Food a turn for 30 turns');
 });
 
@@ -241,13 +242,13 @@ describe('deal Gold per turn (GPT)', () => {
       kind: 'Trade',
       gold_per_turn: -5,
       resources: [{ resource: 'Iron', amount: 1 }],
-    })).toBe('Sparta offers 1 Iron for 30 turns for 5 Gold a turn for 30 turns');
+    })).toBe('Sparta offers 1 Iron for 5 Gold a turn for 30 turns');
     expect(incomingOfferHeadline('Sparta', { kind: 'Trade', gold: 50 })).toBe('Sparta offers 50 Gold');
   });
 });
 
-describe('strategic resource leases', () => {
-  const spareView = () => ({
+describe('materials in a deal', () => {
+  const stockView = () => ({
     team: 0,
     me: 0,
     economy: { gold: 100, gold_per_turn: { total: 12, parts: [] } },
@@ -263,16 +264,16 @@ describe('strategic resource leases', () => {
       legacy: false,
       relations: [{ a: 0, b: 1, state: 'Peace' }, { a: 0, b: 2, state: 'Peace' }],
       spare_supply: {
-        0: { Iron: 2, Niter: 1 },
-        1: { Iron: 0, Niter: 3 },
-        2: { Iron: 1 },
+        0: { Iron: 24, Niter: 10 },
+        1: { Iron: 0, Niter: 33 },
+        2: { Iron: 10 },
       },
     },
   }) as unknown as PlayerView;
 
   it('clamps resource amounts and serializes non-zero resource terms cleanly', () => {
-    expect(clampDealResource(150)).toBe(99);
-    expect(clampDealResource(-150)).toBe(-99);
+    expect(clampDealResource(1500)).toBe(999);
+    expect(clampDealResource(-1500)).toBe(-999);
     expect(clampDealResource(2.8)).toBe(2);
     expect(withDealTerms({ type: 'ProposeTreaty', to: 1, kind: 'Trade' }, -45, 0, [{ resource: 'Iron', amount: 1 }])).toEqual({
       type: 'ProposeTreaty',
@@ -288,35 +289,44 @@ describe('strategic resource leases', () => {
     });
   });
 
-  it('tracks mutually revealed resources, free spare capacity, and forecasts cap errors', () => {
-    const v = spareView();
+  it('moves an amount once, limited to what the seller has free', () => {
+    const v = stockView();
     expect(mutuallyRevealedResources(v, 1)).toEqual(['Iron', 'Niter']);
     expect(mutuallyRevealedResources(v, 2)).toEqual(['Iron']);
-    expect(theirExportableResource(v, 1, 'Niter')).toBe(3);
-    expect(freeExportableResource(v, [], 'Iron')).toBe(2);
-    expect(
-      freeExportableResource(
-        v,
-        [{ type: 'ProposeTreaty', to: 2, kind: 'Trade', resources: [{ resource: 'Iron', amount: 1 }] }],
-        'Iron',
-      ),
-    ).toBe(1);
+    expect(theirExportableResource(v, 1, 'Niter')).toBe(33);
+    expect(freeExportableResource(v, [], 'Iron')).toBe(24);
+    expect(freeExportableResource(v, [{ type: 'ProposeTreaty', to: 2, kind: 'Trade', resources: [{ resource: 'Iron', amount: 10 }] }], 'Iron')).toBe(14);
+    // A term starts at 10, or at all there is when that is less.
+    expect([firstResourceAmount(24), firstResourceAmount(7)]).toEqual([10, 7]);
 
-    expect(offerResourcesForecast(v, 1, [{ resource: 'Iron', amount: 1 }], [])).toEqual([
-      { tone: 'cost', text: 'You supply 1 Iron for 30 turns. You have 2 spare.' },
+    // Any whole number goes, and nothing runs for 30 turns.
+    expect(offerResourcesForecast(v, 1, [{ resource: 'Iron', amount: 13 }], [])).toEqual([
+      { tone: 'cost', text: 'You give 13 Iron when they accept. You have 24 to spare.' },
     ]);
-    expect(offerResourcesForecast(v, 1, [{ resource: 'Iron', amount: 3 }], [])[0]?.error).toBe(
-      'You have 2 spare Iron, so offer at most 2.',
-    );
-    expect(offerResourcesForecast(v, 1, [{ resource: 'Niter', amount: -2 }], [])).toEqual([
-      { tone: 'gain', text: 'They supply 2 Niter for 30 turns.' },
+    expect(offerResourcesForecast(v, 1, [{ resource: 'Iron', amount: 30 }], [])[0]?.error).toBe('You have 24 Iron to spare, so offer at most 24.');
+    expect(offerResourcesForecast(v, 1, [{ resource: 'Niter', amount: -20 }], [])).toEqual([
+      { tone: 'gain', text: 'They give you 20 Niter when they accept.' },
     ]);
-    expect(offerResourcesForecast(v, 1, [{ resource: 'Niter', amount: -5 }], [])[0]?.error).toBe(
-      'They have 3 spare Niter, so ask for at most 3.',
-    );
+    expect(offerResourcesForecast(v, 1, [{ resource: 'Niter', amount: -50 }], [])[0]?.error).toBe('They have 33 Niter to spare, so ask for at most 33.');
+    expect(offerResourcesForecast(v, 1, [{ resource: 'Iron', amount: -10 }], [])[0]?.error).toBe('They have no Iron to spare.');
   });
 
-  it('subtracts open outgoing proposals from free spare and checks multi-seat team single-recipient rules', () => {
+  it('says an amount without turns, beside Gold a turn and Food that run for 30', () => {
+    const offer = { kind: 'Trade' as const, gold: 40, gold_per_turn: -5, resources: [{ resource: 'Iron' as const, amount: 20 }] };
+    expect(incomingOfferHeadline('Sparta', offer)).toBe('Sparta offers 40 Gold and 20 Iron for 5 Gold a turn for 30 turns');
+    expect(sentOfferGold({ resources: [{ resource: 'Iron', amount: 20 }] })).toBe('You pay 20 Iron if they accept.');
+    expect(sentOfferGold({ resources: [{ resource: 'Coal', amount: -15 }] })).toBe('You ask them for 15 Coal.');
+  });
+
+  it('takes this turn’s purchases off what can be sold', () => {
+    const v = { ...stockView(), cities: [], units: [], stockpiles: [stockRow('Iron', 34, { aside: 10 })] } as unknown as PlayerView;
+    v.diplomacy.spare_supply = { 0: { Iron: 24 }, 1: { Iron: 0 } };
+    expect(freeExportableResource(v, [], 'Iron')).toBe(24);
+    const buy: Order = { type: 'BuyItem', city: 1, item: { kind: 'Unit', unit: 'Pikeman' } };
+    expect(freeExportableResource(v, [buy], 'Iron')).toBe(14);
+  });
+
+  it('subtracts open outgoing proposals and checks multi-seat team single-recipient rules', () => {
     const teamView = {
       team: 0,
       me: 0,
@@ -342,133 +352,36 @@ describe('strategic resource leases', () => {
             created_turn: 5,
             respond_by: 7,
             relation_version: 0,
-            resources: [{ resource: 'Iron', amount: 1 }],
+            resources: [{ resource: 'Iron', amount: 10 }],
           },
         ],
         spare_supply: {
-          0: { Iron: 1 },
-          // Seat 1 only knows Iron (1 spare); seat 2 only knows Niter (2 spare).
-          1: { Iron: 1 },
-          2: { Niter: 2 },
+          0: { Iron: 10 },
+          // Seat 1 only knows Iron; seat 2 only knows Niter.
+          1: { Iron: 10 },
+          2: { Niter: 20 },
         },
       },
     } as unknown as PlayerView;
 
-    // 1 spare Iron already pledged in an open outgoing proposal -> 0 free.
+    // All 10 Iron are promised in an open offer.
     expect(freeExportableResource(teamView, [], 'Iron')).toBe(0);
-    expect(offerResourcesForecast(teamView, 1, [{ resource: 'Iron', amount: 1 }], [])[0]?.error).toBe(
-      'Your spare Iron is already pledged in an open offer.',
+    expect(offerResourcesForecast(teamView, 1, [{ resource: 'Iron', amount: 10 }], [])[0]?.error).toBe(
+      'Your spare Iron is already promised in an open offer.',
     );
 
     // Seat 2's Niter is exposed even though seat 1 has not revealed Niter.
     expect(mutuallyRevealedResources(teamView, 1)).toEqual(['Iron', 'Niter']);
-    expect(theirExportableResource(teamView, 1, 'Niter')).toBe(2);
+    expect(theirExportableResource(teamView, 1, 'Niter')).toBe(20);
 
     // A bundle asking for both Iron (only seat 1) and Niter (only seat 2) fails core's single-recipient rule.
     const bundleForecasts = offerResourcesForecast(
       teamView,
       1,
-      [{ resource: 'Iron', amount: -1 }, { resource: 'Niter', amount: -1 }],
+      [{ resource: 'Iron', amount: -10 }, { resource: 'Niter', amount: -10 }],
       [],
     );
     expect(bundleForecasts.some((f) => f.error?.includes('No single empire on that team'))).toBe(true);
-
-    // Positive-term renewal credit must also bind to the same single recipient (Astra #3):
-    // seller has 0 ordinary Oil spare, 1 Oil renewal credit only for teammate 1, while only
-    // teammate 2 holds spare Iron. Offering +1 Oil / -1 Iron has no valid single recipient.
-    const splitRenewalView = {
-      team: 0,
-      me: 0,
-      players: [
-        { id: 0, team: 0, alive: true, faction: 'Rome' },
-        { id: 1, team: 1, alive: true, faction: 'Sparta' },
-        { id: 2, team: 1, alive: true, faction: 'Athens' },
-      ],
-      diplomacy: {
-        deals: true,
-        commercial_partners: [1, 2],
-        proposals: [],
-        spare_supply: {
-          0: { Oil: 0, Iron: 0 },
-          1: { Oil: 0, Iron: 0 },
-          2: { Oil: 0, Iron: 1 },
-        },
-        renewable_export_credit: {
-          1: { Oil: 1 },
-        },
-      },
-    } as unknown as PlayerView;
-    expect(
-      eligibleTeamRecipients(splitRenewalView, 1, [
-        { resource: 'Oil', amount: 1 },
-        { resource: 'Iron', amount: -1 },
-      ]),
-    ).toHaveLength(0);
-    const splitForecasts = offerResourcesForecast(
-      splitRenewalView,
-      1,
-      [{ resource: 'Oil', amount: 1 }, { resource: 'Iron', amount: -1 }],
-      [],
-    );
-    expect(splitForecasts.some((f) => f.error?.includes('No single empire on that team'))).toBe(true);
-
-    // Renewal forecast explicitly states replacement when seller has 0 ordinary spare (Opus #2).
-    const renewOnlyView = {
-      team: 0,
-      me: 0,
-      players: [
-        { id: 0, team: 0, alive: true, faction: 'Germany' },
-        { id: 1, team: 1, alive: true, faction: 'Switzerland' },
-      ],
-      diplomacy: {
-        deals: true,
-        commercial_partners: [1],
-        proposals: [],
-        spare_supply: { 0: { Oil: 0 }, 1: { Oil: 0 } },
-        renewable_import_spare: { 1: { Oil: 2 } },
-      },
-    } as unknown as PlayerView;
-    const renewForecasts = offerResourcesForecast(renewOnlyView, 1, [{ resource: 'Oil', amount: -2 }], []);
-    expect(renewForecasts[0]?.text).toContain('replaces your expiring lease; no extra Oil now');
-
-    // Multi-member team replacement disclosure evaluates ONLY candidates eligible for the full
-    // bundle (Astra R2 #1): A has 0 ordinary Oil, 2 renewable Oil, 1 Iron; B has 1 ordinary Oil, 0 Iron.
-    const teamEligibleRenewal = {
-      team: 0,
-      me: 0,
-      players: [
-        { id: 0, team: 0, alive: true, faction: 'Germany' },
-        { id: 1, team: 1, alive: true, faction: 'Switzerland' },
-        { id: 2, team: 1, alive: true, faction: 'Sparta' },
-      ],
-      diplomacy: {
-        deals: true,
-        commercial_partners: [1, 2],
-        proposals: [],
-        spare_supply: {
-          0: { Oil: 0, Iron: 0 },
-          1: { Oil: 0, Iron: 1 },
-          2: { Oil: 1, Iron: 0 },
-        },
-        renewable_import_spare: {
-          1: { Oil: 2 },
-        },
-      },
-    } as unknown as PlayerView;
-    // Requesting -2 Oil (even without Iron): only player 1 can supply 2, so replacement is 2/2.
-    const twoOil = offerResourcesForecast(teamEligibleRenewal, 1, [{ resource: 'Oil', amount: -2 }], []);
-    expect(twoOil[0]?.text).toContain('replaces your expiring lease; no extra Oil now');
-    // Requesting -2 Oil and -1 Iron: only player 1 qualifies, so replacement is 2/2.
-    const oilAndIron = offerResourcesForecast(
-      teamEligibleRenewal,
-      1,
-      [{ resource: 'Oil', amount: -2 }, { resource: 'Iron', amount: -1 }],
-      [],
-    );
-    expect(oilAndIron[0]?.text).toContain('replaces your expiring lease; no extra Oil now');
-    // Requesting -1 Oil: both 1 (replaces 1) and 2 (adds 1) qualify -> discloses depending on who accepts.
-    const oneOilAmbiguous = offerResourcesForecast(teamEligibleRenewal, 1, [{ resource: 'Oil', amount: -1 }], []);
-    expect(oneOilAmbiguous[0]?.text).toContain('up to 1 replaces your expiring lease depending on who accepts');
   });
 
   it('selects a living Gold-using recipient on a mixed Inca team and blocks gifts from or to pure Inca', () => {

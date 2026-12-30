@@ -34,9 +34,11 @@ import { capitalLine, capitalMark, replacementKickerLine } from './capitalMark';
 import { foreignCityChoice } from './foreignCity';
 import { cityFireStatus } from './format';
 import { goalCitiesAt, goalCityLine } from './goalCities';
-import { chipSupplies, depositRows, missingNote, noDepositText, spareText, supplyChip } from './ui/SupplyChips';
-import { pendingSupply } from './ui/productionPurchases';
-import { heldEntries, idleEntries, resourceBenefitLines, supplyAtWork, supplyRuleText, usedEntries } from './resources';
+import { chipStockpiles } from './ui/SupplyChips';
+import { signed } from './ui/bits';
+import { pendingSpend } from './ui/productionPurchases';
+import { freeStock } from './stockpile';
+import { resourceBenefitLines } from './resources';
 
 const pkg = new URL('./wasm-pkg/legatum.js', import.meta.url);
 const available = existsSync(fileURLToPath(pkg));
@@ -423,47 +425,29 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
     expect(planner.cleared, 'friends sure to clear their tile').toBeGreaterThan(0);
   });
 
-  // Supply chips and their tips (`crates/client/src/supply.rs`): the chip, what uses the supply and where, the spare
-  // and the deposits.
-  it('supply chips and their tips match', () => {
+  // The stockpile chips and their tips (`crates/client/src/supply.rs`), as the web's `StockpileTip` words them.
+  const webTips = (view: PlayerView, orders: Order[] = [], errors: { index: number; message: string }[] = []) =>
+    chipStockpiles(view, pendingSpend(view, orders, errors).stock).map((s) => {
+      const { total, parts } = s.income;
+      return {
+        chip: { kind: s.kind, name: s.kind, free: Math.max(0, freeStock(s)), income: total },
+        have: `You have ${s.held}`,
+        set_aside: s.set_aside ? `${s.set_aside} set aside for builds in progress` : null,
+        income: parts.length ? `${signed(total)} a turn` : null,
+        sources: parts,
+        hint: total <= 0 ? s.hint : null,
+      };
+    });
+  it('stockpile chips and their tips match, before and after queued orders (#3347)', () => {
     let tips = 0;
-    let used = 0;
-    for (const save of list) {
-      for (const view of views(save.text)) {
-        const faction = view.players.find((p) => p.id === view.me)?.faction;
-        const ts = chipSupplies(view).map((s) => {
-          const chip = supplyChip(view, s);
-          return {
-            chip: { resource: s.resource, name: chip.name, short: chip.short, missing: chip.missing, summary: chip.summary.replace(/ (Click|Tap) to see what uses it\.$/, ''), idle: chip.idle },
-            atWork: supplyAtWork(s),
-            missing: chip.missing ? missingNote(view, s) : null,
-            users: usedEntries(view, s),
-            held: heldEntries(view, s),
-            idle: idleEntries(view, s),
-            spare: Math.max(0, s.spare),
-            spareText: spareText(s, view.research.era, faction, view),
-            deposits: depositRows(s, view, faction),
-            signed: ['Germany: deposits supply double', ...s.supplied.parts.slice(s.deposits?.length ?? 0).map(([label]) => label)],
-            noDeposit: noDepositText(s, chip.missing),
-            rule: supplyRuleText(s.resource, faction),
-          };
-        });
-        expect(call<unknown[]>(view, { m: 'supply' }), `${save.name} supply (player ${view.me})`).toEqual(ts);
-        tips += ts.length;
-        used += ts.reduce((n, t) => n + t.users.length, 0);
-      }
-    }
-    expect(tips, 'supply tips compared').toBeGreaterThan(0);
-    expect(used, 'supply users compared').toBeGreaterThan(0);
-  }, 300_000);
-
-  it('supply chips and their tips match with queued orders (#3347)', () => {
     let checked = 0;
     for (const save of list) {
       for (const view of views(save.text)) {
-        const supplies = chipSupplies(view);
+        const web = webTips(view);
+        expect(call<unknown[]>(view, { m: 'supply' }), `${save.name} stockpiles (player ${view.me})`).toEqual(web);
+        tips += web.length;
         const ownCities = view.cities.filter((c) => c.owner === view.me && c.detail);
-        if (!supplies.length || !ownCities.length) continue;
+        if (!web.length || !ownCities.length) continue;
         const orders: Order[] = [];
         // Queue a strategic build or switch off an existing strategic build in the first city.
         const city0 = ownCities[0]!;
@@ -484,42 +468,14 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
         if (disband) orders.push({ type: 'DisbandUnit', unit: disband.id });
         if (!orders.length) continue;
 
-        const faction = view.players.find((p) => p.id === view.me)?.faction;
-        const run = (errs: { index: number; message: string }[]) => {
-          const pending = pendingSupply(view, orders, errs);
-          const ts = supplies.map((s) => {
-            const effective = pending.effectiveSupply(s);
-            const chip = supplyChip(view, s, orders, errs);
-            const rawHeld = heldEntries(view, effective);
-            const held = pending.replacedCities.size
-              ? rawHeld.filter((e) => !e.targets.some((t) => t.kind === 'city' && pending.replacedCities.has(t.id)))
-              : rawHeld;
-            const queued = pending.entries
-              .filter((e) => e.resource === s.resource)
-              .map((e) => ({ label: e.label, count: e.delta, targets: e.targets }));
-            return {
-              chip: { resource: s.resource, name: chip.name, short: chip.short, missing: chip.missing, summary: chip.summary.replace(/ (Click|Tap) to see what uses it\.$/, ''), idle: chip.idle },
-              atWork: supplyAtWork(effective),
-              missing: chip.missing ? missingNote(view, effective) : null,
-              users: usedEntries(view, effective),
-              held,
-              ...(queued.length ? { queued } : {}),
-              idle: idleEntries(view, effective),
-              spare: Math.max(0, effective.spare),
-              spareText: spareText(effective, view.research.era, faction, view),
-              deposits: depositRows(effective, view, faction),
-              signed: ['Germany: deposits supply double', ...effective.supplied.parts.slice(effective.deposits?.length ?? 0).map(([label]) => label)],
-              noDeposit: noDepositText(effective, chip.missing),
-              rule: supplyRuleText(s.resource, faction),
-            };
-          });
-          expect(call<unknown[]>(view, { m: 'supply', orders, errors: errs }), `${save.name} supply with orders (player ${view.me})`).toEqual(ts);
-        };
+        const run = (errs: { index: number; message: string }[]) =>
+          expect(call<unknown[]>(view, { m: 'supply', orders, errors: errs }), `${save.name} stockpiles with orders (player ${view.me})`).toEqual(webTips(view, orders, errs));
         run([]);
         if (orders.length > 1) run([{ index: orders.length - 1, message: 'Rejected' }]);
         checked += 1;
       }
     }
+    expect(tips, 'stockpile tips compared').toBeGreaterThan(0);
     expect(checked, 'views with queued orders compared').toBeGreaterThan(0);
   }, 300_000);
 
@@ -592,70 +548,6 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
     }
     expect(mates, 'teammates compared').toBeGreaterThan(0);
   }, 300_000);
-
-  it('Industry supply entries match Rust client_call', () => {
-    const baseView = views(list[0]!.text)[0]!;
-    const baseUnit = baseView.units.find((u) => u.owner === baseView.me && u.military)!;
-    const trench: UnitView = {
-      ...baseUnit,
-      kind: 'TrenchInfantry',
-      strength: 45,
-      ranged: 0,
-      range: 0,
-      unsupplied: null,
-      unsupplied_steel: false,
-      unsupplied_loss: undefined,
-    };
-    const indView: PlayerView = {
-      ...baseView,
-      rule_experiments: { ...baseView.rule_experiments, industry: true },
-      industry: { steel_supply: 0, steel_used: 1, machines_supply: 0, machines_used: 1, factory_cities: [], active_corridors: [] },
-      research: { ...baseView.research, era: 5, era_name: 'Machine Age' },
-      units: [trench],
-      supply: [
-        { resource: 'Iron', revealed: true, revealed_by: 'IronWorking', supplied: { total: 4, parts: [['Iron deposit', 4]] }, used: { total: 1, parts: [['Trench Infantry', 1]] }, idle: [], held: [], spare: 3 },
-        { resource: 'Oil', revealed: true, revealed_by: 'Combustion', supplied: { total: 2, parts: [['Oil field', 2]] }, used: { total: 0, parts: [] }, idle: [], held: [], spare: 2 },
-      ],
-    };
-
-    const rustSupply = call<{ chip: { resource: string; short: boolean }; users: { label: string; targets: unknown[] }[]; spareText: string }[]>(indView, { m: 'supply' });
-    const ironTip = rustSupply.find((t) => t.chip.resource === 'Iron')!;
-    const oilTip = rustSupply.find((t) => t.chip.resource === 'Oil')!;
-    expect(ironTip.spareText).toContain('Forges');
-    expect(oilTip.spareText).toContain('Early Tanks or Biplanes');
-    expect(oilTip.spareText).not.toContain('Stock Exchanges');
-    const faction = indView.players.find((p) => p.id === indView.me)?.faction;
-    expect(ironTip.spareText).toBe(spareText(indView.supply![0]!, indView.research.era, faction, true));
-    expect(oilTip.spareText).toBe(spareText(indView.supply![1]!, indView.research.era, faction, true));
-
-    // Oil chip short warning parity: Steel/Factory-limited Machines must NOT mark Oil short,
-    // while genuinely Oil-limited Machines MUST mark Oil short in both Rust and web.
-    const ownCity = baseView.cities.find((c) => c.owner === baseView.me && c.detail)!;
-    const baseOpt = ownCity.detail!.options[0]!;
-    const checkOilShort = (blocker: string, expectedShort: boolean) => {
-      const oilView: PlayerView = {
-        ...indView,
-        supply: [
-          indView.supply![0]!,
-          { resource: 'Oil', revealed: true, revealed_by: 'Combustion', supplied: { total: 2, parts: [['Oil field', 2]] }, used: { total: 2, parts: [['Early Tank', 2]] }, idle: [], held: [], spare: 0 },
-          { resource: 'Silicon', revealed: true, revealed_by: 'AutonomousSystems', supplied: { total: 3, parts: [['Silicon', 3]] }, used: { total: 0, parts: [] }, idle: [], held: [], spare: 3 },
-        ],
-        cities: baseView.cities.map((c) => c.id !== ownCity.id ? c : {
-          ...c,
-          detail: {
-            ...c.detail!,
-            options: [{ ...baseOpt, item: { kind: 'Unit', unit: 'EarlyTank' }, supply_need: 'Oil', resource_blocker: blocker }],
-          },
-        }),
-      };
-      const rustOil = call<{ chip: { resource: string; short: boolean } }[]>(oilView, { m: 'supply' }).find((t) => t.chip.resource === 'Oil')!;
-      const webOil = supplyChip(oilView, oilView.supply![1]!);
-      expect(rustOil.chip.short).toBe(expectedShort);
-      expect(webOil.short).toBe(expectedShort);
-    };
-    checkOilShort('No Machines to spare: build another working Factory.', false);
-    checkOilShort('No Machines to spare: all 2 of your Oil are in use.', true);
-  });
 
   it('agrees on Provinces & Outposts pending_decisions before and after Occupy', () => {
     const first = views(list[0]!.text)[0]!;

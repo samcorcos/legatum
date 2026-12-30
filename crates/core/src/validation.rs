@@ -94,6 +94,12 @@ pub fn check_state(state: &GameState) -> Result<(), String> {
         {
             return Err(format!("Player {} counters are out of range", p.id.0));
         }
+        if p.reserve.values().any(|n| !(0..=MAX_STORED).contains(n)) {
+            return Err(format!(
+                "Player {} works' reserves are out of range",
+                p.id.0
+            ));
+        }
         if p.stock.values().any(|n| !(1..=MAX_STORED).contains(n)) {
             return Err(format!("Player {} stockpiles are out of range", p.id.0));
         }

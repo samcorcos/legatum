@@ -177,12 +177,7 @@ fn a_build_in_progress_holds_its_iron_and_gives_it_back_when_replaced() {
     stock(&mut s, P0, &[(SupplyKind::Iron, 20)]);
     let errors = validate_orders(&s, P0, &[start(a), start(b), start(c)]);
     assert_eq!(errors.iter().map(|e| e.index).collect::<Vec<_>>(), vec![2]);
-    assert!(
-        errors[0]
-            .message
-            .contains("you have 20, with 20 set aside for builds in progress"),
-        "{errors:?}"
-    );
+    assert!(errors[0].message.contains("you have 0 free"), "{errors:?}");
     assert!(
         errors[0].message.contains("cannot start Reisläufer"),
         "{errors:?}"

@@ -149,21 +149,21 @@ describe('a tech card states a unit once', () => {
   const cardOf = (tech: Parameters<typeof techCardUnlocks>[1], faction: Faction) =>
     techCardUnlocks({ unlocks: unitsOf(tech).map((unit) => unlockOf(tech, unit, faction)) } as ResearchView, tech, faction);
 
-  it('gives the same supply on the Tank row and hover, under the active rules', () => {
+  it('gives the same cost on the Tank row and hover, under the active rules', () => {
     const tech = 'ArmouredWarfare';
     const view = { unlocks: [unlockOf(tech, 'Tank', 'India')] } as ResearchView;
     for (const industry of [false, true]) {
       const row = techCardUnlocks(view, tech, 'India', industry).find((u) => u.label === 'Tank')!;
-      expect(row.supply).toBe(industry ? 'Uses 1 Machines' : 'Uses 1 Oil');
-      expect(unlockHover(row, 'India', industry)).toMatchObject({ supply: industry ? expect.stringMatching(/Uses 1 Machines.*working Factory.*1 Steel.*1 Oil/) : row.supply });
+      expect(row.supply).toBe(industry ? 'Costs 10 Machines' : 'Costs 10 Oil');
+      expect(unlockHover(row, 'India', industry)).toMatchObject({ supply: industry ? expect.stringMatching(/Costs 10 Machines.*working Factory.*1 Steel.*1 Oil/) : row.supply });
     }
   });
 
-  it('keeps both supplies apart from the aircraft’s own rule', () => {
+  it('keeps the cost apart from the aircraft’s own rule', () => {
     const tech = 'StealthTechnology';
     const view = { unlocks: [unlockOf(tech, 'StealthFighter', 'India')] } as ResearchView;
     const row = techCardUnlocks(view, tech, 'India', true).find((u) => u.label === 'Stealth Fighter')!;
-    expect(row.supply).toBe('Uses 1 Microchip');
+    expect(row.supply).toBe('Costs 10 Microchips');
     expect(row.notes.join(' ')).not.toContain('Silicon');
     expect(unlockHover(row, 'India', true)).toMatchObject({
       supply: expect.stringContaining(row.supply!), rule: expect.any(String),

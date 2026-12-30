@@ -192,7 +192,7 @@ export type BuildingKind =
 /** One manufactured strategic material in Industry (Beta). */
 export type ManufacturedGood = 'Steel' | 'Munitions' | 'Machines' | 'Microchips';
 
-/** Unified direct strategic supply kind shown on build, unit, upgrade, and aircraft cards. */
+/** A material a build, purchase, upgrade or Siege can cost: a strategic resource or a good made from them. */
 export type SupplyKind = Resource | ManufacturedGood;
 /** Declaration order is research order: five or six per era, nine eras (core `eras::TECHS`). `Cannonry` is the
  * Industrial-era "Ballistics". */
@@ -318,7 +318,7 @@ export interface TileView {
   road?: number;
   /** River edges along this tile's hex borders (core `Tile::river`): bit d marks a river along the edge shared with neighbour d. Public on explored tiles. Absent = no river. */
   river?: number;
-  /** Own non-city-centre tile occupied by an enemy military unit or barbarian camp: yields and strategic supply from this tile are 0 while occupied. */
+  /** Own non-city-centre tile occupied by an enemy military unit or barbarian camp: yields and strategic resources from this tile are 0 while occupied. */
   blocked?: boolean;
 }
 
@@ -365,7 +365,7 @@ export interface WonderPreview { tile: Hex; lost: Yields }
 export type Resource = 'Wheat' | 'Cattle' | 'Stone' | 'Copper' | 'Fish' | 'Iron' | 'Niter' | 'Coal' | 'Oil' | 'Silicon';
 export type ResourceClass = 'Bonus' | 'Strategic';
 
-/** One supplying deposit (core `resources::DepositView`). */
+/** One deposit inside your borders (core `resources::DepositView`). */
 interface DepositView {
   hex: Hex;
   city: CityId | null;
@@ -373,34 +373,25 @@ interface DepositView {
   pillaged?: boolean;
   blocked?: boolean;
   unguarded_outpost?: boolean;
+  /** What it pays each turn. */
   supply: number;
 }
 
-/** One strategic supply as its owner sees it (the top bar chip "Iron 1/6" spare/total). */
-export interface SupplyView {
-  resource: Resource;
-  revealed_by: TechId | null;
+/** One stockpile as its owner sees it (core `stockpile::StockpileView`): a strategic resource, or in Industry a good made from them. */
+export interface StockpileView {
+  kind: SupplyKind;
+  /** The technology that reveals a resource; omitted for goods. */
+  revealed_by?: TechId | null;
   revealed: boolean;
-  /** What the deposits give, one line per deposit ("Iron near Lugano, with a Mine": 3). */
-  supplied: Breakdown;
-  /** The same deposits as data, so the tooltip names each by its tile. Omitted when empty. */
+  held: number;
+  /** What the builds in progress have set aside out of `held`. Omitted when 0. */
+  set_aside?: number;
+  /** What it gains or loses at the end of this turn, one line per source ("Iron near Lugano, with a Mine": 3). */
+  income: Breakdown;
+  /** How to earn it when nothing comes in, or the technology that reveals it. */
+  hint: string;
+  /** The deposits as data, so the tooltip can show each on the map. Omitted when empty. */
   deposits?: DepositView[];
-  /** What uses it, one line per building or group of units ("Forge in Lugano": 1). */
-  used: Breakdown;
-  /** Users short of supply, newest first: they yield nothing (buildings) or fight weaker (units). */
-  idle?: string[];
-  /** Builds in progress holding supply for when they finish ("Forge in Bern"). */
-  held?: string[];
-  /** Imports your deals promise that don't arrive this turn, by seller (core `UndeliveredImport`). Omitted when none. */
-  undelivered?: { from: PlayerId; amount: number; road_blocked?: boolean }[];
-  /** Supply left for one more user: supplied − used − held. */
-  spare: number;
-}
-
-/** A building tier yielding nothing for lack of strategic supply. */
-interface IdleBuilding {
-  building: BuildingKind;
-  resource: Resource;
 }
 
 export type Automation = 'Explore';
@@ -458,25 +449,13 @@ export interface UnitView {
   upgrade_to?: UnitKind | null;
   upgrade_steps?: UnitKind[];
   upgrade_breakdown?: Breakdown | null;
-  /** Own units: the strategic supply the upgrade also uses (Phalangite→Pikeman: 1 Iron). */
+  /** Own units: the strategic resource the upgrade also costs (Phalangite→Pikeman: Iron). */
   upgrade_need?: Resource | null;
-  /** Industry (Beta) (#3691): direct strategic supply kinds newly required by this upgrade. */
+  /** Every material the upgrade costs: the ones the new unit needs and the old one didn't. */
   upgrade_supply_needs?: SupplyKind[];
-  /** Any visible unit short of the supply it needs: it fights weaker until supply returns. */
-  unsupplied?: Resource | null;
-  /** Industry (Beta) (#3691): manufactured good (Steel, Munitions, Machines) this unit is short of. */
-  unsupplied_manufactured?: ManufacturedGood | null;
-  also_unsupplied?: ManufacturedGood | null;
-  /** Industry (Beta) (#3691): true when this unit's optional Siege is short of Steel. */
-  unsupplied_siege_steel?: boolean;
-  /** Industry (Beta) (#3333): true whenever `unsupplied_manufactured` or `unsupplied_siege_steel` is set. */
-  unsupplied_steel?: boolean;
-  /** The strength an unsupplied unit loses in every fight: show `strength - unsupplied_loss`, "27, was 36: no Iron". */
-  unsupplied_loss?: number | null;
-  /** Own units from a save made before the era rule: they need no supply until upgraded. */
-  /** Own units: why the upgrade can't take the supply it needs now (the build card's sentence). */
+  /** Own units: why the upgrade can't be paid for in materials now (the build card's sentence). */
   upgrade_supply_blocker?: string | null;
-  /** Own units whose upgrade stops short of the newest researched unit for want of supply (core `UpgradeHeldBack`): that unit, the resource it needs, and why it can't be supplied. */
+  /** Own units whose upgrade stops short of the newest researched unit for want of a material (core `UpgradeHeldBack`): that unit, the resource it needs, and why it can't be paid for. */
   upgrade_held_back?: { to: UnitKind; need: Resource; supply_need?: SupplyKind | null; reason: string } | null;
   /** Full researched upgrade path and price quote when `upgrade_to` stopped short at turn start, so queued disbands can project the unlocked upgrade. */
   upgrade_full_plan?: { to: UnitKind; steps: UnitKind[]; breakdown: Breakdown } | null;
@@ -512,7 +491,6 @@ export interface ProductionOption {
   /** Strategic Industry forecasts supplied by the engine for these two buildings only. */
   fertilizer_food?: number;
   fertilizer_farms?: Hex[];
-  plant_machines_after?: number;
   item: ProductionItem;
   cost: number;
   /** Progress this item would have if selected now: its own progress when active, else its
@@ -527,11 +505,11 @@ export interface ProductionOption {
   buy_quote?: { production: Breakdown; gold_percent: number; discount_percent?: number; additional_settler_production: number } | null;
   yields: CityYields;
   turns: number;
-  /** Strategic supply the item uses (1 of this resource) for as long as it exists. */
+  /** The strategic resource the item costs. */
   supply_need?: Resource | null;
-  /** Industry (Beta) (#3691): direct strategic supply kinds this item consumes. */
+  /** Every material the item costs, 10 of each. */
   supply_needs?: SupplyKind[];
-  /** Why it can't start now for lack of that supply, with how to get more. It can still be queued. */
+  /** Why it can't start now for want of a material, and when it can. It can still be queued. */
   resource_blocker?: string | null;
   /** A unit with nowhere to stand (an aircraft: no hangar slot) now, so it waits in the queue. Unlike `buy_block`, no other reason hides it. */
   no_room?: boolean;
@@ -611,9 +589,6 @@ export interface CityDetail {
   idle_production_waste: number;
   buy_cost: number | null;
   buildings: BuildingKind[];
-  /** Building tiers idle for lack of strategic supply: they yield nothing until it returns. */
-  idle_buildings?: IdleBuilding[];
-  /** Buildings from a save made before the era rule: they need no supply. */
   options: ProductionOption[];
   /** Researched units and buildings this city can't choose now (Settler at population 1,
    * population gates, missing lower tier), with the reason. world wonders are not listed. */
@@ -947,7 +922,7 @@ export interface PeaceProposal {
   /** Deals: Gold per turn paid for 30 turns after the treaty takes effect. Same sign convention as `gold`. Omitted when 0. */
   gold_per_turn?: number;
   food_per_turn?: number;
-  /** Deals: strategic resource supply leased for 30 turns after the deal takes effect. Positive: proposer supplies recipient; negative: recipient supplies proposer. Omitted when empty. */
+  /** Deals: strategic resources that change hands once, when the deal takes effect. Positive: the proposer sends them; negative: the recipient does. Omitted when empty. */
   resources?: ResourceTerm[];
   /** Peace only: the teams that have agreed so far, the proposer first. A Peace binds only its two named teams. */
   consents?: TeamId[];
@@ -999,7 +974,7 @@ export interface LimitedWarsView {
 }
 /** One city a settlement moved or returned (core `limited_wars::SettledCity`). */
 export interface SettledCity extends SettlementClaim { name: string; to: PlayerId }
-/** One strategic resource supply lease term in a diplomatic offer (core `diplomacy::ResourceTerm`). */
+/** An amount of one strategic resource in a diplomatic offer (core `diplomacy::ResourceTerm`). */
 export interface ResourceTerm {
   resource: Resource;
   amount: number;
@@ -1009,14 +984,6 @@ export interface ActiveGptDeal {
   from: PlayerId;
   to: PlayerId;
   gold_per_turn: number;
-  turns_left: number;
-}
-/** An active 30-turn strategic resource supply lease from a signed diplomatic deal (core `diplomacy::ActiveResourceDeal`). */
-export interface ActiveResourceDeal {
-  from: PlayerId;
-  to: PlayerId;
-  resource: Resource;
-  amount: number;
   turns_left: number;
 }
 /** A war that begins for `team` against `enemy` because Alliances make each side one. */
@@ -1128,14 +1095,8 @@ export interface DiplomacyView {
   offer_gpt_cap?: number;
   exportable_food?: [PlayerId, number][];
   effective_food_transfers?: [PlayerId, number][];
-  /** Active strategic resource supply leases involving this team. Omitted when none. */
-  resource_deals?: ActiveResourceDeal[];
-  /** Public spare strategic resource supply per met living empire (mutually revealed resources only). Omitted when empty. */
+  /** What each met living empire could sell now, for resources both have revealed (the viewer's own entry too). Omitted when empty. */
   spare_supply?: Record<number, Partial<Record<Resource, number>>>;
-  /** Renewal-inclusive exportable spare per met supplier with an expiring lease (`turns_left <= 5`) to `me`. */
-  renewable_import_spare?: Record<number, Partial<Record<Resource, number>>>;
-  /** Extra export capacity `me` unlocks specifically when renewing expiring leases to each met buyer. */
-  renewable_export_credit?: Record<number, Partial<Record<Resource, number>>>;
   /** Deals are on in this game (core `GameSetup::deals`). Omitted when off. */
   deals?: boolean;
   actions: DiplomaticAction[];
@@ -1233,9 +1194,7 @@ export interface ArmyContribution {
   strength: number;
   ranged: number;
   level: number;
-  unsupplied: boolean;
   promotion_bonus: number;
-  supply_penalty: number;
   combat_strength: number;
   full_health: number;
   hp: number;
@@ -1252,39 +1211,12 @@ export interface CorridorView {
   blocked_at?: Hex | null;
 }
 
-/** Viewer's own Industry (Beta) supply & corridor state (`core::industry::IndustryView`). */
+/** Viewer's own working Industry (Beta) buildings and corridors (`core::industry::IndustryView`). */
 export interface IndustryView {
-  steel_supply: number;
-  steel_used: number;
-  steel_direct_used?: number;
-  steel_reserved?: number;
-  steel_idle?: number;
-  munitions_supply?: number;
-  munitions_used?: number;
-  munitions_reserved?: number;
-  munitions_idle?: number;
-  niter_for_munitions?: number;
-  coal_available?: number;
-  machines_supply: number;
-  machines_used: number;
-  machines_reserved?: number;
-  machines_idle?: number;
-  microchips_supply?: number;
-  microchips_used?: number;
-  microchips_reserved?: number;
-  microchips_idle?: number;
-  chip_fab_cities?: CityId[];
-  building_chip_fab?: boolean;
-  silicon_available?: number;
-  nuclear_fission?: boolean;
-  steel_for_machines?: number;
-  oil_available?: number;
   forge_cities?: CityId[];
   munitions_cities?: CityId[];
   factory_cities?: CityId[];
-  building_forge?: boolean;
-  building_munitions_works?: boolean;
-  building_factory?: boolean;
+  chip_fab_cities?: CityId[];
   active_corridors?: CorridorView[];
 }
 
@@ -1382,9 +1314,9 @@ export interface PlayerView {
   barbarian_camps?: BarbarianCampView[];
   players: PlayerPublic[];
   economy: EconomyView;
-  /** Strategic supply, one per strategic resource, revealed or not. */
-  supply?: SupplyView[];
-  /** Industry (Beta) supply & road-corridor state (`core::industry::IndustryView`); omitted in standard games. */
+  /** Every stockpile: the strategic resources, revealed or not, then in Industry the goods. */
+  stockpiles?: StockpileView[];
+  /** Industry (Beta) works and road corridors (`core::industry::IndustryView`); omitted in standard games. */
   industry?: IndustryView | null;
   research: ResearchView;
   /** The newest World Age, 1-based (public; core `GameState::world_age`): it opens a chapter of missions for everyone. */
@@ -1407,7 +1339,7 @@ export interface PlayerView {
   caravans?: { path: number[]; load: number; era: number }[];
   /** Your team's aircraft, each in one city's hangar (never on the map). */
   aircraft?: AircraftView[];
-  /** Rival aircraft currently visible in a city's hangar; no private health or supply. */
+  /** Rival aircraft currently visible in a city's hangar; no private health. */
   air_sightings?: AirSightingView[];
   /** Aircraft previously seen in hangars or reported in a battle; the base may be unknown. */
   air_contacts?: AirContactView[];
@@ -1576,7 +1508,7 @@ export type Order =
   | { type: 'BuyTile'; city: CityId; tile: Hex }
   /** Buy Siege for a land military unit in own territory: its attacks do full damage to enemy Walls up to its owner's Siege level, until it is removed (core `rules::siege`). */
   | { type: 'UpgradeSiege'; unit: UnitId }
-  /** Take equipped Siege off a unit in own territory, which frees its Iron (core `rules::siege`). */
+  /** Take equipped Siege off a unit in own territory. What it cost is not returned (core `rules::siege`). */
   | { type: 'RemoveSiege'; unit: UnitId }
   /** Choose one of the two A/B veteran specializations for a ground combat unit (core `Order::PromoteUnit`). */
   | { type: 'PromoteUnit'; unit: UnitId; perk: VeteranPerk }
@@ -1636,9 +1568,6 @@ export type RuinReward =
   | { kind: 'Science'; amount: number; research: RuinResearch | null }
   | { kind: 'Population'; city: CityId; amount: number; population: number; yields: Yields }
   | { kind: 'FreeScout'; unit: UnitId };
-
-export type ShortageReason =
-  | { kind: 'Undelivered' | 'LeasedOut' | 'InactiveDeposits' | 'NoDeposit' };
 
 export type Event =
   | { type: 'WonderDiscovered'; owner: PlayerId; at: Hex; wonder: Wonder; gold: number; science: number }
@@ -1776,16 +1705,6 @@ export type Event =
   | { type: 'BarbarianCampCleared'; camp: number; at: Hex; by: PlayerId; unit: UnitId | null; gold: number; bombed?: boolean; food?: FoodReward | null }
   /** A strategic source became usable near `city` (or, with no city, a tech revealed it with none in your borders). */
   | { type: 'ResourcesRevealed'; player: PlayerId; resource: Resource; city: CityId | null; sources: number; supply: number }
-  /** The number of your buildings and units idle for lack of `resource` changed (0: supply covers every user again). */
-  | { type: 'SupplyShortage'; reason?: ShortageReason; player: PlayerId; resource: Resource; idle: number; supplied: number; used: number }
-  /** Industry (Beta) (#3333, #3691): Steel-using units idle for lack of Steel. */
-  | { type: 'SteelShortage'; player: PlayerId; idle: number; supplied: number; used: number }
-  /** Industry (Beta) (#3691): Munitions-using units idle for lack of Munitions. */
-  | { type: 'MunitionsShortage'; player: PlayerId; idle: number; supplied: number; used: number }
-  /** Industry (Beta) (#3691): Machines-using units and aircraft idle for lack of Machines. */
-  | { type: 'MachinesShortage'; player: PlayerId; idle: number; supplied: number; used: number }
-  | { type: 'MicrochipsShortage'; player: PlayerId; idle: number; supplied: number; used: number }
-  | { type: 'ResourceLeaseExpiring'; player: PlayerId; from: PlayerId; resource: Resource; amount: number; turns_left: number }
   | { type: 'UnitPromoted'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; level: number; healed: number; at: Hex }
   | { type: 'UnitSpecialized'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; perk: VeteranPerk; at: Hex }
   | { type: 'UnitNamed'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; name: string; deed: NameDeed; place: string; at: Hex }
@@ -1934,7 +1853,7 @@ export interface GameSetup {
   deals?: boolean;
   /** Blitz (decision 2026-12/18): the engine sets the 40-turn limit and the Blitz rules itself. Omitted for a standard game. */
   blitz?: boolean;
-  /** Industry (Beta) (#3333): uneven Coal/Oil fields, Steel & Machines supply, and road corridors. Omitted when off. */
+  /** Industry (Beta) (#3333): uneven Coal/Oil fields, Steel and Machines, and road corridors. Omitted when off. */
   industry?: boolean;
   /** Core rule experiments (only the switches the app reads); omitted when all default. */
   rule_experiments?: RuleSwitches;
@@ -1986,7 +1905,7 @@ export interface AircraftView { id: UnitId; owner: PlayerId; kind: UnitKind; cit
   /** The two air promotions ready to choose, if any (`Order::PromoteUnit`, a free action). */ promotion_choices?: [VeteranPerk, VeteranPerk] | null;
   /** Its nose-art name, earned with its third air promotion or chosen by its owner. */ name?: string | null;
   /** Strikes and air duels fought, enemy units destroyed. */ record?: BattleRecord;
-  upgrade_cost?: number | null; upgrade_options?: AircraftUpgradeOption[]; unsupplied?: Resource | null; unsupplied_manufactured?: ManufacturedGood | null; also_unsupplied?: ManufacturedGood | null; unsupplied_steel?: boolean; /** What it regains on a turn it rests in its hangar (no order, no interception). */ resting_heal?: Breakdown }
+  upgrade_cost?: number | null; upgrade_options?: AircraftUpgradeOption[]; /** What it regains on a turn it rests in its hangar (no order, no interception). */ resting_heal?: Breakdown }
 export interface AirSightingView { owner: PlayerId; kind: UnitKind; city: CityId }
 export interface AirContactView { owner: PlayerId; kind?: UnitKind | null; turn: number; city?: CityId | null }
 

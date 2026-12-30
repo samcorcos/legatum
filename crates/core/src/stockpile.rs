@@ -12,6 +12,7 @@
 //! - **Trade.** A deal moves a lump once, when it is signed (`diplomacy::add_deal_resources`).
 
 use crate::economy::Reason;
+use crate::experiments::RuleExperiments;
 use crate::industry::{self, SupplyKind};
 use crate::kind_set::KindSet;
 use crate::resources::{self, Deposit, Resource};
@@ -23,13 +24,19 @@ use std::collections::BTreeMap;
 /// What one use of a material costs.
 pub const COST: i32 = 10;
 
-/// What the works leave of each material: enough for one use.
+/// What the works leave of each material unless the player says otherwise ([`reserve`]): enough
+/// for one use.
 pub const KEPT: i32 = COST;
 
 pub type Stock = BTreeMap<SupplyKind, i32>;
 
 pub fn held(player: &Player, kind: SupplyKind) -> i32 {
     player.stock.get(&kind).copied().unwrap_or(0)
+}
+
+/// What the works leave of `kind`, so a player can save up more than one use.
+pub fn reserve(player: &Player, kind: SupplyKind) -> i32 {
+    player.reserve.get(&kind).copied().unwrap_or(KEPT)
 }
 
 fn item_kinds(state: &GameState, p: PlayerId, item: ProductionItem) -> Vec<SupplyKind> {
@@ -112,6 +119,13 @@ pub fn pay_upgrade(state: &mut GameState, p: PlayerId, from: UnitKind, to: UnitK
 pub fn pay_siege(state: &mut GameState, p: PlayerId) {
     if let Some(kind) = industry::siege_supply_kind(state.setup.rule_experiments) {
         pay(state, p, &[kind]);
+    }
+}
+
+/// Removing Siege gives back what it cost.
+pub fn return_siege(state: &mut GameState, p: PlayerId) {
+    if let Some(kind) = industry::siege_supply_kind(state.setup.rule_experiments) {
+        add(state, p, kind, COST);
     }
 }
 
@@ -236,10 +250,21 @@ fn item_check<R: Reason>(
         .or_else(|| input_shortage(state, p, item, except, rows))
 }
 
-/// What a new Munitions Works or Chip Fab works with. Neither costs materials, and neither may be
-/// started or bought before it has every input (#3967, #4158).
-pub fn works_inputs(techs: &KindSet<TechId>, item: ProductionItem) -> Vec<SupplyKind> {
+/// What a new Factory, Munitions Works or Chip Fab works with. None of them costs materials, and
+/// none may be started or bought before it has every input (#3967, #4158). A Factory waits only for
+/// Steel: it adds Production before Combustion gives its Oil a use. A Forge costs Iron already.
+pub fn works_inputs(
+    rules: RuleExperiments,
+    techs: &KindSet<TechId>,
+    item: ProductionItem,
+) -> Vec<SupplyKind> {
+    if !rules.industry {
+        return Vec::new();
+    }
     let good = match item {
+        ProductionItem::Building {
+            building: BuildingKind::Factory,
+        } => return vec![SupplyKind::Steel],
         ProductionItem::Building {
             building: BuildingKind::MunitionsWorks,
         } => SupplyKind::Munitions,
@@ -265,7 +290,7 @@ fn input_shortage<R: Reason>(
     except: Option<CityId>,
     rows: Option<&[StockpileView]>,
 ) -> Option<R> {
-    let mut low = works_inputs(&state.player(p).techs, item);
+    let mut low = works_inputs(state.setup.rule_experiments, &state.player(p).techs, item);
     low.retain(|&kind| !has_input(free(state, p, kind, except), 0));
     if low.is_empty() {
         return None;
@@ -286,10 +311,11 @@ fn input_shortage<R: Reason>(
     }))
 }
 
-/// "Needs more Niter: you have 4 free, and no more is coming in." Shared with the client.
+/// "Needs more Niter: you have 4 free. Bring a Niter deposit inside your borders." Shared with the
+/// client.
 pub fn input_text(kind: SupplyKind, free: i32, hint: &str) -> String {
     format!(
-        "Needs more {}: you have {} free, and no more is coming in. {hint}",
+        "Needs more {}: you have {} free. {hint}",
         kind.name(),
         free.max(0)
     )
@@ -358,11 +384,12 @@ pub fn shortage_text(
     income: i32,
     hint: &str,
 ) -> String {
-    let mut text = format!("Needs {COST} {}: you have {held}", kind.name());
-    if set_aside > 0 {
-        text += &format!(", with {set_aside} set aside for builds in progress");
-    }
-    text += ". ";
+    let have = if set_aside > 0 {
+        format!("{} free", (held - set_aside).max(0))
+    } else {
+        held.to_string()
+    };
+    let mut text = format!("Needs {COST} {}: you have {have}. ", kind.name());
     if income > 0 {
         let turns = (COST - held + set_aside + income - 1) / income;
         text += &format!(
@@ -392,17 +419,16 @@ fn source_hint(state: &GameState, p: PlayerId, kind: SupplyKind, deposits: &[Dep
     }
     let recipe = recipe(player, kind);
     let works = crate::data::building_name_for(player.faction, recipe.works);
-    let inputs: Vec<String> = recipe
-        .inputs
-        .iter()
-        .map(|(k, n)| format!("{n} {}", k.name()))
-        .collect();
+    let inputs: Vec<&str> = recipe.inputs.iter().map(|(k, _)| k.name()).collect();
+    let (last, rest) = inputs.split_last().expect("works have inputs");
+    let inputs = if rest.is_empty() {
+        (*last).to_string()
+    } else {
+        format!("{} and {last}", rest.join(", "))
+    };
     format!(
-        "{} turns {} into {} {} each turn, once you hold more than {KEPT} of each.",
-        capitalised(&resources::with_article_name(works)),
-        inputs.join(" and "),
-        recipe.output,
-        kind.name()
+        "{} makes it from {inputs}.",
+        capitalised(&resources::with_article_name(works))
     )
 }
 
@@ -529,7 +555,7 @@ fn income_from(
         let runs = recipe
             .inputs
             .iter()
-            .map(|(kind, n)| (free[kind] - KEPT) / n)
+            .map(|(kind, n)| (free[kind] - reserve(player, *kind)) / n)
             .fold(runs(state, p, good), i32::min);
         if runs <= 0 {
             continue;
@@ -565,6 +591,13 @@ pub(crate) fn collect(state: &mut GameState) {
     }
 }
 
+/// A build in progress that holds [`COST`] of a material.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetAside {
+    pub city: CityId,
+    pub item: ProductionItem,
+}
+
 /// One stockpile as its owner sees it (`PlayerView::stockpiles`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StockpileView {
@@ -578,6 +611,11 @@ pub struct StockpileView {
     /// Held for builds in progress.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub set_aside: i32,
+    /// The builds that hold it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub set_aside_by: Vec<SetAside>,
+    /// What the works leave alone ([`reserve`]).
+    pub keep: i32,
     /// The change at the end of this turn as things stand.
     pub income: Breakdown,
     /// How to earn it, or more of it.
@@ -620,6 +658,11 @@ pub fn views(state: &GameState, p: PlayerId) -> Vec<StockpileView> {
                 revealed: resource.is_none_or(|r| resources::known_to(rules, r, &player.techs)),
                 held: held(player, kind),
                 set_aside: set_aside(state, p, kind, None),
+                set_aside_by: builds_holding(state, p, kind, None)
+                    .into_iter()
+                    .map(|(city, item)| SetAside { city, item })
+                    .collect(),
+                keep: reserve(player, kind),
                 income: income.remove(&kind).unwrap_or_default(),
                 hint: source_hint(state, p, kind, &deposits),
                 deposits: resource.map_or_else(Vec::new, |r| {

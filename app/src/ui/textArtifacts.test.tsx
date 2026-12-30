@@ -35,16 +35,16 @@ it('the copy lint flags mechanics-speak, glossary synonyms, doubled words and lo
     'Military units (Scouts excepted) act.', 'Live: the VP is lost while the treasury is below it.', 'Each level adds 10% base strength.',
     'Needs population 2; costs 1 pop.', 'Within 5 hexes of the capital.', 'Spartan regiments march.', 'The the city grows.',
     'Build a War Shrine.', 'Already built in this family.', 'Nutrient Synthesis lowers growth cost.', 'The lowest axial coordinate wins.',
-    'You gain gold from ruins.', 'While at war, pay an enemy.', 'Moving and firing remain mutually exclusive.', 'Your Iron stockpile holds 4.', 'Coal: 60 stored, +2 Coal per turn.',
-    'Short of Iron: 2 users idle.', 'Iron: 4 in use of 2 supplied.', 'Your deposits supply 2 and 4 are in use.', 'Iron supply already counts.', 'Bring an Coal deposit inside your borders.',
-    'Iron supply: needs 1 spare, you have -2', 'The Ruhr Foundry gives +6 Production and -2 Food.', 'Costs -2 Food.', 'Needs 1 Iron: you have −1.', 'Guards 4 tiles against air strikes, or strikes within 5', 'Strikes within 5.',
+    'You gain gold from ruins.', 'While at war, pay an enemy.', 'Moving and firing remain mutually exclusive.', 'You have 2 spare Coal.',
+    '4 Iron in use.', 'A Pikeman uses 1 Iron.', 'Your unsupplied units fight weaker.', '+2 Iron supply when built.', 'Bring an Coal deposit inside your borders.',
+    'The Ruhr Foundry gives +6 Production and -2 Food.', 'Costs -2 Food.', 'Needs 10 Iron: you have −1.', 'Guards 4 tiles against air strikes, or strikes within 5', 'Strikes within 5.',
     'One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two twenty-three twenty-four twenty-five twenty-six twenty-seven twenty-eight twenty-nine thirty thirty-one.',
   ]) expect(copyIssuesIn(bad), bad).not.toEqual([]);
   for (const good of [
     'Each city earns +1 Gold a turn for every 2 population.', 'Every 100 Gold in your treasury earns +1 Gold a turn in interest.',
     'You lose the VP while your treasury is below 5,000 Gold.',
-    'Within 5 tiles of your capital.', 'While at War, build a Company.', 'A unit can move or fire in a turn, not both.', 'Each deposit supplies 2 Iron, 3 with a Mine.', 'Short of Iron: 2 buildings or units are idle.', 'Bring a Coal deposit inside your borders.', '+2 Production and +1 Iron supply when built.', 'Level 1.5 · 7 of 10 VP', 'Industry: −2 Food (Workshop, Ruhr Foundry).', 'Rounds 4-5 count twice.',
-    'Iron supply: needs 1 spare, you have none', 'Needs 60 Gold (you have 59)', 'Guards 4 tiles against air strikes, or strikes up to 5 tiles away', 'Upkeep: free (2 more free units)', 'Founds a city. Costs 1 population.',
+    'Within 5 tiles of your capital.', 'While at War, build a Company.', 'A unit can move or fire in a turn, not both.', 'Each deposit gives 2 Iron a turn, 3 with a Mine.', 'Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.', 'Each Forge uses 1 Iron a turn.', 'Bring a Coal deposit inside your borders.', '+2 Production and +1 Iron a turn when built.', 'Level 1.5 · 7 of 10 VP', 'Industry: −2 Food (Workshop, Ruhr Foundry).', 'Rounds 4-5 count twice.',
+    'Needs 60 Gold (you have 59)', 'Guards 4 tiles against air strikes, or strikes up to 5 tiles away', 'Upkeep: free (2 more free units)', 'Founds a city. Costs 1 population.',
   ]) expect(copyIssuesIn(good), good).toEqual([]);
 });
 

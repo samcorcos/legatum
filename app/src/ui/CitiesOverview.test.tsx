@@ -6,6 +6,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import type { PlayerView } from '../types';
 import { CitiesOverview } from './CitiesOverview';
+import { stockRow } from '../test/stockFixture';
 
 let host: HTMLDivElement;
 let root: Root;
@@ -145,10 +146,10 @@ it('reserves upgrade spending across units, keeps queued actions and disables ob
   expect(host.textContent).toContain('Observation only');
 });
 
-it('keeps aircraft upgrade choices separate and retains existing strategic supply', async () => {
+it('keeps aircraft upgrade choices separate and charges nothing more for the Oil they already cost', async () => {
   const view = await citiesView();
   view.economy.gold = 1000;
-  view.supply = [{ resource: 'Oil', spare: 0 }, { resource: 'Silicon', spare: 1 }] as PlayerView['supply'];
+  view.stockpiles = [stockRow('Oil', 0), stockRow('Silicon', 10)];
   view.aircraft = [{ id: 900, owner: view.me, kind: 'Biplane', city: view.cities[0].id, hp: 100,
     upgrade_options: [{ via: 'Fighter', to: 'Fighter', cost: 100 }, { via: 'Bomber', to: 'Bomber', cost: 120 }] }];
   await openOverview(view);
@@ -156,7 +157,7 @@ it('keeps aircraft upgrade choices separate and retains existing strategic suppl
   const row = host.querySelector('[data-unit="900"]')!;
   const buttons = [...row.querySelectorAll<HTMLButtonElement>('.army-upgrades button')];
   expect(buttons.map((b) => b.textContent)).toEqual(['Upgrade to Fighter', 'Upgrade to Bomber']);
-  // Both choices retain the Biplane's existing Oil allocation.
+  // The Biplane already paid its Oil, so neither choice costs more.
   expect(buttons.every((b) => !b.disabled)).toBe(true);
   act(() => row.querySelectorAll<HTMLButtonElement>('.army-upgrades button')[1].click());
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'UpgradeAircraft', plane: 900, to: 'Bomber' });

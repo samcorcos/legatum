@@ -3,7 +3,7 @@
 // they would accept. "What would it take?" fills in their lowest price. Opened from the leader
 // screen (Make a deal), Quick deals (a price) and Offer Peace.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { DEAL_GOLD_STEP, DEAL_GPT_STEP, FOOD_DEAL_TURNS, GPT_DEAL_TURNS, MAX_DEAL_GOLD, MAX_DEAL_GPT, MAX_DEAL_RESOURCE, RESOURCE_DEAL_TURNS } from '../deals';
+import { DEAL_GOLD_STEP, DEAL_GPT_STEP, FOOD_DEAL_TURNS, GPT_DEAL_TURNS, MAX_DEAL_GOLD, MAX_DEAL_GPT, MAX_DEAL_RESOURCE, DEAL_RESOURCE_STEP } from '../deals';
 import { kindReasons, useDealDraft, type DealDraft, type DealSide, type DealVerdict } from '../dealDraft';
 import { relationWith, treatyLabel } from '../diplomacy';
 import { useGame } from '../store';
@@ -111,10 +111,10 @@ export function Side({ title, crest, lead, gold, gpt, food, resources, addableRe
           key={r.resource}
           termKey={`res:${r.resource}`}
           label={`${title}: ${r.resource}`}
-          unit={`${r.resource}, ${RESOURCE_DEAL_TURNS} turns`}
+          unit={r.resource}
           value={r.amount}
           max={Math.min(r.max, MAX_DEAL_RESOURCE)}
-          step={1}
+          step={DEAL_RESOURCE_STEP}
           resource={r.resource}
           onChange={(n) => onResource(r.resource, n)}
           onRemove={() => onResource(r.resource, 0)}
@@ -128,8 +128,8 @@ export function Side({ title, crest, lead, gold, gpt, food, resources, addableRe
       {food && !food.amount && <button type="button" className="dt-add-btn" data-testid={`${testId}-add-food`} onClick={() => { food.setAmount(1); }}><TradeIcon item="Food" size={27} />+ Food a turn{food.spare !== undefined && ` (${food.spare} spare)`}</button>}
       {gpt <= 0 && onGpt && <button type="button" className="dt-add-btn" onClick={() => onGpt(startGpt)}><TradeIcon item="Gold" size={27} />+ Gold a turn</button>}
       {addableResources.map((r) => (
-        <button key={r.resource} type="button" className="dt-add-btn dt-add-res" data-testid={`deal-add-${r.resource.toLowerCase()}`} onClick={() => onResource(r.resource, 1)}>
-          <TradeIcon item={r.resource} size={27} />+ {r.resource} <span className="dt-spare">({r.spare} spare)</span>
+        <button key={r.resource} type="button" className="dt-add-btn dt-add-res" data-testid={`deal-add-${r.resource.toLowerCase()}`} onClick={() => onResource(r.resource, r.start)}>
+          <TradeIcon item={r.resource} size={27} />+ {r.resource} <span className="dt-spare">({r.free} free)</span>
         </button>
       ))}
     </div>

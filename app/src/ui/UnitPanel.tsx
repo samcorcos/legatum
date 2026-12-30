@@ -11,8 +11,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useGame } from '../store';
 import { feel } from '../feel';
 import type { Faction, Order, PlayerView, UnitKind, UnitView } from '../types';
-import { UNSUPPLIED_STRENGTH_PERCENT } from '../resources';
-import { unsuppliedConverterHint, unsuppliedManufacturedGood, unsuppliedShortageName } from '../industry';
 import { improvementName } from '../improvements';
 import { ignoresRoughTerrain } from '../path';
 import { MovePips } from './MovePips';
@@ -51,26 +49,31 @@ export function disbandTip(saves: number | undefined): string {
 
 export { unitLead, type UnitLead } from './unitCardModel';
 import { useUnitCard } from './unitCardModel';
+import { useAdvisorCardOpen } from './advisorModel';
 
 export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) {
   const { scroll, overflow } = useScrollHint();
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = 0; }, [unit.id, scroll]);
-  const { quiet, mode, observerActive, mine, over, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, onWater, ground, canFortify, closed, owner, cityHere, roadOwner, onRoad, moves, moveBonus, level, idleLoss, fullStrength, teammate, exploring, pending, pendingPromote, veteranName, canRename, standing, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, lastShot, upgradeSavesIt, status, broken, why, gold, siegeGold, upgrade, fireLine, siegeBlocked, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, lead, primaryImprovement } = useUnitCard(unit, view);
+  const { quiet: disconnected, mode, observerActive, mine, over, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, onWater, ground, canFortify, closed, owner, cityHere, roadOwner, onRoad, moves, moveBonus, level, strength, teammate, exploring, pending, pendingPromote, veteranName, canRename, standing, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, lastShot, upgradeSavesIt, status, broken, why, gold, siegeGold, upgrade, fireLine, siegeBlocked, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, lead, primaryImprovement } = useUnitCard(unit, view);
+  // One main button on the screen: while the advisor's card is open its step leads, so the main order here keeps its place
+  // but not its fill (#4164).
+  const advised = useAdvisorCardOpen();
+  const quiet = disconnected || advised;
   // The disabled Found City button gives its own reason, so the Colonia line above it doesn't repeat it.
   const foundOffered = canFound && mine && !over && !doomed;
-  const improvements = <UnitImprovements unit={unit} view={view} check={upgrade} primary={primaryImprovement}
+  const improvements = <UnitImprovements unit={unit} view={view} check={upgrade} primary={advised ? null : primaryImprovement}
     pending={pending?.type} gold={gold} siegeGold={siegeGold} siegeBlocker={siegeBlocked} noSiege={doomed} />;
 
   // A Scout leads with it; any other land military unit has it beside Move, never as the primary.
   // A garrison held by the occupation lock is offered no movement orders, and exploring is one (its card leads with the lock).
   const exploreAction = canAutoExplore(unit.kind) && !locked && (
-    <Action label={exploring ? 'Stop auto-explore' : 'Auto-explore'} hotkey="E" primary={lead === 'explore'} active={exploring}
+    <Action label={exploring ? 'Stop auto-explore' : 'Auto-explore'} hotkey="E" primary={lead === 'explore' && !advised} active={exploring}
       onClick={toggleAutoExploreSelected}
       tip="Explore on its own. The unit steps back from known armies, rests when hurt and asks for orders when nothing is left to explore." />
   );
   const moveAction = movePrimary && !locked && (
     <Action label={mode === 'move' ? 'Cancel targeting' : unit.military && attacksInMelee(unit.kind) ? 'Move or attack' : 'Move'}
-      primary={lead === 'move'} onClick={toggleMoveSelected} active={mode === 'move'} hotkey={mode === 'move' ? 'Esc' : undefined}
+      primary={lead === 'move' && !advised} onClick={toggleMoveSelected} active={mode === 'move'} hotkey={mode === 'move' ? 'Esc' : undefined}
       tip="Choose a tile on the map. Your route and combat forecast appear before you click. Esc cancels targeting. You can also right-click a destination, or drag from the unit to plot a path." />
   );
 
@@ -113,25 +116,17 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
           )}
           {mine && isColoniaFounder(view, unit.id) && <p className="up-colonia" data-testid="unit-colonia"><Icon name="goal-colonia" size={14} /> Can found your Colonia Victrix{coloniaHere ? ' here' : ''}{coloniaHere ? '' : unit.hp < 100 ? (foundOffered ? '' : ' once at full health') : coloniaSiteKnown(view) === false ? `. No site known yet: it must be within ${COLONIA_REACH} tiles of a rival's land.` : ': gilt rings on the Settle lens mark the sites'}</p>}
         </div>
-        {status && <div className={`up-status ${broken ? 'bad' : pending ? 'pending' : exploring || unit.goto || standing || quiet ? 'standing' : ''}`}><Amounts text={status} />{broken && ' · won’t resolve'}</div>}
+        {status && <div className={`up-status ${broken ? 'bad' : pending ? 'pending' : exploring || unit.goto || standing || disconnected ? 'standing' : ''}`}><Amounts text={status} />{broken && ' · won’t resolve'}</div>}
         {locked && <p className="up-status-why up-lock" data-testid="occupation-lock"><Icon name="mark-lock" size={14} className="ui-mark" /> {occupationLead(view, unit)}</p>}
         {locked && <p className="up-status-why up-lock-note" data-testid="occupation-lock-note">{occupationNote(view, unit)}</p>}
         {broken && <p className="up-status-why" data-testid="unit-order-error">{why}</p>}
         {cityFire && <p className="up-status-why up-city-fire" role={doomed ? 'alert' : undefined} data-testid="unit-city-fire"><Icon name="ui-alert" size={12} className="ui-mark" /> {fireLine}</p>}
-        {(() => {
-          const mfg = unsuppliedManufacturedGood(unit);
-          if (unit.also_unsupplied && mfg) return <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied-steel"><Icon name="ui-alert" size={12} className="ui-mark" /> −{UNSUPPLIED_STRENGTH_PERCENT}%: short of {unsuppliedShortageName(unit)}.</p>;
-          if (unit.unsupplied && mfg) return <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied"><Icon name="ui-alert" size={12} className="ui-mark" /> Idle: short of {unit.unsupplied} and {mfg} ({unsuppliedConverterHint(mfg)}). It fights {UNSUPPLIED_STRENGTH_PERCENT}% weaker until supply returns.</p>;
-          if (unit.unsupplied) return <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied"><Icon name="ui-alert" size={12} className="ui-mark" /> Idle: you are short of {unit.unsupplied}. It fights {UNSUPPLIED_STRENGTH_PERCENT}% weaker until supply returns.</p>;
-          if (mfg) return <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied-steel"><Icon name="ui-alert" size={12} className="ui-mark" /> −{UNSUPPLIED_STRENGTH_PERCENT}%: no {mfg} supply — {unsuppliedConverterHint(mfg)}.</p>;
-          return null;
-        })()}
         {onRoad && <p className="up-status-why road" data-testid="open-road-note"><Icon name="building-yamrelaystation" size={14} /> The open road: {possessiveName(ownerName(view, roadOwner!))} Yam Relay Station lets every empire cross their land at Peace. If the Station changes hands this land closes behind you.</p>}
         {unit.military && unit.fortify > 0 && <Tip className="up-resting" content="Resting military units gain +3 defence per full turn without moving or fighting, up to +6. Movement or combat clears it.">Resting defence +{unit.fortify}</Tip>}
       </div>
       <div className="unit-panel-body" ref={scroll} tabIndex={overflow ? 0 : undefined} role="region" aria-label="Unit details and actions">
       <div className="up-stats">
-        <Tip content={ignoresWounds(owner?.faction, unit.kind) ? 'Health. Sparta infantry ignore wound strength penalties.' : 'Health. Strength drops by 1 per 10 health lost.'} className="up-stat">
+        <Tip content={ignoresWounds(owner?.faction, unit.kind) ? 'Health. Sparta’s melee units fight at full strength when wounded.' : 'Health. Strength drops by 1 per 10 health lost.'} className="up-stat">
           <span className="lbl">Health</span>
           <Bar value={unit.hp} max={100} color={healthColor(unit.hp / 100)} className="hp-bar" />
           <b>{unit.hp}</b>
@@ -142,11 +137,10 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
         </Tip>
         {unit.military && (
           <>
-            <Tip content={`Melee strength (attack and defence): ${unit.strength} for the unit${level ? `, promotion level ${level} +${strengthBonus(unit.strength, level)}` : ''}.${idleLoss ? ` No ${unsuppliedShortageName(unit) ?? 'supply'} supply: it fights ${UNSUPPLIED_STRENGTH_PERCENT}% weaker (−${idleLoss}) until supply returns.` : ''}`} className="up-stat">
+            <Tip content={`Melee strength (attack and defence): ${unit.strength} for the unit${level ? `, promotion level ${level} +${strengthBonus(unit.strength, level)}` : ''}.`} className="up-stat">
               <span className="lbl"><RingMedallion icon="unit-spearman" tone="neutral" size={22} />Strength</span>
-              <b className={idleLoss ? 'bad' : undefined} data-testid={idleLoss ? 'unit-strength-idle' : undefined}>{idleLoss ? fullStrength - idleLoss : fullStrength}</b>
+              <b>{strength}</b>
             </Tip>
-            {idleLoss > 0 && <div className="up-strength-was muted" data-testid="unit-strength-was">was {fullStrength}: no {unsuppliedShortageName(unit) ?? 'supply'}</div>}
           </>
         )}
         {mine && unit.sight != null && (
@@ -200,7 +194,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
                 tip={tip} />
             );
           })()}
-          {lead === 'ranged' && rangedAction(true)}
+          {lead === 'ranged' && rangedAction(!advised)}
           {/* A shot that isn't the lead sits with Move: one row in short windows. Blocked, it keeps a row for its reason. */}
           <div className="unit-movement-actions">{moveAction}{unit.kind !== 'Scout' && exploreAction}{rangedBeside && !rangedBlocked && rangedAction(false)}</div>
           {rangedBeside && rangedBlocked && rangedAction(false)}

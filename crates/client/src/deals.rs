@@ -102,7 +102,7 @@ pub fn gpt_for_viewer(view: &PlayerView, p: &PeaceProposal) -> i32 {
     }
 }
 
-/// An offer's leases from the viewer's side: positive the viewer receives (TS `resourcesForViewer`).
+/// An offer's resource terms from the viewer's side: positive the viewer receives (TS `resourcesForViewer`).
 pub fn resources_for_viewer(view: &PlayerView, p: &PeaceProposal) -> Vec<ResourceTerm> {
     let sign = if p.from == view.team { -1 } else { 1 };
     p.resources
@@ -385,7 +385,7 @@ pub fn offer_resources_forecast(
             let spare = if amount > cap {
                 String::new()
             } else {
-                format!(" You have {cap} to spare.")
+                format!(" You have {cap} free.")
             };
             out.push(Forecast {
                 tone: "cost",
@@ -393,12 +393,12 @@ pub fn offer_resources_forecast(
                 error: (amount > cap).then(|| {
                     if cap == 0 {
                         if pending > 0 {
-                            format!("Your spare {name} is already promised in an open offer.")
+                            format!("Your free {name} is already promised in an open offer.")
                         } else {
-                            format!("You have no {name} to spare.")
+                            format!("You have no free {name}.")
                         }
                     } else {
-                        format!("You have {cap} {name} to spare, so offer at most {cap}.")
+                        format!("You have {cap} {name} free, so offer at most {cap}.")
                     }
                 }),
             });
@@ -410,9 +410,9 @@ pub fn offer_resources_forecast(
                 text: format!("They give you {want} {name} when they accept."),
                 error: (want > cap).then(|| {
                     if cap == 0 {
-                        format!("They have no {name} to spare.")
+                        format!("They have no free {name}.")
                     } else {
-                        format!("They have {cap} {name} to spare, so ask for at most {cap}.")
+                        format!("They have {cap} {name} free, so ask for at most {cap}.")
                     }
                 }),
             });
@@ -602,7 +602,7 @@ pub fn first_deal_kind(
     DEAL_KINDS.into_iter().find(|k| open(*k))
 }
 
-/// The AI seat on `team` that answers an offer with these leases (TS `aiDealTargetForTerms`).
+/// The AI seat on `team` that answers an offer with these terms (TS `aiDealTargetForTerms`).
 pub fn ai_deal_target_for_terms(
     view: &PlayerView,
     team: TeamId,
@@ -610,7 +610,7 @@ pub fn ai_deal_target_for_terms(
 ) -> Option<PlayerId> {
     let base = ai_deal_target(view, team)?;
     // Food and Gold also need a road. Prefer a connected responder even
-    // without resource leases, retaining the fallback for diplomacy alone.
+    // with no resource terms, retaining the fallback for diplomacy alone.
     Some(
         eligible_team_recipients(view, team, resources)
             .iter()

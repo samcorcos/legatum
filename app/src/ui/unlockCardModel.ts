@@ -222,7 +222,7 @@ export function parseUpgradeDetail(text: string): { from: string; to: string; fr
 const EFFECT_WHY: [RegExp, string][] = [
   [/^\+(\d+) (Food|Production|Gold|Science) in every city/, 'Every city you own gets it at once, however many you have: it rewards a wide empire.'],
   [/claims its best (?:available ring-2 tile|tile 2 tiles out)/, 'Existing cities gain a tile now; later cities gain one when founded.'],
-  [/^(?:Siege|Units can equip Siege): full damage to Walls/, 'Without Siege, attacks do half damage to Walls. Units equip Siege in your territory, using 1 Iron.'],
+  [/^(?:Siege|Units can equip Siege): full damage to Walls/, 'Without Siege, attacks do half damage to Walls. Units equip Siege in your territory, for 10 Iron.'],
   [/Upgrade Gold costs/, 'Every unit upgrade costs less Gold, so an old army modernises cheaply.'],
   [/Units that start a turn on a road get/, 'Armies on roads cover much more ground each turn.'],
   [/Each (.+) gains \+(\d+)/, 'A bigger yield from a building you already have: no new construction.'],
@@ -232,10 +232,10 @@ const EFFECT_WHY: [RegExp, string][] = [
   [/(?:per Market family|for each Market and Bank)/, 'Every {Market} you own adds more Gold.'],
   [/(?:per Granary family|for each Granary and Mill)/, 'Every {Granary} you own adds more Food.'],
   [/(?:per Workshop family|for each Workshop, )/, 'Every {Workshop} you own adds more Production.'],
-  [/^Factories \+2 Production$/, 'Each supplied Factory adds 2 Production.'],
-  [/^Chip Fabs no longer need extra Oil/, 'Every active Chip Fab frees 1 Oil. Each batch still needs 1 Machines and 1 Silicon.'],
-  [/^Factories no longer need Coal$/, 'Fusion replaces Coal, so your Factories keep working without it, and the Coal they used is free for other things.'],
-  [/^Factories, Stock Exchanges and Research Labs no longer need Coal or Oil$/, 'Fusion replaces fossil fuels for these buildings: Factories no longer use Coal, and Stock Exchanges and Research Labs no longer use Oil, freeing that supply for units and aircraft. Earlier building tiers still keep their Iron and Niter.'],
+  [/^Factories \+2 Production$/, 'Each Factory adds 2 Production.'],
+  [/^Chip Fabs no longer need extra Oil/, 'Every Chip Fab uses 1 less Oil each turn. It still needs 1 Machines and 1 Silicon.'],
+  [/^Factories no longer need Coal$/, 'Fusion replaces Coal: a new Factory costs no Coal.'],
+  [/^Factories, Stock Exchanges and Research Labs no longer need Coal or Oil$/, 'Fusion replaces fossil fuels: new Factories cost no Coal, and new Stock Exchanges and Research Labs cost no Oil.'],
   [/^Pastures \+1 Production$/, 'Every Pasture and Ranch you work adds 1 Production: no orders.'],
   [/free of upkeep$/, 'City upkeep starts one city later, so a growing empire keeps more Gold.'],
   [/^Technologies others know cost/, 'Where tech diffusion applies, takes another 5% of the listed Science cost off (up to 55% combined with diffusion).'],
@@ -261,7 +261,7 @@ function effectHover(entry: TechCardUnlock, faction: Faction, industry = false):
       ? `Your ${entry.upgrades.map((u) => pluralUnit(itemName({ kind: 'Unit', unit: u.from }, faction))).join(' and ')} can be upgraded ${upgradeWhere}, keeping their experience.`
       : (EFFECT_WHY.find(([re]) => re.test(text))?.[1] ?? 'A permanent bonus that applies from the turn after the research.').replace(/\{(\w+)\}/, (_, family: string) => familyNames(faction, family));
   const why = industry && /^(?:Siege|Units can equip Siege): full damage to Walls/.test(text)
-    ? rawWhy.replace('using 1 Iron.', 'using 1 Steel.')
+    ? rawWhy.replace('for 10 Iron.', 'for 10 Steel.')
     : rawWhy;
   return {
     type: 'effect', text, icon: entry.icon, why,

@@ -17,6 +17,7 @@ import { AUTOMATION_NO_CHOICE, cityAutomationFocus, cityAutomationPreview } from
 import { provinceWillScheduleBuild } from '../provinces';
 import { tombOnAfterOrders } from '../goalCities';
 import { isRazingFinalTurn } from '../razeLosses';
+import { shortKind } from '../stockpile';
 
 export { productionStallText };
 
@@ -459,8 +460,7 @@ export function waitingTag(detail: CityDetail): string | null {
   if (block.kind !== 'resource') return block.kind === 'gone' ? "can't be built"
     : head.kind === 'Unit' && isAircraft(head.unit) ? 'waiting for a hangar slot' : 'waiting for room to appear';
   if (/^Needs a working Factory\b/.test(block.why)) return 'waiting for a working Factory';
-  const match = /^(?:Needs \d+ (\w+)|Needs (\w+)|No (\w+) to spare)/.exec(block.why);
-  const resource = match?.[1] ?? match?.[2] ?? match?.[3];
+  const resource = shortKind(block.why);
   return resource ? `waiting for ${resource}` : 'waiting';
 }
 

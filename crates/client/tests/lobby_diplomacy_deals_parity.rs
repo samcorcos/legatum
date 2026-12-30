@@ -702,7 +702,7 @@ fn deals_strategic_resources_open_proposals_and_inca_gifts() {
         ),
         vec![Forecast {
             tone: "cost",
-            text: "You give 1 Iron when they accept. You have 2 to spare.".into(),
+            text: "You give 1 Iron when they accept. You have 2 free.".into(),
             error: None,
         }]
     );
@@ -718,7 +718,7 @@ fn deals_strategic_resources_open_proposals_and_inca_gifts() {
         )[0]
         .error
         .as_deref(),
-        Some("You have 2 Iron to spare, so offer at most 2.")
+        Some("You have 2 Iron free, so offer at most 2.")
     );
     assert_eq!(
         offer_resources_forecast(
@@ -748,7 +748,7 @@ fn deals_strategic_resources_open_proposals_and_inca_gifts() {
         )[0]
         .error
         .as_deref(),
-        Some("They have 3 Niter to spare, so ask for at most 3.")
+        Some("They have 3 Niter free, so ask for at most 3.")
     );
 
     // Open outgoing proposal pledge + multi-seat single-recipient rule.
@@ -788,7 +788,7 @@ fn deals_strategic_resources_open_proposals_and_inca_gifts() {
         )[0]
         .error
         .as_deref(),
-        Some("Your spare Iron is already promised in an open offer.")
+        Some("Your free Iron is already promised in an open offer.")
     );
     assert_eq!(
         mutually_revealed_resources(&tv, TeamId(1), &[]),

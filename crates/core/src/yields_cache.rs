@@ -1,7 +1,7 @@
 //! Cross-turn cache of city yield computations for view building (`view::player_view_cached`).
 //!
 //! A city's yields read only a few things: its position, owner, population, resistance,
-//! buildings and which of them are idle for lack of supply; its owner's decadence, faction,
+//! buildings; its owner's decadence, faction,
 //! technologies and post-research Science conversion; the tiles within the work radius;
 //! barbarians holding any of them; and where
 //! its owner's other cities and capital are (capital bonus, India network and distance,

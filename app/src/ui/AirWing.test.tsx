@@ -8,12 +8,14 @@ import { RemoteClient } from '../remote';
 import { WasmClient } from '../wasmClient';
 import { useGame } from '../store';
 import { AirWing } from './AirWing';
+import { useAdvisor } from './advisorModel';
 import { settleHealing, withoutAsk } from '../airWing';
 import { handleAircraftKey, handleGameKey } from '../screens/gameKeyHandler';
 import { describeOrder } from '../orders';
 import { coreFixture } from '../test/coreFixture';
 import { siegeFixture } from '../test/siegeFixture';
 import type { Order } from '../types';
+import { stockRow } from '../test/stockFixture';
 
 const available = existsSync(fileURLToPath(new NodeURL('../wasm-pkg/legatum.js', import.meta.url)));
 let client: WasmClient;
@@ -61,18 +63,10 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     expect(container.querySelectorAll('[data-plane]')).toHaveLength(1);
     expect([...container.querySelectorAll('.up-stat')].map((stat) => stat.textContent)).toEqual(expect.arrayContaining(['Hangar2/2', 'Range8']));
     expect(container.textContent).toContain('Bomber');
-    expect(container.textContent).toContain('Uses 1 Oil');
     expect(container.querySelector('.up-kind')?.textContent).toBe('Bomber');
     const view = useGame.getState().views![0]!;
     act(() => root.render(<AirWing city={{ ...view.cities[0], id: 4242 }} view={view} planeId={900} />));
     expect(container.querySelector('[data-testid="air-wing"]')).toBeNull();
-  });
-
-  it('shows Oil shortage on the aircraft card', () => {
-    render((view) => { view.aircraft![0].unsupplied = 'Oil'; });
-    expect(card(900).textContent).toContain('No Oil supply: strikes and interceptions are 25% weaker');
-    const view = useGame.getState().views![0]!;
-    view.aircraft![0].unsupplied = null;
   });
 
   it('disbands a selected aircraft in place of its strike, and cancels from the card or keyboard', () => {
@@ -347,6 +341,20 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     expect([withoutAsk('Needs orders · no targets within 8 tiles'), withoutAsk('Healed to full · needs orders')]).toEqual(['No targets within 8 tiles', 'Healed to full']);
   });
 
+  it('has no filled button while an advisor card is open, and fills the same one again when it closes (#4164)', () => {
+    useAdvisor.setState({ showing: null, quiet: false });
+    render();
+    const filled = () => [...card(900).querySelectorAll('button.primary')].map((b) => b.textContent);
+    const [strike, ...rest] = filled();
+    expect(strike).toMatch(/^Strike/);
+    expect(rest).toEqual([]);
+    act(() => useAdvisor.setState({ showing: 'gold' }));
+    expect(filled()).toEqual([]);
+    expect(button(/^Strike/, card(900)).disabled).toBe(false);
+    act(() => useAdvisor.setState({ showing: null }));
+    expect(filled()).toEqual([strike]);
+  });
+
   it('marks each strike target with the real relation: War, Peace, Alliance, and a War declared this turn', () => {
     const rows = (state?: 'Peace' | 'Alliance' | 'War', declare = false) => {
       act(() => root.render(<></>));
@@ -413,15 +421,23 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     expect(row.getAttribute('aria-describedby')).toBe(container.querySelector('.improve-reason')?.id);
     act(() => root.unmount());
     root = createRoot(container);
-    render((view) => { view.aircraft![0].upgrade_cost = 300; view.aircraft![0].upgrade_options = [{ via: 'StealthBomber', to: 'StealthBomber', cost: 300 }]; view.economy.gold = 1000; view.supply = [{ resource: 'Silicon', spare: 1 } as never]; });
+    render((view) => { view.aircraft![0].upgrade_cost = 300; view.aircraft![0].upgrade_options = [{ via: 'StealthBomber', to: 'StealthBomber', cost: 300 }]; view.economy.gold = 1000; view.stockpiles = [stockRow('Silicon', 10)]; });
     const ready = container.querySelector<HTMLButtonElement>('.improve-row button')!;
     expect(ready.disabled).toBe(false);
     act(() => ready.click());
     expect(useGame.getState().orders[0][0]).toMatchObject({ type: 'UpgradeAircraft', plane: 900 });
   });
 
+  it('says when a short material will be ready, beside the 10 it costs', () => {
+    render((v) => { v.aircraft![0].upgrade_options = [{ via: 'StealthBomber', to: 'StealthBomber', cost: 300 }]; v.economy.gold = 1000; v.stockpiles = [stockRow('Silicon', 4, { income: 3 })]; });
+    const row = container.querySelector('.improve-row')!;
+    expect(row.querySelector('button')!.disabled).toBe(true);
+    expect(row.querySelector('.improve-cost')!.getAttribute('aria-label')).toBe('Costs 300 Gold and 10 Silicon');
+    expect(container.querySelector('.improve-reason')?.textContent).toContain('eeds 10 Silicon: you have 4. +3 a turn, ready in 2 turns.');
+  });
+
   it('disables an aircraft upgrade when a queued city purchase leaves too little Gold', () => {
-    const { view, city } = render((v) => { v.aircraft![0].upgrade_cost = 300; v.aircraft![0].upgrade_options = [{ via: 'StealthBomber', to: 'StealthBomber', cost: 300 }]; v.supply = [{ resource: 'Silicon', spare: 1 } as never]; });
+    const { view, city } = render((v) => { v.aircraft![0].upgrade_cost = 300; v.aircraft![0].upgrade_options = [{ via: 'StealthBomber', to: 'StealthBomber', cost: 300 }]; v.stockpiles = [stockRow('Silicon', 10)]; });
     const option = city.detail!.options.find((o) => o.buy_cost !== null && o.buy_cost > 0)!;
     view.economy.gold = option.buy_cost! + 250;
     const orders = [{ type: 'BuyItem' as const, city: city.id, item: option.item }];

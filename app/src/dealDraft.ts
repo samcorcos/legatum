@@ -4,7 +4,7 @@
 import { pursuingGift } from './missions/model';
 import { useState } from 'react';
 import {
-  clampDealFood, foodCapacity, FOOD_DEAL_TURNS, MAX_DEAL_FOOD, roadTo, ROAD_REQUIRED, eligibleTeamRecipients, clampDealGold, clampDealGpt, clampDealResource, dealsOn, freeExportableResource, freeGold, freeGpt, giftRecipient, MAX_DEAL_RESOURCE, mutuallyRevealedResources, renewalExportCreditForTeam,
+  clampDealFood, foodCapacity, FOOD_DEAL_TURNS, MAX_DEAL_FOOD, roadTo, ROAD_REQUIRED, eligibleTeamRecipients, clampDealGold, clampDealGpt, clampDealResource, dealsOn, firstResourceAmount, freeExportableResource, freeGold, freeGpt, giftRecipient, MAX_DEAL_RESOURCE, mutuallyRevealedResources,
   offerGoldForecast, offerGptForecast, offerResourcesForecast, theirExportableResource, withDealTerms, type DealForecast,
 } from './deals';
 import { actionLines, type ForYou } from './diplomacyTerms';
@@ -32,14 +32,15 @@ interface SideFood {
   setAmount(n: number): void;
 }
 interface SideResource { resource: Resource; amount: number; max: number; forecast?: DealForecast }
-interface AddableResource { resource: Resource; spare: number }
+/** `free`: what its seller has to sell; `start`: what the new term starts at. */
+interface AddableResource { resource: Resource; free: number; start: number }
 
 /** One side of the table: what it gives, what it could add, and the setters. */
 export interface DealSide {
   gold: number; gpt: number; food?: SideFood; resources: SideResource[]; addableResources: AddableResource[];
   /** null: that term sits on the other side, so it can't be added here. */
   onGold: ((n: number) => void) | null; onGpt: ((n: number) => void) | null; onResource: (resource: Resource, amount: number) => void;
-  /** What a new term starts at: on your side, no more than you can spare. */
+  /** What a new term starts at: on your side, no more than you have. */
   startGold: number; startGpt: number;
 }
 
@@ -101,7 +102,7 @@ export interface DealDraft {
   /** Your Gold and Gold a turn free after the other queued orders (an order to this empire is replaced, so not counted). */
   freeGold: number; freeGpt: number;
   forecasts: DealForecast[];
-  /** The Gold and Gold a turn forecasts on their own, for a table that says each under its term (a lease's is on its `SideResource`). */
+  /** The Gold a turn forecast on its own, for a table that says each under its term (a material's is on its `SideResource`). */
   gptForecast: DealForecast | null;
   /** Why the agreement cannot be offered at all. */
   engineBlocked: string | null;
@@ -184,19 +185,23 @@ export function useDealDraft(view: PlayerView, team: TeamId, init: { kind?: Trea
     const clamped = clampDealResource(signedAmount);
     setResources((prev) => [...prev.filter((t) => t.resource !== resource), ...(clamped !== 0 ? [{ resource, amount: clamped }] : [])]);
   };
-  const revealed = deals && connected ? mutuallyRevealedResources(view, team, resources, rest) : [];
+  const revealed = deals && connected ? mutuallyRevealedResources(view, team, resources) : [];
   const inDeal = new Set(resources.map((t) => t.resource));
-  // One forecast per lease, in the draft's order.
-  const leaseForecast = (t: ResourceTerm) => resForecasts[resources.indexOf(t)];
-  const ourCap = (r: Resource) => freeExportableResource(view, rest, r) + renewalExportCreditForTeam(view, team, r);
+  // One forecast per material, in the draft's order.
+  const forecastOf = (t: ResourceTerm) => resForecasts[resources.indexOf(t)];
+  const ourCap = (r: Resource) => freeExportableResource(view, rest, r);
+  const addable = (cap: (r: Resource) => number): AddableResource[] => revealed.filter((r) => !inDeal.has(r)).map((resource) => {
+    const free = cap(resource);
+    return { resource, free, start: firstResourceAmount(free) };
+  }).filter((r) => r.free > 0);
   const ours = resources.filter((t) => t.amount > 0)
-    .map((t) => ({ resource: t.resource, amount: t.amount, forecast: leaseForecast(t), max: Math.min(MAX_DEAL_RESOURCE, Math.max(t.amount, ourCap(t.resource), 1)) }));
+    .map((t) => ({ resource: t.resource, amount: t.amount, forecast: forecastOf(t), max: Math.min(MAX_DEAL_RESOURCE, Math.max(t.amount, ourCap(t.resource), 1)) }));
   const theirs = resources.filter((t) => t.amount < 0).map((t) => {
     const otherTerms = resources.filter((x) => x.resource !== t.resource);
-    return { resource: t.resource, amount: -t.amount, forecast: leaseForecast(t), max: Math.min(MAX_DEAL_RESOURCE, Math.max(-t.amount, theirExportableResource(view, team, t.resource, otherTerms, rest), 1)) };
+    return { resource: t.resource, amount: -t.amount, forecast: forecastOf(t), max: Math.min(MAX_DEAL_RESOURCE, Math.max(-t.amount, theirExportableResource(view, team, t.resource, otherTerms), 1)) };
   });
-  const ourAddable = revealed.filter((r) => !inDeal.has(r)).map((r) => ({ resource: r, spare: ourCap(r) })).filter((r) => r.spare > 0);
-  const theirAddable = revealed.filter((r) => !inDeal.has(r)).map((r) => ({ resource: r, spare: theirExportableResource(view, team, r, resources, rest) })).filter((r) => r.spare > 0);
+  const ourAddable = addable(ourCap);
+  const theirAddable = addable((r) => theirExportableResource(view, team, r, resources));
   const kinds = DEAL_KINDS.filter((k) => deals || (k !== 'OpenBorders' && k !== 'Trade')).map((k) => {
     const a = proposeAction(view, team, k);
     return { kind: k, why: !a || a.blocked_reason ? unavailableReason(view, team, k, relationWith(view, team), a) : null };

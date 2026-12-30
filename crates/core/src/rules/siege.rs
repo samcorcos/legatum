@@ -8,10 +8,10 @@
 //!   Walls up to the tier of its owner's technology (Mathematics level I, Machinery II,
 //!   Metallurgy III). The tier follows the technology, so nothing is equipped twice.
 //! - **Price.** 0 Gold (`data::SIEGE_BASE_GOLD = 0`) and `stockpile::COST` Steel (Iron without
-//!   Industry), paid once and not returned.
+//!   Industry), paid once.
 //! - **Kept** through unit upgrades; the unit cannot act on the turn it equips Siege.
 //! - **Removable** (user, 2026-12-28, #3692; `Order::RemoveSiege`): in the owner's own territory,
-//!   for the unit's turn and no Gold. It returns nothing.
+//!   for the unit's turn and no Gold. Its materials go back to the stockpile.
 //! - **Built in from the Industrial era** (designer, 2026-10-28; `data::built_in_siege`): an
 //!   Industrial or later land unit ignores every Walls tier without equipping anything, so it is not
 //!   offered Siege, and a Siege unit that upgrades into one drops the bought flag.

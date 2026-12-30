@@ -703,7 +703,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       if (upgradeIdx >= 0) {
         spend ??= pendingSpend(view, orders, orderErrors ?? []);
         const bal = spend.available({ type: 'UpgradeUnit', unit: u.id }, upgradeIdx);
-        const liveTarget = eligibleUpgradeTarget(u, view, bal.gold, bal.supply, bal.machines, bal.steel, bal.munitions, bal.microchips);
+        const liveTarget = eligibleUpgradeTarget(u, view, bal.gold, bal.stock);
         if (upgradeSaves(view, u, liveTarget)) continue;
       }
       ids.add(u.id);

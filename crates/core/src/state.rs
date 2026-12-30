@@ -1255,6 +1255,9 @@ pub struct Player {
     /// Strategic resources and goods saved up (`stockpile`). Kinds with none are left out.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub stock: crate::stockpile::Stock,
+    /// What the works leave of a material, where the player changed it (`Order::SetReserve`).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub reserve: crate::stockpile::Stock,
     /// Number of rival cities Byzantium has bought (`buy_city`, `Order::BuyCity`). Each prior
     /// purchase raises future city prices by `buy_city::PRIOR_PURCHASE_PERCENT`%.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
@@ -1513,6 +1516,7 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     veterans_retired: 0,
     // Barbarians have no economy: no stockpiles.
     stock: std::collections::BTreeMap::new(),
+    reserve: std::collections::BTreeMap::new(),
     cities_bought: 0,
     wild_called_turn: None,
 });

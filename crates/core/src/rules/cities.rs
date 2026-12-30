@@ -119,6 +119,7 @@ fn is_city_order(order: &Order) -> bool {
             | Order::SetResearchQueue { .. }
             | Order::SetResearchGoal { .. }
             | Order::SetScienceConversion { .. }
+            | Order::SetReserve { .. }
             | Order::PursueMission { .. }
     ) || crate::provinces::is_province_order(order)
 }
@@ -366,6 +367,14 @@ fn check_order(
                 }
             }
         }
+        Order::SetReserve { keep, .. } => {
+            if !state.setup.rule_experiments.industry {
+                return Err("Works need Industry".into());
+            }
+            if !(0..=crate::validation::MAX_STORED).contains(&keep) {
+                return Err("Works can't leave that amount".into());
+            }
+        }
         Order::SetResearchGoal { tech: Some(tech) } if p.techs.contains(&tech) => {
             return Err(format!(
                 "{} is already researched",
@@ -593,6 +602,14 @@ fn apply_order(
         Order::SetScienceConversion { to } => {
             state.player_mut(player).science_conversion = to;
         }
+        Order::SetReserve { kind, keep } => {
+            let reserve = &mut state.player_mut(player).reserve;
+            if keep == crate::stockpile::KEPT {
+                reserve.remove(&kind);
+            } else {
+                reserve.insert(kind, keep);
+            }
+        }
         _ => {}
     }
 }
@@ -743,7 +760,7 @@ pub fn projected_raze_lost_aircraft(
     crate::provinces::schedule_player_member_builds(&mut sim, &manual_production, player);
     // Phase 6 growth and production resolve in deterministic CityId order using the pre-growth
     // yield snapshot, sharing `process_city_step` with `process_cities_recorded` so non-population
-    // completions, queue advancement, strategic-supply reservation, completed improvements/aircraft,
+    // completions, queue advancement, materials set aside, completed improvements/aircraft,
     // shared Food transfers, and Settler scaling all match turn resolution exactly.
     let all_own_cids: Vec<CityId> = sim
         .cities

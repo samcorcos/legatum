@@ -177,6 +177,11 @@ pub enum Order {
     SetScienceConversion {
         to: ScienceConversion,
     },
+    /// How much of a material the works leave alone each turn (`stockpile::reserve`); persists.
+    SetReserve {
+        kind: crate::industry::SupplyKind,
+        keep: i32,
+    },
     /// Ranged units only: attack a target within range without moving. No retaliation.
     RangedAttack {
         unit: UnitId,
@@ -192,8 +197,8 @@ pub enum Order {
     UpgradeSiege {
         unit: UnitId,
     },
-    /// Take equipped Siege off a unit in own territory (`rules::siege`): no Gold, frees its Iron for
-    /// later orders this turn; the unit acts next turn.
+    /// Take equipped Siege off a unit in own territory (`rules::siege`): no Gold, and its materials go
+    /// back to the stockpile for later orders this turn; the unit acts next turn.
     RemoveSiege {
         unit: UnitId,
     },

@@ -523,7 +523,7 @@ describe('the advisor', () => {
     const [f, m] = FACTIONS.filter((x) => x !== 'Inca').flatMap((x) => missionTree(x)!.missions.filter((y) => y.treasury !== undefined).map((y) => [x, y] as const))[0]!;
     const to = UNIT_STATS.Spearman.upgradesTo!, at = view.cities.find((c) => c.id === home)!.pos;
     const v = saving(f, m, 90, 150);
-    const rich: PlayerView = { ...v, economy: { ...v.economy, gold: 900 }, supply: v.supply?.map((s) => ({ ...s, revealed: true, spare: 5 })), research: { ...v.research, known: [...v.research.known, UNIT_STATS[to].requires!] },
+    const rich: PlayerView = { ...v, economy: { ...v.economy, gold: 900 }, stockpiles: v.stockpiles?.map((s) => ({ ...s, revealed: true, held: 50 })), research: { ...v.research, known: [...v.research.known, UNIT_STATS[to].requires!] },
       units: [{ ...view.units.find((u) => u.owner === 0)!, kind: 'Spearman', hp: 100, pos: at, upgrade_to: to, upgrade_cost: 10, upgrade_supply_blocker: null } as never] };
     const text = QUESTIONS.find((q) => q.id === 'upgrade')!.answer({ view: rich, orders: [], errors: [] }).text;
     expect(text.join(' ')).toContain('for 10 Gold');

@@ -16,7 +16,7 @@ import type { AirPick, CityView, Hex, Order, PlayerView } from '../types';
 import { Amounts } from './Amounts';
 import { liberationLine } from './forecastWarnings';
 import { strikeOutcome } from '../forecastModel';
-import { Bar, BreakdownTable, Icon, Tip } from './index';
+import { Bar, BreakdownTable, Tip } from './index';
 import { Action, UnitBadge } from './UnitAction';
 import { PromotionLine, VeteranNameRow, VeteranPromotionPicker } from './UnitPanel';
 import { RecordTally } from './TallyMarks';
@@ -27,12 +27,11 @@ import { warForecast } from '../map/warForecast';
 import { RelationBadge, RingMedallion } from './ringMedallion';
 import { relationKindOf } from '../diplomacy';
 import { useConnectionOver } from './turnLead';
+import { useAdvisorCardOpen } from './advisorModel';
 import { useScrollHint } from './useScrollHint';
 import { Star } from '../brand/ornaments';
 import { PlayerBadge } from './PlayerBadge';
-import { andList } from '../rivalWin';
-import { UNSUPPLIED_STRENGTH_PERCENT, unitNeed, unsuppliedPenalty } from '../resources';
-import { formatSupplyNeeds, isIndustryMode, unitIndustrySupplyKinds, unsuppliedConverterHint, unsuppliedManufacturedGood, unsuppliedShortageName } from '../industry';
+import { needText } from '../resources';
 
 /** Opening a picker scrolls it into view, so a long dock card never hides the list it just opened (8.9.25 UI review: the rebase list was clipped at 1000x600). */
 const revealPicker = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'nearest' });
@@ -60,6 +59,8 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   const air = useGame((s) => s.air);
   const held = useGame((s) => s.airHeld[view.me]);
   const quiet = useConnectionOver();
+  // The order that leads keeps its place but not its fill while the advisor's card is open, as on the unit card (#4164).
+  const plain = useAdvisorCardOpen() || quiet;
   const plane = planes[0];
   if (!plane) return null;
   const setAir = (plane: number | null, what: AirPick | null, hover: Hex | null = null) => useGame.getState().set({ air: { plane, what, hover } });
@@ -78,12 +79,6 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   const pendingPromote = pendingPromoteOrder(orders, plane.id);
   const planeName = pendingRenameOrder(orders, plane.id)?.name ?? plane.name ?? null;
   const canRename = !observerActive && !view.finished && plane.owner === view.me && (plane.level ?? 0) >= 3;
-  const raw = unitNeed(plane.kind);
-  const supplies = isIndustryMode(view) ? unitIndustrySupplyKinds(plane.kind) : raw ? [raw] : [];
-  const supplyLine = formatSupplyNeeds(supplies);
-  const amounts = supplies.map((s) => `1 ${s === 'Microchips' ? 'Microchip' : s}`);
-  const short = unsuppliedShortageName(plane);
-  const missingGood = unsuppliedManufacturedGood(plane);
   const based = (view.aircraft ?? []).filter((a) => a.city === city.id);
   const hangar = based.length;
   // Two of a kind in one hangar are told apart by their slot: "Bomber 2 of 2 · Bern".
@@ -140,11 +135,6 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
       </div>
       <div className={`up-status ${!observerActive && (why.length || stopped) ? 'bad' : !observerActive && state.kind === 'ordered' ? 'pending' : !observerActive && unanswered && !quiet ? '' : 'standing'}`}>{quiet ? withoutAsk(status) : status}</div>
       {!observerActive && why.length > 0 && <p className="up-status-why" data-testid="unit-order-error">{why[0]}</p>}
-      {short && <p className="up-status-why up-unsupplied" data-testid={plane.unsupplied ? 'unit-unsupplied' : 'unit-unsupplied-steel'}>
-        <Icon name="ui-alert" size={12} className="ui-mark" /> {missingGood
-          ? `−${UNSUPPLIED_STRENGTH_PERCENT}%: no ${short} supply${plane.also_unsupplied ? '' : ` — ${unsuppliedConverterHint(missingGood)}`}.`
-          : `No ${short} supply: strikes and interceptions are ${UNSUPPLIED_STRENGTH_PERCENT}% weaker.`}
-      </p>}
     </div>
     <div className="unit-panel-body" ref={scroll} tabIndex={overflow ? 0 : undefined} role="region" aria-label="Unit details and actions">
       <div className="up-stats">
@@ -158,35 +148,25 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
           <b>{unlimited ? 'Map' : range}</b>
         </Tip>
         {(() => {
-          const loss = short ? unsuppliedPenalty(stats.ranged) : 0;
-          const strike = stats.ranged - loss;
-          const airLoss = short ? unsuppliedPenalty(stats.strength) : 0;
-          const airStr = stats.strength - airLoss;
-          const tip = short
-            ? `Strike strength ${strike} (${stats.ranged} once supplied), short of ${short}.${fighter && stats.strength !== stats.ranged ? ` Air combat strength ${airStr} (${stats.strength} once supplied).` : fighter ? ' No city bonus.' : ` +${siegeBonusOf(plane.kind)} against city health.`}`
-            : fighter && stats.strength !== stats.ranged
+          const tip = fighter && stats.strength !== stats.ranged
               ? `Strikes use strength ${stats.ranged}, with no city bonus, and the target can't hit back. Against other aircraft, its strength is ${stats.strength}.`
               : `Air strike strength ${stats.ranged}${fighter ? ', with no city bonus' : `, +${siegeBonusOf(plane.kind)} against city health`}. The target can't hit back.`;
           return <Tip content={tip} className="up-stat">
             <span className="lbl"><RingMedallion icon="unit-spearman" tone="neutral" size={22} />Strength</span>
-            <b className={short ? 'neg' : undefined} data-testid="air-strength">{strike}</b>
+            <b data-testid="air-strength">{stats.ranged}</b>
           </Tip>;
         })()}
         <Tip content={`Aircraft based in ${city.name}: ${hangar} of ${hangarCap} hangar slots used.`} className="up-stat">
           <span className="lbl"><RingMedallion icon="unit-bomber" tone="neutral" size={22} />Hangar</span>
           <b>{hangar}/{hangarCap}</b>
         </Tip>
-        {supplyLine && supplies[0] && <Tip content={`Uses ${andList(amounts)} while based.`} className="up-stat up-stat-wide">
-          <span className="lbl"><RingMedallion icon={`resource-${supplies[0].toLowerCase()}`} tone="neutral" size={22} />Supply</span>
-          <b><Amounts text={supplyLine} /></b>
-        </Tip>}
       </div>
       {!observerActive && !healing && plane.hp < 100 && heal > 0 && restingHeal && <div data-testid="air-heal-hint"><Tip as="div" className="hint" content={<BreakdownTable b={restingHeal} title="Resting healing" unit="health" />}>
         Heals {Math.min(heal, 100 - plane.hp)} health a turn while it rests in its hangar (no strike, scout or rebase).
       </Tip></div>}
       {!observerActive && <div className="actions">
         {plane.promotion_choices && !view.finished && <VeteranPromotionPicker unit={plane} pending={pendingPromote} air />}
-        {state.kind !== 'ordered' && inReach > 0 && <Action label="Strike…" hotkey="S" keyShortcuts="S" primary={strikePrimary && !quiet} expanded={shown === 'strike'} disabled={view.finished}
+        {state.kind !== 'ordered' && inReach > 0 && <Action label="Strike…" hotkey="S" keyShortcuts="S" primary={strikePrimary && !plain} expanded={shown === 'strike'} disabled={view.finished}
           onClick={() => togglePick('strike')}
           tip={`${unlimited ? 'Choose a visible enemy from the list or map.' : `Pick a target within ${range} tiles, on the list or on the map.`} The target can't hit back.${fighter ? ' A Fighter that strikes does not intercept this turn.' : ''}`} />}
         {state.kind !== 'ordered' && <Action label="Recon…" icon="unit-scout" hotkey="A" keyShortcuts="A" expanded={shown === 'recon'} disabled={!!reconWhy}
@@ -197,20 +177,20 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
           <h3><Star size={10} /> Improve <span /></h3>
           {upgrades.length > 1 && <p className="act-reason improve-reason">Choose one: Fighter or Bomber. The upgrade cannot be undone.</p>}
           {upgrades.map((u) => <div key={u.via}>
-            <ImproveRow label={`Upgrade to ${u.name}`} effect={upgradeEffect(u.to)} icon="ui-trend-up" cost={u.cost} resources={u.needs}
+            <ImproveRow label={`Upgrade to ${u.name}`} effect={upgradeEffect(u.to)} icon="ui-trend-up" cost={u.cost} supplies={u.needs}
               primary={false} active={false} blocked={view.finished || !!u.blocker} reasonId={u.blocker ? `upgrade-why-${plane.id}-${u.via}` : undefined}
               onClick={() => order({ type: 'UpgradeAircraft', plane: plane.id, ...(upgrades.length > 1 ? { to: u.via } : {}) })}
-              tip={<>{u.needs.length > 0 && <p>Requires {u.needs.join(' and ')}.</p>}<p>Treasury: <Amounts text={`${thousands(goldBefore)} Gold → ${thousands(goldBefore - u.cost)} Gold`} />.</p></>} />
+              tip={<>{u.needs.length > 0 && <p><Amounts text={`${needText(u.needs)}.`} /></p>}<p>Treasury: <Amounts text={`${thousands(goldBefore)} Gold → ${thousands(goldBefore - u.cost)} Gold`} />.</p></>} />
             {u.blocker && <p className="act-reason improve-reason" id={`upgrade-why-${plane.id}-${u.via}`}>{u.blocker}</p>}
           </div>)}
         </section>}
         <div className="unit-orders">
           {(showHold || showSkip || healOffered) && <div className={`act-pair${healOffered ? ' has-heal' : ''}${showHold ? '' : ' no-hold'}`}>
             {showHold && <Action label={holdLabel} icon={fighter ? 'fortify' : 'mark-sleep'} hotkey="F" keyShortcuts="F" disabled={view.finished}
-              primary={holdPrimary && !quiet} active={answered || (fighter && asleep)}
+              primary={holdPrimary && !plain} active={answered || (fighter && asleep)}
               onClick={toggleHold}
               tip={fighter ? (asleep ? 'Ask for orders again now.' : `${superiority} Stay active until damaged or given another order.`) : asleep ? 'Ask for orders again now.' : unlimited ? 'Wait: it stops asking each turn and wakes when an enemy is visible.' : `Wait: it stops asking each turn and wakes when an enemy is within ${range} tiles.`} />}
-            {healOffered && <Action label="Heal" icon="mark-heal" hotkey="H" keyShortcuts="H" disabled={view.finished} primary={healPrimary && !quiet} active={healing}
+            {healOffered && <Action label="Heal" icon="mark-heal" hotkey="H" keyShortcuts="H" disabled={view.finished} primary={healPrimary && !plain} active={healing}
               onClick={() => healAir(plane.id)}
               tip="Stands down until full health, then asks for orders again." />}
             {showSkip && <Action label="Skip this turn" icon="mark-skip" hotkey="Space" keyShortcuts="Space" disabled={view.finished} active={answered}
@@ -231,7 +211,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
           <div className="unit-dismiss">
             <Action label="Disband" onClick={disbandSelected} danger quiet disabled={view.finished} keyShortcuts="Shift+X"
               active={state.kind === 'ordered' && state.order.type === 'DisbandUnit'}
-              tip={`Remove this aircraft permanently at turn end. Frees ${andList(['a hangar slot', ...amounts])}.`} />
+              tip="Remove this aircraft permanently at turn end. Frees a hangar slot." />
             {(state.kind === 'ordered' || refused) && <Action label="Cancel order" onClick={() => cancel(plane.id)} quiet tip="Clear this aircraft's order." />}
           </div>
         </div>

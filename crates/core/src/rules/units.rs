@@ -764,6 +764,7 @@ pub(crate) fn validate_unit_order(
         Order::RemoveSiege { .. } => {
             super::siege::check_remove(state, player, u)?;
             let proj = projected.get_or_insert_with(|| state.clone());
+            crate::stockpile::return_siege(proj, player);
             if let Some(u) = proj.units.get_mut(&id) {
                 u.siege = false;
             }
@@ -1678,6 +1679,7 @@ pub fn apply_unit_orders(
                 Order::RemoveSiege { .. } => {
                     match super::siege::check_remove(state, player, &state.units[&id]) {
                         Ok(()) => {
+                            crate::stockpile::return_siege(state, player);
                             let u = state.units.get_mut(&id).expect("unit");
                             u.siege = false;
                             u.moves_left = 0;

@@ -26,22 +26,22 @@ export type DecisionTarget = { kind: 'unit' | 'city' | 'siege' | 'promotion'; id
 export type PendingDecision = DecisionTarget & { label: string; issue?: string; fix?: string; healed?: boolean;
   /** The city whose occupation lock just lifted: this unit was holding it and asks for orders once. */
   released?: string;
-  /** The city's build was refused this turn ("Musketman can't start: No Niter to spare"): choose another. */
+  /** The city's build was refused this turn ("Musketman can't start: Needs 10 Niter"): choose another. */
   refused?: string };
 
 /**
- * Why a waiting queue head can't start, as a short row. Core keeps a head waiting for strategic supply or
+ * Why a waiting queue head can't start, as a short row. Core keeps a head waiting for materials or
  * for room, and drops one the city can no longer build. Null when nothing blocks it: it starts by itself
  * when the turn ends (#2045).
  */
 function waitingReason(city: CityView, item: ProductionItem, faction?: Faction): string | null {
   const block = city.detail ? queueHeadBlock(city.detail, item) : { kind: 'gone' as const };
-  const supply = block?.kind === 'resource' ? block.why.match(/^[^:(.]+/)?.[0].trim() : undefined;
+  const short = block?.kind === 'resource' ? block.why.match(/^[^:(.]+/)?.[0].trim() : undefined;
   const why = item.kind === 'Unit' && item.unit === 'Settler' && city.population < 2 ? 'it needs population 2'
     : !block ? null
     : block.kind === 'gone' ? 'choose another build'
     : block.kind === 'room' ? 'no room for it'
-    : supply ? `${supply.charAt(0).toLowerCase()}${supply.slice(1)}` : null;
+    : short ? `${short.charAt(0).toLowerCase()}${short.slice(1)}` : null;
   return why && `${city.name} can't start its ${itemName(item, faction)}: ${why}`;
 }
 

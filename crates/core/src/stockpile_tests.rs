@@ -314,6 +314,34 @@ fn munitions_works_run_up_to_twice_on_whichever_input_is_shorter() {
 }
 
 #[test]
+fn works_leave_what_the_player_tells_them_to() {
+    let (mut s, _) = works(&[BuildingKind::Factory]);
+    s.players[0].stock = [(Steel, 25), (Oil, 40)].into();
+    assert_eq!(after(&s, &[Machines]), [1]);
+    let keep = |keep| Order::SetReserve { kind: Steel, keep };
+    let (next, _) = play(&s, &[keep(40)]);
+    assert_eq!(held(next.player(P0), Machines), 0);
+    assert_eq!(stockpile::reserve(next.player(P0), Steel), 40);
+    // Set back to the usual amount, nothing is stored.
+    let (next, _) = play(&next, &[keep(KEPT)]);
+    assert!(next.player(P0).reserve.is_empty());
+    assert_eq!(refused(&s, &[keep(-1)]), [0]);
+}
+
+#[test]
+fn a_new_factory_needs_steel() {
+    let (mut s, a) = works(&[BuildingKind::Workshop]);
+    let factory = ProductionItem::Building {
+        building: BuildingKind::Factory,
+    };
+    for (steel, starts) in [(KEPT, false), (KEPT + 1, true)] {
+        s.players[0].stock = [(Steel, steel)].into();
+        let said = stockpile::start_blocker(&s, &s.cities[&a], factory);
+        assert_eq!(said.is_none(), starts, "{said:?}");
+    }
+}
+
+#[test]
 fn new_works_need_every_input_in_stock_or_coming_in() {
     let (mut s, a) = works(&[]);
     let item = ProductionItem::Building {
@@ -323,7 +351,7 @@ fn new_works_need_every_input_in_stock_or_coming_in() {
     let why = |s: &GameState| stockpile::start_blocker(s, &s.cities[&a], item);
     let first = why(&s).expect("no Niter and no Coal");
     assert!(
-        first.starts_with("Needs more Niter: you have 0 free, and no more is coming in. "),
+        first.starts_with("Needs more Niter: you have 0 free. "),
         "{first}"
     );
     // Ten is what works leave alone, so ten is not enough to run on.

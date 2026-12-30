@@ -20,7 +20,8 @@ pub(crate) fn item_needs(view: &PlayerView, item: ProductionItem) -> Vec<SupplyK
 
 /// Whether `item` starts whatever the stock: it costs no materials and is no works.
 pub(crate) fn starts_freely(view: &PlayerView, item: ProductionItem) -> bool {
-    item_needs(view, item).is_empty() && works_inputs(&techs_for(view, item), item).is_empty()
+    item_needs(view, item).is_empty()
+        && works_inputs(view.rule_experiments, &techs_for(view, item), item).is_empty()
 }
 
 /// The known technologies, which only change what a building needs.
@@ -154,7 +155,7 @@ impl Stock {
 
     /// Whether `item`, if it is new works, has every input in stock or coming in.
     fn feeds(&self, view: &PlayerView, item: ProductionItem) -> bool {
-        works_inputs(&techs_for(view, item), item)
+        works_inputs(view.rule_experiments, &techs_for(view, item), item)
             .into_iter()
             .all(|kind| {
                 let row = self.row(kind);
@@ -170,7 +171,7 @@ impl Stock {
             } => industry::MUNITIONS_PER_WORKS,
             _ => 1,
         };
-        for kind in works_inputs(&techs_for(view, item), item) {
+        for kind in works_inputs(view.rule_experiments, &techs_for(view, item), item) {
             if let Some(row) = self.rows.as_mut().and_then(|rows| rows.get_mut(&kind)) {
                 row.income -= runs;
             }

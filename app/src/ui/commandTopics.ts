@@ -4,13 +4,14 @@ import {
 } from '../data';
 import { INDUSTRY_UNITS_BY_ERA, MACHINES_UNITS, MICROCHIP_UNITS, MUNITIONS_UNITS, STEEL_UNITS, isIndustryMode } from '../industry';
 import { perkName, perkSummary } from '../promotion';
-import { MACHINES_RULE, MICROCHIPS_RULE, MUNITIONS_RULE, RESOURCES, STEEL_RULE, RESOURCE_INFO, improvementUseless, isStrategic, nileYields, resourceBenefitLines, revealHint, unitNeedIn, unitSupplyLine, unitUsesResourceIn } from '../resources';
+import { COST } from '../stockpile';
+import { MACHINES_RULE, MICROCHIPS_RULE, MUNITIONS_RULE, RESOURCES, STEEL_RULE, RESOURCE_INFO, improvementUseless, isStrategic, nileYields, resourceBenefitLines, revealHint, unitSupplyKinds, unitSupplyLine, unitUsesResourceIn } from '../resources';
 import { missionTree } from '../missions/catalog';
 import { missionsOpen } from '../missions/model';
 import { openMissions } from '../missions/state';
 import { andList } from '../rivalWin';
 import type { State } from '../store';
-import type { ProductionItem, TechId, Terrain, UnitKind, VeteranPerk } from '../types';
+import type { ProductionItem, SupplyKind, TechId, Terrain, UnitKind, VeteranPerk } from '../types';
 import type { Destination } from './commandDestinations';
 import { useGuide, type GuideSection } from './guideState';
 import { benefitLine, techCardUnlocks } from './techCardUnlocks';
@@ -37,25 +38,25 @@ export function topics(s: State): Destination[] {
   const researched = (id: TechId | null) => !!id && research.catalog.some((t) => t.tech === id);
   const rows: Destination[] = [];
 
-  /** What a supply is for comes before how it is made: that is what players ask. */
+  /** What a material is for comes before how it is made: that is what players ask. */
   const unitNames = (units: readonly UnitKind[]) => andList(units.map((unit) => ({ kind: 'Unit', unit }) as const)
     .filter((it) => availableToPlayer(faction, it, industry)).map((it) => pluralUnit(itemName(it, faction))));
-  const usedBy = (units: readonly UnitKind[]) => `Your ${unitNames(units)} each use 1`;
+  const usedBy = (units: readonly UnitKind[], material: SupplyKind) => `Your ${unitNames(units)} each cost ${COST} ${material}`;
   if (industry) rows.push(
-    topic('Steel', 'Industry supply', 'forge foundry factory', [usedBy(STEEL_UNITS), STEEL_RULE, MACHINES_RULE], guide('cities', 'Steel, Munitions, Machines and Microchips')),
-    topic('Munitions', 'Industry supply', 'munitions works powder', [usedBy(MUNITIONS_UNITS), MUNITIONS_RULE], guide('cities', 'Steel, Munitions, Machines and Microchips')),
-    topic('Machines', 'Industry supply', 'machine factory', [usedBy(MACHINES_UNITS), MACHINES_RULE, MICROCHIPS_RULE], guide('cities', 'Steel, Munitions, Machines and Microchips')),
-    topic('Microchips', 'Industry supply', 'chips microchip chip fab semiconductor', [usedBy(MICROCHIP_UNITS), MICROCHIPS_RULE, MACHINES_RULE], guide('cities', 'Steel, Munitions, Machines and Microchips')));
+    topic('Steel', 'Industry material', 'forge foundry factory', [usedBy(STEEL_UNITS, 'Steel'), STEEL_RULE, MACHINES_RULE], guide('cities', 'Steel, Munitions, Machines and Microchips')),
+    topic('Munitions', 'Industry material', 'munitions works powder', [usedBy(MUNITIONS_UNITS, 'Munitions'), MUNITIONS_RULE], guide('cities', 'Steel, Munitions, Machines and Microchips')),
+    topic('Machines', 'Industry material', 'machine factory', [usedBy(MACHINES_UNITS, 'Machines'), MACHINES_RULE, MICROCHIPS_RULE], guide('cities', 'Steel, Munitions, Machines and Microchips')),
+    topic('Microchips', 'Industry material', 'chips microchip chip fab semiconductor', [usedBy(MICROCHIP_UNITS, 'Microchips'), MICROCHIPS_RULE, MACHINES_RULE], guide('cities', 'Steel, Munitions, Machines and Microchips')));
 
   for (const r of RESOURCES) {
-    const direct = UNIT_KINDS.filter((u) => unitNeedIn(u, industry) === r);
+    const direct = UNIT_KINDS.filter((u) => unitSupplyKinds(u, industry).includes(r as SupplyKind));
     const indirect = industry ? INDUSTRY_UNITS_BY_ERA.filter((u) => unitUsesResourceIn(u, r, industry) && !direct.includes(u)) : [];
-    const users = direct.length ? [usedBy(direct)] : [];
+    const users = direct.length ? [usedBy(direct, r)] : [];
     if (indirect.length) users.push(`Your ${unitNames(indirect)} use ${r === 'Oil' ? 'Machines' : 'Munitions'} made with ${RESOURCE_INFO[r].name}`);
     if (industry && (r === 'Silicon' || r === 'Oil' || r === 'Iron')) {
       users.push(`Your ${unitNames(MICROCHIP_UNITS)} need Microchips`, MICROCHIPS_RULE);
     }
-    // Forges draw the Iron, so unit supply accounting stops before Steel and Machines.
+    // Forges use the Iron, so no unit names it: its Steel and Machines do.
     if (industry && r === 'Iron') users.push(
       `Iron makes Steel for your ${unitNames(STEEL_UNITS)}`,
       `Steel also goes into Machines for your ${unitNames(MACHINES_UNITS)}`);
@@ -63,7 +64,7 @@ export function topics(s: State): Destination[] {
       [...users,
         ...resourceBenefitLines(r, research.known, faction, false, undefined, industry),
         ...(isStrategic(r) && !research.known.includes(resourceRevealedBy(r, industry)!) ? [revealHint(r, resourceRevealedBy(r, industry))] : [])],
-      guide('cities', 'Resources: strategic supply begins with Iron')));
+      guide('cities', 'Resources: strategic resources begin with Iron')));
   }
 
   for (const id of treeTechs(industry)) {

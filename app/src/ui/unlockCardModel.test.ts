@@ -160,7 +160,7 @@ describe('effect hovercard', () => {
   it('the Siege line on a tech card says what Siege does', () => {
     const siege = hovers([], 'Machinery').find((x) => /^Siege: full damage to Walls/.test(x.e.label))!;
     if (siege.h.type !== 'effect') throw new Error('not an effect');
-    expect(siege.h.why).toBe('Without Siege, attacks do half damage to Walls. Units equip Siege in your territory, using 1 Iron.');
+    expect(siege.h.why).toBe('Without Siege, attacks do half damage to Walls. Units equip Siege in your territory, for 10 Iron.');
   });
 });
 
