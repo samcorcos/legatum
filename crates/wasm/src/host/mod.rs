@@ -4918,7 +4918,7 @@ mod tests {
             3
         );
         assert!(legatum_ai::search::SearchConfig::live_hard().joint_tactics_air);
-        let mut setup = GameSetup::all_ai(7_100_003);
+        let mut setup = GameSetup::all_ai(7_100_005);
         setup.players.truncate(4);
         setup.width = 40;
         setup.height = 26;
@@ -5000,7 +5000,9 @@ mod tests {
                 0 => while preplan_host.plan_ahead() > 0 {},
                 1 => {
                     let left = preplan_host.plan_ahead();
-                    assert_eq!(left, ai_ids.len() - 1);
+                    let state = &preplan_host.game.as_ref().unwrap().session.state;
+                    let alive = ai_ids.iter().filter(|&&id| state.player(id).alive);
+                    assert_eq!(left, alive.count() - 1);
                 }
                 _ => {}
             }

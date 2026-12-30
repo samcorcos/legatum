@@ -1968,6 +1968,35 @@ fn the_fall_of_constantinople_gives_each_army_the_towns_it_occupies() {
 }
 
 #[test]
+fn an_attacker_that_turns_barbarian_with_the_fall_no_longer_shows_its_tile() {
+    let mut w = falling_byzantium();
+    let town = w.s.cities[&w.b[3]].pos;
+    // One shoots from the field and rises as a rebel, one from the town that becomes a camp.
+    let shots = [Hex::from_offset(14, 17), town].map(|at| {
+        let unit = spawn_unit(&mut w.s, B, UnitKind::Archer, at);
+        let target = at.neighbors()[0].neighbors()[0];
+        spawn_unit(&mut w.s, A, UnitKind::Spearman, target);
+        (unit, target)
+    });
+    let orders = shots.map(|(unit, target)| (B, Order::RangedAttack { unit, target }));
+    let (s, events) = turn(&w.s, &orders);
+    assert!(!s.player(B).alive);
+    for (unit, _) in shots {
+        assert!(
+            events.iter().any(|e| matches!(
+                e,
+                Event::Battle { attacker, attacker_owner: B, .. } if *attacker == unit.into()
+            )),
+            "{unit:?} shot"
+        );
+        let u = &s.units[&unit];
+        assert!(u.owner.is_barbarian());
+        assert!(u.attack_revealed_to.is_empty());
+        assert_eq!((u.attack_revealed_turn, u.attack_revealed_at), (None, None));
+    }
+}
+
+#[test]
 fn a_city_byzantium_only_occupies_goes_home_when_it_falls() {
     let mut w = falling_byzantium();
     take(&mut w.s, w.a[1], B);

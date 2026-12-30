@@ -1801,8 +1801,7 @@ pub struct PlayerView {
     pub height: i32,
     /// Row-major, same indexing as the map.
     pub tiles: SharedTileViews,
-    /// Own and teammates' units, visible enemies, plus ordinary attackers revealed through this
-    /// team's next planning turn.
+    /// Own and teammates' units, and everyone on a visible tile.
     pub units: Shared<Vec<UnitView>>,
     /// Own and teammates' cities, plus enemy cities on explored tiles.
     pub cities: Shared<Vec<CityView>>,
@@ -3599,18 +3598,8 @@ fn build_player_view(
     let units = state
         .units
         .values()
-        .filter(|u| {
-            state.team_of(u.owner) == team
-                || is_visible(u.pos)
-                || visibility::attack_revealed_to(state, team, u)
-        })
-        .map(|u| {
-            let mut v = unit_view(state, me, u, supply.as_ref(), disband_saves, mode);
-            if state.team_of(u.owner) != team && !is_visible(u.pos) {
-                v.occupation_lock = None;
-            }
-            v
-        })
+        .filter(|u| state.team_of(u.owner) == team || is_visible(u.pos))
+        .map(|u| unit_view(state, me, u, supply.as_ref(), disband_saves, mode))
         .collect();
 
     // Territory of all cities in map order, gathered once per fixed state in `PublicView`.

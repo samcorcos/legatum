@@ -11,7 +11,7 @@ use legatum_core::hex::Hex;
 use legatum_core::types::{CityId, PlayerId, UnitId};
 use legatum_core::view::PlayerView;
 
-use super::plan::{fought, plan_for};
+use super::plan::{Fight, fight_plan, fought, moves_end};
 use super::{CAPTURE_MS, CUE_MIN_MS, CombatPlan, DEATH_MS, LOOT_MS, Pt, attacker_unit, world};
 
 const ENGAGEMENT_RADIUS: i32 = 2;
@@ -26,9 +26,12 @@ pub(super) const QUEUE_BUDGET_MS: f64 = 8000.0;
 /// One engagement of the viewer's team in the queue.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Beat {
-    /// When it takes the stage on the turn's clock; its own plan starts `lead` ms later.
+    /// When it takes the stage on the turn's clock; its own plan starts `lead` ms later, sooner than
+    /// [`BEAT_LEAD_MS`] if a march comes before the first blow.
     pub start: f64,
     lead: f64,
+    /// How much of the usual quiet its first march already fills.
+    early: f64,
     /// How long it holds the stage before the next one starts.
     pub gap: f64,
     /// Where to look (its first blow).
@@ -62,7 +65,7 @@ impl Queue {
 }
 
 /// When an engagement's outcome has been shown: its last blow, fall or capture.
-fn decisive_ms(p: &CombatPlan) -> f64 {
+pub(super) fn decisive_ms(p: &CombatPlan) -> f64 {
     p.shots
         .iter()
         .map(|s| s.launch + s.flight + 400.0)
@@ -75,7 +78,7 @@ fn decisive_ms(p: &CombatPlan) -> f64 {
 }
 
 /// When a fight's last damage figure has had its least time on show ([`CUE_MIN_MS`]).
-fn figures_ms(p: &CombatPlan) -> f64 {
+pub(super) fn figures_ms(p: &CombatPlan) -> f64 {
     p.cue_delay.values().copied().fold(0.0, f64::max) + CUE_MIN_MS
 }
 
@@ -324,31 +327,26 @@ pub(super) fn queued_plan(
         .flat_map(|g| g.members.iter().copied())
         .collect();
     let units: HashSet<UnitId> = mine.iter().flat_map(|g| g.units.iter().copied()).collect();
-    let background = plan_for(
+    let background = fight_plan(
         &part_of(events, |i| !fights.contains(&i), |u| !units.contains(&u)),
         before,
         after,
-    );
-    let start = background
-        .moves
-        .values()
-        .flatten()
-        .map(|s| s.t1)
-        .fold(background.volley, f64::max);
-    let plans: Vec<CombatPlan> = mine
+        0.0,
+    )
+    .plan;
+    let start = moves_end(&background);
+    let plans: Vec<Fight> = mine
         .iter()
         .map(|g| {
-            plan_for(
-                &part_of(events, |i| g.members.contains(&i), |u| g.units.contains(&u)),
-                before,
-                after,
-            )
+            let part = part_of(events, |i| g.members.contains(&i), |u| g.units.contains(&u));
+            fight_plan(&part, before, after, BEAT_LEAD_MS)
         })
         .collect();
+    // Each fight keeps the slot its shorter rounds would have: time saved in one must not lengthen another.
     let gaps = beat_gaps(
         &plans
             .iter()
-            .map(|p| (decisive_ms(p), figures_ms(p)))
+            .map(|p| (decisive_ms(&p.short), figures_ms(&p.short)))
             .collect::<Vec<_>>(),
     );
     let mut t = start;
@@ -356,10 +354,11 @@ pub(super) fn queued_plan(
         .iter()
         .zip(plans)
         .zip(gaps)
-        .map(|((g, plan), gap)| {
+        .map(|((g, Fight { plan, lead, .. }), gap)| {
             let beat = Beat {
                 start: t,
-                lead: BEAT_LEAD_MS,
+                lead,
+                early: BEAT_LEAD_MS - lead,
                 gap,
                 at: g.at,
                 center: world(g.at),
@@ -375,7 +374,7 @@ pub(super) fn queued_plan(
         .iter()
         .map(|b| {
             let seen = decisive_ms(&b.plan).max(figures_ms(&b.plan));
-            b.start + b.lead + seen.clamp(BEAT_FLOOR_MS, BEAT_MAX_MS)
+            b.start + b.lead + b.early + (seen - b.early).clamp(BEAT_FLOOR_MS, BEAT_MAX_MS)
         })
         .fold(0.0, f64::max);
     Some(with_queue(Queue {

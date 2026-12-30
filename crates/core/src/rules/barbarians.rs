@@ -1237,6 +1237,7 @@ fn turn_barbarian(u: &mut Unit) {
     u.fortify = 0;
     u.attack_revealed_to.clear();
     u.attack_revealed_turn = None;
+    u.attack_revealed_at = None;
 }
 
 /// How far from a sacked city's site its warband camp may stand.

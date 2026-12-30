@@ -620,7 +620,7 @@
     },
     {
      "k": "p",
-     "t": "**Limited wars (Beta).** A city you capture is occupied, not yours. It pays nobody, gives no VP, counts for no mission, and can’t build or grow. You can’t start a mission there. From the turn after capture you can raze it while your army holds it. Destroying it counts as a conquest and gives you no land. If the city is freed or Peace comes first, the razing stops and the city keeps the population it has left. An empire is not eliminated while it still owns an occupied city. Byzantium is the exception: it falls with its capital, and each army then owns the Byzantine cities it occupies. On the map an occupied city wears stripes in its owner’s colour. An offer of Peace names the cities each side keeps. The other cities occupied by either side in this War go home. Terms that ask for the other side’s cities are demands. Terms that take its last city demand its surrender. While either side occupies a city, you may also ask for one your army never took, but not for a capital. You can ask when no city is occupied too: choose Peace in a deal, then Ask for a city."
+     "t": "**Limited wars (Beta).** A city you capture is occupied, not yours. It pays nobody, gives no VP, and can’t build or grow. You can’t start a mission in an occupied city, and it doesn’t count as one you own. Taking it, or holding it for the turns a mission asks, does count. From the turn after capture you can raze it while your army holds it. Destroying it counts as a conquest and gives you no land. If the city is freed or Peace comes first, the razing stops and the city keeps the population it has left. An empire is not eliminated while it still owns an occupied city. Byzantium is the exception: it falls with its capital, and each army then owns the Byzantine cities it occupies. On the map an occupied city wears stripes in its owner’s colour. An offer of Peace names the cities each side keeps. The other cities occupied by either side in this War go home. Terms that ask for the other side’s cities are demands. Terms that take its last city demand its surrender. While either side occupies a city, you may also ask for one your army never took, but not for a capital. You can ask when no city is occupied too: choose Peace in a deal, then Ask for a city."
     },
     {
      "k": "p",
@@ -1239,6 +1239,10 @@
     {
      "k": "p",
      "t": "A defender fights back once per turn. When several of your units attack the same unit or city in melee in the same movement round, they share its counterattack equally, and the strongest attacker takes any remainder. Units that attack it later that turn take no counterattack. Every attacker still deals its full damage, so ganging up is cheap. Ranged fire never draws a counterattack. A city’s shot and two units meeting head-on work as before."
+    },
+    {
+     "k": "p",
+     "t": "When a unit attacks you from the fog, you see it and its tile on your next turn. You can fire back if you have a clear shot in range."
     },
     {
      "k": "p",

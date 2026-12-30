@@ -471,8 +471,8 @@ impl WinFacts {
             vp * urgency / 100
         };
         let own_race = race_progress(self.me);
-        let leader_race = self.race_rivals[0].map_or(0, &race_progress);
-        let closest_race = self.race_rivals[1].map_or(0, &race_progress);
+        let leader_race = self.race_rivals[0].map_or(0, race_progress);
+        let closest_race = self.race_rivals[1].map_or(0, race_progress);
         let rival_race = if self.race_rivals[1].is_some() {
             (leader_race * 70 + closest_race * 30) / 100
         } else {
