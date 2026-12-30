@@ -6,7 +6,7 @@ use common::{at, brain, found_city_at};
 use legatum_ai::Brain;
 use legatum_core::diplomacy::{RelationState, pair};
 use legatum_core::game::{blank_game, spawn_unit};
-use legatum_core::limited_wars::{self, Conquest, WarToll};
+use legatum_core::limited_wars::{self, Conquest, Countdown, WarToll};
 use legatum_core::rules::battle::capture_city;
 use legatum_core::state::{GameSetup, GameState, Map};
 use legatum_core::*;
@@ -114,7 +114,11 @@ fn signs(w: &World, who: PlayerId, from: PlayerId, cities: &[CityId]) -> bool {
 
 /// What `who` sends the other: "imposes 2", "offers 3" (the cities A keeps) or "nothing".
 fn sends(w: &World, who: PlayerId) -> String {
-    let orders = brain(&w.s, who, AiDifficulty::Hard).orders(&player_view(&w.s, who));
+    sends_at(w, who, AiDifficulty::Hard)
+}
+
+fn sends_at(w: &World, who: PlayerId, level: AiDifficulty) -> String {
+    let orders = brain(&w.s, who, level).orders(&player_view(&w.s, who));
     let sent = orders.into_iter().find_map(|o| match o {
         Order::ProposeSettlement { cities, impose, .. } => Some(format!(
             "{} {}",
@@ -206,4 +210,79 @@ fn a_winner_takes_more_beside_weak_neighbours_and_less_beside_strong_ones() {
         (war(4, FRESH, 2, 6, 2), "no yes | no no no | imposes 1"),
         (war(4, FRESH, 2, 16, 2), "no yes | no no no | imposes 0"),
     ]);
+}
+
+/// The game ends this turn if A holds C's original capital and keeps B's.
+fn last_capitals(w: War) -> World {
+    let mut world = stage(w);
+    let s = &mut world.s;
+    let c = (s.cities.values()).find(|c| c.original_capital && c.owner == C);
+    let id = c.expect("C's capital").id;
+    let c = s.cities.get_mut(&id).unwrap();
+    (c.owner, c.is_capital) = (A, false);
+    // All of B's cities fell after the announcement, so the deadline gives none of them to A.
+    let limited = &mut s.diplomacy.as_mut().unwrap().limited;
+    limited.tolls[0].countdown = Some(Countdown {
+        ends_turn: 60,
+        tired: TeamId(1),
+        held: Vec::new(),
+    });
+    world
+}
+
+/// No neighbours are left to fear once the game is won.
+#[test]
+fn a_winner_imposes_the_peace_that_wins_the_game() {
+    // Easy forgets some orders on purpose (`difficulty::order_lapses`).
+    for level in [AiDifficulty::Normal, AiDifficulty::Hard] {
+        let w = last_capitals(war(4, TIRED, 2, 16, 2));
+        let orders = brain(&w.s, A, level).orders(&player_view(&w.s, A));
+        let imposed: Vec<Order> = orders
+            .into_iter()
+            .filter(|o| matches!(o, Order::ProposeSettlement { impose: true, .. }))
+            .collect();
+        let [Order::ProposeSettlement { cities, .. }] = &imposed[..] else {
+            panic!("{level:?} imposes once: {imposed:?}");
+        };
+        assert!(
+            cities.contains(&w.b[3]),
+            "{level:?} keeps Berlin: {cities:?}"
+        );
+        let (after, _) = resolve_turn(&w.s, &[(A, imposed)].into());
+        assert_eq!((after.finished, after.winner), (true, Some(TeamId(0))));
+    }
+}
+
+/// Points forgotten by the time an offer can be signed don't count against it, on either side.
+#[test]
+fn an_offer_counts_the_conquests_still_remembered_when_it_takes_effect() {
+    // Turn 41's are gone for a signature now, 42's for one next turn, 43's for neither.
+    for (turn, then, sent) in [
+        (41, (0, 0), "offers 2"),
+        (42, (2, 0), "offers 2"),
+        (43, (2, 2), "offers 0"),
+    ] {
+        let mut w = stage(war(2, FRESH, 2, 16, 2));
+        w.s.diplomacy.as_mut().unwrap().limited.conquests[0].turn = turn;
+        let view = player_view(&w.s, A);
+        let conquests = &view.diplomacy.limited.as_ref().unwrap().conquests;
+        let points = (conquests.first()).map_or((0, 0), |c| (c.at_signing, c.at_answer));
+        assert_eq!(points, then, "turn {turn}");
+        assert_eq!(sends(&w, A), sent, "turn {turn}");
+    }
+    // The other side's too: B, with A's town in hand, takes a Peace that returns it only while its
+    // own old conquests would still be remembered.
+    for (turn, sent) in [(42, "offers 1"), (43, "offers 0")] {
+        let mut w = stage(war(0, TIRED, 10, 16, 0));
+        w.s.diplomacy.as_mut().unwrap().limited.conquests = vec![Conquest {
+            team: TeamId(1),
+            turn,
+            points: 2,
+        }];
+        let town = (w.s.cities.values()).find(|c| c.owner == A && !c.original_capital);
+        let town = town.unwrap().id;
+        capture_city(&mut w.s, town, B, &mut Vec::new());
+        // Hard makes no Peace with a runaway, so ask Normal.
+        assert_eq!(sends_at(&w, A, AiDifficulty::Normal), sent, "turn {turn}");
+    }
 }
