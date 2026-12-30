@@ -341,11 +341,12 @@ mod tests {
     #[test]
     fn a_blitz_recording_is_refused() {
         let state = new_game(&GameSetup::all_ai(7));
-        for flag in ["/blitz", "/rule_experiments/score_victory"] {
-            let mark = |setup: &mut Value| {
-                let (parent, key) = flag.rsplit_once('/').unwrap();
-                setup.pointer_mut(parent).unwrap()[key] = true.into();
-            };
+        // A setup leaves its experiments out when all are at their defaults.
+        let marks: [fn(&mut Value); 2] = [
+            |setup| setup["blitz"] = true.into(),
+            |setup| setup["rule_experiments"]["score_victory"] = true.into(),
+        ];
+        for mark in marks {
             let mut tape: Value = serde_json::from_str(&sample().to_json()).unwrap();
             assert!(Tape::from_json(&tape.to_string()).is_ok());
             mark(&mut tape["setup"]);
