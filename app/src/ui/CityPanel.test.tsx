@@ -299,7 +299,15 @@ it('a camp tile card promises Gold, or Food for the Inca unless Mit\u2019a is sw
   expect(text()).toMatch(/once its guard is gone/);
   view.barbarian_camps = [{ pos: campPos, visible: true }];
   view.units = [...view.units, { ...view.units[0], id: 9999, owner: 255, kind: 'Spearman', pos: campPos }];
-  expect(text()).toMatch(/once its guard is gone/);
+  expect(text()).toMatch(/for 50\s*Gold once its guard is gone/);
+  // The Inca get Food only while a city of theirs can take it.
+  view.rule_experiments = { ...view.rule_experiments, faction_rules_off: [] } as typeof view.rule_experiments;
+  expect(text()).toMatch(/for 50\s*Food in your nearest city once its guard is gone/);
+  view.cities = view.cities.map((c) => ({ ...c, occupied_from: 1 }));
+  for (const visible of [true, false]) {
+    view.barbarian_camps = [{ pos: campPos, visible }];
+    expect(text()).toContain('Clear it with a military unit once its guard is gone.');
+  }
 });
 
 it('shows public identity but no remembered city health or population under fog', async () => {

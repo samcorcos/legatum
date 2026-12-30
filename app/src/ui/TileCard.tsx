@@ -19,7 +19,7 @@ import { Amount, Amounts } from './Amounts';
 import { cityFireStatus } from '../format';
 import { usePlacedCard, type CardAnchor } from './usePlacedCard';
 import { BARBARIAN_INK, campAt, CAMP_CLEAR_GOLD, isBarbarian } from '../barbarians';
-import { emptyCampLine } from '../campPrize';
+import { emptyCampLine, guardedCampLine } from '../campPrize';
 import { emptyCampAt } from '../rangedTargets';
 import { isReadOnlyObserver, useGame } from '../store';
 import { buildingIconName, isGrow, sameItem, wallLevelLabel, wonderTileText, MAX_WALL_UPGRADES } from '../data';
@@ -266,7 +266,7 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
           {!camp.visible && <span className="muted"> · last seen</span>}
           <div className="muted" data-testid="camp-prize">{emptyCampAt(view, hex)
             ? watching ? <>Nobody guards it. Clearing it pays <Amount n={CAMP_CLEAR_GOLD} unit="Gold" />.</> : <Amounts text={emptyCampLine(view, hex)} />
-            : watching ? <>Clearing it pays <Amount n={CAMP_CLEAR_GOLD} unit="Gold" /> once its guard is gone.</> : <>Clear it with a military unit for <Amount n={CAMP_CLEAR_GOLD} unit={isNoGoldPlayer(view) ? 'Food' : 'Gold'} />{isNoGoldPlayer(view) ? ' in your nearest city' : ''} once its guard is gone.</>}</div>
+            : watching ? <>Clearing it pays <Amount n={CAMP_CLEAR_GOLD} unit="Gold" /> once its guard is gone.</> : <Amounts text={guardedCampLine(view, hex)} />}</div>
         </div>
       )}
       {city && <div className="tilecard-row">{city.name}{city.visible ? <> · pop {city.population} · strength {city.strength}{cityFaction && city.capture_bounty !== undefined && city.capture_bounty !== null && bountyPays && <> · Capture bounty: ~<Amount n={city.capture_bounty} unit={bountyPays} /></>}</> : <>{city.walls && <> · {itemName({ kind: 'Building', building: 'Walls' }, cityFaction)} {wallLevelLabel(Math.max(1, city.walls_level ?? 1))}</>} · out of sight</>}</div>}
