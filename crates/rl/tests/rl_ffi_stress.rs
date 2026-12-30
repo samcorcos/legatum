@@ -1167,7 +1167,7 @@ fn set_aside_iron_reuse_and_exhaustion_match_core_validation() {
 
 #[test]
 fn two_city_iron_contention_and_release_match_core_validation() {
-    let (mut state, p0, city_a, city_b_opt) = setup_iron_stock_state(2002, true);
+    let (state, p0, city_a, city_b_opt) = setup_iron_stock_state(2002, true);
     let city_b = city_b_opt.expect("city_b");
     let city_a_pos = state.cities[&city_a].pos;
     let city_b_pos = state.cities[&city_b].pos;

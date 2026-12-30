@@ -345,8 +345,7 @@ fn adjacent_military_takes_ruin_when_neutral_unit_forces_scout_detour() {
 
 #[test]
 fn adjacent_military_defends_threatened_supply_deposit_over_ruin() {
-    use legatum_core::resources::{DepositView, SupplyView};
-    use legatum_core::types::Breakdown;
+    use legatum_core::resources::DepositView;
 
     let home = off(5, 5);
     let deposit = off(8, 5);

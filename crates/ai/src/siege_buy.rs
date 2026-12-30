@@ -926,7 +926,7 @@ mod tests {
 
     #[test]
     fn industry_rome_peace_siege_does_not_displace_forge() {
-        use legatum_core::{BuildingKind, CityId, ProductionItem, Resource};
+        use legatum_core::{BuildingKind, CityId, ProductionItem};
 
         let home = off(6, 5);
         let unit_pos = off(7, 5);

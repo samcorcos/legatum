@@ -1213,9 +1213,7 @@ mod tests {
     use super::*;
     use crate::fixture::{ME, ViewBuilder, off};
     use legatum_core::diplomacy::{Relation, RelationState};
-    use legatum_core::resources::SupplyView;
-    use legatum_core::{Breakdown, Resource};
-    use legatum_core::{Faction, PlayerId, UnitId};
+    use legatum_core::{Faction, PlayerId, Resource, SupplyKind, UnitId};
 
     /// What the view shows for an aircraft that can upgrade along its default line to `to`.
     fn upgradable(plane: &mut legatum_core::view::AircraftView, to: UnitKind, cost: i32) {
@@ -1783,13 +1781,8 @@ mod tests {
     fn oil_demand_does_not_veto_a_valuable_bomber() {
         let mut view = view_with_war();
         view.aircraft.clear();
-        view.stockpiles = vec![crate::fixture::stockpile(
-            legatum_core::SupplyKind::Oil,
-            10,
-            3,
-        )]
-        .into();
-        assert!(crate::supply_value::unmet(&view, Resource::Oil) > 0);
+        view.stockpiles = vec![crate::fixture::stockpile(SupplyKind::Oil, 10, 3)].into();
+        assert!(crate::supply_value::unmet_cached(&view, &Default::default(), Resource::Oil) > 0);
         let city = view
             .cities
             .iter()

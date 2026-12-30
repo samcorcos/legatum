@@ -4525,12 +4525,13 @@ impl Planner<'_> {
                 && (crate::supply_value::effective_city_producing(other, &self.orders) == Some(item)
                     || self.orders.iter().any(|o| matches!(o, Order::BuyItem { city, item: bought } if *city == other.id && *bought == item)))
         }).count();
-        let (standing, rate, good, inputs): (_, _, _, &[SupplyKind]) =
+        let (standing, rate, good, made, inputs): (_, _, _, _, &[SupplyKind]) =
             if building == BuildingKind::ChipFab {
                 (
                     ind.chip_fab_cities.len(),
                     1,
                     SupplyKind::Microchips,
+                    industry::MICROCHIPS_PER_FAB,
                     &[SupplyKind::Machines, SupplyKind::Silicon],
                 )
             } else {
@@ -4538,15 +4539,19 @@ impl Planner<'_> {
                     ind.munitions_cities.len(),
                     industry::MUNITIONS_PER_WORKS,
                     SupplyKind::Munitions,
+                    industry::MUNITIONS_PER_WORKS,
                     &[SupplyKind::Niter, SupplyKind::Coal],
                 )
             };
         let stock = self.stock_left();
         let runs = (standing + pending) as i32 * rate;
+        // Works under way answer a shortage as well as the ones that stand.
+        let coming =
+            pending as i32 * made * crate::supply::PLAN_TURNS / legatum_core::stockpile::COST;
         let cities = self.ctx.own_cities.len() as i32;
         let k = self.knobs;
         if runs >= crate::supply_value::runs_supported(v, &stock, inputs)
-            || (runs > 0 && stock.uses_soon(good) >= cities)
+            || (runs > 0 && stock.uses_soon(good) + coming >= cities)
         {
             0
         } else if threatened {
@@ -7870,7 +7875,7 @@ mod bombardment_purchase_tests {
     use super::*;
     use crate::{
         Knobs,
-        fixture::{ENEMY, ME, ViewBuilder},
+        fixture::{ENEMY, ME, ViewBuilder, stockpile},
     };
     use legatum_core::Hex;
 
@@ -7886,11 +7891,16 @@ mod bombardment_purchase_tests {
             .city(2, ME, Hex::new(12, 5), 5)
             .build();
         v.rule_experiments.industry = true;
-        v.industry = Some(IndustryView {
-            niter_for_munitions: 8,
-            coal_available: 8,
-            ..Default::default()
-        });
+        v.industry = Some(IndustryView::default());
+        let stocks = |munitions, coal| {
+            vec![
+                stockpile(SupplyKind::Niter, 0, 4),
+                stockpile(SupplyKind::Coal, 0, coal),
+                stockpile(SupplyKind::Munitions, munitions, 0),
+            ]
+            .into()
+        };
+        v.stockpiles = stocks(0, 4);
         let value = |view: &PlayerView, orders| {
             let mut p = Planner::new(view, Knobs::for_faction(Faction::India), Faction::India, 1);
             p.orders = orders;
@@ -7905,37 +7915,33 @@ mod bombardment_purchase_tests {
             },
         };
         assert_eq!(value(&v, vec![start]), 0);
-        let ind = v.industry.as_mut().unwrap();
-        ind.munitions_cities = vec![CityId(2), CityId(3), CityId(4)];
-        ind.munitions_used = 5;
-        let fourth = value(&v, vec![]);
-        assert!(fourth > 0 && fourth < first);
-        v.industry.as_mut().unwrap().coal_available = 6;
-        assert_eq!(value(&v, vec![]), 0);
+        v.industry.as_mut().unwrap().munitions_cities = vec![CityId(2)];
+        let second = value(&v, vec![]);
+        assert!(second > 0 && second < first);
+        v.stockpiles = stocks(20, 4);
+        assert_eq!(value(&v, vec![]), 0, "a use for each city is in stock");
+        v.stockpiles = stocks(0, 2);
+        assert_eq!(value(&v, vec![]), 0, "the first works takes all the Coal");
     }
 
     #[test]
-    fn chip_fab_needs_batch_inputs_and_can_reuse_a_fighters_machine() {
+    fn chip_fab_needs_both_inputs_coming_in_or_piled_up() {
         let mut v = ViewBuilder::new(30, 20)
             .known_techs(&[legatum_core::TechId::Semiconductors])
             .city(1, ME, Hex::new(5, 5), 8)
-            .aircraft(1, UnitKind::Fighter, 1)
             .build();
         v.rule_experiments.industry = true;
         v.industry = Some(legatum_core::industry::IndustryView {
-            machines_used: 1,
             factory_cities: vec![CityId(1)],
-            steel_supply: 1,
-            silicon_available: 1,
-            oil_available: 1,
             ..Default::default()
         });
         let value = |view: &PlayerView| {
             let p = Planner::new(view, Knobs::for_faction(Faction::India), Faction::India, 1);
             p.converter_value(&view.cities[0], false, BuildingKind::ChipFab)
         };
+        v.stockpiles = vec![stockpile(SupplyKind::Machines, 0, 1)].into();
         assert_eq!(value(&v), 0);
-        v.industry.as_mut().unwrap().nuclear_fission = true;
+        v.stockpiles.push(stockpile(SupplyKind::Silicon, 30, 0));
         assert!(value(&v) > 0);
         v.industry.as_mut().unwrap().chip_fab_cities.push(CityId(2));
         assert_eq!(value(&v), 0);
@@ -11283,7 +11289,7 @@ mod coastal_fish_tests {
     use crate::Brain;
     use legatum_core::{
         AiDifficulty, BuildingKind, Faction, GameSetup, ImprovementKind, Order, PlayerId,
-        ProductionItem, Resource, Terrain, new_game, player_view,
+        ProductionItem, Resource, SupplyKind, Terrain, new_game, player_view,
     };
 
     #[test]
@@ -12413,7 +12419,7 @@ mod coastal_fish_tests {
     #[test]
     fn industry_queued_bomber_does_not_double_reserve_machines() {
         use crate::fixture::{ME, ViewBuilder, off};
-        use legatum_core::{CityId, Resource, TechId, UnitKind};
+        use legatum_core::{CityId, TechId, UnitKind};
 
         let mut v = ViewBuilder::new(20, 14)
             .faction(Faction::Germany)
@@ -12454,7 +12460,7 @@ mod coastal_fish_tests {
     #[test]
     fn industry_surplus_purchase_generation_replacement_does_not_displace_factory() {
         use crate::fixture::{ME, ViewBuilder, off};
-        use legatum_core::{CityId, Resource, TechId, UnitKind};
+        use legatum_core::{CityId, TechId, UnitKind};
 
         let mut v = ViewBuilder::new(20, 14)
             .faction(Faction::Germany)
@@ -12585,7 +12591,7 @@ mod coastal_fish_tests {
     #[test]
     fn industry_single_factory_city_generation_and_rome_buy_preserve_queued_factory() {
         use crate::fixture::{ME, ViewBuilder, off};
-        use legatum_core::{CityId, Resource, TechId, UnitKind};
+        use legatum_core::{CityId, TechId, UnitKind};
 
         let build_view = |faction: Faction, turn: u32| {
             let mut v = ViewBuilder::new(20, 14)

@@ -2389,7 +2389,8 @@ mod tests {
     use legatum_core::game::{blank_game, spawn_unit};
     use legatum_core::state::Map;
     use legatum_core::{
-        Faction, GameSetup, GameState, Hex, PlayerView, Terrain, player_view, rules, visibility,
+        Faction, GameSetup, GameState, Hex, PlayerView, SupplyKind, Terrain, player_view, rules,
+        visibility,
     };
 
     /// Two empires at War since turn 1, 500 Gold each, deals on; our army `ours`, theirs 100.
