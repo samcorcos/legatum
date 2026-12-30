@@ -13,6 +13,10 @@ script lists the reviewers the changed paths require. With --pr-comments FILE (t
 verdict per line) it also checks that each required reviewer has a comment naming it and the branch tip's SHA
 (7 or more hex digits); a comment that says FAIL or BLOCK counts as a failed review.
 
+Branch name: without --checks-only, on the branch you have checked out, the name must start with an agent family
+(claude/, chatgpt/ or gemini/). peer_review.py refuses any other name on an agent's pull request, and a pull request's
+branch cannot be changed. For a person's own work (author:human) or a copy of an outside branch: --skip branch-name.
+
 By changed path:
   every branch            hygiene.py           secrets, personal data, saves, large binaries, dead code markers
   every branch            commit_identity.py   GitHub noreply addresses on the branch's commits carry the right
@@ -50,6 +54,8 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from common import changed_files, diff_added, git  # noqa: E402
+
+FAMILIES = frozenset({"claude", "chatgpt", "gemini"})
 
 # Which reviewer each kind of change needs (CLAUDE.md, "Before merging a PR").
 REVIEWERS = {
@@ -214,6 +220,19 @@ def run_checks(repo, base, tip, kinds, skip, land):
     return results
 
 
+def branch_name(repo, branch):
+    """[finding lines] when BRANCH is the checked-out branch and its name would be refused by peer_review.identity(),
+    or None when there is no name to judge: a detached HEAD, a SHA or another branch."""
+    current = (git(repo, "symbolic-ref", "--short", "-q", "HEAD") or "").strip()
+    if not current or branch not in ("HEAD", current):
+        return None
+    if "/" in current and current.partition("/")[0] in FAMILIES:
+        return []
+    return [f"{current}: the peer-review check will refuse a pull request from this branch, and its branch cannot be "
+            "changed later. Before you push, run `git switch -c <family>/<task>` with your own family ("
+            + ", ".join(sorted(FAMILIES)) + "). For a person's own work, use --skip branch-name"]
+
+
 def required_reviews(kinds):
     """[(kind, reviewer agent, why)] for the reviews the changed paths call for."""
     out = []
@@ -299,6 +318,12 @@ def main(argv=None):
         return 2
     kinds = classify(a.repo, base, tip)
     checks = run_checks(a.repo, base, tip, kinds, set(a.skip), a.base)
+    if not a.checks_only and "branch-name" not in a.skip:
+        named = branch_name(a.repo, a.branch)
+        if named is not None:
+            checks.insert(0, ("branch-name", 0.0, named))
+        elif a.branch == "HEAD":
+            print("branch-name: not checked (HEAD is detached)")
     reviews = [] if a.checks_only else required_reviews(kinds)
     bad = 0
     for name, secs, findings in checks:
