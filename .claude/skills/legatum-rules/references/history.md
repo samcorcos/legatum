@@ -5,7 +5,9 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 201 (2026-12-30).** Provinces (Beta) replaces Provinces & Outposts (#4107, see `cities-and-production.md`). Save shape gains `Player::provinces`, `City::governor_pick` and `City::forge_declined`, omitted when empty, and drops the old beta's city fields. The analysis upgrade path reads older saves; normal play rejects them.
+**Rules 202 (2026-12-30).** Provinces (Beta) replaces Provinces & Outposts (#4107, see `cities-and-production.md`). Save shape gains `Player::provinces`, `City::governor_pick` and `City::forge_declined`, omitted when empty, and drops the old beta's city fields. The analysis upgrade path reads older saves; normal play rejects them.
+
+**Rules 201 (2026-12-30).** Limited wars (Beta, #4124): a team may impose Peace on an enemy with no free city: see `diplomacy.md` "Limited wars". `Order::ProposeSettlement` gains `impose` and `Settlement` gains `imposed`, both omitted when false. A game without the beta plays as in 200.
 
 **Rules 200 (2026-12-30).** In Industry, starting or buying a Munitions Works or Chip Fab requires the inputs for at least one more output or batch beyond existing capacity. Delivered imports count (#4158).
 

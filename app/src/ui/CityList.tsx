@@ -1,4 +1,3 @@
-import { isOccupied } from '../limitedWars';
 import { useGame } from '../store';
 import { empireOfPlayer } from '../empires';
 import type { PlayerView } from '../types';
@@ -7,6 +6,7 @@ import { effectiveProduction } from '../orders';
 import { PlayerBadge } from './PlayerBadge';
 import { queueHeadBlock } from './forecastWarnings';
 import { feel } from '../feel';
+import { isOccupied } from '../limitedWars';
 
 /** Every known city is reachable without the canvas, including cities already producing. */
 export function CityList({ view }: { view: PlayerView }) {

@@ -1,4 +1,3 @@
-import { isOccupied } from '../limitedWars';
 import { useId } from 'react';
 import type { ReactNode } from 'react';
 import type { Breakdown, Faction, PlayerView, Resource, SupplyKind, TechId, UnitKind, UnitView } from '../types';
@@ -9,6 +8,7 @@ import { aWorks, fixClause, supplyPerMine, withArticle } from '../resources';
 import { strengthBonus } from '../promotion';
 import { removeSiegeSelected, siegeSelected, upgradeSelected } from '../commands';
 import { tileIndex } from '../hex';
+import { isOccupied } from '../limitedWars';
 import { Amounts } from './Amounts';
 import { thousands } from '../score';
 import { goldOnHand, resolveUpgradePlan } from './productionPurchases';

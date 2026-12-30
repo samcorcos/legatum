@@ -608,11 +608,11 @@
     },
     {
      "k": "p",
-     "t": "**Limited wars (Beta).** A city you capture is occupied, not yours. It pays nobody, gives no VP, counts for no mission, and can’t build, grow or be razed. An empire is not eliminated while it still owns an occupied city. On the map an occupied city wears stripes in its owner’s colour. An offer of Peace names the cities each side keeps, and every other occupied city goes home. While either side occupies a city, you may also ask for one your army never took, but not for a capital."
+     "t": "**Limited wars (Beta).** A city you capture is occupied, not yours. It pays nobody, gives no VP, counts for no mission, and can’t build, grow or be razed. An empire is not eliminated while it still owns an occupied city. On the map an occupied city wears stripes in its owner’s colour. An offer of Peace names the cities each side keeps. The other cities occupied by either side in this War go home. Terms that ask for the other side’s cities are demands. Terms that take its last city demand its surrender. While either side occupies a city, you may also ask for one your army never took, but not for a capital. You can ask when no city is occupied too: choose Peace in a deal, then Ask for a city."
     },
     {
      "k": "p",
-     "t": "**Conquests.** Each foreign city you keep at Peace or destroy in War counts as 1 conquest for 20 turns. An original capital counts as 2. A city your army never took counts as 2. At 3 conquests, the neighbours may unite against you in a coalition."
+     "t": "**Conquests.** Each foreign city you keep at Peace or destroy in War counts as 1 conquest for 20 turns. An original capital counts as 2. A city your army never took counts as 2. At 3 conquests, the neighbours may unite against you in a coalition. They attack once those in reach are together as strong as you. An empire near victory comes first."
     },
     {
      "k": "p",
@@ -620,11 +620,11 @@
     },
     {
      "k": "p",
-     "t": "**Provinces (Beta).** You run your first five cities. Each later city joins a province, whose governor chooses what it builds. A province holds up to five cities, each within six tiles of another. In one of its cities or on the Cities screen, choose what each governor puts first: Food, Industry, Gold, Science or a balance. What a governor chooses gets +10% Production; Egypt gets +10% build progress, or +10% surplus Food on Grow. You can order anything in a province city at normal speed, and the governor carries on when your queue is empty. Governors never build units, Walls or wonders, and they ask you before they build a Forge."
+     "t": "**Imposed Peace.** Once every city an enemy team owns is occupied, you can impose Peace. Your team needs a free city and must occupy at least one of theirs. You choose which cities to keep, only from those your team occupies. An empire that loses its last city is out of the game. The button says Annex if the whole enemy team is eliminated. Other cities occupied by either side in this War go home. Cities held by a third army stay occupied. They can’t refuse, and the War ends that turn. If the enemy team regains or founds a free city first, your terms fail. Normal offers and the War deadline still apply. Nobody can impose Peace while either side is holding its victory target."
     },
     {
      "k": "p",
-     "t": "You can start a mission in a province city. The governor then builds what the mission needs first, at normal speed. If you lose a city you run, you may choose a neighbouring province city to run in its place."
+     "t": "**Provinces & Outposts (Beta).** Once you know Feudalism and have Roadworks (or Inca Tambos), a city can become a Provincial Seat. A Seat can manage cities within six tiles, or ten with Railways. Choose Develop, Industrialize or Fortify at the Seat. Member cities build locally to match its Pattern. Turn on Manage city manually to choose a member’s builds yourself. Freshly conquered cities choose Annex, Occupy or Raze. An Occupied outpost has no upkeep and keeps its roads and deposits active while your military unit garrisons it. You can Annex or Raze an outpost later."
     },
     {
      "k": "h",

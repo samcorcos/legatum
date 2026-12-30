@@ -118,6 +118,20 @@ it('requires an own city for Inca Mit’a upgrades and allows them inside the ci
   expect(ablated?.needs.find((n) => n.label === 'in your territory')?.met).toBe(true);
 });
 
+it('refuses an upgrade in an occupied city, which is not your territory yet', async () => {
+  const client = new FixtureClient();
+  await client.newGame(await client.standardSetup('42', 'Switzerland', 'Germany', 'Ada', 'Bo'));
+  const view = client.view(0), city = view.cities.find((c) => c.owner === view.me)!;
+  city.occupied_from = 1;
+  const unit = view.units.find((u) => u.owner === view.me && u.kind === 'Spearman')!;
+  unit.pos = { ...city.pos };
+  unit.upgrade_breakdown = { total: 60, parts: [['Upgrade', 60]] };
+  view.research.known.push('Mathematics', 'IronWorking');
+  const check = upgradeCheck(unit, view, 200)!;
+  expect(check.blocker).toBe('Units can’t upgrade in an occupied city.');
+  expect(check.needs.find((n) => n.label === 'outside an occupied city')?.met).toBe(false);
+});
+
 it('honors engine upgrade_supply_blocker even when upgrade_need is null (Industry Machines shortage)', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const client = new FixtureClient();

@@ -14,6 +14,6 @@ sets research costs to N% after diffusion and optional city-research adjustments
 
 **Score victory (`score-victory`, off by default; set by every Blitz game):** at the turn limit the highest score wins instead of the most VP. Rule and numbers: `victory-and-scoring.md` ("Blitz score").
 
-**Provinces (Beta) (`provinces`, off by default; rules 201, #4107; Standard game Optional rules / `legatum-sim --provinces`):** five cities run by hand, governors for the rest. Rules: `cities-and-production.md` "Provinces (Beta)". Replaced the Seats, Programmes, Pattern and Annex/Occupy/Raze beta of rules 173.
+**Provinces (Beta) (`provinces`, off by default; rules 202, #4107; Standard game Optional rules / `legatum-sim --provinces`):** five cities run by hand, governors for the rest. Rules: `cities-and-production.md` "Provinces (Beta)". Replaced the Seats, Programmes, Pattern and Annex/Occupy/Raze beta of rules 173.
 
 **Limited wars (`limited-wars`, off by default; rules 195, #4041; Standard game Optional rules / `legatum-sim --limited-wars`):** `RuleExperiments::limited_wars`. Captured cities are occupied until a Peace settles them, weary wars end by themselves and conquest unites the neighbours. Rules: `diplomacy.md` "Limited wars".

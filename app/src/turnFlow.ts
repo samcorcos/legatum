@@ -1,3 +1,4 @@
+import { actHeadline } from './limitedWars';
 import type { CityView, Event, Faction, Hex, Order, OrderError, PeaceProposal, PlayerView, ProductionItem } from './types';
 import { goldForViewer } from './deals';
 import { pendingPromoteOrder, pendingUnitOrder, productionQueue, productionRefusal, researchChosen, shortRefusal, unitOrPlaneHex, unitsNeedingOrders } from './orders';
@@ -123,7 +124,7 @@ export function offerDecisionLabel(view: PlayerView, p: PeaceProposal): string {
   if (p.kind === 'Alliance') return `Alliance offer from ${withThe(teamName(view, proposalCounterparty(view, p, view.team)))}${gold} · answer by turn ${p.respond_by}`;
   if (p.kind === 'OpenBorders') return `Open Borders with ${withThe(teamName(view, proposalCounterparty(view, p, view.team)))}: your units may enter each other’s land${gold} · answer by turn ${p.respond_by}`;
   if (p.kind === 'Trade') return `Trade offer with ${withThe(teamName(view, proposalCounterparty(view, p, view.team)))}${gold} · answer by turn ${p.respond_by}`;
-  return `${peaceScope(view, p).title}${gold} · answer by turn ${p.respond_by}`;
+  return `${actHeadline(view, p) ?? peaceScope(view, p).title}${gold} · answer by turn ${p.respond_by}`;
 }
 
 export function pendingDecisions(view: PlayerView, orders: Order[], errors: OrderError[] = [], local?: { humans: number[]; orders: Order[][]; errors: OrderError[][]; siegeSeen?: Record<number, { turn: number; cities: number[] }>; airHeld?: Record<number, Hold>; seat?: number; report?: LocalReport; selection?: { kind: string; id?: number } | null }): PendingDecision[] {

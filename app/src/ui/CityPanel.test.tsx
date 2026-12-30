@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { playerQueue } from '../provinces';
+import { bannerMeters } from '../map/render';
 import { CityPanel } from './CityPanel';
 import { CityList } from './CityList';
 import { signed, TileFocusNote } from './bits';
@@ -1947,4 +1948,22 @@ describe('a province city', () => {
     // Work behind it leaves it first, where it keeps its boost.
     expect(playerQueue(city, [pick], [pick, FORGE])).toEqual([pick, FORGE]);
   });
+});
+
+it('calls a city held under Limited wars occupied, and offers to impose Peace once it can', async () => {
+  const client = new FixtureClient();
+  await client.newGame(await client.standardSetup('42', 'Rome', 'Germany', 'Ada', 'Bo'));
+  const view = structuredClone(client.view(0)), city = view.cities.find((c) => c.owner === view.me)!;
+  city.detail!.producing = null;
+  city.occupied_from = 1;
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.querySelector('.cp-kicker')!.textContent).toBe('Occupied city');
+  expect(container.querySelector('[data-testid="occupied-peace"]')!.textContent).toBe('Settle it at Peace');
+  const tired = { total: 0, turns: 0, units: 0, cities: 0 };
+  view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, wars: [{ enemy: view.players.find((p) => p.id === 1)!.team, mine: tired, theirs: tired, impose: true, cities: [] }] };
+  act(() => root.render(<CityPanel city={city} view={{ ...view }} />));
+  expect(container.querySelector('[data-testid="occupied-peace"]')!.textContent).toBe('Impose Peace');
+  expect(bannerMeters(city, 'Germany')).toEqual([expect.objectContaining({ text: 'Occupied', paused: true })]);
+  act(() => root.render(<CityList view={view} />));
+  expect(container.querySelector('.city-list-production')!.textContent).toBe('Occupied');
 });
