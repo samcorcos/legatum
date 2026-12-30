@@ -376,8 +376,8 @@ pub fn city_has_working_chip_fab(state: &GameState, city: &City) -> bool {
         && city.buildings.has_building(BuildingKind::ChipFab)
 }
 
-/// Whether `city` currently operates a working `Factory` (owned, non-resisting, non-dormant,
-/// has a Factory, and its underlying Forge tier is supplied with Iron).
+/// Whether `city` currently operates a working `Factory` (it isn't resisting or in a dormant
+/// province).
 pub fn city_has_working_factory(state: &GameState, city: &City) -> bool {
     resources::building_is_working(state, city, BuildingKind::Factory)
 }
