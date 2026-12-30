@@ -56,6 +56,7 @@ fn about_to_finish(s: &mut GameState, x: Slot, town: CityId) {
         own: false,
         taken: Some(s.turn),
         captor: None,
+        ringed: false,
         done: true,
     };
     let r = s.player_mut(P0).missions.get_mut(&x.key()).unwrap();
