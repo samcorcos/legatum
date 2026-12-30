@@ -317,8 +317,8 @@ it('Trade agreement: blocks empty Trade, adds mutually revealed Iron lease, quer
 
 it('when only the treaty is refused, the one filled button drops it and leaves the goods', async () => {
   const v = await start({ gold: 200 });
-  vi.spyOn(client, 'suggestTradeGold').mockImplementation((_f, _t, kind) => ({ acceptable: kind === 'Trade', gold: 0, affordable: true }));
   stubQuotes(() => ({ acceptable: false, gold: 0, affordable: false }));
+  vi.spyOn(useGame.getState().client as typeof client, 'suggestTradeGold').mockImplementation((_f, _t, kind) => ({ acceptable: kind === 'Trade', gold: 0, affordable: true }));
   render();
   act(() => button('Make a deal')!.click());
   agree('OpenBorders');
