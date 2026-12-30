@@ -16,7 +16,7 @@ import { isReadOnlyObserver, useGame } from '../../../store';
 import { ALLIANCE_SHARES, treatyDefinition } from '../../../treaties';
 import type { DiplomaticAction, PeaceProposal, PlayerView, TeamId, TreatyKind, WarCall } from '../../../types';
 import { Icon } from '../../../ui/index';
-import { UnitsInside, unitsInside } from '../../../ui/UnitsInside';
+import { UnitsInside, unitsInside } from '../../shared';
 import { firstSentences } from './DealPage';
 import { Portrait, QueuedLine, TreatyMark, useJustQueued } from './parts';
 

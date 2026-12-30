@@ -615,7 +615,9 @@ fn a_one_tile_attack_on_a_war_declared_this_turn_takes_no_stop() {
             unit(&mut s, 1, UnitKind::Spearman, theirs);
         }
         let mate = at.neighbor(3);
-        unit(&mut s, 2, UnitKind::Settler, mate);
+        let settler = unit(&mut s, 2, UnitKind::Settler, mate);
+        // The city's border grew over both, so neither holds up the War (rules 198).
+        (s.diplomacy.as_mut().unwrap().grown_over).extend([me, settler]);
         let view = view_of(s, 0);
         let u = unit_view(&view, me);
         let orders = vec![

@@ -4032,7 +4032,7 @@ fn a_call_to_arms_waits_for_units_inside_and_stays_open() {
     let (s, events) = step(&s, &[(1, vec![join(&call), walk(unit, to)])]);
     assert_eq!(failed(&events, 1).len(), 1);
     assert!(!at_war(&s, 1, 2));
-    assert_eq!(calls_for(&s, 1), [call.clone()]);
+    assert_eq!(calls_for(&s, 1), std::slice::from_ref(&call));
     // Out again, it can join on the call's last turn.
     let mut s = s;
     s.units.get_mut(&unit).unwrap().pos = h(6, 7);

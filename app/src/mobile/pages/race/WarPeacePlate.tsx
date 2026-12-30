@@ -18,7 +18,7 @@ import { useGame } from '../../../store';
 import type { Order, PeaceProposal, PlayerView, TeamId } from '../../../types';
 import { armyRows, warFacts, warPlateTerms } from '../../../warPlate';
 import { Icon } from '../../../ui/index';
-import { UnitsInside, unitsInside } from '../../../ui/UnitsInside';
+import { UnitsInside, unitsInside } from '../../shared';
 import { Portrait } from './parts';
 
 /** "At Peace since turn 12", "Allied since turn 40", "At War since turn 8". */

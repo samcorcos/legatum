@@ -50,6 +50,9 @@ fn staged(war: bool, from: Hex, more: impl FnOnce(&mut GameState)) -> (ClientSes
     town.buildings.insert(BuildingKind::Walls);
     let unit = spawn_unit(&mut state, ME, UnitKind::Spearman, from);
     more(&mut state);
+    // Their border grew over your units, so none of them holds up a War (rules 198).
+    let staged = state.units.keys().copied().collect::<Vec<_>>();
+    state.diplomacy.as_mut().unwrap().grown_over.extend(staged);
     legatum_core::visibility::update_explored(&mut state);
     legatum_core::visibility::reveal_all_to_team(&mut state, ME);
     let mut save = serde_json::to_value(&state).unwrap();
