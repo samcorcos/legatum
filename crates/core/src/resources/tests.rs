@@ -1,10 +1,13 @@
 use super::placement::{self, CLEAR_RADIUS, IRON_MAX_DISTANCE, IRON_MIN_DISTANCE, nearest_start};
 use super::*;
 use crate::game::spawn_unit;
+use crate::industry::SupplyKind;
 use crate::mapgen;
 use crate::orders::Order;
 use crate::rules::cities::tests::test_game;
+use crate::rules::test_support::stock;
 use crate::state::GameSetup;
+use crate::stockpile::{StockpileView, held, start_blocker};
 use crate::view::player_view;
 use crate::{resolve_turn, validate_orders};
 
@@ -55,83 +58,69 @@ fn swiss_iron_game() -> (GameState, CityId, Hex) {
     (s, id, iron)
 }
 
-fn iron_view(s: &GameState) -> SupplyView {
+fn iron_view(s: &GameState) -> StockpileView {
     player_view(s, P0)
-        .supply
-        .into_iter()
-        .find(|x| x.resource == Resource::Iron)
+        .stockpiles
+        .iter()
+        .find(|x| x.kind == SupplyKind::Iron)
         .unwrap()
+        .clone()
+}
+
+fn iron(s: &GameState) -> i32 {
+    held(s.player(P0), SupplyKind::Iron)
 }
 
 fn give(s: &mut GameState, city: CityId, building: BuildingKind) {
     crate::economy::install_building(s.cities.get_mut(&city).unwrap(), building);
 }
 
-#[test]
-fn direct_supply_counts_match_the_deposit_and_user_lists() {
-    let (mut state, city, iron) = iron_game();
-    state.map.get_mut(iron).unwrap().improved = true;
-    give(&mut state, city, BuildingKind::Forge);
-    spawn_unit(&mut state, P0, UnitKind::Pikeman, at(5, 4));
-    for player in [P0, P1] {
-        for resource in Resource::ALL {
-            let from_deposits: i32 = deposits(&state, player)
-                .iter()
-                .filter(|deposit| deposit.resource == resource)
-                .map(Deposit::supply)
-                .sum();
-            let from_users = current_users(&state, player)
-                .iter()
-                .filter(|(_, used)| *used == resource)
-                .count() as i32;
-            assert_eq!(supplied(&state, player, resource), from_deposits);
-            assert_eq!(in_use(&state, player, resource), from_users);
-        }
-    }
-}
-
 const FORGE: BuildingKind = BuildingKind::Forge;
 const FACTORY: BuildingKind = BuildingKind::Factory;
 
 #[test]
-fn supply_needs_the_tech_and_the_border_and_a_mine_adds_one() {
+fn income_needs_the_tech_and_the_border_and_a_mine_adds_one() {
     let (mut s, _, iron) = iron_game();
     s.player_mut(P0).techs.clear();
-    assert_eq!(
-        supplied(&s, P0, Resource::Iron),
-        0,
-        "hidden until Iron Working"
-    );
-    assert!(!iron_view(&s).revealed);
+    let row = iron_view(&s);
+    assert!(!row.revealed, "hidden until Iron Working");
+    assert_eq!(row.revealed_by, Some(TechId::IronWorking));
+    assert_eq!(row.income.total, 0);
 
     s.player_mut(P0).techs.insert(TechId::IronWorking);
-    let chip = iron_view(&s);
-    assert!(chip.revealed);
-    assert_eq!(chip.supplied.total, SUPPLY_PER_DEPOSIT);
-    assert_eq!(chip.supplied.parts[0].0, "Iron near City 1");
-    assert_eq!((chip.used.total, chip.spare), (0, 2));
+    let row = iron_view(&s);
+    assert!(row.revealed);
+    assert_eq!(
+        row.income.parts,
+        [("Iron near City 1".to_string(), SUPPLY_PER_DEPOSIT)]
+    );
+    assert_eq!((row.held, row.affordable()), (0, 0));
 
     s.map.get_mut(iron).unwrap().improved = true;
-    let chip = iron_view(&s);
-    assert_eq!(chip.supplied.total, SUPPLY_PER_DEPOSIT + SUPPLY_PER_MINE);
-    assert_eq!(chip.supplied.parts[0].0, "Iron near City 1, with a Mine");
+    let mined = SUPPLY_PER_DEPOSIT + SUPPLY_PER_MINE;
+    let row = iron_view(&s);
+    assert_eq!(
+        row.income.parts,
+        [("Iron near City 1, with a Mine".to_string(), mined)]
+    );
+    assert_eq!(row.income.total, mined);
+    assert_eq!(row.deposits[0].supply, mined);
 
-    // Outside the border: no supply even with the tech.
+    // Outside the border it pays nothing, even with the tech.
     s.map.get_mut(iron).unwrap().owner = None;
-    assert_eq!(supplied(&s, P0, Resource::Iron), 0);
+    assert_eq!(iron_view(&s).income.total, 0);
     s.map.get_mut(iron).unwrap().owner = Some(P0);
-    assert_eq!(supplied(&s, P0, Resource::Iron), 3);
+    assert_eq!(iron_view(&s).income.total, mined);
 }
 
 #[test]
-fn a_pikeman_starts_only_with_spare_iron_and_says_why_not() {
+fn a_pikeman_starts_only_with_ten_iron_and_says_why_not() {
     let (mut s, id, _) = swiss_iron_game();
-    spawn_unit(&mut s, P0, UnitKind::Pikeman, at(5, 4));
-    spawn_unit(&mut s, P0, UnitKind::Pikeman, at(4, 5));
+    stock(&mut s, P0, &[(SupplyKind::Iron, 4)]);
     let reason = start_blocker(&s, &s.cities[&id], PIKEMAN).unwrap();
     assert_eq!(
         reason,
-        "No Iron to spare: all 2 of your Iron are in use. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron."
+        "Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns."
     );
     let v = player_view(&s, P0);
     let option = v.cities[0]
@@ -144,9 +133,6 @@ fn a_pikeman_starts_only_with_spare_iron_and_says_why_not() {
         .expect("still listed, with its blocker");
     assert_eq!(option.resource_blocker.as_deref(), Some(reason.as_str()));
     assert_eq!(option.supply_need, Some(Resource::Iron));
-    let chip = iron_view(&s);
-    assert_eq!(chip.used.parts, vec![("Reisläufer ×2".to_string(), 2)]);
-    assert_eq!(chip.spare, 0);
     let errors = validate_orders(
         &s,
         P0,
@@ -156,28 +142,31 @@ fn a_pikeman_starts_only_with_spare_iron_and_says_why_not() {
         }],
     );
     assert_eq!(errors.len(), 1, "{errors:?}");
-    assert!(errors[0].message.contains("No Iron to spare"));
-
-    // A Mine makes room for one more.
-    s.map.get_mut(at(6, 5)).unwrap().improved = true;
-    assert_eq!(start_blocker(&s, &s.cities[&id], PIKEMAN), None);
+    assert!(errors[0].message.contains("Needs 10 Iron"), "{errors:?}");
+    // "Ready in 3 turns" is true.
+    for turn in 1..=3 {
+        s = resolve_turn(&s, &BTreeMap::new()).0;
+        let ready = start_blocker(&s, &s.cities[&id], PIKEMAN).is_none();
+        assert_eq!(ready, turn == 3, "turn {turn}");
+    }
 
     // No deposit at all: say how to get one.
+    stock(&mut s, P0, &[]);
     s.map.get_mut(at(6, 5)).unwrap().resource = None;
     assert_eq!(
         start_blocker(&s, &s.cities[&id], PIKEMAN).unwrap(),
-        "Needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders."
+        "Needs 10 Iron: you have 0. Bring an Iron deposit inside your borders."
     );
     // Not yet revealed.
     s.player_mut(P0).techs.remove(&TechId::IronWorking);
     assert_eq!(
         start_blocker(&s, &s.cities[&id], PIKEMAN).unwrap(),
-        "Needs Iron: Iron Working reveals Iron on the map"
+        "Needs 10 Iron: you have 0. Iron Working reveals Iron on the map."
     );
 }
 
 #[test]
-fn a_build_in_progress_holds_its_supply_and_gives_it_back_when_replaced() {
+fn a_build_in_progress_holds_its_iron_and_gives_it_back_when_replaced() {
     let (mut s, a, _) = swiss_iron_game();
     let b = crate::rules::test_support::city(&mut s, 0, at(12, 12), 3);
     let c = crate::rules::test_support::city(&mut s, 0, at(12, 6), 3);
@@ -185,28 +174,18 @@ fn a_build_in_progress_holds_its_supply_and_gives_it_back_when_replaced() {
         city,
         item: PIKEMAN,
     };
+    stock(&mut s, P0, &[(SupplyKind::Iron, 20)]);
     let errors = validate_orders(&s, P0, &[start(a), start(b), start(c)]);
     assert_eq!(errors.iter().map(|e| e.index).collect::<Vec<_>>(), vec![2]);
-    assert!(
-        errors[0].message.contains(
-            "2 are held for the Reisläufer being built in City 1 and the Reisläufer being built in City"
-        ),
-        "{errors:?}"
-    );
+    assert!(errors[0].message.contains("you have 0 free"), "{errors:?}");
     assert!(
         errors[0].message.contains("cannot start Reisläufer"),
         "{errors:?}"
     );
-    let (next, _) = resolve_turn(&s, &orders(P0, vec![start(a), start(b)]));
-    let chip = iron_view(&next);
-    assert_eq!(chip.held.len(), 2);
-    assert!(
-        chip.held.iter().all(|h| h.starts_with("Reisläufer in ")),
-        "{:?}",
-        chip.held
-    );
-    assert_eq!(chip.spare, 0);
-    // The city's own build doesn't block itself, and replacing it frees its supply.
+    let (mut next, _) = resolve_turn(&s, &orders(P0, vec![start(a), start(b)]));
+    let row = iron_view(&next);
+    assert_eq!((row.held, row.set_aside, row.free()), (22, 20, 2));
+    // The city's own build doesn't block itself, and replacing it frees its Iron.
     assert_eq!(start_blocker(&next, &next.cities[&a], PIKEMAN), None);
     let swap = vec![
         Order::SetProduction {
@@ -216,10 +195,20 @@ fn a_build_in_progress_holds_its_supply_and_gives_it_back_when_replaced() {
         start(c),
     ];
     assert!(validate_orders(&next, P0, &swap).is_empty());
+    let (swapped, _) = resolve_turn(&next, &orders(P0, swap));
+    assert_eq!(swapped.cities[&c].producing, Some(PIKEMAN));
+    let row = iron_view(&swapped);
+    assert_eq!((row.held, row.set_aside), (24, 20), "nothing is lost");
+    // The finished Pikeman is paid for, once.
+    next.cities.get_mut(&a).unwrap().production_stored = 10_000;
+    let (done, _) = resolve_turn(&next, &BTreeMap::new());
+    assert_eq!(done.units_of(P0).count(), 1);
+    let row = iron_view(&done);
+    assert_eq!((row.held, row.set_aside), (14, 10));
 }
 
 #[test]
-fn the_forge_uses_iron_and_the_factory_adds_coal() {
+fn the_forge_costs_iron_and_the_factory_coal() {
     let (mut s, id, _) = iron_game();
     let coal = at(4, 5);
     s.map.get_mut(coal).unwrap().resource = Some(Resource::Coal);
@@ -239,27 +228,6 @@ fn the_forge_uses_iron_and_the_factory_adds_coal() {
             .and_then(|o| o.supply_need),
         Some(Resource::Iron)
     );
-    give(&mut s, id, FORGE);
-    give(&mut s, id, FACTORY);
-    assert_eq!(
-        current_users(&s, P0),
-        vec![
-            (
-                SupplyUser::Building {
-                    city: id,
-                    building: FORGE
-                },
-                Resource::Iron
-            ),
-            (
-                SupplyUser::Building {
-                    city: id,
-                    building: FACTORY
-                },
-                Resource::Coal
-            ),
-        ]
-    );
     assert_eq!(
         item_need(ProductionItem::Building { building: FACTORY }),
         Some(Resource::Coal)
@@ -277,150 +245,13 @@ fn the_forge_uses_iron_and_the_factory_adds_coal() {
         }),
         None
     );
-    assert_eq!(
-        iron_view(&s).used.parts,
-        vec![("Forge in City 1".to_string(), 1)]
-    );
 }
 
 #[test]
-fn an_occupied_city_explains_both_refusal_and_idle_users() {
-    let (mut s, city, iron) = iron_game();
-    s.map.get_mut(iron).unwrap().pillaged = true;
-    assert_eq!(supplied(&s, P0, Resource::Iron), 2);
-    s.cities.get_mut(&city).unwrap().occupied_from = Some(PlayerId(1));
-    assert_eq!(
-        shortage::<String>(&s, P0, Resource::Iron, None).as_deref(),
-        Some("Needs 1 Iron: your Iron deposits give no supply now.")
-    );
-    spawn_unit(&mut s, P0, UnitKind::Pikeman, at(12, 11));
-    let mut events = Vec::new();
-    update_supply(&mut s, &mut events);
-    assert!(events.iter().any(|e| matches!(
-        e,
-        Event::SupplyShortage {
-            reason: Some(ShortageReason::InactiveDeposits),
-            ..
-        }
-    )));
-}
-
-#[test]
-fn short_supply_idles_the_newest_users_until_it_returns() {
-    let (mut s, a, iron) = swiss_iron_game();
-    s.player_mut(P0).techs.insert(TechId::IronWorking);
-    let b = crate::rules::test_support::city(&mut s, 0, at(12, 12), 4);
-    s.cities.get_mut(&a).unwrap().population = 4;
-    give(&mut s, a, FORGE);
-    let (mut s, events) = resolve_turn(&s, &BTreeMap::new());
-    assert!(
-        !events
-            .iter()
-            .any(|e| matches!(e, Event::SupplyShortage { .. }))
-    );
-    // A turn later b gets a Forge and a Pikeman stands: three users for 2 Iron.
-    give(&mut s, b, FORGE);
-    let pike = spawn_unit(&mut s, P0, UnitKind::Pikeman, at(12, 11));
-    let (s, events) = resolve_turn(&s, &BTreeMap::new());
-    assert!(events.contains(&Event::SupplyShortage {
-        reason: None,
-        player: P0,
-        resource: Resource::Iron,
-        idle: 1,
-        supplied: 2,
-        used: 3,
-    }));
-    // The newest go idle first; on the same turn a building outranks a unit.
-    assert_eq!(unit_unsupplied(&s, &s.units[&pike]), Some(Resource::Iron));
-    assert_eq!(idle_tier(s.player(P0), b, FORGE), None);
-    let view = player_view(&s, P0);
-    assert_eq!(
-        view.units.iter().find(|u| u.id == pike).unwrap().unsupplied,
-        Some(Resource::Iron)
-    );
-    assert_eq!(iron_view(&s).idle, vec!["Reisläufer".to_string()]);
-    // A rival sees the unit is short too: its fights read it.
-    let rival = player_view(&s, P1);
-    assert!(
-        rival
-            .units
-            .iter()
-            .filter(|u| u.id == pike)
-            .all(|u| u.unsupplied == Some(Resource::Iron))
-    );
-
-    // Lose the deposit: every user is idle, and both Forges yield nothing.
-    let mut lost = s.clone();
-    lost.map.get_mut(iron).unwrap().owner = None;
-    lost.map.get_mut(iron).unwrap().city = None;
-    let (lost, events) = resolve_turn(&lost, &BTreeMap::new());
-    assert!(events.iter().any(|e| matches!(
-        e,
-        Event::SupplyShortage {
-            idle: 3,
-            supplied: 0,
-            ..
-        }
-    )));
-    let y = crate::economy::city_yields(&lost, &lost.cities[&a]);
-    let idle = y
-        .sources
-        .iter()
-        .find(|x| x.label == "Forge idle: no Iron")
-        .expect("the idle line explains the loss");
-    assert_eq!(idle.yields, Yields::new(0, -3, 0, 0));
-    let detail = player_view(&lost, P0).cities[0].detail.clone().unwrap();
-    assert_eq!(
-        detail.idle_buildings,
-        vec![crate::view::IdleBuilding {
-            building: FORGE,
-            resource: Resource::Iron
-        }]
-    );
-
-    // Supply back: everyone works again, and the report says so.
-    let mut back = lost.clone();
-    back.map.get_mut(iron).unwrap().owner = Some(P0);
-    back.map.get_mut(iron).unwrap().city = Some(a);
-    back.map.get_mut(iron).unwrap().improved = true;
-    let (back, events) = resolve_turn(&back, &BTreeMap::new());
-    assert!(events.iter().any(|e| matches!(
-        e,
-        Event::SupplyShortage {
-            idle: 0,
-            supplied: 3,
-            used: 3,
-            ..
-        }
-    )));
-    assert!(back.player(P0).supply.iter().all(|r| !r.idle));
-}
-
-#[test]
-fn an_unsupplied_unit_fights_a_quarter_weaker() {
-    let (mut s, _, iron) = iron_game();
-    let pike = spawn_unit(&mut s, P0, UnitKind::Pikeman, at(5, 4));
-    s.map.get_mut(iron).unwrap().resource = None;
-    let (s, _) = resolve_turn(&s, &BTreeMap::new());
-    assert_eq!(unit_unsupplied(&s, &s.units[&pike]), Some(Resource::Iron));
-    let mut b = Breakdown::default();
-    add_unsupplied(
-        &mut b,
-        Faction::Byzantium,
-        UnitKind::Pikeman,
-        false,
-        Some(Resource::Iron),
-    );
-    let base = data::unit_stats_for(Faction::Byzantium, UnitKind::Pikeman).strength;
-    assert_eq!(b.parts, vec![("No Iron supply".to_string(), -(base / 4))]);
-}
-
-#[test]
-fn a_queued_pikeman_waits_for_supply_and_starts_when_it_is_spare() {
-    let (mut s, id, iron) = swiss_iron_game();
-    spawn_unit(&mut s, P0, UnitKind::Pikeman, at(5, 4));
-    spawn_unit(&mut s, P0, UnitKind::Pikeman, at(4, 5));
-    // Queuing behind other work is allowed even with no Iron to spare yet.
+fn a_queued_pikeman_waits_for_iron_and_starts_when_there_is_enough() {
+    let (mut s, id, _) = swiss_iron_game();
+    stock(&mut s, P0, &[(SupplyKind::Iron, 5)]);
+    // Queuing behind other work is allowed before there is Iron for it.
     let os = orders(
         P0,
         vec![Order::SetProductionQueue {
@@ -431,29 +262,33 @@ fn a_queued_pikeman_waits_for_supply_and_starts_when_it_is_spare() {
     assert!(validate_orders(&s, P0, &os[&P0]).is_empty());
     let (mut next, _) = resolve_turn(&s, &os);
     assert_eq!(next.cities[&id].producing, Some(SPEARMAN));
+    assert_eq!(iron(&next), 7);
     next.cities.get_mut(&id).unwrap().production_stored = 100;
     let (after, events) = resolve_turn(&next, &BTreeMap::new());
     assert_eq!(after.cities[&id].producing, None);
     assert_eq!(after.cities[&id].production_queue, vec![PIKEMAN]);
-    assert!(events.iter().any(|e| matches!(
-        e,
-        Event::OrderFailed { reason, .. } if reason.contains("No Iron to spare") && reason.contains("kept in queue")
-    )));
-    // A Mine adds the supply: the queue starts it.
-    let mut mined = after.clone();
-    mined.map.get_mut(iron).unwrap().improved = true;
-    let (started, _) = resolve_turn(&mined, &BTreeMap::new());
+    assert!(
+        events.iter().any(|e| matches!(
+            e,
+            Event::OrderFailed { reason, .. }
+                if reason.contains("Needs 10 Iron") && reason.contains("kept in queue")
+        )),
+        "{events:?}"
+    );
+    // 9, then 11: the queue starts it on the turn after there are 10.
+    let (waiting, _) = resolve_turn(&after, &BTreeMap::new());
+    assert_eq!((iron(&waiting), waiting.cities[&id].producing), (11, None));
+    let (started, _) = resolve_turn(&waiting, &BTreeMap::new());
     assert_eq!(started.cities[&id].producing, Some(PIKEMAN));
 }
 
 #[test]
-fn buying_a_pikeman_needs_spare_iron() {
+fn buying_a_pikeman_pays_ten_iron_at_once() {
     let (mut s, id, _) = swiss_iron_game();
-    spawn_unit(&mut s, P0, UnitKind::Pikeman, at(5, 4));
-    spawn_unit(&mut s, P0, UnitKind::Pikeman, at(4, 5));
+    stock(&mut s, P0, &[(SupplyKind::Iron, 9)]);
     let reason = crate::economy::buy_blocker(&s, &s.cities[&id], PIKEMAN).unwrap();
-    assert!(reason.starts_with("No Iron to spare"), "{reason}");
-    s.map.get_mut(at(6, 5)).unwrap().improved = true;
+    assert!(reason.starts_with("Needs 10 Iron: you have 9."), "{reason}");
+    stock(&mut s, P0, &[(SupplyKind::Iron, 15)]);
     let buy = orders(
         P0,
         vec![Order::BuyItem {
@@ -463,15 +298,17 @@ fn buying_a_pikeman_needs_spare_iron() {
     );
     assert!(validate_orders(&s, P0, &buy[&P0]).is_empty());
     let (next, _) = resolve_turn(&s, &buy);
-    assert_eq!(in_use(&next, P0, Resource::Iron), 3);
+    assert_eq!(next.units_of(P0).count(), 1);
+    assert_eq!(iron(&next), 15 - 10 + 2);
 }
 
 #[test]
-fn upgrades_into_classical_units_take_iron_supply_in_list_order() {
+fn upgrades_into_classical_units_take_iron_in_list_order() {
     let (mut s, id, _) = swiss_iron_game();
     // Keep the line at its Classical form; Feudalism would make one order reach Pikeman.
     s.player_mut(P0).techs.remove(&TechId::Feudalism);
     s.player_mut(P0).techs.insert(TechId::Mathematics);
+    stock(&mut s, P0, &[(SupplyKind::Iron, 20)]);
     let a = spawn_unit(&mut s, P0, UnitKind::Spearman, at(5, 4));
     let b = spawn_unit(&mut s, P0, UnitKind::Spearman, at(4, 5));
     let c = spawn_unit(&mut s, P0, UnitKind::Spearman, at(5, 6));
@@ -485,8 +322,11 @@ fn upgrades_into_classical_units_take_iron_supply_in_list_order() {
     ];
     let errors = validate_orders(&s, P0, &os);
     assert_eq!(errors.iter().map(|e| e.index).collect::<Vec<_>>(), vec![2]);
-    assert!(errors[0].message.contains("no Iron to spare"), "{errors:?}");
-    // Production sees the supply the upgrades took.
+    assert!(
+        errors[0].message.contains("needs 10 Iron: you have 0."),
+        "{errors:?}"
+    );
+    // Production sees the Iron the upgrades took.
     let mixed = vec![
         Order::UpgradeUnit { unit: a },
         Order::UpgradeUnit { unit: b },
@@ -500,9 +340,10 @@ fn upgrades_into_classical_units_take_iron_supply_in_list_order() {
     let (next, _) = resolve_turn(&s, &orders(P0, os[..2].to_vec()));
     assert_eq!(next.units[&a].kind, UnitKind::Phalangite);
     assert_eq!(next.units[&b].kind, UnitKind::Phalangite);
+    assert_eq!(iron(&next), 2, "20 paid, 2 mined");
     let err = crate::rules::units::check_upgrade(&next, P0, c, 1000).unwrap_err();
     assert!(
-        err.starts_with("upgrading to Phalangite: no Iron to spare"),
+        err.starts_with("upgrading to Phalangite: needs 10 Iron: you have 2."),
         "{err}"
     );
 }
@@ -628,11 +469,11 @@ fn resource_free_states_serialize_as_before() {
     s.map.get_mut(iron).unwrap().resource = None;
     let json = serde_json::to_string(&s).unwrap();
     assert!(!json.contains("\"resource\""));
-    assert!(!json.contains("\"supply\""));
-    // A state without strategic users round-trips.
+    assert!(!json.contains("\"stock\""));
+    // A state with nothing in store round-trips.
     let back: GameState = serde_json::from_str(&json).unwrap();
     assert_eq!(back, s);
-    assert!(back.player(P0).supply.is_empty());
+    assert!(back.player(P0).stock.is_empty());
 }
 
 fn setup(seed: u64) -> GameSetup {
@@ -787,7 +628,7 @@ fn each_era_uses_its_own_resource() {
     assert_eq!(upgrade_need(Spearman), Some(Resource::Iron));
     assert_eq!(upgrade_need(Phalangite), None);
     assert_eq!(upgrade_need(Pikeman), Some(Resource::Niter));
-    // Copper is a visible bonus tile with no supply users.
+    // Copper is a visible bonus tile that nothing costs.
     assert!(known_to(
         Default::default(),
         Resource::Copper,
@@ -807,8 +648,6 @@ fn stock_exchange_requires_oil_until_fusion_power() {
         building_need_for(s.player(P0), BuildingKind::StockExchange),
         Some(Resource::Oil)
     );
-    assert_eq!(in_use(&s, P0, Resource::Niter), 1);
-    assert_eq!(in_use(&s, P0, Resource::Oil), 1);
 
     // Fusion Power releases Stock Exchange (and Factory / Research Lab) from Coal/Oil,
     // while keeping Bank's Niter requirement.
@@ -826,12 +665,10 @@ fn stock_exchange_requires_oil_until_fusion_power() {
         building_need_for(s.player(P0), BuildingKind::Bank),
         Some(Resource::Niter)
     );
-    assert_eq!(in_use(&s, P0, Resource::Niter), 1);
-    assert_eq!(in_use(&s, P0, Resource::Oil), 0);
 }
 
 #[test]
-fn an_upgrade_frees_its_old_resource_and_is_the_newest_user_of_the_new_one() {
+fn an_upgrade_pays_the_new_resource_and_returns_none_of_the_old() {
     let (mut s, _, _) = swiss_iron_game();
     let niter = at(4, 5);
     s.map.get_mut(niter).unwrap().resource = Some(Resource::Niter);
@@ -839,32 +676,23 @@ fn an_upgrade_frees_its_old_resource_and_is_the_newest_user_of_the_new_one() {
         .techs
         .extend([TechId::Education, TechId::Gunpowder]);
     let a = spawn_unit(&mut s, P0, UnitKind::Pikeman, at(5, 4));
-    let (s, _) = resolve_turn(&s, &orders(P0, vec![]));
-    assert_eq!(in_use(&s, P0, Resource::Iron), 1);
-    let since = s.player(P0).supply[0].since;
+    stock(
+        &mut s,
+        P0,
+        &[(SupplyKind::Iron, 30), (SupplyKind::Niter, 10)],
+    );
     let (s, _) = resolve_turn(&s, &orders(P0, vec![Order::UpgradeUnit { unit: a }]));
     assert_eq!(s.units[&a].kind, UnitKind::Musketman);
-    assert_eq!(in_use(&s, P0, Resource::Iron), 0);
-    assert_eq!(in_use(&s, P0, Resource::Niter), 1);
-    let record = s.player(P0).supply[0];
-    assert_eq!(record.resource, Resource::Niter);
-    assert!(record.since > since, "a new Niter user");
+    // 10 Niter paid and 2 mined; the Iron is untouched, and none comes back.
+    assert_eq!(held(s.player(P0), SupplyKind::Niter), 2);
+    assert_eq!(iron(&s), 32);
 }
 
 #[test]
 fn a_market_and_bank_do_not_need_copper() {
-    let (mut s, id, _) = swiss_iron_game();
-    s.player_mut(P0)
-        .techs
-        .extend([TechId::Currency, TechId::Gunpowder, TechId::Banking]);
-    let niter = at(4, 5);
-    s.map.get_mut(niter).unwrap().resource = Some(Resource::Niter);
-    give(&mut s, id, BuildingKind::Bank);
-    // Copper has no supply role. Niter supplies the Bank; the Market needs nothing.
-    let (s, _) = resolve_turn(&s, &orders(P0, vec![]));
-    let player = s.player(P0);
-    assert_eq!(idle_tier(player, id, BuildingKind::Bank), None);
-    assert_eq!(idle_tiers(player, &s.cities[&id]), vec![]);
+    let building = |building| item_need(ProductionItem::Building { building });
+    assert_eq!(building(BuildingKind::Market), None);
+    assert_eq!(building(BuildingKind::Bank), Some(Resource::Niter));
 }
 
 #[test]
@@ -884,46 +712,13 @@ fn later_resources_have_their_own_improvements() {
     assert_eq!(name(kind_for(Resource::Iron), false), "Mine");
 }
 
-#[test]
-fn hangar_aircraft_reserve_oil_and_appear_in_supply_breakdowns() {
-    let (mut s, city, _) = swiss_iron_game();
-    s.player_mut(P0)
-        .techs
-        .extend([TechId::Combustion, TechId::Flight]);
-    let oil = at(4, 5);
-    s.map.get_mut(oil).unwrap().resource = Some(Resource::Oil);
-    crate::rules::air::base_new(&mut s, city, UnitKind::Fighter);
-    let fighter = s.aircraft[0].id;
-    assert_eq!(in_use(&s, P0, Resource::Oil), 1);
-    assert_eq!(
-        current_users(&s, P0),
-        vec![(SupplyUser::Unit { unit: fighter }, Resource::Oil)]
-    );
-    let bomber = ProductionItem::Unit {
-        unit: UnitKind::Bomber,
-    };
-    assert_eq!(start_blocker(&s, &s.cities[&city], bomber), None);
-    s.cities.get_mut(&city).unwrap().producing = Some(bomber);
-    assert_eq!(reserved(&s, P0, Resource::Oil, None), vec![(city, bomber)]);
-    let oil_view = player_view(&s, P0)
-        .supply
-        .into_iter()
-        .find(|v| v.resource == Resource::Oil)
-        .unwrap();
-    assert_eq!(oil_view.used.parts, vec![("Fighter".into(), 1)]);
-    assert_eq!(oil_view.held, vec!["Bomber in City 1".to_string()]);
-    crate::rules::air::base_new(&mut s, city, UnitKind::Bomber);
-    assert!(start_blocker(&s, &s.cities[&city], bomber).is_some());
-    assert_eq!(in_use(&s, P0, Resource::Oil), 2);
-}
+// ---- Siege (user decision 2026-10-22): an upgrade paid in Iron ----
 
-// ---- Siege (user decision 2026-10-22): a Gold upgrade that uses 1 Iron ----
-
-/// `iron_game` (2 Iron supply) with Mathematics and two Spearmen in own land.
+/// `iron_game` (2 Iron a turn) with 20 Iron, Mathematics and two Spearmen in own land.
 fn siege_game() -> (GameState, UnitId, UnitId) {
     let (mut s, _, _) = iron_game();
     s.player_mut(P0).techs.insert(TechId::Mathematics);
-    assert_eq!(supplied(&s, P0, Resource::Iron), 2);
+    stock(&mut s, P0, &[(SupplyKind::Iron, 20)]);
     let a = spawn_unit(&mut s, P0, UnitKind::Spearman, at(5, 4));
     let b = spawn_unit(&mut s, P0, UnitKind::Spearman, at(4, 5));
     (s, a, b)
@@ -934,11 +729,11 @@ fn siege(unit: UnitId) -> Order {
 }
 
 #[test]
-fn siege_costs_zero_gold_and_one_iron_and_the_unit_acts_next_turn() {
+fn siege_costs_zero_gold_and_ten_iron_and_the_unit_acts_next_turn() {
     let (mut s, a, _) = siege_game();
     s.player_mut(P0).gold = 0;
     let price = crate::rules::siege::price(&s, P0, UnitKind::Spearman).total;
-    assert_eq!(price, 0, "Siege costs 0 Gold (Iron supply only)");
+    assert_eq!(price, 0, "Siege costs 0 Gold (Iron only)");
     assert_eq!(data::SIEGE_BASE_GOLD, 0);
     let os = orders(P0, vec![siege(a)]);
     assert!(validate_orders(&s, P0, &os[&P0]).is_empty());
@@ -950,8 +745,9 @@ fn siege_costs_zero_gold_and_one_iron_and_the_unit_acts_next_turn() {
         e,
         Event::SiegeBought { unit, owner, gold } if *unit == a && *owner == P0 && *gold == 0
     )));
-    assert_eq!(in_use(&next, P0, Resource::Iron), 1);
-    assert_eq!(spare(&next, P0, Resource::Iron, None), 1);
+    assert_eq!(iron(&next), 20 - 10 + 2);
+    let (later, _) = resolve_turn(&next, &BTreeMap::new());
+    assert_eq!(iron(&later), 14, "no upkeep");
     // It keeps Siege through an upgrade.
     let mut upgraded = next.clone();
     upgraded.units.get_mut(&a).unwrap().kind = UnitKind::Phalangite;
@@ -959,24 +755,19 @@ fn siege_costs_zero_gold_and_one_iron_and_the_unit_acts_next_turn() {
 }
 
 #[test]
-fn removing_siege_frees_its_iron_for_later_orders_and_takes_the_units_turn() {
+fn removing_siege_returns_its_iron_and_takes_the_units_turn() {
     let (mut s, a, b) = siege_game();
-    let c = spawn_unit(&mut s, P0, UnitKind::Spearman, at(5, 6));
-    for id in [a, b] {
-        s.units.get_mut(&id).unwrap().siege = true;
-    }
+    s.units.get_mut(&a).unwrap().siege = true;
+    stock(&mut s, P0, &[(SupplyKind::Iron, 5)]);
     let remove = Order::RemoveSiege { unit: a };
-    // Both Iron are in use, so a third unit can equip only after the first gives its Iron back.
-    assert_eq!(spare(&s, P0, Resource::Iron, None), 0);
-    let early = validate_orders(&s, P0, &[siege(c), remove.clone()]);
-    assert_eq!(early.iter().map(|e| e.index).collect::<Vec<_>>(), vec![0]);
-    let os = orders(P0, vec![remove.clone(), siege(c)]);
-    assert!(validate_orders(&s, P0, &os[&P0]).is_empty());
+    // The Iron that comes back pays for another unit's Siege.
+    assert!(!validate_orders(&s, P0, &[siege(b)]).is_empty());
+    assert!(validate_orders(&s, P0, &[remove.clone(), siege(b)]).is_empty());
     let gold = s.player(P0).gold;
-    let (next, events) = resolve_turn(&s, &os);
-    assert!(!next.units[&a].siege && next.units[&c].siege);
+    let (next, events) = resolve_turn(&s, &orders(P0, vec![remove]));
+    assert!(!next.units[&a].siege);
     assert_eq!(next.units[&a].moves_left, 0);
-    assert_eq!(in_use(&next, P0, Resource::Iron), 2);
+    assert_eq!(iron(&next), 5 + 10 + 2);
     assert!(
         events.iter().any(
             |e| matches!(e, Event::SiegeRemoved { unit, owner } if *unit == a && *owner == P0)
@@ -989,9 +780,11 @@ fn removing_siege_frees_its_iron_for_later_orders_and_takes_the_units_turn() {
         kept.player(P0).gold - gold,
         "removing Siege costs no Gold"
     );
-    // It can come back on a later turn.
+    // It can come back on a later turn, for the full price.
     let mut later = next.clone();
-    later.units.get_mut(&b).unwrap().siege = false;
+    stock(&mut later, P0, &[(SupplyKind::Iron, 9)]);
+    assert!(!validate_orders(&later, P0, &[siege(a)]).is_empty());
+    stock(&mut later, P0, &[(SupplyKind::Iron, 10)]);
     assert!(validate_orders(&later, P0, &[siege(a)]).is_empty());
 }
 
@@ -1011,39 +804,19 @@ fn siege_is_removed_only_in_own_territory_and_only_when_equipped() {
 }
 
 #[test]
-fn siege_takes_iron_supply_in_list_order_and_refuses_the_one_that_does_not_fit() {
+fn siege_takes_iron_in_list_order_and_refuses_the_one_that_does_not_fit() {
     let (mut s, a, b) = siege_game();
     let c = spawn_unit(&mut s, P0, UnitKind::Spearman, at(5, 6));
     let errors = validate_orders(&s, P0, &[siege(a), siege(b), siege(c)]);
     assert_eq!(errors.iter().map(|e| e.index).collect::<Vec<_>>(), vec![2]);
-    assert!(errors[0].message.contains("no Iron to spare"), "{errors:?}");
-    // A Mine on the deposit supplies a third one.
-    let mut mined = s.clone();
-    mined.map.get_mut(at(6, 5)).unwrap().improved = true;
-    assert!(validate_orders(&mined, P0, &[siege(a), siege(b), siege(c)]).is_empty());
-}
-
-#[test]
-fn newest_siege_units_beyond_the_supply_go_idle_and_fight_weaker() {
-    let (mut s, a, b) = siege_game();
-    let c = spawn_unit(&mut s, P0, UnitKind::Spearman, at(5, 6));
-    let mut events = Vec::new();
-    // Two units use the 2 Iron from turn 5; a third arrives on turn 9 and is the newest.
-    s.turn = 5;
-    for id in [a, b] {
-        s.units.get_mut(&id).unwrap().siege = true;
-    }
-    update_supply(&mut s, &mut events);
-    s.turn = 9;
-    s.units.get_mut(&c).unwrap().siege = true;
-    update_supply(&mut s, &mut events);
-    assert_eq!(unit_unsupplied(&s, &s.units[&a]), None);
-    assert_eq!(unit_unsupplied(&s, &s.units[&b]), None);
-    assert_eq!(unit_unsupplied(&s, &s.units[&c]), Some(Resource::Iron));
-    let view = player_view(&s, P0);
-    let idle = view.units.iter().find(|u| u.id == c).unwrap();
-    assert_eq!(idle.unsupplied, Some(Resource::Iron));
-    assert!(idle.unsupplied_loss.unwrap() > 0);
+    assert!(
+        errors[0].message.contains("needs 10 Iron: you have 0."),
+        "{errors:?}"
+    );
+    // 10 more Iron pay for the third.
+    let mut rich = s.clone();
+    stock(&mut rich, P0, &[(SupplyKind::Iron, 30)]);
+    assert!(validate_orders(&rich, P0, &[siege(a), siege(b), siege(c)]).is_empty());
 }
 
 #[test]
@@ -1055,7 +828,7 @@ fn siege_asks_for_mathematics_territory_iron_a_land_unit_and_only_once() {
             .map(|e| e.message.clone())
     };
     assert_eq!(refused(&s, a), None);
-    // 0 Gold with spare Iron is allowed.
+    // 0 Gold with enough Iron is allowed.
     let mut poor = s.clone();
     poor.player_mut(P0).gold = 0;
     assert_eq!(refused(&poor, a), None);
@@ -1100,28 +873,21 @@ fn siege_is_built_in_from_the_industrial_era_never_bought_and_dropped_on_upgrade
     let card = view.units.iter().find(|u| u.id == rifle).unwrap();
     assert!(card.siege_offer.is_none());
     assert!(!card.siege);
-    // A Musketman that bought Siege upgrades into a Rifleman: the bought Siege goes, and with
-    // it the Iron it used.
+    // A Musketman that bought Siege upgrades into a Rifleman: the bought Siege goes, and
+    // no Iron comes back.
     {
         let u = s.units.get_mut(&a).unwrap();
         u.kind = UnitKind::Musketman;
         u.siege = true;
     }
-    let mut events = Vec::new();
-    update_supply(&mut s, &mut events);
-    assert_eq!(in_use(&s, P0, Resource::Iron), 1);
+    stock(&mut s, P0, &[(SupplyKind::Coal, 10)]);
     let os = orders(P0, vec![Order::UpgradeUnit { unit: a }]);
     assert!(validate_orders(&s, P0, &os[&P0]).is_empty());
     let (next, _) = resolve_turn(&s, &os);
     assert_eq!(next.units[&a].kind, UnitKind::Rifleman);
     assert!(!next.units[&a].siege, "built in now");
-    assert_eq!(in_use(&next, P0, Resource::Iron), 0);
-    assert!(
-        next.player(P0)
-            .supply
-            .iter()
-            .all(|r| r.user != SupplyUser::Siege { unit: a })
-    );
+    assert_eq!(iron(&next), 2);
+    assert_eq!(held(next.player(P0), SupplyKind::Coal), 2);
 }
 
 #[test]
@@ -1149,7 +915,7 @@ fn the_mongols_buy_siege_as_soon_as_they_know_mathematics() {
 
 #[test]
 fn the_unit_card_offers_siege_at_zero_gold_and_reports_iron_shortage() {
-    let (mut s, a, b) = siege_game();
+    let (mut s, a, _) = siege_game();
     let scout = spawn_unit(&mut s, P0, UnitKind::Scout, at(5, 6));
     s.player_mut(P0).gold = 0;
     let view = player_view(&s, P0);
@@ -1172,12 +938,10 @@ fn the_unit_card_offers_siege_at_zero_gold_and_reports_iron_shortage() {
             .siege_offer
             .is_none()
     );
-    // Exhaust all 2 Iron supply: the third unit's card reports the Iron shortage.
+    // Without 10 Iron the card says so.
     let c = spawn_unit(&mut s, P0, UnitKind::Spearman, at(5, 6));
     s.units.get_mut(&a).unwrap().siege = true;
-    s.units.get_mut(&b).unwrap().siege = true;
-    let mut events = Vec::new();
-    update_supply(&mut s, &mut events);
+    stock(&mut s, P0, &[(SupplyKind::Iron, 9)]);
     let blocked = player_view(&s, P0)
         .units
         .iter()
@@ -1186,7 +950,13 @@ fn the_unit_card_offers_siege_at_zero_gold_and_reports_iron_shortage() {
         .siege_offer
         .clone()
         .unwrap();
-    assert!(blocked.blocker.as_ref().unwrap().contains("Iron"));
+    assert!(
+        blocked
+            .blocker
+            .as_ref()
+            .unwrap()
+            .contains("needs 10 Iron: you have 9.")
+    );
     assert!(!blocked.waits_for_gold);
     // A rival sees the siege gear, never the offer.
     let rival = player_view(&s, P1);
@@ -1209,139 +979,21 @@ fn reservation_and_refusal_text_use_the_faction_name_of_the_item() {
 }
 
 #[test]
-fn exportable_spare_all_and_supply_views_detail_match_full_paths() {
-    let (mut s, c, _) = swiss_iron_game();
-    let niter = at(4, 5);
-    s.map.get_mut(niter).unwrap().resource = Some(Resource::Niter);
-    s.player_mut(P0)
-        .techs
-        .extend([TechId::Education, TechId::Gunpowder]);
-    spawn_unit(&mut s, P0, UnitKind::Phalangite, at(5, 4));
-    s.cities.get_mut(&c).unwrap().producing = Some(ProductionItem::Unit {
-        unit: UnitKind::Musketman,
-    });
-    let mut events = Vec::new();
-    update_supply(&mut s, &mut events);
-
-    let transfers = effective_resource_transfers(&s);
-    let all = exportable_spare_all(&s, &transfers);
-    for p in &s.players {
-        if !p.alive {
-            continue;
-        }
-        let got = all.get(&p.id).copied().unwrap_or([0; Resource::ALL.len()]);
-        for r in Resource::STRATEGIC {
-            assert_eq!(
-                got[r as usize],
-                exportable_spare(&s, p.id, r),
-                "exportable_spare mismatch for {:?} {:?}",
-                p.id,
-                r
-            );
-        }
-    }
-
-    let vs = ViewSupply::new(&s, P0);
-    let full = supply_views_detail(&s, P0, Some(&vs), true);
-    let direct = supply_views(&s, P0);
-    assert_eq!(full, direct);
-    let slim = supply_views_detail(&s, P0, Some(&vs), false);
-    assert_eq!(slim.len(), full.len());
-    for (sv, fv) in slim.iter().zip(full.iter()) {
-        assert_eq!(sv.resource, fv.resource);
-        assert_eq!(sv.supplied.total, fv.supplied.total);
-        assert_eq!(sv.used.total, fv.used.total);
-        assert_eq!(sv.spare, fv.spare);
-        assert_eq!(sv.deposits, fv.deposits);
-        assert!(sv.supplied.parts.is_empty());
-        assert!(sv.used.parts.is_empty());
-        assert!(sv.held.is_empty());
-    }
-}
-
-/// Nobody builds or buys capacity ahead of its supply (#3967): a tier over an idle one is refused
-/// both ways, in the same words, in both rule sets and with Fusion Power.
-#[test]
-fn an_idle_tier_can_be_neither_built_over_nor_bought_over() {
-    for (industry, fusion) in [(false, false), (false, true), (true, false), (true, true)] {
-        for (base, lower, upper) in [
-            (BuildingKind::Workshop, FORGE, FACTORY),
-            (
-                BuildingKind::Library,
-                BuildingKind::University,
-                BuildingKind::ResearchLab,
-            ),
-            (
-                BuildingKind::Market,
-                BuildingKind::Bank,
-                BuildingKind::StockExchange,
-            ),
-        ] {
-            let (mut s, id, iron) = iron_game();
-            s.setup.industry = industry;
-            s.setup = crate::industry::apply(&s.setup);
-            s.player_mut(P0).techs.extend(TechId::ALL);
-            if !fusion {
-                s.player_mut(P0).techs.remove(&TechId::FusionPower);
-            }
-            s.player_mut(P0).gold = 100_000;
-            s.cities.get_mut(&id).unwrap().population = 20;
-            for b in [base, lower] {
-                give(&mut s, id, b);
-            }
-            // Every deposit the upper tier could need, but none for the tier below it.
-            s.map.get_mut(iron).unwrap().resource = None;
-            let rules = s.setup.rule_experiments;
-            let lower_need = building_need_in(rules, s.player(P0), lower);
-            let upper_need = building_need_in(rules, s.player(P0), upper);
-            if let Some(r) = upper_need.filter(|r| Some(*r) != lower_need) {
-                let t = s.map.get_mut(iron).unwrap();
-                t.resource = Some(r);
-                t.improved = true;
-            }
-            update_supply(&mut s, &mut Vec::new());
-            let item = ProductionItem::Building { building: upper };
-            let case = format!("{upper:?} industry={industry} fusion={fusion}");
-            let start = start_blocker(&s, &s.cities[&id], item);
-            let buy = crate::economy::buy_blocker(&s, &s.cities[&id], item);
-            let shown = player_view(&s, P0).cities[0]
-                .detail
-                .as_ref()
-                .unwrap()
-                .options
-                .iter()
-                .find(|o| o.item == item)
-                .and_then(|o| o.resource_blocker.clone());
-            let Some(r) = lower_need else {
-                // Without a supplied tier below there is nothing to be idle.
-                assert!(!start.unwrap_or_default().contains("is idle"), "{case}");
-                continue;
-            };
-            let idle = format!("is idle (no {})", name(r));
-            assert!(
-                start.as_ref().is_some_and(|x| x.contains(&idle)),
-                "{case}: {start:?}"
-            );
-            assert_eq!(buy, start, "{case}");
-            assert_eq!(shown, start, "{case}");
-            let gold = s.player(P0).gold;
-            let order = Order::BuyItem { city: id, item };
-            assert_eq!(
-                validate_orders(&s, P0, std::slice::from_ref(&order)).len(),
-                1
-            );
-            let (next, _) = resolve_turn(&s, &orders(P0, vec![order]));
-            let (idle_turn, _) = resolve_turn(&s, &BTreeMap::new());
-            assert!(!next.cities[&id].buildings.contains(&upper), "{case}");
-            assert_eq!(
-                next.player(P0).gold,
-                idle_turn.player(P0).gold,
-                "{case} {gold}"
-            );
-            // The build already under way can still be finished with Gold.
-            s.cities.get_mut(&id).unwrap().producing = Some(item);
-            let buy = crate::economy::buy_blocker(&s, &s.cities[&id], item);
-            assert!(!buy.unwrap_or_default().contains("is idle"), "{case}");
-        }
-    }
+fn a_deposit_that_pays_nothing_says_why() {
+    let (mut s, city, iron) = iron_game();
+    let name = s.cities[&city].name.clone();
+    assert!(iron_view(&s).hint.starts_with("Bring another Iron deposit"));
+    let raider = spawn_unit(&mut s, P1, UnitKind::Spearman, iron);
+    s.diplomacy = None;
+    assert_eq!(
+        iron_view(&s).hint,
+        format!("Clear the enemy from the Iron deposit near {name} to use its Iron.")
+    );
+    s.units.remove(&raider);
+    s.cities.get_mut(&city).unwrap().occupied_from = Some(P1);
+    assert_eq!(iron_view(&s).income.total, 0);
+    assert_eq!(
+        iron_view(&s).hint,
+        format!("You occupy {name}. Its Iron is yours only if you keep the city at Peace.")
+    );
 }

@@ -312,18 +312,20 @@ impl Planner<'_> {
             .unwrap_or(0)
     }
 
-    /// The unit of this class and of our era or later that `tech` unlocks, if we hold what it needs.
+    /// The unit of this class and of our era or later that `tech` unlocks, if we have or soon get what it costs.
     fn muster_unit(
         &self,
         tech: legatum_core::TechId,
         class: legatum_core::types::UnitClass,
     ) -> Option<UnitKind> {
         let v = self.view();
+        let stock = self.stock_left();
         UnitKind::ALL.into_iter().find(|&u| {
             data::unit_stats(u).requires == Some(tech)
                 && missions::qualifies_for_muster(u, class, v.era_of(v.me))
-                && legatum_core::resources::unit_need_in(v.rule_experiments, u)
-                    .is_none_or(|r| self.remaining_spare_resource(r) > 0)
+                && crate::supply::item_needs(v, Item::Unit { unit: u })
+                    .into_iter()
+                    .all(|kind| stock.uses_soon(kind) > 0)
         })
     }
 

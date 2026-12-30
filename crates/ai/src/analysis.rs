@@ -834,9 +834,10 @@ pub(crate) fn defends_city(view: &PlayerView, u: &UnitView, city: &CityView) -> 
 
 /// How dangerous an enemy unit is to things near it (its best attack, scaled by HP).
 pub fn threat_power(view: &PlayerView, u: &UnitView) -> i32 {
-    let melee = crate::supply::attack_total(view.faction_of(u.owner), u, u.hp);
+    let melee =
+        legatum_core::combat::unit_attack_total(view.faction_of(u.owner), u.kind, u.hp, u.level);
     let ranged = if u.ranged > 0 {
-        crate::supply::ranged_total(view.faction_of(u.owner), u, u.hp)
+        legatum_core::combat::unit_ranged_total(view.faction_of(u.owner), u.kind, u.hp, u.level)
     } else {
         0
     };
@@ -846,7 +847,7 @@ pub fn threat_power(view: &PlayerView, u: &UnitView) -> i32 {
 /// A unit's melee attack weight.
 pub fn attack_power(view: &PlayerView, u: &UnitView) -> i32 {
     scaled(
-        crate::supply::attack_total(view.faction_of(u.owner), u, u.hp),
+        legatum_core::combat::unit_attack_total(view.faction_of(u.owner), u.kind, u.hp, u.level),
         u.hp,
         data::UNIT_HP,
     )
@@ -857,7 +858,12 @@ pub fn attack_power(view: &PlayerView, u: &UnitView) -> i32 {
 pub fn offense_power(view: &PlayerView, u: &UnitView) -> i32 {
     if u.ranged > 0 {
         let ranged = scaled(
-            crate::supply::ranged_total(view.faction_of(u.owner), u, u.hp),
+            legatum_core::combat::unit_ranged_total(
+                view.faction_of(u.owner),
+                u.kind,
+                u.hp,
+                u.level,
+            ),
             u.hp,
             data::UNIT_HP,
         );
@@ -878,7 +884,14 @@ pub fn defense_power(view: &PlayerView, u: &UnitView) -> i32 {
         .and_then(|t| t.terrain)
         .unwrap_or(legatum_core::Terrain::Grassland);
     scaled(
-        crate::supply::defense_total(view.faction_of(u.owner), u, u.hp, terrain, u.fortify),
+        legatum_core::combat::unit_defense_total(
+            view.faction_of(u.owner),
+            u.kind,
+            u.hp,
+            terrain,
+            u.fortify,
+            u.level,
+        ),
         u.hp,
         data::UNIT_HP,
     )
@@ -923,12 +936,13 @@ pub fn damage_tile_defender(view: &mut PlayerView, target: Hex, damage: i32) {
                         .tile(target)
                         .and_then(|t| t.terrain)
                         .unwrap_or(Terrain::Plains);
-                    let defense = crate::supply::defense_total(
+                    let defense = legatum_core::combat::unit_defense_total(
                         view.faction_of(u.owner),
-                        u,
+                        u.kind,
                         u.hp,
                         terrain,
                         u.fortify,
+                        u.level,
                     );
                     // The hit's direct damage on the garrison is estimated by the defence ratio.
                     combat::carried_share(damage * city_defense / defense.max(1), excess, damage)

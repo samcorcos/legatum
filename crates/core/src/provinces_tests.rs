@@ -297,7 +297,7 @@ fn the_governor_never_picks_what_is_the_players_to_order() {
         ] {
             let mut c = s.cities[&rest[0]].clone();
             for _ in 0..60 {
-                let item = governor::choose(&s, &c, focus, None, None).expect("never idle");
+                let item = governor::choose(&s, &c, focus, None).expect("never idle");
                 match item {
                     ProductionItem::Building { building } => {
                         let rules = s.setup.rule_experiments;
@@ -325,7 +325,7 @@ fn focus_steers_the_first_build() {
     let first = |focus| {
         let mut c = s.cities[&rest[0]].clone();
         c.population = 8;
-        governor::choose(&s, &c, focus, None, None)
+        governor::choose(&s, &c, focus, None)
     };
     let science = first(ProvinceFocus::Science);
     assert_eq!(science, Some(LIBRARY));
@@ -445,15 +445,12 @@ fn the_forge_is_asked_for_once() {
     let c = s.cities.get_mut(&rest[0]).unwrap();
     c.population = 12;
     c.buildings.insert(BuildingKind::Workshop);
-    // One Iron deposit, improved, is enough for one Forge.
-    let mine = s.cities[&rest[0]].pos.neighbors()[0];
-    let t = s.map.get_mut(mine).unwrap();
-    (t.terrain, t.improved) = (Terrain::Hills, true);
-    t.resource = Some(crate::resources::Resource::Iron);
-    assert!(asks_forge(&s, &s.cities[&rest[0]], None));
+    assert!(!asks_forge(&s, &s.cities[&rest[0]]), "no Iron yet");
+    crate::rules::test_support::stock(&mut s, ME, &[(crate::SupplyKind::Iron, 10)]);
+    assert!(asks_forge(&s, &s.cities[&rest[0]]));
     assert!(!governor::may_pick(&s, &s.cities[&rest[0]], FORGE));
     let (s, _) = play(&s, vec![Order::DeclineForge { city: rest[0] }]);
-    assert!(!asks_forge(&s, &s.cities[&rest[0]], None));
+    assert!(!asks_forge(&s, &s.cities[&rest[0]]));
     // Still the player's to build.
     let order = Order::SetProduction {
         city: rest[0],

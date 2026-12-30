@@ -5,6 +5,8 @@ import { addsText, onlyAddsRules, pieceComparison, standardText } from '../piece
 import { TECH_QUOTE } from '../techQuotes';
 import { techCardUnlocks, techUnlockSummary } from '../ui/techCardUnlocks';
 import { vowelSound } from '../plural';
+import { costText } from '../stockpile';
+import { itemSupplyKinds } from '../resources';
 import type { BuildingKind, CityView, Faction, PlayerView, ProductionItem, TechId, UnitKind } from '../types';
 
 /** One unlock on the card: an item you can now build, or a tech effect with no item behind it. */
@@ -19,6 +21,8 @@ export interface UnlockTile {
   icon: string;
   kind: 'Unit' | 'Building' | 'Wonder' | 'Project' | 'Improvement' | 'Effect';
   cost: number | null;
+  /** "10 Iron": the materials it costs once, beside its Production. */
+  materials: string | null;
   /** Build time in the best city that can build it now (the city named by `show`, when it is that one). */
   turns: number | null;
   inCity: string | null;
@@ -110,7 +114,7 @@ function plainSentence(item: ProductionItem, faction: Faction, sameAs?: string, 
       case 'FertilizerWorks':
         return `Build a Fertilizer Works in a city with a Mill and a working Farm. ${summary}`;
       case 'HaberBoschPlant':
-        return `Build a Haber–Bosch Plant. ${summary}`;
+        return `Build a Haber–Bosch Plant in a city with a working Factory. ${summary}`;
       case 'ChipFab':
         return `Build a Chip Fab in a city of ${minPopulation} or more. ${summary}`;
       case 'MunitionsWorks':
@@ -171,10 +175,10 @@ export function unlockCardFor(view: PlayerView, tech: TechId): UnlockCard {
   const items = view.research.unlocks.filter((u) => u.tech === tech);
   const tiles = unlocks.map((entry): UnlockTile => {
     const unlock = entry.unlock;
-    if (!unlock) return { key: null, name: entry.label, item: null, tech, faction, icon: entry.icon, kind: 'Effect', cost: null, turns: null, inCity: null, sentence: null, locked: null, upgradeFrom: null, notes: [], upgrades: entry.upgrades };
+    if (!unlock) return { key: null, name: entry.label, item: null, tech, faction, icon: entry.icon, kind: 'Effect', cost: null, materials: null, turns: null, inCity: null, sentence: null, locked: null, upgradeFrom: null, notes: [], upgrades: entry.upgrades };
     const best = bestCity(view, unlock.item);
     const locked = unlock.locked_note ?? null;
-    return { key: itemKey(unlock.item), name: unlock.name, item: unlock.item, tech, faction, icon: itemIcon(unlock.item, faction), kind: unlock.item.kind, cost: locked ? null : best?.cost ?? unlock.cost,
+    return { key: itemKey(unlock.item), name: unlock.name, item: unlock.item, tech, faction, icon: itemIcon(unlock.item, faction), kind: unlock.item.kind, cost: locked ? null : best?.cost ?? unlock.cost, materials: locked ? null : costText(itemSupplyKinds(view, unlock.item)),
       turns: best?.turns ?? null, inCity: best?.city.name ?? null, sentence: locked ?? unlockSentence(unlock.item, faction, isIndustryMode(view)), locked, upgradeFrom: entry.upgradeFrom, notes: entry.notes, upgrades: [] };
   });
   const target = items.map((u) => ({ u, best: bestCity(view, u.item) })).find((x) => x.best);

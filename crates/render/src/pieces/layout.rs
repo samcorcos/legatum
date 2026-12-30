@@ -1264,8 +1264,6 @@ fn units_into(
                 Badge::Order(m.mark)
             } else if !mine {
                 Badge::None
-            } else if u.unsupplied.is_some() {
-                Badge::Unsupplied
             } else if let Some(o) = u.standing_order {
                 match o {
                     StandingOrder::Heal => Badge::Heal,

@@ -203,26 +203,18 @@ impl PositionFeatures {
 
         let own_gold_net = view.economy.gold_per_turn.total;
 
-        // 4. Strategic resource coverage (revealed resources with positive supply minus shortfalls).
-        let mut revealed_strat = 0i32;
-        let mut covered_strat = 0i32;
-        let mut idle_shortfalls = 0i32;
-        for s in &view.supply {
-            if s.revealed {
-                revealed_strat += 1;
-                if s.supplied.total > 0 {
-                    covered_strat += 1;
-                }
-                if !s.idle.is_empty() {
-                    idle_shortfalls += 1;
-                }
-            }
+        // 4. Strategic resource coverage: the share of revealed resources with a use's worth in
+        // stock or an income.
+        let revealed = view
+            .stockpiles
+            .iter()
+            .filter(|s| s.revealed && s.kind.as_resource().is_some());
+        let (mut known, mut covered) = (0i32, 0i32);
+        for s in revealed {
+            known += 1;
+            covered += i32::from(s.affordable() > 0 || s.income.total > 0);
         }
-        let strategic_supply = if revealed_strat > 0 {
-            (covered_strat * 1000 / revealed_strat - idle_shortfalls * 250).clamp(-500, 1000)
-        } else {
-            0
-        };
+        let strategic_supply = if known > 0 { covered * 1000 / known } else { 0 };
 
         // 5. Assemble normalized fixed-point features.
         let cities_share = share_permille(own_cities, total_cities);

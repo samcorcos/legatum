@@ -221,7 +221,7 @@ it('counts routine steps the player does, once per turn', () => {
 
 it('logs a tip when it shows, and Not now puts it away for the turn', () => {
   useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'], tips: {} });
-  act(() => useGame.setState({ views: [{ ...view, turn: 30, economy: { ...view.economy, gold: 400 }, supply: [] }] }));
+  act(() => useGame.setState({ views: [{ ...view, turn: 30, economy: { ...view.economy, gold: 400 }, stockpiles: [] }] }));
   render(<Advisor />);
   expect(screen.getByTestId('advisor').dataset.advisorId).toBe('tip:gold');
   expect(useAdvisor.getState().tips.gold).toBe(30);
@@ -232,7 +232,7 @@ it('logs a tip when it shows, and Not now puts it away for the turn', () => {
 
 it('stands down while a mission’s city is being chosen', () => {
   useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'], tips: {} });
-  act(() => useGame.setState({ views: [{ ...view, turn: 30, economy: { ...view.economy, gold: 400 }, supply: [] }] }));
+  act(() => useGame.setState({ views: [{ ...view, turn: 30, economy: { ...view.economy, gold: 400 }, stockpiles: [] }] }));
   render(<Advisor />);
   expect(screen.getByTestId('advisor')).toBeTruthy();
   act(() => useMissionsUi.setState({ picking: { chapter: 1, route: 1 } }));
@@ -328,7 +328,7 @@ it('targets Diplomacy in the rivals footer, or the toggle that opens it, and sho
 it('while a tile is being placed, shows only the tip that asked for it', () => {
   useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'], tips: {} });
   const city = view.cities.find((c) => c.owner === view.me)!;
-  act(() => useGame.setState({ views: [{ ...view, turn: 30, economy: { ...view.economy, gold: 400 }, supply: [] }], place: { city: city.id, building: null, intent: 'tile', pick: null } }));
+  act(() => useGame.setState({ views: [{ ...view, turn: 30, economy: { ...view.economy, gold: 400 }, stockpiles: [] }], place: { city: city.id, building: null, intent: 'tile', pick: null } }));
   render(<Advisor />);
   expect(screen.queryByTestId('advisor')).toBeNull();
 });
@@ -577,7 +577,7 @@ it("on the desktop frame the ring lands on the strip's faces, and a control insi
 
 it('stands down while your fights play one at a time, and returns after Skip or once they are over (#2097)', async () => {
   useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'], tips: {} });
-  act(() => useGame.setState({ views: [{ ...view, turn: 30, economy: { ...view.economy, gold: 400 }, supply: [] }] }));
+  act(() => useGame.setState({ views: [{ ...view, turn: 30, economy: { ...view.economy, gold: 400 }, stockpiles: [] }] }));
   const mine = view.units.find((u) => u.owner === view.me)!;
   const rival = view.players.find((p) => p.team !== view.team)!;
   const fight = [{ type: 'Battle', attacker: 9001, attacker_owner: rival.id, defender: { kind: 'Unit', unit: mine.id, owner: view.me, unit_kind: mine.kind }, at: mine.pos,
