@@ -7,13 +7,14 @@ import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { afterOrderedHits } from './bombard';
 import { attacksInMelee, itemName, unitClass } from './data';
 import { factionIfMet } from './empires';
 import { assaultText, forecastModel, healthSplit, tradeMark, type PartnerForecast } from './forecastModel';
 import { forecastLines } from './forecastWhy';
 import { distance } from './hex';
 import { atWar } from './diplomacy';
-import type { AlongsideAttack, AttackMode, BattleForecast, CityAssaultForecast, Hex, PlayerView, UnitView } from './types';
+import type { AlongsideAttack, AttackMode, BattleForecast, CityAssaultForecast, Hex, Order, PlayerView, UnitView } from './types';
 import { bombardText, cityFireOutcome, homecoming } from './ui/forecastWarnings';
 import { assaultFixture, lastPopulationFixture } from './test/assaultFixture';
 import { coreFixture } from './test/coreFixture';
@@ -294,7 +295,9 @@ describe.skipIf(!available)('the Rust forecast says what the web says', () => {
           }
           const whole = others.length ? client.assault(p.id, u.id, to, mode, others) : null;
           if (!whole) continue;
-          expect(rust(call(view, u, to, f, whole)), `${where} with ${others.length} more`).toEqual(web(f, ranged, view, u, to, whole, partners));
+          // The app takes your other shots at an empty fallen city off the forecast before it draws the card (#4380); the Rust card reads them from the pooled fight.
+          const planned = afterOrderedHits(f, view, others.flatMap((o): Order[] => (o.mode === 'Ranged' ? [{ type: 'RangedAttack', unit: o.unit, target: to }] : [])), u.id, to);
+          expect(rust(call(view, u, to, f, whole)), `${where} with ${others.length} more`).toEqual(web(planned, ranged, view, u, to, whole, partners));
           pooled++;
         }
       }
