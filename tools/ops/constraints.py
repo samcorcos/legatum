@@ -129,34 +129,55 @@ def merged_prs(since):
             return out
 
 
-OPEN_QUERY = """{repository(owner:"samcorcos",name:"legatum"){pullRequests(states:OPEN,first:100){nodes{
- number isDraft createdAt mergeable commits(last:1){nodes{commit{
-  ci:checkSuites(last:20){nodes{checkRuns(first:1,filterBy:{checkName:"ci-ok"}){nodes{conclusion}}}}
-  status{context(name:"peer-review"){state}}}}}
- timelineItems(first:1,itemTypes:READY_FOR_REVIEW_EVENT){nodes{... on ReadyForReviewEvent{createdAt}}}}}}}"""
+OPEN_QUERY = """query($after:String){repository(owner:"samcorcos",name:"legatum"){pullRequests(states:OPEN,first:50,after:$after){
+ pageInfo{hasNextPage endCursor} nodes{number isDraft createdAt mergeable
+ timelineItems(first:1,itemTypes:READY_FOR_REVIEW_EVENT){nodes{... on ReadyForReviewEvent{createdAt}}}
+ commits(last:1){nodes{commit{status{context(name:"peer-review"){state}}
+  checkSuites(last:50){nodes{status workflowRun{runNumber workflow{name}}
+   checkRuns(last:5,filterBy:{checkName:"ci-ok",checkType:LATEST}){nodes{databaseId conclusion}}}}}}}}}}}"""
+
+
+def ci_green(commit):
+    """Did the newest CI run finish with ci-ok green? An older success never hides a newer run."""
+    ci = [s for s in commit["checkSuites"]["nodes"]
+          if s["workflowRun"] and s["workflowRun"]["workflow"]["name"] == "CI"]
+    if not ci:
+        return False
+    # A rerun keeps its run number and sets the status back to unfinished.
+    newest = max(ci, key=lambda s: s["workflowRun"]["runNumber"])
+    last = max(newest["checkRuns"]["nodes"], key=lambda r: r["databaseId"], default=None)
+    return newest["status"] == "COMPLETED" and bool(last) and last["conclusion"] == "SUCCESS"
+
+
+def ready_prs():
+    out, after = [], None
+    while True:
+        page = gh("graphql", "-f", "query=" + OPEN_QUERY,
+                  *(["-f", "after=" + after] if after else []))["data"]["repository"]["pullRequests"]
+        out += [pr for pr in page["nodes"] if not pr["isDraft"]]
+        after = page["pageInfo"]["endCursor"]
+        if not page["pageInfo"]["hasNextPage"]:
+            return out
 
 
 def open_prs(now):
     """The ready pull requests that have not merged. The stages above only see the ones that have."""
-    out = {"ready": 0, "conflict": [], "approved_and_green": [], "ages": []}
-    for wait in (5, 0):  # GitHub works out conflicts only once asked, so the first answer can be UNKNOWN
-        prs = gh("graphql", "-f", "query=" + OPEN_QUERY)["data"]["repository"]["pullRequests"]["nodes"]
-        if all(pr["mergeable"] != "UNKNOWN" for pr in prs):
-            break
-        time.sleep(wait)
+    prs = ready_prs()
+    if any(pr["mergeable"] == "UNKNOWN" for pr in prs):
+        time.sleep(5)  # GitHub works out conflicts only once asked
+        prs = ready_prs()
+    out = {"ready": len(prs), "conflict": [], "conflict_unknown": [], "approved_and_green": []}
+    ages = []
     for pr in prs:
-        if pr["isDraft"]:
-            continue
         marked, commit = pr["timelineItems"]["nodes"], pr["commits"]["nodes"][0]["commit"]
-        out["ready"] += 1
-        out["ages"].append(hours(when(marked[0]["createdAt"] if marked else pr["createdAt"]), now))
-        green = any(r["conclusion"] == "SUCCESS" for s in commit["ci"]["nodes"] for r in s["checkRuns"]["nodes"])
+        ages.append(hours(when(marked[0]["createdAt"] if marked else pr["createdAt"]), now))
         ok = ((commit["status"] or {}).get("context") or {}).get("state") == "SUCCESS"
         if pr["mergeable"] == "CONFLICTING":
             out["conflict"].append(pr["number"])
-        elif green and ok:
+        elif pr["mergeable"] != "MERGEABLE":
+            out["conflict_unknown"].append(pr["number"])
+        elif ok and ci_green(commit):
             out["approved_and_green"].append(pr["number"])
-    ages = out.pop("ages")
     return {**out, "age_h_p50": pct(ages, .5), "age_h_p90": pct(ages, .9)}
 
 
@@ -328,7 +349,8 @@ def report(row, old):
                    f"             typical {s['p50_h']} h, slowest tenth {s['p90_h']} h, worst {s['worst']}")
     o = row["open"]
     out += ["", f"Open and ready now: {o['ready']}, typical age {o['age_h_p50']} h, slowest tenth {o['age_h_p90']} h",
-            f"  conflict with master: {o['conflict'] or 'none'}",
+            f"  conflict with master: {o['conflict'] or 'none'}"
+            + (f" (GitHub has not said for {o['conflict_unknown']})" if o["conflict_unknown"] else ""),
             f"  approved, green and not merged: {o['approved_and_green'] or 'none'}"]
     was = f" (a day ago {old['ci']['wall_min_p50']} / {old['ci']['wall_min_p90']})" if old else ""
     share = lambda x: "unknown" if x is None else f"{x:.0%}"
