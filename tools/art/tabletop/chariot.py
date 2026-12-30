@@ -17,11 +17,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-import bpy
 import numpy as np
-from mathutils import Matrix, Vector
-from mathutils.bvhtree import BVHTree
-from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[3]
 PACKS = ROOT / "assets/tabletop"
@@ -1940,4 +1936,10 @@ def main():
         raise SystemExit("over the limits in chariot-parts.json: " + "; ".join(over))
 
 
-main()
+if __name__ == "__main__":
+    import bpy
+    from mathutils import Matrix, Vector
+    from mathutils.bvhtree import BVHTree
+    from PIL import Image
+
+    main()
