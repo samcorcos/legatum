@@ -1960,24 +1960,16 @@ mod tests {
     }
 
     #[test]
-    fn overflow_uses_the_same_unsupplied_garrison_defense_as_direct_combat() {
+    fn overflow_uses_the_same_garrison_defense_as_direct_combat() {
         let mut s = game(&[0, 1]);
         let pos = hex(5, 3);
         set_terrain(&mut s, pos, Terrain::Plains);
         let c = city(&mut s, 1, pos, 1);
         s.cities.get_mut(&c).unwrap().hp = 200;
         let g = unit(&mut s, 1, UnitKind::Pikeman, pos);
-        s.player_mut(PlayerId(1))
-            .supply
-            .push(crate::resources::SupplyRecord {
-                user: crate::resources::SupplyUser::Unit { unit: g },
-                resource: crate::resources::Resource::Iron,
-                since: 0,
-                idle: true,
-            });
         let a = unit(&mut s, 0, UnitKind::Spearman, hex(4, 3));
         let direct = plan_fight(&s, a, Target::Unit(g), FightKind::Melee);
-        assert_eq!(direct.defender_strength.total, 22);
+        let defense = direct.defender_strength.total;
 
         let mut fight = plan_fight(&s, a, Target::City(c), FightKind::Melee);
         fight.damage_to_defender = 216;
@@ -1987,11 +1979,12 @@ mod tests {
             &BTreeSet::new(),
             &BTreeMap::new(),
         );
-        let direct_damage = combat::damage(direct.attacker_strength.total, 22, fight.attacker_roll);
+        let direct_damage =
+            combat::damage(direct.attacker_strength.total, defense, fight.attacker_roll);
         assert_eq!(
             carry.damage,
             BTreeMap::from([(g, combat::carried_share(direct_damage, 16, 216))]),
-            "16 of the 216 carries on, as that share of the damage the unsupplied garrison (22) takes directly"
+            "16 of the 216 carries on, as that share of the damage the garrison takes directly"
         );
     }
 

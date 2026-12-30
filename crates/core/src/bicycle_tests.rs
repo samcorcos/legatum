@@ -1,6 +1,6 @@
 //! Rules-level acceptance of the era tech table and the building families; no Great Work or
 //! diplomacy placeholders.
-use crate::rules::test_support::{city, game as fixture, hex, unit};
+use crate::rules::test_support::{city, game as fixture, hex, stock, unit};
 use crate::{
     data, economy, game, research,
     rules::{battle, cities, units},
@@ -13,16 +13,10 @@ fn building(b: BuildingKind) -> ProductionItem {
     ProductionItem::Building { building: b }
 }
 
-/// Iron and Coal deposits beside the city: the Forge and Factory use 1 supply each.
-fn supply(s: &mut GameState, city: CityId) {
-    let pos = s.cities[&city].pos;
-    for (h, r) in pos
-        .neighbors()
-        .into_iter()
-        .zip([Resource::Iron, Resource::Coal])
-    {
-        s.map.get_mut(h).unwrap().resource = Some(r);
-    }
+/// Iron and Coal to build with: the Forge and Factory cost 10 of a material each.
+fn supply(s: &mut GameState) {
+    use crate::industry::SupplyKind::{Coal, Iron};
+    stock(s, P, &[(Iron, 100), (Coal, 100)]);
 }
 
 #[test]
@@ -77,7 +71,7 @@ fn paid_upgrade_requires_exact_predecessor_and_population_but_survives_loss() {
             .into_iter()
             .filter(|t| crate::eras::era_of_tech(*t) < crate::eras::LAST_ERA),
     );
-    supply(&mut s, id);
+    supply(&mut s);
     let item = building(BuildingKind::Forge);
     assert!(!economy::can_produce(&s, &s.cities[&id], item));
     s.cities
@@ -217,7 +211,7 @@ fn building_upgrade_quotes_match_paid_completion() {
             );
             s.player_mut(P).gold = 10_000;
             let id = city(&mut s, 0, hex(3, 3), 6);
-            supply(&mut s, id);
+            supply(&mut s);
             s.cities.get_mut(&id).unwrap().production_stored = 0;
             s.cities
                 .get_mut(&id)
@@ -414,13 +408,11 @@ fn crossbowmen_keep_celts_stats_and_paid_upgrades_do_not_move_or_fire() {
     let a = unit(&mut s, 0, UnitKind::Archer, hex(3, 3));
     s.player_mut(P).techs.insert(TechId::Engineering);
     s.player_mut(P).gold = 200;
-    // A Composite Archer uses 1 Iron (the Classical era's resource).
+    // A Composite Archer costs 10 Iron (the Classical era's resource).
     s.player_mut(P)
         .techs
         .extend([TechId::BronzeWorking, TechId::IronWorking]);
-    let iron = s.map.get_mut(hex(4, 3)).unwrap();
-    iron.resource = Some(crate::Resource::Iron);
-    iron.owner = Some(P);
+    stock(&mut s, P, &[(crate::industry::SupplyKind::Iron, 10)]);
     s.units.get_mut(&a).unwrap().goto = Some(hex(5, 3));
     units::apply_unit_orders(
         &mut s,

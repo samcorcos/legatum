@@ -115,7 +115,6 @@ fn war_elephant_is_stronger_slower_and_charges_cities_unpenalised() {
             0,
             false,
             false,
-            None,
             true,
         )
     };
@@ -199,31 +198,17 @@ fn reislaufer_adds_half_its_strength_against_mounted_on_top_of_the_melee_bonus()
 }
 
 #[test]
-fn panzer_moves_one_more_and_uses_one_oil() {
+fn panzer_moves_one_more_and_costs_oil() {
     let kind = UnitKind::Tank;
     let (own, tank) = (data::unit_stats_for(Faction::Germany, kind), base(kind));
     assert_eq!(own.moves, tank.moves + 1);
     assert_eq!((own.strength, own.cost), (tank.strength, tank.cost));
     assert_eq!(data::unit_name_for(Faction::Germany, kind), "Panzer");
-    let mut setup = GameSetup::all_ai(5);
-    setup.players.truncate(2);
-    setup.players[0].faction = Faction::Germany;
-    setup.players[1].faction = Faction::Athens;
-    let mut s = blank_game(&setup, Map::new(24, 16, Terrain::Grassland));
     let oil = resources::unit_need(kind).expect("a Tank uses its era's resource");
-    let panzer = spawn_unit(&mut s, P, kind, h(3, 3));
-    let tank_user = spawn_unit(&mut s, PlayerId(1), kind, h(10, 3));
-    let slots = |s: &GameState, p, id| {
-        resources::current_users(s, p)
-            .iter()
-            .filter(|(u, r)| {
-                *r == oil && matches!(u, resources::SupplyUser::Unit { unit } if *unit == id)
-            })
-            .count()
-    };
-    // A Panzer needs exactly one Oil, like a Tank, and one Oil supplies it.
-    assert_eq!(slots(&s, P, panzer), 1);
-    assert_eq!(slots(&s, PlayerId(1), tank_user), 1);
-    assert_eq!(resources::in_use(&s, P, oil), 1);
-    assert_eq!(resources::in_use(&s, PlayerId(1), oil), 1);
+    // A Panzer costs 10 Oil, like a Tank: what a unit costs doesn't depend on the faction.
+    assert_eq!(oil, resources::Resource::Oil);
+    assert_eq!(
+        industry::unit_supply_kinds(Default::default(), kind),
+        [industry::SupplyKind::Oil]
+    );
 }

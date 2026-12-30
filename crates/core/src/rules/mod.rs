@@ -877,6 +877,18 @@ pub(crate) mod test_support {
         crate::game::spawn_unit(s, PlayerId(owner), kind, at)
     }
 
+    /// Fills `player`'s stockpiles with exactly `held` and nothing else.
+    pub fn stock(s: &mut GameState, player: PlayerId, held: &[(crate::industry::SupplyKind, i32)]) {
+        s.player_mut(player).stock = held.iter().copied().filter(|(_, n)| *n > 0).collect();
+    }
+
+    /// What `player`'s stockpile of `kind` gains or loses at the end of this turn.
+    pub fn income(s: &GameState, player: PlayerId, kind: crate::industry::SupplyKind) -> i32 {
+        crate::stockpile::income(s, player)
+            .get(&kind)
+            .map_or(0, |row| row.total)
+    }
+
     pub fn goto(s: &mut GameState, u: UnitId, to: Hex) {
         s.units.get_mut(&u).unwrap().goto = Some(to);
     }
@@ -1263,14 +1275,9 @@ mod tests {
         let e = errors(&s, 0, &up(spearman));
         assert!(e[0].1.contains("Feudalism"), "{}", e[0].1);
         s.player_mut(PlayerId(0)).techs.insert(TechId::Feudalism);
-        // Phalangite→Pikeman also uses 1 Iron supply; this test is about Gold.
-        s.player_mut(PlayerId(0))
-            .techs
-            .extend([TechId::BronzeWorking, TechId::IronWorking]);
         let e = errors(&s, 0, &up(spearman));
         assert!(e[0].1.contains("territory"), "{}", e[0].1);
         city(&mut s, 0, hex(2, 2), 1);
-        s.map.get_mut(hex(3, 2)).unwrap().resource = Some(crate::Resource::Iron);
         let e = errors(&s, 0, &up(spearman));
         assert!(e[0].1.contains("Gold"), "{}", e[0].1);
         s.player_mut(PlayerId(0)).gold = 84;

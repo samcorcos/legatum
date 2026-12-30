@@ -4,13 +4,16 @@
 use crate::events::Event;
 use crate::game::{blank_game, spawn_unit};
 use crate::hex::Hex;
+use crate::industry::SupplyKind;
 use crate::orders::Order;
 use crate::provinces::{
     self, CityDisposition, CityDispositionChoice, PROVINCE_RADIUS, ProvinceProgramme,
 };
 use crate::resources::Resource;
 use crate::rules::battle;
+use crate::rules::test_support::{income, stock};
 use crate::state::{GameSetup, GameState, Map};
+use crate::stockpile::held;
 use crate::types::*;
 use crate::{economy, player_view, resolve_turn, validate_orders};
 use std::collections::BTreeMap;
@@ -522,7 +525,7 @@ fn conquest_pending_occupy_annex_raze_and_garrisoned_supply_work_end_to_end() {
             disposition: CityDispositionChoice::Occupy
         } if *owner == p0 && *city == outpost
     )));
-    // Zero yields, zero city upkeep, dormant Forge consumes 0 Iron!
+    // Zero yields, zero city upkeep.
     s.cities.get_mut(&outpost).unwrap().resistance = 0;
     assert_eq!(
         economy::city_yields(&s, &s.cities[&outpost]).total,
@@ -533,15 +536,10 @@ fn conquest_pending_occupy_annex_raze_and_garrisoned_supply_work_end_to_end() {
         upkeep_with_6,
         "Occupied outpost waives city upkeep"
     );
-    assert_eq!(
-        crate::resources::in_use(&s, p0, Resource::Iron),
-        0,
-        "dormant Forge in Occupied outpost consumes 0 Iron"
-    );
     // Ungarrisoned: Iron deposit supplies 0!
     assert!(!provinces::city_garrisoned(&s, &s.cities[&outpost]));
     assert_eq!(
-        crate::resources::supplied(&s, p0, Resource::Iron),
+        income(&s, p0, SupplyKind::Iron),
         0,
         "ungarrisoned Occupied outpost supplies 0 Iron"
     );
@@ -549,14 +547,14 @@ fn conquest_pending_occupy_annex_raze_and_garrisoned_supply_work_end_to_end() {
     let guard = spawn_unit(&mut s, p0, UnitKind::Spearman, outpost_pos);
     assert!(provinces::city_garrisoned(&s, &s.cities[&outpost]));
     assert_eq!(
-        crate::resources::supplied(&s, p0, Resource::Iron),
+        income(&s, p0, SupplyKind::Iron),
         3,
         "garrisoned Occupied outpost supplies Iron deposit"
     );
     // Removing garrison immediately cuts supply back to 0!
     s.units.get_mut(&guard).unwrap().pos = Hex::from_offset(7, 8);
     assert_eq!(
-        crate::resources::supplied(&s, p0, Resource::Iron),
+        income(&s, p0, SupplyKind::Iron),
         0,
         "un-garrisoning Occupied outpost cuts supply back to 0"
     );
@@ -579,9 +577,8 @@ fn conquest_pending_occupy_annex_raze_and_garrisoned_supply_work_end_to_end() {
         ),
     );
     assert_eq!(s.cities[&outpost].disposition, CityDisposition::Annexed);
-    // Upkeep now reflects 7 Annexed cities, and Forge now consumes 1 Iron.
+    // Upkeep now reflects 7 Annexed cities.
     assert!(economy::city_upkeep(&s, p0) > upkeep_with_6);
-    assert_eq!(crate::resources::in_use(&s, p0, Resource::Iron), 1);
     // While occupation::city_freeze is active, province does NOT start construction yet.
     assert!(crate::rules::occupation::city_freeze(&s, &s.cities[&outpost]).is_some());
     assert_eq!(s.cities[&outpost].producing, None);
@@ -1079,7 +1076,7 @@ fn pending_loophole_closed_no_choice_auto_resolves_and_redundant_transitions_rej
         economy::city_yields(&s, &s.cities[&town]).total,
         Yields::ZERO
     );
-    assert_eq!(crate::resources::supplied(&s, p0, Resource::Iron), 0);
+    assert_eq!(income(&s, p0, SupplyKind::Iron), 0);
 
     // Skipped / disconnected turn (empty orders): auto-resolves Pending -> Occupied cleanly!
     let (mut s_after, events) = resolve_turn(&s, &BTreeMap::new());
@@ -1198,14 +1195,14 @@ fn outpost_owner_only_garrison_supply_reason_and_inca_imperial_granaries() {
         "teammate's unit must NOT count as the outpost owner's garrison"
     );
     assert!(!provinces::road_hub_active(&s, &s.cities[&outpost]));
-    assert_eq!(crate::resources::supplied(&s, p0, Resource::Iron), 0);
+    assert_eq!(income(&s, p0, SupplyKind::Iron), 0);
 
-    // 2. SupplyView distinguishes unguarded outpost from "enemy on tile"!
+    // 2. The stockpile row distinguishes unguarded outpost from "enemy on tile"!
     let v = player_view(&s, p0);
     let iron_view = v
-        .supply
+        .stockpiles
         .iter()
-        .find(|sv| sv.resource == Resource::Iron)
+        .find(|row| row.kind == SupplyKind::Iron)
         .unwrap();
     let dep = iron_view
         .deposits
@@ -1217,16 +1214,16 @@ fn outpost_owner_only_garrison_supply_reason_and_inca_imperial_granaries() {
     assert_eq!(dep.supply, 0);
     assert!(
         iron_view
-            .supplied
+            .income
             .parts
             .iter()
             .any(|(label, val)| label.contains("outpost needs garrison") && *val == 0),
         "expected 'outpost needs garrison', got {:?}",
-        iron_view.supplied.parts
+        iron_view.income.parts
     );
     assert!(
         !iron_view
-            .supplied
+            .income
             .parts
             .iter()
             .any(|(label, _)| label.contains("enemy on tile")),
@@ -1245,7 +1242,7 @@ fn outpost_owner_only_garrison_supply_reason_and_inca_imperial_granaries() {
     let _own_guard = spawn_unit(&mut s, p0, UnitKind::Spearman, outpost_pos);
     assert!(provinces::city_garrisoned(&s, &s.cities[&outpost]));
     assert!(provinces::road_hub_active(&s, &s.cities[&outpost]));
-    assert_eq!(crate::resources::supplied(&s, p0, Resource::Iron), 3);
+    assert_eq!(income(&s, p0, SupplyKind::Iron), 3);
 }
 
 #[test]
@@ -1631,7 +1628,7 @@ fn province_eta_credits_unassigned_production_once_and_excludes_razing_members()
 }
 
 #[test]
-fn industry_and_provinces_dormant_outpost_factory_does_not_supply_steel() {
+fn industry_and_provinces_dormant_outpost_factory_makes_no_goods() {
     let mut s = test_state(true);
     s.setup.industry = true;
     s.setup.rule_experiments.industry = true;
@@ -1668,18 +1665,14 @@ fn industry_and_provinces_dormant_outpost_factory_does_not_supply_steel() {
         c.buildings.insert(BuildingKind::Forge);
         c.buildings.insert(BuildingKind::Factory);
     }
-    let tank = crate::game::spawn_unit(&mut s, p0, UnitKind::Tank, Hex::from_offset(6, 4));
-    let fighter = s.alloc_unit_id();
-    s.aircraft.push(crate::state::Aircraft {
-        id: fighter,
-        kind: UnitKind::Fighter,
-        city: cap,
-        hp: 100,
-        xp: 0,
-        promotions: Vec::new(),
-        name: None,
-        record: Default::default(),
-    });
+    let full = [SupplyKind::Iron, SupplyKind::Steel, SupplyKind::Oil].map(|kind| (kind, 20));
+    stock(&mut s, p0, &full);
+    let made = |s: &GameState| {
+        (
+            income(s, p0, SupplyKind::Steel),
+            income(s, p0, SupplyKind::Machines),
+        )
+    };
 
     let mut ev = Vec::new();
     battle::capture_city(&mut s, outpost, p0, &mut ev);
@@ -1687,77 +1680,16 @@ fn industry_and_provinces_dormant_outpost_factory_does_not_supply_steel() {
     s.cities.get_mut(&outpost).unwrap().occupied_from = None;
     s.cities.get_mut(&outpost).unwrap().disposition = CityDisposition::Occupied;
 
-    // Resolve a full turn while the Factory outpost is Occupied (dormant):
-    // it must not count as working, uses 0 Coal, supplies 0 Steel, emits SteelShortage(idle=2),
-    // and marks both the Tank and Fighter Steel-unsupplied (without fabricating a false Oil shortage).
-    let (s_still_occ, turn_ev) = resolve_turn(&s, &BTreeMap::new());
+    // While the outpost is Occupied its Forge and Factory make nothing.
+    let (s_still_occ, _) = resolve_turn(&s, &BTreeMap::new());
     assert!(
         !crate::industry::city_has_working_factory(&s_still_occ, &s_still_occ.cities[&outpost]),
         "dormant Factory in an Occupied outpost must not count as working"
     );
-    assert_eq!(
-        crate::industry::supply_summary(&s_still_occ, p0).steel_supply,
-        0
-    );
-    assert_eq!(
-        crate::resources::in_use(&s_still_occ, p0, Resource::Iron),
-        0
-    );
-    assert!(
-        s_still_occ
-            .player(p0)
-            .industry_supply
-            .iter()
-            .any(|r| r.user == crate::resources::SupplyUser::Unit { unit: tank } && r.idle)
-    );
-    assert!(
-        s_still_occ
-            .player(p0)
-            .industry_supply
-            .iter()
-            .any(|r| r.user == crate::resources::SupplyUser::Unit { unit: fighter } && r.idle)
-    );
-    assert!(crate::resources::unit_unsupplied_steel(
-        &s_still_occ,
-        &s_still_occ.units[&tank]
-    ));
-    assert!(crate::resources::unit_is_unsupplied(
-        &s_still_occ,
-        &s_still_occ.units[&tank]
-    ));
-    assert_eq!(
-        crate::resources::unit_unsupplied(&s_still_occ, &s_still_occ.units[&tank]),
-        None
-    );
-    let fighter_ref = s_still_occ
-        .aircraft
-        .iter()
-        .find(|a| a.id == fighter)
-        .unwrap();
-    assert!(crate::resources::aircraft_unsupplied_steel(
-        &s_still_occ,
-        fighter_ref
-    ));
-    assert_eq!(
-        crate::resources::aircraft_unsupplied(&s_still_occ, fighter_ref),
-        None
-    );
-    assert!(
-        turn_ev.iter().any(|e| matches!(
-            e,
-            Event::MachinesShortage {
-                player,
-                idle: 2,
-                supplied: 0,
-                used: 2,
-            } if *player == p0
-        )),
-        "expected MachinesShortage(idle=2, supplied=0, used=2), got {turn_ev:?}"
-    );
+    assert_eq!(made(&s_still_occ), (0, 0));
 
-    // Annexing the outpost wakes its Forge + Factory (1 Iron used, 1 Steel & 1 Machines supplied):
-    // the older Tank is restored immediately while the newer Fighter remains Machines-short.
-    let (mut s_annex, annex_ev) = resolve_turn(
+    // Annexing it starts both: 1 Steel made and used, 1 Machines a turn.
+    let (mut s_annex, _) = resolve_turn(
         &s_still_occ,
         &orders_for(
             p0,
@@ -1771,80 +1703,15 @@ fn industry_and_provinces_dormant_outpost_factory_does_not_supply_steel() {
         &s_annex,
         &s_annex.cities[&outpost]
     ));
-    assert_eq!(
-        crate::industry::supply_summary(&s_annex, p0).steel_supply,
-        1
-    );
-    assert_eq!(crate::resources::in_use(&s_annex, p0, Resource::Iron), 1);
-    assert!(
-        !s_annex
-            .player(p0)
-            .industry_supply
-            .iter()
-            .any(|r| r.user == crate::resources::SupplyUser::Unit { unit: tank } && r.idle)
-    );
-    assert!(!crate::resources::unit_unsupplied_steel(
-        &s_annex,
-        &s_annex.units[&tank]
-    ));
-    assert!(!crate::resources::unit_is_unsupplied(
-        &s_annex,
-        &s_annex.units[&tank]
-    ));
-    assert!(
-        s_annex
-            .player(p0)
-            .industry_supply
-            .iter()
-            .any(|r| r.user == crate::resources::SupplyUser::Unit { unit: fighter } && r.idle)
-    );
-    let fighter_mid = s_annex.aircraft.iter().find(|a| a.id == fighter).unwrap();
-    assert!(crate::resources::aircraft_unsupplied_steel(
-        &s_annex,
-        fighter_mid
-    ));
-    assert!(
-        annex_ev.iter().any(|e| matches!(
-            e,
-            Event::MachinesShortage {
-                player,
-                idle: 1,
-                supplied: 1,
-                used: 2,
-            } if *player == p0
-        )),
-        "expected MachinesShortage(idle=1, supplied=1, used=2), got {annex_ev:?}"
-    );
+    assert_eq!(made(&s_annex), (0, 1));
+    assert_eq!(held(s_annex.player(p0), SupplyKind::Machines), 1);
 
-    // Adding a second working Factory on the capital restores the Fighter as well (0 Machines idle).
+    // A second Forge and Factory in the capital double it.
     {
         let c = s_annex.cities.get_mut(&cap).unwrap();
         c.buildings.insert(BuildingKind::Workshop);
         c.buildings.insert(BuildingKind::Forge);
         c.buildings.insert(BuildingKind::Factory);
     }
-    let mut ev2 = Vec::new();
-    crate::resources::update_supply(&mut s_annex, &mut ev2);
-    assert_eq!(
-        crate::industry::supply_summary(&s_annex, p0).steel_supply,
-        2
-    );
-    assert!(s_annex.player(p0).industry_supply.iter().all(|r| !r.idle));
-    let fighter_after = s_annex.aircraft.iter().find(|a| a.id == fighter).unwrap();
-    assert!(!crate::resources::aircraft_unsupplied_steel(
-        &s_annex,
-        fighter_after
-    ));
-    assert!(
-        ev2.iter().any(|e| matches!(
-            e,
-            Event::MachinesShortage {
-                player,
-                idle: 0,
-                supplied: 2,
-                used: 2,
-            } if *player == p0
-        )),
-        "expected MachinesShortage(idle=0, supplied=2, used=2) once 2 Factories cover Tank + Fighter, got {ev2:?}"
-    );
+    assert_eq!(made(&s_annex), (0, 2));
 }

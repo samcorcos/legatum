@@ -3309,11 +3309,6 @@ mod tests {
         goto(&mut s, u, hex(9, 5));
         s.player_mut(PlayerId(0)).techs.insert(TechId::Feudalism);
         s.player_mut(PlayerId(0)).gold = 120;
-        // Phalangite→Pikeman also uses 1 Iron supply: an Iron deposit inside the border.
-        s.player_mut(PlayerId(0))
-            .techs
-            .extend([TechId::BronzeWorking, TechId::IronWorking]);
-        s.map.get_mut(hex(4, 4).neighbors()[0]).unwrap().resource = Some(crate::Resource::Iron);
         let (next, events) = resolve_units(&s, &orders(0, vec![Order::UpgradeUnit { unit: u }]));
         let up = &next.units[&u];
         assert_eq!(up.kind, UnitKind::Pikeman);
@@ -3348,7 +3343,11 @@ mod tests {
             TechId::IronWorking,
         ]);
         s.player_mut(PlayerId(0)).gold = 200;
-        s.map.get_mut(hex(4, 4).neighbors()[0]).unwrap().resource = Some(crate::Resource::Iron);
+        crate::rules::test_support::stock(
+            &mut s,
+            PlayerId(0),
+            &[(crate::industry::SupplyKind::Iron, 10)],
+        );
         let (to, steps, price) = upgrade_plan(&s, PlayerId(0), UnitKind::Spearman).unwrap();
         assert_eq!(to, UnitKind::Pikeman);
         assert_eq!(steps, [UnitKind::Phalangite, UnitKind::Pikeman]);
@@ -3371,7 +3370,7 @@ mod tests {
     }
 
     #[test]
-    fn upgrade_stops_at_the_most_advanced_form_its_supply_allows() {
+    fn upgrade_stops_at_the_most_advanced_form_its_materials_allow() {
         let mut s = game(&[0, 1]);
         city(&mut s, 0, hex(4, 4), 2);
         let a = unit(&mut s, 0, UnitKind::Phalangite, hex(4, 5));
@@ -3384,19 +3383,21 @@ mod tests {
             TechId::Gunpowder,
         ]);
         s.player_mut(PlayerId(0)).gold = 1000;
-        s.map.get_mut(hex(4, 4).neighbors()[0]).unwrap().resource = Some(crate::Resource::Iron);
         let ua = s.units[&a].clone();
-        // No Niter: the Phalangite stops at the Pikeman, which uses the Iron it already has.
-        let (to, steps, price) = supplied_upgrade_plan(&s, PlayerId(0), &ua, |_| 0).unwrap();
+        // No Niter: the Phalangite stops at the Pikeman, which needs only the Iron it already paid.
+        let (to, steps, price) = supplied_upgrade_plan(&s, PlayerId(0), &ua).unwrap();
         assert_eq!((to, steps), (UnitKind::Pikeman, vec![UnitKind::Pikeman]));
         assert_eq!(price.total, 84);
         assert_eq!(
             check_upgrade(&s, PlayerId(0), a, 1000),
             Ok((UnitKind::Pikeman, 84))
         );
-        let (held, need, reason) = upgrade_held_back(&s, PlayerId(0), &ua).unwrap();
-        assert_eq!((held, need), (UnitKind::Musketman, crate::Resource::Niter));
-        assert_eq!(reason, "Needs 1 Niter: you have none yet.");
+        let held = upgrade_held_back(&s, PlayerId(0), &ua, Some(to), None).unwrap();
+        assert_eq!(
+            (held.to, held.need),
+            (UnitKind::Musketman, crate::Resource::Niter)
+        );
+        assert_eq!(held.reason, "Needs 10 Niter: you have 0.");
         let view = crate::view::player_view(&s, PlayerId(0));
         let uv = view.units.iter().find(|u| u.id == a).unwrap();
         assert_eq!(uv.upgrade_to, Some(UnitKind::Pikeman));
@@ -3408,15 +3409,19 @@ mod tests {
             Some(UnitKind::Musketman)
         );
 
-        // One deposit supplies two Niter: the first two upgrades in the list take it, the third
+        // 20 Niter: the first two upgrades in the list take it, the third
         // stops at the Pikeman.
-        s.map.get_mut(hex(4, 4).neighbors()[1]).unwrap().resource = Some(crate::Resource::Niter);
+        crate::rules::test_support::stock(
+            &mut s,
+            PlayerId(0),
+            &[(crate::industry::SupplyKind::Niter, 20)],
+        );
         let ua = s.units[&a].clone();
         assert_eq!(
-            supplied_upgrade_plan(&s, PlayerId(0), &ua, |_| 0).map(|p| p.0),
+            supplied_upgrade_plan(&s, PlayerId(0), &ua).map(|p| p.0),
             Some(UnitKind::Musketman)
         );
-        assert!(upgrade_held_back(&s, PlayerId(0), &ua).is_none());
+        assert!(upgrade_held_back(&s, PlayerId(0), &ua, Some(UnitKind::Musketman), None).is_none());
         let list: Vec<Order> = [a, b, c]
             .into_iter()
             .map(|unit| Order::UpgradeUnit { unit })
@@ -3426,18 +3431,16 @@ mod tests {
         assert_eq!(next.units[&a].kind, UnitKind::Musketman);
         assert_eq!(next.units[&b].kind, UnitKind::Musketman);
         assert_eq!(next.units[&c].kind, UnitKind::Pikeman);
+        assert!(next.player(PlayerId(0)).stock.is_empty());
     }
 
     #[test]
     fn supply_headline_keeps_the_first_sentence() {
         assert_eq!(
-            supply_headline("No Niter to spare: all 2 of your Niter are in use. Bring another."),
-            "No Niter to spare."
+            supply_headline("Needs 10 Niter: you have 4. +2 a turn, ready in 3 turns."),
+            "Needs 10 Niter: you have 4."
         );
-        assert_eq!(
-            supply_headline("Needs 1 Niter: you have none yet. Claim a deposit."),
-            "Needs 1 Niter: you have none yet."
-        );
+        assert_eq!(supply_headline("Needs 10 Niter"), "Needs 10 Niter.");
     }
 
     #[test]
