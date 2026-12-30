@@ -58,9 +58,20 @@ for (const size of SIZES) test.describe(`city pins ${size.name}`, () => {
       const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = structuredClone(s.views![0]);
       const unit = v.units.find((u) => u.owner === v.me)!;
       unit.pos = hex;
-      store.setState({ views: [v, ...s.views!.slice(1)], selection: { kind: 'unit', id: unit.id } });
+      store.setState({ views: [v, ...s.views!.slice(1)] });
     }, hex);
-    await page.mouse.click(next.x, next.y, { button: 'right' });
+    // Select the unit before reopening Pins. The Settle legend changes docks with the unit panel.
+    await page.keyboard.press('n');
+    await page.mouse.click(at.x, at.y);
+    await expect(page.locator('.unit-panel')).toBeVisible();
+    await page.keyboard.press('n');
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(async () => {
+      const point = await hexPoint(page, hex);
+      return page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.matches('[data-game-map]'), point);
+    }).toBe(true);
+    const beside = await hexPoint(page, { q: hex.q + 1, r: hex.r });
+    await page.mouse.click(beside.x, beside.y, { button: 'right' });
     expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().orders[0])).toEqual([]);
     await parkMouse(page);
     await shot(page, size, '07-unit-on-pin');

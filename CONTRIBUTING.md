@@ -30,7 +30,7 @@ explain why things are the way they are.
 
 You need:
 
-- [rustup](https://rustup.rs/) (the checked-in toolchain file installs Rust 1.98.1, rustfmt, clippy and the WASM target)
+- [rustup](https://rustup.rs/) (the checked-in toolchain file installs Rust 1.99.0, rustfmt, clippy and the WASM target)
 - [`wasm-pack`](https://wasm-bindgen.github.io/wasm-pack/installer/) 0.15.0
 - Node.js 22 (see `.nvmrc`) and npm
 - Python 3 (`python3`): `scripts/build-wasm.sh` and the art test run small Python tools. On a Mac it comes
