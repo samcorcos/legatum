@@ -495,6 +495,7 @@ mod tests {
                 by: crate::PlayerId(0),
                 from: crate::PlayerId(1),
                 city: "Brasslock".into(),
+                freed_by: None,
             });
         assert!(check_state(&state).unwrap_err().contains("Limited Wars"));
         state.setup.rule_experiments.limited_wars = true;
