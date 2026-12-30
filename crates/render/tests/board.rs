@@ -2297,22 +2297,33 @@ fn an_aircraft_and_the_fallen_fade_over_the_land() {
         };
         let [gone, half, whole] = [1., 0.5, 0.].map(&mut draw);
         let (mut seen, mut off, mut even) = (0, 0., 0);
-        for ((a, b), c) in gone.pixels().zip(half.pixels()).zip(whole.pixels()) {
+        let (mut all, mut between) = (0, 0);
+        for ((x, y, a), (b, c)) in (gone.enumerate_pixels()).zip(half.pixels().zip(whole.pixels()))
+        {
+            // Who fell is measured on his stand: his shadow beside it goes sooner than he does.
+            let on = clip == 8. || (130..190).contains(&x) && (128..164).contains(&y);
             for i in 0..3 {
                 let [a, b, c] = [a, b, c].map(|p| f32::from(p.0[i]));
                 if (a - c).abs() > 60. {
                     let share = (b - a) / (c - a);
-                    seen += 1;
-                    off += share;
-                    even += usize::from((0.25..0.85).contains(&share));
+                    all += 1;
+                    between += usize::from((-0.15..1.15).contains(&share));
+                    if on {
+                        seen += 1;
+                        off += share;
+                        even += usize::from((0.25..0.85).contains(&share));
+                    }
                 }
             }
         }
         assert!(seen > 500, "{kind}: {seen}");
         let share = off / seen as f32;
-        eprintln!("drew a {kind}: {seen} values differ, half gone shows {share}, {even} alike");
+        eprintln!(
+            "drew a {kind}: {seen} values differ, half gone shows {share}, {even} alike, {between} of {all} between"
+        );
         assert!((0.35..0.65).contains(&share), "{kind}: {share}");
         assert!(even * 100 > seen * 90, "{kind}: {even} of {seen}");
+        assert!(between * 100 > all * 95, "{kind}: {between} of {all}");
     }
 }
 
