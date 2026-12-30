@@ -527,28 +527,23 @@ def blade(swing, out, roll):
     return kit.square(g, turn(g, roll) @ tilt @ [0, c, -s])
 
 
-STEEL, BRASS, GRIP_LEATHER, GLOVE, NAVY, RED = (158, 165, 176), (188, 142, 66), (52, 38, 32), (206, 194, 168), (50, 57, 80), (150, 40, 38)
+BRASS, GRIP_LEATHER, GLOVE, NAVY, RED = (188, 142, 66), (52, 38, 32), (206, 194, 168), (50, 57, 80), (150, 40, 38)
 AREA = 8, 1040, 1016, 1784  # Nothing of the old sheet lies here.
 
 
-def blade_paint(u, v):
-    """Polished steel: the ground edge is bright, and a hollow runs along the flat to a hand's breadth from the point."""
-    n = kit.noise(5, u.shape, (40, 4)) - .5
-    across = np.abs((u * 2) % 1 - .0)  # 0 at the edge, 1 at the back, on both flats.
-    across = np.where(u > .5, 1 - across, across)
-    out = kit.tone(STEEL, .92 + .16 * n)
-    hollow = kit.bump(across, .62, .17) * (v < .8)
-    out = kit.mix(out, kit.tone(STEEL, .55), .75 * hollow)
-    out = kit.mix(out, kit.tone(STEEL, 1.35), .8 * kit.bump(across, .34, .06) * (v < .8))
-    return kit.mix(out, kit.tone(STEEL, 1.75), kit.step(.2, .06, across))
-
-
-def far_steel(u, v):
-    """At play size the blade is one pixel across. Paint the reflection along its length."""
-    # The hollow catches a dark reflection between the two polished ends.
+def polished_steel(u, v):
+    """Keep the same painted reflection along the blade even when it is only a pixel across."""
     t = v + .04 * np.sin(2 * np.pi * u)
     shine = 1 - step(.25, .38, t) + step(.74, .86, t)
-    return kit.mix(np.array([55, 69, 87]), np.array([242, 248, 254]), shine)
+    return kit.mix(np.full(3, 67), np.full(3, 247), shine)
+
+
+def blade_paint(u, v):
+    """Up close, show the ground edge and the hollow along each flat."""
+    across = 2 * np.minimum(u, 1 - u)
+    hollow = 9 * kit.bump(across, .34, .06) - 25 * kit.bump(across, .62, .17)
+    detail = 20 * step(.2, .06, across) + hollow * step(.82, .78, v)
+    return polished_steel(u, v) + detail[..., None]
 
 
 def hilt_paint(u, v):
@@ -568,26 +563,31 @@ def sabre(level, sheet, hold, bone=WEAPON):
     g, k = hold.rest[:, 0], hold.rest[:, 1]
     p = np.cross(k, g)
     spot = lambda *q: hold.grip + np.array([a * g + b * k + c * p for a, b, c in q])  # noqa: E731
-    many = (11, 5, 3)[level]
-    s = np.r_[np.linspace(0, .86, many - 1), 1] if level < 2 else np.array([0, .66, 1.])
+    s = np.r_[np.linspace(0, .86, 10), 1] if level == 0 else np.array([0, .66, 1.])
     curve = np.radians(25) * s - np.radians(3)
     fine = np.linspace(0, 1, 60)
     way = np.radians(25) * fine - np.radians(3)
     run = np.stack([np.cumsum(np.cos(way)), -np.cumsum(np.sin(way))], 1) / 60 * 14.2
     line = np.stack([np.interp(s, fine, run[:, j]) for j in (0, 1)], 1)
-    wide = np.interp(s, [0, .86, 1], [.40, .31, .02])
-    thick = np.interp(s, [0, 1], [.12, .05])
-    spin = 0.
-    if level == 2:
-        # Keep a pixel of steel in the cut even edge on. Turn the four facets a little
-        # so a diagonal view never looks straight along the narrowest cross-section.
-        wide, thick = [.64, .58, .08], [.58, .53, .08]
+    if level == 0:
+        # Flat sides instead of a diamond, keeping the same width and thickness.
+        spin = np.pi / 4
+        wide = np.interp(s, [0, .86, 1], [.40, .31, .02]) / np.cos(spin)
+        thick = np.interp(s, [0, 1], [.12, .05]) / np.sin(spin)
+        us = [0, .5, .5, 1, 1]
+    else:
+        # Match the facets and reflection where play zoom switches copies. Reducing
+        # both radii by 18% here costs at most 0.28 pixels across the cut at 1.6.
+        scale = .82 if level == 1 else 1.
+        wide = np.array([.64, .58, .08]) * scale
+        thick = np.array([.58, .53, .08]) * scale
         spin = np.radians(10)
-        steel = sheet.patch('far steel', 12, 32, far_steel)
+        us = [0, .25, .5, .75, 1]
+        steel = sheet.patch('polished steel', 12, 32, polished_steel)
     # The point lies on the back of the blade.
     line[:, 1] -= np.where(s > .9, .24, 0)
     out = [kit.rod(spot(*[(1.3 + a, b, 0) for a, b in line]), np.stack([wide, thick], 1), 4, steel, size, bone, spin=spin,
-                   first=k + g * np.tan(curve).mean(), gloss=235, vs=s, us=[0, .25, .5, .75, 1])]
+                   first=k + g * np.tan(curve).mean(), gloss=235, vs=s, us=us)]
     bow = np.array([(1.2, .55, 0), (1.15, 1.35, 0), (.55, 1.78, 0), (-.35, 1.72, 0), (-1.15, 1.2, 0), (-1.62, .25, 0)])
     bow = bow if level == 0 else bow[[0, 1, 3, 5]] if level == 1 else bow[[1, 4]]
     sides = (5, 3, 3)[level]
