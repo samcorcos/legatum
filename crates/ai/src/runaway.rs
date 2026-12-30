@@ -1042,7 +1042,7 @@ impl Planner<'_> {
             let Some((threat, shared_t)) = self.shared_tyrant_threat(other) else {
                 return 0;
             };
-            let excess = (shared_t - 28).max(0);
+            let excess = (shared_t - 20).max(0);
             if excess == 0 {
                 return 0;
             }
@@ -1053,7 +1053,7 @@ impl Planner<'_> {
             let slow = (brought * 100 / army(v, threat).max(1)).clamp(0, 100);
             let near = nearest_known(v, other).is_some_and(|d| d <= 8);
             let raw = shared_t * 70 / 100 + slow * 25 / 100 + 10 * i32::from(near);
-            let ramp = (excess * 100 / 32).min(100);
+            let ramp = (excess * 100 / 30).min(100);
             return raw * ramp / 100 * partner_scale / 100;
         }
         let Some((threat, strength_w)) = self.bloc_threat(other) else {
@@ -1151,9 +1151,9 @@ impl Planner<'_> {
             return 0;
         }
         if merged.len() == 3 {
-            ((shared_t - 35) * 100 / 25).clamp(0, 100)
+            ((shared_t - 30) * 100 / 25).clamp(0, 100)
         } else {
-            ((shared_t - 45) * 100 / 25).clamp(0, 100)
+            ((shared_t - 40) * 100 / 25).clamp(0, 100)
         }
     }
 

@@ -2595,18 +2595,20 @@ impl Planner<'_> {
         {
             teams.push(t);
         }
-        // Hard: any living non-ally public tyrant/runaway is also a containment candidate so
-        // allies and neighbours can open a second front against a conqueror before VP alone peaks.
-        if self.difficulty == legatum_core::AiDifficulty::Hard {
-            for s in &v.standings {
-                if s.team != v.team
-                    && alive(v, s.team)
-                    && !teams.contains(&s.team)
-                    && self.tyrant_threat(v.team, s.team) >= 45
-                {
-                    teams.push(s.team);
-                }
-            }
+        // Hard: the single strongest living non-ally public tyrant/runaway is also a containment
+        // candidate so allies and neighbours focus on the main conqueror rather than opening
+        // side containment wars against secondary rivals.
+        if self.difficulty == legatum_core::AiDifficulty::Hard
+            && let Some((t, _)) = v
+                .standings
+                .iter()
+                .filter(|s| s.team != v.team && alive(v, s.team))
+                .map(|s| (s.team, self.tyrant_threat(v.team, s.team)))
+                .filter(|(_, st)| *st >= 50)
+                .max_by_key(|&(t, st)| (st, std::cmp::Reverse(t)))
+            && !teams.contains(&t)
+        {
+            teams.push(t);
         }
         // Every team counting down to victory is a public target (`hold.rs`).
         for hold in crate::hold::holds(v).iter().filter(|h| h.team != v.team) {

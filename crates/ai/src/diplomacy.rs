@@ -3219,7 +3219,6 @@ impl Planner<'_> {
                 && against_lw_conq == 0
                 && self.settle_pull(against).is_some_and(|p| p >= 20)
                 && self.diplomatic_target() != Some(against)
-                && self.tyrant_threat(self.view().team, against) < 40
                 && self.strike_against(against).is_none()
                 && !self.counterattack_on_damaged_city(against)
             {
