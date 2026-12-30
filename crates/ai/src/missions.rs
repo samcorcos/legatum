@@ -1684,6 +1684,111 @@ impl Planner<'_> {
         }
     }
 
+    /// Post the few units a mission wants on a partner's land. They leave before any other
+    /// pass and keep the job until the count is done: the turns must run without a break, and
+    /// the defence and campaign passes would otherwise claim them again. A Scout counts as a
+    /// military unit and is seldom missed, so Scouts go first.
+    pub(crate) fn send_abroad(&mut self) {
+        if !self.plays_missions() {
+            return;
+        }
+        let v = self.view();
+        let Some(mut needed) = active(v)
+            .filter(|(_, _, p)| !p.done)
+            .filter_map(|(_, d, _)| match d {
+                Deed::Abroad { units, .. } => Some(units),
+                _ => None,
+            })
+            .max()
+        else {
+            return;
+        };
+        let mut land: Vec<Hex> = v
+            .tiles
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| t.owner.is_some_and(|o| self.partner(o)))
+            .map(|(i, _)| Hex::from_offset(i as i32 % v.width, i as i32 / v.width))
+            .filter(|h| !v.cities.iter().any(|c| c.pos == *h))
+            .collect();
+        if land.is_empty() {
+            return;
+        }
+        let away = |u: &UnitView| land.iter().map(|h| h.distance(u.pos)).min().unwrap_or(0);
+        let mut troops: Vec<(i32, &UnitView)> = self
+            .ctx
+            .own_units
+            .iter()
+            .copied()
+            .filter(|u| u.military && !data::is_aircraft(u.kind))
+            .filter(|u| {
+                u.occupation_lock.is_none()
+                    && !self.has_acted(u.id)
+                    && !self.unit_protected_by_allocation(u.id)
+            })
+            .map(|u| {
+                let soldier = u.kind != UnitKind::Scout;
+                let walk = away(u);
+                // Whoever is there already stays.
+                let key = walk
+                    + if soldier && walk > 0 {
+                        SOLDIER_ABROAD_WALK
+                    } else {
+                        0
+                    };
+                (key, u)
+            })
+            .filter(|(_, u)| u.hp >= 60 || away(u) == 0)
+            .collect();
+        troops.sort_by_key(|(key, u)| (*key, u.level, u.id));
+        for (_, u) in troops {
+            if needed == 0 {
+                break;
+            }
+            // Asked again for each: the unit sent before may have left this one alone.
+            if self.last_defender(u) {
+                continue;
+            }
+            land.sort_by_key(|h| (h.distance(u.pos), *h));
+            let to = land.iter().copied().find(|&h| {
+                self.exposure_at(h) < u.hp
+                    && (h == u.pos
+                        || self.free_tile_for(u, h)
+                            && v.movement_path(v.me, u.kind, u.pos, h).is_some())
+            });
+            if let Some(to) = to {
+                self.go_to(u, to);
+                // Later passes, the defence among them, leave it to its journey.
+                self.allocation.protected_units.insert(u.id);
+                needed -= 1;
+            }
+        }
+    }
+
+    /// Whether `u` alone guards a city of ours that an enemy threatens. A unit already ordered
+    /// away guards nothing.
+    fn last_defender(&self, u: &UnitView) -> bool {
+        self.ctx.own_cities.iter().enumerate().any(|(i, c)| {
+            c.pos.distance(u.pos) <= 1
+                && self.ctx.threat[i] > 0
+                && !self.ctx.own_units.iter().any(|o| {
+                    let to = self.orders.iter().find_map(|x| match x {
+                        Order::MoveUnit { unit, to, .. } | Order::MoveUnitPath { unit, to, .. }
+                            if *unit == o.id =>
+                        {
+                            Some(*to)
+                        }
+                        _ => None,
+                    });
+                    o.id != u.id
+                        && o.military
+                        && o.kind != UnitKind::Scout
+                        && o.pos.distance(c.pos) <= 1
+                        && to.is_none_or(|to| to.distance(c.pos) <= 1)
+                })
+        }) && u.kind != UnitKind::Scout
+    }
+
     pub(crate) fn mission_troops(&mut self, army: &[&UnitView]) {
         let v = self.view();
         let mut steps = self.triumphs();
@@ -1719,10 +1824,7 @@ impl Planner<'_> {
             if p.done
                 && matches!(
                     d,
-                    Deed::Abroad { .. }
-                        | Deed::Garrison { .. }
-                        | Deed::Encamp { .. }
-                        | Deed::Ring(_)
+                    Deed::Garrison { .. } | Deed::Encamp { .. } | Deed::Ring(_)
                 )
             {
                 continue;
@@ -1742,7 +1844,6 @@ impl Planner<'_> {
                     .collect::<Vec<_>>()
             };
             let mut targets = match d {
-                Deed::Abroad { .. } => land(&|o| self.partner(o)),
                 Deed::Encamp { .. } => land(&|o| !o.is_barbarian() && v.at_war(v.me, o)),
                 Deed::Ring(_) => named(v)
                     .filter(|(o, t, _)| slot(o) == slot(m) && t.taken.is_none())
@@ -1761,7 +1862,6 @@ impl Planner<'_> {
             };
             let mut needed = match d {
                 Deed::Garrison { units, .. }
-                | Deed::Abroad { units, .. }
                 | Deed::Encamp { units, .. }
                 | Deed::Ring(units)
                 | Deed::Veterans { units, .. } => units,
@@ -1818,6 +1918,9 @@ impl Planner<'_> {
 /// The campaign value of a mission's field battles: as much as a mission's whole raid.
 const FIELD_BATTLE_VALUE: i32 = 120;
 
+/// How many steps further a mission abroad fetches a Scout before it takes a soldier.
+const SOLDIER_ABROAD_WALK: i32 = 12;
+
 /// Turns a mission is priced at when our campaign already besieges a city it names.
 const SIEGE_TURNS: i32 = 6;
 
@@ -1846,6 +1949,18 @@ impl Planner<'_> {
 
     pub(crate) fn wants_friends(&self) -> bool {
         self.mission_need(|d| matches!(d, Deed::Friends(_) | Deed::Abroad { .. })) > 0
+    }
+
+    /// Whether a mission under way is short of a partner. One partner's land is enough for
+    /// troops abroad.
+    pub(crate) fn lacks_friends(&self) -> bool {
+        self.mission_need(|d| matches!(d, Deed::Friends(_))) > 0
+            || (self.mission_need(|d| matches!(d, Deed::Abroad { .. })) > 0
+                && !self
+                    .view()
+                    .players
+                    .iter()
+                    .any(|q| q.alive && self.partner(q.id)))
     }
 
     pub(crate) fn mission_peace(&self) -> bool {

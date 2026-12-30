@@ -498,7 +498,6 @@ impl Planner<'_> {
             });
         if self.faction == Faction::Rome
             && (found_now || !self.rome_opening_active())
-            && self.hard_defense()
             && (wants_ordinary || colonia_actionable)
         {
             // A siege whose capture still forecasts keeps its
@@ -586,7 +585,6 @@ impl Planner<'_> {
         }
         if self.faction == Faction::Rome
             && !self.rome_opening_active()
-            && self.hard_defense()
             && self.ctx.own_cities.len() < 6
             && self
                 .ctx
@@ -672,7 +670,7 @@ impl Planner<'_> {
     /// The target and committed units of Rome's campaign while its
     /// capture forecast holds on that force.
     pub(crate) fn roman_live_siege(&self) -> Option<(legatum_core::view::CityView, Vec<UnitId>)> {
-        if self.faction != Faction::Rome || !self.hard_defense() {
+        if self.faction != Faction::Rome {
             return None;
         }
         let active = self.campaigns.active.as_ref()?;
@@ -704,9 +702,9 @@ impl Planner<'_> {
             || self.grind_forecast(city, force).is_some()
     }
 
-    /// A Roman military founder routes and is priced as a soldier on Hard.
+    /// A Roman military founder routes and is priced as a soldier.
     pub(crate) fn roman_soldier_founder(&self, s: &UnitView) -> bool {
-        s.military && self.faction == Faction::Rome && self.hard_defense()
+        s.military && self.faction == Faction::Rome
     }
 
     /// A veteran is worth a new city only after the threatened city's last field defender
@@ -767,7 +765,6 @@ impl Planner<'_> {
         // Once it stands on a safe, legal site, take the city now instead of
         // chasing a newly revealed higher-scoring site across the map.
         if self.faction == Faction::Rome
-            && self.hard_defense()
             && self.ctx.own_cities.len() < 6
             && self.found_here_value(s).is_some()
         {
@@ -942,7 +939,7 @@ impl Planner<'_> {
             return None;
         }
         let quality_floor = self.decisions.settler_min_site_score;
-        let roman_site = self.faction == Faction::Rome && self.hard_defense() && site.quality > 0;
+        let roman_site = self.faction == Faction::Rome && site.quality > 0;
         let site_quality = self.india_site_value(h, site.quality);
         let preferred = roman_site
             || (site_quality >= quality_floor
@@ -1805,7 +1802,7 @@ impl Planner<'_> {
             // Rome cannot train Settlers. A spare veteran or a captured Settler
             // is already a paid-for city if it can reach safe land. The ordinary
             // quality and capital-distance floors can strand either of them.
-            let roman_founder = self.faction == Faction::Rome && self.hard_defense();
+            let roman_founder = self.faction == Faction::Rome;
             let preferred = first_city
                 || (roman_founder && site.score > 0 && turns <= 10)
                 || (quality.is_some_and(|score| score >= self.decisions.settler_min_site_score)

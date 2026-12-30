@@ -211,7 +211,7 @@ impl Planner<'_> {
         self.pillage_heal(&army);
         self.pass("recover_wounded");
         self.recover_wounded(&army);
-        // Hard Rome (+50% vs. Barbarians, Rules 117): let level-0 melee recruits claim
+        // Rome (+50% vs. Barbarians, Rules 117): let level-0 melee recruits claim
         // safe Barbarian kills BEFORE ranged/focus fire can steal the killing blow and XP.
         self.pass("rome_barbarian_xp_hunt");
         self.rome_barbarian_xp_hunt(&army);
@@ -826,12 +826,12 @@ impl Planner<'_> {
         }
     }
 
-    /// Hard Rome (+50% combat strength vs. Barbarians, Rules 117): let healthy level-0 melee
+    /// Rome (+50% combat strength vs. Barbarians, Rules 117): let healthy level-0 melee
     /// recruits take immediate favourable Barbarian kills (even during the opening) and farm
     /// nearby Barbarian units/camps while at peace with rivals so Rome earns early level-1
     /// founders instead of stalling at 1–2 cities.
     fn rome_barbarian_xp_hunt(&mut self, army: &[&UnitView]) {
-        if self.faction != Faction::Rome || !self.hard_defense() || !self.rome_wants_more_cities() {
+        if self.faction != Faction::Rome || !self.rome_wants_more_cities() {
             return;
         }
         let v = self.view();
@@ -1122,7 +1122,7 @@ impl Planner<'_> {
         } else {
             self.decisions.veteran_drill
         };
-        if count <= 0 || !(self.faction == Faction::Sparta || roman) || !self.hard_defense() {
+        if count <= 0 || !(roman || (self.faction == Faction::Sparta && self.hard_defense())) {
             return;
         }
         let v = self.view();
