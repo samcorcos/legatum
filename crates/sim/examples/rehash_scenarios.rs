@@ -1,7 +1,7 @@
 //! Re-encode the game state embedded in scenario files after an intentional rules or state-format
 //! change (a state field added or removed changes `GameState::hash`, which the scenario loader
 //! checks). The state is loaded without the hash check and written back with its new hash;
-//! baselines are left alone (re-record them with `legatum-sim scenario <file> --record`).
+//! baselines are left alone (re-record them with `legatum-sim scenario --fixture <file> --record`).
 //! Usage: cargo run --release -p legatum-sim --example rehash_scenarios -- scenarios/*.json
 //! Recorded human games (`tools/sim/fixtures/human-games/*.json`, format `legatum-human-game`)
 //! carry the same encoded state and are re-encoded the same way.
@@ -25,7 +25,7 @@ fn main() {
             .as_object_mut()
             .expect("scenario object")
             .remove("lab");
-        let mut file = ScenarioFile::parse(&value.to_string()).expect("parse scenario");
+        let mut file = ScenarioFile::parse_fixture(&value.to_string()).expect("parse scenario");
         let old = file.state.hash.clone();
         let state = decode_state_unchecked(&file.state).expect("decode state");
         file.state = legatum_wasm::scenario::encode_fixture(&state);

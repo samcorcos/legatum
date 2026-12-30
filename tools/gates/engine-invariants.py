@@ -111,17 +111,18 @@ def struct_bodies(repo, rev):
 def stale_fixtures(repo, rev):
     for path in (git(repo, "ls-tree", "-r", "--name-only", rev, *FIXTURE_ROOTS) or "").split():
         name = os.path.basename(path)
-        if ".current." not in name and not re.fullmatch(r"playtest3-g(18|20|21)-turn[0-9]+\.json", name):
+        current = ".current." in name or bool(re.fullmatch(r"playtest3-g(18|20|21)-turn[0-9]+\.json", name))
+        if not current and not name.endswith((".json", ".legatum", ".gz")):
             continue
         try:
             raw = show(repo, rev, path, binary=True) or b""
             doc = json.loads(gzip.decompress(raw) if path.endswith(".gz") else raw)
             state = json.loads(doc["game"]) if "game" in doc else doc.get("state", doc)
-            if state.get("save_version") == "current":
-                continue
+            marked = state.get("save_version") == "current"
         except (ValueError, TypeError, AttributeError, OSError, EOFError):
-            pass
-        yield f"{path}: [fixtures] expected a current fixture marker"
+            marked = False
+        if current != marked:
+            yield f"{path}: [fixtures] only current fixtures must carry the current marker"
 
 
 def check(repo, base, tip, all_mode=False):

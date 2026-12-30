@@ -590,6 +590,7 @@ fn thread_count_determinism_duel_matrix_rosters_and_scenario_subcommand() {
             &[
                 "scenario",
                 scenario_path.to_str().unwrap(),
+                "--fixture",
                 "--difficulty",
                 "normal",
                 "--runs",

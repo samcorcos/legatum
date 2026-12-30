@@ -53,6 +53,8 @@ fn every_scenario_is_legal_and_names_its_seat() {
             "{}: id must match the file name",
             path.display()
         );
+        let rehashed = legatum_wasm::scenario::decode_state_unchecked(&file.state).unwrap();
+        assert_eq!(rehashed.hash().to_string(), file.state.hash, "{name}");
         let state = file.prepare().unwrap_or_else(|e| panic!("{name}: {e}"));
         assert!(state.players.iter().all(|p| !p.is_human), "{name}");
         assert_eq!(state.player(file.seat).faction, file.faction, "{name}");

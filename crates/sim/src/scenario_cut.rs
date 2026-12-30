@@ -26,6 +26,9 @@ use std::path::PathBuf;
     about = "Cut an AI measurement position from a save at a turn"
 )]
 pub struct Cli {
+    /// Use the current-rules marker for a trusted repository position.
+    #[arg(long)]
+    pub fixture: bool,
     /// The save (a .legatum file whose game carries its recorded history).
     #[arg(long)]
     pub save: Option<PathBuf>,
@@ -727,7 +730,7 @@ pub fn run(cli: &Cli) -> Result<(), String> {
         human: None,
         rusher,
         ai_memory: None,
-        state: if crate::scenario::repository_position(&out) {
+        state: if cli.fixture {
             legatum_wasm::scenario::encode_fixture(&state)
         } else {
             encode_state(&state)

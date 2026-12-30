@@ -1,7 +1,7 @@
 // Vite substitutes the number for browser code. Playwright and release scripts run directly in Node.
 function fromTree() {
   const fs = process.getBuiltinModule('node:fs');
-  const dir = new URL('../crates/core/rules-changes/', import.meta.url);
+  const dir = new URL(/* @vite-ignore */ '../crates/core/rules-changes/', import.meta.url);
   const base = Number(fs.readFileSync(new URL('BASE', dir), 'utf8'));
   let count = 0;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {

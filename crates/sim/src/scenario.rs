@@ -21,6 +21,9 @@ use std::path::PathBuf;
     about = "AI baseline for a scenario: the scripted AI plays the seat across seeds"
 )]
 pub struct Cli {
+    /// Use the current-rules marker for a trusted repository position.
+    #[arg(long)]
+    pub fixture: bool,
     /// Scenario file (scenarios/<id>.json).
     pub file: PathBuf,
     #[arg(long, default_value_t = 50)]
@@ -838,28 +841,10 @@ fn decision_table(start: &GameState, runs: &[RunResult], turns: u32) -> Vec<Deci
         .collect()
 }
 
-/// Only the repository's own position directories contain templates. Resolve symlinks
-/// before checking membership so a link to an external save is still an import.
-pub(crate) fn repository_position(path: &std::path::Path) -> bool {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios");
-    let Ok(root) = root.canonicalize() else {
-        return false;
-    };
-    let directory = if path.exists() {
-        path.canonicalize()
-            .ok()
-            .and_then(|p| p.parent().map(std::path::Path::to_owned))
-    } else {
-        path.parent().and_then(|dir| dir.canonicalize().ok())
-    };
-    directory.is_some_and(|dir| dir == root || dir == root.join("lab") || dir == root.join("war"))
-}
-
 pub fn run(cli: &Cli) -> Result<(), String> {
     let text =
         std::fs::read_to_string(&cli.file).map_err(|e| format!("{}: {e}", cli.file.display()))?;
-    let repository = repository_position(&cli.file);
-    let file = if repository {
+    let file = if cli.fixture {
         ScenarioFile::parse_fixture(&text)?
     } else {
         ScenarioFile::parse(&text)?
@@ -1743,6 +1728,7 @@ mod tests {
         let cli_default = <super::Cli as clap::Parser>::try_parse_from([
             "scenario",
             scenario_path,
+            "--fixture",
             "--runs",
             "1",
             "--threads",
@@ -1765,6 +1751,7 @@ mod tests {
         let cli_search = <super::Cli as clap::Parser>::try_parse_from([
             "scenario",
             scenario_path,
+            "--fixture",
             "--runs",
             "1",
             "--threads",
