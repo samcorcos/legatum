@@ -3,6 +3,7 @@
 // the turn report, Civ 6 style; lighter versions cover an ally's war, a treaty broken against you
 // and a lost city. Presentation only: every sentence about a rule comes from the turn report's own
 // line for the event (format.ts), so the same rule reads the same on every surface.
+import { cityChangedHands, cityReturn } from '../cityChanges';
 import { itemName, pluralUnit } from '../data';
 import { bearing, empireHeadName, empireMembers, empireOfPlayer, empireTitle, isTeamAlive, unmetTeam } from '../empires';
 import { andList, NEAR_VP } from '../rivalWin';
@@ -52,7 +53,7 @@ export interface Alarm {
   /** The viewer's team answered this call; otherwise the pictured team did. */
   actorYou?: boolean;
   /** cityLost: the city taken, and which member of your team held it. */
-  city?: { name: string; pos: Hex; owner: PlayerId };
+  city?: { returned?: boolean; name: string; pos: Hex; owner: PlayerId };
   /** cityLost: the VP that went with the city (a held rival capital, a world wonder, a held goal), in one plain line. */
   vpLost?: string;
   /** victoryHold: the team that reached its VP target and how its countdown stands. */
@@ -109,7 +110,7 @@ export function nearAlarm(view: PlayerView, card: HoldCard, line: ReportLine, sc
  */
 export function vpLostWith(events: readonly Event[], city: number, from: PlayerId): string | null {
   const capital = events.some((x) => x.type === 'CapitalLost' && x.capital === city && x.player === from) ? 1 : 0;
-  const captures = events.filter((x) => x.type === 'CityCaptured' && x.from === from).length;
+  const captures = events.filter((x) => cityChangedHands(x, events) && x.from === from).length;
   // A mission lost in a turn with several captures cannot be placed in one city from the events alone.
   const missions = captures === 1 ? events.reduce((n, x) => n + (x.type === 'MissionLost' && x.player === from ? x.vp : 0), 0) : 0;
   const total = capital + missions;
@@ -125,7 +126,7 @@ function ownCityAttacked(events: readonly Event[], before: PlayerView | null, af
   return events.some((e) => {
     switch (e.type) {
       case 'Battle': return ours(e.defender.owner) && (e.defender.kind === 'City' || cityAt(e.at));
-      case 'CityCaptured': return ours(e.from);
+      case 'CityCaptured': case 'CityLiberated': return ours(e.from);
       case 'CityRazed': return ours(e.from) && !ours(e.by);
       case 'CityBombarded': case 'CityLooted': case 'WallsBreached': return ours(e.owner);
       default: return false;
@@ -203,13 +204,14 @@ export function alarmsForTurn(events: readonly Event[], before: PlayerView | nul
           || events.some((ev) => ev.type === 'TreatyEnded' && ((ev.a === me && ev.b === e.betrayal.by) || (ev.b === me && ev.a === e.betrayal.by)));
         out.push({ kind: 'breach', team: e.betrayal.by, events: [i], line: line(e), broke: line(e), allianceBreach: wasAllied });
       }
-    } else if (e.type === 'CityCaptured') {
-      const lost = teamOf(e.from) === me && teamOf(e.to) !== me;
+    } else if (cityChangedHands(e, events)) {
+      const outcome = cityReturn(e, events) ?? e;
+      const lost = teamOf(e.from) === me && teamOf(outcome.to) !== me;
       const city = [...after.cities, ...(before?.cities ?? [])].find((c) => c.id === e.city);
-      const team = teamOf(e.to);
+      const team = teamOf(outcome.to);
       if (lost && city && team !== undefined) {
         const vpLost = vpLostWith(events, e.city, e.from);
-        out.push({ kind: 'cityLost', team, events: [i], line: line(e), city: { name: city.name, pos: city.pos, owner: e.from }, ...(vpLost ? { vpLost } : {}) });
+        out.push({ kind: 'cityLost', team, events: [i], line: line(outcome), city: { returned: outcome.type === 'CityLiberated', name: city.name, pos: city.pos, owner: e.from }, ...(vpLost ? { vpLost } : {}) });
       }
     }
   });
@@ -324,7 +326,7 @@ export function alarmHeadline(view: PlayerView, alarms: readonly Alarm[], names:
     case 'callJoined': return top.actorYou ? `You answer the call to arms` : `${who} ${verb(one, 'answer', 'answers')} your call to arms`;
     case 'callDeclined': return top.actorYou ? `You decline the call to arms` : `${who} ${verb(one, 'decline', 'declines')} your call to arms`;
     case 'breach': return top.allianceBreach ? `${who} ${verb(one, 'break their', 'breaks its')} Alliance with you` : `${who} betrayed you`;
-    case 'cityLost': return `${top.city!.name} has fallen`;
+    case 'cityLost': return top.city!.returned ? `You lost ${top.city!.name}` : `${top.city!.name} has fallen`;
     // Empires by name on every surface ("Sparta attacked your ally Rome"): who fights whom is the news.
     case 'allyWar': return `${cap(RACE_LABELS.name(view, top.enemy!))} attacked your ${empireMembers(view, top.team).length > 1 ? 'allies' : 'ally'} ${RACE_LABELS.name(view, top.team)}`;
     default: return '';

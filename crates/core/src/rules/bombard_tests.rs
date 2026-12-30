@@ -694,3 +694,55 @@ fn pooled_destruction_ignores_hidden_fighters_reinforcements_and_orders() {
     assert_eq!(before, forecast(&s));
     assert!(crate::resolve_turn(&s, &orders).0.cities.contains_key(&c));
 }
+
+#[test]
+fn pooled_strikes_destroy_the_city_before_it_can_go_home() {
+    use crate::forecast::{
+        AlongsideAttack, AttackMode, forecast_air_strike, forecast_city_assault,
+    };
+    for pop in [2, 3] {
+        let (mut s, id, at, _, planes) = guarded(pop, 1, 2);
+        s.setup.rule_experiments.limited_wars = true;
+        s.cities.get_mut(&id).unwrap().occupied_from = Some(PlayerId(0));
+        let v = crate::player_view(&s, PlayerId(0));
+        let strike = forecast_air_strike(&v, planes[0], at).unwrap();
+        assert_eq!(strike.liberated_to, Some(PlayerId(0)));
+        let alongside = [AlongsideAttack {
+            unit: planes[0],
+            mode: AttackMode::Ranged,
+        }];
+        let f = forecast_city_assault(&v, planes[1], at, AttackMode::Ranged, &alongside).unwrap();
+        assert_eq!(f.city_destroyed, pop == 2);
+        assert_eq!(f.liberated_to, (pop > 2).then_some(PlayerId(0)));
+        let (next, events) =
+            crate::rules::resolve_tactical_turn(&s, &two(strikes(&planes, at), vec![]));
+        assert_eq!(
+            next.cities.get(&id).map(|c| c.owner),
+            f.liberated_to,
+            "{events:?}"
+        );
+        assert_eq!(
+            events
+                .iter()
+                .any(|e| matches!(e, Event::CityLiberated { .. })),
+            pop > 2
+        );
+        let mut defended = v.clone();
+        defended
+            .cities
+            .iter_mut()
+            .find(|c| c.id == id)
+            .unwrap()
+            .has_air_defence = true;
+        assert_eq!(
+            forecast_air_strike(&defended, planes[0], at)
+                .unwrap()
+                .liberated_to,
+            None
+        );
+        let f = forecast_city_assault(&defended, planes[1], at, AttackMode::Ranged, &alongside)
+            .unwrap();
+        assert_eq!(f.liberated_to, Some(PlayerId(0)));
+        assert_eq!(f.shares.iter().filter(|s| s.intercepted).count(), 1);
+    }
+}
