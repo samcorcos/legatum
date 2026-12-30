@@ -339,6 +339,8 @@ export interface RenderInput {
   /** Marching units (momentFx.ts `marchOf`): a stride lift (world px) and the dust off their heels. */
   march?: Map<number, March>;
   fx?: { plan: CombatPlan; t: number; previousT?: number } | null;
+  /** The fight that has played to its end, not one that was skipped or replaced before. */
+  ended?: CombatPlan | null;
   /** Idle life (idleLife.ts): glints on the water, at `time`. */
   idle?: boolean;
   /** Payoff moments (momentFx.ts) at `t` ms, and what the map holds back for them. */

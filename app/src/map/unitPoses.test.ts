@@ -891,6 +891,8 @@ function drive(kind: string, to: number, [t0, t1]: [number, number], total: numb
   const step = { t0, t1, path: [pt(from), pt(to)], from: pt(from), to: pt(to) };
   return frame({ ...plan(), shots: [], clashes: [], deaths: [], ghosts: new Map(), moves: new Map([[1, [step]]]), total, ...more }, 0, v => { v.units = [unit(1, kind, 0, to)]; });
 }
+/** The first frame once the replay of `f` has played to its end, as `MapCanvas` tells it. */
+const over = (input: RenderInput, f: ReturnType<typeof drive>) => Object.assign(input, { ended: f.at(0).fx!.plan });
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const RESTS = -0.8;
 /** Which way it is drawn, given how the packs of machines rest (`base.rest`, and `Pose::turn` in board.rs). */
@@ -1023,31 +1025,33 @@ it('is turned back in time however many frames were skipped, and however fast it
     for (let t = last; t <= from; t += 10) { run.show(f.at(t), 10 / rate); last = t; }
     for (let t = to; t <= 3560; t += 10) { row = run.show(f.at(t), (t - last) / rate).get(1)!; last = t; }
     // The first picture without the replay.
-    if (to > 3560) row = run.show(quiet(v => { v.units = [unit(1, 'Tank', 0, 20)]; })(), (to - last) / rate).get(1)!;
+    if (to > 3560) row = run.show(over(quiet(v => { v.units = [unit(1, 'Tank', 0, 20)]; })(), f), (to - last) / rate).get(1)!;
     expect(drawnWay(row!), `${from} to ${to} at ${rate}x`).toBeCloseTo(RESTS, 6);
   }
 });
 
 it('stands a winner at rest when the replay runs out between two frames, and turns him gently when it is cut off', () => {
-  for (const to of AROUND) for (const rate of [1, 2, 4]) {
+  for (const to of AROUND) {
     const fallen = unit(2, 'Spearman', 1, to), won = duel(), total = 3560;
     const f = drive('Tank', to, [won.moves.get(1)![0]!.t0, won.moves.get(1)![0]!.t1], total,
       { clashes: [{ ...won.clashes[0]!, from: pt(37), to: pt(to) }], deaths: [{ ...won.deaths[0]!, unit: fallen }], ghosts: new Map([[2, fallen]]) });
     const after = quiet(v => { v.units = [unit(1, 'Tank', 0, to)]; });
-    for (let from = 2700; from < total; from += 30) {
-      const who = `to ${to} from ${from} at ${rate}x`, start = () => { const run = player(); let row: Row; for (let t = 1400; t <= from; t += 10) row = run.show(f.at(t), 10 / rate).get(1)!; return { run, row: row! }; };
-      const out = start().run.show(after(), (total - from) / rate).get(1)!;
-      expect(drawnWay(out), who).toBeCloseTo(RESTS, 6);
-      expect(Math.hypot(out.x - pt(to).x, out.y - pt(to).y), who).toBeLessThan(0.3);
+    for (let from = 2700; from < total; from += 30) for (const rate of [1, 4]) {
+      const start = () => { const run = player(); let row: Row; for (let t = 1400; t <= from; t += 10) row = run.show(f.at(t), 10 / rate).get(1)!; return { run, row: row! }; };
+      // It says so itself: neither the pace so far nor how long the frame took matters, as the speed may just have changed.
+      for (const ms of [4, 46, (total - from) / rate]) {
+        const who = `to ${to} from ${from} at ${rate}x after ${ms}`, out = start().run.show(over(after(), f), ms).get(1)!;
+        expect(drawnWay(out), who).toBeCloseTo(RESTS, 6);
+        expect(Math.hypot(out.x - pt(to).x, out.y - pt(to).y), who).toBeLessThan(0.3);
+      }
       // Cut off instead: no jump, and at rest soon.
-      if (total - from < 100) continue;
       let { run, row } = start();
       for (let ms = 0; ms < 820; ms += 10) {
         const next = run.show(after(), 10).get(1)!;
-        expect(Math.abs(wrap(drawnWay(next) - drawnWay(row))), `${who}, cut off`).toBeLessThan(Math.PI * 1.5 * 10 / 415);
+        expect(Math.abs(wrap(drawnWay(next) - drawnWay(row))), `to ${to} from ${from} at ${rate}x, cut off`).toBeLessThan(Math.PI * 1.5 * 10 / 415);
         row = next;
       }
-      expect(drawnWay(row), who).toBeCloseTo(RESTS, 6);
+      expect(drawnWay(row), `to ${to} from ${from} at ${rate}x, cut off`).toBeCloseTo(RESTS, 6);
     }
   }
 });

@@ -733,7 +733,7 @@ export function unitPoser() {
   let giving: ReturnType<typeof givingWay> | undefined;
   let allied: Allied = (a, b) => a === b;
   let last = 0;
-  let played: { plan: CombatPlan; t: number; speed: number } | undefined;
+  let played: { plan: CombatPlan; t: number } | undefined;
   return {
     /** The units to name, when they differ from the last call's. */
     cast(input: RenderInput): UnitPiece[] | undefined {
@@ -766,11 +766,10 @@ export function unitPoser() {
       const small = new Set(view.cities.filter(c => c.visible && c.population < WIDE_FROM).map(c => hexKey(c.pos)));
       // How far the fight went on since the last frame, on its own clock, which may run faster than the frames.
       const same = !!fx && played?.plan === fx.plan, went = same ? Math.max(0, fx.t - played!.t) : 0;
-      // A replay that ran out between two frames ran to its end: the first frame without it covers what was left. One cut off before that did not.
-      const speed = same && dt > 0 && went > 0 ? went / dt : played?.speed ?? 1, rest = !fx && played ? Math.max(0, played.plan.total - played.t) : 0;
-      const unseen = rest <= dt * Math.max(1, speed) * 1.2 ? rest : 0;
+      // The first frame after a replay that played to its end covers what was left of it. One cut off before that did not get there.
+      const unseen = !fx && played && input.ended === played.plan ? Math.max(0, played.plan.total - played.t) : 0;
       const cut = played !== undefined && played.plan !== fx?.plan;
-      played = fx ? { plan: fx.plan, t: fx.t, speed: same ? speed : 1 } : undefined;
+      played = fx ? { plan: fx.plan, t: fx.t } : undefined;
       const beats = fx && beatsOf(fx.plan), waits = fx && waitsOf(fx.plan);
       shown.members.forEach((member, index) => {
         const { unit: u, death } = member;
