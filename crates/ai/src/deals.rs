@@ -10545,7 +10545,7 @@ mod tests {
         let mut v_mission = build_view(&s_rich, 0, 0);
         v_mission.players[0].faction = Faction::Egypt;
         v_mission.diplomacy.met = vec![TeamId(1)];
-        let gift_slot = legatum_core::missions::Slot::new(1, 1).unwrap();
+        let gift_slot = legatum_core::missions::Slot::new(4, 1).unwrap();
         let deeds = gift_slot
             .mission(Faction::Egypt)
             .deeds
@@ -10573,7 +10573,7 @@ mod tests {
             .missions
             .push(legatum_core::missions::MissionView {
                 player: PlayerId(0),
-                chapter: 1,
+                chapter: 4,
                 route: 1,
                 status: legatum_core::missions::Status::Active,
                 blocker: None,
@@ -10587,6 +10587,8 @@ mod tests {
                 prize_given: false,
                 muster: None,
                 prize_use: None,
+                targets: Vec::new(),
+                travellers: Default::default(),
                 deeds,
                 stand_in: None,
                 next: None,
@@ -10604,7 +10606,7 @@ mod tests {
                 p_mission.plan_coalition_gift(&[]),
                 Some(Order::GiveGold {
                     to: PlayerId(1),
-                    amount: 100
+                    amount: 200
                 })
             ),
             "Deed::Gift mission gifts must remain 100% untouched"
