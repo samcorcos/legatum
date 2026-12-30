@@ -3251,7 +3251,7 @@
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 4,
+          "gold": 3,
           "production": 0,
           "science": 0
         }
@@ -3443,7 +3443,7 @@
         "warBuilding": false,
         "yields": {
           "food": 0,
-          "gold": 3,
+          "gold": 2,
           "production": 0,
           "science": 0
         }
@@ -12123,7 +12123,6 @@
         "Semiconductors": true
       },
       "Egypt": {
-        "AssemblyLine": true,
         "Automobile": true,
         "BronzeWorking": true,
         "CompositeArmour": false,
@@ -24387,7 +24386,7 @@
     "Egypt": {
       "AirPower": true,
       "ArmouredWarfare": true,
-      "AssemblyLine": false,
+      "AssemblyLine": true,
       "Automobile": false,
       "AutonomousSystems": true,
       "Banking": true,
@@ -25630,7 +25629,9 @@
       "ArmouredWarfare": [
         "Early Tanks can upgrade to Tanks"
       ],
-      "AssemblyLine": [],
+      "AssemblyLine": [
+        "+1 Gold per Bank family"
+      ],
       "Automobile": [],
       "AutonomousSystems": [
         "Rocket Artillery can upgrade to Combat Drones",
@@ -25689,7 +25690,9 @@
       "GuidedMissiles": [
         "Artillery can upgrade to Rocket Artillery: range 3"
       ],
-      "Guilds": [],
+      "Guilds": [
+        "+1 Gold per Market family"
+      ],
       "Gunpowder": [
         "Pikemen can upgrade to Musketmen",
         "Crossbowmen can upgrade to Arquebusiers"

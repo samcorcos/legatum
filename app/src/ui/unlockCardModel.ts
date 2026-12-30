@@ -229,6 +229,7 @@ const EFFECT_WHY: [RegExp, string][] = [
   [/(?:per Library family|for each Library, University)/, 'Every {Library} you own adds more Science.'],
   [/Wheat Farms and Pastures upgrade/, 'Your Wheat Farms and Pastures improve by themselves: more Food, no orders.'],
   [/Mines upgrade|Quarries upgrade/, 'Your existing improved tiles gain Production by themselves: no orders.'],
+  [/(?:per Bank family|for each Bank and Stock Exchange)/, 'Each working {Bank} adds 1 Gold.'],
   [/(?:per Market family|for each Market and Bank)/, 'Every {Market} you own adds more Gold.'],
   [/(?:per Granary family|for each Granary and Mill)/, 'Every {Granary} you own adds more Food.'],
   [/(?:per Workshop family|for each Workshop, )/, 'Every {Workshop} you own adds more Production.'],

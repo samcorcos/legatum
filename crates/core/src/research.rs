@@ -131,6 +131,7 @@ pub(crate) fn tech_unlocks_for(
                 .rule_experiments
                 .available_to_player(p.faction, era, *item)
         })
+        .filter(|item| data::wonder_within_reach(state.setup.rule_experiments, p.faction, *item))
         .filter_map(|item| {
             let tech = data::item_requires_for_rules(state.setup.rule_experiments, item)?;
             let cost = economy::production_cost(state, player, item);
