@@ -4,4 +4,6 @@
 - What changed: `Models::draw_fading` draws the depth of everything half there first and its colour second, so only the nearest surface shows. `models.wgsl` marks the position `@invariant`, so that both draws agree to the last bit.
 - The shadow has to go too. Cast whole until half the fade, it darkened the ground that showed through the body, and then vanished in one
   frame. The sun's picture now lowers a fading piece into the ground, so its shadow shrinks away.
+- And its contact shade. That pass reads only depth, so a piece at 1% still left a dark print of itself, gone in the next frame.
+  `bending` in models.wgsl moves a fading piece's depth back to the ground along each line of sight, which leaves its picture as it is.
 - `an_aircraft_and_the_fallen_fade_over_the_land` covers a foot soldier, a rider, a tank, a carrier and a jet. Test any new use of a fade on a piece that overlaps itself.
