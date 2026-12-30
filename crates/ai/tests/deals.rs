@@ -152,16 +152,29 @@ fn open_borders_offer(to: u8) -> Order {
 
 #[test]
 fn open_borders_go_to_a_harmless_neighbour_whose_land_lies_on_the_road_to_war() {
+    // Equal armies so neither side triggers `borders_threat(Threat::Open)` as a stronger neighbour.
+    let equal = [(PlayerId(0), 100), (PlayerId(1), 100), (PlayerId(2), 50)];
     // At War with Team 2 beyond Team 1: offered, and accepted when Team 1 asks.
     let s = borders(true);
-    assert!(choices(&view_with(&s, &CALM)).contains(&open_borders_offer(1)));
+    assert!(choices(&view_with(&s, &equal)).contains(&open_borders_offer(1)));
+    assert!(answer(&view_with(
+        &offered(&s, 1, TreatyKind::OpenBorders, 0),
+        &equal
+    )));
+    // When we are strictly stronger next door (`CALM`: 100 vs 50 at distance 7 <= 10), outgoing
+    // offers are throttled on non-retry turns (turn 50: 50 % 29 != 1) and retry slowly on turn 59
+    // (59 % 29 == 1), while incoming offers from the harmless neighbour remain accepted.
+    assert!(!choices(&view_with(&s, &CALM)).contains(&open_borders_offer(1)));
     assert!(answer(&view_with(
         &offered(&s, 1, TreatyKind::OpenBorders, 0),
         &CALM
     )));
+    let mut s_retry = borders(true);
+    s_retry.turn = 59;
+    assert!(choices(&view_with(&s_retry, &CALM)).contains(&open_borders_offer(1)));
     // No war beyond: the road leads nowhere, so neither offered nor accepted...
     let s = borders(false);
-    assert!(!choices(&view_with(&s, &CALM)).contains(&open_borders_offer(1)));
+    assert!(!choices(&view_with(&s, &equal)).contains(&open_borders_offer(1)));
     assert!(!answer(&view_with(
         &offered(&s, 1, TreatyKind::OpenBorders, 0),
         &CALM
@@ -179,7 +192,7 @@ fn open_borders_go_to_a_harmless_neighbour_whose_land_lies_on_the_road_to_war() 
     // Without deals the AI never offers them (and the view lists no such order).
     let mut s = borders(true);
     s.setup.deals = false;
-    assert!(!choices(&view_with(&s, &CALM)).iter().any(|o| matches!(
+    assert!(!choices(&view_with(&s, &equal)).iter().any(|o| matches!(
         o,
         Order::ProposeTreaty {
             kind: TreatyKind::OpenBorders,
