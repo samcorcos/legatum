@@ -662,3 +662,44 @@ fn the_free_technology_does_not_mark_an_unmet_athenian_city() {
     s.diplomacy.as_mut().unwrap().meet(TeamId(0), TeamId(2));
     assert!(brain_views(&s).iter().all(|v| marked(v) == 1));
 }
+
+/// Two unmet empires known only from an air battle an ally saw: one struck, one intercepted with a Fighter.
+#[test]
+fn two_air_reports_of_one_turn_do_not_say_whose_they_are() {
+    let with = |striker: u8, fighter: u8| {
+        let mut s = coalition(28, &[], None);
+        s.diplomacy.as_mut().unwrap().pact = None;
+        let report = |owner: u8, kind| crate::state::AirContact {
+            owner: PlayerId(owner),
+            kind,
+            turn: 1,
+            city: None,
+        };
+        let seen = vec![
+            report(striker, None),
+            report(fighter, Some(crate::UnitKind::Fighter)),
+        ];
+        s.air_contacts.insert(ME, seen);
+        s
+    };
+    let (a, b) = (with(2, 3), with(3, 2));
+    let owners = |v: &PlayerView| v.air_contacts.iter().map(|c| c.owner.0).collect::<Vec<_>>();
+    let raw = player_view(&a, ME);
+    assert_ne!(public(&raw, PlayerId(2)).vp, public(&raw, PlayerId(3)).vp);
+    assert_eq!(owners(&raw), [2, 3]);
+    assert_eq!(owners(&player_view(&b, ME)), [3, 2], "the leak it guards");
+    for (a, b) in brain_views(&a).iter().zip(&brain_views(&b)) {
+        assert_eq!(owners(a), owners(b));
+        assert!(a == b, "something else tells them apart");
+        let mut again = a.clone();
+        super::unmet::hide_unmet(&mut again);
+        assert!(*a == again, "hiding twice changed something");
+    }
+    for (mut s, real) in [(a, [2, 3]), (b, [3, 2])] {
+        s.diplomacy
+            .as_mut()
+            .unwrap()
+            .meet_all(&[TeamId(0), TeamId(2), TeamId(3)]);
+        assert!(brain_views(&s).iter().all(|v| owners(v) == real));
+    }
+}

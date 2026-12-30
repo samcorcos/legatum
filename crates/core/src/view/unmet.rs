@@ -336,8 +336,7 @@ impl Seats {
                 .filter(|(owner, _)| *owner == p)
                 .map(|(_, id)| id)
                 .min();
-            let air = view.air_contacts.iter().filter(|a| a.owner == p);
-            let air = air.map(|a| (a.turn, a.city)).min();
+            let air = view.air_contacts.iter().position(|a| a.owner == p);
             // `None` sorts first, so ask what is missing before which it is.
             let known = (city.is_none(), city, tile.is_none(), tile);
             (known, unit.is_none(), unit, air.is_none(), air, p)

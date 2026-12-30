@@ -148,21 +148,22 @@ pub struct OpponentAssessments {
 impl OpponentAssessments {
     /// Refresh every five turns and immediately on first physical contact with a rival.
     /// Public roster entries alone do not disclose location or imply contact. Returns true
-    /// if any assessment changed. Repeated calls for the same view are idempotent.
+    /// if any assessment changed. An empire we have not met has none: its seat on the map is a stand-in
+    /// (`view::unmet`), so what we noted there may belong to another. Repeated calls for the same view are idempotent.
     pub fn update(&mut self, view: &PlayerView) -> bool {
         let mut changed = false;
         self.rivals.retain(|id, _| {
             let retain = view
                 .players
                 .iter()
-                .any(|p| p.id == *id && p.alive && p.team != view.team);
+                .any(|p| p.id == *id && p.alive && !p.unmet && p.team != view.team);
             changed |= !retain;
             retain
         });
         for player in view
             .players
             .iter()
-            .filter(|p| p.alive && p.team != view.team)
+            .filter(|p| p.alive && !p.unmet && p.team != view.team)
         {
             let old = self.rivals.get(&player.id);
             if old.is_some_and(|old| {
