@@ -631,19 +631,14 @@ impl Planner<'_> {
     /// Built strictly on public `PlayerView` facts (`pact.target`, `pact.launched`, `victory_hold`,
     /// `war_age`): refuses Peace against a launched coalition `pact.target` for the first
     /// `LAUNCHED_PACT_MIN_WAR_TURNS` (8) turns of war and throughout any active rival
-    /// `VictoryHold`. Escapes only on `city_falling_to(against)` or `collapsing()` in standard
-    /// games, or `team_collapsing()` under Limited Wars so ordinary Peace fallbacks (offers,
+    /// `VictoryHold`. Escapes only on `team_collapsing()`, so ordinary Peace fallbacks (offers,
     /// quotes, and empty-claims replies) count teammates' cities and defenders consistently with
     /// `settlement_vetoed`.
     pub(crate) fn coalition_pact_or_hold_refuses_peace(&self, against: TeamId) -> bool {
         if !self.coalition_pact_or_hold_active(against) {
             return false;
         }
-        if self.view().diplomacy.limited.is_some() {
-            !self.team_collapsing()
-        } else {
-            !self.city_falling_to(against) && !self.collapsing()
-        }
+        !self.team_collapsing()
     }
 
     /// Bit 1: no Peace with the runaway while it runs away, unless one of our cities is about

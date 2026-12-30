@@ -2823,35 +2823,32 @@ impl Planner<'_> {
             self.response_base_score_with_veto(from_team, kind, &probe, &budget, oath_target);
         let deals = self.deals_on();
         let res_vec = resources.to_vec();
-        let limited = v.diplomacy.limited.is_some();
         let eval = |gold: i32| -> Result<i32, TreatyVeto> {
-            if deals || limited {
-                let proposal = PeaceProposal {
-                    settlement: limited.then(Default::default),
-                    id: synthetic_id,
-                    kind,
-                    from: from_team,
-                    to: v.team,
-                    proposer: PlayerId(0),
-                    created_turn: v.turn + u32::from(limited),
-                    respond_by: v.turn + 1,
-                    relation_version: 0,
-                    gold,
-                    gold_per_turn,
-                    food_per_turn,
-                    resources: res_vec.clone(),
-                    consents: Vec::new(),
-                    needs: vec![v.team],
-                    required_teams: vec![from_team, v.team],
-                    explanation: None,
-                };
-                // Limited wars: a tired side signs any Peace that asks nothing of it.
-                if self.settlement_answer(&proposal, from_team) == Some(true) {
-                    return Ok(0);
-                }
-                if deals {
-                    return self.deal_response_with_veto(&proposal, from_team, base_score, None);
-                }
+            let proposal = PeaceProposal {
+                settlement: Some(Default::default()),
+                id: synthetic_id,
+                kind,
+                from: from_team,
+                to: v.team,
+                proposer: PlayerId(0),
+                created_turn: v.turn + 1,
+                respond_by: v.turn + 1,
+                relation_version: 0,
+                gold,
+                gold_per_turn,
+                food_per_turn,
+                resources: res_vec.clone(),
+                consents: Vec::new(),
+                needs: vec![v.team],
+                required_teams: vec![from_team, v.team],
+                explanation: None,
+            };
+            // A tired side signs any Peace that asks nothing of it.
+            if self.settlement_answer(&proposal, from_team) == Some(true) {
+                return Ok(0);
+            }
+            if deals {
+                return self.deal_response_with_veto(&proposal, from_team, base_score, None);
             }
             base_score
         };

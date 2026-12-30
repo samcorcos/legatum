@@ -73,8 +73,8 @@ the order finishes. Changing the roster or cancelling takes effect that turn.
 The host searches the player's view for three turns and records the orders.
 No declaration of war, agreement, purchase or automatic reassignment is
 allowed. A campaign ends on a change of ownership,
-the city's destruction, an unsafe plan or loss of the force, and with
-Limited wars on, on your own Raze order for a city you defend. An attack also ends on peace or three turns without progress.
+the city's destruction, an unsafe plan, loss of the force, or your own Raze
+order for a city you defend. An attack also ends on peace or three turns without progress.
 Defence ends after two quiet turns within the same three-hex radius.
 
 A continuously assigned member ordered to rest by the plan within three
