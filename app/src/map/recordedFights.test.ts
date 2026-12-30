@@ -3,7 +3,8 @@ import { attackerUnit, type Event, type Hex, type PlayerView } from '../types';
 import recorded from '../test/fixtures/recorded-fights.json';
 import { buildCombatPlan, FLAT_PACE, replayPlan, skipQueue, SOLID_PACE, stepPos, world, type CombatPlan, type FxClash } from './combatFx';
 
-// 32 turns with fights from full AI games (docs/sim-results/ai-quality/visible-assaults), each seen by every empire that fought in it.
+// 32 turns with fights from full AI games (docs/sim-results/ai-quality/visible-assaults), each played once for every side that fought
+// in it (20 of the 130 for the Barbarians), with all the turn's events in sight. One test below hides what a side could not see.
 // `was` holds how long each view's playback and queue took before #4338, on the 3D and the 2D map. A row in `events` is a UnitMoved.
 interface Turn { turn: number; seed: number; events: (Event | number[])[]; kinds: Record<string, string>; cities: unknown[]; players: { id: number }[]; was: Record<string, { solid: number[]; flat: number[] }> }
 const HEX = world({ q: 1, r: 0 }).x - world({ q: 0, r: 0 }).x;
@@ -35,7 +36,7 @@ function beside(plan: CombatPlan, c: FxClash, events: Event[]): boolean {
 const blow = (c: FxClash) => `${c.attacker}>${c.defender}`;
 
 // Too little time without a longer turn: a neighbour strikes at once and his target leaves, or another attacker is still on his way.
-const KNOWN = ['turn 263 for 5: 604>579', 'turn 291 for 0: 408>473', 'turn 291 for 0: 436>478', 'turn 291 for 0: 456>477', 'turn 291 for 0: 460>477', 'turn 291 for 0: 468>478', 'turn 293 for 0: 406>444', 'turn 293 for 5: 406>444'];
+const KNOWN = ['turn 291 for 0: 408>473', 'turn 291 for 0: 436>478', 'turn 291 for 0: 456>477', 'turn 291 for 0: 460>477', 'turn 291 for 0: 468>478', 'turn 293 for 0: 406>444', 'turn 293 for 5: 406>444'];
 const OTHERS = { solid: 49, flat: 46 };
 
 describe.each([['3D', SOLID_PACE, 'solid'], ['2D', FLAT_PACE, 'flat']] as const)('recorded fights on the %s map', (_name, pace, key) => {
@@ -85,6 +86,22 @@ describe.each([['3D', SOLID_PACE, 'solid'], ['2D', FLAT_PACE, 'flat']] as const)
         expect(drawn, `turn ${t.turn} for ${me}, unit ${id}`).toEqual(roads.get(id)!.map(world));
       }
     }
+  });
+
+  it('draws nothing of a march out of sight', () => {
+    let hidden = 0;
+    for (const { t, me, events, view } of views) {
+      // What a report leaves out: a rival's step, unless both its ends are within three hexes of where one of your units began.
+      const own = view.units.filter((u) => u.owner === me).map((u) => u.pos), far = (a: Hex, b: Hex) => Math.max(Math.abs(a.q - b.q), Math.abs(a.r - b.r), Math.abs(a.q + a.r - b.q - b.r));
+      const seen = events.filter((e) => e.type !== 'UnitMoved' || e.owner === me || !!e.from && !!e.to && [e.from, e.to].every((h) => own.some((o) => far(o, h) <= 3)));
+      hidden += events.length - seen.length;
+      const plan = buildCombatPlan(seen, view, view, { queue: true, pace })!;
+      const steps = new Map<number, string[]>(), name = (a: { x: number; y: number }, b: { x: number; y: number }) => `${a.x},${a.y} ${b.x},${b.y}`;
+      for (const e of seen) if (e.type === 'UnitMoved') steps.set(e.unit, [...steps.get(e.unit) ?? [], name(world(e.from!), world(e.to!))]);
+      expect([...plan.moves.keys()].sort()).toEqual([...steps.keys()].sort());
+      for (const [id, drawn] of plan.moves) expect(drawn.flatMap((s) => s.path.slice(1).map((p, i) => name(s.path[i]!, p))), `turn ${t.turn} for ${me}, unit ${id}`).toEqual(steps.get(id));
+    }
+    expect(hidden).toBeGreaterThan(1000);
   });
 
   it('lands a shot on a unit or a hex before anyone marches or strikes there', () => {

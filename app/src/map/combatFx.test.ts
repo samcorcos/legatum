@@ -365,6 +365,27 @@ describe.each([['3D', SOLID_PACE], ['2D', FLAT_PACE]] as const)('a unit that mar
     expect(at(shot, 8, shot.clashes[0].t)).toEqual(world(B));
   });
 
+  it('keeps the slot of every fight, so that a full queue gets no longer', () => {
+    const units: Parameters<typeof view>[0] = [{ id: 10, owner: 0, kind: 'Spearman', pos: { q: 2, r: 10 } }, { id: 11, owner: 0, kind: 'Spearman', pos: { q: 12, r: 10 } }, { id: 40, owner: 2, kind: 'Spearman', pos: { q: 14, r: 10 } }];
+    const events: Event[] = [];
+    for (let i = 0; i < 5; i++) {
+      const from = { q: 4 + i * 6, r: 20 }, at = { q: 4 + i * 6, r: 2 };
+      units.push({ id: 30 + i, owner: 2, kind: 'Spearman', pos: at });
+      events.push(battle({ attacker: 1 + i, attacker_at: from, at, defender: { kind: 'Unit', unit: 30 + i, owner: 2, unit_kind: 'Spearman' }, air_strike: true } as never));
+    }
+    const go = (unit: number, q: number) => moved(unit, { q, r: 10 }, { q: q + 1, r: 10 });
+    events.push(go(10, 2), battle({ attacker: 10, attacker_at: { q: 3, r: 10 }, at: { q: 4, r: 10 }, defender: { kind: 'City', city: 1, owner: 2 }, ranged: false } as never), { type: 'CityCaptured', city: 1, from: 2, to: 0 } as Event, go(10, 3),
+      go(11, 12), battle({ attacker: 11, attacker_at: { q: 13, r: 10 }, at: { q: 14, r: 10 }, defender: { kind: 'Unit', unit: 40, owner: 2, unit_kind: 'Spearman' }, ranged: false }));
+    const all = { ...view(units, [{ id: 1, owner: 2, pos: { q: 4, r: 10 } }]), width: 60, aircraft: [1, 2, 3, 4, 5].map((id) => ({ id, kind: 'Bomber' })) } as unknown as PlayerView;
+    all.players.forEach((p) => { p.era = 6; });
+    const plan = buildCombatPlan(events, all, all, { queue: true, pace })!;
+    // How long it took when a blow shared the round of the march before it.
+    const [end, total] = pace.solid ? [8865.45, 9470.81] : [8916.13, 9416.13];
+    expect(plan.queue!.beats).toHaveLength(7);
+    expect(plan.queue!.end).toBeLessThan(end + 0.01);
+    expect(plan.total).toBeLessThan(total + 0.01);
+  });
+
   it('keeps the order when the fights are skipped or replayed', () => {
     const { plan, b } = beat(kills);
     for (const p of [replayPlan(b), ...[0, 50, 300, 700].map((t) => skipQueue(plan, b.start + t))]) {

@@ -16,17 +16,21 @@ time, so a blow shared the round of the march before it, or of the departure aft
   found too fast in play. A fight long enough to run at 400 ms already keeps that.
 - If a fight still does not fit, it keeps the older timing. The player's own fights come first: only they have the camera's time to use.
 
-**Measured** on 32 recorded turns with fights, each seen by every empire in it (130 views, 110 of them with a queue of the player's own fights),
-the same on both maps:
+**Measured** on 32 recorded turns with fights, each played once for every side in it (130 views, 20 of them for the Barbarians; 110 have a queue of
+that side's own fights). Every view was given all events of the turn, so a real player sees less. The same on both maps:
 
 | | before | now |
 | --- | ---: | ---: |
-| The player's own fights with a mistimed blow, of 188 | 48 | 5 |
-| Queues with one, of 110 | 38 | 4 |
+| The player's own fights with a mistimed blow, of 188 | 48 | 4 |
+| Queues with one, of 110 | 42 | 3 |
 | Blows between other empires that are mistimed, of 158 | 82 | 49 (46 on the 2D map) |
 | Turns or queues that got longer | | 0 |
 
-In the five that remain a neighbour strikes at once, and his target then leaves or another attacker is still on his way.
+In the four that remain a neighbour strikes at once, and his target then leaves or another attacker is still on his way.
+
+Each fight keeps the slot in the queue that the older timing gave it. Time saved in one fight is not handed to another, which could make a full queue longer.
+The 2D timeline in Rust (`crates/client/src/combat_fx`) follows the same rules.
 
 **After a skip** the fights not yet begun start their marches at that moment, so a blow can land up to 0.4 s later after the skip than before.
-A replay from the turn report can be up to 0.4 s longer for the same reason.
+A replay from the turn report can be up to 0.4 s longer for the same reason. The 3D units lead accepted that: a blow at the right moment
+matters more there, and a skipped turn is still never longer than an unskipped one.

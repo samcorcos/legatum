@@ -138,7 +138,7 @@ export interface CombatPlan {
   /** Whose events and view it was built from. The 3D map casts nobody without both. */
   seat?: number;
   turn?: number;
-  /** When the movement rounds start (the ranged phase is over). */
+  /** When the ranged phase is over: the movement rounds start then, or sooner if a blow follows a march. */
   volley: number;
   stepMs: number;
   /** Paced for the 3D map's pieces (`SOLID_PACE`). A turn keeps the pace it began with, whichever map shows the rest of it. */
@@ -673,13 +673,15 @@ const LOOSED_MS = 180;
  * ends later it sets off sooner: while others still shoot, and then up to `spare` ms before the camera is there (`lead` is what
  * remains of that). A fight for which this is not enough keeps the shorter rounds, where the blow lands during the march.
  */
-function fightPlan(events: Event[], before: PlayerView | null, after: PlayerView, pace: Pace, spare: number): { plan: CombatPlan; lead: number } {
+function fightPlan(events: Event[], before: PlayerView | null, after: PlayerView, pace: Pace, spare: number): { plan: CombatPlan; lead: number; short: CombatPlan } {
   const short = planFor(events, before, after, pace);
-  if (!roundsOf(events, true).late) return { plan: short, lead: spare };
+  if (!roundsOf(events, true).late) return { plan: short, lead: spare, short };
   // Ordinary marches share the clock where there is no spare time, and keep their pace.
   const ms = spare && pace.solid ? Math.min(APPROACH_MS, short.stepMs) : short.stepMs, own = { ...pace, step: ms, least: ms };
   let plan = planFor(events, before, after, own, true);
-  let sooner = Math.max(0, ...[decisiveMs, figuresMs, movesEnd, (p: CombatPlan) => p.total].map((end) => end(plan) - end(short)));
+  // In a queue a march, such as that of a unit leaving, may go on until the fight's last figure has been seen.
+  const marched = Math.max(movesEnd(short), spare ? Math.max(decisiveMs(short), figuresMs(short)) : 0);
+  let sooner = Math.max(0, movesEnd(plan) - marched, ...[decisiveMs, figuresMs, (p: CombatPlan) => p.total].map((end) => end(plan) - end(short)));
   if (sooner && plan.volley) {
     const rush = Math.min(sooner, idleMs(plan));
     plan = planFor(events, before, after, own, true, rush);
@@ -687,7 +689,7 @@ function fightPlan(events: Event[], before: PlayerView | null, after: PlayerView
   }
   // Nothing lands before the camera is there, though a shot may be on its way by then.
   const first = Math.min(...plan.shots.map((s) => Math.min(s.launch + LOOSED_MS, s.launch + s.flight)), ...plan.intercepts.map((x) => x.t0), ...plan.clashes.map((c) => c.t));
-  return sooner <= Math.min(spare, first) + 1e-6 ? { plan, lead: spare - sooner } : { plan: short, lead: spare };
+  return sooner <= Math.min(spare, first) + 1e-6 ? { plan, lead: spare - sooner, short } : { plan: short, lead: spare, short };
 }
 /** How much sooner the marches and blows could start with each shot still landing first on whoever and wherever they concern. */
 function idleMs(plan: CombatPlan): number {
@@ -782,7 +784,8 @@ function queuedPlan(events: Event[], before: PlayerView | null, after: PlayerVie
   const background = fightPlan(partOf(events, rest, new Set(events.flatMap((e) => (e.type === 'UnitMoved' && !queuedUnits.has(e.unit) ? [e.unit] : [])))), before, after, pace, 0).plan;
   const start = movesEnd(background);
   const plans = mine.map((g) => { const part = partOf(events, g.members, g.units); return { g, part, ...fightPlan(part, before, after, pace, BEAT_LEAD_MS) }; });
-  const gaps = beatGaps(plans.map((p) => decisiveMs(p.plan) - BEAT_LEAD_MS + p.lead), plans.map((p) => figuresMs(p.plan) - BEAT_LEAD_MS + p.lead));
+  // Each fight keeps the slot its shorter rounds would have: time saved in one must not lengthen another.
+  const gaps = beatGaps(plans.map((p) => decisiveMs(p.short)), plans.map((p) => figuresMs(p.short)));
   let t = start;
   const beats: FxBeat[] = plans.map(({ g, part, plan, lead }, k) => {
     const beat: FxBeat = { start: t, lead, early: BEAT_LEAD_MS - lead, gap: gaps[k], at: g.at, center: world(g.at), hexes: [...g.hexes], loss: g.loss, events: part, plan };
