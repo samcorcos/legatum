@@ -705,7 +705,8 @@ mod tests {
         // Rules 198: A slain occupation garrison can return a city. No new required fields.
         // Rules 199: New maps group late resources in fields. Save shape unchanged.
         // Rules 200: New Industry processors need spare inputs. No new required fields.
-        assert_eq!(legatum_core::RULES_VERSION, 200);
+        // Rules 201: Mongol cities joined by road earn Silk Road Gold (#4237). Save shape unchanged.
+        assert_eq!(legatum_core::RULES_VERSION, 201);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
