@@ -139,7 +139,9 @@ impl Planner<'_> {
             front,
             team,
             points: points_at(at),
-            waited_points: points_at(front.ends_turn.unwrap_or(at).max(at)),
+            waited_points: front.at_deadline.map_or(points_at(at), |[ours, theirs]| {
+                committed + if mine { ours } else { theirs }
+            }),
             danger: self.danger(front, team),
             weariness,
             default_cities,

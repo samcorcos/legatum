@@ -81,6 +81,7 @@ export function DealNotes({ r }: { r: TradeRow }) {
   const upkeep = upkeepNote(r);
   return <>
     {r.joinWar ? <small>{r.joinWar}</small> : r.status === 'human' && <small>Make a deal to ask</small>}
+    {r.settlesCities && <small>{r.settlesCities}</small>}
     {upkeep && <small className={r.gold ? 'm-neg' : undefined}>{upkeep}</small>}
   </>;
 }

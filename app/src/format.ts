@@ -1028,6 +1028,10 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
   const offerFrom = (p: Parameters<typeof offer>[0]) =>
     `${offerLabel(p)} offer ${ctx.teamId === p.to ? `from ${empire(p.from)}` : ctx.teamId === p.from ? `to ${empire(p.to)}` : `from ${empire(p.from)} to ${empire(p.to)}`}`;
   // Limited wars: terms that ask for cities are demands, not an offer.
+  const demands = (p: PeaceProposal) => {
+    const act = ctx.peaceAct?.(p, true), whose = (t: number) => (t === ctx.teamId ? 'your' : possessiveName(empire(t)));
+    return act === 'demand' ? `${whose(p.from)} demands` : act === 'surrender' ? `${whose(p.from)} demand for ${whose(p.to)} surrender` : null;
+  };
   const demanded = (p: PeaceProposal) => {
     const act = ctx.peaceAct?.(p, false), us = p.from === ctx.teamId;
     if (act !== 'surrender' && act !== 'demand') return null;
@@ -1344,8 +1348,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         const { from, to } = e.proposal, us = to === ctx.teamId;
         return diplomacyLine(`${us ? 'you' : empire(to)} surrendered to ${from === ctx.teamId ? 'you' : empire(from)} · turn ${e.effective_turn}`, { weight: 2, tone: us ? 'bad' : 'good', details: peaceDetails(e.proposal, true) });
       }
-      return diplomacyLine(`${offer(e.proposal)} ${e.type === 'ProposalRejected' ? 'declined' : e.type.slice(8).toLowerCase()}${e.type === 'ProposalAccepted' && e.proposal.kind === 'Peace' && e.proposal.required_teams?.length ? ` · ended ${peaceWar(e.proposal)}` : ''} · turn ${e.effective_turn}`, { weight: 1, details: e.type === 'ProposalAccepted' ? peaceDetails(e.proposal, true) : [] });
-    case 'ProposalInvalidated': return diplomacyLine(e.reason === COUNTERED ? `${offerFrom(e.proposal)} answered with a counter-offer` : `${offer(e.proposal)} ended: ${rename(e.reason)}`, { weight: 1 });
+      return diplomacyLine(`${(e.type !== 'ProposalAccepted' && demands(e.proposal)) || offer(e.proposal)} ${e.type === 'ProposalRejected' ? 'declined' : e.type.slice(8).toLowerCase()}${e.type === 'ProposalAccepted' && e.proposal.kind === 'Peace' && e.proposal.required_teams?.length ? ` · ended ${peaceWar(e.proposal)}` : ''} · turn ${e.effective_turn}`, { weight: 1, details: e.type === 'ProposalAccepted' ? peaceDetails(e.proposal, true) : [] });
+    case 'ProposalInvalidated': return diplomacyLine(e.reason === COUNTERED ? `${demands(e.proposal) ?? offerFrom(e.proposal)} answered with a counter-offer` : `${demands(e.proposal) ?? offer(e.proposal)} ended: ${rename(e.reason)}`, { weight: 1 });
     case 'OrderSuperseded': return diplomacyLine(`${possessive(ctx, e.decision.player)} diplomatic order was dropped; ${whom(ctx, e.decision.winner)} gave the order that was used`, {
       weight: 1, players: [e.decision.player, e.decision.winner], details: [
         `The lower-numbered seat's order is used. ${e.decision.winner_order.type} was used; ${e.decision.order.type} was dropped.`,

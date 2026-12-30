@@ -8,7 +8,7 @@ import { relationWith, sameDiplomaticAction, withoutOrdersTo } from './diplomacy
 import { distance, hexAt } from './hex';
 import { empireMembers, empireOfPlayer, headNamesIfMet, isTeamAlive, unmetPlayer, upkeepPrice, upkeepWaiver } from './empires';
 import { hiddenEmpire, endsTheirOffer, OUTSTANDING, pendingOffer, pendingOfferReason, replacesText } from './offerStatus';
-import { actButton, imposable, ourAct, settlementFront } from './limitedWars';
+import { actButton, canImpose, imposable, ourAct, settleButton, settlementFront } from './limitedWars';
 import { STRATEGIC_RESOURCES } from './resources';
 import { thousands } from './score';
 import type { DealSuggestion, DiplomaticAction, Hex, Order, PlayerView, Relation, Resource, ResourceTerm, TeamId, TreatyKind } from './types';
@@ -52,7 +52,7 @@ export interface TradeRow {
   /** True when the player can jump to the empire's deal builder to negotiate manually. */
   canOpenDeal: boolean;
   /** Limited wars: this Peace opens the peace table, which settles cities instead of a price. */
-  settlesCities?: boolean;
+  settlesCities?: string;
   replaces: string | null;
   joinWar: string | null;
   /** Gold a turn you would pay while it lasts (an Alliance's upkeep); absent when there is none. */
@@ -250,9 +250,7 @@ export function buildQuickTradeRows(
   const rows = metTeams.map((standing): TradeRow => {
     const team = standing.team;
     const relation = relationWith(view, team);
-    const action = view.diplomacy.actions.find(
-      (a) => a.order.type === 'ProposeTreaty' && a.order.to === team && a.order.kind === kind,
-    );
+    const action = proposeAction(view, team, kind);
     const queuedOrder = action
       ? orders.find((o) => sameDiplomaticAction(o, action.order))
       : undefined;
@@ -294,7 +292,7 @@ export function buildQuickTradeRows(
     // Limited wars: this Peace is about cities, so there is no Gold price to quote.
     if (kind === 'Peace' && settlementFront(view, team)) {
       return {
-        team, relation, action, status: 'unavailable', gold: null, reason: 'Choose who keeps each city.', settlesCities: true, queuedOrder: undefined,
+        team, relation, action, status: 'unavailable', gold: null, reason: 'Choose who keeps each city.', settlesCities: canImpose(view, team) ? settleButton(view, team) : 'Settles cities', queuedOrder: undefined,
         canQuickOffer: false, canOpenDeal: !view.finished, replaces: null, joinWar: null,
       };
     }

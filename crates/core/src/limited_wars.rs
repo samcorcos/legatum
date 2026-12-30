@@ -1037,6 +1037,10 @@ pub struct WarFront {
     /// The clock waits: a side holds its victory target.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub waits: bool,
+    /// The conquests the viewer's team and the enemy will still have counted against them when that
+    /// Peace comes, announced or due.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_deadline: Option<[i32; 2]>,
     /// Every city the two could settle: the occupied ones, then those the viewer may ask for.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cities: Vec<ClaimView>,
@@ -1174,6 +1178,10 @@ pub fn view(state: &GameState, me: PlayerId) -> Option<LimitedWarsView> {
                     .as_ref()
                     .filter(|_| t.countdown.is_none())
                     .map(|c| c.ends_turn),
+                at_deadline: due.countdown.as_ref().map(|c| {
+                    let peace = c.ends_turn.max(state.turn) + 1;
+                    [team, enemy].map(|side| points_in(&d.limited, side, peace))
+                }),
                 waits: waits(state, t),
                 cities,
                 impose: impose_blocker(state, me, enemy, &[]).is_none(),

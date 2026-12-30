@@ -980,6 +980,8 @@ export interface WarFront {
   ends_turn?: number;
   /** Not announced yet, but time alone brings Peace by the end of this turn. */
   due_turn?: number;
+  /** Conquests your team and the enemy will still have when that Peace comes. */
+  at_deadline?: [number, number];
   /** That clock waits: a side holds its victory target. */
   waits?: boolean;
   /** Occupied cities, then those the viewer may ask for. */

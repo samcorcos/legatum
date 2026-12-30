@@ -1,8 +1,9 @@
 // Limited wars (Beta): the peace table as a phone page, on the deal page's frame.
+import { IMPOSE_WHEN } from '../../../limitedWars';
 import { useEffect } from 'react';
 import { dealSubject } from '../../../dealDraft';
 import { feel } from '../../../feel';
-import { IMPOSE_WHEN, settlementVerdict, useSettlementDraft } from '../../../settlementDraft';
+import { settlementVerdict, useSettlementDraft } from '../../../settlementDraft';
 import type { PeaceProposal, PlayerView, WarFront } from '../../../types';
 import { SettlementTerms } from '../../shared';
 import { PageNav } from './parts';

@@ -33,8 +33,7 @@ import { peaceScope } from '../peaceScope';
 import { withThe } from '../resources';
 import { possessiveName, upperFirst } from '../plural';
 import { hiddenEmpire, OUTSTANDING, pendingOfferReason, recentOfferOutcomes, replacesText } from '../offerStatus';
-import { actHeadline, actTitle, imposable, ourAct } from '../limitedWars';
-import { IMPOSE_WHEN } from '../settlementDraft';
+import { actHeadline, demandName, imposable, ourAct, queuedOffer } from '../limitedWars';
 import { firstDealKind, TRADE_TREATIES } from '../quickTrade';
 import { QuickTradeView, TradeCell, useTradeRows } from './QuickTradeView';
 import { VpPips } from './vpParts';
@@ -152,8 +151,8 @@ function LeaderActions({ actions, view, forecastView, orders, team, waiting }: {
       // A treaty that can't be offered now is left out: the "Not now" line above says why.
       return row && row.status !== 'unavailable' ? [[k, row] as const] : []; });
   return <>
-    {terms?.type === 'ProposeSettlement' && act !== 'offer' && <QueuedDiplomacyLine name={actTitle(view, team, act)} testId="settlement-queued"
-      onCancel={() => useGame.getState().editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, terms)))}>{terms.impose ? IMPOSE_WHEN : 'sent when you end the turn.'}</QueuedDiplomacyLine>}
+    {terms?.type === 'ProposeSettlement' && act !== 'offer' && <QueuedDiplomacyLine name={queuedOffer(view, terms).name} testId="settlement-queued"
+      onCancel={() => useGame.getState().editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, terms)))}>{queuedOffer(view, terms).when}</QueuedDiplomacyLine>}
     {agree.length > 0 && <section className="leader-agree" aria-label={`What ${withThe(name)} would agree to now`} data-testid="leader-agree">
       <h4 className="diplomacy-section">What {withThe(name)} would agree to now</h4>
       <ul className="leader-agree-list">
@@ -461,7 +460,7 @@ function DiplomaticReply({ view, reply }: { view: PlayerView; reply: NonNullable
   const { proposal: p, accepted } = reply;
   const reason = replyReason(reply), score = replyScore(reply);
   return <article className="diplomacy-item">
-    <strong><Icon name={accepted ? 'ui-check' : 'ui-cross'} size={12} className={`ui-mark ${accepted ? 'pos' : 'neg'}`} /> {upperFirst(withThe(teamName(view, p.to)))} {accepted ? 'accepted' : 'declined'} {p.from === view.team ? 'your' : possessiveName(withThe(teamName(view, p.from)))} {treatyName(p)} offer · turn {reply.effective_turn}</strong>
+    <strong><Icon name={accepted ? 'ui-check' : 'ui-cross'} size={12} className={`ui-mark ${accepted ? 'pos' : 'neg'}`} /> {upperFirst(withThe(teamName(view, p.to)))} {accepted ? 'accepted' : 'declined'} {demandName(view, p) ?? `${p.from === view.team ? 'your' : possessiveName(withThe(teamName(view, p.from)))} ${treatyName(p)} offer`} · turn {reply.effective_turn}</strong>
     {reason && <p>{reason}</p>}
     {score && <details><summary aria-label={`How they decided: ${teamName(view, p.to)}, turn ${reply.effective_turn}`}>How they decided</summary>
       <BreakdownTable b={score.table} signedLabels={score.table.parts.map(([label]) => label)} />

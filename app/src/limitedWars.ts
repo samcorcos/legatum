@@ -1,12 +1,12 @@
 // Limited wars (Beta, core `limited_wars`): what a Peace settles, in words. Shared by the desktop
 // peace table, the phone's, and every surface that reads an offer. Pure: the browser tests import it without a bundler.
 import type { ForYou } from './diplomacyTerms';
-import { relationWith } from './diplomacy';
+import { relationWith, treatyLabel } from './diplomacy';
 import { itemName } from './data';
 import { empireMembers, empireOfPlayer, empireTitle, headNameIfMet, headNamesIfMet, unmetTeam } from './empires';
 import { pluralName, possessiveName, upperFirst, verbFor } from './plural';
 import { withThe } from './resources';
-import type { CityId, CityView, ClaimView, DiplomaticAction, LimitedWarsView, PeaceProposal, PlayerId, PlayerView, TeamId, WarFront, Weariness } from './types';
+import type { CityId, CityView, ClaimView, DiplomaticAction, LimitedWarsView, Order, PeaceProposal, PlayerId, PlayerView, TeamId, WarFront, Weariness } from './types';
 
 export const limitedWars = (view: PlayerView): LimitedWarsView | undefined => view.diplomacy?.limited;
 export const warFront = (view: PlayerView, enemy: TeamId): WarFront | undefined => limitedWars(view)?.wars?.find((w) => w.enemy === enemy);
@@ -111,6 +111,22 @@ export function actHeadline(view: PlayerView, p: Pick<PeaceProposal, 'from' | 't
   const who = us ? 'You' : upperFirst(their(view, p.from)), verb = us ? 'demanded' : verbFor(empireTitle(view, p.from), 'demand');
   return act === 'demand' ? `${who} ${verb} cities${us ? ` from ${their(view, p.to)}` : ''}` : `${who} ${verb} ${us ? possessiveName(their(view, p.to)) : 'your'} surrender`;
 }
+/** An offer that asks for cities, whose it is and what it is: "Germany’s demands", "your demand for Germany’s surrender". Null for a plain offer. */
+export function demandName(view: PlayerView, p: Pick<PeaceProposal, 'from' | 'to' | 'proposer' | 'settlement'>): string | null {
+  const act = offerAct(view, p);
+  if (act !== 'surrender' && act !== 'demand') return null;
+  const whose = (team: TeamId) => (team === view.team ? 'your' : possessiveName(their(view, team)));
+  return act === 'demand' ? `${whose(p.from)} demands` : `${whose(p.from)} demand for ${whose(p.to)} surrender`;
+}
+/** Your queued offer as a line with Cancel names it, and when it happens. */
+export function queuedOffer(view: PlayerView, o: Extract<Order, { type: 'ProposeTreaty' | 'ProposeSettlement' }>, counter = false): { name: string; when: string } {
+  const act = o.type === 'ProposeSettlement' ? ourAct(view, o) : 'offer';
+  return {
+    name: act === 'offer' ? `${treatyLabel(o.type === 'ProposeTreaty' ? o.kind : 'Peace')} ${counter ? 'counter-offer' : 'offer'} to ${their(view, o.to)}` : actTitle(view, o.to, act),
+    when: o.type === 'ProposeSettlement' && o.impose ? IMPOSE_WHEN : 'sent when you end the turn',
+  };
+}
+export const IMPOSE_WHEN = 'Your terms apply when you end the turn, unless they have a free city by then.';
 /** "Germany loses its last city and is out of the game.", one line for each empire the terms finish. */
 export function fallenLines(view: PlayerView, enemy: TeamId, t: Terms): ForYou[] {
   return fallen(view, enemy, t).map((id) => {
@@ -249,7 +265,7 @@ export function garrisonsText(view: PlayerView, front: WarFront): string | null 
 /** Your team's occupied cities with the unit you can see holding each, the easiest to win back first. */
 function weakestHeld(view: PlayerView) {
   return view.cities.filter((c) => c.occupied_from != null && ours(view, c.occupied_from)).map((city) => ({
-    city, by: view.units.find((u) => u.owner === city.owner && u.pos.q === city.pos.q && u.pos.r === city.pos.r),
+    city, by: view.units.find((u) => u.military && u.owner === city.owner && u.pos.q === city.pos.q && u.pos.r === city.pos.r),
   })).sort((a, b) => (a.by?.hp ?? 999) - (b.by?.hp ?? 999) || a.city.id - b.city.id).slice(0, 3);
 }
 

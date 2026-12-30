@@ -450,6 +450,14 @@ describe('peace refusal alarm', () => {
     ]);
   });
 
+  it('calls refused demands demands', () => {
+    const after = warView(), settlement = { cities: [9], claims: [{ city: 9, legal: view.players.find((p) => p.team === 1)!.id, holder: 0 }] };
+    const alarms = alarmsForTurn([{ type: 'ProposalRejected', proposal: offer({ settlement }), effective_turn: view.turn }], prev, after);
+    expect(alarmHeadline(after, alarms)).toMatch(/^The .+ declined your demands$/);
+    expect(alarmKicker(alarms[0])).toBe('Demands declined');
+    expect(peaceOfferFacts(after, alarms[0]).map((f) => f.text)).toEqual([expect.stringMatching(/^The war with .+ continues\.$/)]);
+  });
+
   it('shows the engine blocked_reason when Peace is blocked alongside retry metadata', () => {
     const reason = 'Another Peace offer is already pending.';
     const after = warView({ retryTurn: view.turn + 5, blockedReason: reason });

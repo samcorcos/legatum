@@ -55,7 +55,7 @@ export function ledgerRows(model: VpModel, e: VpEmpire): LedgerLine[] {
   return ledgerLines(model, e).map((l, i) => ({ l, i })).sort((a, b) => ORDER[a.l.kind] - ORDER[b.l.kind] || a.i - b.i).map((x) => x.l);
 }
 
-/** Rows a Quick deals section lists (an empire that would agree, or a human one you can ask) and the ones it folds. */
+/** Rows a Quick deals section lists (an empire that would agree, a human one you can ask, or a Peace about cities) and the ones it folds. */
 const LISTED = new Set<TradeRow['status']>(['willing', 'queued', 'human']);
 const FOLDED = new Set<TradeRow['status']>(['refused', 'no_answer', 'wont_pay', 'unaffordable', 'no_quotes']);
 
@@ -68,7 +68,7 @@ export interface DealSection { kind: TreatyKind; rows: TradeRow[]; folded: Trade
 export function quickDealSections(rows: ReadonlyMap<TreatyKind, readonly TradeRow[]>, kinds: readonly TreatyKind[]): DealSection[] {
   return kinds.flatMap((kind) => {
     const all = rows.get(kind) ?? [];
-    const section = { kind, rows: all.filter((r) => LISTED.has(r.status)), folded: all.filter((r) => FOLDED.has(r.status)) };
+    const section = { kind, rows: all.filter((r) => LISTED.has(r.status) || r.settlesCities), folded: all.filter((r) => FOLDED.has(r.status)) };
     return section.rows.length || section.folded.length ? [section] : [];
   });
 }

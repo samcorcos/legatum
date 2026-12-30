@@ -270,6 +270,30 @@ fn an_offer_counts_the_conquests_still_remembered_when_it_takes_effect() {
         assert_eq!(points, then, "turn {turn}");
         assert_eq!(sends(&w, A), sent, "turn {turn}");
     }
+    // A Peace that comes unsigned has its own turn: 43's are gone by then, 44's are not.
+    for (turn, sent, left) in [(42, "offers 2", 2), (43, "nothing", 2), (44, "offers 0", 4)] {
+        let mut w = stage(war(2, 23, 2, 16, 2));
+        w.s.diplomacy.as_mut().unwrap().limited.conquests[0].turn = turn;
+        for c in w.b[..2].to_vec() {
+            let pos = w.s.cities[&c].pos;
+            spawn_unit(&mut w.s, A, UnitKind::Spearman, pos);
+        }
+        let view = player_view(&w.s, A);
+        let limited = view.diplomacy.limited.as_ref().unwrap();
+        let front = &limited.wars[0];
+        assert_eq!((front.ends_turn, front.due_turn), (None, Some(62)));
+        assert_eq!(front.at_deadline, Some([left - 2, 0]), "turn {turn}");
+        assert_eq!(sends(&w, A), sent, "turn {turn}");
+        // Nobody signs: A keeps both.
+        let mut s = w.s;
+        while s.turn < 63 {
+            s = resolve_turn(&s, &[].into()).0;
+        }
+        for c in &w.b[..2] {
+            assert_eq!((s.cities[c].owner, s.cities[c].occupied_from), (A, None));
+        }
+        assert_eq!(limited_wars::conquest_points(&s, TeamId(0)), left);
+    }
     // The other side's too: B, with A's town in hand, takes a Peace that returns it only while its
     // own old conquests would still be remembered.
     for (turn, sent) in [(42, "offers 1"), (43, "offers 0")] {

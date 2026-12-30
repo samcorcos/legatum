@@ -1,8 +1,8 @@
 // Limited wars (Beta): the desktop peace table. At War the only deal is a Peace, and what it settles is cities: who keeps
 // the occupied ones, and any other city you dare ask for. With an offer of theirs open it is your counter-offer.
 import { useRef } from 'react';
-import { answerWindow } from '../limitedWars';
-import { IMPOSE_WHEN, settlementVerdict, useSettlementDraft } from '../settlementDraft';
+import { answerWindow, IMPOSE_WHEN } from '../limitedWars';
+import { settlementVerdict, useSettlementDraft } from '../settlementDraft';
 import { empireTitle } from '../empires';
 import { upperFirst } from '../plural';
 import { withThe } from '../resources';
