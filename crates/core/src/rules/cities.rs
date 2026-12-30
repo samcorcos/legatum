@@ -659,7 +659,7 @@ fn validate_city_orders_planned(
     state: &GameState,
     player: PlayerId,
     orders: &[Order],
-) -> (Vec<OrderError>, GameState, BTreeSet<CityId>) {
+) -> (Vec<OrderError>, GameState) {
     // A city that begins a mission picks its first item from what the empire sees.
     let begins = orders
         .iter()

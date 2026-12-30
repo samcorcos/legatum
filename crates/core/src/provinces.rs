@@ -12,7 +12,7 @@ use crate::hex::Hex;
 use crate::orders::Order;
 use crate::state::{City, GameState, Player};
 use crate::types::*;
-use crate::{governor, limited_wars, resources};
+use crate::{governor, limited_wars};
 use serde::{Deserialize, Serialize};
 
 /// Cities an empire always runs by hand.
