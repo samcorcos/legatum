@@ -2,11 +2,12 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { deliberateClicks } from '../test/deliberateClicks';
 import { FixtureClient } from '../test/fixtureEngine';
 import { meetAll } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import { DiplomacyPanel, offerForecast } from './DiplomacyPanel';
-import { PeaceTalks } from '../celebrate/PeaceTalks';
+import { PeaceTalks } from '../negotiation/PeaceTalks';
 import { DeclareWarPrompt } from './DeclareWarPrompt';
 import { SeatBar } from './SeatBar';
 import { VpTrack } from './VpTrack';
@@ -22,6 +23,7 @@ import { offerDecisionLabel } from '../turnFlow';
 
 let container: HTMLDivElement, root: Root;
 beforeEach(async () => {
+  deliberateClicks();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   container = document.body.appendChild(document.createElement('div')); root = createRoot(container);
   useGame.setState(useGame.getInitialState(), true);
@@ -38,7 +40,7 @@ beforeEach(async () => {
 afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
 const button = (prefix: string) => [...container.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.startsWith(prefix))!;
 /** The full-screen table that answers an offer, opened from its row. */
-const card = () => container.querySelector<HTMLElement>('[data-testid=answer-table]')!;
+const card = () => container.querySelector<HTMLElement>('[data-testid=peace-talks]')!;
 const open = () => { act(() => root.render(<><VpTrack /><SeatBar /><DiplomacyPanel /><PeaceTalks /></>)); act(() => container.querySelector<HTMLButtonElement>('[data-testid=answer-open]')!.click()); return card(); };
 const tid = (id: string) => container.querySelector<HTMLButtonElement>(`[data-testid=${id}]`)!;
 const labelled = (label: string) => [...container.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.getAttribute('aria-label') === label);
@@ -137,8 +139,11 @@ it('Decline closes the table with a notice; Undo restores the offer and opens it
   expect(useGame.getState().notice).toBeNull();
 });
 
-it('A accepts, D declines and C counters while the offer is open; Z undoes while the notice shows (G19)', async () => {
+it('A accepts and D declines while the offer is open; Z undoes while the notice shows (G19)', async () => {
   const { DecisionNotice } = await import('./DecisionNotice');
+  const deals = useGame.getState().client as FixtureClient;
+  deals.debugState().setup.deals = true;
+  useGame.setState({ views: [deals.view(0)] });
   act(() => root.render(<><DiplomacyPanel /><PeaceTalks /><DecisionNotice /></>));
   const press = (key: string, init: KeyboardEventInit = {}, target: Element = document.body) => {
     const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
@@ -148,18 +153,20 @@ it('A accepts, D declines and C counters while the offer is open; Z undoes while
   // The list answers nothing by key: only an open offer does.
   expect(press('a').defaultPrevented).toBe(false);
   act(() => tid('answer-open').click());
-  expect([...card().querySelectorAll('.pt-actions .kbd')].map((k) => k.textContent)).toEqual(['A', 'C', 'D']);
+  expect([...card().querySelectorAll('.nt-reply .kbd')].map((k) => k.textContent)).toEqual(['A', 'D']);
   // Modified or typed letters are not answers.
   expect(press('d', { ctrlKey: true }).defaultPrevented).toBe(false);
   const input = container.appendChild(document.createElement('input'));
   expect(press('d', {}, input).defaultPrevented).toBe(false);
   expect(useGame.getState().orders[0]).toEqual([]);
   // While the terms are being changed, a stray letter answers nothing.
-  expect(press('c').defaultPrevented).toBe(true);
-  expect(card().getAttribute('data-editing')).toBe('true');
+  act(() => tid('deal-kind-OpenBorders').click());
+  expect(tid('answer-table').getAttribute('data-editing')).toBe('true');
   press('a'); press('d');
   expect(useGame.getState().orders[0]).toEqual([]);
   act(() => tid('answer-back').click());
+  // For a moment their buttons take nothing: the second click of a double click must not answer.
+  await new Promise((done) => setTimeout(done, 420));
   expect(press('d').defaultPrevented).toBe(true);
   expect(useGame.getState().orders[0]).toEqual([{ type: 'RespondToProposal', proposal: 1, accept: false }]);
   expect(container.querySelector('.decision-notice')!.textContent).toMatch(/declined/);
@@ -195,7 +202,7 @@ it('opens the inbox from a received-offer report line', () => {
 
 it('an Alliance offer shows its upkeep as the cost, without a net income line', () => {
   useGame.setState({ views: [priced()] });
-  const lines = [...open().querySelectorAll('.dt-consequences li')];
+  const lines = [...open().querySelectorAll('.nt-terms-list li')];
   expect(lines[0].textContent).toBe('Cost: Upkeep 1 Gold a turn');
   expect(lines[0].classList.contains('cost')).toBe(true);
   // G16: costs are red-ringed medallions first, the gains green rings after them.
@@ -264,7 +271,7 @@ it('an Alliance deal shows its upkeep before you send it', () => {
   act(() => root.render(<><DiplomacyPanel /><PeaceTalks /></>));
   act(() => useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Alliance' } }));
   const table = container.querySelector('[data-testid=deal-table]')!;
-  expect([...table.querySelectorAll('.dt-consequences .cost')].map((li) => li.textContent)).toEqual(['Cost: Upkeep 1 Gold a turn']);
+  expect([...table.querySelectorAll('.nt-terms-list .cost')].map((li) => li.textContent)).toEqual(['Cost: Upkeep 1 Gold a turn']);
 });
 
 it('omits Gold alliance upkeep and Gold breach cost copy for moneyless Inca', () => {
@@ -299,7 +306,7 @@ it('opened for one empire, scrolls to its row and actions unless an offer awaits
   } finally { window.Element.prototype.scrollIntoView = original; }
 });
 
-it('answers an offer on one card: who, what each side gives, what it costs, Accept, Counter-offer or Decline', () => {
+it('answers an offer on one card: who, what each side gives, what it costs, and the three answers', () => {
   const view = priced();
   useGame.setState({ views: [view] });
   const from = view.players.find((p) => p.team === 1)!;
@@ -307,10 +314,9 @@ it('answers an offer on one card: who, what each side gives, what it costs, Acce
   // The row's swatch is the empire's crest and seat number in its map color.
   expect(container.querySelector<HTMLElement>('.answer-row .empire-mark .player-badge')!.style.background).toBe(playerColor(from.id));
   expect(card().querySelector('h1')!.textContent).toBe(`${empireTitle(view, from.team)} offers an Alliance`);
-  expect([...card().querySelectorAll('.at-sign')].map((p) => p.textContent)).toEqual(['You defend them and share your sight', 'They defend you and share their sight']);
-  expect(card().querySelectorAll('.at-face img')).toHaveLength(2);
-  expect([...card().querySelectorAll('.pt-actions button > span:not([aria-hidden])')].map((b) => b.textContent)).toEqual(['Accept', 'Counter-offer', 'Decline']);
-  expect(tid('answer-note').textContent).toBe('Answer by turn 3. Sending a counter-offer ends their offer.');
+  expect([...card().querySelectorAll('.nt-sign')].map((p) => p.textContent)).toEqual(['Alliance 1 Gold a turnYou defend them', 'AllianceThey defend you']);
+  expect([...card().querySelectorAll('.nt-acts button > span:not([aria-hidden])')].map((b) => b.textContent)).toEqual(['Accept', 'Decline', 'Decide later']);
+  expect(card().textContent).toContain('Answer by turn 3.');
   expect(container.querySelector<HTMLDetailsElement>('details.diplomacy-rules')!.open).toBe(false);
 });
 
@@ -415,8 +421,9 @@ it('renders standalone Trade offers without Peace or truce fallbacks in pending 
 
   useGame.setState({ views: [view], diplomacyTeam: 1 });
   open();
-  expect(card().textContent).toContain('You get 1 Iron for 30 turns');
-  expect(card().textContent).toMatch(/You pay 30/);
+  expect(tid('deal-they-give').textContent).toContain('Iron30 turns');
+  // No Trade of yours can be offered here: their terms are only read.
+  expect(tid('deal-you-give').querySelector('.nt-amount')!.textContent).toBe('30');
   expect(card().textContent).not.toMatch(/Peace|truce/);
 });
 
