@@ -13,6 +13,7 @@
 
 use crate::economy::Reason;
 use crate::industry::{self, SupplyKind};
+use crate::kind_set::KindSet;
 use crate::resources::{self, Deposit, Resource};
 use crate::state::{City, GameState, Player};
 use crate::types::*;
@@ -201,8 +202,69 @@ fn item_check<R: Reason>(
     {
         return Some(R::word(|| industry::NEEDS_WORKING_FACTORY.into()));
     }
-    let kinds = item_kinds(state, city.owner, item);
-    shortage(state, city.owner, &kinds, except, rows)
+    let p = city.owner;
+    let kinds = item_kinds(state, p, item);
+    shortage(state, p, &kinds, except, rows)
+        .or_else(|| input_shortage(state, p, item, except, rows))
+}
+
+/// What a new Munitions Works or Chip Fab works with. Neither costs materials, and neither may be
+/// started or bought before it has every input (#3967, #4158).
+pub fn works_inputs(techs: &KindSet<TechId>, item: ProductionItem) -> Vec<SupplyKind> {
+    let good = match item {
+        ProductionItem::Building {
+            building: BuildingKind::MunitionsWorks,
+        } => SupplyKind::Munitions,
+        ProductionItem::Building {
+            building: BuildingKind::ChipFab,
+        } => SupplyKind::Microchips,
+        _ => return Vec::new(),
+    };
+    let (_, inputs, _) = recipe_parts(techs, good);
+    inputs.into_iter().map(|(kind, _)| kind).collect()
+}
+
+/// Whether new works have an input: more of it than works leave alone, or some coming in each turn
+/// after the works that stand have taken theirs.
+pub fn has_input(free: i32, income: i32) -> bool {
+    free > KEPT || income > 0
+}
+
+fn input_shortage<R: Reason>(
+    state: &GameState,
+    p: PlayerId,
+    item: ProductionItem,
+    except: Option<CityId>,
+    rows: Option<&[StockpileView]>,
+) -> Option<R> {
+    let mut low = works_inputs(&state.player(p).techs, item);
+    low.retain(|&kind| !has_input(free(state, p, kind, except), 0));
+    if low.is_empty() {
+        return None;
+    }
+    let own;
+    let rows = match rows {
+        Some(rows) => rows,
+        None => {
+            own = views(state, p);
+            &own
+        }
+    };
+    let row = rows
+        .iter()
+        .find(|row| low.contains(&row.kind) && row.income.total <= 0)?;
+    Some(R::word(|| {
+        input_text(row.kind, free(state, p, row.kind, except), &row.hint)
+    }))
+}
+
+/// "Needs more Niter: you have 4 free, and no more is coming in." Shared with the client.
+pub fn input_text(kind: SupplyKind, free: i32, hint: &str) -> String {
+    format!(
+        "Needs more {}: you have {} free, and no more is coming in. {hint}",
+        kind.name(),
+        free.max(0)
+    )
 }
 
 /// Why the empire can't pay for the upgrade, worded like production. `rows`: see
@@ -330,8 +392,20 @@ struct Recipe {
 }
 
 fn recipe(player: &Player, good: SupplyKind) -> Recipe {
+    let (works, inputs, output) = recipe_parts(&player.techs, good);
+    Recipe {
+        works,
+        inputs,
+        output,
+    }
+}
+
+fn recipe_parts(
+    techs: &KindSet<TechId>,
+    good: SupplyKind,
+) -> (BuildingKind, Vec<(SupplyKind, i32)>, i32) {
     use SupplyKind as S;
-    let (works, inputs, output) = match good {
+    match good {
         S::Steel => (BuildingKind::Forge, vec![(S::Iron, 1)], 1),
         S::Munitions => (
             BuildingKind::MunitionsWorks,
@@ -341,16 +415,11 @@ fn recipe(player: &Player, good: SupplyKind) -> Recipe {
         S::Machines => (BuildingKind::Factory, vec![(S::Steel, 1), (S::Oil, 1)], 1),
         _ => {
             let mut inputs = vec![(S::Machines, 1), (S::Silicon, 1)];
-            if !player.techs.contains(&TechId::NuclearFission) {
+            if !techs.contains(&TechId::NuclearFission) {
                 inputs.push((S::Oil, 1));
             }
             (BuildingKind::ChipFab, inputs, industry::MICROCHIPS_PER_FAB)
         }
-    };
-    Recipe {
-        works,
-        inputs,
-        output,
     }
 }
 

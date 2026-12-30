@@ -90,6 +90,8 @@ Plains or Hills, Copper +2 Gold on Hills, Fish +2 Food on Coast, placed sparsely
 | Factory | Industrialization, +5 Production | 1 Steel + 1 Oil → 1 Machines (so from Combustion) | nothing |
 | Chip Fab | Semiconductors, 400 Production, population 8 | 1 Machines + 1 Silicon + 1 Oil → 2 Microchips; no Oil after Nuclear Fission | nothing |
 
+**Inputs first (#3967, #4158; `stockpile::works_inputs`, `has_input`, `input_text`).** A city can start or buy a Munitions Works or Chip Fab only when each input has a net gain a turn, after the works that stand take theirs, or more than 10 of it is free. Refusal: "Needs more Niter: you have 4 free, and no more is coming in. ..." Work already begun goes on if the inputs run out.
+
 **Road corridors (Industry; `industry::corridors_for_player`, `match_corridors`).** One corridor for each 10 free Steel; the Steel is not spent (`max_corridors`). A city with a working Factory that builds nothing or a project lends its Production along an unblocked road to one of the empire's cities building a Workshop, Forge or Factory (`setup.md`).
 
 **What costs 10 of a good (Industry; `industry::unit_manufactured_needs`):**
