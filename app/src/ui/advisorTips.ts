@@ -396,8 +396,9 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
     ?? blockers.find((b) => b.includes(`${COST} ${material}:`))?.replace(/^Siege: n/, 'N');
   if (lack) {
     // With none coming in, the shortage itself says how to get some. Only a raw resource is sold in deals.
-    const deal = /\bready in\b/.test(lack) && dealsOn(v) && STRATEGIC_RESOURCES.some((r) => r === material) ? ` You can also buy ${material} in a deal.` : '';
-    return { key, kind: 'siege', title: `Get ${material} to equip Siege`, why: `${walls} Siege costs ${COST} ${material}.`, steps: [{ instruction: lack + deal, target: null }] };
+    const wait = !/\bready in\b/.test(lack) ? ''
+      : dealsOn(v) && STRATEGIC_RESOURCES.some((r) => r === material) ? ` Wait, or buy ${material} in a deal.` : ` Wait for more ${material}.`;
+    return { key, kind: 'siege', title: `Get ${material} to equip Siege`, why: `${walls} Siege costs ${COST} ${material}.`, steps: [{ instruction: lack + wait, target: null }] };
   }
   const home = outside && nearest(cities.filter((c) => !(v.diplomacy.limited && isOccupied(c))), outside.pos);
   if (outside && home) {

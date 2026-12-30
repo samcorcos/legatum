@@ -250,6 +250,26 @@ describe('purchase previews', () => {
     expect(why({ type: 'SetProductionQueue', city: 2, queue: [spearman] })).toBeNull();
   });
 
+  it('a new Factory counts the Steel that a Haber–Bosch Plant stops, started or given up this turn', () => {
+    const { client } = fixture();
+    const view = client.view(0);
+    view.rule_experiments = { ...view.rule_experiments, industry: true };
+    const plant: ProductionItem = { kind: 'Building', building: 'HaberBoschPlant' };
+    const city = view.cities.find((c) => c.id === 1)!, other = view.cities.find((c) => c.id === 2)!;
+    const option: ProductionOption = { ...city.detail!.options[0]!, item: { kind: 'Building', building: 'Factory' }, supply_need: null, supply_needs: undefined, resource_blocker: null };
+    const start = (item: ProductionItem): Order => ({ type: 'SetProductionQueue', city: 2, queue: [item] });
+    const why = (...orders: Order[]) => liveResourceBlocker(view, city, option, pendingSpend(view, orders));
+    // Two Steel come in and the standing Factory takes one. The Plant needs no spare Steel itself.
+    view.stockpiles = [stockRow('Steel', 0, { income: 2, works_take: 1, hint: 'Trade for Steel.' })];
+    const taken = 'Needs more Steel: your other buildings take 2 a turn. Trade for Steel.';
+    expect(why()).toBeNull();
+    expect(why(start(plant))).toBe(taken);
+    other.detail!.producing = plant;
+    option.resource_blocker = taken;
+    expect(why()).toBe(taken);
+    expect(why(start(spearman))).toBeNull();
+  });
+
   it('walks a mixed queue by resolution phase, using each core view price and supply need', () => {
     const { client, unit } = fixture();
     const view = client.view(0);

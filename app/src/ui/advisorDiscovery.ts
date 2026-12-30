@@ -199,7 +199,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       const deals = dealsOn(v) && STRATEGIC_RESOURCES.some((r) => r === chip.kind);
       return lesson('stockpiles', `You need more ${chip.kind}`,
         builds.some((o) => costs(o.resource_blocker!, chip.kind))
-          ? `Something that needs ${chip.kind} costs ${COST}, once. Save up, ${deals ? 'or buy it in a deal' : 'then build'}.`
+          ? `Something that needs ${chip.kind} costs ${COST} ${chip.kind}, once. Save up, ${deals ? `or buy ${chip.kind} in a deal` : 'then build'}.`
           : `${upperFirst(withArticle(itemName(builds[0]!.item, faction)))} uses ${chip.kind} every turn. Earn more first${deals ? ', or buy it in a deal' : ''}.`,
         [{ instruction: `${click} ${chip.kind} to see where it comes from.`, target: control('stockpile', chip.kind) }], 0);
     }

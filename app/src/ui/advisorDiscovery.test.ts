@@ -318,8 +318,8 @@ describe('feature discovery', () => {
       city.detail!.options = [{ ...option, item, resource_blocker: reason }];
       return discoverySuggestion(ctx, others, [], {})?.why;
     };
-    const saves = (kind: string) => `Something that needs ${kind} costs 10, once. Save up, then build.`;
-    expect(why('Iron', 'Needs 10 Iron: you have 4. How to earn Iron.', true)).toBe('Something that needs Iron costs 10, once. Save up, or buy it in a deal.');
+    const saves = (kind: string) => `Something that needs ${kind} costs 10 ${kind}, once. Save up, then build.`;
+    expect(why('Iron', 'Needs 10 Iron: you have 4. How to earn Iron.', true)).toBe('Something that needs Iron costs 10 Iron, once. Save up, or buy Iron in a deal.');
     expect(why('Iron', 'Needs 10 Iron: you have 4. How to earn Iron.', false)).toBe(saves('Iron'));
     expect(why('Steel', 'Needs 10 Steel: you have 4. How to earn Steel.', true)).toBe(saves('Steel'));
     for (const reason of ['Needs more than 10 Niter: you have 4 free. How to earn Niter.', 'Needs more Niter: your other buildings take 2 a turn. How to earn Niter.'])

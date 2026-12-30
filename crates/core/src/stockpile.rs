@@ -250,7 +250,8 @@ fn item_check<R: Reason>(
         .or_else(|| input_shortage(state, p, item, except, rows))
 }
 
-/// What a Factory, Munitions Works or Chip Fab uses in a turn when nothing runs short.
+/// What a Factory, Munitions Works or Chip Fab uses in a turn when nothing runs short. A
+/// Haber–Bosch Plant being built takes the Steel its Factory made (`industry::steel_diverted`).
 pub fn works_take(
     rules: RuleExperiments,
     techs: &KindSet<TechId>,
@@ -269,6 +270,7 @@ pub fn works_take(
         ProductionItem::Building {
             building: BuildingKind::ChipFab,
         } => (SupplyKind::Microchips, 1),
+        industry::PLANT => return vec![(SupplyKind::Steel, industry::STEEL_PER_FORGE)],
         _ => return Vec::new(),
     };
     let (_, inputs, _) = recipe_parts(techs, good);
@@ -283,6 +285,9 @@ pub fn works_inputs(
     techs: &KindSet<TechId>,
     item: ProductionItem,
 ) -> Vec<SupplyKind> {
+    if item == industry::PLANT {
+        return Vec::new();
+    }
     let factory = ProductionItem::Building {
         building: BuildingKind::Factory,
     };
@@ -299,9 +304,20 @@ pub fn has_input(free: i32, comes_in: i32, claimed: i32) -> bool {
     (free - KEPT).max(comes_in) > claimed
 }
 
+/// The Factories that make no Steel only because a Haber–Bosch Plant is being built there.
+fn converting(state: &GameState, p: PlayerId) -> i32 {
+    let plant = |c: &&City| {
+        c.producing == Some(industry::PLANT)
+            && !c.buildings.has_building(BuildingKind::HaberBoschPlant)
+            && industry::city_has_working_forge(state, c)
+    };
+    state.cities_of(p).filter(plant).count() as i32
+}
+
 /// What comes in of each material every turn, before any works take from it. A good counts only as
 /// far as its inputs come in too. Goods made from what is in stock stop when that runs out, and
-/// they would make this change with every order that spends or keeps a material.
+/// they would make this change with every order that spends or keeps a material. Nor does it
+/// change when a city starts a Haber–Bosch Plant: that counts among what works take ([`works_take`]).
 fn comes_in(state: &GameState, p: PlayerId, deposits: &[Deposit]) -> BTreeMap<SupplyKind, i32> {
     let mut out: BTreeMap<SupplyKind, i32> = Resource::STRATEGIC
         .into_iter()
@@ -319,7 +335,11 @@ fn comes_in(state: &GameState, p: PlayerId, deposits: &[Deposit]) -> BTreeMap<Su
         for good in GOODS {
             let recipe = recipe(state.player(p), good);
             let inputs = recipe.inputs.iter().map(|(kind, n)| out[kind] / n);
-            let runs = inputs.fold(runs(state, p, good), i32::min);
+            let mut works = runs(state, p, good);
+            if good == SupplyKind::Steel {
+                works += converting(state, p) * industry::STEEL_PER_FORGE;
+            }
+            let runs = inputs.fold(works, i32::min);
             out.insert(good, recipe.output * runs);
         }
     }
