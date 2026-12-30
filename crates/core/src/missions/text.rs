@@ -281,7 +281,7 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
         ),
         Deed::Take { aim, cities, terms } => take(whose, faction, aim, cities, terms),
         Deed::Ring(n) => format!(
-            "Surround it before it falls: units on {n} land tiles next to it, or on every one if there are fewer"
+            "Surround it before it falls: units on {n} land tiles next to it, or on all if fewer"
         ),
         Deed::Rout { units, by, place } => {
             let n = count(units as i32, "rival military unit", "rival military units");

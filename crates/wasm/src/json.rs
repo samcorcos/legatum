@@ -227,9 +227,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-197 saved state as a current (rules-198) one, for analysis that starts from
+/// Read a rules-49 to rules-198 saved state as a current (rules-199) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 197) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 198) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). A state
 /// of another edition of the mission trees, or on rules it does not name, is refused. See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
@@ -258,7 +258,7 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(174) | Some(175) | Some(176) | Some(177) | Some(178) | Some(179) | Some(180)
         | Some(181) | Some(182) | Some(183) | Some(184) | Some(185) | Some(186) | Some(187)
         | Some(188) | Some(189) | Some(190) | Some(191) | Some(192) | Some(193) | Some(194)
-        | Some(195) | Some(196) | Some(197) => upgrade_value_from_50(v),
+        | Some(195) | Some(196) | Some(197) | Some(198) => upgrade_value_from_50(v),
         Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(
@@ -703,7 +703,8 @@ mod tests {
         // Rules 196: Mission prizes count for supply the turn they arrive; score history in Blitz (#4056, #2235).
         // Rules 197: No building over an idle tier; pact declarations replace junk diplomacy (#3967, #4088).
         // Rules 198: A slain occupation garrison can return a city. No new required fields.
-        assert_eq!(legatum_core::RULES_VERSION, 198);
+        // Rules 199: new mission trees, so `mission_edition` is 3 (#4022). New fields are omitted when empty.
+        assert_eq!(legatum_core::RULES_VERSION, 199);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);

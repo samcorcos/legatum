@@ -686,8 +686,8 @@ describe('the screens', () => {
       expect([...m.rival_site, ...m.rival_deeds].join(' '), `${f} ${m.name}`).not.toMatch(/\byou(r|rs)?\b/i);
       expect(m.rival_deeds).toHaveLength(m.deeds.length);
     }
-    const far = missionTree('India')!.missions.find((m) => m.site.some((s) => s.includes('from your capital')))!;
-    await show(<MissionCardBody view={view} node={missionNode(view, 1, far)} tree={missionTree('India')!} mine={false} />);
+    const far = missionTree('Russia')!.missions.find((m) => m.site.some((s) => s.includes('from your capital')))!;
+    await show(<MissionCardBody view={view} node={missionNode(view, 1, far)} tree={missionTree('Russia')!} mine={false} />);
     expect(host.textContent).toContain('from their capital');
     expect(host.textContent!.replace(far.history, '')).not.toMatch(/\byour?\b/);
   });
