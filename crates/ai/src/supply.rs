@@ -665,6 +665,20 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, AirBudget, i32) {
             *spare.entry(r).or_default() += 1;
         }
         let inputs_ok = adjust_inputs(&mut spare, munitions_delta);
+        let pending = || {
+            view.cities
+                .iter()
+                .filter(|c| {
+                    c.owner == view.me
+                        && c.id != id
+                        && producing
+                            .get(&c.id)
+                            .copied()
+                            .unwrap_or_else(|| c.detail.as_ref().and_then(|d| d.producing))
+                            == item
+                })
+                .count() as i32
+        };
         let processor_ok = !industry
             || match item {
                 Some(ProductionItem::Building {
@@ -672,14 +686,16 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, AirBudget, i32) {
                 }) => industry::works_blocker(
                     spare.get(&Resource::Niter).copied().unwrap_or(0),
                     spare.get(&Resource::Coal).copied().unwrap_or(0),
-                    munitions_works_spare + munitions_delta,
+                    munitions_works_spare
+                        + munitions_delta
+                        + pending() * industry::MUNITIONS_PER_WORKS,
                 )
                 .is_none(),
                 Some(ProductionItem::Building {
                     building: legatum_core::BuildingKind::ChipFab,
                 }) => machines
                     .fab_inputs(&spare, -machine_delta, -steel_delta)
-                    .new_fab_blocker()
+                    .new_fab_blocker(pending())
                     .is_none(),
                 _ => true,
             };
@@ -692,6 +708,9 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, AirBudget, i32) {
             }
             machines.apply(next, &mut spare);
             if buy && industry {
+                if current == item && item.is_some_and(industry::is_processor) {
+                    producing.insert(id, None);
+                }
                 match item {
                     Some(ProductionItem::Building {
                         building: legatum_core::BuildingKind::MunitionsWorks,

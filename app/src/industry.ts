@@ -86,7 +86,11 @@ export function projectMicrochips(iv: IndustryView, delta: {
     : steel < required ? 'Machines need Steel from a working Forge'
     : iv.nuclear_fission ? 'Machines need 1 Oil'
     : 'each batch needs 1 Oil for Machines and 1 extra Oil until Nuclear Fission';
-  return { supply, committed, blocker: reason ? `Needs 1 Microchip: ${reason}.` : null };
+  const fabBlocker = silicon < fabs ? 'Needs 1 spare Silicon'
+    : Math.min(factories, steel) < fabs ? 'Needs spare Machines from a working Factory with Steel'
+    : oil >= fabs * (1 + extra) ? null
+    : iv.nuclear_fission ? 'Needs 1 spare Oil for Machines' : 'Needs 2 spare Oil, 1 for Machines and 1 for the Chip Fab';
+  return { supply, committed, fabBlocker, blocker: reason ? `Needs 1 Microchip: ${reason}.` : null };
 }
 
 const manufactured = (k: SupplyKind): k is ManufacturedGood =>

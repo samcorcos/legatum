@@ -2470,6 +2470,12 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                                     return false;
                                 }
                             }
+                            let pending = || {
+                                out.effective_producing
+                                    .iter()
+                                    .filter(|(id, item)| **id != c.id && **item == Some(q))
+                                    .count() as i32
+                            };
                             if industry && q == MUNITIONS_WORKS_ITEM {
                                 let Some(iv) = &view.industry else {
                                     return false;
@@ -2483,7 +2489,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                                                 - running_net.get(&r).copied().unwrap_or(0)
                                         })
                                 };
-                                let spare = running_munitions_works.len() as i32
+                                let spare = (running_munitions_works.len() as i32 + pending())
                                     * MUNITIONS_PER_WORKS
                                     - iv.munitions_used
                                     - iv.munitions_reserved
@@ -2540,7 +2546,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                                 inputs.oil +=
                                     running_added.get(&Resource::Oil).copied().unwrap_or(0);
                                 if q == CHIP_FAB_ITEM {
-                                    return inputs.new_fab_blocker().is_none();
+                                    return inputs.new_fab_blocker(pending()).is_none();
                                 }
                                 if inputs.capacity()
                                     <= iv.microchips_used

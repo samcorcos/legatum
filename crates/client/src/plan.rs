@@ -1148,6 +1148,7 @@ struct SimSupply {
     steel_supply: i32,
     steel_direct_used: i32,
     steel_reserved: i32,
+    pending_processors: BTreeMap<CityId, ProductionItem>,
     munitions_capacity: i32,
     munitions_used: i32,
     munitions_reserved: i32,
@@ -1497,6 +1498,15 @@ impl SimSupply {
             steel_supply,
             steel_direct_used,
             steel_reserved,
+            pending_processors: view
+                .cities
+                .iter()
+                .filter(|c| c.owner == view.me)
+                .filter_map(|c| {
+                    let item = c.detail.as_ref()?.producing?;
+                    industry::is_processor(item).then_some((c.id, item))
+                })
+                .collect(),
             munitions_capacity,
             munitions_used,
             munitions_reserved,
@@ -1550,10 +1560,16 @@ impl SimSupply {
 
     fn processor_blocked(
         &self,
+        city: CityId,
         item: ProductionItem,
         replaced: Option<ProductionItem>,
         returns_forge: bool,
     ) -> bool {
+        let pending = self
+            .pending_processors
+            .iter()
+            .filter(|(id, build)| **id != city && **build == item)
+            .count() as i32;
         let (blocked, inputs) = if matches!(
             item,
             ProductionItem::Building {
@@ -1571,7 +1587,9 @@ impl SimSupply {
                 industry::works_blocker(
                     self.spare[Resource::Niter as usize] + niter,
                     self.spare[Resource::Coal as usize],
-                    self.munitions_capacity - self.munitions_used - self.munitions_reserved,
+                    self.munitions_capacity + pending * industry::MUNITIONS_PER_WORKS
+                        - self.munitions_used
+                        - self.munitions_reserved,
                 )
                 .is_some(),
                 [Resource::Niter, Resource::Coal],
@@ -1581,7 +1599,9 @@ impl SimSupply {
             let steel = i32::from(replaced.is_some_and(industry::item_steel_need))
                 + i32::from(returns_forge) * industry::STEEL_PER_FORGE;
             (
-                self.fab_inputs(machine, steel).new_fab_blocker().is_some(),
+                self.fab_inputs(machine, steel)
+                    .new_fab_blocker(pending)
+                    .is_some(),
                 [Resource::Oil, Resource::Silicon],
             )
         };
@@ -1641,6 +1661,7 @@ impl SimSupply {
 
     fn reserve_item(
         &mut self,
+        city: CityId,
         rules: legatum_core::experiments::RuleExperiments,
         techs: &KindSet<TechId>,
         item: ProductionItem,
@@ -1648,6 +1669,9 @@ impl SimSupply {
     ) {
         if !self.has_supply {
             return;
+        }
+        if industry::is_processor(item) {
+            self.pending_processors.insert(city, item);
         }
         for r in resources::item_supply_resources_with(rules, techs, item)
             .into_iter()
@@ -1676,6 +1700,7 @@ impl SimSupply {
 
     fn release_item(
         &mut self,
+        city: CityId,
         rules: legatum_core::experiments::RuleExperiments,
         techs: &KindSet<TechId>,
         item: ProductionItem,
@@ -1684,6 +1709,7 @@ impl SimSupply {
         if !self.has_supply {
             return;
         }
+        self.pending_processors.remove(&city);
         for r in resources::item_supply_resources_with(rules, techs, item)
             .into_iter()
             .flatten()
@@ -1982,7 +2008,7 @@ impl SimSupply {
             return true;
         }
         if self.has_industry && industry::is_processor(item) {
-            return !self.processor_blocked(item, None, false);
+            return !self.processor_blocked(sim.view.id, item, None, false);
         }
         if self.has_industry && item == industry::PLANT {
             return sim.has_working_factory(view, techs)
@@ -3881,6 +3907,7 @@ fn sim_start_supply_blocked(
 ) -> bool {
     if supply.has_industry && supply.has_supply && industry::is_processor(item) {
         return supply.processor_blocked(
+            sim.view.id,
             item,
             sim.producing,
             sim.producing == Some(industry::PLANT)
@@ -4033,7 +4060,13 @@ fn advance_sim_queue(
             continue;
         }
         let diverts_steel = sim.can_divert_factory_steel(view, known_techs);
-        supply.reserve_item(view.rule_experiments, known_techs, item, diverts_steel);
+        supply.reserve_item(
+            sim.view.id,
+            view.rule_experiments,
+            known_techs,
+            item,
+            diverts_steel,
+        );
         let egypt = matches!(item, ProductionItem::Building { .. })
             && faction == Faction::Egypt
             && view.rule_experiments.egypt_construction();
@@ -4829,6 +4862,7 @@ fn raze_forecast_single_pass(
                             sim.province_pattern.clear();
                             if let Some(prev) = sim.producing {
                                 supply.release_item(
+                                    sim.view.id,
                                     view.rule_experiments,
                                     &known_techs,
                                     prev,
@@ -4918,9 +4952,21 @@ fn raze_forecast_single_pass(
                     }
                     let can_divert = sim.can_divert_factory_steel(view, &known_techs);
                     if let Some(prev) = sim.producing {
-                        supply.release_item(view.rule_experiments, &known_techs, prev, can_divert);
+                        supply.release_item(
+                            sim.view.id,
+                            view.rule_experiments,
+                            &known_techs,
+                            prev,
+                            can_divert,
+                        );
                     }
-                    supply.reserve_item(view.rule_experiments, &known_techs, *item, can_divert);
+                    supply.reserve_item(
+                        sim.view.id,
+                        view.rule_experiments,
+                        &known_techs,
+                        *item,
+                        can_divert,
+                    );
                     let egypt = matches!(item, ProductionItem::Building { .. })
                         && faction == Faction::Egypt
                         && view.rule_experiments.egypt_construction();
@@ -5026,10 +5072,22 @@ fn raze_forecast_single_pass(
                 if sim.producing != next {
                     let can_divert = sim.can_divert_factory_steel(view, &known_techs);
                     if let Some(prev) = sim.producing {
-                        supply.release_item(view.rule_experiments, &known_techs, prev, can_divert);
+                        supply.release_item(
+                            sim.view.id,
+                            view.rule_experiments,
+                            &known_techs,
+                            prev,
+                            can_divert,
+                        );
                     }
                     if let Some(item) = next {
-                        supply.reserve_item(view.rule_experiments, &known_techs, item, can_divert);
+                        supply.reserve_item(
+                            sim.view.id,
+                            view.rule_experiments,
+                            &known_techs,
+                            item,
+                            can_divert,
+                        );
                     }
                     let egypt = next.is_some_and(|item| {
                         matches!(item, ProductionItem::Building { .. })
@@ -5327,11 +5385,18 @@ fn raze_forecast_single_pass(
                 let was_active = is_non_unit && sim.producing == Some(*item);
                 if let ProductionItem::Unit { unit } = *item {
                     supply.add_unit(view.rule_experiments, unit);
-                } else if !was_active {
-                    supply.reserve_item(view.rule_experiments, &known_techs, *item, false);
+                } else if !was_active && !industry::is_processor(*item) {
+                    supply.reserve_item(
+                        sim.view.id,
+                        view.rule_experiments,
+                        &known_techs,
+                        *item,
+                        false,
+                    );
                 }
                 if is_non_unit {
                     if was_active {
+                        supply.pending_processors.remove(&sim.view.id);
                         sim.producing = None;
                         advance_sim_queue(
                             view,
@@ -5465,7 +5530,13 @@ fn raze_forecast_single_pass(
                 sim.province_programme = None;
                 sim.province_pattern.clear();
                 if let Some(prev) = sim.producing {
-                    supply.release_item(view.rule_experiments, &known_techs, prev, false);
+                    supply.release_item(
+                        sim.view.id,
+                        view.rule_experiments,
+                        &known_techs,
+                        prev,
+                        false,
+                    );
                 }
                 sim.switch_production_for(None, false);
                 sim.production_queue.clear();
@@ -6130,7 +6201,7 @@ fn raze_forecast_single_pass(
                 best_improvement,
             );
             if let Some(item) = chosen {
-                supply.reserve_item(view.rule_experiments, &known_techs, item, false);
+                supply.reserve_item(c.id, view.rule_experiments, &known_techs, item, false);
                 let egypt = matches!(item, ProductionItem::Building { .. })
                     && faction == Faction::Egypt
                     && view.rule_experiments.egypt_construction();
@@ -6812,7 +6883,13 @@ fn raze_forecast_single_pass(
                     break;
                 }
                 let can_divert = sim.can_divert_factory_steel(view, &known_techs);
-                supply.release_item(view.rule_experiments, &known_techs, item, can_divert);
+                supply.release_item(
+                    sim.view.id,
+                    view.rule_experiments,
+                    &known_techs,
+                    item,
+                    can_divert,
+                );
                 sim.switch_production_for(None, false);
                 advance_sim_queue(
                     view,
@@ -6834,7 +6911,13 @@ fn raze_forecast_single_pass(
                 && sim_placement_blocked(view, &units, &aircraft_counts, air_cap, sim, &edits, item)
             {
                 let can_divert = sim.can_divert_factory_steel(view, &known_techs);
-                supply.release_item(view.rule_experiments, &known_techs, item, can_divert);
+                supply.release_item(
+                    sim.view.id,
+                    view.rule_experiments,
+                    &known_techs,
+                    item,
+                    can_divert,
+                );
                 sim.switch_production_for(None, false);
                 sim.production_queue.insert(0, item);
                 advance_sim_queue(
@@ -7042,6 +7125,7 @@ fn raze_forecast_single_pass(
                             BuildingKind::Factory,
                         );
                         let factory_online = sim.factory_online(view);
+                        supply.pending_processors.remove(&sim.view.id);
                         supply.complete_item(
                             producing,
                             d.resistance > 0,
@@ -8299,6 +8383,19 @@ mod tests {
             };
             let (rules, techs) = (view.rule_experiments, &s.player(me).techs);
             let supply = SimSupply::from_view(&view, None, false);
+            if industry {
+                for building in [BuildingKind::MunitionsWorks, BuildingKind::ChipFab] {
+                    let item = ProductionItem::Building { building };
+                    assert_eq!(
+                        sim_start_supply_blocked(&view, rules, techs, &sim, item, &supply),
+                        resources::start_blocker(&s, c, item).is_some()
+                    );
+                    assert_eq!(
+                        supply.can_supply_buy(&view, rules, techs, &sim, item),
+                        resources::buy_blocker(&s, c, item).is_none()
+                    );
+                }
+            }
             let blocked = sim_start_supply_blocked(&view, rules, techs, &sim, factory, &supply);
             assert_eq!(!blocked, start, "industry={industry} iron={iron}");
             assert_eq!(

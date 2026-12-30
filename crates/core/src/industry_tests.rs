@@ -3323,6 +3323,17 @@ fn processors_need_spare_delivered_inputs_at_start_and_purchase() {
     check(&s, fab, false);
     s.player_mut(owner).techs.insert(TechId::NuclearFission);
     check(&s, fab, true);
+    let second = CityId(3);
+    s.cities.insert(
+        second,
+        bare_city(3, owner, Hex::from_offset(3, 10), false, 8),
+    );
+    for item in [works, fab] {
+        s.cities.get_mut(&second).unwrap().producing = Some(item);
+        check(&s, item, false);
+        assert!(resources::buy_blocker(&s, &s.cities[&second], item).is_none());
+    }
+    s.cities.get_mut(&second).unwrap().producing = None;
     s.cities.get_mut(&city).unwrap().producing = Some(ProductionItem::Building {
         building: BuildingKind::FertilizerWorks,
     });
