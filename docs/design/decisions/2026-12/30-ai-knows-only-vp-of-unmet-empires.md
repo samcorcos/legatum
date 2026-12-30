@@ -13,6 +13,7 @@
 - Hard still prepares for an early rush. It guards its capital when the chance that an unmet empire plays a rush-capable people reaches `rush_prior_percent`. A player can work out the same chance.
 - Search draws the peoples of unmet empires at random for each sampled world.
 - Easy and Normal change too. Their recorded results move once, because the rule is about fairness, not strength.
+- Hard is slightly weaker for now, and the human gate failed. The maintainer accepted that loss for this change only (2026-12-30: "sure that seems fine to me"). [Numbers and the question he answered](../../../status/ai-landings/2026-12/30-only-vp-of-unmet-empires.md).
 
 **Why:** Principle 2 of the AI empires charter: the AI "may use only what a player in its seat could see on screen, including about empires it has not met". Before this, Hard knew from turn 1 whether Sparta was in the game.
 
