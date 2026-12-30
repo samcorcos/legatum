@@ -24,8 +24,11 @@ export function UnitsInside({ view, action }: { view: PlayerView; action: Diplom
     if (u.owner === view.me) useGame.getState().select({ kind: 'unit', id: u.id });
     useGame.getState().jumpTo(u.pos, true);
   };
+  const mine = units.filter((u) => u.owner === view.me).length;
   return <div className="units-inside" data-testid="units-inside">
-    <p>Move them out first, or disband them.</p>
+    <p>{mine === units.length ? 'Move them out first, or disband them.'
+      : mine ? 'Each player must move their own units out or disband them.'
+        : 'Your teammate must move their units out or disband them.'}</p>
     <ul>{units.map((u) => {
       const owner = view.players.find((p) => p.id === u.owner);
       const whose = u.owner === view.me ? 'Your' : upperFirst(possessiveName(withThe(empireOfPlayer(view, u.owner))));

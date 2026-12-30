@@ -179,32 +179,38 @@ describe('rivalWin', () => {
     const with_ = (p: typeof pact & { launched?: number }): PlayerView => ({ ...v, diplomacy: { ...v.diplomacy, pact: p } });
     expect(pactAgainst(with_(pact), 2)).toBeNull();
     expect(pactLine(v, pact)).toBeNull();
-    expect(pactLine(v, { ...pact, members: [2], strength: 410 })).toMatch(/^Coalition: .+\. Army points near them: 410\u00a0of\u00a01,160\. Army points only count with two members\.$/);
+    expect(pactLine(v, { ...pact, members: [2], strength: 410 })).toMatch(/^Coalition: .+\. Pledged army points near them: 410\u00a0of\u00a01,160\. Army points only count with two members\.$/);
     const joined = { ...pact, members: [v.team, 2], strength: 820 };
-    expect(pactLine(v, joined)).toMatch(/^Coalition: you, .+\. Army points near them: 820\u00a0of\u00a01,160\.$/);
+    expect(pactLine(v, joined)).toMatch(/^Coalition: you, .+\. Pledged army points near them: 820\u00a0of\u00a01,160\.$/);
     // Launched: who is at War with the target, and a member admitted since, still to declare.
     const war = (a: number, b: number) => ({ ...v.diplomacy.relations[0], a: Math.min(a, b), b: Math.max(a, b), state: 'War' as const });
     const fighting = (...pairs: [number, number][]): PlayerView => ({ ...v, diplomacy: { ...v.diplomacy, relations: [...v.diplomacy.relations.filter((r) => !pairs.some(([a, b]) => (r.a === a && r.b === b) || (r.a === b && r.b === a))), ...pairs.map(([a, b]) => war(a, b))] } });
     const launched = { ...joined, launched: 30 };
     expect(pactLine(fighting([v.team, 1], [2, 1]), launched)).toMatch(/^The coalition is at War with them: you, .+\.$/);
     expect(pactLine(fighting([2, 1]), launched)).toMatch(/^The coalition is at War with them: .+\. You declare War next turn\.$/);
+    // Held back by your own units (or a truce), you aren't told that you declare; the others may be held back too.
+    const held = fighting([2, 1]);
+    const declareWar = { order: { type: 'DeclareWar' as const, against: 1 }, effective_turn: v.turn, cost: 0, blocked_reason: 'You have units in their territory' };
+    const heldBack = { ...held, diplomacy: { ...held.diplomacy, actions: [declareWar] } };
+    expect(pactLine(heldBack, launched)).toMatch(/^The coalition is at War with them: .+\. You can't declare War on them yet\.$/);
+    expect(pactLine(fighting([v.team, 1]), launched)).toMatch(/^The coalition is at War with them: you\. Still to declare War: .+\.$/);
     // Two members not met are counted once, after those the viewer knows.
     const strangers = { ...v, diplomacy: { ...v.diplomacy, met: [], relations: [] } };
     expect(pactLine(strangers, { ...joined, members: [2, 3, v.team] })).toMatch(/^Coalition: you, 2 unknown empires\. /);
     expect(pactLine(strangers, joined)).toMatch(/^Coalition: you, an unknown empire\. /);
-    expect(pactAgainstYouLine(strangers, { ...pact, target: v.team, members: [2, 3], launched: 30 })!.head).toBe('The coalition declares War on you next turn: 2 unknown empires.');
+    expect(pactAgainstYouLine(strangers, { ...pact, target: v.team, members: [2, 3], launched: 30 })!.head).toBe('Coalition against you: 2 unknown empires.');
     // The leader sees the coalition against it; nobody else gets that line.
     expect(pactAgainstYouLine(v, joined)).toBeNull();
     const mine = { ...pact, target: v.team, members: [1, 2], strength: 820 };
-    expect(pactAgainstYouLine(v, mine)).toEqual({ head: expect.stringMatching(/^Coalition against you: the? ?.+\.$/), detail: 'Their army points near you: 820\u00a0of\u00a01,160.' });
-    expect(pactAgainstYouLine(v, { ...mine, members: [1] })!.detail).toBe('Their army points near you: 820\u00a0of\u00a01,160. Army points only count with two members.');
+    expect(pactAgainstYouLine(v, mine)).toEqual({ head: expect.stringMatching(/^Coalition against you: the? ?.+\.$/), detail: 'Their pledged army points near you: 820\u00a0of\u00a01,160.' });
+    expect(pactAgainstYouLine(v, { ...mine, members: [1] })!.detail).toBe('Their pledged army points near you: 820\u00a0of\u00a01,160. Army points only count with two members.');
     expect(pactAgainstYouLine(fighting([1, v.team], [2, v.team]), { ...mine, launched: 30 })).toEqual({ head: expect.stringMatching(/^The coalition is at War with you: .+\.$/), detail: null });
-    expect(pactAgainstYouLine(fighting([1, v.team]), { ...mine, launched: 30 })!.detail).toMatch(/^Declaring War next turn: .+\.$/);
+    expect(pactAgainstYouLine(fighting([1, v.team]), { ...mine, launched: 30 })!.detail).toMatch(/^Still to declare War: .+\.$/);
     // Launched with nobody at War yet: one line, the names once.
-    expect(pactAgainstYouLine(v, { ...mine, launched: 30 })).toEqual({ head: expect.stringMatching(/^The coalition declares War on you next turn: [^:]+\.$/), detail: null });
+    expect(pactAgainstYouLine(v, { ...mine, launched: 30 })).toEqual({ head: expect.stringMatching(/^Coalition against you: [^:]+\.$/), detail: 'Members who can declare War will do so next turn.' });
     // The leader's Declare War plate warns that War on a member brings in the rest; not once it has launched, nor on a non-member.
     const leader = { ...v, diplomacy: { ...v.diplomacy, pact: mine } };
-    expect(pactLaunchLine(leader, 1)).toMatch(/^The rest of the coalition declares War on you too: [^,]+\.$/);
+    expect(pactLaunchLine(leader, 1)).toMatch(/^The coalition against you also includes [^,]+\. Members who can declare War will join the fight\.$/);
     expect(pactLaunchLine({ ...leader, diplomacy: { ...leader.diplomacy, pact: { ...mine, launched: 30 } } }, 1)).toBeNull();
     expect(pactLaunchLine({ ...leader, diplomacy: { ...leader.diplomacy, pact: { ...mine, members: [2] } } }, 1)).toBeNull();
     expect(pactLaunchLine({ ...leader, diplomacy: { ...leader.diplomacy, pact: { ...mine, members: [1] } } }, 1)).toBeNull();
@@ -219,6 +225,7 @@ describe('rivalWin', () => {
       : x.team === two[1] ? { ...x, vp: 10, target: 10, victory_hold: { turns_held: 1, turns_needed: 10 } } : x)) };
     expect(nearestRival(ranked)?.team).toBe(two[1]);
     // The Join tooltip never builds a possessive from a people's name.
+    expect(pactRule(v, { ...pact, target: 2 })).toMatch(/^Free\. Members who can declare War /);
     expect(pactRule(v, { ...pact, target: 2 })).not.toMatch(/s's\b/);
   });
 });

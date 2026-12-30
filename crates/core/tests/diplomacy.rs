@@ -2981,7 +2981,7 @@ fn surprise_war_validation_matches_resolution_across_defensive_entrant_cases() {
                 s.map.get_mut(h(4, 3)).unwrap().improved = true;
                 let u = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(4, 3));
                 // Only a unit the borders grew over can be inside as the War starts (rules 200).
-                s.diplomacy.as_mut().unwrap().grown_over.insert(u);
+                s.diplomacy.as_mut().unwrap().grown_over.insert(u, h(4, 3));
                 (war(1), Order::Pillage { unit: u }, false, true)
             }
             ActionKind::AirStrike => {
@@ -4093,4 +4093,112 @@ fn the_refusal_never_moves_with_what_the_player_cannot_see() {
     spawn_unit(&mut hidden, PlayerId(1), UnitKind::Spearman, h(12, 1));
     spawn_unit(&mut hidden, PlayerId(2), UnitKind::Spearman, h(6, 1));
     assert_eq!(view(&s), view(&hidden));
+}
+
+/// A unit that walks onto land bought earlier the same turn walked in: only whoever stood there
+/// when the land changed hands is let off.
+#[test]
+fn walking_onto_land_bought_the_same_turn_refuses_a_betrayal_and_keeps_the_gold_and_alliance() {
+    let mut s = alliance(&rich(game(&[0, 1])), 0, 1);
+    let unit = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(5, 8));
+    let city = *s.cities.iter().find(|(_, c)| c.pos == h(5, 11)).unwrap().0;
+    let to = h(5, 9);
+    let buy = Order::BuyTile { city, tile: to };
+    let march = walk(unit, to);
+    assert!(validate_orders(&s, PlayerId(1), std::slice::from_ref(&buy)).is_empty());
+    assert!(validate_orders(&s, PlayerId(0), &[betray(1), march.clone()]).is_empty());
+    let (quiet, _) = step(&s, &[(0, vec![march.clone()]), (1, vec![buy.clone()])]);
+    let (tried, events) = step(&s, &[(0, vec![betray(1), march]), (1, vec![buy.clone()])]);
+    assert_eq!(tried.map.get(to).unwrap().owner, Some(PlayerId(1)));
+    assert_eq!(tried.units[&unit].pos, to);
+    assert_eq!(failed(&events, 0), [INSIDE]);
+    assert_eq!(tried.players[0].gold, quiet.players[0].gold);
+    assert_eq!(rel(&tried, 0, 1).state, RelationState::Alliance);
+    assert_eq!(rel(&tried, 0, 1), rel(&quiet, 0, 1));
+    assert_eq!(blocked(&tried, 0, &betray(1)).as_deref(), Some(INSIDE));
+
+    // Already standing there when it is bought, the same unit holds nothing up.
+    s.units.get_mut(&unit).unwrap().pos = to;
+    let (next, events) = step(&s, &[(0, vec![betray(1)]), (1, vec![buy])]);
+    assert_eq!(next.map.get(to).unwrap().owner, Some(PlayerId(1)));
+    assert_eq!(failed(&events, 0), [""; 0]);
+    assert!(at_war(&next, 0, 1));
+}
+
+#[test]
+fn walking_onto_land_bought_the_same_turn_fails_an_accepted_call_too() {
+    let s = alliance(&rich(game(&[0, 1, 2])), 0, 1);
+    let (mut s, _) = step(&s, &[(0, vec![war(2)])]);
+    open_both_ways(&mut s, 1, 2);
+    let call = calls_for(&s, 1).remove(0);
+    let unit = spawn_unit(&mut s, PlayerId(1), UnitKind::Spearman, h(10, 8));
+    let city = *s.cities.iter().find(|(_, c)| c.pos == h(10, 11)).unwrap().0;
+    let to = h(10, 9);
+    let buy = Order::BuyTile { city, tile: to };
+    let (s, events) = step(
+        &s,
+        &[(1, vec![join(&call), walk(unit, to)]), (2, vec![buy])],
+    );
+    assert_eq!(s.units[&unit].pos, to);
+    assert_eq!(s.map.get(to).unwrap().owner, Some(PlayerId(2)));
+    assert_eq!(failed(&events, 1).len(), 1);
+    assert!(!at_war(&s, 1, 2));
+    assert_eq!(calls_for(&s, 1), std::slice::from_ref(&call));
+}
+
+/// Land claimed after the turn's moves catches a unit that arrived on it this turn, and walking
+/// off and back again ends the exemption.
+#[test]
+fn land_claimed_after_a_unit_arrived_grew_over_it_until_it_leaves() {
+    let mut s = game(&[0, 1]);
+    open_both_ways(&mut s, 0, 1);
+    let unit = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(8, 6));
+    let settler = spawn_unit(&mut s, PlayerId(1), UnitKind::Settler, h(8, 4));
+    let found = Order::FoundCity { unit: settler };
+    let (s, _) = step(&s, &[(0, vec![walk(unit, h(8, 5))]), (1, vec![found])]);
+    assert_eq!(s.units[&unit].pos, h(8, 5));
+    assert_eq!(s.map.get(h(8, 5)).unwrap().owner, Some(PlayerId(1)));
+    assert_eq!(blocked(&s, 0, &war(1)), None);
+    let (s, _) = step(&s, &[(0, vec![walk(unit, h(8, 6))])]);
+    let (s, _) = step(&s, &[(0, vec![walk(unit, h(8, 5))])]);
+    assert_eq!(s.units[&unit].pos, h(8, 5));
+    assert_eq!(blocked(&s, 0, &war(1)).as_deref(), Some(INSIDE));
+}
+
+/// The refusal names the owner and the land of the same units, those in the target's land first.
+#[test]
+fn the_refusal_names_whose_units_stand_in_the_land_it_names() {
+    // Players 0 and 1 share a team; 3 is allied with 2 and would defend it.
+    let mut s = game(&[0, 0, 1, 2]);
+    for r in &mut s.diplomacy.as_mut().unwrap().relations {
+        if r.between(TeamId(1), TeamId(2)) {
+            r.state = RelationState::Alliance;
+        }
+    }
+    hold_land(&mut s, 2, h(6, 5));
+    hold_land(&mut s, 3, h(12, 5));
+    let own = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(12, 5));
+    let mates = spawn_unit(&mut s, PlayerId(1), UnitKind::Spearman, h(6, 5));
+    assert_eq!(
+        blocked(&s, 0, &war(1)).as_deref(),
+        Some("You can't declare War while your teammate has units in their territory")
+    );
+    assert_eq!(blocked(&s, 1, &war(1)).as_deref(), Some(INSIDE));
+    assert_eq!(units_listed(&s, 0, &war(1)), [own, mates]);
+    s.units.get_mut(&own).unwrap().pos = h(6, 4);
+    for player in [0, 1] {
+        assert_eq!(
+            blocked(&s, player, &war(1)).as_deref(),
+            Some("You can't declare War while you and your teammate have units in their territory")
+        );
+    }
+    // Both in the defender's land: the same rule for the land that is named.
+    s.units.get_mut(&own).unwrap().pos = h(12, 5);
+    s.units.get_mut(&mates).unwrap().pos = h(12, 4);
+    let reason = blocked(&s, 0, &war(1)).unwrap();
+    assert!(
+        reason.starts_with("You can't declare War while you and your teammate have units in ")
+            && reason.ends_with("would defend them"),
+        "{reason}"
+    );
 }

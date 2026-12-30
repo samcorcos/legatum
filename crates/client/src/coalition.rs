@@ -424,15 +424,25 @@ pub fn pact_line(view: &PlayerView, pact: &PactView) -> Option<String> {
                 list(&fighting)
             ));
         }
-        if still.len() == 1 && still[0] == view.team {
-            parts.push("You declare War next turn.".into());
-        } else if !still.is_empty() {
-            parts.push(format!("Declaring War next turn: {}.", list(&still)));
+        let others: Vec<TeamId> = still.iter().copied().filter(|t| *t != view.team).collect();
+        if !others.is_empty() {
+            parts.push(format!("Still to declare War: {}.", list(&others)));
+        }
+        if others.len() < still.len() {
+            let blocked = view.diplomacy.actions.iter().any(|a| {
+                matches!(a.order, Order::DeclareWar { against, breach: false } if against == pact.target)
+                    && a.blocked_reason.is_some()
+            });
+            parts.push(if blocked {
+                "You can't declare War on them yet.".into()
+            } else {
+                "You declare War next turn.".into()
+            });
         }
         return Some(parts.join(" "));
     }
     Some(format!(
-        "Coalition: {}. Army points near them: {}.{}",
+        "Coalition: {}. Pledged army points near them: {}.{}",
         list(&pact.members),
         pact_figure(pact),
         pact_two_note(pact)

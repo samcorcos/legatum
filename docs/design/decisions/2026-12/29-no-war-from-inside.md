@@ -16,8 +16,8 @@ User, 29 December 2026 (issue 4136): “In Civilization, if you have open border
 **Three hard cases:**
 
 - **A unit with no way out** doesn't free its owner from the rule. Disband is the last resort, also inside an ally's city. An exemption for “stuck” units would bring the ambush back: wall your own army in and declare.
-- **Borders that grow over a unit** don't count until that unit moves. Only the rival can claim that land, so an attacker can't arrange it, and a rival can't block a War by growing its borders.
-- **A coalition** launches without a member whose units are inside. That member adds no strength, drops out as anyone not at War does, and can pledge again once it is clear. The others aren't told why, because that would reveal where its units are.
+- **Borders that grow over a unit** don't count until that unit moves. Only the rival can claim that land, so an attacker can't arrange it, and a rival can't block a War by growing its borders. A unit that walks onto land claimed earlier the same turn walked in, so it counts.
+- **A coalition** launches without a member whose units are inside. That member adds no strength, drops out as anyone not at War does, and can pledge again once it is clear. The others aren't told why, because that would reveal where its units are. So the race panel calls the coalition's army points pledged, and says only that members who can declare War will join.
 
 **Left out:** ejecting units, a truce after closing borders, and a countdown before the War starts. Each moves units by magic or slows every War down to fix this one case.
 

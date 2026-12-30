@@ -1314,4 +1314,32 @@ mod tests {
                 .at_war(team(B), team(LEADER))
         );
     }
+
+    /// The forecast can't say which pledged members will be held back by their own units, as
+    /// that would give them away: the same public coalition can launch with or without B.
+    #[test]
+    fn the_same_public_coalition_launches_with_or_without_a_hidden_blocker() {
+        let state = race();
+        let (mut clear, _) = turn(&state, &[join(A), join(B)]);
+        army(&mut clear, A, 4, 3);
+        army(&mut clear, B, 20, 3);
+        let mut held = clear.clone();
+        let id = *held.units.iter().find(|(_, u)| u.owner == B).unwrap().0;
+        held.units.get_mut(&id).unwrap().pos = Hex::from_offset(13, 5);
+        for seat in [LEADER, A] {
+            let pact = |s: &GameState| crate::view::player_view(s, seat).diplomacy.pact.clone();
+            assert!(pact(&clear).is_some());
+            assert_eq!(pact(&clear), pact(&held), "{seat:?} isn't told");
+        }
+        let attack = Order::DeclareWar {
+            against: team(A),
+            breach: false,
+        };
+        for (state, joins) in [(clear, true), (held, false)] {
+            let (after, _) = turn(&state, &[(LEADER, attack.clone())]);
+            let d = after.diplomacy.as_ref().unwrap();
+            assert!(d.at_war(team(A), team(LEADER)));
+            assert_eq!(d.at_war(team(B), team(LEADER)), joins);
+        }
+    }
 }

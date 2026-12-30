@@ -1079,7 +1079,7 @@ fn ally_deterrence_game(ally_near: bool, allied: bool) -> GameState {
         .units
         .iter()
         .filter(|(_, u)| u.owner == PlayerId(0))
-        .map(|(id, _)| *id))
+        .map(|(id, u)| (*id, u.pos)))
     .collect::<Vec<_>>();
     s.diplomacy.as_mut().unwrap().grown_over.extend(army);
     if allied {

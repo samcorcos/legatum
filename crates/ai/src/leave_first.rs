@@ -13,9 +13,6 @@ use legatum_core::{Hex, Order, TeamId, UnitId};
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 
-/// How far to look for a tile outside the land.
-const SEARCH_RADIUS: i32 = 12;
-
 /// Declaring War or answering a call to arms: the choices the planner may make early. An
 /// Alliance that would start a War stays blocked, as its other side can't wait for us.
 fn starts_war(order: &Order) -> bool {
@@ -85,8 +82,9 @@ fn enemies(view: &PlayerView, action: &DiplomaticAction) -> BTreeSet<TeamId> {
     action
         .new_wars
         .iter()
-        .filter(|w| w.team == view.team)
-        .map(|w| w.enemy)
+        // Whoever defends the target joins against us, so its land is no way out either.
+        .filter(|w| w.enemy == view.team)
+        .map(|w| w.team)
         .chain(target)
         .collect()
 }
@@ -163,12 +161,16 @@ pub(crate) fn leave_first(view: &PlayerView, plan: Option<&PlanKind>, orders: &m
     });
 
     let ours = |u: &&UnitView| u.owner == view.me;
-    let waiting: Vec<&UnitView> = view
+    let mut waiting: Vec<&UnitView> = view
         .units
         .iter()
         .filter(ours)
         .filter(|u| leaving.contains(&u.id))
         .collect();
+    // The unit nearest a way out takes it first, so it never stands in another's way.
+    let nobody = BTreeSet::new();
+    let steps = |u: &UnitView| way_out(view, u, &enemy_teams, &nobody).map(|p| p.len());
+    waiting.sort_by_cached_key(|u| steps(u).unwrap_or(usize::MAX));
     let army_outside = view
         .units
         .iter()
@@ -202,14 +204,21 @@ pub(crate) fn leave_first(view: &PlayerView, plan: Option<&PlanKind>, orders: &m
                 queue.push_back(o);
             }
         }
-        // Walking out in time beats losing the unit; losing it beats losing the game to a rival
-        // whose land has no way out, as long as an army is left to fight with.
-        let too_late = |path: &Vec<Hex>| {
-            deadline.is_some_and(|left| path.len() as i32 > (left - 1).max(0) * u.max_moves.max(1))
-        };
-        let expendable = !u.military || army_outside > army_inside;
+        // Walking out in time beats losing the unit, and losing it beats losing the game to a
+        // rival, as long as most of the army is left to fight with. A unit with no way out at all
+        // would hold the War up for good, so any soldier outside is enough. One whose way out
+        // others take this turn only waits.
+        let sealed = route.is_none() && way_out(view, u, &enemy_teams, &nobody).is_none();
+        let late = (route.as_ref()).is_some_and(|p| {
+            deadline.is_some_and(|left| p.len() as i32 > (left - 1).max(0) * u.max_moves.max(1))
+        });
+        let left_to_fight = if sealed { 0 } else { army_inside };
+        let give_up = (sealed || late)
+            && leaving.contains(&u.id)
+            && (!u.military || army_outside > left_to_fight);
         orders.push(match route {
-            Some(path) if !(expendable && too_late(&path)) => {
+            _ if give_up => Order::DisbandUnit { unit: u.id },
+            Some(path) => {
                 let to = *path.last().expect("a way out has a step");
                 taken.insert(to);
                 Order::MoveUnitPath {
@@ -219,8 +228,7 @@ pub(crate) fn leave_first(view: &PlayerView, plan: Option<&PlanKind>, orders: &m
                     stop_on_block: true,
                 }
             }
-            _ if expendable => Order::DisbandUnit { unit: u.id },
-            _ => Order::SkipUnit { unit: u.id },
+            None => Order::SkipUnit { unit: u.id },
         });
     }
 }
@@ -249,47 +257,17 @@ fn way_out(
         .collect();
     let mut around = closed.clone();
     around.extend(view.units.iter().filter(|o| o.id != u.id).map(|o| o.pos));
-    shortest_out(view, u, enemies, taken, &around)
-        .or_else(|| shortest_out(view, u, enemies, taken, &closed))
-}
-
-fn shortest_out(
-    view: &PlayerView,
-    u: &UnitView,
-    enemies: &BTreeSet<TeamId>,
-    taken: &BTreeSet<Hex>,
-    closed: &BTreeSet<Hex>,
-) -> Option<Vec<Hex>> {
-    let mut best: Option<Vec<Hex>> = None;
-    for radius in 1..=SEARCH_RADIUS {
-        if best.as_ref().is_some_and(|b| b.len() as i32 <= radius) {
-            break;
-        }
-        let mut ring: Vec<Hex> = u
-            .pos
-            .within(radius)
-            .into_iter()
-            .filter(|h| h.distance(u.pos) == radius && !taken.contains(h))
-            .collect();
-        ring.sort_unstable();
-        for h in ring {
-            let free = view.tile(h).is_some_and(|t| {
-                t.terrain.is_some()
-                    && view.passage_allowed(view.me, u.kind, t.owner)
-                    && t.owner.is_none_or(|o| !enemies.contains(&view.team_of(o)))
-            }) && !closed.contains(&h)
-                && !view.units.iter().any(|o| o.pos == h);
-            if !free {
-                continue;
-            }
-            if let Some(path) = crate::path_avoiding(view, u.kind, u.pos, h, closed)
-                && best.as_ref().is_none_or(|b| path.len() < b.len())
-            {
-                best = Some(path);
-            }
-        }
-    }
-    best
+    let out = |h: Hex| {
+        view.tile(h).is_some_and(|t| {
+            t.terrain.is_some()
+                && view.passage_allowed(view.me, u.kind, t.owner)
+                && t.owner.is_none_or(|o| !enemies.contains(&view.team_of(o)))
+        }) && !taken.contains(&h)
+            && !closed.contains(&h)
+            && !view.units.iter().any(|o| o.pos == h)
+    };
+    crate::path_to_nearest(view, u.kind, u.pos, &around, out)
+        .or_else(|| crate::path_to_nearest(view, u.kind, u.pos, &closed, out))
 }
 
 #[cfg(test)]
@@ -433,7 +411,7 @@ mod tests {
             let step = h(7, 5);
             assert_eq!(at.distance(step), 1);
             let parked = spawn_unit(&mut s, ME, UnitKind::Spearman, step);
-            (s.diplomacy.as_mut().unwrap().grown_over).insert(parked);
+            (s.diplomacy.as_mut().unwrap().grown_over).insert(parked, step);
             if shut_in {
                 for t in at.neighbors() {
                     if t != step && t != h(9, 5) {
@@ -505,5 +483,187 @@ mod tests {
         let mut orders = vec![declare(), march.clone()];
         leave_first(&view, Some(&plan), &mut orders);
         assert_eq!(orders, [declare(), march], "and marches with it");
+    }
+
+    /// `open_land` with a rival ally: empire 2 owns every tile within three of `(9, 5)` and
+    /// defends empire 1; empire 3 is our ally. Our Spearman stands beside 2's city.
+    fn defended() -> (GameState, UnitId) {
+        let mut setup = GameSetup::all_ai(5);
+        setup.width = 30;
+        setup.height = 14;
+        setup.players.truncate(4);
+        for (i, p) in setup.players.iter_mut().enumerate() {
+            p.team = TeamId(i as u8);
+        }
+        let mut s = blank_game(&setup, Map::new(30, 14, Terrain::Grassland));
+        for (p, at) in [(0, h(2, 5)), (1, h(20, 5)), (2, h(9, 5)), (3, h(26, 10))] {
+            let settler = spawn_unit(&mut s, PlayerId(p), UnitKind::Settler, at);
+            legatum_core::rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        }
+        for at in h(9, 5).within(3) {
+            s.map.get_mut(at).unwrap().owner = Some(PlayerId(2));
+        }
+        let teams = s.teams();
+        let d = s.diplomacy.as_mut().unwrap();
+        d.meet_all(&teams);
+        d.open_borders
+            .extend([(TeamId(0), TeamId(2)), (TeamId(2), TeamId(0))]);
+        for r in &mut d.relations {
+            if r.between(TeamId(1), TeamId(2)) || r.between(TeamId(0), TeamId(3)) {
+                r.state = legatum_core::diplomacy::RelationState::Alliance;
+            }
+        }
+        for r in 2..6 {
+            spawn_unit(&mut s, ME, UnitKind::Spearman, h(4, r));
+        }
+        for i in 0..s.map.len() {
+            s.players[0].explored.set(i);
+        }
+        s.players[0].gold = 500;
+        let unit = spawn_unit(&mut s, ME, UnitKind::Spearman, h(8, 5));
+        (s, unit)
+    }
+
+    /// The way out leads clear of every empire the War would bring in, not only its target.
+    #[test]
+    fn a_withdrawal_leaves_the_land_of_the_targets_defenders_too() {
+        for call in [false, true] {
+            let (mut s, unit) = defended();
+            let mut order = declare();
+            if call {
+                s = resolve_turn(&s, &BTreeMap::from([(PlayerId(3), vec![declare()])])).0;
+                let calls = player_view(&s, ME).diplomacy.calls.clone();
+                let call = calls.iter().find(|c| c.target == TeamId(1)).unwrap();
+                order = Order::RespondToProposal {
+                    proposal: call.id,
+                    accept: true,
+                    explanation: None,
+                };
+            }
+            for turn in 0.. {
+                assert!(turn < 4, "call {call}: still held up");
+                let view = player_view(&s, ME);
+                let mut orders = vec![order.clone()];
+                leave_first(&view, None, &mut orders);
+                assert!(validate_orders(&s, ME, &orders).is_empty(), "{orders:?}");
+                for o in &orders {
+                    if let Order::MoveUnitPath { to, .. } = o {
+                        assert_eq!(s.map.get(*to).unwrap().owner, None, "call {call}");
+                    }
+                }
+                let goes = orders.contains(&order);
+                s = resolve_turn(&s, &BTreeMap::from([(ME, orders)])).0;
+                if goes {
+                    break;
+                }
+            }
+            assert!(s.at_war(ME, RIVAL) && s.at_war(ME, PlayerId(2)));
+            assert_ne!(
+                s.map.get(s.units[&unit].pos).unwrap().owner,
+                Some(PlayerId(2))
+            );
+        }
+    }
+
+    /// Mountains on every tile within one of `open` except `open` itself and the rival's city.
+    fn wall_in(s: &mut GameState, open: &[Hex]) {
+        for at in open.iter().flat_map(|h| h.neighbors()) {
+            if !open.contains(&at) && at != h(9, 5) {
+                s.map.get_mut(at).unwrap().terrain = Terrain::Mountains;
+            }
+        }
+    }
+
+    fn keep_one_at_home(s: &mut GameState) {
+        let home: Vec<UnitId> = s.units.keys().copied().skip(1).collect();
+        for id in home {
+            s.units.remove(&id);
+        }
+        assert_eq!(s.units.len(), 1);
+    }
+
+    fn about_to_win(view: &mut PlayerView, turns_needed: u32) {
+        view.standings = view
+            .standings
+            .iter()
+            .cloned()
+            .map(|mut t| {
+                if t.team == TeamId(1) {
+                    t.vp = t.target;
+                    t.victory_hold = Some(legatum_core::view::VictoryHold {
+                        turns_held: 1,
+                        turns_needed,
+                    });
+                }
+                t
+            })
+            .collect::<Vec<_>>()
+            .into();
+    }
+
+    /// One soldier outside is enough to give up a sealed-in one for; with none, it waits.
+    #[test]
+    fn a_sealed_unit_is_given_up_while_any_soldier_stands_outside() {
+        let mut s = open_land();
+        keep_one_at_home(&mut s);
+        let id = spawn_unit(&mut s, ME, UnitKind::Spearman, h(8, 5));
+        wall_in(&mut s, &[h(8, 5)]);
+        let mut held = player_view(&s, ME);
+        about_to_win(&mut held, 9);
+        let mut orders = vec![declare()];
+        leave_first(&held, None, &mut orders);
+        assert_eq!(orders, [Order::DisbandUnit { unit: id }], "in a hold too");
+        let (turns, after) = turns_to_war(s.clone());
+        assert_eq!(turns, 2);
+        assert!(!after.units.contains_key(&id));
+
+        s.units.retain(|u, _| *u == id);
+        let mut orders = vec![declare()];
+        leave_first(&player_view(&s, ME), None, &mut orders);
+        assert_eq!(orders, [Order::SkipUnit { unit: id }], "the last soldier");
+    }
+
+    /// Another unit taking the only free tile this turn is not a reason to give one up.
+    #[test]
+    fn a_unit_whose_exit_another_takes_this_turn_waits() {
+        let mut s = open_land();
+        let (inner, outer, exit) = (h(8, 5), h(7, 5), h(6, 5));
+        let back = spawn_unit(&mut s, ME, UnitKind::Spearman, inner);
+        let front = spawn_unit(&mut s, ME, UnitKind::Spearman, outer);
+        wall_in(&mut s, &[inner, outer, exit]);
+        let mut orders = vec![declare()];
+        leave_first(&player_view(&s, ME), None, &mut orders);
+        assert!(
+            orders.contains(&Order::SkipUnit { unit: back }),
+            "{orders:?}"
+        );
+        assert!(orders.iter().any(
+            |o| matches!(o, Order::MoveUnitPath { unit, to, .. } if *unit == front && *to == exit)
+        ));
+        // With open ground past the exit, both walk out and nobody is lost.
+        s.map.get_mut(h(5, 5)).unwrap().terrain = Terrain::Grassland;
+        let (_, s) = turns_to_war(s);
+        assert!(s.units.contains_key(&back) && s.units.contains_key(&front));
+    }
+
+    /// A way out farther than a dozen tiles is slow, not sealed.
+    #[test]
+    fn a_far_way_out_is_walked() {
+        let mut s = open_land();
+        for i in 0..s.map.len() {
+            let at = s.map.hex_at(i);
+            if at.distance(h(2, 5)) > 1 {
+                s.map.get_mut(at).unwrap().owner = Some(RIVAL);
+            }
+        }
+        let far = h(18, 5);
+        let id = spawn_unit(&mut s, ME, UnitKind::Spearman, far);
+        let mut orders = vec![declare()];
+        leave_first(&player_view(&s, ME), None, &mut orders);
+        let path = orders.iter().find_map(|o| match o {
+            Order::MoveUnitPath { unit, path, .. } if *unit == id => Some(path.len()),
+            _ => None,
+        });
+        assert!(path.is_some_and(|steps| steps > 12), "{orders:?}");
     }
 }

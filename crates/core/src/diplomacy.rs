@@ -418,10 +418,10 @@ pub struct DiplomacyState {
     /// other's land at Peace (`GameState::passage_allowed`).
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub open_borders: BTreeSet<(TeamId, TeamId)>,
-    /// Units standing where another empire's borders grew over open land around them. They never
-    /// walked in, so they don't hold up their owner's War (`units_inside`) until they move.
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
-    pub grown_over: BTreeSet<crate::UnitId>,
+    /// Units that stood on open land as another empire claimed it, and the tile. They never walked
+    /// in, so they don't hold up their owner's War (`units_inside`) until they move.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub grown_over: BTreeMap<crate::UnitId, crate::Hex>,
     /// Active Gold-per-turn obligations from signed deals, in deterministic insertion order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gpt_deals: Vec<ActiveGptDeal>,
@@ -492,7 +492,7 @@ impl DiplomacyState {
             contacts: Some(BTreeSet::new()),
             calls: Vec::new(),
             open_borders: BTreeSet::new(),
-            grown_over: BTreeSet::new(),
+            grown_over: BTreeMap::new(),
             gpt_deals: Vec::new(),
             food_deals: Vec::new(),
             resource_deals: Vec::new(),
@@ -996,7 +996,7 @@ pub fn units_inside(
         .filter(|u| {
             !u.owner.is_barbarian()
                 && state.team_of(u.owner) == team
-                && !d.grown_over.contains(&u.id)
+                && d.grown_over.get(&u.id) != Some(&u.pos)
                 && land_team(state, u.pos).is_some_and(|t| enemies.contains(&t))
         })
         .map(|u| u.id)
@@ -1008,78 +1008,93 @@ fn land_team(state: &GameState, at: crate::Hex) -> Option<TeamId> {
     (!owner.is_barbarian()).then(|| state.team_of(owner))
 }
 
-/// Why `player` can't give `order` yet because of `units_inside`, in the player's words.
-fn units_inside_refusal(
+/// The units of `player`'s team that hold up `order` (`units_inside`) and why, in the player's
+/// words. None when no unit does.
+fn held_up(
     state: &GameState,
     d: &DiplomacyState,
     player: PlayerId,
     order: &Order,
-) -> Option<String> {
+) -> Option<(Vec<crate::UnitId>, String)> {
     let team = state.team_of(player);
     let units = units_inside(state, d, team, order);
-    let first = units.first()?;
+    let land = |id: &crate::UnitId| land_team(state, state.units[id].pos);
     let target = match order {
         Order::DeclareWar { against, .. } => Some(*against),
         Order::RespondToProposal { proposal, .. } => d.call(*proposal).map(|c| c.target),
         _ => None,
     };
-    let lands = |id: &crate::UnitId| land_team(state, state.units[id].pos);
     let act = match order {
         Order::DeclareWar { .. } => "declare War",
         _ if target.is_some() => "join this War",
         _ => "sign this Alliance",
     };
-    let who = if units.iter().any(|id| state.units[id].owner == player) {
-        "you have"
-    } else {
-        "your teammate has"
+    // One land is named, the target's if any unit is in it, with whose units stand there.
+    let first = land(units.first()?)?;
+    let named = target
+        .filter(|t| units.iter().any(|id| land(id) == Some(*t)))
+        .unwrap_or(first);
+    let owners = || {
+        let there = units.iter().filter(|id| land(id) == Some(named));
+        there.map(|id| state.units[id].owner)
     };
-    if target.is_some() && units.iter().any(|id| lands(id) == target) {
-        return Some(format!(
-            "You can't {act} while {who} units in their territory"
-        ));
-    }
-    let other = empire_label_seen(state, d, &[team], lands(first)?);
-    let why = if target.is_some() {
-        "would defend them"
-    } else {
-        "would be your enemy"
+    let who = match (owners().any(|o| o == player), owners().any(|o| o != player)) {
+        (true, true) => "you and your teammate have",
+        (true, false) => "you have",
+        _ => "your teammate has",
     };
-    Some(format!(
-        "You can't {act} while {who} units in {} territory: {other} {why}",
-        possessive_of(&other)
-    ))
+    let reason = if target == Some(named) {
+        format!("You can't {act} while {who} units in their territory")
+    } else {
+        let other = empire_label_seen(state, d, &[team], named);
+        let why = if target.is_some() {
+            "would defend them"
+        } else {
+            "would be your enemy"
+        };
+        format!(
+            "You can't {act} while {who} units in {} territory: {other} {why}",
+            possessive_of(&other)
+        )
+    };
+    Some((units, reason))
 }
 
-/// Keep `DiplomacyState::grown_over` true after a turn: a unit joins it when open land it stands
-/// on became another team's this turn, and leaves it once it moves or the land is no longer
-/// foreign. Safe to repeat in one turn.
-pub(crate) fn mark_grown_over(before: &GameState, after: &mut GameState) {
-    let Some(mut d) = after.diplomacy.take() else {
+/// Open land at `tile` is about to become `owner`'s: the units of other teams standing on it
+/// didn't walk in (`DiplomacyState::grown_over`). Land that already has an owner is walked into.
+pub(crate) fn grow_over(state: &mut GameState, tile: crate::Hex, owner: PlayerId) {
+    if state.map.get(tile).is_none_or(|t| t.owner.is_some()) {
+        return;
+    }
+    let Some(mut d) = state.diplomacy.take() else {
         return;
     };
-    let was = std::mem::take(&mut d.grown_over);
-    for u in after.units.values().filter(|u| !u.owner.is_barbarian()) {
-        if !land_team(after, u.pos).is_some_and(|t| t != after.team_of(u.owner)) {
-            continue;
-        }
-        let claimed_now = before.map.get(u.pos).is_some_and(|t| t.owner.is_none());
-        let stayed = before.units.get(&u.id).is_some_and(|b| b.pos == u.pos);
-        if claimed_now || (stayed && was.contains(&u.id)) {
-            d.grown_over.insert(u.id);
+    for u in state.units.values().filter(|u| u.pos == tile) {
+        if !u.owner.is_barbarian() && !state.same_team(u.owner, owner) {
+            d.grown_over.insert(u.id, tile);
         }
     }
-    after.diplomacy = Some(d);
+    state.diplomacy = Some(d);
+}
+
+/// End of turn: forget the units in `DiplomacyState::grown_over` that are gone or have moved, and
+/// those whose land is no longer another team's.
+pub(crate) fn prune_grown_over(state: &mut GameState) {
+    let Some(mut d) = state.diplomacy.take() else {
+        return;
+    };
+    d.grown_over.retain(|id, at| {
+        state.units.get(id).is_some_and(|u| {
+            u.pos == *at && land_team(state, *at).is_some_and(|t| t != state.team_of(u.owner))
+        })
+    });
+    state.diplomacy = Some(d);
 }
 
 pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result<(), String> {
     check_terms(state, player, order)?;
-    match state
-        .diplomacy
-        .as_ref()
-        .and_then(|d| units_inside_refusal(state, d, player, order))
-    {
-        Some(reason) => Err(reason),
+    match (state.diplomacy.as_ref()).and_then(|d| held_up(state, d, player, order)) {
+        Some((_, reason)) => Err(reason),
         None => Ok(()),
     }
 }
@@ -2153,18 +2168,17 @@ pub(crate) fn view_detail_with_public(
                 Some("The game has ended".into())
             } else if !state.player(me).alive {
                 Some("Your empire has been eliminated".into())
+            } else if let Err(reason) = check_terms(given, me, &order) {
+                Some(reason)
             } else {
-                check_order(given, me, &order).err()
+                (given.diplomacy.as_ref())
+                    .and_then(|d| held_up(given, d, me, &order))
+                    .map(|(units, reason)| {
+                        let order = order.clone();
+                        inside.push(UnitsInside { order, units });
+                        reason
+                    })
             };
-            if let Some(given_d) = given.diplomacy.as_ref()
-                && blocked_reason.is_some()
-                && blocked_reason == units_inside_refusal(given, given_d, me, &order)
-            {
-                inside.push(UnitsInside {
-                    units: units_inside(given, given_d, team, &order),
-                    order: order.clone(),
-                });
-            }
             let cost = order_cost(state, d, team, &order, effective);
             let (new_wars, calls, also_agree) = action_effects(state, d, team, &order);
             let upkeep = signed_kind(d, &order)
@@ -2956,7 +2970,6 @@ pub fn resolve_boundary(
     pre_sale: Option<&GameState>,
     events: &mut Vec<Event>,
 ) {
-    mark_grown_over(before, after);
     let Some(d) = after.diplomacy.as_ref() else {
         return;
     };
@@ -3196,7 +3209,7 @@ fn resolve_boundary_pass(
             continue;
         };
         // This War starts after the turn's movement, so a unit that walked in as a friend counts.
-        if let Some(reason) = units_inside_refusal(after, &exit_relations, *player, o) {
+        if let Some((_, reason)) = held_up(after, &exit_relations, *player, o) {
             failed_exits.insert((*team, *other));
             events.push(Event::OrderFailed {
                 player: *player,
@@ -3427,7 +3440,7 @@ fn resolve_boundary_pass(
                     // Units that walked in this turn hold up the answer; the call stays open for
                     // the rest of its window.
                     if call_void_reason(after, &d, &d.calls[i]).is_none()
-                        && let Some(reason) = units_inside_refusal(after, &d, player, &order)
+                        && let Some((_, reason)) = held_up(after, &d, player, &order)
                     {
                         events.push(Event::OrderFailed { player, reason });
                         continue;
