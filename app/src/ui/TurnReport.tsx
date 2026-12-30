@@ -319,21 +319,6 @@ export function TurnReport() {
                     {l.findResource && seatView?.diplomacy?.deals && <button className="btn" data-testid="report-find-resource" onClick={() => set({
                       diplomacyOpen: true, diplomacyTab: 'trade', dealsTab: 'buy', dealsResource: l.findResource!, reportOpen: false, techOpen: false,
                     })}>Find {l.findResource}</button>}
-                    {l.renewLease && seatView?.diplomacy?.deals && (() => {
-                      const partnerTeam = seatView.players.find((p) => p.id === l.renewLease!.from && p.alive)?.team;
-                      if (partnerTeam === undefined) return null;
-                      return <button className="btn" data-testid="report-renew-lease" onClick={() => set({
-                        diplomacyOpen: false,
-                        reportOpen: false,
-                        techOpen: false,
-                        diplomacyTakeover: {
-                          mode: 'deal',
-                          team: partnerTeam,
-                          kind: 'Trade',
-                          resources: [{ resource: l.renewLease!.resource, amount: -l.renewLease!.amount }],
-                        },
-                      })}>Renew</button>;
-                    })()}
                     {l.details.length > 0 && (
                       <div id={detailsId} className="rline-details" hidden={!isOpen}>
                         {l.details.map((d, k) => (

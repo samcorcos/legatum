@@ -51,11 +51,11 @@ it('lists only the technologies of this game’s own tree', () => {
   expect(listed()).toBe(treeTechs(true).length);
 });
 
-it('explains Steel: the technology, and with Industry the supply first', () => {
+it('explains Steel: the technology, and with Industry the material first', () => {
   expect(find('steel')[0]).toMatchObject({ label: 'Steel', detail: expect.stringContaining('Technology') });
   load(true);
-  expect(find('steel')[0]).toMatchObject({ label: 'Steel', detail: 'Industry supply' });
-  expect(find('steel')[0]!.text!.join(' ')).toContain('Factory');
+  expect(find('steel')[0]).toMatchObject({ label: 'Steel', detail: 'Industry good' });
+  expect(find('steel')[0]!.text!.join(' ')).toContain('1 Iron into 1 Steel');
 });
 
 it('opens Research at the technology', () => {
@@ -80,15 +80,15 @@ it('answers a name typed as a question, and a word from the start only', () => {
   expect(find('orders').some((r) => r.label === 'Borders')).toBe(false);
 });
 
-it('answers what a supply is for, however it is asked', () => {
+it('answers what a material is for, however it is asked', () => {
   load(true);
   for (const query of ['what are munitions for', 'What are munitions used for?', 'what do munitions do', 'why do I need munitions', 'how do I get munitions', 'what is munitions good for ?']) {
-    expect(find(query)[0], query).toMatchObject({ label: 'Munitions', detail: 'Industry supply' });
-    expect(find(query)[0]!.text![0], query).toMatch(/^Your Musketmen, Arquebusiers, Riflemen, Field Cannons, Trench Infantry, Howitzers, Infantry, Artillery, Bombers, Rocket Artillery, Jet Bombers and Stealth Bombers each use 1\.$/);
+    expect(find(query)[0], query).toMatchObject({ label: 'Munitions', detail: 'Industry good' });
+    expect(find(query)[0]!.text![0], query).toMatch(/^Your Musketmen, Arquebusiers, Riflemen, Field Cannons, Trench Infantry, Howitzers, Infantry, Artillery, Bombers, Rocket Artillery, Jet Bombers and Stealth Bombers each cost 10 Munitions\.$/);
   }
   const works = find('what are munitions works for')[0]!;
   expect(works.label).toBe('Munitions Works');
-  expect(works.text!.join(' ')).toMatch(/1 Niter \+ 1 Coal → 1 Munitions.*up to 2 per Works.*Unlocked by Gunpowder/);
+  expect(works.text!.join(' ')).toMatch(/1 Niter \+ 1 Coal → 1 Munitions.*up to 2 times each turn.*Unlocked by Gunpowder/);
   expect(find('what are riflemen for')[0]!.label).toBe('Rifleman');
   // The thing itself comes before Claude's row, unlike a question that only shares its word.
   expect(asksWhatIs('What are munitions for?', find('munitions')[0])).toBe(true);
@@ -97,24 +97,24 @@ it('answers what a supply is for, however it is asked', () => {
 
 it('explains what the unit needs before opening Research', () => {
   const says = (name: string) => find(name)[0]!.text!.join(' ');
-  expect(says('Tank')).toContain('Uses 1 Oil');
+  expect(says('Tank')).toContain('Costs 10 Oil');
   expect(says('which units use Oil?')).toContain('Tanks');
   load(true);
-  expect(says('Tank')).toMatch(/Uses 1 Machines.*working Factory.*1 Steel.*1 Oil/);
-  expect(says('Bomber')).toMatch(/1 Machines · 1 Munitions.*working Factory.*1 Steel.*1 Oil.*1 Niter.*1 Coal/);
+  expect(says('Tank')).toMatch(/Costs 10 Machines.*working Factory/);
+  expect(says('Bomber')).toMatch(/10 Machines · 10 Munitions.*working Factory/);
   expect(says('what units need Munitions?')).toMatch(/Bombers.*Jet Bombers.*Stealth Bombers/);
-  expect(says('Rifleman')).toMatch(/Uses 1 Munitions.*1 Niter.*1 Coal/);
-  expect(says('Stealth Fighter')).toMatch(/Uses 1 Microchip.*Chip Fab.*1 Silicon/);
-  expect(says('Rocket Artillery')).toMatch(/Uses 1 Microchip · 1 Munitions/);
+  expect(says('Rifleman')).toMatch(/Costs 10 Munitions\./);
+  expect(says('Stealth Fighter')).toMatch(/Costs 10 Microchips\./);
+  expect(says('Rocket Artillery')).toMatch(/Costs 10 Microchips · 10 Munitions/);
   expect(says('what units need Microchips?')).toMatch(/Rocket Artillery.*Jet Fighters.*Stealth Bombers/);
   expect(says('what units need chips?')).toBe(says('what units need Microchips?'));
   // This fixture already knows Nuclear Fission, so the Fab needs no extra Oil.
   expect(says('Chip Fab')).toContain('1 Machines + 1 Silicon → 2 Microchips');
-  expect(says('Spearman')).not.toContain('Uses 1');
+  expect(says('Spearman')).not.toContain('Costs 10');
   expect(says('which units use Oil?')).toMatch(/Tanks.*use Machines made with Oil/);
   expect(says('what units need Niter?')).toMatch(/Musketmen, Arquebusiers, Riflemen.*use Munitions made with Niter/);
   load(true, 'Germany');
-  expect(says('Knight')).toMatch(/Uses 1 Steel.*Ruhr Foundry.*1 Iron/);
+  expect(says('Knight')).toMatch(/Costs 10 Steel\./);
   expect(says('which units need Iron?')).toMatch(/Steel for your .*Knights.*Machines for your .*Panzers/);
   load(true, 'Inca');
   expect(says('Tank')).toContain('Build in a city with a working Factory');
@@ -215,13 +215,13 @@ it('answers the words players bring from other games', () => {
 
 it('says all of what an Industry building does, and what aircraft need', () => {
   load(true);
-  expect(find('Fertilizer Works')[0]!.text!.join(' ')).toMatch(/1 Niter → \+2 Food.*Losing Niter/);
+  expect(find('Fertilizer Works')[0]!.text!.join(' ')).toMatch(/\+2 Food per working Farm/);
   for (const name of ['Haber–Bosch Plant', 'Haber Bosch', 'Bosch']) expect(find(name)[0], name).toMatchObject({ label: 'Haber–Bosch Plant' });
-  expect(find('Bosch')[0]!.text!.join(' ')).toMatch(/1 Steel → 2 Niter.*ends road support/);
+  expect(find('Bosch')[0]!.text!.join(' ')).toMatch(/Makes 2 Niter each turn instead of 1 Steel.*sends no Production by road/);
   for (const industry of [false, true]) {
     load(industry);
     const stealth = rows.flatMap((r) => r.body ?? []).find((p) => p.includes('Jet Bombers to Stealth Bombers'))!;
-    expect(stealth).toContain(industry ? 'Each keeps its 1 Microchip' : '1 Silicon instead of Oil');
+    expect(stealth).toContain(industry ? 'Neither upgrade costs any resource' : '10 Silicon instead of Oil');
   }
 });
 
@@ -237,10 +237,10 @@ it('says what uses each resource in this game, Industry or not', () => {
   expect(told('niter banks')).toContain('Cuirassiers and Banks');
   expect(told('oil howitzers')).toContain('Machine Age · Oil · Trench Infantry, Howitzers');
   load(true);
-  expect(told('banks')).toContain('Universities, Banks, Stock Exchanges and Research Labs need no strategic supply.');
+  expect(told('banks')).toContain('Universities, Banks, Stock Exchanges and Research Labs cost no resource.');
   expect(told('niter banks')).not.toContain('Cuirassiers and Banks');
   expect(told('munitions')).toContain('Munitions Works');
-  expect(told('steam power')).toContain('Improved Iron deposits supply +2 Iron');
+  expect(told('steam power')).toContain('Each improved Iron deposit gives 2 more Iron a turn');
   const fusion = () => find('fusion power')[0]!.text!.join(' ');
   expect(fusion()).not.toMatch(/Coal|Oil|Stock Exchanges|Labs/);
   load();

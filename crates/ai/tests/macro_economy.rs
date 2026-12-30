@@ -246,13 +246,6 @@ fn a_frontier_garrison_gets_its_quoted_upgrade_before_a_routine_rush_purchase() 
         .unwrap()
         .total;
     s.player_mut(ME).gold = upgrade;
-    // The Phalangite→Pikeman upgrade also uses 1 Iron supply; this test is about Gold priorities.
-    let deposit = s.cities[&city].pos.neighbors()[0];
-    // The deposit is already mined: a Mine is half the old price and would otherwise be a cheap
-    // routine purchase competing with the upgrade for the same Gold.
-    let tile = s.map.get_mut(deposit).unwrap();
-    tile.resource = Some(legatum_core::Resource::Iron);
-    tile.improved = true;
     let orders = decide(&mut s);
     assert!(!bought(&orders, city), "{orders:?}");
     assert!(

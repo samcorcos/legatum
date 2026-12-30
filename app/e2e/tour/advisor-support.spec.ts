@@ -32,7 +32,7 @@ async function siege(page: Page, alone: boolean, rich = false) {
     const s = g.getState();
     const v: PlayerView = structuredClone(s.views![s.seat]);
     v.turn = 30;
-    v.supply = [];
+    v.stockpiles = [];
     const city = v.cities.find((c) => c.owner === v.me)!;
     const rival = v.players.find((p) => p.id !== v.me && p.team !== v.team)!;
     v.diplomacy.relations = [{ ...v.diplomacy.relations[0], a: v.team, b: rival.team, state: 'War', declarers: [rival.team] }];
