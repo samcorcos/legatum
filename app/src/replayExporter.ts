@@ -380,7 +380,7 @@ export function drawExportFrame(
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = 1;
 
-  // 3. Top-left Turn/Era & top-4 living empire standings card (sized for phone-downscaled legibility)
+  // 3. Top-left Turn/Era & top-4 living empire standings card (sized to stay legible when scaled down)
   const standings = standingsAtTurn(view, pg, turnState.turn, turnState, 4);
   const pad = Math.round(28 * s);
   const cardPadX = Math.round(26 * s);

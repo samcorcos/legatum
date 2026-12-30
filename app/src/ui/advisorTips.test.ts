@@ -13,7 +13,7 @@ vi.mock('../cityFire', async (importOriginal) => {
 import { missionTree } from '../missions/catalog';
 import { FixtureClient } from '../test/fixtureEngine';
 import { hexAt, hexEq, neighbors, distance, tileIndex } from '../hex';
-import type { Event, Order, PlayerView, ProductionItem, SupplyView } from '../types';
+import type { Event, Order, PeaceProposal, PlayerView, ProductionItem, SupplyView } from '../types';
 import { advisorSuggestion } from './advisorModel';
 import { EARLY_WAR_TURNS, effectiveTipLog, strategyTip, TIP_COOLDOWN, TIP_GAP, tipRationState } from './advisorTips';
 import { ownerName } from '../barbarians';
@@ -445,13 +445,6 @@ describe('situational tips', () => {
     expect(buy).toMatchObject({ id: 'tip:resource:Iron', title: `Buy the Iron tile near ${city.name}`, steps: [{ target: { kind: 'tile' } }, { target: { kind: 'control', name: 'buyTile' } }, { target: { kind: 'tile', hex: spot.pos } }] });
     // With Buy a tile open in that city, the last step rings the tile itself.
     expect(strategyTip(v, {}, false, { kind: 'city', id: city.id }, [], city.id)?.current).toBe(2);
-    // On the phone, once that tile is previewed the last step is the aim tray's Buy; another previewed tile keeps the ring on it.
-    const previewed = strategyTip(v, {}, true, { kind: 'city', id: city.id }, [], city.id, {}, [], null, true, null, spot.pos);
-    expect(previewed).toMatchObject({ current: 3 });
-    expect(previewed?.steps[3]).toEqual({ instruction: 'Tap Buy.', target: { kind: 'control', name: 'buyConfirm' } });
-    const other = strategyTip(v, {}, true, { kind: 'city', id: city.id }, [], city.id, {}, [], null, true, null, city.pos);
-    expect(other).toMatchObject({ current: 2 });
-    expect(other?.steps).toHaveLength(3);
     expect(buy!.why).toBe(`You have no Iron, and some units and buildings need it. ${city.name} can buy it for 75 Gold; then improve it.`);
     expect(strategyTip(v, {}, false, { kind: 'city', id: city.id })?.current).toBe(1);
     // Not when the treasury is short, the city can't buy, or the tile is already ordered: then settle instead.
@@ -778,10 +771,21 @@ describe('diplomacy tips from the Hard plan', () => {
       v.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, wars: [{ enemy, mine: tired, theirs: tired, cities: [{ city: 9, name: 'Bern', legal: me, holder, points: 1 }] }] };
     };
     const plan: Order[] = [{ type: 'ProposeSettlement', to: enemy, cities: [] }];
-    const tip = (orders: Order[] = []) => strategyTip(v, {}, false, null, orders, null, {}, [], plan, undefined, null, null, () => 'refused');
+    const tip = (orders: Order[] = []) => strategyTip(v, {}, false, null, orders, null, {}, [], plan, () => 'refused');
     settle(them);
     expect(tip()).toMatchObject({ id: `tip:peace:${enemy}`, steps: [{ instruction: expect.stringContaining('choose who keeps each city') }] });
     expect(tip(plan)?.id).not.toBe(`tip:peace:${enemy}`);
+    // An imposed Peace needs no offer: an open one doesn't hide it, only the queued order does.
+    const open = { id: 9, from: v.team, to: enemy, proposer: me, kind: 'Peace', created_turn: v.turn, respond_by: v.turn + 2, relation_version: 0 } as PeaceProposal;
+    v.diplomacy.proposals = [open];
+    expect(tip()?.id).not.toBe(`tip:peace:${enemy}`);
+    const impose: Order[] = [{ type: 'ProposeSettlement', to: enemy, cities: [], impose: true }];
+    const press = (orders: Order[] = [], touch = false) => strategyTip(v, {}, touch, null, orders, null, {}, [], impose, () => 'refused');
+    for (const touch of [false, true]) {
+      expect(press([], touch)).toMatchObject({ id: `tip:peace:${enemy}`, title: expect.stringMatching(/^Impose Peace on /), steps: [{ instruction: expect.stringMatching(/choose which cities to keep, then select Impose Peace\.$/) }] });
+      expect(press(impose, touch)?.id).not.toBe(`tip:peace:${enemy}`);
+    }
+    v.diplomacy.proposals = [];
     // Nothing occupied: an ordinary Peace, at a price they refuse.
     settle(me);
     v.diplomacy.deals = true;
@@ -803,15 +807,8 @@ describe('diplomacy tips from the Hard plan', () => {
     v.diplomacy.met = v.diplomacy.met!.filter((t) => t !== leader);
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)!.why).toMatch(/ would help you if you are attacked\./);
     v.diplomacy.met = [...v.diplomacy.met, leader];
-    // Off the shell, `touch` chooses only the verb.
-    expect(strategyTip(v, {}, true, null, [], null, {}, [], plan, false)!.steps[0].instruction).toMatch(/^Tap .+ in the rivals list, then tap Make a deal and pick Alliance\.$/);
-    // The phone shell keeps the card over the empire's page: the row first, then that page's Make a deal.
-    const shell = strategyTip(v, {}, true, null, [], null, {}, [], plan, true, { team: null })!;
-    expect(shell.current).toBe(0);
-    expect(shell.steps.map((x) => x.instruction)).toEqual([expect.stringMatching(/^Alliance with .+: tap the Victory race\.$/), 'Tap Make a deal and pick Alliance.']);
-    expect(shell.steps[1].target).toEqual({ kind: 'control', name: 'makeDeal', value: String(friend) });
-    expect(strategyTip(v, {}, true, null, [], null, {}, [], plan, true, { team: friend })!.current).toBe(1);
-    expect(strategyTip(v, {}, true, null, [], null, {}, [], plan, true, { team: leader })!.current).toBe(0);
+    // `touch` chooses only the verb.
+    expect(strategyTip(v, {}, true, null, [], null, {}, [], plan)!.steps[0].instruction).toMatch(/^Tap .+ in the rivals list, then tap Make a deal and pick Alliance\.$/);
     // Below half the target there is no race leader to name.
     lead(v, leader, 9);
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)!.why).toMatch(/ would help you if you are attacked\./);
@@ -1138,7 +1135,7 @@ describe('tip rationing state machine', () => {
     expect(tipRationState({ army: 10, '#army': 1 }, 'gold', 'gold', 10 + TIP_GAP)).toEqual({ status: 'ready' });
   });
 
-  it('inserts Manage city manually before Build on desktop strategy tips for province-managed members', async () => {
+  it('inserts Manage city manually before Build on strategy tips for province-managed members', async () => {
     const v = await game(6);
     v.rule_experiments = { ...v.rule_experiments, provinces: true };
     const city = v.cities.find((c) => c.owner === v.me)!;
@@ -1161,23 +1158,18 @@ describe('tip rationing state machine', () => {
       manual_overrides: [],
     }];
 
-    const desktopTip = strategyTip(v, {}, false, { kind: 'city', id: city.id }, []);
-    expect(desktopTip?.id).toBe(`tip:food:${city.id}`);
-    expect(desktopTip?.current).toBe(1);
-    expect(desktopTip?.steps[1]).toEqual({
+    const managedTip = strategyTip(v, {}, false, { kind: 'city', id: city.id }, []);
+    expect(managedTip?.id).toBe(`tip:food:${city.id}`);
+    expect(managedTip?.current).toBe(1);
+    expect(managedTip?.steps[1]).toEqual({
       instruction: 'Click Manage city manually.',
       target: { kind: 'control', name: 'provinceOverride' },
     });
-    expect(desktopTip?.steps[2]?.target).toMatchObject({ kind: 'control', name: 'build' });
+    expect(managedTip?.steps[2]?.target).toMatchObject({ kind: 'control', name: 'build' });
 
     const manualTip = strategyTip(v, {}, false, { kind: 'city', id: city.id }, [{ type: 'SetCityProvinceOverride', city: city.id, manual: true }]);
     expect(manualTip?.id).toBe(`tip:food:${city.id}`);
     expect(manualTip?.current).toBe(1);
     expect(manualTip?.steps[1]?.target).toMatchObject({ kind: 'control', name: 'build' });
-
-    const phoneTip = strategyTip(v, {}, true, { kind: 'city', id: city.id }, [], null, {}, [], null, true, { team: null });
-    expect(phoneTip?.id).toBe(`tip:food:${city.id}`);
-    expect(phoneTip?.current).toBe(1);
-    expect(phoneTip?.steps[1]?.target).toMatchObject({ kind: 'control', name: 'build' });
   });
 });

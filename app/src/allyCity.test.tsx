@@ -50,7 +50,7 @@ it('the hover hint and the touch card say it too, with no Declare War button', (
   const orders: [] = [];
   function Cards({ hover }: { hover: { hex: Hex } | null }) {
     const s = useGame();
-    const preview = useMapPreview({ view, ownSel: unit, seat: 0, mode: s.mode, orders, orderErrors: undefined, client: s.client, forecastTick: 0, pingMode: false, hover, dragTarget: null, shell: false });
+    const preview = useMapPreview({ view, ownSel: unit, seat: 0, mode: s.mode, orders, orderErrors: undefined, client: s.client, forecastTick: 0, pingMode: false, hover, dragTarget: null });
     return <MapCards preview={preview} view={view} orders={orders} ownSel={unit} seat={0} mode={s.mode} hover={hover} anchor={hover && { x: 100, y: 100, w: 800, h: 600 } as never} mouse gesturing={false} tileHoverReady={false}
       inspectorRef={createRef()} lens="default" scoreUnit={null as never} siteAt={() => null as never} inspectedSite={null} canPing={false} clickHex={() => {}} confirmOrder={() => {}} />;
   }

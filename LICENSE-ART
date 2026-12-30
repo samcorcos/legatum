@@ -27,7 +27,7 @@ original game writing, and brand asset created for Legatum, wherever it sits:
                         app/public/terrain/fonts, below)
 - app/public/wonders/   natural-wonder sprites
 - assets/tabletop/      the 3D map's solid models
-- app/public/favicon*, icon-*.png, apple-touch-icon*.png, og.jpg  app icons and branding
+- app/public/favicon*, icon-*.png, apple-touch-icon*.png, og.jpg, desktop/icon.png  app icons and branding
 - Cinematics & video    faction intros, unit intros, wonder films, raid films and teasers
                         (in docs/media/ and Legatum's hosted R2 media bucket)
 - Game writing          original faction sheets, lore, flavour text, event copy and UI copy
@@ -62,7 +62,7 @@ What this does not cover
   Josué Boisvert, CC BY 4.0. See THIRD_PARTY_NOTICES.md.
 - Fonts (Cormorant and Libre Franklin, SIL Open Font License 1.1), installed
   from npm through `@fontsource`. The .woff faces in
-  app/public/terrain/fonts, for the native map and the iPhone app's own text,
+  app/public/terrain/fonts, for the Rust map,
   have their licence texts beside them.
 - Historical peoples, places, wonders and names depicted in the game, which
   are public-domain history.

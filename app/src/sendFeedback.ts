@@ -1,5 +1,5 @@
 // Send feedback: what a player writes becomes a public GitHub issue, through infra/feedback, and they get its link.
-// The desktop dialog (ui/FeedbackDialog.tsx) and the phone page (mobile/pages/FeedbackPage.tsx) are two looks at this.
+// Drawn by ui/FeedbackDialog.tsx.
 import { useState } from 'react';
 import { create } from 'zustand';
 import { aiLevel } from './aiLevel';

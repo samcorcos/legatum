@@ -1,5 +1,5 @@
-// How the turn's primary control and its decision chips name a pending decision (the phone's Next plaque, the
-// desktop console's chips and turn block).
+// How the turn's primary control and its decision chips name a pending decision (the
+// console's chips and turn block).
 import { AUTOMATION_NO_CHOICE } from './automation';
 import { itemName } from './data';
 import type { PendingDecision } from './turnFlow';

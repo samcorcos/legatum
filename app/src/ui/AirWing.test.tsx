@@ -8,6 +8,7 @@ import { RemoteClient } from '../remote';
 import { WasmClient } from '../wasmClient';
 import { useGame } from '../store';
 import { AirWing } from './AirWing';
+import { useAdvisor } from './advisorModel';
 import { settleHealing, withoutAsk } from '../airWing';
 import { handleAircraftKey, handleGameKey } from '../screens/gameKeyHandler';
 import { describeOrder } from '../orders';
@@ -345,6 +346,20 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     expect(container.textContent).not.toMatch(/needs orders/i);
     expect(card(900).querySelector('.up-status')!.className).toContain('standing');
     expect([withoutAsk('Needs orders · no targets within 8 tiles'), withoutAsk('Healed to full · needs orders')]).toEqual(['No targets within 8 tiles', 'Healed to full']);
+  });
+
+  it('has no filled button while an advisor card is open, and fills the same one again when it closes (#4164)', () => {
+    useAdvisor.setState({ showing: null, quiet: false });
+    render();
+    const filled = () => [...card(900).querySelectorAll('button.primary')].map((b) => b.textContent);
+    const [strike, ...rest] = filled();
+    expect(strike).toMatch(/^Strike/);
+    expect(rest).toEqual([]);
+    act(() => useAdvisor.setState({ showing: 'gold' }));
+    expect(filled()).toEqual([]);
+    expect(button(/^Strike/, card(900)).disabled).toBe(false);
+    act(() => useAdvisor.setState({ showing: null }));
+    expect(filled()).toEqual([strike]);
   });
 
   it('marks each strike target with the real relation: War, Peace, Alliance, and a War declared this turn', () => {

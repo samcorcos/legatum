@@ -14,9 +14,9 @@ it('keeps an already-visible tile stationary, including near a map edge', () => 
   expect(visibleTilePoint({ x: 80, y: 750 }, 60, area, [])).toEqual({ x: 80, y: 750 });
 });
 
-it('finds a clear phone tile between the banner and turn controls, including an offscreen tile', () => {
-  const phone = { left: 8, top: 8, right: 382, bottom: 836 };
-  expect(visibleTilePoint({ x: -200, y: -100 }, 48, phone, [
+it('finds a clear tile on a narrow map between the banner and turn controls, including an offscreen tile', () => {
+  const narrow = { left: 8, top: 8, right: 382, bottom: 836 };
+  expect(visibleTilePoint({ x: -200, y: -100 }, 48, narrow, [
     { left: 0, top: 0, right: 390, bottom: 352 },
     { left: 8, top: 600, right: 382, bottom: 844 },
   ])).toEqual({ x: 56, y: 400 });

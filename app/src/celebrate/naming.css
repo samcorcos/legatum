@@ -31,14 +31,6 @@
 @keyframes naming-unfurl { from { transform: scaleX(.04); opacity: .3; } to { transform: scaleX(1); opacity: 1; } }
 @keyframes naming-ink { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .naming-ribbon, .naming-ribbon h2, .naming-record .tally-mark { animation: none; } }
-@media (max-width: 600px) {
-  .naming { padding: 12px; align-items: safe center; }
-  .naming-card { padding: 20px 16px 16px; gap: 10px; }
-  .naming-art { width: 120px; height: 120px; }
-  .naming-ribbon { padding: 8px 36px 10px; clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 50%, 100% 100%, 0 100%, 14px 50%); }
-  .naming-story { font-size: 18px; }
-  .naming-record { gap: 8px 12px; }
-}
 /* One filled primary on the dark card: gilt, so Continue reads above the quiet Rename. */
 .naming .btn.primary { background: #c6ad73; border-color: #c6ad73; color: #1a160f; }
 .naming .btn.primary .kbd { color: #1a160f; border-color: #1a160f66; }

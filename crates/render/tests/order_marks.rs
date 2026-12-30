@@ -1,11 +1,11 @@
 //! The marks the pieces draw from the turn being planned (`legatum_client::marks`, through
-//! `legatum_render::pieces::layout::Focus`): own units' order badges, the strength cue, the phone's target tags, the
+//! `legatum_render::pieces::layout::Focus`): own units' order badges, the strength cue, the
 //! padlock of a unit held in place, and a city under attack drawn alarmed (its siege bar, ring and badge). Checked
 //! on the p892 save: what is placed, and that every piece paints.
 
 mod common;
 
-use legatum_client::marks::{OrderMark, StrengthMark, TagTone, TargetTag, UnitMark};
+use legatum_client::marks::{OrderMark, StrengthMark, UnitMark};
 use legatum_core::types::PlayerId;
 use legatum_render::pieces::banners::{AlarmLook, BarKind};
 use legatum_render::pieces::layout::Focus;
@@ -59,11 +59,6 @@ fn the_turns_marks_are_placed_on_the_units_and_banners() {
             yours: 22,
             neutral: false,
         }],
-        tags: vec![TargetTag {
-            hex: at,
-            text: "−24 ✕".into(),
-            tone: TagTone::Kill,
-        }],
         ..Focus::default()
     });
     let cam = Camera {
@@ -105,20 +100,9 @@ fn the_turns_marks_are_placed_on_the_units_and_banners() {
         p,
         Piece::Alarm(AlarmLook::Banner { .. })
     )));
-    // The tag goes last, over everything, above the city's banner.
-    let tag = placed.last().expect("pieces");
-    assert!(matches!(&tag.piece, Piece::Tag(t) if t.tone == TagTone::Kill));
-    let banner = placed
-        .iter()
-        .find(|p| matches!(&p.piece, Piece::Banner(b) if b.siege))
-        .unwrap();
-    assert!(tag.y < banner.y, "the tag sits above the banner");
     // Every piece paints, and all are shown.
     let quads = pieces.visible(&cam, w, h);
     assert_eq!(quads.len(), placed.len());
-    // The tag comes apart from the rest, for a map that draws its picker marks and reticles under the tags.
-    let (under, tags) = pieces.visible_layers(&cam, w, h);
-    assert_eq!((under.len(), tags.len()), (placed.len() - 1, 1));
 
     // Zoomed out, the city's seal is alarmed too: a narrow bar under it and the round ring.
     let far = Camera { zoom: 0.4, ..cam };

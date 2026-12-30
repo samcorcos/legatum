@@ -3,8 +3,8 @@
 //! order, the target of the selected unit's queued shot, how each enemy it could attack measures up, and the tile
 //! under the mouse. Mirrors the inputs `app/src/map/MapCanvas.tsx` hands its renderer (`pendingMove`,
 //! `previewDestination` in `map/intent.ts`, `pathInfo`, `pendingLines`, `pendingMarks` from `map/orderMarks.ts`, the
-//! strength cue of `map/unitEra.ts`, `hover`, `hoverSelect`, the Shift `waypointBase`). The iPhone's session and the
-//! web's Rust map (`crates/painted-map-web`) both build their marks here; `crates/render` draws them.
+//! strength cue of `map/unitEra.ts`, `hover`, `hoverSelect`, the Shift `waypointBase`). The web's Rust
+//! map (`crates/painted-map-web`) builds its marks here; `crates/render` draws them.
 
 use crate::intent::{PointerIntent, TapMode, TapOrder, pointer_intent};
 use crate::plan::{pending_unit_order, unit_action};
@@ -95,28 +95,6 @@ pub struct StrengthMark {
     pub neutral: bool,
 }
 
-/// How a target tag reads (`TargetTag.tone` in `app/src/forecastModel.ts`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum TagTone {
-    /// Damage dealt: red.
-    Hit,
-    /// The target is destroyed: ink.
-    Kill,
-    /// Your unit is lost: paper with a red ▼.
-    Loss,
-    /// An Air Defence stops the strike: paper with ink.
-    Stopped,
-}
-
-/// The phone's tag on a target the selected unit can hit: the expected result ("−24", "−40 ✕", "Walls −12").
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct TargetTag {
-    pub hex: Hex,
-    pub text: String,
-    pub tone: TagTone,
-}
-
 /// The turn's marks (`legatum_render::Marks` without the air and lens marks).
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct TurnMarks {
@@ -133,25 +111,12 @@ pub struct TurnMarks {
     pub shot: Option<Hex>,
     /// The badge each own unit wears for its order this turn.
     pub badges: Vec<UnitMark>,
-    /// The enemies the selected military unit could attack ([`strength_marks`]); none while target tags are shown.
+    /// The enemies the selected military unit could attack ([`strength_marks`]).
     pub strength: Vec<StrengthMark>,
-    /// The phone's target tags, which the caller works out from the forecasts ([`TurnMarks::with_tags`]).
-    pub tags: Vec<TargetTag>,
     /// The tile under the mouse: a hex outline (`hover` in `render.ts`).
     pub hover: Option<Hex>,
     /// A click there would select the player's own unit or city: a ring in the player's colour (`hoverSelect`).
     pub hover_select: bool,
-}
-
-impl TurnMarks {
-    /// Show these target tags: while there are any, they replace the strength marks (`render.ts` `strengthCue`).
-    pub fn with_tags(mut self, tags: Vec<TargetTag>) -> TurnMarks {
-        if !tags.is_empty() {
-            self.strength.clear();
-        }
-        self.tags = tags;
-        self
-    }
 }
 
 /// What the player is doing on the map: the input to [`turn_marks`].
@@ -202,16 +167,6 @@ pub fn preview_destination(
         PointerIntent::Move | PointerIntent::Attack => active.or(hover).or(pending),
         PointerIntent::None => active.or(pending),
     }
-}
-
-/// The marks for `pointer` with this turn's `orders`, as if every order will succeed ([`turn_marks_with`]).
-pub fn turn_marks(
-    view: &PlayerView,
-    orders: &[Order],
-    pointer: &Pointer,
-    other: impl Fn(&Order) -> Option<PendingLine>,
-) -> TurnMarks {
-    turn_marks_with(view, orders, &[], pointer, other)
 }
 
 /// The marks for `pointer` with this turn's `orders`, of which those at `errors` (their indices) will fail. `other`
@@ -347,7 +302,6 @@ pub fn turn_marks_with(
             order_marks(view, orders, errors)
         },
         strength: unit.map(|u| strength_marks(view, u)).unwrap_or_default(),
-        tags: Vec::new(),
         hover,
         hover_select,
     }
@@ -629,104 +583,4 @@ fn step(s: &crate::path::PathStep) -> RouteStep {
         turn: s.turn,
         ends_turn: s.ends_turn,
     }
-}
-
-/// At most this many target tags: more would bury the map; the nearest are kept (TS `MAX_TAGS`).
-pub const MAX_TAGS: usize = 12;
-
-/// TS `landTargets`: what a tap on each tile would attack this turn, nearest first and at most [`MAX_TAGS`], with
-/// whether it is a shot. A unit that fights only at range shoots what it can see in range with a clear line;
-/// any other military unit charges what it can reach.
-pub fn land_targets(view: &PlayerView, unit: &UnitView) -> Vec<(Hex, bool)> {
-    if unit.owner != view.me || !unit.military || unit.occupation_lock.is_some() || view.finished {
-        return Vec::new();
-    }
-    let mut spots: Vec<Hex> = Vec::new();
-    let mut add = |h: Hex| {
-        if !spots.contains(&h) {
-            spots.push(h);
-        }
-    };
-    for u in &view.units {
-        if u.military && u.owner != view.me && at_war(view, u.owner) {
-            add(u.pos);
-        }
-    }
-    for c in &view.cities {
-        if c.owner != view.me && at_war(view, c.owner) {
-            add(c.pos);
-        }
-    }
-    let ranged_only = unit.ranged > 0 && !legatum_core::data::attacks_in_melee(unit.kind);
-    let mut out: Vec<(Hex, bool)> = if ranged_only {
-        spots
-            .into_iter()
-            .filter(|&h| shoots_on_tap(view, unit, h))
-            .map(|h| (h, true))
-            .collect()
-    } else {
-        let reach = reach_tiles(view, unit, None);
-        let w = view.width.max(1);
-        spots
-            .into_iter()
-            .filter(|h| {
-                let (c, r) = h.to_offset();
-                c >= 0
-                    && r >= 0
-                    && c < w
-                    && r < view.height
-                    && reach.contains(&((r * w + c) as usize))
-            })
-            .map(|h| (h, false))
-            .collect()
-    };
-    out.sort_by_key(|(h, _)| unit.pos.distance(*h));
-    out.truncate(MAX_TAGS);
-    out
-}
-
-/// TS `targetTag` for a lone attack: the forecast `f` with the card's own figures for it (the chances to win and to
-/// lose, the damage dealt counting the Walls', and the Walls' share).
-pub fn target_tag(
-    hex: Hex,
-    f: &legatum_core::forecast::BattleForecast,
-    win: u32,
-    loss: u32,
-    dealt: i32,
-    walls: i32,
-) -> TargetTag {
-    let tag = |text: String, tone| TargetTag { hex, text, tone };
-    // Rules 141: nothing defends it, so a hit takes population, and the last one (or an empty camp) is destroyed.
-    if let Some(b) = &f.bombard {
-        return if b.camp || b.destroys {
-            tag("✕".into(), TagTone::Kill)
-        } else {
-            tag(format!("−{}", b.population_lost), TagTone::Hit)
-        };
-    }
-    let lost = loss >= 100;
-    if f.air_defence.is_some() {
-        return tag(
-            "Stopped".into(),
-            if lost {
-                TagTone::Loss
-            } else {
-                TagTone::Stopped
-            },
-        );
-    }
-    if win >= 100 {
-        return tag(
-            format!("−{dealt} ✕"),
-            if lost { TagTone::Loss } else { TagTone::Kill },
-        );
-    }
-    if lost {
-        return tag(format!("−{dealt}"), TagTone::Loss);
-    }
-    // A walled city takes the hit on its Walls first: the tag says so when the health is untouched.
-    if walls > 0 && dealt <= walls {
-        return tag(format!("Walls −{walls}"), TagTone::Hit);
-    }
-    tag(format!("−{}", (dealt - walls).max(0)), TagTone::Hit)
 }

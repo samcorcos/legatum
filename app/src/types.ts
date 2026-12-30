@@ -963,7 +963,7 @@ export interface PeaceProposal {
 /** Limited wars (Beta): one city a settlement covers (core `limited_wars::Claim`). */
 export interface SettlementClaim { city: CityId; legal: PlayerId; holder: PlayerId }
 /** The city terms of a Peace offer: `cities` change owner, every other claimed city goes home (core `limited_wars::Settlement`). */
-export interface Settlement { cities: CityId[]; claims: SettlementClaim[] }
+export interface Settlement { cities: CityId[]; claims: SettlementClaim[]; /** The proposer imposed it: nobody signed for the other side. */ imposed?: boolean }
 /** One side's weariness of a War, by cause; `total` is capped at 100 (core `limited_wars::Weariness`). */
 export interface Weariness { total: number; turns: number; units: number; cities: number; /** Every city it owns is occupied. */ overrun?: boolean }
 export interface ClaimView extends SettlementClaim {
@@ -982,12 +982,18 @@ export interface WarFront {
   ends_turn?: number;
   /** Not announced yet, but time alone brings Peace by the end of this turn. */
   due_turn?: number;
+  /** Conquests your team and the enemy will still have when that Peace comes. */
+  at_deadline?: [number, number];
   /** That clock waits: a side holds its victory target. */
   waits?: boolean;
   /** Occupied cities, then those the viewer may ask for. */
   cities?: ClaimView[];
   /** Teams that could unite against the viewer, and against the enemy. */
   joiners?: TeamId[]; enemy_joiners?: TeamId[];
+  /** The viewer may impose Peace now, and the enemy may on the viewer, as far as the viewer can tell. */
+  impose?: boolean; imposed_on?: boolean;
+  /** Enemy empires whose every city is in `cities`: taking them all puts that empire out of the game. */
+  last_cities?: PlayerId[];
 }
 /** Limited wars (Beta): core `limited_wars::LimitedWarsView`. */
 export interface LimitedWarsView {
@@ -995,6 +1001,8 @@ export interface LimitedWarsView {
   conquests?: { team: TeamId; points: number; at_signing: number; at_answer: number }[];
   /** Points at which the neighbours may unite, and the turns a conquest is remembered. */
   target: number; memory: number;
+  /** The team near victory: its neighbours turn on it before any conqueror. */
+  first_target?: TeamId | null;
   wars?: WarFront[];
   /** Percent of the viewer's city Gold lost to weariness. */
   gold_percent: number;
@@ -1116,8 +1124,6 @@ export interface DiplomacyView {
   peace_cooldowns: { from: TeamId; to: TeamId; retry_turn: number; kind?: TreatyKind }[];
   /** Other teams this team has met (core `DiplomacyView::met`): an Alliance needs contact. */
   met?: TeamId[];
-  /** Set by the app, never by core: teams still not met, on a view that counts a War you are only asked about (`warAttackOutcome`). */
-  strangers?: TeamId[];
   /** Public: every team pair (lower id first) with Open Borders. Omitted when none. */
   open_borders?: [TeamId, TeamId][];
   /** Active Gold-per-turn obligations involving this team. Omitted when none. */
@@ -1540,7 +1546,7 @@ export type Order =
   /** `gold` / `gold_per_turn` / `resources` (deals only): positive, the proposer pays/supplies; negative, the other team is asked to pay/supply. Omitted when 0/empty. */
   | { type: 'ProposeTreaty'; to: TeamId; kind: TreatyKind; gold?: number; gold_per_turn?: number; food_per_turn?: number; resources?: ResourceTerm[] }
   /** Limited wars (Beta): Peace naming the cities that change owner. */
-  | { type: 'ProposeSettlement'; to: TeamId; cities: CityId[] }
+  | { type: 'ProposeSettlement'; to: TeamId; cities: CityId[]; impose?: boolean }
   | { type: 'RespondToProposal'; proposal: number; accept: boolean; explanation?: DecisionExplanation }
   | { type: 'WithdrawProposal'; proposal: number }
   | { type: 'SetAutomation'; unit: UnitId; automation: Automation | null; path?: Hex[]; stop_reason?: ExploreStopReason | null }
@@ -1842,7 +1848,7 @@ export interface BattleForecast {
   city_hp_percent?: number | null;
   /** An air strike on a city with an Air Defence: the strike is met and does not land (core `forecast::AirDefenceForecast`); absent for a Stealth Bomber, which passes it. */
   air_defence?: AirDefenceForecast;
-  /** Set by the app, not the core (map/targetTags.ts `warForecast`): the city's Air Defence meets another strike of yours, so this one passes it. */
+  /** Set by the app, not the core (map/warForecast.ts `warForecast`): the city's Air Defence meets another strike of yours, so this one passes it. */
   air_defence_spent?: true;
   /** Set by the app beside either of the two above: a teammate's older aircraft in reach could meet the Air Defence first, and the view never shows their orders. */
   air_defence_teammate?: true;

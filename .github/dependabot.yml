@@ -11,7 +11,7 @@ updates:
       default-days: 7
   # One pull request a week per ecosystem, so dependency updates are one review, not many.
   - package-ecosystem: "npm"
-    directories: ["/app", "/infra/relay", "/infra/games", "/infra/accounts", "/infra/ask", "/infra/feedback", "/mobile", "/desktop"]
+    directories: ["/app", "/infra/relay", "/infra/games", "/infra/accounts", "/infra/ask", "/infra/feedback", "/desktop"]
     schedule:
       interval: "weekly"
     cooldown:
@@ -19,11 +19,6 @@ updates:
     groups:
       npm:
         patterns: ["*"]
-    # The iPhone shell (mobile/) stays on Capacitor 8: Capacitor 9's command line needs Node 24 and the
-    # repository builds on Node 22 (.nvmrc). Remove this when the repository moves to Node 24.
-    ignore:
-      - dependency-name: "@capacitor/*"
-        update-types: ["version-update:semver-major"]
   - package-ecosystem: "cargo"
     directory: "/"
     schedule:

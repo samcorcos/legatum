@@ -740,6 +740,12 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     expect(v2.industry!.machines_supply).toBe(2);
     expect(v2.supply!.find((s) => s.resource === 'Silicon')!.spare).toBe(1);
     const c1v2 = v2.cities.find((c) => c.id === 1)!;
+    // The second Fab needs the spare Machine. A pending Tank takes it.
+    const fabCity = v2.cities.find((c) => c.id === 2)!;
+    const fab = fabCity.detail!.options.find((o) => o.item.kind === 'Building' && o.item.building === 'ChipFab')!;
+    expect(liveResourceBlocker(v2, fabCity, fab, pendingSupply(v2, [], []))).toBeNull();
+    expect(liveResourceBlocker(v2, fabCity, fab, pendingSupply(v2, queueTank, []))).toContain('Machines');
+    expect(siliconLimited.validate(0, [...queueTank, { type: 'SetProduction', city: 2, item: fab.item }]).some((e) => e.index === 1)).toBe(true);
     const queueArmour: Order[] = [{ type: 'SetProduction', city: 1, item: armour }];
     const queueAndBuyArmour: Order[] = [...queueArmour, { type: 'BuyItem', city: 1, item: armour }];
     expect(siliconLimited.validate(0, queueAndBuyArmour).some((e) => e.index === 1)).toBe(true);

@@ -7,9 +7,7 @@ use common::{
     breakdown, city_view, game_with, hex, spawn_aircraft, spawn_city, spawn_unit, unit_view,
     view_of,
 };
-use legatum_client::fight::{
-    FightCard, Mark, Tone, alongside, fight_card, later_card, later_line, walls_name,
-};
+use legatum_client::fight::{FightCard, Mark, Tone, alongside, fight_card, later_line, walls_name};
 use legatum_client::plan::{Decision, pending_decisions};
 use legatum_core::combat::{damage, wall_damage_percent};
 use legatum_core::data::{built_in_siege, siege_cover};
@@ -152,7 +150,7 @@ fn attacker_loss_risk_marks_certain_death_and_silent_for_ranged() {
     // Surviving melee: no loss mark, no risk warning.
     let survive = fight_card(&v, unit_view(&v, u), to, &sample_forecast(), None, 0);
     assert_eq!(survive.mark, Mark::Survive);
-    assert!(survive.warn.is_none());
+    assert!(note(&survive, "risk").is_none());
 
     // Exact fatal melee: Mark::Loss, title says destroyed.
     let fatal = BattleForecast {
@@ -186,7 +184,7 @@ fn attacker_loss_risk_marks_certain_death_and_silent_for_ranged() {
     };
     let safe_shot = fight_card(&v, unit_view(&v, u), to, &ranged, None, 0);
     assert_ne!(safe_shot.mark, Mark::Loss);
-    assert!(safe_shot.warn.is_none());
+    assert!(note(&safe_shot, "risk").is_none());
 }
 
 #[test]
@@ -470,7 +468,6 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
     };
     // All 24 absorbed by Walls -> city health stays 150.
     let m = fight_card(&v, unit_view(&v, u), to, &f, None, 0);
-    assert_eq!(m.numbers.walls, 24);
     assert_eq!(m.them.as_ref().unwrap().after, 150);
     assert!(
         m.why
@@ -545,7 +542,6 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         ..sample_forecast()
     };
     let c_alone = fight_card(&v, unit_view(&v, u), to, &f_half, Some(&alone_assault), 0);
-    assert_eq!(c_alone.numbers.walls, 16);
     assert!(
         c_alone
             .why
@@ -554,7 +550,6 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
             .contains("Alpine Redoubt loses 16 health")
     );
     let c_both = fight_card(&v, unit_view(&v, u), to, &f_half, Some(&pooled_assault), 0);
-    assert_eq!(c_both.numbers.walls, 32);
     assert!(
         c_both
             .why
@@ -618,7 +613,6 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         0,
     );
     assert_eq!(card_held.mark, Mark::Survive);
-    assert_eq!(card_held.numbers.win, 0);
     let block = card_held.why.block.as_ref().unwrap();
     assert_eq!(
         block.title,
@@ -657,7 +651,7 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
     fallen.garrison.as_mut().unwrap().destroyed_chance = 100;
     fallen.garrison.as_mut().unwrap().carried = 100;
     let card_taken = fight_card(&vl, unit_view(&vl, ul), tol, &f_lug, Some(&fallen), 0);
-    assert_eq!((card_taken.mark, card_taken.numbers.win), (Mark::Win, 100));
+    assert_eq!(card_taken.mark, Mark::Win);
     assert_eq!(
         card_taken.why.block.as_ref().unwrap().result.text,
         "Lugano is captured this turn."
@@ -684,10 +678,6 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         card_home.why.block.as_ref().unwrap().result.text,
         "Lugano is captured this turn, with its full population."
     );
-    assert_eq!(
-        card_home.line.as_deref(),
-        Some("It keeps its full population (you founded it).")
-    );
 
     // A friend's city goes back to them: no upkeep, VP or homecoming.
     let mut s3 = game_with(
@@ -713,10 +703,6 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         card_freed.why.block.as_ref().unwrap().result.text,
         "You free Lugano. It returns to Switzerland."
     );
-    assert_eq!(
-        card_freed.line.as_deref(),
-        Some("It returns to Switzerland.")
-    );
     assert!(note(&card_freed, "upkeep").is_none() && note(&card_freed, "capital-vp").is_none());
 
     // Celtic sack.
@@ -726,15 +712,15 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         ..f_lug
     };
     let old = fight_card(&vl, unit_view(&vl, ul), tol, &f_sack, Some(&fallen), 0);
-    assert!(old.line.is_none() && note(&old, "sack").is_none());
+    assert!(note(&old, "sack").is_none());
     let pending = fight_card(&vl, unit_view(&vl, ul), tol, &f_sack, None, 1);
-    assert!(pending.line.is_none() && note(&pending, "sack").is_none());
+    assert!(note(&pending, "sack").is_none());
     fallen.sack_gold = Some(120);
     let card_sack = fight_card(&vl, unit_view(&vl, ul), tol, &f_sack, Some(&fallen), 0);
     assert_eq!(card_sack.title, "You will sack Lugano");
     assert_eq!(
-        card_sack.line.as_deref(),
-        Some("The city burns: +120 Gold.")
+        note(&card_sack, "sack"),
+        Some("The city burns for +120 Gold (60 per population).")
     );
     assert_eq!(
         card_sack.why.block.as_ref().unwrap().result.text,
@@ -760,7 +746,7 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         note(&card_sack_held, "sack"),
         Some("If you take the city, it burns for +120 Gold (60 per population).")
     );
-    assert!(card_sack_held.line.is_none() && note(&card_sack_held, "upkeep").is_none());
+    assert!(note(&card_sack_held, "upkeep").is_none());
     // The shot has no individual reward. The assault supplies it for both selections.
     vl.players
         .iter_mut()
@@ -778,7 +764,6 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         ..f_sack
     };
     let card_shot = fight_card(&vl, unit_view(&vl, ul), tol, &shot, Some(&fallen), 0);
-    assert_eq!(card_shot.line, card_sack.line);
     assert_eq!(note(&card_shot, "sack"), note(&card_sack, "sack"));
     assert_eq!(
         card_shot.why.block.as_ref().unwrap().result.text,
@@ -1068,10 +1053,6 @@ fn occupation_lock_last_city_rebel_warning_and_frozen_city_decisions() {
         note(&locked, "lock"),
         Some("Your Spearman stays as Lastholt's garrison until Peace.")
     );
-    assert_eq!(
-        locked.warn.as_deref(),
-        Some("Your unit stays in Lastholt as its garrison until Peace with the Inca.")
-    );
     assert!(note(&locked, "last-city").is_none());
 
     // Not shown if capture_chance == 0, !can_capture, or assault is None.
@@ -1157,50 +1138,6 @@ fn occupation_lock_last_city_rebel_warning_and_frozen_city_decisions() {
         )
     );
 
-    // unit_look (rival unit) occupation lock line names met people with "the" and hides unmet.
-    // Use a distinct third player (Rome, PlayerId(2)) as the garrison owner and keep Rome known,
-    // varying only whether the viewer knows the occupation opponent (Inca, PlayerId(1)), so
-    // looking up the unit owner by mistake fails both assertions.
-    // Note: when `occupation_lock == Some(view.me)`, Rust `look::unit_look` currently names the
-    // viewer's faction ("India") rather than lowercase "you" (TS #2104 parity gap, documented in PR).
-    let mut s_lock = game_with(
-        &[0, 1, 2],
-        &[Faction::India, Faction::Inca, Faction::Rome],
-        RelationState::War,
-    );
-    let _agra = spawn_city(&mut s_lock, 2, "Agra", hex(1, 1));
-    let _viewer_scout = spawn_unit(&mut s_lock, 0, UnitKind::Scout, hex(2, 1));
-    let held_id = spawn_unit(&mut s_lock, 2, UnitKind::Spearman, hex(1, 1));
-    let mut locked_v = view_of(s_lock, 0);
-    let held = locked_v.units.iter_mut().find(|u| u.id == held_id).unwrap();
-    assert_eq!(held.owner, PlayerId(2));
-    held.occupation_lock = Some(PlayerId(1));
-    let look_met = legatum_client::look::unit_look(&locked_v, held_id).unwrap();
-    assert!(
-        look_met
-            .lines
-            .iter()
-            .any(|l| l.text == "Stays as Agra's garrison until Peace with the Inca."),
-        "{:?}",
-        look_met.lines
-    );
-    let mut look_unmet_v = locked_v.clone();
-    look_unmet_v.diplomacy.met.retain(|&t| t != TeamId(1));
-    look_unmet_v
-        .diplomacy
-        .relations
-        .retain(|r| r.a != TeamId(1) && r.b != TeamId(1));
-    assert!(look_unmet_v.diplomacy.met.contains(&TeamId(2)));
-    assert!(!look_unmet_v.diplomacy.met.contains(&TeamId(1)));
-    let look_unmet = legatum_client::look::unit_look(&look_unmet_v, held_id).unwrap();
-    assert!(
-        look_unmet
-            .lines
-            .iter()
-            .any(|l| l.text == "Stays as Agra's garrison until Peace with an unknown empire."),
-        "{:?}",
-        look_unmet.lines
-    );
     let _ = second_enemy;
 }
 
@@ -1330,7 +1267,7 @@ fn pooled_city_shared_counterattack_and_city_fire_health_split() {
 }
 
 #[test]
-fn bombard_outrider_era_fortify_upkeep_later_and_alongside() {
+fn bombard_outrider_era_fortify_upkeep_later_line_and_alongside() {
     // Bombard empty camp & pop kill & city destruction (rules 141).
     let (mut v, u, c, to) = city_fixture(Faction::India, Faction::Rome, "Roma", UnitKind::Archer);
     let b_camp = fight_card(
@@ -1351,8 +1288,8 @@ fn bombard_outrider_era_fortify_upkeep_later_and_alongside() {
         0,
     );
     assert_eq!(
-        (b_camp.mark, b_camp.verb, b_camp.title.as_str()),
-        (Mark::Bombard, "Bombard", "Destroys the camp")
+        (b_camp.mark, b_camp.title.as_str()),
+        (Mark::Bombard, "Destroys the camp")
     );
     let b_pop = fight_card(
         &v,
@@ -1373,8 +1310,8 @@ fn bombard_outrider_era_fortify_upkeep_later_and_alongside() {
     );
     assert_eq!(b_pop.title, "Kills 1 population");
     assert_eq!(
-        b_pop.line.as_deref(),
-        Some("Roma has 3 population; it will have 2.")
+        b_pop.why.detail.text,
+        "Roma has 3 population; it will have 2."
     );
     let b_dest = fight_card(
         &v,
@@ -1467,7 +1404,7 @@ fn bombard_outrider_era_fortify_upkeep_later_and_alongside() {
             .contains("stays fortified (+4 strength)")
     );
 
-    // later_card / later_line (2 turns vs 3 turns, city vs unit).
+    // later_line (2 turns vs 3 turns, city vs unit).
     assert_eq!(
         later_line(&vm, unit_view(&vm, spear), to, 2),
         "Your Spearman reaches Roma next turn and attacks then. This turn it only moves."
@@ -1475,11 +1412,6 @@ fn bombard_outrider_era_fortify_upkeep_later_and_alongside() {
     assert_eq!(
         later_line(&vf, unit_view(&vf, my_u), foe_h, 3),
         "Your Spearman reaches the enemy Horseman in 3 turns and attacks then. This turn it only moves."
-    );
-    let lc = later_card(&vm, unit_view(&vm, spear), to, 2);
-    assert_eq!(
-        (lc.mark, lc.verb, lc.title.as_str()),
-        (Mark::Later, "Move", "No attack this turn")
     );
 
     // alongside: gathers ranged, air, and melee reaching this turn; skips self and distant melee.

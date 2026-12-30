@@ -10,7 +10,7 @@ import { RelationBadge } from './ringMedallion';
 import { CityBuy } from './CityBuy';
 import { useConnectionOver } from './turnLead';
 
-/** Where you stand with a rival city's empire, and the attack at hand (foreignCity.ts, shared with the phone's city tray). */
+/** Where you stand with a rival city's empire, and the attack at hand (foreignCity.ts). */
 export { foreignCityChoice };
 
 /**

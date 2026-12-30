@@ -1,8 +1,7 @@
 //! Woods drawn as stands of painted trees (`terrain/library/trees`), scattered over forest land as one
 //! continuous wood rather than a sprite per hex. A port of the web map's `app/src/map/forest.ts`: same jittered
 //! world grid, glades, ragged fringes, stragglers and climate-chosen forest types, so the same save shows the same
-//! trees on every platform. Keep it in step with forest.ts until the web map draws with this code
-//! (plans/native-client.md, phase 3).
+//! trees on both maps. Keep it in step with forest.ts until the web map draws with this code.
 
 use crate::geom::HEX_SIZE;
 use crate::noise::{center_x, center_y, nearest_tile, neighbor_index, rnd};

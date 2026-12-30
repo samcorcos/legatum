@@ -1,11 +1,10 @@
 // @vitest-environment happy-dom
-// Answering an offer with other terms: the counter-offer the table sends, what it says about their answer, the queued
-// counter's line, and the same on the phone's deal page.
+// Answering an offer with other terms: the counter-offer the table sends, what it says about their answer, and the
+// queued counter's line.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { connectForTrade, FixtureClient, meetAll } from '../test/fixtureEngine';
-import { PeaceTalksLayer, RaceLayer } from '../mobile/pages/race/RaceLayer';
 import { pendingDecisions } from '../turnFlow';
 import { useGame } from '../store';
 import { DiplomacyPanel } from '../ui/DiplomacyPanel';
@@ -106,59 +105,6 @@ it('Make a deal with an empire whose offer is open answers that offer', async ()
   act(() => root.render(<><DiplomacyPanel /><PeaceTalks /></>));
   click('make-deal');
   expect($('answer-table')).not.toBeNull();
-});
-
-it('phone: Counter-offer on the sheet opens the deal page on their terms; sending queues it and back returns to the sheet', async () => {
-  const view = await start({ kind: 'OpenBorders', gold: -40 });
-  act(() => root.render(<RaceLayer view={view} />));
-  click('empire-answer'); click('offer-counter');
-  expect($('offer-sheet')).toBeNull();
-  const page = $('deal-page')!;
-  expect(page.querySelector('h1')!.textContent).toBe('Your counter-offer');
-  expect($('deal-theirs')!.textContent).toEqual(expect.stringMatching(/^The .+ offer: Open Borders\. You pay 40 Gold\.$/));
-  expect($('deal-amount')!.textContent).toBe('40');
-  expect($('deal-propose')!.disabled).toBe(true);
-  act(() => page.querySelector<HTMLButtonElement>('[aria-label="Back to their offer"]')!.click());
-  expect($('offer-sheet')).not.toBeNull();
-  click('offer-counter');
-  more('deal-you-give', '10 less');
-  expect($('deal-propose')!.textContent).toBe('Send counter-offer');
-  expect($('deal-ends-theirs')!.textContent).toBe('Sending a counter-offer ends their offer.');
-  click('deal-propose');
-  expect(orders()).toEqual([expect.objectContaining({ type: 'ProposeTreaty', to: 1, kind: 'OpenBorders', gold: 30 })]);
-  // Back on the empire's page: one line for the counter-offer, and no Answer row.
-  expect([$('offer-sheet'), $('deal-page'), $('empire-offer')]).toEqual([null, null, null]);
-  expect($('empire-queued-offer')!.textContent).toContain('Open Borders counter-offer');
-  act(() => $('empire-queued-offer')!.querySelector('button')!.click());
-  expect($('empire-offer')).not.toBeNull();
-});
-
-it.each([['Make a deal', null], ['Quick deals', { kind: 'Alliance' as const, gold: 20 }]])('phone: a counter opened from %s goes back to their offer, unchanged', async (_from, deal) => {
-  const view = await start({ kind: 'OpenBorders', gold: -40 });
-  act(() => root.render(<RaceLayer view={view} />));
-  if (deal) act(() => useGame.setState({ diplomacyTakeover: { mode: 'deal', team: 1, ...deal } }));
-  else click('make-deal');
-  expect($('deal-theirs')).not.toBeNull();
-  act(() => host.querySelector<HTMLButtonElement>('[data-testid=deal-page] [aria-label="Back to their offer"]')!.click());
-  expect($('deal-page')).toBeNull();
-  expect($('offer-sheet')!.textContent).toContain('40 Gold');
-  expect([$('offer-accept'), $('offer-decline')].every(Boolean)).toBe(true);
-  expect(orders()).toEqual([]);
-});
-
-it('phone: Counter-offer on the Peace plate opens the deal page, and back returns to the plate', async () => {
-  const view = await start({ kind: 'Peace', gold: -40 });
-  act(() => useGame.setState({ diplomacyOpen: false }));
-  act(() => root.render(<><RaceLayer view={view} /><PeaceTalksLayer view={view} storyHolds={false} /></>));
-  click('peace-counter');
-  expect([$('peace-plate'), !!$('deal-page')]).toEqual([null, true]);
-  act(() => host.querySelector<HTMLButtonElement>('[aria-label="Back to their offer"]')!.click());
-  expect([!!$('peace-plate'), $('deal-page')]).toEqual([true, null]);
-  click('peace-counter');
-  more('deal-you-give', '10 less');
-  click('deal-propose');
-  expect(orders()).toEqual([expect.objectContaining({ type: 'ProposeTreaty', to: 1, kind: 'Peace', gold: 30 })]);
-  expect([$('peace-plate'), $('deal-page')]).toEqual([null, null]);
 });
 
 it('the second click of a double click never answers the next offer unread', async () => {

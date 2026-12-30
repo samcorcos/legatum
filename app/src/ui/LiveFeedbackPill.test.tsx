@@ -66,7 +66,6 @@ describe('LiveFeedbackPill', () => {
     delete (window as unknown as Record<string, unknown>).SpeechRecognition;
   });
 
-  // A phone never mounts the pill: the shell has no live feedback (GameScreen.tsx).
   it('renders nothing when disabled', () => {
     const { container } = render(<LiveFeedbackPill />);
     expect(container.firstChild).toBeNull();

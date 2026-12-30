@@ -202,8 +202,11 @@ pub mod rules;
 /// 196: A unit or building a mission hands over is counted for supply the turn it arrives (#4056). `EmpireHistory::score` records each empire's score every turn in a `score_victory` game (#2235), omitted when empty.
 /// 197: A building can be neither started nor bought over an idle tier below it, whatever it needs itself (#3967). A coalition pact's declaration replaces a member's other diplomatic order to the target, unless that order declares War or accepts the target's offer (#4088). Save shape unchanged.
 /// 198: Only in Limited Wars (Beta), an occupied city returns when its garrison is killed and not replaced by the end of movement (#4111).
-/// 199: Only in Limited Wars (Beta), a city freed for an ally or teammate returns at once, and the unit that freed it may stay as a guard until it leaves (#4135, `Event::GuardLeft`). `CityLiberated::by` and `Chronicle::Liberated::freed_by` are omitted when empty.
-pub const RULES_VERSION: u32 = 199;
+/// 199: Group late deposits into fields on newly generated maps (#4161).
+/// 200: Industry processors need spare inputs to start or buy (#4158).
+/// 201: Limited wars (Beta, #4124): a team may impose Peace on an enemy whose every city is occupied, one of them by it, while it has a free city of its own (`Order::ProposeSettlement::impose`, `Settlement::imposed`, both omitted when false). Games without the beta play as in 200.
+/// 203: Only in Limited Wars (Beta), a city freed for an ally or teammate returns at once, and the unit that freed it may stay as a guard until it leaves (#4135, `Event::GuardLeft`). `CityLiberated::by` and `Chronicle::Liberated::freed_by` are omitted when empty.
+pub const RULES_VERSION: u32 = 203;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
