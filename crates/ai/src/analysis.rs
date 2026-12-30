@@ -824,6 +824,14 @@ fn scaled(strength: i32, hp: i32, max_hp: i32) -> i32 {
     strength.max(0) * hp.max(0) / max_hp.max(1)
 }
 
+/// Whether `u`, standing in `city`, would defend it against us: its owner's team's soldier, or
+/// another empire's at War with us. One at Peace with us steps aside.
+pub(crate) fn defends_city(view: &PlayerView, u: &UnitView, city: &CityView) -> bool {
+    u.military
+        && u.pos == city.pos
+        && (view.same_team(u.owner, city.owner) || view.at_war(view.me, u.owner))
+}
+
 /// How dangerous an enemy unit is to things near it (its best attack, scaled by HP).
 pub fn threat_power(view: &PlayerView, u: &UnitView) -> i32 {
     let melee = crate::supply::attack_total(view.faction_of(u.owner), u, u.hp);

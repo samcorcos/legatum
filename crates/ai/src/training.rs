@@ -298,6 +298,7 @@ impl Arena {
             .filter(|c| sides.contains(&c.owner) && window.holds(c.pos))
             .collect();
         let kept: BTreeSet<CityId> = cities.iter().map(|c| c.id).collect();
+        let cities_at: BTreeSet<Hex> = cities.iter().map(|c| c.pos).collect();
         let mut map = Map::new(w, h, Terrain::Plains);
         for r in 0..h {
             for c in 0..w {
@@ -338,11 +339,15 @@ impl Arena {
             window.shift_city(&mut city);
             s.cities.insert(city.id, city);
         }
+        // Another empire's soldier in a city here fights beside it, or steps aside for an empire at
+        // Peace with it, as in the game.
         let units: BTreeSet<UnitId> = real
             .units
             .values()
             .filter(|u| {
-                sides.contains(&u.owner) && window.holds(u.pos) && !data::is_aircraft(u.kind)
+                (sides.contains(&u.owner) || is_military(u.kind) && cities_at.contains(&u.pos))
+                    && window.holds(u.pos)
+                    && !data::is_aircraft(u.kind)
             })
             .map(|u| u.id)
             .collect();
@@ -355,9 +360,11 @@ impl Arena {
         s.next_unit_id = real.next_unit_id;
         s.next_city_id = real.next_city_id;
         s.turn = real.turn;
-        // A city held from a third empire goes home or stays taken by that empire's treaties.
-        let third =
-            (s.cities.values()).any(|c| c.occupied_from.is_some_and(|p| !sides.contains(&p)));
+        // A city held from a third empire goes home or stays taken by that empire's treaties, and
+        // a guard fights or steps aside by its own.
+        let third = (s.cities.values())
+            .any(|c| c.occupied_from.is_some_and(|p| !sides.contains(&p)))
+            || s.units.values().any(|u| !sides.contains(&u.owner));
         if let Some(d) = real.diplomacy.as_ref().filter(|_| third) {
             s.diplomacy = Some(relations_only(&s, &d.relations));
         }

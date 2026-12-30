@@ -555,6 +555,20 @@ impl Arena {
                 && view.at_war(me, owner)
         };
         let is_combatant = |owner: PlayerId| owner == me || is_hostile(owner);
+        // Another empire's soldier in a combatant's city. It comes into the arena with its treaties,
+        // so it fights beside the city or steps aside for an empire at Peace with it, as in the game.
+        let guards: BTreeSet<UnitId> = view
+            .units
+            .iter()
+            .filter(|u| {
+                u.military
+                    && !u.owner.is_barbarian()
+                    && !is_combatant(u.owner)
+                    && window.holds(u.pos)
+                    && (view.cities.iter()).any(|c| c.pos == u.pos && is_combatant(c.owner))
+            })
+            .map(|u| u.id)
+            .collect();
 
         // Cities inside the window belonging to me or at-war enemies.
         let mut cities = FlatMap::new();
@@ -717,7 +731,10 @@ impl Arena {
         > = BTreeMap::new();
         for u in &view.units {
             next_unit = next_unit.max(u.id.0 + 1);
-            if !is_combatant(u.owner) || !window.holds(u.pos) || data::is_aircraft(u.kind) {
+            if !(is_combatant(u.owner) || guards.contains(&u.id))
+                || !window.holds(u.pos)
+                || data::is_aircraft(u.kind)
+            {
                 continue;
             }
             let mut unit = determinize::unit_from_view(u, view);
@@ -764,20 +781,22 @@ impl Arena {
         for (owner, (records, ind_supply)) in shortages_by_owner {
             merge_shortages(s.player_mut(owner), records, ind_supply);
         }
-        // A city held from an empire outside the arena, a teammate or a third one: its garrison is locked while the two are at War, and the
-        // city goes home when that garrison falls or a friend of its owner takes it. That needs the
-        // empire alive and the real treaties; its army stays out of the arena.
+        // A city held from an empire outside the arena, a teammate or a third one: its garrison is
+        // locked while the two are at War, and the city goes home when that garrison falls or a
+        // friend of its owner takes it. That needs the empire alive and the real treaties, as a
+        // guard does; the rest of its army stays out of the arena.
         let absent: BTreeSet<PlayerId> = s
             .cities
             .values()
             .filter_map(|c| c.occupied_from)
+            .chain(guards.iter().map(|id| s.units[id].owner))
             .filter(|p| !s.player(*p).alive && view.players.iter().any(|v| v.id == *p && v.alive))
             .collect();
+        for p in &absent {
+            s.player_mut(*p).alive = true;
+            s.player_mut(*p).explored = legatum_core::bitset::BitSet::new(tiles_len);
+        }
         if !absent.is_empty() && !view.diplomacy.legacy {
-            for p in absent {
-                s.player_mut(p).alive = true;
-                s.player_mut(p).explored = legatum_core::bitset::BitSet::new(tiles_len);
-            }
             s.diplomacy = Some(relations_only(&s, &view.diplomacy.relations));
         }
 
@@ -1121,7 +1140,7 @@ fn heal_arena_cities(state: &mut GameState) {
         let cpos = c.pos;
         let cowner = c.owner;
         let adjacent_enemy = state.units.values().any(|u| {
-            u.owner != cowner
+            state.at_war(cowner, u.owner)
                 && is_military(u.kind)
                 && !data::is_aircraft(u.kind)
                 && u.pos.distance(cpos) == 1
@@ -2540,7 +2559,8 @@ fn score_arena(
     for u in start
         .units
         .values()
-        .filter(|u| is_combat_unit(u.kind) && (u.owner != me || counted(u.id)))
+        .filter(|u| is_combat_unit(u.kind))
+        .filter(|u| (u.owner == me && counted(u.id)) || start.at_war(me, u.owner))
     {
         let u_faction = start.player(u.owner).faction;
         let stats = data::unit_stats_for(u_faction, u.kind);
@@ -14312,5 +14332,136 @@ mod tests {
         });
         assert!(gained[0] >= 600, "{gained:?}");
         assert_eq!(gained[0], gained[1]);
+    }
+
+    /// Another empire's soldier guards an ally's city: it fights an attacker at War with it and
+    /// steps aside for one at Peace, in both battle searches as in the game.
+    #[test]
+    fn an_allys_guard_holds_or_leaves_a_city_alike_in_both_arenas_and_the_game() {
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::{GameSetup, TeamId, player_view};
+        let (attacker, owner, ally) = (PlayerId(0), PlayerId(1), PlayerId(2));
+        let mut taken = Vec::new();
+        for third in [RelationState::War, RelationState::Peace] {
+            for shot in [false, true] {
+                let mut setup = GameSetup::all_ai(98);
+                setup.players.truncate(3);
+                for (i, p) in setup.players.iter_mut().enumerate() {
+                    (p.team, p.faction) = (TeamId(i as u8), Faction::Switzerland);
+                }
+                (setup.width, setup.height) = (24, 14);
+                (setup.legacy_all_war, setup.barbarians) = (false, false);
+                let mut st = blank_game(&setup, Map::new(24, 14, Terrain::Plains));
+                st.turn = 45;
+                for (a, b, r) in [
+                    (0, 1, RelationState::War),
+                    (0, 2, third),
+                    (1, 2, RelationState::Alliance),
+                ] {
+                    set_test_war(&mut st, TeamId(a), TeamId(b));
+                    let d = st.diplomacy.as_mut().unwrap();
+                    let pair = |x: &&mut legatum_core::diplomacy::Relation| {
+                        x.between(TeamId(a), TeamId(b))
+                    };
+                    d.relations.iter_mut().find(pair).unwrap().state = r;
+                }
+                place_test_city(&mut st, attacker, off(3, 6));
+                place_test_city(&mut st, ally, off(20, 3));
+                place_test_city(&mut st, owner, off(20, 10));
+                let target = place_test_city(&mut st, owner, off(8, 6));
+                let c = st.cities.get_mut(&target).unwrap();
+                (c.hp, c.population) = (0, 4);
+                let guard = place_test_unit(&mut st, ally, UnitKind::Spearman, off(8, 6));
+                let spear = place_test_unit(&mut st, attacker, UnitKind::Spearman, off(7, 6));
+                let archer = place_test_unit(&mut st, attacker, UnitKind::Archer, off(6, 6));
+                let home = place_test_unit(&mut st, owner, UnitKind::Spearman, off(9, 8));
+                legatum_core::visibility::update_explored(&mut st);
+                let play = |s: &GameState, to: Hex| {
+                    let order = if shot {
+                        Order::RangedAttack {
+                            unit: archer,
+                            target: to,
+                        }
+                    } else {
+                        Order::MoveUnit { unit: spear, to }
+                    };
+                    let mut after = s.clone();
+                    let orders = BTreeMap::from([(attacker, vec![order])]);
+                    legatum_core::rules::play_tactical_turn(&mut after, &orders);
+                    after
+                };
+                let seen = |s: &GameState, centre: Hex| {
+                    let hp = |id| s.units.get(&id).map(|u| u.hp);
+                    let c = &s.cities[&target];
+                    let stays = s.units.get(&guard).map(|u| u.pos == centre);
+                    (c.owner, c.hp, stays, hp(guard), hp(spear))
+                };
+                let real = seen(&play(&st, off(8, 6)), off(8, 6));
+                taken.push((real.0 == attacker, real.2));
+                for (me, enemy, units) in [
+                    (attacker, owner, vec![spear, archer]),
+                    (owner, attacker, vec![home]),
+                ] {
+                    let kind = if me == attacker {
+                        TheaterKind::Attack
+                    } else {
+                        TheaterKind::Defend
+                    };
+                    let theater = Theater {
+                        kind,
+                        center: off(8, 6),
+                        city: Some(target),
+                        enemy,
+                        units,
+                    };
+                    let arena = Arena::from_view(&player_view(&st, me), &theater, 1, 12);
+                    let there = arena.to_arena(off(8, 6)).unwrap();
+                    let after = play(&arena.state, there);
+                    assert_eq!(seen(&after, there), real, "{me:?} {third:?} {shot}");
+                    // Its owner's ally gains nothing when the guard falls.
+                    if me == owner {
+                        let score = |end: &GameState| {
+                            score_arena(
+                                &arena.state,
+                                end,
+                                me,
+                                &theater,
+                                there,
+                                None,
+                                None,
+                                PreservationWeights::from_decisions(
+                                    &crate::DecisionParams::default(),
+                                ),
+                                TacticsProfile::from_depth(1),
+                                &BTreeSet::new(),
+                            )
+                        };
+                        let mut dead = arena.state.clone();
+                        dead.units.remove(&guard);
+                        assert_eq!(score(&dead), score(&arena.state));
+                    }
+                    let battle = crate::training::find_battles(&st, me, 3).remove(0);
+                    assert_eq!(battle.city, Some(target));
+                    let cut = Arena::cut(&st, &battle);
+                    let there = cut.to_arena(off(8, 6)).unwrap();
+                    let after = play(&cut.state, there);
+                    assert_eq!(
+                        seen(&after, there),
+                        real,
+                        "{me:?} {third:?} {shot} training"
+                    );
+                }
+            }
+        }
+        // At War the guard holds the fallen city; at Peace it is gone before the assault.
+        assert_eq!(
+            taken,
+            [
+                (false, Some(true)),
+                (false, Some(true)),
+                (true, Some(false)),
+                (false, Some(false))
+            ]
+        );
     }
 }
