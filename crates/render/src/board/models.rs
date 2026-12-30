@@ -406,10 +406,9 @@ impl Models {
         let module = self.module.get_or_insert_with(|| {
             let code = wgsl();
             {
-                let code = if std::env::var_os("LG_FLAT").is_some() {
-                    code.replace("max(up*up,.03)", "up*up")
-                } else {
-                    code
+                let code = match std::env::var("LG_KEEP") {
+                    Ok(keep) => code.replace("max(up*up,.03)", &format!("max(up*up,{keep})")),
+                    _ => code,
                 };
                 gpu::module(d, "models", &[&code])
             }

@@ -38,7 +38,10 @@ impl Finish {
             gpu::FILTERING,
         ];
         let layout = gpu::layout(d, &types);
-        let code = wgsl();
+        let mut code = wgsl();
+        if std::env::var_os("LG_NOSHADE").is_some() {
+            code = code.replace(".85*c.a", "0.*c.a");
+        }
         let module = gpu::module(d, "finish", &[&code]);
         let pipe = |fragment, format| {
             let draw = Draw {

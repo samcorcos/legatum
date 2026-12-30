@@ -50,6 +50,12 @@ case "$part" in
   *) echo "unknown part: $part" >&2; exit 2 ;;
 esac
 
+if [ "$part" = rest ]; then
+  for k in Spearman Horseman Tank MechanisedInfantry; do
+    LG_KIND=$k "${cargo_test[@]}" -- --nocapture --exact zz_sweep 2>&1 | grep -aE "SWEEP|panicked|^error" -A1 &
+  done
+  wait; exit 1
+fi
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
 "${cargo_test[@]}" -- --nocapture "${filter[@]}" 2>&1 | tee "$log"

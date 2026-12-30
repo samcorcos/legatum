@@ -5233,3 +5233,65 @@ fn paint_ground_matches_full_frame_loop_pixel_for_pixel() {
         "paint_ground + single draw must match multi-frame draw pixel for pixel (frames={frames})"
     );
 }
+
+#[test]
+fn zz_sweep() {
+    let gpu = gpu().expect("graphics");
+    let kind = std::env::var("LG_KIND").unwrap();
+    let modes = [("0.03", true), ("0.03", false), ("0.01", true), ("0.003", true), ("0.001", true), ("0.0", true)];
+    let at = [1., 0.95, 0.9, 0.7, 0.5, 0.];
+    let mut plain: Vec<image::RgbaImage> = vec![];
+    for (keep, shade) in modes {
+        unsafe {
+            std::env::set_var("LG_KEEP", keep);
+            if shade { std::env::remove_var("LG_NOSHADE") } else { std::env::set_var("LG_NOSHADE", "1") }
+        }
+        let [one, two] = [TEAL, [230, 60, 30, 255]].map(|color| at.map(going(&gpu, &kind, color, 4.)));
+        let px = |k: usize, x: u32, y: u32, i: usize| f32::from(one[k].get_pixel(x, y).0[i]);
+        let (mut seen, mut share, mut left, mut hist) = (0, 0., 0., [0; 14]);
+        let (mut loose, mut excess) = ([0; 3], 0.);
+        for (x, y, _) in one[0].enumerate_pixels() {
+            for i in 0..3 {
+                let [a, z, l, b, c] = [0, 1, 2, 4, 5].map(|k| px(k, x, y, i));
+                if (a - c).abs() <= 60. { continue; }
+                let extra = a + 10. * (l - a) - c;
+                if extra < 25. {
+                    seen += 1;
+                    let s = (b - a) / (c - a);
+                    share += s;
+                    left += (z - a) / (c - a);
+                    hist[((s + 0.2) * 10.).clamp(0., 13.) as usize] += 1;
+                    excess += extra;
+                    for (n, limit) in [-25., 0., 10.].into_iter().enumerate() {
+                        loose[n] += usize::from(extra < limit);
+                    }
+                }
+            }
+        }
+        let apart = |k: usize, x, y| {
+            let [a, b] = [&one, &two].map(|s| s[k].get_pixel(x, y).0);
+            (0..3).map(|i| a[i].abs_diff(b[i])).max().unwrap()
+        };
+        let mut leaks = [0; 4];
+        for (x, y, land) in one[0].enumerate_pixels() {
+            if land == one[5].get_pixel(x, y) || apart(0, x, y) > 0 || apart(5, x, y) > 0 { continue; }
+            for k in 1..5 { leaks[k - 1] += usize::from(apart(k, x, y) > 4); }
+        }
+        let n = seen.max(1) as f32;
+        eprintln!("SWEEP {kind} keep={keep} shade={shade}: seen {seen} share {:.3} left {:.3} excess {:.1} <-25/0/10 {loose:?} hist from -0.2 {hist:?} leaks .95/.9/.7/.5 {leaks:?}", share / n, left / n, excess / n);
+        // Against the same with no contact shade: how much darker it makes the picture, whole.
+        if !shade { plain = one.to_vec(); } else if !plain.is_empty() {
+            let dark = [1, 2, 3, 4].map(|k| {
+                let (mut sum, mut most, mut n) = (0., 0f32, 0);
+                for (x, y, land) in one[0].enumerate_pixels() {
+                    if land == one[1].get_pixel(x, y) { continue; }
+                    let of = |s: &[image::RgbaImage], k: usize| f32::from(s[k].get_pixel(x, y).0[1]);
+                    let d = (of(&plain, k) - of(&plain, 0)) - (of(&one, k) - of(&one, 0));
+                    sum += d; most = most.max(d); n += 1;
+                }
+                (sum / n as f32, most)
+            });
+            eprintln!("SWEEP {kind} keep={keep} contact shade darkens at .95/.9/.7/.5 by mean,most {dark:.1?}");
+        }
+    }
+}
