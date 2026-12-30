@@ -91,10 +91,11 @@ fn look(state: &GameState, turns: u32, captor: PlayerId, sites: &[Hex]) -> Sites
             .min_by_key(|c| (c.pos.distance(site), c.id));
         let Some(c) = nearest else {
             held.empty += 1;
-            let camp = |b: &legatum_core::barbarians::BarbarianState| {
-                b.camps.iter().any(|c| c.pos == site)
-            };
-            held.camps += u32::from(state.barbarians.as_ref().is_some_and(camp));
+            let camp = state
+                .barbarians
+                .as_ref()
+                .is_some_and(|b| b.camps.iter().any(|c| c.pos == site));
+            held.camps += u32::from(camp);
             continue;
         };
         if state.same_team(c.owner, captor) {

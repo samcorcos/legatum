@@ -9,6 +9,7 @@
 //! a line says how many are left out), what waits on the tile after a win (`aftermath.ts`), and what a capture does to a
 //! victory hold (`holdSources.ts`).
 
+use crate::diplomacy::verb_for;
 use crate::founding::empire_if_met;
 use crate::look::{capital_fall_of, kind_name, met_faction, towns_turn};
 use crate::marks::own_unit;
