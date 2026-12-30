@@ -45,7 +45,7 @@ pub(super) const TREE: Tree = Tree {
                     Rout {
                         units: 2,
                         by: None,
-                        place: Place::Home,
+                        place: Place::Anywhere,
                     },
                 ],
                 prize: Prize::Units {
@@ -152,7 +152,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The landlord took your grazing. Stop paying rent, and send his police home.",
                 history: "Crofters at the Braes, on the Isle of Skye, had lost their grazing on Ben Lee, so they stopped paying rent. In April 1882 women and men threw stones at police brought from Glasgow. They got the hill back, but had to pay for it.",
                 site: &[Frontier(5)],
-                deeds: &[Raid(3), Gift(300)],
+                deeds: &[Raid(2), Gift(200)],
                 prize: Prize::Building {
                     building: StockExchange,
                 },
@@ -164,21 +164,21 @@ pub(super) const TREE: Tree = Tree {
                 why: "You cannot win a set battle. Burn the barracks, ambush the patrols and disappear.",
                 history: "From 1919 the Irish Republican Army burned police barracks and ambushed patrols, often in small moving groups. About 1,400 people died, civilians among them. A truce came in July 1921, and the settlement that followed divided the island.",
                 site: &[Distant(5)],
-                deeds: &[Raid(2), Garrison { units: 2, turns: 3 }],
+                deeds: &[Raid(1), Garrison { units: 2, turns: 3 }],
                 prize: Prize::Gold { amount: 1000 },
             },
             Mission {
                 name: "Fight on from abroad",
-                why: "Your country is falling. Take the boats, fight beside a friend, and come back for it.",
+                why: "Your country is falling. Take the boats, then come back and beat them on their land.",
                 history: "In June 1940 some people on the Île de Sein, a small island off Brittany, heard General de Gaulle on the radio from London. Nearly all the men of fighting age there, 128 in all, crossed to England and joined the Free French.",
                 site: &[Coastal],
                 deeds: &[
-                    Take {
-                        aim: Aim::Lost,
-                        cities: 1,
-                        terms: Terms::Taken,
+                    Rout {
+                        units: 2,
+                        by: None,
+                        place: Place::TheirLand,
                     },
-                    Voyage(8),
+                    Voyage(6),
                 ],
                 prize: Prize::Gold { amount: 900 },
             },
@@ -209,7 +209,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "They say your language is dead. Visit every town and record the people who speak it.",
                 history: "In 1948 an Irish recording van toured the Isle of Man and recorded eight of the last native speakers of Manx. In 2009 UNESCO listed the language as extinct. Pupils at a Manx school wrote to complain, in Manx, and the listing was changed.",
                 site: &[Small(10)],
-                deeds: &[Tour(3), Grow(2)],
+                deeds: &[Tour(2), Work(Science, 4)],
                 prize: Prize::Gold { amount: 1200 },
             },
             Mission {

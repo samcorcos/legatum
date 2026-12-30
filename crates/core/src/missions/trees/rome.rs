@@ -102,7 +102,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Kings will not unite this country. Raise volunteers, and put them ashore far from home.",
                 history: "In May 1860 Garibaldi landed at Marsala in Sicily with about a thousand volunteers. They won at Calatafimi and took Palermo after three days of fighting. When peasants later rose against the landowners, his government put them down harshly.",
                 site: &[Coastal],
-                deeds: &[Voyage(8), Raid(2)],
+                deeds: &[Voyage(8), Raid(1)],
                 prize: Prize::Building { building: Bank },
             },
             Mission {
@@ -213,7 +213,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "You cannot dig a hole in Rome without finding Rome. Build the new, and keep the old.",
                 history: "Builders of a metro line in Rome struck an army barracks from Hadrian’s time, nine metres down. It had 39 rooms, some with mosaic floors. The station, Porta Metronia, opened in December 2025 with panels showing what was found.",
                 site: &[Capital],
-                deeds: &[Work(Science, 6), Grow(2), Treasury(700)],
+                deeds: &[Work(Science, 6), Treasury(700)],
                 prize: Prize::Building {
                     building: AirDefence,
                 },

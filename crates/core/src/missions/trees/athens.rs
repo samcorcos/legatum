@@ -189,10 +189,10 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Bring the marbles home",
-                why: "Send someone to ask a friend for your lost treasures, and bring them home.",
+                why: "Your lost treasures lie far away. Send for them, and show them in every town.",
                 history: "In 2023 Pope Francis gave Athens three pieces of the Parthenon that the Vatican had held for about two hundred years. They joined the Acropolis Museum. Greece has also asked for the many sculptures in the British Museum, which Britain has not returned.",
                 site: &[Capital],
-                deeds: &[Abroad { units: 1, turns: 2 }, Voyage(10)],
+                deeds: &[Voyage(8), Tour(2)],
                 prize: Prize::Gold { amount: 1200 },
             },
             Mission {

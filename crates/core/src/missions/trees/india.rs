@@ -139,7 +139,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Break an unjust law without raising a hand. Walk from town to town until all have heard.",
                 history: "In 1930 Gandhi and 78 companions walked about 385 kilometres to the sea, speaking to crowds on the way. They gathered salt, breaking Britain’s monopoly on it. More than 60,000 people were arrested as others broke it too, and police beat unarmed marchers.",
                 site: &[Coastal, Provincial],
-                deeds: &[Tour(3), Peace(8)],
+                deeds: &[Tour(3), Grow(1)],
                 prize: Prize::Gold { amount: 700 },
             },
             Mission {

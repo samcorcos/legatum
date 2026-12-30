@@ -88,8 +88,8 @@ pub(super) const TREE: Tree = Tree {
                 history: "The Swiss put Massimiliano Sforza in power in Milan, and he was to pay them 40,000 ducats a year. In 1513 they beat a French army for him at Novara. He was a puppet duke, and the war was fought in his people’s country.",
                 site: &[Distant(5)],
                 deeds: &[
-                    Veterans { level: 1, units: 2 },
-                    Abroad { units: 2, turns: 4 },
+                    Veterans { level: 1, units: 1 },
+                    Abroad { units: 1, turns: 3 },
                 ],
                 prize: Prize::Gold { amount: 500 },
             },

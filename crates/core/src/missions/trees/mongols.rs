@@ -101,7 +101,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "They will not trade with you. Plunder their land until they pay for peace.",
                 history: "Altan Khan wanted trade with Ming China and was refused. In 1550 his army surrounded Beijing for three days and looted the country around it. A horse market opened, then failed, and his raids went on until a treaty in 1571.",
                 site: &[Provincial],
-                deeds: &[Raid(3), Tribute(60)],
+                deeds: &[Raid(2), Tribute(60)],
                 prize: Prize::Building { building: Bank },
             },
             Mission {
@@ -207,7 +207,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Herders will not move to the power line, so the power must move with them.",
                 history: "Mongolia’s solar programme brought electricity to more than half a million nomadic herders. A family could pack up its panel, move on, and still light its ger, the round felt tent, or charge a phone.",
                 site: &[Small(12)],
-                deeds: &[Build(ResearchLab), Tour(3)],
+                deeds: &[Build(ResearchLab), Tour(2)],
                 prize: Prize::Gold { amount: 1200 },
             },
             Mission {
@@ -216,7 +216,7 @@ pub(super) const TREE: Tree = Tree {
                 history: "Mongolia sent soldiers to Iraq after the American-led invasion of 2003. In February 2004 the sentry Azzaya shot a suicide bomber who was driving a truck at an allied camp in Hillah. Bombs there killed at least 11 Iraqis that day.",
                 site: &[Provincial],
                 deeds: &[
-                    Abroad { units: 2, turns: 4 },
+                    Abroad { units: 1, turns: 2 },
                     Rout {
                         units: 2,
                         by: None,
