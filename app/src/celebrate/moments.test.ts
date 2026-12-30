@@ -754,7 +754,7 @@ describe('a rival your team knocks out (#3700)', () => {
     const by = (events: Event[]) => events.map((e) => JSON.parse(JSON.stringify(e).replaceAll('"from":2', `"from":${rival}`).replace('"player":2', `"player":${rival}`)) as Event);
     const won = scene(by([taken(own, 0), out]));
     expect(won.falls).toHaveLength(1);
-    expect(won.seen[0]).toMatchObject({ type: 'CityCaptured', decisive: true });
+    expect(won.seen[0]).toMatchObject({ type: 'CityCaptured', decisive: [rival] });
     // Someone else takes the last city out of our sight: our report has our capture and the elimination, and no credit.
     const stranger = view.players.find((p) => p.team !== view.team && p.id !== rival)?.id ?? 99;
     const lost = scene(by([taken(own, 0), taken(9999, stranger), out]));

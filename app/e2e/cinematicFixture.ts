@@ -61,11 +61,11 @@ export async function inject(options: { kind?: UnitKind; faction?: Faction; mode
     if (options.cascade) events.push(
       { type: 'CityCaptured', city: city.id, from: rival.id, to: after.me },
       { type: 'CapitalFell', player: rival.id, captor: after.me, capital: city.id, cities: [7001, 7002] },
-      { type: 'CityRazed', city: 7002, from: rival.id, by: after.me, at: city.pos, sack_gold: 45, camp: city.pos, decisive: true },
+      { type: 'CityRazed', city: 7002, from: rival.id, by: after.me, at: city.pos, sack_gold: 45, camp: city.pos, decisive: [rival.id] },
       { type: 'PlayerEliminated', player: rival.id, rebels: 3 },
     );
     else events.push(
-      { type: 'CityCaptured', city: city.id, from: rival.id, to: after.me, decisive: true },
+      { type: 'CityCaptured', city: city.id, from: rival.id, to: after.me, decisive: [rival.id] },
       { type: 'PlayerEliminated', player: rival.id, rebels: 3 },
     );
   }

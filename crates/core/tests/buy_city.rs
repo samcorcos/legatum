@@ -707,7 +707,7 @@ fn a_lost_town_beyond_sight_is_not_shown_but_the_fall_is_public() {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|e| e["decisive"] == serde_json::json!(true))
+        .filter(|e| e["decisive"] == serde_json::json!([BYZ.0]))
         .collect();
     assert_eq!(decisive.len(), 1);
     assert_eq!(decisive[0]["type"], "CityCaptured");
@@ -1051,25 +1051,33 @@ fn a_closed_loop_of_byzantiums_all_stand() {
     }
 }
 
-/// The report of `viewer` for the turn from `s` to `next`: the captures marked as the blow that
-/// ended an empire.
+/// The final blows in `viewer`'s report of the turn from `s` to `next`: the empire each ended, the
+/// city and who struck it.
 fn decisive(
     s: &GameState,
     next: &GameState,
     events: &[Event],
     viewer: PlayerId,
-) -> Vec<(CityId, PlayerId)> {
-    use legatum_core::event_visibility::{VisibleEvent, visible_events};
-    visible_events(events, &player_view(s, viewer), &player_view(next, viewer))
-        .iter()
-        .filter_map(|e| match e {
-            VisibleEvent::Decisive(d) => match d.event {
-                Event::CityCaptured { city, to, .. } => Some((city, to)),
-                _ => None,
-            },
-            _ => None,
-        })
-        .collect()
+) -> Vec<(PlayerId, CityId, PlayerId)> {
+    use legatum_core::event_visibility::{event_visibility_view, visible_events};
+    let (before, after) = (
+        event_visibility_view(s, viewer),
+        event_visibility_view(next, viewer),
+    );
+    let mut blows = Vec::new();
+    for e in visible_events(events, &before, &after) {
+        let json = serde_json::to_value(&e).unwrap();
+        for fallen in json["decisive"].as_array().into_iter().flatten() {
+            let (city, by) = match e.as_event().unwrap() {
+                Event::CityCaptured { city, to, .. } => (*city, *to),
+                Event::CityRazed { city, by, .. } => (*city, *by),
+                other => panic!("{other:?}"),
+            };
+            blows.push((PlayerId(fallen.as_u64().unwrap() as u8), city, by));
+        }
+    }
+    blows.sort();
+    blows
 }
 
 /// Only the conqueror's own capture is the final blow, not that of an army that lost the capital
@@ -1088,7 +1096,7 @@ fn the_final_blow_is_the_capture_by_the_army_that_keeps_the_capital() {
         let (next, events) = step(&s, &[]);
         assert_eq!(fell(&events), [(BYZ, THIRD)], "{limited}");
         let blow = |viewer| decisive(&s, &next, &events, viewer);
-        assert_eq!(blow(THIRD), [(cities[0], THIRD)], "{limited}");
+        assert_eq!(blow(THIRD), [(BYZ, cities[0], THIRD)], "{limited}");
         assert_eq!(blow(SELLER), [], "{limited}");
 
         // The conqueror of a Byzantium that had just conquered another ended both.
@@ -1097,11 +1105,276 @@ fn the_final_blow_is_the_capture_by_the_army_that_keeps_the_capital() {
             u.owner = SELLER;
         }
         let (next, events) = step(&s, &[]);
-        let mut blows = decisive(&s, &next, &events, SELLER);
-        blows.sort();
-        let mut both = [(ours, SELLER), (theirs, SELLER)];
-        both.sort();
+        let blows = decisive(&s, &next, &events, SELLER);
+        let both = [(BYZ, ours, SELLER), (THIRD, theirs, SELLER)];
         assert_eq!(blows, both, "{limited}");
+    }
+}
+
+/// The Celts sack a capital that is not an original one. The enemy's sack ends Byzantium. The
+/// teammate's, from an army that had just stormed it, leaves no city to give back and no enemy in
+/// it, so Byzantium stands, as after a bombardment.
+#[test]
+fn a_sacked_capital_falls_only_to_an_enemy() {
+    for limited in [false, true] {
+        for friend in [false, true] {
+            for late_first in [false, true] {
+                let tag = format!("limited {limited}, friend {friend}, late first {late_first}");
+                let (mut s, cities) = collapse_world(&[]);
+                s.setup.rule_experiments.limited_wars = limited;
+                // Founded after a bombardment destroyed the first one.
+                s.cities.get_mut(&cities[0]).unwrap().original_capital = false;
+                if friend {
+                    s.player_mut(THIRD).team = s.team_of(BYZ);
+                }
+                s.units.clear();
+                let armies = [(SELLER, h(4, 5), 1), (THIRD, h(1, 5), 100)];
+                let order = if late_first { [1, 0] } else { [0, 1] };
+                for (by, from, hp) in order.map(|i| armies[i]) {
+                    let unit = storm(&mut s, cities[0], by, from);
+                    s.units.get_mut(&unit).unwrap().hp = hp;
+                }
+                let (next, events) = step(&s, &[]);
+                let sacked = events.iter().any(
+                    |e| matches!(e, Event::CityRazed { city, by: THIRD, .. } if *city == cities[0]),
+                );
+                // In Limited wars a teammate frees the city instead.
+                assert_eq!(sacked, !(limited && friend), "{tag}");
+                assert_eq!(next.cities.contains_key(&cities[0]), !sacked, "{tag}");
+                assert_eq!(next.player(BYZ).alive, friend, "{tag}");
+                let falls = if friend { vec![] } else { vec![(BYZ, THIRD)] };
+                assert_eq!(fell(&events), falls, "{tag}");
+                assert_eq!(
+                    camps(&next).len(),
+                    if friend { usize::from(sacked) } else { 3 }
+                );
+            }
+        }
+    }
+}
+
+/// A flat world of one empire per seat, all met and at War across teams, each with an original
+/// capital at `HOMES`.
+fn empires(seats: &[(Faction, u8)]) -> GameState {
+    let mut setup = GameSetup::all_ai(11);
+    (setup.width, setup.height) = (24, 14);
+    setup.players.truncate(seats.len());
+    for (p, (faction, team)) in setup.players.iter_mut().zip(seats) {
+        (p.faction, p.team) = (*faction, TeamId(*team));
+    }
+    let mut s = blank_game(&setup, Map::new(24, 14, Terrain::Grassland));
+    s.barbarians = Some(Default::default());
+    let teams = s.teams();
+    let d = s.diplomacy.as_mut().unwrap();
+    d.meet_all(&teams);
+    for r in &mut d.relations {
+        r.state = RelationState::War;
+    }
+    for (i, (c, r)) in HOMES.iter().enumerate().take(seats.len()) {
+        capital(&mut s, PlayerId(i as u8), h(*c, *r), 5);
+    }
+    s
+}
+const HOMES: [(i32, i32); 4] = [(3, 3), (12, 3), (20, 3), (3, 10)];
+const TOWNS: [(i32, i32); 4] = [(12, 10), (20, 10), (8, 6), (16, 6)];
+
+/// The Swiss take Constantinople and lose it to Athens, while Rome takes the only Swiss city. The
+/// last Swiss loss ended the Swiss, and only the team that caused it is told so.
+#[test]
+fn each_empire_that_falls_was_ended_by_one_team() {
+    let (byz, swiss, athens, rome) = (PlayerId(0), PlayerId(1), PlayerId(2), PlayerId(3));
+    for rome_first in [false, true] {
+        let mut s = empires(&[
+            (Faction::Byzantium, 0),
+            (Faction::Switzerland, 1),
+            (Faction::Athens, 2),
+            (Faction::Rome, 3),
+        ]);
+        let [ours, theirs] = [byz, swiss].map(|p| s.capital_of(p).unwrap().id);
+        // From next door it arrives before Athens, from three tiles away after it.
+        let march = if rome_first { h(13, 3) } else { h(15, 3) };
+        let rider = spawn_unit(&mut s, rome, UnitKind::Horseman, march);
+        s.cities.get_mut(&theirs).unwrap().hp = 0;
+        s.units.get_mut(&rider).unwrap().goto = Some(h(12, 3));
+        let swiss_army = storm(&mut s, ours, swiss, h(4, 3));
+        s.units.get_mut(&swiss_army).unwrap().hp = 1;
+        storm(&mut s, ours, athens, h(1, 3));
+        let (next, events) = step(&s, &[]);
+        let blows = |p| decisive(&s, &next, &events, p);
+        let at = |by| {
+            events
+                .iter()
+                .position(|e| matches!(e, Event::CityCaptured { to, .. } if *to == by))
+        };
+        assert!(!next.player(byz).alive && !next.player(swiss).alive);
+        assert_eq!(at(rome) < at(athens), rome_first);
+        let (won, lost) = ((byz, ours, athens), (swiss, ours, athens));
+        if rome_first {
+            // The Swiss held on to Constantinople after home fell, so Athens ended both.
+            assert_eq!(blows(athens), [won, lost]);
+            assert_eq!(blows(rome), []);
+        } else {
+            assert_eq!(blows(athens), [won]);
+            assert_eq!(blows(rome), [(swiss, theirs, rome)]);
+        }
+        assert_eq!((blows(byz), blows(swiss)), (vec![], vec![]));
+    }
+}
+
+/// Random small wars around one or more Byzantiums: every outcome keeps the same promises.
+#[test]
+fn every_way_constantinople_can_fall_keeps_the_same_promises() {
+    let mut seen: BTreeMap<&str, usize> = BTreeMap::new();
+    for seed in 1..=400u64 {
+        let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let mut roll = |n: usize| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x >> 32) as usize % n
+        };
+        let n = 2 + roll(3);
+        let mut seats: Vec<(Faction, u8)> = Vec::new();
+        for i in 0..n {
+            let faction = [
+                Faction::Byzantium,
+                Faction::Byzantium,
+                Faction::Celts,
+                Faction::Celts,
+                Faction::Switzerland,
+                Faction::Athens,
+            ][if i == 0 { 0 } else { roll(6) }];
+            seats.push((faction, roll(n) as u8));
+        }
+        // Half the wars give the first Byzantium a Celtic partner and a capital that can be sacked.
+        let partner = seed % 2 == 0;
+        if partner {
+            seats[1] = (Faction::Celts, seats[0].1);
+        }
+        let mut base = empires(&seats);
+        for (c, r) in TOWNS {
+            if roll(2) == 0 {
+                city(
+                    &mut base,
+                    PlayerId(roll(n) as u8),
+                    h(c, r),
+                    1 + roll(5) as i32,
+                );
+            }
+        }
+        for c in base.cities.values_mut().filter(|c| c.is_capital) {
+            c.original_capital = roll(2) == 0 && !(partner && c.owner == BYZ);
+        }
+        // Up to four armies near each city, some about to die, some arriving after the others.
+        let mut armies = Vec::new();
+        for c in base.cities.values() {
+            let mut from: Vec<Hex> = c.pos.within(2);
+            from.retain(|at| {
+                base.city_at(*at).is_none() && !armies.iter().any(|(_, _, used, _)| used == at)
+            });
+            for _ in 0..roll(5) {
+                let at = from.remove(roll(from.len()));
+                armies.push((c.id, PlayerId(roll(n) as u8), at, [1, 1, 40, 100][roll(4)]));
+            }
+        }
+        for limited in [false, true] {
+            for reversed in [false, true] {
+                let tag = format!("seed {seed}, limited {limited}, reversed {reversed}, {seats:?}");
+                let mut s = base.clone();
+                s.setup.rule_experiments.limited_wars = limited;
+                let mut order = armies.clone();
+                if reversed {
+                    order.reverse();
+                }
+                for (target, by, at, hp) in order {
+                    let unit = storm(&mut s, target, by, at);
+                    s.units.get_mut(&unit).unwrap().hp = hp;
+                }
+                let run = || std::panic::catch_unwind(|| step(&s, &[]));
+                let (next, events) = run().unwrap_or_else(|_| panic!("panicked: {tag}"));
+                let again = run().unwrap();
+                assert!(
+                    again == (next.clone(), events.clone()),
+                    "not repeatable: {tag}"
+                );
+
+                let falls = fell(&events);
+                // Every seat's report, with the reader's team.
+                let ended = next.players.iter().any(|p| !p.alive);
+                let marks: Vec<_> = (s.players.iter().filter(|_| ended))
+                    .flat_map(|v| {
+                        let blows = decisive(&s, &next, &events, v.id);
+                        blows.into_iter().map(|b| (v.team, b))
+                    })
+                    .collect();
+                for p in &s.players {
+                    let conquered: Vec<_> = falls.iter().filter(|f| f.0 == p.id).collect();
+                    let out = events
+                        .iter()
+                        .filter(|e| matches!(e, Event::PlayerEliminated { player, .. } if *player == p.id))
+                        .count();
+                    let now = next.player(p.id);
+                    assert_eq!(out, usize::from(!now.alive), "told once: {tag}");
+                    let blows: Vec<_> = marks.iter().filter(|(_, b)| b.0 == p.id).collect();
+                    let teams: std::collections::BTreeSet<_> = blows.iter().map(|b| b.0).collect();
+                    let struck: std::collections::BTreeSet<_> = blows.iter().map(|b| b.1).collect();
+                    assert_eq!(
+                        (teams.len(), struck.len()),
+                        (out, out),
+                        "one credit: {:?}, {tag}",
+                        p.id
+                    );
+                    for (team, (_, _, by)) in &blows {
+                        assert_eq!(*team, s.team_of(*by), "{tag}");
+                        assert_ne!(*team, p.team, "credit for its own member: {tag}");
+                    }
+                    if out == 1 {
+                        *seen.entry("eliminated").or_default() += 1;
+                    }
+                    if p.faction != Faction::Byzantium {
+                        assert_eq!(conquered.len(), 0, "{tag}");
+                        continue;
+                    }
+                    let old = s.capital_of(p.id).unwrap().id;
+                    if let [(_, captor)] = conquered[..] {
+                        *seen.entry("fell").or_default() += 1;
+                        assert!(!now.alive, "{tag}");
+                        assert!(!s.same_team(*captor, p.id), "fell to a partner: {tag}");
+                        assert!(next.cities.values().all(|c| c.owner != p.id), "{tag}");
+                        if let Some(c) = next.cities.get(&old) {
+                            assert_eq!((c.owner, c.is_capital), (*captor, false), "{tag}");
+                        }
+                        continue;
+                    }
+                    assert_eq!(conquered.len(), 0, "falls once: {tag}");
+                    match next.cities.get(&old) {
+                        Some(c) => {
+                            assert!(now.alive && c.is_capital, "lost its capital: {tag}");
+                            assert_eq!((c.owner, c.occupied_from), (p.id, None), "{tag}");
+                            let taken = events.iter().any(
+                                |e| matches!(e, Event::CityCaptured { city, .. } if *city == old),
+                            );
+                            *seen
+                                .entry(if taken { "came home" } else { "held" })
+                                .or_default() += 1;
+                        }
+                        None => *seen.entry("sacked by a partner").or_default() += 1,
+                    }
+                }
+            }
+        }
+    }
+    for outcome in [
+        "eliminated",
+        "fell",
+        "came home",
+        "held",
+        "sacked by a partner",
+    ] {
+        assert!(
+            seen.get(outcome).is_some_and(|n| *n >= 10),
+            "{outcome}: {seen:?}"
+        );
     }
 }
 

@@ -4,7 +4,7 @@
 
 use crate::{Event, GameState, Hex, PlayerId, PlayerView, UnitId, events::Defender};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 // Keep the deterministic, complete event log unchanged. The player-visible representation
 // permits null endpoints when an enemy crosses the team's sight boundary, except for an
@@ -22,7 +22,8 @@ pub enum VisibleEvent {
 /// decides it: a later loss the team cannot see would make its own earlier capture look like the last one.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct DecisiveEvent {
-    pub decisive: bool,
+    /// The rivals it ended: one capture can end two.
+    pub decisive: Vec<PlayerId>,
     #[serde(flatten)]
     pub event: Event,
 }
@@ -61,64 +62,62 @@ pub fn event_visibility_view(state: &GameState, player: PlayerId) -> PlayerView 
     crate::view::order_check_view(state, player)
 }
 
-/// For each rival eliminated this turn, the index of its last city loss before that, when one of `team` took, sacked or
-/// bombarded the city. A sale, the owner's own raze, Barbarians and other empires earn no credit.
-fn decisive_losses(events: &[Event], team: &BTreeSet<PlayerId>) -> BTreeSet<usize> {
-    let decisive = |end: usize, fallen: PlayerId| {
-        // The fall of Constantinople: the blow was its conqueror's capture of the capital, whoever
-        // held the city just before, not the last town's to scatter.
-        let fall = events[..end].iter().find_map(|e| match e {
-            Event::CapitalFell {
-                player,
-                capital,
-                captor,
-                ..
-            } if *player == fallen => Some((*capital, *captor)),
-            _ => None,
-        });
-        if let Some((capital, captor)) = fall {
-            let blow = |e: &Event| match e {
-                Event::CityCaptured { city, to: by, .. } | Event::CityRazed { city, by, .. } => {
-                    (*city, *by) == (capital, captor)
-                }
-                _ => false,
-            };
-            return events[..end]
-                .iter()
-                .rposition(blow)
-                .filter(|_| team.contains(&captor));
-        }
-        let last = events[..end]
-            .iter()
-            .enumerate()
-            .rev()
-            .find_map(|(i, e)| match e {
-                Event::CityCaptured { from, to, .. } if *from == fallen => Some((i, Some(*to))),
-                Event::CityRazed {
-                    by, ordered: true, ..
-                } if *by == fallen => Some((i, None)),
-                Event::CityRazed {
-                    from,
-                    by,
-                    ordered: false,
-                    ..
-                } if *from == fallen => Some((i, Some(*by))),
-                Event::CityLiberated { from, .. } if *from == fallen => Some((i, None)),
-                Event::CityBought { seller, .. } if *seller == fallen => Some((i, None)),
-                _ => None,
-            });
-        last.and_then(|(i, by)| by.is_some_and(|p| team.contains(&p)).then_some(i))
-    };
-    events
-        .iter()
-        .enumerate()
-        .filter_map(|(end, e)| match e {
-            Event::PlayerEliminated { player, .. } if !team.contains(player) => {
-                decisive(end, *player)
+/// What ended `fallen`: the index of its last city loss in `earlier`, the events before its
+/// elimination, and who struck it. Everyone who credits an elimination asks here, so it has one
+/// answer. None for a sale or its own raze.
+pub fn final_blow(earlier: &[Event], fallen: PlayerId) -> Option<(usize, PlayerId)> {
+    // The fall of Constantinople: the blow was its conqueror's capture of the capital, whoever
+    // held the city just before, not the last town's to scatter.
+    let fall = earlier.iter().find_map(|e| match e {
+        Event::CapitalFell {
+            player,
+            capital,
+            captor,
+            ..
+        } if *player == fallen => Some((*capital, *captor)),
+        _ => None,
+    });
+    if let Some((capital, captor)) = fall {
+        let blow = earlier.iter().rposition(|e| match e {
+            Event::CityCaptured { city, to: by, .. } | Event::CityRazed { city, by, .. } => {
+                (*city, *by) == (capital, captor)
             }
-            _ => None,
-        })
-        .collect()
+            _ => false,
+        });
+        return blow.map(|i| (i, captor));
+    }
+    // A city handed back (`CityLiberated`) was never its own.
+    let last = earlier.iter().enumerate().rev().find_map(|(i, e)| match e {
+        Event::CityCaptured { from, to, .. } if *from == fallen => Some((i, Some(*to))),
+        Event::CityRazed {
+            by, ordered: true, ..
+        } if *by == fallen => Some((i, None)),
+        Event::CityRazed {
+            from,
+            by,
+            ordered: false,
+            ..
+        } if *from == fallen => Some((i, Some(*by))),
+        Event::CityBought { seller, .. } if *seller == fallen => Some((i, None)),
+        _ => None,
+    });
+    last.and_then(|(i, by)| Some((i, by?)))
+}
+
+/// The final blows struck by one of `team`, by event index, with the rivals each one ended.
+/// Barbarians and other empires earn no credit.
+fn decisive_losses(events: &[Event], team: &BTreeSet<PlayerId>) -> BTreeMap<usize, Vec<PlayerId>> {
+    let mut ended: BTreeMap<usize, Vec<PlayerId>> = BTreeMap::new();
+    for (end, e) in events.iter().enumerate() {
+        if let Event::PlayerEliminated { player, .. } = e
+            && !team.contains(player)
+            && let Some((blow, by)) = final_blow(&events[..end], *player)
+            && team.contains(&by)
+        {
+            ended.entry(blow).or_default().push(*player);
+        }
+    }
+    ended
 }
 
 pub fn visible_events(
@@ -520,13 +519,12 @@ pub fn visible_events(
             {
                 *attacker_at = None;
             }
-            Some(if decisive.contains(&i) {
-                VisibleEvent::Decisive(DecisiveEvent {
-                    decisive: true,
+            Some(match decisive.get(&i) {
+                Some(ended) => VisibleEvent::Decisive(DecisiveEvent {
+                    decisive: ended.clone(),
                     event,
-                })
-            } else {
-                VisibleEvent::Complete(event)
+                }),
+                None => VisibleEvent::Complete(event),
             })
         })
         .collect()
@@ -561,7 +559,7 @@ mod tests {
             paid: 5,
         };
         let team = BTreeSet::from([a, mate]);
-        let marked = |events: &[Event]| Vec::from_iter(decisive_losses(events, &team));
+        let marked = |events: &[Event]| Vec::from_iter(decisive_losses(events, &team).into_keys());
         assert_eq!(marked(&[take(1, b, a), out(b)]), [0]);
         assert_eq!(
             marked(&[take(1, b, mate), out(b)]),
@@ -664,7 +662,7 @@ mod tests {
         for blow in [won.clone(), [sacked, out.clone()]] {
             for p in [a, mate] {
                 let told = told(&blow, p);
-                assert_eq!(told.matches(r#""decisive":true"#).count(), 1, "{told}");
+                assert_eq!(told.matches(r#""decisive":[2]"#).count(), 1, "{told}");
             }
             for p in [b, kin, c] {
                 assert_eq!(told(&blow, p), plain(&blow), "player {}", p.0);

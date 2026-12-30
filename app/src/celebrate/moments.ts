@@ -333,19 +333,16 @@ function fallsIn(events: readonly Event[], viewer: PlayerId, team: ReadonlySet<P
   if (after.observer || events.some((e) => e.type === 'PlayerEliminated' && e.player === viewer)) return { falls, folded };
   events.forEach((e, i) => {
     if (e.type !== 'PlayerEliminated' || team.has(e.player) || unknown(e.player)) return;
-    // Constantinople took the rest with it: its summary is the same news, and its conqueror struck the blow even if
-    // another army held the city first.
-    const fell = events.findIndex((x) => x.type === 'CapitalFell' && x.player === e.player);
-    const capital = fell < 0 ? undefined : events[fell] as Fall['capital'];
-    const at = events.findIndex((x, j) => j < i && (x.type === 'CityCaptured' || x.type === 'CityRazed') && !!x.decisive
-      && (capital ? x.city === capital.capital && (x.type === 'CityCaptured' ? x.to : x.by) === capital.captor : x.from === e.player));
+    const at = events.findIndex((x, j) => j < i && (x.type === 'CityCaptured' || x.type === 'CityRazed') && !!x.decisive?.includes(e.player));
     if (at < 0) return;
     const blow = events[at] as Blow;
     const actor = blow.type === 'CityCaptured' ? blow.to : blow.by;
     if (!team.has(actor)) return;
+    // Constantinople took the rest with it: its summary is the same news.
+    const fell = events.findIndex((x) => x.type === 'CapitalFell' && x.player === e.player);
     folded.add(at);
-    if (capital) folded.add(fell);
-    falls.set(i, { blow, actor, capital });
+    if (fell >= 0) folded.add(fell);
+    falls.set(i, { blow, actor, capital: fell < 0 ? undefined : events[fell] as Fall['capital'] });
   });
   return { falls, folded };
 }

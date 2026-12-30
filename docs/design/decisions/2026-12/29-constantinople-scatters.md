@@ -14,6 +14,7 @@ He confirmed option A of issue 4123, his own suggestion, the same day: "let's go
 - One rule decides who falls: who holds the capital once every army has moved.
   - If Byzantium or its permanent teammate holds it, the city is its capital again and it does not fall. A diplomatic Alliance is not a team.
   - If an enemy holds it, that enemy is the conqueror. If the enemy is a Byzantium that also falls that turn, its own conqueror takes its place. If that is a teammate of the first Byzantium, the capital goes home instead: nobody destroys or raids a partner.
+  - If the Celts sacked the capital, an enemy's sack ends Byzantium. A teammate's sack does not: no enemy is left in the city.
   - If Byzantiums hold each other's capitals in a closed loop, every capital goes home and none falls, because no conqueror is left standing to give the cities to.
 - Barbarians never attack the Celts, so a Celtic conqueror gets camps but no raids. Units of other empires standing in a lost town leave as they would leave a city that is sold, so one friendly unit can't cancel a camp and its raid. With barbarians off, the towns are destroyed and no camps rise.
 - A rival sees how many Byzantine cities it knows would be lost, and how many more it has not seen. The exact number would tell whether an unseen city is Byzantium's or only occupied by it.

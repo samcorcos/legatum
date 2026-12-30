@@ -777,33 +777,37 @@ pub fn collapse(state: &mut GameState, before: &[(PlayerId, CityId)], events: &m
     let mut held: BTreeMap<PlayerId, (CityId, PlayerId)> = BTreeMap::new();
     let mut home: Vec<(PlayerId, CityId)> = Vec::new();
     for &(byz, capital) in before {
-        let holder = match state.cities.get_mut(&capital) {
-            Some(c) if c.owner == byz => {
-                // Won back this turn: the capture had cleared it.
-                c.is_capital = true;
-                continue;
+        match state.cities.get(&capital).map(|c| c.owner) {
+            // Won back this turn: the capture had cleared the flag.
+            Some(p) if p == byz => {
+                if let Some(c) = state.cities.get_mut(&capital) {
+                    c.is_capital = true;
+                }
             }
-            Some(c) => Some(c.owner),
-            // A conqueror that razes what it takes leaves no city to hold.
-            None => events.iter().rev().find_map(|e| match e {
-                Event::CityRazed {
-                    city,
-                    by,
-                    ordered: false,
-                    bombed: false,
-                    ..
-                } if *city == capital => Some(*by),
-                _ => None,
-            }),
-        };
-        match holder.filter(|p| !p.is_barbarian()) {
-            Some(p) if state.same_team(p, byz) => home.push((byz, capital)),
+            Some(p) if rescues(state, p, byz) => home.push((byz, capital)),
             Some(p) => {
                 held.insert(byz, (capital, p));
             }
-            None => {}
+            // The Celts sack what they take. A friend's sack leaves no city to give back and no
+            // enemy in it, as a bombardment does, so nobody falls.
+            None => {
+                let sacker = events.iter().rev().find_map(|e| match e {
+                    Event::CityRazed {
+                        city,
+                        by,
+                        ordered: false,
+                        bombed: false,
+                        ..
+                    } if *city == capital => Some(*by),
+                    _ => None,
+                });
+                if let Some(by) = sacker.filter(|p| !rescues(state, *p, byz)) {
+                    held.insert(byz, (capital, by));
+                }
+            }
         }
     }
+    held.retain(|_, (_, p)| !p.is_barbarian());
     let mut falls: Vec<Fall> = Vec::new();
     while let Some(&first) = held.keys().next() {
         // A capital whose holder's own fate is settled, or else a closed loop of Byzantiums: as
@@ -826,7 +830,7 @@ pub fn collapse(state: &mut GameState, before: &[(PlayerId, CityId)], events: &m
             .iter()
             .find(|f| f.byz == holder)
             .map_or(holder, |f| f.captor);
-        if state.same_team(captor, byz) {
+        if rescues(state, captor, byz) {
             home.push((byz, capital));
         } else {
             falls.push(Fall {
@@ -843,15 +847,24 @@ pub fn collapse(state: &mut GameState, before: &[(PlayerId, CityId)], events: &m
     resolve_falls(state, &falls, events);
 }
 
-/// `byz` stands and gets its capital back from the army that holds it.
+/// Whether an army of `holder` in `byz`'s capital saves it instead of conquering it.
+fn rescues(state: &GameState, holder: PlayerId, byz: PlayerId) -> bool {
+    state.same_team(holder, byz)
+}
+
+/// `byz` stands and gets its capital back from the army that holds it. A capital that was sacked
+/// has nothing to give back.
 fn return_capital(state: &mut GameState, byz: PlayerId, capital: CityId, events: &mut Vec<Event>) {
-    let c = state.cities.get_mut(&capital).expect("an army holds it");
+    let Some(c) = state.cities.get_mut(&capital) else {
+        return;
+    };
     let (from, at) = (c.owner, c.pos);
     c.occupied_from = Some(byz);
-    crate::limited_wars::send_home(state, capital, events).expect("just marked");
-    let c = state.cities.get_mut(&capital).expect("sent home");
-    c.is_capital = true;
-    c.walls_breached_by = None;
+    crate::limited_wars::send_home(state, capital, events);
+    if let Some(c) = state.cities.get_mut(&capital) {
+        c.is_capital = true;
+        c.walls_breached_by = None;
+    }
     events.push(Event::CityLiberated {
         city: capital,
         from,

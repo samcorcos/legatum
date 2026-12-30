@@ -645,27 +645,8 @@ fn observe_events(
             }
         }
         if let Event::PlayerEliminated { player, .. } = event {
-            // A Byzantium that fell with its capital was ended by whoever took that.
-            let conquered = events[..index].iter().find_map(|e| match e {
-                Event::CapitalFell {
-                    player: fell,
-                    captor,
-                    ..
-                } if fell == player => Some(captor.0),
-                _ => None,
-            });
-            let by = conquered.or_else(|| {
-                events[..index].iter().rev().find_map(|event| match event {
-                    Event::CityCaptured { from, to, .. } if from == player => Some(to.0),
-                    Event::CityRazed {
-                        from,
-                        by,
-                        ordered: false,
-                        ..
-                    } if from == player => Some(by.0),
-                    _ => None,
-                })
-            });
+            let by = legatum_core::event_visibility::final_blow(&events[..index], *player)
+                .map(|(_, by)| by.0);
             eliminations.push(Elimination {
                 player: player.0,
                 turn,
