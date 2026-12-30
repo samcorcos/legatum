@@ -1381,17 +1381,8 @@ impl ScriptedBrain {
     /// The one live order path, optionally traced: plan, goal actions, air, budget, allied-city
     /// filters. `Brain::orders` and the diagnostics both run it.
     fn orders_staged(&mut self, view: &PlayerView, trace: &mut OrderTrace) -> Vec<Order> {
-        let affordable = crate::leave_first::as_if_outside(crate::supply::affordable(view));
+        let affordable = crate::supply::affordable(view);
         let (mut orders, turn_allocation) = self.plan_staged_with_allocation(&affordable, trace);
-        let before = trace.before(&orders);
-        let plan = self.campaigns.plan.active.as_ref().map(|p| &p.kind);
-        crate::leave_first::leave_first(view, plan, &mut orders);
-        trace.stage(
-            "leave-first",
-            "War waits until our units have left the enemy's land",
-            before,
-            &orders,
-        );
         let before = trace.before(&orders);
         crate::goal_actions::with_goal_actions_for_difficulty(
             &affordable,
@@ -1511,7 +1502,28 @@ impl ScriptedBrain {
         self.plan_staged_with_allocation(view, trace).0
     }
 
+    /// Every brain's plan passes here, Hard's search wrapper included, so this is where a War
+    /// waits for our own units to leave the enemy's land (`leave_first`).
     fn plan_staged_with_allocation(
+        &mut self,
+        view: &PlayerView,
+        trace: &mut OrderTrace,
+    ) -> (Vec<Order>, crate::OperationAllocation) {
+        let open = crate::leave_first::as_if_outside(std::borrow::Cow::Borrowed(view));
+        let (mut orders, allocation) = self.plan_wars_open(&open, trace);
+        let before = trace.before(&orders);
+        let plan = self.campaigns.plan.active.as_ref().map(|p| &p.kind);
+        crate::leave_first::leave_first(view, plan, &mut orders);
+        trace.stage(
+            "leave-first",
+            "War waits until our units have left the enemy's land",
+            before,
+            &orders,
+        );
+        (orders, allocation)
+    }
+
+    fn plan_wars_open(
         &mut self,
         view: &PlayerView,
         trace: &mut OrderTrace,

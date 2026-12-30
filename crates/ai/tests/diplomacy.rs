@@ -1955,3 +1955,45 @@ fn sparta_expedition_target_cannot_buy_past_alliance_exit_hysteresis() {
         "Victory Hold escape hatch must still lift hysteresis on Sparta's expedition target"
     );
 }
+
+/// Hard plays through its search wrapper, not `ScriptedBrain::orders`. It too clears its units
+/// out of the enemy's land and then declares, the one behind mountains included, so none of them
+/// holds the War up for good (#4136).
+#[test]
+fn hard_leaves_the_enemys_land_and_then_declares() {
+    let mut s = ally_deterrence_game(false, false);
+    s.diplomacy.as_mut().unwrap().grown_over.clear();
+    let shut_in = h(11, 8);
+    let unit = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, shut_in);
+    for at in shut_in.neighbors() {
+        if s.city_at(at).is_none() {
+            s.map.get_mut(at).unwrap().terrain = Terrain::Mountains;
+        }
+    }
+    let mut brain = legatum_ai::search::SearchBrain::new(
+        ScriptedBrain::with_difficulty(Faction::Switzerland, 77, PlayerId(0), AiDifficulty::Hard),
+        legatum_ai::search::SearchConfig::default(),
+    );
+    for turn in 0..8 {
+        let view = player_view(&s, PlayerId(0));
+        let orders = brain.orders(&view);
+        assert_valid(&s, PlayerId(0), &orders);
+        if turn == 0 {
+            let inside = &view.diplomacy.units_inside;
+            let held = inside.iter().find(|u| u.order == DECLARE_WAR_1).unwrap();
+            assert!(held.units.contains(&unit) && held.units.len() > 1);
+            assert!(!orders.contains(&DECLARE_WAR_1));
+        }
+        if orders.contains(&DECLARE_WAR_1) {
+            // The War opens before the turn's moves, so what counts is where they stand now.
+            let theirs = |at: Hex| s.map.get(at).unwrap().owner == Some(PlayerId(1));
+            let mut ours = s.units.values().filter(|u| u.owner == PlayerId(0));
+            assert!(ours.all(|u| !theirs(u.pos)), "the War starts from inside");
+            s = resolve_player(&s, PlayerId(0), orders).0;
+            assert!(s.at_war(PlayerId(0), PlayerId(1)));
+            return;
+        }
+        s = resolve_player(&s, PlayerId(0), orders).0;
+    }
+    panic!("no War in 8 turns");
+}
