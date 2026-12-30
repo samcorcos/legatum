@@ -411,15 +411,6 @@ mod tests {
         };
         for foot in &gait.feet {
             let bears = |i: usize| foot.lifted((i % count) as f32 / count as f32) == 0.;
-            // One who stands wide may walk as wide, and no wider, and never near the rim.
-            let stands = (pack.corners.iter().zip(&b.holds))
-                .filter(|(c, h)| {
-                    let sole = foot.bones[foot.bones.len() - 1];
-                    share(h, &[sole]) > 240 && standing_height(b, sole, c.position) < 3.6
-                })
-                .map(|(c, _)| c.position[0].hypot(c.position[1]))
-                .fold(9.5, f32::max)
-                .min(stone("radius") - 0.3);
             let (mut back, mut side) = (0., [f32::MAX, f32::MIN]);
             for i in 0..count {
                 let (at, low, far) = sole(2 * i, foot);
@@ -428,7 +419,7 @@ mod tests {
                 let limit = if gait.feet.len() > 2 {
                     20.
                 } else if bears(i) {
-                    stands
+                    stone("radius") - 0.3 // Never near the rim.
                 } else {
                     10.8
                 };

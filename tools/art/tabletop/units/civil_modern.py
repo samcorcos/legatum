@@ -518,15 +518,11 @@ def drape(fig, level, name, size, tone, rows, folds, deep, J, columns, stripes=0
     P[:, -1] = P[:, 0]
 
     def hold(p):
-        """Her hips, and a little below them the thigh and the calf of the leg that is nearer there. Held by the legs alone, it would close round
-        each as they pass one another."""
+        """Her hips, and a little below them the thigh and the calf of the leg on that side, so that the hem swings ahead on one side and back on the
+        other. Held by the legs alone, it would close round each as they pass one another."""
         z = p[:, 2]
-        far = {}
-        for s in 'lr':
-            line = np.array([J[f'foot_{s}'], J[f'calf_{s}'], J[f'thigh_{s}']])
-            far[s] = np.hypot(p[:, 0] - np.interp(z, line[:, 2], line[:, 0]), p[:, 1] - np.interp(z, line[:, 2], line[:, 1]))
-        left = step(far['r'] - far['l'], -3.5, 3.5)
-        low = .3 * step(z, J['pelvis'][2], J['pelvis'][2] - 6)
+        left = step(p[:, 0] - J['pelvis'][0], -3.2, 3.2)
+        low = .4 * step(z, J['pelvis'][2], J['pelvis'][2] - 9)
         shin = step(z, J['calf_l'][2] + 5.5, J['calf_l'][2] - 6)  # Cloth bends over a knee in a long curve.
         return [(B['pelvis'], 1 - low), (B['thigh_l'], low * left * (1 - shin)), (B['calf_l'], low * left * shin),
                 (B['thigh_r'], low * (1 - left) * (1 - shin)), (B['calf_r'], low * (1 - left) * shin)]
@@ -616,7 +612,7 @@ def remake_settler(pack, J):
 def settler_clips(pack):
     p, staff = Poser(pack, SETTLER_HANDS), CROOK[0][4]
     strap, one = SETTLER_HANDS['l'].grip, np.eye(3)
-    walk = march(p, lean=-7, sway=1.1, bob=.7, twist=11, nod=3)
+    walk = march(p, lean=-11, sway=1.1, bob=.9, twist=11, nod=3, low=0)
 
     def rest(row, tail=0., pull=0.):
         """Her left hand keeps the strap, and the shawl's end swings."""
@@ -666,13 +662,13 @@ def scout_clips(pack):
     wrist = pack.J['hand_l']
     still, one = np.eye(3), np.eye(3)
 
-    def worn(row, flow=0., down=0.):
+    def worn(row, flow=0., down=0., aside=0.):
         m = row[B['spine_03']]
         hang = between(m[:, :3], np.eye(3), .5 * (1 - down))  # Cloth doesn't lean as far as he does, until it lies on his back.
-        row[19] = about(hang @ tip(flow), pack.J['neck_01'], at(m, pack.J['neck_01']))
+        row[19] = about(tip(0, -8 * aside, 11 * aside) @ hang @ tip(flow), pack.J['neck_01'], at(m, pack.J['neck_01']))
         row[21] = row[B['pelvis']]
 
-    walk = march(p, ahead=(1.4, 5.5), lean=-6, twist=7)
+    walk = march(p, ahead=(1.4, 5.5), lean=-10, bob=1.5, twist=9, low=0)
 
     def go(row, t):
         t = (t + .5) % 1  # His right foot stands behind, so it goes first (walk.py).
@@ -680,8 +676,9 @@ def scout_clips(pack):
         # The staff is lifted with the left foot, swings ahead and is set down again.
         k = keys([(0, 0), (.0625, 0), (.27, 1), (.48, 0), (1, 0)], t)[0]
         p.hold(row, [20], staff, tip(-9 * k, 2 * k), staff + [0, 2.4 * k, 1.9 * k], [('r', 0)])
-        p.free(row, 'l', [9.6, 6.2 - 2.6 * side, 27.2 + .5 * side], to((-.45, .85, .1 - .15 * side), (.1, -.35, .9)))
-        worn(row, -3 + 2.5 * np.cos(2 * TAU * (t - .1)))
+        p.free(row, 'l', [9.6, 6.2 - 3.6 * side, 27.2 + .7 * side], to((-.45, .85, .1 - .15 * side), (.1, -.35, .9)))
+        # Blown to his left, or it hides his feet from behind. It gives as he rises in each step and sways once in two, or it would flap.
+        worn(row, -3 - 1.2 * np.cos(2 * TAU * (t - .1)), aside=1 + .15 * np.sin(TAU * (t - .1)))
 
     def blow(row, t):
         # He draws the staff up and back, steps in, and brings its fork down in front of him.
