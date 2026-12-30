@@ -1,0 +1,19 @@
+{
+  "note": "One place, from first town to modern city, dissolving on the drums of Mahler's Adagietto. The music opens out at 15.2 s, and so does the picture.",
+  "outputs": [{ "name": "ages-1440p", "w": 2560, "h": 1440, "crf": 18, "maxMB": 80 }],
+  "music": { "parts": [{ "file": "music/mahler-adagietto.m4a", "from": 174.5, "to": 204.5 }], "fadeIn": 0.4, "fadeOut": 3 },
+  "shots": [
+    { "at": 0, "clip": "land", "from": 0.5 },
+    { "at": 3.56, "clip": "growth-a", "from": 0, "fade": 0.6 },
+    { "at": 6.94, "clip": "growth-b", "from": 0, "fade": 0.6 },
+    { "at": 9.4, "clip": "land", "from": 1.0 },
+    { "at": 11.0, "clip": "growth-c", "from": 0, "fade": 1.0 },
+    { "at": 14.28, "clip": "land", "from": 5.0, "fade": 0.6 },
+    { "at": 16.6, "clip": "world", "from": 0, "fade": 0.6 }
+  ],
+  "captions": [
+    { "text": "It starts with one town", "at": 3.9, "for": 3.0 },
+    { "text": "Give it six thousand years", "at": 11.3, "for": 3.2 }
+  ],
+  "end": { "at": 23, "for": 7 }
+}

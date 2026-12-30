@@ -27,9 +27,9 @@ if [ "$capture" = 1 ]; then
 fi
 
 out="$root/docs/media"
-# The teaser: captions, then two passes to the README's size budget (1920x1080, 60 fps, with the soundtrack).
-node "$here/captions.mjs" "$work/captions"
-node "$here/teaser.mjs" "$masters" "$work/captions" "$out/legatum-teaser.mp4" --kbps "${TEASER_KBPS:-1350}"
+# The videos: every storyboard in boards/, with its captions, music and end card, and the trailer's poster. They are written to
+# $work/videos, not to git: they are hosted on R2 (docs/media/README.md).
+node "$here/video.mjs" all --masters "$masters" --sheet
 
 # README loops: name, master, start, seconds, width, fps, quality, optional crop (w:h:x:y in the 1920x1080 master).
 loop() {
@@ -46,9 +46,5 @@ loop() {
 }
 # shellcheck source=/dev/null
 . "$here/loops.sh"
-# The teaser's poster for the README: one full-size frame with a play mark. A still stays sharp on a retina screen,
-# where the animated preview it replaced (720 px wide, 8 fps) looked pixelated and jumpy (user, 2026-11-22).
-ffmpeg -y -loglevel error -ss 2.0 -i "$out/legatum-teaser.mp4" -i "$here/play-mark.png" -filter_complex overlay -frames:v 1 -q:v 3 "$out/teaser-poster.jpg"
-
 node "$here/banner.mjs"
 ls -l "$out"/*.mp4 "$out"/*.webp "$out"/*.jpg | awk '{printf "%8.2f MB  %s\n", $5/1048576, $9}'

@@ -1,0 +1,19 @@
+{
+  "note": "War through the ages, getting faster: spears, then cannon, then tanks and aircraft.",
+  "outputs": [{ "name": "battle-1440p", "w": 2560, "h": 1440, "crf": 18, "maxMB": 80 }],
+  "music": { "parts": [{ "file": "music/atlas.m4a", "from": 178, "to": 188 }, { "file": "music/atlas.m4a", "from": 194, "to": 208 }], "fadeOut": 2.5 },
+  "shots": [
+    { "at": 0, "clip": "battle", "from": 0.5 },
+    { "at": 4, "clip": "siege", "from": 0.5 },
+    { "at": 7, "clip": "forecast", "from": 2.0 },
+    { "at": 10, "clip": "air", "from": 0.5 },
+    { "at": 12, "clip": "battle", "from": 4.5 },
+    { "at": 14, "clip": "air", "from": 3.0 },
+    { "at": 15.5, "clip": "siege", "from": 4.5 }
+  ],
+  "captions": [
+    { "text": "Every age has its war", "at": 0.8, "for": 3.0 },
+    { "text": "Win yours", "at": 14.2, "for": 3.4 }
+  ],
+  "end": { "at": 18, "for": 6 }
+}
