@@ -188,8 +188,8 @@ for (const second of ['a second click a little to the side', 'a double click']) 
   const { table, orders } = await atTable(page, SIZES[0], { game: quiet, takeover: { mode: 'deal', team: SPARTA, kind: 'Peace' }, has: 'deal-propose' });
   const turn = () => page.evaluate(() => { const s = (window as unknown as { legatum: typeof useGame }).legatum.getState(); return s.views![s.seat]!.turn; });
   await page.evaluate(() => { const s = (window as unknown as { legatum: typeof useGame }).legatum.getState(); s.editOrders((list) => [...list, { type: 'SetResearch', tech: s.views![s.seat]!.research.available.find((t) => t.researchable)!.tech }]); });
-  const end = page.getByTestId('desk-turn-block');
-  await expect(end).toHaveAttribute('data-advisor-target', 'turn-end');
+  const end = page.locator('.seatbar .cta');
+  await expect(end).toContainText('End turn');
   const suggest = table.getByTestId('deal-suggest');
   if (await suggest.count()) await suggest.click();
   const offer = table.getByTestId('deal-propose');
@@ -197,6 +197,7 @@ for (const second of ['a second click a little to the side', 'a double click']) 
   const a = (await offer.boundingBox())!, b = (await end.boundingBox())!;
   const x = Math.max(a.x, b.x) + 6, y = (Math.max(a.y, b.y) + Math.min(a.y + a.height, b.y + b.height)) / 2;
   expect(x + 14).toBeLessThan(Math.min(a.x + a.width, b.x + b.width));
+  expect(y, 'the two buttons share a strip of the screen').toBeLessThan(Math.min(a.y + a.height, b.y + b.height));
   if (second === 'a double click') await page.mouse.dblclick(x, y, { delay: 40 });
   else { await page.mouse.click(x, y); await page.waitForTimeout(60); await page.mouse.click(x + 14, y); }
   await expect(table).toHaveCount(0);
