@@ -2463,7 +2463,9 @@ fn assert_player_view_privacy_and_consistency(
             );
             for c in &history.chronicle {
                 use legatum_core::history::Chronicle;
-                if let Chronicle::Captured { by, from, .. } | Chronicle::Razed { by, from, .. } = c
+                if let Chronicle::Captured { by, from, .. }
+                | Chronicle::Liberated { by, from, .. }
+                | Chronicle::Razed { by, from, .. } = c
                 {
                     for side in [by, from] {
                         assert!(
@@ -2475,6 +2477,7 @@ fn assert_player_view_privacy_and_consistency(
                 match c {
                     Chronicle::Founded { city, .. }
                     | Chronicle::Captured { city, .. }
+                    | Chronicle::Liberated { city, .. }
                     | Chronicle::Razed { city, .. } => {
                         assert!(
                             city.is_empty(),

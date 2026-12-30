@@ -26,11 +26,13 @@ Maintainer-owned, enduring philosophy for each major vertical lives here. When t
 
 | Charter | Read it when changing |
 | --- | --- |
+| [Principles of AI Empires](principles-of-ai-empires.md) | AI empire behaviour, difficulty, learning from AI play |
 | [Principles of Design](principles-of-design.md) | Art, map readability, screens, forecasts, rules text |
 | [Principles of Diplomacy](principles-of-diplomacy.md) | Treaties, alliances, coalitions, reputation, starting or ending wars |
 | [Principles of Economy](principles-of-economy.md) | Resources, production, industry chains, trade, growth |
 | [Principles of Empire Management](principles-of-empire-management.md) | Turn size, scaling decisions, automation, delegation, advice |
 | [Principles of Factions](principles-of-factions.md) | A people's broken rules, drawbacks, asymmetry, balance |
+| [Principles of the Map](principles-of-the-map.md) | Map generation, asymmetric resources, start placement, fog of war |
 | [Principles of Victory](principles-of-victory.md) | Missions, scoring, victory conditions, pacing |
 | [Principles of Warfare](principles-of-warfare.md) | One-on-one combat, unit counters, terrain, defences, occupation |
 
@@ -72,7 +74,7 @@ These are out by default. A feature comes back only if playtests show the game f
 
 ## Map and core loop
 
-The map is a historical world on a hex grid: plains, forest, hills, mountains, desert, tundra, coast and ocean, plus rivers, natural wonders, ancient ruins and barbarian camps.
+Enduring philosophy for map generation, starting placement, and fog of war lives in [Principles of the Map](principles-of-the-map.md). The map is a historical world on a hex grid: plains, forest, hills, mountains, desert, tundra, coast and ocean, plus rivers, natural wonders, ancient ruins and barbarian camps.
 
 **Presentation:** the **3D tabletop map** is the default on supported desktop and tablet browsers ([2026-12-28 decision](decisions/2026-12/28-3d-is-the-default-map.md)). The **2D map** stays permanently as the game's Strategy View and fallback for phones, installed apps, browsers without WebGPU, or players who prefer the plainer view ([2026-12-27 decision](decisions/2026-12/27-2d-map-stays-as-the-strategy-view.md)).
 
@@ -171,7 +173,7 @@ Enduring scoring philosophy lives in [Principles of Victory](principles-of-victo
 
 ## AI plan
 
-The AI operates strictly on each seat's fogged `PlayerView` with zero hidden resource bonuses. Full AI architecture lives in [ARCHITECTURE.md](../../ARCHITECTURE.md#ai-layers):
+Enduring philosophy for computer-controlled empires lives in [Principles of AI Empires](principles-of-ai-empires.md). The AI operates strictly on each seat's fogged `PlayerView` with zero hidden resource bonuses at any difficulty. Full AI architecture lives in [ARCHITECTURE.md](../../ARCHITECTURE.md#ai-layers):
 
 - **Deterministic scripted brains (`crates/ai`):** Easy, Normal and Hard scale decision knobs, strategic planning and combat discipline without altering rules or yields.
 - **Seeded tactical search:** human-facing Hard seats wrap the scripted brain in `SearchBrain` (`SearchConfig::live_hard()`), keeping every game deterministically replayable.

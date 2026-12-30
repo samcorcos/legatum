@@ -106,6 +106,12 @@ pub enum Chronicle {
         from: PlayerId,
         city: String,
     },
+    Liberated {
+        turn: u32,
+        by: PlayerId,
+        from: PlayerId,
+        city: String,
+    },
     Razed {
         turn: u32,
         by: PlayerId,
@@ -202,9 +208,9 @@ impl GameHistory {
                 Chronicle::Founded { player, .. } | Chronicle::Eliminated { player, .. } => {
                     known(*player)
                 }
-                Chronicle::Captured { by, from, .. } | Chronicle::Razed { by, from, .. } => {
-                    known(*by) || known(*from)
-                }
+                Chronicle::Captured { by, from, .. }
+                | Chronicle::Liberated { by, from, .. }
+                | Chronicle::Razed { by, from, .. } => known(*by) || known(*from),
                 Chronicle::War { .. } => true,
                 _ => false,
             })
@@ -212,12 +218,14 @@ impl GameHistory {
             .map(|mut c| {
                 if let Chronicle::Founded { city, .. }
                 | Chronicle::Captured { city, .. }
+                | Chronicle::Liberated { city, .. }
                 | Chronicle::Razed { city, .. } = &mut c
                 {
                     city.clear();
                 }
-                if let Chronicle::Captured { by, from, .. } | Chronicle::Razed { by, from, .. } =
-                    &mut c
+                if let Chronicle::Captured { by, from, .. }
+                | Chronicle::Liberated { by, from, .. }
+                | Chronicle::Razed { by, from, .. } = &mut c
                 {
                     for side in [by, from] {
                         if !known(*side) {
@@ -451,6 +459,17 @@ fn chronicle_entry(turn: u32, prev: &GameState, s: &GameState, event: &Event) ->
             turn,
             player: *owner,
             city: name.clone(),
+        }),
+        Event::CityLiberated { city, from, to, .. } => Some(Chronicle::Liberated {
+            turn,
+            by: *to,
+            from: *from,
+            city: s
+                .cities
+                .get(city)
+                .or_else(|| prev.cities.get(city))?
+                .name
+                .clone(),
         }),
         Event::CityCaptured { city, from, to, .. } => {
             let name = s.cities.get(city).or_else(|| prev.cities.get(city))?;

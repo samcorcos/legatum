@@ -8,7 +8,7 @@ mod parity_tests;
 
 pub use assault::{
     AlongsideAttack, AssaultGarrison, AssaultShare, AssaultSupporter, CityAssaultForecast,
-    forecast_city_assault, forecast_city_assault_supported,
+    forecast_city_assault, forecast_city_assault_supported, visible_volley_kills,
 };
 pub(crate) use cities::forecast_cities;
 pub use cities::{BankruptcyForecast, DisbandForecast, ProductionStall};
@@ -95,6 +95,12 @@ pub fn project_wars_on_view(view: &mut PlayerView, declared: &[TeamId]) {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BattleForecast {
+    /// The visible garrison falls without relief, capture or destruction of the city.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub liberated_to: Option<PlayerId>,
+    /// Visible enemy shooters can kill the conquering unit on the fallen city.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub garrison_at_risk: bool,
     pub attacker_strength: Breakdown,
     pub defender_strength: Breakdown,
     /// Chance (0-100) the defender is destroyed (or a city drops to 0 HP) in this attack.
@@ -714,7 +720,18 @@ pub fn forecast_attack_mode(
     target: Hex,
     mode: AttackMode,
 ) -> Option<BattleForecast> {
-    forecast_attack_mode_inner::<true>(view, attacker, target, mode)
+    let mut forecast = forecast_attack_mode_inner::<true>(view, attacker, target, mode)?;
+    // The same staged overflow, counterattack and interception as a pooled assault.
+    if view.rule_experiments.limited_wars
+        && view.cities.iter().any(|c| {
+            c.pos == target && (c.occupation_lock.is_some() || forecast.garrison.is_some())
+        })
+        && let Some(a) = assault::project(view, attacker, target, &forecast, &[], &[])
+    {
+        forecast.liberated_to = a.liberated_to;
+        forecast.garrison_at_risk = a.garrison_at_risk;
+    }
+    Some(forecast)
 }
 
 /// Like [`forecast_attack_mode`], skipping the base `Breakdown::parts` lines to avoid
@@ -857,6 +874,8 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
                 city_hp_percent: None,
                 air_defence: None,
                 spill: None,
+                liberated_to: None,
+                garrison_at_risk: false,
                 bombard: Some(BombardForecast {
                     population: 0,
                     population_lost: 0,
@@ -991,6 +1010,8 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
         city_hp_percent,
         air_defence: None,
         spill: None,
+        liberated_to: None,
+        garrison_at_risk: false,
         bombard: match defender {
             Defender::City { hp, population, .. } if ranged && hp <= 0 => {
                 Some(BombardForecast::city(population))

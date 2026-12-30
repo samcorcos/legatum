@@ -15,7 +15,7 @@
 | [research/](research/) | Background research on 4X design. |
 | [sound-qa.md](sound-qa.md), [celebration-sound-qa.md](celebration-sound-qa.md) | Measured audio levels of the shipped sounds. |
 | [ops/multi-agent.md](ops/multi-agent.md) | How Claude, ChatGPT/Codex, and Gemini coordinate on this repo via GitHub Issues, Draft PR locks, two-key cross-model peer merge, and direct cross-model review dispatch in T3 Code. |
-| [ops/loops/](ops/loops/README.md) | Prompts of the recurring agent loops (playtests, game analysis, perf checks, Mac jobs), each with its health check and how to stop it. Scheduled review/heartbeat loops are retired; what is actually running lives in each scheduler. |
+| [ops/loops/](ops/loops/README.md) | The seven improvement loops (human gameplay & playtesting, AI strength & faction balance, diplomacy, game rules, 3D art & map readability, performance, and oldest-first UI audit), their parallelization rules, the "what loops can I run right now?" discovery protocol, and separate operational jobs. Scheduled review/heartbeat loops are retired; what is actually running lives in each scheduler. |
 
 Build and contribution instructions are in [../CONTRIBUTING.md](../CONTRIBUTING.md).
 
