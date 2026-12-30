@@ -62,6 +62,7 @@ fn order_tag(order: &Order) -> &'static str {
         Order::SetResearchQueue { .. } => "SetResearchQueue",
         Order::SetResearchGoal { .. } => "SetResearchGoal",
         Order::SetScienceConversion { .. } => "SetScienceConversion",
+        Order::SetReserve { .. } => "SetReserve",
         Order::RangedAttack { .. } => "RangedAttack",
         Order::UpgradeUnit { .. } => "UpgradeUnit",
         Order::UpgradeSiege { .. } => "UpgradeSiege",
@@ -117,6 +118,7 @@ const ALL_ORDER_TAGS: &[&str] = &[
     "SetResearchQueue",
     "SetResearchGoal",
     "SetScienceConversion",
+    "SetReserve",
     "RangedAttack",
     "UpgradeUnit",
     "UpgradeSiege",
@@ -1378,6 +1380,10 @@ fn generate_exhaustive_fuzz_orders(
         });
         list.push(Order::SetScienceConversion {
             to: pick(&mut rng, ALL_CONVERSIONS),
+        });
+        list.push(Order::SetReserve {
+            kind: legatum_core::SupplyKind::Steel,
+            keep: rng.range(0, 70) as i32 - 10,
         });
 
         // 4. Air variants

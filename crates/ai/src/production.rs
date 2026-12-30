@@ -12460,9 +12460,9 @@ mod coastal_fish_tests {
             .city_with_detail(3, ME, off(20, 5), 4)
             .build();
         v.rule_experiments.industry = true;
-        let reserves = |v: &PlayerView| -> Vec<Order> {
+        let reserves = |v: &legatum_core::PlayerView| -> Vec<Order> {
             let mut p = crate::fixture::planner(v, 1);
-            p.keep_for_units(&Tally {
+            p.keep_for_units(&super::Tally {
                 army: 0,
                 rangers: 0,
                 scouts: 0,
