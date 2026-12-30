@@ -1,14 +1,6 @@
 //! The six faction special units (user, 2026-11-14).
 use legatum_core::experiments::{FactionRule, FactionRuleSet, RuleExperiments};
-use legatum_core::game::{blank_game, spawn_unit};
-use legatum_core::state::Map;
 use legatum_core::{combat, data, resources, *};
-
-const P: PlayerId = PlayerId(0);
-
-fn h(c: i32, r: i32) -> Hex {
-    Hex::from_offset(c, r)
-}
 
 /// Stats against the same unit in the hands of a faction with no rule on it.
 fn base(kind: UnitKind) -> data::UnitStats {

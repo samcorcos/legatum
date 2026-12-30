@@ -426,7 +426,7 @@ mod tests {
         let trade = |food| Trade {
             with: B,
             food,
-            cities: None,
+            cities: s.cities_of(A).map(|c| c.id).collect(),
             pooled: true,
         };
         let sold = see(&s, &sight, [0; 4], &[trade(-10)]);
@@ -453,7 +453,7 @@ mod tests {
         let trade = |food| Trade {
             with: B,
             food,
-            cities: None,
+            cities: s.cities_of(A).map(|c| c.id).collect(),
             pooled: true,
         };
         let gate = see(&s, &sight, [0; 4], &[trade(1)])[0].1;
@@ -480,7 +480,7 @@ mod tests {
         let trades = [Trade {
             with: B,
             food: 1,
-            cities: None,
+            cities: s.cities_of(A).map(|c| c.id).collect(),
             pooled: true,
         }];
         assert!(caravans(&s, A, &sight, &BTreeMap::new(), &trades, &known).is_empty());

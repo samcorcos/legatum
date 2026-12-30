@@ -2364,11 +2364,7 @@ mod tests {
             TechId::StealthTechnology,
             TechId::AutonomousSystems,
         ]);
-        let mine = s.map.get_mut(hex(4, 5)).unwrap();
-        mine.resource = Some(crate::resources::Resource::Silicon);
-        mine.improved = true;
-        mine.owner = Some(P0);
-        mine.city = Some(a);
+        stock(&mut s, P0, &[(crate::industry::SupplyKind::Silicon, 10)]);
         s.player_mut(P0).gold = 10_000;
         let os = orders(0, vec![Order::UpgradeAircraft { plane, to: None }]);
         let (next, events) = resolve_tactical_turn(&s, &os);
@@ -2977,17 +2973,10 @@ mod tests {
             c.original_capital = false;
             c.resistance = 0;
         }
-        // Unlock Fighter (AirPower) and supply Oil so `home` can legally buy a Fighter.
+        // Unlock Fighter (AirPower) and stock Oil so `home` can legally buy a Fighter.
         s.player_mut(P0).techs.insert(TechId::AirPower);
         s.player_mut(P0).techs.insert(TechId::Combustion);
-        let oil_tile = hex(3, 5);
-        {
-            let t = s.map.get_mut(oil_tile).unwrap();
-            t.owner = Some(P0);
-            t.city = Some(home);
-            t.resource = Some(crate::resources::Resource::Oil);
-            t.improved = true;
-        }
+        stock(&mut s, P0, &[(crate::industry::SupplyKind::Oil, 10)]);
         s.player_mut(P0).gold = 5000;
 
         // `home` holds 1 aircraft (1 of 2 hangar slots used); `source` holds a Bomber.
@@ -3561,7 +3550,7 @@ mod tests {
 
     #[test]
     fn projected_raze_lost_aircraft_accounts_for_r6_hangar_workshop_and_upgrade_fallback() {
-        use crate::resources::Resource;
+        use crate::industry::SupplyKind;
         use crate::state::BankedProduction;
 
         let fighter = ProductionItem::Unit {
@@ -3605,13 +3594,7 @@ mod tests {
             let home = city(&mut s, 0, hex(2, 2), 2);
             let dest = city(&mut s, 1, hex(8, 2), 2);
             crate::rules::battle::capture_city(&mut s, dest, P0, &mut Vec::new());
-            {
-                let t = s.map.get_mut(hex(3, 2)).unwrap();
-                t.owner = Some(P0);
-                t.city = Some(home);
-                t.resource = Some(Resource::Oil);
-                t.improved = true;
-            }
+            stock(&mut s, P0, &[(SupplyKind::Oil, 10)]);
             let settler_cost = crate::economy::production_cost(&s, P0, settler);
             {
                 let c = s.cities.get_mut(&dest).unwrap();
@@ -3659,22 +3642,22 @@ mod tests {
             assert_eq!(lost, expected, "{label}");
         }
 
-        // Case 2: Earlier city completes Workshop and advances queue to EarlyTank reserving last
-        // Oil; controls: Workshop progress 0 OR improved Oil.
-        for (label, workshop_ready, oil_improved, expect_loss) in [
+        // Case 2: Earlier city completes Workshop and advances queue to EarlyTank, setting aside the last
+        // Oil; controls: Workshop progress 0 OR Oil for two.
+        for (label, workshop_ready, oil, expect_loss) in [
             (
                 "case2: Workshop advances to EarlyTank -> burns",
                 true,
-                false,
+                10,
                 true,
             ),
             (
                 "case2 control: Workshop progress 0 -> safe",
                 false,
-                false,
+                10,
                 false,
             ),
-            ("case2 control: improved Oil -> safe", true, true, false),
+            ("case2 control: Oil for two -> safe", true, 20, false),
         ] {
             let mut s = game(&[0, 1]);
             s.players[0].faction = Faction::Russia;
@@ -3686,13 +3669,7 @@ mod tests {
             let home = city(&mut s, 0, hex(2, 2), 2);
             let dest = city(&mut s, 1, hex(8, 2), 3);
             crate::rules::battle::capture_city(&mut s, dest, P0, &mut Vec::new());
-            {
-                let t = s.map.get_mut(hex(3, 2)).unwrap();
-                t.owner = Some(P0);
-                t.city = Some(home);
-                t.resource = Some(Resource::Oil);
-                t.improved = oil_improved;
-            }
+            stock(&mut s, P0, &[(SupplyKind::Oil, oil)]);
             for (at, terrain) in [(desert, Terrain::Desert), (hill, Terrain::Hills)] {
                 let t = s.map.get_mut(at).unwrap();
                 t.terrain = terrain;
@@ -3786,20 +3763,7 @@ mod tests {
             let home = city(&mut s, 0, hex(2, 2), 2);
             let dest = city(&mut s, 1, hex(8, 2), 3);
             crate::rules::battle::capture_city(&mut s, dest, P0, &mut Vec::new());
-            {
-                let t = s.map.get_mut(hex(3, 2)).unwrap();
-                t.owner = Some(P0);
-                t.city = Some(home);
-                t.resource = Some(Resource::Oil);
-                t.improved = false;
-            }
-            {
-                let t = s.map.get_mut(hex(2, 3)).unwrap();
-                t.owner = Some(P0);
-                t.city = Some(home);
-                t.resource = Some(Resource::Coal);
-                t.improved = false;
-            }
+            stock(&mut s, P0, &[(SupplyKind::Oil, 10), (SupplyKind::Coal, 20)]);
             for (at, terrain) in [(desert, Terrain::Desert), (hill, Terrain::Hills)] {
                 let t = s.map.get_mut(at).unwrap();
                 t.terrain = terrain;

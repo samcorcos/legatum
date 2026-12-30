@@ -314,8 +314,10 @@ fn mean_breach(defender_era: u8, attacker_era: u8, ranged: usize, melee: usize) 
 fn a_fixed_small_siege_fails_early_while_a_massive_assault_breaches() {
     // At 10× ordinary Walls, an unsupported 3+3 contemporary army cannot breach Constantinople in
     // Classical through Machine Age, whereas a massive 6+6 Siege army breaches in every era.
-    for era in 1..=5 {
-        let (_tenths, failed) = mean_breach(era, era, 3, 3);
+    let small: Vec<_> = (1..=8).map(|era| mean_breach(era, era, 3, 3)).collect();
+    let massive: Vec<_> = (1..=8).map(|era| mean_breach(era, era, 6, 6)).collect();
+    println!("3+3 {small:?} 6+6 {massive:?}");
+    for (era, (_tenths, failed)) in (1..=5).zip(small) {
         assert_eq!(failed, 16, "fixed 3+3 should fail in era {era}");
     }
     for era in 1..=8 {
