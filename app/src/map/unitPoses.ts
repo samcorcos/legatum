@@ -16,7 +16,7 @@ import { ELEPHANT_ASIDE, elephantWithGear, unitPiece, type UnitPiece } from './u
 export interface Walk { path: readonly Hex[]; share: number; elapsed: number }
 
 /** crates/render/src/board.rs, `Pose::read`. */
-const enum Clip { Rest, Walk, Strike, Hit, Fall }
+const enum Clip { Rest, Walk, Strike, Hit, Fall, Advance = 6 }
 /** Added to the clip of an aircraft in the air, which has no stand. Its height is where the others have what they walk, and its bank where they have how far. */
 const ALOFT = 8;
 const IN_THE_AIR: Record<AirSpot['clip'], Clip> = { cruise: Clip.Rest, strike: Clip.Strike, fall: Clip.Fall };
@@ -1028,7 +1028,9 @@ export function unitPoser() {
         const lean = leaning(own, t, member, base.piece.kind, give);
         lean.x = input.reducedMotion ? 0 : lean.x + sway.x; lean.y = input.reducedMotion ? 0 : lean.y + sway.y;
         rows.push(index, home, x, y, heavy ? short(heavy.way) : m.facing, heavy ? Number(m.turn > 0) : smooth(m.turn),
-          clip, clip === Clip.Walk ? progress : clamp(progress), total, m.rolled, fade, m.at.x + m.gear.x, m.at.y + m.gear.y, m.at.x + way.x, m.at.y + way.y, lean.x, lean.y);
+          // A foot soldier counts individual steps after a win. Only the loaded pack knows how many it takes per hex.
+          clip === Clip.Walk && (leg ? wait?.strike && t >= wait.until : turning) && giveOf(base.piece) === 1 && !water ? Clip.Advance : clip,
+          clip === Clip.Walk ? progress : clamp(progress), total, m.rolled, fade, m.at.x + m.gear.x, m.at.y + m.gear.y, m.at.x + way.x, m.at.y + way.y, lean.x, lean.y);
         places.set(u.id, { x, y, home });
       });
       memory = next;

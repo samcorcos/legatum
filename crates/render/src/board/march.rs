@@ -30,6 +30,9 @@ pub struct Foot {
     /// The share of the round at which it leaves the stone, and for how much of the round it is off it.
     pub lift: f32,
     pub swing: f32,
+    /// Two swings in one round of the upper body, evenly spaced.
+    #[serde(default)]
+    pub twice: bool,
 }
 
 /// One that turns by the ground it covers, on the march and as the piece turns on its spot. Every other movement of its bone
@@ -80,7 +83,8 @@ pub fn rolled(ground: f32) -> [u8; 2] {
 impl Foot {
     /// How much of the clip it takes at a point of the round. It bears weight where that is 0.
     fn lifted(&self, phase: f32) -> f32 {
-        let k = (phase - self.lift).rem_euclid(1.) / self.swing;
+        let period = if self.twice { 0.5 } else { 1. };
+        let k = (phase - self.lift).rem_euclid(period) / self.swing;
         // It lands and lifts on a row, though a third or a 48th is never quite one in these numbers.
         let edge = k.min(1. - k);
         if edge < 1e-3 {
@@ -107,10 +111,23 @@ impl Gait {
             return Err("a gait that ends a hex in the middle of a step".into());
         }
         let whole = |f: &Foot| {
-            !f.bones.is_empty() && (0. ..1.).contains(&f.lift) && f.swing > 0. && f.swing <= 0.5
+            !f.bones.is_empty()
+                && (0. ..1.).contains(&f.lift)
+                && f.swing > 0.
+                && f.swing <= if f.twice { 0.25 } else { 0.5 }
         };
         if !self.feet.iter().all(whole) {
             return Err("a foot that is off the ground too long, or never".into());
+        }
+        if self.feet.iter().any(|f| f.twice)
+            && !(self.passes
+                && self.cycles == 0.5
+                && self.feet.len() == 2
+                && self.feet.iter().all(|f| f.twice))
+        {
+            return Err(
+                "a two-step walk needs two passing feet, each lifting twice in two hexes".into(),
+            );
         }
         if self.passes && self.feet.is_empty() {
             return Err("a walk without feet".into());
@@ -746,6 +763,7 @@ mod tests {
             bones: vec![bone],
             lift,
             swing: 0.5,
+            twice: false,
         };
         let short = Clip { count: 8, ..clip };
         // So is one that lands on the row where the next lifts, wherever that row is.
