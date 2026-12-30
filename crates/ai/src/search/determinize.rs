@@ -1499,6 +1499,8 @@ mod tests {
         }
         v.players.iter_mut().find(|p| p.id == ENEMY).unwrap().cities = 2;
         v.missions.push(MissionView {
+            targets: Vec::new(),
+            travellers: Default::default(),
             player: ENEMY,
             chapter: 4,
             route: 1,

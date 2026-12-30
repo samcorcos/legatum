@@ -258,6 +258,8 @@ mod late_capture_value_tests {
         }
         if held {
             view.missions.push(MissionView {
+                targets: Vec::new(),
+                travellers: Default::default(),
                 player: ENEMY,
                 chapter: HELD_FROM,
                 route: 1,

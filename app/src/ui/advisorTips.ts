@@ -30,7 +30,7 @@ import { strongerRivalClose, teamArmy } from '../rivalArmies';
 import { isScoreGame, scoreTurnLimit, thousands } from '../score';
 import { isOccupied, settlementFront } from '../limitedWars';
 import { foodEaten, isProvinceManagedMember, isUnannexedOutpost } from '../provinces';
-import { allDone, cityOf, deedsLeft, missionAt, missionSummary, pursuingGift, savingFor, savingWarning, wonderToChoose } from '../missions/model';
+import { allDone, cityOf, deedsLeft, missionAt, missionSummary, pursuingGift, savingFor, savingWarning, targetWords, wonderToChoose } from '../missions/model';
 
 /** A build a tip may name: one short of a resource, or a unit with no room, can't start or be bought now. */
 const canStart = (o: ProductionOption) => !o.resource_blocker && !o.no_room;
@@ -735,9 +735,11 @@ function missionRestTip(v: PlayerView, touch: boolean, orders: readonly Order[],
   const node = missionSummary(v, orders).active.find((n) => n.view?.deeds?.length && !allDone(n.view.deeds) && !n.view.next && !n.order && wonderToChoose(v, n, orders) !== 'now');
   const left = node && deedsLeft(node, true), city = node && cityOf(v, node.view);
   if (!left || !city) return null;
+  // A city already taken comes first: its Peace, its hold or its deadline is the next thing to do.
+  const open = node.view?.targets?.filter((t) => !t.done) ?? [], named = open.find((t) => t.taken !== undefined) ?? open[0];
   return { key: `missionRest:${node.chapter}-${node.route}`, kind: 'missionRest', title: `Finish “${node.text.name}”`,
     why: `${city} has nothing to build for it now. Still to do: ${left}.`,
-    detail: node.view?.targets?.some((t) => !t.done) ? 'Its card shows the way to the city it names. You can move or stop the mission there.' : 'You can move or stop the mission from its card.',
+    detail: named ? `${named.name}: ${targetWords(named, node.text.terms, v.turn)}. Its card shows the city on the map.` : 'You can move or stop the mission from its card.',
     steps: [{ instruction: shell ? `${click(touch)} ${shell.clock ? 'the turn medallion' : `Turn ${v.turn}`} to see your mission.` : `${click(touch)} the mission beside the map.`, target: { kind: 'control', name: 'mission', value: `${node.chapter}-${node.route}` } }] };
 }
 

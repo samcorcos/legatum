@@ -19,6 +19,7 @@ Current principles and decisions, one line each with date and who. The user's fu
 
 - **Mission actions** (Sam, 2026-12-29, #4020, #4022). Obsolete unit purchases for VP are busywork — require current-era or newer units. Enduring faction-identity and non-arbitrary ambition rules live in `docs/design/principles-of-victory.md` (Principles 2 and 4).
 
+- **Missions need a fight and name real cities** (Sam, 2026-12-30, #4022). A win with no fighting must not be possible, as in Europa Universalis IV. More missions about war, not all. Missions name real cities on this map ("take these two cities from the Celts") and change by themselves when a city burns or changes hands. Peaceful missions never give units. Trees must be unmistakable: no two peoples share a set of deeds. `docs/design/decisions/2026-12/30-missions-need-a-fight.md`.
 - **Mission rewards** (Sam, 2026-12-29, #3968). Show what a prize helps the same city do later, when the player earns it. Sam suspects the new AI explains the low number of late missions finished. Leave pacing alone pending better evidence.
 - **Credible allies are a priority** (Sam, 2026-12-29, #3937). Coordinate with the diplomacy work there. Test whether helping against a common enemy is misread as a reason to break the alliance.
 

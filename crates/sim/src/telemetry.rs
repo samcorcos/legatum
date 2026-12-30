@@ -41,6 +41,10 @@ pub const DEFINITIONS: Definitions = Definitions {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Collector {
     missions: BTreeMap<(PlayerId, u8, u8), MissionHistory>,
+    /// Rival units destroyed and rival cities taken by each seat, never barbarians (#4022).
+    fights: BTreeMap<u8, u32>,
+    /// Named cities replaced, by seat.
+    retargets: BTreeMap<u8, u32>,
     observed_mission_age: u8,
     pub proxy: Option<crate::proxy_benchmark::Game>,
     pub opponents: legatum_sim::opponent_telemetry::Observer,
@@ -424,6 +428,12 @@ impl Collector {
         });
     }
 
+    fn fought(&mut self, by: PlayerId, against: PlayerId) {
+        if !by.is_barbarian() && !against.is_barbarian() {
+            *self.fights.entry(by.0).or_default() += 1;
+        }
+    }
+
     pub fn observe_event(&mut self, resolved_turn: u32, event: &Event) {
         match *event {
             Event::MissionBegun {
@@ -448,6 +458,26 @@ impl Collector {
                 let history = self.missions.entry((player, chapter, route)).or_default();
                 history.completed = Some(resolved_turn);
                 history.turns_taken = history.begun.last().map(|start| resolved_turn + 1 - start);
+            }
+            Event::MissionTarget {
+                player,
+                old: Some(_),
+                ..
+            } => *self.retargets.entry(player.0).or_default() += 1,
+            Event::CityCaptured { from, to, .. } => self.fought(to, from),
+            Event::Battle {
+                attacker_owner,
+                defender: legatum_core::Defender::Unit { owner, .. },
+                attacker_hp_after,
+                defender_hp_after,
+                ..
+            } => {
+                if defender_hp_after <= 0 {
+                    self.fought(attacker_owner, owner);
+                }
+                if attacker_hp_after <= 0 {
+                    self.fought(owner, attacker_owner);
+                }
             }
             _ => {}
         }
@@ -1172,6 +1202,8 @@ impl Collector {
         GameTelemetry {
             missions: Some(MissionGame {
                 ignored_seats: Vec::new(),
+                fights: self.fights.clone(),
+                retargets: self.retargets.clone(),
                 victory_turn: state.winner.map(|_| state.turn.saturating_sub(1)),
                 slots: state
                     .players
@@ -1576,6 +1608,11 @@ pub struct ByzantiumTelemetry {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MissionGame {
     pub ignored_seats: Vec<u8>,
+    /// Rival units destroyed and rival cities taken, by seat; a seat that never fought is absent.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    fights: BTreeMap<u8, u32>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    retargets: BTreeMap<u8, u32>,
     victory_turn: Option<u32>,
     slots: Vec<MissionSlot>,
 }

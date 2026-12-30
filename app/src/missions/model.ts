@@ -315,7 +315,7 @@ export function targetWords(t: MissionTarget, terms: MissionText['terms'], turn:
     case 'keep': return 'Taken. Keep it in the Peace';
     case 'return': return 'Taken. Give it back in a Peace';
     case 'triumph': return 'Taken. Make Peace, then bring the unit home';
-    case 'within': return `Taken. Take the other within ${terms.turns} turns of it`;
+    case 'within': return `Taken. Take the other by turn ${t.taken + terms.turns}`;
     default: return 'Taken';
   }
 }
