@@ -299,6 +299,28 @@ fn a_settlement_keeps_the_named_cities_and_returns_the_rest() {
     assert!(economy::city_yields(&now, &now.cities[&keep]).total.food > 0);
 }
 
+/// Treaties settle before the last turn is scored: the capital kept that turn wins the game.
+#[test]
+fn a_city_kept_on_the_last_turn_decides_the_winner() {
+    use crate::data::DEFAULT_TURN_LIMIT;
+    for (limit, last) in [(Some(20), 20), (None, DEFAULT_TURN_LIMIT)] {
+        let mut w = world();
+        w.s.setup.turn_limit = limit;
+        w.s.turn = last - 1;
+        toll(&mut w.s, A, B).since = last - 1;
+        let capital = w.b[0];
+        w.s.cities.get_mut(&capital).unwrap().original_capital = true;
+        take(&mut w.s, capital, A);
+        let (s, _) = settle(&w.s, A, B, &[capital]);
+        assert!(s.finished, "{limit:?}");
+        assert_eq!(s.winner, Some(s.team_of(A)), "{limit:?}");
+        // Unsigned, nobody scores the occupied capital and the game is drawn.
+        let (s, _) = turn(&w.s, &[]);
+        let (s, _) = turn(&s, &[]);
+        assert!(s.finished && s.winner.is_none(), "{limit:?}");
+    }
+}
+
 #[test]
 fn a_plain_peace_returns_everything_and_carries_no_gold() {
     let mut w = world();
@@ -960,6 +982,12 @@ fn an_occupied_city_joins_no_province_until_it_is_yours() {
     assert!(!own.hand_run.contains(&town) && own.of(town).is_none());
     // Its rightful owner keeps the place for it.
     assert!(s.player(B).provinces.hand_run.contains(&town));
+    // A Peace that keeps it gives its place to its new owner.
+    let (s, _) = settle(&w.s, A, B, &[town]);
+    assert_eq!(s.cities[&town].occupied_from, None);
+    let own = &s.player(A).provinces;
+    assert!(own.hand_run.contains(&town) || own.of(town).is_some());
+    assert!(!s.player(B).provinces.hand_run.contains(&town));
 }
 
 #[test]
@@ -982,12 +1010,6 @@ fn weary() -> (World, CityId, CityId) {
     take(&mut w.s, x, A);
     take(&mut w.s, y, A);
     w.s.turn = 40;
-    // A Peace that keeps it gives its place to its new owner.
-    let (s, _) = settle(&w.s, A, B, &[town]);
-    assert_eq!(s.cities[&town].occupied_from, None);
-    let own = &s.player(A).provinces;
-    assert!(own.hand_run.contains(&town) || own.of(town).is_some());
-    assert!(!s.player(B).provinces.hand_run.contains(&town));
     toll(&mut w.s, A, B).since = 1;
     (w, x, y)
 }

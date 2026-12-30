@@ -3147,9 +3147,10 @@ mod tests {
                 .any(|e| matches!(e, Event::CapitalTaken { .. }))
         );
         assert!(holds_capital_point(&s, PlayerId(0), capital));
-        // A third empire storms it: its owner still scores until a Peace moves the city.
+        // A third empire storms it: its owner loses the point at once, and nobody scores it.
         capture_city(&mut s, capital, PlayerId(2), &mut events);
-        assert!(!holds_capital_point(&s, PlayerId(2), capital));
+        assert!((0..3).all(|p| !holds_capital_point(&s, PlayerId(p), capital)));
+        // Kept in a Peace, it scores for the third empire.
         s.cities.get_mut(&capital).unwrap().occupied_from = None;
         assert!(!holds_capital_point(&s, PlayerId(0), capital));
         assert!(holds_capital_point(&s, PlayerId(2), capital));
