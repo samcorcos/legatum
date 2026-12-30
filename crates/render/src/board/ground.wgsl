@@ -429,7 +429,9 @@ fn grounds_at(p0: vec2f, scale: f32) -> Grounds {
             let ground = hex.y&255u;
             if ground > 3u { continue; }
             let d = distance(p,middle(vec2(c,r)));
-            let k = exp(-.0055*d*d)+1e-9;
+            // They melt into each other over a third of a hex, so that a desert or a snowfield does not trace its hexes. Any
+            // wider, and the hexes this loop leaves out would be missed.
+            let k = exp(-.0013*d*d)+1e-9;
             out.biome[ground] += k;
             out.wood += k*f32((hex.z&3u) == WOOD);
             out.hills += k*f32((hex.z&3u) == HILLS);
@@ -838,8 +840,8 @@ fn painted(p: vec2f, scale: f32) -> Painted {
             water *= 1.-smoothstep(.85,1.,textureSampleLevel(wonders,clamped,(p-middle(hex))/72.+.5,wonder-1u,0.).a);
         }
     }
-    // The line round each hex. Plain water shows it more than land does, so it is fainter there.
-    base *= 1.-mix(.21,.10,sea)*(1.-river.wet)*(1.-smoothstep(.16,.42+.5*pixel,n.apart))*min(1.,.5*scale);
+    // The line round each hex: just enough to count hexes by. Plain water shows it more than land does, so it is fainter there.
+    base *= 1.-mix(.15,.10,sea)*(1.-river.wet)*(1.-smoothstep(.16,.42+.5*pixel,n.apart))*min(1.,.5*scale);
     // Fog changes within a texel, from the nearest hex to the next.
     let known = max(base,vec3(.0005));
     let past = washed(known)*(1.-.24*hatched(p,scale));
