@@ -1,74 +1,152 @@
 #!/usr/bin/env python3
-"""Refresh checked-in current-rule test positions after RULES_VERSION changes.
+"""Renumber current-rule test positions without migrating user saves.
 
-Usage: python3 tools/sim/refresh-save-version-fixtures.py OLD NEW
+--bump NEW    Update core, the UI snapshot and fixtures from a clean checkout.
+--verify BASE Check the tracked checkout against a commit before a pure bump.
+OLD NEW       Refresh only the fixtures (also works outside a Git checkout).
 
-Only .current copies, the three playtest3 combat positions, and shipped scenario
-positions are touched. Original user saves and explicit old-save refusal fixtures
-stay intact. This is an offline fixture update, not a save migration in the game.
-Run rehash_scenarios afterward to refresh and verify scenario state hashes.
+Commit the rules history separately. A number alone never changes GameState::hash.
 """
 
+import argparse
 import base64
 import gzip
 import json
 from pathlib import Path
 import re
-import sys
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
+CORE = Path("crates/core/src/lib.rs")
+UI = Path("app/src/rules.generated.json")
+RULES = re.compile(rb"pub const RULES_VERSION: u32 = (\d+);")
+SAVE = re.compile(rb'\\?"save_version\\?"\s*:\s*(\d+)(?=\s*[,}])')
+PLAYTEST = {"playtest3-g18-turn17.json", "playtest3-g20-turn102.json", "playtest3-g21-turn106.json"}
 
 
-def replace_version(raw: bytes, old: int, new: int) -> tuple[bytes, int]:
-    pattern = re.compile(rb'(?P<prefix>\\?"save_version\\?"\s*:\s*)' + str(old).encode() + rb'(?=[,}])')
-    return pattern.subn(lambda match: match['prefix'] + str(new).encode(), raw)
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=ROOT)
 
 
-def main() -> None:
-    if len(sys.argv) != 3:
-        raise SystemExit("usage: refresh-save-version-fixtures.py OLD NEW")
-    old, new = map(int, sys.argv[1:])
-    if old == new:
-        raise SystemExit("versions must differ")
-    roots = [ROOT / 'crates/wasm/tests/fixtures', ROOT / 'app/e2e/saves', ROOT / 'app/src/test/fixtures']
-    files = sorted(p for root in roots for p in root.rglob('*')
-                   if p.is_file() and ('.current.' in p.name or p.name.startswith('playtest3-g')))
-    changed = 0
-    for path in files:
-        compressed = path.suffix == '.gz'
-        raw = gzip.decompress(path.read_bytes()) if compressed else path.read_bytes()
-        updated, count = replace_version(raw, old, new)
-        if count == 0:
+def fixture_paths(tracked=None):
+    for root in ("crates/wasm/tests/fixtures", "app/e2e/saves", "app/src/test/fixtures"):
+        for path in (ROOT / root).rglob("*"):
+            if tracked is not None and path.relative_to(ROOT) not in tracked:
+                continue
+            if path.is_file() and (".current." in path.name or path.name in PLAYTEST):
+                yield path.relative_to(ROOT)
+    for path in (ROOT / "scenarios").rglob("*.json"):
+        if tracked is not None and path.relative_to(ROOT) not in tracked:
             continue
-        # Parse the wrapper or state before writing it back.
+        if isinstance(json.loads(path.read_bytes()).get("state"), dict):
+            yield path.relative_to(ROOT)
+
+
+def unpack(path, raw):
+    """Return the unchanged outer bytes and the payload containing the version."""
+    if path.parts[0] == "scenarios":
+        state = json.loads(raw)["state"]
+        data = state["data"]
+        token = json.dumps(data).encode()
+        if raw.count(token) != 1:
+            raise ValueError(f"{path}: cannot locate unique state data")
+        if state["encoding"] == "gzip-base64":
+            payload = gzip.decompress(base64.b64decode(data, validate=True))
+        elif state["encoding"] == "json":
+            payload = data.encode()
+        else:
+            raise ValueError(f"{path}: unknown state encoding")
+        prefix, _, suffix = raw.partition(token)
+        return (prefix, suffix, state["encoding"]), payload
+    return None, gzip.decompress(raw) if path.suffix == ".gz" else raw
+
+
+def pack(path, wrapper, payload):
+    if wrapper:
+        prefix, suffix, encoding = wrapper
+        data = (base64.b64encode(gzip.compress(payload, mtime=0)).decode()
+                if encoding == "gzip-base64" else payload.decode())
+        return prefix + json.dumps(data).encode() + suffix
+    return gzip.compress(payload, mtime=0) if path.suffix == ".gz" else payload
+
+
+def renumber(path, data, old, new, *, allow_new=False):
+    """Replace exactly one number, preserving even whitespace in the payload."""
+    pattern = {CORE: RULES, UI: re.compile(rb'"saveVersion"\s*:\s*(\d+)')}.get(path, SAVE)
+    matches = list(pattern.finditer(data))
+    if len(matches) != 1:
+        raise ValueError(f"{path}: expected exactly one version")
+    version = int(matches[0][1])
+    if allow_new and version == new:
+        return data
+    if version != old:
+        raise ValueError(f"{path}: expected version {old}, found {version}")
+    start, end = matches[0].span(1)
+    updated = data[:start] + str(new).encode() + data[end:]
+    if path != CORE:
         json.loads(updated)
-        path.write_bytes(gzip.compress(updated, mtime=0) if compressed else updated)
-        print(f'{path.relative_to(ROOT)}: {count} state version(s)')
-        changed += 1
-
-    scenarios = sorted((ROOT / 'scenarios').rglob('*.json'))
-    for path in scenarios:
-        raw = path.read_text()
-        document = json.loads(raw)
-        encoded = document.get('state')
-        if not isinstance(encoded, dict):
-            continue
-        data = encoded['data']
-        state = (gzip.decompress(base64.b64decode(data)) if encoded['encoding'] == 'gzip-base64'
-                 else data.encode())
-        updated, count = replace_version(state, old, new)
-        if count == 0 and replace_version(state, new, new)[1] == 1:
-            continue  # merged from a branch that already bumped to NEW
-        if count != 1:
-            raise ValueError(f'{path}: expected one embedded state version {old}, got {count}')
-        json.loads(updated)
-        new_data = (base64.b64encode(gzip.compress(updated, mtime=0)).decode()
-                    if encoded['encoding'] == 'gzip-base64' else updated.decode())
-        path.write_text(raw.replace(data, new_data, 1))
-        print(f'{path.relative_to(ROOT)}: embedded state version')
-        changed += 1
-    print(f'refreshed {changed} current-rule fixtures; historical saves untouched')
+    return updated
 
 
-if __name__ == '__main__':
-    main()
+def verify(base, paths, old, new):
+    # Reject unrelated changes, including mode changes, additions and deletions.
+    changed = git("diff", "--name-only", "-z", base).decode().split("\0")[:-1]
+    if git("diff", "--summary", base) or set(changed) != set(map(str, paths)):
+        raise ValueError("expected only core, UI and current fixture edits")
+    for path in paths:
+        before = git("show", f"{base}:{path}")
+        # Compare decoded bytes so gzip headers and compression levels can vary by platform.
+        wrapper, data = unpack(path, before)
+        expected = wrapper, renumber(path, data, old, new)
+        if expected != unpack(path, (ROOT / path).read_bytes()):
+            raise ValueError(f"{path}: changes beyond the version")
+    print(f"verified {len(paths)} tracked files: only rules {old} -> {new}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--bump", type=int)
+    group.add_argument("--verify")
+    parser.add_argument("versions", nargs="*", type=int)
+    args = parser.parse_args()
+    full = args.bump is not None or args.verify is not None
+    if full:
+        if args.versions:
+            parser.error("OLD NEW is only for a fixture refresh")
+        base = git("rev-parse", "--verify", "--end-of-options", (args.verify or "HEAD") + "^{commit}").decode().strip()
+        old = int(RULES.search(git("show", f"{base}:{CORE}"))[1])
+        new = args.bump if args.bump is not None else int(RULES.search((ROOT / CORE).read_bytes())[1])
+        tracked = {Path(p) for p in git("ls-tree", "-r", "--name-only", "-z", base).decode().split("\0")}
+        paths = [CORE, UI, *sorted(fixture_paths(tracked))]
+        if new <= old or new > 2**32 - 1:
+            parser.error("expected a higher u32 version")
+        if args.verify is not None:
+            return verify(base, paths, old, new)
+        if git("status", "--porcelain", "--untracked-files=no"):
+            parser.error("commit tracked edits before a pure bump")
+    else:
+        if len(args.versions) != 2 or args.versions[0] == args.versions[1]:
+            parser.error("supply distinct OLD NEW versions")
+        old, new = args.versions
+        paths = sorted(fixture_paths())
+
+    changes = {}
+    for path in paths:
+        wrapper, data = unpack(path, (ROOT / path).read_bytes())
+        updated = renumber(path, data, old, new, allow_new=not full)
+        if updated != data:
+            changes[path] = pack(path, wrapper, updated)
+    for path, data in changes.items():
+        (ROOT / path).write_bytes(data)
+    if full:
+        verify(base, paths, old, new)
+    else:
+        print(f"refreshed {len(changes)} current-rule fixtures; historical saves untouched")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
