@@ -57,6 +57,9 @@ if [ "${1:-}" != --loops ]; then
 fi
 [ "${1:-}" = --film ] && exit 0
 
+sum() { awk -v a="$1" -v b="$2" 'BEGIN { printf "%.3f", a + b }'; }
+export SVT_LOG=1
+
 # loop <name> <clip> <start> <seconds> <width> <crf> [<still at, seconds into the loop>] [crossfade seconds]
 # Writes <name>.avif (10-bit AV1, 60 fps) and <name>.jpg, the sharp still for a browser that shows no AVIF. A crossfade
 # blends the end into the frames before the start, so that the loop has no jump.
@@ -66,14 +69,14 @@ loop() {
   [ -f "$src" ] || { echo "no master for $name: $src" >&2; return 0; }
   vf="fps=60,scale=$w:-2:flags=lanczos"
   if [ "$fade" != 0 ]; then
-    vf="[0:v]trim=start=$ss:duration=$t,setpts=PTS-STARTPTS,$vf[main];[0:v]trim=start=$(echo "$ss - $fade" | bc):duration=$fade,setpts=PTS-STARTPTS,$vf[lead];[main][lead]xfade=transition=fade:duration=$fade:offset=$(echo "$t - $fade" | bc),format=yuv420p10le[v]"
+    vf="[0:v]trim=start=$ss:duration=$t,setpts=PTS-STARTPTS,$vf[main];[0:v]trim=start=$(sum "$ss" "-$fade"):duration=$fade,setpts=PTS-STARTPTS,$vf[lead];[main][lead]xfade=transition=fade:duration=$fade:offset=$(sum "$t" "-$fade"),format=yuv420p10le[v]"
     "$FFMPEG" -y -loglevel error -i "$src" -filter_complex "$vf" -map '[v]' -an -c:v libsvtav1 -preset 4 -crf "$crf" -g 600 -loop 0 "$root/docs/media/$name.avif"
   else
     "$FFMPEG" -y -loglevel error -ss "$ss" -t "$t" -i "$src" -vf "$vf,format=yuv420p10le" -an -c:v libsvtav1 -preset 4 -crf "$crf" -g 600 -loop 0 "$root/docs/media/$name.avif"
   fi
-  "$FFMPEG" -y -loglevel error -ss "$(echo "$ss + $at" | bc)" -i "$src" -frames:v 1 -vf "scale=$w:-2:flags=lanczos" -q:v 3 "$root/docs/media/$name.jpg"
+  "$FFMPEG" -y -loglevel error -ss "$(sum "$ss" "$at")" -i "$src" -frames:v 1 -vf "scale=$w:-2:flags=lanczos" -q:v 3 "$root/docs/media/$name.jpg"
   size="$(wc -c < "$root/docs/media/$name.avif")"
-  awk -v n="$name" -v s="$size" 'BEGIN { printf "%6.2f MB  %s.avif%s\n", s / 1048576, n, s > 4.2e6 ? "  OVER 4 MB" : "" }'
+  awk -v n="$name" -v s="$size" 'BEGIN { printf "%6.2f MB  %s.avif%s\n", s / 1048576, n, (s > 4.2e6 ? "  OVER 4 MB" : "") }'
 }
 # shellcheck source=/dev/null
 . "$here/loops.sh"
