@@ -281,9 +281,9 @@ mod tests {
         let mut view = ViewBuilder::new(20, 20)
             .city_with_detail(1, ME, off(4, 4), 3)
             .city_with_detail(2, ME, off(8, 4), 3)
-            .unit(1, ME, UnitKind::Phalangite, off(4, 4))
+            .unit(1, ME, UnitKind::Spearman, off(4, 4))
             .build();
-        view.units[0].upgrade_to = Some(UnitKind::Pikeman);
+        view.units[0].upgrade_to = Some(UnitKind::Phalangite);
         view.stockpiles = vec![stockpile(SupplyKind::Iron, iron, 0)].into();
         view
     }

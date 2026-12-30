@@ -246,10 +246,6 @@ fn a_frontier_garrison_gets_its_quoted_upgrade_before_a_routine_rush_purchase() 
         .unwrap()
         .total;
     s.player_mut(ME).gold = upgrade;
-    // The Phalangite→Pikeman upgrade also pays Iron; this test is about Gold priorities.
-    s.player_mut(ME)
-        .stock
-        .insert(legatum_core::SupplyKind::Iron, 10);
     let orders = decide(&mut s);
     assert!(!bought(&orders, city), "{orders:?}");
     assert!(

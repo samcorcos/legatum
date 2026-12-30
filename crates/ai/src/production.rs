@@ -12388,6 +12388,29 @@ mod coastal_fish_tests {
     }
 
     #[test]
+    fn a_city_banks_production_only_while_iron_for_the_better_unit_beats_the_bank() {
+        use crate::fixture::{ME, ViewBuilder, off, stockpile};
+        use legatum_core::{TechId, UnitKind};
+
+        let mut v = ViewBuilder::new(20, 14)
+            .faction(Faction::Germany)
+            .city_with_detail(1, ME, off(4, 5), 4)
+            .known_techs(&[TechId::BronzeWorking, TechId::IronWorking])
+            .build();
+        let mut saves = |held, income, stored| {
+            v.stockpiles = vec![stockpile(SupplyKind::Iron, held, income)].into();
+            v.cities[0].detail.as_mut().unwrap().production_stored = stored;
+            let p = crate::fixture::planner(&v, 1);
+            p.saves_for_better(0, &v.cities[0], UnitKind::Spearman)
+        };
+        // Six turns until Iron for a Phalangite, and room to bank fifteen turns of Production.
+        assert!(saves(4, 1, 0));
+        assert!(!saves(4, 1, 50), "the bank fills in two turns");
+        assert!(!saves(4, 0, 0), "no Iron comes in");
+        assert!(!saves(10, 1, 0), "a Phalangite can start now");
+    }
+
+    #[test]
     fn industry_queued_bomber_does_not_double_reserve_machines() {
         use crate::fixture::{ME, ViewBuilder, off};
         use legatum_core::{CityId, Resource, TechId, UnitKind};
