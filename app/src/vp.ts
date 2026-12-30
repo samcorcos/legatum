@@ -14,8 +14,18 @@ export interface TeamTrack {
   needed: number;
   isMine: boolean;
   alive: boolean;
+  /** It has fought a rival. Until then it cannot win. */
+  fought: boolean;
   rank: number;
 }
+
+/** Whether the team can win yet: the one reader of the view's `fought` mark. */
+export const hasFought = (s: Pick<TeamStanding, 'fought'>): boolean => s.fought !== false;
+
+/** The rule on winning without a fight, for the race panel, the advisor and the alarms. */
+export const FIGHT_TO_WIN = 'Fight a rival to be able to win.';
+export const FIGHT_RULE = 'You have fought once you deal or take damage in a battle with a rival’s unit or city, attacking or defending. Barbarians don’t count.';
+export const NOT_FOUGHT = 'Can’t win yet: has not fought a rival';
 
 export function vpProgress(vp: number, target: number): number {
   if (target <= 0) return 0;
@@ -45,6 +55,7 @@ export function buildTracks(
       needed: Math.max(0, s.target - s.vp),
       isMine: !neutral && s.team === view.team,
       alive: members.some((m) => m.alive),
+      fought: hasFought(s),
       rank: 0,
     };
   });

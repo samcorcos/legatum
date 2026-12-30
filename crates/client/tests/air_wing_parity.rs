@@ -62,6 +62,7 @@ fn war_action(against: u8, effective_turn: u32, blocked_reason: Option<&str>) ->
         cost: 0,
         upkeep: 0,
         betrayal: false,
+        betrayed_teams: Vec::new(),
         new_wars: Vec::new(),
         calls: Vec::new(),
         also_agree: Vec::new(),

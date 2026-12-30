@@ -1,6 +1,6 @@
 # Loop 3 — Diplomacy
 
-Focused hill-climbing loop to make Legatum's 6-player and multiplayer diplomacy play like a coherent, high-stakes grand-strategy table. [#3937](https://github.com/samcorcos/legatum/issues/3937) is the main loop tracking issue, alongside [#4078](https://github.com/samcorcos/legatum/issues/4078) (natural-language chat negotiation and typed-intent diplomacy). Coordinate `crates/ai/` and `crates/sim/tests/pins.json` file-level claims with Loop 2 ([hard-ai-ratchet.md](hard-ai-ratchet.md), #3894, #2071) and wait for active Loop 4 (`lane:core`) rules batches before locking fresh confirmation baselines.
+Focused hill-climbing loop to make Legatum's 6-player and multiplayer diplomacy play like a coherent, high-stakes grand-strategy table. [#3937](https://github.com/samcorcos/legatum/issues/3937) is the main loop tracking issue, alongside [#4078](https://github.com/samcorcos/legatum/issues/4078) (natural-language chat negotiation and typed-intent diplomacy). Coordinate `crates/ai/` file-level claims with Loop 2 ([hard-ai-ratchet.md](hard-ai-ratchet.md), #3894, #2071) and wait for active Loop 4 (`lane:core`) rules batches before locking fresh confirmation baselines.
 
 **Goal:** Make coalitions form in time, make allies actually help on second fronts, make deals clear at sensible prices, and keep 2–3 front wars dangerous.
 

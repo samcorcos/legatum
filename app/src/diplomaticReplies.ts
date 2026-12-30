@@ -8,7 +8,7 @@ type Reply = { proposal: Pick<PeaceProposal, 'explanation'>; accepted: boolean }
 /** A refusal with a reason of its own, whatever the score. */
 const REFUSED: Record<string, string> = {
   'The proposer is too close to victory': 'You are too close to winning.',
-  'They broke an alliance with us': 'You broke an Alliance with them, so they refuse.',
+  'They betrayed us': 'You betrayed them, so they refuse.',
   'Our plans or treasury prevent this agreement': 'They have other plans, or not enough Gold.',
   'The deal terms prevent this agreement': "They wouldn't agree to those terms.",
 };

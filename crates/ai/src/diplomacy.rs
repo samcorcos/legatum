@@ -183,7 +183,7 @@ pub(crate) fn recently_exited_alliance(view: &PlayerView, other: TeamId) -> bool
     })
 }
 
-/// An active betrayal record: `by` broke an Alliance with `against`.
+/// An active betrayal record: `by` betrayed `against`.
 fn betrayed(view: &PlayerView, by: TeamId, against: TeamId) -> bool {
     view.diplomacy
         .betrayals
@@ -1997,7 +1997,7 @@ impl Planner<'_> {
                 .notes
                 .push("The proposer is too close to victory".into()),
             Err(TreatyVeto::Public(DealRefusalReason::BrokenPact)) => {
-                details.notes.push("They broke an alliance with us".into())
+                details.notes.push("They betrayed us".into())
             }
             Err(TreatyVeto::NeedsUpkeepFunding { .. }) if rescued => {}
             Err(_) => details
@@ -3824,6 +3824,7 @@ mod tests {
                 vp,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             })
             .to_vec()
             .into();
@@ -4114,6 +4115,7 @@ mod tests {
                 blocked_reason: None,
                 upkeep: 0,
                 betrayal: false,
+                betrayed_teams: Vec::new(),
             });
         crate::fixture::set_armies(&mut v, &[(ME, 80), (ENEMY, 20)]);
         let target = |v: &PlayerView| {
@@ -4179,6 +4181,7 @@ mod tests {
                 vp: 4,
                 target: 20,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: TeamId(2),
@@ -4186,6 +4189,7 @@ mod tests {
                 vp: 9,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();
@@ -4222,6 +4226,7 @@ mod tests {
                 vp: 4,
                 target: 20,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: TeamId(2),
@@ -4229,6 +4234,7 @@ mod tests {
                 vp: 9,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();
@@ -4278,6 +4284,7 @@ mod tests {
                 vp: 6,
                 target: 20,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: TeamId(2),
@@ -4285,6 +4292,7 @@ mod tests {
                 vp: 3,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: TeamId(3),
@@ -4292,6 +4300,7 @@ mod tests {
                 vp: 3,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();
@@ -4341,6 +4350,7 @@ mod tests {
                 vp: 8,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: TeamId(2),
@@ -4348,6 +4358,7 @@ mod tests {
                 vp: 8,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: TeamId(0),
@@ -4355,6 +4366,7 @@ mod tests {
                 vp: 7,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();
@@ -4392,6 +4404,7 @@ mod tests {
                 vp,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             })
             .to_vec()
             .into();
@@ -4632,6 +4645,7 @@ mod tests {
                 vp,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             })
             .to_vec()
             .into();
@@ -4663,6 +4677,7 @@ mod tests {
                 vp,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             })
             .to_vec()
             .into();
@@ -4693,6 +4708,7 @@ mod tests {
             vp,
             target: 10,
             victory_hold,
+            fought: true,
         })
         .to_vec()
         .into();
@@ -5066,6 +5082,7 @@ mod multifront_tests {
                 vp: 2,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             })
             .collect::<Vec<_>>()
             .into();
@@ -5110,6 +5127,7 @@ mod multifront_tests {
                 cost: 0,
                 upkeep: 0,
                 betrayal: false,
+                betrayed_teams: Vec::new(),
             });
         }
         v
@@ -5398,6 +5416,7 @@ mod multifront_tests {
                 vp: 2,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: TeamId(1),
@@ -5405,6 +5424,7 @@ mod multifront_tests {
                 vp: 2,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();
@@ -5518,6 +5538,7 @@ mod multifront_tests {
             if leader_hold {
                 legatum_core::missions::fixture::score(&mut s, PlayerId(0), 4);
                 s.vp_holds.insert(TeamId(0), 1);
+                s.fought.insert(TeamId(0));
             }
             for i in 0..4 {
                 spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, off(14, 2 + i));
@@ -5765,6 +5786,7 @@ mod multifront_tests {
                     vp,
                     target: 10,
                     victory_hold: None,
+                    fought: true,
                 })
                 .to_vec()
                 .into();
@@ -5938,6 +5960,7 @@ mod multifront_tests {
         //    never relies on seeded `wary_draw` (consistent across 16 seeds & turns 100..116).
         let mut v_pact = build_view(4, vec![TeamId(0)]);
         v_pact.diplomacy.pact = Some(PactView {
+            betrayal_through: None,
             target: enemy_t,
             members: vec![v_pact.team, third_t],
             launched: Some(96),
@@ -6077,11 +6100,13 @@ mod multifront_tests {
                     vp,
                     target: 10,
                     victory_hold: None,
+                    fought: true,
                 })
                 .to_vec()
                 .into();
             if with_launched_pact {
                 v.diplomacy.pact = Some(PactView {
+                    betrayal_through: None,
                     target: enemy_t,
                     members: vec![me_t, third_t],
                     launched: Some(20),
@@ -6117,6 +6142,7 @@ mod multifront_tests {
                 });
                 for accept in [true, false] {
                     v.diplomacy.actions.push(DiplomaticAction {
+                        betrayed_teams: Vec::new(),
                         order: Order::RespondToProposal {
                             proposal: pid,
                             accept,
@@ -6134,6 +6160,7 @@ mod multifront_tests {
                 }
             } else {
                 v.diplomacy.actions.push(DiplomaticAction {
+                    betrayed_teams: Vec::new(),
                     order: Order::ProposeTreaty {
                         to: enemy_t,
                         kind: TreatyKind::Peace,
@@ -6265,6 +6292,7 @@ mod multifront_tests {
                 (TeamId(5), PlayerId(5), 6),
             ]
             .map(|(team, member, vp)| TeamStanding {
+                fought: true,
                 team,
                 members: vec![member],
                 vp,
@@ -6646,6 +6674,7 @@ mod multifront_tests {
                     (TeamId(3), PlayerId(3), 2, None),
                 ]
                 .map(|(team, member, vp, victory_hold)| TeamStanding {
+                    fought: true,
                     team,
                     members: vec![member],
                     vp,
@@ -6674,12 +6703,14 @@ mod multifront_tests {
                     cost: 0,
                     upkeep: 0,
                     betrayal: false,
+                    betrayed_teams: Vec::new(),
                     new_wars: Vec::new(),
                     calls: Vec::new(),
                     also_agree: Vec::new(),
                     blocked_reason: None,
                 });
                 v.diplomacy.pact = Some(PactView {
+                    betrayal_through: None,
                     target: TeamId(2),
                     members,
                     launched,

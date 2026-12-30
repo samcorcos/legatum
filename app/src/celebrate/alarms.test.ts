@@ -302,7 +302,7 @@ describe('victory hold alarm', () => {
     const facts = holdFacts(rival);
     expect(facts.map((f) => f.text)).toEqual([
       'They win the game when the count reaches 10 turns.',
-      'Each turn end at or above 10 VP adds one turn to the count. The turn the target was reached is the first.',
+      'Each turn end at or above 10 VP adds one turn to the count, once the team has fought a rival.',
       'Below 10 VP at any turn end, the count goes back to zero.',
     ]);
     expect(facts[0].tone).toBe('bad');

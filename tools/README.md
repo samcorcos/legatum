@@ -4,7 +4,6 @@ Helper programs around the engine. Everything here is optional for building and 
 
 | Directory | What it does | Invoked by | Status |
 | --- | --- | --- | --- |
-| `tools/ai-plan/` | Builds the local AI-war plan dashboard HTML from `plans/ai-war-status.json`. | `plans/ai-war.md`, the legatum-workflow skill | active |
 | `tools/ai-quality/` | Reports, charts and rush comparisons for measuring AI quality. | AI fixtures READMEs, the legatum-workflow skill | active |
 | `tools/analysis/` | Balance and strategy-diversity analysis of sim reports. | Docs (`strategy-diversity.md`, `ai-analysis.md`), `crates/sim` telemetry | active |
 | `tools/games/` | Analyses uploaded web games: polls the games Worker, keeps a ledger, replays at the game's engine, cheap-model review. | `infra/games` read API, `crates/analysis`, `crates/sim` `game_dump` | active |
