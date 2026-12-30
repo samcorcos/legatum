@@ -75,7 +75,7 @@ describe.skipIf(!available)('diplomacy controls on the Rust engine', () => {
     const client = await start();
     client.endTurn({ 0: [{ type: 'DeclareWar', against: 1 }] }); refresh(client);
     click('Make a deal');
-    click('Propose deal');
+    click('Offer Peace');
     const sent = useGame.getState().orders[0];
     expect(client.validate(0, sent)).toEqual([]);
     client.endTurn({ 0: sent }); refresh(client, 1);
