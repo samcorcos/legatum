@@ -2,7 +2,7 @@
 
 Date: 2026-12-30  
 Issue: [#3937](https://github.com/samcorcos/legatum/issues/3937)  
-Mode A Design Review: Astra Mode A amended review summarized on [#3937](https://github.com/samcorcos/legatum/issues/3937) (Phase 1 exact replays and 2×2 ablations run on `ff30d0c3bb`; Phase 2 `human_bench`, 60-game `diplomacy_metrics.py`, and 1,200-seed Actions H2H were run on `dd1039c1da` vs `4cbecb0c58` before the `settle_pull` survival-escape fix and `#4187`; branch rebased cleanly onto `c19aaa3b1d` including `#4261`, `#4248`, and `#4187`)
+Mode A Design Review: Astra Mode A amended review summarized on [#3937](https://github.com/samcorcos/legatum/issues/3937) (Phase 1 exact replays and 2×2 ablations run on `ff30d0c3bb`; Phase 2 `human_bench`, 60-game `diplomacy_metrics.py`, and 1,200-seed Actions H2H were run on `dd1039c1da` vs `4cbecb0c58` before the `settle_pull` survival-escape fix and `#4187`; branch rebased cleanly onto `d41b4e0143` including `#4261`, `#4248`, `#4187`, `#4290`, `#4325`, `#4329`, `#4198`, and `#4312`)
 
 ## Root Causes
 
@@ -48,7 +48,7 @@ All changes live in `crates/ai/src/{diplomacy,runaway,search/win_plan}.rs` (plus
 
 ## Verification & Benchmarks
 
-> **Benchmark scope note:** The paired 60-game `diplomacy_metrics.py` + behavior run, 1,200-seed (`2,400`-game) Actions half-roster swap H2H (`52731693795`), and `human_bench.py run --mode all` were measured on `dd1039c1da` vs `4cbecb0c58` before the narrow `settle_pull` `caller_commitment_exempt` survival-escape fix and before `#4187` (`c19aaa3b1d`) merged. Full Rust unit/integration/determinism/pin suites and mutation checks were verified on the final rebased head (`c19aaa3b1d`).
+> **Benchmark scope note:** The paired 60-game `diplomacy_metrics.py` + behavior run, 1,200-seed (`2,400`-game) Actions half-roster swap H2H (`52731693795`), and `human_bench.py run --mode all` were measured on `dd1039c1da` vs `4cbecb0c58` before the narrow `settle_pull` `caller_commitment_exempt` survival-escape fix and before `#4187` (`c19aaa3b1d`) / `#4312` (`d41b4e0143`) merged. Full Rust unit/integration/determinism/pin suites and mutation checks were verified on the final rebased head (`d41b4e0143`).
 
 ### 1. Exact Saved-State Replay Check (all three replays matched)
 
@@ -250,10 +250,10 @@ conquest: the human seat takes a city by the recorded first capture + 10 turns (
 Gate: PASS
 ```
 
-### 6. Unit, Integration, Determinism & Pin Checks (Rebased onto `c19aaa3b1d`, `#4187`)
+### 6. Unit, Integration, Determinism & Pin Checks (Rebased onto `d41b4e0143`, `#4312` + `#4329`)
 
 - `cargo fmt --all --check`: PASS.
 - `cargo clippy -p legatum-ai -p legatum-sim --all-targets -- -D warnings`: PASS (0 warnings).
-- `cargo test --release -p legatum-ai`: PASS (`1,354` `--lib` unit tests [`3` ignored], `41/41` `--test diplomacy` integration tests, plus all other `legatum-ai` integration tests including `ui_rules` — covering all 7 required test groups and the endangered `settle_pull` Peace-score escape; mutation suite verified 9/9 D3 mutations killed on top of Opus 5.6's 23/23 check).
+- `cargo test --release -p legatum-ai`: PASS (`1,365` `--lib` unit tests, `41/41` `--test diplomacy` integration tests, plus all other `legatum-ai` integration tests including `ui_rules` — covering all 7 required test groups and the endangered `settle_pull` Peace-score escape; mutation suite verified 9/9 D3 mutations killed on top of Opus 5.6's 23/23 check).
 - `cargo test --release -p legatum-sim --test determinism`: PASS (`12/12`, 0 fixture drift).
-- `cargo test --profile ci-test -p legatum-sim --bin legatum-sim`: PASS (`144/144` [`1` ignored]; Easy/Normal `default_ai_tapes` unchanged from `origin/master` `c19aaa3b1d`; Hard-only `scripted_hard_city_fire_tape` updated `1708699093727179171 -> 13045618234828171691` for `--profile ci-test`, verified identical on x86 and arm64). Under `--release`, all other 143 `--bin legatum-sim` tests (including `default_ai_tapes_are_pinned`) pass, while `scripted_hard_city_fire_tape_is_pinned` hashes to `17771585859011607593` on x86 due to the pre-existing `--release` vs `--profile ci-test` divergence on `c19aaa3b1d` ([#4317](https://github.com/samcorcos/legatum/issues/4317)).
+- `cargo test --release -p legatum-sim --bin legatum-sim`: PASS (`144/144` [`1` ignored]; Easy/Normal `default_ai_tapes` unchanged from `origin/master` `d41b4e0143`; Hard-only `scripted_hard_city_fire_tape` updated `4154085566378344336 -> 10132161190328596417`; `#4329` fixed [#4317](https://github.com/samcorcos/legatum/issues/4317) so `--release` and `--profile ci-test` match).
