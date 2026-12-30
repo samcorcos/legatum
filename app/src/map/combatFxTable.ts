@@ -443,7 +443,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
         stamp(round(false), p.x, p.y, mark * 0.063, mark * 0.063, veil(p.x, p.y, mark * 0.063));
       }
       if (heavy && t >= lj + fj) {
-        if (s.fieldCannon && s.hit) {
+        if (contact || s.fieldCannon && s.hit && s.atCity) {
           const p = path(1), back = Math.atan2(-sy, -sx);
           air(s.atCity ? 'stone' : 'earth', s.seed + 2, lj + fj, 520, p.x, p.y, 8, 0.08, 0.21, 0.4, 0.22, thick, STILL, back, false, true);
           air('sunlit', s.seed + 1, lj + fj, 340, p.x, p.y, 5, 0.06, 0.16, 0.32, 0.17, thick, STILL, back, false, true);

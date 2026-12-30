@@ -203,6 +203,13 @@ export function neutralBarbarianCue(view: Pick<PlayerView, 'me' | 'players'>, ow
 /** `invalid`: the queued order will fail (shown on the unit instead of its order line). */
 export type PendingMark = 'explore' | 'move' | 'sleep' | 'heal' | 'skip' | 'found' | 'disband' | 'ranged' | 'upgrade' | 'invalid';
 
+// A known target id alone is insufficient. Only the landing dust of a fallen piece can outlast its model.
+export function defenderAtContact(inp: RenderInput, blow: FxClash | FxShot, gone = false) {
+  const id = 'target' in blow ? blow.target : blow.defender;
+  if (id == null || !inp.modeledUnits || !gone && !inp.modeledUnits.has(id)) return null;
+  return contactPlace(inp, blow, 'defender');
+}
+
 export interface RenderInput {
   /** While the host is occupied, leave room for its next view. */
   hostBusy?: boolean;
@@ -1764,9 +1771,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       return { solid, share, at: solid && spot ? middleOf(cam, w, h, spot) : null };
     };
     const defender = (c: FxClash | FxShot, gone = false) => {
-      if (!table || !inp.modeledUnits) return null;
-      if ('defender' in c && (c.defender == null || !gone && !inp.modeledUnits.has(c.defender))) return null;
-      const posed = contactPlace(inp, c, 'defender');
+      if (!table) return null;
+      const posed = defenderAtContact(inp, c, gone);
       if (!posed) return null;
       const stand = table.board.stand(cam, w, h, posed);
       return posed.kind ? { ...stand, kind: posed.kind } : stand;

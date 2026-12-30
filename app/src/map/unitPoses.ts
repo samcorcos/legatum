@@ -646,9 +646,8 @@ function slipAt(member: Member, view: PlayerView, plan: CombatPlan, t: number, a
 }
 
 /** Where either piece stands in world coordinates at contact, including stack, slide, lunge and giving-way offsets, so the smoke and dirt stay where they started. */
-export function contactPlace(input: Pick<RenderInput, 'view' | 'fx' | 'selectedAir' | 'reducedMotion' | 'modeledUnits'>, blow: FxClash | FxShot, role: Side = 'attacker'): Contact | null {
+export function contactPlace(input: Pick<RenderInput, 'view' | 'fx' | 'selectedAir' | 'reducedMotion'>, blow: FxClash | FxShot, role: Side = 'attacker'): Contact | null {
   const { view } = input, plan = input.fx?.plan, id = 'target' in blow ? blow.target : blow[role];
-  if ('target' in blow && (id == null || !input.modeledUnits?.has(id))) return null;
   if (!plan || id == null || plan.seat !== view.me || plan.turn !== view.turn) return null;
   const t = 'target' in blow ? blow.launch + blow.flight : blow.t;
   const ctx = fightContext(view, plan, shownPlane({ ...input, fx: { plan, t } } as RenderInput, true));

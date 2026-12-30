@@ -583,3 +583,13 @@ it('fans a compact burst from the hit and protects nearby badges', () => {
   }
   expect(dust([{ rect: { x: 229, y: 128, w: 42, h: 40 } }])).toHaveLength(0);
 });
+
+it('keeps the normal ground burst when there is no visible defender to hit', () => {
+  const p = plan({ shots: [shot('ball', { fieldCannon: true })] });
+  for (const ground of ['water', 'snow'] as const) {
+    const marks = sprites(p, 1750, 1850, { ground: () => ground });
+    expect(marks).toContain('air-' + ground);
+    expect(marks).not.toContain('air-earth');
+    expect(marks).not.toContain('air-sunlit');
+  }
+});
