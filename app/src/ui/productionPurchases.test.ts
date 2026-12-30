@@ -649,7 +649,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
 
   it('a Factory bought this turn lets the Tank queued behind it start', () => {
     const core = makeCore();
-    core.load(coreFixture(world({ Machines: 10, Steel: 11 }, { industry: true, buildings: [['Workshop', 'Forge'], ['Workshop', 'Forge', 'Factory']] }).s));
+    core.load(coreFixture(world({ Machines: 10, Steel: 12 }, { industry: true, buildings: [['Workshop', 'Forge'], ['Workshop', 'Forge', 'Factory']] }).s));
     const tank: ProductionItem = { kind: 'Unit', unit: 'Tank' };
     const queue: Order = { type: 'SetProductionQueue', city: 1, queue: [building('Factory'), tank] };
     agree(core, [queue], tank, 'Machines', 10, building('Factory'));
