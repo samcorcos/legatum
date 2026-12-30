@@ -47,7 +47,7 @@ fn plan(v: &PlayerView, explicit: &[Order], p: &mut Preview) -> &'static str {
         reason
     };
     let Some(c) = v.cities.iter().find(|c| c.id == g.city) else {
-        return stop(g, "The city is no longer on the map.");
+        return stop(g, campaigns::DESTROYED);
     };
     let defend = g.owner == v.me;
     if c.owner != g.owner {
@@ -59,6 +59,14 @@ fn plan(v: &PlayerView, explicit: &[Order], p: &mut Preview) -> &'static str {
                 "The city changed hands."
             },
         );
+    }
+    let ordered = explicit.iter().rev().find_map(|o| match o {
+        Order::Raze { city, razing } if *city == g.city => Some(*razing),
+        _ => None,
+    });
+    // An enemy's raze ends no attack: taking the city is what stops the fire.
+    if defend && ordered.unwrap_or(c.razing) {
+        return stop(g, "You are razing this city.");
     }
     if !defend && !v.at_war(v.me, c.owner) {
         return stop(g, "The war ended.");
@@ -292,6 +300,46 @@ mod tests {
             manual.state.units[&guard].hp + 5
         );
         assert!(session.state.player(ME).campaigns[0].recovering.is_empty());
+    }
+
+    #[test]
+    fn a_raze_ends_the_holders_campaign_but_not_the_attack() {
+        let (mut s, _) = recorded();
+        s.setup.rule_experiments.campaigns = true;
+        let mut view = player_view(&s, ME);
+        let reason = |v: &PlayerView, orders: &[Order]| {
+            let p = preview(v, orders).remove(0);
+            (p.group.stopped.is_some(), p.reason)
+        };
+        // The enemy burns the city we attack: taking it is what stops the fire.
+        view.cities
+            .iter_mut()
+            .find(|c| c.id == CityId(31))
+            .unwrap()
+            .razing = true;
+        assert!(!reason(&view, &[take()]).0);
+        view.cities.retain(|c| c.id != CityId(31));
+        view.campaigns = campaigns::edited(&player_view(&s, ME), &[take()]).0;
+        assert_eq!(reason(&view, &[]), (true, "The city was destroyed."));
+
+        // We burn the city we defend.
+        let city = view.cities.iter_mut().find(|c| c.owner == ME).unwrap();
+        (view.campaigns[0].city, view.campaigns[0].owner) = (city.id, ME);
+        view.campaigns[0].at = city.pos;
+        let city = view.campaigns[0].city;
+        let raze = |razing| Order::Raze { city, razing };
+        let burning = (true, "You are razing this city.");
+        assert_eq!(reason(&view, &[raze(true)]), burning);
+        assert_ne!(reason(&view, &[raze(true), raze(false)]), burning);
+        let mut standing = view.clone();
+        standing
+            .cities
+            .iter_mut()
+            .find(|c| c.id == city)
+            .unwrap()
+            .razing = true;
+        assert_eq!(reason(&standing, &[]), burning);
+        assert_ne!(reason(&standing, &[raze(false)]), burning);
     }
 
     #[test]

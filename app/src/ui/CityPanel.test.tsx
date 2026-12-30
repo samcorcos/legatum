@@ -52,6 +52,44 @@ async function renderCity(faction: Faction = 'Switzerland', gold?: number, popul
   return { client, city: c, view };
 }
 
+it('names the watched empire on mission and goal lines without offering mission buttons', async () => {
+  const { city, view } = await renderCity('Egypt');
+  const watched: PlayerView = { ...view, missions: [
+    { player: 0, chapter: 1, route: 1, status: 'active', targets: [{ city: city.id, name: city.name, owner: 0 }] },
+    { player: 0, chapter: 2, route: 1, status: 'active', city: city.id },
+    { player: 0, chapter: 4, route: 1, status: 'scored', city: city.id },
+  ], royal_tombs: [{ of: 0, holder: 0, city: city.id, name: city.name, at: city.pos }] };
+  act(() => {
+    useGame.setState({ observer: { ...useGame.getState().observer, active: true } });
+    root.render(<CityPanel city={city} view={watched} />);
+  });
+  const lines = [...container.querySelectorAll('[data-testid="city-mission"]')].map((e) => e.textContent);
+  expect(lines).toEqual([expect.stringContaining('A mission of Egypt names this city'), expect.stringMatching(/^Mission of Egypt:/),
+    expect.stringMatching(/^Mission of Egypt: .*1 VP for holding this city/)]);
+  expect(container.querySelector('button[data-testid="city-mission"]')).toBeNull();
+  expect(container.querySelector('[data-testid="city-goal-tomb"]')!.textContent).toContain("Egypt's Royal Tomb");
+});
+
+it('keeps the player’s mission button and hides the mission and tomb of an unmet empire', async () => {
+  const { city, view } = await renderCity();
+  const target = { city: city.id, name: city.name, owner: 0 };
+  // The first two seats are teammates in the standard setup.
+  const unseen: PlayerView = { ...view,
+    players: view.players.map((p) => p.id === 2 ? { ...p, faction: 'Egypt' } : p),
+    diplomacy: { ...view.diplomacy, met: [view.team], relations: [] },
+    missions: [0, 2].map((player) => ({ player, chapter: 1, route: 1, status: 'active', targets: [target] })),
+    royal_tombs: [{ of: 2, holder: 2, city: city.id, name: city.name, at: city.pos }] };
+  act(() => root.render(<CityPanel city={city} view={unseen} />));
+  expect(container.querySelectorAll('[data-testid="city-mission"]')).toHaveLength(1);
+  expect(container.querySelector('button[data-testid="city-mission"]')!.textContent).toContain('Your mission names this city');
+  expect(container.querySelector('[data-testid="city-goal-tomb"]')).toBeNull();
+
+  const met = { ...unseen, diplomacy: { ...unseen.diplomacy, met: unseen.players.map((p) => p.team) } };
+  act(() => root.render(<CityPanel city={city} view={met} />));
+  expect(container.querySelectorAll('[data-testid="city-mission"]')).toHaveLength(2);
+  expect(container.querySelector('[data-testid="city-goal-tomb"]')!.textContent).toContain("Egypt's Royal Tomb");
+});
+
 it("a rival city's header says 'the' before a people", async () => {
   const { city, view } = await renderCity();
   const header = (faction: Faction) => {
@@ -1966,4 +2004,41 @@ it('calls a city held under Limited wars occupied, and offers to impose Peace on
   expect(bannerMeters(city, 'Germany')).toEqual([expect.objectContaining({ text: 'Occupied', paused: true })]);
   act(() => root.render(<CityList view={view} />));
   expect(container.querySelector('.city-list-production')!.textContent).toBe('Occupied');
+});
+
+it('says what razing an occupied city costs before the click, and lets it be stopped', async () => {
+  const { view, city } = await renderCity('Germany');
+  view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, conquests: [], wars: [] } as never;
+  Object.assign(city, { is_capital: false, original_capital: false, founder: 1, population: 3, occupied_from: 1, occupation_lock: 1 });
+  Object.assign(city.detail!, { captured: true, producing: null, raze_blocker: undefined });
+  const render = () => act(() => root.render(<CityPanel city={city} view={view} />));
+  render();
+  const button = (name: string) => [...container.querySelectorAll('button')].find((b) => b.textContent === name)!;
+  expect(container.querySelector('[data-testid="occupied-city-card"]')).not.toBeNull();
+  expect(container.querySelector('[data-testid="city-raze"]')!.textContent).toContain('counts as 1 conquest');
+  expect(container.textContent).not.toContain('Food, Gold and Science continue');
+  act(() => { button('Raze city').click(); });
+  const confirm = container.querySelector('[data-testid="raze-confirm"]')!.textContent!;
+  for (const said of ['destroyed in 3 turns', 'Your army must hold it', 'sign Peace first', 'no land and no VP', 'Neighbours count it as a conquest', 'Your conquests: 0 → 1']) {
+    expect(confirm).toContain(said);
+  }
+  expect(confirm).not.toContain('Growth stops');
+  // Peace due this turn: only one population burns, for its Gold, and nothing is conquered.
+  const wars = [{ enemy: view.players[1]!.team, mine: { total: 100 }, theirs: { total: 0 }, ends_turn: view.turn }];
+  const peace = structuredClone(view);
+  peace.diplomacy.limited!.wars = wars as never;
+  act(() => root.render(<CityPanel city={peace.cities.find((c) => c.id === city.id)!} view={peace} />));
+  const cut = container.querySelector('[data-testid="raze-confirm"]')!.textContent!;
+  expect(cut).toContain(`Peace comes at the end of turn ${view.turn}, before the city is gone. It loses 1 population.`);
+  expect(cut).toContain('+10 Gold in all');
+  expect(cut).not.toContain('conquest');
+  render();
+  act(() => { container.querySelector<HTMLButtonElement>('[data-testid="raze-confirm-go"]')!.click(); });
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'Raze', city: city.id, razing: true }]);
+  city.razing = true;
+  useGame.setState({ orders: [[]] });
+  render();
+  expect(container.querySelector('[data-testid="city-raze"]')!.textContent).toContain('your army must stay');
+  act(() => { button('Stop razing').click(); });
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'Raze', city: city.id, razing: false }]);
 });

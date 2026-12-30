@@ -109,6 +109,24 @@ fn the_nearest_known_rival_city_is_named() {
     assert_eq!(names(&r), [f.far]);
 }
 
+/// A mission's own cities are not another mission's, wherever its text is in memory (#4317).
+#[test]
+fn a_mission_is_told_from_the_others_by_name_not_by_address() {
+    let Field { mut s, near, .. } = field();
+    let faction = s.player(P0).faction;
+    let mut takes = Slot::all().filter(|x| targets::take(x.mission(faction)).is_some());
+    let (own, other) = (takes.next().unwrap(), takes.next().unwrap());
+    let town = s.cities_of(P0).next().unwrap().clone();
+    let mut r = fresh_record(&s, P0, &town, own.mission(faction));
+    r.targets.retain(|t| t.city == near);
+    assert_eq!(names(&r), [near]);
+    s.player_mut(P0).missions.insert(own.key(), r);
+    let copy = *own.mission(faction);
+    assert_eq!(targets::elsewhere(&s, P0, &copy), []);
+    let copy = *other.mission(faction);
+    assert_eq!(targets::elsewhere(&s, P0, &copy), [near]);
+}
+
 #[test]
 fn friends_and_empires_never_met_are_not_named() {
     let mut f = field();

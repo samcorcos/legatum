@@ -232,6 +232,7 @@ describe('one decision at a time', () => {
     unit.pos = city.pos;
     unit.occupation_lock = rival.id;
     city.occupation_lock = rival.id;
+    city.original_capital = true;
     const people = withThe(ownerName(view, rival.id));
     const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === view.me)!.faction);
     expect(advisorSuggestion(ctx(), seen, [])).toEqual({
@@ -241,6 +242,9 @@ describe('one decision at a time', () => {
       current: 0, acknowledge: true,
     });
     view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0 };
+    // A city that is no original capital can be razed instead.
+    city.original_capital = false;
+    expect(advisorSuggestion(ctx(), seen, [])?.why).toContain(`Or select ${city.name} and raze it: your army is free once the city is destroyed.`);
     const tired = { total: 0, turns: 0, units: 0, cities: 0 };
     view.diplomacy.limited.wars = [{ enemy: rival.team, mine: tired, theirs: tired, impose: true }];
     expect(advisorSuggestion(ctx(), seen, [])?.steps[0]!.instruction).toBe(`Impose Peace on ${people} in Diplomacy and choose whether to keep ${city.name}.`);
