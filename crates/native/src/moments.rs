@@ -716,14 +716,17 @@ pub fn moments(
                 by,
                 at,
                 ordered,
+                occupied,
                 bombed,
                 ..
-            } if *from == me && *by != me && !*ordered => {
+            } if *from == me && *by != me && (*occupied || !*ordered) => {
                 let who = empire(after, *by);
                 let how = if *bombed {
                     format!("Bombarded to ruins by {who}.")
                 } else if by.is_barbarian() {
                     format!("Burned by {who}.")
+                } else if *ordered {
+                    format!("Razed by {who}.")
                 } else {
                     format!("Sacked by {who}.")
                 };

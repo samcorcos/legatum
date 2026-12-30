@@ -390,27 +390,29 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
 
   const queue = productionQueue(orders, city.id, d.producing, d.production_queue);
   const turnLabel = razeTurns === 1 ? '1 turn' : `${razeTurns} turns`;
+  // An occupied city doesn't grow, razed or not: its garrison is what must stay.
+  const razePause = isOccupied(city) ? ', your army must stay' : ', growth paused';
   const razeToggleRow = (() => {
     if (city.razing) {
       if (queuedRaze && queuedRaze.razing === false) {
         return <div className="raze-row">
-          <p>Stopping raze this turn: remaining {city.population} population kept, growth resumes.</p>
+          <p>Stopping raze this turn: remaining {city.population} population kept{isOccupied(city) ? '' : ', growth resumes'}.</p>
           <button className="btn" aria-label="Undo stop razing" onClick={() => editOrders((list) => withoutRaze(list, city.id))}>Stop ordered · Undo</button>
         </div>;
       }
       return <div className="raze-row">
-        <p>Razing is on: loses 1 population each turn ({turnLabel} left), growth paused{noGold ? '.' : ', +10 Gold/turn.'}</p>
+        <p>Razing is on: loses 1 population each turn ({turnLabel} left){razePause}{noGold ? '.' : ', +10 Gold/turn.'}</p>
         <button className="btn" disabled={view.finished} onClick={() => editOrders((list) => withRaze(list, city.id, false), 'commit')}>Stop razing</button>
       </div>;
     }
     if (queuedRaze && queuedRaze.razing !== false) {
       return <div className="raze-row">
-        <p>Razing starts this turn: −1 population/turn ({turnLabel} left), growth paused{noGold ? '.' : ', +10 Gold/turn.'}</p>
+        <p>Razing starts this turn: −1 population/turn ({turnLabel} left){razePause}{noGold ? '.' : ', +10 Gold/turn.'}</p>
         <button className="btn" aria-label="Undo raze" onClick={() => editOrders((list) => withoutRaze(list, city.id))}>Raze ordered · Undo</button>
       </div>;
     }
     return <div className="raze-row">
-      <p><RazeForecast turns={razeTurns} noGold={noGold} /></p>
+      <p><RazeForecast turns={razeTurns} noGold={noGold} occupied={isOccupied(city)} /></p>
       <button ref={razeButton.ref} className="btn danger" disabled={view.finished || !!d.raze_blocker} onClick={() => setRazeConfirmCity(city.id)}>Raze city</button>
     </div>;
   })();
@@ -1435,7 +1437,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       </section>}
 
       {!d.colony && razeControl}
-      {occupiedLine ? <><p className="hint warn" data-testid="city-occupied">{occupiedLine}. Food, Gold and Science continue.{view.diplomacy?.limited && ' In Limited Wars (Beta), if the garrison dies, replace it with your own military unit by the end of movement or lose the city.'}</p></> : provinceManaged ? null : <>
+      {occupiedLine ? <><p className="hint warn" data-testid="city-occupied">{occupiedLine}.{!isOccupied(city) && ' Food, Gold and Science continue.'}{view.diplomacy?.limited && ' In Limited Wars (Beta), if the garrison dies, replace it with your own military unit by the end of movement or lose the city.'}</p></> : provinceManaged ? null : <>
       <div className="cp-block production-choose-block">
         {/* How Build and Queue differ is one hover away, so the choices start right under the title. */}
         <Tip as="div" className="cp-choose-title" content={autoPickReason ?? BUILD_RULE}>{autoHeading ?? (tombStopped ? 'Queue for after the Royal Tomb' : `Choose what ${city.name} builds`)}</Tip>

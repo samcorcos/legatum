@@ -43,6 +43,15 @@ export function backlash(view: PlayerView, front: WarFront, cities: readonly Cit
   });
 }
 
+/** What razing the occupied `city` does to the viewer's conquest points, once the `burning` others it razes are gone too. */
+export function razeBacklash(view: PlayerView, city: Pick<CityView, 'occupied_from'>, burning = 0): Backlash | null {
+  const enemy = city.occupied_from == null ? undefined : teamOf(view, city.occupied_from);
+  const limited = limitedWars(view);
+  if (enemy === undefined || !limited) return null;
+  const before = conquestPoints(view, view.team);
+  return { team: view.team, before, after: before + burning + 1, target: limited.target, joiners: warFront(view, enemy)?.joiners ?? [] };
+}
+
 /** "Your conquests: 1 → 3. At 3, neighbours may unite against you: the Celts and Rome." */
 export function backlashText(view: PlayerView, b: Backlash): string {
   const mine = b.team === view.team;

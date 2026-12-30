@@ -3,15 +3,17 @@
 // Escape dismissal, and focused "Keep it").
 import { useEffect } from 'react';
 import { RULES } from '../data';
+import { backlashText, isOccupied, razeBacklash } from '../limitedWars';
 import { tombOnAfterOrders } from '../goalCities';
-import { projectedPopulationForRaze, razeLossLines, razeLosses } from '../razeLosses';
+import { effectiveRazing, projectedPopulationForRaze, razeLossLines, razeLosses } from '../razeLosses';
 import { useGame } from '../store';
 import type { CityView, Order, PlayerView } from '../types';
 
-export function RazeForecast({ turns, noGold }: { turns: number; noGold: boolean }) {
+export function RazeForecast({ turns, noGold, occupied = false }: { turns: number; noGold: boolean; occupied?: boolean }) {
   return <>
     Gone in {turns} {turns === 1 ? 'turn' : 'turns'}
     {!noGold && <> · <span className="raze-income">+{RULES.razeGoldPerPopulation} Gold a turn</span></>}
+    {occupied && ' · counts as 1 conquest'}
   </>;
 }
 
@@ -48,6 +50,9 @@ export function RazeConfirm({ view, city, orders, noGold, onCancel, onConfirm, d
   const razeGold = projectedPop * RULES.razeGoldPerPopulation;
   const losses = razeLosses(view, city, orders, client);
   const lossLines = razeLossLines(losses);
+  const occupied = isOccupied(city);
+  const conquest = razeBacklash(view, city,
+    view.cities.filter((c) => c.id !== city.id && c.owner === view.me && isOccupied(c) && effectiveRazing(c, orders)).length);
 
   return (
     <div className="raze-confirm" role="alertdialog" aria-label={`Raze ${city.name}?`} aria-modal="true" data-testid="raze-confirm">
@@ -55,7 +60,7 @@ export function RazeConfirm({ view, city, orders, noGold, onCancel, onConfirm, d
         <b>Raze {city.name}?</b>{' '}
         {projectedPop <= 1
           ? 'It is destroyed at the end of this turn.'
-          : `Growth stops. It loses 1 population a turn and is destroyed in ${turnLabel}.`}
+          : `${occupied ? '' : 'Growth stops. '}It loses 1 population a turn and is destroyed in ${turnLabel}.`}
         {lossLines.length > 0 && ' It also destroys:'}
       </p>
       {lossLines.length > 0 && (
@@ -65,6 +70,8 @@ export function RazeConfirm({ view, city, orders, noGold, onCancel, onConfirm, d
           ))}
         </ul>
       )}
+      {occupied && <p>Your army must hold it until then. If you lose it or sign Peace first, the razing stops. You gain no land and no VP.</p>}
+      {conquest && <p data-testid="raze-conquest"><b>Neighbours count it as a conquest.</b> {backlashText(view, conquest)}</p>}
       {!noGold && <p>+{razeGold} Gold in all.</p>}
       <div className="raze-buttons">
         <button type="button" className="btn" data-testid="raze-keep" autoFocus onClick={onCancel}>
