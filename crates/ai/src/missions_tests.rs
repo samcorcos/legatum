@@ -837,7 +837,12 @@ fn the_same_assignment_costs_more_without_permission_to_enter() {
     let mut v = fixture(|d| matches!(d, Deed::Abroad { .. }));
     let cost = |v: &PlayerView| {
         hard(v)
-            .mission_cost(&v.cities[0], slot(&v.missions[0]), &v.missions[0].deeds)
+            .mission_cost(
+                &v.cities[0],
+                slot(&v.missions[0]),
+                &v.missions[0].deeds,
+                &[],
+            )
             .unwrap()
     };
     let closed = cost(&v);
@@ -1067,7 +1072,8 @@ fn crowded_city_muster_mission_reads_no_room_in_decision_view() {
             counts,
             ran: None,
             auto: false,
-            taken: BTreeSet::new(),
+            targets: Vec::new(),
+            travellers: Default::default(),
             gifts: BTreeMap::new(),
             done_in: None,
         },
