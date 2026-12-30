@@ -305,6 +305,8 @@ fn the_last_turn_is_not_too_late_and_the_clock_adds_nothing() {
 fn a_slain_garrison_stops_it() {
     let mut w = beaten();
     let at = w.s.cities[&w.b[1]].pos;
+    // Shots hit the city until it has no health left.
+    w.s.cities.get_mut(&w.b[1]).unwrap().hp = 0;
     let guard = w.s.units_at(at).next().unwrap().id;
     w.s.units.get_mut(&guard).unwrap().hp = 1;
     let archer = spawn_unit(&mut w.s, B, UnitKind::Archer, at.neighbor(2));
