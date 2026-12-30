@@ -601,9 +601,11 @@ pub(crate) fn restore_capital(state: &mut GameState, city: CityId) {
     }
 }
 
+/// Give `city` back whole. The units in it leave, unless a friend's army `freed` it.
 pub(crate) fn send_home(
     state: &mut GameState,
     city: CityId,
+    freed: bool,
     events: &mut Vec<Event>,
 ) -> Option<SettledCity> {
     let c = state.cities.get(&city)?;
@@ -614,7 +616,11 @@ pub(crate) fn send_home(
         holder: c.owner,
         to: c.occupied_from?,
     };
-    crate::buy_city::transfer_city(state, city, row.to, events);
+    if freed {
+        crate::buy_city::hand_over(state, city, row.to, events);
+    } else {
+        crate::buy_city::transfer_city(state, city, row.to, events);
+    }
     state.cities.get_mut(&city).expect("transferred").resistance = 0;
     restore_capital(state, city);
     Some(row)
@@ -629,7 +635,7 @@ pub(crate) fn release_occupations(state: &mut GameState, p: PlayerId, events: &m
         .collect();
     let returned: Vec<SettledCity> = held
         .into_iter()
-        .filter_map(|c| send_home(state, c, events))
+        .filter_map(|c| send_home(state, c, false, events))
         .collect();
     if !returned.is_empty() {
         events.push(Event::WarSettled {
@@ -948,7 +954,7 @@ pub fn settle(before: &GameState, state: &mut GameState, events: &mut Vec<Event>
         .retain(|c| next_turn < c.turn + CONQUEST_TURNS);
     state.diplomacy = Some(d);
     for id in home {
-        if let Some(row) = send_home(state, id, events) {
+        if let Some(row) = send_home(state, id, false, events) {
             let war = pair(state.team_of(row.legal), state.team_of(row.holder));
             reports.entry(war).or_default().1.push(row);
         }

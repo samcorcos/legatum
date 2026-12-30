@@ -3,7 +3,7 @@ import type { CityView, Order, OrderError, PlayerView } from '../types';
 import { empireTitle, unmetTeam, UNKNOWN_EMPIRE, withDeclaredWars } from '../empires';
 import { itemName } from '../data';
 import { withThe } from '../resources';
-import { foreignCityChoice } from '../foreignCity';
+import { foreignCityChoice, freedLine } from '../foreignCity';
 import { moveSelected, promptWar, rangedSelected } from '../commands';
 import { feel } from '../feel';
 import { RelationBadge } from './ringMedallion';
@@ -62,6 +62,7 @@ export function ForeignCityActions({ city, view }: { city: CityView; view: Playe
   return <div className="foreign-city" data-testid="foreign-city-actions">
     <p className="foreign-city-relation">{badge} {standing}</p>
     {city.visible && city.razing && <p className="prod-blocked" data-testid="foreign-city-razing">Being razed: loses 1 population each turn ({city.population} {city.population === 1 ? 'turn' : 'turns'} left). Retaking it stops razing.</p>}
+    {freedLine(view, city) && <p className="foreign-city-prize" data-testid="foreign-city-freed">{freedLine(view, city)}</p>}
     {city.greece_captive_tech && <p className="foreign-city-prize">Capture it: +1 free technology</p>}
     {unit && !inRange && <p className="muted foreign-city-why">Your {unitName} is {tiles} tiles away ({ranged ? `range ${reach}` : `${reach} moves`}): move it closer to attack.</p>}
     {/* Byzantium's Buy a city, and any offer running on this city (core `buy_city`). */}

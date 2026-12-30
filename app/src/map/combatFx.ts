@@ -523,7 +523,9 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
     const pos = e.type === 'CityCaptured' ? c?.pos : e.at;
     if (!pos) continue;
     const taker = e.type === 'CityRazed' ? e.by : e.to;
-    const arrive = steps.filter((s) => hexEq(s.to, pos) && unitOf(s.unit)?.owner === taker).map((s) => volley + s.round * stepMs + stepMs * 0.94);
+    // A freed city flies its owner's flag when the liberator's unit walks in.
+    const mover = e.type === 'CityLiberated' ? e.by ?? taker : taker;
+    const arrive = steps.filter((s) => hexEq(s.to, pos) && unitOf(s.unit)?.owner === mover).map((s) => volley + s.round * stepMs + stepMs * 0.94);
     captures.push({ city: e.city, at: world(pos), t: arrive.length ? Math.min(...arrive) : Math.max(volley, endMoves), owner: taker,
       razed: e.type === 'CityRazed', orderedRaze: e.type === 'CityRazed' && !!e.ordered });
   }
@@ -681,8 +683,8 @@ function engagements(events: Event[], before: PlayerView | null, after: PlayerVi
       g.units.add(e.unit);
       if (team.has(e.owner)) g.mine = g.loss = true;
     } else if (e.type === 'CityCaptured' || e.type === 'CityLiberated' || e.type === 'CityRazed') {
-      const taker = e.type === 'CityRazed' ? e.by : e.to;
-      g.mine ||= team.has(e.from) || team.has(taker);
+      const taker = e.type === 'CityRazed' ? e.by : e.type === 'CityLiberated' ? e.by ?? e.to : e.to;
+      g.mine ||= team.has(e.from) || team.has(taker) || (e.type === 'CityLiberated' && team.has(e.to));
       if (team.has(e.from) && !team.has(taker)) g.loss = true;
       // The unit that walks in to take it plays in its beat.
       const pos = at;

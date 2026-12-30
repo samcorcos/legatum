@@ -541,6 +541,7 @@ struct Ends<'a> {
     they_lose: i32,
     walls_lose: i32,
     sacked: bool,
+    freed: bool,
     /// The figures are the whole assault's, not this attack's alone.
     pooled: bool,
     walls: &'a str,
@@ -555,7 +556,13 @@ fn headline(p: &Ends) -> Headline {
     let action = if captures {
         format!(
             "{} {}",
-            if p.sacked { "sack" } else { "capture" },
+            if p.sacked {
+                "sack"
+            } else if p.freed {
+                "free"
+            } else {
+                "capture"
+            },
             p.city.unwrap_or(them)
         )
     } else if p.win_label == "drop it to 0 health" {
@@ -934,6 +941,11 @@ pub fn fight_card(
     let sacked = sack_gold.is_some()
         || city
             .is_some_and(|c| my_faction.is_some() && legatum_core::forecast::sacks_city(view, c));
+    // A friend's city goes back to them, so nothing a capture brings applies.
+    let freed_for = city
+        .filter(|_| captures && !destroyed)
+        .and_then(|c| c.freed_for)
+        .map(|home| with_the(&empire_if_met(view, home)));
     let mut head = headline(&Ends {
         win: win >= 100,
         loss: loss >= 100,
@@ -945,6 +957,7 @@ pub fn fight_card(
         they_lose: f.defender_hp - def_after,
         walls_lose: walls_loss,
         sacked,
+        freed: freed_for.is_some(),
         pooled,
         walls: walls_word,
         garrison_hit: city.is_some() && defender.is_some(),
@@ -981,10 +994,13 @@ pub fn fight_card(
     let danger =
         "Visible ranged units can kill your new garrison next turn. Send relief or lose the city.";
     let homecoming = !destroyed
-        && !ranged
-        && charges
+        && captures
+        && freed_for.is_none()
         && city.is_some_and(|c| c.owner != unit.owner && c.founder == Some(unit.owner));
-    let home_line = city.filter(|_| homecoming).map(|c| {
+    let home_line = city.filter(|_| homecoming || freed_for.is_some()).map(|c| {
+        if let Some(home) = &freed_for {
+            return format!("If you take it, {} returns to {home}.", c.name);
+        }
         format!(
             "If you take it, {} keeps its full population (you founded it).",
             c.name
@@ -1105,9 +1121,14 @@ pub fn fight_card(
             } else {
                 with_the(&empire_if_met(view, to))
             };
+            let freed = a.capture_chance >= 100;
             Said {
-                text: format!("{} returns to {who} unless a replacement arrives.", c.name),
-                tone: if to == view.me {
+                text: if freed {
+                    format!("You free {}. It returns to {who}.", c.name)
+                } else {
+                    format!("{} returns to {who} unless a replacement arrives.", c.name)
+                },
+                tone: if freed || to == view.me {
                     Tone::Good
                 } else {
                     Tone::Plain
@@ -1191,7 +1212,7 @@ pub fn fight_card(
         })
     };
     if let Some(c) = city.filter(|_| !destroyed) {
-        if !ranged && capture_scores(view, c) {
+        if !ranged && freed_for.is_none() && capture_scores(view, c) {
             let text =
                 if view.rule_experiments.limited_wars && capital_fall_of(view, c.id).is_none() {
                     format!("+1 VP if you keep {} at Peace", c.name)
@@ -1206,6 +1227,7 @@ pub fn fight_card(
         if captures
             && c.owner != unit.owner
             && !sacked
+            && freed_for.is_none()
             && let Some(text) = upkeep_line(view)
         {
             note("upkeep", text, Tone::Bad, "yield-gold");

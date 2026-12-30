@@ -258,7 +258,8 @@ impl Planner<'_> {
         // A kept city is worth its keep value to its captor. A sacked one is gone: what the
         // capture is worth is the harm to its owner, a share of that value (gene
         // `sack_loss_percent`), beside the Gold taken (below).
-        let kept = if self.sacks_city(city) {
+        // So is one that goes back to a friend.
+        let kept = if self.sacks_city(city) || self.frees_city(city) {
             base * self.decisions.sack_loss_percent / 100
         } else {
             base

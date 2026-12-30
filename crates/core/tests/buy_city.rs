@@ -938,7 +938,13 @@ fn won_back(limited: bool, by: PlayerId) -> (GameState, Vec<CityId>, Vec<Event>)
     s.units.get_mut(&late).unwrap().goto = Some(s.cities[&cities[0]].pos);
     let (next, events) = step(&s, &[]);
     let taken = |e: &&Event| matches!(e, Event::CityCaptured { city, .. } if *city == cities[0]);
-    assert_eq!(events.iter().filter(taken).count(), 2, "{events:#?}");
+    // In Limited wars a teammate frees the city, which is no capture (#4135).
+    let freed = usize::from(limited && by != BYZ);
+    assert_eq!(
+        events.iter().filter(taken).count(),
+        2 - freed,
+        "{events:#?}"
+    );
     (next, cities, events)
 }
 

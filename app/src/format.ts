@@ -1565,10 +1565,21 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         tone: toneFor(e.owner, false),
       });
     case 'CityLiberated':
-      return line(mine(e.from) ? 'losses' : 'combat', `${ctx.cityName(e.city)} returned to ${whom(ctx, e.to)}`, {
-        at: e.at, players: [e.from, e.to], weight: 2,
-        tone: mine(e.to) ? 'good' : mine(e.from) ? 'bad' : 'neutral',
+      return line(mine(e.from) ? 'losses' : 'combat', e.by !== undefined
+        ? `${who(ctx, e.by)} freed ${ctx.cityName(e.city)} and returned it to ${whom(ctx, e.to)}`
+        : `${ctx.cityName(e.city)} returned to ${whom(ctx, e.to)}`, {
+        at: e.at, players: [e.from, e.to, ...(e.by !== undefined ? [e.by] : [])], weight: 2,
+        tone: mine(e.to) || (e.by !== undefined && mine(e.by)) ? 'good' : mine(e.from) ? 'bad' : 'neutral',
       });
+    case 'GuardLeft': {
+      const guard = cap(unitLabel(ctx, e.unit, e.owner, e.unit_kind));
+      const why = e.why === 'Relieved' ? `: ${possessive(ctx, e.city_owner).replace(/^Your$/, 'your')} soldier took its place`
+        : e.why === 'Attacked' ? `: it can't fight an attacker at Peace with ${whom(ctx, e.owner)}`
+          : ': the Alliance ended';
+      return line('combat', `${guard} left ${ctx.cityName(e.city)}${why}${e.to ? '' : '. No tile was free, so it disbanded'}`, {
+        at: e.to ?? null, players: [e.owner, e.city_owner], weight: 1, tone: e.to ? 'neutral' : toneFor(e.owner, false),
+      });
+    }
     case 'CityCaptured': {
       // A combined assault that broke the city and its garrison in one stage is one line.
       const assault = combinedAssaults(ctx.events ?? []).get(assaultKey({ kind: 'City', city: e.city, owner: e.from }));

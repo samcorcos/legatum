@@ -378,6 +378,7 @@ impl Planner<'_> {
                     && m.city == Some(c.id)
                     && slot(m).held()
                     && !self.sacks_city(c)
+                    && !self.frees_city(c)
             })
             .map(|m| slot(m).vp() as i32)
             .sum();

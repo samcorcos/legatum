@@ -35,6 +35,7 @@ impl Planner<'_> {
                 .map(|p| p.team)
         });
         if !city.original_capital
+            || self.frees_city(city)
             || city.original_capital_of == Some(self.ctx.me)
             || (my_team.is_some() && founder_team == my_team)
             || city.owner == self.ctx.me
@@ -139,6 +140,11 @@ impl Planner<'_> {
             && city.founder != Some(self.ctx.me)
             && !city.original_capital
             && !legatum_core::forecast::returns_home(self.view(), city)
+    }
+
+    /// Limited wars: whether taking `city` only frees it for its legal owner, so we keep nothing.
+    pub(crate) fn frees_city(&self, city: &CityView) -> bool {
+        city.freed_for.is_some()
     }
 
     /// Gold the Celtic AI expects a capture to bring: 60 per population, the exact amount the
@@ -459,7 +465,7 @@ impl Planner<'_> {
     /// distant territory are not. Occupation/resistance and any missing granary still cost
     /// time, so this ranks campaigns without relaxing their combat safety threshold.
     pub(crate) fn conquest_victory_value(&self, city: &CityView) -> i32 {
-        if self.plays_missions() {
+        if self.plays_missions() && !self.frees_city(city) {
             self.mission_conquest(city)
         } else {
             0

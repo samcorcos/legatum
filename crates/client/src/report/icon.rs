@@ -43,6 +43,9 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         E::UnitDestroyed {
             unit_kind, owner, ..
         }
+        | E::GuardLeft {
+            unit_kind, owner, ..
+        }
         | E::UnitPromoted {
             unit_kind, owner, ..
         }
