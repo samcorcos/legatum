@@ -504,6 +504,17 @@ impl Session {
         });
         let mut orders = brain.orders(&legatum_core::ai_view(state, player));
         orders.retain(stand_in_may_order);
+        if state.setup.rule_experiments.campaigns {
+            orders.retain(|o| {
+                legatum_core::rules::units::order_unit(o).is_none_or(|id| {
+                    !state
+                        .player(player)
+                        .campaigns
+                        .iter()
+                        .any(|g| g.stopped.is_none() && g.members.contains(&id))
+                })
+            });
+        }
         orders
     }
 
@@ -1006,6 +1017,23 @@ impl Session {
                 }
             }
         }
+        if self.state.setup.rule_experiments.campaigns {
+            for p in self.state.players.iter().filter(|p| p.alive) {
+                if p.campaigns.is_empty()
+                    && !effective.get(&p.id).is_some_and(|os| {
+                        os.iter().any(|o| {
+                            matches!(o, Order::SetCampaign { .. } | Order::CampaignReport { .. })
+                        })
+                    })
+                {
+                    continue;
+                }
+                let os = effective.entry(p.id).or_default();
+                os.retain(|o| !matches!(o, Order::CampaignReport { .. }));
+                let view = legatum_core::player_view(&self.state, p.id);
+                crate::campaigns::expand(&view, os);
+            }
+        }
         let (next, events) = resolve_turn(&self.state, &effective);
         self.state = next;
         self.ai_plan = AiPlanState::Idle;
@@ -1320,9 +1348,9 @@ mod tests {
 
     /// A 1v1 on a small map: seat 0 plain Hard, seat 1 Hard (+Search when `search`). The seed is
     /// one where the search seat searches early; AI changes can move that, so this seed was
-    /// rechecked after the 2026-10-07 Sparta campaign valuation change.
+    /// rechecked after the 2026-12-30 mission trees.
     fn duel_setup(search: bool) -> GameSetup {
-        let mut setup = GameSetup::all_ai(7_100_010);
+        let mut setup = GameSetup::all_ai(7_100_024);
         setup.players.truncate(2);
         (setup.width, setup.height) = (40, 26);
         for p in &mut setup.players {

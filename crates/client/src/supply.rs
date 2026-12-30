@@ -620,81 +620,36 @@ pub fn holders_text(view: &PlayerView, r: Resource) -> String {
     }
 }
 
-/// TS `inactiveDepositAdvice`: advice naming an owned deposit currently supplying 0
-/// (ungarrisoned outpost, enemy-occupied, or both), preferring 1-step recoveries over
-/// 2-step contested outposts, and always pairing a contested deposit with its own city and hex.
+/// TS `inactiveDepositAdvice`: advice about a deposit of yours that supplies 0: an enemy unit you
+/// can clear first, else an occupied city's, which waits for Peace.
 fn inactive_deposit_advice(s: &SupplyView, view: Option<&PlayerView>) -> Option<(String, Hex)> {
+    if s.supplied.total > 0 {
+        return None;
+    }
     let name = rname(s.resource);
-    let city_name_of = |city_id: Option<legatum_core::CityId>| {
-        let id = city_id?;
-        view?
-            .cities
-            .iter()
-            .find(|c| c.id == id)
-            .map(|c| c.name.as_str())
+    let city_name = |city: Option<CityId>| {
+        let c = view?.cities.iter().find(|c| Some(c.id) == city)?;
+        Some(c.name.as_str())
     };
-
-    let unblocked_outposts: Vec<_> = s
+    if let Some(d) = s
         .deposits
         .iter()
-        .filter(|d| !d.blocked && d.unguarded_outpost)
-        .collect();
-    if let Some(first_outpost) = unblocked_outposts.first() {
-        let mut city_names: Vec<&str> = Vec::new();
-        for d in &unblocked_outposts {
-            if let Some(cname) = city_name_of(d.city)
-                && !city_names.contains(&cname)
-            {
-                city_names.push(cname);
-            }
-        }
-        let target = first_outpost
-            .city
-            .and_then(|id| view?.cities.iter().find(|c| c.id == id).map(|c| c.pos))
-            .unwrap_or(first_outpost.hex);
-        let text = match city_names.as_slice() {
-            [one] => format!("Garrison {one} with one of your military units to use its {name}."),
-            many if many.len() > 1 => format!(
-                "Garrison {} with one of your military units to use their {name}.",
-                many.join(" or ")
-            ),
-            _ => format!(
-                "Garrison your occupied outpost with one of your military units to use its {name}."
-            ),
-        };
-        return Some((text, target));
-    }
-
-    let has_outpost = s.deposits.iter().any(|d| d.unguarded_outpost);
-    if (s.supplied.total == 0 || has_outpost)
-        && let Some(first_blocked) = s
-            .deposits
-            .iter()
-            .find(|d| d.blocked && !d.unguarded_outpost)
+        .find(|d| d.blocked && !d.unguarded_outpost)
     {
-        let where_clause = match city_name_of(first_blocked.city) {
-            Some(cname) => format!(" near {cname}"),
-            None => String::new(),
-        };
+        let near = city_name(d.city).map_or(String::new(), |c| format!(" near {c}"));
         return Some((
-            format!("Clear the enemy from the {name} deposit{where_clause} to use its {name}."),
-            first_blocked.hex,
+            format!("Clear the enemy from the {name} deposit{near} to use its {name}."),
+            d.hex,
         ));
     }
-
-    if let Some(first_contested) = s.deposits.iter().find(|d| d.blocked && d.unguarded_outpost) {
-        let text = match city_name_of(first_contested.city) {
-            Some(cname) => format!(
-                "Clear the enemy from the {name} deposit near {cname} and garrison {cname} with one of your military units."
-            ),
-            None => format!(
-                "Clear the enemy from the {name} deposit and garrison your occupied outpost with one of your military units."
-            ),
-        };
-        return Some((text, first_contested.hex));
-    }
-
-    None
+    let d = s.deposits.iter().find(|d| d.unguarded_outpost)?;
+    Some((
+        format!(
+            "You occupy {}. Its {name} is yours only if you keep the city at Peace.",
+            city_name(d.city).unwrap_or("the city")
+        ),
+        d.hex,
+    ))
 }
 
 /// TS `supplySummary` with counts of orders queued and freed this turn.
@@ -771,16 +726,11 @@ pub fn deposit_rows(s: &SupplyView, view: &PlayerView, faction: Option<Faction>)
         let cause: Vec<&str> = [
             d.pillaged.then_some("pillaged"),
             d.blocked.then_some("occupied by the enemy"),
-            d.unguarded_outpost.then_some("outpost needs a garrison"),
+            d.unguarded_outpost.then_some("in a city you occupy"),
         ]
         .into_iter()
         .flatten()
         .collect();
-        let sep = if d.blocked && d.unguarded_outpost {
-            "; "
-        } else {
-            " and "
-        };
         let label = format!(
             "{name}{}, {}{}",
             if d.mined {
@@ -792,7 +742,7 @@ pub fn deposit_rows(s: &SupplyView, view: &PlayerView, faction: Option<Faction>)
             if cause.is_empty() {
                 String::new()
             } else {
-                format!(" ({})", cause.join(sep))
+                format!(" ({})", cause.join(" and "))
             }
         );
         if faction == Some(Faction::Germany) && d.supply % 2 == 0 {
@@ -1876,23 +1826,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                 && (u.owner.is_barbarian() || (u.military && crate::rel::at_war(view, u.owner)))
         })
     };
-    let deposit_suppressed = |c: &legatum_core::view::CityView| -> bool {
-        if c.occupied_from.is_some() {
-            return true;
-        }
-        if !view.rule_experiments.provinces {
-            return false;
-        }
-        let Some(d) = &c.detail else {
-            return false;
-        };
-        if d.disposition == legatum_core::CityDisposition::Annexed {
-            return false;
-        }
-        !view.units.iter().any(|u| {
-            u.owner == view.me && u.military && u.pos == c.pos && !disbanded_units.contains(&u.id)
-        })
-    };
+    let deposit_suppressed = |c: &legatum_core::view::CityView| c.occupied_from.is_some();
     let switch_build =
         |city_id: CityId,
          next: Option<ProductionItem>,
@@ -2022,27 +1956,6 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     effective_auto_queued
                         .insert(*city, (tail.last() == Some(&item)).then_some(item));
                 }
-            }
-            Order::SetCityDisposition {
-                city,
-                disposition: legatum_core::CityDispositionChoice::Occupy,
-            } if out.effective_producing.contains_key(city) => {
-                effective_auto_queued.insert(*city, None);
-                effective_queue.insert(*city, Vec::new());
-                switch_build(
-                    *city,
-                    None,
-                    &mut out.effective_producing,
-                    &mut running_net,
-                    &mut running_steel_demand,
-                    &mut running_munitions_delta,
-                    &mut running_machines_delta,
-                    &mut running_chips_delta,
-                    &mut running_steel_delta,
-                    &running_factories,
-                    &mut running_diverted,
-                    &running_buildings,
-                );
             }
             Order::BuyTile { city, tile } if affordable_indices.contains(&idx) => {
                 let city_v = view
@@ -2199,8 +2112,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     && let Some(c) = city_v
                     && let Some(d) = &c.detail
                 {
-                    let annexed = d.disposition == legatum_core::CityDisposition::Annexed;
-                    if *item == FORGE_ITEM && d.resistance == 0 && annexed {
+                    if *item == FORGE_ITEM && d.resistance == 0 && !d.occupied {
                         let had_forge = view
                             .industry
                             .as_ref()
@@ -2212,13 +2124,13 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     if *item == MUNITIONS_WORKS_ITEM
                         && !running_munitions_works.contains(&c.id)
                         && d.resistance == 0
-                        && annexed
+                        && !d.occupied
                     {
                         running_munitions_works.insert(c.id);
                     }
                     if *item == CHIP_FAB_ITEM
                         && d.resistance == 0
-                        && annexed
+                        && !d.occupied
                         && running_chip_fabs.insert(c.id)
                     {
                         out.bought_chip_fab_cities.insert(c.id);
@@ -2226,7 +2138,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     if *item == FACTORY_ITEM
                         && !running_factories.contains(&c.id)
                         && d.resistance == 0
-                        && annexed
+                        && !d.occupied
                     {
                         running_factories.insert(c.id);
                     }
@@ -2430,6 +2342,37 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                                     return false;
                                 }
                             }
+                            let pending = || {
+                                out.effective_producing
+                                    .iter()
+                                    .filter(|(id, item)| **id != c.id && **item == Some(q))
+                                    .count() as i32
+                            };
+                            if industry && q == MUNITIONS_WORKS_ITEM {
+                                let Some(iv) = &view.industry else {
+                                    return false;
+                                };
+                                let available = |r| {
+                                    view.supply
+                                        .iter()
+                                        .find(|s| s.resource == r && s.revealed)
+                                        .map_or(0, |sv| {
+                                            sv.spare + running_added.get(&r).copied().unwrap_or(0)
+                                                - running_net.get(&r).copied().unwrap_or(0)
+                                        })
+                                };
+                                let spare = (running_munitions_works.len() as i32 + pending())
+                                    * MUNITIONS_PER_WORKS
+                                    - iv.munitions_used
+                                    - iv.munitions_reserved
+                                    - running_munitions_delta;
+                                return industry::works_blocker(
+                                    available(Resource::Niter),
+                                    available(Resource::Coal),
+                                    spare,
+                                )
+                                .is_none();
+                            }
                             if is_munitions {
                                 if let Some(iv) = &view.industry {
                                     let mw_spare = running_munitions_works.len() as i32
@@ -2454,7 +2397,8 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                                     }
                                 }
                             }
-                            if industry && industry::item_microchips_need(q) {
+                            if industry && (industry::item_microchips_need(q) || q == CHIP_FAB_ITEM)
+                            {
                                 let Some(iv) = &view.industry else {
                                     return false;
                                 };
@@ -2473,6 +2417,9 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                                     running_added.get(&Resource::Silicon).copied().unwrap_or(0);
                                 inputs.oil +=
                                     running_added.get(&Resource::Oil).copied().unwrap_or(0);
+                                if q == CHIP_FAB_ITEM {
+                                    return inputs.new_fab_blocker(pending()).is_none();
+                                }
                                 if inputs.capacity()
                                     <= iv.microchips_used
                                         + iv.microchips_reserved
@@ -2916,8 +2863,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                         .as_ref()
                         .map(|iv| iv.forge_cities.contains(&city_v.id))
                         .unwrap_or_else(|| data::has_building(&d.buildings, BuildingKind::Forge));
-                    let annexed = d.disposition == legatum_core::CityDisposition::Annexed;
-                    if !already_forge && d.resistance == 0 && annexed {
+                    if !already_forge && d.resistance == 0 && !d.occupied {
                         out.bought_forge_cities.insert(city_v.id);
                     }
                 }
@@ -2931,8 +2877,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                         .as_ref()
                         .map(|iv| iv.munitions_cities.contains(&city_v.id))
                         .unwrap_or_else(|| d.buildings.contains(&BuildingKind::MunitionsWorks));
-                    let annexed = d.disposition == legatum_core::CityDisposition::Annexed;
-                    if !already_mw && d.resistance == 0 && annexed {
+                    if !already_mw && d.resistance == 0 && !d.occupied {
                         out.bought_munitions_works_cities.insert(city_v.id);
                     }
                 }
@@ -2946,8 +2891,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                         .as_ref()
                         .map(|iv| iv.factory_cities.contains(&city_v.id))
                         .unwrap_or_else(|| d.buildings.contains(&BuildingKind::Factory));
-                    let annexed = d.disposition == legatum_core::CityDisposition::Annexed;
-                    if !already_factory && d.resistance == 0 && annexed {
+                    if !already_factory && d.resistance == 0 && !d.occupied {
                         out.bought_factory_cities.insert(city_v.id);
                     }
                 }
@@ -3807,41 +3751,32 @@ mod tests {
     }
 
     #[test]
-    fn inactive_deposit_advice_prefers_one_step_and_pairs_contested_city() {
-        let lausanne_mine = Hex::new(-2, 10);
-        let geneva_mine = Hex::new(9, 5);
-        let two_contested: SupplyView = serde_json::from_str(
-            r#"{"resource":"Iron","revealed_by":null,"revealed":true,"supplied":{"total":0,"parts":[["Iron",0],["Iron",0]]},"used":{"total":0,"parts":[]},"spare":0,"deposits":[{"hex":{"q":-2,"r":10},"city":2,"mined":true,"blocked":true,"unguarded_outpost":true,"supply":0},{"hex":{"q":9,"r":5},"city":3,"mined":true,"blocked":true,"unguarded_outpost":true,"supply":0}]}"#,
-        )
-        .unwrap();
-        assert_eq!(
-            inactive_deposit_advice(&two_contested, None),
-            Some((
-                "Clear the enemy from the Iron deposit and garrison your occupied outpost with one of your military units.".into(),
-                lausanne_mine,
+    fn inactive_deposit_advice_clears_the_enemy_before_settling_an_occupied_city() {
+        let deposit = |q: i32, blocked: bool, occupied: bool| {
+            format!(
+                r#"{{"hex":{{"q":{q},"r":5}},"city":3,"mined":true,"blocked":{blocked},"unguarded_outpost":{occupied},"supply":0}}"#
+            )
+        };
+        let supply = |deposits: &[String]| -> SupplyView {
+            serde_json::from_str(&format!(
+                r#"{{"resource":"Iron","revealed_by":null,"revealed":true,"supplied":{{"total":0,"parts":[]}},"used":{{"total":0,"parts":[]}},"spare":0,"deposits":[{}]}}"#,
+                deposits.join(",")
             ))
-        );
-        let one_step_blocked: SupplyView = serde_json::from_str(
-            r#"{"resource":"Iron","revealed_by":null,"revealed":true,"supplied":{"total":0,"parts":[["Iron",0],["Iron",0]]},"used":{"total":0,"parts":[]},"spare":0,"deposits":[{"hex":{"q":9,"r":5},"city":3,"mined":true,"blocked":true,"unguarded_outpost":true,"supply":0},{"hex":{"q":-2,"r":10},"city":2,"mined":true,"blocked":true,"unguarded_outpost":false,"supply":0}]}"#,
-        )
-        .unwrap();
+            .unwrap()
+        };
+        let both = supply(&[deposit(9, true, true), deposit(-2, true, false)]);
         assert_eq!(
-            inactive_deposit_advice(&one_step_blocked, None),
+            inactive_deposit_advice(&both, None),
             Some((
                 "Clear the enemy from the Iron deposit to use its Iron.".into(),
-                lausanne_mine,
+                Hex::new(-2, 5),
             ))
         );
-        let one_step_outpost: SupplyView = serde_json::from_str(
-            r#"{"resource":"Iron","revealed_by":null,"revealed":true,"supplied":{"total":0,"parts":[["Iron",0],["Iron",0]]},"used":{"total":0,"parts":[]},"spare":0,"deposits":[{"hex":{"q":-2,"r":10},"city":2,"mined":true,"blocked":true,"unguarded_outpost":true,"supply":0},{"hex":{"q":9,"r":5},"city":3,"mined":true,"blocked":false,"unguarded_outpost":true,"supply":0}]}"#,
-        )
-        .unwrap();
         assert_eq!(
-            inactive_deposit_advice(&one_step_outpost, None),
+            inactive_deposit_advice(&supply(&[deposit(9, true, true)]), None),
             Some((
-                "Garrison your occupied outpost with one of your military units to use its Iron."
-                    .into(),
-                geneva_mine,
+                "You occupy the city. Its Iron is yours only if you keep the city at Peace.".into(),
+                Hex::new(9, 5),
             ))
         );
     }

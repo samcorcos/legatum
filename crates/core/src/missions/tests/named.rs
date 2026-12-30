@@ -1,0 +1,452 @@
+//! The rival cities a mission names: which, when they change, and what they count for.
+use super::*;
+use crate::diplomacy::{DiplomacyState, RelationState};
+use crate::types::TeamId;
+
+const NEAREST: Deed = take(Aim::Nearest, 1, Terms::Taken);
+
+const fn take(aim: Aim, cities: u8, terms: Terms) -> Deed {
+    Deed::Take { aim, cities, terms }
+}
+
+/// P0 (Russia) with a town at (12,4), against Rome with cities near and far. Everybody has met,
+/// everything is explored, and they are at War.
+struct Field {
+    s: GameState,
+    town: CityId,
+    near: CityId,
+    far: CityId,
+}
+
+fn field() -> Field {
+    let mut s = test_game(&[
+        (Faction::Russia, 0),
+        (Faction::Rome, 1),
+        (Faction::India, 2),
+    ]);
+    found(&mut s, P0, at(4, 4));
+    let town = found(&mut s, P0, at(12, 4));
+    let far = found(&mut s, P1, at(4, 14));
+    let near = found(&mut s, P1, at(12, 10));
+    open_age(&mut s, 2);
+    for p in 0..s.players.len() {
+        for i in 0..s.map.len() {
+            s.players[p].explored.set(i);
+        }
+    }
+    let teams: Vec<TeamId> = s.teams();
+    let mut d = DiplomacyState::new(teams.iter().copied());
+    for a in &teams {
+        for b in teams.iter().filter(|b| *b > a) {
+            d.meet(*a, *b);
+        }
+    }
+    s.diplomacy = Some(d);
+    set_war(&mut s, P1, Some(1));
+    Field { s, town, near, far }
+}
+
+/// The tile was never seen by this seat.
+fn forget(s: &mut GameState, seat: usize, tile: usize) {
+    let mut left = BitSet::new(s.map.len());
+    (0..s.map.len())
+        .filter(|i| *i != tile)
+        .for_each(|i| left.set(i));
+    s.players[seat].explored = left;
+}
+
+/// War number `war` between P0 and `foe`, or Peace.
+fn set_war(s: &mut GameState, foe: PlayerId, war: Option<u32>) {
+    let (a, b) = (s.team_of(P0), s.team_of(foe));
+    let d = s.diplomacy.as_mut().unwrap();
+    let r = d.relations.iter_mut().find(|r| r.between(a, b)).unwrap();
+    r.state = if war.is_some() {
+        RelationState::War
+    } else {
+        RelationState::Peace
+    };
+    r.war_id = war;
+}
+
+fn seize(s: &mut GameState, city: CityId) -> Event {
+    let c = s.cities.get_mut(&city).unwrap();
+    let from = std::mem::replace(&mut c.owner, P0);
+    c.occupied_from = Some(from);
+    Event::CityCaptured {
+        city,
+        from,
+        to: P0,
+        bounty: None,
+    }
+}
+
+fn names(r: &MissionRecord) -> Vec<CityId> {
+    r.targets.iter().map(|t| t.city).collect()
+}
+
+/// The mission begun last turn, so a capture now counts.
+fn began(f: &Field, deeds: &[Deed]) -> (MissionRecord, Mission) {
+    let (mut r, m) = hand_made(&f.s, f.town, deeds);
+    r.started = 0;
+    (r, m)
+}
+
+fn tend(s: &GameState, r: &mut MissionRecord, m: &Mission, events: &[Event]) -> Vec<targets::News> {
+    targets::tend(s, P0, r, m, events)
+}
+
+#[test]
+fn the_nearest_known_rival_city_is_named() {
+    let mut f = field();
+    let (r, _) = hand_made(&f.s, f.town, &[NEAREST]);
+    assert_eq!(names(&r), [f.near, f.far]);
+    let (r, _) = hand_made(&f.s, f.town, &[take(Aim::Nearest, 2, Terms::Taken)]);
+    assert_eq!(names(&r), [f.near, f.far]);
+    // A city never seen is never named, nor hinted at.
+    let i = f.s.map.index(f.s.cities[&f.near].pos).unwrap();
+    forget(&mut f.s, 0, i);
+    let (r, _) = hand_made(&f.s, f.town, &[NEAREST]);
+    assert_eq!(names(&r), [f.far]);
+}
+
+#[test]
+fn friends_and_empires_never_met_are_not_named() {
+    let mut f = field();
+    let close = found(&mut f.s, PlayerId(2), at(16, 4));
+    let named = |s: &GameState| names(&hand_made(s, f.town, &[NEAREST]).0);
+    assert_eq!(named(&f.s), [close, f.near, f.far]);
+    let (a, b) = (f.s.team_of(P0), f.s.team_of(PlayerId(2)));
+    let mut allied = f.s.clone();
+    allied.diplomacy.as_mut().unwrap().start_alliance(a, b);
+    assert_eq!(named(&allied), [f.near, f.far]);
+    let mut unmet = f.s.clone();
+    unmet
+        .diplomacy
+        .as_mut()
+        .unwrap()
+        .contacts
+        .as_mut()
+        .unwrap()
+        .retain(|pair| *pair != (a, b) && *pair != (b, a));
+    assert_eq!(named(&unmet), [f.near, f.far]);
+}
+
+/// Land the empire has not seen changes neither the name nor the ring's size.
+#[test]
+fn unseen_land_gives_nothing_away() {
+    let mut f = field();
+    let beside = at(12, 11);
+    let i = f.s.map.index(beside).unwrap();
+    forget(&mut f.s, 0, i);
+    let read = |s: &GameState| {
+        let heights = hand_made(s, f.town, &[take(Aim::Heights, 1, Terms::Taken)]).0;
+        let port = hand_made(s, f.town, &[take(Aim::Port, 1, Terms::Taken)]).0;
+        let sides = targets::open_sides(s, P0, &s.cities[&f.near]);
+        let views = targets::views(s, P0, P0, Aim::Heights, &heights.targets);
+        (names(&heights), names(&port), sides, views)
+    };
+    let plain = read(&f.s);
+    for terrain in [Terrain::Hills, Terrain::Mountains, Terrain::Coast] {
+        f.s.map.get_mut(beside).unwrap().terrain = terrain;
+        assert_eq!(read(&f.s), plain, "{terrain:?}");
+    }
+}
+
+#[test]
+fn a_destroyed_or_traded_city_is_replaced() {
+    let f = field();
+    let (start, m) = began(&f, &[NEAREST]);
+    let mut s = f.s.clone();
+    s.cities.remove(&f.near);
+    let mut r = start.clone();
+    let news = tend(&s, &mut r, &m, &[]);
+    assert_eq!(names(&r), [f.far]);
+    assert!(matches!(&news[..], [n] if n.old.as_ref().is_some_and(|o| o.1 == Retarget::Gone)));
+    // Sold to somebody else: no longer Rome's to lose.
+    let mut s = f.s.clone();
+    s.cities.get_mut(&f.near).unwrap().owner = PlayerId(2);
+    let mut r = start.clone();
+    let news = tend(&s, &mut r, &m, &[]);
+    assert!(matches!(&news[..], [n] if n.old.as_ref().is_some_and(|o| o.1 == Retarget::Changed)));
+    // With nobody left to name, the mission waits and names the next city found.
+    let mut s = f.s.clone();
+    s.cities.remove(&f.near);
+    s.cities.remove(&f.far);
+    let mut r = start;
+    tend(&s, &mut r, &m, &[]);
+    assert!(r.targets.is_empty());
+    let found_later = found(&mut s, P1, at(16, 10));
+    let news = tend(&s, &mut r, &m, &[]);
+    assert_eq!(names(&r), [found_later]);
+    assert!(news[0].old.is_none());
+}
+
+#[test]
+fn a_named_city_stays_until_it_is_taken() {
+    let mut f = field();
+    let third = found(&mut f.s, P1, at(17, 13));
+    let (mut r, m) = began(&f, &[NEAREST]);
+    let three = [f.near, third, f.far];
+    assert_eq!(names(&r), three);
+    // A nearer one founded later changes nothing.
+    let later = found(&mut f.s, P1, at(16, 4));
+    assert!(tend(&f.s, &mut r, &m, &[]).is_empty());
+    assert_eq!(names(&r), three);
+    // Another city taken does not count.
+    let other = seize(&mut f.s.clone(), later);
+    assert!(tend(&f.s, &mut r, &m, &[other]).is_empty());
+    assert!(!r.targets.iter().any(|t| t.done));
+    // Any one of them is enough, and then the others are no longer named.
+    let fell = seize(&mut f.s, f.far);
+    assert!(tend(&f.s, &mut r, &m, &[fell]).is_empty());
+    assert_eq!(names(&r), [f.far]);
+    assert!(r.targets[0].done);
+}
+
+/// A spare is of the kind the card asks for. Only when no such city is known are others named.
+#[test]
+fn a_spare_city_fits_the_card() {
+    let mut f = field();
+    f.s.cities.get_mut(&f.far).unwrap().is_capital = true;
+    f.s.cities.get_mut(&f.near).unwrap().is_capital = false;
+    let named =
+        |s: &GameState| names(&hand_made(s, f.town, &[take(Aim::Capital, 1, Terms::Taken)]).0);
+    assert_eq!(named(&f.s), [f.far]);
+    f.s.cities.get_mut(&f.far).unwrap().is_capital = false;
+    assert_eq!(named(&f.s), [f.near, f.far]);
+}
+
+/// The owner gets one turn to answer: a capture on the turn the mission begins does not count.
+#[test]
+fn a_city_that_falls_as_it_is_named_does_not_count() {
+    let mut f = field();
+    let (mut r, m) = began(&f, &[NEAREST]);
+    r.started = f.s.turn;
+    let fell = seize(&mut f.s, f.near);
+    tend(&f.s, &mut r, &m, &[fell]);
+    assert_eq!(names(&r), [f.far]);
+}
+
+#[test]
+fn a_purchase_or_a_teammates_capture_does_not_count() {
+    let mut f = field();
+    let (mut r, m) = began(&f, &[NEAREST]);
+    seize(&mut f.s, f.near);
+    let bought = Event::CityBought {
+        city: f.near,
+        buyer: P0,
+        seller: P1,
+        paid: 100,
+    };
+    tend(&f.s, &mut r, &m, &[bought]);
+    assert_eq!(names(&r), [f.far]);
+    assert!(!r.targets[0].done);
+}
+
+/// One capture pays one mission, and one city pays once in each War.
+#[test]
+fn a_city_is_credited_once_in_each_war() {
+    let mut f = field();
+    f.s.player_mut(P0).mission_cities.insert(f.near, 1);
+    let named = |s: &GameState| names(&hand_made(s, f.town, &[NEAREST]).0);
+    assert_eq!(named(&f.s), [f.far]);
+    // In a later War it may be named again, but only when nothing else is known.
+    set_war(&mut f.s, P1, Some(2));
+    assert_eq!(named(&f.s), [f.far]);
+    f.s.cities.remove(&f.far);
+    assert_eq!(named(&f.s), [f.near]);
+    set_war(&mut f.s, P1, Some(1));
+    assert!(named(&f.s).is_empty());
+}
+
+#[test]
+fn holding_giving_back_and_keeping_follow_the_war() {
+    let f = field();
+    let run = |deeds: &[Deed]| {
+        let (mut r, m) = began(&f, deeds);
+        let mut s = f.s.clone();
+        let fell = seize(&mut s, f.near);
+        tend(&s, &mut r, &m, &[fell]);
+        assert!(!r.targets[0].done, "{deeds:?}: nothing yet");
+        (s, r, m)
+    };
+    // Three turns running, the turn it falls included.
+    let (mut s, mut r, m) = run(&[take(Aim::Nearest, 1, Terms::Hold(3))]);
+    for done in [false, true] {
+        s.turn += 1;
+        tend(&s, &mut r, &m, &[]);
+        assert_eq!(r.targets[0].done, done);
+    }
+    // Yours at Peace.
+    let (mut s, mut r, m) = run(&[take(Aim::Nearest, 1, Terms::Keep)]);
+    set_war(&mut s, P1, None);
+    s.cities.get_mut(&f.near).unwrap().occupied_from = None;
+    tend(&s, &mut r, &m, &[]);
+    assert!(r.targets[0].done, "kept");
+    // Its owner's again at Peace.
+    let (mut s, mut r, m) = run(&[take(Aim::Nearest, 1, Terms::Return)]);
+    set_war(&mut s, P1, None);
+    let c = s.cities.get_mut(&f.near).unwrap();
+    (c.owner, c.occupied_from) = (P1, None);
+    tend(&s, &mut r, &m, &[]);
+    assert!(r.targets[0].done, "given back");
+}
+
+/// Military units on every land side of `city`.
+fn surround(s: &mut GameState, city: CityId) -> Vec<UnitId> {
+    let sides = s.cities[&city].pos.neighbors();
+    let mut out = Vec::new();
+    for h in sides {
+        if s.map.get(h).is_some() {
+            out.push(crate::game::spawn_unit(s, P0, UnitKind::Spearman, h));
+        }
+    }
+    out
+}
+
+/// A ring belongs to the city it closed around: it never pays for another named city, and it
+/// outlives a change to one.
+#[test]
+fn a_ring_belongs_to_one_city() {
+    let deeds = [Deed::Ring(3), NEAREST];
+    let ringed = |r: &MissionRecord| -> Vec<CityId> {
+        r.targets
+            .iter()
+            .filter(|t| t.ringed)
+            .map(|t| t.city)
+            .collect()
+    };
+    let mut f = field();
+    let (mut r, m) = began(&f, &deeds);
+    let army = surround(&mut f.s, f.near);
+    tend(&f.s, &mut r, &m, &[]);
+    assert_eq!(ringed(&r), [f.near]);
+    assert!(progress(&f.s, P0, &r, 0, deeds[0], None).done);
+    // The army marches away: the ring has been closed.
+    for u in army {
+        f.s.units.remove(&u);
+    }
+    // The other named city falls with no ring round it: that earns nothing.
+    let (mut s, mut other) = (f.s.clone(), r.clone());
+    let taken = seize(&mut s, f.far);
+    tend(&s, &mut other, &m, &[taken]);
+    assert!(other.targets.iter().all(|t| t.taken.is_none() && !t.done));
+    assert!(!progress(&s, P0, &other, 1, deeds[1], None).done);
+    // The other named city is destroyed: the first ring stands, and its city still counts.
+    f.s.cities.remove(&f.far);
+    tend(&f.s, &mut r, &m, &[]);
+    assert_eq!(ringed(&r), [f.near]);
+    let taken = seize(&mut f.s, f.near);
+    tend(&f.s, &mut r, &m, &[taken]);
+    for (i, d) in deeds.iter().enumerate() {
+        assert!(progress(&f.s, P0, &r, i, *d, None).done);
+    }
+}
+
+#[test]
+fn a_triumph_brings_the_victor_home() {
+    let mut f = field();
+    let (mut r, m) = began(&f, &[take(Aim::Nearest, 1, Terms::Triumph)]);
+    let pos = f.s.cities[&f.near].pos;
+    let victor = crate::game::spawn_unit(&mut f.s, P0, UnitKind::Spearman, pos);
+    let fell = seize(&mut f.s, f.near);
+    // Peace hands the city back the very turn it falls.
+    set_war(&mut f.s, P1, None);
+    let c = f.s.cities.get_mut(&f.near).unwrap();
+    (c.owner, c.occupied_from) = (P1, None);
+    tend(&f.s, &mut r, &m, &[fell]);
+    assert_eq!(r.targets[0].captor, Some(victor));
+    assert!(!r.targets[0].done);
+    f.s.units.get_mut(&victor).unwrap().pos = at(4, 5);
+    tend(&f.s, &mut r, &m, &[]);
+    assert!(r.targets[0].done);
+}
+
+/// Somebody else's army that drives a garrison out of your city earns you nothing.
+#[test]
+fn a_lost_city_freed_by_others_does_not_count() {
+    let mut f = field();
+    let home = found(&mut f.s, P0, at(16, 4));
+    let c = f.s.cities.get_mut(&home).unwrap();
+    (c.owner, c.occupied_from) = (P1, Some(P0));
+    let (start, m) = began(&f, &[take(Aim::Lost, 1, Terms::Hold(2))]);
+    assert_eq!(names(&start), [home]);
+    assert!(start.targets[0].own);
+    let c = f.s.cities.get_mut(&home).unwrap();
+    (c.owner, c.occupied_from) = (P0, None);
+    let pos = c.pos;
+    let freed = Event::CityLiberated {
+        city: home,
+        from: P1,
+        to: P0,
+        at: pos,
+    };
+    let mut r = start.clone();
+    tend(&f.s, &mut r, &m, std::slice::from_ref(&freed));
+    assert!(!names(&r).contains(&home), "freed by others");
+    // Fought for by this empire, it still has to be held.
+    let assault = |who| Event::Battle {
+        attacker: UnitId(900).into(),
+        attacker_owner: who,
+        defender: Defender::City {
+            city: home,
+            owner: P1,
+        },
+        at: pos,
+        attacker_at: None,
+        attacker_strength: Default::default(),
+        defender_strength: Default::default(),
+        damage_to_attacker: 0,
+        damage_to_defender: 0,
+        attacker_roll: 0,
+        defender_roll: 0,
+        attacker_hp_after: 0,
+        defender_hp_after: 0,
+        ranged: false,
+        air_strike: false,
+        meeting: false,
+        defender_leaving: false,
+    };
+    let mut r = start.clone();
+    tend(&f.s, &mut r, &m, &[assault(PlayerId(2)), freed.clone()]);
+    assert!(!names(&r).contains(&home));
+    let mut r = start;
+    tend(&f.s, &mut r, &m, &[assault(P0), freed]);
+    assert_eq!(names(&r), [home]);
+    assert!(!r.targets[0].done, "the hold is still to come");
+    f.s.turn += 1;
+    tend(&f.s, &mut r, &m, &[]);
+    assert!(r.targets[0].done);
+}
+
+/// Rivals read a name only of a city they know, of an empire they have met, wanted by one they
+/// have met. Nobody else reads how far it is.
+#[test]
+fn a_rival_sees_the_name_and_nothing_more() {
+    let mut f = field();
+    let (mut r, _) = began(&f, &[NEAREST]);
+    r.targets.truncate(1);
+    r.targets[0].taken = Some(1);
+    let see = |s: &GameState, p| targets::views(s, p, P0, Aim::Nearest, &r.targets);
+    assert_eq!(see(&f.s, P0)[0].taken, Some(1));
+    for p in [P1, PlayerId(2)] {
+        let v = see(&f.s, p);
+        assert_eq!((v[0].city, v[0].taken, v[0].done), (f.near, None, false));
+    }
+    // The owner is always warned; a third empire only when it has met both and knows the city.
+    let (a, b) = (f.s.team_of(P0), f.s.team_of(PlayerId(2)));
+    let mut unmet = f.s.clone();
+    unmet
+        .diplomacy
+        .as_mut()
+        .unwrap()
+        .contacts
+        .as_mut()
+        .unwrap()
+        .retain(|pair| *pair != (a, b) && *pair != (b, a));
+    assert!(see(&unmet, PlayerId(2)).is_empty());
+    let i = f.s.map.index(f.s.cities[&f.near].pos).unwrap();
+    forget(&mut f.s, 2, i);
+    assert!(see(&f.s, PlayerId(2)).is_empty());
+    assert_eq!(see(&f.s, P1).len(), 1);
+}

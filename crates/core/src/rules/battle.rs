@@ -1643,11 +1643,8 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
     c.occupied_from = occupied_from;
     c.owner = keeper;
     c.razing = false;
-    c.province_seat = false;
-    c.province_programme = None;
-    c.province_pattern.clear();
-    c.province_manual_override = false;
-    c.disposition = crate::provinces::CityDisposition::Annexed;
+    c.governor_pick = None;
+    c.forge_declined = false;
     c.build_automation = None;
     c.last_auto_pick = None;
     c.auto_queued = None;

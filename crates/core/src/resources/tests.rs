@@ -284,12 +284,11 @@ fn the_forge_uses_iron_and_the_factory_adds_coal() {
 }
 
 #[test]
-fn an_ungarrisoned_outpost_explains_both_refusal_and_idle_users() {
+fn an_occupied_city_explains_both_refusal_and_idle_users() {
     let (mut s, city, iron) = iron_game();
-    s.setup.rule_experiments.provinces = true;
     s.map.get_mut(iron).unwrap().pillaged = true;
     assert_eq!(supplied(&s, P0, Resource::Iron), 2);
-    s.cities.get_mut(&city).unwrap().disposition = crate::provinces::CityDisposition::Occupied;
+    s.cities.get_mut(&city).unwrap().occupied_from = Some(PlayerId(1));
     assert_eq!(
         shortage::<String>(&s, P0, Resource::Iron, None).as_deref(),
         Some("Needs 1 Iron: your Iron deposits give no supply now.")

@@ -14,7 +14,10 @@ const SPEARMAN: UnitId = UnitId(82);
 fn fixture() -> (GameState, Vec<TapeTurn>) {
     let v: serde_json::Value =
         serde_json::from_str(include_str!("fixtures/playtest3-g21-turn106.json")).unwrap();
-    let state = legatum_wasm::json::parse_state_for_rehash(&v["state"].to_string()).unwrap();
+    let state = legatum_wasm::json::parse_state_for_rehash(
+        &legatum_wasm::json::fixture_state(&v["state"].to_string()).unwrap(),
+    )
+    .unwrap();
     // Replay the recorded orders under the current rules.
     let turns: Vec<TapeTurn> = serde_json::from_value(v["turns"].clone()).unwrap();
     (state, turns)

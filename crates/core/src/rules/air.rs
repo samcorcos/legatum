@@ -318,9 +318,9 @@ pub fn upgrade_price(
     via: Option<UnitKind>,
 ) -> Result<(UnitKind, i32), String> {
     let (aircraft, city) = own_plane(state, player, plane)?;
-    if crate::provinces::is_unannexed_outpost(state, city) {
+    if crate::limited_wars::is_occupied(state, city) {
         return Err(format!(
-            "{} is an occupied outpost and cannot upgrade aircraft",
+            "{} is occupied and cannot upgrade aircraft",
             city.name
         ));
     }
@@ -522,9 +522,9 @@ pub(crate) fn validate_rebase(
     if dest.razing && dest.population <= 1 {
         return Err(format!("{} is being razed this turn", dest.name));
     }
-    if crate::provinces::is_unannexed_outpost(state, dest) {
+    if crate::limited_wars::is_occupied(state, dest) {
         return Err(format!(
-            "{} is an occupied outpost and cannot base incoming aircraft",
+            "{} is occupied and cannot base incoming aircraft",
             dest.name
         ));
     }

@@ -5,6 +5,18 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 205 (2026-12-30).** New mission trees, edition 3 (#4022, see `missions.md`). At least 7 of 16 missions in each tree need a fight with a rival empire. `Take` replaces `Conquer` and names real rival cities (`MissionRecord::targets`, `Player::mission_cities`). New deeds: `Ring`, `Rout`, `Encamp`, `Tribute`, `Subsidy`, `Buy`, `Voyage` and `Tour`. A pair opens to everyone an Age later. Only missions that need a fight give units. Earlier saves and tapes require their matching engine.
+
+**Rules 204 (2026-12-30).** Campaigns (Beta) saves private city objectives and unit rosters and applies host-planned recovery (#4171). The option defaults to off. Empty rosters are omitted.
+
+**Rules 203 (2026-12-30).** Provinces (Beta) replaces Provinces & Outposts (#4107, see `cities-and-production.md`). Save shape gains `Player::provinces`, `City::governor_pick` and `City::forge_declined`, omitted when empty, and drops the old beta's city fields. The analysis upgrade path reads older saves; normal play rejects them.
+
+**Rules 202 (2026-12-29).** Blitz is removed (#4223; decision `docs/design/decisions/2026-12/29-remove-blitz.md`), with the empire score only it used: `GameSetup::blitz`, `RuleExperiments::score_victory`, `PlayerPublic::score` and `EmpireHistory::score` are gone. A standard game plays exactly as before. A Blitz save or recording is refused with its reason (`wasm::json::refuse_blitz`), never replayed as a standard game.
+
+**Rules 201 (2026-12-30).** Limited wars (Beta, #4124): a team may impose Peace on an enemy with no free city: see `diplomacy.md` "Limited wars". `Order::ProposeSettlement` gains `impose` and `Settlement` gains `imposed`, both omitted when false. A game without the beta plays as in 200.
+
+**Rules 200 (2026-12-30).** In Industry, starting or buying a Munitions Works or Chip Fab requires the inputs for at least one more output or batch beyond existing capacity. Delivered imports count (#4158).
+
 **Rules 199 (2026-12-30).** New maps group Niter, Coal, Oil and Silicon in fields (#4161, see `economy-and-purchases.md`). Stored maps and save shape are unchanged.
 
 **Rules 198 (2026-12-29).** Only in Limited Wars (Beta), an occupied city returns when its garrison dies and nobody replaces it by the end of movement (#4111, see `combat.md`). Adds `Event::CityLiberated` and `Chronicle::Liberated`. No new required save fields. Normal play rejects earlier versions.

@@ -12,7 +12,7 @@
 //!
 //! The same condition freezes the city itself (`city_freeze`): no Production progress and no
 //! purchases or hires until Peace with that civ or its elimination. It pays nobody either
-//! (`provinces::is_unannexed_outpost`).
+//! (`limited_wars::is_occupied`).
 
 use crate::state::{City, GameState, Unit};
 use crate::types::{PlayerId, StandingOrder, UnitId};

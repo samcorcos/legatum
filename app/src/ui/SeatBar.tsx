@@ -1,3 +1,4 @@
+import { demandName } from '../limitedWars';
 import { isWonderRelease, withoutOrderAt } from '../missions/plan';
 import { isPaused } from '../pause';
 import { keepTurns } from '../format';
@@ -203,7 +204,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
     const call = view.diplomacy?.calls?.find((c) => c.id === next.id);
     cta = call
       ? { label: 'Answer call to arms', sub: `${teamName(view, call.ally)} · war on ${withThe(teamName(view, call.target))} · by turn ${call.respond_by}`, onClick: goToPending, kind: 'todo' }
-      : { label: 'Answer offer', sub: offer ? `${teamName(view, next.team)} · by turn ${offer.respond_by}` : next.label, onClick: goToPending, kind: 'todo' };
+      : { label: offer && demandName(view, offer) ? 'Answer demands' : 'Answer offer', sub: offer ? `${teamName(view, next.team)} · by turn ${offer.respond_by}` : next.label, onClick: goToPending, kind: 'todo' };
   } else if (next?.kind === 'siege') {
     // A city an enemy can strike next turn outranks every routine decision (user, 2026-10-08).
     const alarm = alarms.find((a) => a.cityId === next.id);
@@ -216,12 +217,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
       // The label already says to fix it; the sub says what is wrong, in one sentence.
       sub: (next.kind === 'unit' ? next.fix ?? (next.healed ? `${itemName({ kind: 'Unit', unit: view.units.find((u) => u.id === next.id)?.kind ?? 'Spearman' }, view.players.find((p) => p.id === view.me)?.faction)}: healed to full, needs orders` : next.released ? `${itemName({ kind: 'Unit', unit: view.units.find((u) => u.id === next.id)?.kind ?? 'Spearman' }, view.players.find((p) => p.id === view.me)?.faction)}: ${next.released} is secure, needs orders` : undefined) : next.label) ?? 'Next decision', onClick: goToPending, kind: 'todo' };
   } else if (nextCity) {
-    cta = next?.kind === 'city' && next.disposition ? {
-      label: 'Decide conquered city',
-      sub: `${nextCity.name} · Annex, Occupy, or Raze`,
-      onClick: goToPending,
-      kind: 'todo',
-    } : {
+    cta = {
       label: 'Choose production',
       sub: automationNeedsChoice ? `${nextCity.name} · ${AUTOMATION_NO_CHOICE}`
         : next?.kind === 'city' && next.refused ? `${nextCity.name} · ${next.refused}`

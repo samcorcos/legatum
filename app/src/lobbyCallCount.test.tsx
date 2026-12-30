@@ -89,23 +89,14 @@ describe('lobby_call render isolation and per-edit call counts', () => {
     expect(lobbyCallSpy).toHaveBeenCalledTimes(2);
     expect(lastCallMethod()).toBe('apply:set_map_size');
 
-    // Clicking Blitz -> On: 1 call; clicking Blitz again (no-op): 0 calls.
-    const gameGroup = container.querySelector('[role="radiogroup"][aria-label="Game"]');
-    const blitzRadio = [...(gameGroup?.querySelectorAll('[role="radio"]') ?? [])].find((b) => b.textContent?.startsWith('Blitz')) ?? null;
-    click(blitzRadio, 'Blitz radio');
-    expect(lobbyCallSpy).toHaveBeenCalledTimes(3);
-    expect(lastCallMethod()).toBe('apply:set_blitz');
-    click(blitzRadio, 'Blitz radio no-op');
-    expect(lobbyCallSpy).toHaveBeenCalledTimes(3);
-
     // Clicking AI level -> Easy: 1 call; clicking Easy again (no-op): 0 calls.
     const aiGroup = container.querySelector('[role="radiogroup"][aria-label="AI level"]');
     const easyRadio = [...(aiGroup?.querySelectorAll('[role="radio"]') ?? [])].find((b) => b.textContent?.startsWith('Easy')) ?? null;
     click(easyRadio, 'Easy radio');
-    expect(lobbyCallSpy).toHaveBeenCalledTimes(4);
+    expect(lobbyCallSpy).toHaveBeenCalledTimes(3);
     expect(lastCallMethod()).toBe('apply:set_difficulty');
     click(easyRadio, 'Easy radio no-op');
-    expect(lobbyCallSpy).toHaveBeenCalledTimes(4);
+    expect(lobbyCallSpy).toHaveBeenCalledTimes(3);
 
     // Editing a seat (changing seat 2 team): 1 call.
     const teamSelect = container.querySelector<HTMLSelectElement>('select[aria-label="Seat 2 team"]');
@@ -114,23 +105,23 @@ describe('lobby_call render isolation and per-edit call counts', () => {
       teamSelect!.value = '0';
       teamSelect!.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    expect(lobbyCallSpy).toHaveBeenCalledTimes(5);
+    expect(lobbyCallSpy).toHaveBeenCalledTimes(4);
     expect(lastCallMethod()).toBe('apply:set_slot');
 
     // Clicking + Add an AI empire: 1 call.
     click(container.querySelector('button.add-seat'), 'Add seat button');
-    expect(lobbyCallSpy).toHaveBeenCalledTimes(6);
+    expect(lobbyCallSpy).toHaveBeenCalledTimes(5);
     expect(lastCallMethod()).toBe('apply:add_slot');
 
     // Clicking Remove seat: 1 call.
     click(container.querySelector('button.seat-remove'), 'Remove seat button');
-    expect(lobbyCallSpy).toHaveBeenCalledTimes(7);
+    expect(lobbyCallSpy).toHaveBeenCalledTimes(6);
     expect(lastCallMethod()).toBe('apply:remove_slot');
 
     // Clicking Start game: exactly 1 `setup` call.
     click(container.querySelector('button.lobby-go'), 'Start game button');
     await act(async () => { await Promise.resolve(); });
-    expect(lobbyCallSpy).toHaveBeenCalledTimes(8);
+    expect(lobbyCallSpy).toHaveBeenCalledTimes(7);
     expect(lastCallMethod()).toBe('setup');
     expect(startGame).toHaveBeenCalledTimes(1);
   });

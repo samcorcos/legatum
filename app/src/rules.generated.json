@@ -14,18 +14,6 @@
   },
   "biplaneCityDamagePercent": 50,
   "biplaneStrikeRange": 3,
-  "blitz": {
-    "score": {
-      "Buildings": 50,
-      "Cities": 100,
-      "Citizens": 10,
-      "Technologies": 40,
-      "Vp": 100
-    },
-    "startSettlers": 3,
-    "techCostPercent": 50,
-    "turnLimit": 40
-  },
   "bomberRange": 8,
   "buildingNames": {
     "Agoge": "Agoge",
@@ -13980,7 +13968,6 @@
   "romeBarbarianBonusPercent": 50,
   "russiaConscriptPenaltyPercent": 10,
   "russiaConscriptionCostPercent": 50,
-  "saveVersion": 199,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,

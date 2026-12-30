@@ -14,6 +14,7 @@ import { campClearLine } from '../campPrize';
 import { cancelSelected, enemyAt, peacefulAt, peacefulRangedAt, rangedEnemyAt, warQueuedNow, foundCitySelected, sleepSelected, skipSelected, routeClears, toggleRangedMode, finishWaypoints, queuedAttack, waypointRoute } from '../commands';
 import { pointerIntent, previewDestination } from './intent';
 import { foundCityBlocker, foundCityUnitBlocker, isFounderCandidate, isReadyFounder } from '../settlement';
+import { joinsNote } from '../provinces';
 import { settleTileNote } from './settleAdvice';
 import { SettlementCard, SettlementDetails } from './SettlementCard';
 import { UNIT_ACTIONS, orderUnit } from '../orders';
@@ -274,6 +275,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
     <div className="touch-card-foot"><button className="btn primary confirm-order" disabled={!!blockedShot} title={blockedShot ?? undefined} onClick={() => confirmOrder(activePreview)}>Confirm {confirmVerb}</button></div>
   );
 
+  const joins = view && inspectedSite ? joinsNote(view, inspectedSite.pos) : undefined;
   // A soldier's move onto an empty camp clears it on arrival: the preview names the camp and what clearing it gives.
   const clearsCamp = !!view && !!activePreview && !!ownSel?.military && !previewPeace && aim !== 'ranged' && !previewDoomed && !pathInfo?.unreachable
     && emptyCampAt(view, activePreview.target);
@@ -304,7 +306,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
           })()}</b>
           <button className="btn quiet" aria-label="Close tile actions" onClick={clearTouch}>Close</button>
         </div>
-        {inspectedSite && <div className="settlement-details" aria-label="Settlement suitability"><SettlementDetails faction={view?.players.find((p) => p.id === view.me)?.faction} key={`${inspectedSite.pos.q},${inspectedSite.pos.r}`} site={inspectedSite} /></div>}
+        {inspectedSite && <div className="settlement-details" aria-label="Settlement suitability"><SettlementDetails joins={joins} faction={view?.players.find((p) => p.id === view.me)?.faction} key={`${inspectedSite.pos.q},${inspectedSite.pos.r}`} site={inspectedSite} /></div>}
         {siteAt(touchInfo.hex) && ownSel && isReadyFounder(view, ownSel) && !activePreview && !hexEq(ownSel.pos, touchInfo.hex) && <div className="settle-preview"><button className="btn primary" onClick={() => {
           setTapPreview({ unit: ownSel.id, seat, turn: view.turn, mode, target: touchInfo.hex });
         }}>Preview move to this site</button></div>}
@@ -364,7 +366,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
     )}
     {/* One card at a time: the Peace hint is the decision here, so the tile card waits (both used the same spot). */}
     {!touchInfo && !forecast && !airForecast && !peaceHere && !combined && hover && hoverTile && hoverTile.explored && tileHoverReady && view && !gesturing && (
-      inspectedSite ? <SettlementCard pinClick={pinClick} site={inspectedSite} anchor={anchor!} faction={view?.players.find((p) => p.id === view.me)?.faction} /> : <TileCard view={view} hex={hover.hex} anchor={anchor!} blockedReason={blockedShot || undefined} routeWarning={ownSel ? routeWarningAt(hover.hex) : undefined} reinforcement={reinforcementAt(hover.hex)} note={placeNote ?? blockedSiteNote ?? (ownSel ? chariotTerrainNote(view, ownSel, hover.hex) : undefined)} refusal={placeRefusal} givesUp={placeLost} />
+      inspectedSite ? <SettlementCard joins={joins} pinClick={pinClick} site={inspectedSite} anchor={anchor!} faction={view?.players.find((p) => p.id === view.me)?.faction} /> : <TileCard view={view} hex={hover.hex} anchor={anchor!} blockedReason={blockedShot || undefined} routeWarning={ownSel ? routeWarningAt(hover.hex) : undefined} reinforcement={reinforcementAt(hover.hex)} note={placeNote ?? blockedSiteNote ?? (ownSel ? chariotTerrainNote(view, ownSel, hover.hex) : undefined)} refusal={placeRefusal} givesUp={placeLost} />
     )}
     </>
   );

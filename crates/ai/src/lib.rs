@@ -86,7 +86,6 @@ mod rome_found_now;
 mod rome_opening;
 mod rome_second_war;
 mod runaway;
-mod score_race;
 mod scripted;
 pub mod search;
 mod settlement;
@@ -274,7 +273,7 @@ pub trait Brain: Send {
     /// this hook to their underlying scripted brain; calling `plan` alone omits aircraft.
     fn add_air_orders(&self, _view: &PlayerView, _orders: &mut Vec<Order>) {}
 
-    /// Limited wars (Beta): whether this AI would sign `offer`, a Peace naming cities, now.
+    /// Whether this AI would sign `offer`, a Peace naming cities, now.
     /// `None` when it can't say.
     fn would_settle(
         &self,

@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
-import { gameLine, offeredLevels, PROVINCES_DESCRIPTION, setBlitz, setColonies, setProvinces, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
+import { offeredLevels, PROVINCES_DESCRIPTION, setColonies, setProvinces, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
 import { speechRecognitionSupported } from '../../liveFeedback';
 import { randomSeed } from './randomSeed';
+
+const campaignCopy = <span className="lobby-mode-copy">
+  <span className="seg-label"><b>Campaigns</b><span className="seg-tag">Beta</span></span>
+  <span className="lobby-mode-desc">Assign up to ten units to take or defend one city. They plan three turns ahead and recover 5 extra health when resting nearby.</span>
+</span>;
 
 const LEVEL_SUB: Record<AiLevel, string> = { Easy: 'Forgiving', Normal: 'Standard', Hard: 'Ruthless', Training: 'Research tool' };
 
@@ -62,23 +67,18 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
   const change = onChange ? (p: Partial<Lobby>) => onChange({ ...lobby, ...p }) : undefined;
   const timerText = (seconds: number) => seconds === 0 ? 'Unlimited' : seconds < 60 ? `${seconds} seconds` : `${seconds / 60} minute${seconds === 60 ? '' : 's'}`;
   const advancedSummary = [
-    lobby.colonies && !lobby.blitz ? 'Colonies on' : null,
-    lobby.provinces && !lobby.blitz ? 'Provinces on' : null,
+    lobby.colonies ? 'Colonies on' : null,
+    lobby.provinces ? 'Provinces on' : null,
+    lobby.campaigns ? 'Campaigns on' : null,
     lobby.liveFeedback ? 'Live game feedback on' : null,
   ].filter(Boolean).join(' · ');
-  const anyOptionalOn = !lobby.blitz && Boolean(lobby.provinces || lobby.colonies);
+  const anyOptionalOn = Boolean(lobby.campaigns || lobby.provinces || lobby.colonies);
   return (
     <>
     <section className="lobby-card">
       <div className="lobby-card-head">
         <h3>Game settings</h3>
       </div>
-      {/* Blitz is offered in solo games only: the online room does not carry it yet. */}
-      {onChange && lobby.mode === 'solo' && <>
-        <Segmented label="Game" value={lobby.blitz ? 'Blitz' : 'Standard'} options={[{ id: 'Standard', label: 'Standard' }, { id: 'Blitz', label: 'Blitz', tag: 'Beta' }]}
-          onChange={(g: 'Standard' | 'Blitz') => onChange(setBlitz(lobby, g === 'Blitz'))} />
-        <div className="muted lobby-level-note" data-testid="game-line">{gameLine(lobby)}</div>
-      </>}
       <Segmented label="Map size" value={typeof lobby.mapSize === 'string' ? lobby.mapSize : 'Custom'} options={sizes}
         onChange={onChange && ((mapSize: MapSizeId | 'Custom') => { if (mapSize !== 'Custom') onChange(setMapSize(lobby, mapSize)); })} />
       {lobby.mode === 'host' && <div className="lobby-field">
@@ -107,6 +107,7 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
         <div className="lobby-field" data-testid="optional-rules-readonly">
           <div className="lbl">Optional rules</div>
           <div className="lobby-mode-list">
+            {lobby.campaigns && <div className="lobby-mode-row on">{campaignCopy}</div>}
             {lobby.colonies && <div className="lobby-mode-row on"><div className="lobby-mode-copy">
               <span className="seg-label"><b>Colonies</b><span className="seg-tag">Beta</span></span>
               <span className="lobby-mode-desc">Research Sailing and Banking to cross the Ocean east of home.</span>
@@ -114,7 +115,7 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
             {lobby.provinces && (
               <div className="lobby-mode-row on">
                 <div className="lobby-mode-copy">
-                  <span className="seg-label"><b>Provinces &amp; Outposts</b><span className="seg-tag" data-testid="beta-tag-provinces">Beta</span></span>
+                  <span className="seg-label"><b>Provinces</b><span className="seg-tag" data-testid="beta-tag-provinces">Beta</span></span>
                   <span className="lobby-mode-desc">{PROVINCES_DESCRIPTION}</span>
                 </div>
               </div>
@@ -132,28 +133,30 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
         <div className="lobby-field" data-testid="beta-rules">
           <div className="lbl">Optional rules</div>
           <div className="lobby-mode-list">
-            <label className={`lobby-mode-row${lobby.provinces && !lobby.blitz ? ' on' : ''}${lobby.blitz ? ' disabled' : ''}`} data-testid="beta-toggle-provinces">
+            <label className={`lobby-mode-row${lobby.provinces ? ' on' : ''}`} data-testid="beta-toggle-provinces">
               <input
                 type="checkbox"
-                checked={Boolean(lobby.provinces && !lobby.blitz)}
-                disabled={Boolean(lobby.blitz)}
+                checked={Boolean(lobby.provinces)}
                 onChange={(e) => onChange(setProvinces(lobby, e.target.checked))}
               />
               <span className="lobby-mode-copy">
                 <span className="seg-label">
-                  <b>Provinces &amp; Outposts</b>
+                  <b>Provinces</b>
                   <span className="seg-tag" data-testid="beta-tag-provinces">Beta</span>
                 </span>
                 <span className="lobby-mode-desc">
-                  {lobby.blitz ? 'Available in Standard games.' : PROVINCES_DESCRIPTION}
+                  {PROVINCES_DESCRIPTION}
                 </span>
               </span>
             </label>
-            <label className={`lobby-mode-row${lobby.colonies && !lobby.blitz ? ' on' : ''}${lobby.blitz ? ' disabled' : ''}`} data-testid="beta-toggle-colonies">
+            <label className={`lobby-mode-row${lobby.campaigns ? ' on' : ''}`} data-testid="beta-toggle-campaigns">
+              <input type="checkbox" checked={!!lobby.campaigns} onChange={(e) => onChange({ ...lobby, campaigns: e.target.checked })} />
+              {campaignCopy}
+            </label>
+            <label className={`lobby-mode-row${lobby.colonies ? ' on' : ''}`} data-testid="beta-toggle-colonies">
               <input
                 type="checkbox"
-                checked={Boolean(lobby.colonies && !lobby.blitz)}
-                disabled={Boolean(lobby.blitz)}
+                checked={Boolean(lobby.colonies)}
                 onChange={(e) => onChange(setColonies(lobby, e.target.checked))}
               />
               <span className="lobby-mode-copy">
@@ -162,7 +165,7 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
                   <span className="seg-tag" data-testid="beta-tag-colonies">Beta</span>
                 </span>
                 <span className="lobby-mode-desc">
-                  {lobby.blitz ? 'Available in Standard games.' : 'Research Sailing and Banking to cross the Ocean east of home. Defend rich colonies that manage their own Production.'}
+                  Research Sailing and Banking to cross the Ocean east of home. Defend rich colonies that manage their own Production.
                 </span>
               </span>
             </label>

@@ -64,6 +64,25 @@ it('labels an idle colony and keeps its development automatic', async () => {
   expect(host.querySelector('[data-testid="city-province-wait"]')?.textContent).toBe('ColonyAutomatic development');
 });
 
+it('groups cities by who runs them, sets a province’s focus, and offers no Automate', async () => {
+  const view = await citiesView(), [first, second, third] = view.cities.filter((c) => c.owner === view.me);
+  second!.detail!.province = 3;
+  view.rule_experiments = { ...view.rule_experiments, provinces: true };
+  view.provinces = { hand_run: [first!.id, third!.id], provinces: [{ id: 3, name: 'Bihar', focus: 'Food', cities: [second!.id] }], next_name: null, replacements: [second!.id], offer: false };
+  await openOverview(view);
+  const text = host.textContent!;
+  expect(text.indexOf('Run by you')).toBeLessThan(text.indexOf('Bihar'));
+  expect(text).not.toContain('Automate');
+  const focus = host.querySelector('[data-testid="province-focus"]')!;
+  expect(focus.querySelector('[aria-checked="true"]')!.textContent).toBe('Food');
+  act(() => [...focus.querySelectorAll('button')].find((b) => b.textContent === 'Gold')!.click());
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProvinceFocus', province: 3, focus: 'Gold' }]);
+  // The offer was turned down: the choice still stands here.
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="replacement"] button')!.click());
+  expect(useGame.getState().orders[0]).toContainEqual({ type: 'RunByHand', city: second!.id });
+  expect(host.querySelector('[data-testid="run-by-hand-chosen"]')!.textContent).toContain('Second city');
+});
+
 const rowIds = () => [...host.querySelectorAll<HTMLElement>('[data-testid="city-row"]')].map((row) => Number(row.dataset.city));
 
 it('sorts a column ascending and reverses it on the next click', async () => {

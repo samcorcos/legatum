@@ -466,8 +466,9 @@ impl Pose {
         })
     }
 
-    /// How far a fallen piece so high, on a base so wide, has gone down into the ground or the sea: slowly at first, so that it is
-    /// seen to lie there, and at last out of sight on a slope too. It keeps its size, or it would shrink like a toy.
+    /// How far a lost boat or siege gear so high, on a base so wide, has gone down into the sea or the ground: slowly at first, so
+    /// that it is seen to lie there, and at last out of sight on a slope too. Every other piece fades where it lies, all of it at
+    /// once: sunk by degrees, its stand goes first, and legs, shields and spears stick out last.
     fn sunk(&self, high: f32, base: f32) -> f32 {
         self.fade * self.fade * (high + base / 2.)
     }
@@ -1562,6 +1563,11 @@ impl Board {
 
     // ---- the view
 
+    /// Leave contact shade out of the picture from now on, for a test that measures what lies under it.
+    pub fn without_contact_shade(&mut self) {
+        self.finish.contact = false;
+    }
+
     /// Where the next frames are seen from. None, and nothing changed, for numbers no view can have.
     pub fn set_view(
         &mut self,
@@ -2545,10 +2551,17 @@ impl Board {
                 if visible {
                     eye[0].add(pack, &model.levels[level.min(last)], stand);
                 }
-                // The sun's picture knows nothing half there: its shadow comes when half of it has.
-                let casts = !stand.fades() || stand.tint[3] > 191;
+                // The sun's picture knows nothing half there. An aircraft's shadow comes when half of it has. That of one who fell goes
+                // down into the ground, most of it as he begins to fade. A shadow shrinks but never pales: left whole, or lowered as he
+                // fades, what remains of a turret's lies as a hard dark patch on the hull that the land shows through.
+                let falls = stand.fades() && stand.tint[2] < 128;
+                let casts = !stand.fades() || falls || stand.tint[3] > 191;
                 if casts && sunlit(middle, radius) {
                     let mut stand = stand;
+                    if falls {
+                        let gone = f32::from(254 - stand.tint[3]) / 127.;
+                        stand.at[2] -= (1. - (1. - gone).powi(3)) * model.high * stand.scale;
+                    }
                     if stand.fades() {
                         stand.tint[3] = 255;
                     }
@@ -2615,12 +2628,16 @@ impl Board {
                     }
                     clip.at(phase)
                 }
-                (Some(key), _) => loaded.clips.get(key).map_or(([0; 2], 0), |clip| {
-                    if let Some(idle) = loaded.idle {
-                        blend = idle.under(unit.id, self.drawn, idle::kept(key, p.share));
-                    }
-                    clip.at(p.share)
-                }),
+                // A rider has a second fall, to his left. The page says which side the player sees.
+                (Some(key), _) => (loaded.clips.get("fall-left"))
+                    .filter(|_| key == "fall" && p.steps > 0.)
+                    .or(loaded.clips.get(key))
+                    .map_or(([0; 2], 0), |clip| {
+                        if let Some(idle) = loaded.idle {
+                            blend = idle.under(unit.id, self.drawn, idle::kept(key, p.share));
+                        }
+                        clip.at(p.share)
+                    }),
                 (None, _) => idle.map_or(([0; 2], 0), |idle| idle.at(unit.id, self.drawn)),
             };
             let [r, g, b, _] = unit.color;
@@ -2644,7 +2661,8 @@ impl Board {
             }
             if let Some(model) = loaded.pack.models.get(piece).filter(|_| p.fade < 1.) {
                 let base = loaded.base.map_or(model.radius, |b| b.radius);
-                let down = p.sunk(model.high, base);
+                let sinks = piece == "ship";
+                let down = if sinks { p.sunk(model.high, base) } else { 0. };
                 let at = [x, y, at[2] - down];
                 room.push(scatter::Stand {
                     at: [x, y],
@@ -2662,6 +2680,9 @@ impl Board {
                     owner: [r, g, b, part],
                     ..Stand::new(at, p.turn(loaded.base.map_or(0., |b| b.rest)), true)
                 };
+                if !sinks {
+                    body.tint[3] = models::shows(1. - p.fade);
+                }
                 if gait.is_some() {
                     [body.tint[0], body.tint[1]] = march::rolled(p.rolled);
                 } else if belts {
@@ -2705,6 +2726,9 @@ impl Board {
                     });
                 } else {
                     lean::give(&mut body, p.lean, carriage);
+                    if p.clip == Some("fall") && lean::explodes(unit.kind) {
+                        lean::char(&mut body, p.share);
+                    }
                 }
                 let visible = stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 2.);
                 if let Some(lap) = lap.filter(|_| visible) {
@@ -3406,7 +3430,7 @@ mod tests {
     }
 
     #[test]
-    fn a_fallen_piece_lies_a_moment_and_then_goes_under() {
+    fn a_lost_boat_lies_a_moment_and_then_goes_under() {
         let down = |fade| {
             let row = [
                 1., 0., 0., 0., 0., 0., 4., 1., 1., 0., fade, 0., 0., 0., 0., 0., 0.,
@@ -4280,7 +4304,13 @@ mod tests {
         }
     }
 
-    /// When an attacker before a small town is struck mid-lunge (or just before/after contact), the flinch and shove rotate its
+    /// The page's net hit displacement for a foot unit sharing a town (unitPoses.ts, shoved).
+    fn town_shove(dt: f32, strength: f32) -> f32 {
+        let back = relief::smooth(0., 100., dt) * (1. - relief::smooth(160., 560., dt));
+        (3. + strength).min(9.) * back * 0.35
+    }
+
+    /// When an attacker before a small town is struck mid-lunge (or just before/after contact), the shove rotates its
     /// offset from rest as the lunge retreats. The partner sharing the town must keep clear without jumping to the opposite side.
     #[test]
     fn struck_attacker_mid_lunge_never_shifts_partner_in_town() {
@@ -4315,24 +4345,6 @@ mod tests {
             [168., 100., 550.],
             [280. * 0.42, 0., 280. * 0.9],
         ];
-        let flinch = |dt: f32| {
-            if !(0. ..=260.).contains(&dt) {
-                return 0.;
-            }
-            let k = dt / 260.;
-            (k * std::f32::consts::PI * 5.).sin() * (1. - k) * 2.6
-        };
-        let shove = |dt: f32, amt: f32| {
-            if dt <= 0. || dt >= 560. {
-                return 0.;
-            }
-            let k = if dt < 60. {
-                1. - (1. - dt / 60.).powi(2)
-            } else {
-                1. - relief::smooth(0., 1., (dt - 60.) / 500.)
-            };
-            amt * k * 0.35
-        };
         let heading = |[dx, dy]: [f32; 2]| (-dx).atan2(dy);
         let row = |unit: f32,
                    [rx, ry]: [f32; 2],
@@ -4393,10 +4405,10 @@ mod tests {
             let dt = step_ms as f32;
             for t in (1340..=2420).step_by(step_ms as usize) {
                 let k = lunge_amt((t - 1700) as f32, mounted, pace) * geom::HEX_W;
-                let hit = flinch((t - blow_t) as f32) + shove((t - blow_t) as f32, blow_amt);
+                let hit = town_shove((t - blow_t) as f32, blow_amt);
                 let att_off = [ac * k + bc * hit, as_ * k + bs * hit];
                 let part_off = if partner_hit {
-                    let ph = flinch((t - 1700) as f32) + shove((t - 1700) as f32, 5.);
+                    let ph = town_shove((t - 1700) as f32, 5.);
                     [bc * ph, bs * ph]
                 } else {
                     [0., 0.]
@@ -4566,25 +4578,6 @@ mod tests {
                     0.4 * (1. - ease((dt - stay) / back))
                 }
             };
-            let flinch = |dt: f32| {
-                if !(0. ..=260.).contains(&dt) {
-                    return 0.;
-                }
-                let k = dt / 260.;
-                (k * std::f32::consts::PI * 5.).sin() * (1. - k) * 2.6
-            };
-            let shove = |dt: f32| {
-                if dt <= 0. || dt >= 560. {
-                    return 0.;
-                }
-                let k = if dt < 60. {
-                    1. - (1. - dt / 60.).powi(2)
-                } else {
-                    1. - relief::smooth(0., 1., (dt - 60.) / 500.)
-                };
-                5. * k * 0.35
-            };
-
             let t0 = 1420.0_f32;
             let t1 = t0 + step_ms * 0.94;
             let contact = t0 + step_ms * 1.5;
@@ -4674,7 +4667,7 @@ mod tests {
                 let k = lunge_step(t - contact) * geom::HEX_W;
                 let (bx, by) = blow.map_or((0., 0.), |(bt, b_side)| {
                     let (bs, bc) = (b_side as f32 * FRAC_PI_3).sin_cos();
-                    let h = flinch(t - bt) + shove(t - bt);
+                    let h = town_shove(t - bt, 5.);
                     (bc * h, bs * h)
                 });
                 let place = [m_at[0] + ac * k + bx, m_at[1] + as_ * k + by];

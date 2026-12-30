@@ -124,6 +124,11 @@
     max-width: min(24rem, calc(100vw - var(--dock-width, 352px) - var(--race-width, 320px) - 56px));
   }
 }
+/* On a tall touch screen the minimap stays below the unit panel. Its touch controls extend
+   past the compact panel, so leave the report the usual desktop inset on that side. */
+@media (min-width: 961px) and (max-width: 1280px) and (min-height: 701px) and (pointer: coarse) {
+  .game:not(.desk-game):has(.unit-panel) .report { --story-left: 384px; }
+}
 /* Up to 1411 px a report beside a city panel can stand over the shifted minimap: hide it, never leave a strip (as
    touch.css does in a short window at 960 px and below). In the desktop frame the minimap stands in the console, clear of both. */
 @media (min-width: 961px) and (max-width: 1411px) {

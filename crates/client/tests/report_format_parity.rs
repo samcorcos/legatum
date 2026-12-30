@@ -9,7 +9,7 @@ use common::{
 };
 use legatum_client::report::{
     Category, ReportLine, Tone, UNKNOWN_EMPIRE, age_name, cap, format_events, plural_unit,
-    thousands, with_article, with_the,
+    with_article, with_the,
 };
 use legatum_core::diplomacy::{Betrayal, ProposalId, RelationState, TreatyKind, WarCall};
 use legatum_core::event_visibility::{SpatialEvent, VisibleEvent};
@@ -3674,8 +3674,6 @@ fn interception_report_lines_and_helper_formatters() {
     assert_eq!(cap("the Celts"), "The Celts");
     assert_eq!(age_name("Classical"), "Classical Age");
     assert_eq!(age_name("Machine Age"), "Machine Age");
-    assert_eq!(thousands(1234567), "1,234,567");
-    assert_eq!(thousands(-4200), "-4,200");
     assert_eq!(with_article("Archer"), "an Archer");
     assert_eq!(with_article("Scout"), "a Scout");
     assert_eq!(plural_unit("Spearman"), "Spearmen");

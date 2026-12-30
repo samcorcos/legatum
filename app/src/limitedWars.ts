@@ -1,17 +1,30 @@
-// Limited wars (Beta, core `limited_wars`): what a Peace settles, in words. Shared by the
+// Limited wars (core `limited_wars`): what a Peace settles, in words. Shared by the
 // peace table and every surface that reads an offer. Pure: the browser tests import it without a bundler.
 import type { ForYou } from './diplomacyTerms';
-import { empireMembers, headNameIfMet, headNamesIfMet } from './empires';
-import { possessiveName, upperFirst } from './plural';
-import type { CityId, CityView, ClaimView, LimitedWarsView, PeaceProposal, PlayerView, TeamId, WarFront, Weariness } from './types';
+import { relationWith, treatyLabel } from './diplomacy';
+import { itemName } from './data';
+import { empireMembers, empireOfPlayer, empireTitle, headNameIfMet, headNamesIfMet, unmetTeam } from './empires';
+import { pluralName, possessiveName, upperFirst, verbFor } from './plural';
+import { withThe } from './resources';
+import type { CityId, CityView, ClaimView, DiplomaticAction, LimitedWarsView, Order, PeaceProposal, PlayerId, PlayerView, TeamId, WarFront, Weariness } from './types';
 
 export const limitedWars = (view: PlayerView): LimitedWarsView | undefined => view.diplomacy?.limited;
 export const warFront = (view: PlayerView, enemy: TeamId): WarFront | undefined => limitedWars(view)?.wars?.find((w) => w.enemy === enemy);
+/** You can end the War with `team` on your terms: they have no free city. */
+export const canImpose = (view: PlayerView, team: TeamId): boolean => !!warFront(view, team)?.impose;
+/** The action as you may use it now: what stops a Peace offer (an open one, the War's last turn) doesn't stop an imposed Peace. */
+export const imposable = (view: PlayerView, a: DiplomaticAction): DiplomaticAction =>
+  (a.blocked_reason && a.order.type === 'ProposeTreaty' && a.order.kind === 'Peace' && canImpose(view, a.order.to) ? { ...a, blocked_reason: null } : a);
 /** The War with `team` when its Peace is about cities: some are occupied, the offer names some, or this game has no
  *  other deals. Otherwise Peace is an ordinary deal, for Gold or Food if you like. */
 export function settlementFront(view: PlayerView, team: TeamId, offer?: Pick<PeaceProposal, 'settlement'> | null): WarFront | undefined {
   const front = warFront(view, team);
   return front && (!view.diplomacy.deals || !!offer?.settlement?.claims.length || (front.cities ?? []).some((c) => c.holder !== c.legal)) ? front : undefined;
+}
+/** The War with `team` when its Peace may still ask for a city though none is occupied: the ordinary deal links to the peace table. */
+export function askFront(view: PlayerView, team: TeamId): WarFront | undefined {
+  const front = warFront(view, team);
+  return front?.cities?.length ? front : undefined;
 }
 /** The AI empire that answers a settlement for `team` (settlement.rs `settles_for_team`), if it has one. */
 export const settlementSpeaker = (view: PlayerView, team: TeamId) => empireMembers(view, team).find((p) => p.alive && !p.is_human);
@@ -30,6 +43,101 @@ export const conquestPoints = (view: PlayerView, team: TeamId): number => limite
 const pointsThen = (view: PlayerView, team: TeamId, when: 'at_signing' | 'at_answer'): number => limitedWars(view)?.conquests?.find((c) => c.team === team)?.[when] ?? 0;
 
 export interface Backlash { team: TeamId; before: number; after: number; target: number; joiners: TeamId[] }
+/** The terms on a table or in an offer: which cities change owner, and the player who proposes them (they get a city nobody occupies). */
+export interface Terms { cities: readonly CityId[]; claims: readonly Pick<ClaimView, 'city' | 'legal' | 'holder'>[]; proposer: PlayerId; imposed?: boolean }
+/** The empires these terms leave without a city: they are out of the game (core `check_elimination`). */
+export function fallen(view: PlayerView, enemy: TeamId, t: Terms): PlayerId[] {
+  const front = warFront(view, enemy);
+  if (!front) return [];
+  const taken = t.claims.filter((c) => t.cities.includes(c.city));
+  const gains = new Set(taken.map((c) => (c.holder === c.legal ? t.proposer : c.holder)));
+  const loses = (id: PlayerId, owned: CityId[]) => owned.length > 0 && !gains.has(id) && owned.every((c) => taken.some((x) => x.city === c && x.legal === id));
+  return [
+    ...(front.last_cities ?? []).filter((id) => loses(id, (front.cities ?? []).filter((c) => c.legal === id).map((c) => c.city))),
+    ...view.players.filter((p) => p.team === view.team && p.alive && loses(p.id, view.cities.filter((c) => (c.occupied_from ?? c.owner) === p.id).map((c) => c.id))).map((p) => p.id),
+  ];
+}
+/** What a Peace does to the team that gets the terms, so every screen names it alike: it takes their last city (and they
+ *  can't refuse, or can), it can't be refused, it asks for some of their cities, or it is a plain offer. */
+export type PeaceAct = 'annex' | 'surrender' | 'impose' | 'demand' | 'offer';
+export function peaceAct(view: PlayerView, from: TeamId, to: TeamId, t: Terms): PeaceAct {
+  const out = fallen(view, from === view.team ? to : from, t);
+  const members = view.players.filter((p) => p.team === to && p.alive);
+  if (members.length > 0 && members.every((p) => out.includes(p.id))) return t.imposed ? 'annex' : 'surrender';
+  if (t.imposed) return 'impose';
+  return t.claims.some((c) => teamOf(view, c.legal) === to && t.cities.includes(c.city)) ? 'demand' : 'offer';
+}
+const their = (view: PlayerView, team: TeamId) => withThe(empireTitle(view, team));
+/** Our order's or draft's act. */
+export const ourAct = (view: PlayerView, o: { to: TeamId; cities: readonly CityId[]; impose?: boolean }): PeaceAct =>
+  peaceAct(view, view.team, o.to, { cities: o.cities, claims: warFront(view, o.to)?.cities ?? [], proposer: view.me, imposed: o.impose });
+/** An offer's act; a plain Peace moves no city. */
+export const offerAct = (view: PlayerView, p: Pick<PeaceProposal, 'from' | 'to' | 'proposer' | 'settlement'>): PeaceAct =>
+  (p.settlement ? peaceAct(view, p.from, p.to, { ...p.settlement, proposer: p.proposer }) : 'offer');
+/** The button that sends it. */
+export function actButton(view: PlayerView, team: TeamId, act: PeaceAct): string {
+  switch (act) {
+    case 'annex': return `Annex ${their(view, team)}`;
+    case 'surrender': return `Demand ${possessiveName(their(view, team))} surrender`;
+    case 'impose': return 'Impose Peace';
+    case 'demand': return 'Send demands';
+    case 'offer': return 'Offer Peace';
+  }
+}
+/** The same with the empire named, for a title or a list of orders. */
+export function actTitle(view: PlayerView, team: TeamId, act: PeaceAct): string {
+  switch (act) {
+    case 'impose': return `Impose Peace on ${their(view, team)}`;
+    case 'demand': return `Demand cities from ${their(view, team)}`;
+    case 'offer': return `Offer Peace to ${their(view, team)}`;
+    default: return actButton(view, team, act);
+  }
+}
+/** Cities your team occupies in this War: what the peace table opens on when you can impose. */
+export const heldFrom = (view: PlayerView, enemy: TeamId): CityId[] =>
+  (warFront(view, enemy)?.cities ?? []).filter((c) => c.holder !== c.legal && ours(view, c.holder)).map((c) => c.city);
+/** The buttons you may see on a table that imposes: "Impose Peace", or that and "Annex Germany" when you hold all they have. */
+export function imposeButtons(view: PlayerView, enemy: TeamId): string {
+  const act = ourAct(view, { to: enemy, cities: heldFrom(view, enemy), impose: true });
+  return act === 'annex' ? `Impose Peace or ${actButton(view, enemy, act)}` : 'Impose Peace';
+}
+/** What opens that table from an occupied city. */
+export const settleButton = (view: PlayerView, enemy: TeamId): string =>
+  (canImpose(view, enemy) ? actButton(view, enemy, ourAct(view, { to: enemy, cities: heldFrom(view, enemy), impose: true })) : 'Settle it at Peace');
+/** An offer's act as its sender puts it, for a headline: "Germany demands your surrender". Null for a plain offer. */
+export function actHeadline(view: PlayerView, p: Pick<PeaceProposal, 'from' | 'to' | 'proposer' | 'settlement'>): string | null {
+  const act = offerAct(view, p), us = p.from === view.team;
+  if (act !== 'surrender' && act !== 'demand') return null;
+  const who = us ? 'You' : upperFirst(their(view, p.from)), verb = us ? 'demanded' : verbFor(empireTitle(view, p.from), 'demand');
+  return act === 'demand' ? `${who} ${verb} cities${us ? ` from ${their(view, p.to)}` : ''}` : `${who} ${verb} ${us ? possessiveName(their(view, p.to)) : 'your'} surrender`;
+}
+/** An offer that asks for cities, whose it is and what it is: "Germany’s demands", "your demand for Germany’s surrender". Null for a plain offer. */
+export function demandName(view: PlayerView, p: Pick<PeaceProposal, 'from' | 'to' | 'proposer' | 'settlement'>): string | null {
+  const act = offerAct(view, p);
+  if (act !== 'surrender' && act !== 'demand') return null;
+  const whose = (team: TeamId) => (team === view.team ? 'your' : possessiveName(their(view, team)));
+  return act === 'demand' ? `${whose(p.from)} demands` : `${whose(p.from)} demand for ${whose(p.to)} surrender`;
+}
+/** Your queued offer as a line with Cancel names it, and when it happens. */
+export function queuedOffer(view: PlayerView, o: Extract<Order, { type: 'ProposeTreaty' | 'ProposeSettlement' }>, counter = false): { name: string; when: string } {
+  const act = o.type === 'ProposeSettlement' ? ourAct(view, o) : 'offer';
+  return {
+    name: act === 'offer' ? `${treatyLabel(o.type === 'ProposeTreaty' ? o.kind : 'Peace')} ${counter ? 'counter-offer' : 'offer'} to ${their(view, o.to)}` : actTitle(view, o.to, act),
+    when: o.type === 'ProposeSettlement' && o.impose ? IMPOSE_WHEN : 'sent when you end the turn',
+  };
+}
+export const IMPOSE_WHEN = 'Your terms apply when you end the turn, unless they have a free city by then.';
+/** "Germany loses its last city and is out of the game.", one line for each empire the terms finish. */
+export function fallenLines(view: PlayerView, enemy: TeamId, t: Terms): ForYou[] {
+  return fallen(view, enemy, t).map((id) => {
+    const me = id === view.me, name = withThe(empireOfPlayer(view, id)), many = me || pluralName(empireOfPlayer(view, id));
+    const lost = t.claims.filter((c) => c.legal === id && t.cities.includes(c.city)).length;
+    const whose = me ? 'your' : many ? 'their' : 'its';
+    return { tone: teamOf(view, id) === view.team ? 'cost' : 'note',
+      text: `${me ? 'You' : upperFirst(name)} ${many ? 'lose' : 'loses'} ${lost > 1 ? `all ${whose} cities` : `${whose} last city`} and ${many ? 'are' : 'is'} out of the game.` };
+  });
+}
+
 /** What the settlement's annexed `cities` do to each side's conquest points: only a side that gains any. */
 export function backlash(view: PlayerView, front: WarFront, cities: readonly CityId[], when: 'at_signing' | 'at_answer' = 'at_answer'): Backlash[] {
   const target = limitedWars(view)?.target ?? 0;
@@ -43,14 +151,25 @@ export function backlash(view: PlayerView, front: WarFront, cities: readonly Cit
   });
 }
 
-/** "Your conquests: 1 → 3. At 3, neighbours may unite against you: the Celts and Rome." */
+/** A neighbour who could join, and what stands in its way: "Rome (truce until turn 57)". */
+function joinerText(view: PlayerView, joiner: TeamId, target: TeamId): string {
+  const name = joiner === view.team ? 'you' : headNameIfMet(view, joiner);
+  const r = relationWith(view, target, joiner);
+  if (r?.state === 'War') return `${name} (already at War)`;
+  return r?.state === 'Peace' && r.guarantee_until > view.turn + 1 ? `${name} (truce until turn ${r.guarantee_until})` : name;
+}
+
+/** "Your conquests: 1 → 3. Neighbours in reach may unite against you: the Celts and Rome (already at War)." */
 export function backlashText(view: PlayerView, b: Backlash): string {
   const mine = b.team === view.team;
   const whose = mine ? 'Your conquests' : `${possessiveName(upperFirst(headNameIfMet(view, b.team)))} conquests`;
   const them = mine ? 'you' : 'them';
-  const names = headNamesIfMet(view, b.joiners, 'you');
+  const met = b.joiners.filter((t) => !unmetTeam(view, t));
+  const names = [...met.map((t) => joinerText(view, t, b.team)), ...headNamesIfMet(view, b.joiners.filter((t) => !met.includes(t)))];
+  const first = limitedWars(view)?.first_target;
+  const sooner = first != null && first !== b.team ? ` ${first === view.team ? 'You are near victory and take' : `${upperFirst(headNameIfMet(view, first))} ${pluralName(headNameIfMet(view, first)) ? 'are near victory and take' : 'is near victory and takes'}`} priority as a coalition target.` : '';
   const risk = b.after < b.target ? `Neighbours may unite against ${them} at ${b.target}.`
-    : names.length ? `Neighbours may unite against ${them}: ${list(names)}.` : `Neighbours would unite against ${them}, but none can reach ${them}.`;
+    : names.length ? `Neighbours in reach may unite against ${them}: ${list(names)}.${sooner}` : `No known neighbour can join against ${them} now.`;
   return `${whose}: ${b.before} → ${b.after}. ${risk}`;
 }
 
@@ -69,6 +188,7 @@ export function settlementTerms(view: PlayerView, p: Pick<PeaceProposal, 'settle
   const out: ForYou[] = Object.entries(rows).map(([verb, { tone, ids }]) => ({ tone, text: `${verb} ${list(ids.map(name))}.` }));
   const other = p.from === view.team ? p.to : p.from;
   const front = warFront(view, other);
+  out.push(...fallenLines(view, other, { ...s, proposer: p.proposer }));
   // Core prices the cities we can see from our side; a city they ask us for is worth 2, as every unoccupied one is.
   if (front) {
     const known: ClaimView[] = s.claims.map((c) => front.cities?.find((x) => x.city === c.city) ?? { ...c, name: name(c.city), points: 2 });
@@ -130,13 +250,32 @@ export function warWearinessLine(view: PlayerView, front: WarFront): string {
   return `War weariness: you ${front.mine.total}, they ${front.theirs.total} of 100.${gold > 0 && front.mine.total > 0 ? ` Your wars cost ${gold}% of your cities’ Gold.` : ''}`;
 }
 
+/** You can end the War on your terms, or they on yours; null for any other War. */
+export function imposeText(view: PlayerView, front: WarFront): string | null {
+  if (front.impose) return 'All their cities are occupied. You can impose Peace: they can’t refuse.';
+  if (!front.imposed_on) return null;
+  return `${upperFirst(headNameIfMet(view, front.enemy))} may impose Peace this turn. Retake one city to stop it.`;
+}
+/** The units you can see holding your cities, when one of them must be retaken: "Garrisons: Ostia (Spearman, 30 health)." */
+export function garrisonsText(view: PlayerView, front: WarFront): string | null {
+  if (!front.imposed_on) return null;
+  const held = weakestHeld(view).map(({ city, by }) => `${city.name} (${by ? `${itemName({ kind: 'Unit', unit: by.kind }, view.players.find((p) => p.id === by.owner)?.faction)}, ${by.hp} health` : 'none seen'})`);
+  return `Garrisons: ${list(held)}.`;
+}
+/** Your team's occupied cities with the unit you can see holding each, the easiest to win back first. */
+function weakestHeld(view: PlayerView) {
+  return view.cities.filter((c) => c.occupied_from != null && ours(view, c.occupied_from)).map((city) => ({
+    city, by: view.units.find((u) => u.military && u.owner === city.owner && u.pos.q === city.pos.q && u.pos.r === city.pos.r),
+  })).sort((a, b) => (a.by?.hp ?? 999) - (b.by?.hp ?? 999) || a.city.id - b.city.id).slice(0, 3);
+}
+
 /** Limited wars: an empire's own lines in the Diplomacy panel: its War with you, and the conquests its neighbours count. */
 export function limitedWarLines(view: PlayerView, team: TeamId): string[] {
   const limited = limitedWars(view);
   if (!limited) return [];
   const front = warFront(view, team), points = conquestPoints(view, team);
   return [
-    ...(front ? [warWearinessLine(view, front), noDealText(view, front)] : []),
+    ...(front ? [imposeText(view, front), garrisonsText(view, front), warWearinessLine(view, front), noDealText(view, front)].filter((l) => l !== null) : []),
     ...(points > 0 ? [`Conquests in the last ${limited.memory} turns: ${points}. At ${limited.target}, neighbours may unite against them.`] : []),
   ];
 }

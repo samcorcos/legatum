@@ -1,7 +1,9 @@
-// Limited wars (Beta): the settlement being drafted on the peace table.
+// Limited wars: the settlement being drafted on the peace table.
 import { useMemo, useState } from 'react';
 import { queueDiplomacy } from './diplomacy';
-import { backlash, ours, settlementSpeaker, type Backlash } from './limitedWars';
+import { actButton, actTitle, backlash, fallenLines, ourAct, ours, settlementSpeaker, type Backlash } from './limitedWars';
+import { empireTitle } from './empires';
+import { withThe } from './resources';
 import { useGame } from './store';
 import type { CityId, ClaimView, DiplomaticAction, Order, PeaceProposal, PlayerView, WarFront } from './types';
 
@@ -12,12 +14,20 @@ export interface SettlementDraft {
   held: ClaimView[]; lost: ClaimView[]; others: ClaimView[];
   cities: CityId[];
   toggle(city: CityId): void;
+  /** Every city your team occupies at once. */
+  keepAll(keep: boolean): void;
   answer: SettlementAnswer;
   backlash: Backlash[];
   action: DiplomaticAction | undefined;
   blocked: string | null;
   /** The table shows their open offer exactly: there is nothing new to send. */
   unchanged: boolean;
+  /** They have no free city: these terms need no signature. */
+  impose: boolean;
+  /** What these terms are called, and the button that sends them. */
+  title: string; button: string;
+  /** The empires they put out of the game, a line each. */
+  fallen: string[];
   propose(): boolean;
 }
 
@@ -25,10 +35,12 @@ export interface SettlementDraft {
 export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: PeaceProposal): SettlementDraft {
   const client = useGame((s) => s.client);
   const queued = useGame((s) => (s.orders[s.seat] ?? []).find((o): o is Extract<Order, { type: 'ProposeSettlement' }> => o.type === 'ProposeSettlement' && o.to === front.enemy));
-  const all = front.cities ?? [];
+  const impose = !!front.impose;
+  // An imposed Peace keeps only cities your team occupies.
+  const all = (front.cities ?? []).filter((c) => !impose || c.holder !== c.legal);
   const theirs = offer?.settlement?.cities;
   const [cities, setCities] = useState<CityId[]>(() => queued?.cities
-    ?? (theirs ? theirs.filter((id) => all.some((c) => c.city === id)) : all.filter((c) => c.kept).map((c) => c.city)));
+    ?? (impose ? all.filter((c) => ours(view, c.holder)).map((c) => c.city) : theirs ? theirs.filter((id) => all.some((c) => c.city === id)) : all.filter((c) => c.kept).map((c) => c.city)));
   const held = all.filter((c) => c.holder !== c.legal && ours(view, c.holder));
   const lost = all.filter((c) => c.holder !== c.legal && !ours(view, c.holder));
   const others = all.filter((c) => c.holder === c.legal);
@@ -40,18 +52,37 @@ export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: Pe
     const says = client?.settlementAnswer?.(view.me, lead.id, cities);
     return says == null ? 'unknown' : says ? 'yes' : 'no';
   }, [client, view, lead?.id, key]);
-  const blocked = view.finished ? 'The game is over' : action?.blocked_reason ?? (action ? null : 'Peace can’t be offered now');
+  const blocked = view.finished ? 'The game is over' : impose ? null : action?.blocked_reason ?? (action ? null : 'Peace can’t be offered now');
   // A plain Peace offer moves no city.
-  const unchanged = !!offer && [...(theirs ?? [])].sort((a, b) => a - b).join(',') === key;
+  const unchanged = !impose && !!offer && [...(theirs ?? [])].sort((a, b) => a - b).join(',') === key;
+  const act = ourAct(view, { to: front.enemy, cities, impose });
+  // A counter-offer that asks for nothing is still named as one.
+  const countering = !!offer && !impose;
+  const title = countering && act !== 'surrender' ? `Your counter-offer to ${withThe(empireTitle(view, front.enemy))}` : act === 'offer' ? `Peace with ${withThe(empireTitle(view, front.enemy))}` : actTitle(view, front.enemy, act);
+  const button = countering && act === 'offer' ? 'Send counter-offer' : actButton(view, front.enemy, act);
   return {
-    front, held, lost, others, cities, answer, action, blocked, unchanged,
+    title, button, fallen: fallenLines(view, front.enemy, { cities, claims: front.cities ?? [], proposer: view.me }).map((l) => l.text),
+    front, held, lost, others, cities, answer, action, blocked, unchanged, impose,
     toggle: (city) => setCities((now) => (now.includes(city) ? now.filter((c) => c !== city) : [...now, city])),
-    backlash: backlash(view, front, cities),
+    keepAll: (keep) => setCities((now) => [...now.filter((c) => !held.some((h) => h.city === c)), ...(keep ? held.map((h) => h.city) : [])]),
+    backlash: backlash(view, front, cities, impose ? 'at_signing' : 'at_answer'),
     propose: () => {
       if (blocked || unchanged) return false;
-      const order: Order = { type: 'ProposeSettlement', to: front.enemy, cities: [...cities].sort((a, b) => a - b) };
+      const order: Order = { type: 'ProposeSettlement', to: front.enemy, cities: [...cities].sort((a, b) => a - b), ...(impose && { impose }) };
       useGame.getState().editOrders((orders) => queueDiplomacy(orders, order, view));
       return true;
     },
   };
+}
+
+/** When an imposed Peace takes effect. */
+
+const lowerThe = (name: string) => name.replace(/^The /, 'the ');
+
+/** Their answer to the cities on the table: an AI empire's is live, a player's is their own. */
+export function settlementVerdict(d: SettlementDraft, they: string): { tone: 'yes' | 'no' | 'muted'; text: string } | null {
+  if (d.unchanged || d.impose) return null;
+  return d.answer === 'yes' ? { tone: 'yes', text: `${they} would sign this now.` }
+    : d.answer === 'no' ? { tone: 'no', text: `${they} won’t sign this now.` }
+      : d.answer === 'human' ? { tone: 'muted', text: `A player leads ${lowerThe(they)}: they answer for themselves.` } : null;
 }

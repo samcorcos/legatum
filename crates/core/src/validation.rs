@@ -80,6 +80,28 @@ pub fn check_state(state: &GameState) -> Result<(), String> {
     }
     let player = |id: PlayerId| (id.0 as usize) < state.players.len();
     for p in &state.players {
+        if !p.campaigns.is_empty() {
+            let mut targets = std::collections::BTreeSet::new();
+            let mut members = std::collections::BTreeSet::new();
+            if !state.setup.rule_experiments.campaigns
+                || p.campaigns.len() > area
+                || p.campaigns.iter().any(|g| {
+                    !player(g.owner)
+                        || map.get(g.at).is_none()
+                        || !targets.insert(g.city)
+                        || g.members.len() > crate::campaigns::MAX_MEMBERS
+                        || g.quiet > 2
+                        || g.stalled > 3
+                        || g.lost > state.next_unit_id as usize
+                        || !g.recovering.is_empty()
+                        || g.members
+                            .iter()
+                            .any(|id| id.0 >= state.next_unit_id || !members.insert(*id))
+                })
+            {
+                return Err(damaged("invalid campaign roster or progress"));
+            }
+        }
         if !(0..=MAX_GOLD).contains(&p.gold) {
             return Err(format!(
                 "Player {} Gold must be between 0 and {MAX_GOLD}",

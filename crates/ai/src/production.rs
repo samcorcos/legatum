@@ -1387,8 +1387,7 @@ impl Planner<'_> {
             .map_or(0, |s| s.spare.max(0));
         let can_assign = |c: &CityView| {
             c.detail.as_ref().is_some_and(|d| {
-                (d.producing.is_none()
-                    || matches!(d.producing, Some(ProductionItem::Project { .. })))
+                crate::provinces::open_to_orders(d)
                     && d.resistance <= 0
                     && !self
                         .orders
@@ -1425,7 +1424,7 @@ impl Planner<'_> {
         }
         for (ci, c) in cities {
             let d = c.detail.as_ref().expect("own city detail");
-            if d.disposition != legatum_core::CityDisposition::Annexed {
+            if d.occupied {
                 continue;
             }
             let defend_city = self.defend_controls_production(c.id);
@@ -1452,8 +1451,8 @@ impl Planner<'_> {
                 && self.view().rule_experiments.egypt_construction()
                 && matches!(d.producing, Some(ProductionItem::Building { .. }))
                 && d.yields.total.food <= 2 * c.population;
-            if (reconsider || abandon_wonder || egypt_stalled || d.producing.is_none()
-                || matches!(d.producing, Some(ProductionItem::Project { .. })))
+            if (reconsider || abandon_wonder || egypt_stalled
+                || crate::provinces::open_to_orders(d))
                 && d.resistance <= 0
                 && !self
                     .orders
@@ -1467,21 +1466,11 @@ impl Planner<'_> {
                     matches!(o, Order::BuyItem { city, item: bought }
                         if *city == c.id && *bought == item && matches!(item, ProductionItem::Improvement { .. }))
                 })
+                && !self.runs_itself(c, item)
             {
-                let province_handles_catchup = self.province_will_schedule_city(c)
-                    && match item {
-                        ProductionItem::Building { building } => {
-                            legatum_core::provinces::is_pattern_building(building)
-                                || building == BuildingKind::Roadworks
-                        }
-                        ProductionItem::Improvement { .. } => true,
-                        _ => false,
-                    };
-                if !province_handles_catchup {
-                    self.orders.push(Order::SetProduction { city: c.id, item });
-                    tally = city_tally;
-                    tally.add(item);
-                }
+                self.orders.push(Order::SetProduction { city: c.id, item });
+                tally = city_tally;
+                tally.add(item);
             }
             if egypt_stalled
                 && !self.orders.iter().any(|o| {
@@ -1724,8 +1713,7 @@ impl Planner<'_> {
     }
 
     /// Enforce `self.allocation.reserved_production_cities` once after the last planner pass
-    /// (including `finish_for_score`) and **after** `enforce_gold_floor`, so reservations
-    /// reconcile against surviving `BuyItem` orders:
+    /// and **after** `enforce_gold_floor`, so reservations reconcile against surviving `BuyItem` orders:
     /// - If a surviving purchase makes the reserved item illegal (e.g., buying a Settler drops
     ///   population below `SETTLER_MIN_POP`, or buying the reserved building/wonder/improvement
     ///   completes it), keep any legal fallback production instead of re-emitting an invalid
@@ -2707,7 +2695,7 @@ impl Planner<'_> {
         let mut active_raze_cities = Vec::new();
         for (i, city) in self.ctx.own_cities.iter().enumerate() {
             let Some(detail) = &city.detail else { continue };
-            if detail.disposition != legatum_core::CityDisposition::Annexed {
+            if detail.occupied {
                 continue;
             }
             if !detail.captured || detail.raze_blocker.is_some() {
@@ -4326,9 +4314,8 @@ impl Planner<'_> {
                 return false;
             };
             if d.resistance > 0
-                || !(d.producing.is_none()
+                || !(crate::provinces::open_to_orders(d)
                     || d.producing == Some(opt.item)
-                    || matches!(d.producing, Some(ProductionItem::Project { .. }))
                     || self.orders.iter().any(|order| {
                         matches!(order, Order::SetProduction { city, item }
                             if *city == other.id && *item == opt.item)
@@ -4627,29 +4614,23 @@ impl Planner<'_> {
                 && (crate::supply_value::effective_city_producing(other, &self.orders) == Some(item)
                     || self.orders.iter().any(|o| matches!(o, Order::BuyItem { city, item: bought } if *city == other.id && *bought == item)))
         }).count();
-        let (capacity, demand, supported) =
-            if building == BuildingKind::ChipFab {
-                let demand = ind.microchips_used + ind.microchips_reserved;
-                let fabs = (ind.chip_fab_cities.len() + pending) as i32;
-                // A fighter or bomber can hand its Machine to the first Fab on upgrade.
-                let release =
-                    i32::from(self.view().aircraft.iter().any(|a| {
-                        a.owner == self.view().me && industry::unit_machines_need(a.kind)
-                    }));
-                let mut inputs = ind.fab_inputs(release);
-                inputs.fabs = fabs + 1;
-                (
-                    fabs * industry::MICROCHIPS_PER_FAB,
-                    demand,
-                    inputs.capacity(),
-                )
-            } else {
-                (
-                    (ind.munitions_cities.len() + pending) as i32 * industry::MUNITIONS_PER_WORKS,
-                    ind.munitions_used + ind.munitions_reserved,
-                    ind.niter_for_munitions.min(ind.coal_available),
-                )
-            };
+        let (capacity, demand, supported) = if building == BuildingKind::ChipFab {
+            let demand = ind.microchips_used + ind.microchips_reserved;
+            let fabs = (ind.chip_fab_cities.len() + pending) as i32;
+            let mut inputs = ind.fab_inputs(0);
+            inputs.fabs = fabs + 1;
+            (
+                fabs * industry::MICROCHIPS_PER_FAB,
+                demand,
+                inputs.capacity(),
+            )
+        } else {
+            (
+                (ind.munitions_cities.len() + pending) as i32 * industry::MUNITIONS_PER_WORKS,
+                ind.munitions_used + ind.munitions_reserved,
+                ind.niter_for_munitions.min(ind.coal_available),
+            )
+        };
         let k = self.knobs;
         if capacity >= supported || capacity - demand > 1 {
             0
@@ -6059,6 +6040,7 @@ impl Planner<'_> {
                                 || self.goal_city_guard(c)
                                 || self.held_points(c) > 0
                                 || self.own_original_capital(c)
+                                || (self.is_named_by_rival(c.id) && border)
                             {
                                 // A goal's city keeps its points behind walls, and so does the
                                 // Station's city, whose land every empire may cross.
@@ -8059,7 +8041,7 @@ mod bombardment_purchase_tests {
     }
 
     #[test]
-    fn chip_fab_needs_batch_inputs_and_can_reuse_a_fighters_machine() {
+    fn chip_fab_cannot_count_a_fighters_machine_before_upgrade() {
         let mut v = ViewBuilder::new(30, 20)
             .known_techs(&[legatum_core::TechId::Semiconductors])
             .city(1, ME, Hex::new(5, 5), 8)
@@ -8080,6 +8062,8 @@ mod bombardment_purchase_tests {
         };
         assert_eq!(value(&v), 0);
         v.industry.as_mut().unwrap().nuclear_fission = true;
+        assert_eq!(value(&v), 0);
+        v.industry.as_mut().unwrap().machines_used = 0;
         assert!(value(&v) > 0);
         v.industry.as_mut().unwrap().chip_fab_cities.push(CityId(2));
         assert_eq!(value(&v), 0);

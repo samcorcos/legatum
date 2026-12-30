@@ -266,7 +266,7 @@ pub fn met(state: &GameState, p: PlayerId) -> bool {
 /// (after population upkeep and Mit'a army Food upkeep).
 pub fn inca_net_food(state: &GameState, p: PlayerId) -> i32 {
     crate::limited_wars::owned_cities(state, p)
-        .filter(|c| c.resistance == 0 && !crate::provinces::is_unannexed_outpost(state, c))
+        .filter(|c| c.resistance == 0 && !crate::limited_wars::is_occupied(state, c))
         .map(|c| crate::economy::city_totals(state, c).food - data::FOOD_PER_POP * c.population)
         .sum()
 }

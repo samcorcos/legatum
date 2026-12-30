@@ -1,25 +1,26 @@
-# Celts: the 16 mission paintings
+# Celts: the 16 slots since 2026-12-30 (#4022)
 
-Slot is <Age chapter 1-8>-<mission 1-2>. The older record under this section numbers paintings by the tree they were first made for, so find an existing painting there by its episode, not by its slot.
+File name: celts-<chapter>-<route>.webp. Chapter 1 is the Classical Age, 8 the Future.
+The older record further down numbers paintings by the first tree they were made for. Find a painting there by its episode (last column), not by its slot. A painting with no episode has its prompt under its new slot.
 
 | Slot | Mission | Painting | Episode in the older record |
 | --- | --- | --- | --- |
-| celts-1-1 | Hold a city to ransom | existing | Woe to the vanquished |
-| celts-1-2 | Trade tin at low tide | existing | Tin at low tide |
-| celts-2-1 | Settle across the sea | existing | Little Britain |
-| celts-2-2 | Copy the great book | existing |  |
-| celts-3-1 | Bargain with the queen | existing | The pirate’s petition |
-| celts-3-2 | Print books in Irish | existing | The friars’ typeface |
-| celts-4-1 | Break the tollgates | existing | Rebecca’s daughters |
-| celts-4-2 | Swim the cattle south | existing | The swimming cattle |
-| celts-5-1 | Build a quarry college | existing | The quarrymen’s college |
-| celts-5-2 | Win back the hill | existing |  |
-| celts-6-1 | Write the island down | existing | The island of books |
-| celts-6-2 | Fight on from abroad | existing |  |
-| celts-7-1 | Hollow out a mountain | existing | The hollow mountain |
-| celts-7-2 | Refuse the reactor | existing | The stones of Plogoff |
-| celts-8-1 | Save the Manx language | existing | A letter in Manx |
-| celts-8-2 | Make peace in Belfast | existing |  |
+| 1-1 | Hold a city to ransom | existing | Woe to the vanquished |
+| 1-2 | Burn the Roman towns | OpenAI (#4190) |  |
+| 2-1 | Wait at the bridge | OpenAI (#4190) |  |
+| 2-2 | Take the king’s castles | OpenAI (#4190) |  |
+| 3-1 | Bargain with the queen | existing | The pirate’s petition |
+| 3-2 | Break the column | OpenAI (#4190) |  |
+| 4-1 | Break the tollgates | existing | Rebecca’s daughters |
+| 4-2 | Remember Limerick | OpenAI (#4190) |  |
+| 5-1 | Rise at Easter | OpenAI (#4190) |  |
+| 5-2 | Win back the hill | existing |  |
+| 6-1 | Raid the barracks | OpenAI (#4190) |  |
+| 6-2 | Fight on from abroad | existing |  |
+| 7-1 | Hollow out a mountain | existing | The hollow mountain |
+| 7-2 | Refuse the reactor | existing | The stones of Plogoff |
+| 8-1 | Save the Manx language | existing | A letter in Manx |
+| 8-2 | Make peace in Belfast | existing |  |
 
 ## OpenAI paintings for #3522
 
@@ -27,10 +28,6 @@ Slot is <Age chapter 1-8>-<mission 1-2>. The older record under this section num
 
 Appended to each prompt in this section exactly as a new line:
 No national cross, coat of arms or flag. No text, numerals, emblems, gore, frames or signatures. Anatomically natural figures. One clear silhouette readable at 300 pixels. Restrained natural colours, luminous atmosphere and subtle painterly edges like a nineteenth-century academic oil.
-
-### celts-2-2: Copy the great book
-celts-2-2 (1536, 1024)
-Iona, Scotland, circa 800, a monk at work on a great gospel book. Interior of a small timber and wattle writing hut. Seen from behind and to the side, a monk in a coarse undyed wool habit bends over a sloping wooden desk with a quill, his shoulder hiding the page. Beside him small shells hold blue, red and yellow pigment, and a stack of blank calfskin sheets lies on a stool. Strong shape of an open doorway at right shows green turf, a low earth bank, white sand and a bright turquoise sea with one tiny hide boat. Cool clear morning light. No visible writing or decoration on any page, no crosses. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
 
 ### celts-5-2: Win back the hill
 celts-5-2 (1536, 1024)
@@ -61,27 +58,45 @@ Rebecca riots, west Wales 1842. A splintered white timber tollgate fallen across
 celts-1-4 (1536, 1024)
 Plogoff Brittany France 1980. A small group made up ENTIRELY of adult women villagers, about six women varied ages seen from behind in casual 1980 rain jackets, flared jeans, one in yellow oilskin and one with a head scarf. They stand shoulder to shoulder facing up an otherwise completely empty winding asphalt coast road, stones at their feet. ONLY on the far horizon a few tiny distant dark silhouettes of police without insignia. Atlantic surf below high granite headland to right, gorse, cold pearly grey daylight. Peaceful determined. No men among villagers, no placards, no vehicles. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
 
-celts-2-1 (1536, 1024)
-Pre-Roman Cornwall low tide tin trade. Dominant side view of a stout ancient wooden two-wheeled cart with spoked wheels laden with dull silvery cast tin ingots on wet tidal sands, shafts resting on ground. Small distant Britons in wool tunics walking across exposed causeway to a rocky island with a single wooden trading boat, reflected sky in pools. No buildings. Pale sunrise. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
-
-celts-2-2 (1536, 1024)
-Drovers crossing the narrow sea strait from Skye, Scotland circa 1750. Low across rippling grey green water, three swimming shaggy Highland cattle in single file, only their distinct horned heads and a little wet russet back above water, closest on left swimming right after a small wooden rowboat with two wool clad boatmen further right. Beautiful wakes trail behind. Mist breaking over blue mountains, ochre moor, sunlight on silver waves. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
-
-celts-2-3 (1536, 1024)
-Bangor North Wales 1884, quarrymen's procession to the new college in a coaching inn. Broad view from above, curving file of Welsh slate workers in sober dark Victorian jackets and flat caps seen from behind walking towards a handsome three storey Georgian coaching inn with white sash windows, stone archway, slate roofs, golden autumn elm, blue mountains. No signs, banners or writing. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
-
 celts-2-4 (1536, 1024)
 Ben Cruachan Scotland circa 1960 during excavation of underground power station. Immense hewn rock cavern, vaulted raw dark stone roof with hanging electric work lamps glowing amber through dust, three small construction workers from behind wearing plain hard hats and navy boiler suits stand beside a mound of angular rock near bright tunnel mouth. Striking scale. No machinery. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
-
-celts-3-1 (1536, 1024)
-Breton shore circa 550 AD, arrival of early British migrants. Exactly two settlers, a man and woman in green and russet wool cloaks and plain long tunics carrying small satchels seen from behind well separated walking up a pale sand dune on right. No other people anywhere. On left a low clinker-built wooden sailboat beached on sand, sail furled. Windswept grass, bright windy spring sky and breaking surf. Wide seascape. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
-
-celts-3-2 (1536, 1024)
-Antwerp 1611 Irish catechism printing. Amber light through high leaded casement catches a heavy early wooden screw printing press with straight horizontal bar and flat platen, and a brown hooded Franciscan friar seen from behind studying a shallow compartmented wooden case of small dull metal type blocks, all type faces turned away. Plain unprinted sheets stacked on bench. Dark workshop. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
-
-celts-3-3 (1536, 1024)
-Great Blasket Island, Ireland circa 1930. Quiet interior. Seen from behind, a dark-haired woman in a deep brick wool shawl seated at a cottage table writing in a pale notebook with a pen, hand obscured by shoulder, stack of plain closed books. Strong shape of bright open cottage window left framing steep green pasture, small rough stone cottages and the Atlantic with a distant headland in pearly afternoon light. Whitewashed thick stone walls. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
 
 celts-3-4 (1536, 1024)
 Isle of Man 2009, writing to UNESCO. Back view of two schoolchildren in plain forest green school jumpers over white collars at a modern classroom desk leaning over pale writing paper, hands hidden. In foreground a single large sealed white envelope blank side up and yellow pencils. Daylight through broad modern windows looking onto green hills and seaside town. No posters, logos or lettering. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
 
+## OpenAI paintings for #4190
+
+2026-12-30 · OpenAI built-in image_gen.imagegen, transparent_background=false. Lanczos3 to 768×512 WebP, quality 82, effort 6.
+
+Appended to each prompt:
+Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Refined nineteenth-century academic naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed adults from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers’ marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### celts-1-2: Burn the Roman towns
+After the destruction of Roman Colchester in eastern Britain about AD 60. A deserted ruined street. Charred oak posts, collapsed burnt wattle and daub walls, shards of plain Roman red pottery and grey ash on rough ground, a broken roof tile in the foreground. Low leaden sky over flat countryside. Sober and still, no flames, dramatic glow, spectacle, people, bodies or later stone buildings.
+
+### celts-2-1: Wait at the bridge
+Stirling Bridge in 1297, Scotland. From behind a pair of concealed Scottish spearmen in plain rough wool tunics and cloaks, looking down over the winding broad River Forth. A long very narrow simple timber trestle bridge on many wooden piles spans bank to bank with a thin file of distant English horsemen in mail just starting to cross. Green marshy meadows, low mist, distant rocky bluff. No stone bridge, tartan, kilts, face paint or modern monuments.
+
+Edit of the 768×512 painting, without the shared suffix:
+Change the direction and position of the horsemen. A file of tiny mounted English knights approaches from the extreme RIGHT bank, riding LEFT across the narrow wooden bridge toward the waiting Scots at left. The horses and riders fill only the RIGHT two thirds of the bridge. All horses face LEFT. Empty left section and empty left bank except for a single Scottish watcher in the foreground. Remove the large tree and the leftmost watcher. Retain the river and hills. No flags, letters or signatures. 3:2.
+
+Edit of the 768×512 painting, without the shared suffix:
+Remove the red and white crosses and every insignia on the horsemen. Give all the distant mounted men completely plain brown and grey clothing, plain brown saddles without any motifs. Still riding from right to left, keep everything else exactly as is, 3:2. No writing or flags.
+
+### celts-2-2: Take the king’s castles
+Harlech Castle on the Welsh coast in 1404, viewed from the landward approach. Massive grey stone twin rounded gatehouse towers framing one dark arched entry, high crenellated curtain walls with round corner towers, lower outer wall and deep rock-cut ditch. Three small Welsh men at arms in plain earth tone padded jacks and steel kettle hats with long spears approach from behind. Lead-grey clouds, distant sea and Welsh hills. Intact castle with no fire or visible violence.
+
+Edit of the 768×512 painting, without the shared suffix:
+Replace all three men with two unmistakably medieval Welsh spearmen of 1404 in fitted plain smooth wool hose like tights all the way up to hip, dark red and deep blue knee length belted medieval tunics, pointed cloth hoods with long tails and low soft leather shoes. No helmets, no puttees, no leg wraps, no baggy breeches, no boots, no khaki. Retain their upright spears, backs towards viewer. Preserve castle, sea, landscape exactly. No flags, text or signatures. 3:2.
+
+### celts-3-2: Break the column
+Yellow Ford in Ulster, August 1598. View from behind two Irish shot crouching under an oak on a low bank, wearing coarse brown wool mantles over yellow linen shirts, one long matchlock musket laid across a fallen log. Below through patches of scrub two small distant groups of Elizabethan pikemen in steel morions marching on a narrow trail with a conspicuous long empty gap between them. Wet bog and green woodland. No shots fired, bright uniforms or modern arms.
+
+### celts-4-2: Remember Limerick
+Irish Brigade in French service approaching Fontenoy in 1745. Rear three-quarter view of a compact infantry line marching across a low green field towards distant powder smoke, wearing long madder red wool coats with green cuffs and turnbacks, pale crossbelts, black cartridge boxes and black tricorn hats edged in pale braid. Long steel and walnut flintlock muskets firmly held in bent hands against shoulders, plain white gaiters. Grey sky, no shooting, casualties or modern insignia.
+
+### celts-5-1: Rise at Easter
+Easter week Dublin 1916. Inside the occupied General Post Office looking straight across Sackville Street through a shattered window. A single plain unfluted stone column partly seen at left, opposite is a continuous flat row of four storey brick facades parallel to the picture plane with tall sash windows, closed shutters. No roadway visible below the window sill. A single volunteer seen from behind in plain dark green wool tunic and peaked cap crouches behind improvised barricade of mail sacks, a wood stocked rifle propped against the wall. Sombre grey afternoon. No printed paper, signs, flames, glory or victims.
+
+### celts-6-1: Raid the barracks
+Rural Ireland 1920, a small travelling group of three irregulars in dark tweed jackets, wool flat caps, straight trousers and boots walk away down a narrow lane between lush hedgerows. Two have long wooden military rifles on leather slings across their backs. Beyond a low stone wall a small two-storey grey stone Irish police barracks with barred windows and a blackened roofless shell, cold ruins, no flames or smoke. Flat overcast light, no triumph, crowds, emblems or modern objects.
