@@ -67,6 +67,9 @@ Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Refined
 ### byzantium-1-1: Win back Carthage
 Carthage, North Africa, September 533. Still life in the Vandal palace just taken by the East Roman army. A prepared royal lunch untouched on a low table, silver dishes of figs and grapes, flat loaves, roast fowl, two-handled wine jug and glass cups. Empty gilded late antique chair with purple cushion. Mosaic floor and marble columns framing a distant Mediterranean harbour and palms. No people, utensils of later eras, domes or minarets.
 
+Edit of the 768×512 painting, without the shared suffix:
+Keep this exact 3:2 oil painting of the empty throne and banquet in Carthage in 533. Remove all vessels and masts from the distant harbour. Show only empty blue rippling water between the stone piers and beyond. No ships, no text, no flags. Preserve the still life, composition and brushwork.
+
 ### byzantium-1-2: Set foe against foe
 Pontic grassland near the Sea of Azov around AD 551. East Roman envoy seen from behind in cream tunic with purple shoulder panels and dark wool cloak quietly handing a heavy closed leather purse to an Utigur horseman in belted russet wrap coat, trousers and boots, face turned away. Small saddled steppe pony at his side, felt tents and windswept dry grass under low clouds. Uneasy diplomatic exchange. No victims, fighting, visible currency or stirrups.
 

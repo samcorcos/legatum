@@ -1,3 +1,4 @@
+// MissionArt silently falls back to the people’s seal when a painting is missing.
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, it } from 'vitest';
