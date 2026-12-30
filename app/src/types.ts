@@ -695,6 +695,8 @@ export interface CityView {
   owner: PlayerId;
   /** Limited wars (Beta): the empire this city belongs to while `owner`'s army occupies it. */
   occupied_from?: PlayerId | null;
+  /** The friend this city goes back to if you take it (core `occupation::freed_for`). */
+  freed_for?: PlayerId | null;
   name: string;
   pos: Hex;
   population: number;
@@ -1553,7 +1555,7 @@ export interface EmpireHistory {
 
 export type Chronicle =
   | { kind: 'Founded'; turn: number; player: PlayerId; city: string }
-  | { kind: 'Liberated'; turn: number; by: PlayerId; from: PlayerId; city: string }
+  | { kind: 'Liberated'; turn: number; by: PlayerId; from: PlayerId; city: string; freed_by?: PlayerId }
   | { kind: 'Captured'; turn: number; by: PlayerId; from: PlayerId; city: string }
   | { kind: 'Razed'; turn: number; by: PlayerId; from: PlayerId; city: string; ordered?: boolean; bombed?: boolean }
   | { kind: 'War'; turn: number; a: TeamId; b: TeamId; by?: TeamId | null }
@@ -1756,7 +1758,9 @@ export type Event =
   | { type: 'CityFounded'; city: CityId; owner: PlayerId; name: string; at: Hex }
   | { type: 'CityGrew'; city: CityId; owner: PlayerId; population: number }
   | { type: 'CityStarved'; city: CityId; owner: PlayerId; population: number }
-  | { type: 'CityLiberated'; city: CityId; from: PlayerId; to: PlayerId; at: Hex }
+  | { type: 'CityLiberated'; city: CityId; from: PlayerId; to: PlayerId; at: Hex; by?: PlayerId }
+  /** Limited wars: a guard left its ally's freed city without an order. `at`: the city. `lost`: no tile was free, so it was disbanded. */
+  | { type: 'GuardLeft'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; city: CityId; city_owner: PlayerId; at: Hex; lost: boolean; why: 'Relieved' | 'Attacked' | 'AllianceEnded' }
   /** `decisive` (also on `CityRazed`): your team's blow took the last city of an empire eliminated this turn. Core decides it from the full log. */
   | { type: 'CityCaptured'; city: CityId; from: PlayerId; to: PlayerId; bounty?: number; decisive?: true }
   | { type: 'AthensCityCaptured'; city: CityId; from: PlayerId; to: PlayerId }

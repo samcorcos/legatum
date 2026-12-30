@@ -321,7 +321,7 @@ pub fn carried_damage(
         supporters.sort();
         let garrison = state
             .units_at(city.pos)
-            .find(|u| is_military(u.kind) && u.owner == city.owner && !supporters.contains(&u.id))
+            .find(|u| super::occupation::garrisons(state, city, u) && !supporters.contains(&u.id))
             .map(|u| u.id);
         let garrison_leaving = garrison.is_some_and(|g| leaving.contains(&g));
         // The front layer: the city's HP, or a garrison leaving a fallen city.
@@ -564,10 +564,9 @@ fn counterattack_spent(state: &GameState, target: Target, events: &[Event]) -> b
             (Target::Unit(id), Defender::City { city, .. }) => {
                 state.cities.get(city).is_some_and(|c| {
                     c.pos == *at
-                        && state
-                            .units
-                            .get(&id)
-                            .is_some_and(|u| u.pos == *at && u.owner == c.owner)
+                        && state.units.get(&id).is_some_and(|u| {
+                            u.pos == *at && super::occupation::garrisons(state, c, u)
+                        })
                 })
             }
             _ => false,
@@ -1248,7 +1247,7 @@ fn held_city(state: &GameState, unit: UnitId, target: Target) -> Option<CityId> 
     let city = state.cities.get(&c)?;
     let garrisoned = state
         .units_at(city.pos)
-        .any(|u| is_military(u.kind) && u.owner == city.owner);
+        .any(|u| super::occupation::garrisons(state, city, u));
     let ground = state
         .units
         .get(&unit)
@@ -1291,6 +1290,25 @@ pub fn resolve_ranged(
     events: &mut Vec<Event>,
 ) -> Vec<HeldShot> {
     let mut vision: BTreeMap<TeamId, Option<BitSet>> = BTreeMap::new();
+    if crate::limited_wars::enabled(state) {
+        let shots: Vec<(PlayerId, Hex)> = orders
+            .iter()
+            .filter(|(player, unit, target)| {
+                state.city_at(*target).is_some()
+                    && state
+                        .units
+                        .get(unit)
+                        .is_some_and(|u| u.moves_left > 0 && !u.acted)
+                    && {
+                        let v = vision.entry(state.team_of(*player)).or_default();
+                        ranged_target(state, *player, *unit, *target, v).is_ok()
+                    }
+            })
+            .map(|(player, _, target)| (*player, *target))
+            .collect();
+        super::occupation::step_aside_from_shots(state, &shots, events);
+        vision.clear();
+    }
     let mut fights = Vec::new();
     let mut held = Vec::new();
     let mut camps = Vec::new();
@@ -1412,7 +1430,7 @@ pub fn resolve_ranged(
 /// tile) drops the order and returns to its owner's decision cycle. The units standing on the
 /// city, including the one that moved in, are untouched; ordinary stacking rules govern any
 /// later move in.
-fn end_orders_into_city(state: &mut GameState, city_pos: Hex, captor: PlayerId) {
+pub(super) fn end_orders_into_city(state: &mut GameState, city_pos: Hex, captor: PlayerId) {
     let ended: Vec<UnitId> = state
         .units
         .values()
@@ -1431,6 +1449,24 @@ fn end_orders_into_city(state: &mut GameState, city_pos: Hex, captor: PlayerId) 
         u.blocked_turns = 0;
         u.attack_target = None;
         u.needs_orders = true;
+    }
+}
+
+/// Destroy every military unit hostile to `captor` in the city at `pos`.
+pub(super) fn destroy_garrison(
+    state: &mut GameState,
+    pos: Hex,
+    captor: PlayerId,
+    events: &mut Vec<Event>,
+) {
+    let doomed: Vec<UnitId> = state
+        .units_at(pos)
+        .filter(|u| is_military(u.kind) && hostile(state, captor, u.owner))
+        .map(|u| u.id)
+        .collect();
+    for id in doomed {
+        crate::limited_wars::note_loss(state, id, state.units[&id].owner, captor);
+        destroy_unit(state, id, events);
     }
 }
 
@@ -1476,6 +1512,10 @@ pub fn capture_city(
 
 /// One city's capture (`capture_city` without the fall of Constantinople).
 fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &mut Vec<Event>) {
+    if let Some(home) = super::occupation::freed_for(state, &state.cities[&city], captor) {
+        super::occupation::give_back(state, city, home, Some(captor), events);
+        return;
+    }
     // Pay once per city and captor, including a Celtic capture that immediately sacks it.
     let captive_from = if greece_captive_available(state, city, captor) {
         let from = state.cities[&city].owner;
@@ -1604,18 +1644,16 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
     // Occupation lock: the new record is the civ just taken from; none for a city its captor's
     // team is retaking, and barbarians never lock.
     // Limited wars: the record is the legal owner, so it survives a change of occupier, and a
-    // city retaken for its legal owner's team goes straight back to that empire.
+    // legal owner retaking its city has none. A friend's city never gets here (`freed_for`).
     let limited = crate::limited_wars::enabled(state);
     let legal = state
         .cities
         .get(&city)
         .and_then(|c| c.occupied_from.filter(|_| limited));
     let occupied_before = legal.is_some();
-    let liberated = legal.filter(|legal| state.team_of(captor) == state.team_of(*legal));
-    let keeper = liberated.unwrap_or(captor);
     let occupied_from = state.cities.get(&city).and_then(|c| {
         if occupied_before {
-            return legal.filter(|_| liberated.is_none());
+            return legal.filter(|legal| !state.same_team(captor, *legal));
         }
         (!captor.is_barbarian()
             && !c.owner.is_barbarian()
@@ -1653,7 +1691,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
     }
     c.walls_breached_by = None;
     c.occupied_from = occupied_from;
-    c.owner = keeper;
+    c.owner = captor;
     c.razing = false;
     c.governor_pick = None;
     c.forge_declined = false;
@@ -1677,21 +1715,13 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
     for i in 0..state.map.tiles.len() {
         if state.map.tiles[i].city == Some(city) {
             // A captured city keeps its improved land: the captor inherits it.
-            state.map.tiles[i].owner = Some(keeper);
+            state.map.tiles[i].owner = Some(captor);
         }
     }
-    if liberated.is_some() {
+    if legal == Some(captor) {
         crate::limited_wars::restore_capital(state, city);
     }
-    let doomed: Vec<UnitId> = state
-        .units_at(pos)
-        .filter(|u| is_military(u.kind) && hostile(state, captor, u.owner))
-        .map(|u| u.id)
-        .collect();
-    for id in doomed {
-        crate::limited_wars::note_loss(state, id, state.units[&id].owner, captor);
-        destroy_unit(state, id, events);
-    }
+    destroy_garrison(state, pos, captor, events);
     if bounty > 0 {
         state.player_mut(from).gold -= bounty;
         state.player_mut(captor).gold =
