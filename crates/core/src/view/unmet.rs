@@ -61,8 +61,30 @@ pub fn hide_unmet(view: &mut PlayerView) {
         .filter(|p| hidden(p.team))
         .map(|p| p.id)
         .collect();
-    // Only the Mongols build a landmark that isn't a Great Work, so other games skip the search for one.
+    let of_unmet = |p: PlayerId| unmet.contains(&p);
+    let ours: Vec<PlayerId> = (view.players.iter())
+        .filter(|p| p.team == view.team)
+        .map(|p| p.id)
+        .collect();
+    // The Yam Relay Station names the Mongols. On land we have not explored, its tile's owner would still mark the
+    // place. Only the Mongols build a landmark that isn't a Great Work, so other games skip the search for one, and
+    // the tiles are shared with the cache: copy them only when one changes.
     let mongols = (view.players.iter()).any(|p| hidden(p.team) && p.faction == Faction::Mongols);
+    let station = |t: &TileView| {
+        t.landmark.as_ref().is_some_and(|l| {
+            !crate::data::is_great_work(l.building)
+                && of_unmet(l.of)
+                && !t.owner.is_some_and(|o| ours.contains(&o))
+        })
+    };
+    if mongols && view.tiles.iter().any(station) {
+        for t in view.tiles.iter_mut().filter(|t| station(t)) {
+            t.landmark = None;
+            if !t.explored {
+                t.owner = None;
+            }
+        }
+    }
     let seats = Seats::new(view, &unmet);
     let cities = &view.cities;
     for p in view.players.iter_mut().filter(|p| hidden(p.team)) {
@@ -70,7 +92,6 @@ pub fn hide_unmet(view: &mut PlayerView) {
         let seen = cities.iter().filter(|c| seats.of(c.owner) == p.id).count() as u32;
         *p = guess.stand_in(p, seen);
     }
-    let of_unmet = |p: PlayerId| unmet.contains(&p);
     // Where a screen says "an unknown empire", the same seat stands for each of them: the first of the living with
     // the fewest VP. A city's founder never becomes its owner that way.
     let mut by_vp: Vec<(bool, u32, PlayerId)> = (view.players.iter())
@@ -181,12 +202,6 @@ pub fn hide_unmet(view: &mut PlayerView) {
     }
 
     // A mark or mission that names its people (the client's `hideUnmetLandmarks`), unless our team holds it.
-    let ours: Vec<PlayerId> = view
-        .players
-        .iter()
-        .filter(|p| p.team == me)
-        .map(|p| p.id)
-        .collect();
     let secret = |of: PlayerId, holder: PlayerId| of_unmet(of) && !ours.contains(&holder);
     view.missions.retain(|m| !of_unmet(m.player));
     view.great_works.retain(|g| !of_unmet(g.player));
@@ -220,10 +235,19 @@ pub fn hide_unmet(view: &mut PlayerView) {
         // They are listed by the empire whose mark it is.
         list.sort_by_key(|g| g.city);
     }
-    let cities_of_unmet: Vec<crate::CityId> = (view.cities.iter())
-        .filter(|c| of_unmet(c.owner))
-        .map(|c| c.id)
-        .collect();
+    // Our own price for an unmet empire's city is refused by name and counts guards we can't see
+    // (`app/src/buyCity.ts::myCityBuy`). Of what others would pay, the breakdown is on screen for our own cities only.
+    let city_of = |b: &crate::buy_city::CityBuyView, whose: &dyn Fn(PlayerId) -> bool| {
+        (view.cities.iter()).any(|c| c.id == b.city && whose(c.owner))
+    };
+    let buyer = view.me;
+    view.city_buys.retain(|b| {
+        if b.buyer == buyer {
+            !city_of(b, &of_unmet)
+        } else {
+            city_of(b, &|p| ours.contains(&p))
+        }
+    });
     // Explored land and an ally's borrowed sight show cities of empires we have not met. What marks one people's
     // work there stays hidden; Great Works anyone may build are public.
     // An empire that founded, lost or first held a city of someone else stays unnamed there.
@@ -295,6 +319,10 @@ pub fn hide_unmet(view: &mut PlayerView) {
     let named = |u: &UnitView| of_unmet(u.owner) || u.occupation_lock.is_some_and(of_unmet);
     if view.units.iter().any(named) {
         for u in view.units.iter_mut().filter(|u| named(u)) {
+            if of_unmet(u.owner) {
+                // A unit's card shows the moves it will have next turn, not what it had left.
+                u.moves_left = u.max_moves;
+            }
             u.owner = seats.of(u.owner);
             u.occupation_lock = u.occupation_lock.map(|p| unnamed(p, Some(u.owner)));
         }
@@ -304,11 +332,6 @@ pub fn hide_unmet(view: &mut PlayerView) {
             *p = unnamed(*p, None);
         }
     }
-    // Our own price for its city is refused by name and counts guards we can't see (`app/src/buyCity.ts::myCityBuy`).
-    // What another empire we know would pay is public.
-    let buyer = view.me;
-    view.city_buys
-        .retain(|b| b.buyer != buyer || !(cities_of_unmet.contains(&b.city)));
     for c in &mut view.campaigns {
         c.owner = seats.of(c.owner);
     }
@@ -320,19 +343,6 @@ pub fn hide_unmet(view: &mut PlayerView) {
     }
     for a in &mut view.air_contacts {
         a.owner = seats.of(a.owner);
-    }
-    let station = |t: &TileView| {
-        t.landmark.as_ref().is_some_and(|l| {
-            !crate::data::is_great_work(l.building)
-                && of_unmet(l.of)
-                && !t.owner.is_some_and(|o| ours.contains(&o))
-        })
-    };
-    // The tiles are shared with the cache: copy them only when one changes.
-    if mongols && view.tiles.iter().any(station) {
-        for t in view.tiles.iter_mut().filter(|t| station(t)) {
-            t.landmark = None;
-        }
     }
     let built = |t: &TileView| t.landmark.as_ref().is_some_and(|l| of_unmet(l.of));
     let moved = (seats.0.iter())
@@ -356,31 +366,37 @@ pub fn hide_unmet(view: &mut PlayerView) {
 }
 
 /// Which seat stands on the map for each unmet empire. The screens draw them all in one grey and never say which
-/// row of the score table owns a city, so the seats are handed out by what is in sight: the owner of the oldest
-/// known city gets the first seat, whoever it really is. One empire's land stays one empire's.
+/// row of the score table owns a city, so the seats are handed out by where things are: the owner of the first known
+/// city by position gets the first seat, whoever it really is. One empire's land stays one empire's.
+///
+/// Never order by city or unit number: a new game numbers them in seat order.
 struct Seats(Vec<(PlayerId, PlayerId)>);
 
 impl Seats {
     fn new(view: &PlayerView, unmet: &[PlayerId]) -> Self {
-        // A mark of an empire we know is on every screen, with its city, even on unexplored land.
-        let goals = (view.colonias.iter())
-            .chain(&view.royal_tombs)
-            .chain(&view.tomb_sites)
-            .map(|g| (g.of, g.holder, g.city));
-        let halls = (view.courier_halls.iter()).map(|g| (g.of, g.holder, g.city));
-        let diwans = (view.imperial_diwans.iter()).map(|g| (g.of, g.holder, g.city));
-        // A station's holder owns its tile, not always its city, so the place in the list tells the two apart.
-        let held: Vec<(PlayerId, (crate::CityId, usize))> = (goals.chain(halls).chain(diwans))
-            .filter(|(of, ..)| !unmet.contains(of))
-            .enumerate()
-            .map(|(i, (_, holder, city))| (holder, (city, i + 1)))
+        // A mark of an empire we know is on every screen, even on unexplored land. Its holder owns its tile and not
+        // always its city, so the list and the builder tell two marks of one place apart.
+        let goals = [&view.colonias, &view.royal_tombs, &view.tomb_sites];
+        let goals = (goals.into_iter().zip(1u8..))
+            .flat_map(|(list, n)| list.iter().map(move |g| (g.holder, Some(g.at), n, g.of)));
+        let halls = (view.courier_halls.iter()).map(|g| (g.holder, g.tile, 4, g.of));
+        let diwans = view.imperial_diwans.iter().map(|g| {
+            let city = view.cities.iter().find(|c| c.id == g.city);
+            (g.holder, city.map(|c| c.pos), 5, g.of)
+        });
+        let held: Vec<_> = (goals.chain(halls).chain(diwans))
+            .filter(|(.., of)| !unmet.contains(of))
+            .map(|(holder, at, list, of)| (holder, (at.is_none(), at, list, of)))
             .collect();
         // Its first city, tile, unit or remembered aircraft we know of.
         let first = |p: PlayerId| {
-            let city = (view.cities.iter().map(|c| (c.owner, (c.id, 0))))
-                .chain(held.iter().copied())
-                .filter(|(owner, _)| *owner == p)
-                .map(|(_, id)| id)
+            let city = (view.cities.iter().filter(|c| c.owner == p))
+                .map(|c| (false, Some(c.pos), 0, PlayerId(0)))
+                .chain(
+                    held.iter()
+                        .filter(|(holder, _)| *holder == p)
+                        .map(|(_, mark)| *mark),
+                )
                 .min();
             let tile = if city.is_none() {
                 let code = u16::from(p.0);
@@ -388,12 +404,14 @@ impl Seats {
             } else {
                 None
             };
-            let units = view.units.iter().map(|u| (u.owner, u.id));
-            let threats = view.observed_threats.iter().map(|t| (t.owner, t.unit));
-            let unit = (units.chain(threats))
-                .filter(|(owner, _)| *owner == p)
-                .map(|(_, id)| id)
-                .min();
+            // Two units may share a tile, so the place in the list comes last.
+            let units = (view.units.iter().enumerate())
+                .filter(|(_, u)| u.owner == p)
+                .map(|(i, u)| (u.pos, 0, u.kind, i));
+            let threats = (view.observed_threats.iter().enumerate())
+                .filter(|(_, t)| t.owner == p)
+                .map(|(i, t)| (t.pos, view.turn.saturating_sub(t.seen_turn) + 1, t.kind, i));
+            let unit = units.chain(threats).min();
             let air = view.air_contacts.iter().position(|a| a.owner == p);
             // `None` sorts first, so ask what is missing before which it is.
             let known = (city.is_none(), city, tile.is_none(), tile);

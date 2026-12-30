@@ -810,3 +810,152 @@ fn a_captured_station_does_not_say_which_unmet_empire_holds_it() {
         assert!(brain_views(&s).iter().all(|v| holder(v) == PlayerId(real)));
     }
 }
+
+/// A new game numbers cities and units in seat order, so the first number belongs to the first seat. The seat we are
+/// shown goes by place.
+#[test]
+fn the_numbers_of_a_new_game_do_not_say_who_holds_a_capital() {
+    use crate::{Hex, UnitKind};
+    // Every seat founds in turn, as in `new_game`. Only the places of seats 2 and 3 differ.
+    let start = |two: i32, three: i32, seen: &[i32]| {
+        let mut setup = GameSetup::all_ai(7);
+        setup.players.truncate(5);
+        setup.players[3].faction = setup.players[2].faction;
+        let map = crate::state::Map::new(60, 12, crate::Terrain::Grassland);
+        let mut s = crate::game::blank_game(&setup, map);
+        for (seat, x) in [2, 20, two, three, 56].into_iter().enumerate() {
+            let (at, seat) = (Hex::from_offset(x, 5), PlayerId(seat as u8));
+            let settler = crate::game::spawn_unit(&mut s, seat, UnitKind::Settler, at);
+            crate::rules::cities::found_city(&mut s, settler, &mut Vec::new()).unwrap();
+            crate::game::spawn_unit(&mut s, seat, UnitKind::Spearman, at);
+        }
+        for x in seen {
+            crate::game::spawn_unit(&mut s, MET, UnitKind::Scout, Hex::from_offset(*x, 7));
+        }
+        set_state(&mut s, 0, 1, RelationState::Alliance);
+        crate::visibility::update_explored(&mut s);
+        crate::missions::fixture::score(&mut s, PlayerId(2), 5);
+        let d = s.diplomacy.as_mut().unwrap();
+        d.contacts = Some(Default::default());
+        d.meet(TeamId(0), TeamId(1));
+        s
+    };
+    let shown = |v: &PlayerView, x: i32| {
+        let at = Hex::from_offset(x, 5);
+        let city = v.cities.iter().find(|c| c.pos == at).unwrap().owner;
+        let guard = v.units.iter().find(|u| u.pos == at).unwrap().owner;
+        assert_eq!(city, guard);
+        city
+    };
+    // Both capitals in sight, then only one.
+    for seen in [vec![28, 35], vec![28]] {
+        let (a, b) = (start(28, 35, &seen), start(35, 28, &seen));
+        for x in &seen {
+            assert_ne!(
+                shown(&player_view(&a, ME), *x),
+                shown(&player_view(&b, ME), *x)
+            );
+            for (a, b) in brain_views(&a).iter().zip(&brain_views(&b)) {
+                assert_eq!(shown(a, *x), shown(b, *x));
+            }
+        }
+        for (mut s, real) in [(a, PlayerId(2)), (b, PlayerId(3))] {
+            s.diplomacy
+                .as_mut()
+                .unwrap()
+                .meet_all(&[TeamId(0), TeamId(2), TeamId(3)]);
+            assert!(brain_views(&s).iter().all(|v| shown(v, 28) == real));
+        }
+    }
+}
+
+/// An unexplored tile has an owner in the view only because a landmark stands there.
+#[test]
+fn a_hidden_station_leaves_no_trace_on_unexplored_land() {
+    let a = game(Faction::Mongols);
+    let seen = player_view(&a, ME);
+    let at = (seen.tiles.iter().zip(&a.map.tiles))
+        .position(|(seen, real)| !seen.explored && real.owner == Some(PlayerId(3)))
+        .or_else(|| seen.tiles.iter().position(|t| !t.explored))
+        .unwrap();
+    let mut b = a.clone();
+    b.map.tiles[at].owner = Some(PlayerId(3));
+    b.map.tiles[at].landmark = Some(crate::landmarks::Landmark {
+        building: crate::BuildingKind::YamRelayStation,
+        city: crate::CityId(99),
+        of: UNMET,
+    });
+    assert_eq!(
+        player_view(&b, ME).tiles[at].owner,
+        Some(PlayerId(3)),
+        "the leak it guards"
+    );
+    for (a, b) in brain_views(&a).iter().zip(&brain_views(&b)) {
+        assert_eq!(b.tiles[at].owner, None);
+        assert_eq!(a.tiles.packed_owners(), b.tiles.packed_owners());
+        assert!(a == b, "something else tells them apart");
+        let mut again = b.clone();
+        super::unmet::hide_unmet(&mut again);
+        assert!(*b == again, "hiding twice changed something");
+    }
+}
+
+/// A Byzantium we know could buy a grey city. The screen shows its price at most, and the row counts guards we can't
+/// see.
+#[test]
+fn a_price_offered_by_another_empire_shows_no_hidden_guards() {
+    let with = |guard: bool| {
+        let mut s = two_grey_cities(2, 3);
+        s.units.retain(|_, u| u.kind != crate::UnitKind::Scout);
+        s.player_mut(MET).faction = Faction::Byzantium;
+        s.player_mut(MET).gold = 100_000;
+        s.cities
+            .values_mut()
+            .find(|c| c.owner == UNMET)
+            .unwrap()
+            .is_capital = false;
+        s.cities
+            .values_mut()
+            .find(|c| c.owner == UNMET)
+            .unwrap()
+            .original_capital = false;
+        let near = s.cities.values().find(|c| c.owner == MET).unwrap().id;
+        for x in 21..27 {
+            let tile = &mut s.map.tiles[(5 * 60 + x) as usize];
+            tile.owner = Some(MET);
+            tile.city = Some(near);
+        }
+        if guard {
+            let beside = crate::Hex::from_offset(29, 5);
+            crate::game::spawn_unit(&mut s, UNMET, crate::UnitKind::Spearman, beside);
+        }
+        crate::visibility::update_explored(&mut s);
+        s
+    };
+    let (a, b) = (with(false), with(true));
+    let raw = |s: &GameState| player_view(s, ME).city_buys;
+    assert!(raw(&a).iter().any(|r| r.buyer == MET));
+    assert_ne!(raw(&a), raw(&b), "the leak it guards");
+    for (a, b) in brain_views(&a).iter().zip(&brain_views(&b)) {
+        assert!(a.city_buys.is_empty());
+        assert!(a == b, "something else tells them apart");
+    }
+}
+
+#[test]
+fn a_unit_of_an_unmet_empire_does_not_show_the_moves_it_has_left() {
+    let a = two_grey_cities(2, 3);
+    let mut b = a.clone();
+    for u in b.units.values_mut().filter(|u| u.owner == UNMET) {
+        u.moves_left = 0;
+    }
+    assert_ne!(
+        player_view(&a, ME).units,
+        player_view(&b, ME).units,
+        "the leak it guards"
+    );
+    assert_eq!(
+        brain_views(&a).map(|v| v.units),
+        brain_views(&b).map(|v| v.units)
+    );
+}
