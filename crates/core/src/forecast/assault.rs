@@ -817,7 +817,7 @@ pub(super) fn project(
                 && out.population > 0
         })
         .and_then(|u| u.occupation_lock)
-        .or_else(|| super::freed_for(view, city).filter(|_| out.captured));
+        .or_else(|| city.freed_for.filter(|_| out.captured));
     Some(CityAssaultForecast {
         liberated_to,
         garrison_at_risk: view.rule_experiments.limited_wars

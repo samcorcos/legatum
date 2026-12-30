@@ -961,7 +961,7 @@ pub fn fight_card(
     // A friend's city goes back to them, so nothing a capture brings applies.
     let freed_for = city
         .filter(|_| captures && !destroyed)
-        .and_then(|c| legatum_core::forecast::freed_for(view, c))
+        .and_then(|c| c.freed_for)
         .map(|home| with_the(&empire_if_met(view, home)));
     let mut head = headline(&Ends {
         win: win >= 100,

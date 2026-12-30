@@ -751,15 +751,10 @@ pub fn forecast_attack_mode_quiet(
     forecast_attack_mode_inner::<false>(view, attacker, target, mode)
 }
 
-/// The friend `city` goes back to, whole, if the viewer takes it (`occupation::freed_for`), unless
-/// a War on that friend is queued.
-pub fn freed_for(view: &PlayerView, city: &crate::view::CityView) -> Option<PlayerId> {
-    city.freed_for.filter(|home| !view.at_war(view.me, *home))
-}
-
-/// Whether the viewer can't keep `city`: it frees it for a friend, or retakes its own by law.
+/// Limited wars: taking `city` sends it home whole, to a legal owner the viewer is not at War
+/// with (`limited_wars::liberates`).
 pub fn returns_home(view: &PlayerView, city: &crate::view::CityView) -> bool {
-    city.occupied_from == Some(view.me) || freed_for(view, city).is_some()
+    (city.occupied_from).is_some_and(|legal| !view.at_war(view.me, legal))
 }
 
 /// Whether taking `city` burns it: the viewer's Celtic sack (`battle::capture_city`).

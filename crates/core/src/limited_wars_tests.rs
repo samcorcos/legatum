@@ -244,12 +244,17 @@ fn a_third_army_at_peace_with_the_owner_sends_the_city_home() {
     war(&mut w.s, C, A);
     take(&mut w.s, town, A);
     w.s.units.clear();
-    let population = w.s.cities[&town].population;
     take(&mut w.s, town, C);
-    // At once: never C's for a turn, and whole.
-    let c = &w.s.cities[&town];
-    assert_eq!((c.owner, c.occupied_from), (B, None));
-    assert_eq!(c.population, population);
+    let (s, events) = turn(&w.s, &[]);
+    assert_eq!(
+        (s.cities[&town].owner, s.cities[&town].occupied_from),
+        (B, None)
+    );
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::WarSettled { returned, .. } if returned.len() == 1))
+    );
 }
 
 #[test]

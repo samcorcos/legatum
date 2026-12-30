@@ -1558,7 +1558,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
         && !rules.rule_off(FactionRule::CeltsNoKeep)
         && !own_founding
         && !is_orig_cap
-        && !crate::limited_wars::retakes(state, city, captor)
+        && !crate::limited_wars::liberates(state, city, captor)
     {
         let Some(victim) = state.cities.get(&city) else {
             return;

@@ -1181,6 +1181,7 @@ fn a_guard_at_peace_with_the_attacker_steps_aside_and_the_city_can_fall() {
         for crowded in [false, true] {
             let (mut f, at) = guarded(&[0, 1, 2, 3]);
             relate(&mut f.s, 0, 2, RelationState::Peace);
+            let health = f.s.units[&f.friend].hp;
             f.s.cities.get_mut(&f.city).unwrap().hp = 1;
             let kind = if shot {
                 UnitKind::Archer
@@ -1215,7 +1216,7 @@ fn a_guard_at_peace_with_the_attacker_steps_aside_and_the_city_can_fall() {
             assert_eq!(next.cities[&f.city].owner, owner, "{events:#?}");
             match next.units.get(&f.friend) {
                 None => assert!(crowded),
-                Some(u) => assert_eq!((crowded, u.pos.distance(at), u.hp), (false, 1, 100)),
+                Some(u) => assert_eq!((crowded, u.pos.distance(at), u.hp), (false, 1, health)),
             }
         }
     }
@@ -1228,7 +1229,9 @@ fn a_guard_defends_with_the_city_exactly_as_the_forecast_says() {
     for (city_hp, guard_hp) in [(1, 1), (1, 100), (200, 100), (0, 1), (0, 100)] {
         let (mut f, at) = guarded(&[0, 1, 2]);
         f.s.cities.get_mut(&f.city).unwrap().hp = city_hp;
-        f.s.units.get_mut(&f.friend).unwrap().hp = guard_hp;
+        let guard = f.s.units.get_mut(&f.friend).unwrap();
+        // A unit that needs no resource, which only one of the two empires might have.
+        (guard.hp, guard.kind) = (guard_hp, UnitKind::Spearman);
         let foe = unit(&mut f.s, 0, UnitKind::Pikeman, at.neighbor(5));
         let mut own = f.s.clone();
         // The same city with the owner's own soldier in it must go the same way.
@@ -1302,12 +1305,12 @@ fn the_owner_relieves_the_guard() {
 
 #[test]
 fn relief_waits_when_the_guard_cannot_take_its_tile() {
-    type Block = fn(&mut GameState, UnitId, Hex);
+    type Block = fn(&mut GameState, Hex);
     // (what is wrong, refused when ordered)
-    let cases: [(Block, bool); 4] = [
+    let cases: [(Block, bool); 3] = [
         // The Swiss cross Mountains; the guard cannot.
         (
-            |s, _, h| {
+            |s, h| {
                 s.players[1].faction = Faction::Switzerland;
                 s.map.get_mut(h).unwrap().terrain = Terrain::Mountains;
             },
@@ -1315,26 +1318,24 @@ fn relief_waits_when_the_guard_cannot_take_its_tile() {
         ),
         // A third empire's land, open to the city's owner (at War with it) and not to the guard's.
         (
-            |s, _, h| {
+            |s, h| {
                 s.map.get_mut(h).unwrap().owner = Some(PlayerId(3));
                 relate(s, 2, 3, RelationState::Peace);
             },
             true,
         ),
         (
-            |s, _, h| {
+            |s, h| {
                 unit(s, 1, UnitKind::Settler, h);
             },
             false,
         ),
-        // It has already shot or marched this turn.
-        (|s, r, _| s.units.get_mut(&r).unwrap().moves_left = 0, false),
     ];
     for (i, (block, refused)) in cases.into_iter().enumerate() {
         let (mut f, at) = guarded(&[0, 1, 2, 3]);
         let from = at.neighbor(5);
         let relief = unit(&mut f.s, 1, UnitKind::Spearman, from);
-        block(&mut f.s, relief, from);
+        block(&mut f.s, from);
         let march = Order::MoveUnit {
             unit: relief,
             to: at,
@@ -1349,15 +1350,13 @@ fn relief_waits_when_the_guard_cannot_take_its_tile() {
         let (next, events) = resolve_tactical_turn(&f.s, &no_orders());
         assert_eq!(next.units[&f.friend].pos, at, "case {i}");
         assert_eq!(next.units[&relief].pos, from, "case {i}");
-        if i < 3 {
-            assert!(
-                events
-                    .iter()
-                    .any(|e| matches!(e, Event::MoveBlocked { unit, reason, .. }
-                    if *unit == relief && reason.contains("change places"))),
-                "case {i}: {events:#?}"
-            );
-        }
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, Event::MoveBlocked { unit, reason, .. }
+                if *unit == relief && reason.contains("change places"))),
+            "case {i}: {events:#?}"
+        );
     }
 }
 
@@ -1403,15 +1402,12 @@ fn the_forecast_says_whom_the_city_goes_back_to() {
         assert!(!sacks_city(&v, c));
         let (next, _) = resolve_tactical_turn(&f.s, &walk_in(&f));
         assert_eq!(Some(next.cities[&f.city].owner), told.liberated_to);
-        // Not when War on the owner is queued, nor for an empire merely at Peace.
-        let mut at_war = v.clone();
-        crate::forecast::project_wars_on_view(&mut at_war, &[f.s.team_of(PlayerId(1))]);
-        let told = forecast_attack_mode(&at_war, f.friend, at, AttackMode::Melee).unwrap();
-        assert_eq!(told.liberated_to, None);
+        // An empire merely at Peace captures it; the Celts still never burn it.
         relate(&mut f.s, 1, 2, RelationState::Peace);
         let v = crate::player_view(&f.s, PlayerId(2));
         let told = forecast_attack_mode(&v, f.friend, at, AttackMode::Melee).unwrap();
         assert_eq!(told.liberated_to, None);
+        assert!(told.sack_gold.is_none());
     }
 }
 

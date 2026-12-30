@@ -144,7 +144,7 @@ impl Planner<'_> {
 
     /// Limited wars: whether taking `city` only frees it for its legal owner, so we keep nothing.
     pub(crate) fn frees_city(&self, city: &CityView) -> bool {
-        legatum_core::forecast::freed_for(self.view(), city).is_some()
+        city.freed_for.is_some()
     }
 
     /// Gold the Celtic AI expects a capture to bring: 60 per population, the exact amount the

@@ -55,7 +55,7 @@ it('the hover hint and the touch card say it too, with no Declare War button', (
       inspectorRef={createRef()} lens="default" scoreUnit={null as never} siteAt={() => null as never} inspectedSite={null} canPing={false} clickHex={() => {}} confirmOrder={() => {}} />;
   }
   const ui = render(<Cards hover={{ hex: harmonia }} />);
-  expect(screen.getByRole('status').textContent).toBe(refusal);
+  expect(screen.getByRole('status', { hidden: true }).textContent).toBe(refusal);
   ui.rerender(<Cards hover={null} />);
   act(() => {
     setTapPreview({ unit: unit.id, seat: 0, turn: view.turn, mode: 'normal', target: harmonia });

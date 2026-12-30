@@ -1428,7 +1428,7 @@ fn pressing_line(
     if let Some((l, why)) = no_war.clone().filter(|_| buy.is_none()) {
         return (Some(l), Some(why));
     }
-    if let Some(home) = legatum_core::forecast::freed_for(view, city) {
+    if let Some(home) = city.freed_for {
         let home = with_the(&empire(view, home));
         return say(line(Tone::Good, format!("Taking it returns it to {home}")));
     }

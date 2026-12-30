@@ -1623,8 +1623,7 @@ impl Planner<'_> {
         let supply_gain = supply_gain * self.decisions.supply_value_percent / 100;
         let supply_loss = supply_loss * self.decisions.supply_value_percent / 100;
         // Limited wars: a city freed for a friend hurts its holder and adds nothing to our team.
-        let given_away =
-            legatum_core::forecast::freed_for(v, city).is_some_and(|home| !v.same_team(v.me, home));
+        let given_away = city.freed_for.is_some_and(|home| !v.same_team(v.me, home));
         // A capture after a holder's countdown ends comes too late to matter: it has won.
         let in_time = crate::hold::rival_hold_of(v, owner)
             .is_none_or(|h| f.turns.max(1) <= h.turns_left as i32);
