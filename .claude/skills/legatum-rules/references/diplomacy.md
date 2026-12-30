@@ -396,16 +396,36 @@ says whether it is on.
     `ceil(ask / trade_gpt_value(1))` GPT (when bounded by `1..=MAX_DEAL_GPT` and the buyer's public economy proxy
     covers it); and multi-unit surplus is spread across distinct buyers with at most one trade offer per buyer per
     3-turn window.
-  - **Hard Layer 1 late Peace override (`crates/ai/src/search/win_plan.rs::refine_diplomacy`, updated 2026-12-29 / #3937):**
+  - **Hard Layer 1 late Peace override (`crates/ai/src/search/win_plan.rs::refine_diplomacy`, updated 2026-12-30 / #3937):**
     applies `dogpile_peace` equally across all 13 factions (removing the old hardcoded 11-faction list that omitted Athens
     and Egypt) when facing `>= 2` distinct living enemy **teams** under actual active-war military danger (threatened or
     damaged own cities/walls, or visible active-war enemy military units within 5 hexes — never `base.values[6] < 0`
     from an unrelated neutral/ally military leader). All late Peace overrides (including `byz_cap_threatened`, which retains
     Byzantium's 6-hex Constantinople-collapse check, and `ctx.my_hold`)
     require `prop.settlement.is_none()` (never silently accepting Limited Wars city-ceding settlements), refuse overriding
-    against a proposer holding victory, within 3 VP of its target, or matching `pact.target`, and refuse overriding to
-    abandon a direct living ally visibly endangered by `prop.from` unless we ourselves are collapsing (`ctx.threatened_cities > 0`,
-    `byz_cap_threatened`, or own capital damaged / enemy within 3 hexes).
+    against a proposer holding victory, within 3 VP of its target, or matching `pact.target`, refuse overriding a declined
+    Peace on a fresh war we declared or voluntarily joined (`war_age < 5` and `declarers.contains(&view.team)`) unless
+    `byz_cap_threatened`, `ctx.my_hold`, or `own_cap_collapsing` holds (victims and defensive auto-joiners keep the
+    override), and refuse overriding to abandon a direct living ally visibly endangered by `prop.from` unless we ourselves
+    are collapsing (`ctx.threatened_cities > 0`, `byz_cap_threatened`, or own capital damaged / enemy within 3 hexes).
+  - **Hard fresh-war commitment and deterministic coalition/Victory-Hold Peace guard (`crates/ai/src/{diplomacy,runaway,settlement}.rs`, 2026-12-30 / #3937):**
+    on Hard, wars we declared or voluntarily joined via Call to Arms or a launched Coalition Pact
+    (`r.declarers.contains(&v.team)`, never victims or defensive auto-joiners) carry a decaying `fresh_war_peace_penalty`
+    (`-25` at `age <= 2`, `-15` at `age 3`, `-10` at `age 4`, `0` at `age >= 5`) applied outside `plan_peace`'s `floor.max`
+    (with `mission_peace` `+60` also outside `floor.max` so an active Peace mission still clears, and calibrated so real
+    extortion tribute up to `TRIBUTE_MAX = 250` can clear). The penalty is exempt when `endangered_by`,
+    `severe_war_reversal`, `collapsing`, `city_falling_to`, `own_hold`, `rome_walled_peace`,
+    `rome_walled_no_siege_peace`, or `coalition_disengage` holds. In the same fresh chosen wars (`age < 5`),
+    `settle_pull` (`"settle to face the leader"`) is suppressed unless `collapsing`, while `"separate alliance peace"`
+    (`+15`) stays untouched. Separately, `runaway.rs::coalition_pact_or_hold_refuses_peace` deterministically refuses
+    Peace (outgoing, incoming, and across all Gold/GPT deal terms via `TreatyVeto::Private`, taking precedence over
+    `rome_walled_peace` and `rome_walled_no_siege_peace` while preserving the walled exit for ordinary wars) against a
+    launched coalition `pact.target` for `< 8` turns of war and throughout any active rival `VictoryHold`, without
+    relying on seeded `wary_draw` rolls, escaping only on `city_falling_to(other)` or `collapsing()` (or
+    `team_collapsing()` across all Limited Wars Peace paths so teammates' cities and defenders are counted
+    consistently). Under Limited Wars, `settlement.rs::settlement_vetoed` applies `coalition_pact_or_hold_active`
+    with `team_collapsing()` able to lift the launched-pact check, while its separate `rival_hold_of` check still
+    vetoes city settlements even under team collapse, and core's forced weariness Peace is preserved.
   - The proxies (`proxy_playbook/` v6–v8, sim benchmarks; deals are on except with `--proxy-start war`) still decline Open Borders, offers that ask
     them for Gold, and resource leases.
   - **"What would it take?" quote** (`crates/ai/src/deals.rs::suggest_deal_gold`, `suggest_deal_gold_with_resources`, `suggest_deal_gold_with_food`,
