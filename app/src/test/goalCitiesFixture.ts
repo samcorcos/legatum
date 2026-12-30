@@ -36,7 +36,7 @@ export function goalCitiesFixture(mode: GoalCityMode) {
   const factions: Faction[] = third ? ['Egypt', 'Rome', 'Sparta'] : rival ? ['Sparta', goal, rome ? 'Egypt' : 'Rome'] : [goal, 'Sparta', rome ? 'Egypt' : 'Rome'];
   const setup = makeStandardSetup('99126', factions[0], factions[1], 'Ada', 'Rival');
   setup.width = 30; setup.height = 14;
-  setup.players = setup.players.slice(0, 3).map((p, i) => ({ ...p, team: i, is_human: i === 0, faction: factions[i], name: ['Ada', 'Marrow', 'Hive'][i] }));
+  setup.players = setup.players.slice(0, 3).map((p, i) => ({ ...p, team: i, is_human: true, faction: factions[i], name: ['Ada', 'Marrow', 'Hive'][i] }));
   const s = createState(setup);
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
   s.terrain.fill('Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
@@ -53,6 +53,8 @@ export function goalCitiesFixture(mode: GoalCityMode) {
   client.load(JSON.stringify(s));
   client.endTurn(Object.fromEntries([0, 1, 2].map((p) => [p, s.units.filter((u) => u.owner === p).map((u) => ({ type: 'FoundCity' as const, unit: u.id }))])));
   const f = client.debugState();
+  // The rivals become AIs only now: an AI would take its Settlers to sites of its own.
+  for (const p of [1, 2]) { f.players[p].isHuman = false; f.setup.players[p].is_human = false; }
   f.turn = 40;
   meetAll(f);
   for (const r of f.diplomacy!.relations) r.state = 'Peace';
