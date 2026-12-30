@@ -5,7 +5,7 @@
 use legatum_core::kind_set::KindSet;
 use legatum_core::stockpile::{COST, bought_build, gross, has_input, works_inputs, works_take};
 use legatum_core::view::ProductionOption;
-use legatum_core::{BuildingKind, Order, PlayerView, ProductionItem, SupplyKind, TechId, industry};
+use legatum_core::{Order, PlayerView, ProductionItem, SupplyKind, TechId, industry};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
@@ -345,6 +345,7 @@ fn spend(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, Stock) {
 mod tests {
     use super::*;
     use crate::fixture::{ME, ViewBuilder, off, stockpile};
+    use legatum_core::BuildingKind;
     use legatum_core::{CityId, UnitId, UnitKind};
 
     fn view(iron: i32) -> PlayerView {

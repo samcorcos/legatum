@@ -838,7 +838,7 @@ impl<'a> SimCity<'a> {
         self.buildings.push(building);
     }
 
-    fn has_working_factory(&self, view: &PlayerView) -> bool {
+    fn has_working_factory(&self) -> bool {
         self.view.detail.as_ref().is_some_and(|d| d.resistance == 0)
             && !self.occupied
             && data::has_building(&self.buildings, BuildingKind::Factory)
@@ -2281,7 +2281,7 @@ fn sim_start_blocked(
 }
 
 fn lacks_plant_factory(view: &PlayerView, sim: &SimCity<'_>, item: ProductionItem) -> bool {
-    view.rule_experiments.industry && item == industry::PLANT && !sim.has_working_factory(view)
+    view.rule_experiments.industry && item == industry::PLANT && !sim.has_working_factory()
 }
 
 /// Mirrors `legatum_core::rules::cities::advance_queue`.
@@ -2375,7 +2375,7 @@ fn raze_forecast_internal(
     candidate_rebase: Option<(CityId, CityId)>,
     check_aircraft_list: bool,
 ) -> RazeForecast {
-    if city.owner != view.me || !effective_razing(view, city, orders) {
+    if city.owner != view.me || !effective_razing(city, orders) {
         return RazeForecast::Survives;
     }
 
@@ -3255,7 +3255,11 @@ fn raze_forecast_internal(
                 && faction == Faction::Egypt
                 && view.rule_experiments.egypt_construction();
             let sim = sim_cities.get_mut(&c.id).expect("own city");
+            let before = sim.producing;
             sim.schedule_governor(d.governor_next, egypt);
+            if sim.producing != before {
+                stock.set_build(c.id, sim.producing);
+            }
         }
     }
 
@@ -3409,7 +3413,7 @@ fn raze_forecast_internal(
                 .iter()
                 .filter_map(|c| {
                     let sim = &sim_cities[&c.id];
-                    let working_factory = sim.has_working_factory(view);
+                    let working_factory = sim.has_working_factory();
                     if !working_factory || sim.steel_diverted() || c.occupation_lock.is_some() {
                         return None;
                     }

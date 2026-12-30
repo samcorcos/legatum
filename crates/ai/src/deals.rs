@@ -4366,18 +4366,16 @@ mod tests {
     #[test]
     fn every_requested_resource_term_counts_as_already_incoming() {
         let mut s = peaceful_deals_game(2);
-        // One unsupplied Forge: the first Iron is worth buying, the second is not.
-        let city = s.cities.values_mut().find(|c| c.owner == PlayerId(0));
-        let buildings = &mut city.unwrap().buildings;
-        buildings.insert(legatum_core::BuildingKind::Forge);
-        legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+        // Iron for everything it wants but one use.
+        let wanted = iron_wanted(&s, PlayerId(0));
+        hold(&mut s, PlayerId(0), SupplyKind::Iron, wanted - COST);
         visibility::update_explored(&mut s);
         let mut v = player_view(&s, PlayerId(0));
-        assert!(planner(&v).resource_buy_gold(Resource::Iron, 2) > 0);
+        assert!(planner(&v).resource_buy_gold(Resource::Iron, COST) > 0);
 
         let term = |resource| ResourceTerm {
             resource,
-            amount: -1,
+            amount: -COST,
         };
         let mut request = peace_from_enemy(0);
         request.proposer = PlayerId(0);
@@ -4391,7 +4389,7 @@ mod tests {
         }
         for terms in requests {
             v.diplomacy.proposals[0].resources = terms.clone();
-            let bid = planner(&v).resource_buy_gold(Resource::Iron, 2);
+            let bid = planner(&v).resource_buy_gold(Resource::Iron, COST);
             assert_eq!(bid, 0, "the Iron is already requested: {terms:?}");
         }
     }
