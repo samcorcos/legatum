@@ -217,7 +217,7 @@ class Vehicle:
         return (np.asarray(p, float) - [0, self.look["middle"], 0]) * self.k
 
     # ---- plates
-    def plate(self, name, pts, out, marks=(), pair=False, shade=1.0):
+    def plate(self, name, pts, out, marks=(), pair=False, shade=1.0, exposed=False):
         """A flat plate with a picture of its own. `pts` go round it; `out` is about the way it faces. `pair` adds the other side."""
         assert name not in self.sheet.shared, f"{name} is already a picture that parts share"
         p = self.map(pts)
@@ -245,7 +245,7 @@ class Vehicle:
         def pixel(q):
             q = self.map(q)
             return (np.array([q @ u, q @ v]) - low) * k + 2
-        self.sheet.add(name, *size, lambda X, Y, rng, free: self.painted(X, Y, rng, free, place, pixel, poly, n, marks, shade))
+        self.sheet.add(name, *size, lambda X, Y, rng, free: self.painted(X, Y, rng, None if exposed else free, place, pixel, poly, n, marks, shade))
         uv = self.sheet.at(name, *poly.T)
         f = [(0, i, i + 1) for i in range(1, len(p) - 1)]
         one = Solid()
@@ -272,7 +272,8 @@ class Vehicle:
         for mark in marks:
             c = mark(c, X, Y, pixel, k, look)
         c = mix(c, look["pale"], line(inside - 0.9, 0.7, 1.1) * np.clip(1.7 * noise(X.shape, 9, rng) - 0.45, 0, 1) * 0.6)
-        c *= (0.42 + 0.58 * free(p, np.broadcast_to(n, p.shape)) ** 0.8)[..., None]
+        if free is not None:
+            c *= (0.42 + 0.58 * free(p, np.broadcast_to(n, p.shape)) ** 0.8)[..., None]
         return c * (shade * (1 + (look["sun"] - 1) * np.clip((n[2] - 0.3) / 0.6, 0, 1)))
 
     # ---- small parts
@@ -700,7 +701,9 @@ def turret_of_the_tank(m):
                 bolts((side * 0.09, 2.08, 2.47), (side * 0.82, 2.08, 2.47), 5), bolts((side * 0.09, 2.87, 2.47), (side * 0.82, 2.87, 2.47), 5)])
             for a, b in (((x0, 2.0), (x1, 2.0)), ((x1, 2.0), (x1, 2.95)), ((x0, 2.95), (x1, 2.95))):
                 m.plate("lidrim", [(*a, 2.42), (*b, 2.42), (*b, 2.47), (*a, 2.47)], (a[0] + b[0] - side * 0.91, a[1] + b[1] - 4.95, 0), shade=0.8)
-            m.plate("lidfoot", [(x0, 2.0, 2.42), (x1, 2.0, 2.42), (x1, 2.95, 2.42), (x0, 2.95, 2.42)], (0, 0, -1), shade=0.5)
+            # In flight the reverse is exposed steel. Give it its own rivets and the light of open sky.
+            m.plate("lidfoot", [(x0, 2.0, 2.42), (x1, 2.0, 2.42), (x1, 2.95, 2.42), (x0, 2.95, 2.42)], (0, 0, -1), [
+                bolts((x0, 2.08, 2.42), (x1, 2.08, 2.42), 5), bolts((x0, 2.87, 2.42), (x1, 2.87, 2.42), 5)], exposed=True)
 
     # The gun with its shield: a thick sleeve, the fume chest halfway, the sight collar at the muzzle.
     z = 1.892
@@ -859,69 +862,43 @@ def autonomous_armour(m):
         turret_without_a_crew(m)
 
 
+SIGHT = (-0.55, 4.05, 1.93)
+
+
 def turret_without_a_crew(m):
-    """A broad low turret: a faceted wedge on the left, and on the right a wall that shelters the sights beside the gun."""
-    fine = m.fine
+    """The RT40 at the June 2022 firing. The sight looks out through the right cheek, beside the gun."""
     m.tube([(0.86, 1.41), (0.86, 1.47), (0.78, 1.48), (0.78, 1.54)], sides(m, 12, 16, 24), (0, 3.0, 0), UP, "gun")
-    foot = [(0.2, 3.95, 1.52), (0.86, 3.75, 1.52), (0.9, 2.15, 1.52), (0.72, 1.86, 1.55), (0, 1.86, 1.55)]
-    waist = [(0.2, 4.2, 1.7), (0.92, 3.98, 1.7), (1.06, 3.75, 1.68), (1.06, 2.1, 1.68), (0.8, 1.72, 1.72), (0, 1.72, 1.72)]
-    foot = [foot[0], foot[1], (0.92, 3.6, 1.52), *foot[2:]]
-    roof = [(0.2, 3.62, 2.1), (0.74, 3.5, 2.1), (0.84, 3.35, 2.12), (0.84, 2.15, 2.12), (0.66, 1.86, 2.08), (0, 1.86, 2.08)]
-    foot, waist, roof = ([(x * 1.07 if x > 0.3 else x, y, z) for x, y, z in ring] for ring in (foot, waist, roof))
+    # The shoulders extend almost to the front, then narrow to a flat face. Leave the slot around the gun open.
+    foot = [(0.21, 3.91, 1.52), (0.87, 3.91, 1.52), (0.95, 3.59, 1.52), (0.95, 2.05, 1.52), (0.75, 1.8, 1.52), (0, 1.8, 1.52)]
+    waist = [(0.21, 4.03, 1.7), (0.94, 4.03, 1.7), (1.16, 3.59, 1.7), (1.16, 2.02, 1.7), (0.86, 1.71, 1.7), (0, 1.71, 1.7)]
+    roof = [(0.21, 3.94, 2.18), (0.93, 3.94, 2.18), (1.03, 3.65, 2.18), (1.03, 2.08, 2.18), (0.84, 1.8, 2.18), (0, 1.8, 2.18)]
     ringed(m, "turret", [foot, waist, roof], {
-        (1, 0): [bolts((0.28, 4.1, 1.78), (0.86, 3.9, 1.78), 4), bolts((0.28, 3.68, 2.04), (0.7, 3.56, 2.04), 3)],
-        (1, 1): [seam((1.0, 3.86, 1.7), (0.8, 3.42, 2.1), 0.7, 0.4)],
-        (1, 2): [seam((1.134, 2.95, 1.68), (0.9, 2.95, 2.12)), bolts((1.11, 3.62, 1.74), (1.11, 2.2, 1.74), 7), bolts((0.92, 3.3, 2.07), (0.92, 2.2, 2.07), 6)],
-        (1, 4): [panel([(0.12, 1.74, 1.98), (0.62, 1.84, 1.8)], 3, 0.4)]}, 3.0)
-    whole = roof[1:-1]
-    m.plate("roof", [roof[0]] + whole + [(-x, y, z) for x, y, z in reversed(whole)] + [(-0.2, 3.62, 2.1)], (0, 0, 1), [
-        panel([(0.16, 3.3, 2.12), (0.7, 2.6, 2.12)]), seam((-0.84, 2.45, 2.12), (0.84, 2.45, 2.12), 0.8, 0.5), bolts((-0.76, 2.24, 2.12), (0.76, 2.24, 2.12), 9)])
-    # The cradle between the cheeks, and the gun: a sleeved foot, a slim barrel, a slotted brake.
-    z = 1.83
-    m.hexa([(0.21, 4.0, 1.56), (-0.21, 4.0, 1.56), (-0.21, 3.4, 1.56), (0.21, 3.4, 1.56),
-            (0.21, 3.66, 2.06), (-0.21, 3.66, 2.06), (-0.21, 3.4, 2.09), (0.21, 3.4, 2.09)], "dark")
-    with m.on(name="turret"):
-        m.hexa([(0.17, 4.42, 1.72), (-0.17, 4.42, 1.72), (-0.19, 3.7, 1.66), (0.19, 3.7, 1.66),
-                (0.14, 4.36, 1.95), (-0.14, 4.36, 1.95), (-0.17, 3.7, 2.03), (0.17, 3.7, 2.03)])
-    with m.on(GUN, "gun"):
-        # The barrel is half as thick again as the real one, or it would vanish at play zoom.
-        long = [(0.115, 4.35), (0.105, 4.95), (0.07, 5.0), (0.062, 6.28), (0.088, 6.29), (0.088, 6.38), (0.062, 6.385), (0.062, 6.43),
-                (0.088, 6.435), (0.088, 6.52), (0.062, 6.525), (0.062, 6.57), (0.088, 6.575), (0.088, 6.66), (0.04, 6.662)]
-        if not fine:
-            long = [(0.115, 4.35), (0.1, 4.95), (0.07, 5.0), (0.066, 6.28), (0.09, 6.3), (0.09, 6.66), (0.04, 6.662)]
-        m.tube(long, sides(m, 6, 10, 14), (0, 0, z), AHEAD, "gun")
-        m.disc("bore", 0.06, sides(m, 4, 8, 12), (0, 6.664, z), AHEAD)
-        if fine:
-            m.tube([(0.03, 4.3), (0.026, 4.85), (0, 4.851)], 5, (0.15, 0, 1.76), AHEAD, "gun")
-    # The sight block, in a recess before the right cheek: two lenses and a window under a brow.
-    m.box((0.46, 0.34, 0.4), (-0.56, 4.02, 1.86), turned(2, 6), top=(0.96, 0.86))
-    m.box((0.52, 0.42, 0.05), (-0.56, 4.0, 2.085), turned(2, 6), skin="dark")
-    m.disc("lens", 0.1, sides(m, 6, 10, 14), np.add((-0.56, 4.02, 1.86), turned(2, 6) @ [0.12, 0.178, 0.07]), turned(2, 6) @ AHEAD)
-    m.disc("lens", 0.075, sides(m, 6, 9, 14), np.add((-0.56, 4.02, 1.86), turned(2, 6) @ [0.12, 0.178, -0.11]), turned(2, 6) @ AHEAD)
-    pane(m, "glass", (0.16, 0.26), np.add((-0.56, 4.02, 1.86), turned(2, 6) @ [-0.12, 0.178, 0]), turned(2, 6))
-    # Smoke tubes, four by four, on both cheeks.
-    for side in (1, -1):
-        turn = turned(2, -side * 34) @ turned(0, 14)
-        at = np.array([side * 1.1, 3.62, 1.92])
-        m.box((0.32, 0.12, 0.3), at + turn @ [0, -0.05, 0], turn, "hull")
-        for i in range(4):
-            spot = at + turn @ [(i % 2 - 0.5) * 0.15, 0, (i // 2 - 0.5) * 0.14]
-            if fine:
-                m.tube([(0.066, 0), (0.066, 0.17)], sides(m, 5, 8, 12), spot, turn @ AHEAD, "gun")
-            m.disc("bore", 0.066, sides(m, 4, 8, 12), spot + turn @ [0, 0.17 if fine else 0.012, 0], turn @ AHEAD)
-        if fine:
-            m.box((0.05, 0.05, 0.06), (side * 0.7, 3.25, 2.14), skin="dark")
-            m.box((0.05, 0.05, 0.06), (side * 0.62, 2.0, 2.12), skin="dark")
-    # The sight on the roof turns by itself: a drum with a hooded head.
-    x, y = -0.42, 2.72
+        (1, 0): [bolts((0.27, 4.02, 1.75), (0.88, 4.02, 1.75), 4), bolts((0.27, 3.95, 2.13), (0.88, 3.95, 2.13), 4)],
+        (1, 1): [bolts((0.96, 3.92, 1.76), (0.95, 3.87, 2.12), 3)],
+        (1, 2): [seam((1.16, 2.95, 1.7), (1.03, 2.95, 2.18)), bolts((1.15, 3.55, 1.75), (1.15, 2.07, 1.75), 7),
+                 bolts((1.04, 3.55, 2.13), (1.04, 2.12, 2.13), 6)],
+        (1, 4): [panel([(0.12, 1.72, 2.03), (0.62, 1.72, 1.8)], 3, 0.4)]}, 2.85)
+    m.plate("roof", roof[:-1] + [(-x, y, z) for x, y, z in reversed(roof[1:-1])], (0, 0, 1), [
+        panel([(0.26, 3.72, 2.18), (0.85, 3.12, 2.18)]), panel([(-0.88, 3.75, 2.18), (-0.25, 3.17, 2.18)]),
+        seam((-1.03, 2.45, 2.18), (1.03, 2.45, 2.18), 0.8, 0.5), bolts((-0.76, 2.24, 2.18), (0.76, 2.24, 2.18), 9)])
+    # The optic sits inside a deep black bezel. Its two lenses are stacked vertically, beside a rectangular window.
+    face = turned(0, 10)
+    m.box((0.57, 0.12, 0.49), (-0.55, 3.955, 1.93), face, skin="dark")
     with m.on(LOOSE, "head"):
-        m.tube([(0.16, 2.11), (0.16, 2.17), (0.1, 2.18), (0.1, 2.2)], sides(m, 6, 10, 14), (x, y, 0), UP, "gun")
-        m.box((0.36, 0.3, 0.2), (x, y, 2.3), top=(0.92, 0.88))
-        m.box((0.4, 0.1, 0.03), (x, y + 0.14, 2.405), skin="dark")
-        m.disc("lens", 0.075, sides(m, 5, 9, 12), (x + 0.08, y + 0.152, 2.3), AHEAD)
-        m.disc("lens", 0.055, sides(m, 5, 8, 12), (x - 0.09, y + 0.152, 2.3), AHEAD)
-    whip(m, (0.6, 1.96, 2.1), 1.45)
-    whip(m, (-0.6, 1.96, 2.1), 1.2)
+        m.box((0.42, 0.22, 0.37), SIGHT, top=(0.96, 0.95))
+        for z, r in ((2.02, 0.077), (1.85, 0.086)):
+            m.disc("lens", r, sides(m, 6, 12, 16), (-0.66, 4.164, z), AHEAD)
+        pane(m, "glass", (0.14, 0.29), (-0.44, 4.164, 1.93), UP)
+    # A tapered sleeve, with only the dark muzzle end exposed.
+    z = 1.89
+    m.box((0.43, 0.55, 0.64), (0, 3.58, 1.84), skin="dark")
+    m.tube([(0.21, 3.7), (0.20, 4.07), (0.134, 4.17)], sides(m, 8, 14, 18), (0, 0, z), AHEAD, "pipe")
+    with m.on(GUN, "gun"):
+        m.tube([(0.125, 3.91), (0.125, 4.3), (0.085, 4.7), (0.068, 6.18)], sides(m, 6, 10, 14), (0, 0, z), AHEAD, "pipe")
+        m.tube([(0.067, 6.16), (0.081, 6.2), (0.081, 6.32)], sides(m, 6, 10, 14), (0, 0, z), AHEAD, "gun")
+        m.disc("bore", 0.081, sides(m, 6, 10, 14), (0, 6.321, z), AHEAD)
+    whip(m, (0.6, 1.96, 2.18), 0.48)
+    whip(m, (-0.6, 1.96, 2.18), 0.4)
 
 
 # ---------------------------------------------------------------- held to the real sizes
@@ -941,6 +918,7 @@ def measured(m):
     tail = min(box["hull"][0][1], box["belt"][0][1])
     body = [box[n] for n in ("hull", "skirts") if n in box]
     return {
+        "length with gun": box["gun"][1][1] - tail,
         "hull length": max(b[1][1] for b in body) - tail,
         "width": max(b[1][0] - b[0][0] for b in body),
         "roof height": max(p[:, 2].max() for s in [q for _, n, q in m.solids if n == "turret"] for p in [np.concatenate(s.p).reshape(-1, 3) / m.k] if np.ptp(p[:, 0]) > 1.3),
@@ -1007,8 +985,8 @@ def poses(name, m):
         return m.map(p) + lift
     spring = at((0, 3.7 if tank_ else 2.9, 0.75))
     ring = at((0, 3.85 if tank_ else 3.0, 1.55))
-    trunnion = at((0, 5.3 if tank_ else 3.7, 1.892 if tank_ else 1.83))
-    head, hinge = at((-0.42, 2.72, 2.2)), at((-1.29, 0.86, 1.42))
+    trunnion = at((0, 5.3 if tank_ else 3.7, 1.892 if tank_ else 1.89))
+    head, hinge = at(SIGHT), at((-1.29, 0.86, 1.42))
     still = np.tile(np.eye(3, 4), (RUNNING + 2 * len(m.wheels) + 2, 1, 1))
 
     def body(hull=UP, by=(0, 0, 0), traverse=0.0, raised=0.0, back=0.0, part=np.eye(3, 4), other=np.eye(3, 4)):
@@ -1020,25 +998,13 @@ def poses(name, m):
         row[OTHER] = after(row[TURRET if tank_ else HULL], other)
         return row
     rows = [still]
-    # The shot, at 0.35 of a second. First the turret lays the gun: it swings on, a hair too far, and settles while the gun comes up.
-    # Then the barrel slides back in its shield and runs out slowly, and the hull rocks back over its springs and nods until it is still.
-    kick, throw, rock, beat = (0.36 * k, 1.9, 2.3, 2.3) if tank_ else (0.13 * k, 1.2, 1.1, 3.2)
+    # The sight follows the target as the turret turns. Recoil is measured along the bore.
+    kick, sweep, pitch, travel = (0.36, 14, 3.2, 0.22) if tank_ else (0.19, 20, 2.9, 0.17)
     for i in range(STRIKE):
-        t = i / (STRIKE - 1)
-        lay = -6.5 * smooth(t, 0, 0.09) * (1 - smooth(t, 0.1, 0.25)) + 0.8 * smooth(t, 0.17, 0.25) * (1 - smooth(t, 0.26, 0.325))
-        up = -1.0 * smooth(t, 0.02, 0.1) * (1 - smooth(t, 0.12, 0.31))
-        s = max(t - 0.35, 0)
-        if tank_:
-            slide = smooth(s, 0, 0.045) * (1 - smooth(s, 0.07, 0.4))
-        else:  # a burst of three
-            slide = sum(smooth(s, q, q + 0.028) * (1 - smooth(s, q + 0.028, q + 0.1)) for q in (0, 0.1, 0.2))
-        ring_down = (1 - smooth(s, 0.45, 0.65))
-        nod = throw * math.sin(math.tau * beat * s) * math.exp(-s / 0.17) * 1.5 * ring_down
-        nod *= 1 if nod > 0 else 0.4  # the guards lie close over the belts
-        push = -rock * 0.16 * k * smooth(s, 0, 0.05) * (1 - smooth(s, 0.09, 0.5)) * 0.5
-        row = body(turned(0, nod), (0, push, 0), lay, up, slide * kick,
-                   np.eye(3, 4) if tank_ else moved(turned(2, 14 * smooth(t, 0, 0.1) * (1 - smooth(t, 0.1, 0.24))), head))
-        rows.append(row)
+        aim, back, spring_load = tank.firing(i / (STRIKE - 1))
+        sight = np.eye(3, 4) if tank_ else moved(turned(2, 12 * aim), head)
+        rows.append(body(turned(0, pitch * spring_load), (0, -travel * k * spring_load, 0),
+                         -sweep * aim, 4 * aim, kick * k * back, sight))
     # The loss: it leaps on its springs and comes down on its tail and one side, and the gun drops. The tank's ammunition burns
     # up through the two lids, which fly off; the other's sight is knocked round.
     for i in range(FALL):
@@ -1047,8 +1013,8 @@ def poses(name, m):
         sink = smooth(t, 0.22, 0.5)
         shake = math.sin(math.tau * 3 * t) * math.exp(-t / 0.16) * 1.6
         hull = turned(1, 2.0 * sink + shake * 0.6) @ turned(0, 2.7 * sink + 1.8 * math.sin(math.pi * min(t / 0.3, 1)))
-        row = body(hull, (0, 0, jolt), 17 * smooth(t, 0.06, 0.6), -8.5 * smooth(t, 0.2, 0.55), 0,
-                   moved(turned(2, -75 * smooth(t, 0.05, 0.5)) @ turned(1, 24 * smooth(t, 0.1, 0.45)), head),
+        row = body(hull, (0, 0, jolt), (17 if tank_ else 42) * smooth(t, 0.04, 0.46), -8.5 * smooth(t, 0.12, 0.47), 0,
+                   moved(turned(0, -18 * smooth(t, 0.1, 0.38)), head),
                    moved(turned(1, -34 * smooth(t, 0, 0.12) + 9 * smooth(t, 0.12, 0.3)), hinge))
         if tank_:
             # Each up and to its own side, once over, and flat on the stone clear of the belt. The left one swings wider: the
@@ -1101,6 +1067,8 @@ def level(sheet, k, faces, ways):
     for q in np.unique(own[plates[own]]):
         size = np.linalg.norm(np.cross(p[own == q][:, 1] - p[own == q][:, 0], p[own == q][:, 2] - p[own == q][:, 0]), axis=1)
         shade[own == q] = max((mid[own == q] * size).sum() / size.sum(), 0.45)
+    if "lidfoot" in sheet.names:
+        shade[own == sheet.names["lidfoot"]] = 0.95
     runs = bone >= RUNNING
     shade[runs] = np.clip(mid[runs], 0.4, 0.8)[:, None]
     c = np.zeros(len(p) * 3, tank.CORNER)
@@ -1132,13 +1100,16 @@ def build(name, draft=False):
     sheet.shared = set(sheet.names)
     near, far, whole = (make(name, sheet, fine, draft) for fine in (NEAR, FAR, WHOLE))
     held(name, near)
+    held(name, far)
     sheet.lay()
 
     # The gun swings, so it leaves no shadow in the paint of what lies under it.
     fixed = whole.faces[0][whole.faces[4] != GUN]
 
+    views = list(tank.sky_views(fixed, ways * 5 // 8))
+
     def free(place, way):
-        return tank.openness(fixed, place.reshape(-1, 3) + [0, 0, STONE], way.reshape(-1, 3), ways * 5 // 8).reshape(place.shape[:2])
+        return tank.light(views, place.reshape(-1, 3) + [0, 0, STONE], way.reshape(-1, 3)).reshape(place.shape[:2])
     paint = BytesIO()
     sheet.paint(free).save(paint, "WEBP", quality=QUALITY, method=6)
     corners, order, holds, levels = [], [], [], []

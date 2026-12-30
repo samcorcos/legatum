@@ -51,7 +51,7 @@ const from = (reach: number, side: number, high: number, tail = false): ShotStar
 const SHOT_START: Partial<Record<UnitKind, ShotStart>> = {
   Crossbowman: from(22, 7, 35), Arquebusier: from(26, 1, 34.5), Musketman: from(31, -0.3, 31.5), Rifleman: from(28.5, 0, 34.5), TrenchInfantry: from(36.5, 0.3, 32),
   FieldCannon: from(24, 0, 14.5), Howitzer: from(27, 0, 25.5), Artillery: from(25, 0, 23),
-  Tank: from(17, 0, 16), MainBattleTank: from(26, 0, 11.5), AutonomousArmour: from(20, 0, 13),
+  Tank: from(17, 0, 16), MainBattleTank: from(26.2, 0, 11.5), AutonomousArmour: from(18.3, 0, 13.2),
   RocketArtillery: from(-6, 0, 21.5), HunterKiller: from(11, 0, 21.3),
 };
 /** The feathers of the arrow on the Chariot: its archer stands behind the horses, on the right, so `tail` keeps the shafts clear of the cart. */

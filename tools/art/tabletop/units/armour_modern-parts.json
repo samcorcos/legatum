@@ -74,13 +74,16 @@
     }
   },
   "autonomous-armour": {
-    "type": "Milrem Type-X, an uncrewed demonstrator of 2020 to 2022, with the uncrewed 30 mm turret it was fired with. Metres.",
+    "type": "Milrem Type-X with the Kongsberg PROTECTOR RT40 and 30 mm cannon, June 2022 firing trial. Metres.",
     "sources": {
       "A": "https://milremrobotics.com/product/type-x-combat/ (6.00 x 2.90 x 2.20 m, and photographs)",
       "B": "https://en.wikipedia.org/wiki/Type-X_(unmanned_ground_vehicle)",
       "C": "https://www.edrmagazine.eu/type-x-an-unmanned-direct-fire-support-solution-and-more-by-milrem-robotics (photograph of the running gear)",
       "D": "https://en.wikipedia.org/wiki/File:TypeX_RCV.jpg (photograph with another turret on the same ring)",
-      "E": "https://en.wikipedia.org/wiki/Mk44_Bushmaster_II (its 30 mm gun: 94.88 in, 2.41 m, of barrel)"
+      "E": "https://en.wikipedia.org/wiki/Mk44_Bushmaster_II (its 30 mm gun: 94.88 in, 2.41 m, of barrel)",
+      "F": "https://milremrobotics.com/kongsberg-and-milrem-robotics-perform-first-live-firing-from-the-type-x-robotic-combat-vehicle/ (the turret and gun, and bare cheeks without smoke dischargers)",
+      "G": "https://newatlas.com/military/milrem-kongsberg-rcv-robotic-tank-successful-live-fire-test/ (same trial, front view: bare roof with aerials, no second optic, sight recessed to the right of the gun)",
+      "H": "https://mezha.ua/en/2022/06/14/type-x-robotic-combat-vehicle-unmanned-light-tank-from-the-estonian-milrem-robotics/amp/ (June 2022, RT40, 6 x 2.9 x 2.2 m)"
     },
     "sizes": {
       "hull length": {
@@ -113,11 +116,15 @@
       },
       "turret width": {
         "real": 2.33,
-        "from": "estimate, about 0.1 m either way: A's front photograph, between the track guards, with the camera 8 to 12 m away"
+        "from": "F, G. About four fifths of hull width in front view."
       },
       "barrel": {
         "real": 2.41,
         "from": "E. How far it stands in its shield is not published"
+      },
+      "length with gun": {
+        "real": 6.0,
+        "from": "H gives no endpoints. Check both the hull and the gun-forward length against the published length. Height excludes aerials."
       }
     },
     "not measured": "The turret's own length: no square side view of it is published."
