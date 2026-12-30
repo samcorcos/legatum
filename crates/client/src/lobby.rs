@@ -157,7 +157,7 @@ pub struct Lobby {
     /// Every seat is an AI: the player watches (solo only).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub observer: bool,
-    /// Provinces & Outposts (Beta) opt-in rule experiment (#3333).
+    /// Provinces (Beta) opt-in rule experiment (#4107).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub provinces: bool,
     /// Limited wars (Beta) opt-in rule experiment (#4041).
@@ -439,7 +439,7 @@ pub fn set_map_size(l: &Lobby, size: MapSizeId) -> Lobby {
     next
 }
 
-/// Toggle Provinces & Outposts (Beta).
+/// Toggle Provinces (Beta).
 pub fn set_provinces(l: &Lobby, on: bool) -> Lobby {
     if on == l.provinces {
         return l.clone();

@@ -1517,15 +1517,9 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         at: e.at, players: [e.owner], weight: 2, tone: 'neutral',
       });
     case 'ProvinceFormed':
-      return line('cities', `${who(ctx, e.owner)} formed a province seated at ${e.name}`, {
+      return line('cities', `${who(ctx, e.owner)} formed a new province, ${e.name}, at ${ctx.cityName(e.city)}`, {
         at: e.at, players: [e.owner], weight: 2, tone: toneFor(e.owner),
       });
-    case 'CityDispositionSet': {
-      const verb = e.disposition === 'Annex' ? 'annexed' : e.disposition === 'Occupy' ? 'occupied' : 'began razing';
-      return line('cities', `${who(ctx, e.owner)} ${verb} ${ctx.cityName(e.city)}`, {
-        at: ctx.cityPos(e.city), players: [e.owner], weight: 2, tone: toneFor(e.owner),
-      });
-    }
     case 'UnitDisbanded':
       // The reason is the news: never hide it behind the expander (F10).
       return line('orders', `${unitLabel(ctx, e.unit, e.owner)} was disbanded${e.reason === 'Disbanded by order' ? '' : `: ${e.reason}`}`, {
