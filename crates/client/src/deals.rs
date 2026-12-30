@@ -20,7 +20,6 @@ use legatum_core::diplomacy::{
     RelationState, ResourceTerm, TreatyKind,
 };
 use legatum_core::industry::SupplyKind;
-use legatum_core::resources::Resource;
 use legatum_core::view::{PlayerPublic, PlayerView};
 use legatum_core::{Order, PlayerId, TeamId};
 use serde::{Deserialize, Serialize};
@@ -251,12 +250,13 @@ pub fn pending_outgoing_resources(view: &PlayerView, resource: SupplyKind) -> i3
         .sum()
 }
 
-/// Units of `resource` queued orders already promise to give (TS `promisedResources`).
+/// Units of `resource` queued orders already promise to give or sell (TS `promisedResources`).
 pub fn promised_resources(view: &PlayerView, orders: &[Order], resource: SupplyKind) -> i32 {
     orders
         .iter()
         .map(|o| match o {
             Order::ProposeTreaty { resources, .. } => given(resources, resource),
+            Order::MarketSell { kind, amount } if *kind == resource => *amount,
             Order::RespondToProposal {
                 proposal,
                 accept: true,
@@ -329,7 +329,7 @@ pub fn their_exportable_resource(
         .fold(0, i32::max)
 }
 
-/// Strategic resources mutually revealed with an eligible member of `team`, in era order
+/// Materials an eligible member of `team` can trade too: raw resources in era order, then goods
 /// (TS `mutuallyRevealedResources`).
 pub fn mutually_revealed_resources(
     view: &PlayerView,
@@ -340,9 +340,8 @@ pub fn mutually_revealed_resources(
     if candidates.is_empty() {
         return Vec::new();
     }
-    Resource::STRATEGIC
+    SupplyKind::ALL
         .into_iter()
-        .filter_map(SupplyKind::from_resource)
         .filter(|r| {
             candidates
                 .iter()
@@ -674,7 +673,7 @@ pub fn deal_verdict(
     };
     if kind == TreatyKind::Trade && gold == 0 && gpt == 0 && !has_resources {
         return Some(muted(
-            "Add Gold, Food or a strategic resource to see their price.".into(),
+            "Add Gold, Food or a material to see their price.".into(),
         ));
     }
     let q = match quote {

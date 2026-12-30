@@ -306,11 +306,12 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('stockpiles');
   });
 
-  it('says what the shortage is, and offers a deal only for a raw resource', async () => {
+  it('says what the shortage is, and where to buy the material', async () => {
     const { ctx, view, city } = await fixture();
     const others = [...seen, 'cityAutomation'];
     const option = city.detail!.options[0]!;
     city.detail!.producing = null; city.detail!.production_queue = [option.item];
+    delete view.market;
     const why = (kind: SupplyKind, reason: string, deals: boolean, item = option.item) => {
       view.stockpiles = [stockRow(kind, 4)];
       view.diplomacy.deals = deals;
@@ -321,7 +322,11 @@ describe('feature discovery', () => {
     const saves = (kind: string) => `Something that needs ${kind} costs 10 ${kind}, once. Save up, then build.`;
     expect(why('Iron', 'Needs 10 Iron: you have 4. How to earn Iron.', true)).toBe('Something that needs Iron costs 10 Iron, once. Save up, or buy Iron in a deal.');
     expect(why('Iron', 'Needs 10 Iron: you have 4. How to earn Iron.', false)).toBe(saves('Iron'));
-    expect(why('Steel', 'Needs 10 Steel: you have 4. How to earn Steel.', true)).toBe(saves('Steel'));
+    expect(why('Steel', 'Needs 10 Steel: you have 4. How to earn Steel.', true)).toBe('Something that needs Steel costs 10 Steel, once. Save up, or buy Steel in a deal.');
+    expect(why('Steel', 'Needs 10 Steel: you have 4. How to earn Steel.', false)).toBe(saves('Steel'));
+    view.market = [{ kind: 'Steel', q: 0, buy_price: 720, sell_price: 480, can_sell: 0 }];
+    expect(why('Steel', 'Needs 10 Steel: you have 4. How to earn Steel.', true)).toBe('Something that needs Steel costs 10 Steel, once. Save up, or buy Steel at the world market.');
+    delete view.market;
     for (const reason of ['Needs more than 10 Niter: you have 4 free. How to earn Niter.', 'Needs more Niter: your other buildings take 2 a turn. How to earn Niter.'])
       expect(why('Niter', reason, false, { kind: 'Building', building: 'MunitionsWorks' }))
         .toBe('A Munitions Works uses Niter every turn. Earn more first.');

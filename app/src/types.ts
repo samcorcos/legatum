@@ -402,6 +402,27 @@ export interface StockpileView {
   deposits?: DepositView[];
 }
 
+/** A "sell everything above" rule as it stands (core `market::StandingSale`). */
+export interface StandingSale {
+  above: number;
+  offered: number;
+  /** What sells: less than `offered` when more would pay under 1 Gold a unit. */
+  sold: number;
+  gold: number;
+}
+/** One material at the world market (core `market::MarketView`). Prices are in hundredths of Gold. */
+export interface MarketView {
+  kind: SupplyKind;
+  /** Why the viewer can't trade it. */
+  blocked?: string | null;
+  /** Net units everyone has bought so far: with `kind`, it gives every price. */
+  q: number;
+  buy_price: number;
+  sell_price: number;
+  can_sell: number;
+  standing?: StandingSale | null;
+}
+
 export type Automation = 'Explore';
 /** Saved legacy focuses remain readable; the Automate control always delegates Economy. */
 export type CityBuildFocus = 'Military' | 'Economy' | 'Gold' | 'Science' | 'Food';
@@ -1379,6 +1400,8 @@ export interface PlayerView {
   economy: EconomyView;
   /** Every stockpile: the strategic resources, revealed or not, then in Industry the goods. */
   stockpiles?: StockpileView[];
+  /** The world market, every material the game has (core `market::views`). */
+  market?: MarketView[];
   /** Industry (Beta) works and road corridors (`core::industry::IndustryView`); omitted in standard games. */
   industry?: IndustryView | null;
   research: ResearchView;
@@ -1557,6 +1580,11 @@ export type Order =
   | { type: 'SetScienceConversion'; to: 'Gold' | 'Food' | 'Production' }
   /** How much of a material the works leave alone each turn; persists (core `Order::SetReserve`). */
   | { type: 'SetReserve'; kind: SupplyKind; keep: number }
+  /** The world market (core `market`): one order by hand per material each turn. Goods arrive next turn. */
+  | { type: 'MarketBuy'; kind: SupplyKind; amount: number; max_gold: number }
+  | { type: 'MarketSell'; kind: SupplyKind; amount: number }
+  /** Sell what is free above this every turn; null stops. Persists. */
+  | { type: 'SetSellAbove'; kind: SupplyKind; above: number | null }
   | { type: 'RangedAttack'; unit: UnitId; target: Hex }
   /** An aircraft in a city's hangar strikes a tile within its range (core `rules::air`). A striking Fighter does not intercept that turn. */
   | { type: 'AirStrike'; plane: UnitId; target: Hex }
@@ -1719,6 +1747,10 @@ export type Event =
   | { type: 'CityRazed'; food?: number; city: CityId; from: PlayerId; by: PlayerId; at: Hex; original_capital?: boolean; sack_gold?: number; camp?: Hex; ordered?: boolean; occupied?: boolean; bombed?: boolean; decisive?: true }
   | { type: 'CityRazeTick'; food?: number; city: CityId; owner: PlayerId; from: PlayerId; at: Hex; population_left: number; gold?: number }
   | { type: 'BuildingDismantled'; city: CityId; owner: PlayerId; building: BuildingKind; reason: string }
+  /** Your team's purchase at the world market. `short`: why it was not filled. `rivals`: who bought too, when that is why. */
+  | { type: 'MarketBought'; player: PlayerId; kind: SupplyKind; asked: number; filled: number; gold: number; max_gold: number; short?: 'Limit' | 'Treasury'; rivals?: PlayerId[]; unmet_rivals?: boolean }
+  /** Your team's sale at the world market; `standing`: the part its standing sale sold. */
+  | { type: 'MarketSold'; player: PlayerId; kind: SupplyKind; asked: number; filled: number; standing?: number; gold: number; short?: 'Stock' | 'Price' }
   | { type: 'ItemBought'; city: CityId; owner: PlayerId; item: ProductionItem; gold: number }
   | { type: 'ProductionCompleted'; city: CityId; owner: PlayerId; item: ProductionItem }
   | { type: 'MegaprojectStarted'; city: CityId; owner: PlayerId; building: BuildingKind }

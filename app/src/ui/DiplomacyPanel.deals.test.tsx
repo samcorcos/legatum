@@ -300,7 +300,7 @@ it('Trade agreement: blocks empty Trade, adds mutually revealed Iron, queries su
 
   // Empty Trade is blocked with clear guidance.
   expect(propose()!.disabled).toBe(true);
-  expect(verdict()!.textContent).toContain('Add Gold, Food or a strategic resource');
+  expect(verdict()!.textContent).toContain('Add Gold, Food or a material');
 
   // Add Iron on our side; Niter (their spare) is available on their side.
   act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-add-iron]')!.click());

@@ -62,7 +62,7 @@ function dealSubject(view: PlayerView, team: TeamId): string {
 export function dealVerdict(view: PlayerView, team: TeamId, kind: TreatyKind, gold: number, gpt: number, hasResources: boolean, quote: DealQuote): DealVerdict | null {
   const name = dealName(view, team);
   const they = dealSubject(view, team);
-  if (kind === 'Trade' && gold === 0 && gpt === 0 && !hasResources) return { tone: 'muted', text: 'Add Gold, Food or a strategic resource to see their price.' };
+  if (kind === 'Trade' && gold === 0 && gpt === 0 && !hasResources) return { tone: 'muted', text: 'Add Gold, Food or a material to see their price.' };
   if (quote.status === 'none') {
     const text = quote.reason === 'human' ? `${they} answer for themselves: a player leads them.`
       : quote.reason === 'unsupported' ? `Live price quotes aren’t available for ${name} in this mode.`
@@ -177,7 +177,7 @@ export function useDealDraft(view: PlayerView, team: TeamId, init: { kind?: Trea
   };
   const roadError = !connected && (food || gpt || resources.length || (gold && kind !== 'Peace')) ? ROAD_REQUIRED : null;
   const emptyTradeError = kind === 'Trade' && gold === 0 && gpt === 0 && food === 0 && resources.length === 0
-    ? 'Add Gold, Food or a strategic resource to propose a Trade deal.' : null;
+    ? 'Add Gold, Food or a material to propose a Trade deal.' : null;
   const engineBlocked = !kind ? 'You can’t offer an agreement to them right now.' : action?.blocked_reason ?? (!action ? `${treatyLabel(kind)} is unavailable now.` : null);
   const blocked = engineBlocked ?? roadError ?? foodForecast?.error ?? emptyTradeError ?? goldForecast?.error ?? gptForecast?.error ?? resForecasts.find((f) => f.error)?.error ?? null;
   const deals = dealsOn(view);

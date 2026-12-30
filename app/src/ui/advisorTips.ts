@@ -4,6 +4,7 @@
  * tile to get iron"). The failure mode is repetitive advice, so every tip is rationed: one key per situation, a
  * cooldown per key, a gap between any two tips, and a tip shows only while its situation still holds.
  */
+import { whereToBuy } from '../market';
 import { distance, hexAt, hexEq, neighbors } from '../hex';
 import { attacksInMelee, buildingStatsFor, builtInSiege, isNoGoldPlayer, itemKey, itemName, sameItem, techName, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
 import { siegeTier } from '../combat';
@@ -24,7 +25,7 @@ import { captureForecast, citiesUnderAttack, forceText } from '../siege';
 import type { CityView, Event, Hex, Order, PlayerView, ProductionItem, ProductionOption, TeamId, TeamStanding, TreatyKind, UnitKind, UnitView } from '../types';
 import type { AdvisorStep, Suggestion } from './advisorModel';
 import { queuedBuy, withoutBuy } from '../buyCity';
-import { dealsOn, freeGold } from '../deals';
+import { freeGold } from '../deals';
 import { allianceCost, coalitionLine, coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel } from '../rivalWin';
 import { strongerRivalClose, teamArmy } from '../rivalArmies';
 import { isIndustryMode } from '../industry';
@@ -395,9 +396,9 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
   const lack = (outside && materialShortage(spend.available({ type: 'UpgradeSiege', unit: outside.id }).stock, siegeSupplyKinds(v)))
     ?? blockers.find((b) => b.includes(`${COST} ${material}:`))?.replace(/^Siege: n/, 'N');
   if (lack) {
-    // With none coming in, the shortage itself says how to get some. Only a raw resource is sold in deals.
+    // With none coming in, the shortage itself says how to get some. The market sells it, or a deal does.
     const wait = !/\bready in\b/.test(lack) ? ''
-      : dealsOn(v) && STRATEGIC_RESOURCES.some((r) => r === material) ? ` Wait, or buy ${material} in a deal.` : ` Wait for more ${material}.`;
+      : material && whereToBuy(v, material) ? ` Wait, or buy ${material} ${whereToBuy(v, material)}.` : ` Wait for more ${material}.`;
     return { key, kind: 'siege', title: `Get ${material} to equip Siege`, why: `${walls} Siege costs ${COST} ${material}.`, steps: [{ instruction: lack + wait, target: null }] };
   }
   const home = outside && nearest(cities.filter((c) => !isOccupied(c)), outside.pos);

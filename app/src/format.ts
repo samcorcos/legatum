@@ -11,7 +11,7 @@ import { STOP_REASON } from './automation';
 // Turn report: events -> human-readable lines, grouped and filterable. Battles are explained
 // with the numbers that decided them (pillar 5: no hidden math).
 import { improvementName, improvementTitle } from './improvements';
-import type { Breakdown, CityView, Event, Faction, Hex, MissionPrize, PeaceProposal, PlayerId, PlayerView, ProductionItem, Resource, SettledCity, TechId, UnitKind, UpkeepPreview } from './types';
+import type { Breakdown, CityView, Event, Faction, Hex, MissionPrize, PeaceProposal, PlayerId, PlayerView, ProductionItem, Resource, SettledCity, SupplyKind, TechId, UnitKind, UpkeepPreview } from './types';
 import { techCardUnlocks, techUnlockSummary } from './ui/techCardUnlocks';
 import { eraName } from './ui/eraResearch';
 import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_REPAIR_PER_TURN, cityCanFire } from './combat';
@@ -83,6 +83,8 @@ export interface ReportLine {
   openInboxTeam?: number;
   /** Opens Quick deals → Buy pre-filtered to this strategic resource (e.g. Find Oil). */
   findResource?: Resource;
+  /** Your market order was not filled: opens the world market with the rest filled in. */
+  buyMore?: { kind: SupplyKind; amount: number };
   /** Your own finished technology: clicking the line shows its unlock card again. */
   reopenTech?: TechId;
   /** Your own era-up: clicking the line shows the takeover again (`era` is the 1-based `EraEntered.era`). */
@@ -312,6 +314,7 @@ const location = (ctx: ReportContext, hex: Hex) => {
   const place = ctx.place?.(hex) ?? 'this tile';
   return place.includes(' of ') ? `the tile ${place}` : place;
 };
+const andList = (names: readonly string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Core writes unit owners by player name ("blocked by AI 3's Scout"); say "your" or the empire instead. */
@@ -1258,7 +1261,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         for (const r of rows) out.set(r.to, [...(out.get(r.to) ?? []), r.name]);
         return [...out];
       };
-      const listed = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+      const listed = andList;
       const parts = [...groups(e.ceded).map(([to, names]) => `${listed(names)} now ${names.length === 1 ? 'belongs' : 'belong'} to ${whom(ctx, to)}`),
         ...groups(e.returned).map(([to, names]) => `${listed(names)} ${names.length === 1 ? 'goes' : 'go'} back to ${whom(ctx, to)}`)];
       const all = [...e.ceded, ...e.returned];
@@ -1601,6 +1604,31 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     case 'CityBought': case 'CapitalFell':
       return buyCityLine(e, ctx, mine);
+    case 'MarketBought': {
+      const you = e.player === ctx.me;
+      const opts = { players: [e.player] };
+      if (!e.short) return line('economy', `${who(ctx, e.player)} bought ${e.asked} ${e.kind} for ${e.gold} Gold`, opts);
+      const got = e.filled > 0 ? `${e.filled} of ${e.asked} ${e.kind} for ${e.gold} Gold` : `none of the ${e.asked} ${e.kind}`;
+      const met = (e.rivals ?? []).filter((p) => (ctx.empireOf?.(p) ?? ctx.playerName(p)) !== UNKNOWN_EMPIRE);
+      const rivals = met.map((p) => whom(ctx, p));
+      if (e.unmet_rivals || met.length < (e.rivals ?? []).length) rivals.push(rivals.length ? 'others' : 'other empires');
+      const why = e.short === 'Limit' ? `${e.asked} would have cost more than ${you ? 'your' : 'the'} limit of ${e.max_gold} Gold`
+        : you ? 'you had too little Gold left for the rest' : 'too little Gold was left for the rest';
+      const left = e.asked - e.filled;
+      return line('economy', `${who(ctx, e.player)} got ${got}. ${cap(rivals.length ? `${andList(rivals)} bought too, and ${why}` : why)}.${you ? ` Buy ${left} more.` : ''}`, {
+        ...opts, weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false), ...(you ? { buyMore: { kind: e.kind, amount: left } } : {}),
+      });
+    }
+    case 'MarketSold': {
+      const standing = e.standing ?? 0;
+      const sold = e.filled === 0 ? `none of the ${e.asked} ${e.kind}`
+        : `${e.short ? `${e.filled} of ${e.asked}` : e.filled} ${e.kind} for ${e.gold} Gold`;
+      const seller = standing > 0 && standing === e.filled ? `${possessive(ctx, e.player)} standing sale` : who(ctx, e.player);
+      const text = `${seller} sold ${sold}${standing > 0 && standing < e.filled ? `, ${standing} of them by standing sale` : ''}`;
+      return e.short === 'Stock'
+        ? line('economy', `${text}. The rest was not free.`, { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false) })
+        : line('economy', e.short ? `${text}. The rest would have sold for less than 1 Gold each.` : text, { players: [e.player] });
+    }
     case 'ItemBought':
       return line('economy', `${ctx.cityName(e.city)} bought ${builtName(e.item, ctx, e.city, ctx.playerFaction?.(e.owner))} for ${e.gold} Gold`, {
         at: ctx.cityPos(e.city),

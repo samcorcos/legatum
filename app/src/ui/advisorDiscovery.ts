@@ -1,4 +1,5 @@
 /** One-time lessons for useful optional controls, independent of the Hard AI's chosen orders. */
+import { canTrade, whereToBuy } from '../market';
 import { cityAutomationFocus, isExploring } from '../automation';
 import { missionAt } from '../missions/model';
 import { canCrossMountains, improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, unitClass } from '../data';
@@ -7,7 +8,7 @@ import { dealsOn, eligibleTeamRecipients, FOOD_DEAL_TURNS, roadTo } from '../dea
 import { proposeAction } from '../quickTrade';
 import { empireTitle, headNameIfMet } from '../empires';
 import { upperFirst } from '../plural';
-import { STRATEGIC_RESOURCES, withArticle, withThe } from '../resources';
+import { withArticle, withThe } from '../resources';
 import { coalitionLine, coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel, pactAgainst } from '../rivalWin';
 import { canImpose, imposeButtons, isOccupied, settlementFront } from '../limitedWars';
 import { tombOnAfterOrders } from '../goalCities';
@@ -196,12 +197,12 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const chip = chipStockpiles(v).find((s) => short.some((o) => shortKind(o.resource_blocker!) === s.kind));
     if (chip) {
       const builds = short.filter((o) => shortKind(o.resource_blocker!) === chip.kind);
-      const deals = dealsOn(v) && STRATEGIC_RESOURCES.some((r) => r === chip.kind);
+      const buy = whereToBuy(v, chip.kind);
       return lesson('stockpiles', `You need more ${chip.kind}`,
         builds.some((o) => costs(o.resource_blocker!, chip.kind))
-          ? `Something that needs ${chip.kind} costs ${COST} ${chip.kind}, once. Save up, ${deals ? `or buy ${chip.kind} in a deal` : 'then build'}.`
-          : `${upperFirst(withArticle(itemName(builds[0]!.item, faction)))} uses ${chip.kind} every turn. Earn more first${deals ? ', or buy it in a deal' : ''}.`,
-        [{ instruction: `${click} ${chip.kind} to see where it comes from.`, target: control('stockpile', chip.kind) }], 0);
+          ? `Something that needs ${chip.kind} costs ${COST} ${chip.kind}, once. Save up, ${buy ? `or buy ${chip.kind} ${buy}` : 'then build'}.`
+          : `${upperFirst(withArticle(itemName(builds[0]!.item, faction)))} uses ${chip.kind} every turn. Earn more first${buy ? `, or buy it ${buy}` : ''}.`,
+        [{ instruction: `${click} ${chip.kind} to see where it comes from${canTrade(v, chip.kind) ? ', and to buy more' : ''}.`, target: control('stockpile', chip.kind) }], 0);
     }
   }
   // More builds wait for a material at once than your own buildings leave you: they turn the rest into a good.
@@ -346,7 +347,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         : peaceOnly && canImpose(v, dealRival) ? `Choose which cities to keep, then select ${imposeButtons(v, dealRival)}.`
         : peaceOnly && settlementFront(v, dealRival) ? 'Offer Peace and choose who keeps each city.'
         : noGold
-        ? (peaceOnly ? 'Offer Peace in Diplomacy.' : 'Offer a treaty or trade strategic resources in Diplomacy.')
+        ? (peaceOnly ? 'Offer Peace in Diplomacy.' : 'Offer a treaty or trade materials in Diplomacy.')
         : canQuote
         ? (peaceOnly
             ? 'Offer Peace, with Gold if you like. If you can pay their price, What would it take? fills it in.'
@@ -370,7 +371,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       return lesson(
         'quickTrade',
         'Compare prices in Quick deals',
-        `Compare available prices for treaties. ${click} a price to open that deal. On Sell or Buy, set the amount of Food or a strategic resource to compare offers.`,
+        `Compare available prices for treaties. ${click} a price to open that deal. On Sell or Buy, set the amount of Food or a material to compare offers.`,
         [{ instruction, target: control('diplomacy') }],
         0,
       );

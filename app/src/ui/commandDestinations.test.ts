@@ -22,6 +22,13 @@ it('opens each tab directly, including trade after viewing an empire', () => {
   }
 });
 
+it('opens the world market where the game has one', () => {
+  find('world market')[0].go();
+  expect(useGame.getState()).toMatchObject({ diplomacyOpen: true, diplomacyTab: 'market' });
+  useGame.setState({ views: [{ ...useGame.getState().views![0]!, market: undefined }] });
+  expect(find('world market')).toEqual([]);
+});
+
 it('limits names to known cities and met empires and ranks exact names before partial ones', () => {
   const view = useGame.getState().views![0];
   // A Mongol unit to look up is the Guide's, whoever is in this game: it is not a sign of them.
