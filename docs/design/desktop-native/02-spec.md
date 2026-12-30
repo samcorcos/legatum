@@ -1,6 +1,6 @@
 # Desktop-native spec
 
-For windows 961 px wide and up, played with a mouse and keyboard. Primary size 1000×600 (the maintainer's laptop window); also 1440×900. Tablets and touch on desktop are out of scope. The phone (under 700 px) has its own design in `docs/design/phone-native/`.
+For windows 961 px wide and up, played with a mouse and keyboard. Primary size 1000×600 (the maintainer's laptop window); also 1440×900. Tablets and touch on desktop are out of scope.
 
 Frame ids in brackets, such as [`city`], name frames in `prototype/index.html`.
 

@@ -268,12 +268,6 @@ test('Download video exports a playable 1920x1080 WebM with start, border change
 
     await mkdir(out, { recursive: true });
     await viewer.locator('#v').screenshot({ path: path.join(out, 'decoded-final-hold.png') });
-    await viewer.evaluate(() => {
-      const v = document.getElementById('v') as HTMLVideoElement;
-      v.style.width = '375px';
-      v.style.height = '211px';
-    });
-    await viewer.locator('#v').screenshot({ path: path.join(out, 'decoded-phone-375.png') });
   } finally {
     await viewer.close();
   }

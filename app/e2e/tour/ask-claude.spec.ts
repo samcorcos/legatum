@@ -7,10 +7,9 @@ import { improvementCity } from '../../src/test/improvementsFixture';
 import { dismissCelebrations, loadFixture } from './helpers';
 
 const url = process.env.LEGATUM_ASK_URL;
-for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]) test.describe('Claude at ' + width, () => {
+for (const [width, height] of [[1000, 600], [1440, 900]]) test.describe('Claude at ' + width, () => {
   test.skip(!url, 'the build has no questions server');
-  const phone = width < 700;
-  test.use({ viewport: { width, height }, hasTouch: phone, isMobile: phone });
+  test.use({ viewport: { width, height } });
   test('asks first, then answers and points at the place', async ({ page }) => {
     test.setTimeout(150_000);
     let asked = 0, reply = () => {};
@@ -24,10 +23,7 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     });
     await loadFixture(page, coreFixture(improvementCity()), 12);
     await dismissCelebrations(page);
-    if (phone) {
-      await page.getByTestId('menu-medallion').click();
-      await page.getByTestId('menu-ask').click();
-    } else await page.keyboard.press('Control+k');
+    await page.keyboard.press('Control+k');
     const bar = page.locator('dialog.command-bar'), input = bar.getByRole('combobox');
     const shot = (name: string) => page.screenshot({ path: `test-results/claude-${name}-${width}.png` });
     await input.fill('why do my attacks on walls do so little?');
@@ -74,10 +70,7 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     Object.assign(game.setup, { industry: true, rule_experiments: { ...game.setup.rule_experiments, industry: true } });
     await loadFixture(page, coreFixture(game), 12);
     await dismissCelebrations(page);
-    if (phone) {
-      await page.getByTestId('menu-medallion').click();
-      await page.getByTestId('menu-ask').click();
-    } else await page.keyboard.press('Control+k');
+    await page.keyboard.press('Control+k');
     const bar = page.locator('dialog.command-bar'), input = bar.getByRole('combobox'), status = bar.getByRole('status');
     await input.fill('what are munitions for?');
     await expect(bar.getByRole('option').first()).toContainText('Munitions');
@@ -102,10 +95,7 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     await page.addInitScript(() => localStorage.setItem('legatum.askClaude', 'chat'));
     await loadFixture(page, coreFixture(improvementCity()), 12);
     await dismissCelebrations(page);
-    if (phone) {
-      await page.getByTestId('menu-medallion').click();
-      await page.getByTestId('menu-ask').click();
-    } else await page.keyboard.press('Control+k');
+    await page.keyboard.press('Control+k');
     const bar = page.locator('dialog.command-bar'), input = bar.getByRole('combobox'), status = bar.getByRole('status');
     const ask = async (name: string, text: string, says: RegExp) => {
       await input.fill(text);
@@ -130,15 +120,10 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     await context.route(url + '/**', (route) => { asked++; return route.abort(); });
     await loadFixture(page, coreFixture(improvementCity()), 12);
     await dismissCelebrations(page);
-    if (phone) {
-      await page.getByTestId('menu-medallion').click();
-      await page.getByTestId('menu-settings').click();
-    } else {
-      await page.keyboard.press('Control+k');
-      await page.locator('dialog.command-bar').getByRole('combobox').fill('claude');
-      await page.keyboard.press('Enter');
-    }
-    const control = phone ? page.getByRole('switch', { name: /Let Claude/ }) : page.getByRole('checkbox', { name: /Let Claude/ });
+    await page.keyboard.press('Control+k');
+    await page.locator('dialog.command-bar').getByRole('combobox').fill('claude');
+    await page.keyboard.press('Enter');
+    const control = page.getByRole('checkbox', { name: /Let Claude/ });
     await control.scrollIntoViewIfNeeded();
     await expect(page.getByText('including city names, units and Gold')).toBeVisible();
     await control.click();
@@ -150,10 +135,7 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     await other.close();
     await expect(control).not.toBeChecked();
     await page.keyboard.press('Escape');
-    if (phone) {
-      await page.getByTestId('menu-medallion').click();
-      await page.getByTestId('menu-ask').click();
-    } else await page.keyboard.press('Control+k');
+    await page.keyboard.press('Control+k');
     const bar = page.locator('dialog.command-bar');
     await bar.getByRole('combobox').fill('how do my units heal?');
     await bar.getByRole('combobox').press('Enter');

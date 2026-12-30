@@ -5,7 +5,7 @@ name: Desktop app
 # continues the game, every internet request refused), and keeps the packages as artifacts for 14 days. Nothing is
 # signed or published yet: Steam, signing and store uploads are later steps (issue 2270, docs/ops/releasing.md).
 #
-#   dist     the web build with the films packed in, shared with the iPhone app (app-dist.yml, no secrets)
+#   dist     the web build with the films packed in (app-dist.yml, no secrets)
 #   package  one job per system: unit tests, electron-builder, the offline test on the packaged app, upload
 
 on:

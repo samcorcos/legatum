@@ -134,13 +134,12 @@ describe('campaign-scoped film caches', () => {
     }
   });
 
-  it('GameOver and EndGamePlate suppress replay on same-game reopen and replay victory and defeat in a new campaign', async () => {
+  it('GameOver suppresses replay on same-game reopen and replays victory and defeat in a new campaign', async () => {
     vi.useRealTimers();
     const { FixtureClient } = await import('../test/fixtureEngine');
     const { coopVsAiSetup } = await import('../gameSetup');
     const { saveFile } = await import('../store');
     const { GameOver } = await import('../ui/GameOver');
-    const { default: EndGamePlate } = await import('../mobile/moments/EndGamePlate');
     const { useCombatFx } = await import('../feel');
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
@@ -160,24 +159,9 @@ describe('campaign-scoped film caches', () => {
       const saveA = makeSave(winner);
       const saveB = makeSave(winner);
 
-      // Desktop GameOver: plays in campaign A, does not replay on same-game reopen, replays in campaign B.
+      // Plays in campaign A, does not replay on same-game reopen, replays in campaign B.
       await act(async () => { await useGame.getState().loadSave(saveA); });
       act(() => root.render(<GameOver />));
-      expect(host.querySelector(`[data-testid="${kind}-cinematic"]`)).not.toBeNull();
-      act(() => host.querySelector<HTMLButtonElement>('.et-skip')!.click());
-      expect(host.querySelector(`[data-testid="${kind}-cinematic"]`)).toBeNull();
-
-      act(() => useGame.setState({ outcomeDismissed: true }));
-      act(() => useGame.setState({ outcomeDismissed: false }));
-      expect(host.querySelector(`[data-testid="${kind}-cinematic"]`)).toBeNull();
-
-      await act(async () => { await useGame.getState().loadSave(saveB); });
-      expect(host.querySelector(`[data-testid="${kind}-cinematic"]`)).not.toBeNull();
-
-      // Phone EndGamePlate: same-game reopen stays suppressed, new campaign replays.
-      resetMomentFilms();
-      await act(async () => { await useGame.getState().loadSave(saveA); });
-      act(() => root.render(<EndGamePlate />));
       expect(host.querySelector(`[data-testid="${kind}-cinematic"]`)).not.toBeNull();
       act(() => host.querySelector<HTMLButtonElement>('.et-skip')!.click());
       expect(host.querySelector(`[data-testid="${kind}-cinematic"]`)).toBeNull();
@@ -192,14 +176,13 @@ describe('campaign-scoped film caches', () => {
     }
   });
 
-  it('scopes films by remote gameId: local -> remote g1 replays, rejoining g1 stays suppressed, switching to g2 replays (victory & defeat, desktop & phone)', async () => {
+  it('scopes films by remote gameId: local -> remote g1 replays, rejoining g1 stays suppressed, switching to g2 replays (victory & defeat)', async () => {
     vi.useRealTimers();
     const { FixtureClient } = await import('../test/fixtureEngine');
     const { FakeSocket } = await import('../test/fakeSocket');
     const { coopVsAiSetup } = await import('../gameSetup');
     const { saveFile } = await import('../store');
     const { GameOver } = await import('../ui/GameOver');
-    const { default: EndGamePlate } = await import('../mobile/moments/EndGamePlate');
     const { useCombatFx } = await import('../feel');
     const { currentFilmScope } = await import('./filmScope');
     const { markRaidFilmSeen, raidFilmWanted } = await import('./raidFilmModel');
@@ -227,73 +210,71 @@ describe('campaign-scoped film caches', () => {
     };
 
     try {
-      for (const surface of ['desktop', 'phone'] as const) {
-        for (const [kind, winner] of [['victory', 0], ['defeat', 1]] as const) {
-          resetMomentFilms();
-          resetEraFilms();
-          localStorage.clear();
-          const { save, view } = makeSaveAndView(winner);
+      for (const [kind, winner] of [['victory', 0], ['defeat', 1]] as const) {
+        resetMomentFilms();
+        resetEraFilms();
+        localStorage.clear();
+        const { save, view } = makeSaveAndView(winner);
 
-          // 1. Local campaign plays and records opening/era/raid/end films under `local:<campaign>`.
-          await act(async () => { await useGame.getState().loadSave(save); });
-          const localScope = currentFilmScope();
-          expect(localScope).toMatch(/^local:/);
-          finishMomentFilm('opening');
-          markEraFilmPlayed(1);
-          markRaidFilmSeen(localScope, 0);
-          act(() => root.render(surface === 'desktop' ? <GameOver /> : <EndGamePlate />));
-          expect(host.querySelector(`[data-testid="${kind}-cinematic"]`)).not.toBeNull();
-          act(() => host.querySelector<HTMLButtonElement>('.et-skip')!.click());
-          expect(host.querySelector(`[data-testid="${kind}-cinematic"]`)).toBeNull();
+        // 1. Local campaign plays and records opening/era/raid/end films under `local:<campaign>`.
+        await act(async () => { await useGame.getState().loadSave(save); });
+        const localScope = currentFilmScope();
+        expect(localScope).toMatch(/^local:/);
+        finishMomentFilm('opening');
+        markEraFilmPlayed(1);
+        markRaidFilmSeen(localScope, 0);
+        act(() => root.render(<GameOver />));
+        expect(host.querySelector(`[data-testid="${kind}-cinematic"]`)).not.toBeNull();
+        act(() => host.querySelector<HTMLButtonElement>('.et-skip')!.click());
+        expect(host.querySelector(`[data-testid="${kind}-cinematic"]`)).toBeNull();
 
-          // 2. Join online game g1: film scope switches to `remote:g1`, so all film scopes start fresh.
-          act(() => {
-            useGame.getState().joinSeat(0, 'Ada');
-            const s1 = sockets.at(-1)!;
-            s1.open();
-            s1.push({ type: 'welcome', seat: 0, game_id: 'g1', orders: [] });
-            s1.push({ type: 'view', view });
-          });
-          expect(currentFilmScope()).toBe('remote:g1');
-          expect(momentFilm('opening')).not.toBeNull();
-          expect(eraFilmPlayed(1)).toBe(false);
-          expect(raidFilmWanted(currentFilmScope(), 0)).toBe(true);
-          expect(host.querySelector(`[data-testid="${kind}-cinematic"]`)).not.toBeNull();
-          act(() => host.querySelector<HTMLButtonElement>('.et-skip')!.click());
-          expect(host.querySelector(`[data-testid="${kind}-cinematic"]`)).toBeNull();
-          finishMomentFilm('opening');
-          markEraFilmPlayed(1);
-          markRaidFilmSeen(currentFilmScope(), 0);
+        // 2. Join online game g1: film scope switches to `remote:g1`, so all film scopes start fresh.
+        act(() => {
+          useGame.getState().joinSeat(0, 'Ada');
+          const s1 = sockets.at(-1)!;
+          s1.open();
+          s1.push({ type: 'welcome', seat: 0, game_id: 'g1', orders: [] });
+          s1.push({ type: 'view', view });
+        });
+        expect(currentFilmScope()).toBe('remote:g1');
+        expect(momentFilm('opening')).not.toBeNull();
+        expect(eraFilmPlayed(1)).toBe(false);
+        expect(raidFilmWanted(currentFilmScope(), 0)).toBe(true);
+        expect(host.querySelector(`[data-testid="${kind}-cinematic"]`)).not.toBeNull();
+        act(() => host.querySelector<HTMLButtonElement>('.et-skip')!.click());
+        expect(host.querySelector(`[data-testid="${kind}-cinematic"]`)).toBeNull();
+        finishMomentFilm('opening');
+        markEraFilmPlayed(1);
+        markRaidFilmSeen(currentFilmScope(), 0);
 
-          // 3. Rejoin the same online game g1 on a fresh connection: films stay suppressed.
-          act(() => {
-            useGame.getState().leaveOnline();
-            useGame.getState().joinSeat(0, 'Ada');
-            const s2 = sockets.at(-1)!;
-            s2.open();
-            s2.push({ type: 'welcome', seat: 0, game_id: 'g1', orders: [] });
-            s2.push({ type: 'view', view });
-          });
-          expect(currentFilmScope()).toBe('remote:g1');
-          expect(momentFilm('opening')).toBeNull();
-          expect(eraFilmPlayed(1)).toBe(true);
-          expect(raidFilmWanted(currentFilmScope(), 0)).toBe(false);
-          expect(host.querySelector(`[data-testid="${kind}-cinematic"]`)).toBeNull();
+        // 3. Rejoin the same online game g1 on a fresh connection: films stay suppressed.
+        act(() => {
+          useGame.getState().leaveOnline();
+          useGame.getState().joinSeat(0, 'Ada');
+          const s2 = sockets.at(-1)!;
+          s2.open();
+          s2.push({ type: 'welcome', seat: 0, game_id: 'g1', orders: [] });
+          s2.push({ type: 'view', view });
+        });
+        expect(currentFilmScope()).toBe('remote:g1');
+        expect(momentFilm('opening')).toBeNull();
+        expect(eraFilmPlayed(1)).toBe(true);
+        expect(raidFilmWanted(currentFilmScope(), 0)).toBe(false);
+        expect(host.querySelector(`[data-testid="${kind}-cinematic"]`)).toBeNull();
 
-          // 4. Switch to a new online game g2 on the same socket: films replay fresh.
-          act(() => {
-            const s2 = sockets.at(-1)!;
-            s2.push({ type: 'welcome', seat: 0, game_id: 'g2', orders: [] });
-            s2.push({ type: 'view', view });
-          });
-          expect(currentFilmScope()).toBe('remote:g2');
-          expect(momentFilm('opening')).not.toBeNull();
-          expect(eraFilmPlayed(1)).toBe(false);
-          expect(raidFilmWanted(currentFilmScope(), 0)).toBe(true);
-          expect(host.querySelector(`[data-testid="${kind}-cinematic"]`)).not.toBeNull();
+        // 4. Switch to a new online game g2 on the same socket: films replay fresh.
+        act(() => {
+          const s2 = sockets.at(-1)!;
+          s2.push({ type: 'welcome', seat: 0, game_id: 'g2', orders: [] });
+          s2.push({ type: 'view', view });
+        });
+        expect(currentFilmScope()).toBe('remote:g2');
+        expect(momentFilm('opening')).not.toBeNull();
+        expect(eraFilmPlayed(1)).toBe(false);
+        expect(raidFilmWanted(currentFilmScope(), 0)).toBe(true);
+        expect(host.querySelector(`[data-testid="${kind}-cinematic"]`)).not.toBeNull();
 
-          act(() => { useGame.getState().leaveOnline(); root.render(null); });
-        }
+        act(() => { useGame.getState().leaveOnline(); root.render(null); });
       }
     } finally {
       act(() => useGame.getState().leaveOnline());
@@ -301,7 +282,7 @@ describe('campaign-scoped film caches', () => {
     }
   });
 
-  it('switching online games mid-playback before Skip mounts a fresh desktop video and ignores g1 ended/timeout for victory, defeat, and opening', async () => {
+  it('switching online games mid-playback before Skip mounts a fresh video and ignores g1 ended/timeout for victory, defeat, and opening', async () => {
     vi.useRealTimers();
     const { FixtureClient } = await import('../test/fixtureEngine');
     const { FakeSocket } = await import('../test/fakeSocket');

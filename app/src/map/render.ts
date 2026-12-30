@@ -39,7 +39,6 @@ import type { SiegeLevel } from '../siege';
 import { embarkHullImage, miniatureImage } from '../unitArt';
 import { syncedAttackElapsedMs, unitAnimFrame, unitAnimMeta, type UnitAnimFrame, type UnitSpriteMode } from '../unitAnim';
 import { siegePropFor, siegePropImage, siegePropRect, type SiegeProp } from '../siegeProps';
-import { drawTargetTags, type DrawnTag, type TagBox } from './targetTags';
 import { attackableEnemies, drawEraPlaque, drawStrengthChip, matchupStrength, plaqueHeight, unitEra } from './unitEra';
 import { rankLevel } from '../rankInsignia';
 import { animatedFigureRect, FONTS, type BannerSpec, type GoalSeal, bannerMetersSize, bannerRect, drawBadge, drawBanner, drawBannerMeters, type BannerMeter, barbarianMiniature, drawBarbarianToken, drawLabel, drawPip, farRankRect, drawPromotion, drawRankInsignia, drawSprite, drawTag, drawToken, drawTokenHealth, drawVeteranName, veteranNameBox, veteranNameLayout, veteranNameTop, fontEpoch, miniatureGeometry, nameSprite, sealSprite, TOKEN_INK, capitalSealRadius, CAPITAL_GILT } from './sprites';
@@ -76,7 +75,6 @@ import { drawPingGhost, drawPings, type PingMark } from './pingDraw';
 import { drawCityPins, type CityPin, type PinHit } from './pinDraw';
 import { drawMarchDust, drawMomentFx, drawMomentGround, drawRevealed, revealAt, type MomentView } from './momentFxDraw';
 import { drawImproveHot, drawImproveTiles, drawKeptChip, drawPlaceTiles, drawPriceChips, drawQueuedBuys } from './pickerDraw';
-import { type ConfirmMark, drawConfirmMark } from './confirmMark';
 import { drawAirCandidates, drawAirLabels, drawAirOffscreen, drawAirRings, drawTileCandidates, type AirOverlay } from './airOverlay';
 import { shownPlane } from './aircraftHud';
 import { isOut, middleOf, seenIn, type AirLook } from './airFlights';
@@ -306,16 +304,11 @@ export interface RenderInput {
   /** The selected own city's improvable tiles (map-first picker for the Improvements group). */
   improve?: ImproveOverlay | null;
   /** A tile-chosen build being placed: every eligible tile, and the one under the pointer. */
-  place?: { candidates: Hex[]; hover: Hex | null; /** Buying a tile: a price on every buyable tile, greyed when unaffordable; the rest of the map is dimmed. */ prices?: { tile: Hex; price: number; affordable: boolean }[]; /** The phone's previewed tile: the confirm mark. */ mark?: ConfirmMark | null; /** The tile that holds a wonder's progress, and its chip. */ kept?: { tile: Hex; text: string } | null } | null;
+  place?: { candidates: Hex[]; hover: Hex | null; /** Buying a tile: a price on every buyable tile, greyed when unaffordable; the rest of the map is dimmed. */ prices?: { tile: Hex; price: number; affordable: boolean }[]; /** The tile that holds a wonder's progress, and its chip. */ kept?: { tile: Hex; text: string } | null } | null;
   /** Tiles with a queued purchase, each marked with its price. */
   tileBuys?: { tile: Hex; price: number }[];
   /** The selected own city's aircraft: their range rings, and the open strike or rebase picker's candidates. */
   air?: AirOverlay | null;
-  /** The phone shell's target tags (targetTags.ts): each target the selected unit or aiming aircraft can hit, with the
-   * expected result. While they are drawn they replace the strength chips on those enemies. */
-  targetTags?: readonly DrawnTag[] | null;
-  /** Where the shell's floating chrome covers the map (CSS px on the canvas): target tags keep out from under it. */
-  tagKeepOut?: readonly TagBox[];
   /** Great Migration, weighed or ordered: the cities that shrink (ringed) and the tiles they release (washed). */
   goalPreview?: GoalPreview | null;
   /** Animated position overrides in world pixels. */
@@ -1252,7 +1245,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     order = [...displayUnits].sort((a, b) => a.pos.r - b.pos.r || Number(a.id === inp.selectedUnit || a.id === selAir) - Number(b.id === inp.selectedUnit || b.id === selAir));
     if (!airUnit) vc.unitOrder = { selectedUnit: inp.selectedUnit, selectedAir: selAir, airUnit: null, order };
   }
-  const strengthCue: StrengthCue | null = ownSel && ownSel.military && !inp.unitPos.size && !inp.targetTags
+  const strengthCue: StrengthCue | null = ownSel && ownSel.military && !inp.unitPos.size
     ? { sel: ownSel, selFaction: factionOf.get(ownSel.owner), targets: new Set(attackableEnemies(view, ownSel, () => reachOf(view, ownSel)).map((t) => t.id)), neutralBarbarians: neutralBarbarianCue(view, BARBARIAN) }
     : null;
   if (inp.march?.size && !far && !table) drawMarchDust(ctx, inp.march, (p) => worldToScreen(cam, w, h, p.x, p.y), tw, z, dpr);
@@ -1725,13 +1718,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     drawTileCandidates(ctx, [inp.place.hover], inp.place.hover, S.tone.gold, px, 0.3, 4.2);
     screenT();
   }
-  // The phone's previewed tile: the confirm mark over the terrain, before the price chips so its price stays on top.
-  if (inp.place?.mark) {
-    const c = S2(inp.place.mark.tile);
-    screenT();
-    if (c) drawConfirmMark(ctx, c, hexPx, inp.place.mark.ok, S);
-  }
-
   // Gold prices while a tile is being bought (greyed when the treasury cannot pay), and the mark on a queued purchase,
   // above the unit counters so a unit standing on the tile never hides its price.
   const chips = [...(inp.place?.prices ?? []).map((t) => ({ ...t, queued: false })), ...(inp.tileBuys ?? []).map((t) => ({ ...t, affordable: true, queued: true }))];
@@ -1771,13 +1757,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     }
     drawAirOffscreen(ctx, inp.air, (x, y) => worldToScreen(cam, w, h, x, y), inp.seatColor, FONTS[look].sans, { w, h }, inp.lensAvoid);
   }
-
-  // The phone's target tags, above the unit counters and the picker's rings so nothing standing on a target hides its price.
-  // A tag on a city sits above its banner, so the city's name stays readable.
-  if (inp.targetTags?.length) drawTargetTags(ctx, inp.targetTags, S2, hexPx, FONTS[look].sans, { bad: S.tone.red, ink: S.tone.ink, paper: S.tone.vellum }, { w, h }, {
-    banners: banners.map((b) => ({ hex: b.c.pos, box: { left: b.cover.x, top: b.cover.y, right: b.cover.x + b.cover.w, bottom: b.cover.y + b.cover.h } })),
-    keepOut: inp.tagKeepOut ?? [],
-  });
 
   // Battle results from the last turn: damage and losses by the units and cities that took them, fading out.
   for (const [i, { cue: c }] of figures.entries()) {

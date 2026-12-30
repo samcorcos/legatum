@@ -20,11 +20,7 @@ import { startArtClock } from './map/artWait';
 import { terrainSpritesReady } from './map/terrainVariant';
 import { loadWasmModule, wasmAvailable } from './wasmClient';
 import { CrashCard, RootErrorBoundary, installGlobalErrorHandlers } from './ui/CrashScreen';
-import { installPhoneClass } from './platform/phone';
-import './mobile/pregame/beforeMap.css';
 
-// A phone-sized window marks <html> before anything draws, for the screens before the map (mobile/pregame/beforeMap.css).
-installPhoneClass();
 // First, so an error anywhere below is logged and a fatal one reaches the crash card, not a blank page.
 installGlobalErrorHandlers();
 // Counts the previous visit if it closed while still loading, for the next uploaded game (loadTelemetry.ts).
