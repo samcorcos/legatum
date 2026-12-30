@@ -230,7 +230,8 @@ def branch_name(repo, branch):
         return []
     return [f"{current}: the peer-review check will refuse a pull request from this branch, and its branch cannot be "
             "changed later. Before you push, run `git switch -c <family>/<task>` with your own family ("
-            + ", ".join(sorted(FAMILIES)) + "). For a person's own work, use --skip branch-name"]
+            + ", ".join(sorted(FAMILIES)) + "). If you are reviewing someone else's commit, pass its SHA instead of HEAD. "
+            "For a person's own work or an outside branch, use --skip branch-name"]
 
 
 def required_reviews(kinds):

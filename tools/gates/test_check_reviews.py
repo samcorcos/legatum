@@ -229,6 +229,10 @@ class Reviews(unittest.TestCase):
                     code, out = gate(arg)
                     self.assertEqual(code, 1, name)
                     self.assertIn("branch-name: FAIL", out)
+                # A reviewer on such a branch can still check someone else's commit.
+                self.assertEqual(gate("master")[0], 0)
+                sha = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+                self.assertEqual(gate(sha)[0], 0)
                 # CI and outside contributors use --checks-only; a person's own branch may have any name.
                 self.assertEqual(gate("HEAD", "--checks-only")[0], 0)
                 self.assertEqual(gate("HEAD", "--skip", "branch-name")[0], 0)
