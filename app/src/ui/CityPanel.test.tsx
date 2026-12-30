@@ -1131,6 +1131,14 @@ it('a build row keeps its class and action, and its ⓘ holds what the class bea
   expect(details).toMatch(/upkeep/i);
 });
 
+it("a unit's details leave out the line its row already shows", async () => {
+  await renderCity('Switzerland', undefined, 2);
+  expect(container.querySelector('.production-choice[data-item="u:Settler"] .prod-effect')!.textContent).toBe('Founds a city. Costs 1 population.');
+  const details = openDetails('Settler');
+  expect(details).toContain('Founds a new city.');
+  expect(details).not.toContain('Founds a city.');
+});
+
 it('counts repeats on the Queue button and the queue list, inserting no line and stacking no badges', async () => {
   const { city } = await renderCity();
   vi.useFakeTimers();
