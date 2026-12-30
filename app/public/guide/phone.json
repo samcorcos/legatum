@@ -572,7 +572,7 @@
     },
     {
      "k": "p",
-     "t": "Machinery reveals Coal, the fuel for your Munitions Works. Gunpowder reveals Niter and unlocks the **Munitions Works** (200 Production, population 4). Each Works supplies up to 2 Munitions on demand at **1 Niter + 1 Coal → 1 Munitions**. Musketmen, Arquebusiers, Riflemen, Field Cannons, Trench Infantry, Howitzers, Infantry, Artillery, Bombers, Rocket Artillery, Jet Bombers and Stealth Bombers each use 1 Munitions."
+     "t": "Machinery reveals Coal, the fuel for your Munitions Works. Gunpowder reveals Niter and unlocks the **Munitions Works** (200 Production, population 4). To start or buy one, you need 1 Niter and 1 Coal left after supplying Works already built or under construction. Imports count. Each Works supplies up to 2 Munitions on demand at **1 Niter + 1 Coal → 1 Munitions**. Musketmen, Arquebusiers, Riflemen, Field Cannons, Trench Infantry, Howitzers, Infantry, Artillery, Bombers, Rocket Artillery, Jet Bombers and Stealth Bombers each use 1 Munitions."
     },
     {
      "k": "p",
@@ -580,7 +580,7 @@
     },
     {
      "k": "p",
-     "t": "Semiconductors reveals Silicon and unlocks the **Chip Fab** (400 Production, population 8). Each Fab supplies up to two units anywhere in your empire. The first takes **1 Machines + 1 Oil + 1 Silicon → 2 Microchips**. The second needs no more inputs. Nuclear Fission removes the extra Oil cost. Machines still need Oil."
+     "t": "Semiconductors reveals Silicon and unlocks the **Chip Fab** (400 Production, population 8). To start or buy one, you need the inputs for one batch beyond Fabs already built or under construction. Imports count. Each Fab supplies up to two units anywhere in your empire. The first takes **1 Machines + 1 Oil + 1 Silicon → 2 Microchips**. The second needs no more inputs. Nuclear Fission removes the extra Oil cost. Machines still need Oil."
     },
     {
      "k": "p",
@@ -2027,6 +2027,10 @@
     {
      "k": "p",
      "t": "**Strength:** Your military units start at level 1, gain experience 50% faster and can reach level 6, Spartan Veteran. Each level adds 10% to a unit’s strength."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Your melee units fight at full strength when wounded. Other wounded units lose 1 strength for every 10 health lost."
     },
     {
      "k": "p",
