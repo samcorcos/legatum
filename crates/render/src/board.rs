@@ -1563,6 +1563,11 @@ impl Board {
 
     // ---- the view
 
+    /// Leave contact shade out of the picture from now on, for a test that measures what lies under it.
+    pub fn without_contact_shade(&mut self) {
+        self.finish.contact = false;
+    }
+
     /// Where the next frames are seen from. None, and nothing changed, for numbers no view can have.
     pub fn set_view(
         &mut self,

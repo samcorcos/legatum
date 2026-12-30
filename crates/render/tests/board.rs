@@ -2257,13 +2257,24 @@ fn people_stand_still_on_a_stopped_clock_and_never_jump() {
     }
 }
 
-/// Draws one of `kind` alone on level land, `gone` so far, as the clip of that number leaves it.
-fn going<'a>(gpu: &'a Gpu, kind: &str, clip: f32) -> impl FnMut(f32) -> image::RgbaImage + 'a {
+const TEAL: [u8; 4] = [20, 80, 100, 255];
+
+/// Draws one of `kind` in its owner's colour, alone on level land, `gone` so far, as the clip of that number leaves it.
+fn going<'a>(
+    gpu: &'a Gpu,
+    kind: &str,
+    color: [u8; 4],
+    clip: f32,
+    contact_shade: bool,
+) -> impl FnMut(f32) -> image::RgbaImage + 'a {
     let tiles = vec![("Plains", true, 0); (SIZE[0] * SIZE[1]) as usize];
     let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
     let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
     let mut board = small_board(gpu, &land.to_string(), shore);
-    let unit = serde_json::json!({"id": 1, "kind": kind, "color": [20, 80, 100, 255]});
+    if !contact_shade {
+        board.without_contact_shade();
+    }
+    let unit = serde_json::json!({"id": 1, "kind": kind, "color": color});
     board
         .update_units(&serde_json::json!([0, [unit]]).to_string())
         .unwrap();
@@ -2292,6 +2303,7 @@ fn an_aircraft_and_the_fallen_fade_over_the_land() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
+    let mut wrong = vec![];
     for (kind, clip) in [
         ("JetBomber", 8.),
         ("Spearman", 4.),
@@ -2299,39 +2311,94 @@ fn an_aircraft_and_the_fallen_fade_over_the_land() {
         ("Tank", 4.),
         ("MechanisedInfantry", 4.),
     ] {
-        let [gone, last, half, whole] = [1., 0.95, 0.5, 0.].map(going(&gpu, kind, clip));
+        // Contact shade goes sooner than he does, so his own fading is measured without it (the next test but one has the shade).
+        // What goes out in the last frame is measured with it, as it is seen.
+        let [gone, late, half, whole] =
+            [1., 0.9, 0.5, 0.].map(going(&gpu, kind, TEAL, clip, false));
+        let [land, last] = [1., 0.95].map(going(&gpu, kind, TEAL, clip, true));
         let (mut seen, mut off, mut even, mut left) = (0, 0., 0, 0.);
         let (mut all, mut between) = (0, 0);
-        let steps = last.pixels().zip(half.pixels().zip(whole.pixels()));
-        for ((x, y, a), (z, (b, c))) in gone.enumerate_pixels().zip(steps) {
-            // Who fell is measured on his stand: his shadow beside it goes sooner than he does.
-            let on = clip == 8. || (130..190).contains(&x) && (128..164).contains(&y);
+        for (x, y, a) in gone.enumerate_pixels() {
             for i in 0..3 {
-                let [a, z, b, c] = [a, z, b, c].map(|p| f32::from(p.0[i]));
+                let [a, l, b, c, land, last] = [
+                    a,
+                    late.get_pixel(x, y),
+                    half.get_pixel(x, y),
+                    whole.get_pixel(x, y),
+                    land.get_pixel(x, y),
+                    last.get_pixel(x, y),
+                ]
+                .map(|p| f32::from(p.0[i]));
                 if (a - c).abs() > 60. {
                     let share = (b - a) / (c - a);
                     all += 1;
                     between += usize::from((-0.15..1.15).contains(&share));
-                    if on {
+                    // The shadow on him goes sooner than he does too. Late in the fade there is none, and the tenth of him that shows
+                    // then tells how bright he is without it. He is measured where that is no brighter than he was whole.
+                    if a + 10. * (l - a) - c < 25. {
                         seen += 1;
                         off += share;
-                        left += (z - a) / (c - a);
+                        left += (last - land) / (c - a);
                         even += usize::from((0.25..0.85).contains(&share));
                     }
                 }
             }
         }
-        assert!(seen > 500, "{kind}: {seen}");
-        let [share, left] = [off, left].map(|sum| sum / seen as f32);
+        let [share, left] = [off, left].map(|sum| sum / seen.max(1) as f32);
         eprintln!(
             "drew a {kind}: {seen} values differ, half gone shows {share}, nearly gone {left}, {even} alike, {between} of {all} between"
         );
-        assert!((0.35..0.65).contains(&share), "{kind}: {share}");
         // Nothing is left to go out from one frame to the next.
-        assert!(left < 0.15, "{kind}: {left}");
-        assert!(even * 100 > seen * 90, "{kind}: {even} of {seen}");
-        assert!(between * 100 > all * 95, "{kind}: {between} of {all}");
+        if seen < 500
+            || !(0.35..0.65).contains(&share)
+            || left > 0.15
+            || even * 100 < seen * 90
+            || between * 100 < all * 95
+        {
+            wrong.push(kind);
+        }
     }
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+/// Only the land shows through what fades, never a part of it that the nearer parts hide. Drawn for two owners, a piece looks the
+/// same wherever its solid self hides the owner's colour. An aircraft in the air has none of that colour: it is on its stone.
+#[test]
+fn what_fades_still_hides_its_own_parts() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut wrong = vec![];
+    for kind in ["Spearman", "Horseman", "Tank", "MechanisedInfantry"] {
+        let [one, two] = [TEAL, [230, 60, 30, 255]]
+            .map(|color| [1., 0., 0.5, 0.7, 0.9].map(going(&gpu, kind, color, 4., true)));
+        let apart = |k: usize, x, y| {
+            let [a, b] = [&one, &two].map(|shots| shots[k].get_pixel(x, y).0);
+            (0..3).map(|i| a[i].abs_diff(b[i])).max().unwrap()
+        };
+        let (mut owned, mut leaks) = (0, [0; 3]);
+        for (x, y, land) in one[0].enumerate_pixels() {
+            if land == one[1].get_pixel(x, y) || apart(0, x, y) > 0 {
+                continue;
+            }
+            match apart(1, x, y) {
+                0 => {
+                    for (k, leak) in leaks.iter_mut().enumerate() {
+                        *leak += usize::from(apart(k + 2, x, y) > 4);
+                    }
+                }
+                61.. => owned += 1,
+                _ => {}
+            }
+        }
+        eprintln!(
+            "drew a {kind}: the owner's colour in {owned} places, and through it in {leaks:?} at half, 0.7 and 0.9 gone"
+        );
+        if owned < 200 || leaks.iter().any(|&n| n > 20) {
+            wrong.push(kind);
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
 }
 
 /// A lost machine is black by the time it lies there. A horse and its rider keep their colours.
@@ -2397,8 +2464,9 @@ fn the_shadow_of_the_fallen_neither_jumps_nor_shows_through_him() {
         k * k * (3. - 2. * k)
     };
     let sum = |p: &image::Rgba<u8>| p.0[..3].iter().map(|&v| f32::from(v)).sum::<f32>();
-    for kind in ["Horseman", "Tank", "MechanisedInfantry"] {
-        let mut draw = going(&gpu, kind, 4.);
+    let mut wrong = vec![];
+    for kind in ["Spearman", "Horseman", "Tank", "MechanisedInfantry"] {
+        let mut draw = going(&gpu, kind, TEAL, 4., true);
         let shots: Vec<_> = (0..=frames).map(|k| draw(share(k))).collect();
         let (whole, gone, last) = (&shots[0], &shots[frames], draw(0.95));
         // Where a trace of him is left at the end he lay himself. The rest that was darker lay in his shadow.
@@ -2412,7 +2480,6 @@ fn the_shadow_of_the_fallen_neither_jumps_nor_shows_through_him() {
                 shade.push((x, y, a, c));
             }
         }
-        assert!(body.len() > 500 && shade.len() > 500, "{kind}");
         let at = |k: usize, (x, y, a, c): (u32, u32, f32, f32)| {
             (a - sum(shots[k].get_pixel(x, y))) / (a - c)
         };
@@ -2425,11 +2492,15 @@ fn the_shadow_of_the_fallen_neither_jumps_nor_shows_through_him() {
             patch = patch.max(dark.count() as f32 / body.len() as f32);
         }
         eprintln!(
-            "drew a {kind}: its shadow goes by {most} in one frame at most, and lies on {patch} of it"
+            "drew a {kind}: its shadow goes by {most} in one frame at most, and lies on {patch} of it, {} and {} places",
+            body.len(),
+            shade.len()
         );
-        assert!(most < 0.35, "{kind}: {most}");
-        assert!(patch < 0.05, "{kind}: {patch}");
+        if body.len() < 500 || shade.len() < 500 || most > 0.35 || patch > 0.05 {
+            wrong.push(kind);
+        }
     }
+    assert!(wrong.is_empty(), "{wrong:?}");
 }
 
 /// A blow rolls a boat as far on a stopped clock and too far off for the swell as it does on the swell.

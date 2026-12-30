@@ -19,6 +19,8 @@ export interface TableView extends FxView {
   ground(p: Pt): Ground;
   /** The towns' plates: smoke thins out over them. */
   plates: readonly Rect[];
+  badges?: readonly { rect: Rect }[];
+  reducedMotion?: boolean;
 }
 
 /** How far a thing's shadow falls from it on the ground for each unit of height: the board's sun (`SUN` in crates/render/src/board/light.rs). */
@@ -156,6 +158,15 @@ const VOLLEY = { arrows: { n: 9, wall: 12, gap: 18, long: 0.43 }, bolts: { n: 5,
 const LANDS = 430;
 
 const glintSprite = () => cachedSprite('table-glint', (g) => { washDab(g, 48, 48, 44, 40, '255,238,196', 0.5); washDab(g, 48, 48, 17, 15, '255,253,244', 0.95); });
+// The spearhead and its brief steel underside share the glint's one draw.
+const thrustSprite = () => cachedSprite('table-thrust', (g) => {
+  for (const shade of [true, false]) for (let i = 0; i <= 38; i++) {
+    const k = i / 38, r = 1 + 4 * Math.sin(k * 2.6);
+    washDab(g, 8 + 76 * k, shade ? 50.5 : 48, 3.8, r, shade ? '49,63,69' : '242,235,216', (shade ? 0.36 : 0.54) * Math.sqrt(k));
+  }
+  washDab(g, 84, 48, 12, 10, '255,238,196', 0.55);
+  washDab(g, 84, 48, 6, 5, '255,253,244', 0.95);
+});
 /** The flame at a gun's mouth, blown out to the right. */
 const tongueSprite = () => cachedSprite('table-tongue', (g) => {
   for (let i = 0; i < 11; i++) washDab(g, 14 + i * 6.4, 48 + (rnd(5, i) - 0.5) * 7, 12, 16 * Math.sin(Math.PI * (0.22 + 0.72 * i / 11)), i < 7 ? '242,160,70' : '205,96,38', 0.5);
@@ -204,16 +215,20 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     }
     return k;
   };
+  // All round an explosion, or in a fan away from the attacker for a melee blow.
+  const scatter = (share: number, away?: number) => away == null ? share * Math.PI * 2 : away + (share - 0.5) * 2.4;
   /** Puffs that set out from one place: each goes its own way out and up, quickly and then slower, swelling and thinning. Sizes in hexes. */
-  const air = (tone: Air, seed: number, t0: number, life: number, x: number, y: number, n: number, small: number, big: number, out: number, up: number, alpha: number, lean: Pt = STILL) => {
+  const air = (tone: Air, seed: number, t0: number, life: number, x: number, y: number, n: number, small: number, big: number, out: number, up: number, alpha: number, lean: Pt = STILL, away?: number, flash = false) => {
     const dt = t - t0;
     if (dt < 0 || dt > life * 1.2) return;
     for (let i = 0; i < n; i++) {
       const k = dt / (life * (0.7 + 0.5 * rnd(seed, i * 5 + 1)));
       if (k >= 1) continue;
-      const a = (i + rnd(seed, i * 5 + 2)) / n * Math.PI * 2, e = 1 - (1 - k) ** 3, d = out * (0.5 + 0.5 * rnd(seed, i * 5 + 3)) * e * mark, h = up * (0.35 + 0.65 * rnd(seed, i * 5 + 4)) * (0.75 * e + 0.25 * k) * mark;
+      const a = scatter((i + rnd(seed, i * 5 + 2)) / n, away), e = 1 - (1 - k) ** 3, d = out * (0.5 + 0.5 * rnd(seed, i * 5 + 3)) * e * mark, h = up * (0.35 + 0.65 * rnd(seed, i * 5 + 4)) * (0.75 * e + 0.25 * k) * mark;
       const px = x + Math.cos(a) * d + lean.x * k * mark, py = y + Math.sin(a) * d * 0.55 - h + lean.y * k * mark, r = (small + (big - small) * easeOut(k)) * mark;
-      stamp(billow(tone, (seed + i) % 3), px, py, r, r, alpha * Math.min(1, dt / 40) * (1 - k) ** 1.2 * veil(px, py, r));
+      const opacity = alpha * Math.min(1, dt / 40) * (1 - k) ** 1.2 * veil(px, py, r);
+      const fleck = flash && tone !== 'water' && i === 0 && dt < 100;
+      stamp(fleck ? glowSprite(seed % 3) : billow(tone, (seed + i) % 3), px, py, r, r, opacity);
     }
   };
   const stamp = (sprite: HTMLCanvasElement | null, x: number, y: number, w: number, h: number, alpha: number) => {
@@ -283,19 +298,20 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       else stamp(round(false), p.x, p.y, r, r, 1);
     }
   };
+  const glintAlpha = (k: number, x: number, y: number) => (1 - k) * veil(x, y, hp * 0.17);
   const glint = (t0: number, x: number, y: number) => {
     const k = (t - t0) / 110;
-    if (k >= 0 && k < 1) stamp(glintSprite(), x, y, hp * 0.17, hp * 0.17, (1 - k) * veil(x, y, hp * 0.17));
+    if (k >= 0 && k < 1) stamp(glintSprite(), x, y, hp * 0.17, hp * 0.17, glintAlpha(k, x, y));
   };
   /** Lumps thrown up out of the ground at (x, y), falling back and lying there a moment. `low` ones are only kicked aside, and gone sooner. */
-  const thrown = (kind: Thrown, seed: number, t0: number, x: number, y: number, reach: number, n: number, low = false) => {
+  const thrown = (kind: Thrown, seed: number, t0: number, x: number, y: number, reach: number, n: number, low = false, away?: number) => {
     const dt = t - t0, lies = low ? 200 : 400, life = low ? 320 : 700;
     if (dt < 0 || dt > life) return;
     for (let i = 0; i < n; i++) {
       const own = (280 + rnd(seed, i + 610) * 200) * (low ? 0.6 : 1), k = Math.min(1, dt / own);
       // Water falls back into the water.
       if (kind === 'water' && k === 1) continue;
-      const a = rnd(seed, i + 620) * Math.PI * 2, d = reach * (0.3 + 0.7 * rnd(seed, i + 630)) * mark, high = reach * (0.45 + 0.75 * rnd(seed, i + 640)) * mark * (low ? 0.3 : 1);
+      const a = scatter(rnd(seed, i + 620), away), d = reach * (0.3 + 0.7 * rnd(seed, i + 630)) * mark, high = reach * (0.45 + 0.75 * rnd(seed, i + 640)) * mark * (low ? 0.3 : 1);
       const px = x + Math.cos(a) * d * k, py = y + Math.sin(a) * d * 0.6 * k, r = Math.max(1, mark * (0.026 + 0.075 * rnd(seed, i + 650) ** 2));
       const ly = py - 4 * high * k * (1 - k), show = (dt < lies ? 1 : (life - dt) / (life - lies)) * veil(px, ly, r);
       if (kind === 'water') turned(lump(kind, 0), px, ly, r * 1.25, Math.atan2(Math.sin(a) * d * 0.6 - 4 * high * (1 - 2 * k), Math.cos(a) * d), false, show);
@@ -322,10 +338,10 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     glow(t0, x, y - hp * 0.12, hp * 0.52 * Math.min(1, size), 120);
   };
   /** Bodies or small shot meet at (x, y), `rise` over the ground: a jolt of dust, and earth from under their feet. */
-  const jolt = (seed: number, t0: number, on: Ground, x: number, y: number, rise: number, size: number, thick: number, along: Pt) => {
-    air(on, seed + 5, t0, 620, x, y, 5, 0.06 * size, 0.2 * size, 0.4 * size, 0.08, 0.7 * thick, along);
-    air(on === 'water' ? 'water' : 'earth', seed + 6, t0, 380, x, y - rise, 3, 0.04 * size, 0.13 * size, 0.12 * size, 0.06, 0.75 * thick, along);
-    thrown(on, seed, t0, x, y, 0.5 * size, Math.round(7 * size), true);
+  const jolt = (seed: number, t0: number, on: Ground, x: number, y: number, rise: number, size: number, thick: number, along: Pt, away?: number, flash = false) => {
+    air(on, seed + 5, t0, 620, x, y, 5, 0.06 * size, 0.2 * size, 0.4 * size, 0.08, 0.7 * thick, along, away);
+    air(on === 'water' ? 'water' : 'earth', seed + 6, t0, 380, x, y - rise, 3, 0.04 * size, 0.13 * size, 0.12 * size, 0.06, 0.75 * thick, along, away, flash);
+    thrown(on, seed, t0, x, y, 0.5 * size, Math.round(7 * size), true, away);
   };
   /** Powder going off at a weapon's mouth: a tongue of flame, and a bank of smoke that rolls out ahead and hangs there. */
   const report = (seed: number, t0: number, x: number, y: number, dx: number, dy: number, size: number) => {
@@ -483,10 +499,39 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     ctx.restore();
   }
 
+  // Fade along the shaft as the hand draws back.
+  function thrust(tip: Pt, ux: number, uy: number, age: number) {
+    const k = age / 70;
+    const length = hp * 0.45, r = hp * 0.06;
+    // Keep at least half the mark clear of badges and town plates. Try up to
+    // a third of its length back towards the hand, then leave the usual glint.
+    for (let step = 0; step <= 2; step++) {
+      const shift = step * length / 6, x = tip.x - shift * ux, y = tip.y - shift * uy;
+      let i = 0;
+      for (; i <= 6; i++) {
+        const px = x - length * i / 6 * ux, py = y - length * i / 6 * uy;
+        if (veil(px, py, r) < 1 || v.badges?.some(({ rect: b }) => px + r > b.x && px - r < b.x + b.w && py + r > b.y && py - r < b.y + b.h)) break;
+      }
+      if (i < 4) continue;
+      if (k >= 1) return;
+      const left = Math.max(76 * k, i > 6 ? 0 : 84 - 76 * (i - 1) / 6), sprite = thrustSprite();
+      if (!sprite) return;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(Math.atan2(uy, ux));
+      ctx.scale(length / 76, hp / 116);
+      ctx.globalAlpha = glintAlpha(k, x, y);
+      ctx.drawImage(sprite, left, 0, 96 - left, 96, left - 84, -48, 96 - left, 96);
+      ctx.restore();
+      return;
+    }
+    glint(t - age, tip.x, tip.y);
+  }
+
   function clash(c: FxClash, stepMs: number) {
     const a = v.toScreen(c.from), b = v.toScreen(c.to), dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, thick = share.get(c) ?? 1, on: Ground = c.atCity ? 'stone' : v.ground(c.to), under = v.ground(c.from);
-    const p = { x: a.x + dx * 0.62, y: a.y + dy * 0.62 };
     if (v.far) {
+      const p = { x: a.x + dx * 0.62, y: a.y + dy * 0.62 };
       wave(on, c.seed, c.t, p, thick, c.hit && !!c.armour);
       return;
     }
@@ -494,17 +539,25 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     // The approach is over the attacker's own ground, the blow on the ground of what it strikes.
     if (c.mounted && under !== 'water') air(under, c.seed + 3, c.t - stepMs * 0.45, 800, a.x + dx * 0.25, a.y + dy * 0.25 + hp * 0.1, 7, 0.06, 0.2, 0.32, 0.12, 0.7, { x: -ux * 0.3, y: 0 });
     // The shared plan uses the era for sound and the 2D map. Here the piece can strike by hand instead.
-    const tip = c.guns ? v.muzzle?.(c) : null;
+    const age = t - c.t;
+    const tip = c.guns || (c.hit && age >= 0 && age < 110) ? v.muzzle?.(c) : null;
     if (c.guns && !tip?.strike) {
       const mouth = tip ?? { x: a.x + dx * 0.2, y: a.y + dy * 0.2 - hp * 0.45 };
       report(c.seed + 4, c.t, mouth.x, mouth.y, ux, uy, c.armour ? 1.15 : 0.7);
     }
     // Its smoke is pale: a dark cloud this near the struck piece would look like a loss.
     if (c.armour) { burst(c.seed, c.t, on, b.x - ux * hp * 0.4, b.y - uy * hp * 0.32, 0.8, true, thick, STILL, ux > 0 ? -1 : 1, 'smoke'); return; }
-    jolt(c.seed, c.t, on, p.x, p.y, hp * 0.32, 1, thick, { x: ux * 0.15, y: 0 });
-    // Steel on steel, or on stone: a small glint, gone at once.
-    if (c.hit && tip?.strike && tip.strike !== 'throw') glint(c.t, tip.x, tip.y);
-    else if (c.hit && !c.guns) glint(c.t, p.x, p.y - hp * 0.36);
+    // A town takes the hit at the same wall as a cannonball. A unit takes it on the near rim of its base.
+    const p = c.atCity ? { x: b.x - ux * hp * 0.62, y: b.y - uy * hp * 0.62 * 0.76 }
+      : { x: b.x - ux * hp / 3, y: b.y - uy * hp / 3 };
+    const fleck = c.hit && c.guns && !!tip && !tip.strike && !v.reducedMotion;
+    jolt(c.seed, c.t, on, p.x, p.y, hp * 0.32, 1, thick, { x: ux * 0.15, y: uy * 0.15 }, Math.atan2(uy, ux), fleck);
+    if (!c.hit || age < 0 || age >= 110) return;
+    const contact = c.atCity ? { x: p.x, y: p.y + v.up(c.to, WALL).y - b.y }
+      : tip?.strike ? tip : { x: p.x, y: p.y - hp * 0.36 };
+    if (tip?.strike === 'thrust' && !v.reducedMotion && glintAlpha(age / 110, contact.x, contact.y) > 0.01) thrust(contact, ux, uy, age);
+    else if (tip?.strike === 'cut' || tip?.strike === 'thrust') glint(c.t, contact.x, contact.y);
+    else if (!c.guns) glint(c.t, contact.x, contact.y);
   }
 
   /** A loss. A man is seen to fall, and raises the dust as he lands; a machine burns under a dark column; a boat goes down in foam. */
