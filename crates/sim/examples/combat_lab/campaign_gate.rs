@@ -63,8 +63,42 @@ fn campaign_gate() {
             .map(|u| u.id)
             .collect();
         assert_eq!(roster.len(), if side == a { n } else { garrison });
+        if name == "clear" {
+            let mut view = player_view(&start, side);
+            let mut extra = roster.clone();
+            for i in 0..3 {
+                let mut u = view
+                    .units
+                    .iter()
+                    .find(|u| u.id == roster[0])
+                    .unwrap()
+                    .clone();
+                u.id = UnitId(400 + i);
+                extra.push(u.id);
+                view.units.push(u);
+            }
+            assert!(objective::plan(&view, id, &extra).is_none());
+            let mut view = player_view(&start, side);
+            let bystander = roster[0];
+            let subset = &roster[1..];
+            let plan = objective::plan(&view, id, subset).expect("seven attackers");
+            assert!(plan.orders.iter().all(|o| order_unit(o) != Some(bystander)));
+            view.units
+                .iter_mut()
+                .find(|u| u.id == bystander)
+                .unwrap()
+                .occupation_lock = Some(d);
+            assert!(objective::plan(&view, id, &roster).is_none());
+            view.units
+                .iter_mut()
+                .find(|u| u.id == bystander)
+                .unwrap()
+                .owner = PlayerId::BARBARIAN;
+            assert!(objective::plan(&view, id, subset).is_none());
+        }
         let mut results = vec![];
         for policy in ["direct", "hard", "campaign"] {
+            let started = Instant::now();
             let mut s = start.clone();
             let mut status = "limit";
             let mut elapsed = 0;
@@ -90,7 +124,16 @@ fn campaign_gate() {
                 let own = match policy {
                     "campaign" => {
                         let Some(plan) = objective::plan(&view, id, &members) else {
-                            status = "return";
+                            status = if side == d
+                                && !view
+                                    .units
+                                    .iter()
+                                    .any(|u| u.owner == a && u.pos.distance(center) <= 3)
+                            {
+                                "quiet"
+                            } else {
+                                "return"
+                            };
                             break;
                         };
                         alternatives = alternatives.max(plan.alternatives);
@@ -142,12 +185,25 @@ fn campaign_gate() {
                 }
             }
             let lost = roster.iter().filter(|u| !s.units.contains_key(u)).count();
-            println!("{name} {policy}: {status} {elapsed} lost={lost} alternatives={alternatives}");
+            println!(
+                "{name} {policy}: {status} {elapsed} lost={lost} alternatives={alternatives} time={:?}",
+                started.elapsed()
+            );
             results.push((status, elapsed, lost, alternatives));
         }
-        if matches!(name, "clear" | "blockers")
-            && (results[2].0 != "taken" || results[2].2 > results[1].2 || results[2].3 <= 1)
-        {
+        let (status, _, lost, choices) = results[2];
+        let passed = match name {
+            "clear" | "blockers" => status == "taken" && lost <= results[1].2 && choices > 1,
+            "river" | "hills" | "march" => {
+                status == "taken" && lost <= results[0].2.max(results[1].2)
+            }
+            "even" | "relief" => {
+                matches!(status, "taken" | "return") && lost <= results[0].2.max(results[1].2)
+            }
+            "defend" => status != "taken" && lost <= results[1].2,
+            _ => unreachable!(),
+        };
+        if !passed {
             failures.push(name);
         }
     }
