@@ -22,7 +22,7 @@ Weekly player performance report (Loop 6, Monday). In `/home/user/legatum`, run 
    - Week-on-week regression: any group whose `p50` or `p90` got more than `25%` worse than last week with at least `20` games in both weeks.
    - Reliability: stuck loads, stuck starts, or crashes above `5%` of a group's games.
    A group with fewer than `10` games is reported, never flagged; require `>= 20` games per group before confirming a build-to-build win or regression.
-3. For each flag, find the cause before reporting it: rerun with `--by-build` to compare engine builds (old builds keep old behaviour), compare the "engine, downloaded" and "engine, cached" columns (first visits download the engine), and reproduce desktop regressions in headless Chromium (`docs/ops/loops/playtest-setup.md`). Where telemetry cannot explain a real flag, open one small PR adding the missing coarse, non-identifying measurement and update `README.md`'s Privacy section.
+3. For each flag, find the cause before reporting it: rerun with `--by-build` to compare website builds (old builds keep old behaviour), compare the "engine, downloaded" and "engine, cached" columns (first visits download the engine), and reproduce desktop regressions in headless Chromium (`docs/ops/loops/playtest-setup.md`). Where telemetry cannot explain a real flag, open one small PR adding the missing coarse, non-identifying measurement and update `README.md`'s Privacy section.
 4. Post one short plain-English reply in this thread: desktop `p50`/`p90` for title screen, start to map drawn, and end turn, week-on-week change, and any flags with their causes (numbered where the maintainer must decide). If nothing is flagged, post the headline numbers in two lines. Use only this cloud container.
 ```
 
