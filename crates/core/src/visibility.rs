@@ -1294,7 +1294,7 @@ mod tests {
         for h in shooter.neighbors() {
             answer.map.get_mut(h).unwrap().terrain = Terrain::Forest;
         }
-        answer.player_mut(P0).techs.insert(crate::Tech::Steel);
+        answer.player_mut(P0).techs.insert(crate::TechId::Steel);
         let gun = spawn_unit(&mut answer, P0, UnitKind::Howitzer, Hex::new(20, 13));
         let bow = spawn_unit(&mut answer, P0, UnitKind::Archer, Hex::new(20, 12));
         let shot = |state: &GameState, unit| {

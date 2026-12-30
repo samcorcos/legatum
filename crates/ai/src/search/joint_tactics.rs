@@ -11251,7 +11251,7 @@ mod tests {
         for h in shooter_at.neighbors() {
             st.map.get_mut(h).unwrap().terrain = Terrain::Forest;
         }
-        st.player_mut(p0).techs.insert(legatum_core::Tech::Steel);
+        st.player_mut(p0).techs.insert(legatum_core::TechId::Steel);
         let gun = place_test_unit(&mut st, p0, UnitKind::Howitzer, gun_at);
         let shooter = place_test_unit(&mut st, p1, UnitKind::Howitzer, shooter_at);
         let hidden_at = Hex::new(9, 9);
