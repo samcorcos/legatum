@@ -403,7 +403,8 @@ for (const size of [{ width: 720, height: 600 }, { width: 800, height: 600 }, { 
 });
 
 // A slow computer moves the map after the card has chosen its place, which could leave it over the panel for good.
-test('on a slow computer the turn-117 advisor does not stay over the city panel', async ({ page }) => {
+test('on a slow computer the turn-117 advisor does not stay over the city panel', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'slowing the browser needs CDP (Chromium only)');
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 720, height: 600 });
   await openSaveFile(page, 'sidebar-mid-t117.current.legatum.gz', { waitTurn: 117, timeout: 60_000, hints: true, seenHints: ['welcome'] });
