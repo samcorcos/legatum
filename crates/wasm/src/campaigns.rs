@@ -304,7 +304,8 @@ mod tests {
         ));
         state.setup.rule_experiments.campaigns = true;
         state.diplomacy = None;
-        let base = state.cities.values().find(|c| c.owner != ME).unwrap();
+        let rival = |c: &&legatum_core::state::City| !state.same_team(c.owner, ME);
+        let base = state.cities.values().find(rival).unwrap();
         let (city, at) = (base.id, base.pos);
         let member = spawn_unit(&mut state, ME, UnitKind::Spearman, at.neighbors()[0]);
         legatum_core::visibility::update_explored(&mut state);
