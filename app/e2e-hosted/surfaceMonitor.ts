@@ -151,7 +151,12 @@ function monitor(WebMap: { prototype: Record<string, (...args: unknown[]) => unk
       note(audit.stale, where, found);
     }
     const known = new Set([...v.cities, ...old?.cities ?? []].map((c) => c.id));
-    note(audit.stale, 'banners', (w.legatumMap?.banners ?? []).filter((b) => !known.has(b.city)).map((b) => `city ${b.city}`));
+    const lost = (w.legatumMap?.banners ?? []).filter((b) => !known.has(b.city)).map((b) => `city ${b.city}`);
+    // A deferred frame keeps the banners with the picture under them, so they get the same moment, for the same viewer only.
+    const turns = held.get('banners') ?? 0;
+    if (lost.length && [...drawnFor.values()].every((d) => d === viewer()) && turns < HOLD) { held.set('banners', turns + 1); if (!audit.frozen) audit.longestHold = Math.max(audit.longestHold, turns + 1); return; }
+    held.delete('banners');
+    note(audit.stale, 'banners', lost);
   }).observe(probe);
   document.body.append(probe);
   tick();
