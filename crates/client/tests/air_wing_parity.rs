@@ -14,6 +14,7 @@ use legatum_client::air::{
     teammate_may_meet_defence, upgrade_effect, war_to_strike,
 };
 use legatum_client::diplomacy::free_gold;
+use legatum_core::buy_city::CityBuyView;
 use legatum_core::diplomacy::{DiplomaticAction, RelationState};
 use legatum_core::forecast::{BattleForecast, BombardForecast, GarrisonForecast, WallsForecast};
 use legatum_core::industry::SupplyKind;
@@ -1015,7 +1016,29 @@ fn an_aircraft_upgrade_leaves_less_gold_to_give() {
         to: None,
     };
     assert_eq!(free_gold(&view, &[]), 1000);
-    assert_eq!(free_gold(&view, &[upgrade]), 696);
+    assert_eq!(free_gold(&view, std::slice::from_ref(&upgrade)), 696);
+    // A city bought is paid first. When it leaves too little, the engine refuses the upgrade.
+    let city = view.cities[0].id;
+    view.city_buys = vec![CityBuyView {
+        city,
+        buyer: view.me,
+        price: 245,
+        breakdown: Default::default(),
+        blocker: None,
+        base_price: Default::default(),
+        buildings_gold: Default::default(),
+        holds_goal: Default::default(),
+        guards: Default::default(),
+        short_of_gold: Default::default(),
+    }];
+    let gift = Order::GiveGold {
+        to: PlayerId(1),
+        amount: 80,
+    };
+    let all = [gift, upgrade, Order::BuyCity { city }];
+    assert_eq!(free_gold(&view, &all), 1000 - 80 - 304 - 245);
+    view.economy.gold = 400;
+    assert_eq!(free_gold(&view, &all), 400 - 80 - 245);
 }
 
 #[test]

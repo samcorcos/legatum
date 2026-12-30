@@ -37,6 +37,11 @@ describe('Gold left for gifts, offers and Buy a city', () => {
     const air: Order = { type: 'UpgradeAircraft', plane: 9 };
     expect(freeGold(view(200), [air])).toBe(120);
     expect(queuedGift(view(200), 1, [{ type: 'GiveGold', to: 1, amount: 200 }, air])).toEqual({ promised: 200, arrives: 120 });
+    // A city bought leaves too little for the upgrade, which the engine then refuses: the gift still arrives whole.
+    const all: Order[] = [{ type: 'GiveGold', to: 1, amount: 50 }, air, { type: 'BuyCity', city: 3 }];
+    expect(queuedGift(view(470), 1, all)).toEqual({ promised: 50, arrives: 50 });
+    expect(freeGold(view(470), all)).toBe(20);
+    expect(freeGold(view(480), all)).toBe(-50);
     expect(buyChoice(view(400), view(400).cities[0] as CityView, [air])?.reason ?? null).toBeNull();
   });
 

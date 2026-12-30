@@ -62,7 +62,7 @@ holds its tile and fights the turn's combat, then leaves after the elimination c
 (`units::leave_disbanded`, `Event::UnitDisbanded`). Destroyed first, it is an ordinary kill (experience, `Rout`, Flower Wars,
 weariness); a captured Settler goes to its captor, and a fallen empire's soldier still turns rebel. A
 disbanding Settler still counts toward the price of a Settler bought that turn, and the unit holds its tile until combat ends, so
-a purchase finds no room there (as with a pending move). Disbanding returns no materials. A Spartan veteran ordered to disband
+disbanding makes no room for a purchase that turn (as with a pending move; a civilian and a military unit still share a tile). Disbanding returns no materials. A Spartan veteran ordered to disband
 cannot also retire: the retirement is refused (`rules/actions.rs`). It pays no upkeep that turn. An aircraft leaves its hangar in phase 1 (`air.md`); a locked
 garrison cannot disband (`combat.md`).
 

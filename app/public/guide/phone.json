@@ -420,7 +420,7 @@
     },
     {
      "k": "p",
-     "t": "**Disbanding.** A unit on the map leaves after this turn’s fighting. Until then it holds its tile and defends itself, so an enemy can still destroy or capture it. A unit you buy this turn can’t appear on that tile. An aircraft leaves its city at once."
+     "t": "**Disbanding.** A unit on the map leaves after this turn’s fighting. Until then it holds its tile and defends itself, so an enemy can still destroy or capture it. Disbanding won’t make room for a purchase this turn. An aircraft leaves its city at once."
     },
     {
      "k": "p",

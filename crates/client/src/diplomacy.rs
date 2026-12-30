@@ -463,17 +463,13 @@ pub fn free_gold(view: &PlayerView, orders: &[Order]) -> i32 {
         .filter(|o| {
             matches!(
                 o,
-                Order::UpgradeUnit { .. }
-                    | Order::UpgradeAircraft { .. }
-                    | Order::BuyItem { .. }
-                    | Order::BuyTile { .. }
+                Order::UpgradeUnit { .. } | Order::BuyItem { .. } | Order::BuyTile { .. }
             )
         })
         .cloned()
         .collect();
-    view.economy.gold
-        - crate::purchase::spent_elsewhere(view, &purchases, None)
-        - promised_gold(view, orders)
+    let left = view.economy.gold - crate::purchase::spent_elsewhere(view, &purchases, None);
+    left - crate::purchase::aircraft_upgrades_cost(view, orders, left) - promised_gold(view, orders)
 }
 
 /// The empire on `team` a gift goes to: its first living member that uses Gold (TS `giftRecipient`).

@@ -242,11 +242,12 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
     const option = cities.find((c) => c.id === order.city)?.detail?.options.find((o) => sameItem(o.item, order.item));
     return { gold: option ? quotedBuyCost(option, orders, errors, index) ?? 0 : 0, supplies: itemSupplyKinds(view, order.item) };
   };
+  let heldForCity = 0;
   /** Pays for a purchase or an aircraft upgrade, unless the Gold or the materials left are short. `finishes`: it buys the city's build in progress, which gives back what it set aside. */
   const payLate = (order: Extract<SpendOrder, { type: 'BuyItem' | 'BuyTile' | 'UpgradeAircraft' }>, index: number, finishes = false) => {
     const entry: SpendEntry = { order, index, ...quoteLate(order, index) };
     const left = givenBack(stockAfter(), finishes ? entry.supplies : []);
-    if (entry.gold > remaining || (order.type === 'BuyItem' ? itemShortage(view, left, order.item, otherWorks(finishes ? order.city : null)) : materialShortage(left, entry.supplies))) return;
+    if (entry.gold > remaining - heldForCity || (order.type === 'BuyItem' ? itemShortage(view, left, order.item, otherWorks(finishes ? order.city : null)) : materialShortage(left, entry.supplies))) return;
     remaining -= entry.gold;
     affordableSpend.add(index);
     entries.push(entry);
@@ -395,6 +396,9 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
       switchCityBuild(o.city, nextItem!, i);
     }
   });
+  // Byzantium's city purchase is set aside before the ranged phase, so aircraft upgrades spend only what it leaves.
+  const cityPrice = orders.reduce((n, o, i) => (o.type === 'BuyCity' && !rejected.has(i) ? view.city_buys?.find((b) => b.city === o.city && b.buyer === view.me)?.price ?? 0 : n), 0);
+  if (cityPrice <= remaining) heldForCity = cityPrice;
   orders.flatMap((order, index) => (!rejected.has(index) && order.type === 'UpgradeAircraft' ? [{ order, index }] : []))
     .sort((a, b) => a.order.plane - b.order.plane || a.index - b.index)
     .forEach(({ order, index }) => payLate(order, index));
