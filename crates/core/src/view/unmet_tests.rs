@@ -88,6 +88,8 @@ fn brain_views(s: &GameState) -> [PlayerView; 2] {
 #[test]
 fn a_race_led_by_an_unmet_empire_shows_no_army_alliance_or_landmark() {
     let mut a = game(Faction::Mongols);
+    // 4 of 5 VP: near enough to winning for a coalition.
+    a.setup.rule_experiments.vp_target = Some(5);
     crate::missions::fixture::score(&mut a, UNMET, 4);
     let mut b = a.clone();
 
