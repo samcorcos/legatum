@@ -236,18 +236,18 @@ def standing(t):
                        shaft=(-0.34 + 0.012 * w(1, 0.2), 0.10 + 0.010 * breath, 1))
 
 
-# Hit: he is thrown back, his knees give, he sits down hard and lies back. The rammer leaves his left hand first and rolls away.
+# He reels, drops to his knees and folds over beside the trail. The rammer falls lengthwise outside him.
 STRUCK = dict(at=(-0.6, -1.0, -0.9), hips=(9, -2, 4), chest=(16, -6, 10), head=(14, 0, -10), grip=(-10.0, -1.4, 20.5), shaft=(-0.45, 0.25, 1),
               free_l=(1, -3.2, -2.6, 23.5))
-BUCKLED = dict(at=(-1.6, -3.6, -6.2), hips=(28, -5, 8), chest=(10, -8, 12), head=(-12, 0, 4), grip=(-15.0, -1.5, 15.0), shaft=(-0.9, 0.5, 0.7),
-               free_l=(1, -2.6, -6.4, 17.0), free_r=(0.5, -14.5, -5.0, 16.5))
-SAT = dict(at=(-2.0, -6.4, -9.4), hips=(52, -6, 10), chest=(18, -8, 12), head=(6, 0, 10), grip=(-19.0, -1.2, 7.0), shaft=(-0.8, 0.9, 0.18),
-           foot_l=(-0.4, 1.4, 0.1, 14, 0, -6), foot_r=(-0.8, 3.4, 0.1, 10, 0, 14), free_l=(1, -1.6, -12.4, 9.0), free_r=(1, -16.6, -12.0, 9.5))
-LYING = dict(at=(-2.2, -7.2, -10.1), hips=(80, -4, 10), chest=(12, -4, 10), head=(-6, 0, 26), grip=(-20.0, -1.0, 3.6), shaft=(-0.70, 1.0, 0.0),
-             foot_l=(-0.6, 2.4, 0.1, 18, 0, -8), foot_r=(-1.2, 3.4, 0.2, 12, 0, 20), free_l=(1, -1.6, -16.4, 4.0), free_r=(1, -17.0, -17.2, 4.0))
-for fallen in (BUCKLED, SAT, LYING):
+BUCKLED = dict(at=(-1.5, -2.1, -5.0), hips=(12, -5, 6), chest=(-15, -8, 8), head=(-18, 0, 4), grip=(-15.0, -1.5, 15.0), shaft=(-0.5, 0.8, 0.7),
+               free_l=(1, -4.4, -4.2, 15.0), free_r=(0.5, -14.5, -5.0, 15.5))
+KNEEL = dict(at=(-0.7, -2.8, -6.9), hips=(4, -6, 4), chest=(-35, 3, 5), head=(-16, 0, 4), grip=(-17.0, -0.8, 7.0), shaft=(0.02, 1.0, 0.18),
+             foot_l=(-0.4, -1.2, 1.4, -32, 0, -6), foot_r=(-0.8, 0.8, 0.5, -30, 0, 14), free_l=(1, -4.6, -1.4, 7.0), free_r=(1, -15.6, -4, 6.5))
+DOWN = dict(at=(-0.6, -3.5, -7.3), hips=(-26, 0, 10), chest=(-48, -12, 4), head=(-20, 0, 2), grip=(-16.5, 2.8, 4.0), shaft=(-0.28, 1.0, 0.0),
+            foot_l=(-0.4, -1.2, 1.4, -36, 0, -6), foot_r=(-0.8, 0.8, 0.5, -33, 0, 14), free_l=(1, -6.4, 1.0, 5.2), free_r=(1, -15.0, -1.0, 4.0))
+for fallen in (BUCKLED, KNEEL, DOWN):
     fallen["elbow_l"] = (0.8, -0.5, 0)
-END = [(0, {}), (0.16, STRUCK), (0.42, BUCKLED), (0.64, SAT), (0.84, LYING), (1, LYING)]
+END = [(0, {}), (0.13, STRUCK), (0.32, BUCKLED), (0.47, KNEEL), (0.66, DOWN), (1, DOWN)]
 
 
 def hands(fig, v, hold, f):
@@ -413,7 +413,7 @@ def cannon():
         body = G.after(go, G.about_x(hop, tail))
         wheel = G.after(body, G.about_x(-math.degrees(far / r), axle))
         put(played(DRILL, t), body, (wheel, wheel))
-    lost = G.lost("gun", near, k, axle, r, tail, trunnion, near.turn[:, 2])
+    lost = G.lost("gun", near, k, axle, r, tail, trunnion)
     for i, (_, body, _, barrel, left, right) in enumerate(lost):
         put(played(END, i / (FALL - 1)), body, (left, right), barrel)
     for i in range(IDLE):
