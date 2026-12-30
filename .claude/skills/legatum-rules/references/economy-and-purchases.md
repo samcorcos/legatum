@@ -1,6 +1,6 @@
 # Economy, upkeep and purchases
 
-Part of the Legatum rules reference (index: `index.md`). Answers: What do Gold, upkeep, buying items and tiles, treasury bounds, resources and strategic supply cost and do?
+Part of the Legatum rules reference (index: `index.md`). Answers: What do Gold, upkeep, buying items and tiles, treasury bounds, strategic resources, stockpiles and Industry goods cost and do?
 Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the original section headings are kept inside.
 
 ## 3. Economy
@@ -14,8 +14,8 @@ that rules would index with (2026-11-22, `validation::check_references` and `che
 a tile off the map, an entity whose own id does not match its key or is above `next_city_id`/`next_unit_id`, a map
 tile naming a missing city, an aircraft in a missing city, a winner or VP hold naming an unseated team; all fail as
 "The save is damaged: ...". Stale references load: a team id in relations, chronicle or memories of a team with no
-empire left, and a city or unit id that has merely fallen (a razed Hall or Diwan city, camp rosters, memories, supply
-records and air sightings are pruned or read with `.get`, never indexed), because real games produce them.
+empire left, and a city or unit id that has merely fallen (a razed Hall or Diwan city, camp rosters, memories
+and air sightings are pruned or read with `.get`, never indexed), because real games produce them.
 The save is parsed once and the same JSON tree is decoded into the state (`wasm::session::from_save_json`,
 `json::state_from_value`); `GameState::hash` streams the JSON into FNV-1a with the same bytes and hash as before. These bounds
 leave ordinary game pacing unchanged while keeping long-run arithmetic within range.
@@ -40,7 +40,7 @@ Each active Alliance adds 1 Gold/turn per owned city (minimum 1) in a game under
 `forecast/cities.rs`).
 
 **Buying** (`BuyItem`; tiles are `BuyTile`, below): 200% of Production cost in Gold (175% Switzerland, `economy::buy_percent`; a tenth less once Banking is known, rules 120, `economy::buy_discount_percent`, `economy::buy_gold_price`: exact combined rate 180% and 157.5% carried through to final integer rounding), **one purchase per city
-per turn**. Nobody may buy world wonders, initial Walls, or the Walls of Constantinople; cities build them with Production, or with surplus Food in Egypt (`economy.rs::is_unbuyable`; the Mongols' Yam Relay Station is not a world wonder and can be bought). **Walls and the Swiss Alpine Redoubt cannot be bought with Gold. Upgrade Walls can be bought.** This blocks only `BuyItem`: Production can be banked while another item is built, and a half-built Walls building can be finished by switching production back to it. The city panel uses the faction's own name for Walls when it explains why Buy is disabled. For example, Switzerland sees “Alpine Redoubt can't be bought.” The UI displays the core's quote and blocker. Strategic-resource cost still applies to legal buys; bought units act next turn, but a melee unit bought where the garrison holds the tile supports that city during this turn's movement (rules 95, `combat.md` "Supported defence") (`crates/core/src/economy.rs::buy_cost_for`, `buy_quote`, `rules/cities.rs::complete_item`).
+per turn**. Nobody may buy world wonders, initial Walls, or the Walls of Constantinople; cities build them with Production, or with surplus Food in Egypt (`economy.rs::is_unbuyable`; the Mongols' Yam Relay Station is not a world wonder and can be bought). **Walls and the Swiss Alpine Redoubt cannot be bought with Gold. Upgrade Walls can be bought.** This blocks only `BuyItem`: Production can be banked while another item is built, and a half-built Walls building can be finished by switching production back to it. The city panel uses the faction's own name for Walls when it explains why Buy is disabled. For example, Switzerland sees “Alpine Redoubt can't be bought.” The UI displays the core's quote and blocker. A purchase also pays its materials at once ("Stockpiles" below); bought units act next turn, but a melee unit bought where the garrison holds the tile supports that city during this turn's movement (rules 95, `combat.md` "Supported defence") (`crates/core/src/economy.rs::buy_cost_for`, `buy_quote`, `rules/cities.rs::complete_item`).
 **Experiment `no_purchase_under_threat` (off by default; Sam, 2026-11-22, via the Fable review; to be judged on his Swiss and Mongol games; rules 50).** `RuleExperiments::no_purchase_under_threat`, CLI `--rules-experiment no-purchase-under-threat`: a city cannot buy a military unit (`data::unit_stats(kind).military`, aircraft included) while an at-War military unit stands within `economy::THREAT_BUY_RADIUS` (2) tiles of the city centre (`economy::enemy_near_city`, with `rules::is_threat`, so barbarians count except against the Celts). `buy_check` returns `BuyBlock::UnderThreat` and "<City> can't buy military units while an enemy unit is within 2 tiles", so validation refuses the order and the production list's disabled Buy shows that reason; buildings and tiles are unaffected. Off, it changes nothing. There is no lobby switch; the Guide adds a paragraph only when a game has it on.
 Swiss interest adds one Gold per 100 Gold held at the economy phase and has **no maximum**
 (user, 2026-10-17: the old cap of 5 is gone; interest is floor(treasury / 100) a turn, so a hoard
@@ -60,111 +60,51 @@ the city view exposes this public bounty (`economy.rs::swiss_capture_bounty`,
 **Resources** (`resources.rs::Resource`): Wheat/Cattle/Stone/Copper/Fish are Bonus (always visible; rules 87 / 110:
 +2 base when improved, +3 upgraded — Wheat +2 Food, Cattle +2 Food, Stone +2 Production on Grassland,
 Plains or Hills, Copper +2 Gold on Hills, Fish +2 Food on Coast, placed sparsely outside `CLEAR_RADIUS` via `COAST_TILES_PER_FISH`). Five Strategic resources begin with Iron in the Classical era
-(`stats(r).revealed_by`; hidden until then). Note: **Industry is the default for all new games since #3930** (see "Industry composable material chains" below for manufactured Steel/Munitions/Machines/Microchips and their unit/Siege/building requirements); the direct raw-resource Users column below describes the older `--no-industry` comparison ruleset:
+(`stats(r).revealed_by`; hidden until then). Industry is the default for new games (#3930, `RuleExperiments::industry`); `--no-industry` in `legatum-sim` plays the older comparison rules, where units and key buildings cost the raw resource itself.
 
-| Era | Resource | Terrain | Tile bonus (improved) | Revealed by | Users (1 each while it exists) |
+| Resource | Terrain | Tile bonus (improved) | Revealed by (`--no-industry`) | Spent on | `--no-industry`: spent on |
 |---|---|---|---|---|---|
-| Ancient | None (Copper is bonus) | Hills | Copper: +2 Gold | Copper always visible | No supply users; Market and Workshop are free |
-| Classical | Iron | Hills, Tundra | +1 Production | Iron Working | Phalangite, Composite Archer, Cataphract (Keshig), Forge, Siege |
-| Medieval | Iron (continues) | | | | Pikeman (Tagmatic Soldier), Crossbowman, Knight, University |
-| Renaissance | Niter | Plains, Desert, Grassland | +1 Food +1 Production | Gunpowder | Musketman, Arquebusier, Cuirassier, Bank |
-| Industrial | Coal | Hills, Forest | +2 Production | Industrialization | Rifleman, Field Cannon, Cavalry, Factory |
-| Machine Age | Oil | Desert, Tundra, Plains | +1 Production +1 Gold | Combustion | Trench Infantry, Howitzer, Early Tank, Biplane, Stock Exchange |
-| World War | Oil (continues; user, 2026-11-14: "it's ok if oil covers 2 eras") | | | | Infantry, Artillery, Tank, Fighter, Bomber, Research Lab |
-| Modern | Oil (continues; a placeholder, so Oil covers 3 eras: the ninth era's resource was not specified) | | | | Mechanised Infantry, Rocket Artillery, Main Battle Tank, Jet Fighter, Jet Bomber (the Supermarket and the Air Defence use nothing) |
-| Future | Silicon | Desert, Hills | +1 Production +1 Science | Autonomous Systems | Hunter-Killer, Combat Drone, Autonomous Armour, Stealth Fighter, Stealth Bomber |
-**Strategic supply begins in the Classical era** (user, 2026-10-25; `resources::ERA_RESOURCES`,
-`era_resource` returns `None` for Ancient): an era's new land units and its key building use 1 of that era's
-resource from Classical onward. `unit_need`: every land military unit (`data::unit_class` Melee/Ranged/Mounted) whose
-`unit_era_tier` is Classical or later uses `era_resource(tier)`; the turn-1 units (Spearman, Archer,
-Horseman) and civilians need nothing. Biplane, Fighter and Bomber use 1 Oil each while in a hangar; Stealth Fighter and Stealth Bomber use 1 Silicon each. Faction unique
-units share their kind's need. **An upgrade switches resource** (`upgrade_need` is the target's need when
-it differs): a Pikeman upgrading to a Musketman frees 1 Iron and needs 1 spare Niter, and its supply record
-restarts (`since` = that turn, so it is the newest Niter user). `building_need` *(older `--no-industry` comparison ruleset; in default Industry only Forge uses Iron and Fertilizer Works uses Niter directly — see "Industry composable material chains" below)*: the key building of each
-era (`SUPPLY_TIERS`: Forge, University, Bank, Factory, Stock Exchange, Research Lab) uses its tech's era resource (rules 123, #1193: Stock Exchange uses 1 Oil, and Fusion Power waives Factory's Coal plus Stock Exchange's and Research Lab's Oil via `resources::fusion_waives`; food buildings Mill and Supermarket and the Modern era's Air Defence remain free);
-a higher tier keeps its lower tiers' needs (a Bank city uses Niter, a Factory city Iron + Coal, a
-Stock Exchange city Niter + Oil, a Research Lab city Iron + Oil). Free: Market, Workshop, Library, Granary, Rice Storehouse, Walls and Upgrade Walls, Mill, Supermarket, Air Defence,
-Roadworks (Inca Tambos), Agoge, world wonders, faction landmarks. Siege (0 Gold since rules 75 / #639) uses **1 Steel** under default Industry (see "Industry composable material chains" below) or **1 Iron** in the older `--no-industry` comparison ruleset (`industry::siege_supply_kind`) in every era it can be equipped, until it is removed (`RemoveSiege`, rules 180), on top of the unit's own need (under `--no-industry`, a Siege Pikeman uses 2 Iron, a Siege Musketman 1 Niter and 1 Iron; lead's pick, 2026-10-23); Industrial and later units have Siege built in and use no Siege supply for it (designer, 2026-10-28). `current_users` includes aircraft in city hangars; under `--no-industry`, each Biplane, Fighter and Bomber uses 1 Oil, and each Stealth Fighter and Stealth Bomber uses 1 Silicon (under default Industry, Biplane and Fighter use Machines, Bomber uses Machines and Munitions, Stealth Fighter uses Microchips, and Stealth Bomber uses Microchips and Munitions — see "Industry composable material chains" below). The AI scores aircraft, ground units and buildings against the same scarce Oil. On Hard, aircraft production orders claim spare Oil before other production (purchases keep priority) and a top-scored aircraft may replace a ground Oil unit under way. Its supply value counts Oil that would restore an idle plane's 25% strength penalty, or support an aircraft that the air production scorer values at a Flight-era city, within the empire's hangar capacity. This value enters Oil Well, settlement and capture choices. A new aircraft's production score pays for the lab or land upgrade its Oil slot would displace, at the existing industry and wartime strength weights (`ai/supply_value.rs::demand`, `aircraft_oil_opportunity`; `ai/production.rs::item_base_value`). `SearchBrain` forwards aircraft orders from the scripted policy after its ground plan (always-on; former `air_wrapper_orders` retired in `params.rs`, and opening brains removed in #3225).
-For a rival city with Oil, the AI's capture score also counts visible rival aircraft that would lose strength if that Oil vanished (`ai/supply_value.rs::rival_loss`).
-**Without Industry, each era's resource is revealed by a technology of the era it is used in** (user, 2026-11-07, "that makes it feel like more of a race"; rules version 25): Iron by Iron Working (Classical), Niter by Gunpowder (Renaissance), Coal by Industrialization (Industrial), Oil by Combustion (Machine Age; Oil is also Modern's resource), Silicon by Autonomous Systems (Future). Until then an era's units and building cannot be started ("Needs Niter: Gunpowder reveals Niter on the map") and its deposits give nothing. The reveal comes first: every technology whose unlock uses the era's resource requires the revealing technology (rules 140; Industrialization before Rifling, Combustion before Steel), so the race is to reach the reveal and then the deposits it shows. Hard adds gene `reveal_tech_bonus` to the revealing technology's research value. A newly learned reveal makes known deposits appear on the map with an ink moment when Map animations are On. `ResourcesRevealed` drives one card per revealed resource with the count of explored deposits within five hexes of the player's cities and the count inside their borders. Tech cards show "Reveals Iron on the map" with its medallion. The supply panel names each resource's users in the current era.
-**Strategic supply, not a stockpile** (user, 2026-10-19, "Strategic resources become a core reason for war";
-increment 1, the Production line). Nothing is stored and nothing is paid:
-- **Supply:** each known deposit on a tile the empire owns supplies `SUPPLY_PER_DEPOSIT` = 2 of its resource, +`SUPPLY_PER_MINE` = 1 with a working (non-pillaged) improvement or a city built on it (`resources::deposits`, `supplied`). Germany gets twice both amounts: 4 unimproved, 6 improved (`resources::deposit_supply`, `mine_supply_gain`), unless its `GermanyDoubleSupply` ablation switch is off. **Enemy-occupied tile denial (rules 68):** while an at-War rival military unit, a barbarian unit, or a barbarian camp sits on a non-city-centre tile (`economy::denied_near`, `resources::tile_occupied_by_enemy`), that tile gives **0** tile yields (Food/Production/Gold/Science) and **0** strategic resource supply (both base and improved), exposed via `TileView::blocked` and `DepositView::blocked`. A pillaged deposit (`Tile::pillaged`, `DepositView::pillaged`) loses its improved-deposit bonus (+1, or +2 for Germany) until repaired. The supply chips, tile cards and improvement build cards use these owner-specific amounts. Worked or not, inside the work radius or not.
-- **Users:** every building tier or unit that needs a resource uses 1 for as long as it exists
-  (`building_need`, `unit_need`, `current_users`; table above): e.g. the **Forge** (`Forge`) uses 1 Iron; the
-  **Factory** (`Factory`) adds 1 Coal and keeps the Forge's Iron (a Factory city holds the Forge tier, so it
-  uses 1 Iron + 1 Coal); the **Pikeman** (`Pikeman`) uses 1 Iron. The Workshop and Library, the Food line
-  (Granary, Mill), the Walls line and every other item need nothing. The Bank Silver / University Copper mapping of 2026-10-19 is superseded by the era rule.
-- **Starting needs spare supply:** setting production to, buying, or upgrading into a user needs
-  `spare` ≥ 1 = supplied − in use − **held**, where builds in progress in *other* cities hold 1 each until
-  they finish (`reserved`; the city's own active build doesn't block itself, and replacing it frees its
-  hold). Queue heads wait ("…skipped queued Pikeman: No Iron to spare…; kept in queue"); validation runs
-  orders in list order, so the second of two Forges with one spare Iron is refused. Upgrades take supply
-  in list order before city orders (`rules/mod.rs::validate_orders`, which builds the after-upgrade state
-  for the city orders). Aircraft upgrades are paid later, in the ranged phase, in aircraft-id order, so they are
-  checked last, against the Gold and supply the unit upgrades and city orders of the same list leave, each valid one
-  applied before the next (`air::validate_orders` takes that projected state from
-  `cities::validate_city_orders_projected`; the order list's order does not matter for who is refused). **No capacity ahead of supply** (rules 197, #3967): a building can be neither started nor
-  bought over an idle tier in that city, whatever it needs itself: Factory on Forge, Research Lab on University, Stock Exchange on Bank
-  (`resources.rs::idle_lower_tier`, used by `start_check_with_supply` and `buy_check_with_supply`; also in Industry and after Fusion Power).
-  A build already in progress runs on, and can be bought, if the tier below goes idle. Wording
-  (`shortage_text`): "No Iron to spare: all 6 of your Iron are in use. 1 is held for the Forge being built in
-  Bern. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron."; no deposit: "Needs 1
-  Iron: you have none yet. Bring an Iron deposit inside your borders." (no Mine: it adds supply only on a deposit).
-  When all held deposits are inactive (an enemy on the tile or an ungarrisoned occupied city), the refusal reads "Needs 1 Iron: your Iron deposits give no supply now."
-  With all supply leased out: "Needs 1 Iron: all your Iron is leased out. Bring another Iron deposit …" with the Mine; unrevealed: "Needs Iron: Iron Working reveals Iron on
-  the map". Upgrades: "upgrading to Pikeman: no Iron to spare: …".
-  The top-bar supply alert is red only for an active shortage, a build/upgrade currently blocked by supply, or an import that hasn’t arrived; an upgrade whose technology is still unknown does not make a 0/0 chip red.
-- **Short of supply, the newest users go idle** (`update_supply`, run near the end of resolution, after
-  borders and the ResourcesRevealed announcement; run again after razing takes a citizen, after a Limited wars settlement, and after scoring and diplomacy
-  when a resource deal stood before or after diplomacy. With no such deal, only an empire whose mission just handed over
-  a unit or building is counted again there, #4056): each empire keeps `Player::supply`, one `SupplyRecord` per
-  user (`SupplyUser::Building{city, building}` or `Unit{unit}`, sorted) with `since` = the turn the empire
-  first had it (built, upgraded into or **captured**: a captured Forge is new to its captor) and `idle`. Per
-  resource, users sorted by (since, user; on the same turn buildings before units) beyond the supply are idle
-  until supply returns at a later count. The record is stored state, so mid-turn changes (a capture, a Mine)
-  take effect at the end of the turn.
-  - **An idle building tier yields nothing:** its normal yield line stays and a second line cancels it,
-    "Forge idle: no Iron" −3 Production (`economy.rs::yields_base`, `resources::idle_tier`; a Factory is idle
-    for Coal, or for Iron while its Forge is). Decadence then cuts the net. The yields cache keys on the idle
-    tiers.
-  - **An idle unit fights `UNSUPPLIED_STRENGTH_PERCENT` = 25% weaker:** a breakdown line "No Iron supply"
-    −25% of its base strength (of its ranged strength when it shoots) in every fight: attack, defence, a
-    meeting, a city's shot at it, and every forecast (`resources::add_unsupplied`, in `combat::Fighter` for the turn and every forecast). Chosen as the simplest visible penalty (lead, 2026-10-20): one
-    strength line the forecast already shows, the same rule for any future unit that needs Oil, and the unit
-    stays useful (a flat percent, not "can't attack"). The AI's own tactical estimates (attack,
-    defence, ranged and `power` of a visible unit) subtract it for units the view shows as `unsupplied`
-    (`crates/ai/src/supply.rs::attack_total` and friends, 2026-10-21); the frozen proxy brains and the app's
-    `aftermath.ts`, `siege.ts` and `unitEra.ts` don't.
-- **Events** (team-private): `ResourcesRevealed{player, resource, city, sources, supply}` (field renamed from
-  `per_turn`)  and `SupplyShortage{player, resource, idle, supplied, used, reason?}` whenever
-  the idle count changes (idle 0 with `used` > 0: covered again; idle 0 with `used` 0: the last user was lost, nothing came back, and the report says "No building or unit uses Coal any more", `format.ts` `SupplyShortage`).
-  When users go idle with zero supply, the count records the first applicable reason. These include a missed delivery, all working deposits leased out, held deposits yielding nothing (enemy occupation or an ungarrisoned outpost), then no known deposit. Only the owner and full observers get the reason. Teammates and older reports show totals. A changed reason alone sends no event.
-- **View:** `PlayerView.supply: Vec<SupplyView{resource, revealed_by, revealed, supplied: Breakdown (one line
-  per deposit, "Iron near Lugano, with a Mine" 3), used: Breakdown ("Forge in Lugano" 1, "Pikeman ×3" 3), idle:
-  [labels, newest first], held: ["Forge in Bern"], undelivered: [{from, amount, road_blocked}], spare}>`; `ProductionOption.supply_need` and
-  `resource_blocker`; `UnitView.upgrade_need` (own) and `unsupplied` (any visible unit, so a rival's forecast
-  is right); `CityDetail.idle_buildings: [{building, resource}]`. The top bar shows "Iron 1 / 6" (spare /
-  supplied, `app/src/ui/SupplyChips.tsx::supplyFraction`) with the breakdown tooltip; the web phone and the native iPhone show only the spare on a coin under the top bar (`app/src/mobile/shell/Hud.tsx::SupplyRail`; `crates/native/src/supply.rs`, whose words come from `crates/client/src/supply.rs`, a port of the web tip: change both); numbers come from the view only. Only revealed resources get a chip (`app/src/ui/SupplyChips.tsx::chipSupplies`); which technology reveals the next one is on the tech tree's "Reveals …" line (2026-12-06; the muted "Niter: revealed by Gunpowder" chip was removed).
-- **Map (2026-10-22):** every start gets a Copper deposit 2 hexes out and an Iron deposit 3-5 hexes out (each
-  nearer to it than to any other start) and 2 bonus resources exactly 2 hexes out (ring 1 stays bare, see Balanced founding sites); Niter, Coal, Oil and Silicon sit
-  only in the borderlands (at least 4 hexes from every start, at most 1.5x farther from the nearest rival start
-  than the nearest start, at most 3 per nearest start, 3 apart); extra Copper and Iron by land share
-  (`placement.rs`, `LAND_TILES_PER_DEPOSIT` 45: about 15 of each a Standard map). Census (32 Hard games,
-  2026-10-22, `docs/sim-results/era-resources/`): a typical empire (4-5 cities, land army 6-9) supplies a
-  median 2-3 of its era's resource against 4-9 wanted, and about 90% of empires want more than they supply at
-  every snapshot T50-T250; about 36 deposits a game change hands, all with a captured city. Before the era rule: On the Standard 48x32 map with 8 empires
-  (`crates/sim/examples/supply_census.rs`, 64 Hard games, 2026-10-20): 11 Iron and 10 Coal deposits a map,
-  1.4 Iron and 1.25 Coal nearest each start (median 1 each, at most 4 Iron); empires of 8-12 cities hold a
-  median 4-6 Iron supply, so they can't put a Forge in every city without expanding or fighting.
-- Census numbers with the supply-aware AI are in `docs/learnings.md` (2026-10-20, "Strategic supply").
-- **Industry composable material chains (rules 171 / #3333; reworked rules 183 / #3691; default for all new games since #3930, `RuleExperiments::industry`):** enabled by default in all new games (pass `--no-industry` in `legatum-sim` for the older raw-resource comparison ruleset above), raw strategic deposits feed converter buildings that produce four manufactured materials (`Steel`, `Munitions`, `Machines`, `Microchips`) with continuous supply and zero stockpiles:
-  1. **Forge / Ruhr Foundry (`IronWorking`, Industry cost 180 Production, population 3):** `1 Iron → 1 Steel` (`industry::STEEL_PER_FORGE`). Upgrading a Forge to a Factory retains the Forge tier and its Steel output underneath unless diverted to a Haber–Bosch Plant. `University`, `Bank`, `StockExchange`, `ResearchLab`, and `Factory` consume no direct raw strategic supply (`resources::building_need_with_techs` / `building_need_in`); `FertilizerWorks` uses `1 Niter`.
-  2. **Munitions Works** (`Gunpowder`, independent, 200 Production, population 4, no yields). Machinery reveals Coal one era early. Gunpowder reveals Niter. A Works supplies up to 2 Munitions on demand (`industry::MUNITIONS_PER_WORKS`). Each uses 1 Niter and 1 Coal.
-  3. **Factory (`Industrialization`, +5 Production, 0 raw Coal in Industry; assembly active from `Combustion`):** `1 Steel + 1 Oil → 1 Machines` on demand (`industry::MACHINES_PER_FACTORY`). Early Tanks, Tanks, Main Battle Tanks, Mechanised Infantry, Hunter-Killers, Biplanes, Fighters and Bombers each need 1 Machines. Training or buying those units requires a working Factory in that city.
-  4. **Steam Power (`TechId::SteamPower`):** each improved Iron deposit supplies `+2` extra `Iron` (`+4` for Germany) in Industry mode (`industry::STEAM_POWER_IRON_MINE_BONUS`, `resources::deposit_supply_for`).
-  5. **Chip Fab** (Semiconductors, 400 Production, population 8). Each Fab can run one batch of `1 Machines + 1 Oil + 1 Silicon → 2 Microchips`. Nuclear Fission removes the extra Oil. The Machines still require Steel and Oil. The first chip user or active build commits a batch, and a second shares that batch anywhere in the empire. A third needs another Fab and a second batch. Empty Fabs use nothing. A city can train or buy a chip user without a local Factory or Fab.
-  6. **Unit requirements.** Ancient and Classical units and Pikemen need no manufactured material. Optional Siege uses 1 Steel until a unit gains built-in Siege. Crossbowmen, Knights, Cuirassiers and Cavalry use 1 Steel each. Musketmen, Arquebusiers, Riflemen, Trench Infantry, Infantry, Field Cannons, Howitzers and Artillery each use 1 Munitions. Jet and stealth aircraft, Combat Drones, Autonomous Armour and Rocket Artillery each use 1 Microchip. Every bomber and Rocket Artillery also use 1 Munitions.
-  7. **Shortages and upgrades.** Resolve raw Iron for Forges first. Allocate Niter between direct users and Munitions, then allocate Steel, Machines and Microchips together, oldest first. A batch only runs when all inputs are available. An upgrade can reuse released inputs such as a Bomber's Machines for its Jet Bomber chip. Shortages of two materials are independent. Both appear in the unit view and send separate team events, but combat strength falls by 25% only once.
-- **Agriculture in Strategic Industry (rules 174, #3375).** Industrialization unlocks Fertilizer Works (220 Production). Start with a Mill or Supermarket and at least one worked, unpillaged Farm. The Works reserves 1 Niter while building and holds it on completion, including when Farms are pillaged. Each worked, unpillaged Farm (including Wheat and upgraded Farms) adds **2 more Food** before modifiers, with no cap. An ordinary Farm contributes +3 above terrain instead of +1. A shortage idles newest users first. Idle Works lose only the fertilizer bonus.
-- **Synthetic ammonia.** At Mass Mobilisation, a working Factory can build a Haber–Bosch Plant (360 Production). Starting it diverts that city’s Forge Steel and Factory road support, unless existing or reserved Steel/Machines users need the Steel, which blocks the order. Canceling construction restores Steel. Completion permanently substitutes 2 domestic Niter for 1 Steel. This supply depends on the working Forge/Factory (no Coal requirement in Industry), stops during resistance, while the city is an unannexed outpost, cannot itself be leased and receives no German deposit multiplier. Resolve Iron (Forges and Haber–Bosch) before Niter and Munitions. The city retains its Factory assembly slot. Artillery costs are unchanged.
+| Iron | Hills, Tundra | +1 Production | Iron Working | Forge; made into Steel | Classical and Medieval units, Forge, University, Siege |
+| Niter | Plains, Desert, Grassland | +1 Food +1 Production | Gunpowder | Fertilizer Works; made into Munitions | Renaissance units, Bank |
+| Coal | Hills, Forest | +2 Production | Machinery (Industrialization) | made into Munitions | Industrial units, Factory |
+| Oil | Desert, Tundra, Plains | +1 Production +1 Gold | Combustion | made into Machines, and Microchips until Nuclear Fission | Machine Age, World War and Modern units and aircraft, Stock Exchange, Research Lab |
+| Silicon | Desert, Hills | +1 Production +1 Science | Semiconductors (Autonomous Systems) | made into Microchips | Future units and aircraft |
+
+**Reveals** (`resources::revealed_by`, `known_to`): until its technology is known, a resource is hidden and its deposits pay nothing. Every technology whose unlock uses a resource requires the revealing technology (rules 140). `Event::ResourcesRevealed{player, resource, city, sources, supply}` drives one card per resource with the explored deposits within five hexes of the player's cities and inside their borders. Hard adds gene `reveal_tech_bonus` to the revealing technology's research value.
+
+**Stockpiles (rules 199, #4200; `stockpile`).** Strategic resources and the goods made from them pile up each turn and are spent when something is built. Nothing that stands uses any. There is no cap, only the save bound `validation::MAX_STORED` (1,000,000).
+- **Income** (`resources::deposit_supply_for`, `deposit_row`, `stockpile::collect`): every known deposit on a tile the empire owns pays 2 a turn (`SUPPLY_PER_DEPOSIT`), 3 with an improvement or a city on it (`SUPPLY_PER_MINE`), worked or not, inside the work radius or not. Germany gets double: 4 and 6 (`GermanyDoubleSupply`). In Industry, Steam Power adds 2 for each improved Iron deposit, 4 for Germany (`industry::STEAM_POWER_IRON_MINE_BONUS`). A pillaged deposit pays the unimproved amount until repaired. A deposit pays 0 while an enemy unit or barbarian camp stands on it (`resources::tile_occupied_by_enemy`; the tile's yields stop too) or while it belongs to an ungarrisoned outpost (`provinces::deposit_suppressed_by_occupation`).
+- **Cost:** 10 (`stockpile::COST`) of each material a thing needs, once. Units and buildings: `industry::item_supply_kinds`. An upgrade costs only the materials the old unit did not use (`industry::upgrade_supply_needs`): a Bomber becoming a Jet Bomber pays 10 Microchips and no Munitions. Siege costs 10 Steel, or 10 Iron with `--no-industry` (`industry::siege_supply_kind`). Disbanding a unit or removing Siege returns nothing.
+- **When it is paid:** purchases, upgrades and Siege pay at once (`stockpile::pay_item`, `pay_upgrade`, `pay_siege`). A build sets its materials aside when it starts and pays when it finishes; switching away frees them (`stockpile::builds_holding`, `free`; `rules/cities.rs::produce_with_planning`). Buying a building already under way uses what it set aside; buying a unit does not (`stockpile::bought_build`). Only the item a city is making needs materials: a queued item that can't be paid for when its turn comes stays in the queue, and its reason is reported.
+- **One order list shares one stockpile:** validation applies upgrades and Siege, then city orders in list order, then aircraft upgrades in aircraft-id order, and refuses the first order the rest can't cover (`rules/mod.rs::validate_orders`, `cities::validate_city_orders_projected`, `air::validate_orders`).
+- **Wording** (`stockpile::shortage_text`): "Needs 10 Steel: you have 4. +1 a turn, ready in 6 turns."; with builds under way "you have 12, with 10 set aside for builds in progress."; with no income, how to get some (`source_hint`): "Bring an Iron deposit inside your borders."
+- **When a city changes hands,** the stockpile stays with its old owner; a build whose materials are not there is dropped (`stockpile::build_unpaid`).
+- **View:** `PlayerView.stockpiles: Vec<StockpileView>` (`held`, `set_aside`, `income` with a line per source, `hint`, `deposits`; `free()`, `affordable()`), own empire only. `ProductionOption.resource_blocker`; `UnitView.upgrade_supply_needs`, `upgrade_supply_blocker`, `upgrade_held_back`. What others could sell is in `diplomacy.md`.
+
+**Works (Industry; `stockpile::recipe`, `runs`, `income_from`).** At the end of each turn, after deposits pay in, works turn materials into goods in this order, so one turn can run the whole chain. They leave 10 of every input (`stockpile::KEPT`) and never use what a build has set aside or an open offer promises (`diplomacy::promised`). Deals are signed before the works run. They stop in a resisting city and in an unannexed outpost, garrisoned or not (`resources::building_is_working`, `provinces::buildings_dormant`).
+
+| Works | Technology, cost | Each turn | Building it costs |
+|---|---|---|---|
+| Forge (Ruhr Foundry) | Iron Working, 180 Production, population 3 | 1 Iron → 1 Steel; a Factory on top keeps it | 10 Iron |
+| Munitions Works | Gunpowder, 200 Production, population 4, no yields | 1 Niter + 1 Coal → 1 Munitions, up to twice | nothing |
+| Factory | Industrialization, +5 Production | 1 Steel + 1 Oil → 1 Machines (so from Combustion) | nothing |
+| Chip Fab | Semiconductors, 400 Production, population 8 | 1 Machines + 1 Silicon + 1 Oil → 2 Microchips; no Oil after Nuclear Fission | nothing |
+
+**Road corridors (Industry; `industry::corridors_for_player`, `match_corridors`).** One corridor for each 10 free Steel; the Steel is not spent (`max_corridors`). A city with a working Factory that builds nothing or a project lends its Production along an unblocked road to one of the empire's cities building a Workshop, Forge or Factory (`setup.md`).
+
+**What costs 10 of a good (Industry; `industry::unit_manufactured_needs`):**
+- Nothing: Ancient and Classical units, Pikeman, University, Bank, Stock Exchange, Research Lab.
+- Steel: Crossbowman, Knight, Cuirassier, Cavalry.
+- Munitions: Musketman, Arquebusier, Rifleman, Trench Infantry, Infantry, Field Cannon, Howitzer, Artillery, Rocket Artillery, every bomber.
+- Machines: Early Tank, Tank, Main Battle Tank, Mechanised Infantry, Hunter-Killer, Biplane, Fighter, Bomber. Training or buying these also needs a working Factory in the city.
+- Microchips: Combat Drone, Autonomous Armour, Rocket Artillery, jet and stealth aircraft. No local Factory or Fab needed.
+
+Special units cost what the unit they replace costs.
+
+**With `--no-industry`** (`resources::unit_need`, `building_need`, `SUPPLY_TIERS`): each land military unit from the Classical era on, and each aircraft, costs 10 of its era's resource (`resources::era_resource`). Each key building costs 10 once; a tier below it is not paid for again. Fusion Power frees Factory of Coal and Stock Exchange and Research Lab of Oil (`resources::fusion_waives`).
+
+**Fertilizer Works (Industry; #3375).** Industrialization, 220 Production and 10 Niter. Needs a Mill or Supermarket and a worked, unpillaged Farm to start. Each worked, unpillaged Farm (Wheat and upgraded Farms included) then gives 2 more Food before modifiers, with no cap.
+
+**Haber–Bosch Plant (Industry).** Mass Mobilisation, 360 Production, in a city with a working Factory. The city makes 2 Niter a turn (`industry::NITER_PER_PLANT`, `resources::plant_supply`) and no more Steel, for good. Its Steel and Factory road support stop as soon as the build starts (`industry::steel_diverted`); switching away before it finishes restores them. No Niter while the city resists or is an unannexed outpost, and no German doubling.
+
+**Deposits on the map (2026-10-22):** every start gets a Copper deposit 2 hexes out and an Iron deposit 3-5 hexes out (each nearer to it than to any other start) and 2 bonus resources exactly 2 hexes out (ring 1 stays bare, see Balanced founding sites). Niter, Coal, Oil and Silicon sit only in the borderlands (at least 4 hexes from every start, at most 1.5x farther from the nearest rival start than the nearest start, at most 3 per nearest start, 3 apart). Extra Copper and Iron by land share (`placement.rs`, `LAND_TILES_PER_DEPOSIT` 45: about 15 of each a Standard map).
