@@ -1304,6 +1304,23 @@ fn the_owner_relieves_the_guard() {
 }
 
 #[test]
+fn a_relief_out_of_moves_beside_the_city_changes_places_next_turn() {
+    let (mut f, at) = guarded(&[0, 1, 2]);
+    let from = Hex::new(at.q, at.r + 3);
+    let relief = unit(&mut f.s, 1, UnitKind::Spearman, from);
+    let march = Order::MoveUnit {
+        unit: relief,
+        to: at,
+    };
+    let (next, events) = resolve_turn(&f.s, &orders(1, vec![march]));
+    assert_eq!(next.units[&relief].pos.distance(at), 1, "{events:#?}");
+    assert_eq!(next.units[&f.friend].pos, at);
+    let (next, events) = resolve_turn(&next, &no_orders());
+    assert_eq!(next.units[&relief].pos, at, "{events:#?}");
+    assert_eq!(next.units[&f.friend].pos.distance(at), 1);
+}
+
+#[test]
 fn relief_waits_when_the_guard_cannot_take_its_tile() {
     type Block = fn(&mut GameState, Hex);
     // (what is wrong, refused when ordered)
