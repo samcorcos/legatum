@@ -1381,21 +1381,11 @@ mod tests {
         let mut v = b.build();
         v.turn_limit = None;
         if with_oil {
-            v.supply.push(legatum_core::resources::SupplyView {
-                resource: legatum_core::Resource::Oil,
-                revealed_by: Some(TechId::Combustion),
-                revealed: true,
-                supplied: legatum_core::Breakdown {
-                    total: 2,
-                    parts: vec![("Oil Well".into(), 2)],
-                },
-                deposits: Vec::new(),
-                used: Default::default(),
-                idle: Vec::new(),
-                undelivered: Vec::new(),
-                held: Vec::new(),
-                spare: 2,
-            });
+            v.stockpiles.push(crate::fixture::stockpile(
+                legatum_core::SupplyKind::Oil,
+                20,
+                2,
+            ));
         }
         v
     }

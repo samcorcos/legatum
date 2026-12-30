@@ -359,30 +359,19 @@ fn adjacent_military_defends_threatened_supply_deposit_over_ruin() {
         .unit(2, ENEMY, UnitKind::Spearman, enemy)
         .ruin(ruin)
         .build();
-    let mut supplied = Breakdown::default();
-    supplied.add("deposit", 1);
-    let mut used = Breakdown::default();
-    used.add("users", 1);
-    view.supply.push(SupplyView {
-        resource: Resource::Iron,
-        revealed_by: None,
-        revealed: true,
-        supplied,
-        deposits: vec![DepositView {
-            hex: deposit,
-            city: Some(CityId(1)),
-            mined: true,
-            pillaged: false,
-            blocked: false,
-            unguarded_outpost: false,
-            supply: 1,
-        }],
-        used,
-        idle: Vec::new(),
-        undelivered: Vec::new(),
-        held: Vec::new(),
-        spare: 0,
-    });
+    view.stockpiles
+        .push(legatum_core::stockpile::StockpileView {
+            deposits: vec![DepositView {
+                hex: deposit,
+                city: Some(CityId(1)),
+                mined: true,
+                pillaged: false,
+                blocked: false,
+                unguarded_outpost: false,
+                supply: 1,
+            }],
+            ..crate::fixture::stockpile(legatum_core::SupplyKind::Iron, 0, 1)
+        });
     let orders = scripted(&view);
     assert_ne!(
         move_target(&orders, 1),

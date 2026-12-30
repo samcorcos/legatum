@@ -824,7 +824,7 @@ pub(crate) mod tests {
         let mut p = fixture::planner(&v, 1);
         p.decisions.modernization_upgrade = 100;
         assert!(v.research.known.contains(&legatum_core::TechId::Gunpowder));
-        assert!(v.supply.iter().all(|s| s.spare <= 0));
+        assert!(v.stockpiles.iter().all(|s| s.affordable() == 0));
         p.plan_modernization();
         assert!(
             !p.orders
@@ -992,14 +992,13 @@ pub(crate) mod tests {
             }
         }
         v.aircraft.retain(|a| a.owner != v.me);
-        // 1 spare Oil, 0 Bombers: enough Oil for EITHER the ground upgrade OR the Bomber buy.
+        // Oil for one use, 0 Bombers: enough for EITHER the ground upgrade OR the Bomber buy.
         let oil = v
-            .supply
+            .stockpiles
             .iter_mut()
-            .find(|s| s.resource == Resource::Oil)
-            .expect("Oil supply entry");
-        oil.spare = 1;
-        oil.supplied.total = oil.supplied.total.max(1);
+            .find(|s| s.kind == legatum_core::SupplyKind::Oil)
+            .expect("Oil stockpile");
+        *oil = fixture::stockpile(oil.kind, 10, 0);
         // Pick one own unit already eligible to upgrade and make it an Oil-consuming refit (300 Gold).
         let uid = v
             .units

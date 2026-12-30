@@ -779,24 +779,17 @@ mod tests {
     }
 
     #[test]
-    fn zero_gold_siege_ignores_gold_reserve_and_stops_at_iron_supply() {
+    fn zero_gold_siege_ignores_gold_reserve_and_stops_when_iron_runs_out() {
         let mut view = staged(0, 0);
-        view.supply.push(legatum_core::resources::SupplyView {
-            resource: legatum_core::resources::Resource::Iron,
-            revealed_by: Some(TechId::BronzeWorking),
-            revealed: true,
-            supplied: Breakdown::default(),
-            deposits: Vec::new(),
-            used: Breakdown::default(),
-            idle: Vec::new(),
-            undelivered: Vec::new(),
-            held: Vec::new(),
-            spare: 2,
-        });
+        view.stockpiles.push(crate::fixture::stockpile(
+            legatum_core::SupplyKind::Iron,
+            20,
+            0,
+        ));
         let p = planner(&view);
         assert!(
             p.walls_are_a_price(),
-            "0-Gold Siege with 2 spare Iron works at 0 Gold"
+            "0-Gold Siege with Iron for 2 works at 0 Gold"
         );
         let city = view.cities.iter().find(|c| c.id.0 == 9).unwrap().clone();
         let mut sim = view.clone();
@@ -809,7 +802,7 @@ mod tests {
         assert_eq!(
             siege_bought(&p).len(),
             2,
-            "equips up to spare Iron even with 0 Gold"
+            "equips up to the Iron held even with 0 Gold"
         );
         assert_eq!(p.siege_savings, 0);
     }
@@ -817,22 +810,15 @@ mod tests {
     #[test]
     fn hard_rome_pre_equips_zero_gold_siege_at_peace_and_normal_rome_does_not() {
         let mut view = staged(0, 0);
-        // Set Rome at Peace (no walled_war_target), turn 50, with 2 spare Iron.
+        // Set Rome at Peace (no walled_war_target), turn 50, with Iron for 2.
         view.players[0].faction = legatum_core::Faction::Rome;
         view.turn = 50;
         view.diplomacy.relations.clear();
-        view.supply.push(legatum_core::resources::SupplyView {
-            resource: legatum_core::resources::Resource::Iron,
-            revealed_by: Some(TechId::BronzeWorking),
-            revealed: true,
-            supplied: Breakdown::default(),
-            deposits: Vec::new(),
-            used: Breakdown::default(),
-            idle: Vec::new(),
-            undelivered: Vec::new(),
-            held: Vec::new(),
-            spare: 2,
-        });
+        view.stockpiles.push(crate::fixture::stockpile(
+            legatum_core::SupplyKind::Iron,
+            20,
+            0,
+        ));
 
         let mut normal = Planner::new(
             &view,
@@ -859,7 +845,7 @@ mod tests {
         assert_eq!(
             siege_bought(&hard).len(),
             2,
-            "Hard Rome should pre-equip 0-Gold Siege at Peace up to spare Iron: {:?}",
+            "Hard Rome should pre-equip 0-Gold Siege at Peace up to the Iron held: {:?}",
             hard.orders
         );
     }
@@ -902,18 +888,11 @@ mod tests {
                 .into(),
             );
         }
-        view.supply.push(legatum_core::resources::SupplyView {
-            resource: legatum_core::resources::Resource::Iron,
-            revealed_by: Some(TechId::BronzeWorking),
-            revealed: true,
-            supplied: Breakdown::default(),
-            deposits: Vec::new(),
-            used: Breakdown::default(),
-            idle: Vec::new(),
-            undelivered: Vec::new(),
-            held: Vec::new(),
-            spare: 2,
-        });
+        view.stockpiles.push(crate::fixture::stockpile(
+            legatum_core::SupplyKind::Iron,
+            20,
+            0,
+        ));
 
         let mut brain = crate::ScriptedBrain::with_difficulty(
             legatum_core::Faction::Rome,
@@ -980,23 +959,13 @@ mod tests {
             }
             .into(),
         );
-        view.supply.push(legatum_core::resources::SupplyView {
-            resource: Resource::Iron,
-            revealed_by: Some(TechId::IronWorking),
-            revealed: true,
-            supplied: Breakdown {
-                total: 1,
-                parts: Vec::new(),
-            },
-            deposits: Vec::new(),
-            used: Breakdown::default(),
-            idle: Vec::new(),
-            undelivered: Vec::new(),
-            held: Vec::new(),
-            spare: 1,
-        });
+        view.stockpiles.push(crate::fixture::stockpile(
+            legatum_core::SupplyKind::Iron,
+            10,
+            1,
+        ));
 
-        // Case 1: Forge already ordered in `p.orders` with 1 spare Iron -> peace Siege must not
+        // Case 1: Forge already ordered in `p.orders` with Iron for 1 -> peace Siege must not
         // append `UpgradeSiege` (which `within_budget` resolves ahead of `SetProduction`).
         let mut p = planner(&view);
         p.orders.push(Order::SetProduction {

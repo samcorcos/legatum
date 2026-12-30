@@ -2523,18 +2523,11 @@ mod tests {
             .unit(10, ME, UnitKind::Cavalry, Hex::new(4, 5))
             .known_techs(&[TechId::Combustion, TechId::Flight, TechId::AirPower])
             .build();
-        view.supply.push(legatum_core::resources::SupplyView {
-            resource: Resource::Oil,
-            revealed_by: None,
-            revealed: true,
-            supplied: Default::default(),
-            deposits: Vec::new(),
-            used: Default::default(),
-            idle: Vec::new(),
-            undelivered: Vec::new(),
-            held: Vec::new(),
-            spare: 2,
-        });
+        view.stockpiles.push(crate::fixture::stockpile(
+            legatum_core::SupplyKind::Oil,
+            20,
+            0,
+        ));
         view.turn = 140;
         view.economy.gold = 2_000;
         view.economy.gold_per_turn.total = 100;
@@ -2543,28 +2536,25 @@ mod tests {
             u.upgrade_cost = Some(200);
             u.upgrade_need = Some(Resource::Oil);
         }
-        // With 2 spare Oil and 0 Bombers, all 2 Oil are reserved for Bombers (<= 3).
+        // Oil for 2 and no Bombers: all of it is kept for Bombers (3 wanted).
         let mut mem = WinPlanMemory::default();
         let out_reserved = refine_turn(&mut mem, &view, vec![], &OperationAllocation::default());
         assert!(
             !out_reserved
                 .iter()
                 .any(|o| matches!(o, Order::UpgradeUnit { unit } if *unit == UnitId(10))),
-            "expected Oil ground upgrade to be skipped when spare Oil <= 3 Bomber reserve: {out_reserved:?}"
+            "expected Oil ground upgrade to be skipped while the Bombers need the Oil: {out_reserved:?}"
         );
 
-        // With 4 spare Oil (> 3 reserve), the ground upgrade proceeds.
-        if let Some(oil) = view.supply.iter_mut().find(|s| s.resource == Resource::Oil) {
-            oil.spare = 4;
-            oil.supplied.total = 4;
-        }
+        // Oil for 4: the ground upgrade proceeds.
+        view.stockpiles[0].held = 40;
         let mut mem2 = WinPlanMemory::default();
         let out_surplus = refine_turn(&mut mem2, &view, vec![], &OperationAllocation::default());
         assert!(
             out_surplus
                 .iter()
                 .any(|o| matches!(o, Order::UpgradeUnit { unit } if *unit == UnitId(10))),
-            "expected Oil ground upgrade to proceed when spare Oil exceeds 3 Bomber reserve: {out_surplus:?}"
+            "expected Oil ground upgrade to proceed with more Oil than the Bombers need: {out_surplus:?}"
         );
     }
 
@@ -2633,36 +2623,20 @@ mod tests {
         view.turn = 180;
         view.economy.gold = 2_000;
         view.economy.gold_per_turn.total = 100;
-        // City 1 is already building a Bomber (reserving 1 of 2 Machines); City 2 is a working
-        // Factory city with an open hangar and 1 remaining spare Machine.
+        // City 1 is already building a Bomber (10 of 20 Machines set aside); City 2 is a
+        // working Factory city with an open hangar.
         view.cities[0].detail.as_mut().unwrap().producing = Some(ProductionItem::Unit {
             unit: UnitKind::Bomber,
         });
         view.industry = Some(legatum_core::industry::IndustryView {
-            steel_supply: 2,
-            steel_used: 0,
-            machines_supply: 2,
-            machines_used: 0,
-            machines_reserved: 1,
             factory_cities: vec![CityId(1), CityId(2)],
-            active_corridors: Vec::new(),
             ..Default::default()
         });
-        view.supply.push(legatum_core::resources::SupplyView {
-            resource: Resource::Oil,
-            revealed_by: None,
-            revealed: true,
-            supplied: legatum_core::types::Breakdown {
-                total: 2,
-                parts: Vec::new(),
-            },
-            deposits: Vec::new(),
-            used: Default::default(),
-            idle: Vec::new(),
-            undelivered: Vec::new(),
-            held: Vec::new(),
-            spare: 1,
-        });
+        view.stockpiles
+            .push(legatum_core::stockpile::StockpileView {
+                set_aside: 10,
+                ..crate::fixture::stockpile(SupplyKind::Machines, 20, 0)
+            });
         if let Some(u) = view.units.iter_mut().find(|u| u.id == UnitId(10)) {
             u.upgrade_to = Some(UnitKind::EarlyTank);
             u.upgrade_cost = Some(200);
@@ -2674,7 +2648,7 @@ mod tests {
         assert!(
             out.iter()
                 .any(|o| matches!(o, Order::UpgradeUnit { unit } if *unit == UnitId(10))),
-            "queued Bomber already satisfies Industry Bomber target; win_plan must allow EarlyTank upgrade with the remaining Machine: {out:?}"
+            "queued Bomber already satisfies Industry Bomber target; win_plan must allow EarlyTank upgrade with the Machines left: {out:?}"
         );
     }
 

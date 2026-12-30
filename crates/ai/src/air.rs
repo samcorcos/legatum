@@ -1228,47 +1228,26 @@ mod tests {
     }
 
     #[test]
-    fn air_upgrade_reuses_a_machine_at_a_remote_chip_fab() {
+    fn an_air_upgrade_needs_microchips_but_no_local_chip_fab() {
         let mut view = ViewBuilder::new(24, 16)
             .city(1, ME, off(5, 8), 3)
             .aircraft(30, UnitKind::Bomber, 1)
             .build();
         view.rule_experiments.industry = true;
         view.industry = Some(legatum_core::industry::IndustryView {
-            machines_supply: 1,
-            machines_used: 1,
-            steel_supply: 1,
             chip_fab_cities: vec![legatum_core::CityId(2)],
             factory_cities: vec![legatum_core::CityId(2)],
             ..Default::default()
         });
-        view.supply = vec![spare_of(Resource::Oil, 1), spare_of(Resource::Silicon, 1)].into();
-        let mut plane = view.aircraft[0].clone();
-        upgradable(&mut plane, UnitKind::JetBomber, 140);
-        let upgrade = |a: &legatum_core::view::AircraftView| {
-            let mut budget = crate::supply::AirBudget::after(&view, &[]);
-            hold_or_upgrade(&view, a, 500, 0, 0, Some(&mut budget), false, false)
+        view.stockpiles = vec![crate::fixture::stockpile(SupplyKind::Microchips, 10, 0)].into();
+        upgradable(&mut view.aircraft[0], UnitKind::JetBomber, 140);
+        let upgrade = |view: &PlayerView| {
+            let mut stock = crate::supply::Stock::of(view);
+            hold_or_upgrade(view, &view.aircraft[0], 500, 0, 0, &mut stock, false, false)
         };
-        assert!(upgrade(&plane).is_some());
-        plane.unsupplied_steel = true;
-        plane.unsupplied_manufactured = Some(legatum_core::ManufacturedGood::Munitions);
-        assert!(upgrade(&plane).is_none());
-    }
-
-    /// A supply row with `spare` of `resource` free.
-    fn spare_of(resource: Resource, spare: i32) -> SupplyView {
-        SupplyView {
-            resource,
-            revealed_by: None,
-            revealed: true,
-            supplied: Default::default(),
-            deposits: vec![],
-            used: Default::default(),
-            idle: vec![],
-            undelivered: Vec::new(),
-            held: vec![],
-            spare,
-        }
+        assert!(upgrade(&view).is_some());
+        view.stockpiles[0].held = 9;
+        assert!(upgrade(&view).is_none());
     }
 
     const RIVAL: PlayerId = PlayerId(2);
@@ -1804,24 +1783,11 @@ mod tests {
     fn oil_demand_does_not_veto_a_valuable_bomber() {
         let mut view = view_with_war();
         view.aircraft.clear();
-        view.supply = vec![SupplyView {
-            resource: Resource::Oil,
-            revealed_by: None,
-            revealed: true,
-            supplied: Breakdown {
-                total: 3,
-                parts: vec![],
-            },
-            deposits: vec![],
-            used: Breakdown {
-                total: 2,
-                parts: vec![],
-            },
-            idle: vec!["Research Lab".into(), "Tank".into()],
-            undelivered: Vec::new(),
-            held: vec![],
-            spare: 1,
-        }]
+        view.stockpiles = vec![crate::fixture::stockpile(
+            legatum_core::SupplyKind::Oil,
+            10,
+            3,
+        )]
         .into();
         assert!(crate::supply_value::unmet(&view, Resource::Oil) > 0);
         let city = view
@@ -2054,9 +2020,9 @@ mod tests {
 
     /// The engine upgrades a Biplane to the newest researched form: with Stealth Technology a
     /// Stealth Fighter, which needs Silicon (a Fighter would need only the Oil it already holds).
-    /// Each upgrade takes one spare.
+    /// Each upgrade pays for one use.
     #[test]
-    fn aircraft_upgrades_take_a_spare_of_the_form_they_become_one_each() {
+    fn aircraft_upgrades_pay_the_materials_of_the_form_they_become_one_each() {
         assert_ne!(
             legatum_core::resources::unit_need(UnitKind::Biplane),
             legatum_core::resources::unit_need(UnitKind::StealthFighter)
@@ -2073,7 +2039,7 @@ mod tests {
         for plane in &mut view.aircraft {
             upgradable(plane, UnitKind::StealthFighter, 100);
         }
-        view.supply = vec![spare_of(Resource::Silicon, 1)].into();
+        view.stockpiles = vec![crate::fixture::stockpile(SupplyKind::Silicon, 10, 0)].into();
         let upgrades = |view: &PlayerView| -> Vec<UnitId> {
             air_orders(view, true)
                 .into_iter()
@@ -2086,9 +2052,9 @@ mod tests {
         assert_eq!(
             upgrades(&view),
             vec![UnitId(30)],
-            "one Silicon, one upgrade"
+            "Silicon for one, one upgrade"
         );
-        view.supply[0].spare = 0;
+        view.stockpiles[0].held = 0;
         assert!(upgrades(&view).is_empty(), "no Silicon, no upgrade");
     }
 

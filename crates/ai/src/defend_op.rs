@@ -3142,18 +3142,11 @@ mod tests {
                 .unit(12, ENEMY, UnitKind::Artillery, off(13, 7))
                 .build(),
         );
-        v.supply.push(legatum_core::resources::SupplyView {
-            resource: legatum_core::Resource::Oil,
-            revealed_by: None,
-            revealed: true,
-            supplied: Default::default(),
-            deposits: vec![],
-            used: Default::default(),
-            idle: vec![],
-            undelivered: Vec::new(),
-            held: vec![],
-            spare: 6,
-        });
+        v.stockpiles.push(crate::fixture::stockpile(
+            legatum_core::SupplyKind::Oil,
+            60,
+            0,
+        ));
         v.air_sightings.push(legatum_core::view::AirSighting {
             owner: ENEMY,
             kind: UnitKind::Bomber,
@@ -3609,18 +3602,11 @@ mod tests {
                     .build(),
             );
             v.economy.gold_per_turn.total = 20;
-            v.supply = vec![legatum_core::resources::SupplyView {
-                resource: legatum_core::resources::Resource::Iron,
-                revealed_by: None,
-                revealed: true,
-                supplied: Default::default(),
-                deposits: vec![],
-                used: Default::default(),
-                idle: vec![],
-                undelivered: Vec::new(),
-                held: vec![],
-                spare: 4,
-            }]
+            v.stockpiles = vec![crate::fixture::stockpile(
+                legatum_core::SupplyKind::Iron,
+                40,
+                0,
+            )]
             .into();
             for opt in &mut v.cities[0].detail.as_mut().unwrap().options {
                 if let ProductionItem::Unit { unit } = opt.item
@@ -4744,120 +4730,6 @@ mod tests {
         assert!(
             violations.is_empty(),
             "surviving-order reserve must never trigger a gold_floor breach: {violations:?}"
-        );
-    }
-
-    #[test]
-    fn industry_emergency_frontline_upgrade_keeps_coal_exception() {
-        use legatum_core::{BuildingKind, Resource, TechId};
-
-        let home = off(8, 6);
-        let mut v = at_war_view(
-            ViewBuilder::new(24, 16)
-                .faction(Faction::Athens)
-                .gold(800)
-                .city(1, ME, home, 6)
-                .unit(1, ME, UnitKind::Musketman, off(9, 6))
-                .unit(10, ENEMY, UnitKind::Rifleman, off(10, 6))
-                .unit(11, ENEMY, UnitKind::Rifleman, off(10, 7))
-                .known_techs(&[TechId::Industrialization, TechId::Rifling])
-                .build(),
-        );
-        v.rule_experiments.industry = true;
-        v.players[ME.0 as usize].era = 4;
-        v.turn = 140;
-        v.economy.gold_per_turn.total = 60;
-        // City 1 has a pop-6 Workshop, so discretionary Iron reserve is 1 for the upcoming Forge
-        // while immediate frontline defense must retain its exception.
-        v.cities[0].detail.as_mut().unwrap().buildings = vec![BuildingKind::Workshop];
-        v.industry = Some(legatum_core::industry::IndustryView {
-            munitions_cities: vec![CityId(1)],
-            munitions_supply: 1,
-            niter_for_munitions: 1,
-            coal_available: 1,
-            ..Default::default()
-        });
-        v.supply = vec![
-            legatum_core::resources::SupplyView {
-                resource: Resource::Iron,
-                revealed_by: None,
-                revealed: true,
-                supplied: legatum_core::types::Breakdown {
-                    total: 1,
-                    parts: Vec::new(),
-                },
-                deposits: Vec::new(),
-                used: Default::default(),
-                idle: Vec::new(),
-                undelivered: Vec::new(),
-                held: Vec::new(),
-                spare: 1,
-            },
-            legatum_core::resources::SupplyView {
-                resource: Resource::Niter,
-                revealed_by: None,
-                revealed: true,
-                supplied: legatum_core::types::Breakdown {
-                    total: 2,
-                    parts: Vec::new(),
-                },
-                deposits: Vec::new(),
-                used: Default::default(),
-                idle: Vec::new(),
-                undelivered: Vec::new(),
-                held: Vec::new(),
-                spare: 2,
-            },
-            legatum_core::resources::SupplyView {
-                resource: Resource::Coal,
-                revealed_by: None,
-                revealed: true,
-                supplied: legatum_core::types::Breakdown {
-                    total: 2,
-                    parts: Vec::new(),
-                },
-                deposits: Vec::new(),
-                used: Default::default(),
-                idle: Vec::new(),
-                undelivered: Vec::new(),
-                held: Vec::new(),
-                spare: 2,
-            },
-        ]
-        .into();
-        let u1 = v.units.iter_mut().find(|u| u.id == UnitId(1)).unwrap();
-        u1.upgrade_to = Some(UnitKind::Rifleman);
-        u1.upgrade_cost = Some(120);
-        u1.upgrade_need = Some(Resource::Iron);
-        u1.upgrade_breakdown = Some(
-            legatum_core::types::Breakdown {
-                total: 120,
-                parts: Vec::new(),
-            }
-            .into(),
-        );
-
-        let u1 = v.units.iter().find(|u| u.id == UnitId(1)).unwrap();
-        let p = defend_planner(&v, CityId(1), 300, 6);
-        assert_eq!(
-            crate::supply_value::industry_building_reserve(&v, Resource::Iron),
-            1
-        );
-        assert!(
-            p.industry_reserve_blocks_upgrade(u1),
-            "discretionary upgrade must respect the Iron Forge reserve"
-        );
-        let foes: Vec<&UnitView> = p
-            .ctx
-            .enemy_units
-            .iter()
-            .copied()
-            .filter(|e| e.military && e.pos.distance(home) <= DEFEND_RING_RADIUS + 2)
-            .collect();
-        let chosen = p.defend_eligible_frontline_upgrades(&v.cities[0], &foes, 0);
-        assert!(
-            chosen.iter().any(|(uid, _, _)| *uid == UnitId(1)),
-            "immediate frontline defense upgrade must retain its exception over discretionary Coal reserve: {chosen:?}"
         );
     }
 }
