@@ -1765,6 +1765,8 @@ impl Planner<'_> {
             (supply_gain + supply_loss / 2) * self.decisions.supply_term * shortage / 100;
         let supply_gain = supply_gain * self.decisions.supply_value_percent / 100;
         let supply_loss = supply_loss * self.decisions.supply_value_percent / 100;
+        // Limited wars: a city freed for a friend hurts its holder and adds nothing to our team.
+        let given_away = city.freed_for.is_some_and(|home| !v.same_team(v.me, home));
         // A capture after a holder's countdown ends comes too late to matter: it has won.
         let in_time = crate::hold::rival_hold_of(v, owner)
             .is_none_or(|h| f.turns.max(1) <= h.turns_left as i32);
@@ -1800,7 +1802,7 @@ impl Planner<'_> {
                     t.vp -= 100 * denied;
                 });
                 self.project_capital_capture(&mut win, city);
-            } else {
+            } else if !given_away {
                 let (goal_taken, _) = self.capture_goal_swing(city);
                 adjust(&mut win, v.team, |t| {
                     t.cities += 10 * falls;
@@ -1923,7 +1925,7 @@ impl Planner<'_> {
             ));
         }
         self.push_retaliation_term(&mut terms, q, c_common, owner, &f.force, || hit.chance());
-        if supply_points > 0 && in_time && !self.sacks_city(city) {
+        if supply_points > 0 && in_time && !given_away && !self.sacks_city(city) {
             terms.push(("supply".into(), p * supply_points / 100));
         }
         let captive_tech = self.greece_captive_tech_value(city);
