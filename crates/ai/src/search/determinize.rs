@@ -234,6 +234,12 @@ pub(crate) fn determinize_with(
             .filter(|s| s.held > 0)
             .map(|s| (s.kind, s.held))
             .collect();
+        player.reserve = view
+            .stockpiles
+            .iter()
+            .filter(|s| s.keep != legatum_core::stockpile::KEPT)
+            .map(|s| (s.kind, s.keep))
+            .collect();
         // Raise the Warbands' wait is our own: a rollout must not re-raise before it ends.
         player.wild_called_turn = view.actions.wild.as_ref().and_then(|w| w.called_turn);
     }

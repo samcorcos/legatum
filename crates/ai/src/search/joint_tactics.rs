@@ -2866,6 +2866,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             free_techs_pool,
             veterans_retired,
             stock,
+            reserve,
             cities_bought,
             wild_called_turn,
         } = sp;
@@ -2920,6 +2921,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
         dp.missions.clone_from(missions);
         if dp.stock != *stock {
             dp.stock.clone_from(stock);
+            dp.reserve.clone_from(reserve);
         }
     }
     debug_assert_eq!(dst, src, "arena scratch reset diverged from arena state");
