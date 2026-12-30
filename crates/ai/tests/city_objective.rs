@@ -19,7 +19,7 @@ fn allahabad_is_the_only_objective() {
     let members = [UnitId(198), UnitId(209), UnitId(236)];
     let target = CityId(31);
     let city = state.cities[&target].pos;
-    let plan = objective::plan(&view, target, &members).expect("assault");
+    let plan = objective::plan(&view, target, &members, 0).expect("assault");
     assert_eq!(plan.orders.len(), members.len());
     for o in &plan.orders {
         let id = order_unit(o).unwrap();
@@ -40,6 +40,6 @@ fn allahabad_is_the_only_objective() {
     reversed.reverse();
     assert_eq!(
         plan.orders,
-        objective::plan(&view, target, &reversed).unwrap().orders
+        objective::plan(&view, target, &reversed, 0).unwrap().orders
     );
 }

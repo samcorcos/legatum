@@ -77,24 +77,24 @@ fn campaign_gate() {
                 extra.push(u.id);
                 view.units.push(u);
             }
-            assert!(objective::plan(&view, id, &extra).is_none());
+            assert!(objective::plan(&view, id, &extra, 0).is_none());
             let mut view = player_view(&start, side);
             let bystander = roster[0];
             let subset = &roster[1..];
-            let plan = objective::plan(&view, id, subset).expect("seven attackers");
+            let plan = objective::plan(&view, id, subset, 0).expect("seven attackers");
             assert!(plan.orders.iter().all(|o| order_unit(o) != Some(bystander)));
             view.units
                 .iter_mut()
                 .find(|u| u.id == bystander)
                 .unwrap()
                 .occupation_lock = Some(d);
-            assert!(objective::plan(&view, id, &roster).is_none());
+            assert!(objective::plan(&view, id, &roster, 0).is_none());
             view.units
                 .iter_mut()
                 .find(|u| u.id == bystander)
                 .unwrap()
                 .owner = PlayerId::BARBARIAN;
-            assert!(objective::plan(&view, id, subset).is_none());
+            assert!(objective::plan(&view, id, subset, 0).is_none());
         }
         let mut results = vec![];
         for policy in ["direct", "hard", "campaign"] {
@@ -123,7 +123,9 @@ fn campaign_gate() {
                 }
                 let own = match policy {
                     "campaign" => {
-                        let Some(plan) = objective::plan(&view, id, &members) else {
+                        let Some(plan) =
+                            objective::plan(&view, id, &members, roster.len() - members.len())
+                        else {
                             status = if side == d
                                 && !view
                                     .units

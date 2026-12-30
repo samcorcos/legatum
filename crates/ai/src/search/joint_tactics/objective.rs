@@ -12,8 +12,19 @@ pub struct Plan {
 
 /// Compare the same squad restarts as Hard, but only for the named city and roster.
 /// None hands control back before a dangerous or unsupported engagement.
-pub fn plan(view: &PlayerView, target: CityId, members: &[UnitId]) -> Option<Plan> {
+pub fn plan(
+    view: &PlayerView,
+    target: CityId,
+    members: &[UnitId],
+    casualties: usize,
+) -> Option<Plan> {
     let me = view.me;
+    // The limit is for the original force. Recalculating it on survivors
+    // alone lets a siege lose a third of the army repeatedly.
+    let budget = (members.len() + casualties) / 3;
+    if casualties > 0 && casualties >= budget {
+        return None;
+    }
     let city = view.cities.iter().find(|c| c.id == target)?;
     let defend = city.owner == me;
     let enemy = if defend {
@@ -163,6 +174,13 @@ pub fn plan(view: &PlayerView, target: CityId, members: &[UnitId]) -> Option<Pla
     if liberate || defend {
         arena.state.cities.get_mut(&target)?.occupied_from = city.occupied_from;
     }
+    if liberate && !view.diplomacy.legacy {
+        let mut relations = legatum_core::diplomacy::DiplomacyState::new(
+            arena.state.players.iter().map(|p| p.team),
+        );
+        relations.relations.clone_from(&view.diplomacy.relations);
+        arena.state.diplomacy = Some(relations);
+    }
     let public = legatum_core::tactical_public_view(&arena.state);
     let local = legatum_core::tactical_view(&arena.state, me, &public);
     let foes = precompute_foes(&arena.state, &public, me, &theater, seed, profile);
@@ -263,7 +281,7 @@ pub fn plan(view: &PlayerView, target: CityId, members: &[UnitId]) -> Option<Pla
     let mut squad_view = local.clone();
     squad_view
         .units
-        .retain(|u| u.owner != me || theater.units.contains(&u.id));
+        .retain(|u| u.owner != me || u.occupation_lock.is_some() || theater.units.contains(&u.id));
     let hard = ScriptedBrain::with_difficulty(view.faction_of(me), seed, me, AiDifficulty::Hard)
         .tactical_orders(&squad_view, (!defend).then_some(target));
     let approach: Vec<_> = theater
@@ -271,7 +289,7 @@ pub fn plan(view: &PlayerView, target: CityId, members: &[UnitId]) -> Option<Pla
         .iter()
         .map(
             |&unit| match hard.iter().find(|o| order_unit(o) == Some(unit)) {
-                Some(Order::MoveUnitPath { to, .. }) => Order::MoveUnit { unit, to: *to },
+                Some(o @ Order::MoveUnitPath { .. }) => o.clone(),
                 Some(o @ (Order::MoveUnit { .. } | Order::RangedAttack { .. })) => o.clone(),
                 _ => Order::SkipUnit { unit },
             },
@@ -283,9 +301,14 @@ pub fn plan(view: &PlayerView, target: CityId, members: &[UnitId]) -> Option<Pla
     let mut best = None;
     let mut alternatives = 0;
     for (name, mut orders) in options {
+        let mut claimed = reserved.clone();
         for o in &mut orders {
             if let Order::SleepUnit { unit, .. } = *o {
-                *o = Order::SkipUnit { unit }
+                *o = Order::SkipUnit { unit };
+            }
+            if let Order::MoveUnit { unit, .. } | Order::MoveUnitPath { unit, .. } = *o {
+                *o = turn_move(view, &arena, o, unit, &mut claimed)
+                    .unwrap_or(Order::SkipUnit { unit });
             }
         }
         if !defend && orders.iter().all(|o| matches!(o, Order::SkipUnit { .. })) {
@@ -300,7 +323,7 @@ pub fn plan(view: &PlayerView, target: CityId, members: &[UnitId]) -> Option<Pla
             }
             let u = &arena.state.units[&unit];
             let to = match *o {
-                Order::MoveUnit { to, .. } => {
+                Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } => {
                     let real = arena.to_real(to);
                     if (to != center
                         && view
@@ -353,7 +376,15 @@ pub fn plan(view: &PlayerView, target: CityId, members: &[UnitId]) -> Option<Pla
                 Some(c) => c.owner == me || (liberate && Some(c.owner) == city.occupied_from),
                 None => !defend && legatum_core::forecast::sacks_city(view, city),
             };
-            if !defend && decided.is_some() && !held {
+            let exposed = !liberate
+                && end.cities.get(&target).is_some_and(|c| {
+                    c.owner == me
+                        && c.occupied_from.is_some()
+                        && !end
+                            .units_at(c.pos)
+                            .any(|u| u.owner == me && is_military(u.kind))
+                });
+            if !defend && decided.is_some() && (!held || exposed) {
                 safe = false;
                 break;
             }
@@ -365,7 +396,7 @@ pub fn plan(view: &PlayerView, target: CityId, members: &[UnitId]) -> Option<Pla
             let lost = theater.units.len() - alive.clone().count();
             losses = (losses.0.min(lost), losses.1.max(lost));
             turns = turns.zip(decided).map(|(a, b)| a.max(b));
-            if lost * 3 > theater.units.len()
+            if lost + casualties > budget
                 || (defend && !held)
                 || (!defend
                     && !held
@@ -386,7 +417,23 @@ pub fn plan(view: &PlayerView, target: CityId, members: &[UnitId]) -> Option<Pla
             best = Some((
                 rank,
                 Plan {
-                    orders: orders.iter().map(|o| arena.order_out(o)).collect(),
+                    orders: orders
+                        .iter()
+                        .map(|o| match o {
+                            Order::MoveUnitPath {
+                                unit,
+                                to,
+                                path,
+                                stop_on_block,
+                            } => Order::MoveUnitPath {
+                                unit: *unit,
+                                to: arena.to_real(*to),
+                                path: path.iter().map(|&h| arena.to_real(h)).collect(),
+                                stop_on_block: *stop_on_block,
+                            },
+                            _ => arena.order_out(o),
+                        })
+                        .collect(),
                     alternatives: 0,
                     losses: Some(losses),
                     turns,
@@ -399,4 +446,75 @@ pub fn plan(view: &PlayerView, target: CityId, members: &[UnitId]) -> Option<Pla
     chosen.orders.extend(march);
     chosen.alternatives = alternatives;
     Some(chosen)
+}
+
+/// Keep Hard's chosen crossing and end this order within the current turn.
+/// A coordinated attack can target the same defender, an empty tile cannot
+/// receive two members. Check passage and occupancy on the original view.
+fn turn_move(
+    view: &PlayerView,
+    arena: &Arena,
+    o: &Order,
+    unit: UnitId,
+    claimed: &mut BTreeSet<Hex>,
+) -> Option<Order> {
+    let u = view.units.iter().find(|u| u.id == unit)?;
+    let path = match o {
+        Order::MoveUnitPath { path, .. } => path.iter().map(|&h| arena.to_real(h)).collect(),
+        Order::MoveUnit { to, .. } => {
+            view.movement_path(view.me, u.kind, u.pos, arena.to_real(*to))?
+        }
+        _ => return None,
+    };
+    let mut from = u.pos;
+    let mut left = u.max_moves;
+    let mut steps = Vec::new();
+    let mut last = None;
+    for to in path {
+        if left <= 0 || from.distance(to) != 1 || !view.can_step_borders(view.me, u.kind, from, to)
+        {
+            break;
+        }
+        let Some(cost) = view.unit_step_cost_from(u, from, to) else {
+            break;
+        };
+        if left < cost && from != u.pos {
+            break;
+        }
+        let occupant = view.units.iter().find(|e| e.pos == to);
+        if occupant.is_some_and(|e| e.owner != view.me && !view.at_war(view.me, e.owner)) {
+            break;
+        }
+        let city = view.cities.iter().find(|c| c.pos == to);
+        let attack = occupant.is_some_and(|e| view.at_war(view.me, e.owner))
+            || city.is_some_and(|c| view.at_war(view.me, c.owner));
+        steps.push(arena.to_arena(to)?);
+        if attack
+            || city.is_some_and(|c| c.owner == view.me && c.occupation_lock.is_some())
+            || (occupant.is_none() && !claimed.contains(&to))
+        {
+            last = Some((steps.len(), to, attack));
+        }
+        if attack {
+            break;
+        }
+        left -= cost;
+        from = to;
+    }
+    let (length, to, attack) = last?;
+    if !attack {
+        claimed.insert(to);
+    }
+    steps.truncate(length);
+    let to = arena.to_arena(to)?;
+    if length == 1 || matches!(o, Order::MoveUnit { .. }) {
+        Some(Order::MoveUnit { unit, to })
+    } else {
+        Some(Order::MoveUnitPath {
+            unit,
+            to,
+            path: steps,
+            stop_on_block: false,
+        })
+    }
 }

@@ -2408,7 +2408,11 @@ fn score_arena(
         }
         let now_city = end.cities.get(&c.id);
         let now_owner = now_city.map(|e| e.owner);
-        let now_mine = now_owner == Some(me);
+        let returned = profile.roster_only
+            && !was_mine
+            && c.occupied_from
+                .is_some_and(|p| Some(p) == now_owner && !start.at_war(me, p));
+        let now_mine = now_owner == Some(me) || returned;
         let is_target = Some(c.id) == theater.city;
         let mongol_unwalled = my_faction == legatum_core::Faction::Mongols
             && !legatum_core::data::has_building(&c.buildings, legatum_core::BuildingKind::Walls);
@@ -3373,8 +3377,15 @@ impl Rollouts<'_> {
 
             if let Some(cid) = theater.city {
                 let owner = s.cities.get(&cid).map(|c| c.owner);
+                let liberated = self.profile.roster_only
+                    && self
+                        .arena
+                        .cities
+                        .get(&cid)
+                        .and_then(|c| c.occupied_from)
+                        .is_some_and(|p| owner == Some(p) && !self.arena.at_war(me, p));
                 let done = match theater.kind {
-                    TheaterKind::Attack => owner == Some(me) || owner.is_none(),
+                    TheaterKind::Attack => owner == Some(me) || owner.is_none() || liberated,
                     TheaterKind::Defend => owner != Some(me),
                     TheaterKind::Field => false,
                 };
@@ -3385,22 +3396,26 @@ impl Rollouts<'_> {
                         && theater.kind == TheaterKind::Attack
                         && owner == Some(me)
                     {
-                        let reply = s
+                        let mut reply: BTreeMap<_, _> = s
                             .players
                             .iter()
-                            .filter(|p| p.alive && p.id != me)
+                            .filter(|p| p.alive && p.id != me && s.at_war(me, p.id))
                             .map(|p| {
                                 (
                                     p.id,
-                                    fast_tactical_orders_state_deep(
-                                        s,
-                                        p.id,
-                                        Some(cid),
-                                        foe_mode == 2,
-                                    ),
+                                    fast_tactical_orders_state_deep(s, p.id, Some(cid), false),
                                 )
                             })
                             .collect();
+                        let support = tactical_orders_for_roster(
+                            s,
+                            me,
+                            None,
+                            true,
+                            false,
+                            Some(&theater.units),
+                        );
+                        reply.insert(me, support);
                         play_tactical_turn(s, &reply);
                     }
                     break;
