@@ -634,7 +634,7 @@ describe('the screens', () => {
     const [ally, foe] = [...new Map(view.players.filter((p) => p.team !== view.team).map((p) => [p.team, p])).values()];
     const at = (state: 'War' | 'Peace'): PlayerView => ({ ...holding(stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map(() => deed(20, 100)) }] }), 90),
       players: [{ ...view.players[0]!, faction: 'Switzerland' }, ally!, foe!],
-      diplomacy: { ...view.diplomacy, deals: true, met: [ally!.team], relations: [{ ...view.diplomacy.relations[0]!, a: ally!.team, b: foe!.team, state }] } });
+      diplomacy: { ...view.diplomacy, deals: true, met: [ally!.team], relations: [{ ...view.diplomacy.relations[0]!, a: ally!.team, b: foe!.team, state }, { ...view.diplomacy.relations[0]!, a: view.team, b: ally!.team, state: 'Peace' }] } });
     const card = (v: PlayerView) => show(<MissionCardBody view={v} node={missionNode(v, 0, m, [])} tree={tree} mine orders={[]} />);
     await card(at('Peace'));
     expect(host.querySelector('.ms-gift select')).toBeNull();
