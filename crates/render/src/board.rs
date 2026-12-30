@@ -2546,10 +2546,16 @@ impl Board {
                 if visible {
                     eye[0].add(pack, &model.levels[level.min(last)], stand);
                 }
-                // The sun's picture knows nothing half there: its shadow comes when half of it has.
-                let casts = !stand.fades() || stand.tint[3] > 191;
+                // The sun's picture knows nothing half there. An aircraft's shadow comes when half of it has. That of one who fell goes
+                // down into the ground as he fades: left whole, it would show through him, and then be gone from one frame to the next.
+                let falls = stand.fades() && stand.tint[2] < 128;
+                let casts = !stand.fades() || falls || stand.tint[3] > 191;
                 if casts && sunlit(middle, radius) {
                     let mut stand = stand;
+                    if falls {
+                        let gone = f32::from(254 - stand.tint[3]) / 127.;
+                        stand.at[2] -= gone * model.high * stand.scale;
+                    }
                     if stand.fades() {
                         stand.tint[3] = 255;
                     }
