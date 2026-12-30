@@ -5,7 +5,9 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 200 (2026-12-30).** Only in Limited Wars (Beta), an army can raze a city it occupies (#4196, see `combat.md`). `Event::CityRazed` gains `occupied`, omitted when false. No new save fields. Normal play rejects earlier versions.
+**Rules 201 (2026-12-30).** Only in Limited Wars (Beta), an army can raze a city it occupies (#4196, see `combat.md`). `Event::CityRazed` gains `occupied`, omitted when false. No new save fields. Normal play rejects earlier versions.
+
+**Rules 200 (2026-12-30).** In Industry, starting or buying a Munitions Works or Chip Fab requires the inputs for at least one more output or batch beyond existing capacity. Delivered imports count (#4158).
 
 **Rules 199 (2026-12-30).** New maps group Niter, Coal, Oil and Silicon in fields (#4161, see `economy-and-purchases.md`). Stored maps and save shape are unchanged.
 

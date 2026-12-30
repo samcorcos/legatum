@@ -203,8 +203,9 @@ pub mod rules;
 /// 197: A building can be neither started nor bought over an idle tier below it, whatever it needs itself (#3967). A coalition pact's declaration replaces a member's other diplomatic order to the target, unless that order declares War or accepts the target's offer (#4088). Save shape unchanged.
 /// 198: Only in Limited Wars (Beta), an occupied city returns when its garrison is killed and not replaced by the end of movement (#4111).
 /// 199: Group late deposits into fields on newly generated maps (#4161).
-/// 200: Only in Limited Wars (Beta), an army can raze a city it occupies, one population a turn, for a conquest (#4196).
-pub const RULES_VERSION: u32 = 200;
+/// 200: Industry processors need spare inputs to start or buy (#4158).
+/// 201: Only in Limited Wars (Beta), an army can raze a city it occupies, one population a turn, for a conquest (#4196).
+pub const RULES_VERSION: u32 = 201;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
