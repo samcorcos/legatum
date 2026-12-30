@@ -41,6 +41,14 @@
 .advisor-card.in-dialog .advisor-seal, .advisor-card.in-placement .advisor-seal { margin: 0; }
 .advisor-seal:hover, .advisor-resting:hover .advisor-person { filter: brightness(1.06); }
 .advisor-card p.advisor-detail { display: flow-root; }
+/* A short window has no height to spare: the smaller face sits up beside the title. */
+@media (max-height: 700px) {
+  .advisor-card h3 { min-height: 28px; }
+  .advisor-card:not(.in-dialog, .in-placement) .advisor-seal { margin: -8px 9px 0 -8px; }
+  .advisor-card:not(.in-dialog, .in-placement) .advisor-person { width: 38px; height: 38px; }
+  .advisor-reply { margin-top: 8px; padding-block: 4px; }
+  .advisor-card:has(.advisor-reply) .advisor-actions { margin-top: 8px; padding-top: 6px; }
+}
 /* The question a click asks: it opens the command bar on the answer. */
 .advisor-reply { display: block; box-sizing: border-box; width: 100%; margin-top: 10px; padding: 6px 10px; border: 1px solid var(--rule-2); border-radius: 4px; background: var(--panel); color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
 .advisor-reply:hover { border-color: var(--accent); }

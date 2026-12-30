@@ -23,7 +23,7 @@ export const AdvisorFigure = ({ size, look = 0 }: { size: number; look?: -1 | 0 
 };
 
 /** What may reach the waiting figure's place: it gives way, since Ask in the top bar wears the same face. */
-const IN_THE_WAY = '.game .leader-ribbon, .game .sidebar-scroll > *, .game .ms-side, .game .city-list, .game .d-rail, .game .report, .game .left-dock > *, .game .minimap, .game [data-overlay-slot]';
+const IN_THE_WAY = '.game .leader-ribbon, .game .sidebar-scroll > *, .game .ms-side, .game .city-list, .game .d-rail, .game .report, .game .left-dock > *, .game .minimap, .game .moment-lane > *';
 const boxes = (selector: string) => [...document.querySelectorAll(selector)].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
 const MARGIN = 10;
 
@@ -37,7 +37,7 @@ export function RestingAdvisor() {
     const place = () => {
       const dock = boxes('.game .hud-bottom-right, .game .d-turnbox'), own = button.current?.getBoundingClientRect();
       if (!dock.length || !own) return setAt(null);
-      const right = Math.max(...dock.map((r) => r.right)), bottom = Math.min(...dock.map((r) => r.top)) - MARGIN;
+      const right = Math.min(Math.max(...dock.map((r) => r.right)), innerWidth - MARGIN), bottom = Math.min(...dock.map((r) => r.top)) - MARGIN;
       const covered = bottom - own.height < 0 || boxes(IN_THE_WAY).some((r) => r.left < right && r.right > right - own.width && r.top < bottom + MARGIN && r.bottom + MARGIN > bottom - own.height);
       setAt((was) => covered ? null : was?.right === innerWidth - right && was.bottom === innerHeight - bottom ? was : { right: innerWidth - right, bottom: innerHeight - bottom });
     };

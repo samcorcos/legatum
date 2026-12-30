@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { FixtureClient } from '../../test/fixtureEngine';
 import { settlementScores, settlementSite } from '../../settlement';
-import type { Suggestion } from '../advisorModel';
+import { advisorWhy, type Suggestion } from '../advisorModel';
+import type { Hex } from '../../types';
 import { adviceLines, adviceQuestion } from './advice';
 import { factsFor, withoutNames } from './askClaude';
 import type { AskContext } from './questions';
@@ -38,6 +39,19 @@ describe('a city site', () => {
     const said = card({ site: { unit: settler.id, pos: city.pos } }, 'It is safer there.');
     expect(adviceQuestion(view, said)).toBe('Why move there?');
     expect(adviceLines(view, [], said)).toEqual(['It is safer there.']);
+  });
+  it('is only called a good place on the card when the map says so too', async () => {
+    const { view: start, city } = await opening(), view = structuredClone(start), settler = view.units.find((u) => u.kind === 'Settler' && u.owner === view.me)!;
+    // Enough of the map explored to hold rich land as well as poor.
+    view.tiles.forEach((t, i) => { t.explored = true; t.terrain = i % view.width < view.width / 2 ? (i % 2 ? 'Grassland' : 'Hills') : 'Desert'; if (t.terrain === 'Grassland') t.resource = 'Wheat'; });
+    const why = (to: Hex) => advisorWhy({ type: 'MoveUnit', unit: settler.id, to }, view, undefined, settler), seen = new Set<string>();
+    for (const { pos, band, rank } of settlementScores(view, settler, [])) {
+      const line = rank === 1 ? 'This is the best spot for a city found so far.' : band === 'Poor' || band === 'Fair' ? 'There is room for a city here.' : 'This is a good place for a city.';
+      expect(why(pos), `${band} ${rank}`).toBe(line);
+      seen.add(line);
+    }
+    expect([...seen].sort()).toHaveLength(3);
+    expect(advisorWhy({ type: 'MoveUnit', unit: settler.id, to: city.pos }, view, undefined, settler)).toBe('No safe city site is in reach right now.');
   });
 });
 

@@ -6,7 +6,7 @@ import { isIndustryMode } from '../../industry';
 import { counted } from '../../plural';
 import { reservedSettlements, settlementScores, settlementSite } from '../../settlement';
 import { qualityLines, siteVerdict } from '../../map/settleAdvice';
-import type { Hex, Order, PlayerView } from '../../types';
+import type { Hex, Order, PlayerView, SettlementSite, UnitView } from '../../types';
 import type { Suggestion } from '../advisorModel';
 import { benefitLine, techCardUnlocks } from '../techCardUnlocks';
 
@@ -17,17 +17,19 @@ const sentence = (text: string) => !text || /[.!?]$/.test(text) ? text : text + 
 export function adviceQuestion(v: PlayerView | undefined, s: Suggestion): string {
   const { about } = s, city = about && 'item' in about ? v?.cities.find((c) => c.id === about.city) : undefined;
   if (!v || !about) return 'Ask about this';
-  if ('site' in about) return isSite(v, about.site) ? 'Why settle here?' : 'Why move there?';
+  if ('site' in about) return suggestedSite(v, v.units.find((u) => u.id === about.site.unit), about.site.pos) === null ? 'Why move there?' : 'Why settle here?';
   if ('tech' in about) return `Why research ${techName(about.tech, isIndustryMode(v))}?`;
   if (about.item.kind === 'Project') return `Why this build in ${city?.name}?`;
   return `Why build ${itemName(about.item, factionOf(v))} in ${city?.name}?`;
 }
 
-/** A Settler may also be sent to a ruin or out of danger: those are no city site. */
-function isSite(v: PlayerView, { unit: id, pos }: { unit: number; pos: Hex }): boolean {
-  const unit = v.units.find((u) => u.id === id);
-  try { return !!unit && !!settlementSite(v, unit, pos, []); } catch { return true; }
+/** The site the map scores there: null where no city can stand, since a Settler may also be sent home or to a ruin; undefined without the engine. */
+export function suggestedSite(v: PlayerView, unit: UnitView | undefined, pos: Hex): SettlementSite | null | undefined {
+  try { return unit && settlementSite(v, unit, pos, []); } catch { return undefined; }
 }
+
+/** Whether the map marks it as the Best spot for this Settler. */
+export const isBestSite = (v: PlayerView, unit: UnitView, pos: Hex) => settlementScores(v, unit, []).some((s) => s.rank === 1 && hexEq(s.pos, pos));
 
 /** Why this site, from the numbers the Settle lens shades the map with, and how the other good ones compare. */
 function siteLines(v: PlayerView, orders: Order[], id: number, pos: Hex): string[] {
@@ -42,17 +44,15 @@ function siteLines(v: PlayerView, orders: Order[], id: number, pos: Hex): string
   const here = describe(pos);
   if (!here) return [];
   const { head, rest } = siteVerdict(here.site, faction);
-  const name = itemName({ kind: 'Unit', unit: unit.kind }, faction);
   const text = [
-    `A good spot has ${faction === 'Egypt' ? 'Food, Gold' : 'Food, Production'} and useful resources within 3 tiles. Close and safe spots come first.`,
-    `This is ${/^[AE]/.test(head) ? 'an' : 'a'} ${head.charAt(0).toLowerCase()}${head.slice(1)}: ${rest} ${sentence(here.land)}`.trimEnd(),
-    ...(here.turns ? [`Your ${name} gets there in ${counted(here.turns, 'turn')}.`] : here.turns === 0 ? [`Your ${name} is already there.`] : []),
+    `This is ${/^[AE]/.test(head) ? 'an' : 'a'} ${head.charAt(0).toLowerCase()}${head.slice(1)}${here.turns ? `, ${counted(here.turns, 'turn')} away` : ''}: ${rest} ${sentence(here.land)}`.trimEnd(),
   ];
   // The best of the others: the map marks its top three, and the plan may have picked any of them, or none.
   const other = scores.filter((s) => s.rank !== null && !hexEq(s.pos, pos)).sort((a, b) => a.rank! - b.rank!)[0];
   const there = other && describe(other.pos), place = other && placeName(v, other.pos, Infinity);
   if (there) text.push(`${other.rank === 1 ? 'The map marks another spot as best' : 'The next best spot is'}${place ? `${other.rank === 1 ? ',' : ''} ${place}` : other.rank === 1 ? '' : ' nearby'}. It is ${/^[ae]/.test(there.band) ? 'an' : 'a'} ${there.band} spot${there.turns ? `, ${counted(there.turns, 'turn')} away` : ''}. ${sentence(there.land)}`);
-  text.push('The best spot can change as you explore and as your unit moves.');
+  if (other?.rank === 1) text.push('I also keep away from enemies and rival borders, so my pick can differ.');
+  text.push('The best spot can change as you explore and move.');
   return text;
 }
 

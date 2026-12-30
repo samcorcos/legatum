@@ -2,6 +2,7 @@
 import { isIndustryMode } from '../industry';
 import { missionsOpen, missionWork } from '../missions/model';
 import { create } from 'zustand';
+import { isBestSite, suggestedSite } from './ask/advice';
 import { DISCOVERY_IDS, discoverySuggestion } from './advisorDiscovery';
 import { advisorOrders } from '../automation';
 import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, EMBARK_TECH, improvementName, isWallsWork, itemKey, itemName, itemSummary, techName, wallsRepairing, wallsUpgradeName } from '../data';
@@ -285,7 +286,12 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     }
     const supported = supportedCity(view, unit, at);
     if (supported) return `Support ${supported.name}: your ${itemName({ kind: 'Unit', unit: unit.kind }, factionOf(view))} stays beside it, shares its damage and fights back.`;
-    if (unit.kind === 'Settler') return 'This is a good place for a city.';
+    if (unit.kind === 'Settler') {
+      const site = suggestedSite(view, unit, at);
+      if (site === null) return 'No safe city site is in reach right now.';
+      if (site && isBestSite(view, unit, at)) return 'This is the best spot for a city found so far.';
+      return site && (site.band === 'Poor' || site.band === 'Fair') ? 'There is room for a city here.' : 'This is a good place for a city.';
+    }
     if (unit.kind === 'Scout') return 'Exploring finds city sites, ruins and rivals.';
     // Moving into your own undefended city at 0 health (rules 141): every hit there now kills population.
     const fallen = view.cities.find((c) => c.owner === view.me && hexEq(c.pos, at) && cityExposed(view, c));
