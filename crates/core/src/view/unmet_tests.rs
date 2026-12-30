@@ -88,6 +88,8 @@ fn brain_views(s: &GameState) -> [PlayerView; 2] {
 #[test]
 fn a_race_led_by_an_unmet_empire_shows_no_army_alliance_or_landmark() {
     let mut a = game(Faction::Mongols);
+    // We have met nobody. A met empire's allies are no secret: declaring War on it forecasts them.
+    a.diplomacy.as_mut().unwrap().contacts = Some(Default::default());
     // 4 of 5 VP: near enough to winning for a coalition.
     a.setup.rule_experiments.vp_target = Some(5);
     crate::missions::fixture::score(&mut a, UNMET, 4);
@@ -112,9 +114,12 @@ fn a_race_led_by_an_unmet_empire_shows_no_army_alliance_or_landmark() {
             r.state = RelationState::War;
         }
     }
-    // A Yam Relay Station of its own, on land we see.
-    let mine = b.units.values().find(|u| u.owner == ME).unwrap().pos;
-    b.map.get_mut(mine).unwrap().landmark = Some(crate::landmarks::Landmark {
+    // A Yam Relay Station of its own, on land we see and don't own.
+    let seen = player_view(&a, ME);
+    let i = (seen.tiles.iter())
+        .position(|t| t.visible && t.owner.is_none())
+        .unwrap();
+    b.map.tiles[i].landmark = Some(crate::landmarks::Landmark {
         building: crate::BuildingKind::YamRelayStation,
         city: crate::CityId(99),
         of: UNMET,
