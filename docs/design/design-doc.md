@@ -120,7 +120,7 @@ Every player, human or AI, plans at the same time. When everyone locks in (or th
 4. Movement rounds with melee combat (looping until nobody advances; moving onto a hostile unit or city is the attack, and meeting engagements resolve simultaneously), followed by barbarian camp clearing.
 5. Pillaging and city founding.
 6. Elimination (an empire with no cities is eliminated and its remaining army turns barbarian rebel), resting heal and fortification, and Heal-order wake-ups.
-7. City production, growth, Gold income and upkeep, research, borders, roads and strategic supply.
+7. City production, growth, Gold income and upkeep, research, borders, roads, then stockpiles (deposits pay in, works run).
 8. Scoring and victory checks, the diplomacy boundary (treaties, calls to arms, Peace, coalition pledges and pact upkeep; under the Limited wars beta, diplomacy and city settlement run just before scoring), and turn advance.
 
 Full order vocabulary and phase details live in [`.claude/skills/legatum-rules/references/turn-and-orders.md`](../../.claude/skills/legatum-rules/references/turn-and-orders.md).
@@ -146,7 +146,7 @@ Enduring combat and campaign philosophy lives in [Principles of Warfare](princip
 
 - **Terrain and fortifications matter:** Hills, Forest, Rivers, Mountains, Walls and Siege equipment shape choke points and assaults.
 - **Combined arms across eras:** melee, ranged, mounted, Siege, and late-game air power (Fighters, Bombers and Air Defence) counter one another.
-- **Strategic supply chains:** Industry manufacturing chains (Steel, Munitions, Machines, Microchips) and contestable resource tiles tie military capacity to territory and roads.
+- **Strategic stockpiles:** resources pile up each turn and are spent on units and buildings ([decision](decisions/2026-12/30-stockpiles.md)). Industry works (Steel, Munitions, Machines, Microchips) and contestable resource tiles tie military capacity to territory and roads.
 - **Battle forecasts before committing:** exact damage, losses and city capture outcomes are computed by the core engine before you submit orders (see Legibility).
 - **Diplomacy and coalitions:** sticky alliances, occupation locks and balance-of-power coalitions shape when wars open and how they settle ([Principles of Diplomacy](principles-of-diplomacy.md)).
 
@@ -211,4 +211,4 @@ Live design decisions are recorded under `decisions/`, and active experimental w
 
 ## Economy, resources and eras
 
-Enduring economic philosophy lives in [Principles of Economy](principles-of-economy.md). Live resource, manufacturing, supply, and technology rules live in [`.claude/skills/legatum-rules/references/economy-and-purchases.md`](../../.claude/skills/legatum-rules/references/economy-and-purchases.md) and [`.claude/skills/legatum-rules/references/research-and-eras.md`](../../.claude/skills/legatum-rules/references/research-and-eras.md).
+Enduring economic philosophy lives in [Principles of Economy](principles-of-economy.md). Live resource, stockpile, manufacturing, and technology rules live in [`.claude/skills/legatum-rules/references/economy-and-purchases.md`](../../.claude/skills/legatum-rules/references/economy-and-purchases.md) and [`.claude/skills/legatum-rules/references/research-and-eras.md`](../../.claude/skills/legatum-rules/references/research-and-eras.md).

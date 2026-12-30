@@ -19,9 +19,9 @@ The reference was one file, `game-rules.md`, until 2026-11-22. It is now one fil
 | `air.md` | Aircraft, strikes, recon, rebase, disband, hangars, Air Defence, aircraft promotion, aircraft sight |
 | `wonders.md` | Mission requirements for world wonders, wonder tiles and natural wonders |
 | `cities-and-production.md` | Food sharing over roads, City and Settler rules (Settler needs population 2), population is territory, borders, city automation, banked production, hidden faction-useless items, tile improvements |
-| `economy-and-purchases.md` | Upkeep, buying items (`BuyItem`) and tiles (`BuyTile`), treasury bounds, resources, strategic supply; the `no_purchase_under_threat` experiment |
+| `economy-and-purchases.md` | Upkeep, buying items (`BuyItem`) and tiles (`BuyTile`), treasury bounds, strategic resources: stockpiles, works, what units and buildings cost; the `no_purchase_under_threat` experiment |
 | `combat.md` | Damage formula, melee, pursuit, split counterattacks, ranged, Walls and Siege, city shield, city strike, capture, the Celtic sack, Greece's captives, original-capital VP (held, rules 50), Raze, the occupation lock, fortify and heal, promotions |
-| `diplomacy.md` | Commercial roads, Food deals, Peace, Alliance or War; Alliance cost, the upkeep waiver (rules 50) and calls to arms; offers; leaving; first contact; surprise wars; coalitions; diplomacy AI |
+| `diplomacy.md` | Commercial roads, Food deals, selling strategic resources, Peace, Alliance or War; Alliance cost, the upkeep waiver (rules 50) and calls to arms; offers; leaving; first contact; surprise wars; coalitions; diplomacy AI |
 | `victory-and-scoring.md` | VP and the VP target, winning by holding the target, winning by capitals, when a World Age begins, the near-victory warning, decadence (off), the game history record |
 | `missions.md` | Mission trees, how every game scores VP: how a mission begins in a city, what counts, when it scores or is lost |
 | `map-and-exploration.md` | Balanced founding sites, ruins, vision and sight sharing, revealing attackers |
