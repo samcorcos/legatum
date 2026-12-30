@@ -1,0 +1,19 @@
+# On the 3D map a destroyed machine explodes, burns and smokes (2026-12-30)
+
+Sam asked on 2026-12-30: "are you properly including an explosion and some smoke and stuff when they die? or does it just look like they
+fall apart spontaneously with no explosion or smoke?"
+
+**What was wrong.** There was a flash and some smoke, and the flash came first. But the flames stayed inside the machine's outline, no metal
+flew off, and the smoke was one thin puff behind the word "Destroyed" (issue 4239).
+
+**Decision.** The strength and the size are the lead's choice, not Sam's. For every kind in `MACHINES` (`app/src/map/unitPoses.ts`):
+
+- At the moment of the loss, fire and a few dark torn plates fly out past the edge of its base.
+- The wreck burns while it lies (0.7 s, `30-3d-the-fallen-lie-and-fade.md`).
+- A dark column of smoke climbs, wider than the word "Destroyed" at normal zoom. It drifts off and thins after the wreck has faded.
+- The size fits the machine. A field cannon has only its powder; a rocket truck burns the most (`BLAZE` in `app/src/map/combatFxTable.ts`).
+- When several machines are lost in one turn, the smoke of each is thinner, so that the map stays readable.
+
+**What stays the same.** Turns take no longer: the last smoke is gone 1.75 s after the loss, and playback already ran 1.8 s. The marks are
+solid and painted, with no ink and no gore (`25-combat-marks-on-the-3d-table.md`). People, horses, boats, the far view and the 2D map
+don't change. The word "Destroyed" stays where it is.
