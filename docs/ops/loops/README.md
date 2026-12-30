@@ -71,7 +71,7 @@ When the maintainer asks *"I have a lot of tokens available, what loops can I ru
 
 ## Keeping a long task moving
 
-The lead of a running loop, or of any open-ended task ("keep working until...", "handle all the tickets"), sets one hourly timer in its own thread and follows [check-in.md](check-in.md) on each run (maintainer, 2026-12-30). A loop file that gives its own interval wins.
+The lead of a long task with many parts ("keep working until...", "handle all the tickets") sets one hourly timer in its own thread and follows [check-in.md](check-in.md) on each run (maintainer, 2026-12-30). So does the lead of a running loop whose file says nothing about how it wakes up. A loop file with its own stub, schedule, reporting limit or pause rule wins, and an existing timer is reused.
 
 ## Prompt and scheduler rules
 
