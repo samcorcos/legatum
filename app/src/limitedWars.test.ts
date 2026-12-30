@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { treatyMoment } from './celebrate/moments';
 import { formatEvent } from './format';
-import { actButton, actHeadline, actTitle, answerWindow, askFront, backlash, backlashText, fallenLines, imposeButtons, imposeText, limitedWarLines, noDealText, occupiedLine, ourAct, razeBacklash, razeCutShort, settleButton, settlementFront, settlementSpeaker, settlementTerms } from './limitedWars';
+import { actButton, actHeadline, actTitle, answerWindow, askFront, backlash, backlashText, fallenLines, imposeButtons, imposeText, lastCitiesOccupied, lastCityWarning, limitedWarLines, noDealText, occupiedLine, ourAct, razeBacklash, razeCutShort, settleButton, settlementFront, settlementSpeaker, settlementTerms } from './limitedWars';
 import type { ClaimView, PlayerView, WarFront } from './types';
 
 const claim = (city: number, legal: number, holder: number, points = 1): ClaimView => ({ city, name: `City ${city}`, legal, holder, points, kept: legal !== holder }) as ClaimView;
@@ -277,4 +277,23 @@ it('tells the end of an empire on the turn’s card', () => {
   expect(card([10, 11], true)).toEqual(['You annexed Germany', 'Germany is out of the game.']);
   expect(card([10, 11], false)).toEqual(['Germany surrendered', 'Germany is out of the game.']);
   expect(card([10], true)[0]).toBe('Peace imposed on Germany');
+});
+
+it('warns when armies occupy every city you own, and says what can save you (#4422)', () => {
+  const all = (cities: object[], over: Partial<WarFront> = {}) => ({ ...world(over), cities }) as unknown as PlayerView;
+  const held = { id: 12, name: 'Agra', owner: 1, occupied_from: 0 };
+  const last = all([held]);
+  expect(lastCitiesOccupied(last)).toEqual([held]);
+  expect(lastCityWarning(last, [held] as never)).toEqual({ title: 'Your last city is occupied',
+    danger: 'If Peace takes Agra, you are out of the game.', hope: 'Retake it, have an ally retake it, or sign a Peace that gives it back.' });
+  const now = lastCityWarning(all([held], { imposed_on: true }), [held] as never);
+  expect(now.danger).toBe('The Celts may impose Peace this turn and keep Agra. You would be out of the game.');
+  expect(now.hope).toBe('You or an ally must retake it this turn to stop that.');
+  const capital = { ...held, id: 13, original_capital: true };
+  expect(lastCitiesOccupied(all([held, capital])).map((c) => c.id)).toEqual([13, 12]);
+  expect(lastCityWarning(last, [capital, held] as never).title).toBe('All your cities are occupied');
+  // A free city, a city you only occupy beside it, or having fallen already: no warning.
+  expect(lastCitiesOccupied(all([held, { id: 14, name: 'Delhi', owner: 0 }]))).toEqual([]);
+  expect(lastCitiesOccupied(all([held, { id: 15, name: 'Rome', owner: 0, occupied_from: 2 }])).map((c) => c.id)).toEqual([12]);
+  expect(lastCitiesOccupied({ ...last, players: last.players.map((p) => ({ ...p, alive: false })) } as PlayerView)).toEqual([]);
 });

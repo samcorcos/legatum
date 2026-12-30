@@ -1,5 +1,6 @@
 import { useGame } from '../store';
 import type { CityAlarm } from '../siege';
+import { lastCitiesOccupied, lastCityWarning } from '../limitedWars';
 import { feel } from '../feel';
 import { Icon } from './bits';
 import { Tip } from './Tip';
@@ -122,6 +123,29 @@ function SiegeCard({ a }: { a: CityAlarm }) {
   );
 }
 
+/** Every city you own is occupied: Peace can end your game, so this comes before any other alarm (#4422). */
+function LastCityCard() {
+  const view = useGame((s) => s.views?.[s.seat]);
+  const select = useGame((s) => s.select);
+  const held = view && !view.finished ? lastCitiesOccupied(view) : [];
+  const [city] = held;
+  if (!view || !city) return null;
+  const { title, danger, hope } = lastCityWarning(view, held);
+  return <div className="siege-alerts" role="region" aria-label={title} data-testid="last-city-alert">
+    <section className="siege-card last-city" data-city={city.id}>
+      <header className="siege-head">
+        <span className="siege-mark" aria-hidden="true"><Icon name="ui-alert" size={20} /></span>
+        <h4 className="siege-title">{title}</h4>
+      </header>
+      <span className="siege-forecast">{danger}</span>
+      <div className="siege-foot">
+        <span className="siege-who">{hope}</span>
+        <button className="btn siege-go" onClick={() => { select({ kind: 'city', id: city.id }, true); feel.select(); }} aria-label={`Go to ${city.name}`}><span className="siege-go-full">Go to city</span><span className="siege-go-short">Go</span></button>
+      </div>
+    </section>
+  </div>;
+}
+
 /**
  * The top of This Turn (user, 2026-10-08: "I shouldn't be surprised to see that one of my cities
  * is about to get taken over"): every city under attack or about to be. The most urgent has a card with its HP, the
@@ -132,14 +156,15 @@ export function SiegeAlerts() {
   const alarms = useCityAlarms();
   // Only the most urgent city gets the full card: a second one is cut off below the fold, even at 1440x900 (#2320).
   const [first, ...rest] = alarms;
-  if (!first) return null;
+  if (!first) return <LastCityCard />;
   const attacked = alarms.filter((a) => a.kind === 'attack').length;
-  return (
+  return (<>
+    <LastCityCard />
     <div className="siege-alerts" role="region" aria-label={attacked ? 'Cities under attack' : 'Armies closing on your cities'} data-testid="siege-alerts">
       <SiegeCard key={`${first.kind}-${first.cityId}`} a={first} />
       {rest.length > 0 && <div className="siege-rest">
         {rest.map((a) => <SiegeRow key={`${a.kind}-${a.cityId}`} a={a} />)}
       </div>}
     </div>
-  );
+  </>);
 }
