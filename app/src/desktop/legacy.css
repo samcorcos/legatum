@@ -58,14 +58,12 @@
 :root .game.desk-game:has(.fight-strip) .report { max-height: calc(100% - var(--story-top) - var(--moment-lane-height, 0px) - var(--report-drop, 0px) - 124px); }
 :root .game.desk-game:has(.moment-card) .report { max-height: calc(100% - var(--story-top) - var(--moment-lane-height, 0px) - 124px); }
 
-/* The rail's list (increment 6): This turn's rows, drawn for a phone sheet, as plain rows here. */
-.d-rail .phone-turn-details { display: flex; flex-direction: column; gap: 10px; }
+/* The rail's list (increment 6): This turn's rows. */
+.d-rail .rail-turn-details { display: flex; flex-direction: column; gap: 10px; }
 .d-rail .turn-details > .ph { display: none; }
-.d-rail .phone-turn-pending ul { margin: 4px 0 0; padding: 0; list-style: none; }
-.d-rail .phone-turn-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 34px; padding: 4px 2px; border: 0; border-bottom: 1px solid var(--rule); background: none; font: 400 13px/1.3 var(--sans); text-align: left; text-transform: none; letter-spacing: 0; }
-.d-rail .phone-turn-row:hover:not(:disabled) { background: var(--panel-2); }
-/* End turn anyway is under the turn block: the list does not repeat it. */
-.d-rail .phone-turn-anyway-foot { display: none; }
+.d-rail .rail-turn-pending ul { margin: 4px 0 0; padding: 0; list-style: none; }
+.d-rail .rail-turn-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 34px; padding: 4px 2px; border: 0; border-bottom: 1px solid var(--rule); background: none; font: 400 13px/1.3 var(--sans); text-align: left; text-transform: none; letter-spacing: 0; }
+.d-rail .rail-turn-row:hover:not(:disabled) { background: var(--panel-2); }
 
 /* Online seats: the rail is as narrow as a short window's sidebar, so the badge takes the row under the seat's line (online.css). */
 .d-rail .seats > .seat { grid-template-columns: 36px minmax(0, 1fr); grid-template-rows: auto auto auto; }

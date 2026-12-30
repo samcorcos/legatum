@@ -1,5 +1,5 @@
-// What both maps (MapCanvas and rustmap/RustMap.tsx) show around the map for the lens: the lens bar on the minimap
-// (on a phone, the shell's Lens sheet), and the Settle lens's words on a tile: its site card and, on land that is not
+// What both maps (MapCanvas and rustmap/RustMap.tsx) show around the map for the lens: the lens bar on the minimap,
+// and the Settle lens's words on a tile: its site card and, on land that is not
 // a site, why not.
 import { useMemo } from 'react';
 import { isFighter } from '../airText';
@@ -18,14 +18,14 @@ import type { useMapLens } from './useMapLens';
 
 type MapLensState = ReturnType<typeof useMapLens>;
 
-/** The lens bar: on the minimap on a computer (the desktop frame shows only its label), the Lens sheet on a phone.
+/** The lens bar on the minimap (the desktop frame shows only its label).
  * `onInspect` runs when a recommended site is picked, after the map jumps there and opens the site's card. */
-export function MapLensBar({ view, ownSel, lens, phone, desk, onInspect }: { view: PlayerView | null; ownSel: UnitView | null; lens: MapLensState; phone: boolean; desk: boolean; onInspect(): void }) {
+export function MapLensBar({ view, ownSel, lens, desk, onInspect }: { view: PlayerView | null; ownSel: UnitView | null; lens: MapLensState; desk: boolean; onInspect(): void }) {
   const selection = useGame((s) => s.selection);
   const canPin = useGame((s) => s.canPin());
   const { settleUnit, key, pins } = lens;
   const bar = <LensSwitcher hasFighters={view?.aircraft?.some((a) => a.owner === view.me && isFighter(a.kind))}
-    hasCoverage={lens.lens === 'air' && !!lens.lensTiles.length} players={view?.players ?? []} me={view?.me} lens={lens.lens} collapsed={!!selection || desk} docked={!phone && !desk} shell={phone}
+    hasCoverage={lens.lens === 'air' && !!lens.lensTiles.length} players={view?.players ?? []} me={view?.me} lens={lens.lens} collapsed={!!selection || desk} docked={!desk}
     onChange={(next) => { clearTouch(); useGame.getState().setPinMode(false); lens.setLens(next); }}
     pins={canPin && key ? { on: lens.pinning, count: pins.length, toggle: () => { clearTouch(); useGame.getState().setPinMode(!lens.pinning); }, clear: () => editPins(key, () => []) } : undefined} sites={lens.sites} settlerId={settleUnit?.id ?? null}
     founderInHand={!!settleUnit && ownSel?.id === settleUnit.id} coloniaFounder={!!view && !!settleUnit && isColoniaFounder(view, settleUnit.id)} ringKey={COLONIA_RING_KEY}
@@ -36,7 +36,7 @@ export function MapLensBar({ view, ownSel, lens, phone, desk, onInspect }: { vie
       setTapPreview(null);
       setTouchInfo({ hex, context: false, placement: 'bottom' });
     }} />;
-  return phone ? bar : <Minimap lenses={bar} />;
+  return <Minimap lenses={bar} />;
 }
 
 /** Why a tile near a pin has no shading while pinning. */

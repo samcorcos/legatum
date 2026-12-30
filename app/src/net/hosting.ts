@@ -6,7 +6,7 @@ import { recordGameHistory } from '../platform/archive';
 import { sanitizeLiveFeedback, type LiveFeedbackEntry } from '../liveFeedback';
 import { historyToRecord, uploadsGames } from '../platform/gameUpload';
 import { sessionGet, sessionRemove, sessionSet } from '../platform/storage';
-import { loadWasmPackage } from '../wasmClient';
+import { loadWasmModule } from '../wasmClient';
 import { BrowserHost, type HostEngine, type RelayRefusal, type RoomAnnounce, type RoomKey, type TunnelState } from './browserHost';
 
 /** Per tab: a reload resumes hosting the same room; another tab or a new visit does not. */
@@ -232,7 +232,7 @@ export function startHosting(relay: string, announce: RoomAnnounce, resume: Host
     let engine: HostEngine | null = null;
     let host: BrowserHost | null = null;
     try {
-      const mod = (await loadWasmPackage()) as unknown as { BrowserHost: new (save?: string | null) => HostEngine };
+      const mod = (await loadWasmModule()) as unknown as { BrowserHost: new (save?: string | null) => HostEngine };
       if (hosting !== state) throw new Error('Hosting was replaced before it finished starting');
       if (fromSave) {
         // A save the player chose: say so when this build cannot host it, never start a different game.

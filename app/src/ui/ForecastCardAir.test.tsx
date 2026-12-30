@@ -6,8 +6,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ForecastCard, ForecastSummary } from './ForecastCard';
 import { strikeOutcome } from './AirWing';
-import { forecastModel, forecastStrip, targetTag } from '../forecastModel';
-import { forecastWhy } from '../forecastWhy';
+import { forecastModel } from '../forecastModel';
+import { forecastLines } from '../forecastWhy';
 import { useGame } from '../store';
 import { addCity, addUnit, arenaView } from '../test/arenaView';
 import type { BattleForecast, CityAssaultForecast } from '../types';
@@ -67,7 +67,7 @@ describe('an air strike on a walled city', () => {
     expect(container.querySelector('[data-testid="forecast-air-superiority"]')?.textContent).toContain('Fighters duel first');
   });
 
-  it('a stopped strike shows the strengths of its duel with the Air Defence, on the card, the strip and Why? (#2519)', async () => {
+  it('a stopped strike shows the strengths of its duel with the Air Defence, on the card (#2519)', async () => {
     const v = await arenaView('Mongols');
     const bomber = addUnit(v, 0, 'Bomber', at(6, 5));
     const city = addCity(v, 2, 'Nicaea', at(8, 5));
@@ -80,9 +80,7 @@ describe('an air strike on a walled city', () => {
     expect(container.querySelector('.forecast-bd')?.textContent).toContain('Air Defence strength');
     expect(container.querySelector('.forecast-bd')?.textContent).toContain('Level 1');
     const m = forecastModel(met, true, v, bomber, city.pos, []);
-    const strip = forecastStrip(met, m, { ranged: true, air: true });
-    expect([strip.strength, strip.line]).toEqual([[43, 84], 'Air Defence stops the strike: Nicaea takes no damage.']);
-    expect(forecastWhy(met, m, v, bomber, city.pos, { ranged: true }).strength).toMatchObject({ you: { total: 43 }, them: { who: 'Air Defence', total: 84 } });
+    expect(m.headline.detail).toBe('Air Defence stops the strike: Nicaea takes no damage.');
   });
 
   it('a strike that passes because the Air Defence meets another says so, with its own strengths', async () => {
@@ -93,10 +91,9 @@ describe('an air strike on a walled city', () => {
     render(<ForecastCard forecast={passes} ranged view={v} unit={bomber} target={city.pos} />);
     expect(container.querySelector('[data-testid="forecast-air-defence"]')?.textContent).toBe('Air Defence stops your other strike, not this one.');
     const m = forecastModel(passes, true, v, bomber, city.pos, []);
-    expect(forecastStrip(passes, m, { ranged: true, air: true })).toMatchObject({ strength: [40, 30], line: 'Air Defence stops your other strike, not this one.' });
-    // A fallen city's people are hit, and Why? still says why the strike lands.
+    // A fallen city's people are hit, and the card still says why the strike lands.
     const kills: BattleForecast = { ...passes, defender_hp: 0, bombard: { population: 3, population_lost: 1, destroys: false, camp: false } };
-    expect(forecastWhy(kills, m, v, bomber, city.pos, { ranged: true }).notes.map((n) => n.key)).toEqual(['air-defence']);
+    expect(forecastLines(kills, m, v, bomber, city.pos, { ranged: true }).notes.map((n) => n.key)).toContain('air-defence');
   });
 
   it("says \"may\" when a teammate's older aircraft could meet the Air Defence first (#2539)", async () => {
@@ -105,19 +102,21 @@ describe('an air strike on a walled city', () => {
     const city = addCity(v, 2, 'Nicaea', at(8, 5));
     const says = (f: BattleForecast) => {
       const m = forecastModel(f, true, v, bomber, city.pos, []);
-      return [m.headline.title, m.headline.detail, forecastStrip(f, m, { ranged: true, air: true }).line, targetTag(f, m).text];
+      return [m.headline.title, m.headline.detail];
     };
     const met = (loss_chance: number): BattleForecast => ({ ...strike, air_defence_teammate: true,
       air_defence: { interceptor_strength: 50, striker_strength: 40, expected_damage_to_attacker: 18, loss_chance } });
     // Both outcomes, the good one from the same strike without the Air Defence.
     const lands = " If not, Nicaea's Alpine Redoubt loses 40 health and the city loses 20 health.";
     const survives = `If Air Defence stops it, you lose 18 health.${lands}`;
-    expect(says(met(0))).toEqual(['Air Defence may stop the strike', survives, survives, 'Stopped?']);
-    expect(forecastWhy(met(0), forecastModel(met(0), true, v, bomber, city.pos, []), v, bomber, city.pos, { ranged: true }).notes)
+    expect(says(met(0))).toEqual(['Air Defence may stop the strike', survives]);
+    expect(forecastLines(met(0), forecastModel(met(0), true, v, bomber, city.pos, []), v, bomber, city.pos, { ranged: true }).notes)
       .toContainEqual(expect.objectContaining({ key: 'air-defence', text: "A teammate's strike may meet the Air Defence first." }));
     const dies = `If Air Defence stops the strike, Nicaea takes no damage.${lands}`;
-    expect(says(met(100))).toEqual(['Your Bomber may be destroyed', dies, dies, 'Stopped?']);
-    expect(says({ ...strike, air_defence_spent: true, air_defence_teammate: true })[2]).toBe('Air Defence stops another strike, not this one.');
+    expect(says(met(100))).toEqual(['Your Bomber may be destroyed', dies]);
+    const spent: BattleForecast = { ...strike, air_defence_spent: true, air_defence_teammate: true };
+    expect(forecastLines(spent, forecastModel(spent, true, v, bomber, city.pos, []), v, bomber, city.pos, { ranged: true }).notes)
+      .toContainEqual(expect.objectContaining({ key: 'air-defence', text: 'Air Defence stops another strike, not this one.' }));
   });
 
   it('a shot at a garrisoned city names the city, and the hover card has no line to open (#2539)', async () => {

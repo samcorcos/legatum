@@ -8,7 +8,7 @@ use legatum_client::intent::TapMode;
 use legatum_core::diplomacy::{ResourceTerm, TreatyKind};
 use legatum_core::event_visibility::VisibleEvent;
 use legatum_core::view::PlayerView;
-use legatum_core::{CityId, Hex, Order, TeamId, UnitId};
+use legatum_core::{Hex, Order, TeamId, UnitId};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -50,17 +50,6 @@ enum Request {
         #[serde(default)]
         orders: Vec<Order>,
     },
-    /// Why each own unit can't found a city where it stands: `{unit id: blocker or null}`.
-    FoundBlockers,
-    ProductionRows {
-        city: CityId,
-    },
-    ResearchRows,
-    /// Your cities and your units as the native lists show them (`legatum_client::empire_lists`).
-    EmpireLists {
-        #[serde(default)]
-        orders: Vec<Order>,
-    },
     /// Air targets around each own city at each range (`legatum_client::air::spots_in`):
     /// `[{city, range, hostile, peaceful}]`.
     AirSpots {
@@ -80,15 +69,16 @@ enum Request {
         skip_at: Option<f64>,
         times: Vec<f64>,
     },
-    /// The turn report's lines, each with its phone row's sentence and the rest, for each turn's events in `turns`,
-    /// with this view as the one after it (`legatum_client::report::format_events_watching`).
+    /// The turn report's lines for each turn's events in `turns`, with this view as the one after it
+    /// (`legatum_client::report::format_events_watching`).
     ReportLines {
         before: Option<Box<PlayerView>>,
         turns: Vec<Vec<VisibleEvent>>,
         #[serde(default)]
         watching: bool,
     },
-    /// What the unit page says about every unit in sight, with what its upgrade gains and costs step by step.
+    /// Each unit in sight's class rule, battle record and Siege note, with what its upgrade gains and costs step by step
+    /// (`legatum_client::unit_facts`).
     UnitFacts,
     /// The deal table's figures for terms offered to `team` (`legatum_client::deals`).
     DealTerms {
@@ -115,13 +105,11 @@ enum Request {
         /// None: a human empire.
         quote: Option<legatum_client::deals::DealQuote>,
     },
-    /// The rival the race asks you to stop and the one move against it (`legatum_client::coalition`).
+    /// The rival the race asks you to stop and the button that joins against it (`legatum_client::coalition`).
     Coalition {
         #[serde(default)]
         orders: Vec<Order>,
     },
-    /// The Score ledger's pages (`legatum_client::ledger::ledger`).
-    Ledger,
     /// What the music is for (`legatum_client::music::music_for_view`).
     Music,
     /// Each supply chip's tip: the chip, what uses it and where, the spare and the deposits
@@ -132,7 +120,7 @@ enum Request {
         #[serde(default)]
         errors: Vec<legatum_core::orders::OrderError>,
     },
-    /// What the phone says of the places on the map (`legatum_client::look`): each resource's benefits, and every
+    /// The places on the map (`legatum_client::look`): each resource's benefits, and every
     /// foreign city's lines with `attacker` in hand.
     Look {
         #[serde(default)]
@@ -140,13 +128,11 @@ enum Request {
         attacker: Option<UnitId>,
         resources: Vec<legatum_core::resources::Resource>,
     },
-    /// The finished game's report, without the empires' inks, or null (`legatum_client::postgame`).
+    /// The finished game's report, or null (`legatum_client::postgame`).
     /// Accepts either a narrow `PostGameInput` JSON or a full `PlayerView` JSON.
     GameReport {
         #[serde(default)]
         neutral: bool,
-        #[serde(default)]
-        compact: bool,
     },
     /// Your teammates a gift can reach, each with the forecast of a gift of `amount` (`legatum_client::diplomacy`).
     TeamGifts {
@@ -154,7 +140,7 @@ enum Request {
         orders: Vec<Order>,
         amount: i32,
     },
-    /// The forecast card of one attack and its "Why?" (`legatum_client::fight::fight_card`), from the core's forecasts.
+    /// The forecast card of one attack (`legatum_client::fight::fight_card`), from the core's forecasts.
     Fight {
         unit: UnitId,
         target: Hex,
@@ -182,14 +168,10 @@ thread_local! {
 /// Answer one request about `view` as JSON.
 pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String> {
     let request: Request = serde_json::from_str(request_json).map_err(|e| e.to_string())?;
-    if let Request::GameReport { neutral, compact } = request {
+    if let Request::GameReport { neutral } = request {
         let input: legatum_client::postgame::PostGameInput =
             serde_json::from_str(view_json).map_err(|e| e.to_string())?;
-        let report = if compact {
-            legatum_client::postgame::game_report_compact(&input, neutral, |_| String::new())
-        } else {
-            legatum_client::postgame::game_report_from_input(&input, neutral, |_| String::new())
-        };
+        let report = legatum_client::postgame::game_report_from_input(&input, neutral);
         return serde_json::to_string(&report).map_err(|e| e.to_string());
     }
     LAST_VIEW.with(|slot| {
@@ -260,35 +242,6 @@ fn dispatch_view(view: &PlayerView, request: Request) -> Result<Value, String> {
         Request::PendingDecisions { orders } => {
             json!(legatum_client::pending_decisions(view, &orders))
         }
-        Request::FoundBlockers => Value::Object(
-            view.units
-                .iter()
-                .filter(|u| u.owner == view.me)
-                .map(|u| {
-                    (
-                        u.id.0.to_string(),
-                        json!(legatum_client::found_city_blocker(view, u).map(|b| {
-                            json!({
-                                "blocker": b,
-                                "text": legatum_client::founding::found_blocker_text(view, &b, false),
-                            })
-                        })),
-                    )
-                })
-                .collect(),
-        ),
-        Request::ProductionRows { city } => {
-            json!(legatum_client::pickers::production_rows(view, city))
-        }
-        Request::ResearchRows => json!(legatum_client::pickers::research_rows(view)),
-        Request::EmpireLists { orders } => {
-            let plan = legatum_client::Plan::new(orders);
-            let decisions = legatum_client::pending_decisions(view, &plan.orders);
-            json!({
-                "cities": legatum_client::empire_lists::city_list(view, &plan, &decisions),
-                "army": legatum_client::empire_lists::army_list(view, &plan.orders, &decisions),
-            })
-        }
         Request::AirSpots { orders, ranges } => json!(
             view.cities
                 .iter()
@@ -330,9 +283,6 @@ fn dispatch_view(view: &PlayerView, request: Request) -> Result<Value, String> {
                         events,
                         watching,
                     )
-                    .iter()
-                    .map(|l| json!({ "line": l, "short": l.short() }))
-                    .collect::<Vec<_>>()
                 })
                 .collect::<Vec<_>>()
         ),
@@ -342,11 +292,7 @@ fn dispatch_view(view: &PlayerView, request: Request) -> Result<Value, String> {
                 .map(|u| {
                     (
                         u.id.0.to_string(),
-                        json!({
-                            "facts": legatum_client::unit_facts::unit_facts(view, u),
-                            "gain": u.upgrade_to.map(|to| legatum_client::unit_facts::upgrade_gain(view, u, to)),
-                            "steps": legatum_client::unit_facts::upgrade_steps(view, u),
-                        }),
+                        json!(legatum_client::unit_facts::unit_facts(view, u)),
                     )
                 })
                 .collect(),
@@ -386,7 +332,15 @@ fn dispatch_view(view: &PlayerView, request: Request) -> Result<Value, String> {
                 Some(q) if q.unavailable => d::QuoteState::Unsupported,
                 Some(q) => d::QuoteState::Done(q),
             };
-            json!(d::deal_verdict(view, team, kind, gold, gpt, has_resources, &state))
+            json!(d::deal_verdict(
+                view,
+                team,
+                kind,
+                gold,
+                gpt,
+                has_resources,
+                &state
+            ))
         }
         Request::Coalition { orders } => {
             use legatum_client::coalition as c;
@@ -399,13 +353,12 @@ fn dispatch_view(view: &PlayerView, request: Request) -> Result<Value, String> {
                         "lead": r.lead,
                         "line": c::coalition_line(view, &r),
                         "allies": allies,
-                        "move": c::coalition_move(view, &r, &allies, &orders),
+                        "join": c::join_button_label(view, r.team, &allies, &orders),
                         "pact": c::pact_against(view, r.team).and_then(|p| c::pact_line(view, p)),
                     })
                 }
             }
         }
-        Request::Ledger => json!(legatum_client::ledger::ledger(view)),
         Request::Music => json!(legatum_client::music::music_for_view(view)),
         Request::Supply { orders, errors } => json!(
             legatum_client::supply::chip_supplies(view)
@@ -574,7 +527,7 @@ mod tests {
         let run = |view: &PlayerView, req: Value| -> String {
             let raw = client_call(&serde_json::to_string(view).unwrap(), &req.to_string()).unwrap();
             let parsed: Value = serde_json::from_str(&raw).unwrap();
-            parsed[0][0]["line"]["text"].as_str().unwrap().to_string()
+            parsed[0][0]["text"].as_str().unwrap().to_string()
         };
 
         let report = |view: &PlayerView, player: u8, watching: Option<bool>| {

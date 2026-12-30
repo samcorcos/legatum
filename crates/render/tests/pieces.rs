@@ -125,7 +125,7 @@ fn units_and_banners_match_the_web_map() {
     assert!(failures.is_empty(), "off the web map: {failures:?}");
 }
 
-/// The app paints pieces off the drawing thread, so a banner that changes shows its last painting until the new one is
+/// The map paints pieces off the drawing thread, so a banner that changes shows its last painting until the new one is
 /// back. Renders that paint at once (every other test here) cannot see the gap.
 #[test]
 fn a_banner_stays_up_while_its_changes_paint() {
@@ -215,15 +215,13 @@ fn a_captured_city_and_a_promoted_unit_stay_up_while_they_repaint() {
     }
 }
 
-/// Units and banners never wait for the land: with every thread that paints it busy, they still come. The map tells
-/// its first units are in only once a frame has shown them all.
+/// Units and banners never wait for the land: with every thread that paints it busy, they still come.
 #[test]
 fn pieces_are_painted_ahead_of_the_land() {
     let (w, h) = (1200.0, 800.0);
     let cam = Camera::on_tile(20, 23, 1.2);
     let view = common::view("p892-sea-rect-t141");
     let mut pieces = Pieces::new(common::art(), 1.0, true);
-    assert!(!pieces.arrived(), "no frame yet");
     pieces.update(&view);
     let land = Arc::new(Mutex::new(()));
     let busy = land.lock().unwrap();
@@ -236,7 +234,6 @@ fn pieces_are_painted_ahead_of_the_land() {
     let started = Instant::now();
     loop {
         let shown = pieces.visible(&cam, w, h).len();
-        assert_eq!(pieces.arrived(), shown == all);
         if shown == all {
             break;
         }
@@ -247,8 +244,6 @@ fn pieces_are_painted_ahead_of_the_land() {
         std::thread::sleep(Duration::from_millis(5));
     }
     drop(busy);
-    pieces.visible(&Camera::on_tile(5, 5, 1.2), w, h);
-    assert!(pieces.arrived(), "it stays so");
 }
 
 /// The selected aircraft stands among its base's units (`aircraftAsUnit`), and a wing's answer this turn rides on its
@@ -486,7 +481,7 @@ fn a_far_strength_mark_draws_over_a_neighbour_to_the_right() {
     );
 }
 
-/// In background-painting mode (native and painted-map web), the first frame that shows a far strength mark must
+/// In background-painting mode (the painted-map web build), the first frame that shows a far strength mark must
 /// never fall back to the cached unmarked pip with its gold rank badge protruding beneath the synchronous strength
 /// arrow: the first marked frame must match the settled frame pixel-for-pixel (arrow + rank 5+ gilt rim only).
 #[test]

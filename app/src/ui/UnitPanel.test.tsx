@@ -6,6 +6,7 @@ import { improvementReason, upgradeGain } from './UnitImprovements';
 import { UnitPanel, disbandTip, unitLead, upgradeStepBreakdown, upgradeCheck } from './UnitPanel';
 import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
+import { useAdvisor } from './advisorModel';
 import { RemoteClient } from '../remote';
 import { tileIndex } from '../hex';
 import type { PlayerView, UnitView } from '../types';
@@ -20,6 +21,7 @@ beforeEach(() => {
   container = document.body.appendChild(document.createElement('div'));
   root = createRoot(container);
   useGame.setState(useGame.getInitialState(), true);
+  useAdvisor.setState({ showing: null, quiet: false });
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -354,7 +356,7 @@ it.each(['Spearman', 'Pikeman', 'Musketman', 'Archer'] as const)(
     const tip = document.getElementById(health.getAttribute('aria-describedby')!)!;
     expect(tip.textContent).toContain(kind === 'Archer'
       ? 'Strength drops by 1 per 10 health lost'
-      : 'Sparta infantry ignore wound strength penalties');
+      : 'Sparta’s melee units fight at full strength when wounded');
   },
 );
 
@@ -489,6 +491,24 @@ it('civilians say Wait while a Scout leads with Auto-explore and a Settler with 
     expect(primaries).toHaveLength(1);
     expect(primaries[0]).toMatch(kind === 'Scout' ? /^Auto-explore/ : /^Found City/);
     expect([...container.querySelectorAll<HTMLButtonElement>('button.act')].some((b) => b.textContent?.startsWith('Sleep'))).toBe(true);
+  }
+});
+
+it('has no filled button while an advisor card is open, and fills the same one again when it closes (#4164)', async () => {
+  const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 500 });
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0 });
+  const labels = (scope: string) => [...container.querySelectorAll(scope)].map((el) => el.textContent);
+  for (const u of [{ ...unit, kind: 'Scout', military: false }, { ...unit, kind: 'Settler', military: false }, unit] as UnitView[]) {
+    act(() => { useAdvisor.setState({ showing: null, quiet: false }); root.render(<UnitPanel unit={u} view={view} />); });
+    const filled = labels('button.primary');
+    const all = labels('button');
+    expect(filled, u.kind).toHaveLength(1);
+    act(() => useAdvisor.setState({ showing: 'scout' }));
+    expect(labels('button.primary'), u.kind).toEqual([]);
+    expect(labels('button'), u.kind).toEqual(all);
+    // A step that waits behind another panel is not on the screen, so the unit's order leads.
+    act(() => useAdvisor.setState({ quiet: true }));
+    expect(labels('button.primary'), u.kind).toEqual(filled);
   }
 });
 
@@ -921,9 +941,6 @@ it('names one primary order for the card', () => {
   expect(unitLead({ ...base, locked: true })).toBeNull();
   // A Colonia site leads even while another decision holds the turn's call to action.
   expect(unitLead({ ...base, leads: false, canFound: true, coloniaHere: true })).toBe('found');
-  // A promotion waiting to be chosen leads both (it is free), ahead of an upgrade or a move.
-  expect(unitLead({ ...base, promote: true, improvePrimary: 'upgrade' })).toBe('promote');
-  expect(unitLead({ ...base, promote: true, leads: false })).toBe('promote');
 });
 
 it('shows Inca Hills/Forest 1-move tooltip with river caveat for Scout and Settler, and reverts when ablated', async () => {

@@ -25,7 +25,6 @@ import '../lobby.css';
 
 const TITLES: Record<LobbyMode, string> = { solo: 'Single Player', host: 'Game room' };
 
-/** The desktop setup and game room (a phone has its own: mobile/pregame/, chosen in App.tsx). */
 export function LobbyScreen() {
   const { mode, phase, lobby, setLobby, shown, staging, room, blockers, busy, error, back, start, replacing, confirmReplace, cancelReplace } = useLobbyFlow();
 

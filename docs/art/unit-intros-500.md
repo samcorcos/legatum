@@ -30,7 +30,7 @@ Shot 1: Slow lateral track along a small Renaissance infantry formation preparin
 
 Shot 2: A measured single volley from the formation, smoke drifting across the line, then soldiers holding their ground while the camera moves to a steady full figure. Natural matchlock ignition and distant report, not rapid automatic fire. Convey formation discipline and ground holding; do not invent mechanical reload or morale rules.
 
-After generation: retain exact prompts, model/account method and output attribution; verify immutable R2 objects and manifest entries; inspect desktop/phone playback and perform independent art plus listening review. No film quality is asserted by card-only tests.
+After generation: retain exact prompts, model/account method and output attribution; verify immutable R2 objects and manifest entries; inspect playback and perform independent art plus listening review. No film quality is asserted by card-only tests.
 
 ## Drone-swarm audio provenance
 

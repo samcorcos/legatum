@@ -79,7 +79,7 @@ for (const size of SIZES) test.describe(`diplomacy moments ${size.name}`, () => 
       s.set({ report: { ...report, alarms: s.views!.map((_, i) => i === s.seat ? cards : []) }, alarmSeen: [], alarmStep: {}, reportOpen: false, techOpen: false });
     }, alarms);
     const modal = page.getByTestId('alarm-screen');
-    for (const [kind, label] of [['war', 'war-declared'], ['peace', 'peace-signed']] as const) {
+    for (const [kind, label] of [['war', 'war-declared'], ['peace', 'peace-signed']] as const) { // gate-allow: a screenshot name
       await expect(modal).toHaveAttribute('data-alarm', kind);
       await expect(modal.locator('.alarm-leader')).toHaveCount(1);
       await expect(modal.getByRole('heading', { level: 3, name: 'What it means now' })).toBeVisible();
@@ -107,7 +107,7 @@ for (const size of SIZES) test.describe(`diplomacy moments ${size.name}`, () => 
     const call = (id: number, joined: boolean): Event => ({ type: 'CallAnswered', joined, effective_turn: view.turn,
       call: { id, team: 2, ally: 0, target: 1, created_turn: view.turn - 1, respond_by: view.turn, alliance_version: 1, war_version: 1 } });
     const cases: { kind: string; label: string; event: Event }[] = [
-      { kind: 'warByYou', label: 'war-declared-by-you', event: { type: 'WarDeclared', relation: relation(0, 1, 'War', [0]) } },
+      { kind: 'warByYou', label: 'war-declared-by-you', event: { type: 'WarDeclared', relation: relation(0, 1, 'War', [0]) } }, // gate-allow: a screenshot name
       { kind: 'callJoined', label: 'call-joined', event: call(8, true) },
       { kind: 'allianceEnded', label: 'alliance-ended', event: { type: 'TreatyEnded', treaty_id: 9, a: 0, b: 2, effective_turn: view.turn, reason: 'Alliance ended' } },
       { kind: 'alliance', label: 'alliance-formed', event: { type: 'TreatyActivated', relation: relation(0, 2, 'Alliance') } },

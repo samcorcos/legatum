@@ -89,19 +89,11 @@ describe('pickerClick on a wonder site', () => {
     cities: [{ id: 1, owner: 0, pos: { q: 2, r: 2 }, detail: { producing: null, production_queue: [], buyable_tiles: [],
       options: [{ item: { kind: 'Wonder', building: 'MaribDam', tile: site }, wonder: { tile: site, lost: { food: 1, production: 0, gold: 0, science: 0 } } }] } }],
   } as unknown as PlayerView;
-  const start = (preview: boolean) => useGame.setState({ views: [view], seat: 0, selection: { kind: 'city', id: 1 }, orders: [[]], errors: [[]],
-    place: { city: 1, building: 'MaribDam', intent: 'build', pick: null, ...(preview ? { preview: null } : {}) } } as never);
+  const start = () => useGame.setState({ views: [view], seat: 0, selection: { kind: 'city', id: 1 }, orders: [[]], errors: [[]],
+    place: { city: 1, building: 'MaribDam', intent: 'build', pick: null } } as never);
 
-  it('previews the tile first when the phone shell opened the placement, and picks it on the second tap', () => {
-    start(true);
-    expect(pickerClick(site)).toBe(true);
-    expect(useGame.getState().place).toMatchObject({ preview: site, pick: null });
-    expect(pickerClick(site)).toBe(true);
-    expect(useGame.getState().place?.pick).toEqual(site);
-  });
-
-  it('picks at once on desktop, which opens the placement without a preview', () => {
-    start(false);
+  it('picks the tile at once', () => {
+    start();
     expect(pickerClick(site)).toBe(true);
     expect(useGame.getState().place?.pick).toEqual(site);
   });
@@ -124,7 +116,7 @@ describe('the tile that holds a wonder\'s progress', () => {
   const overlay = (options: unknown[], faction = 'India', hover: Hex | null = null) => {
     const view = { me: 0, finished: false, players: [{ id: 0, faction }], cities: [{ id: 1, owner: 0, pos: { q: 0, r: 0 }, detail: { producing: null, options } }] } as unknown as PlayerView;
     const place = { city: 1, building: 'MaribDam', intent: 'build', pick: null } as never;
-    return placeOverlayFor(placeSitesFor(view, { kind: 'city', id: 1 }, place, [], []), place, hover);
+    return placeOverlayFor(placeSitesFor(view, { kind: 'city', id: 1 }, place, [], []), hover);
   };
 
   it('wears its progress on the map while the tile is chosen, whichever tile is hovered', () => {

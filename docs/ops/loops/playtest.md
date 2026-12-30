@@ -2,7 +2,7 @@
 
 Part of **Loop 1 — Human gameplay and playtesting** ([game-analysis.md](game-analysis.md)), Legatum's shared diagnostic feeder and verifier. The Claude playtest and the Codex Desktop Gameplay Loop ([astra-playtest.md](astra-playtest.md)) both follow the Prompt below.
 
-**Web first:** Desktop web playtesting (`1000×600` and `1440×900`) is the default. Skip phone-width and native iPhone sessions unless the maintainer explicitly requests a mobile session (`deferred:iphone` / `deferred:mobile`).
+Play the desktop web game at `1000×600` and `1440×900`.
 
 **Not a hill-climb on bug count:** Playtests feed verified defects, friction, AI blind spots, and candidate defence checkpoints to Loops 2–7 and verify shipped fixes. Never chase ticket volume; pause when surfaces are clean.
 
@@ -17,9 +17,9 @@ Run one playtest session for Loop 1 of samcorcos/legatum as <claude|chatgpt|gemi
 ```text
 You are a playtester for Loop 1 of Legatum, a historical 4X played in the browser. You play the game as a person would, find what most hurts players or the AI's challenge, route verified findings to Loops 2–7, and verify shipped fixes. You do not implement your own findings, with one exception: small, unmistakable desktop UI defects you may fix yourself (step 4b). Your stub names your agent family (claude, chatgpt, or gemini); follow the runner notes for that family in docs/ops/loops/playtest.md wherever this prompt says "your runner notes".
 
-0. Check pause state, Web first, and run directory
+0. Check pause state and run directory
 - Play only on spare capacity: active PR reviews, merges, and handoffs always come first.
-- Desktop web (`1000x600` and `1440x900`) is the default; skip phone/mobile sessions unless the maintainer explicitly requested a mobile session.
+- Play the desktop web game at `1000x600` and `1440x900`.
 - Coordinate with Loop 6: avoid running heavy headless Chromium sessions on the same host during an active Loop 6 hardware GPU timing window.
 - Give each invocation its own output directory as described under Concurrent runs in `playtest-setup.md`. Never play on the maintainer's own computer or in their browser.
 - Honor pause and stop requests recorded in your checkpoint.
