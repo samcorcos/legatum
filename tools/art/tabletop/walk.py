@@ -109,6 +109,7 @@ def legs(folder, models, J, body, reach, middle, lift, heel):
     down = 0.
     while any(np.linalg.norm(at(rows[i, 1], J[f'thigh_{s}']) - [0, 0, down] - at(ends[s][i], J[f'foot_{s}'])) > ROOM * long for i in range(count) for s in 'lr'):
         down += .02
+        assert down < 3, 'he cannot reach that far'
     rows[:, 1:, 2, 3] -= down
     for i in range(count):
         for s in 'lr':
