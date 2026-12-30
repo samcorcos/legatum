@@ -138,12 +138,7 @@ pub(super) fn first_air_orders(orders: &[Order]) -> impl Iterator<Item = (usize,
 
 /// Apply `player`'s Phase 2 air rebases and aircraft upgrades to `state` in deterministic
 /// aircraft-id order, matching `resolve_air_actions`. Shared by `projected_raze_lost_aircraft`.
-pub(crate) fn project_air_orders(
-    state: &mut GameState,
-    player: PlayerId,
-    orders: &[Order],
-    visible: &crate::bitset::BitSet,
-) {
+pub(crate) fn project_air_orders(state: &mut GameState, player: PlayerId, orders: &[Order]) {
     let mut rebases = BTreeMap::new();
     let mut upgrades = BTreeMap::new();
     for (_, plane, order) in first_air_orders(orders) {

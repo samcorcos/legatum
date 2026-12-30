@@ -882,7 +882,7 @@ pub fn choose_city_build_for_programme(
     city: &City,
     programme: ProvinceProgramme,
 ) -> Option<ProductionItem> {
-    choose_city_build_for_programme_inner(state, city, programme, true, None)
+    choose_city_build_for_programme_inner(state, city, programme, true)
 }
 
 fn choose_city_build_for_programme_inner(
@@ -975,18 +975,16 @@ pub fn schedule_member_builds(state: &mut GameState) {
 /// Like [`schedule_member_builds`], skipping cities that received an explicit manual production
 /// order (`SetProduction` or `SetProductionQueue`, including an explicit empty queue) this turn.
 pub(crate) fn schedule_member_builds_except(state: &mut GameState, skip_cities: &BTreeSet<CityId>) {
-    schedule_member_builds_with_planning(state, skip_cities, None);
+    schedule_member_builds_for(state, skip_cities, None);
 }
 
-/// Planning-visibility variant of [`schedule_member_builds_except`] for `projected_raze_lost_aircraft`:
-/// schedules `player`'s idle member cities.
-pub(crate) fn schedule_member_builds_planning(
+/// [`schedule_member_builds_except`] for `player`'s cities only (`projected_raze_lost_aircraft`).
+pub(crate) fn schedule_player_member_builds(
     state: &mut GameState,
     skip_cities: &BTreeSet<CityId>,
     player: PlayerId,
-    visible: &crate::bitset::BitSet,
 ) {
-    schedule_member_builds_with_planning(state, skip_cities, Some((player, visible)));
+    schedule_member_builds_for(state, skip_cities, Some(player));
 }
 
 /// Spend local production. Reconsider standing projects as deposits become visible.
@@ -1027,10 +1025,10 @@ fn colony_build(state: &GameState, city: &City) -> Option<ProductionItem> {
         .or_else(fallback)
 }
 
-fn schedule_member_builds_with_planning(
+fn schedule_member_builds_for(
     state: &mut GameState,
     skip_cities: &BTreeSet<CityId>,
-    planning: Option<(PlayerId, &crate::bitset::BitSet)>,
+    only: Option<PlayerId>,
 ) {
     if !enabled(state) && !state.setup.rule_experiments.colonies {
         return;
@@ -1043,7 +1041,7 @@ fn schedule_member_builds_with_planning(
         let Some(c) = state.cities.get(&id) else {
             continue;
         };
-        if let Some((player, _)) = planning
+        if let Some(player) = only
             && c.owner != player
         {
             continue;

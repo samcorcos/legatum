@@ -1362,7 +1362,6 @@ pub fn city_totals_from_tiles(
     inputs: &CityYieldInputs<'_>,
     tile_totals: Yields,
     knows: impl Fn(TechId) -> bool,
-    is_idle: impl Fn(BuildingKind) -> bool,
 ) -> Yields {
     if inputs.resisting {
         return Yields::ZERO;
@@ -1384,7 +1383,6 @@ pub fn city_totals_from_tiles(
         inputs.buildings,
         |building| data::has_building(inputs.buildings, building),
         knows,
-        |building| is_idle(building).then_some(crate::resources::Resource::Iron),
         || inputs.india_neighbors,
         || inputs.capital_distance,
         |add_wonder| {
@@ -4204,9 +4202,7 @@ mod tests {
                 fertilized_farms: fertilizer_farms(&s, c).len() as i32,
                 item: c.producing,
             };
-            let got = city_totals_from_tiles(&inputs, tile_totals, knows, |b| {
-                crate::resources::idle_tier_in(s.setup.rule_experiments, owner, cid, b).is_some()
-            });
+            let got = city_totals_from_tiles(&inputs, tile_totals, knows);
             assert_eq!(got, expected, "mismatch for {faction:?}");
         }
     }
