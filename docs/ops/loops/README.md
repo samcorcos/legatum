@@ -69,6 +69,10 @@ When the maintainer asks *"I have a lot of tokens available, what loops can I ru
    - **Which loops to hold or sequence** right now (for example, holding heavy Loop 2/3 AI confirmation runs while a `lane:core` rules batch is mid-merge, or separating Loop 6 GPU timings from Loop 5 renders).
    - **A concrete parallel batch** ready to launch immediately on approval.
 
+## Keeping a long task moving
+
+The lead of a long task with many parts ("keep working until...", "handle all the tickets") sets one hourly timer in its own thread and follows [check-in.md](check-in.md) on each run (maintainer, 2026-12-30). So does the lead of a running loop whose file says nothing about how it wakes up. A loop file with its own stub, schedule, reporting limit or pause rule wins, and an existing timer is reused.
+
 ## Prompt and scheduler rules
 
 1. **Prompts live here; schedulers hold only a stub.** A loop's prompt is a file in this folder. Its scheduler holds only a short stub that fetches `origin/master` and follows that file, read fresh on every run. So a change merged here reaches every runner of that loop, in every agent family, on its next run, with no one editing a scheduler. Each file shows its stub. A prompt that exists only in a scheduler is drift: move it here and replace it with the stub.
@@ -85,4 +89,4 @@ When the maintainer asks *"I have a lot of tokens available, what loops can I ru
 
 ## Retired review heartbeats
 
-Scheduled review sweeps and hourly agent heartbeats (including the former `claude-heartbeat.md` loop) are retired (2026-12-27). Peer reviews, code reviews, and design reviews are dispatched directly to an independent model family in T3 Code via `delegate_task` as soon as a PR or RFC is ready; see [multi-agent.md](../multi-agent.md). The one exception is the nightly [player feedback triage](feedback-triage.md) (maintainer, 2026-12-28).
+Scheduled review sweeps and hourly agent heartbeats (including the former `claude-heartbeat.md` loop) are retired (2026-12-27). Peer reviews, code reviews, and design reviews are dispatched directly to an independent model family in T3 Code via `delegate_task` as soon as a PR or RFC is ready; see [multi-agent.md](../multi-agent.md). The one exception is the nightly [player feedback triage](feedback-triage.md) (maintainer, 2026-12-28). The hourly [check-in](check-in.md) is different: it moves a thread's own task forward and does not look for other agents' work to review.
