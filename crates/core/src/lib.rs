@@ -9,6 +9,7 @@ pub mod army;
 pub mod bitset;
 pub mod buy_city;
 pub mod calendar;
+pub mod campaigns;
 pub mod caravans;
 pub mod colonies;
 pub mod combat;
@@ -25,6 +26,7 @@ pub mod food;
 pub mod forecast;
 pub mod game;
 pub mod goals;
+pub mod governor;
 pub mod hex;
 pub mod history;
 pub mod improvements;
@@ -38,6 +40,7 @@ pub mod missions;
 pub mod orders;
 pub mod path;
 pub mod projects;
+pub mod province_names;
 pub mod provinces;
 pub mod research;
 pub mod resources;
@@ -205,8 +208,10 @@ pub mod rules;
 /// 200: Industry processors need spare inputs to start or buy (#4158).
 /// 201: Limited wars (Beta, #4124): a team may impose Peace on an enemy whose every city is occupied, one of them by it, while it has a free city of its own (`Order::ProposeSettlement::impose`, `Settlement::imposed`, both omitted when false). Games without the beta play as in 200.
 /// 202: Blitz is removed (#4223): `GameSetup::blitz`, `RuleExperiments::score_victory`, `EmpireHistory::score` and `PlayerPublic::score` are gone, and VP alone decides a game that reaches the turn limit. A standard game plays as in 201.
-/// 203: The Mongols' Silk Road (#4237): each city joined by road to another of theirs earns +1 Gold, in place of +2 Gold for a Market 8 or more tiles from the capital. Save shape unchanged.
-pub const RULES_VERSION: u32 = 203;
+/// 203: Provinces (Beta, #4107) replaces Provinces & Outposts: five cities run by hand, governors for the rest, no Annex/Occupy/Raze choice. Save shape gains `Player::provinces`, `City::governor_pick` and `City::forge_declined`, omitted when empty, and loses the old beta's city fields.
+/// 204: Campaigns (Beta, #4171) saves private city objectives and applies host-planned recovery.
+/// 205: New mission trees (#4022, `missions::EDITION` 3): each people needs a fight to win, `Take` names rival cities (`MissionRecord::targets`), and the deeds `Take`, `Ring`, `Rout`, `Encamp`, `Tribute`, `Subsidy`, `Buy`, `Voyage` and `Tour` are new. `MissionRecord::taken` gives way to `Player::mission_cities` and `MissionRecord::travellers` is new, each omitted when empty. A chapter also opens an Age later, whatever was finished.
+pub const RULES_VERSION: u32 = 205;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
@@ -232,7 +237,7 @@ pub use game::{new_game, try_new_game};
 pub use hex::Hex;
 pub use industry::{ManufacturedGood, SupplyBottleneck, SupplyKind};
 pub use orders::{Order, OrderError};
-pub use provinces::{CityDisposition, CityDispositionChoice, ProvinceProgramme, ProvinceView};
+pub use provinces::{Joins, Province, ProvinceFocus, ProvincesView};
 pub use resources::{Resource, ResourceClass, SupplyUser};
 pub use rules::{resolve_turn, validate_orders};
 pub use state::{AiDifficulty, GameSetup, GameState, PlayerSetup, dice_reads};

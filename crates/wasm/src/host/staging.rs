@@ -93,12 +93,14 @@ pub struct StagingConfig {
     /// Off unless the host's client turns it on; omitted when off, so older rooms are unchanged.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub deals: bool,
-    /// Provinces & Outposts (Beta) (`RuleExperiments::provinces`, #3333). Off unless the host turns it on; omitted when off.
+    /// Provinces (Beta) (`RuleExperiments::provinces`, #4107). Off unless the host turns it on; omitted when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub provinces: bool,
     /// Limited wars (Beta) (`RuleExperiments::limited_wars`, #4041). Omitted when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub limited_wars: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub campaigns: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub colonies: bool,
     pub seats: Vec<StagingSeat>,
@@ -154,6 +156,8 @@ pub struct StagingSettings {
     pub provinces: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub limited_wars: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub campaigns: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub colonies: bool,
     pub seats: Vec<StagingSeat>,
@@ -326,6 +330,7 @@ impl Room {
                 deals: self.config.deals,
                 provinces: self.config.provinces,
                 limited_wars: self.config.limited_wars,
+                campaigns: self.config.campaigns,
                 colonies: self.config.colonies,
                 seats: self.config.seats.clone(),
             },
@@ -636,6 +641,7 @@ impl Room {
             rule_experiments: legatum_core::experiments::RuleExperiments {
                 provinces: self.config.provinces,
                 limited_wars: self.config.limited_wars,
+                campaigns: self.config.campaigns,
                 colonies: self.config.colonies,
                 ..legatum_core::experiments::RuleExperiments::default()
             },
@@ -689,6 +695,7 @@ mod faction_tests {
                 deals: false,
                 provinces: false,
                 limited_wars: false,
+                campaigns: false,
                 colonies: false,
                 seats,
             },
@@ -748,6 +755,23 @@ mod faction_tests {
     }
 
     #[test]
+    fn campaigns_are_opt_in_and_visible_to_guests() {
+        let mut config: StagingConfig = serde_json::from_value(serde_json::json!({
+            "seed": "5", "width": 24, "height": 20,
+            "seats": [
+                {"kind":"host", "name":"Host", "faction":"Random", "team":0},
+                {"kind":"open", "name":"Guest", "faction":"Random", "team":1}
+            ]
+        }))
+        .unwrap();
+        assert!(!config.campaigns);
+        config.campaigns = true;
+        let room = Room::new("t".into(), config);
+        assert!(room.state(false).config.campaigns);
+        assert!(room.setup().rule_experiments.campaigns);
+    }
+
+    #[test]
     fn an_older_rooms_rule_switches_are_ignored() {
         let room = |extra: Option<serde_json::Value>| {
             let mut payload = serde_json::json!({
@@ -788,6 +812,7 @@ mod faction_tests {
             deals: false,
             provinces: false,
             limited_wars: false,
+            campaigns: false,
             colonies: false,
             seats: vec![
                 StagingSeat {

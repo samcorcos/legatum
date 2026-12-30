@@ -1387,8 +1387,7 @@ impl Planner<'_> {
             .map_or(0, |s| s.spare.max(0));
         let can_assign = |c: &CityView| {
             c.detail.as_ref().is_some_and(|d| {
-                (d.producing.is_none()
-                    || matches!(d.producing, Some(ProductionItem::Project { .. })))
+                crate::provinces::open_to_orders(d)
                     && d.resistance <= 0
                     && !self
                         .orders
@@ -1425,9 +1424,7 @@ impl Planner<'_> {
         }
         for (ci, c) in cities {
             let d = c.detail.as_ref().expect("own city detail");
-            if self.view().rule_experiments.outposts()
-                && d.disposition != legatum_core::CityDisposition::Annexed
-            {
+            if d.occupied {
                 continue;
             }
             let defend_city = self.defend_controls_production(c.id);
@@ -1454,8 +1451,8 @@ impl Planner<'_> {
                 && self.view().rule_experiments.egypt_construction()
                 && matches!(d.producing, Some(ProductionItem::Building { .. }))
                 && d.yields.total.food <= 2 * c.population;
-            if (reconsider || abandon_wonder || egypt_stalled || d.producing.is_none()
-                || matches!(d.producing, Some(ProductionItem::Project { .. })))
+            if (reconsider || abandon_wonder || egypt_stalled
+                || crate::provinces::open_to_orders(d))
                 && d.resistance <= 0
                 && !self
                     .orders
@@ -1469,21 +1466,11 @@ impl Planner<'_> {
                     matches!(o, Order::BuyItem { city, item: bought }
                         if *city == c.id && *bought == item && matches!(item, ProductionItem::Improvement { .. }))
                 })
+                && !self.runs_itself(c, item)
             {
-                let province_handles_catchup = self.province_will_schedule_city(c)
-                    && match item {
-                        ProductionItem::Building { building } => {
-                            legatum_core::provinces::is_pattern_building(building)
-                                || building == BuildingKind::Roadworks
-                        }
-                        ProductionItem::Improvement { .. } => true,
-                        _ => false,
-                    };
-                if !province_handles_catchup {
-                    self.orders.push(Order::SetProduction { city: c.id, item });
-                    tally = city_tally;
-                    tally.add(item);
-                }
+                self.orders.push(Order::SetProduction { city: c.id, item });
+                tally = city_tally;
+                tally.add(item);
             }
             if egypt_stalled
                 && !self.orders.iter().any(|o| {
@@ -2708,9 +2695,7 @@ impl Planner<'_> {
         let mut active_raze_cities = Vec::new();
         for (i, city) in self.ctx.own_cities.iter().enumerate() {
             let Some(detail) = &city.detail else { continue };
-            if self.view().rule_experiments.outposts()
-                && detail.disposition != legatum_core::CityDisposition::Annexed
-            {
+            if detail.occupied {
                 continue;
             }
             if !detail.captured || detail.raze_blocker.is_some() {
@@ -4329,9 +4314,8 @@ impl Planner<'_> {
                 return false;
             };
             if d.resistance > 0
-                || !(d.producing.is_none()
+                || !(crate::provinces::open_to_orders(d)
                     || d.producing == Some(opt.item)
-                    || matches!(d.producing, Some(ProductionItem::Project { .. }))
                     || self.orders.iter().any(|order| {
                         matches!(order, Order::SetProduction { city, item }
                             if *city == other.id && *item == opt.item)
@@ -6056,6 +6040,7 @@ impl Planner<'_> {
                                 || self.goal_city_guard(c)
                                 || self.held_points(c) > 0
                                 || self.own_original_capital(c)
+                                || (self.is_named_by_rival(c.id) && border)
                             {
                                 // A goal's city keeps its points behind walls, and so does the
                                 // Station's city, whose land every empire may cross.

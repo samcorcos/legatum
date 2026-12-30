@@ -191,9 +191,10 @@ impl ViewBuilder {
         let mut b = Self {
             view: PlayerView {
                 added_city_upkeep: 0,
+                campaigns: Vec::new(),
                 army_breakdown: Vec::new(),
                 replay_terrain: Vec::new(),
-                provinces: Vec::new(),
+                provinces: Default::default(),
                 rule_experiments: legatum_core::experiments::RuleExperiments::default(),
                 ai_alliances: false,
                 // Existing tactical fixtures explicitly model the legacy all-war rules.
@@ -661,13 +662,12 @@ impl ViewBuilder {
             original_capital: false,
             former_owner: None,
             raze_blocker: None,
-            disposition: legatum_core::CityDisposition::Annexed,
-            province_seat: false,
+            occupied: false,
             colony: false,
-            province_of: None,
-            province_manual_override: false,
-            annex_remaining_production: None,
-            province_scheduled_programmes: Vec::new(),
+            province: None,
+            governed: false,
+            governor_next: None,
+            asks_forge: false,
 
             idle_yields: None,
             growth_breakdown: Default::default(),
@@ -818,6 +818,8 @@ fn begin(view: &mut PlayerView, city: CityId, deed: impl Fn(legatum_core::missio
         .find(|s| s.mission(faction).deeds.iter().copied().any(&deed))
         .unwrap_or_else(|| panic!("{faction:?} has no such mission"));
     view.missions.push(MissionView {
+        targets: Vec::new(),
+        travellers: Default::default(),
         player: view.me,
         chapter: slot.chapter,
         route: slot.route,
@@ -885,6 +887,9 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
     let mut research = 0;
     for o in orders {
         match o {
+            Order::SetCampaign { .. } | Order::CampaignReport { .. } => {
+                panic!("AI seats do not submit player campaigns")
+            }
             Order::SetAutoFire { .. } => panic!("AI seats do not set human garrison automation"),
             Order::SetCityAutomation { .. } => panic!("AI seats do not delegate city production"),
             Order::BuyTile { city, tile } => {
@@ -1197,21 +1202,18 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
             Order::PursueMission {
                 city: Some(city), ..
             }
-            | Order::SetProvinceSeat { city, .. }
-            | Order::SetCityProvinceOverride { city, .. }
-            | Order::SetCityDisposition { city, .. } => {
+            | Order::RunByHand { city: Some(city) } => {
                 assert!(
                     view.cities
                         .iter()
                         .any(|c| c.id == *city && c.owner == view.me)
                 );
             }
-            Order::SetProvinceProgramme { seat, .. } => {
-                assert!(
-                    view.cities
-                        .iter()
-                        .any(|c| c.id == *seat && c.owner == view.me)
-                );
+            Order::SetProvinceFocus { province, .. } => {
+                assert!((view.provinces.provinces.iter()).any(|p| p.id == *province));
+            }
+            Order::RunByHand { city: None } | Order::DeclineForge { .. } => {
+                panic!("the AI turns down no province offer")
             }
         }
     }

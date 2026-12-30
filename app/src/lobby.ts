@@ -43,16 +43,17 @@ export interface Lobby {
   liveFeedback?: boolean;
   /** AI-vs-AI observer mode: every seat is AI-controlled (solo lobby only). */
   observer?: boolean;
-  /** Provinces & Outposts (Beta) opt-in rule experiment (#3333). */
+  /** Provinces (Beta) opt-in rule experiment (#4107). */
   provinces?: boolean;
   /** Limited wars (Beta) opt-in rule experiment (#4041). */
   limitedWars?: boolean;
+  campaigns?: boolean;
   colonies?: boolean;
 }
 
 export const MIN_SEATS = 2;
-/** Plain-language summary of Provinces & Outposts (Beta). */
-export const PROVINCES_DESCRIPTION = 'Seats manage local builds via standing programmes; conquered cities choose Annex, Occupy, or Raze.';
+/** Plain-language summary of Provinces (Beta). */
+export const PROVINCES_DESCRIPTION = 'You run your first five cities. Governors develop the rest.';
 /** Plain-language summary of Limited wars (Beta). */
 export const LIMITED_WARS_DESCRIPTION = 'Captured cities stay occupied until Peace settles them. Heavy conquest unites neighbours, and long wars end by themselves.';
 /**
@@ -252,7 +253,7 @@ export function setColonies(l: Lobby, on: boolean): Lobby {
 }
 
 /**
- * Toggle Provinces & Outposts (Beta) (`crates/client/src/lobby.rs::set_provinces`).
+ * Toggle Provinces (Beta) (`crates/client/src/lobby.rs::set_provinces`).
  */
 export function setProvinces(l: Lobby, on: boolean): Lobby {
   if (on === !!l.provinces) return l;

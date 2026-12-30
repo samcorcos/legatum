@@ -1,5 +1,5 @@
-import { MISSION_ICON } from '../missions/model';
-import { missionSeal } from '../missions/model';
+import { MISSION_ICON, TARGET_ICON } from '../missions/model';
+import { missionSeal, targetSeal } from '../missions/model';
 import { drawTombs, tombPieces } from './tombLandmark';
 import { celebrationFrame, type MapCelebration } from '../celebrate/mapEffect';
 // Map renderer. The painterly terrain (terrain.ts) is cached in chunks per zoom level; this file
@@ -19,7 +19,8 @@ import { hexEq, hexCorner, hexToPixel, pixelToHex, neighbors, tileIndex } from '
 import { unmetSeats } from '../empires';
 import { healthColor, playerInk, rgba } from '../theme';
 import { GOAL_CITY_ICON, goalCities, goalSealFor, isColoniaFounder, tombChip, tombStatus, type GoalCityKind, type TombStatus } from '../goalCities';
-import { provinceWillScheduleBuild } from '../provinces';
+import { isOccupied } from '../limitedWars';
+import { runsItself } from '../provinces';
 import type { PathStep } from '../path';
 import { iconEpoch, tintedIcon } from '../icons';
 import type { LookId } from '../brand/look';
@@ -59,7 +60,7 @@ export type { Camera } from './view';
 export { worldToScreen } from './view';
 import { drawStationBadge, drawStationLand, stationBadgeAt, stationSites } from './yamRelayStation';
 import { type BadgeSpot, drawBehindTowns, drawWonderArt, drawWonderBadges, wonderBoxes } from './wonderArt';
-import { deathPos, hpAt, type CombatPlan, type FxDeath, type FxGhost, type FxUnitMotion, type Pt } from './combatFx';
+import { deathPos, fallTimes, hpAt, lossLabelAt, type CombatPlan, type FxClash, type FxDeath, type FxGhost, type FxUnitMotion, type Pt } from './combatFx';
 import { aircraftPassProgress, drawCombatFx, drawSiegeAmbient, siegeAmbientBox, type FxView } from './combatFxDraw';
 import { drawTableFx, groundUnder } from './combatFxTable';
 import { smoulderVisible } from './smoulder';
@@ -79,10 +80,11 @@ import { drawAirCandidates, drawAirLabels, drawAirOffscreen, drawAirRings, drawT
 import { shownPlane } from './aircraftHud';
 import { isOut, middleOf, seenIn, type AirLook } from './airFlights';
 import { standardBox, symbolInk, traceStandard } from './unitStandard';
-import { bySeal, badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceHeight, pieceRank, pieceRect, pieceSpot, restingBadges, shotStart, townBox, townCore, townPlate, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
+import { bySeal, badgeRadius, badgeRect, clashStart, drawPieceBadge, leftMark, pieceHeight, pieceRank, pieceRect, pieceSpot, restingBadges, shotStart, townBox, townCore, townPlate, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
 import { contactPlace } from './unitPoses';
 import { townLook, type TownLook } from './cityOrigin';
 import { occupiedLand } from './occupied';
+import { drawProvinceDots, provinceLand, type ProvinceLand } from './provinceDots';
 import { unworkedClaimIndexes } from './unworkedClaims';
 import { cityRing, clearOfTown, TOWN_GAP, wallTierOf } from './cityArt';
 
@@ -289,6 +291,7 @@ export interface RenderInput {
   pathConfirm?: boolean;
   /** A friend on this turn's route that may stop it (path.ts:previewRoute). */
   pathRisk?: Hex | null;
+  campaignTargets?: { at: Hex; defend: boolean }[];
   /** Queued moves and shots of units other than the selected one, and every planned air order (`air`: from its base). */
   pendingLines: { from: Hex; to: Hex; attack: boolean; air?: 'strike' | 'recon' | 'rebase' }[];
   /** Each own city's air-wing badge for the answers its aircraft have this turn (orderMarks.ts `wingMarksFor`). */
@@ -551,6 +554,7 @@ interface ViewRenderCache {
   unworkedClaims: Set<number>;
   /** Limited wars: land held by an army that doesn't own it. */
   occupied: { legal: PlayerId; tiles: Set<number> }[];
+  provinces: ProvinceLand[];
   byTile: Map<string, TileUnitStack>;
   unitsByRow: UnitView[];
   unitsAtTile: Map<number, number>;
@@ -647,6 +651,7 @@ function viewCacheOf(view: PlayerView): ViewRenderCache {
     wonderUnits,
     unworkedClaims: unworkedClaimIndexes(view, W, H),
     occupied: occupiedLand(view, W, H),
+    provinces: provinceLand(view, W, H),
     byTile,
     unitsByRow,
     unitsAtTile,
@@ -937,7 +942,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     losses.set(u.id, { front: spot.front, rect, badge, alpha });
   };
   if (table && fxNow && fxNow.plan.seat === view.me && fxNow.plan.turn === view.turn) {
-    for (const d of fxNow.plan.deaths) reserveLoss(d.unit, deathPos(fxNow.plan, d), lossAlpha(fxNow.t - d.t));
+    for (const d of fxNow.plan.deaths) reserveLoss(d.unit, deathPos(fxNow.plan, d), lossAlpha(fxNow.t - lossLabelAt(d)));
   } else if (table && !fxNow && !inp.reducedMotion) {
     // A survivor's number can outlast the playback. Keep its neighbour's space until the cues end.
     for (const { fallen: e } of inp.cues ?? []) {
@@ -1032,6 +1037,21 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
 
   // Industry (Beta) (#3333): contestable Factory-to-Factory road corridors beneath units and banners.
   drawCorridorLines(ctx, view, inp.selectedCity, S2, hexPx, w, h, look);
+
+  // Mark the objective even on a turn when the entire force holds position.
+  for (const goal of inp.campaignTargets ?? []) {
+    const { x, y } = S2(goal.at);
+    ctx.save();
+    ctx.setLineDash([6, 4]);
+    for (const [stroke, width] of [[S.tone.vellum, 5], [goal.defend ? S.ink.route : S.ink.attack, 3]] as const) {
+      ctx.beginPath();
+      ctx.arc(x, y, Math.max(12, hexPx * 0.6), 0, Math.PI * 2);
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = width;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   // Pending move lines for other units.
   for (const l of inp.pendingLines) {
@@ -1715,7 +1735,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         // Use the same ground anchor as the town/ring artwork.
         return { x: p.x, y: p.y + (far ? CITY_DROP : cityDrawDrop()) * z };
       },
-      muzzle: (s) => {
+      muzzle: (s, defender) => {
         if (!table) return null;
         let u: UnitView | undefined, posed: (Pt & { home?: number }) | undefined;
         if ('attacker' in s) {
@@ -1733,8 +1753,9 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
           u = posed && (view.units.find((x) => x.id === s.shooter) ?? inp.ghosts?.find((g) => g.unit.id === s.shooter)?.unit);
         }
         if (!u || !posed) return null;
-        const at = table.board.stand(cam, w, h, posed), start = shotStart(view, u, factionOf.get(u.owner), posed.home), tip = weaponSpot(at, s, start);
-        return { ...worldToScreen(cam, w, h, tip.x, tip.y, start.high), tail: start.tail };
+        const origin = 'attacker' in s ? clashStart : shotStart;
+        const at = table.board.stand(cam, w, h, posed), start = origin(view, u, factionOf.get(u.owner), posed.home), tip = weaponSpot(at, s, start, defender);
+        return { ...worldToScreen(cam, w, h, tip.x, tip.y, start.high), tail: start.tail, strike: start.strike };
       },
     };
     const { plan } = inp.fx, up = (p: Pt, rise: number) => worldToScreen(cam, w, h, p.x, p.y, rise);
@@ -1742,8 +1763,17 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       const { solid, share, spot } = seenIn(plan, view, inp.flyers, of, which, t);
       return { solid, share, at: solid && spot ? middleOf(cam, w, h, spot) : null };
     };
-    const fell = (d: FxDeath) => deathPos(inp.fx!.plan, d);
-    if (table) drawTableFx(ctx, inp.fx.plan, inp.fx.t, { ...fxView, plates: bannerCovers, up,
+    const defender = (c: FxClash, gone = false) => {
+      if (!table || c.defender == null || !inp.modeledUnits || !gone && !inp.modeledUnits.has(c.defender)) return null;
+      const posed = contactPlace(inp, c, 'defender');
+      return posed && table.board.stand(cam, w, h, posed);
+    };
+    const fell = (d: FxDeath) => {
+      // Landing dust starts on the same stand as the blow. Smoke can outlast the model.
+      const blow = table && d.atContact && plan.clashes.find(c => c.defender === d.unit.id && c.t === d.t);
+      return (blow && defender(blow, inp.fx!.t >= d.t + fallTimes(plan).gone)) || deathPos(plan, d);
+    };
+    if (table) drawTableFx(ctx, plan, inp.fx.t, { ...fxView, plates: bannerCovers, up, badges: unitHits, reducedMotion: inp.reducedMotion, defender,
       ground: (p) => groundUnder(view.tiles[tileIndex(pixelToHex(p.x, p.y, HEX_SIZE), view.width, view.height)]?.terrain) }, fell);
     else drawCombatFx(ctx, inp.fx.plan, inp.fx.t, fxView, fell);
     const fms = performance.now() - f0;
@@ -2012,6 +2042,11 @@ function drawLandMarks(ctx: CanvasRenderingContext2D, inp: RenderInput, z: numbe
     ctx.setLineDash([]);
   }
 
+  if (vc.provinces.length) {
+    const settling = ownSel?.kind === 'Settler';
+    drawProvinceDots(ctx, vc.provinces, W, H, px, (p) => settling || (inp.selectedCity !== null && p.cities.includes(inp.selectedCity)), { dot: S.ink.reachEdge, halo: S.ink.markerFill });
+  }
+
   // Population is territory: tiles an own city has claimed beyond its work radius are owned but
   // not worked (they only block rivals). They read as yours: player-colour hatch lines and a
   // dashed outline around the whole unworked claim; zoomed out, a flat wash and a lighter outline.
@@ -2271,8 +2306,8 @@ export function drawTablePage(ctx: CanvasRenderingContext2D, inp: RenderInput, s
 const q24 = (f: number) => Math.round(Math.max(0, Math.min(1, f)) * 24) / 24;
 
 /** Growth (the territory bar: each growth claims a tile) and production meters for an own city's banner, from the same forecasts as the city panel. */
-export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFocus | null = null, chosen: ProductionItem | null = null, tomb: TombStatus | null = null, planned?: GrowthProgress, provinceManaged = false, pendingDisposition: 'Annex' | 'Occupy' | 'Raze' | null = null): BannerMeter[] {
-  if (c.razing || pendingDisposition === 'Raze') {
+export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFocus | null = null, chosen: ProductionItem | null = null, tomb: TombStatus | null = null, planned?: GrowthProgress, self = false): BannerMeter[] {
+  if (c.razing) {
     return [{
       kind: 'production',
       fraction: 1,
@@ -2281,39 +2316,8 @@ export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFoc
       icon: 'goal-new-fire',
     }];
   }
-  // Unannexed conquest outposts cannot produce or grow: show the queued choice (never a red Build
-  // banner while building is still impossible), quiet Outpost for Occupied, or Decide for Pending.
-  const disp = c.detail?.disposition;
-  if (disp === 'Occupied' || disp === 'Pending') {
-    if (pendingDisposition === 'Annex') {
-      return [{
-        kind: 'production',
-        fraction: 0,
-        text: 'Annex',
-        paused: true,
-        icon: 'city',
-        inkIcon: true,
-      }];
-    }
-    if (disp === 'Occupied' || pendingDisposition === 'Occupy') {
-      return [{
-        kind: 'production',
-        fraction: 0,
-        // Limited wars: an army holds it, and it is nobody's outpost until Peace.
-        text: c.occupied_from == null ? 'Outpost' : 'Occupied',
-        paused: true,
-        icon: 'fortify',
-        inkIcon: true,
-      }];
-    }
-    return [{
-      kind: 'production',
-      fraction: 0,
-      text: 'Decide',
-      bad: true,
-      icon: null,
-    }];
-  }
+  // An occupied city neither builds nor grows: a quiet word, never a red Build banner.
+  if (isOccupied(c)) return [{ kind: 'production', fraction: 0, text: 'Occupied', paused: true, icon: 'fortify', inkIcon: true }];
   const growth = planned ?? growthProgress(c);
   if (!growth) return [];
   // Egypt's Royal Tomb: the production meter is the tomb's mark and count. Growth keeps its own state, because a city
@@ -2341,9 +2345,9 @@ export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFoc
   } else if (production) {
     const auto = focus ? { label: 'Auto', icon: 'building-workshop' } : undefined;
     out.push(production.state === 'idle'
-      // An automated or province-managed idle city chooses at Ready: never show the red "Build" prompt.
+      // An automated idle city, a province's or a colony chooses at Ready: never show the red "Build" prompt.
       ? auto ? { kind: 'production', fraction: 0, text: 'Auto', paused: true, icon: auto.icon, inkIcon: true }
-        : provinceManaged ? { kind: 'production', fraction: 0, text: c.detail?.colony ? 'Colony' : 'Province', paused: true, icon: 'building-workshop', inkIcon: true }
+        : self ? { kind: 'production', fraction: 0, text: c.detail?.colony ? 'Colony' : 'Province', paused: true, icon: 'building-workshop', inkIcon: true }
         : { kind: 'production', fraction: 0, text: 'Build', bad: true, icon: null }
       : {
         kind: 'production', fraction: q24(production.needed > 0 ? production.stored / production.needed : 0),
@@ -2366,9 +2370,10 @@ function goalSeal(g: { kind: GoalCityKind; of: number; dashed: boolean }): GoalS
 export function bannerSpec(view: Pick<PlayerView, 'me' | 'team' | 'players'> & Partial<Pick<PlayerView, 'colonias' | 'royal_tombs' | 'tomb_sites' | 'missions'>>, c: CityView, glyph: string | null, selected: boolean): BannerSpec {
   // Rome's Colonia and Egypt's tomb wear their mark in the ink of the empire whose goal it is (the tomb first if a city holds both);
   // a tomb still being built wears it dashed on the city where it will stand.
-  const goal = goalSealFor(view, c.id), mission = goal ? null : missionSeal(view, c.id);
+  // A city a mission names wears the mark of a capture: yours to take, or yours that a rival wants.
+  const goal = goalSealFor(view, c.id), target = goal ? null : targetSeal(view, c.id), mission = goal || target ? null : missionSeal(view, c.id);
   return { owner: c.owner, name: c.name, pop: c.visible ? c.population : null, color: mapPlayerColor(c.owner), capital: capitalStar(view, c),
-    goal: goal ? goalSeal(goal) : mission ? { icon: MISSION_ICON, ink: playerInk(mission.of), dashed: mission.dashed } : null, selected, glyph, wallTier: wallTierOf(c), ...(wallTierOf(c) > 0 && (c.walls_upgrades ?? 0) > 0 ? { wallUpgrades: c.walls_upgrades } : {}), ...(c.constantinople_walls ? { constantinople: true } : {}) };
+    goal: goal ? goalSeal(goal) : target ? { icon: TARGET_ICON, ink: playerInk(target.of), dashed: true } : mission ? { icon: MISSION_ICON, ink: playerInk(mission.of), dashed: mission.dashed } : null, selected, glyph, wallTier: wallTierOf(c), ...(wallTierOf(c) > 0 && (c.walls_upgrades ?? 0) > 0 ? { wallUpgrades: c.walls_upgrades } : {}), ...(c.constantinople_walls ? { constantinople: true } : {}) };
 }
 
 /**
@@ -2415,7 +2420,7 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
     // shows its razing countdown so everyone with sight sees it (Pillar 5).
     const meters = c.visible && hexPx >= 20
       ? (mine
-        ? bannerMeters(plans?.get(c.id)?.city ?? c, faction, focusOf(c), builds?.get(c.id) ?? null, myTomb, plans?.get(c.id)?.growth, plans?.get(c.id)?.provinceManaged ?? provinceWillScheduleBuild(view, c, []), plans?.get(c.id)?.pendingDisposition ?? null)
+        ? bannerMeters(plans?.get(c.id)?.city ?? c, faction, focusOf(c), builds?.get(c.id) ?? null, myTomb, plans?.get(c.id)?.growth, runsItself(view, c))
         : c.razing
           ? [{ kind: 'production' as const, fraction: 1, text: `Raze ${c.population}t`, bad: true, icon: 'goal-new-fire' }]
           : [])

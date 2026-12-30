@@ -51,8 +51,6 @@ struct CityKey {
     resistance: i32,
     /// The civ whose war freezes the city's Production (`rules::occupation::city_freeze`).
     freeze: Option<PlayerId>,
-    /// Conquest disposition (`provinces::CityDisposition`): `Occupied`/`Pending` outposts yield 0.
-    disposition: crate::provinces::CityDisposition,
     /// Limited wars: held but not owned, so it pays nothing.
     occupied: bool,
     /// The owner's decadence, the cut taken from every yield when enabled.
@@ -133,7 +131,6 @@ impl CityKey {
             && self.population == city.population
             && self.resistance == city.resistance
             && self.freeze == crate::rules::occupation::city_freeze(state, city)
-            && self.disposition == city.disposition
             && self.occupied == crate::limited_wars::is_occupied(state, city)
             && self.decadence == crate::scoring::decadence_percent(state, owner.id)
             && self.buildings == city.buildings
@@ -188,7 +185,6 @@ impl CityKey {
             population: city.population,
             resistance: city.resistance,
             freeze: crate::rules::occupation::city_freeze(state, city),
-            disposition: city.disposition,
             occupied: crate::limited_wars::is_occupied(state, city),
             decadence: crate::scoring::decadence_percent(state, owner.id),
             buildings: city.buildings.clone(),
@@ -220,8 +216,9 @@ fn empire_key(state: &GameState, c: &City) -> (CityId, Hex, bool, bool) {
     (c.id, c.pos, c.is_capital, occupied)
 }
 
-/// (population, resistance > 0, the build when it is an industry project).
-type TotalsSlot = (i32, bool, Option<ProductionItem>, bool);
+/// (population, resistance > 0, the build when it is an industry project, whether Egypt's Nile builds, whether the
+/// governor's boost applies).
+type TotalsSlot = (i32, bool, Option<ProductionItem>, bool, bool);
 
 /// One city's cached results, valid while its `CityKey` holds.
 #[derive(Debug)]
@@ -352,13 +349,14 @@ impl CityCache {
         item: Option<ProductionItem>,
     ) -> Yields {
         // Totals depend on the build only through projects (Germany's industry, Egypt's Grow)
-        // and, on Egypt's Nile, whether anything else is being built.
+        // on Egypt's Nile, whether anything else is being built, and whether a governor picked it.
         let project = item.filter(|i| matches!(i, ProductionItem::Project { .. }));
         let slot = (
             population,
             resistance > 0,
             project,
             economy::egypt_nile_builds(item),
+            crate::provinces::boosted(city, item),
         );
         let fresh = || {
             let mut variant = city.clone();

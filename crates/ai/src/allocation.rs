@@ -308,10 +308,11 @@ pub(crate) mod tests {
             | Order::Pillage { .. }
             | Order::GiveGold { .. }
             | Order::BuyCity { .. }
-            | Order::SetProvinceSeat { .. }
-            | Order::SetProvinceProgramme { .. }
-            | Order::SetCityProvinceOverride { .. }
-            | Order::SetCityDisposition { .. }
+            | Order::SetProvinceFocus { .. }
+            | Order::RunByHand { .. }
+            | Order::DeclineForge { .. }
+            | Order::SetCampaign { .. }
+            | Order::CampaignReport { .. }
             | Order::PursueMission { .. } => false,
         }
     }

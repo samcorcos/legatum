@@ -790,11 +790,11 @@ describe('selecting a city under a panel', () => {
     expect(camera()).toEqual(start);
   });
 
-  it('stops where it is when the mouse starts to aim', () => {
+  it.each(['[data-game-map]', '.report'])('stops where it is when the mouse starts to aim over %s', (selector) => {
     selectCovered();
     frame(performance.now() + 100);
     const midway = { ...camera() };
-    act(() => { for (const clientX of [600, 620]) map.dispatchEvent(new PointerEvent('pointermove', { clientX, clientY: 300, pointerType: 'mouse', bubbles: true })); });
+    act(() => { for (const clientX of [600, 620]) document.querySelector(selector)!.dispatchEvent(new PointerEvent('pointermove', { clientX, clientY: 300, pointerType: 'mouse', bubbles: true })); });
     frame(performance.now() + 400);
     expect(camera()).toEqual(midway);
   });

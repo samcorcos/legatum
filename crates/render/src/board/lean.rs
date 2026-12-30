@@ -4,7 +4,8 @@ use super::models::Stand;
 use glam::{Vec3, vec3};
 use legatum_core::types::UnitKind;
 
-/// How it leans, in the third byte of its tint. Any more than these tips whole, with its stone, as a boat does.
+/// How it leans, in the last two bits of the third byte of its tint. From 128 up it tips whole, with its stone, as a boat does. The bits between
+/// say how burnt a machine is ([`char`]).
 pub const STANDS: u8 = 1;
 pub const ROLLS: u8 = 2;
 pub const FLIES: u8 = 3;
@@ -38,6 +39,17 @@ pub fn give(stand: &mut Stand, lean: [f32; 2], way: u8) {
     stand.tint[2] = way;
 }
 
+/// Whatever explodes when it is lost: `MACHINES` in `unitPoses.ts`.
+pub fn explodes(kind: UnitKind) -> bool {
+    drives(kind) || matches!(kind, UnitKind::CombatDrone | UnitKind::HunterKiller)
+}
+
+/// A machine blackens in the first 0.28 s of its fall of 0.7 s, and stays so. Its stone and its ring hardly do (`ridden` in models.wgsl).
+pub fn char(stand: &mut Stand, fallen: f32) {
+    let burnt = super::relief::smooth(0.05, 0.4, fallen);
+    stand.tint[2] = (stand.tint[2] & 3) | ((burnt * 31.).round() as u8) << 2;
+}
+
 /// A boat rolls under a blow as it rides, a third as far as a man bends.
 pub fn heel(stand: &mut Stand, lean: [f32; 2]) {
     stand.tint[2] = 128;
@@ -65,5 +77,21 @@ mod tests {
         assert!(flown(vec3(-10., 0., 0.), &s).z > 1.9);
         heel(&mut s, [0.; 2]);
         assert_eq!(s.tint[2], 128);
+    }
+
+    #[test]
+    fn a_machine_blackens_early_and_leans_as_before() {
+        for way in [STANDS, ROLLS, FLIES] {
+            let mut s = Stand::new([0.; 3], 0., true);
+            let burnt = [0., 0.2, 0.4, 1.].map(|fallen| {
+                give(&mut s, [0.1, 0.], way);
+                char(&mut s, fallen);
+                assert_eq!(s.tint[2] & 3, way);
+                s.tint[2] >> 2
+            });
+            assert!(burnt[0] == 0 && (1..31).contains(&burnt[1]), "{burnt:?}");
+            // Below 128, or it would tip like a boat.
+            assert_eq!(burnt[2..], [31, 31]);
+        }
     }
 }

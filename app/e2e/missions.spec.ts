@@ -195,12 +195,12 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1000, height: 700 }, 
   test.use({ viewport: size, reducedMotion: 'reduce' });
   test('a Research Lab points to the later mission and its population limit', async ({ page }) => {
     initSync({ module: readFileSync(fileURLToPath(new URL('../src/wasm-pkg/legatum_bg.wasm', import.meta.url))) });
-    const tree = (JSON.parse(mission_trees()) as MissionTreeText[]).find((t) => t.faction === 'Germany')!;
+    const tree = (JSON.parse(mission_trees()) as MissionTreeText[]).find((t) => t.faction === 'Mongols')!;
     // This award combines a four-line hint with six lines of history on a short desktop.
-    await openMissionGame(page, { faction: 'Germany', missions: { [key(5, 2)]: { city: 31, city_name: 'Zürich', started: 195, base_population: 5, done: 202, scoring: true, counts: [] } } });
-    await complete(page, tree.missions[key(5, 2) - 1]!);
+    await openMissionGame(page, { faction: 'Mongols', missions: { [key(6, 1)]: { city: 31, city_name: 'Zürich', started: 195, base_population: 5, done: 202, scoring: true, counts: [] } } });
+    await complete(page, tree.missions[key(6, 1) - 1]!);
     const prize = page.getByTestId('mission-prize');
-    await expect(prize).toContainText(tree.missions[key(7, 2) - 1]!.name);
+    await expect(prize).toContainText(tree.missions[key(8, 1) - 1]!.name);
     await expect(prize).toContainText('population 12 or less');
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await expect(prize).toBeInViewport({ ratio: 1 });

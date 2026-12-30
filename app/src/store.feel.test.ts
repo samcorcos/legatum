@@ -6,7 +6,7 @@ import { FakeSocket } from './test/fakeSocket';
 import { feel, playTurnFeedback } from './feel';
 import { cancelSelected, disbandSelected, foundCitySelected, moveSelected, readySelected, toggleMoveSelected } from './commands';
 import { setProductionQueue, toggleBuy } from './orders';
-import type { PlayerView } from './types';
+import type { PlayerView, ProductionItem } from './types';
 import { hexAt } from './hex';
 import { knownLegalSite } from './settlement';
 
@@ -16,7 +16,7 @@ vi.mock('./client', async (original) => ({
 vi.mock('./feel', async (original) => ({
   ...await original<typeof import('./feel')>(),
   playTurnFeedback: vi.fn(), cancelTurnFeedback: vi.fn(),
-  feel: { select: vi.fn(), commit: vi.fn(), commitAttack: vi.fn(), purchase: vi.fn(), invalid: vi.fn(), ready: vi.fn() },
+  feel: { select: vi.fn(), commit: vi.fn(), commitAttack: vi.fn(), purchase: vi.fn(), queue: vi.fn(), invalid: vi.fn(), ready: vi.fn() },
 }));
 
 beforeEach(() => {
@@ -271,3 +271,33 @@ it('ignores stale online validation replies and preserves unrelated top-level er
   expect(useGame.getState().error).toBe('Turn save failed');
 });
 
+it('adding to a queue does not repeat a refusal the city panel already shows', async () => {
+  const client = await localGame();
+  const refusedBuild = { kind: 'Building', building: 'Factory' } as const, wonder = { kind: 'Building', building: 'GreatLibrary' } as const;
+  const refused = [{ index: 0, message: 'Queue item 1: Rome cannot start Factory: no Iron to spare' }];
+  const validate = vi.spyOn(client, 'validate').mockReturnValue(refused);
+  const queue = (items: ProductionItem[]) => useGame.getState().editOrders((o) => setProductionQueue(o, 1, items), 'queue');
+  queue([refusedBuild]);
+  expect(useGame.getState().error).toBe(refused[0]!.message);
+  useGame.setState({ error: null }); // dismissed with ×
+  queue([refusedBuild, wonder]);
+  expect(useGame.getState().error).toBeNull();
+  expect(feel.invalid).toHaveBeenCalledTimes(1);
+  // A new refusal is still said.
+  validate.mockReturnValue([{ index: 0, message: 'Rome cannot start Great Library: already built' }]);
+  queue([wonder]);
+  expect(useGame.getState().error).toBe('Rome cannot start Great Library: already built');
+});
+
+it('says a refusal again when an edit brings up a different build with the same message', async () => {
+  const client = await localGame();
+  const farm = (q: number) => ({ kind: 'Improvement', improvement: 'Farm', tile: { q, r: 0 } }) as ProductionItem;
+  const message = "Queue item 1: Rome cannot produce Farm: That tile isn't owned by Rome";
+  vi.spyOn(client, 'validate').mockReturnValue([{ index: 0, message }]);
+  const queue = (items: ProductionItem[]) => useGame.getState().editOrders((o) => setProductionQueue(o, 1, items), 'queue');
+  queue([farm(1), farm(2)]);
+  useGame.setState({ error: null }); // dismissed with ×
+  queue([farm(2)]);
+  expect(useGame.getState().error).toBe(message);
+  expect(feel.invalid).toHaveBeenCalledTimes(2);
+});

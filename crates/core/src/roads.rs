@@ -391,7 +391,7 @@ impl CommercialSight {
         if let Some((p, visible)) = &self.viewer
             && *p != c.owner
         {
-            // Even in sight, foreign resistance and disposition are private.
+            // Even in sight, foreign resistance is private.
             if visible.get(i) {
                 return !c.razing;
             }
@@ -404,7 +404,7 @@ impl CommercialSight {
                 .and_then(|memory| memory.city.as_ref())
                 .is_some_and(|m| m.id == c.id && m.owner == c.owner && m.razing);
         }
-        !c.razing && c.resistance == 0 && !crate::provinces::is_unannexed_outpost(state, c)
+        !c.razing && c.resistance == 0 && !crate::limited_wars::is_occupied(state, c)
     }
 }
 
@@ -456,7 +456,7 @@ pub fn joined_to_own_city(state: &GameState, city: &crate::state::City) -> bool 
         return false;
     }
     let active = |c: &crate::state::City| {
-        !c.razing && c.resistance == 0 && !crate::provinces::is_unannexed_outpost(state, c)
+        !c.razing && c.resistance == 0 && !crate::limited_wars::is_occupied(state, c)
     };
     let goals: Vec<Hex> = state
         .cities_of(city.owner)
@@ -852,7 +852,7 @@ pub(crate) fn extend_roadworks_after_production(
 
 pub(crate) fn extend_from(state: &mut GameState, id: CityId, new: bool) {
     let city = &state.cities[&id];
-    if !crate::provinces::road_hub_active(state, city) {
+    if crate::limited_wars::is_occupied(state, city) {
         return;
     }
     let hub = city.pos;
@@ -1860,7 +1860,6 @@ mod tests {
     #[test]
     fn visible_foreign_endpoints_only_disclose_razing() {
         let mut s = trade_world();
-        s.setup.rule_experiments.provinces = true;
         connect(&mut s.map, at(3, 6), &[at(15, 6)]);
         for i in 0..s.map.len() {
             s.player_mut(P1).explored.set(i);
@@ -1872,9 +1871,6 @@ mod tests {
         assert!(commercial_connected_visible(&s, P0, P1, P1));
         assert!(!commercial_connected(&s, P0, P1));
         s.cities.get_mut(&id).unwrap().resistance = 0;
-        s.cities.get_mut(&id).unwrap().disposition = crate::provinces::CityDisposition::Pending;
-        assert!(commercial_connected_visible(&s, P0, P1, P1));
-        assert!(!commercial_connected(&s, P0, P1));
         s.cities.get_mut(&id).unwrap().razing = true;
         assert!(!commercial_connected_visible(&s, P0, P1, P1));
     }
