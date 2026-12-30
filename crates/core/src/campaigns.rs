@@ -45,10 +45,10 @@ pub(crate) fn settled(
     }
 }
 
-/// The army that held a destroyed city and its legal owner know it is gone, even unseen.
-pub(crate) fn destroyed(state: &mut crate::GameState, city: CityId, parties: [PlayerId; 2]) {
+/// Whoever destroyed, held or legally owned a city knows it is gone, even unseen.
+pub(crate) fn destroyed(state: &mut crate::GameState, city: CityId, parties: &[Option<PlayerId>]) {
     for player in &mut state.players {
-        if parties.contains(&player.id)
+        if parties.contains(&Some(player.id))
             && let Some(group) = player
                 .campaigns
                 .iter_mut()

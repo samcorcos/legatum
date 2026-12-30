@@ -1360,6 +1360,25 @@ fn an_occupied_city_destroyed_is_its_legal_owners_loss() {
     w.s.cities.get_mut(&city).unwrap().hp = 0;
     let at = w.s.cities[&city].pos;
     let garrison: Vec<UnitId> = w.s.units_at(at).map(|u| u.id).collect();
+    // All three campaign for it, and none may see it fall.
+    w.s.setup.rule_experiments.campaigns = true;
+    for p in [A, B, C] {
+        w.s.player_mut(p).campaigns = vec![crate::campaigns::Campaign {
+            city,
+            at,
+            name: String::new(),
+            owner: A,
+            members: Vec::new(),
+            lost: 0,
+            quiet: 0,
+            stalled: 0,
+            distance: 0,
+            resistance: 0,
+            sighted: false,
+            stopped: None,
+            recovering: Vec::new(),
+        }];
+    }
     // The Celts sack it: their point, B's loss, and only a dead unit for A.
     let mut sacked = w.s.clone();
     for id in &garrison {
@@ -1376,13 +1395,20 @@ fn an_occupied_city_destroyed_is_its_legal_owners_loss() {
         let unit = spawn_unit(&mut s, by, UnitKind::Archer, at.neighbors()[0]);
         turn(&s, &[(by, Order::RangedAttack { unit, target: at })]).0
     };
-    for s in [sacked, shelled(C)] {
+    let own = shelled(B);
+    for (s, by) in [(sacked, C), (shelled(C), C), (own.clone(), B)] {
+        for p in [A, B, by] {
+            let stopped = s.player(p).campaigns[0].stopped.as_deref();
+            assert_eq!(stopped, Some(crate::campaigns::DESTROYED), "{p:?}");
+        }
+        if by == B {
+            continue;
+        }
         assert!(!s.cities.contains_key(&city));
         assert_eq!((destroyed(&s, A, C), destroyed(&s, B, C)), (0, 1));
         assert_eq!(limited_wars::conquest_points(&s, s.team_of(C)), 1);
         assert!(s.diplomacy.unwrap().limited.destroyed.is_empty());
     }
-    let own = shelled(B);
     assert!(!own.cities.contains_key(&city));
     assert_eq!(limited_wars::conquest_points(&own, own.team_of(B)), 0);
     assert_eq!((destroyed(&own, A, B), destroyed(&own, B, A)), (0, 0));
@@ -1718,32 +1744,26 @@ fn an_occupied_city_burns_one_population_a_turn_until_it_is_gone() {
 }
 
 #[test]
-fn a_city_burned_down_ends_the_campaigns_of_both_sides() {
+fn a_destroyed_city_ends_the_campaigns_of_its_holder_and_its_legal_owner() {
     let (mut w, town) = occupier();
     w.s.setup.rule_experiments.campaigns = true;
     w.s.cities.get_mut(&town).unwrap().population = 2;
     let at = w.s.cities[&town].pos;
-    let near = at
-        .neighbors()
-        .into_iter()
-        .find(|h| w.s.map.get(*h).is_some());
-    let unit = spawn_unit(&mut w.s, B, UnitKind::Spearman, near.unwrap());
-    for player in [A, B] {
-        let member = if player == B {
-            unit
-        } else {
-            spawn_unit(&mut w.s, A, UnitKind::Spearman, at)
-        };
+    let mut near = at.neighbors().into_iter();
+    let mut foe = None;
+    for player in [B, A] {
+        let unit = spawn_unit(&mut w.s, player, UnitKind::Spearman, near.next().unwrap());
+        foe.get_or_insert(unit);
         let order = Order::SetCampaign {
             city: town,
-            members: vec![member],
+            members: vec![unit],
         };
         let (groups, errors) = crate::campaigns::edited(&player_view(&w.s, player), &[order]);
         assert!(errors.is_empty(), "{player:?}: {errors:?}");
         w.s.player_mut(player).campaigns = groups;
     }
-    // Its owner must see it fall even with nobody left near.
-    w.s.units.remove(&unit);
+    // Its legal owner has nobody left near to see it fall.
+    w.s.units.remove(&foe.unwrap());
     let stopped = |s: &GameState, p| player_view(s, p).campaigns[0].stopped.clone();
     let (s, _) = turn(&w.s, &[(A, raze(town, true))]);
     assert_eq!((stopped(&s, A), stopped(&s, B)), (None, None));

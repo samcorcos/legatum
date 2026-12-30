@@ -690,7 +690,11 @@ pub fn resolve_turn(
                 crate::campaigns::settled(&mut s, returned, "The city returned to its owner.");
             }
             if let Event::CityRazed { city, from, by, .. } = *event {
-                crate::campaigns::destroyed(&mut s, city, [from, by]);
+                let before = state.cities.get(&city);
+                let legal = before.map(|c| crate::limited_wars::legal_owner(state, c));
+                let holder = before.map(|c| c.owner);
+                let parties = [Some(from), Some(by), legal, holder];
+                crate::campaigns::destroyed(&mut s, city, &parties);
             }
             if let Event::CityCaptured { city, to, .. } = *event
                 && let Some(c) = s.cities.get(&city)
