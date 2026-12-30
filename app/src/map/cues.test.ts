@@ -172,7 +172,7 @@ it.each([[1000, 600], [1440, 900]])('keeps 3D results by the base, clear of bann
   expect(word.box.y).toBeGreaterThan(y);
   expect(place(x, y, 36).y - y).toBeLessThan(18);
   const marker = { x: x - 30, y: y - 10, w: 26, h: 26 };
-  expect(place(x, y, 98, [box(x, y), marker]).box.y).toBeGreaterThan(marker.y + marker.h);
+  expect(tableCueSpot({ x, y }, box(x, y), 98, 18, w, h, [box(x, y)], [marker], true)!.box.y).toBeGreaterThan(marker.y + marker.h);
   // Another result already there keeps its space.
   const number = place(x, y, 36, [box(x, y), word.box]);
   expect(number.box.x > x + 16 || number.box.y >= word.box.y + word.box.h).toBe(true);
@@ -184,6 +184,23 @@ it.each([[1000, 600], [1440, 900]])('keeps 3D results by the base, clear of bann
     expect(b.y + b.h).toBeLessThanOrEqual(h);
   }
   expect(tableCueSpot({ x: -100, y }, box(-100, y), 98, 18, w, h, [])).toBeUndefined();
+});
+
+it('keeps both results by the winner and casualty when the charge crosses diagonally between rows', () => {
+  const front = { x: 500, y: 308 }, piece = { x: 485, y: 226, w: 30, h: 82 };
+  const banners = [
+    { x: 487, y: 226, w: 35, h: 25 }, { x: 563, y: 128, w: 25, h: 25 },
+    { x: 529, y: 279, w: 35, h: 25 }, { x: 446, y: 280, w: 35, h: 25 },
+  ];
+  const bodies = banners.map((b) => ({ ...b, h: 82 }));
+  const number = tableCueSpot(front, piece, 35, 18, 1000, 600, banners, bodies, false, { x: 39, y: -52 })!;
+  const loss = tableCueSpot(front, piece, 116, 18, 1000, 600, [...banners, number.box], bodies, true)!;
+  for (const at of [number, loss]) {
+    expect(Math.abs(at.y - front.y)).toBeLessThan(54);
+    expect(banners.every((b) => b.x >= at.box.x + at.box.w || b.x + b.w <= at.box.x ||
+      b.y >= at.box.y + at.box.h || b.y + b.h <= at.box.y)).toBe(true);
+  }
+  expect(number.box.y + number.box.h).toBeLessThanOrEqual(loss.box.y);
 });
 
 it('keeps damage by the base when only the space above the banner is entirely clear', () => {

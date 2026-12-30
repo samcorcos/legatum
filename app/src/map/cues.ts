@@ -117,21 +117,23 @@ export function tableCueSpot(front: { x: number; y: number }, piece: Box, width:
   if (loss) { tryAt(x + half - high, y); tryAt(x - half + high, y); }
   if (least) tryAt(x, y);
   if (least) {
-    tryAt(x, y + high * 2);
+    if (loss) tryAt(x, y + high * 2);
     tryAt(piece.x + piece.w + half + 2, beside);
     tryAt(piece.x - half - 2, beside);
     if (!loss && blocked) {
       // Neighbours in the next row can leave room beside the figure, just above their badges.
-      tryAt(piece.x + piece.w + half + 2, beside - high * 2.5);
-      tryAt(piece.x - half - 2, beside - high * 2.5);
+      tryAt(piece.x + piece.w + half + high, beside - high * 3);
+      tryAt(piece.x - half - high, beside - high * 3);
     }
     // A little overlap with a body or resource is better than a detached damage number.
     if (loss || blocked) tryAt(x, piece.y - high - 2);
   }
-  // If every nearby spot covers a banner, search outwards on the same column.
-  for (let dy = high; blocked && dy < h; dy += high) {
-    tryAt(x, y + dy);
-    tryAt(x, y - dy);
+  // Keep the result with its row, even if a body or resource has to share that space.
+  if (blocked) {
+    if (!loss) tryAt(x, y + high * 2);
+    tryAt(x, y + high);
+    tryAt(x, y - high);
+    tryAt(x, y - high * 2);
   }
   return best;
 }
