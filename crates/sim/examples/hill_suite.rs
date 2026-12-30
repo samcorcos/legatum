@@ -84,8 +84,7 @@ use legatum_core::orders::Action;
 use legatum_core::rng::{Rng, purpose};
 use legatum_core::{
     AiDifficulty, BuildingKind, Event, Faction, GameState, Hex, Order, PlayerId, PlayerView,
-    ProductionItem, TechId, UnitId, UnitKind, ai_view, data, player_view, resolve_turn,
-    validate_orders,
+    ProductionItem, TechId, UnitId, UnitKind, ai_view, data, resolve_turn, validate_orders,
 };
 use legatum_wasm::tape::Tape;
 use rayon::prelude::*;
@@ -2223,7 +2222,7 @@ fn main() {
 mod tests {
     use super::*;
     use legatum_ai::threat::RivalThreat;
-    use legatum_core::{GameSetup, experiments::FactionRule};
+    use legatum_core::{GameSetup, experiments::FactionRule, player_view};
 
     fn science_view() -> PlayerView {
         let mut setup = GameSetup::all_ai(4);
