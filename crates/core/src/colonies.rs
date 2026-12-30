@@ -1,7 +1,7 @@
 //! Colonies beta. Geography determines status even after conquest or purchase.
 use crate::bitset::BitSet;
 use crate::governor::can_start;
-use crate::resources::{self, ViewSupply};
+use crate::resources;
 use crate::state::City;
 use crate::{
     BuildingKind, CityId, Faction, GameState, Hex, IndustryProject, PlayerId, PlayerView,
@@ -58,14 +58,13 @@ fn best_improvement(
     state: &GameState,
     city: &City,
     only: impl Fn(bool, bool) -> bool,
-    supply: Option<&ViewSupply>,
 ) -> Option<ProductionItem> {
     let player = state.player(city.owner);
     let rules = state.setup.rule_experiments;
     let knows = |t: TechId| player.techs.contains(&t);
     improvements::candidates(state, city)
         .into_iter()
-        .filter(|item| can_start(state, city, *item, supply))
+        .filter(|item| can_start(state, city, *item))
         .filter_map(|item| {
             let ProductionItem::Improvement { improvement, tile } = item else {
                 return None;
@@ -104,7 +103,7 @@ fn best_improvement(
 }
 
 /// What a colony makes with its own Production.
-fn build(state: &GameState, city: &City, supply: Option<&ViewSupply>) -> Option<ProductionItem> {
+fn build(state: &GameState, city: &City) -> Option<ProductionItem> {
     use BuildingKind::*;
     let rules = state.setup.rule_experiments;
     let project = match state.player(city.owner).faction {
@@ -114,7 +113,7 @@ fn build(state: &GameState, city: &City, supply: Option<&ViewSupply>) -> Option<
     };
     let fallback = || {
         let item = ProductionItem::Project { project };
-        can_start(state, city, item, supply).then_some(item)
+        can_start(state, city, item).then_some(item)
     };
     if project == IndustryProject::Grow
         && economy::city_yield_totals(state, city, None, None).food
@@ -122,18 +121,18 @@ fn build(state: &GameState, city: &City, supply: Option<&ViewSupply>) -> Option<
     {
         return fallback();
     }
-    best_improvement(state, city, |strategic, _| strategic, supply)
-        .or_else(|| best_improvement(state, city, |_, repair| repair, supply))
+    best_improvement(state, city, |strategic, _| strategic)
+        .or_else(|| best_improvement(state, city, |_, repair| repair))
         .or_else(|| {
             [Granary, Workshop, Market, Library]
                 .into_iter()
                 .enumerate()
                 .map(|(i, building)| (i, ProductionItem::Building { building }))
-                .filter(|(_, item)| can_start(state, city, *item, supply))
+                .filter(|(_, item)| can_start(state, city, *item))
                 .min_by_key(|(i, item)| (economy::city_production_cost(state, city, *item), *i))
                 .map(|(_, item)| item)
         })
-        .or_else(|| best_improvement(state, city, |_, _| true, supply))
+        .or_else(|| best_improvement(state, city, |_, _| true))
         .or_else(fallback)
 }
 
@@ -155,9 +154,7 @@ pub(crate) fn schedule(state: &mut GameState, planning: Option<(PlayerId, &BitSe
         {
             continue;
         }
-        let supply =
-            planning.and_then(|(p, sight)| ViewSupply::planning_with_visible(state, p, sight));
-        if let Some(item) = build(state, c, supply.as_ref())
+        if let Some(item) = build(state, c)
             && c.producing != Some(item)
         {
             let egypt = crate::rules::cities::egypt_building(state, c, item);
@@ -250,10 +247,9 @@ mod tests {
         let w = s.map.width - WIDTH;
         let from = Hex::from_offset(w - 1, 12);
         let to = Hex::from_offset(w + 10, 12);
-        let iron = crate::resources::Resource::Iron;
-        s.map.get_mut(to).unwrap().resource = Some(iron);
+        s.map.get_mut(to).unwrap().resource = Some(crate::resources::Resource::Iron);
         s.player_mut(p).techs.insert(TechId::IronWorking);
-        let before = crate::resources::remaining_deposit_supply(&s, p, iron);
+        let before = crate::rules::test_support::income(&s, p, crate::industry::SupplyKind::Iron);
         for x in w - 1..=w + 10 {
             let i = s.map.index(Hex::from_offset(x, 12)).unwrap();
             s.player_mut(p).explored.set(i);
@@ -274,7 +270,9 @@ mod tests {
         (s, _) = crate::resolve_turn(&s, &orders);
         let id = s.cities.values().find(|c| c.pos == to).unwrap().id;
         assert_eq!(s.cities[&id].population, 2);
-        assert!(crate::resources::remaining_deposit_supply(&s, p, iron) > before);
+        assert!(
+            crate::rules::test_support::income(&s, p, crate::industry::SupplyKind::Iron) > before
+        );
         let first = s.cities[&id].producing.unwrap();
         for _ in 0..30 {
             (s, _) = crate::resolve_turn(&s, &Default::default());

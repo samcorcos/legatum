@@ -5,7 +5,7 @@ import { beginWonder, FixtureClient, viewFromFixture } from '../test/fixtureEngi
 import { improvementCity } from '../test/improvementsFixture';
 import { advisor_orders } from '../wasm-pkg/legatum.js';
 import { neighbors, tileIndex } from '../hex';
-import type { Order, TechId } from '../types';
+import type { BuildingKind, Order, PlayerView, TechId } from '../types';
 import { TECH_NAME } from '../data';
 import { itemName } from '../data';
 import { ownerName } from '../barbarians';
@@ -549,6 +549,14 @@ describe('one decision at a time', () => {
       expect(why).not.toMatch(/adds \d+ Production/);
       expect(advisorWhy(order, { ...view, rule_experiments: { ...view.rule_experiments, industry: true } }, city)).toMatch(/adds \d+ Production/);
     }
+    // What works leave the player, and what they make.
+    const why = (building: BuildingKind, v: PlayerView = egyptIndustry) => advisorWhy({ type: 'SetProduction', city: city.id, item: { kind: 'Building', building } }, v, city);
+    const knows = (known: TechId[]): PlayerView => ({ ...egyptIndustry, research: { ...egyptIndustry.research, known } });
+    expect(why('Forge')).toMatch(/ It leaves you 10 Iron\.$/);
+    expect(why('Factory')).toMatch(/ It leaves you 10 Steel and 10 Oil\.$/);
+    expect(why('MunitionsWorks')).toBe('It makes Munitions from your Niter and Coal. It leaves you 10 Niter and 10 Coal.');
+    expect(why('ChipFab', knows([]))).toBe('It makes Microchips from your Machines, Silicon and Oil. It leaves you 10 Machines, 10 Silicon and 10 Oil.');
+    expect(why('ChipFab', knows(['NuclearFission']))).toBe('It makes Microchips from your Machines and Silicon. It leaves you 10 Machines and 10 Silicon.');
     expect(advisorWhy({ type: 'SetProduction', city: city.id, item: { kind: 'Unit', unit: 'Settler' } }, view, city))
       .toBe('A Settler founds a new city, and more cities grow your empire.');
     const upgrade: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'UpgradeWalls' } };
@@ -793,6 +801,18 @@ describe('one decision at a time', () => {
     expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`This shot kills 1 population in ${city.name}. Walking in captures it instead.`);
     view.cities[view.cities.length - 1].population = 1;
     expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`This shot destroys ${city.name}. Walking in captures it instead.`);
+    // An ally's city goes home (#4135): walking in frees it, for a charge or a shot's alternative, and for the Celts too.
+    const last = view.cities.length - 1;
+    const ally = 77;
+    view.players.push({ ...rival, id: ally, team: 77 });
+    view.cities[last] = { ...view.cities[last], freed_for: ally };
+    for (const faction of ['Rome', 'Celts'] as const) {
+      const v = { ...view, players: view.players.map((p) => (p.id === view.me ? { ...p, faction } : p)) };
+      expect(advisorWhy(order, v, undefined, unit, stub(100))).toBe(`Walking in frees ${city.name}.`);
+      expect(advisorWhy(shot, v, undefined, unit, stub(100))).toBe(`This shot destroys ${city.name}. Walking in frees it instead.`);
+    }
+    view.players.pop();
+    view.cities[last] = { ...view.cities[last], freed_for: null };
     // The Celts burn a city they take: the advisor says "sacks", as the forecast does (#2180).
     const celts = { ...view, players: view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Celts' as const } : p)) };
     celts.cities[celts.cities.length - 1] = { ...celts.cities[celts.cities.length - 1], founder: rival.id, original_capital: false };

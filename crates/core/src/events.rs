@@ -2,16 +2,6 @@ use crate::hex::Hex;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 
-/// Why no supply reached idle users in this allocation pass. Private to the owner.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind")]
-pub enum ShortageReason {
-    Undelivered,
-    LeasedOut,
-    InactiveDeposits,
-    NoDeposit,
-}
-
 /// A quote at the instant a find made a city's current Buy affordable.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuinBuy {
@@ -30,6 +20,17 @@ pub struct RuinResearch {
     pub income: i32,
     pub turns_saved: Option<i32>,
     pub completes: bool,
+}
+
+/// Why a guard left the ally's city it stood in without its player's order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GuardExit {
+    /// A soldier of the city's own team changed places with it.
+    Relieved,
+    /// An empire it may not fight attacked the city.
+    Attacked,
+    /// The Alliance with the city's owner is over.
+    AllianceEnded,
 }
 
 /// How an attack order on a unit ended this turn. An attack order lasts one turn and makes at
@@ -443,12 +444,28 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         bounty: Option<i32>,
     },
-    /// The occupying garrison fell and no replacement held the city after movement.
+    /// An occupied city went back to the empire it was taken from: `by`'s army took it back for
+    /// that friend, or (none) the garrison fell and no replacement held it after movement.
     CityLiberated {
         city: CityId,
         from: PlayerId,
         to: PlayerId,
         at: Hex,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<PlayerId>,
+    },
+    /// Limited wars, told to both empires: a soldier guarding an ally's freed city left it without
+    /// its player's order. `at` is the city; where the soldier went is only in its `UnitMoved`, which
+    /// each reader gets as far as it can see. `lost`: no tile was free, so it was disbanded.
+    GuardLeft {
+        unit: UnitId,
+        owner: PlayerId,
+        unit_kind: UnitKind,
+        city: CityId,
+        city_owner: PlayerId,
+        at: Hex,
+        lost: bool,
+        why: GuardExit,
     },
     /// Public: a city's Walls bar was broken this turn, so its Walls are destroyed (level 0; it
     /// stops firing and must build Walls again). `by`: the empire of the first attacker that hit
@@ -874,59 +891,6 @@ pub enum Event {
         sources: u32,
         #[serde(alias = "per_turn")]
         supply: i32,
-    },
-    /// The number of this empire's buildings and units idle for lack of `resource` changed
-    /// (0: supply covers every user again). Team-private.
-    SupplyShortage {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        reason: Option<ShortageReason>,
-        player: PlayerId,
-        resource: crate::resources::Resource,
-        idle: u32,
-        supplied: i32,
-        used: u32,
-    },
-    /// Industry (Beta) (#3333, #3691): the number of this empire's Steel-using units (including
-    /// pre-Industrial Siege) idle for lack of `Steel` changed. Team-private.
-    SteelShortage {
-        player: PlayerId,
-        idle: u32,
-        supplied: i32,
-        used: u32,
-    },
-    /// Industry (Beta) (#3691): the number of this empire's Munitions-using units idle for lack of
-    /// `Munitions` (`1 Niter + 1 Coal` at a working Munitions Works) changed. Team-private.
-    MunitionsShortage {
-        player: PlayerId,
-        idle: u32,
-        supplied: i32,
-        used: u32,
-    },
-    /// Industry (Beta) (#3691): the number of this empire's Machines-using units and hangared
-    /// aircraft idle for lack of `Machines` (`1 Steel + 1 Oil` at a working Factory) changed.
-    /// Team-private.
-    MachinesShortage {
-        player: PlayerId,
-        idle: u32,
-        supplied: i32,
-        used: u32,
-    },
-    /// The count of units short of Microchips changed. Team-private.
-    MicrochipsShortage {
-        player: PlayerId,
-        idle: u32,
-        supplied: i32,
-        used: u32,
-    },
-    /// An active strategic resource lease that `player` imports from `from` has `turns_left`
-    /// turns remaining (`diplomacy::LEASE_RENEWAL_WINDOW`) and losing it would leave supply short
-    /// of current demand. Team-private.
-    ResourceLeaseExpiring {
-        player: PlayerId,
-        from: PlayerId,
-        resource: crate::resources::Resource,
-        amount: i32,
-        turns_left: u32,
     },
     /// A unit's combat experience reached a new promotion level (see rules::promotion).
     UnitPromoted {

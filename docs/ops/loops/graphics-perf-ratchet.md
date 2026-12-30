@@ -49,7 +49,7 @@ Run Loop 6's Graphics Performance Ratchet on samcorcos/legatum until the target 
 - **Standard repository gates:**
   - `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, relevant `cargo test` (`--release` for heavy suites), relevant `app` `vitest` + `tsc -b` + `npm run typecheck:strict-ui` + `npm run build`.
   - `python3 tools/gates/check.py --checks-only --skip art --base origin/master HEAD` (and list required specialist reviewers).
-  - Post required upfront specialist verdicts as triggered by `check.py` at the exact 40-char head SHA, mark the PR Ready with `needs-review` + `author:<family>` + appropriate `lane:*`, release active `claimed:<family>` on the issue while awaiting review, and immediately dispatch an independent model family via T3 `delegate_task` (`role: "review"`) alongside CI (never self-review or self-merge).
+  - Get the commit through [review before the pull request](../multi-agent.md#review-before-the-pull-request) by a different model family (never self-review or self-merge), then open the PR from it, post required upfront specialist verdicts as triggered by `check.py` at the exact 40-char head SHA, label it `needs-review` + `author:<family>` + appropriate `lane:*` and release active `claimed:<family>` on the issue.
 
 5. Follow through to `MERGED`, re-measure, pause at finish line, and clean up
 - Address review findings promptly, re-verify on the updated head, and re-dispatch independent review until the PR is `MERGED` on `master`.

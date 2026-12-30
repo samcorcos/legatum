@@ -12,7 +12,7 @@ use crate::hex::Hex;
 use crate::orders::Order;
 use crate::state::{City, GameState, Player};
 use crate::types::*;
-use crate::{governor, limited_wars, resources};
+use crate::{governor, limited_wars};
 use serde::{Deserialize, Serialize};
 
 /// Cities an empire always runs by hand.
@@ -393,11 +393,7 @@ pub fn apply_order(state: &mut GameState, player: PlayerId, order: &Order) {
 
 /// Whether the governor asks to build a Forge in `city`: it could start one now, and the player
 /// has neither refused nor lined one up.
-pub(crate) fn asks_forge(
-    state: &GameState,
-    city: &City,
-    supply: Option<&resources::ViewSupply>,
-) -> bool {
+pub(crate) fn asks_forge(state: &GameState, city: &City) -> bool {
     let forge = ProductionItem::Building {
         building: BuildingKind::Forge,
     };
@@ -408,8 +404,7 @@ pub(crate) fn asks_forge(
         && city.producing != Some(forge)
         && !city.production_queue.contains(&forge)
         && economy::production_blocker(state, city, forge, true).is_none()
-        && resources::start_check_with_supply::<economy::Blocked>(state, city, forge, supply)
-            .is_none()
+        && crate::stockpile::start_check::<economy::Blocked>(state, city, forge).is_none()
 }
 
 /// Give every idle province city its governor's pick, in `CityId` order. Work the player queued
@@ -454,9 +449,7 @@ pub(crate) fn schedule(
         let pick = if !c.production_queue.is_empty() {
             None
         } else {
-            let supply = planning
-                .and_then(|(p, v)| resources::ViewSupply::planning_with_visible(state, p, v));
-            governor::choose(state, c, focus, None, supply.as_ref())
+            governor::choose(state, c, focus, None)
         };
         let egypt = pick.is_some_and(|item| crate::rules::cities::egypt_building(state, c, item));
         let c = state.cities.get_mut(&id).expect("listed");

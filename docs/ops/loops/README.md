@@ -58,7 +58,7 @@ Legend: **P** = run freely in parallel · **C** = coordinate shared boundary · 
 When the maintainer asks *"I have a lot of tokens available, what loops can I run?"* (or similar), **do not guess from memory**. Inspect live repository state first, then answer in plain English with concrete outcomes and a recommended parallel batch:
 
 1. **Check live state (run in parallel):**
-   - Open PRs and active `lane:*` / `claimed:*` labels (`gh pr list --state open`, checking especially whether a `lane:core` rules batch is currently landing).
+   - Open PRs and active `lane:*` / `claimed:*` labels (`gh pr list --state open`, and claimed issues with the files their ownership comments name, checking especially whether a `lane:core` rules batch is currently landing).
    - Recent `origin/master` commits (`git log -n 20 --oneline origin/master`) to see what just changed in rules, AI, UI, art, or perf.
    - Open high-priority issues and seed tickets (e.g. `Hard AI`, `Performance`, `lane:ui`, `needs-design-review`, and Loop 1 feeder tickets).
    - Current ledgers and status docs: [`docs/status/state-of-the-ai.md`](../../status/state-of-the-ai.md), [`docs/status/faction-ratchet-ledger.md`](../../status/faction-ratchet-ledger.md), [`docs/status/perf-surface.md`](../../status/perf-surface.md), and any `docs/status/ui-audit/` entries.
@@ -89,4 +89,4 @@ The lead of a long task with many parts ("keep working until...", "handle all th
 
 ## Retired review heartbeats
 
-Scheduled review sweeps and hourly agent heartbeats (including the former `claude-heartbeat.md` loop) are retired (2026-12-27). Peer reviews, code reviews, and design reviews are dispatched directly to an independent model family in T3 Code via `delegate_task` as soon as a PR or RFC is ready; see [multi-agent.md](../multi-agent.md). The one exception is the nightly [player feedback triage](feedback-triage.md) (maintainer, 2026-12-28). The hourly [check-in](check-in.md) is different: it moves a thread's own task forward and does not look for other agents' work to review.
+Scheduled review sweeps and hourly agent heartbeats (including the former `claude-heartbeat.md` loop) are retired (2026-12-27). Peer reviews, code reviews, and design reviews are dispatched directly to an independent model family in T3 Code via `delegate_task` as soon as a commit or RFC is ready, before a new PR opens; see [multi-agent.md](../multi-agent.md). The one exception is the nightly [player feedback triage](feedback-triage.md) (maintainer, 2026-12-28). The hourly [check-in](check-in.md) is different: it moves a thread's own task forward and does not look for other agents' work to review.
