@@ -568,15 +568,18 @@ impl Planner<'_> {
         best.map(|(_, cities)| cities.into_iter().collect())
     }
 
-    /// Peace would hand the War to a team about to win, or to the runaway the others fight
-    /// (`runaway_refuses_peace`, but any city of the team about to fall lifts it).
+    /// Peace would hand the War to a team about to win (`rival_hold_of`, never lifted by
+    /// collapse), a launched coalition pact target (< 8t war), or the runaway the others fight
+    /// (`coalition_pact_or_hold_active` / `runaway_leads`, both lifted when any city of the team
+    /// is about to fall under `team_collapsing()`).
     fn settlement_vetoed(&self, enemy: TeamId) -> bool {
         crate::hold::rival_hold_of(self.view(), enemy).is_some()
-            || (self.runaway_leads(enemy) && !self.team_collapsing())
+            || ((self.coalition_pact_or_hold_active(enemy) || self.runaway_leads(enemy))
+                && !self.team_collapsing())
     }
 
     /// `collapsing` for the whole team: its speaker answers for every city and defender it has.
-    fn team_collapsing(&self) -> bool {
+    pub(crate) fn team_collapsing(&self) -> bool {
         let v = self.view();
         let ours = |p: PlayerId| v.team_of(p) == v.team;
         // An occupied city is not its holder's to lose, and stays put when a capital falls.

@@ -53,7 +53,8 @@ for (const size of SIZES) test.describe(`india office ${size.name}`, () => {
     const sheet = stage.getByTestId('faction-sheet');
     await expect(sheet).toContainText('Revenue Office');
     const pairs = sheet.locator('.fs-pairs');
-    await expect(pairs).toContainText('Your cities can be just 3 tiles apart, and each gets +1 Food.');
+    await expect(pairs).toContainText('Your cities can be just 3 tiles apart.');
+    await expect(pairs).toContainText('Each of your cities gets +1 Food.');
     await expect(pairs).toContainText(`A city gains ${INDIA_NETWORK_PERCENT_PER_CITY}% Food and Production for every other Indian city within ${INDIA_NETWORK_RADIUS} tiles.`);
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '01-india-sheet');

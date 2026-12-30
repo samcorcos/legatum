@@ -102,6 +102,8 @@ impl Tape {
                                     | "BreakTreaty"
                                     | "ProposeTreaty"
                                     | "ProposeSettlement"
+                                    | "SetCampaign"
+                                    | "CampaignReport"
                                     | "RespondToProposal"
                                     | "WithdrawProposal"
                                     | "SetAutomation"
@@ -139,10 +141,9 @@ impl Tape {
                                     | "BuyCity"
                                     | "Coalition"
                                     | "PursueMission"
-                                    | "SetProvinceSeat"
-                                    | "SetProvinceProgramme"
-                                    | "SetCityProvinceOverride"
-                                    | "SetCityDisposition"
+                                    | "SetProvinceFocus"
+                                    | "RunByHand"
+                                    | "DeclineForge"
                             )
                         );
                         if !known {
@@ -322,10 +323,9 @@ mod tests {
 
     /// Replays use the recorded rules even when the new-game defaults change.
     #[test]
-    fn a_blitz_tape_keeps_its_recorded_industry_rules() {
+    fn a_tape_keeps_its_recorded_industry_rules() {
         for industry in [false, true] {
             let mut setup = GameSetup::all_ai(7);
-            setup.blitz = true;
             setup.industry = industry;
             let tape = Tape {
                 version: TAPE_VERSION,
@@ -335,6 +335,31 @@ mod tests {
             };
             let state = tape.try_initial_state().unwrap();
             assert_eq!(state.setup.rule_experiments.industry, industry);
+        }
+    }
+
+    /// Dropping the flag would replay it as a standard game: another map start and another winner.
+    #[test]
+    fn a_blitz_recording_is_refused() {
+        let state = new_game(&GameSetup::all_ai(7));
+        // A setup leaves its experiments out when all are at their defaults.
+        let marks: [fn(&mut Value); 2] = [
+            |setup| setup["blitz"] = true.into(),
+            |setup| setup["rule_experiments"]["score_victory"] = true.into(),
+        ];
+        for mark in marks {
+            let mut tape: Value = serde_json::from_str(&sample().to_json()).unwrap();
+            assert!(Tape::from_json(&tape.to_string()).is_ok());
+            mark(&mut tape["setup"]);
+            let refused = Tape::from_json(&tape.to_string()).unwrap_err();
+            assert!(refused.contains("removed Blitz"), "{refused}");
+
+            let mut save = json::state_to_value(&state);
+            save["save_version"] = 201.into();
+            assert!(json::upgrade_from_49(&save.to_string()).is_ok());
+            mark(&mut save["setup"]);
+            let refused = json::upgrade_from_49(&save.to_string()).unwrap_err();
+            assert!(refused.contains("removed Blitz"), "{refused}");
         }
     }
 
@@ -644,22 +669,19 @@ mod tests {
                 route: 3,
                 city: Some(CityId(34)),
             },
-            Order::SetProvinceSeat {
-                city: CityId(34),
-                active: true,
+            Order::SetProvinceFocus {
+                province: 1,
+                focus: legatum_core::ProvinceFocus::Industry,
             },
-            Order::SetProvinceProgramme {
-                seat: CityId(34),
-                programme: legatum_core::ProvinceProgramme::Industrialize,
+            Order::RunByHand {
+                city: Some(CityId(35)),
             },
-            Order::SetCityProvinceOverride {
-                city: CityId(35),
-                manual: true,
-            },
-            Order::SetCityDisposition {
+            Order::DeclineForge { city: CityId(36) },
+            Order::SetCampaign {
                 city: CityId(36),
-                disposition: legatum_core::CityDispositionChoice::Occupy,
+                members: vec![UnitId(1)],
             },
+            Order::CampaignReport { groups: Vec::new() },
             Order::ProposeSettlement {
                 to: TeamId(1),
                 cities: vec![CityId(36)],
@@ -668,7 +690,7 @@ mod tests {
         ]
     }
 
-    const ORDER_VARIANTS: usize = 45;
+    const ORDER_VARIANTS: usize = 46;
 
     fn variant_index(order: &Order) -> usize {
         match order {
@@ -710,13 +732,14 @@ mod tests {
             Order::Coalition { .. } => 34,
             Order::PromoteUnit { .. } => 35,
             Order::RenameUnit { .. } => 36,
-            Order::SetProvinceSeat { .. } => 37,
-            Order::SetProvinceProgramme { .. } => 38,
-            Order::SetCityProvinceOverride { .. } => 39,
-            Order::SetCityDisposition { .. } => 40,
+            Order::SetProvinceFocus { .. } => 37,
+            Order::RunByHand { .. } => 38,
+            Order::DeclineForge { .. } => 39,
             Order::PursueMission { .. } => 42,
             Order::RemoveSiege { .. } => 43,
-            Order::ProposeSettlement { .. } => 44,
+            Order::ProposeSettlement { .. } => 40,
+            Order::SetCampaign { .. } => 44,
+            Order::CampaignReport { .. } => 45,
         }
     }
 

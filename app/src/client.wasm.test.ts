@@ -381,14 +381,12 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
         }
         // The race: the same teams in the same order and ranks, the same empires hidden as not met, and the same
         // people's painting on each row (the row's first member, none for an unmet empire).
-        if (!view.players.some((p) => p.score?.length)) {
-          const race = call<{ team: number; rank: number; unmet: boolean; face: string | null }[]>(view, { m: 'race' });
-          const tracks = buildTracks(view, { aliveOnly: true });
-          expect(race.map((r) => [r.team, r.rank]), 'race order').toEqual(tracks.map((t) => [t.team, t.rank]));
-          expect(race.map((r) => r.unmet), 'unmet empires').toEqual(tracks.map((t) => unmetTeam(view, t.team)));
-          const faces = new Map(buildVpModel(view).rows.map((r) => [r.team, r.unmet ? null : r.members[0]!.faction]));
-          expect(race.map((r) => r.face), 'faces').toEqual(tracks.map((t) => faces.get(t.team)));
-        }
+        const race = call<{ team: number; rank: number; unmet: boolean; face: string | null }[]>(view, { m: 'race' });
+        const tracks = buildTracks(view, { aliveOnly: true });
+        expect(race.map((r) => [r.team, r.rank]), 'race order').toEqual(tracks.map((t) => [t.team, t.rank]));
+        expect(race.map((r) => r.unmet), 'unmet empires').toEqual(tracks.map((t) => unmetTeam(view, t.team)));
+        const faces = new Map(buildVpModel(view).rows.map((r) => [r.team, r.unmet ? null : r.members[0]!.faction]));
+        expect(race.map((r) => r.face), 'faces').toEqual(tracks.map((t) => faces.get(t.team)));
         units += own.length;
       }
       expect(units).toBeGreaterThan(0);
@@ -655,57 +653,5 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
     };
     checkOilShort('No Machines to spare: build another working Factory.', false);
     checkOilShort('No Machines to spare: all 2 of your Oil are in use.', true);
-  });
-
-  it('agrees on Provinces & Outposts pending_decisions before and after Occupy', () => {
-    const first = views(list[0]!.text)[0]!;
-    const baseCity = first.cities.find((c) => c.owner === first.me && c.detail)!;
-    const seat = { ...baseCity, id: 101, name: 'Delhi', is_capital: true, detail: { ...baseCity.detail!, producing: { kind: 'Unit' as const, unit: 'Spearman' as const }, production_queue: [], turns_to_complete: 3, production_cost: 60, province_seat: true, province_of: null, disposition: 'Annexed' as const } };
-    const member = { ...baseCity, id: 102, name: 'Agra', is_capital: false, detail: { ...baseCity.detail!, producing: null, production_queue: [], province_seat: false, province_of: seat.id, province_manual_override: false, province_scheduled_programmes: ['Develop' as const], disposition: 'Annexed' as const } };
-    const occupied = { ...baseCity, id: 103, name: 'Nicaea', is_capital: false, detail: { ...baseCity.detail!, producing: null, production_queue: [], province_seat: false, province_of: null, disposition: 'Occupied' as const } };
-    const pending = { ...baseCity, id: 104, name: 'Smyrna', is_capital: false, detail: { ...baseCity.detail!, producing: null, production_queue: [], province_seat: false, province_of: null, disposition: 'Pending' as const } };
-    const view: PlayerView = {
-      ...first,
-      rule_experiments: { ...(first.rule_experiments ?? {}), provinces: true },
-      cities: [seat, member, occupied, pending],
-      provinces: [{
-        seat: seat.id,
-        name: seat.name,
-        programme: 'Develop',
-        members: [member.id],
-        pattern: ['Granary'],
-        remaining_pattern_production: 60,
-        estimated_turns: 4,
-        manual_overrides: [],
-      }],
-    };
-    const occupyOrders: Order[] = [{ type: 'SetCityDisposition', city: pending.id, disposition: 'Occupy' }];
-    // Also test Egypt actively working on the Royal Tomb: conquest disposition still waits while idle production stops.
-    const tombView: PlayerView = {
-      ...view,
-      players: view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Egypt' as const } : p)),
-      actions: {
-        ...(view.actions ?? {}),
-        tomb: { working: true, turns: 2, target: 6, site: seat.id, tomb: null, blocker: null },
-      },
-    };
-    // Also test a saved Economy automation focus on a province-managed member, both with and without
-    // a legal provincial pick: effective automation is suppressed so an unscheduled member still waits!
-    const savedAutoScheduled: PlayerView = {
-      ...view,
-      cities: view.cities.map((c) => (c.id === member.id ? { ...c, detail: { ...c.detail!, build_automation: 'Economy' as const, province_scheduled_programmes: ['Develop' as const] } } : c)),
-    };
-    const savedAutoExhausted: PlayerView = {
-      ...view,
-      cities: view.cities.map((c) => (c.id === member.id ? { ...c, detail: { ...c.detail!, build_automation: 'Economy' as const, province_scheduled_programmes: ['Industrialize' as const] } } : c)),
-    };
-    for (const v of [view, tombView, savedAutoScheduled, savedAutoExhausted]) {
-      for (const orders of [[], occupyOrders]) {
-        const rustDecs = call<{ kind: string; id?: number; label: string }[]>(v, { m: 'pending_decisions', orders });
-        const tsDecs = pendingDecisions(v, orders).filter((d) => d.kind === 'city');
-        expect(rustDecs.filter((d) => d.kind === 'city').map((d) => ({ id: d.id, label: d.label })))
-          .toEqual(tsDecs.map((d) => ({ id: 'id' in d ? d.id : undefined, label: d.label })));
-      }
-    }
   });
 });
