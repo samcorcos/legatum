@@ -1278,6 +1278,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         <b>Colony · Automatic development</b>
         <p>This colony improves deposits for your empire and chooses its own builds. Send military units to defend it.</p>
       </section> : <CityDispositionSection {...provinceProps} />}
+      {unannexedOutpost && isOccupied(city) && !observerActive && razeControl}
       {!unannexedOutpost && !provinceManaged && !idleChoice && automationRow}
       {city.owner === view.me && based.length > 0 && <div className="city-hangar" aria-label={`City hangar: ${based.length} of ${hangarCap} slots used`} data-testid="city-hangar">
         {/* A capacity of 2 or 3 is a slot count: one slot per place, filled with the aircraft's icon and a health tick, empty slots outlined. */}
