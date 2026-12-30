@@ -168,7 +168,7 @@ it('shows Raze toggle countdown, confirms turning it on, allows stopping, and ex
 it('shows razing and Swiss capture rewards in Food for moneyless Inca Mit’a', async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   const { city, view } = await renderCity();
-  view.players = view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Inca' } : { ...p, faction: 'Switzerland' }));
+  view.players = view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Inca' } : { ...p, faction: 'Switzerland', team: view.team + 1 }));
   city.population = 3;
   city.original_capital = false;
   city.detail!.captured = true;
