@@ -8,7 +8,7 @@ const campaignCopy = <span className="lobby-mode-copy">
   <span className="lobby-mode-desc">Assign up to ten units to take or defend one city. They plan three turns ahead and recover 5 extra health when resting nearby.</span>
 </span>;
 
-const LEVEL_SUB: Record<AiLevel, string> = { Easy: 'Forgiving', Normal: 'Standard', Hard: 'Ruthless', Training: 'Research tool' };
+const LEVEL_SUB: Record<AiLevel, string> = { Easy: 'Forgiving', Normal: 'Relaxed', Hard: 'Full strength', Training: 'Research tool' };
 
 function Segmented<T extends string>({
   label,

@@ -36,7 +36,7 @@
     },
     {
      "k": "p",
-     "t": "See hosted games by name, including full games and games under way. Choose the game your host named that has an open seat, or open their invite link. If this computer remembers your seat in a game under way, choose Rejoin beside the game, even if it is full. You need no private code to take back that seat. To take a new seat in a Locked game, ask the host for the private code. Choose your faction in your own row, then press Ready. If another player is not connected, the game tells you: the turn can end without them. A Hard AI plays their empire until they rejoin, unless the host has removed them. It builds, researches, moves and defends, but never declares war or makes or answers a treaty offer for them."
+     "t": "See hosted games by name, including full games and games under way. Choose the game your host named that has an open seat, or open their invite link. If this computer remembers your seat in a game under way, choose Rejoin beside the game, even if it is full. You need no private code to take back that seat. To take a new seat in a Locked game, ask the host for the private code. Choose your faction in your own row, then press Ready. If another player is not connected, the game tells you: the turn can end without them. The AI plays their empire until they rejoin, unless the host has removed them. It builds, researches, moves and defends, but never declares war or makes or answers a treaty offer for them."
     },
     {
      "k": "h",
@@ -48,7 +48,7 @@
     },
     {
      "k": "p",
-     "t": "**AI level.** Every level plays the same way. Easy and Normal hold the AI empires back: on Easy their cities make 25% less Production, Gold and Science and their units lose 20% of their strength before bonuses. On Normal the cuts are 10% and 5%. The strength lost is rounded to the nearest point. Hard plays by the same rules as you. No level gets a bonus."
+     "t": "**AI level.** Every level plays the same way. Very Easy and Easy hold the AI empires back: on Very Easy their cities make 25% less Production, Gold and Science and their units lose 20% of their strength before bonuses. On Easy the cuts are 10% and 5%. The strength lost is rounded to the nearest point. Normal plays by the same rules as you. No level gets a bonus."
     },
     {
      "k": "p",

@@ -19,7 +19,7 @@ and score ledger (`app/src/lobby.ts::newLobby,rememberDifficulty,buildSetup`,
 `app/src/ui/ScoreLedger.tsx`).
 
 **AI levels (2026-11-21; 3-layer search stack promoted to default Hard 2026-12-06, #1018; Asymmetric Compute Budget Fast/Live split 2026-12-26, RFC #3236):**
-players are offered **Easy, Normal and Hard**, and all three plan only from the seat's own
+players are offered **Very Easy, Easy and Normal** (ids `Easy`, `Normal` and `Hard` in code, saves and the simulator; this reference uses the ids; names in `app/src/lobby.ts::LEVEL_LABEL`), and all three plan only from the seat's own
 `PlayerView`. Hard is the default. **Since 2026-12-30 (#4324) every level plays the Hard AI**; Easy and Normal
 only handicap the AI empire (`crates/core/src/handicap.rs::Handicap::of` holds the numbers): a cut from
 each city's Production, Gold and Science (`economy.rs::apply_yields_item_modifiers`, not Food, interest,

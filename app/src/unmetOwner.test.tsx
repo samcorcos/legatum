@@ -168,8 +168,8 @@ it('the online seat lists show the player but not the people they lead', () => {
   expect(row([1]).faction).toBe('Switzerland');
 
   const away = (met: number[]) => awayLine(awayPlayers({ client: { kind: 'remote' }, net, views: [view(met)], seat: 0 } as unknown as State), 'until');
-  expect(away([])).toBe("Alice is not connected, so a Hard AI plays Alice's empire until they rejoin.");
-  expect(away([1])).toBe('Alice is not connected, so a Hard AI plays Switzerland until they rejoin.');
+  expect(away([])).toBe("Alice is not connected, so the AI plays Alice's empire until they rejoin.");
+  expect(away([1])).toBe('Alice is not connected, so the AI plays Switzerland until they rejoin.');
 });
 
 function warFixture(extra: Partial<PlayerView> = {}) {

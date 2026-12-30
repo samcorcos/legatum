@@ -47,9 +47,9 @@ These are the design rules the project holds itself to. Where the game falls sho
 - **No hidden maths.** Yields, costs and combat strengths open into a breakdown. Attacks, advances and Peace offers show a forecast before you commit.
 - **The race is always visible.** Victory points (VP) are public from turn one. Every empire's missions and the rival capitals it holds are on one screen. A team that holds its target for ten turns wins, so a leader is on a clock everyone can see.
 - **Thirteen peoples, each with its own history to play.** Switzerland, India, Byzantium, Germany, the Celts, the Mongols, Sparta, Athens, the Aztecs, Egypt, Rome, Russia and the Inca each have a signature strength, a drawback that pays for it and a tree of 16 missions drawn from its real history. <!-- peoples-count -->
-- **An AI that plays by your rules.** Hard gets no extra yields, no cheaper costs, no stronger units and no extra sight. Easy and Normal are the same AI held back: its cities make less and its units are weaker. Each AI empire plans from the same fogged view a player in its seat would have. The exact scope is under [What the AI can see and do](#what-the-ai-can-see-and-do).
+- **An AI that plays by your rules.** Normal gets no extra yields, no cheaper costs, no stronger units and no extra sight. Very Easy and Easy are the same AI held back: its cities make less and its units are weaker. Each AI empire plans from the same fogged view a player in its seat would have. The exact scope is under [What the AI can see and do](#what-the-ai-can-see-and-do).
 - **Strategy with a counter.** Rushing, expanding wide, expanding behind strong defences, building an economy and playing diplomatically are each designed to have an answer, so the best plan depends on your people, the map and your neighbours. Expansion, by settling or by conquest, is the core loop. Staying small is deliberately weak.
-- **Close to the end.** A leader can pull ahead, but tech diffusion can cut a technology's cost by up to 55% when other empires know it, a public warning names whoever is closest to winning, and the Hard AI will go to war to contain them.
+- **Close to the end.** A leader can pull ahead, but tech diffusion can cut a technology's cost by up to 55% when other empires know it, a public warning names whoever is closest to winning, and the AI will go to war to contain them.
 - **The next action is obvious.** The aim is one clear primary button on each screen and a reason on anything you cannot do.
 
 ## See it
@@ -152,16 +152,16 @@ Nobody waits for a slow player, and any game can be replayed exactly.
 
 ### What the AI can see and do
 
-The game offers three AI levels: Easy, Normal and Hard. For all three:
+The game offers three AI levels: Very Easy, Easy and Normal. The code calls them `Easy`, `Normal` and `Hard`. For all three:
 
 - **Same view.** An AI seat is given a `PlayerView`, the fogged view a player in that seat would see, and returns orders (`Brain` in `crates/ai/src/lib.rs`, `Session::ai_orders` in `crates/wasm/src/session.rs`). What it remembers about rivals is built from its own earlier views.
 - **No bonuses.** No level gets extra yields, cheaper costs, stronger units, more starting units or more sight. Map setup gives rival human players extra room where possible.
-- **Easy and Normal are held back** (`crates/core/src/handicap.rs`). Their cities make less Production, Gold and Science, and their units have less combat strength. Each cut is a line in the breakdowns you see. Hard has none and plays by exactly the rules you do.
+- **Very Easy and Easy are held back** (`crates/core/src/handicap.rs`). Their cities make less Production, Gold and Science, and their units have less combat strength. Each cut is a line in the breakdowns you see. Normal has none and plays by exactly the rules you do.
 - **Every level is the same AI.** It makes strategic plans (`crates/ai/src/plan.rs`) and runs a search stack that commits to a victory plan, searches joint army moves on contested fronts on the real engine, and scores positions with a fitted value function, all from the seat's own fogged view (`SearchConfig::live_hard` for live games and `SearchConfig::fast_hard` for headless sims in `crates/ai/src/search/mod.rs`).
 
-Two research tools in this repository can read the full game state: a search diagnostic in the simulator, and the battle-study code that produces training data for future AIs. Each needs its own setup flag, which no player level sets. The simulator can also run Hard with a forward search that plays candidate plans on the real engine from the seat's own fogged view.
+Two research tools in this repository can read the full game state: a search diagnostic in the simulator, and the battle-study code that produces training data for future AIs. Each needs its own setup flag, which no player level sets. The simulator can also run the AI with a forward search that plays candidate plans on the real engine from the seat's own fogged view.
 
-AI strength is measured. A change to the Hard AI merges only after it plays recorded human wins, checked into the repository, and is no worse than the current AI at stopping the human's early conquests and at keeping pace in the city race, with some of the games held back from tuning (see [the human gate](docs/sim-results/human-bench/README.md)). It is not yet as good as a strong human, which is why that work is first on the [Roadmap](#roadmap).
+AI strength is measured. A change to the AI merges only after it plays recorded human wins, checked into the repository, and is no worse than the current AI at stopping the human's early conquests and at keeping pace in the city race, with some of the games held back from tuning (see [the human gate](docs/sim-results/human-bench/README.md)). It is not yet as good as a strong human, which is why that work is first on the [Roadmap](#roadmap).
 
 ## Determinism and simulation
 

@@ -4,6 +4,16 @@ Pull request [#4324](https://github.com/samcorcos/legatum/pull/4324).
 
 **What the maintainer asked for:** "I want all of the AIs to be hard, just the same base engine as hard. But just with a bunch of nerfs." He suggested weaker units and slower Production and Science, with pointers from Civ 6, which gives the AI bonuses on high difficulties: "We basically just do the opposite of that. Make hard really good, and then nerf for normal and for easy." The exact numbers were left to us.
 
+**Names (maintainer, same day):** the levels on screen are Normal, Easy and Very Easy: "Hard AI today is really just 'normal'".
+
+| On screen | Id in code, saves and the simulator |
+| --- | --- |
+| Very Easy | `Easy` |
+| Easy | `Normal` |
+| Normal (the default) | `Hard` |
+
+The ids stay because saved games, uploaded games, online rooms, remembered settings and the benchmarks all record them. `app/src/lobby.ts::LEVEL_LABEL` holds the names. **The rest of this file uses the ids.**
+
 **Decided**
 
 1. **One AI.** Easy, Normal and Hard empires all play the Hard AI, with its planning and battle search.
@@ -41,7 +51,7 @@ Six-player games, every people drawn at random. "Mixed" games have two AI empire
 
 - The first four rows are 100 all-Easy, 100 all-Normal and 200 mixed games each, on the same seeds (1010001 on). The "First try" row's lengths come from 60 games each. The rows below the first four were played before #4312 and on other seeds, so compare them only roughly.
 - Large income cuts make games too long: the first try had 11 of 60 all-Easy games reach the 500-turn limit. A smaller income cut with a larger strength cut keeps Easy easy and finishes sooner.
-- All-Easy games still run past the 250 to 300 turn target (10 of 100 reached turn 500). Mixed games ran a median of 282 turns.
+- All-Easy games still run long (10 of 100 reached turn 500). The maintainer expects that: "I would expect the games to drag on easy and normal." The easier levels are not meant to be competitive, so they need no strength benchmarks of AI against AI (maintainer, 2026-12-30). Benchmarks measure Hard.
 - In mixed games Normal wins more often than the old Normal did, so it is probably a harder opponent than before. Easy wins less often than the old Easy.
 - These are AI empires against each other. No one has yet played a full game against the new Easy or Normal, so the numbers may move after a playtest.
 
