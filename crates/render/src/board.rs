@@ -3625,9 +3625,9 @@ mod tests {
                 .unwrap();
         }
         let [x, y] = geom::center(2, 4);
-        let mut draw = |kind: &str, visible: bool, aim, seconds| {
+        let mut draw = |kind: &str, known: bool, aim, seconds| {
             let land = serde_json::json!({"format": packets::FORMAT, "seat": 0, "size": [8, 8],
-                "tiles": vec![("Plains",visible,0);64], "wonders": []});
+                "tiles": vec![known.then_some(("Plains",true,0));64], "wonders": []});
             board.update(d, &land.to_string()).unwrap();
             let units = serde_json::json!([0, [{"id": 1, "kind":kind, "color":[20,80,100,255]}]]);
             board.update_units(&units.to_string()).unwrap();
@@ -3651,7 +3651,7 @@ mod tests {
         assert_eq!(draw("Spearman", true, [x, y], 0.), (0, true, true));
         assert_eq!(draw("Howitzer", true, [x, y], 3.), (0, true, true));
         assert_eq!(draw("Spearman", false, [x, y], 4.), (0, false, false));
-        // A drone leans, and stands still on a stopped clock, in the shadow pass alone and out of sight.
+        // A drone leans, and stands still on a stopped clock, in the shadow pass alone and on unexplored land.
         assert_eq!(draw("CombatDrone", true, [x, y], 5.), (4, true, true));
         assert_eq!(draw("CombatDrone", true, [x, y], 0.), (0, true, true));
         assert_eq!(draw("CombatDrone", false, [x, y], 6.), (0, false, false));
