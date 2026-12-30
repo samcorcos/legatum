@@ -243,7 +243,7 @@ fn leant(p: vec3f, s: Stand) -> vec3f {
     }
     let high = max(p.z-2.8,0.);
     // A body gives at the waist and above, hardly at the knees. A vehicle keeps its shape, and rocks over wheels that stay on the ground.
-    if (way&3u) == 1u { return vec3(p.xy-s.tip*high*min(high/26.,1.),p.z); }
+    if (way&3u) < 2u { return vec3(p.xy-s.tip*high*min(high/26.,1.),p.z); }
     return vec3(p.xy-s.tip*high,p.z+dot(s.tip,p.xy)*smoothstep(1.,7.,high));
 }
 fn rides(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+leant(turned(p*s.at.w,s.turn),s); }
@@ -271,8 +271,12 @@ fn ridden(m: mat3x4f, c: Corner, s: Stand) -> Solid {
         // little of it, or no part of him would hide the parts behind it, and they would be laid over one another.
         let ground = board.eye+(v.p-board.eye)*max((s.at.z+.5-board.eye.z)/(v.p.z-board.eye.z),1.);
         let up = max(2.*shown-1.,0.);
+        // That brings all of him down at once, and what was too high to shade the ground comes within reach of it. A fallen horse is
+        // so big that the ground beside it would darken. So a rider sinks into the ground instead, evenly, the low parts first.
+        let rider = (u32(s.tint.z*255.+.5)&3u) == 0u;
+        let left = select(up*up,1.-30.*(1.-shown)/max(v.p.z-s.at.z,.1),rider);
         let flat_on = board.view*vec4(ground,1.);
-        v.clip.z = mix(flat_on.z/flat_on.w*v.clip.w,v.clip.z,max(up*up,.03));
+        v.clip.z = mix(flat_on.z/flat_on.w*v.clip.w,v.clip.z,max(left,.03));
     }
     return v;
 }

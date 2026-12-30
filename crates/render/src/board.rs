@@ -2582,7 +2582,13 @@ impl Board {
                     let mut stand = stand;
                     if falls {
                         let gone = f32::from(254 - stand.tint[3]) / 127.;
-                        stand.at[2] -= (1. - (1. - gone).powi(3)) * model.high * stand.scale;
+                        // A horse casts a long one, which goes a little slower.
+                        let pace = if stand.tint[2] & 3 == lean::RIDES {
+                            2
+                        } else {
+                            3
+                        };
+                        stand.at[2] -= (1. - (1. - gone).powi(pace)) * model.high * stand.scale;
                     }
                     if stand.fades() {
                         stand.tint[3] = 255;
@@ -2722,6 +2728,8 @@ impl Board {
                     lean::FLIES
                 } else if lean::drives(unit.kind) {
                     lean::ROLLS
+                } else if piece == "horseman" {
+                    lean::RIDES
                 } else {
                     lean::STANDS
                 };

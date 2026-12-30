@@ -5,7 +5,9 @@ use glam::{Vec3, vec3};
 use legatum_core::types::UnitKind;
 
 /// How it leans, in the last two bits of the third byte of its tint. From 128 up it tips whole, with its stone, as a boat does. The bits between
-/// say how burnt a machine is ([`char`]).
+/// say how burnt a machine is ([`char`]). A rider leans as a man on foot does, and differs only in how his shade goes as he fades (`bending`).
+/// Only the Horseman has it yet: the other riders get new poses first.
+pub const RIDES: u8 = 0;
 pub const STANDS: u8 = 1;
 pub const ROLLS: u8 = 2;
 pub const FLIES: u8 = 3;
@@ -80,8 +82,14 @@ mod tests {
     }
 
     #[test]
+    fn whoever_was_given_no_way_to_lean_is_no_rider() {
+        // Neither the shader nor the sun's picture asks from 128 up.
+        assert!(Stand::new([0.; 3], 0., true).tint[2] > 127);
+    }
+
+    #[test]
     fn a_machine_blackens_early_and_leans_as_before() {
-        for way in [STANDS, ROLLS, FLIES] {
+        for way in [RIDES, STANDS, ROLLS, FLIES] {
             let mut s = Stand::new([0.; 3], 0., true);
             let burnt = [0., 0.2, 0.4, 1.].map(|fallen| {
                 give(&mut s, [0.1, 0.], way);
