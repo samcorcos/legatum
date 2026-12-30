@@ -18,7 +18,6 @@ import { MICROCHIPS_RULE, MUNITIONS_RULE, revealedByTech, withThe } from '../res
 import { pendingDecisions } from '../turnFlow';
 import { tileCycle } from '../map/tileCycle';
 import { HOLD_TURNS } from '../victoryHold';
-import { FIGHT_TO_WIN } from '../vp';
 import { techCardUnlocks } from './techCardUnlocks';
 import { YIELD_LABEL, type YieldKey } from './yieldKeys';
 import { effectiveTipLog, missionWonderTip, strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
@@ -397,7 +396,7 @@ export function howToWin(v: PlayerView): Suggestion {
   const mine = v.standings.find((s) => s.team === v.team);
   const target = mine?.target ?? 10, team = (mine?.members.length ?? 1) > 1 ? ' with your team' : '';
   return { id: 'howToWin', title: 'How to win', current: 0, acknowledge: true,
-    why: `Get ${target} victory points (VP)${team} and keep them for ${HOLD_TURNS} turns. If nobody does by turn ${effectiveTurnLimit(v.turn_limit)}, the most VP then wins. ${FIGHT_TO_WIN}`,
+    why: `Get ${target} victory points (VP)${team} and keep them for ${HOLD_TURNS} turns. If nobody does by turn ${effectiveTurnLimit(v.turn_limit)}, the most VP wins, among teams that have fought a rival. You have fought once you deal or take damage in a battle with one.`,
     steps: [{ instruction: missionsOpen(v) ? 'Missions and rival capitals score VP. “See all” opens your mission tree.' : 'Rival capitals score VP now. Missions open in the Classical Age.', target: control('missionTree') }] };
 }
 

@@ -195,11 +195,11 @@ it('a big team folds its portraits into one crest and a "+N" roundel, so its nam
   act(() => root.render(<RivalsTable view={view} model={big} relationOf={() => null} onOpen={() => {}} />));
   const row = host.querySelector<HTMLElement>('.rv-row.mine')!;
   expect(everyone.length).toBeGreaterThan(MAX_CRESTS);
-  expect(row.querySelectorAll('.rv-crests > :not(.rv-more)')).toHaveLength(MAX_CRESTS - 1);
+  expect(row.querySelectorAll('.rv-crests > :not(.rv-more, .rv-lock)')).toHaveLength(MAX_CRESTS - 1);
   expect(row.querySelector('.rv-more')!.textContent).toBe(`+${everyone.length - MAX_CRESTS + 1}`);
   // A team of two still shows both portraits.
   act(() => root.render(<RivalsTable view={view} model={{ ...model, rows: [{ ...mine, members: everyone.slice(0, 2) }] }} relationOf={() => null} onOpen={() => {}} />));
-  expect(host.querySelectorAll('.rv-row.mine .rv-crests > *')).toHaveLength(2);
+  expect(host.querySelectorAll('.rv-row.mine .rv-crests > :not(.rv-lock)')).toHaveLength(2);
   expect(host.querySelector('.rv-more')).toBeNull();
 });
 
@@ -252,6 +252,22 @@ it('a lock marks each team that has not fought, met or not, and one line says wh
   show((t) => t === view.team, { diplomacy: { ...view.diplomacy, met: [] } });
   expect(host.querySelector('.rv-row.unmet [data-testid="no-fight"]')).not.toBeNull();
   expect(line()).toBe('Can’t win yet: has not fought a rival.');
+});
+
+it('unmet 0-VP teams that have and have not fought are two rows, and one moves over when it fights', () => {
+  const model = buildVpModel(view);
+  const mine = model.rows.find((r) => r.isMine)!, rival = model.rows.find((r) => !r.isMine)!;
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const folds = (fought: boolean[]) => {
+    const rows = [mine, ...fought.map((f, i) => ({ ...rival, team: 91 + i, unmet: true, vp: 0, target: 10, label: 'Unknown', fought: f }))];
+    act(() => root.render(<RivalsTable view={view} model={{ ...model, rows }} relationOf={() => null} onOpen={() => {}} />));
+    return [...host.querySelectorAll<HTMLElement>('[data-testid="rivals-unmet-fold"]')].map((r) => [r.querySelector('.rv-name')!.textContent, !!r.querySelector('.rv-lock')]);
+  };
+  expect(folds([true, true, false, false, false])).toEqual([['2 empires', false], ['3 empires', true]]);
+  expect(folds([true, true, true, false, false])).toEqual([['3 empires', false], ['2 empires', true]]);
+  expect(folds([true, true, true, true, true])).toEqual([['5 empires', false]]);
+  expect(errors).not.toHaveBeenCalled();
+  errors.mockRestore();
 });
 
 it('says you must fight with the panel shut, once an ending is near', () => {

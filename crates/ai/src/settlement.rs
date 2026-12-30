@@ -491,8 +491,8 @@ impl Planner<'_> {
             .collect()
     }
 
-    /// The only team left with an original capital of its own, which wins it the game
-    /// (`scoring::holds_own_capital`). Which capitals stand now is public.
+    /// The only team left with an original capital of its own, if it has fought a rival: that wins
+    /// it the game (`scoring::holds_own_capital`). Which capitals stand now is public.
     fn last_capital(&self, titles: &Titles) -> Option<TeamId> {
         let v = self.view();
         let stands = |p: &PlayerPublic| {
@@ -509,7 +509,8 @@ impl Planner<'_> {
             .filter(|p| self.alive(p.team).next().is_some() && stands(p))
             .map(|p| p.team)
             .collect();
-        teams.first().copied().filter(|_| teams.len() == 1)
+        let holder = teams.first().copied().filter(|_| teams.len() == 1);
+        holder.filter(|t| crate::winchance::has_fought(v, *t))
     }
 
     /// Whether we may impose Peace on `enemy` this turn, so its offers and its answer don't matter.

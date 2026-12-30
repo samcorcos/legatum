@@ -141,6 +141,13 @@ pub struct Estimate {
     pub terms: Vec<(&'static str, i32)>,
 }
 
+/// Whether `team` has fought a rival, which every way to win asks for (`scoring::has_fought`).
+/// A hand-built view without standings counts as having fought.
+pub(crate) fn has_fought(view: &PlayerView, team: TeamId) -> bool {
+    let standing = view.standings.iter().find(|s| s.team == team);
+    standing.is_none_or(|s| s.fought)
+}
+
 impl WinFacts {
     pub fn of(view: &PlayerView) -> Self {
         let alive = |team: TeamId| view.players.iter().any(|p| p.team == team && p.alive);

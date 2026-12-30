@@ -79,7 +79,7 @@ export function RivalsTable({ view, model, relationOf, onOpen, observerPerspecti
         const folded = foldOf(row);
         if (folded) {
           if (row !== rows.find((r) => folded.includes(r))) return null;
-          return <div key={`unmet-fold-${row.target}`} className="rv-grid rv-row unmet rv-unmet-fold" role="row" data-testid="rivals-unmet-fold"
+          return <div key={`unmet-fold-${row.target}-${row.fought}`} className="rv-grid rv-row unmet rv-unmet-fold" role="row" data-testid="rivals-unmet-fold"
             aria-label={`${folded.length} empires not met yet: 0 of ${row.target} VP each${row.fought ? '' : `. ${NOT_FOUGHT}`}`}>
             <span className="rv-who" role="cell"><span className="rv-crests"><span className="rv-unknown" aria-hidden="true">?</span>{!row.fought && <NoFightMark />}</span><span className="rv-name-col"><span className="rv-name">{folded.length} empires</span></span></span>
             <span className="rv-num rv-vp" role="cell"><b>0</b><small>/{row.target}</small></span>

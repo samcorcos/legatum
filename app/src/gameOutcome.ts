@@ -42,11 +42,19 @@ export function winReason(winner: TeamTrack, tracks: TeamTrack[], holdTurns: num
   return `${name} had the most VP at the turn limit${passedOver ? ' among teams that had fought a rival' : ''}.`;
 }
 
+/** The most VP of a living team that has fought a rival (only those can win). */
+const bestFought = (tracks: TeamTrack[]) => Math.max(...tracks.filter((t) => t.alive && t.fought).map((t) => t.vp));
+
 /** Why nobody won: a team that never fought a rival cannot win. */
 function drawReason(tracks: TeamTrack[]): string {
   const living = tracks.filter((t) => t.alive), last = living[0];
-  if (!last || living.some((t) => t.fought)) return 'No team prevailed.';
-  return living.length === 1 ? 'The last empire standing never fought a rival, so nobody wins.' : 'Nobody had fought a rival by the turn limit, so nobody wins.';
+  if (!last) return 'No team prevailed.';
+  if (living.some((t) => !t.fought && t.vp >= bestFought(tracks))) {
+    if (living.length === 1) return 'The last empire standing never fought a rival, so nobody wins.';
+    return living.some((t) => t.fought) ? 'The leaders among teams that had fought a rival tied, so nobody wins.'
+      : 'No surviving team had fought a rival by the turn limit, so nobody wins.';
+  }
+  return 'No team prevailed.';
 }
 
 /** A game the players ended themselves; it may have been won before "One more turn". */
@@ -134,6 +142,8 @@ export function outcomeFor(view: PlayerView, tracks: TeamTrack[], { myId, defeat
         ? `${you} finished ${placeOf(tracks, mine)}${counted && winner.target === mine.target && winner.vp > mine.vp ? `, ${winner.vp - mine.vp} VP short` : ''}.${counted && !mine.fought && mine.vp >= winner.vp ? ` ${you} never fought a rival, so ${you === 'You' ? 'you' : 'it'} could not win.` : ''}`
         : defeated && eliminationRank
           ? `${you} stood ${eliminationRank.tied ? 'tied for ' : ''}${ordinal(eliminationRank.rank)} at elimination.`
+          : draw && !ended && mine.alive && !mine.fought && mine.vp > 0 && mine.vp >= bestFought(tracks)
+            ? `${you} had ${mine.vp} VP but never fought a rival, so ${you === 'You' ? 'you' : 'it'} could not win.`
           : null)
     : null;
   const kicker = defeated && eliminationTurn !== undefined ? `Eliminated on turn ${eliminationTurn}` : `Turn ${endTurn(view)}`;

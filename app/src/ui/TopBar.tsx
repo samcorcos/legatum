@@ -139,7 +139,7 @@ export function TopBar() {
   const shownTurn = endTurn(view);
   const turnTip = continued
     ? `After victory, VP and the turn limit no longer end play. ${CALENDAR_NOTE}`
-    : `${counted(Math.max(0, lastTurn - shownTurn), 'turn')} until turn ${lastTurn}, when the team with the most VP wins. ${CALENDAR_NOTE}`;
+    : `${counted(Math.max(0, lastTurn - shownTurn), 'turn')} until turn ${lastTurn}, when the most VP wins, among teams that have fought a rival. ${CALENDAR_NOTE}`;
   return (
     <header ref={bar} className="topbar" data-overlay-slot="top-bar">
       <div className="brand">

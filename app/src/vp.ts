@@ -24,7 +24,7 @@ export const hasFought = (s: Pick<TeamStanding, 'fought'>): boolean => s.fought 
 
 /** The rule on winning without a fight, for the race panel, the advisor and the alarms. */
 export const FIGHT_TO_WIN = 'Fight a rival to be able to win.';
-export const FIGHT_RULE = 'Any battle with another empire’s unit or city counts, whether you attack or defend. Barbarians don’t count.';
+export const FIGHT_RULE = 'You have fought once you deal or take damage in a battle with a rival’s unit or city, attacking or defending. Barbarians don’t count.';
 export const NOT_FOUGHT = 'Can’t win yet: has not fought a rival';
 
 export function vpProgress(vp: number, target: number): number {

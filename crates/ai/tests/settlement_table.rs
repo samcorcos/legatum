@@ -254,6 +254,25 @@ fn a_winner_imposes_the_peace_that_wins_the_game() {
     }
 }
 
+/// The last capital wins nothing for a team that has never fought, and both sides know it.
+#[test]
+fn a_last_capital_is_no_win_for_a_team_that_never_fought() {
+    for fought in [true, false] {
+        let mut w = last_capitals(war(4, TIRED, 2, 16, 2));
+        if !fought {
+            w.s.fought.remove(&TeamId(0));
+        }
+        let orders = brain(&w.s, A, AiDifficulty::Hard).orders(&player_view(&w.s, A));
+        let keeps_berlin = orders.iter().any(|o| {
+            matches!(o, Order::ProposeSettlement { cities, impose: true, .. } if cities.contains(&w.b[3]))
+        });
+        assert_eq!(keeps_berlin, fought, "A, fought: {fought}");
+        // B gets its towns back and loses its capital, with no better end in sight.
+        w.s.diplomacy.as_mut().unwrap().limited.tolls[0].countdown = None;
+        assert_eq!(signs(&w, B, A, &w.b[3..]), !fought, "B, fought: {fought}");
+    }
+}
+
 /// Points forgotten by the time an offer can be signed don't count against it, on either side.
 #[test]
 fn an_offer_counts_the_conquests_still_remembered_when_it_takes_effect() {

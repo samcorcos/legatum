@@ -397,9 +397,9 @@ fn finish(state: &mut GameState, winner: Option<TeamId>, reason: String, events:
 }
 
 /// Whether `team` has fought a rival, which every way to win asks for (Victory principle 7). One
-/// member's fight counts for the team. A team with no rival in the game has nobody to fight.
+/// member's fight counts for the team.
 pub fn has_fought(state: &GameState, team: TeamId) -> bool {
-    state.fought.contains(&team) || state.players.iter().all(|p| p.team == team)
+    state.fought.contains(&team)
 }
 
 /// Record the teams that fought a rival this turn: both sides of every battle between two teams in
@@ -600,19 +600,19 @@ fn check_victory(state: &mut GameState, events: &mut Vec<Event>) {
         let unfought = ranked.iter().find(|r| !has_fought(state, r.0)).map(|r| r.1);
         ranked.retain(|r| has_fought(state, r.0));
         let Some(&(team, vp, _)) = ranked.first() else {
-            let reason = "nobody had fought a rival by the turn limit".into();
+            let reason = "no surviving team had fought a rival by the turn limit".into();
             finish(state, None, reason, events);
             return;
         };
+        let among = if unfought.is_some_and(|most| most >= vp) {
+            " among teams that fought a rival"
+        } else {
+            ""
+        };
         if ranked.get(1).is_some_and(|r| r.1 == vp) {
-            let reason = format!("Draw at the turn limit: tied on {vp} VP");
+            let reason = format!("Draw at the turn limit: tied on {vp} VP{among}");
             finish(state, None, reason, events);
         } else {
-            let among = if unfought.is_some_and(|most| most >= vp) {
-                " among teams that fought a rival"
-            } else {
-                ""
-            };
             let reason = format!(
                 "{} has the most VP ({vp}) at the turn limit{among}",
                 team_label(state, team)

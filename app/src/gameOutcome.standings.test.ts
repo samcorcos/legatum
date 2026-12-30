@@ -37,20 +37,23 @@ describe('a team that never fought a rival', () => {
   // [vp, alive, fought] for you, P1 and P2.
   const end = (teams: [number, boolean, boolean][], winner: number | null) => {
     const v = { ...view(winner as number), winner,
-      players: players.map((p, t) => ({ ...p, alive: teams[t]![1] })),
+      players: players.map((p, t) => ({ ...p, faction: (['Sparta', 'Mongols', 'Aztecs'] as const)[t]!, alive: teams[t]![1] })),
       standings: teams.map(([vp, , fought], t) => ({ team: t, members: [t], vp, target: 10, fought })) } as unknown as PlayerView;
     const o = outcomeFor(v, buildTracks(v), { myId: 0, defeated: false, observer: false, holdTurns: 10, gameWon: winner === null ? undefined : 'P1 has the most VP (4) at the turn limit among teams that fought a rival' });
     return [o.title, o.reason, o.finish];
   };
   it('explains a loss with more VP than the winner', () => {
     expect(end([[7, true, false], [4, true, true], [2, true, true]], 1)).toEqual(['Defeat',
-      'The Aztecs had the most VP at the turn limit among teams that had fought a rival.', 'You finished 2nd. You never fought a rival, so you could not win.']);
-    expect(end([[3, true, true], [4, true, true], [2, true, false]], 1)).toEqual(['Defeat', 'The Aztecs had the most VP at the turn limit.', 'You finished 2nd, 1 VP short.']);
+      'The Mongols had the most VP at the turn limit among teams that had fought a rival.', 'You finished 2nd. You never fought a rival, so you could not win.']);
+    expect(end([[3, true, true], [4, true, true], [2, true, false]], 1)).toEqual(['Defeat', 'The Mongols had the most VP at the turn limit.', 'You finished 2nd, 1 VP short.']);
   });
   it('explains a draw', () => {
-    expect(end([[7, true, false], [4, true, false], [2, false, true]], null)).toEqual(['Draw', 'Nobody had fought a rival by the turn limit, so nobody wins.', null]);
-    expect(end([[7, true, false], [4, false, true], [2, false, true]], null)).toEqual(['Draw', 'The last empire standing never fought a rival, so nobody wins.', null]);
-    expect(end([[4, true, true], [4, true, true], [7, true, false]], null)).toEqual(['Draw', 'No team prevailed.', null]);
+    expect(end([[7, true, false], [4, true, false], [2, false, true]], null)).toEqual(['Draw', 'No surviving team had fought a rival by the turn limit, so nobody wins.', 'You had 7 VP but never fought a rival, so you could not win.']);
+    expect(end([[7, true, false], [4, false, true], [2, false, true]], null)).toEqual(['Draw', 'The last empire standing never fought a rival, so nobody wins.', 'You had 7 VP but never fought a rival, so you could not win.']);
+    const tied = 'The leaders among teams that had fought a rival tied, so nobody wins.';
+    expect(end([[4, true, true], [4, true, true], [7, true, false]], null)).toEqual(['Draw', tied, null]);
+    expect(end([[7, true, false], [4, true, true], [4, true, true]], null)).toEqual(['Draw', tied, 'You had 7 VP but never fought a rival, so you could not win.']);
+    expect(end([[1, true, false], [4, true, true], [4, true, true]], null)).toEqual(['Draw', 'No team prevailed.', null]);
   });
 });
 

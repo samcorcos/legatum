@@ -9,7 +9,7 @@
 //! capital as fewer rivals still hold one, and the last one wins the game.
 
 use crate::scripted::Planner;
-use crate::winchance::WinFacts;
+use crate::winchance::{WinFacts, has_fought};
 use legatum_core::view::{CityView, UnitView};
 use legatum_core::{AiDifficulty, Hex, Order, TeamId, UnitId, UnitKind};
 
@@ -92,10 +92,12 @@ impl Planner<'_> {
                 return 0;
             }
             let rivals_left = holders.len() as i32 - 2;
-            return if rivals_left <= 0 {
+            // A walk into a fallen capital is no battle, and a team that never fought can't win.
+            let fights = city.hp > 0 || has_fought(v, mine);
+            return if rivals_left <= 0 && fights {
                 WIN_VP
             } else {
-                (8 / (rivals_left + 1)).min(4)
+                (8 / (rivals_left.max(0) + 1)).min(4)
             };
         }
         // A fallen rival capital held by a third team: taking it back restores its founder.
@@ -553,6 +555,21 @@ mod tests {
             WIN_VP,
             "the last standing rival capital wins the game"
         );
+        let mut peaceful = v.clone();
+        peaceful.standings = vec![legatum_core::view::TeamStanding {
+            team: v.team_of(ME),
+            members: vec![ME],
+            vp: 0,
+            target: 10,
+            victory_hold: None,
+            fought: false,
+        }];
+        let mut fallen = enemy.clone();
+        fallen.hp = 0;
+        let price = |v: &PlayerView, c| planner(v, 1).capital_race_vp(c);
+        assert_eq!(price(&peaceful, &enemy), WIN_VP, "taking it is a battle");
+        assert_eq!(price(&peaceful, &fallen), 4, "walking in is not");
+        assert_eq!(price(&v, &fallen), WIN_VP);
         let mut broke = v.clone();
         fall(&mut broke, ME);
         assert_eq!(

@@ -145,10 +145,18 @@ fn the_turn_limit_ranks_only_teams_that_fought() {
     nobody.fought.clear();
     let (over, winner, reason) = judge(&mut nobody);
     assert_eq!((over, winner), (true, None));
-    assert_eq!(reason, "nobody had fought a rival by the turn limit");
+    assert_eq!(
+        reason,
+        "no surviving team had fought a rival by the turn limit"
+    );
     // A tie between teams that fought is still a draw, whatever the third has.
     score(&mut tied, 1, 2);
-    assert_eq!(judge(&mut tied).1, None);
+    let (_, winner, reason) = judge(&mut tied);
+    assert_eq!(winner, None);
+    assert_eq!(
+        reason,
+        "Draw at the turn limit: tied on 2 VP among teams that fought a rival"
+    );
 }
 
 #[test]
@@ -182,12 +190,16 @@ fn one_members_fight_counts_for_the_team_and_outlives_the_member() {
 #[test]
 fn the_vp_countdown_starts_only_after_the_first_fight() {
     let (mut s, ids) = seats(&[0, 1, 2]);
-    // Peaceful missions and a capital another empire had shot down to 0 HP, taken without a blow.
+    // Peaceful missions, and a walk into a capital another empire has shot down to 0 HP.
     s.setup.rule_experiments.vp_target = Some(7);
     score(&mut s, 0, 6);
-    own(&mut s, ids[1], 0);
-    assert_eq!(vp_total(&s, PlayerId(0)), 7);
+    s.cities.get_mut(&ids[1]).unwrap().hp = 0;
+    let taker = unit(&mut s, 0, UnitKind::Spearman, hex(9, 1));
+    goto(&mut s, taker, hex(10, 1));
     let (next, events) = resolve_turn(&s, &no_orders());
+    assert_eq!(next.cities[&ids[1]].owner, PlayerId(0));
+    assert_eq!(vp_total(&next, PlayerId(0)), 7);
+    assert!(next.fought.is_empty());
     assert!(next.vp_holds.is_empty());
     assert!(
         !events
@@ -204,9 +216,12 @@ fn the_vp_countdown_starts_only_after_the_first_fight() {
 }
 
 #[test]
-fn a_game_with_one_team_has_nobody_to_fight() {
-    let (s, _) = seats(&[0, 0]);
-    assert!(has_fought(&s, A));
+fn a_game_with_one_team_ends_in_a_draw() {
+    let (mut s, _) = seats(&[0, 0]);
+    assert!(!judge(&mut s).0);
+    s.turn = s.setup.turn_limit.unwrap();
+    let (over, winner, _) = judge(&mut s);
+    assert_eq!((over, winner), (true, None));
 }
 
 #[test]
