@@ -892,9 +892,6 @@ impl Game {
                 o,
                 Order::Action {
                     action: legatum_core::orders::Action::ChooseFreeTechs { .. }
-                } | Order::SetCityDisposition {
-                    disposition: legatum_core::provinces::CityDispositionChoice::Annex,
-                    ..
                 } | Order::Raze { razing: false, .. }
             )
         }) {
@@ -2037,6 +2034,32 @@ mod tests {
     use super::*;
     use serde_json::Value;
 
+    /// The Settler's preview says what the engine will do, and Automate is off beside governors.
+    #[test]
+    fn provinces_preview_the_next_city_and_switch_automate_off() {
+        let mut setup = GameSetup::all_ai(3);
+        setup.players[0].is_human = true;
+        let mut state = legatum_core::new_game(&setup);
+        let at = state.map.hex_at(state.map.len() / 2);
+        let (q, r) = (at.q, at.r);
+        let json =
+            |state: &legatum_core::GameState| to_json(&player_view(state, PlayerId(0))).unwrap();
+        assert_eq!(province_joins_json(&json(&state), q, r).unwrap(), "null");
+        state.setup.rule_experiments.provinces = true;
+        for c in state.cities.values_mut() {
+            c.build_automation = Some(legatum_core::CityBuildFocus::Economy);
+        }
+        let view = json(&state);
+        assert_eq!(province_joins_json(&view, q, r).unwrap(), "\"HandRun\"");
+        assert_eq!(
+            city_automation_orders_json(&view, "[]").unwrap(),
+            r#"{"orders":[],"unchosen_cities":[]}"#
+        );
+        state.player_mut(PlayerId(0)).provinces.hand_run = (900..905).map(CityId).collect();
+        let joins = province_joins_json(&json(&state), q, r).unwrap();
+        assert!(joins.starts_with(r#"{"NewProvince":{"name":""#), "{joins}");
+    }
+
     #[test]
     fn planning_views_drop_the_charts_a_player_sees() {
         let setup = GameSetup::standard(7, [Faction::Athens, Faction::Byzantium]);
@@ -2764,6 +2787,35 @@ mod tests {
                 if by_hand { Some(gold) } else { work }
             );
         }
+    }
+
+    /// Automate replaces only a project it chose itself (#4156).
+    #[test]
+    fn automate_leaves_a_project_the_player_picked() {
+        use legatum_core::{IndustryProject, ProductionItem};
+        for by_hand in [false, true] {
+            let (mut game, city, _, _) = automated_mission_city();
+            let gold = ProductionItem::Project {
+                project: IndustryProject::Gold,
+            };
+            let c = game.session.state.cities.get_mut(&city).unwrap();
+            c.producing = Some(gold);
+            c.last_auto_pick = (!by_hand).then_some(gold);
+            assert_eq!(sets_production(&ready(&mut game, &[]), city), !by_hand);
+        }
+        // Turning Automate on hands over whatever project is running.
+        let (mut game, city, _, _) = automated_mission_city();
+        let c = game.session.state.cities.get_mut(&city).unwrap();
+        c.producing = Some(ProductionItem::Project {
+            project: IndustryProject::Gold,
+        });
+        c.build_automation = None;
+        let on = Order::SetCityAutomation {
+            city,
+            focus: Some(legatum_core::CityBuildFocus::Economy),
+            picked: None,
+        };
+        assert!(sets_production(&ready(&mut game, &[on]), city));
     }
 
     #[test]
@@ -4191,6 +4243,10 @@ pub fn city_automation_orders_json(view_json: &str, orders_json: &str) -> Result
         orders: Vec::new(),
         unchosen_cities: Vec::new(),
     };
+    // Governors replace Automate.
+    if view.rule_experiments.provinces {
+        return to_json(&result);
+    }
     for city in view.cities.iter().filter(|c| c.owner == view.me) {
         let Some(detail) = city.detail.as_ref() else {
             continue;
@@ -4212,43 +4268,8 @@ pub fn city_automation_orders_json(view_json: &str, orders_json: &str) -> Result
         let replacing_automatic_tail = changing
             && detail.production_queue.len() == 1
             && detail.auto_queued == detail.production_queue.first().copied();
-        // A city frozen by the occupation lock, an unannexed outpost (Pending / Occupied), or an
-        // Annexed member managed by a Provincial Seat (without manual override) builds under its
-        // own rule or cannot build at all, so city automation never overrides or stalls Ready.
-        let province_managed_member = view.rule_experiments.provinces
-            && detail.disposition == legatum_core::CityDisposition::Annexed
-            && !orders
-                .iter()
-                .rev()
-                .find_map(|o| match *o {
-                    Order::SetProvinceSeat { city: id, active } if id == city.id => Some(active),
-                    _ => None,
-                })
-                .unwrap_or(detail.province_seat)
-            && detail.province_of.is_some_and(|seat_id| {
-                !orders
-                    .iter()
-                    .rev()
-                    .find_map(|o| match *o {
-                        Order::SetProvinceSeat { city: id, active } if id == seat_id => {
-                            Some(!active)
-                        }
-                        _ => None,
-                    })
-                    .unwrap_or(false)
-            })
-            && !orders
-                .iter()
-                .rev()
-                .find_map(|o| match *o {
-                    Order::SetCityProvinceOverride { city: id, manual } if id == city.id => {
-                        Some(manual)
-                    }
-                    _ => None,
-                })
-                .unwrap_or(detail.province_manual_override);
-        if detail.disposition != legatum_core::CityDisposition::Annexed
-            || province_managed_member
+        // An occupied city and one frozen by the occupation lock can't build.
+        if detail.occupied
             || detail.resistance > 0
             || city.occupation_lock.is_some()
             || (!detail.production_queue.is_empty() && !replacing_automatic_tail)
@@ -4277,7 +4298,11 @@ pub fn city_automation_orders_json(view_json: &str, orders_json: &str) -> Result
         }
         let next = match detail.producing {
             None => true,
-            Some(legatum_core::ProductionItem::Project { .. }) => true,
+            // A project the player picked runs until they change it. Turning Automate on is such a
+            // change: projects never finish, so the city would otherwise stay on it for good.
+            Some(legatum_core::ProductionItem::Project { .. }) => {
+                changing || detail.producing == detail.last_auto_pick
+            }
             Some(_) => detail.turns_to_complete == Some(1),
         };
         if !next {
@@ -4315,4 +4340,16 @@ pub fn city_automation_orders(view_json: &str, orders_json: &str) -> Result<Stri
     js(guard(|| {
         city_automation_orders_json(view_json, orders_json)
     }))
+}
+
+/// Where a city the viewer founds at (`q`, `r`) would go (`provinces::joins`), for the Settler's
+/// preview. JSON null when there is nothing to say.
+pub fn province_joins_json(view_json: &str, q: i32, r: i32) -> Result<String, String> {
+    let view = parse_planning_view(view_json)?;
+    to_json(&legatum_core::provinces::joins(&view, Hex::new(q, r)))
+}
+
+#[wasm_bindgen]
+pub fn province_joins(view_json: &str, q: i32, r: i32) -> Result<String, BindErr> {
+    js(guard(|| province_joins_json(view_json, q, r)))
 }

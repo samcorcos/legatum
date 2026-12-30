@@ -906,11 +906,8 @@ fn raze_aircraft_preserves_fog_when_free_tech_reveal_makes_raze_uncertain() {
                     founded_turn: 1,
                     resistance: 0,
                     razing: false,
-                    province_seat: false,
-                    province_programme: None,
-                    province_pattern: Vec::new(),
-                    province_manual_override: false,
-                    disposition: legatum_core::provinces::CityDisposition::Annexed,
+                    governor_pick: None,
+                    forge_declined: false,
                 },
             );
             for h in at.within(1) {
@@ -1483,11 +1480,8 @@ fn raze_aircraft_preserves_fog_under_egypt_royal_tomb_r14() {
                         founded_turn: 1,
                         resistance: 0,
                         razing: false,
-                        province_seat: false,
-                        province_programme: None,
-                        province_pattern: Vec::new(),
-                        province_manual_override: false,
-                        disposition: legatum_core::provinces::CityDisposition::Annexed,
+                        governor_pick: None,
+                        forge_declined: false,
                     },
                 );
                 for h in at.within(1) {
@@ -2052,11 +2046,8 @@ fn raze_confirmation_uses_planning_visibility_for_road_corridor_blockers_r16() {
                     founded_turn: 1,
                     resistance: 0,
                     razing: false,
-                    province_seat: false,
-                    province_programme: None,
-                    province_pattern: Vec::new(),
-                    province_manual_override: false,
-                    disposition: legatum_core::provinces::CityDisposition::Annexed,
+                    governor_pick: None,
+                    forge_declined: false,
                 },
             );
             for h in at.within(1) {
@@ -3430,7 +3421,7 @@ fn host_save_file_resumes_on_a_fresh_browser_and_loads_solo() {
     assert!(solo.is_ok(), "an online save is a normal engine save");
 }
 
-/// R18 Fog Control: Reconnecting a suspended incoming strategic-resource lease via outpost `Annex`
+/// R18 Fog Control: Reconnecting a suspended incoming strategic-resource lease by stopping a raze
 /// (with NO `ChooseFreeTechs` queued) must not disclose a supplier's hidden pillaged deposit
 /// through either local WASM (`player_raze_lost_aircraft_json`) or online `NetHost`
 /// (`ClientMessage::RazeAircraft`).
@@ -3445,7 +3436,6 @@ fn host_save_file_resumes_on_a_fresh_browser_and_loads_solo() {
 fn raze_confirmation_resumed_import_fog_control_r18() {
     use legatum_core::diplomacy::{ActiveResourceDeal, RelationState};
     use legatum_core::game::blank_game;
-    use legatum_core::provinces::{CityDisposition, CityDispositionChoice};
     use legatum_core::resources::Resource;
     use legatum_core::state::{Aircraft, BankedProduction, City, Map, PlayerSetup};
     use legatum_core::types::{CityId, ImprovementKind, ProductionItem, TeamId, Terrain, UnitKind};
@@ -3474,10 +3464,6 @@ fn raze_confirmation_resumed_import_fog_control_r18() {
                        p0_own_oil: bool,
                        home_fighters: usize,
                        dest_pop1_completes_fighter: bool| {
-        let rule_experiments = legatum_core::experiments::RuleExperiments {
-            provinces: true,
-            ..Default::default()
-        };
         let setup = GameSetup {
             seed: 1,
             width: 14,
@@ -3506,7 +3492,7 @@ fn raze_confirmation_resumed_import_fog_control_r18() {
             legacy_all_war: false,
             ai_alliances: false,
             barbarians: false,
-            rule_experiments,
+            rule_experiments: Default::default(),
             deals: true,
             industry: false,
         };
@@ -3578,11 +3564,8 @@ fn raze_confirmation_resumed_import_fog_control_r18() {
                     founded_turn: 1,
                     resistance: 0,
                     razing: false,
-                    province_seat: false,
-                    province_programme: None,
-                    province_pattern: Vec::new(),
-                    province_manual_override: false,
-                    disposition: CityDisposition::Annexed,
+                    governor_pick: None,
+                    forge_declined: false,
                 },
             );
             for h in at.within(1) {
@@ -3644,13 +3627,13 @@ fn raze_confirmation_resumed_import_fog_control_r18() {
             let o = s.cities.get_mut(&outpost).unwrap();
             o.resistance = 0;
             o.occupied_from = None;
-            o.disposition = CityDisposition::Occupied;
+            o.razing = true;
+            o.population = 3;
         }
         {
             let c = s.cities.get_mut(&dest).unwrap();
             c.resistance = 0;
             c.occupied_from = None;
-            c.disposition = CityDisposition::Annexed;
             if dest_pop1_completes_fighter {
                 c.population = 1;
                 c.producing = None;
@@ -3759,9 +3742,9 @@ fn raze_confirmation_resumed_import_fog_control_r18() {
         );
 
         let orders = vec![
-            Order::SetCityDisposition {
+            Order::Raze {
                 city: outpost_a,
-                disposition: CityDispositionChoice::Annex,
+                razing: false,
             },
             Order::BuyItem {
                 city: dest_a,
@@ -3812,9 +3795,9 @@ fn raze_confirmation_resumed_import_fog_control_r18() {
     {
         let (state, _home, dest, outpost, plane) = build_world(true, false, true, 2, false);
         let orders = vec![
-            Order::SetCityDisposition {
+            Order::Raze {
                 city: outpost,
-                disposition: CityDispositionChoice::Annex,
+                razing: false,
             },
             Order::BuyItem {
                 city: dest,
@@ -3840,9 +3823,9 @@ fn raze_confirmation_resumed_import_fog_control_r18() {
     {
         let (state, _home, dest, outpost, plane) = build_world(false, true, false, 4, false);
         let orders = vec![
-            Order::SetCityDisposition {
+            Order::Raze {
                 city: outpost,
-                disposition: CityDispositionChoice::Annex,
+                razing: false,
             },
             Order::BuyItem {
                 city: dest,
@@ -3878,9 +3861,9 @@ fn raze_confirmation_resumed_import_fog_control_r18() {
             serde_json::to_string(&player_view(&pillaged_oil, p0)).unwrap(),
             "pop-1 Fighter fog pair views must be byte-identical"
         );
-        let orders = vec![Order::SetCityDisposition {
+        let orders = vec![Order::Raze {
             city: outpost_a,
-            disposition: CityDispositionChoice::Annex,
+            razing: false,
         }];
         let mut with_raze = orders.clone();
         with_raze.insert(
@@ -3912,7 +3895,7 @@ fn raze_confirmation_resumed_import_fog_control_r18() {
         check_state(s).expect("R19 world must satisfy check_state");
     };
 
-    // 4. R19 Known delivery: post-Annex Fighter via SetProduction, SetProductionQueue, and BuyItem.
+    // 4. R19 Known delivery: a Fighter in the outpost via SetProduction, SetProductionQueue, and BuyItem.
     // Change (10,9) from Iron to Oil -> P1 shows 3 spare Oil and delivers all 3. Two existing
     // Fighters + outpost Fighter leave 0 Oil for Early Tank -> banked Settler completes -> dest
     // and incoming Fighter are destroyed. Picker must block (`available: false`), both previews
@@ -3962,9 +3945,9 @@ fn raze_confirmation_resumed_import_fog_control_r18() {
                     city: dest,
                     razing: true,
                 },
-                Order::SetCityDisposition {
+                Order::Raze {
                     city: outpost,
-                    disposition: CityDispositionChoice::Annex,
+                    razing: false,
                 },
                 outpost_order.clone(),
                 Order::BuyItem {
@@ -4011,9 +3994,9 @@ fn raze_confirmation_resumed_import_fog_control_r18() {
                 city: dest,
                 razing: true,
             },
-            Order::SetCityDisposition {
+            Order::Raze {
                 city: outpost,
-                disposition: CityDispositionChoice::Annex,
+                razing: false,
             },
             Order::BuyItem {
                 city: dest,
@@ -4042,7 +4025,7 @@ fn raze_confirmation_resumed_import_fog_control_r18() {
     }
 
     // 5. R19 Hidden delivery: byte-identical P0 views where P0's own 3 Oil covers 2 Fighters +
-    // post-Annex outpost Fighter, leaving Early Tank dependent on hidden P1 Oil delivery.
+    // an outpost Fighter, leaving Early Tank dependent on hidden P1 Oil delivery.
     {
         let (mut world_a, home_a, dest_a, outpost_a, plane_a) =
             build_world(false, false, true, 2, false);
@@ -4113,9 +4096,9 @@ fn raze_confirmation_resumed_import_fog_control_r18() {
                     city: dest_a,
                     razing: true,
                 },
-                Order::SetCityDisposition {
+                Order::Raze {
                     city: outpost_a,
-                    disposition: CityDispositionChoice::Annex,
+                    razing: false,
                 },
                 outpost_order.clone(),
                 Order::BuyItem {
@@ -4176,9 +4159,9 @@ fn raze_confirmation_resumed_import_fog_control_r18() {
                 city: dest_a,
                 razing: true,
             },
-            Order::SetCityDisposition {
+            Order::Raze {
                 city: outpost_a,
-                disposition: CityDispositionChoice::Annex,
+                razing: false,
             },
             Order::BuyItem {
                 city: dest_a,
@@ -4243,9 +4226,9 @@ fn raze_confirmation_resumed_import_fog_control_r18() {
                 city: dest,
                 razing: true,
             },
-            Order::SetCityDisposition {
+            Order::Raze {
                 city: outpost,
-                disposition: CityDispositionChoice::Annex,
+                razing: false,
             },
             Order::BuyItem {
                 city: dest,

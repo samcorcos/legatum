@@ -133,10 +133,9 @@ fn encode(order: &Order) -> Vec<i32> {
             panic!("numeric profiling tape does not encode settlements")
         }
         Order::PursueMission { .. }
-        | Order::SetProvinceSeat { .. }
-        | Order::SetProvinceProgramme { .. }
-        | Order::SetCityProvinceOverride { .. }
-        | Order::SetCityDisposition { .. } => {
+        | Order::SetProvinceFocus { .. }
+        | Order::RunByHand { .. }
+        | Order::DeclineForge { .. } => {
             panic!("numeric profiling tape does not encode province orders")
         }
     }

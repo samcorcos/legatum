@@ -5,7 +5,7 @@ import { chooseCapitalProduction } from './opening';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { listedGameName } from './listedName';
-import { setMapSeed } from './mapSeed';
+import { choosePeople, setMapSeed } from './mapSeed';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -27,12 +27,13 @@ async function expectTurn(page: Page, turn: number) {
   await expect(counter).toHaveText(String(turn));
 }
 
-async function startSolo(page: Page, seed: string) {
+async function startSolo(page: Page, seed: string, people?: string) {
   await page.goto('/?client=wasm');
   await expect(page.getByRole('heading', { name: 'Legatum', exact: true })).toBeVisible();
   await page.getByRole('button', { name: /^Single Player/ }).click();
   await expect(page.getByRole('heading', { name: 'Single Player', exact: true })).toBeVisible();
   await configureLobby(page, seed);
+  if (people) await choosePeople(page, people);
   await page.getByRole('button', { name: /^Start game/ }).click();
   await expectTurn(page, 1);
 }
@@ -62,8 +63,8 @@ async function autosave(page: Page): Promise<{ client: string; turn: number; gam
 // Longest test first so parallel workers overlap it with shorter specs instead of stranding one worker.
 test('Research: an ordered queue advances through saved turns', async ({ page }, testInfo) => {
   test.setTimeout(120_000);
-  // Use the ordinary six-turn opening below. A wonder granting 50 Science would skip the queue's first saved turn.
-  await startSolo(page, '424243');
+  // Use the ordinary six-turn opening below. A wonder granting 50 Science would skip the queue's first saved turn: Athens finds one on turn 2 from this seed.
+  await startSolo(page, '424242', 'Switzerland');
   await chooseCapitalProduction(page);
   await endTurn(page, 2);
   if (await page.getByRole('button', { name: 'Close report', exact: true }).isVisible()) await page.getByRole('button', { name: 'Close report', exact: true }).click();
@@ -114,7 +115,7 @@ test('Research: an ordered queue advances through saved turns', async ({ page },
 
 test('Single Player: choose capital production and play six turns with VP visible', async ({ page }) => {
   test.setTimeout(90_000);
-  await startSolo(page, '424242');
+  await startSolo(page, '424242', 'Switzerland');
   const first = await chooseCapitalProduction(page);
   await revealSidebar(page, 'turn-more');
   await expect(page.getByRole('button', { name: /^Pending orders/ })).toContainText('1');
