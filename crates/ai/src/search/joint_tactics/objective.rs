@@ -91,7 +91,7 @@ pub fn plan(
             u.pos,
             city.pos,
             |from, to| {
-                if foreign_city(view, to)
+                if foreign_city(view, to, target)
                     || !view.can_step_borders(me, u.kind, from, to)
                     || view
                         .units
@@ -309,6 +309,16 @@ pub fn plan(
             options.push(("direct", direct))
         }
     }
+    // The locked guard is outside the roster, so the member loss budget
+    // alone cannot recognise a lethal volley against the occupation.
+    let needs_relief = defend
+        && city.occupation_lock.is_some()
+        && view.units.iter().any(|u| {
+            u.owner == me
+                && u.pos == city.pos
+                && u.occupation_lock.is_some()
+                && legatum_core::forecast::visible_volley_kills(view, city, u)
+        });
     if defend && city.occupation_lock.is_some() {
         for (i, &unit) in theater.units.iter().enumerate() {
             if arena.state.units[&unit].pos.distance(center)
@@ -369,6 +379,14 @@ pub fn plan(
             }
         }
         if !defend && orders.iter().all(|o| matches!(o, Order::SkipUnit { .. })) {
+            continue;
+        }
+        if needs_relief
+            && !orders.iter().any(|o| {
+                matches!(o,
+            Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } if *to == center)
+            })
+        {
             continue;
         }
         let legal = |o: &Order| {
@@ -556,7 +574,7 @@ fn turn_move(
         if attack && !data::attacks_in_melee(u.kind) {
             break;
         }
-        if foreign_city(view, to) {
+        if foreign_city(view, to, target) {
             break;
         }
         steps.push(arena.to_arena(to)?);
@@ -610,10 +628,10 @@ fn block_bystanders(view: &PlayerView, arena: &mut Arena) {
     }
 }
 
-fn foreign_city(view: &PlayerView, to: Hex) -> bool {
+fn foreign_city(view: &PlayerView, to: Hex, target: CityId) -> bool {
     view.cities
         .iter()
-        .any(|c| c.pos == to && !view.same_team(view.me, c.owner) && !view.at_war(view.me, c.owner))
+        .any(|c| c.pos == to && c.id != target && !view.same_team(view.me, c.owner))
 }
 
 #[cfg(test)]
@@ -657,6 +675,8 @@ mod tests {
         assert_eq!(path.last(), Some(to));
         assert!(!path.contains(&v.units[1].pos));
         assert!(!path.contains(&v.cities[1].pos));
+        v.cities[1].owner = ENEMY;
+        assert_eq!(plan(&v, CITY, &[SOLDIER], 0).unwrap().orders, p.orders);
     }
 
     #[test]
