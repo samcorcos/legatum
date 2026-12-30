@@ -227,6 +227,17 @@ it('lands every blow on the painted clock at the painted position', () => {
   expect([300, 440, 750].map(t => { const row = one(f.at(t), 4)!; return [row.clip, row.progress]; })).toEqual([[HIT, 0], [HIT, 0], [HIT, 0.5]]);
 });
 
+it('lets a rider go over toward the player, whichever way the table is turned, and never changes the side as he falls', () => {
+  const f = frame(plan(), 0), seen = (t: number, turn: number) => { const input = f.at(t); return { ...input, cam: { ...input.cam, table: { lean: 50, turn } } } as RenderInput; };
+  // Shot from the west, he faces west. His left is toward the player, until the table is turned right round.
+  for (const [turn, left] of [[0, 1], [60, 1], [180, 0], [-130, 0]] as const) {
+    const p = player();
+    p.show(seen(700, turn));
+    expect(p.show(seen(760, turn)).get(6)!.total, `turned ${turn}`).toBe(left);
+    expect(p.show(seen(900, turn + 180)).get(6)!.total, `turned ${turn}, then round`).toBe(left);
+  }
+});
+
 atEveryPace('drops the fallen when their blow lands, lets them lie, and fades them and their banner together', () => {
   const f = frame(plan(), 0), { lies, gone } = fallTimes(pace), banner = (t: number) => f.at(t).ghosts!.find(g => g.unit.id === 6)!.alpha;
   expect(one(f.at(739), 6)!.clip).not.toBe(FALL);
