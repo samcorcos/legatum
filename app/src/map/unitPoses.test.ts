@@ -4,7 +4,7 @@ import { hexAt, hexToPixel } from '../hex';
 import type { Event, UnitView } from '../types';
 import { buildCombatPlan, DEATH_MS, fallTimes, FLAT_PACE, fxUnits, lungeTimes, SOLID_PACE, world, type CombatPlan } from './combatFx';
 import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, townStack } from './grid';
-import type { RenderInput } from './render';
+import { defenderAtContact, type RenderInput } from './render';
 import { POSE_WIDTH } from './poseWidth';
 import { pieceHeight, pieceSpot, restingBadges } from './tableMarks';
 import { tableStandIn } from './tableStandIn';
@@ -1288,4 +1288,20 @@ it('leaves the winner time for the next wind-up', () => {
   expect(start.x).toBeCloseTo(pt(34).x, 4);
   expect([start.clip, start.progress]).toEqual([STRIKE, 0]);
   expect(one(f.at(next), 1)!.progress).toBe(Math.fround(0.35));
+});
+
+it('only aims at the visible defender, even beside a hidden one or after a cached lookup', () => {
+  const shot = { ...plan().shots[1]!, target: 4, to: pt(38), fieldCannon: true as const };
+  const f = frame(bare({ shots: [shot] }), shot.launch + shot.flight, view => {
+    view.units.push(unit(10, 'Tank', 1, 39));
+    view.tiles[39]!.visible = false;
+  });
+  const shown = player().show(f);
+  expect(shown.has(10)).toBe(false);
+  const input = { ...f, modeledUnits: shown };
+  const visible = defenderAtContact(input, shot);
+  expect(visible?.x).toBeCloseTo(shown.get(4)!.x);
+  expect(defenderAtContact(input, { ...shot, target: 10 })).toBeNull();
+  expect(defenderAtContact({ ...input, modeledUnits: new Map() }, shot)).toBeNull();
+  expect(defenderAtContact({ ...input, view: { ...f.view, me: 1 } }, shot)).toBeNull();
 });
