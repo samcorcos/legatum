@@ -2292,6 +2292,7 @@ fn an_aircraft_and_the_fallen_fade_over_the_land() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
+    let mut wrong = vec![];
     for (kind, clip) in [
         ("JetBomber", 8.),
         ("Spearman", 4.),
@@ -2299,20 +2300,26 @@ fn an_aircraft_and_the_fallen_fade_over_the_land() {
         ("Tank", 4.),
         ("MechanisedInfantry", 4.),
     ] {
-        let [gone, last, half, whole] = [1., 0.95, 0.5, 0.].map(going(&gpu, kind, clip));
+        let [gone, last, late, half, whole] = [1., 0.95, 0.9, 0.5, 0.].map(going(&gpu, kind, clip));
         let (mut seen, mut off, mut even, mut left) = (0, 0., 0, 0.);
         let (mut all, mut between) = (0, 0);
-        let steps = last.pixels().zip(half.pixels().zip(whole.pixels()));
-        for ((x, y, a), (z, (b, c))) in gone.enumerate_pixels().zip(steps) {
-            // Who fell is measured on his stand: his shadow beside it goes sooner than he does.
-            let on = clip == 8. || (130..190).contains(&x) && (128..164).contains(&y);
+        for (x, y, a) in gone.enumerate_pixels() {
             for i in 0..3 {
-                let [a, z, b, c] = [a, z, b, c].map(|p| f32::from(p.0[i]));
+                let [a, z, l, b, c] = [
+                    a,
+                    last.get_pixel(x, y),
+                    late.get_pixel(x, y),
+                    half.get_pixel(x, y),
+                    whole.get_pixel(x, y),
+                ]
+                .map(|p| f32::from(p.0[i]));
                 if (a - c).abs() > 60. {
                     let share = (b - a) / (c - a);
                     all += 1;
                     between += usize::from((-0.15..1.15).contains(&share));
-                    if on {
+                    // The shade on him and beside him goes sooner than he does. Late in the fade there is none, and the tenth of him
+                    // that shows then tells how bright he is without it. He is measured where that is no brighter than he was whole.
+                    if a + 10. * (l - a) - c < 25. {
                         seen += 1;
                         off += share;
                         left += (z - a) / (c - a);
@@ -2321,17 +2328,21 @@ fn an_aircraft_and_the_fallen_fade_over_the_land() {
                 }
             }
         }
-        assert!(seen > 500, "{kind}: {seen}");
-        let [share, left] = [off, left].map(|sum| sum / seen as f32);
+        let [share, left] = [off, left].map(|sum| sum / seen.max(1) as f32);
         eprintln!(
             "drew a {kind}: {seen} values differ, half gone shows {share}, nearly gone {left}, {even} alike, {between} of {all} between"
         );
-        assert!((0.35..0.65).contains(&share), "{kind}: {share}");
         // Nothing is left to go out from one frame to the next.
-        assert!(left < 0.15, "{kind}: {left}");
-        assert!(even * 100 > seen * 90, "{kind}: {even} of {seen}");
-        assert!(between * 100 > all * 95, "{kind}: {between} of {all}");
+        if seen < 500
+            || !(0.35..0.65).contains(&share)
+            || left > 0.15
+            || even * 100 < seen * 90
+            || between * 100 < all * 95
+        {
+            wrong.push(kind);
+        }
     }
+    assert!(wrong.is_empty(), "{wrong:?}");
 }
 
 /// The shadow of one who fell goes with him, a little at a time, and what is left of it never lies as a dark patch on what the
@@ -2348,7 +2359,8 @@ fn the_shadow_of_the_fallen_neither_jumps_nor_shows_through_him() {
         k * k * (3. - 2. * k)
     };
     let sum = |p: &image::Rgba<u8>| p.0[..3].iter().map(|&v| f32::from(v)).sum::<f32>();
-    for kind in ["Horseman", "Tank", "MechanisedInfantry"] {
+    let mut wrong = vec![];
+    for kind in ["Spearman", "Horseman", "Tank", "MechanisedInfantry"] {
         let mut draw = going(&gpu, kind, 4.);
         let shots: Vec<_> = (0..=frames).map(|k| draw(share(k))).collect();
         let (whole, gone, last) = (&shots[0], &shots[frames], draw(0.95));
@@ -2363,7 +2375,6 @@ fn the_shadow_of_the_fallen_neither_jumps_nor_shows_through_him() {
                 shade.push((x, y, a, c));
             }
         }
-        assert!(body.len() > 500 && shade.len() > 500, "{kind}");
         let at = |k: usize, (x, y, a, c): (u32, u32, f32, f32)| {
             (a - sum(shots[k].get_pixel(x, y))) / (a - c)
         };
@@ -2376,11 +2387,15 @@ fn the_shadow_of_the_fallen_neither_jumps_nor_shows_through_him() {
             patch = patch.max(dark.count() as f32 / body.len() as f32);
         }
         eprintln!(
-            "drew a {kind}: its shadow goes by {most} in one frame at most, and lies on {patch} of it"
+            "drew a {kind}: its shadow goes by {most} in one frame at most, and lies on {patch} of it, {} and {} places",
+            body.len(),
+            shade.len()
         );
-        assert!(most < 0.35, "{kind}: {most}");
-        assert!(patch < 0.05, "{kind}: {patch}");
+        if body.len() < 500 || shade.len() < 500 || most > 0.35 || patch > 0.05 {
+            wrong.push(kind);
+        }
     }
+    assert!(wrong.is_empty(), "{wrong:?}");
 }
 
 /// A blow rolls a boat as far on a stopped clock and too far off for the swell as it does on the swell.
