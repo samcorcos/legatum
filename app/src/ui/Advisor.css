@@ -76,6 +76,8 @@
 
 /* What he says, as a bubble whose tail comes from his mouth. How it works is one question away. */
 .advisor-card:not(.beside) .advisor-show { display: none; }
+/* One filled button: Got it, where there is one. */
+.advisor-show:has(~ .btn.primary) { border-color: var(--accent); background: var(--panel); color: var(--accent); box-shadow: none; outline: none; }
 .advisor-card.beside .advisor-seal, .advisor-card.beside .advisor-detail.told, .advisor-card.beside:not(.welcome) .advisor-off { display: none; }
 .advisor-card.beside { width: 386px; padding: 13px 17px 12px; border: 1px solid var(--rule-2); border-radius: 7px; }
 .advisor-card.beside.slim { width: 332px; }

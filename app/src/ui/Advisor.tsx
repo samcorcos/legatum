@@ -277,7 +277,7 @@ export type AdvisorPlacement =
   | { readonly kind: 'in-dialog'; readonly rect: DialogBox | null }
   | { readonly kind: 'in-placement'; readonly rect: PlacementBox | null }
   | { readonly kind: 'desktop'; readonly top: number | null; readonly left: number | null;
-    /** Speaking as a bubble from the figure, drawn large, or small where the large one would cover what he is talking about. */ readonly beside?: 'large' | 'small'; /** A narrower bubble, where a panel is open. */ readonly slim?: boolean; /** Over the minimap, because the card would cover a panel too. */ readonly loose?: boolean;
+    /** Speaking as a bubble from the figure, drawn large, or small where the large one would cover what he is talking about. */ readonly beside?: 'large' | 'small'; /** A narrower bubble, where a panel is open. */ readonly slim?: boolean; /** Over the minimap, because the card would cover a panel, or him. */ readonly loose?: boolean;
     /** The card had to stand where he does: his face on it speaks for him. */ readonly over?: boolean };
 
 export type AdvisorPlacementMode = AdvisorPlacement['kind'];
@@ -931,8 +931,10 @@ export function Advisor() {
         if (nextLeft === null && slot < centre) nextLeft = slot + box.width / 2;
         const full = new DOMRect((nextLeft ?? innerWidth / 2) - box.width / 2, next ?? home, box.width, box.height);
         const screen = readScreen(), man = screen && stageLayout('rest', screen).figure;
-        nextPlacement = (!was.beside && cardCovers(panels, full) ? bubble(true) : null)
-          ?? { kind: 'desktop', top: next, left: nextLeft, ...(man && cardCovers([new DOMRect(man.left, man.top, man.width, man.height)], full) && { over: true }) };
+        const over = !!man && cardCovers([new DOMRect(man.left, man.top, man.width, man.height)], full);
+        // Give up the minimap before a panel, and in a full-size window before the man himself.
+        nextPlacement = (!was.beside && (cardCovers(panels, full) || over && innerWidth > 960) ? bubble(true) : null)
+          ?? { kind: 'desktop', top: next, left: nextLeft, ...(over && { over }) };
         // The map can start to move just after the choice and push the full card over the open panel. Choose again once it
         // rests, unless the strip was already tried here and its text did not fit.
         const pushed = tried.current !== layout && !panning && cardCovers(panels, full);
