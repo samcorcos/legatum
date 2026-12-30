@@ -146,6 +146,18 @@ All brains implement `Brain` (`crates/ai/src/lib.rs`): `orders(&mut self, &Playe
 | Tunable parameters | `params.rs` | `AiParams` is a JSON file of decision knobs. It cannot express rules, costs or vision. |
 | Benchmark opponents | `proxy*.rs` | Fixed scripted policies modelled on human play, used as reference opponents by the runner. |
 
+### What the AI can see and do
+
+The game offers three AI levels: Easy, Normal and Hard. For all three:
+
+- **Same view.** An AI seat is given a `PlayerView`, the fogged view a player in that seat would see, and returns orders (`Brain` in `crates/ai/src/lib.rs`, `Session::ai_orders` in `crates/wasm/src/session.rs`). What it remembers about rivals is built from its own earlier views.
+- **Same rules.** AI difficulty changes decisions only. Map setup gives rival human players extra room where possible. No level changes yields, costs, combat strength, starting units or sight.
+- **The level changes decisions only** (`crates/ai/src/difficulty.rs`). Easy keeps smaller armies, attacks only with a big edge and lets about one planned order in five lapse. Hard keeps a bigger army, adds strategic plans (`crates/ai/src/plan.rs`), and runs a search stack that commits to a victory plan, searches joint army moves on contested fronts on the real engine, and scores positions with a fitted value function, all from the seat's own fogged view (`SearchConfig::live_hard` for live games and `SearchConfig::fast_hard` for headless sims in `crates/ai/src/search/mod.rs`).
+
+Two research tools in this repository can read the full game state: a search diagnostic in the simulator, and the battle-study code that produces training data for future AIs. Each needs its own setup flag, which no player level sets. The simulator can also run Hard with a forward search that plays candidate plans on the real engine from the seat's own fogged view.
+
+AI strength is measured. A change to the Hard AI merges only after it plays recorded human wins, checked into the repository, and is no worse than the current AI at stopping the human's early conquests and at keeping pace in the city race, with some of the games held back from tuning (see [the human gate](docs/sim-results/human-bench/README.md)). It is not yet as good as a strong human.
+
 ## The simulation runner and scenarios
 
 `crates/sim` builds `legatum-sim` (`src/main.rs`; `--help` lists every flag). It plays AI-only games in parallel with rayon, one game per task, using the same `Session` as the app. Typical outputs are markdown and JSON reports (win rates by faction, pacing, telemetry modules such as `hold_telemetry.rs` and `opponent_telemetry.rs`), optional order tapes (`--tape-out`) and replays. Other modes: `--determinism`, `--proxy` (a human-proxy benchmark seat), `--duel-matrix`, `--search`, `--ai-params`, `--replay` and `--tape-in`. Larger studies live in `crates/sim/examples/`, such as `audit_states.rs`, `combat_lab.rs`, and `rush_ladder.rs`, which the scripts in `tools/sim/` wrap.

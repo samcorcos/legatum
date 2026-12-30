@@ -1,6 +1,6 @@
 # Training a Deterministic Neural Tactical AI on Cloud GPUs
 
-> **Status:** Both neural models described below are **offline experiments**, not part of the shipped browser AI yet. On `master` today, `crates/ai/src/search/value_fn.rs` is an opt-in 18-feature fixed-point logistic evaluator (`#765`), while the 19-input quantized MLP refit is in Draft PR `#1120` (`#1103`) and the Entity-Attention tactical Transformer is tracked in `#1122`.
+> **Status:** Both neural models described below are **offline experiments**, not part of the shipped browser AI yet. On `master` today, `crates/ai/src/search/value_fn.rs` is an opt-in 18-feature fixed-point logistic evaluator (`#765`), while the 19-input quantized MLP refit is in PR `#1120` (`#1103`) and the Entity-Attention tactical Transformer is tracked in `#1122`.
 
 One of Legatum's core design rules is that **the AI never cheats**: Easy, Normal, and Hard get no extra yields, no cheaper units, no combat bonuses, and no extra sight. A harder AI has to *decide better* — while still running deterministically in the browser (WebAssembly) in milliseconds per turn.
 
@@ -17,7 +17,7 @@ When people think of "ML for a 4X game," the first instinct is end-to-end reinfo
 
 Instead, we split our offline learning work into two bounded components designed to plug into the deterministic Rust engine:
 
-1. **Position Value Evaluator (`#1103`, Draft PR `#1120`):** On `master`, `crates/ai/src/search/value_fn.rs` is an opt-in 18-feature fixed-point logistic regression. Our offline GPU experiment tests replacing its linear dot product with a compact quantized MLP (`19 -> 64 -> 32 -> 1`, ~3,400 `i32` weights) trained on self-play game snapshots to predict win probability from `PlayerView` features (~13 seconds to train on an L4 GPU once data is generated).
+1. **Position Value Evaluator (`#1103`, PR `#1120`):** On `master`, `crates/ai/src/search/value_fn.rs` is an opt-in 18-feature fixed-point logistic regression. Our offline GPU experiment tests replacing its linear dot product with a compact quantized MLP (`19 -> 64 -> 32 -> 1`, ~3,400 `i32` weights) trained on self-play game snapshots to predict win probability from `PlayerView` features (~13 seconds to train on an L4 GPU once data is generated).
 2. **Bounded Tactical Combat Policy (`#1122`, offline experiment):** Where Hard AI actually loses to humans is *fighting wars* — feeding units piecemeal into city fire, ignoring exposed shooters, failing to surround cities, or letting wounded units die. A local siege or border clash lasts 1–12 turns with 10–16 visible entities and dense combat feedback. That is the exact sweet spot for GPU RL.
 
 ---

@@ -1,7 +1,7 @@
 # Contributing to Legatum
 
-Thanks for looking. Legatum is a historical 4X on a hex map: a deterministic Rust engine, scripted AI,
-a headless simulation runner, and a React/TypeScript UI that runs the same engine as WASM in the browser,
+Thanks for looking. Legatum is a historical 4X on a hex map: a deterministic Rust engine, an AI that
+plays by the player's rules, a headless simulation runner, and a React/TypeScript UI that runs the same engine as WASM in the browser,
 including the host of an online game.
 
 Anyone may open an issue or a pull request. The maintainer, Sam Corcos, decides what merges. The project
@@ -43,6 +43,10 @@ nvm use                                # or install Node.js 22 by another method
 scripts/build-wasm.sh                  # the engine as WASM -> app/src/wasm-pkg (git-ignored)
 cd app && npm ci && npm run dev        # the game at http://localhost:5173
 ```
+
+The first engine build compiles the whole Rust engine with full optimisation and often takes 5 to 15 minutes; later builds
+are much faster. `scripts/build-wasm.sh --dev` gives a slower-running engine sooner. If the build fails while downloading
+`wasm-opt`, run `LEGATUM_WASM_NO_OPT=1 scripts/build-wasm.sh` to skip that step.
 
 Other entry points:
 
