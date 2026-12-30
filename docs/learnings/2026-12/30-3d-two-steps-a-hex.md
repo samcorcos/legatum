@@ -16,3 +16,6 @@
   show at the hem. Hung on the hips alone, the figure glides. Look at it in the running game: from that height the first gown, whose hem lay
   near the stone and reached past the toes, hid every step. A hem 1.8 higher and 1.6 narrower in front shows a foot at each one. The fall then needs its feet brought together, or a leg sticks out.
 - Near the ground, count a heel that is up by 3 degrees as flat. Otherwise the foot rocks from one row to the next and floats between them.
+- **The game draws the middle copy of a figure, even at the closest zoom.** Check a new walk in that copy, not only in the near one. A longer step
+  carried a loose triangle of the Settler's old skirt out through her new one, at the front, and only the middle copy had it. The old walk
+  had hidden it. Ask a depth test which triangle is drawn at the bad spot before reshaping the cloth: three new gowns did nothing.
