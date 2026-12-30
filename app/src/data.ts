@@ -822,7 +822,7 @@ export function availableToPlayer(faction: Faction, item: ProductionItem, indust
 
 /** The building families named in effect lines. Only the Workshop family changes with the faction: Germany's Forge is the Ruhr Foundry. */
 const FAMILY_NAMES: Record<string, string> = {
-  Granary: 'Granary and Mill', Library: 'Library, University and Research Lab', Market: 'Market and Bank',
+  Granary: 'Granary and Mill', Library: 'Library, University and Research Lab', Market: 'Market and Bank', Bank: 'Bank and Stock Exchange',
   University: 'University and Research Lab',
 };
 export const familyNames = (faction: Faction | undefined, family: string): string =>
@@ -830,7 +830,7 @@ export const familyNames = (faction: Faction | undefined, family: string): strin
 /** Player-facing wording of core's effect lines: "+1 Food for each Granary and Mill" (not "family"), the viewer's own building names. Core names the standard units; the Mongols' Cataphract is the Keshig: Horsemen upgrade into it, and its own upgrade drops the bow. */
 const factionEffectLabel = (faction: Faction, label: string): string => {
   const text = label
-    .replace(/^\+1 (\w+) per (Granary|Workshop|Library|Market|University) family$/, (_, y: string, b: string) => `+1 ${y} for each ${familyNames(faction, b)}`)
+    .replace(/^\+1 (\w+) per (Granary|Workshop|Library|Market|Bank|University) family$/, (_, y: string, b: string) => `+1 ${y} for each ${familyNames(faction, b)}`)
     .replace(/^Every city claims its best available ring-2 tile$/, 'Each city claims its best tile 2 tiles out')
     .replace(/^Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil$/, 'Stealth aircraft use Silicon instead of Oil');
   return faction === 'Mongols'
