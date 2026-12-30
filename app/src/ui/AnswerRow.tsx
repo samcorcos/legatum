@@ -1,9 +1,9 @@
 // An offer or a call to arms in Diplomacy's list, in one line: who offers what, by when to answer, and Answer, which
 // opens it full screen (celebrate/AnswerTable.tsx). Once answered it is a ready line with Cancel.
-import { counterTo, incomingCalls, offerEnding, plannedByTeammate, proposalCounterparty, sameDiplomaticAction, treatyLabel } from '../diplomacy';
+import { counterTo, incomingCalls, offerEnding, plannedByTeammate, proposalCounterparty, sameDiplomaticAction } from '../diplomacy';
 import { callHeadline, callOutlook, endingText, offerHeadline, queuedCallText, treatyName } from '../diplomacyTerms';
 import { empireMembers, empireTitle } from '../empires';
-import { withThe } from '../resources';
+import { demandName, queuedOffer } from '../limitedWars';
 import { useGame } from '../store';
 import { playerInk } from '../theme';
 import type { Order, PlayerView } from '../types';
@@ -30,15 +30,15 @@ export function AnswerRow({ id, view, forecastView, orders, current }: {
   const ending = p && offerEnding(view, forecastView.diplomacy.queued, p);
   const ended = ending ? `${endingText(ending, empireTitle(view, team), plannedByTeammate(forecastView, ending))}. You don’t need to reply.` : outlook?.ended ? outlook.line : null;
   const lapses = !!accepting && !!ended;
-  const name = counter && !reply ? `${treatyLabel(counter.type === 'ProposeTreaty' ? counter.kind : 'Peace')} counter-offer to ${withThe(empireTitle(view, team))}`
-    : call ? queuedCallText(!!accepting, call, view) : `${accepting ? 'Accept' : 'Decline'} ${treatyName(p!)}`;
+  const name = counter && !reply ? queuedOffer(view, counter, true).name
+    : call ? queuedCallText(!!accepting, call, view) : `${accepting ? 'Accept' : 'Decline'} ${demandName(view, p!) ?? treatyName(p!)}`;
   const cancel = () => useGame.getState().editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, queued!)));
   return <article className="diplomacy-item answer-row" data-testid="answer-row" aria-labelledby={`offer-${id}`} style={{ ['--empire' as string]: playerInk(empireMembers(view, team)[0]?.id) }}>
     <EmpireMark view={view} team={call ? team : p!.from} size={30} />
     <div className="answer-row-text">
       <h4 id={`offer-${id}`}>{call ? <Icon name="unit-spearman" size={18} /> : <TreatyEmblem kind={p!.kind ?? 'Peace'} size={18} />}{call ? callHeadline(call, view) : offerHeadline(p!, view)}</h4>
       {queued ? <QueuedDiplomacyLine name={name} testId="diplomacy-queued" focus={just} lapses={lapses} onCancel={cancel}>
-        {lapses ? 'won’t happen.' : counter && !reply ? 'sent when you end the turn. Their offer then ends.' : 'when you end the turn.'}
+        {lapses ? 'won’t happen.' : counter && !reply ? `${queuedOffer(view, counter, true).when.replace(/\.$/, '')}. Their offer then ends.` : 'when you end the turn.'}
       </QueuedDiplomacyLine>
         : <p role={ended ? 'status' : undefined}>{ended ?? `${outlook?.line ? `${outlook.line} ` : ''}Answer by turn ${call?.respond_by ?? p!.respond_by}`}</p>}
       {queued && ended && <p role="status">{ended}</p>}

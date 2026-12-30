@@ -2257,8 +2257,9 @@ fn people_stand_still_on_a_stopped_clock_and_never_jump() {
     }
 }
 
-/// Whatever goes fades whole over the land behind it: an aircraft in the air without its stone, and one who fell with it. Half
-/// gone every part of it shows by half, so that no leg, shield or stone outlasts the rest, and gone it leaves nothing.
+/// Whatever goes fades whole over the land behind it: an aircraft in the air without its stone, and one who fell with it. Three
+/// quarters gone every part of it shows by a quarter, so that no leg, shield or stone outlasts the rest, and gone it leaves nothing.
+/// Sooner than that, what is left of his shadow darkens the land that shows through him, and a dark tank seems more than half there.
 #[test]
 fn an_aircraft_and_the_fallen_fade_over_the_land() {
     let Some(gpu) = gpu() else {
@@ -2295,10 +2296,10 @@ fn an_aircraft_and_the_fallen_fade_over_the_land() {
             assert_eq!(board.pose_units(&row), [1]);
             gpu.picture_at(&mut board, [320, 240], 0.)
         };
-        let [gone, last, half, whole] = [1., 0.95, 0.5, 0.].map(&mut draw);
+        let [gone, last, faint, whole] = [1., 0.95, 0.75, 0.].map(&mut draw);
         let (mut seen, mut off, mut even, mut left) = (0, 0., 0, 0.);
         let (mut all, mut between) = (0, 0);
-        let steps = last.pixels().zip(half.pixels().zip(whole.pixels()));
+        let steps = last.pixels().zip(faint.pixels().zip(whole.pixels()));
         for ((x, y, a), (z, (b, c))) in gone.enumerate_pixels().zip(steps) {
             // Who fell is measured on his stand: his shadow beside it goes sooner than he does.
             let on = clip == 8. || (130..190).contains(&x) && (128..164).contains(&y);
@@ -2312,7 +2313,7 @@ fn an_aircraft_and_the_fallen_fade_over_the_land() {
                         seen += 1;
                         off += share;
                         left += (z - a) / (c - a);
-                        even += usize::from((0.25..0.85).contains(&share));
+                        even += usize::from((0.05..0.6).contains(&share));
                     }
                 }
             }
@@ -2320,11 +2321,9 @@ fn an_aircraft_and_the_fallen_fade_over_the_land() {
         assert!(seen > 500, "{kind}: {seen}");
         let [share, left] = [off, left].map(|sum| sum / seen as f32);
         eprintln!(
-            "drew a {kind}: {seen} values differ, half gone shows {share}, nearly gone {left}, {even} alike, {between} of {all} between"
+            "drew a {kind}: {seen} values differ, three quarters gone shows {share}, nearly gone {left}, {even} alike, {between} of {all} between"
         );
-        // Through one who fell the land shows in what is left of his shadow, so a tank half gone looks more than half there.
-        let most = if clip == 8. { 0.65 } else { 0.8 };
-        assert!((0.35..most).contains(&share), "{kind}: {share}");
+        assert!((0.15..0.45).contains(&share), "{kind}: {share}");
         // Nothing is left to go out from one frame to the next.
         assert!(left < 0.15, "{kind}: {left}");
         assert!(even * 100 > seen * 90, "{kind}: {even} of {seen}");
