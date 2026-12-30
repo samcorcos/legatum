@@ -614,7 +614,7 @@ pub fn battle_line(ctx: &Ctx, b: &Battle) -> ReportLine {
     let def = target_name(ctx, b);
     let from = from_where(ctx, b);
     let place = target_where(ctx, b);
-    let comma_from = if from.is_empty() {
+    let comma_from = if from.is_empty() || (!b.ranged && !involved) {
         String::new()
     } else {
         format!(",{from}")
@@ -725,7 +725,12 @@ pub fn battle_line(ctx: &Ctx, b: &Battle) -> ReportLine {
     if attacking {
         losses.reverse();
     }
-    let losses = losses.join(", ");
+    let losses = if losses.is_empty() {
+        String::new()
+    } else {
+        let prefix = if involved { ": " } else { ". Losses: " };
+        format!("{prefix}{}", losses.join(", "))
+    };
     let fight = format!("{atk} {verb} {def}{place}{comma_from}");
     if both {
         let next = if attacking || (b.meeting && defending) {
@@ -743,7 +748,7 @@ pub fn battle_line(ctx: &Ctx, b: &Battle) -> ReportLine {
             _ if involved => format!("{} health left", if attacking { a } else { d }),
             _ => format!("{a} vs {d} health left"),
         };
-        return base(category, format!("{fight}: {losses} ({left}).{next}"));
+        return base(category, format!("{fight}{losses} ({left}).{next}"));
     }
     // A destroyed line of its own, for a named veteran or a rival's unit, says who fell.
     let dying = if b.defender_hp_after <= 0 {
@@ -763,11 +768,6 @@ pub fn battle_line(ctx: &Ctx, b: &Battle) -> ReportLine {
         format!(" {} was destroyed.", cap(&def_side))
     } else {
         " The city fell to 0 health.".into()
-    };
-    let losses = if losses.is_empty() {
-        losses
-    } else {
-        format!(": {losses}")
     };
     base(category, format!("{fight}{losses}.{outcome}"))
 }

@@ -428,6 +428,7 @@ impl Planner<'_> {
                 // only an investment that can actually win may redirect construction.
                 if points < missing
                     && buy.is_none()
+                    && !d.governed
                     && d.producing.is_some_and(|item| item != opt.item)
                 {
                     continue;

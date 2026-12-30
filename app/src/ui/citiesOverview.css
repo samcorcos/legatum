@@ -135,6 +135,16 @@ dialog.co-sheet::backdrop {
   white-space: nowrap;
 }
 
+.co-replace { display: grid; gap: 6px; flex: 0 1 560px; }
+.co-group th > div { display: flex; align-items: center; gap: 10px; }
+/* No tick boxes with governors: the names keep the sheet's own margin. */
+.co-table.governed tr > :first-child { padding-left: 24px; }
+.co-table.governed thead .co-sort:first-child { padding-left: 0; }
+.co-group b { font: 600 17px/1.2 var(--display); }
+.co-group .pv-focus { margin-left: auto; }
+.co-table tbody tr.co-group { cursor: default; }
+.co-table tbody tr.co-group > th { padding-block: 8px; background: color-mix(in srgb, var(--panel-2) 80%, var(--panel)); }
+
 /* ---------- Scrollable Ledger Body & Table ---------- */
 .co-scroll {
   flex: 1 1 auto;

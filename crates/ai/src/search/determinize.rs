@@ -228,6 +228,15 @@ pub(crate) fn determinize_with(
         player.failed_city_sites = view.failed_city_sites.clone();
         player.observed_threats = view.observed_threats.clone();
         player.supply = own_supply(view);
+        player.provinces = legatum_core::provinces::Provinces {
+            hand_run: view.provinces.hand_run.clone(),
+            provinces: view.provinces.provinces.clone(),
+            next_id: (view.provinces.provinces.iter())
+                .map(|p| p.id + 1)
+                .max()
+                .unwrap_or(0),
+            offer: view.provinces.offer,
+        };
         if view.rule_experiments.industry {
             let mut ind_supply: Vec<legatum_core::industry::IndustrySupplyRecord> = Vec::new();
             for u in view.units.iter().filter(|u| u.owner == view.me) {
@@ -383,11 +392,8 @@ pub(crate) fn determinize_with(
                     founded_turn: 1,
                     resistance: 0,
                     razing: false,
-                    province_seat: false,
-                    province_programme: None,
-                    province_pattern: Vec::new(),
-                    province_manual_override: false,
-                    disposition: legatum_core::CityDisposition::Annexed,
+                    governor_pick: None,
+                    forge_declined: false,
                 },
             );
         }
@@ -1040,17 +1046,10 @@ pub(crate) fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
         founded_turn: 1,
         resistance: 0,
         razing: c.razing,
-        province_seat: c.detail.as_ref().is_some_and(|d| d.province_seat),
-        province_programme: None,
-        province_pattern: Vec::new(),
-        province_manual_override: c
-            .detail
-            .as_ref()
-            .is_some_and(|d| d.province_manual_override),
-        disposition: c
-            .detail
-            .as_ref()
-            .map_or(legatum_core::CityDisposition::Annexed, |d| d.disposition),
+        governor_pick: (c.detail.as_ref())
+            .filter(|d| d.governed)
+            .and_then(|d| d.producing),
+        forge_declined: false,
     };
     if let Some(d) = &c.detail {
         city.food_stored = d.food_stored;
