@@ -149,7 +149,7 @@ impl Deals {
         let term = |resources: &[legatum_core::diplomacy::ResourceTerm]| -> i32 {
             resources
                 .iter()
-                .filter(|t| SupplyKind::from_resource(t.resource) == Some(kind))
+                .filter(|t| t.resource == kind)
                 .map(|t| t.amount)
                 .sum()
         };

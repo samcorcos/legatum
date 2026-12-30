@@ -18,7 +18,6 @@ use crate::diplomacy;
 use crate::events::{BuyShort, Event, SellShort};
 use crate::industry::SupplyKind;
 use crate::orders::{Order, OrderError};
-use crate::resources;
 use crate::rng;
 use crate::state::GameState;
 use crate::stockpile;
@@ -189,19 +188,7 @@ pub fn traded(state: &GameState, kind: SupplyKind) -> i64 {
     state.market.get(&kind).copied().unwrap_or(0)
 }
 
-/// The technology that reveals a raw resource, or that opens the building that makes a good.
-pub fn needs(state: &GameState, p: PlayerId, kind: SupplyKind) -> Option<TechId> {
-    let rules = state.setup.rule_experiments;
-    match kind.as_resource() {
-        Some(r) => resources::revealed_by(rules, r),
-        None => {
-            let works = stockpile::works_that_make(kind);
-            rules
-                .building_stats_for(state.player(p).faction, works)
-                .requires
-        }
-    }
-}
+pub use crate::stockpile::needs;
 
 /// Why `p` can't trade `kind` at all.
 pub fn blocker(state: &GameState, p: PlayerId, kind: SupplyKind) -> Option<String> {
@@ -226,10 +213,7 @@ pub fn blocker(state: &GameState, p: PlayerId, kind: SupplyKind) -> Option<Strin
 
 /// What `p` can sell now: free stock its open offers don't promise.
 pub fn can_sell(state: &GameState, p: PlayerId, kind: SupplyKind) -> i32 {
-    let promised = kind
-        .as_resource()
-        .map_or(0, |r| diplomacy::promised(state, p, r));
-    (stockpile::free(state, p, kind, None) - promised).max(0)
+    diplomacy::available_resource_for_new_deal(state, p, kind)
 }
 
 /// Check a `MarketBuy`, `MarketSell` or `SetSellAbove` on its own. `ordered` holds the materials
@@ -330,7 +314,7 @@ pub(crate) fn validate_orders(
                 .and_then(|()| {
                     let given: i32 = valid()
                         .flat_map(|o| diplomacy::resources_given(start, o))
-                        .filter(|&(r, _)| SupplyKind::from_resource(r) == Some(kind))
+                        .filter(|&(r, _)| r == kind)
                         .map(|(_, n)| n)
                         .sum();
                     let left = (can_sell(state, p, kind) - given).max(0);

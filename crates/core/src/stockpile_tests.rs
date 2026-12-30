@@ -189,7 +189,7 @@ fn orders_in_one_list_share_one_stockpile() {
         (19, Some(PIKEMAN))
     );
     // An offer to sell counts against the same Iron as the build (`for_sale`).
-    assert_eq!(stockpile::for_sale(&next, P0, Resource::Iron), 9);
+    assert_eq!(stockpile::for_sale(&next, P0, Iron), 9);
 }
 
 #[test]
@@ -513,10 +513,10 @@ fn rivals_see_what_is_for_sale_only_when_both_know_it_and_have_met() {
     let seen = |s: &GameState| stockpile::public_for_sale(s, P1, P0);
     assert!(seen(&s).is_empty(), "P1 hasn't revealed Iron");
     s.player_mut(P1).techs.insert(TechId::IronWorking);
-    // Niter is unknown to both; goods are never on the list.
-    assert_eq!(seen(&s), [(Resource::Iron, 25)].into());
+    // Niter is unknown to both, and there are no goods without Industry.
+    assert_eq!(seen(&s), [(Iron, 25)].into());
     s.cities.get_mut(&a).unwrap().producing = Some(PIKEMAN);
-    assert_eq!(seen(&s), [(Resource::Iron, 15)].into());
+    assert_eq!(seen(&s), [(Iron, 15)].into());
     s.diplomacy.as_mut().unwrap().contacts = Some(Default::default());
     assert!(seen(&s).is_empty(), "not met");
 }

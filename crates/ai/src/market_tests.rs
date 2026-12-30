@@ -8,7 +8,7 @@ use legatum_core::market::{buy_total, sell_total};
 use legatum_core::stockpile::COST;
 use legatum_core::{
     AiDifficulty, BuildingKind, Faction, GameState, Order, PlayerId, PlayerView, ProductionItem,
-    Resource, SupplyKind, TeamId, TechId, UnitKind, data, player_view, rules, validate_orders,
+    SupplyKind, TeamId, TechId, UnitKind, data, player_view, rules, validate_orders,
 };
 
 const ME: PlayerId = PlayerId(0);
@@ -125,7 +125,10 @@ fn it_does_not_sell_what_it_bought_until_it_has_used_it() {
     trades.observe(&player_view(&s, ME));
     assert_eq!(trades.imports(IRON), 20);
     let v = player_view(&s, ME);
-    assert_eq!(planner(&v, &trades).available_resource(Resource::Iron), 200);
+    assert_eq!(
+        planner(&v, &trades).available_resource(SupplyKind::Iron),
+        200
+    );
     // A turn without trades or uses changes nothing. A build uses 10.
     trades.record(&v, &[]);
     trades.observe(&v);
@@ -159,11 +162,23 @@ fn a_direct_deal_is_never_worse_for_it_than_the_market() {
                 let v = player_view(&s, ME);
                 let p = planner(&v, &Trades::default());
                 for n in 1..=60 {
-                    let bid = p.resource_buy_gold(Resource::Iron, n);
-                    let ask = p.resource_ask_gold(TeamId(1), Resource::Iron, n);
+                    let bid = p.resource_buy_gold(SupplyKind::Iron, n);
+                    let ask = p.resource_ask_gold(TeamId(1), SupplyKind::Iron, n);
                     assert!(bid <= buy_total(IRON, q, n).unwrap(), "{q} {iron} {n}");
                     assert!(ask >= sell_total(IRON, q, n), "{q} {iron} {n}");
-                    assert!(bid < ask, "{q} {iron} {n}: {bid} {ask}");
+                }
+                // What it paid for some, it wants at least that to give them back.
+                for n in [1, 3, 7, 10, 17, 30] {
+                    let bid = p.resource_buy_gold(SupplyKind::Iron, n);
+                    let mut after = s.clone();
+                    hold(&mut after, IRON, iron + n);
+                    let v = player_view(&after, ME);
+                    let ask = planner(&v, &Trades::default()).resource_ask_gold(
+                        TeamId(1),
+                        SupplyKind::Iron,
+                        n,
+                    );
+                    assert!(bid <= ask, "{q} {iron} {n}: {bid} {ask}");
                 }
             }
         }
@@ -235,9 +250,9 @@ fn no_trading_plan_leaves_a_human_richer() {
             let (amount, pays) = {
                 let p = planner(&v, &trades);
                 if roll(2) == 0 {
-                    (n, -p.resource_buy_gold(Resource::Iron, n))
+                    (n, -p.resource_buy_gold(SupplyKind::Iron, n))
                 } else {
-                    (-n, p.resource_ask_gold(TeamId(1), Resource::Iron, n))
+                    (-n, p.resource_ask_gold(TeamId(1), SupplyKind::Iron, n))
                 }
             };
             v.diplomacy.proposals.push(PeaceProposal {
@@ -254,7 +269,7 @@ fn no_trading_plan_leaves_a_human_richer() {
                 gold_per_turn: 0,
                 food_per_turn: 0,
                 resources: vec![ResourceTerm {
-                    resource: Resource::Iron,
+                    resource: SupplyKind::Iron,
                     amount,
                 }],
                 consents: vec![TeamId(1)],
@@ -366,7 +381,7 @@ fn a_threat_may_sell_to_it() {
         offers.into_iter().find_map(|(_, _, _, order)| match order {
             Order::ProposeTreaty {
                 gold, resources, ..
-            } if resources[0].resource == Resource::Oil => Some((gold, -resources[0].amount)),
+            } if resources[0].resource == SupplyKind::Oil => Some((gold, -resources[0].amount)),
             _ => None,
         })
     };

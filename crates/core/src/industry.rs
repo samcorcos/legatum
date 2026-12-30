@@ -103,6 +103,8 @@ pub enum SupplyKind {
     Niter,
     Coal,
     Oil,
+    /// Named Lithium in old saves and recorded offers (see `Resource::Silicon`).
+    #[serde(alias = "Lithium")]
     Silicon,
     Steel,
     Munitions,

@@ -1661,7 +1661,7 @@ fn a_bought_citys_build_and_a_signed_sale_cannot_claim_the_same_iron() {
             gold_per_turn: 0,
             food_per_turn: 0,
             resources: vec![ResourceTerm {
-                resource: crate::resources::Resource::Iron,
+                resource: crate::industry::SupplyKind::Iron,
                 amount: -10,
             }],
         };
