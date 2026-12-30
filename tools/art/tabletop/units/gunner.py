@@ -213,6 +213,7 @@ DRILL = [(0, {}), (0.12, dict(REST, at=(0.4, 1.3, -0.5), head=(-3, 0, -56))), (0
 
 
 OUT = 1.2  # how far he keeps from the gun as he pushes it, so that it hides less of him from the far side
+TRAIL = 6  # degrees the carriage tips about its axle as it rolls, so that the end of its trail clears the stone
 LIFTS = 2 / 24  # where in the round his left foot leaves the stone, two rows in
 
 
@@ -221,8 +222,9 @@ def packed(x, y, z):
     return (np.array([x, y, z], float) - STANDS) / SMALL + FROM
 
 
-def marching(t, fig):
-    """On the march he bends to the wheel and pushes, both hands on its rim and the rammer laid on the trail. Two long steps a hex: the feet
+def marching(t, fig, tip, rim):
+    """On the march he leans on the wheel and pushes, both hands high on its rim and the rammer laid on the trail, which `tip` holds off the stone. `rim` says
+    where his hands lie. Two long steps a hex: the feet
     drive back under him in turn, so `gait` in the manifest says they pass. The one that bears him lies flat on the stone."""
     row, reach = {}, 4.6
     for s, start, x in (("l", LIFTS, -6.4), ("r", LIFTS + 0.5, -9.2)):
@@ -234,9 +236,10 @@ def marching(t, fig):
         joint = fig.J[f"foot_{s}"]
         row[f"foot_{s}"] = (x - OUT - joint[0], y - 8.2 - joint[1], fig.over(s, toe) + 2.4 * math.sin(math.pi * w) ** 2, toe, 0, 0)
     a, b = math.sin(math.tau * t), math.cos(2 * math.tau * t)
-    return REST | row | dict(at=np.array([0.3 * a - OUT, 0.4 * b - 0.6, 0.6 * b - 2.4]), hips=(-16, 0, 22 + 5 * a), chest=(-40 - 3 * b, 0, -6 * a), head=(34, 0, -14),
-                             grip=packed(2.6, -1, 11.8), shaft=(0, 1, 0.12), knees=(0, 1, 0.1), elbow_l=(0.6, -0.6, -0.5), elbow_r=(-0.8, -0.5, -0.4),
-                             free_l=(1, *packed(-6.6, 2.6, 13.6 + 0.3 * a)), free_r=(1, *packed(-10.2, 2.4, 12.6 - 0.3 * a)))
+    rammer = tip[:, :3] @ (2.6, -3.5, 11.6) + tip[:, 3]
+    return REST | row | dict(at=np.array([0.3 * a - OUT, 0.4 * b + 1.6, 0.6 * b - 3.4]), hips=(-15, 0, 10 + 5 * a), chest=(-26 - 3 * b, 0, -30 - 6 * a), head=(24, 0, 10),
+                             grip=packed(*rammer), shaft=tip[:, :3] @ (0.07, 1, 0.3), knees=(0, 1, 0.1), elbow_l=(0.6, -0.6, -0.5), elbow_r=(-0.8, -0.5, -0.4),
+                             free_l=(1, *packed(-6.6, *rim)), free_r=(1, *packed(-10.2, *rim)))
 
 
 def standing(t):
@@ -469,10 +472,13 @@ def cannon():
         row[22] = body if barrel is None else barrel
         rows.append(row)
 
+    up = math.radians(26)  # on the back of the wheel, well above its hub
+    rim = axle[1] - r * math.cos(up), axle[2] + r * math.sin(up)
     for i in range(MARCH):
         t = i / MARCH
         jolt = -0.45 * (1 - math.cos(2 * math.tau * t)) - 0.2 * (1 - math.cos(3 * math.tau * t))
-        put(marching(t, fig), G.about_x(jolt, axle))
+        tip = G.about_x(jolt - TRAIL, axle)
+        put(marching(t, fig, tip, rim), tip)
     for i in range(STRIKE):
         t = i / (STRIKE - 1)
         far = -SHIFT * k * runs(t - G.HIT)
