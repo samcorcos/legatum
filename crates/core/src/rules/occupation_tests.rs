@@ -4,7 +4,7 @@ use super::*;
 use crate::diplomacy::RelationState;
 use crate::rules::test_support::*;
 use crate::state::GameState;
-use crate::types::{CityId, StandingOrder};
+use crate::types::{CityId, StandingOrder, Terrain};
 
 const AT: (i32, i32) = (5, 5);
 
@@ -793,7 +793,7 @@ fn capture_risk_depends_only_on_visible_shooters_and_a_live_lock() {
     assert!(!risk(&v));
 }
 
-// ---- A friend's city, freed (#4135): `freed_for`, `give_back`, `dismiss_guards` ----
+// ---- A friend's city, freed (#4135): `freed_for`, `give_back`, `make_way` ----
 
 fn relate(s: &mut GameState, a: u8, b: u8, state: RelationState) {
     let (a, b) = (s.team_of(PlayerId(a)), s.team_of(PlayerId(b)));
@@ -1264,7 +1264,8 @@ fn when_the_alliance_ends_the_guard_leaves_foreign_land() {
             let (mut f, at) = guarded(&[0, 1, 2]);
             relate(&mut f.s, 1, 2, end);
             if open {
-                let pair = crate::diplomacy::pair(f.s.team_of(PlayerId(1)), f.s.team_of(PlayerId(2)));
+                let pair =
+                    crate::diplomacy::pair(f.s.team_of(PlayerId(1)), f.s.team_of(PlayerId(2)));
                 f.s.diplomacy.as_mut().unwrap().open_borders.insert(pair);
             }
             let (next, _) = resolve_turn(&f.s, &no_orders());
@@ -1344,7 +1345,9 @@ fn relief_waits_when_the_guard_cannot_take_its_tile() {
         assert_eq!(next.units[&relief].pos, from, "case {i}");
         if i < 3 {
             assert!(
-                events.iter().any(|e| matches!(e, Event::MoveBlocked { unit, reason, .. }
+                events
+                    .iter()
+                    .any(|e| matches!(e, Event::MoveBlocked { unit, reason, .. }
                     if *unit == relief && reason.contains("change places"))),
                 "case {i}: {events:#?}"
             );
