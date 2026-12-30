@@ -1519,12 +1519,16 @@ fn a_guard_that_can_sail_still_leaves_for_land_as_near() {
     f.s.player_mut(PlayerId(2))
         .techs
         .insert(crate::data::EMBARK_TECH);
-    for land in at.neighbors() {
-        for h in at.neighbors() {
-            f.s.map.get_mut(h).unwrap().terrain = Terrain::Coast;
+    // The guard is Swiss, so Mountains are land it may stand on.
+    for terrain in [Terrain::Grassland, Terrain::Mountains] {
+        for land in at.neighbors() {
+            for h in at.neighbors() {
+                f.s.map.get_mut(h).unwrap().terrain = Terrain::Coast;
+            }
+            f.s.map.get_mut(land).unwrap().terrain = terrain;
+            let to = crate::buy_city::nearest_outside(&f.s, f.friend);
+            assert_eq!(to, Some(land), "{terrain:?}");
         }
-        f.s.map.get_mut(land).unwrap().terrain = Terrain::Grassland;
-        assert_eq!(crate::buy_city::nearest_outside(&f.s, f.friend), Some(land));
     }
 }
 

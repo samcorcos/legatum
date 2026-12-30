@@ -11,7 +11,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 - **Relieved.** A soldier of the city's team that can step in from the next tile changes places with it (`occupation::make_way`, each movement round). The guard must be able to stand on that tile by terrain and borders, and nobody of another team may be there. Otherwise the relief stays where it is and is told why (`occupation::relief_blocker`; terrain and borders are refused when the order is given).
 - **Attacked by an empire it can't fight.** When an empire at Peace with the guard's (or barbarians, for a Celtic guard) actually shoots at or storms the city, the guard steps to the nearest free tile it may stand on (`buy_city::nearest_outside`) before that shot or that round. It may use any tile it could be ordered to: Coast with Sailing, Mountains for the Swiss. Land comes before water at the same distance. If no such tile exists on the map, it disbands, so the city can always fall. An enemy that only stands nearby moves nobody.
-- **The Alliance is over.** At the end of the turn it leaves for the nearest land open to its empire (`occupation::leave_foreign_cities`).
+- **The Alliance is over.** At the end of the turn it moves to the nearest free tile outside a city that it can enter. At equal distance it prefers land (`occupation::leave_foreign_cities`).
 
 A Settler taken with the city always steps out at the end of the turn.
 

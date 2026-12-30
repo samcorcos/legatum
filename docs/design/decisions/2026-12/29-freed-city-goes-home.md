@@ -24,7 +24,7 @@ The guard stays until its player moves it. The first version of this rule moved 
 
 - **The owner relieves it.** A soldier of the owner's team steps in from the next tile and the two change places. If the guard can't stand on that tile, the relief is refused with the reason.
 - **An empire at Peace with the guard's attacks the city.** Peace is made between two empires at a time, so without this a neutral guard would make the city impossible to take. The guard steps aside when the attack happens, not before. If there is no free tile anywhere, it disbands.
-- **The Alliance ends.** Only allies may stand in each other's cities, so the guard leaves for the nearest land open to it.
+- **The Alliance ends.** Only allies may stand in each other's cities, so the guard moves to the nearest free tile outside a city that it can enter. At equal distance it prefers land.
 
 Teammates keep their usual free access. Ordering a unit into an ally's city explains the restriction and never asks about War.
 

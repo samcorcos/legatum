@@ -310,8 +310,8 @@ pub(super) fn relief_blocker(
 }
 
 /// End of turn, after diplomacy: only allies may stand in each other's cities, so a guard whose
-/// Alliance is over leaves for the nearest land open to it. A Settler taken with a city never
-/// stays there: allied units can't stop in cities.
+/// Alliance is over leaves for the nearest free tile outside a city that it can enter, land first at
+/// equal distance. A Settler taken with a city never stays there: allied units can't stop in cities.
 pub(super) fn leave_foreign_cities(state: &mut GameState, events: &mut Vec<Event>) {
     if !crate::limited_wars::enabled(state) {
         return;

@@ -652,7 +652,7 @@ pub(crate) fn nearest_outside(state: &GameState, id: UnitId) -> Option<Hex> {
                 && vacant(state, *h, u.owner, military)
         })
         .min_by_key(|h| {
-            let land = state.map.move_cost(*h).is_some();
+            let land = state.map.get(*h).is_some_and(|t| t.terrain.is_land());
             (h.distance(u.pos), !land, *h)
         })
 }
