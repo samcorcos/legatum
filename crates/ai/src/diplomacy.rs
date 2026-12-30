@@ -1233,8 +1233,8 @@ impl Planner<'_> {
                     continue;
                 }
                 if let Some(order) = self.settlement_offer(enemy) {
-                    if let Order::ProposeSettlement { cities, .. } = &order {
-                        self.note_offered(enemy, cities);
+                    if let Order::ProposeSettlement { cities, impose, .. } = &order {
+                        self.note_offered(enemy, cities, *impose);
                     }
                     decisions.push(order);
                     handled.insert(enemy);
@@ -1348,6 +1348,8 @@ impl Planner<'_> {
                         } else {
                             (0, 0)
                         };
+                        // Of several possible partners, first ask the one we can pay.
+                        let score = score + i32::from(kind == TreatyKind::OpenBorders && gold > 0);
                         let order = if gold == 0 && gold_per_turn == 0 {
                             a.order.clone()
                         } else {

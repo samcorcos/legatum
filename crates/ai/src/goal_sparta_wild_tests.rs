@@ -788,11 +788,11 @@ fn one_ready(xp: u32) -> PlayerView {
 #[test]
 fn a_veteran_retires_first_only_while_the_others_can_still_follow() {
     let mut v = one_ready(80);
-    v.turn_limit = Some(v.turn + 60);
+    v.turn_limit = Some(v.turn + 20);
     assert_eq!(retired(&v), [UnitId(10)]);
-    // At Peace, far from level 3 and with the end near, he would be spent for nothing.
+    // Too far from level 3 for the turns left: he would be spent for nothing.
     let mut v = one_ready(46);
-    v.turn_limit = Some(v.turn + 60);
+    v.turn_limit = Some(v.turn + 20);
     assert!(retired(&v).is_empty());
 }
 

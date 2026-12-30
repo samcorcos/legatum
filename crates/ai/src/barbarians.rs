@@ -54,8 +54,7 @@ impl Planner<'_> {
                 }
             }
         }
-        let rome_barb_hunter =
-            self.faction == Faction::Rome && self.hard_defense() && self.rome_wants_more_cities();
+        let rome_barb_hunter = self.faction == Faction::Rome && self.rome_wants_more_cities();
         let rome_camp_cities = self.rome_camp_cities_on();
         let mut camps: Vec<(bool, bool, i32, Hex, bool)> = self
             .view()
@@ -232,7 +231,7 @@ mod tests {
     use legatum_core::{AiDifficulty, Faction};
 
     #[test]
-    fn hard_rome_pair_bonus_leaves_normal_rome_unchanged_at_threshold() {
+    fn rome_sends_a_pair_at_a_guarded_camp_on_every_difficulty() {
         use legatum_core::view::BarbarianCampView;
         use legatum_core::{Order, PlayerId, UnitId, UnitKind};
 
@@ -245,9 +244,8 @@ mod tests {
             .unit(3, PlayerId::BARBARIAN, UnitKind::Infantry, camp)
             .build();
         // Give the camp guard `max_moves = 1` so `ring(2)` is safe to stage on, and tune its
-        // HP so `defense_power` sits strictly in the pair-threshold band (too strong for a
-        // Hard Rome solo clear or a Normal Rome raw 100% pair, clearable with Hard Rome's
-        // +50% Barbarian pair bonus).
+        // HP so `defense_power` sits strictly in the pair-threshold band (too strong for a solo
+        // clear or a raw 100% pair, clearable with Rome's +50% Barbarian pair bonus).
         let guard = v.units.iter_mut().find(|u| u.id == UnitId(3)).unwrap();
         guard.max_moves = 1;
         guard.hp = 80;
@@ -256,35 +254,28 @@ mod tests {
             visible: true,
         });
 
-        let army_normal = |p: &mut Planner<'_>| {
+        let march = |p: &mut Planner<'_>| {
             let army: Vec<_> = p.ctx.own_units.clone();
             p.clear_barbarian_camps(&army);
         };
 
-        let mut normal = Planner::new(&v, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
-        normal.difficulty = AiDifficulty::Normal;
-        army_normal(&mut normal);
-        assert!(
-            normal.orders.is_empty(),
-            "Normal Rome must not receive the Hard-only +50% pair bonus: {:?}",
-            normal.orders
-        );
-
-        let mut hard = Planner::new(&v, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
-        hard.difficulty = AiDifficulty::Hard;
-        army_normal(&mut hard);
-        assert_eq!(
-            hard.orders
-                .iter()
-                .filter(|o| matches!(o, Order::MoveUnit { .. } | Order::MoveUnitPath { .. }))
-                .count(),
-            2,
-            "Hard Rome should dispatch the pair toward the guarded camp (off={}, def={}, thresh={}, orders={:?})",
-            super::offense_power(&v, &v.units[0]),
-            super::defense_power(&v, &v.units[2]),
-            hard.attack_threshold(),
-            hard.orders,
-        );
+        for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+            let mut p = Planner::new(&v, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+            p.difficulty = difficulty;
+            march(&mut p);
+            assert_eq!(
+                p.orders
+                    .iter()
+                    .filter(|o| matches!(o, Order::MoveUnit { .. } | Order::MoveUnitPath { .. }))
+                    .count(),
+                2,
+                "{difficulty:?} Rome should send the pair at the guarded camp (off={}, def={}, thresh={}, orders={:?})",
+                super::offense_power(&v, &v.units[0]),
+                super::defense_power(&v, &v.units[2]),
+                p.attack_threshold(),
+                p.orders,
+            );
+        }
     }
 
     #[test]
