@@ -57,7 +57,7 @@ interface Beat { clip: Clip.Strike | Clip.Hit; from: number; at: number; to: num
 interface Member { unit: UnitView; death?: number; atContact?: boolean }
 /** Whether two players are one side: the same one, or on one permanent team, whose units share hexes too. */
 type Allied = (a: number, b: number) => boolean;
-interface Memory { at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; road?: readonly unknown[]; done: number; /** The middle of the hex a winner is walking onto. */ enters?: Pt; gone?: Pt; pace: Pt; usual: Pt; left?: boolean }
+interface Memory { at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; road?: readonly unknown[]; done: number; /** The middle of the hex a winner is walking onto, and how far a blow or a passer has pushed him off his way. */ enters?: Pt; off?: Pt; eases?: Pt; gone?: Pt; pace: Pt; usual: Pt; left?: boolean }
 
 const clamp = (k: number) => Math.max(0, Math.min(1, k));
 const smooth = (k: number) => { const c = clamp(k); return c * c * (3 - 2 * c); };
@@ -751,13 +751,14 @@ export function unitPoser() {
         // A winner cut off on his way in has up to half a hex to go, and then to his place beside another. He may march on from there at once.
         const from = step ? step.path[0]! : road ? world(walk!.path[0]!) : middle;
         const arrives = was?.enters && Math.hypot(from.x - was.enters.x, from.y - was.enters.y) < 1;
-        if (was && (was.state !== state || cut && arrives)) {
+        const broken = cut && arrives;
+        if (was && (was.state !== state || broken)) {
           const gap = { x: was.at.x - still.x, y: was.at.y - still.y };
           m.slip = input.reducedMotion || !arrives && Math.hypot(gap.x, gap.y) > HEX_SIZE * 0.95 ? { x: 0, y: 0 } : gap;
         }
         m.enters = wait?.strike && step!.to;
         const keep = Math.exp(-Math.max(dt, went) / SLIP_MS);
-        m.slip = Math.hypot(m.slip.x, m.slip.y) * keep < 0.05 ? { x: 0, y: 0 } : { x: m.slip.x * keep, y: m.slip.y * keep };
+        m.slip = input.reducedMotion || Math.hypot(m.slip.x, m.slip.y) * keep < 0.05 ? { x: 0, y: 0 } : { x: m.slip.x * keep, y: m.slip.y * keep };
         m.state = state;
         m.at = { x: still.x + m.slip.x, y: still.y + m.slip.y };
         // Its gear keeps its place on the ground through a lunge, and slides across when the unit changes places.
@@ -846,7 +847,14 @@ export function unitPoser() {
         settling ||= facing === undefined && !fallen && m.turn > 0 || m.slip.x !== 0 || m.slip.y !== 0 || lag > 0 || !input.reducedMotion && (sway.x !== 0 || sway.y !== 0);
         next.set(u.id, m);
 
-        const { x, y, way, give } = finishPlace(base, m.slip, member, view, fx?.plan, t, shown!.members, allied, small, giving, rooms, own);
+        const placed = finishPlace(base, m.slip, member, view, fx?.plan, t, shown!.members, allied, small, giving, rooms, own);
+        const { way, give } = placed, off = { x: placed.x - m.at.x, y: placed.y - m.at.y };
+        // What had pushed him when he was cut off eases away as well, but for what still does.
+        const left = broken && was!.off ? { x: was!.off.x - off.x, y: was!.off.y - off.y } : m.eases ?? { x: 0, y: 0 };
+        m.eases = input.reducedMotion || Math.hypot(left.x, left.y) * keep < 0.05 ? undefined : { x: left.x * keep, y: left.y * keep };
+        const x = placed.x + (m.eases?.x ?? 0), y = placed.y + (m.eases?.y ?? 0);
+        m.off = m.enters && { x: x - m.at.x, y: y - m.at.y };
+        settling ||= !!m.eases;
         const lean = leaning(own, t, member, base.piece.kind, give);
         lean.x = input.reducedMotion ? 0 : lean.x + sway.x; lean.y = input.reducedMotion ? 0 : lean.y + sway.y;
         rows.push(index, home, x, y, m.facing, smooth(m.turn),

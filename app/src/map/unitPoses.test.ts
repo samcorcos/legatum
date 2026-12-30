@@ -1393,6 +1393,26 @@ it('carries a winner cut off on his way into his next march', () => {
   }
 });
 
+it('eases a winner out of a shove when his fight is cut off, and stops him at once when motion is turned off', () => {
+  const far = pt(34).x - pt(33).x;
+  for (const mounted of [false, true]) for (const struck of [950, 1000, 1150]) for (let cut = struck + 20; cut < 1438; cut += 40) for (const off of [undefined, 0, 6]) {
+    const p = duel(), winner = unit(1, mounted ? 'Cuirassier' : 'Spearman', 0, 34);
+    p.clashes.push({ ...p.clashes[0]!, attacker: 9, defender: 1, from: pt(35), to: pt(34), t: 1700 + struck, lunge: true });
+    const f = frame(p, 0, v => { killed(34)(v); v.units[0] = winner; v.units = v.units.filter(u => u.id !== 9).concat(unit(9, 'Horseman', 1, 35)); }), run = player();
+    let last = { x: 0, y: 0 };
+    for (let t = 1700; t <= 1700 + cut; t += 1000 / 60) last = run.show(f.at(t), 1000 / 60).get(1)!;
+    const quietly = { ...f.at(0), fx: undefined, ghosts: undefined, unitPos: new Map(), unitShift: undefined } as unknown as RenderInput;
+    for (let k = 0; k < 60; k++) {
+      const still = off !== undefined && k >= off, row = run.show({ ...quietly, reducedMotion: still }, 1000 / 60), at = row.get(1)!;
+      if (still) { expect(at.x, `${mounted} ${struck} ${cut} ${off} ${k}`).toBeCloseTo(pt(34).x, 3); expect(row.settling).toBe(false); }
+      else expect(Math.hypot(at.x - last.x, at.y - last.y), `${mounted} ${struck} ${cut} ${k}`).toBeLessThan(far * 0.15);
+      last = at;
+    }
+    expect(last.x).toBeCloseTo(pt(34).x, 1);
+    expect(last.y).toBeCloseTo(pt(34).y, 1);
+  }
+});
+
 it('never jumps a winner on his way in, whoever strikes or kills him then', () => {
   const far = pt(34).x - pt(33).x;
   for (const mounted of [false, true]) for (const fatal of [false, true]) for (let dt = 400; dt <= 1700; dt += 50) {
