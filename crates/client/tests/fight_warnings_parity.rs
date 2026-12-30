@@ -51,6 +51,8 @@ fn sample_forecast() -> BattleForecast {
         air_defence: None,
         bombard: None,
         spill: None,
+        liberated_to: None,
+        garrison_at_risk: false,
         city_hp_percent: Some(100),
     }
 }
@@ -211,6 +213,8 @@ fn walled_city_fire_folded_into_forecast_sparta_oath_and_ranged() {
         air_defence: None,
         bombard: None,
         spill: None,
+        liberated_to: None,
+        garrison_at_risk: false,
         city_hp_percent: Some(100),
     };
 
@@ -509,6 +513,8 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         capture_chance: 0,
         can_capture: true,
         city_destroyed: false,
+        liberated_to: None,
+        garrison_at_risk: false,
         sack_gold: None,
         garrison: None,
         supporters: Vec::new(),
@@ -582,6 +588,8 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         capture_chance: 0,
         can_capture: true,
         city_destroyed: false,
+        liberated_to: None,
+        garrison_at_risk: false,
         sack_gold: None,
         garrison: Some(AssaultGarrison {
             unit: UnitId(99),
@@ -1006,6 +1014,8 @@ fn occupation_lock_last_city_rebel_warning_and_frozen_city_decisions() {
         capture_chance: 100,
         can_capture: true,
         city_destroyed: false,
+        liberated_to: None,
+        garrison_at_risk: false,
         sack_gold: None,
         garrison: None,
         supporters: Vec::new(),
@@ -1142,6 +1152,8 @@ fn pooled_city_shared_counterattack_and_city_fire_health_split() {
         capture_chance: 0,
         can_capture: true,
         city_destroyed: false,
+        liberated_to: None,
+        garrison_at_risk: false,
         sack_gold: None,
         garrison: None,
         supporters: Vec::new(),

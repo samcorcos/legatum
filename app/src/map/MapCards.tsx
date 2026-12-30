@@ -357,7 +357,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
       <ForecastCard forecast={forecast} anchor={{ ...anchor!, hoverBattle: mouse }} ranged={forecast.ranged} view={attackView ?? view} unit={ownSel} target={hover.hex} routeWarning={forecast.ranged ? undefined : routeWarningAt(hover.hex)} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(hover.hex)} doomed={previewDoomed} />
     )}
     {!touchInfo && !forecast && airForecast && airShot && hover && view && (
-      <ForecastCard forecast={airForecast} anchor={anchor!} ranged view={attackView ?? view} unit={airShot.unit} target={hover.hex} combined={combined} />
+      <ForecastCard forecast={airForecast} assault={airForecast.air_assault} anchor={anchor!} ranged view={attackView ?? view} unit={airShot.unit} target={hover.hex} combined={combined} />
     )}
     {!touchInfo && !forecast && !airForecast && !peaceHere && combined && hover && view && !gesturing && (
       <CombinedForecastCard combined={combined} anchor={anchor!} view={attackView ?? view} />

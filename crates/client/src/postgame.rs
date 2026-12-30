@@ -590,6 +590,7 @@ fn stat_row(e: &Empire, input: &InputRef<'_>) -> StatRow {
         match c {
             Chronicle::Founded { player, .. } if *player == e.id => founded += 1,
             Chronicle::War { a, b, .. } if *a == e.team || *b == e.team => wars += 1,
+            Chronicle::Liberated { from, .. } => lost += usize::from(*from == e.id),
             Chronicle::Captured { by, from, .. } => {
                 captured += usize::from(*by == e.id);
                 lost += usize::from(*from == e.id);
@@ -703,22 +704,22 @@ fn marker(c: &Chronicle, told: &str, input: &InputRef<'_>, neutral: bool) -> Opt
                 mine: !neutral && (*a == input.team || *b == input.team),
             })
         }
-        Chronicle::Captured { turn, by, from, .. } | Chronicle::Razed { turn, by, from, .. } => {
-            Some(Marker {
-                turn: *turn,
-                lane: "capture",
-                icon: if matches!(c, Chronicle::Captured { .. }) {
-                    "emblem-captured"
-                } else {
-                    "ui-alert"
-                },
-                text: format!("Turn {turn}: {told}"),
-                who: (!by.is_barbarian()).then_some(*by),
-                mine: !neutral
-                    && (input.team_of_player(*by) == Some(input.team)
-                        || input.team_of_player(*from) == Some(input.team)),
-            })
-        }
+        Chronicle::Captured { turn, by, from, .. }
+        | Chronicle::Liberated { turn, by, from, .. }
+        | Chronicle::Razed { turn, by, from, .. } => Some(Marker {
+            turn: *turn,
+            lane: "capture",
+            icon: if matches!(c, Chronicle::Captured { .. } | Chronicle::Liberated { .. }) {
+                "emblem-captured"
+            } else {
+                "ui-alert"
+            },
+            text: format!("Turn {turn}: {told}"),
+            who: (!by.is_barbarian()).then_some(*by),
+            mine: !neutral
+                && (input.team_of_player(*by) == Some(input.team)
+                    || input.team_of_player(*from) == Some(input.team)),
+        }),
         _ => None,
     }
 }
@@ -798,6 +799,29 @@ fn tell(c: &Chronicle, input: &InputRef<'_>, neutral: bool) -> Told {
             let text = format!("{} founded {city}", name(*player));
             (*turn, "Founded", vec![*player], text, yours, tone(yours))
         }
+        Chronicle::Liberated {
+            turn,
+            by,
+            from,
+            city,
+        } => (
+            *turn,
+            "Liberated",
+            [*by, *from]
+                .into_iter()
+                .filter(|id| !id.is_barbarian())
+                .collect(),
+            format!(
+                "{city} returned to {} after the occupying garrison fell",
+                name(*by)
+            ),
+            mine(*by) || mine(*from),
+            if mine(*from) {
+                "against"
+            } else {
+                tone(mine(*by))
+            },
+        ),
         Chronicle::Captured {
             turn,
             by,
@@ -1025,7 +1049,7 @@ fn tell(c: &Chronicle, input: &InputRef<'_>, neutral: bool) -> Told {
             turn,
             icon: match c {
                 Chronicle::Founded { .. } => "emblem-founded",
-                Chronicle::Captured { .. } => "emblem-captured",
+                Chronicle::Captured { .. } | Chronicle::Liberated { .. } => "emblem-captured",
                 Chronicle::Razed { .. } => "ui-alert",
                 Chronicle::War { .. } => "unit-spearman",
                 Chronicle::Peace { .. } => "treaty-peace",
@@ -1061,6 +1085,7 @@ fn tell(c: &Chronicle, input: &InputRef<'_>, neutral: bool) -> Told {
             Chronicle::Won { .. } | Chronicle::Drawn { .. } => 0,
             Chronicle::Eliminated { player, .. } if !neutral && *player == input.me => 0,
             Chronicle::Captured { .. }
+            | Chronicle::Liberated { .. }
             | Chronicle::Razed { ordered: false, .. }
             | Chronicle::Eliminated { .. }
             | Chronicle::HoldStarted { .. }

@@ -31,6 +31,24 @@ describe('a forecast for the planned turn', () => {
     expect(client.forecast).toHaveBeenLastCalledWith(0, 1, v.units[1].pos, 'Melee', undefined, [1]);
   });
 
+  it('pools a second Bomber against a locked garrison only in Limited Wars', () => {
+    const v = peaceView();
+    const target = v.units[1]!.pos;
+    v.units[1]!.occupation_lock = 0;
+    v.aircraft = [7, 8].map((id) => ({ id, kind: 'Bomber' as const, owner: 0, city: 1, hp: 100 }));
+    const orders: Order[] = [{ type: 'AirStrike', plane: 7, target }];
+    const client = {
+      forecast: () => hit(30),
+      assault: vi.fn(() => ({ attacks: 2, city_hp: 0, city_hp_after: 0, walls_hp: 0, walls_hp_after: 0, can_capture: false, capture_chance: 0 })),
+    };
+    const strike = () => warForecast(client, v, orders).forecast(8, target, 'Ranged');
+    expect(strike()?.air_assault).toBeUndefined();
+    expect(client.assault).not.toHaveBeenCalled();
+    v.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0 };
+    expect(strike()?.air_assault?.attacks).toBe(2);
+    expect(client.assault).toHaveBeenCalledOnce();
+  });
+
   it('one Air Defence stops one of your strikes: the lowest aircraft id, whichever was ordered first (#2509)', () => {
     const plane = (id: number, kind = 'Bomber', owner = 0) => ({ id, kind, owner, city: 1, hp: 100 });
     const v = { ...peaceView(), aircraft: [plane(7), plane(8), plane(9, 'StealthBomber'), plane(3, 'StealthBomber'), plane(2, 'Bomber', 1)] } as unknown as PlayerView;

@@ -17,12 +17,19 @@ const EXCLUDE = new Set(['src/artDistinct.test.ts']);
 const HEAVY_ORDER = [
   'src/client.wasm.test.ts',
   'src/report.wasm.test.ts',
-  'src/ui/CityPanel.test.tsx',
+  'src/ui/ask/askClaude.test.tsx',
   'src/screens/TitleScreen.test.tsx',
-  'src/combatFx.wasm.test.ts',
+  'src/map/MapCanvas.table.test.ts',
+  'src/ui/CityPanel.test.tsx',
   'src/map/surfacePrivacy.wasm.test.ts',
+  'src/combatFx.wasm.test.ts',
+  'src/map/unitPoses.test.ts',
+  'src/ui/commandTopics.test.ts',
   'src/music.wasm.test.ts',
+  'src/ui/CommandBar.test.tsx',
   'src/map/MapCanvas.test.ts',
+  'src/celebrate/MomentLane.test.tsx',
+  'src/training.wasm.test.ts',
 ];
 
 function walk(dir, pred, out) {

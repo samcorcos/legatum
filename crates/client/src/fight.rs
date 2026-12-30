@@ -900,6 +900,9 @@ pub fn fight_card(
         }
         _ => None,
     };
+    let exposed = assault.map_or(f.garrison_at_risk, |a| a.garrison_at_risk);
+    let danger =
+        "Visible ranged units can kill your new garrison next turn. Send relief or lose the city.";
     let homecoming = !destroyed
         && !ranged
         && charges
@@ -1018,6 +1021,20 @@ pub fn fight_card(
             Said {
                 text: DESTROYED.into(),
                 tone: Tone::Plain,
+            }
+        } else if let Some(to) = a.liberated_to {
+            let who = if to == view.me {
+                "you".to_string()
+            } else {
+                with_the(&empire_if_met(view, to))
+            };
+            Said {
+                text: format!("{} returns to {who} unless a replacement arrives.", c.name),
+                tone: if to == view.me {
+                    Tone::Good
+                } else {
+                    Tone::Plain
+                },
             }
         } else if !a.can_capture {
             // That a shot takes no city is among the rules below.
@@ -1162,7 +1179,11 @@ pub fn fight_card(
     if let Some((c, _)) = lock {
         note(
             "lock",
-            format!("Your {label} stays as {}'s garrison until Peace.", c.name),
+            if exposed {
+                danger.to_string()
+            } else {
+                format!("Your {label} stays as {}'s garrison until Peace.", c.name)
+            },
             Tone::Bad,
             "mark-lock",
         );

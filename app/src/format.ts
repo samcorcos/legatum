@@ -1549,6 +1549,11 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         weight: 1,
         tone: toneFor(e.owner, false),
       });
+    case 'CityLiberated':
+      return line(mine(e.from) ? 'losses' : 'combat', `${ctx.cityName(e.city)} returned to ${whom(ctx, e.to)} after the occupying garrison fell`, {
+        at: e.at, players: [e.from, e.to], weight: 2,
+        tone: mine(e.to) ? 'good' : mine(e.from) ? 'bad' : 'neutral',
+      });
     case 'CityCaptured': {
       // A combined assault that broke the city and its garrison in one stage is one line.
       const assault = combinedAssaults(ctx.events ?? []).get(assaultKey({ kind: 'City', city: e.city, owner: e.from }));

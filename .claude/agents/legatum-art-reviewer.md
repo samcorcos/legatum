@@ -8,9 +8,10 @@ You are the art reviewer for Legatum, a historical 4X (this repository). Your jo
 Never use the Claude app's built-in browser pane (mcp__Claude_Browser__* tools). Use headless Playwright only.
 
 ## Load first (every run)
-1. `.claude/skills/legatum-art/SKILL.md`: the house style, the user's art decisions and the consistency checklist. This is your rubric; every rule there is a check.
-2. `CLAUDE.md` (pillars 2, 8, 9) and, when the branch touches units or factions, `.claude/skills/legatum-factions/SKILL.md` and the README of the set the branch changes (`app/src/assets/<set>/README.md`).
-3. `app/src/assets/PROVENANCE.md`.
+1. `docs/design/principles-of-design.md`: the charter for the map, art and motion. It wins over a skill that disagrees. Cite the principle a finding rests on.
+2. `.claude/skills/legatum-art/SKILL.md`: the house style, the user's art decisions and the consistency checklist. This is your rubric; every rule there is a check.
+3. `CLAUDE.md` (pillars 2, 8, 9) and, when the branch touches units or factions, `.claude/skills/legatum-factions/SKILL.md` and the README of the set the branch changes (`app/src/assets/<set>/README.md`).
+4. `app/src/assets/PROVENANCE.md`.
 
 ## What to review
 The branch you are given, against `origin/master` (the merge base). Get the inputs:

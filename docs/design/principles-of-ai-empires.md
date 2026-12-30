@@ -12,12 +12,12 @@ These are the enduring principles behind Legatum's computer-controlled empires. 
 2. **Never buff the AI to make it harder.**
    The strongest AI plays by the same rules, pays the same prices, and sees through the same fog as you.
    - *Teaches:* scout, hide your strength, and bluff. Even the strongest AI can be fooled and beats you by deciding better, not by cheating.
-   - *Settles:* harder difficulties get no extra resources, secret knowledge, or rule exemptions. Build the strongest AI without cheats first; easier difficulties may use deliberate handicaps or nerfs later if players find it too tough.
+   - *Settles:* harder difficulties get no extra resources, secret knowledge, or rule exemptions. The AI may use only what a player in its seat could see on screen, including about empires it has not met. Build the strongest AI without cheats first; easier difficulties may use deliberate handicaps or nerfs later if players find it too tough.
 
 3. **Its character comes from its people, not a script.**
    The Mongols should feel like the Mongols because that is how the Mongols win — and Sparta should abandon a rush when you give it a reason to.
    - *Teaches:* read a rival's strengths, land, and position to predict what it will do.
-   - *Settles:* no assigned leader temperaments or scripted grudges. If a well-played people feels generic, fix the people's rules.
+   - *Settles:* no assigned leader temperaments or scripted grudges. Every plan must be one the AI can compare with others and drop. If a well-played people feels generic, fix the people's rules.
 
 4. **There is no recipe for beating it.**
    What beat one rival may fail against the next, or against the same rival when you change how you play.

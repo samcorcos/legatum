@@ -54,7 +54,7 @@ interface WasmGame {
   forecast(p: number, unit: number, q: number, r: number, mode: AttackMode, pendingPromotionsJson?: string, pendingWarsJson?: string): string | null | undefined;
   assault(p: number, unit: number, q: number, r: number, mode: AttackMode, alongsideJson: string, pendingPromotionsJson?: string, pendingWarsJson?: string): string | null | undefined;
   combined_forecast?(p: number, q: number, r: number, attacksJson: string, departingJson?: string, pendingPromotionsJson?: string, pendingWarsJson?: string): string | null | undefined;
-  player_game_report?(player: number, neutral: boolean, compact: boolean): string;
+  player_game_report?(player: number, neutral: boolean): string;
   player_settlement_sites?(player: number, unit: number, reserved: string): string;
   player_settlement_site?(player: number, unit: number, q: number, r: number, reserved: string): string;
   player_site_blocker?(player: number, q: number, r: number): string;
@@ -398,8 +398,8 @@ export class WasmClient implements GameClient, TrainingEngine {
     const proto = this.currentGame ?? (this.Game.prototype as Partial<WasmGame> | undefined);
     const engine: LiveViewEngine = {};
     if (typeof proto?.player_game_report === 'function') {
-      engine.player_game_report = (player, neutral, compact) =>
-        this.g.player_game_report!(player, neutral, compact);
+      engine.player_game_report = (player, neutral) =>
+        this.g.player_game_report!(player, neutral);
     }
     if (typeof proto?.player_settlement_sites === 'function') {
       engine.player_settlement_sites = (player, unit, reserved) =>
@@ -824,8 +824,8 @@ export class WasmClient implements GameClient, TrainingEngine {
       const proto = this.currentGame ?? (this.Game.prototype as Partial<WasmGame> | undefined);
       const reportEngine: LiveReportEngine | null = typeof proto?.player_game_report === 'function'
         ? {
-            player_game_report: (player, neutral, compact) =>
-              this.g.player_game_report!(player, neutral, compact),
+            player_game_report: (player, neutral) =>
+              this.g.player_game_report!(player, neutral),
           }
         : null;
       for (const [i, v] of views.entries()) {

@@ -2,7 +2,9 @@
 import { airDefenceSpent, teammateMayMeetDefence } from '../airWing';
 import type { GameClient } from '../client';
 import { queuedWarTeams } from '../diplomacy';
+import { hexEq } from '../hex';
 import type { AttackMode, BattleForecast, Hex, Order, PendingPromotion, PlayerView } from '../types';
+import { assaultAlongside } from './battlePreview';
 
 type Forecast = (unit: number, at: Hex, mode: AttackMode, pending?: PendingPromotion[]) => BattleForecast | null;
 
@@ -10,12 +12,20 @@ type Forecast = (unit: number, at: Hex, mode: AttackMode, pending?: PendingPromo
  * and the forecast cards. Without it a target of a War declared this turn has no forecast.
  * An aircraft's strike also counts your other strikes (`errors`: the refused orders, which don't count): one Air Defence
  * stops only one of them (#2509). */
-export function warForecast(client: Pick<GameClient, 'forecast'>, view: PlayerView, orders: readonly Order[], errors: readonly { index: number }[] = []): { forecast: Forecast } {
+export function warForecast(client: Pick<GameClient, 'forecast'> & Partial<Pick<GameClient, 'assault'>>, view: PlayerView, orders: readonly Order[], errors: readonly { index: number }[] = []): { forecast: Forecast } {
   const wars = queuedWarTeams(view, orders);
   const accepted = orders.filter((_, index) => !errors.some((e) => e.index === index));
   return {
     forecast: (unit, at, mode, pending) => {
-      const f = wars.length > 0 ? client.forecast(view.me, unit, at, mode, pending, wars) : client.forecast(view.me, unit, at, mode, pending);
+      let f = wars.length > 0 ? client.forecast(view.me, unit, at, mode, pending, wars) : client.forecast(view.me, unit, at, mode, pending);
+      if (f && client.assault && view.diplomacy?.limited && view.aircraft?.some((a) => a.id === unit)
+        && view.units.some((u) => u.occupation_lock != null && hexEq(u.pos, at))) {
+        const queue = assaultAlongside(view, unit, at, accepted);
+        if (queue.some((a) => a.unit !== unit)) {
+          const pooled = wars.length > 0 ? client.assault(view.me, unit, at, mode, queue, pending, wars) : client.assault(view.me, unit, at, mode, queue, pending);
+          if (pooled) f = { ...f, air_assault: pooled, liberated_to: pooled.liberated_to };
+        }
+      }
       if (!f?.air_defence) return f;
       const teammate = teammateMayMeetDefence(view, unit, at) || undefined;
       if (airDefenceSpent(view, accepted, unit, at)) return { ...f, air_defence: undefined, air_defence_spent: true, air_defence_teammate: teammate };

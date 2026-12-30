@@ -2,6 +2,7 @@
 // scores, the risks, the Walls, city fire, the rules); the forecast card (ui/ForecastCard.tsx) draws them under its own
 // testids. No JSX. The numbers are the forecast model's (forecastModel.ts) and the sentences the warning helpers'
 // (ui/forecastWarnings.ts).
+import { liberationLine } from './ui/forecastWarnings';
 import { isFighter } from './airText';
 import { CITY_HEAL, outriderBlocks, siegeTier } from './combat';
 import { attacksInMelee, itemName, RULES, unitClass } from './data';
@@ -74,7 +75,7 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   if (m.aftermath) note('aftermath', m.aftermath.line, m.aftermath.severe ? 'bad' : 'plain', 'mark-move');
   note('lock', m.lockWarning, 'bad', 'mark-lock');
   note('last-city', m.rebelWarning, 'bad', 'ui-alert');
-  if (city && !m.assault && f.garrison) note('garrison', garrisonHeadline(f, view, city.name, o.ranged, air, sacks), 'plain', 'fortify');
+  if (city && !m.assault && f.garrison) note('garrison', f.liberated_to != null ? liberationLine(view, city.name, f.liberated_to) : garrisonHeadline(f, view, city.name, o.ranged, air, sacks), 'plain', 'fortify');
   if (city && f.spill) note('spill', spillLine(f.spill, city.name), f.spill.destroys ? 'bad' : 'plain', 'ui-alert');
   // A strike Air Defence stops never reaches the Walls: no Walls line, so no "This hit breaks them".
   // The city's Walls under its owner's name ("Bern's Alpine Redoubt. This hit breaks it."; #2183).

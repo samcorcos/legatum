@@ -1,6 +1,6 @@
 # Legatum — Design Doc
 
-Started 2026-09-26. Moved here from the former Claude Doc on 2026-12-15 (issue 1907); this file and `decisions/` are the design source of truth. Where anything here conflicts with a newer decision in `decisions/` or the live rules references in `.claude/skills/legatum-*`, the newer decision and rules references win. Private details (names, family, machines, spending) were removed on import.
+Started 2026-09-26. Moved here from the former Claude Doc on 2026-12-15 (issue 1907); this file and `decisions/` are the design source of truth. When sources disagree, the principles charters come first, then the newest decision in `decisions/`, then this file and the skills. The rules reference (`.claude/skills/legatum-rules/`) describes what the game does today, not what it should do. Private details (names, family, machines, spending) were removed on import.
 
 ## Vision and pillars
 
@@ -32,6 +32,8 @@ Maintainer-owned, enduring philosophy for each major vertical lives here. When t
 | [Principles of Economy](principles-of-economy.md) | Resources, production, industry chains, trade, growth |
 | [Principles of Empire Management](principles-of-empire-management.md) | Turn size, scaling decisions, automation, delegation, advice |
 | [Principles of Factions](principles-of-factions.md) | A people's broken rules, drawbacks, asymmetry, balance |
+| [Principles of Online Play](principles-of-online-play.md) | Joining, hosting, turn timers, pausing, leaving and returning |
+| [Principles of the Map](principles-of-the-map.md) | Map generation, asymmetric resources, start placement, fog of war |
 | [Principles of Victory](principles-of-victory.md) | Missions, scoring, victory conditions, pacing |
 | [Principles of Warfare](principles-of-warfare.md) | One-on-one combat, unit counters, terrain, defences, occupation |
 
@@ -73,7 +75,7 @@ These are out by default. A feature comes back only if playtests show the game f
 
 ## Map and core loop
 
-The map is a historical world on a hex grid: plains, forest, hills, mountains, desert, tundra, coast and ocean, plus rivers, natural wonders, ancient ruins and barbarian camps.
+Enduring philosophy for map generation, starting placement, and fog of war lives in [Principles of the Map](principles-of-the-map.md). The map is a historical world on a hex grid: plains, forest, hills, mountains, desert, tundra, coast and ocean, plus rivers, natural wonders, ancient ruins and barbarian camps.
 
 **Presentation:** the **3D tabletop map** is the default on supported desktop and tablet browsers ([2026-12-28 decision](decisions/2026-12/28-3d-is-the-default-map.md)). The **2D map** stays permanently as the game's Strategy View and fallback for the desktop app, browsers without WebGPU, or players who prefer the plainer view ([2026-12-27 decision](decisions/2026-12/27-2d-map-stays-as-the-strategy-view.md)).
 
@@ -134,7 +136,7 @@ Enduring philosophy for scaling decisions, automation, and advice lives in [Prin
 - **City automation (`SetCityAutomation`):** any city can be handed to an economic planner (`crates/ai/src/economic_automation.rs::choose`, separate from Hard's war and victory priorities) that picks its buildings, tile improvements and projects. It never trains units, places World Wonders or spends Gold; it is off by default, overridable at any time, and leaves a city alone while the city is working on a mission.
 - **Auto-explore (`Automation::Explore`):** Scouts and land military units can explore automatically, routing around visible or remembered armies and barbarian camps and resting to heal when hurt.
 - **Optional Provinces (Beta):** opt-in rule (`RuleExperiments::provinces`) where Provincial Seats run standing build programmes for member cities and conquered cities choose Annex, Occupy, or Raze.
-- **Player Campaigns removed (2026-12-28):** the previous player-campaign iteration was removed because it did not work in play ([decision](decisions/2026-12/28-player-campaigns-removed.md)), though military delegation remains open in principle under [Principles of Empire Management](principles-of-empire-management.md) ([decision](decisions/2026-12/29-principles-of-empire-management.md)).
+- **Player Campaigns removed (2026-12-28):** the previous player-campaign iteration was removed because it did not work in play ([decision](decisions/2026-12/28-player-campaigns-removed.md)), though military delegation remains open in principle under [Principles of Empire Management](principles-of-empire-management.md) ([decision](decisions/2026-12/29-principles-of-empire-management.md)). A second version is being designed behind a Beta switch ([#4171](https://github.com/samcorcos/legatum/issues/4171), [decision](decisions/2026-12/30-principles-follow-up.md)).
 
 **Success measure:** in playtests, the number of actions a human takes per turn at turn 150 is at most 1.5× the number at turn 20.
 
@@ -164,7 +166,7 @@ Enduring scoring philosophy lives in [Principles of Victory](principles-of-victo
 **Anti-snowball mechanics:**
 
 - **Alliances and coalitions.** Rivals unite against a runaway ([Principles of Diplomacy](principles-of-diplomacy.md), [decision](decisions/2026-12/16-alliances-balance-of-power.md)).
-- **Tech diffusion.** Research is cheaper for tech your neighbors already have.
+- **Tech diffusion.** Research is cheaper for tech other empires already have.
 
 **No surprise endings.** The race is public and winning claims stand on the map where rivals can march on them ([Principles of Victory](principles-of-victory.md)).
 
