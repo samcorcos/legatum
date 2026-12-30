@@ -1754,7 +1754,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         }
         if (!u || !posed) return null;
         const at = table.board.stand(cam, w, h, posed), start = shotStart(view, u, factionOf.get(u.owner), posed.home), tip = weaponSpot(at, s, start);
-        return { ...worldToScreen(cam, w, h, tip.x, tip.y, start.high), tail: start.tail };
+        return { ...worldToScreen(cam, w, h, tip.x, tip.y, start.high), tail: start.tail, strike: start.strike };
       },
     };
     const { plan } = inp.fx, up = (p: Pt, rise: number) => worldToScreen(cam, w, h, p.x, p.y, rise);

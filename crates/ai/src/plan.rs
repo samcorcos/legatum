@@ -48,6 +48,12 @@ const ERA_DEFICIT_VALUE: i32 = 40;
 const FIRST_INTO_ERA_VALUE: i32 = 20;
 /// Blocked-expense events kept in memory; later ones are only counted.
 const BLOCKED_EVENTS_KEPT: u32 = 100;
+/// Scale (percent) for credible arriving defensive-ally retaliation permille (`war_retaliation_permille`).
+const DEFENDER_ARRIVAL_SCALE: i32 = 100;
+/// Cap on aggregate additional arrival permille across all joining defensive allies.
+const MAX_ALLY_EXTRA_ARRIVAL_PERMILLE: i32 = 250;
+/// Conservative staging-city reach allowance relative to visible combat-unit reach (percent).
+const STAGING_CITY_REACH_PERCENT: i32 = 60;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "plan", rename_all = "snake_case")]
@@ -815,16 +821,26 @@ impl Planner<'_> {
     /// Direct defensive allies that would automatically join `target` against us on a legal
     /// surprise declaration (`Order::DeclareWar { against: target, breach: false }`), read from
     /// core's derived `DiplomaticAction::new_wars` (gene `ally_deterrence`, Hard only).
-    /// Returns empty when already at war, when `ally_deterrence` is off, or when `target` is
-    /// our `diplomatic_target()` or holding its victory target (pillar 11: never shield a leader).
+    /// Returns empty when already at war, when `ally_deterrence` is off, or when `target` is a
+    /// leader/contender (`diplomatic_target`, victory hold, `contain_leader`, `urgent_vp_contender`,
+    /// or within `NEAR_VICTORY_VP` of its public VP target; pillar 11: never shield a leader).
     pub(crate) fn defensive_allies_joining(&self, target: TeamId) -> Vec<TeamId> {
         if self.decisions.ally_deterrence == 0 || self.difficulty != AiDifficulty::Hard {
             return Vec::new();
         }
         let v = self.view();
+        let near_victory = v.standings.iter().any(|s| {
+            s.team == target
+                && s.team != v.team
+                && alive(v, s.team)
+                && s.vp.saturating_add(legatum_core::scoring::NEAR_VICTORY_VP) >= s.target
+        });
         if v.teams_at_war(v.team, target)
             || self.diplomatic_target() == Some(target)
             || crate::hold::rival_hold_of(v, target).is_some()
+            || self.contain_leader() == Some(target)
+            || self.urgent_vp_contender() == Some(target)
+            || near_victory
         {
             return Vec::new();
         }
@@ -841,19 +857,114 @@ impl Planner<'_> {
         action.new_wars.iter().map(|w| w.team).collect()
     }
 
+    /// Credible land arrival reach (0..=100) for a joining defensive ally `defender` toward our
+    /// own cities:
+    /// - Reachable non-scout combat units within `<= 16` hexes: `100` at `<= 8`, linear
+    ///   `100 * (16 - d) / 8` for `9..=16`.
+    /// - Land-connected known staging cities within `<= 14` hexes: `STAGING_CITY_REACH_PERCENT`
+    ///   (60%) of the combat-unit curve so bare staging cities without visible forces do not
+    ///   over-deter.
+    /// - Scouts, mountain/water/closed-border/unexplored-blocked origins, and unmet defenders
+    ///   contribute `0`.
+    pub(crate) fn defender_arrival_reach(&self, defender: TeamId) -> i32 {
+        let v = self.view();
+        if !v.diplomacy.met.contains(&defender) || self.ctx.own_cities.is_empty() {
+            return 0;
+        }
+        let unit_curve = |dist: i32| -> i32 {
+            if dist <= 8 {
+                100
+            } else if dist <= 16 {
+                100 * (16 - dist) / 8
+            } else {
+                0
+            }
+        };
+        let mut best = 0_i32;
+        for u in v.units.iter().filter(|u| {
+            u.military
+                && u.kind != UnitKind::Scout
+                && !u.owner.is_barbarian()
+                && v.team_of(u.owner) == defender
+        }) {
+            for home in &self.ctx.own_cities {
+                let d = u.pos.distance(home.pos);
+                if d <= 16 && self.ctx.defender_land_reachable(u.owner, u.pos, home.pos) {
+                    best = best.max(unit_curve(d));
+                    if best == 100 {
+                        return 100;
+                    }
+                }
+            }
+        }
+        for c in v
+            .cities
+            .iter()
+            .filter(|c| !c.owner.is_barbarian() && v.team_of(c.owner) == defender)
+        {
+            for home in &self.ctx.own_cities {
+                let d = c.pos.distance(home.pos);
+                if d <= 14 && self.ctx.defender_land_reachable(c.owner, c.pos, home.pos) {
+                    best = best.max(unit_curve(d) * STAGING_CITY_REACH_PERCENT / 100);
+                }
+            }
+        }
+        best
+    }
+
     /// Retaliation permille against `team`, plus any direct defensive allies that would join
-    /// on a new declaration (`defensive_allies_joining`), capped once at 1,000.
+    /// on a new declaration (`defensive_allies_joining`), combining visible `<= 6`-hex threats
+    /// (`retaliation_permille`) with a bounded arrival-aware estimate for met, land-reachable
+    /// defenders (`MAX_ALLY_EXTRA_ARRIVAL_PERMILLE` aggregate cap on additional arrival over
+    /// visible), capped once at 1,000.
     pub(crate) fn war_retaliation_permille(&self, team: TeamId, committed: &[UnitId]) -> i32 {
         let base = self.retaliation_permille(team, committed);
         let defenders = self.defensive_allies_joining(team);
         if defenders.is_empty() {
             return base;
         }
-        let extra: i32 = defenders
+        let v = self.view();
+        let committed_strength: i32 = self
+            .ctx
+            .own_units
             .iter()
-            .map(|&d| self.retaliation_permille(d, committed))
+            .filter(|u| committed.contains(&u.id))
+            .map(|u| crate::hold::army_value(u))
             .sum();
-        (base + extra).min(1000)
+        let our_total = strength(v, v.team).max(0);
+        let our_home = (our_total - committed_strength).max(our_total * 20 / 100);
+        let mut visible_defenders = 0_i32;
+        let mut total_extra_arrival = 0_i32;
+        for &d in &defenders {
+            let visible = self.retaliation_permille(d, committed);
+            visible_defenders += visible;
+            if !v.diplomacy.met.contains(&d) {
+                continue;
+            }
+            let effective_reach = self.defender_arrival_reach(d);
+            if effective_reach <= 0 {
+                continue;
+            }
+            let d_wars = v
+                .standings
+                .iter()
+                .filter(|s| {
+                    s.team != d
+                        && s.team != v.team
+                        && alive(v, s.team)
+                        && v.diplomacy.met.contains(&s.team)
+                        && v.teams_at_war(d, s.team)
+                })
+                .count() as i32;
+            let free_d_army = strength(v, d).max(0) / (1 + d_wars.min(2));
+            let ratio =
+                (i64::from(free_d_army) * 100 / i64::from(our_home.max(1))).clamp(0, 200) as i32;
+            let raw_arrival = ratio * effective_reach / 100 * DEFENDER_ARRIVAL_SCALE / 100;
+            let defender_permille = visible.max(raw_arrival);
+            total_extra_arrival += (defender_permille - visible).max(0);
+        }
+        (base + visible_defenders + total_extra_arrival.min(MAX_ALLY_EXTRA_ARRIVAL_PERMILLE))
+            .min(1000)
     }
 
     /// Expected cities lost at home (permille of one city) if `team` answers a war with its
