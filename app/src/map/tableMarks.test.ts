@@ -113,6 +113,16 @@ describe('a unit\'s badge', () => {
     expect(weaponSpot(from, { from, to }, { reach: 30, side: 5 })).toEqual({ x: 30, y: 5 });
   });
 
+  it('keeps an overshooting hand weapon on the struck side even for a diagonal attack', () => {
+    const from = { x: 0, y: 0 }, to = { x: -36, y: 48 }, stand = { x: -18, y: 24 };
+    for (const strike of ['thrust', 'cut'] as const) {
+      const p = weaponSpot(stand, { from, to }, { reach: 54, side: 3.7, strike });
+      expect(p.x).toBeCloseTo(-28.8);
+      expect(p.y).toBeCloseTo(38.4);
+    }
+    expect(weaponSpot(stand, { from, to }, { reach: 54, side: 0 }).x).toBeCloseTo(-50.4);
+  });
+
   it.each([
     ['crossbowman', 'Crossbowman', 'Rome', true], ['arquebusier', 'Arquebusier', 'Rome', true], ['musketman', 'Musketman', 'Rome', true],
     ['rifleman', 'Rifleman', 'Rome', true],

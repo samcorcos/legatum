@@ -99,9 +99,11 @@ export function weaponSpot(stand: Point, { from, to }: { from: Point; to: Point 
   const far = Math.hypot(to.x - from.x, to.y - from.y) || 1, dx = (to.x - from.x) / far, dy = (to.y - from.y) / far;
   const x = stand.x + dx * reach - dy * side, y = stand.y + dy * reach + dx * side;
   if (strike === 'cut' || strike === 'thrust') {
-    // When the animation stops short, put contact on the near rim of the defender.
+    // A long weapon can pass through the defender. Show the hit on the side it entered.
     const ax = to.x - x, ay = to.y - y, gap = Math.hypot(ax, ay);
-    if (gap > PIECE_BASE && ax * dx + ay * dy > 0) return { x: to.x - ax * PIECE_BASE / gap, y: to.y - ay * PIECE_BASE / gap };
+    if (ax * dx + ay * dy < 0) return { x: to.x - dx * PIECE_BASE, y: to.y - dy * PIECE_BASE };
+    // A short weapon meets the closest part of the rim.
+    if (gap > PIECE_BASE) return { x: to.x - ax * PIECE_BASE / gap, y: to.y - ay * PIECE_BASE / gap };
   }
   return { x, y };
 }
