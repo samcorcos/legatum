@@ -22,7 +22,7 @@ use legatum_core::combat::{self, CityTileDefender, city_tile_defender};
 use legatum_core::data;
 use legatum_core::forecast::{
     AlongsideAttack, AttackMode, BattleForecast, CityAssaultForecast, CityFireOutcome,
-    city_fire_outcome, primitive_odds,
+    city_fire_outcome, primitive_odds, returns_home,
 };
 use legatum_core::view::{CityView, PlayerView, UnitView};
 use legatum_core::{Breakdown, BuildingKind, Faction, Hex, Order, PlayerId, UnitId, UnitKind};
@@ -1105,7 +1105,8 @@ pub fn fight_card(
         })
     };
     if let Some(c) = city.filter(|_| !destroyed) {
-        if !ranged && capture_scores(view, c) {
+        let freed = c.occupied_from != Some(unit.owner) && returns_home(view, c);
+        if !ranged && !freed && capture_scores(view, c) {
             let text = format!("+1 VP if you keep {} at Peace", c.name);
             note("capital-vp", text, Tone::Vp, "vp");
         }
@@ -1115,6 +1116,7 @@ pub fn fight_card(
         if captures
             && c.owner != unit.owner
             && !sacked
+            && !freed
             && let Some(text) = upkeep_line(view)
         {
             note("upkeep", text, Tone::Bad, "yield-gold");

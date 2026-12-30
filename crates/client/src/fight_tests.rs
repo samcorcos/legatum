@@ -220,6 +220,41 @@ fn only_a_sack_of_the_last_city_eliminates_a_people() {
     assert!(vp.starts_with("+1 VP if you keep "), "{vp}");
 }
 
+/// A city you free goes back to its owner: no point and no upkeep for you.
+#[test]
+fn a_city_you_free_for_another_empire_brings_no_point_and_no_upkeep() {
+    let lines = |friend: bool| {
+        let factions = [Faction::Switzerland, Faction::Mongols, Faction::Rome];
+        let mut s = game_with(&[0, 1, 2], &factions, RelationState::War);
+        // Past the free ones, so one more costs Gold.
+        for (col, row) in [(1, 1), (1, 4), (1, 8), (4, 1), (4, 8), (10, 1)] {
+            city(&mut s, 0, hex(col, row));
+        }
+        if friend {
+            let relations = &mut s.diplomacy.as_mut().unwrap().relations;
+            let r = relations
+                .iter_mut()
+                .find(|r| r.between(TeamId(0), TeamId(1)));
+            r.unwrap().state = RelationState::Peace;
+        }
+        let to = hex(7, 5);
+        let town = city(&mut s, 1, to);
+        let c = s.cities.get_mut(&town).unwrap();
+        (c.hp, c.owner, c.occupied_from) = (1, PlayerId(2), Some(PlayerId(1)));
+        // Outside its owner's borders, which are closed at Peace.
+        s.map.get_mut(to.neighbor(3)).unwrap().owner = None;
+        let soldier = unit(&mut s, 0, UnitKind::Spearman, to.neighbor(3));
+        let (c, ..) = card(&s, soldier, to, AttackMode::Melee, &[]);
+        ["capital-vp", "upkeep"].map(|key| note(&c, key).is_some())
+    };
+    assert_eq!(
+        lines(false),
+        [true, true],
+        "at War with its owner you may keep it"
+    );
+    assert_eq!(lines(true), [false, false]);
+}
+
 /// The city's owner by law is who falls, whoever's army holds it, and only if it is their last.
 #[test]
 fn sacking_an_occupied_last_city_eliminates_its_rightful_owner() {
