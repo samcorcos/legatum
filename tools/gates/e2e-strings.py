@@ -29,6 +29,8 @@ LITERAL = re.compile(r"'((?:[^'\\\n]|\\.)*)'|\"((?:[^\"\\\n]|\\.)*)\"|`((?:[^`\\
 JSX_TEXT = re.compile(r">\s*([^<>{}\n]*[A-Za-z][^<>{}\n]*?)\s*<")
 # A JSX child on a line of its own: words only, no code punctuation.
 JSX_LINE = re.compile(r"^\s*([A-Z][^<>{}=;()'\"`]*[A-Za-z.!?])\s*$")
+# A line that only names a screenshot file expects nothing of the page.
+SHOT = re.compile(r"\b(shot|shoot|screenshot|capture)\(")
 COMMENT = re.compile(r"^\s*(//|/?\*)")
 INLINE_COMMENT = re.compile(r"\s//\s.*$")
 # Short or code-shaped strings match too much: import paths, single identifiers like 'none', CSS values.
@@ -92,7 +94,7 @@ def check(repo, base, tip):
     for path, text in sorted(texts(repo, tip, E2E).items()):
         lines = text.split("\n")
         for i, line in enumerate(lines):
-            if COMMENT.match(line):
+            if COMMENT.match(line) or (SHOT.search(line) and not re.search(r"expect|locator|getBy", line)):
                 continue
             plain = unescape(line)
             for s, where in gone.items():

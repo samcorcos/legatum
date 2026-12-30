@@ -30,7 +30,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) test.describe('Questio
     await bar.getByRole('option', { name: 'Show me' }).click();
     await expect(bar).toHaveCount(0);
     await expect(page.getByTestId('advisor-ring')).toBeVisible();
-    await expect(page.locator('.production-choice button.prod:focus, [data-advisor-build]:focus')).toHaveCount(1);
+    await expect(page.locator('.production-choice button.prod:focus')).toHaveCount(1);
     expect(await orders()).toEqual(before);
     await page.screenshot({ path: 'test-results/show-' + width + '.png' });
     await page.keyboard.press('Tab');

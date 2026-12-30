@@ -183,7 +183,7 @@ for (const size of SIZES) test.describe(`advisor treaties ${size.name}`, () => {
     await expectClearOf(card, page.locator('.game .leader-ribbon'), 'the card leaves the faces in view');
     await expectClearOf(card, page.locator('.game .lr-popover'), 'the card leaves the open race table in view');
     await picture(page, 'coalition-2-race');
-    await followRing(page, page.locator('[data-testid="join-coalition"]:visible, [data-advisor-target="coalition"]:visible').first());
+    await followRing(page, page.locator('[data-testid="join-coalition"]:visible').first());
     await picture(page, 'coalition-3-confirm');
     const confirm = page.getByRole('button', { name: /^Declare War and offer (an Alliance|Alliances)$/ });
     await confirm.click();
