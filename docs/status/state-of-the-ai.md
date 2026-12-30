@@ -362,7 +362,7 @@ STALE = last ran before a rules change that affects what it measures. `RULES_VER
 
 | Question | Command | Output | Last ran | Status |
 |---|---|---|---|---|
-| What does each empire hold, earn, use and trade of each material, every 50 turns? | any `legatum-sim` run | game reports, field `stockpiles` (`crates/sim/src/stock_telemetry.rs`) | 12-30, rules 201 | current |
+| What does each empire hold, earn, use and trade of each material, every 50 turns? | any `legatum-sim` run | game reports, field `stockpiles` (`crates/sim/src/stock_telemetry.rs`) | 12-30, rules 205 | current |
 | Who wins 8-empire AI-only games, per faction, Egypt and Rome included? (2,112 games, every faction 1,536 seats) | `cargo run --release -p legatum-sim -- --players 8 --difficulty hard --all-factions --games 2112 --seed 9311003 --label census-eleven-factions-rules67` (`--games` a multiple of 88) | `docs/sim-results/2026-11-28-census-eleven-factions-rules67.md` | 11-28, `7c9bb07b`, rules 67 | current |
 | Who wins 8-empire AI-only games, per faction? (4,096 games) | `.github/workflows/ai-bench.yml` (`gh workflow run ai-bench.yml`, `.claude/skills/legatum-ai-bench/SKILL.md`; formerly AWS spot `run-batch.sh`, retired 2026-12-25) | `docs/sim-results/walls-100-1106/` | 11-06, `9f271ab8c` | current |
 | Does Hard convert his own games from T2/T20/T40/T60/T80? (designer-seat score, headline) | retired 2026-12-25 (#3161; formerly designer_seat.py; superseded by `tools/sim/human_bench.py`) | `docs/status/designer-seat.md`, `docs/sim-results/designer-seat/` | 11-07, master `516cca016` (control, rules 21) | retired |
