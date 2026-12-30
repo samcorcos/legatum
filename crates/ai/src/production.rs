@@ -12466,8 +12466,11 @@ mod coastal_fish_tests {
             .faction(Faction::Germany)
             .known_techs(&known)
             .city_with_detail(1, ME, off(4, 5), 4)
+            .unit(10, ME, UnitKind::Spearman, off(4, 5))
             .city_with_detail(2, ME, off(12, 5), 4)
+            .unit(11, ME, UnitKind::Spearman, off(12, 5))
             .city_with_detail(3, ME, off(20, 5), 4)
+            .unit(12, ME, UnitKind::Spearman, off(20, 5))
             .build();
         v.rule_experiments.industry = true;
         // `supply::affordable` drops what a city has no Steel for.
