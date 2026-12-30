@@ -48,7 +48,7 @@ const STEP: f32 = 5.;
 pub struct Route {
     /// The tiles of its road, from the sender's town to the receiver's.
     pub path: Vec<u32>,
-    /// Food a turn, or as much as leased resources count for. 0 for the last of an earlier era still on their way.
+    /// Food a turn. 0 for the last of an earlier era still on their way.
     pub load: i32,
     /// The sender's, 0 Ancient.
     pub era: u8,

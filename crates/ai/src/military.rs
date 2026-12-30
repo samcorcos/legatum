@@ -1986,8 +1986,7 @@ impl Planner<'_> {
             && (self.mongol_keshig_upgrade(u) || self.modernization_upgrade_worth(u))
             && self.upgrade_gains(u)
             && self.upgrade_supply_worth(u)
-            && !self.industry_reserve_blocks_upgrade(u)
-            && !self.bomber_oil_blocks_upgrade(u)
+            && !self.bombers_block_upgrade(u)
         {
             self.gold_left -= cost;
             self.unit_order(u.id, Order::UpgradeUnit { unit: u.id });
@@ -2062,17 +2061,18 @@ impl Planner<'_> {
             && u.upgrade_need == Some(legatum_core::resources::Resource::Iron)
     }
 
-    /// An upgrade that uses supply (Phalangite to Pikeman, 1 Iron) is worth the supply it takes
+    /// An upgrade that costs a resource (Phalangite to Pikeman, Iron) is worth what it takes
     /// from the Forges waiting for it (`supply_value::unit_outbids_industry`).
     pub(crate) fn upgrade_supply_worth(&self, u: &UnitView) -> bool {
-        let (Some(iron), Some(to)) = (u.upgrade_need, data::unit_stats(u.kind).upgrades_to) else {
+        let (Some(resource), Some(to)) = (u.upgrade_need, data::unit_stats(u.kind).upgrades_to)
+        else {
             return true;
         };
         crate::supply_value::unit_outbids_industry(
             self.view(),
             u.kind,
             to,
-            iron,
+            resource,
             self.decisions.supply_war_percent,
             self.mongol_keshig_upgrade(u),
         )
@@ -2509,14 +2509,15 @@ impl Planner<'_> {
     }
 
     /// Effective defense threat and supply stake for own city `c` (at index `i` in
-    /// `self.ctx.own_cities`): direct city threat plus any valuable supply deposit on `c`'s
+    /// `self.ctx.own_cities`): direct city threat plus any valuable deposit on `c`'s
     /// land threatened within 3 hexes. Returns `None` when no defense is needed.
     fn city_defense_threat(&self, i: usize, c: &CityView) -> Option<(i32, i32)> {
         let (stake, deposit_threat) = self
             .view()
-            .supply
+            .stockpiles
             .iter()
-            .flat_map(|s| s.deposits.iter().map(move |d| (s.resource, d)))
+            .filter_map(|s| Some((s.kind.as_resource()?, s)))
+            .flat_map(|(resource, s)| s.deposits.iter().map(move |d| (resource, d)))
             .filter(|(_, d)| d.city == Some(c.id))
             .map(|(resource, d)| {
                 let stake = crate::supply_value::own_loss_cached(
@@ -2543,9 +2544,9 @@ impl Planner<'_> {
         (threat > 0).then_some((threat, stake))
     }
 
-    /// Threatened cities and valuable supply on their land pull in free defenders. A deposit
-    /// exposed beyond the ordinary city-threat radius still matters when losing its supply
-    /// would displace useful users.
+    /// Threatened cities and valuable deposits on their land pull in free defenders. A deposit
+    /// exposed beyond the ordinary city-threat radius still matters when its income
+    /// pays for something useful.
     fn defend_cities(&mut self, army: &[&UnitView]) {
         let mut order: Vec<(i32, i32, &CityView)> = self
             .ctx

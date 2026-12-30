@@ -101,13 +101,38 @@ impl<'v> PlannedStock<'v> {
         ))
     }
 
+    /// The first input a new Munitions Works or Chip Fab would lack (`stockpile::works_inputs`).
+    fn short_input(&self, item: ProductionItem, except: Option<CityId>) -> Option<&StockpileView> {
+        let inputs = stockpile::works_inputs(&self.techs, item);
+        inputs.iter().find_map(|&kind| {
+            let row = self.rows.iter().find(|row| row.kind == kind)?;
+            (!stockpile::has_input(self.free(kind, except), row.income.total)).then_some(row)
+        })
+    }
+
+    fn item_blocker(&self, item: ProductionItem, except: Option<CityId>) -> Option<String> {
+        self.shortage(&self.kinds(item), except).or_else(|| {
+            let row = self.short_input(item, except)?;
+            Some(stockpile::input_text(
+                row.kind,
+                self.free(row.kind, except),
+                &row.hint,
+            ))
+        })
+    }
+
+    fn can_pay(&self, item: ProductionItem, except: Option<CityId>) -> bool {
+        self.short_kind(&self.kinds(item), except).is_none()
+            && self.short_input(item, except).is_none()
+    }
+
     /// Why `city` can't start `item`. The build it replaces gives its own materials back.
     pub fn start_blocker(&self, city: CityId, item: ProductionItem) -> Option<String> {
-        self.shortage(&self.kinds(item), Some(city))
+        self.item_blocker(item, Some(city))
     }
 
     pub(crate) fn can_start(&self, city: CityId, item: ProductionItem) -> bool {
-        self.short_kind(&self.kinds(item), Some(city)).is_none()
+        self.can_pay(item, Some(city))
     }
 
     fn bought_build(&self, city: CityId, item: ProductionItem) -> Option<CityId> {
@@ -116,12 +141,11 @@ impl<'v> PlannedStock<'v> {
 
     /// Why `city` can't buy `item`. Buying the building in progress uses what it set aside.
     pub fn buy_blocker(&self, city: CityId, item: ProductionItem) -> Option<String> {
-        self.shortage(&self.kinds(item), self.bought_build(city, item))
+        self.item_blocker(item, self.bought_build(city, item))
     }
 
     pub(crate) fn can_buy(&self, city: CityId, item: ProductionItem) -> bool {
-        self.short_kind(&self.kinds(item), self.bought_build(city, item))
-            .is_none()
+        self.can_pay(item, self.bought_build(city, item))
     }
 
     pub fn upgrade_blocker(&self, from: UnitKind, to: UnitKind) -> Option<String> {
@@ -477,6 +501,28 @@ mod tests {
             &[0],
             "a build listed before Siege",
         );
+    }
+
+    #[test]
+    fn new_works_without_an_input_are_refused_as_the_engine_refuses_them() {
+        let (mut s, [a, _], _) = fixture();
+        s.setup.industry = true;
+        s.setup = industry::apply(&s.setup);
+        s.player_mut(ME).techs.extend(TechId::ALL);
+        s.cities.get_mut(&a).unwrap().population = 8;
+        let item = ProductionItem::Building {
+            building: BuildingKind::MunitionsWorks,
+        };
+        let build = Order::SetProduction { city: a, item };
+        for (coal, refused) in [(11, vec![]), (10, vec![0])] {
+            stock(
+                &mut s,
+                0,
+                &[(SupplyKind::Niter, 11), (SupplyKind::Coal, coal)],
+            );
+            let case = format!("{coal} Coal");
+            assert_as_the_engine(&s, std::slice::from_ref(&build), &refused, &case);
+        }
     }
 
     #[test]

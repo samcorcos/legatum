@@ -74,7 +74,6 @@ pub struct Collector {
     research_idle_turns: BTreeMap<u8, u32>,
     research_stall_turns: BTreeMap<u8, u32>,
     aircraft_built: BTreeMap<u8, u32>,
-    unsupplied_aircraft_turns: BTreeMap<u8, u64>,
     research_idle_last: BTreeSet<u8>,
     peak_cities: BTreeMap<u8, usize>,
     great_work_turns: BTreeMap<u8, BTreeMap<String, u32>>,
@@ -103,6 +102,7 @@ pub struct Collector {
     sieges: BTreeMap<legatum_core::Hex, (u32, u32)>,
     holds: crate::hold_telemetry::Observer,
     goal_cities: crate::goal_city_telemetry::Observer,
+    stockpiles: crate::stock_telemetry::Observer,
 }
 
 /// Read-only city-combat observations: who declares, garrisons lost, and siege lengths.
@@ -390,6 +390,7 @@ impl Collector {
     pub fn observe_initial(&mut self, state: &GameState) {
         self.observe_mission_sites(state);
         self.goal_cities.observe_initial(state);
+        self.stockpiles.observe_initial(state);
         for player in &state.players {
             self.empire_flow
                 .insert(player.id.0, EmpireFlowTelemetry::default());
@@ -453,6 +454,7 @@ impl Collector {
         }
         self.holds.observe_event(resolved_turn, event);
         self.goal_cities.observe_event(resolved_turn, event);
+        self.stockpiles.observe_event(resolved_turn, event);
         if let Event::ResourcesRevealed {
             player, resource, ..
         } = event
@@ -885,6 +887,7 @@ impl Collector {
             self.balance.push(balance_row(resolved_turn, state));
         }
         self.goal_cities.observe_resolved_turn(resolved_turn, state);
+        self.stockpiles.observe_resolved_turn(resolved_turn, state);
         self.borders.observe_resolved_turn(resolved_turn, state);
         self.barbarians.observe_state(resolved_turn, state);
         for (seat, item) in self.completed_items.drain(..) {
@@ -920,27 +923,8 @@ impl Collector {
             }
         }
         self.research_idle_last = idle_now;
-        for player in state.players.iter().filter(|p| p.alive) {
-            for record in &player.supply {
-                if let Some(i) = legatum_core::Resource::STRATEGIC
-                    .iter()
-                    .position(|r| *r == record.resource)
-                {
-                    self.openings.entry(player.id.0).or_default().first_use_turn[i]
-                        .get_or_insert(resolved_turn);
-                }
-            }
-        }
-        for aircraft in &state.aircraft {
-            let Some(city) = state.cities.get(&aircraft.city) else {
-                continue;
-            };
-            if legatum_core::resources::aircraft_is_unsupplied(state, aircraft) {
-                *self
-                    .unsupplied_aircraft_turns
-                    .entry(city.owner.0)
-                    .or_default() += 1;
-            }
+        for (&seat, &turns) in &self.stockpiles.first_use {
+            self.openings.entry(seat).or_default().first_use_turn = turns;
         }
         for player in &state.players {
             let flow = self.empire_flow.entry(player.id.0).or_default();
@@ -1230,6 +1214,7 @@ impl Collector {
             swiss_treasury: self.swiss_treasury.clone(),
             alpine: self.alpine.clone(),
             goal_cities: self.goal_cities.finish(),
+            stockpiles: self.stockpiles.finish(),
             celts_razes: self.celts_razes.clone(),
             byzantium: self.byzantium.clone(),
             upkeep_disbands: self.upkeep_disbands.clone(),
@@ -1286,7 +1271,6 @@ impl Collector {
             research_idle_turns: self.research_idle_turns.clone(),
             research_stall_turns: self.research_stall_turns.clone(),
             aircraft_built: self.aircraft_built.clone(),
-            unsupplied_aircraft_turns: self.unsupplied_aircraft_turns.clone(),
             research_eras: state
                 .players
                 .iter()
@@ -1400,8 +1384,8 @@ pub struct EmpireOpening {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_coal_source_turn: Option<u32>,
     /// By `Resource::STRATEGIC` order (Iron, Niter, Coal, Oil, Silicon): the first turn the empire
-    /// knew the resource (its revealing technology learned), and the first turn a building or
-    /// unit used it (a supply record). Rules version 25, same-era reveals.
+    /// knew the resource (its revealing technology learned), and the first turn it paid for
+    /// something with it. Rules version 25, same-era reveals.
     #[serde(default, skip_serializing_if = "all_none")]
     pub first_reveal_turn: [Option<u32>; 5],
     #[serde(default, skip_serializing_if = "all_none")]
@@ -1663,9 +1647,6 @@ pub struct GameTelemetry {
     /// Airframes completed by this empire. Captured aircraft do not count as new builds.
     #[serde(default)]
     pub aircraft_built: BTreeMap<u8, u32>,
-    /// One for each unsupplied aircraft in each resolved turn's final hangars.
-    #[serde(default)]
-    pub unsupplied_aircraft_turns: BTreeMap<u8, u64>,
     #[serde(default)]
     pub investments: BTreeMap<u8, EmpireInvestments>,
     /// Gold transferred by Swiss-city capture, keyed by captor seat.
@@ -1681,6 +1662,10 @@ pub struct GameTelemetry {
     /// (`goal_city_telemetry`). Older reports omit it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub goal_cities: BTreeMap<u8, crate::goal_city_telemetry::GoalCityTelemetry>,
+    /// Every empire's stockpiles, uses and deals, by seat and turn (`stock_telemetry`). Older
+    /// reports omit it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub stockpiles: BTreeMap<u8, BTreeMap<u32, crate::stock_telemetry::StockRow>>,
     #[serde(default)]
     pub celts_razes: BTreeMap<u8, u64>,
     /// Byzantium's Buy a city and the fall of Constantinople, by Byzantium seat (offers it made,

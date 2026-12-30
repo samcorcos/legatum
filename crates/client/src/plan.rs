@@ -30,7 +30,6 @@ use legatum_core::{
     ScienceConversion, StandingOrder, TechId, UnitId, UnitKind, Yields,
 };
 use serde::Serialize;
-use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The unit of a unit action (TS `UNIT_ACTIONS` with `orderUnit`): None for every other order.

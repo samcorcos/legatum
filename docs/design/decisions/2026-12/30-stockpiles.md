@@ -16,6 +16,7 @@
 - A build sets its materials aside when it starts, spends them when it finishes, and returns them if you switch away. Purchases and upgrades pay at once.
 - Finished units and buildings use nothing, so nothing goes idle or fights unsupplied.
 - Steel, Munitions, Machines and Microchips pile up too. Works leave 10 of each material in stock, so there is always something to build with or sell.
+- A Munitions Works or Chip Fab can be started or bought only when each of its inputs is coming in each turn, or more than 10 of it is in stock. This is the ruling in #3967 (no processing capacity ahead of its inputs) in stockpile form; it covers #4158. Running out after work starts does not cancel the build.
 - A deal moves a lump once, when it is signed. It still needs a trade road. The 30-turn resource leases are gone; Food and Gold a turn stay per turn.
 
 **What it costs.** Losing a deposit no longer weakens an army that already stands. It stops you replacing what you lose. That is softer than Principle 4 of the economy charter ("let shortages hurt"), and it follows from the request.

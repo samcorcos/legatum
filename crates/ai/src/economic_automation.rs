@@ -135,7 +135,7 @@ pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
                         .find(|u| u.item == o.item)
                         .and_then(|u| u.cities.iter().find(|c| c.city == city.id))
                         .filter(|u| !u.yields_after.sources.is_empty());
-                    // Full player views include exact effects (distance, supply and faction rules).
+                    // Full player views include exact effects (distance and faction rules).
                     // Sparse decision/test views use the canonical incremental building yields.
                     quoted.map_or_else(
                         || {
@@ -161,27 +161,11 @@ pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
                         return None;
                     }
                     let preview = o.improvement.as_ref()?;
-                    let mut gain = if tile.distance(city.pos) <= data::CITY_WORK_RADIUS {
+                    if tile.distance(city.pos) <= data::CITY_WORK_RADIUS {
                         raw_gain(preview.gain)
                     } else {
                         Yields::ZERO
-                    };
-                    // A strategic improvement can also bring an existing idle industry back online.
-                    // Use its real incremental yields rather than a military supply score.
-                    if let Some(resource) = preview.resource
-                        && view
-                            .supply
-                            .iter()
-                            .any(|s| s.resource == resource && s.idle.len() == 1 && s.spare == -1)
-                        && let Some(idle) = d.idle_buildings.iter().find(|b| b.resource == resource)
-                    {
-                        gain += raw_gain(
-                            view.rule_experiments
-                                .building_stats_for(faction, idle.building)
-                                .yields,
-                        );
                     }
-                    gain
                 }
                 _ => return None,
             };

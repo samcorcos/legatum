@@ -314,6 +314,43 @@ fn munitions_works_run_up_to_twice_on_whichever_input_is_shorter() {
 }
 
 #[test]
+fn new_works_need_every_input_in_stock_or_coming_in() {
+    let (mut s, a) = works(&[]);
+    let item = ProductionItem::Building {
+        building: BuildingKind::MunitionsWorks,
+    };
+    s.players[0].stock.clear();
+    let why = |s: &GameState| stockpile::start_blocker(s, &s.cities[&a], item);
+    let first = why(&s).expect("no Niter and no Coal");
+    assert!(
+        first.starts_with("Needs more Niter: you have 0 free, and no more is coming in. "),
+        "{first}"
+    );
+    // Ten is what works leave alone, so ten is not enough to run on.
+    for (niter, coal, short) in [
+        (KEPT + 1, KEPT, Some("Coal")),
+        (KEPT, KEPT + 1, Some("Niter")),
+        (KEPT + 1, KEPT + 1, None),
+    ] {
+        s.players[0].stock = [(SupplyKind::Niter, niter), (SupplyKind::Coal, coal)].into();
+        let said = why(&s);
+        assert_eq!(said.is_none(), short.is_none(), "{said:?}");
+        if let (Some(said), Some(short)) = (said, short) {
+            assert!(said.starts_with(&format!("Needs more {short}:")), "{said}");
+        }
+        assert_eq!(
+            stockpile::buy_blocker(&s, &s.cities[&a], item).is_none(),
+            short.is_none()
+        );
+    }
+    // Work already begun goes on when the inputs run out.
+    s.cities.get_mut(&a).unwrap().producing = Some(item);
+    s.players[0].stock.clear();
+    let (after, _) = play(&s, &[]);
+    assert_eq!(after.cities[&a].producing, Some(item));
+}
+
+#[test]
 fn a_whole_chain_runs_in_one_turn() {
     let (mut s, _) = works(&[BuildingKind::Factory, BuildingKind::ChipFab]);
     // One spare Iron becomes Steel, Machines and then Microchips the same turn.

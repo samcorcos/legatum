@@ -610,7 +610,6 @@ fn ui_rules_match_core() {
         "supply": {
             "perDeposit": resources::SUPPLY_PER_DEPOSIT,
             "perMine": resources::SUPPLY_PER_MINE,
-            "unsuppliedStrengthPercent": resources::UNSUPPLIED_STRENGTH_PERCENT,
             "strategicSiteValue": resources::STRATEGIC_SITE_VALUE,
             "unitNeeds": unit_needs,
             "buildingNeeds": building_needs,
