@@ -536,7 +536,7 @@
     },
     {
      "k": "p",
-     "t": "**Stockpiles.** Resources pile up in your stockpile, with no limit. Each unit, building, upgrade or Siege that needs a resource costs 10 of it, once. Once built, it uses no more. Losing a deposit only stops its income. A build sets its resources aside when it starts and pays them when it finishes. Switch the city to something else and you get them back. Buying, upgrading and equipping Siege pay at once. Disbanding a unit gives nothing back."
+     "t": "**Stockpiles.** Resources pile up in your stockpile, with no limit. Each unit, building, upgrade or Siege that needs a resource costs 10 of it, once. Once built, it uses no more. Losing a deposit only stops its income. A build sets its resources aside when it starts and pays them when it finishes. Switch the city to something else and you get them back. Buying, upgrading and equipping Siege pay at once. Removing Siege gives its 10 back at once. Disbanding a unit gives nothing back."
     },
     {
      "k": "p",
@@ -1194,7 +1194,7 @@
     },
     {
      "k": "p",
-     "t": "The answer is Siege, an upgrade you equip on a land military unit once you know Mathematics. It costs no Gold, and the unit rests that turn. It costs 10 Steel. A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory and costs 10 Steel. The unit keeps it until you remove it, which gives nothing back. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era."
+     "t": "The answer is Siege, an upgrade you equip on a land military unit once you know Mathematics. It costs no Gold, and the unit rests that turn. It costs 10 Steel. A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory and costs 10 Steel. The unit keeps it until you remove it, which gives the 10 Steel back. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era."
     },
     {
      "k": "p",

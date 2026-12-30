@@ -21,11 +21,13 @@ pub struct PlannedStock<'v> {
     /// without them, where nothing is refused.
     rows: &'v [StockpileView],
     held: Stock,
+    /// The treasury left. An order the Gold can't pay for spends no materials either.
+    gold: i32,
     /// What each of the viewer's cities is building. Their materials are set aside.
     builds: BTreeMap<CityId, ProductionItem>,
 }
 
-/// An order the stockpiles can't pay for: its place in the list, and why.
+/// An order the stockpiles can't pay for (one the Gold can't pay for is not listed): its place in the list, and why.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shortage {
     pub index: usize,
@@ -40,6 +42,7 @@ impl<'v> PlannedStock<'v> {
             techs: view.research.known.iter().copied().collect(),
             rows: &view.stockpiles,
             held: view.stockpiles.iter().map(|s| (s.kind, s.held)).collect(),
+            gold: view.economy.gold,
             builds: own
                 .filter_map(|c| Some((c.id, c.detail.as_ref()?.producing?)))
                 .collect(),
@@ -192,6 +195,15 @@ impl<'v> PlannedStock<'v> {
         }
     }
 
+    /// Pay `price` Gold if the treasury has it.
+    fn pay_gold(&mut self, price: i32) -> bool {
+        let paid = price <= self.gold;
+        if paid {
+            self.gold -= price;
+        }
+        paid
+    }
+
     fn return_siege(&mut self) {
         if let Some(kind) = industry::siege_supply_kind(self.rules) {
             *self.held.entry(kind).or_default() += COST;
@@ -204,7 +216,7 @@ impl<'v> PlannedStock<'v> {
     }
 
     /// The stockpiles after `orders`, and the orders they can't pay for. `errors` are the engine's refusals, which
-    /// spend nothing; without them, only a want of materials stops an order here. The order of payment is the
+    /// spend nothing; without them, a want of Gold or materials stops an order here. The order of payment is the
     /// engine's: units, then cities, then aircraft by id.
     pub fn after(
         view: &'v PlayerView,
@@ -246,13 +258,21 @@ impl<'v> PlannedStock<'v> {
             };
             match order {
                 Order::UpgradeUnit { .. } => match self.upgrade_target(faction, u.kind) {
-                    Some(Ok(to)) => self.pay_upgrade(u.kind, to),
+                    Some(Ok((to, price))) => {
+                        if self.pay_gold(price) {
+                            self.pay_upgrade(u.kind, to);
+                        }
+                    }
                     Some(Err(reason)) => short.push(Shortage { index, reason }),
                     None => {}
                 },
                 Order::UpgradeSiege { .. } => match self.siege_blocker() {
                     Some(reason) => short.push(Shortage { index, reason }),
-                    None => self.pay_siege(),
+                    None => {
+                        if self.pay_gold(u.siege_offer.as_ref().map_or(0, |o| o.price.total)) {
+                            self.pay_siege();
+                        }
+                    }
                 },
                 Order::RemoveSiege { .. } if u.siege => self.return_siege(),
                 _ => {}
@@ -260,15 +280,20 @@ impl<'v> PlannedStock<'v> {
         }
     }
 
-    /// The form a unit upgrades to with what is left, or why not. As in the engine
-    /// (`rules::units::check_upgrade`), the refusal is about the next form up.
-    fn upgrade_target(&self, faction: Faction, from: UnitKind) -> Option<Result<UnitKind, String>> {
+    /// The form a unit upgrades to with the materials left and its Gold price, or why not. As in the
+    /// engine (`rules::units::check_upgrade`), the refusal is about the next form up.
+    fn upgrade_target(
+        &self,
+        faction: Faction,
+        from: UnitKind,
+    ) -> Option<Result<(UnitKind, i32), String>> {
         use legatum_core::rules::units::{supplied_upgrade_plan_for, upgrade_plan_for};
-        let (to, ..) = supplied_upgrade_plan_for(faction, self.rules, &self.techs, from, |to| {
-            self.can_upgrade(from, to)
-        })?;
+        let (to, _, price) =
+            supplied_upgrade_plan_for(faction, self.rules, &self.techs, from, |to| {
+                self.can_upgrade(from, to)
+            })?;
         if self.can_upgrade(from, to) {
-            return Some(Ok(to));
+            return Some(Ok((to, price.total)));
         }
         let (_, steps, _) = upgrade_plan_for(faction, self.rules, &self.techs, from, None)?;
         let next = steps.first().copied().unwrap_or(to);
@@ -321,6 +346,10 @@ impl<'v> PlannedStock<'v> {
                         short.push(Shortage { index, reason });
                         continue;
                     }
+                    let price = crate::purchase::buy_price(view, orders, *city, *item);
+                    if !self.pay_gold(price.unwrap_or(0)) {
+                        continue;
+                    }
                     bought.insert(*city);
                     let finishes = self.bought_build(*city, *item).is_some();
                     self.pay_item(*item);
@@ -334,6 +363,14 @@ impl<'v> PlannedStock<'v> {
                             self.set_build(*city, Some(queue.remove(at)));
                         }
                     }
+                }
+                Order::BuyTile { city, tile } => {
+                    let detail = view.cities.iter().find(|c| c.id == *city);
+                    let price = detail
+                        .and_then(|c| c.detail.as_ref())
+                        .and_then(|d| d.buyable_tiles.iter().find(|b| b.tile == *tile))
+                        .map_or(0, |b| b.price);
+                    self.pay_gold(price);
                 }
                 _ => {}
             }
@@ -397,12 +434,16 @@ impl<'v> PlannedStock<'v> {
                 .upgrade_options
                 .iter()
                 .find(|o| via.is_none_or(|v| v == o.via));
-            let Some(to) = option.map(|o| o.to) else {
+            let Some((to, price)) = option.map(|o| (o.to, o.cost)) else {
                 continue;
             };
             match self.upgrade_blocker(a.kind, to) {
                 Some(reason) => short.push(Shortage { index, reason }),
-                None => self.pay_upgrade(a.kind, to),
+                None => {
+                    if self.pay_gold(price) {
+                        self.pay_upgrade(a.kind, to);
+                    }
+                }
             }
         }
     }
@@ -509,6 +550,52 @@ mod tests {
             &[0],
             "a build listed before Siege",
         );
+    }
+
+    /// With enough for the first order only, the second is refused and spends no materials.
+    #[test]
+    fn an_order_the_gold_cannot_pay_for_spends_no_materials() {
+        let (mut s, [a, b], [u, v]) = fixture();
+        stock(&mut s, 0, &[(SupplyKind::Iron, 50)]);
+        let tile = view_of(s.clone(), 0)
+            .cities
+            .iter()
+            .find(|c| c.id == a)
+            .and_then(|c| c.detail.as_ref())
+            .expect("an own city")
+            .buyable_tiles[0]
+            .tile;
+        let item = ProductionItem::Unit {
+            unit: UnitKind::Phalangite,
+        };
+        let buy = |city| Order::BuyItem { city, item };
+        let upgrade = |unit| Order::UpgradeUnit { unit };
+        for (case, orders, held) in [
+            ("two upgrades", [upgrade(u), upgrade(v)], 40),
+            ("two purchases", [buy(a), buy(b)], 40),
+            ("an upgrade and a purchase", [upgrade(u), buy(a)], 40),
+            (
+                "a tile and a purchase",
+                [Order::BuyTile { city: a, tile }, buy(b)],
+                50,
+            ),
+        ] {
+            let left = |s: &GameState| {
+                let view = view_of(s.clone(), 0);
+                let (after, short) = PlannedStock::after(&view, &orders, &[]);
+                assert_eq!(short, [], "{case}");
+                (after.gold, after.held(SupplyKind::Iron))
+            };
+            let both = 100_000 - left(&s).0;
+            for (gold, refused, held) in [(both, vec![], held - 10), (both - 1, vec![1], held)] {
+                let mut s = s.clone();
+                s.player_mut(ME).gold = gold;
+                let engine = legatum_core::rules::validate_orders(&s, ME, &orders);
+                let at: Vec<usize> = engine.iter().map(|e| e.index).collect();
+                assert_eq!(at, refused, "{case}, {gold} Gold: {engine:?}");
+                assert_eq!(left(&s).1, held, "{case}, {gold} Gold");
+            }
+        }
     }
 
     #[test]
