@@ -29,7 +29,8 @@ SIDES = {'fl': (3.9, 3.8, 3.8), 'fr': (-3.5, -3.5, -3.5), 'hl': (3.9, 3.9, 4.), 
 
 
 # Where each hoof comes to lie, from its place on the trunk, and how far it is tipped back. Bent legs lie close to the belly: straight ones stood
-# up from it to the player's eye. The Horseman, the Cataphract and the Knight still have the straight ones.
+# up from it to the player's eye. The Cataphract and the Knight still have the straight ones, and so has
+# the Horseman in the older of his two falls.
 STRAIGHT = {'fl': ((0, 1.8, 3.6), 74), 'fr': ((0, 3.2, 1.4), 26), 'hl': ((0, 2.4, 2.0), 22), 'hr': ((0, -.8, 1.4), 28)}
 BENT = {'fl': ((-7, -1.5, -1.5), 74), 'fr': ((-4.5, 3.2, 1.4), 40), 'hl': ((-6, 3.5, -2.0), 40), 'hr': ((-4, -.8, 1.4), 34)}
 FOLDS = 'cuirassier', 'keshig'
@@ -51,12 +52,13 @@ def topple(rig, t):
     c, row = R.curve, rig.row()
     side = c([(0, 0), (.18, 0), (.36, -13), (.60, -84), (.68, -78), (.78, -84), (1, -84)], t)
     low = c([(0, 0), (.14, -.2), (.34, -4.2), (.46, -6.4), (.60, -10.4), (.68, -9.8), (.78, -10.4), (1, -10.4)], t)
-    dip, swing, off_side = TOWARD if rig.glass else (-15, 12, 3.2)
+    low_down = rig.glass or rig.low
+    dip, swing, off_side = TOWARD if low_down else (-15, 12, 3.2)
     row.horse((c([(0, 0), (.3, .3), (.60, off_side), (1, off_side)], t), c([(0, 0), (.12, .6), (.4, 2.4), (.6, 2.2), (1, 2.2)], t), low),
               (c([(0, 0), (.10, 5), (.34, dip), (.60, dip / 5), (1, 0)], t), side, c([(0, 0), (.3, 0), (.6, swing * 5 / 6), (1, swing)], t)),
               (c([(0, 0), (.12, 12), (.32, -4), (.62, 0), (1, -6)], t), 0, c([(0, 0), (.3, 5), (.60, -14), (.7, 2), (1, -1)], t)),
               (c([(0, 0), (.12, 14), (.36, -18), (.7, 10), (1, 4)], t), 0, 0), (c([(0, 0), (.3, -36), (.66, -20), (1, 0)], t), 0, c([(0, 0), (.5, 20), (1, 6)], t)))
-    if rig.glass:
+    if low_down:
         for name, end, keys in TAIL:
             row.hang(name)
             m, start = row[name], rig.J[name]
@@ -66,7 +68,7 @@ def topple(rig, t):
     fold = R.smooth(t, .04, .34)
     lie = R.smooth(t, .30, .62)
     kick = np.sin(np.clip((t - .55) / .45, 0, 1) * np.pi)
-    laid = BENT if rig.kind in FOLDS else STRAIGHT
+    laid = BENT if rig.low or rig.kind in FOLDS else STRAIGHT
     off = (0, 1.5, -1.5) if rig.J['fr.fetlock'][2] > rig.J['fl.fetlock'][2] + 1 else (0, .4, 1.0)  # From where it stands lifted, or from the stone.
     for leg, planted in (('fl', (0, .4, 1.0)), ('fr', off), ('hl', (0, 2.2, 0)), ('hr', (0, .8, 0))):
         end, bend = laid[leg]
@@ -180,6 +182,13 @@ def fall(rig, t):
         hand, crest = R.at(row['l.fore'], rig.J['l.grip']), R.at(row['neck'], rig.J['l.grip'] + CREST)
         row['reins'] = R.about(row['neck'][:, :3], rig.J['l.grip'], hand * (1 - drop) + crest * drop)
     return row.m
+
+
+def fall_low(rig, t):
+    """The same fall, to the same side, with a horse that comes down as low as in the fall to his left: legs bent, rump and tail down."""
+    low = copy.copy(rig)
+    low.low = True
+    return fall(low, t)
 
 
 # --- The fall to his left
