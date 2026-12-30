@@ -909,6 +909,9 @@ def cavalry():
     n = len(strike)
     for i, m in enumerate(strike):
         s = i / (n - 1)
+        clear_arm(m, s)
+        # Draw back early and stay low after the cut. The strike itself keeps its clock.
+        s += kit.spline([(0, 0), (.14, .035), (.25, 0), (.4, 0), (.56, -.065), (.70, -.055), (.94, 0), (1, 0)], s)
         swing, out, roll = kit.spline([(0, RAISED), (.08, (-8, 0, 120)), (.2, (-72, 12, 6)), (.26, (-60, 12, 0)), (.35, (66, 10, 0)), (.42, (140, 0, 0)),
                                        (.52, (215, -10, 0)), (.64, (262, 4, 10)), (.8, (335, 4, 100)), (.94, (373, -14, 168)), (1, (374, -14, 170))], s)
         grip = kit.spline([(0, tuple(hold.grip)), (.1, (-8.6, -6.6, 42.6)), (.2, (-6.6, -5.2, 43.4)), (.26, (-6.6, -3.8, 43.6)), (.35, (-7.0, 7.4, 37.2)), (.42, (-7.8, 6.2, 31.4)),
@@ -917,6 +920,12 @@ def cavalry():
         chest = kit.spline([(0, (0, 0, 0)), (.2, (9, 2, 20)), (.26, (8, 2, 18)), (.36, (-24, -5, -24)), (.46, (-27, -9, -20)), (.64, (-9, -4, 8)), (.85, (0, 0, 3)), (1, (0, 0, 0))], s)
         head = kit.spline([(0, (0, 0, 0)), (.2, (-7, 0, -18)), (.36, (17, 3, 20)), (.46, (18, 4, 15)), (.64, (7, 2, -6)), (.85, (0, 0, -2)), (1, (0, 0, 0))], s)
         elbow = kit.spline([(0, tuple(rider.E - rider.S)), (.2, (-3.4, -2, 1.5)), (.35, (-3.4, 0, -1.6)), (.55, (-3.2, -1, -2.6)), (.75, (-3.2, -1, -2.6)), (1, tuple(rider.E - rider.S))], s)
+        wind = kit.spline([(0, 0), (.2, 1), (.25, .85), (.32, 0), (1, 0)], s)
+        swing += 18 * wind
+        out += 10 * wind
+        grip += wind * np.array([-2, -2, 1.2])
+        chest += wind * np.array([8, -6, 9])
+        head += wind * np.array([-7, 4, -6])
         if i:  # As his arm swings past straight, the elbow stays on the side it was on.
             elbow = kit.unit(elbow) + 2.5 * rider.was * (1 - float(kit.step(.8, .97, s)))
         rider.pose(m, m[1], hips, (0, 0, 0), chest, head, grip, blade(swing, out, roll), elbow, rein=rider.rein + [0, kit.spline([(0, 0), (.2, -.8), (.36, 1.2), (.7, 0), (1, 0)], s), 0])

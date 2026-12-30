@@ -1,0 +1,8 @@
+# A mounted weapon can clear the horse and still disappear behind an ear
+
+The Cavalry sabre and the Cuirassier pistol in #3745 both cleared the horse in 3D. At contact the camera put part of each weapon over the horse’s head. Check the two things separately.
+
+- **Physical clearance.** Pose a corner with all four weights. A separating axis between the weapon and the neck or head at both ends of a row interval proves clearance throughout that interval, because the shader interpolates the bone matrices linearly. Where the bounds overlap, test the actual triangles. Include the reins, and check the wrap from the last march row to the first.
+- **What the player sees.** Use the six board directions and the middle level of detail. The camera in `crates/render/src/view.rs` measures its 50° lean from the horizon. Before perspective, screen height down the page is `y sin(50°) − z cos(50°)` after turning the piece. Measuring from vertical made a sabre crossing the ear look clear in the calculation. Check the pictures too, especially either side of the impact at row 27.3 of a 79-row strike.
+- **The Keshig’s bow.** At the worst of the six headings, the old pose projected a 19-unit bow onto just 2.3 units from tip to tip. Carrying it upright keeps at least 12 units visible in that projection. The string spreads the tips as it returns to rest. Give the arrow the translation of the nock and the rotation of the bow so its feathers keep their shape.
+- **When the rider comes off.** Test each triangle for any horse weight and any rider weight. A strap can stretch across the gap even if each corner has only one weight. In the late riders the reins belong to the horse.
