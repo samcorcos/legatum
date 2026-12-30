@@ -2,7 +2,7 @@ import { afterEach, expect, it } from 'vitest';
 import { aircraftAsUnit } from '../airWing';
 import { hexAt, hexToPixel } from '../hex';
 import type { Event, UnitView } from '../types';
-import { buildCombatPlan, DEATH_MS, fallTimes, FLAT_PACE, fxUnits, lungeTimes, SOLID_PACE, world, type CombatPlan } from './combatFx';
+import { buildCombatPlan, DEATH_MS, fallTimes, FLAT_PACE, fxUnits, glideEase, lungeTimes, SOLID_PACE, world, type CombatPlan } from './combatFx';
 import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, townStack } from './grid';
 import type { RenderInput } from './render';
 import { POSE_WIDTH } from './poseWidth';
@@ -859,10 +859,10 @@ it('leans a rider and a vehicle a little as they set off, turn and stop, and nob
   // He goes east first: a rider leans that way, and a tank sits back. Each comes upright again, with no jump on the way.
   expect(rider[8]!.x).toBeGreaterThan(0.01);
   expect(tank[8]!.x).toBeLessThan(-0.01);
-  for (const [rows, limit] of [[rider, 0.16], [tank, 0.085]] as const) {
+  for (const [rows, limit] of [[rider, 0.16], [tank, 0.28]] as const) {
     expect(most(rows)).toBeGreaterThan(limit / 3);
     expect(most(rows)).toBeLessThan(limit);
-    for (const [k, r] of rows.slice(1).entries()) expect(Math.hypot(r.x - rows[k]!.x, r.y - rows[k]!.y)).toBeLessThan(0.045);
+    for (const [k, r] of rows.slice(1).entries()) expect(Math.hypot(r.x - rows[k]!.x, r.y - rows[k]!.y)).toBeLessThan(limit / 4);
     expect(rows.at(-1)).toEqual({ x: 0, y: 0, settling: false });
   }
   // As the frames come more slowly it stays the same movement.
@@ -870,6 +870,115 @@ it('leans a rider and a vehicle a little as they set off, turn and stop, and nob
   expect(most(lean('Fighter', 10))).toBeGreaterThan(2 * most(rider));
   expect(most(lean('Spearman', 10))).toBe(0);
   expect(most(lean('Horseman', 10, { reducedMotion: true }))).toBe(0);
+});
+
+/** A machine's march over `path` and what follows, a frame every `dt` ms. A second order can come `again` ms after it stands. */
+function march(kind: string, path: ReturnType<typeof hex>[], dt = 10, again?: { after: number; path: ReturnType<typeof hex>[] }, change = {}) {
+  const at = (pos: ReturnType<typeof hex>) => quiet(v => { v.units = [{ ...v.units.find(u => u.id === 1)!, kind: kind as UnitView['kind'], pos }]; });
+  const p = player(), shows = [at(path.at(-1)!), at((again?.path ?? path).at(-1)!)], step = SOLID_PACE.step, rows: (Row & { t: number; settling: boolean })[] = [];
+  const ends = (path.length - 1) * step, next = again ? ends + again.after : Infinity;
+  for (let t = dt; t <= ends + 1500 + (again ? step + again.after : 0); t += dt) {
+    const on = t < next ? { path, k: t / ends } : { path: again!.path, k: (t - next) / step / (again!.path.length - 1) };
+    const drawn = p.show(Object.assign(shows[Number(t >= next)]!(on.k > 0 && on.k < 1 ? { id: 1, path: on.path, elapsed: on.k, share: glideEase(on.k, on.path.length - 1) } : undefined), change), dt);
+    rows.push({ ...drawn.get(1)!, t, settling: drawn.settling });
+  }
+  return { rows, ends };
+}
+/** Which way it is drawn, given how the packs of machines rest (`base.rest`, and `Pose::turn` in board.rs). */
+const drawnWay = (r: Row) => -0.8 + Math.atan2(Math.sin(r.facing + 0.8), Math.cos(r.facing + 0.8)) * r.turned;
+const EACH_WAY = [[38, 39], [53, 70], [52, 68], [36, 35], [20, 4], [21, 6]].map(to => [37, ...to]);
+
+it('turns a machine back as it slows down, and never slides it sideways', () => {
+  for (const tiles of EACH_WAY) for (const legs of [1, 2]) {
+    const { rows, ends } = march('Tank', tiles.slice(0, legs + 1).map(hex));
+    const stop = rows.findIndex(r => r.t >= ends);
+    expect(rows[Math.floor(stop * 0.6)]!.turned).toBe(1);
+    // It has begun to turn when it stands, but only just.
+    expect(rows[stop]!.turned).toBeLessThan(0.95);
+    expect(rows[stop]!.turned).toBeGreaterThan(0.8);
+    let aside = 0;
+    for (let i = 1; i < rows.length; i++) if (rows[i]!.t > ends - 250) {
+      const way = drawnWay(rows[i]!);
+      aside += Math.abs((rows[i]!.x - rows[i - 1]!.x) * Math.cos(way) + (rows[i]!.y - rows[i - 1]!.y) * Math.sin(way));
+      expect(Math.abs(rows[i]!.turned - rows[i - 1]!.turned)).toBeLessThan(0.03);
+    }
+    // In map units: 2.5 pixels at the usual zoom, for the one that has to turn the furthest.
+    expect(aside).toBeLessThan(2);
+    expect(rows.at(-1)).toMatchObject({ turned: 0, settling: false });
+  }
+});
+
+it('has a winning machine turned back by the end of the replay, without sliding it sideways', () => {
+  // How long the replay goes on after he stops (ms).
+  for (const over of [420, 660]) for (const to of [38, 53, 52, 36, 20, 21]) {
+    const duelled = duel(), step = { ...duelled.moves.get(1)![0]!, path: [pt(37), pt(to)], from: pt(37), to: pt(to) }, fallen = unit(2, 'Spearman', 1, to);
+    const ends = 1700 + fallTimes(pace).entered, p: CombatPlan = { ...duelled, total: ends + over, clashes: [{ ...duelled.clashes[0]!, from: pt(37), to: pt(to) }],
+      deaths: [{ ...duelled.deaths[0]!, unit: fallen }], ghosts: new Map([[2, fallen]]), moves: new Map([[1, [step]]]) };
+    const f = frame(p, 0, v => { v.units = [unit(1, 'Tank', 0, to)]; }), run = player();
+    let aside = 0, was: Row | undefined;
+    for (let t = 1400; t <= p.total + 300; t += 10) {
+      const row = run.show(f.at(t), 10).get(1)!;
+      if (was && t > ends - 210 && t <= ends) aside += Math.abs((row.x - was.x) * Math.cos(drawnWay(row)) + (row.y - was.y) * Math.sin(drawnWay(row)));
+      if (t === ends - 220) expect(row.turned).toBe(1);
+      if (t === ends) expect(row.turned).toBeLessThan(0.95);
+      if (t > ends + over) expect(row.turned).toBe(0);
+      if (was && t > ends - 210) expect(Math.abs(row.turned - was.turned)).toBeLessThan(1.5 * 10 / 530);
+      was = row;
+    }
+    expect(aside).toBeLessThan(2.5);
+  }
+});
+
+it('takes a new order in the middle of its turn without a jump', () => {
+  for (const after of [20, 200, 500]) {
+    const { rows, ends } = march('FieldCannon', [33, 34, 35].map(hex), 10, { after, path: [35, 51].map(hex) });
+    for (let i = 1; i < rows.length; i++) if (rows[i]!.t > ends - 100) {
+      const [a, b] = [drawnWay(rows[i - 1]!), drawnWay(rows[i]!)];
+      expect(Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a)))).toBeLessThan(0.2);
+    }
+    const half = rows.find(r => r.t >= ends + after + 260)!;
+    expect(half.turned).toBe(1);
+    expect(rows.at(-1)!.turned).toBe(0);
+  }
+});
+
+it('keeps the gunner pushing until his gun stands, and then lets him get up', () => {
+  for (const legs of [1, 2, 4]) {
+    const { rows, ends } = march('FieldCannon', [33, 34, 35, 36, 37].slice(0, legs + 1).map(hex)), walks = rows.filter(r => r.clip === WALK);
+    // The board blends him with how he stands over the first and the last eighth of a hex of his march (`march::step`).
+    const up = (r: Row) => Math.min(r.progress, r.total - r.progress) < 0.1249;
+    expect(walks.filter(r => r.t > 160 && r.t < ends && up(r))).toEqual([]);
+    expect(walks.at(-1)!.t).toBeGreaterThan(ends + 150);
+    expect(walks.at(-1)!.t).toBeLessThan(ends + 250);
+    for (let i = 1; i < walks.length; i++) expect(walks[i]!.progress).toBeGreaterThanOrEqual(walks[i - 1]!.progress);
+    expect(rows.at(-1)!.clip).toBe(REST);
+  }
+  // Nobody pushes a tank, and with still pictures nothing goes on after the stop.
+  for (const [kind, change] of [['Tank', {}], ['FieldCannon', { reducedMotion: true }]] as const) {
+    const { rows, ends } = march(kind, [33, 34].map(hex), 10, undefined, change);
+    expect(rows.filter(r => r.clip === WALK && r.t > ends)).toEqual([]);
+  }
+});
+
+it('raises a little dust behind a machine that rolls, and none under a still picture, a man or a boat', () => {
+  const most = (kind: string, change = {}, land = 'Grassland') => {
+    const poser = unitPoser(), show = quiet(v => { v.units = [{ ...v.units[0]!, kind: kind as UnitView['kind'] }]; for (const t of v.tiles) t.terrain = land as typeof t.terrain; });
+    let n = 0, last = { dust: 0, settling: true };
+    for (let t = 10; t <= 4000; t += 10) {
+      const k = t / 2000, input = Object.assign(show(k < 1 ? { id: 1, path: [33, 34, 35, 36, 37].map(hex), elapsed: k, share: glideEase(k, 4) } : undefined), change);
+      poser.cast(input);
+      const { dust, settling } = poser.pose(input, t);
+      // It lies behind: the piece goes east.
+      if (k < 1) for (const d of dust) expect(d.x).toBeLessThan(input.unitPos.get(1)!.x - 10);
+      n = Math.max(n, dust.length);
+      last = { dust: dust.length, settling };
+    }
+    expect(last).toEqual({ dust: 0, settling: false });
+    return n;
+  };
+  expect(most('Tank')).toBeGreaterThan(4);
+  expect(most('Tank')).toBeLessThanOrEqual(10);
+  for (const n of [most('Tank', { reducedMotion: true }), most('Spearman'), most('HunterKiller'), most('Tank', {}, 'Coast')]) expect(n).toBe(0);
 });
 
 /** Unit 4 at 38 is struck at each of `hits`, and strikes at each of `strikes`. */

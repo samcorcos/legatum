@@ -62,7 +62,7 @@ import { drawStationBadge, drawStationLand, stationBadgeAt, stationSites } from 
 import { type BadgeSpot, drawBehindTowns, drawWonderArt, drawWonderBadges, wonderBoxes } from './wonderArt';
 import { deathPos, fallTimes, hpAt, lossLabelAt, type CombatPlan, type FxClash, type FxDeath, type FxGhost, type FxUnitMotion, type Pt } from './combatFx';
 import { aircraftPassProgress, drawCombatFx, drawSiegeAmbient, siegeAmbientBox, type FxView } from './combatFxDraw';
-import { drawTableFx, groundUnder } from './combatFxTable';
+import { drawTableFx, drawWheelDust, groundUnder } from './combatFxTable';
 import { smoulderVisible } from './smoulder';
 import type { March, MomentHold, MomentPlan } from './momentFx';
 import { drawWaterGlints, embarkedSwellOffset, hasIdleWater, idleBoxes, type IdleView } from './idleLife';
@@ -81,7 +81,7 @@ import { shownPlane } from './aircraftHud';
 import { isOut, middleOf, seenIn, type AirLook } from './airFlights';
 import { standardBox, symbolInk, traceStandard } from './unitStandard';
 import { bySeal, badgeRadius, badgeRect, clashStart, drawPieceBadge, leftMark, pieceHeight, pieceRank, pieceRect, pieceSpot, restingBadges, shotStart, townBox, townCore, townPlate, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
-import { contactPlace } from './unitPoses';
+import { contactPlace, type Poses } from './unitPoses';
 import { townLook, type TownLook } from './cityOrigin';
 import { occupiedLand } from './occupied';
 import { drawProvinceDots, provinceLand, type ProvinceLand } from './provinceDots';
@@ -208,6 +208,8 @@ export interface RenderInput {
   hostBusy?: boolean;
   /** Every unit standing in 3D on this presented surface, living or falling, and where, in world pixels, and on which tile (`home`): on its way that is not yet where it is going. */
   modeledUnits?: ReadonlyMap<number, { x: number; y: number; home?: number }>;
+  /** What machines on the move raise behind them (`Poses`). */
+  dust?: Poses['dust'];
   /** The same for the units that have no solid piece there: they stand as their paintings. */
   paintedUnits?: ReadonlyMap<number, { x: number; y: number }>;
   /** How the aircraft of the fight on screen are drawn, by their numbers in `airFlights.ts` (3D only). */
@@ -1293,6 +1295,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     ? { sel: ownSel, selFaction: factionOf.get(ownSel.owner), targets: new Set(attackableEnemies(view, ownSel, () => reachOf(view, ownSel)).map((t) => t.id)), neutralBarbarians: neutralBarbarianCue(view, BARBARIAN) }
     : null;
   if (inp.march?.size && !far && !table) drawMarchDust(ctx, inp.march, (p) => worldToScreen(cam, w, h, p.x, p.y), tw, z, dpr);
+  if (table && !far && inp.dust?.length) drawWheelDust(ctx, inp.dust, (p) => worldToScreen(cam, w, h, p.x, p.y), hexPx, dpr);
   let spriteIdleVisible = false;
   // On the table each unit has a badge of its own to click, whatever stands in front of it.
   const unitHits: { id: number; hex: Hex; rect: Rect }[] = [];

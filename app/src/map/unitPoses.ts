@@ -1,6 +1,6 @@
 import { isWaterTerrain, unitClass } from '../data';
 import { pixelToHex, tileIndex } from '../hex';
-import type { Hex, PlayerView, UnitKind, UnitView } from '../types';
+import type { Hex, PlayerView, Terrain, UnitKind, UnitView } from '../types';
 import { shownPlane } from './aircraftHud';
 import { asPiece, flyersOf, sighted, type AirLook, type AirSpot, type Flyer } from './airFlights';
 import { deathPos, DEATH_MS, fallenAway, fallTimes, flinch, fxUnits, glideEase, lungeAmount, lungeReach, lungeTimes, SOLID_PACE, stepPos, world, type CombatPlan, type FxClash, type FxDeath, type FxStep, type Pt, type ShotKind } from './combatFx';
@@ -57,7 +57,9 @@ interface Beat { clip: Clip.Strike | Clip.Hit; from: number; at: number; to: num
 interface Member { unit: UnitView; death?: number; atContact?: boolean }
 /** Whether two players are one side: the same one, or on one permanent team, whose units share hexes too. */
 type Allied = (a: number, b: number) => boolean;
-interface Memory { at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; road?: readonly unknown[]; done: number; gone?: Pt; pace: Pt; usual: Pt; left?: boolean }
+/** Dust a machine left behind on a kind of land, how long ago, and how fast it went (1 is its usual pace). */
+interface Puff { x: number; y: number; ms: number; big: number; seed: number; land?: Terrain | null }
+interface Memory { at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; /** Ticks down while a gun crew that pushed stands up again, and for how many hexes it had pushed. */ rises?: { ms: number; legs: number }; /** The ground covered since its last puff of dust. */ since: number; puffs: Puff[]; /** How long it takes to turn back from this march (ms). */ back?: number; road?: readonly unknown[]; done: number; gone?: Pt; pace: Pt; usual: Pt; left?: boolean }
 
 const clamp = (k: number) => Math.max(0, Math.min(1, k));
 const smooth = (k: number) => { const c = clamp(k); return c * c * (3 - 2 * c); };
@@ -188,12 +190,25 @@ function leaning(beats: readonly Beat[], t: number, member: Member, kind: UnitKi
 
 /** How far a piece leans, for each unit of its height, as it sets off, turns or stops at its usual pace. A rider and an aircraft lean into it, a vehicle's body the other way.
  *  Who goes on foot, or on a boat, doesn't. */
-const RIDES = 0.17, SWINGS = -0.09, BANKS = 0.48, PACE = HEX_SIZE * Math.sqrt(3) / SOLID_PACE.step;
+/** A machine is heavy: its body stays behind as it sets off, and runs on as it stops. The tall and the light ones do it less. */
+const DIPS: Partial<Record<UnitKind, number>> = {
+  FieldCannon: -0.17, Howitzer: -0.17, Artillery: -0.17, RocketArtillery: -0.15,
+  EarlyTank: -0.22, Tank: -0.26, MainBattleTank: -0.26, MechanisedInfantry: -0.2, AutonomousArmour: -0.24,
+};
+/** The most of that, for a quick march. */
+const DIPS_MOST = 0.27;
+/** It begins to turn back to how it rests in the last part of a hex, as it slows down, and is done well after it stands. */
+const TURNS_FROM = 0.4, TURNS_BACK_MS = 800;
+/** A crew pushes until the gun stands. How much of a hex's march bends it to the wheel, how long that takes, in hexes, and how long it is to get up again (ms). */
+const BENDS_IN = 0.125, BENDS_OVER = 0.3, RISES_MS = 220;
+/** Dust: how far apart, how long it hangs, and the most of it at once. */
+const DUST_BACK = 23, DUST_APART = 9, DUST_MS = 480, DUST_MOST = 10;
+const RIDES = 0.17, BANKS = 0.48, PACE = HEX_SIZE * Math.sqrt(3) / SOLID_PACE.step;
 /** How soon its body takes up a new pace, and how soon it settles in it. */
 const TAKES_MS = 70, SETTLES_MS = 200;
 function carried(kind: UnitKind): number {
   const of = unitClass(kind);
-  return of === 'Air' || kind === 'CombatDrone' ? BANKS : MACHINES.has(kind) ? kind === 'HunterKiller' ? 0 : SWINGS : of === 'Mounted' ? RIDES : 0;
+  return of === 'Air' || kind === 'CombatDrone' ? BANKS : MACHINES.has(kind) ? DIPS[kind] ?? 0 : of === 'Mounted' ? RIDES : 0;
 }
 
 /** The painter's order of the units on one hex. */
@@ -676,6 +691,8 @@ export interface Poses {
   places: Map<number, Pt & { home: number }>;
   /** The aircraft in the air now, by number: the tile each is drawn on, and how much of it this seat sees. */
   air: Map<number, { home: number; share: number }>;
+  /** What the machines raise behind them: and how far gone each puff is (0 to 1). */
+  dust: (Puff & { k: number })[];
   /** Someone is still turning or easing into place, so another frame is due. */
   settling: boolean;
 }
@@ -708,14 +725,14 @@ export function unitPoser() {
     },
     pose(input: RenderInput, now: number): Poses {
       const { view, fx, cam } = input;
-      const rows: number[] = [], places: Poses['places'] = new Map(), air: Poses['air'] = new Map();
+      const rows: number[] = [], places: Poses['places'] = new Map(), air: Poses['air'] = new Map(), dust: Poses['dust'] = [];
       const next = new Map<number, Memory>();
       const dt = Math.max(0, now - last);
       last = now;
       let settling = false;
       if (!shown || !(cam.zoom > 0)) {
         memory = next;
-        return { rows: new Float32Array(), places, air, settling };
+        return { rows: new Float32Array(), places, air, dust, settling };
       }
       const slots = slotsAt(shown.members, fx?.plan, fx?.t ?? 0, allied);
       const towns = new Set(view.cities.map(c => `${c.pos.q},${c.pos.r}`));
@@ -735,7 +752,7 @@ export function unitPoser() {
         const { middle, still, town, slot, stacked, home, elephant, step, wait, road, leg, moved, fallen } = base;
 
         const was = memory.get(u.id);
-        const m: Memory = was ? { ...was, slip: { ...was.slip } } : { at: still, state: '', slip: { x: 0, y: 0 }, facing: 0, turn: 0, rolled: 0, done: 0, pace: { x: 0, y: 0 }, usual: { x: 0, y: 0 } };
+        const m: Memory = was ? { ...was, slip: { ...was.slip } } : { at: still, state: '', slip: { x: 0, y: 0 }, facing: 0, turn: 0, rolled: 0, since: 0, puffs: [], done: 0, pace: { x: 0, y: 0 }, usual: { x: 0, y: 0 } };
         // Between a stack's two places, the open hex and a town gate the painted token jumps a little. A body steps across.
         const state = `${!!moved}${slot}${stacked && town}${elephant}`;
         if (was && was.state !== state) {
@@ -757,6 +774,10 @@ export function unitPoser() {
         const beat = running.find(b => b.clip === Clip.Strike || t >= b.at) ?? running[0];
         // A second attack may begin exactly as the winner arrives.
         const fighting = beat && (!wait || t < wait.until || (wait.strike && t === wait.end && beat !== wait.strike));
+        const water = isWaterTerrain(view.tiles[home]?.terrain), rolls = !water && !input.reducedMotion && DIPS[u.kind as UnitKind] !== undefined;
+        // How much of its way is left, in hexes of the clock. It stops there, unless a blow or another step comes at once.
+        const ends = step ? wait?.end ?? step.t1 : 0, left = !leg || wait && t < wait.until ? Infinity : (step ? (ends - t) / (step.t1 - step.t0) : 1 - walk!.elapsed) * (road!.length - 1);
+        const stays = !step || !own.some(b => b.to > t && starts(b, steps) < ends + TURNS_BACK_MS) && !steps!.some(s => s.t0 >= ends && s.t0 < ends + TURNS_BACK_MS);
         let clip = Clip.Rest, progress = 0, total = 0, fade = 0;
         if (leg && !fighting) {
           clip = Clip.Walk;
@@ -773,9 +794,21 @@ export function unitPoser() {
             total = 1;
             progress = (t - wait.until) / (wait.end - wait.until);
           }
-          m.rolled += m.road === road ? Math.max(0, leg.done - m.done) : leg.done;
+          if (rolls && u.kind === 'FieldCannon' && !wait && stays) {
+            // The crew bends to the wheel less suddenly than a man steps off, and is still pushing when the gun stops.
+            const at = progress, over = Math.min(BENDS_OVER, legs / 2);
+            progress = at < over ? at / over * BENDS_IN : BENDS_IN + (at - over) / (legs - over) * (legs - 2 * BENDS_IN);
+            m.rises = { ms: RISES_MS, legs };
+          } else m.rises = undefined;
+          const covered = m.road === road ? Math.max(0, leg.done - m.done) : leg.done;
+          m.rolled += covered;
+          m.since += covered;
           m.done = leg.done;
-        }
+        } else if (m.rises && !fighting && !fallen && rolls && (m.rises.ms -= Math.max(dt, went)) > 0) {
+          clip = Clip.Walk;
+          total = m.rises.legs;
+          progress = total - BENDS_IN * m.rises.ms / RISES_MS;
+        } else m.rises = undefined;
         // How it goes over the ground, taken up by its body at once and by the rest of it later: between the two it leans.
         const sway = { x: 0, y: 0 }, bends = carried(u.kind as UnitKind), gone = bends && leg && !fighting ? { x: leg.a.x + (leg.b.x - leg.a.x) * leg.share, y: leg.a.y + (leg.b.y - leg.a.y) * leg.share } : undefined;
         // Most units stand, and have not moved yet.
@@ -786,7 +819,8 @@ export function unitPoser() {
           m.gone = gone;
           m.pace = mix(m.pace, by, TAKES_MS);
           m.usual = mix(m.usual, m.pace, SETTLES_MS);
-          const much = isWaterTerrain(view.tiles[home]?.terrain) ? 0 : bends / PACE, x = (m.pace.x - m.usual.x) * much, y = (m.pace.y - m.usual.y) * much;
+          const much = water ? 0 : bends / PACE, dx = (m.pace.x - m.usual.x) * much, dy = (m.pace.y - m.usual.y) * much;
+          const held = rolls ? Math.min(1, DIPS_MOST / (Math.hypot(dx, dy) || 1)) : 1, x = dx * held, y = dy * held;
           if (Math.hypot(x, y) >= 0.0005) { sway.x = x; sway.y = y; }
         }
         m.road = road;
@@ -825,12 +859,26 @@ export function unitPoser() {
           m.facing = near ? facing : m.facing + off * Math.max(due, 1 - Math.exp(-dt / CORNER_MS));
         }
         if (input.reducedMotion) m.turn = facing === undefined ? 0 : 1;
-        else if (facing !== undefined) m.turn = clamp(m.turn + Math.max(dt / TURN_MS, (1 - m.turn) * due));
-        else if (!fallen) m.turn = clamp(m.turn - dt / RETURN_MS);
-        settling ||= facing === undefined && !fallen && m.turn > 0 || m.slip.x !== 0 || m.slip.y !== 0 || lag > 0 || !input.reducedMotion && (sway.x !== 0 || sway.y !== 0);
+        else if (rolls && !fighting && !fallen && (facing === undefined || stays && left < (wait ? TURNS_FROM * 0.7 : TURNS_FROM))) {
+          // A winner who had to wait for the fallen stops late. He is done turning when the replay ends.
+          if (leg) m.back ??= wait ? Math.max(RETURN_MS, Math.min(TURNS_BACK_MS, fx!.plan.total - t)) : TURNS_BACK_MS;
+          m.turn = clamp(m.turn - Math.max(dt, went) / (m.back ?? TURNS_BACK_MS));
+        } else if (facing !== undefined) {
+          m.back = undefined;
+          m.turn = clamp(m.turn + Math.max(dt / TURN_MS, (1 - m.turn) * due));
+        } else if (!fallen) m.turn = clamp(m.turn - dt / RETURN_MS);
+        settling ||= facing === undefined && !fallen && (m.turn > 0 || !!m.rises || m.puffs.length > 0) || m.slip.x !== 0 || m.slip.y !== 0 || lag > 0 || !input.reducedMotion && (sway.x !== 0 || sway.y !== 0);
         next.set(u.id, m);
 
         const { x, y, way, give } = finishPlace(base, m.slip, member, view, fx?.plan, t, shown!.members, allied, small, giving, rooms, own);
+        // Its wheels raise the dust at the back edge of its stand, and it hangs there as the machine goes on.
+        if (m.puffs.length) m.puffs = m.puffs.map(p => ({ ...p, ms: p.ms + dt })).filter(p => p.ms < DUST_MS);
+        if (rolls && leg && !fighting && m.since >= DUST_APART) {
+          const back = { x: Math.sin(m.facing) * DUST_BACK, y: -Math.cos(m.facing) * DUST_BACK };
+          m.puffs = [...m.puffs, { x: x + back.x, y: y + back.y, ms: 0, big: Math.min(1, Math.hypot(m.pace.x, m.pace.y) / PACE), seed: u.id + Math.round(m.rolled), land: view.tiles[home]?.terrain }].slice(-DUST_MOST);
+          m.since %= DUST_APART;
+        } else if (!leg) m.since = DUST_APART;
+        for (const p of m.puffs) dust.push({ ...p, k: p.ms / DUST_MS });
         const lean = leaning(own, t, member, base.piece.kind, give);
         lean.x = input.reducedMotion ? 0 : lean.x + sway.x; lean.y = input.reducedMotion ? 0 : lean.y + sway.y;
         rows.push(index, home, x, y, m.facing, smooth(m.turn),
@@ -847,7 +895,7 @@ export function unitPoser() {
         if (home >= 0 && looks.get(f.id)?.solid !== false) rows.push(shown!.members.length + i, home, spot.x, spot.y, spot.heading, 1,
           ALOFT + IN_THE_AIR[spot.clip], clamp(spot.share), spot.height, spot.roll, 1 - clamp(spot.alpha * share), spot.x, spot.y, spot.x, spot.y, 0, 0);
       });
-      return { rows: new Float32Array(rows), places, air, settling };
+      return { rows: new Float32Array(rows), places, air, dust, settling };
     },
     /** How every aircraft of the fight is drawn, now that the board has said which pieces it `has`. */
     looks({ air }: Poses, has: ReadonlySet<number>): ReadonlyMap<number, AirLook> {
