@@ -172,7 +172,7 @@ it.each([[1000, 600], [1440, 900]])('keeps 3D results by the base, clear of bann
   expect(word.box.y).toBeGreaterThan(y);
   expect(place(x, y, 36).y - y).toBeLessThan(18);
   const marker = { x: x - 30, y: y - 10, w: 26, h: 26 };
-  expect(tableCueSpot({ x, y }, box(x, y), 98, 18, w, h, [box(x, y)], [marker], true)!.box.y).toBeGreaterThan(marker.y + marker.h);
+  expect(tableCueSpot({ x, y }, box(x, y), 98, 18, w, h, [box(x, y)], { loss: true, markers: [marker] })!.box.y).toBeGreaterThan(marker.y + marker.h);
   // Another result already there keeps its space.
   const number = place(x, y, 36, [box(x, y), word.box]);
   expect(number.box.x > x + 16 || number.box.y >= word.box.y + word.box.h).toBe(true);
@@ -193,28 +193,37 @@ it('keeps both results by the winner and casualty when the charge crosses diagon
     { x: 529, y: 279, w: 35, h: 25 }, { x: 446, y: 280, w: 35, h: 25 },
   ];
   const bodies = banners.map((b) => ({ ...b, h: 82 }));
-  const number = tableCueSpot(front, piece, 35, 18, 1000, 600, banners, bodies, false, { x: 39, y: -52 })!;
-  const loss = tableCueSpot(front, piece, 116, 18, 1000, 600, [...banners, number.box], bodies, true)!;
+  const number = tableCueSpot(front, piece, 35, 18, 1000, 600, banners, { bodies, travel: { x: 39, y: -52 } })!;
+  const loss = tableCueSpot(front, piece, 116, 18, 1000, 600, [...banners, number.box], { bodies, loss: true })!;
   for (const at of [number, loss]) {
-    expect(Math.abs(at.y - front.y)).toBeLessThan(54);
+    const distance = (x: number, y: number, b: typeof piece) => Math.hypot(x - b.x - b.w / 2, Math.max(0, b.y - y, y - b.y - b.h));
+    const own = distance(at.x, at.y, piece);
+    expect(own).toBeLessThan(54);
+    for (const other of bodies.slice(1)) {
+      expect(own).toBeLessThan(distance(at.x, at.y, other));
+      if (at === number) expect(own).toBeLessThan(distance(at.x + 39, at.y - 52, other));
+    }
     expect(banners.every((b) => b.x >= at.box.x + at.box.w || b.x + b.w <= at.box.x ||
       b.y >= at.box.y + at.box.h || b.y + b.h <= at.box.y)).toBe(true);
   }
   expect(number.box.y + number.box.h).toBeLessThanOrEqual(loss.box.y);
 });
 
-it('keeps damage by the base when only the space above the banner is entirely clear', () => {
+it('accepts a little overlap with a marker but goes above the banner to avoid pointing at a different unit', () => {
   const piece = { x: 470, y: 210, w: 60, h: 90 };
   const banner = { ...piece, h: 30 }, crowd = { x: 350, y: 260, w: 300, h: 85 };
-  const at = tableCueSpot({ x: 500, y: 300 }, piece, 36, 18, 1000, 600, [banner], [crowd])!;
-  expect(Math.abs(at.y - 300)).toBeLessThan(40);
+  const place = (covers: { bodies?: typeof crowd[]; markers?: typeof crowd[] }) =>
+    tableCueSpot({ x: 500, y: 300 }, piece, 36, 18, 1000, 600, [banner], covers)!;
+  expect(Math.abs(place({ markers: [crowd] }).y - 300)).toBeLessThan(40);
+  const { box } = place({ bodies: [crowd] });
+  expect(box.y + box.h).toBeLessThan(banner.y);
 });
 
 it('keeps a surrounded loss visible, giving banners priority over crowded bodies', () => {
   const piece = { x: 470, y: 210, w: 60, h: 90 };
   const banners = [{ x: 340, y: 240, w: 320, h: 110 }];
   const bodies = [{ x: 300, y: 100, w: 400, h: 400 }];
-  const { box } = tableCueSpot({ x: 500, y: 300 }, piece, 120, 18, 1000, 600, banners, bodies, true)!;
+  const { box } = tableCueSpot({ x: 500, y: 300 }, piece, 120, 18, 1000, 600, banners, { bodies, loss: true })!;
   expect(box.y + box.h <= 240 || box.y >= 350).toBe(true);
 });
 

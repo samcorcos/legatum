@@ -87,11 +87,19 @@ export function replayCues(beat: Pick<FxBeat, 'events' | 'hexes'>, view: PlayerV
 }
 
 type Box = { x: number; y: number; w: number; h: number };
+type Point = { x: number; y: number };
+interface TableCueLayout {
+  bodies?: readonly Box[];
+  markers?: readonly Box[];
+  loss?: boolean;
+  travel?: Point;
+  now?: Point;
+}
 /** A 3D loss stays beside the base, with the fallen unit's symbol, even when the winner enters.
  * Other figures sit just below their base. Keep clear of banners first, then of bodies and resources.
  * If a ring of units leaves no clear spot, take the least covered one. */
-export function tableCueSpot(front: { x: number; y: number }, piece: Box, width: number, size: number, w: number, h: number,
-  banners: readonly Box[], bodies: readonly Box[] = [], loss = false, travel = { x: 0, y: 0 }, now = front) {
+export function tableCueSpot(front: Point, piece: Box, width: number, size: number, w: number, h: number,
+  banners: readonly Box[], { bodies = [], markers = [], loss, travel = { x: 0, y: 0 }, now = front }: TableCueLayout = {}) {
   if (now.x < 0 || now.x > w || now.y < 0 || now.y - piece.h > h) return;
   const half = width / 2 + 3, high = size / 2 + 3;
   const fitX = (x: number) => Math.max(half, Math.min(w - half, x));
@@ -101,35 +109,47 @@ export function tableCueSpot(front: { x: number; y: number }, piece: Box, width:
   const overlap = (at: Box, boxes: readonly Box[]) => boxes.reduce((area, b) => area +
     Math.max(0, Math.min(at.x + at.w, b.x + b.w) - Math.max(at.x, b.x)) *
     Math.max(0, Math.min(at.y + at.h, b.y + b.h) - Math.max(at.y, b.y)), 0);
-  let best: { x: number; y: number; box: Box } | undefined, blocked = Infinity, least = Infinity;
+  // Measure to the upright line from the base to the banner. A casualty and a winner sharing a
+  // base are told apart by the symbol. Check both ends of the charge before choosing a side.
+  const neighbours = bodies.filter((b) => Math.abs(b.x + b.w / 2 - front.x) > b.w / 2 || Math.abs(b.y + b.h - front.y) > high);
+  const distance = (x: number, y: number, b: Box) =>
+    Math.hypot(x - b.x - b.w / 2, Math.max(0, b.y - y, y - b.y - b.h));
+  const nearerOther = (x: number, y: number) => {
+    const own = Math.hypot(x - front.x, Math.max(0, piece.y - y, y - front.y));
+    return neighbours.some((b) => distance(x, y, b) <= own || distance(x + travel.x, y + travel.y, b) <= own);
+  };
+  let best: { x: number; y: number; box: Box } | undefined, blocked = Infinity, detached = true, least = Infinity;
   const tryAt = (cx: number, cy: number) => {
     const x = fitX(cx), y = fitY(cy);
     // Reserve the entire line a winner's number travels, so another label never has to jump aside.
     const box = { x: x - half + Math.min(0, travel.x), y: y - high + Math.min(0, travel.y),
       w: half * 2 + Math.abs(travel.x), h: high * 2 + Math.abs(travel.y) };
-    const ink = overlap(box, banners), score = ink + overlap(box, bodies);
-    if (ink < blocked || ink === blocked && score < least) {
+    const ink = overlap(box, banners), away = nearerOther(x, y), score = overlap(box, bodies) + overlap(box, markers);
+    if (ink < blocked || ink === blocked && (away !== detached ? !away : score < least)) {
       best = { x: fitX(x + now.x - front.x), y: fitY(y + now.y - front.y), box };
       blocked = ink;
+      detached = away;
       least = score;
     }
   };
   if (loss) { tryAt(x + half - high, y); tryAt(x - half + high, y); }
-  if (least) tryAt(x, y);
-  if (least) {
+  if (blocked || detached || least) tryAt(x, y);
+  if (blocked || detached || least) {
     if (loss) tryAt(x, y + high * 2);
+    // If a bystander would inherit the result, try immediately above the unit's own banner.
+    const above = detached;
+    if (above) tryAt(x, piece.y - high - 2);
     tryAt(piece.x + piece.w + half + 2, beside);
     tryAt(piece.x - half - 2, beside);
-    if (!loss && blocked) {
+    if (!loss && (blocked || detached)) {
       // Neighbours in the next row can leave room beside the figure, just above their badges.
       tryAt(piece.x + piece.w + half + high, beside - high * 3);
       tryAt(piece.x - half - high, beside - high * 3);
     }
-    // A little overlap with a body or resource is better than a detached damage number.
-    if (loss || blocked) tryAt(x, piece.y - high - 2);
+    if (!above && (loss || blocked || detached)) tryAt(x, piece.y - high - 2);
   }
   // Keep the result with its row, even if a body or resource has to share that space.
-  if (blocked) {
+  if (blocked || detached) {
     if (!loss) tryAt(x, y + high * 2);
     tryAt(x, y + high);
     tryAt(x, y - high);

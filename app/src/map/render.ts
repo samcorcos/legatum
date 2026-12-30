@@ -1682,7 +1682,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     const resting = far ? restingBadges(view, cam, w, h, vc.factionOf, vc.byTile, plane, planeAlarm) : pieces;
     const all = [...resting, ...losses.values()];
     const covers = [...bannerCovers, ...all.map((p) => p.badge), ...(inp.lensAvoid ?? []), ...figureBoxes];
-    const bodies = [...(medallions ?? []), ...all.map((p) => p.rect)];
+    const bodies = all.map((p) => p.rect);
     ctx.save();
     ctx.font = `700 ${cueSize}px ${FONTS[look].sans}`;
     // A survivor keeps the space by its base while a loss beside it fades.
@@ -1697,7 +1697,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       const front = lost?.front ?? { x: end.x, y: rect.y + rect.h };
       const travel = { x: here.x - end.x, y: here.y - end.y };
       const width = ctx.measureText(c.text).width + (c.fallen ? cueSize + 4 : 0);
-      const at = tableCueSpot(front, rect, width, cueSize, w, h, covers, bodies, !!c.fallen, travel, unitStands.get(c.unit));
+      const at = tableCueSpot(front, rect, width, cueSize, w, h, covers, { bodies, markers: medallions, loss: !!c.fallen, travel, now: unitStands.get(c.unit) });
       if (!at) continue;
       const spot = { x: at.x, y: at.y, down: true, under: at.y };
       covers.push(at.box);
