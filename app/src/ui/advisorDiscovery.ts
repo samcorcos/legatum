@@ -9,7 +9,7 @@ import { proposeAction } from '../quickTrade';
 import { empireTitle, headNameIfMet } from '../empires';
 import { withThe } from '../resources';
 import { coalitionLine, coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel, pactAgainst } from '../rivalWin';
-import { canImpose, settlementFront } from '../limitedWars';
+import { canImpose, imposeButtons, settlementFront } from '../limitedWars';
 import { tombOnAfterOrders } from '../goalCities';
 import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWing';
 import { siegeBlocker, upgradeCheck } from './UnitImprovements';
@@ -319,7 +319,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         `Choose Trade, then + Food a turn to offer surplus Food for ${FOOD_DEAL_TURNS} turns. Deliveries pause if the road is cut.`, steps, 0);
       const why = !roadTo(v, dealRival) && !peaceOnly
         ? 'You can offer a treaty without a road. Trade needs a road that avoids enemy territory.'
-        : peaceOnly && canImpose(v, dealRival) ? 'Choose which cities to keep, then select Impose Peace.'
+        : peaceOnly && canImpose(v, dealRival) ? `Choose which cities to keep, then select ${imposeButtons(v, dealRival)}.`
         : peaceOnly && settlementFront(v, dealRival) ? 'Offer Peace and choose who keeps each city.'
         : noGold
         ? (peaceOnly ? 'Offer Peace in Diplomacy.' : 'Offer a treaty or trade strategic resources in Diplomacy.')

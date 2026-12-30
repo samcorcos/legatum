@@ -28,7 +28,7 @@ import { freeGold } from '../deals';
 import { allianceCost, coalitionLine, coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel } from '../rivalWin';
 import { strongerRivalClose, teamArmy } from '../rivalArmies';
 import { isScoreGame, scoreTurnLimit, thousands } from '../score';
-import { isOccupied, settlementFront } from '../limitedWars';
+import { imposeButtons, isOccupied, settlementFront } from '../limitedWars';
 import { foodEaten, isProvinceManagedMember, isUnannexedOutpost } from '../provinces';
 import { allDone, cityOf, deedsLeft, missionAt, missionSummary, pursuingGift, savingFor, savingWarning, wonderToChoose } from '../missions/model';
 
@@ -810,8 +810,8 @@ function peaceTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan:
       ? `${leads(v, leader)} Peace with ${name} ${costs}frees your army to stop ${withThe(empireTitle(v, leader.team))}.`
       : `Peace with ${name} ${costs}frees your army for other work.`;
   const imposing = offer.type === 'ProposeSettlement' && !!offer.impose;
-  const act = imposing ? `${click(touch)} Make a deal, choose which cities to keep, then select Impose Peace.`
-    : limited ? `${click(touch)} Make a deal, choose who keeps each city, then ${click(touch).toLowerCase()} Offer Peace.` : dealAct(touch, 'Peace', gold);
+  const act = imposing ? `${click(touch)} Make a deal, choose which cities to keep, then select ${imposeButtons(v, offer.to)}.`
+    : limited ? `${click(touch)} Make a deal, choose who keeps each city, then send it.` : dealAct(touch, 'Peace', gold);
   return { key: `peace:${offer.to}`, kind: 'peace', title: imposing ? `Impose Peace on ${name}` : `Make Peace with ${name}`, why: imposing ? 'All their cities are occupied, so they can’t refuse your terms.' : why,
     ...diplomacySteps(touch, offer.to, name, 'Peace with', thenAct(act), shell,
       { instruction: act, target: { kind: 'control', name: 'makeDeal', value: String(offer.to) } }) };

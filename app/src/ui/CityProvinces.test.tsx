@@ -256,7 +256,7 @@ describe('Provinces & Conquest Disposition UI', () => {
     city.occupied_from = 1;
     act(() => root.render(<CityPanel city={city} view={view} />));
     expect(container.querySelector('.cp-kicker')!.textContent).toBe('Occupied city');
-    expect(container.querySelector('[data-testid="occupied-peace"]')!.textContent).toBe('Offer Peace');
+    expect(container.querySelector('[data-testid="occupied-peace"]')!.textContent).toBe('Settle it at Peace');
     const tired = { total: 0, turns: 0, units: 0, cities: 0 };
     view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, wars: [{ enemy: view.players.find((p) => p.id === 1)!.team, mine: tired, theirs: tired, impose: true, cities: [] }] };
     act(() => root.render(<CityPanel city={city} view={{ ...view }} />));

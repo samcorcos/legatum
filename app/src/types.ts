@@ -988,6 +988,8 @@ export interface WarFront {
   joiners?: TeamId[]; enemy_joiners?: TeamId[];
   /** The viewer may impose Peace now, and the enemy may on the viewer, as far as the viewer can tell. */
   impose?: boolean; imposed_on?: boolean;
+  /** Enemy empires whose every city is in `cities`: taking them all puts that empire out of the game. */
+  last_cities?: PlayerId[];
 }
 /** Limited wars (Beta): core `limited_wars::LimitedWarsView`. */
 export interface LimitedWarsView {

@@ -26,7 +26,7 @@ export function SettlementTable({ view, front, offer, asking = false, close }: {
       <People view={view} team={view.team} own />
       <section className="pt-deal-card dt-card" aria-label={`Peace with ${them}`} data-testid="settlement-table">
         <div className="dt-scroll">
-          <div className="pt-deal-head dt-head"><h1>{d.impose ? 'Impose Peace on' : offer ? 'Your counter-offer to' : 'Peace with'} {keepNameTogether(them)}</h1></div>
+          <div className="pt-deal-head dt-head"><h1>{d.title.includes(them) ? <>{d.title.slice(0, d.title.indexOf(them))}{keepNameTogether(them)}{d.title.slice(d.title.indexOf(them) + them.length)}</> : d.title}</h1></div>
           <SettlementTerms view={view} draft={d} name={upperFirst(them)} asking={asking} />
         </div>
         <footer className="pt-deal-foot dt-foot">
@@ -35,7 +35,7 @@ export function SettlementTable({ view, front, offer, asking = false, close }: {
           {offer && !d.impose && <p className="dt-note">{d.unchanged ? 'Change a city to make a counter-offer.' : 'Sending a counter-offer ends their offer.'}</p>}
           <div className="pt-actions">
             <button ref={cancel} className="btn quiet" onClick={close}>Cancel</button>
-            <button className={`btn ${d.answer === 'no' && !d.impose ? 'quiet' : 'primary'}`} data-testid="settlement-propose" disabled={!!d.blocked || d.unchanged} onClick={send}>{d.impose ? 'Impose Peace' : offer ? 'Send counter-offer' : 'Offer Peace'}</button>
+            <button className={`btn ${d.answer === 'no' && !d.impose ? 'quiet' : 'primary'}`} data-testid="settlement-propose" disabled={!!d.blocked || d.unchanged} onClick={send}>{d.button}</button>
           </div>
           {d.impose && !d.blocked && <p className="pt-deal-window">{IMPOSE_WHEN}</p>}
           {d.action && !d.blocked && !d.impose && <p className="pt-deal-window">Sent when you end the turn. {answerWindow(front, them)}</p>}

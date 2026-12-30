@@ -42,7 +42,7 @@ import {
   withProvinceSeat,
   withoutCityDisposition,
 } from '../../provinces';
-import { canImpose, isOccupied, occupiedLine } from '../../limitedWars';
+import { isOccupied, occupiedLine, settleButton } from '../../limitedWars';
 import { razeOffered, razeStep, withRaze, withoutRaze } from '../../razeOrders';
 import { useFocusBack } from '../../useFocusBack';
 import { useGame } from '../../store';
@@ -237,7 +237,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
           options={d.resistance > 0 ? [] : cards.flatMap(c => c.state === 'ready' && c.option ? [c.option] : [])} />}
 
         {held && <ul className="m-rows" data-testid="occupied-city-card">
-          <Row art={<Emblem><Icon name="fortify" size={18} /></Emblem>} line={<b>{heldFrom !== undefined && canImpose(view, heldFrom) ? 'Impose Peace' : 'Settle it at Peace'}</b>} sub={held}
+          <Row art={<Emblem><Icon name="fortify" size={18} /></Emblem>} line={<b>{heldFrom === undefined ? 'Settle it at Peace' : settleButton(view, heldFrom)}</b>} sub={held}
             onClick={done || heldFrom === undefined ? undefined : () => useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team: heldFrom, kind: 'Peace' } })} />
         </ul>}
         {unannexed && !held && <>

@@ -24,7 +24,7 @@ import {
   withProvinceSeat,
   withoutCityDisposition,
 } from '../provinces';
-import { canImpose, occupiedLine } from '../limitedWars';
+import { occupiedLine, settleButton } from '../limitedWars';
 import { useGame } from '../store';
 import type { CityDispositionChoice, CityView, Faction, Order, PlayerView, ProductionItem } from '../types';
 import { Amounts } from './Amounts';
@@ -66,7 +66,7 @@ export function CityDispositionSection({ view, city, orders, noGold, razeTurns, 
       <p className="cp-prov-note">{occupied}</p>
       {!observerActive && enemy !== undefined && <div className="cp-prov-actions">
         <button type="button" className="btn primary" data-testid="occupied-peace" disabled={view.finished}
-          onClick={() => useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team: enemy, kind: 'Peace' } })}>{canImpose(view, enemy) ? 'Impose Peace' : 'Offer Peace'}</button>
+          onClick={() => useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team: enemy, kind: 'Peace' } })}>{settleButton(view, enemy)}</button>
       </div>}
     </section>;
   }

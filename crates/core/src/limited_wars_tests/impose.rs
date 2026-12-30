@@ -361,6 +361,28 @@ fn keeping_every_city_ends_the_empire() {
     assert_eq!(limited_wars::conquest_points(&s, s.team_of(A)), 5);
 }
 
+/// `WarFront::last_cities` names an empire exactly when taking every city on the table ends it.
+#[test]
+fn the_table_says_whose_last_cities_are_on_it() {
+    let w = beaten();
+    assert_eq!(front(&w.s, A, B).last_cities, [B]);
+    assert!(front(&w.s, B, A).last_cities.is_empty());
+    // Signed terms end it as surely as imposed ones.
+    let (s, _) = turn(&w.s, &[(A, proposes(&w.s, B, &w.b))]);
+    let (s, _) = turn(&s, &[(B, answer(&s, true))]);
+    assert!(!s.player(B).alive);
+    // C's army holds one: A may impose, but B lives on.
+    let mut w = world();
+    war(&mut w.s, C, B);
+    for (i, c) in w.b.clone().into_iter().enumerate() {
+        take(&mut w.s, c, if i < 3 { A } else { C });
+    }
+    let view = front(&w.s, A, B);
+    assert!(view.impose && view.last_cities.is_empty());
+    let (s, _) = turn(&w.s, &[(A, impose(&w.s, B, &w.b[..3]))]);
+    assert!(s.player(B).alive);
+}
+
 #[test]
 fn it_is_refused_at_peace_and_outside_the_beta() {
     let w = beaten();

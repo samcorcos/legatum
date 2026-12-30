@@ -95,7 +95,7 @@ it('phone: answers a plain Peace offer with a demand for a city', () => {
   act(() => tid('deal-ask-city').click());
   expect(tid('settlement-propose').disabled).toBe(true);
   act(() => tid('settle-13').querySelector('button')!.click());
-  expect(tid('settlement-propose').textContent).toBe('Send counter-offer');
+  expect(tid('settlement-propose').textContent).toBe('Send demands');
   act(() => tid('settlement-propose').click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [13] }]);
 });
@@ -129,7 +129,21 @@ it('phone: the empire page shows the queued terms, with Cancel', () => {
   war({ impose: true, cities: [city(10, 2, 0)] });
   useGame.setState({ orders: [[{ type: 'ProposeSettlement', to: 1, cities: [10], impose: true }]] });
   empirePage('phone');
-  expect(onScreen('empire-queued-offer').textContent).toContain('Imposed Peace');
+  expect(onScreen('empire-queued-offer').textContent).toContain('Impose Peace on');
   act(() => onScreen('empire-queued-offer').querySelector('button')!.click());
   expect(useGame.getState().orders[0]).toEqual([]);
+});
+
+it.each(shells)('%s: the title, button and forecast follow the terms', (_, open) => {
+  war({ impose: true, last_cities: [2], cities: [city(10, 2, 0), city(11, 2, 0)] });
+  view.players = view.players.filter((p) => p.team !== 1 || p.id === 2);
+  useGame.setState({ views: [view] });
+  open();
+  const send = () => tid('settlement-propose').textContent!;
+  expect(send()).toMatch(/^Annex /);
+  expect(container.textContent!.split(send()).length).toBeGreaterThan(2);
+  expect(tid('settle-fallen').textContent).toMatch(/ out of the game\.$/);
+  act(() => tid('settle-11').querySelectorAll('button')[1]!.click());
+  expect(send()).toBe('Impose Peace');
+  expect(tid('settle-fallen')).toBeNull();
 });

@@ -49,6 +49,7 @@ export function SettlementTerms({ view, draft: d, name, asking = false }: { view
         <ul>{d.others.map((c) => <Row key={c.city} c={c} on={on(c)} keep="Demand" back="Leave" toggle={d.toggle} />)}</ul></>
         : <button type="button" className="st-more" data-testid="settle-more" onClick={() => setMore(true)}>+ Ask for more cities</button>}
     </section>}
+    {d.fallen.map((line) => <p key={line} className="st-impose" data-testid="settle-fallen">{line}</p>)}
     {d.backlash.length > 0 && <div className="st-price">{d.backlash.map((b) => <p key={b.team} className={`st-backlash${b.after >= b.target ? ' hot' : ''}`} data-testid="settle-backlash"><Icon name="ui-alert" size={13} />{backlashText(view, b)}</p>)}</div>}
     <section aria-label="War weariness"><h3>War weariness</h3>
       <Tired who="You" w={d.front.mine} /><Tired who={name} w={d.front.theirs} />
