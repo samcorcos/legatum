@@ -1,6 +1,7 @@
 import importlib.util
 import pathlib
 import unittest
+import unittest.mock
 from datetime import datetime, timedelta, timezone
 
 PATH = pathlib.Path(__file__).resolve().parents[1] / "tools/ops/constraints.py"
@@ -38,29 +39,48 @@ class Stages(unittest.TestCase):
 
 class Readings(unittest.TestCase):
     def pr(self, nodes):
-        return {"mergeCommit": {"oid": "m"}, "commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": nodes}}}}]}}
+        return {"mergedAt": iso(9), "mergeCommit": {"oid": "m"}, "commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": nodes}}}}]}}
 
     def check(self, name, conclusion, end, workflow="CI"):
-        return {"__typename": "CheckRun", "name": name, "conclusion": conclusion, "completedAt": iso(end),
+        return {"name": name, "conclusion": conclusion, "completedAt": iso(end),
                 "checkSuite": {"createdAt": iso(1), "workflowRun": {"workflow": {"name": workflow}}}}
 
-    def status(self, state, end):
-        return {"__typename": "StatusContext", "context": "peer-review", "state": state, "createdAt": iso(end)}
+    def history(self, *states):
+        # GitHub lists the newest first.
+        return [{"id": i, "context": "peer-review", "state": s, "created_at": iso(t)} for i, (s, t) in enumerate(states)][::-1]
 
     def test_landing_reads_the_green_check_and_the_approval(self):
-        pr = self.pr([self.check("ci-ok", "FAILURE", 2), self.check("ci-ok", "SUCCESS", 3), self.status("PENDING", 1),
-                      self.status("SUCCESS", 4), self.check("evaluate", "SUCCESS", 1, "Peer review")])
-        self.assertEqual(c.landing(pr), (at(1), at(3), at(4)))
+        pr = self.pr([self.check("ci-ok", "FAILURE", 2), self.check("ci-ok", "SUCCESS", 3),
+                      self.check("evaluate", "SUCCESS", 1, "Peer review"), {}])
+        self.assertEqual(c.landing(pr, self.history(("pending", 1), ("success", 4))), (at(1), at(3), at(4)))
 
     def test_landing_without_an_approval_is_left_out(self):
-        self.assertIsNone(c.landing(self.pr([self.check("ci-ok", "SUCCESS", 3)])))
+        self.assertIsNone(c.landing(self.pr([self.check("ci-ok", "SUCCESS", 3)]), self.history(("failure", 2))))
+
+    def test_rechecks_do_not_move_the_approval(self):
+        h = self.history(("failure", 1), ("pending", 2), ("success", 2), ("pending", 5), ("success", 5), ("pending", 8))
+        self.assertEqual(c.approved(h, at(9)), at(2))
+
+    def test_a_withdrawn_approval_starts_again(self):
+        h = self.history(("success", 2), ("pending", 4), ("failure", 4), ("pending", 6), ("success", 6), ("failure", 10))
+        self.assertEqual(c.approved(h, at(9)), at(6))
 
     def test_a_replaced_deploy_goes_live_with_the_next_good_one(self):
         def run(sha, conclusion, start, end):
-            return {"head_sha": sha, "conclusion": conclusion, "created_at": iso(start), "updated_at": iso(end)}
-        deploys = [run("old", "success", 0, 3), run("m", "cancelled", 1, 2), run("next", "success", 2, 5)]
+            return {"head_sha": sha, "published": conclusion == "published", "created_at": iso(start), "updated_at": iso(end)}
+        # A success that skipped publishing sits between the replaced deploy and the real one.
+        deploys = [run("old", "published", 0, 3), run("m", "cancelled", 1, 2), run("m2", "skipped", 1.5, 1.6), run("next", "published", 2, 5)]
         self.assertEqual(c.go_live(self.pr([]), deploys), at(5))
         self.assertIsNone(c.go_live({"mergeCommit": {"oid": "docs"}}, deploys))
+        self.assertEqual(c.go_live(self.pr([]), deploys[:3]), "waiting")
+
+    def test_a_success_that_skipped_the_deploy_did_not_publish(self):
+        def jobs(conclusion):
+            return lambda path: {"jobs": [{"steps": [{"name": "Deploy to Cloudflare Pages", "conclusion": conclusion}]}]}
+        run = {"id": 1, "conclusion": "success", "head_branch": "master"}
+        for step, branch, want in [("success", "master", True), ("skipped", "master", False), ("success", "topic", False)]:
+            with unittest.mock.patch.object(c, "actions", jobs(step)):
+                self.assertEqual(c.published({**run, "head_branch": branch}), want)
 
     def test_jobs_that_never_ran_do_not_count(self):
         job = {"conclusion": "success", "created_at": iso(0), "started_at": iso(1), "completed_at": iso(3)}

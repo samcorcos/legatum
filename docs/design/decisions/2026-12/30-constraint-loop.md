@@ -6,4 +6,4 @@
 - **It may change how agents work,** such as how often they push (user: "yes"). Running fewer agents or jobs in parallel still needs his approval, because that trades away output.
 - **CI workflow changes:** he agreed that speed and scheduling changes may merge after independent review. Permissions, secrets, deploys and removing checks stay with him. The merge rules change in their own pull request.
 - **Why:** he had been finding each constraint himself: full disks, a server drawing without its graphics chip, 40-minute CI runs, and pull requests that kept invalidating each other. CI was fixed, then slowed down again as load grew, and nothing was watching for that.
-- **First measurement:** 137 pull requests merged in 24 hours. Of about 355 hours between opening and live, about 220 passed before the final commit was pushed, and 23 were spent waiting only for CI.
+- **First measurement:** 137 pull requests merged in 24 hours. Of about 355 hours between opening and live, about 220 passed before the final commit was pushed, and 34 were spent approved and waiting only for CI.

@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Where do Legatum's changes wait? Read-only: asks GitHub (through `gh`) and prints a ranked list.
 
-  tools/ops/constraints.py            measure the last 24 hours, print, and add a row to the ledger
-  tools/ops/constraints.py --dry-run  the same, without the ledger row
+  python3 tools/ops/constraints.py            measure the last 24 hours, print, and add a row to the ledger
+  python3 tools/ops/constraints.py --dry-run  the same, without the ledger row
 
 For every pull request merged in the window, the time from opening to live is cut into stages that
-add up exactly, so the longest total is where the next fix should go. Runner figures come from an
-evenly spaced sample of CI runs, because reading every run would use up the shared API allowance.
+add up exactly, so the longest total is where the next fix should go. Two times are estimates: the
+final push is when GitHub created that commit's first CI run, and going live is when the deploy
+workflow finished. Runner figures come from an evenly spaced sample of CI runs, because reading every
+run would use up the shared API allowance.
 The ledger is a local file ($LEGATUM_CONSTRAINTS_DIR, default ~/.local/state/legatum-constraints).
 """
 import argparse, concurrent.futures as cf, json, os, pathlib, subprocess, sys
@@ -16,7 +18,7 @@ REPO = "samcorcos/legatum"
 SAMPLE = 60
 STAGES = {
     "revising": "Opened, but the final commit was not pushed yet (more work, fixes, merge conflicts)",
-    "checks_and_review": "Final commit pushed: CI and review both still running",
+    "checks_and_review": "Final commit pushed, and neither CI nor review has passed yet",
     "ci_only": "Approved, waiting only for CI",
     "review_only": "CI is green, waiting only for review",
     "merge": "Green and approved, waiting for someone to merge",
@@ -64,10 +66,9 @@ def stages(opened, pushed, ci, review, merged, live=None):
 
 
 PR_QUERY = """query($q:String!,$after:String){search(query:$q,type:ISSUE,first:25,after:$after){
- pageInfo{hasNextPage endCursor} nodes{... on PullRequest{number createdAt mergedAt mergeCommit{oid}
- commits(last:1){totalCount nodes{commit{statusCheckRollup{contexts(first:100){nodes{
-  __typename ... on CheckRun{name conclusion completedAt checkSuite{createdAt workflowRun{workflow{name}}}}
-  ... on StatusContext{context state createdAt}}}}}}}}}}}"""
+ pageInfo{hasNextPage endCursor} nodes{... on PullRequest{number createdAt mergedAt headRefOid mergeCommit{oid}
+ commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{
+  ... on CheckRun{name conclusion completedAt checkSuite{createdAt workflowRun{workflow{name}}}}}}}}}}}}}}"""
 
 
 def merged_prs(since):
@@ -82,29 +83,65 @@ def merged_prs(since):
             return out
 
 
-def landing(pr):
-    """(pushed, ci green, approved) for the final commit, or None when a check is missing."""
+def approved(statuses, merged):
+    """When the approval that led to the merge was first given. None if there was none.
+
+    The gate rechecks an approved commit whenever someone comments, and posts "pending" and "success"
+    again. Only a "failure" or "error" withdraws the approval, so only those restart the clock."""
+    since = None
+    for s in sorted((s for s in statuses if s["context"] == "peer-review"), key=lambda s: (when(s["created_at"]), s["id"])):
+        if when(s["created_at"]) > merged:
+            break
+        if s["state"] == "success":
+            since = since or when(s["created_at"])
+        elif s["state"] != "pending":
+            since = None
+    return since
+
+
+def statuses(sha):
+    out, page = [], 1
+    while True:
+        rows = gh(f"repos/{REPO}/commits/{sha}/statuses?per_page=100&page={page}")
+        out += rows
+        if len(rows) < 100:
+            return out
+        page += 1
+
+
+def landing(pr, history):
+    """(pushed, ci green, approved) for the final commit, or None when one is missing."""
     rollup = pr["commits"]["nodes"][0]["commit"]["statusCheckRollup"]
     ctx = rollup["contexts"]["nodes"] if rollup else []
-    ci = [c for c in ctx if c["__typename"] == "CheckRun"
+    ci = [c for c in ctx if c.get("checkSuite")
           and ((c["checkSuite"].get("workflowRun") or {}).get("workflow") or {}).get("name") == "CI"]
     green = [when(c["completedAt"]) for c in ci if c["name"] == "ci-ok" and c["conclusion"] == "SUCCESS"]
-    ok = [when(c["createdAt"]) for c in ctx if c["__typename"] == "StatusContext"
-          and c["context"] == "peer-review" and c["state"] == "SUCCESS"]
+    ok = approved(history, when(pr["mergedAt"]))
     if not green or not ok:
         return None
-    return min(when(c["checkSuite"]["createdAt"]) for c in ci), min(green), min(ok)
+    return min(when(c["checkSuite"]["createdAt"]) for c in ci), min(green), ok
+
+
+def published(run):
+    """Did this run update the site? The workflow also succeeds when it decides not to deploy."""
+    if run["conclusion"] != "success" or run["head_branch"] != "master":
+        return False
+    return any(s["name"] == "Deploy to Cloudflare Pages" and s["conclusion"] == "success"
+               for j in actions(f"runs/{run['id']}/jobs?per_page=100")["jobs"] for s in j["steps"])
 
 
 def go_live(pr, deploys):
-    """When the first good deploy at or after this merge finished. None if the merge needed no deploy."""
+    """When this merge reached the site: a time, "waiting", or None if the merge needed no deploy.
+
+    `deploys` are the workflow's runs, each marked with `published`. A deploy that a newer merge
+    replaced goes live with the next one that published, which contains it."""
     sha = (pr["mergeCommit"] or {}).get("oid")
     own = [d for d in deploys if d["head_sha"] == sha]
     if not own:
         return None
     start = min(when(d["created_at"]) for d in own)
-    done = [when(d["updated_at"]) for d in deploys if d["conclusion"] == "success" and when(d["created_at"]) >= start]
-    return min(done) if done else None
+    done = [when(d["updated_at"]) for d in deploys if d["published"] and when(d["created_at"]) >= start]
+    return min(done) if done else "waiting"
 
 
 # ---- runners ----------------------------------------------------------------
@@ -169,21 +206,27 @@ def measure(now, window):
         total, ci_runs = runs(pool, "ci.yml", since)
         _, deploys = runs(pool, "deploy-web.yml", since)
         ci = ci_facts(pool, ci_runs, total)
+        for d, live in zip(deploys, pool.map(published, deploys)):
+            d["published"] = live
         prs = prs_later.result()
-    cut, skipped = [], 0
-    for pr in prs:
-        land = landing(pr)
+        histories = list(pool.map(lambda pr: statuses(pr["headRefOid"]), prs))
+    cut, skipped, undeployed = [], 0, 0
+    for pr, history in zip(prs, histories):
+        land = landing(pr, history)
         if not land:
             skipped += 1
             continue
-        cut.append((pr["number"], stages(when(pr["createdAt"]), *land, when(pr["mergedAt"]), go_live(pr, deploys))))
+        live = go_live(pr, deploys)
+        if live == "waiting":
+            undeployed, live = undeployed + 1, now
+        cut.append((pr["number"], stages(when(pr["createdAt"]), *land, when(pr["mergedAt"]), live)))
     table = {}
     for s in STAGES:
         v = [(c[s], n) for n, c in cut if s in c]
         table[s] = {"total_h": round(sum(x for x, _ in v), 1), "p50_h": pct([x for x, _ in v], .5),
                     "p90_h": pct([x for x, _ in v], .9), "worst": [n for _, n in sorted(v, reverse=True)[:3]]}
     return {"at": now.isoformat(timespec="seconds"), "window_h": window, "merged": len(prs),
-            "unreadable": skipped, "stages": table, "ci": ci}
+            "unreadable": skipped, "undeployed": undeployed, "stages": table, "ci": ci}
 
 
 def earlier(rows, now, back=24):
@@ -195,7 +238,8 @@ def earlier(rows, now, back=24):
 
 def report(row, old):
     ci = row["ci"]
-    out = [f"{row['merged']} pull requests merged in {row['window_h']} h ({row['unreadable']} lacked check times and are left out)",
+    out = [f"{row['merged']} pull requests merged in {row['window_h']} h ({row['unreadable']} lacked check times and are left out). "
+           f"{row['undeployed']} not on the site yet, counted up to now.",
            "", "Hours by stage, all pull requests added up, largest first:"]
     for name, s in sorted(row["stages"].items(), key=lambda kv: -kv[1]["total_h"]):
         was = f", was {old['stages'][name]['total_h']} h a day ago" if old and name in old["stages"] else ""
