@@ -907,8 +907,8 @@ mod continue_after_victory_tests {
             e,
             Event::GameWon {
                 team: TeamId(0),
-                ..
-            }
+                reason,
+            } if reason.contains("most VP")
         )));
         assert!(won.can_continue_after_victory());
 

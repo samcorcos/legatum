@@ -416,13 +416,6 @@ mod tests {
         v.research.known = TechId::ALL.to_vec();
         assert_eq!(choose(&v, CityId(1)), Some(food));
     }
-    fn set_market_turns(v: &mut PlayerView, turns: i32) {
-        for o in &mut v.cities[0].detail.as_mut().unwrap().options {
-            if matches!(o.item, ProductionItem::Building { .. }) {
-                o.turns = turns;
-            }
-        }
-    }
     #[test]
     fn end_of_game_uses_gold_project_instead_of_an_unpayable_investment() {
         let mut v = view();
