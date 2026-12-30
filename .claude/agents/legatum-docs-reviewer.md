@@ -19,7 +19,7 @@ You are the documentation reviewer for Legatum, a Civ-6-like 4X (Rust core in `c
 | `.claude/skills/legatum-ui/SKILL.md` | UI rules and the glossary of game words |
 | `.claude/skills/legatum-art/SKILL.md` | art direction, which pieces exist |
 | `.claude/skills/legatum-workflow/SKILL.md` | how work runs: scripts, gates, landing steps |
-| `docs/status/state-of-the-ai.md` | entry point for AI work: where Hard stands, what's on, what failed, toolbox; updated on every AI landing |
+| `docs/status/state-of-the-ai.md` | entry point for AI work: where Hard stands, what's on, what failed, toolbox; every AI landing or failed attempt adds its own file in `docs/status/ai-landings/<YYYY-MM>/`, and edits the page only where a row is no longer true |
 | Player-facing text: `app/src/factionSheets.ts`, `app/src/data.ts` (faction and unit text), `app/src/ui/GuideContent.tsx` (the Guide), loading tips | what the player reads |
 | Principles charters (`docs/design/principles-of-*.md`) and `docs/design/design-doc.md` | what the game should be. Report a branch that contradicts a charter. Never edit a charter to match the code |
 | Design doc decisions log (`docs/design/decisions/`) | every design decision with its date |
