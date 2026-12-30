@@ -113,6 +113,8 @@ export const TECHS: TechId[] = ALL_TECHS.filter((t) => !(RULES.techsLeftOut as s
 export const treeTechs = (industry: boolean): TechId[] =>
   industry ? ALL_TECHS.filter((t) => !(RULES.industry.techsLeftOut as string[]).includes(t)) : TECHS;
 export const FACTIONS: Faction[] = ["Switzerland", "India", "Byzantium", "Germany", "Celts", "Mongols", "Sparta", "Athens", "Aztecs", "Egypt", "Rome", "Russia", "Inca"];
+/** The people a new lobby selects for you (`crates/client/src/lobby.rs::DEFAULT_PEOPLE`). `FACTIONS` keeps its order: the seeded Random draws and saved data depend on it. */
+export const DEFAULT_PEOPLE: Faction = 'Athens';
 
 const UNIT_DATA = RULES.unitStats as unknown as Record<
   UnitKind,

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MSG_STILL_TOO_FAST, MSG_TOO_FAST, MSG_TOO_MANY_WINDOWS, RemoteClient, TURN_VIEW_TIMEOUT_MS, fetchStatus, hostGame, keptSeat, rememberSeat, rememberedSeat, rememberedSeatFor, roomOfWsUrl, setLocalEndpoint, setServerBase } from './remote';
 import { FakeSocket } from './test/fakeSocket';
-import type { PlayerView } from './types';
+import type { Order, PlayerView } from './types';
 
 const view = (turn: number): PlayerView => ({ turn, me: 1, team: 0 }) as unknown as PlayerView;
 
@@ -467,7 +467,8 @@ describe('RemoteClient', () => {
     sockets[0].open();
     sockets[0].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [] });
     sockets[0].push({ type: 'view', view: view(5) });
-    client.syncOrders([{ type: 'SleepUnit', unit: 4 }]);
+    const orders: Order[] = [{ type: 'SleepUnit', unit: 4 }, { type: 'SetCampaign', city: 7, members: [3, 5] }];
+    client.syncOrders(orders);
 
     sockets[0].drop();
     expect(client.state).toBe('reconnecting');
@@ -486,11 +487,12 @@ describe('RemoteClient', () => {
     expect(sockets).toHaveLength(3);
     sockets[2].open();
     expect(sockets[2].sent[0]).toEqual({ type: 'join', seat: 1, name: 'Ben', token: 'seat-token' });
-    sockets[2].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [{ type: 'SleepUnit', unit: 4 }] });
+    sockets[2].push({ type: 'welcome', seat: 1, game_id: 'g1', orders });
     expect(sockets[2].types()).toEqual(['join']);
     // The authoritative orders survive the view and are not replayed on reconnect.
     sockets[2].push({ type: 'view', view: view(5) });
-    client.syncOrders([{ type: 'SleepUnit', unit: 4 }]);
+    expect(client.pendingOrders()).toEqual(orders);
+    client.syncOrders(orders);
     expect(sockets[2].types().filter((t) => t === 'orders')).toHaveLength(0);
     expect(log.filter((l) => l === 'conn open')).toHaveLength(2);
   });
