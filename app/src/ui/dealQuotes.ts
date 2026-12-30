@@ -369,7 +369,7 @@ export function priceSummary(row: TradeRow): { tone: 'gain' | 'cost' | 'free' | 
     if (row.gold === 0) return { tone: 'free', headline: 'Free', detail: 'No Gold either way' };
     return { tone: 'cost', headline: `−${thousands(row.gold)} Gold`, detail: row.upkeep ? 'You pay when they accept' : 'You pay' };
   }
-  if (row.status === 'queued') return { tone: 'muted', headline: 'Offer queued', detail: 'Sent when you end the turn' };
+  if (row.status === 'queued') return { tone: 'muted', headline: row.reason ?? 'Offer queued', detail: 'Sent when you end the turn' };
   if (row.status === 'unaffordable' && row.gold !== null) return { tone: 'muted', headline: `−${thousands(row.gold)} Gold`, detail: row.reason ?? 'Not enough Gold' };
   if (row.status === 'wont_pay') return { tone: 'muted', headline: 'Won’t pay Gold', detail: row.reason ?? undefined };
   if (row.status === 'human') return { tone: 'muted', headline: 'Human player', detail: 'Make a deal to ask' };

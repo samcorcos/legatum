@@ -8,7 +8,7 @@ import { relationWith, sameDiplomaticAction, withoutOrdersTo } from './diplomacy
 import { distance, hexAt } from './hex';
 import { empireMembers, empireOfPlayer, headNamesIfMet, isTeamAlive, unmetPlayer, upkeepPrice, upkeepWaiver } from './empires';
 import { hiddenEmpire, endsTheirOffer, OUTSTANDING, pendingOffer, pendingOfferReason, replacesText } from './offerStatus';
-import { imposable, settlementFront } from './limitedWars';
+import { actButton, imposable, ourAct, settlementFront } from './limitedWars';
 import { STRATEGIC_RESOURCES } from './resources';
 import { thousands } from './score';
 import type { DealSuggestion, DiplomaticAction, Hex, Order, PlayerView, Relation, Resource, ResourceTerm, TeamId, TreatyKind } from './types';
@@ -258,12 +258,14 @@ export function buildQuickTradeRows(
       : undefined;
 
     if (queuedOrder?.type === 'ProposeTreaty' || queuedOrder?.type === 'ProposeSettlement') {
+      const act = queuedOrder.type === 'ProposeSettlement' ? ourAct(view, queuedOrder) : 'offer';
       return {
         team,
         relation,
         status: 'queued',
         gold: queuedOrder.type === 'ProposeTreaty' ? queuedOrder.gold ?? 0 : 0,
-        reason: null,
+        // Terms that are more than an offer say what they are.
+        reason: act === 'offer' ? null : actButton(view, team, act),
         action,
         queuedOrder,
         canQuickOffer: false,

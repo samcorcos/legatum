@@ -33,7 +33,8 @@ import { peaceScope } from '../peaceScope';
 import { withThe } from '../resources';
 import { possessiveName, upperFirst } from '../plural';
 import { hiddenEmpire, OUTSTANDING, pendingOfferReason, recentOfferOutcomes, replacesText } from '../offerStatus';
-import { actHeadline, imposable } from '../limitedWars';
+import { actHeadline, actTitle, imposable, ourAct } from '../limitedWars';
+import { IMPOSE_WHEN } from '../settlementDraft';
 import { firstDealKind, TRADE_TREATIES } from '../quickTrade';
 import { QuickTradeView, TradeCell, useTradeRows } from './QuickTradeView';
 import { VpPips } from './vpParts';
@@ -143,11 +144,16 @@ function LeaderActions({ actions, view, forecastView, orders, team, waiting }: {
   const endings = actions.filter((a) => a.order.type === 'BreakTreaty');
   const hostile = actions.filter((a) => a.order.type !== 'ProposeTreaty' && a.order.type !== 'BreakTreaty');
   const gift = giftRecipient(view, team) !== null && canGiftTo(view, team) && !view.finished;
-  const agree = TRADE_TREATIES.filter((k) => k !== 'OpenBorders' || dealsOn(view))
+  // Terms that take cities or can't be refused are not something they would agree to: they get their own line.
+  const terms = orders.find((o) => o.type === 'ProposeSettlement' && o.to === team);
+  const act = terms?.type === 'ProposeSettlement' ? ourAct(view, terms) : 'offer';
+  const agree = TRADE_TREATIES.filter((k) => (k !== 'OpenBorders' || dealsOn(view)) && !(k === 'Peace' && act !== 'offer'))
     .flatMap((k) => { const row = rows.get(k)?.find((r) => r.team === team);
       // A treaty that can't be offered now is left out: the "Not now" line above says why.
       return row && row.status !== 'unavailable' ? [[k, row] as const] : []; });
   return <>
+    {terms?.type === 'ProposeSettlement' && act !== 'offer' && <QueuedDiplomacyLine name={actTitle(view, team, act)} testId="settlement-queued"
+      onCancel={() => useGame.getState().editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, terms)))}>{terms.impose ? IMPOSE_WHEN : 'sent when you end the turn.'}</QueuedDiplomacyLine>}
     {agree.length > 0 && <section className="leader-agree" aria-label={`What ${withThe(name)} would agree to now`} data-testid="leader-agree">
       <h4 className="diplomacy-section">What {withThe(name)} would agree to now</h4>
       <ul className="leader-agree-list">
