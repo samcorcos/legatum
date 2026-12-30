@@ -76,7 +76,7 @@
   "autonomous-armour": {
     "type": "Milrem Type-X with the Kongsberg PROTECTOR RT40 and 30 mm cannon, June 2022 firing trial. Metres.",
     "sources": {
-      "A": "https://milremrobotics.com/product/type-x-combat/ (6.00 x 2.90 x 2.20 m, and photographs)",
+      "A": "https://d3tr2q1wj7u3d5.cloudfront.net/32284/20240611_MILREM-Product-Catalogue-EN_web.pdf#page=12 (2024 catalogue, Type-X RCV, 6.2 x 2.9 x 2.2 m. Different turret, used only to cross-check dimensions.)",
       "B": "https://en.wikipedia.org/wiki/Type-X_(unmanned_ground_vehicle)",
       "C": "https://www.edrmagazine.eu/type-x-an-unmanned-direct-fire-support-solution-and-more-by-milrem-robotics (photograph of the running gear)",
       "D": "https://en.wikipedia.org/wiki/File:TypeX_RCV.jpg (photograph with another turret on the same ring)",
@@ -88,27 +88,27 @@
     "sizes": {
       "hull length": {
         "real": 6.0,
-        "from": "A, B"
+        "from": "H, B. Treat the 2022 figure as hull length. Neither H nor A specifies the endpoints."
       },
       "width": {
         "real": 2.9,
-        "from": "A, B"
+        "from": "H, A, B"
       },
       "roof height": {
         "real": 2.2,
-        "from": "A, B"
+        "from": "H, A, B"
       },
       "road wheels a side": {
         "real": 7,
-        "from": "counted on A's and C's photographs"
+        "from": "counted on F's and C's photographs"
       },
       "road wheel radius": {
         "real": 0.27,
-        "from": "measured on A's and C's photographs, at the length above"
+        "from": "measured on F's and C's photographs, at the length above"
       },
       "wheels touching the ground, first to last": {
         "real": 3.72,
-        "from": "measured on A's and C's photographs, at the length above"
+        "from": "measured on F's and C's photographs, at the length above"
       },
       "turret's middle, from the tail": {
         "real": 2.85,
@@ -116,15 +116,15 @@
       },
       "turret width": {
         "real": 2.33,
-        "from": "F, G. About four fifths of hull width in front view."
+        "from": "Estimate from F and G, about four fifths of hull width in front view."
       },
       "barrel": {
         "real": 2.41,
         "from": "E. How far it stands in its shield is not published"
       },
       "length with gun": {
-        "real": 6.0,
-        "from": "H gives no endpoints. Check both the hull and the gun-forward length against the published length. Height excludes aerials."
+        "real": 6.2,
+        "from": "A. Use the longer catalogue figure as an estimate for gun-forward length. Both model lengths also fall within 5% of the other reference length. Height excludes aerials."
       }
     },
     "not measured": "The turret's own length: no square side view of it is published."

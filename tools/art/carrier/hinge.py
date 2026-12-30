@@ -71,6 +71,8 @@ def check(manifest, data):
     assert len(rows) == manifest["poses"]
     assert all(row[:12] == (1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0) for row in rows), "the base moves"
     diameter = 2 * manifest["base"]["radius"]
+    strike = manifest["clips"]["strike"]
+    firing = range(strike["first"], strike["first"] + strike["count"])
     report = []
     for copy, level in enumerate(manifest["models"]["carrier"]["levels"]):
         a, n = level["corners"]
@@ -122,6 +124,10 @@ def check(manifest, data):
                         out[r] += share / 255 * (dot(q, points[k]) + q[3])
                 return out
 
+            if number in firing:
+                # Either edge of the bevel can be lowest as the pitch changes.
+                clearance = min(at(k)[2] for k in ramp) - manifest["base"]["high"]
+                assert abs(clearance) < 0.001, f"copy {copy}, pose {number}: ramp toe {clearance:+.3f} above the stone"
             for ring, sheet, sill in ends:
                 places = {tuple(round(c, 4) for c in at(k)) for k in ring}
                 middle = [sum(c) / len(places) for c in zip(*places)]

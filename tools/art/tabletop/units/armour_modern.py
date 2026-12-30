@@ -1021,12 +1021,13 @@ def poses(name, m):
                    moved(turned(0, -18 * smooth(t, 0.1, 0.38)), head),
                    moved(turned(1, -34 * smooth(t, 0, 0.12) + 9 * smooth(t, 0.12, 0.3)), hinge), torn)
         if tank_:
-            # Each up and to its own side, once over, and flat on the stone clear of the belt. The left one swings wider: the
-            # turret turns towards it.
+            # Throw each lid wide of the displaced turret before it lands beside the belt.
             fly = min(t / 0.86, 1)
             for bone, side in ((LOOSE, 1), (OTHER, -1)):
                 about = np.array([side * 0.455, 2.475, 2.42])
-                by = np.array([side * 2.1 * (1 - (1 - fly) ** (2.8 if side > 0 else 1.7)) + (0.35 * math.sin(math.pi * fly) if side > 0 else 0), 0.1 * fly, 10.0 * fly - 12.41 * fly * fly if fly < 1 else -2.41])
+                across = 2.1 * (1 - (1 - fly) ** (2.8 if side > 0 else 1.7))
+                across += (0.35 if side > 0 else 0.6) * math.sin(math.pi * fly)
+                by = np.array([side * across, 0.1 * fly, 10.0 * fly - 12.41 * fly * fly])
                 row[bone] = moved(turned(2, side * 24 * fly) @ turned(0, -360 * fly), at(about), by * k)
         rows.append(row)
     # On the road the hull rides a little on its springs, and the gun stays level.

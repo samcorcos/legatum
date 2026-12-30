@@ -40,6 +40,7 @@ AXLES = (2.57, 1.3, -0.46, -1.73)
 HUB = [(0.6 * R, 0.125), (0.55 * R, 0.07), (0.34 * R, 0.075), (0.31 * R, 0.13), (0.17 * R, 0.14), (0.14 * R, 0.18), (0, 0.185)]
 DOOR, SILL, HEAD = 0.72, 0.8, 1.94  # half the opening's width, its foot and its top
 LONG, THICK, SLOPE = 1.3, 0.09, 34.5  # the ramp, and how far down it hangs as it stands
+TOE = ((LONG, 0.03), (LONG - 0.1, THICK))  # length and depth of each end of the bevel
 TURRET = np.array([0.18, -0.28, 2.17])
 GUN = np.array([0.0, 0.5, 0.25])  # what the gun turns about, from the turret
 
@@ -241,7 +242,7 @@ def ramp(b, fine):
     whole, near = fine == WHOLE, fine != FAR
     half = DOOR
     slab = Metres()
-    slab.slab([(-0.03, 0), (LONG, 0), (LONG, -0.03), (LONG - 0.1, -THICK), (-0.03, -THICK)][::-1], -half, half)
+    slab.slab([(-0.03, 0), (LONG, 0), *((y, -z) for y, z in TOE), (-0.03, -THICK)][::-1], -half, half)
     slab.rows["ring"] = [np.where(slab.get("n")[..., 2].mean(1) < -0.5, bake.LID, -1)]
     b.take(slab)
     treads = 9 if whole else 7 if near else 4
@@ -663,9 +664,11 @@ def poses(J):
         out[row, FLASH] = out[row, BARREL] @ fire
         if hang is None:
             # Its toe stays on the stone however the hull rocks.
-            deep = (truck @ [*hinge_, 1])[2] - STONE - 0.03 * SCALE
-            hang = math.degrees(math.asin(np.clip(deep / (LONG * SCALE), -1, 1)))
-            hang += math.degrees(math.atan2(truck[2, 1], truck[1, 1]))
+            # Either end of the bevel can touch first as the hinge rises and falls.
+            deep = ((truck @ [*hinge_, 1])[2] - STONE) / SCALE
+            hang = math.degrees(min(math.asin(deep / math.hypot(y, z)) - math.atan2(z, y) for y, z in TOE))
+            # The ramp runs aft. Nose-up pitch already lowers its toe.
+            hang -= math.degrees(math.atan2(truck[2, 1], truck[1, 1]))
         swing = np.eye(4)
         swing[:3, :3] = slant(hang) @ slant(SLOPE).T
         swing[:3, 3] = hinge_ - swing[:3, :3] @ hinge_
