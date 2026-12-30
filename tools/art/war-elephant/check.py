@@ -204,12 +204,15 @@ def main(folder):
                 say("the soldier's spear from the driver in the strike", f"{gap:.1f}", gap > 5)
             soles = {f"{a}.{b}": (bone == B[f"{a}.{b}.foot"]) & (z < top + 0.6) for a in ("hind", "fore") for b in ("left", "right")}
             if name != "fall":
-                # A foot is on the stone in its own place, or it is in the air. In a walk each goes up once a round, a hind foot and
+                # A supporting foot stays flat as it passes under the body. In a walk each goes up once a round, a hind foot and
                 # then the fore foot of the same side, and two or more bear weight; in the blow one forefoot stamps.
                 up = {}
                 for foot, mine in soles.items():
-                    off = np.array([np.linalg.norm(pack.posed(k, r)[mine] - rest[mine], axis=1).max() for r in range(clip["first"], clip["first"] + clip["count"])])
-                    deep = min(pack.posed(k, r)[mine][:, 2].min() for r in rows) - top
+                    soles_at = np.array([pack.posed(k, r)[mine] for r in range(clip["first"], clip["first"] + clip["count"])])
+                    off = np.linalg.norm(soles_at - rest[mine], axis=2).max(1)
+                    if name == "march":
+                        off = soles_at[:, :, 2].min(1) - top
+                    deep = soles_at[:, :, 2].min() - top
                     say(f"{foot} foot goes into the stone in the {name}", f"{deep:+.2f}", deep > -0.25)
                     up[foot] = off > 0.05
                 most = sum(up.values()).max()
@@ -218,7 +221,7 @@ def main(folder):
                     starts = {foot: np.flatnonzero(u & ~np.roll(u, 1)) for foot, u in up.items()}
                     once = all(len(s) == 1 for s in starts.values())
                     order = sorted(starts, key=lambda foot: starts[foot][0]) if once else []
-                    say("footfalls in the march", " ".join(order), order == ["hind.left", "fore.left", "hind.right", "fore.right"])
+                    say("footfalls in the march", " ".join(order), order == ["fore.right", "hind.left", "fore.left", "hind.right"])
             if name == "fall":
                 low = min(pack.posed(k, r)[solid][:, 2].min() for r in rows)
                 say("lowest in the fall", f"{low:.2f}", low > -2.5)
