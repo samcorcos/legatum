@@ -194,7 +194,7 @@ for (const { name, sizes } of SAVES) {
   }
 }
 
-type ZoomFrame = Stats & { zoom: number; exposed: number; level: number; wanted: number };
+type ZoomFrame = Stats & { artRenders: number; zoom: number; exposed: number; level: number; wanted: number };
 
 /** Record the cache through the last paint, including frames after the final wheel event. */
 async function wheelZoom(page: Page, dy: number, ticks: number, gapMs: number): Promise<ZoomFrame[]> {
@@ -243,7 +243,10 @@ test('a wheel zoom holds its chunk level until it rests and clears soft patches 
     const resting = frames.filter(f => f.zoom === end.zoom && f.level === end.level);
     const start = resting[0];
     for (const f of resting.filter(f => f.exposed > 0)) {
-      expect(f.renders - start.renders, `soft patch after zoom ${dy < 0 ? 'in' : 'out'}: ${JSON.stringify(f)}`).toBeLessThan(start.visible);
+      // Late art repaints existing chunks. One chunk from the previous level can also finish
+      // before the cache starts the visible pass, so allow that extra render.
+      const painted = f.renders - start.renders - (f.artRenders - start.artRenders);
+      expect(painted, `soft patch after zoom ${dy < 0 ? 'in' : 'out'}: ${JSON.stringify(f)}`).toBeLessThanOrEqual(start.visible);
     }
   }
 });
