@@ -530,7 +530,63 @@ pub struct FabInputs {
     pub nuclear: bool,
 }
 
+pub fn is_processor(item: ProductionItem) -> bool {
+    matches!(
+        item,
+        ProductionItem::Building {
+            building: BuildingKind::MunitionsWorks | BuildingKind::ChipFab
+        }
+    )
+}
+
+/// Existing Works get first call on pairs of inputs, even when their slots are empty.
+pub fn works_blocker(niter: i32, coal: i32, capacity: i32) -> Option<&'static str> {
+    (niter.min(coal) <= capacity)
+        .then_some("Needs 1 spare Niter and 1 spare Coal beyond existing Munitions Works")
+}
+
+pub(crate) fn processor_blocker(
+    state: &GameState,
+    city: &City,
+    item: ProductionItem,
+    except: Option<CityId>,
+    supply: Option<&resources::ViewSupply>,
+) -> Option<&'static str> {
+    let s = supply_summary_with_supply(state, city.owner, except, supply);
+    if matches!(
+        item,
+        ProductionItem::Building {
+            building: BuildingKind::MunitionsWorks
+        }
+    ) {
+        works_blocker(
+            s.niter_supply - s.direct_niter_used - s.direct_niter_reserved,
+            s.coal_available,
+            s.munitions_capacity,
+        )
+    } else {
+        s.fab_inputs(0).new_fab_blocker()
+    }
+}
+
 impl FabInputs {
+    /// Test a whole additional batch without reserving it or displacing a direct user.
+    pub fn new_fab_blocker(self) -> Option<&'static str> {
+        if self.silicon <= self.fabs {
+            Some("Needs 1 spare Silicon beyond existing Chip Fabs")
+        } else if self.factories.min(self.steel) <= self.fabs {
+            Some("Needs 1 spare Machines from a working Factory with Steel")
+        } else if self.oil < (self.fabs + 1) * oil_per_batch(self.nuclear) {
+            Some(if self.nuclear {
+                "Needs 1 spare Oil for Machines"
+            } else {
+                "Needs 2 spare Oil, 1 for Machines and 1 for the Chip Fab"
+            })
+        } else {
+            None
+        }
+    }
+
     /// Undo existing batch costs, then protect direct Machines users. These
     /// inputs cover the whole projected chip demand, including existing users.
     fn for_chips(mut self, chips: i32, machines: i32) -> Self {

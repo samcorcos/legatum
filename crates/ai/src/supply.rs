@@ -131,6 +131,26 @@ impl MachineBudget {
             .min(raw.get(&Resource::Oil).copied().unwrap_or(0))
     }
 
+    fn fab_inputs(
+        &self,
+        raw: &BTreeMap<Resource, i32>,
+        machines: i32,
+        steel: i32,
+    ) -> industry::FabInputs {
+        let committed = industry::chip_batches(self.chips);
+        industry::FabInputs {
+            covered_chips: self.covered_chips,
+            fabs: self.fabs,
+            silicon: raw.get(&Resource::Silicon).copied().unwrap_or(0) + committed,
+            factories: self.factories + committed - machines,
+            steel: self.steel + committed - steel - machines,
+            oil: raw.get(&Resource::Oil).copied().unwrap_or(0)
+                + committed * industry::oil_per_batch(self.nuclear)
+                - machines,
+            nuclear: self.nuclear,
+        }
+    }
+
     fn change(
         &self,
         raw: &BTreeMap<Resource, i32>,
@@ -153,18 +173,7 @@ impl MachineBudget {
             if self.fabs == 0 {
                 return None;
             }
-            let committed = industry::chip_batches(self.chips);
-            let inputs = industry::FabInputs {
-                covered_chips: self.covered_chips,
-                fabs: self.fabs,
-                silicon: raw.get(&Resource::Silicon).copied().unwrap_or(0) + committed,
-                factories: self.factories + committed - machines,
-                steel: self.steel + committed - steel - machines,
-                oil: raw.get(&Resource::Oil).copied().unwrap_or(0)
-                    + committed * industry::oil_per_batch(self.nuclear)
-                    - machines,
-                nuclear: self.nuclear,
-            };
+            let inputs = self.fab_inputs(raw, machines, steel);
             if held > inputs.capacity() {
                 return None;
             }
@@ -609,7 +618,12 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, AirBudget, i32) {
         };
         // Buying the unit a city is training does not end that build: the city trains another,
         // which keeps its hold, so the bought unit needs supply of its own.
-        if current == item && !(buy && matches!(item, Some(ProductionItem::Unit { .. }))) {
+        if current == item
+            && !(buy
+                && item.is_some_and(|it| {
+                    matches!(it, ProductionItem::Unit { .. }) || industry::is_processor(it)
+                }))
+        {
             continue;
         }
         let item_machines =
@@ -651,12 +665,43 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, AirBudget, i32) {
             *spare.entry(r).or_default() += 1;
         }
         let inputs_ok = adjust_inputs(&mut spare, munitions_delta);
-        keep[i] = inputs_ok && take(&mut spare, item.and_then(|it| item_need_for_view(view, it)));
+        let processor_ok = !industry
+            || match item {
+                Some(ProductionItem::Building {
+                    building: legatum_core::BuildingKind::MunitionsWorks,
+                }) => industry::works_blocker(
+                    spare.get(&Resource::Niter).copied().unwrap_or(0),
+                    spare.get(&Resource::Coal).copied().unwrap_or(0),
+                    munitions_works_spare + munitions_delta,
+                )
+                .is_none(),
+                Some(ProductionItem::Building {
+                    building: legatum_core::BuildingKind::ChipFab,
+                }) => machines
+                    .fab_inputs(&spare, -machine_delta, -steel_delta)
+                    .new_fab_blocker()
+                    .is_none(),
+                _ => true,
+            };
+        keep[i] = inputs_ok
+            && processor_ok
+            && take(&mut spare, item.and_then(|it| item_need_for_view(view, it)));
         if keep[i] {
             if !buy {
                 producing.insert(id, item);
             }
             machines.apply(next, &mut spare);
+            if buy && industry {
+                match item {
+                    Some(ProductionItem::Building {
+                        building: legatum_core::BuildingKind::MunitionsWorks,
+                    }) => munitions_works_spare += industry::MUNITIONS_PER_WORKS,
+                    Some(ProductionItem::Building {
+                        building: legatum_core::BuildingKind::ChipFab,
+                    }) => machines.fabs += 1,
+                    _ => {}
+                }
+            }
             munitions_works_spare = munitions_works_spare.saturating_add(munitions_delta);
         } else {
             if let Some(r) = freed {

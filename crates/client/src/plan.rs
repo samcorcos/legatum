@@ -1548,13 +1548,30 @@ impl SimSupply {
             batches * industry::oil_per_batch(self.nuclear_fission);
     }
 
-    fn can_add_chip(&self, release_machine: i32, release_steel: i32, release_chip: i32) -> bool {
+    fn processor_blocked(&self, item: ProductionItem) -> bool {
+        if matches!(
+            item,
+            ProductionItem::Building {
+                building: BuildingKind::MunitionsWorks
+            }
+        ) {
+            industry::works_blocker(
+                self.spare[Resource::Niter as usize],
+                self.spare[Resource::Coal as usize],
+                self.munitions_capacity - self.munitions_used - self.munitions_reserved,
+            )
+            .is_some()
+        } else {
+            self.fab_inputs(0, 0).new_fab_blocker().is_some()
+        }
+    }
+
+    fn fab_inputs(&self, release_machine: i32, release_steel: i32) -> industry::FabInputs {
         let direct = (self.machines_used + self.machines_reserved
             - industry::chip_batches(self.chips)
             - release_machine)
             .max(0);
-        let needed = self.chips + 1 - release_chip;
-        let inputs = industry::FabInputs {
+        industry::FabInputs {
             covered_chips: self.covered_chips.min(self.deployed_chips),
             fabs: self.chip_fabs,
             silicon: self.supplied_total[Resource::Silicon as usize],
@@ -1563,7 +1580,12 @@ impl SimSupply {
                 - direct,
             oil: self.supplied_total[Resource::Oil as usize] - direct,
             nuclear: self.nuclear_fission,
-        };
+        }
+    }
+
+    fn can_add_chip(&self, release_machine: i32, release_steel: i32, release_chip: i32) -> bool {
+        let needed = self.chips + 1 - release_chip;
+        let inputs = self.fab_inputs(release_machine, release_steel);
         let ok = needed <= inputs.capacity();
         for r in [Resource::Oil, Resource::Silicon] {
             self.record_check(r, ok);
@@ -1933,6 +1955,9 @@ impl SimSupply {
     ) -> bool {
         if !self.has_supply {
             return true;
+        }
+        if self.has_industry && industry::is_processor(item) {
+            return !self.processor_blocked(item);
         }
         if self.has_industry && item == industry::PLANT {
             return sim.has_working_factory(view, techs)
@@ -3829,6 +3854,18 @@ fn sim_start_supply_blocked(
     item: ProductionItem,
     supply: &SimSupply,
 ) -> bool {
+    if supply.has_industry && supply.has_supply && industry::is_processor(item) {
+        let mut next = supply.clone();
+        if let Some(old) = sim.producing {
+            next.release_item(
+                rules,
+                known_techs,
+                old,
+                sim.can_divert_factory_steel(view, known_techs),
+            );
+        }
+        return next.processor_blocked(item);
+    }
     if supply.has_industry && item == industry::PLANT {
         if !sim.has_working_factory(view, known_techs) {
             return true;
