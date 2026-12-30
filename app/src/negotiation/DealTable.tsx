@@ -7,7 +7,7 @@ import { ROAD_REQUIRED } from '../deals';
 import { kindReasons, useDealDraft, type DealDraft } from '../dealDraft';
 import { queueDiplomacy, proposalCounterparty, relationWith, treatyLabel } from '../diplomacy';
 import { goldTerm, goToNextAnswer, offerForecast, offerHeadline, respondToOffer, type ForYou } from '../diplomacyTerms';
-import { describeLocation, empireLocation, empireMembers, empireTitle, unmetTeam } from '../empires';
+import { empireMembers, empireTitle, unmetTeam } from '../empires';
 import { answerWindow, askFront, warFront } from '../limitedWars';
 import { answerDecision } from '../notice';
 import { peaceScope } from '../peaceScope';
@@ -125,7 +125,7 @@ export function DealTable({ view, team: asTeam, asked, offer, chain = false, clo
   return <Table view={view} team={team} label={!offer ? `Deal with ${them}` : war ? `Peace talks with ${them}` : `Offer from ${them}`} testId={offer ? 'peace-talks' : 'deal-table'} tone="deal" onClose={close}
     title={headline} titleId="answer-headline"
     facts={<>{reading && war && lead && <blockquote>“{PEACE_OFFER[lead.faction]}”</blockquote>}
-      {(war ? warFacts(view, team) : offer ? [describeLocation(empireLocation(view, team), true)] : []).map((f) => <span key={f} className="nt-fact">{f}</span>)}
+      {(war ? warFacts(view, team) : []).map((f) => <span key={f} className="nt-fact">{f}</span>)}
       {offer && !reading && <span className="nt-fact" data-testid="answer-theirs">Their offer: {treatyLabel(offer.kind)}. {given.map((t) => t.text).join(' ')}</span>}</>}
     scene={{ show }}
     us={<>{!isNoGoldPlayer(view) && <GoldStat text={`${thousands(d.freeGold)} Gold, +${d.freeGpt} a turn`} tip="The Gold you can promise: what your other orders already spend is taken off." />}<ArmyStat view={view} team={view.team} /></>}

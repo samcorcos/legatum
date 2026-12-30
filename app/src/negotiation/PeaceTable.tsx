@@ -143,14 +143,14 @@ export function PeaceTable({ view, front, offer, asking = false, chain = false, 
     us={<><WearinessStat who="You" w={front.mine} /><ArmyStat view={view} team={view.team} /></>}
     them={<><WearinessStat who={They} w={front.theirs} /><ArmyStat view={view} team={team} /></>}
     over={<>
-      {starts.length > 1 && <div className="nt-starts" data-nt-block role="group" aria-label="Quick treaties">{starts.map((t) => <Tip key={t.label} as="div" content={`Your conquests would count ${t.conquests}.`}><button type="button" aria-pressed={t.on} onClick={() => d.set(t.cities)}>
+      {starts.length > 1 && !picking && <div className="nt-starts" data-nt-block role="group" aria-label="Quick treaties">{starts.map((t) => <Tip key={t.label} as="div" content={`Your conquests would count ${t.conquests}.`}><button type="button" aria-pressed={t.on} onClick={() => d.set(t.cities)}>
         <b>{t.label}</b>{(t.answer === 'yes' || t.answer === 'no') && <small className={t.answer}>{t.answer === 'yes' ? 'They would sign' : 'They refuse'}</small>}</button></Tip>)}</div>}
       {picking && d.others.length > 0 && <Picker view={view} cities={d.others} on={on} toggle={toggle} hot={setHot} done={() => setPicking(false)} />}
     </>}
     tray={<div className="nt-cols" data-testid={offer ? 'answer-table' : 'settlement-table'} data-editing={(offer && !reading) || undefined}>
       {column(true)}{column(false)}
       <section className="nt-answer-col" aria-label="Their answer">
-        {d.impose ? <Answer view={view} team={team} tone="yes" head="They can’t refuse"><span data-testid="settle-impose">{imposing}</span></Answer>
+        {d.impose ? <Answer view={view} team={team} tone="yes" head="They can’t refuse"><span data-testid="settle-impose">All their cities are occupied.</span></Answer>
           : verdict ? <Answer view={view} team={team} tone={verdict.tone === 'muted' ? undefined : verdict.tone} testId="deal-verdict" head={verdict.text}>
             {refused ? fixes[0]?.reason ?? 'They won’t sign any Peace this turn.' : d.answer === 'yes' ? answerWindow(front, them) : undefined}</Answer>
             : d.unchanged && <Answer view={view} team={team} head="This is their offer">{gold.map((t) => `${t.text} `)}{offer && `Answer by turn ${offer.respond_by}. `}Change a city to make a counter-offer.</Answer>}

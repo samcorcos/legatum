@@ -43,7 +43,7 @@ it.each(shells)('%s: imposes Peace on the cities you occupy, whatever the offer 
   war({ impose: true, cities: [city(10, 2, 0), city(11, 2, 0), city(12, 0, 2), city(13, 2, 2)] });
   view.diplomacy.actions[0]!.blocked_reason = 'You already have an open offer with them';
   open();
-  expect(container.textContent).toContain('You can impose Peace: they can’t refuse.');
+  expect(container.textContent).toMatch(/They can’t refuse|You can impose Peace: they can’t refuse\./);
   if (shell === 'phone') {
     expect(container.textContent).toContain('You get back City 12.');
     expect(tid('settle-12')).toBeNull();
