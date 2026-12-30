@@ -564,7 +564,7 @@
     },
     {
      "k": "p",
-     "t": "**Limited wars (Beta).** A city you capture is occupied, not yours. It pays nobody, gives no VP, counts for no mission, and can’t build, grow or be razed. An empire is not eliminated while it still owns an occupied city. On the map an occupied city wears stripes in its owner’s colour. An offer of Peace names the cities each side keeps, and every other occupied city goes home. While either side occupies a city, you may also ask for one your army never took, but not for a capital. If the garrison of an occupied city dies, replace it by the end of movement that turn. Otherwise the city goes back to its owner. Ranged attacks and air strikes can free a city this way. Only your own military unit on the tile can hold it. Scouts and Archers count. Teammates, civilians and aircraft do not. Aircraft still based there are lost if the city goes back. Extra air strikes can destroy the city by killing its last people."
+     "t": "**Limited wars (Beta).** A city you capture is occupied, not yours. It pays nobody, gives no VP, counts for no mission, and can’t build, grow or be razed. An empire is not eliminated while it still owns an occupied city. On the map an occupied city wears stripes in its owner’s colour. An offer of Peace names the cities each side keeps, and every other occupied city goes home. While either side occupies a city, you may also ask for one your army never took, but not for a capital."
     },
     {
      "k": "p",
@@ -1210,7 +1210,7 @@
     },
     {
      "k": "p",
-     "t": "**Occupation lock.** A conquered city will not accept your rule while its old empire still fights. The unit that captures it stays as its garrison: it cannot move, shoot, or disband, and it fortifies by itself. Even ranged units cannot shoot out while occupying a city. Another unit that steps into the city later is held too. The city itself is frozen: it builds nothing and buys nothing, though its Food, Gold and Science carry on. Both end as soon as you make Peace with the empire you took the city from, or that empire is eliminated. The same rule holds rivals: a padlock marks any unit, yours or theirs, held in a city it took."
+     "t": "**Occupation lock.** A conquered city will not accept your rule while its old empire still fights. The unit that captures it stays as its garrison: it cannot move, shoot, or disband, and it fortifies by itself. Even ranged units cannot shoot out while occupying a city. If the garrison dies, replace it by the end of movement that turn. Otherwise the city goes back to the empire you took it from. Ranged attacks and air strikes can free a city this way. Only your own military unit on the tile can hold it. Scouts and Archers count. Teammates, civilians and aircraft do not. The replacement is locked too. Aircraft still based there are lost if the city goes back. Extra air strikes can destroy the city by killing its last people. The city itself is frozen: it builds nothing and buys nothing, though its Food, Gold and Science carry on. Both end as soon as you make Peace with the empire you took the city from, or that empire is eliminated. The same rule holds rivals: a padlock marks any unit, yours or theirs, held in a city it took."
     },
     {
      "k": "p",
