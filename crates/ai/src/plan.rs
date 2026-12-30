@@ -264,6 +264,8 @@ mod late_capture_value_tests {
         }
         if held {
             view.missions.push(MissionView {
+                targets: Vec::new(),
+                travellers: Default::default(),
                 player: ENEMY,
                 chapter: HELD_FROM,
                 route: 1,
@@ -1919,6 +1921,14 @@ impl Planner<'_> {
                 if raid > 0 {
                     terms.push(("mission raids".into(), p * raid / 100));
                 }
+                let battles = self.field_battle_value(city);
+                if battles > 0 {
+                    terms.push(("mission battles".into(), p * battles / 100));
+                }
+            }
+            let named = self.named_city_value(city);
+            if named > 0 {
+                terms.push(("our mission names it".into(), p * named / 100));
             }
             let mission_denial = self.rival_mission_denial(city);
             if mission_denial > 0 {
@@ -2456,6 +2466,13 @@ impl Planner<'_> {
             open.sort_by_key(|o| (o.turns, o.city));
             cities.extend(open.into_iter().take(FRONT_TARGETS).map(|o| (o.city, None)));
         }
+        // A city one of our missions names is always a choice, however far off a win is.
+        cities.extend(
+            v.cities
+                .iter()
+                .filter(|c| self.mission_conquest(c) > 0 && !v.same_team(v.me, c.owner))
+                .map(|c| (c.id, None)),
+        );
         for p in v.players.iter().filter(|p| p.alive && p.team != v.team) {
             if let Some(pos) = self.diplomatic_campaign(p.team)
                 && let Some(city) = v.cities.iter().find(|c| c.pos == pos)

@@ -116,7 +116,10 @@ pub(crate) fn retire_window(view: &PlayerView, hard: bool) -> bool {
         return false;
     };
     let net = vp + GREAT_DEED_WEIGHT;
-    (hard && (net + 1 >= target || view.turn >= 165)) || rite_pays(view, net, RETIRE_LATE_PERCENT)
+    // A mission under way asks for the deed, and it scores as soon as the rest of the mission is done.
+    crate::missions::wants_great_deed(view)
+        || (hard && (net + 1 >= target || view.turn >= 165))
+        || rite_pays(view, net, RETIRE_LATE_PERCENT)
 }
 
 /// Veterans to retire this turn (weakest first, never emptying a threatened city before 95%
